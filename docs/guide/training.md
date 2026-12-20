@@ -49,7 +49,7 @@ flags, official notes and `script_ready`.
 | `deepseek-ocr` | `deepseek-ai/DeepSeek-OCR-2` | ms-swift | LoRA, full | `ms-swift-jsonl` | **verified** (3-step run + merge) |
 | `dots-ocr` | `dots-studio/dots.mocr` | ms-swift | LoRA, full | `ms-swift-jsonl` | **verified** (3-step run + merge) |
 | `glm-ocr` | `zai-org/GLM-OCR` | LLaMA-Factory | LoRA, full | `llamafactory-sharegpt` | **verified** (2-step run + merge) |
-| `paddleocr-vl` | `PaddlePaddle/PaddleOCR-VL-1.6` | PaddleFormers | LoRA, full | `paddleformers-messages` | **verified** (3-step run + merge) |
+| `paddleocr-vl` | `PaddlePaddle/PaddleOCR-VL-1.8` | PaddleFormers | LoRA, full | `paddleformers-messages` | **verified** (3-step run + merge) |
 | `mineru2.5` | `opendatalab/MinerU2.5-Pro-2605-1.2B` | official `run_mineru.py` wrapper | — | `ms-swift-jsonl` | planned (bundle required) |
 | `teleocr` | `StarDoc-AI/TeleOCR` | — | — | — | inference-only |
 | `lightonocr-3` | `lightonai/LightOnOCR-3-1B` | — | — | — | inference-only |
@@ -125,7 +125,7 @@ Source: [PaddleFormers best practices](https://github.com/PaddlePaddle/PaddleFor
   eval/save 400, bf16, `pre_alloc_memory` 24/16.
 - No bbox in the official dataset: layout remains the PP-DocLayout detector,
   trained separately (PaddleX, dataset view `build-paddle`).
-- PaddleOCR-VL-1.6 has no published fine-tuning config; the 1.5/0.9B configs are
+- PaddleOCR-VL-1.8 has no published fine-tuning config; the 1.5/0.9B configs are
   used because the vendor states the architecture is unchanged. This is the
   recipe's `experimental` caveat.
 - Merge: `paddleformers-cli export <export yaml>` → `<output_dir>/export`.

@@ -225,6 +225,20 @@ def get_recipe(adapter_id: str) -> TrainRecipe | None:
     return TRAIN_RECIPES.get(adapter_id)
 
 
+# Runs started before the base model was recorded, for the recipes whose default has
+# changed since: their LoRA belongs to the old base, not to today's default.
+_UNRECORDED_BASE = {"paddleocr-vl": "PaddlePaddle/PaddleOCR-VL-1.6"}
+
+
+def run_base_model(cfg: dict, recipe: TrainRecipe | None) -> str:
+    """The base model a past run was trained on, from its saved config."""
+    return str(
+        cfg.get("model_path") or cfg.get("model")
+        or _UNRECORDED_BASE.get(getattr(recipe, "adapter_id", ""))
+        or getattr(recipe, "hf_repo", "") or ""
+    )
+
+
 def list_recipes() -> list[dict]:
     return [recipe.to_dict() for recipe in TRAIN_RECIPES.values()]
 

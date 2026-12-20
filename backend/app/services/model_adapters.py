@@ -24,6 +24,7 @@ from typing import Protocol
 from .. import config
 from ..models import indra_lloyds as indra_lloyds_spec
 from ..models import indra_ocr as indra_spec
+from ..models import ocria_nano as ocria_nano_spec
 from ..models import monkeyocrv2 as reference
 from ..models.indra_ocr import INDRA_LABELS
 from ..models.types import FAMILY_FORMULA, FAMILY_TABLE, FAMILY_TEXT, GLM_TRAIN_PROMPTS
@@ -1276,7 +1277,7 @@ class DeepSeekOcrAdapter(_StubAdapter):
 
 
 class PaddleOcrVlAdapter(_StubAdapter):
-    """PaddlePaddle/PaddleOCR-VL-1.6 — punteggio più alto su OmniDocBench fra
+    """PaddlePaddle/PaddleOCR-VL-1.8 — punteggio più alto su OmniDocBench fra
     i candidati studiati, 0.9B, ma il fine-tuning ufficiale passa da ERNIEKit
     (toolchain diversa da ms-swift/LLaMA-Factory). Tabularium genera il dataset
     ERNIEKit e la recipe PaddleX; l'avvio resta esplicito dopo il preflight.
@@ -1285,7 +1286,7 @@ class PaddleOcrVlAdapter(_StubAdapter):
     ufficiale vLLM (docs.vllm.ai/projects/recipes/en/stable/PaddlePaddle/
     PaddleOCR-VL.html, agosto 2026). Nel VLM standalone non esiste un task di
     layout/detection via prompt: riconosce il contenuto di un crop. La pipeline
-    PaddleOCR-VL completa aggiunge PP-DocLayoutV3/PP-DocLayoutV2 e produce
+    PaddleOCR-VL completa aggiunge PP-DocLayoutV4 e produce
     layout, Markdown e tabelle HTML con celle unite. Nel prefill Tabularium
     usiamo il pipeline ufficiale PaddleOCRVL con layout detection attivo e il
     VLM per il riconoscimento dei blocchi; non inventiamo un prompt layout.
@@ -1319,7 +1320,7 @@ class PaddleOcrVlAdapter(_StubAdapter):
     table_recognition_strategy = "full_crop"
     capabilities = ModelCapabilities(
         adapter_id=adapter_id,
-        display_name="PaddleOCR-VL-1.6",
+        display_name="PaddleOCR-VL-1.8",
         tasks=("layout", "text", "table", "formula"),
         coordinate_system="unverified",
         table_format="html",
@@ -1330,15 +1331,15 @@ class PaddleOcrVlAdapter(_StubAdapter):
         inference_modes=("vllm",),
         hardware=("cuda",),
         languages=("en", "zh") + tuple(f"lang-{i}" for i in range(1)),  # 100+ lingue dichiarate, non enumerate qui
-        hf_repo="PaddlePaddle/PaddleOCR-VL-1.6",
+        hf_repo="PaddlePaddle/PaddleOCR-VL-1.8",
         approx_size_gb=1.8,
         license_note="",
         train_toolchain="paddleformers",
         serve_backend="vllm-openai",
-        served_model_name="PaddleOCR-VL-1.6",
+        served_model_name="PaddleOCR-VL-1.8",
         max_model_len=12288,
         local_runtimes=("vllm", "mlx-vlm"),
-        local_mlx_repo="mlx-community/PaddleOCR-VL-1.6-4bit",
+        local_mlx_repo="mlx-community/PaddleOCR-VL-1.8-8bit",
         local_mlx_settings=True,
     )
 
@@ -2562,16 +2563,22 @@ class IndraOcrAdapter(_StubAdapter):
     _LABEL_MAP = INDRA_LABELS
     _TABLE_HTML = re.compile(r"<table>.*?</table>", re.S)
 
+    def gateway_runtime(self):
+        """The module that owns the environment this model's gateway runs in."""
+        from . import indra_runtime
+
+        return indra_runtime
+
     def serve_command(self, model_path: str, port: int) -> list[str] | None:
         """The gateway on this machine, inside Tabularium's ONNX Runtime environment."""
-        from . import indra_runtime, serve_recipes
+        from . import serve_recipes
 
         argv = serve_recipes.serve_argv(
             serve_recipes.recipe_for(self.adapter_id),
             model_path=model_path, port=port, host="127.0.0.1",
         )
         script = config.RESOURCE_DIR / "scripts" / "cloud" / indra_spec.GATEWAY_SCRIPT
-        return [str(indra_runtime.python_bin()), str(script), *argv[1:]]
+        return [str(self.gateway_runtime().python_bin()), str(script), *argv[1:]]
 
     def parse_native_result(
         self,
@@ -2677,6 +2684,45 @@ class IndraLloydsAdapter(IndraOcrAdapter):
 
         argv = super().serve_command(model_path, port)
         return [*argv, "--stock-model-dir", str(models_dir(indra_spec.ADAPTER_ID))]
+
+
+class OcriaNanoAdapter(IndraOcrAdapter):
+    """llamaindex/OCRia-nano: LlamaIndex's CPU pipeline, run by LiteParse.
+
+    Served by the same gateway as Indra, with a reader of its own
+    (`scripts/cloud/ocria_nano_reader.py`) and in its own environment, so the client and
+    the block parsing are Indra's. Tables arrive as HTML in the block text.
+    """
+
+    adapter_id = ocria_nano_spec.ADAPTER_ID
+    capabilities = ModelCapabilities(
+        adapter_id=adapter_id,
+        display_name="OCRia-nano-1.5",
+        tasks=("layout", "text", "table"),
+        coordinate_system="normalized-0-1000",
+        table_format="html",
+        training_types=(),
+        inference_modes=("onnxruntime",),
+        hardware=("cpu", "apple-silicon"),
+        languages=("multilingual",),
+        hf_repo=ocria_nano_spec.HF_REPO,
+        hf_revision=ocria_nano_spec.HF_REVISION,
+        install_files=ocria_nano_spec.INSTALL_FILES,
+        approx_size_gb=0.08,
+        license_note=ocria_nano_spec.LICENSE_NOTE,
+        train_toolchain="none",
+        serve_backend="indra-native",
+        served_model_name=ocria_nano_spec.SERVED_MODEL_NAME,
+        maturity="experimental",
+        local_runtimes=("onnxruntime",),
+    )
+
+    _LABEL_MAP = ocria_nano_spec.LABELS
+
+    def gateway_runtime(self):
+        from . import ocria_runtime
+
+        return ocria_runtime
 
 
 class CustomVllmAdapter(_StubAdapter):
@@ -2813,6 +2859,7 @@ _ADAPTERS: dict[str, ModelAdapter] = {
         SuryaOcrAdapter(),
         IndraOcrAdapter(),
         IndraLloydsAdapter(),
+        OcriaNanoAdapter(),
         XiaomiOcrAdapter(),
         GeminiArgonAdapter(),
     )

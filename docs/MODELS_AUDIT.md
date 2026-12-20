@@ -111,6 +111,9 @@ Default path: the official `MinerUClient.aio_two_step_extract` runs through `scr
 
 ### PaddleOCR-VL (`PaddlePaddle/PaddleOCR-VL-1.6`)
 
+> Superseded on 2026-12-20: Tabularium serves PaddleOCR-VL-1.8 with `pipeline_version="v1.8"` and
+> `paddleocr[doc-parser]>=3.8.0`. The table below records the audit of 1.6.
+
 Default path: the official `PaddleOCRVL` pipeline (`backend/app/services/paddle_official.py:23-43`). Direct path: `recognize()` / `table_grid()` with adapter prompts.
 
 | Aspect | Official value | Tabularium now (file:line) | Gap | Source URL |

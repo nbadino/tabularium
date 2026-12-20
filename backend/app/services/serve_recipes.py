@@ -181,7 +181,9 @@ def apply_serving_overrides(argv: list[str], serving: dict) -> list[str]:
 
 
 # The models served by `indra_native_gateway.py`: their workflow fields are its flags.
-INDRA_GATEWAY_MODELS = (model_specs.indra_ocr.ADAPTER_ID, model_specs.indra_lloyds.ADAPTER_ID)
+INDRA_GATEWAY_MODELS = (
+    model_specs.indra_ocr.ADAPTER_ID, model_specs.indra_lloyds.ADAPTER_ID, model_specs.ocria_nano.ADAPTER_ID,
+)
 
 
 def apply_workflow_overrides(adapter_id: str, argv: list[str], workflow: dict) -> list[str]:

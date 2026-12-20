@@ -23,15 +23,15 @@ from app.services import model_adapters
 # --- PaddleOCR-VL -------------------------------------------------------------------
 
 
-def test_paddle_pipeline_runs_version_16_on_a_runtime_that_has_it():
-    # vLLM recipe: 1.6 needs `paddleocr[doc-parser]>=3.6.0` and `pipeline_version="v1.6"`;
-    # PaddleOCR's `_DEFAULT_PIPELINE_VERSION` is v1.6 only from 3.6.
+def test_paddle_pipeline_runs_version_18_on_a_runtime_that_has_it():
+    # huggingface.co/PaddlePaddle/PaddleOCR-VL-1.8 README: `pipeline_version="v1.8"`;
+    # `_AVAILABLE_PIPELINE_VERSIONS` has it from paddleocr 3.8.0.
     from app.services import paddle_official, paddle_runtime
 
-    assert 'pipeline_version="v1.6"' in paddle_official._RUNNER
-    assert paddle_runtime.PADDLEOCR_REQUIREMENT == "paddleocr[doc-parser]>=3.6.0"
-    # An older runtime that can import PaddleOCRVL is not ready: it would run v1/v1.5.
-    assert "(3, 6)" in paddle_runtime.READY_CHECK
+    assert 'pipeline_version="v1.8"' in paddle_official._RUNNER
+    assert paddle_runtime.PADDLEOCR_REQUIREMENT == "paddleocr[doc-parser]>=3.8.0"
+    # An older runtime that can import PaddleOCRVL is not ready: it would reject v1.8.
+    assert "(3, 8)" in paddle_runtime.READY_CHECK
 
 
 def test_paddle_direct_path_asks_for_the_official_output_budget():
@@ -330,3 +330,61 @@ def test_teleocr_prompts_carry_the_vendor_leading_newline():
     assert adapter.prompt_for("text") == "\nPlease output the text content from the image."
     assert adapter.prompt_for("table") == "\nThis is the image of a table. Please output the table in OTSL format."
     assert adapter.prompt_for("layout") == "\nAnalyze the image layout."
+
+
+# --- a model that moves to a newer release ------------------------------------------
+
+
+def test_weights_of_the_previous_release_do_not_pass_for_the_current_one():
+    # PaddleOCR-VL 1.6 -> 1.8: same adapter id, same folder, different repository.
+    from app.services import model_registry
+
+    folder = model_registry.models_dir("paddleocr-vl")
+    folder.mkdir(parents=True, exist_ok=True)
+    try:
+        (folder / "config.json").write_text("{}")
+        (folder / "model.safetensors").write_bytes(b"x")
+        model_registry._write_state("paddleocr-vl", state="installed", hf_repo="PaddlePaddle/PaddleOCR-VL-1.6")
+        assert not model_registry.is_installed("paddleocr-vl")
+        model_registry._write_state("paddleocr-vl", hf_repo="PaddlePaddle/PaddleOCR-VL-1.8")
+        assert model_registry.is_installed("paddleocr-vl")
+    finally:
+        shutil.rmtree(folder)
+
+
+def test_a_past_run_is_merged_into_the_base_it_was_trained_on():
+    from app.services import train_recipes
+
+    recipe = train_recipes.get_recipe("paddleocr-vl")
+    assert recipe.hf_repo == "PaddlePaddle/PaddleOCR-VL-1.8"
+    # Runs started before the base was recorded used the default of the time.
+    assert train_recipes.run_base_model({}, recipe) == "PaddlePaddle/PaddleOCR-VL-1.6"
+    assert train_recipes.run_base_model({"model": recipe.hf_repo}, recipe) == recipe.hf_repo
+    xiaomi = train_recipes.get_recipe("xiaomi-ocr-0")
+    assert train_recipes.run_base_model({}, xiaomi) == xiaomi.hf_repo
+
+
+def test_a_new_run_records_its_base_and_a_resume_keeps_the_old_one(monkeypatch, tmp_path):
+    from app.services import trainer
+
+    class Stop(Exception):
+        pass
+
+    seen = []
+
+    def capture(cfg, *_args):
+        seen.append(cfg["model"])
+        raise Stop
+
+    monkeypatch.setattr(trainer, "runs_dir", lambda _project_id: tmp_path)
+    monkeypatch.setattr(trainer, "preflight", lambda *_args, **_kwargs: {"ready": True, "errors": []})
+    monkeypatch.setattr(trainer, "prepare_training_files", lambda *_args, **_kwargs: (tmp_path / "t", tmp_path / "v"))
+    monkeypatch.setattr(trainer, "generate_script", capture)
+    old = tmp_path / "run_1"
+    (old / "checkpoints" / "checkpoint-5").mkdir(parents=True)
+    (old / "checkpoints" / "checkpoint-5" / "adapter.bin").write_bytes(b"x")
+    (old / "run.json").write_text('{"config": {"adapter_id": "paddleocr-vl"}}')
+    for extra in ({}, {"resume_run_id": "run_1"}, {"model": "someone/base"}):
+        with pytest.raises(Stop):
+            trainer.start_run(1, {"adapter_id": "paddleocr-vl", **extra})
+    assert seen == ["PaddlePaddle/PaddleOCR-VL-1.8", "PaddlePaddle/PaddleOCR-VL-1.6", "someone/base"]

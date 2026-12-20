@@ -2971,7 +2971,7 @@ export const en: Dict = {
         'Modal production: a warm container removes cold starts and DFlash accelerates decoding. Set minimum containers to 0 if idle cost matters more than first-request latency.',
       modalModelLabel: 'Model to deploy',
       modalPaddleCaveat:
-        'PaddleOCR-VL-1.6 recognizes text, tables, and formulas. The VLM deployment does not include Paddle layout detection: Tabularium uses its local OCR detector for blocks and Paddle GPU for crops, including HTML tables.',
+        'PaddleOCR-VL-1.8 recognizes text, tables, and formulas. The VLM deployment does not include Paddle layout detection: Tabularium uses its local OCR detector for blocks and Paddle GPU for crops, including HTML tables.',
       modalMonkeyPerformance:
         'Performance profile: B-Parsing + DFlash draft, vLLM 0.25.1/CUDA 12.9, and a warm container to remove cold starts. Target-model quality is preserved; DFlash is supported only by B-Parsing.',
       modalMineruCaveat:
@@ -3253,6 +3253,7 @@ export const en: Dict = {
     xiaomiLayoutModel: 'Layout model (PP-DocLayoutV3)',
     indraWorkflowIntro: 'Indra OCR is an ONNX pipeline (line detection, recognition, layout and reading order) that runs on the CPU; with an NVIDIA GPU it uses CUDA. Changes apply on the next server start.',
     indraLloydsWorkflowIntro: "Line reader for Lloyd's registers: a fine-tuned Indra recognizer that reads each table line in one piece and rebuilds the columns. It returns one table per page. Changes apply on the next server start.",
+    ocriaNanoWorkflowIntro: "OCRia-nano-1.5 is a LlamaIndex pipeline (detection, recognition, layout and tables) that runs on the CPU alone through LiteParse. Its licence is free for research and limits commercial use. Changes apply on the next server start.",
     indraDevice: 'Device',
     indraDeviceAutoHint: 'CUDA when available, otherwise CPU',
     indraThreads: 'Threads per page',
@@ -3282,6 +3283,7 @@ export const en: Dict = {
       use_layout_detection: 'Layout detection',
       use_doc_orientation_classify: 'Page orientation classification',
       use_doc_unwarping: 'Page unwarping',
+      use_layout_deform: 'Crop deformation correction',
       use_chart_recognition: 'Chart recognition',
       use_seal_recognition: 'Seal recognition',
       use_ocr_for_image_block: 'OCR inside image blocks',

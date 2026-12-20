@@ -248,7 +248,7 @@ export function guessModalTemplate(url: string): string {
 /** Modello servito + adapter da attivare quando si usa l'endpoint di una template. */
 export const MODAL_TEMPLATE_TARGET: Record<string, { model: string; adapterId: string }> = {
   monkeyocrv2: { model: 'MonkeyOCRv2', adapterId: DEFAULT_MODEL_ID },
-  'paddleocr-vl': { model: 'PaddleOCR-VL-1.6', adapterId: 'paddleocr-vl' },
+  'paddleocr-vl': { model: 'PaddleOCR-VL-1.8', adapterId: 'paddleocr-vl' },
   mineru: { model: 'mineru2.5', adapterId: 'mineru2.5' },
   'unlimited-ocr': { model: 'Unlimited-OCR', adapterId: 'unlimited-ocr' },
   'dots-ocr': { model: 'dots-mocr', adapterId: 'dots-ocr' },
@@ -275,7 +275,7 @@ export const PREFILL_MODAL_TEMPLATES = ['monkeyocrv2', 'paddleocr-vl', 'mineru',
  *  dipende dal primo round-trip di stato per apparire nella UI. */
 export const MODAL_TEMPLATES = [
   { id: 'monkeyocrv2', label: 'MonkeyOCRv2-Parsing' },
-  { id: 'paddleocr-vl', label: 'PaddleOCR-VL-1.6' },
+  { id: 'paddleocr-vl', label: 'PaddleOCR-VL-1.8' },
   { id: 'mineru', label: 'MinerU2.5' },
   { id: 'unlimited-ocr', label: 'Unlimited-OCR' },
   { id: 'dots-ocr', label: 'dots.mocr' },

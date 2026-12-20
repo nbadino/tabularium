@@ -62,7 +62,7 @@ TEMPLATES: dict[str, ModalTemplate] = {
         ),
         ModalTemplate(
             id="paddleocr-vl",
-            label="PaddleOCR-VL-1.6",
+            label="PaddleOCR-VL-1.8",
             app_name="tabularium-paddleocr-vl",
             script=REPO_ROOT / "scripts" / "cloud" / "modal_paddleocr_vl.py",
         ),

@@ -2972,7 +2972,7 @@ export const it = {
         'Modal production: un container caldo elimina il cold start e usa DFlash per accelerare la decodifica. Puoi portare i container minimi a 0 se preferisci risparmiare a riposo.',
       modalModelLabel: 'Modello da deployare',
       modalPaddleCaveat:
-        'PaddleOCR-VL-1.6 riconosce testo, tabelle e formule. Il deployment VLM non include il detector layout Paddle: Tabularium usa il detector OCR locale per i blocchi e Paddle GPU per i crop, incluse le tabelle HTML.',
+        'PaddleOCR-VL-1.8 riconosce testo, tabelle e formule. Il deployment VLM non include il detector layout Paddle: Tabularium usa il detector OCR locale per i blocchi e Paddle GPU per i crop, incluse le tabelle HTML.',
       modalMonkeyPerformance:
         'Profilo performance: B-Parsing + draft DFlash, vLLM 0.25.1/CUDA 12.9 e container caldo per eliminare il cold start. La qualità resta quella del modello target; DFlash è supportato solo da B-Parsing.',
       modalMineruCaveat:
@@ -3254,6 +3254,7 @@ export const it = {
     xiaomiLayoutModel: 'Modello di layout (PP-DocLayoutV3)',
     indraWorkflowIntro: 'Indra OCR è un pipeline ONNX (rilevamento righe, riconoscimento, layout e ordine di lettura) che gira su CPU; con una GPU NVIDIA usa CUDA. Le modifiche valgono al prossimo avvio del server.',
     indraLloydsWorkflowIntro: "Lettore di righe per i registri Lloyd's: un riconoscitore Indra adattato che legge ogni riga della tabella per intero e ricostruisce le colonne. Restituisce una tabella per pagina. Le modifiche valgono dal prossimo avvio del server.",
+    ocriaNanoWorkflowIntro: "OCRia-nano-1.5 è un pipeline di LlamaIndex (rilevamento, riconoscimento, layout e tabelle) che gira sulla sola CPU tramite LiteParse. Licenza gratuita per la ricerca, con limiti per l'uso commerciale. Le modifiche valgono dal prossimo avvio del server.",
     indraDevice: 'Dispositivo',
     indraDeviceAutoHint: 'CUDA se disponibile, altrimenti CPU',
     indraThreads: 'Thread per pagina',
@@ -3283,6 +3284,7 @@ export const it = {
       use_layout_detection: 'Rilevamento layout',
       use_doc_orientation_classify: 'Classificazione orientamento pagina',
       use_doc_unwarping: 'Raddrizzamento pagina',
+      use_layout_deform: 'Correzione deformazione dei ritagli',
       use_chart_recognition: 'Riconoscimento grafici',
       use_seal_recognition: 'Riconoscimento timbri',
       use_ocr_for_image_block: 'OCR dentro le immagini',

@@ -7,6 +7,14 @@ Notable changes to Tabularium. The format follows
 ## [Unreleased]
 
 ### Added
+- **OCRia-nano-1.5 (LlamaIndex, `llamaindex/OCRia-nano`)** joins the catalogue (experimental): an
+  80 MB OCR pipeline (detection, recognition, layout, tables) that runs on the CPU alone. The
+  Indra gateway serves it through LiteParse with a reader of its own
+  (`scripts/cloud/ocria_nano_reader.py`), in `<root>/ocria-runtime`, which installs itself on first
+  start. Local only, inference only. The models' licence is free for research and restricts
+  commercial use; the Models page shows it.
+- **PaddleOCR-VL: crop deformation correction** (`use_layout_deform`), new in the 1.8 pipeline and
+  off by default, can be set in the model's workflow settings.
 - **`tabularium recognition import-second-reading`** stores the table cells a second recognizer
   read differently (`doubts` in each page's result file) as a finished comparison between two
   models: the first reading against the same reading with the doubted cells as the second one read
@@ -52,6 +60,12 @@ Notable changes to Tabularium. The format follows
   (`POST /api/projects/{id}/import-upload/check`). A folder import does the same check first.
 
 ### Changed
+- **PaddleOCR-VL moves from 1.6 to 1.8**: new weights, PP-DocLayoutV4 and the `v1.8` pipeline, on
+  this machine (the MLX weights are now the 8-bit ones), on rented GPUs and on Modal. The weights
+  must be downloaded again: a folder holding 1.6 is reported as not installed, and nothing is
+  deleted until the new download replaces it. The Paddle runtime updates itself to PaddleOCR 3.8 on
+  the next start. A training run now records the base model it used, and a LoRA trained on 1.6 is
+  still merged into 1.6.
 - **Large folder uploads survive a failed batch.** A batch that hits a network error, a
   Cloudflare 52x, a timeout or a busy database is sent again (four retries over about a minute);
   one that still fails is named in the report and the rest of the folder goes on. Retrying is

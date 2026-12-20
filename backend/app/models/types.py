@@ -162,6 +162,8 @@ PADDLE_BOOLEAN_WORKFLOW = {
     "layout_nms",
     "use_doc_orientation_classify",
     "use_doc_unwarping",
+    # 1.8: rectify crops with the page deformation PP-DocLayoutV4 estimates (off by default).
+    "use_layout_deform",
     "use_chart_recognition",
     "use_seal_recognition",
     "use_ocr_for_image_block",

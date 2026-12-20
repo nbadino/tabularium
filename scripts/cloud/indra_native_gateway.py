@@ -87,8 +87,11 @@ def page_payload(page: Any, width: int, height: int) -> dict:
 
 
 def load_line_reader(model_dir: str, filename: str):
-    """Import the line-reader module of an installed package folder."""
-    path = Path(model_dir) / filename
+    """Import a line-reader module: one shipped here, or an installed package's own."""
+    # A reader shipped next to this file (OCRia-nano) wins over one in the model folder.
+    path = Path(__file__).resolve().parent / filename
+    if not path.is_file():
+        path = Path(model_dir) / filename
     if not path.is_file():
         raise FileNotFoundError(f"the model folder {model_dir} lacks {filename}")
     # A reader may be a package next to its entry module: the folder goes on the path.
@@ -307,7 +310,7 @@ def parse_args(argv: list[str] | None = None) -> argparse.Namespace:
     parser.add_argument("--workers", type=int, default=1)
     parser.add_argument("--math", action=argparse.BooleanOptionalAction, default=False)
     parser.add_argument("--served-model-name", default="indra-ocr")
-    # A module inside --model-dir that reads the page instead of the vendor pipeline.
+    # A module next to this file or inside --model-dir that reads the page instead of the vendor pipeline.
     parser.add_argument("--line-reader", default="")
     # The stock Indra model folder, handed to a line reader that asks for it.
     parser.add_argument("--stock-model-dir", default="")
@@ -316,7 +319,7 @@ def parse_args(argv: list[str] | None = None) -> argparse.Namespace:
     if args.threads < 1 or args.workers < 1:
         parser.error("--threads and --workers must be at least 1")
     if args.line_reader and (Path(args.line_reader).name != args.line_reader or not args.line_reader.endswith(".py")):
-        parser.error("--line-reader is the name of a .py file inside --model-dir, not a path")
+        parser.error("--line-reader is the name of a .py file, not a path")
     if args.line_reader and args.math:
         parser.error("--math belongs to the vendor pipeline, not to a line reader")
     return args

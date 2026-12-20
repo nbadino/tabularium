@@ -167,7 +167,7 @@ describe('ModelSettingsSection', () => {
   it('forwards the PaddleOCR-VL pipeline controls', async () => {
     const keys = ['use_layout_detection', 'use_doc_orientation_classify']
     respond(item({
-      adapter_id: 'paddleocr-vl', display_name: 'PaddleOCR-VL-1.6',
+      adapter_id: 'paddleocr-vl', display_name: 'PaddleOCR-VL-1.8',
       recommended: { serving: SERVING, generation: {}, image: { max_pixels: null, min_pixels: null }, workflow: Object.fromEntries([...keys, 'layout_threshold', 'layout_shape_mode'].map((k) => [k, null])) },
       image_fields: ['min_pixels', 'max_pixels'],
       workflow_fields: [

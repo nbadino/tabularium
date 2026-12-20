@@ -1648,7 +1648,7 @@ def test_provision_sends_the_recipe_to_the_instance(monkeypatch, tmp_path):
     result = cm.provision_vast_server(
         "ssh5.vast.ai", 34567, monkeyocr_ref="abc123", adapter_id="paddleocr-vl",
     )
-    assert result["served_model_name"] == "PaddleOCR-VL-1.6"
+    assert result["served_model_name"] == "PaddleOCR-VL-1.8"
     remote = captured["cmd"][-1]
     payload = remote.split("RECIPE_B64=")[1].split(" ")[0].strip("'")
     recipe = jsonlib.loads(base64.b64decode(payload))

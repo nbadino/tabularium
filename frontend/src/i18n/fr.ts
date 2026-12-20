@@ -2972,7 +2972,7 @@ export const fr: Dict = {
         'Modal production : un conteneur chaud supprime les cold starts et DFlash accélère le décodage. Passez le nombre minimal de conteneurs à 0 si vous privilégiez le coût au repos.',
       modalModelLabel: 'Modèle à déployer',
       modalPaddleCaveat:
-        'PaddleOCR-VL-1.6 reconnaît le texte, les tableaux et les formules. Le déploiement VLM n’inclut pas la détection de mise en page Paddle : Tabularium utilise son détecteur OCR local pour les blocs et le GPU Paddle pour les crops, y compris les tableaux HTML.',
+        'PaddleOCR-VL-1.8 reconnaît le texte, les tableaux et les formules. Le déploiement VLM n’inclut pas la détection de mise en page Paddle : Tabularium utilise son détecteur OCR local pour les blocs et le GPU Paddle pour les crops, y compris les tableaux HTML.',
       modalMonkeyPerformance:
         'Profil performance : B-Parsing + draft DFlash, vLLM 0.25.1/CUDA 12.9 et conteneur chaud pour supprimer les cold starts. La qualité du modèle cible est préservée ; DFlash est pris en charge uniquement par B-Parsing.',
       modalMineruCaveat:
@@ -3254,6 +3254,7 @@ export const fr: Dict = {
     xiaomiLayoutModel: 'Modèle de mise en page (PP-DocLayoutV3)',
     indraWorkflowIntro: 'Indra OCR est un pipeline ONNX (détection des lignes, reconnaissance, mise en page et ordre de lecture) qui tourne sur le CPU ; avec un GPU NVIDIA il utilise CUDA. Les changements s’appliquent au prochain démarrage du serveur.',
     indraLloydsWorkflowIntro: "Lecteur de lignes pour les registres Lloyd's : un reconnaisseur Indra adapté qui lit chaque ligne du tableau d'un seul tenant et reconstruit les colonnes. Il renvoie un tableau par page. Les modifications s'appliquent au prochain démarrage du serveur.",
+    ocriaNanoWorkflowIntro: "OCRia-nano-1.5 est un pipeline de LlamaIndex (détection, reconnaissance, mise en page et tableaux) qui tourne sur le seul CPU via LiteParse. Sa licence est gratuite pour la recherche et limite l'usage commercial. Les modifications s'appliquent au prochain démarrage du serveur.",
     indraDevice: 'Appareil',
     indraDeviceAutoHint: 'CUDA si disponible, sinon CPU',
     indraThreads: 'Threads par page',
@@ -3283,6 +3284,7 @@ export const fr: Dict = {
       use_layout_detection: 'Détection de mise en page',
       use_doc_orientation_classify: 'Classification de l’orientation de page',
       use_doc_unwarping: 'Redressement de page',
+      use_layout_deform: 'Correction de déformation des découpes',
       use_chart_recognition: 'Reconnaissance de graphiques',
       use_seal_recognition: 'Reconnaissance de sceaux',
       use_ocr_for_image_block: 'OCR dans les blocs image',
