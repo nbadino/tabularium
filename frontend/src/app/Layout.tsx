@@ -172,6 +172,8 @@ function ProjectNav({ id, pathname }: { id: number; pathname: string }) {
             onChange={(e) => navigate(switchProjectPath(pathname, Number(e.target.value)))}
             className="fld mr-2 w-auto max-w-[28ch] py-0.5 text-[13px] font-semibold"
           >
+            {/* Without it the browser would show the first project as the open one. */}
+            {!projects.some((p) => p.id === id) && <option value={id}>—</option>}
             {projects.map((p) => <option key={p.id} value={p.id}>{p.name}</option>)}
           </select>
         ) : (

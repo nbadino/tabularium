@@ -100,6 +100,15 @@ export function LocalSetup({ model, onChanged }: LocalSetupProps) {
   // Varianti MLX pubblicate (es. bf16 vs 8-bit): la scelta è la variante
   // effettiva, quella che il server carica.
   const variants = model.local.mlx_repo_choices ?? []
+  // A fine-tuned checkpoint is a folder on this machine: nothing to download.
+  const localCheckpoint = model.local.mlx_repo?.startsWith('/') ? model.local.mlx_repo : null
+  const serverBody = localCheckpoint
+    ? 'serverBodyLocal'
+    : model.local.runtime === 'mlx-vlm'
+      ? 'serverBodyMlx'
+      : model.local.runtime === 'onnxruntime'
+        ? 'serverBodyOnnx'
+        : 'serverBodyVllm'
   const [variant, setVariant] = useState(model.local.mlx_repo ?? '')
   useEffect(() => {
     setVariant(model.local.mlx_repo ?? '')
@@ -361,7 +370,11 @@ export function LocalSetup({ model, onChanged }: LocalSetupProps) {
         >
           {mlx ? (
             <div>
-              <p>{t('modelsHub.local.weightsMlxBody', { repo: model.local.mlx_repo ?? model.hf_repo })}</p>
+              <p className="[overflow-wrap:anywhere]">
+                {localCheckpoint
+                  ? t('modelsHub.local.weightsLocalBody', { path: localCheckpoint })
+                  : t('modelsHub.local.weightsMlxBody', { repo: model.local.mlx_repo ?? model.hf_repo })}
+              </p>
               {variants.length > 0 && (
                 <label className="mt-2 block max-w-md">
                   <span className="lbl">{t('settings.mlxField.repo')}</span>
@@ -445,7 +458,7 @@ export function LocalSetup({ model, onChanged }: LocalSetupProps) {
           {model.runtime_error && <p className="mt-1 text-[11px] text-[color:var(--color-sig-text)]">{model.runtime_error}</p>}
           {/* L'account Hub non è un prerequisito: toglie i limiti dei download
               anonimi e apre i repo con licenza da accettare. */}
-          {!weightsReady || mlx ? hfLine : null}
+          {(!weightsReady || mlx) && !localCheckpoint ? hfLine : null}
         </ChecklistItem>
 
         {/* 2 — Server */}
@@ -488,7 +501,7 @@ export function LocalSetup({ model, onChanged }: LocalSetupProps) {
             </div>
           ) : (
             <div>
-              <p>{t(mlx ? 'modelsHub.local.serverBodyMlx' : 'modelsHub.local.serverBodyVllm')}</p>
+              <p>{t(`modelsHub.local.${serverBody}`)}</p>
               <div className="mt-2 flex flex-wrap items-end gap-2">
                 <label className="block">
                   <span className="lbl">{t('cloud.models.servePort')}</span>

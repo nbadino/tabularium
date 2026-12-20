@@ -48,6 +48,7 @@ from ..services import project_members as members
 from ..services import domain_profiles
 from ..services import table_guard as table_guard_svc
 from ..services import table_hint as table_hint_svc
+from ..services.evaluate import has_finished_training
 from ..services.i18n import msg, parse_lang
 from .deps import require_resource
 
@@ -290,13 +291,15 @@ def project_workflow(
     _get_project_or_404(None, project_id)
     counts, next_page = projectstore.workflow_stats(project_id)
     total = sum(counts.values())
-    approved = sum(counts.get(s, 0) for s in ("qa", "review", "exported", "approved"))
+    approved = sum(counts.get(s, 0) for s in ("approved", "exported"))
     return {
         "project_id": project_id,
         "counts": counts,
         "total_pages": total,
         "approved_pages": approved,
         "progress": approved / total if total else 0.0,
+        # What the evaluation goes by: after a finished run it measures held-out pages only.
+        "has_finished_training": has_finished_training(project_id),
         "next_page": next_page,
     }
 

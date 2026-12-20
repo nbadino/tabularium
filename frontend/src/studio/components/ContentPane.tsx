@@ -381,7 +381,7 @@ function RowShell({
         )}
 
         {badge && (
-          <span className="badge text-[color:var(--color-ink-3)]" title={badge.title}>
+          <span className="badge max-w-full truncate text-[color:var(--color-ink-3)]" title={badge.title}>
             {badge.text}
           </span>
         )}
@@ -464,7 +464,9 @@ function RowShell({
 /** `model:ocria-1:official` → `ocria-1`; ogni altra origine automatica resta «OCR». */
 export function defaultSourceName(source: string): string {
   const [kind, model] = source.split(':')
-  return kind === 'model' && model ? model : 'OCR'
+  if (kind !== 'model' || !model) return 'OCR'
+  // A fine-tuned checkpoint is served by its path: the run names it, the folders do not.
+  return /\/runs\/([^/]+)\//.exec(model)?.[1] ?? model.split('/').pop() ?? model
 }
 
 interface ContentPaneProps {

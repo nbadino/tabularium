@@ -815,6 +815,7 @@ export const en: Dict = {
       weightsAuto: 'Automatic',
       weightsMlxBody:
         'With MLX there is no download to do first: the server fetches {repo} on first start, into the Hugging Face cache.',
+      weightsLocalBody: "The weights are already on this computer, in {path}: nothing to download.",
       weightsVllmBody: 'Download {repo} ({size}) into the local registry. Done once.',
       weightsImportBody: 'This model\'s weights are not downloaded: they are installed on the server from a folder, with "tabularium models import <folder> --adapter {adapter}".',
       downloadCta: 'Download weights',
@@ -824,6 +825,8 @@ export const en: Dict = {
       waitingWeights: 'Waiting for weights',
       serverBodyMlx:
         'Start the MLX server. The first start downloads the checkpoint and can take a few minutes; later starts take seconds.',
+      serverBodyLocal: "Start the MLX server with the weights on this computer. The first time it may prepare its environment.",
+      serverBodyOnnx: "Start the ONNX Runtime server. The first time it installs its environment, which can take a few minutes.",
       serverBodyVllm:
         'Start vLLM. The first time it prepares its environment and compiles kernels: it takes a few minutes.',
       startCta: 'Start the server',
@@ -3349,7 +3352,7 @@ export const en: Dict = {
     accountRole: 'Role',
     localModeTitle: 'Instance without accounts',
     localModeBody:
-      'This installation runs in local mode (`TABULARIUM_AUTH=off`): there are no users or sessions and every operation is allowed. The interface language remains a choice of this browser.',
+      'This installation runs in local mode (TABULARIUM_AUTH=off): there are no users or sessions and every operation is allowed. The interface language remains a choice of this browser.',
     changePassword: 'Change password',
     instance: 'Identity and access',
     instanceName: 'Instance name',

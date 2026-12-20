@@ -1,7 +1,7 @@
 import { useCallback, useEffect, useRef, useState } from 'react'
-import { ApiError, apiPut } from '../lib/api'
+import { ApiError, apiGet, apiPut } from '../lib/api'
 import { bboxPoints, toPage } from '../lib/coords'
-import type { BlockBulkWrite, BlockListOut, BlockOut, LabelDef, PageItem } from '../lib/types'
+import type { BlockBulkWrite, BlockListOut, BlockOut, LabelDef, PageItem, TableGrid, TableGridOut, TableSaveOut } from '../lib/types'
 import type { DisplayBlock, SaveStatus, Tool } from './types'
 import { useHistory } from './useHistory'
 import { t } from '../i18n'
@@ -135,6 +135,10 @@ export interface UseAnnotationStateReturn {
   colorFor: (label: string) => string
 }
 
+function byServerId(blocks: DisplayBlock[]): Map<number, DisplayBlock> {
+  return new Map(blocks.flatMap((b) => (b.serverId == null ? [] : [[b.serverId, b] as const])))
+}
+
 export function useAnnotationState(
   page: PageItem | null,
   ratio: number,
@@ -155,6 +159,11 @@ export function useAnnotationState(
   // non porta — quindi gliela si dichiara. Un annullamento le riporta fra i
   // blocchi e il server ignora la richiesta per quell'id.
   const deletedRef = useRef<Set<number>>(new Set())
+  // Blocks on the server at the last load or save, by id: the ones a save drops are gone.
+  const savedRef = useRef<Map<number, DisplayBlock>>(new Map())
+  // Grids of the deleted tables, by client id. The server deletes a grid with its block,
+  // so undoing the deletion must write it back or the corrected cells would be lost.
+  const deletedGridsRef = useRef<Map<string, TableGrid>>(new Map())
   // Un salvataggio alla volta. Due PUT concorrenti portano la stessa
   // `expected_revision`: il primo la fa avanzare, il secondo trova la pagina
   // già cambiata e il server dichiara un conflitto — che non è di un altro
@@ -202,6 +211,8 @@ export function useAnnotationState(
   const reset = useCallback(
     (blocks: DisplayBlock[] = [], annotationRevision = page?.annotation_revision ?? 0) => {
       hist.reset(blocks)
+      savedRef.current = byServerId(blocks)
+      deletedGridsRef.current.clear()
       deletedRef.current.clear()
       conflictRef.current = false
       annotationRevisionRef.current = annotationRevision
@@ -225,6 +236,8 @@ export function useAnnotationState(
   const adoptRemote = useCallback(
     (blocks: DisplayBlock[], annotationRevision?: number) => {
       hist.reset(blocks)
+      savedRef.current = byServerId(blocks)
+      deletedGridsRef.current.clear()
       deletedRef.current.clear()
       conflictRef.current = false
       if (typeof annotationRevision === 'number') {
@@ -413,8 +426,15 @@ export function useAnnotationState(
       items,
     }
     try {
+      const sent = hist.present
+      const sentIds = new Set(sent.map((b) => b.id))
+      for (const [id, block] of savedRef.current) {
+        if (block.label !== 'Table' || sentIds.has(block.id)) continue
+        const { grid } = await apiGet<TableGridOut>(`/blocks/${id}/table`)
+        if (grid) deletedGridsRef.current.set(block.id, grid)
+      }
       const res = await apiPut<BlockListOut>(`/pages/${page.id}/annotations`, body)
-      if (sentVersion === changeVersion.current) clearDirty()
+      annotationRevisionRef.current = Number(res.annotation_revision ?? annotationRevisionRef.current + 1)
       for (const id of deleted) deletedRef.current.delete(id)
       // Il mapping degli id di server non è una modifica: non deve finire
       // nello storico, altrimenti il prossimo «Annulla» sembrava un no-op.
@@ -423,15 +443,39 @@ export function useAnnotationState(
       // non porta — e accoppiarli per posizione dava a un blocco l'id di un
       // altro.
       const assigned = res.assigned_ids
+      let gridError: unknown = null
       if (assigned) {
+        // Before the new ids reach the canvas: the table editor must not open an empty grid.
+        try {
+          for (const [i, block] of sent.entries()) {
+            const grid = deletedGridsRef.current.get(block.id)
+            if (!grid) continue
+            const saved = await apiPut<TableSaveOut>(
+              `/blocks/${assigned[i]}/table?expected_revision=${annotationRevisionRef.current}`,
+              grid,
+            )
+            annotationRevisionRef.current = saved.annotation_revision ?? annotationRevisionRef.current
+            deletedGridsRef.current.delete(block.id)
+          }
+        } catch (e) {
+          gridError = e
+        }
         const byClient = new Map(clientIds.map((id, i) => [id, assigned[i]]))
-        hist.replacePresent((prev) =>
-          prev.map((b) => ({ ...b, serverId: byClient.get(b.id) ?? b.serverId })),
+        // A block removed by this save has no row any more: undoing the deletion must
+        // insert it again, not update an id the server would refuse as a conflict.
+        const onServer = new Set([...assigned, ...res.items.map((b) => b.id)])
+        const gone = new Set([...savedRef.current.keys(), ...deleted].filter((id) => !onServer.has(id)))
+        savedRef.current = new Map(sent.map((b, i) => [assigned[i], b]))
+        hist.mapAll((snapshot) =>
+          snapshot.map((b) => {
+            const serverId = byClient.get(b.id) ?? (b.serverId != null && gone.has(b.serverId) ? null : b.serverId)
+            return serverId === b.serverId ? b : { ...b, serverId }
+          }),
         )
       }
-      annotationRevisionRef.current = Number(
-        res.annotation_revision ?? annotationRevisionRef.current + 1,
-      )
+      if (gridError) throw gridError // still dirty: the next save tries again
+      // Only now: while clean, the live echo of the first write would reload the page.
+      if (sentVersion === changeVersion.current) clearDirty()
       setSave({ state: 'saved' })
     } catch (e) {
       const conflict = e instanceof ApiError && e.status === 409

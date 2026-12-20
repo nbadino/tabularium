@@ -8,7 +8,7 @@ import { bboxPoints, loadImageSize, PixelSize, scaleRatio } from '../lib/coords'
 import type { BlockOut, LabelDef, PageItem, PageSums, RecognitionRun } from '../lib/types'
 import StudioCanvas from '../studio/StudioCanvas'
 import PageSidebar from '../studio/components/PageSidebar'
-import ContentPane from '../studio/components/ContentPane'
+import ContentPane, { defaultSourceName } from '../studio/components/ContentPane'
 import NewLabelDialog from '../studio/components/NewLabelDialog'
 import Splitter from '../studio/components/Splitter'
 import { clamp } from '../studio/canvasGeometry'
@@ -515,7 +515,7 @@ export default function AnnotationPage() {
   useEffect(() => {
     // L'eco WebSocket può precedere la risposta HTTP: appena la risposta
     // conferma la stessa revisione non è più un conflitto remoto.
-    if (remoteEdit?.revision === appliedRevision) setRemoteEdit(null)
+    if (remoteEdit && remoteEdit.revision <= appliedRevision) setRemoteEdit(null)
   }, [remoteEdit?.revision, appliedRevision])
 
   // «Verificata» spuntata nella finestra della tabella: è già sul server,
@@ -617,7 +617,8 @@ export default function AnnotationPage() {
       return
     }
     // Eco della nostra stessa modifica: la revisione combacia, nulla da fare.
-    if (ev.revision === ann.getRevision()) return
+    // Più vecchia: un salvataggio in più scritture l'ha già superata.
+    if (ev.revision <= ann.getRevision()) return
     if (ann.getDirty()) {
       // C'è lavoro locale non salvato: non lo si butta. Si avvisa e si lascia
       // scegliere — adottare la versione remota scarta ciò che non è salvato.
@@ -1720,6 +1721,8 @@ export default function AnnotationPage() {
   const editingPeer = peers.find((p) => p.editing) ?? null
 
   const handleStudioUndo = () => {
+    // Its button would now undo something else.
+    setDeleteToast(null)
     const last = undoSourceRef.current[undoSourceRef.current.length - 1]
     if ((last === 'draft' || !ann.canUndo) && draftUndoRef.current.length > 0) {
       const entry = draftUndoRef.current.pop()!
@@ -2051,7 +2054,7 @@ export default function AnnotationPage() {
                 {t('annotate.deleteToast', { label: deleteToast.label })}
               </span>
               <button onClick={undoDelete} className="btn btn-sm">
-                {t('common.cancel')}
+                {t('annotate.undo')}
               </button>
             </div>
           )}
@@ -2210,9 +2213,8 @@ export default function AnnotationPage() {
           consensus={contentConsensus}
           sourceLabel={(source) => {
             // The saved model's name when the comparison knows it, else what the source says.
-            const [kind, model] = source.split(':')
-            if (kind !== 'model' || !model) return 'OCR'
-            return consensus?.models.find((m) => m.model_name === model)?.name ?? model
+            const model = source.split(':')[1]
+            return consensus?.models.find((m) => m.model_name === model)?.name ?? defaultSourceName(source)
           }}
         />
         </fieldset>

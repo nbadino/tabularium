@@ -814,6 +814,7 @@ export const it = {
       weightsAuto: 'Automatici',
       weightsMlxBody:
         'Con MLX non c’è un download da fare prima: {repo} lo scarica il server al primo avvio, nella cache di Hugging Face.',
+      weightsLocalBody: "I pesi sono già su questo computer, in {path}: non c'è niente da scaricare.",
       weightsVllmBody: 'Scarica {repo} ({size}) nel registro locale. Si fa una volta sola.',
       weightsImportBody: 'I pesi di questo modello non si scaricano: si installano sul server da una cartella, con «tabularium models import <cartella> --adapter {adapter}».',
       downloadCta: 'Scarica i pesi',
@@ -823,6 +824,8 @@ export const it = {
       waitingWeights: 'Aspetta i pesi',
       serverBodyMlx:
         'Avvia il server MLX. Il primo avvio scarica il checkpoint e può richiedere qualche minuto; i successivi partono in pochi secondi.',
+      serverBodyLocal: "Avvia il server MLX con i pesi di questo computer: la prima volta può preparare il suo ambiente.",
+      serverBodyOnnx: "Avvia il server ONNX Runtime. La prima volta installa il suo ambiente: può richiedere qualche minuto.",
       serverBodyVllm:
         'Avvia vLLM. La prima volta prepara il suo ambiente e compila i kernel: servono alcuni minuti.',
       startCta: 'Avvia il server',
@@ -3350,7 +3353,7 @@ export const it = {
     accountRole: 'Ruolo',
     localModeTitle: 'Istanza senza account',
     localModeBody:
-      'Questa installazione gira in modalità locale (`TABULARIUM_AUTH=off`): non ci sono utenti né sessioni e tutte le operazioni sono consentite. La lingua dell’interfaccia resta una scelta di questo browser.',
+      'Questa installazione gira in modalità locale (TABULARIUM_AUTH=off): non ci sono utenti né sessioni e tutte le operazioni sono consentite. La lingua dell’interfaccia resta una scelta di questo browser.',
     changePassword: 'Cambia password',
     instance: 'Identità e accesso',
     instanceName: 'Nome dell’istanza',

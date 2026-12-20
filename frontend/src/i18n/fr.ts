@@ -815,6 +815,7 @@ export const fr: Dict = {
       weightsAuto: 'Automatiques',
       weightsMlxBody:
         'Avec MLX, aucun téléchargement préalable : le serveur récupère {repo} au premier démarrage, dans le cache Hugging Face.',
+      weightsLocalBody: "Les poids sont déjà sur cet ordinateur, dans {path} : rien à télécharger.",
       weightsVllmBody: 'Télécharger {repo} ({size}) dans le registre local. Une seule fois.',
       weightsImportBody: "Les poids de ce modèle ne se téléchargent pas : ils s'installent sur le serveur depuis un dossier, avec « tabularium models import <dossier> --adapter {adapter} ».",
       downloadCta: 'Télécharger les poids',
@@ -824,6 +825,8 @@ export const fr: Dict = {
       waitingWeights: 'Attend les poids',
       serverBodyMlx:
         'Démarrez le serveur MLX. Le premier démarrage télécharge le checkpoint et peut prendre quelques minutes ; les suivants, quelques secondes.',
+      serverBodyLocal: "Démarrez le serveur MLX avec les poids de cet ordinateur. La première fois, il peut préparer son environnement.",
+      serverBodyOnnx: "Démarrez le serveur ONNX Runtime. La première fois, il installe son environnement, ce qui peut prendre quelques minutes.",
       serverBodyVllm:
         'Démarrez vLLM. La première fois, il prépare son environnement et compile les kernels : quelques minutes.',
       startCta: 'Démarrer le serveur',
@@ -3350,7 +3353,7 @@ export const fr: Dict = {
     accountRole: 'Rôle',
     localModeTitle: 'Instance sans comptes',
     localModeBody:
-      'Cette installation fonctionne en mode local (`TABULARIUM_AUTH=off`) : il n’y a ni utilisateurs ni sessions et toutes les opérations sont permises. La langue de l’interface reste un choix de ce navigateur.',
+      'Cette installation fonctionne en mode local (TABULARIUM_AUTH=off) : il n’y a ni utilisateurs ni sessions et toutes les opérations sont permises. La langue de l’interface reste un choix de ce navigateur.',
     changePassword: 'Changer le mot de passe',
     instance: 'Identité et accès',
     instanceName: 'Nom de l’instance',

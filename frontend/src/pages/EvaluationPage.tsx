@@ -208,7 +208,7 @@ export default function EvaluationPage() {
   const project = projects.find((p) => p.id === projectId) ?? null
   const { workflow, dataset, training } = usePipelineState(projectId === '' ? null : projectId, { runs: false })
   const stages = buildPipeline({ project, workflow, dataset, training })
-  const trainingReady = training?.run?.state === 'finished'
+  const trainingReady = workflow?.has_finished_training === true
   const inferenceReady = inference.enabled && inference.available
   // La verità sono le pagine approvate, non il training: misurare il modello
   // di partenza sul proprio corpus è il riferimento che il fine-tuning deve

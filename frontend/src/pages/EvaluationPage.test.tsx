@@ -53,7 +53,7 @@ vi.mock('../lib/api', () => ({
 let finishedTraining = false
 
 vi.mock('../app/pipeline', () => ({
-  usePipelineState: () => ({ workflow: { approved_pages: 1 }, training: finishedTraining ? { run: { state: 'finished' } } : null, dataset: finishedTraining ? { report: { pages: { val: 0 } } } : null }),
+  usePipelineState: () => ({ workflow: { approved_pages: 1, has_finished_training: finishedTraining }, training: { run: { state: 'stopped' } }, dataset: finishedTraining ? { report: { pages: { val: 0 } } } : null }),
   buildPipeline: () => [],
 }))
 vi.mock('../app/PipelineView', () => ({ PipelineStrip: () => null }))

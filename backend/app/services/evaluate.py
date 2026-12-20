@@ -503,7 +503,7 @@ def _image_from_bytes(data: bytes):
 # --- valutazione progetto -----------------------------------------------------
 
 
-def _has_finished_training(project_id: int) -> bool:
+def has_finished_training(project_id: int) -> bool:
     """Vero se almeno un training del progetto è arrivato in fondo."""
     from . import trainer  # noqa: PLC0415
 
@@ -564,7 +564,7 @@ def evaluate_project(
     # Il val split serve a tenere fuori le pagine viste in training. Finché
     # nessun training è finito nessuna pagina è stata vista: la baseline si
     # misura su tutte le pagine approvate, non su un decimo di esse.
-    scope = "val" if _has_finished_training(project_id) else "all_approved"
+    scope = "val" if has_finished_training(project_id) else "all_approved"
     if scope == "val":
         _train, val_ids = builder.compute_split(
             project_id, ratio, seed, split_strategy, approved_only=approved_only, page_filter=scope_ids,

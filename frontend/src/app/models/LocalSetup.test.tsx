@@ -56,4 +56,17 @@ describe('LocalSetup', () => {
     // No download button: there is nothing to download.
     expect(screen.queryByRole('button', { name: /^(Download|Scarica|Télécharger)/ })).not.toBeInTheDocument()
   })
+
+  it('does not talk about vLLM for an ONNX Runtime model', async () => {
+    render(<LocalSetup model={reader} onChanged={vi.fn(async () => {})} />)
+    expect(await screen.findByText(/server ONNX Runtime/)).toBeInTheDocument()
+    expect(screen.queryByText(/vLLM/)).not.toBeInTheDocument()
+  })
+
+  it('does not announce a download for a checkpoint on this machine', async () => {
+    const path = '/data/runs/run_1/checkpoints/checkpoint-3-merged'
+    render(<LocalSetup model={{ ...reader, local: { ...reader.local, runtime: 'mlx-vlm', mlx_repo: path } }} onChanged={vi.fn(async () => {})} />)
+    expect(await screen.findByText(new RegExp(`già su questo computer, in ${path}`))).toBeInTheDocument()
+    expect(screen.queryByText(/Hugging Face/)).not.toBeInTheDocument()
+  })
 })

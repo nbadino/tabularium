@@ -76,6 +76,18 @@ Notable changes to Tabularium. The format follows
 - Uploaded files are copied to disk in 1 MB chunks instead of being read whole into memory.
 
 ### Fixed
+- **Undoing a deletion in the Studio no longer ends in a false conflict.** Once the autosave had
+  run, the restored block carried an id the server had already removed: the page reported a change
+  by another user, refused every later save, and reloading lost the block. A restored table also
+  gets its grid back, with the verified cells, and *Redo* stays available after an autosave.
+- Pages sent back for review no longer count as approved in fine-tuning, dataset and evaluation.
+- The evaluation page goes by any finished training run, as the server does, not by the latest one.
+- The Studio names a fine-tuned model by its run instead of its path on the server, the page list
+  shows long file names whole, and the deletion notice says *Undo* instead of *Cancel*.
+- The Models page no longer announces a download for a checkpoint already on this machine, nor vLLM
+  for models that run on ONNX Runtime.
+- The project selector no longer shows the first project when the open one does not exist, and the
+  recognition page fits a phone screen in Italian and French.
 - **Importing a second reading** no longer refuses a page whose second recognizer read text
   where the first reading has a merged cell, or one column more: the second reading gets that
   cell (the merge is split, the table widened) and the page gets its comparison.
