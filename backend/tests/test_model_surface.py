@@ -110,3 +110,28 @@ def test_an_official_prefill_declares_a_runner_the_client_can_execute() -> None:
         assert callable(getattr(VllmClient, f"{runner}_native_page", None)), (
             f"{adapter.adapter_id}: client has no {runner}_native_page"
         )
+
+
+def test_generated_model_tables_match_the_code(tmp_path, monkeypatch) -> None:
+    """The matrix and the README/docs model tables are derived, so they cannot drift."""
+    import importlib.util
+    from pathlib import Path
+
+    script = Path(__file__).resolve().parents[2] / "scripts" / "surfaces.py"
+    spec = importlib.util.spec_from_file_location("surfaces_script", script)
+    surfaces = importlib.util.module_from_spec(spec)
+    spec.loader.exec_module(surfaces)
+
+    rows = surfaces._rows()
+    assert surfaces.stale_docs(rows) == []
+
+    # A hand-edited table must be reported, not silently accepted.
+    for path, text in surfaces.generated_docs(rows).items():
+        target = tmp_path / path
+        target.parent.mkdir(parents=True, exist_ok=True)
+        target.write_text(text, encoding="utf-8")
+    readme = tmp_path / "README.md"
+    readme.write_text(readme.read_text(encoding="utf-8").replace("| TeleOCR |", "| Tele |"),
+                      encoding="utf-8")
+    monkeypatch.setattr(surfaces, "ROOT", tmp_path)
+    assert surfaces.stale_docs(rows) == ["README.md"]
