@@ -42,7 +42,7 @@ Tabularium prepares itself.
   `TABULARIUM_VAULT_KEY` in `.env`).
 
 ### Frontend
-- React 19 + Vite + TypeScript + Tailwind CSS 4 + React Router 7 + TanStack Query + Recharts.
+- React 19 + Vite + TypeScript + Tailwind CSS 4 + React Router 8 + TanStack Query + Recharts.
   Global state via **small modular stores** (`useSyncExternalStore`, no Zustand): `i18n`,
   `app/auth` — `useSyncExternalStore` is the project's canonical pattern.
 - Languages (it/en/fr): the menu choice is kept in the browser (`localStorage`

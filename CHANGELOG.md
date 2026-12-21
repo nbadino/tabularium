@@ -52,6 +52,13 @@ Notable changes to Tabularium. The format follows
   (`POST /api/projects/{id}/import-upload/check`). A folder import does the same check first.
 
 ### Changed
+- **Pillow 13** (`pillow>=13,<14`) replaces Pillow 12, which has known security advisories. Run
+  `scripts/setup_backend.sh` again to update an existing environment.
+- **The documentation is in English and matches the code again**: `DESIGN.md` and `PRODUCT.md`
+  describe the current interface, and the design notes, backlog and benchmark log are translated.
+- **The model tables in the README and `docs/models.md` are generated from the code**
+  (`python scripts/surfaces.py --update-docs`); `--check` fails when they, or the surface matrix,
+  are out of date.
 - **Large folder uploads survive a failed batch.** A batch that hits a network error, a
   Cloudflare 52x, a timeout or a busy database is sent again (four retries over about a minute);
   one that still fails is named in the report and the rest of the folder goes on. Retrying is

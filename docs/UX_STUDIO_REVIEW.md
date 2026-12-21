@@ -1,126 +1,126 @@
-# Studio: usabilità, assegnazioni e revisione
+# Studio: usability, assignments and review
 
-Verifica del 18 ottobre 2026. Scenario: team interno con amministratore, annotatori e revisori.
-Questa iterazione completa assegnazioni e passaggio alla revisione rinviati nell’analisi
-[del workspace](UX_TEAM_WORKSPACE.md), e interviene sull’editor tabellare esistente.
+Check of 18 October 2026. Scenario: internal team with administrator, annotators and reviewers.
+This iteration completes the assignments and the hand-over to review postponed in the
+[workspace](UX_TEAM_WORKSPACE.md) analysis, and works on the existing table editor.
 
-## Percorso di lavoro
+## Workflow
 
-Il proprietario del progetto o un amministratore assegna una pagina a un annotatore e a un
-revisore distinti. Entrambi devono già poter modificare il progetto: assegnare un’attività
-non concede accessi. La lista delle pagine offre i filtri **Da annotare** e **Da revisionare**.
-Il comando nella testata cambia con il lavoro: **Assegna pagina**, **Invia al revisore**,
-**Revisiona**, oppure lo stato corrente.
+The project owner or an administrator assigns a page to an annotator and to a
+distinct reviewer. Both must already be able to edit the project: assigning a task
+does not grant access. The page list offers the filters **To annotate** and **To review**.
+The command in the header changes with the work: **Assign page**, **Send to reviewer**,
+**Review**, or the current state.
 
-L’annotatore salva e invia; il revisore può approvare o chiedere correzioni con una nota
-obbligatoria. Dopo le correzioni serve un nuovo invio. Il server registra l’utente autenticato,
-impedisce l’auto-approvazione e controlla sia la versione dell’assegnazione sia la revisione
-delle annotazioni. I vecchi endpoint di approvazione singola, in blocco e di registrazione
-recensioni non aggirano questo percorso sulle pagine assegnate. Una modifica successiva
-all’approvazione riporta la pagina assegnata tra quelle da rivedere.
+The annotator saves and submits; the reviewer can approve or ask for corrections with a
+required note. After the corrections a new submission is needed. The server records the
+authenticated user, prevents self-approval and checks both the assignment version and the
+annotation revision. The old endpoints for single approval, bulk approval and recording
+reviews do not bypass this path on assigned pages. A change made after
+approval sends the assigned page back among those to review.
 
-Le pagine senza assegnazione conservano il percorso di approvazione precedente. Non è stato
-aggiunto un ruolo globale «revisore»: il compito sulla pagina si aggiunge al permesso editor.
-L’assegnazione non blocca la modifica agli altri editor del progetto.
+Pages without an assignment keep the previous approval path. No global
+"reviewer" role was added: the task on the page adds to the editor permission.
+An assignment does not block editing by the project's other editors.
 
-## Inventario e interventi
+## Inventory and changes
 
-| Funzione | Comportamento e intervento |
+| Function | Behaviour and change |
 |---|---|
-| Progetto e pagine | Contesto da URL rispettato subito; apertura della prima attività personale disponibile; cambio pagina e progetto attendono i salvataggi di canvas e bozze |
-| Coda personale | Filtri per annotazioni assegnate e revisioni in attesa, persona visibile vicino alla pagina; assegnazione per singola pagina |
-| Viste dello Studio | Tutto, Solo canvas e Solo trascrizione sempre raggiungibili dalla testata; Solo canvas nasconde realmente il pannello contenuti |
-| Spazio di lavoro | Tre colonne ridimensionabili; larghezze adattate allo spazio disponibile; eliminata una riga di comandi ripetuti sul canvas |
-| Disegno e navigazione | Selezione, rettangolo, poligono e pan; scorciatoie P/H collegate agli strumenti; comandi del canvas disattivati quando la vista è nascosta o occupata dal prefill |
-| Contenuti e ordine | Conteggio compatto, classe, verifica e trascrizione nel pannello; rinumerazione, regole, classi e schema tabella raccolti in Opzioni |
-| Bozze | Scritture accodate con conservazione dell’ultima modifica; conferma, cambio classe e scarto sincronizzano la revisione; errore di salvataggio impedisce la navigazione interna pagina/progetto |
-| Riconoscimento | Pulsante visibile; scelta motore nel dialogo prima dell’esecuzione, anche su pagina vuota; modalità Aggiungi / Sostituisci bozze / Sostituisci tutto conservate |
-| Tabelle | Foglio e scansione affiancati; modifica testo, verifica, merge, righe/colonne, operazioni di colonna, OTSL e controlli aritmetici restano disponibili |
-| Reattività del foglio | Selezione e scroll non serializzano il workbook; rimossi ritardo artificiale di montaggio e comparsa riga per riga; nascosti i comandi strutturali nativi duplicati |
-| Salvataggio tabelle | Chiusura e ritorno allo Studio attendono il salvataggio; finestra separata recupera il contesto reale del blocco; PATCH/PUT/DELETE dello Studio inviano la revisione attesa |
-| Collaborazione | Stato del passaggio di revisione aggiornato dal canale live; salvataggi concorrenti respinti con conflitto; nessuna fusione automatica delle modifiche |
-| Rettifica e rilevamento geometrico | Percorsi esistenti conservati; nessuna estensione del rilevatore deprecato o modifica ai contratti dei pixel/master |
+| Project and pages | Context from the URL respected at once; the first available personal task opens; changing page and project waits for canvas and draft saves |
+| Personal queue | Filters for assigned annotations and pending reviews, person visible next to the page; assignment per single page |
+| Studio views | All, Canvas only and Transcription only always reachable from the header; Canvas only really hides the content panel |
+| Workspace | Three resizable columns; widths adapted to the available space; one row of repeated commands on the canvas removed |
+| Drawing and navigation | Select, rectangle, polygon and pan; P/H shortcuts connected to the tools; canvas commands disabled when the view is hidden or busy with prefill |
+| Content and order | Compact count, class, verification and transcription in the panel; renumbering, rules, classes and table schema gathered in Options |
+| Drafts | Writes queued, keeping the last change; confirming, changing class and discarding synchronise the revision; a save error prevents internal page/project navigation |
+| Recognition | Visible button; engine choice in the dialog before running, also on an empty page; Add / Replace drafts / Replace all modes kept |
+| Tables | Sheet and scan side by side; text editing, verification, merges, rows/columns, column operations, OTSL and arithmetic checks remain available |
+| Sheet responsiveness | Selection and scroll do not serialize the workbook; artificial mount delay and row-by-row reveal removed; duplicated native structural commands hidden |
+| Saving tables | Closing and returning to the Studio wait for the save; the separate window recovers the block's real context; the Studio's PATCH/PUT/DELETE send the expected revision |
+| Collaboration | Review hand-over state updated by the live channel; concurrent saves rejected with a conflict; no automatic merging of changes |
+| Rectification and geometric detection | Existing paths kept; no extension of the deprecated detector or change to the pixel/master contracts |
 
-Il vecchio autosave poteva marcare come pulita una pagina modificata mentre una richiesta era
-ancora in corso, oppure assorbire un errore e consentire la navigazione. Ora distingue la versione
-delle modifiche locali, conserva lo stato sporco e propaga il fallimento. Le scritture esterne
-(tabella, classe, conferma e trascrizione delle bozze) sono serializzate con il canvas.
-L’avviso di modifica remota non resta visibile quando l’evento corrisponde al salvataggio appena
-confermato dal server.
+The old autosave could mark a modified page as clean while a request was still
+in flight, or swallow an error and allow navigation. It now distinguishes the version
+of the local changes, keeps the dirty state and propagates the failure. External writes
+(table, class, confirmation and draft transcription) are serialized with the canvas.
+The remote-change notice does not stay visible when the event corresponds to the save just
+confirmed by the server.
 
-## Riferimenti Mobbin
+## Mobbin references
 
-Consultati attraverso Mobbin MCP, con anteprime effettivamente osservate:
+Consulted through Mobbin MCP, with previews actually viewed:
 
-- [Ditto — stato e assegnazione nel contesto del documento](https://mobbin.com/screens/e05f7c4f-20a9-4a25-ab85-84897a3f1b6d): azione di revisione e persona accanto al lavoro.
-- [Framer — canvas con pannelli laterali](https://mobbin.com/screens/f4ea8508-4311-4c84-a9a6-a2b89eee8454): strumenti locali, canvas centrale, ispettore e navigazione persistente.
+- [Ditto — status and assignment in the document's context](https://mobbin.com/screens/e05f7c4f-20a9-4a25-ab85-84897a3f1b6d): review action and person next to the work.
+- [Framer — canvas with side panels](https://mobbin.com/screens/f4ea8508-4311-4c84-a9a6-a2b89eee8454): local tools, central canvas, inspector and persistent navigation.
 
-Questi riferimenti guidano gerarchia e posizione dei comandi; il flusso di annotazione resta
-specifico di Tabularium.
+These references guide the hierarchy and position of commands; the annotation flow stays
+specific to Tabularium.
 
-## Verifica eseguita
+## Checks performed
 
-Browser su istanza locale autenticata isolata, dati sintetici, due sessioni simultanee:
+Browser on an isolated authenticated local instance, synthetic data, two simultaneous sessions:
 
-- assegnazione a due persone distinte; invio; richiesta di correzioni con nota; modifica del
-  titolo; nuovo invio; approvazione del revisore; aggiornamenti live nell’altra sessione;
-- ingresso e uscita da Solo canvas / Solo trascrizione; scorciatoie P/H;
-- correzione di una bozza e cambio pagina immediato, ritorno con testo conservato, conferma
-  della bozza e comparsa sul canvas;
-- apertura del dialogo Riconosci con motore e modalità di sostituzione; apertura delle regole;
-- foglio sintetico 150 × 8: modifica di B2, perdita della verifica sulla sola cella modificata,
-  autosave, chiusura e riapertura con valore conservato; inserimento riga e annullamento.
+- assignment to two distinct people; submission; request for corrections with a note; change of
+  the title; new submission; reviewer's approval; live updates in the other session;
+- entering and leaving Canvas only / Transcription only; P/H shortcuts;
+- correcting a draft and changing page immediately, returning with the text kept, confirming
+  the draft and seeing it appear on the canvas;
+- opening the Recognize dialog with engine and replacement mode; opening the rules;
+- synthetic 150 × 8 sheet: editing B2, losing verification only on the edited cell,
+  autosave, closing and reopening with the value kept; inserting a row and undoing.
 
-Il foglio da 1.200 celle è uno stress test sintetico: la scansione dimostrativa accanto è una
-piccola tabella e non costituisce ground truth di quel foglio.
+The 1,200-cell sheet is a synthetic stress test: the demo scan next to it is a
+small table and is not the ground truth of that sheet.
 
-Test automatici: 230 frontend e 76 backend mirati superati; typecheck e build superati.
-Coprono fra l’altro permessi, migrazione, versioni obsolete e rollback, blocco dei percorsi di
-approvazione alternativi, invio dopo flush, nota obbligatoria, salvataggi in corso, retry delle
-bozze e selezione delle mutazioni del foglio. Le funzioni di griglia hanno test di struttura,
-merge e provenienza. Non tutte le combinazioni degli strumenti sono state ripetute via browser.
+Automated tests: 230 frontend and 76 targeted backend passed; typecheck and build passed.
+They cover, among other things, permissions, migration, stale versions and rollback, blocking of
+alternative approval paths, submission after flush, required note, saves in progress, draft
+retries and selection of the sheet's mutations. The grid functions have tests for structure,
+merges and provenance. Not every combination of the tools was repeated in the browser.
 
-![Studio con revisione completata](screenshots/studio-completed.jpg)
-![Passaggio al revisore](screenshots/studio-review.jpg)
-![Approvazione registrata](screenshots/studio-approved.jpg)
-![Foglio sintetico da 1.200 celle](screenshots/studio-table.jpg)
+![Studio with review completed](screenshots/studio-completed.jpg)
+![Hand-over to the reviewer](screenshots/studio-review.jpg)
+![Approval recorded](screenshots/studio-approved.jpg)
+![Synthetic 1,200-cell sheet](screenshots/studio-table.jpg)
 
-## Limiti e lavoro successivo
+## Limits and next work
 
-- Assegnazioni per pagina, senza distribuzione in blocco o coda personale trasversale ai progetti.
-- Revisioni ottimistiche, senza CRDT, lock della pagina o merge automatico. Il recupero di un
-  conflitto può richiedere scegliere fra lavoro locale e versione sul server.
-- Il cambio pagina/progetto interno attende il salvataggio; la chiusura del browser e altre
-  uscite globali conservano il salvataggio d’emergenza, senza garanzia quando la rete è assente.
-- Il bundle Univer resta grande (circa 1,68 MB gzip): eliminare il lavoro inutile durante l’uso
-  non dimostra un miglioramento del caricamento iniziale su ogni macchina. Nessun benchmark
-  prestazionale su archivio reale di grandi dimensioni è stato completato.
-- Non eseguiti riconoscimento con GPU/provider, rettifica neurale o training durante queste
-  prove; nessuna conclusione nuova sulla qualità del modello. Nessuna annotazione reale modificata.
+- Assignments per page, without bulk distribution or a personal queue across projects.
+- Optimistic revisions, without CRDT, page lock or automatic merge. Recovering from a
+  conflict may require choosing between local work and the version on the server.
+- Changing page/project internally waits for the save; closing the browser and other
+  global exits keep the emergency save, without a guarantee when the network is down.
+- The Univer bundle is still large (about 1.68 MB gzip): removing useless work during use
+  does not prove an improvement in initial loading on every machine. No performance
+  benchmark on a large real archive was completed.
+- Recognition with GPU/provider, neural rectification and training were not run during these
+  tests; no new conclusion on model quality. No real annotation was modified.
 
-## Follow-up — 23 ottobre 2026: testata dell’editor tabella
+## Follow-up — 23 October 2026: table editor header
 
-La parte superiore dell’editor è stata ridotta a due livelli. Il primo contiene il ritorno allo
-Studio, il titolo breve con l’id del blocco e la verifica del blocco; il secondo contiene intervallo
-selezionato, celle verificate, eventuali somme fallite, *Struttura*, annulla/ripeti e un solo
-controllo di salvataggio. Dimensioni della griglia, righe di intestazione, separazione e azioni di
-colonna sono dietro *Struttura*. Il passaggio ritaglio/pagina intera è un controllo a icone nella
-testata della scansione; la chiusura delle finestre non stampa più la parola “Esc”. La spiegazione
-lunga della verifica resta disponibile come descrizione accessibile e tooltip, senza occupare una
-riga permanente.
+The top of the editor was reduced to two levels. The first holds the return to the
+Studio, the short title with the block id and the block verification; the second holds the selected
+range, verified cells, any failed sums, *Structure*, undo/redo and a single
+save control. Grid size, header rows, separation and column
+actions are behind *Structure*. The crop/full-page switch is an icon control in the
+header of the scan; closing windows no longer prints the word "Esc". The long
+explanation of verification stays available as an accessible description and tooltip, without
+taking a permanent row.
 
-Riferimenti Mobbin osservati per la gerarchia:
+Mobbin references viewed for the hierarchy:
 
-- [Supabase — Table Editor](https://mobbin.com/screens/498fe53a-4528-4853-a523-5bfc8cb3cd56): una
-  testata unica per contesto e azioni, con la tabella come superficie principale.
+- [Supabase — Table Editor](https://mobbin.com/screens/498fe53a-4528-4853-a523-5bfc8cb3cd56): a
+  single header for context and actions, with the table as the main surface.
 - [Rows — spreadsheet workspace](https://mobbin.com/screens/bdd4f832-894d-426a-836d-d06ae0592060):
-  controlli del foglio compatti e secondari rispetto ai dati.
+  sheet controls that are compact and secondary to the data.
 - [Braintrust — dataset table](https://mobbin.com/screens/d85127c1-51dc-449e-8ba6-fe6c19d1efc2):
-  stato e strumenti in una barra densa, senza duplicare i conteggi nel corpo.
+  state and tools in a dense bar, without duplicating the counts in the body.
 - [OpenAI Platform — data table](https://mobbin.com/screens/4abaa3f1-e023-44bc-9b4c-63214e7e7f0a):
-  navigazione a sinistra, azioni a destra e cambio vista compatto.
+  navigation on the left, actions on the right and a compact view switch.
 
-Verifica eseguita in browser sull’istanza locale, sia nella finestra dello Studio sia in
-`/tabella/:blockId`: caricamento della griglia 71 × 9, menu *Struttura*, passaggio a pagina intera,
-annulla/ripeti disabilitati senza storia, salvataggio nello stato pulito. Typecheck, build e 244 test
-frontend superati.
+Checked in the browser on the local instance, both in the Studio window and in
+`/tabella/:blockId`: loading the 71 × 9 grid, *Structure* menu, switching to the full page,
+undo/redo disabled without history, saving in the clean state. Typecheck, build and 244 frontend
+tests passed.

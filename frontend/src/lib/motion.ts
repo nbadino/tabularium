@@ -6,7 +6,7 @@
 import { useLayoutEffect, useRef } from 'react'
 import type { RefObject } from 'react'
 
-/** La curva di tutto il sistema (v. DESIGN.md § Movimento). */
+/** La curva di tutto il sistema (v. DESIGN.md § Motion). */
 export const EASE_OUT = 'cubic-bezier(0.16, 1, 0.3, 1)'
 const DURATION = 260
 
