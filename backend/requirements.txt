@@ -26,5 +26,5 @@ python-multipart>=0.0.37,<1
 cryptography>=44,<51
 # Download of the weights from the model registry (model_registry.py)
 huggingface-hub>=2.4.0,<3
-# PDF ingestion (split + previews): install only when needed
-# pypdfium2>=2.0
+# PDF ingestion (split + previews)
+pypdfium2>=5,<6

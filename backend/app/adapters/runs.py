@@ -229,7 +229,7 @@ def start(run_id: int, started: str) -> dict[str, Any] | None:
         if row is None:
             return None
         conn.execute(
-            "UPDATE recognition_runs SET state='running',started_at=?,heartbeat_at=? WHERE id=?",
+            "UPDATE recognition_runs SET state='running',started_at=COALESCE(started_at,?),heartbeat_at=? WHERE id=?",
             (started, started, run_id),
         )
         conn.execute(
@@ -281,6 +281,15 @@ def run_profile_id(job_id: int | None) -> int | None:
     except (TypeError, ValueError, AttributeError):
         value = None
     return int(value) if isinstance(value, int) else None
+
+
+def set_paused(job_id: int | None, paused: bool) -> None:
+    """Kept with the job, so a run paused by the user is still paused after a restart."""
+    with connect() as conn:
+        conn.execute(
+            "UPDATE jobs SET command_json=json_set(COALESCE(command_json,'{}'), '$.paused', json(?)) WHERE id=?",
+            ("true" if paused else "false", job_id),
+        )
 
 
 def release_target(job_id: int | None) -> dict[str, Any]:
@@ -339,14 +348,36 @@ def refresh_counts(run_id: int) -> None:
         )
 
 
-def reconcile(active_ids: set[int], *, message: str, ended: str) -> None:
-    """A restart keeps finished results: only the interrupted queue is marked."""
+def reconcile(active_ids: set[int], *, message: str, ended: str) -> list[tuple[int, bool]]:
+    """After a restart: ends the runs that cannot go on and returns the ones that can,
+    each with whether the user had paused it.
+
+    A page being read when the backend died is marked failed, never read again on its own: if
+    it is what killed the backend, resuming it would do so at every start. The pages still in
+    the queue go on, except in a document run, which reads its pages together.
+    """
+    resumed: list[tuple[int, bool]] = []
     with connect() as conn:
         rows = conn.execute(
-            "SELECT id,job_id FROM recognition_runs WHERE state IN ('queued','running')"
+            "SELECT id,job_id,model_mode FROM recognition_runs WHERE state IN ('queued','running')"
         ).fetchall()
         for row in rows:
             if int(row["id"]) in active_ids:
+                continue
+            queued = conn.execute(
+                "SELECT COUNT(*) FROM recognition_run_items WHERE run_id=? AND state='queued'", (row["id"],)
+            ).fetchone()[0]
+            if queued and row["model_mode"] != "document":
+                conn.execute(
+                    "UPDATE recognition_run_items SET state='failed',error=?,ended_at=? "
+                    "WHERE run_id=? AND state='running'",
+                    (message, ended, row["id"]),
+                )
+                _write_counts(conn, int(row["id"]), ended)
+                paused = conn.execute(
+                    "SELECT json_extract(command_json, '$.paused') FROM jobs WHERE id=?", (row["job_id"],)
+                ).fetchone()
+                resumed.append((int(row["id"]), bool(paused and paused[0])))
                 continue
             conn.execute(
                 "UPDATE recognition_runs SET state='failed',error=?,ended_at=?,heartbeat_at=? WHERE id=?",
@@ -363,6 +394,7 @@ def reconcile(active_ids: set[int], *, message: str, ended: str) -> None:
                     "UPDATE jobs SET state='failed',error=?,ended_at=?,heartbeat_at=? WHERE id=?",
                     (message, ended, ended, row["job_id"]),
                 )
+    return resumed
 
 
 def pages_imported(project_id: int, adapter_id: str) -> set[int]:

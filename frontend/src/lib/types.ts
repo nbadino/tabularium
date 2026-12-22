@@ -305,6 +305,9 @@ export const PAGE_TYPES = [
   'misc',
 ] as const
 
+/** The statuses a person can set by hand (`MANUAL_PAGE_STATUSES` in `api/pages.py`). */
+export const MANUAL_PAGE_STATUSES = ['new', 'annotated', 'review'] as const
+
 export const PAGE_STATUSES = [
   'new',
   'annotated',
@@ -633,6 +636,8 @@ export interface DatasetReport {
 
 export interface DatasetStatus {
   built: boolean
+  /** Pages were approved or edited after the build. */
+  stale?: boolean
   report: DatasetReport | null
 }
 
@@ -817,6 +822,7 @@ export interface TrainingRun {
   started_at?: string
   ended_at?: string
   exit_code?: number
+  error?: string | null
   config?: Record<string, unknown>
   adapter_id?: string
   summary?: RunSummary

@@ -9,6 +9,7 @@ import { runStateLabel, RUN_STATE_TONE } from '../../lib/vocab'
 import { formatShortDate } from '../../lib/dates'
 import { Link } from 'react-router'
 import { apiGet, apiPost } from '../../lib/api'
+import { describeError } from '../../lib/errors'
 import { Badge, Module, Notice, WarnNotice } from '../../app/ui'
 import { useI18n } from '../../i18n'
 import { scopeLabel } from '../../app/collections'
@@ -110,7 +111,7 @@ export default function TrainingStatusPanel({
         setPrepareError(null)
         if (out.job?.state === 'running') timer = setTimeout(() => void tick(), 2000)
       } catch (e) {
-        if (alive) setPrepareError(String(e))
+        if (alive) setPrepareError(describeError(e).messaggio)
       }
     }
     void tick()
@@ -131,7 +132,7 @@ export default function TrainingStatusPanel({
       setPrepare(out)
       setPrepareTick((value) => value + 1)
     } catch (e) {
-      setPrepareError(String(e))
+      setPrepareError(describeError(e).messaggio)
     } finally {
       setPrepareBusy(false)
     }
@@ -173,7 +174,7 @@ export default function TrainingStatusPanel({
                   </option>
                 ))}
               </select>
-              {selectedRunId && selectedRunId !== latestRun && (
+              {selectedRunId && selectedRunId !== latestRun && checkpoint && (
                 <button type="button" className="btn btn-sm" onClick={() => onResumeRun(selectedRunId)}>
                   {t('training.resumeThisRun')}
                 </button>
@@ -248,13 +249,13 @@ export default function TrainingStatusPanel({
                   <span>{t('training.preparingCheckpoint')}</span>{' '}
                   <span className="text-[color:var(--color-ink-2)]">{phaseLabel(t, job?.phase)}</span>
                 </Notice>
-              ) : jobFinished && (model || job?.model_name) ? (
+              ) : jobFinished && model ? (
                 <>
                   <Notice tone={qualityRegressed ? 'warn' : 'ok'}>
-                    {t(qualityRegressed ? 'training.modelSavedForReview' : 'training.modelRegistered', { name: model?.display_name ?? job?.model_name ?? '' })}
+                    {t(qualityRegressed ? 'training.modelSavedForReview' : 'training.modelRegistered', { name: model.display_name ?? model.id })}
                   </Notice>
                   <div className="mt-2 flex flex-wrap gap-2">
-                    <Link to={`/modelli?modello=${encodeURIComponent(model?.id ?? job?.model_id ?? '')}&passo=dove`} className={`btn ${qualityRegressed ? '' : 'btn-primary'} no-underline`}>{t(qualityRegressed ? 'training.reviewModel' : 'training.serveModel')}</Link>
+                    <Link to={`/modelli?modello=${encodeURIComponent(model.id)}&passo=dove`} className={`btn ${qualityRegressed ? '' : 'btn-primary'} no-underline`}>{t(qualityRegressed ? 'training.reviewModel' : 'training.serveModel')}</Link>
                   </div>
                   {!status?.run?.comparison_job && !status?.run?.evaluation?.comparison && <p className="mt-1 text-[11px] text-[color:var(--color-ink-3)]">{t('training.serveThenEvaluate')}</p>}
                 </>
@@ -264,7 +265,7 @@ export default function TrainingStatusPanel({
                     {plan.blockers.map((blocker) => <li key={blocker}>{blocker}</li>)}
                   </ul>
                 </WarnNotice>
-              ) : (
+              ) : prepareError && !plan ? null : (
                 <>
                   <p className="text-[12px] text-[color:var(--color-ink-2)]">
                     {plan?.mode === 'remote'
@@ -296,7 +297,7 @@ export default function TrainingStatusPanel({
               {prepareError && <Notice tone="warn">{prepareError}</Notice>}
               {job?.state === 'failed' && (
                 <WarnNotice title={t('training.prepareFailed')}>
-                  <p className="text-[12px]">{t('training.prepareFailed')}</p>
+                  {job.error && <p className="mono break-words text-[12px]">{job.error}</p>}
                 </WarnNotice>
               )}
               {(jobRunning || job?.state === 'failed') && prepare?.log_tail && (

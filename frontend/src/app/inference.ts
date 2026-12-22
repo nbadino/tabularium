@@ -271,6 +271,12 @@ export async function testInferenceConnection(opts: {
   })
 }
 
+/** The test answers 200 even when the endpoint does not: this one throws, before anything is saved. */
+export async function requireInferenceConnection(opts: Parameters<typeof testInferenceConnection>[0]): Promise<void> {
+  const result = await testInferenceConnection(opts)
+  if (!result.ok) throw new Error(result.error || opts.url)
+}
+
 /** Subscribes a component to the shared configuration. */
 export function useInference(): InferenceCfg {
   return useSyncExternalStore(subscribe, getInference, getInference)

@@ -994,3 +994,22 @@ def test_small_mac_serves_unlimited_ocr_without_the_mlx_buffer_cache(monkeypatch
     argv = captured["argv"]
     assert argv[argv.index("--model") + 1] == "mlx-community/Unlimited-OCR-8bit"
     assert argv[argv.index("--cache-limit-gb") + 1] == "0"
+
+
+def test_a_crash_is_still_reported_at_the_next_poll(monkeypatch):
+    class Dead:
+        pid = 1
+
+        def poll(self):
+            return 7
+
+    monkeypatch.setattr(serve_manager, "_STARTING_INFO", {})
+    monkeypatch.setattr(serve_manager, "_ACTIVE_PROC", Dead())
+    monkeypatch.setattr(serve_manager, "_ACTIVE_INFO", {"adapter_id": "monkeyocrv2-parsing", "port": 8888})
+    first = serve_manager.get_status()
+    again = serve_manager.get_status()
+    assert first.error and again.error == first.error
+    assert not again.running and not again.starting
+    assert serve_manager.progress(again)["phase"] == "failed"
+    serve_manager.stop()
+    assert serve_manager.get_status().error is None

@@ -275,7 +275,8 @@ def change_password(
             "SELECT * FROM users WHERE id=?", (user["id"],)
         ).fetchone()
         if row is None or not authsvc.check_password(row, payload.current_password):
-            raise HTTPException(status_code=401, detail="password corrente non valida")
+            # Not a 401: the session is valid, and the interface reads 401 as "signed out".
+            raise HTTPException(status_code=400, detail="password corrente non valida")
         usersvc.set_password(conn, row["id"], payload.new_password)
         token = request.cookies.get(config.SESSION_COOKIE)
         if token:

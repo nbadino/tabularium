@@ -91,6 +91,17 @@ class PageWriter:
         self._conn.execute(f"DELETE FROM blocks WHERE id IN ({placeholders})", ids)
         return {"blocks": len(ids), "grids": int(grids or 0)}
 
+    def kept_boxes(self, page_id: int) -> list[tuple[float, float, float, float]]:
+        """Boxes of the blocks on the page now: after `replace_blocks`, the ones it kept."""
+        rows = self._conn.execute("SELECT points FROM blocks WHERE page_id=?", (page_id,)).fetchall()
+        boxes = []
+        for row in rows:
+            points = json.loads(row["points"] or "[]")
+            if points:
+                xs, ys = [p[0] for p in points], [p[1] for p in points]
+                boxes.append((min(xs), min(ys), max(xs), max(ys)))
+        return boxes
+
     def insert_block(
         self,
         page_id: int,

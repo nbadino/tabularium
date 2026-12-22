@@ -9,6 +9,7 @@ from fastapi import HTTPException
 from fastapi.testclient import TestClient
 from PIL import Image
 
+from app.db import connect, init_db
 from app.main import app
 
 
@@ -22,17 +23,30 @@ class FakeOcr:
         ]
 
 
-def _project(client: TestClient, root: Path) -> tuple[int, list[int]]:
+@pytest.fixture(autouse=True)
+def _no_run_left_behind():
+    # An unfinished run is resumed at the next start: here, in the test after this one.
+    def end_runs():
+        with connect() as conn:
+            conn.execute("UPDATE recognition_runs SET state='cancelled' WHERE state IN ('queued','running')")
+
+    init_db()
+    end_runs()
+    yield
+    end_runs()
+
+
+def _project(client: TestClient, root: Path, pages: int = 2) -> tuple[int, list[int]]:
     archive = root / "archive"
     archive.mkdir(parents=True)
-    for index in range(2):
+    for index in range(pages):
         Image.new("RGB", (200, 300), (255, 255, 255 - index)).save(archive / f"p{index}.png")
     project_id = client.post(
         "/api/projects", json={"name": "Bulk", "archive_dir": str(archive)}
     ).json()["id"]
     client.post(f"/api/projects/{project_id}/scan")
-    pages = client.get(f"/api/projects/{project_id}/pages").json()["items"]
-    return project_id, [page["id"] for page in pages]
+    items = client.get(f"/api/projects/{project_id}/pages").json()["items"]
+    return project_id, [page["id"] for page in items]
 
 
 def test_bulk_run_persists_pages_and_exports_raw_and_reviewed(tmp_path, monkeypatch):
@@ -462,8 +476,9 @@ def test_a_run_interrupted_by_a_restart_counts_its_failed_pages(tmp_path):
             stop_policy="none", owner_id=None, model_name="", adapter_id="", provider="local",
             endpoint=None,
         )
-    first = runstore.items_for_run(run_id)[0]
+    first, second = runstore.items_for_run(run_id)
     runstore.mark_item(first["id"], "finished", ended_at="t")
+    runstore.mark_item(second["id"], "running", started_at="t")
     runstore.refresh_counts(run_id)
     runstore.reconcile(set(), message="interrupted", ended="t")
     from app.services import recognition
@@ -477,6 +492,8 @@ def test_checking_which_project_a_run_belongs_to_does_not_decode_its_results(tmp
     from app.adapters import runs as runstore
     from app.services import recognition
 
+    # The test client starts the app at every request, and a start resumes the queued run.
+    monkeypatch.setattr(recognition, "_start_worker", lambda run_id: None)
     with TestClient(app) as client:
         project_id, page_ids = _project(client, tmp_path)
         run_id = runstore.create(
@@ -841,3 +858,33 @@ def test_only_the_same_error_in_a_row_stops_a_run(monkeypatch):
     assert stop.message is None
     stop.note("other")
     assert stop.message is not None
+
+
+def test_a_run_interrupted_by_a_restart_reads_the_pages_left(tmp_path, monkeypatch):
+    from app.adapters import runs as runstore
+    from app.services import recognition
+
+    monkeypatch.setattr(recognition.ocrmod, "OcrEngine", FakeOcr)
+    with TestClient(app) as client:
+        project_id, page_ids = _project(client, tmp_path, pages=3)
+        run_id = runstore.create(
+            project_id, page_ids, engine="ocr", mode="replace_drafts", model_mode="end2end",
+            stop_policy="none", owner_id=None, model_name="", adapter_id="", provider="local",
+            endpoint=None,
+        )
+        runstore.start(run_id, "2026-01-01T00:00:00+00:00")
+        # The page in hand may be what killed the backend: it is not read again by itself.
+        done, in_hand, _left = runstore.items_for_run(run_id)
+        runstore.mark_item(done["id"], "finished", ended_at="before")
+        runstore.mark_item(in_hand["id"], "running", started_at="t")
+        runstore.set_paused(recognition.get_run(run_id)["job_id"], True)
+        recognition.reconcile_runs()
+        url = f"/api/projects/{project_id}/recognition-runs/{run_id}"
+        assert client.get(url).json()["paused"] is True
+        client.post(f"{url}/resume")
+        body = _wait_run(client, project_id, run_id)
+    assert [item["state"] for item in body["items"]] == ["finished", "failed", "finished"]
+    # Finished pages are not read again: that would replace their drafts.
+    assert body["items"][0]["ended_at"] == "before"
+    assert body["state"] == "finished_with_errors"
+    assert body["started_at"] == "2026-01-01T00:00:00+00:00"

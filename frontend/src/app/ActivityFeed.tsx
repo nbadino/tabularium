@@ -24,6 +24,7 @@ export type ProjectActivity = {
 /** Actions the log knows: the others stay with their raw code. */
 const ACTIVITY_ACTIONS = new Set([
   'block.deleted', 'block.updated', 'page.annotations_deleted', 'page.annotations_saved', 'page.approved',
+  'page.assigned', 'page.reviewed', 'page.submitted', 'page.deleted',
   'project.member_removed', 'project.member_set', 'project.owner_transferred', 'table.updated',
   'training.started', 'training.stopped',
 ])

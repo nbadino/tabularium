@@ -360,12 +360,19 @@ def get(adapter_id: str) -> dict | None:
 
 def create(payload: dict) -> dict:
     hf_repo = str(payload.get("hf_repo") or "").strip()
-    if not hf_repo or "/" not in hf_repo:
+    if not re.fullmatch(r"[\w.-]+/[\w.-]+", hf_repo):
         raise ValueError("hf_repo must be a Hugging Face repo in the form 'org/name'")
     display_name = str(payload.get("display_name") or hf_repo).strip()
     served_model_name = str(payload.get("served_model_name") or hf_repo.split("/")[-1]).strip()
-    max_model_len = payload.get("max_model_len")
-    gpu_memory_utilization = payload.get("gpu_memory_utilization")
+    try:
+        max_model_len = int(payload.get("max_model_len") or 0) or None
+        gpu_memory_utilization = float(payload.get("gpu_memory_utilization") or 0) or None
+    except (TypeError, ValueError) as exc:
+        raise ValueError("max_model_len and gpu_memory_utilization must be numbers") from exc
+    if max_model_len is not None and max_model_len < 1:
+        raise ValueError("max_model_len must be positive")
+    if gpu_memory_utilization is not None and not 0 < gpu_memory_utilization <= 1:
+        raise ValueError("gpu_memory_utilization must be between 0 and 1")
     with connect() as conn:
         adapter_id = _unique_id(conn, _slug(display_name or hf_repo))
         modelstore.insert(
@@ -376,8 +383,8 @@ def create(payload: dict) -> dict:
                 "hf_revision": str(payload.get("hf_revision") or "").strip() or None,
                 "served_model_name": served_model_name,
                 "trust_remote_code": 1 if payload.get("trust_remote_code") else 0,
-                "max_model_len": int(max_model_len) if max_model_len else None,
-                "gpu_memory_utilization": float(gpu_memory_utilization) if gpu_memory_utilization else None,
+                "max_model_len": max_model_len,
+                "gpu_memory_utilization": gpu_memory_utilization,
                 "extra_args": str(payload.get("extra_args") or "").strip(),
             },
             conn=conn,

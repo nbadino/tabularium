@@ -119,7 +119,7 @@ SPEC = ModelSpec(
         # The model emits no boxes: its layout is PP-DocLayoutV3's, trained by its own recipe
         # (`models/pp_doclayoutv3.py`) and picked with the `layout_model` setting.
         "families": RECOGNITION_FAMILIES,
-        "official_doc": "https://github.com/modelscope/ms-swift/blob/main/docs/source_en/BestPractices/Qwen3_8-Best-Practice.md",
+        "official_doc": "https://github.com/modelscope/ms-swift/blob/main/docs/v4/source_en/BestPractices/Qwen3_8-Best-Practice.md",
         "swift_model_type": "qwen3_5",
         "swift_template": "qwen3_5",
         "note": "The vendor publishes no training code: this is ms-swift's Qwen3.5 recipe, not Xiaomi's.",

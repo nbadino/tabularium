@@ -107,7 +107,7 @@ export function describeError(e: unknown): Explained {
         return {
           titolo: t('errors.conflictTitle'),
           messaggio: detail ?? t('errors.conflictMsg', { resource: risorsa }),
-          suggerimento: t('errors.conflictHint'),
+          suggerimento: t(e.path.includes('/training') ? 'errors.conflictHint' : 'errors.conflictHintOther'),
           dettaglio,
         }
       case 413:

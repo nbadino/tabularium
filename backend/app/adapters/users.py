@@ -152,6 +152,12 @@ def activate(conn, user_id: int) -> None:
 
 
 def delete(conn, user_id: int) -> None:
+    # The audit trail loses its link to the account, not the name of who acted.
+    conn.execute(
+        "UPDATE audit_events SET payload_json=json_set(payload_json, '$.actor_name', "
+        "(SELECT username FROM users WHERE id=?)) WHERE actor_id=?",
+        (user_id, user_id),
+    )
     conn.execute("DELETE FROM users WHERE id=?", (user_id,))
 
 

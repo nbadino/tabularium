@@ -455,7 +455,8 @@ def _worker(run_id: int, cancel: threading.Event) -> None:
         run = runstore.start(run_id, _now())
         if run is None:
             return
-        items = runstore.items_for_run(run_id)
+        # A run resumed after a restart keeps the pages it had already read.
+        items = [item for item in runstore.items_for_run(run_id) if item["state"] == "queued"]
         opts = prefill.PrelabelOptions(
             mode=run["mode"],
             # A document run stores each page through the model's native path.
@@ -948,6 +949,7 @@ def _set_paused(run_id: int, paused: bool, lang: str | None = None) -> dict[str,
                 _PAUSED.discard(run_id)
     if not live or run["state"] not in {"queued", "running"}:
         raise HTTPException(status_code=409, detail=msg("run_not_active", lang))
+    runstore.set_paused(run["job_id"], paused)
     return get_run(run_id, results="none")
 
 
@@ -992,17 +994,21 @@ def retry_failed_run(
 
 
 def reconcile_runs() -> None:
-    """A restart does not lose the finished results: it marks only the interrupted queue."""
+    """A restart loses neither the finished results nor the queue: it goes on from there."""
     # The lifespan can be reopened by the same process (test client, controlled reloads). In
     # that case the threads still alive are not interrupted runs and must not be reconciled as
     # failed.
     with _LOCK:
         active_ids = set(_ACTIVE)
-    runstore.reconcile(
+    resumed = runstore.reconcile(
         active_ids,
         message="backend restarted during the recognition; retry only the pages not completed",
         ended=_now(),
     )
+    for run_id, paused in resumed:
+        if paused:
+            _PAUSED.add(run_id)
+        _start_worker(run_id)
 
 
 

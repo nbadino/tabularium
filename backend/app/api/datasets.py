@@ -101,7 +101,7 @@ def get_dataset(
         report = json.loads(report_path.read_text(encoding="utf-8"))
     except (TypeError, ValueError):
         return {"built": False, "report": None}
-    return {"built": True, "report": report}
+    return {"built": True, "report": report, "stale": builder.snapshot_staleness(project_id, report) is not None}
 
 
 @router.delete("/api/projects/{project_id}/datasets")

@@ -2,7 +2,7 @@ import { useEffect, useState } from 'react'
 import { useI18n } from '../../i18n'
 import { apiGet, apiPost } from '../../lib/api'
 import { useConfirm } from '../confirm'
-import { saveInferenceToBackend, testInferenceConnection } from '../inference'
+import { saveInferenceToBackend, requireInferenceConnection } from '../inference'
 import { Badge, Field, Module } from '../ui'
 import type { ProviderPanelProps } from './CloudSetup'
 import { MODAL_TEMPLATES, MODAL_TEMPLATE_TARGET, TEMPLATE_BY_ADAPTER } from './modalTemplates'
@@ -70,7 +70,7 @@ export function ModalPanel({ adapterId, modelLabel, onSaved }: ProviderPanelProp
       await apiPost('/system/cloud/modal/setup', {})
       setNotice(t('cloud.control.modalSetupStarted'))
     } catch (e) {
-      setNotice(t('cloud.control.modalTaskError', { error: String(e) }))
+      setNotice(t('cloud.control.modalTaskError', { error: e instanceof Error ? e.message : String(e) }))
     } finally {
       setBusy(false)
     }
@@ -87,7 +87,7 @@ export function ModalPanel({ adapterId, modelLabel, onSaved }: ProviderPanelProp
       })
       setNotice(t('cloud.control.modalDeployStarted'))
     } catch (e) {
-      setNotice(t('cloud.control.modalTaskError', { error: String(e) }))
+      setNotice(t('cloud.control.modalTaskError', { error: e instanceof Error ? e.message : String(e) }))
     } finally {
       setBusy(false)
     }
@@ -104,7 +104,7 @@ export function ModalPanel({ adapterId, modelLabel, onSaved }: ProviderPanelProp
       })
       setNotice(t('cloud.control.modalCheckpointStarted'))
     } catch (e) {
-      setNotice(t('cloud.control.modalTaskError', { error: String(e) }))
+      setNotice(t('cloud.control.modalTaskError', { error: e instanceof Error ? e.message : String(e) }))
     } finally {
       setBusy(false)
     }
@@ -122,7 +122,7 @@ export function ModalPanel({ adapterId, modelLabel, onSaved }: ProviderPanelProp
       await apiPost('/system/cloud/modal/stop', { template })
       setNotice(t('cloud.control.modalStopStarted'))
     } catch (e) {
-      setNotice(t('cloud.control.modalTaskError', { error: String(e) }))
+      setNotice(t('cloud.control.modalTaskError', { error: e instanceof Error ? e.message : String(e) }))
     } finally {
       setBusy(false)
     }
@@ -146,11 +146,11 @@ export function ModalPanel({ adapterId, modelLabel, onSaved }: ProviderPanelProp
       }
       // First verify the real endpoint and the model name exposed by /v1/models: a deploy still
       // starting or a different template must not overwrite a working configuration.
-      await testInferenceConnection(connection)
+      await requireInferenceConnection(connection)
       await saveInferenceToBackend(connection)
       onSaved()
     } catch (e) {
-      setNotice(t('cloud.control.modalTaskError', { error: String(e) }))
+      setNotice(t('cloud.control.modalTaskError', { error: e instanceof Error ? e.message : String(e) }))
     }
   }
 

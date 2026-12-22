@@ -1,6 +1,6 @@
 import { useState } from 'react'
 import { useI18n } from '../../i18n'
-import { saveInferenceToBackend, testInferenceConnection, useInference } from '../inference'
+import { saveInferenceToBackend, requireInferenceConnection, useInference } from '../inference'
 import { Field, Notice } from '../ui'
 import type { ProviderPanelProps } from './CloudSetup'
 import { ProviderSection } from './ProviderSection'
@@ -34,11 +34,11 @@ export function ManualPanel({ adapterId, modelLabel, onSaved }: ProviderPanelPro
         apiKey,
         adapterId,
       }
-      await testInferenceConnection(connection)
+      await requireInferenceConnection(connection)
       await saveInferenceToBackend(connection)
       onSaved()
     } catch (e) {
-      setNotice(t('cloud.control.modalTaskError', { error: String(e) }))
+      setNotice(t('cloud.control.modalTaskError', { error: e instanceof Error ? e.message : String(e) }))
     }
   }
 

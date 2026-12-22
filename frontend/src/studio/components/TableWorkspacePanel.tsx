@@ -1,6 +1,5 @@
 import { lazy, Suspense, useCallback, useEffect, useRef, useState } from 'react'
 import type { MutableRefObject } from 'react'
-import { Link, useInRouterContext } from 'react-router'
 import type { HeaderTemplate, KnownTableHeader, KnownTableHeadersOut, TableCell, TableGrid, TableGridOut, TableCheck, TableChecksOut } from '../../lib/types'
 import { applyHeaderTemplate, setVerified, deleteTrack, emptyGrid, extractHeaderTemplate, fillDown, insertTrack, joinColumns, mergeKeepsEveryText, mergeRange, normalizeColumn, fractionsColumn, splitCell, transformColumnCase } from '../../lib/grid'
 import type { CellChoice, ColumnOp, SheetSelection, TrackOp, UniverController } from './UniverSheet'
@@ -159,7 +158,6 @@ export function TableWorkspacePanel({
   flushRef?: MutableRefObject<(() => Promise<void>) | null>
 }) {
   const { t, tn } = useI18n()
-  const inRouter = useInRouterContext()
   const confirm = useConfirm()
   const [grid, setGrid] = useState<TableGrid | null>(null)
   const [error, setError] = useState<string | null>(null)
@@ -857,17 +855,7 @@ export function TableWorkspacePanel({
             className="inline-flex items-center gap-1 px-1 text-[color:var(--color-ink-3)]"
             title={t('table.checksNoneTitle')}
           >
-            Σ 0 · {projectId != null ? (
-              inRouter ? (
-                <Link to={`/progetti/${projectId}/avanzate`} className="underline underline-offset-2 hover:text-[color:var(--color-ink)]">
-                  {t('table.checksNoneLink')}
-                </Link>
-              ) : (
-                <a href={`/progetti/${projectId}/avanzate`} className="underline underline-offset-2 hover:text-[color:var(--color-ink)]">
-                  {t('table.checksNoneLink')}
-                </a>
-              )
-            ) : t('table.checksNone')}
+            Σ 0 · {t('table.checksNone')}
           </span>
         )}
         <StructureRepairsMenu repairs={grid.structure_repairs} />

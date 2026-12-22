@@ -8,7 +8,7 @@
  * - user authenticated → the app.
  *
  * A 401 from any API (expired session, disabled account) resets the state through
- * `tabularium:unauthorized` and leads back here to the login.
+ * `tabularium:unauthorized`: the login covers the page, which stays mounted with its unsaved work.
  */
 import { lazy, Suspense, useEffect, useState } from 'react'
 import { useI18n } from '../i18n'
@@ -21,7 +21,7 @@ const SetPasswordPage = lazy(() => import('../pages/SetPasswordPage'))
 
 export default function AuthGate({ children }: { children: React.ReactNode }) {
   const { t } = useI18n()
-  const { phase, enabled, needsSetup, user } = useAuth()
+  const { phase, enabled, needsSetup, user, expired } = useAuth()
   const [booted, setBooted] = useState(false)
 
   useEffect(() => {
@@ -62,7 +62,7 @@ export default function AuthGate({ children }: { children: React.ReactNode }) {
       </Suspense>
     )
   }
-  if (!user) {
+  if (!user || (expired && user.must_change_password)) {
     return (
       <Suspense fallback={loadingFallback}>
         <LoginPage />
@@ -78,5 +78,16 @@ export default function AuthGate({ children }: { children: React.ReactNode }) {
       </Suspense>
     )
   }
-  return <>{children}</>
+  return (
+    <>
+      <div className="contents" inert={expired}>{children}</div>
+      {expired && (
+        <div className="fixed inset-0 z-[100] overflow-auto bg-[color:var(--color-fill)]">
+          <Suspense fallback={loadingFallback}>
+            <LoginPage />
+          </Suspense>
+        </div>
+      )}
+    </>
+  )
 }

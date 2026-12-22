@@ -41,6 +41,45 @@ def image_size(path: str | Path) -> tuple[int, int]:
         return im.size
 
 
+def tiff_pages(path: str | Path) -> list[int]:
+    """Frames of a TIFF that are pages; a smaller one is a preview of the scan."""
+    if Path(path).suffix.lower() not in {".tif", ".tiff"}:
+        return [0]
+    try:
+        with Image.open(path) as im:
+            widths = []
+            for index in range(getattr(im, "n_frames", 1)):
+                im.seek(index)
+                widths.append(im.width)
+    except (OSError, ValueError):
+        return [0]
+    return [index for index, width in enumerate(widths) if width * 2 > max(widths)]
+
+
+def split_tiff(path: Path) -> None:
+    """Turn an uploaded multi-page TIFF into one lossless file per page, in place."""
+    pages = tiff_pages(path)
+    if len(pages) < 2:
+        return
+    written: list[Path] = []
+    try:
+        with Image.open(path) as im:
+            for number, index in enumerate(pages, start=1):
+                im.seek(index)
+                target = path.with_name(f"{path.stem}_p{number:03d}{path.suffix}")
+                if target.exists():
+                    raise FileExistsError(target)
+                written.append(target)
+                extra = {"dpi": im.info["dpi"]} if im.info.get("dpi") else {}
+                im.copy().save(target, format="TIFF", compression="tiff_lzw", **extra)
+    except (OSError, ValueError):
+        # The original stays, and its first page is imported as before.
+        for target in written:
+            target.unlink(missing_ok=True)
+        return
+    path.unlink()
+
+
 def make_thumbnail(src: str | Path, dst: str | Path, max_side: int = 512) -> None:
     """Generate a preview JPEG (longest side `max_side`), preserving the orientation."""
     dst = Path(dst)

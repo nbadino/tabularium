@@ -41,6 +41,7 @@ export default function TrainingPage() {
   /** `null` until nvidia-smi has answered: "no GPU" is a verdict, not a default. */
   const [gpuChecked, setGpuChecked] = useState(false)
   const [preflight, setPreflight] = useState<TrainingPreflight | null>(null)
+  const [preflightError, setPreflightError] = useState<unknown>(null)
   const [preflightLoading, setPreflightLoading] = useState(false)
   const [busy, setBusy] = useState(false)
   const [error, setError] = useState<unknown>(null)
@@ -303,14 +304,15 @@ export default function TrainingPage() {
   useEffect(() => {
     if (projectId === '' || executor === null) {
       setPreflight(null)
+      setPreflightError(null)
       return
     }
     let alive = true
     setPreflightLoading(true)
     const timer = setTimeout(() => {
       apiPost<TrainingPreflight>(`/projects/${projectId}/training/preflight`, requestBody())
-        .then((out) => alive && setPreflight(out))
-        .catch(() => alive && setPreflight(null))
+        .then((out) => { if (alive) { setPreflight(out); setPreflightError(null) } })
+        .catch((e) => { if (alive) { setPreflight(null); setPreflightError(e) } })
         .finally(() => alive && setPreflightLoading(false))
     }, 400)
     return () => {
@@ -444,7 +446,7 @@ export default function TrainingPage() {
               </select>
             </Field>
           </div>
-          {selectedRunId && !status?.active && !['running', 'queued', 'starting'].includes(status?.run?.prepare_job?.state ?? '') && <button type="button" className="btn mb-1" onClick={() => onResumeRun(selectedRunId)}>{t('training.resumeThisRun')}</button>}
+          {selectedRunId && status?.run?.checkpoint && !status.active && !['running', 'queued', 'starting'].includes(status?.run?.prepare_job?.state ?? '') && <button type="button" className="btn mb-1" onClick={() => onResumeRun(selectedRunId)}>{t('training.resumeThisRun')}</button>}
           {status?.active && <button type="button" className="btn btn-danger mb-1" disabled={busy} onClick={() => void stop()}>{stopArmed ? t('training.confirmStop') : t('training.stopRun')}</button>}
         </div>}
         {autoError != null && <ErrorNotice error={autoError} onDismiss={() => setAutoError(null)} />}
@@ -486,6 +488,7 @@ export default function TrainingPage() {
           stopArmed={stopArmed}
           localGpu={localGpu}
           preflight={preflight}
+          preflightError={preflightError}
           preflightLoading={preflightLoading}
           onProjectChange={onProject}
           onConfigChange={set}

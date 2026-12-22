@@ -116,11 +116,13 @@ export default function TrainingDashboard({ projectId, status, autoJob, metricsD
   const terminalJob = job && ['finished', 'failed', 'cancelled'].includes(job.state)
   const elapsed = comparisonJob?.started_at ? seconds(comparisonJob.started_at, comparisonJob.ended_at) : seconds(run?.started_at ?? job?.created_at, run?.ended_at ?? (terminalJob ? job.updated_at : undefined))
   const rentalElapsed = comparisonJob?.hourly_rate ? seconds(comparisonJob.started_at, comparisonJob.ended_at) : job ? seconds(job.created_at, terminalJob ? job.updated_at : undefined) : elapsed
-  const rawPhase = job?.state === 'finished' ? 'done' : job?.phase ?? (run?.state === 'finished' ? 'done' : run?.state === 'running' ? 'train' : 'rent')
+  const prepareFailed = run?.prepare_job?.state === 'failed'
+  const rawPhase = prepareFailed ? 'prepare' : job?.state === 'finished' ? 'done' : job?.phase ?? (run?.state === 'finished' ? 'done' : run ? 'train' : 'rent')
   const failedPhase = job?.failure_stage === 'training' ? 'train' : job?.failure_stage
   const phase = rawPhase === 'failed' ? failedPhase ?? (summary?.steps && summary.steps === summary.total_steps ? 'prepare' : 'train') : rawPhase === 'training' ? 'train' : rawPhase === 'gold_eval' ? 'prepare' : rawPhase
   const phaseIndex = AUTO_PHASES.indexOf(phase as (typeof AUTO_PHASES)[number])
-  const failed = job?.state === 'failed' || run?.state === 'failed'
+  const failed = job?.state === 'failed' || run?.state === 'failed' || prepareFailed
+  const reason = run?.error ?? (run?.state === 'failed' && run.exit_code ? `exit ${run.exit_code}` : null)
   const prepare = run?.prepare_job
   useEffect(() => {
     if (!showRunLog || !prepare || !projectId || !run?.run_id) return
@@ -157,7 +159,7 @@ export default function TrainingDashboard({ projectId, status, autoJob, metricsD
   const counts = run?.data_view_manifest?.counts
   const sampleCounts = counts ? Object.values(counts).reduce((sum, item) => ({ train: sum.train + item.train, val: sum.val + item.val }), {train: 0, val: 0}) : null
   const modelLoading = phase === 'sync' && run?.activity?.stage === 'model_loading'
-  const stage = modelLoading ? t('training.dashboard.activity.modelLoading') : comparing ? t(`training.comparison.phases.${comparisonJob.phase}`) : prepare?.state === 'running' ? t(`training.dashboard.prepare_${preparePhase}`) : failed ? t('training.dashboard.interrupted') : providerActivity ? t(`training.dashboard.activity.${providerActivity}`) : t(phaseKey(phase))
+  const stage = modelLoading ? t('training.dashboard.activity.modelLoading') : comparing ? t(`training.comparison.phases.${comparisonJob.phase}`) : prepare?.state === 'running' ? t(`training.dashboard.prepare_${preparePhase}`) : failed ? t('training.dashboard.interrupted') : providerActivity ? t(`training.dashboard.activity.${providerActivity}`) : phase === 'done' && prepare?.state !== 'finished' && !run?.checkpoint?.layout ? runStateLabel('finished') : t(phaseKey(phase))
   const remainingMatches = [...(status?.log_tail ?? '').matchAll(/remaining_time['"]?\s*:\s*['"]([^'"]+)/g)]
   const lastMetric = remainingMatches[remainingMatches.length - 1]
   const nextPhase = AUTO_PHASES[phaseIndex + 1]
@@ -197,6 +199,7 @@ export default function TrainingDashboard({ projectId, status, autoJob, metricsD
               : comparing ? t('training.dashboard.sameGpuComparison')
               : active && nextPhase ? t('training.dashboard.nextStage', { stage: t(phaseKey(nextPhase)) }) : null}
           </p>
+          {reason && <p className="mono break-words text-[12px] text-[color:var(--color-sig-text)]">{reason}</p>}
           {comparison && !comparing && <p className={`text-[13px] font-semibold ${comparison.verdict === 'regressed' || comparison.verdict === 'mixed' ? 'text-[color:var(--color-warn)]' : comparison.verdict === 'improved' ? 'text-[color:var(--color-ok)]' : ''}`}>
             {t(`training.comparison.verdicts.${comparison.verdict}`)}
             {comparison.deltas.table_teds && ` · TEDS ${(comparison.deltas.table_teds.baseline * 100).toFixed(2)}% → ${(comparison.deltas.table_teds.fine_tuned * 100).toFixed(2)}%`}

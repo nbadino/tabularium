@@ -145,7 +145,7 @@ Two independent official recipes.
 
 ### 2a. ms-swift (the one Tabularium's `--model_type` world uses)
 
-- Source: <https://github.com/modelscope/ms-swift/blob/main/docs/source_en/BestPractices/Qwen3-VL-Best-Practice.md>
+- Source: <https://github.com/modelscope/ms-swift/blob/main/docs/v4/source_en/BestPractices/Qwen3-VL-Best-Practice.md>
 - IDs: `--model_type qwen3_vl` (`qwen3_vl_moe` for 30B-A3B / 235B-A22B), `--template qwen3_vl`.
   Neither flag appears in the example command — ms-swift resolves both from the model id.
 - **Status: integration** (ms-swift is the framework Qwen points to for `swift sft`; Qwen's own repo
@@ -554,7 +554,7 @@ Table row:
 ```
 
 ms-swift ships **no `deepseek_ocr2` example**; the nearest is the v1 script
-<https://github.com/modelscope/ms-swift/blob/main/examples/models/deepseek_ocr/train.sh> (verbatim):
+<https://github.com/modelscope/ms-swift/blob/main/examples/v4/models/deepseek_ocr/train.sh> (verbatim):
 
 ```bash
 # 24GiB

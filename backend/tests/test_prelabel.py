@@ -187,7 +187,8 @@ def test_prelabel_replace_modes_protect_human_work(tmp_path: Path, monkeypatch):
         )
         assert r.status_code == 200
         assert r.json()["results"][0]["replaced_blocks"] == 0
-        assert len(client.get(f"/api/pages/{page_id}/annotations").json()["items"]) == 6
+        # Read again, the page gives the same two blocks: no second copy over the confirmed ones.
+        assert len(client.get(f"/api/pages/{page_id}/annotations").json()["items"]) == 4
 
         # replace_all: destructive, but declared in the response.
         r = client.post(
@@ -196,7 +197,7 @@ def test_prelabel_replace_modes_protect_human_work(tmp_path: Path, monkeypatch):
         )
         assert r.status_code == 200, r.text
         res = r.json()["results"][0]
-        assert res["replaced_blocks"] == 6
+        assert res["replaced_blocks"] == 4
         assert res["replaced_grids"] == 1
         blocks = client.get(f"/api/pages/{page_id}/annotations").json()["items"]
         assert len(blocks) == 2

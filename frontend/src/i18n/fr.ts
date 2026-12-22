@@ -75,7 +75,7 @@ export const fr: Dict = {
     shortcutsTitle: 'Raccourcis clavier',
     shortcutTools: 'Sélection · Rectangle · Polygone · Panoramique',
     shortcutViews: 'Changer de vue (Tout · Canevas · Transcription)',
-    shortcutPages: 'Page précédente / suivante',
+    shortcutPages: 'Page suivante / précédente',
     shortcutPan: 'Faire glisser la page',
     shortcutUndoRedo: 'Annuler / Rétablir',
     shortcutVerify: 'Vérifier la page et passer à la suivante',
@@ -1200,7 +1200,7 @@ export const fr: Dict = {
     viewTable: 'Tableau',
     localActor: 'Utilisateur local',
     activityBlocks: { one: '{n} bloc', other: '{n} blocs' },
-    activity: { block_deleted: 'bloc supprimé', block_updated: 'bloc modifié', page_annotations_deleted: 'annotations supprimées', page_annotations_saved: 'annotations enregistrées', page_approved: 'page approuvée', project_member_removed: 'collaborateur retiré', project_member_set: 'accès d\u2019un collaborateur mis à jour', project_owner_transferred: 'propriété du projet transférée', table_updated: 'tableau enregistré', training_started: 'entraînement lancé', training_stopped: 'entraînement arrêté' },
+    activity: { page_assigned: 'page attribuée', page_deleted: 'page supprimée', page_reviewed: 'page révisée', page_submitted: 'page soumise à révision', block_deleted: 'bloc supprimé', block_updated: 'bloc modifié', page_annotations_deleted: 'annotations supprimées', page_annotations_saved: 'annotations enregistrées', page_approved: 'page approuvée', project_member_removed: 'collaborateur retiré', project_member_set: 'accès d\u2019un collaborateur mis à jour', project_owner_transferred: 'propriété du projet transférée', table_updated: 'tableau enregistré', training_started: 'entraînement lancé', training_stopped: 'entraînement arrêté' },
     back: 'Projets',
     accessTab: 'Accès au projet',
     addMemberLabel: 'Utilisateur à ajouter',
@@ -1271,9 +1271,9 @@ export const fr: Dict = {
       other: '{count} fichiers écartés',
     },
     skippedBody:
-      'sont des fichiers que la numérisation n’a pas pu ouvrir — format non pris en charge, PDF protégé ou fichier corrompu. Corrigez-les dans le dossier source et relancez la numérisation : les pages déjà enregistrées ne sont pas modifiées.',
+      'corrigez les fichiers dans le dossier source et relancez la numérisation. Le format n’est pas pris en charge, le PDF est protégé ou le fichier est endommagé. Les pages déjà enregistrées ne sont pas modifiées.',
     skippedUploadBody:
-      'sont des fichiers importés qui n’ont pas pu être ouverts — format non pris en charge, PDF protégé ou fichier corrompu. Corrigez-les et importez-les à nouveau : les pages déjà importées ne sont pas modifiées.',
+      'corrigez les fichiers et importez-les à nouveau. Le format n’est pas pris en charge, le PDF est protégé ou le fichier est endommagé. Les pages déjà importées ne sont pas modifiées.',
     noErrors: 'Aucune erreur',
     noErrorsBody: 'Tous les fichiers trouvés ont été lus sans erreur.',
     bulkTab: {
@@ -2032,8 +2032,7 @@ export const fr: Dict = {
     verifyAll: 'Tout vérifier',
     verifyAllHint: 'Marquer toutes les cellules remplies de ce tableau comme vérifiées',
     checksNone: 'Aucun contrôle',
-    checksNoneLink: 'Configurer sommes',
-    checksNoneTitle: 'Aucun contrôle numérique configuré : définissez les colonnes de somme dans Paramètres avancés.',
+    checksNoneTitle: 'Aucune somme à vérifier : Tabularium les trouve seul dans les lignes et les colonnes intitulées « Total ».',
     sumsShort: 'Sommes',
     toFractions: 'Convertir en fractions',
     toFractionsShort: '→ Fractions',
@@ -2204,6 +2203,7 @@ export const fr: Dict = {
     optional: 'facultatif',
     paddleBuild: 'Préparer le dataset Paddle',
     paddleBuilding: 'Export Paddle…',
+    stale: 'Des pages ont changé après la création de ce jeu de données. Recréez-le pour les inclure.',
     paddleReady: 'Vues Paddle prêtes : {rec} échantillons de cellules PP-OCR · {layout} pages de layout (train).',
     overwriteNote:
       'Un export existe déjà et sera écrasé. Appuyez à nouveau dans les secondes qui suivent pour confirmer.',
@@ -3693,6 +3693,7 @@ export const fr: Dict = {
       'Une autre opération sur {resource} est déjà en cours et ne peut pas chevaucher celle-ci.',
     conflictHint:
       'Attendez la fin de l’opération en cours, puis réessayez. Un entraînement actif doit être arrêté avant d’en lancer un autre.',
+    conflictHintOther: 'Réglez ce qu’indique le message, puis réessayez.',
     tooLargeTitle: 'Contenu trop volumineux',
     tooLargeMsg: 'Ce que vous envoyez dépasse la limite acceptée pour {resource}.',
     tooLargeHint:
