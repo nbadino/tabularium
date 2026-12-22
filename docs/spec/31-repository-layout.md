@@ -54,7 +54,7 @@ tabularium/
                             # the header links only Projects and Models (DESIGN.md § Navigation)
       studio/               # what AnnotationPage puts together: one hook per responsibility
                             # (useOpenPage, useStudioNavigation, usePageBlocks, useDraftActions,
-                            # useStudioHistory, useRemoteChanges, usePrefill, useTableGrids,
+                            # useRemoteChanges, usePrefill, useTableGrids,
                             # useConsensusReview, usePageApproval, usePanelLayout…), the canvas,
                             # and components (ContentPane, StudioToolbar, UniverSheet, PageSidebar…)
       lib/                  # api.ts, grid.ts, univerGrid.ts, coords, labels, dates, avatar…

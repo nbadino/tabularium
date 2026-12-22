@@ -100,6 +100,14 @@ export function useRemoteChanges({ page, ratio, pageIdRef, blocks, onAdopted, on
     // Echo of our own change: the revision matches, nothing to do. Older: a save made of
     // several writes has already passed it.
     if (ev.revision <= ann.getRevision()) return
+    // A write of ours is on its way: this may be its echo, ahead of the answer. Its outcome tells;
+    // taking it for someone else's would read the page again and lose the canvas's undo.
+    const writing = ann.getWriting()
+    if (writing) {
+      const again = () => onRemoteRevision.current(ev)
+      void writing.then(again, again)
+      return
+    }
     if (ann.getDirty()) {
       const peer = live.participants.find((p) => p.userId === ev.authorId)
       setChange({ username: peer?.username ?? ev.authorName ?? t('live.someone'), revision: ev.revision })

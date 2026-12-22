@@ -5,7 +5,7 @@
  *
  * - `useOpenPage` what is open; `useStudioNavigation` going from one page or project to another;
  * - `usePageBlocks` the blocks, the drafts and their autosave; `useDraftActions` what one does
- *   with a draft; `useStudioHistory` undo and redo across both;
+ *   with a draft; undo and redo go through both (`useAnnotationState`);
  * - `useRemoteChanges` other people and other windows on the same page;
  * - `usePrefill` and `usePrefillEngines` the recognition; `useReviewRun` following a bulk one;
  * - `useTableGrids` the tables; `useConsensusReview` the model comparison;
@@ -46,7 +46,6 @@ import { usePrefill } from '../studio/usePrefill'
 import { usePrefillEngines } from '../studio/usePrefillEngines'
 import { useRemoteChanges } from '../studio/useRemoteChanges'
 import { useReviewRun } from '../studio/useReviewRun'
-import { useStudioHistory } from '../studio/useStudioHistory'
 import { useStudioNavigation } from '../studio/useStudioNavigation'
 import { useTableGrids } from '../studio/useTableGrids'
 import { useToast } from '../studio/useToast'
@@ -58,7 +57,7 @@ export default function AnnotationPage() {
   const [prefillBusy, setPrefillBusy] = useState(false)
   const [showFlow, setShowFlow] = useState(false)
   const [newLabelOpen, setNewLabelOpen] = useState(false)
-  const deleteToast = useToast<string>()
+  const deleteToast = useToast<{ label: string; step: number }>()
   const labelToast = useToast<string>()
   const layout = usePanelLayout()
 
@@ -67,11 +66,10 @@ export default function AnnotationPage() {
   const busy = navBusy || prefillBusy
   const blocks = usePageBlocks({ page, ratio, labels, keyboardEnabled: !busy, onError: setError })
   const { ann } = blocks
-  const history = useStudioHistory(ann, setError)
   const reloadSums = () => open.loadSums(projectId)
-  const drafts = useDraftActions({ page, ratio, blocks, history, onTableSaved: reloadSums, onError: setError })
+  const drafts = useDraftActions({ page, ratio, blocks, onTableSaved: reloadSums, onError: setError })
   const remote = useRemoteChanges({ page, ratio, pageIdRef: open.pageIdRef, blocks, onAdopted: (p) => review.reload(p), onError: setError })
-  const review = useConsensusReview({ open, blocks, drafts, remote, onRemoved: deleteToast.show, onError: setError })
+  const review = useConsensusReview({ open, blocks, drafts, remote, onRemoved: (label, step) => deleteToast.show({ label, step }), onError: setError })
   const engines = usePrefillEngines()
   const prefill = usePrefill({ open, blocks, engine: engines.engine, busy: prefillBusy, setBusy: setPrefillBusy, onReplaceAll: review.drop, onError: setError })
   useReviewRun(open, prefill.setLiveOutput)
@@ -80,7 +78,7 @@ export default function AnnotationPage() {
     blocks,
     onLeavePage: () => {
       prefill.forget()
-      history.clear()
+      ann.clearHistory()
       remote.dismiss()
     },
     onError: setError,
@@ -88,15 +86,10 @@ export default function AnnotationPage() {
   const tables = useTableGrids({ page, blocks, remote, engines: engines.engines, onSaved: reloadSums })
   const approval = usePageApproval({ open, blocks, onError: setError })
 
-  const undo = () => {
-    // Its button would now undo something else.
-    deleteToast.hide()
-    history.undo()
-  }
   const deleteBlock = (id: string) => {
     const block = ann.blocks.find((x) => x.id === id)
-    ann.deleteBlock(id)
-    deleteToast.show(block ? labelName(block.label) : t('layers.tab'))
+    const step = ann.deleteBlock(id)
+    deleteToast.show({ label: block ? labelName(block.label) : t('layers.tab'), step })
   }
   const onLabelCreated = (next: LabelDef[], name: string) => {
     open.setLabels(next)
@@ -144,7 +137,7 @@ export default function AnnotationPage() {
         sidebarOpen={layout.sidebarShown}
         mode={mode}
         onMode={layout.setMode}
-        undo={{ canUndo: history.canUndo, canRedo: history.canRedo, onUndo: undo, onRedo: history.redo, disabled: busy }}
+        undo={{ canUndo: ann.canUndo, canRedo: ann.canRedo, onUndo: ann.undo, onRedo: ann.redo, disabled: busy }}
         onToggleSidebar={layout.toggleSidebar}
       >
         {page && isTeamWork(nav.projects.find((p) => p.id === projectId), page) && <PageWorkControl
@@ -216,7 +209,8 @@ export default function AnnotationPage() {
             <SaveState state={ann.save.state} dirty={blocks.dirty} onSave={() => void ann.saveNow()} onReload={() => void remote.reload()} />
             {remote.change && page && <RemoteChange name={remote.change.username} onLoad={() => void remote.reload()} onDismiss={remote.dismiss} />}
             {prefill.notice && <PrefillNotice onClose={prefill.dismissNotice}>{prefill.notice}</PrefillNotice>}
-            {deleteToast.toast != null && <DeleteToast label={deleteToast.toast} onUndo={() => { ann.undo(); deleteToast.hide() }} />}
+            {/* Only while the deletion is the last thing done: later its button would undo something else. */}
+            {deleteToast.toast?.step === ann.lastStep && <DeleteToast label={deleteToast.toast.label} onUndo={() => { ann.undo(); deleteToast.hide() }} />}
             {labelToast.toast != null && <DoneToast>{labelToast.toast}</DoneToast>}
             {!page && <NextPagePrompt hasProject={projectId !== ''} name={proposed} reason={reviewRun ? undefined : nextTask?.reason} onOpen={nav.openNext} />}
             {page && previewUrl && (

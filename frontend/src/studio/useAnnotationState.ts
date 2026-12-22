@@ -3,7 +3,7 @@ import { ApiError, apiGet, apiPut } from '../lib/api'
 import { bboxPoints, toPage } from '../lib/coords'
 import type { BlockBulkWrite, BlockListOut, BlockOut, LabelDef, PageItem, TableGrid, TableGridOut, TableSaveOut } from '../lib/types'
 import type { DisplayBlock, SaveStatus, Tool } from './types'
-import { useHistory } from './useHistory'
+import { useHistory, type OutsideStep } from './useHistory'
 import { t } from '../i18n'
 
 let _cid = 0
@@ -88,8 +88,17 @@ export interface UseAnnotationStateReturn {
   save: SaveStatus
   canUndo: boolean
   canRedo: boolean
+  /** One line for the whole page: the canvas and, through `pushStep`, the drafts. */
   undo: () => void
   redo: () => void
+  /** A gesture on a draft, which is not on the canvas, takes its place in the undo. */
+  pushStep: (step: OutsideStep) => void
+  /** The server no longer has this block: its steps can no longer be undone. */
+  forgetBlock: (serverId: number) => void
+  /** The page is being left: nothing of it can be undone any more. */
+  clearHistory: () => void
+  /** What undo takes back now; compare it with the id returned by `deleteBlock` or `applyReading`. */
+  lastStep: number | null
   addBlock: (input: { kind: 'rect' | 'polygon'; points: { x: number; y: number }[]; label: string }) => void
   updateBlockPoints: (id: string, points: { x: number; y: number }[]) => void
   /**
@@ -100,12 +109,13 @@ export interface UseAnnotationStateReturn {
   setBlockLabel: (id: string, label: string) => void
   setBlockContent: (id: string, content: string) => void
   setBlockConfirmed: (id: string, confirmed: boolean) => void
-  deleteBlock: (id: string) => void
+  /** Returns the id of its undo step. */
+  deleteBlock: (id: string) => number
   /**
    * Model comparison: a model's reading goes into a single undo step — `patch` rewrites class and
-   * text, `remove` removes, `add` adds (display coordinates).
+   * text, `remove` removes, `add` adds (display coordinates). Returns the step's id.
    */
-  applyReading: (change: ReadingChange) => void
+  applyReading: (change: ReadingChange) => number
   moveBlock: (id: string, dir: -1 | 1) => void
   reorderReset: () => void
   saveNow: () => Promise<void>
@@ -122,17 +132,20 @@ export interface UseAnnotationStateReturn {
    */
   flush: () => Promise<void>
   runExternal: <T extends { annotation_revision?: number }>(write: () => Promise<T>) => Promise<T>
-  reset: (blocks?: DisplayBlock[], annotationRevision?: number) => void
+  /** Start over from these blocks; the undo steps on the blocks `keepSteps` accepts survive. */
+  reset: (blocks?: DisplayBlock[], annotationRevision?: number, keepSteps?: (serverId: number) => boolean) => void
   /**
    * Adopt the remote state without touching the selection when the block still exists. Used by
    * the live channel: another user saved and the canvas realigns to the server's version.
    */
-  adoptRemote: (blocks: DisplayBlock[], annotationRevision?: number) => void
+  adoptRemote: (blocks: DisplayBlock[], annotationRevision?: number, keepSteps?: (serverId: number) => boolean) => void
   /**
    * Revision currently applied: the live channel compares it with the event's to ignore the echo
    * of its own changes.
    */
   getRevision: () => number
+  /** The write on its way to the server, if any: until it settles the revision may be behind. */
+  getWriting: () => Promise<void> | null
   /**
    * Realign the expected revision after a write that does not go through the autosave (saving a
    * table grid, patching a block): the server advanced it and the canvas must know.
@@ -199,21 +212,25 @@ export function useAnnotationState(
   // Undo/redo change the blocks just as much as an addition: they must be saved. After their use
   // we mark the state as "dirty" so the autosave persists the restored version too (otherwise,
   // changing page or reloading, one went back to the state before the undo).
-  const undo = useCallback(() => {
-    if (!hist.canUndo) return
-    markDirty()
-    hist.undo()
-  }, [hist, markDirty])
-
-  const redo = useCallback(() => {
-    if (!hist.canRedo) return
-    markDirty()
-    hist.redo()
-  }, [hist, markDirty])
+  // A draft's step writes to the server by itself. Until it is done nothing else is undone: it may
+  // read the page again, which would overwrite what was undone in the meantime.
+  const stepRunning = useRef(false)
+  const travel = (direction: 'undo' | 'redo') => {
+    if (stepRunning.current || !(direction === 'undo' ? hist.canUndo : hist.canRedo)) return
+    const step = hist[direction]()
+    if (!step) {
+      markDirty()
+      return
+    }
+    stepRunning.current = true
+    void step[direction]().finally(() => { stepRunning.current = false })
+  }
+  const undo = () => travel('undo')
+  const redo = () => travel('redo')
 
   const reset = useCallback(
-    (blocks: DisplayBlock[] = [], annotationRevision = page?.annotation_revision ?? 0) => {
-      hist.reset(blocks)
+    (blocks: DisplayBlock[] = [], annotationRevision = page?.annotation_revision ?? 0, keepSteps?: (serverId: number) => boolean) => {
+      hist.reset(blocks, keepSteps)
       savedRef.current = byServerId(blocks)
       deletedGridsRef.current.clear()
       deletedRef.current.clear()
@@ -234,12 +251,12 @@ export function useAnnotationState(
 
   /**
    * Adopt a remote version of the page (live channel). It replaces the present and clears the
-   * history: merging two editing histories is the job of a CRDT, not of this layer — here the
+   * canvas's history: merging two editing histories is the job of a CRDT, not of this layer — here the
    * truth stays the server's. The selection survives when the block still exists.
    */
   const adoptRemote = useCallback(
-    (blocks: DisplayBlock[], annotationRevision?: number) => {
-      hist.reset(blocks)
+    (blocks: DisplayBlock[], annotationRevision?: number, keepSteps?: (serverId: number) => boolean) => {
+      hist.reset(blocks, keepSteps)
       savedRef.current = byServerId(blocks)
       deletedGridsRef.current.clear()
       deletedRef.current.clear()
@@ -332,7 +349,7 @@ export function useAnnotationState(
   const deleteBlock = useCallback(
     (id: string) => {
       markDirty()
-      hist.set((prev) => {
+      return hist.set((prev) => {
         const gone = prev.find((b) => b.id === id)
         if (gone?.serverId) deletedRef.current.add(gone.serverId)
         const next = prev.filter((b) => b.id !== id)
@@ -358,7 +375,7 @@ export function useAnnotationState(
       }))
       const patches = new Map((change.patch ?? []).map((item) => [item.id, item]))
       const removed = new Set(change.remove ?? [])
-      hist.set((prev) => {
+      const step = hist.set((prev) => {
         for (const b of prev) if (removed.has(b.id) && b.serverId) deletedRef.current.add(b.serverId)
         const kept = prev
           .filter((b) => !removed.has(b.id))
@@ -371,6 +388,7 @@ export function useAnnotationState(
       const focus = added[0]?.id ?? change.patch?.[0]?.id ?? null
       if (focus) setSelectedId(focus)
       else if (selectedId && removed.has(selectedId)) setSelectedId(null)
+      return step
     },
     [hist, selectedId],
   )
@@ -475,6 +493,7 @@ export function useAnnotationState(
             return serverId === b.serverId ? b : { ...b, serverId }
           }),
         )
+        hist.dropSteps((id) => gone.has(id))
       }
       if (gridError) throw gridError // still dirty: the next save tries again
       // Only now: while clean, the live echo of the first write would reload the page.
@@ -626,6 +645,10 @@ export function useAnnotationState(
     canRedo: hist.canRedo,
     undo,
     redo,
+    pushStep: hist.push,
+    forgetBlock: (serverId) => hist.dropSteps((id) => id === serverId),
+    clearHistory: hist.clear,
+    lastStep: hist.lastStep,
     addBlock,
     updateBlockPoints,
     insertServerBlock,
@@ -644,6 +667,7 @@ export function useAnnotationState(
     reset,
     adoptRemote,
     getRevision,
+    getWriting: () => inFlightRef.current,
     syncRevision,
     selectedBlock,
     selectedBboxPage,

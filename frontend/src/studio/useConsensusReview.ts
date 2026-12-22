@@ -43,7 +43,7 @@ export function useConsensusReview({ open, blocks, drafts, remote, onRemoved, on
   drafts: DraftActions
   remote: Pick<RemoteChanges, 'adopt'>
   /** Blocks were deleted: the page offers to undo, naming what went. */
-  onRemoved: (what: string) => void
+  onRemoved: (what: string, step: number) => void
   onError: (error: unknown) => void
 }) {
   const { t } = useI18n()
@@ -178,8 +178,8 @@ export function useConsensusReview({ open, blocks, drafts, remote, onRemoved, on
     for (const item of mine) if (item.kind === 'draft') void drafts.reject(Number(item.id))
     const removed = mine.filter((item) => item.kind === 'block')
     if (removed.length) {
-      ann.applyReading({ remove: removed.map((item) => item.id) })
-      onRemoved(removed.length === 1 ? removed[0].label : tn('consensus.removedBlocks', removed.length))
+      const step = ann.applyReading({ remove: removed.map((item) => item.id) })
+      onRemoved(removed.length === 1 ? removed[0].label : tn('consensus.removedBlocks', removed.length), step)
     }
     advance(cluster.id)
   }

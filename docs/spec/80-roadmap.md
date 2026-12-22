@@ -26,7 +26,7 @@
     `lib/dates.ts::parseServerDate`, never with a bare `new Date(...)`, which takes them as local time.
 - **M2 — Core annotation studio** ✅ — Konva canvas with zoom/pan, rectangle/polygon tools, class
   palette, label/transcription inspection, move/resize with a Transformer, **reading order** (up/down
-  moves + automatic reordering), delete, undo/redo (Ctrl+Z/Y), autosave (bulk PUT, 700 ms debounce),
+  moves + automatic reordering), delete, undo/redo (Ctrl+Z/Y; one history for canvas and drafts), autosave (bulk PUT, 700 ms debounce),
   keyboard shortcuts (V/R/P/H). Block API: GET/PUT `/api/pages/{id}/annotations`, PATCH/DELETE
   `/api/blocks/{id}`, GET `/api/projects/{id}/labels`. The bulk PUT keeps the received IDs and
   therefore the attached tables during autosave. Note: the module is named `blocks.py` (a module
