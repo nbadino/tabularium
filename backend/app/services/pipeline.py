@@ -1,8 +1,7 @@
-"""Interfacce estendibili per una pipeline a plugin.
+"""Extensible interfaces for a plugin pipeline.
 
-I componenti concreti restano separati: scanner, prelabeler, exporter,
-trainer, evaluator e inference provider possono essere registrati da adapter
-futuri senza cambiare il core delle annotazioni.
+The concrete components stay separate: scanner, prelabeler, exporter, trainer, evaluator and
+inference provider can be registered by future adapters without changing the annotation core.
 """
 from __future__ import annotations
 

@@ -1,9 +1,8 @@
-"""Il catalogo delle stringhe di backend, nelle tre lingue.
+"""The catalogue of the backend strings, in the three languages.
 
-Tabularium parla tre lingue anche nei messaggi che il backend manda alla UI.
-Una chiave presente in italiano e assente in francese non produce un errore:
-produce la *chiave* sullo schermo, o una frase italiana dentro un'interfaccia
-francese. È un errore silenzioso, quindi lo intercetta un test.
+Tabularium speaks three languages in the messages the backend sends to the UI too. A key present
+in Italian and absent in French does not produce an error: it produces the *key* on the screen,
+or an Italian sentence inside a French interface. It is a silent error, so a test catches it.
 """
 from __future__ import annotations
 
@@ -13,8 +12,8 @@ import pytest
 
 from app.services import i18n
 
-# Segnaposto `{nome}`: devono essere gli stessi in tutte le lingue, altrimenti
-# una traduzione "funziona" finché non arriva un valore da interpolare.
+# `{name}` placeholders: they must be the same in all the languages, otherwise a translation
+# "works" until a value to interpolate arrives.
 _PLACEHOLDER = re.compile(r"\{(\w+)\}")
 
 
@@ -23,14 +22,14 @@ def test_every_language_has_the_same_keys():
     reference = keys[i18n.SOURCE]
     for lang, actual in keys.items():
         assert actual == reference, (
-            f"chiavi diverse fra {i18n.SOURCE} e {lang}: "
-            f"mancanti={sorted(reference - actual)} extra={sorted(actual - reference)}"
+            f"keys differ between {i18n.SOURCE} and {lang}: "
+            f"missing={sorted(reference - actual)} extra={sorted(actual - reference)}"
         )
 
 
 def test_placeholders_match_across_languages():
-    """`{url}` in italiano e `{lien}` in francese non è una traduzione: è un
-    messaggio che perde il valore (o alza) al momento dell'interpolazione."""
+    """`{url}` in Italian and `{lien}` in French is not a translation: it is a message that
+    loses the value (or raises) at interpolation time."""
     for key, italian in i18n.CATALOG[i18n.SOURCE].items():
         expected = set(_PLACEHOLDER.findall(italian))
         for lang, catalog in i18n.CATALOG.items():
@@ -38,19 +37,19 @@ def test_placeholders_match_across_languages():
                 continue
             found = set(_PLACEHOLDER.findall(catalog[key]))
             assert found == expected, (
-                f"{key!r} in {lang}: segnaposto {sorted(found)} invece di {sorted(expected)}"
+                f"{key!r} in {lang}: placeholders {sorted(found)} instead of {sorted(expected)}"
             )
 
 
 @pytest.mark.parametrize("lang", i18n.SUPPORTED)
 def test_no_message_is_empty(lang):
     for key, value in i18n.CATALOG[lang].items():
-        assert value.strip(), f"{key!r} vuoto in {lang}"
+        assert value.strip(), f"{key!r} empty in {lang}"
 
 
 def test_msg_falls_back_to_the_key_when_unknown():
-    """Un codice sconosciuto resta visibile invece di diventare una stringa
-    vuota: meglio un codice da tradurre che uno schermo muto."""
+    """An unknown code stays visible instead of becoming an empty string: a code to translate is
+    better than a mute screen."""
     assert i18n.msg("chiave_che_non_esiste", "it") == "chiave_che_non_esiste"
 
 

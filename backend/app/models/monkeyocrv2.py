@@ -43,8 +43,8 @@ SPEC = ModelSpec(
         "official_doc": "https://github.com/Yuliang-Liu/MonkeyOCRv2/tree/main/parsing/train",
         "swift_model_type": "monkeyocrv2",
         "swift_template": "monkeyocrv2",
-        # Il fork ufficiale in parsing/train/ms-swift usa `--train_type`;
-        # l'ms-swift upstream usa `--tuner_type`. Non sono intercambiabili.
+        # The official fork in parsing/train/ms-swift uses `--train_type`; upstream ms-swift
+        # uses `--tuner_type`. They are not interchangeable.
         "tuner_flag": "--train_type",
         "defaults": {
             "learning_rate": 1e-5,

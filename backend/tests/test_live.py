@@ -1,8 +1,7 @@
-"""Test del canale live: hub di presenza, broadcast e pubblicazione thread-safe.
+"""Test of the live channel: presence hub, broadcast and thread-safe publishing.
 
-La suite usa il client ASGI di ``conftest`` che non espone ``websocket_connect``;
-il hub e l'autorizzazione sono perciò verificati direttamente, con socket finti
-per il trasporto.
+The suite uses ``conftest``'s ASGI client, which does not expose ``websocket_connect``; the hub
+and the authorisation are therefore verified directly, with fake sockets for the transport.
 """
 from __future__ import annotations
 
@@ -30,7 +29,7 @@ class FakeWS:
 
 @pytest.fixture(autouse=True)
 def _clean_db():
-    """DB pulito prima di ogni test: evita collisioni di username/progetti."""
+    """Clean DB before every test: it avoids username/project collisions."""
     init_db()
     with connect() as conn:
         conn.execute("DELETE FROM project_members")
@@ -71,7 +70,7 @@ def test_hub_register_broadcast_unregister():
         await hub.broadcast(1, {"type": "x"})
         assert len(a_ws.sent) == 1 and len(b_ws.sent) == 1
 
-        # `exclude` non tocca il socket escluso
+        # `exclude` does not touch the excluded socket
         await hub.broadcast(1, {"type": "y"}, exclude="a")
         assert len(a_ws.sent) == 1 and len(b_ws.sent) == 2
 
@@ -112,11 +111,11 @@ def test_publish_is_threadsafe():
 
 
 def test_publish_without_loop_is_noop():
-    # Nessun loop legato: la chiamata non deve sollevare.
+    # No loop bound: the call must not raise.
     live.LiveHub().publish(1, {"type": "n"})
 
 
-# --- autorizzazione della pagina ------------------------------------------------
+# --- authorisation of the page -------------------------------------------------
 def _seed_page(owner_id: int | None, project_name: str = "p") -> tuple[int, int]:
     with connect() as conn:
         project = conn.execute(
@@ -160,11 +159,11 @@ def test_authorize_page_hides_foreign_project(monkeypatch):
         ).lastrowid
     _, page = _seed_page(int(owner))
 
-    # Il proprietario entra e può scrivere.
+    # The owner enters and can write.
     project_id, _, can_write = liveapi.authorize_page(page, {"id": int(owner), "username": "owner", "role": "editor"})
     assert can_write is True
 
-    # Un estraneo vede 404: l'esistenza del progetto resta nascosta.
+    # A stranger sees 404: the project's existence stays hidden.
     with pytest.raises(Exception) as exc:
         liveapi.authorize_page(page, {"id": int(other), "username": "other", "role": "editor"})
     assert getattr(exc.value, "status_code", None) == 404

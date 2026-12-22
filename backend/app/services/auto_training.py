@@ -1,14 +1,13 @@
-"""Un click: affitta la GPU, prepara l'ambiente del modello, avvia il training.
+"""One click: rent the GPU, prepare the model's environment, start the training.
 
-Il punto è che il modello sceglie il *proprio* ambiente (transformers 4.46 vs 5.20,
-ms-swift fork vs LLaMA-Factory vs PaddleFormers): non esiste un venv unico.
-Qui il profilo viene dalla ricetta, l'onstart di Vast installa quel profilo e
-il backend aspetta `ready.json` prima di lanciare la run. Il dopo-training è già
-automatico (`auto_prepare`), quindi l'utente vede solo le fasi e il modello che
-compare in Models.
+The point is that the model chooses its *own* environment (transformers 4.46 vs 5.20, ms-swift
+fork vs LLaMA-Factory vs PaddleFormers): there is no single venv. Here the profile comes from
+the recipe, the Vast onstart installs that profile and the backend waits for `ready.json` before
+launching the run. What follows training is already automatic (`auto_prepare`), so the user only
+sees the phases and the model that appears in Models.
 
-Lo stato del job vive in `<data>/auto-training/<job_id>.json`, non in memoria:
-un riavvio del backend non fa perdere il noleggio né lo stato del provisioning.
+The job's state lives in `<data>/auto-training/<job_id>.json`, not in memory: a backend restart
+loses neither the rental nor the provisioning state.
 """
 from __future__ import annotations
 
@@ -45,8 +44,8 @@ PROFILES = {
 }
 
 PADDLE_IMAGE = "paddlepaddle/paddle:3.3.0-gpu-cuda12.6-cudnn9.5"
-# Immagini prebuilt versionate: niente pip al noleggio. Il profilo monkey è il
-# primo; gli altri restano sul provisioning runtime finché non hanno la loro.
+# Versioned prebuilt images: no pip at rental time. The monkey profile is the first; the others
+# stay on runtime provisioning until they have theirs.
 PREBUILT_IMAGES = {
     "monkey": "ghcr.io/nbadino/tabularium-train-monkey:monkey-v4",
     "qwen": "ghcr.io/nbadino/tabularium-train-qwen:qwen-v1",
@@ -90,13 +89,13 @@ def blackwell_ready(profile: str) -> bool:
 
 
 def best_offer(offers: list[dict], max_dph: float) -> dict | None:
-    """La GPU migliore *dentro* il budget, non la più economica.
+    """The best GPU *within* the budget, not the cheapest.
 
-    Per il training la VRAM è il vincolo che decide se il run parte; a parità
-    di VRAM conta la generazione (compute capability), poi l'affidabilità, e
-    solo alla fine il prezzo. Così con 1 $/h si prende una 4090 da 24 GB invece
-    di una 3090 altrettanto cara ma più lenta; se il budget arriva a una A100
-    da 40 GB, quella vince perché può addestrare configurazioni più lunghe.
+    For training, VRAM is the constraint that decides whether the run starts; with equal VRAM
+    the generation matters (compute capability), then reliability, and only at the end the
+    price. So with $1/h you get a 24 GB 4090 instead of a 3090 that costs the same but is
+    slower; if the budget reaches a 40 GB A100, that one wins because it can train longer
+    configurations.
     """
     eligible = [
         offer for offer in offers
@@ -364,7 +363,7 @@ def start_auto(
     gold_eval_enabled: bool = True,
     gold_eval_max_minutes: int | None = gold_eval.DEFAULT_MAX_MINUTES,
 ) -> dict:
-    """Noleggia e prepara in background; ritorna subito il job.
+    """Rent and prepare in the background; return the job at once.
 
     `gpu_name` pins the search to one Vast GPU model (e.g. "A100 SXM4").
     A snapshot older than the latest approval or edit of its eligible pages
@@ -512,11 +511,11 @@ def _monitor_run(
     instance_id: int,
     cancel: threading.Event,
 ) -> None:
-    """Segue la run fino al modello registrato e spegne la GPU.
+    """Follow the run up to the registered model and switch the GPU off.
 
-    Senza questo, un training fallito lasciava l'istanza accesa a $0.7/h e il job
-    diceva per sempre «training avviato». Il monitor chiude il cerchio:
-    training → preparazione automatica → registrazione → destroy.
+    Without this, a failed training left the instance on at $0.7/h and the job said "training
+    started" forever. The monitor closes the loop: training → automatic preparation →
+    registration → destroy.
     """
     deadline = time.time() + 12 * 60 * 60
     prepare_wait_deadline = 0.0
@@ -590,8 +589,8 @@ def _monitor_run(
                 else:
                     _update(job, phase="prepare", message="training completato; preparo il modello…")
             else:
-                # auto_prepare non è ancora partito: dagliene il tempo, poi
-                # chiudi comunque per non lasciare la GPU accesa.
+                # auto_prepare has not started yet: give it time, then close anyway so the GPU
+                # is not left on.
                 if prepare_wait_deadline == 0.0:
                     prepare_wait_deadline = time.time() + 10 * 60
                 if time.time() > prepare_wait_deadline:
@@ -788,10 +787,9 @@ def _image_for(profile: str, offer: dict, gold_env: dict | None = None) -> str:
     if profile == "paddle":
         return PADDLE_IMAGE
     if float(offer.get("compute_cap") or 0) >= 1200 or float(offer.get("cuda_max_good") or 0) < 12.8:
-        # Blackwell (sm_120) richiede CUDA >= 12.9; un driver più vecchio
-        # di 12.8 non regge l'immagine stabile. Negli altri casi si usa
-        # 12.8.1, già presente su molte macchine e più rapidamente avviabile
-        # della 13.0.
+        # Blackwell (sm_120) requires CUDA >= 12.9; a driver older than 12.8 cannot run the
+        # stable image. In the other cases 12.8.1 is used, already present on many machines and
+        # quicker to start than 13.0.
         return cloud_manager.vast_image_for(offer.get("cuda_max_good"))
     return "vastai/pytorch:cuda-12.8.1-auto"
 
@@ -918,9 +916,9 @@ def _wait_for_ssh_endpoint(job: dict, api_key: str, instance_id: int, cancel: th
             failure = cloud_manager.vast_provisioning_failure(inst, time.time() - status_since)
             if failure:
                 raise HostProvisioningFailed(failure, _int_or_none(inst.get("machine_id")))
-            # `ssh_host`/`ssh_port` sono già la coppia coerente scelta da
-            # Vast; incrociare `ssh_direct_host` con la porta proxy crea un
-            # endpoint che non esiste (→ ssh-keyscan fallisce per sempre).
+            # `ssh_host`/`ssh_port` are already the consistent pair Vast chose; crossing
+            # `ssh_direct_host` with the proxy port creates an endpoint that does not exist (→
+            # ssh-keyscan fails forever).
             host = inst.get("ssh_host")
             port = inst.get("ssh_port")
             if not (host and port) and inst.get("ssh_direct_host") and inst.get("ssh_direct_port"):
@@ -935,9 +933,9 @@ def _ready_environment(job: dict, host: str, port: int, profile: str, cancel: th
     """Wait for SSH access and the profile environment on the rented host: its paths."""
     prebuilt = profile in PREBUILT_IMAGES
     _update(job, host=host, port=int(port), message="verifico la chiave SSH…")
-    # Vast pubblica host/porta prima che sshd accetti connessioni: il pin
-    # della host key va ritentato, altrimenti si distrugge un'istanza
-    # perfettamente sana solo perché ssh-keyscan è arrivato troppo presto.
+    # Vast publishes host/port before sshd accepts connections: pinning the host key must be
+    # retried, otherwise a perfectly healthy instance is destroyed only because ssh-keyscan
+    # arrived too early.
     access: dict = {"ok": False}
     ssh_deadline = time.time() + 10 * 60
     while time.time() < ssh_deadline:
@@ -1098,15 +1096,14 @@ def _run(
             "ssh_train_repo": str(paths.get("repo") or ""),
             "ssh_root": str(cfg.get("ssh_root") or "/tmp/tabularium-runs"),
             "auto_prepare": True,
-            # I repo delle ricette sono HuggingFace; su Vast fuori dalla Cina
-            # ModelScope è solo un mirror più lento (e il download del modello
-            # può bloccarsi al primo step).
+            # The recipes' repos are on Hugging Face; on Vast outside China ModelScope is only a
+            # slower mirror (and the model download can hang at the first step).
             "use_hf": True,
             "auto_evaluate": True,
             "lang": lang,
-            # Una GPU sola: zero1/zero2 non partizionano nulla e aggiungono
-            # solo un optimizer wrapper che può rompere lo scheduler. La run
-            # manuale può ancora usare DeepSpeed; l'avvio automatico no.
+            # A single GPU: zero1/zero2 partition nothing and only add an optimizer wrapper that
+            # can break the scheduler. The manual run can still use DeepSpeed; the automatic
+            # start does not.
             "disable_deepspeed": True,
             # Gold-set evaluation on this GPU, after the merge and before the download.
             "gold_eval": {

@@ -1,7 +1,7 @@
-"""Exporter dei dataset ufficiali Paddle: layout COCO e VLM ERNIEKit.
+"""Exporter of the official Paddle datasets: COCO layout and ERNIEKit VLM.
 
-Le annotazioni restano nel formato canonico di Tabularium. Questo modulo crea
-solo viste derivate, con split per pagina, e non modifica né corregge il gold.
+The annotations stay in Tabularium's canonical format. This module only creates derived views,
+with a per-page split, and neither changes nor corrects the gold.
 """
 from __future__ import annotations
 
@@ -15,13 +15,13 @@ from ..models import pp_doclayoutv3 as detector
 from . import pages as pagesvc
 
 
-# Sotto questa misura in pixel non c'è una riga di testo da leggere: la cella è
-# un artefatto della griglia, non un campione.
+# Below this size in pixels there is no line of text to read: the cell is an artifact of the
+# grid, not a sample.
 _REC_MIN_SIDE = 6
 
 
 def _grid_lines(grid: dict, axis: str, count: int) -> list[float]:
-    """Confini normalizzati 0–1, o la spaziatura uniforme se non ce ne sono."""
+    """Boundaries normalised 0–1, or uniform spacing when there are none."""
     lines = [float(v) for v in (grid.get(axis) or [])]
     if len(lines) == count + 1:
         return lines
@@ -29,14 +29,13 @@ def _grid_lines(grid: dict, axis: str, count: int) -> list[float]:
 
 
 def _cell_samples(grid: dict, bbox: tuple[int, int, int, int]) -> list[dict]:
-    """Celle con testo → ritaglio in pixel pagina, testo, provenienza.
+    """Cells with text → crop in page pixels, text, provenance.
 
-    È lo stesso taglio che il riconoscitore di riga vede in esercizio
-    (``api/blocks.block_table_cell_recognize``): stessi confini, stesso respiro
-    di un quarto di passo attorno alla cella. Un dataset tagliato diversamente
-    da come si legge insegnerebbe al modello un'inquadratura che non incontrerà
-    mai. L'altezza resta quella nativa: la normalizzazione a 32/48 px è compito
-    del trainer PP-OCR, e farla due volte perde inchiostro.
+    It is the same cut the line recogniser sees in use
+    (``api/blocks.block_table_cell_recognize``): same boundaries, same quarter-step of air
+    around the cell. A dataset cut differently from how it is read would teach the model a
+    framing it will never meet. The height stays the native one: normalising to 32/48 px is the
+    PP-OCR trainer's job, and doing it twice loses ink.
     """
     rows, cols = int(grid.get("rows") or 0), int(grid.get("cols") or 0)
     if rows <= 0 or cols <= 0:
@@ -89,12 +88,11 @@ def _cell_samples(grid: dict, bbox: tuple[int, int, int, int]) -> list[dict]:
 def _split(
     project_id: int, page_ids: list[int], ratio: float, seed: int, approved_only: bool
 ) -> tuple[set[int], set[int]]:
-    """Lo stesso split del dataset canonico, non una seconda regola.
+    """The same split as the canonical dataset, not a second rule.
 
-    Il layout PaddleX e le celle PP-OCR devono vedere le stesse pagine di
-    training/validation del VLM: un export con uno split diverso rende i
-    numeri dei due modelli non confrontabili. `compute_split` esclude anche
-    il gold protetto; quelle pagine non entrano in nessuna delle due viste.
+    The PaddleX layout and the PP-OCR cells must see the same training/validation pages as the
+    VLM: an export with a different split makes the two models' numbers impossible to compare.
+    `compute_split` also excludes the protected gold; those pages enter neither view.
     """
     train_ids, val_ids = builder.compute_split(
         project_id, ratio, seed, "page", approved_only=approved_only
@@ -176,9 +174,9 @@ def build(project_id: int, split_ratio: float = 0.9, seed: int = 42, approved_on
     train_ids, val_ids = _split(project_id, list(data), split_ratio, seed, approved_only)
     warnings: list[str] = []
     layout: dict[str, list[dict]] = {"train": [], "val": []}
-    # Riconoscitore di riga (PP-OCR rec): un campione per cella trascritta.
-    # È un modello diverso dal VLM — quello che gira in locale dentro
-    # `table_detect.fill_cells` — e vuole il suo formato: `percorso\ttesto`.
+    # Line recogniser (PP-OCR rec): one sample per transcribed cell. It is a different model
+    # from the VLM — the one that runs locally inside `table_detect.fill_cells` — and wants its
+    # own format: `path\ttext`.
     rec: dict[str, list[tuple[str, str]]] = {"train": [], "val": []}
     rec_cells = {"total": 0, "unverified_skipped": 0}
     cells_dir = out / "cells"
@@ -193,8 +191,8 @@ def build(project_id: int, split_ratio: float = 0.9, seed: int = 42, approved_on
         if approved_only and page["status"] not in {"approved", "exported"}:
             continue
         if page_id not in train_ids and page_id not in val_ids:
-            # Gold protetto o pagina non scelta dallo split: non si inventa
-            # una validation con ciò che il training non può vedere.
+            # Protected gold, or a page the split did not choose: no validation is made up with
+            # what training cannot see.
             continue
         split = "train" if page_id in train_ids else "val"
         page_image = builder._page_image_path(page, crops, warnings)
@@ -215,11 +213,10 @@ def build(project_id: int, split_ratio: float = 0.9, seed: int = 42, approved_on
             "file_name": link_layout_image(out, Path(page_image), f"page_{page_id}{Path(page_image).suffix.lower()}"),
             "width": int(page["width"]), "height": int(page["height"]), "boxes": boxes,
         })
-        # --- celle: dataset del riconoscitore di riga -----------------------
-        # Passata separata dal VLM di proposito: una tabella il cui OTSL non si
-        # genera (celle unite incoerenti) ha comunque celle leggibili, e sono
-        # esattamente le correzioni fatte a mano che devono tornare indietro
-        # come addestramento.
+        # --- cells: the line recogniser's dataset -------------------------------
+        # A pass separate from the VLM on purpose: a table whose OTSL cannot be generated
+        # (inconsistent merged cells) still has readable cells, and they are exactly the
+        # hand-made corrections that must come back as training.
         for block in item["blocks"]:
             if str(block["label"]) != "Table":
                 continue
@@ -263,9 +260,9 @@ def build(project_id: int, split_ratio: float = 0.9, seed: int = 42, approved_on
         unmapped.update(missing)
         counts["layout"][split] = len(coco["annotations"])
         written[f"layout_{split}"] = str(write_layout_split(out, split, coco))
-    # PP-OCR rec vuole il proprio dizionario di caratteri: quello del corpus,
-    # non quello generico, altrimenti la testa di classificazione porta migliaia
-    # di classi che questo materiale non contiene.
+    # PP-OCR rec wants its own character dictionary: the corpus's, not the generic one,
+    # otherwise the classification head carries thousands of classes this material does not
+    # contain.
     charset = sorted({ch for split in ("train", "val") for _, text in rec[split] for ch in text})
     dict_path = out / "rec_dict.txt"
     dict_path.write_text("".join(f"{ch}\n" for ch in charset), encoding="utf-8")

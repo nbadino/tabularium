@@ -1,19 +1,17 @@
-"""Gestione Modal Serverless dal terminale dell'app (senza CLI utente).
+"""Managing Modal Serverless from the app (no CLI for the user).
 
-Modal è il metodo «pay-per-second»: la GPU si accende a ogni richiesta e si
-spegne dopo il periodo caldo. I due gesti che di norma richiedono il
-terminale — autenticazione (`modal token new`) e deploy della template
-(`modal deploy`) — qui sono orchestrati dal backend come sottoprocessi, con
-stato e log interrogabili dalla UI:
+Modal is the "pay-per-second" method: the GPU switches on at every request and off after the
+warm period. The two gestures that normally need the terminal — authentication (`modal token
+new`) and deploying the template (`modal deploy`) — are orchestrated here by the backend as
+subprocesses, with state and log the UI can query:
 
-- il token si ottiene con `modal token new`: su una macchina locale il CLI
-  apre il browser dell'utente, che approva; il processo termina da solo;
-- il deploy costruisce l'immagine e scarica i pesi alla prima esecuzione
-  (minuti), poi stampa l'URL dell'endpoint che la UI propone per la card
-  di inferenza.
+- the token comes from `modal token new`: on a local machine the CLI opens the user's browser,
+  they approve; the process ends by itself;
+- the deploy builds the image and downloads the weights at the first run (minutes), then prints
+  the endpoint URL the UI proposes for the inference card.
 
-Il task manager è deliberatamente semplice (un task alla volta, stato in
-memoria): è infrastruttura occasionale, non un sistema di code.
+The task manager is deliberately simple (one task at a time, state in memory): it is occasional
+infrastructure, not a queue system.
 """
 from __future__ import annotations
 
@@ -42,8 +40,8 @@ URL_SUFFIX = ".modal.run"
 
 @dataclass(frozen=True)
 class ModalTemplate:
-    """Una template di deploy serverless: script + nome app Modal (da cui
-    l'URL dell'endpoint è deterministico: workspace + nome app)."""
+    """A serverless deploy template: script + Modal app name (from which the endpoint URL is
+    deterministic: workspace + app name)."""
 
     id: str
     label: str
@@ -132,7 +130,7 @@ class ModalTask:
 
     kind: str  # 'setup' | 'deploy'
     proc: subprocess.Popen
-    # None per 'setup' (l'autenticazione non è legata a una template).
+    # None for 'setup' (authentication is not tied to a template).
     template_id: str | None = None
     log: list[str] = field(default_factory=list)
     done: bool = False
@@ -141,7 +139,7 @@ class ModalTask:
     job_id: int | None = None
 
     def drain(self) -> None:
-        """Consuma l'output disponibile senza bloccare (log live in UI)."""
+        """Consume the available output without blocking (live log in the UI)."""
         if self.log_path is not None:
             try:
                 self.log = self.log_path.read_text(encoding="utf-8", errors="replace").splitlines()[-500:]
@@ -154,12 +152,12 @@ _task_lock = threading.Lock()
 
 
 def _find_modal() -> str | None:
-    """Il CLI modal, in ordine: accanto al Python del backend, nel venv base
-    del repo (run.sh può usare il venv UVDoc dedicato, che non contiene la
-    CLI — essa è indipendente e vive nel venv base), poi nel PATH.
+    """The modal CLI, in order: next to the backend's Python, in the repo's base venv (run.sh
+    can use the dedicated UVDoc venv, which does not contain the CLI — it is independent and
+    lives in the base venv), then on the PATH.
 
-    Niente ``resolve()``: il python del venv è un symlink al sistema e
-    risolverlo manderebbe la ricerca in ``/usr/bin``.
+    No ``resolve()``: the venv's python is a symlink to the system one and resolving it would
+    send the search to ``/usr/bin``.
     """
     candidates = [
         Path(sys.executable).parent / "modal",
@@ -172,7 +170,7 @@ def _find_modal() -> str | None:
 
 
 def _watch(task: ModalTask) -> None:
-    """Thread di supervisione: drena il log e chiude il task alla fine."""
+    """Supervision thread: drains the log and closes the task at the end."""
     import time
 
     global _token_cache
@@ -189,12 +187,12 @@ def _watch(task: ModalTask) -> None:
             )
         except sqlite3.OperationalError:
             pass
-    _token_cache = None  # il setup/deploy può aver cambiato lo stato del token
-    _invalidate_cache()  # idem per lo stato dell'app
+    _token_cache = None  # the setup/deploy may have changed the state of the token
+    _invalidate_cache()  # same for the state of the app
 
 
 def _persisted_running() -> dict | None:
-    """Recupera il minimo stato osservabile di un task sopravvissuto al restart."""
+    """Recover the minimum observable state of a task that survived the restart."""
     row = jobstore.running("modal")
     if row is None:
         return None
@@ -295,7 +293,7 @@ _TOKEN_TTL = 30.0
 
 
 def token_configured() -> bool:
-    """Vero se esiste già un token Modal valido sul disco (check con cache)."""
+    """True when a valid Modal token already exists on disk (cached check)."""
     global _token_cache
     import time  # noqa: PLC0415
 
@@ -316,7 +314,7 @@ def token_configured() -> bool:
 
 
 def start_setup(owner_id: int | None = None) -> None:
-    """Autenticazione: apre il browser per approvare il token."""
+    """Authentication: opens the browser to approve the token."""
     _start("setup", ["token", "new"], owner_id=owner_id)
 
 
@@ -326,11 +324,11 @@ def start_deploy(
     keep_warm: bool = False,
     owner_id: int | None = None,
 ) -> None:
-    """Deploy della template serverless (costruzione immagine + endpoint).
+    """Deploy of the serverless template (image build + endpoint).
 
-    Lo scale-to-zero è il default sicuro: ``min_containers=1`` addebita la GPU
-    anche quando nessuno sta usando l'app. Il warm container va scelto
-    esplicitamente dalla UI per una sessione di lavoro attiva.
+    Scale-to-zero is the safe default: ``min_containers=1`` charges for the GPU even when nobody
+    is using the app. The warm container must be chosen explicitly from the UI for an active
+    work session.
     """
     template = _template(template_id)
     env = dict(os.environ)
@@ -382,11 +380,11 @@ def start_checkpoint_deploy(
     keep_warm: bool = False,
     owner_id: int | None = None,
 ) -> None:
-    """Carica un checkpoint Monkey completo nel volume e aggiorna Modal.
+    """Upload a complete Monkey checkpoint to the volume and update Modal.
 
-    Il checkpoint è già stato validato/mergiato dalla registrazione della run;
-    Modal riceve solo pesi completi e il runner ufficiale continua a gestire
-    prompt, preprocessore e serializzazione.
+    The checkpoint has already been validated/merged by the run's registration; Modal receives
+    only complete weights and the official runner keeps handling prompts, preprocessor and
+    serialisation.
     """
     from . import custom_models
 
@@ -440,7 +438,7 @@ def stop_app(template_id: str | None = None, owner_id: int | None = None) -> Non
 
 
 def _cancel_deploy_if_running(template_id: str) -> None:
-    """Interrompe un deploy recuperato prima di inviare `modal app stop`."""
+    """Interrupt a recovered deploy before sending `modal app stop`."""
     global _task
     task = _task
     if task is not None and not task.done and task.kind == "deploy" and task.template_id == template_id:
@@ -478,7 +476,7 @@ def _cancel_deploy_if_running(template_id: str) -> None:
 
 
 def extract_endpoint() -> str | None:
-    """L'URL dell'endpoint nel log del deploy, se presente."""
+    """The endpoint URL in the deploy log, when present."""
     if _task is None:
         return None
     for line in reversed(_task.log):
@@ -488,14 +486,13 @@ def extract_endpoint() -> str | None:
     return None
 
 
-# --- stato REALE via CLI (fonte di verità per la UI) ---------------------------
-# Il pannello non deve fidarsi della memoria interna (chi ha fatto il deploy?
-# la UI o un terminale?): interroga il CLI e deriva l'endpoint dall'account.
-# `--json` invece di scrapare la tabella Rich: col testo, due template il cui
-# nome inizia entrambe con "tabularium-" (es. "tabularium-vllm" e
-# "tabularium-paddleocr-vl") diventano lo stesso "tabularium-…" troncato a
-# terminali stretti e sono indistinguibili — riprodotto. `--json` restituisce
-# "description" per intero, corrispondenza esatta.
+# --- REAL state through the CLI (source of truth for the UI) --------------------
+# The panel must not trust the internal memory (who did the deploy? the UI or a terminal?): it
+# queries the CLI and derives the endpoint from the account. `--json` instead of scraping the
+# Rich table: with text, two templates whose names both begin with "tabularium-" (e.g.
+# "tabularium-vllm" and "tabularium-paddleocr-vl") become the same "tabularium-…" truncated on
+# narrow terminals and cannot be told apart — reproduced. `--json` returns the full
+# "description", an exact match.
 _app_cache: dict[str, tuple[dict, float]] = {}
 _APP_TTL = 60.0
 
@@ -506,7 +503,7 @@ def _invalidate_cache() -> None:
 
 
 def _query_modal_cli(template_id: str | None = None) -> dict:
-    """Workspace, stato dell'app serverless ed endpoint per una template, con cache breve."""
+    """Workspace, state of the serverless app and endpoint for a template, with a short cache."""
     import json as jsonlib  # noqa: PLC0415
     import re  # noqa: PLC0415
     import time  # noqa: PLC0415
@@ -527,7 +524,7 @@ def _query_modal_cli(template_id: str | None = None) -> dict:
                 m = re.search(r"Workspace:\s*([^\s(]+)", res.stdout)
                 if m:
                     out["workspace"] = m.group(1)
-                    # L'URL delle web function è deterministico dall'account.
+                    # The URL of the web functions is deterministic from the account.
                     out["endpoint"] = (
                         f"https://{m.group(1)}--{template.app_name}-serve.modal.run"
                     )
@@ -539,8 +536,8 @@ def _query_modal_cli(template_id: str | None = None) -> dict:
             )
             if res.returncode == 0:
                 apps = jsonlib.loads(res.stdout)
-                # Più tentativi restano in lista come "stopped": si preferisce
-                # "deployed" appena presente per quella app esatta.
+                # Several attempts stay in the list as "stopped": "deployed" is preferred as
+                # soon as it is present for that exact app.
                 states = [
                     str(a.get("state", "")).lower()
                     for a in apps
@@ -551,7 +548,7 @@ def _query_modal_cli(template_id: str | None = None) -> dict:
                 )
         except Exception:  # noqa: BLE001
             pass
-    # L'endpoint è servito solo se l'app è davvero deployata.
+    # The endpoint is served only when the app is really deployed.
     if out["app_state"] != "deployed":
         out["endpoint"] = None
     _app_cache[template.id] = (out, time.time())

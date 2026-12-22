@@ -1,20 +1,19 @@
-"""Server OpenAI-compatibile per Unlimited-OCR su Apple Silicon (MLX).
+"""OpenAI-compatible server for Unlimited-OCR on Apple Silicon (MLX).
 
-Perché esiste, invece di lanciare `mlx_vlm.server`: quel server, alla versione
-0.7.1, **non inietta l'immagine** per l'architettura `unlimited_ocr`. Il
-backend a continuous batching costruisce il prompt con i soli token di testo
-(misurato: `prompt_tokens=6-7` contro i 1518 dell'API Python), quindi il modello
-o restituisce vuoto o allucina da un prompt senza pagina. L'API Python
-`mlx_vlm.generate` invece funziona (immagine espansa a 273 token + testo,
-output grounded-markdown corretto), e questo server la espone con la stessa
-interfaccia che Tabularium già parla (chat/completions, SSE).
+Why it exists, instead of launching `mlx_vlm.server`: that server, at version 0.7.1, **does not
+inject the image** for the `unlimited_ocr` architecture. The continuous batching backend builds
+the prompt from the text tokens alone (measured: `prompt_tokens=6-7` against the 1518 of the
+Python API), so the model either returns nothing or hallucinates from a prompt without a page.
+The Python API `mlx_vlm.generate` works instead (image expanded to 273 tokens + text, correct
+grounded-markdown output), and this server exposes it with the same interface Tabularium already
+speaks (chat/completions, SSE).
 
-Questo file **non** gira nel processo dashboard: lo lancia `serve_manager` con
-l'interprete del venv MLX (`<root>/mlx-runtime`), esattamente come faceva con
-`python -m mlx_vlm.server`. Gli import di `mlx_vlm`/FastAPI sono locali a
-`main()` perché il processo che serve la UI non deve dipendere da MLX.
+This file does **not** run in the dashboard process: `serve_manager` launches it with the
+interpreter of the MLX venv (`<root>/mlx-runtime`), exactly as it did with `python -m
+mlx_vlm.server`. The `mlx_vlm`/FastAPI imports are local to `main()` because the process that
+serves the UI must not depend on MLX.
 
-Uso (diretto, per debug):
+Usage (direct, for debugging):
     <root>/mlx-runtime/bin/python unlimited_ocr_mlx_server.py \
         --model mlx-community/Unlimited-OCR-bf16 --port 8080
 """
@@ -33,11 +32,10 @@ from typing import Any
 
 
 def _decode_image(url: str) -> Any:
-    """Da una URL immagine a qualcosa che `mlx_vlm.generate` accetta.
+    """From an image URL to something `mlx_vlm.generate` accepts.
 
-    Data-URI (base64 inline) → PIL Image (il preprocessore di mlx-vlm non
-    accetta `BytesIO`: chiama `.copy()`); URL http(s) o path locale restano
-    stringhe e li carica `load_image`.
+    Data URI (inline base64) → PIL Image (mlx-vlm's preprocessor does not accept `BytesIO`: it
+    calls `.copy()`); an http(s) URL or a local path stay strings and `load_image` loads them.
     """
     if url.startswith("data:"):
         from PIL import Image
@@ -48,10 +46,10 @@ def _decode_image(url: str) -> Any:
 
 
 def _extract(messages: list[dict]) -> tuple[str, list[Any]]:
-    """Testo + immagini da una lista di messaggi OpenAI.
+    """Text + images from a list of OpenAI messages.
 
-    L'ordine dei blocchi non conta: Tabularium può mandare text-image o
-    image-text. Più immagini restano nell'ordine in cui compaiono.
+    The order of the blocks does not matter: Tabularium can send text-image or image-text.
+    Multiple images stay in the order in which they appear.
     """
     texts: list[str] = []
     images: list[Any] = []
@@ -77,11 +75,10 @@ def _extract(messages: list[dict]) -> tuple[str, list[Any]]:
 
 
 def _normalize_text(text: str) -> str:
-    """Toglie i segnaposto `<image>` che Tabularium manda per vLLM.
+    """Remove the `<image>` placeholders Tabularium sends for vLLM.
 
-    `apply_chat_template` di mlx-vlm inserisce da sé il token immagine in base
-    a `num_images`: lasciarlo anche nel testo aggiungerebbe un secondo
-    segnaposto e disallineerebbe le feature visive.
+    mlx-vlm's `apply_chat_template` inserts the image token by itself based on `num_images`:
+    leaving it in the text too would add a second placeholder and misalign the visual features.
     """
     return text.replace("<image>", " ").strip()
 
@@ -92,10 +89,9 @@ def main() -> None:
     parser.add_argument("--host", default="127.0.0.1")
     parser.add_argument("--port", type=int, default=8080)
     parser.add_argument("--max-tokens", type=int, default=8192)
-    # Su un Mac da 8 GB i pesi (3,7 GB in 8-bit) lasciano poco margine, e la
-    # cache dei buffer di MLX trattiene memoria già liberata: misurato, la
-    # memoria libera del sistema scende al 2% e il GPU va in timeout. Un tetto
-    # alla cache (0 = nessuna cache) la restituisce subito al sistema.
+    # On an 8 GB Mac the weights (3.7 GB in 8-bit) leave little margin, and MLX's buffer cache
+    # holds on to memory already released: measured, the system's free memory drops to 2% and
+    # the GPU times out. A cap on the cache (0 = no cache) gives it back to the system at once.
     parser.add_argument("--cache-limit-gb", type=float, default=None)
     args = parser.parse_args()
 
@@ -119,12 +115,11 @@ def main() -> None:
     app = FastAPI(title="Tabularium Unlimited-OCR MLX")
 
     def generate(prompt: str, images: list, kwargs: dict):
-        """`stream_generate`, ma un guasto del GPU chiude il processo.
+        """`stream_generate`, but a GPU fault closes the process.
 
-        Dopo un timeout Metal ogni comando successivo viene rifiutato
-        (`SubmissionsIgnored`) finché il processo vive: restare in piedi vuol
-        dire far fallire tutte le pagine che seguono. Uscendo, Tabularium vede
-        il server morto, lo riavvia e riprova la pagina.
+        After a Metal timeout every later command is refused (`SubmissionsIgnored`) as long as
+        the process lives: staying up means making all the following pages fail. By exiting,
+        Tabularium sees the dead server, restarts it and retries the page.
         """
         try:
             yield from stream_generate(model, processor, prompt, images, **kwargs)
@@ -135,7 +130,7 @@ def main() -> None:
             raise
 
     def release_memory() -> None:
-        """Dopo ogni pagina: riporta il picco e restituisce la cache al sistema."""
+        """After every page: report the peak and give the cache back to the system."""
         print(f"peak_gpu_gb={mx.get_peak_memory() / 1024 ** 3:.2f}", flush=True)
         mx.clear_cache()
         mx.reset_peak_memory()
@@ -147,8 +142,8 @@ def main() -> None:
         kwargs: dict[str, Any] = {
             "max_tokens": int(body.get("max_tokens") or args.max_tokens),
             "temperature": float(body.get("temperature") if body.get("temperature") is not None else 0.0),
-            # `skip_special_tokens=False`: i marker `<|det|>` fanno parte
-            # dell'output che Tabularium deve poter leggere.
+            # `skip_special_tokens=False`: the `<|det|>` markers are part of the output
+            # Tabularium must be able to read.
             "skip_special_tokens": False,
         }
         for key in ("top_p", "top_k", "repetition_penalty", "presence_penalty",

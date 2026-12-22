@@ -1,15 +1,14 @@
-"""Hint di schema tabella dichiarato dal progetto.
+"""Table schema hint declared by the project.
 
-Il ricercatore descrive l'intestazione del registro (es. «Year e Tons sono
-unite su una riga sopra»), Tabularium lo accoda al prompt tabella dei modelli
-che lo accettano (`ModelCapabilities.accepts_prompt_hint`). È una
-configurazione di **progetto**, non di modello: lo schema vale per tutte le
-pagine dello stesso genere.
+The researcher describes the register's header (e.g. "Year and Tons are merged on a row above"),
+Tabularium appends it to the table prompt of the models that accept it
+(`ModelCapabilities.accepts_prompt_hint`). It is a **project** setting, not a model one: the
+schema holds for all the pages of the same genre.
 
-Il hint è un suggerimento, non una verità: i motori con prompt di protocollo o
-pipeline nativa lo ignorano, e chi lo accetta può comunque non seguirlo. Per
-questo resta affiancato dalla riparazione deterministica dell'intestazione
-(`services/table_headers.py`), che non dipende dall'obbedienza del modello.
+The hint is a suggestion, not a truth: engines with a protocol prompt or a native pipeline
+ignore it, and those that accept it may still not follow it. That is why it stays alongside the
+deterministic repair of the header (`services/table_headers.py`), which does not depend on the
+model's obedience.
 """
 from __future__ import annotations
 
@@ -18,11 +17,11 @@ _KEY = "table_hint"
 
 
 def get_table_hint(settings: dict | None) -> str:
-    """Hint salvato nel progetto, normalizzato; stringa vuota se assente."""
+    """Hint saved in the project, normalised; empty string when absent."""
     return str((settings or {}).get(_KEY) or "").strip()
 
 
 def clean_table_hint(value: object) -> str:
-    """Normalizza un hint in ingresso (trim). Il tetto di lunghezza è
-    validato dallo schema Pydantic, non troncato in silenzio."""
+    """Normalise an incoming hint (trim). The length cap is validated by the Pydantic schema,
+    not truncated in silence."""
     return str(value or "").strip()

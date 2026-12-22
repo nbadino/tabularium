@@ -1,5 +1,5 @@
-"""Test per i modelli 'a piacere' (repo Hugging Face libero, come LM Studio):
-nessun blocco per dimensione, solo un avviso (v. model_registry.vram_warning)."""
+"""Tests for the 'any' models (free Hugging Face repo, like LM Studio): no block on size, only a
+warning (see model_registry.vram_warning)."""
 from __future__ import annotations
 
 import pytest
@@ -40,7 +40,7 @@ def test_create_then_resolves_as_a_generic_adapter():
     assert "--max-model-len" in cmd and "8192" in cmd
     assert "--dtype" in cmd and "bfloat16" in cmd
 
-    # Nessun protocollo OCR verificato: prompt/parsing restano non implementati.
+    # No verified OCR protocol: prompts/parsing stay unimplemented.
     with pytest.raises(NotImplementedError):
         adapter.prompt_for("text")
 
@@ -98,9 +98,9 @@ def test_add_custom_model_rejects_invalid_repo_via_api():
 
 def test_vram_warning_flags_undersized_gpu(monkeypatch):
     adapter = model_adapters.get_adapter("monkeyocrv2-parsing")
-    # Il confronto è con la **capacità** della scheda, non con il libero del
-    # momento: avviare un modello ferma quello in servizio, quindi la memoria
-    # che quest'ultimo occupa non è un vincolo. Qui la scheda è piccola davvero.
+    # The comparison is with the card's **capacity**, not with what is free at the moment:
+    # starting a model stops the one in service, so the memory the latter occupies is not a
+    # constraint. Here the card is really small.
     monkeypatch.setattr(
         "app.services.trainer_metrics.gpu_snapshot",
         lambda: [{"memory_total": 1536, "memory_used": 0}],
@@ -112,8 +112,8 @@ def test_vram_warning_flags_undersized_gpu(monkeypatch):
 
 
 def test_vram_warning_ignores_a_model_currently_in_service(monkeypatch):
-    """Regressione: misurando il libero, un 8 GB occupato da un altro modello
-    faceva comparire «non ci sta» su checkpoint che ci stanno benissimo."""
+    """Regression: by measuring the free memory, an 8 GB card occupied by another model made "it
+    does not fit" appear on checkpoints that fit perfectly well."""
     adapter = model_adapters.get_adapter("monkeyocrv2-parsing")
     monkeypatch.setattr(
         "app.services.trainer_metrics.gpu_snapshot",

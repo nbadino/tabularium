@@ -1,13 +1,13 @@
-"""Motore OCR per pseudo-labeling.
+"""OCR engine for pseudo-labeling.
 
-Import lazy di RapidOCR (preferito: leggero, onnxruntime) o PaddleOCR.
-Ritorna riquadri di testo in pixel immagine (= pixel pagina) con score.
+Lazy import of RapidOCR (preferred: light, onnxruntime) or PaddleOCR. Returns text boxes in
+image pixels (= page pixels) with a score.
 
-Di RapidOCR esistono due pacchetti: `rapidocr` (3.x, l'attuale, unico che si
-installi su Python 3.13) e `rapidocr_onnxruntime` (1.x, fermo a Python 3.12).
-Le chiamate sono le stesse; cambia solo la forma del risultato — tuple nel
-vecchio, un oggetto con `boxes`/`txts`/`scores` nel nuovo. Si usa quello che
-l'ambiente ha, così un'installazione esistente continua a funzionare.
+There are two RapidOCR packages: `rapidocr` (3.x, the current one, the only one that installs on
+Python 3.13) and `rapidocr_onnxruntime` (1.x, stopped at Python 3.12). The calls are the same;
+only the shape of the result changes — tuples in the old one, an object with
+`boxes`/`txts`/`scores` in the new. Whichever the environment has is used, so an existing
+installation keeps working.
 """
 from __future__ import annotations
 
@@ -19,17 +19,16 @@ from .. import config
 
 
 def available_engine() -> str | None:
-    """Nome del motore OCR installato (o il forcing da config)."""
+    """Name of the installed OCR engine (or the one forced by config)."""
     forced = config.OCR_ENGINE.strip().lower()
     if forced in ("rapidocr", "paddleocr"):
         return forced
     for name, module in (("rapidocr", "rapidocr"), ("rapidocr", "rapidocr_onnxruntime"), ("paddleocr", "paddleocr")):
         try:
-            # Non importare il runtime qui: questo endpoint viene interrogato
-            # all'apertura di Annotation e PaddleOCR può inizializzare plugin
-            # pesanti o bloccarsi su una installazione incompleta. Il runtime
-            # viene importato solo da OcrEngine._ensure(), quando l'utente
-            # avvia davvero il prefill.
+            # Do not import the runtime here: this endpoint is queried when Annotation opens,
+            # and PaddleOCR can initialise heavy plugins or hang on an incomplete installation.
+            # The runtime is imported only by OcrEngine._ensure(), when the user really starts
+            # the prefill.
             if importlib.util.find_spec(module) is None:
                 continue
             return name
@@ -39,17 +38,16 @@ def available_engine() -> str | None:
 
 
 def _rapid_rows(got) -> list[tuple]:
-    """Righe `(box, testo, score)` dall'uscita di RapidOCR, 1.x o 3.x."""
-    if hasattr(got, "txts"):  # 3.x: un oggetto con le tre liste parallele.
-        # Su una pagina senza testo `boxes` è None, e l'uscita può essere
-        # perfino di un altro tipo che i riquadri non ce li ha proprio: si
-        # guarda l'attributo `txts`, non il valore di `boxes`, altrimenti una
-        # pagina bianca finisce nel ramo del pacchetto vecchio.
-        # `boxes` è un array numpy: niente `or` per il default, o si finisce
-        # su «truth value of an array is ambiguous» appena il testo c'è.
+    """`(box, text, score)` rows from the output of RapidOCR, 1.x or 3.x."""
+    if hasattr(got, "txts"):  # 3.x: an object with the three parallel lists.
+        # On a page without text `boxes` is None, and the output can even be of another type
+        # that has no boxes at all: look at the `txts` attribute, not at the value of `boxes`,
+        # otherwise a blank page ends up in the old package's branch. `boxes` is a numpy array:
+        # no `or` for the default, or you hit "truth value of an array is ambiguous" as soon as
+        # there is text.
         boxes = getattr(got, "boxes", None)
         return list(zip(() if boxes is None else boxes, got.txts or (), got.scores or ()))
-    result = got[0] if isinstance(got, tuple) else got  # 1.x: (righe, tempi)
+    result = got[0] if isinstance(got, tuple) else got  # 1.x: (rows, times)
     return list(result or [])
 
 
@@ -78,11 +76,10 @@ class OcrEngine:
 
         from paddleocr import PaddleOCR
 
-        # PaddleOCR ha cambiato firma fra 2.x e 3.x: `use_angle_cls` è diventato
-        # `use_textline_orientation` e `show_log` è stato rimosso del tutto. La
-        # 3.x solleva ValueError sui parametri che non conosce, quindi passare
-        # il set della 2.x fa fallire l'intero prefill. Si tengono solo i
-        # parametri che la versione installata dichiara davvero.
+        # PaddleOCR changed its signature between 2.x and 3.x: `use_angle_cls` became
+        # `use_textline_orientation` and `show_log` was removed altogether. 3.x raises
+        # ValueError on parameters it does not know, so passing the 2.x set makes the whole
+        # prefill fail. Only the parameters the installed version really declares are kept.
         preferred = {
             "lang": "en",
             "use_textline_orientation": True,  # 3.x
@@ -116,7 +113,7 @@ class OcrEngine:
                 )
             return out
 
-        # PaddleOCR 3.x: result è lista di pagine con dt_polys/rec_texts/rec_scores
+        # PaddleOCR 3.x: result is a list of pages with dt_polys/rec_texts/rec_scores
         res = self._impl.predict(arr)
         out = []
         for page in res or []:
@@ -136,12 +133,12 @@ class OcrEngine:
         return out
 
     def recognize_line(self, image: Image.Image) -> tuple[str, float]:
-        """Legge un ritaglio che contiene *una sola* riga di testo già ritagliata.
+        """Read a crop that contains *a single* line of text already cut out.
 
-        Serve per il riempimento cella-per-cella delle tabelle: lì il riquadro
-        è già noto dalla griglia, quindi far girare anche il rilevatore è sia
-        inutile sia dannoso (su ritagli stretti spesso non trova nulla e la
-        cella torna vuota). Dove il motore lo permette si salta la detection.
+        It serves the cell-by-cell filling of tables: there the box is already known from the
+        grid, so running the detector too is both useless and harmful (on narrow crops it often
+        finds nothing and the cell comes back empty). Where the engine allows it, detection is
+        skipped.
         """
         self._ensure()
         import numpy as np
@@ -157,13 +154,13 @@ class OcrEngine:
             if not result:
                 return "", 0.0
             first = result[0]
-            # rapidocr 1.x resta su [box, testo, score] anche in sola recognition.
+            # rapidocr 1.x stays on [box, text, score] even in recognition only.
             text = first[1] if len(first) > 2 else first[0]
             score = first[2] if len(first) > 2 else first[1]
             return str(text or "").strip(), float(score or 0)
 
-        # PaddleOCR non espone una modalità di sola recognition stabile fra le
-        # versioni: si ripiega sul percorso completo e si concatena l'esito.
+        # PaddleOCR does not expose a recognition-only mode that is stable across versions: fall
+        # back to the full path and concatenate the result.
         detections = self.detect(image)
         if not detections:
             return "", 0.0

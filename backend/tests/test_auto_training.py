@@ -1,4 +1,4 @@
-"""Il percorso a un click: profilo giusto, comando onstart, job persistito."""
+"""The one-click path: right profile, onstart command, persisted job."""
 from __future__ import annotations
 
 import base64

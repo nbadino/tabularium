@@ -1,4 +1,4 @@
-"""Test per l'ambiente vLLM auto-provisionato (nessun passaggio manuale)."""
+"""Tests for the self-provisioned vLLM environment (no manual step)."""
 from __future__ import annotations
 
 from app.services import local_runtime
@@ -10,7 +10,7 @@ def test_ensure_ready_is_a_noop_when_already_ready(monkeypatch):
     monkeypatch.setattr(local_runtime.venv, "EnvBuilder", lambda **kw: (_ for _ in ()).throw(
         AssertionError("non doveva creare un venv: is_ready() era già True")
     ))
-    local_runtime.ensure_ready()  # non deve alzare né chiamare EnvBuilder
+    local_runtime.ensure_ready()  # it must neither raise nor call EnvBuilder
 
 
 def test_ensure_ready_creates_venv_and_installs_packages(monkeypatch, tmp_path):
@@ -18,7 +18,7 @@ def test_ensure_ready_creates_venv_and_installs_packages(monkeypatch, tmp_path):
     ready_calls = {"n": 0}
 
     def fake_is_ready():
-        # Falso finché non è "installato" (dopo la creazione simulata).
+        # False until it is "installed" (after the simulated creation).
         ready_calls["n"] += 1
         return ready_calls["n"] > 1
 
@@ -49,7 +49,7 @@ def test_ensure_ready_creates_venv_and_installs_packages(monkeypatch, tmp_path):
 
     local_runtime.ensure_ready()
 
-    assert created  # il venv è stato "creato"
+    assert created  # the venv has been "created"
     assert len(installed) == 2  # upgrade pip + install pacchetti
     assert "vllm" in installed[1]
     state = local_runtime.install_state()

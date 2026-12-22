@@ -49,9 +49,9 @@ SPEC = ModelSpec(
             "save_steps": 500,
         },
         "flags": {
-            # flash_attention_2 fa fallire l'import: DotsVisionTransformer non
-            # dichiara il supporto e transformers rifiuta. La torre visiva usa
-            # comunque flash-attn al proprio interno; il LLM va in eager.
+            # flash_attention_2 makes the import fail: DotsVisionTransformer does not declare
+            # support and transformers refuses. The vision tower uses flash-attn inside anyway;
+            # the LLM runs in eager.
             "attn_impl": "eager",
             "torch_dtype": "bfloat16",
             "packing": False,

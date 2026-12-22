@@ -1,4 +1,4 @@
-"""API training: stato GPU, start/stop run, status e streaming log via SSE."""
+"""Training API: GPU state, start/stop of a run, status and log streaming over SSE."""
 from __future__ import annotations
 
 import asyncio
@@ -66,7 +66,7 @@ def training_preflight(
     request: Request,
     _auth: dict = Depends(require_resource(write=True)),
 ) -> dict:
-    """Verifica dataset, repo/env e GPU prima dell'avvio."""
+    """Check dataset, repo/env and GPU before the start."""
     _require_project(project_id)
     lang = parse_lang(request.headers.get("accept-language"))
     return trainer.preflight(project_id, payload.model_dump(exclude_unset=True), lang=lang)
@@ -78,10 +78,10 @@ def training_runs(
     limit: int = 50,
     _auth: dict = Depends(require_resource(write=False)),
 ) -> dict:
-    """Storico delle run del progetto, dalla più recente.
+    """History of the project's runs, most recent first.
 
-    Prima la pagina conosceva solo l'ultima run: confrontare due tentativi o
-    riprendere da un checkpoint vecchio richiedeva di ricordarsi un ID.
+    Before, the page knew only the latest run: comparing two attempts or resuming from an old
+    checkpoint meant remembering an ID.
     """
     _require_project(project_id)
     return {"items": trainer.list_runs(project_id, limit=max(1, min(200, int(limit))))}
@@ -115,7 +115,7 @@ def training_cleanup(
     payload: dict,
     user: dict = Depends(require_resource(write=True)),
 ) -> dict:
-    """Rimuove la directory di una run remota dopo una conferma esplicita."""
+    """Remove a remote run's directory after an explicit confirmation."""
     _require_project(project_id)
     try:
         result = trainer.cleanup_remote_run(project_id, str(payload.get("run_id") or ""))
@@ -171,7 +171,7 @@ def training_prepare_checkpoint_status(
     run_id: str,
     _auth: dict = Depends(require_resource(write=False)),
 ) -> dict:
-    """Stato del merge/registrazione del checkpoint, con il log del job."""
+    """State of the checkpoint's merge/registration, with the job's log."""
     _require_project(project_id)
     try:
         return checkpoint_prepare._job_status(project_id, run_id)  # noqa: SLF001
@@ -187,7 +187,7 @@ def training_prepare_checkpoint(
     payload: dict,
     user: dict = Depends(require_resource(write=True)),
 ) -> dict:
-    """Avvia in background il merge (remoto se la run era remota) e la registrazione."""
+    """Start the merge (remote when the run was remote) and the registration in the background."""
     _require_project(project_id)
     run_id = str(payload.get("run_id") or "")
     try:
@@ -214,10 +214,10 @@ def training_auto(
     payload: dict,
     user: dict = Depends(require_resource(write=True)),
 ) -> dict:
-    """Un click: noleggia la GPU, prepara l'ambiente e avvia la run.
+    """One click: rent the GPU, prepare the environment and start the run.
 
-    Spende denaro sull'account Vast.ai: resta riservato all'amministratore,
-    che possiede la chiave. Il job è persistito e la UI mostra le fasi.
+    It spends money on the Vast.ai account: it stays reserved to the administrator, who owns the
+    key. The job is persisted and the UI shows the phases.
     """
     from ..services import vault
 
@@ -309,7 +309,7 @@ def training_register_model(
     payload: dict,
     user: dict = Depends(require_resource(write=True)),
 ) -> dict:
-    """Rende selezionabile nel Registro il checkpoint dell'ultima run finita."""
+    """Make the checkpoint of the last finished run selectable in the Registry."""
     _require_project(project_id)
     try:
         model = custom_models.register_training_checkpoint(
@@ -363,7 +363,7 @@ def training_stream(
             else:
                 idle += 1
             if not st["active"] and state in ("finished", "failed", "stopped"):
-                # termina poco dopo la fine della run
+                # ends shortly after the run ends
                 if idle >= 5:
                     yield "data: {\"state\": \"done\"}\n\n"
                     break

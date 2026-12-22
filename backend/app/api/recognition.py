@@ -1,4 +1,4 @@
-"""API delle sessioni persistenti di riconoscimento bulk."""
+"""API of the persistent bulk recognition sessions."""
 from __future__ import annotations
 
 from typing import Literal
@@ -78,8 +78,8 @@ def get_recognition_run(
     result_page: int | None = None,
     _user: dict = Depends(require_resource(write=False)),
 ) -> dict:
-    # L'output grezzo viaggia solo per la pagina chiesta: la lista delle
-    # pagine non lo mostra e pesava megabyte su una sessione lunga.
+    # The raw output travels only for the requested page: the page list does not show it, and it
+    # weighed megabytes on a long session.
     run = recognitionsvc.get_run(run_id, results=result_page if result_page is not None else "none")
     if int(run["project_id"]) != project_id:
         raise HTTPException(status_code=404, detail="sessione di riconoscimento non trovata")

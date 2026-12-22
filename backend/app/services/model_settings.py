@@ -65,16 +65,15 @@ _MLX_LIMITS = {
     "max_kv_size": (512, 131072),
     "vision_cache_size": (0, 1024),
 }
-# Guard anti-loop del percorso MLX: validi solo per gli adapter che li
-# dichiarano (`local_mlx_repetition_penalty`), perché nascono da una ricetta la
-# cui difesa n-gram `mlx-vlm` non fornisce. Applicati solo al serving locale
-# Apple Silicon (v. `inference._sampling_for`).
+# Anti-loop guard of the MLX path: valid only for the adapters that declare it
+# (`local_mlx_repetition_penalty`), because it comes from a recipe whose n-gram defence
+# `mlx-vlm` does not provide. Applied only to local Apple Silicon serving (see
+# `inference._sampling_for`).
 _MLX_REPEAT_FLOAT_LIMITS = {"repetition_penalty": (0.5, 2.0)}
 _MLX_REPEAT_INT_LIMITS = {
     "repetition_context_size": (1, 2048),
-    # Finestra della presence penalty: mlx-vlm la applica su 20 token di
-    # default, troppo pochi per una riga di registro. Stesso gate della
-    # repetition penalty (v. `local_mlx_repetition_penalty`).
+    # Window of the presence penalty: mlx-vlm applies it over 20 tokens by default, too few for
+    # a register row. Same gate as the repetition penalty (see `local_mlx_repetition_penalty`).
     "presence_context_size": (1, 2048),
 }
 def _settings_spec(adapter_id: str) -> SettingsSpec:
@@ -219,9 +218,8 @@ def get_settings(adapter_id: str) -> dict[str, Any]:
     return {
         "adapter_id": adapter_id,
         "display_name": adapter.capabilities.display_name,
-        # Varianti MLX selezionabili per la UI (es. quantizzazione): l'etichetta
-        # è stabile e tradotta lato frontend, il repo è la stringa che il server
-        # passa a mlx-vlm.
+        # MLX variants the UI can offer (e.g. quantisation): the label is stable and translated
+        # on the frontend, the repo is the string the server passes to mlx-vlm.
         "mlx_repo_choices": [
             {"variant": variant, "repo": repo}
             for variant, repo in getattr(adapter.capabilities, "local_mlx_repo_choices", ())
@@ -292,8 +290,8 @@ def _validated_section(section: str, values: Any, adapter_id: str | None = None)
         repo_choices = (
             {repo for _label, repo in capabilities.local_mlx_repo_choices} if capabilities else set()
         )
-        # I campi del guard anti-loop esistono solo per gli adapter che lo
-        # dichiarano: su un modello senza guard sono un parametro sconosciuto.
+        # The anti-loop guard's fields exist only for the adapters that declare it: on a model
+        # without a guard they are an unknown parameter.
         guard = bool(capabilities) and getattr(capabilities, "local_mlx_repetition_penalty", None) is not None
         repeat_float = _MLX_REPEAT_FLOAT_LIMITS if guard else {}
         repeat_int = _MLX_REPEAT_INT_LIMITS if guard else {}

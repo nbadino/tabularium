@@ -1,7 +1,7 @@
-"""Bridge al pipeline ufficiale PaddleOCRVL.
+"""Bridge to the official PaddleOCRVL pipeline.
 
-Il modulo viene importato solo nel worker del runtime Paddle: il backend
-principale non deve avere PaddlePaddle/PaddleX tra le dipendenze core.
+The module is imported only in the Paddle runtime's worker: the main backend must not have
+PaddlePaddle/PaddleX among its core dependencies.
 """
 from __future__ import annotations
 
@@ -190,12 +190,11 @@ def _runner_failure(result: subprocess.CompletedProcess, what: str) -> RuntimeEr
 
 
 def _last_meaningful_line(text: str) -> str:
-    """L'ultima riga che dice *cosa* è andato storto.
+    """The last line that says *what* went wrong.
 
-    PaddleX produce decine di righe fra warning, creazione dei modelli e
-    traceback: incollarlo tutto nell'errore faceva leggere all'utente un muro
-    di interni in cui la causa vera — spesso una sola riga — spariva. Si tiene
-    l'ultima eccezione nominata, o l'ultima riga non vuota.
+    PaddleX produces dozens of lines between warnings, model creation and traceback: pasting it
+    all in the error made the user read a wall of internals in which the real cause — often a
+    single line — disappeared. The last named exception is kept, or the last non-empty line.
     """
     prefixes = (
         "RuntimeError",
@@ -217,10 +216,10 @@ def _last_meaningful_line(text: str) -> str:
 
 
 def _endpoint_alive(url: str, timeout: float = 3.0) -> bool:
-    """Il server del modello risponde? Costa tre secondi, non tre minuti."""
+    """Does the model's server answer? It costs three seconds, not three minutes."""
     try:
         response = requests.get(url.rstrip("/") + "/models", timeout=timeout)
-    except Exception:  # noqa: BLE001 - qualunque errore di trasporto è «non risponde»
+    except Exception:  # noqa: BLE001 - any transport error is "does not answer"
         return False
     return response.status_code < 500
 
@@ -237,21 +236,20 @@ def _find_json(root: Path, hinted: str) -> Path:
 
 
 def _items(value) -> list[dict]:
-    """Estrae i blocchi dalle varianti JSON delle release PaddleX."""
+    """Extract the blocks from the JSON variants of the PaddleX releases."""
     found: list[dict] = []
     if isinstance(value, dict):
         bbox = _axis_aligned_bbox(value.get("bbox") or value.get("block_bbox") or value.get("coordinate"))
         label = value.get("label") or value.get("block_label") or value.get("type")
         content = value.get("content") or value.get("block_content") or value.get("text") or ""
         if isinstance(bbox, (list, tuple)) and len(bbox) == 4 and label:
-            # PaddleX usa label semantiche minuscole; Tabularium conserva le
-            # label pubbliche del parsing (§2.7 di AGENTS.md), che sono quelle
-            # che il modello base conosce e che il dataset builder sa
-            # tradurre in prompt. Una label fuori tassonomia arriva fino al
-            # DB e il report d'export la segnala come «classe senza prompt»:
-            # per questo la mappa copre l'intera tassonomia di PP-DocLayout e
-            # non solo le voci che capitavano nel primo campione. La mappa vive
-            # in `model_labels.py` (fonte unica, condivisa con le classi note).
+            # PaddleX uses lower-case semantic labels; Tabularium keeps the public parsing
+            # labels (docs/spec/60-taxonomy.md), which are the ones the base model knows and the
+            # dataset builder can translate into prompts. A label outside the taxonomy reaches
+            # the DB and the export report flags it as a "class without a prompt": that is why
+            # the map covers the whole PP-DocLayout taxonomy and not only the entries that
+            # happened to be in the first sample. The map lives in `model_labels.py` (single
+            # source, shared with the known classes).
             labels = PADDLE_LABELS
             normalized = labels.get(str(label).lower(), str(label))
             found.append({"bbox": list(bbox), "label": normalized, "content": str(content)})
@@ -276,8 +274,8 @@ def parse_result(payload: dict, width: int, height: int) -> list[dict]:
     items = _items(canonical if isinstance(canonical, list) else root)
     if items:
         return items
-    # Alcune versioni salvano solo markdownText: resta comunque il risultato
-    # ufficiale del modello, senza inventare una griglia lato Tabularium.
+    # Some versions save only markdownText: it is still the model's official result, without
+    # inventing a grid on Tabularium's side.
     markdown = ""
     markdown_source = root if isinstance(root, dict) else {}
     for key in ("markdownText", "markdown", "text"):

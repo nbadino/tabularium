@@ -41,8 +41,8 @@ SPEC = ModelSpec(
         adapter_id="unlimited-ocr",
         hf_repo="baidu/Unlimited-OCR",
         served_model_name="Unlimited-OCR",
-        # L'architettura non è nella wheel pip stabile: serve l'immagine
-        # dedicata, che su Vast.ai si ottiene noleggiando l'istanza con essa.
+        # The architecture is not in the stable pip wheel: it needs the dedicated image, which
+        # on Vast.ai you get by renting the instance with it.
         runtime="docker",
         docker_image="vllm/vllm-openai:unlimited-ocr",
         serve_args=(

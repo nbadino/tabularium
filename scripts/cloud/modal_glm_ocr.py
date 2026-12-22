@@ -1,30 +1,27 @@
-"""Modal: deployment serverless del VLM zai-org/GLM-OCR via vLLM.
+"""Modal: serverless deployment of the VLM zai-org/GLM-OCR through vLLM.
 
-Stessa architettura di ``modal_vllm.py`` (MonkeyOCRv2): vedi quel file per il
-razionale di `subprocess.Popen` dentro `@modal.web_server`.
+Same architecture as ``modal_vllm.py`` (MonkeyOCRv2): see that file for the rationale of
+`subprocess.Popen` inside `@modal.web_server`.
 
-Requisiti verificati sul README ufficiale GitHub zai-org/GLM-OCR e sulla
-recipe vLLM (docs.vllm.ai/projects/recipes/en/stable/GLM/GLM-OCR.html,
-agosto 2026):
-  - repo HF: ``zai-org/GLM-OCR`` (0.9B dichiarati, checkpoint reale ~2.7 GB
-    bf16, architettura nativa `glm_ocr` su Transformers >= 5.0.0).
-  - richiede **vLLM >= 0.19.0**. `--trust-remote-code` non compare nel
-    comando ufficiale (architettura nativa) — se il deploy fallisce con
-    "unsupported architecture" su una wheel meno recente, è il primo flag da
-    aggiungere.
-  - comando ufficiale usa `--speculative-config` per il draft MTP
-    (accelera la decodifica, non cambia l'output): mantenuto qui.
-  - problema noto in community (non nel README): la cache dell'encoder
-    immagini di default (4000 token) non basta per immagini ad alta
-    risoluzione ("exceeds pre-allocated encoder cache size") — fix riportato:
-    `--max-num-batched-tokens 32768`.
-  - context length nativo 131072, ma il repo non raccomanda un valore per
-    hardware specifico ("in base alla propria macchina").
+Requirements verified on the official GitHub README zai-org/GLM-OCR and on the vLLM recipe
+(docs.vllm.ai/projects/recipes/en/stable/GLM/GLM-OCR.html, August 2026):
+  - HF repo: ``zai-org/GLM-OCR`` (0.9B declared, real checkpoint ~2.7 GB bf16, native `glm_ocr`
+    architecture on Transformers >= 5.0.0).
+  - requires **vLLM >= 0.19.0**. `--trust-remote-code` does not appear in the official command
+    (native architecture) — if the deploy fails with "unsupported architecture" on a less recent
+    wheel, it is the first flag to add.
+  - the official command uses `--speculative-config` for the MTP draft (it accelerates decoding,
+    it does not change the output): kept here.
+  - problem known in the community (not in the README): the image encoder's default cache (4000
+    tokens) is not enough for high-resolution images ("exceeds pre-allocated encoder cache
+    size") — reported fix: `--max-num-batched-tokens 32768`.
+  - native context length 131072, but the repo does not recommend a value for specific hardware
+    ("according to your own machine").
 
-Uso:
+Usage:
   modal deploy scripts/cloud/modal_glm_ocr.py
 
-L'URL dell'endpoint è stampato da `modal deploy` e ha forma:
+The endpoint's URL is printed by `modal deploy` and has the form:
   https://<WORKSPACE>--tabularium-glm-ocr-serve.modal.run
 """
 
@@ -95,7 +92,7 @@ app = modal.App(APP_NAME)
 @modal.concurrent(max_inputs=MAX_INPUTS)
 @modal.web_server(PORT, startup_timeout=1800)
 def serve():
-    """Avvia `vllm serve` con i flag verificati sul README di GLM-OCR."""
+    """Start `vllm serve` with the flags verified on the GLM-OCR README."""
     argv = [
         "vllm", "serve", MODEL_ID,
         "--host", "0.0.0.0",
@@ -111,17 +108,17 @@ def serve():
     if api_key:
         argv.extend(["--api-key", api_key])
 
-    print(">> Avvio:", " ".join(argv))
+    print(">> Starting:", " ".join(argv))
     argv = apply_serving_overrides(argv)
     proc = subprocess.Popen(argv)
 
     deadline = time.monotonic() + 10 * 60
     while time.monotonic() < deadline:
         if proc.poll() is not None:
-            raise RuntimeError(f"vllm serve uscito con codice {proc.returncode} durante l'avvio")
+            raise RuntimeError(f"vllm serve exited with code {proc.returncode} during startup")
         try:
             urllib.request.urlopen(f"http://127.0.0.1:{PORT}/health", timeout=2)
-            print(">> vLLM pronto su /health")
+            print(">> vLLM ready on /health")
             break
         except Exception:  # noqa: BLE001
             time.sleep(2)

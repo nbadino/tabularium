@@ -1,4 +1,4 @@
-"""Test M6: metriche di valutazione e pipeline di valutazione con client finto."""
+"""M6 tests: evaluation metrics and evaluation pipeline with a fake client."""
 from __future__ import annotations
 
 import json
@@ -54,7 +54,7 @@ def test_strict_layout_counts_loose_boxes_missed_and_invented_per_label():
     ]
     pred = [
         {"bbox": [0, 0, 1000, 100], "label": "Title"},
-        # Solo la colonna di sinistra: IoU 0.6, passa a 0.5 ma non a 0.75.
+        # Only the left column: IoU 0.6, it passes at 0.5 but not at 0.75.
         {"bbox": [0, 150, 600, 950], "label": "Table"},
         {"bbox": [0, 960, 100, 990], "label": "Page-footer"},
     ]
@@ -73,8 +73,8 @@ def test_strict_layout_counts_loose_boxes_missed_and_invented_per_label():
 
 
 def test_end2end_model_is_scored_on_its_own_blocks_and_content(monkeypatch):
-    """Un modello senza prompt di layout (LightOnOCR-3) non va interrogato
-    per crop: layout e contenuto vengono dalla sua generazione end2end."""
+    """A model without a layout prompt (LightOnOCR-3) must not be queried per crop: layout and
+    content come from its end2end generation."""
     from app.domain.otsl import html_to_otsl, otsl_to_grid
 
     class Adapter:
@@ -117,7 +117,7 @@ def test_end2end_model_is_scored_on_its_own_blocks_and_content(monkeypatch):
 
 
 def test_teds_grades_partial_structure():
-    """TEDS è graduato: struttura identica = 1, una cella in meno < 1, vuoto = 1."""
+    """TEDS is graded: identical structure = 1, one cell fewer < 1, empty = 1."""
     def grid(rows, cells):
         return {"rows": rows, "cols": 2, "cells": cells}
 
@@ -173,7 +173,7 @@ def test_html_to_otsl_preserves_headers_and_spans():
     assert any(c["text"] == "Abidjan" and c["rowspan"] == 2 for c in grid["cells"])
 
 
-# --- pipeline con client finto ------------------------------------------------
+# --- pipeline with a fake client ---------------------------------------------
 def _setup(tmp_path: Path) -> tuple[int, int]:
     archive = tmp_path / "archive"
     archive.mkdir(parents=True)
@@ -238,8 +238,8 @@ def test_evaluate_project(tmp_path: Path, monkeypatch):
         client.post(f"/api/projects/{pid}/datasets/build", json={"split_ratio": 0.5})
 
     monkeypatch.setattr(infmod, "VllmClient", FakeClient)
-    # Senza pagine approvate non c'è verità: le annotazioni non ancora
-    # approvate (e le bozze del modello) non valgono come risposta giusta.
+    # Without approved pages there is no truth: annotations not approved yet (and the model's
+    # drafts) do not count as the right answer.
     try:
         evmod.evaluate_project(pid, with_text=True)
         raise AssertionError("atteso ValueError senza pagine approvate")
@@ -251,7 +251,7 @@ def test_evaluate_project(tmp_path: Path, monkeypatch):
     with connect() as conn:
         conn.execute("UPDATE pages SET status='approved' WHERE project_id=?", (pid,))
     report = evmod.evaluate_project(pid, with_text=True)
-    # Nessun training finito: nessuna pagina è stata vista, si misurano tutte.
+    # No finished training: no page has been seen, all are measured.
     assert report["scope"] == "all_approved"
     assert report["pages_evaluated"] == 2
     agg = report["aggregates"]
@@ -262,7 +262,7 @@ def test_evaluate_project(tmp_path: Path, monkeypatch):
     assert first_gt["bbox"] == [11, 77, 989, 692]
     assert first_gt["source_bbox"] == [10.0, 100.0, 890.0, 900.0]
 
-    # Dopo un training finito la misura torna al solo val split.
+    # After a finished training the measurement goes back to the val split alone.
     from app.services import trainer
 
     run = trainer.runs_dir(pid) / "run_1"
@@ -272,21 +272,21 @@ def test_evaluate_project(tmp_path: Path, monkeypatch):
     assert report["scope"] == "val"
     assert report["pages_evaluated"] == report["val_pages"] < 2
 
-    # progetto senza annotazioni -> errore chiaro
+    # project without annotations -> clear error
     try:
         evmod.evaluate_project(pid + 999, with_text=False)
         raise AssertionError("atteso ValueError")
     except ValueError:
         pass
 
-# --- risoluzione immagine inviata al modello ----------------------------------
+# --- resolution of the image sent to the model --------------------------------
 def test_min_pixels_upscales_and_never_shrinks():
-    """`min_pixels` è un MINIMO, come in `load_image` del repo ufficiale.
+    """`min_pixels` is a MINIMUM, as in the official repo's `load_image`.
 
-    Il pipeline ufficiale lo passa a 1003520 per la chiamata di layout: serve a
-    ingrandire le immagini piccole, non a ridurre le grandi. Confonderlo con
-    `max_pixels 1003520` degli iperparametri di training è un errore facile e
-    porta a ridurre immagini che andavano lasciate stare.
+    The official pipeline sets it to 1003520 for the layout call: it serves to enlarge small
+    images, not to reduce large ones. Confusing it with the training hyperparameters'
+    `max_pixels 1003520` is an easy mistake and leads to reducing images that should have been
+    left alone.
     """
     from PIL import Image
 
@@ -294,9 +294,9 @@ def test_min_pixels_upscales_and_never_shrinks():
 
     small = Image.new("RGB", (400, 300))
     grown = _fit_pixels(small, min_pixels=LAYOUT_MIN_PIXELS)
-    # Il troncamento a int dei lati (come nel `load_image` ufficiale) può
-    # lasciare una frazione di percento sotto la soglia: si verifica che sia
-    # cresciuta fino al target, non che lo superi al pixel.
+    # Truncating the sides to int (as in the official `load_image`) can leave a fraction of a
+    # percent below the threshold: we check that it grew up to the target, not that it exceeds
+    # it to the pixel.
     assert grown.width * grown.height >= 0.99 * LAYOUT_MIN_PIXELS
     assert abs(grown.width / grown.height - 4 / 3) < 0.01
 
@@ -305,12 +305,11 @@ def test_min_pixels_upscales_and_never_shrinks():
 
 
 def test_layout_caps_oversized_archive_scans():
-    """Il layout impone un tetto che il codice ufficiale non ha.
+    """The layout imposes a cap the official code does not have.
 
-    Una pagina Historic Shipping Index è 11.3 MP e a quella taglia il modello restituisce due
-    riquadri sovrapposti; a 2 MP restituisce Title, numero, data e corpo. Il
-    tetto vale solo per il layout: sui ritagli di testo e tabella ridurre
-    perderebbe i caratteri.
+    A Historic Shipping Index page is 11.3 MP and at that size the model returns two overlapping
+    boxes; at 2 MP it returns Title, number, date and body. The cap holds only for the layout:
+    on text and table crops reducing would lose the characters.
     """
     from PIL import Image
 
@@ -323,12 +322,11 @@ def test_layout_caps_oversized_archive_scans():
 
 
 def test_end2end_applies_the_official_pixel_cap_and_keeps_table_otsl_content():
-    """End2end rispetta il tetto ufficiale, come ogni altra chiamata.
+    """End2end respects the official cap, like every other call.
 
-    `parsing/parse.py` passa `--max-pixels` (default 1003520) a
-    `configure_runtime()`, che lo esporta come `MOCR2_MAX_PIXELS`: da lì vale
-    per tutte le `batch_inference`, end2end compresa. Il nostro equivalente è
-    `config.VLLM_MAX_PIXELS`, sovrascrivibile per client.
+    `parsing/parse.py` passes `--max-pixels` (default 1003520) to `configure_runtime()`, which
+    exports it as `MOCR2_MAX_PIXELS`: from there it holds for every `batch_inference`, end2end
+    included. Our equivalent is `config.VLLM_MAX_PIXELS`, which each client can override.
     """
     from PIL import Image
 
@@ -352,7 +350,7 @@ def test_end2end_applies_the_official_pixel_cap_and_keeps_table_otsl_content():
         Image.new("RGB", (2864, 3952))
     )
     assert seen["pixels"] <= 1_003_520
-    assert seen["pixels"] > 0.98 * 1_003_520  # scalata al tetto, non oltre
+    assert seen["pixels"] > 0.98 * 1_003_520  # scaled to the cap, not beyond
     assert seen["prompt"] == END2END_PROMPT
     assert seen["max_tokens"] == END2END_MAX_TOKENS
     assert items[0]["label"] == "Table"
@@ -360,8 +358,8 @@ def test_end2end_applies_the_official_pixel_cap_and_keeps_table_otsl_content():
 
 
 def test_end2end_sends_the_image_asis_when_the_cap_is_removed():
-    """Tetto disattivato (`TABULARIUM_VLLM_MAX_PIXELS=0`) = nessuna riscalatura
-    nostra, come `core_runner.py` senza `MOCR2_MAX_PIXELS`."""
+    """Cap disabled (`TABULARIUM_VLLM_MAX_PIXELS=0`) = no rescaling of ours, like
+    `core_runner.py` without `MOCR2_MAX_PIXELS`."""
     from PIL import Image
 
     from app.services.inference import VllmClient
@@ -380,14 +378,14 @@ def test_end2end_sends_the_image_asis_when_the_cap_is_removed():
 
 
 def test_table_grid_repeats_the_header_on_every_band():
-    """Ogni banda dopo la prima riceve l'intestazione in testa, e la riga
-    riletta viene scartata.
+    """Every band after the first receives the header on top, and the row read again is
+    discarded.
 
-    Il modello ancora la struttura delle colonne sull'intestazione: misurato
-    sulla stessa tabella, la banda che la contiene esce a 8 colonne e le
-    successive a 10, 15 e 17. Cucire l'intestazione in cima a ogni banda le
-    riporta tutte a 8 — ma allora la riga di intestazione torna in ogni esito e
-    va tolta, altrimenti compare a metà tabella.
+    The model anchors the structure of the columns to the header: measured on the same table,
+    the band that contains it comes out with 8 columns and the following ones with 10, 15 and
+    17. Stitching the header on top of every band brings them all back to 8 — but then the
+    header row returns in every result and must be removed, otherwise it appears halfway down
+    the table.
     """
     from PIL import Image
 
@@ -402,7 +400,7 @@ def test_table_grid_repeats_the_header_on_every_band():
 
     client = FakeClient(url="http://127.0.0.1:9/v1")
     image = Image.new("RGB", (600, 400), "white")
-    # Confini: riga 0 alta 40 px (intestazione), poi tre righe da 120.
+    # Boundaries: row 0 is 40 px high (header), then three rows of 120.
     grid = client.table_grid(
         image,
         row_bounds=[0, 40, 160, 280, 400],
@@ -411,10 +409,10 @@ def test_table_grid_repeats_the_header_on_every_band():
     )
 
     assert len(heights) == 2, heights
-    # La seconda banda è più alta della sua fetta: porta l'intestazione cucita.
+    # The second band is taller than its slice: it carries the stitched header.
     assert heights[1] > heights[0] - 40
 
-    # Prima banda: intestazione + 1 riga. Seconda: intestazione scartata, 1 riga.
+    # First band: header + 1 row. Second: header discarded, 1 row.
     assert grid["rows"] == 3
     assert grid["cols"] == 2
     texts = [c["text"] for c in grid["cells"] if c["r"] == 0]
@@ -422,12 +420,11 @@ def test_table_grid_repeats_the_header_on_every_band():
 
 
 def test_table_grid_normalises_to_the_modal_column_count():
-    """Una banda mal parsata non deve gonfiare l'intera griglia.
+    """A badly parsed band must not inflate the whole grid.
 
-    Normalizzando al massimo osservato, una sola banda che restituisce 17
-    colonne trasforma una tabella da 9 in una da 17 piena di celle vuote
-    (osservato sul corpus). La moda è robusta a quel caso; il testo che sfora
-    finisce nell'ultima cella invece di essere buttato.
+    Normalising to the maximum observed, a single band that returns 17 columns turns a table of
+    9 into one of 17 full of empty cells (observed on the corpus). The mode is robust to that
+    case; the text that overflows ends up in the last cell instead of being thrown away.
     """
     from PIL import Image
 
@@ -455,7 +452,7 @@ def test_table_grid_normalises_to_the_modal_column_count():
 
     assert calls["n"] == 4, calls
     assert grid["cols"] == 2, grid["cols"]
-    # Niente testo perso: l'eccedenza è confluita nell'ultima colonna.
+    # No text lost: the excess flowed into the last column.
     joined = " ".join(c["text"] for c in grid["cells"])
     for letter in ("c", "d", "e"):
         assert letter in joined, joined
@@ -463,7 +460,7 @@ def test_table_grid_normalises_to_the_modal_column_count():
 
 
 def test_table_grid_without_row_bounds_falls_back_to_fixed_bands():
-    """Senza confini di riga noti si taglia comunque, a intervalli regolari."""
+    """Without known row boundaries it is cut anyway, at regular intervals."""
     from PIL import Image
 
     from app.services.inference import VllmClient
@@ -479,11 +476,11 @@ def test_table_grid_without_row_bounds_falls_back_to_fixed_bands():
 
 
 def test_ping_uses_the_client_timeout():
-    """Il ping di disponibilità non deve restare appeso al timeout di default.
+    """The availability ping must not hang on the default timeout.
 
-    L'annotatore interroga i motori disponibili all'apertura della pagina con un
-    timeout di pochi secondi: se `ping` ne usasse uno fisso da venti, la pagina
-    resterebbe bloccata ogni volta che il server di inferenza è spento.
+    The annotator queries the available engines when the page opens, with a timeout of a few
+    seconds: if `ping` used a fixed one of twenty, the page would stay blocked whenever the
+    inference server is off.
     """
     import requests
 
@@ -505,9 +502,9 @@ def test_ping_uses_the_client_timeout():
 
 
 def test_layout_lands_on_the_official_one_megapixel_working_point():
-    """`get_layout()` ufficiale chiede `min_pixels=1003520` e il tetto globale
-    vale 1003520: minimo e massimo coincidono, quindi il layout vede sempre
-    1 MP, sia partendo da una scansione da 11 MP sia da una miniatura."""
+    """The official `get_layout()` asks for `min_pixels=1003520` and the global cap is 1003520:
+    minimum and maximum coincide, so the layout always sees 1 MP, starting from an 11 MP scan as
+    well as from a thumbnail."""
     from PIL import Image
 
     from app.services.inference import VllmClient
@@ -526,9 +523,8 @@ def test_layout_lands_on_the_official_one_megapixel_working_point():
 
 
 def test_client_takes_the_pixel_cap_from_the_runtime_configuration(monkeypatch):
-    """Il campo "max pixels" delle impostazioni è l'equivalente di
-    `--max-pixels`/`MOCR2_MAX_PIXELS`: deve arrivare al client, non restare
-    scritto nel database senza effetto."""
+    """The settings' "max pixels" field is the equivalent of `--max-pixels`/`MOCR2_MAX_PIXELS`:
+    it must reach the client, not stay written in the database without effect."""
     from app.services import inference
 
     monkeypatch.setattr(
@@ -578,16 +574,16 @@ def test_qwen_pixel_controls_are_loaded_from_per_model_settings(monkeypatch):
 
 
 def test_a_zero_pixel_cap_means_no_cap():
-    """0 = "non impostare `MOCR2_MAX_PIXELS`", non "riscala a zero pixel"."""
+    """0 = "do not set `MOCR2_MAX_PIXELS`", not "rescale to zero pixels"."""
     from app.services.inference import VllmClient
 
     assert VllmClient(url="http://127.0.0.1:9/v1", max_pixels=0).max_pixels is None
 
 
 def test_the_table_budget_never_exceeds_the_context_the_adapter_serves():
-    """vLLM rifiuta con 400 una richiesta il cui `max_tokens` supera il
-    contesto — non la tronca. Chiedere 8192 token di uscita a DeepSeek-OCR-2,
-    servito con `--max-model-len 8192`, faceva fallire la chiamata."""
+    """vLLM refuses with 400 a request whose `max_tokens` exceeds the context — it does not
+    truncate it. Asking for 8192 output tokens from DeepSeek-OCR-2, served with `--max-model-len
+    8192`, made the call fail."""
     from PIL import Image
 
     from app.services.inference import TABLE_MAX_TOKENS, VllmClient
@@ -606,11 +602,11 @@ def test_the_table_budget_never_exceeds_the_context_the_adapter_serves():
         try:
             client.recognize(Image.new("RGB", (400, 600)), "Table")
         except NotImplementedError:
-            continue  # adapter senza percorso tabella (es. solo end2end)
+            continue  # adapter without a table path (e.g. end2end only)
         checked += 1
         assert seen["max_tokens"] <= cap["max_model_len"] - 2048, cap["adapter_id"]
         assert seen["max_tokens"] <= TABLE_MAX_TOKENS
-    assert checked, "nessun adapter con percorso tabella: il test non verifica nulla"
+    assert checked, "no adapter with a table path: the test verifies nothing"
 
 
 def test_an_adapter_that_declares_no_context_keeps_the_full_budget():
@@ -627,8 +623,8 @@ def test_an_adapter_that_declares_no_context_keeps_the_full_budget():
 
 
 def test_model_drafts_on_an_approved_page_are_not_gold(tmp_path: Path):
-    """Un riconoscimento rilanciato su una pagina approvata vi aggiunge bozze
-    non confermate: non sono verità, né per la valutazione né per il dataset."""
+    """A recognition launched again on an approved page adds unconfirmed drafts to it: they are
+    not truth, neither for the evaluation nor for the dataset."""
     from app.db import connect
     from app.services import dataset_builder as builder
 
@@ -655,8 +651,8 @@ def test_model_drafts_on_an_approved_page_are_not_gold(tmp_path: Path):
     contents = [b["content"] for b in builder.collect_pages_with_blocks(pid)[page_id]["blocks"]]
     assert contents == ["Approved by a person."]
 
-    # Su una pagina ancora in lavorazione la bozza resta: il report la conta
-    # come prefill non verificato.
+    # On a page still being worked on the draft stays: the report counts it as unverified
+    # prefill.
     with connect() as conn:
         conn.execute("UPDATE pages SET status='annotated' WHERE id=?", (page_id,))
     contents = [b["content"] for b in builder.collect_pages_with_blocks(pid)[page_id]["blocks"]]

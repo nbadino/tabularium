@@ -1,22 +1,21 @@
-"""Serving locale pluggable per adapter.
+"""Local serving, pluggable per adapter.
 
-Ogni adapter descrive il proprio avvio con `serve_command(model_path, port)`
-(v. `model_adapters.py`): un argv puro, senza assunzioni su come questo
-modulo lo esegue. Un adapter con bisogni speciali (env dedicato, cwd) può
-restituire l'invocazione di un proprio wrapper — MonkeyOCRv2Parsing delega a
-`scripts/serve_model.sh` così — invece di richiedere logica speciale qui:
-`serve_manager` resta lo stesso per qualunque adapter.
+Every adapter describes its own start with `serve_command(model_path, port)` (see
+`model_adapters.py`): a pure argv, with no assumptions about how this module runs it. An adapter
+with special needs (dedicated env, cwd) can return the invocation of its own wrapper —
+MonkeyOCRv2Parsing delegates to `scripts/serve_model.sh` this way — instead of requiring special
+logic here: `serve_manager` stays the same for any adapter.
 
-Stesso pattern già collaudato in `cloud_manager.py` per il tunnel SSH: un
-solo processo attivo alla volta (una GPU consumer non ne regge due), stop
-sempre prima di start, kill del gruppo di processi alla fermata.
+Same pattern already tried in `cloud_manager.py` for the SSH tunnel: a single active process at
+a time (a consumer GPU cannot hold two), always stop before start, kill of the process group on
+stop.
 
-Nessun passaggio manuale richiesto all'utente: se serve un ambiente vLLM e
-non ce n'è uno già configurato (`TABULARIUM_SERVE_PYTHON`) o disponibile sul
-`PATH`, `start()` lo prepara da sé (v. `local_runtime.py`); se l'adapter è
-MonkeyOCRv2-Parsing e manca il checkout del repo ufficiale, lo clona da sé
-(v. `vendor_repos.py`). Le variabili d'ambiente restano solo un override per
-chi ha già un ambiente proprio, mai un requisito.
+No manual step required of the user: when a vLLM environment is needed and none is already
+configured (`TABULARIUM_SERVE_PYTHON`) or available on the `PATH`, `start()` prepares it by
+itself (see `local_runtime.py`); when the adapter is MonkeyOCRv2-Parsing and the checkout of the
+official repo is missing, it clones it by itself (see `vendor_repos.py`). The environment
+variables remain only an override for those who already have an environment of their own, never
+a requirement.
 """
 from __future__ import annotations
 
@@ -58,15 +57,15 @@ _ACTIVE_INFO: dict[str, Any] = {}
 _STARTING_INFO: dict[str, Any] = {}
 _STARTING_LOCK = threading.Lock()
 
-# L'avvio è lungo (venv vLLM, clone del repo, pesi in GPU) e `start_async` lo
-# porta fuori dalla richiesta HTTP: `_STARTING_INFO` è la prenotazione di quel
-# lavoro — chi lo sta facendo, per quale porta, a che punto è. È l'unica fonte
-# della fase; `GET /serve/status` la legge mentre il thread lavora, così chi
-# guarda vede procedere qualcosa invece di un pulsante «Avvio…» fermo.
+# The start is long (vLLM venv, clone of the repo, weights on the GPU) and `start_async` takes
+# it out of the HTTP request: `_STARTING_INFO` is the reservation of that work — who is doing
+# it, for which port, how far it has got. It is the only source of the phase; `GET
+# /serve/status` reads it while the thread works, so whoever is watching sees something progress
+# instead of a stuck "Starting…" button.
 #
-#: Le fasi che l'avvio attraversa. Non sono un conteggio «passo N di M»:
-#: quali si presentino dipende da cosa manca davvero (repo, ambiente vLLM),
-#: e annunciare cinque passi quando se ne faranno due sarebbe una finta.
+# The phases the start goes through. They are not a "step N of M" count: which ones occur
+# depends on what is really missing (repo, vLLM environment), and announcing five steps when two
+# will be done would be a pretence.
 PHASES = (
     "preparing",
     "preparing_repo",
@@ -92,11 +91,11 @@ class ServeStatus:
 
 
 def _set_phase(adapter_id: str, phase: str, error: str | None = None) -> None:
-    """Annota a che punto è l'avvio in corso.
+    """Note how far the start in progress has got.
 
-    Solo la prenotazione creata da `start_async` viene aggiornata: una `start()`
-    chiamata direttamente (test, uso sincrono) non ha nessuno che la osserva
-    mentre lavora, e non deve lasciare in giro uno stato «in avvio».
+    Only the reservation created by `start_async` is updated: a `start()` called directly
+    (tests, synchronous use) has nobody watching while it works, and must not leave a "starting"
+    state around.
     """
     with _STARTING_LOCK:
         if _STARTING_INFO.get("adapter_id") == adapter_id:
@@ -107,26 +106,26 @@ def _set_phase(adapter_id: str, phase: str, error: str | None = None) -> None:
 
 
 def probe_ready(port: int | None, timeout: float = 1.5) -> bool:
-    """Il server risponde davvero sulla porta? Un PID vivo non basta: vLLM
-    carica i pesi per minuti prima di accettare la prima richiesta, e dire
-    «in servizio» in quella finestra è una bugia comoda."""
+    """Does the server really answer on the port? A live PID is not enough: vLLM loads the
+    weights for minutes before accepting the first request, and saying "in service" in that
+    window is a convenient lie."""
     if not port:
         return False
     try:
         with urllib.request.urlopen(f"http://127.0.0.1:{port}/v1/models", timeout=timeout) as res:
             return 200 <= res.status < 500
     except urllib.error.HTTPError:
-        return True  # risponde (401/404): il server è in piedi
+        return True  # it answers (401/404): the server is up
     except Exception:  # noqa: BLE001
         return False
 
 
 def progress(status: ServeStatus | None = None) -> dict[str, Any]:
-    """Cosa sta facendo l'avvio adesso, in una forma mostrabile.
+    """What the start is doing now, in a form that can be shown.
 
-    Combina la fase dichiarata da `start()` con la realtà osservata: processo
-    vivo, endpoint che risponde. Il log mostrato è quello della fase in corso
-    (installazione dell'ambiente, oppure il server stesso).
+    It combines the phase declared by `start()` with the observed reality: live process,
+    endpoint that answers. The log shown is that of the phase in progress (installation of the
+    environment, or the server itself).
     """
     st = status if status is not None else get_status()
     with _STARTING_LOCK:
@@ -135,8 +134,8 @@ def progress(status: ServeStatus | None = None) -> dict[str, Any]:
     error = st.error or booked.get("error")
 
     if st.running:
-        # Un PID vivo non basta: vLLM carica i pesi per minuti prima di
-        # rispondere, e chiamarlo «in servizio» in quella finestra è falso.
+        # A live PID is not enough: vLLM loads the weights for minutes before answering, and
+        # calling it "in service" in that window is false.
         phase = "ready" if probe_ready(st.port) else "loading"
     elif booked.get("phase") == "failed" or (error and not st.starting):
         phase = "failed"
@@ -181,7 +180,7 @@ def log_tail(adapter_id: str, n: int = 4000) -> str:
 
 
 def _persisted_running() -> dict[str, Any] | None:
-    """Recupera un server locale sopravvissuto al riavvio del backend."""
+    """Recover a local server that survived the backend's restart."""
     row = jobstore.running("serve")
     if row is None:
         return None
@@ -292,7 +291,7 @@ def get_status() -> ServeStatus:
                 port=_ACTIVE_INFO.get("port"),
                 pid=_ACTIVE_PROC.pid,
             )
-        # Processo terminato da solo (crash, OOM, ecc.): non resta "in ascolto".
+        # Process that ended by itself (crash, OOM, etc.): it does not stay "listening".
         adapter_id = _ACTIVE_INFO.get("adapter_id")
         error = _ACTIVE_INFO.get("last_error") or f"processo terminato con codice {code}"
         _mark_job(_ACTIVE_INFO.get("job_id"), "failed", error, code)
@@ -311,18 +310,18 @@ def get_status() -> ServeStatus:
 
 
 def _needs_registry_weights(adapter_id: str) -> bool:
-    """Vero quando servire richiede i pesi scaricati dal registro modelli.
+    """True when serving requires the weights downloaded from the model registry.
 
-    Il percorso MLX no: `mlx-vlm` prende i suoi checkpoint dalla cache Hugging
-    Face alla prima richiesta. Chiedere un download che non serve bloccherebbe
-    l'unico percorso locale che esiste su un Mac.
+    The MLX path does not: `mlx-vlm` takes its checkpoints from the Hugging Face cache on the
+    first request. Asking for a download that is not needed would block the only local path that
+    exists on a Mac.
     """
     adapter = get_adapter(adapter_id)
     return hardware.pick_serve_runtime(adapter.capabilities) != hardware.RUNTIME_MLX
 
 
 def start_async(adapter_id: str, port: int = 8888, owner_id: int | None = None) -> ServeStatus:
-    """Prenota l'avvio e prepara vLLM fuori dalla richiesta HTTP."""
+    """Reserve the start and prepare vLLM outside the HTTP request."""
     global _STARTING_INFO
     get_adapter(adapter_id)
     if _needs_registry_weights(adapter_id) and not is_installed(adapter_id):
@@ -361,16 +360,15 @@ def start_async(adapter_id: str, port: int = 8888, owner_id: int | None = None) 
                 _STARTING_INFO = {}
             if not used_dflash or not _died_before_serving(port):
                 return
-            # Il draft entra nel budget di `--gpu-memory-utilization`, quindi su
-            # una GPU stretta può lasciare alla cache KV meno di quanto serve per
-            # `--max-model-len` (misurato su una RTX 4060 8 GB: 2.53 GiB
-            # disponibili contro 3.09 richiesti a 24576 token, ValueError in
-            # `_check_enough_kv_cache_memory`). DFlash è un'accelerazione: se non
-            # entra si riparte senza, invece di lasciare l'utente senza modello.
+            # The draft enters the `--gpu-memory-utilization` budget, so on a tight GPU it can
+            # leave the KV cache less than `--max-model-len` needs (measured on an RTX 4060 8
+            # GB: 2.53 GiB available against 3.09 required at 24576 tokens, ValueError in
+            # `_check_enough_kv_cache_memory`). DFlash is an acceleration: when it does not fit
+            # the server restarts without it, instead of leaving the user without a model.
             #
-            # E lo si ricorda: senza marcatore ogni avvio successivo ripagherebbe
-            # lo stesso tentativo fallito (~90 s di caricamento pesi prima che
-            # vLLM dimensioni la cache KV e si arrenda).
+            # And it is remembered: without a marker every later start would pay again for the
+            # same failed attempt (~90 s of weight loading before vLLM sizes the KV cache and
+            # gives up).
             mark_draft_unusable(
                 adapter_id,
                 "l'avvio con DFlash è terminato prima di servire: il draft non "
@@ -389,25 +387,24 @@ def start_async(adapter_id: str, port: int = 8888, owner_id: int | None = None) 
     return ServeStatus(running=False, starting=True, adapter_id=adapter_id, port=port, phase="preparing")
 
 
-# Margine osservato fra i pesi caricati e il budget effettivamente consumato
-# (attivazioni + CUDA graph) su questo runtime vLLM, e cache KV minima perché il
-# modello serva qualcosa di utile. Misurati su DeepSeek-OCR-2 / RTX 4060 8 GB:
-# pesi 6.33 GiB, budget 6.80 GiB (0.85 x 8 GB), cache KV risultante -1.03 GiB;
-# con `--cpu-offload-gb 3` i pesi su GPU scendono a 3.22 GiB e la cache KV sale
-# a 2.08 GiB (36.368 token). Il rapporto è circa 1:1 fra GiB spostati e GiB di
-# cache recuperati, da cui la formula sotto.
+# Margin observed between the loaded weights and the budget actually consumed (activations +
+# CUDA graph) on this vLLM runtime, and the minimum KV cache for the model to serve anything
+# useful. Measured on DeepSeek-OCR-2 / RTX 4060 8 GB: weights 6.33 GiB, budget 6.80 GiB (0.85 x
+# 8 GB), resulting KV cache -1.03 GiB; with `--cpu-offload-gb 3` the weights on the GPU drop to
+# 3.22 GiB and the KV cache rises to 2.08 GiB (36,368 tokens). The ratio is about 1:1 between
+# GiB moved and GiB of cache recovered, hence the formula below.
 _SERVE_OVERHEAD_GIB = 1.5
 _SERVE_MIN_KV_GIB = 2.0
 _SERVE_UTILIZATION = 0.85
 
 
 def cpu_offload_gib(weights_bytes: int | None) -> int:
-    """GiB di pesi da tenere in RAM perché il modello entri in VRAM, o 0.
+    """GiB of weights to keep in RAM for the model to fit in VRAM, or 0.
 
-    `--cpu-offload-gb` di vLLM (backend UVA) mappa parte dei pesi su memoria
-    CPU pinned e li legge in zero-copy a ogni forward. Costa banda PCIe, non
-    qualità: è la differenza fra «non parte» e «parte più lentamente». Lo
-    calcoliamo solo quando serve, così i modelli che entrano non pagano nulla.
+    vLLM's `--cpu-offload-gb` (UVA backend) maps part of the weights onto pinned CPU memory and
+    reads them in zero-copy at every forward. It costs PCIe bandwidth, not quality: it is the
+    difference between "does not start" and "starts more slowly". We compute it only when
+    needed, so the models that fit pay nothing.
     """
     if not weights_bytes:
         return 0
@@ -419,11 +416,10 @@ def cpu_offload_gib(weights_bytes: int | None) -> int:
         return 0
     if not gpus:
         return 0
-    # Capacità della scheda, non memoria libera adesso: `start()` ferma sempre
-    # il server precedente prima di lanciare il nuovo (stop-before-start), e
-    # `--gpu-memory-utilization` di vLLM è comunque una frazione del totale.
-    # Misurare il libero qui darebbe un offload gonfiato dal modello ancora in
-    # servizio, che sta per essere fermato.
+    # Capacity of the card, not memory free now: `start()` always stops the previous server
+    # before launching the new one (stop-before-start), and vLLM's `--gpu-memory-utilization` is
+    # a fraction of the total anyway. Measuring the free memory here would give an offload
+    # inflated by the model still in service, which is about to be stopped.
     total_gib = max(g["memory_total"] for g in gpus) / 1024
     weights_gib = weights_bytes / (1024 ** 3)
     budget_gib = total_gib * _SERVE_UTILIZATION
@@ -431,19 +427,19 @@ def cpu_offload_gib(weights_bytes: int | None) -> int:
     if deficit <= 0:
         return 0
     offload = math.ceil(deficit)
-    # Oltre i pesi stessi non ha senso: se non basta, il modello non è per
-    # questa macchina e l'avviso VRAM del registro lo dice già.
+    # Beyond the weights themselves it makes no sense: if that is not enough, the model is not
+    # for this machine and the registry's VRAM warning already says so.
     return min(offload, int(weights_gib))
 
 
 def docker_gpu_blocker() -> str | None:
-    """Motivo per cui un adapter servito via Docker non può partire, o `None`.
+    """Reason why an adapter served through Docker cannot start, or `None`.
 
-    Il fallimento tipico è illeggibile: `docker run --gpus all` esce con codice
-    125 e «could not select device driver "" with capabilities: [[gpu]]».
-    Succede quando il runtime `nvidia` è dichiarato in `daemon.json` ma il
-    binario di NVIDIA Container Toolkit non è installato — situazione comune
-    dopo un aggiornamento di sistema. Meglio dirlo prima di spendere l'avvio.
+    The typical failure is unreadable: `docker run --gpus all` exits with code 125 and "could
+    not select device driver "" with capabilities: [[gpu]]". It happens when the `nvidia`
+    runtime is declared in `daemon.json` but the NVIDIA Container Toolkit binary is not
+    installed — a common situation after a system upgrade. Better to say so before spending the
+    start.
     """
     if shutil.which("docker") is None:
         return "docker_missing"
@@ -461,8 +457,8 @@ def _port_in_use(port: int) -> bool:
 
 
 def _port_holder(port: int) -> str | None:
-    """PID che tiene la porta, quando `ss` è disponibile: serve all'utente per
-    chiuderlo, non a noi per deciderlo."""
+    """PID that holds the port, when `ss` is available: it serves the user to close it, not us
+    to decide it."""
     try:
         out = subprocess.run(
             ["ss", "-ltnp", f"sport = :{port}"],
@@ -475,14 +471,13 @@ def _port_holder(port: int) -> str | None:
 
 
 def _is_our_serving_process(pid: str | int) -> bool:
-    """Vero se il processo sulla porta è un server di inferenza nostro.
+    """True when the process on the port is an inference server of ours.
 
-    L'attribuzione guarda **solo** la riga di comando viva: `vllm serve`, il
-    wrapper `serve.py` del repo MonkeyOCRv2, il `docker run` sull'immagine di un
-    adapter, o comunque un comando che contiene la cartella dei modelli. Non ci
-    si fida della tabella `jobs`: i numeri di PID vengono riciclati, e un PID
-    registrato mesi fa può appartenere oggi a un processo qualunque dell'utente.
-    Tutto il resto — un Jupyter, un server dell'utente — non si tocca.
+    The attribution looks **only** at the live command line: `vllm serve`, the `serve.py`
+    wrapper of the MonkeyOCRv2 repo, the `docker run` on an adapter's image, or in any case a
+    command that contains the models folder. The `jobs` table is not trusted: PID numbers are
+    recycled, and a PID recorded months ago may belong today to any process of the user.
+    Everything else — a Jupyter, a server of the user's — is not touched.
     """
     pid = int(pid)
     cmdline = process_probe.process_cmdline(pid)
@@ -495,12 +490,12 @@ def _is_our_serving_process(pid: str | int) -> bool:
 
 
 def _reclaim_port(port: int, settle: float = 10.0) -> str | None:
-    """Libera la porta prima del lancio. Ritorna un motivo solo se non ci riesce.
+    """Free the port before the launch. Returns a reason only when it does not succeed.
 
-    Due casi, entrambi da gestire senza chiedere niente all'utente:
-    il processo appena fermato che sta ancora chiudendo il socket (si aspetta),
-    e un server nostro rimasto orfano da una sessione finita male (si termina).
-    Un processo che non è nostro non viene toccato: quello sì che va detto.
+    Two cases, both to be handled without asking the user anything: the process just stopped
+    that is still closing the socket (wait), and a server of ours orphaned by a session that
+    ended badly (terminate it). A process that is not ours is not touched: that one does have to
+    be reported.
     """
     deadline = time.time() + settle
     while time.time() < deadline:
@@ -520,8 +515,8 @@ def _reclaim_port(port: int, settle: float = 10.0) -> str | None:
             "di inferenza avviato da Tabularium: non lo termino di iniziativa. "
             "Chiudilo, oppure configura un'altra porta."
         )
-    # Residuo nostro: lo chiudiamo noi, è esattamente il lavoro dello
-    # stop-before-start quando il registro dei job ha perso le sue tracce.
+    # A leftover of ours: we close it, it is exactly the job of stop-before-start when the job
+    # registry has lost track of it.
     _terminate(int(holder))
     deadline = time.time() + 10.0
     while time.time() < deadline:
@@ -546,10 +541,10 @@ def _docker_image_present(image: str) -> bool:
 
 
 def _docker_pull(image: str, adapter_id: str) -> None:
-    """Scarica l'immagine registrando l'avanzamento nel log del serving.
+    """Download the image, recording the progress in the serving log.
 
-    Un fallimento non alza: `docker run` riproverà da sé e il suo errore è più
-    informativo del nostro (registry irraggiungibile, spazio disco, permessi).
+    A failure does not raise: `docker run` will retry by itself and its error is more
+    informative than ours (registry unreachable, disk space, permissions).
     """
     log_file = _log_file(adapter_id)
     log_file.parent.mkdir(parents=True, exist_ok=True)
@@ -566,17 +561,17 @@ def _docker_pull(image: str, adapter_id: str) -> None:
 
 
 def _died_before_serving(port: int, deadline: float = 900.0) -> bool:
-    """Vero se il processo appena avviato è uscito senza mai rispondere.
+    """True when the process just started exited without ever answering.
 
-    Distingue il fallimento tardivo — vLLM esce durante il dimensionamento
-    della cache KV, decine di secondi dopo il lancio, quindi troppo tardi per
-    il controllo immediato in `start()` — dall'avvio lento ma riuscito.
+    It tells the late failure — vLLM exits while sizing the KV cache, tens of seconds after the
+    launch, so too late for the immediate check in `start()` — from the slow but successful
+    start.
     """
     started = time.time()
     while time.time() - started < deadline:
         proc = _ACTIVE_PROC
         if proc is None:
-            return False  # fermato da qualcun altro: non è un fallimento nostro
+            return False  # stopped by someone else: not a failure of ours
         if proc.poll() is not None:
             return not probe_ready(port)
         if probe_ready(port):
@@ -586,7 +581,7 @@ def _died_before_serving(port: int, deadline: float = 900.0) -> bool:
 
 
 def reconcile_jobs() -> None:
-    """Marca come falliti i server locali non più presenti al riavvio."""
+    """Mark as failed the local servers no longer present at restart."""
     _persisted_running()
 
 
@@ -596,15 +591,14 @@ def start(
     owner_id: int | None = None,
     dflash: bool | None = None,
 ) -> ServeStatus:
-    """Avvia il server locale per `adapter_id`, fermando prima quello attivo.
+    """Start the local server for `adapter_id`, stopping the active one first.
 
-    Prepara da sé l'ambiente mancante (venv vLLM, checkout MonkeyOCRv2): può
-    richiedere qualche minuto alla primissima chiamata per un dato adapter,
-    è istantaneo alle successive.
+    It prepares the missing environment by itself (vLLM venv, MonkeyOCRv2 checkout): it may take
+    a few minutes on the very first call for a given adapter, and is instantaneous afterwards.
 
-    `dflash=False` forza l'avvio senza speculative decoding anche quando è
-    abilitato in configurazione: serve al riavvio di ripiego di `start_async()`
-    quando il draft non entra nel budget VRAM.
+    `dflash=False` forces the start without speculative decoding even when it is enabled in the
+    configuration: it serves the fallback restart of `start_async()` when the draft does not fit
+    the VRAM budget.
     """
     global _ACTIVE_PROC, _ACTIVE_INFO
     adapter = get_adapter(adapter_id)  # ValueError se sconosciuto
@@ -616,16 +610,16 @@ def start(
         bool(configured_dflash) if configured_dflash is not None else config.MONKEY_DFLASH
     ) if dflash is None else bool(dflash)
     draft = None
-    # Su Apple Silicon vLLM non gira: il percorso locale è MLX. I pesi li
-    # scarica `mlx-vlm` dalla cache Hugging Face alla prima richiesta, quindi
-    # non passano dal registro modelli e `is_installed()` non si applica.
+    # vLLM does not run on Apple Silicon: the local path is MLX. `mlx-vlm` downloads the weights
+    # from the Hugging Face cache on the first request, so they do not go through the model
+    # registry and `is_installed()` does not apply.
     local_runtime_id = hardware.pick_serve_runtime(adapter.capabilities)
     if local_runtime_id == hardware.RUNTIME_MLX:
         _set_phase(adapter_id, "preparing_runtime")
         _local_runner(adapter_id)[1]()
-        # La variante MLX è una scelta per modello (es. bf16 vs 8-bit): vince
-        # quella salvata in Impostazioni, altrimenti la più grande che entra in
-        # questa macchina — lo stesso criterio del verdetto del registro.
+        # The MLX variant is a per-model choice (e.g. bf16 vs 8-bit): the one saved in Settings
+        # wins, otherwise the largest that fits this machine — the same criterion as the
+        # registry's verdict.
         mlx_choice = (model_config["effective"].get("mlx") or {}).get("repo")
         model_path = hardware.pick_mlx_repo(adapter.capabilities, saved=mlx_choice)
     else:
@@ -637,9 +631,9 @@ def start(
 
     try:
         if local_runtime_id == hardware.RUNTIME_MLX:
-            # `repo` e `repetition_penalty` sono scelte per richiesta (il
-            # primo è già risolto in `model_path`, la seconda la applica il
-            # client), non flag del server: non vanno passati a `serve_argv`.
+            # `repo` and `repetition_penalty` are per-request choices (the first is already
+            # resolved into `model_path`, the second is applied by the client), not server
+            # flags: they must not be passed to `serve_argv`.
             mlx_overrides = {
                 key: value
                 for key, value in model_settings.get_settings(adapter_id)["overrides"].get("mlx", {}).items()
@@ -647,10 +641,10 @@ def start(
             }
             argv = _local_runner(adapter_id)[2](model_path, port, mlx_overrides)
         elif adapter_id == "monkeyocrv2-parsing":
-            # `scripts/serve_model.sh` legge queste due env var: se l'utente non
-            # le ha già impostate (uso avanzato/ambiente esistente), le
-            # prepariamo da sole. `env[...]` vale solo per questo sottoprocesso,
-            # non tocca la config globale né sovrascrive un setup esistente.
+            # `scripts/serve_model.sh` reads these two env vars: when the user has not already
+            # set them (advanced use/existing environment), we prepare them ourselves.
+            # `env[...]` holds only for this subprocess, it does not touch the global config nor
+            # overwrite an existing setup.
             if not config.TRAIN_REPO:
                 _set_phase(adapter_id, "preparing_repo")
                 env["TABULARIUM_TRAIN_REPO"] = str(vendor_repos.ensure_monkeyocrv2_repo())
@@ -659,12 +653,11 @@ def start(
                 local_runtime.ensure_ready()
                 env["TABULARIUM_TRAIN_PYTHON"] = str(local_runtime.python_bin())
             if use_dflash:
-                # DFlash ufficiale: `serve.py -d <draft>` (README §Document
-                # Parsing / vLLM Serving). Il draft è ~170 MB, quindi lo
-                # scarichiamo qui alla prima messa in servizio invece di
-                # chiederlo all'utente. Se manca o il download fallisce,
-                # `ensure_draft` ritorna None e si serve senza accelerazione:
-                # è un'ottimizzazione, non un requisito.
+                # Official DFlash: `serve.py -d <draft>` (README §Document Parsing / vLLM
+                # Serving). The draft is ~170 MB, so we download it here the first time the
+                # model goes into service instead of asking the user for it. When it is missing
+                # or the download fails, `ensure_draft` returns None and the server runs without
+                # acceleration: it is an optimisation, not a requirement.
                 _set_phase(adapter_id, "preparing_draft")
                 draft = ensure_draft(adapter_id)
                 if draft is not None:
@@ -717,9 +710,8 @@ def start(
             env.update(dict(serve_recipes.recipe_for(adapter_id).serve_env))
 
         if argv[0] == "vllm" and not config.SERVE_PYTHON and not shutil.which("vllm"):
-            # Serve command generico (qualunque adapter con `vllm serve`,
-            # compresi i modelli custom): prepara l'ambiente condiviso la prima
-            # volta, senza alcun passaggio manuale.
+            # Generic serve command (any adapter with `vllm serve`, custom models included): it
+            # prepares the shared environment the first time, without any manual step.
             _set_phase(adapter_id, "preparing_runtime")
             local_runtime.ensure_ready()
 
@@ -743,57 +735,52 @@ def start(
 
         image = adapter.capabilities.serve_image
         if image and argv[0] == "docker":
-            # L'immagine vLLM dedicata (Unlimited-OCR) pesa una decina di GB e
-            # al primo avvio `docker run` la scarica in silenzio: senza questa
-            # fase l'utente vedrebbe "launching" fermo per parecchi minuti,
-            # senza sapere perché. La scarichiamo noi, dichiarandolo.
+            # The dedicated vLLM image (Unlimited-OCR) weighs about ten GB and on the first
+            # start `docker run` downloads it in silence: without this phase the user would see
+            # "launching" stuck for several minutes, without knowing why. We download it
+            # ourselves, and say so.
             if not _docker_image_present(image):
                 _set_phase(adapter_id, "preparing_image")
                 _docker_pull(image, adapter_id)
 
         if "--gpu-memory-utilization" in argv and "--cpu-offload-gb" not in argv:
-            # Un checkpoint più grande della VRAM disponibile non parte affatto
-            # ("No available memory for the cache blocks"). Spostare in RAM la
-            # parte eccedente lo rende servibile: più lento, ma servibile — e
-            # non tocca la qualità. Un adapter che dichiara già il proprio
-            # `--cpu-offload-gb` decide da sé.
+            # A checkpoint larger than the available VRAM does not start at all ("No available
+            # memory for the cache blocks"). Moving the excess part to RAM makes it servable:
+            # slower, but servable — and it does not touch quality. An adapter that already
+            # declares its own `--cpu-offload-gb` decides by itself.
             #
-            # La condizione è la presenza di `--gpu-memory-utilization`, non
-            # `argv[0] == "vllm"`: vale anche per gli adapter che lanciano vLLM
-            # dentro l'immagine Docker ufficiale (Unlimited-OCR), dove gli
-            # argomenti dopo il nome immagine sono comunque quelli di
-            # `vllm serve`. Il wrapper di MonkeyOCRv2 non espone quel flag
-            # nell'argv e resta fuori, correttamente: entra in VRAM da solo.
+            # The condition is the presence of `--gpu-memory-utilization`, not `argv[0] ==
+            # "vllm"`: it also holds for the adapters that launch vLLM inside the official
+            # Docker image (Unlimited-OCR), where the arguments after the image name are still
+            # those of `vllm serve`. MonkeyOCRv2's wrapper does not expose that flag in the argv
+            # and stays out, correctly: it fits in VRAM by itself.
             offload = cpu_offload_gib(install_state(adapter_id).get("size_bytes"))
             if offload:
                 argv = [*argv, "--cpu-offload-gb", str(offload)]
 
-        # FlashInfer può compilare kernel CUDA al primo avvio. Su Ubuntu il
-        # compilatore predefinito può essere più nuovo di quello supportato
-        # dalla CUDA installata (qui GCC 15 vs GCC 13): senza questi override
-        # il processo termina con codice 1 prima di esporre /v1/models.
+        # FlashInfer can compile CUDA kernels on the first start. On Ubuntu the default compiler
+        # may be newer than the one the installed CUDA supports (here GCC 15 vs GCC 13): without
+        # these overrides the process ends with code 1 before exposing /v1/models.
         if argv[0] == "vllm":
             if shutil.which("gcc-13"):
                 env.setdefault("CC", "gcc-13")
             if shutil.which("g++-13"):
                 env.setdefault("CXX", "g++-13")
-                # CUDA 12.x/nvcc seleziona il compiler host tramite
-                # NVCC_CCBIN, non tramite CC/CXX. Senza questo parametro usa
-                # il gcc di sistema (GCC 15 su Ubuntu recente) e FlashInfer
-                # fallisce durante la compilazione JIT.
+                # CUDA 12.x/nvcc selects the host compiler through NVCC_CCBIN, not through
+                # CC/CXX. Without this parameter it uses the system gcc (GCC 15 on recent
+                # Ubuntu) and FlashInfer fails during JIT compilation.
                 env.setdefault("NVCC_CCBIN", shutil.which("g++-13") or "g++-13")
-            # Se il compiler CUDA supportato non è installato, nvcc deve poter
-            # usare quello di sistema (su questa macchina GCC 15). Senza il
-            # flag il primo kernel FlashInfer fallisce; i modelli già in cache
-            # nascondono il problema, rendendo l'errore apparentemente
-            # intermittente per l'utente.
+            # When the compiler CUDA supports is not installed, nvcc must be able to use the
+            # system one (GCC 15 on this machine). Without the flag the first FlashInfer kernel
+            # fails; models already cached hide the problem, making the error look intermittent
+            # to the user.
             env.setdefault("NVCC_PREPEND_FLAGS", "-allow-unsupported-compiler")
     except Exception as exc:  # noqa: BLE001
         _set_phase(adapter_id, "failed", str(exc))
         raise
 
     _set_phase(adapter_id, "launching")
-    stop()  # stop-before-start: un solo modello servito alla volta
+    stop()  # stop-before-start: a single model served at a time
 
     blocked = _reclaim_port(port)
     if blocked:
@@ -819,9 +806,8 @@ def start(
         _set_phase(adapter_id, "failed", str(exc))
         raise RuntimeError(f"impossibile avviare il server: {exc}") from exc
 
-    # Breve attesa per intercettare un fallimento immediato (argv non
-    # eseguibile, porta occupata): l'utente lo vede senza dover interrogare
-    # lo stato una seconda volta.
+    # Short wait to catch an immediate failure (argv not executable, port busy): the user sees
+    # it without having to query the state a second time.
     time.sleep(0.6)
     if proc.poll() is not None:
         _ACTIVE_PROC = None
@@ -830,7 +816,7 @@ def start(
         _set_phase(adapter_id, "failed", error)
         raise RuntimeError(error)
 
-    # Il processo è vivo ma non serve ancora: i pesi si caricano adesso.
+    # The process is alive but not serving yet: the weights are loading now.
     _set_phase(adapter_id, "loading")
 
     process_group = proc.pid
@@ -838,7 +824,7 @@ def start(
         try:
             process_group = os.getpgid(proc.pid)
         except OSError:
-            # I test usano processi finti senza un PID del sistema.
+            # The tests use fake processes without a system PID.
             process_group = proc.pid
     try:
         job_id = jobstore.start_process_job(
@@ -868,19 +854,18 @@ def start(
 
 
 def _pid_alive(pid: int) -> bool:
-    """Vero se il processo è ancora in esecuzione. Uno zombie non lo è.
+    """True when the process is still running. A zombie is not.
 
-    Un figlio terminato ma non ancora raccolto resta visibile a
-    `os.kill(pid, 0)` finché qualcuno non ne legge lo stato di uscita: senza
-    questo controllo l'attesa di `_terminate` scadeva sempre — il processo era
-    morto ma il PID risultava «vivo».
+    A child that ended but has not been reaped yet stays visible to `os.kill(pid, 0)` until
+    someone reads its exit status: without this check `_terminate`'s wait always expired — the
+    process was dead but the PID looked "alive".
     """
     try:
         os.kill(pid, 0)
     except ProcessLookupError:
         return False
     except PermissionError:
-        return True  # esiste, ma non è nostro
+        return True  # it exists, but it is not ours
     except Exception:  # noqa: BLE001
         return False
     return not process_probe.is_zombie(pid)
@@ -892,13 +877,12 @@ def _terminate(
     timeout: float = 20.0,
     process: subprocess.Popen | None = None,
 ) -> bool:
-    """SIGTERM, attesa reale, poi SIGKILL. Ritorna True se il processo è morto.
+    """SIGTERM, a real wait, then SIGKILL. Returns True when the process is dead.
 
-    L'attesa non è cosmetica: `stop()` viene chiamato da `start()` come
-    *stop-before-start*, e vLLM impiega qualche secondo a chiudere il socket
-    dopo il SIGTERM. Tornare subito significava lanciare il modello nuovo su
-    una porta ancora occupata, e vederlo morire con
-    `OSError: [Errno 98] Address already in use`.
+    The wait is not cosmetic: `stop()` is called by `start()` as *stop-before-start*, and vLLM
+    takes a few seconds to close the socket after SIGTERM. Returning at once meant launching the
+    new model on a port still busy, and seeing it die with `OSError: [Errno 98] Address already
+    in use`.
     """
     group = process_group
     if group is None and hasattr(os, "getpgid"):
@@ -931,8 +915,8 @@ def _terminate(
         if exited:
             return True
         time.sleep(0.3)
-    # Non si è chiuso con le buone: un solo modello per volta è un vincolo di
-    # VRAM, non una preferenza.
+    # It did not close the gentle way: one model at a time is a VRAM constraint, not a
+    # preference.
     signal_all(getattr(signal, "SIGKILL", signal.SIGTERM))
     deadline = time.time() + 5.0
     while time.time() < deadline:
@@ -956,11 +940,10 @@ def stop() -> ServeStatus:
     # persisted-command heuristic cannot recognize it. Apply the PID reuse
     # guard only after a backend restart, when we have lost that handle.
     if pid and managed_proc is None and not _is_our_serving_process(pid):
-        # Non si segnala un processo che non si riesce ad attribuire. Il PID può
-        # arrivare da una riga in `jobs` scritta prima di un riavvio della
-        # macchina, e i numeri di PID vengono riciclati: senza questo controllo
-        # un SIGKILL poteva finire su un processo qualsiasi dell'utente.
-        # Marcare il job come fermo va bene lo stesso: il server non c'è più.
+        # A process that cannot be attributed is not signalled. The PID may come from a row in
+        # `jobs` written before the machine restarted, and PID numbers are recycled: without
+        # this check a SIGKILL could land on any process of the user. Marking the job as stopped
+        # is fine all the same: the server is no longer there.
         _mark_job(job_id or (persisted or {}).get("id"), "stopped")
         _ACTIVE_PROC = None
         _ACTIVE_INFO = {}

@@ -1,5 +1,5 @@
 #!/usr/bin/env bash
-# Avvio backend API su http://127.0.0.1:8787 (override: TABULARIUM_HOST/TABULARIUM_PORT).
+# Start the backend API on http://127.0.0.1:8787 (override: TABULARIUM_HOST/TABULARIUM_PORT).
 set -euo pipefail
 ROOT="$(cd "$(dirname "$0")/.." && pwd)"
 cd "$ROOT" || exit 1

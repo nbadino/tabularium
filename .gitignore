@@ -11,7 +11,7 @@ node_modules/
 dist/
 *.local
 
-# Data sensibili / locali (mai versionare)
+# Sensitive / local data (never version)
 data/
 # Set aside by `tabularium restore --replace`, next to data/.
 data.pre-restore-*/
@@ -24,29 +24,29 @@ uploads/
 .DS_Store
 .idea/
 .vscode/
-# Artefatti dei plugin dell'agente: locali alla macchina, mai del progetto
+# Artifacts of the agent's plugins: local to the machine, never part of the project
 .claude-flow/
 agentdb.rvf
 agentdb.rvf.lock
 *.log
-# Checkout esterni vendor-ati: ricreati con scripts/setup_docscanner.sh (AGENTS.md 2)
+# External checkouts of other repositories (AGENTS.md R2)
 vendor/
 
-# Scansioni d'archivio usate come corpus di regressione: pesanti, i test
-# stanno in piedi senza di esse (guard skipif). Toglierle se si vuole includerle.
+# Archive scans used as a regression corpus: heavy, the tests stand without them (skipif guard).
+# Remove these lines to include them.
 test/*.tif
 test/**/*.tif
 
-# Artefatti runtime
+# Runtime artefacts
 backend/data/
 frontend/dist/
 
-# Artefatti di build TypeScript/Vite
+# TypeScript/Vite build artefacts
 *.tsbuildinfo
 frontend/vite.config.js
 frontend/vite.config.d.ts
 
-# Stato locale dell'agente (preferenze, impostazioni): non è parte del prodotto
+# Local state of the agent (preferences, settings): not part of the product
 .commandcode/
 site/
 

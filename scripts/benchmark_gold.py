@@ -1,10 +1,10 @@
 #!/usr/bin/env python3
-"""Benchmark CER/WER su un JSONL annotato fornito dall'utente.
+"""CER/WER benchmark on an annotated JSONL supplied by the user.
 
-È uno strumento interno di verifica: non modifica il progetto, il database o
-le annotazioni e non viene esposto nella UX. Il file passato deve essere un
-validation set realmente revisionato: il runner non certifica la qualità del
-dataset. Ogni target è un endpoint OpenAI-compatible già avviato.
+It is an internal verification tool: it does not modify the project, the database or the
+annotations and is not exposed in the UX. The file passed must be a really reviewed validation
+set: the runner does not certify the quality of the dataset. Every target is an
+OpenAI-compatible endpoint already started.
 """
 from __future__ import annotations
 
@@ -23,7 +23,7 @@ from app.services import evaluate, inference, model_adapters
 def _target(value: str) -> tuple[str, str, str]:
     parts = value.split(",", 2)
     if len(parts) not in (2, 3) or not all(parts):
-        raise argparse.ArgumentTypeError("target deve essere adapter_id,url[,served_model_name]")
+        raise argparse.ArgumentTypeError("target must be adapter_id,url[,served_model_name]")
     return parts[0], parts[1], parts[2] if len(parts) == 3 else ""
 
 
@@ -55,13 +55,13 @@ def main() -> int:
     parser.add_argument("--output", type=Path)
     args = parser.parse_args()
     if not args.dataset.is_file():
-        parser.error(f"dataset non trovato: {args.dataset}")
+        parser.error(f"dataset not found: {args.dataset}")
     samples = _load_samples(args.dataset, args.limit)
     if not samples:
-        parser.error("dataset gold senza campioni utilizzabili")
+        parser.error("gold dataset without usable samples")
     missing = [str(s["image"]) for s in samples if not s["image"].is_file()]
     if missing:
-        parser.error(f"immagini gold non trovate: {missing[0]}")
+        parser.error(f"gold images not found: {missing[0]}")
 
     report_path = args.output or Path("data/benchmarks") / (
         f"labeled_{datetime.now(timezone.utc).strftime('%Y%m%dT%H%M%SZ')}"

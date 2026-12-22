@@ -1,8 +1,8 @@
-"""Vault server-side per segreti usati dagli adapter e dai provider.
+"""Server-side vault for the secrets used by adapters and providers.
 
-Il database contiene solo ciphertext Fernet. La chiave non viene mai
-persistita da Tabularium: deve arrivare da ``TABULARIUM_VAULT_KEY``
-(una Fernet key) o da un secret manager dell'ambiente di deployment.
+The database contains only Fernet ciphertext. Tabularium never persists the key: it must come
+from ``TABULARIUM_VAULT_KEY`` (a Fernet key) or from a secret manager of the deployment
+environment.
 """
 from __future__ import annotations
 
@@ -14,7 +14,7 @@ import re
 
 try:
     from cryptography.fernet import Fernet, InvalidToken
-except ModuleNotFoundError:  # installata dai requirements nel deployment reale
+except ModuleNotFoundError:  # installed from the requirements in a real deployment
     Fernet = None  # type: ignore[assignment,misc]
 
     class InvalidToken(Exception):
@@ -24,8 +24,8 @@ from ..db import connect
 
 _NAME = re.compile(r"^[A-Za-z0-9][A-Za-z0-9_.:-]{0,119}$")
 _log = logging.getLogger(__name__)
-# Un secret illeggibile viene letto a ogni richiesta (es. `has` per profilo):
-# l'avviso va dato una volta per processo, non a ogni lettura.
+# An unreadable secret is read at every request (e.g. `has` per profile): the warning must be
+# given once per process, not at every read.
 _warned: set[str] = set()
 
 
@@ -91,9 +91,9 @@ def get(ref: str | None) -> str:
     try:
         return _fernet().decrypt(row["ciphertext"].encode("ascii")).decode("utf-8")
     except (InvalidToken, UnicodeError, ValueError):
-        # Il contratto resta "" (i chiamanti lo trattano come assente), ma un
-        # ciphertext presente e indecifrabile non è un secret mancante: di solito
-        # il `.env` non è quello con cui il database è stato scritto.
+        # The contract stays "" (callers treat it as absent), but a ciphertext that is present
+        # and undecipherable is not a missing secret: usually the `.env` is not the one the
+        # database was written with.
         if name not in _warned:
             _warned.add(name)
             _log.warning(
@@ -118,7 +118,7 @@ def has(ref: str | None) -> bool:
 
 
 def unreadable_names() -> list[str]:
-    """Secret salvati che la chiave attuale non decifra. Senza chiave: tutti."""
+    """Saved secrets the current key does not decrypt. Without a key: all of them."""
     with connect() as conn:
         rows = conn.execute("SELECT name, ciphertext FROM secrets ORDER BY name").fetchall()
     if not rows:
@@ -137,11 +137,11 @@ def unreadable_names() -> list[str]:
 
 
 def key_problem() -> str | None:
-    """Spiega perché i credential salvati non sono leggibili, o None se lo sono.
+    """Explain why the saved credentials are not readable, or None when they are.
 
-    Succede quando il database arriva da un'altra installazione (copia, restore,
-    nuovo checkout) senza il `.env` che lo accompagnava: senza questo avviso la
-    UI mostra semplicemente i credential come "non configurati".
+    It happens when the database comes from another installation (copy, restore, new checkout)
+    without the `.env` that went with it: without this warning the UI simply shows the
+    credentials as "not configured".
     """
     names = unreadable_names()
     if not names:

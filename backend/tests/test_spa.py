@@ -1,6 +1,6 @@
-"""Test frontend built servito dal backend (single-process, M8).
+"""Test of the built frontend served by the backend (single process, M8).
 
-Viene eseguito solo se `frontend/dist` esiste (build già effettuata).
+It runs only when `frontend/dist` exists (build already done).
 """
 from __future__ import annotations
 
@@ -13,7 +13,7 @@ from app.main import app
 
 pytestmark = pytest.mark.skipif(
     not (config.FRONTEND_DIST / "index.html").exists(),
-    reason="frontend/dist non presente: eseguire la build del frontend",
+    reason="frontend/dist not present: build the frontend",
 )
 
 

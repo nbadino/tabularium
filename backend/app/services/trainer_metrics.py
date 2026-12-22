@@ -1,4 +1,4 @@
-"""Telemetria GPU e parsing metriche di training (loss, lr, step)."""
+"""GPU telemetry and parsing of training metrics (loss, lr, step)."""
 from __future__ import annotations
 
 import re
@@ -197,11 +197,11 @@ def summarize_log(
     started_at: str | None = None,
     ended_at: str | None = None,
 ) -> dict:
-    """Riepilogo finale di una run, dai log dei tre toolchain.
+    """Final summary of a run, from the logs of the three toolchains.
 
-    Non è una metrica di qualità: sono i numeri che il trainer stampa alla fine
-    (train/eval loss, step, durata, picco di memoria). La UI li mostra accanto
-    al checkpoint, così una run non finisce in un log da leggere a mano.
+    It is not a quality metric: they are the numbers the trainer prints at the end (train/eval
+    loss, steps, duration, peak memory). The UI shows them next to the checkpoint, so a run does
+    not end up as a log to read by hand.
     """
     import datetime as _dt
 
@@ -235,7 +235,7 @@ def summarize_log(
         if last_step:
             out["steps"] = int(last_step[-1])
         else:
-            # PaddleFormers stampa "global_step: N" senza il totale.
+            # PaddleFormers prints "global_step: N" without the total.
             paddle_steps = re.findall(r"global_step\s*[:=]\s*(\d+)", text, re.IGNORECASE)
             if paddle_steps:
                 out["steps"] = int(paddle_steps[-1])

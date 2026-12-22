@@ -1,9 +1,9 @@
-"""Endpoint di sistema: health e informazioni ambiente.
+"""System endpoints: health and environment information.
 
-Pubblici: `health`, `info` (usati da script e dalla barra di stato prima del
-login). Riservati (richiedono login): catalogo modelli/profili/plugin e la
-configurazione di inferenza — che è globale all'istanza e la scrive solo l'admin.
-Gli endpoint cloud (tunnel, Vast.ai) vivono in `api/cloud.py`.
+Public: `health`, `info` (used by scripts and by the status bar before login). Restricted (login
+required): the model/profile/plugin catalog and the inference configuration — which is global to
+the instance and only the admin writes it. The cloud endpoints (tunnel, Vast.ai) live in
+`api/cloud.py`.
 """
 from __future__ import annotations
 
@@ -39,8 +39,8 @@ def _admin(user: dict = Depends(authsvc.get_current_user)) -> dict:
 
 
 def _adapter_or_none(adapter_id: str | None):
-    """Adapter per l'endpoint configurato, o `None` (default MonkeyOCRv2) se
-    l'id non è (più) registrato: la readiness non deve mai fallire per questo."""
+    """Adapter for the configured endpoint, or `None` (default MonkeyOCRv2) when the id is not
+    registered (any more): readiness must never fail because of it."""
     if not adapter_id:
         return None
     try:
@@ -81,7 +81,7 @@ def restore_backup(name: str, confirm: bool = False, user: dict = Depends(_admin
 
 @router.post("/api/system/secrets", response_model=SecretOut)
 def put_secret(payload: SecretIn, user: dict = Depends(_admin)) -> SecretOut:
-    """Salva o sostituisce un credential nel vault, senza risposta plaintext."""
+    """Save or replace a credential in the vault, with no plaintext in the response."""
     from ..services import vault
     try:
         ref = vault.put(payload.name, payload.value)
@@ -95,21 +95,21 @@ def put_secret(payload: SecretIn, user: dict = Depends(_admin)) -> SecretOut:
 
 @router.get("/api/system/secrets/{name}", response_model=SecretOut)
 def get_secret_status(name: str, _user: dict = Depends(_admin)) -> SecretOut:
-    """Dice solo se il credential esiste: il valore non lascia mai il vault."""
+    """Only says whether the credential exists: the value never leaves the vault."""
     from ..services import vault
 
     clean = name.removeprefix("vault:")
     try:
         configured = bool(vault.get(f"vault:{clean}"))
     except (RuntimeError, ValueError):
-        # Vault non configurato o nome non valido: per la UI equivale ad assente.
+        # Vault not configured or invalid name: for the UI it is the same as absent.
         configured = False
     return SecretOut(name=clean, ref=f"vault:{clean}", configured=configured)
 
 
 @router.delete("/api/system/secrets/{name}", response_model=SecretOut)
 def delete_secret(name: str, user: dict = Depends(_admin)) -> SecretOut:
-    """Revoca un credential; il valore non viene mai restituito."""
+    """Revoke a credential; the value is never returned."""
     from ..services import vault
     try:
         vault.delete(name)
@@ -177,12 +177,11 @@ def layout_checkpoints(user: dict = Depends(_admin)) -> dict:
 
 @router.get("/api/system/model-adapters", dependencies=[Depends(authsvc.get_current_user)])
 def model_adapters() -> dict:
-    """Elenco delle capacità modello disponibili per il wizard.
+    """List of the model capabilities available to the wizard.
 
-    `export_ready` è sondato come le modalità prefill (`supports_export`):
-    un adapter che non ha prompt verificati per tutte le famiglie d'export
-    non deve comparire nel selettore della pagina Dataset — l'utente
-    sceglierebbe un'opzione che lato builder finirebbe sempre in
+    `export_ready` is probed like the prefill modes (`supports_export`): an adapter without
+    verified prompts for every export family must not appear in the Dataset page's selector —
+    the user would choose an option that on the builder side always ends in
     `NotImplementedError`."""
     from ..services.model_adapters import get_adapter, supports_export
 
@@ -195,7 +194,7 @@ def model_adapters() -> dict:
 
 @router.get("/api/system/train-recipes", dependencies=[Depends(authsvc.get_current_user)])
 def train_recipes() -> dict:
-    """Ricette di training per adapter (M18): toolchain, doc ufficiale, maturità."""
+    """Training recipes per adapter (M18): toolchain, official doc, maturity."""
     from ..services import train_recipes as recipes
 
     return {"items": recipes.list_recipes(), "trainable": recipes.trainable_adapters()}
@@ -245,17 +244,15 @@ def system_info(user: dict = Depends(authsvc.get_current_user)) -> dict:
         "capabilities": {
             "dashboard": True,
             "cpu_ocr": True,
-            # Il serving/training CUDA locale è supportato direttamente su
-            # Linux; su Windows il percorso supportato è WSL2, non il Python
-            # nativo. macOS non espone CUDA NVIDIA.
+            # Local CUDA serving/training is supported directly on Linux; on Windows the
+            # supported path is WSL2, not native Python. macOS does not expose NVIDIA CUDA.
             "local_cuda": platform.system() == "Linux",
             "remote_gpu": True,
             "cuda_note": "WSL2" if platform.system() == "Windows" else None,
-            # Cosa può fare questa macchina in locale: piattaforma, memoria
-            # unificata o VRAM, e quali runtime di serving sono ospitabili
-            # (vLLM su CUDA, MLX su Apple Silicon). Il registro modelli usa
-            # questa fotografia per dire, modello per modello, cosa gira qui e
-            # cosa no — invece di dedurlo dall'OS in ogni punto dell'app.
+            # What this machine can do locally: platform, unified memory or VRAM, and which
+            # serving runtimes it can host (vLLM on CUDA, MLX on Apple Silicon). The model
+            # registry uses this snapshot to say, model by model, what runs here and what does
+            # not — instead of deducing it from the OS all over the app.
             "local_compute": hardware.summary(),
         },
     }
@@ -263,7 +260,7 @@ def system_info(user: dict = Depends(authsvc.get_current_user)) -> dict:
 
 @router.get("/api/system/prefill-engines", dependencies=[Depends(authsvc.get_current_user)])
 def prefill_engines() -> dict:
-    """Motori di prefill disponibili, e quale conviene usare di default."""
+    """Available prefill engines, and which one is best by default."""
     from ..services import inference
     from ..services import ocr as ocrmod
 
@@ -273,9 +270,9 @@ def prefill_engines() -> dict:
     cfg = inference.get_inference_config()
     enabled = cfg.get("enabled", True)
 
-    # Sonda cosa l'adapter attivo sa fare DAVVERO (v. `supported_prefill_modes`),
-    # non un elenco dichiarativo che può disallinearsi: indipendente dalla
-    # connettività, quindi calcolato anche a inferenza disattivata.
+    # Probes what the active adapter can REALLY do (see `supported_prefill_modes`), not a
+    # declarative list that can drift: independent of connectivity, so it is computed even with
+    # inference disabled.
     try:
         adapter = get_adapter(cfg.get("adapter_id") or "monkeyocrv2-parsing")
     except ValueError:
@@ -302,10 +299,9 @@ def prefill_engines() -> dict:
             "recommended": "ocr" if ocr_engine else None,
         }
 
-    # Questo endpoint viene interrogato all'apertura dello Studio. Non deve
-    # congelare la UI per il cold start di un endpoint serverless: la salute
-    # del modello è un'indicazione, non una generazione. La chiamata esplicita
-    # "Test connessione" mantiene invece il timeout scelto dall'utente.
+    # This endpoint is queried when the Studio opens. It must not freeze the UI because of a
+    # serverless endpoint's cold start: the model's health is an indication, not a generation.
+    # The explicit "Test connection" call keeps the timeout chosen by the user instead.
     client = inference.get_vllm_client(timeout=3)
     test_res = client.test_connection(timeout=3.0)
     model_up = test_res["ok"]
@@ -324,20 +320,20 @@ def prefill_engines() -> dict:
             "models_available": test_res.get("models_available", []),
             **modes,
         },
-        # Il modello vince quando c'è ed è attivo; l'OCR resta il ripiego senza GPU.
+        # The model wins when it exists and is active; OCR stays the fallback without a GPU.
         "recommended": "model" if model_up else ("ocr" if ocr_engine else None),
     }
 
 
 @router.get("/api/system/inference", dependencies=[Depends(authsvc.get_current_user)])
 def get_inference_settings() -> dict:
-    """Restituisce la configurazione runtime di inferenza con stato di connessione."""
+    """Return the runtime inference configuration with its connection state."""
     from ..services import inference
 
     cfg = inference.get_inference_config()
-    # Auto-heal del caso più comune dopo un riavvio: il job tunnel resta
-    # registrato, ma il processo SSH è morto e l'URL conserva una porta
-    # inutilizzabile. Il controllo è locale e non reinstalla nulla sull'istanza.
+    # Auto-heal of the most common case after a restart: the tunnel job stays recorded, but the
+    # SSH process is dead and the URL keeps an unusable port. The check is local and reinstalls
+    # nothing on the instance.
     if cfg.get("provider") == "vast" and str(cfg.get("url", "")).startswith(("http://127.0.0.1:", "http://localhost:")):
         try:
             from ..services import cloud_manager
@@ -356,7 +352,7 @@ def get_inference_settings() -> dict:
             "adapter_id": cfg.get("adapter_id", "monkeyocrv2-parsing"),
             "configured": cfg.get("configured", True),
             "has_api_key": bool(cfg.get("api_key")),
-            # Gli header possono contenere token: restano server-only.
+            # Headers can contain tokens: they stay server-only.
             "extra_headers": {},
             "timeout": cfg.get("timeout", 180),
             "max_pixels": cfg.get("max_pixels"),
@@ -412,7 +408,7 @@ def update_inference_settings(
     payload: dict,
     user: dict = Depends(authsvc.get_current_user),
 ) -> dict:
-    """Aggiorna e salva la configurazione di inferenza (globale: solo admin)."""
+    """Update and save the inference configuration (global: admin only)."""
     authsvc.require_admin(user)
     from ..services import inference
 
@@ -422,15 +418,15 @@ def update_inference_settings(
         payload = {**payload, "url": validate_endpoint(str(payload["url"]))}
     before = inference.get_inference_config()
     inference.save_inference_config(payload)
-    # Un nuovo endpoint, modello o credential deve avere uno stato di salute
-    # fresco: il TTL serve solo alle letture ripetute della stessa schermata.
+    # A new endpoint, model or credential must have a fresh health state: the TTL only serves
+    # repeated reads of the same screen.
     _inference_health_cache = None
     if payload.get("enabled") is False:
         endpoint = str(payload.get("url") or before.get("url") or "").lower()
         if "127.0.0.1" in endpoint or "localhost" in endpoint:
-            # In locale «disattiva» deve liberare la VRAM, non limitarsi a
-            # impedire nuove richieste. Lo stop attribuisce il PID prima di
-            # terminarlo, quindi non rischia processi estranei.
+            # Locally, "switch off" must free the VRAM, not merely prevent new requests. The
+            # stop attributes the PID before terminating it, so it does not risk other people's
+            # processes.
             from ..services import serve_manager
 
             serve_manager.stop()
@@ -449,7 +445,7 @@ def update_inference_settings(
 
 @router.post("/api/system/inference/test")
 def test_inference_endpoint(payload: dict, user: dict = Depends(authsvc.get_current_user)) -> dict:
-    """Testa un endpoint di inferenza generico (locale o cloud) senza salvare."""
+    """Test a generic inference endpoint (local or cloud) without saving."""
     from ..services import inference
 
     authsvc.require_admin(user)
@@ -468,8 +464,8 @@ def test_inference_endpoint(payload: dict, user: dict = Depends(authsvc.get_curr
     api_key = payload.get("api_key") or (saved.get("api_key") if use_saved else "") or ""
     extra_headers = payload.get("extra_headers") or {}
     timeout = float(payload.get("timeout", 10.0))
-    # Il test nasce da un endpoint non ancora salvato: la chiave del gateway
-    # OpenCode va cercata qui, non nel vault (che è vuoto al primo giro).
+    # The test starts from an endpoint not saved yet: the OpenCode gateway key must be looked up
+    # here, not in the vault (which is empty the first time).
     if not api_key and adapter is not None and getattr(
         adapter.capabilities, "serve_backend", ""
     ) == "opencode-gateway":
@@ -500,11 +496,10 @@ def test_inference_endpoint(payload: dict, user: dict = Depends(authsvc.get_curr
     return client.test_connection(timeout=timeout)
 
 
-# --- Scelta della cartella archivio ------------------------------------------
-# Creare un progetto chiedeva di digitare a mano un percorso assoluto della
-# macchina del backend: il primo gesto di un utente nuovo era anche il più
-# facile da sbagliare. Questa rotta lascia navigare le cartelle. Mostra il
-# filesystem del server, quindi è riservata agli amministratori.
+# --- Choosing the archive folder ------------------------------------------------
+# Creating a project asked you to type an absolute path of the backend machine by hand: a new
+# user's first gesture was also the easiest to get wrong. This route lets you browse the
+# folders. It shows the server's filesystem, so it is reserved to administrators.
 
 _BROWSE_LIMIT = 5000
 
@@ -546,8 +541,8 @@ def browse_folders(path: str | None = None, _user: dict = Depends(_admin)) -> di
         "path": str(base),
         "parent": str(base.parent) if base.parent != base else None,
         "dirs": dirs,
-        # File supportati direttamente qui; la scansione scende anche nelle
-        # sottocartelle, e la UI lo dice.
+        # Supported files directly here; the scan also goes down into subfolders, and the UI
+        # says so.
         "files": files,
         "truncated": seen > _BROWSE_LIMIT,
     }
@@ -555,14 +550,13 @@ def browse_folders(path: str | None = None, _user: dict = Depends(_admin)) -> di
 
 @router.post("/api/system/fs/pick")
 def pick_folder(start: str | None = None, _user: dict = Depends(_admin)) -> dict:
-    """Apre la finestra di sistema per scegliere una cartella sulla macchina
-    del backend e ne restituisce il percorso assoluto (`path: null` se annullata).
+    """Open the system window to choose a folder on the backend machine and return its absolute
+    path (`path: null` when cancelled).
 
-    È il complemento di `browse_folders`: quando il server gira sul computer
-    dell'utente, la scelta passa dal dialogo nativo invece che dalla finestra
-    web. Mostra una GUI sul server, quindi è riservata agli amministratori, come
-    la navigazione. Se la finestra non può comparire (server headless, nessun
-    display) risponde 501 e la UI ripiega sul browser web.
+    It complements `browse_folders`: when the server runs on the user's computer, the choice
+    goes through the native dialog instead of the web window. It shows a GUI on the server, so
+    it is reserved to administrators, like browsing. If the window cannot appear (headless
+    server, no display) it answers 501 and the UI falls back to the web browser.
     """
     from ..services import native_picker
 

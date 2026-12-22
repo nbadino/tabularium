@@ -1,4 +1,4 @@
-"""Regressioni per i controlli eseguiti durante il lifecycle del backend."""
+"""Regressions for the checks run during the backend's lifecycle."""
 from __future__ import annotations
 
 import asyncio

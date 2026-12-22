@@ -1,12 +1,12 @@
-"""Ispezione dei processi indipendente dal sistema operativo.
+"""Inspection of processes independent of the operating system.
 
-Linux espone `/proc`; macOS no. Le funzioni che leggevano direttamente
-`/proc/<pid>/stat` e `/proc/<pid>/cmdline` degradavano quindi in silenzio su
-macOS: l'`except OSError` restituiva sempre il valore di fallback, e con esso
-un processo non attribuibile o uno zombie scambiato per vivo.
+Linux exposes `/proc`; macOS does not. The functions that read `/proc/<pid>/stat` and
+`/proc/<pid>/cmdline` directly therefore degraded in silence on macOS: the `except OSError`
+always returned the fallback value, and with it a process that could not be attributed, or a
+zombie taken for alive.
 
-Qui il percorso Linux resta identico a prima; su macOS si interroga `ps`, che
-è nel sistema base e non aggiunge dipendenze.
+Here the Linux path stays identical to before; on macOS `ps` is queried, which is in the base
+system and adds no dependencies.
 """
 
 from __future__ import annotations
@@ -19,11 +19,11 @@ _PS_TIMEOUT = 5.0
 
 
 def _ps_field(pid: int, field: str) -> str | None:
-    """Un campo di `ps` per il PID, senza intestazione. None se non leggibile.
+    """A `ps` field for the PID, without a header. None when not readable.
 
-    `-ww` disattiva il troncamento alla larghezza del terminale: senza, una
-    riga di comando lunga (i serve reali lo sono) arriverebbe tagliata e
-    l'attribuzione fallirebbe proprio sui processi che deve riconoscere.
+    `-ww` disables truncation at the terminal's width: without it, a long command line (real
+    serves are long) would arrive cut and the attribution would fail on the very processes it
+    must recognise.
     """
     try:
         done = subprocess.run(
@@ -41,11 +41,11 @@ def _ps_field(pid: int, field: str) -> str | None:
 
 
 def process_state(pid: int) -> str | None:
-    """Codice di stato del processo (`Z` = zombie). None se non ispezionabile.
+    """State code of the process (`Z` = zombie). None when it cannot be inspected.
 
-    Su Linux il campo è il terzo di `/proc/<pid>/stat`, ma va cercato **dopo**
-    l'ultima `)`: il secondo campo è il nome del comando fra parentesi e può
-    contenere spazi e parentesi a sua volta.
+    On Linux the field is the third of `/proc/<pid>/stat`, but it must be looked for **after**
+    the last `)`: the second field is the command's name in parentheses and can itself contain
+    spaces and parentheses.
     """
     if sys.platform.startswith("linux"):
         try:
@@ -55,22 +55,22 @@ def process_state(pid: int) -> str | None:
             return None
     if sys.platform == "darwin":
         state = _ps_field(pid, "state")
-        # `ps` aggiunge flag posizionali allo stato (`S+`, `Ss`): conta la prima
-        # lettera, che è il codice vero e proprio.
+        # `ps` adds positional flags to the state (`S+`, `Ss`): the first letter counts, which
+        # is the actual code.
         return state[0] if state else None
     return None
 
 
 def is_zombie(pid: int) -> bool:
-    """True solo se si è potuto stabilire che il processo è uno zombie."""
+    """True only when it could be established that the process is a zombie."""
     return process_state(pid) == "Z"
 
 
 def process_cmdline(pid: int) -> str | None:
-    """Riga di comando del processo, argomenti separati da spazio.
+    """The process's command line, arguments separated by spaces.
 
-    None quando non è leggibile: il chiamante decide se ciò significhi "non è
-    nostro" (attribuzione) o "non verificabile".
+    None when not readable: the caller decides whether that means "not ours" (attribution) or
+    "cannot be verified".
     """
     if sys.platform.startswith("linux"):
         try:

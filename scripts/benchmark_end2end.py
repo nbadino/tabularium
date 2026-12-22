@@ -1,8 +1,8 @@
 #!/usr/bin/env python3
-"""Benchmark non distruttivo END2END su pagine già registrate.
+"""Non-destructive END2END benchmark on already registered pages.
 
-Non scrive annotazioni, blocchi o griglie. Serve a confrontare risoluzioni e
-limiti di output prima di rendere una modalità il default del prefill.
+It writes no annotations, blocks or grids. It serves to compare resolutions and output limits
+before making a mode the prefill's default.
 """
 from __future__ import annotations
 
@@ -65,7 +65,7 @@ def main() -> int:
     init_db()
     rows = _page_rows(args.project_id, args.page_ids or None)
     if not rows:
-        parser.error("nessuna pagina trovata nel progetto")
+        parser.error("no page found in the project")
     client = inference.VllmClient(timeout=min(30, max(5, int(args.timeout))))
     report = {
         "project_id": args.project_id,
@@ -77,7 +77,7 @@ def main() -> int:
     for page in rows:
         image = pages.load_source_image(page)
         if image is None:
-            report["results"].append({"page_id": page["id"], "error": "immagine non disponibile"})
+            report["results"].append({"page_id": page["id"], "error": "image not available"})
             continue
         for max_pixels in args.max_pixels:
             started = time.perf_counter()

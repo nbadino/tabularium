@@ -1,10 +1,10 @@
-"""Primitivi di sicurezza — soli stdlib, nessuna dipendenza C.
+"""Security primitives — stdlib only, no C dependency.
 
-- Hash password: PBKDF2-HMAC-SHA256 con salt casuale per utente e ~210k
-  iterazioni (scelta difendibile per un'app self-hosted, auditabile, senza
-  dipendenze native). Verifica in tempo costante.
-- Token di sessione: `secrets.token_urlsafe`, salvati come SHA-256 in DB
-  (una fuga del DB non espone token utilizzabili).
+- Password hash: PBKDF2-HMAC-SHA256 with a random per-user salt and ~210k iterations (a
+  defensible choice for a self-hosted app, auditable, without native dependencies).
+  Constant-time verification.
+- Session token: `secrets.token_urlsafe`, saved as SHA-256 in the DB (a leak of the DB exposes
+  no usable tokens).
 """
 from __future__ import annotations
 
@@ -18,7 +18,7 @@ TOKEN_BYTES = 32
 
 
 def hash_password(password: str, salt: str | None = None) -> tuple[str, str]:
-    """Restituisce `(salt_hex, hash_hex)`. Se `salt` è None lo genera."""
+    """Return `(salt_hex, hash_hex)`. When `salt` is None it is generated."""
     salt_bytes = bytes.fromhex(salt) if salt else secrets.token_bytes(SALT_BYTES)
     digest = hashlib.pbkdf2_hmac(
         "sha256", password.encode("utf-8"), salt_bytes, PBKDF2_ITERATIONS
@@ -36,10 +36,10 @@ def verify_password(password: str, salt_hex: str, hash_hex: str) -> bool:
 
 
 def new_token() -> str:
-    """Token di sessione casuale (url-safe)."""
+    """Random session token (url-safe)."""
     return secrets.token_urlsafe(TOKEN_BYTES)
 
 
 def hash_token(token: str) -> str:
-    """Digest del token da salvare in DB (mai il token in chiaro)."""
+    """Digest of the token to save in the DB (never the plaintext token)."""
     return hashlib.sha256(token.encode("utf-8")).hexdigest()

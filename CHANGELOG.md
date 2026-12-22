@@ -56,6 +56,9 @@ Notable changes to Tabularium. The format follows
   `scripts/setup_backend.sh` again to update an existing environment.
 - **The documentation is in English and matches the code again**: `DESIGN.md` and `PRODUCT.md`
   describe the current interface, and the design notes, backlog and benchmark log are translated.
+- **Code comments, script messages and test names are in English**, like the documentation. The
+  phases of a rented GPU's setup are read from the new English log; a log written by an earlier
+  setup is still recognised.
 - **The model tables in the README and `docs/models.md` are generated from the code**
   (`python scripts/surfaces.py --update-docs`); `--check` fails when they, or the surface matrix,
   are out of date.

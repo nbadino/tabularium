@@ -1,19 +1,18 @@
-"""Benchmark multi-modello sulle pagine gold (M17).
+"""Multi-model benchmark on the gold pages (M17).
 
-Misura **più modelli sulle stesse pagine** riusando le metriche di
-`services/evaluate.py` (IoU per label a 0.5 e 0.75, Levenshtein dell'ordine di
-lettura, struttura+CER tabelle, CER/WER testo). La verità resta l'annotazione
-umana: il riferimento sono le pagine approvate/esportate, mai l'output di un
-altro modello.
+Measures **several models on the same pages**, reusing the metrics of `services/evaluate.py`
+(IoU per label at 0.5 and 0.75, Levenshtein of the reading order, table structure+CER, text
+CER/WER). The truth stays the human annotation: the reference is the approved/exported pages,
+never another model's output.
 
-Proprietà di contratto:
-  - **nessuna scrittura nel DB**: il benchmark non crea blocchi, griglie o
-    annotazioni. Scrive solo un report su disco (`eval/bench_<ts>/`), così non
-    può sporcare il corpus né diventare dato di training per sbaglio;
-  - **cache per (adapter, model, page, annotation_revision)**: un refresh non
-    ripaga chiamate già fatte; cambiare l'annotazione di una pagina la invalida;
-  - **misura il percorso in esercizio** (prompt/parser dell'adapter), non la
-    pipeline nativa del produttore: è l'output che l'utente otterrebbe davvero.
+Contract properties:
+  - **no writes to the DB**: the benchmark creates no blocks, grids or annotations. It only
+    writes a report on disk (`eval/bench_<ts>/`), so it can neither dirty the corpus nor become
+    training data by mistake;
+  - **cache per (adapter, model, page, annotation_revision)**: a refresh does not pay again for
+    calls already made; changing a page's annotation invalidates it;
+  - **measures the path in use** (the adapter's prompt/parser), not the vendor's native
+    pipeline: it is the output the user would really get.
 """
 from __future__ import annotations
 
@@ -37,8 +36,8 @@ from .. import config
 from .i18n import msg
 from . import table_hint as table_hint_svc
 
-# Quanto costa un modello remoto, per 1M token (input, output). Serve solo a
-# rendere leggibile la spesa prima di rilanciare: i locali non hanno voce.
+# What a remote model costs, per 1M tokens (input, output). It only makes the expense readable
+# before running again: local ones have no entry.
 _PRICES: dict[str, tuple[float, float]] = {
     "gemini-argon": (4.0, 20.0),
 }
@@ -48,8 +47,8 @@ def _slug(value: str) -> str:
     return re.sub(r"[^A-Za-z0-9._-]+", "_", value or "")[:80] or "model"
 
 
-# Versione della logica di misura: bump quando cambia il modo in cui un output
-# viene interpretato (es. bridge delle label), per invalidare la cache.
+# Version of the measuring logic: bump when the way an output is interpreted changes (e.g. the
+# label bridge), to invalidate the cache.
 _CACHE_VERSION = 3
 
 
@@ -60,24 +59,24 @@ def _cache_dir(project_id: int) -> Path:
 
 
 def _cache_path(project_id: int, target: dict, page_id: int, revision: int, options: dict) -> Path:
-    # La versione invalida la cache quando cambia la logica di misura (es. il
-    # bridge delle label): senza, un risultato vecchio resterebbe per sempre.
-    # `options` are what was measured (text on/off, table hint...): a result
-    # measured without text cannot answer for a run with text.
+    # The version invalidates the cache when the measuring logic changes (e.g. the label
+    # bridge): without it, an old result would stay forever. `options` are what was measured
+    # (text on/off, table hint...): a result measured without text cannot answer for a run with
+    # text.
     measured = hashlib.sha256(json.dumps(options, sort_keys=True, default=str).encode()).hexdigest()[:12]
     key = f"v{_CACHE_VERSION}__{_slug(target['adapter_id'])}__{_slug(target['model'])}__{page_id}__{revision}__{measured}.json"
     return _cache_dir(project_id) / key
 
 
 def _target_client(target: dict):
-    """Client per un candidato, indipendente dal profilo attivo."""
+    """Client for one candidate, independent of the active profile."""
     try:
         adapter = model_adapters.get_adapter(target["adapter_id"])
     except ValueError as exc:
         raise ValueError(f"adapter sconosciuto: {target['adapter_id']}") from exc
     api_key = target.get("api_key")
-    # Un modello chiuso via gateway OpenCode non ha una chiave nel vault: la
-    # sottoscrizione la conserva sulla macchina, come per il profilo attivo.
+    # A closed model through the OpenCode gateway has no key in the vault: the subscription
+    # keeps it on the machine, as for the active profile.
     if not api_key and (
         target.get("provider") == "opencode"
         or getattr(adapter.capabilities, "serve_backend", "") == "opencode-gateway"
@@ -112,12 +111,12 @@ def _local_runtime(adapter) -> str | None:
 
 
 def _start_local(adapter_id: str, log_dir: Path) -> dict | None:
-    """Avvia il server locale di un adapter su una porta dedicata, o `None`.
+    """Start an adapter's local server on a dedicated port, or `None`.
 
-    Non passa da `serve_manager`: quello cambia il profilo di inferenza attivo
-    (e romperebbe una run di riconoscimento in corso, es. Argon). Qui il server
-    è isolato — porta libera, nessuna scrittura di config — e viene spento dal
-    chiamante appena finita la misura. Un modello alla volta.
+    It does not go through `serve_manager`: that one changes the active inference profile (and
+    would break a recognition run in progress, e.g. Argon). Here the server is isolated — free
+    port, no config write — and the caller switches it off as soon as the measurement ends. One
+    model at a time.
     """
     from . import mlx_runtime, mineru_mlx_runtime, hardware
 
@@ -148,7 +147,7 @@ def _start_local(adapter_id: str, log_dir: Path) -> dict | None:
         "port": port,
         "repo": repo,
         "url": f"http://127.0.0.1:{port}/v1",
-        # MinerU parla col gateway nativo su `/parse`, non solo OpenAI.
+        # MinerU talks to the native gateway on `/parse`, not only OpenAI.
         "native_url": f"http://127.0.0.1:{port}" if adapter_id == "mineru2.5" else None,
     }
 
@@ -162,14 +161,14 @@ def _wait_ready(port: int, timeout: float = 600.0) -> bool:
             with urllib.request.urlopen(f"http://127.0.0.1:{port}/v1/models", timeout=3) as r:
                 if r.status == 200:
                     return True
-        except Exception:  # noqa: BLE001 - server ancora in avvio
+        except Exception:  # noqa: BLE001 - server still starting
             pass
         time.sleep(2)
     return False
 
 
 def _endpoint_alive(url: str, timeout: float = 2.0) -> bool:
-    """Vero se un server OpenAI-compatibile risponde già su `url`."""
+    """True when an OpenAI-compatible server already answers on `url`."""
     import urllib.request
 
     try:
@@ -180,10 +179,10 @@ def _endpoint_alive(url: str, timeout: float = 2.0) -> bool:
 
 
 def _stop_local(local: dict) -> None:
-    """Spegne il server locale del benchmark.
+    """Switch off the benchmark's local server.
 
-    `mlx_vlm.server` non sempre esce su SIGTERM: si aspetta poco e poi si passa
-    a SIGKILL, così nessun modello resta in memoria a fine misura.
+    `mlx_vlm.server` does not always exit on SIGTERM: we wait briefly and then move to SIGKILL,
+    so no model stays in memory at the end of the measurement.
     """
     proc = local.get("proc")
     if proc is None:
@@ -202,12 +201,11 @@ def _stop_local(local: dict) -> None:
 
 
 def selectable_pages(project_id: int) -> list[dict]:
-    """Pagine utilizzabili come riferimento nel benchmark.
+    """Pages usable as a reference in the benchmark.
 
-    Una pagina è bench-ready quando i suoi blocchi sono **tutti confermati**
-    (nessuna bozza non verificata): è la stessa condizione dell'approvazione, e
-    impedisce che un output del modello conti come verità. Le pagine approvate o
-    esportate lo sono per costruzione.
+    A page is bench-ready when its blocks are **all confirmed** (no unverified draft): it is the
+    same condition as approval, and it prevents a model's output from counting as truth.
+    Approved or exported pages are ready by construction.
     """
     page_data = builder.collect_pages_with_blocks(project_id)
     items: list[dict] = []
@@ -230,7 +228,7 @@ def selectable_pages(project_id: int) -> list[dict]:
 
 
 def _selected_pages(project_id: int, page_ids: list[int] | None, limit: int, lang: str) -> tuple[dict, dict[str, int]]:
-    """Pagine scelte per il benchmark e revisione corrente per la cache."""
+    """Pages chosen for the benchmark, and the current revision for the cache."""
     page_data = builder.collect_pages_with_blocks(project_id)
     if not page_data:
         raise ValueError(msg("no_pages_annotated", lang))
@@ -267,20 +265,20 @@ def _evaluate_target(
     warnings: list[str] = []
     target = dict(target)
     local: dict | None = None
-    # Endpoint locale (o assente) di un adapter eseguibile qui: il benchmark
-    # avvia il server da solo, uno alla volta, e lo spegne a fine misura. Il
-    # profilo di inferenza attivo (es. Argon) non viene mai toccato.
+    # Local (or missing) endpoint of an adapter that can run here: the benchmark starts the
+    # server itself, one at a time, and switches it off at the end. The active inference profile
+    # (e.g. Argon) is never touched.
     url = str(target.get("url") or "")
     endpoint_is_local = (not url) or ("127.0.0.1" in url) or ("localhost" in url)
-    # Se l'endpoint locale indicato risponde già, si usa quello: non si carica
-    # un secondo modello in memoria.
+    # If the given local endpoint already answers, that one is used: a second model is not
+    # loaded in memory.
     if endpoint_is_local and url and _endpoint_alive(url):
         endpoint_is_local = False
     if endpoint_is_local:
         local = _start_local(target["adapter_id"], _cache_dir(project_id))
         if local is not None:
-            # Il pid finisce nello stato: se il backend riparte a metà run, il
-            # server locale resta orfano e `benchmark_status` lo spegne.
+            # The pid goes into the state: if the backend restarts in the middle of a run, the
+            # local server is orphaned and `benchmark_status` switches it off.
             _write_state(project_id, serve_pid=local["proc"].pid)
             if not _wait_ready(local["port"]):
                 warnings.append(f"server locale '{target['adapter_id']}' non pronto")
@@ -308,7 +306,7 @@ def _evaluate_target(
         reachable = False
         try:
             reachable = bool(client.ping())
-        except Exception:  # noqa: BLE001 - un ping fallito non deve fermare il benchmark
+        except Exception:  # noqa: BLE001 - a failed ping must not stop the benchmark
             reachable = False
         if not reachable:
             warnings.append(msg("vllm_ping", lang, url=client.url))
@@ -335,7 +333,7 @@ def _evaluate_target(
                 seconds += float(cached.get("_seconds") or 0.0)
                 continue
             started = time.time()
-            res = evmod._evaluate_page(  # noqa: SLF001 - metriche riusate, non reimplementate
+            res = evmod._evaluate_page(  # noqa: SLF001 - metrics reused, not reimplemented
                 client, data, with_text, warnings, lang=lang, table_hint=table_hint,
                 schema_labels=schema_labels, table_only=table_only,
             )
@@ -400,7 +398,7 @@ def _evaluate_target(
 
 
 def _score(entry: dict) -> tuple:
-    """Chiave di classifica: layout F1 a 0.75, poi ordine, poi tabelle, testo."""
+    """Ranking key: layout F1 at 0.75, then order, then tables, text."""
     agg = entry.get("aggregates") or {}
     layout_strict = (agg.get("layout_strict") or {}).get("f1") or 0.0
     order = (agg.get("order") or {}).get("mean_levenshtein_norm")
@@ -412,7 +410,7 @@ def _score(entry: dict) -> tuple:
 
 
 def _fmt(value, digits: int = 3, suffix: str = "") -> str:
-    """Numero per l'HTML, o «—» quando l'aggregato è assente (nessuna pagina)."""
+    """Number for the HTML, or "—" when the aggregate is missing (no page)."""
     if value is None:
         return "—"
     return f"{value:.{digits}f}{suffix}"
@@ -461,10 +459,10 @@ def run_benchmark(
     on_target=None,
     table_only: bool = False,
 ) -> dict:
-    """Esegue i candidati sulle stesse pagine gold e restituisce il report.
+    """Run the candidates on the same gold pages and return the report.
 
-    Non scrive nel DB: solo `eval/bench_<ts>/{report.json,report.html}`.
-    `on_progress(index, total, adapter_id)` viene chiamato prima di ogni modello.
+    Does not write to the DB: only `eval/bench_<ts>/{report.json,report.html}`.
+    `on_progress(index, total, adapter_id)` is called before every model.
     """
     if not targets:
         raise ValueError("serve almeno un modello da confrontare")
@@ -484,8 +482,8 @@ def run_benchmark(
         # The key reached the client; report.json is readable by every project member.
         (entry.get("target") or {}).pop("api_key", None)
         entries.append(entry)
-        # Un modello finito è un risultato: lo si dichiara subito (la tabella si
-        # popola man mano, senza aspettare la fine di tutti i candidati).
+        # A finished model is a result: it is declared at once (the table fills up as it goes,
+        # without waiting for all the candidates to end).
         if on_target is not None:
             on_target(entry)
     leaderboard = sorted(
@@ -513,10 +511,10 @@ def run_benchmark(
     return report
 
 
-# --- esecuzione in background -----------------------------------------------
-# Il benchmark dura minuti: farlo dentro la richiesta HTTP significava perdere lo
-# stato a ogni refresh della pagina. Gira quindi in un thread, con lo stato su
-# disco (`eval/bench_state.json`): un refresh lo ritrova, e il report resta.
+# --- background execution ----------------------------------------------------
+# The benchmark lasts minutes: doing it inside the HTTP request meant losing the state at every
+# page refresh. So it runs in a thread, with the state on disk (`eval/bench_state.json`): a
+# refresh finds it again, and the report stays.
 
 _ACTIVE: dict[int, dict] = {}
 _LOCK = threading.Lock()
@@ -565,7 +563,7 @@ def _kill_orphan_server(pid) -> None:
 
 
 def benchmark_status(project_id: int) -> dict:
-    """Stato del benchmark del progetto, persistito su disco."""
+    """State of the project's benchmark, persisted on disk."""
     path = _state_path(project_id)
     if not path.exists():
         return {"state": "idle"}
@@ -573,9 +571,9 @@ def benchmark_status(project_id: int) -> dict:
         state = json.loads(path.read_text(encoding="utf-8"))
     except (OSError, ValueError):
         return {"state": "idle"}
-    # Un riavvio del backend uccide il thread: uno stato «running» senza thread
-    # vivo è un'interruzione, non un lavoro in corso. Il server locale avviato
-    # dal benchmark resta orfano: lo si spegne qui (pid registrato nello stato).
+    # A backend restart kills the thread: a "running" state without a live thread is an
+    # interruption, not work in progress. The local server the benchmark started is orphaned: it
+    # is switched off here (pid recorded in the state).
     if state.get("state") == "running" and project_id not in _ACTIVE:
         _kill_orphan_server(state.get("serve_pid"))
         state["state"] = "error"
@@ -585,8 +583,8 @@ def benchmark_status(project_id: int) -> dict:
 
 
 def reconcile_benchmarks() -> None:
-    """All'avvio: un benchmark `running` non ha thread vivo (processo nuovo) e
-    il server locale che aveva avviato è orfano. Lo spegne e marca interrotto."""
+    """At startup: a `running` benchmark has no live thread (new process) and the local server
+    it had started is orphaned. Switch it off and mark it interrupted."""
     root = config.ROOT_DIR / "projects"
     if not root.is_dir():
         return
@@ -616,7 +614,7 @@ def start_benchmark(
     lang: str = "it",
     table_only: bool = False,
 ) -> dict:
-    """Avvia il benchmark in background. Idempotente: se gira già, lo dichiara."""
+    """Start the benchmark in the background. Idempotent: if it is already running, it says so."""
     if not targets:
         raise ValueError("serve almeno un modello da confrontare")
     with _LOCK:
@@ -659,7 +657,7 @@ def start_benchmark(
                     report_dir=report.get("bench_dir"), gold_pages=report.get("gold_pages"),
                     error=None,
                 )
-            except Exception as exc:  # noqa: BLE001 - l'errore va nello stato, non perso
+            except Exception as exc:  # noqa: BLE001 - the error goes into the state, it is not lost
                 _write_state(project_id, state="error", error=str(exc))
             finally:
                 _ACTIVE.pop(project_id, None)

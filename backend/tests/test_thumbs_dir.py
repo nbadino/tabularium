@@ -1,13 +1,12 @@
-"""L'import di un PDF su un data root pulito.
+"""Importing a PDF on a clean data root.
 
-Il primo utente che registra un PDF trova `thumbs/` inesistente: `scan.py`
-salva lì il PNG sorgente della pagina prima di confermarla, quindi l'import
-moriva con `FileNotFoundError` a metà transazione e la scansione registrava
-zero pagine senza spiegare perché.
+The first user to register a PDF finds `thumbs/` missing: `scan.py` saves the page's source PNG
+there before confirming it, so the import died with `FileNotFoundError` halfway through the
+transaction and the scan registered zero pages without explaining why.
 """
 from __future__ import annotations
 
-import conftest  # noqa: F401  (imposta TABULARIUM_ROOT prima dei moduli app)
+import conftest  # noqa: F401  (sets TABULARIUM_ROOT before the app's modules)
 
 import pytest
 from PIL import Image
@@ -17,7 +16,7 @@ from app.services import pages as pagesvc
 
 
 def test_ensure_dirs_creates_the_thumbs_directory(tmp_path, monkeypatch):
-    """`ensure_dirs` prepara tutte le cartelle su cui il codice scrive."""
+    """`ensure_dirs` prepares all the folders the code writes to."""
     monkeypatch.setattr(config, "ROOT_DIR", tmp_path)
     monkeypatch.setattr(config, "DATA_DIR", tmp_path / "projects")
     monkeypatch.setattr(config, "MODELS_DIR", tmp_path / "models")
@@ -28,10 +27,10 @@ def test_ensure_dirs_creates_the_thumbs_directory(tmp_path, monkeypatch):
 
 
 def test_pdf_source_png_is_writable_after_ensure_dirs(tmp_path, monkeypatch):
-    """Il percorso su cui `scan.py` salva il PNG deve essere scrivibile.
+    """The path where `scan.py` saves the PNG must be writable.
 
-    Non basta che la cartella esista in astratto: la prova è che il salvataggio
-    reale, con lo stesso helper usato dall'import, vada a buon fine.
+    It is not enough for the folder to exist in the abstract: the proof is that the real save,
+    with the same helper the import uses, succeeds.
     """
     monkeypatch.setattr(config, "ROOT_DIR", tmp_path)
     monkeypatch.setattr(config, "DATA_DIR", tmp_path / "projects")

@@ -42,14 +42,14 @@ def main():
         headers["Authorization"] = f"Bearer {args.api_key}"
 
     print("=" * 60)
-    print(">> [Tabularium] Verifica Connessione Cloud / Remote vLLM")
+    print(">> [Tabularium] Cloud / Remote vLLM connection check")
     print(f">> Target URL: {url}")
     if args.api_key:
         print(f">> API Key:    {'*' * (len(args.api_key) - 4) + args.api_key[-4:] if len(args.api_key) > 4 else '***'}")
     print("=" * 60)
 
     # 1. Ping /models
-    print("\n[1/2] Test disponibilità endpoint (/models)...")
+    print("\n[1/2] Testing endpoint availability (/models)...")
     start = time.perf_counter()
     try:
         resp = requests.get(f"{url}/models", headers=headers, timeout=args.timeout)
@@ -60,19 +60,19 @@ def main():
         if not models and "id" in data:
             models = [data["id"]]
         print(f"  ✓ Connessione riuscita! Latenza ping: {latency_ms:.1f} ms")
-        print(f"  ✓ Modelli disponibili sul server: {', '.join(models) if models else 'N/A'}")
+        print(f"  ✓ Models available on the server: {', '.join(models) if models else 'N/A'}")
     except Exception as exc:
-        print(f"  ✗ ERRORE: Impossibile raggiungere il server: {exc}", file=sys.stderr)
+        print(f"  ✗ ERROR: cannot reach the server: {exc}", file=sys.stderr)
         print("\nSuggerimenti:")
-        print("  - Se usi Vast.ai / RunPod con SSH Tunnel, assicurati che il tunnel sia attivo:")
+        print("  - If you use Vast.ai / RunPod with an SSH tunnel, make sure the tunnel is active:")
         print("      ./scripts/cloud/ssh_tunnel.sh <ssh_command>")
-        print("  - Se usi un IP pubblico diretto, verifica che la porta sia aperta nel firewall.")
-        print("  - Se il server richiede autenticazione, passa --api-key <token>.")
+        print("  - If you use a direct public IP, check that the port is open in the firewall.")
+        print("  - If the server requires authentication, pass --api-key <token>.")
         sys.exit(1)
 
     # 2. Sample Inference
     if args.sample:
-        print("\n[2/2] Esecuzione inferenza di test con ritaglio sintetico...")
+        print("\n[2/2] Running a test inference on a synthetic crop...")
         import base64
         import io
 
@@ -107,16 +107,16 @@ def main():
             tokens = usage.get("completion_tokens", 0)
             tps = (tokens / (inf_dur / 1000.0)) if inf_dur > 0 and tokens > 0 else 0
 
-            print(f"  ✓ Inferenza completata in {inf_dur:.1f} ms!")
+            print(f"  ✓ Inference completed in {inf_dur:.1f} ms!")
             if tokens:
                 print(f"  ✓ Token generati: {tokens} (~{tps:.1f} token/s)")
-            print(f"\n>> Testo estratto dal cloud:\n{content.strip()}")
+            print(f"\n>> Text extracted by the cloud server:\n{content.strip()}")
         except Exception as exc:
-            print(f"  ✗ Errore durante l'inferenza: {exc}", file=sys.stderr)
+            print(f"  ✗ Error during the inference: {exc}", file=sys.stderr)
             sys.exit(1)
 
     print("\n" + "=" * 60)
-    print(">> [SUCCESS] Il server Cloud è pronto e compatibile con Tabularium!")
+    print(">> [SUCCESS] The cloud server is ready and compatible with Tabularium!")
     print("=" * 60)
 
 

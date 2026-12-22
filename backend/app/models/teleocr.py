@@ -18,7 +18,7 @@ TELEOCR_LABELS: dict[str, str] = {
     "image": "Picture",
     "header": "Page-header",
     "footer": "Page-footer",
-    # Sul corpus la testata porta il numero del fascicolo.
+    # On the corpus the masthead carries the issue number.
     "page_number": "Issue-number",
     "page_footnote": "Footnote",
     "aside_text": "Text",
@@ -39,9 +39,9 @@ SPEC = ModelSpec(
         hf_repo="StarDoc-AI/TeleOCR",
         served_model_name="StarDoc-AI/TeleOCR",
         runtime="teleocr-native",
-        # Il runner ufficiale usa TeleOCRClient con backend vllm-async-engine;
-        # l'engine e il pipeline layout+OCR vivono nello stesso processo. La
-        # dipendenza upstream installa il modello vLLM e il logits processor.
+        # The official runner uses TeleOCRClient with the vllm-async-engine backend; the engine
+        # and the layout+OCR pipeline live in the same process. The upstream dependency installs
+        # the vLLM model and the logits processor.
         vllm_version="0.11.0",
         min_compute_capability=7.0,
         transformers_version="4.57.1",

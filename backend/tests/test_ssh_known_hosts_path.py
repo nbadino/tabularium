@@ -1,15 +1,14 @@
-"""Il percorso di `known_hosts` quando il data root contiene uno spazio.
+"""The path of `known_hosts` when the data root contains a space.
 
-ssh interpreta il valore di `UserKnownHostsFile` come una lista di file
-separati da spazi. Un data root come
-`~/Library/CloudStorage/OneDrive-.../University of X/...` (macOS) o
-`C:/Users/Nome Cognome/...` (Windows) veniva quindi spezzato in piu' nomi
-inesistenti, e ssh rifiutava la connessione con
+ssh interprets the value of `UserKnownHostsFile` as a list of files separated by spaces. A data
+root such as `~/Library/CloudStorage/OneDrive-.../University of X/...` (macOS) or
+`C:/Users/First Last/...` (Windows) was therefore broken into several non-existent names, and
+ssh refused the connection with
 
-    No ED25519 host key is known for [host]:porta
+    No ED25519 host key is known for [host]:port
     and you have requested strict checking.
 
-pur avendo il `known_hosts` giusto sul disco.
+though the right `known_hosts` was on the disk.
 """
 from __future__ import annotations
 
@@ -26,19 +25,19 @@ _ROOT_WITH_SPACES = Path("/Users/tizio/OneDrive-ateneo/University of X/Tabulariu
 
 
 def test_known_hosts_option_survives_a_path_with_spaces(monkeypatch):
-    """Il valore deve restare **un solo** file agli occhi di ssh."""
+    """The value must stay **a single** file in ssh's eyes."""
     monkeypatch.setattr(config, "SSH_KNOWN_HOSTS", _ROOT_WITH_SPACES)
     option = cloud_manager._known_hosts_option()
 
     assert option.startswith("UserKnownHostsFile=")
     value = option.split("=", 1)[1]
-    # ssh divide il valore come farebbe una shell: dopo la divisione deve
-    # restare un percorso solo, altrimenti cerca file che non esistono.
+    # ssh splits the value as a shell would: after the split a single path must remain,
+    # otherwise it looks for files that do not exist.
     assert shlex.split(value) == [str(_ROOT_WITH_SPACES)]
 
 
 def test_ssh_args_carry_the_quoted_known_hosts(monkeypatch):
-    """Gli argomenti reali della connessione portano il percorso intero."""
+    """The connection's real arguments carry the whole path."""
     monkeypatch.setattr(config, "SSH_KNOWN_HOSTS", _ROOT_WITH_SPACES)
     args = cloud_manager._ssh_base_args("ssh9.example.com", 37068, "root")
 

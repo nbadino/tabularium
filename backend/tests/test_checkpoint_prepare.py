@@ -1,4 +1,4 @@
-"""Preparazione del checkpoint: piano, comando remoto, storico delle run."""
+"""Checkpoint preparation: plan, remote command, history of the runs."""
 from __future__ import annotations
 
 import json
@@ -158,7 +158,7 @@ def test_local_prepare_job_registers_in_background(monkeypatch):
     assert status["job"]["model_id"] == "custom-test"
     meta = json.loads((run_dir / "run.json").read_text(encoding="utf-8"))
     assert meta["prepare_job"]["state"] == "finished"
-    assert "registrato" in (run_dir / "prepare.log").read_text(encoding="utf-8")
+    assert "registered" in (run_dir / "prepare.log").read_text(encoding="utf-8")
 
 
 class _FakeStream:

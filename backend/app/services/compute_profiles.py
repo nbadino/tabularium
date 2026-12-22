@@ -1,4 +1,4 @@
-"""Profili compute atomici per inferenza e training."""
+"""Atomic compute profiles for inference and training."""
 from __future__ import annotations
 
 import json
@@ -116,8 +116,8 @@ def activate(profile_id: int, actor: dict | None = None) -> dict:
         profilestore.deactivate_all(at=now, conn=conn)
         profilestore.mark_healthy(profile_id, at=now, conn=conn)
         profilestore.activate_only(profile_id, conn)
-        # Aggiorna la vista legacy in una stessa transazione, mantenendo i
-        # consumer esistenti mentre il frontend migra ai profili.
+        # Update the legacy view in the same transaction, keeping the existing consumers while
+        # the frontend migrates to profiles.
         for key, value in (
             ("inference_url", endpoint),
             ("inference_model", row["served_model_name"]),

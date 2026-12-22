@@ -1,19 +1,17 @@
-"""Ambiente vLLM gestito automaticamente da Tabularium.
+"""vLLM environment managed automatically by Tabularium.
 
-Il serving locale generico (`vllm serve ...`, v. `model_adapters.py`)
-richiede vLLM installato da qualche parte raggiungibile dal backend. Prima
-l'utente doveva creare un venv a mano ed esportare `TABULARIUM_SERVE_PYTHON`:
-ora, se non c'è un override esplicito e `vllm` non è già sul `PATH`,
-`serve_manager.start()` chiama `ensure_ready()` che crea da sé un venv
-dedicato sotto `TABULARIUM_ROOT/vllm-runtime` e ci installa quel che serve —
-nessun passaggio manuale, nessuna variabile d'ambiente da impostare.
+Generic local serving (`vllm serve ...`, see `model_adapters.py`) needs vLLM installed somewhere
+the backend can reach. Before, the user had to create a venv by hand and export
+`TABULARIUM_SERVE_PYTHON`: now, when there is no explicit override and `vllm` is not already on
+the `PATH`, `serve_manager.start()` calls `ensure_ready()`, which creates a dedicated venv under
+`TABULARIUM_ROOT/vllm-runtime` and installs what is needed — no manual step, no environment
+variable to set.
 
-Un solo venv condiviso da tutti gli adapter generici (non solo quello attivo
-al momento): evita di installare/reinstallare pacchetti ogni volta che si
-cambia modello. I pacchetti extra sono quelli richiesti dai `serve_command`
-verificati in `model_adapters.py` (MinerU2.5, MonkeyOCRv2) — un modello
-custom che richieda un pacchetto ulteriore lo passa via `extra_args`
-lato flag vLLM, non via dipendenze Python aggiuntive.
+One venv shared by all the generic adapters (not only the one active now): it avoids
+installing/reinstalling packages at every change of model. The extra packages are those required
+by the `serve_command`s verified in `model_adapters.py` (MinerU2.5, MonkeyOCRv2) — a custom
+model that needs one more package passes it through `extra_args` on the vLLM flags side, not
+through additional Python dependencies.
 """
 from __future__ import annotations
 
@@ -29,11 +27,11 @@ from .. import config
 PACKAGES = [
     "vllm",
     "huggingface_hub[hf_transfer]",
-    # MinerU2.5 (v. MinerU2_5Adapter.serve_command): NON l'extra `[vllm]`,
-    # la matrice di compatibilità pubblicata dichiara vLLM <0.22.0.
+    # MinerU2.5 (see MinerU2_5Adapter.serve_command): NOT the `[vllm]` extra, the published
+    # compatibility matrix declares vLLM <0.22.0.
     "mineru-vl-utils",
-    # `parsing/serve.py` del repo ufficiale MonkeyOCRv2: nessuna delle tre è
-    # una dipendenza di vLLM.
+    # `parsing/serve.py` of the official MonkeyOCRv2 repo: none of the three is a vLLM
+    # dependency.
     "timm",
     "gradio",
     "pypdfium2",
@@ -111,22 +109,21 @@ def install_state() -> dict:
 
 
 def ensure_ready() -> None:
-    """Crea il venv dedicato e installa vLLM (+ dipendenze extra) se manca.
+    """Create the dedicated venv and install vLLM (+ extra dependencies) when missing.
 
-    Bloccante: la primissima chiamata può richiedere qualche minuto (download
-    di vLLM e delle ruote CUDA); le volte successive è un controllo
-    istantaneo (`is_ready()` trova già l'eseguibile e ritorna subito).
+    Blocking: the very first call can take a few minutes (download of vLLM and the CUDA wheels);
+    later it is an instant check (`is_ready()` already finds the executable and returns at
+    once).
     """
     if is_ready():
         return
     target = _dir()
     target.mkdir(parents=True, exist_ok=True)
-    # `clear=True`: un tentativo precedente fallito può aver lasciato un venv
-    # incompleto senza `vllm` installato — ripartire da zero è più affidabile
-    # che provare a riparare in-place. Si crea **prima** di scrivere stato e
-    # log: `clear` cancella il contenuto della cartella, quindi i file scritti
-    # prima sparivano, e la UI leggeva «absent» con il log vuoto proprio
-    # durante l'installazione.
+    # `clear=True`: an earlier failed attempt may have left an incomplete venv without `vllm`
+    # installed — starting from scratch is more reliable than trying to repair in place. It is
+    # created **before** writing state and log: `clear` deletes the folder's contents, so the
+    # files written earlier disappeared, and the UI read "absent" with an empty log exactly
+    # during the installation.
     try:
         venv.EnvBuilder(with_pip=True, clear=True).create(str(target))
     except Exception as exc:  # noqa: BLE001

@@ -1,9 +1,8 @@
-"""Impostazioni dell'istanza (self-hosted).
+"""Settings of the instance (self-hosted).
 
-Salvate come JSON nella tabella `meta` (chiave `app_settings`), con default
-derivati dall'ambiente al primo avvio. L'admin le cambia dalla pagina
-Impostazioni; la UI usa `GET /api/settings` (pubblico per il gating) e
-`PUT /api/settings` (solo admin).
+Saved as JSON in the `meta` table (key `app_settings`), with defaults derived from the
+environment on the first start. The admin changes them from the Settings page; the UI uses `GET
+/api/settings` (public, for the gating) and `PUT /api/settings` (admin only).
 """
 from __future__ import annotations
 
@@ -17,7 +16,7 @@ from . import vault
 _SETTINGS_KEY = "app_settings"
 _DOMAIN = re.compile(r"^[a-z0-9]([a-z0-9.-]*[a-z0-9])?$")
 
-# Default derivati dall'ambiente: l'istanza nasce coerente con le env var.
+# Defaults derived from the environment: the instance is born consistent with the env vars.
 def _defaults() -> dict:
     return {
         "instance_name": config.APP_NAME,
@@ -47,7 +46,7 @@ def get_app_settings() -> dict:
 
 
 def save_app_settings(updates: dict) -> dict:
-    """Applica solo le chiavi note; restituisce lo stato aggiornato."""
+    """Apply only the known keys; return the updated state."""
     settings = get_app_settings()
     known = {
         "instance_name",

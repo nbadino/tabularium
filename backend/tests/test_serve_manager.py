@@ -1,9 +1,8 @@
-"""Test per il serving locale pluggable (Fase 2 multi-modello).
+"""Tests for the pluggable local serving (multi-model phase 2).
 
-Il sottoprocesso vero (`vllm serve`, `scripts/serve_model.sh`) non gira in
-CI: sostituiamo `subprocess.Popen` con un finto processo di lunga vita
-(`sleep`), così `serve_manager` viene esercitato per intero (avvio, stato,
-stop-before-start, arresto) senza dipendere da pesi scaricati o GPU.
+The real subprocess (`vllm serve`, `scripts/serve_model.sh`) does not run in CI: we replace
+`subprocess.Popen` with a fake long-lived process (`sleep`), so `serve_manager` is exercised in
+full (start, state, stop-before-start, stop) without depending on downloaded weights or a GPU.
 """
 from __future__ import annotations
 
@@ -50,17 +49,16 @@ def _join_start_threads(monkeypatch):
 
 @pytest.fixture(autouse=True)
 def _cuda_path():
-    """Fissa il percorso locale a vLLM.
+    """Pin the local path to vLLM.
 
-    La scelta del runtime dipende dalla macchina (vLLM dove c'è CUDA, MLX su
-    Apple Silicon): un test che descrive il percorso vLLM non deve cambiare
-    significato a seconda di dove gira la suite. Il percorso Apple ha i suoi
-    test dedicati, che la scelta la verificano invece di subirla.
+    The choice of the runtime depends on the machine (vLLM where there is CUDA, MLX on Apple
+    Silicon): a test that describes the vLLM path must not change meaning depending on where the
+    suite runs. The Apple path has its own dedicated tests, which verify the choice instead of
+    undergoing it.
 
-    La patch è applicata a mano invece che via `monkeypatch`: quella fixture
-    condivisa cambierebbe l'ordine di smontaggio rispetto a
-    `_stop_any_active_server`, che al teardown deve già avere `subprocess`
-    ripristinato.
+    The patch is applied by hand instead of through `monkeypatch`: that shared fixture would
+    change the teardown order with respect to `_stop_any_active_server`, which at teardown must
+    already have `subprocess` restored.
     """
     real = serve_manager.hardware.pick_serve_runtime
     serve_manager.hardware.pick_serve_runtime = (
@@ -71,7 +69,7 @@ def _cuda_path():
 
 
 def _wait_for(poll, done, timeout: float = 10.0) -> dict:
-    """Attende che lo stato soddisfi `done` (chiave vera, o predicato)."""
+    """Wait until the state satisfies `done` (true key, or predicate)."""
     check = done if callable(done) else (lambda s: bool(s.get(done)))
     deadline = time.time() + timeout
     state: dict = {}
@@ -84,11 +82,11 @@ def _wait_for(poll, done, timeout: float = 10.0) -> dict:
 
 
 def _fake_serve_argv(adapter_id: str) -> list[str]:
-    """Comando lungo che si attribuisce a noi come farebbe un serve reale.
+    """A long command attributed to us as a real serve would be.
 
-    `stop()` riconosce i propri processi dalla riga di comando
-    (`_is_our_serving_process`), e ogni `serve_command` reale contiene il path
-    del modello: un `sleep` nudo non è un server nostro e non va terminato.
+    `stop()` recognises its own processes from the command line (`_is_our_serving_process`), and
+    every real `serve_command` contains the model's path: a bare `sleep` is not a server of ours
+    and must not be terminated.
     """
     return [
         sys.executable,
@@ -99,7 +97,7 @@ def _fake_serve_argv(adapter_id: str) -> list[str]:
 
 
 def _fake_installed(adapter_id: str) -> None:
-    """Crea i marker minimi che `model_registry.is_installed` richiede."""
+    """Create the minimal markers `model_registry.is_installed` requires."""
     d = model_registry.models_dir(adapter_id)
     d.mkdir(parents=True, exist_ok=True)
     (d / "config.json").write_text("{}", encoding="utf-8")
@@ -112,10 +110,9 @@ def test_start_refuses_uninstalled_model():
 
 
 def test_start_refuses_adapter_without_serve_command(monkeypatch):
-    # Tutti gli 8 adapter predefiniti hanno ormai un `serve_command` (locale
-    # via vLLM/Docker): il caso "nessun comando di serving" resta comunque un
-    # ramo reale di `serve_manager.start` (es. un adapter futuro di sola
-    # ricetta) e va coperto forzandolo via monkeypatch.
+    # All 8 default adapters now have a `serve_command` (local through vLLM/Docker): the "no
+    # serving command" case is still a real branch of `serve_manager.start` (e.g. a future
+    # recipe-only adapter) and must be covered by forcing it through monkeypatch.
     _fake_installed("glm-ocr")
     monkeypatch.setattr(
         "app.services.model_adapters.GlmOcrAdapter.serve_command",
@@ -166,9 +163,8 @@ def test_start_stops_previous_server_first(monkeypatch):
     second = serve_manager.start("dots-ocr", port=18889)
 
     assert second.adapter_id == "dots-ocr"
-    # Controlla direttamente lo stato di uscita del processo raccolto da
-    # Popen: il controllo sul PID con kill(0) è soggetto a riuso del PID e
-    # varia fra Linux e macOS.
+    # Check directly the exit state of the process collected by Popen: checking the PID with
+    # kill(0) is subject to PID reuse and varies between Linux and macOS.
     assert first_proc.poll() is not None
 
 
@@ -182,8 +178,8 @@ def test_status_and_stop_recover_persisted_server(monkeypatch):
 
     started = serve_manager.start("mineru2.5", port=18887)
     assert started.running is True
-    # Simula il processo Python del backend che viene riavviato: il server
-    # resta vivo e viene ritrovato dalla riga persistita in jobs.
+    # Simulate the backend's Python process being restarted: the server stays alive and is found
+    # again from the row persisted in jobs.
     serve_manager._ACTIVE_PROC = None
     serve_manager._ACTIVE_INFO = {}
     recovered = serve_manager.get_status()
@@ -224,9 +220,9 @@ def test_start_endpoint_activates_inference_config(monkeypatch):
     )
 
     with TestClient(app) as client:
-        # L'avvio è asincrono (202): la preparazione dell'ambiente può durare
-        # minuti e non sta dentro una richiesta HTTP. La rotta risponde subito
-        # «preso in carico», e lo stato racconta il resto.
+        # The start is asynchronous (202): preparing the environment can last minutes and does
+        # not fit inside an HTTP request. The route answers "taken on" at once, and the state
+        # tells the rest.
         res = client.post("/api/models/mineru2.5/serve/start", json={"port": 18890})
         assert res.status_code == 202
         data = res.json()
@@ -242,8 +238,8 @@ def test_start_endpoint_activates_inference_config(monkeypatch):
 
         status = _wait_for(lambda: client.get("/api/models/serve/status").json(), "running")
         assert status["running"] is True
-        # Processo vivo non vuol dire endpoint che risponde: finché la porta
-        # tace, la fase resta «loading» e la UI non promette un server pronto.
+        # A live process does not mean an endpoint that answers: as long as the port is silent,
+        # the phase stays "loading" and the UI does not promise a ready server.
         assert status["phase"] == "loading"
         assert status["ready"] is False
 
@@ -253,7 +249,7 @@ def test_start_endpoint_activates_inference_config(monkeypatch):
 
 
 def test_start_reports_failure_through_status(monkeypatch):
-    """Un avvio fallito deve arrivare a chi guarda: la POST è già tornata."""
+    """A failed start must reach whoever is watching: the POST has already returned."""
     _fake_installed("mineru2.5")
     monkeypatch.setattr(
         "app.services.model_adapters.MinerU2_5Adapter.serve_command",
@@ -271,15 +267,15 @@ def test_start_reports_failure_through_status(monkeypatch):
         assert status["running"] is False
         assert status["error"]
 
-        # Il tentativo fallito non blocca il successivo.
+        # The failed attempt does not block the next one.
         again = client.post("/api/models/mineru2.5/serve/start", json={"port": 18895})
         assert again.status_code == 202
 
 
 def test_generic_vllm_adapter_auto_provisions_runtime_when_missing(monkeypatch):
-    # Nessun passaggio manuale: se vLLM non è sul PATH e non c'è un override
-    # esplicito, `start()` deve preparare da sé l'ambiente condiviso prima
-    # di lanciare il sottoprocesso — mai chiedere all'utente di installarlo.
+    # No manual step: when vLLM is not on the PATH and there is no explicit override, `start()`
+    # must prepare the shared environment by itself before launching the subprocess — never ask
+    # the user to install it.
     _fake_installed("mineru2.5")
     monkeypatch.setattr(
         "app.services.model_adapters.MinerU2_5Adapter.serve_command",
@@ -385,13 +381,13 @@ def test_monkeyocrv2_auto_prepares_repo_and_runtime_when_unset(monkeypatch):
     )
     assert launch_env["TABULARIUM_TRAIN_REPO"] == "/fake/vendor/MonkeyOCRv2"
     assert launch_env["TABULARIUM_TRAIN_PYTHON"] == "/fake/vllm-runtime/bin/python"
-    # DFlash ufficiale: il draft arriva a `scripts/serve_model.sh` via env, che
-    # lo gira a `serve.py -d` (README §vLLM Serving).
+    # Official DFlash: the draft reaches `scripts/serve_model.sh` through env, which passes it
+    # on to `serve.py -d` (README §vLLM Serving).
     assert launch_env["TABULARIUM_MONKEY_DFLASH_DRAFT"] == "/fake/models/draft"
 
 
 def test_monkeyocrv2_respects_existing_manual_overrides(monkeypatch):
-    # Chi ha già un checkout/ambiente proprio non deve vederselo sostituire.
+    # Whoever already has a checkout/environment of their own must not see it replaced.
     _fake_installed("monkeyocrv2-parsing")
     monkeypatch.setattr("app.services.serve_manager.config.TRAIN_REPO", "/my/own/MonkeyOCRv2")
     monkeypatch.setattr("app.services.serve_manager.config.TRAIN_PYTHON", "/my/own/env/bin/python")
@@ -420,13 +416,15 @@ def test_monkeyocrv2_respects_existing_manual_overrides(monkeypatch):
 
     serve_manager.start("monkeyocrv2-parsing", port=18894)
 
-    # Il draft DFlash è indipendente dagli override manuali di repo/ambiente:
-    # chi porta il proprio checkout vuole comunque l'accelerazione ufficiale.
+    # The DFlash draft is independent of the manual repo/environment overrides: whoever brings
+    # their own checkout still wants the official acceleration.
     assert calls == ["draft"]
 
 
 def test_monkeyocrv2_serves_without_dflash_when_draft_unavailable(monkeypatch):
-    """Il draft è un'accelerazione, non un requisito: se manca si serve uguale."""
+    """The draft is an acceleration, not a requirement: when it is missing the model is served
+    all the same.
+    """
     _fake_installed("monkeyocrv2-parsing")
     monkeypatch.setattr("app.services.serve_manager.config.TRAIN_REPO", "/my/own/MonkeyOCRv2")
     monkeypatch.setattr("app.services.serve_manager.config.TRAIN_PYTHON", "/my/own/env/bin/python")
@@ -484,10 +482,10 @@ def test_monkeyocrv2_skips_draft_when_dflash_disabled(monkeypatch):
 
 
 def test_start_async_retries_without_dflash_when_the_draft_does_not_fit(monkeypatch):
-    """Il draft entra nel budget di `--gpu-memory-utilization`: su una GPU
-    stretta lascia alla cache KV meno di quanto serve per `--max-model-len` e
-    vLLM esce durante il dimensionamento, decine di secondi dopo il lancio.
-    DFlash è un'accelerazione: meglio ripartire senza che restare senza modello.
+    """The draft enters the `--gpu-memory-utilization` budget: on a tight GPU it leaves the KV
+    cache less than `--max-model-len` needs and vLLM exits during the sizing, tens of seconds
+    after the launch. DFlash is an acceleration: better to restart without it than to be left
+    without a model.
     """
     import threading
 
@@ -505,7 +503,7 @@ def test_start_async_retries_without_dflash_when_the_draft_does_not_fit(monkeypa
 
     monkeypatch.setattr(serve_manager, "start", fake_start)
     monkeypatch.setattr(serve_manager, "is_installed", lambda adapter_id: True)
-    # Primo tentativo: morto prima di servire. Secondo: nessun draft, niente watch.
+    # First attempt: dead before serving. Second: no draft, no watch.
     monkeypatch.setattr(serve_manager, "_died_before_serving", lambda port, **kw: True)
     marked: list[str] = []
     monkeypatch.setattr(
@@ -515,8 +513,8 @@ def test_start_async_retries_without_dflash_when_the_draft_does_not_fit(monkeypa
     serve_manager.start_async("monkeyocrv2-parsing", port=18897)
     assert done.wait(timeout=5.0), attempts
     assert attempts == [None, False]
-    # Il fallimento va ricordato: il prossimo avvio non deve ripagare i ~90 s
-    # del tentativo con DFlash.
+    # The failure must be remembered: the next start must not pay again for the ~90 s of the
+    # attempt with DFlash.
     assert len(marked) == 1 and "VRAM" in marked[0]
 
 
@@ -540,10 +538,10 @@ def test_start_async_leaves_a_working_dflash_server_alone(monkeypatch):
 
 
 def test_cpu_offload_is_computed_only_when_the_checkpoint_does_not_fit(monkeypatch):
-    """`--cpu-offload-gb` è la differenza fra «non parte» e «parte più lento»:
-    va aggiunto solo quando serve, così i modelli che entrano non pagano banda
-    PCIe per niente. Misurato su una GPU da 8 GB: DeepSeek-OCR-2 (pesi 6.33 GiB)
-    senza offload dà cache KV -1.03 GiB; MonkeyOCRv2 (1.92 GiB) entra comodo.
+    """`--cpu-offload-gb` is the difference between "does not start" and "starts more slowly":
+    it must be added only when needed, so the models that fit do not pay PCIe bandwidth for
+    nothing. Measured on an 8 GB GPU: DeepSeek-OCR-2 (weights 6.33 GiB) without offload gives
+    a KV cache of -1.03 GiB; MonkeyOCRv2 (1.92 GiB) fits comfortably.
     """
     monkeypatch.setattr(
         "app.services.trainer_metrics.gpu_snapshot",
@@ -554,8 +552,8 @@ def test_cpu_offload_is_computed_only_when_the_checkpoint_does_not_fit(monkeypat
     assert serve_manager.cpu_offload_gib(int(6.32 * gib)) > 0
     assert serve_manager.cpu_offload_gib(int(1.92 * gib)) == 0
     assert serve_manager.cpu_offload_gib(None) == 0
-    # La memoria occupata adesso non conta: `start()` ferma il server
-    # precedente prima di lanciare il nuovo.
+    # The memory occupied now does not count: `start()` stops the previous server before
+    # launching the new one.
     monkeypatch.setattr(
         "app.services.trainer_metrics.gpu_snapshot",
         lambda: [{"memory_total": 8188, "memory_used": 0}],
@@ -564,8 +562,8 @@ def test_cpu_offload_is_computed_only_when_the_checkpoint_does_not_fit(monkeypat
 
 
 def test_cpu_offload_never_exceeds_the_weights_themselves(monkeypatch):
-    """Oltre i pesi non c'è niente da spostare: se non basta, il modello non è
-    per questa macchina e l'avviso VRAM del registro lo dice già."""
+    """Beyond the weights there is nothing to move: when that is not enough, the model is not
+    for this machine and the registry's VRAM warning already says so."""
     monkeypatch.setattr(
         "app.services.trainer_metrics.gpu_snapshot",
         lambda: [{"memory_total": 4096, "memory_used": 0}],
@@ -580,8 +578,8 @@ def test_no_gpu_detected_means_no_offload_guess(monkeypatch):
 
 
 def test_docker_backed_adapter_pulls_its_image_as_a_declared_phase(monkeypatch):
-    """L'immagine vLLM dedicata pesa una decina di GB: senza una fase propria,
-    `docker run` la scarica in silenzio e l'avvio sembra bloccato."""
+    """The dedicated vLLM image weighs about ten GB: without a phase of its own, `docker run`
+    downloads it in silence and the start looks stuck."""
     _fake_installed("unlimited-ocr")
     monkeypatch.setattr(serve_manager, "docker_gpu_blocker", lambda: None)
     pulled: list[str] = []
@@ -637,9 +635,9 @@ def test_an_already_present_image_is_not_pulled_again(monkeypatch):
 
 
 def test_docker_adapter_refuses_with_an_actionable_message_without_the_nvidia_toolkit(monkeypatch):
-    """`docker run --gpus all` esce con codice 125 e «could not select device
-    driver»: illeggibile. Il prerequisito è di sistema e non possiamo
-    installarlo noi, ma possiamo dirlo prima di spendere l'avvio."""
+    """`docker run --gpus all` exits with code 125 and "could not select device driver":
+    unreadable. The prerequisite is of the system and we cannot install it ourselves, but we can
+    say so before spending the start."""
     _fake_installed("unlimited-ocr")
     monkeypatch.setattr(
         "app.services.serve_manager.shutil.which",
@@ -651,7 +649,7 @@ def test_docker_adapter_refuses_with_an_actionable_message_without_the_nvidia_to
 
     message = str(exc.value)
     assert "nvidia-container-toolkit" in message
-    assert "Cloud" in message  # l'alternativa praticabile, non solo il problema
+    assert "Cloud" in message  # the practicable alternative, not only the problem
 
 
 def test_docker_adapter_refuses_when_docker_itself_is_absent(monkeypatch):
@@ -671,14 +669,14 @@ def test_prerequisites_are_declared_in_the_registry_before_the_click(monkeypatch
     )
     items = {m["adapter_id"]: m for m in model_registry.list_models()}
     assert items["unlimited-ocr"]["local_serve_blocker"] == "nvidia_container_toolkit_missing"
-    # Gli adapter che non passano da Docker non ereditano il blocco.
+    # The adapters that do not go through Docker do not inherit the block.
     assert items["monkeyocrv2-parsing"]["local_serve_blocker"] is None
 
 
 def test_a_leftover_server_of_ours_is_reclaimed_without_asking(monkeypatch):
-    """Un nostro server rimasto orfano non è un problema dell'utente: il
-    registro dei job ne ha perso le tracce, ma è pur sempre lo stop-before-start
-    che deve occuparsene. Si termina e si prosegue."""
+    """A server of ours left orphan is not the user's problem: the job registry has lost track
+    of it, but it is still up to stop-before-start to deal with it. It is terminated and we
+    go on."""
     _fake_installed("monkeyocrv2-parsing")
     monkeypatch.setattr("app.services.serve_manager.config.TRAIN_REPO", "/my/own/MonkeyOCRv2")
     monkeypatch.setattr("app.services.serve_manager.config.TRAIN_PYTHON", "/my/own/env/bin/python")
@@ -711,8 +709,8 @@ def test_a_leftover_server_of_ours_is_reclaimed_without_asking(monkeypatch):
 
 
 def test_a_foreign_process_on_the_port_is_never_killed(monkeypatch):
-    """Un Jupyter o un server dell'utente sulla stessa porta non si tocca: qui
-    sì che serve dirlo invece di agire."""
+    """A Jupyter or a server of the user's on the same port is not touched: here one does have
+    to say so instead of acting."""
     _fake_installed("monkeyocrv2-parsing")
     monkeypatch.setattr("app.services.serve_manager.config.TRAIN_REPO", "/my/own/MonkeyOCRv2")
     monkeypatch.setattr("app.services.serve_manager.config.TRAIN_PYTHON", "/my/own/env/bin/python")
@@ -764,8 +762,8 @@ def test_a_free_port_does_not_block_the_start(monkeypatch):
 
 
 def test_stop_waits_for_the_process_to_actually_exit(monkeypatch):
-    """Tornare al SIGTERM invece che alla morte del processo faceva partire il
-    modello nuovo su una porta ancora aperta: `Address already in use`."""
+    """Returning at the SIGTERM instead of at the process's death made the new model start on a
+    port still open: `Address already in use`."""
     alive = {"value": True}
     signals: list[int] = []
 
@@ -786,13 +784,13 @@ def test_stop_waits_for_the_process_to_actually_exit(monkeypatch):
 
 
 def test_stop_escalates_to_sigkill_when_sigterm_is_ignored(monkeypatch):
-    """Un solo modello per volta è un vincolo di VRAM, non una preferenza."""
+    """One model at a time is a VRAM constraint, not a preference."""
     monkeypatch.setattr(serve_manager, "_pid_alive", lambda pid: True)
     signals: list[int] = []
 
     def fake_kill(pid, sig):
         if sig == 0:
-            return  # sempre vivo
+            return  # always alive
         signals.append(sig)
 
     monkeypatch.setattr(serve_manager.os, "kill", fake_kill)
@@ -804,9 +802,8 @@ def test_stop_escalates_to_sigkill_when_sigterm_is_ignored(monkeypatch):
 
 
 def test_stop_never_signals_a_process_it_cannot_attribute(monkeypatch):
-    """I numeri di PID vengono riciclati: una riga in `jobs` scritta prima di un
-    riavvio della macchina può puntare oggi a un processo qualunque
-    dell'utente. Il job si marca fermo, il processo non si tocca."""
+    """PID numbers are recycled: a row in `jobs` written before the machine restarted can point
+    today to any process of the user. The job is marked stopped, the process is not touched."""
     import subprocess as sp
 
     stranger = sp.Popen([sys.executable, "-c", "import time; time.sleep(30)"])
@@ -822,17 +819,16 @@ def test_stop_never_signals_a_process_it_cannot_attribute(monkeypatch):
 
         serve_manager.stop()
 
-        assert stranger.poll() is None, "un processo non attribuibile è stato terminato"
+        assert stranger.poll() is None, "a process that is not ours was terminated"
     finally:
         stranger.kill()
         stranger.wait(timeout=5)
 
 
 def test_apple_silicon_serves_through_mlx_and_does_not_need_the_registry_download(monkeypatch):
-    """Su Apple Silicon il percorso locale è MLX: i pesi li scarica `mlx-vlm`
-    dalla cache Hugging Face, quindi servire un modello non richiede il
-    download nel registro. Bloccare l'avvio con «scaricalo prima» renderebbe
-    inutilizzabile l'unico percorso locale che esiste su un Mac."""
+    """On Apple Silicon the local path is MLX: `mlx-vlm` downloads the weights from the Hugging
+    Face cache, so serving a model does not require the download in the registry. Blocking the
+    start with "download it first" would make the only local path that exists on a Mac unusable."""
     from app.services import mlx_runtime
 
     monkeypatch.setattr(
@@ -865,7 +861,7 @@ def test_apple_silicon_serves_through_mlx_and_does_not_need_the_registry_downloa
     serve_manager.start("paddleocr-vl", port=18907)
 
     argv = captured["argv"]
-    assert ensured == [True], "l'ambiente MLX va preparato, non dato per pronto"
+    assert ensured == [True], "the MLX environment must be prepared, not assumed ready"
     assert argv[1:] == [
         "-m",
         "mlx_vlm.server",
@@ -879,11 +875,10 @@ def test_apple_silicon_serves_through_mlx_and_does_not_need_the_registry_downloa
 
 
 def test_apple_silicon_serves_unlimited_ocr_through_the_dedicated_server(monkeypatch):
-    """Il server MLX standard non inietta l'immagine per l'architettura
-    `unlimited_ocr` (misurato: `prompt_tokens` resta pari al solo testo).
-    Unlimited-OCR usa quindi un server dedicato, che espone la stessa
-    interfaccia OpenAI ma si regge sull'API `mlx_vlm.generate`; il default è la
-    variante bf16."""
+    """The standard MLX server does not inject the image for the `unlimited_ocr` architecture
+    (measured: `prompt_tokens` stays equal to the text alone). So Unlimited-OCR uses a dedicated
+    server, which exposes the same OpenAI interface but rests on the `mlx_vlm.generate` API; the
+    default is the bf16 variant."""
     from app.services import mlx_runtime
 
     monkeypatch.setattr(
@@ -893,7 +888,7 @@ def test_apple_silicon_serves_unlimited_ocr_through_the_dedicated_server(monkeyp
     )
     monkeypatch.setattr(mlx_runtime, "ensure_ready", lambda: None)
     monkeypatch.setattr(mlx_runtime, "python_bin", lambda: Path("/tmp/mlx-python"))
-    # La variante dipende dalla memoria: su un Mac da 24 GB entra il bf16.
+    # The variant depends on the memory: bf16 fits on a 24 GB Mac.
     monkeypatch.setattr(
         serve_manager.hardware,
         "summary",
@@ -927,15 +922,15 @@ def test_apple_silicon_serves_unlimited_ocr_through_the_dedicated_server(monkeyp
     argv = captured["argv"]
     assert argv[1].endswith("unlimited_ocr_mlx_server.py"), argv
     assert argv[argv.index("--model") + 1] == "mlx-community/Unlimited-OCR-bf16"
-    # Su un Mac grande la cache di MLX resta com'è.
+    # On a large Mac the MLX cache stays as it is.
     assert "--cache-limit-gb" not in argv
     assert argv[argv.index("--port") + 1] == "18908"
 
 
 def test_serve_start_names_the_mlx_variant_the_server_loads(monkeypatch):
-    """Il nome chiesto al server deve essere la variante che il server carica:
-    senza scelta salvata, su un Mac da 8 GB è l'8-bit, non il bf16 di default
-    (altrimenti ogni richiesta è un 404)."""
+    """The name asked of the server must be the variant the server loads: without a saved
+    choice, on an 8 GB Mac it is the 8-bit one, not the default bf16 (otherwise every request
+    is a 404)."""
     from app.services import hardware, inference as infmod
 
     small_mac = {
@@ -958,8 +953,8 @@ def test_serve_start_names_the_mlx_variant_the_server_loads(monkeypatch):
 
 
 def test_small_mac_serves_unlimited_ocr_without_the_mlx_buffer_cache(monkeypatch):
-    """Su 8 GB la cache dei buffer di MLX porta il GPU in timeout: il server
-    dedicato parte con la cache spenta, e con la variante 8-bit."""
+    """On 8 GB MLX's buffer cache takes the GPU into a timeout: the dedicated server starts with
+    the cache off, and with the 8-bit variant."""
     from app.services import mlx_runtime
 
     monkeypatch.setattr(

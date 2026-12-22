@@ -1,15 +1,14 @@
-"""Preparazione del checkpoint dopo una run: merge e registrazione, senza bloccare l'HTTP.
+"""Preparing the checkpoint after a run: merge and registration, without blocking HTTP.
 
-Il merge LoRA è il comando ufficiale del toolchain e ha bisogno di quell'ambiente
-e del modello base. Se la run ha girato su una GPU remota, quei due pezzi sono
-*là*: eseguire il merge sulla macchina del dashboard (spesso un portatile senza
-`swift`) è il modo più facile per rendere inutilizzabile una run riuscita. Qui
-il merge gira sull'host remoto, il modello unito viene scaricato nella run e
-solo allora registrato. In locale, dove non c'è un host remoto, si usa lo
-stesso comando in un thread (non nella richiesta HTTP) e la UI mostra il log.
+The LoRA merge is the toolchain's official command and needs that environment and the base
+model. If the run was on a remote GPU, those two pieces are *there*: running the merge on the
+dashboard's machine (often a laptop without `swift`) is the easiest way to make a successful run
+unusable. Here the merge runs on the remote host, the merged model is downloaded into the run
+and only then registered. Locally, where there is no remote host, the same command is used in a
+thread (not in the HTTP request) and the UI shows the log.
 
-Lo stato vive in `run.json` (`prepare_job`), così un riavvio del backend non
-perde l'informazione; il log in `prepare.log` è ciò che la UI mostra.
+The state lives in `run.json` (`prepare_job`), so a backend restart does not lose the
+information; the log in `prepare.log` is what the UI shows.
 """
 from __future__ import annotations
 
@@ -104,7 +103,7 @@ def is_running(project_id: int, run_id: str) -> bool:
 
 
 def prepare_plan(project_id: int, run_id: str) -> dict:
-    """Cosa serve per rendere servibile il checkpoint, senza toccare nulla."""
+    """What is needed to make the checkpoint servable, without touching anything."""
     return _plan_for(project_id, run_id)
 
 
@@ -134,7 +133,7 @@ def _job_status(project_id: int, run_id: str) -> dict:
 
 
 def start_prepare(project_id: int, run_id: str) -> dict:
-    """Avvia (o riprende a mostrare) la preparazione del checkpoint."""
+    """Start (or resume showing) the preparation of the checkpoint."""
     plan = _plan_for(project_id, run_id)
     if not plan["ready"]:
         raise ValueError("; ".join(plan["blockers"]) or "preparazione non possibile")
@@ -146,7 +145,7 @@ def start_prepare(project_id: int, run_id: str) -> dict:
             return _job_status(project_id, run_id)
         log = run_dir / "prepare.log"
         log.write_text(
-            f">> preparazione {run_id} · modalità {plan['mode']} · {_now()}\n",
+            f">> preparing {run_id} · mode {plan['mode']} · {_now()}\n",
             encoding="utf-8",
         )
         job = {
@@ -212,7 +211,7 @@ def _download_with_progress(
     job: dict,
     log_file: Path,
 ) -> None:
-    """Scarica mostrando byte/percentuale/velocità, non solo una riga di log."""
+    """Download showing bytes/percentage/speed, not just one log line."""
     total = _remote_tree_bytes(executor, remote)
     job["progress"] = {
         "phase": "download", "done": _tree_bytes(local), "total": total,
@@ -266,7 +265,7 @@ def _run_job(project_id: int, run_id: str, plan: dict, run_dir: Path) -> None:
                     raise
                 _append(
                     run_dir,
-                    f"!! merge remoto non riuscito ({exc}); provo il merge locale",
+                    f"!! remote merge failed ({exc}); trying the local merge",
                 )
                 gold = meta.get("gold_eval") or {}
                 if (meta.get("config") or {}).get("gold_eval", {}).get("enabled") and gold.get("state") != "finished":
@@ -280,9 +279,9 @@ def _run_job(project_id: int, run_id: str, plan: dict, run_dir: Path) -> None:
             _set_phase(run_dir, meta, job, "merge" if plan["needs_merge"] else "register")
             _append(
                 run_dir,
-                ">> merge locale: il comando del toolchain gira su questa macchina"
+                ">> local merge: the toolchain command runs on this machine"
                 if plan["needs_merge"]
-                else ">> checkpoint già unito: registrazione",
+                else ">> checkpoint already merged: registering it",
             )
             model = custom_models.register_training_checkpoint(
                 project_id, run_id, log_file=run_dir / "prepare.log",
@@ -297,9 +296,9 @@ def _run_job(project_id: int, run_id: str, plan: dict, run_dir: Path) -> None:
         job["error"] = None
         meta["checkpoint"] = trainer.checkpoint_info(run_dir)
         # Log first: a reader that sees "finished" must also find the final line.
-        _append(run_dir, f">> registrato: {model.get('display_name')} ({model.get('id')})")
+        _append(run_dir, f">> registered: {model.get('display_name')} ({model.get('id')})")
         _save(run_dir, meta, job)
-    except Exception as exc:  # noqa: BLE001 - il job deve raccontare l'errore, non sparire
+    except Exception as exc:  # noqa: BLE001 - the job must report the error, not disappear
         job["state"] = "failed"
         job["ended_at"] = _now()
         job["error"] = str(exc)
@@ -308,7 +307,7 @@ def _run_job(project_id: int, run_id: str, plan: dict, run_dir: Path) -> None:
 
 
 def _merge_script(plan: dict, cfg: dict, remote_run: str) -> tuple[str, str, str]:
-    """Comando remoto di merge e percorso dell'output (relativo alla run)."""
+    """Remote merge command and path of the output (relative to the run)."""
     checkpoint_rel = str(plan["checkpoint"]["relative_path"])
     kind = str(plan["toolchain"])
     output_rel = f"checkpoints/{plan['checkpoint']['name']}-merged"
@@ -426,7 +425,7 @@ def _prepare_remote(
     job["progress"] = {"phase": "merge", "done": 0, "total": 0, "percent": None, "bytes_per_s": 0}
     _save(run_dir, meta, job)
     script, actual_rel, _output_rel = _merge_script(plan, cfg, remote_run)
-    _append(run_dir, f">> merge remoto su {executor.host} ({plan['toolchain']})")
+    _append(run_dir, f">> remote merge on {executor.host} ({plan['toolchain']})")
     process = executor.stream(script, run_dir / "prepare.log")
     code = process.wait()
     if code != 0:
@@ -482,7 +481,7 @@ def _prepare_remote(
         shutil.rmtree(local_merged, ignore_errors=True)
     if not custom_models._has_weights(local_merged):  # noqa: SLF001
         _set_phase(run_dir, meta, job, "download")
-        _append(run_dir, f">> scarico il modello unito in {local_merged}")
+        _append(run_dir, f">> downloading the merged model to {local_merged}")
         try:
             _download_with_progress(
                 executor,
@@ -494,9 +493,9 @@ def _prepare_remote(
                 run_dir / "prepare.log",
             )
         except Exception as exc:  # noqa: BLE001
-            # Il primo rsync può cadere se l'host ha appena chiuso la sessione
-            # (255). Un secondo tentativo evita di buttare una run già addestrata.
-            _append(run_dir, f"!! download interrotto ({exc}); riprovo una volta")
+            # The first rsync can fail when the host has just closed the session (255). A second
+            # attempt avoids throwing away a run already trained.
+            _append(run_dir, f"!! download interrupted ({exc}); trying once more")
             time.sleep(2)
             _download_with_progress(
                 executor,
@@ -518,6 +517,6 @@ def _prepare_remote(
         merged_path=local_merged,
         registered_type="full",
     )
-    # Il merged remoto è solo un passaggio: l'adapter resta per riprovare.
+    # The remote merged model is only a passage: the adapter stays for another try.
     executor.run(f"rm -rf {shlex.quote(remote_run + '/' + actual_rel)}", timeout=60)
     return model

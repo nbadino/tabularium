@@ -1,95 +1,84 @@
-"""DEPRECATO — rilevatore geometrico della griglia (whitespace-aligned).
+"""DEPRECATED — geometric grid detector (whitespace-aligned).
 
-Questa è la parte "geometria" del prodotto: deduce righe e colonne dall'inchiostro
-di un ritaglio. Tabularium è **model-agnostic** e i modelli non ci danno quella
-geometria: su 248 griglie salvate una sola porta `vlines`/`hlines`/`row_columns`.
-La correzione della struttura passa quindi dal foglio (unisci/separa, riga/colonna),
-non dai confini sul pixel.
+This is the "geometry" part of the product: it deduces rows and columns from a crop's ink.
+Tabularium is **model-agnostic** and the models do not give us that geometry: out of 248 saved
+grids only one carries `vlines`/`hlines`/`row_columns`. Correcting the structure therefore goes
+through the sheet (merge/split, row/column), not through boundaries on the pixels.
 
-Resta in servizio per due usi che ancora ci si appoggiano — la promozione a
-`Table` del prefill OCR (`services/prefill.py`) e il pulsante «Rileva griglia» /
-ri-rilevamento al resize dello Studio (`api/blocks.py`, `AnnotationPage.tsx`) —
-ed è su una via d'uscita decisa. Non costruire sopra questo modulo: è una
-proposta, mai verità, e non è il percorso model-agnostic.
+It stays in service for two uses that still rest on it — the OCR prefill's promotion to `Table`
+(`services/prefill.py`) and the Studio's "Detect grid" button / re-detection on resize
+(`api/blocks.py`, `AnnotationPage.tsx`) — and it is on a decided way out. Do not build on this
+module: it is a proposal, never truth, and it is not the model-agnostic path.
 
---- nota storica (ancora valida tecnicamente) ---
+--- historical note (still technically valid) ---
 
-Rilevamento della struttura di tabelle *senza filetti* (whitespace-aligned).
+Detection of the structure of tables *without rules* (whitespace-aligned).
 
-I registri navali Historic Shipping Index non hanno righe di riquadro: le colonne sono tenute
-insieme dalla composizione tipografica (allineamenti costanti) e i campi sono
-collegati da puntini di guida. I modelli di struttura tabellare addestrati su
-tabelle moderne riquadrate (PubTabNet & simili) qui rendono male, mentre la
-geometria della pagina è estremamente regolare e si sfrutta direttamente.
+The Historic Shipping Index naval registers have no frame lines: the columns are held together
+by the typesetting (constant alignments) and the fields are linked by leader dots. Table
+structure models trained on modern ruled tables (PubTabNet & similar) do badly here, while the
+page's geometry is extremely regular and is exploited directly.
 
-## Perché le righe vengono dai glifi e non dal profilo
+## Why the rows come from the glyphs and not from the profile
 
-La versione precedente ricavava il passo tipografico dall'autocorrelazione del
-profilo di inchiostro sull'asse y e da lì le bande di testo. Misurato sulle
-quattro scansioni reali in `test/`, quel percorso funzionava su **una pagina su
-quattro**, e le tre diagnosi sono distinte:
+The previous version derived the typographic pitch from the autocorrelation of the ink profile
+on the y axis, and the text bands from there. Measured on the four real scans in `test/`, that
+path worked on **one page out of four**, and the three diagnoses are distinct:
 
-| Pagina | Passo stimato | Passo vero | Rottura |
+| Page | Estimated pitch | True pitch | Break |
 |---|---|---|---|
-| pagina `A` | 40 px | 40 px | — |
-| pagina `B` | 156 px | 39 px | autocorrelazione agganciata a un'**armonica** (4×) |
-| pagina `C` | 117 px | 38 px | interlinea stretta: il profilo **non torna mai a zero** fra le righe |
-| pagina `D` | 10 px | 39 px | inclinazione −1,45°: su 3500 px la riga **si spalma** per 90 px |
+| page `A` | 40 px | 40 px | — |
+| page `B` | 156 px | 39 px | autocorrelation locked onto a **harmonic** (4×) |
+| page `C` | 117 px | 38 px | tight leading: the profile **never returns to zero** between the rows |
+| page `D` | 10 px | 39 px | skew −1.45°: over 3500 px the row **smears** across 90 px |
 
-Nessuna delle tre si ripara ritoccando soglie: il profilo orizzontale è una
-somma su tutta la larghezza, quindi qualunque cosa spalmi o saldi le righe lo
-distrugge prima che la soglia possa vederle.
+None of the three is repaired by touching up thresholds: the horizontal profile is a sum over
+the whole width, so anything that smears or welds the rows destroys it before the threshold can
+see them.
 
-Le **componenti connesse** non hanno questo difetto: un glifo resta un oggetto
-separato anche quando la sua banda si sovrappone a quella della riga vicina, e
-porta con sé la propria posizione. Da lì:
+**Connected components** do not have this flaw: a glyph stays a separate object even when its
+band overlaps the neighbouring row's, and it carries its own position. From there:
 
-1. **Linee di base** — istogramma dei *fondi* delle componenti. Il fondo è molto
-   più stabile del centro, che dipende da ascendenti e discendenti; i picchi
-   dell'istogramma sono le linee di base, e la loro distanza mediana è il passo.
-   Niente autocorrelazione, quindi niente armoniche.
-2. **Inclinazione** — cercata come lo **scorrimento** (`tan θ`) che rende più
-   netto quell'istogramma. L'immagine **non viene ruotata**: la correzione si
-   applica alle coordinate delle componenti, così i confini restituiti restano
-   nel sistema di riferimento del ritaglio originale e nessuno deve saperlo.
-3. **Gutter verticali** — colonne di pagina prive di inchiostro su tutte le
-   righe: prova forte ma incompleta (i puntini di guida le riempiono).
-4. **Bordi di parola ricorrenti** — istogramma dei bordi sinistri e destri delle
-   parole su tutte le righe. Una colonna allineata a sinistra produce un picco
-   di bordi sinistri, una allineata a destra un picco di bordi destri. Un
-   confine di colonna sta fra un picco destro e il picco sinistro successivo.
+1. **Baselines** — histogram of the *bottoms* of the components. The bottom is much more stable
+   than the centre, which depends on ascenders and descenders; the histogram's peaks are the
+   baselines, and their median distance is the pitch. No autocorrelation, so no harmonics.
+2. **Skew** — sought as the **shear** (`tan θ`) that makes that histogram sharpest. The image
+   **is not rotated**: the correction is applied to the components' coordinates, so the returned
+   boundaries stay in the original crop's frame of reference and nobody has to know.
+3. **Vertical gutters** — page columns without ink on all the rows: strong but incomplete
+   evidence (the leader dots fill them).
+4. **Recurring word edges** — histogram of the left and right edges of the words over all the
+   rows. A left-aligned column produces a peak of left edges, a right-aligned one a peak of
+   right edges. A column boundary lies between a right peak and the next left peak.
 
-I puntini di guida vengono soppressi prima del punto 4: sono inchiostro, quindi
-saldano fra loro parole che appartengono a colonne diverse e cancellano proprio
-i confini che servono.
+The leader dots are suppressed before point 4: they are ink, so they weld together words that
+belong to different columns and erase precisely the boundaries that are needed.
 
-Ogni confine esce con un **supporto** (su quante righe è attestato): il rilevatore
-non inventa struttura, propone e dichiara quanto è sicuro. I confini che la
-geometria non può provare — due colonne adiacenti senza gutter né allineamento
-costante — restano all'annotatore, che li aggiunge trascinando.
+Every boundary comes out with a **support** (on how many rows it is attested): the detector does
+not invent structure, it proposes and declares how sure it is. The boundaries the geometry
+cannot prove — two adjacent columns with neither gutter nor constant alignment — are left to the
+annotator, who adds them by dragging.
 
-`warnings` porta solo ciò che il rilevatore sa **misurare**. Oggi è
-`skewed`: oltre ~0,2° di inclinazione un confine di riga orizzontale non può
-più seguire la riga di testo, e la pagina va raddrizzata prima di annotarla.
+`warnings` carries only what the detector can **measure**. Today it is `skewed`: beyond ~0.2° of
+skew a horizontal row boundary can no longer follow the line of text, and the page must be
+straightened before annotating it.
 
-Non c'è invece un avviso «questa non è una tabella ma una pagina a più colonne».
-Le due ipotesi verificabili sono state misurate su `LSIVS_11652_006`, che è un
-supplemento a cinque colonne di giornale, e **nessuna delle due funziona**: il
-gutter di pagina più largo lì è 0,62 passi contro 1,07 passi del gutter *interno*
-più largo di `LSI_17186_015`, che è una tabella sola; e le linee di base non si
-disallineano, perché le cinque colonne sono composte sulla stessa griglia
-tipografica (residuo mediano 0,125 passi, in mezzo a quello delle due pagine a
-tabella singola). Un avviso che scatta sulle pagine sbagliate è peggio di nessun
-avviso: insegna a ignorare gli avvisi. Il caso resta risolto dal flusso, dove è
-l'utente a disegnare il blocco `Table` e su una pagina simile disegnerebbe cinque
-blocchi `Column`.
+There is instead no warning "this is not a table but a multi-column page". The two verifiable
+hypotheses were measured on `LSIVS_11652_006`, which is a five-column newspaper supplement, and
+**neither works**: the widest page gutter there is 0.62 pitches against 1.07 pitches for the
+widest *inner* gutter of `LSI_17186_015`, which is a single table; and the baselines do not go
+out of line, because the five columns are set on the same typographic grid (median residual
+0.125 pitches, in between those of the two single-table pages). A warning that fires on the
+wrong pages is worse than no warning: it teaches people to ignore warnings. The case remains
+solved by the flow, where it is the user who draws the `Table` block and on such a page would
+draw five `Column` blocks.
 
-Coordinate in uscita: `vlines`/`hlines` normalizzate 0–1 sul ritaglio, cioè la
-convenzione già usata da `TableGrid` (`cols+1` e `rows+1` valori crescenti).
+Output coordinates: `vlines`/`hlines` normalised 0–1 on the crop, that is, the convention
+`TableGrid` already uses (`cols+1` and `rows+1` increasing values).
 
-Dipendenze: solo `numpy` e `Pillow`, come il resto del backend. Le componenti
-connesse sono implementate qui (`_components`) a run + union-find; l'esito è
-verificato bit a bit contro `cv2.connectedComponentsWithStats` nei test.
+Dependencies: only `numpy` and `Pillow`, like the rest of the backend. Connected components are
+implemented here (`_components`) with runs + union-find; the outcome is verified bit by bit
+against `cv2.connectedComponentsWithStats` in the tests.
 """
 from __future__ import annotations
 
@@ -99,28 +88,28 @@ from typing import Any
 import numpy as np
 from PIL import Image
 
-# Soglie geometriche. Espresse in frazioni dell'altezza di riga dove possibile,
-# così restano valide a risoluzioni di scansione diverse.
-_MIN_XHEIGHT = 3           # altezza minima credibile per un glifo (px)
+# Geometric thresholds. Expressed as fractions of the row height where possible, so they stay
+# valid at different scan resolutions.
+_MIN_XHEIGHT = 3           # minimum credible height for a glyph (px)
 _MAX_SHEAR = 0.045         # ricerca inclinazione: ±0.045 ≈ ±2.6°
 _SHEAR_REPORT = 0.0035     # oltre ~0.2° l'inclinazione va dichiarata
-_ASCENDER = 0.72           # da linea di base a cima della riga, in passi
-_DESCENDER = 0.26          # da linea di base a fondo della riga, in passi
-_PEAK_SEPARATION = 0.62    # distanza minima fra due linee di base, in passi
-_FUNDAMENTAL_FRAC = 0.60   # forza minima di un picco perché valga come fondamentale
-_WORD_GAP_FRAC = 0.35      # gap fra parole della stessa cella, frazione del passo
-_DOT_W_FRAC = 0.20         # larghezza massima di un puntino, frazione del passo
-_DOT_H_FRAC = 0.20         # altezza massima di un puntino, frazione del passo
-_PEAK_TOL_FRAC = 0.15      # tolleranza di clustering dei bordi, frazione del passo
-_SNAP_SEARCH = 1.5         # quanto lontano cercare il varco di una riga, in passi
-_SNAP_DISTANCE_COST = 0.5  # quanto costa allontanarsi dal prior, in px di varco
-_MIN_GAP_PX = 3            # larghezza minima di un tratto di bianco credibile
+_ASCENDER = 0.72           # from the baseline to the top of the row, in pitches
+_DESCENDER = 0.26          # from the baseline to the bottom of the row, in pitches
+_PEAK_SEPARATION = 0.62    # minimum distance between two baselines, in pitches
+_FUNDAMENTAL_FRAC = 0.60   # minimum strength of a peak to count as the fundamental
+_WORD_GAP_FRAC = 0.35      # gap between words of the same cell, fraction of the pitch
+_DOT_W_FRAC = 0.20         # maximum width of a dot, fraction of the pitch
+_DOT_H_FRAC = 0.20         # maximum height of a dot, fraction of the pitch
+_PEAK_TOL_FRAC = 0.15      # clustering tolerance of the edges, fraction of the pitch
+_SNAP_SEARCH = 1.5         # how far to look for a row's gap, in pitches
+_SNAP_DISTANCE_COST = 0.5  # how much moving away from the prior costs, in px of gap
+_MIN_GAP_PX = 3            # minimum width of a credible stretch of white
 _GLYPH_CAP_FLOOR_PX = 64   # a glyph is never ruled out as a rule below this (corpus: 27–30 px)
 
 
 @dataclass
 class GridDetection:
-    """Esito del rilevamento, con la diagnostica che lo rende verificabile."""
+    """Outcome of the detection, with the diagnostics that make it verifiable."""
 
     rows: int
     cols: int
@@ -147,11 +136,11 @@ class GridDetection:
 # --------------------------------------------------------------------------
 
 def _otsu(gray: np.ndarray) -> int:
-    """Soglia di Otsu. Una soglia fissa a 128 sbaglia sulle scansioni sbiadite.
+    """Otsu's threshold. A fixed threshold at 128 is wrong on faded scans.
 
-    Sul corpus corrente Otsu cade fra 142 e 152, cioè sempre *sopra* 128: con la
-    soglia fissa si perdeva sistematicamente l'inchiostro più chiaro dei tratti
-    sottili, che è esattamente quello che tiene insieme un glifo.
+    On the current corpus Otsu falls between 142 and 152, that is, always *above* 128: the fixed
+    threshold systematically lost the lightest ink of the thin strokes, which is exactly what
+    holds a glyph together.
     """
     hist = np.bincount(gray.reshape(-1), minlength=256).astype(float)
     total = hist.sum()
@@ -173,15 +162,15 @@ def _otsu(gray: np.ndarray) -> int:
 
 
 # --------------------------------------------------------------------------
-# Componenti connesse (8-connesse) a run + union-find, solo numpy
+# Connected components (8-connected) with runs + union-find, numpy only
 # --------------------------------------------------------------------------
 
 def _components(ink: np.ndarray) -> np.ndarray:
-    """Riquadri delle componenti connesse: colonne `[x0, x1, y0, y1, area]`.
+    """Boxes of the connected components: columns `[x0, x1, y0, y1, area]`.
 
-    Estremi in convenzione semiaperta (`x1`/`y1` esclusi), come `cv2`.
-    Scorre le righe una volta sola unendo i tratti che si sovrappongono a quelli
-    della riga precedente; il costo è lineare nei tratti, non nei pixel.
+    Half-open bounds (`x1`/`y1` excluded), like `cv2`. It goes over the rows only once, joining
+    the runs that overlap those of the previous row; the cost is linear in the runs, not in the
+    pixels.
     """
     height, width = ink.shape
     parent: list[int] = []
@@ -217,7 +206,7 @@ def _components(ink: np.ndarray) -> np.ndarray:
         cursor = 0
         for x0, x1 in zip(starts, ends):
             label = -1
-            # I tratti precedenti sono ordinati: si scorre in avanti una volta.
+            # The previous runs are sorted: they are walked forward once.
             while cursor < len(previous) and previous[cursor][1] < x0:
                 cursor += 1
             probe = cursor
@@ -257,27 +246,27 @@ def _components(ink: np.ndarray) -> np.ndarray:
 
 
 def _glyphs(comps: np.ndarray, height: int, width: int) -> np.ndarray:
-    """Componenti plausibilmente *glifi*: via lo sporco, i filetti, le macchie."""
+    """Components that are plausibly *glyphs*: away with dirt, rules and stains."""
     if len(comps) == 0:
         return comps
     w = comps[:, 1] - comps[:, 0]
     h = comps[:, 3] - comps[:, 2]
     keep = (
-        (comps[:, 4] >= 6)              # area: sotto è granello di scansione
+        (comps[:, 4] >= 6)              # area: below this it is scan grain
         & (h >= _MIN_XHEIGHT)
-        # Sopra è un filetto o una macchia. A tenth of the crop alone threw away the
-        # real glyphs of a crop a few rows tall.
+        # Above this it is a rule or a stain. A tenth of the crop alone threw away the real
+        # glyphs of a crop a few rows tall.
         & (h <= max(_GLYPH_CAP_FLOOR_PX, height // 10))
-        & (w <= max(4, width // 4))     # una parola intera non è un glifo
+        & (w <= max(4, width // 4))     # a whole word is not a glyph
     )
     return comps[keep]
 
 
 def _glyph_height(glyphs: np.ndarray) -> float:
-    """Altezza del glifo dominante: mediana delle altezze **pesata sull'area**.
+    """Height of the dominant glyph: median of the heights **weighted by area**.
 
-    Senza il peso vincono i puntini di guida e la punteggiatura, che sono i più
-    numerosi ma i più piccoli, e l'altezza di riga collassa a 3–4 px.
+    Without the weight the leader dots and the punctuation win, being the most numerous but the
+    smallest, and the row height collapses to 3–4 px.
     """
     if len(glyphs) == 0:
         return float(_MIN_XHEIGHT)
@@ -292,13 +281,13 @@ def _glyph_height(glyphs: np.ndarray) -> float:
 
 
 # --------------------------------------------------------------------------
-# Inclinazione e linee di base
+# Skew and baselines
 # --------------------------------------------------------------------------
 
 def _baseline_histogram(
     bottoms: np.ndarray, centres: np.ndarray, shear: float, height: int, x_mid: float
 ) -> np.ndarray:
-    """Istogramma dei fondi dei glifi, corretto dello scorrimento `shear`."""
+    """Histogram of the glyphs' bottoms, corrected by the shear `shear`."""
     corrected = bottoms - (centres - x_mid) * shear
     idx = np.clip(np.rint(corrected).astype(int), 0, height - 1)
     return np.bincount(idx, minlength=height).astype(float)
@@ -307,11 +296,11 @@ def _baseline_histogram(
 def _estimate_shear(
     glyphs: np.ndarray, height: int, width: int, smooth: int
 ) -> float:
-    """Scorrimento `tan θ` che rende più *netto* l'istogramma delle linee di base.
+    """Shear `tan θ` that makes the histogram of the baselines *sharpest*.
 
-    Una pagina dritta concentra i fondi su poche righe; una inclinata li spalma.
-    L'energia dell'istogramma (somma dei quadrati) misura esattamente questa
-    concentrazione, quindi il massimo è la correzione giusta.
+    A straight page concentrates the bottoms on few rows; a skewed one smears them. The
+    histogram's energy (sum of the squares) measures exactly this concentration, so the maximum
+    is the right correction.
     """
     if len(glyphs) < 20:
         return 0.0
@@ -324,8 +313,8 @@ def _estimate_shear(
         hist = _baseline_histogram(bottoms, centres, shear, height, x_mid)
         return float(np.sum(np.convolve(hist, kernel, mode="same") ** 2))
 
-    # Griglia grossa poi affinamento: la funzione ha un massimo netto e non
-    # servono più di due passate.
+    # Coarse grid then refinement: the function has a sharp maximum and no more than two passes
+    # are needed.
     coarse = np.linspace(-_MAX_SHEAR, _MAX_SHEAR, 25)
     best = max(coarse, key=sharpness)
     fine = np.linspace(best - _MAX_SHEAR / 12, best + _MAX_SHEAR / 12, 13)
@@ -333,13 +322,13 @@ def _estimate_shear(
 
 
 def _pick_peaks(hist: np.ndarray, smooth: int, separation: int) -> list[int]:
-    """Massimi dell'istogramma, dal più forte in giù, distanti almeno `separation`."""
+    """Maxima of the histogram, from the strongest down, at least `separation` apart."""
     dense = np.convolve(hist, np.ones(2 * smooth + 1), mode="same")
     positive = dense[dense > 0]
     if positive.size == 0:
         return []
-    # Soglia relativa al 95° percentile: una riga di testo vera raccoglie molti
-    # fondi, il rumore di scansione qualcuno sparso.
+    # Threshold relative to the 95th percentile: a real line of text collects many bottoms, scan
+    # noise a few scattered ones.
     threshold = max(3.0, 0.12 * float(np.percentile(positive, 95)))
 
     peaks: list[int] = []
@@ -357,17 +346,16 @@ def _pick_peaks(hist: np.ndarray, smooth: int, separation: int) -> list[int]:
 
 
 def _pitch(hist: np.ndarray, glyph_height: float) -> int:
-    """Passo tipografico: **fondamentale** dell'istogramma delle linee di base.
+    """Typographic pitch: the **fundamental** of the baselines' histogram.
 
-    L'autocorrelazione qui è affidabile dove sul profilo di inchiostro non lo
-    era, perché l'istogramma dei fondi è un treno di impulsi e non una somma
-    spalmata: le linee di base sono già isolate quando ci arriva.
+    Autocorrelation is reliable here where it was not on the ink profile, because the histogram
+    of the bottoms is a train of impulses and not a smeared sum: the baselines are already
+    isolated when it gets there.
 
-    Resta il problema delle armoniche — un treno di periodo `P` correla anche a
-    `2P`, `3P`, `4P` — e il massimo globale può cadere su una di quelle: era
-    esattamente la rottura di `LSI_8447_014`, dove il passo veniva stimato 156 px
-    invece di 39. Si prende quindi il **primo** massimo locale che raggiunge una
-    frazione del migliore, cioè la fondamentale, non il massimo assoluto.
+    The harmonics problem remains — a train of period `P` also correlates at `2P`, `3P`, `4P` —
+    and the global maximum can fall on one of those: it was exactly how `LSI_8447_014` broke,
+    where the pitch was estimated at 156 px instead of 39. So the **first** local maximum that
+    reaches a fraction of the best is taken, that is, the fundamental, not the absolute maximum.
     """
     centred = hist - hist.mean()
     if not np.any(centred):
@@ -394,14 +382,13 @@ def _pitch(hist: np.ndarray, glyph_height: float) -> int:
 
 
 def _baselines(hist: np.ndarray, glyph_height: float) -> tuple[list[int], int]:
-    """Linee di base e passo tipografico.
+    """Baselines and typographic pitch.
 
-    La distanza minima fra due linee di base è il **passo**, non l'altezza del
-    glifo: legarla all'altezza sbaglia in entrambi i versi, perché il rapporto
-    fra corpo e interlinea cambia da un'annata all'altra. Sul corpus corrente
-    l'altezza dominante è 27–30 px con un passo di 39–40 px, quindi una
-    separazione di `1,1 × altezza` cancella una riga su sei, e una di
-    `0,55 × altezza` sdoppia ogni riga sui discendenti.
+    The minimum distance between two baselines is the **pitch**, not the glyph's height: tying
+    it to the height is wrong in both directions, because the ratio between body size and
+    leading changes from one year to another. On the current corpus the dominant height is 27–30
+    px with a pitch of 39–40 px, so a separation of `1.1 × height` erases one row in six, and
+    one of `0.55 × height` splits every row in two on the descenders.
     """
     smoothed = np.convolve(hist, np.ones(5), mode="same")
     pitch = _pitch(smoothed, glyph_height)
@@ -412,17 +399,17 @@ def _baselines(hist: np.ndarray, glyph_height: float) -> tuple[list[int], int]:
     )
     if len(peaks) < 3:
         return peaks, pitch
-    # Il passo misurato sulle linee trovate è la verifica della stima: se le due
-    # divergono molto, sono le linee a comandare, perché sono ciò che si vede.
+    # The pitch measured on the lines found is the check on the estimate: when the two diverge a
+    # lot, the lines are in command, because they are what is seen.
     return peaks, max(_MIN_XHEIGHT, int(round(float(np.median(np.diff(peaks))))))
 
 
 def _row_boundaries(peaks: list[int], pitch: int, height: int) -> list[int]:
-    """Confini di riga: nel bianco fra il discendente di una e l'ascendente della successiva.
+    """Row boundaries: in the white between one row's descender and the next one's ascender.
 
-    Le estensioni sono frazioni del **passo** e non dell'altezza del glifo: il
-    passo è ciò che separa davvero due linee di base, ed è l'unica misura che
-    resta corretta quando corpo e interlinea non sono in proporzione fissa.
+    The extents are fractions of the **pitch** and not of the glyph's height: the pitch is what
+    really separates two baselines, and it is the only measure that stays correct when body size
+    and leading are not in a fixed proportion.
     """
     descender = pitch * _DESCENDER
     ascender = pitch * _ASCENDER
@@ -437,11 +424,11 @@ def _row_boundaries(peaks: list[int], pitch: int, height: int) -> list[int]:
 
 
 # --------------------------------------------------------------------------
-# Colonne
+# Columns
 # --------------------------------------------------------------------------
 
 def _runs(mask: np.ndarray, min_len: int = 1) -> list[tuple[int, int]]:
-    """Estremi [start, end) dei tratti consecutivi True lunghi almeno min_len."""
+    """Bounds [start, end) of the consecutive True runs at least min_len long."""
     out: list[tuple[int, int]] = []
     start: int | None = None
     for i, value in enumerate(mask):
@@ -459,7 +446,7 @@ def _runs(mask: np.ndarray, min_len: int = 1) -> list[tuple[int, int]]:
 def _shear_row_profile(
     ink: np.ndarray, start: int, end: int, shear: float, y_mid: float
 ) -> np.ndarray:
-    """Profilo x di una banda, riportato al sistema raddrizzato per traslazione."""
+    """x profile of a band, brought back to the straightened system by translation."""
     profile = ink[start:end].sum(axis=0).astype(float)
     if not shear:
         return profile
@@ -477,11 +464,11 @@ def _shear_row_profile(
 def _shear_profiles(
     ink: np.ndarray, bands: list[tuple[int, int]], shear: float
 ) -> tuple[np.ndarray, np.ndarray]:
-    """Profilo x cumulato e conteggio delle righe occupate, entrambi raddrizzati.
+    """Cumulated x profile and count of the occupied rows, both straightened.
 
-    Il primo dice quanto inchiostro c'è a ogni x, il secondo su quante righe ce
-    n'è: un gutter di *pagina* è una x dove il secondo è zero quasi ovunque, e
-    quella è una domanda diversa da «quanto inchiostro».
+    The first says how much ink there is at every x, the second on how many rows there is any: a
+    *page* gutter is an x where the second is zero almost everywhere, and that is a different
+    question from "how much ink".
     """
     width = ink.shape[1]
     y_mid = ink.shape[0] / 2.0
@@ -495,10 +482,10 @@ def _shear_profiles(
 
 
 def _suppress_leaders(row_profile: np.ndarray, pitch: int) -> tuple[np.ndarray, int]:
-    """Azzera i puntini di guida (e lo sporco) dal profilo x di una riga.
+    """Zero the leader dots (and the dirt) in a row's x profile.
 
-    Un puntino è un tratto stretto E basso: le lettere, anche strette come «i»,
-    sono alte quanto la riga. Ritorna il profilo ripulito e quanti ne ha tolti.
+    A dot is a narrow AND low run: letters, even narrow ones like "i", are as tall as the row.
+    Returns the cleaned profile and how many it removed.
     """
     cleaned = row_profile.copy()
     max_w = max(3, int(_DOT_W_FRAC * pitch))
@@ -519,13 +506,13 @@ def _word_edges(
     shear: float,
     y_mid: float,
 ) -> tuple[np.ndarray, np.ndarray, int]:
-    """Istogrammi dei bordi sinistri e destri delle parole su tutte le righe.
+    """Histograms of the left and right edges of the words over all the rows.
 
-    Lo scorrimento si compensa **traslando il profilo di ogni riga** invece di
-    ruotare l'immagine: la rotazione costerebbe un'interpolazione su tutto il
-    ritaglio e sposterebbe i confini in un sistema di riferimento diverso da
-    quello in cui vanno restituiti. Su una pagina inclinata di 1,5° i bordi di
-    una colonna larga 3500 px si spalmano di 90 px e nessun picco sopravvive.
+    The shear is compensated by **translating every row's profile** instead of rotating the
+    image: rotation would cost an interpolation over the whole crop and would move the
+    boundaries into a frame of reference different from the one in which they must be returned.
+    On a page skewed by 1.5° the edges of a column over a 3500 px width smear across 90 px and
+    no peak survives.
     """
     width = ink.shape[1]
     left = np.zeros(width)
@@ -554,7 +541,7 @@ def _word_edges(
 def _peaks(
     hist: np.ndarray, lo: int, hi: int, tol: int, min_count: float
 ) -> list[tuple[int, float]]:
-    """Massimi locali dell'istogramma, dopo smoothing su ±tol."""
+    """Local maxima of the histogram, after smoothing over ±tol."""
     smooth = np.convolve(hist, np.ones(2 * tol + 1), mode="same")
     out: list[tuple[int, float]] = []
     for x in range(lo, hi):
@@ -578,17 +565,17 @@ def _column_bounds(
     suppress_leaders: bool,
     shear: float = 0.0,
 ) -> tuple[list[int], list[int], dict[str, Any]]:
-    """Confini interni di colonna (px) con il rispettivo supporto."""
+    """Inner column boundaries (px) with their support."""
     n_rows = len(bands)
-    # Profilo x sommato **riga per riga con la traslazione dello scorrimento**:
-    # sommare l'immagine intera darebbe lo stesso smearing che il rilevatore sta
-    # cercando di annullare, e i gutter sparirebbero proprio dove servono.
+    # x profile summed **row by row with the shear's translation**: summing the whole image
+    # would give the same smearing the detector is trying to cancel, and the gutters would
+    # vanish precisely where they are needed.
     xprof, _ = _shear_profiles(ink, bands, shear)
     noise = max(1.0, 0.01 * n_rows)
 
-    # Il bordo del contenuto va cercato con una soglia alta: una colonna vera ha
-    # inchiostro su molte righe, mentre i margini della scansione hanno sporco
-    # sparso che con la sola soglia di rumore verrebbe scambiato per contenuto.
+    # The edge of the content must be sought with a high threshold: a real column has ink on
+    # many rows, while the scan's margins have scattered dirt that the noise threshold alone
+    # would mistake for content.
     solid = _runs(xprof > max(2.0, 0.05 * n_rows), max(5, pitch // 3))
     if not solid:
         return [], [], {"reason": "nessun contenuto"}
@@ -613,27 +600,27 @@ def _column_bounds(
     )
     bounds: list[tuple[int, int]] = []
     for (x1, kind1, v1), (x2, kind2, v2) in zip(events, events[1:]):
-        # Una colonna finisce (bordi destri allineati) e la successiva comincia
-        # (bordi sinistri allineati): il confine sta in mezzo.
+        # One column ends (aligned right edges) and the next begins (aligned left edges): the
+        # boundary is in between.
         if kind1 == "R" and kind2 == "L" and x2 - x1 >= max(6, pitch // 6):
             bounds.append(((x1 + x2) // 2, int(min(v1, v2))))
 
-    # Un gutter bianco vale più di un allineamento: è inchiostro assente su tutte
-    # le righe, non una ricorrenza statistica. Entra come candidato a supporto
-    # pieno e, in caso di collisione, è lui a vincere sulla posizione.
+    # A white gutter is worth more than an alignment: it is ink absent on all the rows, not a
+    # statistical recurrence. It enters as a candidate with full support and, in case of
+    # collision, it wins on the position.
     candidates = [(x, s, False) for x, s in bounds]
     candidates += [(g, n_rows, True) for g in gutters]
     candidates.sort()
 
     merged: list[tuple[int, int, bool]] = []
     for x, s, is_gutter in candidates:
-        # Due confini più vicini di ~3/4 di riga sono lo stesso confine visto da
-        # segnali diversi: nessuna colonna di testo può essere più stretta di così
-        # (un singolo carattere occupa già circa mezza altezza di riga).
+        # Two boundaries closer than ~3/4 of a row are the same boundary seen by different
+        # signals: no column of text can be narrower than that (a single character already takes
+        # up about half the row's height).
         if merged and x - merged[-1][0] <= max(2 * tol, int(0.75 * pitch)):
             prev_x, prev_s, prev_gutter = merged[-1]
-            # Stesso confine visto da due segnali: tieni la posizione più
-            # affidabile e il supporto più alto, senza sdoppiare la colonna.
+            # The same boundary seen by two signals: keep the more reliable position and the
+            # higher support, without splitting the column.
             keep_x = x if (is_gutter and not prev_gutter) else prev_x
             merged[-1] = (keep_x, max(prev_s, s), prev_gutter or is_gutter)
         else:
@@ -659,14 +646,13 @@ def _row_gaps(
     y_mid: float,
     suppress_leaders: bool,
 ) -> list[tuple[int, int]]:
-    """Varchi di bianco di una riga: `(centro, larghezza)`, nel sistema raddrizzato.
+    """White gaps of a row: `(centre, width)`, in the straightened system.
 
-    Deliberatamente **non** si raggruppano prima le parole. La soglia di fusione
-    (`_WORD_GAP_FRAC`, 0,35 passi ≈ 14 px) serve a decidere cosa è una parola,
-    ma un varco fra due colonne di questi registri è largo una quindicina di
-    pixel: usarla qui cancella proprio il varco che si sta cercando, prima di
-    cercarlo. Si prendono quindi i tratti di bianco grezzi e sarà il punteggio
-    a preferire quelli larghi.
+    Deliberately the words are **not** grouped first. The merge threshold (`_WORD_GAP_FRAC`,
+    0.35 pitches ≈ 14 px) serves to decide what a word is, but a gap between two columns of
+    these registers is about fifteen pixels wide: using it here erases precisely the gap being
+    sought, before seeking it. So the raw runs of white are taken, and it will be the score that
+    prefers the wide ones.
     """
     profile = _shear_row_profile(ink, band[0], band[1], shear, y_mid)
     if suppress_leaders:
@@ -687,26 +673,23 @@ def snap_boundaries(
     search: float = _SNAP_SEARCH,
     suppress_leaders: bool = True,
 ) -> tuple[list[list[int]], list[list[bool]]]:
-    """Porta ogni confine, riga per riga, nel **varco di bianco** più adatto.
+    """Bring every boundary, row by row, into the most suitable **white gap**.
 
-    Una colonna di questi registri non sta ferma: composta a mano e ripresa da
-    una pagina curva, deriva scendendo. Misurato sul campione, ogni confine
-    interno si sposta fra 25 e 77 px dall'alto al basso della pagina, cioè fra
-    0,6 e 2,0 passi tipografici. Una cifra è larga una ventina di pixel: un
-    taglio *dritto* alla mediana finisce dentro un numero su molte righe, e il
-    valore si spezza fra due celle.
+    A column of these registers does not stay still: set by hand and photographed from a curved
+    page, it drifts on the way down. Measured on the sample, every inner boundary moves by 25 to
+    77 px from the top to the bottom of the page, that is, 0.6 to 2.0 typographic pitches. A
+    digit is about twenty pixels wide: a *straight* cut at the median ends up inside a number on
+    many rows, and the value breaks across two cells.
 
-    Il rimedio non è una linea più precisa — nessuna retta può seguire una
-    deriva — ma un confine che **piega**. Il confine dritto resta il prior, e
-    su ogni riga si sposta nel varco migliore entro `search` passi, dove
-    «migliore» pesa la larghezza contro la distanza dal prior: il varco fra due
-    colonne è largo, quello fra due lettere no, e prendere semplicemente il più
-    vicino finirebbe spesso dentro una parola.
+    The remedy is not a more precise line — no straight line can follow a drift — but a boundary
+    that **bends**. The straight boundary remains the prior, and on every row it moves into the
+    best gap within `search` pitches, where "best" weighs the width against the distance from
+    the prior: the gap between two columns is wide, the one between two letters is not, and
+    simply taking the nearest would often end up inside a word.
 
-    Ritorna, per ogni banda, i confini in pixel e un flag per confine che dice
-    se un varco è stato davvero trovato. Dove non c'è (due colonne che su
-    quella riga si toccano) il prior resta, e il flag lo dichiara `False`
-    invece di far finta che sia una misura.
+    Returns, for every band, the boundaries in pixels and a flag per boundary that says whether
+    a gap was really found. Where there is none (two columns that touch on that row) the prior
+    stays, and the flag declares it `False` instead of pretending it is a measurement.
     """
     width = ink.shape[1]
     y_mid = ink.shape[0] / 2.0
@@ -754,20 +737,20 @@ def detect_grid(
     min_support: float = 0.22,
     suppress_leaders: bool = True,
 ) -> GridDetection:
-    """Rileva righe e colonne nel ritaglio di una tabella senza filetti.
+    """Detect rows and columns in the crop of a table without rules.
 
-    `min_support` è la frazione di righe su cui un allineamento deve ricorrere
-    perché valga come confine di colonna: alzarlo dà meno colonne ma più solide.
+    `min_support` is the fraction of rows on which an alignment must recur to count as a column
+    boundary: raising it gives fewer but more solid columns.
 
-    Deprecato: v. l'intestazione del modulo. Non è il percorso model-agnostic.
+    Deprecated: see the module's header. It is not the model-agnostic path.
     """
     gray = np.asarray(image.convert("L"))
     if gray.ndim != 2 or gray.size == 0:
         raise ValueError("immagine non valida per il rilevamento griglia")
     threshold = _otsu(gray)
-    # `<=`: Otsu restituisce il livello *incluso* nella classe scura, la stessa
-    # convenzione di `cv2.threshold(..., THRESH_OTSU)`. Con `<` un'immagine a due
-    # soli livelli (0 e 255, cioè ogni test sintetico) perde tutto l'inchiostro.
+    # `<=`: Otsu returns the level *included* in the dark class, the same convention as
+    # `cv2.threshold(..., THRESH_OTSU)`. With `<` an image with only two levels (0 and 255, that
+    # is, every synthetic test) loses all the ink.
     ink = gray <= threshold
     height, width = ink.shape
 
@@ -801,13 +784,13 @@ def detect_grid(
     )
     x_min, x_max = diagnostics.get("content_x", [0, width])
     vlines_px = [max(0, x_min - pitch // 6), *vbounds, min(width, x_max + pitch // 6)]
-    # I bordi esterni non sono "attestati": marcali con il numero di righe piene.
+    # The outer edges are not "attested": mark them with the number of full rows.
     column_support = [len(bands), *support, len(bands)]
 
-    # Confini piegati: dove passa davvero il taglio su ciascuna riga. Servono a
-    # disegnarli e a riempire le celle senza spezzare valori; la risposta API li
-    # copia anche nel grid persistibile, mentre la diagnostica resta utile per
-    # compatibilità e per mostrare le misure dell'algoritmo.
+    # Bent boundaries: where the cut really passes on each row. They serve to draw them and to
+    # fill the cells without breaking values; the API response also copies them into the
+    # persistable grid, while the diagnostics stay useful for compatibility and to show the
+    # algorithm's measurements.
     if len(vlines_px) > 2:
         row_bounds, row_proven = snap_boundaries(
             ink, bands, vlines_px, pitch, shear, suppress_leaders=suppress_leaders
@@ -819,13 +802,12 @@ def detect_grid(
     warnings: list[str] = []
     if abs(shear) > _SHEAR_REPORT:
         warnings.append("skewed")
-    # Nessun avviso «la colonna deriva»: deriva su tutte e quattro le pagine del
-    # campione (dal 7% al 41% di tagli senza varco), quindi scatterebbe sempre e
-    # si imparerebbe a ignorarlo — lo stesso motivo per cui non c'è
-    # `multi_column`. La deriva non è una condizione della scansione, è una
-    # proprietà per cella: `row_columns_unproven` la conta e `fill_cells` marca
-    # le singole celle, così l'annotatore va dove serve invece di leggere un
-    # allarme che vale per ogni pagina.
+    # No "the column drifts" warning: it drifts on all four pages of the sample (from 7% to 41%
+    # of cuts without a gap), so it would always fire and people would learn to ignore it — the
+    # same reason why there is no `multi_column`. The drift is not a condition of the scan, it
+    # is a per-cell property: `row_columns_unproven` counts it and `fill_cells` marks the single
+    # cells, so the annotator goes where it is needed instead of reading an alarm that holds for
+    # every page.
 
     diagnostics.update(
         {
@@ -857,7 +839,7 @@ def detect_grid(
 
 
 def empty_cells(rows: int, cols: int) -> list[dict[str, Any]]:
-    """Celle 1x1 vuote che coprono l'intera griglia."""
+    """Empty 1x1 cells that cover the whole grid."""
     return [
         {"r": r, "c": c, "rowspan": 1, "colspan": 1, "text": ""}
         for r in range(rows)
@@ -865,12 +847,11 @@ def empty_cells(rows: int, cols: int) -> list[dict[str, Any]]:
     ]
 
 
-# Il ritaglio di una cella va allargato e ingrandito prima di darlo al motore
-# OCR: i riconoscitori sono addestrati su righe di testo con un po' d'aria
-# attorno e a una altezza tipica, e su celle strette («Da», «57») senza questo
-# trattamento tornano quasi sempre vuoti.
-_CELL_PAD_FRAC = 0.25      # padding attorno alla cella, frazione del passo
-_CELL_TARGET_H = 2.5       # altezza a cui portare il ritaglio, in passi
+# A cell's crop must be widened and enlarged before giving it to the OCR engine: recognisers are
+# trained on lines of text with a little air around and at a typical height, and on narrow cells
+# ("Da", "57") without this treatment they almost always come back empty.
+_CELL_PAD_FRAC = 0.25      # padding around the cell, fraction of the pitch
+_CELL_TARGET_H = 2.5       # height to bring the crop to, in pitches
 
 
 def fill_cells(
@@ -885,23 +866,22 @@ def fill_cells(
     shear: float = 0.0,
     snap: bool = True,
 ) -> tuple[list[dict[str, Any]], dict[str, Any]]:
-    """Riempie le celle con l'OCR, **assegnando i valori** invece di tagliare a x fisso.
+    """Fill the cells with OCR, **assigning the values** instead of cutting at a fixed x.
 
-    È il punto in cui l'OCR di riga smette di essere controproducente: il
-    riquadro arriva dalla griglia, quindi il motore non può più fondere colonne
-    diverse in una stringa sola e ogni errore resta confinato alla sua cella.
+    It is the point where line OCR stops being counterproductive: the box comes from the grid,
+    so the engine can no longer merge different columns into a single string and every error
+    stays confined to its cell.
 
-    Ma il riquadro non può essere un rettangolo. Una colonna di questi registri
-    deriva orizzontalmente scendendo — misurato: da 25 a 77 px, cioè fino a due
-    passi tipografici — e una cifra è larga una ventina di pixel, quindi un
-    taglio dritto finisce dentro un numero e ne manda metà nella cella accanto.
-    Con `snap` il confine si sposta, riga per riga, nel varco fra parole più
-    vicino: sul campione, dove un varco esiste (86% dei tagli) **nessuno dei
-    1486 tagli spezza un valore**; dove non esiste il confine dritto resta e la
-    cella viene contata fra le `uncertain`, perché è lì che va guardata.
+    But the box cannot be a rectangle. A column of these registers drifts horizontally on the
+    way down — measured: 25 to 77 px, that is, up to two typographic pitches — and a digit is
+    about twenty pixels wide, so a straight cut ends up inside a number and sends half of it to
+    the cell next to it. With `snap` the boundary moves, row by row, into the nearest gap
+    between words: on the sample, where a gap exists (86% of the cuts) **none of the 1486 cuts
+    breaks a value**; where it does not exist the straight boundary stays and the cell is
+    counted among the `uncertain` ones, because that is where to look.
 
-    Le celle senza inchiostro non vengono nemmeno passate al motore: sono celle
-    vuote legittime (`ecel` in OTSL) e interrogarle produrrebbe solo rumore.
+    Cells without ink are not even passed to the engine: they are legitimate empty cells (`ecel`
+    in OTSL) and querying them would only produce noise.
     """
     gray = np.asarray(image.convert("L"))
     ink = gray <= _otsu(gray)
@@ -931,16 +911,16 @@ def fill_cells(
         edges = [0, *row_bounds[r], width] if r < len(row_bounds) else [
             int(round(v)) for v in vlines_px
         ]
-        # I bordi esterni restano quelli globali: delimitano il contenuto, non
-        # separano due colonne, quindi non c'è varco da cercare.
+        # The outer edges stay the global ones: they delimit the content, they do not separate
+        # two columns, so there is no gap to look for.
         edges[0] = int(round(vlines_px[0]))
         edges[-1] = int(round(vlines_px[-1]))
         proven = row_proven[r] if r < len(row_proven) else [True] * max(0, cols - 1)
 
         for c in range(cols):
             x0, x1 = edges[c], edges[c + 1]
-            # Una cella è incerta se uno dei suoi due confini interni non è
-            # stato provato da un varco su questa riga.
+            # A cell is uncertain when one of its two inner boundaries was not proven by a gap
+            # on this row.
             sure = (c == 0 or proven[c - 1]) and (c == cols - 1 or proven[c])
             text, score = "", 0.0
             if x1 - x0 >= 2 and y1 - y0 >= 2:
@@ -978,7 +958,7 @@ def fill_cells(
                 "text": text,
             }
             if text and not sure:
-                # Il confine di questa cella non è provato: va guardato.
+                # This cell's boundary is not proven: it must be looked at.
                 cell["uncertain"] = True
             cells.append(cell)
 

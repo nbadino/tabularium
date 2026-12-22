@@ -1,12 +1,12 @@
-"""Dipendenze API condivise per l'accesso alle risorse.
+"""Shared API dependencies for access to resources.
 
-`require_resource(write=...)` risolve dal path la risorsa toccata
-(progetto, pagina o blocco) e garantisce l'accesso dell'utente corrente:
-- nessuna risorsa nel path → solo autenticazione (router-level).
-- `write=False` → basta leggere (owner/editor/viewer/membro).
-- `write=True` → servono owner/editor/membro editor.
+`require_resource(write=...)` resolves from the path the resource being touched (project, page
+or block) and guarantees the current user's access:
+- no resource in the path → authentication only (router level).
+- `write=False` → reading is enough (owner/editor/viewer/member).
+- `write=True` → owner/editor/editor member required.
 
-In modalità locale (`TABULARIUM_AUTH=off`) non controlla nulla.
+In local mode (`TABULARIUM_AUTH=off`) nothing is checked.
 """
 from __future__ import annotations
 
@@ -17,7 +17,7 @@ from ..services import auth as authsvc
 
 
 def _resolve_project(request: Request, params: dict) -> int | None:
-    """Progetto di appartenenza della risorsa nel path, se ce n'è una."""
+    """The project the resource in the path belongs to, if there is one."""
     if "project_id" in params:
         return int(params["project_id"])
     if "page_id" in params:
@@ -34,7 +34,7 @@ def _resolve_project(request: Request, params: dict) -> int | None:
 
 
 def require_resource(write: bool = False):
-    """Factory di dipendenza: accesso alla risorsa del path (lettura o scrittura)."""
+    """Dependency factory: access to the path's resource (read or write)."""
 
     def dep(
         request: Request,

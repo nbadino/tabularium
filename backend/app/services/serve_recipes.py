@@ -1,16 +1,14 @@
-"""Ricette di serving ufficiali, una per modello del registro.
+"""Official serving recipes, one per model in the registry.
 
-Ogni modello vuole il *suo* framework e i *suoi* flag: sono quelli che
-determinano la precisione, non solo la velocità — il logits processor n-gram di
-DeepSeek/Unlimited, il `--chat-template-content-format string` di dots.mocr, il
-prefix caching disattivato di PaddleOCR-VL, il decoding speculativo MTP di
-GLM-OCR. Servire un modello con i flag di un altro produce output plausibili e
-sbagliati, che è il modo peggiore di sbagliare.
+Every model wants *its own* framework and *its own* flags: they are what determines the
+accuracy, not only the speed — the n-gram logits processor of DeepSeek/Unlimited, dots.mocr's
+`--chat-template-content-format string`, PaddleOCR-VL's disabled prefix caching, GLM-OCR's MTP
+speculative decoding. Serving a model with another's flags produces plausible and wrong output,
+which is the worst way to be wrong.
 
-Qui compaiono i flag prescritti o documentati dalla fonte upstream del modello.
-Limiti applicativi di batch/VRAM non documentati dal produttore restano vuoti e
-si possono impostare per modello in Settings. Le template Modal condividono i
-flag della ricetta; un test verifica che li supportino.
+Here appear the flags prescribed or documented by the model's upstream source. Application
+limits on batch/VRAM the producer does not document stay empty and can be set per model in
+Settings. The Modal templates share the recipe's flags; a test verifies that they support them.
 """
 from __future__ import annotations
 
@@ -83,7 +81,7 @@ def serve_argv(
     draft_model_path: str = "",
     settings: dict | None = None,
 ) -> list[str]:
-    """Comando di serving completo, ricetta più infrastruttura."""
+    """Complete serving command, recipe plus infrastructure."""
     if recipe.runtime == "teleocr-native":
         # The producer's pipeline owns the full document workflow in its
         # sidecar and constructs AsyncLLM directly.
@@ -101,8 +99,8 @@ def serve_argv(
             raise ValueError(f"'{recipe.adapter_id}' è servito da SGLang: LoRA e draft non sono previsti dalla ricetta")
         argv = ["-m", "sglang.launch_server", "--model-path", model_path]
     else:
-        # Anche il runtime "docker" usa la CLI di vLLM: la differenza è che il
-        # server è già nell'immagine invece di essere installato con pip.
+        # The "docker" runtime uses the vLLM CLI too: the difference is that the server is
+        # already in the image instead of being installed with pip.
         argv = ["-m", "vllm.entrypoints.cli.main", "serve", model_path]
     argv += ["--host", host, "--port", str(int(port))]
     argv += list(recipe.serve_args)
@@ -222,7 +220,7 @@ def apply_workflow_overrides(adapter_id: str, argv: list[str], workflow: dict) -
 
 
 def remote_models() -> list[dict[str, object]]:
-    """Elenco per la UI: cosa si può servire su una GPU a noleggio e cosa no."""
+    """List for the UI: what can be served on a rented GPU and what cannot."""
     return [
         {
             "adapter_id": recipe.adapter_id,

@@ -320,8 +320,8 @@ def test_mlx_model_settings_reject_unsupported_models_and_values(tmp_path, monke
 
 
 def test_unlimited_ocr_mlx_variant_and_repetition_guard(tmp_path, monkeypatch):
-    # La variante MLX (bf16 vs 8-bit) e il guard anti-loop sono opzioni del
-    # modello `unlimited-ocr`, l'unico che dichiara le varianti e la penalità.
+    # The MLX variant (bf16 vs 8-bit) and the anti-loop guard are options of the `unlimited-ocr`
+    # model, the only one that declares the variants and the penalty.
     monkeypatch.setattr(config, "DB_PATH", tmp_path / "unlimited-mlx.db")
     init_db()
     settings = model_settings.get_settings("unlimited-ocr")
@@ -346,14 +346,14 @@ def test_unlimited_ocr_mlx_variant_and_repetition_guard(tmp_path, monkeypatch):
 
     with pytest.raises(HTTPException, match="variante"):
         model_settings.save_settings("unlimited-ocr", {"mlx": {"repo": "mlx-community/nope"}})
-    # Un modello che non dichiara il guard non accetta i suoi campi.
+    # A model that does not declare the guard does not accept its fields.
     with pytest.raises(HTTPException, match="non riconosciuto"):
         model_settings.save_settings("paddleocr-vl", {"mlx": {"repetition_penalty": 1.1}})
 
 
 def test_qwen_mlx_guard_windows(tmp_path, monkeypatch):
-    """Qwen3-VL porta le penalità ufficiali ma su mlx-vlm la loro finestra è 20
-    token: il guard alza le finestre (regolabili) senza toccare vLLM."""
+    """Qwen3-VL carries the official penalties but on mlx-vlm their window is 20 tokens: the
+    guard raises the windows (adjustable) without touching vLLM."""
     monkeypatch.setattr(config, "DB_PATH", tmp_path / "qwen-mlx.db")
     init_db()
     mlx = model_settings.get_settings("qwen3-vl-8b")["recommended"]["mlx"]
@@ -363,7 +363,7 @@ def test_qwen_mlx_guard_windows(tmp_path, monkeypatch):
 
     saved = model_settings.save_settings("qwen3-vl-8b", {"mlx": {"presence_context_size": 512}})
     assert saved["effective"]["mlx"]["presence_context_size"] == 512
-    # Un modello senza il guard non accetta la finestra della presence penalty.
+    # A model without the guard does not accept the presence penalty's window.
     with pytest.raises(HTTPException, match="non riconosciuto"):
         model_settings.save_settings("paddleocr-vl", {"mlx": {"presence_context_size": 256}})
 

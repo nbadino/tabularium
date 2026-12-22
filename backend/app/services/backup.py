@@ -25,8 +25,8 @@ def integrity(path: Path | None = None) -> dict:
 
 def snapshot(target: Path) -> dict:
     """Consistent copy of the live database to `target`, verified."""
-    # Connection.backup include correttamente WAL e non richiede di copiare
-    # separatamente .wal/.shm mentre il backend sta lavorando.
+    # Connection.backup correctly includes the WAL and does not require copying .wal/.shm
+    # separately while the backend is working.
     source = sqlite3.connect(config.DB_PATH)
     dest = sqlite3.connect(target)
     try:
@@ -70,7 +70,7 @@ def restore(name: str) -> dict:
     check = integrity(candidate)
     if not check["ok"]:
         raise ValueError("backup non integro")
-    # Il chiamante crea il pre-backup prima di invocare questa funzione.
+    # The caller creates the pre-backup before calling this function.
     source = sqlite3.connect(candidate)
     dest = sqlite3.connect(config.DB_PATH)
     try:

@@ -304,7 +304,7 @@ def test_ocria_connection_uses_versions_endpoint():
     assert captured["headers"]["Authorization"] == "Bearer llx-test"
 
 
-@pytest.mark.skipif(vault.Fernet is None, reason="cryptography non installata nel virtualenv")
+@pytest.mark.skipif(vault.Fernet is None, reason="cryptography not installed in the virtualenv")
 def test_ocria_test_endpoint_can_use_saved_backend_key(tmp_path, monkeypatch):
     import socket
 

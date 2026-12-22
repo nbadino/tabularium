@@ -1,4 +1,4 @@
-"""Test M7: pseudo-labeling con motore OCR finto (rapidocr non richiesto)."""
+"""M7 tests: pseudo-labeling with a fake OCR engine (rapidocr not required)."""
 from __future__ import annotations
 
 from pathlib import Path
@@ -33,7 +33,7 @@ def _get_page(client, tmp_path: Path) -> tuple[int, int]:
 
 
 def test_prelabel_requires_engine(tmp_path: Path, monkeypatch):
-    """Senza motore OCR installato -> 400 con messaggio chiaro."""
+    """Without an installed OCR engine -> 400 with a clear message."""
     from app.api import prelabel as prelabelmod
 
     monkeypatch.setattr(prelabelmod.ocrmod, "available_engine", lambda: None)
@@ -96,11 +96,11 @@ def test_prelabel_inserts_filtered_blocks(tmp_path: Path, monkeypatch):
 
 
 def test_prelabel_replace_modes_protect_human_work(tmp_path: Path, monkeypatch):
-    """replace_drafts cancella solo le bozze del prefill; replace_all tutto.
+    """replace_drafts deletes only the prefill drafts; replace_all everything.
 
-    Il prefill distruttivo senza distinzione cancellava anche blocchi manuali e
-    griglie tabellari curate (ON DELETE CASCADE). Le tre modalità devono essere
-    distinguibili e la risposta deve dichiarare cosa ha rimosso.
+    The destructive prefill without distinction also deleted manual blocks and curated table
+    grids (ON DELETE CASCADE). The three modes must be distinguishable and the response must
+    declare what it removed.
     """
     from app.services import ocr as ocrmod
 
@@ -109,7 +109,7 @@ def test_prelabel_replace_modes_protect_human_work(tmp_path: Path, monkeypatch):
     with TestClient(app) as client:
         pid, page_id = _get_page(client, tmp_path)
 
-        # Due blocchi manuali: uno Tabella con griglia curata, uno testo.
+        # Two manual blocks: one Table with a curated grid, one text.
         put = client.put(
             f"/api/pages/{page_id}/annotations",
             json={
@@ -147,7 +147,7 @@ def test_prelabel_replace_modes_protect_human_work(tmp_path: Path, monkeypatch):
         }
         assert client.put(f"/api/blocks/{table_block['id']}/table", json=grid).status_code == 200
 
-        # merge: aggiunge bozze, non tocca il lavoro umano.
+        # merge: it adds drafts, it does not touch the human work.
         r = client.post(
             f"/api/projects/{pid}/prelabel",
             json={"page_ids": [page_id], "mode": "merge", "confidence": 0.5},
@@ -157,8 +157,8 @@ def test_prelabel_replace_modes_protect_human_work(tmp_path: Path, monkeypatch):
         blocks = client.get(f"/api/pages/{page_id}/annotations").json()["items"]
         assert len(blocks) == 4
 
-        # replace_drafts: via le bozze precedenti (che il prefill reinserisce
-        # come nuove), restano i blocchi umani e la griglia.
+        # replace_drafts: away with the previous drafts (which the prefill inserts again as
+        # new), the human blocks and the grid stay.
         r = client.post(
             f"/api/projects/{pid}/prelabel",
             json={"page_ids": [page_id], "mode": "replace_drafts", "confidence": 0.5},
@@ -173,8 +173,8 @@ def test_prelabel_replace_modes_protect_human_work(tmp_path: Path, monkeypatch):
         assert [b["label"] for b in manual] == ["Table", "Title"]
         assert client.get(f"/api/blocks/{table_block['id']}/table").json()["grid"]["rows"] == 2
 
-        # Una bozza di prefill che l'utente ha confermato non è più una bozza:
-        # replace_drafts non la tocca.
+        # A prefill draft the user confirmed is no longer a draft: replace_drafts does not touch
+        # it.
         drafts = [b for b in blocks if b["prefill_source"]]
         assert len(drafts) == 2
         for d in drafts:
@@ -189,7 +189,7 @@ def test_prelabel_replace_modes_protect_human_work(tmp_path: Path, monkeypatch):
         assert r.json()["results"][0]["replaced_blocks"] == 0
         assert len(client.get(f"/api/pages/{page_id}/annotations").json()["items"]) == 6
 
-        # replace_all: distruttivo, ma dichiarato nella risposta.
+        # replace_all: destructive, but declared in the response.
         r = client.post(
             f"/api/projects/{pid}/prelabel",
             json={"page_ids": [page_id], "mode": "replace_all", "confirm": True, "confidence": 0.5},
@@ -204,11 +204,11 @@ def test_prelabel_replace_modes_protect_human_work(tmp_path: Path, monkeypatch):
 
 
 def test_ocr_prelabel_promotes_register_to_table(tmp_path: Path, monkeypatch):
-    """Su un registro allineato a spazi il prefill OCR produce una tabella.
+    """On a space-aligned register the OCR prefill produces a table.
 
-    La pagina sintetica ha una testata in alto e un registro di 15 righe a 5
-    colonne. L'OCR finto vede solo righe (le colonne fuse, come nella realtà):
-    la promozione deve ricostruire la struttura dal ritaglio, non dalle righe.
+    The synthetic page has a masthead on top and a register of 15 rows by 5 columns. The fake
+    OCR sees only rows (the columns merged, as in reality): the promotion must rebuild the
+    structure from the crop, not from the rows.
     """
     from app.services import ocr as ocrmod
 
@@ -231,8 +231,8 @@ def test_ocr_prelabel_promotes_register_to_table(tmp_path: Path, monkeypatch):
         def recognize_line(self, image):
             return ("x", 0.9)
 
-    # La pagina deve contenere davvero la tabella: la promozione passa dalla
-    # geometria del ritaglio, non dai bbox dell'OCR.
+    # The page must really contain the table: the promotion goes through the crop's geometry,
+    # not through the OCR's bboxes.
     archive = tmp_path / "archive"
     archive.mkdir(parents=True)
     img = Image.new("L", (950, 1300), 255)
@@ -269,19 +269,19 @@ def test_ocr_prelabel_promotes_register_to_table(tmp_path: Path, monkeypatch):
         assert labels == ["Table", "Text", "Text"]
         table = next(b for b in blocks if b["label"] == "Table")
         assert table["prefill_source"] == "rapidocr:table"
-        # L'ordine di lettura mette la testata sopra il registro.
+        # The reading order puts the masthead above the register.
         assert max(b["order_idx"] for b in blocks if b["label"] == "Text") < table["order_idx"]
 
         grid = client.get(f"/api/blocks/{table['id']}/table").json()["grid"]
         assert grid["rows"] == 15
         assert grid["cols"] == 5
         filled = [c for c in grid["cells"] if c["text"].strip()]
-        assert filled, "le celle con inchiostro devono avere il testo proposto"
+        assert filled, "cells with ink must have the proposed text"
         assert all(c["source"] == "ocr" and c["verified"] is False for c in filled)
         empty = [c for c in grid["cells"] if not c["text"].strip()]
         assert all(c["verified"] for c in empty)
 
-        # Con la promozione disattivata si torna al comportamento di riga.
+        # With the promotion disabled it goes back to the line behaviour.
         r = client.post(
             f"/api/projects/{pid}/prelabel",
             json={
@@ -346,9 +346,9 @@ def test_model_end2end_persists_table_without_second_call(tmp_path: Path, monkey
 
 
 def test_model_end2end_argon_keeps_header_elements_and_table(tmp_path: Path, monkeypatch):
-    """Gemini 4 Argon via END2END: testata, numero, data e tabella in una sola
-    generazione. È ciò che il modello senza protocollo di layout deve dare per
-    poter etichettare anche le informazioni in alto, non solo il registro."""
+    """Gemini 4 Argon through END2END: masthead, number, date and table in a single generation.
+    It is what the model without a layout protocol must give for the information at the top
+    to be labelled too, not only the register."""
     from app.api import prelabel as prelabelmod
     from app.services import prefill as prefillsvc
     from app.services.model_adapters import GeminiArgonAdapter
@@ -390,8 +390,8 @@ def test_model_end2end_argon_keeps_header_elements_and_table(tmp_path: Path, mon
 
 
 def test_model_end2end_truncated_page_falls_back_to_two_stage(tmp_path: Path, monkeypatch):
-    """Pagina densa oltre il budget END2END: il due-stadi la recupera invece
-    di lasciarla senza blocchi, e il riepilogo dice quale percorso è servito."""
+    """A dense page beyond the END2END budget: two-stage recovers it instead of leaving it
+    without blocks, and the summary says which path was used."""
     from app.api import prelabel as prelabelmod
     from app.services import prefill as prefillsvc
     from app.services.inference import OutputTruncated
@@ -431,9 +431,8 @@ def test_model_end2end_truncated_page_falls_back_to_two_stage(tmp_path: Path, mo
 
 
 def test_prelabel_stream_emits_block_events(tmp_path: Path, monkeypatch):
-    """Lo stream SSE emette start → page → block… → page_done → end, e i
-    blocchi emessi esistono già nel DB: ciò che la UI mostra progressivamente
-    è ciò che esiste davvero."""
+    """The SSE stream emits start → page → block… → page_done → end, and the emitted blocks
+    already exist in the DB: what the UI shows progressively is what really exists."""
     import json as jsonlib
 
     from app.api import prelabel as prelabelmod
@@ -461,21 +460,21 @@ def test_prelabel_stream_emits_block_events(tmp_path: Path, monkeypatch):
         assert types[-1] == "end"
         assert types[-2] == "page_done"
         blocks = [ev for ev in events if ev["type"] == "block"]
-        # Le due righe sopra soglia (la terza è sotto confidence, la quarta
-        # sotto min_size) arrivano come eventi separati.
+        # The two rows above the threshold (the third is below the confidence, the fourth below
+        # min_size) arrive as separate events.
         assert [ev["block"]["label"] for ev in blocks] == ["Text", "Text"]
         assert blocks[0]["block"]["content"] == "HISTORIC SHIPPING INDEX"
         assert blocks[0]["block"]["order_idx"] == 1
 
-        # Ciò che è stato emesso esiste già nel DB (con lo stesso id).
+        # What was emitted already exists in the DB (with the same id).
         for ev in blocks:
             r = client.get(f"/api/blocks/{ev['block']['id']}/crop")
             assert r.status_code == 200
 
 
 def test_prelabel_stream_summary_matches_batch(tmp_path: Path, monkeypatch):
-    """Lo stream e la risposta batch sono due consumatori della stessa
-    orchestrazione: il riepilogo finale deve coincidere."""
+    """The stream and the batch response are two consumers of the same orchestration: the final
+    summary must coincide."""
     import json as jsonlib
 
     from app.api import prelabel as prelabelmod
@@ -485,8 +484,8 @@ def test_prelabel_stream_summary_matches_batch(tmp_path: Path, monkeypatch):
 
     with TestClient(app) as client:
         pid, page_id = _get_page(client, tmp_path)
-        # `merge`: nessun run cancella i blocchi dell'altro, così i due
-        # riepiloghi sono comparabili alla pari.
+        # `merge`: no run deletes the other's blocks, so the two summaries can be compared on
+        # equal terms.
         body = {"page_ids": [page_id], "mode": "merge", "confidence": 0.5, "min_size": 10}
         batch = client.post(f"/api/projects/{pid}/prelabel", json=body).json()["results"][0]
 
@@ -503,8 +502,8 @@ def test_prelabel_stream_summary_matches_batch(tmp_path: Path, monkeypatch):
 
 
 def test_model_prefill_bridges_native_labels_and_reports_unmapped(tmp_path: Path, monkeypatch):
-    """Il bridge traduce la label nativa nella classe del progetto e **dichiara**
-    i token fuori tassonomia invece di coercizzarli in silenzio."""
+    """The bridge translates the native label into the project's class and **declares** the
+    tokens outside the taxonomy instead of coercing them in silence."""
     from app.api import prelabel as prelabelmod
     from app.services import prefill as prefillsvc
 
@@ -525,7 +524,7 @@ def test_model_prefill_bridges_native_labels_and_reports_unmapped(tmp_path: Path
 
     with TestClient(app) as client:
         pid, page_id = _get_page(client, tmp_path / "bridge")
-        # Una classe custom con un sinonimo nativo: è il bridge del progetto.
+        # A custom class with a native synonym: it is the project's bridge.
         put = client.put(
             f"/api/projects/{pid}/labels",
             json={"labels": [{
@@ -541,7 +540,7 @@ def test_model_prefill_bridges_native_labels_and_reports_unmapped(tmp_path: Path
         )
         assert r.status_code == 200, r.text
         result = r.json()["results"][0]
-        # Il token sconosciuto è dichiarato, non nascosto.
+        # The unknown token is declared, not hidden.
         assert result["unmapped_labels"] == {"bogus_xyz": 1}
 
         by_content = {
@@ -549,15 +548,15 @@ def test_model_prefill_bridges_native_labels_and_reports_unmapped(tmp_path: Path
             for b in client.get(f"/api/pages/{page_id}/annotations").json()["items"]
         }
         assert by_content["Aagtekerk"] == "Vessel-name"  # alias → canonica
-        assert by_content["??"] == "Text"  # non mappata → fallback dichiarato
+        assert by_content["??"] == "Text"  # not mapped → declared fallback
 
 
 def test_dedupe_drops_nested_same_label_blocks():
-    """Le fasce contenute in una tabella più grande sono la stessa tabella.
+    """The bands contained in a larger table are the same table.
 
-    Riprodotto dalla pagina LSI_17186_015: il risultato ufficiale PaddleOCR-VL
-    portava la colonna sinistra una volta intera (con testo) e tre volte a
-    fasce. L'IoU non le riconosce come duplicati, il contenimento sì.
+    Reproduced from page LSI_17186_015: the official PaddleOCR-VL result carried the left column
+    once whole (with text) and three times in bands. IoU does not recognise them as duplicates,
+    containment does.
     """
     from app.services.prefill import _dedupe_model_items
 
@@ -573,7 +572,7 @@ def test_dedupe_drops_nested_same_label_blocks():
 
 
 def test_dedupe_keeps_nested_blocks_of_a_different_class():
-    """Una cosa dentro un'altra non è un duplicato se le classi differiscono."""
+    """A thing inside another is not a duplicate when the classes differ."""
     from app.services.prefill import _dedupe_model_items
 
     items = [

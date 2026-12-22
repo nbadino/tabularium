@@ -22,7 +22,7 @@ PADDLE_LABELS: dict[str, str] = {
     # `##`); Title is the masthead. Same mapping as GLM-OCR and DeepSeek-OCR.
     "paragraph_title": "Section-header",
     "title": "Title",
-    # didascalie di figure, tabelle e grafici
+    # captions of figures, tables and charts
     "figure_title": "Caption",
     "chart_title": "Caption",
     "table_title": "Caption",
@@ -32,14 +32,14 @@ PADDLE_LABELS: dict[str, str] = {
     "footer": "Page-footer",
     "footnote": "Footnote",
     "vision_footnote": "Footnote",
-    # corpi di testo
+    # text bodies
     "text": "Text",
     "abstract": "Text",
     "content": "Text",
     "aside_text": "Text",
     "vertical_text": "Text",
     "reference": "List-item",
-    # contenuti non testuali
+    # non-text content
     "table": "Table",
     "formula": "Formula",
     "image": "Picture",

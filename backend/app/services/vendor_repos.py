@@ -1,12 +1,10 @@
-"""Repository di codice ufficiali che Tabularium clona da sé quando servono
-per il serving locale — distinti dai *pesi* dei modelli, gestiti da
-`model_registry.py`.
+"""Official code repositories Tabularium clones by itself when local serving needs them —
+distinct from the models' *weights*, managed by `model_registry.py`.
 
-MonkeyOCRv2-Parsing è l'unico adapter che ne ha bisogno: `parsing/serve.py`
-non è distribuito come pacchetto pip, va eseguito dal checkout del repo. Prima
-l'utente doveva clonarlo a mano e impostare `TABULARIUM_TRAIN_REPO`: ora
-`serve_manager.start()` lo clona da sé la prima volta, se l'utente non ha già
-un checkout proprio configurato.
+MonkeyOCRv2-Parsing is the only adapter that needs one: `parsing/serve.py` is not distributed
+as a pip package, it must be run from the repo's checkout. Before, the user had to clone it
+by hand and set `TABULARIUM_TRAIN_REPO`: now `serve_manager.start()` clones it by itself the
+first time, when the user has not already configured a checkout of their own.
 """
 from __future__ import annotations
 
@@ -54,13 +52,13 @@ def _repin(target: Path) -> None:
 
 
 def ensure_monkeyocrv2_repo() -> Path:
-    """Clona (shallow, una volta sola) il repo ufficiale se non è già presente."""
+    """Clone (shallow, only once) the official repo when not already present."""
     target = monkeyocrv2_repo_dir()
     if (target / "parsing" / "serve.py").exists():
         _repin(target)
         return target
     if target.exists():
-        # Cartella parziale/corrotta da un tentativo precedente interrotto.
+        # Partial/corrupt folder from a previous interrupted attempt.
         shutil.rmtree(target)
     target.parent.mkdir(parents=True, exist_ok=True)
     try:

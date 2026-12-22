@@ -1,43 +1,39 @@
-"""Stima della VRAM richiesta da una configurazione di training.
+"""Estimate of the VRAM a training configuration requires.
 
-Il preflight controllava la GPU in assoluto — «meno di 2 GB liberi: errore,
-meno di 6 GB: avviso» — senza mai mettere in relazione la *configurazione* con
-la scheda. Su una 4060 da 8 GB scarica quel controllo passa sempre, e poi
-`swift sft` va in OOM dopo aver scaricato i pesi e costruito il dataset: il
-costo dell'errore è mezz'ora, non un secondo.
+The preflight checked the GPU in absolute terms — "less than 2 GB free: error, less than 6 GB:
+warning" — without ever relating the *configuration* to the card. On an idle 8 GB 4060 that
+check always passes, and then `swift sft` goes OOM after downloading the weights and building
+the dataset: the mistake costs half an hour, not a second.
 
-## Da dove viene il numero
+## Where the number comes from
 
-Con `train_type lora` e `gradient_checkpointing True` — cioè il percorso
-ufficiale — i termini che contano sono quattro, e **non** sono quelli che ci si
-aspetta:
+With `train_type lora` and `gradient_checkpointing True` — that is, the official path — the four
+terms that matter are listed below and they are **not** the ones you expect:
 
-| Termine | Formula | A 16384 token, batch 1 |
+| Term | Formula | At 16384 tokens, batch 1 |
 |---|---|---|
-| **Logits** | `B × S × vocab × 2` | **4,6 GiB** |
-| Pesi | dal disco, bf16 | 2,0 GiB |
-| Attivazioni salvate | `L × B × S × H × 2` | 0,9 GiB |
-| Ricalcolo di uno strato | `B × S × (H + 3·I) × 2` | 0,3 GiB |
-| LoRA + Adam | `r`-dipendente, fp32 | ~0,1 GiB |
+| **Logits** | `B × S × vocab × 2` | **4.6 GiB** |
+| Weights | from disk, bf16 | 2.0 GiB |
+| Saved activations | `L × B × S × H × 2` | 0.9 GiB |
+| Recomputing one layer | `B × S × (H + 3·I) × 2` | 0.3 GiB |
+| LoRA + Adam | depends on `r`, fp32 | ~0.1 GiB |
 
-Il termine dominante è quello del **vocabolario**: `MonkeyOCRv2-B-Parsing` ha
-`vocab_size` 151936 e `hidden_size` 1024, quindi la matrice dei logit è 148
-volte più larga dello stato nascosto. È il motivo per cui l'intuizione «è un
-modello da 0,7B, ci sta comodo» sbaglia: ci stanno comodi i *pesi*, non la
-testa di uscita a lunghezza piena.
+The dominant term is the **vocabulary**: `MonkeyOCRv2-B-Parsing` has `vocab_size` 151936 and
+`hidden_size` 1024, so the logit matrix is 148 times wider than the hidden state. That is why
+the intuition "it is a 0.7B model, it fits easily" is wrong: the *weights* fit easily, not the
+output head at full length.
 
-Conseguenza pratica sul preset ufficiale (`batch_size 4`, `max_length 16384`):
-i soli logit chiedono 18 GiB. Non è una configurazione che una scheda da 8 GB
-possa eseguire, e nessun accorgimento a valle la salva.
+Practical consequence on the official preset (`batch_size 4`, `max_length 16384`): the logits
+alone ask for 18 GiB. It is not a configuration an 8 GB card can run, and no trick downstream
+saves it.
 
-## Cosa questa stima non è
+## What this estimate is not
 
-Una previsione. È un **limite inferiore ragionevole**: ignora la
-frammentazione dell'allocatore, i buffer di DeepSpeed, il picco della
-cross-entropy in fp32 (che su alcune versioni raddoppia il termine dei logit)
-e il contesto CUDA. Serve a dire «questa configurazione non ci sta» con
-sicurezza, non «questa ci sta» con sicurezza: perciò il preflight la usa per
-bloccare, e lascia un margine prima di dichiarare che va bene.
+A prediction. It is a **reasonable lower bound**: it ignores the allocator's fragmentation,
+DeepSpeed's buffers, the peak of the cross-entropy in fp32 (which on some versions doubles the
+logits term) and the CUDA context. It serves to say "this configuration does not fit" with
+confidence, not "this one fits" with confidence: so the preflight uses it to block, and leaves a
+margin before declaring that it is fine.
 """
 from __future__ import annotations
 
@@ -48,8 +44,8 @@ from typing import Any
 
 MIB = 1024 * 1024
 
-# Geometria di `zenosai/MonkeyOCRv2-B-Parsing`, letta dal checkout ufficiale
-# quando c'è; questi valori sono il ripiego se non è configurato.
+# Geometry of `zenosai/MonkeyOCRv2-B-Parsing`, read from the official checkout when present;
+# these values are the fallback when it is not configured.
 _DEFAULT_ARCH = {
     "hidden_size": 1024,
     "intermediate_size": 3072,
@@ -58,16 +54,16 @@ _DEFAULT_ARCH = {
     "weights_mib": 2048,
 }
 
-# Margine sopra la stima prima di dichiarare che una configurazione ci sta:
-# la stima è un limite inferiore, non una previsione.
+# Margin above the estimate before declaring that a configuration fits: the estimate is a lower
+# bound, not a prediction.
 _HEADROOM = 1.25
-# Frammentazione e contesto CUDA: non entrano in nessuna formula ma esistono.
+# Fragmentation and CUDA context: they enter no formula but they exist.
 _OVERHEAD_MIB = 640
 
 
 @dataclass
 class VramEstimate:
-    """Stima in MiB, scomposta nei termini che la compongono."""
+    """Estimate in MiB, broken down into the terms that make it up."""
 
     total_mib: int
     terms: dict[str, int]
@@ -82,12 +78,12 @@ class VramEstimate:
 
 
 def _architecture(model_path: str | None, known: dict[str, Any] | None = None) -> dict[str, Any]:
-    """Geometria del modello: `config.json` locale, poi la ricetta, poi il default.
+    """The model's geometry: local `config.json`, then the recipe, then the default.
 
-    La ricetta (`train_recipes.TrainRecipe.architecture`) è autorevole quanto
-    il disco: se il checkpoint non è ancora stato scaricato si usa la geometria
-    dichiarata lì, invece di stimare un modello diverso (prima si usava sempre
-    quella di MonkeyOCRv2, anche per Qwen3-VL da 8B).
+    The recipe (`train_recipes.TrainRecipe.architecture`) is as authoritative as the disk: when
+    the checkpoint has not been downloaded yet, the geometry declared there is used, instead of
+    estimating a different model (before, MonkeyOCRv2's was always used, even for the 8B
+    Qwen3-VL).
     """
     arch = dict(known or _DEFAULT_ARCH)
     if not model_path:
@@ -103,7 +99,7 @@ def _architecture(model_path: str | None, known: dict[str, Any] | None = None) -
         value = config.get(key)
         if isinstance(value, int) and value > 0:
             arch[key] = value
-    # Il peso reale sul disco è più onesto di qualunque conteggio di parametri.
+    # The real weight on disk is more honest than any parameter count.
     total = sum(
         f.stat().st_size
         for f in Path(model_path).glob("*.safetensors")
@@ -120,7 +116,7 @@ def estimate(
     model_path: str | None = None,
     architecture: dict[str, Any] | None = None,
 ) -> VramEstimate:
-    """VRAM richiesta, in MiB, per la configurazione `cfg` su **una** GPU."""
+    """VRAM required, in MiB, for the configuration `cfg` on **one** GPU."""
     arch = _architecture(model_path, architecture)
     hidden = int(arch["hidden_size"])
     inter = int(arch["intermediate_size"])
@@ -132,23 +128,23 @@ def estimate(
     lora = str(cfg.get("train_type", "lora")).lower() == "lora"
     tokens = batch * length
 
-    # bf16 ovunque: è `torch_dtype bfloat16` degli iperparametri ufficiali.
+    # bf16 everywhere: it is `torch_dtype bfloat16` of the official hyperparameters.
     logits = tokens * vocab * 2 // MIB
     weights = int(arch["weights_mib"])
-    # Con gradient checkpointing si conserva l'ingresso di ogni strato.
+    # With gradient checkpointing the input of every layer is kept.
     saved = layers * tokens * hidden * 2 // MIB
-    # E si ricalcola uno strato alla volta: attenzione più MLP.
+    # And one layer at a time is recomputed: attention plus MLP.
     recompute = tokens * (hidden + 3 * inter) * 2 // MIB
 
     if lora:
-        # Gradienti e stati Adam solo sugli adattatori: trascurabili accanto al
-        # resto, ma vanno contati perché stanno in fp32.
+        # Gradients and Adam states only on the adapters: negligible next to the rest, but they
+        # must be counted because they are in fp32.
         rank = max(1, int(cfg.get("lora_rank", 8) or 8))
         adapters = layers * rank * (4 * hidden + 4 * inter)
         optimiser = adapters * 16 // MIB
     else:
-        # Full-SFT: gradienti bf16 più stati Adam fp32 su *tutti* i pesi. È la
-        # ragione per cui non è una strada su una scheda da 8 GB.
+        # Full-SFT: bf16 gradients plus fp32 Adam states on *all* the weights. It is why this is
+        # not a path on an 8 GB card.
         params = weights * MIB // 2
         optimiser = params * 14 // MIB
 
@@ -180,10 +176,10 @@ def largest_fitting_length(
     model_path: str | None = None,
     architecture: dict[str, Any] | None = None,
 ) -> int:
-    """La `max_length` più grande che entra in `free_mib` a batch 1.
+    """The largest `max_length` that fits in `free_mib` at batch 1.
 
-    Serve al preflight per dire *cosa fare*, non solo che non ci sta. Cerca per
-    bisezione sulla stessa stima, così il consiglio non può contraddirla.
+    It lets the preflight say *what to do*, not only that it does not fit. It bisects on the
+    same estimate, so the advice cannot contradict it.
     """
     probe = dict(cfg)
     probe["batch_size"] = 1
@@ -202,5 +198,5 @@ def largest_fitting_length(
 
 
 def fits(estimate_mib: int, free_mib: int) -> bool:
-    """Vero se la stima sta in `free_mib` con il margine di sicurezza."""
+    """True when the estimate fits in `free_mib` with the safety margin."""
     return estimate_mib * _HEADROOM <= free_mib

@@ -1,4 +1,4 @@
-"""Test deskew: endpoint, stato e interazione con blocchi esistenti."""
+"""Deskew tests: endpoint, state and interaction with existing blocks."""
 from __future__ import annotations
 
 from pathlib import Path
@@ -45,17 +45,17 @@ def test_deskew_flow(tmp_path: Path):
         page = client.get(f"/api/projects/{pid}/pages").json()["items"][0]
         pid_ = page["id"]
 
-        # pagina senza blocchi -> deskew ok
+        # page without blocks -> deskew ok
         r = client.post(f"/api/pages/{pid_}/deskew")
         assert r.status_code == 200, r.text
         body = r.json()
         assert body["deskewed"] is True
         assert abs(body["angle"]) > 0.5  # angolo stimato ~ -3.5
 
-        # preview e thumbnail si rigenerano dal deskew
+        # preview and thumbnail are regenerated from the deskew
         assert client.get(f"/api/pages/{pid_}/preview").status_code == 200
 
-        # con blocchi -> 409 senza conferma, ok con ?confirm=true
+        # with blocks -> 409 without confirmation, ok with ?confirm=true
         client.put(
             f"/api/pages/{pid_}/annotations",
             json={"items": [{"label": "Text", "kind": "rect", "points": [[0, 0], [100, 50]], "content": "x", "order_idx": 1}]},
@@ -65,7 +65,7 @@ def test_deskew_flow(tmp_path: Path):
         r = client.post(f"/api/pages/{pid_}/deskew?confirm=true")
         assert r.status_code == 200
         blocks = client.get(f"/api/pages/{pid_}/annotations").json()["items"]
-        assert blocks == []  # blocchi eliminati dalla conferma
+        assert blocks == []  # blocks deleted by the confirmation
 
         # rimozione deskew
         r = client.delete(f"/api/pages/{pid_}/deskew")
@@ -74,7 +74,7 @@ def test_deskew_flow(tmp_path: Path):
 
 
 def test_align_levels(tmp_path: Path, monkeypatch):
-    # Il test verifica il contratto HTTP, non deve caricare il preprocessore.
+    # The test checks the HTTP contract, it must not load the preprocessor.
     from app.services import monkey_preprocess
 
     monkeypatch.setattr(monkey_preprocess, "preprocess", lambda image, timeout=600.0: image)
@@ -83,25 +83,25 @@ def test_align_levels(tmp_path: Path, monkeypatch):
         page = client.get(f"/api/projects/{pid}/pages").json()["items"][0]
         pid_ = page["id"]
 
-        # livello non valido -> 422
+        # invalid level -> 422
         assert client.post(
             f"/api/pages/{pid_}/align", json={"level": "max"}
         ).status_code == 422
 
-        # high su pagina vuota -> applicato
+        # high on an empty page -> applied
         r = client.post(f"/api/pages/{pid_}/align", json={"level": "high", "strength": 1.0})
         assert r.status_code == 200, r.text
         body = r.json()
         assert body["applied"] is True
         assert body["level"] == "high"
-        # preview rigenerata dal dewarp
+        # preview regenerated from the dewarp
         assert client.get(f"/api/pages/{pid_}/preview").status_code == 200
 
-        # basic (solo rotazione) sempre applicabile
+        # basic (rotation only) always applicable
         r = client.post(f"/api/pages/{pid_}/align", json={"level": "basic"})
         assert r.status_code == 200 and r.json()["applied"] is True
 
-        # con blocchi -> 409, con confirm -> ok
+        # with blocks -> 409, with confirm -> ok
         client.put(
             f"/api/pages/{pid_}/annotations",
             json={"items": [{"label": "Text", "kind": "rect", "points": [[0, 0], [100, 50]], "content": "x", "order_idx": 1}]},
@@ -111,7 +111,7 @@ def test_align_levels(tmp_path: Path, monkeypatch):
             f"/api/pages/{pid_}/align?confirm=true", json={"level": "medium"}
         ).status_code == 200
 
-        # il reset protegge le lavoro annotato come le altre trasformazioni
+        # the reset protects annotated work like the other transformations
         client.put(
             f"/api/pages/{pid_}/annotations",
             json={"items": [{"label": "Text", "kind": "rect", "points": [[0, 0], [100, 50]], "content": "x", "order_idx": 1}]},
@@ -122,7 +122,7 @@ def test_align_levels(tmp_path: Path, monkeypatch):
 
 
 def test_dewarp_levels_never_use_unsafe_fallback(monkeypatch):
-    """Senza il preprocessore, medium/high devono essere identici al deskew."""
+    """Without the preprocessor, medium/high must be identical to the deskew."""
     from app.services import monkey_preprocess
 
     image = Image.new("RGB", (480, 640), "white")
@@ -139,8 +139,8 @@ def test_dewarp_levels_never_use_unsafe_fallback(monkeypatch):
 
 
 def test_align_does_not_deskew_around_the_official_preprocessor(monkeypatch):
-    """`core_runner.py` passa l'originale al `Preprocessor` e la rettifica
-    include la rotazione: un deskew prima o dopo sarebbe geometria in più."""
+    """`core_runner.py` passes the original to the `Preprocessor` and the rectification includes
+    the rotation: a deskew before or after would be extra geometry."""
     from app.services import monkey_preprocess
 
     seen: dict = {}
@@ -156,14 +156,14 @@ def test_align_does_not_deskew_around_the_official_preprocessor(monkeypatch):
 
     out, angle = dewarp.align_page(source, level="medium")
 
-    assert seen["input"] == source.tobytes()  # originale, non il deskew
+    assert seen["input"] == source.tobytes()  # original, not the deskew
     assert angle == 0.0
     assert out.tobytes() == rectified.tobytes()
 
 
 def test_only_the_official_rectifier_is_offered(monkeypatch):
-    """I surrogati (UVDoc, DocScanner) sono usciti: chiederli è un errore, non
-    un ripiego silenzioso su un altro motore."""
+    """The surrogates (UVDoc, DocScanner) are gone: asking for them is an error, not a silent
+    fallback to another engine."""
     for engine in ("uvdoc", "docscanner"):
         result = dewarp.run_transform(Image.new("RGB", (200, 300), "white"), engine)
         assert result.actual_engine == "none"
@@ -204,7 +204,7 @@ def test_transform_candidate_accept_is_lossless_and_protected(tmp_path: Path):
         )
         assert response.status_code == 200, response.text
         assert response.json()["candidate"]["actual_engine"] == "perspective"
-        # La proposta non tocca il lavoro annotato.
+        # The proposal does not touch the annotated work.
         assert len(client.get(f"/api/pages/{page_id}/annotations").json()["items"]) == 1
         assert client.post(f"/api/pages/{page_id}/transform/accept").status_code == 409
         accepted = client.post(f"/api/pages/{page_id}/transform/accept?confirm=true")
@@ -232,8 +232,8 @@ def test_prefill_source_reuses_the_accepted_transform(tmp_path: Path):
 
 
 def test_monkeyocr_engine_uses_the_official_preprocessor(monkeypatch):
-    """`monkeyocr` è lo stadio che `parsing/core_runner.py` esegue prima del
-    parsing: la pagina va al `Preprocessor` così com'è, senza deskew nostro."""
+    """`monkeyocr` is the stage `parsing/core_runner.py` runs before parsing: the page goes to
+    the `Preprocessor` as it is, without a deskew of ours."""
     from app.services import monkey_preprocess
 
     seen: dict = {}
@@ -248,15 +248,15 @@ def test_monkeyocr_engine_uses_the_official_preprocessor(monkeypatch):
     source = Image.new("RGB", (1200, 1600), "white")
     result = dewarp.run_transform(source, "monkeyocr")
 
-    assert seen["size"] == (1200, 1600)  # nessuna riscalatura prima del modello
+    assert seen["size"] == (1200, 1600)  # no rescaling before the model
     assert result.actual_engine == "monkeyocr"
     assert result.error is None
     assert result.image.getpixel((10, 10)) == (0, 128, 0)
 
 
 def test_monkeyocr_engine_falls_back_to_deskew_when_unavailable(monkeypatch):
-    """Il preprocessore è opzionale: se l'ambiente non c'è, la pagina resta
-    utilizzabile con il solo deskew invece di far fallire la trasformazione."""
+    """The preprocessor is optional: when the environment is not there, the page stays usable
+    with the deskew alone instead of making the transformation fail."""
     from app.services import monkey_preprocess
 
     monkeypatch.setattr(monkey_preprocess, "preprocess", lambda image, timeout=600.0: None)
@@ -271,9 +271,9 @@ def test_monkeyocr_engine_falls_back_to_deskew_when_unavailable(monkeypatch):
 
 
 def test_a_missing_source_says_which_file_is_missing(tmp_path: Path):
-    """I percorsi delle pagine sono assoluti nel database: rinominare la
-    cartella del progetto li invalida tutti insieme. Un «file sorgente non
-    presente» nudo costringeva a interrogare il database per capirlo."""
+    """Page paths are absolute in the database: renaming the project's folder invalidates them
+    all together. A bare "source file not present" forced people to query the database to
+    understand it."""
     from fastapi import HTTPException
 
     from app.services import pages as pagesvc

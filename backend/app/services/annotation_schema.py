@@ -1,7 +1,7 @@
-"""Schema canonico delle annotazioni, indipendente da modello ed exporter.
+"""Canonical annotation schema, independent of model and exporter.
 
-Il database e questo contratto conservano la forma ricca; adapter ed exporter
-producono solo viste derivate (JSONL ms-swift, COCO, PAGE XML, ...).
+The database and this contract keep the rich form; adapters and exporters only produce derived
+views (ms-swift JSONL, COCO, PAGE XML, ...).
 """
 from __future__ import annotations
 
@@ -60,7 +60,7 @@ class PageAnnotation:
 
 
 def validate_page(annotation: PageAnnotation) -> list[str]:
-    """Restituisce errori semantici senza imporre il formato di un modello."""
+    """Return semantic errors without imposing a model's format."""
     errors: list[str] = []
     if annotation.width <= 0 or annotation.height <= 0:
         errors.append("dimensioni pagina non valide")
@@ -88,7 +88,7 @@ def validate_page(annotation: PageAnnotation) -> list[str]:
 
 
 def from_records(page: Any, blocks: list[Any], tables: dict[int, dict]) -> PageAnnotation:
-    """Costruisce il contratto canonico da righe SQLite o mapping equivalenti."""
+    """Build the canonical contract from SQLite rows or equivalent mappings."""
     import json
 
     def get(record: Any, key: str, default: Any = None) -> Any:

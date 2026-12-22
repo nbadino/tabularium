@@ -1,10 +1,9 @@
-"""Gemini 4 Argon via gateway OpenCode: protocollo Google `generateContent`.
+"""Gemini 4 Argon through the OpenCode gateway: Google's `generateContent` protocol.
 
-Verifica il contratto che rende il modello utilizzabile come riconoscitore
-esterno: l'adapter dichiara solo testo/tabella, il client parla
-`generateContent` (non OpenAI), l'endpoint è normalizzato, l'header di
-sessione c'è, e la chiave si legge dall'archivio di opencode quando il vault
-non ne ha una.
+It verifies the contract that makes the model usable as an external recogniser: the adapter
+declares only text/table, the client speaks `generateContent` (not OpenAI), the endpoint is
+normalised, the session header is there, and the key is read from opencode's store when the
+vault has none.
 """
 from __future__ import annotations
 
@@ -25,8 +24,8 @@ def test_gemini_argon_adapter_declares_remote_gateway_and_end2end():
     assert caps.local_runtimes == ()
     assert adapter.chat_protocol == "google-generatecontent"
     assert adapter.native_prefill_mode == "end2end"
-    # Il percorso verificato è END2END (bbox + label + contenuto); un prompt di
-    # layout separato non esiste.
+    # The verified path is END2END (bbox + label + content); a separate layout prompt does not
+    # exist.
     with pytest.raises(NotImplementedError):
         adapter.prompt_for("layout")
     end2end = adapter.prompt_for("end2end")
@@ -36,8 +35,8 @@ def test_gemini_argon_adapter_declares_remote_gateway_and_end2end():
 def test_table_prompt_pins_the_canonical_otsl_tokens():
     adapter = model_adapters.get_adapter("gemini-argon")
     prompt = adapter.prompt_for("table")
-    # Il vincolo sui token è la ragione per cui l'output resta OTSL valido:
-    # senza, il modello emette <ched>/<splt>/<uched>.
+    # The constraint on the tokens is the reason the output stays valid OTSL: without it, the
+    # model emits <ched>/<splt>/<uched>.
     for token in ("<fcel>", "<ecel>", "<lcel>", "<ucel>", "<xcel>", "<nl>"):
         assert token in prompt
     assert "<ched>" in prompt and "Do not emit" in prompt
@@ -125,8 +124,8 @@ def _client():
 
 
 def test_connection_probe_is_a_minimal_generation(monkeypatch):
-    """Il gateway non ha un ping economico (le richieste malformate tornano 500
-    vuoto): la prova è una generazione minima con maxOutputTokens 1."""
+    """The gateway has no cheap ping (malformed requests return an empty 500): the test is a
+    minimal generation with maxOutputTokens 1."""
     infmod2, client = _client()
     captured: dict = {}
 
@@ -141,7 +140,7 @@ def test_connection_probe_is_a_minimal_generation(monkeypatch):
     result = client.test_connection(timeout=5.0)
     assert result["ok"] is True
     assert result["is_cloud"] is True
-    # `ping()` (pre-flight di prelabel/blocks) usa lo stesso probe.
+    # `ping()` (the pre-flight of prelabel/blocks) uses the same probe.
     assert client.ping() is True
     assert captured["json"]["generationConfig"]["maxOutputTokens"] == 1
     assert captured["url"].endswith(":generateContent")
@@ -166,9 +165,9 @@ def test_connection_probe_flags_bad_key_and_gateway_error(monkeypatch):
 
 
 def test_save_normalizes_the_gateway_provider_and_clears_the_legacy_cap():
-    """`compute_profiles.provider` ha un CHECK: «opencode» lo violerebbe (500
-    all'utente, riprodotto). Il profilo registra «custom», e il tetto pixel
-    globale di MonkeyOCRv2 non viaggia sul nuovo modello."""
+    """`compute_profiles.provider` has a CHECK: "opencode" would violate it (500 to the user,
+    reproduced). The profile records "custom", and MonkeyOCRv2's global pixel cap does not
+    travel to the new model."""
     from app.db import init_db
     from app.services import inference as inf
 
