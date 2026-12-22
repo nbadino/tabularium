@@ -6,6 +6,8 @@ Notable changes to Tabularium. The format follows
 
 ## [Unreleased]
 
+## [0.9.0] - 2026-12-22
+
 ### Before upgrading
 - The database moves to schema 29. Tabularium copies it to `backups/` first; going back to 0.8.0
   needs that copy (see `docs/guide/upgrading.md`).
@@ -1495,7 +1497,8 @@ Notable changes to Tabularium. The format follows
 ### Added
 - Recognition, annotation, dataset export, training and evaluation workflow.
 
-[Unreleased]: https://github.com/nbadino/tabularium/compare/v0.8.0...HEAD
+[Unreleased]: https://github.com/nbadino/tabularium/compare/v0.9.0...HEAD
+[0.9.0]: https://github.com/nbadino/tabularium/compare/v0.8.0...v0.9.0
 [0.8.0]: https://github.com/nbadino/tabularium/compare/v0.7.0...v0.8.0
 [0.7.0]: https://github.com/nbadino/tabularium/compare/v0.6.0...v0.7.0
 [0.6.0]: https://github.com/nbadino/tabularium/compare/v0.5.0...v0.6.0
