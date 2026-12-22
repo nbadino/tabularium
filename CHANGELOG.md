@@ -101,6 +101,15 @@ Notable changes to Tabularium. The format follows
 - Uploaded files are copied to disk in 1 MB chunks instead of being read whole into memory.
 
 ### Fixed
+- **Undo in the Studio takes back the last thing done.** Canvas and drafts had a history each, so
+  the button could revert a draft's text instead of the box drawn after it, and Ctrl+Z ignored the
+  drafts. There is now one history for both, and any new edit clears *Redo*.
+- Saving a draft no longer empties the canvas's undo: the live echo of one's own save could arrive
+  before the answer, and was taken for a colleague's change.
+- Undoing a correction on a draft that was then discarded no longer writes to a block that does not
+  exist: that write kept failing and the page could not be left.
+- The deletion notice goes away as soon as something else is done: its *Undo* would have taken back
+  the later edit.
 - **Undoing a deletion in the Studio no longer ends in a false conflict.** Once the autosave had
   run, the restored block carried an id the server had already removed: the page reported a change
   by another user, refused every later save, and reloading lost the block. A restored table also

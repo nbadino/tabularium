@@ -137,6 +137,7 @@ function answer(method: string, url: string, body: any): unknown {
   if ((m = at(/^\/blocks\/(\d+)$/))) {
     const id = Number(m[1])
     const page = pageOf(id)
+    if (Number.isNaN(page)) throw new FakeApiError(method, path, 404, JSON.stringify({ detail: 'block not found' }))
     const revision = write(page, expected)
     server.blocks[page] = method === 'DELETE'
       ? server.blocks[page].filter((b) => b.id !== id)

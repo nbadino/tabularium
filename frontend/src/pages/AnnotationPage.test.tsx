@@ -73,8 +73,11 @@ beforeEach(() => {
   window.innerWidth = 1600
   resetServer()
 })
-afterEach(() => {
+afterEach(async () => {
   cleanup()
+  // What the page saves while closing belongs to this test's server, not to the next one's.
+  release()
+  await pass(50)
   vi.useRealTimers()
   vi.unstubAllGlobals()
 })
@@ -226,6 +229,196 @@ it('undoes and redoes the text of a draft, on the server too', async () => {
   await press(t('annotate.redo'))
   await pass(1000)
   expect(server.blocks[1][0].content).toBe('new')
+})
+
+const retype = (id: number, value: string) =>
+  fireEvent.change(within(row(`draft-${id}`)).getByRole('textbox'), { target: { value } })
+const draftText = (id: number) => (within(row(`draft-${id}`)).getByRole('textbox') as HTMLTextAreaElement).value
+async function ctrl(key: string) {
+  fireEvent.keyDown(document.body, { key, ctrlKey: true })
+  await pass(50)
+}
+const undoButton = () => screen.getByRole('button', { name: t('annotate.undo') })
+
+it.each([
+  ['the header', () => press(t('annotate.undo')), () => press(t('annotate.redo'))],
+  ['the keyboard', () => ctrl('z'), () => ctrl('y')],
+])('takes back drafts and boxes in the order they were done, from %s', async (_, undo, redo) => {
+  server.blocks[1] = [draft(2)]
+  await openStudio()
+  retype(2, 'new')
+  await draw()
+  await draw()
+  const state = () => [draftText(2), seen.canvas.blocks.length]
+  expect(state()).toEqual(['new', 2])
+  await undo()
+  expect(state()).toEqual(['new', 1])
+  await undo()
+  expect(state()).toEqual(['new', 0])
+  await undo()
+  expect(state()).toEqual(['text 2', 0])
+  expect(undoButton()).toBeDisabled()
+  await redo()
+  expect(state()).toEqual(['new', 0])
+  await redo()
+  await redo()
+  expect(state()).toEqual(['new', 2])
+  await pass(2000)
+  expect(server.blocks[1].map((b) => b.content)).toEqual(['new', '', ''])
+})
+
+it('keeps the boxes in the undo when the echo of a draft\'s save comes before its answer', async () => {
+  server.blocks[1] = [draft(2)]
+  await openStudio()
+  retype(2, 'new')
+  await draw()
+  server.hold = 'PATCH /blocks/2'
+  await pass(1600)
+  remoteSave(3)
+  await pass(50)
+  release()
+  await pass(100)
+  expect(calls.filter((c) => c === 'GET /pages/1/annotations')).toHaveLength(1)
+  await press(t('annotate.undo'))
+  expect([draftText(2), seen.canvas.blocks.length]).toEqual(['new', 0])
+})
+
+it('still takes a colleague\'s version that arrives during a save of one\'s own', async () => {
+  server.blocks[1] = [draft(2)]
+  await openStudio()
+  retype(2, 'new')
+  server.hold = 'PATCH /blocks/2'
+  await pass(1600)
+  remoteSave(9)
+  await pass(50)
+  release()
+  await pass(100)
+  expect(calls.filter((c) => c === 'GET /pages/1/annotations')).toHaveLength(2)
+})
+
+it('takes back a draft\'s typing as one gesture, and forward again', async () => {
+  server.blocks[1] = [draft(2)]
+  await openStudio()
+  for (const text of ['n', 'ne', 'new']) {
+    retype(2, text)
+    await pass(100)
+  }
+  await press(t('annotate.undo'))
+  expect(draftText(2)).toBe('text 2')
+  expect(undoButton()).toBeDisabled()
+  await press(t('annotate.redo'))
+  expect(draftText(2)).toBe('new')
+})
+
+it('offers no redo of a box once a draft was edited', async () => {
+  server.blocks[1] = [draft(2)]
+  await openStudio()
+  await draw()
+  await press(t('annotate.undo'))
+  retype(2, 'new')
+  await pass(50)
+  expect(screen.getByRole('button', { name: t('annotate.redo') })).toBeDisabled()
+})
+
+it('leaves nothing to undo on the next page, even when it does not load', async () => {
+  server.blocks[1] = [draft(2)]
+  server.fail['GET /pages/2/annotations'] = new FakeApiError('GET', '/pages/2/annotations', 500, '{}')
+  await openStudio()
+  retype(2, 'new')
+  await nextPage()
+  expect(search).toContain('page=2')
+  expect(undoButton()).toBeDisabled()
+})
+
+it('starts a new step when a box is drawn between two edits of the same draft', async () => {
+  server.blocks[1] = [draft(2)]
+  await openStudio()
+  retype(2, 'one')
+  await draw()
+  retype(2, 'two')
+  await press(t('annotate.undo'))
+  expect([draftText(2), seen.canvas.blocks.length]).toEqual(['one', 1])
+})
+
+it('offers no redo of a draft once something else was done', async () => {
+  server.blocks[1] = [draft(2)]
+  await openStudio()
+  retype(2, 'new')
+  await press(t('annotate.undo'))
+  await draw()
+  expect(screen.getByRole('button', { name: t('annotate.redo') })).toBeDisabled()
+})
+
+it('takes back a verification with the keyboard, on the server too', async () => {
+  server.blocks[1] = [draft(2)]
+  await openStudio()
+  fireEvent.click(within(row('draft-2')).getByRole('checkbox'))
+  await pass(100)
+  expect(server.blocks[1][0].confirmed).toBe(true)
+  await ctrl('z')
+  await pass(100)
+  expect(server.blocks[1][0].confirmed).toBe(false)
+  expect(seen.canvas.blocks).toHaveLength(0)
+})
+
+it('takes back a verification, then the correction that came before it', async () => {
+  server.blocks[1] = [draft(2)]
+  await openStudio()
+  retype(2, 'new')
+  await pass(1000)
+  fireEvent.click(within(row('draft-2')).getByRole('checkbox'))
+  await pass(100)
+  server.hold = 'PATCH /blocks/2'
+  await ctrl('z')
+  await ctrl('z') // the first one is still being written: this one waits for nothing and does nothing
+  release()
+  await pass(100)
+  expect([server.blocks[1][0].confirmed, draftText(2)]).toEqual([false, 'new'])
+  await ctrl('z')
+  expect(draftText(2)).toBe('text 2')
+})
+
+it('the deletion notice takes back that deletion or nothing', async () => {
+  server.blocks[1] = [block(1), draft(2)]
+  await openStudio()
+  const notice = t('annotate.deleteToast', { label: t('labelNames.Text') })
+  act(() => seen.canvas.onDeleteBlock('srv-1'))
+  await pass(50)
+  expect(screen.getByText(notice)).toBeInTheDocument()
+  retype(2, 'new')
+  await pass(50)
+  expect(screen.queryByText(notice)).toBeNull()
+})
+
+it('does not write to a draft that was discarded after its text was corrected', async () => {
+  server.blocks[1] = [draft(2), draft(3)]
+  await openStudio()
+  retype(2, 'new')
+  await pass(1000)
+  await press(t('content.rejectDraft'), row('draft-2'))
+  await pass(100)
+  expect(server.blocks[1].map((b) => b.id)).toEqual([3])
+  expect(undoButton()).toBeDisabled()
+  await ctrl('z')
+  await pass(1000)
+  await nextPage()
+  expect(search).toContain('page=2')
+})
+
+it('undoes a deletion already saved, and stops there: what came before belonged to the old row', async () => {
+  server.blocks[1] = [draft(2)]
+  await openStudio()
+  retype(2, 'new')
+  await pass(1000)
+  fireEvent.click(within(row('draft-2')).getByRole('checkbox'))
+  await pass(100)
+  act(() => seen.canvas.onDeleteBlock('srv-2'))
+  await pass(1600)
+  expect(server.blocks[1]).toEqual([])
+  await ctrl('z')
+  await pass(1600)
+  expect(server.blocks[1].map((b) => b.content)).toEqual(['new'])
+  expect(undoButton()).toBeDisabled()
 })
 
 // --- recognition ----------------------------------------------------------------------

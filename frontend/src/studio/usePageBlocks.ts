@@ -16,6 +16,12 @@ import { useDraftEdits } from './useDraftEdits'
 
 type BlockList = { items: BlockOut[]; annotation_revision?: number }
 
+/** The undo steps on the drafts survive a re-read, except on the blocks that are gone. */
+const stillThere = (items: BlockOut[]) => {
+  const ids = new Set(items.map((b) => b.id))
+  return (serverId: number) => ids.has(serverId)
+}
+
 export const fetchBlocks = (pageId: number) => apiGet<BlockList>(`/pages/${pageId}/annotations`)
 
 export function usePageBlocks({ page, ratio, labels, keyboardEnabled, onError }: {
@@ -49,7 +55,7 @@ export function usePageBlocks({ page, ratio, labels, keyboardEnabled, onError }:
    */
   const apply = async (p: PageItem, r: number, pending?: Promise<BlockList>) => {
     const rep = await (pending ?? fetchBlocks(p.id))
-    ann.reset(mapCanvasBlocks(rep.items, r), rep.annotation_revision ?? p.annotation_revision ?? 0)
+    ann.reset(mapCanvasBlocks(rep.items, r), rep.annotation_revision ?? p.annotation_revision ?? 0, stillThere(rep.items))
     setDrafts(mapDrafts(rep.items))
   }
 
@@ -59,7 +65,7 @@ export function usePageBlocks({ page, ratio, labels, keyboardEnabled, onError }:
    */
   const refresh = async (p: PageItem, r: number) => {
     const rep = await fetchBlocks(p.id)
-    ann.adoptRemote(mapCanvasBlocks(rep.items, r), rep.annotation_revision ?? p.annotation_revision ?? 0)
+    ann.adoptRemote(mapCanvasBlocks(rep.items, r), rep.annotation_revision ?? p.annotation_revision ?? 0, stillThere(rep.items))
     setDrafts(mapDrafts(rep.items))
     for (const block of rep.items) if (block.label === 'Table') bumpTable(block.id)
   }

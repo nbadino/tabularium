@@ -2,13 +2,11 @@
 import { apiDelete, apiPut } from '../lib/api'
 import type { PageItem, TableGrid, TableSaveOut } from '../lib/types'
 import type { PageBlocks } from './usePageBlocks'
-import type { StudioHistory } from './useStudioHistory'
 
-export function useDraftActions({ page, ratio, blocks, history, onTableSaved, onError }: {
+export function useDraftActions({ page, ratio, blocks, onTableSaved, onError }: {
   page: PageItem | null
   ratio: number
   blocks: PageBlocks
-  history: StudioHistory
   onTableSaved: () => void
   onError: (error: unknown) => void
 }) {
@@ -23,7 +21,8 @@ export function useDraftActions({ page, ratio, blocks, history, onTableSaved, on
     const before = blocks.drafts.find((x) => x.serverId === serverId)?.content ?? ''
     write(serverId, content)
     if (before === content) return
-    history.push({
+    ann.pushStep({
+      blockId: serverId,
       coalesceKey: `draft:${serverId}`,
       undo: async () => write(serverId, before),
       redo: async () => write(serverId, content),
@@ -43,9 +42,10 @@ export function useDraftActions({ page, ratio, blocks, history, onTableSaved, on
     patchDraft(serverId, { confirmed })
     try {
       await writeConfirmed(serverId, confirmed)
-      history.push({
-        undo: () => writeConfirmed(serverId, !confirmed),
-        redo: () => writeConfirmed(serverId, confirmed),
+      ann.pushStep({
+        blockId: serverId,
+        undo: () => writeConfirmed(serverId, !confirmed).catch(onError),
+        redo: () => writeConfirmed(serverId, confirmed).catch(onError),
       })
     } catch (e) {
       onError(e)
@@ -70,11 +70,12 @@ export function useDraftActions({ page, ratio, blocks, history, onTableSaved, on
     return out.otsl
   }
 
-  /** It was never on the canvas, so there is nothing to undo there. */
+  /** Discarding cannot be undone, and neither can what was done to the draft before. */
   const reject = async (serverId: number) => {
     try {
       await draftEdits.flush()
       await ann.runExternal(() => apiDelete<{ annotation_revision: number }>(`/blocks/${serverId}?expected_revision=${ann.getRevision()}`))
+      ann.forgetBlock(serverId)
       blocks.setDrafts((items) => items.filter((x) => x.serverId !== serverId))
     } catch (e) {
       onError(e)
