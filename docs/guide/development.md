@@ -30,8 +30,9 @@ frontend (React 19 + Vite + TypeScript + Tailwind; Konva canvas; spreadsheet tab
   app/        auth gate · layout · command palette · i18n (English / Italiano / Français)
 ```
 
-The full product spec, data conventions and the reasoning behind every design
-decision are in [AGENTS.md](https://github.com/nbadino/tabularium/blob/main/AGENTS.md) (the source of truth).
+The technical spec, the data conventions and the reasoning behind the design
+decisions are in [`docs/spec/`](https://github.com/nbadino/tabularium/blob/main/docs/spec/README.md);
+the working rules are in [AGENTS.md](https://github.com/nbadino/tabularium/blob/main/AGENTS.md).
 
 ## Comparing models from the command line
 
@@ -48,8 +49,8 @@ PYTHONPATH=backend data/vllm-runtime/bin/python scripts/benchmark_models.py \
 
 It records success/failure, latency, time to first token, tokens/s, output
 validity and token usage. Use `--task end2end` for adapters whose layout
-protocol is not verified. For accuracy against your own gold pages, use the
-**Benchmark** page in the app.
+protocol is not verified. For accuracy against your own gold pages, use
+**Fine-tuning → Evaluate quality → Compare models** in the app.
 
 ## Versioning
 

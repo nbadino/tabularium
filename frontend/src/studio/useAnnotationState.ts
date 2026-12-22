@@ -12,7 +12,7 @@ function nextId(): string {
   return `c${_cid}`
 }
 
-/** Stato remoto allegato dal server a un conflitto di annotazione. */
+/** Remote state the server attaches to an annotation conflict. */
 type RemoteState = { items: BlockOut[]; annotation_revision?: number }
 
 function remoteOf(error: ApiError): RemoteState | null {
@@ -29,8 +29,7 @@ function remoteOf(error: ApiError): RemoteState | null {
 
 type SentItem = BlockBulkWrite['items'][number]
 
-/** Segno di un blocco, per confrontare ciò che abbiamo mandato con ciò che il
- *  server ha davvero. */
+/** Signature of a block, to compare what we sent with what the server really has. */
 function signature(b: {
   label: string
   kind: string
@@ -50,15 +49,14 @@ function signature(b: {
 }
 
 /**
- * Vero se il server ha già esattamente i blocchi che stavamo mandando.
+ * True when the server already has exactly the blocks we were sending.
  *
- * Il conflitto più frequente non viene da un altro utente ma da noi: due
- * salvataggi partiti insieme portano la stessa revisione attesa, il primo la
- * fa avanzare e il secondo si sente rispondere che la pagina è cambiata. Se il
- * contenuto remoto coincide con il nostro, non c'è nulla da risolvere.
+ * The most frequent conflict does not come from another user but from us: two saves that left
+ * together carry the same expected revision, the first advances it and the second is told the
+ * page has changed. When the remote content matches ours, there is nothing to resolve.
  *
- * Prudente per costruzione: basta un blocco nuovo, ancora senza id, perché la
- * corrispondenza non si possa dimostrare, e allora il conflitto resta.
+ * Cautious by construction: one new block, still without an id, is enough for the match to be
+ * impossible to prove, and then the conflict stays.
  */
 function landedAlready(error: ApiError, sent: SentItem[], deleted: number[]): boolean {
   const remote = remoteOf(error)
@@ -94,41 +92,51 @@ export interface UseAnnotationStateReturn {
   redo: () => void
   addBlock: (input: { kind: 'rect' | 'polygon'; points: { x: number; y: number }[]; label: string }) => void
   updateBlockPoints: (id: string, points: { x: number; y: number }[]) => void
-  /** Blocco già scritto dal backend (streaming prefill): si aggiunge al
-   *  canvas senza selezionarlo, con `serverId` noto. */
+  /**
+   * Block already written by the backend (streaming prefill): it is added to the canvas without
+   * selecting it, with a known `serverId`.
+   */
   insertServerBlock: (block: DisplayBlock) => void
   setBlockLabel: (id: string, label: string) => void
   setBlockContent: (id: string, content: string) => void
   setBlockConfirmed: (id: string, confirmed: boolean) => void
   deleteBlock: (id: string) => void
-  /** Confronto modelli: la lettura di un modello entra in un solo passo di
-   *  undo — `patch` riscrive classe e testo, `remove` toglie, `add` aggiunge
-   *  (coordinate display). */
+  /**
+   * Model comparison: a model's reading goes into a single undo step — `patch` rewrites class and
+   * text, `remove` removes, `add` adds (display coordinates).
+   */
   applyReading: (change: ReadingChange) => void
   moveBlock: (id: string, dir: -1 | 1) => void
   reorderReset: () => void
   saveNow: () => Promise<void>
-  /** Vero se ci sono modifiche non ancora persistite. */
+  /** True when there are changes not persisted yet. */
   dirty: boolean
-  /** Lettura sincrona di `dirty`: serve a chi deve decidere *prima* di
-   *  cambiare pagina, senza attendere il ciclo di render. */
+  /**
+   * Synchronous read of `dirty`: it serves those who must decide *before* changing page, without
+   * waiting for the render cycle.
+   */
   getDirty: () => boolean
-  /** Salva ora se sporco, altrimenti non fa nulla. Da attendere prima di
-   *  cambiare pagina o progetto: l'autosave con debounce non proteggerebbe
-   *  la navigazione interna, solo la chiusura del browser. */
+  /**
+   * Save now when dirty, otherwise do nothing. To be awaited before changing page or project: the
+   * debounced autosave would not protect internal navigation, only the closing of the browser.
+   */
   flush: () => Promise<void>
   runExternal: <T extends { annotation_revision?: number }>(write: () => Promise<T>) => Promise<T>
   reset: (blocks?: DisplayBlock[], annotationRevision?: number) => void
-  /** Adotta lo stato remoto senza toccare la selezione se il blocco esiste
-   *  ancora. Usato dal canale live: un altro utente ha salvato e il canvas si
-   *  riallinea alla versione del server. */
+  /**
+   * Adopt the remote state without touching the selection when the block still exists. Used by
+   * the live channel: another user saved and the canvas realigns to the server's version.
+   */
   adoptRemote: (blocks: DisplayBlock[], annotationRevision?: number) => void
-  /** Revisione attualmente applicata: il canale live la confronta con quella
-   *  dell'evento per ignorare l'eco delle proprie modifiche. */
+  /**
+   * Revision currently applied: the live channel compares it with the event's to ignore the echo
+   * of its own changes.
+   */
   getRevision: () => number
-  /** Riallinea la revisione attesa dopo una scrittura che non passa
-   *  dall'autosave (salvataggio di una griglia tabellare, patch di un
-   *  blocco): il server l'ha fatta avanzare e il canvas deve saperlo. */
+  /**
+   * Realign the expected revision after a write that does not go through the autosave (saving a
+   * table grid, patching a block): the server advanced it and the canvas must know.
+   */
   syncRevision: (annotationRevision: number | undefined) => void
   selectedBlock: DisplayBlock | null
   selectedBboxPage: { x: number; y: number; w: number; h: number } | null
@@ -147,37 +155,33 @@ export function useAnnotationState(
 ): UseAnnotationStateReturn {
   const hist = useHistory<DisplayBlock[]>([])
   const [selectedId, setSelectedId] = useState<string | null>(null)
-  // Si parte con la mano: una pagina la si esplora prima di modificarla, e un
-  // trascinamento non sposta un blocco per sbaglio. Un clic su un blocco lo
-  // seleziona comunque; per spostarlo o ridimensionarlo si passa a V.
+  // Start with the hand: a page is explored before editing it, and a drag does not move a block
+  // by mistake. A click on a block selects it anyway; to move or resize it one switches to V.
   const [tool, setTool] = useState<Tool>('pan')
   const [activeLabel, setActiveLabel] = useState('Text')
   const [save, setSave] = useState<SaveStatus>({ state: 'idle' })
   const dirtyRef = useRef(false)
-  // Blocchi cancellati e non ancora salvati. Il server non può dedurre la
-  // cancellazione dall'assenza — sulla pagina vivono anche bozze che il canvas
-  // non porta — quindi gliela si dichiara. Un annullamento le riporta fra i
-  // blocchi e il server ignora la richiesta per quell'id.
+  // Blocks deleted and not saved yet. The server cannot deduce the deletion from their absence —
+  // drafts the canvas does not carry also live on the page — so it is declared. An undo brings
+  // them back among the blocks and the server ignores the request for that id.
   const deletedRef = useRef<Set<number>>(new Set())
   // Blocks on the server at the last load or save, by id: the ones a save drops are gone.
   const savedRef = useRef<Map<number, DisplayBlock>>(new Map())
   // Grids of the deleted tables, by client id. The server deletes a grid with its block,
   // so undoing the deletion must write it back or the corrected cells would be lost.
   const deletedGridsRef = useRef<Map<string, TableGrid>>(new Map())
-  // Un salvataggio alla volta. Due PUT concorrenti portano la stessa
-  // `expected_revision`: il primo la fa avanzare, il secondo trova la pagina
-  // già cambiata e il server dichiara un conflitto — che non è di un altro
-  // utente, siamo noi due volte. Capitava di norma quando un gesto faceva
-  // partire insieme l'autosave e un `flush` (il ri-rilevamento della tabella).
+  // One save at a time. Two concurrent PUTs carry the same `expected_revision`: the first
+  // advances it, the second finds the page already changed and the server declares a conflict —
+  // which is not another user's, it is us twice. It happened regularly when a gesture started the
+  // autosave and a `flush` together (the table's re-detection).
   const inFlightRef = useRef<Promise<void> | null>(null)
-  // Con un conflitto aperto l'autosave si ferma: ritentare con la stessa
-  // revisione stantia dà lo stesso 409 per sempre, ed è ciò che si vedeva —
-  // un avviso che tornava ogni 700 ms. Si riparte dal ricarico remoto.
+  // With an open conflict the autosave stops: retrying with the same stale revision gives the
+  // same 409 forever, and that is what was seen — a warning that came back every 700 ms. It
+  // starts again from the remote reload.
   const conflictRef = useRef(false)
   const annotationRevisionRef = useRef(page?.annotation_revision ?? 0)
-  // Copia reattiva di dirtyRef: l'indicatore «non salvato» in UI deve
-  // aggiornarsi al render, la navigazione legge invece il ref in modo
-  // sincrono (getDirty) senza attendere il ciclo di render.
+  // Reactive copy of dirtyRef: the "not saved" indicator in the UI must update on render, while
+  // navigation reads the ref synchronously (getDirty) without waiting for the render cycle.
   const [dirty, setDirty] = useState(false)
   const changeVersion = useRef(0)
   const markDirty = useCallback(() => {
@@ -192,10 +196,9 @@ export function useAnnotationState(
     setDirty(false)
   }, [])
 
-  // Undo/redo modificano i blocchi tanto quanto un'aggiunta: vanno salvati.
-  // Dopo il loro uso segnaliamo lo stato come «sporco» perché l'autosave
-  // persista anche la versione ripristinata (altrimenti cambiando pagina o
-  // ricaricando si tornava allo stato pre-annullamento).
+  // Undo/redo change the blocks just as much as an addition: they must be saved. After their use
+  // we mark the state as "dirty" so the autosave persists the restored version too (otherwise,
+  // changing page or reloading, one went back to the state before the undo).
   const undo = useCallback(() => {
     if (!hist.canUndo) return
     markDirty()
@@ -229,10 +232,11 @@ export function useAnnotationState(
     }
   }, [])
 
-  /** Adotta una versione remota della pagina (canale live). Sostituisce il
-   *  presente e azzera lo storico: fondere due storie di editing è compito di
-   *  un CRDT, non di questo strato — qui la verità resta quella del server. La
-   *  selezione sopravvive se il blocco esiste ancora. */
+  /**
+   * Adopt a remote version of the page (live channel). It replaces the present and clears the
+   * history: merging two editing histories is the job of a CRDT, not of this layer — here the
+   * truth stays the server's. The selection survives when the block still exists.
+   */
   const adoptRemote = useCallback(
     (blocks: DisplayBlock[], annotationRevision?: number) => {
       hist.reset(blocks)
@@ -252,7 +256,7 @@ export function useAnnotationState(
 
   const getRevision = useCallback(() => annotationRevisionRef.current, [])
 
-  // --- operazioni blocchi ---------------------------------------------------
+  // --- block operations -----------------------------------------------------
   const addBlock = useCallback(
     (input: { kind: 'rect' | 'polygon'; points: { x: number; y: number }[]; label: string }) => {
       markDirty()
@@ -284,10 +288,11 @@ export function useAnnotationState(
     [hist],
   )
 
-  /** Inserisce un blocco arrivato dal server durante lo streaming del
-   *  prefill, senza selezionarlo: il canvas si popola man mano che il
-   *  backend scrive. `serverId` è già noto, quindi l'autosave lo aggiorna
-   *  senza reinserirlo. */
+  /**
+   * Insert a block that arrived from the server during the prefill's streaming, without selecting
+   * it: the canvas fills up as the backend writes. `serverId` is already known, so the autosave
+   * updates it without inserting it again.
+   */
   const insertServerBlock = useCallback(
     (block: DisplayBlock) => {
       markDirty()
@@ -307,8 +312,8 @@ export function useAnnotationState(
   const setBlockContent = useCallback(
     (id: string, content: string) => {
       markDirty()
-      // La digitazione è un unico gesto: le battute ravvicinate sulla stessa
-      // cella non generano un passo di undo per ogni lettera.
+      // Typing is a single gesture: keystrokes close together in the same cell do not generate an
+      // undo step per letter.
       hist.set((prev) => prev.map((b) => (b.id === id ? { ...b, content } : b)), {
         coalesceKey: `content:${id}`,
       })
@@ -400,7 +405,7 @@ export function useAnnotationState(
   }, [hist, markDirty])
 
   // --- salvataggio ----------------------------------------------------------
-  /** Una singola andata al server. La serializzazione sta in `saveNow`. */
+  /** A single trip to the server. The serialisation is in `saveNow`. */
   const saveOnce = useCallback(async () => {
     if (!page) return
     const sentVersion = changeVersion.current
@@ -436,12 +441,10 @@ export function useAnnotationState(
       const res = await apiPut<BlockListOut>(`/pages/${page.id}/annotations`, body)
       annotationRevisionRef.current = Number(res.annotation_revision ?? annotationRevisionRef.current + 1)
       for (const id of deleted) deletedRef.current.delete(id)
-      // Il mapping degli id di server non è una modifica: non deve finire
-      // nello storico, altrimenti il prossimo «Annulla» sembrava un no-op.
-      // Gli id arrivano da `assigned_ids`, allineato al payload: `items`
-      // contiene tutti i blocchi della pagina — bozze comprese, che il canvas
-      // non porta — e accoppiarli per posizione dava a un blocco l'id di un
-      // altro.
+      // The mapping of the server ids is not a change: it must not end up in the history,
+      // otherwise the next "Undo" looked like a no-op. The ids come from `assigned_ids`, aligned
+      // with the payload: `items` contains all the page's blocks — drafts included, which the
+      // canvas does not carry — and pairing them by position gave one block another's id.
       const assigned = res.assigned_ids
       let gridError: unknown = null
       if (assigned) {
@@ -480,9 +483,9 @@ export function useAnnotationState(
     } catch (e) {
       const conflict = e instanceof ApiError && e.status === 409
       if (conflict && landedAlready(e, items, deleted)) {
-        // Il server ha già esattamente ciò che stavamo mandando: il conflitto
-        // è con noi stessi, un salvataggio partito un istante prima. Non c'è
-        // niente da risolvere, solo una revisione da riallineare.
+        // The server already has exactly what we were sending: the conflict is with ourselves, a
+        // save that left an instant earlier. There is nothing to resolve, only a revision to
+        // realign.
         const remote = remoteOf(e)
         if (remote?.annotation_revision != null) {
           annotationRevisionRef.current = remote.annotation_revision
@@ -504,8 +507,7 @@ export function useAnnotationState(
     const previous = inFlightRef.current
     if (previous) {
       await previous.catch(() => undefined)
-      // Il salvataggio che ci precedeva può aver già portato a destinazione
-      // tutto quello che avevamo da dire.
+      // The save that preceded us may already have delivered everything we had to say.
       if (!dirtyRef.current || conflictRef.current) return
     }
     const run = latestSave.current()
@@ -517,7 +519,7 @@ export function useAnnotationState(
     }
   }, [page, saveOnce])
 
-  // autosave con debounce 700ms
+  // autosave with a 700ms debounce
   useEffect(() => {
     if (!page || !dirtyRef.current || conflictRef.current) return
     const t = setTimeout(() => void saveNow(), 700)
@@ -548,16 +550,15 @@ export function useAnnotationState(
     return operation
   }, [flush, syncRevision])
 
-  // Riferimento sempre aggiornato per il cleanup allo smontaggio: la closure
-  // dell'effetto non vede l'ultimo saveNow altrimenti.
+  // Always up-to-date reference for the cleanup on unmount: otherwise the effect's closure does
+  // not see the latest saveNow.
   const saveNowRef = useRef(saveNow)
   useEffect(() => {
     saveNowRef.current = saveNow
   }, [saveNow])
 
-  // Cambiare pagina/progetto dentro l'app non passa da beforeunload: lo
-  // smontaggio con lavoro sporco salva ciò che può essere salvato, così
-  // l'autosave non dipende dal tempismo del debounce.
+  // Changing page/project inside the app does not go through beforeunload: unmounting with dirty
+  // work saves what can be saved, so the autosave does not depend on the debounce's timing.
   useEffect(
     () => () => {
       if (dirtyRef.current) void saveNowRef.current()
@@ -565,7 +566,7 @@ export function useAnnotationState(
     [],
   )
 
-  // avvisa se si chiude/cambia pagina con modifiche non ancora salvate
+  // warn when closing/changing page with changes not saved yet
   useEffect(() => {
     const onBeforeUnload = (e: BeforeUnloadEvent) => {
       if (dirtyRef.current) e.preventDefault()

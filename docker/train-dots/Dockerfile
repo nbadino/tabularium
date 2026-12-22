@@ -1,5 +1,5 @@
-# dots.ocr: base torch 2.8 e wheel flash-attn prebuilt per la stessa coppia.
-# Il wheel viene scelto in base all'ABI C++ di torch, senza compilare.
+# dots.ocr: torch 2.8 base and a prebuilt flash-attn wheel for the same pair. The wheel is
+# chosen by torch's C++ ABI, without compiling.
 FROM pytorch/pytorch:2.8.0-cuda12.8-cudnn9-runtime
 ENV DEBIAN_FRONTEND=noninteractive
 ENV PYTHONUNBUFFERED=1

@@ -142,7 +142,7 @@ def ensure_ready() -> None:
         venv.EnvBuilder(with_pip=True, clear=True).create(str(target))
     except Exception as exc:  # noqa: BLE001
         _write_state(state="failed", error=str(exc), gpu=gpu)
-        raise RuntimeError(f"creazione dell'ambiente Indra OCR fallita: {exc}") from exc
+        raise RuntimeError(f"creating the Indra OCR environment failed: {exc}") from exc
     _write_state(state="installing", error=None, gpu=gpu)
     python = str(python_bin())
     with _log_file().open("ab") as fh:
@@ -166,6 +166,6 @@ def ensure_ready() -> None:
         except Exception as exc:  # noqa: BLE001
             _write_state(state="failed", error=str(exc), gpu=gpu)
             raise RuntimeError(
-                f"installazione dell'ambiente Indra OCR fallita (v. log in {_log_file()}): {exc}"
+                f"installing the Indra OCR environment failed (see the log in {_log_file()}): {exc}"
             ) from exc
     _write_state(state="ready", error=None, gpu=gpu, packages=packages(gpu=gpu))

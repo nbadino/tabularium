@@ -11,6 +11,8 @@
 - `audit_editor` (`editor`) — invited via `/invito` link (Stage G), tested on shared Project 1 & Studio review submission
 - `audit_viewer` (`viewer`) — created directly with `must_change_password` (Stage G), tested `SetPasswordPage`, `ProjectReader`, and read-only enforcement
 
+Findings quote the interface verbatim, so labels observed in the Italian locale stay in Italian.
+
 ---
 
 ## Summary Dashboard

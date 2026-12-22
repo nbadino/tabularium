@@ -11,7 +11,7 @@ import {
   type ConsensusDecisionEvent,
 } from './live'
 
-/** WebSocket finto: il test guida a mano open/message/close. */
+/** Fake WebSocket: the test drives open/message/close by hand. */
 class FakeWS {
   static instances: FakeWS[] = []
   readyState = 0
@@ -44,7 +44,7 @@ class FakeWS {
   }
 }
 
-/** Ultima istanza creata (il test è sincrono: una sola connessione per volta). */
+/** Last instance created (the test is synchronous: a single connection at a time). */
 function lastFakeWS(): FakeWS {
   return FakeWS.instances[FakeWS.instances.length - 1]
 }
@@ -60,7 +60,7 @@ afterEach(() => {
 })
 
 describe('live client', () => {
-  it('apre il canale, riceve hello e presence', () => {
+  it('opens the channel, receives hello and presence', () => {
     const { result } = renderHook(() => useLive())
     act(() => connectPage(1))
     const ws = lastFakeWS()
@@ -127,7 +127,7 @@ describe('live client', () => {
     offChanges()
   })
 
-  it('segnala la scrittura agli altri quando è aperto', () => {
+  it('signals the write to the others when it is open', () => {
     act(() => connectPage(1))
     const ws = lastFakeWS()
     act(() => ws.open())
@@ -135,7 +135,7 @@ describe('live client', () => {
     expect(ws.sent.some((m: string) => m.includes('"editing"') && m.includes('true'))).toBe(true)
   })
 
-  it('non si riconnette su chiusura applicativa (permesso/inesistente)', () => {
+  it('does not reconnect on an application close (permission/non-existent)', () => {
     vi.useFakeTimers()
     const { result } = renderHook(() => useLive())
     act(() => connectPage(3))
@@ -150,7 +150,7 @@ describe('live client', () => {
     expect(FakeWS.instances.length).toBe(before)
   })
 
-  it('si riconnette dopo una chiusura inattesa', () => {
+  it('reconnects after an unexpected close', () => {
     vi.useFakeTimers()
     const { result } = renderHook(() => useLive())
     act(() => connectPage(4))

@@ -1,18 +1,18 @@
 #!/usr/bin/env bash
-# Ambiente di training "giusto per il modello", senza passi manuali.
+# Training environment "right for the model", without manual steps.
 #
-# Una sola immagine PyTorch (o l'immagine Paddle per PaddleOCR-VL) e questo
-# script: sceglie il profilo dalla ricetta, crea un venv isolato per profilo e
-# installa il toolchain ufficiale con i pin misurati in docs/guide/training.md.
-# Scrive `ready.json` (python + repo) e `.train_ready`: il backend aspetta il
-# file, non presume che l'onstart sia finito.
+# A single PyTorch image (or the Paddle image for PaddleOCR-VL) and this script: it chooses the
+# profile from the recipe, creates an isolated venv per profile and installs the official
+# toolchain with the pins measured in docs/guide/training.md. It writes `ready.json` (python +
+# repo) and `.train_ready`: the backend waits for the file, it does not presume the onstart has
+# finished.
 #
-# Uso (onstart Vast):
+# Usage (Vast onstart):
 #   TABULARIUM_TRAIN_PROFILE=qwen TABULARIUM_TRAIN_ADAPTER=qwen3-vl-8b \
 #     bash setup_train_env.sh
 set -euo pipefail
 
-PROFILE="${TABULARIUM_TRAIN_PROFILE:?profilo mancante}"
+PROFILE="${TABULARIUM_TRAIN_PROFILE:?profile missing}"
 ADAPTER="${TABULARIUM_TRAIN_ADAPTER:-}"
 ROOT="${TABULARIUM_TRAIN_ROOT:-$HOME/tabularium-train}/$PROFILE"
 PY="${TABULARIUM_TRAIN_PYTHON:-python3}"
@@ -26,7 +26,7 @@ fail() {
   printf '%s\n' "$*" >"$ROOT/.failed"
   exit 1
 }
-trap 'fail "comando fallito alla riga $LINENO"' ERR
+trap 'fail "command failed at line $LINENO"' ERR
 
 log "$(date -u +%FT%TZ) profilo=$PROFILE adapter=$ADAPTER"
 log "root=$ROOT"
@@ -36,13 +36,13 @@ if command -v apt-get >/dev/null 2>&1; then
   apt-get install -y -qq git curl python3-venv >/dev/null || true
 fi
 
-# Il venv va creato *prima* di installare torch: su alcune immagini il pip
-# di sistema è quello di Debian e non può disinstallare i pacchetti di sistema
-# (wheel installato da apt). Dentro il venv pip è libero di lavorare.
+# The venv must be created *before* installing torch: on some images the system pip is Debian's
+# and cannot uninstall the system packages (wheel installed by apt). Inside the venv pip is free
+# to work.
 if [ ! -x "$ROOT/venv/bin/python" ]; then
-  log "creo il venv (system-site-packages: eredita torch/paddle dell'immagine)"
+  log "creating the venv (system-site-packages: inherits the image's torch/paddle)"
   if ! "$PY" -m venv --system-site-packages "$ROOT/venv"; then
-    log "python3-venv assente: lo installo e riprovo"
+    log "python3-venv absent: installing it and trying again"
     apt-get update -qq || true
     apt-get install -y -qq python3-venv >/dev/null || true
     "$PY" -m venv --system-site-packages "$ROOT/venv"
@@ -52,27 +52,27 @@ fi
 source "$ROOT/venv/bin/activate"
 python -m pip install --upgrade pip >/dev/null
 
-# Immagini PyTorch: il torch dell'immagine è già compatibile col driver scelto
-# da Vast. MonkeyOCRv2 ha una combinazione misurata (torch 2.6 + transformers
-# 4.57 + DeepSpeed zero1): con torch 2.11 il primo passo muore nello scheduler
-# (`zip() argument 2 is longer than argument 1`). Per quel profilo si pinna.
+# PyTorch images: the image's torch is already compatible with the driver chosen by Vast.
+# MonkeyOCRv2 has a measured combination (torch 2.6 + transformers 4.57 + DeepSpeed zero1): with
+# torch 2.11 the first step dies in the scheduler (`zip() argument 2 is longer than argument
+# 1`). For that profile it is pinned.
 if [ "$PROFILE" = "monkey" ]; then
   if ! python -c 'import torch; assert torch.__version__.startswith("2.6."); assert torch.cuda.is_available()' >/dev/null 2>&1; then
-    log "installo torch 2.6.0/torchvision 0.21.0 (cu124) per la ricetta Monkey"
+    log "installing torch 2.6.0/torchvision 0.21.0 (cu124) for the Monkey recipe"
     python -m pip install --force-reinstall "torch==2.6.0" "torchvision==0.21.0" \
       --index-url https://download.pytorch.org/whl/cu124
   else
-    log "torch 2.6 CUDA già presente"
+    log "torch 2.6 CUDA already present"
   fi
 elif [ "$PROFILE" != "paddle" ]; then
   if ! python -c 'import torch; assert torch.cuda.is_available()' >/dev/null 2>&1; then
-    log "torch CUDA assente: installo torch/torchvision (cu128)"
+    log "torch CUDA absent: installing torch/torchvision (cu128)"
     python -m pip install torch torchvision --index-url https://download.pytorch.org/whl/cu128
   else
-    log "torch CUDA già presente nell'immagine"
+    log "torch CUDA already present in the image"
   fi
   if ! python -c 'import torchvision' >/dev/null 2>&1; then
-    log "torchvision assente: lo installo"
+    log "torchvision absent: installing it"
     python -m pip install torchvision --index-url https://download.pytorch.org/whl/cu128
   fi
 fi
@@ -97,22 +97,22 @@ case "$PROFILE" in
     ( cd "$REPO" && python -m pip install -e ./ms-swift )
     python -m pip install "transformers==4.57.1" "deepspeed==0.17.1"
     install_common
-    # Compatibilità: il preflight storico cerca il marcatore globale.
+    # Compatibility: the historical preflight looks for the global marker.
     date -u +"%Y-%m-%dT%H:%M:%SZ" >"$HOME/tabularium-train/.train_ready"
     ;;
   qwen)
     REPO="$ROOT"
-    # ms-swift 4.6 + transformers 5: la ricetta Qwen3-VL è stata validata su
-    # questa combinazione (4.7-dev si comporta allo stesso modo).
+    # ms-swift 4.6 + transformers 5: the Qwen3-VL recipe was validated on this combination
+    # (4.7-dev behaves the same way).
     python -m pip install "ms-swift==4.6.0" "transformers==5.20.2"
     install_common
-    # La ricetta Qwen dichiara `deepspeed zero2`: senza pacchetto `swift sft`
-    # muore prima di leggere il dataset.
+    # The Qwen recipe declares `deepspeed zero2`: without the package `swift sft` dies before
+    # reading the dataset.
     python -m pip install "deepspeed==0.17.1"
     ;;
   legacy)
-    # Unlimited-OCR / DeepSeek-OCR-2: il remote code usa API rimosse in
-    # transformers 5; 4.46.3 è l'ultima che importa entrambi.
+    # Unlimited-OCR / DeepSeek-OCR-2: the remote code uses APIs removed in transformers 5;
+    # 4.46.3 is the last one that imports both.
     REPO="$ROOT"
     python -m pip install "ms-swift==4.6.0" "transformers==4.46.3"
     install_common
@@ -130,9 +130,9 @@ case "$PROFILE" in
     REPO="$ROOT"
     python -m pip install "ms-swift==4.6.0" "transformers==4.57.1"
     install_common
-    log "installo flash-attn (build lunga: 10-30 min)"
+    log "installing flash-attn (long build: 10-30 min)"
     MAX_JOBS="${MAX_JOBS:-8}" python -m pip install flash-attn==2.8.3 --no-build-isolation \
-      || log "flash-attn non installato: dots userà attn_impl=eager"
+      || log "flash-attn not installed: dots will use attn_impl=eager"
     ;;
   glm)
     REPO="$ROOT/LLaMA-Factory"
@@ -142,8 +142,7 @@ case "$PROFILE" in
     fi
     python -m pip install -e "$REPO"
     python -m pip install -r "$REPO/requirements/metrics.txt" || true
-    # `warmup_ratio` è stato rimosso in transformers 5.20: la ricetta GLM
-    # ufficiale è ferma a 5.8.
+    # `warmup_ratio` was removed in transformers 5.20: the official GLM recipe is still at 5.8.
     python -m pip install "transformers==5.8.0"
     ;;
   paddle)
@@ -152,28 +151,28 @@ case "$PROFILE" in
       log "clono PaddleFormers"
       git clone --depth 1 https://github.com/PaddlePaddle/PaddleFormers.git "$REPO"
     fi
-    # L'immagine ufficiale Paddle porta paddlepaddle-gpu e il compilatore CUDA.
+    # The official Paddle image brings paddlepaddle-gpu and the CUDA compiler.
     python -m pip install -e "$REPO"
     python -m pip install "triton>=3.1"
     ;;
   *)
-    fail "profilo sconosciuto: $PROFILE"
+    fail "unknown profile: $PROFILE"
     ;;
 esac
 
-log "verifico i comandi del toolchain"
+log "checking the toolchain's commands"
 case "$PROFILE" in
   monkey|qwen|legacy|uocr2|dots)
-    python -c 'import swift' || fail "ms-swift non importabile"
-    python -c 'import torch; assert torch.cuda.is_available()' || fail "torch non vede la GPU"
+    python -c 'import swift' || fail "ms-swift cannot be imported"
+    python -c 'import torch; assert torch.cuda.is_available()' || fail "torch does not see the GPU"
     ;;
   glm)
     command -v llamafactory-cli >/dev/null || fail "llamafactory-cli assente"
-    python -c 'import torch; assert torch.cuda.is_available()' || fail "torch non vede la GPU"
+    python -c 'import torch; assert torch.cuda.is_available()' || fail "torch does not see the GPU"
     ;;
   paddle)
     command -v paddleformers-cli >/dev/null || fail "paddleformers-cli assente"
-    python -c 'import paddle; assert paddle.device.is_compiled_with_cuda()' || fail "Paddle non vede la GPU"
+    python -c 'import paddle; assert paddle.device.is_compiled_with_cuda()' || fail "Paddle does not see the GPU"
     ;;
 esac
 

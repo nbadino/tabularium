@@ -1,9 +1,9 @@
-"""Test autenticazione, ruoli e permessi per progetto (self-hosted).
+"""Tests of authentication, roles and per-project permissions (self-hosted).
 
-La suite storica gira in modalità single-user (`TABULARIUM_AUTH=off`, impostata
-in conftest). Questi test attivano la modalità auth **a runtime** patchando
-`config.AUTH_MODE` (letto da `authsvc.auth_enabled()` a ogni richiesta, quindi
-non serve ricaricare l'app). Ogni test riparte da un DB pulito.
+The historical suite runs in single-user mode (`TABULARIUM_AUTH=off`, set in conftest). These
+tests activate the auth mode **at runtime** by patching `config.AUTH_MODE` (read by
+`authsvc.auth_enabled()` at every request, so there is no need to reload the app). Every test
+starts from a clean DB.
 """
 from __future__ import annotations
 
@@ -20,13 +20,13 @@ PASSWORD = "password123"
 
 @pytest.fixture(autouse=True)
 def _auth_on_and_clean_db(monkeypatch):
-    """Attiva l'auth e azzera utenti/sessioni/progetti prima di ogni test."""
+    """Activate auth and clear users/sessions/projects before every test."""
     monkeypatch.setattr(config, "AUTH_MODE", "on")
     init_db()
     with connect() as conn:
         conn.execute("DELETE FROM sessions")
-        # I progetti vanno prima: `projects.owner_id` è ON DELETE RESTRICT, e
-        # cancellare gli utenti con un progetto ancora intestato fallisce.
+        # Projects go first: `projects.owner_id` is ON DELETE RESTRICT, and deleting the users
+        # with a project still in their name fails.
         conn.execute("DELETE FROM project_members")
         conn.execute("DELETE FROM projects")
         conn.execute("DELETE FROM users")
@@ -88,7 +88,7 @@ def test_setup_creates_admin_and_session():
         body = r.json()
         assert body["username"] == "admin"
         assert body["role"] == "admin"
-        # Sessione impostata: /me risponde senza altri passaggi.
+        # Session set: /me answers without further steps.
         me = client.get("/api/auth/me")
         assert me.status_code == 200
         assert me.json()["username"] == "admin"
@@ -208,7 +208,7 @@ def test_register_when_open_uses_default_role():
     _mkuser("admin", role="admin")
     with _client() as client:
         _login(client, "admin")
-        # L'admin apre la registrazione dal pannello impostazioni.
+        # The admin opens registration from the settings panel.
         assert (
             client.put(
                 "/api/settings", json={"allow_registration": True}
@@ -236,7 +236,7 @@ def test_register_validation():
             "/api/auth/register", json={"username": "newbie2", "password": "short"}
         )
         assert r.status_code == 422
-        # nome utente non valido
+        # invalid user name
         r = client.post(
             "/api/auth/register", json={"username": "a b", "password": PASSWORD}
         )
@@ -297,7 +297,7 @@ def test_viewer_can_read_but_not_write():
     with _client() as client:
         _login(client, "vista")
         assert client.get(f"/api/projects/{pid}").status_code == 200
-        # lettura pagine: ok
+        # reading pages: ok
         r = client.get(f"/api/projects/{pid}/workflow")
         assert r.status_code == 200
         # scrittura convenzioni: vietata
@@ -328,7 +328,7 @@ def test_member_editor_can_write():
 
 def test_admin_has_full_access():
     admin = _mkuser("boss", role="admin")
-    pid = _mkproject(owner_id=None)  # senza proprietario, nessun membro
+    pid = _mkproject(owner_id=None)  # without an owner, no members
     with _client() as client:
         _login(client, "boss")
         assert client.get(f"/api/projects/{pid}").status_code == 200
@@ -369,7 +369,7 @@ def test_delete_project_requires_owner():
         _login(client, "editor")
         r = client.delete(f"/api/projects/{pid}?confirm=true")
         assert r.status_code == 403
-    # Il proprietario invece può.
+    # The owner, instead, can.
     with _client() as client2:
         _login(client2, "owner")
         r = client2.delete(f"/api/projects/{pid}?confirm=true")
@@ -408,7 +408,7 @@ def test_settings_invalid_name_rejected():
         assert r.status_code == 422
 
 
-# --- gestione utenti (admin) ------------------------------------------------------------
+# --- user management (admin) ------------------------------------------------------------
 def test_users_endpoints_admin_only():
     _mkuser("editor", role="editor")
     with _client() as client:
@@ -442,7 +442,7 @@ def test_demote_admin_ok_when_another_admin_remains():
     boss2_id = _mkuser("boss2", role="admin")["id"]
     with _client() as client:
         _login(client, "boss")
-        # Resta un altro admin: il declassamento è legittimo.
+        # Another admin remains: the demotion is legitimate.
         r = client.patch(f"/api/users/{boss2_id}", json={"role": "editor"})
         assert r.status_code == 200
         assert r.json()["role"] == "editor"
@@ -453,8 +453,8 @@ def test_role_change_blocked_when_single_admin():
     anna = _mkuser("anna", role="editor")
     with _client() as client:
         _login(client, "boss")
-        # Con un solo admin, nessun declassamento di ruolo è permesso
-        # (protezione dell'ultimo amministratore).
+        # With a single admin, no role demotion is allowed (protection of the last
+        # administrator).
         r = client.patch(
             f"/api/users/{anna['id']}", json={"role": "viewer"}
         )
@@ -493,10 +493,10 @@ def test_reset_password_invalidates_sessions():
             json={"password": "nuovapass-123"},
         )
         assert r.status_code == 200
-    # La vecchia sessione di anna è stata invalidata.
+    # Anna's old session has been invalidated.
     with _client() as client_old:
-        # il cookie della vecchia sessione non esiste in questo nuovo client;
-        # verifichiamo direttamente che login con vecchia password fallisca.
+        # the old session's cookie does not exist in this new client; we check directly that the
+        # login with the old password fails.
         r = client_old.post(
             "/api/auth/login", json={"username": "anna", "password": PASSWORD}
         )
@@ -509,13 +509,13 @@ def test_reset_password_invalidates_sessions():
 
 # --- cambio password autonomo ----------------------------------------------------------
 def test_change_password_requires_current_and_keeps_session():
-    """Il cambio autonomo richiede la password corrente; le altre sessioni
-    dell'utente decadono, quella corrente resta valida."""
+    """The self-service change requires the current password; the user's other sessions lapse,
+    the current one stays valid."""
     _mkuser("carlo", role="editor")
     client = _client()
     _login(client, "carlo")
 
-    # Password corrente sbagliata -> 401, la password non cambia.
+    # Wrong current password -> 401, the password does not change.
     r = client.post(
         "/api/auth/change-password",
         json={"current_password": "sbagliata", "new_password": "nuovapass-123"},
@@ -533,8 +533,8 @@ def test_change_password_requires_current_and_keeps_session():
     )
     assert r.status_code == 422
 
-    # Cambio corretto: la sessione corrente resta valida e la nuova password
-    # funziona, quella vecchia no.
+    # Correct change: the current session stays valid and the new password works, the old one
+    # does not.
     r = client.post(
         "/api/auth/change-password",
         json={"current_password": PASSWORD, "new_password": "nuovapass-123"},
@@ -548,7 +548,7 @@ def test_change_password_requires_current_and_keeps_session():
         "/api/auth/login", json={"username": "carlo", "password": "nuovapass-123"}
     ).status_code == 200
 
-    # Le sessioni *altre* (es. un altro browser) sono state chiuse.
+    # The *other* sessions (e.g. another browser) have been closed.
     other = _client()
     other.post("/api/auth/login", json={"username": "carlo", "password": "nuovapass-123"})
     client2 = _client()
@@ -558,9 +558,9 @@ def test_change_password_requires_current_and_keeps_session():
         json={"current_password": "nuovapass-123", "new_password": "terzapass-123"},
     ).status_code == 200
     assert other.get("/api/auth/me").status_code == 401  # sessione zoppa chiusa
-    assert client2.get("/api/auth/me").status_code == 200  # quella corrente no
+    assert client2.get("/api/auth/me").status_code == 200  # not the current one
 
-    # Richiede il login: senza sessione, 401.
+    # Requires login: without a session, 401.
     assert _client().post(
         "/api/auth/change-password",
         json={"current_password": "x", "new_password": "nuovapass-123"},

@@ -1,4 +1,4 @@
-"""API del lavoro assegnato; identità, permessi e concorrenza verificati lato server."""
+"""Assigned work API; identity, permissions and concurrency are checked on the server."""
 from typing import Literal
 from fastapi import APIRouter, Depends, Request
 from pydantic import BaseModel, Field
@@ -11,12 +11,12 @@ from .deps import require_resource
 router = APIRouter(tags=['page-work'])
 
 def notify(out: dict, user: dict):
-    # Dopo il commit: il client può rileggere subito lo stato aggiornato.
+    # After the commit: the client can read the updated state again at once.
     try:
         live.hub.publish(out['page_id'], {'type': 'annotations_changed', 'page_id': out['page_id'],
             'revision': out['annotation_revision'], 'action': 'workflow',
             'author': {'id': user.get('id'), 'username': user.get('username')}})
-    except Exception:  # Il commit resta valido anche se la notifica live fallisce.
+    except Exception:  # The commit stays valid even if the live notification fails.
         pass
     return out
 

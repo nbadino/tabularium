@@ -26,7 +26,7 @@ type EvalStatus = {
 const pct = (v: number | null | undefined) => (v == null ? '—' : `${(v * 100).toFixed(1)}%`)
 const num = (v: number | null | undefined, d = 3) => (v == null ? '—' : v.toFixed(d))
 
-/** Una misura, con il suo significato accanto: un numero da solo non insegna nulla. */
+/** A measure, with its meaning beside it: a number alone teaches nothing. */
 function Metric({
   tab,
   value,
@@ -210,9 +210,9 @@ export default function EvaluationPage() {
   const stages = buildPipeline({ project, workflow, dataset, training })
   const trainingReady = workflow?.has_finished_training === true
   const inferenceReady = inference.enabled && inference.available
-  // La verità sono le pagine approvate, non il training: misurare il modello
-  // di partenza sul proprio corpus è il riferimento che il fine-tuning deve
-  // battere, e serve anche a scegliere fra i modelli del catalogo.
+  // The truth is the approved pages, not the training: measuring the starting model on one's own
+  // corpus is the reference fine-tuning must beat, and it also serves to choose among the models
+  // in the catalog.
   const goldPages = workflow?.approved_pages ?? 0
   const goldReady = goldPages > 0
   const heldOutReady = !trainingReady || (dataset?.report?.pages.val ?? 0) > 0
@@ -241,7 +241,7 @@ export default function EvaluationPage() {
       {!inference.enabled && (
         <div className="mb-3 flex items-center justify-between border border-[color:var(--color-rule)] bg-[color:var(--color-fill)] px-3 py-2 text-[12px] text-[color:var(--color-ink-2)]">
           <span>{t('cloud.card.inferenceDisabledNotice')}</span>
-          {/* Modello e destinazione si scelgono nello stesso flusso, dalla pagina Modelli. */}
+          {/* Model and destination are chosen in the same flow, from the Models page. */}
           <Link to="/modelli" className="btn btn-sm">
             {inference.model ? t('recognition.changeModel') : t('recognition.chooseModel')}
           </Link>
@@ -577,7 +577,7 @@ function PageOverlay({
       </div>
     )
   }
-  // I bbox sono 0–1000 per asse: x sulla larghezza, y sull'altezza.
+  // The bboxes are 0–1000 per axis: x over the width, y over the height.
   const kx = (v: number) => (v / 1000) * img.w
   const ky = (v: number) => (v / 1000) * img.h
 

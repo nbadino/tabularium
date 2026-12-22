@@ -1,16 +1,14 @@
-"""Ricette di serving ufficiali, una per modello del registro.
+"""Official serving recipes, one per model in the registry.
 
-Ogni modello vuole il *suo* framework e i *suoi* flag: sono quelli che
-determinano la precisione, non solo la velocità — il logits processor n-gram di
-DeepSeek/Unlimited, il `--chat-template-content-format string` di dots.mocr, il
-prefix caching disattivato di PaddleOCR-VL, il decoding speculativo MTP di
-GLM-OCR. Servire un modello con i flag di un altro produce output plausibili e
-sbagliati, che è il modo peggiore di sbagliare.
+Every model wants *its own* framework and *its own* flags: they are what determines the
+accuracy, not only the speed — the n-gram logits processor of DeepSeek/Unlimited, dots.mocr's
+`--chat-template-content-format string`, PaddleOCR-VL's disabled prefix caching, GLM-OCR's MTP
+speculative decoding. Serving a model with another's flags produces plausible and wrong output,
+which is the worst way to be wrong.
 
-Qui compaiono i flag prescritti o documentati dalla fonte upstream del modello.
-Limiti applicativi di batch/VRAM non documentati dal produttore restano vuoti e
-si possono impostare per modello in Settings. Le template Modal condividono i
-flag della ricetta; un test verifica che li supportino.
+Here appear the flags prescribed or documented by the model's upstream source. Application
+limits on batch/VRAM the producer does not document stay empty and can be set per model in
+Settings. The Modal templates share the recipe's flags; a test verifies that they support them.
 """
 from __future__ import annotations
 
@@ -28,7 +26,7 @@ RECIPES: dict[str, ServeRecipe] = model_specs.declared_values("serve")
 def recipe_for(adapter_id: str) -> ServeRecipe:
     recipe = RECIPES.get(str(adapter_id or "").strip())
     if recipe is None:
-        raise ValueError(f"nessuna ricetta di serving per il modello '{adapter_id}'")
+        raise ValueError(f"no serving recipe for the model '{adapter_id}'")
     return recipe
 
 
@@ -45,7 +43,7 @@ def resource_budget(recipe: ServeRecipe) -> dict[str, int]:
 
     size_gb = get_adapter(recipe.adapter_id).capabilities.approx_size_gb
     if size_gb is None or size_gb <= 0:
-        raise ValueError(f"dimensione modello non dichiarata per {recipe.adapter_id}")
+        raise ValueError(f"model size not declared for {recipe.adapter_id}")
     runtime_disk_gb = 8 if recipe.runtime == "docker" else 16
     # When the exact framework environment already exists, setup only needs
     # headroom for model weights and their temporary download/extraction. Keep
@@ -83,7 +81,7 @@ def serve_argv(
     draft_model_path: str = "",
     settings: dict | None = None,
 ) -> list[str]:
-    """Comando di serving completo, ricetta più infrastruttura."""
+    """Complete serving command, recipe plus infrastructure."""
     if recipe.runtime == "teleocr-native":
         # The producer's pipeline owns the full document workflow in its
         # sidecar and constructs AsyncLLM directly.
@@ -98,11 +96,11 @@ def serve_argv(
         argv = ["serve.py", "--model-path", model_path]
     elif recipe.runtime == "sglang":
         if lora_path.strip() or draft_model_path.strip():
-            raise ValueError(f"'{recipe.adapter_id}' è servito da SGLang: LoRA e draft non sono previsti dalla ricetta")
+            raise ValueError(f"'{recipe.adapter_id}' is served by SGLang: the recipe provides neither LoRA nor draft")
         argv = ["-m", "sglang.launch_server", "--model-path", model_path]
     else:
-        # Anche il runtime "docker" usa la CLI di vLLM: la differenza è che il
-        # server è già nell'immagine invece di essere installato con pip.
+        # The "docker" runtime uses the vLLM CLI too: the difference is that the server is
+        # already in the image instead of being installed with pip.
         argv = ["-m", "vllm.entrypoints.cli.main", "serve", model_path]
     argv += ["--host", host, "--port", str(int(port))]
     argv += list(recipe.serve_args)
@@ -111,9 +109,9 @@ def serve_argv(
     use_dflash = bool(draft_model_path.strip() and workflow.get("dflash_enabled", True))
     if use_dflash:
         if recipe.adapter_id != "monkeyocrv2-parsing" or recipe.runtime != "monkeyocr":
-            raise ValueError("il draft DFlash è disponibile solo per MonkeyOCRv2-Parsing")
+            raise ValueError("the DFlash draft is available only for MonkeyOCRv2-Parsing")
         if lora_path.strip():
-            raise ValueError("DFlash non è abilitato per checkpoint LoRA")
+            raise ValueError("DFlash is not enabled for LoRA checkpoints")
         argv += ["-d", draft_model_path.strip()]
     workflow_overrides = workflow if use_dflash else {
         key: value for key, value in workflow.items()
@@ -149,7 +147,7 @@ def indra_gateway_argv(
     from ..models.indra_ocr import GATEWAY_SCRIPT
 
     if lora_path.strip() or draft_model_path.strip():
-        raise ValueError(f"'{recipe.adapter_id}' non ha checkpoint LoRA né draft: è un pipeline ONNX")
+        raise ValueError(f"'{recipe.adapter_id}' has neither LoRA checkpoints nor a draft: it is an ONNX pipeline")
     argv = [GATEWAY_SCRIPT, "--model-dir", model_path, "--host", host, "--port", str(int(port))]
     argv += list(recipe.serve_args)
     argv = apply_workflow_overrides(recipe.adapter_id, argv, (settings or {}).get("workflow") or {})
@@ -224,7 +222,7 @@ def apply_workflow_overrides(adapter_id: str, argv: list[str], workflow: dict) -
 
 
 def remote_models() -> list[dict[str, object]]:
-    """Elenco per la UI: cosa si può servire su una GPU a noleggio e cosa no."""
+    """List for the UI: what can be served on a rented GPU and what cannot."""
     return [
         {
             "adapter_id": recipe.adapter_id,

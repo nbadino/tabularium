@@ -1,8 +1,8 @@
-"""Comando `tabularium`: avvia l'app installata come pacchetto.
+"""The `tabularium` command: starts the app installed as a package.
 
-È l'ingresso di `uv tool install tabularium` / `pipx install tabularium`:
-un solo processo serve API e interfaccia, come `scripts/run.sh` da un
-checkout, e quando il server risponde apre il browser.
+It is the entry point of `uv tool install tabularium` / `pipx install tabularium`: a single
+process serves API and interface, like `scripts/run.sh` from a checkout, and when the server
+answers it opens the browser.
 """
 from __future__ import annotations
 
@@ -658,8 +658,8 @@ def main(argv: list[str] | None = None) -> int:
     parser.add_argument("--version", action="store_true", help="print the version and exit")
     args = parser.parse_args(argv)
 
-    # La radice dati va fissata prima di importare la configurazione, che la
-    # legge all'import (anche per trovare il `.env`).
+    # The data root must be set before importing the configuration, which reads it at import
+    # time (also to find the `.env`).
     if args.data:
         os.environ["TABULARIUM_ROOT"] = os.path.abspath(os.path.expanduser(args.data))
 

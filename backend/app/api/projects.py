@@ -1,4 +1,4 @@
-"""API progetti e pagine: CRUD, scansione archivio, metadati, anteprime."""
+"""Projects and pages API: CRUD, archive scan, metadata, previews."""
 from __future__ import annotations
 
 import json
@@ -93,27 +93,27 @@ def _run_scan_job(job_id: str, project_id: int, lang: str, confirm_missing: bool
 CONVENTIONS_DEFAULT = [
     ConventionItem(
         id="soft_hyphen",
-        label="Ricomporre le parole spezzate a fine riga (soft hyphen), senza trattino",
+        label="Rejoin words split at the end of a line (soft hyphen), without the hyphen",
         checked=True,
     ),
     ConventionItem(
         id="sigle",
-        label="Conservare grafia e sigle originali (inst., ult., barq., psgr. stmr., maiuscoletto)",
+        label="Keep the original spelling and abbreviations (inst., ult., barq., psgr. stmr., small caps)",
         checked=True,
     ),
     ConventionItem(
         id="corsivi",
-        label="Nomi di navi in corsivo → *nave*",
+        label="Ship names in italics → *ship*",
         checked=True,
     ),
     ConventionItem(
         id="colonne_fantasma",
-        label="Le colonne fantasma si annotano nella griglia, mai nel testo",
+        label="Phantom columns are annotated in the grid, never in the text",
         checked=True,
     ),
     ConventionItem(
         id="filetti",
-        label="Filetti e linee di riga appartengono alla griglia, mai al testo",
+        label="Rules and row lines belong to the grid, never to the text",
         checked=True,
     ),
 ]
@@ -166,6 +166,10 @@ def _project_out(row, summary: dict, user: dict) -> ProjectOut:
         archive_dir=row["archive_dir"],
         settings_json=settings if isinstance(settings, dict) else {},
         pages_count=int(summary.get("pages_count") or 0),
+        approved_pages=int(summary.get("approved_pages") or 0),
+        to_check_pages=int(summary.get("to_check_pages") or 0),
+        cover_page_id=summary.get("cover_page_id"),
+        last_activity_at=summary.get("last_activity_at"),
         created_at=row["created_at"],
         owner_name=summary.get("owner_name"),
         members_count=int(summary.get("members_count") or 0),
@@ -183,9 +187,9 @@ def _project_outs(rows: list, user: dict) -> list[ProjectOut]:
     return [_project_out(row, summaries.get(int(row["id"]), {}), user) for row in rows]
 
 
-# La registrazione dei candidati (immagini e PDF) è logica di dominio:
-# vive in ``services/scan.py::register_candidate``, condivisa da scansione
-# e import manuale. Qui restano solo gli endpoint HTTP.
+# Registering the candidates (images and PDFs) is domain logic: it lives in
+# ``services/scan.py::register_candidate``, shared by scan and manual import. Only the HTTP
+# endpoints stay here.
 
 
 # --- endpoints ---------------------------------------------------------------
@@ -194,8 +198,8 @@ def create_project(
     payload: ProjectCreate,
     user: dict = Depends(authsvc.get_current_user),
 ) -> ProjectOut:
-    # Chi crea il progetto ne diventa il proprietario. In modalità off
-    # `owner_id` resta NULL (non esistono utenti).
+    # Whoever creates the project becomes its owner. In off mode `owner_id` stays NULL (there
+    # are no users).
     authsvc.require_role(user, "editor")
     # A server path exposes whatever the process can read, so it is an admin
     # decision, like browsing the server's folders (`/api/system/fs/browse`).
@@ -210,7 +214,7 @@ def create_project(
         archive_dir=archive_dir,
         owner_id=user.get("id"),
     )
-    # directory dati del progetto (crops/runs arriveranno nelle milestone successive)
+    # the project's data directory (crops/runs come with later milestones)
     (config.DATA_DIR / str(project_id)).mkdir(parents=True, exist_ok=True)
     row = _get_project_or_404(None, project_id)
     return _project_outs([row], user)[0]
@@ -287,7 +291,7 @@ def project_workflow(
     project_id: int,
     _auth: dict = Depends(require_resource()),
 ) -> dict:
-    """Stato operativo e prossimo compito consigliato per il ricercatore."""
+    """Operational state and suggested next task for the researcher."""
     _get_project_or_404(None, project_id)
     counts, next_page = projectstore.workflow_stats(project_id)
     total = sum(counts.values())
@@ -317,7 +321,7 @@ def annotation_queue(
     limit: int = Query(default=50, ge=1, le=500),
     _auth: dict = Depends(require_resource()),
 ) -> dict:
-    """Coda deterministica: prima pagine nuove/incomplete, poi QA e revisione."""
+    """Deterministic queue: new/incomplete pages first, then QA and review."""
     lang = parse_lang(request.headers.get("accept-language"))
     with connect() as conn:
         _get_project_or_404(None, project_id)
@@ -402,13 +406,13 @@ def set_gold_set(
     page_ids: list[int],
     _auth: dict = Depends(require_resource(write=True)),
 ) -> dict:
-    """Protegge un campione di pagine invisibile al tuning."""
+    """Protect a sample of pages that stays invisible to tuning."""
     valid = projectstore.valid_page_ids(project_id, page_ids)
     with _editing_settings(project_id) as settings:
         protocol = settings.setdefault("study_protocol", {})
         protocol["gold_pages"] = valid
-        # Un campione già salvato non può diventare contemporaneamente tuning
-        # e gold: proteggere una pagina la rimuove dal pilot persistito.
+        # A saved sample cannot become both tuning and gold: protecting a page removes it from
+        # the persisted pilot.
         pilot_pages = {
             int(value) for value in protocol.get("pilot_pages", [])
             if str(value).lstrip("-").isdigit()
@@ -430,7 +434,7 @@ def qa_report(
     project_id: int,
     _auth: dict = Depends(require_resource()),
 ) -> dict:
-    """Riepilogo revisioni e conteggio degli errori ricorrenti."""
+    """Summary of the reviews and count of the recurring errors."""
     _settings_or_404(project_id)
     rows = projectstore.review_inputs(project_id)
     errors: dict[str, int] = {}
@@ -512,7 +516,7 @@ def get_table_hint(
     project_id: int,
     _auth: dict = Depends(require_resource()),
 ) -> TableHintOut:
-    """Hint di schema tabella del progetto e se il modello attivo lo accetta."""
+    """The project's table schema hint, and whether the active model accepts it."""
     return _table_hint_out(_settings_or_404(project_id))
 
 
@@ -527,14 +531,14 @@ def put_table_hint(
         if hint:
             settings["table_hint"] = hint
         else:
-            # Vuoto = nessun hint: si cancella la chiave invece di salvare "".
+            # Empty = no hint: the key is deleted instead of saving "".
             settings.pop("table_hint", None)
     return _table_hint_out(settings)
 
 
 def _table_hint_out(settings: dict) -> TableHintOut:
-    """Risposta condivisa da GET e PUT: lo stato del modello attivo aiuta la UI
-    a dire che il hint è ignorato dai motori a prompt di protocollo."""
+    """Response shared by GET and PUT: the state of the active model helps the UI say that the
+    hint is ignored by engines with a protocol prompt."""
     from ..services import inference as inference_svc  # noqa: PLC0415 - evita import ciclico
 
     adapter_id = inference_svc.get_inference_config().get("adapter_id")
@@ -623,7 +627,7 @@ def save_table_header(
     )
     with _editing_settings(project_id) as settings:
         items = [entry for entry in settings.get("known_table_headers", []) if isinstance(entry, dict)]
-        # Una libreria di progetto deve restare leggera e facile da consultare.
+        # A project library must stay light and easy to consult.
         items = [entry for entry in items if entry.get("name", "").casefold() != name.casefold()]
         items.append(item.model_dump())
         settings["known_table_headers"] = items[-50:]
@@ -648,7 +652,7 @@ def delete_table_header(
 @router.delete("/api/projects/{project_id}")
 def delete_project(
     project_id: int,
-    confirm: bool = Query(default=False, description="conferma esplicita richiesta"),
+    confirm: bool = Query(default=False, description="explicit confirmation required"),
     _auth: dict = Depends(require_resource(write=True)),
 ) -> dict:
     if not confirm:
@@ -656,8 +660,8 @@ def delete_project(
             status_code=400,
             detail="operazione distruttiva: passa ?confirm=true per eliminare il progetto",
         )
-    # Cancellare un progetto è irreversibile: solo il proprietario (o un admin,
-    # che ha livello "owner") può farlo, non un editor invitato.
+    # Deleting a project is irreversible: only the owner (or an admin, who has "owner" level)
+    # can do it, not an invited editor.
     if authsvc.require_project_access(project_id, _auth, write=True) != "owner":
         raise HTTPException(
             status_code=403,
@@ -670,11 +674,11 @@ def delete_project(
             if path.exists():
                 path.unlink()
     projectstore.delete(project_id)
-    # directory di progetto (se vuota o creata da noi)
+    # project directory (when empty or created by us)
     project_dir = config.DATA_DIR / str(project_id)
     if project_dir.exists() and project_dir.is_dir():
         try:
-            project_dir.rmdir()  # solo se vuota
+            project_dir.rmdir()  # only when empty
         except OSError:
             pass
     return {"deleted": True, "project": project["name"]}

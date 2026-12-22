@@ -2,7 +2,7 @@ import { afterEach, expect, it, vi } from 'vitest'
 import { act, cleanup, renderHook } from '@testing-library/react'
 import { useDraftEdits } from './useDraftEdits'
 afterEach(cleanup)
-it('flush salva l’ultima trascrizione anche prima del debounce e attende la risposta', async () => {
+it('flush saves the last transcription even before the debounce and waits for the response', async () => {
   let finish!: () => void
   const write = vi.fn(() => new Promise<void>((resolve) => { finish = resolve }))
   const { result } = renderHook(() => useDraftEdits(write, vi.fn()))
@@ -14,7 +14,7 @@ it('flush salva l’ultima trascrizione anche prima del debounce e attende la ri
   await act(async () => { finish(); await flush })
   expect(result.current.dirty).toBe(false)
 })
-it('una scrittura fallita resta sporca e impedisce la consegna', async () => {
+it('a failed write stays dirty and prevents the hand-off', async () => {
   const write = vi.fn().mockRejectedValue(new Error('offline'))
   const { result } = renderHook(() => useDraftEdits(write, vi.fn()))
   act(() => result.current.schedule(7, 'Aurora'))

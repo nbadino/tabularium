@@ -44,9 +44,8 @@ async def lifespan(_app: FastAPI):
             "Never expose this instance beyond localhost."
         )
     init_db()
-    # Il canale live notifica gli endpoint sincroni (che girano in un thread di
-    # lavoro) da un loop diverso: senza questo riferimento i `publish` non
-    # avrebbero dove atterrare.
+    # The live channel is notified by synchronous endpoints (which run in a worker thread) from
+    # a different loop: without this reference the `publish` calls would have nowhere to land.
     from .services import live as livesvc
     livesvc.hub.bind_loop(asyncio.get_running_loop())
     from .services import backup as backupsvc
@@ -54,13 +53,13 @@ async def lifespan(_app: FastAPI):
     from .services import benchmark as benchsvc
     db_check = backupsvc.integrity()
     if not db_check["ok"]:
-        detail = "; ".join(db_check.get("messages") or ["integrity check fallito"])
-        raise RuntimeError(f"database non integro all'avvio: {detail}")
-    # Non blocca l'avvio: chi ha perso la chiave deve poter entrare e
-    # reinserire i credential. Deve però saperlo prima di cercarli nella UI.
+        detail = "; ".join(db_check.get("messages") or ["integrity check failed"])
+        raise RuntimeError(f"the database failed its integrity check at startup: {detail}")
+    # Does not block the start: whoever lost the key must be able to enter and type the
+    # credentials again. But they must know it before looking for them in the UI.
     from .services import vault
-    # Installato non c'è uno script di setup: la chiave nasce al primo avvio,
-    # ma mai sopra credential già salvati con un'altra chiave.
+    # When installed there is no setup script: the key is born at first start, but never over
+    # credentials already saved with another key.
     if not vault.unreadable_names():
         config.ensure_vault_key()
     if problem := vault.key_problem():
@@ -87,10 +86,10 @@ app = FastAPI(title=config.APP_NAME, version=config.VERSION, lifespan=lifespan)
 
 @app.exception_handler(HTTPException)
 async def http_exception_handler(request: Request, exc: HTTPException) -> JSONResponse:
-    """Localizza i dettagli d'errore nella lingua della richiesta."""
+    """Localise the error details in the language of the request."""
     detail = exc.detail
     if isinstance(detail, str) and not request.url.path.startswith("/api"):
-        # fuori dalle API (SPA/index) restiamo sul testo storico
+        # outside the APIs (SPA/index) we keep the historical text
         detail = exc.detail
     elif isinstance(detail, str):
         detail = localize_detail(detail, parse_lang(request.headers.get("accept-language")))
@@ -116,10 +115,10 @@ async def security_headers(request: Request, call_next):
 
 register_routers(app)
 
-# --- Frontend built (single-process, M8) --------------------------------------
-# Se `frontend/dist` esiste viene servito direttamente dal backend: l'utente
-# avvia un solo processo. Route API (registrate prima) restano prioritarie;
-# una catch-all serve index.html per i deep-link SPA.
+# --- Built frontend (single process, M8) ---------------------------------------
+# When `frontend/dist` exists the backend serves it directly: the user starts a single process.
+# The API routes (registered earlier) keep priority; a catch-all serves index.html for SPA deep
+# links.
 _dist = config.FRONTEND_DIST
 if _dist.exists():
     from fastapi import HTTPException
@@ -129,9 +128,8 @@ if _dist.exists():
         from fastapi.staticfiles import StaticFiles as _SF
 
         class _HashedAssets(_SF):
-            """Asset con nome hashato: cache lunghissima e `immutable`. Il
-            nome cambia a ogni build, quindi una voce vecchia non può mai
-            servire codice nuovo."""
+            """Assets with a hashed name: very long cache and `immutable`. The name changes at
+            every build, so an old entry can never serve new code."""
 
             def file_response(self, *args, **kwargs):  # type: ignore[override]
                 resp = super().file_response(*args, **kwargs)
@@ -147,10 +145,10 @@ if _dist.exists():
     async def spa(full_path: str):
         if full_path.startswith("api/"):
             raise HTTPException(status_code=404, detail="not found")
-        # L'HTML va MAI ripreso dalla cache del browser: punta ad asset con
-        # nome hashato e una voce vecchia era la causa del «vecchio JavaScript
-        # a ogni build» — `no-store` lo rende impossibile: dopo questa voce
-        # installata in cache, niente più hard refresh.
+        # The HTML must NEVER be taken from the browser cache: it points to assets with a hashed
+        # name and an old entry was the cause of the "old JavaScript at every build" —
+        # `no-store` makes that impossible: once this entry is in the cache, no more hard
+        # refreshes.
         no_store = {"Cache-Control": "no-store"}
         # resolve() before the containment check: `is_relative_to` compares text, so
         # an unresolved `dist/../../.env` would pass and leak any readable file.

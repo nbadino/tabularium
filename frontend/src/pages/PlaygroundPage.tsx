@@ -37,8 +37,10 @@ export default function PlaygroundPage() {
   const [showCoords, setShowCoords] = useState(false)
   const [uploaded, setUploaded] = useState<{ file: File; url: string } | null>(null)
   const uploadInputRef = useRef<HTMLInputElement>(null)
-  /** Motore della prova: il modello servito oppure l'OCR locale, che
-   *  funziona anche quando nessun endpoint risponde. */
+  /**
+   * Engine of the trial: the served model or the local OCR, which works even when no endpoint
+   * answers.
+   */
   const [engine, setEngine] = useState<'model' | 'ocr'>('model')
   const [ocr, setOcr] = useState<PrefillEngines['ocr'] | null>(null)
   useEffect(() => {
@@ -138,8 +140,8 @@ export default function PlaygroundPage() {
   const kx = (v: number) => (img && img.w ? (v / 1000) * img.w : 0)
   const ky = (v: number) => (img && img.h ? (v / 1000) * img.h : 0)
   const inferenceReady = inference.enabled && inference.available
-  // Senza endpoint che risponda si parte dall'OCR locale, se c'è: una prova
-  // spenta per un modello irraggiungibile non dice nulla della pagina.
+  // Without an endpoint that answers, start from the local OCR, when there is one: a trial
+  // switched off by an unreachable model says nothing about the page.
   const activeEngine: 'model' | 'ocr' = engine === 'model' && !inferenceReady && ocr?.available ? 'ocr' : engine
   const engineReady = activeEngine === 'ocr' ? Boolean(ocr?.available) : inferenceReady
   const previewSrc = uploaded ? uploaded.url : pageId ? `${API_BASE}/pages/${pageId}/preview` : ''
@@ -161,7 +163,7 @@ export default function PlaygroundPage() {
       {activeEngine === 'model' && !inference.enabled && (
         <div className="mb-3 flex items-center justify-between border border-[color:var(--color-rule)] bg-[color:var(--color-fill)] px-3 py-2 text-[12px] text-[color:var(--color-ink-2)]">
           <span>{t('cloud.card.inferenceDisabledNotice')}</span>
-          {/* Modello e destinazione si scelgono nello stesso flusso, dalla pagina Modelli. */}
+          {/* Model and destination are chosen in the same flow, from the Models page. */}
           <Link to="/modelli" className="btn btn-sm">
             {inference.model ? t('recognition.changeModel') : t('recognition.chooseModel')}
           </Link>

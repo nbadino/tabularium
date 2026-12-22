@@ -15,6 +15,14 @@ Notable changes to Tabularium. The format follows
   commercial use; the Models page shows it.
 - **PaddleOCR-VL: crop deformation correction** (`use_layout_deform`), new in the 1.8 pipeline and
   off by default, can be set in the model's workflow settings.
+- **A home that says what to do next.** Projects opens on the page you last had in the Studio (or
+  the project worked on most recently) with its scan, then lists every project with a cover, its
+  progress (approved, to check, not read), the recognition in progress and the last activity. `/`
+  leads there instead of jumping into the last project. `GET /api/projects` returns
+  `approved_pages`, `to_check_pages`, `cover_page_id` and `last_activity_at`.
+- **Drop pages to start.** Files or a folder dropped on the home create a project: confirm its
+  name and they are uploaded to it.
+- **A logo and a tab icon**: a table whose merged cells read as a T.
 - **`tabularium recognition import-second-reading`** stores the table cells a second recognizer
   read differently (`doubts` in each page's result file) as a finished comparison between two
   models: the first reading against the same reading with the doubted cells as the second one read
@@ -66,6 +74,20 @@ Notable changes to Tabularium. The format follows
   deleted until the new download replaces it. The Paddle runtime updates itself to PaddleOCR 3.8 on
   the next start. A training run now records the base model it used, and a LoRA trained on 1.6 is
   still merged into 1.6.
+- **One header row instead of two**: the name, Projects and Models, search and the menu share it.
+- **Pillow 13** (`pillow>=13,<14`) replaces Pillow 12, which has known security advisories. Run
+  `scripts/setup_backend.sh` again to update an existing environment.
+- **The documentation is in English and matches the code again**: `DESIGN.md` and `PRODUCT.md`
+  describe the current interface, and the design notes, backlog and benchmark log are translated.
+- **Code comments, script messages and test names are in English**, like the documentation. The
+  phases of a rented GPU's setup are read from the new English log; a log written by an earlier
+  setup is still recognised.
+- **Server messages without a translation are in English** instead of Italian: errors from rented
+  GPUs, training, model servers and settings. Messages translated into Italian, English and
+  French still follow the interface language.
+- **The model tables in the README and `docs/models.md` are generated from the code**
+  (`python scripts/surfaces.py --update-docs`); `--check` fails when they, or the surface matrix,
+  are out of date.
 - **Large folder uploads survive a failed batch.** A batch that hits a network error, a
   Cloudflare 52x, a timeout or a busy database is sent again (four retries over about a minute);
   one that still fails is named in the report and the rest of the folder goes on. Retrying is
@@ -88,6 +110,10 @@ Notable changes to Tabularium. The format follows
   for models that run on ONNX Runtime.
 - The project selector no longer shows the first project when the open one does not exist, and the
   recognition page fits a phone screen in Italian and French.
+- **Configuring one cloud provider no longer touches another.** With a Vast.ai tunnel open, opening
+  the Modal, RunPod or manual step could make the Vast.ai server the active configuration again.
+  Only the chosen provider is now queried.
+- **A manual endpoint that cannot be saved says why.** The error was recorded but never shown.
 - **Importing a second reading** no longer refuses a page whose second recognizer read text
   where the first reading has a merged cell, or one column more: the second reading gets that
   cell (the merge is split, the table widened) and the page gets its comparison.

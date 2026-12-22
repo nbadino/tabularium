@@ -1,10 +1,9 @@
-"""Test del rilevatore di struttura per tabelle senza filetti.
+"""Test of the structure detector for tables without rules.
 
-Le tabelle sintetiche danno controllo esatto sulla verità: si compone una
-pagina con colonne e righe a coordinate note e si verifica che il rilevatore
-le ritrovi. Il test sulla scansione reale (se presente in `test/`) protegge il
-comportamento sul corpus vero, dove i puntini di guida e la carta sporca sono
-il problema effettivo.
+The synthetic tables give exact control over the truth: a page is composed with columns and rows
+at known coordinates and we check that the detector finds them again. The test on the real scan
+(when present in `test/`) protects the behaviour on the true corpus, where leader dots and dirty
+paper are the actual problem.
 """
 from __future__ import annotations
 
@@ -28,19 +27,19 @@ def _synthetic_table(
     col_x: tuple[int, ...] = (60, 300, 420, 560, 800),
     leaders: bool = False,
 ) -> Image.Image:
-    """Tabella allineata a spazi: testo nero su bianco, nessun filetto."""
+    """Space-aligned table: black text on white, no rules."""
     width, height = col_x[-1] + 120, rows * pitch + 2 * pitch
     img = Image.new("L", (width, height), 255)
     draw = ImageDraw.Draw(img)
     for r in range(rows):
         y = pitch + r * pitch
         for c, x in enumerate(col_x):
-            # Blocchi pieni di altezza riga: sostituiscono il testo e danno al
-            # profilo di inchiostro la stessa forma che avrebbe con i caratteri.
+            # Solid blocks as tall as a row: they replace the text and give the ink profile the
+            # same shape it would have with characters.
             draw.rectangle([x, y + 6, x + 70, y + 26], fill=0)
         if leaders:
-            # Puntini di guida fra la prima e la seconda colonna: saldano le due
-            # parole e, senza soppressione, cancellano il confine.
+            # Leader dots between the first and the second column: they weld the two words
+            # together and, without suppression, erase the boundary.
             for dot_x in range(col_x[0] + 74, col_x[1] - 4, 10):
                 draw.rectangle([dot_x, y + 22, dot_x + 3, y + 25], fill=0)
     return img
@@ -52,20 +51,20 @@ def test_detects_rows_and_columns_on_synthetic_table():
     detection = table_detect.detect_grid(_synthetic_table(rows=rows, col_x=col_x))
 
     assert detection.rows == rows
-    # Cinque colonne di testo separate da bianco: quattro confini interni.
+    # Five columns of text separated by white: four inner boundaries.
     assert detection.cols == len(col_x)
 
     width = _synthetic_table(rows=rows, col_x=col_x).width
     found = [round(v * width) for v in detection.vlines]
-    # Il confine cade a metà del bianco fra due colonne, non sul bordo del testo:
-    # i blocchi sono larghi 70 px, quindi il confine atteso è (fine, inizio)/2.
+    # The boundary falls in the middle of the white between two columns, not on the edge of the
+    # text: the blocks are 70 px wide, so the expected boundary is (end, start)/2.
     for left, right in zip(col_x, col_x[1:]):
         expected = (left + 70 + right) // 2
         assert any(abs(f - expected) <= 8 for f in found), (expected, found)
 
 
 def test_blank_separator_rows_do_not_become_table_rows():
-    """Le righe bianche di gruppo sono respiro tipografico, non righe."""
+    """The blank rows between groups are typographic breathing space, not rows."""
     pitch, groups, per_group = 40, 4, 5
     col_x = (60, 300, 560)
     width, height = 700, (groups * (per_group * pitch + pitch)) + 2 * pitch
@@ -77,14 +76,14 @@ def test_blank_separator_rows_do_not_become_table_rows():
             for x in col_x:
                 draw.rectangle([x, y + 6, x + 70, y + 26], fill=0)
             y += pitch
-        y += pitch  # riga bianca di separazione fra gruppi
+        y += pitch  # blank row separating groups
 
     detection = table_detect.detect_grid(img)
     assert detection.rows == groups * per_group
 
 
 def test_leader_dots_suppression_recovers_the_bridged_boundary():
-    """I puntini saldano due colonne: soppressi, il confine riappare."""
+    """The dots weld two columns together: once suppressed, the boundary reappears."""
     col_x = (60, 300, 560)
     img = _synthetic_table(rows=20, col_x=col_x, leaders=True)
 
@@ -93,7 +92,7 @@ def test_leader_dots_suppression_recovers_the_bridged_boundary():
 
     assert with_suppression.diagnostics["leader_dots_suppressed"] > 0
     assert without.diagnostics["leader_dots_suppressed"] == 0
-    # Senza soppressione le prime due colonne restano fuse in una sola.
+    # Without suppression the first two columns stay merged into one.
     assert with_suppression.cols > without.cols
 
 
@@ -172,13 +171,13 @@ def test_table_save_preserves_and_validates_boundaries(tmp_path: Path):
 
 
 def test_blank_image_is_rejected_not_guessed():
-    """Su una pagina vuota il rilevatore dichiara di non sapere, non inventa."""
+    """On an empty page the detector declares it does not know, it does not invent."""
     with pytest.raises(ValueError):
         table_detect.detect_grid(Image.new("L", (600, 400), 255))
 
 
 def test_fill_cells_skips_blank_cells_without_calling_the_engine():
-    """Le celle senza inchiostro sono vuote legittime: non vanno all'OCR."""
+    """Cells without ink are legitimately empty: they must not go to the OCR."""
     calls: list[int] = []
 
     class CountingEngine:
@@ -187,7 +186,7 @@ def test_fill_cells_skips_blank_cells_without_calling_the_engine():
             return "x", 0.9
 
     img = Image.new("L", (400, 200), 255)
-    ImageDraw.Draw(img).rectangle([10, 10, 80, 40], fill=0)  # inchiostro in 1 cella
+    ImageDraw.Draw(img).rectangle([10, 10, 80, 40], fill=0)  # ink in 1 cell
     cells, stats = table_detect.fill_cells(
         img,
         vlines=[0.0, 0.25, 0.5, 0.75, 1.0],
@@ -200,13 +199,13 @@ def test_fill_cells_skips_blank_cells_without_calling_the_engine():
     assert len(calls) == 1
 
 
-@pytest.mark.skipif(not REAL_SCAN.exists(), reason="scansione di riferimento assente")
+@pytest.mark.skipif(not REAL_SCAN.exists(), reason="reference scan absent")
 def test_real_tabularium_index_page():
-    """Guardia sul corpus vero: LSI_17186_015 è una tabella a piena pagina.
+    """Guard on the true corpus: LSI_17186_015 is a full-page table.
 
-    Valori attesi verificati a mano sulla scansione: passo tipografico di 40 px,
-    79 righe di testo sotto il doppio filetto e i confini di colonna dei campi
-    numerici, che sono quelli su cui la trascrizione sbaglia di più.
+    Expected values checked by hand on the scan: typographic pitch of 40 px, 79 rows of text
+    under the double rule and the column boundaries of the numeric fields, which are the ones on
+    which the transcription goes wrong most.
     """
     image = Image.open(REAL_SCAN).crop((0, 660, 2864, 3952))
     detection = table_detect.detect_grid(image)
@@ -222,9 +221,9 @@ def test_real_tabularium_index_page():
         assert any(abs(f - expected) <= 12 for f in found), (expected, found)
 
 
-@pytest.mark.skipif(not REAL_SCAN.exists(), reason="scansione di riferimento assente")
+@pytest.mark.skipif(not REAL_SCAN.exists(), reason="reference scan absent")
 def test_detect_endpoint_returns_a_draft_without_saving(tmp_path: Path):
-    """L'endpoint propone una griglia ma non tocca il DB finché non si salva."""
+    """The endpoint proposes a grid but does not touch the DB until it is saved."""
     archive = tmp_path / "archive"
     archive.mkdir(parents=True)
     Image.open(REAL_SCAN).crop((0, 660, 2864, 3952)).save(archive / "LSI_17186_015.png")
@@ -260,15 +259,15 @@ def test_detect_endpoint_returns_a_draft_without_saving(tmp_path: Path):
         assert len(body["column_support"]) == body["grid"]["cols"] + 1
         assert body["ocr"] is None
 
-        # Nessuna griglia salvata: il rilevamento è una proposta.
+        # No grid saved: the detection is a proposal.
         assert client.get(f"/api/blocks/{block_id}/table").json()["grid"] is None
 
 
 # --------------------------------------------------------------------------
-# Regressioni: i tre modi in cui il rilevatore a proiezione si rompeva
+# Regressions: the three ways the projection detector used to break
 #
-# Ognuno è riprodotto in sintetico (verità esatta, sempre eseguibile) e, dove
-# la scansione è presente, sulla pagina reale che lo ha fatto emergere.
+# Each is reproduced synthetically (exact truth, always executable) and, where the scan is
+# present, on the real page that brought it out.
 # --------------------------------------------------------------------------
 
 SCANS = REAL_SCAN.parent
@@ -285,7 +284,7 @@ def _ruled_page(
     glyph_h: int = 20,
     stagger: int = 0,
 ) -> Image.Image:
-    """Registro sintetico con passo, raggruppamento e inclinazione controllati."""
+    """Synthetic register with controlled pitch, grouping and skew."""
     width = col_x[-1] + 140
     height = rows * pitch + (rows // group if group else 0) * leading_gap + 4 * pitch
     img = Image.new("L", (width, height), 255)
@@ -293,12 +292,12 @@ def _ruled_page(
     y = 2 * pitch
     for r in range(rows):
         for c, x in enumerate(col_x):
-            # Lo scorrimento sposta il testo in verticale con la x, che è
-            # esattamente ciò che fa una scansione storta.
+            # The shear moves the text vertically with x, which is exactly what a crooked scan
+            # does.
             dy = int(round((x + 35 - width / 2) * shear))
-            # `stagger` sfalsa le colonne fra loro: i bianchi fra le righe di una
-            # colonna cadono dove un'altra colonna ha inchiostro, quindi il
-            # profilo sommato non torna mai a zero pur restando i glifi separati.
+            # `stagger` offsets the columns from each other: the whites between one column's
+            # rows fall where another column has ink, so the summed profile never returns to
+            # zero though the glyphs stay separate.
             dy += c * stagger
             draw.rectangle([x, y + dy, x + 70, y + dy + glyph_h], fill=0)
         y += pitch
@@ -308,51 +307,50 @@ def _ruled_page(
 
 
 def test_pitch_is_the_fundamental_not_a_harmonic():
-    """Righe raggruppate a quattro: il passo è 40, non 160.
+    """Rows grouped in fours: the pitch is 40, not 160.
 
-    Era la rottura di `LSI_8447_014`, dove l'autocorrelazione del profilo si
-    agganciava al super-periodo del gruppo e stimava 156 px invece di 39.
+    It was how `LSI_8447_014` broke, where the profile's autocorrelation locked onto the group's
+    super-period and estimated 156 px instead of 39.
     """
     detection = table_detect.detect_grid(
         _ruled_page(rows=40, pitch=40, col_x=(60, 300, 560), group=4, leading_gap=40)
     )
-    # Tolleranza, non uguaglianza: il valore esatto varia con la macchina
-    # (40 su alcuni runner Linux, 42 su altri, 43 su macOS arm64) a parità di
-    # codice e di versione di Python. Il contratto del test è che il passo sia
-    # la fondamentale e non l'armonica: 160 dista quaranta volte la tolleranza,
-    # quindi la prova regge identica senza dipendere dall'hardware.
+    # Tolerance, not equality: the exact value varies with the machine (40 on some Linux
+    # runners, 42 on others, 43 on macOS arm64) for the same code and Python version. The test's
+    # contract is that the pitch is the fundamental and not the harmonic: 160 is forty times the
+    # tolerance away, so the proof holds just the same without depending on the hardware.
     assert abs(detection.diagnostics["pitch_px"] - 40) <= 5, detection.diagnostics["pitch_px"]
     assert detection.rows == 40
 
 
 def test_rows_survive_a_projection_that_never_returns_to_zero():
-    """Il profilo sommato è un blocco unico; i glifi restano separati.
+    """The summed profile is a single block; the glyphs stay separate.
 
-    Era la rottura di `LSI_1974_039`. Non basta stringere l'interlinea: finché
-    tutte le colonne hanno il bianco alla stessa altezza, un varco nel profilo
-    resta. Serve che le colonne siano **sfalsate** fra loro — che è ciò che
-    fanno ascendenti, discendenti e righe di continuazione su una pagina vera —
-    così ogni y fra due righe ha inchiostro in almeno una colonna.
+    It was how `LSI_1974_039` broke. Tightening the leading is not enough: as long as all the
+    columns have their white at the same height, a gap stays in the profile. The columns must be
+    **staggered** with respect to each other — which is what ascenders, descenders and
+    continuation rows do on a real page — so that every y between two rows has ink in at least
+    one column.
     """
     page = _ruled_page(
         rows=30, pitch=38, col_x=(60, 300, 560, 820), glyph_h=30, stagger=8
     )
-    # Il presupposto del test: la proiezione orizzontale è davvero satura.
+    # The test's premise: the horizontal projection is really saturated.
     ink = np.asarray(page) < 128
     profile = ink.sum(axis=1)
     body = profile[np.flatnonzero(profile)[0] : np.flatnonzero(profile)[-1]]
-    assert body.min() > 0, "il profilo ha ancora un varco: il test non prova nulla"
+    assert body.min() > 0, "the profile still has a gap: the test proves nothing"
 
     detection = table_detect.detect_grid(page)
     assert detection.rows == 30
 
 
 def test_skew_is_measured_declared_and_compensated():
-    """Una pagina storta va riconosciuta lo stesso, e l'inclinazione dichiarata.
+    """A crooked page must be recognised all the same, and the skew declared.
 
-    Era la rottura di `LSIVS_11652_006` (−1,43°): su una pagina larga la riga si
-    spalma per più di un passo e il profilo collassa. I confini restano però
-    orizzontali per contratto, quindi l'inclinazione va **detta**, non nascosta.
+    It was how `LSIVS_11652_006` broke (−1.43°): on a wide page the row smears over more than
+    one pitch and the profile collapses. The boundaries, however, stay horizontal by contract,
+    so the skew must be **told**, not hidden.
     """
     detection = table_detect.detect_grid(
         _ruled_page(rows=30, pitch=40, col_x=(60, 400, 900, 1400), shear=-0.025)
@@ -363,7 +361,7 @@ def test_skew_is_measured_declared_and_compensated():
 
 
 def test_a_straight_page_is_not_declared_skewed():
-    """L'avviso deve restare raro: se scatta sempre non lo legge più nessuno."""
+    """The warning must stay rare: when it always fires nobody reads it any more."""
     detection = table_detect.detect_grid(
         _ruled_page(rows=30, pitch=40, col_x=(60, 400, 900))
     )
@@ -371,7 +369,7 @@ def test_a_straight_page_is_not_declared_skewed():
 
 
 def test_otsu_threshold_follows_a_faded_scan():
-    """Su una scansione slavata la soglia fissa a 128 perde tutto l'inchiostro."""
+    """On a washed-out scan the fixed threshold at 128 loses all the ink."""
     faded = _ruled_page(rows=20, pitch=40, col_x=(60, 300, 560)).point(
         lambda v: 255 if v > 128 else 170  # inchiostro grigio chiaro, carta bianca
     )
@@ -383,8 +381,8 @@ def test_otsu_threshold_follows_a_faded_scan():
 @pytest.mark.parametrize(
     ("name", "box", "rows", "cols", "pitch"),
     [
-        # Verità stabilita a mano sulle scansioni: il passo tipografico è ~39-40 px
-        # su tutte e quattro, e le colonne sono quelle della testata di ogni pagina.
+        # Truth established by hand on the scans: the typographic pitch is ~39-40 px on all
+        # four, and the columns are those of each page's header.
         ("LSI_1974_039", (104, 273, 2542, 3075), (70, 80), (6, 9), (36, 40)),
         ("LSI_8447_014", (113, 332, 2776, 3541), (68, 80), (8, 12), (37, 41)),
         ("LSIVS_11652_006", (149, 522, 3645, 5577), (120, 140), 2, (37, 41)),
@@ -397,15 +395,15 @@ def test_real_scans_that_the_projection_detector_could_not_read(
     cols: tuple[int, int] | int,
     pitch: tuple[int, int],
 ):
-    """Le tre pagine su cui il rilevatore precedente restituiva struttura falsa.
+    """The three pages on which the previous detector returned a false structure.
 
-    Rendeva rispettivamente 24×4, 60×1 e 2×9. Gli intervalli attesi sono larghi
-    di proposito: qui si protegge l'**ordine di grandezza**, cioè la differenza
-    fra una proposta correggibile in trenta secondi e una da buttare.
+    It gave 24×4, 60×1 and 2×9 respectively. The expected ranges are wide on purpose: what is
+    protected here is the **order of magnitude**, that is, the difference between a proposal
+    that can be corrected in thirty seconds and one to throw away.
     """
     scan = SCANS / f"{name}.tif"
     if not scan.exists():
-        pytest.skip("scansione di riferimento assente")
+        pytest.skip("reference scan absent")
     detection = table_detect.detect_grid(Image.open(scan).crop(box))
 
     lo, hi = pitch
@@ -418,35 +416,33 @@ def test_real_scans_that_the_projection_detector_could_not_read(
 
 
 # --------------------------------------------------------------------------
-# Confini che piegano: una colonna che deriva non si descrive con una retta
+# Boundaries that bend: a column that drifts is not described by a straight line
 # --------------------------------------------------------------------------
 
 def _drifting_register(
     *, rows: int = 40, pitch: int = 40, sigma: float = 8.0, glyph_h: int = 20
 ) -> tuple[Image.Image, list[int]]:
-    """Registro a tre colonne in cui **tutto il blocco** vaga scendendo.
+    """Three-column register in which **the whole block** wanders on the way down.
 
-    Riprodurre la condizione misurata sul corpus ha richiesto quattro
-    correzioni a questo fixture, e ognuna nascondeva un modo di non dimostrare
-    niente:
+    Reproducing the condition measured on the corpus took four corrections to this fixture, and
+    each hid a way of proving nothing:
 
-    1. **varco stretto** (qui 20 px): con un varco largo la retta resta
-       comunque nel bianco e non spezza mai un valore;
-    2. **deriva in entrambi i versi** attorno alla mediana: a senso unico il
-       varco si allarga da un lato e la retta mediana non lo tocca mai;
-    3. **nessun bordo fermo**: se una colonna resta immobile il rilevatore
-       aggancia la retta a *quel* bordo e il taglio finisce sempre al sicuro.
-       Su una pagina curva ripresa da uno scanner piano deriva il blocco intero;
-    4. **deriva centrata, non a rampa**: una rampa lineare distribuisce gli
-       spostamenti in modo piatto, nessun picco di bordi sopravvive e non
-       fallisce solo il taglio — fallisce il rilevamento delle colonne. Sul
-       corpus la deriva ha dev.std 3,5–13 px con escursioni rare fino a 77 px,
-       cioè massa concentrata sulla mediana e code lunghe.
+    1. **narrow gap** (here 20 px): with a wide gap the straight line stays in the white anyway
+       and never breaks a value;
+    2. **drift in both directions** around the median: one way only, the gap widens on one side
+       and the median line never touches it;
+    3. **no edge standing still**: when one column stays motionless the detector hooks the line
+       to *that* edge and the cut always ends up safe. On a curved page taken by a flat scanner
+       the whole block drifts;
+    4. **centred drift, not a ramp**: a linear ramp distributes the shifts flatly, no peak of
+       edges survives and it is not only the cut that fails — the detection of the columns
+       fails. On the corpus the drift has a std. dev. of 3.5–13 px with rare excursions up to 77
+       px, that is, mass concentrated on the median and long tails.
 
-    Lo spostamento è quindi normale con `sigma` px, da un seme fisso perché il
-    test resti deterministico.
+    The shift is therefore normal with `sigma` px, from a fixed seed so the test stays
+    deterministic.
 
-    Ritorna il centro del varco fra prima e seconda colonna, riga per riga.
+    Returns the centre of the gap between the first and the second column, row by row.
     """
     rng = np.random.default_rng(7)
     shifts = np.clip(np.round(rng.normal(0.0, sigma, rows)), -3 * sigma, 3 * sigma)
@@ -464,7 +460,7 @@ def _drifting_register(
 
 
 def _prepared(image: Image.Image):
-    """Inchiostro, bande e rette, come li vede `detect_grid`."""
+    """Ink, bands and straight lines, as `detect_grid` sees them."""
     detection = table_detect.detect_grid(image)
     gray = np.asarray(image.convert("L"))
     ink = gray <= table_detect._otsu(gray)
@@ -475,23 +471,23 @@ def _prepared(image: Image.Image):
 
 
 def test_a_straight_cut_lands_inside_the_ink_of_a_drifting_column():
-    """Il presupposto: senza piegare, il taglio spezza davvero i valori."""
+    """The premise: without bending, the cut really breaks the values."""
     image, _ = _drifting_register()
     detection, ink, bands, vlines_px = _prepared(image)
     assert detection.cols == 3
 
     straight = int(round(vlines_px[1]))
     hits = sum(1 for y0, y1 in bands if ink[y0:y1, straight].any())
-    # Sul corpus la retta spezza fra il 6% e il 10% dei tagli: il sintetico deve
-    # stare in quell'ordine di grandezza, altrimenti non riproduce il problema.
+    # On the corpus the straight line breaks between 6% and 10% of the cuts: the synthetic one
+    # must be in that order of magnitude, otherwise it does not reproduce the problem.
     assert hits >= len(bands) // 10, (
-        f"la deriva sintetica non spezza abbastanza ({hits}/{len(bands)}): "
-        "il fixture non sta dimostrando il problema che dice di dimostrare"
+        f"the synthetic drift does not break enough ({hits}/{len(bands)}): "
+        "the fixture is not proving the problem it claims to prove"
     )
 
 
 def test_snapped_boundaries_never_cut_a_value_where_a_gap_exists():
-    """Dove un varco c'è, il confine ci finisce dentro: nessun valore spezzato."""
+    """Where there is a gap, the boundary ends up inside it: no value broken."""
     image, _ = _drifting_register()
     detection, ink, bands, vlines_px = _prepared(image)
     bounds, proven = table_detect.snap_boundaries(
@@ -508,46 +504,43 @@ def test_snapped_boundaries_never_cut_a_value_where_a_gap_exists():
 
 
 def test_snapped_boundaries_follow_the_drift():
-    """Il confine piegato insegue la colonna, la retta no."""
+    """The bent boundary follows the column, the straight line does not."""
     image, gaps = _drifting_register()
     detection, ink, bands, vlines_px = _prepared(image)
     bounds, _ = table_detect.snap_boundaries(
         ink, bands, vlines_px, detection.diagnostics["pitch_px"], 0.0
     )
     found = [row[0] for row in bounds]
-    # Il confine deve vagare quanto vaga il varco, non restare fermo.
+    # The boundary must wander as much as the gap does, not stand still.
     assert max(found) - min(found) >= 20
-    # E su ogni riga deve stare *dentro* il varco vero, non vicino: il varco è
-    # largo 20 px, quindi lo scarto ammesso resta sotto la semilarghezza.
-    # Come sopra, il valore esatto dipende dalla macchina (6 px su Linux, 7 su
-    # macOS arm64), quindi la soglia lascia margine senza ammettere un confine
-    # fuori dal varco.
+    # And on every row it must be *inside* the real gap, not near it: the gap is 20 px wide, so
+    # the allowed deviation stays below the half width. As above, the exact value depends on the
+    # machine (6 px on Linux, 7 on macOS arm64), so the threshold leaves a margin without
+    # admitting a boundary outside the gap.
     for got, truth in zip(found, gaps):
         assert abs(got - truth) <= 8, (got, truth)
 
 
 def test_detection_reports_where_no_gap_could_be_proven():
-    """I tagli non provati si contano: sono le celle da guardare."""
+    """The unproven cuts are counted: they are the cells to look at."""
     image, _ = _drifting_register()
     detection = table_detect.detect_grid(image)
     diagnostics = detection.diagnostics
     assert len(diagnostics["row_columns"]) == detection.rows
-    # Su macOS i componenti connessi di glyph possono variare di pochi pixel:
-    # alcuni tagli possono restare non provati anche se la maggior parte dei
-    # varchi è leggibile. Devono comunque essere una minoranza e restare
-    # esplicitamente marcati, non promossi a confini certi.
+    # On macOS the glyphs' connected components can vary by a few pixels: some cuts can stay
+    # unproven even though most of the gaps are legible. They must still be a minority and stay
+    # explicitly marked, not promoted to certain boundaries.
     cuts = sum(len(flags) for flags in diagnostics["row_columns_proven"])
     assert 0 <= diagnostics["row_columns_unproven"] < cuts
-    # La deriva non produce un avviso: comparirebbe su ogni pagina del corpus.
+    # The drift produces no warning: it would appear on every page of the corpus.
     assert "column_drift" not in detection.warnings
 
 
 def test_fill_cells_uses_the_bent_boundaries_not_the_straight_ones():
-    """`fill_cells` deve tagliare dove piega, non dove sta la retta.
+    """`fill_cells` must cut where it bends, not where the straight line is.
 
-    Si spia il motore per sapere quali colonne di pixel ha ricevuto come
-    estremi di cella, e si controlla che con `snap` nessun estremo cada
-    sull'inchiostro — mentre senza `snap` qualcuno ci cade.
+    We spy on the engine to know which columns of pixels it received as the cell's bounds, and
+    check that with `snap` no bound falls on the ink — while without `snap` some do.
     """
     image, _ = _drifting_register()
     detection, ink, bands, vlines_px = _prepared(image)
@@ -565,9 +558,9 @@ def test_fill_cells_uses_the_bent_boundaries_not_the_straight_ones():
     straight = [
         [int(round(x)) for x in vlines_px[1:-1]] for _ in bands
     ]
-    # L'inclinazione sintetica fa sì che una retta tagli valori; il percorso
-    # piegato deve ridurre i tagli. Qualche riga resta correttamente marcata
-    # incerta quando la soglia di varco non è stabile su quella piattaforma.
+    # The synthetic skew makes a straight line cut values; the bent path must reduce the cuts. A
+    # few rows rightly stay marked uncertain when the gap threshold is not stable on that
+    # platform.
     assert ink_cut_count(bent) < ink_cut_count(straight)
     assert sum(not ok for flags in proven for ok in flags) < sum(
         len(flags) for flags in proven
@@ -597,67 +590,64 @@ def test_fill_cells_uses_the_bent_boundaries_not_the_straight_ones():
 
     snapped = cuts_through(True)
     straight = cuts_through(False)
-    # I confini incerti restano espliciti; i provati sono una minoranza dei
-    # tagli e le celle incerte restano una piccola parte dei valori letti.
+    # The uncertain boundaries stay explicit; the proven ones are a minority of the cuts and the
+    # uncertain cells stay a small part of the values read.
     assert 0 <= snapped["uncertain"] < snapped["filled"]
-    # E il riempimento cambia davvero: se i due percorsi coincidessero, `snap`
-    # non starebbe facendo niente.
+    # And the filling really changes: if the two paths coincided, `snap` would be doing nothing.
     assert snapped["filled"] >= straight["filled"]
 
 
-@pytest.mark.skipif(not REAL_SCAN.exists(), reason="scansione di riferimento assente")
+@pytest.mark.skipif(not REAL_SCAN.exists(), reason="reference scan absent")
 def test_the_region_decides_what_the_detector_can_see():
-    """La griglia vale quanto il riquadro su cui è misurata.
+    """The grid is worth as much as the box it is measured on.
 
-    Su LSI_17186_015 il layout di PaddleOCR-VL propone come `Table` la sola
-    colonna di sinistra (x 100–1229): dentro quel riquadro il rilevatore non
-    può inventarsi i campi *From / For / Latest Report*, che stanno fuori.
-    Allargata la regione alla tabella intera ricompaiono, con supporto pieno.
+    On LSI_17186_015 PaddleOCR-VL's layout proposes as `Table` the left column alone (x
+    100–1229): inside that box the detector cannot invent the fields *From / For / Latest
+    Report*, which are outside. Once the region is widened to the whole table they reappear,
+    with full support.
 
-    È la ragione per cui una bozza di tabella sta sul canvas e si ridimensiona,
-    e per cui il ridimensionamento rifà la griglia invece di conservarla: i
-    confini sono normalizzati sul ritaglio, quindi un ritaglio diverso è una
-    tabella diversa.
+    It is the reason why a table draft is on the canvas and can be resized, and why the resize
+    redoes the grid instead of keeping it: the boundaries are normalised on the crop, so a
+    different crop is a different table.
     """
     page = Image.open(REAL_SCAN)
     partial = table_detect.detect_grid(page.crop((100, 684, 1229, 3818)))
     whole = table_detect.detect_grid(page.crop((100, 680, 2709, 3826)))
 
-    # Il confine For|Latest Report esiste solo nella regione intera.
+    # The For|Latest Report boundary exists only in the whole region.
     assert whole.cols > partial.cols
     boundaries = [round(v * 2609) for v in whole.vlines]
     assert any(abs(b - 1864) <= 40 for b in boundaries), boundaries
-    # E non è un confine debole: regge su quasi tutte le righe.
+    # And it is not a weak boundary: it holds on almost all the rows.
     assert max(whole.column_support) >= 0.9 * whole.rows
 
 
 def test_bands_cover_the_whole_crop_including_the_header_strip():
-    """Il filetto orizzontale di una tabella è disegnato *sotto* i nomi delle
-    colonne: partendo dalla prima riga rilevata, l'intestazione finiva fuori da
-    ogni banda e non veniva mai letta. Misurato su LSI_17186_015: i primi 293 px
-    del ritaglio non venivano inviati al modello.
+    """A table's horizontal rule is drawn *below* the column names: starting from the first
+    detected row, the header ended up outside every band and was never read. Measured on
+    LSI_17186_015: the first 293 px of the crop were not sent to the model.
     """
     from PIL import Image
 
     from app.services.inference import VllmClient
 
     crop = Image.new("RGB", (1000, 1200))
-    # Confini rilevati che iniziano sotto l'intestazione e finiscono prima del
-    # fondo, come restituisce il rilevatore geometrico su una pagina reale.
+    # Detected boundaries that begin below the header and end before the bottom, as the
+    # geometric detector returns them on a real page.
     bounds = [120, 200, 280, 360, 440, 520, 600, 680, 760, 1100]
 
     bands = VllmClient._band_boxes(crop, bounds, 3)
 
     assert bands[0][0] == 0, bands
     assert bands[-1][1] == crop.height, bands
-    # Nessun buco fra una banda e la successiva.
+    # No hole between one band and the next.
     for (_, previous_bottom), (top, _) in zip(bands, bands[1:]):
         assert top == previous_bottom, bands
 
 
 def test_a_table_gets_a_table_sized_output_budget():
-    """Un registro a piena pagina è di 70-80 righe OTSL: con il budget di un
-    blocco di testo l'uscita si tronca a metà cella."""
+    """A full-page register is 70-80 OTSL rows: with a text block's budget the output is
+    truncated halfway through a cell."""
     from PIL import Image
 
     from app.services.inference import TABLE_MAX_TOKENS, VllmClient

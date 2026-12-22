@@ -18,20 +18,22 @@ interface PageSidebarProps {
   /** The project comes from the URL: no selector of its own. */
   projectFixed?: boolean
   onPageSelect: (pid: number) => void
-  /** Larghezza in px governata dallo splitter: se assente vale il default. */
+  /** Width in px governed by the splitter: when absent the default holds. */
   width?: number
   reviewScope?: { label: string; backTo: string; backLabel: string } | null
-  /** Controlli aritmetici per pagina: dove le somme non tornano. */
+  /** Arithmetic checks per page: where the sums do not add up. */
   sums?: PageSums
-  /** Le pagine stanno arrivando: si mostra la loro forma, non «nessuna pagina». */
+  /** The pages are arriving: their shape is shown, not "no pages". */
   loading?: boolean
 }
 
 const INITIAL_PAGE_LIMIT = 100
 
-/** L'etichetta dice **di che somme** si parla: una tavola per paese ha somme
- *  lungo le righe (Merchandise + Treasure = Total) e lungo le colonne (le voci
- *  che sommano al «Total»); un'altra può averne di un tipo solo. */
+/**
+ * The label says **which sums** are meant: a table per country has sums along the rows
+ * (Merchandise + Treasure = Total) and along the columns (the entries that add up to the
+ * "Total"); another may have only one kind.
+ */
 const STATUS_TEXT: Record<string, string> = {
   neutral: 'text-[color:var(--color-ink-2)]',
   progress: 'text-[color:var(--color-ink)]',
@@ -40,7 +42,7 @@ const STATUS_TEXT: Record<string, string> = {
   sig: 'text-[color:var(--color-sig-text)]',
 }
 
-/** «Pagina 4» quando la pagina ha un numero, altrimenti il nome del file. */
+/** "Page 4" when the page has a number, otherwise the file's name. */
 function pageTitle(p: PageItem): string {
   if (p.pdf_page != null) return translate('recognition.pageN', { n: p.pdf_page + 1 })
   if (p.page_no) return translate('recognition.pageN', { n: p.page_no })
@@ -104,9 +106,9 @@ export default function PageSidebar({
     setPageLimit(INITIAL_PAGE_LIMIT)
   }, [projectId])
 
-  // La pagina aperta deve stare in vista, al suo posto nell'elenco: aperta da
-  // un link o dopo un refresh poteva essere la 359ª di 361, fuori dalle prime
-  // cento e quindi introvabile nella colonna.
+  // The open page must be in view, at its place in the list: opened from a link or after a
+  // refresh it could be the 359th of 361, outside the first hundred and therefore impossible to
+  // find in the column.
   const listRef = useRef<HTMLUListElement>(null)
   useEffect(() => {
     if (index >= pageLimit) {
@@ -190,7 +192,7 @@ export default function PageSidebar({
           {(['all', 'mine', 'review'] as const).map((key) => <option key={key} value={key}>{t(`work.filter.${key}`)}</option>)}
         </select>
       </div>}
-      {/* Scorrere l'archivio senza tornare all'elenco: il compito di Alex. */}
+      {/* Walking through the archive without going back to the list: Alex's task. */}
       {pages.length > 0 && (
         <div className="flex items-center gap-1 border-b border-[color:var(--color-rule)] bg-[color:var(--color-fill)] px-2 py-1">
           <button
@@ -269,8 +271,8 @@ export default function PageSidebar({
                   loading="lazy"
                   className="h-14 w-11 shrink-0 rounded-sm border border-[color:var(--color-rule)] bg-white object-cover object-top"
                 />
-                {/* Come in Risultati: il numero di pagina è il titolo, il file
-                    sta sotto in piccolo, lo stato è una riga colorata. */}
+                {/* As in Results: the page number is the title, the file sits below in small
+                    type, the state is a coloured line. */}
                 <span className="flex min-w-0 flex-1 flex-col items-start">
                   <span className="w-full text-[14px] font-semibold leading-tight tracking-[-0.01em] [overflow-wrap:anywhere]" title={pageLabel(p)}>
                     {pageTitle(p)}
@@ -287,8 +289,8 @@ export default function PageSidebar({
                         {statusLabel(p.status)}
                       </span>
                     )}
-                    {/* Le somme si segnalano quando non tornano; quando tornano
-                        basta un segno quieto, con il conto nel titolo. */}
+                    {/* Sums are flagged when they do not add up; when they do a quiet sign is
+                        enough, with the count in the title. */}
                     {sums?.[p.id] && (sums[p.id].failed > 0 ? (
                       <span className="inline-flex items-center gap-1 text-[color:var(--color-warn)]" title={t('sidebar.sumsFailedTitle', sums[p.id])}>
                         <IconWarn size={11} />

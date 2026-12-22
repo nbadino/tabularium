@@ -1,4 +1,4 @@
-/** Consultazione di pagine, blocchi e tabelle: nessun editor e nessun autosave montato. */
+/** Reading pages, blocks and tables: no editor and no autosave mounted. */
 import { useEffect, useState } from 'react'
 import { Link, useSearchParams } from 'react-router'
 import { apiGet } from '../lib/api'

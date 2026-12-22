@@ -1,20 +1,17 @@
-"""Metadati di pagina dedotti dal nome file dell'archivio.
+"""Page metadata inferred from the archive's file name.
 
-Le scansioni del corpus di riferimento arrivano con un nome che codifica già testata,
-numero di fascicolo e pagina — `LSI_17186_015.tif` = pagina indice, n. 17.186, pagina 15 —
-cioè esattamente i campi che il registro pagine tiene in `issue_no`,
-`page_no` e `page_type`.
+The reference corpus's scans come with a name that already encodes masthead, issue number and
+page — `LSI_17186_015.tif` = index page, no. 17,186, page 15 — that is, exactly the fields the
+page registry keeps in `issue_no`, `page_no` and `page_type`.
 
-La data del fascicolo **non** si deduce dal nome file e non va mai presa dall'EXIF:
-quello è il momento in cui l'archivio è stato digitalizzato (2018 per il corpus
-attuale), non la data del giornale. Finisce in `meta_json.scan_date`, dove è un
-dato utile e non inquina lo split per annata; `issue_date` resta vuota finché
-non la si legge dalla testata o non la si compila a mano.
+The issue's date is **not** inferred from the file name and must never be taken from EXIF: that
+is when the archive was digitised (2018 for the current corpus), not the newspaper's date. It
+ends up in `meta_json.scan_date`, where it is useful data and does not pollute the split by
+year; `issue_date` stays empty until it is read from the masthead or filled in by hand.
 
-Il tipo di pagina non è una decorazione: decide quale ricetta di annotazione si
-applica. Le pagine indice sono un'unica tabella larga (→ `Table` + OTSL), quelle
-del Voyage Supplement sono colonne parallele di schede-nave (→ `Column` +
-`List-item`, niente OTSL).
+The page type is not a decoration: it decides which annotation recipe applies. Index pages are a
+single wide table (→ `Table` + OTSL), those of the Voyage Supplement are parallel columns of
+ship entries (→ `Column` + `List-item`, no OTSL).
 """
 from __future__ import annotations
 
@@ -22,20 +19,20 @@ import re
 from dataclasses import dataclass
 from pathlib import Path
 
-# Prefissi di testata riconosciuti → tipo di pagina.
+# Recognised masthead prefixes → page type.
 PAGE_TYPES: dict[str, str] = {
     "LSI": "index",
     "LSIVS": "voyage-supplement",
 }
 
-# `PREFISSO_numero_pagina` con estensione qualsiasi. Il prefisso più lungo vince
-# (LSIVS prima di LSI), cosa che la ricerca esplicita sotto garantisce.
+# `PREFIX_number_page` with any extension. The longest prefix wins (LSIVS before LSI), which the
+# explicit search below guarantees.
 _PATTERN = re.compile(r"^(?P<prefix>[A-Za-z]+)[_-](?P<issue>\d+)[_-](?P<page>\d+)$")
 
 
 @dataclass(frozen=True)
 class FileMeta:
-    """Ciò che il nome file dice con certezza. Campi sconosciuti a None."""
+    """What the file name says with certainty. Unknown fields are None."""
 
     issue_no: str | None = None
     page_no: str | None = None
@@ -43,7 +40,7 @@ class FileMeta:
     publication: str | None = None
 
     def as_updates(self) -> dict[str, str]:
-        """Solo i campi valorizzati, pronti per un UPDATE parziale."""
+        """Only the fields that have a value, ready for a partial UPDATE."""
         return {
             key: value
             for key, value in (
@@ -56,14 +53,14 @@ class FileMeta:
 
 
 def parse_filename(name: str | Path) -> FileMeta:
-    """Estrae testata, numero e pagina dal nome file. Tollerante: mai un'eccezione."""
+    """Extract masthead, number and page from the file name. Tolerant: never an exception."""
     stem = Path(str(name)).stem
     match = _PATTERN.match(stem)
     if not match:
         return FileMeta()
 
     prefix = match.group("prefix").upper()
-    # Gli zeri iniziali sono impaginazione dell'archivio, non parte del numero.
+    # Leading zeros are the archive's pagination, not part of the number.
     issue_no = match.group("issue").lstrip("0") or "0"
     page_no = match.group("page").lstrip("0") or "0"
     return FileMeta(

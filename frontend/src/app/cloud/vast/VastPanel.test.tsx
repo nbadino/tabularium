@@ -1,17 +1,17 @@
 // @vitest-environment jsdom
 /**
- * Percorso guidato Vast.ai contro un backend finto: ciò che si verifica è
- * la promessa fatta all'utente — dopo un refresh la pagina sa ancora che
- * cosa sta succedendo sulla GPU, e non attribuisce a un modello lo stato di
- * un altro.
+ * Vast.ai guided path against a fake backend: what is verified is the promise made to the user —
+ * after a refresh the page still knows what is happening on the GPU, and does not attribute one
+ * model's state to another.
  */
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import { cleanup, fireEvent, render, screen, waitFor } from '@testing-library/react'
 import '@testing-library/jest-dom/vitest'
 import { MemoryRouter } from 'react-router'
-import { ConfirmProvider } from './confirm'
-import { CloudControlModal, readVastJob, writeVastJob } from './CloudControlModal'
-import { apiPost, apiPut } from '../lib/api'
+import { ConfirmProvider } from '../../confirm'
+import { CloudSetup } from '../CloudSetup'
+import { readVastJob, writeVastJob } from './job'
+import { apiPost, apiPut } from '../../../lib/api'
 
 type LogReply = { present: boolean; ready: boolean; failed: boolean; phase: string; error: string; lines: string[]; adapter_id?: string }
 const fake = {
@@ -21,7 +21,7 @@ const fake = {
   noRecipes: false,
 }
 
-vi.mock('../lib/api', () => ({
+vi.mock('../../../lib/api', () => ({
   apiGet: vi.fn(async (path: string) => {
     if (path.startsWith('/system/secrets/')) return { configured: true }
     if (path === '/system/cloud/vast/ssh-key') return { exists: true, fingerprint: 'SHA256:abcdefghijklmnopqrstuvwxyz' }
@@ -64,22 +64,14 @@ const renderVast = () =>
   render(
     <MemoryRouter>
       <ConfirmProvider>
-        <CloudControlModal
-          open
-          inline
-          onClose={() => {}}
-          onlyProvider="vast"
-          focusProvider="vast"
-          focusAdapterId="monkeyocrv2-parsing"
-          focusModelLabel="MonkeyOCRv2-Parsing"
-        />
+        <CloudSetup provider="vast" adapterId="monkeyocrv2-parsing" modelLabel="MonkeyOCRv2-Parsing" onSaved={() => {}} />
       </ConfirmProvider>
     </MemoryRouter>,
   )
 
 const logCalls = () => vi.mocked(apiPost).mock.calls.filter(([path]) => path === '/system/cloud/vast/provision/log')
 
-describe('Vast.ai guidato', () => {
+describe('Vast.ai guided path', () => {
   beforeEach(() => {
     localStorage.clear()
     vi.mocked(apiPost).mockClear()
@@ -115,30 +107,30 @@ describe('Vast.ai guidato', () => {
     expect(await screen.findByText(/Nessuna offerta datacenter entro questi filtri/)).toBeInTheDocument()
   })
 
-  it('su una GPU mai toccata la tappa server dice «da preparare»', async () => {
+  it('on a GPU never touched the server stage says "to prepare"', async () => {
     renderVast()
     expect(await screen.findByText('Da preparare')).toBeInTheDocument()
     expect(screen.getByRole('button', { name: 'Prepara il server' })).toBeEnabled()
   })
 
-  it('dopo un refresh riprende a seguire la preparazione in corso', async () => {
+  it('after a refresh it goes back to following the preparation in progress', async () => {
     writeVastJob({ instanceId: '7', host: 'h.example', port: 2222, servedName: 'MonkeyOCRv2', adapterId: 'monkeyocrv2-parsing' })
     fake.log = { present: true, ready: false, failed: false, phase: 'weights', error: '', lines: ['>> Download pesi'], adapter_id: 'monkeyocrv2-parsing' }
     renderVast()
     expect(await screen.findByText(/Ripresa la preparazione dell.istanza 7/)).toBeInTheDocument()
     await waitFor(() => expect(logCalls().length).toBeGreaterThan(0))
-    // Nessun pulsante «Prepara»: sta già preparando, e lo dice.
+    // No "Prepare" button: it is already preparing, and says so.
     expect(await screen.findByText(/Continua anche se chiudi o ricarichi/)).toBeInTheDocument()
     expect(screen.queryByRole('button', { name: 'Prepara il server' })).not.toBeInTheDocument()
   })
 
-  it('senza promemoria, la sonda del log scopre una preparazione in corso e la segue', async () => {
+  it('without a reminder, the log probe finds a preparation in progress and follows it', async () => {
     fake.log = { present: true, ready: false, failed: false, phase: 'python', error: '', lines: ['>> pip'], adapter_id: 'monkeyocrv2-parsing' }
     renderVast()
     expect(await screen.findByText(/Continua anche se chiudi o ricarichi/)).toBeInTheDocument()
   })
 
-  it('a preparazione finita apre il tunnel da solo', async () => {
+  it('when the preparation is over it opens the tunnel by itself', async () => {
     writeVastJob({ instanceId: '7', host: 'h.example', port: 2222, servedName: 'MonkeyOCRv2', adapterId: 'monkeyocrv2-parsing' })
     fake.log = { present: true, ready: true, failed: false, phase: 'ready', error: '', lines: [], adapter_id: 'monkeyocrv2-parsing' }
     renderVast()
@@ -147,7 +139,7 @@ describe('Vast.ai guidato', () => {
     )
   })
 
-  it('il fallimento di un altro modello non viene attribuito a quello scelto', async () => {
+  it("another model's failure is not attributed to the chosen one", async () => {
     fake.log = { present: true, ready: false, failed: true, phase: 'failed', error: 'Engine core initialization failed', lines: ['boom'], adapter_id: 'qwen3-vl-8b' }
     renderVast()
     expect(await screen.findByText(/l.ultima preparazione era di qwen3-vl-8b ed è fallita/)).toBeInTheDocument()
@@ -174,16 +166,16 @@ describe('Vast.ai guidato', () => {
     expect(readVastJob()?.port).toBe(2222)
   })
 
-  it('un promemoria di un altro modello non viene ripreso', async () => {
+  it("another model's reminder is not picked up", async () => {
     writeVastJob({ instanceId: '7', host: 'h.example', port: 2222, servedName: 'Qwen', adapterId: 'qwen3-vl-8b' })
     renderVast()
     expect(await screen.findByText('Da preparare')).toBeInTheDocument()
     expect(screen.queryByText(/Ripresa la preparazione/)).not.toBeInTheDocument()
-    // Il promemoria resta: appartiene all'altro percorso.
+    // The reminder stays: it belongs to the other path.
     expect(readVastJob()?.adapterId).toBe('qwen3-vl-8b')
   })
 
-  it('la verifica del tunnel dichiara adapter e provider Vast, poi li salva', async () => {
+  it('the tunnel check declares the Vast adapter and provider, then saves them', async () => {
     // TeleOCR serves only its sidecar: without the adapter and the provider
     // the backend probes the dead /v1 tunnel and step 4 never completes.
     fake.tunnel = { running: true, host: 'h.example', port: 2222, local_port: 9999 }

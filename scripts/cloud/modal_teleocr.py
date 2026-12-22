@@ -1,9 +1,8 @@
-"""Modal: TeleOCR via il plugin vLLM ufficiale out-of-tree.
+"""Modal: TeleOCR through the official out-of-tree vLLM plugin.
 
-Il plugin del repository TeleOCR registra l'architettura personalizzata del
-checkpoint e pinna vLLM 0.11.0 + Transformers 4.57.1. La recipe remota Vast e
-questa immagine installano lo stesso plugin; non basta installare vLLM e
-abilitare `trust_remote_code`.
+The plugin of the TeleOCR repository registers the checkpoint's custom architecture and pins
+vLLM 0.11.0 + Transformers 4.57.1. The remote Vast recipe and this image install the same
+plugin; installing vLLM and enabling `trust_remote_code` is not enough.
 
 Deploy:
   modal deploy scripts/cloud/modal_teleocr.py
@@ -83,7 +82,7 @@ app = modal.App(APP_NAME)
 @modal.concurrent(max_inputs=MAX_INPUTS)
 @modal.web_server(PORT, startup_timeout=1800)
 def serve():
-    """Avvia vLLM dopo il caricamento del plugin architetturale TeleOCR."""
+    """Start vLLM after loading TeleOCR's architecture plugin."""
     argv = [
         "vllm", "serve", MODEL_ID,
         "--host", "0.0.0.0",
@@ -100,20 +99,20 @@ def serve():
     if api_key:
         argv.extend(["--api-key", api_key])
 
-    print(">> Avvio:", " ".join(argv))
+    print(">> Starting:", " ".join(argv))
     argv = apply_serving_overrides(argv)
     proc = subprocess.Popen(argv)
 
     deadline = time.monotonic() + 10 * 60
     while time.monotonic() < deadline:
         if proc.poll() is not None:
-            raise RuntimeError(f"vllm serve uscito con codice {proc.returncode} durante l'avvio")
+            raise RuntimeError(f"vllm serve exited with code {proc.returncode} during startup")
         try:
             urllib.request.urlopen(f"http://127.0.0.1:{PORT}/health", timeout=2)
-            print(">> vLLM pronto su /health")
+            print(">> vLLM ready on /health")
             break
         except Exception:  # noqa: BLE001
             time.sleep(2)
 
     if proc.poll() is not None:
-        raise RuntimeError(f"vllm serve uscito con codice {proc.returncode} durante l'avvio")
+        raise RuntimeError(f"vllm serve exited with code {proc.returncode} during startup")

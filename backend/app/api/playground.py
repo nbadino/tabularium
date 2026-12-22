@@ -1,4 +1,4 @@
-"""API playground: analisi di una pagina con il modello servito via vLLM."""
+"""Playground API: analysis of a page with the model served through vLLM."""
 from __future__ import annotations
 
 import json
@@ -34,8 +34,8 @@ class ParseRequest(BaseModel):
     page_id: int
     server_url: str | None = None
     model: str | None = None
-    # `ocr` = motore OCR locale: righe di testo, senza modello servito. Serve
-    # a provare una pagina anche quando nessun endpoint risponde.
+    # `ocr` = local OCR engine: lines of text, with no served model. It serves to try a page
+    # even when no endpoint answers.
     engine: Literal["model", "ocr"] = "model"
 
 
@@ -49,7 +49,7 @@ def playground_parse(
     project = projectstore.get(payload.project_id)
     if page is None or project is None or page["project_id"] != payload.project_id:
         raise HTTPException(status_code=404, detail="pagina non trovata nel progetto")
-    # project_id è nel body, non nel path: controllo manuale dell'accesso.
+    # project_id is in the body, not in the path: access is checked by hand.
     authsvc.require_project_access(payload.project_id, user, write=False)
 
     image = pagesvc.load_source_image(page)
@@ -126,14 +126,14 @@ def _parse_with_model_image(
     crop_jpeg: Callable[[list[int]], bytes | None],
 ) -> dict:
     client = infmod.get_vllm_client()
-    # Il playground disegna il layout: non tutti i modelli lo sanno fare. Tre
-    # percorsi possibili, in ordine di specificità:
-    # 1. il percorso nativo «official» (PaddleOCR-VL: pipeline Paddle con
-    #    PP-DocLayout + riconoscimento) — è quello che usa anche il prefill;
-    # 2. il layout chiesto al modello (`two_stage`);
-    # 3. la generazione end2end, che riporta bbox e contenuto in una volta.
-    # Nessuno dei tre → si dice con un codice stabile, invece di incolpare
-    # l'endpoint di una capacità che il modello non ha.
+    # The playground draws the layout: not every model can do it. Three possible paths, from the
+    # most specific:
+    # 1. the native "official" path (PaddleOCR-VL: Paddle pipeline with PP-DocLayout +
+    #    recognition) — the one prefill uses too;
+    # 2. the layout asked of the model (`two_stage`);
+    # 3. the end2end generation, which returns bboxes and content at once.
+    # None of the three → it is said with a stable code, instead of blaming the endpoint for a
+    # capability the model does not have.
     from ..services.model_adapters import supported_prefill_modes
     from ..services.prefill import native_mode
 
@@ -153,9 +153,8 @@ def _parse_with_model_image(
 
     try:
         if use_official:
-            # `parse_page` restituisce i bbox in pixel dell'immagine: qui si
-            # normalizzano come fa il prefill, così il resto del codice vede
-            # sempre la stessa scala 0–1000.
+            # `parse_page` returns bboxes in image pixels: here they are normalised as prefill
+            # does, so the rest of the code always sees the same 0–1000 scale.
             pred = paddle_official.parse_page(image, client.url, client.model, w, h)
             for it in pred:
                 bbox = it.get("bbox") or []
@@ -190,9 +189,8 @@ def _parse_with_model_image(
         ]
         content = str(it.get("content") or "")
         if not content and (label in _TEXT_LABELS or label == "Table"):
-            # Nel percorso end2end il contenuto è già nella risposta: rifare il
-            # crop e una seconda chiamata al modello sarebbe lavoro doppio per
-            # lo stesso testo.
+            # On the end2end path the content is already in the response: a new crop and a
+            # second model call would be double work for the same text.
             try:
                 crop = crop_jpeg(bbox_px)
                 if crop:
@@ -216,11 +214,11 @@ def _parse_with_model_image(
 
 
 def _parse_with_ocr_image(image, w: int, h: int, request: Request) -> dict:
-    """La stessa risposta del percorso modello, fatta dall'OCR locale.
+    """The same response as the model path, produced by the local OCR.
 
-    L'OCR non conosce il layout: ogni riga è un blocco `Text`. È meno di
-    quanto dia un modello, ma è ciò che la macchina sa fare senza endpoint,
-    e dice subito se una pagina è leggibile.
+    OCR does not know the layout: every line is a `Text` block. It is less than a model gives,
+    but it is what the machine can do without an endpoint, and it says at once whether a page is
+    readable.
     """
     from ..services import ocr as ocrmod
 

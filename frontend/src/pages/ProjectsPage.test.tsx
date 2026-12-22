@@ -1,23 +1,30 @@
 // @vitest-environment jsdom
 import { afterEach, expect, it, vi } from 'vitest'
-import { cleanup, fireEvent, render, screen } from '@testing-library/react'
+import { cleanup, fireEvent, render, screen, waitFor } from '@testing-library/react'
 import '@testing-library/jest-dom/vitest'
 import { MemoryRouter, Route, Routes } from 'react-router'
 import ProjectsPage from './ProjectsPage'
+import { readLastPage, writeLastPage } from '../app/lastPage'
+import { suggestedProjectName, takeUpload } from '../app/pendingUpload'
 import { apiGet, apiPost } from '../lib/api'
 
 vi.mock('../lib/api', () => ({ apiGet: vi.fn(), apiPost: vi.fn() }))
 vi.mock('../app/auth', () => ({ useCanAdminister: () => false, useAuth: () => ({ enabled: false, user: null }) }))
 
-afterEach(() => { cleanup(); vi.clearAllMocks() })
+afterEach(() => { cleanup(); vi.clearAllMocks(); localStorage.clear() })
 
-it('l’elenco si filtra senza mostrare il modulo di creazione', async () => {
-  vi.mocked(apiGet).mockResolvedValue({ items: [
-    { id: 1, name: 'Registro 1904', pages_count: 4, created_at: '2026-10-17' },
-    { id: 2, name: 'Registro 1905', pages_count: 6, created_at: '2026-10-17' },
-  ] })
+const registers = (n: number) => Array.from({ length: n }, (_, i) => ({
+  id: i + 1, name: `Registro ${1900 + i}`, pages_count: 4, created_at: '2026-10-17 08:00:00',
+}))
+/** The home reads the projects and the runs in progress. */
+const serve = (items: object[], runs: object[] = []) =>
+  vi.mocked(apiGet).mockImplementation(async (path: string) => ({ items: path === '/recognition-runs' ? runs : items }))
+const files = (...names: string[]) => names.map((name) => new File(['x'], name))
+
+it('a long list can be searched, without showing the creation form', async () => {
+  serve(registers(7))
   render(<MemoryRouter><ProjectsPage /></MemoryRouter>)
-  await screen.findByText('Registro 1904')
+  await screen.findByRole('link', { name: /Registro 1904/ })
   expect(screen.queryByRole('textbox', { name: 'Nome' })).not.toBeInTheDocument()
   fireEvent.change(screen.getByRole('searchbox'), { target: { value: '1905' } })
   expect(screen.queryByText('Registro 1904')).not.toBeInTheDocument()
@@ -27,7 +34,66 @@ it('l’elenco si filtra senza mostrare il modulo di creazione', async () => {
   expect(screen.getByText('Registro 1904')).toBeInTheDocument()
 })
 
-it('il link nuovo progetto apre il dialogo e la creazione porta al progetto', async () => {
+it('each project says what is left to do and what is being read', async () => {
+  serve(
+    [{ ...registers(1)[0], pages_count: 12, approved_pages: 7, to_check_pages: 4 }],
+    [{ id: 5, project_id: 1, state: 'running', completed_pages: 3, total_pages: 9 }],
+  )
+  render(<MemoryRouter><ProjectsPage /></MemoryRouter>)
+  const row = await screen.findByRole('link', { name: /7 approvate, 4 da verificare, 1 da leggere/ })
+  expect(row).toHaveAttribute('href', '/progetti/1')
+  await waitFor(() => expect(row).toHaveTextContent('3/9'))
+})
+
+it('resumes the page last opened, and forgets it once the page is gone', async () => {
+  serve([
+    { ...registers(1)[0], last_activity_at: '2026-10-17 08:00:00' },
+    { id: 2, name: 'Porto', pages_count: 3, created_at: '2026-10-17', cover_page_id: 20, last_activity_at: '2026-12-01 08:00:00' },
+  ])
+  writeLastPage(undefined, { projectId: 1, pageId: 9 })
+  const { container } = render(<MemoryRouter><ProjectsPage /></MemoryRouter>)
+  await screen.findByRole('heading', { level: 1, name: 'Registro 1900' })
+  expect(screen.getByRole('link', { name: 'Continua' })).toHaveAttribute('href', '/progetti/1/studio?page=9')
+  fireEvent.error(container.querySelector('.home-scan img')!)
+  // Without a page to go back to, the project worked on most recently.
+  expect(screen.getByRole('heading', { level: 1, name: 'Porto' })).toBeInTheDocument()
+  expect(screen.queryByRole('link', { name: 'Continua' })).not.toBeInTheDocument()
+  expect(readLastPage(undefined)).toBeNull()
+})
+
+it('ignores a remembered page of a project this account cannot see', async () => {
+  serve(registers(1))
+  writeLastPage(undefined, { projectId: 99, pageId: 9 })
+  render(<MemoryRouter><ProjectsPage /></MemoryRouter>)
+  await screen.findByRole('heading', { level: 1, name: 'Registro 1900' })
+  expect(screen.queryByRole('link', { name: 'Continua' })).not.toBeInTheDocument()
+})
+
+it('files dropped on the empty home become a named project that receives them', async () => {
+  serve([])
+  vi.mocked(apiPost).mockResolvedValue({ id: 17 })
+  const { container } = render(<MemoryRouter initialEntries={['/progetti']}><Routes>
+    <Route path="/progetti" element={<ProjectsPage />} />
+    <Route path="/progetti/:id" element={<p>Progetto aperto</p>} />
+  </Routes></MemoryRouter>)
+  await screen.findByRole('heading', { level: 1, name: 'Dalla pagina scansionata al testo strutturato' })
+  const dropped = files('Registro 1904.pdf')
+  fireEvent.drop(container.querySelector('.home')!, { dataTransfer: { files: dropped, types: ['Files'] } })
+  expect(screen.getByRole('textbox', { name: 'Nome' })).toHaveValue('Registro 1904')
+  // Nothing is created before the person confirms.
+  expect(apiPost).not.toHaveBeenCalled()
+  fireEvent.click(screen.getByRole('button', { name: 'Crea progetto e continua' }))
+  await screen.findByText('Progetto aperto')
+  expect(takeUpload(3)).toBeNull()
+  expect(takeUpload(17)).toEqual(dropped)
+  expect(takeUpload(17)).toBeNull()
+})
+
+it('several loose files do not suggest a name', () => {
+  expect(suggestedProjectName(files('IMG_1.jpg', 'IMG_2.jpg'))).toBe('')
+})
+
+it('the new project link opens the dialog and the creation leads to the project', async () => {
   vi.mocked(apiGet).mockResolvedValue({ items: [] })
   vi.mocked(apiPost).mockResolvedValue({ id: 17 })
   render(<MemoryRouter initialEntries={['/progetti?nuovo=1']}><Routes>

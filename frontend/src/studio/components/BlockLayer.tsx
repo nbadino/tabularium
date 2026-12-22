@@ -5,14 +5,18 @@ import { bboxPoints } from '../../lib/coords'
 import { labelName } from '../../i18n/labelName'
 import type { DisplayBlock, Tool } from '../types'
 
-/** Riempimento appena accennato: sulla scansione deve restare leggibile la
- *  stampa sotto il riquadro. Il contorno invece è pieno. */
+/**
+ * Barely hinted fill: on the scan the print under the box must stay legible. The outline,
+ * instead, is solid.
+ */
 const FILL_ALPHA = '14' // ~8%
 const DRAFT_FILL_ALPHA = '0d' // ~5%
 const tint = (hex: string, alpha: string) => (/^#[0-9a-f]{6}$/i.test(hex) ? hex + alpha : hex)
 
-/** Il segnale vive in `index.css`: Konva disegna su canvas e non legge le
- *  variabili CSS, quindi si leggono una volta qui. */
+/**
+ * The signal lives in `index.css`: Konva draws on a canvas and does not read CSS variables, so
+ * they are read once here.
+ */
 function cssColor(name: string, fallback: string): string {
   if (typeof document === 'undefined') return fallback
   return getComputedStyle(document.documentElement).getPropertyValue(name).trim() || fallback
@@ -69,9 +73,9 @@ export default function BlockLayer({
       tr.getLayer()?.batchDraw()
       return
     }
-    // `getClassName()`, non `getType()`: il secondo dice 'Shape' per ogni
-    // forma e la trasformazione dei poligoni restava senza la sua conversione
-    // di coordinate (v. StudioCanvas.onMouseDown per lo stesso inganno).
+    // `getClassName()`, not `getType()`: the second says 'Shape' for every shape, and the
+    // transformation of polygons was left without its coordinate conversion (see
+    // StudioCanvas.onMouseDown for the same trap).
     if (node.getClassName() === 'Line') {
       const line = node as Konva.Line
       ;(tr as unknown as { transformPointFun?: (x: number, y: number) => { x: number; y: number } })
@@ -97,9 +101,8 @@ export default function BlockLayer({
       {blocks.map((b) => {
         const color = colorFor(b.label) || '#64748b'
         const selected = b.id === selectedId
-        // Un riquadro proposto dal prefill e non ancora verificato non deve
-        // somigliare a un'annotazione: resta tratteggiato e più chiaro finché
-        // qualcuno non lo conferma, anche quando non è selezionato.
+        // A box proposed by the prefill and not verified yet must not look like an annotation: it
+        // stays dashed and lighter until someone confirms it, even when it is not selected.
         const draft = Boolean(b.prefill) && !b.confirmed
         const dash = selected
           ? [6 / viewportK, 4 / viewportK]
@@ -200,9 +203,8 @@ export default function BlockLayer({
         )
       })}
 
-      {/* Il nome della classe su ogni riquadro: i colori sono inchiostri della
-          stessa famiglia e da soli non bastano a distinguerla (DESIGN.md:
-          nessuno stato affidato al solo colore). */}
+      {/* The class's name on every box: the colours are inks of the same family and alone are not
+          enough to tell them apart (DESIGN.md: no state is entrusted to colour alone). */}
       {blocks.map((b) => {
         const bb = bboxPoints(b.points)
         const selected = b.id === selectedId

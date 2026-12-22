@@ -22,19 +22,19 @@ vi.mock('./TableWorkspacePage', () => ({ default: () => <p>Editor tabella montat
 vi.mock('./ProjectReader', () => ({ default: () => <p>Consultazione montata</p> }))
 afterEach(() => { cleanup(); h.calls = []; h.canEdit = false })
 
-it('un editor globale con accesso viewer al progetto monta solo la consultazione', async () => {
+it('a global editor with viewer access to the project mounts only the reader', async () => {
   render(<MemoryRouter initialEntries={['/annotazione?project=3']}><AnnotationEntry /></MemoryRouter>)
   await screen.findByText('Consultazione montata')
   expect(screen.queryByText('Editor annotazioni montato')).not.toBeInTheDocument()
 })
 
-it('il progetto editor monta lo Studio dopo aver risolto il permesso', async () => {
+it('the editor project mounts the Studio after resolving the permission', async () => {
   h.canEdit = true
   render(<MemoryRouter initialEntries={['/annotazione?project=3']}><AnnotationEntry /></MemoryRouter>)
   await screen.findByText('Editor annotazioni montato')
 })
 
-it('la tabella risolve il progetto dal blocco e ignora la query contraffatta', async () => {
+it('the table resolves the project from the block and ignores the forged query', async () => {
   render(<MemoryRouter initialEntries={['/tabelle/7?project=999&page=888']}><Routes><Route path="/tabelle/:blockId" element={<TableEntry />} /></Routes></MemoryRouter>)
   const link = await screen.findByRole('link')
   expect(link).toHaveAttribute('href', '/progetti/3/studio?page=19')
@@ -42,7 +42,7 @@ it('la tabella risolve il progetto dal blocco e ignora la query contraffatta', a
   expect(screen.queryByText('Editor tabella montato')).not.toBeInTheDocument()
 })
 
-it('il fallback non deduce mai il permesso membro dal ruolo globale', () => {
+it('the fallback never deduces the member permission from the global role', () => {
   expect(projectAccess({ id: 3, owner_id: 1 } as Project, { enabled: true, user: { id: 4, role: 'editor' } as User })).toBeNull()
   const access = { role: 'editor', source: 'member', can_edit: true, can_manage: false } as const
   expect(projectAccess({ id: 3, access } as Project, { enabled: true, user: { id: 4, role: 'viewer' } as User })).toEqual(access)

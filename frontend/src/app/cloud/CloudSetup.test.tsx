@@ -1,0 +1,76 @@
+// @vitest-environment jsdom
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
+import { cleanup, fireEvent, render, screen, waitFor } from '@testing-library/react'
+import '@testing-library/jest-dom/vitest'
+import { MemoryRouter } from 'react-router'
+import { apiGet, apiPost, apiPut } from '../../lib/api'
+import { ConfirmProvider } from '../confirm'
+import { CloudSetup, type CloudProvider } from './CloudSetup'
+
+vi.mock('../../lib/api', () => ({
+  apiGet: vi.fn(async (path: string) => {
+    // A Vast.ai tunnel left open by an earlier session.
+    if (path === '/system/cloud/tunnel') return { running: true, host: 'h.example', port: 2222, local_port: 9999 }
+    if (path.startsWith('/system/cloud/modal')) return { cli: true, token: true, endpoint: null, task: null }
+    if (path === '/system/cloud/vast/models') return { items: [] }
+    if (path.startsWith('/system/secrets/')) return { configured: false }
+    return {}
+  }),
+  apiPost: vi.fn(async () => ({ ok: true })),
+  apiPut: vi.fn(async (_path: string, body: object) => body),
+  apiDelete: vi.fn(async () => ({})),
+  ApiError: class ApiError extends Error {},
+}))
+
+const show = (provider: CloudProvider, onSaved = () => {}) =>
+  render(
+    <MemoryRouter>
+      <ConfirmProvider>
+        <CloudSetup provider={provider} adapterId="monkeyocrv2-parsing" modelLabel="MonkeyOCRv2" onSaved={onSaved} />
+      </ConfirmProvider>
+    </MemoryRouter>,
+  )
+
+describe('CloudSetup', () => {
+  beforeEach(() => {
+    localStorage.clear()
+    vi.clearAllMocks()
+  })
+  afterEach(cleanup)
+
+  it('configuring Modal leaves an open Vast.ai tunnel alone', async () => {
+    show('modal')
+    await screen.findByRole('button', { name: 'Esegui deploy serverless' })
+    await new Promise((resolve) => setTimeout(resolve, 50))
+    // Neither probed nor saved as the active configuration.
+    expect(apiPost).not.toHaveBeenCalled()
+    expect(apiPut).not.toHaveBeenCalled()
+    expect(vi.mocked(apiGet).mock.calls.every(([path]) => path.startsWith('/system/cloud/modal'))).toBe(true)
+  })
+
+  it('remembers the "keep warm" choice for Modal', async () => {
+    show('modal')
+    fireEvent.click(await screen.findByRole('checkbox'))
+    cleanup()
+    show('modal')
+    expect(await screen.findByRole('checkbox')).toBeChecked()
+  })
+
+  it('says why a manual endpoint was not saved', async () => {
+    const onSaved = vi.fn()
+    vi.mocked(apiPost).mockRejectedValueOnce(new Error('connection refused'))
+    show('manual', onSaved)
+    fireEvent.click(screen.getByRole('button', { name: 'Salva e applica' }))
+    expect(await screen.findByText(/connection refused/)).toBeInTheDocument()
+    expect(apiPut).not.toHaveBeenCalled()
+    expect(onSaved).not.toHaveBeenCalled()
+  })
+
+  it('reports a saved manual endpoint', async () => {
+    const onSaved = vi.fn()
+    show('manual', onSaved)
+    fireEvent.click(screen.getByRole('button', { name: 'Salva e applica' }))
+    await waitFor(() => expect(onSaved).toHaveBeenCalled())
+    expect(apiPut).toHaveBeenCalledWith('/system/inference', expect.objectContaining({ adapter_id: 'monkeyocrv2-parsing' }))
+  })
+})

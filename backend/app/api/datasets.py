@@ -1,4 +1,4 @@
-"""API dataset: costruzione e stato del dataset di un progetto."""
+"""Dataset API: building and state of a project's dataset."""
 from __future__ import annotations
 
 import json
@@ -124,12 +124,12 @@ def build_paddle_dataset(
     payload: PaddleBuildRequest,
     _auth: dict = Depends(require_resource(write=True)),
 ) -> dict:
-    """Crea le viste PaddleX (layout COCO) e PP-OCR rec (una cella per riga).
+    """Create the PaddleX (COCO layout) and PP-OCR rec (one cell per line) views.
 
-    Sono due modelli *diversi* da PaddleOCR-VL: il rilevatore impara dove sta
-    una tabella, il riconoscitore di riga impara la singola cella ed è il
-    motore locale usato dal prefill OCR. Il VLM (PaddleOCR-VL) si addestra
-    invece dal Training Center, che scrive la vista `messages` del suo run.
+    They are two models *different* from PaddleOCR-VL: the detector learns where a table is, the
+    line recogniser learns the single cell and is the local engine used by the OCR prefill. The
+    VLM (PaddleOCR-VL) is trained from the Training Center instead, which writes the `messages`
+    view of its run.
     """
     _require_project(project_id)
     try:
@@ -146,7 +146,7 @@ def export_dataset_format(
     format_name: str,
     _auth: dict = Depends(require_resource(write=True)),
 ) -> dict:
-    """Esporta il medesimo ground truth in un formato non legato a ms-swift."""
+    """Export the same ground truth in a format not tied to ms-swift."""
     _require_project(project_id)
     if format_name not in {"internal", "coco", "html", "page", "alto"}:
         raise HTTPException(status_code=400, detail="formato non supportato: internal|coco|html|page|alto")

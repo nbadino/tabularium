@@ -1,10 +1,10 @@
 /**
- * Tavolozza dei comandi: ⌘K (Ctrl+K fuori dal Mac) da qualunque schermata.
+ * Command palette: ⌘K (Ctrl+K outside the Mac) from any screen.
  *
- * Porta a una sezione, a un progetto, a una pagina del progetto attivo, o
- * esegue un'azione rara (lingua, uscita) senza passare dai menu. Non sostituisce
- * il rail né i menu — ogni comando resta raggiungibile anche col mouse — ma
- * chi lavora da tastiera su centinaia di pagine non deve staccare le mani.
+ * It leads to a section, a project, a page of the active project, or runs a rare action
+ * (language, sign-out) without going through the menus. It replaces neither the rail nor the
+ * menus — every command stays reachable with the mouse too — but whoever works from the keyboard
+ * on hundreds of pages should not have to take their hands off it.
  */
 import { useEffect, useId, useMemo, useRef, useState } from 'react'
 import { createPortal } from 'react-dom'
@@ -18,10 +18,11 @@ import { projectPath } from './projectPaths'
 import { useAuth } from './auth'
 import { IconSearch } from './icons'
 
-// `kind` è ciò che il comando è (sezione, progetto, pagina, azione): sta a destra della riga.
+// `kind` is what the command is (section, project, page, action): it sits on the right of the
+// row.
 type Command = { id: string; kind: string; label: string; run: () => void }
 
-// Oltre, la lista smette di essere una scelta: si affina la ricerca.
+// Beyond this, the list stops being a choice: refine the search.
 const MAX_RESULTS = 50
 
 // Project sections go through the legacy paths, which open them in the
@@ -64,7 +65,7 @@ function isEditableTarget(target: EventTarget | null): boolean {
   )
 }
 
-/** Ogni parola della ricerca deve comparire nell'etichetta, in qualunque ordine. */
+/** Every word of the search must appear in the label, in any order. */
 export function matchesQuery(label: string, query: string): boolean {
   const l = label.toLowerCase()
   return query
@@ -103,8 +104,8 @@ export function CommandPalette() {
     return () => document.removeEventListener('keydown', onKey)
   }, [])
 
-  // All'apertura: ricerca vuota, fuoco nel campo, dati freschi. Alla chiusura
-  // il fuoco torna dov'era.
+  // On opening: empty search, focus in the field, fresh data. On closing the focus goes back
+  // where it was.
   useEffect(() => {
     if (!open) return
     returnTo.current = document.activeElement as HTMLElement | null
@@ -151,7 +152,7 @@ export function CommandPalette() {
           go(projectPath(p.id))()
         },
       })
-    // Le pagine sono centinaia: entrano solo quando si cerca qualcosa.
+    // There are hundreds of pages: they come in only when something is searched for.
     if (pages && query.trim())
       for (const pg of pages.items)
         out.push({
@@ -202,8 +203,8 @@ export function CommandPalette() {
               if (e.target === e.currentTarget) setOpen(false)
             }}
           >
-            {/* Una barra larga e bassa, come Spotlight: il campo in alto, i
-                risultati in un elenco breve sotto, ciò che ogni voce è a destra. */}
+            {/* A wide, low bar, like Spotlight: the field on top, the results in a short list
+                below, what each entry is on the right. */}
             <div
               role="dialog"
               aria-modal="true"
@@ -233,7 +234,7 @@ export function CommandPalette() {
                       e.preventDefault()
                       setOpen(false)
                     } else if (e.key === 'Tab') {
-                      e.preventDefault() // il fuoco resta nel campo: la lista si scorre con le frecce
+                      e.preventDefault() // the focus stays in the field: the list is walked with the arrows
                     }
                   }}
                   role="combobox"

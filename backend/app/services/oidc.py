@@ -101,12 +101,12 @@ def _discovery(setup: OidcSetup) -> dict:
         response.raise_for_status()
         document = response.json()
     except (httpx.HTTPError, ValueError) as exc:
-        raise OidcError("oidc_discovery", f"discovery non raggiungibile: {exc}") from exc
+        raise OidcError("oidc_discovery", f"discovery not reachable: {exc}") from exc
     for key in ("authorization_endpoint", "token_endpoint"):
         if not document.get(key):
-            raise OidcError("oidc_discovery", f"documento di discovery senza {key}")
+            raise OidcError("oidc_discovery", f"discovery document without {key}")
     if not str(document["authorization_endpoint"]).startswith(("https://", "http://")):
-        raise OidcError("oidc_discovery", "authorization_endpoint non valido")
+        raise OidcError("oidc_discovery", "invalid authorization_endpoint")
     _DISCOVERY[setup.issuer] = (time.monotonic() + _DISCOVERY_TTL_SECONDS, document)
     return document
 
@@ -134,12 +134,12 @@ def _remember_state(verifier: str, redirect_uri: str) -> str:
 def consume_state(state: str) -> tuple[str, str]:
     """Delete the row and return `(verifier, redirect_uri)`; single use, ten minutes."""
     if not state:
-        raise OidcError("oidc_state", "state mancante")
+        raise OidcError("oidc_state", "state missing")
     payload = store.pop(f"{_STATE_PREFIX}{state}")
     if not isinstance(payload, dict):
-        raise OidcError("oidc_state", "state sconosciuto o già usato")
+        raise OidcError("oidc_state", "state unknown or already used")
     if str(payload.get("expires_at") or "") < _now():
-        raise OidcError("oidc_state", "state scaduto")
+        raise OidcError("oidc_state", "state expired")
     return str(payload.get("verifier") or ""), str(payload.get("redirect_uri") or "")
 
 
@@ -150,7 +150,7 @@ def _challenge(verifier: str) -> str:
 
 def authorization_url(setup: OidcSetup, redirect_uri: str) -> str:
     if not setup.ready:
-        raise OidcError("oidc_disabled", "OIDC non configurato")
+        raise OidcError("oidc_disabled", "OIDC not configured")
     document = _discovery(setup)
     verifier = secrets.token_urlsafe(48)
     state = _remember_state(verifier, redirect_uri)
@@ -188,13 +188,13 @@ def exchange_code(setup: OidcSetup, code: str, state: str) -> dict:
         token_response.raise_for_status()
         tokens = token_response.json()
     except (httpx.HTTPError, ValueError) as exc:
-        raise OidcError("oidc_exchange", f"scambio del codice fallito: {exc}") from exc
+        raise OidcError("oidc_exchange", f"code exchange failed: {exc}") from exc
     access_token = str(tokens.get("access_token") or "")
     if not access_token:
-        raise OidcError("oidc_exchange", "il provider non ha restituito un access token")
+        raise OidcError("oidc_exchange", "the provider did not return an access token")
     userinfo_endpoint = document.get("userinfo_endpoint")
     if not userinfo_endpoint:
-        raise OidcError("oidc_discovery", "documento di discovery senza userinfo_endpoint")
+        raise OidcError("oidc_discovery", "discovery document without userinfo_endpoint")
     try:
         info_response = httpx.get(
             userinfo_endpoint,
@@ -204,9 +204,9 @@ def exchange_code(setup: OidcSetup, code: str, state: str) -> dict:
         info_response.raise_for_status()
         claims = info_response.json()
     except (httpx.HTTPError, ValueError) as exc:
-        raise OidcError("oidc_userinfo", f"userinfo non leggibile: {exc}") from exc
+        raise OidcError("oidc_userinfo", f"userinfo not readable: {exc}") from exc
     if not isinstance(claims, dict):
-        raise OidcError("oidc_userinfo", "userinfo non è un oggetto")
+        raise OidcError("oidc_userinfo", "userinfo is not an object")
     return claims
 
 
@@ -214,11 +214,11 @@ def identity_from_claims(claims: dict) -> dict:
     """Normalise the claims we require, and refuse the rest."""
     email = str(claims.get("email") or "").strip().lower()
     if not email or "@" not in email:
-        raise OidcError("oidc_email", "il provider non ha restituito un indirizzo email")
+        raise OidcError("oidc_email", "the provider did not return an email address")
     # Accounts are linked by email, so only an asserted verification is enough:
     # a missing claim would let anyone claim an existing (admin) address.
     if claims.get("email_verified") is not True:
-        raise OidcError("oidc_email", "l'indirizzo email non è verificato dal provider")
+        raise OidcError("oidc_email", "the email address is not verified by the provider")
     subject = str(claims.get("sub") or "").strip()
     label = str(claims.get("preferred_username") or claims.get("name") or "").strip()
     return {
@@ -235,5 +235,5 @@ def _username_from(raw: str) -> str:
     folded = unicodedata.normalize("NFKD", raw).encode("ascii", "ignore").decode().lower()
     candidate = re.sub(r"[^a-z0-9._-]+", ".", folded).strip("._-")[:32]
     if not candidate:
-        return "utente"
+        return "user"
     return candidate if len(candidate) >= 3 else f"{candidate}-sso"

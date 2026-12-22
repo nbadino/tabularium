@@ -1,12 +1,13 @@
 /**
- * Schermata di login (self-hosted).
+ * Login screen (self-hosted).
  *
- * A tutto schermo, fuori dal Layout: l'autenticazione precede l'app, quindi
- * non c'è ancora navigazione. Se l'amministratore ha aperto la registrazione,
- * si può anche creare un account dal link in fondo alla scheda.
+ * Full screen, outside the Layout: authentication precedes the app, so there is no navigation
+ * yet. When the administrator has opened registration, an account can also be created from the
+ * link at the bottom of the card.
  */
 import { useState } from 'react'
 import { Field, PasswordInput } from '../app/ui'
+import { LogoMark } from '../app/Logo'
 import { LocaleSwitch } from '../app/LocaleSwitch'
 import { useAuth } from '../app/auth'
 import { describeError } from '../lib/errors'
@@ -57,7 +58,7 @@ export default function LoginPage() {
       } else {
         await register(username.trim(), password, email)
       }
-      // Il gate reagisce allo stato aggiornato: non serve navigare qui.
+      // The gate reacts to the updated state: no need to navigate here.
     } catch (err) {
       setError(describeError(err).messaggio)
     } finally {
@@ -82,7 +83,8 @@ export default function LoginPage() {
           </div>
         </div>
         <div className="mod-body">
-          <h1 className="text-[22px] font-bold leading-tight tracking-[-0.03em]">
+          <h1 className="flex items-center gap-2.5 text-[22px] font-bold leading-tight tracking-[-0.03em]">
+            <LogoMark size={24} />
             {instanceName || 'Tabularium'}
           </h1>
           <p className="mt-1 text-[12px] text-[color:var(--color-ink-2)]">

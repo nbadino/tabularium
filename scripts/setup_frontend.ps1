@@ -3,4 +3,4 @@ $ErrorActionPreference = "Stop"
 Set-Location (Join-Path $PSScriptRoot "..\frontend")
 npm ci
 if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
-Write-Host ">> Frontend pronto."
+Write-Host ">> Frontend ready."

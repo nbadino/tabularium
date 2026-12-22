@@ -1,4 +1,4 @@
-"""Test per inferenza remota/cloud, persistenza configurazione e endpoint di sistema."""
+"""Tests for remote/cloud inference, configuration persistence and system endpoints."""
 from __future__ import annotations
 
 import shlex
@@ -82,7 +82,7 @@ def test_teleocr_sampling_reaches_vllm_openai_request(monkeypatch):
 
 
 def _stub_public_dns(monkeypatch):
-    """Gli host fittizi del contratto non devono dipendere dal DNS esterno."""
+    """The contract's fake hosts must not depend on external DNS."""
     import socket
 
     original = socket.getaddrinfo
@@ -95,11 +95,11 @@ def _stub_public_dns(monkeypatch):
     monkeypatch.setattr(socket, "getaddrinfo", resolve)
 
 
-@pytest.mark.skipif(vault.Fernet is None, reason="cryptography non installata nel virtualenv")
+@pytest.mark.skipif(vault.Fernet is None, reason="cryptography not installed in the virtualenv")
 def test_inference_config_persistence_and_api(monkeypatch):
     _stub_public_dns(monkeypatch)
-    # Il test esercita la cifratura delle credenziali persistite: la chiave deve
-    # essere esplicita e usa un valore effimero, mai un segreto del repository.
+    # The test exercises the encryption of the persisted credentials: the key must be explicit
+    # and uses an ephemeral value, never a secret of the repository.
     monkeypatch.setenv("TABULARIUM_VAULT_KEY", vault.Fernet.generate_key().decode("ascii"))
     with TestClient(app) as client:
         # 1. Recupero config iniziale
@@ -125,7 +125,7 @@ def test_inference_config_persistence_and_api(monkeypatch):
         assert put_data["model"] == "MonkeyOCRv2-B-Parsing"
         assert put_data["has_api_key"] is True
         assert put_data["is_cloud"] is True
-        # Gli header possono contenere token e sono server-only nella risposta.
+        # The headers can contain tokens and are server-only in the response.
         assert put_data["extra_headers"] == {}
         assert put_data["timeout"] == 120
 
@@ -135,7 +135,7 @@ def test_inference_config_persistence_and_api(monkeypatch):
         assert saved_cfg["api_key"] == "my-vast-key"
         assert saved_cfg["model"] == "MonkeyOCRv2-B-Parsing"
 
-        # 4. Ripristino a default locale per non inquinare altri test
+        # 4. Restore the local default so as not to pollute other tests
         client.put("/api/system/inference", json={"url": "http://127.0.0.1:8888/v1", "api_key": "", "model": "MonkeyOCRv2"})
 
 
@@ -191,7 +191,7 @@ def test_connection_rejects_unserved_model(monkeypatch):
 
 
 def test_vast_search_uses_current_endpoint_and_payload(monkeypatch):
-    """La query va sotto `q`: al primo livello l'API risponde bad_request."""
+    """The query goes under `q`: at the first level the API answers bad_request."""
     calls: list = []
     _fake_vast_client(
         monkeypatch,
@@ -202,7 +202,7 @@ def test_vast_search_uses_current_endpoint_and_payload(monkeypatch):
     assert result[0]["id"] == 7
     assert calls[0]["path"] == "/search/asks/"
     body = calls[0]["json"]
-    # `select_cols: ["*"]` non passa più la validazione dei nomi colonna.
+    # `select_cols: ["*"]` no longer passes the validation of the column names.
     assert set(body) == {"q"}
     assert body["q"]["type"] == "on-demand"
     assert body["q"]["order"] == [["dph_total", "asc"]]
@@ -239,8 +239,8 @@ def test_vast_prepare_requires_pinned_ref_and_quotes_onstart(monkeypatch):
 
 
 def test_vast_prepare_training_provisions_the_ms_swift_env(monkeypatch):
-    """`prepare_training` mette nell'onstart lo script di training (non quello
-    di serving) e non apre la porta HTTP: al training basta SSH."""
+    """`prepare_training` puts the training script (not the serving one) in the onstart and does
+    not open the HTTP port: training only needs SSH."""
     with pytest.raises(ValueError, match="tabularium_ref"):
         cloud_manager.rent_vast_instance("token", 7, prepare_training=True)
 
@@ -258,7 +258,7 @@ def test_vast_prepare_training_provisions_the_ms_swift_env(monkeypatch):
 
 
 def test_vast_prepare_server_and_training_are_mutually_exclusive(monkeypatch):
-    with pytest.raises(ValueError, match="non è supportato"):
+    with pytest.raises(ValueError, match="is not supported"):
         cloud_manager.rent_vast_instance(
             "token", 7, prepare_server=True, prepare_training=True,
             monkeyocr_ref="v1", tabularium_ref="2026-08-31",
@@ -352,7 +352,7 @@ def test_ssh_tunnel_status_recovers_persisted_job(monkeypatch):
 
 
 def test_reconcile_tunnel_reopens_tunnel_dead_after_restart(monkeypatch):
-    """Riavvio dell'app con il job tunnel ancora 'running': la strada va riaperta."""
+    """Restart of the app with the tunnel job still 'running': the way must be reopened."""
     init_db()
     with connect() as conn:
         conn.execute("DELETE FROM jobs WHERE kind='ssh_tunnel'")
@@ -362,7 +362,7 @@ def test_reconcile_tunnel_reopens_tunnel_dead_after_restart(monkeypatch):
             ('{"host":"gpu.example","port":2222,"user":"root","local_port":8888,'
              '"remote_port":8888,"key_path":"/tmp/chiave","owner_id":7}',),
         )
-    # Nessun SSH vivo
+    # No live SSH
     monkeypatch.setattr(cloud_manager, "_pid_alive", lambda pid: False)
 
     started = {}
@@ -385,7 +385,7 @@ def test_reconcile_tunnel_reopens_tunnel_dead_after_restart(monkeypatch):
 
 
 def test_reconcile_tunnel_skips_when_ssh_survived(monkeypatch):
-    """Se l'SSH è vivo il riavvio non deve ucciderlo e ricrearlo."""
+    """When the SSH is alive the restart must not kill it and recreate it."""
     init_db()
     with connect() as conn:
         conn.execute("DELETE FROM jobs WHERE kind='ssh_tunnel'")
@@ -399,7 +399,7 @@ def test_reconcile_tunnel_skips_when_ssh_survived(monkeypatch):
     monkeypatch.setattr(cloud_manager, "_is_ssh_process", lambda pid: True)
 
     def unexpected_start(*args, **kwargs):
-        raise AssertionError("start_ssh_tunnel non dovrebbe essere chiamato")
+        raise AssertionError("start_ssh_tunnel should not be called")
 
     monkeypatch.setattr(cloud_manager, "start_ssh_tunnel", unexpected_start)
     cloud_manager.reconcile_tunnel()
@@ -408,7 +408,7 @@ def test_reconcile_tunnel_skips_when_ssh_survived(monkeypatch):
 
 
 def test_reconcile_tunnel_does_not_resume_explicit_stop(monkeypatch):
-    """Un tunnel fermato dall'utente ('stopped') non deve ripartire al riavvio."""
+    """A tunnel stopped by the user ('stopped') must not start again on restart."""
     init_db()
     with connect() as conn:
         conn.execute("DELETE FROM jobs WHERE kind='ssh_tunnel'")
@@ -419,7 +419,7 @@ def test_reconcile_tunnel_does_not_resume_explicit_stop(monkeypatch):
         )
 
     def unexpected_start(*args, **kwargs):
-        raise AssertionError("start_ssh_tunnel non dovrebbe essere chiamato")
+        raise AssertionError("start_ssh_tunnel should not be called")
 
     monkeypatch.setattr(cloud_manager, "start_ssh_tunnel", unexpected_start)
     cloud_manager.reconcile_tunnel()
@@ -427,9 +427,39 @@ def test_reconcile_tunnel_does_not_resume_explicit_stop(monkeypatch):
         conn.execute("DELETE FROM jobs WHERE kind='ssh_tunnel'")
 
 
+@pytest.mark.parametrize("error", [
+    "SSH tunnel start failed: connection refused",
+    "SSH process no longer present",
+    # Stored in Italian by earlier versions.
+    "Avvio tunnel SSH fallito: connection refused",
+    "processo SSH non più presente",
+])
+def test_reconcile_tunnel_retries_a_failure_nobody_asked_for(monkeypatch, error):
+    init_db()
+    with connect() as conn:
+        conn.execute("DELETE FROM jobs WHERE kind='ssh_tunnel'")
+        conn.execute(
+            "INSERT INTO jobs(kind, provider, pid, process_group, state, error, command_json) "
+            "VALUES('ssh_tunnel', 'ssh', 4242, 4242, 'failed', ?, ?)",
+            (error, '{"host":"gpu.example","port":2222,"user":"root"}'),
+        )
+    monkeypatch.setattr(cloud_manager, "_pid_alive", lambda pid: False)
+    started = []
+
+    def fake_start(host, port, **kwargs):
+        started.append(host)
+        return cloud_manager.TunnelStatus(running=True, host=host, port=port)
+
+    monkeypatch.setattr(cloud_manager, "start_ssh_tunnel", fake_start)
+    cloud_manager.reconcile_tunnel()
+    assert started == ["gpu.example"]
+    with connect() as conn:
+        conn.execute("DELETE FROM jobs WHERE kind='ssh_tunnel'")
+
+
 def test_tunnel_without_key_uses_dedicated_app_key(monkeypatch, tmp_path):
-    """Il tunnel aperto dalla UI non manda key_path: deve andare la chiave
-    dedicata dell'app, non sperare nelle chiavi personali dell'utente."""
+    """The tunnel opened by the UI does not send key_path: the app's dedicated key must be used,
+    not hope for the user's personal keys."""
     chiave = tmp_path / "tabularium_vast_ed25519"
     chiave.write_text("chiave-finta")
     monkeypatch.setattr(cloud_manager, "ssh_key_path", lambda: chiave)
@@ -569,7 +599,7 @@ def test_cloud_resource_cost_is_persisted_and_closed():
 
 
 class _VastResponse:
-    """Risposta minima compatibile con il client httpx usato da cloud_manager."""
+    """Minimal response compatible with the httpx client cloud_manager uses."""
 
     def __init__(self, payload, status_code=200):
         self._payload = payload
@@ -582,7 +612,7 @@ class _VastResponse:
 
 
 def _fake_vast_client(monkeypatch, routes: dict, calls: list):
-    """Instrada (metodo, path) → payload registrando ogni chiamata."""
+    """Route (method, path) → payload recording every call."""
 
     class Client:
         def __init__(self, **kwargs):
@@ -641,7 +671,7 @@ def test_ensure_vast_ssh_key_registers_once(monkeypatch):
         },
     )
 
-    # Account senza chiavi: viene registrata.
+    # Account without keys: it is registered.
     calls: list = []
     _fake_vast_client(monkeypatch, {("GET", "/ssh/"): [], ("POST", "/ssh/"): {"success": True}}, calls)
     result = cloud_manager.ensure_vast_ssh_key("token")
@@ -649,7 +679,7 @@ def test_ensure_vast_ssh_key_registers_once(monkeypatch):
     assert calls[-1]["method"] == "POST" and calls[-1]["path"] == "/ssh/"
     assert calls[-1]["json"] == {"ssh_key": public_key}
 
-    # Stessa chiave già presente (commento diverso): nessun duplicato.
+    # Same key already present (different comment): no duplicate.
     calls.clear()
     _fake_vast_client(
         monkeypatch,
@@ -686,8 +716,8 @@ def test_get_vast_instance_flags_ssh_readiness(monkeypatch):
 
 
 def test_vast_instance_uses_official_ports_fallback(monkeypatch):
-    """La v1 può omettere ssh_host/ssh_port e usare la forma consumata dalla
-    CLI ufficiale: public_ipaddr + ports['22/tcp'][0].HostPort."""
+    """v1 can omit ssh_host/ssh_port and use the form the official CLI consumes: public_ipaddr +
+    ports['22/tcp'][0].HostPort."""
     init_db()
     calls: list = []
     _fake_vast_client(
@@ -716,11 +746,11 @@ def test_vast_instance_rejects_invalid_ports_fallback():
 
 
 def test_vast_endpoint_prefers_the_direct_address(monkeypatch):
-    """Con l'IP pubblico si passa dalla macchina, non dal forwarder.
+    """With the public IP we go through the machine, not through the forwarder.
 
-    È l'ordine di `vastai ssh-url --direct`: i proxy ssh*.vast.ai accettano solo
-    le chiavi propagate dall'account e possono rifiutare la nostra su
-    un'istanza già accesa, mentre la porta diretta risponde.
+    It is the order of `vastai ssh-url --direct`: the ssh*.vast.ai proxies accept only the keys
+    propagated from the account and may refuse ours on an instance already on, while the direct
+    port answers.
     """
     host, port = cloud_manager._vast_ssh_endpoint({
         "ssh_host": "ssh7.vast.ai",
@@ -732,11 +762,11 @@ def test_vast_endpoint_prefers_the_direct_address(monkeypatch):
 
 
 def test_vast_endpoint_falls_back_to_the_proxy_without_public_ip(monkeypatch):
-    """Caso reale (istanza 50434880): Vast.ai non pubblica `public_ipaddr`.
+    """Real case (instance 50434880): Vast.ai does not publish `public_ipaddr`.
 
-    La 22 è mappata su una porta diretta, ma senza indirizzo non è compilabile
-    un endpoint: si resta sul proxy — e l'IP lo dovrà indicare l'utente, che è
-    l'unico posto in cui è scritto (riga «Direct SSH Connect» della console).
+    Port 22 is mapped to a direct port, but without an address no endpoint can be composed: we
+    stay on the proxy — and the user will have to give the IP, from the only place where it is
+    written (the console's "Direct SSH Connect" row).
     """
     inst = {
         "id": 50434880,
@@ -748,8 +778,8 @@ def test_vast_endpoint_falls_back_to_the_proxy_without_public_ip(monkeypatch):
     }
     assert cloud_manager._vast_ssh_endpoint(inst) == ("ssh7.vast.ai", 34880)
     endpoints = cloud_manager.vast_ssh_endpoints(inst)
-    # La porta diretta resta esposta: serve a precompilare l'override della UI,
-    # dove all'utente manca solo l'host.
+    # The direct port stays exposed: it serves to prefill the UI's override, where the user is
+    # only missing the host.
     assert endpoints["direct"] == (None, 41934)
     assert endpoints["proxy"] == ("ssh7.vast.ai", 34880)
 
@@ -763,7 +793,7 @@ def test_vast_endpoint_falls_back_to_the_proxy_without_public_ip(monkeypatch):
 
 
 def test_vast_endpoint_never_mixes_the_two_routes():
-    """Host del proxy + porta diretta = un endpoint che non esiste."""
+    """The proxy's host + the direct port = an endpoint that does not exist."""
     host, port = cloud_manager._vast_ssh_endpoint({
         "ssh_host": "ssh7.vast.ai",
         "ports": {"22/tcp": [{"HostPort": "41934"}]},
@@ -772,7 +802,7 @@ def test_vast_endpoint_never_mixes_the_two_routes():
 
 
 def test_ssh_preflight_names_a_refused_key(monkeypatch, tmp_path):
-    """Il caso che costava un noleggio per essere diagnosticato."""
+    """The case that cost a rental to be diagnosed."""
     monkeypatch.setattr(cloud_manager.config, "SSH_KNOWN_HOSTS", tmp_path / "known_hosts")
     monkeypatch.setattr(cloud_manager.time, "sleep", lambda _seconds: None)
 
@@ -789,7 +819,7 @@ def test_ssh_preflight_names_a_refused_key(monkeypatch, tmp_path):
 
 
 def test_ssh_preflight_separates_the_host_key_from_the_credentials(monkeypatch, tmp_path):
-    """Host key cambiata e chiave rifiutata chiedono due azioni diverse."""
+    """A changed host key and a refused key ask for two different actions."""
     monkeypatch.setattr(cloud_manager.config, "SSH_KNOWN_HOSTS", tmp_path / "known_hosts")
     monkeypatch.setattr(cloud_manager.time, "sleep", lambda _seconds: None)
     attempts = []
@@ -806,12 +836,12 @@ def test_ssh_preflight_separates_the_host_key_from_the_credentials(monkeypatch, 
     monkeypatch.setattr(cloud_manager.subprocess, "run", fake_run)
     access = cloud_manager.check_ssh_access("ssh7.vast.ai", 34880, attempts=3)
     assert access["reason"] == "hostkey"
-    # Una host key sbagliata non cambia riprovando: un solo tentativo.
+    # A wrong host key does not change by retrying: a single attempt.
     assert len(attempts) == 1
 
 
 def test_provision_stops_on_a_refused_key_without_sending_the_script(monkeypatch, tmp_path):
-    """La chiave rifiutata non deve travestirsi da errore di provisioning."""
+    """The refused key must not disguise itself as a provisioning error."""
     monkeypatch.setattr(cloud_manager.config, "SSH_KNOWN_HOSTS", tmp_path / "known_hosts")
     monkeypatch.setattr(cloud_manager.time, "sleep", lambda _seconds: None)
     sent = []
@@ -834,7 +864,7 @@ def test_provision_stops_on_a_refused_key_without_sending_the_script(monkeypatch
 
 
 def test_provision_ssh_refusal_answers_409_not_502(monkeypatch, tmp_path):
-    """In UI un 502 generico era indistinguibile da un setup andato male."""
+    """In the UI a generic 502 could not be told apart from a setup gone wrong."""
     monkeypatch.setattr(cloud_manager.config, "SSH_KNOWN_HOSTS", tmp_path / "known_hosts")
     monkeypatch.setattr(cloud_manager.time, "sleep", lambda _seconds: None)
 
@@ -854,7 +884,7 @@ def test_provision_ssh_refusal_answers_409_not_502(monkeypatch, tmp_path):
 
 
 def test_ssh_check_route_reports_the_cause(monkeypatch, tmp_path):
-    """Il preflight è interrogabile da solo: l'override si prova senza noleggi."""
+    """The preflight can be queried on its own: the override is tried without rentals."""
     monkeypatch.setattr(cloud_manager.config, "SSH_KNOWN_HOSTS", tmp_path / "known_hosts")
 
     class Result:
@@ -891,7 +921,7 @@ def test_pin_ssh_host_key_writes_known_hosts(monkeypatch, tmp_path):
     assert result["key_types"] == ["ssh-ed25519"]
     assert "[ssh5.vast.ai]:34567 ssh-ed25519" in known_hosts.read_text()
     assert ["ssh-keyscan", "-T", "10", "-p", "34567", "ssh5.vast.ai"] in executed
-    # L'host arriva dall'API del provider ma resta input esterno: niente shell.
+    # The host comes from the provider's API but is still external input: no shell.
     with pytest.raises(ValueError):
         cloud_manager.pin_ssh_host_key("ssh5.vast.ai; rm -rf /", 34567)
 
@@ -905,7 +935,7 @@ def test_pin_ssh_host_key_fails_when_ssh_not_up(monkeypatch, tmp_path):
         stderr = "connection refused"
 
     monkeypatch.setattr(cloud_manager, "_run", lambda cmd, **kwargs: Result())
-    with pytest.raises(RuntimeError, match="Host key non ottenibile"):
+    with pytest.raises(RuntimeError, match="Host key not obtainable"):
         cloud_manager.pin_ssh_host_key("ssh5.vast.ai", 34567)
 
 
@@ -928,32 +958,32 @@ def test_provision_sends_local_script_over_ssh(monkeypatch, tmp_path):
         "ssh5.vast.ai", 34567, monkeyocr_ref="e4491a26", server_api_key="server-secret",
     )
     assert result["monkeyocr_ref"] == "e4491a26"
-    # Lo script viaggia su stdin dal checkout locale: nessun download da GitHub.
+    # The script travels on stdin from the local checkout: no download from GitHub.
     assert "Tabularium — Cloud GPU Inference Setup" in captured["script"]
     remote = captured["cmd"][-1]
     assert "raw.githubusercontent.com" not in remote
-    # Il trasferimento deve concludersi prima dell'avvio: solo il lancio è in
-    # background, altrimenti la sessione SSH chiude su uno script troncato.
+    # The transfer must conclude before the start: only the launch is in the background,
+    # otherwise the SSH session closes on a truncated script.
     assert "cat > /root/tabularium_setup_cloud_vllm.sh;" in remote
     assert remote.index("cat >") < remote.index("nohup")
     assert "if [ ! -s /root/tabularium_setup_cloud_vllm.sh ]" in remote
     assert "--ref e4491a26" in remote
     assert "TABULARIUM_SERVER_API_KEY=server-secret" in remote
-    # La verifica della host key resta attiva anche nel provisioning.
+    # The host key verification stays active in the provisioning too.
     assert "StrictHostKeyChecking=yes" in captured["cmd"]
-    # Il percorso e' citato per il parser di ssh, che altrimenti leggerebbe il
-    # valore come una lista di file separati da spazi: si verifica quindi che
-    # dopo la divisione resti quel singolo file, non la stringa esatta.
+    # The path is quoted for ssh's parser, which would otherwise read the value as a list of
+    # files separated by spaces: so we check that after the split that single file remains, not
+    # the exact string.
     khs = [a for a in captured["cmd"] if a.startswith("UserKnownHostsFile=")]
     assert len(khs) == 1
     assert shlex.split(khs[0].split("=", 1)[1]) == [str(tmp_path / "known_hosts")]
 
 
 def test_provision_retries_transient_ssh_authentication(monkeypatch, tmp_path):
-    """Dopo `attach ssh` la chiave impiega qualche secondo a propagarsi.
+    """After `attach ssh` the key takes a few seconds to propagate.
 
-    Il preflight assorbe quell'attesa: i primi rifiuti non devono diventare un
-    errore mostrato all'utente.
+    The preflight absorbs that wait: the first refusals must not become an error shown to the
+    user.
     """
     monkeypatch.setattr(cloud_manager.config, "SSH_KNOWN_HOSTS", tmp_path / "known_hosts")
     attempts = []
@@ -976,19 +1006,19 @@ def test_provision_retries_transient_ssh_authentication(monkeypatch, tmp_path):
         "ssh5.vast.ai", 34567, monkeyocr_ref="abc123",
     )
     assert result["ok"] is True
-    # Due rifiuti assorbiti dal preflight, poi la connessione passa: da lì in
-    # poi si va avanti senza altri tentativi di autenticazione.
+    # Two refusals absorbed by the preflight, then the connection passes: from then on it goes
+    # ahead without further authentication attempts.
     assert attempts[:3] == ["true", "true", "true"]
 
 
 def test_provision_rejects_injection_in_ref_and_host(monkeypatch, tmp_path):
     monkeypatch.setattr(cloud_manager.config, "SSH_KNOWN_HOSTS", tmp_path / "known_hosts")
-    monkeypatch.setattr(cloud_manager.subprocess, "run", lambda *a, **k: pytest.fail("ssh non deve partire"))
+    monkeypatch.setattr(cloud_manager.subprocess, "run", lambda *a, **k: pytest.fail("ssh must not start"))
     with pytest.raises(ValueError, match="monkeyocr_ref"):
         cloud_manager.provision_vast_server("ssh5.vast.ai", 34567, monkeyocr_ref="abc; rm -rf /")
-    with pytest.raises(ValueError, match="Host"):
+    with pytest.raises(ValueError, match="host"):
         cloud_manager.provision_vast_server("ssh5.vast.ai && curl evil", 34567, monkeyocr_ref="abc")
-    with pytest.raises(ValueError, match="Utente"):
+    with pytest.raises(ValueError, match="SSH user"):
         cloud_manager.provision_vast_server("ssh5.vast.ai", 34567, user="root; id", monkeyocr_ref="abc")
 
 
@@ -997,13 +1027,13 @@ def test_provision_log_reports_readiness(monkeypatch, tmp_path):
 
     class Result:
         returncode = 0
-        stdout = ">> download pesi\nINFO: Application startup complete.\n"
+        stdout = ">> downloading weights\nINFO: Application startup complete.\n"
         stderr = ""
 
     monkeypatch.setattr(cloud_manager.subprocess, "run", lambda *a, **k: Result())
     out = cloud_manager.provision_log("ssh5.vast.ai", 34567)
     assert out["ready"] is True
-    assert out["lines"][0] == ">> download pesi"
+    assert out["lines"][0] == ">> downloading weights"
 
 
 def test_resolve_monkeyocr_ref_falls_back_to_head(monkeypatch):
@@ -1031,7 +1061,7 @@ def test_resolve_monkeyocr_ref_falls_back_to_head(monkeypatch):
 
 
 def test_vast_account_reads_credit_field(monkeypatch):
-    """Il saldo sta in `credit`: leggere solo `balance` mostrava $0 a credito pieno."""
+    """The balance is in `credit`: reading only `balance` showed $0 with full credit."""
     calls: list = []
     _fake_vast_client(
         monkeypatch,
@@ -1044,7 +1074,7 @@ def test_vast_account_reads_credit_field(monkeypatch):
 
 
 def test_list_vast_instances_uses_v1_endpoint(monkeypatch):
-    """La collection v0 risponde 410 deprecated_endpoint da settembre 2026."""
+    """The v0 collection has answered 410 deprecated_endpoint since September 2026."""
     init_db()
     calls: list = []
     _fake_vast_client(
@@ -1063,7 +1093,7 @@ def test_list_vast_instances_uses_v1_endpoint(monkeypatch):
 
 
 def test_get_vast_instance_falls_back_to_v1_list(monkeypatch):
-    """Se anche il dettaglio v0 sparisce, l'istanza si ritrova nella lista v1."""
+    """When the v0 detail disappears too, the instance is found in the v1 list."""
     init_db()
 
     class Client:
@@ -1098,7 +1128,7 @@ def test_deprecated_endpoint_raises_dedicated_error(monkeypatch):
 
 
 def test_vast_search_translates_hardware_filters(monkeypatch):
-    """VRAM in GB verso `gpu_ram` in MB, più disco, banda, CUDA e verificate."""
+    """VRAM in GB to `gpu_ram` in MB, plus disk, bandwidth, CUDA and verified ones."""
     calls: list = []
     _fake_vast_client(monkeypatch, {("PUT", "/search/asks/"): {"offers": []}}, calls)
     cloud_manager.search_vast_offers(
@@ -1143,7 +1173,7 @@ def test_vast_search_applies_per_architecture_cuda_floor(monkeypatch):
 
 
 def test_provision_rejects_a_truncated_transfer(monkeypatch, tmp_path):
-    """Script arrivato vuoto: meglio un errore che un log muto per ore."""
+    """Script arrived empty: an error is better than a log silent for hours."""
     monkeypatch.setattr(cloud_manager.config, "SSH_KNOWN_HOSTS", tmp_path / "known_hosts")
 
     class Result:
@@ -1155,18 +1185,18 @@ def test_provision_rejects_a_truncated_transfer(monkeypatch, tmp_path):
     def fake_run(cmd, stdin=None, **kwargs):
         if stdin is not None:
             stdin.read()
-        # Il preflight passa (l'accesso c'è): a fallire è la consegna.
+        # The preflight passes (the access is there): what fails is the delivery.
         if cmd[-1] == "true":
             return Result(0)
         return Result(1, "tabularium-provision-empty\n")
 
     monkeypatch.setattr(cloud_manager.subprocess, "run", fake_run)
-    with pytest.raises(RuntimeError, match="vuoto"):
+    with pytest.raises(RuntimeError, match="empty"):
         cloud_manager.provision_vast_server("ssh5.vast.ai", 34567, monkeyocr_ref="abc")
 
 
 def test_provision_log_phase_survives_a_flooded_tail(monkeypatch, tmp_path):
-    """vLLM stampa centinaia di righe: la fase non deve regredire per questo."""
+    """vLLM prints hundreds of lines: the phase must not go backwards because of it."""
     monkeypatch.setattr(cloud_manager.config, "SSH_KNOWN_HOSTS", tmp_path / "known_hosts")
 
     class Result:
@@ -1175,11 +1205,11 @@ def test_provision_log_phase_survives_a_flooded_tail(monkeypatch, tmp_path):
         stdout = "\n".join([
             cloud_manager._ALIVE_MARKER,
             cloud_manager._PHASE_SECTION,
-            ">> Installazione dipendenze di sistema...",
-            ">> Clonazione repository MonkeyOCRv2 in /root/MonkeyOCRv2...",
-            ">> Installazione dipendenze Python (vLLM, PyTorch, Transformers)...",
-            ">> Download pesi modello zenosai/MonkeyOCRv2-B-Parsing...",
-            ">> [Tabularium Cloud Server] Avvio vLLM su 0.0.0.0:8888...",
+            ">> Installing system dependencies...",
+            ">> Cloning the MonkeyOCRv2 repository into /root/MonkeyOCRv2...",
+            ">> Installing Python dependencies (vLLM, PyTorch, Transformers)...",
+            ">> Downloading model weights zenosai/MonkeyOCRv2-B-Parsing to /root/w...",
+            ">> [Tabularium Cloud Server] Starting vLLM on 0.0.0.0:8888...",
             cloud_manager._TAIL_SECTION,
             "(EngineCore) INFO kv_cache_utils.py:1869 GPU KV cache size: 91,632 tokens",
             "(EngineCore) INFO autotuner.py:829 Autotuning process starts ...",
@@ -1189,14 +1219,14 @@ def test_provision_log_phase_survives_a_flooded_tail(monkeypatch, tmp_path):
     out = cloud_manager.provision_log("ssh5.vast.ai", 34567)
     assert out["phase"] == "serving"
     assert out["ready"] is False
-    # Il pannello mostra la coda vera, non i marcatori usati per la fase.
+    # The panel shows the real tail, not the markers used for the phase.
     assert out["lines"][0].startswith("(EngineCore)")
     assert cloud_manager._PHASE_SECTION not in out["lines"]
 
 
 def test_provision_log_names_the_model_being_prepared(monkeypatch, tmp_path):
-    """Il log è uno per istanza: dice di quale modello è, o la UI attribuisce
-    a un modello lo stato (e il fallimento) di un altro."""
+    """The log is one per instance: it says which model it is about, or the UI attributes one
+    model's state (and failure) to another."""
     monkeypatch.setattr(cloud_manager.config, "SSH_KNOWN_HOSTS", tmp_path / "known_hosts")
 
     class Result:
@@ -1205,8 +1235,8 @@ def test_provision_log_names_the_model_being_prepared(monkeypatch, tmp_path):
         stdout = "\n".join([
             cloud_manager._DEAD_MARKER,
             cloud_manager._PHASE_SECTION,
-            ">> Ricetta ufficiale: qwen3-vl-8b · vLLM 0.11.0 · vllm",
-            ">> [Tabularium Cloud Server] Avvio vLLM su 0.0.0.0:8888...",
+            ">> Official recipe: qwen3-vl-8b · vLLM 0.11.0 · vllm",
+            ">> [Tabularium Cloud Server] Starting vLLM on 0.0.0.0:8888...",
             cloud_manager._TAIL_SECTION,
             "RuntimeError: Engine core initialization failed.",
         ])
@@ -1215,6 +1245,47 @@ def test_provision_log_names_the_model_being_prepared(monkeypatch, tmp_path):
     out = cloud_manager.provision_log("ssh5.vast.ai", 34567)
     assert out["adapter_id"] == "qwen3-vl-8b"
     assert out["failed"] is True
+
+
+def test_provision_log_still_reads_the_italian_log_of_an_older_setup(monkeypatch, tmp_path):
+    """An instance prepared when the script wrote in Italian keeps that log: phase, model and
+    controlled replacement must still be recognised."""
+    monkeypatch.setattr(cloud_manager.config, "SSH_KNOWN_HOSTS", tmp_path / "known_hosts")
+    commands: list[str] = []
+
+    class Result:
+        returncode = 0
+        stderr = ""
+        stdout = "\n".join([
+            cloud_manager._ALIVE_MARKER,
+            cloud_manager._PHASE_SECTION,
+            "(APIServer pid=5390) RuntimeError: EngineDeadError from the previous model",
+            ">> Ricetta ufficiale: qwen3-vl-8b · vLLM 0.11.0 · vllm",
+            ">> Arresto controllato del server Tabularium sulla porta 8888 prima del preflight VRAM...",
+            ">> Preflight VRAM: 15 GB liberi; budget ricetta 9 GB — OK.",
+            ">> Download pesi modello Qwen/Qwen3-VL-8B-Instruct in /root/w...",
+            cloud_manager._TAIL_SECTION,
+            "Downloading model.safetensors: 42%",
+        ])
+
+    def run(cmd, *args, **kwargs):
+        commands.append(cmd[-1])
+        return Result()
+
+    monkeypatch.setattr(cloud_manager.subprocess, "run", run)
+    out = cloud_manager.provision_log("ssh5.vast.ai", 34567)
+    assert (out["phase"], out["adapter_id"], out["failed"]) == ("weights", "qwen3-vl-8b", False)
+    # The remote grep must let those lines through, or there is nothing to translate.
+    assert "Download pesi modello" in commands[-1] and "Downloading model weights" in commands[-1]
+
+
+def test_every_provision_marker_is_written_by_the_setup_script():
+    """The phases are read from the script's own words: a reworded message must fail here, not
+    leave the UI stuck on "starting"."""
+    script = (cloud_manager.config.RESOURCE_DIR / cloud_manager.SETUP_SCRIPT).read_text(encoding="utf-8")
+    markers = [marker for marker, _ in cloud_manager._PROVISION_PHASES if marker != "setup started"]
+    for marker in (*markers, cloud_manager._RECIPE_MARKER, cloud_manager._REPLACEMENT_STOP, cloud_manager._VRAM_PREFLIGHT):
+        assert marker in script, marker
 
 
 def test_provision_log_reports_ready_from_the_whole_file(monkeypatch, tmp_path):
@@ -1226,7 +1297,7 @@ def test_provision_log_reports_ready_from_the_whole_file(monkeypatch, tmp_path):
         stdout = "\n".join([
             cloud_manager._ALIVE_MARKER,
             cloud_manager._PHASE_SECTION,
-            ">> [Tabularium Cloud Server] Avvio vLLM su 0.0.0.0:8888...",
+            ">> [Tabularium Cloud Server] Starting vLLM on 0.0.0.0:8888...",
             "INFO:     Application startup complete.",
             cloud_manager._TAIL_SECTION,
             "INFO 09-02 routine log line",
@@ -1251,7 +1322,7 @@ def test_provision_log_marks_an_unprepared_instance(monkeypatch, tmp_path):
 
 
 def test_vast_rent_defaults_to_a_cuda_image_recent_enough(monkeypatch):
-    """sm_120 richiede CUDA >= 12.9: un default più vecchio rompe le GPU nuove."""
+    """sm_120 requires CUDA >= 12.9: an older default breaks the new GPUs."""
     calls: list = []
     _fake_vast_client(monkeypatch, {("PUT", "/asks/7/"): {"new_contract": 12}}, calls)
     cloud_manager.rent_vast_instance("token", 7)
@@ -1262,8 +1333,8 @@ def test_vast_rent_defaults_to_a_cuda_image_recent_enough(monkeypatch):
 
 
 def test_provision_log_calls_a_dead_process_failed(monkeypatch, tmp_path):
-    """`serve.py` muore con un traceback, non con le diagnostiche "!!" dello
-    script: senza la sonda di liveness la UI resterebbe su "in preparazione"."""
+    """`serve.py` dies with a traceback, not with the script's "!!" diagnostics: without the
+    liveness probe the UI would stay on "being prepared"."""
     monkeypatch.setattr(cloud_manager.config, "SSH_KNOWN_HOSTS", tmp_path / "known_hosts")
 
     class Result:
@@ -1272,7 +1343,7 @@ def test_provision_log_calls_a_dead_process_failed(monkeypatch, tmp_path):
         stdout = "\n".join([
             cloud_manager._DEAD_MARKER,
             cloud_manager._PHASE_SECTION,
-            ">> [Tabularium Cloud Server] Avvio vLLM su 0.0.0.0:8888...",
+            ">> [Tabularium Cloud Server] Starting vLLM on 0.0.0.0:8888...",
             cloud_manager._TAIL_SECTION,
             "(APIServer pid=4148) RuntimeError: Engine core initialization failed.",
         ])
@@ -1294,7 +1365,7 @@ def test_provision_log_keeps_a_live_setup_in_progress(monkeypatch, tmp_path):
         stdout = "\n".join([
             cloud_manager._ALIVE_MARKER,
             cloud_manager._PHASE_SECTION,
-            ">> Download pesi modello zenosai/MonkeyOCRv2-B-Parsing...",
+            ">> Downloading model weights zenosai/MonkeyOCRv2-B-Parsing to /root/w...",
             cloud_manager._TAIL_SECTION,
             "Downloading model.safetensors: 42%",
         ])
@@ -1314,9 +1385,9 @@ def test_provision_log_ignores_old_engine_failure_after_controlled_replacement(m
             cloud_manager._ALIVE_MARKER,
             cloud_manager._PHASE_SECTION,
             "(APIServer pid=5390) RuntimeError: EngineDeadError from the previous model",
-            "Arresto controllato del server Tabularium sulla porta 8888",
-            ">> Preflight VRAM: 15 GB liberi; budget ricetta 9 GB — OK.",
-            ">> [Tabularium Cloud Server] Avvio vLLM su 0.0.0.0:8888...",
+            ">> Controlled stop of the Tabularium server on port 8888 before the VRAM preflight...",
+            ">> VRAM preflight: 15 GB free; recipe budget 9 GB — OK.",
+            ">> [Tabularium Cloud Server] Starting vLLM on 0.0.0.0:8888...",
             cloud_manager._TAIL_SECTION,
             "(EngineCore pid=7090) Initializing a V1 LLM engine",
         ])
@@ -1329,8 +1400,8 @@ def test_provision_log_ignores_old_engine_failure_after_controlled_replacement(m
 
 
 def test_liveness_probe_cannot_match_itself(monkeypatch, tmp_path):
-    """`pgrep -f` confronta le righe di comando: senza le parentesi quadre la
-    sonda troverebbe sé stessa e ogni processo risulterebbe vivo."""
+    """`pgrep -f` matches the command lines: without the square brackets the probe would find
+    itself and every process would look alive."""
     monkeypatch.setattr(cloud_manager.config, "SSH_KNOWN_HOSTS", tmp_path / "known_hosts")
     captured: dict = {}
 
@@ -1351,14 +1422,14 @@ def test_liveness_probe_cannot_match_itself(monkeypatch, tmp_path):
 
 
 def test_vast_image_follows_the_offer_cuda():
-    """`cuda_max_good` è noto prima del noleggio: l'immagine si sceglie da lì."""
+    """`cuda_max_good` is known before the rental: the image is chosen from there."""
     assert cloud_manager.vast_image_for(13.0).endswith("cuda-13.0.3-auto")
     assert cloud_manager.vast_image_for(12.9).endswith("cuda-12.9.2-auto")
-    # Senza informazione si resta sul minimo che fa funzionare le GPU nuove.
+    # Without information we stay on the minimum that makes the new GPUs work.
     assert cloud_manager.vast_image_for(None).endswith("cuda-12.9.2-auto")
     assert cloud_manager.vast_image_for("non-numerico").endswith("cuda-12.9.2-auto")
-    # Host che non regge il minimo: si prende la sua massima, il preflight dello
-    # script dirà che quella GPU non è servibile.
+    # Host that does not reach the minimum: its own maximum is taken, the script's preflight
+    # will say that GPU cannot be served.
     assert cloud_manager.vast_image_for(12.4).endswith("cuda-12.4.1-auto")
 
 
@@ -1375,8 +1446,8 @@ def test_vast_rent_picks_the_image_from_the_offer(monkeypatch):
 
 
 def test_is_ssh_process_reads_a_nul_separated_cmdline(monkeypatch, tmp_path):
-    """`/proc/<pid>/cmdline` separa con NUL: sostituire la stringa letterale
-    "\\x00" non riconosceva nessun processo e bloccava lo stop del tunnel."""
+    """`/proc/<pid>/cmdline` separates with NUL: replacing the literal string "\\x00" recognised
+    no process and blocked the tunnel's stop."""
     proc_dir = tmp_path / "12345"
     proc_dir.mkdir()
     (proc_dir / "cmdline").write_bytes(b"ssh\x00-N\x00-L\x008888:127.0.0.1:8888\x00root@ssh3.vast.ai\x00")
@@ -1415,9 +1486,9 @@ def test_pid_alive_rejects_zombie_process(monkeypatch, tmp_path):
 
 
 def test_macos_falls_back_to_ps_instead_of_proc(monkeypatch):
-    """Su macOS `/proc` non esiste: senza il fallback `ps`, `process_cmdline`
-    tornava sempre None e ogni processo risultava non attribuibile — il tunnel
-    diventava impossibile da fermare e quindi da riaprire."""
+    """`/proc` does not exist on macOS: without the `ps` fallback, `process_cmdline` always
+    returned None and every process could not be attributed — the tunnel became impossible to
+    stop and therefore to reopen."""
     calls: list[list[str]] = []
 
     class Done:
@@ -1432,14 +1503,14 @@ def test_macos_falls_back_to_ps_instead_of_proc(monkeypatch):
     monkeypatch.setattr(process_probe.subprocess, "run", fake_run)
 
     assert cloud_manager._is_ssh_process(12345) is True
-    # `-ww` evita il troncamento alla larghezza del terminale: senza, le righe
-    # di comando lunghe arriverebbero tagliate proprio dove sta l'attribuzione.
+    # `-ww` avoids truncation at the terminal's width: without it, long command lines would
+    # arrive cut precisely where the attribution is.
     assert "-ww" in calls[0]
 
 
 def test_macos_zombie_is_detected_through_ps(monkeypatch):
-    """`ps` riporta lo stato con flag posizionali (`Z`, `S+`): conta la prima
-    lettera, altrimenti uno zombie passa per vivo e il job resta appeso."""
+    """`ps` reports the state with positional flags (`Z`, `S+`): the first letter counts,
+    otherwise a zombie passes for alive and the job stays hanging."""
 
     class Done:
         returncode = 0
@@ -1454,10 +1525,9 @@ def test_macos_zombie_is_detected_through_ps(monkeypatch):
 
 
 def test_serve_recipes_match_the_verified_modal_templates():
-    """Le template Modal sono la fonte già verificata contro i README ufficiali:
-    se le due liste divergono, un modello verrebbe servito con i flag sbagliati
-    su un percorso e giusti sull'altro — e la differenza si vedrebbe solo nella
-    qualità dell'output."""
+    """The Modal templates are the source already verified against the official READMEs: if the
+    two lists diverge, a model would be served with the wrong flags on one path and the right
+    ones on the other — and the difference would only show in the quality of the output."""
     from pathlib import Path
 
     from app.services import serve_recipes
@@ -1478,10 +1548,10 @@ def test_serve_recipes_match_the_verified_modal_templates():
         assert recipe.hf_repo in source, adapter_id
         assert f'"{recipe.served_model_name}"' in source, adapter_id
         assert f'VLLM_VERSION", "{recipe.vllm_version}"' in source, adapter_id
-        # Ogni flag della ricetta compare nell'argv della template.
+        # Every flag of the recipe appears in the template's argv.
         for token in recipe.serve_args:
             if token.startswith("--"):
-                assert f'"{token}"' in source, f"{adapter_id}: {token} assente dalla template"
+                assert f'"{token}"' in source, f"{adapter_id}: {token} missing from the template"
 
 
 def test_provision_recipe_carries_the_official_flags():
@@ -1577,13 +1647,13 @@ def test_monkey_dflash_is_skipped_for_custom_or_lora_checkpoints_when_disabled(t
 
     monkeypatch.setattr(config, "DB_PATH", tmp_path / "dflash-cloud.db")
     init_db()
-    with pytest.raises(ValueError, match="compatibile solo con MonkeyOCRv2-B-Parsing"):
+    with pytest.raises(ValueError, match="compatible only with MonkeyOCRv2-B-Parsing"):
         cm.build_provision_recipe("monkeyocrv2-parsing", model="org/custom-parser")
-    with pytest.raises(ValueError, match="non viene abilitato per un checkpoint LoRA"):
+    with pytest.raises(ValueError, match="is not enabled for a LoRA checkpoint"):
         cm.build_provision_recipe(
             "monkeyocrv2-parsing", lora_path="/models/fine-tuned-adapter",
         )
-    with pytest.raises(ValueError, match="disattivalo in Settings se specifichi un percorso pesi"):
+    with pytest.raises(ValueError, match="turn it off in Settings if you give a weights path"):
         cm.build_provision_recipe(
             "monkeyocrv2-parsing", model_dir="/models/fine-tuned-full-checkpoint",
         )
@@ -1597,9 +1667,9 @@ def test_monkey_dflash_is_skipped_for_custom_or_lora_checkpoints_when_disabled(t
 
 
 def test_docker_only_model_rents_its_own_image():
-    """Su Vast.ai l'immagine si sceglie al noleggio: un modello che vive in
-    un'immagine dedicata è servibile, purché l'istanza nasca con quella e
-    nessuno tenti di reinstallare vLLM sopra."""
+    """On Vast.ai the image is chosen at the rental: a model that lives in a dedicated image can
+    be served, provided the instance is born with it and nobody tries to reinstall vLLM on
+    top."""
     from app.services import cloud_manager as cm
 
     recipe = cm.build_provision_recipe("unlimited-ocr")
@@ -1617,7 +1687,7 @@ def test_rent_uses_the_image_the_model_requires(monkeypatch):
     cm.rent_vast_instance("token", 7, adapter_id="unlimited-ocr", cuda_max_good=13.0)
     assert calls[0]["json"]["image"] == "vllm/vllm-openai:unlimited-ocr"
 
-    # Un modello senza immagine propria resta sulla scelta guidata dal CUDA.
+    # A model without an image of its own stays on the CUDA-driven choice.
     calls.clear()
     _fake_vast_client(monkeypatch, {("PUT", "/asks/7/"): {"new_contract": 12}}, calls)
     cm.rent_vast_instance("token", 7, adapter_id="paddleocr-vl", cuda_max_good=13.0)
@@ -1671,37 +1741,36 @@ def test_recipes_share_only_compatible_framework_environments():
     assert len({envs[a] for a in ("monkeyocrv2-parsing", "deepseek-ocr", "mineru2.5", "glm-ocr")}) == 4
     assert envs["mineru2.5"] != envs["dots-ocr"]
     assert envs["glm-ocr"] != envs["dots-ocr"]
-    # I pesi vivono in una radice comune: sono file, non ambienti.
+    # The weights live in a common root: they are files, not environments.
     assert cm.build_provision_recipe("deepseek-ocr")["model_dir"].startswith(cm.REMOTE_MODEL_ROOT)
 
 
 def test_setup_script_replaces_the_running_server():
-    """Sostituire un modello libera la VRAM prima del preflight, ma tocca
-    soltanto il server verificato che ascolta sulla porta configurata."""
+    """Replacing a model frees the VRAM before the preflight, but touches only the verified
+    server listening on the configured port."""
     script = (Path(__file__).resolve().parents[2] / "scripts" / "cloud" / "setup_cloud_vllm.sh").read_text()
     assert "--replace-running-server" in script
     assert 'ss -H -ltnp "sport = :$PORT"' in script
     assert "kill -TERM" in script
     assert "pkill -f" not in script
-    assert script.index("Arresto controllato del server Tabularium") < script.index("Preflight VRAM: ${GPU_FREE_VRAM_GB}")
-    assert "Ambiente già presente" in script
+    assert script.index("Controlled stop of the Tabularium server") < script.index("VRAM preflight: ${GPU_FREE_VRAM_GB}")
+    assert "Environment already present" in script
 
 
 def test_manifest_does_not_require_a_git_checkout():
-    """`git rev-parse` fuori da un repo esce 128 e con `set -e` uccide il setup:
-    i modelli non-MonkeyOCR non hanno alcun checkout da interrogare."""
+    """`git rev-parse` outside a repo exits 128 and with `set -e` kills the setup: the
+    non-MonkeyOCR models have no checkout to query."""
     script = (Path(__file__).resolve().parents[2] / "scripts" / "cloud" / "setup_cloud_vllm.sh").read_text()
     assert 'subprocess.check_output(["git", "rev-parse", "HEAD"]' not in script
     assert 'RECIPE_RUNTIME", "monkeyocr") == "monkeyocr"' in script
 
 
 def test_setup_checks_the_driver_cuda_before_downloading():
-    """La compute capability non basta: conta anche la CUDA del driver.
+    """The compute capability is not enough: the driver's CUDA counts too.
 
-    Una 3060 ha capability 8.6 e supera il controllo esistente, ma con un
-    driver sotto CUDA 12.8 non può eseguire le wheel PyTorch richieste da
-    Blackwell — dopo aver scaricato i wheel e consumato minuti di noleggio a
-    pagamento. Il controllo deve stare *prima* dell'installazione.
+    A 3060 has capability 8.6 and passes the existing check, but with a driver below CUDA 12.8
+    it cannot run the PyTorch wheels Blackwell requires — after downloading the wheels and
+    spending minutes of paid rental. The check must come *before* the installation.
     """
     script = (Path(__file__).resolve().parents[2] / "scripts" / "cloud" / "setup_cloud_vllm.sh").read_text()
 
@@ -1711,9 +1780,9 @@ def test_setup_checks_the_driver_cuda_before_downloading():
     # lower the driver floor for the vLLM runtime itself.
     assert 'TORCH_INDEX="${TORCH_INDEX:-https://download.pytorch.org/whl/cu128}"' in script
     assert 'MIN_CUDA_DRIVER="${MIN_CUDA_DRIVER:-12.9}"' in script
-    # Deve precedere l'installazione, altrimenti non risparmia nulla: il
-    # messaggio d'errore compare prima del primo pip install pesante.
-    assert script.index("Max CUDA") < script.index("Installazione dipendenze Python")
+    # It must precede the installation, otherwise it saves nothing: the error message appears
+    # before the first heavy pip install.
+    assert script.index("Max CUDA") < script.index("Installing Python dependencies")
 
 
 def test_native_gateway_setup_has_a_default_log_path():
@@ -1722,38 +1791,38 @@ def test_native_gateway_setup_has_a_default_log_path():
 
 
 def test_setup_preflights_recipe_disk_budget_before_mutating_the_instance():
-    """Il disco Vast del container è una quota, non la capacità fisica
-    dell'SSD. Fermarsi prima di apt/pip/pesi evita installazioni parziali e
-    non rimuove cache dell'utente per far spazio di nascosto."""
+    """The container's Vast disk is a quota, not the SSD's physical capacity. Stopping before
+    apt/pip/weights avoids partial installations and does not remove the user's cache to make
+    room behind their back."""
     script = (Path(__file__).resolve().parents[2] / "scripts" / "cloud" / "setup_cloud_vllm.sh").read_text()
 
     assert "min_free_disk_gb" in script
     assert "min_free_vram_gb" in script
-    assert "Preflight disco fallito" in script
-    assert "Preflight VRAM fallito" in script
-    assert "Preflight RAM fallito" in script
-    assert "Preflight rete fallito" in script
-    assert "Python 3.10 o superiore" in script
-    assert "nvidia-smi non trovato" in script
-    assert "Nessun pacchetto o peso è stato scaricato" in script
-    assert script.index("Preflight disco fallito") < script.index("Installazione dipendenze di sistema")
-    assert script.index("Preflight disco fallito") < script.index("Installazione dipendenze Python")
-    assert script.index("Preflight disco fallito") < script.index("Test egress before large installs")
+    assert "Disk preflight failed" in script
+    assert "VRAM preflight failed" in script
+    assert "RAM preflight failed" in script
+    assert "Network preflight failed" in script
+    assert "Python 3.10 or later" in script
+    assert "nvidia-smi not found" in script
+    assert "No package or weights were downloaded" in script
+    assert script.index("Disk preflight failed") < script.index("Installing system dependencies")
+    assert script.index("Disk preflight failed") < script.index("Installing Python dependencies")
+    assert script.index("Disk preflight failed") < script.index("Test egress before large installs")
     assert "pip cache purge" not in script
     assert 'rm -rf "$HOME/.cache/pip"' not in script
 
 
 def test_driver_cuda_is_read_from_the_nvidia_smi_header():
-    """`nvidia-smi` non espone la CUDA del driver fra i campi `--query-gpu`:
-    va letta dall'intestazione, che riporta `CUDA Version: 12.2`."""
+    """`nvidia-smi` does not expose the driver's CUDA among the `--query-gpu` fields: it must be
+    read from the header, which reports `CUDA Version: 12.2`."""
     import re
     import subprocess
 
     script = (Path(__file__).resolve().parents[2] / "scripts" / "cloud" / "setup_cloud_vllm.sh").read_text()
     match = re.search(r"DRIVER_CUDA=\$\(nvidia-smi[^\n]*\)", script)
-    assert match, "manca la lettura della CUDA del driver"
+    assert match, "the driver's CUDA is never read"
 
-    # La stessa riga sed della macchina reale, contro l'intestazione reale.
+    # The same sed line as the real machine, against the real header.
     header = (
         "| NVIDIA-SMI 535.161.07             Driver Version: 535.161.07   "
         "CUDA Version: 12.2        |"
@@ -1879,7 +1948,7 @@ def test_provision_log_failure_is_not_a_502(monkeypatch):
     from app.main import app
 
     def boom(*_a, **_k):
-        raise RuntimeError("Log remoto non leggibile: Host key verification failed.")
+        raise RuntimeError("Remote log not readable: Host key verification failed.")
 
     monkeypatch.setattr(cloud_manager, "provision_log", boom)
     with TestClient(app) as client:
@@ -1893,7 +1962,7 @@ def test_rent_refuses_a_gpu_below_the_models_requirements(monkeypatch):
     from an offer list searched before the requirements had loaded."""
     calls = []
     monkeypatch.setattr(cloud_manager, "_vast_call", lambda *a, **k: calls.append(a) or {"new_contract": 1})
-    with pytest.raises(ValueError, match="compute capability 7.5.*almeno 8.0"):
+    with pytest.raises(ValueError, match="compute capability 7.5.*at least 8.0"):
         cloud_manager.rent_vast_instance("key", 123, adapter_id="unlimited-ocr-2", compute_cap=750, cuda_max_good=13.0)
     with pytest.raises(ValueError, match="CUDA 12.8.*CUDA 13"):
         cloud_manager.rent_vast_instance("key", 123, adapter_id="unlimited-ocr-2", compute_cap=860, cuda_max_good=12.8)
@@ -1937,7 +2006,7 @@ def test_host_key_failure_is_not_a_502(monkeypatch):
     from app.main import app
 
     def boom(*_a, **_k):
-        raise RuntimeError("Host key non ottenibile da 1.2.3.4:22")
+        raise RuntimeError("Host key not obtainable from 1.2.3.4:22")
 
     monkeypatch.setattr(cloud_manager, "pin_ssh_host_key", boom)
     with TestClient(app) as client:
@@ -1956,7 +2025,7 @@ def test_mainland_china_hosts_are_not_offered_nor_rented(monkeypatch):
     monkeypatch.setattr(cloud_manager, "_vast_call", lambda *a, **k: {"offers": offers})
     found = cloud_manager.search_vast_offers("key", min_compute_capability=8.0, min_cuda=13.0)
     assert [o["id"] for o in found] == [2, 3]
-    assert "Cina" in cloud_manager.offer_unfit_reason("unlimited-ocr-2", 890, 13.0, "Zhejiang, CN")
+    assert "China" in cloud_manager.offer_unfit_reason("unlimited-ocr-2", 890, 13.0, "Zhejiang, CN")
     assert cloud_manager.offer_unfit_reason("unlimited-ocr-2", 890, 13.0, "Taiwan, TW") is None
 
 

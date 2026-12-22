@@ -1,4 +1,4 @@
-"""Test M4: dataset builder (JSONL ms-swift, split per pagina, coordinate 0-1000)."""
+"""M4 tests: dataset builder (ms-swift JSONL, per-page split, 0-1000 coordinates)."""
 from __future__ import annotations
 
 import json
@@ -20,7 +20,7 @@ def _make_archive(tmp_path: Path, n: int = 2) -> Path:
 
 
 def _setup(tmp_path: Path) -> tuple[int, int]:
-    """Progetto con 2 pagine, ritorna (project_id, [page_ids])."""
+    """Project with 2 pages, returns (project_id, [page_ids])."""
     archive = _make_archive(tmp_path)
     with TestClient(app) as client:
         pid = client.post(
@@ -39,7 +39,7 @@ def test_build_datasets(tmp_path: Path):
     pid, (p1, p2) = _setup(tmp_path / "ds")
 
     with TestClient(app) as client:
-        # pagina 1: Title (testata, con contenuto) + Text (contenuto)
+        # page 1: Title (masthead, with content) + Text (content)
         _annotate(
             client,
             p1,
@@ -48,7 +48,7 @@ def test_build_datasets(tmp_path: Path):
                 {"label": "Text", "kind": "rect", "points": [[10, 130], [900, 900]], "content": "Maritime intelligence report.", "order_idx": 2},
             ],
         )
-        # pagina 2: Text (contenuto) + Table (griglia)
+        # page 2: Text (content) + Table (grid)
         _annotate(
             client,
             p2,
@@ -76,7 +76,7 @@ def test_build_datasets(tmp_path: Path):
             },
         )
 
-        # build con 2 pagine -> 1 train, 1 val
+        # build with 2 pages -> 1 train, 1 val
         r = client.post(
             f"/api/projects/{pid}/datasets/build",
             json={"split_ratio": 0.5, "seed": 42},
@@ -92,7 +92,7 @@ def test_build_datasets(tmp_path: Path):
         assert counts["table"]["train"] + counts["table"]["val"] == 1
         assert report["crops_generated"] >= 3
 
-        # file JSONL coerenti (uno per famiglia e per split)
+        # consistent JSONL files (one per family and per split)
         base = Path(report["dataset_dir"])
         assert (base / "layout_train.jsonl").exists()
         assert (base / "layout_val.jsonl").exists()
@@ -121,7 +121,7 @@ def test_build_datasets(tmp_path: Path):
             img = Path(line["images"][0])
             assert img.is_absolute() and img.exists(), img
 
-        # layout: bbox 0..1000 e ordine di lettura
+        # layout: bbox 0..1000 and reading order
         layout = layout_lines[0]
         content = json.loads(layout["messages"][1]["content"])
         assert len(content) >= 2
@@ -129,26 +129,26 @@ def test_build_datasets(tmp_path: Path):
             assert all(0 <= v <= 1000 for v in item["bbox"])
             assert item["bbox"][0] < item["bbox"][2]
             assert item["bbox"][1] < item["bbox"][3]
-        # pagina con Title: prima Title poi Text (ordine di lettura)
+        # page with Title: first Title then Text (reading order)
         if content[0]["label"] == "Title":
             assert [c["label"] for c in content] == ["Title", "Text"]
 
-        # table: contenuto OTSL con fcel
+        # table: OTSL content with fcel
         assert all("<fcel>" in t["messages"][1]["content"] for t in table_lines)
 
-        # text_rec: i contenuti attesi sono presenti
+        # text_rec: the expected contents are present
         texts = [t["messages"][1]["content"] for t in text_lines]
         assert "HISTORIC SHIPPING INDEX" in texts
         assert "Maritime intelligence report." in texts
 
-        # GET datasets restituisce il report persistito
+        # GET datasets returns the persisted report
         got = client.get(f"/api/projects/{pid}/datasets").json()
         assert got["built"] is True
         assert got["report"]["counts"]["table"]["train"] + got["report"]["counts"]["table"]["val"] == 1
 
-        # Un adapter end2end-only non deve far fallire la build: i suoi
-        # prompt per-task vengono dalla ricetta (canonici), non da
-        # `adapter.prompt_for`, che per Unlimited-OCR/dots.mocr non esiste.
+        # An end2end-only adapter must not make the build fail: its per-task prompts come from
+        # the recipe (canonical ones), not from `adapter.prompt_for`, which for
+        # Unlimited-OCR/dots.mocr does not exist.
         e2e = client.post(
             f"/api/projects/{pid}/datasets/build",
             json={"split_ratio": 0.5, "seed": 42, "approved_only": False, "adapter_id": "unlimited-ocr"},
@@ -162,8 +162,8 @@ def test_build_datasets(tmp_path: Path):
         assert e2e_table
         assert e2e_table[0]["messages"][0]["content"].startswith("<image>Please extract the table")
 
-        # GLM-OCR: il prompt di training è quello ufficiale del vendor, non
-        # quello generico dell'adapter.
+        # GLM-OCR: the training prompt is the vendor's official one, not the adapter's generic
+        # one.
         glm = client.post(
             f"/api/projects/{pid}/datasets/build",
             json={"split_ratio": 0.5, "seed": 42, "approved_only": False, "adapter_id": "glm-ocr"},
@@ -173,7 +173,7 @@ def test_build_datasets(tmp_path: Path):
         text_row = json.loads((glm_root / "text_rec_train.jsonl").read_text().splitlines()[0])
         assert text_row["messages"][0]["content"] == "<image>Text Recognition:"
 
-        # Vista Paddle: stesso gold, split per pagina, ERNIEKit + COCO.
+        # Paddle view: same gold, per-page split, ERNIEKit + COCO.
         paddle = client.post(
             f"/api/projects/{pid}/datasets/build-paddle",
             json={"split_ratio": 0.5, "seed": 42, "approved_only": False},
@@ -184,12 +184,12 @@ def test_build_datasets(tmp_path: Path):
         assert paddle_manifest["format"] == "paddlex-layout-ppocr-rec-v2"
         assert (paddle_root / "annotations/instance_train.json").exists()
         assert (paddle_root / "rec_train.txt").exists()
-        # Il VLM PaddleOCR-VL non passa più da qui: PaddleFormers consuma la
-        # vista `messages` del run (v. training_views.py).
+        # The PaddleOCR-VL VLM no longer goes through here: PaddleFormers consumes the run's
+        # `messages` view (see training_views.py).
         assert "vlm" not in paddle_manifest["counts"]
 
-        # Il campione pilot salvato può produrre uno snapshot isolato, senza
-        # includere le altre pagine annotate del progetto.
+        # The saved pilot sample can produce an isolated snapshot, without including the
+        # project's other annotated pages.
         saved = client.post(f"/api/projects/{pid}/pilot-sample/save", json=[p1]).json()
         assert saved["pilot_pages"] == [p1]
         pilot = client.post(
@@ -210,7 +210,7 @@ def test_build_unannotated_project(tmp_path: Path):
         assert r.status_code == 200
         report = r.json()
         assert report["pages"]["with_blocks"] == 0
-        # split_ratio non valido -> 422 (vincolo Pydantic sulle lelt..lt bounds)
+        # invalid split_ratio -> 422 (Pydantic constraint on the bounds)
         assert client.post(
             f"/api/projects/{pid}/datasets/build", json={"split_ratio": 1.3}
         ).status_code == 422
@@ -248,7 +248,7 @@ def test_table_windows_are_row_aligned_and_do_not_cut_rowspans():
             for col in range(2)
         ],
     }
-    # Un merge verticale rende il boundary 15 non sicuro.
+    # A vertical merge makes boundary 15 unsafe.
     grid["cells"] = [cell for cell in grid["cells"] if not (cell["r"] == 14 and cell["c"] == 0)]
     grid["cells"].append(
         {"r": 14, "c": 0, "rowspan": 2, "colspan": 1, "text": "merged"}
@@ -321,7 +321,7 @@ def test_dataset_exports_full_table_and_verified_row_bands(tmp_path: Path):
 
 
 def test_approved_only_drops_tables_with_unverified_cells(tmp_path: Path):
-    """Il target di una build «solo approvate» non può essere un prefill."""
+    """The target of an "approved only" build cannot be a prefill."""
     from app.db import connect
 
     pid, (_p1, p2) = _setup(tmp_path / "unverified")

@@ -1,1 +1,1 @@
-"""Servizi di dominio (immagini, scan, dataset, ecc.)."""
+"""Domain services (images, scan, dataset, etc.)."""

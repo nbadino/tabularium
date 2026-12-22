@@ -1,8 +1,8 @@
 // @vitest-environment jsdom
 /**
- * La scansione accanto al foglio si adatta una volta per immagine. Lo Studio
- * si ri-renderizza da solo (polling della sessione) passando un `imageSize`
- * nuovo a ogni giro: lo zoom dell'annotatore non deve tornare a «adatta».
+ * The scan next to the sheet is fitted once per image. The Studio re-renders by itself (session
+ * polling) passing a new `imageSize` at every round: the annotator's zoom must not go back to
+ * "fit".
  */
 import { afterEach, beforeAll, expect, it, vi } from 'vitest'
 import { cleanup, fireEvent, render, screen } from '@testing-library/react'

@@ -64,7 +64,7 @@ export default function TableWorkspacePage({ block, page: initialPage }: { block
     return <div className="p-4 text-sm">{t('table.loadFailed')}</div>
   }
 
-  // Lo Studio ascolta: riallinea la revisione e, se c'è, la «Verificata».
+  // The Studio listens: it realigns the revision and, when there is one, the "Verified".
   const notifyStudio = (message: { revision?: number; blockId?: number; confirmed?: boolean }) => {
     if (!pageId || !('BroadcastChannel' in window)) return
     const channel = new BroadcastChannel('tabularium.annotation-revision')
@@ -114,7 +114,7 @@ export default function TableWorkspacePage({ block, page: initialPage }: { block
         </div>
       </header>
       {error != null && <ErrorNotice error={error} onDismiss={() => setError(null)} />}
-      {/* Aperta in un'altra finestra, la vista entra come le sezioni dell'app. */}
+      {/* Opened in another window, the view enters like the app's sections. */}
       <div className="enter flex min-h-0 flex-1 flex-col p-2">
         <TableWorkspacePanel
           key={serverId}

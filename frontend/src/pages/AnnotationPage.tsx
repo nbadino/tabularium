@@ -80,9 +80,9 @@ import { ErrorNotice, Menu } from '../app/ui'
 import { pageLabel } from '../lib/pageLabel'
 import { API_BASE } from '../lib/endpoints'
 
-// --- larghezze dei pannelli dello studio (splitter, persistite) --------------
-// La scelta segue l'utente tra le sessioni; un valore corrotto o assente
-// ricade sulla misura di riposo.
+// --- widths of the studio's panels (splitter, persisted) --------------------
+// The choice follows the user between sessions; a corrupt or absent value falls back to the
+// resting measure.
 const SPLIT_KEY = 'tabularium.studio.split'
 const MODE_KEY = 'tabularium.studio.mode'
 const SPLIT_DEFAULT = { sidebar: 208, content: 420 }
@@ -101,19 +101,18 @@ function loadStudioMode(): StudioMode {
   }
 }
 
-/** Bozza di prefill: generata e non ancora confermata da un umano. */
+/** Prefill draft: generated and not confirmed by a human yet. */
 function isPendingDraft(b: BlockOut): boolean {
   return Boolean(b.prefill_source) && !b.confirmed
 }
 
 /**
- * Blocchi che stanno sul canvas.
+ * Blocks that sit on the canvas.
  *
- * Le bozze del prefill non verificate restano fuori dall'immagine: sullo
- * schermo non deve comparire nulla di generato. Le TABELLE sono l'eccezione,
- * e per una ragione misurata: la regione di una tabella è ciò che il modello
- * sbaglia più spesso, e senza riquadro sull'immagine non c'è modo di
- * correggerla (i confini della griglia vivono DENTRO il bbox del blocco).
+ * The prefill's unverified drafts stay off the image: nothing generated must appear on the
+ * screen. TABLES are the exception, and for a measured reason: a table's region is what the model
+ * gets wrong most often, and without a box on the image there is no way to correct it (the grid's
+ * boundaries live INSIDE the block's bbox).
  */
 function mapCanvasBlocks(items: BlockOut[], r: number): DisplayBlock[] {
   return items
@@ -131,7 +130,7 @@ function mapCanvasBlocks(items: BlockOut[], r: number): DisplayBlock[] {
     }))
 }
 
-/** Bozze di prefill che vivono nel pannello contenuti (mai sull'immagine). */
+/** Prefill drafts that live in the content panel (never on the image). */
 function mapDrafts(items: BlockOut[]): PrefillDraft[] {
   return items
     .filter((b) => isPendingDraft(b) && b.label !== 'Table')
@@ -163,9 +162,9 @@ export default function AnnotationPage() {
   const inf = useInference()
   const nameOf = useModelNames()
   const [projectId, setProjectId] = useState<number | ''>('')
-  // Somme che non tornano, per pagina: la lista le mostra accanto allo stato.
-  // Si rileggono al cambio di progetto o di pagina e dopo ogni salvataggio
-  // di tabella; il server ricalcola solo le tabelle cambiate.
+  // Sums that do not add up, per page: the list shows them next to the state. They are read again
+  // when the project or the page changes and after every table save; the server recomputes only
+  // the tables that changed.
   const [sums, setSums] = useState<PageSums>({})
   const sumsFor = useRef<number | ''>('')
   const loadSums = (pid: number | '') => {
@@ -188,10 +187,10 @@ export default function AnnotationPage() {
   const [prefillProgress, setPrefillProgress] = useState<{ blocks: number; last: string | null } | null>(
     null,
   )
-  // Istante di partenza del prefill corrente (ref: non deve causare render).
+  // Start instant of the current prefill (ref: it must not cause renders).
   const workingStartedAt = useRef(Date.now())
-  // Risultati del prefill da revisionare nel pannello: testi formattati,
-  // mai riquadri sull'immagine. Restano finché revisionati o cambi pagina.
+  // Prefill results to review in the panel: formatted texts, never boxes on the image. They stay
+  // until reviewed or until you change page.
   const [prefillDrafts, setPrefillDrafts] = useState<PrefillDraft[]>([])
   const [liveOutput, setLiveOutput] = useState<LivePrefillOutput | null>(null)
   const [showFlow, setShowFlow] = useState(false)
@@ -235,8 +234,10 @@ export default function AnnotationPage() {
     bumpDraftUndo()
   }
 
-  /** Modifica al testo di una bozza: aggiorna il pannello subito e il
-   *  database con debounce (le bozze non sono nel canvas). */
+  /**
+   * Edit to a draft's text: updates the panel at once and the database with a debounce (the
+   * drafts are not in the canvas).
+   */
   const onDraftContent = (serverId: number, content: string) => {
     const prev = prefillDrafts.find((x) => x.serverId === serverId)?.content ?? ''
     setPrefillDrafts((d) => d.map((x) => x.serverId === serverId ? { ...x, content } : x))
@@ -255,8 +256,10 @@ export default function AnnotationPage() {
       })
     }
   }
-  /** Verifica una bozza: da questo momento il blocco esiste anche sul canvas
-   *  (filtro in applyBlocks) — è il gesto che trasforma output in annotazione. */
+  /**
+   * Verify a draft: from this moment the block exists on the canvas too (filter in applyBlocks) —
+   * it is the gesture that turns output into annotation.
+   */
   const onDraftConfirmed = async (serverId: number, confirmed: boolean) => {
     setPrefillDrafts((d) => d.map((x) => (x.serverId === serverId ? { ...x, confirmed } : x)))
     try {
@@ -286,8 +289,10 @@ export default function AnnotationPage() {
       setError(e)
     }
   }
-  /** Cambia la classe di una bozza: il pannello la aggiorna subito e la
-   *  classe si persiste sul blocco (la bozza non è sul canvas). */
+  /**
+   * Change a draft's class: the panel updates it at once and the class is persisted on the block
+   * (the draft is not on the canvas).
+   */
   const onDraftLabel = (serverId: number, label: string) => {
     void (async () => {
       await draftEdits.flush()
@@ -305,8 +310,10 @@ export default function AnnotationPage() {
     loadSums(projectId)
     return out.otsl
   }
-  /** Scarta una bozza non verificata: sparisce dal pannello e dal server —
-   *  non è mai stata sul canvas, quindi non c'è nulla da annullare lì. */
+  /**
+   * Discard an unverified draft: it disappears from the panel and from the server — it was never
+   * on the canvas, so there is nothing to undo there.
+   */
   const onDraftReject = async (serverId: number) => {
     try {
       await draftEdits.flush()
@@ -317,14 +324,14 @@ export default function AnnotationPage() {
   const [prefillEngine, setPrefillEngine] = useState<
     'off' | 'ocr' | 'model-native'
   >('ocr')
-  // Un solo comando: il backend risolve il workflow nativo del modello attivo
-  // (che può avere uno o più passaggi secondo il produttore).
+  // A single command: the backend resolves the active model's native workflow (which may have one
+  // or more passes depending on the producer).
   const modelMode = 'native' as const
   const [engines, setEngines] = useState<PrefillEngines | null>(null)
   const prefillConfidence = 0.5
   const [prefillNotice, setPrefillNotice] = useState<string | null>(null)
-  // Il dialog di conferma: il prefill può cancellare lavoro esistente, quindi
-  // non parte mai direttamente quando la pagina contiene blocchi.
+  // The confirmation dialog: the prefill can delete existing work, so it never starts directly
+  // when the page contains blocks.
   const [prefillOpen, setPrefillOpen] = useState(false)
   const [navBusy, setNavBusy] = useState(false)
   const [nextTask, setNextTask] = useState<{ id: number; reason: string; rel_path?: string } | null>(null)
@@ -367,7 +374,7 @@ export default function AnnotationPage() {
     try {
       localStorage.setItem(MODE_KEY, mode)
     } catch {
-      // Storage bloccato: la modalità resta valida per la sessione.
+      // Storage blocked: the mode stays valid for the session.
     }
   }
   const setSplitPane = (pane: 'sidebar' | 'content', value: number) =>
@@ -376,12 +383,12 @@ export default function AnnotationPage() {
       try {
         localStorage.setItem(SPLIT_KEY, JSON.stringify(next))
       } catch {
-        // Storage bloccato (es. navigazione privata): la scelta vale per la sessione.
+        // Storage blocked (e.g. private browsing): the choice holds for the session.
       }
       return next
     })
   const resetSplitPane = (pane: 'sidebar' | 'content') => setSplitPane(pane, SPLIT_DEFAULT[pane])
-  /** Il pannello contenuti non può mangiare più della metà della finestra. */
+  /** The content panel cannot eat more than half of the window. */
   const contentMax = () => Math.max(CONTENT_MIN, Math.round(viewportWidth - sidebarWidth - minCanvasWidth))
 
   const ratio =
@@ -507,19 +514,19 @@ export default function AnnotationPage() {
   const flushEdits = async () => { await draftEdits.flush(); await ann.flush() }
 
 
-  // Collaborazione live: presenza e avviso di modifiche altrui.
+  // Live collaboration: presence and notice of others' changes.
   const live = useLive()
   const [remoteEdit, setRemoteEdit] = useState<{ username: string; revision: number } | null>(null)
 
   const appliedRevision = ann.getRevision()
   useEffect(() => {
-    // L'eco WebSocket può precedere la risposta HTTP: appena la risposta
-    // conferma la stessa revisione non è più un conflitto remoto.
+    // The WebSocket echo can precede the HTTP response: as soon as the response confirms the same
+    // revision it is no longer a remote conflict.
     if (remoteEdit && remoteEdit.revision <= appliedRevision) setRemoteEdit(null)
   }, [remoteEdit?.revision, appliedRevision])
 
-  // «Verificata» spuntata nella finestra della tabella: è già sul server,
-  // qui si riallinea solo lo stato (un blocco del canvas o una bozza).
+  // "Verified" ticked in the table's window: it is already on the server, here only the state is
+  // realigned (a canvas block or a draft).
   const verifiedElsewhereRef = useRef<(serverId: number, confirmed: boolean) => void>(() => {})
   verifiedElsewhereRef.current = (serverId, confirmed) => {
     const block = ann.blocks.find((b) => b.serverId === serverId)
@@ -532,9 +539,8 @@ export default function AnnotationPage() {
     if (page) void applyBlocks(page, ratio)
   }
 
-  // Il foglio può essere aperto in un'altra scheda/finestra. Le sue scritture
-  // avanzano la revisione della pagina: riallinea l'autosave qui per evitare
-  // un 409 alla prossima modifica del canvas.
+  // The sheet can be open in another tab/window. Its writes advance the page's revision: realign
+  // the autosave here to avoid a 409 on the canvas's next edit.
   useEffect(() => {
     if (!('BroadcastChannel' in window)) return
     const channel = new BroadcastChannel('tabularium.annotation-revision')
@@ -549,31 +555,31 @@ export default function AnnotationPage() {
     return () => channel.close()
   }, [ann.syncRevision])
 
-  // --- carica blocchi dal server e li applica allo stato -----------------------
+  // --- load blocks from the server and apply them to the state ----------------
   type BlockList = { items: BlockOut[]; annotation_revision?: number }
   const applyBlocks = async (p: PageItem, r: number, pending?: Promise<BlockList>) => {
     const rep = await (pending ?? apiGet<BlockList>(`/pages/${p.id}/annotations`))
-    // Le bozze del prefill non verificate restano fuori dal canvas: sull'immagine
-    // non deve comparire nulla di generato. Vivono nel pannello contenuti
-    // (ContentPane → `drafts`) finché l'utente non le verifica.
+    // The prefill's unverified drafts stay off the canvas: nothing generated must appear on the
+    // image. They live in the content panel (ContentPane → `drafts`) until the user verifies
+    // them.
     //
-    // Le TABELLE sono l'eccezione (v. `mapCanvasBlocks`): la loro regione va
-    // corretta sull'immagine.
+    // TABLES are the exception (see `mapCanvasBlocks`): their region must be corrected on the
+    // image.
     ann.reset(
       mapCanvasBlocks(rep.items, r),
       rep.annotation_revision ?? p.annotation_revision ?? 0,
     )
-    // Il backend scrive le bozze in un thread indipendente dalla connessione:
-    // un prefill avviato e poi abbandonato (cambio pagina, altra scheda) continua
-    // e finisce comunque. Ricaricandole qui, invece di fidarsi solo dello stream
-    // dal vivo, sopravvivono alla navigazione — si ritrovano al ritorno sulla
-    // pagina anche se nessuno ha guardato lo stream fino alla fine.
+    // The backend writes the drafts in a thread independent of the connection: a prefill started
+    // and then abandoned (page change, another tab) goes on and finishes anyway. Reloading them
+    // here, instead of trusting only the live stream, they survive navigation — they are found on
+    // returning to the page even if nobody watched the stream to the end.
     setPrefillDrafts(mapDrafts(rep.items))
   }
 
-  /** Riallinea il canvas alla versione del server (canale live). Non azzera il
-   *  lavoro locale: lo decide chi chiama (adotta solo se non ci sono modifiche
-   *  non salvate). */
+  /**
+   * Realign the canvas to the server's version (live channel). It does not reset the local work:
+   * the caller decides (adopt only when there are no unsaved changes).
+   */
   const refreshRemote = async (p: PageItem, r: number) => {
     const rep = await apiGet<{ items: BlockOut[]; annotation_revision?: number }>(`/pages/${p.id}/annotations`)
     ann.adoptRemote(
@@ -592,10 +598,10 @@ export default function AnnotationPage() {
     try { await applyBlocks(page, ratio); setRemoteEdit(null) } catch (e) { setError(e) }
   }
 
-  // --- canale live: presenza e riallineamento --------------------------------
-  // L'effetto si aggancia (e si stacca) al cambio pagina; il gestore sta in un
-  // ref perché dipende da stato che cambia a ogni render (revisione, sporco,
-  // rapporto di scala) e non deve far riaprire il socket a ogni modifica.
+  // --- live channel: presence and realignment ---------------------------------
+  // The effect hooks (and unhooks) on page change; the handler is in a ref because it depends on
+  // state that changes at every render (revision, dirty, scale ratio) and must not make the
+  // socket reopen at every edit.
   const localTableRevisions = useRef<Set<string>>(new Set())
   const rememberLocalTableRevision = (pageId: number, revision: number) => {
     const key = `${pageId}:${revision}`
@@ -609,25 +615,25 @@ export default function AnnotationPage() {
   const liveHandlerRef = useRef<(ev: { pageId: number; revision: number; authorId: number | null; authorName: string | null }) => void>(() => {})
   liveHandlerRef.current = (ev) => {
     if (!page || ev.pageId !== page.id) return
-    // La risposta HTTP può arrivare dopo il WebSocket. La revisione scritta
-    // localmente è già nota al momento della richiesta: il suo eco non deve
-    // ricaricare la pagina (e quindi rimontare il foglio) sotto le mani.
+    // The HTTP response can arrive after the WebSocket. The revision written locally is already
+    // known at the time of the request: its echo must not reload the page (and so remount the
+    // sheet) under one's hands.
     if (localTableRevisions.current.has(`${ev.pageId}:${ev.revision}`)) {
       ann.syncRevision(ev.revision)
       return
     }
-    // Eco della nostra stessa modifica: la revisione combacia, nulla da fare.
-    // Più vecchia: un salvataggio in più scritture l'ha già superata.
+    // Echo of our own change: the revision matches, nothing to do. Older: a save made of
+    // several writes has already passed it.
     if (ev.revision <= ann.getRevision()) return
     if (ann.getDirty()) {
-      // C'è lavoro locale non salvato: non lo si butta. Si avvisa e si lascia
-      // scegliere — adottare la versione remota scarta ciò che non è salvato.
+      // There is unsaved local work: it is not thrown away. Warn and let them choose — adopting
+      // the remote version discards what is not saved.
       const peer = live.participants.find((p) => p.userId === ev.authorId)
       setRemoteEdit({ username: peer?.username ?? ev.authorName ?? t('live.someone'), revision: ev.revision })
       return
     }
     void refreshRemote(page, ratio).catch(() => {
-      // Un errore di rete transitorio: il prossimo evento (o un refresh) riallinea.
+      // A transient network error: the next event (or a refresh) realigns.
     })
   }
 
@@ -644,22 +650,22 @@ export default function AnnotationPage() {
     }
   }, [page?.id])
 
-  // «Sta scrivendo»: vero mentre ci sono modifiche non ancora salvate.
+  // "Is writing": true while there are changes not saved yet.
   useEffect(() => {
     if (!page) return
     notifyEditing(ann.dirty)
   }, [ann.dirty, page?.id])
 
-  // --- pseudo-labeling OCR ----------------------------------------------------
-  // Streaming: ogni blocco scritto dal backend arriva come evento SSE e
-  // compare subito sul canvas e nel pannello — la risposta batch esiste
-  // ancora per chi la vuole intera, ma l'attesa cieca no.
+  // --- OCR pseudo-labeling ----------------------------------------------------
+  // Streaming: every block the backend writes arrives as an SSE event and appears at once on the
+  // canvas and in the panel — the batch response still exists for those who want it whole, but
+  // the blind wait does not.
   const runPrelabel = async (mode: PrefillMode) => {
     if (!page || !projectId) return
-    // Se l'utente cambia pagina mentre gira, la run prosegue sul server (thread
-    // indipendente dalla connessione: v. applyBlocks) ma smette di toccare lo
-    // stato React — altrimenti i suoi eventi arriverebbero addosso a un'altra
-    // pagina, mischiando bozze e azzerando blocchi che non c'entrano nulla.
+    // If the user changes page while it runs, the run goes on on the server (a thread independent
+    // of the connection: see applyBlocks) but stops touching the React state — otherwise its
+    // events would land on another page, mixing drafts and clearing blocks that have nothing to
+    // do with it.
     const targetPageId = page.id
     const isCurrent = () => pageIdRef.current === targetPageId
     try { await flushEdits() } catch (e) { setError(e); return }
@@ -692,9 +698,8 @@ export default function AnnotationPage() {
         onEvent: (ev) => {
           if (ev.type === 'start') {
             if (!isCurrent()) return
-            // Ciò che le modalità replace hanno già cancellato lato server
-            // non deve restare disegnato: il lavoro umano resta solo in
-            // merge, e nelle bozze si mantiene ciò che non è una bozza.
+            // What the replace modes have already deleted on the server side must not stay drawn:
+            // human work stays only in merge, and in the drafts what is not a draft is kept.
             if (mode === 'replace_all') {
               ann.reset([])
             } else if (mode === 'replace_drafts') {
@@ -704,12 +709,10 @@ export default function AnnotationPage() {
             }
           } else if (ev.type === 'block') {
             if (!isCurrent()) return
-            // Durante e dopo lo stream il canvas resta PULITO: l'output
-            // nativo va nel pannello come testo formattato, non come
-            // riquadri sull'immagine. Il blocco è già nel database.
-            // Unica eccezione le tabelle: la loro regione va corretta
-            // sull'immagine, quindi compaiono subito come riquadro non
-            // verificato (stessa regola di `applyBlocks`).
+            // During and after the stream the canvas stays CLEAN: the native output goes to the
+            // panel as formatted text, not as boxes on the image. The block is already in the
+            // database. The only exception is tables: their region must be corrected on the
+            // image, so they appear at once as an unverified box (same rule as `applyBlocks`).
             if (ev.block.label === 'Table') {
               ann.insertServerBlock({
                 id: `srv-${ev.block.id}`,
@@ -783,10 +786,10 @@ export default function AnnotationPage() {
     // would be refused as a conflict with our own prefill.
     if (s?.annotation_revision != null) ann.syncRevision(s.annotation_revision)
     if (s) {
-      // L'avviso dice solo ciò che il pannello non mostra già da sé: quante
-      // bozze siano arrivate e che siano da verificare si legge nelle righe,
-      // ripeterlo in un riquadro sopra la pagina era rumore. Restano le due
-      // cose che sono *successe* alla pagina e non si vedono altrove.
+      // The notice says only what the panel does not already show by itself: how many drafts
+      // arrived and that they are to be verified can be read in the rows, repeating it in a box
+      // above the page was noise. What remains are the two things that *happened* to the page and
+      // are not visible elsewhere.
       const unmapped = Object.keys(s.unmapped_labels ?? {})
       const parts = [
         (s.replaced_blocks ?? 0) > 0 ? tn('annotate.prefillReplaced', s.replaced_blocks ?? 0) : null,
@@ -801,9 +804,8 @@ export default function AnnotationPage() {
     }
     setPrefillBusy(false)
     setPrefillProgress(null)
-    // Le bozze RESTANO nel pannello per la revisione: sull'immagine non
-    // compare nulla (nessun applyBlocks — i blocchi non confermati non
-    // entrano nel canvas, v. applyBlocks).
+    // The drafts STAY in the panel for the review: nothing appears on the image (no applyBlocks —
+    // unconfirmed blocks do not enter the canvas, see applyBlocks).
   }
 
   const stopPrelabel = () => {
@@ -830,14 +832,16 @@ export default function AnnotationPage() {
     }
   }
 
-  /** Etichetta leggibile del motore scelto, per il pannello di lavoro. */
+  /** Readable label of the chosen engine, for the work panel. */
   const workingEngineName = () =>
     prefillEngine === 'ocr'
       ? t('annotate.prefillEngineOcr')
       : t('annotate.prefillEngineModelNative')
 
-  /** Il pulsante Prefill: con blocchi presenti apre il dialog di conferma,
-   *  su pagina vuota le modalità sono equivalenti e si parte subito. */
+  /**
+   * The Prefill button: with blocks present it opens the confirmation dialog, on an empty page
+   * the modes are equivalent and it starts at once.
+   */
   const onPrefillClick = () => {
     if (!page || prefillBusy) return
     setPrefillOpen(true)
@@ -845,8 +849,8 @@ export default function AnnotationPage() {
 
   // --- seleziona progetto -----------------------------------------------------
   const onProjectChange = async (pid: number | '') => {
-    // Il lavoro sporco della pagina corrente va a dormire prima di lasciarla:
-    // il cambio progetto smonta tutto lo stato, il debounce non basterebbe.
+    // The current page's dirty work goes to sleep before leaving it: changing project unmounts
+    // the whole state, the debounce would not be enough.
     try {
       await flushEdits()
     } catch (e) {
@@ -855,9 +859,8 @@ export default function AnnotationPage() {
     }
     setProjectId(pid)
     writeActiveProject(pid === '' ? null : pid)
-    // L'URL dice dove si lavora: un refresh o un link riaprono lo stesso
-    // punto. Cambiare progetto lascia cadere pagina e sessione, che
-    // appartenevano all'altro.
+    // The URL says where one is working: a refresh or a link reopen the same point. Changing
+    // project drops page and session, which belonged to the other one.
     if (routeProjectId == null && pid !== requestedProject) {
       setSearchParams((prev) => {
         const next = new URLSearchParams(prev)
@@ -908,9 +911,9 @@ export default function AnnotationPage() {
     }
   }
 
-  // Una run bulk è persistente e il backend salva ogni blocco appena viene
-  // emesso.  Lo Studio osserva la stessa risorsa: così «Vedi nello studio»
-  // diventa una superficie live, anche con una pagina ancora in lavorazione.
+  // A bulk run is persistent and the backend saves every block as soon as it is emitted. The
+  // Studio observes the same resource: so "See in the studio" becomes a live surface, even with a
+  // page still being processed.
   useEffect(() => {
     if (!reviewRun || !requestedRun || !page) return
     let stopped = false
@@ -928,8 +931,8 @@ export default function AnnotationPage() {
       setLiveOutput(text ? { phase: item?.state === 'finished' ? 'completed' : 'streaming', text } : null)
     }
     updateOutput(reviewRun)
-    // La sessione arriva senza output grezzo (pesava megabyte): lo si chiede
-    // per la sola pagina aperta, subito, e di nuovo a ogni giro se è viva.
+    // The session arrives without raw output (it weighed megabytes): it is asked for only for the
+    // open page, at once, and again at every round while the run is alive.
     const tick = async () => {
       try {
         const next = await apiGet<RecognitionRun>(`/projects/${reviewRun.project_id}/recognition-runs/${reviewRun.id}?result_page=${page.id}`)
@@ -938,8 +941,8 @@ export default function AnnotationPage() {
           updateOutput(next)
         }
       } catch {
-        // Il canvas resta utilizzabile anche durante un'interruzione breve
-        // del polling; il risultato salvato riapparirà al tick successivo.
+        // The canvas stays usable even during a short interruption of the polling; the saved
+        // result will reappear at the next tick.
       }
     }
     void tick()
@@ -955,10 +958,10 @@ export default function AnnotationPage() {
     }
   }, [reviewRun?.id, reviewRun?.state, page?.id, requestedRun])
 
-  // --- motori di prefill disponibili -------------------------------------------
-  // Il default non può essere fisso: `ocr` non riconosce le tabelle, `model` sì.
-  // Se il server di inferenza risponde si parte da lui, così l'utente non
-  // ricade sul motore peggiore per dimenticanza.
+  // --- available prefill engines ----------------------------------------------
+  // The default cannot be fixed: `ocr` does not recognise tables, `model` does. When the
+  // inference server answers it is the starting point, so the user does not fall back on the
+  // worse engine out of forgetfulness.
   useEffect(() => {
     let cancelled = false
     apiGet<PrefillEngines>('/system/prefill-engines')
@@ -970,18 +973,18 @@ export default function AnnotationPage() {
         }
       })
       .catch(() => {
-        // Nessun motore interrogabile: si resta sul default, il prefill
-        // risponderà comunque con un messaggio chiaro.
+        // No engine can be queried: stay on the default, the prefill will still answer with a
+        // clear message.
       })
     return () => {
       cancelled = true
     }
   }, [])
 
-  // Ri-sonda quando la configurazione di inferenza cambia (deploy da Cloud,
-  // cambio endpoint/adapter nelle Impostazioni): debounce per assorbire i save
-  // multipli di una stessa configurazione. La sonda fallita lascia lo stato
-  // precedente (il chip GPU in header è la fonte della verità visibile).
+  // Probe again when the inference configuration changes (deploy from Cloud, change of
+  // endpoint/adapter in Settings): a debounce absorbs multiple saves of the same configuration. A
+  // failed probe leaves the previous state (the GPU chip in the header is the visible source of
+  // truth).
   useEffect(() => {
     let cancelled = false
     const timer = setTimeout(() => {
@@ -989,8 +992,8 @@ export default function AnnotationPage() {
         .then((out) => {
           if (cancelled) return
           setEngines(out)
-          // Disabilita il prefill modello se l'adapter non ha ancora un
-          // workflow del produttore integrato.
+          // Disable the model prefill when the adapter does not have an integrated producer
+          // workflow yet.
           setPrefillEngine((cur) => {
             if (cur === 'model-native' && out.model.supports_native === false) {
               return 'off'
@@ -1006,12 +1009,11 @@ export default function AnnotationPage() {
     }
   }, [inf.url, inf.enabled, inf.model])
 
-  // --- stato GPU: ri-sonda finché il modello risulta offline -------------------
-  // Modal a freddo (o in riavvio dopo un deploy) non risponde per minuti: la
-  // sonda al mount marcarebbe "offline" per sempre. Finché il modello è
-  // abilitato ma risulta non disponibile, si ri-sonda a intervalli — il pass-
-  // aggio a online deve comparire da solo, senza costringere l'utente a
-  // ricaricare la pagina.
+  // --- GPU state: probe again while the model appears offline -----------------
+  // A cold Modal (or one restarting after a deploy) does not answer for minutes: the probe at
+  // mount would mark it "offline" forever. As long as the model is enabled but appears
+  // unavailable, it is probed at intervals — the switch to online must appear by itself, without
+  // forcing the user to reload the page.
   useEffect(() => {
     if (!inf.enabled || engines?.model.available !== false) return
     const id = setInterval(() => {
@@ -1022,14 +1024,14 @@ export default function AnnotationPage() {
     return () => clearInterval(id)
   }, [inf.enabled, engines?.model.available])
 
-  // --- carica progetti e riapre subito quello attivo ---------------------------
+  // --- load projects and reopen the active one at once ------------------------
   const projects = useProjects(
     (pid) => void onProjectChange(requestedProject ?? pid),
     (e) => setError(e),
   )
 
-  // I risultati bulk aprono direttamente la pagina da verificare. Il link è
-  // riproducibile e non dipende dal progetto ricordato nell'ultimo browser.
+  // The bulk results open the page to verify directly. The link is reproducible and does not
+  // depend on the project remembered in the last browser.
   useEffect(() => {
     if (
       requestedProject != null &&
@@ -1058,16 +1060,15 @@ export default function AnnotationPage() {
     }
   }, [pages, page, requestedPage, navBusy])
 
-  // --- seleziona pagina -------------------------------------------------------
+  // --- select a page ----------------------------------------------------------
   const onPageSelect = async (pid: number) => {
     if (!pages.some((x) => x.id === pid)) return
     loadSums(projectId)
     if (navBusy) return
     setNavBusy(true)
     try {
-      // Prima di abbandonare la pagina si aspetta l'autosave: il timer con
-      // debounce verrebbe cancellato dal cambio pagina e le ultime modifiche
-      // resterebbero solo nel browser.
+      // Before leaving the page we wait for the autosave: the debounced timer would be cancelled
+      // by the page change and the last edits would stay only in the browser.
       await flushEdits()
     } catch (e) {
       setError(e); setNavBusy(false)
@@ -1087,7 +1088,7 @@ export default function AnnotationPage() {
     bumpDraftUndo()
     setRemoteEdit(null)
     pageIdRef.current = p.id
-    // Senza, un refresh riportava lo Studio vuoto e la pagina aperta si perdeva.
+    // Without it, a refresh brought back an empty Studio and the open page was lost.
     if (requestedPage !== p.id) {
       setSearchParams((prev) => {
         const next = new URLSearchParams(prev)
@@ -1096,11 +1097,10 @@ export default function AnnotationPage() {
         return next
       }, { replace: true })
     }
-    // Una run avviata sulla pagina precedente prosegue sul server ma non
-    // riguarda più questa vista: si azzerano gli indicatori locali, i suoi
-    // eventi restano ignorati (v. isCurrent in runPrelabel). Le bozze che
-    // ha già scritto si ricaricano da applyBlocks, qui sotto, per QUESTA
-    // pagina — non per quella abbandonata.
+    // A run started on the previous page goes on on the server but no longer concerns this view:
+    // the local indicators are reset, its events stay ignored (see isCurrent in runPrelabel). The
+    // drafts it has already written are reloaded by applyBlocks, just below, for THIS page — not
+    // for the abandoned one.
     setPrefillBusy(false)
     setPrefillProgress(null)
     setLiveOutput(null)
@@ -1124,10 +1124,9 @@ export default function AnnotationPage() {
     }
   }
 
-  // --- pannello contenuto: tabelle --------------------------------------------
-  // La griglia la carica ContentPane alla selezione; qui restano solo le
-  // chiamate al server, referenziate sul blocco selezionato al momento
-  // dell'invocazione (il pannello le passa insieme al blocco).
+  // --- content panel: tables --------------------------------------------------
+  // ContentPane loads the grid on selection; here only the server calls remain, referring to the
+  // block selected at the time of the invocation (the panel passes them together with the block).
   const saveTable = async (serverId: number, grid: TableGrid): Promise<string> => {
     await ann.flush()
     const expectedRevision = ann.getRevision()
@@ -1143,33 +1142,32 @@ export default function AnnotationPage() {
     if (page && out.annotation_revision != null && out.annotation_revision !== writtenRevision) {
       rememberLocalTableRevision(page.id, out.annotation_revision)
     }
-    // Il server ha fatto avanzare la revisione della pagina: senza allinearla
-    // il prossimo autosave del canvas verrebbe respinto con un 409 inventato.
+    // The server advanced the page's revision: without aligning it the canvas's next autosave
+    // would be rejected with a made-up 409.
     ann.syncRevision(out.annotation_revision)
     loadSums(projectId)
     return out.otsl
   }
 
-  // DEPRECATO: `/table/detect` è il percorso geometrico (`services/table_detect.py`),
-  // che i modelli non ci danno. Resta per «Rileva griglia» e il ri-rilevamento al
-  // resize, ma la correzione model-agnostic passa dal foglio. Non estendere.
+  // DEPRECATED: `/table/detect` is the geometric path (`services/table_detect.py`), which the
+  // models do not give us. It stays for "Detect grid" and the re-detection on resize, but the
+  // model-agnostic correction goes through the sheet. Do not extend.
   const detectTable = (serverId: number, opts: TableDetectRequest): Promise<TableDetectOut> =>
     apiPost<TableDetectOut>(`/blocks/${serverId}/table/detect`, opts)
 
-  // --- la regione è cambiata: la griglia va rifatta ----------------------------
-  // I confini della griglia sono normalizzati 0–1 SUL RITAGLIO, cioè sul bbox
-  // del blocco. Spostare o allargare il riquadro li lascia dov'erano in
-  // frazione e quindi altrove sull'inchiostro: una griglia che sembra salva ma
-  // non lo è più. Dopo un ridimensionamento si rilegge dunque la regione nuova.
+  // --- the region changed: the grid must be redone ----------------------------
+  // The grid's boundaries are normalised 0–1 ON THE CROP, that is, on the block's bbox. Moving or
+  // widening the box leaves them where they were as a fraction and therefore elsewhere on the
+  // ink: a grid that looks saved but no longer is. So after a resize the new region is read
+  // again.
   //
-  // Il ri-riconoscimento è automatico solo finché non c'è lavoro umano da
-  // perdere: se una cella trascritta è già stata verificata, la decisione
-  // torna all'annotatore con il pulsante «Rileva» dell'editor, che chiede
-  // conferma prima di sovrascrivere.
+  // The re-recognition is automatic only as long as there is no human work to lose: when a
+  // transcribed cell has already been verified, the decision goes back to the annotator with the
+  // editor's "Detect" button, which asks for confirmation before overwriting.
   const [tableRedetect, setTableRedetect] = useState<
     { serverId: number; state: 'busy' | 'done' | 'stale' | 'error'; message?: string } | null
   >(null)
-  /** Contatore per ritaglio: forza il ricarico di immagine e griglia. */
+  /** Counter per crop: forces the reload of image and grid. */
   const [tableVersions, setTableVersions] = useState<Record<number, number>>({})
   const bumpTable = (serverId: number) =>
     setTableVersions((v) => ({ ...v, [serverId]: (v[serverId] ?? 0) + 1 }))
@@ -1177,7 +1175,7 @@ export default function AnnotationPage() {
 
   const redetectTable = async (serverId: number, force = false) => {
     try {
-      // Il rilevamento gira sul bbox salvato: senza flush leggerebbe il vecchio.
+      // The detection runs on the saved bbox: without a flush it would read the old one.
       await flushEdits()
       const current = await apiGet<{ grid: TableGrid | null }>(`/blocks/${serverId}/table`)
       const verified = (current.grid?.cells ?? []).some(
@@ -1189,11 +1187,11 @@ export default function AnnotationPage() {
         return
       }
       setTableRedetect({ serverId, state: 'busy' })
-      // Con quale motore si rilegge. La regola è: **quello che ha scritto la
-      // griglia**. Una tabella nata da PaddleOCR-VL riletta con l'OCR di riga
-      // locale peggiora, e di molto: sono due modelli diversi, e il secondo
-      // legge una cella alla volta senza vedere la tabella. Si scende all'OCR
-      // locale solo se il modello non è servito, e in quel caso lo si dice.
+      // Which engine reads it again. The rule is: **the one that wrote the grid**. A table born
+      // from PaddleOCR-VL and read again with the local line OCR gets worse, and by a lot: they
+      // are two different models, and the second reads one cell at a time without seeing the
+      // table. We go down to the local OCR only when the model is not served, and in that case we
+      // say so.
       const source = ann.blocks.find((b) => b.serverId === serverId)?.prefill ?? ''
       const wantsModel = source.startsWith('model:')
       const fill: 'model' | 'ocr' | 'none' = wantsModel && engines?.model.available
@@ -1222,9 +1220,10 @@ export default function AnnotationPage() {
     }
   }
 
-  /** Ridimensionamento/spostamento di un blocco: per le tabelle trascina con sé
-   *  la griglia. Il debounce evita una raffica di rilevamenti mentre si
-   *  aggiusta il riquadro a più riprese. */
+  /**
+   * Resizing/moving a block: for tables it drags the grid along. The debounce avoids a burst of
+   * detections while the box is being adjusted in several goes.
+   */
   const updateBlockPoints = (id: string, points: { x: number; y: number }[]) => {
     ann.updateBlockPoints(id, points)
     const block = ann.blocks.find((b) => b.id === id)
@@ -1235,7 +1234,7 @@ export default function AnnotationPage() {
     redetectTimers.current[serverId] = setTimeout(() => void redetectTable(serverId), 900)
   }
 
-  // --- cancellazione blocco: toast con annullamento esplicito ------------------
+  // --- block deletion: toast with explicit undo --------------------------------
   const [deleteToast, setDeleteToast] = useState<{ label: string } | null>(null)
   const toastTimer = useRef<ReturnType<typeof setTimeout> | null>(null)
 
@@ -1247,7 +1246,7 @@ export default function AnnotationPage() {
     toastTimer.current = setTimeout(() => setDeleteToast(null), 6000)
   }
 
-  // --- confronto modelli: i blocchi dell'utente sotto la heatmap -------------
+  // --- model comparison: the user's blocks under the heatmap ------------------
   const consensusClusters = consensus?.comparison?.clusters ?? []
   const mineItems = useMemo<MineItem[]>(() => [
     ...[...ann.blocks]
@@ -1496,8 +1495,8 @@ export default function AnnotationPage() {
     ),
   }
 
-  // Tastiera del confronto: 1–6 usa il modello, X elimina il proprio, A va bene
-  // così (o riapre), N il prossimo da vedere. Mai mentre si scrive.
+  // Keyboard of the comparison: 1–6 uses the model, X deletes one's own, A it is fine as is (or
+  // reopens), N the next one to see. Never while typing.
   useEffect(() => {
     if (!consensusOn || !consensus?.comparison) return
     const onKey = (e: KeyboardEvent) => {
@@ -1542,7 +1541,7 @@ export default function AnnotationPage() {
     [],
   )
 
-  // --- creazione rapida di una classe (a livello di progetto) -------------------
+  // --- quick creation of a class (at project level) ----------------------------
   const [newLabelOpen, setNewLabelOpen] = useState(false)
   const [labelToast, setLabelToast] = useState<string | null>(null)
   const labelToastTimer = useRef<ReturnType<typeof setTimeout> | null>(null)
@@ -1562,8 +1561,8 @@ export default function AnnotationPage() {
     [],
   )
 
-  // --- toolbar ----------------------------------------------------------------
-  // La barra dello Studio resta su una riga: v. `useFitOneRow` e i livelli in index.css.
+  // --- toolbar -----------------------------------------------------------------
+  // The Studio bar stays on one row: see `useFitOneRow` and the levels in index.css.
   const barRef = useRef<HTMLDivElement>(null)
   useFitOneRow(barRef, 7, [t, ann.tool, page?.id, prefillBusy, labels.length])
 
@@ -1585,8 +1584,8 @@ export default function AnnotationPage() {
     }
   }
 
-  // Approvazione dallo Studio: prima si salva, perché il server giudica ciò
-  // che ha, poi lo stesso controllo di «pagina pronta» dell'Archivio.
+  // Approval from the Studio: first save, because the server judges what it has, then the same
+  // "page ready" check as the Archive.
   const [approving, setApproving] = useState(false)
   const [approvalReady, setApprovalReady] = useState<boolean | null>(null)
   useEffect(() => {
@@ -1668,7 +1667,7 @@ export default function AnnotationPage() {
         try {
           reasons = formatReadinessReasons((JSON.parse(e.body)?.detail?.errors ?? []) as string[])
         } catch {
-          /* corpo non JSON: resta il messaggio generico */
+          /* non-JSON body: the generic message stays */
         }
         const ok = await confirm({
           title: t('annotate.approveDraftsTitle'),
@@ -1716,7 +1715,7 @@ export default function AnnotationPage() {
 
   const contentCount = prefillDrafts.length + ann.blocks.length
 
-  // Collaboratori sulla pagina (noi esclusi) per la fila di avatar.
+  // Collaborators on the page (excluding us) for the row of avatars.
   const peers = live.participants.filter((p) => p.connId !== live.selfId)
   const editingPeer = peers.find((p) => p.editing) ?? null
 
@@ -1837,19 +1836,16 @@ export default function AnnotationPage() {
 
       {/* Centro: toolbar + canvas */}
       <section aria-label={t('annotate.canvasPaneAria')} className={studioMode === 'transcription' ? 'hidden' : isCompact && studioMode === 'all' ? 'flex h-[46vh] min-h-[260px] w-full shrink-0 flex-col border-b border-[color:var(--color-rule)]' : 'flex min-w-0 flex-1 flex-col'}>
-        {/* Una riga sola: ciò che serve a ogni pagina sta in vista (strumenti,
-            Annulla, stato del salvataggio, Prossimo compito); il resto — vista,
-            flusso di lettura, prefill, salvataggio manuale, «riparti da zero» —
-            sta in «Altro», scritto per esteso e a un clic. */}
+        {/* A single row: what every page needs is in view (tools, Undo, save state, Next task);
+            the rest — view, reading flow, prefill, manual save, "start from scratch" — is in
+            "More", written in full and one click away. */}
         <div ref={barRef} className="studio-bar flex flex-wrap items-start justify-end gap-2 border-b border-[color:var(--color-rule-strong)] bg-[color:var(--color-fill)] px-2 py-1.5">
-          {/* A sinistra come si disegna, a destra cosa viene dopo. Ogni
-              controllo è alto uguale (`.studio-bar`, index.css). La barra
-              stringe i dettagli per gradi (`useFitOneRow`, livelli in index.css);
-              quando lo spazio non basta più, le azioni di destra vanno a capo
-              una per volta. Sono figli diretti della barra — il loro
-              contenitore è `display: contents` — e il `mr-auto` sull'ultimo
-              controllo di sinistra le tiene a destra, con `justify-end` che le
-              allinea a destra anche sulla riga successiva. */}
+          {/* On the left how to draw, on the right what comes next. Every control is the same
+              height (`.studio-bar`, index.css). The bar tightens the details by degrees
+              (`useFitOneRow`, levels in index.css); when the space is no longer enough, the
+              actions on the right wrap one at a time. They are direct children of the bar — their
+              container is `display: contents` — and the `mr-auto` on the last control on the left
+              keeps them on the right, with `justify-end` aligning them right on the next row too. */}
             <div className="flex overflow-hidden rounded-md border border-[color:var(--color-rule)] bg-[color:var(--color-sheet)]" role="toolbar" aria-label={t('annotate.toolsAria')}>
               {tools.map((tool) => {
                 const on = ann.tool === tool.id
@@ -1874,8 +1870,8 @@ export default function AnnotationPage() {
                 )
               })}
             </div>
-            {/* Sempre presente, spenta quando non si disegna: comparire e
-                sparire spostava tutto ciò che le stava a destra. */}
+            {/* Always present, off when not drawing: appearing and disappearing moved everything
+                to its right. */}
             <select
               value={ann.activeLabel}
               onChange={(e) => ann.setActiveLabel(e.target.value)}
@@ -1972,7 +1968,7 @@ export default function AnnotationPage() {
                 <IconSave size={12} />
                 {t('annotate.save')}
               </button>
-              {/* Distruttivo e raro: in fondo al menu, con la sua conferma. */}
+              {/* Destructive and rare: at the bottom of the menu, with its own confirmation. */}
               <button
                 type="button"
                 onClick={() => void clearPageAnnotations()}
@@ -1988,8 +1984,8 @@ export default function AnnotationPage() {
         </div>
         <div className="relative min-h-0 flex-1">
           {navBusy && <div className="absolute inset-0 z-30 flex items-center justify-center bg-[color:var(--color-sheet)]/80" role="status">{t('common.loading')}</div>}
-          {/* Lo stato del salvataggio sta fermo nell'angolo del foglio, non nella
-              barra: cambiando parola ne cambiava la larghezza e la mandava a capo. */}
+          {/* The save state stays still in the corner of the sheet, not in the bar: when its word
+              changed its width changed too, and it made the bar wrap. */}
           <div
             className="pointer-events-auto absolute right-3 top-3 z-10 flex items-center gap-1.5 rounded-full border border-[color:var(--color-rule)] bg-[color:var(--color-sheet)] px-2.5 py-0.5 text-[11px] empty:hidden"
             aria-live="polite"
@@ -2068,8 +2064,8 @@ export default function AnnotationPage() {
             </div>
           )}
           {!page ? (
-            // Senza pagina lo Studio propone la prossima, invece di un invito
-            // generico a «scegliere progetto e pagina» anche a progetto scelto.
+            // Without a page the Studio proposes the next one, instead of a generic invitation to
+            // "choose project and page" even when the project is chosen.
             <div className="flex h-full items-center justify-center p-6">
               {projectId !== '' && (reviewRun ? nextReviewPage : nextTask) ? (
                 <div className="max-w-[46ch] border border-[color:var(--color-rule)] bg-[color:var(--color-sheet)] p-4">
@@ -2132,11 +2128,10 @@ export default function AnnotationPage() {
         </div>
       </section>
 
-      {/* Rail destro: una zona sola — il contenuto della pagina. L'output
-          del modello arriva in diretta in cima, i blocchi si correggono
-          riga per riga sotto (ritaglio a sinistra, testo o foglio a
-          destra), l'ordine di lettura si governa dalle righe stesse.
-          Larghezza governata dallo splitter. */}
+      {/* Right rail: a single zone — the page's content. The model's output arrives live on top,
+          the blocks are corrected row by row below (crop on the left, text or sheet on the
+          right), the reading order is governed from the rows themselves. Width governed by the
+          splitter. */}
       {!isCompact && studioMode === 'all' && <Splitter
         value={contentWidth}
         min={CONTENT_MIN}

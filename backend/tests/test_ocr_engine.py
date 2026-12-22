@@ -1,10 +1,9 @@
-"""L'adattatore RapidOCR parla con due pacchetti diversi.
+"""The RapidOCR adapter speaks to two different packages.
 
-`rapidocr` 3.x (l'unico installabile su Python 3.13) restituisce un oggetto
-con `boxes`/`txts`/`scores`; `rapidocr_onnxruntime` 1.x restituisce
-`(righe, tempi)` con righe `[box, testo, score]`. Qui si sostituisce il
-motore con due finti della forma giusta: il test non scarica modelli e non
-dipende da quale pacchetto sia installato.
+`rapidocr` 3.x (the only one installable on Python 3.13) returns an object with
+`boxes`/`txts`/`scores`; `rapidocr_onnxruntime` 1.x returns `(rows, times)` with rows `[box,
+text, score]`. Here the engine is replaced by two fakes of the right shape: the test downloads
+no models and does not depend on which package is installed.
 """
 from __future__ import annotations
 
@@ -15,9 +14,9 @@ from PIL import Image
 
 from app.services.ocr import OcrEngine
 
-# Come il 3.x li consegna davvero: un array numpy, non una lista. Con una
-# lista il test passerebbe anche con un `or` al posto del confronto con None,
-# e in produzione salterebbe fuori «truth value of an array is ambiguous».
+# As 3.x really delivers them: a numpy array, not a list. With a list the test would pass even
+# with an `or` instead of the comparison with None, and in production "truth value of an array
+# is ambiguous" would jump out.
 BOX = np.array([[10.0, 25.0], [128.0, 25.0], [128.0, 43.0], [10.0, 43.0]])
 
 
@@ -29,7 +28,7 @@ class _NewOutput:
 
 
 class _New:
-    """rapidocr 3.x: oggetto con liste parallele; in sola lettura niente box."""
+    """rapidocr 3.x: object with parallel lists; in recognition only there are no boxes."""
 
     def __call__(self, _arr, use_det=None, use_cls=None, use_rec=None):
         if use_det is False:
@@ -44,7 +43,7 @@ class _RecOutput:
 
 
 class _Old:
-    """rapidocr 1.x: `(righe, tempi)`, righe `[box, testo, score]`."""
+    """rapidocr 1.x: `(rows, times)`, rows `[box, text, score]`."""
 
     def __call__(self, _arr, use_det=None, use_cls=None, use_rec=None):
         if use_det is False:
@@ -54,7 +53,7 @@ class _Old:
 
 def _engine(impl) -> OcrEngine:
     engine = OcrEngine(engine="rapidocr")
-    engine._impl = impl  # noqa: SLF001 — sostituisce il motore, non lo inizializza
+    engine._impl = impl  # noqa: SLF001 — it replaces the engine, it does not initialise it
     return engine
 
 
@@ -71,8 +70,8 @@ def test_recognize_line_reads_both_shapes():
 
 def test_an_empty_read_is_empty_not_an_error():
     class _Nothing:
-        """Senza testo il 3.x torna `boxes=None` — e talvolta un'uscita di sola
-        lettura, che i riquadri non li ha proprio."""
+        """Without text 3.x returns `boxes=None` — and sometimes a recognition-only output,
+        which has no boxes at all."""
 
         def __call__(self, _arr, use_det=None, use_cls=None, use_rec=None):
             return _RecOutput(txts=(), scores=())

@@ -1,4 +1,4 @@
-# Build del frontend su Windows (PowerShell) in frontend/dist.
+# Build the frontend on Windows (PowerShell) into frontend/dist.
 $ErrorActionPreference = "Stop"
 Set-Location (Join-Path $PSScriptRoot "..\frontend")
 npm run build

@@ -75,7 +75,7 @@ describe('EvaluationPage', () => {
 
   afterEach(() => { cleanup(); finishedTraining = false; job = [] })
 
-  it('mostra F1 a IoU 0,75 e il dettaglio per label', async () => {
+  it('shows F1 at IoU 0.75 and the detail per label', async () => {
     render(<MemoryRouter><EvaluationPage /></MemoryRouter>)
     const run = await screen.findByRole('button', { name: 'Esegui valutazione' })
     await vi.waitFor(() => expect(run).toBeEnabled())
@@ -91,7 +91,7 @@ describe('EvaluationPage', () => {
     expect(within(tableRow).getByText('2')).toBeInTheDocument()
   })
 
-  it('mostra un link a Confronta modelli nella testata', async () => {
+  it('shows a link to Compare models in the header', async () => {
     render(<MemoryRouter><EvaluationPage /></MemoryRouter>)
     const compare = await screen.findByRole('link', { name: 'Confronta modelli' })
     expect(compare).toHaveAttribute('href', '/progetti/1/fine-tuning/confronta')

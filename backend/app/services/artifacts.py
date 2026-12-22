@@ -1,4 +1,4 @@
-"""Manifest e verifica degli artefatti prodotti da una run."""
+"""Manifest and verification of the artifacts a run produced."""
 from __future__ import annotations
 
 import hashlib
@@ -29,24 +29,24 @@ def verify_manifest(root: Path, manifest_path: Path) -> dict:
     checked = 0
     errors: list[str] = []
     if not manifest_path.is_file():
-        return {"ok": False, "checked": 0, "errors": ["manifest artefatti assente"]}
+        return {"ok": False, "checked": 0, "errors": ["artefact manifest missing"]}
     for line in manifest_path.read_text(encoding="utf-8").splitlines():
         if not line.strip():
             continue
         try:
             expected, relative = line.split("  ", 1)
         except ValueError:
-            errors.append(f"riga manifest non valida: {line[:80]}")
+            errors.append(f"invalid manifest line: {line[:80]}")
             continue
         path = (root / relative).resolve()
         if root.resolve() not in path.parents:
-            errors.append(f"percorso artefatto fuori root: {relative}")
+            errors.append(f"artefact path outside the root: {relative}")
             continue
         if not path.is_file():
-            errors.append(f"artefatto mancante: {relative}")
+            errors.append(f"missing artefact: {relative}")
             continue
         checked += 1
         actual = sha256(path)
         if actual != expected:
-            errors.append(f"checksum errato: {relative}")
+            errors.append(f"wrong checksum: {relative}")
     return {"ok": not errors, "checked": checked, "errors": errors}

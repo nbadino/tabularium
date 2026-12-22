@@ -1,4 +1,4 @@
-/** Configurazione dedicata di OCRia-1 tramite l'API nativa LlamaCloud. */
+/** Dedicated setup of OCRia-1 through the native LlamaCloud API. */
 import { useEffect, useMemo, useState } from 'react'
 import { apiGet, apiPut } from '../../lib/api'
 import { useI18n } from '../../i18n'

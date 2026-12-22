@@ -1,14 +1,14 @@
 /**
- * Gate di autenticazione: decide cosa vedere prima che l'app si monti.
+ * Authentication gate: decides what to show before the app mounts.
  *
- * All'avvio interroga `/auth/status` (pubblico) e sceglie:
- * - backend in modalità locale (`auth_enabled=false`) → l'app senza login;
- * - nessun utente registrato → il setup del primo amministratore;
- * - utente non autenticato → la schermata di login;
- * - utente autenticato → l'app.
+ * On startup it queries `/auth/status` (public) and chooses:
+ * - backend in local mode (`auth_enabled=false`) → the app without login;
+ * - no registered user → the setup of the first administrator;
+ * - user not authenticated → the login screen;
+ * - user authenticated → the app.
  *
- * Un 401 da qualsiasi API (sessione scaduta, account disattivato) azzera lo
- * stato via `tabularium:unauthorized` e riporta qui al login.
+ * A 401 from any API (expired session, disabled account) resets the state through
+ * `tabularium:unauthorized` and leads back here to the login.
  */
 import { lazy, Suspense, useEffect, useState } from 'react'
 import { useI18n } from '../i18n'
@@ -44,9 +44,9 @@ export default function AuthGate({ children }: { children: React.ReactNode }) {
 
   if (!enabled) return <>{children}</>
 
-  // Accettazione invito: prioritaria su tutto, anche se un vecchio cookie di
-  // sessione è ancora presente. Chi arriva dal link deve poter scegliere la
-  // password, non finire nell'app con l'account sbagliato.
+  // Accepting an invitation: it takes priority over everything, even when an old session cookie
+  // is still present. Whoever comes from the link must be able to choose the password, not end up
+  // in the app with the wrong account.
   if (typeof window !== 'undefined' && window.location.pathname === '/invito') {
     return (
       <Suspense fallback={loadingFallback}>
@@ -69,8 +69,8 @@ export default function AuthGate({ children }: { children: React.ReactNode }) {
       </Suspense>
     )
   }
-  // Primo accesso (o password reimpostata dall'admin): prima di ogni altra cosa
-  // l'utente ne sceglie una propria.
+  // First access (or password reset by the admin): before anything else the user chooses one of
+  // their own.
   if (user.must_change_password) {
     return (
       <Suspense fallback={loadingFallback}>

@@ -19,7 +19,7 @@ export interface ImageFocus {
   label: string
 }
 
-/** Scansione intera accanto al foglio, con gesti da visualizzatore documenti. */
+/** Whole scan next to the sheet, with document viewer gestures. */
 export default function TablePageImage({
   src,
   pageId,
@@ -45,7 +45,7 @@ export default function TablePageImage({
   const [tileView, setTileView] = useState(view)
   const [dragging, setDragging] = useState(false)
 
-  // Il chiamante passa spesso un oggetto nuovo a ogni render: conta il valore.
+  // The caller often passes a new object at every render: the value is what counts.
   useEffect(() => {
     if (imageSize?.w && imageSize.h) setNatural({ w: imageSize.w, h: imageSize.h })
   }, [imageSize?.w, imageSize?.h])
@@ -75,9 +75,8 @@ export default function TablePageImage({
     })
   }, [natural, size])
 
-  // Si adatta una volta per immagine, come il canvas (v. useViewport): i
-  // re-render dello Studio (polling della sessione ogni 1,2 s) e i resize non
-  // devono buttare via lo zoom dell'annotatore.
+  // It is fitted once per image, like the canvas (see useViewport): the Studio's re-renders
+  // (session polling every 1.2 s) and the resizes must not throw away the annotator's zoom.
   const fittedFor = useRef('')
   useEffect(() => {
     const key = `${src}:${natural.w}x${natural.h}`
@@ -86,9 +85,8 @@ export default function TablePageImage({
     fit()
   }, [fit, natural.w, natural.h, size.w, size.h, src])
 
-  // Le tessere multi-risoluzione del viewer: a ogni zoom si scarica solo il
-  // livello e la porzione visibile, così i caratteri restano leggibili anche
-  // sulle scansioni da oltre 10 megapixel.
+  // The viewer's multi-resolution tiles: at every zoom only the visible level and portion are
+  // downloaded, so the characters stay legible even on scans of over 10 megapixels.
   const tiles = useMemo(() => {
     if (!pageId || !natural.w || !natural.h || !size.w || !size.h) return []
     const level = Math.max(0, Math.min(8, Math.round(Math.log2(1 / Math.max(tileView.scale, 0.01)))))
@@ -151,9 +149,9 @@ export default function TablePageImage({
   const zoomAtRef = useRef(zoomAt)
   zoomAtRef.current = zoomAt
 
-  // React ascolta wheel in modo passivo: il preventDefault dell'handler React
-  // non basta a fermare lo zoom pagina di Chrome. Questi listener nativi sono
-  // non passivi e trasformano il pinch in zoom della sola scansione.
+  // React listens to wheel passively: the React handler's preventDefault is not enough to stop
+  // Chrome's page zoom. These native listeners are non-passive and turn the pinch into a zoom of
+  // the scan alone.
   useEffect(() => {
     const node = viewport.current
     if (!node) return

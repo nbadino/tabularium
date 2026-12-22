@@ -1,7 +1,7 @@
 /**
- * Dictionnaire français — réplique exacte de l’arbre de `it.ts` (typage `Dict`).
- * Les clés feuilles peuvent être des chaînes ou des paires {one, other} (pluriels).
- * Les placeholders `{var}` sont interpolés par `t()`/`tn()`.
+ * French dictionary — an exact replica of the tree in `it.ts` (typed as `Dict`). The leaf keys
+ * can be strings or {one, other} pairs (plurals). The `{var}` placeholders are interpolated by
+ * `t()`/`tn()`.
  */
 
 import type { Dict } from './it'
@@ -136,7 +136,6 @@ export const fr: Dict = {
     projectsSearchHint: "Nom du projet…",
     noProjectMatch: "Aucun projet ne correspond à la recherche",
     noProjectMatchHint: "Essayez un autre nom ou effacez le filtre.",
-    firstProjectHint: "Créez un projet pour organiser vos pages numérisées, transcriptions OCR et corrections vérifiées. Importez les pages à l’étape suivante.",
     clearSearch: "Effacer la recherche",
     overview: "Vue d’ensemble",
     nextStep: "Prochaine étape",
@@ -1037,12 +1036,27 @@ export const fr: Dict = {
       'Le chemin doit être absolu (ex. /archives/numérisations ou C:\\numérisations).',
     creating: 'Création…',
     create: "Créer le projet et continuer",
-    list: 'Projets enregistrés',
-    emptyTitle: 'Aucun projet pour l’instant',
-    emptyBody:
-      "Commencez par un nom dans le formulaire ci-dessus. Importez ensuite vos images, PDF ou archives ZIP depuis le navigateur.",
-    sourceBrowser: 'Envoi navigateur',
-    sourceServer: 'Dossier serveur',
+    resume: "Reprendre",
+    lastOpened: "Dernière page ouverte : {date}.",
+    lastActivity: "Dernière activité : {date}.",
+    continue: "Continuer",
+    open: "Ouvrir le projet",
+    leftToCheck: { one: "Il reste {count} page à vérifier sur {total}.", other: "Il reste {count} pages à vérifier sur {total}." },
+    approvedN: { one: "{count} approuvée", other: "{count} approuvées" },
+    toCheckN: { one: "{count} à vérifier", other: "{count} à vérifier" },
+    unreadN: { one: "{count} à lire", other: "{count} à lire" },
+    startTitle: "De la page numérisée au texte structuré",
+    startHint: "Ajoutez quelques pages pour créer votre premier projet. Choisissez ensuite le modèle qui les lit.",
+    dropHint: "JPG, PNG, TIFF, WebP, PDF ou ZIP. Les pages sont copiées sur le serveur de Tabularium.",
+    dropNew: "Déposez les fichiers pour créer un nouveau projet",
+    emptyProject: "Créer un projet vide",
+    filesChosen: { one: "{count} fichier choisi. Nommez le projet : il sera ajouté juste après.", other: "{count} fichiers choisis. Nommez le projet : ils seront ajoutés juste après." },
+    stepRead: "Reconnaître",
+    stepReadHint: "Avec un modèle sur votre ordinateur ou sur un GPU loué.",
+    stepCheck: "Vérifier",
+    stepCheckHint: "La page numérisée à gauche, le texte ou le tableau à droite.",
+    stepExport: "Exporter",
+    stepExportHint: "CSV, PDF interrogeable, Markdown ou JSON.",
   },
 
   project: {
@@ -1922,7 +1936,7 @@ export const fr: Dict = {
     cellAria: 'Cellule ligne {r}, colonne {c}',
     phantomNote:
       'Colonnes fantômes : présentes dans la structure mais sans en-tête dans l’original.',
-    // DEPRECATE: usate solo da TableGridOverlay (confini sul ritaglio), non montato.
+    // DEPRECATED: used only by TableGridOverlay (boundaries on the crop), not mounted.
     vlineAria: 'Filet vertical {n}',
     hlineAria: 'Filet horizontal {n}',
     otslNote: 'OTSL généré — le format utilisé pour le fine-tuning',
@@ -1960,8 +1974,8 @@ export const fr: Dict = {
     detectOcrSummary: 'OCR {engine} : {filled} cellules remplies, {blank} vides, confiance moyenne {score} %',
     detectWeak:
       '{n} limites peu attestées : vérifiez-les sur le rognage avant de transcrire.',
-    // DEPRECATE: chiavi del solo TableGridOverlay, la superficie di editing dei
-    // confini geometria-dipendente che non è montata da nessuna parte.
+    // DEPRECATED: keys of TableGridOverlay alone, the geometry-dependent boundary editing surface
+    // that is not mounted anywhere.
     overlayTitle: 'Rognage et grille proposée',
     overlayIdle: 'Faites glisser une limite pour la déplacer. Sélectionnez-la pour lire son appui ou la rejeter.',
     overlayArmV: 'Cliquez sur le rognage a l endroit de la nouvelle limite de colonne.',
@@ -2789,11 +2803,6 @@ export const fr: Dict = {
         advanced: 'Options avancées',
       },
       title: 'GPU Cloud',
-      activeNowLabel: 'Configuration actuelle :',
-      deployGuidedTitle: 'Déploiement guidé : {model} sur {provider}',
-      deployGuidedHint:
-        'Le modèle choisi est déjà présélectionné dans les étapes ci-dessous (clé → instance → provisionnement) : inutile de le choisir à nouveau.',
-      activeNowDisabled: 'Inférence désactivée',
       copy: 'Copier',
       copied: 'Copié',
       gpuFilterLabel: 'Modèle GPU',
@@ -2816,11 +2825,7 @@ export const fr: Dict = {
       compatibilityFilter: 'Filtre automatique pour {model} : au moins {vram} Go VRAM, {ram} Go RAM, {disk} Go disque, compute capability {compute} et pilote CUDA {cuda}. Les GPU incompatibles sont masqués ; le choix final dépend du prix.',
       monkeyRefLabel: 'Runner MonkeyOCRv2',
       modelLabel: 'Modèle à servir',
-      modelHint: "Utilisez le nom sous lequel l’endpoint expose le modèle.",
-      checkpointPublishHint: 'Le checkpoint sélectionné est transféré vers le GPU distant. Le modèle de base vient de son entraînement.',
       guidedModelHint: 'Modèle déjà choisi. Configurez seulement le fournisseur et la machine ici.',
-      modelCustom: 'Checkpoint fine-tuné (facultatif)',
-      modelCustomHint: 'Dépôt Hugging Face de votre checkpoint, même architecture. Vide : celui de la recette.',
       modelOwnImage: 'Ce modèle exige l’image {image} : choisissez-le avant de louer, l’instance en héritera.',
       monkeyRefHint: 'Commit exécuté sur le GPU, résolu automatiquement.',
       findOffers: 'Chercher des offres',
@@ -2836,7 +2841,6 @@ export const fr: Dict = {
       rentError: 'Erreur de location : {error}',
 
       tabVast: 'Vast.ai',
-      vastBody: 'Louez un GPU à l’heure et connectez-le à Tabularium. Du site du fournisseur, seule la clé API est nécessaire.',
       apiKeyLabel: 'Clé API Vast.ai',
       apiKeyHint: 'Trouvez votre clé sur vast.ai → Account → API Keys',
       apiKeyPlaceholder: 'Collez votre Clé API',
@@ -2864,21 +2868,16 @@ export const fr: Dict = {
       statusFrozen: 'gelée',
       statusRebooting: 'redémarrage',
       statusNoContact: 'aucun contact',
-      instanceStarting: 'Le fournisseur démarre encore le conteneur : « {action} » apparaît quand l’instance est en cours.',
       connect: 'Connecter le tunnel',
       pause: 'Pause',
       pauseTitle: 'Mettez en pause pour interrompre le coût horaire',
       resume: 'Réactiver',
       noSsh: 'Cette instance n’a pas encore d’hôte/port SSH attribué (elle démarre peut-être encore).',
       connected: 'Données de connexion de l’instance #{id} chargées ci-dessous : cliquez sur « Démarrer ».',
-      provisionTitle: 'Préparer le serveur sur le GPU',
-      provisionRun: 'Préparer et connecter',
       publishCheckpoint: 'Publier le checkpoint',
-      checkpointDetached: 'checkpoint supprimé : enregistrez-le à nouveau depuis l’entraînement',
       checkpointUploading: 'Transfert du checkpoint vers Vast.ai…',
       checkpointUploaded: 'Checkpoint transféré. Démarrage du serveur et du tunnel…',
       checkpointUploadError: 'Échec du transfert du checkpoint : {error}',
-      instanceInUse: 'Utilisée maintenant',
       attachingKey: 'Autorisation de cette instance avec la clé SSH dédiée…',
       provisionStarted: 'Installation lancée : environnement et poids en téléchargement, quelques minutes.',
       provisionError: 'Préparation échouée : {error}',
@@ -2901,18 +2900,15 @@ export const fr: Dict = {
       tunnelClosed: 'fermé',
       inferenceOn: 'connectée',
       provisionFailed: 'Installation interrompue : {error}',
-      refResolved: 'Runner MonkeyOCRv2 épinglé au commit {ref}.',
       refResolveError: 'Réf. du runner non résolue : {error}',
       keySaved: 'Clé enregistrée et chiffrée sur cet ordinateur',
       keySavedHint: 'Inutile de la recoller : elle reste dans le coffre du backend. Collez-en une nouvelle pour la remplacer.',
       forgetKey: 'Oublier la clé',
       keyForgotten: 'Clé supprimée du coffre.',
-      setupTitle: 'Accès Vast.ai',
       setupRun: 'Vérifier le compte et la clé SSH',
       setupRunning: 'Configuration en cours…',
       setupAccountOk: '{email} · {balance} $',
       setupNoCredit: 'Crédit à zéro : rechargez sur vast.ai avant de louer, sinon le fournisseur refuse l’instance.',
-      setupKeyMissing: 'Clé SSH pas encore créée',
       setupKeyReady: 'Clé SSH {fingerprint}',
       setupKeyRegistered: 'Clé SSH enregistrée sur le compte Vast.ai : les nouvelles instances la reçoivent automatiquement.',
       setupKeyAlready: 'Clé SSH déjà présente sur le compte : aucun doublon créé.',
@@ -2936,10 +2932,8 @@ export const fr: Dict = {
       sshCheckOk: 'Acc\u00e8s SSH r\u00e9ussi sur {host}:{port}.',
       sshCheckFailed: 'Acc\u00e8s SSH \u00e9chou\u00e9 sur {host}:{port}.',
 
-      tunnelTitle: 'Tunnel SSH local',
       manualTunnelTitle: 'Connexion SSH manuelle',
       manualTunnelHint: 'Utile uniquement pour un serveur préparé hors de Tabularium. « Préparer et connecter » remplit ces données automatiquement.',
-      tunnelActive: 'Tunnel actif (PID {pid})',
       hostLabel: 'Hôte SSH',
       hostHint: 'Fourni par le fournisseur (ex. ssh5.vast.ai)',
       portLabel: 'Port SSH',
@@ -2951,14 +2945,9 @@ export const fr: Dict = {
       stop: 'Arrêter le tunnel',
       stopping: 'Arrêt…',
       missingHostPort: 'Saisissez à la fois l’hôte et le port SSH.',
-      started: 'Tunnel démarré sur 127.0.0.1:8888 (PID : {pid}).',
       stopped: 'Tunnel terminé.',
       startError: 'Erreur de démarrage du tunnel : {error}',
       stopError: 'Erreur d’arrêt du tunnel : {error}',
-      vastSetupTitle: 'Comment préparer l’instance Vast.ai ?',
-      vastSetupBody:
-        'Louez 1x RTX 4090 ou 3090 (template PyTorch/CUDA), puis via SSH exécutez ce script qui installe et démarre vLLM automatiquement :',
-
       tabRunpod: 'RunPod',
       runpodBody:
         'Saisissez votre Clé API pour voir vos Pods loués, les démarrer, les mettre en pause et utiliser le proxy HTTPS direct — aucun tunnel SSH nécessaire.',

@@ -2,14 +2,13 @@
 pytest>=9.2.0,<10
 # Undefined-name guard (tests/test_static.py): refactors left NameErrors behind.
 pyflakes>=4.1.0,<5
-# Starlette 1.6 usa il fork compatibile httpx2 per TestClient.
+# Starlette 1.6 uses the compatible fork httpx2 for TestClient.
 httpx2>=2.16.0,<3
-# Smoke E2E con browser reale (scripts/e2e_workflow.py).
+# E2E smoke with a real browser (scripts/e2e_workflow.py).
 selenium>=4.52.0,<5
-# A runtime OpenCV non è più opzionale: il motore OCR (dipendenza core) porta
-# `opencv-python`, e `pages.py` espone deskew/perspective solo se `cv2` si
-# importa davvero. Non si installa anche `opencv-python-headless`: i due
-# pacchetti scrivono lo stesso modulo `cv2` e averli entrambi rende
-# indeterministico quale dei due vince. La build GUI non richiede un display
-# per le operazioni che usiamo (soglia, warp, componenti connesse); su Linux
-# richiede le librerie di sistema `libgl1` e `libglib2.0-0` — vedi README e CI.
+# The OpenCV runtime is no longer optional: the OCR engine (core dependency) brings
+# `opencv-python`, and `pages.py` exposes deskew/perspective only when `cv2` really imports.
+# `opencv-python-headless` is not installed as well: the two packages write the same `cv2`
+# module and having both makes it indeterminate which one wins. The GUI build does not require a
+# display for the operations we use (threshold, warp, connected components); on Linux it
+# requires the system libraries `libgl1` and `libglib2.0-0` — see README and CI.

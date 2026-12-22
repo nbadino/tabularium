@@ -1,10 +1,10 @@
 /**
- * Il progetto attivo, uno solo per tutta l'app.
+ * The active project, a single one for the whole app.
  *
- * Sei pagine chiedevano «scegli progetto» e tutte e sei si aprivano vuote:
- * la stessa decisione, ripetuta. Qui la scelta si ricorda e ogni pagina
- * riparte da dove eri. Il selettore resta ovunque — cambiare archivio a
- * metà lavoro deve restare possibile — ma non è più un pedaggio d'ingresso.
+ * Six pages asked "choose a project" and all six opened empty: the same decision, repeated. Here
+ * the choice is remembered and every page starts from where you were. The selector stays
+ * everywhere — switching archive halfway through the work must remain possible — but it is no
+ * longer an entrance toll.
  */
 import { useEffect, useRef, useState } from 'react'
 import { useParams } from 'react-router'
@@ -27,13 +27,13 @@ export function writeActiveProject(id: number | null): void {
     if (id == null) localStorage.removeItem(KEY)
     else localStorage.setItem(KEY, String(id))
   } catch {
-    /* storage non disponibile: si resta senza memoria, non si rompe nulla */
+    /* storage not available: we go without memory, nothing breaks */
   }
 }
 
 /**
- * Quale progetto aprire: quello ricordato se esiste ancora, altrimenti
- * quello con più pagine — il corpus su cui si sta davvero lavorando.
+ * Which project to open: the remembered one when it still exists, otherwise the one with the most
+ * pages — the corpus really being worked on.
  */
 export function pickActive(items: Project[]): number | null {
   const remembered = readActiveProject()
@@ -54,11 +54,10 @@ export function useRouteProjectId(): number | null {
 }
 
 /**
- * Carica l'elenco dei progetti e apre subito quello attivo.
+ * Load the list of projects and open the active one at once.
  *
- * `onPick` riceve la scelta iniziale esattamente come se l'avesse fatta
- * l'utente: gli effetti collaterali della pagina restano scritti in un
- * posto solo, il suo handler di selezione.
+ * `onPick` receives the initial choice exactly as if the user had made it: the page's side
+ * effects stay written in one place, its selection handler.
  */
 export function useProjects(
   onPick: (pid: number) => void,

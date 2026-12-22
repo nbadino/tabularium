@@ -156,7 +156,7 @@ def test_a_local_only_recipe_is_not_in_the_rented_gpu_list():
 def test_a_rented_gpu_setup_is_refused_instead_of_failing_on_the_instance():
     from app.services import cloud_manager
 
-    with pytest.raises(ValueError, match="solo su questa macchina"):
+    with pytest.raises(ValueError, match="only on this machine"):
         cloud_manager.build_provision_recipe(ADAPTER)
 
 
