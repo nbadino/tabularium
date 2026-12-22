@@ -7,7 +7,7 @@ through the sheet (merge/split, row/column), not through boundaries on the pixel
 
 It stays in service for two uses that still rest on it — the OCR prefill's promotion to `Table`
 (`services/prefill.py`) and the Studio's "Detect grid" button / re-detection on resize
-(`api/blocks.py`, `AnnotationPage.tsx`) — and it is on a decided way out. Do not build on this
+(`api/blocks.py`, `useTableGrids.ts`) — and it is on a decided way out. Do not build on this
 module: it is a proposal, never truth, and it is not the model-agnostic path.
 
 --- historical note (still technically valid) ---
