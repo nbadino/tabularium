@@ -1006,6 +1006,13 @@ def export_run(run_id: int, scope: str, collection: int | str | None = None) -> 
                 if value.get("id") in continuation:
                     value["continuation"] = continuation[value["id"]]
                 blocks.append(value)
+        if scope == "reviewed":
+            grids = runstore.table_grids(
+                [int(b["id"]) for b in blocks if b.get("label") == run_documents.TABLE]
+            )
+            for block in blocks:
+                if block.get("id") in grids:
+                    block["grid"] = grids[block["id"]]
         pages.append(
             {
                 "page_id": item["page_id"],

@@ -494,15 +494,18 @@ export function TableWorkspacePanel({
   // its button), and closing the window with edits still in flight asks for confirmation.
   const dirty = () =>
     !!gridRef.current && univerGridSignature(gridRef.current) !== savedRef.current
+  const sheetRef = useRef(sheetController)
+  sheetRef.current = sheetController
   const flushLatest = useRef(async () => {})
   flushLatest.current = async () => {
+    await sheetController?.commit()
     await saveQueue.current.catch(() => {})
     while (dirty()) await doSave(gridRef.current!)
   }
   useEffect(() => {
     if (flushRef) flushRef.current = () => flushLatest.current()
     const onBeforeUnload = (e: BeforeUnloadEvent) => {
-      if (dirty()) e.preventDefault()
+      if (dirty() || sheetRef.current?.isEditing()) e.preventDefault()
     }
     window.addEventListener('beforeunload', onBeforeUnload)
     return () => {

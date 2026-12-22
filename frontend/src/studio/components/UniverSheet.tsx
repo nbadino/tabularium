@@ -248,6 +248,8 @@ export interface UniverController {
   select: (row: number, column: number) => boolean
   /** True while a cell is being typed in: shortcuts must not act on its old text. */
   isEditing: () => boolean
+  /** Takes the value being typed into the grid, before it is saved or closed. */
+  commit: () => Promise<void>
 }
 
 /**
@@ -778,7 +780,10 @@ export default function UniverSheet({ grid, onGridChange, onColumnOp, onTrackOp,
           return true
         }
         const isEditing = () => Boolean(api.getActiveWorkbook()?.isCellEditing())
-        controllerChangeRef.current?.({ applyGrid, select, isEditing })
+        const commit = async () => {
+          if (isEditing()) await api.getActiveWorkbook()?.endEditingAsync(true)
+        }
+        controllerChangeRef.current?.({ applyGrid, select, isEditing, commit })
 
         const verify = (verified: boolean) => {
           const next = setVerified(gridRef.current, selection(), verified)

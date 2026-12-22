@@ -458,7 +458,7 @@ export const en: Dict = {
       body: '{pages} of the selected pages already hold {drafts} unchecked drafts.',
       approvedBody: 'Among the selected pages, {pages} are already approved ({blocks} verified or manual blocks).',
       humanBody: '{pages} of the selected pages hold {blocks} verified or hand-drawn blocks.',
-      warning: 'Replacing deletes them, including corrections made without ticking “Checked”. Checked or hand-drawn blocks are never touched.',
+      warning: 'Replacing deletes them. Drafts you corrected, verified blocks and hand-drawn blocks are never touched.',
       replaceAllWarning: '“Replace all” deletes every existing block and table, including verified annotations, and sends approved pages back to review.',
       mergeHint: '“Add” keeps the drafts and puts the new ones beside them: useful to compare two engines.',
       replace: 'Replace drafts',
@@ -2369,6 +2369,7 @@ export const en: Dict = {
     stopNote:
       'The checkpoint remains partial. Press again within a few seconds to confirm.',
     cleanupRemote: 'Clean up remote training run',
+    cleanupOnlyCopy: 'There is no copy of the weights on this computer: the remote folder may be the only one. Cleaning up deletes it and cannot be undone.',
     confirmCleanupRemote: 'Confirm remote cleanup',
     cleanupRemoteNote: 'Removes the remote training run directory. The local checkpoint stays intact. Press again to confirm.',
     envNote: {
@@ -3104,6 +3105,7 @@ export const en: Dict = {
       fieldTrustRemoteCode: 'Requires --trust-remote-code',
       customBadge: 'custom',
       removeCustom: 'Remove definition',
+      removeCustomConfirm: 'Remove “{name}”? Its downloaded weights are deleted from this computer too.',
     },
   },
 

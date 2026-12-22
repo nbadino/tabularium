@@ -1240,8 +1240,12 @@ def stop_run(project_id: int) -> dict:
     return _status(project_id)
 
 
-def cleanup_remote_run(project_id: int, run_id: str) -> dict:
-    """Delete a remote run only on the user's explicit request."""
+def cleanup_remote_run(project_id: int, run_id: str, *, discard_unrecovered: bool = False) -> dict:
+    """Delete a remote run only on the user's explicit request.
+
+    Without a local checkpoint the remote folder may hold the only weights: the caller
+    has to say it wants them gone.
+    """
     run_id = str(run_id or "").strip()
     root = runs_dir(project_id).resolve()
     run_dir = (root / run_id).resolve()
@@ -1253,6 +1257,8 @@ def cleanup_remote_run(project_id: int, run_id: str) -> dict:
 
     if checkpoint_prepare.is_running(project_id, run_id):
         raise ValueError("checkpoint preparation in progress: wait before the remote cleanup")
+    if not discard_unrecovered and checkpoint_info(run_dir) is None:
+        raise ValueError("no checkpoint on this machine: the remote folder may hold the only weights")
     rows = jobstore.of_project(project_id, "training")
     job = None
     for candidate in rows:

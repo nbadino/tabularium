@@ -118,7 +118,10 @@ def training_cleanup(
     """Remove a remote run's directory after an explicit confirmation."""
     _require_project(project_id)
     try:
-        result = trainer.cleanup_remote_run(project_id, str(payload.get("run_id") or ""))
+        result = trainer.cleanup_remote_run(
+            project_id, str(payload.get("run_id") or ""),
+            discard_unrecovered=payload.get("discard_unrecovered") is True,
+        )
     except (FileNotFoundError, ValueError) as exc:
         raise HTTPException(status_code=400, detail=str(exc)) from exc
     with connect() as conn:

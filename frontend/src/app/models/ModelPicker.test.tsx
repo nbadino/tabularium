@@ -80,3 +80,23 @@ describe('ModelPicker', () => {
     expect(screen.getByText('Remote Model')).toBeInTheDocument()
   })
 })
+
+it('removing a custom model asks before deleting its weights', async () => {
+  const ask = vi.spyOn(window, 'confirm').mockReturnValue(false)
+  const fetch = vi.spyOn(globalThis, 'fetch')
+  render(
+    <ModelPicker
+      models={[{ ...base, adapter_id: 'custom-mine' }]}
+      loading={false}
+      selectedId={null}
+      onSelect={vi.fn()}
+      onChanged={vi.fn(async () => {})}
+    />,
+  )
+  fireEvent.click(screen.getByText(/Remove definition|Rimuovi definizione|Supprimer la définition/))
+  await Promise.resolve()
+  expect(ask).toHaveBeenCalled()
+  expect(fetch).not.toHaveBeenCalled()
+  ask.mockRestore()
+  fetch.mockRestore()
+})

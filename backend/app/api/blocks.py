@@ -180,6 +180,8 @@ def update_block(
         updates["confirmed"] = 1 if updates["confirmed"] else 0
     with annotationstore.writing() as writer:
         block = _get_block_or_404(writer, block_id)
+        if any(block[key] != updates[key] for key in ("content", "label", "points") if key in updates):
+            writer.mark_edited(block_id)
         writer.update_fields(block_id, updates)
         _advance_revision(writer, block["page_id"], expected_revision)
         auditsvc.record(writer.conn, user, "block.updated", resource_type="block", resource_id=block_id)
@@ -394,6 +396,9 @@ def block_table_put(
 
     with annotationstore.writing() as writer:
         block = _get_block_or_404(writer, block_id)
+        stored = writer.table(block_id)
+        if _cells(json.loads(stored["grid_json"]) if stored else {}) != _cells(grid):
+            writer.mark_edited(block_id)
         writer.upsert_table(block_id, grid)
         _advance_revision(writer, block["page_id"], expected_revision)
         revision = writer.revision(block["page_id"])
@@ -405,6 +410,15 @@ def block_table_put(
         otsl=otsl_str,
         annotation_revision=int(revision),
     )
+
+
+def _cells(grid: dict) -> set[tuple[int, int, str]]:
+    """What a grid says: opening and saving it unchanged is not an edit."""
+    return {
+        (cell.get("r"), cell.get("c"), str(cell.get("text", "")))
+        for cell in grid.get("cells", [])
+        if str(cell.get("text", ""))
+    }
 
 
 def _block_bbox(block) -> tuple[int, int, int, int]:

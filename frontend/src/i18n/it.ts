@@ -456,7 +456,7 @@ export const it = {
       body: 'Su {pages} delle pagine scelte ci sono già {drafts} bozze non verificate.',
       approvedBody: 'Tra le pagine scelte ci sono {pages} pagine già approvate ({blocks} blocchi verificati o manuali).',
       humanBody: 'Su {pages} delle pagine scelte ci sono {blocks} blocchi verificati o disegnati a mano.',
-      warning: 'Sostituirle le cancella, comprese le correzioni fatte senza spuntare «Verificato». I blocchi verificati o disegnati a mano non si toccano.',
+      warning: 'Sostituirle le cancella. Le bozze che hai corretto, i blocchi verificati e quelli disegnati a mano non si toccano.',
       replaceAllWarning: '«Sostituisci tutto» cancella ogni blocco e tabella esistente, comprese le annotazioni verificate, e riporta in revisione le pagine approvate.',
       mergeHint: '«Aggiungi» lascia le bozze dove sono e mette accanto le nuove: utile per confrontare due motori.',
       replace: 'Sostituisci le bozze',
@@ -2368,6 +2368,7 @@ export const it = {
     stopNote:
       'Il checkpoint resta parziale. Premi di nuovo entro pochi secondi per confermare.',
     cleanupRemote: 'Pulisci l’addestramento remoto',
+    cleanupOnlyCopy: 'Su questo computer non c’è una copia dei pesi: la cartella remota può essere l’unica. La pulizia la cancella e non si può annullare.',
     confirmCleanupRemote: 'Conferma pulizia remota',
     cleanupRemoteNote: 'Rimuove la directory remota dell’addestramento. Il checkpoint locale resta intatto. Premi di nuovo per confermare.',
     envNote: {
@@ -3104,6 +3105,7 @@ export const it = {
       fieldTrustRemoteCode: 'Richiede --trust-remote-code',
       customBadge: 'personalizzato',
       removeCustom: 'Rimuovi definizione',
+      removeCustomConfirm: 'Rimuovere «{name}»? Vengono cancellati anche i pesi scaricati di questo modello da questo computer.',
     },
   },
 

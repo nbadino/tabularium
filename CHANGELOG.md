@@ -6,6 +6,15 @@ Notable changes to Tabularium. The format follows
 
 ## [Unreleased]
 
+### Fixed
+- Undo after deleting a block in the Studio restores it, table grid included.
+- "Replace drafts" keeps drafts you corrected, even if not ticked Verified (schema 29).
+- The "complete data" JSON export includes tables; the raw CSV, Markdown and text do too.
+- Removing a custom model asks before deleting its weights.
+- Text typed just before closing the tab, or still in an open table cell, is no longer lost.
+- Building a dataset from a selection with no samples leaves the existing one untouched.
+- Remote cleanup of a run with no local weights needs an explicit confirmation.
+
 ### Added
 - **A home that says what to do next.** Projects opens on the page you last had in the Studio (or
   the project worked on most recently) with its scan, then lists every project with a cover, its

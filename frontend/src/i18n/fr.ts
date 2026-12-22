@@ -458,7 +458,7 @@ export const fr: Dict = {
       body: '{pages} des pages choisies contiennent déjà {drafts} brouillons non vérifiés.',
       approvedBody: 'Parmi les pages choisies, {pages} sont déjà approuvées ({blocks} blocs vérifiés ou manuels).',
       humanBody: '{pages} des pages choisies contiennent {blocks} blocs vérifiés ou dessinés à la main.',
-      warning: 'Les remplacer les supprime, y compris les corrections faites sans cocher « Vérifié ». Les blocs vérifiés ou dessinés à la main ne sont jamais touchés.',
+      warning: 'Les remplacer les supprime. Les brouillons corrigés, les blocs vérifiés et ceux dessinés à la main ne sont jamais touchés.',
       replaceAllWarning: '« Tout remplacer » supprime chaque bloc et tableau existant, y compris les annotations vérifiées, et renvoie les pages approuvées en révision.',
       mergeHint: '« Ajouter » garde les brouillons et place les nouveaux à côté : utile pour comparer deux moteurs.',
       replace: 'Remplacer les brouillons',
@@ -2369,6 +2369,7 @@ export const fr: Dict = {
     stopNote:
       'Le checkpoint reste partiel. Appuyez à nouveau dans les secondes qui suivent pour confirmer.',
     cleanupRemote: 'Nettoyer l’entraînement distant',
+    cleanupOnlyCopy: 'Aucune copie des poids n’existe sur cet ordinateur : le dossier distant est peut-être la seule. Le nettoyage le supprime, sans retour possible.',
     confirmCleanupRemote: 'Confirmer le nettoyage distant',
     cleanupRemoteNote: 'Supprime le dossier distant de l’entraînement. Le checkpoint local reste intact. Appuyez à nouveau pour confirmer.',
     envNote: {
@@ -3105,6 +3106,7 @@ export const fr: Dict = {
       fieldTrustRemoteCode: 'Nécessite --trust-remote-code',
       customBadge: 'personnalisé',
       removeCustom: 'Supprimer la définition',
+      removeCustomConfirm: 'Supprimer « {name} » ? Les poids téléchargés de ce modèle sont aussi effacés de cet ordinateur.',
     },
   },
 
