@@ -16,15 +16,17 @@ import { IconExternal } from './icons'
 import { LogoMark } from './Logo'
 
 // The project is the container of the work (docs/UX_SIMPLIFICATION.md): the
-// main navigation only chooses between projects and the instance's models.
+// main navigation chooses between projects and the instance's models, and
+// presents the tool itself.
 const NAV = [
   { to: '/progetti', labelKey: 'nav.projects' },
   { to: '/modelli', labelKey: 'nav.models' },
+  { to: '/about', labelKey: 'nav.about' },
 ]
 
 /**
  * Who is signed in and the instance's commands in a single menu: Users and Settings (for the
- * admin), language, sign-out. They are rarely needed and were all in the header. The only thing
+ * admin), help, sign-out. They are rarely needed and were all in the header. The only thing
  * left outside is the "backend unreachable" alarm, which cannot wait for a click.
  */
 function AccountMenu() {
@@ -92,10 +94,6 @@ function AccountMenu() {
           <span>{t('nav.help')}</span>
           <IconExternal size={11} className="ml-auto text-[color:var(--color-ink-3)]" />
         </a>
-        <NavLink to="/about" className="menu-item">
-          {t('nav.about')}
-        </NavLink>
-        <LocaleSwitch />
         {user && (
           <>
             <hr className="menu-sep" />
@@ -252,6 +250,7 @@ export default function Layout() {
           <div className="ml-auto flex min-w-0 max-w-full flex-wrap items-center gap-2">
             <ActiveRunsIndicator />
             <CommandPalette />
+            <LocaleSwitch />
             <AccountMenu />
           </div>
         </div>

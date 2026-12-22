@@ -1,6 +1,6 @@
 // @vitest-environment jsdom
 import { afterEach, describe, expect, it, vi } from 'vitest'
-import { cleanup, render, screen, within } from '@testing-library/react'
+import { cleanup, fireEvent, render, screen, within } from '@testing-library/react'
 import '@testing-library/jest-dom/vitest'
 import { MemoryRouter, Route, Routes, useLocation } from 'react-router'
 import Layout from './Layout'
@@ -45,9 +45,15 @@ describe('Layout', () => {
     expect(screen.getByRole('link', { name: 'Aiuto' })).toHaveAttribute('href', 'https://nbadino.github.io/tabularium/')
   })
 
-  it('the user menu leads to the About page', () => {
+  it('the language changes from the header, without opening a menu', () => {
     renderAt('/progetti')
-    expect(screen.getByRole('link', { name: 'Informazioni' })).toHaveAttribute('href', '/about')
+    const group = screen.getByRole('group', { name: 'Lingua' })
+    expect(group.closest('.menu, [role="menu"], details')).toBeNull()
+    expect(within(group).getByRole('button', { name: 'Italiano' })).toHaveAttribute('aria-pressed', 'true')
+    fireEvent.click(within(group).getByRole('button', { name: 'Français' }))
+    expect(screen.getByRole('link', { name: 'Projets' })).toBeInTheDocument()
+    fireEvent.click(screen.getByRole('button', { name: 'Italiano' }))
+    expect(screen.getByRole('link', { name: 'Progetti' })).toBeInTheDocument()
   })
 
   it('names the app Tabularium', () => {
@@ -56,11 +62,12 @@ describe('Layout', () => {
     expect(screen.queryByText('Lab')).not.toBeInTheDocument()
   })
 
-  it('the main navigation is Progetti and Modelli', () => {
+  it('the main navigation is Progetti, Modelli and Informazioni', () => {
     renderAt('/progetti')
     const nav = screen.getByRole('navigation', { name: 'Sezioni' })
     expect(within(nav).getByRole('link', { name: 'Progetti' })).toHaveAttribute('href', '/progetti')
     expect(within(nav).getByRole('link', { name: 'Modelli' })).toHaveAttribute('href', '/modelli')
+    expect(within(nav).getByRole('link', { name: 'Informazioni' })).toHaveAttribute('href', '/about')
     for (const old of ['Archivio', 'Riconosci', 'Annotazione', 'Fine-tuning']) {
       expect(within(nav).queryByRole('link', { name: old })).not.toBeInTheDocument()
     }

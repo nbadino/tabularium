@@ -47,7 +47,7 @@ describe('CommandPalette', () => {
     expect(screen.getByTestId('where')).toHaveTextContent('/impostazioni')
   })
 
-  it('language and logout stay in the user menu', () => {
+  it('language and logout are not commands', () => {
     setup()
     fireEvent.keyDown(document, { key: 'k', ctrlKey: true })
     const input = screen.getByRole('combobox')

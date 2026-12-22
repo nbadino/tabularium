@@ -26,6 +26,10 @@ Notable changes to Tabularium. The format follows
   verification and Studio link of every row. `GET /api/projects/{id}/table-series`. New
   dependencies: `openpyxl` and `pyarrow` (about 60 MB to download).
 
+### Changed
+- **About** sits next to Projects and Models in the header, and the language (IT · EN · FR) changes
+  there with one click instead of from the account menu.
+
 ## [0.9.0] - 2026-12-22
 
 ### Before upgrading
