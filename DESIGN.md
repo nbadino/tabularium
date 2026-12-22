@@ -40,7 +40,7 @@ with yellowed scans.
 | Tertiary ink | `--color-ink-3` | `#736d69` |
 | Light table (ground under a scan) | `--color-table` | `#e4e0da` |
 
-No decorative gradients. Rules are 1px: the page is a printed sheet, not a surface with objects
+No decorative gradients (one declared exception: the About page, below). Rules are 1px: the page is a printed sheet, not a surface with objects
 on top. The light table carries a faint checker pattern, drawn in CSS.
 
 **Measured corners, square data.** Controls and containers are rounded on one scale
@@ -112,7 +112,7 @@ Tabular figures are global (`font-variant-numeric: tabular-nums`): columns of nu
 
 | Role | Size | Weight |
 |---|---|---|
-| Home title (`.home-title`), the only display size | 28–44px, `tracking -0.035em` | 600 |
+| Home title (`.home-title`), the only display size outside the About page | 28–44px, `tracking -0.035em` | 600 |
 | Project title | 26px, `tracking -0.035em` | 700 |
 | Page title (`PageHeader`) | 24px, `tracking -0.03em` | 700 |
 | Section heading (`.mod-tab`) | 14px | 600 |
@@ -155,7 +155,7 @@ A persistent header, not a sidebar (`app/Layout.tsx`):
 
 1. **One row**: the mark and name, the global sections (**Projects** and **Models**, nothing else),
    active runs, search (⌘K / Ctrl+K) and the account menu, which holds users and settings, help,
-   language and sign-out.
+   About, language and sign-out.
 2. **Project bar**, inside a project: the project selector and **Pages / Recognition /
    Fine-tuning**.
 3. **Fine-tuning steps**, inside that section: **Prepare the data → Train → Evaluate quality**.
@@ -239,6 +239,20 @@ unblocks it.
 The Projects list is where people come back to work: search and *New project* are at the top.
 Creation lives in a dialog, also reachable at `?nuovo=1`. Deleting is a rare action in the
 project's menu, with its confirmation.
+
+## The About page
+
+`/about` (`pages/about/`) is the one page that presents instead of working. It keeps the tokens, the
+fonts and the ink mark, and declares its exceptions, all scoped to `.about` in `about.css`:
+
+- **Size**: body 16px, section titles 30–46px, the name 40–64px.
+- **Light**: the mark, the lit step of the plan and the scan sit on a light table that is switched
+  on, a soft warm gradient. No other page has one.
+- **Motion**: the mark enters once in 2.7s (lines of text, then cells, then the merges that make the
+  T) and replays on click; the light behind it breathes slowly. The plan lights its steps in one
+  pass and stops. All of it is off under `prefers-reduced-motion`.
+
+The plan has the proportions of the mark. Text names the operation; no slogans.
 
 ## Icons
 

@@ -30,6 +30,7 @@ tabularium/
       services/             # one module per concern; the main ones:
         model_adapters.py   #   per-model prompts, parsers, capabilities (behaviour)
         model_labels.py     #   native → canonical label bridge
+        model_support.py    #   where each model runs, for the docs tables and the About page
         model_registry.py   #   catalog, downloads, local runnability (cloud templates
                             #   and serve recipes are derived from app/models/)
         serve_recipes.py / serve_manager.py / local_runtime.py / mlx_runtime.py / paddle_runtime.py
@@ -50,7 +51,7 @@ tabularium/
         cloud/              # remote destinations: CloudSetup picks one panel per provider; vast/ has
                             # one hook and one view per step (account, GPU, server, connection)
       pages/                # one per route (Recognize, Results, Projects, Annotation, Dataset,
-                            # Training, Evaluation, Benchmark, Models, Playground, Settings, Users…);
+                            # Training, Evaluation, Benchmark, Models, Playground, Settings, Users, About…);
                             # the header links only Projects and Models (DESIGN.md § Navigation)
       studio/               # what AnnotationPage puts together: one hook per responsibility
                             # (useOpenPage, useStudioNavigation, usePageBlocks, useDraftActions,

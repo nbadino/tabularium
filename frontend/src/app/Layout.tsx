@@ -92,6 +92,9 @@ function AccountMenu() {
           <span>{t('nav.help')}</span>
           <IconExternal size={11} className="ml-auto text-[color:var(--color-ink-3)]" />
         </a>
+        <NavLink to="/about" className="menu-item">
+          {t('nav.about')}
+        </NavLink>
         <LocaleSwitch />
         {user && (
           <>

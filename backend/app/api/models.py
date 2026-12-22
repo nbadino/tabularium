@@ -13,7 +13,7 @@ from fastapi.responses import StreamingResponse
 
 from ..services import auth as authsvc
 from ..services import custom_models as custom_models_svc
-from ..services import hardware, inference, model_registry, serve_manager, huggingface_auth
+from ..services import hardware, inference, model_registry, model_support, serve_manager, huggingface_auth
 from ..services.model_adapters import get_adapter
 
 router = APIRouter(tags=["models"], dependencies=[Depends(authsvc.get_current_user)])
@@ -26,6 +26,12 @@ def _admin(user: dict = Depends(authsvc.get_current_user)) -> dict:
 @router.get("/api/models")
 def list_models() -> dict:
     return {"items": model_registry.list_models()}
+
+
+@router.get("/api/models/support")
+def list_model_support() -> dict:
+    """Where each built-in model runs and whether it can be fine-tuned (the About page)."""
+    return {"items": model_support.support_rows()}
 
 
 @router.post("/api/models/custom")
