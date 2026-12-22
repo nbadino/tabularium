@@ -20,7 +20,7 @@ import ModelSettingsSection from './settings/ModelSettingsSection'
 import { apiGet, apiPut } from '../lib/api'
 import type { SystemInfo } from '../lib/types'
 import { syncInferenceFromBackend, useInference } from '../app/inference'
-import { CloudControlModal } from '../app/CloudControlModal'
+import { CloudSetup } from '../app/cloud/CloudSetup'
 import { IconPlayground } from '../app/icons'
 import { LlamaIndexSetup } from '../app/models/LlamaIndexSetup'
 import { ModelPicker } from '../app/models/ModelPicker'
@@ -335,17 +335,13 @@ export default function ModelsHubPage() {
                 }}
               />
             ) : (
-              <CloudControlModal
+              <CloudSetup
                 key={`${dest}:${model.adapter_id}`}
-                open
-                inline
-                onlyProvider={dest}
-                focusProvider={dest}
-                focusAdapterId={model.adapter_id}
-                focusModelLabel={model.display_name}
-                onClose={() => {
-                  // Inline, "closing" means "configuration saved": we stay on the step and say
-                  // so.
+                provider={dest}
+                adapterId={model.adapter_id}
+                modelLabel={model.display_name}
+                onSaved={() => {
+                  // We stay on the step and say so.
                   void syncInferenceFromBackend().catch(() => {})
                   setRemoteDone(true)
                 }}

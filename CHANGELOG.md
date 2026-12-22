@@ -84,6 +84,10 @@ Notable changes to Tabularium. The format follows
 - Uploaded files are copied to disk in 1 MB chunks instead of being read whole into memory.
 
 ### Fixed
+- **Configuring one cloud provider no longer touches another.** With a Vast.ai tunnel open, opening
+  the Modal, RunPod or manual step could make the Vast.ai server the active configuration again.
+  Only the chosen provider is now queried.
+- **A manual endpoint that cannot be saved says why.** The error was recorded but never shown.
 - **Importing a second reading** no longer refuses a page whose second recognizer read text
   where the first reading has a merged cell, or one column more: the second reading gets that
   cell (the merge is split, the table widened) and the page gets its comparison.
