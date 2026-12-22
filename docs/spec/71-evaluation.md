@@ -137,7 +137,7 @@ then `missing`, then `structure`. A table cell is coloured by its kind (`cellBan
 and `missing` red, `text` amber or red by its distance, `convention` grey; *Next cell* and the
 table editor's painted cells cover `digits`, `text` and `missing` only, in that order.
 
-**Settling a block in the Studio** (`studio/consensus.ts`, `AnnotationPage.tsx`; each choice is a
+**Settling a block in the Studio** (`studio/consensus.ts`, `useConsensusReview.ts`; each choice is a
 shared decision, below). The user's
 blocks and unverified drafts that read a cluster's area are found with the same thresholds as
 the matching (IoU ≥ 0.5, or ≥ 70 % of the user's block inside the cluster; a block that merely
