@@ -45,6 +45,11 @@ describe('Layout', () => {
     expect(screen.getByRole('link', { name: 'Aiuto' })).toHaveAttribute('href', 'https://nbadino.github.io/tabularium/')
   })
 
+  it('the user menu leads to the About page', () => {
+    renderAt('/progetti')
+    expect(screen.getByRole('link', { name: 'Informazioni' })).toHaveAttribute('href', '/about')
+  })
+
   it('names the app Tabularium', () => {
     renderAt('/')
     expect(screen.getByText('Tabularium')).toBeInTheDocument()

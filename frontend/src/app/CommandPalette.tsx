@@ -40,6 +40,7 @@ const SECTIONS = [
   { to: '/modelli', key: 'nav.models' },
   { to: '/playground', key: 'nav.playground' },
   { to: '/impostazioni', key: 'nav.settings' },
+  { to: '/about', key: 'nav.about' },
 ] as const
 
 const PROJECT_SCOPED_PATHS = new Set<string>([

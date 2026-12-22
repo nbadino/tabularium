@@ -7,6 +7,11 @@ Notable changes to Tabularium. The format follows
 ## [Unreleased]
 
 ### Added
+- **An About page** (`/about`, in the account menu and the command palette): the project, a plan of
+  the workflow drawn as the logo, a printed table with its transcription whose sums are recomputed
+  as you edit it, the structure of the app and the models per hardware. In English, Italian and
+  French. `GET /api/models/support` returns the model rows, from the same derivation as the tables
+  in the README and the docs (`services/model_support.py`).
 - **OCRia-nano-1.5 (LlamaIndex, `llamaindex/OCRia-nano`)** joins the catalogue (experimental): an
   80 MB OCR pipeline (detection, recognition, layout, tables) that runs on the CPU alone. The
   Indra gateway serves it through LiteParse with a reader of its own

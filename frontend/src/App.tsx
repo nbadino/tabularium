@@ -22,6 +22,7 @@ const EvaluationPage = lazy(() => import('./pages/EvaluationPage'))
 const BenchmarkPage = lazy(() => import('./pages/BenchmarkPage'))
 const PlaygroundPage = lazy(() => import('./pages/PlaygroundPage'))
 const SettingsPage = lazy(() => import('./pages/settings/SettingsPage'))
+const AboutPage = lazy(() => import('./pages/about/AboutPage'))
 const UsersPage = lazy(() => import('./pages/UsersPage'))
 import { Loading } from './app/ui'
 import { useI18n } from './i18n'
@@ -154,6 +155,7 @@ export default function App() {
                 <Route path="modelli" element={<ModelsHubPage />} />
                 <Route path="playground" element={<PlaygroundPage />} />
                 <Route path="impostazioni" element={<SettingsPage />} />
+                <Route path="about" element={<AboutPage />} />
                 <Route
                   path="utenti"
                   element={
