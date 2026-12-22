@@ -385,7 +385,7 @@ def _recognize_patiently(project_id: int, page_id: int, client, cancel: threadin
     return blocks, failure
 
 
-def _error_signature(error: str) -> str:
+def error_signature(error: str) -> str:
     """Two errors are the same when they differ only in numbers (request ids, times)."""
     return re.sub(r"\d+", "#", error.strip().lower())[:160]
 
@@ -451,7 +451,7 @@ def _run_model(
                 runstore.mark_output(output["id"], "cancelled", ended_at=_now())
             else:
                 runstore.mark_output(output["id"], "failed", error=failure, ended_at=_now())
-                signature = _error_signature(failure)
+                signature = error_signature(failure)
                 with lock:
                     state["streak"] = state["streak"] + 1 if signature == state["last_error"] else 1
                     state["last_error"] = signature

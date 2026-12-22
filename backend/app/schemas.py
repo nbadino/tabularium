@@ -185,7 +185,8 @@ class ProjectList(BaseModel):
 
 
 class ProjectMemberIn(BaseModel):
-    user_id: int = Field(ge=1)
+    # The path already names the user; when repeated here it must agree.
+    user_id: int | None = Field(default=None, ge=1)
     role: Literal["editor", "viewer"] = "editor"
 
 

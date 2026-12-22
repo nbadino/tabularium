@@ -238,3 +238,33 @@ def test_auto_prepare_skips_a_blocked_plan(monkeypatch):
     )
     trainer._auto_prepare(8809, "run_1")  # noqa: SLF001
     assert called == []
+
+
+def test_a_job_ending_while_its_status_is_read_is_not_reported_as_interrupted(monkeypatch):
+    run_dir = _run(8805, executor="local")
+    run_id = "run_1700000000000"
+
+    class _Thread:
+        alive = True
+
+        def is_alive(self) -> bool:
+            return self.alive
+
+    thread = _Thread()
+    monkeypatch.setitem(checkpoint_prepare._THREADS, (8805, run_id), thread)
+    load = checkpoint_prepare._load
+    run_path, meta = load(8805, run_id)
+    checkpoint_prepare._save(run_path, meta, {"state": "running"})
+
+    def load_then_finish(project_id, wanted):
+        stale = load(project_id, wanted)
+        if thread.alive:  # the job ends right after the file was read
+            path, fresh = load(project_id, wanted)
+            checkpoint_prepare._save(path, fresh, {"state": "finished"})
+            thread.alive = False
+        return stale
+
+    monkeypatch.setattr(checkpoint_prepare, "_load", load_then_finish)
+    checkpoint_prepare._job_status(8805, run_id)
+    assert json.loads((run_dir / "run.json").read_text(encoding="utf-8"))["prepare_job"]["state"] == "finished"
+    assert checkpoint_prepare._job_status(8805, run_id)["job"]["state"] == "finished"

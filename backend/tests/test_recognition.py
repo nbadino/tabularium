@@ -798,3 +798,46 @@ def test_effective_page_workers_caps_16gb_local_mac_and_allows_full_batch_on_24g
     assert recognition._effective_page_workers({"provider": "vast"}, client) == 8
 
 
+@pytest.mark.parametrize("workers", [1, 2])
+def test_a_run_stops_when_every_page_fails_the_same_way(tmp_path, monkeypatch, workers):
+    """A dead endpoint must not cost the whole document; a retry sends the pages left again."""
+    from app.services import recognition
+
+    archive = tmp_path / "archive"
+    archive.mkdir()
+    for index in range(8):
+        Image.new("RGB", (20, 30), (255, 255, 255 - index)).save(archive / f"p{index}.png")
+    calls: list[int] = []
+
+    def failing(run, item, opts, client, engine, cancel):
+        calls.append(item["page_id"])
+        return [], None, f"connection refused (request {len(calls)})"
+
+    monkeypatch.setattr(recognition.ocrmod, "OcrEngine", FakeOcr)
+    monkeypatch.setattr(recognition, "STOP_AFTER_SAME_ERRORS", 3)
+    monkeypatch.setattr(recognition, "_effective_page_workers", lambda run, client: workers)
+    monkeypatch.setattr(recognition, "_recover_local_server", lambda run, cancel: False)
+    monkeypatch.setattr(recognition, "_recognize_page", failing)
+    with TestClient(app) as client:
+        project_id = client.post("/api/projects", json={"name": "Stop", "archive_dir": str(archive)}).json()["id"]
+        client.post(f"/api/projects/{project_id}/scan")
+        page_ids = [p["id"] for p in client.get(f"/api/projects/{project_id}/pages").json()["items"]]
+        body = _wait_run(client, project_id, _ocr_run(client, project_id, page_ids))
+
+    assert body["state"] == "finished_with_errors"
+    assert body["failed_pages"] == 8
+    # A page already in flight when the limit is reached still ends.
+    assert 3 <= len(calls) <= 3 + workers - 1
+    assert "3" in body["items"][-1]["error"] and "connection refused" in body["items"][-1]["error"]
+
+
+def test_only_the_same_error_in_a_row_stops_a_run(monkeypatch):
+    from app.services import recognition
+
+    monkeypatch.setattr(recognition, "STOP_AFTER_SAME_ERRORS", 2)
+    stop = recognition._SameErrorStop()
+    for failure in ("bad page", None, "bad page", "other", "429 too many requests", "429 too many requests"):
+        stop.note(failure)
+    assert stop.message is None
+    stop.note("other")
+    assert stop.message is not None

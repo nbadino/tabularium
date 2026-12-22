@@ -494,6 +494,7 @@ def _worker(run_id: int, cancel: threading.Event) -> None:
         )
         if as_document:
             _recognize_as_document(run_id, run, items, opts, client, cancel)
+        same_error = _SameErrorStop()
         page_workers = 1 if as_document else min(_effective_page_workers(run, client), max(1, len(items)))
         if page_workers > 1 and not as_document:
             sem = threading.BoundedSemaphore(page_workers)
@@ -509,6 +510,7 @@ def _worker(run_id: int, cancel: threading.Event) -> None:
                         if recovered and not cancel.is_set():
                             _mark_item(it["id"], "running", error=None)
                             blocks, summary, failure = _recognize_page(run, it, opts, page_client, engine, cancel)
+                    same_error.note(failure)
                     _finish_item(run_id, it, blocks, summary, failure, cancel)
                 finally:
                     sem.release()
@@ -527,6 +529,10 @@ def _worker(run_id: int, cancel: threading.Event) -> None:
                         sem.release()
                     _mark_item(item["id"], "cancelled", ended_at=_now())
                     _refresh_counts(run_id)
+                    continue
+                if same_error.message:
+                    sem.release()
+                    _finish_item(run_id, item, [], None, same_error.message, cancel)
                     continue
                 _mark_item(item["id"], "running", started_at=_now(), error=None)
                 item_client = copy.copy(client) if client is not None else None
@@ -550,6 +556,9 @@ def _worker(run_id: int, cancel: threading.Event) -> None:
                     _mark_item(item["id"], "cancelled", ended_at=_now())
                     _refresh_counts(run_id)
                     continue
+                if same_error.message:
+                    _finish_item(run_id, item, [], None, same_error.message, cancel)
+                    continue
                 _mark_item(item["id"], "running", started_at=_now(), error=None)
                 blocks, summary, failure = _recognize_page(run, item, opts, client, engine, cancel)
                 # A local server that died halfway (on a small Mac the GPU can time out and the
@@ -558,6 +567,7 @@ def _worker(run_id: int, cancel: threading.Event) -> None:
                 if failure and not blocks and not cancel.is_set() and _recover_local_server(run, cancel):
                     _mark_item(item["id"], "running", error=None)
                     blocks, summary, failure = _recognize_page(run, item, opts, client, engine, cancel)
+                same_error.note(failure)
                 _finish_item(run_id, item, blocks, summary, failure, cancel)
 
         counts = runstore.count_items(run_id)
@@ -596,6 +606,35 @@ def _worker(run_id: int, cancel: threading.Event) -> None:
         with _LOCK:
             _ACTIVE.pop(run_id, None)
             _PAUSED.discard(run_id)
+
+
+# Pages failing in a row with the same error before the run gives up on the rest: a dead endpoint
+# or a missing runtime used to cost the whole document, and the GPU's time. Higher than the
+# comparison's limit, because here a few unreadable scans in a row are the pages' fault.
+STOP_AFTER_SAME_ERRORS = 10
+
+
+class _SameErrorStop:
+    """Counts the pages failing in a row with the same error, whichever thread read them."""
+
+    def __init__(self) -> None:
+        self._lock = threading.Lock()
+        self._last: str | None = None
+        self._streak = 0
+        self.message: str | None = None
+
+    def note(self, failure: str | None) -> None:
+        from .consensus import error_signature, is_transient  # noqa: PLC0415
+
+        with self._lock:
+            # A busy gateway is not a broken one: it neither counts nor clears the streak.
+            if failure and is_transient(failure):
+                return
+            signature = error_signature(failure) if failure else None
+            self._streak = self._streak + 1 if signature and signature == self._last else 1
+            self._last = signature
+            if signature and self._streak >= STOP_AFTER_SAME_ERRORS and self.message is None:
+                self.message = msg("recognition_stopped", None, n=self._streak, error=failure)
 
 
 def _finish_item(run_id: int, item, blocks, summary, failure, cancel: threading.Event) -> None:

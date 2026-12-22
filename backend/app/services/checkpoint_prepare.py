@@ -25,7 +25,7 @@ from .training_executor import SshExecutor, executor_from_config
 from .trainer import REMOTE_PROVIDERS
 from .trainer_metrics import _log_tail
 
-_LOCK = threading.Lock()
+_LOCK = threading.RLock()
 _THREADS: dict[tuple[int, str], threading.Thread] = {}
 
 
@@ -108,14 +108,17 @@ def prepare_plan(project_id: int, run_id: str) -> dict:
 
 
 def _job_status(project_id: int, run_id: str) -> dict:
-    run_dir, meta = _load(project_id, run_id)
-    job = dict(meta.get("prepare_job") or {})
-    key = _key(project_id, run_id)
-    if job.get("state") == "running" and not (key in _THREADS and _THREADS[key].is_alive()):
-        job["state"] = "failed"
-        job["error"] = "preparation interrupted by the backend's restart"
-        job["ended_at"] = _now()
-        _save(run_dir, meta, job)
+    with _LOCK:  # not between `start_prepare` writing "running" and starting the thread
+        # The thread before the file: one that ends in between has already written its outcome,
+        # and reading the file first would overwrite it with "failed".
+        alive = is_running(project_id, run_id)
+        run_dir, meta = _load(project_id, run_id)
+        job = dict(meta.get("prepare_job") or {})
+        if job.get("state") == "running" and not alive:
+            job["state"] = "failed"
+            job["error"] = "preparation interrupted by the backend's restart"
+            job["ended_at"] = _now()
+            _save(run_dir, meta, job)
     model = None
     if job.get("model_id"):
         try:

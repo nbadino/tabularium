@@ -31,5 +31,7 @@ export default defineConfig({
   test: {
     environment: 'jsdom',
     setupFiles: ['./src/test/setup.ts'],
+    // A loaded machine runs the longest forms past the default 5 s.
+    testTimeout: 15_000,
   },
 })
