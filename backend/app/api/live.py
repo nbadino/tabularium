@@ -10,7 +10,9 @@ enter the room.
 """
 from __future__ import annotations
 
+import os
 import uuid
+from urllib.parse import urlparse
 
 from fastapi import APIRouter, HTTPException, WebSocket, WebSocketDisconnect
 
@@ -48,6 +50,23 @@ def authorize_page(page_id: int, user: dict | None) -> tuple[int, int, bool]:
     return project_id, revision, level in ("owner", "editor")
 
 
+_LOOPBACK = {"localhost", "127.0.0.1", "::1"}
+
+
+def origin_allowed(headers) -> bool:
+    """Browsers do not apply same-origin to WebSockets: the server has to."""
+    origin = headers.get("origin")
+    if origin is None:
+        return True
+    source = urlparse(origin)
+    public = urlparse(os.environ.get("TABULARIUM_PUBLIC_URL", "").strip()).netloc
+    if source.netloc and source.netloc in {headers.get("host"), headers.get("x-forwarded-host"), public}:
+        return True
+    # The Vite development proxy rewrites Host, so two loopback ports are the same machine.
+    host = urlparse(f"//{headers.get('host', '')}").hostname
+    return source.hostname in _LOOPBACK and host in _LOOPBACK
+
+
 def _resolve_user(websocket: WebSocket) -> dict | None:
     if not authsvc.auth_enabled():
         return authsvc.local_user()
@@ -62,6 +81,9 @@ def _resolve_user(websocket: WebSocket) -> dict | None:
 @router.websocket("/api/live/pages/{page_id}")
 async def page_live(websocket: WebSocket, page_id: int) -> None:
     await websocket.accept()
+    if not origin_allowed(websocket.headers):
+        await websocket.close(code=WS_FORBIDDEN, reason="forbidden")
+        return
     user = _resolve_user(websocket)
     if user is None:
         await websocket.close(code=WS_UNAUTHORIZED, reason="auth required")

@@ -650,6 +650,7 @@ def publish_modal_checkpoint(payload: dict, _admin: dict = Depends(_admin)) -> d
     try:
         modal_manager.start_checkpoint_deploy(
             adapter_id,
+            api_key=_credential(payload) or None,
             keep_warm=bool(payload.get("keep_warm", False)),
             owner_id=_admin.get("id"),
         )

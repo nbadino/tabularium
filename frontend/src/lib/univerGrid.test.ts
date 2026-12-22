@@ -95,6 +95,18 @@ describe('univerToGrid', () => {
     expect(cellAt(back, 1, 2)?.verified).toBe(false)
   })
 
+  it('text added to a cell in place is kept, though Univer moves it into a document', () => {
+    const grid: TableGrid = { ...emptyGrid(1, 2), cells: [{ r: 0, c: 0, rowspan: 1, colspan: 1, text: 'b' }] }
+    const data = gridToUniver(grid)
+    data.sheets[UNIVER_SHEET_ID].cellData = {
+      0: {
+        0: { p: { id: 'd', documentStyle: {}, body: { dataStream: 'bopen\r\n' } } },
+        1: { v: 'old', p: { id: 'd', documentStyle: {}, body: { dataStream: 'two\rlines\r\n' } } },
+      },
+    }
+    expect(univerToGrid(data, grid).cells.map((cell) => cell.text)).toEqual(['bopen', 'two\nlines'])
+  })
+
   it('clearing a verified cell or editing to empty marks it unverified', () => {
     const grid = g4()
     const verified = {

@@ -532,6 +532,10 @@ def start_run(
     project_id: int, cfg: dict, *, owner_id: int | None = None, lang: str = "it",
     on_run_created: Callable[[str], None] | None = None,
 ) -> dict:
+    active = _ACTIVE.get(project_id)
+    if active and active["proc"].poll() is None:
+        # A second run would replace the handle and leave the first impossible to stop.
+        raise ValueError("a training is already running for this project: stop it first")
     check = preflight(project_id, cfg, lang=lang)
     if not check["ready"]:
         raise ValueError("; ".join(check["errors"]))
@@ -755,6 +759,8 @@ def _monitor(project_id: int) -> None:
         state = "failed"
         code = 1
         post_training["error"] = artifact_error
+    if handle.get("stopped"):
+        state = "stopped"  # the signal's exit code is not a failure
     artifact_manifest = write_manifest(run_dir / "checkpoints")
     artifact_check = verify_manifest(run_dir / "checkpoints", artifact_manifest)
     meta = _read_run_meta(run_dir) or {}
@@ -1207,6 +1213,33 @@ def _status(project_id: int, run_id: str | None = None) -> dict:
     return {"active": False, "run": None, "log_tail": "", "metrics": [], "gpu": gpu_snapshot()}
 
 
+def _stop_process(proc, timeout: float = 10.0) -> None:
+    """A local run leads its own process group (bash plus the trainer it spawns)."""
+    group = None
+    try:
+        if os.getpgid(proc.pid) == proc.pid:
+            group = proc.pid
+    except (AttributeError, OSError):
+        pass
+    if group is None:
+        proc.terminate()
+        try:
+            proc.wait(timeout=timeout)
+        except subprocess.TimeoutExpired:
+            proc.kill()
+        return
+    deadline = time.monotonic() + timeout
+    try:
+        os.killpg(group, signal.SIGTERM)
+        while time.monotonic() < deadline:
+            proc.poll()  # reap the leader, or the group never empties
+            os.killpg(group, 0)
+            time.sleep(0.1)
+        os.killpg(group, signal.SIGKILL)
+    except OSError:
+        pass  # the group is gone
+
+
 def stop_run(project_id: int) -> dict:
     handle = _ACTIVE.get(project_id)
     if not handle:
@@ -1235,13 +1268,10 @@ def stop_run(project_id: int) -> dict:
             ended = _now()
             jobstore.mark_state(job["id"], "stopped", ended=ended)
         return _status(project_id)
+    handle["stopped"] = True
     proc = handle["proc"]
     if proc.poll() is None:
-        proc.terminate()
-        try:
-            proc.wait(timeout=10)
-        except subprocess.TimeoutExpired:
-            proc.kill()
+        _stop_process(proc)
     meta = _read_run_meta(handle["run_dir"]) or {"state": "stopped"}
     meta["state"] = "stopped"
     meta["ended_at"] = _now()
@@ -1252,8 +1282,12 @@ def stop_run(project_id: int) -> dict:
     return _status(project_id)
 
 
-def cleanup_remote_run(project_id: int, run_id: str) -> dict:
-    """Delete a remote run only on the user's explicit request."""
+def cleanup_remote_run(project_id: int, run_id: str, *, discard_unrecovered: bool = False) -> dict:
+    """Delete a remote run only on the user's explicit request.
+
+    Without a local checkpoint the remote folder may hold the only weights: the caller
+    has to say it wants them gone.
+    """
     run_id = str(run_id or "").strip()
     root = runs_dir(project_id).resolve()
     run_dir = (root / run_id).resolve()
@@ -1265,6 +1299,8 @@ def cleanup_remote_run(project_id: int, run_id: str) -> dict:
 
     if checkpoint_prepare.is_running(project_id, run_id):
         raise ValueError("checkpoint preparation in progress: wait before the remote cleanup")
+    if not discard_unrecovered and checkpoint_info(run_dir) is None:
+        raise ValueError("no checkpoint on this machine: the remote folder may hold the only weights")
     rows = jobstore.of_project(project_id, "training")
     job = None
     for candidate in rows:

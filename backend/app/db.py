@@ -15,7 +15,7 @@ from contextlib import closing
 
 from . import config
 
-SCHEMA_VERSION = "28"
+SCHEMA_VERSION = "29"
 
 _SCHEMA = """
 CREATE TABLE IF NOT EXISTS meta (
@@ -615,6 +615,8 @@ _MIGRATIONS: list[tuple[str, str]] = [
                ), 0)
            );
     """),
+    # A draft a person corrected without ticking "Verified": "replace drafts" keeps it.
+    ("29", "ALTER TABLE blocks ADD COLUMN edited INTEGER NOT NULL DEFAULT 0"),
 ]
 
 
@@ -674,7 +676,7 @@ def _apply_migrations(conn: sqlite3.Connection) -> None:
     for version, ddl in sorted(_MIGRATIONS, key=lambda m: int(m[0])):
         if int(version) <= current:
             continue
-        if version in {"16", "17", "18", "21", "22", "23", "24", "25", "26", "27", "28"}:
+        if version in {"16", "17", "18", "21", "22", "23", "24", "25", "26", "27", "28", "29"}:
             _execute_additive_migration(conn, ddl)
             conn.execute("UPDATE meta SET value=? WHERE key='schema_version'", (version,))
             conn.commit()

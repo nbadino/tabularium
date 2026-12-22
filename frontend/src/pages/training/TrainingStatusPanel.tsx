@@ -331,7 +331,7 @@ export default function TrainingStatusPanel({
               {cleanupArmed ? t('training.confirmCleanupRemote') : t('training.cleanupRemote')}
             </button>
             <p className="mt-1 text-[11px] text-[color:var(--color-ink-3)]">
-              {t('training.cleanupRemoteNote')}
+              {t(status?.run?.checkpoint ? 'training.cleanupRemoteNote' : 'training.cleanupOnlyCopy')}
             </p>
           </div>
         )}

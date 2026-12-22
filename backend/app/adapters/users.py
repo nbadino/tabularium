@@ -49,6 +49,13 @@ def delete_sessions(user_id: int, conn=None) -> None:
         conn.execute("DELETE FROM sessions WHERE user_id=?", (user_id,))
 
 
+def revoke_all_access() -> None:
+    """Drop every session and pending invitation link (after a restore)."""
+    with connect() as conn:
+        conn.execute("DELETE FROM sessions")
+        conn.execute("UPDATE users SET invite_token_hash=NULL, invite_expires_at=NULL")
+
+
 def count_active_admins() -> int:
     with connect() as conn:
         row = conn.execute(
@@ -119,7 +126,8 @@ def update_fields(conn, user_id: int, fields: dict[str, Any]) -> None:
 
 def set_password(conn, user_id: int, *, password_hash: str, salt: str, must_change: bool) -> None:
     conn.execute(
-        "UPDATE users SET password_hash=?, salt=?, must_change_password=? WHERE id=?",
+        "UPDATE users SET password_hash=?, salt=?, must_change_password=?, "
+        "invite_token_hash=NULL, invite_expires_at=NULL WHERE id=?",
         (password_hash, salt, 1 if must_change else 0, user_id),
     )
 

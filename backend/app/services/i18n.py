@@ -146,6 +146,7 @@ _IT: dict[str, str] = {
     "train_tables_excluded": "Il dataset ha escluso {n} tabelle da pagine approvate. Conferma il contenuto delle celle e ricostruisci il dataset prima di avviare l’addestramento.",
     "table_unverified_skip": "blocco {id} (Table): {n}/{total} celle con prefill non verificato — tabella esclusa dalla build «solo approvate»",
     "formula_empty": "blocco {id} (Formula): contenuto vuoto",
+    "dataset_would_be_empty": "la selezione non contiene campioni: il dataset esistente è stato lasciato com’era",
     "dataset_empty": "nessuna pagina con annotazioni esportabili: il dataset è vuoto",
     "dataset_no_samples": "nessun campione scritto: le famiglie esportate sono tutte vuote",
     # --- valutazione ------------------------------------------------------------
@@ -495,6 +496,7 @@ _EN: dict[str, str] = {
     "train_tables_excluded": "The dataset excluded {n} tables from approved pages. Confirm their cell contents and rebuild the dataset before starting a training run.",
     "table_unverified_skip": "block {id} (Table): {n}/{total} unverified draft cells — table skipped in the approved-only build",
     "formula_empty": "block {id} (Formula): empty content",
+    "dataset_would_be_empty": "the selection holds no sample: the existing dataset was left as it was",
     "dataset_empty": "no page with exportable annotations: the dataset is empty",
     "dataset_no_samples": "no sample written: every exported family is empty",
     "inference_failed": "page {id}: inference failed ({exc})",
@@ -839,6 +841,7 @@ _FR: dict[str, str] = {
     "train_tables_excluded": "Le jeu de données a exclu {n} tableaux de pages approuvées. Confirmez le contenu des cellules et reconstruisez le jeu de données avant l’entraînement.",
     "table_unverified_skip": "bloc {id} (Table) : {n}/{total} cellules en brouillon non vérifiées — table exclue de la build « approuvées uniquement »",
     "formula_empty": "bloc {id} (Formule) : contenu vide",
+    "dataset_would_be_empty": "la sélection ne contient aucun échantillon : le jeu de données existant est conservé",
     "dataset_empty": "aucune page avec des annotations exportables : le dataset est vide",
     "dataset_no_samples": "aucun échantillon écrit : toutes les familles exportées sont vides",
     "inference_failed": "page {id} : inférence impossible ({exc})",

@@ -360,7 +360,16 @@ export default function TrainingPage() {
 
   const cleanupRemote = async () => {
     if (projectId === '' || !status?.run?.run_id) return
-    if (!cleanupArmed) {
+    const onlyCopy = !status.run.checkpoint
+    if (onlyCopy) {
+      // Two quick clicks are not enough to delete what may be the only copy.
+      const ok = await confirm({
+        title: t('training.cleanupRemote'),
+        message: t('training.cleanupOnlyCopy'),
+        acceptLabel: t('training.confirmCleanupRemote'),
+      })
+      if (!ok) return
+    } else if (!cleanupArmed) {
       setCleanupArmed(true)
       if (cleanupArmTimer.current) clearTimeout(cleanupArmTimer.current)
       cleanupArmTimer.current = setTimeout(() => setCleanupArmed(false), 5000)
@@ -370,7 +379,10 @@ export default function TrainingPage() {
     setCleanupArmed(false)
     setBusy(true)
     try {
-      await apiPost(`/projects/${projectId}/training/cleanup`, { run_id: status.run.run_id })
+      await apiPost(`/projects/${projectId}/training/cleanup`, {
+        run_id: status.run.run_id,
+        discard_unrecovered: onlyCopy,
+      })
       const suffix = selectedRunId ? `?run_id=${encodeURIComponent(selectedRunId)}` : ''
       setStatus(await apiGet<TrainingStatus>(`/projects/${projectId}/training/status${suffix}`))
     } catch (e) {
