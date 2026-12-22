@@ -99,6 +99,7 @@ export function ModalPanel({ adapterId, modelLabel, onSaved }: ProviderPanelProp
     try {
       await apiPost('/system/cloud/modal/publish-checkpoint', {
         adapter_id: adapterId,
+        api_key: apiKey.trim() || null,
         keep_warm: keepWarm,
       })
       setNotice(t('cloud.control.modalCheckpointStarted'))
@@ -225,7 +226,7 @@ export function ModalPanel({ adapterId, modelLabel, onSaved }: ProviderPanelProp
           )}
           {status?.token && !runningTask && (
             <div>
-              <button type="button" onClick={() => void (customCheckpoint ? publish() : deploy())} disabled={busy} className="btn btn-primary">
+              <button type="button" onClick={() => void (customCheckpoint ? publish() : deploy())} disabled={busy || !apiKey.trim()} className="btn btn-primary">
                 {customCheckpoint
                   ? t('cloud.control.modalPublishCheckpoint')
                   : status.endpoint ? t('cloud.control.modalRedeploy') : t('cloud.control.modalDeploy')}

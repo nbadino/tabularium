@@ -6,6 +6,26 @@ Notable changes to Tabularium. The format follows
 
 ## [Unreleased]
 
+### Fixed
+- Undo after deleting a block in the Studio restores it, table grid included.
+- "Replace drafts" keeps drafts you corrected, even if not ticked Verified (schema 29).
+- The "complete data" JSON export includes tables; the raw CSV, Markdown and text do too.
+- Removing a custom model asks before deleting its weights.
+- Text typed just before closing the tab, or still in an open table cell, is no longer lost.
+- Building a dataset from a selection with no samples leaves the existing one untouched.
+- Remote cleanup of a run with no local weights needs an explicit confirmation.
+
+### Security
+- Deactivating an account or resetting its password revokes a pending invitation link, and an
+  administrator can no longer invite themselves.
+- Restoring a backup signs everyone out and voids invitation links.
+- A Modal endpoint can no longer be deployed without a Bearer key.
+- The benchmark validates endpoint URLs like Evaluate does.
+- The live channel refuses WebSocket connections from another origin. Behind a proxy that
+  rewrites `Host`, set `TABULARIUM_PUBLIC_URL`.
+- Stopping a local training ends the trainer too, a stopped run is no longer reported as failed,
+  and a second run cannot start while one is running.
+
 ### Added
 - **An About page** (`/about`, in the account menu and the command palette): the project, a plan of
   the workflow drawn as the logo, a printed table with its transcription whose sums are recomputed

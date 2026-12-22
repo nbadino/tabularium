@@ -187,7 +187,8 @@ def grid_table_rows(grid: dict | None) -> TableRows | None:
 
 def block_table(block: dict[str, Any], grid: dict | None) -> TableRows | None:
     """The table of a block: the saved grid wins, the HTML content is the fallback."""
-    return grid_table_rows(grid) or html_table_rows(str(block.get("content") or ""))
+    # A block of the raw model output carries its grid inline.
+    return grid_table_rows(grid or block.get("grid")) or html_table_rows(str(block.get("content") or ""))
 
 
 # ── Plain text ──────────────────────────────────────────────────────────────

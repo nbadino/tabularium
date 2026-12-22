@@ -25,7 +25,9 @@
   `mode='replace_all'`): highest consensus `run_id` superseded by a full-page overwrite so Studio and
   the Table Editor ignore older comparisons while keeping explicit `?run_id=` history intact.
 - `blocks(id, page_id, label, bbox_px_json [x1,y1,x2,y2 pixels], content, order_idx, kind
-  ['text','table','formula','picture','custom'], prefill_source, confirmed, updated_at)`.
+  ['text','table','formula','picture','custom'], prefill_source, confirmed, edited, updated_at)`.
+  `edited` (v29) is set when a person changes a block or the text of its grid: an edited draft
+  counts as human work, so "replace drafts" keeps it.
 - `tables(id, block_id, grid_json)` — `grid_json`: `{rows: n, cols: m, cells:[{r,c,rowspan,colspan,
   text, source, verified}], vlines:[...], hlines:[...]}` (physical grid; spans are the merges;
   `source` = who wrote the cell text, `verified` = human confirmation — only cells with text;

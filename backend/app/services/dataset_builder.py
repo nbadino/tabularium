@@ -678,6 +678,10 @@ def build_datasets(
     # An empty export is not a silent success: without this warning the report looks clean and
     # the page declares "built" a dataset that contains not one sample, while training would
     # find out much later. The warning says it where the dataset is born.
+    if not any(sum(family.values()) for family in counts.values()) and (dataset_dir / "report.json").exists():
+        # A choice with nothing approved in it must not wipe the dataset already built.
+        shutil.rmtree(staging_dir, ignore_errors=True)
+        raise ValueError(msg("dataset_would_be_empty", lang))
     if len(page_ids) == 0:
         warnings.append(msg("dataset_empty", lang))
     elif sum(sum(family.values()) for family in counts.values()) == 0:

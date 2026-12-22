@@ -10,6 +10,7 @@ import { apiDelete, apiPost } from '../../lib/api'
 import { localRuntimeLabel } from '../../lib/vocab'
 import { useI18n } from '../../i18n'
 import { Badge, Module, Notice } from '../ui'
+import { useConfirm } from '../confirm'
 import { useInference } from '../inference'
 import { byPublicScore, isCustom, isSelectable, type ModelItem } from './registry'
 import { DEFAULT_MODEL_ID } from '../../lib/constants'
@@ -65,6 +66,7 @@ interface ModelPickerProps {
 export function ModelPicker({ models, loading, readOnly = false, selectedId, onSelect, onChanged }: ModelPickerProps) {
   const { t, locale } = useI18n()
   const inf = useInference()
+  const confirm = useConfirm()
   const [query, setQuery] = useState('')
   // The whole catalogue by default: a filter nobody chose makes the remote and
   // fine-tuned models look deleted as soon as one local model is installed.
@@ -123,7 +125,13 @@ export function ModelPicker({ models, loading, readOnly = false, selectedId, onS
     }
   }
 
-  const handleRemoveCustom = async (adapterId: string) => {
+  const handleRemoveCustom = async (adapterId: string, name: string) => {
+    const ok = await confirm({
+      title: t('cloud.models.removeCustom'),
+      message: t('cloud.models.removeCustomConfirm', { name }),
+      acceptLabel: t('cloud.models.removeCustom'),
+    })
+    if (!ok) return
     setBusyId(adapterId)
     try {
       await apiDelete(`/models/custom/${adapterId}`)
@@ -238,7 +246,7 @@ export function ModelPicker({ models, loading, readOnly = false, selectedId, onS
                         type="button"
                         className="btn btn-sm mt-1"
                         disabled={busyId === m.adapter_id}
-                        onClick={() => void handleRemoveCustom(m.adapter_id)}
+                        onClick={() => void handleRemoveCustom(m.adapter_id, m.display_name)}
                       >
                         {t('cloud.models.removeCustom')}
                       </button>

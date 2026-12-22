@@ -20,6 +20,12 @@ export function useDraftEdits(write: (id: number, content: string) => Promise<un
     return operation
   }
   const flushRef = useRef(flush); flushRef.current = flush
+  // Text typed less than a debounce ago is only here: closing the tab must ask first.
+  useEffect(() => {
+    const warn = (e: BeforeUnloadEvent) => { if (pending.current.size) e.preventDefault() }
+    window.addEventListener('beforeunload', warn)
+    return () => window.removeEventListener('beforeunload', warn)
+  }, [])
   useEffect(() => () => { clearTimeout(timer.current); void flushRef.current().catch((e) => fail.current(e)) }, [])
   return {
     dirty,

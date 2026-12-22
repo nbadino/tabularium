@@ -37,7 +37,7 @@ class PageWriter:
     def human_blocks(self, page_id: int) -> int:
         """Blocks a person drew or verified: what `replace_drafts` never deletes."""
         row = self._conn.execute(
-            "SELECT COUNT(*) FROM blocks WHERE page_id=? AND (prefill_source IS NULL OR confirmed=1)",
+            "SELECT COUNT(*) FROM blocks WHERE page_id=? AND (prefill_source IS NULL OR confirmed=1 OR edited=1)",
             (page_id,),
         ).fetchone()
         return int(row[0] or 0)
@@ -50,11 +50,11 @@ class PageWriter:
         if mode == "merge":
             return {"blocks": 0, "grids": 0}
         if mode == "replace_drafts":
-            # Only prefill drafts: human work (hand-drawn or confirmed blocks) is
-            # never a draft, whatever its source.
+            # Only prefill drafts: human work (hand-drawn, confirmed or corrected
+            # blocks) is never a draft, whatever its source.
             rows = self._conn.execute(
                 "SELECT id FROM blocks WHERE page_id=? AND prefill_source IS NOT NULL "
-                "AND confirmed=0",
+                "AND confirmed=0 AND edited=0",
                 (page_id,),
             ).fetchall()
         else:  # replace / replace_all

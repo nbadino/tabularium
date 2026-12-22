@@ -459,7 +459,7 @@ export const fr: Dict = {
       body: '{pages} des pages choisies contiennent déjà {drafts} brouillons non vérifiés.',
       approvedBody: 'Parmi les pages choisies, {pages} sont déjà approuvées ({blocks} blocs vérifiés ou manuels).',
       humanBody: '{pages} des pages choisies contiennent {blocks} blocs vérifiés ou dessinés à la main.',
-      warning: 'Les remplacer les supprime, y compris les corrections faites sans cocher « Vérifié ». Les blocs vérifiés ou dessinés à la main ne sont jamais touchés.',
+      warning: 'Les remplacer les supprime. Les brouillons corrigés, les blocs vérifiés et ceux dessinés à la main ne sont jamais touchés.',
       replaceAllWarning: '« Tout remplacer » supprime chaque bloc et tableau existant, y compris les annotations vérifiées, et renvoie les pages approuvées en révision.',
       mergeHint: '« Ajouter » garde les brouillons et place les nouveaux à côté : utile pour comparer deux moteurs.',
       replace: 'Remplacer les brouillons',
@@ -2481,6 +2481,7 @@ export const fr: Dict = {
     stopNote:
       'Le checkpoint reste partiel. Appuyez à nouveau dans les secondes qui suivent pour confirmer.',
     cleanupRemote: 'Nettoyer l’entraînement distant',
+    cleanupOnlyCopy: 'Aucune copie des poids n’existe sur cet ordinateur : le dossier distant est peut-être la seule. Le nettoyage le supprime, sans retour possible.',
     confirmCleanupRemote: 'Confirmer le nettoyage distant',
     cleanupRemoteNote: 'Supprime le dossier distant de l’entraînement. Le checkpoint local reste intact. Appuyez à nouveau pour confirmer.',
     envNote: {
@@ -3110,8 +3111,8 @@ export const fr: Dict = {
       modalTaskFailed: 'Échec : consultez le journal',
       modalEndpoint: 'Endpoint vLLM créé',
       modalUseEndpoint: 'Utiliser cette URL et tester la connexion',
-      modalKeyLabel: 'Clé Bearer secrète (facultatif)',
-      modalKeyHint: 'Facultative : choisissez un mot de passe Bearer pour protéger votre endpoint Modal.',
+      modalKeyLabel: 'Clé Bearer secrète',
+      modalKeyHint: 'Requise pour le déploiement : choisissez votre propre mot de passe. Sans elle, l’endpoint Modal serait ouvert à tous.',
       modalKeepWarm: 'Garder le GPU actif',
       modalKeepWarmHint: 'Désactivé : scale-to-zero et aucun coût GPU à l’arrêt. Activez-le seulement pendant une session continue : un conteneur actif est facturé au repos.',
       modalLog: 'Journal du task',
@@ -3217,6 +3218,7 @@ export const fr: Dict = {
       fieldTrustRemoteCode: 'Nécessite --trust-remote-code',
       customBadge: 'personnalisé',
       removeCustom: 'Supprimer la définition',
+      removeCustomConfirm: 'Supprimer « {name} » ? Les poids téléchargés de ce modèle sont aussi effacés de cet ordinateur.',
     },
   },
 
@@ -3571,7 +3573,7 @@ export const fr: Dict = {
     backupRestoring: 'Restauration…',
     backupRestoreTitle: 'Restaurer la sauvegarde',
     backupRestoreBody:
-      'Restaurer « {name} » ? L’état actuel est d’abord enregistré dans une sauvegarde automatique, mais tout le travail fait après « {name} » disparaît de l’application.',
+      'Restaurer « {name} » ? L’état actuel est d’abord enregistré dans une sauvegarde automatique, mais tout le travail fait après « {name} » disparaît de l’application. Tout le monde devra se reconnecter et les liens d’invitation en attente ne fonctionneront plus.',
     backupRestored: 'Restauration terminée : {name}',
     backupAdminOnly: 'Créer et restaurer des sauvegardes est une opération d’administrateur.',
 

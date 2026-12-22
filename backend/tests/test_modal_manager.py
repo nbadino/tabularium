@@ -37,7 +37,7 @@ def test_modal_deploy_receives_saved_model_serving_overrides(monkeypatch):
         }},
     })
 
-    modal_manager.start_deploy("teleocr", keep_warm=False)
+    modal_manager.start_deploy("teleocr", api_key="k", keep_warm=False)
 
     assert captured["env"]["TABULARIUM_SERVE_GPU_MEMORY_UTILIZATION"] == "0.8"
     assert captured["env"]["TABULARIUM_SERVE_DTYPE"] == "half"
@@ -57,7 +57,7 @@ def test_glm_modal_deploy_receives_the_configured_mtp_value(monkeypatch):
         "overrides": {"workflow": {"speculative_tokens": 4}},
     })
 
-    modal_manager.start_deploy("glm-ocr", keep_warm=False)
+    modal_manager.start_deploy("glm-ocr", api_key="k", keep_warm=False)
 
     assert captured["env"]["TABULARIUM_GLM_SPECULATIVE_TOKENS"] == "4"
     script = template.script.read_text(encoding="utf-8")
@@ -150,7 +150,7 @@ def test_modal_checkpoint_deploy_uploads_complete_model_to_named_volume(tmp_path
 
     monkeypatch.setattr(modal_manager, "_start", fake_start)
 
-    modal_manager.start_checkpoint_deploy("custom-hsi-tuned", keep_warm=True, owner_id=7)
+    modal_manager.start_checkpoint_deploy("custom-hsi-tuned", api_key="k", keep_warm=True, owner_id=7)
 
     assert captured["kind"] == "deploy"
     assert captured["args"][0].endswith("modal_publish_checkpoint.sh")

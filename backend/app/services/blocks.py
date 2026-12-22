@@ -7,6 +7,7 @@ blocks.
 from __future__ import annotations
 
 import json
+from collections import OrderedDict
 from typing import TYPE_CHECKING
 
 from fastapi import HTTPException
@@ -37,6 +38,32 @@ def _block_out(row) -> "BlockOut":
         prefill_source=row["prefill_source"],
         updated_at=row["updated_at"],
     )
+
+
+# Blocks removed by an autosave, so that Undo gets the whole row and its grid back.
+# shortcut: in memory, last 500 per process; after a restart an undone delete is refused
+# as before. Persist a trash table if that ever bites.
+_TRASH: "OrderedDict[int, tuple[dict, str | None]]" = OrderedDict()
+_TRASH_LIMIT = 500
+
+
+def _trash(writer, block_id: int) -> None:
+    row = writer.block(block_id)
+    if row is None:
+        return
+    table = writer.table(block_id)
+    _TRASH[block_id] = (row, table["grid_json"] if table else None)
+    while len(_TRASH) > _TRASH_LIMIT:
+        _TRASH.popitem(last=False)
+
+
+def _changed(row: dict, item) -> bool:
+    """Whether the person changed the block; canvas rounding does not count."""
+    before = json.loads(row["points"] or "[]")
+    moved = len(before) != len(item.points) or any(
+        abs(a - b) > 1 for old, new in zip(before, item.points) for a, b in zip(old, new)
+    )
+    return moved or row["label"] != item.label or row["content"] != item.content
 
 
 def _get_page_or_404(writer, page_id: int):
@@ -103,12 +130,20 @@ def sync_annotations(page_id: int, payload: "BlockBulkWrite", actor: dict | None
         kept: set[int] = set()
         assigned: list[int] = []
         for item in payload.items:
-            if item.id is not None:
-                if item.id not in existing:
+            if item.id is not None and item.id not in existing:
+                # Deleted by an earlier autosave and now undone: bring the row back.
+                trashed = _TRASH.get(item.id)
+                if not trashed or trashed[0]["page_id"] != page_id:
                     raise HTTPException(
                         status_code=409,
                         detail=f"blocco {item.id} non appartiene alla pagina {page_id}",
                     )
+                writer.restore_block(*_TRASH.pop(item.id))
+                existing.add(item.id)
+            if item.id is not None:
+                row = writer.block(item.id)
+                if row is not None and _changed(row, item):
+                    writer.mark_edited(item.id)
                 writer.update_block(
                     item.id,
                     label=item.label,
@@ -138,6 +173,8 @@ def sync_annotations(page_id: int, payload: "BlockBulkWrite", actor: dict | None
         explicit = {int(i) for i in payload.deleted_ids} & existing
         removed = ((existing - kept - drafts) | explicit) - kept
         if removed:
+            for block_id in sorted(removed):
+                _trash(writer, block_id)
             writer.delete_blocks(sorted(removed))
         writer.mark_annotated(page_id)
         revision = writer.revision(page_id)

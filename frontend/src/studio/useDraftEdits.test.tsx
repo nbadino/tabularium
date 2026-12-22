@@ -24,3 +24,10 @@ it('a failed write stays dirty and prevents the hand-off', async () => {
   await act(async () => { await result.current.flush() })
   expect(result.current.dirty).toBe(false)
 })
+it('closing the tab asks first while typed text is still waiting for its debounce', () => {
+  const { result } = renderHook(() => useDraftEdits(vi.fn().mockResolvedValue(undefined), vi.fn()))
+  const leave = () => !window.dispatchEvent(new Event('beforeunload', { cancelable: true }))
+  expect(leave()).toBe(false)
+  act(() => result.current.schedule(7, 'Aurora'))
+  expect(leave()).toBe(true)
+})

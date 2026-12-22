@@ -17,6 +17,7 @@ from ..services import auth as authsvc
 from ..services import benchmark as benchmod
 from ..services import dataset_builder as builder
 from ..services.i18n import parse_lang
+from ..services.url_security import validate_endpoint
 from .deps import require_resource
 from .projects import _get_project_or_404
 
@@ -65,6 +66,10 @@ def run_benchmark(
     lang = parse_lang(request.headers.get("accept-language"))
     with connect() as conn:
         _get_project_or_404(conn, project_id)
+    # Same gate as Evaluate: a refused endpoint is a 400, and no request leaves.
+    for target in payload.targets:
+        if target.url:
+            validate_endpoint(target.url)
     try:
         return benchmod.start_benchmark(
             project_id,
