@@ -848,7 +848,7 @@ LoRA: same command with `paddleocr-vl_lora_16k_config.yaml`, lr `5.0e-4`, `pre_a
   with COCO annotations; the fine-tuning docs never tell you to retrain it.
 - Merge: `paddleformers-cli export …/paddleocr-vl_lora_export.yaml model_name_or_path=… output_dir=…`
   → merged weights in `<output_dir>/export`.
-- No published config for PaddleOCR-VL-1.6: the 1.5/0.9B configs are reused because the vendor says
+- No published config for PaddleOCR-VL-1.6 or 1.8: the 1.5/0.9B configs are reused because the vendor says
   the architecture is unchanged (inferred, not documented).
 
 ### 8.2 ERNIEKit — the older path (full SFT only)

@@ -33,7 +33,7 @@ export function useRemoteChanges({ page, ratio, pageIdRef, blocks, onError }: {
   useEffect(() => {
     // The WebSocket echo can precede the HTTP response: as soon as the response confirms the same
     // revision it is no longer a remote conflict.
-    if (change?.revision === appliedRevision) setChange(null)
+    if (change && change.revision <= appliedRevision) setChange(null)
   }, [change?.revision, appliedRevision])
 
   // "Verified" ticked in the table's window: it is already on the server, here only the state is
@@ -94,8 +94,9 @@ export function useRemoteChanges({ page, ratio, pageIdRef, blocks, onError }: {
       ann.syncRevision(ev.revision)
       return
     }
-    // Echo of our own change: the revision matches, nothing to do.
-    if (ev.revision === ann.getRevision()) return
+    // Echo of our own change: the revision matches, nothing to do. Older: a save made of
+    // several writes has already passed it.
+    if (ev.revision <= ann.getRevision()) return
     if (ann.getDirty()) {
       const peer = live.participants.find((p) => p.userId === ev.authorId)
       setChange({ username: peer?.username ?? ev.authorName ?? t('live.someone'), revision: ev.revision })

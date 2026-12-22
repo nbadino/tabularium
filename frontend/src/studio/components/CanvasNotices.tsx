@@ -77,7 +77,7 @@ export function DeleteToast({ label, onUndo }: { label: string; onUndo: () => vo
   return (
     <div className="float-layer absolute bottom-14 left-1/2 z-20 flex -translate-x-1/2 items-center gap-3 px-3 py-2 text-xs text-[color:var(--color-ink)]">
       <span>{t('annotate.deleteToast', { label })}</span>
-      <button onClick={onUndo} className="btn btn-sm">{t('common.cancel')}</button>
+      <button onClick={onUndo} className="btn btn-sm">{t('annotate.undo')}</button>
     </div>
   )
 }

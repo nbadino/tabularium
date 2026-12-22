@@ -274,7 +274,7 @@ export default function PageSidebar({
                 {/* As in Results: the page number is the title, the file sits below in small
                     type, the state is a coloured line. */}
                 <span className="flex min-w-0 flex-1 flex-col items-start">
-                  <span className="text-[14px] font-semibold leading-tight tracking-[-0.01em]" title={pageLabel(p)}>
+                  <span className="w-full text-[14px] font-semibold leading-tight tracking-[-0.01em] [overflow-wrap:anywhere]" title={pageLabel(p)}>
                     {pageTitle(p)}
                   </span>
                   {pageTitle(p) !== cleanRelPath(p.rel_path) && (

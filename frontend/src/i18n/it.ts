@@ -812,6 +812,7 @@ export const it = {
       weightsAuto: 'Automatici',
       weightsMlxBody:
         'Con MLX non c’è un download da fare prima: {repo} lo scarica il server al primo avvio, nella cache di Hugging Face.',
+      weightsLocalBody: "I pesi sono già su questo computer, in {path}: non c'è niente da scaricare.",
       weightsVllmBody: 'Scarica {repo} ({size}) nel registro locale. Si fa una volta sola.',
       weightsImportBody: 'I pesi di questo modello non si scaricano: si installano sul server da una cartella, con «tabularium models import <cartella> --adapter {adapter}».',
       downloadCta: 'Scarica i pesi',
@@ -821,6 +822,8 @@ export const it = {
       waitingWeights: 'Aspetta i pesi',
       serverBodyMlx:
         'Avvia il server MLX. Il primo avvio scarica il checkpoint e può richiedere qualche minuto; i successivi partono in pochi secondi.',
+      serverBodyLocal: "Avvia il server MLX con i pesi di questo computer: la prima volta può preparare il suo ambiente.",
+      serverBodyOnnx: "Avvia il server ONNX Runtime. La prima volta installa il suo ambiente: può richiedere qualche minuto.",
       serverBodyVllm:
         'Avvia vLLM. La prima volta prepara il suo ambiente e compila i kernel: servono alcuni minuti.',
       startCta: 'Avvia il server',
@@ -2960,7 +2963,7 @@ export const it = {
         'Modal production: un container caldo elimina il cold start e usa DFlash per accelerare la decodifica. Puoi portare i container minimi a 0 se preferisci risparmiare a riposo.',
       modalModelLabel: 'Modello da deployare',
       modalPaddleCaveat:
-        'PaddleOCR-VL-1.6 riconosce testo, tabelle e formule. Il deployment VLM non include il detector layout Paddle: Tabularium usa il detector OCR locale per i blocchi e Paddle GPU per i crop, incluse le tabelle HTML.',
+        'PaddleOCR-VL-1.8 riconosce testo, tabelle e formule. Il deployment VLM non include il detector layout Paddle: Tabularium usa il detector OCR locale per i blocchi e Paddle GPU per i crop, incluse le tabelle HTML.',
       modalMonkeyPerformance:
         'Profilo performance: B-Parsing + draft DFlash, vLLM 0.25.1/CUDA 12.9 e container caldo per eliminare il cold start. La qualità resta quella del modello target; DFlash è supportato solo da B-Parsing.',
       modalMineruCaveat:
@@ -3242,6 +3245,7 @@ export const it = {
     xiaomiLayoutModel: 'Modello di layout (PP-DocLayoutV3)',
     indraWorkflowIntro: 'Indra OCR è un pipeline ONNX (rilevamento righe, riconoscimento, layout e ordine di lettura) che gira su CPU; con una GPU NVIDIA usa CUDA. Le modifiche valgono al prossimo avvio del server.',
     indraLloydsWorkflowIntro: "Lettore di righe per i registri Lloyd's: un riconoscitore Indra adattato che legge ogni riga della tabella per intero e ricostruisce le colonne. Restituisce una tabella per pagina. Le modifiche valgono dal prossimo avvio del server.",
+    ocriaNanoWorkflowIntro: "OCRia-nano-1.5 è un pipeline di LlamaIndex (rilevamento, riconoscimento, layout e tabelle) che gira sulla sola CPU tramite LiteParse. Licenza gratuita per la ricerca, con limiti per l'uso commerciale. Le modifiche valgono dal prossimo avvio del server.",
     indraDevice: 'Dispositivo',
     indraDeviceAutoHint: 'CUDA se disponibile, altrimenti CPU',
     indraThreads: 'Thread per pagina',
@@ -3271,6 +3275,7 @@ export const it = {
       use_layout_detection: 'Rilevamento layout',
       use_doc_orientation_classify: 'Classificazione orientamento pagina',
       use_doc_unwarping: 'Raddrizzamento pagina',
+      use_layout_deform: 'Correzione deformazione dei ritagli',
       use_chart_recognition: 'Riconoscimento grafici',
       use_seal_recognition: 'Riconoscimento timbri',
       use_ocr_for_image_block: 'OCR dentro le immagini',
@@ -3336,7 +3341,7 @@ export const it = {
     accountRole: 'Ruolo',
     localModeTitle: 'Istanza senza account',
     localModeBody:
-      'Questa installazione gira in modalità locale (`TABULARIUM_AUTH=off`): non ci sono utenti né sessioni e tutte le operazioni sono consentite. La lingua dell’interfaccia resta una scelta di questo browser.',
+      'Questa installazione gira in modalità locale (TABULARIUM_AUTH=off): non ci sono utenti né sessioni e tutte le operazioni sono consentite. La lingua dell’interfaccia resta una scelta di questo browser.',
     changePassword: 'Cambia password',
     instance: 'Identità e accesso',
     instanceName: 'Nome dell’istanza',

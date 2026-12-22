@@ -182,6 +182,28 @@ it('does not reload the page on the echo of its own table save', async () => {
   expect(server.blocks[1]).toHaveLength(2)
 })
 
+it('ignores the late echo of a revision already passed by its own save', async () => {
+  await openStudio()
+  await draw()
+  await pass(1600)
+  calls.length = 0
+  remoteSave(1)
+  await pass(50)
+  expect(calls).not.toContain('GET /pages/1/annotations')
+  expect(screen.queryByRole('button', { name: t('live.loadRemote') })).toBeNull()
+})
+
+it('drops the deletion notice once the header undoes something', async () => {
+  await openStudio()
+  act(() => seen.canvas.onDeleteBlock('srv-1'))
+  const notice = t('annotate.deleteToast', { label: t('labelNames.Text') })
+  expect(screen.getByText(notice)).toBeInTheDocument()
+  fireEvent.click(screen.getAllByRole('button', { name: t('annotate.undo') })[0])
+  await pass(50)
+  expect(screen.queryByText(notice)).toBeNull()
+  expect(seen.canvas.blocks).toHaveLength(2)
+})
+
 // --- drafts -------------------------------------------------------------------------
 it('keeps the drafts off the scan until they are verified; a table keeps its box', async () => {
   server.blocks[1] = [draft(2), draft(5, { label: 'Table' })]

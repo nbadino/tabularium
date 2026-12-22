@@ -13,6 +13,7 @@ import { useProjects, useRouteProjectId, writeActiveProject } from '../app/activ
 import { IconDataset, IconPlus } from '../app/icons'
 import { useI18n, tn } from '../i18n'
 import { useInference } from '../app/inference'
+import { useModelNames } from '../app/models/names'
 import { DEFAULT_MODEL_ID } from '../lib/constants'
 import CollectionScopePicker, { scopeIsEmpty, WHOLE_PROJECT } from '../app/CollectionScopePicker'
 import type { ScopeChoice } from '../app/CollectionScopePicker'
@@ -28,6 +29,7 @@ export default function DatasetPage() {
   const { t, locale } = useI18n()
   const confirm = useConfirm()
   const inference = useInference()
+  const nameOf = useModelNames()
   const [projectId, setProjectId] = useState<number | ''>('')
   const [ratio, setRatio] = useState(0.9)
   const [seed, setSeed] = useState(42)
@@ -320,7 +322,7 @@ export default function DatasetPage() {
           </div>
           {activeAdapterNotExportable && (
             <WarnNotice title={t('dataset.inferenceAdapterNotExportableTitle')}>
-              {t('dataset.inferenceAdapterNotExportableBody', { model: inference.model })}
+              {t('dataset.inferenceAdapterNotExportableBody', { model: nameOf(inference.adapterId) ?? inference.model })}
             </WarnNotice>
           )}
           <div className="mt-3 flex flex-wrap items-center gap-2">

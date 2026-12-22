@@ -223,6 +223,11 @@ def is_installed(adapter_id: str) -> bool:
         return all((d / name).is_file() for name in install_files)
     if not (d / "config.json").exists():
         return False
+    downloaded = _read_state(adapter_id).get("hf_repo")
+    if row is None and downloaded and downloaded != get_adapter(adapter_id).capabilities.hf_repo:
+        # Weights of the version this adapter pointed to before an update (PaddleOCR-VL
+        # 1.6 under 1.8): serving them under the new name would be a silent lie.
+        return False
     return bool(list(d.glob("*.safetensors")) or list(d.glob("*.bin")))
 
 
@@ -611,7 +616,7 @@ def start_download(adapter_id: str) -> dict:
     log_file = _log_file(adapter_id)
     revision = adapter.capabilities.hf_revision or ""
 
-    _write_state(adapter_id, state="downloading", error=None, updated_at=_now(), hf_repo=repo)
+    _write_state(adapter_id, state="downloading", error=None, updated_at=_now())
     proc = subprocess.Popen(
         [sys.executable, "-u", "-c", _DOWNLOAD_SCRIPT, repo, revision, str(target)],
         stdout=log_file.open("wb"),
@@ -627,6 +632,10 @@ def _monitor(adapter_id: str) -> None:
     if not handle:
         return
     code = handle["proc"].wait()
+    if code == 0:
+        # Recorded only now: until the download ends, the folder may hold the files of
+        # the repository this adapter used before.
+        _write_state(adapter_id, hf_repo=get_adapter(adapter_id).capabilities.hf_repo)
     ok = code == 0 and is_installed(adapter_id)
     _write_state(
         adapter_id,

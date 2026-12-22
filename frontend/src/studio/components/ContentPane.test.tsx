@@ -48,7 +48,7 @@ vi.mock('./UniverSheet', () => ({
   ),
 }))
 
-import ContentPane from './ContentPane'
+import ContentPane, { defaultSourceName } from './ContentPane'
 import { emptyGrid } from '../../lib/grid'
 import type { DisplayBlock, PrefillDraft } from '../types'
 import type { LabelDef } from '../../lib/types'
@@ -748,4 +748,10 @@ describe('ContentPane source badge', () => {
     expect(await screen.findByText(/Ricomporre le parole spezzate/)).toBeTruthy()
     expect(screen.getAllByRole('region')).toHaveLength(1)
   })
+})
+
+it('names a fine-tuned checkpoint by its run, not by its path on the server', () => {
+  expect(defaultSourceName('model:/srv/projects/4/runs/run_17/checkpoints/checkpoint-315-merged:official')).toBe('run_17')
+  expect(defaultSourceName('model:gemini-4-argon:end2end')).toBe('gemini-4-argon')
+  expect(defaultSourceName('rapidocr:0.99')).toBe('OCR')
 })

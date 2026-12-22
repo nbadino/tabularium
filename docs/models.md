@@ -16,7 +16,8 @@ where each one can run and whether Tabularium can fine-tune it.
 | MinerU2.5 | vLLM | MLX | yes | planned |
 | MonkeyOCRv2-Parsing | vLLM | — | yes | yes |
 | OCRia-1 (LlamaIndex) | hosted API | hosted API | hosted API | — |
-| PaddleOCR-VL-1.6 | vLLM | MLX | yes | yes |
+| OCRia-nano-1.5 | ONNX Runtime | ONNX Runtime | — | — |
+| PaddleOCR-VL-1.8 | vLLM | MLX | yes | yes |
 | Qwen3-VL-8B | vLLM | MLX | yes | yes |
 | Surya OCR 2.5 | vLLM | — | yes | — |
 | TeleOCR | vLLM | — | yes | — |

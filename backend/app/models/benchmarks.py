@@ -37,7 +37,10 @@ PUBLIC_SCORES: dict[str, PublicScore | NotApplicable] = {
         96.83, "vendor", "https://huggingface.co/xiaomi-research/Xiaomi-OCR-0",
         note="not on the leaderboard",
     ),
-    "paddleocr-vl": PublicScore(96.34, "leaderboard", LEADERBOARD),
+    "paddleocr-vl": PublicScore(
+        97.43, "leaderboard", LEADERBOARD,
+        note="leaderboard row PaddleOCR-VL-1.8; the vendor reports 97.44",
+    ),
     "mineru2.5": PublicScore(
         95.75, "leaderboard", LEADERBOARD,
         note="leaderboard row MinerU2.5-Pro; the vendor reports 95.72 for Pro-2605",
@@ -65,6 +68,9 @@ PUBLIC_SCORES: dict[str, PublicScore | NotApplicable] = {
     "indra-ocr": NotApplicable(
         "Datalab reports OmniParseBench and an OmniDocBench v1.5 OCR-only run (text edit distance), "
         "no v1.6 Overall"
+    ),
+    "ocria-nano": NotApplicable(
+        "LlamaIndex reports ParseBench-2, OmniParseBench and olmOCR-Bench, no OmniDocBench"
     ),
     "indra-lloyds": NotApplicable(
         "a reader for one corpus, measured on the project's own gold tables, not on OmniDocBench"

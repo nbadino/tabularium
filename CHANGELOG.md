@@ -7,6 +7,14 @@ Notable changes to Tabularium. The format follows
 ## [Unreleased]
 
 ### Added
+- **OCRia-nano-1.5 (LlamaIndex, `llamaindex/OCRia-nano`)** joins the catalogue (experimental): an
+  80 MB OCR pipeline (detection, recognition, layout, tables) that runs on the CPU alone. The
+  Indra gateway serves it through LiteParse with a reader of its own
+  (`scripts/cloud/ocria_nano_reader.py`), in `<root>/ocria-runtime`, which installs itself on first
+  start. Local only, inference only. The models' licence is free for research and restricts
+  commercial use; the Models page shows it.
+- **PaddleOCR-VL: crop deformation correction** (`use_layout_deform`), new in the 1.8 pipeline and
+  off by default, can be set in the model's workflow settings.
 - **A home that says what to do next.** Projects opens on the page you last had in the Studio (or
   the project worked on most recently) with its scan, then lists every project with a cover, its
   progress (approved, to check, not read), the recognition in progress and the last activity. `/`
@@ -60,6 +68,12 @@ Notable changes to Tabularium. The format follows
   (`POST /api/projects/{id}/import-upload/check`). A folder import does the same check first.
 
 ### Changed
+- **PaddleOCR-VL moves from 1.6 to 1.8**: new weights, PP-DocLayoutV4 and the `v1.8` pipeline, on
+  this machine (the MLX weights are now the 8-bit ones), on rented GPUs and on Modal. The weights
+  must be downloaded again: a folder holding 1.6 is reported as not installed, and nothing is
+  deleted until the new download replaces it. The Paddle runtime updates itself to PaddleOCR 3.8 on
+  the next start. A training run now records the base model it used, and a LoRA trained on 1.6 is
+  still merged into 1.6.
 - **One header row instead of two**: the name, Projects and Models, search and the menu share it.
 - **Pillow 13** (`pillow>=13,<14`) replaces Pillow 12, which has known security advisories. Run
   `scripts/setup_backend.sh` again to update an existing environment.
@@ -87,6 +101,18 @@ Notable changes to Tabularium. The format follows
 - Uploaded files are copied to disk in 1 MB chunks instead of being read whole into memory.
 
 ### Fixed
+- **Undoing a deletion in the Studio no longer ends in a false conflict.** Once the autosave had
+  run, the restored block carried an id the server had already removed: the page reported a change
+  by another user, refused every later save, and reloading lost the block. A restored table also
+  gets its grid back, with the verified cells, and *Redo* stays available after an autosave.
+- Pages sent back for review no longer count as approved in fine-tuning, dataset and evaluation.
+- The evaluation page goes by any finished training run, as the server does, not by the latest one.
+- The Studio names a fine-tuned model by its run instead of its path on the server, the page list
+  shows long file names whole, and the deletion notice says *Undo* instead of *Cancel*.
+- The Models page no longer announces a download for a checkpoint already on this machine, nor vLLM
+  for models that run on ONNX Runtime.
+- The project selector no longer shows the first project when the open one does not exist, and the
+  recognition page fits a phone screen in Italian and French.
 - **Configuring one cloud provider no longer touches another.** With a Vast.ai tunnel open, opening
   the Modal, RunPod or manual step could make the Vast.ai server the active configuration again.
   Only the chosen provider is now queried.

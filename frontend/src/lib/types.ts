@@ -174,6 +174,7 @@ export interface WorkflowStatus {
   total_pages: number
   approved_pages: number
   progress: number
+  has_finished_training: boolean
   next_page: {
     id: number
     rel_path: string

@@ -44,8 +44,8 @@ fails.
 | Linux + NVIDIA GPU | **vLLM** (`vllm serve`) | every model in the registry |
 | Windows | **vLLM via WSL2** | same as Linux, inside WSL2 |
 | Apple Silicon (M1+) | **MLX** (`mlx_vlm.server`) | only models with an MLX port |
-| Linux without an NVIDIA GPU | — | no local serving: use a remote provider (Indra OCR excepted) |
-| Linux or Apple Silicon, any CPU | **ONNX Runtime** (Indra OCR's gateway) | Indra OCR only: CPU, or CUDA when there is an NVIDIA GPU |
+| Linux without an NVIDIA GPU | — | no local serving: use a remote provider (Indra OCR and OCRia-nano excepted) |
+| Linux or Apple Silicon, any CPU | **ONNX Runtime** (Indra OCR's gateway) | Indra OCR (CPU, or CUDA when there is an NVIDIA GPU) and OCRia-nano-1.5 (CPU) |
 
 vLLM does not run on Apple Silicon: it is CUDA-first and has no native Metal
 path. Local models there use MLX, but not all share the same server:
@@ -55,7 +55,7 @@ environment pinned to the official release.
 
 | Model | vLLM (CUDA) | MLX (Apple Silicon) | Why not, when not |
 |---|---|---|---|
-| PaddleOCR-VL-1.6 | ✅ | ✅ `mlx-community/PaddleOCR-VL-1.6-4bit` | — |
+| PaddleOCR-VL-1.8 | ✅ | ✅ `mlx-community/PaddleOCR-VL-1.8-8bit` | — |
 | Qwen3-VL-8B | ✅ | 🧪 `mlx-community/Qwen3-VL-8B-Instruct-4bit` | new Qwen HTML workflow to re-benchmark |
 | MonkeyOCRv2-Parsing | ✅ | ❌ | no MLX port of the architecture |
 | MinerU2.5 | ✅ | 🧪 `MinerUClient` `mlx-engine` | native path with an isolated runtime; live test on the corpus still pending |
@@ -65,6 +65,7 @@ environment pinned to the official release.
 | GLM-OCR | ✅ | ❌ | actually served: run "succeeds" with **zero** blocks inserted |
 | Xiaomi-OCR-0 | ✅ | ✅ `xiaomi-research/Xiaomi-OCR-0` (bf16, as published) | — |
 | Indra OCR | — (ONNX Runtime, CPU or CUDA) | — (ONNX Runtime on the CPU) | not a VLM: see below |
+| OCRia-nano-1.5 | — (ONNX Runtime, CPU) | — (ONNX Runtime on the CPU) | not a VLM: see below |
 
 **Indra OCR** (`datalab-to/indra-ocr`) is not served by vLLM or MLX. It is a
 7.3M-parameter ONNX pipeline, and Tabularium runs the vendor's `indra_ocr`
@@ -80,6 +81,19 @@ same script runs on any host by hand, for the manual endpoint:
 pip install indra-ocr==1.1.2 fastapi uvicorn
 python scripts/cloud/indra_native_gateway.py --model-dir <snapshot of datalab-to/indra-ocr@v1.1.0> --host 0.0.0.0 --port 8889 --api-key SECRET
 ```
+
+**OCRia-nano-1.5** (`llamaindex/OCRia-nano`, tag `v1.5.2`) is LlamaIndex's 80 MB CPU
+pipeline. It runs only inside their LiteParse library, so the same gateway reads pages
+through `scripts/cloud/ocria_nano_reader.py`, in an environment of its own
+(`<root>/ocria-runtime`, installed on first start). It returns layout blocks, with tables
+as HTML. On 11 approved Lloyd's pages it read 82% of the words in the tables (Indra OCR
+1.1.2: 66%) in under 2 seconds a page, but only 12% of the cells were entirely right:
+on borderless registers it is a fast first reading, not a finished table.
+
+> The models are **not open source**. The licence is free for research, teaching and
+> personal use; other use is limited to organisations under $2M of revenue and of funding,
+> and products competing with LlamaIndex are excluded. Read the
+> [licence](https://huggingface.co/llamaindex/OCRia-nano/blob/v1.5.2/LICENSE) first.
 
 **Indra · Lloyd's registers** (`indra-lloyds`) runs in the same gateway and the same
 environment (plus SciPy), but it is not the vendor's pipeline: a recognizer fine-tuned
@@ -203,7 +217,7 @@ with `mlx-vlm` inside (`services/mlx_runtime.py`), just as for vLLM. The
 dashboard process stays free of PyTorch: the MLX server is a subprocess.
 
 Verified on an M5 Pro / 24 GB, from the app rather than the shell:
-`mlx_vlm.server` loads `PaddleOCR-VL-1.6-4bit`, the saved configuration points
+`mlx_vlm.server` loads `PaddleOCR-VL-1.8-8bit`, the saved configuration points
 at the MLX checkpoint, a three-page recognition run finishes 3/3 and the
 playground returns 16 elements with bbox and content in ~21 s.
 
@@ -391,7 +405,7 @@ vllm serve <model_path> --port <port> \
   tight: `--gpu-memory-utilization 0.80` and `--max-model-len 16384` are a
   cautious choice, not vendor-verified.
 
-## 5. PaddleOCR-VL-1.6 (`PaddlePaddle/PaddleOCR-VL-1.6`)
+## 5. PaddleOCR-VL-1.8 (`PaddlePaddle/PaddleOCR-VL-1.8`)
 
 ```
 vllm serve <model_path> --port <port> \
@@ -401,7 +415,7 @@ vllm serve <model_path> --port <port> \
   --mm-processor-cache-gb 0 \
   --max-model-len 8192 \
   --gpu-memory-utilization 0.85 \
-  --served-model-name PaddleOCR-VL-1.6
+  --served-model-name PaddleOCR-VL-1.8
 ```
 
 - Base command verified against the official vLLM recipe.
@@ -631,7 +645,7 @@ comparisons and a few pages, not for processing a whole corpus.
 | MonkeyOCRv2-B-Parsing | dedicated script | `modal_vllm.py` | ~1.5 GB | tuned, in production |
 | MinerU2.5 | `vllm serve` | `modal_mineru.py` | ~2.5 GB | comfortable |
 | dots.mocr | `vllm serve` | `modal_dots_ocr.py` | ~6.1 GB | OOM measured on an RTX 4060 8 GB, even with offload |
-| PaddleOCR-VL-1.6 | `vllm serve` | `modal_paddleocr_vl.py` | ~1.8 GB | comfortable |
+| PaddleOCR-VL-1.8 | `vllm serve` | `modal_paddleocr_vl.py` | ~1.8 GB | comfortable |
 | Unlimited-OCR | Docker | `modal_unlimited_ocr.py` | ~6 GB | tight |
 | GLM-OCR | `vllm serve` | `modal_glm_ocr.py` | ~2.7 GB | OOM/cache issues measured on an RTX 4060 8 GB |
 | DeepSeek-OCR-2 | `vllm serve` | `modal_deepseek_ocr.py` | ~6 GB | works with 4 GB CPU offload |

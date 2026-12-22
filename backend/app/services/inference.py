@@ -750,13 +750,15 @@ class VllmClient:
             raise RuntimeError("the native Indra OCR runner requires an adapter served by the Indra gateway")
         if not self.native_url:
             raise RuntimeError(
-                "Indra OCR gateway not reachable: start it locally, on Vast.ai, or give the URL of "
+                f"{self.adapter.capabilities.display_name} gateway not reachable: start it locally, on Vast.ai, or give the URL of "
                 "the server that runs it"
             )
         headers = self._headers()
         headers.pop("Content-Type", None)
         started = time.perf_counter()
-        payload = self._native_parse_page(image, headers=headers, vendor="Indra OCR")
+        payload = self._native_parse_page(
+            image, headers=headers, vendor=self.adapter.capabilities.display_name
+        )
         items = self.adapter.parse_native_result(
             payload, image_width=image.width, image_height=image.height
         )

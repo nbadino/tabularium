@@ -1,4 +1,4 @@
-"""Modal: serverless deployment of the PaddleOCR-VL-1.6 vLLM server.
+"""Modal: serverless deployment of the PaddleOCR-VL-1.8 vLLM server.
 
 Same architecture as ``modal_vllm.py`` (MonkeyOCRv2): the GPU turns on at the first request and
 off after the "warm" period. See that file for the rationale of `subprocess.Popen` (not
@@ -9,7 +9,7 @@ confirmed on MonkeyOCRv2, same cause here).
 Requirements verified on the official vLLM guide
 (docs.vllm.ai/projects/recipes/en/stable/PaddlePaddle/PaddleOCR-VL.html and
 github.com/vllm-project/recipes, August 2026):
-  - HF repo: `PaddlePaddle/PaddleOCR-VL-1.6` (upgrade of the base card `PaddleOCR-VL` — a
+  - HF repo: `PaddlePaddle/PaddleOCR-VL-1.8` (upgrade of the base card `PaddleOCR-VL` — a
     distinct repo, not just a revision).
   - command: `vllm serve <repo> --trust-remote-code --max-num-batched-tokens 16384
     --no-enable-prefix-caching --mm-processor-cache-gb 0` — the two caches are disabled
@@ -17,7 +17,7 @@ github.com/vllm-project/recipes, August 2026):
     without a gain.
   - the standalone VLM receives recognition tasks on crops (prefixes "OCR:", "Table
     Recognition:", "Formula Recognition:", "Chart Recognition:"). The complete official pipeline
-    adds PP-DocLayoutV3/PP-DocLayoutV2 for layout/bbox; this endpoint serves the VLM and
+    adds PP-DocLayoutV4 for layout/bbox; this endpoint serves the VLM and
     Tabularium uses the local OCR detector as the prefill's first stage, then the Paddle VLM for
     the crops.
   - GPU/dtype: NOT documented explicitly by the official guide. Default here: L4 (same prudent
@@ -41,7 +41,7 @@ import urllib.request
 import modal
 
 APP_NAME = "tabularium-paddleocr-vl"
-MODEL_ID = os.environ.get("TABULARIUM_MODAL_MODEL", "PaddlePaddle/PaddleOCR-VL-1.6")
+MODEL_ID = os.environ.get("TABULARIUM_MODAL_MODEL", "PaddlePaddle/PaddleOCR-VL-1.8")
 GPU = os.environ.get("TABULARIUM_MODAL_GPU", "L4")
 PORT = 8888
 VLLM_VERSION = os.environ.get("TABULARIUM_VLLM_VERSION", "0.28.0")
@@ -104,7 +104,7 @@ app = modal.App(APP_NAME)
 @modal.concurrent(max_inputs=MAX_INPUTS)
 @modal.web_server(PORT, startup_timeout=1800)
 def serve():
-    """Start `vllm serve` with the flags verified for PaddleOCR-VL-1.6."""
+    """Start `vllm serve` with the flags verified for PaddleOCR-VL-1.8."""
     argv = [
         "vllm", "serve", MODEL_ID,
         "--host", "0.0.0.0",
@@ -113,7 +113,7 @@ def serve():
         "--max-num-batched-tokens", "16384",
         "--no-enable-prefix-caching",
         "--mm-processor-cache-gb", "0",
-        "--served-model-name", "PaddleOCR-VL-1.6",
+        "--served-model-name", "PaddleOCR-VL-1.8",
     ]
     api_key = os.environ.get("TABULARIUM_VLLM_API_KEY", "").strip()
     if api_key:

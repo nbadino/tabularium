@@ -23,7 +23,7 @@ import type { LabelDef } from '../lib/types'
 import { DeleteToast, DoneToast, PrefillNotice, RemoteChange, SaveState } from '../studio/components/CanvasNotices'
 import { consensusContent } from '../studio/components/consensusContent'
 import { verdictTag } from '../studio/components/ConsensusPane'
-import ContentPane from '../studio/components/ContentPane'
+import ContentPane, { defaultSourceName } from '../studio/components/ContentPane'
 import NewLabelDialog from '../studio/components/NewLabelDialog'
 import NextPagePrompt from '../studio/components/NextPagePrompt'
 import PageSidebar from '../studio/components/PageSidebar'
@@ -88,6 +88,11 @@ export default function AnnotationPage() {
   const tables = useTableGrids({ page, blocks, remote, engines: engines.engines, onSaved: reloadSums })
   const approval = usePageApproval({ open, blocks, onError: setError })
 
+  const undo = () => {
+    // Its button would now undo something else.
+    deleteToast.hide()
+    history.undo()
+  }
   const deleteBlock = (id: string) => {
     const block = ann.blocks.find((x) => x.id === id)
     ann.deleteBlock(id)
@@ -139,7 +144,7 @@ export default function AnnotationPage() {
         sidebarOpen={layout.sidebarShown}
         mode={mode}
         onMode={layout.setMode}
-        undo={{ canUndo: history.canUndo, canRedo: history.canRedo, onUndo: history.undo, onRedo: history.redo, disabled: busy }}
+        undo={{ canUndo: history.canUndo, canRedo: history.canRedo, onUndo: undo, onRedo: history.redo, disabled: busy }}
         onToggleSidebar={layout.toggleSidebar}
       >
         {page && isTeamWork(nav.projects.find((p) => p.id === projectId), page) && <PageWorkControl
@@ -312,9 +317,8 @@ export default function AnnotationPage() {
               consensus={consensusContent(review)}
               sourceLabel={(source) => {
                 // The saved model's name when the comparison knows it, else what the source says.
-                const [kind, model] = source.split(':')
-                if (kind !== 'model' || !model) return 'OCR'
-                return review.consensus?.models.find((m) => m.model_name === model)?.name ?? model
+                const model = source.split(':')[1]
+                return review.consensus?.models.find((m) => m.model_name === model)?.name ?? defaultSourceName(source)
               }}
             />
           </fieldset>

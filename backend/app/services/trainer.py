@@ -579,6 +579,18 @@ def start_run(
         shutil.copytree(previous_checkpoints, run_dir / "checkpoints", dirs_exist_ok=True,
                         ignore=shutil.ignore_patterns('*-merged', 'export', '.*'))
 
+    if recipe.hf_repo and not (str(cfg.get("model_path") or "").strip() or str(cfg.get("model") or "").strip()):
+        # Recorded with the run: the recipe's default moves to a newer release, and a
+        # LoRA can only be merged into (or resumed on) the base it was trained on.
+        base = recipe.hf_repo
+        if resume_run_id:
+            try:
+                previous = json.loads((previous_dir / "run.json").read_text(encoding="utf-8"))
+            except (OSError, ValueError):
+                previous = {}
+            base = train_recipes.run_base_model(previous.get("config") or {}, recipe)
+        cfg = {**cfg, "model": base}
+
     script = generate_script(cfg, run_dir, train_file, val_file)
     script_path = run_dir / "train.sh"
     script_path.write_text(script, encoding="utf-8")

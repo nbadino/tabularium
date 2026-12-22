@@ -208,7 +208,7 @@ export default function EvaluationPage() {
   const project = projects.find((p) => p.id === projectId) ?? null
   const { workflow, dataset, training } = usePipelineState(projectId === '' ? null : projectId, { runs: false })
   const stages = buildPipeline({ project, workflow, dataset, training })
-  const trainingReady = training?.run?.state === 'finished'
+  const trainingReady = workflow?.has_finished_training === true
   const inferenceReady = inference.enabled && inference.available
   // The truth is the approved pages, not the training: measuring the starting model on one's own
   // corpus is the reference fine-tuning must beat, and it also serves to choose among the models

@@ -372,7 +372,7 @@ export default function RecognizePage() {
       )}
       {current && <div className="mb-3"><RunSummary run={current} canEdit={canEdit} onChange={(next) => setCurrent((before) => (before ? { ...before, ...next, items: before.items } : next))} onError={setError} /></div>}
 
-      <div className="grid gap-3 xl:grid-cols-[minmax(0,1fr)_360px]">
+      <div className="grid grid-cols-1 gap-3 xl:grid-cols-[minmax(0,1fr)_360px]">
         <Module tab={t('recognition.pages')} flush aux={<span>{t('recognition.selected', { n: selected.size })} <span className="text-[color:var(--color-ink-3)]">· {t('recognition.rangeHint')}</span></span>}>
           <div className="flex flex-wrap items-end gap-3 border-b border-[color:var(--color-rule)] p-3">
             {routeProjectId == null && (

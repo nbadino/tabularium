@@ -10,9 +10,11 @@ import type { BlockOut, PageItem } from '../lib/types'
 import { useAnnotationState } from './useAnnotationState'
 
 const apiPut = vi.fn()
+const apiGet = vi.fn()
 vi.mock('../lib/api', () => ({
   ApiError: class extends Error {},
   apiPut: (...args: unknown[]) => apiPut(...args),
+  apiGet: (...args: unknown[]) => apiGet(...args),
 }))
 
 vi.mock('./useHistory', async (importOriginal) => {
@@ -158,7 +160,7 @@ it('an edit during a slow response stays dirty and is saved by the next flush', 
   let first!: Promise<void>
   act(() => { first = result.current.saveNow() })
   act(() => result.current.setBlockContent(id, 'Aurora corrected'))
-  await act(async () => { finish({ annotation_revision: 1, assigned_ids: [101] }); await first })
+  await act(async () => { finish({ items: [blockOut(101)], annotation_revision: 1, assigned_ids: [101] }); await first })
   expect(result.current.getDirty()).toBe(true)
   await act(async () => { await result.current.flush() })
   expect(apiPut.mock.calls[1][1].items[0]).toMatchObject({ id: 101, content: 'Aurora corrected' })
@@ -201,4 +203,96 @@ it('addBlock, moveBlock and reorderReset keep orderIdx contiguous from 1', () =>
   expect([...result.current.blocks].sort((a, b) => (a.orderIdx ?? 0) - (b.orderIdx ?? 0)).map((b) => [b.label, b.orderIdx])).toEqual([['Title', 1], ['Text', 2]])
   act(() => result.current.reorderReset())
   expect([...result.current.blocks].sort((a, b) => (a.orderIdx ?? 0) - (b.orderIdx ?? 0)).map((b) => [b.label, b.orderIdx])).toEqual([['Title', 1], ['Text', 2]])
+})
+
+describe('undo and redo after the autosave', () => {
+  // The server's side of the contract: it inserts what has no id, refuses an id it no
+  // longer has, and deletes what is missing.
+  function server() {
+    let next = 100
+    let rows = new Set<number>()
+    const grids = new Map<number, unknown>()
+    const blockOf = (path: string) => Number(/^\/blocks\/(\d+)\/table/.exec(path)?.[1])
+    apiGet.mockImplementation(async (path: string) => ({ grid: grids.get(blockOf(path)) ?? null }))
+    apiPut.mockImplementation(async (path: string, body: { items: Array<{ id?: number }> }) => {
+      if (path.startsWith('/blocks/')) {
+        grids.set(blockOf(path), body)
+        return { grid: body, annotation_revision: 2 }
+      }
+      for (const item of body.items) if (item.id != null && !rows.has(item.id)) throw new Error(`409: ${item.id}`)
+      const assigned = body.items.map((item) => item.id ?? ++next)
+      rows = new Set(assigned)
+      for (const id of grids.keys()) if (!rows.has(id)) grids.delete(id)
+      return { items: assigned.map(blockOut), assigned_ids: assigned, annotation_revision: 1 }
+    })
+    return { count: () => rows.size, grids }
+  }
+  const rect = { kind: 'rect' as const, label: 'Text', points: [{ x: 0, y: 0 }, { x: 20, y: 20 }] }
+
+  it('a deleted block comes back as a new one, not as a conflict', async () => {
+    const rows = server()
+    const { result } = renderHook(() => useAnnotationState(page(1), 1, []))
+    act(() => result.current.addBlock(rect))
+    await act(() => result.current.flush())
+    act(() => result.current.deleteBlock(result.current.blocks[0].id))
+    await act(() => result.current.flush())
+    expect(rows.count()).toBe(0)
+    act(() => result.current.undo())
+    await act(() => result.current.flush())
+    expect(result.current.save.state).toBe('saved')
+    expect(rows.count()).toBe(1)
+  })
+
+  it('a deleted table comes back with its grid', async () => {
+    const { grids } = server()
+    const { result } = renderHook(() => useAnnotationState(page(1), 1, []))
+    act(() => result.current.addBlock({ ...rect, label: 'Table' }))
+    await act(() => result.current.flush())
+    const grid = { rows: 1, cols: 1, cells: [{ r: 0, c: 0, text: '193', verified: true }] }
+    grids.set(result.current.blocks[0].serverId!, grid)
+    act(() => result.current.deleteBlock(result.current.blocks[0].id))
+    await act(() => result.current.flush())
+    expect(grids.size).toBe(0)
+    act(() => result.current.undo())
+    await act(() => result.current.flush())
+    expect(grids.get(result.current.blocks[0].serverId!)).toEqual(grid)
+    expect(result.current.getRevision()).toBe(2)
+    expect(result.current.getDirty()).toBe(false)
+  })
+
+  it('a grid that could not be written back is tried again', async () => {
+    const { grids } = server()
+    const { result } = renderHook(() => useAnnotationState(page(1), 1, []))
+    act(() => result.current.addBlock({ ...rect, label: 'Table' }))
+    await act(() => result.current.flush())
+    grids.set(result.current.blocks[0].serverId!, { rows: 1, cols: 1, cells: [] })
+    act(() => result.current.deleteBlock(result.current.blocks[0].id))
+    await act(() => result.current.flush())
+    act(() => result.current.undo())
+    const write = apiPut.getMockImplementation()!
+    let down = true
+    apiPut.mockImplementation((path: string, body: unknown) =>
+      down && path.startsWith('/blocks/') ? Promise.reject(new Error('offline')) : write(path, body))
+    await act(() => result.current.flush().catch(() => {}))
+    expect(result.current.getDirty()).toBe(true)
+    down = false
+    await act(() => result.current.flush())
+    expect(result.current.getDirty()).toBe(false)
+    expect(grids.size).toBe(1)
+  })
+
+  it('saving an undo keeps the redo', async () => {
+    const rows = server()
+    const { result } = renderHook(() => useAnnotationState(page(1), 1, []))
+    act(() => result.current.addBlock(rect))
+    await act(() => result.current.flush())
+    act(() => result.current.undo())
+    await act(() => result.current.flush())
+    expect(rows.count()).toBe(0)
+    expect(result.current.canRedo).toBe(true)
+    act(() => result.current.redo())
+    await act(() => result.current.flush())
+    expect(result.current.save.state).toBe('saved')
+    expect(rows.count()).toBe(1)
+  })
 })

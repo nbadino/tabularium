@@ -77,23 +77,12 @@ export function useHistory<T>(initial: T) {
     )
   }, [])
 
-  /**
-   * Replace the present without creating history steps and without emptying them: meant for
-   * "invisible" updates such as the mapping of the server ids after the save.
-   */
-  const replacePresent = useCallback(
-    (val: T | ((prev: T) => T)) => {
-      setState((s) => {
-        const next =
-          typeof val === 'function'
-            ? (val as (prev: T) => T)(s.present)
-            : val
-        if (next === s.present) return s
-        return { past: s.past, present: next, future: [] }
-      })
-    },
-    [],
-  )
+  /** Rewrites every snapshot without creating a step: for changes that are not edits,
+   * such as the ids the server assigns on save. Past and future need them too, or undo
+   * and redo would bring back an id the server no longer has. */
+  const mapAll = useCallback((fn: (snapshot: T) => T) => {
+    setState((s) => ({ past: s.past.map(fn), present: fn(s.present), future: s.future.map(fn) }))
+  }, [])
 
   const reset = useCallback((val: T) => {
     coalesceRef.current = null
@@ -103,7 +92,7 @@ export function useHistory<T>(initial: T) {
   return {
     present: state.present,
     set,
-    replacePresent,
+    mapAll,
     undo,
     redo,
     reset,

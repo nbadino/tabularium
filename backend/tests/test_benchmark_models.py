@@ -119,11 +119,11 @@ def test_native_paddle_benchmark_uses_official_layout_and_vlm_pipeline(monkeypat
     monkeypatch.setattr(benchmark_models.paddle_official, "parse_page", parse_page)
     client = SimpleNamespace(
         adapter=SimpleNamespace(adapter_id="paddleocr-vl", capabilities=SimpleNamespace()),
-        provider="vast", url="http://vast/v1", model="PaddleOCR-VL-1.6",
+        provider="vast", url="http://vast/v1", model="PaddleOCR-VL-1.8",
     )
     items = benchmark_models._run_native(client, Image.new("RGB", (100, 200)), 30)
     assert seen == {
-        "url": "http://vast/v1", "model": "PaddleOCR-VL-1.6",
+        "url": "http://vast/v1", "model": "PaddleOCR-VL-1.8",
         "size": (100, 200), "backend": "vllm-server",
     }
     assert items[0]["bbox"] == [100, 100, 500, 500]

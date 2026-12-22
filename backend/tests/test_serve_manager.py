@@ -866,7 +866,7 @@ def test_apple_silicon_serves_through_mlx_and_does_not_need_the_registry_downloa
         "-m",
         "mlx_vlm.server",
         "--model",
-        "mlx-community/PaddleOCR-VL-1.6-4bit",
+        "mlx-community/PaddleOCR-VL-1.8-8bit",
         "--host",
         "127.0.0.1",
         "--port",

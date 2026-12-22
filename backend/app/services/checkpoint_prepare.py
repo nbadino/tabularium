@@ -91,7 +91,7 @@ def _plan_for(project_id: int, run_id: str) -> dict:
         "blockers": [item for item in blockers if item],
         "remote": remote_possible,
         "local_toolchain": local,
-        "base_model": str(cfg.get("model_path") or cfg.get("model") or recipe.hf_repo or ""),
+        "base_model": train_recipes.run_base_model(cfg, recipe),
         "remote_cleaned": bool(meta.get("remote_cleaned_at")),
     }
 

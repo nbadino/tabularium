@@ -177,15 +177,15 @@ def _compute_capability() -> str | None:
     return str(max(caps)) if caps else None
 
 
-# PaddleOCR-VL-1.6 needs the 1.6 pipeline, which PaddleOCR makes its default only from
-# 3.6 (vLLM recipe: `paddleocr[doc-parser]>=3.6.0` and `pipeline_version="v1.6"`). An
-# older runtime still imports `PaddleOCRVL` and would run v1/v1.5 against the 1.6 server,
-# so readiness checks the version too.
-PADDLEOCR_REQUIREMENT = "paddleocr[doc-parser]>=3.6.0"
+# PaddleOCR-VL-1.8 needs the 1.8 pipeline (PP-DocLayoutV4), which PaddleOCR has from 3.8
+# (`_AVAILABLE_PIPELINE_VERSIONS` in `paddleocr/_pipelines/paddleocr_vl.py`). An older
+# runtime still imports `PaddleOCRVL` but rejects "v1.8", so readiness checks the version
+# too and an existing runtime is rebuilt.
+PADDLEOCR_REQUIREMENT = "paddleocr[doc-parser]>=3.8.0"
 READY_CHECK = (
     "from paddleocr import PaddleOCRVL; from importlib.metadata import version; "
     "parts = tuple(int(p) for p in version('paddleocr').split('.')[:2]); "
-    "raise SystemExit(0 if parts >= (3, 6) else 1)"
+    "raise SystemExit(0 if parts >= (3, 8) else 1)"
 )
 
 

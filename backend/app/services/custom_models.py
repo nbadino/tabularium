@@ -114,8 +114,10 @@ def _merged_checkpoint(adapter_path: Path, recipe, cfg: dict, *, log_file: Path 
     output = adapter_path.parent.parent / f"{adapter_path.name}-merged"
     if _has_weights(output):
         return output
+    from . import train_recipes
+
     toolchain = getattr(recipe, 'toolchain', 'ms-swift')
-    base_model = str(cfg.get('model_path') or cfg.get('model') or getattr(recipe, 'hf_repo', '') or '')
+    base_model = train_recipes.run_base_model(cfg, recipe)
 
     if toolchain == 'llama-factory':
         cli = _toolchain_cli(config.LLAMAFACTORY_DIR, 'llamafactory-cli')

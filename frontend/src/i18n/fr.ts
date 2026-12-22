@@ -814,6 +814,7 @@ export const fr: Dict = {
       weightsAuto: 'Automatiques',
       weightsMlxBody:
         'Avec MLX, aucun téléchargement préalable : le serveur récupère {repo} au premier démarrage, dans le cache Hugging Face.',
+      weightsLocalBody: "Les poids sont déjà sur cet ordinateur, dans {path} : rien à télécharger.",
       weightsVllmBody: 'Télécharger {repo} ({size}) dans le registre local. Une seule fois.',
       weightsImportBody: "Les poids de ce modèle ne se téléchargent pas : ils s'installent sur le serveur depuis un dossier, avec « tabularium models import <dossier> --adapter {adapter} ».",
       downloadCta: 'Télécharger les poids',
@@ -823,6 +824,8 @@ export const fr: Dict = {
       waitingWeights: 'Attend les poids',
       serverBodyMlx:
         'Démarrez le serveur MLX. Le premier démarrage télécharge le checkpoint et peut prendre quelques minutes ; les suivants, quelques secondes.',
+      serverBodyLocal: "Démarrez le serveur MLX avec les poids de cet ordinateur. La première fois, il peut préparer son environnement.",
+      serverBodyOnnx: "Démarrez le serveur ONNX Runtime. La première fois, il installe son environnement, ce qui peut prendre quelques minutes.",
       serverBodyVllm:
         'Démarrez vLLM. La première fois, il prépare son environnement et compile les kernels : quelques minutes.',
       startCta: 'Démarrer le serveur',
@@ -2961,7 +2964,7 @@ export const fr: Dict = {
         'Modal production : un conteneur chaud supprime les cold starts et DFlash accélère le décodage. Passez le nombre minimal de conteneurs à 0 si vous privilégiez le coût au repos.',
       modalModelLabel: 'Modèle à déployer',
       modalPaddleCaveat:
-        'PaddleOCR-VL-1.6 reconnaît le texte, les tableaux et les formules. Le déploiement VLM n’inclut pas la détection de mise en page Paddle : Tabularium utilise son détecteur OCR local pour les blocs et le GPU Paddle pour les crops, y compris les tableaux HTML.',
+        'PaddleOCR-VL-1.8 reconnaît le texte, les tableaux et les formules. Le déploiement VLM n’inclut pas la détection de mise en page Paddle : Tabularium utilise son détecteur OCR local pour les blocs et le GPU Paddle pour les crops, y compris les tableaux HTML.',
       modalMonkeyPerformance:
         'Profil performance : B-Parsing + draft DFlash, vLLM 0.25.1/CUDA 12.9 et conteneur chaud pour supprimer les cold starts. La qualité du modèle cible est préservée ; DFlash est pris en charge uniquement par B-Parsing.',
       modalMineruCaveat:
@@ -3243,6 +3246,7 @@ export const fr: Dict = {
     xiaomiLayoutModel: 'Modèle de mise en page (PP-DocLayoutV3)',
     indraWorkflowIntro: 'Indra OCR est un pipeline ONNX (détection des lignes, reconnaissance, mise en page et ordre de lecture) qui tourne sur le CPU ; avec un GPU NVIDIA il utilise CUDA. Les changements s’appliquent au prochain démarrage du serveur.',
     indraLloydsWorkflowIntro: "Lecteur de lignes pour les registres Lloyd's : un reconnaisseur Indra adapté qui lit chaque ligne du tableau d'un seul tenant et reconstruit les colonnes. Il renvoie un tableau par page. Les modifications s'appliquent au prochain démarrage du serveur.",
+    ocriaNanoWorkflowIntro: "OCRia-nano-1.5 est un pipeline de LlamaIndex (détection, reconnaissance, mise en page et tableaux) qui tourne sur le seul CPU via LiteParse. Sa licence est gratuite pour la recherche et limite l'usage commercial. Les modifications s'appliquent au prochain démarrage du serveur.",
     indraDevice: 'Appareil',
     indraDeviceAutoHint: 'CUDA si disponible, sinon CPU',
     indraThreads: 'Threads par page',
@@ -3272,6 +3276,7 @@ export const fr: Dict = {
       use_layout_detection: 'Détection de mise en page',
       use_doc_orientation_classify: 'Classification de l’orientation de page',
       use_doc_unwarping: 'Redressement de page',
+      use_layout_deform: 'Correction de déformation des découpes',
       use_chart_recognition: 'Reconnaissance de graphiques',
       use_seal_recognition: 'Reconnaissance de sceaux',
       use_ocr_for_image_block: 'OCR dans les blocs image',
@@ -3337,7 +3342,7 @@ export const fr: Dict = {
     accountRole: 'Rôle',
     localModeTitle: 'Instance sans comptes',
     localModeBody:
-      'Cette installation fonctionne en mode local (`TABULARIUM_AUTH=off`) : il n’y a ni utilisateurs ni sessions et toutes les opérations sont permises. La langue de l’interface reste un choix de ce navigateur.',
+      'Cette installation fonctionne en mode local (TABULARIUM_AUTH=off) : il n’y a ni utilisateurs ni sessions et toutes les opérations sont permises. La langue de l’interface reste un choix de ce navigateur.',
     changePassword: 'Changer le mot de passe',
     instance: 'Identité et accès',
     instanceName: 'Nom de l’instance',
