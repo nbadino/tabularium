@@ -76,13 +76,17 @@ h11==0.16.0
     #   httpcore2
     #   uvicorn
 hf-xet==1.8.2 ; platform_machine == 'AMD64' or platform_machine == 'ARM64' or platform_machine == 'aarch64' or platform_machine == 'amd64' or platform_machine == 'arm64' or platform_machine == 'x86_64'
-    # via huggingface-hub
+    # via
+    #   -c /dev/fd/11
+    #   huggingface-hub
 httpcore==1.0.9
     # via
     #   -c /dev/fd/11
     #   httpx
 httpcore2==2.18.1 ; sys_platform != 'emscripten'
-    # via httpx2
+    # via
+    #   -c /dev/fd/11
+    #   httpx2
 httptools==0.9.0
     # via
     #   -c /dev/fd/11
@@ -92,9 +96,13 @@ httpx==0.29.0
     #   -c /dev/fd/11
     #   -r requirements.txt
 httpx2==2.18.1
-    # via huggingface-hub
+    # via
+    #   -c /dev/fd/11
+    #   huggingface-hub
 httpx2-jsfetch==1.0 ; python_full_version >= '3.12' and sys_platform == 'emscripten'
-    # via httpx2
+    # via
+    #   -c /dev/fd/11
+    #   httpx2
 huggingface-hub==2.4.0
     # via
     #   -c /dev/fd/11
@@ -169,6 +177,8 @@ pydantic-core==2.50.5
     # via
     #   -c /dev/fd/11
     #   pydantic
+pypdfium2==5.16.0
+    # via -r requirements.txt
 python-dotenv==1.2.4
     # via
     #   -c /dev/fd/11
@@ -217,6 +227,7 @@ tqdm==4.70.2
     #   rapidocr
 truststore==0.10.5 ; sys_platform != 'emscripten'
     # via
+    #   -c /dev/fd/11
     #   httpcore2
     #   httpx2
 typing-extensions==4.16.0

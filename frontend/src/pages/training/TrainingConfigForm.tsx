@@ -3,6 +3,7 @@ import { useEffect, useState } from 'react'
 import type { AutoTrainingJob, Project, TrainConfigBody, TrainRecipeInfo, TrainingPreflight } from '../../lib/types'
 import { Link } from 'react-router'
 import { apiGet, apiPost } from '../../lib/api'
+import { describeError } from '../../lib/errors'
 import { familyLabel, trainTypeLabel } from '../../lib/vocab'
 import { projectPath } from '../../app/projectPaths'
 import { Badge, Collapsible, ErrorNotice, Field, Module, Notice, SkeletonLines } from '../../app/ui'
@@ -140,6 +141,8 @@ interface TrainingConfigFormProps {
   localGpu: boolean
   /** The backend's preliminary checks on the current configuration. */
   preflight: TrainingPreflight | null
+  /** Why the checks could not run: a value out of range, or no answer. */
+  preflightError?: unknown
   preflightLoading: boolean
   onProjectChange: (pid: number | '') => void
   onConfigChange: (patch: Partial<TrainConfigBody>) => void
@@ -169,6 +172,7 @@ export default function TrainingConfigForm({
   stopArmed,
   localGpu,
   preflight,
+  preflightError,
   preflightLoading,
   onProjectChange,
   onConfigChange,
@@ -805,6 +809,7 @@ export default function TrainingConfigForm({
         {projectId !== '' && executor !== null && (
           <div className="mt-2">
             <span className="lbl">{t('training.checks.title')}</span>
+            {preflightError != null && !preflight && <Notice tone="warn">{describeError(preflightError).messaggio}</Notice>}
             {preflightLoading && !preflight ? (
               <p className="text-[12px] text-[color:var(--color-ink-3)]">{t('training.checks.running')}</p>
             ) : preflight ? (

@@ -90,7 +90,8 @@ export async function apiPostForm<T>(path: string, form: FormData): Promise<T> {
     }
     throw new ApiError('POST', path, res.status, await res.text())
   }
-  return res.json() as Promise<T>
+  // 204: done, with no body to parse.
+  return (res.status === 204 ? undefined : await res.json()) as T
 }
 
 /** The file name a `Content-Disposition` header gives, UTF-8 form first. */
@@ -169,5 +170,6 @@ async function api<T>(method: string, path: string, body?: unknown): Promise<T> 
     }
     throw new ApiError(method, path, res.status, await res.text())
   }
-  return res.json() as Promise<T>
+  // 204: done, with no body to parse.
+  return (res.status === 204 ? undefined : await res.json()) as T
 }

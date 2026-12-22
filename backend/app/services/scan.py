@@ -1,7 +1,7 @@
 """Scan of the archive folder: finding images/PDFs and page candidates.
 
-PDF rendering is lazy (pypdfium2, optional dependency): when not installed, the PDFs are flagged
-as unsupported in the report.
+PDF rendering is lazy (pypdfium2): when it cannot be loaded, the PDFs are flagged as unsupported in
+the report.
 """
 from __future__ import annotations
 
@@ -283,9 +283,12 @@ def register_candidate(
     if cand.source_kind == "image":
         try:
             width, height = imgmod.image_size(cand.path)
-        except Exception as exc:  # immagine corrotta/illeggibile
-            report.errors.append(f"{cand.path.name}: {exc}")
+        except Exception:  # noqa: BLE001 - the library's text is English and names a server path
+            report.errors.append(msg("file_unreadable", lang, name=cand.path.name))
             return
+        if len(imgmod.tiff_pages(cand.path)) > 1:
+            # Uploads are split before they get here; an archive's own files are never rewritten.
+            report.errors.append(msg("tiff_first_page_only", lang, name=cand.path.name))
         # EXIF carries the *digitisation* date, not the newspaper's: keeping it as issue_date
         # would falsify the split by year. The file name, instead, encodes masthead/number/page
         # reliably.
@@ -470,6 +473,8 @@ def register_uploads(
     upload folder keeps only the files that became pages.
     """
     root = Path(session_dir)
+    for path in [p for p in root.rglob("*") if p.suffix.lower() in {".tif", ".tiff"}]:
+        imgmod.split_tiff(path)
     with connect() as conn:
         contents = content_identity.ProjectIndex(conn, project_id)
         for candidate in scan_archive(root):

@@ -21,6 +21,7 @@ from ..adapters import blocks as blockstore
 from ..adapters import projects as projectstore
 from . import labeling, ocr as ocrmod, table_detect, table_guard, table_hint
 from ..domain import otsl, table_headers
+from ..domain.consensus import iou
 from ..domain.prefill import (
     _TABLE_MIN_COLS,
     _TABLE_MIN_ROWS,
@@ -204,6 +205,14 @@ def native_page_items(client, image, *, on_delta=None, cancel_event=None) -> lis
             "exist in the client"
         )
     return method(image, on_delta=on_delta, cancel_event=cancel_event)
+
+
+def _beside_kept_work(conn, page_id: int, mode: str, new: list[dict]) -> list[dict]:
+    """`replace_drafts` keeps the human blocks: a new draft on top of one would be a duplicate."""
+    if mode != "replace_drafts":
+        return new
+    boxes = conn.kept_boxes(page_id)
+    return [k for k in new if not any(iou(k["bbox"], box) >= 0.8 for box in boxes)]
 
 
 def _project_schema_labels(project_id: int) -> list:
@@ -542,6 +551,7 @@ def model_prelabel_events(
             tables = sum(1 for k in kept if k["label"] == "Table")
 
             replaced = conn.replace_blocks(pid, opts.mode)
+            kept = _beside_kept_work(conn, pid, opts.mode, kept)
             # The DELETE of `_replaced_blocks` opens a write transaction that, without a commit,
             # would stay open through ALL of the page's inference (minutes): every other
             # concurrent write (annotation sync, recognition run) would wait for the
@@ -804,6 +814,7 @@ def ocr_prelabel_events(
             outputs.sort(key=lambda o: (o["bbox"][1], o["bbox"][0]))
 
             replaced = conn.replace_blocks(pid, opts.mode)
+            outputs = _beside_kept_work(conn, pid, opts.mode, outputs)
             # As in model_prelabel_events: release at once the write lock opened by the DELETE,
             # before inference on the crops.
             conn.commit()

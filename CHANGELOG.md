@@ -6,25 +6,16 @@ Notable changes to Tabularium. The format follows
 
 ## [Unreleased]
 
-### Fixed
-- Undo after deleting a block in the Studio restores it, table grid included.
-- "Replace drafts" keeps drafts you corrected, even if not ticked Verified (schema 29).
-- The "complete data" JSON export includes tables; the raw CSV, Markdown and text do too.
-- Removing a custom model asks before deleting its weights.
-- Text typed just before closing the tab, or still in an open table cell, is no longer lost.
-- Building a dataset from a selection with no samples leaves the existing one untouched.
-- Remote cleanup of a run with no local weights needs an explicit confirmation.
+## [0.9.0] - 2026-12-22
 
-### Security
-- Deactivating an account or resetting its password revokes a pending invitation link, and an
-  administrator can no longer invite themselves.
-- Restoring a backup signs everyone out and voids invitation links.
-- A Modal endpoint can no longer be deployed without a Bearer key.
-- The benchmark validates endpoint URLs like Evaluate does.
-- The live channel refuses WebSocket connections from another origin. Behind a proxy that
-  rewrites `Host`, set `TABULARIUM_PUBLIC_URL`.
-- Stopping a local training ends the trainer too, a stopped run is no longer reported as failed,
-  and a second run cannot start while one is running.
+### Before upgrading
+- The database moves to schema 29. Tabularium copies it to `backups/` first; going back to 0.8.0
+  needs that copy (see `docs/guide/upgrading.md`).
+- PaddleOCR-VL needs its new weights: download the model again.
+- A Modal endpoint now needs a Bearer key. Behind a proxy that rewrites `Host`, set
+  `TABULARIUM_PUBLIC_URL`, or live updates stop.
+- Drafts corrected before this release are not marked as corrected: tick *Verified* on them before
+  using *Replace drafts*.
 
 ### Added
 - **An About page** (`/about`, in the account menu and the command palette): the project, a plan of
@@ -126,8 +117,44 @@ Notable changes to Tabularium. The format follows
   navigation, recognition, tables, comparison and approval each have their own file, and the page
   has tests of its own for the gestures that could lose work.
 - Uploaded files are copied to disk in 1 MB chunks instead of being read whole into memory.
+- **PDF pages work out of the box**: `pypdfium2` is now installed with Tabularium.
+- **A recognition interrupted by a restart goes on by itself** with the pages it had not read. The
+  page in hand is marked failed and can be retried, a paused session stays paused, and a document
+  read as a whole still has to be started again.
+- **A folder sent from the browser keeps its subfolders** in the page names.
 
 ### Fixed
+- **Every page of a multi-page TIFF is imported.** Only the first one was, without a word. A TIFF in
+  a folder on the server is never rewritten: the report says that its other pages were left out.
+- **An expired session no longer loses what you were typing**: the login covers the page and gives
+  it back.
+- **A training run that outlives a restart can be followed and stopped**, and one that died with it
+  is recorded as failed, with the reason, instead of running for ever.
+- *Replace drafts* no longer puts a second copy of a block over one you had verified.
+- The Modal, RunPod and manual panels save an endpoint only when it answers; a failed test was
+  ignored.
+- A local model that crashes while starting keeps showing the reason until the next start.
+- The training page shows why a run failed and why its checks could not run, no longer says that a
+  model is ready when its preparation failed, and offers to resume only runs with a checkpoint.
+- A status menu lists only the statuses that can be set by hand, and a refused change goes back.
+- Dropping a file beside the drop area no longer replaces the app with the file, and dragging a
+  thumbnail no longer uploads it.
+- The dataset page says when pages changed after the dataset was built.
+- With a single administrator, the roles of the other users can be changed again. A wrong current
+  password no longer signs you out, and signing in with SSO ends a forced password change.
+- Import errors no longer show server paths and follow the interface language. The advice about a
+  running training appears only for training. Recent activity keeps the name of deleted users.
+- A custom model with an invalid repository, context length or GPU share is refused.
+- The Paddle dataset counts layout pages instead of blocks, and links to the ms-swift guides work.
+- Stopping a local training ends the trainer too, a stopped run is no longer reported as failed,
+  and a second run cannot start while one is running.
+- Undo after deleting a block in the Studio restores it, table grid included.
+- "Replace drafts" keeps drafts you corrected, even if not ticked Verified (schema 29).
+- The "complete data" JSON export includes tables; the raw CSV, Markdown and text do too.
+- Removing a custom model asks before deleting its weights.
+- Text typed just before closing the tab, or still in an open table cell, is no longer lost.
+- Building a dataset from a selection with no samples leaves the existing one untouched.
+- Remote cleanup of a run with no local weights needs an explicit confirmation.
 - **A recognition stops after 10 pages in a row fail with the same error**, instead of spending
   the whole document on a dead endpoint. The pages left are marked failed with the reason, and
   *Retry* sends them again. A busy gateway (429, 503) does not count.
@@ -192,6 +219,15 @@ Notable changes to Tabularium. The format follows
   no longer lined up. Adjacent `table` boxes at least a fifth of the page tall are now joined, and
   pieces lying inside the union are absorbed; a narrow strip of the facing page at the edge stays
   out.
+
+### Security
+- Deactivating an account or resetting its password revokes a pending invitation link, and an
+  administrator can no longer invite themselves.
+- Restoring a backup signs everyone out and voids invitation links.
+- A Modal endpoint can no longer be deployed without a Bearer key.
+- The benchmark validates endpoint URLs like Evaluate does.
+- The live channel refuses WebSocket connections from another origin. Behind a proxy that
+  rewrites `Host`, set `TABULARIUM_PUBLIC_URL`.
 
 ## [0.8.0] - 2026-11-22
 
@@ -1461,7 +1497,8 @@ Notable changes to Tabularium. The format follows
 ### Added
 - Recognition, annotation, dataset export, training and evaluation workflow.
 
-[Unreleased]: https://github.com/nbadino/tabularium/compare/v0.8.0...HEAD
+[Unreleased]: https://github.com/nbadino/tabularium/compare/v0.9.0...HEAD
+[0.9.0]: https://github.com/nbadino/tabularium/compare/v0.8.0...v0.9.0
 [0.8.0]: https://github.com/nbadino/tabularium/compare/v0.7.0...v0.8.0
 [0.7.0]: https://github.com/nbadino/tabularium/compare/v0.6.0...v0.7.0
 [0.6.0]: https://github.com/nbadino/tabularium/compare/v0.5.0...v0.6.0

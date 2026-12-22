@@ -40,7 +40,7 @@ SPEC = ModelSpec(
         "toolchain": "ms-swift",
         "data_view": "ms-swift-jsonl",
         "families": ALL_FAMILIES,
-        "official_doc": "https://github.com/modelscope/ms-swift/blob/main/docs/source_en/BestPractices/Qwen3-VL-Best-Practice.md",
+        "official_doc": "https://github.com/modelscope/ms-swift/blob/main/docs/v4/source_en/BestPractices/Qwen3-VL-Best-Practice.md",
         "swift_model_type": "qwen3_vl",
         "swift_template": "qwen3_vl",
         "defaults": {

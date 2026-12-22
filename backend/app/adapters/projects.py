@@ -258,7 +258,8 @@ def activity(project_id: int, limit: int) -> list[dict[str, Any]]:
     with connect() as conn:
         rows = conn.execute(
             "SELECT a.id, a.action, a.resource_type, a.resource_id, a.payload_json, "
-            "a.created_at, u.username FROM audit_events a "
+            "a.created_at, COALESCE(u.username, json_extract(a.payload_json, '$.actor_name')) AS username "
+            "FROM audit_events a "
             "LEFT JOIN users u ON u.id=a.actor_id "
             "WHERE (a.resource_type='project' AND a.resource_id=?) OR "
             "(a.resource_type='page' AND a.resource_id IN "

@@ -1108,6 +1108,27 @@ def list_runs(project_id: int, *, limit: int = 50) -> list[dict]:
     return items[: max(1, int(limit))]
 
 
+def _job_run_id(job: dict) -> str:
+    try:
+        return str(json.loads(job["command_json"] or "{}").get("run_id") or "")
+    except (TypeError, ValueError, AttributeError):
+        return ""
+
+
+def _end_lost_run(project_id: int, job: dict, state: str, *, error: str | None = None) -> None:
+    """End a run whose process handle died with a previous backend: the job and `run.json`."""
+    ended = _now()
+    jobstore.mark_state(job["id"], state, ended=ended, error=error)
+    run_id = _job_run_id(job)
+    run_dir = runs_dir(project_id) / run_id
+    meta = _read_run_meta(run_dir) if run_id else None
+    if meta and meta.get("state") in {"starting", "running"}:
+        meta.update(state=state, ended_at=ended)
+        if error:
+            meta["error"] = error
+        write_run_meta(run_dir, meta)
+
+
 def _status(project_id: int, run_id: str | None = None) -> dict:
     handle = _ACTIVE.get(project_id)
     if handle and (not run_id or handle["run_id"] == run_id):
@@ -1127,7 +1148,10 @@ def _status(project_id: int, run_id: str | None = None) -> dict:
             ),
         }
 
-    if run_id:
+    job = jobstore.latest(project_id, "training")
+    # The run asked for by name can be the one that outlived the backend: it goes through the
+    # recovery below, or it would read as inactive and could not be stopped.
+    if run_id and not (job is not None and job["state"] == "running" and _job_run_id(job) == run_id):
         try:
             run_dir, meta = _load_run(project_id, run_id)
         except FileNotFoundError:
@@ -1142,7 +1166,6 @@ def _status(project_id: int, run_id: str | None = None) -> dict:
 
     # Recovery after a backend restart: the Python handle is lost, but the persisted PID/job
     # manifest is still enough to observe and stop the local run.
-    job = jobstore.latest(project_id, "training")
     if job is not None and job["state"] == "running":
         try:
             command = json.loads(job["command_json"] or "{}")
@@ -1174,11 +1197,8 @@ def _status(project_id: int, run_id: str | None = None) -> dict:
                     return {"active": True, "run": meta, "log_tail": _log_tail(Path(job["log_path"])), "metrics": _metrics(run_dir), "gpu": gpu_snapshot(), "recovered": True}
             except (OSError, ValueError, TypeError, subprocess.SubprocessError):
                 pass
-            ended = _now()
-            jobstore.mark_state(
-                job["id"], "failed", ended=ended,
-                error="remote job no longer reachable after the restart",
-            )
+            _end_lost_run(project_id, job, "failed", error="remote job no longer reachable after the restart")
+            return _status(project_id, run_id)
 
         alive = False
         if job["pid"]:
@@ -1188,10 +1208,9 @@ def _status(project_id: int, run_id: str | None = None) -> dict:
             except OSError:
                 alive = False
         if not alive:
-            jobstore.mark_state(
-                job["id"], "failed", ended=_now(),
-                error="process no longer present after the restart",
-            )
+            _end_lost_run(project_id, job, "failed", error="process no longer present after the restart")
+            if run_id:
+                return _status(project_id, run_id)
         else:
             run_dir = runs_dir(project_id) / str(command.get("run_id", ""))
             meta = _read_run_meta(run_dir) or {"run_id": command.get("run_id"), "state": "running", "pid": job["pid"]}
@@ -1258,15 +1277,13 @@ def stop_run(project_id: int) -> dict:
                 proc.terminate()
             except (OSError, ValueError, TypeError, subprocess.SubprocessError):
                 pass
-            ended = _now()
-            jobstore.mark_state(job["id"], "stopped", ended=ended)
+            _end_lost_run(project_id, job, "stopped")
         elif job is not None and job["pid"]:
             try:
                 os.killpg(int(job["process_group"] or job["pid"]), signal.SIGTERM)
             except OSError:
                 pass
-            ended = _now()
-            jobstore.mark_state(job["id"], "stopped", ended=ended)
+            _end_lost_run(project_id, job, "stopped")
         return _status(project_id)
     handle["stopped"] = True
     proc = handle["proc"]

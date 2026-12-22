@@ -292,7 +292,7 @@ def _recipe_runtime(adapter_id: str) -> str:
 
 
 def get_status() -> ServeStatus:
-    global _ACTIVE_PROC, _ACTIVE_INFO
+    global _ACTIVE_PROC, _ACTIVE_INFO, _STARTING_INFO
     with _STARTING_LOCK:
         starting = dict(_STARTING_INFO)
     if starting:
@@ -322,8 +322,14 @@ def get_status() -> ServeStatus:
         adapter_id = _ACTIVE_INFO.get("adapter_id")
         error = _ACTIVE_INFO.get("last_error") or f"process ended with code {code}"
         _mark_job(_ACTIVE_INFO.get("job_id"), "failed", error, code)
+        port = _ACTIVE_INFO.get("port")
         _ACTIVE_PROC = None
         _ACTIVE_INFO = {}
+        # The failure stays until the next start or stop: told only once, it went to whichever
+        # poll came first and the screen went back to "Stopped" with no reason.
+        with _STARTING_LOCK:
+            if not _STARTING_INFO:
+                _STARTING_INFO = {"adapter_id": adapter_id, "port": port, "phase": "failed", "error": error}
         return ServeStatus(running=False, adapter_id=adapter_id, error=error)
     persisted = _persisted_running()
     if persisted is not None:
@@ -960,7 +966,10 @@ def _terminate(
 
 
 def stop() -> ServeStatus:
-    global _ACTIVE_PROC, _ACTIVE_INFO
+    global _ACTIVE_PROC, _ACTIVE_INFO, _STARTING_INFO
+    with _STARTING_LOCK:
+        if _STARTING_INFO.get("phase") == "failed":
+            _STARTING_INFO = {}
     proc = _ACTIVE_PROC
     managed_proc = proc if isinstance(proc, _POpenHandle) else None
     job_id = _ACTIVE_INFO.get("job_id")

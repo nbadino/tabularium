@@ -4,11 +4,11 @@ import { projectPath } from '../app/projectPaths'
 import type { InputHTMLAttributes, ReactNode } from 'react'
 import { Link, useNavigate, useParams, useSearchParams } from 'react-router'
 import { apiDelete, apiGet, apiPatch, apiPost, apiPut } from '../lib/api'
-import { PAGE_STATUSES, PAGE_TYPES } from '../lib/types'
+import { MANUAL_PAGE_STATUSES, PAGE_TYPES } from '../lib/types'
 import type { PageItem, PrefillEngines, Project, RecognitionRun, ScanReport, UploadCheck } from '../lib/types'
 import { pageTypeLabel, pages as pagesN, statusLabel, STATUS_TONE } from '../lib/vocab'
 import { Badge, ErrorNotice, Field, Loading, Menu, Modal, Module, WarnNotice } from '../app/ui'
-import { PageWall } from '../app/PageWall'
+import { PAGES_MIME, PageWall } from '../app/PageWall'
 import { useInference } from '../app/inference'
 import { defaultEngine } from '../lib/defaultEngine'
 import { primaryAction } from '../lib/primaryAction'
@@ -16,7 +16,7 @@ import ShareDialog from '../app/ShareDialog'
 import { useConfirm } from '../app/confirm'
 import { useAuth, useCanAdminister } from '../app/auth'
 import { IconCheck, IconEnv, IconScan, IconTrash, IconUsers } from '../app/icons'
-import { useI18n, tn } from '../i18n'
+import { getLocale, useI18n, tn } from '../i18n'
 import { writeActiveProject } from '../app/activeProject'
 import { accessLabel, projectAccess } from '../app/projectAccess'
 import { cleanRelPath, pageLabel, sortPagesByName } from '../lib/pageLabel'
@@ -50,6 +50,9 @@ function cleanErrorPath(entry: string): string {
   if (sep > 0) return `${cleanRelPath(entry.slice(0, sep))}${entry.slice(sep)}`
   return cleanRelPath(entry)
 }
+
+/** Files from outside: a page thumbnail dragged onto a collection also carries its image as a file. */
+const carriesFiles = (data: DataTransfer) => data.types.includes('Files') && !data.types.includes(PAGES_MIME)
 
 export default function ProjectDetailPage() {
   const { t } = useI18n()
@@ -114,6 +117,17 @@ export default function ProjectDetailPage() {
   const access = project ? projectAccess(project, auth) : null
   const canManage = access?.can_manage === true
   const canEdit = access?.can_edit === true
+
+  // A file dropped beside the drop area must not replace the app with the file.
+  useEffect(() => {
+    const cancel = (e: DragEvent) => { if (e.dataTransfer && carriesFiles(e.dataTransfer)) e.preventDefault() }
+    window.addEventListener('dragover', cancel)
+    window.addEventListener('drop', cancel)
+    return () => {
+      window.removeEventListener('dragover', cancel)
+      window.removeEventListener('drop', cancel)
+    }
+  }, [])
 
   useEffect(() => {
     setReport(loadReport(reportUserId, projectId))
@@ -202,7 +216,7 @@ export default function ProjectDetailPage() {
    * report: sending the same folder again then uploads only what is missing.
    */
   const uploadFolder = async (input: FileList | File[] | null, { checked = false }: { checked?: boolean } = {}) => {
-    if (!input || input.length === 0) return
+    if (!input || input.length === 0 || uploading) return
     const all = Array.from(input)
     const zips = all.filter(isZip)
     if (zips.length) setZipQueue((cur) => [...cur, ...zips])
@@ -244,8 +258,8 @@ export default function ProjectDetailPage() {
         try {
           const response = await sendWithRetry(() => {
             const form = new FormData()
-            batch.forEach((file) => form.append('files', file, file.name))
-            return fetch(`${API_BASE}/projects/${projectId}/import-upload${into}`, { method: 'POST', body: form })
+            batch.forEach((file) => form.append('files', file, file.webkitRelativePath || file.name))
+            return fetch(`${API_BASE}/projects/${projectId}/import-upload${into}`, { method: 'POST', headers: { 'Accept-Language': getLocale() }, body: form })
           })
           if (response.ok) {
             rep = mergeReports(rep, await response.json() as ScanReport)
@@ -302,6 +316,8 @@ export default function ProjectDetailPage() {
     try {
       await apiPatch<PageItem>(`/pages/${pageId}`, { [field]: value || null })
     } catch (e) {
+      // The list goes back to what the server has.
+      void refreshPages().catch(() => undefined)
       setError(e)
     }
   }
@@ -316,6 +332,7 @@ export default function ProjectDetailPage() {
         ids.map((pid) => apiPatch<PageItem>(`/pages/${pid}`, { [field]: value })),
       )
     } catch (e) {
+      void refreshPages().catch(() => undefined)
       setError(e)
     }
   }
@@ -552,9 +569,9 @@ export default function ProjectDetailPage() {
     <div
       className="p-3 data-[dragging]:outline-2 data-[dragging]:outline-dashed data-[dragging]:outline-[color:var(--color-sig)]"
       data-dragging={(dropAnywhere && dragging) || undefined}
-      onDragOver={dropAnywhere ? (e) => { if (e.dataTransfer.types.includes('Files')) { e.preventDefault(); setDragging(true) } } : undefined}
-      onDragLeave={dropAnywhere ? (e) => { if (e.currentTarget === e.target) setDragging(false) } : undefined}
-      onDrop={dropAnywhere ? (e) => { e.preventDefault(); setDragging(false); void uploadFolder(e.dataTransfer.files) } : undefined}
+      onDragOver={dropAnywhere ? (e) => { if (carriesFiles(e.dataTransfer)) { e.preventDefault(); setDragging(true) } } : undefined}
+      onDragLeave={dropAnywhere ? (e) => { if (!e.currentTarget.contains(e.relatedTarget as Node | null)) setDragging(false) } : undefined}
+      onDrop={dropAnywhere ? (e) => { e.preventDefault(); setDragging(false); if (carriesFiles(e.dataTransfer)) void uploadFolder(e.dataTransfer.files) } : undefined}
     >
       {zipQueue.length > 0 && (
         <ZipImportDialog
@@ -646,7 +663,7 @@ export default function ProjectDetailPage() {
         if (action.kind === 'import') return (
           <div
             onDragOver={(e) => { e.preventDefault(); setDragging(true) }}
-            onDragLeave={() => setDragging(false)}
+            onDragLeave={(e) => { if (!e.currentTarget.contains(e.relatedTarget as Node | null)) setDragging(false) }}
             onDrop={(e) => { e.preventDefault(); setDragging(false); void uploadFolder(e.dataTransfer.files) }}
             data-dragging={dragging || undefined}
             className="mb-4 flex flex-col items-center gap-2 border-2 border-dashed border-[color:var(--color-rule-strong)] px-6 py-12 text-center data-[dragging]:border-[color:var(--color-sig)] data-[dragging]:bg-[color:var(--color-fill)]"
@@ -981,7 +998,7 @@ export default function ProjectDetailPage() {
                   className="fld"
                 >
                   <option value="">{t('project.noChange')}</option>
-                  {PAGE_STATUSES.map((s) => (
+                  {MANUAL_PAGE_STATUSES.map((s) => (
                     <option key={s} value={s}>
                       {statusLabel(s)}
                     </option>
@@ -1140,7 +1157,8 @@ export default function ProjectDetailPage() {
                         aria-label={t('project.statusOf', { path: label })}
                         className="fld !py-0.5 !text-[12px]"
                       >
-                        {PAGE_STATUSES.map((s) => (
+                        {/* The other statuses come from approving and exporting, not from this menu. */}
+                        {[...new Set([p.status, ...MANUAL_PAGE_STATUSES])].map((s) => (
                           <option key={s} value={s}>
                             {statusLabel(s)}
                           </option>
@@ -1227,9 +1245,9 @@ export default function ProjectDetailPage() {
         >
           <div className="p-3">
             <p className="text-[13px]">{tn('project.deleteBody', pages.length)}</p>
-            <p className="mt-2 text-[12px] text-[color:var(--color-ink-2)]">
-              {t('project.deleteBody2', { dir: project.archive_dir ?? '—' })}
-            </p>
+            {project.archive_dir && <p className="mt-2 text-[12px] text-[color:var(--color-ink-2)]">
+              {t('project.deleteBody2', { dir: project.archive_dir })}
+            </p>}
             <div className="mt-3">
               <Field
                 label={t('project.typeName')}

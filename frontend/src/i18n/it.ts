@@ -73,7 +73,7 @@ export const it = {
     shortcutsTitle: 'Scorciatoie da tastiera',
     shortcutTools: 'Seleziona · Rettangolo · Poligono · Panoramica',
     shortcutViews: 'Cambia vista (Tutto · Canvas · Trascrizione)',
-    shortcutPages: 'Pagina precedente / successiva',
+    shortcutPages: 'Pagina successiva / precedente',
     shortcutPan: 'Sposta la scansione trascinando',
     shortcutUndoRedo: 'Annulla / Ripeti',
     shortcutVerify: 'Verifica la pagina e vai alla successiva',
@@ -1198,7 +1198,7 @@ export const it = {
     viewTable: 'Tabella',
     localActor: 'Utente locale',
     activityBlocks: { one: '{n} blocco', other: '{n} blocchi' },
-    activity: { block_deleted: 'blocco eliminato', block_updated: 'blocco modificato', page_annotations_deleted: 'annotazioni eliminate', page_annotations_saved: 'annotazioni salvate', page_approved: 'pagina approvata', project_member_removed: 'collaboratore rimosso', project_member_set: 'accesso di un collaboratore aggiornato', project_owner_transferred: 'proprietà del progetto trasferita', table_updated: 'tabella salvata', training_started: 'addestramento avviato', training_stopped: 'addestramento fermato' },
+    activity: { page_assigned: 'pagina assegnata', page_deleted: 'pagina eliminata', page_reviewed: 'pagina revisionata', page_submitted: 'pagina consegnata per la revisione', block_deleted: 'blocco eliminato', block_updated: 'blocco modificato', page_annotations_deleted: 'annotazioni eliminate', page_annotations_saved: 'annotazioni salvate', page_approved: 'pagina approvata', project_member_removed: 'collaboratore rimosso', project_member_set: 'accesso di un collaboratore aggiornato', project_owner_transferred: 'proprietà del progetto trasferita', table_updated: 'tabella salvata', training_started: 'addestramento avviato', training_stopped: 'addestramento fermato' },
     back: 'Progetti',
     accessTab: 'Accesso al progetto',
     addMemberLabel: 'Utente da aggiungere',
@@ -1269,9 +1269,9 @@ export const it = {
       other: '{count} file scartati',
     },
     skippedBody:
-      'sono file che la scansione non ha potuto aprire — formato non supportato, PDF protetto o file corrotto. Correggili nella cartella sorgente e riscansiona: le pagine già registrate non vengono toccate.',
+      'correggi i file nella cartella sorgente e riscansiona. Il formato non è supportato, il PDF è protetto o il file è rovinato. Le pagine già registrate non vengono toccate.',
     skippedUploadBody:
-      'sono file caricati che non è stato possibile aprire — formato non supportato, PDF protetto o file corrotto. Correggili e ricaricali: le pagine già importate non vengono toccate.',
+      'correggi i file e ricaricali. Il formato non è supportato, il PDF è protetto o il file è rovinato. Le pagine già importate non vengono toccate.',
     noErrors: 'Nessun errore',
     noErrorsBody: 'Tutti i file trovati sono stati letti senza errori.',
     bulkTab: {
@@ -2031,8 +2031,7 @@ export const it = {
     verifyAll: 'Segna tutte verificate',
     verifyAllHint: 'Segna tutte le celle compilate di questa tabella come verificate',
     checksNone: 'Nessun controllo',
-    checksNoneLink: 'Configura somme',
-    checksNoneTitle: 'Nessun controllo numerico configurato: imposta le colonne somma in Avanzate del progetto.',
+    checksNoneTitle: 'Nessuna somma da controllare: Tabularium le trova da solo nelle righe e nelle colonne con l’etichetta “Totale”.',
     sumsShort: 'Somme',
     toFractions: 'Converti in frazioni',
     toFractionsShort: '→ Frazioni',
@@ -2203,6 +2202,7 @@ export const it = {
     optional: 'facoltativo',
     paddleBuild: 'Prepara dataset Paddle',
     paddleBuilding: 'Export Paddle…',
+    stale: 'Alcune pagine sono cambiate dopo la creazione di questo dataset. Ricrealo per includerle.',
     paddleReady: 'Viste Paddle pronte: {rec} campioni di cella PP-OCR · {layout} pagine di layout (train).',
     overwriteNote:
       'Un export esiste già e verrà sovrascritto. Premi di nuovo entro pochi secondi per confermare.',
@@ -3691,6 +3691,7 @@ export const it = {
       'Un’altra operazione su {resource} è già in corso e non può sovrapporsi a questa.',
     conflictHint:
       'Attendi che l’operazione in corso finisca, poi riprova. Un addestramento attivo va fermato prima di avviarne un altro.',
+    conflictHintOther: 'Risolvi quello che indica il messaggio, poi riprova.',
     tooLargeTitle: 'Contenuto troppo grande',
     tooLargeMsg: 'Quello che stai inviando supera il limite accettato per {resource}.',
     tooLargeHint:

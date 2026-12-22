@@ -98,7 +98,7 @@ def update_user(
                     status_code=409,
                     detail="trasferisci prima la proprietà dei progetti dell'utente",
                 )
-        if payload.role and payload.role != target["role"] and admin["id"] != target["id"]:
+        if target["role"] == "admin" and payload.role not in (None, "admin") and admin["id"] != target["id"]:
             _guard_demote(conn, target["id"])
         user = usersvc.update_user(
             conn, user_id, email=payload.email, role=payload.role, active=payload.active,

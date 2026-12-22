@@ -83,7 +83,7 @@ Source: [`parsing/train/README.md`](https://github.com/Yuliang-Liu/MonkeyOCRv2/t
 
 ### Qwen3-VL — ms-swift (integration)
 
-Source: [Qwen3-VL Best Practice](https://github.com/modelscope/ms-swift/blob/main/docs/source_en/BestPractices/Qwen3-VL-Best-Practice.md).
+Source: [Qwen3-VL Best Practice](https://github.com/modelscope/ms-swift/blob/main/docs/v4/source_en/BestPractices/Qwen3-VL-Best-Practice.md).
 
 - LoRA lr 1e-4, 1 epoch, batch 1, grad-accum 2, `max_length 4096`,
   `--packing true`, `--deepspeed zero2`, `freeze_vit`/`freeze_aligner` true,
@@ -184,7 +184,7 @@ Source: ms-swift [`examples/models/unlimited_ocr2/train.sh`](https://github.com/
 
 ### Xiaomi-OCR-0 — ms-swift `qwen3_5`, experimental
 
-Source: ms-swift [Qwen3.5/Qwen3.6/Qwen3.8 Best Practice](https://github.com/modelscope/ms-swift/blob/main/docs/source_en/BestPractices/Qwen3_8-Best-Practice.md)
+Source: ms-swift [Qwen3.5/Qwen3.6/Qwen3.8 Best Practice](https://github.com/modelscope/ms-swift/blob/main/docs/v4/source_en/BestPractices/Qwen3_8-Best-Practice.md)
 and [`swift/model/models/qwen.py`](https://github.com/modelscope/ms-swift/blob/main/swift/model/models/qwen.py).
 Xiaomi publishes no training code: the recipe is the toolchain's, not the vendor's.
 

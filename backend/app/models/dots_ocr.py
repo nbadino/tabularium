@@ -33,7 +33,7 @@ SPEC = ModelSpec(
         "toolchain": "ms-swift",
         "data_view": "ms-swift-jsonl",
         "families": ALL_FAMILIES,
-        "official_doc": "https://github.com/modelscope/ms-swift/blob/main/docs/source_en/Instruction/Supported-models-and-datasets.md",
+        "official_doc": "https://github.com/modelscope/ms-swift/blob/main/docs/v4/source_en/Instruction/Supported-models-and-datasets.md",
         "swift_model_type": "dots_ocr",
         "swift_template": "dots_ocr",
         "defaults": {

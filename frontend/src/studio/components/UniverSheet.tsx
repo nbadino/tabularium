@@ -191,6 +191,8 @@ const LABELS_FR = {
  * the same gesture, one of them wrong, is exactly the confusion to remove.
  */
 const HIDDEN_NATIVE_MENUS = {
+  // Cells are text as printed: turning "1,837" into a number would rewrite the source.
+  'sheet.command.text-to-number': { hidden: true },
   // The header menus also expose direct commands, outside the submenus.
   'sheet.command.insert-row-before': { hidden: true },
   'sheet.command.insert-row-after': { hidden: true },

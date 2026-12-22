@@ -22,6 +22,8 @@ export interface AuthState {
   allowRegistration: boolean
   instanceName: string
   user: User | null
+  /** The session ended while someone was working: the page stays mounted under the login. */
+  expired: boolean
   oidcEnabled: boolean
   oidcButtonLabel: string
 }
@@ -33,6 +35,7 @@ const INITIAL: AuthState = {
   allowRegistration: false,
   instanceName: '',
   user: null,
+  expired: false,
   oidcEnabled: false,
   oidcButtonLabel: 'SSO',
 }
@@ -77,9 +80,18 @@ export async function bootstrap(): Promise<void> {
   }
 }
 
+/** After an expired session, somebody else must not land on the page the previous user left. */
+function signedIn(user: User): void {
+  if (state.expired && state.user && state.user.id !== user.id) {
+    window.location.assign('/')
+    return
+  }
+  set({ user, expired: false, needsSetup: false })
+}
+
 export async function login(username: string, password: string): Promise<void> {
   const user = await apiPost<User>('/auth/login', { username, password })
-  set({ user, needsSetup: false })
+  signedIn(user)
 }
 
 export async function setup(
@@ -107,7 +119,7 @@ export async function register(
     password,
     email: email?.trim() || undefined,
   })
-  set({ user })
+  signedIn(user)
 }
 
 function clearScopedSessionCache(): void {
@@ -129,7 +141,7 @@ export async function logout(): Promise<void> {
     // The backend clears the cookie at startup anyway; what counts here is resetting the state.
   }
   clearScopedSessionCache()
-  set({ user: null })
+  set({ user: null, expired: false })
 }
 
 /** Accept an invitation: chooses the password and leaves the session active. */
@@ -159,7 +171,9 @@ export async function updateProfile(email: string | null): Promise<void> {
 if (typeof window !== 'undefined') {
   window.addEventListener('tabularium:unauthorized', () => {
     clearScopedSessionCache()
-    set({ user: null, needsSetup: false })
+    // Unmounting the page would lose what is being typed: it stays, and the login covers it.
+    if (state.user) set({ expired: true })
+    else set({ user: null, needsSetup: false })
   })
 }
 

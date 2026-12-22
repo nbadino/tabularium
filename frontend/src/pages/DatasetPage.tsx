@@ -440,6 +440,7 @@ export default function DatasetPage() {
             </table>
           </Module>
 
+          {status.stale && <Notice tone="warn">{t('dataset.stale')}</Notice>}
           {report.warnings.length > 0 && (
             <WarnNotice title={tn('common.warningsCount', report.warnings.length)}>
               <p>{t('dataset.warningSummary')}</p>

@@ -75,7 +75,7 @@ export const en: Dict = {
     shortcutsTitle: 'Keyboard shortcuts',
     shortcutTools: 'Select · Rectangle · Polygon · Pan',
     shortcutViews: 'Switch view (All · Canvas · Transcription)',
-    shortcutPages: 'Previous / next page',
+    shortcutPages: 'Next / previous page',
     shortcutPan: 'Drag to pan the scan',
     shortcutUndoRedo: 'Undo / Redo',
     shortcutVerify: 'Verify page and go to next',
@@ -1200,7 +1200,7 @@ export const en: Dict = {
     viewTable: 'Table',
     localActor: 'Local user',
     activityBlocks: { one: '{n} block', other: '{n} blocks' },
-    activity: { block_deleted: 'block deleted', block_updated: 'block edited', page_annotations_deleted: 'annotations deleted', page_annotations_saved: 'annotations saved', page_approved: 'page approved', project_member_removed: 'collaborator removed', project_member_set: 'collaborator access updated', project_owner_transferred: 'project ownership transferred', table_updated: 'table saved', training_started: 'training run started', training_stopped: 'training run stopped' },
+    activity: { page_assigned: 'page assigned', page_deleted: 'page deleted', page_reviewed: 'page reviewed', page_submitted: 'page submitted for review', block_deleted: 'block deleted', block_updated: 'block edited', page_annotations_deleted: 'annotations deleted', page_annotations_saved: 'annotations saved', page_approved: 'page approved', project_member_removed: 'collaborator removed', project_member_set: 'collaborator access updated', project_owner_transferred: 'project ownership transferred', table_updated: 'table saved', training_started: 'training run started', training_stopped: 'training run stopped' },
     back: 'Projects',
     accessTab: 'Project access',
     addMemberLabel: 'User to add',
@@ -1271,9 +1271,9 @@ export const en: Dict = {
       other: '{count} files skipped',
     },
     skippedBody:
-      'are files the scan could not open — unsupported format, protected PDF or corrupted file. Fix them in the source folder and rescan: already registered pages are left untouched.',
+      'fix the files in the source folder and scan again. The format is not supported, the PDF is protected or the file is damaged. Registered pages are left untouched.',
     skippedUploadBody:
-      'are uploaded files that could not be opened — unsupported format, protected PDF or corrupted file. Fix and upload them again: already imported pages are left untouched.',
+      'fix the files and upload them again. The format is not supported, the PDF is protected or the file is damaged. Imported pages are left untouched.',
     noErrors: 'No errors',
     noErrorsBody: 'All files found were read without errors.',
     bulkTab: {
@@ -2032,8 +2032,7 @@ export const en: Dict = {
     verifyAll: 'Mark all verified',
     verifyAllHint: 'Mark all filled cells in this table as verified',
     checksNone: 'No checks',
-    checksNoneLink: 'Set up sums',
-    checksNoneTitle: 'No numeric checks configured: set up sum columns in project Advanced settings.',
+    checksNoneTitle: 'No sums to check: Tabularium finds them by itself in rows and columns labelled “Total”.',
     sumsShort: 'Sums',
     toFractions: 'Convert to fractions',
     toFractionsShort: '→ Fractions',
@@ -2204,6 +2203,7 @@ export const en: Dict = {
     optional: 'optional',
     paddleBuild: 'Prepare Paddle dataset',
     paddleBuilding: 'Exporting Paddle…',
+    stale: 'Some pages changed after this dataset was built. Build it again to include them.',
     paddleReady: 'Paddle views ready: {rec} PP-OCR cell samples · {layout} layout pages (train).',
     overwriteNote:
       'An export already exists and will be overwritten. Press again within a few seconds to confirm.',
@@ -3691,6 +3691,7 @@ export const en: Dict = {
       'Another operation on {resource} is already in progress and cannot overlap with this one.',
     conflictHint:
       'Wait for the running operation to finish, then retry. An active training run must be stopped before starting another one.',
+    conflictHintOther: 'Resolve what the message says, then try again.',
     tooLargeTitle: 'Content too large',
     tooLargeMsg: 'What you are sending exceeds the accepted limit for {resource}.',
     tooLargeHint:

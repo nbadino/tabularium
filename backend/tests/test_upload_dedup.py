@@ -212,3 +212,41 @@ def test_archive_scan_skips_a_copy_of_a_page(client, tmp_path):
     again = client.post(f"/api/projects/{pid}/scan").json()
     assert again["registered"] == 0
     assert (archive / "b" / "p.png").exists()
+
+
+def test_a_folder_keeps_its_structure_and_cannot_leave_the_upload(client):
+    pid = _project(client, "Folders")
+    r = client.post(
+        f"/api/projects/{pid}/import-upload",
+        files=[
+            ("files", ("1890/jan/p1.png", _png("red"), "image/png")),
+            ("files", ("1891/jan/p1.png", _png("blue"), "image/png")),
+            ("files", ("../../../evil/p2.png", _png("green"), "image/png")),
+        ],
+    ).json()
+    assert r["registered"] == 3, r
+    paths = sorted(p["rel_path"] for p in _pages(client, pid))
+    assert [p.split("/", 0)[0].endswith(end) for p, end in zip(paths, ("1890/jan/p1.png", "1891/jan/p1.png", "evil/p2.png"))] == [True] * 3
+    uploads = config.DATA_DIR / str(pid) / "uploads"
+    assert len([p for p in uploads.rglob("*.png")]) == 3
+
+
+def test_every_page_of_an_uploaded_tiff_is_imported(client):
+    pid = _project(client, "Tiff")
+    frames = [Image.new("L", (400, 600), shade) for shade in (0, 120, 250)]
+    preview = Image.new("L", (40, 60), 9)
+    buf = io.BytesIO()
+    frames[0].save(buf, format="TIFF", save_all=True, append_images=[preview, *frames[1:]])
+    report = _upload(client, pid, [("register.tif", buf.getvalue())])
+    assert report["registered"] == 3 and report["errors"] == [], report
+    pages = _pages(client, pid)
+    assert {(p["width"], p["height"]) for p in pages} == {(400, 600)}
+    assert _upload(client, pid, [("register.tif", buf.getvalue())])["registered"] == 0
+
+
+def test_an_unreadable_image_is_reported_without_the_server_path(client):
+    pid = _project(client, "Broken")
+    report = _upload(client, pid, [("broken.png", b"not an image"), ("notes.docx", b"x")])
+    assert report["registered"] == 0 and report["unsupported"] == 1
+    assert len(report["errors"]) == 2
+    assert str(config.DATA_DIR) not in " ".join(report["errors"])

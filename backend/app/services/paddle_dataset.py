@@ -258,7 +258,7 @@ def build(project_id: int, split_ratio: float = 0.9, seed: int = 42, approved_on
     for split in ("train", "val"):
         coco, missing = layout_coco(layout[split])
         unmapped.update(missing)
-        counts["layout"][split] = len(coco["annotations"])
+        counts["layout"][split] = len({a["image_id"] for a in coco["annotations"]})
         written[f"layout_{split}"] = str(write_layout_split(out, split, coco))
     # PP-OCR rec wants its own character dictionary: the corpus's, not the generic one,
     # otherwise the classification head carries thousands of classes this material does not

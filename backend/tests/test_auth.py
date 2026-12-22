@@ -448,17 +448,17 @@ def test_demote_admin_ok_when_another_admin_remains():
         assert r.json()["role"] == "editor"
 
 
-def test_role_change_blocked_when_single_admin():
+def test_a_single_admin_can_change_the_role_of_others():
     _mkuser("boss", role="admin")
     anna = _mkuser("anna", role="editor")
     with _client() as client:
         _login(client, "boss")
-        # With a single admin, no role demotion is allowed (protection of the last
-        # administrator).
+        # The protection of the last administrator concerns administrators only.
         r = client.patch(
             f"/api/users/{anna['id']}", json={"role": "viewer"}
         )
-        assert r.status_code == 400
+        assert r.status_code == 200, r.text
+        assert r.json()["role"] == "viewer"
 
 
 def test_cannot_delete_self():
@@ -515,12 +515,12 @@ def test_change_password_requires_current_and_keeps_session():
     client = _client()
     _login(client, "carlo")
 
-    # Wrong current password -> 401, the password does not change.
+    # Wrong current password -> 400 (401 means "signed out"), the password does not change.
     r = client.post(
         "/api/auth/change-password",
         json={"current_password": "sbagliata", "new_password": "nuovapass-123"},
     )
-    assert r.status_code == 401
+    assert r.status_code == 400
     r = client.post(
         "/api/auth/login", json={"username": "carlo", "password": "nuovapass-123"}
     )
@@ -772,3 +772,35 @@ def test_upload_check_needs_write_access_and_hides_other_projects():
     with _client() as client:
         _login(client, "estraneo")
         assert client.post(f"/api/projects/{pid}/import-upload/check", json=body).status_code == 404
+
+
+def test_the_activity_keeps_the_name_of_a_deleted_user():
+    _mkuser("boss", role="admin")
+    anna = _mkuser("anna", role="editor")
+    pid = _mkproject(owner_id=None)
+    with connect() as conn:
+        conn.execute(
+            "INSERT INTO audit_events (actor_id, action, resource_type, resource_id, payload_json) "
+            "VALUES (?, 'project.member_set', 'project', ?, '{\"role\": \"editor\"}')",
+            (anna["id"], pid),
+        )
+    with _client() as client:
+        _login(client, "boss")
+        assert client.delete(f"/api/users/{anna['id']}").status_code == 204
+        items = client.get(f"/api/projects/{pid}/activity").json()["items"]
+    assert [item["username"] for item in items] == ["anna"]
+
+
+def test_signing_in_with_sso_ends_the_forced_password_change():
+    anna = _mkuser("anna", role="editor")
+    with connect() as conn:
+        conn.execute(
+            "UPDATE users SET email='anna@example.org', email_confirmed=1, must_change_password=1 WHERE id=?",
+            (anna["id"],),
+        )
+        user = usersvc.ensure_oidc_user(conn, email="anna@example.org", username="anna", role="editor")
+    assert not user["must_change_password"]
+    with _client() as client:
+        # The temporary password an administrator handed out no longer opens the account.
+        r = client.post("/api/auth/login", json={"username": "anna", "password": PASSWORD})
+        assert r.status_code == 401

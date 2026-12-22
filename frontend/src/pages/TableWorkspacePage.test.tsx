@@ -99,7 +99,8 @@ describe('TableWorkspacePage', () => {
 
     expect(await screen.findByRole('button', { name: 'Segna tutte verificate' })).toBeInTheDocument()
     expect(screen.getByRole('button', { name: /Segna verificata/ })).toBeInTheDocument()
-    await waitFor(() => expect(screen.getByRole('link', { name: 'Configura somme' })).toHaveAttribute('href', '/progetti/3/avanzate'))
+    // Sums are found by themselves: there is nothing to configure, so nothing to open.
+    expect(await screen.findByText(/Nessun controllo/)).toHaveAttribute('title', expect.stringContaining('Totale'))
 
     fireEvent.click(screen.getByText('Struttura'))
     expect(screen.getByRole('button', { name: 'Unisci celle' })).toBeInTheDocument()

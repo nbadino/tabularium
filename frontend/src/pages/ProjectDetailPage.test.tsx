@@ -9,6 +9,7 @@ import { cleanup, fireEvent, render, screen, waitFor, within } from '@testing-li
 import '@testing-library/jest-dom/vitest'
 import { MemoryRouter, Route, Routes, useLocation } from 'react-router'
 import { leaveUpload } from '../app/pendingUpload'
+import { apiPatch } from '../lib/api'
 import ProjectDetailPage from './ProjectDetailPage'
 
 const state = vi.hoisted(() => ({
@@ -85,6 +86,44 @@ describe('ProjectDetailPage — Pages tab', () => {
     await waitFor(() => expect(fetchMock).toHaveBeenCalledTimes(1))
     expect(fetchMock.mock.calls[0][0]).toMatch(/\/projects\/5\/import-upload$/)
     expect((fetchMock.mock.calls[0][1].body.get('files') as File).name).toBe('registro.png')
+    vi.unstubAllGlobals()
+  })
+
+  it('sends each file with its folder and ignores a thumbnail dragged inside the page', async () => {
+    const fetchMock = vi.fn(async (_url: string, _init: { body: FormData; headers: Record<string, string> }) => ({
+      ok: true, status: 200,
+      json: async () => ({ found_files: 1, registered: 1, duplicates: 0, unsupported: 0, errors: [] }),
+    }))
+    vi.stubGlobal('fetch', fetchMock)
+    const file = new File(['x'], 'p1.png')
+    Object.defineProperty(file, 'webkitRelativePath', { value: '1890/p1.png' })
+    renderPage()
+    const area = (await screen.findByText('Trascina qui immagini, PDF o uno ZIP')).parentElement!
+    // Outside the area the browser must not open the file in place of the app.
+    expect(fireEvent.drop(document.body, { dataTransfer: { types: ['Files'], files: [file] } })).toBe(false)
+    expect(fetchMock).not.toHaveBeenCalled()
+    fireEvent.drop(area, { dataTransfer: { types: ['Files'], files: [file] } })
+    await waitFor(() => expect(fetchMock).toHaveBeenCalledTimes(1))
+    expect((fetchMock.mock.calls[0][1].body.get('files') as File).name).toBe('1890/p1.png')
+    expect(fetchMock.mock.calls[0][1].headers['Accept-Language']).toBe('it')
+    vi.unstubAllGlobals()
+  })
+
+  it('a dragged thumbnail is not an upload, and a refused status goes back', async () => {
+    const fetchMock = vi.fn()
+    vi.stubGlobal('fetch', fetchMock)
+    state.pages = [page(1, 'approved', 2)]
+    const { container } = renderPage()
+    await screen.findByRole('link', { name: /p1\.png/ })
+    fireEvent.drop(container.firstElementChild!, { dataTransfer: { types: ['application/x-tabularium-pages', 'Files'], files: [new File(['x'], 'image.jpg')] } })
+    expect(fetchMock).not.toHaveBeenCalled()
+    fireEvent.click(screen.getByRole('button', { name: 'Tabella' }))
+    const status = await screen.findByLabelText<HTMLSelectElement>(/Stato di p1\.png/)
+    expect([...status.options].map((o) => o.value)).toEqual(['approved', 'new', 'annotated', 'review'])
+    vi.mocked(apiPatch).mockRejectedValueOnce(new Error('refused'))
+    fireEvent.change(status, { target: { value: 'review' } })
+    await screen.findByText('refused')
+    await waitFor(() => expect(status).toHaveValue('approved'))
     vi.unstubAllGlobals()
   })
 

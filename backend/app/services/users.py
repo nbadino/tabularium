@@ -235,6 +235,11 @@ def ensure_oidc_user(
             raise HTTPException(status_code=403, detail="account disattivato")
         if not existing["email_confirmed"]:
             raise HTTPException(status_code=403, detail=EMAIL_UNCONFIRMED)
+        if existing["must_change_password"]:
+            # The forced change asks for a temporary password whoever signs in here never
+            # received. It is discarded, as for a new account below.
+            set_password(conn, existing["id"], security.new_token())
+            return accountstore.by_email(email, conn)
         return existing
 
     base = normalize_username(username) or "user"

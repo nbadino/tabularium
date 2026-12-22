@@ -2,6 +2,7 @@
 from __future__ import annotations
 
 import json
+import shutil
 from contextlib import contextmanager
 from datetime import datetime, timezone
 from pathlib import Path
@@ -744,11 +745,18 @@ def check_upload(
     )
 
 
-def _upload_destination(session_dir: Path, name: str, saved: int) -> Path:
-    """The file keeps its own name; a second file of that name in one request gets a counter."""
-    destination = session_dir / name
+def _upload_destination(session_dir: Path, filename: str, saved: int) -> Path:
+    """The file keeps its own name and the folders it was in; a clash gets a counter."""
+    # Only plain folder names: no `..`, no drive or root, nothing that leaves the session.
+    *folders, name = [
+        part for part in filename.replace("\\", "/").split("/")
+        if part.strip(". ") and ":" not in part and "\0" not in part
+    ]
+    folder = session_dir.joinpath(*folders)
+    folder.mkdir(parents=True, exist_ok=True)
+    destination = folder / name
     if destination.exists():
-        destination = session_dir / f"{saved:06d}_{name}"
+        destination = folder / f"{saved:06d}_{name}"
     return destination
 
 
@@ -776,28 +784,28 @@ async def import_uploaded_folder(
         raise HTTPException(status_code=400, detail=msg("no_file_selected", lang))
     session_dir = config.DATA_DIR / str(project_id) / "uploads" / uuid.uuid4().hex
     session_dir.mkdir(parents=True, exist_ok=False)
-    saved = 0
+    saved = unsupported = 0
     errors: list[str] = []
     allowed = {".jpg", ".jpeg", ".png", ".bmp", ".webp", ".tif", ".tiff", ".pdf"}
     for upload in files:
         name = Path((upload.filename or "").replace("\\", "/")).name
         if not name or Path(name).suffix.lower() not in allowed:
+            unsupported += 1
             errors.append(msg("file_unsupported_fmt", lang, name=upload.filename or name))
             continue
-        destination = _upload_destination(session_dir, name, saved)
         try:
+            destination = _upload_destination(session_dir, upload.filename or name, saved)
             # Copied in chunks: a whole scan is never held in memory.
             with destination.open("wb") as out:
                 while chunk := await upload.read(1 << 20):
                     out.write(chunk)
             saved += 1
         except OSError as exc:
-            destination.unlink(missing_ok=True)
-            errors.append(f"{name}: {exc}")
-    report = scanmod.ScanReport(found_files=saved)
+            errors.append(f"{name}: {exc.strerror or 'write failed'}")
+    report = scanmod.ScanReport(found_files=saved + unsupported, unsupported=unsupported)
     report.errors.extend(errors)
     scanmod.register_uploads(project_id, session_dir, report, lang=lang, collection_id=collection_id)
     # Every file was already there: no empty folder left behind.
-    if not any(session_dir.iterdir()):
-        session_dir.rmdir()
+    if not any(path.is_file() for path in session_dir.rglob("*")):
+        shutil.rmtree(session_dir)
     return ScanReportOut(**report.to_dict())
