@@ -1,15 +1,13 @@
 /**
- * I percorsi del corpus.
+ * The corpus's paths.
  *
- * Sostituisce la catena unica di sei tappe: il corpus si lavora su tre
- * percorsi indipendenti — riconoscere, annotare, raffinare — e nessuno è
- * obbligatorio. Chi vuole soltanto riconoscere ed esportare non deve
- * attraversare dataset, training e valutazione; chi annota senza mai
- * addestrare sta comunque facendo un lavoro completo.
+ * It replaces the single chain of six stages: the corpus is worked on along three independent
+ * paths — recognise, annotate, refine — and none is compulsory. Whoever only wants to recognise
+ * and export must not go through dataset, training and evaluation; whoever annotates without ever
+ * training is still doing complete work.
  *
- * Le tre righe dicono lo stato reale di ciascun percorso e portano all'unica
- * azione che lo fa avanzare. Il blocco è dichiarato, non nascosto: una riga
- * bloccata dice cosa manca.
+ * The three rows tell the real state of each path and lead to the only action that moves it
+ * forward. The block is declared, not hidden: a blocked row says what is missing.
  */
 import { Link } from 'react-router'
 import { useI18n } from '../i18n'
@@ -55,7 +53,7 @@ function BranchRow({ branch }: { branch: Branch }) {
   )
 }
 
-/** I tre percorsi del corpus: la home dell'archivio. */
+/** The corpus's three paths: the archive's home. */
 export function CorpusPaths({ branches }: { branches: Branch[] }) {
   const { t } = useI18n()
   return (
@@ -70,12 +68,12 @@ export function CorpusPaths({ branches }: { branches: Branch[] }) {
 }
 
 /**
- * Il prerequisito mancante, non la mappa del percorso.
+ * The missing prerequisite, not the map of the path.
  *
- * Su una pagina di fase la domanda è una sola: «perché non posso procedere?».
- * Finché il prerequisito c'è, questa striscia non compare: la pagina fa il suo
- * lavoro e non ripete l'intero percorso in miniatura. Quando manca, dice cosa
- * manca e porta al punto che lo sblocca.
+ * On a phase page there is only one question: "why can I not proceed?". As long as the
+ * prerequisite is there, this strip does not appear: the page does its job and does not repeat
+ * the whole path in miniature. When it is missing, it says what is missing and leads to the point
+ * that unblocks it.
  */
 export function PipelineStrip({ stages, here }: { stages: Stage[]; here: string }) {
   const { t } = useI18n()

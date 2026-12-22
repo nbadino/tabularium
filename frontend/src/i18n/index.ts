@@ -1,14 +1,14 @@
 /**
- * i18n — infrastruttura di localizzazione dell'app.
+ * i18n — the app's localisation infrastructure.
  *
- * L'interfaccia è multilingua (italiano/inglese/francese); il backend parla
- * inglese negli identificatori. Questo modulo è una libreria leggera senza
- * dipendenze: tre dizionari tipati (it/en/fr), interpolazione `{var}`,
- * plurali per lingua e persistenza della scelta in localStorage.
+ * The interface is multilingual (Italian/English/French); the backend speaks English in its
+ * identifiers. This module is a light library without dependencies: three typed dictionaries
+ * (it/en/fr), `{var}` interpolation, plurals per language and persistence of the choice in
+ * localStorage.
  *
- * Lo stato è un piccolo store modulare: `useI18n()` sottoscrive i componenti
- * via `useSyncExternalStore`, così al cambio lingua tutto ciò che usa `t`/`tn`
- * — anche dentro helper come `vocab.ts` o `errors.ts` — si aggiorna.
+ * The state is a small modular store: `useI18n()` subscribes the components through
+ * `useSyncExternalStore`, so when the language changes everything that uses `t`/`tn` — even
+ * inside helpers such as `vocab.ts` or `errors.ts` — is updated.
  */
 import { useSyncExternalStore } from 'react'
 import { it, type Dict } from './it'
@@ -69,9 +69,9 @@ export function setLocale(locale: Locale): void {
   try {
     localStorage.setItem(KEY, locale)
   } catch {
-    /* storage non disponibile */
+    /* storage not available */
   }
-  // Il modulo può essere importato anche in test Node o durante prerendering.
+  // The module can also be imported in Node tests or during prerendering.
   if (typeof document !== 'undefined') document.documentElement.lang = locale
   listeners.forEach((fn) => fn())
 }
@@ -91,8 +91,8 @@ function isLeaf(v: unknown): v is Leaf {
   if (typeof v === 'string') return true
   if (typeof v !== 'object' || v === null) return false
   const keys = Object.keys(v)
-  // foglia plurale: sono ammesse SOLO le chiavi one/other. Un nodo con altre
-  // chiavi (es. {one, other, why}) è un oggetto annidato, non una foglia.
+  // plural leaf: ONLY the keys one/other are allowed. A node with other keys (e.g. {one, other,
+  // why}) is a nested object, not a leaf.
   return (
     keys.length === 2 &&
     'one' in v &&
@@ -124,12 +124,12 @@ function interp(s: string, vars?: Record<string, string | number>): string {
 }
 
 function pluralForm(locale: Locale, n: number): 'one' | 'other' {
-  // Il francese usa il singolare anche per lo zero; it/en no.
+  // French uses the singular for zero too; it/en do not.
   if (locale === 'fr') return n <= 1 ? 'one' : 'other'
   return n === 1 ? 'one' : 'other'
 }
 
-/** Traduce una chiave (es. `home.nextStep`), con interpolazione opzionale. */
+/** Translate a key (e.g. `home.nextStep`), with optional interpolation. */
 export function t(key: string, vars?: Record<string, string | number>): string {
   const path = key.split('.')
   for (const l of fallbackOrder()) {
@@ -140,7 +140,7 @@ export function t(key: string, vars?: Record<string, string | number>): string {
   return key
 }
 
-/** Traduce una chiave plurale: `n=1` usa la forma «one», altrimenti «other». */
+/** Translate a plural key: `n=1` uses the "one" form, otherwise "other". */
 export function tn(
   key: string,
   n: number,
@@ -163,7 +163,7 @@ export interface I18n {
   tn: (key: string, n: number, vars?: Record<string, string | number>) => string
 }
 
-/** Sottoscrive il componente al cambio lingua e restituisce gli helper. */
+/** Subscribes the component to the language change and returns the helpers. */
 export function useI18n(): I18n {
   const locale = useSyncExternalStore(subscribe, getSnapshot)
   return {

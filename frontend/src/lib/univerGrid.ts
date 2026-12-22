@@ -1,57 +1,59 @@
 /**
- * Il ponte fra il nostro modello di tabella e Univer.
+ * The bridge between our table model and Univer.
  *
- * Funzioni pure, provabili senza browser: qui sta il rischio
- * dell'integrazione, non nel componente React. Il ponte non importa il runtime grafico del foglio.
+ * Pure functions, testable without a browser: the integration's risk is here, not in the React
+ * component. The bridge does not import the sheet's graphics runtime.
  *
- * Tre cose restano **nostre**, e Univer non le vede mai:
+ * Three things stay **ours**, and Univer never sees them:
  *
- * 1. **La geometria** (`vlines`/`hlines`, i confini piegati): è misurata sul
- *    ritaglio della scansione, non sul foglio di calcolo.
- * 2. **I metadati per cella** (`source`, `verified`): Univer possiede testo,
- *    stile e merge — non chi ha scritto il testo né se un umano l'ha
- *    confermato. È il dato di training, quindi non si delega.
- * 3. **Le colonne fantasma** e le righe di intestazione dichiarate: sono
- *    proprietà del documento, non della griglia di calcolo. Le righe di
- *    intestazione però *si vedono*: diventano bloccate e in grassetto.
+ * 1. **The geometry** (`vlines`/`hlines`, the bent boundaries): it is measured on the scan's
+ *    crop, not on the spreadsheet.
+ * 2. **The per-cell metadata** (`source`, `verified`): Univer owns text, style and merges — not
+ *    who wrote the text nor whether a human confirmed it. It is the training data, so it is not
+ *    delegated.
+ * 3. **The phantom columns** and the declared header rows: they are properties of the document,
+ *    not of the calculation grid. The header rows, however, *are visible*: they become frozen and
+ *    bold.
  */
 import type { ICellData, IWorkbookData, IWorksheetData } from '@univerjs/core'
 import type { LocaleType } from '@univerjs/core'
 import type { TableCell, TableGrid } from './types'
 
-/** `CellValueType.STRING` e `BooleanNumber.TRUE/FALSE` di Univer.
+/**
+ * Univer's `CellValueType.STRING` and `BooleanNumber.TRUE/FALSE`.
  *
- *  Importare l'enum qui trascinerebbe il runtime di Univer dentro un modulo
- *  che deve restare puro (e provabile in Node): i valori sono quelli
- *  dichiarati dall'enum, non numeri scelti da noi. */
+ * Importing the enum here would drag Univer's runtime into a module that must stay pure (and
+ * testable in Node): the values are those declared by the enum, not numbers chosen by us.
+ */
 const CELL_STRING = 1
 const TRUE = 1
 const FALSE = 0
 
-/** Id dell'unico foglio: il foglio di calcolo serve *una* tabella. */
+/** Id of the only sheet: the spreadsheet serves *one* table. */
 export const UNIVER_SHEET_ID = 'tab'
-/** Id dello stile delle righe di intestazione. */
+/** Id of the header rows' style. */
 const HEADER_STYLE_ID = 'tabHeader'
 
-/** Nel documento serializzato i fogli sono parziali: Univer ammette uno
- *  snapshot che non dichiara tutto, e il resto lo mette la sua normalizzazione. */
+/**
+ * In the serialised document the sheets are partial: Univer accepts a snapshot that does not
+ * declare everything, and its normalisation supplies the rest.
+ */
 function worksheetOf(data: IWorkbookData): Partial<IWorksheetData> | undefined {
   return data.sheets?.[UNIVER_SHEET_ID] ?? Object.values(data.sheets ?? {})[0]
 }
 
-/** Testo di una cella, in forma di stringa: Univer tiene numeri e booleani. */
+/** Text of a cell, as a string: Univer holds numbers and booleans. */
 function textAt(sheet: Partial<IWorksheetData> | undefined, r: number, c: number): string {
   const value = sheet?.cellData?.[r]?.[c]?.v
   return value == null ? '' : String(value)
 }
 
 /**
- * Il nostro modello → il documento di Univer.
+ * Our model → Univer's document.
  *
- * Le celle vuote non si scrivono: in Univer una cella assente è una cella
- * vuota, e materializzarla servirebbe solo a dipingere bordi che non esistono.
- * Fanno eccezione le righe di intestazione, che portano lo stile e quindi
- * devono esistere anche vuote.
+ * Empty cells are not written: in Univer an absent cell is an empty cell, and materialising it
+ * would only serve to paint borders that do not exist. The header rows are the exception: they
+ * carry the style and so must exist even when empty.
  */
 export function gridToUniver(grid: TableGrid): IWorkbookData {
   const rows = Math.max(1, grid.rows)
@@ -118,12 +120,11 @@ export function gridToUniver(grid: TableGrid): IWorkbookData {
 }
 
 /**
- * Il ritorno: dal documento di Univer al nostro modello.
+ * The way back: from Univer's document to our model.
  *
- * `previous` è la griglia da cui si è partiti: serve a riportare sui merge
- * riapplicati i metadati che Univer non conosce, e a conservare la geometria.
- * Una cella il cui testo è cambiato torna `source: 'manual'` e non verificata —
- * è una correzione umana da confermare.
+ * `previous` is the grid we started from: it serves to bring back onto the reapplied merges the
+ * metadata Univer does not know, and to preserve the geometry. A cell whose text has changed goes
+ * back to `source: 'manual'` and not verified — it is a human correction to confirm.
  */
 export function univerToGrid(data: IWorkbookData, previous: TableGrid): TableGrid {
   const sheet = worksheetOf(data)
@@ -172,15 +173,14 @@ export function univerToGrid(data: IWorkbookData, previous: TableGrid): TableGri
     rows,
     cols,
     cells,
-    // La geometria non vive nel foglio: passa attraverso, ritagliata alle
-    // dimensioni nuove.
+    // The geometry does not live in the sheet: it passes through, trimmed to the new dimensions.
     phantom_cols: previous.phantom_cols.filter((c) => c < cols),
     vlines: (previous.vlines ?? []).filter((_, i) => i <= cols),
     hlines: (previous.hlines ?? []).filter((_, i) => i <= rows),
   }
 }
 
-/** Impronta del modello: serve a non riscrivere sul server ciò che è già lì. */
+/** Fingerprint of the model: it serves to avoid rewriting on the server what is already there. */
 export function univerGridSignature(grid: TableGrid): string {
   return JSON.stringify([
     grid.rows,

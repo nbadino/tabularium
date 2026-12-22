@@ -1,15 +1,14 @@
 /**
- * Vocabolario dell'interfaccia.
+ * The interface's vocabulary.
  *
- * Il backend parla inglese (identificatori e log); l'interfaccia parla
- * italiano, inglese o francese. Nessun enum grezzo raggiunge lo schermo:
- * ogni etichetta passa da qui — e dietro le quinte dal dizionario i18n
- * (`src/i18n/`), così al cambio lingua si aggiorna tutto.
+ * The backend speaks English (identifiers and logs); the interface speaks Italian, English or
+ * French. No raw enum reaches the screen: every label goes through here — and behind the scenes
+ * through the i18n dictionary (`src/i18n/`), so when the language changes everything is updated.
  */
 
 import { t, tn } from '../i18n'
 
-/** Stato di una pagina dell'archivio, nel vocabolario del prodotto. */
+/** State of an archive page, in the product's vocabulary. */
 export function statusLabel(s: string): string {
   const key = `vocab.status.${s}`
   const label = t(key)
@@ -17,9 +16,8 @@ export function statusLabel(s: string): string {
 }
 
 /**
- * Il rango di uno stato lungo il percorso della pagina: serve a ordinare la
- * rassegna e a capire quale sia il prossimo passo. `review` sta fuori dalla
- * progressione perché è un ritorno indietro, non un avanzamento.
+ * A state's rank along the page's path: it serves to sort the review and to understand which step
+ * comes next. `review` is outside the progression because it is a step back, not forward.
  */
 export const STATUS_RANK: Record<string, number> = {
   new: 0,
@@ -31,9 +29,9 @@ export const STATUS_RANK: Record<string, number> = {
 }
 
 /**
- * Come si legge uno stato senza colore. Ogni stato ha una parola e un segno
- * distinto: chi non distingue i colori, o legge con uno screen reader, riceve
- * la stessa informazione di chiunque altro.
+ * How a state is read without colour. Every state has a word and a distinct sign: those who
+ * cannot tell colours apart, or read with a screen reader, receive the same information as anyone
+ * else.
  */
 export type StatusTone = 'neutral' | 'progress' | 'ok' | 'warn' | 'sig'
 
@@ -46,14 +44,14 @@ export const STATUS_TONE: Record<string, StatusTone> = {
   review: 'sig',
 }
 
-/** Tipo editoriale della pagina, nel vocabolario del giornale. */
+/** Editorial type of the page, in the newspaper's vocabulary. */
 export function pageTypeLabel(type: string | null | undefined): string {
   if (!type) return '—'
   const label = t(`vocab.pageType.${type}`)
   return label !== `vocab.pageType.${type}` ? label : type
 }
 
-/** Stato di una run di training. */
+/** State of a training run. */
 export function runStateLabel(s: string): string {
   if (s === 'error') s = 'failed'
   if (s === '—') return t('vocab.runState.none')
@@ -62,9 +60,8 @@ export function runStateLabel(s: string): string {
 }
 
 /**
- * Un run terminato «finished» e uno «stopped» non sono la stessa cosa e non
- * devono apparire uguali: il primo ha esaurito le epoche, il secondo è stato
- * fermato a mano e il checkpoint potrebbe essere parziale.
+ * A "finished" run and a "stopped" one are not the same thing and must not look alike: the first
+ * exhausted its epochs, the second was stopped by hand and the checkpoint may be partial.
  */
 export const RUN_STATE_TONE: Record<string, StatusTone> = {
   error: 'sig',
@@ -75,57 +72,57 @@ export const RUN_STATE_TONE: Record<string, StatusTone> = {
   starting: 'progress',
 }
 
-/** Famiglie di campioni del dataset ms-swift. */
+/** Sample families of the ms-swift dataset. */
 export function familyLabel(f: string): string {
   const label = t(`vocab.family.${f}`)
   return label !== `vocab.family.${f}` ? label : f
 }
 
-/** Unità su cui si taglia lo split train/val. */
+/** Unit on which the train/val split is cut. */
 export function splitStrategyLabel(k: string): string {
   return t(`vocab.splitStrategy.${k}`)
 }
 
-/** Tipo di addestramento. */
+/** Training type. */
 export function trainTypeLabel(k: string): string {
   return t(`vocab.trainType.${k}`)
 }
 
 /**
- * Plurale multilingue: `n=1` usa la forma «one» della chiave i18n.
- * Usa chiavi con forma {one, other}, es. `tn('common.pagesCount', 3)`.
+ * Multilingual plural: `n=1` uses the "one" form of the i18n key. Uses keys of the form {one,
+ * other}, e.g. `tn('common.pagesCount', 3)`.
  */
 export function pluralN(key: string, n: number): string {
   return tn(key, n)
 }
 
-/** Comodo alias: `pages(n)` = forma plurale di «pagina». */
+/** Convenient alias: `pages(n)` = plural form of "page". */
 export function pages(n: number): string {
   return tn('common.pagesCount', n)
 }
 
-/** Comodo alias: `projects(n)` = forma plurale di «progetto». */
+/** Convenient alias: `projects(n)` = plural form of "project". */
 export function projects(n: number): string {
   return tn('common.projectsCount', n)
 }
 
-/** Comodo alias: `lines(n)` = forma plurale di «riga». */
+/** Convenient alias: `lines(n)` = plural form of "line". */
 export function lines(n: number): string {
   return tn('common.linesCount', n)
 }
 
-/** Comodo alias: `blocks(n)` = forma plurale di «blocco». */
+/** Convenient alias: `blocks(n)` = plural form of "block". */
 export function blocks(n: number): string {
   return tn('common.blocksCount', n)
 }
 
-/** Comodo alias: `warnings(n)` = forma plurale di «avviso». */
+/** Convenient alias: `warnings(n)` = plural form of "warning". */
 export function warnings(n: number): string {
   return tn('common.warningsCount', n)
 }
 /**
- * Nome leggibile del runtime di serving locale. Il backend parla per codici
- * (`vllm`, `mlx-vlm`, `onnxruntime`): qui diventano la parola che l'utente vede.
+ * Readable name of the local serving runtime. The backend speaks in codes (`vllm`, `mlx-vlm`,
+ * `onnxruntime`): here they become the word the user sees.
  */
 export function localRuntimeLabel(runtime: string | null | undefined): string {
   switch (runtime) {

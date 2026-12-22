@@ -42,11 +42,11 @@ export const MONKEYOCR_8GB: Partial<TrainConfigBody> = {
 }
 
 /**
- * I default ufficiali del modello scelto, per il tipo di training scelto.
+ * The official defaults of the chosen model, for the chosen training type.
  *
- * Vive fuori dal componente perché è la regola che decide cosa viene
- * addestrato: `type_defaults` specializza il learning rate per LoRA/full
- * (GLM 1e-4/1e-5, PaddleFormers 5e-4/5e-6). Il preset non la sovrascrive.
+ * It lives outside the component because it is the rule that decides what is trained:
+ * `type_defaults` specialises the learning rate for LoRA/full (GLM 1e-4/1e-5, PaddleFormers
+ * 5e-4/5e-6). The preset does not overwrite it.
  */
 export function recipeDefaults(
   recipe: TrainRecipeInfo | undefined,

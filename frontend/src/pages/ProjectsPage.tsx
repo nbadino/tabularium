@@ -38,11 +38,11 @@ export default function ProjectsPage() {
   const [dirTouched, setDirTouched] = useState(false)
   const [picking, setPicking] = useState(false)
   const [nativePicking, setNativePicking] = useState(false)
-  // La navigazione mostra il filesystem del server: solo gli amministratori.
+  // Browsing shows the server's filesystem: administrators only.
   const canBrowse = useCanAdminister()
 
-  // Un percorso scelto (dalla finestra di sistema o dal browser web) vale come
-  // digitato: riempie il campo e, se il nome è vuoto, lo ricava dalla cartella.
+  // A chosen path (from the system window or the web browser) counts as typed: it fills the field
+  // and, when the name is empty, derives it from the folder.
   const applyPath = (path: string) => {
     setArchiveDir(path)
     setDirTouched(true)
@@ -86,11 +86,10 @@ export default function ProjectsPage() {
     }
   }
 
-  // Un unico pulsante «Sfoglia»: apre la finestra di sistema sulla macchina
-  // del backend, che è quella dell'utente quando il server gira in locale. Se
-  // la finestra non può comparire (server headless o remoto) l'API risponde
-  // 501: si ripiega sulla navigazione web del filesystem, senza un secondo
-  // pulsante da spiegare.
+  // A single "Browse" button: it opens the system window on the backend's machine, which is the
+  // user's when the server runs locally. When the window cannot appear (headless or remote
+  // server) the API answers 501: we fall back to web browsing of the filesystem, without a second
+  // button to explain.
   const pickNative = async () => {
     setNativePicking(true)
     setError(null)

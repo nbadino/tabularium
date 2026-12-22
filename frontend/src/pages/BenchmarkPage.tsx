@@ -1,10 +1,9 @@
 /**
- * Benchmark modelli (M17) — pagina a sé, staccata dal Fine-tuning.
+ * Model benchmark (M17) — a page of its own, detached from Fine-tuning.
  *
- * Si scelgono **modelli** (target: adapter + endpoint + nome servito) e
- * **pagine** (con annotazione verificata: tutti i blocchi confermati). Il
- * riferimento è l'annotazione umana; il benchmark non scrive nel DB, produce
- * solo un report su disco.
+ * One chooses **models** (target: adapter + endpoint + served name) and **pages** (with verified
+ * annotation: all the blocks confirmed). The reference is the human annotation; the benchmark
+ * does not write to the DB, it only produces a report on disk.
  */
 import { projectPath } from '../app/projectPaths'
 import { useEffect, useState } from 'react'
@@ -117,8 +116,8 @@ export default function BenchmarkPage() {
     }
   }
 
-  // Il benchmark gira in background lato server: al refresh si ritrova lo stato
-  // e, se è in corso, si continua a seguirlo.
+  // The benchmark runs in the background on the server side: on refresh the state is found again
+  // and, when it is in progress, it keeps being followed.
   useEffect(() => {
     setReport(null)
     setStatus(null)

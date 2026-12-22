@@ -1,18 +1,16 @@
 /**
- * Il contenuto della pagina: **una zona sola** nel rail destro.
+ * The page's content: **a single zone** in the right rail.
  *
- * Prima erano tre moduli impilati — le regole di trascrizione, i livelli, il
- * contenuto — e nessuno dei primi due mostrava quello che si è lì per
- * guardare: i dati estratti. L'elenco dei livelli era poi la stessa lista di
- * blocchi del contenuto, scritta due volte; le regole sono materiale di
- * consultazione, non un pannello che occupa il rail per sempre.
+ * Before, there were three stacked modules — the transcription rules, the layers, the content —
+ * and neither of the first two showed what one is there to look at: the extracted data. The list
+ * of layers was moreover the same list of blocks as the content, written twice; the rules are
+ * reference material, not a panel that takes up the rail forever.
  *
- * Qui c'è una riga per blocco — numero d'ordine, ritaglio, testo o foglio —
- * e sopra, mentre il modello scrive, l'output in diretta. L'ordine di lettura
- * si governa dalle stesse righe (frecce, Alt+frecce, Canc), quindi la lista
- * resta l'equivalente DOM del canvas Konva: navigabile da tastiera e
- * leggibile da uno screen reader, che è la ragione per cui esisteva
- * l'elenco dei livelli. Le regole vivono dietro il loro pulsante.
+ * Here there is one row per block — order number, crop, text or sheet — and above, while the
+ * model writes, the live output. The reading order is governed from the same rows (arrows,
+ * Alt+arrows, Delete), so the list remains the DOM equivalent of the Konva canvas: navigable from
+ * the keyboard and readable by a screen reader, which is the reason the list of layers existed.
+ * The rules live behind their own button.
  */
 import { labelName } from '../../i18n/labelName'
 import { useCallback, useEffect, useId, useRef, useState } from 'react'
@@ -29,20 +27,26 @@ import LabelsEditor from './LabelsEditor'
 import TableHintEditor from './TableHintEditor'
 import { API_BASE } from '../../lib/endpoints'
 
-/** Le classi che portano testo da trascrivere. Le altre (Picture, Column)
- *  entrano solo nel layout: la riga lo dichiara invece di fingere un editor. */
+/**
+ * The classes that carry text to transcribe. The others (Picture, Column) enter only the layout:
+ * the row declares it instead of faking an editor.
+ */
 const NO_CONTENT_LABELS = new Set(['Picture', 'Column'])
 
-/** Il ritaglio è servito dal bbox corrente del blocco: cambiata la regione,
- *  l'URL è lo stesso e il browser mostrerebbe l'immagine vecchia. */
+/**
+ * The crop is served from the block's current bbox: when the region changes, the URL is the same
+ * and the browser would show the old image.
+ */
 const cropUrlFor = (serverId: number, version = 0) =>
   version ? `${API_BASE}/blocks/${serverId}/crop?v=${version}` : `${API_BASE}/blocks/${serverId}/crop`
 
-/** La tabella non vive nel rail: nel rail ci sta la sua scheda, con il
- *  ritaglio e il comando che la apre.
+/**
+ * The table does not live in the rail: in the rail there is its card, with the crop and the
+ * command that opens it.
  *
- *  Il foglio si apre quasi a tutto schermo: il ricercatore lavora sui dati in
- *  una sola superficie ampia, mentre il ritaglio resta visibile nella scheda. */
+ * The sheet opens almost full screen: the researcher works on the data in a single wide surface,
+ * while the crop stays visible in the card.
+ */
 function TableBlockEditor({
   serverId,
   projectId,
@@ -62,11 +66,13 @@ function TableBlockEditor({
   pageImageUrl?: string | null
   pageImageSize?: { w: number; h: number } | null
   onSaveTable: (serverId: number, grid: TableGrid) => Promise<string>
-  /** Cambia quando il server ha una nuova versione della griglia (redetect o
-   *  riallineamento live). Non deve rimontare l'intero editor: chiuderebbe la
-   *  modale mentre l'annotatore ci sta lavorando. */
+  /**
+   * It changes when the server has a new version of the grid (redetect or live realignment). It
+   * must not remount the whole editor: it would close the modal while the annotator is working in
+   * it.
+   */
   tableVersion?: number
-  /** «Verificata» del blocco, la stessa casella della scheda. */
+  /** The block's "Verified", the same checkbox as the card's. */
   confirmed: boolean
   onConfirmed: (confirmed: boolean) => void
 }) {
@@ -78,7 +84,7 @@ function TableBlockEditor({
       try {
         await flushRef.current?.()
         setOpen(false)
-      } catch { /* Il pannello mostra l'errore e rimane aperto per riprovare. */ }
+      } catch { /* The panel shows the error and stays open to retry. */ }
     })()
   }, [])
 
@@ -93,9 +99,9 @@ function TableBlockEditor({
     <>
       <div className="flex items-center gap-2">
         {pageId && (
-          // Una finestra sua, aperta da script e con un nome per tabella: così
-          // sa da quale finestra viene (il suo «Chiudi e torna» la richiude e
-          // riporta qui), e un secondo clic la richiama invece di duplicarla.
+          // A window of its own, opened by script and with one name per table: so it knows which
+          // window it comes from (its "Close and go back" closes it and returns here), and a
+          // second click brings it back instead of duplicating it.
           <button
             type="button"
             onClick={() => {
@@ -125,8 +131,8 @@ function TableBlockEditor({
           onClose={close}
           headerAux={<VerifiedToggle checked={confirmed} onChange={onConfirmed} compact />}
         >
-          {/* La griglia si rilegge dal server all'apertura: la scheda non tiene
-              una seconda copia del modello da tenere allineata. */}
+          {/* The grid is read again from the server on opening: the card does not hold a second
+              copy of the model to keep aligned. */}
           <div className="flex min-h-0 flex-1 flex-col p-3">
             <TableWorkspacePanel
               serverId={serverId}
@@ -145,7 +151,7 @@ function TableBlockEditor({
   )
 }
 
-/** La casella «Verificata» del blocco, anche dentro le viste della tabella. */
+/** The block's "Verified" checkbox, inside the table's views too. */
 export function VerifiedToggle({
   checked,
   onChange,
@@ -176,11 +182,13 @@ export function VerifiedToggle({
   )
 }
 
-/** Esito del ri-rilevamento dopo un ridimensionamento del riquadro.
+/**
+ * Outcome of the re-detection after the box was resized.
  *
- *  Vive accanto alla tabella e non altrove perché è di quella tabella che
- *  parla: la riga dice cosa è successo alla griglia mentre l'utente guardava
- *  l'immagine, e nel caso `stale` chiede il permesso invece di prenderselo. */
+ * It lives next to the table and not elsewhere because it is that table it talks about: the row
+ * says what happened to the grid while the user was looking at the image, and in the `stale` case
+ * it asks for permission instead of taking it.
+ */
 function RedetectNotice({
   state,
   message,
@@ -223,13 +231,13 @@ function RedetectNotice({
 
 interface RowShellProps {
   id: string
-  /** Numero d'ordine di lettura, o `null` per una bozza non ancora sul canvas. */
+  /** Reading order number, or `null` for a draft not yet on the canvas. */
   order: number | null
   label: string
   color?: string
   labels?: LabelDef[]
   onLabel?: (label: string) => void
-  /** Origine automatica del contenuto, con il testo che la spiega. */
+  /** Automatic origin of the content, with the text that explains it. */
   badge?: { text: string; title: string }
   confirmed: boolean
   onConfirmed: (v: boolean) => void
@@ -245,8 +253,10 @@ interface RowShellProps {
   cropAlt: string
   cropUnsavedHint: string
   wide?: boolean
-  /** Una riga sola: blocco già verificato e non selezionato. Il lavoro
-   *  finito si riduce a numero, classe, anteprima e ✓; si riapre col clic. */
+  /**
+   * A single line: a block already verified and not selected. Finished work shrinks to number,
+   * class, preview and ✓; it reopens with a click.
+   */
   collapsed?: boolean
   preview?: string
   /** Model comparison: the verdict of the area this row reads, and its detail when selected. */
@@ -255,11 +265,12 @@ interface RowShellProps {
   children: React.ReactNode
 }
 
-/** Guscio comune a ogni riga: numero e comandi in testata, ritaglio a
- *  sinistra, editor a destra. Un blocco confermato e una bozza di prefill
- *  condividono lo stesso guscio — cambia solo da dove arrivano dati e
- *  callback. I comandi stanno sempre nel DOM, visibili: non compaiono al
- *  passaggio del mouse (v. DESIGN.md). */
+/**
+ * Shell common to every row: number and commands in the header, crop on the left, editor on the
+ * right. A confirmed block and a prefill draft share the same shell — only where the data and
+ * callbacks come from changes. The commands are always in the DOM, visible: they do not appear on
+ * mouse hover (see DESIGN.md).
+ */
 function RowShell({
   id,
   order,
@@ -289,8 +300,8 @@ function RowShell({
   children,
 }: RowShellProps) {
   const { t } = useI18n()
-  // Verificata, la riga si chiude in una riga sola: ci arriva scorrendo, e chi
-  // le sta sotto sale con lei invece di saltare.
+  // Once verified, the row closes into a single line: it gets there by sliding, and what is below
+  // it moves up with it instead of jumping.
   const rowRef = useRef<HTMLLIElement>(null)
   useHeightTransition(rowRef, collapsed)
   const orderButton = (
@@ -356,8 +367,8 @@ function RowShell({
       ref={rowRef}
       id={`content-row-${id}`}
       data-block={id}
-      // Ogni riga entra animata e diventa un proprio contesto di sovrapposizione:
-      // senza `z-40` la tendina della classe finirebbe sotto la riga successiva.
+      // Every row enters animated and becomes a stacking context of its own: without `z-40` the
+      // class drop-down would end up under the next row.
       className={`stream-in relative border-b border-[color:var(--color-rule)] p-2.5 last:border-b-0 has-[details[open]]:z-40 ${
         selected ? 'bg-[color:var(--color-sig-wash)]' : ''
       }`}
@@ -432,10 +443,9 @@ function RowShell({
         </span>
       </div>
 
-      {/* Una tabella ha bisogno di tutta la larghezza della riga: un registro
-          a otto colonne in un quarto di pannello mostra due colonne e mezza. Il
-          suo ritaglio qui è il riferimento della scheda; il lavoro vero si fa
-          nella vista di lavoro, che si apre a parte. */}
+      {/* A table needs the whole width of the row: an eight-column register in a quarter of a
+          panel shows two and a half columns. Its crop here is the card's reference; the real work
+          is done in the work view, which opens separately. */}
       <div className={wide ? 'flex min-w-0 flex-col gap-2' : 'flex min-w-0 items-start gap-3'}>
         <figure
           onClick={onSelect}
@@ -461,18 +471,19 @@ function RowShell({
   )
 }
 
-/** `model:ocria-1:official` → `ocria-1`; ogni altra origine automatica resta «OCR». */
+/** `model:ocria-1:official` → `ocria-1`; every other automatic origin stays "OCR". */
 export function defaultSourceName(source: string): string {
   const [kind, model] = source.split(':')
   return kind === 'model' && model ? model : 'OCR'
 }
 
 interface ContentPaneProps {
-  /** Blocchi confermati e blocchi disegnati a mano: quelli che vivono anche
-   *  sul canvas. */
+  /** Confirmed blocks and hand-drawn blocks: those that also live on the canvas. */
   blocks: DisplayBlock[]
-  /** Bozze del prefill non ancora verificate: vivono solo qui, mai sul
-   *  canvas, finché l'utente non le conferma. */
+  /**
+   * Prefill drafts not verified yet: they live only here, never on the canvas, until the user
+   * confirms them.
+   */
   drafts: PrefillDraft[]
   labels: LabelDef[]
   selectedId: string | null
@@ -486,36 +497,45 @@ interface ContentPaneProps {
   pageTitle?: string
   pageImageUrl?: string | null
   pageImageSize?: { w: number; h: number } | null
-  /** Versione del ritaglio per blocco: cresce quando la regione cambia, e
-   *  costringe griglia e immagine a rileggersi dal server. */
+  /**
+   * Version of the crop per block: it grows when the region changes, and forces grid and image to
+   * be read again from the server.
+   */
   tableVersions?: Record<number, number>
-  /** Esito del ri-rilevamento seguito all'ultimo ridimensionamento. */
+  /** Outcome of the re-detection that followed the last resize. */
   tableRedetect?: { serverId: number; state: 'busy' | 'done' | 'stale' | 'error'; message?: string } | null
   onDismissRedetect?: () => void
   onRedetectNow?: (serverId: number) => void
   onDraftContent: (serverId: number, content: string) => void
-  /** Cambia la classe di una bozza: le bozze vivono solo qui, quindi la loro
-   *  label si governa da qui (non dal canvas). */
+  /**
+   * Change a draft's class: drafts live only here, so their label is governed from here (not from
+   * the canvas).
+   */
   onDraftLabel?: (serverId: number, label: string) => void
   onDraftGrid: (serverId: number, grid: TableGrid) => void
   onSaveDraftGrid: (serverId: number, grid: TableGrid) => Promise<string>
   onDraftConfirmed: (serverId: number, confirmed: boolean) => void
   onDraftReject: (serverId: number) => void
-  /** Ordine di lettura: governato dalle righe, non da un secondo elenco. */
+  /** Reading order: governed by the rows, not by a second list. */
   onMove?: (id: string, dir: -1 | 1) => void
   onReorderReset?: () => void
   colorFor?: (label: string) => string
-  /** Serve solo ad aprire le regole del progetto: qui non si annota nulla. */
+  /** It serves only to open the project's rules: nothing is annotated here. */
   projectId?: number
   liveOutput?: LivePrefillOutput | null
-  /** Modello attivo: serve a dire quali classi conosce già (badge). */
+  /** Active model: it serves to say which classes it already knows (badge). */
   activeAdapterId?: string | null
-  /** Il pannello classi ha salvato: il chiamante riallinea la tassonomia. */
+  /** The classes panel has saved: the caller realigns the taxonomy. */
   onLabelsSaved?: (labels: LabelDef[]) => void
-  /** Presente mentre il modello scrive: l'output live sta sopra la lista e i
-   *  blocchi arrivano SOTTO, in diretta, senza coprire nulla. */
+  /**
+   * Present while the model writes: the live output is above the list and the blocks arrive
+   * BELOW, live, without covering anything.
+   */
   working: { engine: string; startedAt: number; blocks: number; last: string | null; output?: LivePrefillOutput | null } | null
-  /** Nome leggibile dell'origine di una bozza: il modello che l'ha scritta (default: il nome servito, o «OCR»). */
+  /**
+   * Readable name of a draft's origin: the model that wrote it (default: the served name, or
+   * "OCR").
+   */
   sourceLabel?: (source: string) => string
   /** Model comparison: a head above the rows, a verdict in each row, and the areas only the models read below. */
   consensus?: {
@@ -564,7 +584,7 @@ export default function ContentPane({
 }: ContentPaneProps) {
   const { t, tn } = useI18n()
   const sourceName = (source: string) => sourceLabel?.(source) ?? defaultSourceName(source)
-  // Le righe che cambiano posto scivolano (v. lib/motion.ts).
+  // Rows that change place glide (see lib/motion.ts).
   const listRef = useRef<HTMLUListElement>(null)
   useFlipList(listRef)
   const [rulesOpen, setRulesOpen] = useState(false)
@@ -572,9 +592,9 @@ export default function ContentPane({
   const [labelsOpen, setLabelsOpen] = useState(false)
   const [hintOpen, setHintOpen] = useState(false)
 
-  // Le bozze già confermate sono già ricomparse fra i blocchi dopo il ricarico
-  // dal server: qui restano solo quelle ancora da revisionare, altrimenti la
-  // stessa trascrizione apparirebbe due volte.
+  // The drafts already confirmed have already reappeared among the blocks after the reload from
+  // the server: only those still to review stay here, otherwise the same transcription would
+  // appear twice.
   const confirmedServerIds = new Set(blocks.map((b) => b.serverId).filter((x): x is number => x != null))
   const pendingDrafts = drafts.filter((d) => !confirmedServerIds.has(d.serverId))
 
@@ -582,7 +602,7 @@ export default function ContentPane({
     (a, b) => (a.orderIdx ?? Number.MAX_SAFE_INTEGER) - (b.orderIdx ?? Number.MAX_SAFE_INTEGER),
   )
 
-  // Segue la selezione fatta sul canvas: la riga corrispondente entra in vista.
+  // Follows the selection made on the canvas: the corresponding row comes into view.
   useEffect(() => {
     if (!selectedId) return
     document.getElementById(`content-row-${selectedId}`)?.scrollIntoView?.({ block: 'nearest' })

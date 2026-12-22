@@ -43,8 +43,10 @@ export default function DatasetPage() {
   const [paddleBuilding, setPaddleBuilding] = useState(false)
   const [paddleManifest, setPaddleManifest] = useState<{ counts?: { layout?: Record<string, number>; rec?: Record<string, number> }; files?: Record<string, string>; warnings?: string[] } | null>(null)
   const [status, setStatus] = useState<DatasetStatus>({ built: false, report: null })
-  /** Pagine con sole bozze generate: non sono dati di training finché
-   *  qualcuno non le verifica, e il dataset deve dirlo. */
+  /**
+   * Pages with only generated drafts: they are not training data until someone verifies them, and
+   * the dataset must say so.
+   */
   const [draftOnlyPages, setDraftOnlyPages] = useState<number | null>(null)
   const [error, setError] = useState<unknown>(null)
   const activeAdapterNotExportable = Boolean(
@@ -56,11 +58,11 @@ export default function DatasetPage() {
 
   useEffect(() => {
     apiGet<{ items: Array<{ adapter_id: string; display_name: string; tasks: string[]; training_types: string[]; export_ready?: boolean }> }>('/system/model-adapters')
-      // Solo adapter con export davvero supportato (`supports_export`, sondato
-      // lato backend come le modalità prefill): il builder chiama `prompt_for`
-      // per ogni famiglia, quindi un adapter stub o senza prompt per una
-      // famiglia (dots.ocr, PaddleOCR-VL, gli stub di sola ricetta) produrrebbe
-      // un build che finisce sempre in NotImplementedError — non va offerto.
+      // Only adapters with a really supported export (`supports_export`, probed on the backend
+      // side like the prefill modes): the builder calls `prompt_for` for every family, so a stub
+      // adapter or one without a prompt for a family (dots.ocr, PaddleOCR-VL, the recipe-only
+      // stubs) would produce a build that always ends in NotImplementedError — it must not be
+      // offered.
       .then((r) => setAdapters(r.items.filter((a) => a.export_ready !== false)))
       .catch(() => setAdapters([]))
   }, [])
@@ -177,10 +179,9 @@ export default function DatasetPage() {
   const stages = buildPipeline({ project, workflow, dataset: status, training })
 
   const report = status.report
-  // Il percorso dichiara la tappa «Bloccata» quando manca una pagina
-  // approvata: il comando non può poi comportarsi come se fosse disponibile.
-  // Con «solo pagine approvate» attivo e zero pagine approvate, un export
-  // produrrebbe un dataset vuoto — e un dataset vuoto non è un successo.
+  // The path declares the stage "Blocked" when an approved page is missing: the command cannot
+  // then behave as if it were available. With "approved pages only" active and zero approved
+  // pages, an export would produce an empty dataset — and an empty dataset is not a success.
   const exportWouldBeEmpty = approvedOnly && workflow != null && workflow.approved_pages === 0
 
   return (
@@ -195,9 +196,8 @@ export default function DatasetPage() {
 
       {projectId !== '' && workflow && <PipelineStrip stages={stages} here="dataset" />}
 
-      {/* Che cosa entrerebbe nel dataset, prima di costruirlo: le bozze del
-          modello non sono verità, e un corpus riconosciuto per intero può
-          avere zero pagine utilizzabili. */}
+      {/* What would enter the dataset, before building it: the model's drafts are not truth, and
+          a corpus recognised in full can have zero usable pages. */}
       {projectId !== '' && workflow && (
         <div className="mb-3">
           <Module tab={t('dataset.material.title')} quiet>
@@ -351,9 +351,9 @@ export default function DatasetPage() {
             <Collapsible tab={t('dataset.alternatives')} quiet aux={t('dataset.optional')}>
               <p className="mb-2 max-w-[75ch] text-[12px] text-[color:var(--color-ink-2)]">{t('dataset.alternativesHint')}</p>
               <div className="flex flex-wrap items-center gap-2">
-                {/* Solo le viste di *altri modelli* (PaddleX layout, PP-OCR
-                    rec): il dataset del training si prepara nel Training
-                    Center, che sa quale toolchain e quali prompt servono. */}
+                {/* Only the views of *other models* (PaddleX layout, PP-OCR rec): the training
+                    dataset is prepared in the Training Center, which knows which toolchain and
+                    which prompts are needed. */}
                 <button onClick={() => void buildPaddle()} disabled={paddleBuilding || projectId === ''} className="btn">
                   {paddleBuilding ? t('dataset.paddleBuilding') : t('dataset.paddleBuild')}
                 </button>

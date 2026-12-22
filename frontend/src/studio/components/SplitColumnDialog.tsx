@@ -1,12 +1,11 @@
 /**
- * «Separa per separatore»: si sceglie il separatore e si vede **prima** cosa
- * succede alle righe.
+ * "Split by separator": the separator is chosen and what happens to the rows is seen
+ * **beforehand**.
  *
- * L'anteprima non è decorazione. La divisione riscrive il testo di una colonna
- * intera e non entra nella storia di Univer (il documento si ricostruisce), e
- * su un registro di cinquanta righe «Doris .. (Br)» diviso sullo spazio dà due
- * cose diverse da «Doris .. (Br) stmr.»: finché non lo si vede, ogni scelta di
- * separatore è una scommessa.
+ * The preview is not decoration. The split rewrites the text of a whole column and does not enter
+ * Univer's history (the document is rebuilt), and on a fifty-row register "Doris .. (Br)" split
+ * on the space gives two different things from "Doris .. (Br) stmr.": until it is seen, every
+ * choice of separator is a bet.
  */
 import { useMemo, useState } from 'react'
 import type { TableGrid } from '../../lib/types'
@@ -16,14 +15,14 @@ import { useI18n } from '../../i18n'
 
 interface SplitColumnDialogProps {
   grid: TableGrid
-  /** Colonna da dividere (0-based). */
+  /** Column to split (0-based). */
   column: number
-  /** Riceve il modello nuovo; `null` quando la divisione non è possibile. */
+  /** Receives the new model; `null` when the split is not possible. */
   onApply: (next: TableGrid | null, parts: number, mode?: 'columns' | 'headerRows') => void
   onClose: () => void
 }
 
-/** Il separatore di partenza è lo spazio: sui registri è quello che ricorre. */
+/** The starting separator is the space: on the registers it is the one that recurs. */
 const PRESETS: { key: string; value: string }[] = [
   { key: 'splitSpace', value: ' ' },
   { key: 'splitComma', value: ',' },
@@ -40,9 +39,9 @@ export default function SplitColumnDialog({ grid, column, onApply, onClose }: Sp
   const [parts, setParts] = useState(2)
   const [fromRight, setFromRight] = useState(false)
   const [splitHeader, setSplitHeader] = useState(true)
-  // Parte dai dati, non dalla testata. Le testate unite sono la ragione più
-  // frequente per cui la separazione veniva rifiutata prima ancora di vedere
-  // l'anteprima (per esempio «Year blt» sopra due colonne).
+  // It starts from the data, not from the header. Merged headers are the most frequent reason why
+  // the split was refused before even seeing the preview (for example "Year blt" above two
+  // columns).
   const [startRow, setStartRow] = useState(splitStartRow(grid, column) + 1)
   const [endRow, setEndRow] = useState(grid.rows)
 
@@ -58,8 +57,10 @@ export default function SplitColumnDialog({ grid, column, onApply, onClose }: Sp
     [grid, column, effective, fromRight],
   )
 
-  /** Quante righe hanno davvero qualcosa da dividere: se sono zero, non c'è
-   *  niente da fare e il pulsante non deve illudere. */
+  /**
+   * How many rows really have something to split: when they are zero, there is nothing to do and
+   * the button must not delude.
+   */
   const affected = useMemo(() => {
     if (!result) return 0
     let n = 0

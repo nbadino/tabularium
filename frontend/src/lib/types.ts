@@ -1,6 +1,6 @@
-/** Tipi condivisi tra frontend e API backend. */
+/** Types shared between the frontend and the backend API. */
 
-// --- Autenticazione & utenti (self-hosted) -----------------------------------
+// --- Authentication & users (self-hosted) ------------------------------------
 
 export interface User {
   id: number
@@ -13,7 +13,7 @@ export interface User {
   last_login_at: string | null
 }
 
-/** Esito della creazione di un utente: con invito contiene il link (una volta sola). */
+/** Outcome of creating a user: with an invitation it contains the link (only once). */
 export interface UserCreated extends User {
   invite_url: string | null
 }
@@ -106,9 +106,10 @@ export interface SystemInfo {
     local_cuda?: boolean
     remote_gpu?: boolean
     cuda_note?: string | null
-    /** Cosa può fare questa macchina in locale: piattaforma, memoria e quali
-     *  runtime di serving sono ospitabili. È la fonte della verità per il
-     *  verdetto locale di ogni modello. */
+    /**
+     * What this machine can do locally: platform, memory and which serving runtimes can be
+     * hosted. It is the source of truth for every model's local verdict.
+     */
     local_compute?: LocalCompute
   }
 }
@@ -116,7 +117,7 @@ export interface SystemInfo {
 export interface LocalRuntimeSupport {
   supported: boolean
   reason: string | null
-  /** Solo per vLLM su Windows: il percorso supportato è WSL2. */
+  /** Only for vLLM on Windows: the supported path is WSL2. */
   wsl?: boolean
 }
 
@@ -131,7 +132,7 @@ export interface LocalCompute {
   usable_runtimes: string[]
 }
 
-// --- Progetti & pagine (M1) --------------------------------------------------
+// --- Projects & pages (M1) ---------------------------------------------------
 
 export interface ProjectAccess {
   role: 'owner' | 'editor' | 'viewer'
@@ -196,9 +197,11 @@ export interface PageItem {
   status: string
   annotation_revision?: number
   created_at: string
-  /** Blocchi sulla pagina e, fra questi, bozze generate e non ancora
-   *  confermate. `status` dice solo cosa ne ha fatto una persona: una pagina
-   *  riconosciuta e mai rivista resta `new`, ma ha bozze da verificare. */
+  /**
+   * Blocks on the page and, among these, drafts generated and not confirmed yet. `status` says
+   * only what a person did with it: a page recognised and never reviewed stays `new`, but has
+   * drafts to verify.
+   */
   blocks?: number
   drafts?: number
   work?: PageWork | null
@@ -319,13 +322,17 @@ export interface BlockOut {
   confirmed: boolean
   prefill_source: string | null
   updated_at: string
-  /** Presente solo nella risposta a una PATCH: la revisione della pagina dopo
-   *  la modifica, da riallineare nello stato di annotazione. */
+  /**
+   * Present only in the response to a PATCH: the page's revision after the change, to realign in
+   * the annotation state.
+   */
   annotation_revision?: number
 }
 
-/** Risposta del salvataggio bulk: tutti i blocchi della pagina, la revisione
- *  raggiunta e — allineati al payload — gli id assegnati ai suoi item. */
+/**
+ * Response of the bulk save: all the page's blocks, the revision reached and — aligned with the
+ * payload — the ids assigned to its items.
+ */
 export interface BlockListOut {
   items: BlockOut[]
   annotation_revision?: number
@@ -334,8 +341,10 @@ export interface BlockListOut {
 
 export interface BlockBulkWrite {
   expected_revision?: number
-  /** Blocchi cancellati davvero: il server non lo deduce dall'assenza, perché
-   *  il canvas non porta tutte le bozze del prefill. */
+  /**
+   * Blocks really deleted: the server does not deduce it from their absence, because the canvas
+   * does not carry all the prefill's drafts.
+   */
   deleted_ids?: number[]
   items: Array<{
     id?: number
@@ -354,17 +363,17 @@ export interface LabelDef {
   short: string
   prompt_kind: 'text' | 'table' | 'formula' | 'picture' | 'structure'
   prompt: string
-  /** `public` = il modello base la conosce già; `custom` = token da insegnare. */
+  /** `public` = the base model already knows it; `custom` = a token to teach. */
   origin: 'public' | 'custom'
-  /** Classe dello schema di default: presente sempre, non rimovibile. */
+  /** Class of the default schema: always present, not removable. */
   builtin: boolean
-  /** Sinonimi nativi accettati (il bridge fra i vocabolari dei modelli). */
+  /** Accepted native synonyms (the bridge between the models' vocabularies). */
   aliases: string[]
-  /** Adapter che la emettono nativamente. Vuoto = nessun modello base. */
+  /** Adapters that emit it natively. Empty = no base model. */
   known_models: string[]
 }
 
-/** Payload di scrittura: solo le custom del progetto (i default non si toccano). */
+/** Write payload: only the project's custom ones (the defaults are not touched). */
 export interface LabelInput {
   name: string
   color: string
@@ -378,7 +387,7 @@ export interface LabelSchema {
   labels: LabelDef[]
 }
 
-// --- Tabelle (M3) ------------------------------------------------------------
+// --- Tables (M3) -------------------------------------------------------------
 
 export interface TableCell {
   r: number
@@ -386,9 +395,9 @@ export interface TableCell {
   rowspan: number
   colspan: number
   text: string
-  /** Chi ha scritto il testo: `manual` dopo una modifica umana, altrimenti il prefill. */
+  /** Who wrote the text: `manual` after a human edit, otherwise the prefill. */
   source?: 'manual' | 'ocr' | 'model'
-  /** Falso finché un annotatore non conferma il testo proposto dal prefill. */
+  /** False until an annotator confirms the text proposed by the prefill. */
   verified?: boolean
   verification_source?: 'page_approval' | null
 }
@@ -398,15 +407,17 @@ export interface TableGrid {
   cols: number
   cells: TableCell[]
   phantom_cols: number[]
-  /** Righe header dichiarate manualmente; zero significa nessuna. */
+  /** Header rows declared manually; zero means none. */
   header_rows?: number
   vlines?: number[]
   hlines?: number[]
-  /** Confini verticali piegati, persistiti riga per riga quando rilevati. */
+  /** Bent vertical boundaries, persisted row by row when detected. */
   row_columns?: number[][]
   row_columns_proven?: boolean[][]
-  /** Somme confrontate con la scansione e dichiarate refusi della stampa
-   *  (chiave `TableCheck.key`): non contano più come errori. */
+  /**
+   * Sums compared with the scan and declared misprints (key `TableCheck.key`): they no longer
+   * count as errors.
+   */
   misprints?: string[]
   /** What the structure guard (backend `domain/table_guard.py`) changed in the
    *  model's draft. Provenance: kept on save, never edited here. */
@@ -428,7 +439,7 @@ export interface TableGridOut {
   grid: TableGrid | null
 }
 
-/** Intestazione logica riutilizzabile: coordinate relative alla selezione. */
+/** Reusable logical header: coordinates relative to the selection. */
 export interface KnownHeaderCell {
   r: number
   c: number
@@ -454,20 +465,20 @@ export interface KnownTableHeadersOut {
   items: KnownTableHeader[]
 }
 
-/** Una somma della tabella rifatta sui valori letti (backend `table_checks`). */
+/** A sum of the table redone on the values read (backend `table_checks`). */
 export interface TableCheck {
-  /** `row`: la somma corre lungo una riga; `col`: lungo una colonna. */
+  /** `row`: the sum runs along a row; `col`: along a column. */
   kind: 'row' | 'col'
   cells: [number, number][]
   total: [number, number]
   ok: boolean
-  /** Identità per valori: cambia se uno dei suoi numeri viene modificato. */
+  /** Identity by values: it changes when one of its numbers is modified. */
   key?: string
-  /** Falsa ma confermata come refuso della stampa. */
+  /** False but confirmed as a misprint. */
   misprint?: boolean
 }
 
-/** Per pagina: somme riconosciute nelle sue tabelle e quante non tornano. */
+/** Per page: sums recognised in its tables and how many do not add up. */
 export type PageSums = Record<number, { checks: number; failed: number; rows: number; cols: number }>
 
 export interface TableChecksOut {
@@ -475,15 +486,17 @@ export interface TableChecksOut {
   passed: number
   failed: number
   misprints?: number
-  /** Le celle da guardare per prime: stanno in una somma che non torna. */
+  /** The cells to look at first: they are in a sum that does not add up. */
   suspects: [number, number][]
 }
 
 export interface TableSaveOut {
   grid: TableGrid
   otsl: string
-  /** Revisione della pagina dopo il salvataggio: va riallineata nello stato di
-   *  annotazione, altrimenti il prossimo autosave del canvas vede un 409. */
+  /**
+   * The page's revision after the save: it must be realigned in the annotation state, otherwise
+   * the canvas's next autosave sees a 409.
+   */
   annotation_revision?: number
 }
 
@@ -494,22 +507,26 @@ export interface PrefillEngines {
     url: string
     model: string
     adapter_id?: string
-    /** L'endpoint attivo è remoto (gateway/cloud) o la macchina locale. */
+    /** The active endpoint is remote (gateway/cloud) or the local machine. */
     is_cloud?: boolean
-    /** Cosa sa fare DAVVERO l'adapter attivo (sondato lato backend, non
-     *  dichiarativo): un modello può servire senza supportare entrambe le
-     *  modalità (es. MinerU2.5 fa due-stadi ma non end2end). */
+    /**
+     * What the active adapter can REALLY do (probed on the backend side, not declarative): a
+     * model can serve without supporting both modes (e.g. MinerU2.5 does two-stage but not
+     * end2end).
+     */
     supports_two_stage?: boolean
     supports_end2end?: boolean
-    /** Il percorso che il prefill offre oggi: inferenza nativa
-     *  (prompt di default del modello, immagine non riscalata). */
+    /**
+     * The path the prefill offers today: native inference (the model's default prompt, image not
+     * rescaled).
+     */
     supports_native?: boolean
   }
-  /** Quale usare di default: il modello quando è servito. */
+  /** Which to use by default: the model when it is served. */
   recommended: 'ocr' | 'model' | null
 }
 
-/** Risposta del ri-riconoscimento di una singola cella (non persiste nulla). */
+/** Response of re-recognising a single cell (it persists nothing). */
 export interface TableCellRecognizeOut {
   text: string
   score: number
@@ -519,7 +536,7 @@ export interface TableCellRecognizeOut {
 export interface TableDetectRequest {
   min_support?: number
   suppress_leaders?: boolean
-  /** none = solo struttura · ocr = per cella · model = struttura e testo dal modello */
+  /** none = structure only · ocr = per cell · model = structure and text from the model */
   fill?: 'none' | 'ocr' | 'model'
   min_score?: number
   rows_per_band?: number
@@ -527,12 +544,12 @@ export interface TableDetectRequest {
 
 export interface TableDetectOut {
   grid: TableGrid
-  /** Su quante righe è attestato ciascun confine verticale (len = cols + 1). */
+  /** On how many rows each vertical boundary is attested (len = cols + 1). */
   column_support: number[]
   /**
-   * Condizioni misurate che limitano la proposta: codici stabili, tradotti a
-   * video. Facoltativo perché un backend avviato prima di questo campo non lo
-   * manda affatto, e l'editor non deve rompersi per una risposta più vecchia.
+   * Measured conditions that limit the proposal: stable codes, translated on screen. Optional
+   * because a backend started before this field does not send it at all, and the editor must not
+   * break on an older response.
    */
   warnings?: string[]
   diagnostics: {
@@ -543,11 +560,11 @@ export interface TableDetectOut {
     otsu?: number
     shear?: number
     skew_deg?: number
-    /** Confini interni riga per riga, 0–1: dove il taglio passa davvero. */
+    /** Inner boundaries row by row, 0–1: where the cut really passes. */
     row_columns?: number[][]
-    /** Per ciascun confine di ciascuna riga, se un varco è stato provato. */
+    /** For each boundary of each row, whether a gap was proven. */
     row_columns_proven?: boolean[][]
-    /** Quanti tagli sono rimasti sul prior perché nessun varco li provava. */
+    /** How many cuts stayed on the prior because no gap proved them. */
     row_columns_unproven?: number
     leader_dots_suppressed?: number
     gutters?: number[]
@@ -903,11 +920,11 @@ export interface TrainConfigBody {
 }
 
 /**
- * La ricetta ufficiale di un modello (`/system/train-recipes`).
+ * A model's official recipe (`/system/train-recipes`).
  *
- * Il form non conosce nessun modello per nome: nomi, tipi di training
- * ammessi e default arrivano da qui. Un modello senza `script_ready` non è
- * avviabile, e la UI lo dice invece di lasciare il pulsante acceso.
+ * The form knows no model by name: names, allowed training types and defaults come from here. A
+ * model without `script_ready` cannot be started, and the UI says so instead of leaving the
+ * button lit.
  */
 export interface TrainRecipeInfo {
   adapter_id: string
@@ -949,7 +966,7 @@ export interface LayoutMetrics {
   matched: number
   precision: number
   recall: number
-  // Assenti nei report salvati prima dell'F1.
+  // Missing in the reports saved before the F1.
   f1?: number
   per_label?: Record<string, LabelLayoutMetrics>
   mean_iou_of_matched: number | null
@@ -994,11 +1011,11 @@ export interface EvalReport {
   }
   pages_evaluated: number
   val_pages: number
-  /** `all_approved` finché nessun training è finito, poi `val`. */
+  /** `all_approved` until a training has finished, then `val`. */
   scope?: 'val' | 'all_approved'
   aggregates: {
     layout: LayoutMetrics
-    /** Stessa misura a IoU ≥ 0.75. */
+    /** The same measure at IoU ≥ 0.75. */
     layout_strict?: LayoutMetrics
     order: OrderMetrics
     text: { n: number; mean_cer: number | null; mean_wer: number | null }
@@ -1052,7 +1069,7 @@ export interface BenchStatus {
   current_adapter?: string
   page_index?: number
   page_total?: number
-  /** Risultati già completati durante la run (la tabella si popola man mano). */
+  /** Results already completed during the run (the table fills up as it goes). */
   results?: BenchmarkEntry[]
   error?: string
   report_dir?: string | null
@@ -1100,7 +1117,7 @@ export interface InferenceTestResult {
   error?: string | null
 }
 
-// --- Sessioni persistenti di riconoscimento ---------------------------------
+// --- Persistent recognition sessions ----------------------------------------
 
 export type RecognitionRunState =
   | 'queued'
@@ -1130,8 +1147,10 @@ export interface RecognitionRunItem {
   inserted: number
   blocks: number
   drafts: number
-  /** Output grezzo del modello: arriva solo per la pagina chiesta con
-   *  `?result_page=` (e negli export), altrimenti `null`. */
+  /**
+   * Raw model output: it arrives only for the page asked for with `?result_page=` (and in
+   * exports), otherwise `null`.
+   */
   result: {
     summary?: Record<string, unknown>
     blocks?: Array<Record<string, unknown>>
@@ -1167,7 +1186,7 @@ export interface RecognitionRun {
   items?: RecognitionRunItem[]
 }
 
-/** Ruoli della singola pagina, distinti dai permessi sul progetto. */
+/** Roles on the single page, distinct from the permissions on the project. */
 export interface PageWork {
   page_id: number
   assignee_id: number | null

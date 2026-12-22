@@ -1,10 +1,9 @@
 /**
- * Accettazione di un invito: l'invitato sceglie la propria password dal link
- * che l'amministratore gli ha consegnato.
+ * Accepting an invitation: the invitee chooses their own password from the link the administrator
+ * gave them.
  *
- * Fuori dal Layout e dal gate di login: chi arriva qui non ha ancora un
- * account utilizzabile. Il token viaggia nella query string e viene consumato
- * una sola volta.
+ * Outside the Layout and the login gate: whoever gets here does not have a usable account yet.
+ * The token travels in the query string and is consumed only once.
  */
 import { useEffect, useState } from 'react'
 import { apiGet } from '../lib/api'
@@ -47,7 +46,7 @@ export default function AcceptInvitePage() {
     setError(null)
     try {
       await acceptInvite(token, password)
-      // L'invito è consumato: si entra nell'app a tutti gli effetti.
+      // The invitation is consumed: they enter the app for all purposes.
       window.location.assign('/')
     } catch {
       setError(t('auth.inviteFailed'))

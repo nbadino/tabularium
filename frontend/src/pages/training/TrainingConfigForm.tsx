@@ -52,8 +52,8 @@ interface VastInstance {
 }
 
 /**
- * Le istanze Vast.ai dell'account, se la chiave è già nel vault: scegliere
- * una GPU che si sta già pagando vale più di ricopiarne host e porta.
+ * The account's Vast.ai instances, when the key is already in the vault: choosing a GPU already
+ * being paid for is worth more than copying its host and port again.
  */
 function VastInstancePicker({ host, onPick }: { host: string; onPick: (inst: VastInstance) => void }) {
   const { t } = useI18n()
@@ -136,9 +136,9 @@ interface TrainingConfigFormProps {
   isActive: boolean
   datasetReady: boolean
   stopArmed: boolean
-  /** Questa macchina ha una GPU NVIDIA visibile (nvidia-smi). */
+  /** This machine has a visible NVIDIA GPU (nvidia-smi). */
   localGpu: boolean
-  /** Controlli preliminari del backend sulla configurazione corrente. */
+  /** The backend's preliminary checks on the current configuration. */
   preflight: TrainingPreflight | null
   preflightLoading: boolean
   onProjectChange: (pid: number | '') => void
@@ -152,7 +152,7 @@ interface TrainingConfigFormProps {
   onAutoCancel: () => void
 }
 
-/** La destinazione effettiva: «Locale» senza GPU non è una scelta, è un default vuoto. */
+/** The effective destination: "Local" without a GPU is not a choice, it is an empty default. */
 export function effectiveExecutor(cfg: TrainConfigBody, localGpu: boolean): Executor | null {
   const chosen = cfg.executor ?? 'local'
   return chosen === 'local' && !localGpu ? null : chosen
@@ -195,8 +195,8 @@ export default function TrainingConfigForm({
   const recipe =
     recipes.find((r) => r.adapter_id === cfg.adapter_id) ??
     recipes.find((r) => r.adapter_id === DEFAULT_MODEL_ID)
-  // `planned`/`inference-only` restano nella lista: spiegarne il motivo è
-  // meglio che nasconderli e lasciare credere che il modello non esista.
+  // `planned`/`inference-only` stay in the list: explaining the reason is better than hiding them
+  // and letting people believe the model does not exist.
   const recipeItems = recipes.filter((r) => r.trainable || r.maturity === 'planned')
   const recipeReady = recipe != null && recipe.trainable && recipe.script_ready
 
@@ -217,8 +217,8 @@ export default function TrainingConfigForm({
   const [rentNotice, setRentNotice] = useState<string | null>(null)
   const [rentDph, setRentDph] = useState('1')
   const [rentVram, setRentVram] = useState('16')
-  // Il budget è la decisione che l'utente può davvero prendere; il resto
-  // (GPU, immagine, ambiente) lo sceglie il backend dentro quel tetto.
+  // The budget is the decision the user can really make; the backend chooses the rest (GPU,
+  // image, environment) within that cap.
   const [autoDph, setAutoDph] = useState(() => window.localStorage.getItem('tabularium.training.maxDph') || '1')
   // Datacenter (Secure Cloud) hosts only: remembered like the budget.
   const [autoDatacenter, setAutoDatacenter] = useState(() => {
@@ -245,9 +245,9 @@ export default function TrainingConfigForm({
   const [autoGoldMinutes, setAutoGoldMinutes] = useState('60')
   const [showAutoLogs, setShowAutoLogs] = useState(false)
 
-  // Noleggia e prepara da sé un host Vast per il training (M18): cerca l'offerta
-  // più economica, la noleggia con `prepare_training`, attende l'endpoint SSH e
-  // compila i campi da sé. `main` = ultima versione su GitHub (nessuna release).
+  // Rent and prepare a Vast host for training by itself (M18): it looks for the cheapest offer,
+  // rents it with `prepare_training`, waits for the SSH endpoint and fills in the fields by
+  // itself. `main` = latest version on GitHub (no release).
   const rentTraining = async () => {
     setRentBusy(true)
     setRentNotice(null)
@@ -265,7 +265,7 @@ export default function TrainingConfigForm({
       )
       set({ ssh_user: out.ssh.user, ssh_python: out.ssh.python, ssh_train_repo: out.ssh.train_repo })
       setRentNotice(t('training.where.rentWaiting'))
-      // Attende che l'istanza esponga l'SSH (può metterci qualche minuto).
+      // Wait for the instance to expose SSH (it can take a few minutes).
       for (let i = 0; i < 30; i++) {
         await new Promise((r) => window.setTimeout(r, 10000))
         const list = await apiGet<{ items: Array<{ id: number; ssh_direct_host: string | null; ssh_host: string | null; ssh_port: number | null }> }>('/system/cloud/vast/instances')
@@ -310,10 +310,9 @@ export default function TrainingConfigForm({
       {/* Choose the base model before the execution destination. */}
       <Module tab={`1 · ${t('training.modelStep')}`}>
         <div className="grid gap-3 sm:grid-cols-2">
-          {/* Il modello *è* la ricetta: scegliere un adapter cambia toolchain,
-              tipi di training ammessi e default. Niente più deduzione dal
-              nome del checkpoint (una stringa che sbagliava MinerU, dots.ocr
-              e PaddleOCR-VL). */}
+          {/* The model *is* the recipe: choosing an adapter changes toolchain, allowed training
+              types and defaults. No more deduction from the checkpoint's name (a string that got
+              MinerU, dots.ocr and PaddleOCR-VL wrong). */}
           <Field label={t('training.baseModel')} hint={t('training.baseModelHint')}>
             <select
               value={recipe?.adapter_id ?? cfg.adapter_id ?? ''}
@@ -413,9 +412,9 @@ export default function TrainingConfigForm({
           <div className="mb-3 grid gap-3 sm:grid-cols-3">
             <NumField label={t('training.loraRank')} value={cfg.lora_rank ?? 8} onChange={(v) => set({ lora_rank: v })} />
             <NumField label={t('training.loraAlpha')} value={cfg.lora_alpha ?? 32} onChange={(v) => set({ lora_alpha: v })} />
-            {/* `freeze_vit` esiste solo per i modelli che hanno un ViT
-                separato nel toolchain (MonkeyOCRv2). Mostrarlo per un
-                modello senza ViT sarebbe un flag che non fa nulla. */}
+            {/* `freeze_vit` exists only for the models that have a separate ViT in the toolchain
+                (MonkeyOCRv2). Showing it for a model without a ViT would be a flag that does
+                nothing. */}
             {recipe && 'freeze_vit' in recipe.flags && (
               <div className="flex items-end pb-1.5">
                 <label className="flex cursor-pointer items-center gap-2 text-[12px]">
@@ -452,9 +451,9 @@ export default function TrainingConfigForm({
             />
           </Field>
         </div>
-        {/* Il checkpoint della ricetta è il default, non un vincolo: la
-            variante più piccola dello stesso modello (MonkeyOCRv2-S) o un
-            repo già scaricato si addestrano cambiando questa stringa. */}
+        {/* The recipe's checkpoint is the default, not a constraint: the smaller variant of the
+            same model (MonkeyOCRv2-S) or an already downloaded repo are trained by changing this
+            string. */}
         <Field label={t('training.checkpoint')} hint={t('training.checkpointHint')}>
           <input
             value={cfg.model ?? ''}
@@ -511,8 +510,8 @@ export default function TrainingConfigForm({
 
       {/* Launch automatically, or configure an existing GPU on demand. */}
       <Module tab={`2 · ${t('training.launch')}`}>
-        {/* Il percorso per chi non è sviluppatore: una GPU, l'ambiente giusto,
-            il training e il checkpoint, senza host/SSH/python da compilare. */}
+        {/* The path for those who are not developers: a GPU, the right environment, the training
+            and the checkpoint, with no host/SSH/python to fill in. */}
         <div className="mb-4 rounded-lg border border-[color:var(--color-rule)] bg-[color:var(--color-fill)] p-3">
           <div className="space-y-3">
             <div>
@@ -801,8 +800,8 @@ export default function TrainingConfigForm({
         )}
 
 
-        {/* I controlli del backend, letti prima del clic: ciò che bloccherà
-            il run è scritto qui, con la causa, e il pulsante resta spento. */}
+        {/* The backend's checks, read before the click: what will block the run is written here,
+            with the cause, and the button stays off. */}
         {projectId !== '' && executor !== null && (
           <div className="mt-2">
             <span className="lbl">{t('training.checks.title')}</span>

@@ -1,16 +1,17 @@
 import { useCallback, useRef, useState } from 'react'
 
-/** Finestra temporale entro cui due modifiche con lo stesso `coalesceKey`
- * confluiscono in un unico passo di storia. */
+/**
+ * Time window within which two changes with the same `coalesceKey` flow into a single history
+ * step.
+ */
 const COALESCE_MS = 1000
 
 /**
- * Semplice storico undo/redo (limite 50 passi) per liste di blocchi.
+ * Simple undo/redo history (limit 50 steps) for lists of blocks.
  *
- * Con `set(value, { coalesceKey })` le modifiche ravvicinate che condividono
- * lo stesso tasto (es. la stessa cella di trascrizione durante la digitazione)
- * si fondono in un solo passo: così «Annulla» riporta indietro un pensiero,
- * non una lettera alla volta.
+ * With `set(value, { coalesceKey })` changes close together that share the same key (e.g. the
+ * same transcription cell while typing) merge into a single step: so "Undo" takes back a thought,
+ * not one letter at a time.
  */
 export function useHistory<T>(initial: T) {
   const [state, setState] = useState<{
@@ -19,8 +20,8 @@ export function useHistory<T>(initial: T) {
     future: T[]
   }>({ past: [], present: initial, future: [] })
 
-  // Ultimo tasto di fusione usato e quando: serve per decidere se la prossima
-  // modifica continuano lo stesso gesto (digitazione, drag) o ne apre uno nuovo.
+  // Last coalescing key used and when: it serves to decide whether the next change continues the
+  // same gesture (typing, drag) or opens a new one.
   const coalesceRef = useRef<{ key: string; at: number } | null>(null)
 
   const set = useCallback(
@@ -38,7 +39,7 @@ export function useHistory<T>(initial: T) {
         if (key != null) {
           const last = coalesceRef.current
           if (last && last.key === key && Date.now() - last.at < COALESCE_MS) {
-            past = capped // stesso gesto: niente nuovo passo
+            past = capped // same gesture: no new step
           }
           coalesceRef.current = { key, at: Date.now() }
         } else {
@@ -76,9 +77,10 @@ export function useHistory<T>(initial: T) {
     )
   }, [])
 
-  /** Sostituisce il presente senza creare passi di storia e senza svuotarli:
-   * pensato per aggiornamenti «invisibili» come il mapping degli id di server
-   * dopo il salvataggio. */
+  /**
+   * Replace the present without creating history steps and without emptying them: meant for
+   * "invisible" updates such as the mapping of the server ids after the save.
+   */
   const replacePresent = useCallback(
     (val: T | ((prev: T) => T)) => {
       setState((s) => {

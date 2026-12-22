@@ -1,12 +1,11 @@
 /**
- * Primo avvio: creazione dell'amministratore dell'istanza (self-hosted).
+ * First start: creation of the instance's administrator (self-hosted).
  *
- * Il backend accetta lo setup una sola volta, finché non esistono utenti, e
- * solo con il token che il server scrive nel log e in <data>/setup-token: su
- * un'istanza pubblica chiunque arrivi per primo non diventa amministratore.
- * `tabularium` apre il browser con il token nell'URL (?setup_token=).
- * Chi lo completa diventa amministratore e le sessioni/progetti orfani
- * (creati in modalità locale) vengono assegnati a questo account.
+ * The backend accepts the setup only once, as long as no users exist, and only with the token the
+ * server writes in the log and in <data>/setup-token: on a public instance whoever arrives first
+ * does not become administrator. `tabularium` opens the browser with the token in the URL
+ * (?setup_token=). Whoever completes it becomes administrator, and the orphan sessions/projects
+ * (created in local mode) are assigned to this account.
  */
 import { useState } from 'react'
 import { Field, PasswordInput } from '../app/ui'
@@ -56,7 +55,7 @@ export default function SetupPage() {
     setError(null)
     try {
       await setup(username.trim(), password, email, setupToken)
-      // Il gate reagisce allo stato aggiornato: si entra nell'app.
+      // The gate reacts to the updated state: they enter the app.
     } catch (err) {
       // Someone else created the administrator while this tab was open: let the
       // gate re-read the state and show the login instead of a dead form.

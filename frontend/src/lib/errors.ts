@@ -1,26 +1,25 @@
 /**
- * Traduzione degli errori in qualcosa su cui si può agire.
+ * Translation of errors into something one can act on.
  *
- * Regola del prodotto: nessuna eccezione grezza raggiunge mai lo schermo.
- * Ogni errore esce come {titolo, messaggio, suggerimento} — cosa è successo
- * e cosa fare adesso. Il dettaglio tecnico resta disponibile ma richiuso.
- * Tutto è localizzato via i18n: al cambio lingua gli errori seguono.
+ * Product rule: no raw exception ever reaches the screen. Every error comes out as {title,
+ * message, hint} — what happened and what to do now. The technical detail stays available but
+ * folded. Everything is localised through i18n: when the language changes the errors follow.
  */
 import { t } from '../i18n'
 import { ApiError } from './api'
 
 export interface Explained {
-  /** Cosa è successo, in una riga. */
+  /** What happened, in one line. */
   titolo: string
-  /** Il problema, nel vocabolario del dominio. */
+  /** The problem, in the domain's vocabulary. */
   messaggio: string
-  /** Il rimedio: sempre presente, sempre un'azione. */
+  /** The remedy: always present, always an action. */
   suggerimento: string
-  /** Testo grezzo per la sezione «dettaglio tecnico», mai mostrato di default. */
+  /** Raw text for the "technical detail" section, never shown by default. */
   dettaglio: string
 }
 
-/** Estrae il `detail` di FastAPI da un corpo di risposta JSON. */
+/** Extract FastAPI's `detail` from a JSON response body. */
 function detailOf(body: string): string | null {
   try {
     const parsed: unknown = JSON.parse(body)
@@ -32,7 +31,7 @@ function detailOf(body: string): string | null {
         return [d.message, ...errors].join(' · ')
       }
       if (Array.isArray(d) && d.length > 0) {
-        // errori di validazione pydantic
+        // pydantic validation errors
         const first = d[0] as { msg?: string; loc?: unknown[] }
         if (first?.msg) {
           const campo = Array.isArray(first.loc) ? first.loc.slice(-1)[0] : null
@@ -41,12 +40,12 @@ function detailOf(body: string): string | null {
       }
     }
   } catch {
-    /* il corpo non era JSON */
+    /* the body was not JSON */
   }
   return null
 }
 
-/** Il sostantivo giusto per la risorsa toccata dalla richiesta fallita. */
+/** The right noun for the resource touched by the failed request. */
 function resourceOf(path: string): string {
   if (path.includes('/annotations')) return t('errors.resource.annotations')
   if (path.includes('/table')) return t('errors.resource.table')
@@ -68,7 +67,7 @@ export function describeError(e: unknown): Explained {
     const risorsa = resourceOf(e.path)
     const dettaglio = `${e.method} ${e.path} → ${e.status ?? 'nessuna risposta'}\n${e.body}`.trim()
 
-    // Il server non ha risposto affatto.
+    // The server did not answer at all.
     if (e.status === null) {
       return {
         titolo: t('errors.backendDownTitle'),
@@ -164,7 +163,7 @@ export function describeError(e: unknown): Explained {
   }
 }
 
-/** Errore semplice per i punti in cui serve `String(e)` come messaggio. */
+/** Simple error for the places where `String(e)` is needed as the message. */
 export function errMsg(key: string, vars?: Record<string, string | number>): string {
   return t(key, vars)
 }

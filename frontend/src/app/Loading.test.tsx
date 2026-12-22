@@ -1,6 +1,8 @@
 // @vitest-environment jsdom
-/** «Sto caricando»: il movimento è un segno in più, non l'unico. La frase
- *  resta leggibile e lo stato resta annunciabile da uno screen reader. */
+/**
+ * "Loading": the movement is one more sign, not the only one. The sentence stays readable and the
+ * state can still be announced by a screen reader.
+ */
 import { afterEach, describe, expect, it } from 'vitest'
 import { cleanup, render, screen } from '@testing-library/react'
 import '@testing-library/jest-dom/vitest'
@@ -9,17 +11,17 @@ import { Loading, LoadingGrid } from './ui'
 afterEach(() => cleanup())
 
 describe('Loading', () => {
-  it('dice la frase e porta il filo in corsa', () => {
+  it('says the sentence and carries the running thread', () => {
     render(<Loading label="Loading grid…" />)
     expect(screen.getByText('Loading grid…')).toBeTruthy()
     expect(screen.getByRole('status', { name: 'Loading grid…' })).toHaveClass('load-rail')
   })
 
-  it('lo scheletro ha la forma della griglia e resta annunciato', () => {
+  it('the skeleton has the shape of the grid and stays announced', () => {
     const { container } = render(<LoadingGrid label="Loading grid…" rows={3} />)
     expect(screen.getByRole('status', { name: 'Loading grid…' })).toBeTruthy()
-    expect(container.querySelectorAll('.load-cell')).toHaveLength(12) // 3 righe × 4 colonne
-    // Le colonne partono sfalsate: il velo attraversa la riga, non lampeggia.
+    expect(container.querySelectorAll('.load-cell')).toHaveLength(12) // 3 rows × 4 columns
+    // The columns start staggered: the veil crosses the row, it does not blink.
     const delays = [...container.querySelectorAll('.load-cell')].map(
       (cell) => (cell as HTMLElement).style.getPropertyValue('--load-delay'),
     )

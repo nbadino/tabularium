@@ -22,7 +22,7 @@ interface TrainingStatusPanelProps {
   canCleanup: boolean
   cleanupArmed: boolean
   onCleanup: () => void
-  /** Il training scelto gira su una GPU remota: la GPU locale non conta. */
+  /** The chosen training runs on a remote GPU: the local GPU does not count. */
   remote?: boolean
   runs: TrainingRunItem[]
   selectedRunId: string | null
@@ -30,7 +30,7 @@ interface TrainingStatusPanelProps {
   onResumeRun: (runId: string) => void
 }
 
-/** Cosa significa davvero lo stato in cui è finito il run. */
+/** What the state the run ended up in really means. */
 function stateNote(t: (k: string) => string, state: string): string {
   const key: Record<string, string> = {
     running: 'training.stateNoteRunning',
@@ -90,8 +90,8 @@ export default function TrainingStatusPanel({
   const [prepareTick, setPrepareTick] = useState(0)
   const [showPrepareLog, setShowPrepareLog] = useState(false)
 
-  // Il piano di merge si legge prima del clic: dove gira, cosa manca, quanto
-  // pesa. Il pulsante non deve mai portare a un errore di shell.
+  // The merge plan is read before the click: where it runs, what is missing, how much it weighs.
+  // The button must never lead to a shell error.
   useEffect(() => {
     if (projectId === '' || !runId || state !== 'finished' || checkpoint?.layout) {
       setPrepare(null)
@@ -337,8 +337,8 @@ export default function TrainingStatusPanel({
         )}
       </Module>
 
-      {/* Senza GPU locale non è un allarme: il training ha la sua via remota
-          al passo 1, e il pannello lo dice invece di mandare l'utente altrove. */}
+      {/* No local GPU is not an alarm: training has its remote way at step 1, and the panel says
+          so instead of sending the user elsewhere. */}
       {remote ? null : gpuList.length === 0 ? (
         <WarnNotice title={t('training.noGpuTitle')}>
           <p>

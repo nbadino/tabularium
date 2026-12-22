@@ -1,46 +1,43 @@
 /**
- * DEPRECATO (non montato da nessuna parte).
+ * DEPRECATED (not mounted anywhere).
  *
- * Questa era la superficie di editing dei confini sul ritaglio: sposta, aggiungi
- * e rifiuta un `vline`/`hline` vedendolo sull'inchiostro. Si regge sulla
- * **geometria** della tabella (`vlines`/`hlines`/`row_columns`), che i modelli non
- * ci danno: su 248 griglie salvate una sola la porta. Tabularium è model-agnostic,
- * quindi la correzione della struttura passa dal foglio (unisci/separa,
- * riga/colonna), non dai confini sul pixel.
+ * This was the surface for editing the boundaries on the crop: move, add and reject a
+ * `vline`/`hline` seeing it on the ink. It rests on the table's **geometry**
+ * (`vlines`/`hlines`/`row_columns`), which the models do not give us: out of 248 saved grids only
+ * one carries it. Tabularium is model-agnostic, so correcting the structure goes through the
+ * sheet (merge/split, row/column), not through boundaries on the pixels.
  *
- * Resta solo per memoria del lavoro fatto; non aggiungere qui funzionalità.
- * Da cancellare quando nessuno la importa (oggi: solo il suo test).
+ * It stays only as a memory of the work done; do not add features here. To be deleted when nobody
+ * imports it (today: only its test).
  */
 import { useRef, useState } from 'react'
 import type { Axis } from '../../lib/grid'
 import { useI18n } from '../../i18n'
 
 /**
- * Il ritaglio della tabella con la griglia proposta **sopra**, trascinabile.
+ * The table's crop with the proposed grid **on top**, draggable.
  *
- * È il punto in cui il lavoro dell'utente si fa davvero. La resa precedente
- * teneva l'immagine da una parte e i confini dall'altra, come cursori numerici:
- * su un ritaglio da 2600 px un cursore largo 80 px sposta la linea di ~32 px per
- * pixel di trascinamento, quindi la correzione fine non era possibile — e
- * nemmeno la verifica, perché la linea non si vedeva mai sull'inchiostro.
+ * It is the point where the user's work is really done. The previous rendering kept the image on
+ * one side and the boundaries on the other, as numeric sliders: on a 2600 px crop an 80 px wide
+ * slider moves the line by ~32 px per pixel of dragging, so fine correction was not possible —
+ * and neither was the check, because the line was never seen on the ink.
  *
- * Qui la linea sta dove passa, si prende dove si vede e si muove dove serve.
+ * Here the line is where it passes, it is grabbed where it is seen and moved where it is needed.
  *
- * Il **supporto** del rilevatore (su quante righe un confine è attestato) si
- * legge dalla forma prima che dal colore: continuo = attestato, tratteggiato =
- * da guardare. Il rosso di segnale resta riservato al confine vivo, cioè quello
- * selezionato, e la riga di stato lo nomina a parole.
+ * The detector's **support** (on how many rows a boundary is attested) is read from the shape
+ * before the colour: solid = attested, dashed = to be looked at. The signal red stays reserved
+ * for the live boundary, that is, the selected one, and the status row names it in words.
  */
 
 interface TableGridOverlayProps {
   cropUrl: string
   vlines: number[]
   hlines: number[]
-  /** Supporto per confine verticale (len = vlines.length); assente = non rilevato. */
+  /** Support per vertical boundary (len = vlines.length); absent = not detected. */
   columnSupport?: number[]
-  /** Confini interni riga per riga, 0–1: dove il taglio passa davvero. */
+  /** Inner boundaries row by row, 0–1: where the cut really passes. */
   rowColumns?: number[][]
-  /** Per ciascun confine di ciascuna riga, se un varco è stato provato. */
+  /** For each boundary of each row, whether a gap was proven. */
   rowColumnsProven?: boolean[][]
   rows: number
   onMove: (axis: Axis, index: number, value: number) => void
@@ -48,14 +45,14 @@ interface TableGridOverlayProps {
   onDrop: (axis: Axis, index: number) => void
 }
 
-/** Sotto questa quota di righe un confine di colonna va guardato a mano. */
+/** Below this share of rows a column boundary must be looked at by hand. */
 const WEAK = 0.5
-/** Distanza minima fra due confini, in frazione del ritaglio. */
+/** Minimum distance between two boundaries, as a fraction of the crop. */
 const MIN_GAP = 0.002
 
 type Selection = { axis: Axis; index: number }
 
-/** @deprecated Superficie di editing dei confini geometria-dipendente e non montata: v. l'intestazione del file. */
+/** @deprecated Geometry-dependent boundary editing surface, not mounted: see the file's header. */
 export default function TableGridOverlay({
   cropUrl,
   vlines,
@@ -77,7 +74,7 @@ export default function TableGridOverlay({
 
   const lines = (axis: Axis) => (axis === 'v' ? vlines : hlines)
 
-  /** Posizione del puntatore nel ritaglio, 0–1, indipendente da zoom e scorrimento. */
+  /** Position of the pointer in the crop, 0–1, independent of zoom and scroll. */
   const normalised = (e: { clientX: number; clientY: number }, axis: Axis) => {
     const box = boxRef.current?.getBoundingClientRect()
     if (!box) return 0
@@ -90,7 +87,7 @@ export default function TableGridOverlay({
     e.stopPropagation()
     setArming(null)
     setSelected({ axis, index })
-    // I bordi esterni delimitano il contenuto: si spostano, ma non si rifiutano.
+    // The outer edges delimit the content: they move, but cannot be rejected.
     dragging.current = { axis, index }
     ;(e.target as HTMLElement).setPointerCapture(e.pointerId)
   }
@@ -120,8 +117,8 @@ export default function TableGridOverlay({
   }
 
   /**
-   * La spezzata di ogni confine interno, tagliata nei tratti «provato» e
-   * «non provato»: un solo `polyline` non può cambiare tratteggio a metà.
+   * The polyline of every inner boundary, cut into the "proven" and "not proven" stretches: a
+   * single `polyline` cannot change its dash halfway.
    */
   const drift = (() => {
     if (!rowColumns?.length || hlines.length < 2) return []
@@ -225,9 +222,8 @@ export default function TableGridOverlay({
         <button type="button" className="btn btn-sm" onClick={() => setZoom(1)}>{t('table.resetZoom')}</button>
       </div>
 
-      {/* Altezza limitata: l'overlay convive con il foglio sotto di lui nel rail
-          dei contenuti, e un ritaglio alto quanto basta a schiacciarlo non
-          servirebbe a niente. Lo zoom e lo scorrimento sono suoi. */}
+      {/* Limited height: the overlay lives together with the sheet below it in the content rail,
+          and a crop tall enough to squash it would be of no use. Zoom and scroll are its own. */}
       <div
         className="lighttable max-h-[34vh] min-h-0 flex-1 overflow-auto border border-[color:var(--color-rule)]"
         onWheel={(e) => {
@@ -247,12 +243,11 @@ export default function TableGridOverlay({
         >
           <img src={cropUrl} alt={t('table.cropAlt')} className="block w-full" draggable={false} />
 
-          {/* La deriva reale della colonna, sopra il ritaglio.
-              La retta è ciò che si modifica e ciò che viene salvato; questa
-              spezzata è dove il taglio è passato davvero riga per riga, ed è
-              l'unica resa che rende visibile perché una retta non basta.
-              Tratteggiata dove nessun varco è stato provato: lì il taglio non
-              è una misura, è il prior rimasto in piedi. */}
+          {/* The column's real drift, above the crop. The straight line is what is edited and
+              what is saved; this polyline is where the cut really passed row by row, and it is
+              the only rendering that makes visible why a straight line is not enough. Dashed
+              where no gap was proven: there the cut is not a measurement, it is the prior left
+              standing. */}
           {drift.length > 0 && (
             <svg
               className="pointer-events-none absolute inset-0 h-full w-full"
@@ -294,10 +289,9 @@ export default function TableGridOverlay({
                     { n: index + 1 },
                   )}
                   onPointerDown={onLinePointerDown(axis, index)}
-                  // Il click non deve risalire alla superficie: lì significa
-                  // «ho cliccato il vuoto», e deselezionerebbe subito il
-                  // confine appena preso — lasciando «Rifiuta» per sempre
-                  // disabilitato.
+                  // The click must not bubble up to the surface: there it means "I clicked the
+                  // void", and it would deselect at once the boundary just grabbed — leaving
+                  // "Reject" disabled forever.
                   onClick={(e) => e.stopPropagation()}
                   onKeyDown={(e) => {
                     const step = e.shiftKey ? 0.01 : 0.001
@@ -311,8 +305,8 @@ export default function TableGridOverlay({
                   className="absolute"
                   style={{
                     ...along,
-                    // La zona di presa è più larga della linea: il confine si
-                    // afferra dove si vede, non a un pixel di distanza.
+                    // The grab area is wider than the line: the boundary is grabbed where it is
+                    // seen, not a pixel away.
                     ...(axis === 'v'
                       ? { borderLeft: `1px ${weak ? 'dashed' : 'solid'} ${colour}`, paddingLeft: 4, marginLeft: -4, boxSizing: 'content-box' as const, cursor: 'col-resize' }
                       : { borderTop: `1px ${weak ? 'dashed' : 'solid'} ${colour}`, paddingTop: 4, marginTop: -4, boxSizing: 'content-box' as const, cursor: 'row-resize' }),

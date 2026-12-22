@@ -234,8 +234,8 @@ export default function ResultsPage() {
         ) : !run ? (
           <Module tab={t('recognition.resultsTitle')} quiet><p className="text-[12px] text-[color:var(--color-ink-2)]">{t('recognition.pickRun')}</p></Module>
         ) : (
-          // Resta in vista mentre si scorre l'elenco delle esecuzioni; se è
-          // più alta della finestra scorre per conto suo.
+          // It stays in view while the list of runs scrolls; when it is taller than the window it
+          // scrolls on its own.
           <div className="space-y-6">
             <Module tab={`${t('recognition.resultsTitle')} · #${run.id}`} aux={<Badge tone={isActive(run) ? 'progress' : run.failed_pages ? 'warn' : 'ok'}>{run.paused ? t('recognition.statusPaused') : t(stateKey(run.state))}</Badge>}>
               <div className="mb-2 flex flex-wrap items-baseline gap-x-3">
@@ -272,8 +272,8 @@ export default function ResultsPage() {
                   {(run.failed_pages > 0 || run.state === 'cancelled') && (
                     <button type="button" className="btn btn-primary" onClick={() => void retryFailed()}>{t('recognition.retryFailed')}</button>
                   )}
-                  {/* Spegnere il modello ha senso solo se questa elaborazione
-                      l'ha usato: dopo un OCR locale non c'è niente da fermare. */}
+                  {/* Turning the model off makes sense only when this job used it: after a local
+                      OCR there is nothing to stop. */}
                   {run.engine === 'model' && inference.enabled && canManageInference && <button type="button" className="btn" onClick={() => void disable()}>{t('recognition.disableNow')}</button>}
                 </div>
               )}
@@ -309,8 +309,8 @@ export default function ResultsPage() {
                 </p>
               )}
               {shownItems.length === 0 && <p className="p-3 text-[12px] text-[color:var(--color-ink-2)]">{t('recognition.noneInFilter')}</p>}
-              {/* Il numero di pagina è ciò che si cerca: viene prima, il file
-                  (spesso un nome lungo e uguale per tutte) sta sotto, in piccolo. */}
+              {/* The page number is what one looks for: it comes first, the file (often a long
+                  name, the same for all) sits below, in small type. */}
               <ul className="cascade divide-y divide-[color:var(--color-rule)]">
                 {shownItems.map((item) => {
                   const empty = isEmptyResult(item)

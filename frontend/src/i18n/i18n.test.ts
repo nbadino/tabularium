@@ -2,11 +2,11 @@ import { describe, expect, it, vi } from 'vitest'
 import { DEFAULT_LOCALE, LOCALES, getLocale, load, setLocale, t, tn } from './index'
 import { it as itDict } from './it'
 
-// Vitest gira in ambiente Node: forniamo solo il frammento DOM usato dal
-// selettore di lingua, senza introdurre una dipendenza browser completa.
+// Vitest runs in a Node environment: we provide only the DOM fragment the language selector uses,
+// without introducing a full browser dependency.
 vi.stubGlobal('document', { documentElement: { lang: '' } })
 
-/** Salva e ripristina la lingua attorno a ogni test. */
+/** Save and restore the language around every test. */
 const withLocale = (lang: (typeof LOCALES)[number], fn: () => void) => {
   const prev = getLocale()
   setLocale(lang)
@@ -45,7 +45,7 @@ describe('default language', () => {
 })
 
 describe('i18n', () => {
-  it('traduce chiavi semplici in tutte le lingue', () => {
+  it('translates simple keys in all the languages', () => {
     for (const l of LOCALES) {
       withLocale(l, () => {
         expect(t('nav.archive').length).toBeGreaterThan(0)
@@ -67,13 +67,13 @@ describe('i18n', () => {
     })
   })
 
-  it('restituisce la chiave se manca', () => {
+  it('returns the key when it is missing', () => {
     withLocale('it', () => {
       expect(t('xxx.none')).toBe('xxx.none')
     })
   })
 
-  it('usa i plurali one/other correttamente', () => {
+  it('uses the one/other plurals correctly', () => {
     for (const l of LOCALES) {
       withLocale(l, () => {
         const one = tn('common.pagesCount', 1)
@@ -93,7 +93,7 @@ describe('i18n', () => {
     })
   })
 
-  it('risolve i nodi misti (plurale + sottochiavi) e le sottochiavi', () => {
+  it('resolves the mixed nodes (plural + subkeys) and the subkeys', () => {
     withLocale('it', () => {
       expect(tn('common.pagesCount', 1)).toBe('1 pagina')
       expect(tn('common.pagesCount', 4)).toBe('4 pagine')
@@ -101,9 +101,9 @@ describe('i18n', () => {
     })
   })
 
-  it('ogni chiave del dizionario italiano risolve in tutte le lingue', () => {
-    // La struttura è forzata dai tipi (Dict); qui verifichiamo a runtime che
-    // nessuna chiave resti non risolta per via di errori di shape o plurali.
+  it('every key of the Italian dictionary resolves in all the languages', () => {
+    // The structure is enforced by the types (Dict); here we check at runtime that no key stays
+    // unresolved because of shape or plural errors.
     const walk = (node: Record<string, unknown>, prefix: string, onLeaf: (path: string) => void) => {
       for (const [k, v] of Object.entries(node)) {
         const path = prefix ? `${prefix}.${k}` : k
@@ -125,8 +125,8 @@ describe('i18n', () => {
     }
   })
 
-  it('persiste la lingua e aggiorna document.lang', () => {
-    // nel runner node senza DOM il `document` non esiste: skip implicito.
+  it('persists the language and updates document.lang', () => {
+    // in the node runner without a DOM `document` does not exist: implicit skip.
     withLocale('it', () => {
       setLocale('fr')
       expect(getLocale()).toBe('fr')

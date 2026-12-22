@@ -1,8 +1,8 @@
 /**
- * Avatar testuali: iniziali e colore stabile da un'identità.
+ * Text avatars: initials and a stable colour from an identity.
  *
- * Stessa tavolozza del canale live lato backend (`services/live.py`) così un
- * utente ha la stessa tinta nello Studio e nella finestra di condivisione.
+ * Same palette as the live channel on the backend side (`services/live.py`), so a user has the
+ * same tint in the Studio and in the sharing window.
  */
 
 const PALETTE = [
@@ -26,7 +26,7 @@ export function initialsOf(name: string): string {
   return `${parts[0][0]}${parts[1][0]}`
 }
 
-/** Colore stabile per un'identità (hash semplice, non crittografico). */
+/** Stable colour for an identity (simple hash, not cryptographic). */
 export function avatarColor(seed: string | number | null | undefined): string {
   const key = seed == null ? '' : String(seed)
   if (!key) return PALETTE[0]

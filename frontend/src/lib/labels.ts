@@ -1,13 +1,13 @@
 /**
- * Classi di annotazione: logica pura, senza React.
+ * Annotation classes: pure logic, without React.
  *
- * Una classe ha un'**origine** (`public` se il modello base la conosce già,
- * `custom` se è un token da insegnare) e una lista di modelli che la emettono
- * nativamente. «Già nota» è una proprietà della coppia classe + modello, non
- * della classe in astratto: `knownByModel` risponde rispetto al modello attivo.
+ * A class has an **origin** (`public` when the base model already knows it, `custom` when it is a
+ * token to teach) and a list of models that emit it natively. "Already known" is a property of
+ * the class + model pair, not of the class in the abstract: `knownByModel` answers with respect
+ * to the active model.
  *
- * Le classi `builtin` (schema di default) restano sempre; le custom si
- * aggiungono e si rimuovono, e sono l'unica cosa che il PUT sostituisce.
+ * The `builtin` classes (default schema) always stay; the custom ones are added and removed, and
+ * are the only thing the PUT replaces.
  */
 import type { LabelDef, LabelInput } from './types'
 
@@ -15,7 +15,7 @@ export type LabelKind = LabelDef['prompt_kind']
 
 export const LABEL_KINDS: LabelKind[] = ['text', 'table', 'formula', 'picture', 'structure']
 
-/** Tipi che non hanno senso senza un prompt di riconoscimento. */
+/** Types that make no sense without a recognition prompt. */
 export const KINDS_REQUIRING_PROMPT: LabelKind[] = ['text', 'table', 'formula']
 
 export function requiresPrompt(kind: LabelKind): boolean {
@@ -26,14 +26,14 @@ export function isRemovable(label: LabelDef): boolean {
   return !label.builtin
 }
 
-/** Le sole classi custom del progetto: quelle che il PUT sostituisce. */
+/** Only the project's custom classes: those the PUT replaces. */
 export function customsOf(labels: LabelDef[]): LabelDef[] {
   return labels.filter(isRemovable)
 }
 
 /**
- * Il modello `adapterId` emette già questa classe?
- * Senza modello attivo, «nota» = nota ad almeno un modello supportato.
+ * Does the model `adapterId` already emit this class? Without an active model, "known" = known to
+ * at least one supported model.
  */
 export function knownByModel(label: LabelDef, adapterId?: string | null): boolean {
   if (!adapterId) return label.known_models.length > 0
@@ -55,7 +55,7 @@ export function emptyDraft(): LabelInput {
   return { name: '', color: '#4a5560', short: '', prompt_kind: 'text', prompt: '', aliases: [] }
 }
 
-/** I sinonimi come testo (separati da virgola) per un unico campo di input. */
+/** The synonyms as text (comma-separated) for a single input field. */
 export function aliasesToText(aliases: string[]): string {
   return aliases.join(', ')
 }
@@ -77,9 +77,8 @@ const NAME_RE = /^[A-Za-z][A-Za-z0-9 ._-]{0,39}$/
 const COLOR_RE = /^#(?:[0-9a-fA-F]{3}|[0-9a-fA-F]{6})$/
 
 /**
- * Controllo leggero lato client: restituisce un codice (`name`, `color`,
- * `short`, `prompt`, `duplicate`) o `null`. Il backend resta la fonte di
- * verità; questo evita solo il viaggio a vuoto più ovvio.
+ * Light client-side check: returns a code (`name`, `color`, `short`, `prompt`, `duplicate`) or
+ * `null`. The backend remains the source of truth; this only avoids the most obvious wasted trip.
  */
 export function draftError(
   draft: LabelInput,

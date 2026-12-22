@@ -1,10 +1,10 @@
 /**
- * Creazione rapida di una classe dallo Studio.
+ * Quick creation of a class from the Studio.
  *
- * Il gesto è deliberato e ha un effetto **di progetto** — la classe vale su
- * tutte le pagine — quindi lo dice prima di crearla e lo conferma dopo. La
- * scrittura passa da `POST /labels` (una sola classe): non riscrive l'intera
- * lista, così due schede aperte non si sovrascrivono.
+ * The gesture is deliberate and has a **project-wide** effect — the class holds on all the pages
+ * — so it says so before creating it and confirms it afterwards. The write goes through `POST
+ * /labels` (a single class): it does not rewrite the whole list, so two open tabs do not
+ * overwrite each other.
  */
 import { useState } from 'react'
 

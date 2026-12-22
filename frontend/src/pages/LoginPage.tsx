@@ -1,9 +1,9 @@
 /**
- * Schermata di login (self-hosted).
+ * Login screen (self-hosted).
  *
- * A tutto schermo, fuori dal Layout: l'autenticazione precede l'app, quindi
- * non c'è ancora navigazione. Se l'amministratore ha aperto la registrazione,
- * si può anche creare un account dal link in fondo alla scheda.
+ * Full screen, outside the Layout: authentication precedes the app, so there is no navigation
+ * yet. When the administrator has opened registration, an account can also be created from the
+ * link at the bottom of the card.
  */
 import { useState } from 'react'
 import { Field, PasswordInput } from '../app/ui'
@@ -57,7 +57,7 @@ export default function LoginPage() {
       } else {
         await register(username.trim(), password, email)
       }
-      // Il gate reagisce allo stato aggiornato: non serve navigare qui.
+      // The gate reacts to the updated state: no need to navigate here.
     } catch (err) {
       setError(describeError(err).messaggio)
     } finally {

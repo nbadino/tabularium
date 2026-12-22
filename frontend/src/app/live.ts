@@ -1,15 +1,13 @@
 /**
- * Canale live dello Studio (lato client).
+ * The Studio's live channel (client side).
  *
- * Un WebSocket per pagina aperta: porta la *presenza* (chi è collegato, chi
- * sta scrivendo) e l'avviso che le annotazioni sono cambiate. Non scrive mai:
- * le modifiche passano dalla REST, qui si riceve solo il segnale di
- * riallineamento.
+ * One WebSocket per open page: it carries the *presence* (who is connected, who is writing) and
+ * the notice that the annotations have changed. It never writes: changes go through REST, here
+ * only the realignment signal is received.
  *
- * Come `auth.ts`, è uno store minimale letto con `useSyncExternalStore`. Si
- * riconnette da solo con backoff; certi codici di chiusura (sessione assente,
- * permesso negato, pagina inesistente) fermano il tentativo, perché ritentare
- * non cambierebbe l'esito.
+ * Like `auth.ts`, it is a minimal store read with `useSyncExternalStore`. It reconnects by itself
+ * with backoff; certain close codes (missing session, permission denied, page that does not
+ * exist) stop the attempt, because retrying would not change the outcome.
  */
 import { useSyncExternalStore } from 'react'
 
@@ -30,14 +28,16 @@ export interface LiveState {
   canWrite: boolean
 }
 
-/** Codici di chiusura applicativi del backend. */
+/** The backend's application close codes. */
 const CLOSE_UNAUTHORIZED = 4401
 const CLOSE_FORBIDDEN = 4403
 const CLOSE_NOT_FOUND = 4404
 const STOP_CODES = new Set([CLOSE_UNAUTHORIZED, CLOSE_FORBIDDEN, CLOSE_NOT_FOUND])
 
-/** `readyState` di WebSocket, come costanti: `WebSocket.OPEN` non esiste in
- *  ambienti senza il costruttore (test jsdom) e non va mai toccato lì. */
+/**
+ * WebSocket `readyState`, as constants: `WebSocket.OPEN` does not exist in environments without
+ * the constructor (jsdom tests) and must never be touched there.
+ */
 const WS_CONNECTING = 0
 const WS_OPEN = 1
 
@@ -97,7 +97,7 @@ function set(next: Partial<LiveState>): void {
   listeners.forEach((fn) => fn())
 }
 
-/** Ascolta le notifiche di modifica in arrivo da altri client. */
+/** Listen for the change notifications coming from other clients. */
 export function onAnnotationsChanged(fn: ChangeListener): () => void {
   changeListeners.add(fn)
   return () => {
@@ -105,7 +105,7 @@ export function onAnnotationsChanged(fn: ChangeListener): () => void {
   }
 }
 
-/** Ascolta le decisioni del confronto modelli registrate da chiunque (anche da sé). */
+/** Listen for the model comparison decisions recorded by anyone (oneself too). */
 export function onConsensusDecision(fn: DecisionListener): () => void {
   decisionListeners.add(fn)
   return () => {
@@ -170,7 +170,7 @@ function handleMessage(raw: string): void {
       set({ participants: participantsOf(msg.participants) })
       break
     case 'peer': {
-      // Aggiorna solo il peer interessato: la lista è piccola e immutabile.
+      // Update only the peer concerned: the list is small and immutable.
       const connId = msg.conn_id
       if (typeof connId !== 'string') break
       set({
@@ -240,7 +240,7 @@ function openSocket(pageId: number): void {
         try {
           socket.send(JSON.stringify({ type: 'ping', t: Date.now() }))
         } catch {
-          // Il prossimo close riconnette.
+          // The next close reconnects.
         }
       }
     }, 25_000)
@@ -266,11 +266,11 @@ function openSocket(pageId: number): void {
     scheduleReconnect()
   }
   ws.onerror = () => {
-    // L'errore è sempre seguito da `onclose`: la logica di riconnessione vive lì.
+    // The error is always followed by `onclose`: the reconnection logic lives there.
   }
 }
 
-/** Apre (o riapre) il canale per la pagina indicata. */
+/** Open (or reopen) the channel for the given page. */
 export function connectPage(pageId: number): void {
   if (currentPage === pageId && (socket?.readyState === WS_OPEN || socket?.readyState === WS_CONNECTING)) {
     return
@@ -282,7 +282,7 @@ export function connectPage(pageId: number): void {
     try {
       socket.close()
     } catch {
-      // già chiuso
+      // already closed
     }
     socket = null
   }
@@ -291,7 +291,7 @@ export function connectPage(pageId: number): void {
   openSocket(pageId)
 }
 
-/** Chiude il canale: nessuna riconnessione fino al prossimo `connectPage`. */
+/** Close the channel: no reconnection until the next `connectPage`. */
 export function disconnectPage(): void {
   intentionalClose = true
   clearTimers()
@@ -300,24 +300,24 @@ export function disconnectPage(): void {
     try {
       socket.close()
     } catch {
-      // già chiuso
+      // already closed
     }
     socket = null
   }
   set({ ...INITIAL })
 }
 
-/** Segnala agli altri se stiamo modificando la pagina. */
+/** Tell the others whether we are editing the page. */
 export function notifyEditing(value: boolean): void {
   if (socket?.readyState !== WS_OPEN) return
   try {
     socket.send(JSON.stringify({ type: 'editing', value }))
   } catch {
-    // ignorato: il close riconnetterà
+    // ignored: the close will reconnect
   }
 }
 
-/** Invia la posizione del puntatore (coordinate pagina, 0–1). */
+/** Send the pointer's position (page coordinates, 0–1). */
 export function notifyCursor(x: number, y: number): void {
   if (socket?.readyState !== WS_OPEN) return
   try {
@@ -327,7 +327,7 @@ export function notifyCursor(x: number, y: number): void {
   }
 }
 
-/** Sottoscrive il componente allo stato live della pagina corrente. */
+/** Subscribes the component to the live state of the current page. */
 export function useLive(): LiveState {
   return useSyncExternalStore(subscribe, getSnapshot)
 }
