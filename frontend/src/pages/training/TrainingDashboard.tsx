@@ -326,7 +326,7 @@ export default function TrainingDashboard({ projectId, status, autoJob, metricsD
                     <YAxis domain={[0, 100]} unit="%" width={32} fontSize={10} tickLine={false} />
                     <Tooltip
                       contentStyle={{ background: '#fff', border: '1px solid #111', borderRadius: 0, fontSize: 11 }}
-                      formatter={(value: number) => [`${value.toFixed(1)}%`, t('training.dashboard.download')]}
+                      formatter={(value) => [`${Number(value).toFixed(1)}%`, t('training.dashboard.download')]}
                     />
                     <Area type="monotone" dataKey="percent" stroke="#111" fill="#111" fillOpacity={0.08} strokeWidth={1.3} isAnimationActive={false} />
                   </AreaChart>
@@ -365,7 +365,7 @@ export default function TrainingDashboard({ projectId, status, autoJob, metricsD
                   <YAxis stroke="#736d69" fontSize={11} width={44} domain={['auto', 'auto']} tickLine={false} />
                   <Tooltip
                     contentStyle={{ background: '#fff', border: '1px solid #111', borderRadius: 0, fontSize: 12 }}
-                    formatter={(value: number, name: string) => [value.toFixed(4), t(name === 'evalLoss' ? 'training.evalLoss' : 'training.loss')]}
+                    formatter={(value, name) => [Number(value).toFixed(4), t(name === 'evalLoss' ? 'training.evalLoss' : 'training.loss')]}
                     labelFormatter={(value) => t('training.step', { v: String(value) })}
                   />
                   <Area type="monotone" dataKey="loss" stroke="#a3000e" strokeWidth={1.5} fill="url(#lossFill)" connectNulls isAnimationActive={false} />
@@ -388,7 +388,7 @@ export default function TrainingDashboard({ projectId, status, autoJob, metricsD
                   <YAxis domain={[0, 100]} unit="%" stroke="#736d69" fontSize={11} width={36} tickLine={false} />
                   <Tooltip
                     contentStyle={{ background: '#fff', border: '1px solid #111', borderRadius: 0, fontSize: 12 }}
-                    formatter={(value: number, name: string) => [`${value}%`, name === 'util' ? t('training.dashboard.utilization') : t('training.dashboard.memory')]}
+                    formatter={(value, name) => [`${value}%`, name === 'util' ? t('training.dashboard.utilization') : t('training.dashboard.memory')]}
                   />
                   <Area type="monotone" dataKey="util" stroke="#111" fill="#111" fillOpacity={0.08} strokeWidth={1.5} isAnimationActive={false} />
                   <Area type="monotone" dataKey="mem" stroke="#a3000e" fill="#a3000e" fillOpacity={0.05} strokeWidth={1.2} isAnimationActive={false} />

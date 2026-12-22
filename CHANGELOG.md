@@ -73,6 +73,8 @@ Notable changes to Tabularium. The format follows
   (`POST /api/projects/{id}/import-upload/check`). A folder import does the same check first.
 
 ### Changed
+- **Dependencies**: Univer 1.5, Recharts 3 and `huggingface-hub` 2.4, with the minor updates of
+  the Python and npm groups. NumPy keeps its `>=2` floor: 2.5 has no build for Python 3.11.
 - **PaddleOCR-VL moves from 1.6 to 1.8**: new weights, PP-DocLayoutV4 and the `v1.8` pipeline, on
   this machine (the MLX weights are now the 8-bit ones), on rented GPUs and on Modal. The weights
   must be downloaded again: a folder holding 1.6 is reported as not installed, and nothing is
