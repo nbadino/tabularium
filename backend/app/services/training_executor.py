@@ -103,18 +103,18 @@ class SshExecutor:
     def _target(self) -> str:
         # A leading `-` makes ssh read the target as an option (`-oProxyCommand=...`).
         if self.user.startswith("-") or self.host.startswith("-"):
-            raise ValueError("destinazione SSH non valida")
+            raise ValueError("invalid SSH destination")
         if not self.host.strip() or any(ch in self.host for ch in " \t\r\n/'\""):
-            raise ValueError("host SSH non valido")
+            raise ValueError("invalid SSH host")
         if not self.user.strip() or any(ch in self.user for ch in " \t\r\n/'\""):
-            raise ValueError("utente SSH non valido")
+            raise ValueError("invalid SSH user")
         return f"{self.user}@{self.host}"
 
     def _options(self) -> list[str]:
         if self.port < 1 or self.port > 65535:
-            raise ValueError("porta SSH non valida")
+            raise ValueError("invalid SSH port")
         if self.known_hosts is None or not self.known_hosts.is_file():
-            raise ValueError("known_hosts SSH obbligatorio e non trovato")
+            raise ValueError("SSH known_hosts required and not found")
         options = [
             "-p", str(self.port),
             "-o", "StrictHostKeyChecking=yes",
@@ -134,7 +134,7 @@ class SshExecutor:
             or not root.startswith("/")
             or any(ch in root for ch in " \t\r\n;|&`$\\")
         ):
-            raise ValueError("remote_root SSH non valido")
+            raise ValueError("invalid SSH remote_root")
         return f"{root}/{recipe.run_id}"
 
     def remote_dir(self, run_id: str) -> str:
@@ -150,7 +150,7 @@ class SshExecutor:
             or name in {".", ".."}
             or Path(name).name != name
         ):
-            raise ValueError("percorso remoto della run non valido")
+            raise ValueError("invalid remote run path")
         return f"{root}/{name}"
 
     def run(self, command: str, *, timeout: float | None = None) -> subprocess.CompletedProcess[str]:
@@ -312,7 +312,7 @@ class SshExecutor:
         try:
             remote_pid = int(stdout.strip().splitlines()[-1])
         except (IndexError, ValueError) as exc:
-            raise RuntimeError("SSH non ha restituito il PID remoto del training") from exc
+            raise RuntimeError("SSH did not return the training's remote PID") from exc
         return RemoteProcess(self, recipe, log_file, remote_pid)
 
 
@@ -460,14 +460,14 @@ class RemoteProcess:
         except RemoteTransportError as exc:
             return {"ok": False, "checked": 0, "errors": [str(exc)], "downloaded": True, "manifest": "unreachable"}
         if manifest_result.returncode != 0:
-            return {"ok": False, "checked": 0, "errors": ["manifest remoto assente"], "downloaded": True, "manifest": "missing"}
+            return {"ok": False, "checked": 0, "errors": ["remote manifest missing"], "downloaded": True, "manifest": "missing"}
         manifest = destination.parent / "remote-artifacts.sha256"
         import re
         framed = re.search(r"__TABULARIUM_MANIFEST_BEGIN__\n(.*?)\n__TABULARIUM_MANIFEST_END__", manifest_result.stdout, re.DOTALL)
         if not framed or not framed.group(1).strip():
             return {
                 "ok": False, "checked": 0,
-                "errors": ["manifest remoto vuoto: nessun checkpoint recuperato"],
+                "errors": ["empty remote manifest: no checkpoint recovered"],
                 "downloaded": True, "manifest": "empty",
             }
         # Preserve the entire framed manifest: malformed entries must fail
@@ -536,8 +536,8 @@ class RemoteProcess:
         """
         result = self._remote(f"rm -rf -- {shlex.quote(self.executor._remote_dir(self.recipe))}")
         if result.returncode != 0:
-            detail = (result.stderr or result.stdout or "errore remoto").strip()
-            raise RuntimeError(f"cleanup remoto fallito: {detail[:300]}")
+            detail = (result.stderr or result.stdout or "remote error").strip()
+            raise RuntimeError(f"remote cleanup failed: {detail[:300]}")
 
 
 def executor_from_config(cfg: dict, *, known_hosts: Path | None = None) -> TrainingExecutor:
@@ -563,4 +563,4 @@ def executor_from_config(cfg: dict, *, known_hosts: Path | None = None) -> Train
             remote_root=str(cfg.get("ssh_root") or "/tmp/tabularium-runs"),
             known_hosts=known_hosts,
         )
-    raise ValueError(f"executor training non supportato: {provider}")
+    raise ValueError(f"unsupported training executor: {provider}")

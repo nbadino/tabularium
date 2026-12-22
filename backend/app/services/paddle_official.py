@@ -95,18 +95,17 @@ def _require_runtime() -> None:
         return
     if _INSTALL_ATTEMPTED:
         raise RuntimeError(
-            "runtime PaddleOCR non utilizzabile dopo l'installazione: vedi il log di "
-            "installazione nella pagina Modelli"
+            "PaddleOCR runtime unusable after the installation: see the installation log on the "
+            "Models page"
         )
     _INSTALL_ATTEMPTED = True
     try:
         paddle_runtime.ensure_ready()
     except Exception as exc:  # noqa: BLE001 - the install error is the useful message
-        raise RuntimeError(f"runtime PaddleOCR non installabile su questa macchina: {exc}") from exc
+        raise RuntimeError(f"PaddleOCR runtime cannot be installed on this machine: {exc}") from exc
     if not paddle_runtime.ready(force=True):
         raise RuntimeError(
-            "runtime PaddleOCR installato ma non utilizzabile: vedi il log di installazione "
-            "nella pagina Modelli"
+            "PaddleOCR runtime installed but unusable: see the installation log on the Models page"
         )
 
 
@@ -128,11 +127,11 @@ def detect_layout(image: Image.Image, *, threshold: float, model_dir: str | None
             capture_output=True, text=True, timeout=int(config.VLLM_TIMEOUT) + 300,
         )
     if result.returncode:
-        raise _runner_failure(result, "PP-DocLayoutV3 non ha completato la pagina")
+        raise _runner_failure(result, "PP-DocLayoutV3 did not complete the page")
     try:
         boxes = json.loads(result.stdout.strip().splitlines()[-1])
     except (ValueError, IndexError) as exc:
-        raise RuntimeError(f"output PP-DocLayoutV3 non valido: {exc}") from exc
+        raise RuntimeError(f"invalid PP-DocLayoutV3 output: {exc}") from exc
     regions = []
     for box in boxes:
         if len(box.get("coordinate") or []) != 4:
@@ -183,10 +182,10 @@ def _runner_failure(result: subprocess.CompletedProcess, what: str) -> RuntimeEr
     if result.returncode in _ILLEGAL_INSTRUCTION:
         return RuntimeError(
             paddle_runtime.cpu_unsupported_reason()
-            or f"{what}: la CPU non supporta le istruzioni richieste da PaddlePaddle (illegal instruction)"
+            or f"{what}: the CPU does not support the instructions PaddlePaddle requires (illegal instruction)"
         )
     reason = _last_meaningful_line(result.stderr or result.stdout)
-    return RuntimeError(f"{what}: {reason}" if reason else f"{what} (nessun dettaglio dal runtime)")
+    return RuntimeError(f"{what}: {reason}" if reason else f"{what} (no detail from the runtime)")
 
 
 def _last_meaningful_line(text: str) -> str:
@@ -231,7 +230,7 @@ def _find_json(root: Path, hinted: str) -> Path:
             return path
     candidates = sorted(root.rglob("*.json"), key=lambda p: p.stat().st_mtime, reverse=True)
     if not candidates:
-        raise RuntimeError("PaddleOCRVL non ha prodotto il JSON ufficiale")
+        raise RuntimeError("PaddleOCRVL did not produce the official JSON")
     return candidates[0]
 
 
@@ -331,8 +330,8 @@ def parse_page(
     # that does not answer would only delay the error.
     if not _endpoint_alive(endpoint):
         raise RuntimeError(
-            f"il server del modello non risponde su {endpoint}: avvialo dalla "
-            "pagina Modelli (o scegli un provider remoto) e riprova"
+            f"the model server does not answer on {endpoint}: start it from the Models page (or "
+            "choose a remote provider) and try again"
         )
     _require_runtime()
     # The pipeline itself starts only now: its initialisation (layout and the
@@ -357,10 +356,10 @@ def parse_page(
             timeout=int(config.VLLM_TIMEOUT) + 300,
         )
         if result.returncode:
-            raise _runner_failure(result, "PaddleOCRVL non ha completato la pagina")
+            raise _runner_failure(result, "PaddleOCRVL did not complete the page")
         try:
             hinted = json.loads(result.stdout.strip().splitlines()[-1]).get("path", "")
             payload = json.loads(_find_json(Path(tmp), hinted).read_text(encoding="utf-8"))
         except (OSError, ValueError, IndexError) as exc:
-            raise RuntimeError(f"output JSON PaddleOCRVL non valido: {exc}") from exc
+            raise RuntimeError(f"invalid PaddleOCRVL JSON output: {exc}") from exc
     return parse_result(payload, width, height)

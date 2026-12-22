@@ -78,7 +78,7 @@ def _wait_for(poll, done, timeout: float = 10.0) -> dict:
         if check(state):
             return state
         time.sleep(0.2)
-    raise AssertionError(f"stato non raggiunto entro {timeout}s: {state}")
+    raise AssertionError(f"state not reached within {timeout}s: {state}")
 
 
 def _fake_serve_argv(adapter_id: str) -> list[str]:
@@ -105,7 +105,7 @@ def _fake_installed(adapter_id: str) -> None:
 
 
 def test_start_refuses_uninstalled_model():
-    with pytest.raises(ValueError, match="non è installato"):
+    with pytest.raises(ValueError, match="is not installed"):
         serve_manager.start("mineru2.5", port=18888)
 
 
@@ -118,7 +118,7 @@ def test_start_refuses_adapter_without_serve_command(monkeypatch):
         "app.services.model_adapters.GlmOcrAdapter.serve_command",
         lambda self, model_path, port: None,
     )
-    with pytest.raises(ValueError, match="comando di serving"):
+    with pytest.raises(ValueError, match="serving command"):
         serve_manager.start("glm-ocr", port=18888)
 
 
@@ -208,7 +208,7 @@ def test_reconcile_marks_dead_persisted_server_failed():
     with connect() as conn:
         row = conn.execute("SELECT state, error FROM jobs WHERE id=?", (job_id,)).fetchone()
     assert row["state"] == "failed"
-    assert "non più presente" in row["error"]
+    assert "no longer present" in row["error"]
 
 
 def test_start_endpoint_activates_inference_config(monkeypatch):
@@ -659,7 +659,7 @@ def test_docker_adapter_refuses_when_docker_itself_is_absent(monkeypatch):
     with pytest.raises(RuntimeError) as exc:
         serve_manager.start("unlimited-ocr", port=18902)
 
-    assert "Docker non è installato" in str(exc.value)
+    assert "Docker is not installed" in str(exc.value)
 
 
 def test_prerequisites_are_declared_in_the_registry_before_the_click(monkeypatch):
@@ -721,12 +721,12 @@ def test_a_foreign_process_on_the_port_is_never_killed(monkeypatch):
     monkeypatch.setattr(
         serve_manager,
         "_terminate",
-        lambda *a, **k: (_ for _ in ()).throw(AssertionError("non si termina un processo altrui")),
+        lambda *a, **k: (_ for _ in ()).throw(AssertionError("someone else's process is not stopped")),
     )
 
     class FakeProc:
         def __init__(self, *args, **kwargs):
-            raise AssertionError("non deve nemmeno provare a lanciare")
+            raise AssertionError("must not even try to launch")
 
     monkeypatch.setattr("app.services.serve_manager.subprocess.Popen", FakeProc)
 

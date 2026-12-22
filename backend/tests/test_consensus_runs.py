@@ -647,7 +647,7 @@ def test_a_busy_gateway_is_waited_out_instead_of_stopping_the_model(tmp_path, mo
             calls["argon"] += 1
             if calls["argon"] <= 3:  # the first page meets three 429s in a row
                 raise RuntimeError(
-                    "gateway del modello non raggiungibile: 429 Client Error: Too Many Requests"
+                    "model gateway not reachable: 429 Client Error: Too Many Requests"
                 )
             return super().end2end(image, **kwargs)
 

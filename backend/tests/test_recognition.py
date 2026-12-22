@@ -256,7 +256,7 @@ def test_second_model_run_is_rejected_while_first_is_active(tmp_path):
                 stop_policy="none",
             )
         assert caught.value.status_code == 409
-        assert "sessione #" in str(caught.value.detail)
+        assert "session #" in str(caught.value.detail)
 
 
 def test_second_ocr_run_on_the_same_page_is_rejected(tmp_path, monkeypatch):

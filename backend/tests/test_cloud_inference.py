@@ -258,7 +258,7 @@ def test_vast_prepare_training_provisions_the_ms_swift_env(monkeypatch):
 
 
 def test_vast_prepare_server_and_training_are_mutually_exclusive(monkeypatch):
-    with pytest.raises(ValueError, match="non è supportato"):
+    with pytest.raises(ValueError, match="is not supported"):
         cloud_manager.rent_vast_instance(
             "token", 7, prepare_server=True, prepare_training=True,
             monkeyocr_ref="v1", tabularium_ref="2026-08-31",
@@ -399,7 +399,7 @@ def test_reconcile_tunnel_skips_when_ssh_survived(monkeypatch):
     monkeypatch.setattr(cloud_manager, "_is_ssh_process", lambda pid: True)
 
     def unexpected_start(*args, **kwargs):
-        raise AssertionError("start_ssh_tunnel non dovrebbe essere chiamato")
+        raise AssertionError("start_ssh_tunnel should not be called")
 
     monkeypatch.setattr(cloud_manager, "start_ssh_tunnel", unexpected_start)
     cloud_manager.reconcile_tunnel()
@@ -419,10 +419,40 @@ def test_reconcile_tunnel_does_not_resume_explicit_stop(monkeypatch):
         )
 
     def unexpected_start(*args, **kwargs):
-        raise AssertionError("start_ssh_tunnel non dovrebbe essere chiamato")
+        raise AssertionError("start_ssh_tunnel should not be called")
 
     monkeypatch.setattr(cloud_manager, "start_ssh_tunnel", unexpected_start)
     cloud_manager.reconcile_tunnel()
+    with connect() as conn:
+        conn.execute("DELETE FROM jobs WHERE kind='ssh_tunnel'")
+
+
+@pytest.mark.parametrize("error", [
+    "SSH tunnel start failed: connection refused",
+    "SSH process no longer present",
+    # Stored in Italian by earlier versions.
+    "Avvio tunnel SSH fallito: connection refused",
+    "processo SSH non più presente",
+])
+def test_reconcile_tunnel_retries_a_failure_nobody_asked_for(monkeypatch, error):
+    init_db()
+    with connect() as conn:
+        conn.execute("DELETE FROM jobs WHERE kind='ssh_tunnel'")
+        conn.execute(
+            "INSERT INTO jobs(kind, provider, pid, process_group, state, error, command_json) "
+            "VALUES('ssh_tunnel', 'ssh', 4242, 4242, 'failed', ?, ?)",
+            (error, '{"host":"gpu.example","port":2222,"user":"root"}'),
+        )
+    monkeypatch.setattr(cloud_manager, "_pid_alive", lambda pid: False)
+    started = []
+
+    def fake_start(host, port, **kwargs):
+        started.append(host)
+        return cloud_manager.TunnelStatus(running=True, host=host, port=port)
+
+    monkeypatch.setattr(cloud_manager, "start_ssh_tunnel", fake_start)
+    cloud_manager.reconcile_tunnel()
+    assert started == ["gpu.example"]
     with connect() as conn:
         conn.execute("DELETE FROM jobs WHERE kind='ssh_tunnel'")
 
@@ -905,7 +935,7 @@ def test_pin_ssh_host_key_fails_when_ssh_not_up(monkeypatch, tmp_path):
         stderr = "connection refused"
 
     monkeypatch.setattr(cloud_manager, "_run", lambda cmd, **kwargs: Result())
-    with pytest.raises(RuntimeError, match="Host key non ottenibile"):
+    with pytest.raises(RuntimeError, match="Host key not obtainable"):
         cloud_manager.pin_ssh_host_key("ssh5.vast.ai", 34567)
 
 
@@ -986,9 +1016,9 @@ def test_provision_rejects_injection_in_ref_and_host(monkeypatch, tmp_path):
     monkeypatch.setattr(cloud_manager.subprocess, "run", lambda *a, **k: pytest.fail("ssh must not start"))
     with pytest.raises(ValueError, match="monkeyocr_ref"):
         cloud_manager.provision_vast_server("ssh5.vast.ai", 34567, monkeyocr_ref="abc; rm -rf /")
-    with pytest.raises(ValueError, match="Host"):
+    with pytest.raises(ValueError, match="host"):
         cloud_manager.provision_vast_server("ssh5.vast.ai && curl evil", 34567, monkeyocr_ref="abc")
-    with pytest.raises(ValueError, match="Utente"):
+    with pytest.raises(ValueError, match="SSH user"):
         cloud_manager.provision_vast_server("ssh5.vast.ai", 34567, user="root; id", monkeyocr_ref="abc")
 
 
@@ -1161,7 +1191,7 @@ def test_provision_rejects_a_truncated_transfer(monkeypatch, tmp_path):
         return Result(1, "tabularium-provision-empty\n")
 
     monkeypatch.setattr(cloud_manager.subprocess, "run", fake_run)
-    with pytest.raises(RuntimeError, match="vuoto"):
+    with pytest.raises(RuntimeError, match="empty"):
         cloud_manager.provision_vast_server("ssh5.vast.ai", 34567, monkeyocr_ref="abc")
 
 
@@ -1521,7 +1551,7 @@ def test_serve_recipes_match_the_verified_modal_templates():
         # Every flag of the recipe appears in the template's argv.
         for token in recipe.serve_args:
             if token.startswith("--"):
-                assert f'"{token}"' in source, f"{adapter_id}: {token} assente dalla template"
+                assert f'"{token}"' in source, f"{adapter_id}: {token} missing from the template"
 
 
 def test_provision_recipe_carries_the_official_flags():
@@ -1617,13 +1647,13 @@ def test_monkey_dflash_is_skipped_for_custom_or_lora_checkpoints_when_disabled(t
 
     monkeypatch.setattr(config, "DB_PATH", tmp_path / "dflash-cloud.db")
     init_db()
-    with pytest.raises(ValueError, match="compatibile solo con MonkeyOCRv2-B-Parsing"):
+    with pytest.raises(ValueError, match="compatible only with MonkeyOCRv2-B-Parsing"):
         cm.build_provision_recipe("monkeyocrv2-parsing", model="org/custom-parser")
-    with pytest.raises(ValueError, match="non viene abilitato per un checkpoint LoRA"):
+    with pytest.raises(ValueError, match="is not enabled for a LoRA checkpoint"):
         cm.build_provision_recipe(
             "monkeyocrv2-parsing", lora_path="/models/fine-tuned-adapter",
         )
-    with pytest.raises(ValueError, match="disattivalo in Settings se specifichi un percorso pesi"):
+    with pytest.raises(ValueError, match="turn it off in Settings if you give a weights path"):
         cm.build_provision_recipe(
             "monkeyocrv2-parsing", model_dir="/models/fine-tuned-full-checkpoint",
         )
@@ -1918,7 +1948,7 @@ def test_provision_log_failure_is_not_a_502(monkeypatch):
     from app.main import app
 
     def boom(*_a, **_k):
-        raise RuntimeError("Log remoto non leggibile: Host key verification failed.")
+        raise RuntimeError("Remote log not readable: Host key verification failed.")
 
     monkeypatch.setattr(cloud_manager, "provision_log", boom)
     with TestClient(app) as client:
@@ -1932,7 +1962,7 @@ def test_rent_refuses_a_gpu_below_the_models_requirements(monkeypatch):
     from an offer list searched before the requirements had loaded."""
     calls = []
     monkeypatch.setattr(cloud_manager, "_vast_call", lambda *a, **k: calls.append(a) or {"new_contract": 1})
-    with pytest.raises(ValueError, match="compute capability 7.5.*almeno 8.0"):
+    with pytest.raises(ValueError, match="compute capability 7.5.*at least 8.0"):
         cloud_manager.rent_vast_instance("key", 123, adapter_id="unlimited-ocr-2", compute_cap=750, cuda_max_good=13.0)
     with pytest.raises(ValueError, match="CUDA 12.8.*CUDA 13"):
         cloud_manager.rent_vast_instance("key", 123, adapter_id="unlimited-ocr-2", compute_cap=860, cuda_max_good=12.8)
@@ -1976,7 +2006,7 @@ def test_host_key_failure_is_not_a_502(monkeypatch):
     from app.main import app
 
     def boom(*_a, **_k):
-        raise RuntimeError("Host key non ottenibile da 1.2.3.4:22")
+        raise RuntimeError("Host key not obtainable from 1.2.3.4:22")
 
     monkeypatch.setattr(cloud_manager, "pin_ssh_host_key", boom)
     with TestClient(app) as client:
@@ -1995,7 +2025,7 @@ def test_mainland_china_hosts_are_not_offered_nor_rented(monkeypatch):
     monkeypatch.setattr(cloud_manager, "_vast_call", lambda *a, **k: {"offers": offers})
     found = cloud_manager.search_vast_offers("key", min_compute_capability=8.0, min_cuda=13.0)
     assert [o["id"] for o in found] == [2, 3]
-    assert "Cina" in cloud_manager.offer_unfit_reason("unlimited-ocr-2", 890, 13.0, "Zhejiang, CN")
+    assert "China" in cloud_manager.offer_unfit_reason("unlimited-ocr-2", 890, 13.0, "Zhejiang, CN")
     assert cloud_manager.offer_unfit_reason("unlimited-ocr-2", 890, 13.0, "Taiwan, TW") is None
 
 

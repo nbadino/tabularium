@@ -64,7 +64,7 @@ SPEC = ModelSpec(
             "--no-enable-prefix-caching",
             "--mm-processor-cache-gb", "0",
         ),
-        source="recipe PaddleOCR-VL: prefix caching e cache del processore multimodale vanno spenti",
+        source="PaddleOCR-VL recipe: prefix caching and the multimodal processor cache must be off",
     )),
     train=Declared({
         "maturity": "verified",
@@ -100,12 +100,13 @@ SPEC = ModelSpec(
         "environment": {"paddlepaddle-gpu": "==3.3.0", "triton": ">=3.1"},
         "prompts": PADDLE_TRAIN_PROMPTS,
         "official_notes": (
-            "PaddleFormers è il percorso corrente del vendor: `paddleformers-cli train <config> key=value`, "
-            "dataset `messages` (lo stesso formato di ms-swift) e `template: paddleocr_vl`.",
+            "PaddleFormers is the vendor's current path: `paddleformers-cli train <config> "
+            "key=value`, `messages` dataset (the same format as ms-swift) and `template: "
+            "paddleocr_vl`.",
             "Full 5e-6 / LoRA 5e-4, batch 8, accum 8, 2 epoche, `max_seq_len 16384`, eval/save 400.",
-            "Il dataset ufficiale non contiene bbox: il layout resta al detector PP-DocLayout, "
-            "addestrato a parte con PaddleX (vista `layout_coco`).",
-            "I prompt ufficiali sono `OCR:` / `Table Recognition:` / `Formula Recognition:`; le tabelle sono OTSL.",
+            "The official dataset contains no bboxes: layout stays with the PP-DocLayout detector, "
+            "trained separately with PaddleX (`layout_coco` view).",
+            "The official prompts are `OCR:` / `Table Recognition:` / `Formula Recognition:`; tables are OTSL.",
         ),
     }),
     labels=Declared(PADDLE_LABELS),

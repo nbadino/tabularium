@@ -96,13 +96,12 @@ def _release_inference(
             resource_id = str(found) if found is not None else None
     if not resource_id:
         raise RuntimeError(
-            f"istanza {provider} non identificata: la GPU non è stata arrestata, "
-            "fermala dal pannello Cloud"
+            f"instance {provider} not identified: the GPU was not stopped, stop it from the Cloud "
+            "panel"
         )
     if not api_key:
         raise RuntimeError(
-            "credenziale del provider non disponibile: impossibile arrestare "
-            f"la risorsa {resource_id} in sicurezza"
+            f"provider credential not available: cannot stop the resource {resource_id} safely"
         )
     if provider == "vast":
         cloud_manager.control_vast_instance(api_key, int(resource_id), "stop")
@@ -237,7 +236,7 @@ def create_run(
     except runstore.ModelBusy as exc:
         raise HTTPException(
             status_code=409,
-            detail=f"il modello sta già elaborando la sessione #{exc.run_id}",
+            detail=f"the model is already processing session #{exc.run_id}",
         ) from exc
     except runstore.PagesBusy as exc:
         raise HTTPException(
@@ -379,7 +378,7 @@ def _recognize_page(run, item, opts, client, engine, cancel: threading.Event):
             elif event["type"] == "page_done":
                 summary = event["summary"]
             elif event["type"] == "error":
-                failure = str(event.get("message") or "riconoscimento non riuscito")
+                failure = str(event.get("message") or "recognition failed")
     except Exception as exc:  # noqa: BLE001
         failure = str(exc)
     return blocks, summary, failure
@@ -453,7 +452,7 @@ def _worker(run_id: int, cancel: threading.Event) -> None:
 
                 profile = profilestore.get(profile_id)
                 if profile is None:
-                    raise RuntimeError("il modello salvato di questa sessione è stato eliminato")
+                    raise RuntimeError("the saved model of this session was deleted")
                 try:
                     key = model_keys.key_for(profile, run["owner_id"])
                 except model_keys.MissingKey as exc:
@@ -462,7 +461,7 @@ def _worker(run_id: int, cancel: threading.Event) -> None:
                 client = inference.client_for_profile(profile, api_key=key)
         engine = ocrmod.OcrEngine() if run["engine"] == "ocr" else None
         if engine is not None and not engine.available:
-            raise RuntimeError("nessun motore OCR locale disponibile")
+            raise RuntimeError("no local OCR engine available")
 
         # A model that parses whole documents gets the pages together, so it can
         # use cross-page context; every other model goes page by page.
@@ -517,7 +516,7 @@ def _worker(run_id: int, cancel: threading.Event) -> None:
                 # resolve.
                 runstore.set_error(
                     run_id,
-                    f"risultati salvati, ma il modello non è stato arrestato: {exc}",
+                    f"results saved, but the model was not stopped: {exc}",
                 )
     except Exception as exc:  # noqa: BLE001
         runstore.fail(run_id, run["job_id"] if run else None, error=str(exc), ended=_now())
@@ -532,7 +531,7 @@ def _finish_item(run_id: int, item, blocks, summary, failure, cancel: threading.
     if cancel.is_set() and summary is None:
         _mark_item(item["id"], "cancelled", ended_at=_now())
     elif failure or summary is None:
-        _mark_item(item["id"], "failed", error=failure or "nessun risultato", ended_at=_now())
+        _mark_item(item["id"], "failed", error=failure or "no result", ended_at=_now())
     else:
         raw = {"summary": summary, "blocks": blocks}
         _mark_item(
@@ -577,7 +576,7 @@ def _recognize_as_document(run_id: int, run, items, opts, client, cancel: thread
         row = pagestore.get(int(item["page_id"]))
         image = pagesvc.load_source_image(row) if row is not None else None
         if image is None:
-            raise RuntimeError(f"pagina {item['page_id']}: immagine non disponibile")
+            raise RuntimeError(f"page {item['page_id']}: image not available")
         return image
 
     def recognize_alone(item, page_client) -> None:
@@ -890,7 +889,7 @@ def reconcile_runs() -> None:
         active_ids = set(_ACTIVE)
     runstore.reconcile(
         active_ids,
-        message="backend riavviato durante il riconoscimento; riprova le sole pagine non completate",
+        message="backend restarted during the recognition; retry only the pages not completed",
         ended=_now(),
     )
 

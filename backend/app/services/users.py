@@ -210,7 +210,7 @@ def count_admins(conn: sqlite3.Connection) -> int:
     return accountstore.count_admins(conn)
 
 
-EMAIL_UNCONFIRMED = "email non confermata da un amministratore"
+EMAIL_UNCONFIRMED = "email not confirmed by an administrator"
 
 
 def ensure_oidc_user(
@@ -236,7 +236,7 @@ def ensure_oidc_user(
             raise HTTPException(status_code=403, detail=EMAIL_UNCONFIRMED)
         return existing
 
-    base = normalize_username(username) or "utente"
+    base = normalize_username(username) or "user"
     candidate = base
     suffix = 2
     while accountstore.username_taken(candidate, conn):

@@ -75,7 +75,8 @@ against intuition. *Enforced by:* `tests/test_otsl.py`.
 string: text goes through the i18n dictionaries, `frontend/src/i18n/it.ts` is the
 source of truth for the shape, `en.ts`/`fr.ts` must match it exactly (same keys,
 same `{placeholders}`, same plural shape). Backend messages that reach the UI are
-localised through `services/i18n.py`; codes and logs stay English.
+localised through `services/i18n.py`; codes, logs and messages without a catalogue
+entry are English.
 *Enforced by:* `frontend/src/i18n/i18n.test.ts`, `backend/tests/test_i18n_catalog.py`.
 
 **R12 — Auth is defence, not decoration.** Every new route is protected by its

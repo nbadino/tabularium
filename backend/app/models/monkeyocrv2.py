@@ -72,14 +72,15 @@ SPEC = ModelSpec(
         "architecture": MONKEY_B_ARCH,
         "environment": {"transformers": "==4.57.1", "deepspeed": "==0.17.1"},
         "official_notes": (
-            "`scripts/lora.sh` e `scripts/full.sh` sono la fonte dei flag; il ViT resta congelato "
-            "(`--freeze_vit True`) e l'allineatore/LLM no.",
-            "`MAX_PIXELS=1003520` e `--max_length 16384` sono i valori con cui è stato addestrato il checkpoint.",
-            "Il fork ufficiale accetta `--train_type`; il resume è `get_latest_checkpoint` sul `checkpoint-N` più alto.",
-            "Deviazione misurata: lo script ufficiale usa `--dataloader_num_workers 4`; con DeepSpeed "
-            "zero1 su torch 2.6/transformers 4.57 i worker non serializzano l'hook del motore e il run "
-            "muore al primo batch. Tabularium usa 0 worker quando DeepSpeed è attivo.",
-            "La tabella si addestra in OTSL: il README propone anche HTML, ma a inferenza il modello è interrogato in OTSL.",
+            "`scripts/lora.sh` and `scripts/full.sh` are the source of the flags; the ViT stays "
+            "frozen (`--freeze_vit True`) and the aligner/LLM do not.",
+            "`MAX_PIXELS=1003520` and `--max_length 16384` are the values the checkpoint was trained with.",
+            "The official fork accepts `--train_type`; resuming is `get_latest_checkpoint` on the highest `checkpoint-N`.",
+            "Measured deviation: the official script uses `--dataloader_num_workers 4`; with "
+            "DeepSpeed zero1 on torch 2.6/transformers 4.57 the workers cannot serialise the "
+            "engine's hook and the run dies at the first batch. Tabularium uses 0 workers when "
+            "DeepSpeed is active.",
+            "The table is trained in OTSL: the README also offers HTML, but at inference the model is queried in OTSL.",
         ),
     }),
     labels=NotApplicable(

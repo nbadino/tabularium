@@ -92,27 +92,27 @@ def _run_scan_job(job_id: str, project_id: int, lang: str, confirm_missing: bool
 CONVENTIONS_DEFAULT = [
     ConventionItem(
         id="soft_hyphen",
-        label="Ricomporre le parole spezzate a fine riga (soft hyphen), senza trattino",
+        label="Rejoin words split at the end of a line (soft hyphen), without the hyphen",
         checked=True,
     ),
     ConventionItem(
         id="sigle",
-        label="Conservare grafia e sigle originali (inst., ult., barq., psgr. stmr., maiuscoletto)",
+        label="Keep the original spelling and abbreviations (inst., ult., barq., psgr. stmr., small caps)",
         checked=True,
     ),
     ConventionItem(
         id="corsivi",
-        label="Nomi di navi in corsivo → *nave*",
+        label="Ship names in italics → *ship*",
         checked=True,
     ),
     ConventionItem(
         id="colonne_fantasma",
-        label="Le colonne fantasma si annotano nella griglia, mai nel testo",
+        label="Phantom columns are annotated in the grid, never in the text",
         checked=True,
     ),
     ConventionItem(
         id="filetti",
-        label="Filetti e linee di riga appartengono alla griglia, mai al testo",
+        label="Rules and row lines belong to the grid, never to the text",
         checked=True,
     ),
 ]
@@ -645,7 +645,7 @@ def delete_table_header(
 @router.delete("/api/projects/{project_id}")
 def delete_project(
     project_id: int,
-    confirm: bool = Query(default=False, description="conferma esplicita richiesta"),
+    confirm: bool = Query(default=False, description="explicit confirmation required"),
     _auth: dict = Depends(require_resource(write=True)),
 ) -> dict:
     if not confirm:

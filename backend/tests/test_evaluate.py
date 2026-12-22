@@ -93,10 +93,10 @@ def test_end2end_model_is_scored_on_its_own_blocks_and_content(monkeypatch):
             ]
 
         def layout(self, image):
-            raise AssertionError("layout non deve essere chiamato")
+            raise AssertionError("layout must not be called")
 
         def recognize(self, image, label):
-            raise AssertionError("niente crop per un modello end2end")
+            raise AssertionError("no crop for an end2end model")
 
     grid = otsl_to_grid(html_to_otsl("<table><tr><td>Abidjan</td><td>Br</td></tr></table>"))
     data = {
@@ -242,7 +242,7 @@ def test_evaluate_project(tmp_path: Path, monkeypatch):
     # drafts) do not count as the right answer.
     try:
         evmod.evaluate_project(pid, with_text=True)
-        raise AssertionError("atteso ValueError senza pagine approvate")
+        raise AssertionError("expected ValueError without approved pages")
     except ValueError as exc:
         assert "approvata" in str(exc)
 
@@ -275,7 +275,7 @@ def test_evaluate_project(tmp_path: Path, monkeypatch):
     # project without annotations -> clear error
     try:
         evmod.evaluate_project(pid + 999, with_text=False)
-        raise AssertionError("atteso ValueError")
+        raise AssertionError("expected ValueError")
     except ValueError:
         pass
 

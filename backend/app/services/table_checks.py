@@ -71,7 +71,7 @@ def number(text: str | None) -> Fraction | None:
 
 
 def value(text: str | None) -> Fraction | None:
-    """Valore per l'aritmetica: i vuoti valgono zero."""
+    """Value for the arithmetic: empty ones count as zero."""
     return Fraction(0) if is_nil(text) else number(text)
 
 

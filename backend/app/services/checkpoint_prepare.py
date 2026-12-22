@@ -45,12 +45,12 @@ def _save(run_dir: Path, meta: dict, job: dict) -> None:
 def _plan_for(project_id: int, run_id: str) -> dict:
     run_dir, meta = _load(project_id, run_id)
     if meta.get("state") != "finished":
-        raise ValueError("il checkpoint si prepara solo da una run terminata con successo")
+        raise ValueError("a checkpoint is prepared only from a run that finished successfully")
     cfg = meta.get("config") or {}
     adapter_id = str(meta.get("adapter_id") or cfg.get("adapter_id") or "").strip()
     recipe = train_recipes.get_recipe(adapter_id)
     if recipe is None:
-        raise ValueError("adapter della run non riconosciuto")
+        raise ValueError("the run's adapter is not recognised")
     if recipe.toolchain == "paddlex":
         raise ValueError(
             "a PP-DocLayoutV3 checkpoint needs no preparation: pick the run as layout model "
@@ -58,7 +58,7 @@ def _plan_for(project_id: int, run_id: str) -> dict:
         )
     checkpoint = trainer.checkpoint_info(run_dir)
     if checkpoint is None:
-        raise ValueError("la run non contiene un checkpoint completo")
+        raise ValueError("the run does not contain a complete checkpoint")
     train_type = str(cfg.get("train_type") or "lora").lower()
     merged = checkpoint.get("merged_path")
     needs_merge = train_type == "lora" and not merged
@@ -73,8 +73,8 @@ def _plan_for(project_id: int, run_id: str) -> dict:
         blockers.append(local["hint"])
     if needs_merge and remote_possible and not config.SSH_KNOWN_HOSTS.is_file():
         blockers.append(
-            "manca il known_hosts SSH del training: apri la run dalla stessa installazione "
-            "che l'ha lanciata, oppure esegui il merge locale."
+            "the training's SSH known_hosts is missing: open the run from the same installation "
+            "that launched it, or run the merge locally."
         )
     mode = "register"
     if needs_merge:
@@ -113,7 +113,7 @@ def _job_status(project_id: int, run_id: str) -> dict:
     key = _key(project_id, run_id)
     if job.get("state") == "running" and not (key in _THREADS and _THREADS[key].is_alive()):
         job["state"] = "failed"
-        job["error"] = "preparazione interrotta dal riavvio del backend"
+        job["error"] = "preparation interrupted by the backend's restart"
         job["ended_at"] = _now()
         _save(run_dir, meta, job)
     model = None
@@ -136,7 +136,7 @@ def start_prepare(project_id: int, run_id: str) -> dict:
     """Start (or resume showing) the preparation of the checkpoint."""
     plan = _plan_for(project_id, run_id)
     if not plan["ready"]:
-        raise ValueError("; ".join(plan["blockers"]) or "preparazione non possibile")
+        raise ValueError("; ".join(plan["blockers"]) or "preparation not possible")
     key = _key(project_id, run_id)
     with _LOCK:
         run_dir, meta = _load(project_id, run_id)
@@ -348,7 +348,7 @@ def _merge_script(plan: dict, cfg: dict, remote_run: str) -> tuple[str, str, str
         recipe = train_recipes.get_recipe(plan["adapter_id"])
         export_config = getattr(recipe, "paddleformers_export", "") or ""
         if not export_config:
-            raise ValueError("ricetta PaddleFormers senza config ufficiale di export")
+            raise ValueError("PaddleFormers recipe without an official export config")
         lines.append(
             "paddleformers-cli export "
             f"{shlex.quote(export_config)} "
@@ -357,7 +357,7 @@ def _merge_script(plan: dict, cfg: dict, remote_run: str) -> tuple[str, str, str
         )
         actual = f"{output_rel}/export"
     else:
-        raise ValueError(f"merge remoto non supportato per {kind}")
+        raise ValueError(f"remote merge not supported for {kind}")
     lines.append(f'test -f "$RUN_DIR/{actual}/config.json"')
     lines.append("echo __MERGE_OK__")
     return "\n".join(lines), actual, output_rel
@@ -416,11 +416,11 @@ def _prepare_remote(
     cfg = meta.get("config") or {}
     executor = executor_from_config(cfg, known_hosts=config.SSH_KNOWN_HOSTS)
     if not isinstance(executor, SshExecutor):
-        raise ValueError("executor remoto non disponibile")
+        raise ValueError("remote executor not available")
     remote_run = executor.remote_dir(run_id)
     probe = executor.run(f"test -d {shlex.quote(remote_run)}", timeout=30)
     if probe.returncode != 0:
-        raise ValueError("la run remota non è più raggiungibile: usa il merge locale o riaddestra")
+        raise ValueError("the remote run is no longer reachable: use the local merge or train again")
     _set_phase(run_dir, meta, job, "merge")
     job["progress"] = {"phase": "merge", "done": 0, "total": 0, "percent": None, "bytes_per_s": 0}
     _save(run_dir, meta, job)
@@ -429,7 +429,7 @@ def _prepare_remote(
     process = executor.stream(script, run_dir / "prepare.log")
     code = process.wait()
     if code != 0:
-        raise RuntimeError(f"merge remoto fallito (exit {code})")
+        raise RuntimeError(f"remote merge failed (exit {code})")
 
     if cfg.get("auto_evaluate") and plan.get("adapter_id") == "monkeyocrv2-parsing":
         _set_phase(run_dir, meta, job, "evaluate")
@@ -507,7 +507,7 @@ def _prepare_remote(
                 run_dir / "prepare.log",
             )
     if not custom_models._has_weights(local_merged):  # noqa: SLF001
-        raise ValueError("il modello unito scaricato è incompleto")
+        raise ValueError("the downloaded merged model is incomplete")
     _set_phase(run_dir, meta, job, "register")
     job["progress"] = {"phase": "register", "done": 0, "total": 0, "percent": 100.0, "bytes_per_s": 0}
     _save(run_dir, meta, job)

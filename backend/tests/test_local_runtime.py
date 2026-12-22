@@ -8,7 +8,7 @@ def test_ensure_ready_is_a_noop_when_already_ready(monkeypatch):
     monkeypatch.setattr(local_runtime, "is_ready", lambda: True)
     calls: list[str] = []
     monkeypatch.setattr(local_runtime.venv, "EnvBuilder", lambda **kw: (_ for _ in ()).throw(
-        AssertionError("non doveva creare un venv: is_ready() era già True")
+        AssertionError("must not create a venv: is_ready() was already True")
     ))
     local_runtime.ensure_ready()  # it must neither raise nor call EnvBuilder
 
@@ -64,7 +64,7 @@ def test_ensure_ready_records_failure_state(monkeypatch, tmp_path):
     )())
 
     def failing_run(*args, **kwargs):
-        raise RuntimeError("pip fallito")
+        raise RuntimeError("pip failed")
 
     monkeypatch.setattr(local_runtime.subprocess, "run", failing_run)
 
@@ -72,7 +72,7 @@ def test_ensure_ready_records_failure_state(monkeypatch, tmp_path):
         local_runtime.ensure_ready()
         raise AssertionError("doveva sollevare RuntimeError")
     except RuntimeError as exc:
-        assert "installazione automatica" in str(exc)
+        assert "automatic installation" in str(exc)
 
     state = local_runtime.install_state()
     assert state["state"] == "failed"

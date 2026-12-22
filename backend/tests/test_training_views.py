@@ -182,5 +182,5 @@ def test_remote_view_fails_loudly_on_a_missing_crop(tmp_path: Path):
         path.write_text(json.dumps(row, ensure_ascii=False) + "\n", encoding="utf-8")
     import pytest
 
-    with pytest.raises(FileNotFoundError, match="immagine del dataset non trovata"):
+    with pytest.raises(FileNotFoundError, match="dataset image not found"):
         build_view(recipe, source, tmp_path / "view", images_prefix="/remote/images")

@@ -166,7 +166,7 @@ def write_layout_split(out: Path, split: str, coco: dict) -> Path:
 def build(project_id: int, split_ratio: float = 0.9, seed: int = 42, approved_only: bool = True) -> dict:
     data = builder.collect_pages_with_blocks(project_id)
     if not data:
-        raise ValueError("nessuna pagina annotata nel progetto")
+        raise ValueError("no annotated page in the project")
     out = builder._project_dir(project_id) / "paddle-dataset"
     crops = out / "crops"
     out.mkdir(parents=True, exist_ok=True)
@@ -241,7 +241,7 @@ def build(project_id: int, split_ratio: float = 0.9, seed: int = 42, approved_on
                 try:
                     target.write_bytes(pagesvc.crop_block_jpeg(page, sample["bbox"]))
                 except Exception as exc:  # noqa: BLE001
-                    warnings.append(f"cella {block['id']}:{sample['r']},{sample['c']} non ritagliata: {exc}")
+                    warnings.append(f"cell {block['id']}:{sample['r']},{sample['c']} not cropped: {exc}")
                     continue
                 rec[split].append((f"cells/{name}", sample["text"]))
                 counts["rec"][split] += 1
@@ -274,15 +274,15 @@ def build(project_id: int, split_ratio: float = 0.9, seed: int = 42, approved_on
             "layout: labels without a PP-DocLayoutV3 category, blocks left out: " + ", ".join(sorted(unmapped))
         )
     if not layout["val"]:
-        warnings.append("validation layout vuota: servono almeno due pagine annotate per creare uno split")
+        warnings.append("empty layout validation: at least two annotated pages are needed to create a split")
     if rec_cells["unverified_skipped"]:
         warnings.append(
-            f"{rec_cells['unverified_skipped']} celle escluse dal dataset di riconoscimento: "
-            "il testo è ancora quello proposto dal prefill, nessuno l'ha verificato"
+            f"{rec_cells['unverified_skipped']} cells left out of the recognition dataset: their "
+            "text is still the one the prefill proposed, nobody verified it"
         )
     if not rec["train"]:
         warnings.append(
-            "dataset di riconoscimento vuoto: servono celle con testo verificato in una tabella"
+            "empty recognition dataset: cells with verified text in a table are needed"
         )
     manifest = {"format": "paddlex-layout-ppocr-rec-v2", "project_id": project_id, "split_ratio": split_ratio, "seed": seed, "approved_only": approved_only, "categories": list(detector.CATEGORIES), "counts": counts, "cells": rec_cells, "charset": len(charset), "warnings": warnings, "files": written}
     (out / "manifest.json").write_text(json.dumps(manifest, ensure_ascii=False, indent=2), encoding="utf-8")

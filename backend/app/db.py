@@ -660,8 +660,8 @@ def _apply_migrations(conn: sqlite3.Connection) -> None:
         current = int(version)
     if current != int(SCHEMA_VERSION):
         raise RuntimeError(
-            f"schema incompleto: il DB è alla versione {current} ma il codice "
-            f"attende {SCHEMA_VERSION}; manca una migrazione in _MIGRATIONS"
+            f"incomplete schema: the DB is at version {current} but the code expects "
+            f"{SCHEMA_VERSION}; a migration is missing from _MIGRATIONS"
         )
 
 

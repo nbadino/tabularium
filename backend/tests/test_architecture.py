@@ -75,7 +75,7 @@ def test_services_reach_the_database_only_through_adapters() -> None:
         )
         assert "from ..db import" not in code, f"{name}: imports the database directly"
         assert "SELECT " not in code and "INSERT INTO" not in code and "DELETE FROM" not in code, (
-            f"{name}: contiene SQL; passa da app/adapters/"
+            f"{name}: contains SQL; go through app/adapters/"
         )
 
 
@@ -106,7 +106,7 @@ def test_no_name_is_defined_twice_in_the_same_scope() -> None:
             if duplicates:
                 label = getattr(scope, "name", path.name)
                 offenders.append(f"{path.relative_to(APP.parent)}::{label}: {duplicates}")
-    assert not offenders, "definizioni duplicate nello stesso scope:\n  " + "\n  ".join(offenders)
+    assert not offenders, "duplicate definitions in the same scope:\n  " + "\n  ".join(offenders)
 
 
 def test_prefill_dispatches_by_declaration_not_by_model_identity() -> None:

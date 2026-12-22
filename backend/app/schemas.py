@@ -83,7 +83,7 @@ class ResetPasswordIn(BaseModel):
 
 
 class ChangePasswordIn(BaseModel):
-    """Cambio password autonomo: richiede la password corrente."""
+    """Self-service password change: requires the current password."""
     current_password: str = Field(min_length=1, max_length=500)
     new_password: str = Field(min_length=8, max_length=500)
 
@@ -132,7 +132,7 @@ class SettingsIn(BaseModel):
     @classmethod
     def _name_not_blank(cls, v: str | None) -> str | None:
         if v is not None and not v.strip():
-            raise ValueError("nome istanza vuoto")
+            raise ValueError("empty instance name")
         return v
 
 
@@ -151,7 +151,7 @@ class SecretOut(BaseModel):
 # --- Projects ----------------------------------------------------------------
 class ProjectCreate(BaseModel):
     name: str = Field(min_length=1, max_length=200)
-    archive_dir: str | None = Field(default=None, min_length=1, description="Cartella sorgente opzionale; senza, si importano file dal browser")
+    archive_dir: str | None = Field(default=None, min_length=1, description="Optional source folder; without it, files are imported from the browser")
 
 
 class ProjectAccess(BaseModel):

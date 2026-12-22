@@ -80,7 +80,7 @@ def sync_annotations(page_id: int, payload: "BlockBulkWrite", actor: dict | None
                     status_code=409,
                     detail={
                         "code": "annotation_conflict",
-                        "message": "la pagina è stata modificata da un altro utente",
+                        "message": "the page was modified by another user",
                         "page_id": page_id,
                         "remote": remote.model_dump(),
                     },

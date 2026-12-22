@@ -175,8 +175,8 @@ def native_mode(adapter) -> str:
         except NotImplementedError:
             pass
     raise ValueError(
-        f"adapter '{adapter.adapter_id}': workflow nativo del produttore "
-        "non ancora integrato nel prefill"
+        f"adapter '{adapter.adapter_id}': the vendor's native workflow is not integrated in the "
+        "prefill yet"
     )
 
 
@@ -191,14 +191,14 @@ def native_page_items(client, image, *, on_delta=None, cancel_event=None) -> lis
     runner = getattr(client.adapter, "native_runner", None)
     if not runner:
         raise RuntimeError(
-            f"adapter '{client.adapter.adapter_id}': workflow nativo del produttore "
-            "non ancora integrato nel prefill"
+            f"adapter '{client.adapter.adapter_id}': the vendor's native workflow is not "
+            "integrated in the prefill yet"
         )
     method = getattr(client, f"{runner}_native_page", None)
     if not callable(method):
         raise RuntimeError(
-            f"adapter '{client.adapter.adapter_id}': runner nativo "
-            f"'{runner}_native_page' non esiste nel client"
+            f"adapter '{client.adapter.adapter_id}': native runner '{runner}_native_page' does not "
+            "exist in the client"
         )
     return method(image, on_delta=on_delta, cancel_event=cancel_event)
 
@@ -366,8 +366,8 @@ def model_prelabel_events(
                     detector = ocrmod.OcrEngine()
                     if not detector.available:
                         raise RuntimeError(
-                            "PaddleOCR-VL richiede un detector locale per il layout "
-                            "(attiva RapidOCR oppure usa MonkeyOCRv2/MinerU2.5)"
+                            "PaddleOCR-VL requires a local detector for the layout (enable "
+                            "RapidOCR or use MonkeyOCRv2/MinerU2.5)"
                         )
                     detections = detector.detect(image)
                     items = [
@@ -532,7 +532,7 @@ def model_prelabel_events(
                                 # recognized and post-processed the table.
                                 # Do not substitute a separate crop workflow
                                 # when their native result cannot be parsed.
-                                k["error"] = f"output tabella nativo {client.adapter.adapter_id} non valido: tabella lasciata da revisionare"
+                                k["error"] = f"invalid native {client.adapter.adapter_id} table output: table left for review"
                             else:
                                 grid = _recognize_table(
                                     client, image, k["bbox"],

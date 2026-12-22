@@ -317,7 +317,7 @@ def test_model_end2end_persists_table_without_second_call(tmp_path: Path, monkey
             ]
 
         def table_grid(self, *args, **kwargs):
-            raise AssertionError("OTSL END2END valido: il fallback non deve partire")
+            raise AssertionError("valid OTSL END2END: the fallback must not start")
 
     monkeypatch.setattr(prelabelmod.inference, "VllmClient", FakeModel)
     monkeypatch.setattr(prefillsvc, "_looks_like_table", lambda *_args: True)

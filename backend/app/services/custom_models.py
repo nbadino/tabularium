@@ -63,8 +63,8 @@ def toolchain_status(recipe) -> dict:
             "available": bool(cli),
             "command": "llamafactory-cli",
             "hint": "" if cli else (
-                "LLaMA-Factory non è installato qui: imposta TABULARIUM_LLAMAFACTORY_DIR "
-                "sul checkout usato per il training."
+                "LLaMA-Factory is not installed here: set TABULARIUM_LLAMAFACTORY_DIR to the "
+                "checkout used for training."
             ),
         }
     if toolchain == "paddleformers":
@@ -74,8 +74,8 @@ def toolchain_status(recipe) -> dict:
             "available": bool(cli),
             "command": "paddleformers-cli",
             "hint": "" if cli else (
-                "PaddleFormers non è installato qui: imposta TABULARIUM_PADDLEFORMERS_DIR "
-                "sul checkout usato per il training."
+                "PaddleFormers is not installed here: set TABULARIUM_PADDLEFORMERS_DIR to the "
+                "checkout used for training."
             ),
         }
     python = str(config.TRAIN_PYTHON or "").strip()
@@ -90,8 +90,8 @@ def toolchain_status(recipe) -> dict:
         "available": bool(cli),
         "command": "swift",
         "hint": "" if cli else (
-            "ms-swift non è installato qui: installa l'ambiente del modello "
-            "oppure esegui il merge sulla GPU remota."
+            "ms-swift is not installed here: install the model's environment or run the merge on "
+            "the remote GPU."
         ),
     }
 
@@ -121,8 +121,8 @@ def _merged_checkpoint(adapter_path: Path, recipe, cfg: dict, *, log_file: Path 
         cli = _toolchain_cli(config.LLAMAFACTORY_DIR, 'llamafactory-cli')
         if not cli:
             raise ValueError(
-                'llamafactory-cli non disponibile: imposta TABULARIUM_LLAMAFACTORY_DIR '
-                'sul checkout usato per il training, per unire l’adapter'
+                "llamafactory-cli not available: set TABULARIUM_LLAMAFACTORY_DIR to the checkout "
+                "used for training, to merge the adapter"
             )
         output.mkdir(parents=True, exist_ok=True)
         command = [
@@ -139,18 +139,18 @@ def _merged_checkpoint(adapter_path: Path, recipe, cfg: dict, *, log_file: Path 
         # cannot work.
         if not config.PADDLEFORMERS_DIR:
             raise ValueError(
-                'TABULARIUM_PADDLEFORMERS_DIR non impostato: serve il checkout '
-                'PaddleFormers usato per il training, per unire l’adapter'
+                "TABULARIUM_PADDLEFORMERS_DIR not set: the PaddleFormers checkout used for "
+                "training is needed to merge the adapter"
             )
         cli = _toolchain_cli(config.PADDLEFORMERS_DIR, 'paddleformers-cli')
         if not cli:
             raise ValueError(
-                'paddleformers-cli non disponibile: installa PaddleFormers nel checkout '
-                'indicato da TABULARIUM_PADDLEFORMERS_DIR'
+                "paddleformers-cli not available: install PaddleFormers in the checkout "
+                "TABULARIUM_PADDLEFORMERS_DIR points to"
             )
         export_config = getattr(recipe, 'paddleformers_export', '') or ''
         if not export_config:
-            raise ValueError('ricetta PaddleFormers senza config ufficiale di export')
+            raise ValueError("PaddleFormers recipe without an official export config")
         # The official export reads the checkpoint from `output_dir`: we pass the folder that
         # contains `checkpoint-N`, and the merged result ends up in `<output_dir>/export`.
         merged_root = adapter_path.parent
@@ -172,7 +172,7 @@ def _merged_checkpoint(adapter_path: Path, recipe, cfg: dict, *, log_file: Path 
                 else None
             )
         if not swift:
-            raise ValueError('swift non disponibile: impossibile unire il checkpoint LoRA')
+            raise ValueError("swift not available: cannot merge the LoRA checkpoint")
         output.mkdir(parents=True, exist_ok=True)
         command = [
             swift, 'export', '--adapters', str(adapter_path),
@@ -201,7 +201,7 @@ def _merged_checkpoint(adapter_path: Path, recipe, cfg: dict, *, log_file: Path 
         detail = (result.stderr or result.stdout).strip()[-600:]
     if result.returncode != 0 or not _has_weights(output):
         raise ValueError(
-            f'unione LoRA fallita ({toolchain}){": " + detail if detail else ""}'
+            f'LoRA merge failed ({toolchain}){": " + detail if detail else ""}'
         )
     return output
 
@@ -242,26 +242,26 @@ def register_training_checkpoint(
     """
     run_id = str(run_id or '').strip()
     if not run_id or Path(run_id).name != run_id or run_id in {'.', '..'}:
-        raise ValueError('run di training non valida')
+        raise ValueError("invalid training run")
     run_dir = (config.DATA_DIR / str(int(project_id)) / 'runs' / run_id).resolve()
     runs_root = (config.DATA_DIR / str(int(project_id)) / 'runs').resolve()
     if run_dir.parent != runs_root or not run_dir.is_dir():
-        raise ValueError('run di training non trovata')
+        raise ValueError("training run not found")
     try:
         meta = json.loads((run_dir / 'run.json').read_text(encoding='utf-8'))
     except (OSError, ValueError) as exc:
-        raise ValueError('metadati della run non leggibili') from exc
+        raise ValueError("run metadata not readable") from exc
     if meta.get('state') != 'finished':
-        raise ValueError('il checkpoint è disponibile solo per una run terminata con successo')
+        raise ValueError("the checkpoint is available only for a run that finished successfully")
     cfg = meta.get('config') or {}
     base_id = str(cfg.get('adapter_id') or '').strip()
     if not base_id:
-        raise ValueError('la run non dichiara l’adapter del modello base')
+        raise ValueError("the run does not declare the base model's adapter")
     from .model_adapters import get_adapter
     try:
         base = get_adapter(base_id)
     except ValueError as exc:
-        raise ValueError('adapter base della run non riconosciuto') from exc
+        raise ValueError("the run's base adapter is not recognised") from exc
     checkpoint_root = (run_dir / 'checkpoints').resolve()
     # LLaMA-Factory and PaddleFormers write the checkpoints in a subfolder
     # (`<output_dir>/<run>`), ms-swift with `--no_add_version` directly: the search is recursive
@@ -277,7 +277,7 @@ def register_training_checkpoint(
         )
     ] if checkpoint_root.is_dir() else []
     if not candidates:
-        raise ValueError('la run non contiene un checkpoint completo')
+        raise ValueError("the run does not contain a complete checkpoint")
     checkpoint = max(candidates, key=lambda path: int(path.name.split('-', 1)[1]) if path.name.split('-', 1)[1].isdigit() else -1)
     train_type = str(cfg.get('train_type') or 'lora').strip().lower()
     source_path = checkpoint
@@ -288,8 +288,8 @@ def register_training_checkpoint(
         recipe = train_recipes.get_recipe(base_id)
         if recipe is not None and not recipe.merge_supported:
             raise ValueError(
-                f"la ricetta {recipe.toolchain} non documenta un merge LoRA: "
-                "serve un checkpoint full-SFT"
+                f"the {recipe.toolchain} recipe documents no LoRA merge: a full-SFT checkpoint is "
+                "needed"
             )
         if merged_path is not None:
             # The merge was already done elsewhere (typically on the remote GPU, where toolchain
@@ -297,7 +297,7 @@ def register_training_checkpoint(
             # the export command again.
             candidate = Path(merged_path).expanduser().resolve()
             if not _has_weights(candidate):
-                raise ValueError('checkpoint unito non valido: mancano i pesi o config.json')
+                raise ValueError("invalid merged checkpoint: the weights or config.json are missing")
             source_path = candidate
         else:
             source_path = _merged_checkpoint(checkpoint, recipe, cfg, log_file=log_file)
@@ -359,7 +359,7 @@ def get(adapter_id: str) -> dict | None:
 def create(payload: dict) -> dict:
     hf_repo = str(payload.get("hf_repo") or "").strip()
     if not hf_repo or "/" not in hf_repo:
-        raise ValueError("hf_repo deve essere un repo Hugging Face nel formato 'org/nome'")
+        raise ValueError("hf_repo must be a Hugging Face repo in the form 'org/name'")
     display_name = str(payload.get("display_name") or hf_repo).strip()
     served_model_name = str(payload.get("served_model_name") or hf_repo.split("/")[-1]).strip()
     max_model_len = payload.get("max_model_len")
@@ -387,7 +387,7 @@ def create(payload: dict) -> dict:
 def delete(adapter_id: str) -> None:
     row = get(adapter_id)
     if row is None:
-        raise ValueError(f"modello custom sconosciuto: {adapter_id}")
+        raise ValueError(f"unknown custom model: {adapter_id}")
     weights_dir = config.MODELS_DIR / adapter_id
     if weights_dir.exists():
         shutil.rmtree(weights_dir)

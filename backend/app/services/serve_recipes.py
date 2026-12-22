@@ -26,7 +26,7 @@ RECIPES: dict[str, ServeRecipe] = model_specs.declared_values("serve")
 def recipe_for(adapter_id: str) -> ServeRecipe:
     recipe = RECIPES.get(str(adapter_id or "").strip())
     if recipe is None:
-        raise ValueError(f"nessuna ricetta di serving per il modello '{adapter_id}'")
+        raise ValueError(f"no serving recipe for the model '{adapter_id}'")
     return recipe
 
 
@@ -43,7 +43,7 @@ def resource_budget(recipe: ServeRecipe) -> dict[str, int]:
 
     size_gb = get_adapter(recipe.adapter_id).capabilities.approx_size_gb
     if size_gb is None or size_gb <= 0:
-        raise ValueError(f"dimensione modello non dichiarata per {recipe.adapter_id}")
+        raise ValueError(f"model size not declared for {recipe.adapter_id}")
     runtime_disk_gb = 8 if recipe.runtime == "docker" else 16
     # When the exact framework environment already exists, setup only needs
     # headroom for model weights and their temporary download/extraction. Keep
@@ -96,7 +96,7 @@ def serve_argv(
         argv = ["serve.py", "--model-path", model_path]
     elif recipe.runtime == "sglang":
         if lora_path.strip() or draft_model_path.strip():
-            raise ValueError(f"'{recipe.adapter_id}' è servito da SGLang: LoRA e draft non sono previsti dalla ricetta")
+            raise ValueError(f"'{recipe.adapter_id}' is served by SGLang: the recipe provides neither LoRA nor draft")
         argv = ["-m", "sglang.launch_server", "--model-path", model_path]
     else:
         # The "docker" runtime uses the vLLM CLI too: the difference is that the server is
@@ -109,9 +109,9 @@ def serve_argv(
     use_dflash = bool(draft_model_path.strip() and workflow.get("dflash_enabled", True))
     if use_dflash:
         if recipe.adapter_id != "monkeyocrv2-parsing" or recipe.runtime != "monkeyocr":
-            raise ValueError("il draft DFlash è disponibile solo per MonkeyOCRv2-Parsing")
+            raise ValueError("the DFlash draft is available only for MonkeyOCRv2-Parsing")
         if lora_path.strip():
-            raise ValueError("DFlash non è abilitato per checkpoint LoRA")
+            raise ValueError("DFlash is not enabled for LoRA checkpoints")
         argv += ["-d", draft_model_path.strip()]
     workflow_overrides = workflow if use_dflash else {
         key: value for key, value in workflow.items()
@@ -147,7 +147,7 @@ def indra_gateway_argv(
     from ..models.indra_ocr import GATEWAY_SCRIPT
 
     if lora_path.strip() or draft_model_path.strip():
-        raise ValueError(f"'{recipe.adapter_id}' non ha checkpoint LoRA né draft: è un pipeline ONNX")
+        raise ValueError(f"'{recipe.adapter_id}' has neither LoRA checkpoints nor a draft: it is an ONNX pipeline")
     argv = [GATEWAY_SCRIPT, "--model-dir", model_path, "--host", host, "--port", str(int(port))]
     argv += list(recipe.serve_args)
     argv = apply_workflow_overrides(recipe.adapter_id, argv, (settings or {}).get("workflow") or {})

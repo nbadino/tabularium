@@ -12,7 +12,7 @@ def test_every_trainable_adapter_has_a_recipe_with_doc_and_data_view():
         if not recipe.trainable:
             continue
         assert recipe.official_doc, f"{recipe.adapter_id}: recipe without an official doc"
-        assert recipe.data_view != "none", f"{recipe.adapter_id}: vista dati assente"
+        assert recipe.data_view != "none", f"{recipe.adapter_id}: no data view"
         assert recipe.train_types, f"{recipe.adapter_id}: no training type"
 
 

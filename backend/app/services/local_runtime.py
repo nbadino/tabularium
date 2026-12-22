@@ -128,7 +128,7 @@ def ensure_ready() -> None:
         venv.EnvBuilder(with_pip=True, clear=True).create(str(target))
     except Exception as exc:  # noqa: BLE001
         _write_state(state="error", error=str(exc))
-        raise RuntimeError(f"creazione dell'ambiente vLLM fallita: {exc}") from exc
+        raise RuntimeError(f"creating the vLLM environment failed: {exc}") from exc
     _write_state(state="installing", error=None)
     log_file = _log_file()
     with log_file.open("ab") as fh:
@@ -151,7 +151,7 @@ def ensure_ready() -> None:
         except Exception as exc:  # noqa: BLE001
             _write_state(state="failed", error=str(exc))
             raise RuntimeError(
-                "installazione automatica dell'ambiente vLLM fallita "
-                f"(v. log in {log_file}): {exc}"
+                "automatic installation of the vLLM environment failed (see the log in "
+                f"{log_file}): {exc}"
             ) from exc
     _write_state(state="ready", error=None)

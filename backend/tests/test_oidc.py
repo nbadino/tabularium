@@ -243,7 +243,7 @@ def test_two_people_can_sign_in_at_the_same_time(monkeypatch) -> None:
 @pytest.mark.parametrize("raw, expected", [
     ("Nicolò Rossi", "nicolo.rossi"),
     ("Li", "li-sso"),
-    ("李明", "utente"),
+    ("李明", "user"),
     ("ana_maría-o'neil", "ana_maria-o.neil"),
 ])
 def test_sso_usernames_are_valid_local_usernames(raw, expected):

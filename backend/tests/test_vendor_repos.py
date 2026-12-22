@@ -51,7 +51,7 @@ def test_ensure_repo_raises_readable_error_on_clone_failure(monkeypatch, tmp_pat
 
     monkeypatch.setattr(vendor_repos.subprocess, "run", failing_run)
 
-    with pytest.raises(RuntimeError, match="clone automatico"):
+    with pytest.raises(RuntimeError, match="automatic clone"):
         vendor_repos.ensure_monkeyocrv2_repo()
 
 

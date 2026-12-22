@@ -85,7 +85,7 @@ def _normalize_text(text: str) -> str:
 
 def main() -> None:
     parser = argparse.ArgumentParser(description="Unlimited-OCR MLX OpenAI server")
-    parser.add_argument("--model", required=True, help="repo/checkpoint MLX da servire")
+    parser.add_argument("--model", required=True, help="MLX repo/checkpoint to serve")
     parser.add_argument("--host", default="127.0.0.1")
     parser.add_argument("--port", type=int, default=8080)
     parser.add_argument("--max-tokens", type=int, default=8192)
@@ -169,7 +169,7 @@ def main() -> None:
         if not images:
             return JSONResponse(
                 status_code=400,
-                content={"error": {"message": "nessuna immagine nella richiesta", "type": "invalid_request_error"}},
+                content={"error": {"message": "no image in the request", "type": "invalid_request_error"}},
             )
         prompt = build_prompt(text, len(images))
         kwargs = gen_kwargs(body)

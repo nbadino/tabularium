@@ -84,7 +84,7 @@ def _dataset_source(project_id: int) -> tuple[Path, str | None]:
     """Resolve the latest immutable snapshot, with the public dataset as fallback."""
     base = _project_dir(project_id) / "dataset"
     if not base.exists():
-        raise FileNotFoundError("dataset non presente: eseguire prima la build (M4)")
+        raise FileNotFoundError("dataset not present: build it first (M4)")
     report_path = base / "report.json"
     if report_path.exists():
         try:
@@ -111,22 +111,22 @@ def resolve_config(cfg: dict) -> tuple[recipes.TrainRecipe, dict, str]:
     recipe = recipes.get_recipe(adapter_id)
     if recipe is None:
         raise ValueError(
-            f"nessuna ricetta di training per '{adapter_id}': "
-            "il modello non è addestrabile o non è a pesi aperti"
+            f"no training recipe for '{adapter_id}': the model cannot be trained or is not "
+            "open-weight"
         )
     if not recipe.trainable:
-        reason = recipe.note or "il vendor non distribuisce codice di training"
-        raise ValueError(f"'{adapter_id}' non è addestrabile: {reason}")
+        reason = recipe.note or "the vendor distributes no training code"
+        raise ValueError(f"'{adapter_id}' cannot be trained: {reason}")
     if not recipe.script_ready:
         raise NotImplementedError(
-            f"ricetta '{recipe.toolchain}' di '{adapter_id}' non ancora eseguibile "
-            f"da Tabularium; doc ufficiale: {recipe.official_doc}"
+            f"recipe '{recipe.toolchain}' of '{adapter_id}' cannot be run by Tabularium yet; "
+            f"official doc: {recipe.official_doc}"
         )
     train_type = str(cfg.get("train_type") or (recipe.train_types[0] if recipe.train_types else "lora"))
     if train_type not in recipe.train_types:
         raise ValueError(
-            f"'{adapter_id}' non supporta il training '{train_type}' "
-            f"(ammessi: {', '.join(recipe.train_types)}); doc ufficiale: {recipe.official_doc}"
+            f"'{adapter_id}' does not support '{train_type}' training (allowed: "
+            f"{', '.join(recipe.train_types)}); official doc: {recipe.official_doc}"
         )
     effective = dict(DEFAULTS)
     effective.update(recipe.defaults_for(train_type))
@@ -154,7 +154,7 @@ def prepare_training_files(
     """
     recipe = recipes.get_recipe(adapter_id)
     if recipe is None or not recipe.trainable:
-        raise ValueError(f"nessuna vista dati per '{adapter_id}'")
+        raise ValueError(f"no data view for '{adapter_id}'")
     source, _snapshot_id = _dataset_source(project_id)
     target = destination_dir or (_project_dir(project_id) / "dataset")
     view = build_view(recipe, source, target, images_prefix=images_prefix)
@@ -530,8 +530,8 @@ def _paddleformers_script(cfg: dict, recipe: recipes.TrainRecipe, run_dir: Path,
     config_file = recipe.paddleformers_config.get(train_type)
     if not config_file:
         raise NotImplementedError(
-            f"PaddleFormers non documenta il training '{train_type}' per '{recipe.adapter_id}'; "
-            f"doc ufficiale: {recipe.official_doc}"
+            f"PaddleFormers does not document '{train_type}' training for '{recipe.adapter_id}'; "
+            f"official doc: {recipe.official_doc}"
         )
     workdir = _workdir(cfg, remote=remote, toolchain="paddleformers", adapter_id=recipe.adapter_id)
     train_arg, val_arg = _dataset_args(cfg, remote=remote, train_file=train_file, val_file=val_file)
@@ -697,6 +697,6 @@ def generate_script(cfg: dict, run_dir: Path, train_file: Path, val_file: Path) 
     if recipe.toolchain == "paddlex":
         return _paddlex_script(effective, recipe, run_dir, train_file, val_file)
     raise NotImplementedError(
-        f"toolchain '{recipe.toolchain}' non eseguito da questo generatore "
-        f"(vista dati '{recipe.data_view}'); doc ufficiale: {recipe.official_doc}"
+        f"toolchain '{recipe.toolchain}' not run by this generator (data view "
+        f"'{recipe.data_view}'); official doc: {recipe.official_doc}"
     )

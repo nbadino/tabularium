@@ -164,14 +164,12 @@ def _onstart(profile: str, adapter_id: str) -> str:
     packed = gzip.compress(_without_comments(script).encode("utf-8"), compresslevel=9, mtime=0)
     encoded = base64.b64encode(packed).decode("ascii")
     return (
-        "mkdir -p /root/tabularium-train && "
-        f"echo {shlex.quote(encoded)} | base64 -d | gunzip > /tmp/setup_train_env.sh && "
-        "TABULARIUM_TRAIN_ROOT=/root/tabularium-train "
+        f"mkdir -p /root/tabularium-train && echo {shlex.quote(encoded)} | base64 -d | gunzip > "
+        "/tmp/setup_train_env.sh && TABULARIUM_TRAIN_ROOT=/root/tabularium-train "
         f"TABULARIUM_TRAIN_PROFILE={shlex.quote(profile)} "
-        f"TABULARIUM_TRAIN_ADAPTER={shlex.quote(adapter_id)} "
-        "bash /tmp/setup_train_env.sh || "
-        f"(mkdir -p /root/tabularium-train/{profile} && "
-        f"echo 'onstart fallito' > /root/tabularium-train/{profile}/.failed)"
+        f"TABULARIUM_TRAIN_ADAPTER={shlex.quote(adapter_id)} bash /tmp/setup_train_env.sh || "
+        f"(mkdir -p /root/tabularium-train/{profile} && echo 'onstart failed' > "
+        f"/root/tabularium-train/{profile}/.failed)"
     )
 
 
@@ -183,7 +181,7 @@ def _job_dir() -> Path:
 
 def _job_path(job_id: str) -> Path:
     if not job_id.startswith("auto_") or not job_id[5:].isdigit():
-        raise FileNotFoundError("job di training automatico non trovato")
+        raise FileNotFoundError("automatic training job not found")
     return _job_dir() / f"{job_id}.json"
 
 
@@ -207,9 +205,9 @@ def get_job(job_id: str, *, project_id: int | None = None) -> dict:
     try:
         job = json.loads(path.read_text(encoding="utf-8"))
     except (OSError, ValueError) as exc:
-        raise FileNotFoundError("job di training automatico non trovato") from exc
+        raise FileNotFoundError("automatic training job not found") from exc
     if project_id is not None and int(job.get("project_id") or 0) != int(project_id):
-        raise FileNotFoundError("job di training automatico non trovato")
+        raise FileNotFoundError("automatic training job not found")
     return job
 
 
@@ -378,35 +376,36 @@ def start_auto(
     adapter_id = str(cfg.get("adapter_id") or "").strip()
     recipe = train_recipes.get_recipe(adapter_id)
     if recipe is None:
-        raise ValueError("modello senza ricetta di training")
+        raise ValueError("model without a training recipe")
     profile = profile_for(adapter_id)
     if profile is None:
         raise ValueError(
-            f"il training automatico non conosce ancora l'ambiente di {recipe.display_name}; "
-            "usa SSH e il provisioning manuale"
+            f"automatic training does not know the environment of {recipe.display_name} yet; use "
+            "SSH and manual provisioning"
         )
     if not recipe.trainable or not recipe.script_ready:
-        raise ValueError(f"{recipe.display_name} non è ancora addestrabile da Tabularium")
+        raise ValueError(f"{recipe.display_name} cannot be trained by Tabularium yet")
     train_type = str(cfg.get("train_type") or (recipe.train_types[0] if recipe.train_types else "lora"))
     if train_type not in recipe.train_types:
         raise ValueError(
-            f"{recipe.display_name} non supporta {train_type}: scegli "
+            f"{recipe.display_name} does not support {train_type}: choose "
             + ", ".join(recipe.train_types)
         )
     if not api_key.strip():
-        raise ValueError("API Key di Vast.ai non configurata")
+        raise ValueError("Vast.ai API key not configured")
     running = _active_for_project(int(project_id))
     if running is not None:
         raise ValueError(
-            f"c'è già un avvio automatico in corso ({running.get('message') or running.get('phase')}): "
-            "annullalo prima di noleggiare un'altra GPU"
+            "an automatic start is already in progress "
+            f"({running.get('message') or running.get('phase')}): cancel it before renting another "
+            "GPU"
         )
     try:
         source, _snapshot = trainer._dataset_source(int(project_id))  # noqa: SLF001
     except FileNotFoundError as exc:
-        raise ValueError("costruisci prima il dataset di training (Dataset → Costruisci)") from exc
+        raise ValueError("build the training dataset first (Dataset → Build)") from exc
     if not any(source.glob("*_train.jsonl")) or not any(source.glob("*_val.jsonl")):
-        raise ValueError("il dataset non contiene ancora una famiglia train/val: costruiscilo prima")
+        raise ValueError("the dataset does not contain a train/val family yet: build it first")
     coverage = trainer.preflight(project_id, {**cfg, 'executor': 'vast'}, lang=lang)
     data_errors = coverage.get('dataset_coverage_errors') or []
     if data_errors:
@@ -427,7 +426,7 @@ def start_auto(
         "profile": profile,
         "state": "queued",
         "phase": "rent",
-        "message": "cerco una GPU adatta…",
+        "message": "looking for a suitable GPU…",
         "error": None,
         "log": "",
         "offer": None,
@@ -478,7 +477,7 @@ def cancel_auto(job_id: str, api_key: str = "") -> dict:
             pass
     elif api_key:
         _destroy(api_key, job.get("instance_id"))
-        _update(job, instance_destroyed=True, message="istanza eliminata")
+        _update(job, instance_destroyed=True, message="instance deleted")
     _update(job, state="cancelled", phase="cancelled", message="annullato")
     return job
 
@@ -528,7 +527,7 @@ def _monitor_run(
         try:
             run_dir, meta = trainer._load_run(project_id, run_id)  # noqa: SLF001
         except (OSError, FileNotFoundError, ValueError) as exc:
-            _update(job, message=f"run non leggibile: {str(exc)[:160]}")
+            _update(job, message=f"run not readable: {str(exc)[:160]}")
             time.sleep(15)
             continue
         state = str(meta.get("state") or "")
@@ -543,7 +542,7 @@ def _monitor_run(
                 job,
                 state="failed",
                 phase="failed",
-                message="training fallito; istanza eliminata",
+                message="training failed; instance deleted",
                 error=(meta.get("error") or err or f"training {state}")[-4000:],
             )
             _destroy(api_key, instance_id)
@@ -565,7 +564,7 @@ def _monitor_run(
                     job,
                     state="finished",
                     phase="done",
-                    message="modello preparato e registrato; GPU eliminata",
+                    message="model prepared and registered; GPU deleted",
                     model_id=prepare.get("model_id"),
                 )
                 _destroy(api_key, instance_id)
@@ -576,8 +575,8 @@ def _monitor_run(
                     job,
                     state="failed",
                     phase="prepare",
-                    message="preparazione del checkpoint fallita; GPU eliminata",
-                    error=(prepare.get("error") or "preparazione fallita")[-4000:],
+                    message="checkpoint preparation failed; GPU deleted",
+                    error=(prepare.get("error") or "preparation failed")[-4000:],
                 )
                 _destroy(api_key, instance_id)
                 _update(job, instance_destroyed=True)
@@ -587,7 +586,7 @@ def _monitor_run(
                 if prepare.get("phase") == "gold_eval":
                     _update(job, phase="gold_eval", message="training completed; reading the gold set on this GPU…")
                 else:
-                    _update(job, phase="prepare", message="training completato; preparo il modello…")
+                    _update(job, phase="prepare", message="training completed; preparing the model…")
             else:
                 # auto_prepare has not started yet: give it time, then close anyway so the GPU
                 # is not left on.
@@ -598,17 +597,17 @@ def _monitor_run(
                         job,
                         state="failed",
                         phase="prepare",
-                        message="training completato; preparazione automatica non avviata",
-                        error="la preparazione automatica non è partita: il pannello mostra il piano locale",
+                        message="training completed; automatic preparation not started",
+                        error="the automatic preparation did not start: the panel shows the local plan",
                     )
                     _destroy(api_key, instance_id)
                     _update(job, instance_destroyed=True)
                     return
-                _update(job, phase="prepare", message="training completato; attendo la preparazione…")
+                _update(job, phase="prepare", message="training completed; waiting for the preparation…")
         else:
-            _update(job, message="training in corso…")
+            _update(job, message="training in progress…")
         time.sleep(15)
-    _update(job, state="failed", phase="timeout", message="timeout del monitor; GPU eliminata")
+    _update(job, state="failed", phase="timeout", message="monitor timeout; GPU deleted")
     _destroy(api_key, instance_id)
     _update(job, instance_destroyed=True)
 
@@ -843,13 +842,13 @@ def _rent_best_offer(
         if datacenter_only:
             return RuntimeError(msg('vast_no_datacenter_offer', i18n.SOURCE, dph=f"{max_dph:.2f}", vram=min_gpu_ram_gb))
         if cause is not None:
-            return RuntimeError("nessuna offerta disponibile entro il budget")
+            return RuntimeError("no offer available within the budget")
         if not offers:
             return RuntimeError(
-                f"nessuna GPU Vast.ai entro ${max_dph:.2f}/h con almeno {min_gpu_ram_gb} GB; "
-                "alza il budget o il minimo VRAM"
+                f"no Vast.ai GPU within ${max_dph:.2f}/h with at least {min_gpu_ram_gb} GB; raise "
+                "the budget or lower the minimum VRAM"
             )
-        return RuntimeError(f"nessuna GPU Vast.ai entro ${max_dph:.2f}/h")
+        return RuntimeError(f"no Vast.ai GPU within ${max_dph:.2f}/h")
 
     best = best_offer(offers, max_dph) if offers else None
     if best is None:
@@ -859,7 +858,7 @@ def _rent_best_offer(
     _update(
         job,
         phase="rent",
-        message=f"noleggio {best.get('gpu_name') or 'GPU'} a ${float(best.get('dph_total') or 0):.3f}/h",
+        message=f"renting {best.get('gpu_name') or 'GPU'} at ${float(best.get('dph_total') or 0):.3f}/h",
         offer=_offer_summary(best),
     )
     for attempt in range(5):
@@ -892,14 +891,14 @@ def _rent_best_offer(
                 raise none_left(exc) from exc
             if not prebuilt and profile != 'paddle' and not gold_env:
                 image = cloud_manager.vast_image_for(best.get('cuda_max_good'))
-            _update(job, message="offerta non più disponibile; provo la successiva…", offer=_offer_summary(best))
-    raise RuntimeError("nessuna offerta disponibile entro il budget")  # pragma: no cover - loop returns or raises
+            _update(job, message="offer no longer available; trying the next one…", offer=_offer_summary(best))
+    raise RuntimeError("no offer available within the budget")  # pragma: no cover - loop returns or raises
 
 
 def _wait_for_ssh_endpoint(job: dict, api_key: str, instance_id: int, cancel: threading.Event) -> tuple[str, int]:
     """Poll the instance until Vast publishes SSH; raise `HostProvisioningFailed` when
     `cloud_manager.vast_provisioning_failure` says the container will never start."""
-    _update(job, state="waiting_ssh", phase="ssh", message="attendo che l'istanza esponga SSH…")
+    _update(job, state="waiting_ssh", phase="ssh", message="waiting for the instance to expose SSH…")
     deadline = time.time() + SSH_WAIT_S
     status: str | None = None
     status_since = time.time()
@@ -909,7 +908,7 @@ def _wait_for_ssh_endpoint(job: dict, api_key: str, instance_id: int, cancel: th
         inst = _instance(api_key, int(instance_id))
         if inst:
             _update(job, provider_status=inst.get("status"), provider_message=inst.get("status_message"),
-                    message=f"attendo l'istanza (stato {inst.get('status') or 'unknown'})…")
+                    message=f"waiting for the instance (state {inst.get('status') or 'unknown'})…")
             current = str(inst.get("actual_status") or inst.get("status") or "").lower()
             if current != status:
                 status, status_since = current, time.time()
@@ -926,13 +925,13 @@ def _wait_for_ssh_endpoint(job: dict, api_key: str, instance_id: int, cancel: th
             if host and port and inst.get("is_running"):
                 return str(host), int(port)
         time.sleep(SSH_POLL_S)
-    raise RuntimeError("l'istanza non ha esposto SSH entro 60 minuti")
+    raise RuntimeError("the instance did not expose SSH within 60 minutes")
 
 
 def _ready_environment(job: dict, host: str, port: int, profile: str, cancel: threading.Event) -> dict:
     """Wait for SSH access and the profile environment on the rented host: its paths."""
     prebuilt = profile in PREBUILT_IMAGES
-    _update(job, host=host, port=int(port), message="verifico la chiave SSH…")
+    _update(job, host=host, port=int(port), message="checking the SSH key…")
     # Vast publishes host/port before sshd accepts connections: pinning the host key must be
     # retried, otherwise a perfectly healthy instance is destroyed only because ssh-keyscan
     # arrived too early.
@@ -944,18 +943,18 @@ def _ready_environment(job: dict, host: str, port: int, profile: str, cancel: th
         try:
             cloud_manager.pin_ssh_host_key(host, int(port))
         except Exception as exc:  # noqa: BLE001
-            _update(job, message=f"SSH non ancora pronto: {str(exc)[:160]}")
+            _update(job, message=f"SSH not ready yet: {str(exc)[:160]}")
             time.sleep(10)
             continue
         access = cloud_manager.check_ssh_access(host, int(port))
         if access.get("ok"):
             break
-        _update(job, message=(access.get("message") or "SSH non ancora pronto")[:200])
+        _update(job, message=(access.get("message") or "SSH not ready yet")[:200])
         time.sleep(10)
     if not access.get("ok"):
-        raise RuntimeError(access.get("message") or "SSH non raggiungibile dopo 10 minuti")
+        raise RuntimeError(access.get("message") or "SSH not reachable after 10 minutes")
     if prebuilt:
-        _update(job, state="provisioning", phase="env", message="avvio l'immagine prebuilt già pronta…")
+        _update(job, state="provisioning", phase="env", message="starting the ready-made prebuilt image…")
         deadline = time.time() + 10 * 60
         paths = expected_paths(profile)
         last_error = ""
@@ -966,14 +965,14 @@ def _ready_environment(job: dict, host: str, port: int, profile: str, cancel: th
             output = (proc.stdout or "").strip()
             if output.startswith("{"):
                 paths = {**paths, **json.loads(output)}
-                _update(job, state="starting", phase="train", log=output[-2000:], message="immagine prebuilt pronta")
+                _update(job, state="starting", phase="train", log=output[-2000:], message="prebuilt image ready")
                 break
-            last_error = (proc.stderr or output or "ready.json non trovato").strip()[-500:]
+            last_error = (proc.stderr or output or "ready.json not found").strip()[-500:]
             time.sleep(5)
         else:
-            raise RuntimeError(f"immagine prebuilt non pronta entro 10 minuti: {last_error}")
+            raise RuntimeError(f"prebuilt image not ready within 10 minutes: {last_error}")
     else:
-        _update(job, state="provisioning", phase="env", message=f"installo l'ambiente {profile}…")
+        _update(job, state="provisioning", phase="env", message=f"installing the {profile} environment…")
         ready_path = f"/root/tabularium-train/{profile}/ready.json"
         failed_path = f"/root/tabularium-train/{profile}/.failed"
         log_path = f"/root/tabularium-train/{profile}/setup.log"
@@ -995,14 +994,14 @@ def _ready_environment(job: dict, host: str, port: int, profile: str, cancel: th
                 break
             if "__FAILED__" in output or proc.returncode == 3:
                 detail = output.replace("__FAILED__", "").strip()[-1500:]
-                raise RuntimeError(f"installazione dell'ambiente fallita:\n{detail}")
+                raise RuntimeError(f"environment installation failed:\n{detail}")
             if output:
                 last_log = output[-2000:]
-                _update(job, log=last_log, message="installazione in corso…")
+                _update(job, log=last_log, message="installation in progress…")
             time.sleep(10)
         else:
             raise RuntimeError(
-                "l'ambiente non è pronto entro 75 minuti. Ultime righe:\n" + (last_log or "nessun log")
+                "the environment is not ready within 75 minutes. Last lines:\n" + (last_log or "no log")
             )
     return paths
 
@@ -1028,7 +1027,7 @@ def _run(
     try:
         if cancel.is_set():
             raise RuntimeError("annullato")
-        _update(job, state="renting", phase="rent", message="cerco una GPU adatta…")
+        _update(job, state="renting", phase="rent", message="looking for a suitable GPU…")
         excluded_offers, excluded_machines = _recently_failed_hosts(job)
         host = port = None
         paths: dict = {}
@@ -1045,7 +1044,7 @@ def _run(
             )
             instance_id = rented.get("contract_id")
             if instance_id is None:
-                raise RuntimeError("Vast.ai non ha restituito l'istanza noleggiata")
+                raise RuntimeError("Vast.ai did not return the rented instance")
             job["instance_id"] = int(instance_id)
             job["instance_destroyed"] = False
             _save(job)
@@ -1085,7 +1084,7 @@ def _run(
                 ))
         if cancel.is_set():
             raise RuntimeError("annullato")
-        _update(job, phase="train", message="avvio il training…")
+        _update(job, phase="train", message="starting the training…")
         remote_cfg = {
             **cfg,
             "executor": "vast",
@@ -1121,7 +1120,7 @@ def _run(
             job,
             state="running",
             phase="training",
-            message="training avviato; alla fine preparo e registro il modello",
+            message="training started; when it ends the model is prepared and registered",
             run_id=run_id,
         )
         if run_id and instance_id is not None:

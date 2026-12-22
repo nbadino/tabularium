@@ -34,7 +34,7 @@ try:
     import tkinter as tk
     from tkinter import filedialog
 except Exception as exc:  # tkinter absent (build without Tk): no GUI available
-    _fail("tkinter non disponibile: " + str(exc))
+    _fail("tkinter not available: " + str(exc))
 
 start = sys.argv[1] if len(sys.argv) > 1 else ""
 try:
@@ -98,10 +98,10 @@ def pick_folder(start: str | None = None) -> str | None:
             env=env,
         )
     except FileNotFoundError as exc:
-        raise PickerUnavailable("interprete Python non trovato") from exc
+        raise PickerUnavailable("Python interpreter not found") from exc
     except subprocess.TimeoutExpired as exc:
-        raise PickerUnavailable("la finestra di scelta è rimasta aperta troppo a lungo") from exc
+        raise PickerUnavailable("the chooser window stayed open for too long") from exc
     if proc.returncode != 0:
-        detail = (proc.stderr or "").strip() or "GUI non disponibile"
+        detail = (proc.stderr or "").strip() or "no GUI available"
         raise PickerUnavailable(detail)
     return (proc.stdout or "").strip() or None

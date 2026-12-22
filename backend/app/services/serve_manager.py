@@ -187,11 +187,11 @@ def _persisted_running() -> dict[str, Any] | None:
     pid = int(row["pid"] or 0)
     try:
         if pid <= 0:
-            raise OSError("PID server assente")
+            raise OSError("server PID missing")
         os.kill(pid, 0)
     except OSError:
         try:
-            jobstore.fail(row["id"], "processo server non più presente dopo il riavvio")
+            jobstore.fail(row["id"], "server process no longer present after the restart")
         except sqlite3.OperationalError:
             pass
         return None
@@ -293,7 +293,7 @@ def get_status() -> ServeStatus:
             )
         # Process that ended by itself (crash, OOM, etc.): it does not stay "listening".
         adapter_id = _ACTIVE_INFO.get("adapter_id")
-        error = _ACTIVE_INFO.get("last_error") or f"processo terminato con codice {code}"
+        error = _ACTIVE_INFO.get("last_error") or f"process ended with code {code}"
         _mark_job(_ACTIVE_INFO.get("job_id"), "failed", error, code)
         _ACTIVE_PROC = None
         _ACTIVE_INFO = {}
@@ -325,7 +325,7 @@ def start_async(adapter_id: str, port: int = 8888, owner_id: int | None = None) 
     global _STARTING_INFO
     get_adapter(adapter_id)
     if _needs_registry_weights(adapter_id) and not is_installed(adapter_id):
-        raise ValueError(f"'{adapter_id}' non è installato: scaricalo prima di servirlo")
+        raise ValueError(f"'{adapter_id}' is not installed: download it before serving it")
     with _STARTING_LOCK:
         if _STARTING_INFO:
             if _STARTING_INFO.get("phase") == "failed":
@@ -336,7 +336,7 @@ def start_async(adapter_id: str, port: int = 8888, owner_id: int | None = None) 
                     port=port, phase=_STARTING_INFO.get("phase", "preparing"),
                 )
             else:
-                raise RuntimeError("un altro server locale è già in fase di avvio")
+                raise RuntimeError("another local server is already starting")
         _STARTING_INFO = {
             "adapter_id": adapter_id,
             "port": port,
@@ -371,8 +371,8 @@ def start_async(adapter_id: str, port: int = 8888, owner_id: int | None = None) 
             # gives up).
             mark_draft_unusable(
                 adapter_id,
-                "l'avvio con DFlash è terminato prima di servire: il draft non "
-                "entra nel budget VRAM di questa macchina",
+                "the start with DFlash ended before serving: the draft does not fit this machine's "
+                "VRAM budget",
             )
             attempt_dflash = False
             with _STARTING_LOCK:
@@ -506,14 +506,14 @@ def _reclaim_port(port: int, settle: float = 10.0) -> str | None:
     holder = _port_holder(port)
     if holder is None:
         return (
-            f"la porta {port} risulta occupata ma non si riesce a identificare il "
-            "processo che la tiene: liberala e riprova."
+            f"port {port} is in use but the process holding it cannot be identified: free it and "
+            "try again."
         )
     if not _is_our_serving_process(holder):
         return (
-            f"la porta {port} è occupata dal processo {holder}, che non è un server "
-            "di inferenza avviato da Tabularium: non lo termino di iniziativa. "
-            "Chiudilo, oppure configura un'altra porta."
+            f"port {port} is in use by process {holder}, which is not an inference server started "
+            "by Tabularium: it is not stopped on our own initiative. Close it, or configure "
+            "another port."
         )
     # A leftover of ours: we close it, it is exactly the job of stop-before-start when the job
     # registry has lost track of it.
@@ -524,8 +524,8 @@ def _reclaim_port(port: int, settle: float = 10.0) -> str | None:
             return None
         time.sleep(0.5)
     return (
-        f"la porta {port} resta occupata dal processo {holder} anche dopo averlo "
-        "terminato: liberala e riprova."
+        f"port {port} is still in use by process {holder} even after stopping it: free it and try "
+        "again."
     )
 
 
@@ -624,7 +624,7 @@ def start(
         model_path = hardware.pick_mlx_repo(adapter.capabilities, saved=mlx_choice)
     else:
         if not is_installed(adapter_id):
-            raise ValueError(f"'{adapter_id}' non è installato: scaricalo prima di servirlo")
+            raise ValueError(f"'{adapter_id}' is not installed: download it before serving it")
         model_path = str(model_weights_path(adapter_id))
     env = os.environ.copy()
     _set_phase(adapter_id, "launching")
@@ -667,7 +667,7 @@ def start(
             argv = adapter.serve_command(model_path, port)
             if argv is None:
                 raise ValueError(
-                    f"adapter '{adapter_id}' non ha ancora un comando di serving implementato"
+                    f"adapter '{adapter_id}' has no serving command implemented yet"
                 )
             from . import serve_recipes
             saved_overrides = model_settings.get_settings(adapter_id)["overrides"]
@@ -719,18 +719,18 @@ def start(
             blocker = docker_gpu_blocker()
             if blocker == "docker_missing":
                 raise RuntimeError(
-                    f"'{adapter_id}' si serve solo dentro l'immagine Docker ufficiale "
-                    "(l'architettura non è nella wheel vLLM stabile), ma Docker non è "
-                    "installato su questa macchina."
+                    f"'{adapter_id}' is served only inside the official Docker image (its "
+                    "architecture is not in the stable vLLM wheel), but Docker is not installed on "
+                    "this machine."
                 )
             if blocker == "nvidia_container_toolkit_missing":
                 raise RuntimeError(
-                    f"'{adapter_id}' gira in un container con accesso alla GPU, ma "
-                    "NVIDIA Container Toolkit non è installato: `docker run --gpus all` "
-                    "fallisce con «could not select device driver». Installalo con "
-                    "`sudo apt install nvidia-container-toolkit && sudo nvidia-ctk runtime "
-                    "configure --runtime=docker && sudo systemctl restart docker`, "
-                    "oppure servi il modello su GPU remota (Cloud)."
+                    f"'{adapter_id}' runs in a container with GPU access, but NVIDIA Container "
+                    'Toolkit is not installed: `docker run --gpus all` fails with "could not '
+                    'select device driver". Install it with `sudo apt install '
+                    "nvidia-container-toolkit && sudo nvidia-ctk runtime configure "
+                    "--runtime=docker && sudo systemctl restart docker`, or serve the model on a "
+                    "remote GPU (Cloud)."
                 )
 
         image = adapter.capabilities.serve_image
@@ -804,7 +804,7 @@ def start(
         )
     except Exception as exc:  # noqa: BLE001
         _set_phase(adapter_id, "failed", str(exc))
-        raise RuntimeError(f"impossibile avviare il server: {exc}") from exc
+        raise RuntimeError(f"cannot start the server: {exc}") from exc
 
     # Short wait to catch an immediate failure (argv not executable, port busy): the user sees
     # it without having to query the state a second time.
@@ -812,7 +812,7 @@ def start(
     if proc.poll() is not None:
         _ACTIVE_PROC = None
         _ACTIVE_INFO = {}
-        error = f"avvio server fallito, codice di uscita {proc.returncode} — v. {log_file}"
+        error = f"server start failed, exit code {proc.returncode} — see {log_file}"
         _set_phase(adapter_id, "failed", error)
         raise RuntimeError(error)
 
@@ -842,7 +842,7 @@ def start(
             proc.terminate()
         except Exception:  # noqa: BLE001
             pass
-        raise RuntimeError("tabella jobs non disponibile: eseguire init_db()") from exc
+        raise RuntimeError("jobs table not available: run init_db()") from exc
     _ACTIVE_PROC = proc
     _ACTIVE_INFO = {
         "adapter_id": adapter_id,

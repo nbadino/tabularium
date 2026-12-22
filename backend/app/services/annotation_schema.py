@@ -63,27 +63,27 @@ def validate_page(annotation: PageAnnotation) -> list[str]:
     """Return semantic errors without imposing a model's format."""
     errors: list[str] = []
     if annotation.width <= 0 or annotation.height <= 0:
-        errors.append("dimensioni pagina non valide")
+        errors.append("invalid page size")
     for region in annotation.regions:
         if len(region.geometry) < 2:
-            errors.append(f"regione {region.id}: geometria insufficiente")
+            errors.append(f"region {region.id}: not enough geometry")
         for point in region.geometry:
             if len(point) < 2 or not all(isinstance(v, (int, float)) for v in point[:2]):
-                errors.append(f"regione {region.id}: coordinate non numeriche")
+                errors.append(f"region {region.id}: non-numeric coordinates")
     seen = set()
     for region in annotation.regions:
         if region.reading_order is not None and region.reading_order in seen:
-            errors.append(f"ordine di lettura duplicato: {region.reading_order}")
+            errors.append(f"duplicate reading order: {region.reading_order}")
         if region.reading_order is not None:
             seen.add(region.reading_order)
     for table in annotation.tables:
         if table.rows < 1 or table.columns < 1:
-            errors.append(f"tabella {table.region_id}: dimensioni non valide")
+            errors.append(f"table {table.region_id}: invalid size")
         for cell in table.cells:
             if cell.row < 0 or cell.column < 0 or cell.rowspan < 1 or cell.colspan < 1:
-                errors.append(f"tabella {table.region_id}: cella non valida")
+                errors.append(f"table {table.region_id}: invalid cell")
             if cell.row + cell.rowspan > table.rows or cell.column + cell.colspan > table.columns:
-                errors.append(f"tabella {table.region_id}: merge fuori griglia")
+                errors.append(f"table {table.region_id}: merge outside the grid")
     return errors
 
 

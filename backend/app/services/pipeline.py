@@ -52,7 +52,7 @@ _REGISTRY: dict[str, PluginDescriptor] = {}
 
 def register_plugin(descriptor: PluginDescriptor) -> PluginDescriptor:
     if not descriptor.plugin_id or not descriptor.kind:
-        raise ValueError("plugin_id e kind sono obbligatori")
+        raise ValueError("plugin_id and kind are required")
     _REGISTRY[descriptor.plugin_id] = descriptor
     return descriptor
 
@@ -62,11 +62,11 @@ def list_plugins() -> list[dict[str, str]]:
 
 
 for _descriptor in (
-    PluginDescriptor("builtin-scan", "scanner", "Archivio locale"),
-    PluginDescriptor("builtin-ocr", "prelabeler", "OCR opzionale"),
-    PluginDescriptor("builtin-export", "exporter", "Exporter dataset"),
+    PluginDescriptor("builtin-scan", "scanner", "Local archive"),
+    PluginDescriptor("builtin-ocr", "prelabeler", "Optional OCR"),
+    PluginDescriptor("builtin-export", "exporter", "Dataset exporter"),
     PluginDescriptor("builtin-training", "trainer", "ms-swift runner"),
-    PluginDescriptor("builtin-eval", "evaluator", "Metriche documentali"),
+    PluginDescriptor("builtin-eval", "evaluator", "Document metrics"),
     PluginDescriptor("builtin-vllm", "inference", "vLLM OpenAI-compatible"),
 ):
     register_plugin(_descriptor)

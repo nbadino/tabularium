@@ -110,9 +110,9 @@ def activate(profile_id: int, actor: dict | None = None) -> dict:
         now = _now()
         if not health.get("ok"):
             profilestore.mark_unhealthy(
-                profile_id, at=now, error=health.get("error", "health check fallito"), conn=conn
+                profile_id, at=now, error=health.get("error", "health check failed"), conn=conn
             )
-            raise HTTPException(status_code=409, detail={"message": "profilo non attivato: health check fallito", "health": health})
+            raise HTTPException(status_code=409, detail={"message": "profile not activated: health check failed", "health": health})
         profilestore.deactivate_all(at=now, conn=conn)
         profilestore.mark_healthy(profile_id, at=now, conn=conn)
         profilestore.activate_only(profile_id, conn)

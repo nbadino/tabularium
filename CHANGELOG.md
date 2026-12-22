@@ -59,6 +59,9 @@ Notable changes to Tabularium. The format follows
 - **Code comments, script messages and test names are in English**, like the documentation. The
   phases of a rented GPU's setup are read from the new English log; a log written by an earlier
   setup is still recognised.
+- **Server messages without a translation are in English** instead of Italian: errors from rented
+  GPUs, training, model servers and settings. Messages translated into Italian, English and
+  French still follow the interface language.
 - **The model tables in the README and `docs/models.md` are generated from the code**
   (`python scripts/surfaces.py --update-docs`); `--check` fails when they, or the surface matrix,
   are out of date.

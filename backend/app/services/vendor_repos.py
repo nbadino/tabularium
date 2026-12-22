@@ -69,10 +69,10 @@ def ensure_monkeyocrv2_repo() -> Path:
             subprocess.run(argv, check=True, capture_output=True, text=True, timeout=300)
     except subprocess.CalledProcessError as exc:
         raise RuntimeError(
-            f"clone automatico del repo MonkeyOCRv2 fallito: {exc.stderr.strip()}"
+            f"automatic clone of the MonkeyOCRv2 repo failed: {exc.stderr.strip()}"
         ) from exc
     except subprocess.TimeoutExpired as exc:
         raise RuntimeError(
-            "clone automatico del repo MonkeyOCRv2 troppo lento (timeout 5 minuti)"
+            "automatic clone of the MonkeyOCRv2 repo too slow (5-minute timeout)"
         ) from exc
     return target

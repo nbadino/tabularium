@@ -6,10 +6,11 @@ warnings, readiness errors, annotation queue reasons, evaluation actions and tra
 checks). A reader who chose nothing reads English (`DEFAULT`).
 
 The catalogs map a key to a template with `{name}` placeholders. The key is the logical
-code of the message. Many HTTP details are still written as Italian text in the code,
-and some messages are stored in the database and read later: `localize_detail`
-recognises a text written from the Italian (`SOURCE`) or the English catalog and emits
-it in the requested language.
+code of the message. The HTTP details that have a catalog entry are written as Italian
+text in the code, and some messages are stored in the database and read later:
+`localize_detail` recognises a text written from the Italian (`SOURCE`) or the English
+catalog and emits it in the requested language. A message without an entry is written
+in English and shown as is.
 """
 from __future__ import annotations
 
@@ -20,7 +21,7 @@ SUPPORTED = ("it", "en", "fr")
 # What a reader who chose no language gets: the interface without a stored choice, a
 # client without Accept-Language (curl, a script), a background job without a request.
 DEFAULT = "en"
-# The language the details written in the code are in: the reverse adapter's source.
+# The language the catalogued details are written in: the reverse adapter's source.
 SOURCE = "it"
 
 _IT: dict[str, str] = {

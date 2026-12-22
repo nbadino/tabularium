@@ -53,7 +53,7 @@ def get_cloud_tunnel(_admin: dict = Depends(_admin)) -> dict:
 
 @router.post("/api/system/cloud/tunnel/start")
 def start_cloud_tunnel(payload: dict, _admin: dict = Depends(_admin)) -> dict:
-    """Avvia un tunnel SSH in background."""
+    """Start an SSH tunnel in the background."""
     from ..services import cloud_manager
 
     host = payload.get("host", "").strip()
@@ -232,10 +232,10 @@ def rent_training(payload: dict, _admin: dict = Depends(_admin)) -> dict:
             raise HTTPException(
                 status_code=400,
                 detail=(
-                    "Il noleggio automatico prepara solo l'ambiente MonkeyOCRv2/ms-swift: "
-                    f"per {recipe.display_name} serve un ambiente {recipe.toolchain} con i pin "
-                    "della ricetta. Noleggia l'istanza e configura host, repository e Python "
-                    "nei campi SSH (la guida della ricetta elenca i pin)."
+                    "Automatic rental prepares only the MonkeyOCRv2/ms-swift environment: "
+                    f"{recipe.display_name} needs a {recipe.toolchain} environment with the "
+                    "recipe's pins. Rent the instance and set host, repository and Python in the "
+                    "SSH fields (the recipe's guide lists the pins)."
                 ),
             )
     try:
@@ -538,7 +538,7 @@ def read_provision_log(payload: dict, _admin: dict = Depends(_admin)) -> dict:
 # --- Gestione Pod RunPod da UI -------------------------------------------------
 @router.post("/api/system/cloud/runpod/pods")
 def get_runpod_pods(payload: dict, _admin: dict = Depends(_admin)) -> dict:
-    """Recupera i Pod dell'account RunPod."""
+    """Fetch the RunPod account's Pods."""
     from ..services import cloud_manager
 
     api_key = _credential(payload, "api_key", "credential_ref")
@@ -661,7 +661,7 @@ def publish_modal_checkpoint(payload: dict, _admin: dict = Depends(_admin)) -> d
 
 @router.post("/api/system/cloud/modal/stop")
 def stop_modal_app(payload: dict, _admin: dict = Depends(_admin)) -> dict:
-    """Ferma l'app Modal selezionata e termina i suoi container."""
+    """Stop the selected Modal app and end its containers."""
     from ..services import modal_manager
 
     template_id = payload.get("template") or None

@@ -49,7 +49,7 @@ def candidate_preview_path(page_id: int) -> Path:
 
 
 def deskew_path(page_id: int) -> Path:
-    """Master trasformato lossless usato da canvas, OCR, crop ed export."""
+    """Lossless transformed master used by canvas, OCR, crops and export."""
     return thumb_dir() / f"p{page_id}_transform.png"
 
 
@@ -251,7 +251,7 @@ def maybe_auto_deskew(
 
 
 def ensure_transform_preview(page: sqlite3.Row, kind: str) -> Path:
-    """Anteprima JPEG derivata; i master originali/trasformati restano lossless."""
+    """Derived JPEG preview; the original/transformed masters stay lossless."""
     if kind == "original":
         expected = original_preview_path(page["id"])
         image = load_original_source_image(page)

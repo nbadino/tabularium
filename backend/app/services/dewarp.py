@@ -27,7 +27,7 @@ def describe_levels() -> list[dict]:
     """`medium` and `high` are the same engine: the official preprocessor has no quality
     variants, so the two levels remain only for compatibility of the alignment API."""
     return [
-        {"id": "basic", "label": "deskew.levelBasic", "desc": "Solo rotazione (il più sicuro)"},
+        {"id": "basic", "label": "deskew.levelBasic", "desc": "Rotation only (the safest)"},
         {"id": "medium", "label": "deskew.levelMedium", "desc": "Preprocessore ufficiale MonkeyOCRv2"},
         {"id": "high", "label": "deskew.levelHigh", "desc": "Preprocessore ufficiale MonkeyOCRv2"},
     ]
@@ -39,7 +39,7 @@ _transform_lock = threading.RLock()
 
 
 def last_engine() -> str:
-    """Motore usato dall'ultima richiesta (utile per feedback diagnostico)."""
+    """Engine used by the last request (useful as diagnostic feedback)."""
     return _last_engine
 
 

@@ -31,10 +31,10 @@ _warned: set[str] = set()
 
 def _fernet() -> Fernet:
     if Fernet is None:
-        raise RuntimeError("dipendenza cryptography non installata: eseguire pip install -r requirements.txt")
+        raise RuntimeError("the cryptography dependency is not installed: run pip install -r requirements.txt")
     raw = os.environ.get("TABULARIUM_VAULT_KEY", "").strip()
     if not raw:
-        raise RuntimeError("TABULARIUM_VAULT_KEY non configurata")
+        raise RuntimeError("TABULARIUM_VAULT_KEY not configured")
     try:
         key = raw.encode("ascii")
         return Fernet(key)
@@ -46,14 +46,14 @@ def _fernet() -> Fernet:
 def _validate_name(name: str) -> str:
     value = name.strip()
     if not _NAME.fullmatch(value):
-        raise ValueError("nome secret non valido")
+        raise ValueError("invalid secret name")
     return value
 
 
 def put(name: str, value: str) -> str:
     name = _validate_name(name)
     if not value:
-        raise ValueError("secret vuoto")
+        raise ValueError("empty secret")
     ciphertext = _fernet().encrypt(value.encode("utf-8")).decode("ascii")
     with connect() as conn:
         conn.execute(
@@ -68,7 +68,7 @@ def put(name: str, value: str) -> str:
 def encrypt(value: str) -> str:
     """Ciphertext for a secret kept outside the `secrets` table (a user's model key)."""
     if not value:
-        raise ValueError("secret vuoto")
+        raise ValueError("empty secret")
     return _fernet().encrypt(value.encode("utf-8")).decode("ascii")
 
 
@@ -97,8 +97,8 @@ def get(ref: str | None) -> str:
         if name not in _warned:
             _warned.add(name)
             _log.warning(
-                "vault: il secret %r esiste ma non si decifra con la "
-                "TABULARIUM_VAULT_KEY attuale", name,
+                "vault: the secret %r exists but cannot be decrypted with the current "
+                "TABULARIUM_VAULT_KEY", name,
             )
         return ""
 
@@ -149,13 +149,12 @@ def key_problem() -> str | None:
     listed = ", ".join(names)
     if not os.environ.get("TABULARIUM_VAULT_KEY", "").strip():
         return (
-            f"{len(names)} credential salvati ({listed}) ma TABULARIUM_VAULT_KEY "
-            "non è configurata: copia nel .env la chiave dell'installazione che "
-            "li ha salvati, oppure reinseriscili dalle Impostazioni."
+            f"{len(names)} saved credentials ({listed}) but TABULARIUM_VAULT_KEY is not "
+            "configured: copy into .env the key of the installation that saved them, or enter them "
+            "again in Settings."
         )
     return (
-        f"{len(names)} credential salvati ({listed}) non si decifrano con la "
-        "TABULARIUM_VAULT_KEY attuale: il .env non corrisponde a questo database. "
-        "Ripristina la chiave originale, oppure reinserisci i credential dalle "
-        "Impostazioni (sovrascrivono quelli illeggibili)."
+        f"{len(names)} saved credentials ({listed}) cannot be decrypted with the current "
+        "TABULARIUM_VAULT_KEY: the .env does not match this database. Restore the original key, or "
+        "enter the credentials again in Settings (they overwrite the unreadable ones)."
     )

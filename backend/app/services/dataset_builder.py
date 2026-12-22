@@ -91,9 +91,9 @@ def _clamp(value: float, lo: float, hi: float) -> int:
 def _normalize_bbox(points: list, page_w: int, page_h: int) -> list[int]:
     """bbox [x1,y1,x2,y2] in page pixels → 0..1000 scale."""
     if page_w <= 0 or page_h <= 0:
-        raise ValueError(f"dimensioni pagina non valide: {page_w}x{page_h}")
+        raise ValueError(f"invalid page size: {page_w}x{page_h}")
     if len(points) < 2:
-        raise ValueError("bbox senza punti sufficienti")
+        raise ValueError("bbox without enough points")
     xs = [float(p[0]) for p in points]
     ys = [float(p[1]) for p in points]
     bbox = [
@@ -103,7 +103,7 @@ def _normalize_bbox(points: list, page_w: int, page_h: int) -> list[int]:
         _clamp(max(ys) / page_h * 1000, 0, 1000),
     ]
     if bbox[0] >= bbox[2] or bbox[1] >= bbox[3]:
-        raise ValueError(f"bbox degenerata dopo normalizzazione: {bbox}")
+        raise ValueError(f"degenerate bbox after normalisation: {bbox}")
     return bbox
 
 
@@ -248,7 +248,7 @@ def _write_table_band_crop(
         top = max(0, min(table_image.height, round(hlines[start] * table_image.height)))
         bottom = max(0, min(table_image.height, round(hlines[end] * table_image.height)))
         if bottom <= top:
-            raise ValueError(f"banda vuota {start}:{end}")
+            raise ValueError(f"empty band {start}:{end}")
         band = table_image.crop((0, top, table_image.width, bottom)).convert("RGB")
         source = Path(page["abs_path"])
         try:
@@ -455,7 +455,7 @@ def build_datasets(
     pilot_ids = pilot_page_ids(project_id) if pilot_only else set()
     if pilot_only:
         if not pilot_ids:
-            raise ValueError("nessun campione pilot salvato nel protocollo")
+            raise ValueError("no pilot sample saved in the protocol")
         page_data = {pid: data for pid, data in page_data.items() if pid in pilot_ids}
     protected_gold = gold_page_ids(project_id)
     page_data = {pid: data for pid, data in page_data.items() if pid not in protected_gold}

@@ -361,7 +361,7 @@ def get_inference_settings() -> dict:
             "available": False,
             "latency_ms": None,
             "models_available": [],
-            "error": "Inferenza GPU / Cloud disattivata manualmente",
+            "error": "GPU / Cloud inference turned off manually",
         }
 
     client = inference.VllmClient(

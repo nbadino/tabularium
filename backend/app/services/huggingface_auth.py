@@ -70,8 +70,8 @@ def start() -> dict[str, Any]:
         verification_uri_complete=TOKEN_PAGE,
         user_code=None,
         error=(
-            "Hugging Face non espone un login a codice: crea un token di lettura "
-            "e incollalo qui, oppure impostalo in HF_TOKEN."
+            "Hugging Face has no code login: create a read token and paste it here, or set it in "
+            "HF_TOKEN."
         ),
     )
     return status()
@@ -81,7 +81,7 @@ def connect(token: str) -> dict[str, Any]:
     """Record the user token in ``huggingface_hub``'s cache."""
     token = str(token or "").strip()
     if not token:
-        raise ValueError("token Hugging Face vuoto")
+        raise ValueError("empty Hugging Face token")
     try:
         # add_to_git_credential=False: the token is for the Hub APIs, not for git.
         login(token=token, add_to_git_credential=False)

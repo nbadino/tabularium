@@ -327,7 +327,7 @@ def test_qwen_native_page_reports_html_without_layout_coordinates():
         "<html><body><p>```html</p><table><tr><td>Ship</td></tr></table></body></html>"
     )
 
-    with pytest.raises(RuntimeError, match="senza coordinate di layout"):
+    with pytest.raises(RuntimeError, match="without layout coordinates"):
         client.qwen_native_page(Image.new("RGB", (400, 200), "white"))
 
 

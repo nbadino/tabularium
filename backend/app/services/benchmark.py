@@ -73,7 +73,7 @@ def _target_client(target: dict):
     try:
         adapter = model_adapters.get_adapter(target["adapter_id"])
     except ValueError as exc:
-        raise ValueError(f"adapter sconosciuto: {target['adapter_id']}") from exc
+        raise ValueError(f"unknown adapter: {target['adapter_id']}") from exc
     api_key = target.get("api_key")
     # A closed model through the OpenCode gateway has no key in the vault: the subscription
     # keeps it on the machine, as for the active profile.
@@ -239,7 +239,7 @@ def _selected_pages(project_id: int, page_ids: list[int] | None, limit: int, lan
         wanted = [pid for pid in page_ids if pid in selectable]
         missing = [pid for pid in page_ids if pid not in selectable]
         if missing:
-            raise ValueError(f"pagine non pronte per il benchmark: {', '.join(map(str, missing))}")
+            raise ValueError(f"pages not ready for the benchmark: {', '.join(map(str, missing))}")
         chosen = wanted
     else:
         chosen = sorted(selectable)[:limit]
@@ -281,7 +281,7 @@ def _evaluate_target(
             # local server is orphaned and `benchmark_status` switches it off.
             _write_state(project_id, serve_pid=local["proc"].pid)
             if not _wait_ready(local["port"]):
-                warnings.append(f"server locale '{target['adapter_id']}' non pronto")
+                warnings.append(f"local server '{target['adapter_id']}' not ready")
             target["url"] = local["url"]
             target["model"] = local["repo"]
             target["provider"] = "local"
@@ -433,15 +433,13 @@ def _render_html(report: dict) -> str:
             "</tr>"
         )
     return (
-        "<!doctype html><meta charset='utf-8'><title>Benchmark</title>"
-        "<style>body{font:13px system-ui;margin:24px}table{border-collapse:collapse}"
-        "td,th{border:1px solid #ccc;padding:4px 8px;text-align:left}</style>"
-        f"<h1>Benchmark modelli — progetto {report['project_id']}</h1>"
-        f"<p>Gold: {report['gold_pages']} pagine approvate · scope {report['scope']} · "
-        f"testo {'incluso' if report['config']['with_text'] else 'escluso'}</p>"
-        "<table><tr><th>#</th><th>Adapter</th><th>Modello</th><th>F1@0.75</th>"
-        "<th>F1@0.5</th><th>Ordine (↓)</th><th>Tabelle ok</th><th>TEDS</th><th>CER testo</th>"
-        "<th>Secondi</th></tr>" + "".join(rows) + "</table>"
+        "<!doctype html><meta charset='utf-8'><title>Benchmark</title><style>body{font:13px "
+        "system-ui;margin:24px}table{border-collapse:collapse}td,th{border:1px solid "
+        "#ccc;padding:4px 8px;text-align:left}</style><h1>Model benchmark — project "
+        f"{report['project_id']}</h1><p>Gold: {report['gold_pages']} approved pages · scope "
+        f"{report['scope']} · text "
+        f"{'included' if report['config']['with_text'] else 'excluded'}</p><table><tr><th>#</th><th>Adapter</th><th>Model</th><th>F1@0.75</th><th>F1@0.5</th><th>Order "
+        "(↓)</th><th>Tables ok</th><th>TEDS</th><th>Text CER</th><th>Seconds</th></tr>" + "".join(rows) + "</table>"
     )
 
 
@@ -465,7 +463,7 @@ def run_benchmark(
     `on_progress(index, total, adapter_id)` is called before every model.
     """
     if not targets:
-        raise ValueError("serve almeno un modello da confrontare")
+        raise ValueError("at least one model to compare is needed")
     page_data, revisions = _selected_pages(project_id, page_ids, limit, lang)
 
     table_hint = evmod._project_table_hint(project_id)  # noqa: SLF001
@@ -491,7 +489,7 @@ def run_benchmark(
     )
     for entry in entries:
         if entry.get("adapter_id") in _PRICES:
-            entry["cost_note"] = "prezzo per 1M token: input {:.2f} / output {:.2f}".format(*_PRICES[entry["adapter_id"]])
+            entry["cost_note"] = "price per 1M tokens: input {:.2f} / output {:.2f}".format(*_PRICES[entry["adapter_id"]])
 
     report = {
         "project_id": project_id,
@@ -577,7 +575,7 @@ def benchmark_status(project_id: int) -> dict:
     if state.get("state") == "running" and project_id not in _ACTIVE:
         _kill_orphan_server(state.get("serve_pid"))
         state["state"] = "error"
-        state["error"] = "benchmark interrotto (backend riavviato)"
+        state["error"] = "benchmark interrupted (backend restarted)"
         state["serve_pid"] = None
     return state
 
@@ -596,7 +594,7 @@ def reconcile_benchmarks() -> None:
         if state.get("state") != "running":
             continue
         _kill_orphan_server(state.get("serve_pid"))
-        state.update(state="error", error="benchmark interrotto (backend riavviato)", serve_pid=None)
+        state.update(state="error", error="benchmark interrupted (backend restarted)", serve_pid=None)
         try:
             state_path.write_text(json.dumps(state, ensure_ascii=False), encoding="utf-8")
         except OSError:
@@ -616,7 +614,7 @@ def start_benchmark(
 ) -> dict:
     """Start the benchmark in the background. Idempotent: if it is already running, it says so."""
     if not targets:
-        raise ValueError("serve almeno un modello da confrontare")
+        raise ValueError("at least one model to compare is needed")
     with _LOCK:
         if project_id in _ACTIVE:
             return {"started": False, "already_running": True, **benchmark_status(project_id)}

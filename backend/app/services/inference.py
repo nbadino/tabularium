@@ -371,13 +371,13 @@ class VllmClient:
     def _llamaindex_configuration(self) -> tuple[dict, int]:
         """Fetch this model's workflow and hand it to the protocol mapping."""
         if self.adapter.adapter_id != "llamaindex-ocria-1":
-            raise RuntimeError("il client LlamaIndex richiede l'adapter OCRia-1")
+            raise RuntimeError("the LlamaIndex client requires the OCRia-1 adapter")
         try:
             from . import model_settings
 
             workflow = model_settings.get_settings(self.adapter.adapter_id)["effective"]["workflow"]
         except (ImportError, KeyError, TypeError, ValueError) as exc:
-            raise RuntimeError("impostazioni OCRia-1 non disponibili") from exc
+            raise RuntimeError("OCRia-1 settings not available") from exc
         return protocol.llamaindex_configuration(workflow)
 
 
@@ -395,9 +395,9 @@ class VllmClient:
         a LlamaParse job is polled, not streamed, so there is no output to relay.
         """
         if self.adapter.adapter_id != "llamaindex-ocria-1":
-            raise RuntimeError("il parser nativo LlamaIndex richiede l'adapter OCRia-1")
+            raise RuntimeError("the native LlamaIndex parser requires the OCRia-1 adapter")
         if not self.api_key:
-            raise RuntimeError("API key LlamaIndex mancante: inseriscila in Modelli → OCRia-1")
+            raise RuntimeError("LlamaIndex API key missing: enter it in Models → OCRia-1")
         base = self._llamaindex_base()
         configuration, total_timeout = self._llamaindex_configuration()
         headers = self._llamaindex_headers()
@@ -417,27 +417,27 @@ class VllmClient:
         try:
             upload = send_upload(base)
         except requests.RequestException as exc:
-            raise RuntimeError(f"LlamaCloud non raggiungibile durante l'upload: {exc}") from exc
+            raise RuntimeError(f"LlamaCloud not reachable during the upload: {exc}") from exc
         base, upload = self._llamaindex_other_region(base, upload, send_upload)
         if upload.status_code in (401, 403):
             raise RuntimeError(
-                "API key LlamaIndex rifiutata durante l'upload (HTTP 401/403): controlla che la "
-                f"chiave sia della regione dell'endpoint {base} "
-                f"(US {LLAMAINDEX_BASE_URL}, EU {LLAMAINDEX_EU_BASE_URL})"
+                "LlamaIndex API key refused during the upload (HTTP 401/403): check that the key "
+                f"belongs to the region of the endpoint {base} (US {LLAMAINDEX_BASE_URL}, EU "
+                f"{LLAMAINDEX_EU_BASE_URL})"
             )
         if upload.status_code >= 400:
-            raise RuntimeError(f"upload LlamaCloud fallito (HTTP {upload.status_code}): {upload.text[:300]}")
+            raise RuntimeError(f"LlamaCloud upload failed (HTTP {upload.status_code}): {upload.text[:300]}")
         try:
             uploaded = upload.json()
         except ValueError as exc:
-            raise RuntimeError("LlamaCloud ha restituito un upload non JSON") from exc
+            raise RuntimeError("LlamaCloud returned a non-JSON upload") from exc
         file_node = uploaded.get("file") if isinstance(uploaded, dict) else None
         file_id = (
             uploaded.get("id") or uploaded.get("file_id")
             if isinstance(uploaded, dict) else None
         ) or (file_node.get("id") if isinstance(file_node, dict) else None)
         if not file_id:
-            raise RuntimeError("LlamaCloud non ha restituito l'id del file caricato")
+            raise RuntimeError("LlamaCloud did not return the id of the uploaded file")
 
         try:
             start = requests.post(
@@ -447,22 +447,22 @@ class VllmClient:
                 timeout=(10, max(30, min(self.timeout, 300))),
             )
         except requests.RequestException as exc:
-            raise RuntimeError(f"LlamaCloud non raggiungibile durante l'avvio del job: {exc}") from exc
+            raise RuntimeError(f"LlamaCloud not reachable while starting the job: {exc}") from exc
         if start.status_code in (401, 403):
-            raise RuntimeError("API key LlamaIndex rifiutata all'avvio del job (HTTP 401/403)")
+            raise RuntimeError("LlamaIndex API key refused when starting the job (HTTP 401/403)")
         if start.status_code >= 400:
-            raise RuntimeError(f"avvio parse LlamaCloud fallito (HTTP {start.status_code}): {start.text[:500]}")
+            raise RuntimeError(f"starting the LlamaCloud parse failed (HTTP {start.status_code}): {start.text[:500]}")
         try:
             started_job = start.json()
         except ValueError as exc:
-            raise RuntimeError("LlamaCloud ha restituito un avvio job non JSON") from exc
+            raise RuntimeError("LlamaCloud returned a non-JSON job start") from exc
         job_node = started_job.get("job") if isinstance(started_job, dict) else None
         job_id = (
             started_job.get("id") or started_job.get("job_id")
             if isinstance(started_job, dict) else None
         ) or (job_node.get("id") if isinstance(job_node, dict) else None)
         if not job_id:
-            raise RuntimeError("LlamaCloud non ha restituito l'id del job di parsing")
+            raise RuntimeError("LlamaCloud did not return the id of the parsing job")
 
         deadline = time.monotonic() + total_timeout
         delay = 1.5
@@ -471,7 +471,7 @@ class VllmClient:
                 raise RuntimeError("parsing LlamaIndex annullato")
             remaining = deadline - time.monotonic()
             if remaining <= 0:
-                raise RuntimeError(f"job LlamaIndex {job_id} oltre il limite di {total_timeout}s")
+                raise RuntimeError(f"LlamaIndex job {job_id} over the limit of {total_timeout}s")
             try:
                 response = requests.get(
                     f"{base}/api/v2/parse/{job_id}",
@@ -480,15 +480,15 @@ class VllmClient:
                     timeout=(10, max(15, min(self.timeout, 120))),
                 )
             except requests.RequestException as exc:
-                raise RuntimeError(f"polling LlamaCloud interrotto: {exc}") from exc
+                raise RuntimeError(f"LlamaCloud polling interrupted: {exc}") from exc
             if response.status_code in (401, 403):
-                raise RuntimeError("API key LlamaIndex rifiutata durante il polling (HTTP 401/403)")
+                raise RuntimeError("LlamaIndex API key refused during polling (HTTP 401/403)")
             if response.status_code >= 400:
-                raise RuntimeError(f"polling LlamaCloud fallito (HTTP {response.status_code}): {response.text[:300]}")
+                raise RuntimeError(f"LlamaCloud polling failed (HTTP {response.status_code}): {response.text[:300]}")
             try:
                 payload = response.json()
             except ValueError as exc:
-                raise RuntimeError("LlamaCloud ha restituito un polling non JSON") from exc
+                raise RuntimeError("LlamaCloud returned a non-JSON polling response") from exc
             current = payload.get("job") if isinstance(payload, dict) and isinstance(payload.get("job"), dict) else payload
             status = str(current.get("status") or current.get("state") or "").lower()
             if status in {"completed", "success", "succeeded", "done"}:
@@ -516,7 +516,7 @@ class VllmClient:
                     or current.get("failure_reason")
                     or status
                 )
-                raise RuntimeError(f"job LlamaIndex {job_id} terminato con stato {status}: {reason}")
+                raise RuntimeError(f"LlamaIndex job {job_id} ended with state {status}: {reason}")
             time.sleep(min(delay, max(0.2, deadline - time.monotonic())))
             delay = min(5.0, delay * 1.35)
 
@@ -529,11 +529,11 @@ class VllmClient:
     ) -> list[dict]:
         """Run the official TeleOCR page pipeline on its cloud-side gateway."""
         if self.adapter.adapter_id != "teleocr":
-            raise RuntimeError("il runner nativo TeleOCR richiede l'adapter TeleOCR")
+            raise RuntimeError("the native TeleOCR runner requires the TeleOCR adapter")
         if not self.native_url:
             raise RuntimeError(
-                "runner TeleOCR ufficiale non raggiungibile: collega il tunnel Vast "
-                "dell'istanza preparata con la ricetta TeleOCR"
+                "official TeleOCR runner not reachable: connect the Vast tunnel of the instance "
+                "prepared with the TeleOCR recipe"
             )
         # TeleOCR is the only pipeline that also takes the layout mode as a header:
         # Detection or Segmentation, a choice the user makes in Settings.
@@ -607,9 +607,9 @@ class VllmClient:
             response.raise_for_status()
             return response.json()
         except requests.RequestException as exc:
-            raise RuntimeError(f"pipeline ufficiale {vendor} non disponibile: {exc}") from exc
+            raise RuntimeError(f"official {vendor} pipeline not available: {exc}") from exc
         except ValueError as exc:
-            raise RuntimeError(f"risposta non JSON dal pipeline ufficiale {vendor}") from exc
+            raise RuntimeError(f"non-JSON response from the official {vendor} pipeline") from exc
 
 
 
@@ -627,7 +627,7 @@ class VllmClient:
     ) -> list[dict]:
         """Run QwenVL's documented full-page ``qwenvl html`` parser."""
         if self.adapter.adapter_id != "qwen3-vl-8b":
-            raise RuntimeError("il parser documenti QwenVL richiede l'adapter Qwen3-VL")
+            raise RuntimeError("the QwenVL document parser requires the Qwen3-VL adapter")
         raw = self._chat(
             image,
             "qwenvl html",
@@ -640,8 +640,8 @@ class VllmClient:
         items = self.adapter.parse_native_result(raw)
         if not items:
             raise RuntimeError(
-                "QwenVL HTML non contiene blocchi con data-bbox valido; "
-                "il modello ha restituito contenuto senza coordinate di layout"
+                "the QwenVL HTML contains no blocks with a valid data-bbox; the model returned "
+                "content without layout coordinates"
             )
         return items
 
@@ -654,11 +654,11 @@ class VllmClient:
     ) -> list[dict]:
         """Run the vendor's self-hosted GLM-OCR layout+region OCR pipeline."""
         if self.adapter.adapter_id != "glm-ocr":
-            raise RuntimeError("il runner nativo GLM-OCR richiede l'adapter GLM-OCR")
+            raise RuntimeError("the native GLM-OCR runner requires the GLM-OCR adapter")
         if not self.native_url:
             raise RuntimeError(
-                "pipeline ufficiale GLM-OCR non raggiungibile: collega il tunnel Vast "
-                "dell'istanza preparata con la ricetta GLM-OCR"
+                "official GLM-OCR pipeline not reachable: connect the Vast tunnel of the instance "
+                "prepared with the GLM-OCR recipe"
             )
         buffer = io.BytesIO()
         image.convert("RGB").save(buffer, format="PNG")
@@ -686,9 +686,9 @@ class VllmClient:
             response.raise_for_status()
             payload = response.json()
         except requests.RequestException as exc:
-            raise RuntimeError(f"pipeline ufficiale GLM-OCR non disponibile: {exc}") from exc
+            raise RuntimeError(f"official GLM-OCR pipeline not available: {exc}") from exc
         except ValueError as exc:
-            raise RuntimeError("risposta non JSON dal pipeline ufficiale GLM-OCR") from exc
+            raise RuntimeError("non-JSON response from the official GLM-OCR pipeline") from exc
         return self.adapter.parse_native_result(payload.get("json_result"))
 
     def mineru_native_page(
@@ -700,11 +700,11 @@ class VllmClient:
     ) -> list[dict]:
         """Run OpenDataLab's MinerUClient pipeline through the cloud gateway."""
         if self.adapter.adapter_id != "mineru2.5":
-            raise RuntimeError("il runner nativo MinerU richiede l'adapter MinerU2.5")
+            raise RuntimeError("the native MinerU runner requires the MinerU2.5 adapter")
         if not self.native_url:
             raise RuntimeError(
-                "pipeline ufficiale MinerU non raggiungibile: avvia il runner nativo "
-                "della destinazione selezionata (Vast.ai o MLX locale)"
+                "official MinerU pipeline not reachable: start the native runner of the selected "
+                "destination (Vast.ai or local MLX)"
             )
         buffer = io.BytesIO()
         image.convert("RGB").save(buffer, format="PNG")
@@ -728,9 +728,9 @@ class VllmClient:
             response.raise_for_status()
             payload = response.json()
         except requests.RequestException as exc:
-            raise RuntimeError(f"pipeline ufficiale MinerU non disponibile: {exc}") from exc
+            raise RuntimeError(f"official MinerU pipeline not available: {exc}") from exc
         except ValueError as exc:
-            raise RuntimeError("risposta non JSON dal pipeline ufficiale MinerU") from exc
+            raise RuntimeError("non-JSON response from the official MinerU pipeline") from exc
         return self.adapter.parse_native_result(payload.get("blocks"))
 
     def indra_native_page(
@@ -747,11 +747,11 @@ class VllmClient:
         sampling or prompt, so nothing but the page and the key travels.
         """
         if getattr(self.adapter, "native_runner", None) != "indra":
-            raise RuntimeError("il runner nativo Indra OCR richiede un adapter servito dal gateway Indra")
+            raise RuntimeError("the native Indra OCR runner requires an adapter served by the Indra gateway")
         if not self.native_url:
             raise RuntimeError(
-                "gateway Indra OCR non raggiungibile: avvialo in locale, su Vast.ai o "
-                "indica l'URL del server che lo esegue"
+                "Indra OCR gateway not reachable: start it locally, on Vast.ai, or give the URL of "
+                "the server that runs it"
             )
         headers = self._headers()
         headers.pop("Content-Type", None)
@@ -782,7 +782,7 @@ class VllmClient:
         up to eight run at once. Skipped regions (images, charts) stay as empty blocks.
         """
         if self.adapter.adapter_id != "xiaomi-ocr-0":
-            raise RuntimeError("il runner nativo Xiaomi-OCR-0 richiede l'adapter Xiaomi-OCR-0")
+            raise RuntimeError("the native Xiaomi-OCR-0 runner requires the Xiaomi-OCR-0 adapter")
         from concurrent.futures import ThreadPoolExecutor
 
         from ..models.xiaomi_ocr import XIAOMI_LABELS, XIAOMI_LAYOUT_TASKS
@@ -850,7 +850,7 @@ class VllmClient:
         method in the 0-1000 convention the rest of the pipeline speaks.
         """
         if self.adapter.adapter_id != "paddleocr-vl":
-            raise RuntimeError("il runner nativo PaddleOCR-VL richiede l'adapter PaddleOCR-VL")
+            raise RuntimeError("the native PaddleOCR-VL runner requires the PaddleOCR-VL adapter")
         backend = "vllm-server"
         if self.provider == "local":
             from . import hardware
@@ -1003,7 +1003,7 @@ class VllmClient:
                             elapsed = time.perf_counter() - started
                             if total_timeout is not None and elapsed > total_timeout:
                                 raise TimeoutError(
-                                    f"generazione oltre il limite di {total_timeout:.0f}s"
+                                    f"generation over the limit of {total_timeout:.0f}s"
                                 )
                             if not line or not line.startswith("data: "):
                                 continue
@@ -1162,9 +1162,9 @@ class VllmClient:
             response.raise_for_status()
             body = response.json()
         except requests.exceptions.RequestException as exc:
-            raise RuntimeError(f"gateway del modello non raggiungibile ({self.url}): {exc}") from exc
+            raise RuntimeError(f"model gateway not reachable ({self.url}): {exc}") from exc
         except ValueError as exc:
-            raise RuntimeError(f"risposta non JSON dal gateway ({self.url})") from exc
+            raise RuntimeError(f"non-JSON response from the gateway ({self.url})") from exc
         ended = time.perf_counter()
 
         text, finish_reason = protocol.google_response(body)
@@ -1303,7 +1303,7 @@ class VllmClient:
                             on_delta(delta)
         except (requests.exceptions.ConnectionError, requests.exceptions.Timeout) as exc:
             if not chunks:
-                raise UploadFailed(f"richiesta di {pages} pagine interrotta ({self.url}): {exc}") from exc
+                raise UploadFailed(f"request of {pages} pages interrupted ({self.url}): {exc}") from exc
             # The pages already streamed are kept by the caller; the rest is retried.
             finish_reason = "interrupted"
         return "".join(chunks), finish_reason, usage
@@ -1528,10 +1528,10 @@ class VllmClient:
             if len(retry_valid) >= len(first_valid) and retry_valid:
                 raw = retry_raw
             elif not first_valid:
-                raise RuntimeError("MonkeyOCRv2 ha prodotto un END2END invalido anche dopo il retry nativo")
+                raise RuntimeError("MonkeyOCRv2 produced an invalid END2END output even after the native retry")
         elif not first_valid and not native_grounded:
             name = getattr(self.adapter.capabilities, "display_name", self.adapter.adapter_id)
-            raise RuntimeError(f"{name} ha prodotto un output END2END non conforme al formato del modello")
+            raise RuntimeError(f"{name} produced an END2END output that does not follow the model's format")
         cleaned = []
         for item in self._parse_items(raw):
             bbox = item.get("bbox")
@@ -1859,8 +1859,8 @@ class VllmClient:
                     "latency_ms": latency_ms,
                     "is_cloud": self.is_cloud,
                     "error": (
-                        f"modello '{self.model}' non esposto dall'endpoint; "
-                        f"disponibili: {', '.join(models)}"
+                        f"model '{self.model}' not exposed by the endpoint; available: "
+                        f"{', '.join(models)}"
                     ),
                 }
             return {
@@ -1930,7 +1930,7 @@ class VllmClient:
             }
 
         if not self.api_key:
-            return result(False, "API key LlamaIndex mancante")
+            return result(False, "LlamaIndex API key missing")
         def send(host: str) -> requests.Response:
             return requests.get(
                 f"{host}/api/v2/parse/versions",
@@ -1941,16 +1941,16 @@ class VllmClient:
         try:
             response = send(base)
         except requests.RequestException as exc:
-            return result(False, f"LlamaCloud non raggiungibile: {exc}")
+            return result(False, f"LlamaCloud not reachable: {exc}")
         base, response = self._llamaindex_other_region(base, response, send)
         if response.status_code in (401, 403):
             return result(
                 False,
-                f"API key LlamaIndex rifiutata da {base} (HTTP 401/403): controlla che la chiave "
-                f"sia della sua regione (US {LLAMAINDEX_BASE_URL}, EU {LLAMAINDEX_EU_BASE_URL})",
+                f"LlamaIndex API key refused by {base} (HTTP 401/403): check that the key belongs "
+                f"to its region (US {LLAMAINDEX_BASE_URL}, EU {LLAMAINDEX_EU_BASE_URL})",
             )
         if response.status_code >= 400:
-            return result(False, f"endpoint versioni LlamaCloud non disponibile (HTTP {response.status_code})")
+            return result(False, f"LlamaCloud versions endpoint not available (HTTP {response.status_code})")
         try:
             versions = _llamaindex_versions(response.json())
         except ValueError:
@@ -1997,10 +1997,10 @@ class VllmClient:
         except requests.exceptions.RequestException as exc:
             return result(False, str(exc))
         if response.status_code in (401, 403):
-            return result(False, "chiave rifiutata dal gateway (HTTP 401)")
+            return result(False, "key refused by the gateway (HTTP 401)")
         if response.status_code == 200:
             return result(True, None)
-        return result(False, f"gateway non disponibile (HTTP {response.status_code})")
+        return result(False, f"gateway not available (HTTP {response.status_code})")
 
 
 def is_configured(rows: dict, profile, environ) -> bool:

@@ -106,7 +106,7 @@ def test_cell_dataset_refuses_unverified_prefill(tmp_path: Path):
     report = paddle_dataset.build(pid, approved_only=True)
     assert report["counts"]["rec"] == {"train": 0, "val": 0}
     assert report["cells"]["unverified_skipped"] == 6
-    assert any("nessuno l'ha verificato" in w for w in report["warnings"])
+    assert any("nobody verified it" in w for w in report["warnings"])
 
     # Without the filter the export serves to measure, and the cells are all there.
     loose = paddle_dataset.build(pid, approved_only=False)

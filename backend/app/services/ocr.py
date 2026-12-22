@@ -90,7 +90,7 @@ class OcrEngine:
         self._impl = PaddleOCR(**{k: v for k, v in preferred.items() if k in accepted})
 
     def detect(self, image: Image.Image) -> list[dict]:
-        """Ritorna [{bbox:[x1,y1,x2,y2] px, text, score}], liste vuote se pulite."""
+        """Return [{bbox:[x1,y1,x2,y2] px, text, score}], empty lists when clean."""
         self._ensure()
         import numpy as np
 

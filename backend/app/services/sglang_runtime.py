@@ -53,8 +53,8 @@ def ensure_ready(adapter_id: str) -> None:
     interpreter = shutil.which(f"python{version}")
     if uv is None and interpreter is None:
         raise RuntimeError(
-            f"'{adapter_id}' si serve con SGLang su Python {version}: installa `uv` "
-            f"(https://docs.astral.sh/uv/) oppure python{version}, poi riprova"
+            f"'{adapter_id}' is served with SGLang on Python {version}: install `uv` "
+            f"(https://docs.astral.sh/uv/) or python{version}, then try again"
         )
     target = _dir(adapter_id)
     target.mkdir(parents=True, exist_ok=True)
@@ -77,5 +77,5 @@ def ensure_ready(adapter_id: str) -> None:
             try:
                 subprocess.run(argv, check=True, stdout=log, stderr=subprocess.STDOUT)
             except (OSError, subprocess.CalledProcessError) as exc:
-                raise RuntimeError(f"installazione del runtime SGLang fallita: {exc}") from exc
+                raise RuntimeError(f"installing the SGLang runtime failed: {exc}") from exc
     _ready_marker(adapter_id).write_text(datetime.now(timezone.utc).isoformat(), encoding="utf-8")

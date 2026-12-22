@@ -27,7 +27,7 @@ def hash_password(password: str, salt: str | None = None) -> tuple[str, str]:
 
 
 def verify_password(password: str, salt_hex: str, hash_hex: str) -> bool:
-    """Verifica la password in tempo costante contro l'hash salvato."""
+    """Verify the password in constant time against the stored hash."""
     salt_bytes = bytes.fromhex(salt_hex)
     digest = hashlib.pbkdf2_hmac(
         "sha256", password.encode("utf-8"), salt_bytes, PBKDF2_ITERATIONS

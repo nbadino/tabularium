@@ -421,7 +421,7 @@ def test_download_is_rejected_before_start_when_disk_space_is_insufficient(monke
         lambda _path: SimpleNamespace(free=2 * 1024**3),
     )
 
-    with pytest.raises(ValueError, match="spazio disco insufficiente"):
+    with pytest.raises(ValueError, match="not enough disk space"):
         model_registry.start_download("glm-ocr")
 
     assert not (tmp_path / "models" / "glm-ocr").exists()
@@ -472,8 +472,8 @@ def test_a_draft_marked_unusable_is_not_downloaded_again():
     from app.services import model_registry
 
     try:
-        model_registry.mark_draft_unusable("monkeyocrv2-parsing", "niente VRAM")
-        assert model_registry.draft_unusable_reason("monkeyocrv2-parsing") == "niente VRAM"
+        model_registry.mark_draft_unusable("monkeyocrv2-parsing", "no VRAM")
+        assert model_registry.draft_unusable_reason("monkeyocrv2-parsing") == "no VRAM"
         assert model_registry.ensure_draft("monkeyocrv2-parsing") is None
     finally:
         model_registry._draft_unusable_marker("monkeyocrv2-parsing").unlink(missing_ok=True)
@@ -494,7 +494,7 @@ def test_declared_context_matches_the_serve_command_when_it_sets_one():
         checked += 1
         declared = cap["max_model_len"]
         served = int(argv[argv.index("--max-model-len") + 1])
-        assert declared == served, f"{cap['adapter_id']}: dichiarato {declared}, servito {served}"
+        assert declared == served, f"{cap['adapter_id']}: declared {declared}, served {served}"
     assert checked, "no adapter imposes --max-model-len: the test verifies nothing"
 
 
@@ -513,7 +513,7 @@ def test_the_vram_warning_agrees_with_the_offload_decision(monkeypatch):
 
     heavy = model_registry.vram_warning(get_adapter("deepseek-ocr"), int(6.32 * gib))
     assert heavy and "RAM" in heavy
-    assert "non parte" not in heavy  # with the offload it does start
+    assert "does not start" not in heavy  # with the offload it does start
     assert serve_manager.cpu_offload_gib(int(6.32 * gib)) > 0
 
     light = model_registry.vram_warning(get_adapter("monkeyocrv2-parsing"), int(1.92 * gib))

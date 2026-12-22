@@ -341,14 +341,14 @@ def block_table_put(
             continue
         if len(lines) != expected:
             raise HTTPException(
-                status_code=400, detail=f"{name}: attesi {expected} confini"
+                status_code=400, detail=f"{name}: expected {expected} boundaries"
             )
         if any(value < 0 or value > 1 for value in lines) or any(
             right <= left for left, right in zip(lines, lines[1:])
         ):
             raise HTTPException(
                 status_code=400,
-                detail=f"{name}: i confini devono essere crescenti e compresi tra 0 e 1",
+                detail=f"{name}: boundaries must be increasing and between 0 and 1",
             )
     if payload.row_columns or payload.row_columns_proven:
         if len(payload.row_columns) != payload.rows:

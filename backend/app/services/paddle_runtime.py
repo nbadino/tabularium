@@ -92,9 +92,9 @@ def cpu_unsupported_reason(
     if flags is None or "avx2" in flags:
         return None
     return (
-        "la CPU di questo server non supporta AVX2, richiesto da PaddlePaddle 3: il percorso "
-        "ufficiale di PaddleOCR (layout e parser) non può girare qui. Usa un modello che non "
-        "lo richiede, oppure Tabularium su una macchina con una CPU più recente"
+        "this server's CPU does not support AVX2, which PaddlePaddle 3 requires: PaddleOCR's "
+        "official path (layout and parser) cannot run here. Use a model that does not need it, or "
+        "Tabularium on a machine with a more recent CPU"
     )
 
 
@@ -142,8 +142,8 @@ def default_paddle_packages(
         # PaddleOCR-VL-NVIDIA-Blackwell guide: driver with CUDA 12.9+ and the cu129
         # wheel. cu126 does not run on SM 12.0, so installing it only fails later.
         raise RuntimeError(
-            f"GPU Blackwell con driver CUDA {driver_cuda}: PaddleOCR richiede un driver "
-            "NVIDIA con CUDA 12.9 o superiore. Aggiorna il driver e riprova."
+            f"Blackwell GPU with a CUDA {driver_cuda} driver: PaddleOCR requires an NVIDIA driver "
+            "with CUDA 12.9 or higher. Update the driver and try again."
         )
     if version >= 12.9:
         cuda_index = "cu129"
@@ -264,7 +264,7 @@ def _ensure_ready_locked() -> None:
         venv.EnvBuilder(with_pip=True, clear=True).create(str(root))
     except Exception as exc:  # noqa: BLE001
         _write_state(state="failed", error=str(exc))
-        raise RuntimeError(f"installazione PaddleOCR fallita: {exc}") from exc
+        raise RuntimeError(f"PaddleOCR installation failed: {exc}") from exc
     _write_state(state="installing", error=None)
     with log_path().open("ab") as log:
         log.write(b"\n== Tabularium: installazione PaddleOCR document parser ==\n")
@@ -305,6 +305,6 @@ def _ensure_ready_locked() -> None:
             )
         except Exception as exc:  # noqa: BLE001
             _write_state(state="failed", error=str(exc))
-            raise RuntimeError(f"installazione PaddleOCR fallita: {exc}") from exc
+            raise RuntimeError(f"PaddleOCR installation failed: {exc}") from exc
     _ready_cache = (time.monotonic(), True)
     _write_state(state="ready", error=None)

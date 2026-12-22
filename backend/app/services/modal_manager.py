@@ -121,12 +121,12 @@ def _template(template_id: str | None) -> ModalTemplate:
     try:
         return TEMPLATES[tid]
     except KeyError as exc:
-        raise ValueError(f"template Modal sconosciuta: {tid}") from exc
+        raise ValueError(f"unknown Modal template: {tid}") from exc
 
 
 @dataclass
 class ModalTask:
-    """Un sottoprocesso modal in corso (setup o deploy)."""
+    """A running modal subprocess (setup or deploy)."""
 
     kind: str  # 'setup' | 'deploy'
     proc: subprocess.Popen
@@ -199,11 +199,11 @@ def _persisted_running() -> dict | None:
     pid = int(row["pid"] or 0)
     try:
         if pid <= 0:
-            raise OSError("PID Modal assente")
+            raise OSError("Modal PID missing")
         os.kill(pid, 0)
     except OSError:
         try:
-            jobstore.fail(row["id"], "processo Modal non più presente dopo il riavvio")
+            jobstore.fail(row["id"], "Modal process no longer present after the restart")
         except sqlite3.OperationalError:
             pass
         return None
@@ -232,14 +232,14 @@ def _start(
     global _task
     with _task_lock:
         if _task is not None and not _task.done:
-            raise RuntimeError("un task Modal è già in corso")
+            raise RuntimeError("a Modal task is already in progress")
         if _persisted_running() is not None:
-            raise RuntimeError("un task Modal è già in corso")
+            raise RuntimeError("a Modal task is already in progress")
         exe = executable or _find_modal()
         if exe is None:
             raise RuntimeError(
-                "CLI modal non trovata: installarla con "
-                "`backend/.venv/bin/pip install modal` e riavviare Tabularium"
+                "modal CLI not found: install it with `backend/.venv/bin/pip install modal` and "
+                "restart Tabularium"
             )
         log_path = config.ROOT_DIR / "modal" / f"{kind}-{int(time.time() * 1000)}.log"
         log_path.parent.mkdir(parents=True, exist_ok=True)
@@ -263,7 +263,7 @@ def _start(
             )
         except sqlite3.OperationalError as exc:
             proc.terminate()
-            raise RuntimeError("tabella jobs non disponibile: eseguire init_db()") from exc
+            raise RuntimeError("jobs table not available: run init_db()") from exc
         _task = ModalTask(kind=kind, proc=proc, template_id=template_id, log_path=log_path, job_id=job_id)
         threading.Thread(target=_watch, args=(_task,), daemon=True).start()
 
@@ -393,15 +393,15 @@ def start_checkpoint_deploy(
     source = Path(str((row or {}).get("source_path") or "")).resolve()
     data_root = config.DATA_DIR.resolve()
     if row is None or not source.is_dir() or not source.is_relative_to(data_root):
-        raise ValueError("modello fine tuned locale non trovato")
+        raise ValueError("local fine-tuned model not found")
     if not (source / "config.json").exists() or not (
         list(source.glob("*.safetensors")) or list(source.glob("*.bin"))
     ):
-        raise ValueError("il checkpoint non è un modello completo")
+        raise ValueError("the checkpoint is not a complete model")
     safe_id = re.sub(r"[^A-Za-z0-9_.-]", "-", str(adapter_id))
     modal_bin = _find_modal()
     if modal_bin is None:
-        raise RuntimeError("CLI Modal non trovata")
+        raise RuntimeError("Modal CLI not found")
     env = dict(os.environ)
     env["MODAL_BIN"] = modal_bin
     env["TABULARIUM_MODAL_MIN_CONTAINERS"] = "1" if keep_warm else "0"
@@ -410,7 +410,7 @@ def start_checkpoint_deploy(
     env["TABULARIUM_MODAL_DFLASH"] = "0"
     worker = REPO_ROOT / "scripts" / "cloud" / "modal_publish_checkpoint.sh"
     if not worker.exists():
-        raise RuntimeError(f"script di upload Modal non trovato: {worker}")
+        raise RuntimeError(f"Modal upload script not found: {worker}")
     _start(
         "deploy",
         [str(worker), WEIGHTS_VOLUME_NAME, str(source), f"checkpoints/{safe_id}", str(template.script)],
@@ -422,11 +422,11 @@ def start_checkpoint_deploy(
 
 
 def stop_app(template_id: str | None = None, owner_id: int | None = None) -> None:
-    """Ferma l'app Modal e termina i container attivi."""
+    """Stop the Modal app and end its active containers."""
     template = _template(template_id)
     exe = _find_modal()
     if exe is None:
-        raise RuntimeError("CLI Modal non trovata")
+        raise RuntimeError("Modal CLI not found")
     _cancel_deploy_if_running(template.id)
     _start(
         "stop",
@@ -452,7 +452,7 @@ def _cancel_deploy_if_running(template_id: str) -> None:
         task.done, task.ok = True, False
         if task.job_id is not None:
             try:
-                jobstore.stop(task.job_id, "deploy interrotto prima dello stop dell’app")
+                jobstore.stop(task.job_id, "deploy interrupted before stopping the app")
             except sqlite3.OperationalError:
                 pass
         return
@@ -470,7 +470,7 @@ def _cancel_deploy_if_running(template_id: str) -> None:
         except OSError:
             pass
     try:
-        jobstore.stop(persisted["id"], "deploy interrotto prima dello stop dell’app")
+        jobstore.stop(persisted["id"], "deploy interrupted before stopping the app")
     except sqlite3.OperationalError:
         pass
 

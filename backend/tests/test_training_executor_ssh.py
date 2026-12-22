@@ -43,7 +43,7 @@ def test_ssh_executor_uses_checksum_and_strict_host_key(tmp_path: Path):
 
 
 def test_executor_factory_rejects_unknown_provider(tmp_path: Path):
-    with pytest.raises(ValueError, match="non supportato"):
+    with pytest.raises(ValueError, match="unsupported training executor"):
         executor_from_config({"executor": "unknown"}, known_hosts=tmp_path)
 
 

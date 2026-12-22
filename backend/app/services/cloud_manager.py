@@ -115,7 +115,7 @@ def _persisted_tunnel() -> tuple[int, dict[str, Any]] | None:
         return None
     pid = int(row["pid"] or 0)
     if not _pid_alive(pid):
-        _update_tunnel_job(int(row["id"]), "failed", "processo SSH non più presente")
+        _update_tunnel_job(int(row["id"]), "failed", "SSH process no longer present")
         return None
     try:
         info = json.loads(row["command_json"] or "{}")
@@ -146,11 +146,11 @@ def get_tunnel_status() -> TunnelStatus:
             )
         else:
             # Processo terminato
-            _update_tunnel_job(_ACTIVE_TUNNEL_JOB_ID, "failed", f"Processo terminato con codice {poll_res}")
+            _update_tunnel_job(_ACTIVE_TUNNEL_JOB_ID, "failed", f"Process ended with code {poll_res}")
             _ACTIVE_TUNNEL_PROC = None
             _ACTIVE_TUNNEL_JOB_ID = None
             err = _ACTIVE_TUNNEL_INFO.get("last_error")
-            return TunnelStatus(running=False, error=err or f"Processo terminato con codice {poll_res}")
+            return TunnelStatus(running=False, error=err or f"Process ended with code {poll_res}")
     recovered = _persisted_tunnel()
     if recovered is not None:
         job_id, info = recovered
@@ -179,7 +179,7 @@ def start_ssh_tunnel(
     native_remote_port: int | None = None,
     owner_id: int | None = None,
 ) -> TunnelStatus:
-    """Avvia un tunnel SSH in background inoltrando 127.0.0.1:local_port a remote_port."""
+    """Start a background SSH tunnel forwarding 127.0.0.1:local_port to remote_port."""
     global _ACTIVE_TUNNEL_PROC, _ACTIVE_TUNNEL_INFO, _ACTIVE_TUNNEL_JOB_ID
 
     # If a tunnel is already active, stop it first
@@ -187,7 +187,7 @@ def start_ssh_tunnel(
 
     host = host.strip()
     if not host:
-        raise ValueError("Host SSH non valido.")
+        raise ValueError("Invalid SSH host.")
     port = int(port)
     local_port = int(local_port)
     if local_port == 0:
@@ -198,17 +198,17 @@ def start_ssh_tunnel(
             probe.bind(("127.0.0.1", 0))
             local_port = int(probe.getsockname()[1])
     if not (0 < local_port < 65536):
-        raise ValueError("Porta locale non valida.")
+        raise ValueError("Invalid local port.")
     remote_port = int(remote_port)
     if not (0 < remote_port < 65536):
-        raise ValueError("Porta remota non valida.")
+        raise ValueError("Invalid remote port.")
 
     # Arguments of the SSH command
     native_local_port = None
     if native_remote_port is not None:
         native_remote_port = int(native_remote_port)
         if not (0 < native_remote_port < 65536) or native_remote_port == remote_port:
-            raise ValueError("Porta del runner nativo non valida.")
+            raise ValueError("Invalid native runner port.")
         # Keep the sidecar local endpoint independent: the OS may have taken
         # local_port+1 since the primary forward was allocated.
         with socket.socket(socket.AF_INET, socket.SOCK_STREAM) as probe:
@@ -271,7 +271,7 @@ def start_ssh_tunnel(
             preexec_fn=os.setsid if hasattr(os, "setsid") else None,
         )
     except Exception as exc:
-        raise RuntimeError(f"Impossibile avviare il comando SSH: {exc}") from exc
+        raise RuntimeError(f"Cannot start the SSH command: {exc}") from exc
 
     # Short wait to see whether it fails at once (e.g. port taken or connection refused)
     time.sleep(0.6)
@@ -279,8 +279,8 @@ def start_ssh_tunnel(
     if poll_res is not None:
         _, stderr = proc.communicate()
         _ACTIVE_TUNNEL_PROC = None
-        _ACTIVE_TUNNEL_INFO = {"last_error": stderr.strip() or f"Errore SSH (codice {poll_res})"}
-        raise RuntimeError(f"Avvio tunnel SSH fallito: {stderr.strip() or f'codice {poll_res}'}")
+        _ACTIVE_TUNNEL_INFO = {"last_error": stderr.strip() or f"SSH error (code {poll_res})"}
+        raise RuntimeError(f"SSH tunnel start failed: {stderr.strip() or f'code {poll_res}'}")
 
     _ACTIVE_TUNNEL_PROC = proc
     _ACTIVE_TUNNEL_INFO = {
@@ -343,8 +343,8 @@ def stop_ssh_tunnel() -> TunnelStatus:
                 except OSError:
                     pass
             elif pid:
-                _update_tunnel_job(job_id, "failed", "PID persistito non verificabile come processo SSH")
-                raise RuntimeError("Il tunnel persistito non è stato fermato: PID non verificabile come processo SSH")
+                _update_tunnel_job(job_id, "failed", "Persisted PID cannot be verified as an SSH process")
+                raise RuntimeError("The persisted tunnel was not stopped: its PID cannot be verified as an SSH process")
     _update_tunnel_job(job_id, "stopped")
     _ACTIVE_TUNNEL_JOB_ID = None
     _ACTIVE_TUNNEL_INFO = {}
@@ -365,7 +365,9 @@ def reconcile_tunnel() -> None:
         return  # never started, or explicitly stopped/seen failing
     # A failed start or the death of the process is not an explicit stop: we keep the intent and
     # try again at the next boot.
+    # The Italian prefixes are those that versions up to this one stored in the jobs table.
     retryable_failure = row["state"] == "failed" and str(row["error"] or "").startswith((
+        "SSH tunnel start failed", "SSH process no longer present",
         "Avvio tunnel SSH fallito", "processo SSH non più presente",
     ))
     if row["state"] != "running" and not retryable_failure:
@@ -410,7 +412,7 @@ def reconcile_tunnel() -> None:
             last_error = exc
             if attempt < 2:
                 time.sleep(2.0)
-    _update_tunnel_job(int(row["id"]), "failed", str(last_error or "ripristino tunnel fallito"))
+    _update_tunnel_job(int(row["id"]), "failed", str(last_error or "tunnel restore failed"))
 
 
 # The provider-side verbs and the state each leaves the resource in: one table for
@@ -685,7 +687,7 @@ def search_vast_offers(
     """
     api_key = api_key.strip()
     if not api_key:
-        raise ValueError("API Key di Vast.ai non specificata.")
+        raise ValueError("Vast.ai API key not given.")
     # Shape verified on the source of the official CLI (`search__offers`): the query goes under
     # `q`, with `order`, `type` and `limit` inside it; the outer envelope accepts only `q` and
     # `select_cols`. Sending the filters at the first level now fails with "Extra inputs are not
@@ -859,8 +861,8 @@ def offer_unfit_reason(
         return i18n.msg("vast_offer_mining_gpu", i18n.SOURCE, gpu=str(gpu_name).strip())
     if _hf_blocked_location(location):
         return (
-            f"questa GPU è in Cina ({location}): da lì Hugging Face non è raggiungibile e i pesi del "
-            "modello non si possono scaricare. Scegli un'altra offerta."
+            f"this GPU is in China ({location}): Hugging Face cannot be reached from there and the "
+            "model's weights cannot be downloaded. Choose another offer."
         )
     if not adapter_id:
         return None
@@ -878,13 +880,13 @@ def offer_unfit_reason(
     need_cuda = getattr(recipe, "min_cuda_driver", None)
     if need_cap and cap is not None and cap + 1e-9 < float(need_cap):
         return (
-            f"questa GPU ha compute capability {cap:.1f}, il modello {adapter_id} richiede almeno "
-            f"{float(need_cap):.1f}: non verrebbe avviato. Scegli un'altra offerta."
+            f"this GPU has compute capability {cap:.1f}, the model {adapter_id} requires at least "
+            f"{float(need_cap):.1f}: it would not start. Choose another offer."
         )
     if need_cuda and cuda is not None and cuda + 1e-9 < float(need_cuda):
         return (
-            f"il driver di questa GPU arriva a CUDA {cuda:g}, il modello {adapter_id} richiede almeno "
-            f"CUDA {float(need_cuda):g}. Scegli un'altra offerta."
+            f"this GPU's driver goes up to CUDA {cuda:g}, the model {adapter_id} requires at least "
+            f"CUDA {float(need_cuda):g}. Choose another offer."
         )
     return None
 
@@ -916,7 +918,7 @@ def rent_vast_instance(
     """Rent an explicit offer. The action is separate from the search."""
     token = api_key.strip()
     if not token:
-        raise ValueError("API Key di Vast.ai non specificata.")
+        raise ValueError("Vast.ai API key not given.")
     unfit = offer_unfit_reason(
         adapter_id, compute_cap, cuda_max_good, location, cpu_arch=cpu_arch, gpu_name=gpu_name,
         datacenter_only=datacenter_only, hosting_type=hosting_type,
@@ -924,20 +926,20 @@ def rent_vast_instance(
     if unfit:
         raise ValueError(unfit)
     if int(disk_gb) < 10:
-        raise ValueError("Il disco deve essere almeno 10 GB.")
+        raise ValueError("The disk must be at least 10 GB.")
     if prepare_server and prepare_training:
-        raise ValueError("preparare serving e training sulla stessa istanza non è supportato")
+        raise ValueError("preparing serving and training on the same instance is not supported")
     pinned_ref = str(monkeyocr_ref).strip()
     if prepare_server and not pinned_ref:
-        raise ValueError("monkeyocr_ref obbligatorio per preparare il server con una recipe riproducibile")
+        raise ValueError("monkeyocr_ref required to prepare the server with a reproducible recipe")
     pinned_tabularium_ref = str(tabularium_ref).strip()
     custom_onstart = str(onstart_script or "").strip()
     if (prepare_server or prepare_training) and not pinned_tabularium_ref and not custom_onstart:
-        raise ValueError("tabularium_ref obbligatorio per preparare la risorsa con una recipe riproducibile")
+        raise ValueError("tabularium_ref required to prepare the resource with a reproducible recipe")
     if pinned_ref and any(ch in pinned_ref for ch in " \t\r\n;|&`$\\'"):
-        raise ValueError("monkeyocr_ref non valido")
+        raise ValueError("invalid monkeyocr_ref")
     if pinned_tabularium_ref and any(ch in pinned_tabularium_ref for ch in " \t\r\n;|&`$\\'"):
-        raise ValueError("tabularium_ref non valido")
+        raise ValueError("invalid tabularium_ref")
     # A model that lives in an image of its own imposes it on the instance: on Vast.ai the image
     # is chosen here, and it is the only moment it can be.
     chosen_image = image.strip()
@@ -981,7 +983,7 @@ def rent_vast_instance(
         )
     data = _vast_call(token, "PUT", f"/asks/{int(offer_id)}/", json_body=body, timeout=30.0)
     if isinstance(data, dict) and data.get("success") is False:
-        raise RuntimeError(data.get("msg") or data.get("error") or "Vast.ai ha rifiutato il noleggio")
+        raise RuntimeError(data.get("msg") or data.get("error") or "Vast.ai refused the rental")
     return {
         "ok": True,
         "offer_id": int(offer_id),
@@ -1004,7 +1006,7 @@ def list_vast_instances(
     """
     api_key = api_key.strip()
     if not api_key:
-        raise ValueError("API Key di Vast.ai non specificata.")
+        raise ValueError("Vast.ai API key not given.")
 
     instances, complete = _fetch_vast_inventory(api_key)
     out = []
@@ -1116,7 +1118,7 @@ def control_vast_instance(
     """Start ('start'), pause ('stop') or destroy ('delete') a Vast.ai instance."""
     api_key = api_key.strip()
     if not api_key:
-        raise ValueError("API Key di Vast.ai non specificata.")
+        raise ValueError("Vast.ai API key not given.")
 
     headers = {"Authorization": f"Bearer {api_key}"}
     with httpx.Client(timeout=15.0) as client:
@@ -1127,10 +1129,10 @@ def control_vast_instance(
         elif action == "delete":
             resp = client.delete(f"{VAST_API_BASE}/instances/{instance_id}/", headers=headers)
         else:
-            raise ValueError(f"Azione Vast.ai non supportata: {action}")
+            raise ValueError(f"Unsupported Vast.ai action: {action}")
 
         if resp.status_code not in (200, 204):
-            raise RuntimeError(f"Operazione fallita su Vast.ai ({resp.status_code}): {resp.text}")
+            raise RuntimeError(f"Operation failed on Vast.ai ({resp.status_code}): {resp.text}")
     track_cloud_resource("vast", instance_id, owner_id=owner_id, state=CONTROL_STATES[action])
     return {"ok": True, "action": action, "instance_id": instance_id}
 
@@ -1150,7 +1152,7 @@ _HOSTNAME = re.compile(r"^[A-Za-z0-9](?:[A-Za-z0-9._:-]{0,253}[A-Za-z0-9])?$")
 def _vast_headers(api_key: str) -> dict[str, str]:
     token = api_key.strip()
     if not token:
-        raise ValueError("API Key di Vast.ai non specificata.")
+        raise ValueError("Vast.ai API key not given.")
     return {"Authorization": f"Bearer {token}", "Accept": "application/json"}
 
 
@@ -1175,26 +1177,26 @@ def _vast_call(
         with httpx.Client(timeout=timeout, follow_redirects=True) as client:
             resp = client.request(method, f"{base}{path}", headers=headers, json=json_body, params=params)
     except httpx.HTTPError as exc:
-        raise RuntimeError(f"Impossibile contattare Vast.ai: {exc}") from exc
+        raise RuntimeError(f"Cannot reach Vast.ai: {exc}") from exc
     if resp.status_code == 401:
-        raise RuntimeError("Vast.ai ha rifiutato la API Key (401): controlla di aver copiato la chiave intera.")
+        raise RuntimeError("Vast.ai refused the API key (401): check that you copied the whole key.")
     if resp.status_code == 410 or "deprecated_endpoint" in resp.text:
-        raise VastDeprecatedEndpoint(f"Rotta Vast.ai non più disponibile ({path}): {resp.text[:200]}")
+        raise VastDeprecatedEndpoint(f"Vast.ai route no longer available ({path}): {resp.text[:200]}")
     if resp.status_code not in (200, 201, 204):
-        raise RuntimeError(f"Errore Vast.ai ({resp.status_code}) su {path}: {resp.text[:300]}")
+        raise RuntimeError(f"Vast.ai error ({resp.status_code}) on {path}: {resp.text[:300]}")
     if not resp.content:
         return {}
     try:
         return resp.json()
     except ValueError as exc:
-        raise RuntimeError(f"Risposta non JSON da Vast.ai su {path}") from exc
+        raise RuntimeError(f"Non-JSON response from Vast.ai on {path}") from exc
 
 
 def vast_account(api_key: str) -> dict[str, Any]:
     """Account preflight: validate the key and report the remaining credit."""
     data = _vast_call(api_key, "GET", "/users/current/", timeout=10.0)
     if not isinstance(data, dict):
-        raise RuntimeError("Risposta inattesa da Vast.ai per l'account corrente")
+        raise RuntimeError("Unexpected response from Vast.ai for the current account")
     # Vast.ai exposes the balance as `credit`; `balance` stays as a historical alias and on some
     # accounts is 0 even with credit available.
     balance = 0.0
@@ -1239,7 +1241,7 @@ def _run(cmd: list[str], *, timeout: float = 20.0) -> subprocess.CompletedProces
     try:
         return subprocess.run(cmd, capture_output=True, text=True, timeout=timeout, check=False)
     except FileNotFoundError as exc:
-        raise RuntimeError(f"Comando non disponibile sul sistema: {cmd[0]}") from exc
+        raise RuntimeError(f"Command not available on this system: {cmd[0]}") from exc
     except subprocess.TimeoutExpired as exc:
         raise RuntimeError(f"Timeout eseguendo {cmd[0]}") from exc
 
@@ -1269,7 +1271,7 @@ def local_ssh_key(*, create: bool = False) -> dict[str, Any]:
             "-C", "tabularium-vast", "-f", str(key_path),
         ], timeout=30.0)
         if res.returncode != 0 or not pub_path.exists():
-            raise RuntimeError(f"Generazione chiave SSH fallita: {(res.stderr or res.stdout).strip()}")
+            raise RuntimeError(f"SSH key generation failed: {(res.stderr or res.stdout).strip()}")
         try:
             key_path.chmod(0o600)
         except OSError:
@@ -1319,7 +1321,7 @@ def ensure_vast_ssh_key(api_key: str) -> dict[str, Any]:
     public_key = key["public_key"]
     normalized = _normalized_pubkey(public_key)
     if not normalized:
-        raise RuntimeError("Chiave pubblica locale non valida")
+        raise RuntimeError("Invalid local public key")
     existing = list_vast_ssh_keys(api_key)
     already = any(_normalized_pubkey(item["public_key"]) == normalized for item in existing)
     if not already:
@@ -1543,9 +1545,9 @@ def pin_ssh_host_key(host: str, port: int) -> dict[str, Any]:
     host = str(host or "").strip()
     port = int(port)
     if not _HOSTNAME.fullmatch(host):
-        raise ValueError("Host SSH non valido.")
+        raise ValueError("Invalid SSH host.")
     if not (0 < port < 65536):
-        raise ValueError("Porta SSH non valida.")
+        raise ValueError("Invalid SSH port.")
     known_hosts = Path(config.SSH_KNOWN_HOSTS)
     known_hosts.parent.mkdir(parents=True, exist_ok=True)
     known_hosts.touch(exist_ok=True)
@@ -1563,8 +1565,8 @@ def pin_ssh_host_key(host: str, port: int) -> dict[str, Any]:
         lines = _host_key_from_handshake(host, port)
     if not lines:
         raise RuntimeError(
-            f"Host key non ottenibile da {host}:{port} — l'istanza potrebbe non aver ancora avviato SSH. "
-            f"{(scan.stderr or '').strip()[:200]}"
+            f"Host key not obtainable from {host}:{port} — the instance may not have started SSH "
+            f"yet. {(scan.stderr or '').strip()[:200]}"
         )
     # Remove any earlier keys of the same host:port (instance recreated on the same endpoint)
     # before writing the current one.
@@ -1628,12 +1630,12 @@ def resolve_monkeyocr_ref(*, repo: str = MONKEYOCR_REPO) -> dict[str, Any]:
                     }
             head = client.get(f"{base}/commits/HEAD", headers=headers)
             if head.status_code != 200:
-                raise RuntimeError(f"GitHub ha risposto {head.status_code} per {repo}")
+                raise RuntimeError(f"GitHub answered {head.status_code} for {repo}")
             sha = str((head.json() or {}).get("sha") or "").strip()
     except httpx.HTTPError as exc:
-        raise RuntimeError(f"Impossibile risolvere il ref di {repo}: {exc}") from exc
+        raise RuntimeError(f"Cannot resolve the ref of {repo}: {exc}") from exc
     if not sha:
-        raise RuntimeError(f"Nessun commit trovato per {repo}")
+        raise RuntimeError(f"No commit found for {repo}")
     return {"ref": sha, "sha": sha, "kind": "commit", "repo": repo}
 
 
@@ -1643,11 +1645,11 @@ def _ssh_base_args(host: str, port: int, user: str) -> list[str]:
     user = str(user or "root").strip() or "root"
     port = int(port)
     if not _HOSTNAME.fullmatch(host):
-        raise ValueError("Host SSH non valido.")
+        raise ValueError("Invalid SSH host.")
     if not _SSH_USER.fullmatch(user):
-        raise ValueError("Utente SSH non valido.")
+        raise ValueError("Invalid SSH user.")
     if not (0 < port < 65536):
-        raise ValueError("Porta SSH non valida.")
+        raise ValueError("Invalid SSH port.")
     args = [
         "ssh",
         "-F", "/dev/null",
@@ -1768,9 +1770,9 @@ def check_ssh_access(
         try:
             proc = subprocess.run(cmd, capture_output=True, text=True, timeout=30, check=False)
         except FileNotFoundError as exc:
-            raise RuntimeError("Comando ssh non disponibile sul sistema") from exc
+            raise RuntimeError("ssh command not available on this system") from exc
         except subprocess.TimeoutExpired:
-            reason, detail = "timeout", "ssh non ha risposto entro 30 s"
+            reason, detail = "timeout", "ssh did not answer within 30 s"
         else:
             if proc.returncode == 0:
                 return {
@@ -1906,15 +1908,15 @@ def build_provision_recipe(
     recipe = serve_recipes.recipe_for(adapter_id)
     if recipe.local_only:
         raise ValueError(
-            f"'{adapter_id}' è servito solo su questa macchina: i suoi pesi si installano "
-            "da una cartella locale e una GPU a noleggio non può scaricarli"
+            f"'{adapter_id}' is served only on this machine: its weights are installed from a "
+            "local folder and a rented GPU cannot download them"
         )
     from . import model_settings
     settings_payload = model_settings.get_settings(adapter_id)
     user_settings = settings_payload["overrides"]
     hf_repo = str(model or "").strip() or recipe.hf_repo
     if not _MODEL.fullmatch(hf_repo):
-        raise ValueError("Nome modello non valido.")
+        raise ValueError("Invalid model name.")
     effective_model_dir = model_dir.strip() or f"{REMOTE_MODEL_ROOT}/{hf_repo.rsplit('/', 1)[-1]}"
     workflow = user_settings.get("workflow") or {}
     draft_hf_repo = ""
@@ -1922,11 +1924,11 @@ def build_provision_recipe(
     adapter = get_adapter(adapter_id)
     if adapter_id == "monkeyocrv2-parsing" and workflow.get("dflash_enabled", True):
         if hf_repo != recipe.hf_repo:
-            raise ValueError("DFlash è compatibile solo con MonkeyOCRv2-B-Parsing; disattivalo in Settings per un checkpoint diverso.")
+            raise ValueError("DFlash is compatible only with MonkeyOCRv2-B-Parsing; turn it off in Settings for a different checkpoint.")
         if lora_path.strip():
-            raise ValueError("DFlash non viene abilitato per un checkpoint LoRA; disattivalo in Settings per questa run.")
+            raise ValueError("DFlash is not enabled for a LoRA checkpoint; turn it off in Settings for this run.")
         if model_dir.strip():
-            raise ValueError("DFlash richiede il checkpoint base scaricato dalla ricetta; disattivalo in Settings se specifichi un percorso pesi.")
+            raise ValueError("DFlash requires the base checkpoint the recipe downloads; turn it off in Settings if you give a weights path.")
         draft_hf_repo = adapter.capabilities.draft_hf_repo
         draft_model_dir = effective_model_dir.rstrip("/") + "-DFlash"
     budget = serve_recipes.resource_budget(recipe)
@@ -2046,9 +2048,9 @@ def provision_vast_server(
         served_model_name=served_model_name,
     )
     if recipe["runtime"] == "monkeyocr" and not _REF.fullmatch(ref):
-        raise ValueError("monkeyocr_ref obbligatorio per la recipe MonkeyOCRv2 e senza metacaratteri (commit SHA o tag).")
+        raise ValueError("monkeyocr_ref required for the MonkeyOCRv2 recipe, without metacharacters (commit SHA or tag).")
     if recipe["runtime"] != "monkeyocr" and ref and not _REF.fullmatch(ref):
-        raise ValueError("monkeyocr_ref non valido.")
+        raise ValueError("invalid monkeyocr_ref.")
     # Preflight before anything else: `probe_vast_server` swallows every error to answer "not
     # ready", so a refused key would get this far disguised as an instance to prepare. The
     # repeated attempts are here because this is where authentication is measured: after `attach
@@ -2085,14 +2087,14 @@ def provision_vast_server(
                 "remote_port": int(remote_port),
                 "native_remote_port": recipe.get("native_remote_port"),
                 "served_model_name": existing["model"],
-                "message": "server già configurato con la ricetta e le impostazioni correnti",
+                "message": "server already configured with the current recipe and settings",
             }
     remote_port = int(remote_port)
     if not (0 < remote_port < 65536):
-        raise ValueError("Porta remota non valida.")
+        raise ValueError("Invalid remote port.")
     script = config.REPO_DIR / SETUP_SCRIPT
     if not script.exists():
-        raise RuntimeError(f"Script di setup non trovato: {script}")
+        raise RuntimeError(f"Setup script not found: {script}")
 
     secret = str(server_api_key or "").strip()
     env_prefix = f"TABULARIUM_SERVER_API_KEY={shlex.quote(secret)} " if secret else ""
@@ -2127,12 +2129,12 @@ def provision_vast_server(
                     cmd, stdin=payload, capture_output=True, text=True, timeout=90, check=False,
                 )
         except FileNotFoundError as exc:
-            raise RuntimeError("Comando ssh non disponibile sul sistema") from exc
+            raise RuntimeError("ssh command not available on this system") from exc
         except subprocess.TimeoutExpired as exc:
             if attempt < 2:
                 time.sleep(2)
                 continue
-            raise RuntimeError("Timeout nella connessione SSH all'istanza") from exc
+            raise RuntimeError("Timeout while connecting to the instance over SSH") from exc
         if proc.returncode == 0:
             break
         # 255 is SSH's code for failed authentication/connection. Application errors of the
@@ -2142,7 +2144,7 @@ def provision_vast_server(
         time.sleep(2)
     assert proc is not None
     if "tabularium-provision-empty" in proc.stdout:
-        raise RuntimeError("Script di setup arrivato vuoto sull'istanza: riprova la preparazione.")
+        raise RuntimeError("The setup script reached the instance empty: try the preparation again.")
     if proc.returncode != 0 or "tabularium-provision-started" not in proc.stdout:
         # The preflight passed, so a 255 here is a later drop: naming its cause is still useful,
         # instead of reporting only the exit code.
@@ -2152,7 +2154,7 @@ def provision_vast_server(
                 _ssh_failure_message(reason, host, int(port), detail), reason=reason, detail=detail,
             )
         raise RuntimeError(
-            f"Provisioning non avviato (codice {proc.returncode}): "
+            f"Provisioning not started (code {proc.returncode}): "
             f"{(proc.stderr or proc.stdout).strip()[:400]}"
         )
     return {
@@ -2190,18 +2192,18 @@ def publish_vast_checkpoint(
 
     row = custom_models.get(str(adapter_id or "").strip())
     if row is None or not row.get("source_path"):
-        raise ValueError("modello fine tuned locale non trovato")
+        raise ValueError("local fine-tuned model not found")
     base_id = str(row.get("base_adapter_id") or "").strip()
     if not base_id:
-        raise ValueError("il modello fine tuned non dichiara il modello base")
+        raise ValueError("the fine-tuned model does not declare its base model")
     recipe = serve_recipes.recipe_for(base_id)
     source = Path(str(row["source_path"])).resolve()
     data_root = config.DATA_DIR.resolve()
     if not source.is_dir() or not source.is_relative_to(data_root):
-        raise ValueError("percorso del checkpoint non valido")
+        raise ValueError("invalid checkpoint path")
     train_type = str(row.get("source_train_type") or "full").lower()
     if train_type == "lora" and recipe.runtime == "monkeyocr":
-        raise ValueError("il serving cloud del checkpoint LoRA MonkeyOCRv2 richiede una recipe vLLM con LoRA esplicito")
+        raise ValueError("serving a MonkeyOCRv2 LoRA checkpoint in the cloud requires a vLLM recipe with explicit LoRA")
     if train_type == "lora":
         complete = (source / "adapter_config.json").exists() and bool(
             list(source.glob("adapter_model*.safetensors"))
@@ -2212,14 +2214,14 @@ def publish_vast_checkpoint(
             list(source.glob("*.safetensors")) or list(source.glob("*.bin"))
         )
     if not complete:
-        raise ValueError("il checkpoint non è completo")
+        raise ValueError("the checkpoint is not complete")
     ensure_ssh_access(host, port, user=user)
     remote_dir = f"{REMOTE_MODEL_ROOT}/tabularium-checkpoints/{re.sub(r'[^A-Za-z0-9_.-]', '-', str(adapter_id))}"
     remote_target = f"{user}@{host}:{remote_dir}/"
     mkdir = _ssh_base_args(host, port, user) + [f"mkdir -p {shlex.quote(remote_dir)}"]
     made = subprocess.run(mkdir, capture_output=True, text=True, timeout=30, check=False)
     if made.returncode != 0:
-        raise RuntimeError(f"cartella remota non creata: {(made.stderr or made.stdout).strip()[:400]}")
+        raise RuntimeError(f"remote folder not created: {(made.stderr or made.stdout).strip()[:400]}")
     scp = ["scp", "-F", "/dev/null", "-P", str(int(port)), "-o", "StrictHostKeyChecking=yes", "-o", _known_hosts_option(), "-o", "ConnectTimeout=15", "-o", "BatchMode=yes"]
     key = ssh_key_path()
     if key.exists():
@@ -2227,7 +2229,7 @@ def publish_vast_checkpoint(
     scp.extend(["-r", str(source / "."), remote_target])
     transferred = subprocess.run(scp, capture_output=True, text=True, timeout=3600, check=False)
     if transferred.returncode != 0:
-        raise RuntimeError(f"trasferimento checkpoint fallito: {(transferred.stderr or transferred.stdout).strip()[:500]}")
+        raise RuntimeError(f"checkpoint transfer failed: {(transferred.stderr or transferred.stdout).strip()[:500]}")
     if train_type == "lora":
         provision = provision_vast_server(
             host,
@@ -2359,11 +2361,11 @@ def provision_log(host: str, port: int, *, user: str = "root", lines: int = 80) 
     try:
         proc = subprocess.run(cmd, capture_output=True, text=True, timeout=30, check=False)
     except FileNotFoundError as exc:
-        raise RuntimeError("Comando ssh non disponibile sul sistema") from exc
+        raise RuntimeError("ssh command not available on this system") from exc
     except subprocess.TimeoutExpired as exc:
-        raise RuntimeError("Timeout leggendo il log remoto") from exc
+        raise RuntimeError("Timeout while reading the remote log") from exc
     if proc.returncode != 0:
-        raise RuntimeError(f"Log remoto non leggibile: {(proc.stderr or '').strip()[:300]}")
+        raise RuntimeError(f"Remote log not readable: {(proc.stderr or '').strip()[:300]}")
     output = proc.stdout.splitlines()
     alive = any(line.strip() == _ALIVE_MARKER for line in output)
     if any("tabularium-log-missing" in line for line in output):
@@ -2425,7 +2427,7 @@ def provision_log(host: str, port: int, *, user: str = "root", lines: int = 80) 
     # breaks off without saying so.
     failed = bool(failure) or (not ready and not alive)
     if failed and not failure:
-        failure = log[-1] if log else "il processo di setup non è più in esecuzione"
+        failure = log[-1] if log else "the setup process is no longer running"
     # A dead process without an error line is the worst case: the script exited on a failed
     # command under `set -e` and the log ends halfway.
     return {
@@ -2452,17 +2454,17 @@ def list_runpod_pods(api_key: str, *, owner_id: int | None = None) -> list[dict[
     """Fetch the list of Pods rented by the RunPod account."""
     api_key = api_key.strip()
     if not api_key:
-        raise ValueError("API Key di RunPod non specificata.")
+        raise ValueError("RunPod API key not given.")
 
     headers = {"Authorization": f"Bearer {api_key}"}
     try:
         with httpx.Client(timeout=10.0) as client:
             resp = client.get(f"{RUNPOD_API_BASE}/pods", headers=headers)
             if resp.status_code != 200:
-                raise RuntimeError(f"Errore API RunPod ({resp.status_code}): {resp.text}")
+                raise RuntimeError(f"RunPod API error ({resp.status_code}): {resp.text}")
             data = resp.json()
     except httpx.HTTPError as exc:
-        raise RuntimeError(f"Impossibile contattare RunPod: {exc}") from exc
+        raise RuntimeError(f"Cannot reach RunPod: {exc}") from exc
 
     # The list is the root of the response (not nested in "pods" as with Vast.ai).
     pods = data if isinstance(data, list) else data.get("pods", [])
@@ -2515,9 +2517,9 @@ def create_runpod_pod(
     """Create a persistent Pod following RunPod's current REST contract."""
     token = api_key.strip()
     if not token:
-        raise ValueError("API Key di RunPod non specificata.")
+        raise ValueError("RunPod API key not given.")
     if not image.strip() or int(volume_gb) < 10:
-        raise ValueError("immagine e almeno 10 GB di volume sono obbligatori")
+        raise ValueError("an image and at least 10 GB of volume are required")
     body = {
         "name": name.strip() or "tabularium-training",
         "imageName": image.strip(),
@@ -2533,23 +2535,23 @@ def create_runpod_pod(
         with httpx.Client(timeout=30.0) as client:
             resp = client.post(f"{RUNPOD_API_BASE}/pods", headers=headers, json=body)
             if resp.status_code not in (200, 201):
-                raise RuntimeError(f"Errore creazione Pod RunPod ({resp.status_code}): {resp.text}")
+                raise RuntimeError(f"RunPod Pod creation error ({resp.status_code}): {resp.text}")
             data = resp.json() if resp.content else {}
     except httpx.HTTPError as exc:
-        raise RuntimeError(f"Impossibile contattare RunPod: {exc}") from exc
+        raise RuntimeError(f"Cannot reach RunPod: {exc}") from exc
     return {"ok": True, "pod": data}
 
 
 def control_runpod_pod(
     api_key: str, pod_id: str, action: str, *, owner_id: int | None = None,
 ) -> dict[str, Any]:
-    """Avvia ('start'), mette in pausa ('stop') o distrugge ('delete') un Pod RunPod."""
+    """Start ('start'), pause ('stop') or destroy ('delete') a RunPod Pod."""
     api_key = api_key.strip()
     if not api_key:
-        raise ValueError("API Key di RunPod non specificata.")
+        raise ValueError("RunPod API key not given.")
     pod_id = str(pod_id).strip()
     if not pod_id:
-        raise ValueError("ID Pod RunPod non specificato.")
+        raise ValueError("RunPod Pod ID not given.")
 
     headers = {"Authorization": f"Bearer {api_key}"}
     with httpx.Client(timeout=15.0) as client:
@@ -2560,9 +2562,9 @@ def control_runpod_pod(
         elif action == "delete":
             resp = client.delete(f"{RUNPOD_API_BASE}/pods/{pod_id}", headers=headers)
         else:
-            raise ValueError(f"Azione RunPod non supportata: {action}")
+            raise ValueError(f"Unsupported RunPod action: {action}")
 
         if resp.status_code not in (200, 204):
-            raise RuntimeError(f"Operazione fallita su RunPod ({resp.status_code}): {resp.text}")
+            raise RuntimeError(f"Operation failed on RunPod ({resp.status_code}): {resp.text}")
     track_cloud_resource("runpod", pod_id, owner_id=owner_id, state=CONTROL_STATES[action])
     return {"ok": True, "action": action, "pod_id": pod_id}

@@ -95,7 +95,7 @@ def test_incomplete_migration_chain_raises(monkeypatch):
 
     monkeypatch.setattr(db, "_MIGRATIONS", [])  # dimenticata la migrazione 7/8
 
-    with pytest.raises(RuntimeError, match="manca una migrazione"):
+    with pytest.raises(RuntimeError, match="a migration is missing"):
         db.init_db()
 
 

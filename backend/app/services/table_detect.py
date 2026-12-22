@@ -578,7 +578,7 @@ def _column_bounds(
     # would mistake for content.
     solid = _runs(xprof > max(2.0, 0.05 * n_rows), max(5, pitch // 3))
     if not solid:
-        return [], [], {"reason": "nessun contenuto"}
+        return [], [], {"reason": "no content"}
     x_min, x_max = solid[0][0], solid[-1][1]
 
     gutters = [
@@ -746,7 +746,7 @@ def detect_grid(
     """
     gray = np.asarray(image.convert("L"))
     if gray.ndim != 2 or gray.size == 0:
-        raise ValueError("immagine non valida per il rilevamento griglia")
+        raise ValueError("image not valid for grid detection")
     threshold = _otsu(gray)
     # `<=`: Otsu returns the level *included* in the dark class, the same convention as
     # `cv2.threshold(..., THRESH_OTSU)`. With `<` an image with only two levels (0 and 255, that
@@ -756,7 +756,7 @@ def detect_grid(
 
     glyphs = _glyphs(_components(ink), height, width)
     if len(glyphs) == 0:
-        raise ValueError("nessun glifo rilevato nel ritaglio")
+        raise ValueError("no glyph detected in the crop")
     glyph_height = _glyph_height(glyphs)
 
     smooth = max(1, int(round(glyph_height * 0.30)))
@@ -770,7 +770,7 @@ def detect_grid(
     )
     peaks, pitch = _baselines(hist, glyph_height)
     if not peaks:
-        raise ValueError("nessuna riga di testo rilevata nel ritaglio")
+        raise ValueError("no text row detected in the crop")
 
     hlines_px = _row_boundaries(peaks, pitch, height)
     bands = [

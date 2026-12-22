@@ -214,7 +214,7 @@ def preflight(project_id: int, cfg: dict | None = None, lang: str = "it") -> dic
         or (recipe.train_types[0] if recipe is not None and recipe.train_types else "lora")
     )
     if recipe is None or not recipe.trainable:
-        reason = (recipe.note if recipe else "") or "nessuna ricetta di training"
+        reason = (recipe.note if recipe else "") or "no training recipe"
         errors.append(msg("train_recipe_unavailable", lang, id=adapter_id, reason=reason))
         recipe_families = FAMILIES
     elif not recipe.script_ready:
@@ -570,10 +570,10 @@ def start_run(
         previous_dir = (runs_dir(project_id) / resume_run_id).resolve()
         runs_root = runs_dir(project_id).resolve()
         if previous_dir.parent != runs_root or not previous_dir.is_dir():
-            raise ValueError("run di resume non valida per questo progetto")
+            raise ValueError("the run to resume is not valid for this project")
         previous_checkpoints = previous_dir / "checkpoints"
         if not previous_checkpoints.is_dir() or not any(path.is_file() for path in previous_checkpoints.rglob("*")):
-            raise ValueError("la run di resume non contiene checkpoint")
+            raise ValueError("the run to resume contains no checkpoint")
         # A resumed run must merge its own final adapter. Never copy an old
         # merged export or rsync's incomplete temporary files into the new run.
         shutil.copytree(previous_checkpoints, run_dir / "checkpoints", dirs_exist_ok=True,
@@ -593,7 +593,7 @@ def start_run(
         try:
             cloud_manager.pin_ssh_host_key(executor.host, executor.port)
         except Exception as exc:  # noqa: BLE001
-            raise ValueError(f"host SSH non raggiungibile per fissarne la chiave: {exc}") from exc
+            raise ValueError(f"SSH host not reachable to pin its key: {exc}") from exc
     meta = {
         "run_id": run_id,
         "state": "running",
@@ -734,9 +734,9 @@ def _monitor(project_id: int) -> None:
                 # The files arrived (rsync checks them end to end) and only the
                 # bookkeeping read of the remote manifest kept timing out: a
                 # finished training is not failed for a network hiccup.
-                artifact_warning = "; ".join(result.get("errors") or ["manifest remoto irraggiungibile"])
+                artifact_warning = "; ".join(result.get("errors") or ["remote manifest unreachable"])
             elif not result.get("ok"):
-                artifact_error = "; ".join(result.get("errors") or ["checksum artefatti remoto fallito"])
+                artifact_error = "; ".join(result.get("errors") or ["remote artefact checksum failed"])
         except (OSError, subprocess.SubprocessError, ValueError) as exc:
             artifact_error = str(exc)
     if artifact_error:
@@ -1024,10 +1024,10 @@ def _load_run(project_id: int, run_id: str) -> tuple[Path, dict]:
     root = runs_dir(project_id).resolve()
     run_dir = (root / run_id).resolve()
     if not run_id or run_id in {".", ".."} or run_dir.parent != root or not run_dir.is_dir():
-        raise FileNotFoundError("run di training non trovata")
+        raise FileNotFoundError("training run not found")
     meta = _read_run_meta(run_dir)
     if meta is None:
-        raise FileNotFoundError("metadati della run non leggibili")
+        raise FileNotFoundError("run metadata not readable")
     return run_dir, meta
 
 
@@ -1137,7 +1137,7 @@ def _status(project_id: int, run_id: str | None = None) -> dict:
             try:
                 executor = executor_from_config(cfg, known_hosts=config.SSH_KNOWN_HOSTS)
                 if not isinstance(executor, SshExecutor):
-                    raise ValueError("executor SSH non disponibile")
+                    raise ValueError("SSH executor not available")
                 recipe = TrainingRecipe(
                     run_id=str(command.get("run_id", run_dir.name)),
                     run_dir=run_dir,
@@ -1159,7 +1159,7 @@ def _status(project_id: int, run_id: str | None = None) -> dict:
             ended = _now()
             jobstore.mark_state(
                 job["id"], "failed", ended=ended,
-                error="job remoto non più raggiungibile dopo il riavvio",
+                error="remote job no longer reachable after the restart",
             )
 
         alive = False
@@ -1172,7 +1172,7 @@ def _status(project_id: int, run_id: str | None = None) -> dict:
         if not alive:
             jobstore.mark_state(
                 job["id"], "failed", ended=_now(),
-                error="processo non più presente dopo il riavvio",
+                error="process no longer present after the restart",
             )
         else:
             run_dir = runs_dir(project_id) / str(command.get("run_id", ""))
@@ -1206,7 +1206,7 @@ def stop_run(project_id: int) -> dict:
                 cfg = command.get("config") or {}
                 executor = executor_from_config(cfg, known_hosts=config.SSH_KNOWN_HOSTS)
                 if not isinstance(executor, SshExecutor):
-                    raise ValueError("executor SSH non disponibile")
+                    raise ValueError("SSH executor not available")
                 run_dir = runs_dir(project_id) / str(command.get("run_id", ""))
                 recipe = TrainingRecipe(str(command.get("run_id", run_dir.name)), run_dir, run_dir / "train.sh", run_dir / "dataset" / "train.jsonl", run_dir / "dataset" / "val.jsonl", None, cfg, executor.provider)
                 proc = executor.recover(recipe, Path(job["log_path"]), int(job["remote_job_id"]))
@@ -1246,13 +1246,13 @@ def cleanup_remote_run(project_id: int, run_id: str) -> dict:
     root = runs_dir(project_id).resolve()
     run_dir = (root / run_id).resolve()
     if not run_id or run_id in {".", ".."} or run_dir.parent != root or not run_dir.is_dir():
-        raise ValueError("run non valida per questo progetto")
+        raise ValueError("run not valid for this project")
     if _ACTIVE.get(project_id):
-        raise ValueError("fermare il training prima del cleanup remoto")
+        raise ValueError("stop the training before the remote cleanup")
     from . import checkpoint_prepare
 
     if checkpoint_prepare.is_running(project_id, run_id):
-        raise ValueError("preparazione del checkpoint in corso: attendere prima del cleanup remoto")
+        raise ValueError("checkpoint preparation in progress: wait before the remote cleanup")
     rows = jobstore.of_project(project_id, "training")
     job = None
     for candidate in rows:
@@ -1264,13 +1264,13 @@ def cleanup_remote_run(project_id: int, run_id: str) -> dict:
             job = candidate
             break
     if job is None or job["provider"] not in REMOTE_PROVIDERS or not job["remote_job_id"]:
-        raise ValueError("run remota non trovata")
+        raise ValueError("remote run not found")
     try:
         command = json.loads(job["command_json"] or "{}")
         cfg = command.get("config") or {}
         executor = executor_from_config(cfg, known_hosts=config.SSH_KNOWN_HOSTS)
         if not isinstance(executor, SshExecutor):
-            raise ValueError("executor remoto non disponibile")
+            raise ValueError("remote executor not available")
         recipe = TrainingRecipe(
             run_id=run_id,
             run_dir=run_dir,
@@ -1283,7 +1283,7 @@ def cleanup_remote_run(project_id: int, run_id: str) -> dict:
         )
         executor.recover(recipe, Path(job["log_path"]), int(job["remote_job_id"])).cleanup()
     except (OSError, ValueError, TypeError, RuntimeError, subprocess.SubprocessError) as exc:
-        raise ValueError(f"cleanup remoto fallito: {exc}") from exc
+        raise ValueError(f"remote cleanup failed: {exc}") from exc
     meta = _read_run_meta(run_dir) or {"run_id": run_id}
     meta["remote_cleaned_at"] = _now()
     write_run_meta(run_dir, meta)
@@ -1309,5 +1309,5 @@ def reconcile_jobs() -> None:
         if not alive:
             jobstore.mark_state(
                 row["id"], "failed", ended=_now(),
-                error="processo terminato durante il riavvio",
+                error="process ended during the restart",
             )

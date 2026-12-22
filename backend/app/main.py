@@ -53,8 +53,8 @@ async def lifespan(_app: FastAPI):
     from .services import benchmark as benchsvc
     db_check = backupsvc.integrity()
     if not db_check["ok"]:
-        detail = "; ".join(db_check.get("messages") or ["integrity check fallito"])
-        raise RuntimeError(f"database non integro all'avvio: {detail}")
+        detail = "; ".join(db_check.get("messages") or ["integrity check failed"])
+        raise RuntimeError(f"the database failed its integrity check at startup: {detail}")
     # Does not block the start: whoever lost the key must be able to enter and type the
     # credentials again. But they must know it before looking for them in the UI.
     from .services import vault

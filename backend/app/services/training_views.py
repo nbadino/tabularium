@@ -151,7 +151,7 @@ def _materialize_images(rows: list[dict], destination_dir: Path, prefix: str) ->
         for value in row.get("images") or []:
             source = Path(value)
             if not source.is_file():
-                raise FileNotFoundError(f"immagine del dataset non trovata: {source}")
+                raise FileNotFoundError(f"dataset image not found: {source}")
             digest = hashlib.sha1(str(source).encode("utf-8")).hexdigest()[:12]
             target = images_dir / f"{digest}_{source.name}"
             if not target.exists():
@@ -188,8 +188,8 @@ def build_view(
     if view == "llamafactory-sharegpt":
         return _sharegpt_view(recipe, source_dir, destination_dir, families, prompts, images_prefix)
     raise ValueError(
-        f"vista dati '{view}' sconosciuta per '{recipe.adapter_id}': "
-        "una ricetta senza vista non è eseguibile"
+        f"data view '{view}' unknown for '{recipe.adapter_id}': a recipe without a view cannot be "
+        "run"
     )
 
 
@@ -227,7 +227,7 @@ def _messages_view(
     missing = [family for family in families if not counts.get(family, {}).get("train")]
     if missing:
         result.warnings.append(
-            "famiglie vuote nel dataset: " + ", ".join(missing)
+            "empty families in the dataset: " + ", ".join(missing)
         )
     return result
 
@@ -293,7 +293,7 @@ def _sharegpt_view(
     result.prompts_replaced = replaced
     missing = [family for family in families if not counts.get(family, {}).get("train")]
     if missing:
-        result.warnings.append("famiglie vuote nel dataset: " + ", ".join(missing))
+        result.warnings.append("empty families in the dataset: " + ", ".join(missing))
     return result
 
 
@@ -354,6 +354,6 @@ def _paddlex_layout_view(recipe: TrainRecipe, source_dir: Path, destination_dir:
             "models/pp_doclayoutv3.py CATEGORY_FOR_LABEL): " + ", ".join(sorted(unmapped))
         )
     if not result.counts["layout"]["train"]:
-        result.warnings.append("famiglie vuote nel dataset: layout")
+        result.warnings.append("empty families in the dataset: layout")
     result.files = [result.train, result.val]
     return result

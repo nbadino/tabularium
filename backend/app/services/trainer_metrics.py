@@ -14,7 +14,7 @@ _gpu_cache_lock = threading.Lock()
 
 
 def gpu_snapshot() -> list[dict]:
-    """Snapshot GPU via nvidia-smi (lista vuota se assente)."""
+    """GPU snapshot through nvidia-smi (empty list when absent)."""
     global _gpu_cache
     now = time.monotonic()
     with _gpu_cache_lock:

@@ -84,11 +84,11 @@ SPEC = ModelSpec(
         "environment": {"ms-swift": "==4.6.0", "transformers": "==4.46.3"},
         "prompts": CANONICAL_TRAIN_PROMPTS,
         "official_notes": (
-            "Il repo ufficiale dichiara il supporto ms-swift (2026-07-21) ma non pubblica "
-            "iperparametri SFT: i valori qui sono i default ms-swift per LoRA, non una ricetta del vendor.",
-            "Il modello è end2end: l'inferenza usa il protocollo grounded nativo, mentre questo training "
-            "per-task produce OTSL sui ritagli. I due formati non sono allineati: il fine-tune è "
-            "sperimentale finché il dataset non esporta anche la famiglia end2end.",
+            "The official repo declares ms-swift support (2026-07-21) but publishes no SFT "
+            "hyperparameters: the values here are ms-swift's LoRA defaults, not a vendor recipe.",
+            "The model is end2end: inference uses the native grounded protocol, while this "
+            "per-task training produces OTSL on crops. The two formats are not aligned: "
+            "fine-tuning is experimental until the dataset also exports the end2end family.",
         ),
     }),
     labels=Declared(UNLIMITED_LABELS),

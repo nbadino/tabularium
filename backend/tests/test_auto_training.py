@@ -130,7 +130,7 @@ def test_best_offer_prefers_vram_within_budget():
 
 
 def test_start_auto_requires_a_vast_key():
-    with pytest.raises(ValueError, match="API Key"):
+    with pytest.raises(ValueError, match="API key"):
         auto_training.start_auto(1, {"adapter_id": "glm-ocr"}, "", owner_id=1)
 
 

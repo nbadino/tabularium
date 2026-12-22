@@ -27,5 +27,5 @@ def corpus_map(project_id: int) -> dict:
         "by_source": dict(sources),
         "by_dimensions": dict(dimensions),
         "exact_duplicate_pages": exact_duplicates,
-        "warnings": (["alcune pagine non hanno anno/data"] if years.get("unknown") else []),
+        "warnings": (["some pages have no year/date"] if years.get("unknown") else []),
     }

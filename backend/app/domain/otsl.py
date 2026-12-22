@@ -34,7 +34,7 @@ def grid_to_otsl(grid: dict) -> str:
     rows = int(grid.get("rows", 0))
     cols = int(grid.get("cols", 0))
     if rows <= 0 or cols <= 0 or rows * cols > 4096:
-        raise ValueError(f"griglia non valida: {rows}x{cols}")
+        raise ValueError(f"invalid grid: {rows}x{cols}")
 
     meta: list[list[str | None]] = [[None] * cols for _ in range(rows)]
     for cell in grid.get("cells", []):
@@ -43,7 +43,7 @@ def grid_to_otsl(grid: dict) -> str:
         rs = max(1, int(cell.get("rowspan", 1)))
         cs = max(1, int(cell.get("colspan", 1)))
         if r < 0 or c < 0 or r + rs > rows or c + cs > cols:
-            raise ValueError(f"cella fuori griglia: {cell}")
+            raise ValueError(f"cell outside the grid: {cell}")
         for rr in range(r, r + rs):
             for cc in range(c, c + cs):
                 if rr == r and cc == c:

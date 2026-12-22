@@ -1,4 +1,4 @@
-"""Backup SQLite online, verifica e ripristino controllato."""
+"""Online SQLite backup, verification and controlled restore."""
 from __future__ import annotations
 
 import sqlite3
@@ -44,7 +44,7 @@ def create_backup(*, reason: str = "manual", keep: str | None = None) -> dict:
     check = snapshot(target)
     if not check["ok"]:
         target.unlink(missing_ok=True)
-        raise RuntimeError("backup non integro")
+        raise RuntimeError("the backup failed its integrity check")
     # `keep` is the backup about to be restored: pruning it would destroy the very
     # copy the user asked for (R9), when it is the oldest one on disk.
     for old in sorted(backup_dir().glob("tabularium-*.db"), reverse=True)[config.BACKUP_RETENTION:]:
@@ -66,10 +66,10 @@ def list_backups() -> list[dict]:
 def restore(name: str) -> dict:
     candidate = (backup_dir() / name).resolve()
     if candidate.parent != backup_dir().resolve() or candidate.name != name or not candidate.is_file():
-        raise ValueError("backup non valido")
+        raise ValueError("invalid backup")
     check = integrity(candidate)
     if not check["ok"]:
-        raise ValueError("backup non integro")
+        raise ValueError("the backup failed its integrity check")
     # The caller creates the pre-backup before calling this function.
     source = sqlite3.connect(candidate)
     dest = sqlite3.connect(config.DB_PATH)

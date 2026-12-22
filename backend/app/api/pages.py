@@ -385,7 +385,7 @@ def _drop_transform(page_id: int) -> None:
 @router.post("/api/pages/{page_id}/deskew")
 def deskew_page(
     page_id: int,
-    confirm: bool = Query(default=False, description="elimina i blocchi già annotati"),
+    confirm: bool = Query(default=False, description="delete the blocks already annotated"),
     _auth: dict = Depends(require_resource(write=True)),
 ) -> dict:
     """Straighten the page (text deskew). Changes the coordinates: requires a page without
@@ -434,7 +434,7 @@ def deskew_page(
 @router.delete("/api/pages/{page_id}/deskew")
 def deskew_remove(
     page_id: int,
-    confirm: bool = Query(default=False, description="elimina i blocchi già annotati"),
+    confirm: bool = Query(default=False, description="delete the blocks already annotated"),
     _auth: dict = Depends(require_resource(write=True)),
 ) -> dict:
     """Remove every saved transformation and go back to the original image."""
@@ -470,7 +470,7 @@ class TransformCandidateRequest(BaseModel):
 def align_page_endpoint(
     page_id: int,
     payload: AlignRequest,
-    confirm: bool = Query(default=False, description="elimina i blocchi già annotati"),
+    confirm: bool = Query(default=False, description="delete the blocks already annotated"),
     _auth: dict = Depends(require_resource(write=True)),
 ) -> dict:
     """Align the page with a chosen quality level: basic = rotation only, medium/high = official
@@ -626,7 +626,7 @@ def generate_transform_candidate(
 @router.post("/api/pages/{page_id}/transform/accept")
 def accept_transform_candidate(
     page_id: int,
-    confirm: bool = Query(default=False, description="elimina i blocchi già annotati"),
+    confirm: bool = Query(default=False, description="delete the blocks already annotated"),
     _auth: dict = Depends(require_resource(write=True)),
 ) -> dict:
     """Atomically promote the proposal to master after an explicit confirmation."""

@@ -251,13 +251,13 @@ class _StubAdapter:
 
     def prompt_for(self, task: str, label: str | None = None) -> str | None:
         raise NotImplementedError(
-            f"adapter '{self.adapter_id}': prompt non ancora implementati "
-            "(solo download disponibile in questa fase)"
+            f"adapter '{self.adapter_id}': prompts not implemented yet (only the download is "
+            "available at this stage)"
         )
 
     def serialize_target(self, task: str, value: object) -> str:
         raise NotImplementedError(
-            f"adapter '{self.adapter_id}': training non ancora implementato"
+            f"adapter '{self.adapter_id}': training not implemented yet"
         )
 
     def serve_command(self, model_path: str, port: int) -> list[str] | None:
@@ -352,7 +352,7 @@ class MinerU2_5Adapter(_StubAdapter):
         if task in self._PROMPTS:
             return self._PROMPTS[task]
         raise NotImplementedError(
-            f"adapter '{self.adapter_id}': task '{task}' non supportato dal protocollo verificato"
+            f"adapter '{self.adapter_id}': task '{task}' not supported by the verified protocol"
         )
 
     def parse_layout(self, raw: str) -> list[dict]:
@@ -585,7 +585,7 @@ class UnlimitedOcrAdapter(_StubAdapter):
         if task == "end2end":
             return "<image>document parsing."
         raise NotImplementedError(
-            f"adapter '{self.adapter_id}': solo il percorso end2end è supportato"
+            f"adapter '{self.adapter_id}': only the end2end path is supported"
         )
 
     def request_overrides(self, task: str) -> dict:
@@ -753,7 +753,7 @@ class UnlimitedOcr2Adapter(_StubAdapter):
         if task == "end2end":
             return "<PAGE><image>Multi page parsing."
         raise NotImplementedError(
-            f"adapter '{self.adapter_id}': solo il percorso end2end è supportato"
+            f"adapter '{self.adapter_id}': only the end2end path is supported"
         )
 
     def request_overrides(self, task: str) -> dict:
@@ -890,7 +890,7 @@ class DotsOcrAdapter(_StubAdapter):
         languages=("en", "multilingual-partial"),
         hf_repo="dots-studio/dots.mocr",
         approx_size_gb=6.1,
-        license_note='Richiede la dicitura "Built with dots.ocr" su pesi/derivati ridistribuiti.',
+        license_note='Requires the notice "Built with dots.ocr" on redistributed weights/derivatives.',
         train_toolchain="ms-swift",
         serve_backend="vllm-openai",
         served_model_name="dots-mocr",
@@ -928,8 +928,8 @@ class DotsOcrAdapter(_StubAdapter):
         if task in self._PROMPTS:
             return self._PROMPTS[task]
         raise NotImplementedError(
-            f"adapter '{self.adapter_id}': prompt per '{task}' non verificato — "
-            "solo il percorso end2end è confermato sul README ufficiale"
+            f"adapter '{self.adapter_id}': prompt for '{task}' not verified — only the end2end "
+            "path is confirmed on the official README"
         )
 
     def serve_command(self, model_path: str, port: int) -> list[str] | None:
@@ -992,7 +992,7 @@ class GlmOcrAdapter(_StubAdapter):
         languages=("en", "zh", "multilingual-partial"),
         hf_repo="zai-org/GLM-OCR",
         approx_size_gb=2.7,
-        license_note="Codice Apache-2.0, pesi MIT.",
+        license_note="Apache-2.0 code, MIT weights.",
         # The model's official doc (`examples/finetune/README.md`) uses LLaMA-Factory, not
         # ms-swift: the training center follows the vendor.
         train_toolchain="llama-factory",
@@ -1143,7 +1143,7 @@ class DeepSeekOcrAdapter(_StubAdapter):
         prompt = self._PROMPTS.get(task)
         if prompt is None:
             raise NotImplementedError(
-                f"adapter '{self.adapter_id}': usare il protocollo ufficiale grounded end-to-end"
+                f"adapter '{self.adapter_id}': use the official grounded end-to-end protocol"
             )
         return prompt
 
@@ -1297,8 +1297,8 @@ class PaddleOcrVlAdapter(_StubAdapter):
         if task in self._PROMPTS:
             return self._PROMPTS[task]
         raise NotImplementedError(
-            f"adapter '{self.adapter_id}': task '{task}' non supportato — "
-            "il modello fa solo recognition (OCR/Table/Formula), non layout/detection"
+            f"adapter '{self.adapter_id}': task '{task}' not supported — the model only does "
+            "recognition (OCR/Table/Formula), not layout/detection"
         )
 
     def sampling_for(self, task: str) -> dict:
@@ -1524,7 +1524,7 @@ class Qwen3VlAdapter(_StubAdapter):
     def prompt_for(self, task: str, label: str | None = None) -> str | None:
         prompt = self._PROMPTS.get(task)
         if prompt is None:
-            raise NotImplementedError(f"adapter '{self.adapter_id}': task '{task}' non supportato")
+            raise NotImplementedError(f"adapter '{self.adapter_id}': task '{task}' not supported")
         return prompt
 
     def sampling_for(self, task: str) -> dict:
@@ -1606,8 +1606,8 @@ class TeleOcrAdapter(_StubAdapter):
         prompt = self._PROMPTS.get(task)
         if prompt is None:
             raise NotImplementedError(
-                f"adapter '{self.adapter_id}': task '{task}' non supportato; "
-                "usa uno dei prompt documentati da TeleOCR"
+                f"adapter '{self.adapter_id}': task '{task}' not supported; use one of the prompts "
+                "TeleOCR documents"
             )
         return prompt
 
@@ -1779,7 +1779,7 @@ class LightOnOcr3Adapter(_StubAdapter):
         if task == "end2end":
             return "grounding"
         raise NotImplementedError(
-            f"adapter '{self.adapter_id}': solo il prompt ufficiale 'grounding' (end2end) è supportato"
+            f"adapter '{self.adapter_id}': only the official 'grounding' prompt (end2end) is supported"
         )
 
     def parse_layout(self, raw: str) -> list[dict]:
@@ -1877,7 +1877,7 @@ class XiaomiOcrAdapter(_StubAdapter):
         if task in self._PROMPTS:
             return self._PROMPTS[task]
         raise NotImplementedError(
-            f"adapter '{self.adapter_id}': il layout viene da PP-DocLayoutV3, il modello riconosce solo ritagli"
+            f"adapter '{self.adapter_id}': the layout comes from PP-DocLayoutV3, the model recognises only crops"
         )
 
     def request_overrides(self, task: str) -> dict:
@@ -2009,7 +2009,7 @@ class SuryaOcrAdapter(_StubAdapter):
                 "(x0 y0 x1 y1, normalized 0-1000)."
             )
         raise NotImplementedError(
-            f"adapter '{self.adapter_id}': solo il percorso full-page ufficiale (end2end) è supportato"
+            f"adapter '{self.adapter_id}': only the official full-page path (end2end) is supported"
         )
 
     def request_overrides(self, task: str) -> dict:
@@ -2117,7 +2117,7 @@ class GeminiArgonAdapter(_StubAdapter):
         languages=("en", "multilingual"),
         hf_repo="",
         approx_size_gb=None,
-        license_note="Modello chiuso Google: uso solo via API, con la chiave del gateway OpenCode o dell'AI Studio.",
+        license_note="Closed Google model: used only through the API, with the key of the OpenCode gateway or of AI Studio.",
         train_toolchain="none",
         # External endpoint with Google's `generateContent` protocol: neither a local vLLM
         # server nor a Modal/Vast template.
@@ -2171,9 +2171,8 @@ class GeminiArgonAdapter(_StubAdapter):
         # A separate layout prompt is not verified: the native path is end2end. An explicit
         # error is better than the "download only" default.
         raise NotImplementedError(
-            f"adapter '{self.adapter_id}': il percorso verificato è end2end "
-            "(bbox + label + contenuto in una generazione); il layout separato "
-            "non è supportato"
+            f"adapter '{self.adapter_id}': the verified path is end2end (bbox + label + content in "
+            "one generation); separate layout is not supported"
         )
 
 
@@ -2211,7 +2210,7 @@ class LlamaIndexOcriaAdapter(_StubAdapter):
         languages=("multilingual",),
         hf_repo="",
         approx_size_gb=None,
-        license_note="Servizio LlamaCloud: è richiesta una API key dell'utente.",
+        license_note="LlamaCloud service: an API key of the user's is required.",
         train_toolchain="none",
         serve_backend="llamaindex-api",
         served_model_name="ocria-1",
@@ -2656,7 +2655,7 @@ class CustomVllmAdapter(_StubAdapter):
                 hf_repo=row["hf_repo"],
                 hf_revision=row.get("hf_revision"),
                 approx_size_gb=None,
-                license_note="Verificare la licenza sulla scheda Hugging Face del repo.",
+                license_note="Check the licence on the repo's Hugging Face card.",
                 train_toolchain="none",
                 serve_backend="vllm-openai",
                 served_model_name=row["served_model_name"],
@@ -2701,7 +2700,7 @@ class CustomVllmAdapter(_StubAdapter):
     def serve_command(self, model_path: str, port: int) -> list[str] | None:
         if str(self._row.get('source_train_type') or '').lower() == 'lora':
             if self._base is None:
-                raise ValueError("adapter LoRA senza modello base riconosciuto")
+                raise ValueError("LoRA adapter without a recognised base model")
             from .model_registry import model_path as registered_model_path
             base_path = registered_model_path(self._base.adapter_id)
             return [
@@ -2768,7 +2767,7 @@ def get_adapter(adapter_id: str) -> ModelAdapter:
     row = custom_models.get(adapter_id)
     if row is not None:
         return CustomVllmAdapter(row)
-    raise ValueError(f"adapter modello sconosciuto: {adapter_id}")
+    raise ValueError(f"unknown model adapter: {adapter_id}")
 
 
 def supported_prefill_modes(adapter: ModelAdapter) -> dict[str, bool]:

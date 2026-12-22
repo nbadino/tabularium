@@ -131,8 +131,8 @@ def draft_unusable_reason(adapter_id: str) -> str | None:
     try:
         lines = marker.read_text(encoding="utf-8").splitlines()
     except OSError:
-        return "draft marcato come non utilizzabile"
-    return lines[1] if len(lines) > 1 else "draft marcato come non utilizzabile"
+        return "draft marked as unusable"
+    return lines[1] if len(lines) > 1 else "draft marked as unusable"
 
 
 def ensure_draft(adapter_id: str) -> Path | None:
@@ -413,18 +413,16 @@ def vram_warning(
         # MonkeyOCRv2's 152.6). It must be said, not hidden — but said as a cost, not as an
         # impediment.
         return (
-            f"il checkpoint pesa circa {size_gb:.1f} GB e la GPU ne ha "
-            f"{total_mib / 1024:.1f}: i pesi non ci stanno tutti. Verrà servito "
-            "spostando la parte eccedente in RAM, quindi parte ma è circa 10 "
-            "volte più lento di un modello che entra interamente in VRAM. Per "
-            "lavorare a piena velocità usalo su GPU remota (Cloud)."
+            f"the checkpoint weighs about {size_gb:.1f} GB and the GPU has {total_mib / 1024:.1f}: "
+            "the weights do not all fit. It will be served by moving the excess to RAM, so it "
+            "starts but is about 10 times slower than a model that fits entirely in VRAM. To work "
+            "at full speed use it on a remote GPU (Cloud)."
         )
     return (
-        f"il checkpoint pesa circa {size_gb:.1f} GB, la GPU ne ha "
-        f"{total_mib / 1024:.1f}: margine stretto per il contesto. Puoi provarlo "
-        "comunque; se va in out-of-memory, riduci max-model-len (la cache KV per "
-        "richiesta) — non gpu-memory-utilization, che ridurrebbe ancora il "
-        "budget disponibile."
+        f"the checkpoint weighs about {size_gb:.1f} GB, the GPU has {total_mib / 1024:.1f}: tight "
+        "margin for the context. You can try it anyway; if it runs out of memory, lower "
+        "max-model-len (the KV cache per request) — not gpu-memory-utilization, which would shrink "
+        "the available budget further."
     )
 
 
@@ -585,10 +583,10 @@ def start_download(adapter_id: str) -> dict:
         from . import custom_models
         row = custom_models.get(adapter_id)
         if row and row.get('source_run_id'):
-            raise ValueError("un checkpoint fine tuned va registrato di nuovo dalla run, non scaricato come modello base")
+            raise ValueError("a fine-tuned checkpoint is registered again from its run, not downloaded as a base model")
     repo = adapter.capabilities.hf_repo
     if not repo:
-        raise ValueError(f"adapter '{adapter_id}' non ha un repo Hugging Face configurato")
+        raise ValueError(f"adapter '{adapter_id}' has no Hugging Face repo configured")
 
     existing = _ACTIVE.get(adapter_id)
     if existing is not None and existing["proc"].poll() is None:
@@ -606,9 +604,8 @@ def start_download(adapter_id: str) -> dict:
         required = max(0, expected - existing_bytes) + reserve
         if free_bytes < required:
             raise ValueError(
-                f"spazio disco insufficiente per '{adapter_id}': "
-                f"servono circa {required / 1024**3:.1f} GB liberi, "
-                f"disponibili {free_bytes / 1024**3:.1f} GB"
+                f"not enough disk space for '{adapter_id}': about {required / 1024**3:.1f} GB free "
+                f"needed, {free_bytes / 1024**3:.1f} GB available"
             )
     target.mkdir(parents=True, exist_ok=True)
     log_file = _log_file(adapter_id)
@@ -634,7 +631,7 @@ def _monitor(adapter_id: str) -> None:
     _write_state(
         adapter_id,
         state="installed" if ok else "failed",
-        error=None if ok else f"download terminato con codice di uscita {code}",
+        error=None if ok else f"download ended with exit code {code}",
         updated_at=_now(),
     )
     if ok and _needs_paddle_runtime(adapter_id):
@@ -678,7 +675,7 @@ def cancel_download(adapter_id: str) -> dict:
 def delete_model(adapter_id: str) -> dict:
     get_adapter(adapter_id)
     if _ACTIVE.get(adapter_id) and _ACTIVE[adapter_id]["proc"].poll() is None:
-        raise ValueError("download in corso: fermalo prima di cancellare")
+        raise ValueError("download in progress: stop it before deleting")
     d = models_dir(adapter_id)
     if d.exists():
         shutil.rmtree(d)

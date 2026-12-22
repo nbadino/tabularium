@@ -165,7 +165,7 @@ def test_ocria_workflow_defaults_validate_and_reset(tmp_path, monkeypatch):
     assert effective["cost_optimizer"] is True
     assert effective["crop_box"]["top"] == 0.05
 
-    with pytest.raises(HTTPException, match="cost_optimizer richiede"):
+    with pytest.raises(HTTPException, match="cost_optimizer requires"):
         model_settings.save_settings("llamaindex-ocria-1", {
             "workflow": {"tier": "cost_effective"},
         })
@@ -486,6 +486,6 @@ def test_ocria_connection_test_finds_the_eu_region_and_a_bad_key_names_it(monkey
     assert found["url"] == infmod.LLAMAINDEX_EU_BASE_URL
     rejected = test("llx-wrong")
     assert rejected["ok"] is False
-    assert "regione" in rejected["error"]
+    assert "region" in rejected["error"]
     # A host the user typed is theirs: no switching behind their back.
     assert test("llx-eu", url="https://llama.example.org")["ok"] is False
