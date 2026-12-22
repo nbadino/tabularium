@@ -69,6 +69,16 @@ def test_undo_of_a_delete_restores_the_block_and_its_grid(tmp_path):
         assert [c["text"] for c in grid["cells"]] == ["Aurora", "412"]
 
 
+def test_an_undo_refused_halfway_can_be_tried_again(tmp_path):
+    with TestClient(app) as client:
+        _, page_id = _page(client, tmp_path)
+        block_id = _save(client, page_id, [_item()]).json()["assigned_ids"][0]
+        assert _save(client, page_id, [], deleted=[block_id]).status_code == 200
+
+        assert _save(client, page_id, [_item(block_id), _item(999_999)]).status_code == 409
+        assert _save(client, page_id, [_item(block_id)]).status_code == 200
+
+
 def test_a_block_of_another_page_is_still_refused(tmp_path):
     with TestClient(app) as client:
         _, page_id = _page(client, tmp_path)

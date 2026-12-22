@@ -138,7 +138,8 @@ def sync_annotations(page_id: int, payload: "BlockBulkWrite", actor: dict | None
                         status_code=409,
                         detail=f"blocco {item.id} non appartiene alla pagina {page_id}",
                     )
-                writer.restore_block(*_TRASH.pop(item.id))
+                # Kept in the trash: a later item can still roll this save back.
+                writer.restore_block(*trashed)
                 existing.add(item.id)
             if item.id is not None:
                 row = writer.block(item.id)
