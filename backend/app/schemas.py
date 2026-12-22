@@ -305,6 +305,111 @@ class ProjectSumsOut(BaseModel):
     pages: dict[int, PageSums]
 
 
+class ReviewQueueItem(BaseModel):
+    page_id: int
+    rel_path: str
+    pdf_page: int | None
+    page_no: str | None
+    status: str
+    drafts: int
+    # What there is to look at in all: the sum of the four counts below.
+    doubts: int
+    sums_failed: int
+    digits: int
+    text: int
+    missing: int
+    sums_checked: int
+    # At least two models read the page and were compared.
+    compared: bool
+    # False: no comparison and no sums, so zero doubts says nothing about the page.
+    checked: bool
+
+
+class ReviewQueueOut(BaseModel):
+    items: list[ReviewQueueItem]
+    # Pages without any text yet, and pages already approved: not in the queue.
+    unread: int
+    done: int
+    # Pages two models read whose comparison is not computed yet: ask again until it is zero.
+    comparing: int
+
+
+# --- Assembled tables --------------------------------------------------------
+class TableSeriesItem(BaseModel):
+    id: str
+    # Column names as the export writes them.
+    columns: list[str]
+    # False: the tables have no titles and the names are only positions.
+    titled: bool
+    tables: int
+    pages: int
+    rows: int
+    verified_tables: int
+    # Tables without titles that continue one of these on a following page.
+    continuations: int
+    continuation_rows: int
+
+
+class TableSeriesOut(BaseModel):
+    items: list[TableSeriesItem]
+
+
+class TableSeriesRow(BaseModel):
+    page_id: int
+    block_id: int
+    rel_path: str
+    pdf_page: int | None
+    page_no: str | None
+    table_row: int
+    verified: bool
+    cells: list[str]
+
+
+class TableSeriesPreview(BaseModel):
+    columns: list[str]
+    rows: list[TableSeriesRow]
+
+
+# --- Search ------------------------------------------------------------------
+class SearchSegment(BaseModel):
+    text: str
+    hit: bool
+
+
+class SearchPassage(BaseModel):
+    # Row of the table the passage is, None in running text.
+    row: int | None
+    segments: list[SearchSegment]
+    # Rectangle on the page in source pixels: the table row when its lines are known, else the
+    # whole block; None for a block without a position.
+    box: list[float] | None
+
+
+class SearchItem(BaseModel):
+    block_id: int
+    page_id: int
+    label: str
+    confirmed: bool
+    # Written by a model and not verified by a person.
+    draft: bool
+    rel_path: str
+    pdf_page: int | None
+    page_no: str | None
+    status: str
+    width: int
+    height: int
+    passages: list[SearchPassage]
+    # Passages of the block in all; `passages` holds the first ones.
+    passage_count: int
+
+
+class SearchOut(BaseModel):
+    items: list[SearchItem]
+    # Blocks and pages that match in all, beyond the ones returned.
+    blocks: int
+    pages: int
+
+
 # --- Scan --------------------------------------------------------------------
 class ScanReportOut(BaseModel):
     found_files: int = 0

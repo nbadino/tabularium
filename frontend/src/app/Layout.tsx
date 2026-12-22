@@ -122,6 +122,9 @@ function sectionOf(path: string): string {
 const PROJECT_TABS = [
   { section: '', key: 'nav.pages' },
   { section: 'riconoscimenti', key: 'nav.recognitions' },
+  { section: 'revisione', key: 'nav.reviewQueue' },
+  { section: 'cerca', key: 'nav.search' },
+  { section: 'tabelle', key: 'nav.tables' },
   { section: 'fine-tuning', key: 'nav.training' },
 ] as const
 
@@ -158,7 +161,7 @@ function ProjectNav({ id, pathname }: { id: number; pathname: string }) {
     }
   }, [])
   const rest = pathname.replace(/^\/progetti\/\d+\/?/, '')
-  const current = rest.startsWith('riconoscimenti') ? 'riconoscimenti' : rest.startsWith('fine-tuning') ? 'fine-tuning' : rest.startsWith('studio') ? 'studio' : ''
+  const current = rest.startsWith('riconoscimenti') ? 'riconoscimenti' : rest.startsWith('fine-tuning') ? 'fine-tuning' : rest.split('/')[0]
   return (
     <>
       <nav aria-label={t('nav.projectNav')} className="section-nav items-center">

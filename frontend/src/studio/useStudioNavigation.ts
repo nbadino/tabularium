@@ -11,7 +11,7 @@ import { useProjects, useRouteProjectId, writeActiveProject } from '../app/activ
 import { apiGet } from '../lib/api'
 import { loadImageSize, scaleRatio } from '../lib/coords'
 import { API_BASE } from '../lib/endpoints'
-import type { LabelDef, PageItem } from '../lib/types'
+import type { LabelDef, PageItem, ReviewQueueOut } from '../lib/types'
 import { fetchNextTask, type OpenPage } from './useOpenPage'
 import { fetchBlocks, type PageBlocks } from './usePageBlocks'
 import { fetchRun, useRequestedRun } from './useReviewRun'
@@ -31,6 +31,9 @@ export function useStudioNavigation({ open, blocks, onLeavePage, onError }: {
   const routeProjectId = useRouteProjectId()
   const requestedProject = routeProjectId ?? (Number(searchParams.get('project')) || null)
   const requestedPage = Number(searchParams.get('page')) || null
+  /** The block a search result or an exported row points at. */
+  const requestedBlock = Number(searchParams.get('block')) || null
+  const byDoubt = searchParams.get('order') === 'doubt'
   const requestedRun = useRequestedRun()
   const { projectId, pages, page, reviewRun, navBusy, setNavBusy, pageIdRef, loadSums } = open
   const { ann } = blocks
@@ -67,6 +70,8 @@ export function useStudioNavigation({ open, blocks, onLeavePage, onError }: {
         else next.set('project', String(pid))
         next.delete('page')
         next.delete('run')
+        next.delete('order')
+        next.delete('block')
         return next
       }, { replace: true })
     }
@@ -75,23 +80,34 @@ export function useStudioNavigation({ open, blocks, onLeavePage, onError }: {
     pageIdRef.current = null
     open.setPages([])
     open.setReviewRun(null)
+    open.setQueued(false)
     open.setPreviewUrl(null)
     ann.reset()
     if (pid === '') return
     open.setPagesLoading(true)
     try {
-      const [run, list, { labels }, nextTask] = await Promise.all([
+      const [run, list, { labels }, nextTask, queue] = await Promise.all([
         requestedRun && (requestedProject == null || requestedProject === pid)
           ? fetchRun(pid, requestedRun, requestedPage)
           : null,
         apiGet<{ items: PageItem[] }>(`/projects/${pid}/pages`),
         apiGet<{ labels: LabelDef[] }>(`/projects/${pid}/labels`),
         fetchNextTask(pid),
+        byDoubt && !requestedRun && (requestedProject == null || requestedProject === pid)
+          ? apiGet<ReviewQueueOut>(`/projects/${pid}/review-queue`)
+          : null,
       ])
       if (run) {
         const byId = new Map(list.items.map((item) => [item.id, item]))
         open.setPages((run.items ?? []).map((item) => byId.get(item.page_id)).filter((item): item is PageItem => Boolean(item)))
         open.setReviewRun(run)
+      } else if (queue) {
+        const byId = new Map(list.items.map((item) => [item.id, item]))
+        const ids = queue.items.map((item) => item.page_id)
+        // The page asked for may have left the queue since: it still opens, first.
+        if (requestedPage != null && !ids.includes(requestedPage)) ids.unshift(requestedPage)
+        open.setPages(ids.map((id) => byId.get(id)).filter((item): item is PageItem => Boolean(item)))
+        open.setQueued(true)
       } else {
         open.setPages(list.items)
       }
@@ -129,6 +145,7 @@ export function useStudioNavigation({ open, blocks, onLeavePage, onError }: {
         const next = new URLSearchParams(prev)
         if (projectId !== '' && routeProjectId == null) next.set('project', String(projectId))
         next.set('page', String(p.id))
+        next.delete('block')
         return next
       }, { replace: true })
     }
@@ -145,6 +162,7 @@ export function useStudioNavigation({ open, blocks, onLeavePage, onError }: {
       open.setPreviewSize(size)
       const ratio = size.w > 0 ? scaleRatio(size, { w: p.width, h: p.height }) : 1
       await blocks.apply(p, ratio, pending)
+      if (requestedBlock != null && requestedPage === p.id) ann.setSelectedId(`srv-${requestedBlock}`)
     } catch (e) {
       onError(e)
     } finally {
@@ -176,8 +194,8 @@ export function useStudioNavigation({ open, blocks, onLeavePage, onError }: {
   // --- the page after this one ---------------------------------------------------
   const index = page ? pages.findIndex((p) => p.id === page.id) : -1
   const others = pages.filter((p) => p.id !== page?.id)
-  // A review goes through its run in order; otherwise one's own work first, then what is free.
-  const next = reviewRun ? pages[index + 1] ?? null : others.find(isMine) ?? others.find(isFree) ?? null
+  // A review goes through its run or its queue in order; otherwise one's own work first, then what is free.
+  const next = reviewRun || open.queued ? pages[index + 1] ?? null : others.find(isMine) ?? others.find(isFree) ?? null
 
   return {
     projects,

@@ -44,6 +44,8 @@ const initial = () => ({
   runs: [] as Array<Record<string, unknown>>,
   decisions: { items: [], resolved: [] } as { items: unknown[]; resolved: number[] },
   recognition: null as Record<string, any> | null,
+  /** Page ids in the order of the review queue. */
+  doubtful: [] as number[],
   queue: [{ id: 2, reason: 'to verify', rel_path: 'scans/p2.png' }],
   sums: {} as Record<string, unknown>,
   /** `METHOD /path` prefixes that fail, with the error thrown. */
@@ -103,6 +105,7 @@ function answer(method: string, url: string, body: any): unknown {
     if (at(/^\/projects\/\d+\/pages$/)) return { items: path.startsWith('/projects/1/') ? server.pages : [] }
     if (at(/\/labels$/)) return { labels: [{ name: 'Text', color: '#111111' }, { name: 'Table', color: '#222222' }, { name: 'Title', color: '#333333' }] }
     if (at(/\/annotation-queue$/)) return { items: server.queue }
+    if (at(/\/review-queue$/)) return { items: server.doubtful.map((page_id) => ({ page_id })), unread: 0, done: 0, comparing: 0 }
     if (at(/\/sum-failures$/)) return { pages: server.sums }
     if (at(/\/recognition-runs\/\d+$/)) return server.recognition
     if (at(/\/consensus-runs$/)) return { items: server.runs }

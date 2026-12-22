@@ -28,3 +28,6 @@ cryptography>=44,<51
 huggingface-hub>=2.4.0,<3
 # PDF ingestion (split + previews)
 pypdfium2>=5,<6
+# Assembled tables (services/table_series.py): Excel and Parquet files
+openpyxl>=3.1.5,<4
+pyarrow>=24,<28

@@ -1,5 +1,6 @@
 import { useState } from 'react'
 import { apiDownloadFile } from '../lib/api'
+import { saveBlob } from '../lib/saveBlob'
 import type { RecognitionRun } from '../lib/types'
 import { useI18n } from '../i18n'
 import { UNASSIGNED, useCollections } from './collections'
@@ -94,13 +95,7 @@ export function RunExport({
         `/projects/${run.project_id}/recognition-runs/${run.id}/export?${query}`,
         setReceived,
       )
-      const url = URL.createObjectURL(blob)
-      const anchor = document.createElement('a')
-      anchor.href = url
-      anchor.download = filename ?? `tabularium-run-${run.id}.${ext}`
-      anchor.click()
-      // Revoked later: some browsers start reading the blob after click() returns.
-      setTimeout(() => URL.revokeObjectURL(url), 60_000)
+      saveBlob(blob, filename ?? `tabularium-run-${run.id}.${ext}`)
     } catch (error) {
       onError(error)
     } finally {

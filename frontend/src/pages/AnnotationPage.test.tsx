@@ -563,3 +563,17 @@ it('opens first a page the person has to work on', async () => {
   await openStudio('/annota?project=1')
   expect(search).toContain('page=3')
 })
+
+it('follows the review queue, the most doubtful page first', async () => {
+  server.doubtful = [3, 1]
+  await openStudio('/annota?project=1&page=3&order=doubt')
+  expect(search).toContain('page=3')
+  await nextPage()
+  expect(search).toContain('page=1')
+  expect(search).toContain('order=doubt')
+})
+
+it('opens the page on the block a search result points at', async () => {
+  await openStudio('/annota?project=1&page=1&block=2')
+  expect(seen.canvas.selectedId).toBe('srv-2')
+})

@@ -804,3 +804,21 @@ def test_signing_in_with_sso_ends_the_forced_password_change():
         # The temporary password an administrator handed out no longer opens the account.
         r = client.post("/api/auth/login", json={"username": "anna", "password": PASSWORD})
         assert r.status_code == 401
+
+
+def test_search_queue_and_series_hide_other_peoples_projects():
+    owner = _mkuser("owner")
+    _mkuser("stranger")
+    pid = _mkproject(owner["id"])
+    paths = (
+        "search?q=x", "review-queue", "table-series", "table-series/abc", "table-series/abc/export",
+    )
+    with _client() as client:
+        for path in paths:
+            assert client.get(f"/api/projects/{pid}/{path}").status_code == 401, path
+        _login(client, "stranger")
+        for path in paths:
+            r = client.get(f"/api/projects/{pid}/{path}")
+            assert r.status_code == 404 and "tab" not in r.json()["detail"], path
+        _login(client, "owner")
+        assert client.get(f"/api/projects/{pid}/search?q=x").status_code == 200

@@ -16,7 +16,7 @@ import { Link } from 'react-router'
 import { useInference } from '../app/inference'
 import { projectPath } from '../app/projectPaths'
 import { ErrorNotice } from '../app/ui'
-import { useI18n } from '../i18n'
+import { tn, useI18n } from '../i18n'
 import { labelName } from '../i18n/labelName'
 import { cleanRelPath, pageLabel } from '../lib/pageLabel'
 import type { LabelDef } from '../lib/types'
@@ -117,6 +117,10 @@ export default function AnnotationPage() {
     label: t('annotate.reviewRun', { id: reviewRun.id, count: pages.length }),
     backTo: projectPath(reviewRun.project_id, `riconoscimenti/${reviewRun.id}`),
     backLabel: t('annotate.backToResults'),
+  } : open.queued && projectId !== '' ? {
+    label: tn('reviewQueue.scope', pages.length),
+    backTo: projectPath(projectId, 'revisione'),
+    backLabel: t('reviewQueue.back'),
   } : null
   const proposed = projectId === ''
     ? undefined
