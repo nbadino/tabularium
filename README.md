@@ -1,3 +1,5 @@
+<img src="frontend/public/favicon.svg" alt="" width="48">
+
 # Tabularium
 
 **State-of-the-art OCR for historical documents, made simple for researchers.**

@@ -1,111 +1,184 @@
-import { FormEvent, useEffect, useState } from 'react'
-import { Link, useNavigate, useSearchParams } from 'react-router'
-import { writeActiveProject } from '../app/activeProject'
-import { ApiError, apiGet, apiPost } from '../lib/api'
-import type { Project } from '../lib/types'
-import { pages, projects } from '../lib/vocab'
-import { Badge, ErrorNotice, Field, Modal, Module, PageHeader } from '../app/ui'
-import { IconPlus, IconProjects } from '../app/icons'
+/**
+ * The home: the work to go back to, then every project with what is left to do in it. Before the
+ * first project it is a place to drop pages.
+ */
+import { useEffect, useMemo, useRef, useState } from 'react'
+import type { InputHTMLAttributes, ReactNode } from 'react'
+import { Link, useSearchParams } from 'react-router'
+import { forgetLastPage, readLastPage } from '../app/lastPage'
+import { NewProjectDialog } from '../app/NewProjectDialog'
+import { projectPath } from '../app/projectPaths'
+import { runIsActive } from '../app/RunControls'
+import { apiGet } from '../lib/api'
+import { formatShortDate } from '../lib/dates'
+import { API_BASE } from '../lib/endpoints'
+import type { Project, RecognitionRun } from '../lib/types'
+import { pages } from '../lib/vocab'
+import { Badge, ErrorNotice, Field, Loading } from '../app/ui'
+import { IconPlus } from '../app/icons'
 import { useI18n, tn } from '../i18n'
-import { useAuth, useCanAdminister } from '../app/auth'
+import { useAuth } from '../app/auth'
 import { accessLabel, projectAccess } from '../app/projectAccess'
-import { FolderPicker } from '../app/FolderPicker'
+
+/** Below this many projects the list is read at a glance and needs no search. */
+const SEARCH_FROM = 7
+const POLL_MS = 5000
+const ACCEPT = '.jpg,.jpeg,.png,.bmp,.webp,.tif,.tiff,.pdf,.zip'
+
+/** Pages in three amounts: approved, to check, not read. The words carry the meaning. */
+function Progress({ project }: { project: Project }) {
+  const total = project.pages_count
+  if (total === 0) return null
+  const approved = project.approved_pages ?? 0
+  const toCheck = project.to_check_pages ?? 0
+  const unread = Math.max(0, total - approved - toCheck)
+  const parts = [
+    approved > 0 && tn('projects.approvedN', approved),
+    toCheck > 0 && tn('projects.toCheckN', toCheck),
+    unread > 0 && tn('projects.unreadN', unread),
+  ].filter(Boolean)
+  return (
+    <>
+      <span className="home-meter" aria-hidden="true">
+        <i style={{ width: `${(approved / total) * 100}%` }} />
+        <i style={{ width: `${(toCheck / total) * 100}%` }} />
+      </span>
+      <span className="block text-[12px] text-[color:var(--color-ink-2)]">{parts.join(', ')}</span>
+    </>
+  )
+}
+
+/** One project to go back to: the page last opened here, or else the project last worked on. */
+function Resume({ projects }: { projects: Project[] }) {
+  const { t, locale } = useI18n()
+  const userId = useAuth().user?.id
+  const [last, setLast] = useState(() => readLastPage(userId))
+  const [noScan, setNoScan] = useState(false)
+  const remembered = last ? projects.find((p) => p.id === last.projectId && p.pages_count > 0) : undefined
+  const recent = useMemo(
+    () => projects
+      .filter((p) => p.pages_count > 0)
+      .sort((a, b) => (b.last_activity_at ?? b.created_at).localeCompare(a.last_activity_at ?? a.created_at))[0],
+    [projects],
+  )
+  const project = remembered ?? recent
+  if (!project) return null
+  const pageId = remembered && last ? last.pageId : project.cover_page_id
+  const toCheck = project.to_check_pages ?? 0
+  const when = remembered && last
+    ? t('projects.lastOpened', { date: formatShortDate(last.at, locale) })
+    : t('projects.lastActivity', { date: formatShortDate(project.last_activity_at ?? project.created_at, locale) })
+  const target = remembered && last ? projectPath(project.id, 'studio', { page: last.pageId }) : projectPath(project.id)
+  return (
+    <section aria-labelledby="resume-title" className="home-resume">
+      <div className="min-w-0">
+        <p className="text-[13px] text-[color:var(--color-ink-2)]">{t('projects.resume')}</p>
+        <h1 id="resume-title" className="home-title">{project.name}</h1>
+        <p className="text-[13px] text-[color:var(--color-ink-2)]">
+          {when}{toCheck > 0 && <> {tn('projects.leftToCheck', toCheck, { total: project.pages_count })}</>}
+        </p>
+        <div className="mt-5 flex flex-wrap items-center gap-2">
+          <Link to={target} className="btn btn-primary btn-lg no-underline">
+            {t(remembered ? 'projects.continue' : 'projects.open')}
+          </Link>
+          {remembered && <Link to={projectPath(project.id)} className="btn btn-lg no-underline">{t('projects.open')}</Link>}
+        </div>
+      </div>
+      {pageId != null && !noScan && (
+        <Link to={target} tabIndex={-1} aria-hidden="true" className="home-scan">
+          <img
+            key={pageId}
+            src={`${API_BASE}/pages/${pageId}/preview`}
+            alt=""
+            onError={() => {
+              // The page was deleted since: forget it and offer the project instead.
+              if (remembered) { forgetLastPage(userId); setLast(null) } else setNoScan(true)
+            }}
+          />
+        </Link>
+      )}
+    </section>
+  )
+}
+
+/** The first thing a new instance shows: where to put the pages, and what happens to them. */
+function FirstLaunch({ dragging, children }: { dragging: boolean; children: ReactNode }) {
+  const { t } = useI18n()
+  return (
+    <>
+      <h1 className="home-title max-w-[17ch]">{t('projects.startTitle')}</h1>
+      <p className="max-w-[60ch] text-[14px] text-[color:var(--color-ink-2)]">{t('projects.startHint')}</p>
+      <div className="home-drop" data-dragging={dragging || undefined}>
+        <p className="text-[18px] font-semibold tracking-[-0.02em]">{t('project.dropTitle')}</p>
+        <p className="mb-3 text-[13px] text-[color:var(--color-ink-2)]">{t('projects.dropHint')}</p>
+        <div className="flex flex-wrap justify-center gap-2">{children}</div>
+      </div>
+      <ol className="home-steps">
+        {(['Read', 'Check', 'Export'] as const).map((step) => (
+          <li key={step}>
+            <h2 className="text-[14px] font-semibold">{t(`projects.step${step}`)}</h2>
+            <p className="text-[13px] text-[color:var(--color-ink-2)]">{t(`projects.step${step}Hint`)}</p>
+          </li>
+        ))}
+      </ol>
+    </>
+  )
+}
 
 export default function ProjectsPage() {
-  const { t } = useI18n()
-  const navigate = useNavigate()
+  const { t, locale } = useI18n()
   const auth = useAuth()
   const canCreate = !auth.enabled || auth.user?.role === 'admin' || auth.user?.role === 'editor'
   const [filter, setFilter] = useState<'all' | 'mine' | 'shared'>('all')
   const [params, setParams] = useSearchParams()
   const creating = params.get('nuovo') === '1'
   const [query, setQuery] = useState('')
+  const [items, setItems] = useState<Project[]>([])
+  const [runs, setRuns] = useState<RecognitionRun[]>([])
+  const [loading, setLoading] = useState(true)
+  const [error, setError] = useState<unknown>(null)
+  const [files, setFiles] = useState<File[]>([])
+  const [dragging, setDragging] = useState(false)
+  const filesInput = useRef<HTMLInputElement>(null)
+  const folderInput = useRef<HTMLInputElement>(null)
+
+  const openCreate = (chosen: File[] = []) => {
+    if (!canCreate) return
+    setFiles(chosen)
+    setParams({ nuovo: '1' })
+  }
   const closeCreate = () => {
-    if (busy) return
     const next = new URLSearchParams(params)
     next.delete('nuovo')
     setParams(next)
-    setError(null)
+    setFiles([])
   }
-  const openCreate = () => { if (canCreate) { setError(null); setParams({ nuovo: '1' }) } }
-  const [source, setSource] = useState<'upload' | 'server'>('upload')
-  const [items, setItems] = useState<Project[]>([])
-  const [name, setName] = useState('')
-  const [archiveDir, setArchiveDir] = useState('')
-  const [busy, setBusy] = useState(false)
-  const [loading, setLoading] = useState(true)
-  const [error, setError] = useState<unknown>(null)
-  const [dirTouched, setDirTouched] = useState(false)
-  const [picking, setPicking] = useState(false)
-  const [nativePicking, setNativePicking] = useState(false)
-  // Browsing shows the server's filesystem: administrators only.
-  const canBrowse = useCanAdminister()
-
-  // A chosen path (from the system window or the web browser) counts as typed: it fills the field
-  // and, when the name is empty, derives it from the folder.
-  const applyPath = (path: string) => {
-    setArchiveDir(path)
-    setDirTouched(true)
-    if (!name.trim()) setName(path.split(/[\\/]/).filter(Boolean).pop() ?? '')
+  const choose = (list: FileList | null) => {
+    if (list?.length) openCreate(Array.from(list))
   }
-
-  // percorso assoluto POSIX o Windows; null = campo vuoto (validato da required)
-  const dirError = (() => {
-    const v = archiveDir.trim()
-    if (!v) return null
-    if (/^\//.test(v) || /^[A-Za-z]:[\\/]/.test(v)) return null
-    return t('projects.dirError')
-  })()
 
   const load = () =>
     apiGet<{ items: Project[] }>('/projects')
       .then((r) => setItems(r.items))
       .catch(setError)
       .finally(() => setLoading(false))
+  // A list without the runs in progress is still a list: their failure stays silent.
+  const loadRuns = () =>
+    apiGet<{ items: RecognitionRun[] }>('/recognition-runs')
+      .then((r) => setRuns(r.items.filter(runIsActive)))
+      .catch(() => {})
 
   useEffect(() => {
     void load()
+    void loadRuns()
   }, [])
-
-  const create = async (e: FormEvent) => {
-    e.preventDefault()
-    setDirTouched(true)
-    if (!canCreate || !name.trim() || (source === 'server' && (!archiveDir.trim() || dirError))) return
-    setBusy(true)
-    setError(null)
-    try {
-      const project = await apiPost<Project>('/projects', {
-        name: name.trim(), archive_dir: source === 'server' ? archiveDir.trim() : null,
-      })
-      writeActiveProject(project.id)
-      navigate(`/progetti/${project.id}`)
-    } catch (err) {
-      setError(err)
-    } finally {
-      setBusy(false)
-    }
-  }
-
-  // A single "Browse" button: it opens the system window on the backend's machine, which is the
-  // user's when the server runs locally. When the window cannot appear (headless or remote
-  // server) the API answers 501: we fall back to web browsing of the filesystem, without a second
-  // button to explain.
-  const pickNative = async () => {
-    setNativePicking(true)
-    setError(null)
-    try {
-      const start = archiveDir.trim()
-      const out = await apiPost<{ path: string | null }>(
-        `/system/fs/pick${start ? `?start=${encodeURIComponent(start)}` : ''}`,
-      )
-      if (out.path) applyPath(out.path)
-    } catch (err) {
-      if (err instanceof ApiError && err.status === 501) setPicking(true)
-      else setError(err)
-    } finally {
-      setNativePicking(false)
-    }
-  }
+  // While something is being read the amounts change: follow it, and stop when it ends.
+  const reading = runs.length > 0
+  useEffect(() => {
+    if (!reading) return
+    const id = setInterval(() => { void loadRuns(); void load() }, POLL_MS)
+    return () => clearInterval(id)
+  }, [reading])
 
   const shared = (p: Project) => auth.enabled && (p.access?.source === 'member' || (p.members_count ?? 1) > 1)
   const filtered = items.filter((p) => p.name.toLocaleLowerCase().includes(query.trim().toLocaleLowerCase()) && (
@@ -113,141 +186,90 @@ export default function ProjectsPage() {
   ))
 
   return (
-    <div className="p-3">
-      <PageHeader title={t('projects.title')}
-        aux={canCreate && items.length > 0 && <button type="button" className="btn btn-primary" onClick={openCreate}><IconPlus size={13} />{t('projects.new')}</button>}
-      />
-
-      {error != null && !creating && (
-        <div className="mb-3">
-          <ErrorNotice error={error} onDismiss={() => setError(null)} />
-        </div>
+    <div
+      className="home"
+      onDragOver={canCreate ? (e) => { if (e.dataTransfer.types.includes('Files')) { e.preventDefault(); setDragging(true) } } : undefined}
+      onDragLeave={canCreate ? (e) => { if (!e.currentTarget.contains(e.relatedTarget as Node | null)) setDragging(false) } : undefined}
+      onDrop={canCreate ? (e) => { e.preventDefault(); setDragging(false); choose(e.dataTransfer.files) } : undefined}
+    >
+      {error != null && <div className="mb-3"><ErrorNotice error={error} onDismiss={() => setError(null)} /></div>}
+      {creating && canCreate && (
+        <NewProjectDialog key={files.map((f) => f.name).join('|')} files={files} onClose={closeCreate} />
       )}
 
-      {creating && canCreate && <Modal title={t('projects.new')} onClose={closeCreate}>
-        <div className="p-4">
-          {error != null && <div className="mb-3"><ErrorNotice error={error} onDismiss={() => setError(null)} /></div>}
-          <p className="mb-3 text-[13px] text-[color:var(--color-ink-2)]">{t('workflow.createHint')}</p>
-          <form onSubmit={create}>
-            <div className="grid gap-3">
-              <Field label={t('projects.name')}>
-                <input
-                  data-autofocus
-                  value={name}
-                  onChange={(e) => setName(e.target.value)}
-                  required
-                  placeholder={t('projects.namePlaceholder')}
-                  className="fld"
-                />
-              </Field>
-            <Field label={t('workflow.importSource')}>
-              <select className="fld mb-3" value={source} onChange={(e) => setSource(e.target.value as 'upload' | 'server')}>
-                <option value="upload">{t('workflow.fromComputer')}</option>
-                {/* A server path reads any folder the process can open: admin only, as on the backend. */}
-                {canBrowse && <option value="server">{t('workflow.fromServer')}</option>}
-              </select>
-            </Field>
-              {source === 'server' && <Field
-                label={t('projects.archiveDir')}
-                error={dirTouched && dirError ? dirError : null}
-              >
-                <div>
-                  <div className="flex gap-2">
-                    <input
-                      value={archiveDir}
-                      onChange={(e) => setArchiveDir(e.target.value)}
-                      onBlur={() => setDirTouched(true)}
-                      required
-                      placeholder={t('projects.archiveDirPlaceholder')}
-                      aria-invalid={dirTouched && dirError ? true : undefined}
-                      className="fld fld-mono"
-                    />
-                    {canBrowse && (
-                      <button
-                        type="button"
-                        className="btn shrink-0"
-                        disabled={nativePicking}
-                        onClick={() => void pickNative()}
-                      >
-                        {t('projects.picker.open')}
-                      </button>
-                    )}
-                  </div>
-                  {nativePicking && (
-                    <span className="mt-1 block text-[11px] text-[color:var(--color-ink-2)]">
-                      {t('projects.picker.nativeWaiting')}
-                    </span>
-                  )}
-                </div>
-              </Field>}
-            </div>
-            <button type="submit" disabled={busy || !name.trim()} className="btn btn-primary mt-3">
-              <IconPlus size={13} />
-              {busy ? t('projects.creating') : t('projects.create')}
-            </button>
-            <button type="button" className="btn ml-2" disabled={busy} onClick={closeCreate}>{t('common.cancel')}</button>
-          </form>
-          {picking && (
-            <FolderPicker
-              start={archiveDir}
-              onClose={() => setPicking(false)}
-              onPick={(path) => {
-                applyPath(path)
-                setPicking(false)
-              }}
-            />
-          )}
-        </div>
-      </Modal>}
-
-      {/* Filters matter only once someone shared a project with you. */}
-      {auth.enabled && items.some((p) => p.access?.source === 'member') && <div className="mb-3 flex flex-wrap gap-1" role="group" aria-label={t('team.projectFilters')}>
-        {(['all', 'mine', 'shared'] as const).map((key) => <button key={key} type="button" className="btn btn-sm" aria-pressed={filter === key} onClick={() => setFilter(key)}>{t(`team.filter.${key}`)}</button>)}
-      </div>}
-      {items.length > 0 && (
-        <div className="mb-3 max-w-lg">
-          <Field label={t('ux.projectsSearch')}>
-            <input type="search" className="fld" value={query} onChange={(e) => setQuery(e.target.value)} placeholder={t('ux.projectsSearchHint')} />
-          </Field>
-        </div>
-      )}
-      <Module
-        tab={t('projects.list')}
-        quiet
-        flush
-        aux={<span>{projects(items.length)}</span>}
-      >
-        {filtered.length > 0 ? (
-          <ul className="cascade ruled">
-            {filtered.map((p) => (
-              <li key={p.id} className="flex flex-wrap items-center gap-3 px-3 py-3 hover:bg-[color:var(--color-fill)]">
-                <Link to={`/progetti/${p.id}`} className="min-w-0 flex-1 basis-56 no-underline text-[color:var(--color-ink)]">
-                  <span className="block text-[15px] font-semibold">{p.name}</span>
-                  {/* Team details only where there is a team (docs/UX_SIMPLIFICATION.md, principle 7). */}
-                  {shared(p) && <span className="mt-1 block text-[12px] text-[color:var(--color-ink-2)]">{t('team.ownerLine', { name: p.owner_name ?? t('team.noOwner') })}</span>}
-                </Link>
-                {shared(p) && <Badge tone="neutral">{accessLabel(projectAccess(p, auth))}</Badge>}
-                <Badge tone="neutral">{p.archive_dir ? t('projects.sourceServer') : t('projects.sourceBrowser')}</Badge>
-                <span className="text-[12px] text-[color:var(--color-ink-2)]">{pages(p.pages_count)}</span>
-                {shared(p) && p.members_count != null && <span className="text-[12px] text-[color:var(--color-ink-2)]">{tn('team.peopleCount', p.members_count)}</span>}
-              </li>
-            ))}
-          </ul>
+      {loading ? <Loading label={t('common.loading')} /> : items.length === 0 ? (
+        canCreate ? (
+          <FirstLaunch dragging={dragging}>
+            <input ref={filesInput} type="file" multiple accept={ACCEPT} className="hidden" onChange={(e) => choose(e.target.files)} />
+            <input ref={folderInput} type="file" multiple className="hidden" onChange={(e) => choose(e.target.files)} {...({ webkitdirectory: '', directory: '' } as InputHTMLAttributes<HTMLInputElement>)} />
+            <button type="button" className="btn btn-primary btn-lg" onClick={() => filesInput.current?.click()}>{t('project.chooseFiles')}</button>
+            <button type="button" className="btn btn-lg" onClick={() => folderInput.current?.click()}>{t('project.chooseFolder')}</button>
+            <button type="button" className="btn btn-lg" onClick={() => openCreate()}>{t('projects.emptyProject')}</button>
+          </FirstLaunch>
         ) : (
-          <div className={`flex flex-col gap-2 ${items.length === 0 && !loading ? 'items-center px-6 py-12 text-center' : 'items-start p-6'}`}>
-            <IconProjects size={22} />
-            <p className="text-[13px] font-semibold">
-              {loading ? t('common.loading') : items.length > 0 ? t('ux.noProjectMatch') : t('projects.emptyTitle')}
-            </p>
-            <p className="max-w-[60ch] text-[12px] text-[color:var(--color-ink-2)]">
-              {items.length > 0 ? t('ux.noProjectMatchHint') : t(canCreate ? 'ux.firstProjectHint' : 'team.noAssignedProjects')}
-            </p>
-            {!loading && (items.length > 0
-              ? <button type="button" className="btn" onClick={() => { setQuery(''); setFilter('all') }}>{t('ux.clearSearch')}</button>
-              : canCreate && <button type="button" className="btn btn-primary mt-1" onClick={openCreate}><IconPlus size={13} />{t('projects.new')}</button>)}
+          <>
+            <h1 className="home-title">{t('projects.title')}</h1>
+            <p className="text-[14px] text-[color:var(--color-ink-2)]">{t('team.noAssignedProjects')}</p>
+          </>
+        )
+      ) : (
+        <>
+          <Resume projects={items} />
+          <div className="home-list-head">
+            <h2 className="text-[16px] font-semibold tracking-[-0.01em]">{t('projects.title')}</h2>
+            {canCreate && <button type="button" className="btn ml-auto" onClick={() => openCreate()}><IconPlus size={13} />{t('projects.new')}</button>}
           </div>
-        )}
-      </Module>
+          {/* Filters matter only once someone shared a project with you. */}
+          {auth.enabled && items.some((p) => p.access?.source === 'member') && <div className="mb-3 flex flex-wrap gap-1" role="group" aria-label={t('team.projectFilters')}>
+            {(['all', 'mine', 'shared'] as const).map((key) => <button key={key} type="button" className="btn btn-sm" aria-pressed={filter === key} onClick={() => setFilter(key)}>{t(`team.filter.${key}`)}</button>)}
+          </div>}
+          {items.length >= SEARCH_FROM && (
+            <div className="mb-3 max-w-sm">
+              <Field label={t('ux.projectsSearch')}>
+                <input type="search" className="fld" value={query} onChange={(e) => setQuery(e.target.value)} placeholder={t('ux.projectsSearchHint')} />
+              </Field>
+            </div>
+          )}
+          {filtered.length > 0 ? (
+            <ul className="ruled border-y border-[color:var(--color-rule)]">
+              {filtered.map((p) => {
+                const run = runs.find((r) => r.project_id === p.id)
+                return (
+                  <li key={p.id}>
+                    <Link to={projectPath(p.id)} className="home-row">
+                      <span className="home-cover">
+                        {p.cover_page_id != null && <img src={`${API_BASE}/pages/${p.cover_page_id}/thumbnail`} alt="" loading="lazy" onError={(e) => { e.currentTarget.style.visibility = 'hidden' }} />}
+                      </span>
+                      <span className="min-w-0">
+                        <span className="block text-[15px] font-semibold tracking-[-0.01em]">{p.name}</span>
+                        <span className="block text-[12px] text-[color:var(--color-ink-2)]">
+                          {pages(p.pages_count)}
+                          {/* Team details only where there is a team (docs/UX_SIMPLIFICATION.md, principle 7). */}
+                          {shared(p) && <> · {t('team.ownerLine', { name: p.owner_name ?? t('team.noOwner') })}{p.members_count != null && <> · {tn('team.peopleCount', p.members_count)}</>}</>}
+                        </span>
+                      </span>
+                      <span className="home-progress"><Progress project={p} /></span>
+                      <span className="home-when">
+                        {shared(p) && <Badge tone="neutral">{accessLabel(projectAccess(p, auth))}</Badge>}
+                        {run
+                          ? <Badge tone="progress">{t(run.paused ? 'recognition.indicatorPaused' : 'recognition.indicatorOne', { done: run.completed_pages, total: run.total_pages })}</Badge>
+                          : formatShortDate(p.last_activity_at ?? p.created_at, locale)}
+                      </span>
+                    </Link>
+                  </li>
+                )
+              })}
+            </ul>
+          ) : (
+            <div className="flex flex-col items-start gap-2 py-6">
+              <p className="text-[13px] font-semibold">{t('ux.noProjectMatch')}</p>
+              <p className="max-w-[60ch] text-[12px] text-[color:var(--color-ink-2)]">{t('ux.noProjectMatchHint')}</p>
+              <button type="button" className="btn" onClick={() => { setQuery(''); setFilter('all') }}>{t('ux.clearSearch')}</button>
+            </div>
+          )}
+          {dragging && <p role="status" className="home-dragging">{t('projects.dropNew')}</p>}
+        </>
+      )}
     </div>
   )
 }

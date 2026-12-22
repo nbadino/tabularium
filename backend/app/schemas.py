@@ -169,6 +169,11 @@ class ProjectOut(BaseModel):
     archive_dir: str | None = None
     settings_json: dict = {}
     pages_count: int = 0
+    approved_pages: int = 0
+    # Read by a model or touched by a person, not approved yet.
+    to_check_pages: int = 0
+    cover_page_id: int | None = None
+    last_activity_at: str | None = None
     created_at: str
     owner_name: str | None = None
     members_count: int = 0

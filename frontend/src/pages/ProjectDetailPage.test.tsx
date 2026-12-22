@@ -8,6 +8,7 @@ import { afterEach, describe, expect, it, vi } from 'vitest'
 import { cleanup, fireEvent, render, screen, waitFor, within } from '@testing-library/react'
 import '@testing-library/jest-dom/vitest'
 import { MemoryRouter, Route, Routes, useLocation } from 'react-router'
+import { leaveUpload } from '../app/pendingUpload'
 import ProjectDetailPage from './ProjectDetailPage'
 
 const state = vi.hoisted(() => ({
@@ -71,6 +72,20 @@ describe('ProjectDetailPage — Pages tab', () => {
     renderPage()
     expect(await screen.findByText('Trascina qui immagini, PDF o uno ZIP')).toBeInTheDocument()
     expect(screen.getByRole('button', { name: 'Scegli i file' })).toBeInTheDocument()
+  })
+
+  it('sends the files chosen on the home before the project existed', async () => {
+    const fetchMock = vi.fn(async (_url: string, _init: { body: FormData }) => ({
+      ok: true, status: 200,
+      json: async () => ({ found_files: 1, registered: 1, duplicates: 0, unsupported: 0, errors: [] }),
+    }))
+    vi.stubGlobal('fetch', fetchMock)
+    leaveUpload(5, [new File(['x'], 'registro.png')])
+    renderPage()
+    await waitFor(() => expect(fetchMock).toHaveBeenCalledTimes(1))
+    expect(fetchMock.mock.calls[0][0]).toMatch(/\/projects\/5\/import-upload$/)
+    expect((fetchMock.mock.calls[0][1].body.get('files') as File).name).toBe('registro.png')
+    vi.unstubAllGlobals()
   })
 
   it('recognizes the unread pages in one click and opens the result', async () => {

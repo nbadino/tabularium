@@ -49,14 +49,6 @@ export const IconArchive = (p: IconProps) => (
   </Icon>
 )
 
-/** Projects: folders in a register. */
-export const IconProjects = (p: IconProps) => (
-  <Icon {...p}>
-    <path d="M2 3.5h4.5L8 5.5h6v7H2z" />
-    <path d="M2 8.5h12" />
-  </Icon>
-)
-
 /** Annotation: the nib that traces the block. */
 export const IconAnnotate = (p: IconProps) => (
   <Icon {...p}>
@@ -78,14 +70,6 @@ export const IconTraining = (p: IconProps) => (
   <Icon {...p}>
     <path d="M4.5 4.5h7v7h-7z" />
     <path d="M6.5 1.5v3M9.5 1.5v3M6.5 11.5v3M9.5 11.5v3M1.5 6.5h3M1.5 9.5h3M11.5 6.5h3M11.5 9.5h3" />
-  </Icon>
-)
-
-/** Models: layers of the catalog and of the active endpoint. */
-export const IconModels = (p: IconProps) => (
-  <Icon {...p}>
-    <path d="M2 4.5 8 1.8l6 2.7-6 2.7z" />
-    <path d="m2 8 6 2.7L14 8M2 11.5l6 2.7 6-2.7" />
   </Icon>
 )
 

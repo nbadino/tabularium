@@ -1,4 +1,5 @@
 import { useEffect, useMemo, useRef, useState } from 'react'
+import { takeUpload } from '../app/pendingUpload'
 import { projectPath } from '../app/projectPaths'
 import type { InputHTMLAttributes, ReactNode } from 'react'
 import { Link, useNavigate, useParams, useSearchParams } from 'react-router'
@@ -274,6 +275,12 @@ export default function ProjectDetailPage() {
       resetInputs()
     }
   }
+
+  // Files dropped on the home to create this project: it is new, so there is nothing to compare.
+  useEffect(() => {
+    const files = takeUpload(projectId)
+    if (files) void uploadFolder(files, { checked: true })
+  }, [projectId])
 
   /** Compares a folder with the project without sending anything. */
   const checkFolder = async (input: FileList | null) => {

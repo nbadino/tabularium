@@ -7,6 +7,14 @@ Notable changes to Tabularium. The format follows
 ## [Unreleased]
 
 ### Added
+- **A home that says what to do next.** Projects opens on the page you last had in the Studio (or
+  the project worked on most recently) with its scan, then lists every project with a cover, its
+  progress (approved, to check, not read), the recognition in progress and the last activity. `/`
+  leads there instead of jumping into the last project. `GET /api/projects` returns
+  `approved_pages`, `to_check_pages`, `cover_page_id` and `last_activity_at`.
+- **Drop pages to start.** Files or a folder dropped on the home create a project: confirm its
+  name and they are uploaded to it.
+- **A logo and a tab icon**: a table whose merged cells read as a T.
 - **`tabularium recognition import-second-reading`** stores the table cells a second recognizer
   read differently (`doubts` in each page's result file) as a finished comparison between two
   models: the first reading against the same reading with the doubted cells as the second one read
@@ -52,6 +60,7 @@ Notable changes to Tabularium. The format follows
   (`POST /api/projects/{id}/import-upload/check`). A folder import does the same check first.
 
 ### Changed
+- **One header row instead of two**: the name, Projects and Models, search and the menu share it.
 - **Pillow 13** (`pillow>=13,<14`) replaces Pillow 12, which has known security advisories. Run
   `scripts/setup_backend.sh` again to update an existing environment.
 - **The documentation is in English and matches the code again**: `DESIGN.md` and `PRODUCT.md`

@@ -9,6 +9,7 @@
  */
 import { useState } from 'react'
 import { Field, PasswordInput } from '../app/ui'
+import { LogoMark } from '../app/Logo'
 import { LocaleSwitch } from '../app/LocaleSwitch'
 import { bootstrap, useAuth } from '../app/auth'
 import { ApiError } from '../lib/api'
@@ -79,7 +80,8 @@ export default function SetupPage() {
           </div>
         </div>
         <div className="mod-body">
-          <h1 className="text-[22px] font-bold leading-tight tracking-[-0.03em]">
+          <h1 className="flex items-center gap-2.5 text-[22px] font-bold leading-tight tracking-[-0.03em]">
+            <LogoMark size={24} />
             Tabularium
           </h1>
           <p className="mt-1 text-[12px] text-[color:var(--color-ink-2)]">
