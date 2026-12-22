@@ -42,10 +42,19 @@ function worksheetOf(data: IWorkbookData): Partial<IWorksheetData> | undefined {
   return data.sheets?.[UNIVER_SHEET_ID] ?? Object.values(data.sheets ?? {})[0]
 }
 
-/** Text of a cell, as a string: Univer holds numbers and booleans. */
+/**
+ * Text of a cell, as a string: Univer holds numbers and booleans, and a cell edited in place
+ * can hold a small document (`p`) with no `v`. The document wins: it is what the sheet shows.
+ */
+export function cellText(cell: Pick<ICellData, 'v' | 'p'> | null | undefined): string {
+  const stream = cell?.p?.body?.dataStream
+  // A document ends with "\r\n" and separates its lines with "\r".
+  if (stream != null) return stream.replace(/\r\n$/, '').replace(/\r/g, '\n')
+  return cell?.v == null ? '' : String(cell.v)
+}
+
 function textAt(sheet: Partial<IWorksheetData> | undefined, r: number, c: number): string {
-  const value = sheet?.cellData?.[r]?.[c]?.v
-  return value == null ? '' : String(value)
+  return cellText(sheet?.cellData?.[r]?.[c])
 }
 
 /**
