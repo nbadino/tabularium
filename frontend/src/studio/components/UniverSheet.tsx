@@ -652,7 +652,7 @@ export default function UniverSheet({ grid, onGridChange, onColumnOp, onTrackOp,
         let known = univerGridSignature(gridRef.current)
         // Only data mutations rebuild the model; selection and scroll stay at the cost of the
         // view, without a complete snapshot.
-        unsubscribe = api.onCommandExecuted((command) => {
+        unsubscribe = api.addEvent(api.Event.CommandExecuted, (command) => {
           if (applyingGridRef.current) return
           if (!commandAffectsGrid(command.id)) return
           const data = api.getActiveWorkbook()?.save()

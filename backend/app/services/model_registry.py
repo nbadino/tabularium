@@ -54,7 +54,6 @@ _DOWNLOAD_SCRIPT = (
     "    repo_id=sys.argv[1],\n"
     "    revision=(sys.argv[2] or None),\n"
     "    local_dir=sys.argv[3],\n"
-    "    local_dir_use_symlinks=False,\n"
     ")\n"
     "print('__DOWNLOAD_DONE__')\n"
 )
