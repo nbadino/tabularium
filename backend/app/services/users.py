@@ -135,6 +135,7 @@ def update_user(
     if active is False:
         # A deactivated account keeps no live token to come back with on reactivation.
         accountstore.delete_sessions(user_id, conn)
+        accountstore.set_invite(conn, user_id, token_hash=None, expires_at=None)
     return user_out(get_user(conn, user_id))
 
 

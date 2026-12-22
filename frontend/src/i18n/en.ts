@@ -2998,8 +2998,8 @@ export const en: Dict = {
       modalTaskFailed: 'Failed: check the log',
       modalEndpoint: 'vLLM endpoint created',
       modalUseEndpoint: 'Use this URL and test the connection',
-      modalKeyLabel: 'Secret Bearer key (optional)',
-      modalKeyHint: 'Optional: choose your own Bearer password to protect your Modal endpoint.',
+      modalKeyLabel: 'Secret Bearer key',
+      modalKeyHint: 'Required to deploy: choose your own password. Without it the Modal endpoint would be open to anyone.',
       modalKeepWarm: 'Keep the GPU warm',
       modalKeepWarmHint: 'Off: scale-to-zero and no idle GPU cost. Turn it on only for a continuous session: a warm container is billed while idle.',
       modalLog: 'Task log',
@@ -3457,7 +3457,7 @@ export const en: Dict = {
     backupRestoring: 'Restoring…',
     backupRestoreTitle: 'Restore backup',
     backupRestoreBody:
-      'Restore “{name}”? The current state is saved to an automatic backup first, but everything done after “{name}” disappears from the app.',
+      'Restore “{name}”? The current state is saved to an automatic backup first, but everything done after “{name}” disappears from the app. Everyone must sign in again, and pending invitation links stop working.',
     backupRestored: 'Restore complete: {name}',
     backupAdminOnly: 'Creating and restoring backups is an administrator operation.',
 

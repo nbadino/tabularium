@@ -318,6 +318,14 @@ def start_setup(owner_id: int | None = None) -> None:
     _start("setup", ["token", "new"], owner_id=owner_id)
 
 
+def _require_bearer_key(env: dict, api_key: str | None) -> None:
+    """A Modal endpoint is a public URL billed to the owner: never deploy it open."""
+    if api_key:
+        env["TABULARIUM_VLLM_API_KEY"] = api_key
+    if not env.get("TABULARIUM_VLLM_API_KEY", "").strip():
+        raise ValueError("choose a Bearer key: without one the Modal endpoint is open to anyone")
+
+
 def start_deploy(
     template_id: str | None = None,
     api_key: str | None = None,
@@ -332,8 +340,7 @@ def start_deploy(
     """
     template = _template(template_id)
     env = dict(os.environ)
-    if api_key:
-        env["TABULARIUM_VLLM_API_KEY"] = api_key
+    _require_bearer_key(env, api_key)
     env["TABULARIUM_MODAL_MIN_CONTAINERS"] = "1" if keep_warm else "0"
     # Keep Modal deployments in sync with the same per-model settings used by
     # Vast and local vLLM. Modal scripts consume these at deploy/import time so
@@ -379,6 +386,7 @@ def start_checkpoint_deploy(
     *,
     keep_warm: bool = False,
     owner_id: int | None = None,
+    api_key: str | None = None,
 ) -> None:
     """Upload a complete Monkey checkpoint to the volume and update Modal.
 
@@ -388,6 +396,8 @@ def start_checkpoint_deploy(
     """
     from . import custom_models
 
+    env = dict(os.environ)
+    _require_bearer_key(env, api_key)
     template = _template("monkeyocrv2")
     row = custom_models.get(str(adapter_id or "").strip())
     source = Path(str((row or {}).get("source_path") or "")).resolve()
@@ -402,7 +412,6 @@ def start_checkpoint_deploy(
     modal_bin = _find_modal()
     if modal_bin is None:
         raise RuntimeError("Modal CLI not found")
-    env = dict(os.environ)
     env["MODAL_BIN"] = modal_bin
     env["TABULARIUM_MODAL_MIN_CONTAINERS"] = "1" if keep_warm else "0"
     env["TABULARIUM_MODAL_MODEL_PATH"] = f"checkpoints/{safe_id}"

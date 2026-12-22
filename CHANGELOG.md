@@ -15,6 +15,17 @@ Notable changes to Tabularium. The format follows
 - Building a dataset from a selection with no samples leaves the existing one untouched.
 - Remote cleanup of a run with no local weights needs an explicit confirmation.
 
+### Security
+- Deactivating an account or resetting its password revokes a pending invitation link, and an
+  administrator can no longer invite themselves.
+- Restoring a backup signs everyone out and voids invitation links.
+- A Modal endpoint can no longer be deployed without a Bearer key.
+- The benchmark validates endpoint URLs like Evaluate does.
+- The live channel refuses WebSocket connections from another origin. Behind a proxy that
+  rewrites `Host`, set `TABULARIUM_PUBLIC_URL`.
+- Stopping a local training ends the trainer too, a stopped run is no longer reported as failed,
+  and a second run cannot start while one is running.
+
 ### Added
 - **A home that says what to do next.** Projects opens on the page you last had in the Studio (or
   the project worked on most recently) with its scan, then lists every project with a cover, its

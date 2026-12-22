@@ -2999,8 +2999,8 @@ export const fr: Dict = {
       modalTaskFailed: 'Échec : consultez le journal',
       modalEndpoint: 'Endpoint vLLM créé',
       modalUseEndpoint: 'Utiliser cette URL et tester la connexion',
-      modalKeyLabel: 'Clé Bearer secrète (facultatif)',
-      modalKeyHint: 'Facultative : choisissez un mot de passe Bearer pour protéger votre endpoint Modal.',
+      modalKeyLabel: 'Clé Bearer secrète',
+      modalKeyHint: 'Requise pour le déploiement : choisissez votre propre mot de passe. Sans elle, l’endpoint Modal serait ouvert à tous.',
       modalKeepWarm: 'Garder le GPU actif',
       modalKeepWarmHint: 'Désactivé : scale-to-zero et aucun coût GPU à l’arrêt. Activez-le seulement pendant une session continue : un conteneur actif est facturé au repos.',
       modalLog: 'Journal du task',
@@ -3459,7 +3459,7 @@ export const fr: Dict = {
     backupRestoring: 'Restauration…',
     backupRestoreTitle: 'Restaurer la sauvegarde',
     backupRestoreBody:
-      'Restaurer « {name} » ? L’état actuel est d’abord enregistré dans une sauvegarde automatique, mais tout le travail fait après « {name} » disparaît de l’application.',
+      'Restaurer « {name} » ? L’état actuel est d’abord enregistré dans une sauvegarde automatique, mais tout le travail fait après « {name} » disparaît de l’application. Tout le monde devra se reconnecter et les liens d’invitation en attente ne fonctionneront plus.',
     backupRestored: 'Restauration terminée : {name}',
     backupAdminOnly: 'Créer et restaurer des sauvegardes est une opération d’administrateur.',
 

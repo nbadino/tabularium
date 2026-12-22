@@ -2998,8 +2998,8 @@ export const it = {
       modalTaskFailed: 'Fallito: controlla il log',
       modalEndpoint: 'Endpoint vLLM creato',
       modalUseEndpoint: 'Usa questo URL e testa la connessione',
-      modalKeyLabel: 'Chiave Bearer segreta (opzionale)',
-      modalKeyHint: 'Facoltativa: scegli tu una password Bearer da impostare per proteggere il tuo endpoint Modal.',
+      modalKeyLabel: 'Chiave Bearer segreta',
+      modalKeyHint: 'Necessaria per il deploy: scegli una tua password. Senza, l’endpoint Modal sarebbe aperto a chiunque.',
       modalKeepWarm: 'Tieni la GPU calda',
       modalKeepWarmHint: 'Disattivato: scale-to-zero e nessun costo mentre non usi il modello. Attivalo solo durante una sessione continua: un container caldo viene addebitato anche a riposo.',
       modalLog: 'Log del task',
@@ -3457,7 +3457,7 @@ export const it = {
     backupRestoring: 'Ripristino…',
     backupRestoreTitle: 'Ripristina backup',
     backupRestoreBody:
-      'Ripristinare «{name}»? Lo stato attuale viene salvato prima in un backup automatico, ma tutto il lavoro fatto dopo «{name}» sparisce dall’app.',
+      'Ripristinare «{name}»? Lo stato attuale viene salvato prima in un backup automatico, ma tutto il lavoro fatto dopo «{name}» sparisce dall’app. Tutti dovranno accedere di nuovo e i link di invito in attesa non funzioneranno più.',
     backupRestored: 'Ripristino completato: {name}',
     backupAdminOnly: 'Creare e ripristinare backup è un’operazione da amministratore.',
 

@@ -157,7 +157,7 @@
      logins); registration **closed by default** (`TABULARIUM_REGISTRATION_OPEN=0`), which the admin
      can open in Settings;
    - **login/logout**: HttpOnly + SameSite=Strict cookie sessions (`tab_session`) with an
-     `Authorization: Bearer` fallback; resetting a user's password invalidates all their sessions;
+     `Authorization: Bearer` fallback; resetting a user's password invalidates all their sessions and pending invitation link (so does deactivation; restoring a backup voids every session and link);
    - **global roles**: `admin` (governs everything, users/settings included), `editor` (creates and
      works on projects), `viewer` (reads). The backend is the source of truth: the UI only disables
      commands that would end in an error;

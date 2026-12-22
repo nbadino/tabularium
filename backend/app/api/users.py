@@ -65,6 +65,9 @@ def create_user(payload: UserCreate, _admin: dict = Depends(_admin)) -> UserCrea
 @router.post("/api/users/{user_id}/invite", response_model=UserCreatedOut)
 def invite_user(user_id: int, _admin: dict = Depends(_admin)) -> UserCreatedOut:
     """Generate (or renew) the invitation link of an existing user."""
+    # R12: an invitation sets a password without asking for the current one.
+    if user_id == _admin["id"]:
+        raise HTTPException(status_code=400, detail="usa il cambio password per il tuo account")
     with connect() as conn:
         user = usersvc.get_user(conn, user_id)
         if user is None:

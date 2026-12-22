@@ -81,7 +81,10 @@ def restore(name: str) -> dict:
         source.close()
     # A backup from an older release has an older schema: migrate it now, not at
     # the next restart, or the running code reads tables it does not expect.
+    from ..adapters import users as accountstore
     from ..db import init_db
 
     init_db()
+    # The snapshot holds sessions signed out and links used since: none comes back.
+    accountstore.revoke_all_access()
     return {"restored": candidate.name, **integrity()}
