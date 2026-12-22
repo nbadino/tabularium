@@ -52,9 +52,13 @@ tabularium/
       pages/                # one per route (Recognize, Results, Projects, Annotation, Dataset,
                             # Training, Evaluation, Benchmark, Models, Playground, Settings, Users…);
                             # the header links only Projects and Models (DESIGN.md § Navigation)
-      studio/               # canvas, annotation state + history, components (ContentPane,
-                            # UniverSheet, TableWorkspacePanel, PageSidebar, PrefillDialog…)
+      studio/               # what AnnotationPage puts together: one hook per responsibility
+                            # (useOpenPage, useStudioNavigation, usePageBlocks, useDraftActions,
+                            # useStudioHistory, useRemoteChanges, usePrefill, useTableGrids,
+                            # useConsensusReview, usePageApproval, usePanelLayout…), the canvas,
+                            # and components (ContentPane, StudioToolbar, UniverSheet, PageSidebar…)
       lib/                  # api.ts, grid.ts, univerGrid.ts, coords, labels, dates, avatar…
+      test/                 # test setup; studioServer.ts, a Studio without backend, canvas or socket
       i18n/                 # it.ts (structure source of truth), en.ts, fr.ts
   conf/profiles/            # domain profiles
   docs/                     # documentation site (docs/guide/*), screenshots, internal notes
