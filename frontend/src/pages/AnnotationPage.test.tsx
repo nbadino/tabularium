@@ -310,6 +310,40 @@ it('puts a model\'s reading in place of one\'s own, records it for everyone and 
   expect(server.blocks[1][0].content).toBe('text 1')
 })
 
+const compared = () => ({
+  run_id: 7, models: [], outputs: {},
+  comparison: { models: [], agreement: 1, conventions: {}, clusters: [] },
+})
+const comparisonOpen = () => screen.getByRole('button', { name: t('consensus.toggle') }).getAttribute('aria-pressed') === 'true'
+
+it('closes the comparison when a colleague\'s version no longer has one', async () => {
+  server.consensus = compared()
+  await openStudio()
+  await press(t('consensus.toggle'))
+  server.revisions[1] = 5
+  remoteSave(5)
+  await pass(100)
+  expect(comparisonOpen()).toBe(true)
+  server.revisions[1] = 6
+  server.consensus = { run_id: null, models: [], outputs: {}, comparison: null }
+  remoteSave(6)
+  await pass(100)
+  expect(comparisonOpen()).toBe(false)
+})
+
+it('closes the comparison when a recognition replaces the whole page', async () => {
+  server.consensus = compared()
+  await openStudio()
+  await press(t('consensus.toggle'))
+  await press(t('work.recognize'))
+  fireEvent.click(screen.getByRole('radio', { name: new RegExp(`^${t('annotate.prefillModeAll')}`) }))
+  await press(t('annotate.prefillRun'), screen.getByRole('dialog'))
+  expect(calls.find((c) => c.startsWith('prefill'))).toContain('"mode":"replace_all","confirm":true')
+  act(() => stream.options!.onEvent({ type: 'start' } as never))
+  expect(seen.canvas.blocks).toEqual([])
+  expect(comparisonOpen()).toBe(false)
+})
+
 // --- finishing a page ---------------------------------------------------------------------
 it('verifies the page and opens the next one', async () => {
   await openStudio()

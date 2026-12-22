@@ -28,13 +28,15 @@ type PrefillSummary = {
 }
 type Streamed = Extract<PrefillEvent, { type: 'block' }>['block']
 
-export function usePrefill({ open, blocks, engine, busy, setBusy, onError }: {
+export function usePrefill({ open, blocks, engine, busy, setBusy, onReplaceAll, onError }: {
   open: Pick<OpenPage, 'page' | 'projectId' | 'ratio' | 'pageIdRef'>
   blocks: PageBlocks
   engine: PrefillEngine
   /** Owned by the page, because the canvas stops listening to the keyboard while it is true. */
   busy: boolean
   setBusy: (busy: boolean) => void
+  /** Everything on the page was deleted to be read again. */
+  onReplaceAll: () => void
   onError: (error: unknown) => void
 }) {
   const { t } = useI18n()
@@ -58,8 +60,10 @@ export function usePrefill({ open, blocks, engine, busy, setBusy, onError }: {
 
   /** What the replace modes have already deleted on the server must not stay drawn. */
   const dropReplaced = (mode: PrefillMode) => {
-    if (mode === 'replace_all') ann.reset([])
-    else if (mode === 'replace_drafts') ann.reset(ann.blocks.filter((b) => !(b.prefill && !b.confirmed)))
+    if (mode === 'replace_all') {
+      ann.reset([])
+      onReplaceAll()
+    } else if (mode === 'replace_drafts') ann.reset(ann.blocks.filter((b) => !(b.prefill && !b.confirmed)))
   }
 
   const showBlock = (block: Streamed) => {

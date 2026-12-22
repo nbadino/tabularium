@@ -16,11 +16,13 @@ import type { PageBlocks } from './usePageBlocks'
 /** Table revisions written from here that are kept, to recognise their echo. */
 const MAX_OWN_REVISIONS = 500
 
-export function useRemoteChanges({ page, ratio, pageIdRef, blocks, onError }: {
+export function useRemoteChanges({ page, ratio, pageIdRef, blocks, onAdopted, onError }: {
   page: PageItem | null
   ratio: number
   pageIdRef: OpenPage['pageIdRef']
   blocks: PageBlocks
+  /** The server's version was taken: what depends on it is read again. */
+  onAdopted: (page: PageItem) => Promise<void>
   onError: (error: unknown) => void
 }) {
   const { t } = useI18n()
@@ -82,6 +84,7 @@ export function useRemoteChanges({ page, ratio, pageIdRef, blocks, onError }: {
   const adopt = async (p: PageItem) => {
     await blocks.refresh(p, ratio)
     setChange(null)
+    await onAdopted(p)
   }
 
   // The effect below hooks (and unhooks) on page change; the handler is in a ref because it

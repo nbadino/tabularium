@@ -70,10 +70,10 @@ export default function AnnotationPage() {
   const history = useStudioHistory(ann, setError)
   const reloadSums = () => open.loadSums(projectId)
   const drafts = useDraftActions({ page, ratio, blocks, history, onTableSaved: reloadSums, onError: setError })
-  const remote = useRemoteChanges({ page, ratio, pageIdRef: open.pageIdRef, blocks, onError: setError })
+  const remote = useRemoteChanges({ page, ratio, pageIdRef: open.pageIdRef, blocks, onAdopted: (p) => review.reload(p), onError: setError })
   const review = useConsensusReview({ open, blocks, drafts, remote, onRemoved: deleteToast.show, onError: setError })
   const engines = usePrefillEngines()
-  const prefill = usePrefill({ open, blocks, engine: engines.engine, busy: prefillBusy, setBusy: setPrefillBusy, onError: setError })
+  const prefill = usePrefill({ open, blocks, engine: engines.engine, busy: prefillBusy, setBusy: setPrefillBusy, onReplaceAll: review.drop, onError: setError })
   useReviewRun(open, prefill.setLiveOutput)
   const nav = useStudioNavigation({
     open,

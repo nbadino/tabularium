@@ -175,6 +175,45 @@ def unlimited_ocr_serve_argv(
     ]
 
 
+def xiaomi_ocr_serve_argv(
+    repo: str,
+    *,
+    port: int,
+    host: str = "127.0.0.1",
+    settings: dict | None = None,
+    cache_limit_gb: float | None = None,
+) -> list[str]:
+    """Command for Xiaomi-OCR-0's dedicated MLX OpenAI server (`xiaomi_mlx_server.py`).
+
+    Activates Xiaomi-OCR-0's native `mtp.*` speculative decoding (including local
+    grafting onto `ms-swift` fine-tuned checkpoints), fused surgical Q8 linear layers,
+    and folded 2D vision encoding with an SHA-256 LRU feature cache.
+    """
+    script = Path(__file__).with_name("xiaomi_mlx_server.py")
+    argv = [
+        str(python_bin()),
+        str(script),
+        "--model",
+        repo,
+        "--host",
+        host,
+        "--port",
+        str(int(port)),
+    ]
+    if cache_limit_gb is not None:
+        argv.extend(["--cache-limit-gb", f"{cache_limit_gb:g}"])
+    options = settings or {}
+    for key, flag in (
+        ("max_kv_size", "--max-kv-size"),
+        ("vision_cache_size", "--vision-cache-size"),
+        ("log_level", "--log-level"),
+    ):
+        value = options.get(key)
+        if value is not None:
+            argv.extend([flag, str(value)])
+    return argv
+
+
 def serve_argv(
     repo: str,
     *,

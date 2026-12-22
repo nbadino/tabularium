@@ -6,8 +6,9 @@
 import { useEffect, useMemo, useState } from 'react'
 import { useConfirm } from '../app/confirm'
 import { tn, useI18n } from '../i18n'
-import { apiPost } from '../lib/api'
+import { apiGet, apiPost } from '../lib/api'
 import { bboxPoints } from '../lib/coords'
+import type { PageItem } from '../lib/types'
 import type { ConsensusActions } from './components/ConsensusPane'
 import {
   boxOf,
@@ -21,6 +22,7 @@ import {
   type ConsensusView,
   type DecisionResult,
   type MineItem,
+  type PageConsensus,
 } from './consensus'
 import type { DraftActions } from './useDraftActions'
 import type { OpenPage } from './useOpenPage'
@@ -36,7 +38,7 @@ function scrollToElement(id: string): void {
 }
 
 export function useConsensusReview({ open, blocks, drafts, remote, onRemoved, onError }: {
-  open: Pick<OpenPage, 'page' | 'projectId' | 'ratio'>
+  open: Pick<OpenPage, 'page' | 'projectId' | 'ratio' | 'pageIdRef'>
   blocks: PageBlocks
   drafts: DraftActions
   remote: Pick<RemoteChanges, 'adopt'>
@@ -48,11 +50,27 @@ export function useConsensusReview({ open, blocks, drafts, remote, onRemoved, on
   const confirm = useConfirm()
   const { page, projectId, ratio } = open
   const { ann } = blocks
-  const { consensus, loading, resolved, setResolved, decisions, refreshDecisions, record } = usePageConsensus({ page, projectId, onError })
+  const { consensus, setConsensus, loading, resolved, setResolved, decisions, refreshDecisions, record } = usePageConsensus({ page, projectId, onError })
   const [on, setOn] = useState(() => new URLSearchParams(window.location.search).get('consensus') === '1')
   const [view, setView] = useState<ConsensusView>('disagreement')
   const [selected, setSelected] = useState<number | null>(null)
   useEffect(() => setSelected(null), [page?.id, projectId])
+  const close = () => {
+    setOn(false)
+    setSelected(null)
+  }
+  /** The page's blocks were all replaced: the comparison no longer speaks of them. */
+  const drop = () => {
+    setConsensus(null)
+    close()
+  }
+  /** Read the comparison again after the page changed on the server; it may be gone. */
+  const reload = async (p: PageItem) => {
+    const latest = await apiGet<PageConsensus>(`/pages/${p.id}/consensus`).catch(() => null)
+    if (!latest || open.pageIdRef.current !== p.id) return
+    setConsensus(latest)
+    if (!latest.comparison) close()
+  }
 
   // --- the user's own reading of each area --------------------------------------
   const clusters = consensus?.comparison?.clusters ?? []
@@ -295,6 +313,8 @@ export function useConsensusReview({ open, blocks, drafts, remote, onRemoved, on
   return {
     on,
     setOn,
+    drop,
+    reload,
     view,
     setView,
     consensus,

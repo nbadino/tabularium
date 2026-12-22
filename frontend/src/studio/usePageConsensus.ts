@@ -104,6 +104,7 @@ export function usePageConsensus({ page, projectId, onError }: {
 
   return {
     consensus,
+    setConsensus,
     loading,
     resolved,
     setResolved,
