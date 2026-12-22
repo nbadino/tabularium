@@ -81,6 +81,9 @@ Notable changes to Tabularium. The format follows
 - **Pages are listed in file-name order** (natural: `_9` before `_10`) on the project page,
   ignoring the old `000000_` upload counter, and folders are uploaded in that order. New uploads
   keep their own file name on disk instead of the counter prefix.
+- **The Studio's code is split by responsibility**, with no change in what it does: saving,
+  navigation, recognition, tables, comparison and approval each have their own file, and the page
+  has tests of its own for the gestures that could lose work.
 - Uploaded files are copied to disk in 1 MB chunks instead of being read whole into memory.
 
 ### Fixed
