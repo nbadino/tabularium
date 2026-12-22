@@ -1,5 +1,5 @@
 #!/usr/bin/env bash
-# Installa/rimuove l'avvio automatico per l'utente Linux corrente.
+# Install/remove the automatic start for the current Linux user.
 set -euo pipefail
 
 ROOT="$(cd "$(dirname "$0")/.." && pwd)"
@@ -8,7 +8,7 @@ DESKTOP_FILE="$AUTOSTART_DIR/tabularium.desktop"
 
 if [ "${1:-}" = "--remove" ]; then
   rm -f "$DESKTOP_FILE"
-  echo ">> Avvio automatico Tabularium disattivato."
+  echo ">> Tabularium automatic start disabled."
   exit 0
 fi
 
@@ -25,4 +25,4 @@ OnlyShowIn=KDE;
 X-KDE-autostart-after=panel
 EOF
 chmod +x "$ROOT/scripts/autostart.sh"
-echo ">> Avvio automatico Tabularium installato: $DESKTOP_FILE"
+echo ">> Tabularium automatic start installed: $DESKTOP_FILE"

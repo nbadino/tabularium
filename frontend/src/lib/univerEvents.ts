@@ -1,4 +1,7 @@
-/** Mutazioni del modello persistito, da Univer 0.25.1. Selezione e scroll non serializzano il foglio. */
+/**
+ * Mutations of the persisted model, from Univer 0.25.1. Selection and scroll do not serialise the
+ * sheet.
+ */
 const DATA_MUTATIONS = new Set([
   'sheet.mutation.set-range-values', 'sheet.mutation.move-range', 'sheet.mutation.reorder-range',
   'sheet.mutation.add-worksheet-merge', 'sheet.mutation.remove-worksheet-merge',

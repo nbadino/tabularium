@@ -1,9 +1,9 @@
 /**
- * Feed attività di un progetto.
+ * Activity feed of a project.
  *
- * Una riga dice chi, cosa e *dove*: il codice grezzo (`page.annotations_saved`)
- * non direbbe né l'azione né la pagina. Usato sia nella pagina del progetto sia
- * nella finestra di condivisione: un'unica resa, una sola tabella di traduzione.
+ * A row says who, what and *where*: the raw code (`page.annotations_saved`) would say neither the
+ * action nor the page. Used both in the project page and in the sharing window: a single
+ * rendering, a single translation table.
  */
 import { projectPath } from './projectPaths'
 import { Link } from 'react-router'
@@ -21,7 +21,7 @@ export type ProjectActivity = {
   username: string | null
 }
 
-/** Azioni che il registro conosce: le altre restano col codice grezzo. */
+/** Actions the log knows: the others stay with their raw code. */
 const ACTIVITY_ACTIONS = new Set([
   'block.deleted', 'block.updated', 'page.annotations_deleted', 'page.annotations_saved', 'page.approved',
   'project.member_removed', 'project.member_set', 'project.owner_transferred', 'table.updated',
@@ -43,7 +43,7 @@ export function ActivityFeed({
 }: {
   items: ProjectActivity[]
   projectId: number
-  /** Pagine del progetto: serve a collegare gli eventi che ne parlano. */
+  /** Pages of the project: used to link the events that mention them. */
   pages?: PageItem[]
 }) {
   const { t, locale } = useI18n()

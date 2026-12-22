@@ -1,9 +1,9 @@
-/** Consumatore dell'endpoint SSE `/projects/{id}/prelabel/stream`.
+/**
+ * Consumer of the SSE endpoint `/projects/{id}/prelabel/stream`.
  *
- * Il prefill può prendere da secondi (OCR) a minuti (end2end su GPU remota):
- * invece di far attendere la risposta completa, ogni blocco scritto dal
- * backend arriva come evento e la UI lo mostra subito — ciò che compare
- * sul canvas esiste già nel database.
+ * The prefill can take from seconds (OCR) to minutes (end2end on a remote GPU): instead of making
+ * people wait for the complete response, every block the backend writes arrives as an event and
+ * the UI shows it at once — what appears on the canvas already exists in the database.
  */
 import { getLocale } from '../i18n'
 import { API_BASE } from '../lib/endpoints'
@@ -31,9 +31,11 @@ export type PrefillEvent =
   | { type: 'error'; message: string; page_id?: number }
   | { type: 'end' }
 
-/** Parser SSE puro: consuma il buffer e restituisce gli eventi completi più
- *  il residuo incompleto. Il protocollo è `data: <json>\n\n` per evento;
- *  i chunk di rete possono spezzare a metà, quindi si tiene il resto. */
+/**
+ * Pure SSE parser: it consumes the buffer and returns the complete events plus the incomplete
+ * remainder. The protocol is `data: <json>\n\n` per event; network chunks can break halfway, so
+ * the rest is kept.
+ */
 export function parseSse(buffer: string): { events: PrefillEvent[]; rest: string } {
   const events: PrefillEvent[] = []
   let rest = buffer
@@ -46,7 +48,7 @@ export function parseSse(buffer: string): { events: PrefillEvent[]; rest: string
         try {
           events.push(JSON.parse(line.slice(6)) as PrefillEvent)
         } catch {
-          // Un evento malformato non uccide lo stream: si scarta.
+          // A malformed event does not kill the stream: it is discarded.
         }
       }
     }
@@ -59,15 +61,18 @@ export interface PrefillStreamOptions {
   body: Record<string, unknown>
   onEvent: (ev: PrefillEvent) => void
   signal?: AbortSignal
-  /** Limite totale dello stream: un prefill può durare minuti (cold start
-   *  Modal + generazioni lunghe), ma non deve poter restare appeso all'infinito
-   *  — senza limite, `prefillBusy` resta true e l'intero controllo Prefill
-   *  muore, seletto compreso. Default: 15 minuti. */
+  /**
+   * Total limit of the stream: a prefill can last minutes (Modal cold start + long generations),
+   * but it must not be able to hang forever — without a limit, `prefillBusy` stays true and the
+   * whole Prefill control dies, selector included. Default: 15 minutes.
+   */
   timeoutMs?: number
 }
 
-/** POST + lettura progressiva del body: `EventSource` non può fare POST,
- *  quindi si legge lo stream a mano con lo stesso parser. */
+/**
+ * POST + progressive reading of the body: `EventSource` cannot do a POST, so the stream is read
+ * by hand with the same parser.
+ */
 export async function runPrelabelStream(opts: PrefillStreamOptions): Promise<void> {
   const controller = new AbortController()
   const timer = setTimeout(
@@ -100,7 +105,7 @@ export async function runPrelabelStream(opts: PrefillStreamOptions): Promise<voi
       const body = await res.json()
       detail = body.detail ?? detail
     } catch {
-      /* risposta senza JSON: resta lo status */
+      /* response without JSON: the status stays */
     }
     throw new Error(detail)
   }
@@ -117,8 +122,8 @@ export async function runPrelabelStream(opts: PrefillStreamOptions): Promise<voi
       buffer = rest
       for (const ev of events) opts.onEvent(ev)
     }
-    // Il residuo può contenere l'ultimo evento se lo stream chiude senza il
-    // separatore finale: meglio consumarlo che perderlo.
+    // The remainder can contain the last event when the stream closes without the final
+    // separator: better to consume it than to lose it.
     const tail = parseSse(buffer + '\n\n')
     for (const ev of tail.events) opts.onEvent(ev)
   } finally {

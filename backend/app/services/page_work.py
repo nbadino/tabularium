@@ -1,4 +1,4 @@
-"""Assegnazione e passaggio annotatore→revisore, con revisione esplicita della versione letta."""
+"""Assignment and annotator→reviewer hand-over, with an explicit revision of the version read."""
 from __future__ import annotations
 from fastapi import HTTPException
 from ..adapters import assignment as workstore
@@ -26,8 +26,8 @@ def project_work(conn, project_id: int, user: dict, page_id: int | None = None) 
     out = {}
     for row in rows:
         item = dict(row)
-        # Un account disattivato o rimosso dal progetto non può essere usato
-        # per aggirare l'accesso: le azioni richiedono sempre require_resource.
+        # An account disabled or removed from the project cannot be used to get around access:
+        # the actions always require require_resource.
         item.update(can_assign=can_assign,
                     can_submit=uid is not None and uid == row['assignee_id'] and row['reviewer_id'] is not None and row['state'] in ('annotation', 'changes_requested'),
                     can_review=uid is not None and uid == row['reviewer_id'] and uid != row['submitted_by'] and uid != row['assignee_id'] and row['state'] == 'pending',
@@ -73,8 +73,8 @@ def assign(conn, page_id: int, assignee_id: int | None, reviewer_id: int | None,
     eligible = {u['id'] for u in candidates(conn, page['project_id'])}
     if any(uid is not None and uid not in eligible for uid in (assignee_id, reviewer_id)):
         fail('work_member_required', lang, 422)
-    # Non si abbandona una revisione approvata/in corso cambiando i nomi.
-    # Riassegnare a stessi nomi è idempotente; cambiare revisore richiede un nuovo invio.
+    # An approved/ongoing review is not abandoned by changing the names. Reassigning to the same
+    # names is idempotent; changing reviewer requires a new submission.
     if item['assignee_id'] == assignee_id and item['reviewer_id'] == reviewer_id:
         return item
     workstore.upsert(conn, page_id, assignee_id, reviewer_id)

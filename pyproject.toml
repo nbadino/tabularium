@@ -1,13 +1,13 @@
-# Pacchetto installabile di Tabularium (`uv tool install tabularium`).
+# Tabularium's installable package (`uv tool install tabularium`).
 #
-# La wheel contiene il backend (`backend/app`) e, in `app/_bundle/`, le
-# risorse che da un checkout stanno nella radice della repo: VERSION,
-# l'interfaccia già compilata, gli script consegnati alle GPU e i profili.
-# `config.py` le cerca lì quando l'app è installata.
+# The wheel contains the backend (`backend/app`) and, in `app/_bundle/`, the resources that in a
+# checkout are at the root of the repo: VERSION, the already built interface, the scripts
+# delivered to the GPUs and the profiles. `config.py` looks for them there when the app is
+# installed.
 #
-# Prima del build serve `frontend/dist`: `npm ci && npm run build` in frontend/.
-# Le dipendenze runtime devono restare allineate a backend/requirements.txt
-# (lo verifica tests/test_packaging.py).
+# Before the build `frontend/dist` is needed: `npm ci && npm run build` in frontend/. The
+# runtime dependencies must stay aligned with backend/requirements.txt (tests/test_packaging.py
+# checks it).
 
 [build-system]
 requires = ["hatchling>=1.25"]
@@ -37,7 +37,7 @@ dependencies = [
     "fastapi>=0.141,<1",
     "uvicorn[standard]>=0.52,<1",
     "pydantic>=2.13,<3",
-    "pillow>=12,<13",
+    "pillow>=13,<14",
     "numpy>=2,<3",
     "apted>=1.0.3,<2",
     "rapidfuzz>=3,<4",

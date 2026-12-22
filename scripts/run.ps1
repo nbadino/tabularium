@@ -1,5 +1,5 @@
-# Avvio MONOPROCESSO su Windows (PowerShell): backend + frontend built su :8787.
-# Ricostruisce il frontend quando i sorgenti sono più recenti della build.
+# SINGLE-PROCESS start on Windows (PowerShell): backend + built frontend on :8787. Rebuilds the
+# frontend when the sources are newer than the build.
 $ErrorActionPreference = "Stop"
 $root = (Resolve-Path (Join-Path $PSScriptRoot "..")).Path
 $distIndex = Join-Path $root "frontend\dist\index.html"
@@ -22,7 +22,7 @@ if ($env:TABULARIUM_BUILD_FRONTEND -eq "1") {
     $needsBuild = $true
 }
 if ($needsBuild) {
-    Write-Host ">> frontend\dist assente o non aggiornato: eseguo la build..."
+    Write-Host ">> frontend\dist missing or out of date: building it..."
     & (Join-Path $PSScriptRoot "build_frontend.ps1")
     if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
 }

@@ -86,13 +86,14 @@ SPEC = ModelSpec(
         "environment": {"transformers": "==5.8.0"},
         "prompts": GLM_TRAIN_PROMPTS,
         "official_notes": (
-            "Il vendor documenta LLaMA-Factory, non ms-swift: `template: glm_ocr`, ShareGPT, "
+            "The vendor documents LLaMA-Factory, not ms-swift: `template: glm_ocr`, ShareGPT, "
             "`freeze_vision_tower`/`freeze_multi_modal_projector` true, LoRA rank 8 target `all`.",
-            "Full: lr 1e-5, accum 2. LoRA: lr 1e-4, accum 4. Entrambi: 4 per device, 3 epoche.",
-            "Il config ufficiale è minimale (`cutoff_len: 2048`, `max_samples: 1000`); qui la lunghezza "
-            "sale a 16384 perché un registro tabellare non entra in 2048 token.",
-            "I prompt ufficiali sono `Text Recognition:` / `Table Recognition:` / `Formula Recognition:`; "
-            "GLM-OCR non produce bbox, quindi il layout non entra nel dataset di training.",
+            "Full: lr 1e-5, accum 2. LoRA: lr 1e-4, accum 4. Both: 4 per device, 3 epochs.",
+            "The official config is minimal (`cutoff_len: 2048`, `max_samples: 1000`); here the "
+            "length goes up to 16384 because a table register does not fit in 2048 tokens.",
+            "The official prompts are `Text Recognition:` / `Table Recognition:` / `Formula "
+            "Recognition:`; GLM-OCR does not produce bboxes, so layout does not enter the training "
+            "dataset.",
         ),
     }),
     labels=Declared(GLM_LABELS),

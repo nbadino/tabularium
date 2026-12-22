@@ -11,7 +11,7 @@ vi.mock('../app/auth', () => ({ useCanAdminister: () => false, useAuth: () => ({
 
 afterEach(() => { cleanup(); vi.clearAllMocks() })
 
-it('l’elenco si filtra senza mostrare il modulo di creazione', async () => {
+it('the list filters without showing the creation form', async () => {
   vi.mocked(apiGet).mockResolvedValue({ items: [
     { id: 1, name: 'Registro 1904', pages_count: 4, created_at: '2026-10-17' },
     { id: 2, name: 'Registro 1905', pages_count: 6, created_at: '2026-10-17' },
@@ -27,7 +27,7 @@ it('l’elenco si filtra senza mostrare il modulo di creazione', async () => {
   expect(screen.getByText('Registro 1904')).toBeInTheDocument()
 })
 
-it('il link nuovo progetto apre il dialogo e la creazione porta al progetto', async () => {
+it('the new project link opens the dialog and the creation leads to the project', async () => {
   vi.mocked(apiGet).mockResolvedValue({ items: [] })
   vi.mocked(apiPost).mockResolvedValue({ id: 17 })
   render(<MemoryRouter initialEntries={['/progetti?nuovo=1']}><Routes>

@@ -48,7 +48,8 @@ tabularium/
     src/
       app/                  # shell: Layout, AuthGate, auth, ui, models hub logic, live, share dialog
       pages/                # one per route (Recognize, Results, Projects, Annotation, Dataset,
-                            # Training, Evaluation, Benchmark, Models, Playground, Settings, Users…)
+                            # Training, Evaluation, Benchmark, Models, Playground, Settings, Users…);
+                            # the header links only Projects and Models (DESIGN.md § Navigation)
       studio/               # canvas, annotation state + history, components (ContentPane,
                             # UniverSheet, TableWorkspacePanel, PageSidebar, PrefillDialog…)
       lib/                  # api.ts, grid.ts, univerGrid.ts, coords, labels, dates, avatar…

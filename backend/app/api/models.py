@@ -1,8 +1,7 @@
-"""API registro modelli: elenco, download, cancellazione.
+"""Model registry API: list, download, deletion.
 
-Ricalca `api/cloud.py`: lettura per ogni utente loggato, scrittura (download,
-cancellazione) riservata all'admin — modifica lo stato dell'istanza (disco,
-processi), non di un singolo progetto.
+Mirrors `api/cloud.py`: reading for every signed-in user, writing (download, deletion) reserved
+to the admin — it changes the state of the instance (disk, processes), not of a single project.
 """
 from __future__ import annotations
 
@@ -31,9 +30,8 @@ def list_models() -> dict:
 
 @router.post("/api/models/custom")
 def add_custom_model(payload: dict, _admin: dict = Depends(_admin)) -> dict:
-    """Aggiunge un modello a piacere (repo Hugging Face qualsiasi): stesso
-    principio di LM Studio, nessun blocco per dimensione — solo l'avviso di
-    `model_registry.vram_warning` una volta scaricato."""
+    """Add any model (any Hugging Face repo): same principle as LM Studio, no block by size —
+    only the `model_registry.vram_warning` notice once downloaded."""
     try:
         return custom_models_svc.create(payload)
     except ValueError as exc:
@@ -42,11 +40,10 @@ def add_custom_model(payload: dict, _admin: dict = Depends(_admin)) -> dict:
 
 @router.delete("/api/models/custom/{adapter_id}")
 def remove_custom_model(adapter_id: str, _admin: dict = Depends(_admin)) -> dict:
-    """Rimuove del tutto un modello custom (definizione + pesi se scaricati).
+    """Remove a custom model completely (definition + weights when downloaded).
 
-    Diverso da `DELETE /api/models/{adapter_id}`, che su un modello custom
-    cancella solo i pesi lasciando la definizione riusabile per un nuovo
-    download."""
+    Different from `DELETE /api/models/{adapter_id}`, which on a custom model deletes only the
+    weights and leaves the definition reusable for a new download."""
     try:
         custom_models_svc.delete(adapter_id)
     except ValueError as exc:
@@ -66,7 +63,7 @@ def huggingface_auth_start(_admin: dict = Depends(_admin)) -> dict:
 
 @router.post("/api/models/huggingface/auth/token")
 def huggingface_auth_token(payload: dict, _admin: dict = Depends(_admin)) -> dict:
-    """Collega l'account con un token utente: unico meccanismo esposto dal Hub."""
+    """Connect the account with a user token: the only mechanism the Hub exposes."""
     try:
         return huggingface_auth.connect(str(payload.get("token") or ""))
     except ValueError as exc:
@@ -130,18 +127,17 @@ def delete_model(adapter_id: str, _admin: dict = Depends(_admin)) -> dict:
         raise HTTPException(status_code=400, detail=str(exc)) from exc
 
 
-# --- Serving locale (Fase 2) ---------------------------------------------------
-# Un solo modello alla volta: `serve_manager.start` ferma sempre quello attivo
-# prima di avviarne un altro (una GPU consumer non ne regge due).
+# --- Local serving (Phase 2) ----------------------------------------------------
+# One model at a time: `serve_manager.start` always stops the active one before starting another
+# (a consumer GPU cannot hold two).
 
 @router.get("/api/models/serve/status")
 def serve_status() -> dict:
-    """Stato del server locale **e** avanzamento dell'avvio.
+    """State of the local server **and** progress of the start.
 
-    `POST /serve/start` avvia il lavoro in background e la prima volta può metterci minuti
-    (venv vLLM, clone del repo ufficiale, caricamento dei pesi): questa rotta
-    è quella che la UI interroga nel frattempo per dire a che punto è.
-    `running` significa «processo vivo», `ready` significa «risponde».
+    `POST /serve/start` starts the work in the background and the first time it can take minutes
+    (vLLM venv, clone of the official repo, loading the weights): this is the route the UI polls
+    meanwhile to say where it is. `running` means "live process", `ready` means "it answers".
     """
     st = serve_manager.get_status()
     prog = serve_manager.progress(st)
@@ -161,9 +157,9 @@ def serve_status() -> dict:
 
 @router.post("/api/models/{adapter_id}/serve/start", status_code=202)
 def serve_start(adapter_id: str, payload: dict | None = None, _admin: dict = Depends(_admin)) -> dict:
-    """Avvia il server locale per `adapter_id` e lo punta come endpoint di
-    inferenza attivo — stesso effetto di configurarlo a mano in Impostazioni,
-    ma con un click dal registro modelli."""
+    """Start the local server for `adapter_id` and point the active inference endpoint at it —
+    the same effect as configuring it by hand in Settings, but with one click from the model
+    registry."""
     port = int((payload or {}).get("port") or 8888)
     try:
         st = serve_manager.start_async(adapter_id, port=port, owner_id=_admin.get("id"))
@@ -171,15 +167,15 @@ def serve_start(adapter_id: str, payload: dict | None = None, _admin: dict = Dep
         raise HTTPException(status_code=400, detail=str(exc)) from exc
 
     adapter = get_adapter(adapter_id)
-    # Il nome che il client deve chiedere dipende dal runtime: `vllm` espone
-    # `--served-model-name`, il server MLX espone l'id del checkpoint MLX
-    # (`/v1/models`). Chiedere il nome sbagliato è un 404 a ogni chiamata.
+    # The name the client must ask for depends on the runtime: `vllm` exposes
+    # `--served-model-name`, the MLX server exposes the id of the MLX checkpoint (`/v1/models`).
+    # Asking for the wrong name is a 404 on every call.
     from ..services import model_settings
 
     local_runtime_id = hardware.pick_serve_runtime(adapter.capabilities)
     mlx_choice = (model_settings.get_settings(adapter_id)["effective"].get("mlx") or {}).get("repo")
     served_model = (
-        # Stesso criterio dell'avvio: salvata, altrimenti la variante che entra.
+        # Same criterion as the start: the saved one, otherwise the variant that fits.
         hardware.pick_mlx_repo(adapter.capabilities, saved=mlx_choice)
         if local_runtime_id == hardware.RUNTIME_MLX
         else (adapter.capabilities.served_model_name or adapter_id)

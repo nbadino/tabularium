@@ -5,9 +5,8 @@ import { QueryClient, QueryClientProvider } from '@tanstack/react-query'
 import App from './App'
 import './index.css'
 
-// Le immagini con `data-fade` affiorano quando sono pronte (index.css). Gli
-// eventi `load`/`error` non risalgono il DOM, ma si catturano: un ascoltatore
-// solo, prima che esista qualunque immagine.
+// Images with `data-fade` surface when they are ready (index.css). The `load`/`error` events do
+// not bubble up the DOM, but they can be captured: a single listener, before any image exists.
 const markLoaded = (event: Event) => {
   if (event.target instanceof HTMLImageElement) event.target.setAttribute('data-loaded', '')
 }

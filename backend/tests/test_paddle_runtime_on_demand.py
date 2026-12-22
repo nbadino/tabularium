@@ -30,7 +30,7 @@ def test_failed_install_says_why(monkeypatch):
         raise RuntimeError("pip: no matching distribution")
 
     monkeypatch.setattr(paddle_official.paddle_runtime, "ensure_ready", ensure_ready)
-    with pytest.raises(RuntimeError, match="non installabile.*no matching distribution"):
+    with pytest.raises(RuntimeError, match="cannot be installed.*no matching distribution"):
         paddle_official._require_runtime()
 
 
@@ -39,7 +39,7 @@ def test_dead_model_server_is_reported_before_any_install(monkeypatch):
     monkeypatch.setattr(paddle_official, "_endpoint_alive", lambda _e: False)
     monkeypatch.setattr(paddle_official.paddle_runtime, "ready", lambda **_k: False)
     monkeypatch.setattr(paddle_official.paddle_runtime, "ensure_ready", lambda: calls.append(1))
-    with pytest.raises(RuntimeError, match="non risponde"):
+    with pytest.raises(RuntimeError, match="does not answer"):
         paddle_official.parse_page(Image.new("RGB", (10, 10)), "http://127.0.0.1:1/v1", "m", 10, 10)
     assert calls == []
 

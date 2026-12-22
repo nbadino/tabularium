@@ -1,4 +1,4 @@
-"""Validazione degli endpoint HTTP usati dal backend."""
+"""Validation of the HTTP endpoints the backend uses."""
 from __future__ import annotations
 
 import ipaddress

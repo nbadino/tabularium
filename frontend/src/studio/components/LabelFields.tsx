@@ -1,8 +1,7 @@
 /**
- * I campi di una classe, riusati da ogni punto in cui se ne crea o modifica una
- * (l'editor del progetto e il gesto rapido nello Studio). Tengono solo la
- * presentazione: lo stato vive in chi li usa, così le due superfici restano
- * allineate senza duplicare il markup.
+ * The fields of a class, reused wherever one is created or edited (the project's editor and the
+ * quick gesture in the Studio). They hold only the presentation: the state lives in whoever uses
+ * them, so the two surfaces stay aligned without duplicating the markup.
  */
 import { useEffect, useState } from 'react'
 import { Field } from '../../app/ui'

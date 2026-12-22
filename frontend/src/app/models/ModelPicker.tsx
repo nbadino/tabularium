@@ -1,10 +1,9 @@
 /**
- * Passo 1 dell'hub Modelli: quale modello.
+ * Step 1 of the Models hub: which model.
  *
- * Una riga dice tre cose e offre un gesto solo: cosa sa fare il modello,
- * quanto è maturo e se gira su questa macchina; «Scegli» porta al passo
- * della destinazione. Download, avvio e deploy non stanno qui: dipendono da
- * dove lo si esegue, che non è ancora stato deciso.
+ * A row says three things and offers a single gesture: what the model can do, how mature it is
+ * and whether it runs on this machine; "Choose" leads to the destination step. Download, start
+ * and deploy are not here: they depend on where it is run, which has not been decided yet.
  */
 import { useState } from 'react'
 import { apiDelete, apiPost } from '../../lib/api'
@@ -59,7 +58,7 @@ interface ModelPickerProps {
   readOnly?: boolean
   selectedId: string | null
   onSelect: (model: ModelItem) => void
-  /** Il registro va riletto dopo aver aggiunto o tolto un modello. */
+  /** The registry must be read again after adding or removing a model. */
   onChanged: () => Promise<void>
 }
 
@@ -165,8 +164,8 @@ export function ModelPicker({ models, loading, readOnly = false, selectedId, onS
             placeholder={t('modelsHub.searchPlaceholder')}
           />
         </label>
-        {/* Filtro, non ordinamento: chi vuole restare sulla propria macchina
-            vede subito quanti modelli può usare davvero. */}
+        {/* A filter, not a sort: whoever wants to stay on their own machine sees at once how many
+            models they can really use. */}
         <div role="group" aria-label={t('modelsHub.filterLabel')} className="flex">
           <button
             type="button"
@@ -187,8 +186,7 @@ export function ModelPicker({ models, loading, readOnly = false, selectedId, onS
         </div>
       </div>
 
-      {/* L'ordine del catalogo si dichiara: un punteggio senza la sua fonte
-          sarebbe un'opinione. */}
+      {/* The catalog's order is declared: a score without its source would be an opinion. */}
       {benchmarkName && (
         <p className="border-b border-[color:var(--color-rule)] px-3 py-2 text-[11px] text-[color:var(--color-ink-2)]">
           {t('modelsHub.benchmarkOrder', { benchmark: benchmarkName })}
@@ -268,8 +266,7 @@ export function ModelPicker({ models, loading, readOnly = false, selectedId, onS
                 )}
               </div>
 
-              {/* Il verdetto per questa macchina, scritto: non si scopre al
-                  click. */}
+              {/* The verdict for this machine, in writing: it is not discovered at the click. */}
               <div className="w-[13rem] text-[11px] leading-snug">
                 {m.local?.runnable ? (
                   <span className="font-semibold text-[color:var(--color-ok)]">

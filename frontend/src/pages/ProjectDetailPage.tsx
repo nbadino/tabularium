@@ -299,7 +299,7 @@ export default function ProjectDetailPage() {
     }
   }
 
-  /** Applica un campo a tutte le pagine selezionate: un edit invece di N. */
+  /** Apply a field to all the selected pages: one edit instead of N. */
   const bulkField = async (field: string, value: string) => {
     const ids = [...selected]
     if (ids.length === 0 || !value) return
@@ -380,9 +380,9 @@ export default function ProjectDetailPage() {
     return () => window.clearInterval(timer)
   }, [importing])
 
-  // Approvazione in blocco: `pageIds` null = tutte le pagine del progetto.
-  // Senza `approveDrafts` restano fuori le pagine con bozze non verificate; con
-  // il flag le bozze vengono confermate (diventano verità) e approvate.
+  // Bulk approval: `pageIds` null = all the project's pages. Without `approveDrafts` the pages
+  // with unverified drafts are left out; with the flag the drafts are confirmed (they become
+  // truth) and approved.
   const bulkApprove = async (pageIds: number[] | null) => {
     setApproveBusy(true)
     setError(null)

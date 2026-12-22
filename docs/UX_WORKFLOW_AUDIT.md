@@ -1,88 +1,88 @@
-# Audit dei percorsi — 17 ottobre 2026
+# Workflow audit — 17 October 2026
 
-Verifica effettuata nel browser sull’istanza esistente (`127.0.0.1:8787`) e su
-un’istanza isolata (`127.0.0.1:8788`, dati in `/tmp/tabularium-ux-audit`).
-Creazioni, importazioni, riconoscimento e correzioni hanno usato solo una scansione
-sintetica; i progetti dell’utente sono stati consultati senza modificarli.
+Check carried out in the browser on the existing instance (`127.0.0.1:8787`) and on
+an isolated instance (`127.0.0.1:8788`, data in `/tmp/tabularium-ux-audit`).
+Creations, imports, recognition and corrections used only a synthetic
+scan; the user's projects were viewed without modifying them.
 
-## Problemi corretti
+## Problems fixed
 
-- Fine-tuning nascosto in fondo alla configurazione Modelli: ora ha un ingresso
-  globale e tre sottosezioni persistenti, Dataset → Addestramento → Valutazione.
-- Nessun ingresso chiaro per creare un altro progetto quando esiste già un archivio:
-  Progetti è nel rail e Nuovo progetto è raggiungibile anche da Riconosci e Archivio.
-- Creazione vincolata a un percorso assoluto sul server anche per chi vuole caricare
-  dal browser: ora si sceglie la provenienza, basta un nome nel percorso browser,
-  e si entra subito nel progetto appena creato. Questo diventa il progetto attivo.
-- Importazione poco distinta dalla scansione: immagini/PDF singoli e cartelle dal
-  computer hanno pulsanti espliciti; la scansione della cartella server compare
-  solo quando il progetto ne ha una. Attività, protocollo e pilot sono richiusi.
-- Playground senza uno scopo evidente: rinominato Prova modello, con spiegazione
-  del risultato temporaneo e collegamento a Riconosci per salvarlo e revisionarlo.
-- Avviso di incompatibilità locale mentre il modello MLX risponde: soppresso;
-  il verdetto usa anche la compatibilità locale del modello. Nomi leggibili e
-  destinazione senza duplicati nel riepilogo di Riconosci.
-- Training che dichiara mancante il dataset ma rimanda allo Studio: rimanda al dataset.
-- Prerequisiti derivati dal completamento di tutto l’archivio: ora dipendono dalla
-  singola attività. Un campione approvato basta per preparare i dati e valutare una
-  baseline; un dataset utile basta per passare all’addestramento.
-- Un dataset vuoto considerato pronto: escluso da `datasetUsable` e dichiarato
-  come prerequisito da risolvere, anche quando i file di export esistono.
-- Prova OCR che mostra errori del VLM spento: gli avvisi seguono il motore scelto.
-  Cambiare pagina azzera inoltre testo e overlay della prova precedente.
+- Fine-tuning hidden at the bottom of the Models configuration: it now has a global
+  entry and three persistent subsections, Dataset → Training → Evaluation.
+- No clear way to create another project when an archive already exists:
+  Projects is in the rail and New project is also reachable from Recognize and Archive.
+- Creation tied to an absolute path on the server even for people who want to upload
+  from the browser: now you choose the source, a name is enough in the browser path,
+  and you enter the newly created project at once. It becomes the active project.
+- Import hard to tell from scanning: single images/PDFs and folders from the
+  computer have explicit buttons; scanning the server folder appears
+  only when the project has one. Activity, protocol and pilot are folded.
+- Playground without an obvious purpose: renamed Try a model, with an explanation
+  of the temporary result and a link to Recognize to save and review it.
+- Local incompatibility warning while the MLX model answers: removed;
+  the verdict also uses the model's local compatibility. Readable names and
+  destination without duplicates in the Recognize summary.
+- Training that declares the dataset missing but sends you to the Studio: it sends you to the dataset.
+- Prerequisites derived from completing the whole archive: they now depend on the
+  single activity. An approved sample is enough to prepare the data and evaluate a
+  baseline; a useful dataset is enough to move to training.
+- An empty dataset considered ready: excluded from `datasetUsable` and declared
+  as a prerequisite to resolve, even when the export files exist.
+- OCR trial showing errors from the switched-off VLM: the warnings follow the chosen engine.
+  Changing page also clears the text and overlay of the previous trial.
 
-## Verifica nel browser
+## Browser checks
 
-| Percorso | Esito e limite della verifica |
+| Path | Outcome and limit of the check |
 | --- | --- |
-| Progetto → import dal browser | Creato senza cartella server, caricato un PNG, registrata una pagina con anteprima. |
-| Progetto → cartella server | Creato con cartella sintetica, registrata una pagina dalla cartella. |
-| Progetto → Riconosci | Il progetto nuovo risulta già selezionato. |
-| Riconosci → Risultati | OCR locale completato: cinque blocchi sulla pagina sintetica. |
-| Risultati → export | Scaricato e letto il TXT originale; presenti le cinque righe riconosciute. |
-| Risultati → Studio | Corretti e verificati cinque blocchi, riordinati, approvata la pagina sintetica. |
-| Studio → tabella | Aperta la vista di lavoro di una tabella esistente, 67 × 12, senza editarla. |
-| Annotazioni → dataset | Generati un campione layout e cinque campioni testo dalla pagina approvata. |
-| Fine-tuning → Addestra | Controllati ingresso, sottosezioni, scelta GPU e blocco per dataset vuoto con link corretto. Nessuna run GPU avviata. |
-| Fine-tuning → Valuta | Controllato blocco senza gold e collegamento allo Studio; nessuna valutazione VLM eseguita. |
-| Modelli → configurazione | Ispezionati modello attivo, destinazione e checklist; nessun cambio di modello o provider. |
-| Modelli → Prova modello | Eseguita prova OCR: cinque blocchi temporanei; controllato l’ingresso verso il riconoscimento persistente. |
-| Archivio | Ispezionati corpus, filtri, rassegna e collegamenti alle attività. |
-| Account → Impostazioni | Ispezionati ingresso, zone, profilo e accesso a Utenti; nessuna modifica a credenziali, permessi o account. |
-| Lingue | Controllata la creazione progetto in italiano, inglese e francese; ripristinato italiano. |
+| Project → import from the browser | Created without a server folder, uploaded a PNG, registered one page with a preview. |
+| Project → server folder | Created with a synthetic folder, registered one page from the folder. |
+| Project → Recognize | The new project is already selected. |
+| Recognize → Results | Local OCR completed: five blocks on the synthetic page. |
+| Results → export | Downloaded and read the original TXT; the five recognized lines are present. |
+| Results → Studio | Corrected and verified five blocks, reordered them, approved the synthetic page. |
+| Studio → table | Opened the working view of an existing table, 67 × 12, without editing it. |
+| Annotations → dataset | Generated one layout sample and five text samples from the approved page. |
+| Fine-tuning → Train | Checked entry, subsections, GPU choice and block for an empty dataset with the right link. No GPU run started. |
+| Fine-tuning → Evaluate | Checked the block without gold and the link to the Studio; no VLM evaluation run. |
+| Models → configuration | Inspected active model, destination and checklist; no change of model or provider. |
+| Models → Try a model | Ran an OCR trial: five temporary blocks; checked the entry to persistent recognition. |
+| Archive | Inspected corpus, filters, page wall and links to the activities. |
+| Account → Settings | Inspected entry, areas, profile and access to Users; no change to credentials, permissions or accounts. |
+| Languages | Checked project creation in Italian, English and French; Italian restored. |
 
-## Verifiche automatiche
+## Automated checks
 
-- Frontend: typecheck e build completati; 32 file Vitest, 200 test passati.
-- Backend: progetti, autenticazione, dataset e catalogo i18n, 52 test passati.
-- Aggiunte regressioni per progetto senza cartella + upload + anteprima, dataset
-  vuoto, campione parziale, baseline prima del training e sezione padre attiva.
-- `git diff --check` senza errori.
-- La build segnala ancora i chunk voluminosi del foglio Univer e dei dizionari:
-  non impediscono la build; non sono stati modificati in questo intervento.
+- Frontend: typecheck and build completed; 32 Vitest files, 200 tests passed.
+- Backend: projects, authentication, dataset and i18n catalog, 52 tests passed.
+- Regressions added for a project without a folder + upload + preview, empty
+  dataset, partial sample, baseline before training and active parent section.
+- `git diff --check` without errors.
+- The build still reports the large chunks of the Univer sheet and the dictionaries:
+  they do not prevent the build; they were not changed in this work.
 
-## Limiti e osservazioni residue
+## Limits and remaining observations
 
-La creazione senza cartella richiede il backend aggiornato: il processo già in
-ascolto su 8787 va riavviato. La build frontend è già aggiornata; l’API nuova è
-stata collaudata sull’istanza isolata. Non sono stati noleggiati server né avviati
-training o valutazioni VLM; questi percorsi richiedono una verifica con GPU e
-modello scelti. Setup/login/invito/password non sono stati ripercorsi via browser:
-l’istanza esistente era già autenticata; la suite auth è passata.
+Creation without a folder needs the updated backend: the process already
+listening on 8787 must be restarted. The frontend build is already up to date; the new API was
+tested on the isolated instance. No servers were rented and no
+training or VLM evaluation was started; these paths need a check with a chosen GPU and
+model. Setup/login/invitation/password were not walked through again in the browser:
+the existing instance was already authenticated; the auth suite passed.
 
-Durante le correzioni rapide nell’istanza isolata con autenticazione disattivata
-è comparso un avviso live attribuito a «local» dopo una modifica propria. I dati
-sono stati salvati e l’approvazione è riuscita; resta da verificare separatamente
-la corsa fra risposta REST ed eco WebSocket nel lavoro collaborativo. Non è stata
-cambiata la collaborazione live in questo intervento.
+During quick corrections on the isolated instance with authentication disabled
+a live notice attributed to "local" appeared after one's own change. The data
+was saved and approval succeeded; the race between the REST response and the WebSocket
+echo in collaborative work remains to be checked separately. Live
+collaboration was not changed in this work.
 
-## Schermate
+## Screens
 
-![Creazione progetto](screenshots/ux-project-create.jpg)
+![Project creation](screenshots/ux-project-create.jpg)
 
 ![Fine-tuning](screenshots/ux-finetuning.jpg)
 
-![Prova modello](screenshots/ux-try-model.jpg)
+![Try a model](screenshots/ux-try-model.jpg)
 
 ## Follow-up — 21 October 2026
 

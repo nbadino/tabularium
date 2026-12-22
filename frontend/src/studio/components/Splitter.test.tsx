@@ -1,8 +1,8 @@
 // @vitest-environment jsdom
 /**
- * Lo splitter rende adattabili le tre colonne dello studio. Contratto:
- * trascinamento e frecce governano la larghezza del pannello adiacente,
- * il doppio click torna alla misura di riposo, i valori restano nel range.
+ * The splitter makes the studio's three columns adaptable. Contract: dragging and arrows govern
+ * the width of the adjacent panel, the double click returns to the resting measure, the values
+ * stay in the range.
  */
 import { beforeAll, afterEach, describe, expect, it, vi } from 'vitest'
 import { cleanup, fireEvent, render, screen } from '@testing-library/react'
@@ -34,7 +34,7 @@ function renderSplitter(onChange = vi.fn(), onReset = vi.fn(), side: 'left' | 'r
 }
 
 describe('Splitter', () => {
-  it('il trascinamento a destra allarga il pannello a sinistra del manico', () => {
+  it('dragging right widens the panel on the left of the handle', () => {
     const onChange = vi.fn()
     const handle = renderSplitter(onChange, vi.fn(), 'left')
     fireEvent.pointerDown(handle, { button: 0, clientX: 100, pointerId: 1 })
@@ -43,7 +43,7 @@ describe('Splitter', () => {
     fireEvent.pointerUp(handle, { pointerId: 1 })
   })
 
-  it('il trascinamento a destra restringe il pannello a destra del manico', () => {
+  it('dragging right narrows the panel on the right of the handle', () => {
     const onChange = vi.fn()
     const handle = renderSplitter(onChange, vi.fn(), 'right')
     fireEvent.pointerDown(handle, { button: 0, clientX: 100, pointerId: 1 })
@@ -52,7 +52,7 @@ describe('Splitter', () => {
     fireEvent.pointerUp(handle, { pointerId: 1 })
   })
 
-  it('il valore resta nel range consentito', () => {
+  it('the value stays in the allowed range', () => {
     const onChange = vi.fn()
     const handle = renderSplitter(onChange)
     fireEvent.pointerDown(handle, { button: 0, clientX: 100, pointerId: 1 })
@@ -63,7 +63,7 @@ describe('Splitter', () => {
     fireEvent.pointerUp(handle, { pointerId: 1 })
   })
 
-  it('le frecce da tastiera muovono la larghezza a passi fissi', () => {
+  it('the keyboard arrows move the width in fixed steps', () => {
     const onChange = vi.fn()
     const handle = renderSplitter(onChange)
     fireEvent.keyDown(handle, { key: 'ArrowRight' })
@@ -72,14 +72,14 @@ describe('Splitter', () => {
     expect(onChange).toHaveBeenLastCalledWith(224)
   })
 
-  it('il doppio click riporta alla larghezza di riposo', () => {
+  it('the double click goes back to the resting width', () => {
     const onReset = vi.fn()
     const handle = renderSplitter(vi.fn(), onReset)
     fireEvent.doubleClick(handle)
     expect(onReset).toHaveBeenCalledTimes(1)
   })
 
-  it('un trascinamento col tasto destro non muove nulla', () => {
+  it('dragging with the right button moves nothing', () => {
     const onChange = vi.fn()
     const handle = renderSplitter(onChange)
     fireEvent.pointerDown(handle, { button: 2, clientX: 100, pointerId: 1 })

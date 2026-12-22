@@ -396,7 +396,7 @@ def test_the_layout_image_is_probed_with_paddle_not_torch(monkeypatch):
     assert "import paddle" in seen[0] and "torch" not in seen[0]
 
 
-def _monitor_failed_run(monkeypatch, tmp_path, log: str, error: str = "manifest remoto vuoto: nessun checkpoint recuperato"):
+def _monitor_failed_run(monkeypatch, tmp_path, log: str, error: str = "empty remote manifest: no checkpoint recovered"):
     run_dir = tmp_path / "run_1794954387239"
     run_dir.mkdir()
     (run_dir / "train.log").write_text(log)

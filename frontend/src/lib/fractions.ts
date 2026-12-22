@@ -1,13 +1,12 @@
 /**
- * Frazioni digitate → frazioni tipografiche: «8 1/8» diventa «8⅛».
+ * Typed fractions → typographic fractions: "8 1/8" becomes "8⅛".
  *
- * Il corpus e il modello scrivono le frazioni come un carattere solo; una
- * trascrizione che mescola «1/8» e «⅛» insegna due forme per la stessa cosa.
- * Dove il carattere non esiste (i ventesimi: «13 12/20», tonnellate e cwt)
- * la frazione si compone in apice/pedice: «13¹²⁄₂₀». Senza parte intera si
- * converte solo un glifo noto: «12/20» da solo, o una data «1/2/1909»,
- * restano come sono. I controlli aritmetici
- * (`backend/app/services/table_checks.py::number`) leggono tutte le forme.
+ * The corpus and the model write fractions as a single character; a transcription that mixes
+ * "1/8" and "⅛" teaches two forms for the same thing. Where the character does not exist
+ * (twentieths: "13 12/20", tons and cwt) the fraction is composed in superscript/subscript:
+ * "13¹²⁄₂₀". Without an integer part only a known glyph is converted: "12/20" alone, or a date
+ * "1/2/1909", stay as they are. The arithmetic checks
+ * (`backend/app/services/table_checks.py::number`) read all the forms.
  */
 const GLYPHS: Record<string, string> = {
   '1/2': '½', '1/4': '¼', '3/4': '¾', '1/3': '⅓', '2/3': '⅔',

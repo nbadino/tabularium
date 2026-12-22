@@ -23,6 +23,6 @@ Tabularium is self-hosted and multi-user.
 - **Live presence**: people working on the same page see each other, and a page
   changed elsewhere is reloaded without losing unsaved work.
 
-Behaviour, checks and known limits (in Italian):
+Behaviour, checks and known limits:
 [UX_STUDIO_REVIEW.md](https://github.com/nbadino/tabularium/blob/main/docs/UX_STUDIO_REVIEW.md),
 [UX_TEAM_WORKSPACE.md](https://github.com/nbadino/tabularium/blob/main/docs/UX_TEAM_WORKSPACE.md).

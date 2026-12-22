@@ -3,7 +3,7 @@ import { emptyGrid } from './grid'
 import { gridToUniver, univerToGrid, UNIVER_SHEET_ID } from './univerGrid'
 import type { TableGrid } from './types'
 
-/** 3x4 con geometria e metadati, come esce dal prefill. */
+/** 3x4 with geometry and metadata, as it comes out of the prefill. */
 const g4 = (): TableGrid => {
   const base = emptyGrid(3, 4)
   return {
@@ -27,7 +27,7 @@ const cellAt = (grid: TableGrid, r: number, c: number) => grid.cells.find((x) =>
 const sheetOf = (data: ReturnType<typeof gridToUniver>) => data.sheets![UNIVER_SHEET_ID]!
 
 describe('gridToUniver', () => {
-  it('porta testo e celle unite, e non materializza le celle vuote', () => {
+  it('carries text and merged cells, and does not materialise the empty cells', () => {
     const grid = g4()
     const data = gridToUniver(grid)
     const sheet = sheetOf(data)
@@ -35,12 +35,12 @@ describe('gridToUniver', () => {
     expect(sheet.rowCount).toBe(3)
     expect(sheet.columnCount).toBe(4)
     expect(sheet.cellData![0]![1]!.v).toBe('01')
-    // Le celle piene ci sono tutte; quelle vuote no.
+    // The full cells are all there; the empty ones are not.
     const presenti = Object.values(sheet.cellData!).reduce((n, row) => n + Object.keys(row).length, 0)
     expect(presenti).toBe(12)
   })
 
-  it('una cella unita diventa un merge, una sola volta', () => {
+  it('a merged cell becomes a merge, only once', () => {
     const grid = g4()
     const cells = grid.cells.map((c) =>
       c.r === 0 && c.c === 0 ? { ...c, rowspan: 2, colspan: 2 } : c,
@@ -50,19 +50,19 @@ describe('gridToUniver', () => {
     expect(sheet.mergeData![0]).toEqual({ startRow: 0, startColumn: 0, endRow: 1, endColumn: 1 })
   })
 
-  it('le righe di intestazione si vedono: bloccate e in grassetto', () => {
+  it('the header rows are visible: frozen and bold', () => {
     const data = gridToUniver(g4())
     const sheet = sheetOf(data)
     expect(sheet.freeze).toEqual({ xSplit: 0, ySplit: 1, startRow: 1, startColumn: 0 })
     expect(sheet.cellData![0]![0]!.s).toBe('tabHeader')
     expect(data.styles!.tabHeader).toEqual({ bl: 1, bg: { rgb: '#f1f0ec' } })
-    // Fuori dall'intestazione nessuno stile.
+    // Outside the header no style.
     expect(sheet.cellData![1]![0]!.s).toBeUndefined()
   })
 })
 
 describe('univerToGrid', () => {
-  it('il giro completo conserva testo, merge e geometria', () => {
+  it('the full round trip keeps text, merges and geometry', () => {
     const grid = g4()
     const back = univerToGrid(gridToUniver(grid), grid)
     expect(back.rows).toBe(grid.rows)
@@ -75,7 +75,7 @@ describe('univerToGrid', () => {
     expect(back.header_rows).toBe(1)
   })
 
-  it('il testo invariato conserva la sua storia', () => {
+  it('unchanged text keeps its history', () => {
     const grid = g4()
     const back = univerToGrid(gridToUniver(grid), grid)
     expect(cellAt(back, 1, 1)?.source).toBe('ocr')
@@ -112,7 +112,7 @@ describe('univerToGrid', () => {
     expect(cellAt(univerToGrid(gridToUniver(verified), verified), 2, 2)?.verified).toBe(true)
   })
 
-  it('le dimensioni nuove ritagliano la geometria invece di inventarla', () => {
+  it('the new sizes crop the geometry instead of inventing it', () => {
     const grid = g4()
     const data = gridToUniver(grid)
     data.sheets![UNIVER_SHEET_ID]!.rowCount = 2
@@ -123,10 +123,10 @@ describe('univerToGrid', () => {
     expect(back.vlines).toHaveLength(4)
     expect(back.hlines).toHaveLength(3)
     expect(back.cells.every((c) => c.r < 2 && c.c < 3)).toBe(true)
-    // La colonna fantasma 2 esiste ancora (le colonne sono 3)…
+    // Phantom column 2 still exists (there are 3 columns)…
     expect(back.phantom_cols).toEqual([2])
 
-    // …ma sparisce quando la colonna non c'è più.
+    // …but disappears when the column is no longer there.
     const narrower = gridToUniver(grid)
     narrower.sheets![UNIVER_SHEET_ID]!.columnCount = 2
     expect(univerToGrid(narrower, grid).phantom_cols).toEqual([])

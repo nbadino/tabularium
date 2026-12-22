@@ -1,4 +1,4 @@
-"""Libreria di intestazioni tabella riutilizzabili, condivisa nel progetto."""
+"""Library of reusable table headers, shared in the project."""
 from __future__ import annotations
 
 from pathlib import Path
@@ -44,7 +44,7 @@ def test_known_table_header_crud(tmp_path: Path):
         assert listed.status_code == 200
         assert [entry["id"] for entry in listed.json()["items"]] == [item["id"]]
 
-        # Lo stesso nome sostituisce la voce precedente invece di duplicarla.
+        # The same name replaces the previous entry instead of duplicating it.
         payload["name"] = "  shipping register  "
         replaced = client.post(f"/api/projects/{project_id}/table-headers", json=payload)
         assert replaced.status_code == 201

@@ -34,7 +34,7 @@ describe('table grid operations', () => {
     expect(split?.cells.find((c) => c.r === 0 && c.c === 0)?.text).toBe('header')
   })
 
-  it('conserva una testata verticale quando il testo sta sotto l angolo vuoto', () => {
+  it('keeps a vertical header when the text sits under the empty corner', () => {
     const base = emptyGrid(2, 2)
     base.cells = base.cells.map((cell) =>
       cell.r === 1 && cell.c === 0
@@ -74,7 +74,7 @@ describe('intestazioni riutilizzabili', () => {
     return grid
   }
 
-  it('estrae merge e testi relativi alla selezione', () => {
+  it('extracts merges and texts relative to the selection', () => {
     const header = extractHeaderTemplate(source(), { startRow: 0, startColumn: 0, endRow: 1, endColumn: 2 })!
     expect(header.rows).toBe(2)
     expect(header.cols).toBe(3)
@@ -86,7 +86,7 @@ describe('intestazioni riutilizzabili', () => {
     ])
   })
 
-  it('sostituisce solo il rettangolo scelto e conserva le righe dati', () => {
+  it('replaces only the chosen rectangle and keeps the data rows', () => {
     const target = source()
     target.cells = target.cells.map((cell) => cell.r >= 2 ? cell : { ...cell, text: 'old' })
     const header = extractHeaderTemplate(source(), { startRow: 0, startColumn: 0, endRow: 1, endColumn: 2 })!
@@ -97,11 +97,11 @@ describe('intestazioni riutilizzabili', () => {
     expect(out.cells.find((cell) => cell.r === 2 && cell.c === 0)?.text).toBe('Achilles')
   })
 
-  it('rifiuta una selezione che taglia un merge', () => {
+  it('refuses a selection that cuts a merge', () => {
     expect(extractHeaderTemplate(source(), { startRow: 0, startColumn: 1, endRow: 0, endColumn: 1 })).toBeNull()
   })
 
-  it('con un header più alto sposta i dati sotto invece di sovrascriverli', () => {
+  it('with a taller header it moves the data down instead of overwriting them', () => {
     const header = extractHeaderTemplate(source(), { startRow: 0, startColumn: 0, endRow: 1, endColumn: 2 })!
     const target = emptyGrid(3, 3)
     target.cells = [
@@ -121,7 +121,7 @@ describe('intestazioni riutilizzabili', () => {
     expect(out.cells.find((cell) => cell.r === 3 && cell.c === 0)?.text).toBe('second ship')
   })
 
-  it('non elimina una colonna eccedente quando il foglio ne ha più dell header', () => {
+  it('does not delete an extra column when the sheet has more than the header', () => {
     const header = extractHeaderTemplate(source(), { startRow: 0, startColumn: 0, endRow: 1, endColumn: 2 })!
     const target = emptyGrid(3, 4)
     target.cells = target.cells.map((cell) => ({ ...cell, text: cell.c === 3 ? 'keep' : '' }))
@@ -132,7 +132,7 @@ describe('intestazioni riutilizzabili', () => {
 })
 
 describe('confini: rifiuto e inserimento', () => {
-  /** Griglia 2x3 con testo riconoscibile in ogni cella. */
+  /** 2x3 grid with recognisable text in every cell. */
   const g3 = (): TableGrid => {
     const base = emptyGrid(2, 3)
     return {
@@ -143,19 +143,19 @@ describe('confini: rifiuto e inserimento', () => {
     }
   }
 
-  it('rifiutare un confine fonde le due colonne e unisce il testo', () => {
+  it('refusing a boundary merges the two columns and joins the text', () => {
     const out = dropBoundary(g3(), 'v', 1)!
     expect(out.cols).toBe(2)
     expect(out.vlines).toEqual([0, 0.6, 1])
     const at = (r: number, c: number) => out.cells.find((x) => x.r === r && x.c === c)
-    // Le colonne 0 e 1 erano una sola sulla pagina: il testo si concatena.
+    // Columns 0 and 1 were a single one on the page: the text is concatenated.
     expect(at(0, 0)?.text).toBe('00 01')
     expect(at(1, 0)?.text).toBe('10 11')
-    // La terza colonna scorre a sinistra e conserva il proprio testo.
+    // The third column shifts left and keeps its own text.
     expect(at(0, 1)?.text).toBe('02')
   })
 
-  it('una cella unita che attraversa il confine perde una colonna, non il testo', () => {
+  it('a merged cell that crosses the boundary loses a column, not the text', () => {
     const merged = mergeRange(g3(), 0, 0, 0, 1)!
     const out = dropBoundary(merged, 'v', 1)!
     const spanning = out.cells.find((c) => c.r === 0 && c.c === 0)!
@@ -163,19 +163,19 @@ describe('confini: rifiuto e inserimento', () => {
     expect(spanning.text).toBe('00')
   })
 
-  it('rifiuta la fusione ambigua invece di sceglierla al posto dell utente', () => {
-    // Una cella unita in verticale sulla colonna 0 e celle singole sulla 1:
-    // fondere le due colonne non ha un esito unico.
+  it('refuses the ambiguous merge instead of choosing it for the user', () => {
+    // A vertically merged cell on column 0 and single cells on column 1: merging the two columns
+    // has no single outcome.
     const merged = mergeRange(g3(), 0, 0, 1, 0)!
     expect(dropBoundary(merged, 'v', 1)).toBeNull()
   })
 
-  it('non tocca i bordi esterni: sono il contorno del contenuto, non confini', () => {
+  it('does not touch the outer edges: they are the outline of the content, not boundaries', () => {
     expect(dropBoundary(g3(), 'v', 0)).toBeNull()
     expect(dropBoundary(g3(), 'v', 3)).toBeNull()
   })
 
-  it('inserire un confine spezza la colonna e lascia il testo a sinistra', () => {
+  it('inserting a boundary splits the column and leaves the text on the left', () => {
     const out = insertBoundary(g3(), 'v', 0.45)!
     expect(out.cols).toBe(4)
     expect(out.vlines).toEqual([0, 0.3, 0.45, 0.6, 1])
@@ -185,20 +185,20 @@ describe('confini: rifiuto e inserimento', () => {
     expect(at(0, 3)?.text).toBe('02')
   })
 
-  it('inserire e poi rifiutare lo stesso confine riporta al numero di colonne di partenza', () => {
+  it('inserting and then refusing the same boundary goes back to the initial number of columns', () => {
     const start = g3()
     const out = dropBoundary(insertBoundary(start, 'v', 0.45)!, 'v', 2)!
     expect(out.cols).toBe(start.cols)
     expect(out.vlines).toEqual(start.vlines)
   })
 
-  it('un confine fuori dal contenuto o sopra un altro non si inserisce', () => {
+  it('a boundary outside the content or on top of another is not inserted', () => {
     expect(insertBoundary(g3(), 'v', 0)).toBeNull()
     expect(insertBoundary(g3(), 'v', 1)).toBeNull()
     expect(insertBoundary(g3(), 'v', 0.3)).toBeNull()
   })
 
-  it('funziona identico sulle righe', () => {
+  it('works identically on the rows', () => {
     const out = dropBoundary(g3(), 'h', 1)!
     expect(out.rows).toBe(1)
     expect(out.hlines).toEqual([0, 1])
@@ -206,8 +206,8 @@ describe('confini: rifiuto e inserimento', () => {
   })
 })
 
-describe('inserimento di una traccia', () => {
-  /** 3x4 con geometria esplicita, come uscirebbe dal rilevatore. */
+describe('inserting a track', () => {
+  /** 3x4 with explicit geometry, as it would come out of the detector. */
   const g4 = (): TableGrid => {
     const base = emptyGrid(3, 4)
     return {
@@ -218,24 +218,24 @@ describe('inserimento di una traccia', () => {
     }
   }
 
-  /** Il contratto che il backend verifica: confini crescenti in (0, 1). */
+  /** The contract the backend verifies: increasing boundaries in (0, 1). */
   const increasing = (values: number[]) =>
     values.every((v, i) => i === 0 || v > values[i - 1])
 
   const at = (out: TableGrid, r: number, c: number) => out.cells.find((x) => x.r === r && x.c === c)
 
-  it('alloca al nuovo confine una larghezza positiva, non una traccia sovrapposta', () => {
+  it('gives the new boundary a positive width, not an overlapping track', () => {
     const out = insertTrack(g4(), 'col', 2)
     expect(out.cols).toBe(5)
     expect(out.vlines).toHaveLength(6)
     expect(increasing(out.vlines!)).toBe(true)
-    // La traccia nuova prende metà della vicina: la colonna 2 diventa 0.5–0.625.
+    // The new track takes half of its neighbour: column 2 becomes 0.5–0.625.
     expect(out.vlines!.slice(2, 4)).toEqual([0.5, 0.625])
     expect(at(out, 0, 2)?.text).toBe('')
     expect(at(out, 0, 3)?.text).toBe('02')
   })
 
-  it('funziona in testa, dove non c è spazio fuori dal ritaglio', () => {
+  it('works at the head, where there is no room outside the crop', () => {
     const out = insertTrack(g4(), 'col', 0)
     expect(out.cols).toBe(5)
     expect(out.vlines![0]).toBe(0)
@@ -252,7 +252,7 @@ describe('inserimento di una traccia', () => {
     expect(out.cells.filter((x) => x.c === 4)).toHaveLength(3)
   })
 
-  it('vale identico sulle righe', () => {
+  it('holds identically on the rows', () => {
     const out = insertTrack(g4(), 'row', 1)
     expect(out.rows).toBe(4)
     expect(out.hlines).toHaveLength(5)
@@ -260,7 +260,7 @@ describe('inserimento di una traccia', () => {
     expect(out.cells.filter((x) => x.r === 1)).toHaveLength(4)
   })
 
-  it('non lascia buchi: ogni posizione ha la sua cella', () => {
+  it('leaves no holes: every position has its cell', () => {
     for (const axis of ['row', 'col'] as const) {
       for (const index of [0, 1, 3, 4]) {
         const out = insertTrack(g4(), axis, index)
@@ -269,14 +269,14 @@ describe('inserimento di una traccia', () => {
     }
   })
 
-  it('tiene allineati i confini piegati alla nuova cardinalità', () => {
+  it('keeps the bent boundaries aligned with the new cardinality', () => {
     const base: TableGrid = {
       ...g4(),
       row_columns: Array.from({ length: 3 }, () => [0.25, 0.5, 0.75]),
       row_columns_proven: Array.from({ length: 3 }, () => [true, true, true]),
     }
 
-    // Colonna: ogni riga guadagna un confine interno, non provato.
+    // Column: every row gains an inner boundary, not proven.
     const byCol = insertTrack(base, 'col', 1)
     expect(byCol.row_columns).toHaveLength(3)
     for (const row of byCol.row_columns!) {
@@ -285,7 +285,7 @@ describe('inserimento di una traccia', () => {
     }
     expect(byCol.row_columns_proven![0]).toEqual([true, false, true, true])
 
-    // Riga: una riga in più, stesso numero di confini interni.
+    // Row: one more row, same number of inner boundaries.
     const byRow = insertTrack(base, 'row', 1)
     expect(byRow.row_columns).toHaveLength(4)
     for (const row of byRow.row_columns!) expect(row).toHaveLength(byRow.cols - 1)
@@ -293,8 +293,8 @@ describe('inserimento di una traccia', () => {
   })
 })
 
-describe('i confini piegati seguono ogni cambio di struttura', () => {
-  /** Le stesse regole che il backend applica al PUT /blocks/{id}/table. */
+describe('the bent boundaries follow every change of structure', () => {
+  /** The same rules the backend applies to PUT /blocks/{id}/table. */
   const valid = (grid: TableGrid) => {
     const increasing = (values: number[]) => values.every((v, i) => i === 0 || v > values[i - 1])
     if (grid.vlines?.length) {
@@ -316,7 +316,7 @@ describe('i confini piegati seguono ogni cambio di struttura', () => {
     }
   }
 
-  /** 3x4 con confini piegati, come li persiste un rilevamento. */
+  /** 3x4 with bent boundaries, as a detection persists them. */
   const withColumns = (): TableGrid => ({
     ...emptyGrid(3, 4),
     vlines: [0, 0.25, 0.5, 0.75, 1],
@@ -325,7 +325,7 @@ describe('i confini piegati seguono ogni cambio di struttura', () => {
     row_columns_proven: Array.from({ length: 3 }, () => [true, true, true]),
   })
 
-  it('inserire e togliere una traccia', () => {
+  it('inserting and removing a track', () => {
     for (const axis of ['row', 'col'] as const) {
       for (const at of [0, 2, 4]) {
         const inserted = insertTrack(withColumns(), axis, at)
@@ -335,7 +335,7 @@ describe('i confini piegati seguono ogni cambio di struttura', () => {
     }
   })
 
-  it('aggiungere e rifiutare un confine', () => {
+  it('adding and refusing a boundary', () => {
     const byColumn = insertBoundary(withColumns(), 'v', 0.4)!
     valid(byColumn)
     valid(dropBoundary(byColumn, 'v', 2)!)
@@ -345,7 +345,7 @@ describe('i confini piegati seguono ogni cambio di struttura', () => {
     valid(dropBoundary(byRow, 'h', 1)!)
   })
 
-  it('senza confini piegati non ne inventa', () => {
+  it('without bent boundaries it invents none', () => {
     const plain: TableGrid = { ...emptyGrid(3, 4), vlines: [0, 0.25, 0.5, 0.75, 1] }
     const out = insertTrack(plain, 'col', 1)
     expect(out.row_columns ?? []).toHaveLength(0)
@@ -353,8 +353,8 @@ describe('i confini piegati seguono ogni cambio di struttura', () => {
   })
 })
 
-describe('separare una colonna sul separatore', () => {
-  /** 4 righe x 3 colonne con testo di registro nella colonna 1. */
+describe('splitting a column on the separator', () => {
+  /** 4 rows x 3 columns with register text in column 1. */
   const register = (): TableGrid => {
     const base = emptyGrid(4, 3)
     const texts = [
@@ -380,7 +380,7 @@ describe('separare una colonna sul separatore', () => {
   const at = (grid: TableGrid, r: number, c: number) =>
     grid.cells.find((x) => x.r === r && x.c === c)
 
-  it('separa da destra preservando un nome composto', () => {
+  it('splits from the right, preserving a compound name', () => {
     const grid = register()
     grid.cells = grid.cells.map((cell) => cell.r === 1 && cell.c === 1 ? { ...cell, text: 'Acton Manor Br' } : cell)
     const out = splitColumn(grid, 1, { separator: ' ', fromRight: true })!
@@ -389,11 +389,11 @@ describe('separare una colonna sul separatore', () => {
     expect(at(out, 1, 3)?.text).toBe('2')
   })
 
-  it('limita la separazione alle righe scelte lasciando intatta una testata unita', () => {
+  it('limits the split to the chosen rows, leaving a merged header intact', () => {
     const grid = register()
     grid.cells = grid.cells.map((cell) => cell.r === 0 && cell.c === 1 ? { ...cell, rowspan: 2, text: 'VESSEL Owner' } : cell).filter((cell) => !(cell.r === 1 && cell.c === 1))
-    // La finestra propone già la prima riga di dati: una testata unita non
-    // deve obbligare l'utente a correggere a mano l'intervallo.
+    // The window already proposes the first data row: a merged header must not force the user to
+    // correct the range by hand.
     expect(splitStartRow(grid, 1)).toBe(2)
     const fromDefault = splitColumn(grid, 1, { separator: ' ', startRow: splitStartRow(grid, 1) })!
     expect(fromDefault).not.toBeNull()
@@ -406,19 +406,19 @@ describe('separare una colonna sul separatore', () => {
     expect(splitColumn(grid, 1, { separator: ' ', startRow: 3, endRow: 2 })).toBeNull()
   })
 
-  it('divide in due colonne sullo spazio e lascia il resto al suo posto', () => {
+  it('divides into two columns on the space and leaves the rest in place', () => {
     const out = splitColumn(register(), 1, { separator: ' ' })!
     expect(out.cols).toBe(4)
     expect(at(out, 1, 1)?.text).toBe('Aagtekerk')
     expect(at(out, 1, 2)?.text).toBe('.. (Ne)')
-    // La colonna di destra slitta e il suo testo non si perde.
+    // The right-hand column shifts and its text is not lost.
     expect(at(out, 1, 3)?.text).toBe('2')
-    // Righe senza separatore: intatte.
+    // Rows without a separator: untouched.
     expect(at(out, 2, 1)?.text).toBe('Nettuno')
     expect(at(out, 2, 2)?.text).toBe('')
   })
 
-  it('separa anche la testata quando i dati vengono realmente divisi', () => {
+  it('splits the header too when the data are really divided', () => {
     const grid = emptyGrid(4, 3)
     grid.rows = 4
     grid.cols = 3
@@ -445,7 +445,7 @@ describe('separare una colonna sul separatore', () => {
     expect(at(out, 3, 2)?.text).toBe('Sw')
   })
 
-  it('distribuisce una testata unita verticalmente sulle righe che occupa', () => {
+  it('distributes a vertically merged header over the rows it occupies', () => {
     const grid = emptyGrid(4, 4)
     grid.cells = [
       { r: 0, c: 0, rowspan: 2, colspan: 1, text: 'Vessel', source: 'model' },
@@ -474,7 +474,7 @@ describe('separare una colonna sul separatore', () => {
     expect(at(out, 2, 2)?.text).toBe('22')
   })
 
-  it('le sequenze di spazi sono un separatore solo', () => {
+  it('runs of spaces are a single separator', () => {
     const grid = register()
     grid.cells = grid.cells.map((c) =>
       c.r === 1 && c.c === 1 ? { ...c, text: 'Aagtekerk   ..   (Ne)' } : c,
@@ -484,10 +484,10 @@ describe('separare una colonna sul separatore', () => {
     expect(at(out, 1, 2)?.text).toBe('.. (Ne)')
   })
 
-  it('con tre colonne i pezzi in più restano uniti nell ultima', () => {
+  it('with three columns the extra pieces stay joined in the last one', () => {
     const out = splitColumn(register(), 1, { separator: ' ', maxParts: 3 })!
     expect(out.cols).toBe(5)
-    // «Doris .. (Br)» su tre colonne: Doris | .. | (Br)
+    // "Doris .. (Br)" over three columns: Doris | .. | (Br)
     expect(at(out, 0, 1)?.text).toBe('Doris')
     expect(at(out, 0, 2)?.text).toBe('..')
     expect(at(out, 0, 3)?.text).toBe('(Br)')
@@ -504,7 +504,7 @@ describe('separare una colonna sul separatore', () => {
     expect(at(capped, 1, 2)?.text).toBe('due tre quattro')
   })
 
-  it('una virgola divide allo stesso modo', () => {
+  it('a comma divides the same way', () => {
     const grid = register()
     grid.cells = grid.cells.map((c) =>
       c.r === 1 && c.c === 1 ? { ...c, text: 'Aagtekerk, 1924, Ne' } : c,
@@ -514,34 +514,34 @@ describe('separare una colonna sul separatore', () => {
     expect(at(out, 1, 2)?.text).toBe('1924, Ne')
   })
 
-  it('il testo diviso va riguardato: non resta verificato', () => {
+  it('the divided text must be looked at again: it does not stay verified', () => {
     const grid = register()
     grid.cells = grid.cells.map((c) => (c.r === 1 && c.c === 1 ? { ...c, verified: true } : c))
     const out = splitColumn(grid, 1, { separator: ' ' })!
     expect(at(out, 1, 1)?.verified).toBe(false)
     expect(at(out, 1, 1)?.source).toBe('manual')
-    // La riga che non si è divisa conserva la sua storia.
+    // The row that was not split keeps its history.
     expect(at(out, 2, 1)?.source).toBe('ocr')
   })
 
-  it('geometria e confini piegati seguono le colonne nuove', () => {
+  it('geometry and bent boundaries follow the new columns', () => {
     const out = splitColumn(register(), 1, { separator: ' ' })!
     expect(out.vlines).toHaveLength(out.cols + 1)
     expect((out.vlines ?? []).every((v, i, all) => i === 0 || v > all[i - 1])).toBe(true)
     expect(out.phantom_cols).toEqual([])
   })
 
-  it('rifiuta di dividere una colonna dentro una cella unita', () => {
+  it('refuses to divide a column inside a merged cell', () => {
     const merged = mergeRange(register(), 0, 1, 0, 2)!
     expect(splitColumn(merged, 1, { separator: ' ' })).toBeNull()
-    // Un separatore vuoto non è un separatore.
+    // An empty separator is not a separator.
     expect(splitColumn(register(), 1, { separator: '' })).toBeNull()
     expect(splitColumn(register(), 9, { separator: ' ' })).toBeNull()
   })
 })
 
-describe('le altre operazioni di colonna', () => {
-  /** 4 righe x 3 colonne: la 0 e la 1 si possono unire, la 2 no. */
+describe('the other column operations', () => {
+  /** 4 rows x 3 columns: 0 and 1 can be merged, 2 cannot. */
   const g = (): TableGrid => {
     const base = emptyGrid(4, 3)
     const texts = [
@@ -565,40 +565,40 @@ describe('le altre operazioni di colonna', () => {
   const at = (grid: TableGrid, r: number, c: number) =>
     grid.cells.find((x) => x.r === r && x.c === c)
 
-  it('unire due colonne le fonde in una, con il separatore scelto', () => {
+  it('joining two columns merges them into one, with the chosen separator', () => {
     const out = joinColumns(g(), 0, { separator: ' ' })!
     expect(out.cols).toBe(2)
     expect(at(out, 0, 0)?.text).toBe('Doris .. (Br)')
     expect(at(out, 1, 0)?.text).toBe('Aagtekerk .. (Ne)')
-    // La colonna di destra slitta e non si perde.
+    // The right-hand column shifts and is not lost.
     expect(at(out, 0, 1)?.text).toBe('1')
-    // Le righe vuote restano vuote: non si inventa un separatore.
+    // Empty rows stay empty: no separator is invented.
     expect(at(out, 2, 0)?.text).toBe('')
     expect(out.vlines).toHaveLength(out.cols + 1)
   })
 
-  it('unire non lascia verificato ciò che ha riscritto', () => {
+  it('joining does not leave verified what it rewrote', () => {
     const out = joinColumns(g(), 0, { separator: ' ' })!
     expect(at(out, 0, 0)?.verified).toBe(false)
     expect(at(out, 0, 0)?.source).toBe('manual')
   })
 
-  it('rifiuta di unire quando la fusione sarebbe ambigua', () => {
-    // Una cella unita in verticale sulla colonna 0 e celle singole sulla 1.
+  it('refuses to join when the merge would be ambiguous', () => {
+    // A vertically merged cell on column 0 and single cells on column 1.
     const merged = mergeRange(g(), 0, 0, 1, 0)!
     expect(joinColumns(merged, 0, { separator: ' ' })).toBeNull()
     expect(joinColumns(g(), 2, { separator: ' ' })).toBeNull()
   })
 
-  it('normalizza spazi doppi, tabulazioni e spazi ai bordi', () => {
+  it('normalises double spaces, tabs and spaces at the edges', () => {
     const out = normalizeColumn(g(), 0)!
     expect(at(out, 3, 0)?.text).toBe('Ysabel 1924')
-    // La colonna accanto non si tocca.
+    // The column next to it is not touched.
     expect(at(out, 3, 1)?.text).toBe('\t(Br) ')
     expect(at(out, 0, 0)?.text).toBe('Doris')
   })
 
-  it('normalizzare non mangia i ritorni a capo: sono righe della pagina', () => {
+  it('normalising does not eat the line breaks: they are lines of the page', () => {
     const grid = g()
     grid.cells = grid.cells.map((c) =>
       c.r === 0 && c.c === 0 ? { ...c, text: '  Doris  \n  .. (Br) ' } : c,
@@ -618,28 +618,28 @@ describe('le altre operazioni di colonna', () => {
     expect(at(transformColumnCase(grid, 0, 'title')!, 0, 0)?.text).toBe('Aagtekerk Van Nederland')
   })
 
-  it('propaga verso il basso solo le righe indicate', () => {
+  it('fills down only the given rows', () => {
     const grid = g()
     const out = fillDown(grid, 0, 0, 2)!
     expect(at(out, 1, 0)?.text).toBe('Doris')
     expect(at(out, 2, 0)?.text).toBe('Doris')
-    // Fuori dall'intervallo resta com'era (la riga 3 è quella sporca).
+    // Outside the range it stays as it was (row 3 is the dirty one).
     expect(at(out, 3, 0)?.text).toBe('  Ysabel   1924 ')
-    // La colonna accanto non si tocca.
+    // The column next to it is not touched.
     expect(at(out, 1, 1)?.text).toBe('.. (Ne)')
     expect(fillDown(grid, 0, 3, 1)).toBeNull()
   })
 
-  it('propagare non entra nelle posizioni coperte da una cella unita', () => {
+  it('filling does not enter the positions covered by a merged cell', () => {
     const merged = mergeRange(g(), 1, 0, 2, 0)!
     const out = fillDown(merged, 0, 0, 3)!
-    // La riga 1 è dentro una cella unita verticale: non la si riscrive.
+    // Row 1 is inside a vertically merged cell: it is not rewritten.
     expect(at(out, 1, 0)?.text).toBe('Aagtekerk')
     expect(out.cells.find((c) => c.r === 1 && c.c === 0)?.rowspan).toBe(2)
   })
 })
 
-describe('unire celle senza perdere testo', () => {
+describe('merging cells without losing text', () => {
   const g = (): TableGrid => {
     const base = emptyGrid(3, 3)
     const texts = [
@@ -650,24 +650,24 @@ describe('unire celle senza perdere testo', () => {
     return { ...base, cells: base.cells.map((c) => ({ ...c, text: texts[c.r][c.c] })) }
   }
 
-  it('passa quando l unico testo è quello che sopravvive', () => {
+  it('passes when the only text is the one that survives', () => {
     expect(mergeKeepsEveryText(g(), 0, 0, 0, 1)).toBe(true)
     expect(mergeKeepsEveryText(g(), 2, 1, 2, 2)).toBe(true)
   })
 
-  it('accetta un solo valore anche quando non è nell angolo, ma rifiuta più valori', () => {
-    // Riga 1: due celle con testo.
+  it('accepts a single value even when it is not in the corner, but refuses several values', () => {
+    // Row 1: two cells with text.
     expect(mergeKeepsEveryText(g(), 1, 1, 1, 2)).toBe(false)
-    // Riga 2: il testo è nella cella accanto all'ancora, che è vuota: unendo,
-    // il testo può essere riportato nell'ancora senza perdite.
+    // Row 2: the text is in the cell next to the anchor, which is empty: when merging, the text
+    // can be brought into the anchor without loss.
     expect(mergeKeepsEveryText(g(), 2, 1, 2, 2)).toBe(true)
-    // In verticale: l'ancora è piena, ma sotto c'è un altro valore.
+    // Vertically: the anchor is full, but there is another value below.
     expect(mergeKeepsEveryText(g(), 1, 0, 2, 0)).toBe(false)
-    // E in verticale quando sotto non c'è niente, unire è sicuro.
+    // And vertically, when there is nothing below, merging is safe.
     expect(mergeKeepsEveryText(g(), 1, 1, 2, 1)).toBe(true)
   })
 
-  it('un intervallo di sole celle vuote passa', () => {
+  it('a range of empty cells only passes', () => {
     expect(mergeKeepsEveryText(g(), 0, 1, 0, 2)).toBe(true)
   })
 })

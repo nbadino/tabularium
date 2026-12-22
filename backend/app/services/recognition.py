@@ -1,9 +1,9 @@
-"""Run persistenti di riconoscimento bulk.
+"""Persistent bulk recognition runs.
 
-La connessione HTTP crea e osserva il lavoro; non lo possiede. Ogni pagina
-viene elaborata in un worker backend e il risultato normalizzato viene salvato
-subito in SQLite, quindi cambiare pagina o chiudere il browser non interrompe
-la coda. Le bozze restano modificabili dallo Studio anche a inferenza spenta.
+The HTTP connection creates and observes the work; it does not own it. Every page is processed
+in a backend worker and the normalised result is saved in SQLite at once, so changing page or
+closing the browser does not interrupt the queue. The drafts stay editable from the Studio even
+with inference off.
 """
 from __future__ import annotations
 
@@ -62,21 +62,19 @@ def _release_inference(
     resource_id: str | None = None,
     credential_ref: str | None = None,
 ) -> None:
-    """Impedisce nuove chiamate e libera la risorsa usata dalla run.
+    """Prevent new calls and release the resource the run used.
 
-    Con `stop_policy='disable_inference'` il patto con l'utente è «a fine
-    sessione la GPU torna libera». Per il serving locale significa fermare il
-    processo vLLM; per un provider remoto significa fermare **l'istanza
-    esatta** registrata dalla run (`resource_id`): cercare «la prima che
-    capita» nell'elenco dell'account rischierebbe di spegnere una risorsa
-    diversa da quella che ha lavorato. Se l'identità puntuale manca (endpoint
-    custom) si disattiva solo il client: meno sicuro, ma mai distruttivo verso
-    la risorsa sbagliata.
+    With `stop_policy='disable_inference'` the pact with the user is "at the end of the session
+    the GPU is free again". For local serving it means stopping the vLLM process; for a remote
+    provider it means stopping **the exact instance** the run recorded (`resource_id`): looking
+    for "the first one that comes up" in the account's list would risk shutting down a resource
+    other than the one that did the work. When the precise identity is missing (custom endpoint)
+    only the client is disabled: less safe, but never destructive towards the wrong resource.
 
-    Il tunnel del pannello Vast salva solo l'URL locale, non l'istanza: in quel
-    caso l'istanza è quella raggiungibile all'endpoint SSH del tunnel attivo,
-    un'identità puntuale quanto l'id. Se nemmeno così si trova, è un errore:
-    la run deve dire che la GPU è ancora accesa, non tacerlo.
+    The Vast panel's tunnel saves only the local URL, not the instance: in that case the
+    instance is the one reachable at the active tunnel's SSH endpoint, an identity as precise as
+    the id. If it cannot be found even so, it is an error: the run must say the GPU is still on,
+    not keep quiet about it.
     """
     inference.save_inference_config({"enabled": False})
     if provider == "local":
@@ -98,13 +96,12 @@ def _release_inference(
             resource_id = str(found) if found is not None else None
     if not resource_id:
         raise RuntimeError(
-            f"istanza {provider} non identificata: la GPU non è stata arrestata, "
-            "fermala dal pannello Cloud"
+            f"instance {provider} not identified: the GPU was not stopped, stop it from the Cloud "
+            "panel"
         )
     if not api_key:
         raise RuntimeError(
-            "credenziale del provider non disponibile: impossibile arrestare "
-            f"la risorsa {resource_id} in sicurezza"
+            f"provider credential not available: cannot stop the resource {resource_id} safely"
         )
     if provider == "vast":
         cloud_manager.control_vast_instance(api_key, int(resource_id), "stop")
@@ -113,12 +110,11 @@ def _release_inference(
 
 
 def _run_out(row, *, include_items: bool = True, results: str | int = "all") -> dict[str, Any]:
-    """Una sessione con le sue pagine.
+    """A session with its pages.
 
-    `results` decide quanto output grezzo del modello viaggia con le pagine:
-    `"all"` (export), `"none"` (liste) o l'id di una pagina (lo Studio, che
-    ne mostra una sola). Tutto l'output di 200 pagine pesava 4,7 MB, riletto
-    ogni due secondi da una lista che non lo mostra.
+    `results` decides how much raw model output travels with the pages: `"all"` (export),
+    `"none"` (lists) or a page's id (the Studio, which shows only one). The whole output of 200
+    pages weighed 4.7 MB, read again every two seconds by a list that does not show it.
     """
     out = dict(row)
     with _LOCK:
@@ -194,10 +190,9 @@ def create_run(
     try:
         runstore.check(project_id, unique_ids, engine=engine)
         if engine == "model":
-            # L'endpoint dichiarato deve rispondere PRIMA di accodare migliaia di
-            # pagine destinate a fallire una a una. La sonda è corta e non avvia
-            # nulla: per un serverless freddo è il segnale giusto per andare a
-            # riattivarlo dalla pagina Modelli, non un falso blocco.
+            # The declared endpoint must answer BEFORE thousands of pages destined to fail one
+            # by one are queued. The probe is short and starts nothing: for a cold serverless it
+            # is the right signal to go and wake it up from the Models page, not a false block.
             client_probe = inference.get_vllm_client(timeout=5)
             probe = client_probe.test_connection(timeout=5.0)
             if not probe.get("ok") and str(client_probe.url).startswith(("http://127.0.0.1:", "http://localhost:")):
@@ -214,9 +209,9 @@ def create_run(
                     detail=msg("model_endpoint_unreachable", lang, url=cfg.get("url") or ""),
                 )
 
-        # L'OCR è un percorso locale alternativo: non deve ereditare il provider
-        # dell'endpoint modello precedentemente configurato (per esempio Vast.ai),
-        # altrimenti storico e lifecycle descrivono una risorsa cloud che non usa.
+        # OCR is an alternative local path: it must not inherit the provider of the previously
+        # configured model endpoint (for example Vast.ai), otherwise history and lifecycle
+        # describe a cloud resource it does not use.
         provider = _provider(cfg) if engine == "model" else "local"
         run_id = runstore.create(
             project_id,
@@ -241,7 +236,7 @@ def create_run(
     except runstore.ModelBusy as exc:
         raise HTTPException(
             status_code=409,
-            detail=f"il modello sta già elaborando la sessione #{exc.run_id}",
+            detail=f"the model is already processing session #{exc.run_id}",
         ) from exc
     except runstore.PagesBusy as exc:
         raise HTTPException(
@@ -352,7 +347,7 @@ def _refresh_counts(run_id: int) -> None:
 
 
 def _recognize_page(run, item, opts, client, engine, cancel: threading.Event):
-    """Riconosce una pagina: blocchi emessi, riepilogo, eventuale errore."""
+    """Recognise a page: blocks emitted, summary, error if any."""
     blocks: list[dict[str, Any]] = []
     summary: dict[str, Any] | None = None
     failure: str | None = None
@@ -383,23 +378,23 @@ def _recognize_page(run, item, opts, client, engine, cancel: threading.Event):
             elif event["type"] == "page_done":
                 summary = event["summary"]
             elif event["type"] == "error":
-                failure = str(event.get("message") or "riconoscimento non riuscito")
+                failure = str(event.get("message") or "recognition failed")
     except Exception as exc:  # noqa: BLE001
         failure = str(exc)
     return blocks, summary, failure
 
 
-# Quanto aspettare che il server locale riavviato risponda: con i pesi già in
-# cache MLX ci mette 20–60 s; il margine copre un Mac lento o sotto pressione.
+# How long to wait for the restarted local server to answer: with the weights already cached MLX
+# takes 20–60 s; the margin covers a slow Mac or one under pressure.
 RECOVERY_READY_TIMEOUT_S = 240
 
 
 def _recover_local_server(run, cancel: threading.Event) -> bool:
-    """Riavvia il server locale del modello se è morto; vero se ora risponde.
+    """Restart the model's local server when it died; true when it now answers.
 
-    Vale solo per i modelli serviti su questa macchina: un endpoint remoto
-    non si riavvia da qui. Se il server è ancora vivo l'errore era un altro, e
-    riprovare non servirebbe.
+    It holds only for the models served on this machine: a remote endpoint cannot be restarted
+    from here. If the server is still alive the error was another one, and retrying would not
+    help.
     """
     if run["engine"] != "model" or str(run["provider"] or "") != "local" or not run["adapter_id"]:
         return False
@@ -407,7 +402,7 @@ def _recover_local_server(run, cancel: threading.Event) -> bool:
 
     from . import serve_manager
 
-    # Il server esce poco dopo il guasto: si lascia il tempo di accorgersene.
+    # The server exits shortly after the fault: leave time to notice.
     deadline = time.monotonic() + 5
     while serve_manager.get_status().running and time.monotonic() < deadline:
         time.sleep(0.5)
@@ -457,7 +452,7 @@ def _worker(run_id: int, cancel: threading.Event) -> None:
 
                 profile = profilestore.get(profile_id)
                 if profile is None:
-                    raise RuntimeError("il modello salvato di questa sessione è stato eliminato")
+                    raise RuntimeError("the saved model of this session was deleted")
                 try:
                     key = model_keys.key_for(profile, run["owner_id"])
                 except model_keys.MissingKey as exc:
@@ -466,7 +461,7 @@ def _worker(run_id: int, cancel: threading.Event) -> None:
                 client = inference.client_for_profile(profile, api_key=key)
         engine = ocrmod.OcrEngine() if run["engine"] == "ocr" else None
         if engine is not None and not engine.available:
-            raise RuntimeError("nessun motore OCR locale disponibile")
+            raise RuntimeError("no local OCR engine available")
 
         # A model that parses whole documents gets the pages together, so it can
         # use cross-page context; every other model goes page by page.
@@ -485,10 +480,9 @@ def _worker(run_id: int, cancel: threading.Event) -> None:
                 continue
             _mark_item(item["id"], "running", started_at=_now(), error=None)
             blocks, summary, failure = _recognize_page(run, item, opts, client, engine, cancel)
-            # Un server locale morto a metà (su un Mac piccolo il GPU può andare
-            # in timeout e il server esce) non deve far fallire la pagina: lo si
-            # riavvia e la si riprova una volta. Solo se il tentativo fallito non
-            # ha scritto niente, così non si duplicano blocchi.
+            # A local server that died halfway (on a small Mac the GPU can time out and the
+            # server exits) must not make the page fail: it is restarted and the page is retried
+            # once. Only if the failed attempt wrote nothing, so no blocks are duplicated.
             if failure and not blocks and not cancel.is_set() and _recover_local_server(run, cancel):
                 _mark_item(item["id"], "running", error=None)
                 blocks, summary, failure = _recognize_page(run, item, opts, client, engine, cancel)
@@ -517,12 +511,12 @@ def _worker(run_id: int, cancel: threading.Event) -> None:
                     credential_ref=target.get("credential_ref"),
                 )
             except Exception as exc:  # noqa: BLE001
-                # Il riconoscimento e i suoi risultati sono già conclusi:
-                # un problema nel rilascio della GPU non deve trasformarli in
-                # una run fallita. Resta però uno stato visibile da risolvere.
+                # Recognition and its results are already concluded: a problem in releasing the
+                # GPU must not turn them into a failed run. It does remain a visible state to
+                # resolve.
                 runstore.set_error(
                     run_id,
-                    f"risultati salvati, ma il modello non è stato arrestato: {exc}",
+                    f"results saved, but the model was not stopped: {exc}",
                 )
     except Exception as exc:  # noqa: BLE001
         runstore.fail(run_id, run["job_id"] if run else None, error=str(exc), ended=_now())
@@ -537,7 +531,7 @@ def _finish_item(run_id: int, item, blocks, summary, failure, cancel: threading.
     if cancel.is_set() and summary is None:
         _mark_item(item["id"], "cancelled", ended_at=_now())
     elif failure or summary is None:
-        _mark_item(item["id"], "failed", error=failure or "nessun risultato", ended_at=_now())
+        _mark_item(item["id"], "failed", error=failure or "no result", ended_at=_now())
     else:
         raw = {"summary": summary, "blocks": blocks}
         _mark_item(
@@ -582,7 +576,7 @@ def _recognize_as_document(run_id: int, run, items, opts, client, cancel: thread
         row = pagestore.get(int(item["page_id"]))
         image = pagesvc.load_source_image(row) if row is not None else None
         if image is None:
-            raise RuntimeError(f"pagina {item['page_id']}: immagine non disponibile")
+            raise RuntimeError(f"page {item['page_id']}: image not available")
         return image
 
     def recognize_alone(item, page_client) -> None:
@@ -887,15 +881,15 @@ def retry_failed_run(
 
 
 def reconcile_runs() -> None:
-    """Un riavvio non perde i risultati finiti: marca solo la coda interrotta."""
-    # Il lifespan puo essere riaperto dallo stesso processo (test client,
-    # reload controllati). In quel caso i thread ancora vivi non sono run
-    # interrotte e non vanno riconciliate come fallite.
+    """A restart does not lose the finished results: it marks only the interrupted queue."""
+    # The lifespan can be reopened by the same process (test client, controlled reloads). In
+    # that case the threads still alive are not interrupted runs and must not be reconciled as
+    # failed.
     with _LOCK:
         active_ids = set(_ACTIVE)
     runstore.reconcile(
         active_ids,
-        message="backend riavviato durante il riconoscimento; riprova le sole pagine non completate",
+        message="backend restarted during the recognition; retry only the pages not completed",
         ended=_now(),
     )
 

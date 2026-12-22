@@ -29,7 +29,7 @@ import { useI18n } from './i18n'
 type ChunkLoadBoundaryProps = { children: ReactElement }
 type ChunkLoadBoundaryState = { error: Error | null }
 
-/** Recupera una pagina già aperta quando una build ha sostituito i chunk hashati. */
+/** Recover an already open page when a build has replaced the hashed chunks. */
 class ChunkLoadBoundary extends Component<ChunkLoadBoundaryProps, ChunkLoadBoundaryState> {
   state: ChunkLoadBoundaryState = { error: null }
 
@@ -48,7 +48,7 @@ class ChunkLoadBoundary extends Component<ChunkLoadBoundaryProps, ChunkLoadBound
       window.sessionStorage.setItem(key, '1')
       window.location.reload()
     } catch {
-      // Se storage/reload non sono disponibili, resta visibile l'errore React.
+      // When storage/reload are not available, the React error stays visible.
     }
   }
 
@@ -64,7 +64,7 @@ class ChunkLoadBoundary extends Component<ChunkLoadBoundaryProps, ChunkLoadBound
   }
 }
 
-/** Una rotta inesistente è uno stato, non uno schermo bianco. */
+/** A route that does not exist is a state, not a blank screen. */
 function NotFoundPage() {
   const { t } = useI18n()
   return (
@@ -89,18 +89,17 @@ function NotFoundPage() {
   )
 }
 
-/** Tiene allineati lingua, titolo della finestra e attributo `lang`. */
+/** Keeps language, window title and the `lang` attribute aligned. */
 function LocaleEffects() {
   const { locale, t } = useI18n()
   useEffect(() => {
-    // Questo effetto vive dentro lo stesso Suspense delle route lazy: viene
-    // eseguito solo dopo che il nuovo chunk è stato caricato correttamente.
-    // Cancellare il marker prima di quel momento permetterebbe reload infiniti
-    // se il server continuasse a servire un manifest incoerente.
+    // This effect lives inside the same Suspense as the lazy routes: it runs only after the new
+    // chunk has loaded correctly. Clearing the marker before that moment would allow infinite
+    // reloads if the server kept serving an inconsistent manifest.
     try {
       window.sessionStorage.removeItem(`tabularium.chunk-reload:${window.location.pathname}`)
     } catch {
-      // Storage non disponibile: non impedisce l'avvio dell'app.
+      // Storage not available: it does not prevent the app from starting.
     }
     document.documentElement.lang = locale
     document.title = t('app.title')
@@ -109,8 +108,8 @@ function LocaleEffects() {
 }
 
 /**
- * Le pagine di amministrazione non si aprono nemmeno per chi non è admin:
- * digitare l'URL a mano non basta, il backend rifiuterebbe comunque.
+ * The administration pages do not even open for those who are not admins: typing the URL by hand
+ * is not enough, the backend would refuse anyway.
  */
 function AdminRoute({ children }: { children: ReactElement }) {
   const { user } = useAuth()

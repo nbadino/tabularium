@@ -7,7 +7,7 @@ import { Modal } from './ui'
 
 afterEach(cleanup)
 
-it('la compilazione mantiene il focus e Escape usa lo stato corrente', () => {
+it('filling in keeps the focus and Escape uses the current state', () => {
   function Form() {
     const [open, setOpen] = useState(false)
     const [name, setName] = useState('')
@@ -34,7 +34,7 @@ it('la compilazione mantiene il focus e Escape usa lo stato corrente', () => {
   expect(opener).toHaveFocus()
 })
 
-it('un Escape già consumato dall’editor annidato non chiude la modale', () => {
+it('an Escape already consumed by the nested editor does not close the modal', () => {
   render(
     <Modal title="Tabella" onClose={() => {}}>
       <input data-autofocus aria-label="Cella" onKeyDown={(event) => event.preventDefault()} />
@@ -44,7 +44,7 @@ it('un Escape già consumato dall’editor annidato non chiude la modale', () =>
   expect(screen.getByRole('dialog', { name: 'Tabella' })).toBeInTheDocument()
 })
 
-it('un editor esplicito ignora Esc e il clic sul backdrop', () => {
+it('an explicit editor ignores Esc and the click on the backdrop', () => {
   const onClose = vi.fn()
   render(
     <Modal title="Tabella" onClose={onClose} closeOnBackdrop={false} closeOnEscape={false}>

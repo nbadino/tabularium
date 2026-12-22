@@ -1,11 +1,10 @@
 /**
- * Il nome di un modello come lo conosce l'utente.
+ * A model's name as the user knows it.
  *
- * Il backend registra il nome *servito* (`mlx-community/Qwen3-VL-8B-Instruct-4bit`,
- * `MonkeyOCRv2`): è quello che l'endpoint vuole sentirsi chiedere, non quello
- * che la libreria mostra. Indicatore globale e liste delle elaborazioni lo
- * stampavano così com'era, e lo stesso modello aveva due nomi a due schermate
- * di distanza. Qui l'adapter torna al suo nome di catalogo.
+ * The backend records the *served* name (`mlx-community/Qwen3-VL-8B-Instruct-4bit`,
+ * `MonkeyOCRv2`): it is what the endpoint wants to be asked for, not what the library shows. The
+ * global indicator and the lists of jobs printed it as it was, and the same model had two names
+ * two screens apart. Here the adapter goes back to its catalog name.
  */
 import { useEffect, useState } from 'react'
 import { t } from '../../i18n'
@@ -43,7 +42,7 @@ export function useReadsDocuments(): (adapterId: string | null | undefined) => b
   return (adapterId) => !!items.find((m) => m.adapter_id === adapterId)?.document_parsing
 }
 
-/** Titolo di un'elaborazione: il motore OCR si chiama tale, un modello per nome. */
+/** Title of a job: the OCR engine is called that, a model by its name. */
 export function runTitle(run: Pick<RecognitionRun, 'engine' | 'adapter_id' | 'model_name'>, nameOf: ModelNameOf): string {
   if (run.engine === 'ocr') {
     return run.model_name ? `${t('recognition.localOcr')} · ${run.model_name}` : t('recognition.localOcr')

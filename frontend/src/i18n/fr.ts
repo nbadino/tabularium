@@ -1,7 +1,7 @@
 /**
- * Dictionnaire français — réplique exacte de l’arbre de `it.ts` (typage `Dict`).
- * Les clés feuilles peuvent être des chaînes ou des paires {one, other} (pluriels).
- * Les placeholders `{var}` sont interpolés par `t()`/`tn()`.
+ * French dictionary — an exact replica of the tree in `it.ts` (typed as `Dict`). The leaf keys
+ * can be strings or {one, other} pairs (plurals). The `{var}` placeholders are interpolated by
+ * `t()`/`tn()`.
  */
 
 import type { Dict } from './it'
@@ -1919,7 +1919,7 @@ export const fr: Dict = {
     cellAria: 'Cellule ligne {r}, colonne {c}',
     phantomNote:
       'Colonnes fantômes : présentes dans la structure mais sans en-tête dans l’original.',
-    // DEPRECATE: usate solo da TableGridOverlay (confini sul ritaglio), non montato.
+    // DEPRECATED: used only by TableGridOverlay (boundaries on the crop), not mounted.
     vlineAria: 'Filet vertical {n}',
     hlineAria: 'Filet horizontal {n}',
     otslNote: 'OTSL généré — le format utilisé pour le fine-tuning',
@@ -1957,8 +1957,8 @@ export const fr: Dict = {
     detectOcrSummary: 'OCR {engine} : {filled} cellules remplies, {blank} vides, confiance moyenne {score} %',
     detectWeak:
       '{n} limites peu attestées : vérifiez-les sur le rognage avant de transcrire.',
-    // DEPRECATE: chiavi del solo TableGridOverlay, la superficie di editing dei
-    // confini geometria-dipendente che non è montata da nessuna parte.
+    // DEPRECATED: keys of TableGridOverlay alone, the geometry-dependent boundary editing surface
+    // that is not mounted anywhere.
     overlayTitle: 'Rognage et grille proposée',
     overlayIdle: 'Faites glisser une limite pour la déplacer. Sélectionnez-la pour lire son appui ou la rejeter.',
     overlayArmV: 'Cliquez sur le rognage a l endroit de la nouvelle limite de colonne.',

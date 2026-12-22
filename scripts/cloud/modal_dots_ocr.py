@@ -1,27 +1,25 @@
-"""Modal: deployment serverless del VLM dots.mocr (dots-studio) via vLLM.
+"""Modal: serverless deployment of the VLM dots.mocr (dots-studio) through vLLM.
 
-Stessa architettura di ``modal_vllm.py`` (MonkeyOCRv2): vedi quel file per il
-razionale di `subprocess.Popen` dentro `@modal.web_server`.
+Same architecture as ``modal_vllm.py`` (MonkeyOCRv2): see that file for the rationale of
+`subprocess.Popen` inside `@modal.web_server`.
 
-Requisiti verificati su Hugging Face dots-studio/dots.mocr e sul README
-ufficiale del repo (originariamente rednote-hilab/dots.ocr, agosto 2026):
-  - repo HF: ``dots-studio/dots.mocr`` (rebrand dell'org rednote-hilab, stesso
-    checkpoint). Pesi reali ~6.1 GB (due shard safetensors), non i 3.4 GB
-    dichiarati in una stima precedente (quella era il solo componente LLM).
-  - architettura nativa in **vLLM >= 0.11.0** (merge ufficiale, PR #24645):
-    non serve più il pin storico `vllm==0.9.1` delle versioni pre-integrazione.
-  - comando: `vllm serve <repo> --trust-remote-code
-    --chat-template-content-format string` — quest'ultimo flag è
-    **obbligatorio** secondo il README (formato di serializzazione del
-    contenuto per il chat template, non interferisce con l'invio di immagini
-    in stile OpenAI).
-  - GPU: nessuna raccomandazione ufficiale di VRAM. Default qui: L4 (24 GB),
-    comodo per un checkpoint da 6+ GB.
+Requirements verified on Hugging Face dots-studio/dots.mocr and on the repo's official README
+(originally rednote-hilab/dots.ocr, August 2026):
+  - HF repo: ``dots-studio/dots.mocr`` (rebrand of the rednote-hilab org, same checkpoint). Real
+    weights ~6.1 GB (two safetensors shards), not the 3.4 GB declared in an earlier estimate
+    (that was the LLM component alone).
+  - native architecture in **vLLM >= 0.11.0** (official merge, PR #24645): the historical pin
+    `vllm==0.9.1` of the pre-integration versions is no longer needed.
+  - command: `vllm serve <repo> --trust-remote-code --chat-template-content-format string` — the
+    latter flag is **mandatory** according to the README (serialisation format of the content
+    for the chat template, it does not interfere with sending images in OpenAI style).
+  - GPU: no official VRAM recommendation. Default here: L4 (24 GB), comfortable for a checkpoint
+    of 6+ GB.
 
-Uso:
+Usage:
   modal deploy scripts/cloud/modal_dots_ocr.py
 
-L'URL dell'endpoint è stampato da `modal deploy` e ha forma:
+The endpoint's URL is printed by `modal deploy` and has the form:
   https://<WORKSPACE>--tabularium-dots-ocr-serve.modal.run
 """
 
@@ -92,7 +90,7 @@ app = modal.App(APP_NAME)
 @modal.concurrent(max_inputs=MAX_INPUTS)
 @modal.web_server(PORT, startup_timeout=1800)
 def serve():
-    """Avvia `vllm serve` con i flag verificati sul README di dots.mocr."""
+    """Start `vllm serve` with the flags verified on the dots.mocr README."""
     argv = [
         "vllm", "serve", MODEL_ID,
         "--host", "0.0.0.0",
@@ -105,17 +103,17 @@ def serve():
     if api_key:
         argv.extend(["--api-key", api_key])
 
-    print(">> Avvio:", " ".join(argv))
+    print(">> Starting:", " ".join(argv))
     argv = apply_serving_overrides(argv)
     proc = subprocess.Popen(argv)
 
     deadline = time.monotonic() + 10 * 60
     while time.monotonic() < deadline:
         if proc.poll() is not None:
-            raise RuntimeError(f"vllm serve uscito con codice {proc.returncode} durante l'avvio")
+            raise RuntimeError(f"vllm serve exited with code {proc.returncode} during startup")
         try:
             urllib.request.urlopen(f"http://127.0.0.1:{PORT}/health", timeout=2)
-            print(">> vLLM pronto su /health")
+            print(">> vLLM ready on /health")
             break
         except Exception:  # noqa: BLE001
             time.sleep(2)

@@ -1,4 +1,4 @@
-"""Test delle classi di progetto: origine, classi note per modello, validazione."""
+"""Tests of the project classes: origin, classes known per model, validation."""
 from __future__ import annotations
 
 from pathlib import Path
@@ -29,15 +29,15 @@ def test_labels_have_origin_and_known_models(tmp_path: Path):
         body = client.get(f"/api/projects/{pid}/labels").json()
         by_name = {l["name"]: l for l in body["labels"]}
 
-        # `Title` è pubblica: il modello base la conosce, quindi ha modelli noti.
+        # `Title` is public: the base model knows it, so it has known models.
         assert by_name["Title"]["origin"] == "public"
         assert by_name["Title"]["known_models"]
         # `Issue-date` is custom: no general model emits it; the Lloyd's reader, built
         # for this genre, does.
         assert by_name["Issue-date"]["origin"] == "custom"
         assert by_name["Issue-date"]["known_models"] == ["indra-lloyds"]
-        # Il numero del fascicolo è custom ma alcuni modelli lo emettono
-        # nativamente (page_number / number → Issue-number).
+        # The issue's number is custom but some models emit it natively (page_number / number →
+        # Issue-number).
         assert by_name["Issue-number"]["origin"] == "custom"
         assert by_name["Issue-number"]["known_models"]
 
@@ -57,11 +57,11 @@ def test_project_labels_add_and_remove(tmp_path: Path):
         assert "Vessel-name" in names
         assert names["Vessel-name"]["origin"] == "custom"
 
-        # La classe resta nel progetto: una GET successiva la ritrova.
+        # The class stays in the project: a later GET finds it again.
         again = client.get(f"/api/projects/{pid}/labels").json()
         assert "Vessel-name" in {l["name"] for l in again["labels"]}
 
-        # Rimuovere le custom non tocca i default.
+        # Removing the custom ones does not touch the defaults.
         cleared = client.put(f"/api/projects/{pid}/labels", json={"labels": []}).json()
         cleared_names = {l["name"] for l in cleared["labels"]}
         assert "Vessel-name" not in cleared_names
@@ -84,13 +84,13 @@ def test_project_labels_validation(tmp_path: Path):
             "prompt": "text",
         }
 
-        # Nome che collide con una classe di default: additivo → rifiutato.
+        # Name that collides with a default class: additive → refused.
         assert put({**base, "name": "Title"}).status_code == 400
-        # Colore non valido.
+        # Invalid colour.
         assert put({**base, "color": "rosso"}).status_code == 400
-        # Tipo sconosciuto.
+        # Unknown type.
         assert put({**base, "prompt_kind": "magic"}).status_code == 400
-        # Tipo testo senza prompt.
+        # Text type without a prompt.
         assert put({**base, "prompt": ""}).status_code == 400
 
         # Messaggio localizzato: l'inglese arriva tradotto.
@@ -114,13 +114,13 @@ def test_create_single_custom_label(tmp_path: Path):
         names = {l["name"]: l for l in out.json()["labels"]}
         assert names["Vessel-name"]["aliases"] == ["ship_name"]
 
-        # Una seconda classe non riscrive la prima (POST ≠ replace).
+        # A second class does not rewrite the first (POST ≠ replace).
         other = {**label, "name": "Port-of-call", "short": "PRT", "aliases": []}
         assert client.post(f"/api/projects/{pid}/labels", json=other).status_code == 200
         after = {l["name"] for l in client.get(f"/api/projects/{pid}/labels").json()["labels"]}
         assert {"Vessel-name", "Port-of-call"} <= after
 
-        # Duplicato → 409, non silenzioso.
+        # Duplicate → 409, not silent.
         dup = client.post(
             f"/api/projects/{pid}/labels",
             json=label,
@@ -129,7 +129,7 @@ def test_create_single_custom_label(tmp_path: Path):
         assert dup.status_code == 409
         assert "duplicate" in dup.json()["detail"].lower()
 
-        # Nome di default → 400 (i default non si ridefiniscono).
+        # Default name → 400 (the defaults are not redefined).
         assert client.post(
             f"/api/projects/{pid}/labels", json={**label, "name": "Title"}
         ).status_code == 400
@@ -150,7 +150,7 @@ def test_project_labels_aliases_roundtrip_and_validation(tmp_path: Path):
         entry = next(l for l in out["labels"] if l["name"] == "Vessel-name")
         assert entry["aliases"] == ["ship_name", "vessel"]
 
-        # Un sinonimo con caratteri non ammessi è rifiutato, con messaggio tradotto.
+        # A synonym with characters that are not allowed is refused, with a translated message.
         bad = {**payload, "aliases": ["bad/alias"]}
         res = client.put(
             f"/api/projects/{pid}/labels",
@@ -166,7 +166,7 @@ def test_default_labels_expose_native_aliases(tmp_path: Path):
         pid = _project(tmp_path / "default-aliases")
         body = client.get(f"/api/projects/{pid}/labels").json()
         by_name = {l["name"]: l for l in body["labels"]}
-        # La data del fascicolo accetta il sinonimo nativo `document_date`.
+        # The issue's date accepts the native synonym `document_date`.
         assert "document_date" in by_name["Issue-date"]["aliases"]
         assert "grid" in by_name["Table"]["aliases"]
 
@@ -191,12 +191,12 @@ def test_project_label_info_reads_settings(tmp_path: Path):
     info = dataset_builder._project_label_info(pid)
     assert "Vessel-name" in info
     assert info["Vessel-name"].prompt_kind == "text"
-    # I default restano presenti insieme alle custom.
+    # The defaults stay present together with the custom ones.
     assert "Title" in info
 
 
 def test_known_models_are_model_relative():
-    # `Title` è nota a molti; una classe custom non è nota a nessuno.
+    # `Title` is known to many; a custom class is known to none.
     assert labeling.label_origin("Title") == "public"
     assert labeling.label_origin("Vessel-name") == "custom"
 

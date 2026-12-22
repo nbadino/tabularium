@@ -1,13 +1,12 @@
-"""Tassonomia etichette (schema Historic Shipping Index).
+"""Label taxonomy (Historic Shipping Index schema).
 
-Le classi sono quelle **pubbliche** del parsing (§2.7 di AGENTS.md) più le
-classi custom del corpus (numero/data del fascicolo, testate di colonna, …).
-Lo schema di default è il punto di partenza; ogni progetto lo estende con le
-proprie classi, salvate in `projects.settings_json["labels"]` (modello
-additivo: i default restano sempre disponibili, le custom si aggiungono e si
-rimuovono).
+The classes are the **public** ones of parsing (docs/spec/60-taxonomy.md) plus the corpus's
+custom classes (issue number/date, column headings, …). The default schema is the starting
+point; every project extends it with its own classes, saved in
+`projects.settings_json["labels"]` (additive model: the defaults always stay available, custom
+ones are added and removed).
 
-I prompt fanno riferimento a ALL_PROMPT ufficiale (core_runner.py).
+The prompts refer to the official ALL_PROMPT (core_runner.py).
 """
 from __future__ import annotations
 
@@ -21,8 +20,8 @@ _PROMPT_FORMULA = (
     "Please write out the expression of the formula in the image using LaTeX format."
 )
 
-# Classi pubbliche del parsing (§2.7): il modello base le conosce già, quindi
-# usarle è transfer gratuito. L'origine `public` di una classe è questo insieme.
+# Public parsing classes: the base model already knows them, so using them is free transfer. A
+# class's `public` origin is this set.
 PUBLIC_LABELS = frozenset({
     "Caption",
     "Footnote",
@@ -37,31 +36,29 @@ PUBLIC_LABELS = frozenset({
     "Picture",
 })
 
-# Colori: inchiostri d'epoca (terre, verdi, bruni) scuri abbastanza da staccare
-# sulla carta ingiallita delle scansioni (≥ 4,3:1, misurati su #e9dcb0) e
-# lontani dal rosso, che sul canvas resta solo alla selezione. I gialli, il
-# bianco e il rosa di prima scendevano a 1,1–2,0:1 e il rosa del Table
-# sembrava una selezione.
+# Colours: period inks (earths, greens, browns) dark enough to stand out on the yellowed paper
+# of the scans (≥ 4.3:1, measured on #e9dcb0) and far from red, which on the canvas is left to
+# the selection. The earlier yellows, white and pink dropped to 1.1–2.0:1 and the Table's pink
+# looked like a selection.
 DEFAULT_LABELS: list[LabelDef] = [
-    # `Title` e `Page-header` sono classi PUBBLICHE del parsing (§2.7): il modello
-    # base le conosce già, usarle è transfer gratuito rispetto a inventare classi
-    # custom per la stessa cosa fisica.
+    # `Title` and `Page-header` are PUBLIC parsing classes: the base model already knows them,
+    # and using them is free transfer compared with inventing custom classes for the same
+    # physical thing.
     LabelDef(name="Title", color="#5c4033", short="TTL", prompt_kind="text", prompt=_PROMPT_TEXT, aliases=["title"]),
     LabelDef(name="Page-header", color="#45594f", short="PGH", prompt_kind="text", prompt=_PROMPT_TEXT, aliases=["header"]),
-    # Il numero e la data del fascicolo sono due cose distinte, in due posizioni
-    # distinte, e la data è il campo più importante dell'intero corpus (ogni
-    # movimento nave è relativo ad essa). Tenerle separate evita di mantenere
-    # una regex per ciascun formato di testata: il corpus ne ha almeno tre fra
-    # il 1940 e il 1973. Non si chiama `Date` perché le date dentro le celle
-    # sono centinaia per pagina e nessuna classe di layout può etichettarle.
+    # The issue's number and date are two distinct things, in two distinct positions, and the
+    # date is the most important field of the whole corpus (every ship movement is relative to
+    # it). Keeping them apart avoids maintaining a regex for each masthead format: the corpus
+    # has at least three between 1940 and 1973. It is not called `Date` because the dates inside
+    # the cells are hundreds per page and no layout class can label them.
     LabelDef(name="Issue-number", color="#24493d", short="NUM", prompt_kind="text", prompt=_PROMPT_TEXT, aliases=["number", "issue number"]),
     LabelDef(name="Issue-date", color="#6b4f1d", short="DAT", prompt_kind="text", prompt=_PROMPT_TEXT, aliases=["date", "issue date", "document date", "document_date"]),
     LabelDef(name="Headline", color="#704214", short="HL", prompt_kind="text", prompt=_PROMPT_TEXT, aliases=["headline"]),
     LabelDef(name="Byline", color="#5a5046", short="BYL", prompt_kind="text", prompt=_PROMPT_TEXT, aliases=["byline"]),
     LabelDef(name="Column", color="#4a5560", short="COL", prompt_kind="structure", prompt="", aliases=["column"]),
     LabelDef(name="Text", color="#4b5d16", short="TXT", prompt_kind="text", prompt=_PROMPT_TEXT, aliases=["text", "paragraph"]),
-    # Le pagine del Voyage Supplement non sono tabelle ma sequenze di schede-nave
-    # dentro colonne parallele: servono le classi di lista, non OTSL.
+    # The Voyage Supplement pages are not tables but sequences of ship entries inside parallel
+    # columns: they need the list classes, not OTSL.
     LabelDef(name="Section-header", color="#7a5a12", short="SEC", prompt_kind="text", prompt=_PROMPT_TEXT, aliases=["section header", "paragraph title"]),
     LabelDef(name="List-item", color="#556b2f", short="LI", prompt_kind="text", prompt=_PROMPT_TEXT, aliases=["list", "list item"]),
     LabelDef(name="Advertisement", color="#6a4a5a", short="ADV", prompt_kind="text", prompt=_PROMPT_TEXT, aliases=["advertisement", "ad"]),
@@ -72,7 +69,7 @@ DEFAULT_LABELS: list[LabelDef] = [
 ]
 
 PROMPT_KINDS = ("text", "table", "formula", "picture", "structure")
-# Tipi che non hanno senso senza un prompt di riconoscimento.
+# Types that make no sense without a recognition prompt.
 _KINDS_REQUIRING_PROMPT = ("text", "table", "formula")
 
 _NAME_RE = re.compile(r"^[A-Za-z][A-Za-z0-9 ._-]{0,39}$")
@@ -84,7 +81,7 @@ _DEFAULT_NAMES = frozenset(label.name for label in DEFAULT_LABELS)
 
 
 def _clean_aliases(values: object) -> list[str]:
-    """Normalizza una lista di sinonimi: stringhe non vuote, deduplicate."""
+    """Normalise a list of synonyms: non-empty strings, deduplicated."""
     if not isinstance(values, (list, tuple)):
         return []
     seen: set[str] = set()
@@ -101,7 +98,7 @@ def _clean_aliases(values: object) -> list[str]:
 
 
 class LabelValidationError(ValueError):
-    """Errore di validazione con codice i18n + segnaposto (v. `services.i18n`)."""
+    """Validation error with i18n code + placeholders (see `services.i18n`)."""
 
     def __init__(self, code: str, **params: object) -> None:
         super().__init__(code)
@@ -110,7 +107,7 @@ class LabelValidationError(ValueError):
 
 
 def label_origin(name: str) -> str:
-    """`public` se il modello base conosce la classe, altrimenti `custom`."""
+    """`public` when the base model knows the class, otherwise `custom`."""
     return "public" if name in PUBLIC_LABELS else "custom"
 
 
@@ -128,11 +125,10 @@ def default_schema() -> LabelSchemaOut:
 
 
 def project_schema(settings: dict | None) -> LabelSchemaOut:
-    """Classi del progetto: i default, più le custom salvate in settings.
+    """The project's classes: the defaults, plus the custom ones saved in settings.
 
-    Modello additivo: i default non si rimuovono; una custom non può riusare un
-    nome di default (la validazione lo impedisce in scrittura, qui la si salta
-    per sicurezza).
+    Additive model: the defaults are not removed; a custom class cannot reuse a default's name
+    (validation prevents it on write, here it is skipped for safety).
     """
     labels = [_with_origin(label) for label in DEFAULT_LABELS]
     seen = {label.name for label in labels}
@@ -160,11 +156,10 @@ def project_schema(settings: dict | None) -> LabelSchemaOut:
 
 
 def validate_labels(items: list) -> list[dict]:
-    """Valida le classi custom di un progetto e le normalizza in dict.
+    """Validate a project's custom classes and normalise them into dicts.
 
-    Solleva `LabelValidationError` (codice i18n) sul primo problema: per il
-    fine-tuning una tassonomia incoerente è un danno silenzioso, quindi i
-    controlli sono rigidi e nominano la causa.
+    Raises `LabelValidationError` (i18n code) at the first problem: for fine-tuning an
+    inconsistent taxonomy is silent damage, so the checks are strict and name the cause.
     """
     # Compared as the bridge compares them: "text" or "Text_" is the default "Text".
     from .model_labels import normalize_label  # noqa: PLC0415 - model_labels imports this module

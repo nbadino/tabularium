@@ -1,11 +1,10 @@
-"""Utilità immagini: dimensione, anteprime, metadati EXIF.
+"""Image utilities: size, previews, EXIF metadata.
 
-Nessuna dipendenza pesante: solo Pillow. Le operazioni geometriche (deskew,
-prospettiva) usano OpenCV quando c'è, e la sua presenza si verifica
-**importandolo**, non solo cercando il modulo: il motore OCR installa
-`opencv-python`, che su un Linux senza `libGL` esiste come file ma fallisce
-all'import. Con `find_spec` l'app avrebbe detto «deskew disponibile» e poi
-sarebbe caduta al primo click.
+No heavy dependency: only Pillow. The geometric operations (deskew, perspective) use OpenCV when
+it is there, and its presence is checked by **importing it**, not only by looking for the
+module: the OCR engine installs `opencv-python`, which on a Linux without `libGL` exists as a
+file but fails at import. With `find_spec` the app would have said "deskew available" and then
+crashed at the first click.
 """
 from __future__ import annotations
 
@@ -19,19 +18,19 @@ _cv2_ready: bool | None = None
 
 
 def cv2_available() -> bool:
-    """Vero solo se OpenCV si importa davvero (esito memorizzato)."""
+    """True only when OpenCV really imports (result memoised)."""
     global _cv2_ready
     if _cv2_ready is None:
         try:
             import cv2  # noqa: F401
 
             _cv2_ready = True
-        except Exception:  # noqa: BLE001 - anche ImportError di una lib di sistema
+        except Exception:  # noqa: BLE001 - also the ImportError of a system library
             _cv2_ready = False
     return _cv2_ready
 
 
-# Tag EXIF rilevanti (dati decimali)
+# Relevant EXIF tags (decimal data)
 _EXIF_DATETIME_ORIGINAL = 0x9003
 _EXIF_DATETIME = 0x0132
 
@@ -43,7 +42,7 @@ def image_size(path: str | Path) -> tuple[int, int]:
 
 
 def make_thumbnail(src: str | Path, dst: str | Path, max_side: int = 512) -> None:
-    """Genera una JPEG di anteprima (lato max `max_side`) preservando l'orientamento."""
+    """Generate a preview JPEG (longest side `max_side`), preserving the orientation."""
     dst = Path(dst)
     dst.parent.mkdir(parents=True, exist_ok=True)
     with Image.open(src) as im:
@@ -53,7 +52,7 @@ def make_thumbnail(src: str | Path, dst: str | Path, max_side: int = 512) -> Non
 
 
 def exif_datetime(path: str | Path) -> str | None:
-    """Tentativo di data scatto/scansione dall'EXIF (stringa YYYY-MM-DD), se presente."""
+    """Attempt at a shooting/scanning date from EXIF (YYYY-MM-DD string), when present."""
     try:
         with Image.open(path) as im:
             exif = im.getexif()
@@ -71,14 +70,14 @@ def exif_datetime(path: str | Path) -> str | None:
     return None
 
 
-# --- deskew (richiede OpenCV, già presente con rapidocr) ---------------------
+# --- deskew (needs OpenCV, already there with rapidocr) ------------------------
 
 
 def _projection_skew(gray, lo: float = -5.0, hi: float = 5.0, step: float = 0.2) -> float:
-    """Angolo che massimizza la varianza del profilo di proiezione orizzontale.
+    """Angle that maximises the variance of the horizontal projection profile.
 
-    Metodo robusto (stile Tesseract) su documenti densi: le righe di testo
-    producono picchi netti quando l'immagine è allineata.
+    Robust method (Tesseract style) on dense documents: the lines of text produce sharp peaks
+    when the image is aligned.
     """
     import cv2
     import numpy as np
@@ -91,7 +90,7 @@ def _projection_skew(gray, lo: float = -5.0, hi: float = 5.0, step: float = 0.2)
             thresh, m, (w, h), flags=cv2.INTER_LINEAR,
             borderMode=cv2.BORDER_CONSTANT, borderValue=0,
         )
-        # varianza delle somme per riga (righe di testo = righe "piene")
+        # variance of the sums per row (lines of text = "full" rows)
         proj = rotated.sum(axis=1) / 255.0
         return float(proj.var())
 
@@ -102,17 +101,16 @@ def _projection_skew(gray, lo: float = -5.0, hi: float = 5.0, step: float = 0.2)
         if score > best_score:
             best_score = score
             best_angle = float(ang)
-    # Rifinitura angolare: 0,2° è sufficiente per l'inclinazione grossolana,
-    # ma lascia visibilmente storte le righe dopo il dewarp. Cerca attorno al
-    # massimo con passo 0,05°.
+    # Angular refinement: 0.2° is enough for the coarse skew, but leaves the lines visibly
+    # crooked after the dewarp. Search around the maximum with a 0.05° step.
     fine_step = min(0.05, step / 4)
     for ang in np.arange(best_angle - step, best_angle + step + fine_step / 2, fine_step):
         score = score_at(float(ang))
         if score > best_score:
             best_score = score
             best_angle = float(ang)
-    # Una pagina vuota/non testuale ha profilo piatto: non interpretare il
-    # primo angolo provato (-5°) come una rotazione reale.
+    # An empty/non-text page has a flat profile: do not read the first angle tried (-5°) as a
+    # real rotation.
     return best_angle if best_score > 0.0 else 0.0
 
 
@@ -122,16 +120,16 @@ def estimate_skew(
     hough_threshold: int = 80,
     max_angle: float = 45.0,
 ) -> float:
-    """Angolo di inclinazione del testo (gradi), robusto sui documenti densi.
+    """Skew angle of the text (degrees), robust on dense documents.
 
-    Usa la proiezione orizzontale (metodo OCR) come metodo principale.
+    Uses the horizontal projection (OCR method) as the main method.
     """
     import numpy as np
 
     img = image.convert("L")
-    # downscale per velocità e stabilità (l'angolo non cambia con la scala).
-    # Anche pagine relativamente grandi devono restare rapide: la ricerca
-    # prova molte rotazioni e il costo cresce col numero di pixel.
+    # downscale for speed and stability (the angle does not change with the scale). Relatively
+    # large pages must stay fast too: the search tries many rotations and the cost grows with
+    # the number of pixels.
     longest = max(img.size)
     if longest > 1200:
         scale = 1200 / longest
@@ -143,9 +141,9 @@ def estimate_skew(
 
 
 def deskew(image: Image.Image, min_line_len: int = 60) -> tuple[Image.Image, float]:
-    """Raddrizza la pagina: ritorna (immagine deskewata, angolo applicato gradi).
+    """Straighten the page: returns (deskewed image, applied angle in degrees).
 
-    L'angolo stimato ~0 (|<0.05°|) viene trattato come "nessuna rotazione".
+    An estimated angle ~0 (|<0.05°|) is treated as "no rotation".
     """
     import cv2
     import numpy as np
@@ -155,7 +153,7 @@ def deskew(image: Image.Image, min_line_len: int = 60) -> tuple[Image.Image, flo
         return image, 0.0
     arr = np.asarray(image.convert("RGB"))
     h, w = arr.shape[:2]
-    # convenzione OpenCV (y verso il basso): angolo positivo = senso orario visivo
+    # OpenCV convention (y downwards): positive angle = visually clockwise
     matrix = cv2.getRotationMatrix2D((w / 2.0, h / 2.0), angle, 1.0)
     rotated = cv2.warpAffine(
         arr, matrix, (w, h), flags=cv2.INTER_CUBIC,
@@ -168,11 +166,10 @@ def perspective_rectify(
     image: Image.Image,
     points: list[tuple[float, float]] | list[list[float]],
 ) -> Image.Image:
-    """Rettifica un quadrilatero sulla tela originale.
+    """Rectify a quadrilateral onto the original canvas.
 
-    ``points`` è ordinato TL, TR, BR, BL ed espresso in pixel sorgente. La
-    tela resta invariata: tutte le coordinate successive continuano quindi a
-    usare ``pages.width``/``pages.height``.
+    ``points`` is ordered TL, TR, BR, BL and expressed in source pixels. The canvas stays
+    unchanged: every later coordinate therefore keeps using ``pages.width``/``pages.height``.
     """
     import cv2
     import numpy as np
@@ -190,8 +187,8 @@ def perspective_rectify(
         or (src[:, 1] > height - 1).any()
     ):
         raise ValueError("perspective_points_outside")
-    # Un quadrilatero concavo o autointersecante produrrebbe una pagina
-    # ripiegata: OpenCV lo accetta, ma non è un risultato utile per l'OCR.
+    # A concave or self-intersecting quadrilateral would produce a folded page: OpenCV accepts
+    # it, but it is not a useful result for OCR.
     if not cv2.isContourConvex(src.reshape((-1, 1, 2))):
         raise ValueError("perspective_points_not_convex")
     if abs(float(cv2.contourArea(src.reshape((-1, 1, 2))))) < width * height * 0.05:
@@ -216,12 +213,11 @@ def mesh_rectify(
     image: Image.Image,
     grid: list[list[list[float]]] | list[list[tuple[float, float]]],
 ) -> Image.Image:
-    """Rettifica una griglia manuale normalizzata con celle quadrilatere.
+    """Rectify a normalised manual grid with quadrilateral cells.
 
-    I punti sorgente sono normalizzati 0–1; la destinazione è una griglia
-    uniforme sull'intera tela. È lo stesso principio della mesh manuale di
-    strumenti di digitalizzazione: l'utente fa seguire le righe della griglia
-    alla carta curva, poi ogni cella viene riportata a rettangolo.
+    The source points are normalised 0–1; the destination is a uniform grid over the whole
+    canvas. It is the same principle as the manual mesh of digitisation tools: the user makes
+    the grid lines follow the curved paper, then every cell is brought back to a rectangle.
     """
     import numpy as np
 
@@ -235,8 +231,8 @@ def mesh_rectify(
         raise ValueError("mesh_points_invalid")
     if (arr < 0).any() or (arr > 1).any():
         raise ValueError("mesh_points_outside")
-    # Le righe e le colonne non possono invertirsi: impedisce celle piegate o
-    # sovrapposte che Pillow trasformerebbe senza segnalare l'errore.
+    # Rows and columns cannot be inverted: it prevents folded or overlapping cells, which Pillow
+    # would transform without reporting the error.
     if (np.diff(arr[:, :, 0], axis=1) <= 0).any() or (np.diff(arr[:, :, 1], axis=0) <= 0).any():
         raise ValueError("mesh_points_crossed")
 

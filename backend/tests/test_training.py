@@ -1,4 +1,4 @@
-"""Test M5: generazione script training, parsing metriche, file split, stato."""
+"""M5 tests: training script generation, metrics parsing, split files, state."""
 from __future__ import annotations
 
 import json
@@ -24,11 +24,11 @@ def test_generate_script_lora(tmp_path: Path):
     assert "--lora_rank 8" in script
     assert "--freeze_vit True" in script
     assert "CUDA_VISIBLE_DEVICES=\"1\"" in script
-    # La cache dei pesi non è dentro la run: un checkpoint è immutabile.
+    # The weights cache is not inside the run: a checkpoint is immutable.
     assert "cache/modelscope" in script
     assert str(tmp_path / "run" / "cache") not in script
     assert "NPROC_PER_NODE=2" in script
-    # DeepSpeed + worker del DataLoader = pickle dell'hook del motore.
+    # DeepSpeed + DataLoader workers = pickle of the engine's hook.
     assert "--dataloader_num_workers 0" in script
 
 
@@ -60,7 +60,7 @@ def test_generate_script_qwen_uses_qwen_template(tmp_path: Path):
     assert "--tuner_type lora" in script
     assert "--model_type monkeyocrv2" not in script
     assert "--lora_rank 8" in script
-    # La Best Practice Qwen3-VL congela ViT e aligner (entrambi a true).
+    # The Qwen3-VL Best Practice freezes ViT and aligner (both true).
     assert "--freeze_vit True" in script
     assert "--freeze_aligner True" in script
     assert "IMAGE_MAX_TOKEN_NUM=1024" in script
@@ -99,7 +99,7 @@ def test_parse_metrics_line():
 
 
 def test_prepare_training_files(tmp_path: Path):
-    # costruisce una finta cartella dataset: progetto 999 sotto TABULARIUM_ROOT test
+    # build a fake dataset folder: project 999 under the test TABULARIUM_ROOT
     from app.services.dataset_builder import _project_dir
 
     base = _project_dir(999) / "dataset"
@@ -170,7 +170,7 @@ def test_preflight_counts_families_and_blocks_busy_gpu(monkeypatch):
 
 
 def test_status_empty_and_gpu(tmp_path: Path):
-    # nessuna run attiva -> struttura stabile
+    # no active run -> stable structure
     st = trainer._status(999)  # noqa: SLF001
     assert st["active"] is False
     assert isinstance(st["metrics"], list)
@@ -179,7 +179,7 @@ def test_status_empty_and_gpu(tmp_path: Path):
 
 
 def test_start_requires_dataset():
-    # progetto senza dataset -> FileNotFoundError propagato
+    # project without a dataset -> FileNotFoundError propagated
     import pytest
 
     with pytest.raises((FileNotFoundError, ValueError)):
@@ -187,19 +187,18 @@ def test_start_requires_dataset():
 
 
 # --------------------------------------------------------------------------
-# Stima VRAM: il preflight deve sapere se la configurazione entra nella GPU
+# VRAM estimate: the preflight must know whether the configuration fits the GPU
 # --------------------------------------------------------------------------
 
 from app.domain import vram  # noqa: E402
 
 
 def test_the_dominant_term_is_the_vocabulary_not_the_weights():
-    """Il modello è da 0,7B, ma non sono i pesi a riempire la scheda.
+    """The model is 0.7B, but it is not the weights that fill the card.
 
-    `MonkeyOCRv2-B-Parsing` ha `vocab_size` 151936 su `hidden_size` 1024: la
-    matrice dei logit è 148 volte più larga dello stato nascosto, quindi a
-    lunghezza piena è lei a dominare. È il motivo per cui «è un modello
-    piccolo, ci sta comodo» è un'intuizione sbagliata.
+    `MonkeyOCRv2-B-Parsing` has `vocab_size` 151936 over `hidden_size` 1024: the logits matrix
+    is 148 times wider than the hidden state, so at full length it is what dominates. It is the
+    reason why "it is a small model, it fits comfortably" is a wrong intuition.
     """
     estimate = vram.estimate({"batch_size": 1, "max_length": 16384})
     assert estimate.terms["logits"] > estimate.terms["weights"]
@@ -207,7 +206,7 @@ def test_the_dominant_term_is_the_vocabulary_not_the_weights():
 
 
 def test_the_official_preset_does_not_fit_an_eight_gigabyte_card():
-    """`batch_size 4` + `max_length 16384` chiede oltre 20 GB: non è un preset da 8 GB."""
+    """`batch_size 4` + `max_length 16384` asks for over 20 GB: it is not an 8 GB preset."""
     official = {"batch_size": 4, "max_length": 16384, "train_type": "lora"}
     estimate = vram.estimate(official)
     assert estimate.total_mib > 20 * 1024
@@ -215,13 +214,13 @@ def test_the_official_preset_does_not_fit_an_eight_gigabyte_card():
 
 
 def test_batch_one_at_half_length_fits_an_eight_gigabyte_card():
-    """La configurazione che ci sta esiste, ed è quella da consigliare."""
+    """The configuration that fits exists, and it is the one to recommend."""
     estimate = vram.estimate({"batch_size": 1, "max_length": 8192})
     assert vram.fits(estimate.total_mib, 8188)
 
 
 def test_the_estimate_uses_the_selected_model_geometry():
-    """Prima ogni modello veniva stimato con la geometria di MonkeyOCRv2."""
+    """Before, every model was estimated with MonkeyOCRv2's geometry."""
     monkey = {"hidden_size": 1024, "intermediate_size": 3072, "num_hidden_layers": 28, "vocab_size": 151936, "weights_mib": 2048}
     qwen = {"hidden_size": 4096, "intermediate_size": 12288, "num_hidden_layers": 36, "vocab_size": 151936, "weights_mib": 16300}
     cfg = {"batch_size": 1, "max_length": 4096}
@@ -233,7 +232,7 @@ def test_the_estimate_uses_the_selected_model_geometry():
 
 
 def test_full_sft_does_not_fit_an_eight_gigabyte_card_even_short():
-    """Full-SFT non è una strada su 8 GB, e non lo diventa accorciando."""
+    """Full-SFT is not a way on 8 GB, and shortening does not make it one."""
     estimate = vram.estimate(
         {"batch_size": 1, "max_length": 2048, "train_type": "full"}
     )
@@ -241,7 +240,7 @@ def test_full_sft_does_not_fit_an_eight_gigabyte_card_even_short():
 
 
 def test_the_suggested_length_is_the_largest_that_actually_fits():
-    """Il consiglio non può contraddire la stima che lo ha prodotto."""
+    """The advice cannot contradict the estimate that produced it."""
     free = 8188
     suggested = vram.largest_fitting_length(
         {"batch_size": 4, "max_length": 16384}, free
@@ -249,23 +248,23 @@ def test_the_suggested_length_is_the_largest_that_actually_fits():
     assert suggested > 0
     fitting = vram.estimate({"batch_size": 1, "max_length": suggested})
     assert vram.fits(fitting.total_mib, free)
-    # E il gradino successivo non deve entrare, altrimenti è un consiglio timido.
+    # And the next step up must not fit, otherwise it is timid advice.
     larger = vram.estimate({"batch_size": 1, "max_length": suggested + 512})
     assert not vram.fits(larger.total_mib, free)
 
 
 def test_estimate_scales_linearly_with_the_tokens_of_a_step():
-    """Raddoppiando i token di uno step, i termini che contano raddoppiano."""
+    """Doubling the tokens of a step, the terms that count double."""
     one = vram.estimate({"batch_size": 1, "max_length": 4096})
     two = vram.estimate({"batch_size": 2, "max_length": 4096})
     assert two.terms["logits"] == 2 * one.terms["logits"]
     assert two.terms["activations_saved"] == 2 * one.terms["activations_saved"]
-    # I pesi no: sono gli stessi.
+    # The weights do not: they are the same.
     assert two.terms["weights"] == one.terms["weights"]
 
 
 def _free_gpu(monkeypatch, used_mib: int = 0) -> None:
-    """Finge una 4060 da 8 GB con `used_mib` occupati."""
+    """Pretend an 8 GB 4060 with `used_mib` occupied."""
     monkeypatch.setattr(
         trainer,
         "gpu_snapshot",
@@ -283,20 +282,20 @@ def _free_gpu(monkeypatch, used_mib: int = 0) -> None:
 
 
 def test_preflight_blocks_the_official_preset_on_an_eight_gigabyte_card(monkeypatch):
-    """Il costo dell'errore è mezz'ora di download: va detto prima, non in OOM."""
+    """The cost of the error is half an hour of download: it must be told before, not as an OOM."""
     _free_gpu(monkeypatch)
     out = trainer.preflight(
         1, {"batch_size": 4, "max_length": 16384, "train_type": "lora", "gpus": "0"}, "it"
     )
     blocking = [e for e in out["errors"] if "VRAM" in e]
     assert blocking, out["errors"]
-    # Deve dire *cosa fare*, non solo che non ci sta.
+    # It must say *what to do*, not only that it does not fit.
     assert "batch_size 1" in blocking[0]
     assert "max_length" in blocking[0]
 
 
 def test_preflight_lets_the_eight_gigabyte_preset_through(monkeypatch):
-    """E non deve bloccare la configurazione che invece ci sta."""
+    """And it must not block the configuration that does fit."""
     _free_gpu(monkeypatch)
     out = trainer.preflight(
         1,
@@ -307,7 +306,7 @@ def test_preflight_lets_the_eight_gigabyte_preset_through(monkeypatch):
 
 
 def test_preflight_says_free_the_gpu_when_something_else_holds_it(monkeypatch):
-    """Con vLLM acceso il consiglio non è «accorcia», è «libera la scheda»."""
+    """With vLLM on, the advice is not "shorten", it is "free the card"."""
     _free_gpu(monkeypatch, used_mib=7266)
     out = trainer.preflight(
         1, {"batch_size": 1, "max_length": 8192, "train_type": "lora", "gpus": "0"}, "it"
@@ -316,7 +315,7 @@ def test_preflight_says_free_the_gpu_when_something_else_holds_it(monkeypatch):
 
 
 def test_preflight_for_a_remote_gpu_does_not_ask_for_a_local_one(monkeypatch):
-    """Un training su Vast/SSH non deve fallire perché *questa* macchina non ha CUDA."""
+    """A training on Vast/SSH must not fail because *this* machine has no CUDA."""
     monkeypatch.setattr(trainer.config, "TRAIN_REPO", "")
     monkeypatch.setattr(trainer.config, "TRAIN_PYTHON", "")
     monkeypatch.setattr(trainer, "gpu_snapshot", lambda: [])
@@ -358,7 +357,7 @@ def test_generate_script_can_force_hf_and_explicit_cache(tmp_path: Path):
 
 
 def test_remote_paths_expand_home_from_the_rent_flow(tmp_path: Path):
-    """Il noleggio Vast restituisce `$HOME/...`: non deve diventare letterale."""
+    """The Vast rental returns `$HOME/...`: it must not become literal."""
     script = trainer.generate_script(
         {
             "executor": "vast",

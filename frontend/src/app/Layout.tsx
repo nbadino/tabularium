@@ -1,4 +1,4 @@
-/** Navigazione globale per attività, con sottosezioni visibili nel loro contesto. */
+/** Global navigation by activity, with the subsections visible in their context. */
 import { Link, NavLink, Outlet, useLocation, useNavigate } from 'react-router'
 import { Suspense, useEffect, useLayoutEffect, useRef, useState } from 'react'
 import { apiGet } from '../lib/api'
@@ -28,10 +28,9 @@ const NAV: NavItem[] = [
 ]
 
 /**
- * Chi è connesso e i comandi dell'istanza in un menu solo: Utenti e
- * Impostazioni (per l'admin), lingua, uscita. Servono di rado e
- * stavano tutti in testata. L'unica cosa che resta fuori è l'allarme
- * «backend non raggiungibile», che non può aspettare un clic.
+ * Who is signed in and the instance's commands in a single menu: Users and Settings (for the
+ * admin), language, sign-out. They are rarely needed and were all in the header. The only thing
+ * left outside is the "backend unreachable" alarm, which cannot wait for a click.
  */
 function AccountMenu() {
   const { t } = useI18n()
@@ -40,7 +39,7 @@ function AccountMenu() {
 
   const [update, setUpdate] = useState<UpdateStatus | null>(null)
 
-  // Solo l'allarme: la versione sta in Impostazioni.
+  // Only the alarm: the version is in Settings.
   useEffect(() => {
     apiGet<HealthResponse>('/health').catch(() => setDown(true))
   }, [])
@@ -209,15 +208,14 @@ function ProjectNav({ id, pathname }: { id: number; pathname: string }) {
 }
 
 /**
- * La piastra rossa sotto la linguetta viva. Una sola per tutto il rail: cambiando
- * sezione scorre dalla linguetta vecchia alla nuova invece di saltare. La
- * posizione si misura dopo il render (e a ogni cambio di larghezza: lingua,
- * finestra); la transizione si accende solo dopo la prima misura, così
- * all'avvio la piastra non arriva scivolando da sinistra.
+ * The red plate under the live tab. A single one for the whole rail: when the section changes it
+ * slides from the old tab to the new one instead of jumping. The position is measured after the
+ * render (and at every change of width: language, window); the transition is switched on only
+ * after the first measurement, so on startup the plate does not come sliding in from the left.
  */
 function NavMark({ pathname }: { pathname: string }) {
-  // Il rail si trova risalendo dalla piastra: un ref sul <nav> arriverebbe
-  // dopo questo effetto (React aggancia i ref del genitore dopo i figli).
+  // The rail is found by going up from the plate: a ref on the <nav> would arrive after this
+  // effect (React attaches the parent's refs after the children's).
   const ref = useRef<HTMLSpanElement>(null)
   const [box, setBox] = useState<{ x: number; w: number } | null>(null)
   const [ready, setReady] = useState(false)
@@ -235,8 +233,8 @@ function NavMark({ pathname }: { pathname: string }) {
     root.querySelectorAll('.navtab').forEach((el) => ro.observe(el))
     return () => ro.disconnect()
   }, [pathname])
-  // Un timer e non requestAnimationFrame: in una scheda in background i frame
-  // sono sospesi e la piastra non scorrerebbe mai.
+  // A timer and not requestAnimationFrame: in a background tab the frames are suspended and the
+  // plate would never slide.
   useEffect(() => {
     if (!box || ready) return
     const id = window.setTimeout(() => setReady(true), 50)
@@ -256,12 +254,12 @@ function NavMark({ pathname }: { pathname: string }) {
 export default function Layout() {
   const { t } = useI18n()
   const location = useLocation()
-  // Il contenuto è scorso sotto la testata: lei lo dice con un'ombra.
+  // The content has scrolled under the header: the header says so with a shadow.
   const [scrolled, setScrolled] = useState(false)
   const projectId = projectIdOf(location.pathname)
-  // Ogni pagina legge lo stato inferenza (chip GPU, banner, motori prefill):
-  // il sync all'avvio evita di mostrare disponibilità/latenza stantie da
-  // localStorage, che prima si aggiornavano solo aprendo la Home.
+  // Every page reads the inference state (GPU chip, banner, prefill engines): the sync on startup
+  // avoids showing stale availability/latency from localStorage, which before were updated only
+  // by opening the Home.
   useEffect(() => {
     void syncInferenceFromBackend().catch(() => {})
     const id = setInterval(() => void syncInferenceFromBackend().catch(() => {}), 30_000)
@@ -277,7 +275,7 @@ export default function Layout() {
       </a>
 
       <header className="app-header relative z-40 shrink-0 border-b border-[color:var(--color-rule-strong)]" data-scrolled={scrolled || undefined}>
-        {/* riga 1 — identità e stato globale */}
+        {/* row 1 — identity and global state */}
         <div className="flex min-w-0 flex-wrap items-center gap-3 border-b border-[color:var(--color-rule)] bg-[color:var(--color-fill)] py-1.5 pl-4 pr-3">
           <Link
             to="/progetti"
@@ -292,7 +290,7 @@ export default function Layout() {
           </div>
         </div>
 
-        {/* riga 2 — le sezioni, linguette bordo a bordo */}
+        {/* row 2 — the sections, tabs edge to edge */}
         <nav aria-label={t('app.navSections')} className="nav-rail relative flex min-w-0 max-w-full flex-wrap md:flex-nowrap md:overflow-x-auto">
 
           {NAV.map(({ to, labelKey, Icon }) => (
@@ -313,9 +311,8 @@ export default function Layout() {
         className="min-h-0 flex-1 overflow-y-auto"
         onScroll={(e) => setScrolled(e.currentTarget.scrollTop > 4)}
       >
-        {/* Cambiando sezione il contenuto entra (non compare di colpo), e
-            mentre il suo codice arriva resta la sua forma — la testata e le
-            linguette restano dove sono. */}
+        {/* When the section changes the content enters (it does not appear abruptly), and while
+            its code arrives its shape stays — the header and the tabs remain where they are. */}
         <Suspense fallback={<PageSkeleton label={t('app.loadingModule')} />}>
           <div key={pageKey(location.pathname)} className={`h-full ${/^\/progetti\/\d+\/studio/.test(location.pathname) || location.pathname.startsWith('/tabella') ? '' : 'workspace-page'}`}>
             <Outlet />

@@ -33,19 +33,19 @@ beforeEach(() => {
 afterEach(cleanup)
 
 describe('LoginPage — identity provider', () => {
-  it('offre il pulsante dell’ateneo quando l’amministratore lo ha attivato', () => {
+  it("offers the university's button when the administrator has enabled it", () => {
     render(<LoginPage />)
     const link = screen.getByRole('link', { name: 'Accedi con Unito' })
     expect(link).toHaveAttribute('href', '/api/auth/oidc/start')
   })
 
-  it('non mostra il pulsante se OIDC non è configurato', () => {
+  it('does not show the button when OIDC is not configured', () => {
     state.oidcEnabled = false
     render(<LoginPage />)
     expect(screen.queryByRole('link', { name: /Unito/ })).not.toBeInTheDocument()
   })
 
-  it('spiega un rifiuto per dominio senza mostrare un codice', () => {
+  it('explains a refusal by domain without showing a code', () => {
     window.history.pushState({}, '', '/?auth_error=oidc_domain')
     render(<LoginPage />)
     expect(screen.getByRole('alert')).toHaveTextContent(/dominio ammesso/i)

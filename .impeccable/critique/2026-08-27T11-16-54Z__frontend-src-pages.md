@@ -1,5 +1,5 @@
 ---
-target: frontend annotazione e tabelle
+target: frontend annotation and tables
 total_score: 18
 max_score: 40
 na_heuristics: 
@@ -8,65 +8,65 @@ p1_count: 4
 timestamp: 2026-08-27T11-16-54Z
 slug: frontend-src-pages
 ---
-# Critique — annotazione e tabelle
+# Critique — annotation and tables
 
-**Modalità:** Operate  
-**Provenienza:** dual-agent assessment; A ha esaminato UX e sorgente senza vedere B, B ha eseguito detector e browser senza vedere A.  
-**Target:** `/home/cappannonno/tabularium/frontend/src/pages` e studio di annotazione.
+**Mode:** Operate  
+**Provenance:** dual-agent assessment; A examined UX and source without seeing B, B ran detector and browser without seeing A.  
+**Target:** `/home/cappannonno/tabularium/frontend/src/pages` and the annotation studio.
 
-## Verdetto
+## Verdict
 
-Il prodotto usa concetti molto specifici e corretti — OTSL, colonne fantasma, crop originale, celle unite, prefill e ordine di lettura — ma il cuore dell'interazione è ancora un editor CRUD che costringe l'utente a confrontare mentalmente fotografia, griglia e slider. La shell scura e multicolore dello Studio è inoltre incoerente con il sistema chiaro, squadrato e a segnale rosso unico dichiarato in `DESIGN.md`. Il problema non è principalmente estetico: operazioni irreversibili e stati non verificati possono contaminare il ground truth.
+The product uses very specific and correct concepts — OTSL, phantom columns, original crop, merged cells, prefill and reading order — but the heart of the interaction is still a CRUD editor that forces the user to compare photograph, grid and sliders mentally. The Studio's dark multicolour shell is also inconsistent with the light, square, single-red-signal system declared in `DESIGN.md`. The problem is not mainly aesthetic: irreversible operations and unverified states can contaminate the ground truth.
 
 ## Nielsen
 
-| # | Euristica | Score |
+| # | Heuristic | Score |
 |---|---|---:|
-| 1 | Visibilità stato sistema | 2/4 |
-| 2 | Corrispondenza col mondo reale | 3/4 |
-| 3 | Controllo e libertà | 1/4 |
-| 4 | Coerenza e standard | 1/4 |
-| 5 | Prevenzione errori | 1/4 |
-| 6 | Riconoscimento invece di memoria | 2/4 |
-| 7 | Flessibilità ed efficienza | 2/4 |
-| 8 | Design estetico e minimale | 2/4 |
-| 9 | Recupero dagli errori | 2/4 |
-| 10 | Aiuto e documentazione | 2/4 |
-| **Totale** | **Poor** | **18/40** |
+| 1 | Visibility of system status | 2/4 |
+| 2 | Match with the real world | 3/4 |
+| 3 | Control and freedom | 1/4 |
+| 4 | Consistency and standards | 1/4 |
+| 5 | Error prevention | 1/4 |
+| 6 | Recognition rather than recall | 2/4 |
+| 7 | Flexibility and efficiency | 2/4 |
+| 8 | Aesthetic and minimalist design | 2/4 |
+| 9 | Error recovery | 2/4 |
+| 10 | Help and documentation | 2/4 |
+| **Total** | **Poor** | **18/40** |
 
-## Carico cognitivo
+## Cognitive load
 
-Sei fallimenti su otto: alto. Toolbar e pannelli presentano troppe decisioni contemporanee; geometria, contenuto e verifica non sono sequenziati; i confini deboli sono conteggiati ma non localizzati; gli slider richiedono di ricordare quale linea della fotografia si sta correggendo.
+Six failures out of eight: high. Toolbar and panels present too many simultaneous decisions; geometry, content and verification are not sequenced; weak boundaries are counted but not located; the sliders require remembering which line of the photograph is being corrected.
 
-## Evidenza browser e detector
+## Browser and detector evidence
 
-Il detector meccanico ha restituito zero finding, ma non modella transizioni di stato o operazioni distruttive. In Chromium, a 1440×1000, una tabella reale 56×12 mostrava circa 8×8 celle; a 900×700 circa 6×7, con doppio scroll e senza coordinate sticky. Il server temporaneo e i file di prova sono stati rimossi; nessun overlay Impeccable è stato iniettato.
+The mechanical detector returned zero findings, but it does not model state transitions or destructive operations. In Chromium, at 1440×1000, a real 56×12 table showed about 8×8 cells; at 900×700 about 6×7, with double scrolling and no sticky coordinates. The temporary server and test files were removed; no Impeccable overlay was injected.
 
-## Problemi prioritari
+## Priority issues
 
-1. **P0 — Stato approvato esportabile aggirando readiness.** Il select chiamava la PATCH generica anche per `approved/exported`, bypassando `/approve`; il backend scriveva lo stato senza invarianti. Correzione backend applicata durante l'audit.
-2. **P1 — Merge celle distruttivo.** Conserva solo il testo della cella in alto a sinistra e scarta gli altri contenuti, senza diff, conferma o undo.
-3. **P1 — Chiusura editor distruttiva.** Escape, backdrop o Cancel scartano anche una lunga sessione 56×12 senza dirty guard.
-4. **P1 — Incertezza non localizzata.** Il supporto del detector diventa solo “N confini deboli”; non indica linee o celle e non registra accept/reject/verificato.
-5. **P1 — Geometria scollegata dalla prova.** Gli slider non sono sovrapposti alla fotografia e potevano produrre linee incrociate; il backend scartava vlines/hlines al salvataggio. Persistenza e monotonicità backend corrette durante l'audit.
-6. **P2 — Densità senza contesto.** Mancano indici sticky, coordinate cella corrente e sincronizzazione con la riga fotografica; a larghezza laptop il canvas resta troppo stretto.
-7. **P2 — Percorso tastiera incompleto.** Merge/range selection e geometria restano mouse-only.
+1. **P0 — Approved state exportable by bypassing readiness.** The select called the generic PATCH for `approved/exported` too, bypassing `/approve`; the backend wrote the state without invariants. Backend fix applied during the audit.
+2. **P1 — Destructive cell merge.** It keeps only the text of the top-left cell and discards the other contents, without diff, confirmation or undo.
+3. **P1 — Destructive editor closing.** Escape, backdrop or Cancel discard even a long 56×12 session without a dirty guard.
+4. **P1 — Uncertainty not located.** The detector's support becomes only "N weak boundaries"; it does not point to lines or cells and does not record accept/reject/verified.
+5. **P1 — Geometry disconnected from the evidence.** The sliders are not overlaid on the photograph and could produce crossed lines; the backend discarded vlines/hlines on save. Backend persistence and monotonicity fixed during the audit.
+6. **P2 — Density without context.** Sticky indices, current cell coordinates and synchronization with the photographic row are missing; at laptop width the canvas stays too narrow.
+7. **P2 — Incomplete keyboard path.** Merge/range selection and geometry stay mouse-only.
 
 ## Persona red flags
 
-- L'annotatore esperto non può annullare merge/rilevamento né saltare alla prossima cella incerta.
-- Il validatore metodico non ha diff, audit trail o prova che ogni warning sia stato risolto.
-- L'utente da tastiera/screen reader non può correggere range e bounding box con precisione.
+- The expert annotator can neither undo a merge/detection nor jump to the next uncertain cell.
+- The methodical validator has no diff, audit trail or proof that every warning has been resolved.
+- The keyboard/screen reader user cannot correct ranges and bounding boxes precisely.
 
-## Osservazioni minori
+## Minor observations
 
-- Le colonne fantasma sono mostrate ma non risultano facilmente marcabili/smarcabili.
-- L'ingresso all'editor tabella è duplicato tra Inspector e pulsante separato.
-- L'OTSL tecnico non è accompagnato da un riepilogo umano di celle, merge e anomalie.
-- Versione del detector/modello e configurazione del prefill non sono parte visibile dell'audit trail.
+- Phantom columns are shown but are not easy to mark/unmark.
+- The entry to the table editor is duplicated between the Inspector and a separate button.
+- The technical OTSL is not accompanied by a human summary of cells, merges and anomalies.
+- The detector/model version and prefill configuration are not a visible part of the audit trail.
 
 ## Questions to Consider
 
-- La priorità UI deve essere la sicurezza delle modifiche o la manipolazione diretta dei confini sulla foto?
-- Una tabella deve poter essere approvata dall'utente o solo derivare da invarianti backend più eventuale override motivato?
-- Vogliamo mantenere l'editor a foglio di calcolo o trasformarlo in una coda di anomalie localizzate sulla fotografia?
+- Should the UI priority be the safety of changes or direct manipulation of the boundaries on the photo?
+- Should a table be approvable by the user, or only derive from backend invariants plus an optional motivated override?
+- Do we want to keep the spreadsheet editor or turn it into a queue of anomalies located on the photograph?

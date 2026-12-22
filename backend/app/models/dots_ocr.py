@@ -25,7 +25,7 @@ SPEC = ModelSpec(
             "--trust-remote-code",
             "--chat-template-content-format", "string",
         ),
-        source="README dots.mocr: senza il formato stringa il template di chat non combacia",
+        source="dots.mocr README: without the string format the chat template does not match",
     )),
     train=Declared({
         "maturity": "verified",
@@ -49,9 +49,9 @@ SPEC = ModelSpec(
             "save_steps": 500,
         },
         "flags": {
-            # flash_attention_2 fa fallire l'import: DotsVisionTransformer non
-            # dichiara il supporto e transformers rifiuta. La torre visiva usa
-            # comunque flash-attn al proprio interno; il LLM va in eager.
+            # flash_attention_2 makes the import fail: DotsVisionTransformer does not declare
+            # support and transformers refuses. The vision tower uses flash-attn inside anyway;
+            # the LLM runs in eager.
             "attn_impl": "eager",
             "torch_dtype": "bfloat16",
             "packing": False,
@@ -61,14 +61,15 @@ SPEC = ModelSpec(
         "environment": {"transformers": "==4.57.1", "flash-attn": "==2.8.3"},
         "prompts": CANONICAL_TRAIN_PROMPTS,
         "official_notes": (
-            "ms-swift integra `dots_ocr`; il repo del modello non pubblica training ufficiale.",
-            "Lo script community (wjbmattingly/dots.ocr) usa 2e-5 full e 1e-4 LoRA: coerente con i default qui, "
-            "ma resta community, non vendor.",
-            "Limite noto: dots.mocr è end2end HTML; qui il target dei ritagli è OTSL. Il fine-tune "
-            "per-task non allena il formato nativo finché non esiste la famiglia end2end.",
-            "Misurato: transformers 4.57.1, flash-attn installato (la torre visiva lo importa), "
-            "`--attn_impl eager` (flash_attention_2 viene rifiutato: il modello non dichiara il supporto) "
-            "e `max_pixels 1000000`: una pagina intera a 11 MP fa allocare 30 GiB e va in OOM.",
+            "ms-swift integrates `dots_ocr`; the model's repo publishes no official training.",
+            "The community script (wjbmattingly/dots.ocr) uses 2e-5 full and 1e-4 LoRA: consistent "
+            "with the defaults here, but it stays community, not vendor.",
+            "Known limit: dots.mocr is end2end HTML; here the crops' target is OTSL. Per-task "
+            "fine-tuning does not train the native format until the end2end family exists.",
+            "Measured: transformers 4.57.1, flash-attn installed (the vision tower imports it), "
+            "`--attn_impl eager` (flash_attention_2 is refused: the model does not declare "
+            "support) and `max_pixels 1000000`: a full 11 MP page allocates 30 GiB and runs out of "
+            "memory.",
         ),
     }),
     labels=NotApplicable("the official end2end prompt enumerates the public canonical labels (Caption, Footnote, Formula, List-item, Page-footer, Page-header, Picture, Section-header, Table, Text, Title)"),

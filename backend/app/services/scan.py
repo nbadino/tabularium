@@ -1,7 +1,7 @@
-"""Scansione della cartella archivio: individuazione immagini/PDF e candidati pagina.
+"""Scan of the archive folder: finding images/PDFs and page candidates.
 
-Il rendering dei PDF è lazy (pypdfium2, dipendenza opzionale): se non installata,
-i PDF vengono segnalati come non supportati nel report.
+PDF rendering is lazy (pypdfium2, optional dependency): when not installed, the PDFs are flagged
+as unsupported in the report.
 """
 from __future__ import annotations
 
@@ -47,10 +47,10 @@ class ScanReport:
 
 
 def find_missing_page_ids(conn, project_id: int, candidates: list[Candidate]) -> list[int]:
-    """Nasconde le pagine il cui file sorgente non è più nell'archivio.
+    """Hide the pages whose source file is no longer in the archive.
 
-    Non elimina righe, blocchi o risultati: una pagina può quindi tornare
-    disponibile se il file viene ripristinato e sottoposto a una nuova scan.
+    It deletes no rows, blocks or results: a page can therefore become available again if the
+    file is restored and scanned once more.
     """
     paths = {str(c.path.resolve()) for c in candidates}
     return [
@@ -65,7 +65,7 @@ def mark_missing_pages(conn, page_ids: list[int]) -> int:
 
 
 def scan_archive(root_dir: str | Path) -> list[Candidate]:
-    """Cammina ricorsivamente la cartella e restituisce i file supportati."""
+    """Walk the folder recursively and return the supported files."""
     root = Path(root_dir)
     candidates: list[Candidate] = []
     for p in sorted(root.rglob("*")):
@@ -127,19 +127,19 @@ def pdf_render_scale(page, *, target_width: int | None = None) -> float:
 
 
 def render_pdf_pages(pdf_path: str | Path) -> list[tuple[object, tuple[int, int]]]:
-    """Rende tutte le pagine di un PDF in immagini PIL. Richiede pypdfium2."""
+    """Render all the pages of a PDF into PIL images. Requires pypdfium2."""
     return list(iter_pdf_pages(pdf_path))
 
 
 def iter_pdf_pages(pdf_path: str | Path, skip: frozenset[int] | set[int] = frozenset()):
-    """Itera le pagine con un solo PdfDocument, rilasciandone una alla volta.
+    """Iterate over the pages with a single PdfDocument, releasing them one at a time.
 
-    Per gli indici in `skip` (pagine già registrate) produce `None` senza renderizzare.
+    For the indices in `skip` (pages already registered) it yields `None` without rendering.
     """
     try:
         import pypdfium2 as pdfium
     except ImportError as exc:  # pragma: no cover
-        raise RuntimeError("Il formato PDF richiede il componente opzionale pypdfium2 sul server.") from exc
+        raise RuntimeError("The PDF format requires the optional pypdfium2 component on the server.") from exc
     pdf = pdfium.PdfDocument(str(pdf_path))
     try:
         for index in range(len(pdf)):
@@ -157,9 +157,9 @@ def iter_pdf_pages(pdf_path: str | Path, skip: frozenset[int] | set[int] = froze
                     if callable(close_bitmap):
                         close_bitmap()
             finally:
-                # pypdfium2 mantiene i PdfPage nel proprio ObjectTracker:
-                # chiuderli subito evita centinaia di weakref «dead» sui PDF
-                # multipagina e rilascia memoria prima della pagina seguente.
+                # pypdfium2 keeps the PdfPages in its own ObjectTracker: closing them at once
+                # avoids hundreds of "dead" weakrefs on multi-page PDFs and releases memory
+                # before the next page.
                 close_page = getattr(page, "close", None)
                 if callable(close_page):
                     close_page()
@@ -173,12 +173,11 @@ def iter_pdf_pages(pdf_path: str | Path, skip: frozenset[int] | set[int] = froze
 def render_pdf_page(
     pdf_path: str | Path, index: int, *, target_width: int | None = None,
 ) -> tuple[object, tuple[int, int]] | None:
-    """Renderizza una sola pagina: preview/riconoscimento non devono renderizzare
-    l'intero PDF a ogni click."""
+    """Render a single page: preview/recognition must not render the whole PDF at every click."""
     try:
         import pypdfium2 as pdfium
     except ImportError as exc:
-        raise RuntimeError("Il formato PDF richiede il componente opzionale pypdfium2 sul server.") from exc
+        raise RuntimeError("The PDF format requires the optional pypdfium2 component on the server.") from exc
     pdf = pdfium.PdfDocument(str(pdf_path))
     try:
         if index < 0 or index >= len(pdf):
@@ -201,11 +200,11 @@ def render_pdf_page(
 
 
 def pdf_page_count(pdf_path: str | Path) -> int:
-    """Restituisce il numero di pagine senza renderizzare il documento."""
+    """Return the number of pages without rendering the document."""
     try:
         import pypdfium2 as pdfium
     except ImportError as exc:  # pragma: no cover
-        raise RuntimeError("Il formato PDF richiede il componente opzionale pypdfium2 sul server.") from exc
+        raise RuntimeError("The PDF format requires the optional pypdfium2 component on the server.") from exc
     pdf = pdfium.PdfDocument(str(pdf_path))
     try:
         return len(pdf)
@@ -215,7 +214,7 @@ def pdf_page_count(pdf_path: str | Path) -> int:
             close()
 
 def rel_archive(path: Path, archive_dir: str | Path) -> str:
-    """Percorso della pagina relativo alla cartella archivio (assoluto se fuori)."""
+    """The page's path relative to the archive folder (absolute when outside)."""
     try:
         return str(path.relative_to(Path(archive_dir).resolve()))
     except ValueError:
@@ -234,20 +233,18 @@ def register_candidate(
     index: content_identity.ProjectIndex | None = None,
     on_duplicate=None,
 ) -> None:
-    """Registra un candidato (immagine o PDF) come pagine del progetto.
+    """Register a candidate (image or PDF) as pages of the project.
 
-    Le pagine di un PDF vengono salvate a blocchi di `PDF_COMMIT_PAGES`, così
-    compaiono mentre l'import prosegue; `on_page(fatte, totale)` segue il PDF
-    pagina per pagina.
+    A PDF's pages are saved in blocks of `PDF_COMMIT_PAGES`, so they appear while the import
+    goes on; `on_page(done, total)` follows the PDF page by page.
 
-    Aggiorna il report con l'esito (registrato, duplicato, non supportato,
-    errore). È la logica condivisa da scansione e import manuale: il router
-    resta una porta HTTP.
+    It updates the report with the outcome (registered, duplicate, unsupported, error). It is
+    the logic shared by scan and manual import: the router stays an HTTP door.
 
     A file not registered yet whose content is already a page of the project (see
-    `content_identity`) is skipped and named in `report.already_present`;
-    `on_duplicate(path)` lets an upload delete its redundant copy. Pass one `index`
-    for a whole batch: building it reads every page of the project.
+    `content_identity`) is skipped and named in `report.already_present`; `on_duplicate(path)`
+    lets an upload delete its redundant copy. Pass one `index` for a whole batch: building it
+    reads every page of the project.
     """
     import json  # noqa: PLC0415
 
@@ -289,9 +286,9 @@ def register_candidate(
         except Exception as exc:  # immagine corrotta/illeggibile
             report.errors.append(f"{cand.path.name}: {exc}")
             return
-        # L'EXIF porta la data di *digitalizzazione*, non quella del giornale:
-        # tenerla come issue_date falserebbe lo split per annata. Il nome file,
-        # invece, codifica testata/numero/pagina in modo affidabile.
+        # EXIF carries the *digitisation* date, not the newspaper's: keeping it as issue_date
+        # would falsify the split by year. The file name, instead, encodes masthead/number/page
+        # reliably.
         meta = pagemeta.parse_filename(cand.path.name)
         extra = {"scan_date": imgmod.exif_datetime(cand.path) or None}
         if meta.publication:
@@ -383,8 +380,8 @@ def register_candidate(
                     width=width,
                     height=height,
                     issue_no=meta.issue_no,
-                    # In un PDF multipagina il numero di pagina è l'indice, non il
-                    # suffisso del nome file (che identifica il fascicolo intero).
+                    # In a multi-page PDF the page number is the index, not the file name's
+                    # suffix (which identifies the whole issue).
                     page_no=meta.page_no if page_count == 1 else str(page_idx + 1),
                     page_type=meta.page_type,
                     meta_json=json.dumps(extra),

@@ -69,11 +69,11 @@ SPEC = ModelSpec(
         "environment": {"ms-swift": "==4.6.0", "transformers": "==4.46.3"},
         "prompts": CANONICAL_TRAIN_PROMPTS,
         "official_notes": (
-            "ms-swift integra `deepseek_ocr2` (tabella Supported-models-and-datasets).",
-            "Il vendor pubblica un notebook Unsloth per il fine-tuning, non una CLI riproducibile: "
-            "la ricetta eseguibile è ms-swift, non il notebook.",
-            "Limite noto: il training per-task usa OTSL, l'inferenza end2end usa grounded Markdown; "
-            "finché manca la famiglia end2end i due non coincidono.",
+            "ms-swift integrates `deepseek_ocr2` (Supported-models-and-datasets table).",
+            "The vendor publishes an Unsloth notebook for fine-tuning, not a reproducible CLI: the "
+            "executable recipe is ms-swift, not the notebook.",
+            "Known limit: per-task training uses OTSL, end2end inference uses grounded Markdown; "
+            "as long as the end2end family is missing the two do not coincide.",
         ),
     }),
     labels=Declared(DEEPSEEK_LABELS),

@@ -1,19 +1,19 @@
 #!/usr/bin/env bash
-# Prepara un host GPU per il training ms-swift di Tabularium (M18).
+# Prepare a GPU host for Tabularium's ms-swift training (M18).
 #
-# Idempotente e ripetibile. Segue la ricetta ufficiale di MonkeyOCRv2-Parsing
-# (`parsing/train/README.md`): venv, dipendenze pinnate, e la copia di ms-swift
-# bundlata nel repo (`pip install -e ./ms-swift` dalla cartella `parsing/train`).
-# Non tocca il sistema e non serve privilegi oltre all'utente.
+# Idempotent and repeatable. It follows the official MonkeyOCRv2-Parsing recipe
+# (`parsing/train/README.md`): venv, pinned dependencies, and the copy of ms-swift bundled in
+# the repo (`pip install -e ./ms-swift` from the `parsing/train` folder). It does not touch the
+# system and needs no privileges beyond the user's.
 #
-# Uso:
+# Usage:
 #   TABULARIUM_TRAIN_ROOT=$HOME/tabularium-train bash scripts/cloud/setup_cloud_train.sh
 #
-# Variabili:
-#   TABULARIUM_TRAIN_ROOT   radice dell'ambiente (default: $HOME/tabularium-train)
-#   TABULARIUM_TRAIN_PYTHON interprete base (default: python3)
-#   TABULARIUM_MONKEY_REPO  URL del repo ufficiale (default: GitHub Yuliang-Liu)
-#   TABULARIUM_TRAIN_FLASH_ATTN=1  installa anche flash-attn (build lunga, opzionale)
+# Variables:
+#   TABULARIUM_TRAIN_ROOT   root of the environment (default: $HOME/tabularium-train)
+#   TABULARIUM_TRAIN_PYTHON base interpreter (default: python3)
+#   TABULARIUM_MONKEY_REPO  URL of the official repo (default: GitHub Yuliang-Liu)
+#   TABULARIUM_TRAIN_FLASH_ATTN=1  also installs flash-attn (long build, optional)
 set -euo pipefail
 
 ROOT="${TABULARIUM_TRAIN_ROOT:-$HOME/tabularium-train}"
@@ -21,30 +21,30 @@ PY="${TABULARIUM_TRAIN_PYTHON:-python3}"
 MONKEY_REPO="${TABULARIUM_MONKEY_REPO:-https://github.com/Yuliang-Liu/MonkeyOCRv2}"
 
 mkdir -p "$ROOT"
-echo ">> ambiente: $ROOT"
+echo ">> environment: $ROOT"
 
-# Il repo ufficiale contiene ms-swift come submodule: va inizializzato, altrimenti
-# `pip install -e ./ms-swift` fallisce (setup.py legge README.md, assente).
+# The official repo contains ms-swift as a submodule: it must be initialised, otherwise `pip
+# install -e ./ms-swift` fails (setup.py reads README.md, absent).
 if [ ! -d "$ROOT/MonkeyOCRv2/.git" ]; then
-  echo ">> clono il repo ufficiale MonkeyOCRv2 (con submodule)"
+  echo ">> cloning the official MonkeyOCRv2 repo (with submodules)"
   git clone --depth 1 --recurse-submodules --shallow-submodules "$MONKEY_REPO" "$ROOT/MonkeyOCRv2"
 fi
 git -C "$ROOT/MonkeyOCRv2" submodule update --init --recursive --depth 1
 
 if [ ! -x "$ROOT/venv/bin/python" ]; then
-  echo ">> creo il venv"
+  echo ">> creating the venv"
   "$PY" -m venv "$ROOT/venv"
 fi
 # shellcheck disable=SC1091
 source "$ROOT/venv/bin/activate"
 python -m pip install --upgrade pip wheel >/dev/null
 
-# Alcune immagini vastai/pytorch includono `cuda-compat` (una libcuda userspace
-# più nuova del driver dell'host) e la registrano in ldconfig **prima** del
-# driver reale montato da Vast: torch carica quella e ogni query CUDA fallisce
-# con `Error 803: unsupported display driver / cuda driver combination`, anche
-# scegliendo un torch della versione giusta. Se c'è un driver reale, la compat
-# va tolta di mezzo: si disabilita la sua directory e la sua voce ldconfig.
+# Some vastai/pytorch images include `cuda-compat` (a userspace libcuda newer than the host's
+# driver) and register it in ldconfig **before** the real driver mounted by Vast: torch loads
+# that one and every CUDA query fails with `Error 803: unsupported display driver / cuda driver
+# combination`, even when choosing a torch of the right version. When there is a real driver,
+# the compat one must be moved out of the way: its directory and its ldconfig entry are
+# disabled.
 if [ -x "$(command -v nvidia-smi)" ] && nvidia-smi -L >/dev/null 2>&1; then
   for d in /usr/local/cuda*/compat; do
     [ -d "$d" ] || continue
@@ -57,13 +57,12 @@ if [ -x "$(command -v nvidia-smi)" ] && nvidia-smi -L >/dev/null 2>&1; then
   ldconfig 2>/dev/null || true
 fi
 
-# Dipendenze pinnate dalla ricetta ufficiale. Il torch va scelto **prima** e
-# dall'indice giusto: un venv "pulito" non eredita il torch dell'immagine, e
-# `pip install transformers` da solo tira l'ultimo torch (cu13x), che su un
-# driver più vecchio non inizializza CUDA (`Error 803: unsupported display
-# driver / cuda driver combination`). La versione CUDA di torch deve essere
-# compatibile col driver dell'host: si legge il driver da nvidia-smi e si
-# sceglie l'indice. `TABULARIUM_TORCH_INDEX` forza una scelta.
+# Dependencies pinned by the official recipe. Torch must be chosen **first** and from the right
+# index: a "clean" venv does not inherit the image's torch, and `pip install transformers` alone
+# pulls the latest torch (cu13x), which on an older driver does not initialise CUDA (`Error 803:
+# unsupported display driver / cuda driver combination`). Torch's CUDA version must be
+# compatible with the host's driver: the driver is read from nvidia-smi and the index chosen
+# accordingly. `TABULARIUM_TORCH_INDEX` forces a choice.
 if [ -n "${TABULARIUM_TORCH_INDEX:-}" ]; then
   TORCH_INDEX="$TABULARIUM_TORCH_INDEX"
 else
@@ -82,24 +81,23 @@ else
   echo ">> driver NVIDIA $DRIVER → torch index $TORCH_INDEX"
 fi
 
-# CUDA attesa dall'indice (cu124 → 12.4): se il venv ha già un torch con quella
-# CUDA si salta la (ri)installazione, così un secondo run non riscarica 800 MB.
+# CUDA expected from the index (cu124 → 12.4): when the venv already has a torch with that CUDA
+# the (re)installation is skipped, so a second run does not download 800 MB again.
 WANT_CUDA="$(printf '%s' "$TORCH_INDEX" | sed -nE 's#.*/cu([0-9]{2})([0-9])[^0-9]*$#\1.\2#p')"
 HAVE_CUDA="$(python -c 'import torch;print(torch.version.cuda)' 2>/dev/null || true)"
 HAVE_VISION="$(python -c 'import torchvision;print(torchvision.__version__)' 2>/dev/null || true)"
 if [ -n "$HAVE_CUDA" ] && [ "$HAVE_CUDA" = "$WANT_CUDA" ] && [ -n "$HAVE_VISION" ]; then
-  echo ">> torch/torchvision già presenti (CUDA $HAVE_CUDA, vision $HAVE_VISION): salto"
+  echo ">> torch/torchvision already present (CUDA $HAVE_CUDA, vision $HAVE_VISION): skipping"
 else
-  echo ">> installo torch/torchvision dall'indice $TORCH_INDEX (CUDA $WANT_CUDA, trovata '$HAVE_CUDA')"
+  echo ">> installing torch/torchvision from the index $TORCH_INDEX (CUDA $WANT_CUDA, found '$HAVE_CUDA')"
   if [ -n "$HAVE_CUDA" ] && [ "$HAVE_CUDA" = "$WANT_CUDA" ]; then
-    # Torch giusto, manca solo torchvision (importato dal modello/preprocessore).
+    # Right torch, only torchvision is missing (imported by the model/preprocessor).
     python -m pip install torchvision --index-url "$TORCH_INDEX"
   else
-    # `pip install torch` da solo NON basta: se un torch ha la stessa versione
-    # pubblicata sull'indice, pip dice "already satisfied" e non lo sostituisce.
-    # E i pacchetti `nvidia-*` di un tentativo precedente restano accanto a quelli
-    # nuovi (cu13 accanto a cu12), torch li precarica tutti → mismatch. Si purga
-    # torch/triton/nvidia e si reinstalla pulito.
+    # `pip install torch` alone is NOT enough: when a torch has the same version published on
+    # the index, pip says "already satisfied" and does not replace it. And the `nvidia-*`
+    # packages of an earlier attempt stay next to the new ones (cu13 next to cu12), torch
+    # preloads them all → mismatch. torch/triton/nvidia are purged and reinstalled clean.
     python -m pip freeze 2>/dev/null | grep -iE "^(nvidia-|triton==|torch==|torchvision==)" | cut -d= -f1 \
       | xargs -r python -m pip uninstall -y >/dev/null 2>&1 || true
     rm -rf "$ROOT/venv/lib"/python*/site-packages/nvidia
@@ -107,50 +105,50 @@ else
   fi
 fi
 
-echo ">> installo le dipendenze della ricetta (transformers/accelerate/qwen_vl_utils)"
+echo ">> installing the recipe's dependencies (transformers/accelerate/qwen_vl_utils)"
 python -m pip install "transformers==4.57.1" "accelerate==1.11.0" "qwen_vl_utils==0.0.14"
-# Lo script ufficiale lora.sh passa `--deepspeed zero1`: senza il pacchetto
-# `swift sft` muore subito con PackageNotFoundError, prima di leggere i dati.
+# The official lora.sh script passes `--deepspeed zero1`: without the package `swift sft` dies
+# at once with PackageNotFoundError, before reading the data.
 python -m pip install "deepspeed==0.17.1"
 
 if [ "${TABULARIUM_TRAIN_FLASH_ATTN:-0}" = "1" ]; then
-  echo ">> installo flash-attn (opzionale, build lunga)"
-  python -m pip install flash-attn==2.8.3 --no-build-isolation || echo ">> flash-attn non installato: il training userà attn_impl=eager"
+  echo ">> installing flash-attn (optional, long build)"
+  python -m pip install flash-attn==2.8.3 --no-build-isolation || echo ">> flash-attn not installed: the training will use attn_impl=eager"
 fi
 
-# ms-swift bundlato: `pip install -e ./ms-swift` dalla cartella `parsing/train`.
+# Bundled ms-swift: `pip install -e ./ms-swift` from the `parsing/train` folder.
 TRAIN_DIR="$ROOT/MonkeyOCRv2/parsing/train"
 if [ -d "$TRAIN_DIR/ms-swift" ]; then
-  # Il `setup.py` bundlato apre `README.md`, che il repo non include (404):
-  # senza, la build editable fallisce con FileNotFoundError.
+  # The bundled `setup.py` opens `README.md`, which the repo does not include (404): without it
+  # the editable build fails with FileNotFoundError.
   [ -f "$TRAIN_DIR/ms-swift/README.md" ] || printf '# ms-swift (bundled with MonkeyOCRv2)\n' > "$TRAIN_DIR/ms-swift/README.md"
-  # Il fork non versiona `swift/llm/dataset/data/dataset_info.json`, ma
-  # `swift.llm.dataset.__init__` chiama `register_dataset_info()` all'import:
-  # senza il file, `json.loads(<path>)` esplode e `swift sft` non parte
-  # (`JSONDecodeError`). I dataset di Tabularium sono path locali, quindi la
-  # lista vuota è la definizione valida: non registra dataset remoti e non
-  # sovrascrive nulla. Il file è generato, non modificato a mano.
+  # The fork does not version `swift/llm/dataset/data/dataset_info.json`, but
+  # `swift.llm.dataset.__init__` calls `register_dataset_info()` at import: without the file,
+  # `json.loads(<path>)` blows up and `swift sft` does not start (`JSONDecodeError`).
+  # Tabularium's datasets are local paths, so the empty list is the valid definition: it
+  # registers no remote datasets and overwrites nothing. The file is generated, not edited by
+  # hand.
   DATASET_INFO="$TRAIN_DIR/ms-swift/swift/llm/dataset/data/dataset_info.json"
   if [ ! -f "$DATASET_INFO" ]; then
     mkdir -p "$(dirname "$DATASET_INFO")"
     printf '[]\n' > "$DATASET_INFO"
-    echo ">> creato dataset_info.json vuoto (assente nel fork; dataset da path locali)"
+    echo ">> created an empty dataset_info.json (absent from the fork; datasets come from local paths)"
   fi
-  echo ">> installo ms-swift bundlato ($TRAIN_DIR/ms-swift)"
+  echo ">> installing the bundled ms-swift ($TRAIN_DIR/ms-swift)"
   ( cd "$TRAIN_DIR" && python -m pip install -e ./ms-swift )
 else
-  echo ">> ms-swift bundlato assente: installo la wheel pip 'ms-swift'"
+  echo ">> bundled ms-swift absent: installing the pip wheel 'ms-swift'"
   python -m pip install "ms-swift"
 fi
 
-echo ">> verifica"
-# `swift --version` non esiste in questa versione di ms-swift: si verifica
-# l'import. E si controlla che torch veda davvero la GPU: un container senza
-# `/dev/nvidia*` importa torch ma non può addestrare.
-python -c "import swift" || { echo "ERRORE: ms-swift non importabile"; exit 1; }
+echo ">> verification"
+# `swift --version` does not exist in this version of ms-swift: the import is verified. And we
+# check that torch really sees the GPU: a container without `/dev/nvidia*` imports torch but
+# cannot train.
+python -c "import swift" || { echo "ERROR: ms-swift cannot be imported"; exit 1; }
 python -c "import torch; assert torch.cuda.is_available()" \
-  || { echo "ERRORE: torch non vede la GPU (container senza device NVIDIA?)"; exit 1; }
-# Marcatore di readiness: il backend può dire "preparato" solo quando esiste,
-# non quando l'onstart è stato lanciato (l'installazione dura minuti).
+  || { echo "ERROR: torch does not see the GPU (container without an NVIDIA device?)"; exit 1; }
+# Readiness marker: the backend can say "prepared" only when it exists, not when the onstart has
+# been launched (the installation lasts minutes).
 date -u +"%Y-%m-%dT%H:%M:%SZ" > "$ROOT/.train_ready"
 echo "__TRAIN_ENV_READY__ $ROOT"

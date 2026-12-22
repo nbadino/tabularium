@@ -6,12 +6,12 @@ import { useInference } from '../../app/inference'
 import { useI18n } from '../../i18n'
 
 /**
- * Hint di schema tabella del progetto (v. backend `services/table_hint.py`).
+ * The project's table schema hint (see backend `services/table_hint.py`).
  *
- * Testo libero accodato al prompt di riconoscimento tabella dei modelli che lo
- * accettano. Il riquadro in basso dice se il modello attivo lo usa: i motori a
- * prompt di protocollo (Paddle, MinerU, Qwen `qwenvl html`) lo ignorano, e
- * dirlo evita di attribuire al hint un miglioramento che non c'è stato.
+ * Free text appended to the table recognition prompt of the models that accept it. The box at the
+ * bottom says whether the active model uses it: the engines with a protocol prompt (Paddle,
+ * MinerU, Qwen `qwenvl html`) ignore it, and saying so avoids attributing to the hint an
+ * improvement that did not happen.
  */
 export default function TableHintEditor({ projectId }: { projectId: number }) {
   const { t } = useI18n()

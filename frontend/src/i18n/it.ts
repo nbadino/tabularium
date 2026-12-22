@@ -1,8 +1,7 @@
 /**
- * Dizionario italiano — sorgente di verità della struttura.
- * `en.ts` e `fr.ts` replicano esattamente questo albero (tipati come `Dict`).
- * Le chiavi foglia possono essere stringhe oppure coppie {one, other} (plurali).
- * I segnaposto `{var}` vengono interpolati da `t()`/`tn()`.
+ * Italian dictionary — the source of truth for the structure. `en.ts` and `fr.ts` replicate
+ * exactly this tree (typed as `Dict`). The leaf keys can be strings or {one, other} pairs
+ * (plurals). The `{var}` placeholders are interpolated by `t()`/`tn()`.
  */
 
 export const it = {
@@ -1919,7 +1918,7 @@ export const it = {
     cellAria: 'Cella riga {r}, colonna {c}',
     phantomNote:
       'Colonne fantasma: presenti nella struttura ma senza intestazione nell’originale.',
-    // DEPRECATE: usate solo da TableGridOverlay (confini sul ritaglio), non montato.
+    // DEPRECATED: used only by TableGridOverlay (boundaries on the crop), not mounted.
     vlineAria: 'Filetto verticale {n}',
     hlineAria: 'Filetto orizzontale {n}',
     otslNote: 'OTSL generato — il formato usato per il fine-tuning',
@@ -1957,8 +1956,8 @@ export const it = {
     detectOcrSummary: 'OCR {engine}: {filled} celle riempite, {blank} vuote, confidenza media {score}%',
     detectWeak:
       '{n} confini poco attestati: controllali sul ritaglio prima di trascrivere.',
-    // DEPRECATE: chiavi del solo TableGridOverlay, la superficie di editing dei
-    // confini geometria-dipendente che non è montata da nessuna parte.
+    // DEPRECATED: keys of TableGridOverlay alone, the geometry-dependent boundary editing surface
+    // that is not mounted anywhere.
     overlayTitle: 'Ritaglio e griglia proposta',
     overlayIdle: 'Trascina un confine per spostarlo. Selezionalo per leggerne il supporto o rifiutarlo.',
     overlayArmV: 'Clicca sul ritaglio dove passa il nuovo confine di colonna.',

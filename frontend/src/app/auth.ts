@@ -1,22 +1,22 @@
 /**
- * Stato di autenticazione del frontend (self-hosted).
+ * Authentication state of the frontend (self-hosted).
  *
- * Stesso stile di `i18n/index.ts`: piccolo store modulare senza dipendenze,
- * sottoscritto dai componenti via `useSyncExternalStore`. Il gate (AuthGate)
- * interroga `/auth/status` — endpoint pubblico — e decide cosa mostrare:
- * setup del primo amministratore, login, o l'app vera e propria.
+ * Same style as `i18n/index.ts`: a small modular store without dependencies, subscribed to by the
+ * components through `useSyncExternalStore`. The gate (AuthGate) queries `/auth/status` — a
+ * public endpoint — and decides what to show: setup of the first administrator, login, or the app
+ * itself.
  *
- * Quando qualsiasi richiesta API risponde 401 (sessione scaduta, account
- * disattivato) l'utente viene azzerato e il gate riporta al login.
+ * When any API request answers 401 (expired session, disabled account) the user is reset and the
+ * gate leads back to the login.
  */
 import { useSyncExternalStore } from 'react'
 import { apiGet, apiPatch, apiPost } from '../lib/api'
 import type { AuthStatus, User } from '../lib/types'
 
 export interface AuthState {
-  /** `loading` prima della risposta di `/auth/status`. */
+  /** `loading` before the answer of `/auth/status`. */
   phase: 'loading' | 'ready'
-  /** True quando il backend richiede il login (modalità auth). */
+  /** True when the backend requires login (auth mode). */
   enabled: boolean
   needsSetup: boolean
   allowRegistration: boolean
@@ -56,7 +56,7 @@ function set(next: Partial<AuthState>): void {
   listeners.forEach((fn) => fn())
 }
 
-/** Ricarica lo stato dal backend. Da chiamare all'avvio dell'app. */
+/** Reload the state from the backend. To be called when the app starts. */
 export async function bootstrap(): Promise<void> {
   try {
     const s = await apiGet<AuthStatus>('/auth/status')
@@ -71,8 +71,8 @@ export async function bootstrap(): Promise<void> {
       oidcButtonLabel: s.oidc_button_label,
     })
   } catch {
-    // Backend non raggiungibile: senza stato utile, la modalità locale
-    // dell'UI (senza login) è la meno peggio — l'header segnala il problema.
+    // Backend unreachable: without a useful state, the UI's local mode (without login) is the
+    // least bad — the header reports the problem.
     set({ phase: 'ready', enabled: false, user: null })
   }
 }
@@ -126,36 +126,36 @@ export async function logout(): Promise<void> {
   try {
     await apiPost('/auth/logout')
   } catch {
-    // Il backend pulisce comunque il cookie all'avvio; qui conta azzerare lo stato.
+    // The backend clears the cookie at startup anyway; what counts here is resetting the state.
   }
   clearScopedSessionCache()
   set({ user: null })
 }
 
-/** Accetta un invito: sceglie la password e lascia la sessione attiva. */
+/** Accept an invitation: chooses the password and leaves the session active. */
 export async function acceptInvite(token: string, password: string): Promise<void> {
   const user = await apiPost<User>('/auth/invite/accept', { token, password })
   set({ user, needsSetup: false })
 }
 
-/** Rilegge l'utente dal server (es. dopo un cambio password forzato). */
+/** Read the user from the server again (e.g. after a forced password change). */
 export async function refresh(): Promise<void> {
   try {
     const user = await apiGet<User>('/auth/me')
     set({ user })
   } catch {
-    // Un 401 verrà già gestito dall'evento globale di sessione scaduta.
+    // A 401 will already be handled by the global expired-session event.
   }
 }
 
-/** Aggiorna il proprio profilo (email). */
+/** Update one's own profile (email). */
 export async function updateProfile(email: string | null): Promise<void> {
   const user = await apiPatch<User>('/auth/me', { email })
   set({ user })
 }
 
-// Sessione decaduta da un'altra linguetta o per scadenza: il backend ha
-// risposto 401 a una richiesta qualsiasi → torna al login.
+// Session lapsed from another tab or by expiry: the backend answered 401 to some request → back
+// to the login.
 if (typeof window !== 'undefined') {
   window.addEventListener('tabularium:unauthorized', () => {
     clearScopedSessionCache()
@@ -173,18 +173,17 @@ export interface Auth extends AuthState {
   updateProfile: (email: string | null) => Promise<void>
 }
 
-/** Sottoscrive il componente allo stato di autenticazione. */
+/** Subscribes the component to the authentication state. */
 export function useAuth(): Auth {
   const s = useSyncExternalStore(subscribe, getSnapshot)
   return { ...s, login, setup, register, logout, acceptInvite, refresh, updateProfile }
 }
 
 /**
- * Può governare l'istanza (impostazioni, backup, modelli, filesystem)?
- * In modalità locale (`TABULARIUM_AUTH=off`) non ci sono ruoli e il backend
- * consente tutto: prima quattro schermate lo ricontrollavano a mano, e le
- * Impostazioni si mettevano in sola lettura dicendo «solo un amministratore»
- * a chi era l'unico utente.
+ * Can they govern the instance (settings, backup, models, filesystem)? In local mode
+ * (`TABULARIUM_AUTH=off`) there are no roles and the backend allows everything: before, four
+ * screens checked it again by hand, and Settings went read-only saying "administrators only" to
+ * the person who was the only user.
  */
 export function useCanAdminister(): boolean {
   const s = useSyncExternalStore(subscribe, getSnapshot)

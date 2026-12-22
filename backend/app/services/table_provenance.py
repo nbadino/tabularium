@@ -1,4 +1,4 @@
-"""Provenienza delle celle, anche per le griglie precedenti ai metadati espliciti."""
+"""Provenance of the cells, also for the grids that precede the explicit metadata."""
 from __future__ import annotations
 
 

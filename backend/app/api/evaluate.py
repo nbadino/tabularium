@@ -1,4 +1,4 @@
-"""API valutazione: esegue metriche sul val split servendo il modello via vLLM."""
+"""Evaluation API: runs metrics on the val split, serving the model through vLLM."""
 from __future__ import annotations
 
 from fastapi import APIRouter, Depends, Request

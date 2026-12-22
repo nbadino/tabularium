@@ -1,7 +1,7 @@
-"""Test OTSL: generazione + round-trip con l'algoritmo ufficiale.
+"""OTSL test: generation + round trip with the official algorithm.
 
-`otsl_to_grid` replica la logica di `core_runner.py::otsl_to_html`; per ogni
-griglia generiamo l'OTSL e verifichiamo che la ripersatura sia identica.
+`otsl_to_grid` replicates the logic of `core_runner.py::otsl_to_html`; for every grid we
+generate the OTSL and check that pouring it back gives the same grid.
 """
 from __future__ import annotations
 
@@ -73,7 +73,7 @@ def test_mixed_grid():
 
 
 def test_twod_merge():
-    """Merge 2D (rowspan+colspan) con celle interne xcel."""
+    """2D merge (rowspan+colspan) with inner xcel cells."""
     grid = _g(
         3,
         2,

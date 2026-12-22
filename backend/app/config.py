@@ -1,10 +1,10 @@
-"""Configurazione runtime.
+"""Runtime configuration.
 
-Tutti i percorsi sono derivati da env var, mai hard-coded.
+Every path is derived from env vars, never hard-coded.
 
-- TABULARIUM_ROOT: radice dei dati (progetti, db, crop, runs). Default: <repo>/data
-  da un checkout, ~/Tabularium da un'installazione (`uv tool install tabularium`)
-- TABULARIUM_HOST / TABULARIUM_PORT: bind del server API
+- TABULARIUM_ROOT: root of the data (projects, db, crops, runs). Default: <repo>/data from a
+  checkout, ~/Tabularium from an installation (`uv tool install tabularium`)
+- TABULARIUM_HOST / TABULARIUM_PORT: bind address of the API server
 """
 from __future__ import annotations
 
@@ -14,19 +14,19 @@ from pathlib import Path
 
 from dotenv import load_dotenv
 
-# --- Risorse e modalità di installazione ---------------------------------------
-# Due modi di girare, con le stesse risorse (VERSION, frontend/dist, scripts/,
-# conf/) in posti diversi:
-# - checkout della repo: le risorse sono nella radice della repo;
-# - pacchetto installato (wheel, `uv tool install`): il build le copia in
-#   `app/_bundle/`, con lo stesso layout.
-# Gli script che il backend consegna alle GPU remote (`scripts/cloud/…`) si
-# leggono sempre da qui: il codice eseguito in cloud è quello installato.
+# --- Resources and installation modes ------------------------------------------
+# Two ways of running, with the same resources (VERSION, frontend/dist, scripts/, conf/) in
+# different places:
+# - repo checkout: the resources are in the root of the repo;
+# - installed package (wheel, `uv tool install`): the build copies them into `app/_bundle/`,
+#   with the same layout.
+# The scripts the backend delivers to remote GPUs (`scripts/cloud/…`) are always read from here:
+# the code run in the cloud is the installed one.
 _BUNDLE_DIR = Path(__file__).resolve().parent / "_bundle"
 _CHECKOUT_DIR = Path(__file__).resolve().parents[2]
 INSTALLED: bool = (_BUNDLE_DIR / "VERSION").is_file()
 RESOURCE_DIR: Path = _BUNDLE_DIR if INSTALLED else _CHECKOUT_DIR
-# Nome storico: resta un alias per chi legge le risorse della repo.
+# Historical name: kept as an alias for whoever reads the repo's resources.
 REPO_DIR: Path = RESOURCE_DIR
 
 APP_NAME = "Tabularium"
@@ -50,19 +50,17 @@ def python_problem() -> str | None:
     )
 
 
-# --- Radice dati -------------------------------------------------------------
-# Da un checkout i dati stanno accanto al codice; installato, il pacchetto vive
-# in un ambiente che un aggiornamento sostituisce, quindi i dati vanno nella
-# home dell'utente.
+# --- Data root ---------------------------------------------------------------
+# From a checkout the data sits next to the code; installed, the package lives in an environment
+# that an update replaces, so the data goes in the user's home.
 _DEFAULT_ROOT = (Path.home() / "Tabularium") if INSTALLED else (_CHECKOUT_DIR / "data")
 
-# Il .env va caricato dall'app stessa, non solo dai launcher: un avvio che
-# bypassa scripts/run_backend.sh (uvicorn diretto, systemd, IDE) altrimenti
-# parte senza i segreti — il vault si spegne, ogni credential risulta
-# "assente" e la UI perde la chiave API salvata senza un errore visibile.
-# `override=False`: le variabili già in ambiente vincono su quelle del file.
-# Checkout: `<repo>/.env`. Installato: `.env` nella radice dati, l'unico posto
-# che sopravvive a un aggiornamento del pacchetto.
+# The .env must be loaded by the app itself, not only by the launchers: a start that bypasses
+# scripts/run_backend.sh (direct uvicorn, systemd, IDE) would otherwise begin without the
+# secrets — the vault goes off, every credential looks "absent" and the UI loses the saved API
+# key with no visible error. `override=False`: variables already in the environment win over the
+# file's. Checkout: `<repo>/.env`. Installed: `.env` in the data root, the only place that
+# survives a package update.
 _ENV_ROOT = Path(os.environ.get("TABULARIUM_ROOT", "").strip() or _DEFAULT_ROOT).expanduser()
 ENV_FILE: Path = (_ENV_ROOT / ".env") if INSTALLED else (_CHECKOUT_DIR / ".env")
 load_dotenv(ENV_FILE, override=False)
@@ -109,7 +107,7 @@ def _refresh() -> None:
 ROOT_DIR: Path = _root()
 DATA_DIR: Path = ROOT_DIR / "projects"
 DB_PATH: Path = ROOT_DIR / "tabularium.db"
-# Pesi dei modelli scaricati dal registro modelli (uno per adapter_id).
+# Model weights downloaded from the model registry (one per adapter_id).
 MODELS_DIR: Path = Path(
     os.environ.get("TABULARIUM_MODELS_DIR", "").strip() or (ROOT_DIR / "models")
 ).expanduser()
@@ -123,32 +121,31 @@ HOST = os.environ.get("TABULARIUM_HOST", "127.0.0.1")
 PORT = int(os.environ.get("TABULARIUM_PORT", "8787"))
 
 # --- Training -----------------------------------------------------------------
-# Checkout del repo ufficiale MonkeyOCRv2 (con parsing/train/ms-swift).
+# Checkout of the official MonkeyOCRv2 repo (with parsing/train/ms-swift).
 TRAIN_REPO = os.environ.get("TABULARIUM_TRAIN_REPO", "").strip()
 # Environment dedicato al training (conda) o python eseguibile esplicito.
 TRAIN_ENV = os.environ.get("TABULARIUM_TRAIN_ENV", "monkeyocrv2-train").strip()
 TRAIN_PYTHON = os.environ.get("TABULARIUM_TRAIN_PYTHON", "").strip()
-# Checkout di LLaMA-Factory e PaddleFormers, ognuno con il proprio ambiente:
-# sono i toolchain ufficiali di GLM-OCR e PaddleOCR-VL (v. train_recipes.py).
-# Un modello non si addestra con il toolchain di un altro: se la cartella
-# manca, il preflight lo dice e non genera uno script che fallirà.
+# Checkouts of LLaMA-Factory and PaddleFormers, each with its own environment: they are the
+# official toolchains of GLM-OCR and PaddleOCR-VL (see train_recipes.py). A model is not trained
+# with another's toolchain: when the folder is missing, the preflight says so and does not
+# generate a script that will fail.
 LLAMAFACTORY_DIR = os.environ.get("TABULARIUM_LLAMAFACTORY_DIR", "").strip()
 PADDLEFORMERS_DIR = os.environ.get("TABULARIUM_PADDLEFORMERS_DIR", "").strip()
 # A PaddleX checkout (`main.py`) with `paddlex --install PaddleDetection` done, for the
 # PP-DocLayoutV3 layout recipe.
 PADDLEX_DIR = os.environ.get("TABULARIUM_PADDLEX_DIR", "").strip()
 
-# --- Serving locale (model_registry.py / serve_manager.py) --------------------
-# Python esplicito per servire i modelli generici via `vllm serve` (MinerU2.5,
-# dots.ocr, ...). MonkeyOCRv2 non lo usa: il suo `serve_command` delega allo
-# script dedicato `scripts/serve_model.sh`, che ha già il proprio env. Vuoto =
-# assume che `vllm`/`python` siano già sul PATH del processo backend.
+# --- Local serving (model_registry.py / serve_manager.py) ----------------------
+# Explicit Python to serve generic models through `vllm serve` (MinerU2.5, dots.ocr, ...).
+# MonkeyOCRv2 does not use it: its `serve_command` delegates to the dedicated
+# `scripts/serve_model.sh`, which already has its own env. Empty = assume `vllm`/`python` are
+# already on the backend process's PATH.
 SERVE_PYTHON = os.environ.get("TABULARIUM_SERVE_PYTHON", "").strip()
 
-# DFlash: speculative decoding ufficiale di MonkeyOCRv2 (README, news
-# 2026.07.24), dato per "up to 2x faster inference". Il draft (~170 MB) viene
-# scaricato alla prima messa in servizio. `0` lo disattiva e riporta il serving
-# al comando senza `-d`.
+# DFlash: MonkeyOCRv2's official speculative decoding (README, news 2026.07.24), stated as "up
+# to 2x faster inference". The draft (~170 MB) is downloaded the first time it is served. `0`
+# disables it and brings serving back to the command without `-d`.
 MONKEY_DFLASH = os.environ.get("TABULARIUM_MONKEY_DFLASH", "1").strip() not in {"0", "false", "no"}
 
 # --- Inferenza (vLLM, endpoint OpenAI-compatibile) ------------------------------
@@ -156,7 +153,7 @@ VLLM_URL = os.environ.get("TABULARIUM_VLLM_URL", "http://127.0.0.1:8888/v1").str
 VLLM_MODEL = os.environ.get("TABULARIUM_VLLM_MODEL", "MonkeyOCRv2").strip()
 VLLM_API_KEY = os.environ.get("TABULARIUM_VLLM_API_KEY", "").strip()
 VLLM_TIMEOUT = int(os.environ.get("TABULARIUM_VLLM_TIMEOUT", "180"))
-# Extra headers in formato JSON se specificati (es. per ngrok o custom cloud proxy)
+# Extra headers in JSON format when given (e.g. for ngrok or a custom cloud proxy)
 _headers_env = os.environ.get("TABULARIUM_VLLM_EXTRA_HEADERS", "").strip()
 try:
     import json
@@ -164,10 +161,9 @@ try:
 except Exception:
     VLLM_EXTRA_HEADERS = {}
 
-# Override globale esplicito del tetto pixel. Senza questa env, le ricette
-# per-modello scelgono il default: MonkeyOCRv2 usa 1 MP come upstream; gli altri
-# modelli mantengono il preprocessore nativo quando la recipe non dichiara un
-# tetto. `0` disattiva il limite globale.
+# Explicit global override of the pixel cap. Without this env var the per-model recipes choose
+# the default: MonkeyOCRv2 uses 1 MP like upstream; the other models keep the native
+# preprocessor when the recipe declares no cap. `0` disables the global limit.
 _max_pixels_env = os.environ.get("TABULARIUM_VLLM_MAX_PIXELS", "").strip()
 VLLM_MAX_PIXELS: int | None = int(_max_pixels_env) if _max_pixels_env else 1_003_520
 if VLLM_MAX_PIXELS is not None and VLLM_MAX_PIXELS <= 0:
@@ -179,17 +175,17 @@ OCR_ENGINE = os.environ.get("TABULARIUM_OCR_ENGINE", "auto").strip()
 # --- Frontend built --------------------------------------------------------------
 FRONTEND_DIST = RESOURCE_DIR / "frontend" / "dist"
 
-# --- Autenticazione (self-hosted) ---------------------------------------------------
-# `on` (default): login richiesto per ogni API; il primo avvio mostra la schermata
-# di setup che crea l'amministratore. `off`: modalità locale single-user storica,
-# nessun controllo (i test usano questa modalità).
+# --- Authentication (self-hosted) ----------------------------------------------
+# `on` (default): login required for every API; the first start shows the setup screen that
+# creates the administrator. `off`: historical local single-user mode, no checks (the tests use
+# this mode).
 AUTH_MODE = os.environ.get("TABULARIUM_AUTH", "on").strip().lower()
 
-# Durata delle sessioni di login in giorni (cookie HttpOnly + session in SQLite).
+# Duration of login sessions in days (HttpOnly cookie + session in SQLite).
 SESSION_TTL_DAYS = int(os.environ.get("TABULARIUM_SESSION_TTL_DAYS", "30"))
 
-# Nome del cookie di sessione (HttpOnly + SameSite=Strict: la UI è same-origin,
-# quindi niente CSRF cross-site; i client API possono usare Authorization: Bearer).
+# Name of the session cookie (HttpOnly + SameSite=Strict: the UI is same-origin, so no
+# cross-site CSRF; API clients can use Authorization: Bearer).
 SESSION_COOKIE = os.environ.get("TABULARIUM_SESSION_COOKIE", "tab_session")
 # In HTTPS deployments set this to 1. Local HTTP development keeps it off so
 # the browser can use the cookie on 127.0.0.1.
@@ -215,12 +211,12 @@ ZIP_CHUNK_BYTES = 16 * _MB
 
 
 def ensure_vault_key() -> None:
-    """Installato, nessuno lancia `setup_backend.sh`: la chiave del vault la
-    genera il primo avvio, nel `.env` della radice dati (permessi 600).
+    """Installed, nobody runs `setup_backend.sh`: the vault key is generated by the first start,
+    in the data root's `.env` (permissions 600).
 
-    Da un checkout non si tocca niente: la genera lo script di setup, come
-    sempre. La chiave non si rigenera mai se esiste: cambiarla renderebbe
-    illeggibili i credential già salvati.
+    From a checkout nothing is touched: the setup script generates it, as always. The key is
+    never regenerated when it exists: changing it would make the credentials already saved
+    unreadable.
     """
     global VAULT_KEY
     if not INSTALLED or os.environ.get("TABULARIUM_VAULT_KEY", "").strip():
@@ -238,22 +234,22 @@ def ensure_vault_key() -> None:
     os.environ["TABULARIUM_VAULT_KEY"] = key
     VAULT_KEY = key
 
-# Registrazione chiusa di default: un'istanza self-hosted non deve accettare
-# account da chiunque la raggiunga. L'admin la apre dalle Impostazioni.
+# Registration closed by default: a self-hosted instance must not accept accounts from anyone
+# who reaches it. The admin opens it from Settings.
 REGISTRATION_OPEN = os.environ.get("TABULARIUM_REGISTRATION_OPEN", "0").strip() != "0"
 
 
 def auth_enabled() -> bool:
-    """True quando le API richiedono l'autenticazione."""
+    """True when the APIs require authentication."""
     return AUTH_MODE == "on"
 
 
 def ensure_dirs() -> None:
-    """Crea le directory necessarie al primo avvio."""
+    """Create the directories needed at first start."""
     DATA_DIR.mkdir(parents=True, exist_ok=True)
     MODELS_DIR.mkdir(parents=True, exist_ok=True)
-    # `thumbs/` non è solo cache: l'import di un PDF ci scrive il PNG
-    # sorgente (`scan.py`, `pil_img.save(pdf_image_path(page_id))`) prima di
-    # confermare la pagina. Senza la cartella l'import muore con
-    # `FileNotFoundError` a metà transazione e non registra nulla.
+    # `thumbs/` is not only a cache: importing a PDF writes the source PNG there (`scan.py`,
+    # `pil_img.save(pdf_image_path(page_id))`) before confirming the page. Without the folder
+    # the import dies with `FileNotFoundError` in the middle of the transaction and registers
+    # nothing.
     (ROOT_DIR / "thumbs").mkdir(parents=True, exist_ok=True)

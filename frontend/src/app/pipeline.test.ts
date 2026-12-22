@@ -1,9 +1,9 @@
 /**
- * I tre percorsi del corpus.
+ * The corpus's three paths.
  *
- * Queste asserzioni difendono la scelta di prodotto: il corpus non è una fila
- * di tappe obbligate, quindi il percorso di riconoscimento non può dipendere
- * dal fine-tuning, e i percorsi bloccati sono bloccati per una ragione detta.
+ * These assertions defend the product choice: the corpus is not a row of compulsory stages, so
+ * the recognition path cannot depend on fine-tuning, and the blocked paths are blocked for a
+ * stated reason.
  */
 import { describe, expect, it } from 'vitest'
 import { datasetUsable, buildPipeline, buildBranches, type BranchInput } from './pipeline'
@@ -66,7 +66,7 @@ function input(overrides: Partial<BranchInput> = {}): BranchInput {
 }
 
 describe('buildBranches', () => {
-  it('senza pagine registrate, riconoscere e annotare dichiarano cosa manca', () => {
+  it('without registered pages, recognise and annotate declare what is missing', () => {
     const branches = buildBranches(
       input({
         workflow: {
@@ -86,7 +86,7 @@ describe('buildBranches', () => {
     expect(recognize.detail).toBe('')
   })
 
-  it('senza run il percorso di riconoscimento è pronto e raccomandato, e non dipende dal training', () => {
+  it('without runs the recognition path is ready and recommended, and does not depend on training', () => {
     const branches = buildBranches(input())
     const recognize = branches.find((b) => b.id === 'recognize')!
     const refine = branches.find((b) => b.id === 'refine')!
@@ -94,19 +94,19 @@ describe('buildBranches', () => {
     expect(recognize.recommended).toBe(true)
     expect(recognize.detail).toContain('3')
     expect(recognize.action.to).toBe('/')
-    // Il ramo opzionale resta aperto ma non raccomandato e senza piastra.
+    // The optional branch stays open but not recommended and without a plate.
     expect(refine.recommended).toBe(false)
     expect(refine.action.to).toBe('/dataset')
   })
 
-  it('con risultati il riconoscimento porta ai risultati, non riparte da capo', () => {
+  it('with results the recognition leads to the results, it does not start over', () => {
     const branches = buildBranches(input({ runs: [run()] }))
     const recognize = branches.find((b) => b.id === 'recognize')!
     expect(recognize.detail).toContain('3')
     expect(recognize.action.to).toBe('/risultati')
   })
 
-  it('una run in corso dice il progresso invece di offrire un’azione', () => {
+  it('a run in progress tells the progress instead of offering an action', () => {
     const branches = buildBranches(
       input({ runs: [run({ state: 'running', completed_pages: 1, succeeded_pages: 1 })] }),
     )
@@ -116,7 +116,7 @@ describe('buildBranches', () => {
     expect(recognize.action.to).toBe('/')
   })
 
-  it('annotare è concluso solo quando nessuna pagina è più nuova', () => {
+  it('annotating is over only when no page is new any more', () => {
     const parziale = buildBranches(input()).find((b) => b.id === 'annotate')!
     expect(parziale.state).toBe('todo')
     const completo = buildBranches(
@@ -133,7 +133,7 @@ describe('buildBranches', () => {
     expect(completo.state).toBe('done')
   })
 
-  it('una pagina annotata conta come lavorata, come dice la testata dell’archivio', () => {
+  it("an annotated page counts as worked on, as the archive's header says", () => {
     const branches = buildBranches(
       input({
         workflow: {
@@ -150,7 +150,7 @@ describe('buildBranches', () => {
     expect(annotate.state).toBe('todo')
   })
 
-  it('il ramo «raffina» segue la prima tappa non chiusa', () => {
+  it('the "refine" branch follows the first stage not closed', () => {
     const datasetAperto = buildBranches(input()).find((b) => b.id === 'refine')!
     expect(datasetAperto.action.to).toBe('/dataset')
 
@@ -183,14 +183,14 @@ describe('buildBranches', () => {
   })
 })
 
-// I prerequisiti dipendono dall’attività: un corpus può essere ancora in revisione.
-describe('prerequisiti di fine-tuning', () => {
-  it('un dataset già costruito sblocca il training anche con pagine ancora nuove', () => {
+// The prerequisites depend on the activity: a corpus can still be under review.
+describe('fine-tuning prerequisites', () => {
+  it('a dataset already built unlocks training even with pages still new', () => {
     const stages = buildPipeline(input({ dataset: { built: true, report: { pages: { with_blocks: 1 }, built_at: '2026-10-17' } as import('../lib/types').DatasetReport } }))
     expect(stages.find((s) => s.id === 'train')?.state).toBe('current')
   })
 
-  it('un campione approvato permette dataset e valutazione prima del training', () => {
+  it('an approved sample allows dataset and evaluation before training', () => {
     const stages = buildPipeline(input({ workflow: {
       counts: { new: 2, approved: 1 }, total_pages: 3, approved_pages: 1,
       progress: 1 / 3, next_page: null,
@@ -201,7 +201,7 @@ describe('prerequisiti di fine-tuning', () => {
   })
 })
 
-it('un report vuoto non sblocca il training', () => {
+it('an empty report does not unlock training', () => {
   const dataset = { built: true, report: { pages: { with_blocks: 0 }, built_at: '2026-10-17' } as import('../lib/types').DatasetReport }
   expect(datasetUsable(dataset)).toBe(false)
   expect(buildPipeline(input({ dataset })).find((s) => s.id === 'train')?.state).toBe('blocked')

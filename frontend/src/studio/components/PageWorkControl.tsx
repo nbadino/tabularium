@@ -1,4 +1,4 @@
-/** Assegnazione, consegna e decisione: una sola azione contestuale accanto alla pagina. */
+/** Assignment, hand-over and decision: a single contextual action next to the page. */
 import { useEffect, useRef, useState } from 'react'
 import type { PageItem, PageWork } from '../../lib/types'
 import { apiGet, apiPost, apiPut } from '../../lib/api'
@@ -21,7 +21,7 @@ export default function PageWorkControl({ page, revision, beforeAction, onChange
   const confirm = useConfirm()
   const changed = useRef(onChanged); changed.current = onChanged
   const [loadedWork, setWork] = useState<PageWork | null>(null)
-  // Un cambio pagina non deve esporre neppure per un frame le azioni della precedente.
+  // A page change must not expose the previous page's actions even for one frame.
   const work = loadedWork?.page_id === page.id ? loadedWork : null
   const [open, setOpen] = useState(false)
   const [members, setMembers] = useState<Array<{ id: number; username: string }>>([])

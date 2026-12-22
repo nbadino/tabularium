@@ -55,7 +55,7 @@ def test_domain_has_no_io() -> None:
             elif module.startswith(LAYER_PREFIXES):
                 offenders.append(f"{path.name}: importa {module} (strato applicativo)")
     assert not offenders, (
-        "domain/ deve restare puro: valori in ingresso, valori in uscita.\n  "
+        "domain/ must stay pure: values in, values out.\n  "
         + "\n  ".join(offenders)
     )
 
@@ -73,9 +73,9 @@ def test_services_reach_the_database_only_through_adapters() -> None:
         code = "\n".join(
             line for line in source.splitlines() if not line.lstrip().startswith("#")
         )
-        assert "from ..db import" not in code, f"{name}: importa il database direttamente"
+        assert "from ..db import" not in code, f"{name}: imports the database directly"
         assert "SELECT " not in code and "INSERT INTO" not in code and "DELETE FROM" not in code, (
-            f"{name}: contiene SQL; passa da app/adapters/"
+            f"{name}: contains SQL; go through app/adapters/"
         )
 
 
@@ -106,7 +106,7 @@ def test_no_name_is_defined_twice_in_the_same_scope() -> None:
             if duplicates:
                 label = getattr(scope, "name", path.name)
                 offenders.append(f"{path.relative_to(APP.parent)}::{label}: {duplicates}")
-    assert not offenders, "definizioni duplicate nello stesso scope:\n  " + "\n  ".join(offenders)
+    assert not offenders, "duplicate definitions in the same scope:\n  " + "\n  ".join(offenders)
 
 
 def test_prefill_dispatches_by_declaration_not_by_model_identity() -> None:
@@ -166,8 +166,8 @@ def test_the_api_layer_does_not_speak_sql() -> None:
         and path.name not in API_SQL_EXCEPTIONS
     ]
     assert not offenders, (
-        "query SQL nel livello HTTP: spostale in app/adapters/ o in un servizio. "
-        f"Offendenti: {offenders}"
+        "SQL queries in the HTTP layer: move them to app/adapters/ or to a service. "
+        f"Offenders: {offenders}"
     )
 
 
@@ -181,7 +181,7 @@ def test_the_pending_api_modules_are_still_pending() -> None:
         path.name for path in (APP / "api").glob("*.py") if _sql_statements(path)
     }
     assert API_SQL_PENDING <= still_dirty, (
-        "questi moduli non hanno più SQL: toglili da API_SQL_PENDING: "
+        "these modules have no SQL left: remove them from API_SQL_PENDING: "
         f"{sorted(API_SQL_PENDING - still_dirty)}"
     )
 
@@ -209,8 +209,8 @@ def test_the_service_layer_does_not_speak_sql() -> None:
         and path.name not in SERVICES_SQL_EXCEPTIONS
     ]
     assert not offenders, (
-        "query SQL in app/services/: spostale in app/adapters/. "
-        f"Offendenti: {offenders}"
+        "SQL queries in app/services/: move them to app/adapters/. "
+        f"Offenders: {offenders}"
     )
 
 
@@ -219,7 +219,7 @@ def test_the_pending_services_are_still_pending() -> None:
         path.name for path in (APP / "services").glob("*.py") if _sql_statements(path)
     }
     assert set(SERVICES_SQL_PENDING) <= still_dirty, (
-        "questi servizi non hanno più SQL: toglili da SERVICES_SQL_PENDING: "
+        "these services have no SQL left: remove them from SERVICES_SQL_PENDING: "
         f"{sorted(set(SERVICES_SQL_PENDING) - still_dirty)}"
     )
 

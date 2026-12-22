@@ -25,22 +25,22 @@ describe('summarizeForPrefill', () => {
     expect(summary).toEqual({ blocks: 5, drafts: 2, tables: 1 })
   })
 
-  it('una bozza confermata non è più una bozza', () => {
+  it('a confirmed draft is no longer a draft', () => {
     const summary = summarizeForPrefill([block({ prefill: 'rapidocr:0.9', confirmed: true })])
     expect(summary.drafts).toBe(0)
   })
 })
 
 describe('defaultPrefillMode', () => {
-  it('pagina vuota: merge', () => {
+  it('empty page: merge', () => {
     expect(defaultPrefillMode({ blocks: 0, drafts: 0, tables: 0 })).toBe('merge')
   })
 
-  it('con bozze non confermate: sostituisci le bozze', () => {
+  it('with unconfirmed drafts: replace the drafts', () => {
     expect(defaultPrefillMode({ blocks: 3, drafts: 2, tables: 0 })).toBe('replace_drafts')
   })
 
-  it('con solo lavoro umano: aggiungi, non cancellare', () => {
+  it('with human work only: add, do not delete', () => {
     expect(defaultPrefillMode({ blocks: 4, drafts: 0, tables: 1 })).toBe('merge')
   })
 })
@@ -48,11 +48,11 @@ describe('defaultPrefillMode', () => {
 describe('replacementPlan', () => {
   const summary = { blocks: 5, drafts: 2, tables: 1 }
 
-  it('merge non cancella nulla', () => {
+  it('merge deletes nothing', () => {
     expect(replacementPlan('merge', summary)).toEqual({ blocks: 0, drafts: 0, tables: 0 })
   })
 
-  it('replace_drafts cancella solo le bozze, mai le tabelle umane', () => {
+  it('replace_drafts deletes only the drafts, never the human tables', () => {
     expect(replacementPlan('replace_drafts', summary)).toEqual({
       blocks: 2,
       drafts: 2,
@@ -60,48 +60,48 @@ describe('replacementPlan', () => {
     })
   })
 
-  it('replace_all cancella tutto', () => {
+  it('replace_all deletes everything', () => {
     expect(replacementPlan('replace_all', summary)).toEqual(summary)
   })
 })
 
 describe('prefillNeedsConfirm', () => {
-  it('pagina vuota: nessuna conferma', () => {
+  it('empty page: no confirmation', () => {
     expect(
       prefillNeedsConfirm('replace_all', { blocks: 0, drafts: 0, tables: 0 }),
     ).toBe(false)
   })
 
-  it('merge su pagina piena: nessuna conferma necessaria', () => {
+  it('merge on a full page: no confirmation needed', () => {
     expect(prefillNeedsConfirm('merge', { blocks: 5, drafts: 0, tables: 1 })).toBe(false)
   })
 
-  it('qualsiasi modalità sostitutiva su pagina piena: conferma', () => {
+  it('any replacing mode on a full page: confirmation', () => {
     expect(prefillNeedsConfirm('replace_drafts', { blocks: 5, drafts: 2, tables: 1 })).toBe(true)
     expect(prefillNeedsConfirm('replace_all', { blocks: 5, drafts: 2, tables: 1 })).toBe(true)
   })
 })
 
 describe('prefillSeverity', () => {
-  it('replace_all su sole bozze resta una cancellazione leggera', () => {
+  it('replace_all on drafts only stays a light deletion', () => {
     expect(prefillSeverity('replace_all', { blocks: 2, drafts: 2, tables: 0 })).toBe('drafts')
   })
 
-  it('replace_all con lavoro umano è grave', () => {
+  it('replace_all with human work is serious', () => {
     expect(prefillSeverity('replace_all', { blocks: 5, drafts: 2, tables: 1 })).toBe('human')
   })
 
-  it('le altre modalità non sono mai gravi', () => {
+  it('the other modes are never serious', () => {
     expect(prefillSeverity('merge', { blocks: 5, drafts: 2, tables: 1 })).toBe('none')
     expect(prefillSeverity('replace_drafts', { blocks: 5, drafts: 2, tables: 1 })).toBe('none')
   })
 })
 
 describe('summarizePage', () => {
-  it('conta anche le bozze che vivono nel pannello, non solo quelle sul canvas', () => {
-    // Il canvas porta il lavoro umano e le bozze di tabella; le altre bozze
-    // stanno nel pannello contenuti. Il dialog di conferma deve vederle tutte,
-    // altrimenti sottostima ciò che la modalità scelta rimuove.
+  it('also counts the drafts that live in the panel, not only those on the canvas', () => {
+    // The canvas carries the human work and the table drafts; the other drafts are in the content
+    // panel. The confirmation dialog must see them all, otherwise it underestimates what the
+    // chosen mode removes.
     const onCanvas = [
       { label: 'Title', prefill: null, confirmed: true },
       { label: 'Table', prefill: 'model:official', confirmed: false },
@@ -117,7 +117,7 @@ describe('summarizePage', () => {
     expect(summary.tables).toBe(1)
   })
 
-  it('senza bozze nel pannello coincide con il solo canvas', () => {
+  it('without drafts in the panel it coincides with the canvas alone', () => {
     const blocks = [{ label: 'Title', prefill: null, confirmed: true }]
     expect(summarizePage(blocks, [])).toEqual(summarizeForPrefill(blocks))
   })

@@ -1,4 +1,4 @@
-"""API pagine: listing, aggiornamento metadati, thumbnail e preview."""
+"""Pages API: listing, metadata updates, thumbnails and previews."""
 from __future__ import annotations
 
 import hashlib
@@ -236,8 +236,8 @@ def update_page(
         )
 
 
-# Il calcolo di «pagina pronta» è logica di dominio condivisa: vive in
-# ``services/pages.py::compute_readiness``. Il router lo espone via HTTP.
+# Computing "page ready" is shared domain logic: it lives in
+# ``services/pages.py::compute_readiness``. The router exposes it over HTTP.
 
 
 @router.get("/api/pages/{page_id}/readiness")
@@ -273,11 +273,11 @@ def approve_page(
 
 
 class BulkApproveIn(BaseModel):
-    # `None` = tutte le pagine del progetto; una lista = solo quelle.
+    # `None` = every page of the project; a list = only those.
     page_ids: list[int] | None = None
-    # Conferma anche le bozze non verificate (le rende verità): esplicito,
-    # perché insegna al modello il proprio output. Senza, si approvano solo le
-    # pagine già pronte e le altre si dichiarano saltate.
+    # Also confirm unverified drafts (turning them into truth): explicit, because it teaches the
+    # model its own output. Without it, only pages already ready are approved and the others are
+    # reported as skipped.
     confirm_drafts: bool = False
 
 
@@ -288,7 +288,7 @@ def approve_pages_bulk(
     request: Request,
     user: dict = Depends(require_resource(write=True)),
 ) -> dict:
-    """Approva in blocco le pagine del progetto (con `confirm_drafts` anche le bozze)."""
+    """Approve the project's pages in bulk (with `confirm_drafts`, the drafts too)."""
     lang = parse_lang(request.headers.get("accept-language"))
     report = pagesvc.approve_pages(
         project_id,
@@ -346,10 +346,10 @@ def page_thumbnail(
 ) -> FileResponse:
     page = _get_page_or_404(page_id)
     thumb = pagesvc.ensure_thumbnail(page)
-    # Archivio, Riconosci e Studio mostrano le stesse centinaia di miniature:
-    # senza una cache anche breve il browser le rivalidava una per una a ogni
-    # cambio di schermata. Un minuto basta a un giro fra le schermate, e dopo un nuovo master la
-    # ETag cambia comunque alla prima rivalidazione.
+    # Archive, Recognize and Studio show the same hundreds of thumbnails: without even a short
+    # cache the browser revalidated them one by one at every change of screen. A minute is
+    # enough for a round between screens, and after a new master the ETag changes anyway at the
+    # first revalidation.
     return FileResponse(thumb, media_type="image/jpeg", headers={"Cache-Control": "private, max-age=60"})
 
 
@@ -364,7 +364,7 @@ def page_preview(
 
 
 def _invalidate_page_cache(page_id: int) -> None:
-    """Elimina thumbnails/preview/tiles cachate così si rigenerano dal deskew."""
+    """Delete cached thumbnails/previews/tiles so they are regenerated from the deskew."""
     for p in (pagesvc.thumb_path(page_id), pagesvc.preview_path(page_id)):
         if p.exists():
             p.unlink(missing_ok=True)
@@ -385,11 +385,11 @@ def _drop_transform(page_id: int) -> None:
 @router.post("/api/pages/{page_id}/deskew")
 def deskew_page(
     page_id: int,
-    confirm: bool = Query(default=False, description="elimina i blocchi già annotati"),
+    confirm: bool = Query(default=False, description="delete the blocks already annotated"),
     _auth: dict = Depends(require_resource(write=True)),
 ) -> dict:
-    """Raddrizza la pagina (text deskew). Cambia le coordinate: richiede pagina
-    senza blocchi, oppure ?confirm=true per cancellarli e ripartire."""
+    """Straighten the page (text deskew). Changes the coordinates: requires a page without
+    blocks, or ?confirm=true to delete them and start over."""
     from ..services import images as imgmod
 
     page = _get_page_or_404(page_id)
@@ -434,10 +434,10 @@ def deskew_page(
 @router.delete("/api/pages/{page_id}/deskew")
 def deskew_remove(
     page_id: int,
-    confirm: bool = Query(default=False, description="elimina i blocchi già annotati"),
+    confirm: bool = Query(default=False, description="delete the blocks already annotated"),
     _auth: dict = Depends(require_resource(write=True)),
 ) -> dict:
-    """Rimuove ogni trasformazione salvata e torna all'immagine originale."""
+    """Remove every saved transformation and go back to the original image."""
     _get_page_or_404(page_id)
     with annotationstore.writing() as writer:
         n_blocks = writer.count_blocks(page_id)
@@ -470,12 +470,12 @@ class TransformCandidateRequest(BaseModel):
 def align_page_endpoint(
     page_id: int,
     payload: AlignRequest,
-    confirm: bool = Query(default=False, description="elimina i blocchi già annotati"),
+    confirm: bool = Query(default=False, description="delete the blocks already annotated"),
     _auth: dict = Depends(require_resource(write=True)),
 ) -> dict:
-    """Allinea la pagina con livello di qualità scelto: basic = solo rotazione,
-    medium/high = preprocessore ufficiale MonkeyOCRv2.
-    Cambia le coordinate: richiede pagina senza blocchi o ?confirm=true."""
+    """Align the page with a chosen quality level: basic = rotation only, medium/high = official
+    MonkeyOCRv2 preprocessor. Changes the coordinates: requires a page without blocks or
+    ?confirm=true."""
     from ..services import dewarp
 
     page = _get_page_or_404(page_id)
@@ -544,7 +544,7 @@ def _transform_state(page_id: int) -> dict:
             "deskew": {"available": images.cv2_available()},
             "perspective": {"available": images.cv2_available()},
             "mesh": {"available": True},
-            # Unica rettifica neurale: quella del modello stesso.
+            # The only neural rectification: the model's own.
             "monkeyocr": {"available": monkey_preprocess.available()},
         },
     }
@@ -578,7 +578,7 @@ def generate_transform_candidate(
     payload: TransformCandidateRequest,
     _auth: dict = Depends(require_resource(write=True)),
 ) -> dict:
-    """Genera una proposta lossless senza cambiare canvas, crop o annotazioni."""
+    """Generate a lossless proposal without changing canvas, crops or annotations."""
     from ..services import dewarp
 
     with connect() as conn:
@@ -626,10 +626,10 @@ def generate_transform_candidate(
 @router.post("/api/pages/{page_id}/transform/accept")
 def accept_transform_candidate(
     page_id: int,
-    confirm: bool = Query(default=False, description="elimina i blocchi già annotati"),
+    confirm: bool = Query(default=False, description="delete the blocks already annotated"),
     _auth: dict = Depends(require_resource(write=True)),
 ) -> dict:
-    """Promuove atomicamente la proposta a master dopo conferma esplicita."""
+    """Atomically promote the proposal to master after an explicit confirmation."""
     candidate = pagesvc.candidate_path(page_id)
     metadata = pagesvc.read_transform_meta(page_id, candidate=True)
     if not candidate.exists() or metadata is None:

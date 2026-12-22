@@ -1,10 +1,9 @@
 /**
- * Lista di controllo dei passi di configurazione (locale, Vast.ai).
+ * Checklist of the configuration steps (local, Vast.ai).
  *
- * Una voce = numero, titolo, stato scritto, corpo. Lo stato non è mai solo
- * colore: il badge lo dice a parole e il numero diventa ✓ a voce compiuta.
- * Le voci in attesa restano visibili ma attenuate, così si vede cosa viene
- * dopo senza poterlo toccare prima del tempo.
+ * An entry = number, title, written state, body. The state is never colour alone: the badge says
+ * it in words and the number becomes ✓ when the entry is done. The waiting entries stay visible
+ * but dimmed, so one can see what comes next without being able to touch it ahead of time.
  */
 import type { ReactNode } from 'react'
 import { Badge } from '../ui'
@@ -30,7 +29,7 @@ export function ChecklistItem({
   title: string
   state: ChecklistState
   stateLabel: string
-  /** Azione secondaria in testata (es. «Cambia» su una voce compiuta). */
+  /** Secondary action in the header (e.g. "Change" on an entry that is done). */
   aux?: ReactNode
   children?: ReactNode
 }) {

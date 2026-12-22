@@ -1,13 +1,12 @@
 /**
- * «Condividi» — gestione dell'accesso al progetto, stile Drive.
+ * "Share" — management of access to the project, Drive style.
  *
- * L'unica superficie in cui si aggiungono persone, si cambia ruolo e si
- * trasferisce la proprietà. Riusa le API già esistenti (`members`,
- * `member-candidates`, `owner`, `activity`); non introduce un modello di
- * permessi nuovo.
+ * The only surface where people are added, roles changed and ownership transferred. It reuses the
+ * existing APIs (`members`, `member-candidates`, `owner`, `activity`); it does not introduce a
+ * new permission model.
  *
- * Chi non è proprietario (né admin) vede la lista in sola lettura: il backend
- * è la fonte di verità, qui si disabilita solo ciò che finirebbe in un 403.
+ * Whoever is not the owner (nor an admin) sees the list read-only: the backend is the source of
+ * truth, here only what would end in a 403 is disabled.
  */
 import { useEffect, useMemo, useRef, useState } from 'react'
 import { Link } from 'react-router'
@@ -78,8 +77,8 @@ export default function ShareDialog({
   }
 
   useEffect(() => {
-    // Si ricarica solo al cambio progetto: `load` cambia a ogni render e
-    // metterlo nelle dipendenze riaprirebbe la richiesta in loop.
+    // It reloads only when the project changes: `load` changes at every render and putting it in
+    // the dependencies would reopen the request in a loop.
     setLoading(true)
     void load().catch(setError).finally(() => setLoading(false))
     // eslint-disable-next-line react-hooks/exhaustive-deps
@@ -181,7 +180,7 @@ export default function ShareDialog({
     try {
       setActivity((await apiGet<{ items: ProjectActivity[] }>(`/projects/${projectId}/activity?limit=15`)).items)
     } catch {
-      // L'attività è informativa: non deve bloccare una modifica già riuscita.
+      // The activity is informative: it must not block a change that has already succeeded.
     }
   }
 
@@ -239,7 +238,7 @@ export default function ShareDialog({
                         key={candidate.user_id}
                         type="button"
                         disabled={busy}
-                        // `onMouseDown` scatta prima del blur che chiuderebbe il menu.
+                        // `onMouseDown` fires before the blur that would close the menu.
                         onMouseDown={(e) => e.preventDefault()}
                         onClick={() => { setSelected(candidate); setQuery(candidate.username); setPickerOpen(false); setNotice(null) }}
                         className="flex w-full items-center gap-2 px-3 py-1.5 text-left text-[12px] hover:bg-[color:var(--color-fill)] disabled:opacity-50"

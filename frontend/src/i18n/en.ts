@@ -1919,7 +1919,7 @@ export const en: Dict = {
     cellAria: 'Row {r}, column {c} cell',
     phantomNote:
       'Phantom columns: present in the structure but with no header in the original.',
-    // DEPRECATE: usate solo da TableGridOverlay (confini sul ritaglio), non montato.
+    // DEPRECATED: used only by TableGridOverlay (boundaries on the crop), not mounted.
     vlineAria: 'Vertical ruling line {n}',
     hlineAria: 'Horizontal ruling line {n}',
     otslNote: 'OTSL generated — the format used for fine-tuning',
@@ -1957,8 +1957,8 @@ export const en: Dict = {
     detectOcrSummary: 'OCR {engine}: {filled} cells filled, {blank} blank, mean confidence {score}%',
     detectWeak:
       '{n} weakly attested boundaries: check them against the crop before transcribing.',
-    // DEPRECATE: chiavi del solo TableGridOverlay, la superficie di editing dei
-    // confini geometria-dipendente che non è montata da nessuna parte.
+    // DEPRECATED: keys of TableGridOverlay alone, the geometry-dependent boundary editing surface
+    // that is not mounted anywhere.
     overlayTitle: 'Crop and proposed grid',
     overlayIdle: 'Drag a boundary to move it. Select one to read its support or reject it.',
     overlayArmV: 'Click the crop where the new column boundary runs.',

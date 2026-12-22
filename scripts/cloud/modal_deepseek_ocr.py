@@ -1,28 +1,27 @@
-"""Modal: deployment serverless del VLM deepseek-ai/DeepSeek-OCR-2 via vLLM.
+"""Modal: serverless deployment of the VLM deepseek-ai/DeepSeek-OCR-2 through vLLM.
 
-Stessa architettura di ``modal_vllm.py`` (MonkeyOCRv2): vedi quel file per il
-razionale di `subprocess.Popen` dentro `@modal.web_server`.
+Same architecture as ``modal_vllm.py`` (MonkeyOCRv2): see that file for the rationale of
+`subprocess.Popen` inside `@modal.web_server`.
 
-Requisiti verificati su recipes.vllm.ai/deepseek-ai/DeepSeek-OCR-2 e sulla
-card Hugging Face (agosto 2026):
-  - repo HF: ``deepseek-ai/DeepSeek-OCR-2`` (3B, ~6 GB su disco in BF16,
-    licenza Apache-2.0 — non MIT come indicato in una stima precedente).
-  - richiede **vLLM >= 0.12.0**: l'architettura ha una storia di breaking
-    change fra versioni vLLM (issue vllm-project/vllm#33252, GH DeepSeek-OCR
-    #231 su una versione precedente) — verificare con `vllm serve --help`
-    prima di un deploy reale, non fidarsi ciecamente del pin qui sotto.
-  - `--trust-remote-code` richiesto (confermato su README/model card).
-  - logits processor dedicato per evitare loop di generazione su documenti
-    lunghi, stesso principio di MinerU2.5/Unlimited-OCR.
-  - la "Gundam mode" (compressione ottica/crop tiling) è hardcoded
-    nell'integrazione vLLM: nessun flag la controlla.
-  - card ufficiale: "una singola GPU >= 8GB è tipicamente sufficiente per
-    l'inferenza BF16" — margine comodo su L4 (24 GB).
+Requirements verified on recipes.vllm.ai/deepseek-ai/DeepSeek-OCR-2 and on the Hugging Face card
+(August 2026):
+  - HF repo: ``deepseek-ai/DeepSeek-OCR-2`` (3B, ~6 GB on disk in BF16, Apache-2.0 licence — not
+    MIT as stated in an earlier estimate).
+  - requires **vLLM >= 0.12.0**: the architecture has a history of breaking changes between vLLM
+    versions (issue vllm-project/vllm#33252, GH DeepSeek-OCR #231 on an earlier version) — check
+    with `vllm serve --help` before a real deploy, do not trust the pin below blindly.
+  - `--trust-remote-code` required (confirmed on README/model card).
+  - dedicated logits processor to avoid generation loops on long documents, same principle as
+    MinerU2.5/Unlimited-OCR.
+  - "Gundam mode" (optical compression/crop tiling) is hardcoded in the vLLM integration: no
+    flag controls it.
+  - official card: "a single GPU >= 8GB is typically sufficient for BF16 inference" —
+    comfortable margin on L4 (24 GB).
 
-Uso:
+Usage:
   modal deploy scripts/cloud/modal_deepseek_ocr.py
 
-L'URL dell'endpoint è stampato da `modal deploy` e ha forma:
+The endpoint's URL is printed by `modal deploy` and has the form:
   https://<WORKSPACE>--tabularium-deepseek-ocr-serve.modal.run
 """
 
@@ -93,7 +92,7 @@ app = modal.App(APP_NAME)
 @modal.concurrent(max_inputs=MAX_INPUTS)
 @modal.web_server(PORT, startup_timeout=1800)
 def serve():
-    """Avvia `vllm serve` con i flag verificati per DeepSeek-OCR-2."""
+    """Start `vllm serve` with the flags verified for DeepSeek-OCR-2."""
     argv = [
         "vllm", "serve", MODEL_ID,
         "--host", "0.0.0.0",
@@ -108,17 +107,17 @@ def serve():
     if api_key:
         argv.extend(["--api-key", api_key])
 
-    print(">> Avvio:", " ".join(argv))
+    print(">> Starting:", " ".join(argv))
     argv = apply_serving_overrides(argv)
     proc = subprocess.Popen(argv)
 
     deadline = time.monotonic() + 10 * 60
     while time.monotonic() < deadline:
         if proc.poll() is not None:
-            raise RuntimeError(f"vllm serve uscito con codice {proc.returncode} durante l'avvio")
+            raise RuntimeError(f"vllm serve exited with code {proc.returncode} during startup")
         try:
             urllib.request.urlopen(f"http://127.0.0.1:{PORT}/health", timeout=2)
-            print(">> vLLM pronto su /health")
+            print(">> vLLM ready on /health")
             break
         except Exception:  # noqa: BLE001
             time.sleep(2)

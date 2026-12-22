@@ -1,13 +1,13 @@
-"""Regressioni del provisioning cloud del training.
+"""Regressions of the cloud provisioning of training.
 
-Sono test sul *file* di setup, non sul backend: il loro scopo è impedire che due
-errori già visti su un host GPU tornino silenziosamente.
+They are tests on the setup *file*, not on the backend: their purpose is to keep two errors
+already seen on a GPU host from silently coming back.
 
-1. Il fork ms-swift di MonkeyOCRv2 non versiona
-   `swift/llm/dataset/data/dataset_info.json`, ma lo importa a runtime:
-   senza, `swift sft` muore con `JSONDecodeError` prima di leggere il dataset.
-2. Torch non deve essere riscaricato a ogni provisioning quando il venv ha già
-   la CUDA che l'indice del driver richiede.
+1. MonkeyOCRv2's ms-swift fork does not version `swift/llm/dataset/data/dataset_info.json`, but
+   imports it at runtime: without it, `swift sft` dies with `JSONDecodeError` before reading the
+   dataset.
+2. Torch must not be downloaded again at every provisioning when the venv already has the CUDA
+   the driver's index requires.
 """
 from __future__ import annotations
 
@@ -38,9 +38,9 @@ def test_torch_install_is_skipped_when_cuda_already_matches():
     assert 'HAVE_CUDA="$(python -c' in text
     assert 'HAVE_VISION="$(python -c' in text
     assert 'if [ -n "$HAVE_CUDA" ] && [ "$HAVE_CUDA" = "$WANT_CUDA" ] && [ -n "$HAVE_VISION" ]' in text
-    # Torchvision è importato dal modello: non basta controllare torch.
+    # The model imports Torchvision: checking torch is not enough.
     assert 'python -m pip install torch torchvision --index-url "$TORCH_INDEX"' in text
-    # L'installazione deve stare nel ramo else, non essere incondizionata.
+    # The installation must be in the else branch, not unconditional.
     install = 'python -m pip install torch torchvision --index-url "$TORCH_INDEX"'
     before = text[: text.index(install)][-1500:]
     assert "else" in before
@@ -49,7 +49,7 @@ def test_torch_install_is_skipped_when_cuda_already_matches():
 def test_want_cuda_maps_each_torch_index_correctly():
     text = _script()
     match = re.search(r"WANT_CUDA=.*?sed -nE '([^']+)'", text)
-    assert match, "espressione WANT_CUDA non trovata"
+    assert match, "WANT_CUDA expression not found"
     expression = match.group(1)
     expected = {
         "https://download.pytorch.org/whl/cu128": "12.8",

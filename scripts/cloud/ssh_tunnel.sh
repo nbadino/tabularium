@@ -2,16 +2,16 @@
 # ==============================================================================
 # Tabularium — Local SSH Tunnel for Cloud Inference (Vast.ai / RunPod)
 # ==============================================================================
-# Crea un tunnel SSH sicuro e cifrato tra il tuo PC locale e l'istanza GPU cloud.
-# In questo modo il backend Tabularium invia le richieste a http://127.0.0.1:8888/v1
-# senza dover esporre porte pubbliche non protette su internet.
+# Creates a secure, encrypted SSH tunnel between your local PC and the cloud GPU instance. This
+# way the Tabularium backend sends its requests to http://127.0.0.1:8888/v1 without having to
+# expose unprotected public ports on the internet.
 #
-# Esempi d'uso:
-#   1) Copiando la stringa SSH di Vast.ai:
+# Usage examples:
+#   1) Copying Vast.ai's SSH string:
 #      ./scripts/cloud/ssh_tunnel.sh "ssh -p 34567 root@198.51.100.24 -L 8080:localhost:8080"
-#   2) Passando host e porta (con host key già registrata):
+#   2) Passing host and port (with the host key already registered):
 #      ./scripts/cloud/ssh_tunnel.sh root@198.51.100.24 -p 34567
-#   3) Specificando porta locale e remota personalizzata:
+#   3) Specifying a custom local and remote port:
 #      LOCAL_PORT=8888 REMOTE_PORT=8888 ./scripts/cloud/ssh_tunnel.sh root@198.51.100.24 -p 34567
 # ==============================================================================
 set -euo pipefail
@@ -31,13 +31,13 @@ fi
 
 RAW_INPUT="$*"
 
-# Estrai host e porta se l'utente ha incollato l'intero comando ssh
+# Extract host and port when the user pasted the whole ssh command
 TARGET=""
 SSH_ARGS=()
 
 if [[ "$RAW_INPUT" =~ ssh[[:space:]]+(.*) ]]; then
   REST="${BASH_REMATCH[1]}"
-  # Il comando incollato è input dell'utente: non valutarlo come shell code.
+  # The pasted command is user input: do not evaluate it as shell code.
   read -r -a ARGS <<< "$REST"
   for ((i=0; i<${#ARGS[@]}; i++)); do
     arg="${ARGS[i]}"
@@ -45,7 +45,7 @@ if [[ "$RAW_INPUT" =~ ssh[[:space:]]+(.*) ]]; then
       SSH_ARGS+=("-p" "${ARGS[i+1]}")
       ((i++))
     elif [[ "$arg" == "-L"* ]]; then
-      # salta eventuali -L passati nel comando grezzo, usiamo il nostro LOCAL_PORT:127.0.0.1:REMOTE_PORT
+      # skip any -L passed in the raw command, we use our own LOCAL_PORT:127.0.0.1:REMOTE_PORT
       if [[ "$arg" == "-L" ]]; then ((i++)); fi
     elif [[ "$arg" == -* ]]; then
       SSH_ARGS+=("$arg")

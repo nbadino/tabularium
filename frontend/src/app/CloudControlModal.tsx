@@ -12,27 +12,35 @@ import { DEFAULT_MODEL_ID } from '../lib/constants'
 interface CloudControlModalProps {
   open: boolean
   onClose: () => void
-  /** Scheda da aprire quando l'apertura nasce da una scelta fatta fuori
-   *  (es. «Deploya su Vast» dalla libreria modelli): vince sul guess
-   *  dedotto dall'URL attivo. */
+  /**
+   * Tab to open when the opening comes from a choice made outside (e.g. "Deploy on Vast" from the
+   * model library): it wins over the guess deduced from the active URL.
+   */
   focusProvider?: Provider | null
-  /** Adapter scelto nella libreria: preseleziona il modello da deployare
-   *  nella scheda del provider indicato. */
+  /** Adapter chosen in the library: preselects the model to deploy in the given provider's tab. */
   focusAdapterId?: string | null
-  /** Nome mostrato del modello scelto: serve a dichiarare l'intento nella
-   *  striscia di deploy guidato (l'adapter da solo non parla all'utente). */
+  /**
+   * Displayed name of the chosen model: it serves to declare the intent in the guided deploy
+   * strip (the adapter alone does not speak to the user).
+   */
   focusModelLabel?: string | null
-  /** Reso nella pagina (passo «Configura» dell'hub Modelli) invece che in una
-   *  modale: niente cornice né riga «in uso ora», che l'hub mostra già. */
+  /**
+   * Rendered in the page (the Models hub's "Configure" step) instead of in a modal: no frame and
+   * no "in use now" row, which the hub already shows.
+   */
   inline?: boolean
-  /** Mostra solo la sezione di questo provider: nel percorso guidato la
-   *  destinazione è già decisa e le altre tre sarebbero rumore. */
+  /**
+   * Show only this provider's section: in the guided path the destination is already decided and
+   * the other three would be noise.
+   */
   onlyProvider?: Provider | null
 }
 
-/** In linea la sezione del provider è l'unica visibile: un soffietto che si
- *  può chiudere su se stesso non ha senso, quindi diventa un modulo fisso,
- *  numerato come il passo «Configura» dell'hub in cui vive. */
+/**
+ * Inline, the provider's section is the only one visible: an accordion that can close on itself
+ * makes no sense, so it becomes a fixed module, numbered like the "Configure" step of the hub it
+ * lives in.
+ */
 function InlineSection({ tab, aux, children }: { tab: string; quiet?: boolean; aux?: React.ReactNode; defaultOpen?: boolean; children: React.ReactNode }) {
   return <Module tab={`3 · ${tab}`} aux={aux}>{children}</Module>
 }
@@ -47,7 +55,7 @@ interface TunnelState {
   error?: string | null
 }
 
-/** Une istanza affittata (Vast.ai o RunPod): stessa forma per entrambi i provider. */
+/** A rented instance (Vast.ai or RunPod): the same shape for both providers. */
 interface RentedInstance {
   id: number | string
   status: string
@@ -56,9 +64,9 @@ interface RentedInstance {
   dph_total: number | null
   ssh_host: string | null
   ssh_port: number | null
-  // Vast.ai pubblica due vie diverse verso la stessa istanza: l'IP della
-  // macchina («Direct SSH Connect») e il forwarder ssh*.vast.ai. Il backend le
-  // tiene separate perché non sono combinabili e non falliscono allo stesso modo.
+  // Vast.ai publishes two different ways to the same instance: the machine's IP ("Direct SSH
+  // Connect") and the ssh*.vast.ai forwarder. The backend keeps them separate because they cannot
+  // be combined and do not fail in the same way.
   ssh_direct_host?: string | null
   ssh_direct_port?: number | null
   ssh_proxy_host?: string | null
@@ -69,7 +77,7 @@ interface RentedInstance {
   cost_estimate?: { estimated_usd: number; hours: number; hourly_rate: number }
 }
 
-/** Preflight dell'account Vast.ai: valida la chiave e mostra il credito. */
+/** Preflight of the Vast.ai account: validates the key and shows the credit. */
 interface VastAccount {
   id: number | null
   email: string | null
@@ -77,7 +85,7 @@ interface VastAccount {
   balance_ok: boolean
 }
 
-/** Chiave SSH dedicata al cloud: il backend non espone mai la parte privata. */
+/** SSH key dedicated to the cloud: the backend never exposes the private part. */
 interface VastSshKey {
   exists: boolean
   fingerprint: string
@@ -90,7 +98,7 @@ interface VastOffer {
   id: number
   gpu_name: string | null
   num_gpus: number
-  /** VRAM per GPU, in MB come la espone il provider. */
+  /** VRAM per GPU, in MB as the provider exposes it. */
   gpu_ram: number | null
   cpu_ram?: number | null
   /** Vast encodes compute capability as 750 for sm_75. */
@@ -120,26 +128,30 @@ interface ModalStatus {
 
 type Provider = 'vast' | 'runpod' | 'modal' | 'manual'
 
-/** Nome del credential Vast nel vault del backend: la chiave non torna mai al browser. */
+/** Name of the Vast credential in the backend's vault: the key never comes back to the browser. */
 const VAST_SECRET = 'vast_api_key'
 
-/** Modello servibile su GPU a noleggio, con la ricetta ufficiale che lo governa
- *  (`backend/app/services/serve_recipes.py`): framework, versione di vLLM e
- *  flag che determinano la precisione. `supported: false` = richiede
- *  un'immagine Docker dedicata, quindi passa dalle template Modal. */
+/**
+ * Model that can be served on a rented GPU, with the official recipe that governs it
+ * (`backend/app/services/serve_recipes.py`): framework, vLLM version and flags that determine the
+ * accuracy. `supported: false` = it requires a dedicated Docker image, so it goes through the
+ * Modal templates.
+ */
 interface VastModel {
   adapter_id: string
   hf_repo: string
   served_model_name: string
   runtime: string
   supported: boolean
-  /** L'architettura vive in un'immagine dedicata: l'istanza va noleggiata con
-   *  quella, il che rende la scelta del modello un passo *prima* del noleggio. */
+  /**
+   * The architecture lives in a dedicated image: the instance must be rented with it, which makes
+   * the choice of the model a step *before* the rental.
+   */
   needs_own_image: boolean
   docker_image: string
-  /** Spazio libero da avere nel container prima del provisioning. */
+  /** Free space to have in the container before provisioning. */
   min_free_disk_gb: number
-  /** VRAM libera minima consigliata dal preset del modello. */
+  /** Minimum free VRAM recommended by the model's preset. */
   min_free_vram_gb: number
   min_free_ram_gb?: number
   min_compute_capability?: number
@@ -147,13 +159,12 @@ interface VastModel {
 }
 
 /**
- * Preparazione Vast.ai in corso, sopravvissuta al ricaricamento.
+ * Vast.ai preparation in progress, surviving a reload.
  *
- * Lo script di setup gira sulla GPU e non si ferma se la pagina si chiude:
- * senza questo promemoria la UI, riaperta, non sapeva più che cosa stava
- * seguendo e mostrava «non preparato» mentre il server si installava. Non
- * contiene segreti: solo quale istanza, quale endpoint SSH e quale nome
- * servito aspettare.
+ * The setup script runs on the GPU and does not stop when the page is closed: without this
+ * reminder the UI, once reopened, no longer knew what it was following and showed "not prepared"
+ * while the server was being installed. It contains no secrets: only which instance, which SSH
+ * endpoint and which served name to wait for.
  */
 const VAST_JOB_KEY = 'tabularium.vast.job'
 interface VastJob {
@@ -187,7 +198,7 @@ export function writeVastJob(job: VastJob | null) {
     if (job) localStorage.setItem(VAST_JOB_KEY, JSON.stringify(job))
     else localStorage.removeItem(VAST_JOB_KEY)
   } catch {
-    /* storage non disponibile: la ripresa dopo un refresh passa dalla sonda del log */
+    /* storage not available: resuming after a refresh goes through the log probe */
   }
 }
 
@@ -203,7 +214,7 @@ export function readPreference(key: string): string | null {
   }
 }
 
-/** Su quale provider aprire il pannello: quello che l'endpoint salvato indica già. */
+/** Which provider to open the panel on: the one the saved endpoint already points to. */
 function guessProvider(url: string): Provider {
   if (url.includes('.modal.run')) return 'modal'
   if (url.includes('proxy.runpod.net') || url.includes('api.runpod.ai')) return 'runpod'
@@ -212,13 +223,12 @@ function guessProvider(url: string): Provider {
 }
 
 /**
- * Endpoint SSH su cui agire: l'override dell'utente vince su quello dell'API.
+ * SSH endpoint to act on: the user's override wins over the API's.
  *
- * Serve al caso in cui Vast.ai pubblica solo il forwarder `ssh*.vast.ai` (che
- * può rifiutare la chiave) e tiene `public_ipaddr` a `null`: l'indirizzo
- * diretto esiste allora solo nella console del provider. L'override vale per
- * intero o per niente — host di una via e porta dell'altra non descrivono
- * nessuna destinazione reale.
+ * It serves the case in which Vast.ai publishes only the `ssh*.vast.ai` forwarder (which may
+ * refuse the key) and keeps `public_ipaddr` at `null`: the direct address then exists only in the
+ * provider's console. The override holds in full or not at all — the host of one way and the port
+ * of the other describe no real destination.
  */
 export function resolveSshEndpoint(
   inst: Pick<RentedInstance, 'ssh_host' | 'ssh_port'>,
@@ -232,7 +242,7 @@ export function resolveSshEndpoint(
   return null
 }
 
-/** Quale template Modal è già in uso: si legge dal nome dell'app nell'URL salvato. */
+/** Which Modal template is already in use: read from the app's name in the saved URL. */
 export function guessModalTemplate(url: string): string {
   if (url.includes('paddleocr')) return 'paddleocr-vl'
   if (url.includes('mineru')) return 'mineru'
@@ -245,7 +255,7 @@ export function guessModalTemplate(url: string): string {
   return 'monkeyocrv2'
 }
 
-/** Modello servito + adapter da attivare quando si usa l'endpoint di una template. */
+/** Served model + adapter to activate when a template's endpoint is used. */
 export const MODAL_TEMPLATE_TARGET: Record<string, { model: string; adapterId: string }> = {
   monkeyocrv2: { model: 'MonkeyOCRv2', adapterId: DEFAULT_MODEL_ID },
   'paddleocr-vl': { model: 'PaddleOCR-VL-1.6', adapterId: 'paddleocr-vl' },
@@ -258,21 +268,27 @@ export const MODAL_TEMPLATE_TARGET: Record<string, { model: string; adapterId: s
   teleocr: { model: 'StarDoc-AI/TeleOCR', adapterId: 'teleocr' },
 }
 
-/** Inverso di `MODAL_TEMPLATE_TARGET`: dalla scelta fatta nella libreria
- *  modelli (adapter) alla template Modal che lo serve. */
+/**
+ * Inverse of `MODAL_TEMPLATE_TARGET`: from the choice made in the model library (adapter) to the
+ * Modal template that serves it.
+ */
 const TEMPLATE_BY_ADAPTER: Record<string, string> = Object.fromEntries(
   Object.entries(MODAL_TEMPLATE_TARGET).map(([template, target]) => [target.adapterId, template]),
 )
 
-/** Solo le template il cui adapter ha un percorso OCR verificato (prompt/
- * parsing, v. `supported_prefill_modes` in model_adapters.py) abilitano il
- * prefill pagina intera. GLM-OCR/DeepSeek-OCR-2/Qwen3-VL sono deployabili
- * (v. docs/guide/local-inference.md) ma non ancora integrati nel prefill: la GPU
- * si può comunque accendere e testare via playground/valutazione. */
+/**
+ * Only the templates whose adapter has a verified OCR path (prompts/parsing, see
+ * `supported_prefill_modes` in model_adapters.py) enable the whole-page prefill.
+ * GLM-OCR/DeepSeek-OCR-2/Qwen3-VL can be deployed (see docs/guide/local-inference.md) but are not
+ * yet integrated into the prefill: the GPU can still be turned on and tested through
+ * playground/evaluation.
+ */
 export const PREFILL_MODAL_TEMPLATES = ['monkeyocrv2', 'paddleocr-vl', 'mineru', 'unlimited-ocr', 'dots-ocr']
 
-/** Elenco statico: rispecchia `modal_manager.TEMPLATES` sul backend, non
- *  dipende dal primo round-trip di stato per apparire nella UI. */
+/**
+ * Static list: it mirrors `modal_manager.TEMPLATES` on the backend, it does not depend on the
+ * first status round trip to appear in the UI.
+ */
 export const MODAL_TEMPLATES = [
   { id: 'monkeyocrv2', label: 'MonkeyOCRv2-Parsing' },
   { id: 'paddleocr-vl', label: 'PaddleOCR-VL-1.6' },
@@ -285,10 +301,12 @@ export const MODAL_TEMPLATES = [
   { id: 'teleocr', label: 'TeleOCR' },
 ]
 
-/** Endpoint e id modello del gateway OpenCode per Gemini 4 Argon. Rispecchiano
- *  `backend/app/services/opencode_gateway.py`: sono un precompilato comodo, non
- *  una verità — l'endpoint resta modificabile a mano. La chiave la legge il
- *  backend dall'archivio di opencode, quindi qui non si mostra. */
+/**
+ * Endpoint and model id of the OpenCode gateway for Gemini 4 Argon. They mirror
+ * `backend/app/services/opencode_gateway.py`: they are a convenient prefill, not a truth — the
+ * endpoint can still be edited by hand. The backend reads the key from opencode's store, so it is
+ * not shown here.
+ */
 export const OPENCODE_ARGON_URL = 'https://opencode.ai/inference/go/google/v1beta'
 export const OPENCODE_ARGON_MODEL = 'gemini-4-argon'
 
@@ -300,11 +318,11 @@ export function CloudControlModal({ open, onClose, focusProvider, focusAdapterId
   const { t } = useI18n()
   const confirm = useConfirm()
   const inf = useInference()
-  // La destinazione esplicita vince sempre: il guess dall'URL vale solo come
-  // ripiego quando l'apertura non nasce da una scelta di modello.
+  // The explicit destination always wins: the guess from the URL holds only as a fallback when
+  // the opening does not come from a choice of model.
   const initialProvider = focusProvider ?? guessProvider(inf.url)
-  // Deploy guidato: l'apertura nasce da «Deploya su <provider>» e deve
-  // dichiararsi, o il pannello è indistinguibile da un'apertura normale.
+  // Guided deploy: the opening comes from "Deploy on <provider>" and must declare itself, or the
+  // panel cannot be told apart from a normal opening.
   const guided = Boolean(open && focusAdapterId && focusProvider && focusProvider !== 'manual')
   const publishingCheckpoint = Boolean(guided && focusProvider === 'modal' && focusAdapterId?.startsWith('custom-'))
   const FOCUS_PROVIDER_LABEL: Record<string, string> = {
@@ -324,8 +342,8 @@ export function CloudControlModal({ open, onClose, focusProvider, focusAdapterId
   const [vastDiskGb, setVastDiskGb] = useState('80')
   const [vastVram, setVastVram] = useState('24')
   const [vastNet, setVastNet] = useState('')
-  // Le recipe vLLM fissate richiedono il driver CUDA 12.9; il filtro viene
-  // riallineato automaticamente al modello quando cambia la selezione.
+  // The pinned vLLM recipes require the CUDA 12.9 driver; the filter is realigned automatically
+  // to the model when the selection changes.
   const [vastCuda, setVastCuda] = useState('12.9')
   const [vastVerified, setVastVerified] = useState(true)
   const [vastDatacenter, setVastDatacenter] = useState(false)
@@ -337,30 +355,32 @@ export function CloudControlModal({ open, onClose, focusProvider, focusAdapterId
   const [vastPhase, setVastPhase] = useState<string>('')
   const [inferenceOk, setInferenceOk] = useState(false)
   const [vastKeySaved, setVastKeySaved] = useState(false)
-  // "Non ancora interrogato" non è "nessuna istanza": senza distinguerli la UI
-  // afferma cose sull'account che non ha verificato.
+  // "Not queried yet" is not "no instance": without telling them apart the UI states things about
+  // the account it has not verified.
   const [vastLoaded, setVastLoaded] = useState(false)
   const [vastModels, setVastModels] = useState<VastModel[]>([])
   const [vastAdapter, setVastAdapter] = useState(DEFAULT_MODEL_ID)
   const [vastModelCustom, setVastModelCustom] = useState('')
-  // Il nome da chiedere all'endpoint dopo un refresh: quello del lavoro in
-  // corso, altrimenti quello del profilo Vast attivo. Il vecchio default fisso
-  // (`MonkeyOCRv2`) faceva fallire la verifica di qualunque altro modello.
+  // The name to ask the endpoint for after a refresh: that of the work in progress, otherwise
+  // that of the active Vast profile. The old fixed default (`MonkeyOCRv2`) made the check of any
+  // other model fail.
   const [vastServedName, setVastServedName] = useState(
     () => readVastJob()?.servedName || (inf.provider === 'vast' && inf.model ? inf.model : 'MonkeyOCRv2'),
   )
-  /** Istanza su cui lavora il percorso guidato (con più istanze nell'account). */
+  /** Instance the guided path works on (with several instances in the account). */
   const [vastSelectedId, setVastSelectedId] = useState<string | null>(() => readVastJob()?.instanceId ?? null)
   const [vastAccountEdit, setVastAccountEdit] = useState(false)
-  /** Istanza di cui si è già letto lo stato del server: una sonda per istanza. */
+  /** Instance whose server state has already been read: one probe per instance. */
   const [vastProbedId, setVastProbedId] = useState<string | null>(null)
   const [vastProbing, setVastProbing] = useState(false)
-  /** Chiave nel vault ma account non ancora letto: non è «da collegare». */
+  /** Key in the vault but account not read yet: it is not "to be connected". */
   const [vastAccountLoading, setVastAccountLoading] = useState(true)
-  /** Un altro modello trovato sulla GPU (il log remoto è uno per istanza). */
+  /** Another model found on the GPU (the remote log is one per instance). */
   const [vastOtherModel, setVastOtherModel] = useState<{ adapterId: string; state: 'ready' | 'failed' | 'preparing' } | null>(null)
-  /** Il modello che il percorso sta configurando: quello scelto nell'hub vince
-   *  sullo stato locale, che al primo render non l'ha ancora recepito. */
+  /**
+   * The model the path is configuring: the one chosen in the hub wins over the local state, which
+   * on the first render has not taken it in yet.
+   */
   const wantedAdapter = guided && focusAdapterId && !focusAdapterId.startsWith('custom-') ? focusAdapterId : vastAdapter
   const selectedVastRecipe = vastModels.find((item) => item.adapter_id === wantedAdapter)
   const recipeFreeDiskGb = selectedVastRecipe?.min_free_disk_gb ?? 22
@@ -398,9 +418,9 @@ export function CloudControlModal({ open, onClose, focusProvider, focusAdapterId
   const [sshHost, setSshHost] = useState('')
   const [sshPort, setSshPort] = useState('')
   const [sshUser, setSshUser] = useState('root')
-  // Override dell'endpoint SSH: quando Vast.ai non pubblica `public_ipaddr`
-  // l'unico posto dove l'indirizzo diretto esiste è la console del provider.
-  // La porta invece arriva dall'API, quindi si precompila.
+  // Override of the SSH endpoint: when Vast.ai does not publish `public_ipaddr` the only place
+  // where the direct address exists is the provider's console. The port, instead, comes from the
+  // API, so it is prefilled.
   const [vastDirectHost, setVastDirectHost] = useState('')
   const [vastDirectPort, setVastDirectPort] = useState('')
   const [vastDirectChecking, setVastDirectChecking] = useState(false)
@@ -414,10 +434,10 @@ export function CloudControlModal({ open, onClose, focusProvider, focusAdapterId
   const [runpodNotice, setRunpodNotice] = useState<string | null>(null)
 
   // --- Modal serverless ---
-  // Ricorda l'ultima template guardata (non solo quella attiva per
-  // l'inferenza): senza, un deploy avviato e non ancora attivato spariva
-  // dalla vista a ogni refresh — riportava sempre alla template attualmente
-  // in uso, nascondendo il task in corso su un'altra. Riprodotto dal vivo.
+  // Remember the last template looked at (not only the one active for inference): without it, a
+  // deploy started and not yet activated vanished from view at every refresh — it always went
+  // back to the template currently in use, hiding the task in progress on another. Reproduced
+  // live.
   const [modalTemplate, setModalTemplateRaw] = useState(
     () => readPreference(MODAL_TEMPLATE_KEY) || guessModalTemplate(inf.url),
   )
@@ -426,13 +446,12 @@ export function CloudControlModal({ open, onClose, focusProvider, focusAdapterId
     try {
       localStorage.setItem(MODAL_TEMPLATE_KEY, id)
     } catch {
-      /* storage non disponibile: la scelta resta valida per la sessione */
+      /* storage not available: the choice stays valid for the session */
     }
   }
-  // In un deploy guidato il modello scelto dall'utente ha precedenza sulla
-  // preferenza Modal rimasta in localStorage. Così anche il primo render usa
-  // subito la template corretta, senza mostrare per un istante il profilo
-  // MonkeyOCRv2 mentre l'effetto di sincronizzazione aggiorna lo stato.
+  // In a guided deploy the model the user chose takes precedence over the Modal preference left
+  // in localStorage. So even the first render uses the right template at once, without showing
+  // the MonkeyOCRv2 profile for an instant while the synchronisation effect updates the state.
   const effectiveModalTemplate = guided && focusProvider === 'modal' && focusAdapterId
     ? focusAdapterId.startsWith('custom-')
       ? 'monkeyocrv2'
@@ -473,24 +492,22 @@ export function CloudControlModal({ open, onClose, focusProvider, focusAdapterId
     void refreshVastModels()
   }, [open, focusProvider, focusModelLabel, focusAdapterId])
 
-  // Apertura «guidata» dalla libreria modelli: il modello è già stato scelto,
-  // qui si atterra sulla scheda giusta con quel modello preselezionato.
+  // "Guided" opening from the model library: the model has already been chosen, here we land on
+  // the right tab with that model preselected.
   useEffect(() => {
     if (!open || !focusAdapterId) return
     if (focusProvider === 'vast') setVastAdapter(focusAdapterId)
     if (focusProvider === 'modal') {
       const template = TEMPLATE_BY_ADAPTER[focusAdapterId]
-      // Un checkpoint custom è servibile solo con il runner Monkey completo:
-      // il provider è già scelto, quindi qui non lasciamo riaprire la scelta
-      // del modello/template.
+      // A custom checkpoint can be served only with the complete Monkey runner: the provider is
+      // already chosen, so here we do not let the choice of model/template be reopened.
       if (focusAdapterId.startsWith('custom-')) setModalTemplate('monkeyocrv2')
       else if (template) setModalTemplate(template)
     }
   }, [open, focusProvider, focusAdapterId])
 
-  // L'adapter preselezionato deve esistere nella ricetta del provider: se la
-  // lista caricata non lo conosce, torna il default invece di lasciare un
-  // <select> senza voce selezionata.
+  // The preselected adapter must exist in the provider's recipe: when the loaded list does not
+  // know it, the default comes back instead of leaving a <select> without a selected entry.
   useEffect(() => {
     if (vastModels.length === 0) return
     if (!vastModels.some((item) => item.adapter_id === vastAdapter)) {
@@ -498,9 +515,9 @@ export function CloudControlModal({ open, onClose, focusProvider, focusAdapterId
     }
   }, [vastModels, vastAdapter])
 
-  // All'apertura la lista istanze va caricata subito: senza, resta
-  // "Caricamento…" finché l'utente non preme il bottone a mano. Attende la
-  // credenziale (chiave salvata nel vault o digitata): prima sarebbe nulla.
+  // On opening, the instance list must be loaded at once: otherwise it stays "Loading…" until the
+  // user presses the button by hand. It waits for the credential (key saved in the vault or
+  // typed): before that it would be null.
   const vastCredentialReady = Boolean(vastApiKey.trim()) || vastKeySaved
   useEffect(() => {
     if (!open || !vastCredentialReady) return
@@ -508,8 +525,8 @@ export function CloudControlModal({ open, onClose, focusProvider, focusAdapterId
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [open, vastCredentialReady])
 
-  // Il task Modal è long-running (deploy: minuti): si interroga lo stato
-  // finché la finestra è aperta. Ogni template ha il proprio stato/endpoint.
+  // The Modal task is long-running (deploy: minutes): the state is polled as long as the window
+  // is open. Every template has its own state/endpoint.
   useEffect(() => {
     if (!open) return
     let stop = false
@@ -529,8 +546,8 @@ export function CloudControlModal({ open, onClose, focusProvider, focusAdapterId
     }
   }, [open, effectiveModalTemplate])
 
-  // Dopo il noleggio l'istanza impiega minuti ad accendersi: si interroga
-  // finché Vast.ai non pubblica host e porta SSH (`ssh_ready`).
+  // After the rental the instance takes minutes to turn on: it is polled until Vast.ai publishes
+  // the SSH host and port (`ssh_ready`).
   useEffect(() => {
     if (!open || vastWaitingId === null) return
     let stop = false
@@ -561,7 +578,7 @@ export function CloudControlModal({ open, onClose, focusProvider, focusAdapterId
           setVastNotice(t('cloud.control.waitingInstance', { id: String(inst.id), status: inst.status }))
         }
       } catch {
-        /* transitorio: si resta sull'ultimo stato noto e si riprova */
+        /* transient: stay on the last known state and retry */
       }
     }
     void tick()
@@ -572,8 +589,8 @@ export function CloudControlModal({ open, onClose, focusProvider, focusAdapterId
     }
   }, [open, vastWaitingId, vastApiKey, vastKeySaved])
 
-  // Il setup remoto dura minuti: si segue il log finché vLLM non è in ascolto,
-  // poi il tunnel parte da solo. Nessun comando da copiare a mano.
+  // The remote setup lasts minutes: the log is followed until vLLM is listening, then the tunnel
+  // starts by itself. No command to copy by hand.
   useEffect(() => {
     if (!open || !vastProvisionTarget) return
     let stop = false
@@ -597,9 +614,9 @@ export function CloudControlModal({ open, onClose, focusProvider, focusAdapterId
         setVastProvisionLog(res.lines)
         setVastPhase(res.phase)
         if (!res.present) {
-          // Un'istanza running non implica che Tabularium abbia già avviato il
-          // provisioning. Senza questo reset il target restava appeso a
-          // «non preparato» e il pulsante diventava grigio per sempre.
+          // A running instance does not imply that Tabularium has already started the
+          // provisioning. Without this reset the target hung on "not prepared" and the button
+          // stayed grey forever.
           setVastProvisionTarget(null)
           setVastPhase('absent')
           writeVastJob(null)
@@ -607,8 +624,8 @@ export function CloudControlModal({ open, onClose, focusProvider, focusAdapterId
         }
         if (res.failed) {
           setVastPhase('failed')
-          // Lo script è morto: continuare a interrogarlo non cambia nulla e
-          // nasconderebbe l'errore dietro una barra che gira per sempre.
+          // The script is dead: continuing to query it changes nothing and would hide the error
+          // behind a bar that spins forever.
           setVastProvisionTarget(null)
           writeVastJob(null)
           setVastNotice(t('cloud.control.provisionFailed', { error: res.error }))
@@ -621,9 +638,9 @@ export function CloudControlModal({ open, onClose, focusProvider, focusAdapterId
           await handleStartTunnel(vastProvisionTarget.host, vastProvisionTarget.port)
         }
       } catch (e) {
-        // Un singolo buco SSH durante l'avvio è normale. Tre di fila meritano
-        // invece di essere visibili: il polling continua, quindi «Riprova» è
-        // implicito e un ritorno della macchina recupera senza altro click.
+        // A single SSH gap during the start is normal. Three in a row, instead, deserve to be
+        // visible: the polling continues, so "Retry" is implicit and the machine's return
+        // recovers without another click.
         consecutiveFailures += 1
         if (!stop && consecutiveFailures >= 3) {
           setVastNotice(t('cloud.control.provisionStatusError', { error: String(e) }))
@@ -638,15 +655,14 @@ export function CloudControlModal({ open, onClose, focusProvider, focusAdapterId
     }
   }, [open, vastProvisionTarget])
 
-  // Ripresa dopo un refresh: se una preparazione era in corso la si torna a
-  // seguire, e quando il server è pronto il tunnel parte da solo come se la
-  // pagina non si fosse mai chiusa.
+  // Resume after a refresh: when a preparation was in progress it is followed again, and when the
+  // server is ready the tunnel starts by itself as if the page had never been closed.
   useEffect(() => {
     if (!open) return
     const job = readVastJob()
     if (!job) return
-    // Un lavoro lasciato a metà per un altro modello non si riprende qui: lo
-    // racconta la sonda del log, come «sulla GPU c'è un altro modello».
+    // Work left halfway for another model is not resumed here: the log probe tells about it, as
+    // "there is another model on the GPU".
     if (job.adapterId && job.adapterId !== wantedAdapter) return
     if (job.servedName) setVastServedName(job.servedName)
     setVastSelectedId(job.instanceId)
@@ -685,14 +701,14 @@ export function CloudControlModal({ open, onClose, focusProvider, focusAdapterId
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [vastLoaded, vastInstances])
 
-  // Il lavoro è finito quando l'endpoint risponde: da lì in poi lo stato vero
-  // è il profilo attivo, non un promemoria nel browser.
+  // The work is finished when the endpoint answers: from then on the true state is the active
+  // profile, not a reminder in the browser.
   useEffect(() => {
     if (inferenceOk) writeVastJob(null)
   }, [inferenceOk])
 
-  // Il nome servito segue la ricetta del modello scelto, finché non c'è una
-  // preparazione in corso che ne ha già fissato uno.
+  // The served name follows the recipe of the chosen model, as long as no preparation in progress
+  // has already fixed one.
   useEffect(() => {
     if (vastProvisionTarget || readVastJob() || vastModelCustom.trim()) return
     const recipe = vastModels.find((item) => item.adapter_id === vastAdapter)
@@ -700,14 +716,12 @@ export function CloudControlModal({ open, onClose, focusProvider, focusAdapterId
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [vastModels, vastAdapter])
 
-  // Il riavvio del modale non deduce più una preparazione dal solo stato
-  // `running`: un'istanza accesa può essere semplicemente pronta per il primo
-  // click. Un provisioning già iniziato resta seguito dal target impostato
-  // quando l'utente ha premuto il pulsante.
+  // Restarting the modal no longer deduces a preparation from the `running` state alone: an
+  // instance that is on may simply be ready for the first click. A provisioning already begun is
+  // still followed through the target set when the user pressed the button.
 
-  // Un'istanza appena noleggiata passa per `loading`/`unknown` prima di essere
-  // `running`: la lista si aggiorna da sola finché qualcuna non è pronta,
-  // altrimenti l'utente resta a premere "Carica istanze".
+  // A freshly rented instance goes through `loading`/`unknown` before being `running`: the list
+  // refreshes by itself until one is ready, otherwise the user is left pressing "Load instances".
   const vastStarting = vastInstances.some((inst) => !inst.is_running)
   useEffect(() => {
     if (!open || !vastStarting) return
@@ -731,10 +745,9 @@ export function CloudControlModal({ open, onClose, focusProvider, focusAdapterId
     }
   }
 
-  // Il tunnel può aprirsi qualche secondo prima che /v1/models risponda. Non
-  // rendiamo attiva una configurazione non verificata e non costringiamo
-  // l'utente a ricliccare: il probe prosegue finché l'endpoint è realmente
-  // utilizzabile, poi salva in un'unica volta la destinazione valida.
+  // The tunnel can open a few seconds before /v1/models answers. We do not activate an unverified
+  // configuration and do not force the user to click again: the probe goes on until the endpoint
+  // is really usable, then saves the valid destination in one go.
   useEffect(() => {
     if (!open || !tunnelState.running || inferenceOk) return
     let stopped = false
@@ -764,7 +777,7 @@ export function CloudControlModal({ open, onClose, focusProvider, focusAdapterId
           setVastNotice(t('cloud.control.endpointReady', { url: localUrl }))
         }
       } catch {
-        /* il tunnel resta aperto e il giro successivo riprova */
+        /* the tunnel stays open and the next round retries */
       }
     }
     void tick()
@@ -775,9 +788,9 @@ export function CloudControlModal({ open, onClose, focusProvider, focusAdapterId
     }
   }, [open, tunnelState.running, tunnelState.local_port, inferenceOk, vastServedName, vastAdapter])
 
-  // --- Tunnel SSH ---
-  // Gli override servono a "Connetti": lo stato React non è ancora aggiornato
-  // quando la connessione parte subito dopo aver scelto l'istanza.
+  // --- SSH tunnel ---
+  // The overrides serve "Connect": the React state is not updated yet when the connection starts
+  // right after choosing the instance.
   const handleStartTunnel = async (hostOverride?: string, portOverride?: number) => {
     const host = (hostOverride ?? sshHost).trim()
     const port = portOverride ?? parseInt(sshPort.trim(), 10)
@@ -792,8 +805,8 @@ export function CloudControlModal({ open, onClose, focusProvider, focusAdapterId
         host,
         port,
         user: sshUser.trim() || 'root',
-        // Zero = una porta locale libera scelta dal backend. La porta 8888 è
-        // spesso già occupata dall'inferenza locale: non è un errore cloud.
+        // Zero = a free local port chosen by the backend. Port 8888 is often already taken by
+        // local inference: it is not a cloud error.
         local_port: 0,
         remote_port: 8888,
         adapter_id: vastAdapter,
@@ -801,9 +814,8 @@ export function CloudControlModal({ open, onClose, focusProvider, focusAdapterId
       setTunnelState(res)
       const localUrl = `http://127.0.0.1:${res.local_port || 8888}/v1`
       setVastNotice(t('cloud.control.endpointVerifying', { url: localUrl }))
-      // Il probe e il salvataggio passano dall'effetto di readiness qui sopra:
-      // una sola writer evita doppie attivazioni quando React rende subito
-      // dopo setTunnelState.
+      // The probe and the save go through the readiness effect above: a single writer avoids
+      // double activations when React renders right after setTunnelState.
     } catch (e) {
       setVastNotice(t('cloud.control.startError', { error: String(e) }))
     } finally {
@@ -825,7 +837,7 @@ export function CloudControlModal({ open, onClose, focusProvider, focusAdapterId
   }
 
   // --- Vast.ai ---
-  /** Chiave appena incollata, altrimenti quella già cifrata nel vault. */
+  /** Key just pasted, otherwise the one already encrypted in the vault. */
   const vastCredential = (): Record<string, string> | null => {
     if (vastApiKey.trim()) return { api_key: vastApiKey.trim() }
     if (vastKeySaved) return { credential_ref: `vault:${VAST_SECRET}` }
@@ -840,22 +852,22 @@ export function CloudControlModal({ open, onClose, focusProvider, focusAdapterId
         setVastAccountLoading(false)
         return
       }
-      // Chiave già nel vault: il pannello mostra lo stato reale senza che
-      // l'utente debba rieseguire la prima configurazione.
+      // Key already in the vault: the panel shows the real state without the user having to run
+      // the first configuration again.
       const ref = `vault:${VAST_SECRET}`
       try {
         setVastAccount(await apiPost<VastAccount>('/system/cloud/vast/account', { credential_ref: ref }))
       } catch {
-        /* account non raggiungibile ora: il badge resta assente */
+        /* account not reachable now: the badge stays absent */
       } finally {
         setVastAccountLoading(false)
       }
       await resolveMonkeyRef()
-      // Con la chiave nel vault non c'è ragione di aspettare un click per
-      // sapere che istanze esistono: la catena deve nascere già vera.
+      // With the key in the vault there is no reason to wait for a click to know which instances
+      // exist: the chain must be true from the start.
       await handleLoadVast(true)
     } catch {
-      /* vault non configurato: la chiave resta da incollare a ogni sessione */
+      /* vault not configured: the key has to be pasted at every session */
       setVastAccountLoading(false)
     }
   }
@@ -876,7 +888,7 @@ export function CloudControlModal({ open, onClose, focusProvider, focusAdapterId
       const res = await apiGet<{ items: VastModel[] }>('/system/cloud/vast/models')
       setVastModels(res.items)
     } catch {
-      /* la lista resta vuota: il provisioning userà comunque il default */
+      /* the list stays empty: the provisioning will use the default anyway */
     }
   }
 
@@ -884,11 +896,11 @@ export function CloudControlModal({ open, onClose, focusProvider, focusAdapterId
     try {
       setVastSshKey(await apiGet<VastSshKey>('/system/cloud/vast/ssh-key'))
     } catch {
-      /* la chiave resta "non generata": il wizard la crea al primo click */
+      /* the key stays "not generated": the wizard creates it on the first click */
     }
   }
 
-  /** Pin del runner ufficiale: risolto una volta, poi resta esplicito nella recipe. */
+  /** Pin of the official runner: resolved once, then it stays explicit in the recipe. */
   const resolveMonkeyRef = async () => {
     if (vastMonkeyRef.trim()) return vastMonkeyRef.trim()
     try {
@@ -902,11 +914,11 @@ export function CloudControlModal({ open, onClose, focusProvider, focusAdapterId
   }
 
   /**
-   * Precompila l'override con la mappatura della 22 pubblicata dall'API.
+   * Prefill the override with the mapping of port 22 published by the API.
    *
-   * Quando manca `public_ipaddr` la porta diretta c'è comunque: all'utente
-   * resta da incollare solo l'host, che è l'unica metà non ottenibile. Non
-   * sovrascrive mai quello che ha già scritto.
+   * When `public_ipaddr` is missing the direct port is there anyway: the user only has to paste
+   * the host, which is the only half that cannot be obtained. It never overwrites what they have
+   * already written.
    */
   const prefillDirectEndpoint = (items: RentedInstance[]) => {
     const candidate = items.find((inst) => inst.is_running && inst.ssh_direct_port)
@@ -917,17 +929,17 @@ export function CloudControlModal({ open, onClose, focusProvider, focusAdapterId
     }
   }
 
-  /** Endpoint su cui lavorare: l'override vince, altrimenti quello dell'API. */
+  /** Endpoint to work on: the override wins, otherwise the API's. */
   const effectiveEndpoint = (inst: RentedInstance) =>
     resolveSshEndpoint(inst, vastDirectHost, vastDirectPort)
 
-  // Un'istanza accesa che Vast.ai pubblica solo via forwarder: è lo scenario in
-  // cui la chiave può essere rifiutata e l'override diventa l'unica strada.
+  // An instance that is on and that Vast.ai publishes only through the forwarder: it is the
+  // scenario in which the key may be refused and the override becomes the only way.
   const vastNeedsDirectOverride = vastInstances.some(
     (inst) => inst.is_running && inst.ssh_via === 'proxy',
   )
 
-  /** Prova l'endpoint prima di spenderci una preparazione (o un noleggio). */
+  /** Try the endpoint before spending a preparation (or a rental) on it. */
   const handleCheckDirectSsh = async () => {
     const host = vastDirectHost.trim()
     const port = parseInt(vastDirectPort.trim(), 10)
@@ -937,8 +949,8 @@ export function CloudControlModal({ open, onClose, focusProvider, focusAdapterId
     }
     setVastDirectChecking(true)
     try {
-      // La host key va fissata prima: senza, il preflight fallirebbe sulla
-      // verifica invece che dire qualcosa sull'accesso.
+      // The host key must be pinned first: without it, the preflight would fail on the
+      // verification instead of saying something about the access.
       await apiPost('/system/cloud/vast/hostkey', { host, port })
       const res = await apiPost<{ ok: boolean; reason: string; message?: string }>(
         '/system/cloud/vast/ssh-check',
@@ -956,7 +968,7 @@ export function CloudControlModal({ open, onClose, focusProvider, focusAdapterId
     }
   }
 
-  /** Pin della host key: idempotente, richiesto prima di ogni uso di SSH. */
+  /** Pin of the host key: idempotent, required before every use of SSH. */
   const pinHostKey = async (endpoint: { host: string; port: number }) => {
     const pin = await apiPost<{ host: string; port: number; key_types: string[] }>(
       '/system/cloud/vast/hostkey',
@@ -971,7 +983,7 @@ export function CloudControlModal({ open, onClose, focusProvider, focusAdapterId
     )
   }
 
-  /** Prepara la GPU: script consegnato via SSH dal checkout locale. */
+  /** Prepare the GPU: script delivered over SSH from the local checkout. */
   const handleProvisionVast = async (inst: RentedInstance) => {
     const endpoint = effectiveEndpoint(inst)
     if (!endpoint) {
@@ -988,9 +1000,9 @@ export function CloudControlModal({ open, onClose, focusProvider, focusAdapterId
       const ref = await resolveMonkeyRef()
       if (!ref) return
       setVastNotice(t('cloud.control.attachingKey'))
-      // Le chiavi registrate sull'account vengono ereditate dalle nuove
-      // istanze, non necessariamente da quelle già esistenti. Allegarla qui
-      // rende davvero autosufficiente «Prepara e connetti» in entrambi i casi.
+      // The keys registered on the account are inherited by new instances, not necessarily by
+      // those that already exist. Attaching it here makes "Prepare and connect" really
+      // self-sufficient in both cases.
       await apiPost('/system/cloud/vast/ssh-key', { ...credential, instance_id: inst.id })
       await refreshVastSshKey()
       await pinHostKey(endpoint)
@@ -999,8 +1011,8 @@ export function CloudControlModal({ open, onClose, focusProvider, focusAdapterId
         port: endpoint.port,
         monkeyocr_ref: ref,
         adapter_id: vastAdapter,
-        // Vuoto = il checkpoint ufficiale della ricetta; valorizzato = un tuo
-        // fine-tuned con la stessa architettura.
+        // Empty = the recipe's official checkpoint; filled in = a fine-tuned one of yours with
+        // the same architecture.
         model: vastModelCustom.trim(),
         remote_port: 8888,
       })
@@ -1019,8 +1031,8 @@ export function CloudControlModal({ open, onClose, focusProvider, focusAdapterId
         adapterId: vastAdapter,
       })
       if (res.already_ready) {
-        // Il server remoto è già pronto: non serve aspettare il log di setup;
-        // apriamo subito il solo tunnel e poi il probe mostrerà la conferma.
+        // The remote server is already ready: no need to wait for the setup log; we open only the
+        // tunnel at once and then the probe will show the confirmation.
         setVastNotice(t('cloud.control.serverAlreadyReady'))
         await handleStartTunnel(endpoint.host, endpoint.port)
       } else {
@@ -1053,9 +1065,8 @@ export function CloudControlModal({ open, onClose, focusProvider, focusAdapterId
         host: endpoint.host,
         port: endpoint.port,
         adapter_id: focusAdapterId,
-        // Il backend richiede il ref solo se il modello base usa la recipe
-        // MonkeyOCRv2. Per gli altri runtime il checkpoint non deve dipendere
-        // da una chiamata GitHub aggiuntiva.
+        // The backend requires the ref only when the base model uses the MonkeyOCRv2 recipe. For
+        // the other runtimes the checkpoint must not depend on an extra GitHub call.
         monkeyocr_ref: vastMonkeyRef.trim(),
         remote_port: 8888,
       })
@@ -1069,7 +1080,7 @@ export function CloudControlModal({ open, onClose, focusProvider, focusAdapterId
     }
   }
 
-  /** Prima configurazione: preflight account + chiave SSH registrata sull'account. */
+  /** First configuration: account preflight + SSH key registered on the account. */
   const handleVastSetup = async () => {
     const credential = vastCredential()
     if (!credential) {
@@ -1082,15 +1093,15 @@ export function CloudControlModal({ open, onClose, focusProvider, focusAdapterId
       const account = await apiPost<VastAccount>('/system/cloud/vast/account', credential)
       setVastAccount(account)
       const key = await apiPost<{ already_registered: boolean }>('/system/cloud/vast/ssh-key', credential)
-      // Chiave validata: si conserva cifrata lato server, così non va
-      // reincollata a ogni sessione. Il campo si svuota subito dopo.
+      // Validated key: it is kept encrypted on the server side, so it does not have to be pasted
+      // again at every session. The field is emptied right afterwards.
       if (vastApiKey.trim()) {
         try {
           await apiPost('/system/secrets', { name: VAST_SECRET, value: vastApiKey.trim() })
           setVastKeySaved(true)
           setVastApiKey('')
         } catch {
-          /* vault non disponibile: si continua con la chiave in memoria */
+          /* vault not available: continue with the key in memory */
         }
       }
       await refreshVastSshKey()
@@ -1192,12 +1203,12 @@ export function CloudControlModal({ open, onClose, focusProvider, focusAdapterId
       const res = await apiPost<{ contract_id: number | null }>('/system/cloud/vast/rent', {
         ...credential, offer_id: offer.id,
         disk_gb: Math.max(Number(vastDiskGb) || 40, recommendedVastDiskGb),
-        // L'immagine del container si fissa al noleggio: il modello scelto la
-        // determina quando ne pretende una propria.
+        // The container's image is fixed at the rental: the chosen model determines it when it
+        // demands one of its own.
         adapter_id: vastAdapter,
         dph_total: offer.dph_total,
-        // Il CUDA massimo dell'host è noto dall'offerta: il backend sceglie
-        // l'immagine giusta prima del noleggio, invece di rimediare dopo.
+        // The host's maximum CUDA is known from the offer: the backend chooses the right image
+        // before the rental, instead of making up for it afterwards.
         cuda_max_good: offer.cuda_max_good ?? null,
         // The server checks the offer against the model's requirements before renting.
         compute_cap: offer.compute_cap ?? null,
@@ -1208,8 +1219,8 @@ export function CloudControlModal({ open, onClose, focusProvider, focusAdapterId
         // The server refuses a community host when only datacenter was asked.
         hosting_type: offer.hosting_type ?? null,
         datacenter_only: vastDatacenter,
-        // L'istanza nasce nuda: la prepariamo via SSH subito dopo, con lo
-        // script di questo checkout (niente hook onstart da GitHub).
+        // The instance is born bare: we prepare it over SSH right afterwards, with this
+        // checkout's script (no onstart hook from GitHub).
         prepare_server: false, port: 8888,
       })
       setVastOffers([])
@@ -1264,8 +1275,8 @@ export function CloudControlModal({ open, onClose, focusProvider, focusAdapterId
     }
     setSshHost(endpoint.host)
     setSshPort(String(endpoint.port))
-    // La host key va fissata prima del tunnel: il backend usa
-    // StrictHostKeyChecking=yes e senza pinning la connessione fallirebbe.
+    // The host key must be pinned before the tunnel: the backend uses StrictHostKeyChecking=yes
+    // and without pinning the connection would fail.
     setTunnelBusy(true)
     try {
       await pinHostKey(endpoint)
@@ -1420,17 +1431,15 @@ export function CloudControlModal({ open, onClose, focusProvider, focusAdapterId
       const connection = {
         enabled: true,
         url,
-        // Il nome da chiedere all'endpoint è quello servito dalla template
-        // (`MonkeyOCRv2`), non il nome mostrato nella libreria
-        // (`MonkeyOCRv2-Parsing`): solo un checkpoint pubblicato non ha una
-        // template propria e resta sul nome scelto.
+        // The name to ask the endpoint for is the one the template serves (`MonkeyOCRv2`), not
+        // the name shown in the library (`MonkeyOCRv2-Parsing`): only a published checkpoint has
+        // no template of its own and stays on the chosen name.
         model: guided && focusModelLabel && focusAdapterId?.startsWith('custom-') ? focusModelLabel : target.model,
         adapterId: guided && focusAdapterId ? focusAdapterId : target.adapterId,
         apiKey: modalApiKey.trim() || undefined,
       }
-      // Verifica prima l'endpoint reale e il nome modello esposto da /v1/models:
-      // un deploy ancora in avvio o una template diversa non deve sovrascrivere
-      // una configurazione funzionante.
+      // First verify the real endpoint and the model name exposed by /v1/models: a deploy still
+      // starting or a different template must not overwrite a working configuration.
       await testInferenceConnection(connection)
       await saveInferenceToBackend(connection)
       onClose()
@@ -1457,9 +1466,9 @@ export function CloudControlModal({ open, onClose, focusProvider, focusAdapterId
     }
   }
 
-  // --- Percorso guidato Vast.ai: l'istanza su cui si lavora ---
-  // Quella scelta, altrimenti quella che serve già il tunnel, altrimenti la
-  // prima accesa: con una sola istanza nell'account non c'è niente da scegliere.
+  // --- Vast.ai guided path: the instance being worked on ---
+  // The chosen one, otherwise the one the tunnel already serves, otherwise the first that is on:
+  // with a single instance in the account there is nothing to choose.
   const vastSelected =
     vastInstances.find((inst) => String(inst.id) === vastSelectedId) ??
     vastInstances.find((inst) => tunnelState.running && effectiveEndpoint(inst)?.host === tunnelState.host) ??
@@ -1468,10 +1477,10 @@ export function CloudControlModal({ open, onClose, focusProvider, focusAdapterId
     null
   const vastSelectedEndpoint = vastSelected?.is_running ? effectiveEndpoint(vastSelected) : null
 
-  // Una sola lettura del log remoto per istanza: dice se il server è già
-  // pronto, se si sta preparando (e allora lo si torna a seguire) o se non è
-  // mai stato toccato. È ciò che rende vero lo stato dopo un refresh anche
-  // senza promemoria nel browser (altra scheda, altro computer).
+  // A single read of the remote log per instance: it says whether the server is already ready,
+  // whether it is being prepared (and then it is followed again) or whether it was never touched.
+  // It is what makes the state true after a refresh even without a reminder in the browser
+  // (another tab, another computer).
   useEffect(() => {
     if (!open || !vastSelected || !vastSelectedEndpoint || vastProvisionTarget) return
     const id = String(vastSelected.id)
@@ -1488,8 +1497,8 @@ export function CloudControlModal({ open, onClose, focusProvider, focusAdapterId
         setVastProvisionLog(res.lines)
         const customPublishing = guided && focusProvider === 'vast' && !!focusAdapterId?.startsWith('custom-')
         if (res.present && res.adapter_id && res.adapter_id !== wantedAdapter && !customPublishing) {
-          // Lo stato è di un altro modello: per quello scelto la GPU è da
-          // preparare, e prepararla sostituisce l'altro.
+          // The state belongs to another model: for the chosen one the GPU is still to be
+          // prepared, and preparing it replaces the other.
           setVastOtherModel({
             adapterId: res.adapter_id,
             state: res.ready ? 'ready' : res.failed ? 'failed' : 'preparing',
@@ -1505,8 +1514,8 @@ export function CloudControlModal({ open, onClose, focusProvider, focusAdapterId
           setVastProvisionTarget(vastSelectedEndpoint)
         }
       } catch {
-        // SSH non ancora raggiungibile: lo stato resta «da verificare» e il
-        // pulsante di preparazione resta disponibile.
+        // SSH not reachable yet: the state stays "to be verified" and the preparation button
+        // stays available.
         setVastPhase('')
       } finally {
         setVastProbing(false)
@@ -1523,7 +1532,7 @@ export function CloudControlModal({ open, onClose, focusProvider, focusAdapterId
     return 'neutral' as const
   }
 
-  /** Vocabolario dei provider tradotto: `unknown` non dice nulla all'utente. */
+  /** Translated vocabulary of the providers: `unknown` says nothing to the user. */
   const statusLabel = (status: string) => {
     const key: string | undefined = {
       running: 'statusRunning',
@@ -1584,9 +1593,9 @@ export function CloudControlModal({ open, onClose, focusProvider, focusAdapterId
       )}
       <div className="divide-y divide-[color:var(--color-rule)]">
         {items.map((inst) => {
-          // Con l'override attivo l'istanza si prepara su un endpoint diverso
-          // da quello pubblicato: il confronto deve guardare quello vero,
-          // altrimenti la scheda resta muta mentre il setup è in corso.
+          // With the override active the instance is prepared on an endpoint different from the
+          // published one: the comparison must look at the real one, otherwise the tab stays mute
+          // while the setup is in progress.
           const target = onProvision ? effectiveEndpoint(inst) : null
           const targetHost = target?.host ?? inst.ssh_host
           const targetPort = target?.port ?? inst.ssh_port
@@ -1715,18 +1724,17 @@ export function CloudControlModal({ open, onClose, focusProvider, focusAdapterId
             : t('cloud.control.tabManual')
 
   const shows = (provider: Provider) => !onlyProvider || onlyProvider === provider
-  // Solo le quattro sezioni dei provider diventano fisse: i soffietti annidati
-  // (SSH diretto, tunnel manuale) restano soffietti anche in linea.
+  // Only the four provider sections become fixed: the nested accordions (direct SSH, manual
+  // tunnel) stay accordions inline too.
   const Section = inline ? InlineSection : Collapsible
 
   const body = (
       <div className={inline ? 'space-y-3' : 'space-y-3 p-3'}>
-        {/* Cosa sta usando Tabularium ORA, visibile qualunque pannello sia
-            aperto: la domanda "cosa sto usando?" non deve richiedere di
-            aprire ogni scheda per dedurlo (riprodotto: un deploy avviato ma
-            non attivato è invisibile senza questa riga). */}
-        {/* Deploy guidato: primo, perché è l'intento con cui la finestra è
-            stata aperta; «In uso ora» è il contesto, questo è il compito. */}
+        {/* What Tabularium is using NOW, visible whichever panel is open: the question "what am I
+            using?" must not require opening every tab to work it out (reproduced: a deploy
+            started but not activated is invisible without this row). */}
+        {/* Guided deploy: first, because it is the intent the window was opened with; "In use
+            now" is the context, this is the task. */}
         {guided && !inline && (
           <div className="border border-[color:var(--color-rule-strong)] bg-[color:var(--color-fill)] p-2 text-[12px]">
             <div className="flex flex-wrap items-center gap-2">
@@ -1757,9 +1765,8 @@ export function CloudControlModal({ open, onClose, focusProvider, focusAdapterId
           ) : undefined
         }>
           {(() => {
-            // Le quattro tappe, ognuna ricavata dallo stato vero (account,
-            // istanza, log remoto, tunnel) e non da ciò che si è cliccato: un
-            // refresh non può quindi farle regredire.
+            // The four stages, each derived from the true state (account, instance, remote log,
+            // tunnel) and not from what was clicked: so a refresh cannot make them go backwards.
             const customPublish = guided && focusProvider === 'vast' && !!focusAdapterId?.startsWith('custom-')
             const recipe = vastModels.find((item) => item.adapter_id === vastAdapter)
             const accountDone = Boolean(vastAccount && vastSshKey?.exists && (vastKeySaved || vastApiKey.trim()) && !vastAccountEdit)
@@ -2179,9 +2186,9 @@ export function CloudControlModal({ open, onClose, focusProvider, focusAdapterId
                   </ChecklistItem>
                 </ol>
 
-                {/* Le vie d'uscita per quando la via automatica non basta:
-                    endpoint diretto (Vast.ai non pubblica l'IP), tunnel a
-                    mano, runner fissato a un altro commit. */}
+                {/* The ways out for when the automatic one is not enough: direct endpoint
+                    (Vast.ai does not publish the IP), manual tunnel, runner pinned to another
+                    commit. */}
                 <Collapsible
                   key={vastNeedsDirectOverride ? 'adv-open' : 'adv'}
                   tab={t('cloud.control.vastGuide.advanced')}
@@ -2309,9 +2316,9 @@ export function CloudControlModal({ open, onClose, focusProvider, focusAdapterId
         {/* --- Modal serverless --- */}
         {shows('modal') && <Section
           tab={t('cloud.control.tabModal')}
-          // Si apre anche se la template guardata l'ultima volta (deploy in
-          // corso o appena fatto) non è quella attiva per l'inferenza: non
-          // deve sparire dalla vista a un refresh (v. commento su modalTemplate).
+          // It opens even when the template last looked at (deploy in progress or just done) is
+          // not the one active for inference: it must not vanish from view on a refresh (see the
+          // comment on modalTemplate).
           defaultOpen={initialProvider === 'modal' || effectiveModalTemplate !== 'monkeyocrv2'}
           aux={<Badge tone={modalStatus?.token ? 'ok' : 'neutral'}>{modalStatus?.token ? t('cloud.control.modalTokenOk') : t('cloud.control.modalTokenMissing')}</Badge>}
         >
@@ -2369,7 +2376,7 @@ export function CloudControlModal({ open, onClose, focusProvider, focusAdapterId
                   try {
                     localStorage.setItem(MODAL_KEEP_WARM_KEY, value ? '1' : '0')
                   } catch {
-                    /* storage non disponibile: la scelta vale per la sessione */
+                    /* storage not available: the choice holds for the session */
                   }
                 }}
               />

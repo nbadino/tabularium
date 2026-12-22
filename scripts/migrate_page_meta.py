@@ -1,26 +1,25 @@
 #!/usr/bin/env python3
-"""Migrazione dei metadati di pagina e azzeramento delle annotazioni non valide.
+"""Migration of the page metadata and reset of the invalid annotations.
 
-Fa tre cose, tutte su dati reali, quindi di default gira in **dry-run**:
+It does three things, all on real data, so by default it runs as a **dry run**:
 
-1. **Metadati da nome file.** `issue_no`, `page_no` e `page_type` vengono dedotti
-   da `LSI_17186_015.tif` invece che restare vuoti. Il tipo di pagina decide la
-   ricetta di annotazione (indice = una tabella; voyage-supplement = colonne di
-   schede), quindi senza di esso il resto del flusso non sa cosa proporre.
+1. **Metadata from the file name.** `issue_no`, `page_no` and `page_type` are deduced from
+   `LSI_17186_015.tif` instead of staying empty. The page type decides the annotation recipe
+   (index = one table; voyage-supplement = columns of entries), so without it the rest of the
+   flow does not know what to propose.
 
-2. **Data del fascicolo.** `issue_date` conteneva la data EXIF, cioè quando
-   l'archivio è stato *digitalizzato* (2018), non quando il giornale è uscito
-   (1973). Falsava lo split per annata, che avrebbe messo tutto il corpus in un
-   unico gruppo. La si sposta in `meta_json.scan_date`, dove è un dato onesto, e
-   `issue_date` torna vuota finché non viene letta dalla testata.
+2. **Date of the issue.** `issue_date` contained the EXIF date, that is, when the archive was
+   *digitised* (2018), not when the newspaper came out (1973). It falsified the split by year,
+   which would have put the whole corpus in a single group. It is moved to
+   `meta_json.scan_date`, where it is an honest datum, and `issue_date` goes back to empty until
+   it is read from the masthead.
 
-3. **Blocchi da rifare** (`--reset-pages`). Le pagine pre-annotate con l'OCR di
-   riga hanno centinaia di blocchi `Text` con l'ordine di lettura casuale e il
-   contenuto a colonne fuse: come ground truth insegnerebbero l'errore. Vanno
-   rifatte con gli strumenti giusti, non corrette.
+3. **Blocks to redo** (`--reset-pages`). The pages pre-annotated with line OCR have hundreds of
+   `Text` blocks with a random reading order and the content of merged columns: as ground truth
+   they would teach the error. They must be redone with the right tools, not corrected.
 
-Uso:
-    python3 scripts/migrate_page_meta.py                      # dry-run
+Usage:
+    python3 scripts/migrate_page_meta.py                      # dry run
     python3 scripts/migrate_page_meta.py --apply
     python3 scripts/migrate_page_meta.py --apply --reset-pages 16,17
 """
@@ -62,7 +61,7 @@ def migrate_metadata(conn: sqlite3.Connection, apply: bool) -> list[str]:
         except (TypeError, ValueError):
             extra = {}
 
-        # La data EXIF è la data di scansione: si conserva, ma non come issue_date.
+        # The EXIF date is the scan date: it is kept, but not as issue_date.
         moved = None
         if row["issue_date"]:
             extra.setdefault("scan_date", row["issue_date"])
@@ -77,7 +76,7 @@ def migrate_metadata(conn: sqlite3.Connection, apply: bool) -> list[str]:
         described = ", ".join(
             f"{k}={v!r}" for k, v in updates.items() if k != "issue_date"
         )
-        note = f"  pagina {row['id']:>3} {Path(row['rel_path']).name:<24} {described}"
+        note = f"  page {row['id']:>3} {Path(row['rel_path']).name:<24} {described}"
         if moved:
             note += f"  (issue_date {moved!r} → meta.scan_date)"
         lines.append(note)
@@ -101,14 +100,14 @@ def reset_pages(conn: sqlite3.Connection, page_ids: list[int], apply: bool) -> l
             (pid,),
         ).fetchone()
         if row is None:
-            lines.append(f"  pagina {pid}: non trovata, saltata")
+            lines.append(f"  page {pid}: not found, skipped")
             continue
         lines.append(
-            f"  pagina {pid:>3} {Path(row['rel_path']).name:<24} "
-            f"elimina {row['n']} blocchi, status {row['status']!r} → 'new'"
+            f"  page {pid:>3} {Path(row['rel_path']).name:<24} "
+            f"delete {row['n']} blocks, status {row['status']!r} → 'new'"
         )
         if apply:
-            # Le griglie tabella pendono da blocks con ON DELETE CASCADE.
+            # The table grids hang from blocks with ON DELETE CASCADE.
             conn.execute("DELETE FROM blocks WHERE page_id=?", (pid,))
             conn.execute("UPDATE pages SET status='new' WHERE id=?", (pid,))
     return lines
@@ -116,17 +115,17 @@ def reset_pages(conn: sqlite3.Connection, page_ids: list[int], apply: bool) -> l
 
 def main() -> int:
     parser = argparse.ArgumentParser(description=__doc__)
-    parser.add_argument("--apply", action="store_true", help="esegue le modifiche")
+    parser.add_argument("--apply", action="store_true", help="apply the changes")
     parser.add_argument(
         "--reset-pages",
         default="",
-        help="id pagina separati da virgola: elimina i blocchi e riporta lo stato a 'new'",
+        help="comma-separated page ids: delete the blocks and set the status back to 'new'",
     )
     args = parser.parse_args()
 
     db_path = Path(config.DB_PATH)
     if not db_path.exists():
-        print(f"DB non trovato: {db_path}")
+        print(f"DB not found: {db_path}")
         return 1
 
     page_ids = [int(x) for x in args.reset_pages.split(",") if x.strip()]
@@ -139,7 +138,7 @@ def main() -> int:
     conn.row_factory = sqlite3.Row
     conn.execute("PRAGMA foreign_keys = ON")
     try:
-        print("\n— metadati da nome file —")
+        print("\n— metadata from the file name —")
         meta_lines = migrate_metadata(conn, args.apply)
         print("\n".join(meta_lines) if meta_lines else "  niente da aggiornare")
 
@@ -151,7 +150,7 @@ def main() -> int:
             conn.commit()
             print("\napplicato.")
         else:
-            print("\ndry-run: nessuna modifica scritta. Aggiungi --apply per eseguire.")
+            print("\ndry run: no change written. Add --apply to execute.")
     finally:
         conn.close()
     return 0

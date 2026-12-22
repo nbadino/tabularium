@@ -1,4 +1,4 @@
-/** La scelta della vista segue il permesso del progetto, anche entrando da un URL diretto. */
+/** The choice of view follows the project's permission, even when entering from a direct URL. */
 import { lazy, Suspense, useEffect, useState } from 'react'
 import { Link, useSearchParams } from 'react-router'
 import { apiGet } from '../lib/api'

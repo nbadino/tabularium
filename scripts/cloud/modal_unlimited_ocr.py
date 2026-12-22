@@ -1,41 +1,38 @@
-"""Modal: deployment serverless di Unlimited-OCR (baidu) via vLLM.
+"""Modal: serverless deployment of Unlimited-OCR (baidu) through vLLM.
 
-Stessa architettura di ``modal_vllm.py`` (MonkeyOCRv2): il profilo predefinito
-mantiene una GPU calda per eliminare il caricamento dei pesi a ogni richiesta.
-Impostando `TABULARIUM_MODAL_MIN_CONTAINERS=0` si abilita lo scale-to-zero.
-razionale di `subprocess.Popen` dentro `@modal.web_server`.
+Same architecture as ``modal_vllm.py`` (MonkeyOCRv2): the default profile keeps a GPU warm to
+eliminate loading the weights at every request. Setting `TABULARIUM_MODAL_MIN_CONTAINERS=0`
+enables scale-to-zero. See that file for the rationale of `subprocess.Popen` inside
+`@modal.web_server`.
 
-Differenza decisiva rispetto alle altre template: questo modello **esige**
-l'immagine Docker dedicata ``vllm/vllm-openai:unlimited-ocr`` —
-l'architettura (linaggio DeepSeek-OCR con R-SWA) non è ancora nella wheel
-stabile di vLLM, quindi non si può ``pip install``. L'immagine si carica con
-`modal.Image.from_registry` e si svuota l'ENTRYPOINT (è sintonizzato per
-`docker run`, qui il comando lo lanciamo noi).
+Decisive difference from the other templates: this model **requires** the dedicated Docker image
+``vllm/vllm-openai:unlimited-ocr`` — the architecture (DeepSeek-OCR lineage with R-SWA) is not
+yet in the stable vLLM wheel, so it cannot be ``pip install``ed. The image is loaded with
+`modal.Image.from_registry` and its ENTRYPOINT is emptied (it is tuned for `docker run`, here we
+launch the command ourselves).
 
-Requisiti verificati sulla ricetta vLLM ufficiale
-(recipes.vllm.ai/baidu/Unlimited-OCR, agosto 2026):
-  - repo HF: ``baidu/Unlimited-OCR`` (3B, BF16, licenza MIT);
-  - comando: ``vllm serve <repo> --trust-remote-code --logits_processors
+Requirements verified on the official vLLM recipe (recipes.vllm.ai/baidu/Unlimited-OCR, August
+2026):
+  - HF repo: ``baidu/Unlimited-OCR`` (3B, BF16, MIT licence);
+  - command: ``vllm serve <repo> --trust-remote-code --logits_processors
     vllm.model_executor.models.unlimited_ocr:NGramPerReqLogitsProcessor
-    --no-enable-prefix-caching --mm-processor-cache-gb 0``. Il logits
-    processor è OBBLIGATORIO: senza, i documenti lunghi vanno in loop sui
-    token ``<|det|>``. Le due disattivazioni di cache sono deliberate
-    (l'OCR non riusa l'immagine fra richieste);
-  - per richiesta il client deve inviare: prompt che inizia con il prefisso
-    letterale ``<image>``, ``skip_special_tokens=False`` e
-    ``vllm_xargs {ngram_size: 35, window_size: 128}`` (1024 per input
-    multi-pagina). L'adapter di Tabularium li invia nel prefill end2end e
-    converte i marker di grounding in bozze di blocchi modificabili.
+    --no-enable-prefix-caching --mm-processor-cache-gb 0``. The logits processor is MANDATORY:
+    without it, long documents loop on the ``<|det|>`` tokens. Disabling the two caches is
+    deliberate (OCR does not reuse the image between requests);
+  - on every request the client must send: a prompt that begins with the literal prefix
+    ``<image>``, ``skip_special_tokens=False`` and ``vllm_xargs {ngram_size: 35, window_size:
+    128}`` (1024 for multi-page input). Tabularium's adapter sends them in the end2end prefill
+    and converts the grounding markers into editable block drafts.
 
-Uso:
+Usage:
   modal deploy scripts/cloud/modal_unlimited_ocr.py
 
-L'URL dell'endpoint è stampato da `modal deploy` e ha forma:
+The endpoint's URL is printed by `modal deploy` and has the form:
   https://<WORKSPACE>--tabularium-unlimited-ocr-serve.modal.run
 
-Il profilo applicativo storico impostava limiti di batch e uso VRAM che la
-recipe upstream non prescrive. Se non configurati in Settings, ora vengono
-lasciati ai default di vLLM; i controlli restano modificabili per questo modello.
+The historical application profile set batch and VRAM usage limits the upstream recipe does not
+prescribe. When not configured in Settings, they are now left to vLLM's defaults; the controls
+stay editable for this model.
 """
 
 import os
@@ -76,8 +73,8 @@ def apply_serving_overrides(argv):
             argv[boundary:boundary] = [flag, value]
     return argv
 
-# Immagine ufficiale della ricetta (CUDA 13.0); per GPU Hopper con driver
-# CUDA 12.9 esiste il tag `unlimited-ocr-cu129` (override via env).
+# The recipe's official image (CUDA 13.0); for Hopper GPUs with a CUDA 12.9 driver there is the
+# tag `unlimited-ocr-cu129` (override through env).
 VLLM_IMAGE = os.environ.get(
     "TABULARIUM_MODAL_VLLM_IMAGE", "vllm/vllm-openai:unlimited-ocr"
 )
@@ -88,7 +85,7 @@ image = (
     modal.Image.from_registry(VLLM_IMAGE, add_python="3.12")
     .entrypoint([])
     .env({
-        # I pesi (~6 GB) persistono nel volume fra deploy e cold start.
+        # The weights (~6 GB) persist in the volume between deploys and cold starts.
         "HF_HOME": "/weights/hf-cache",
         "HF_XET_HIGH_PERFORMANCE": "1",
     })
@@ -109,7 +106,7 @@ app = modal.App(APP_NAME)
 @modal.concurrent(max_inputs=MAX_INPUTS)
 @modal.web_server(PORT, startup_timeout=1800)
 def serve():
-    """Avvia `vllm serve` con il logits processor richiesto da Unlimited-OCR."""
+    """Start `vllm serve` with the logits processor Unlimited-OCR requires."""
     argv = [
         "vllm", "serve", MODEL_ID,
         "--host", "0.0.0.0",
@@ -126,17 +123,17 @@ def serve():
     if api_key:
         argv.extend(["--api-key", api_key])
 
-    print(">> Avvio:", " ".join(argv))
+    print(">> Starting:", " ".join(argv))
     argv = apply_serving_overrides(argv)
     proc = subprocess.Popen(argv)
 
-    deadline = time.monotonic() + 10 * 60  # il download dei pesi può allungare l'avvio
+    deadline = time.monotonic() + 10 * 60  # downloading the weights can lengthen the start
     while time.monotonic() < deadline:
         if proc.poll() is not None:
-            raise RuntimeError(f"vllm serve uscito con codice {proc.returncode} durante l'avvio")
+            raise RuntimeError(f"vllm serve exited with code {proc.returncode} during startup")
         try:
             urllib.request.urlopen(f"http://127.0.0.1:{PORT}/health", timeout=2)
-            print(">> vLLM pronto su /health")
+            print(">> vLLM ready on /health")
             break
         except Exception:  # noqa: BLE001
             time.sleep(2)

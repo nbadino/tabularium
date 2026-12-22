@@ -1,11 +1,10 @@
 /**
- * Editor delle classi del progetto.
+ * Editor of the project's classes.
  *
- * Serve a chi annota: vedere in un posto solo quali classi esistono, quali il
- * modello attivo **conosce già** (transfer gratuito) e quali sono token da
- * insegnare col fine-tuning, e aggiungere/rimuovere le classi custom del
- * progetto. I default non si toccano (modello additivo): qui si modificano solo
- * le custom, ed è questo che il PUT sostituisce.
+ * It serves those who annotate: to see in one place which classes exist, which ones the active
+ * model **already knows** (free transfer) and which are tokens to teach with fine-tuning, and to
+ * add/remove the project's custom classes. The defaults are not touched (additive model): here
+ * only the custom ones are edited, and that is what the PUT replaces.
  */
 import { labelName } from '../../i18n/labelName'
 import { useEffect, useMemo, useState } from 'react'
@@ -51,8 +50,8 @@ export default function LabelsEditor({
   const [error, setError] = useState<unknown>(null)
   const [saved, setSaved] = useState(false)
 
-  // Il pannello è la fonte di verità dopo un salvataggio: risincronizza le
-  // custom quando arrivano nuove label dal server.
+  // The panel is the source of truth after a save: it synchronises the custom ones again when new
+  // labels arrive from the server.
   useEffect(() => {
     setCustoms(customsOf(labels).map(toInput))
   }, [labels])

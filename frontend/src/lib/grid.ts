@@ -1,10 +1,11 @@
-/** Helper sulle griglie di tabelle: matrice fisica, merge, split, resize. */
+/** Helpers on table grids: physical matrix, merge, split, resize. */
 import type { HeaderTemplate, TableCell, TableGrid } from './types'
 import { toFractionGlyphs } from './fractions'
 
-/** Normalizza griglie provenienti da versioni precedenti del backend.
- * `phantom_cols` è stata aggiunta dopo il primo formato persistito e può
- * quindi mancare nelle risposte già salvate. */
+/**
+ * Normalise grids coming from previous versions of the backend. `phantom_cols` was added after
+ * the first persisted format and can therefore be missing in responses already saved.
+ */
 export function normalizeTableGrid(value: TableGrid): TableGrid {
   return {
     ...value,
@@ -16,7 +17,7 @@ export function normalizeTableGrid(value: TableGrid): TableGrid {
   }
 }
 
-/** Mappa ogni posizione fisica (r,c) alla cella logica che la copre. */
+/** Map every physical position (r,c) to the logical cell that covers it. */
 export function ownerMap(grid: TableGrid): (TableCell | undefined)[][] {
   const map: (TableCell | undefined)[][] = Array.from({ length: grid.rows }, () =>
     Array(grid.cols).fill(undefined),
@@ -35,9 +36,11 @@ function isSingular(cell: TableCell | undefined): cell is TableCell {
   return !!cell && cell.rowspan === 1 && cell.colspan === 1
 }
 
-/** Estrae una selezione come intestazione autonoma, mantenendo merge e testi
- *  relativi al suo angolo. Rifiuta i merge che attraversano il bordo: una
- *  selezione parziale non descrive una struttura riutilizzabile. */
+/**
+ * Extract a selection as a self-contained header, keeping merges and texts relative to its
+ * corner. It refuses merges that cross the edge: a partial selection does not describe a reusable
+ * structure.
+ */
 export function extractHeaderTemplate(
   grid: TableGrid,
   selection: { startRow: number; startColumn: number; endRow: number; endColumn: number },
@@ -61,8 +64,8 @@ export function extractHeaderTemplate(
       logical.set(`${owner.r}:${owner.c}`, owner)
     }
   }
-  // Materializza anche le posizioni vuote: l'intestazione applicata deve
-  // sostituire l'intero rettangolo, non lasciare buchi con celle precedenti.
+  // Materialise the empty positions too: the applied header must replace the whole rectangle, not
+  // leave holes with previous cells.
   for (let r = minR; r <= maxR; r++) {
     for (let c = minC; c <= maxC; c++) {
       if (!logical.has(`${r}:${c}`) && !map[r]?.[c]) logical.set(`${r}:${c}`, { r, c, rowspan: 1, colspan: 1, text: '' })
@@ -83,8 +86,10 @@ export function extractHeaderTemplate(
   }
 }
 
-/** Sostituisce un rettangolo con un'intestazione nota. Il punto di partenza è
- *  l'angolo selezionato; i dati sotto restano intatti. */
+/**
+ * Replace a rectangle with a known header. The starting point is the selected corner; the data
+ * below stays intact.
+ */
 export function applyHeaderTemplate(
   grid: TableGrid,
   header: HeaderTemplate,
@@ -95,9 +100,9 @@ export function applyHeaderTemplate(
   const selectedEndRow = Math.max(selection.startRow, selection.endRow)
   if (startRow < 0 || startColumn < 0 || header.rows < 1 || header.cols < 1) return null
 
-  // Il rettangolo selezionato è ciò che viene sostituito. Se l'header noto è
-  // più alto o più largo, la differenza diventa una vera inserzione/rimozione:
-  // le righe dati sotto scorrono, non vengono sovrascritte.
+  // The selected rectangle is what gets replaced. When the known header is taller or wider, the
+  // difference becomes a real insertion/removal: the data rows below shift, they are not
+  // overwritten.
   let adjusted: TableGrid = grid
   const rowDelta = header.rows - (selectedEndRow - startRow + 1)
   if (rowDelta > 0) {
@@ -146,8 +151,9 @@ export function applyHeaderTemplate(
   }
 }
 
-/** Unisce l'area rettangolare selezionata in una singola cella.
- *  Richiede che ogni posizione dell'area sia coperta da una sola cella 1x1.
+/**
+ * Merge the selected rectangular area into a single cell. It requires every position of the area
+ * to be covered by a single 1x1 cell.
  */
 export function mergeRange(
   grid: TableGrid,
@@ -169,10 +175,9 @@ export function mergeRange(
     }
   }
 
-  // L'ancora geometrica è in alto a sinistra, ma per una testata verticale il
-  // testo può stare nella seconda riga (per esempio `Fig` sotto una cella
-  // vuota). In quel caso conservarlo è sicuro: l'intervallo contiene un solo
-  // valore. Prendiamo la prima cella non vuota in ordine di lettura.
+  // The geometric anchor is at the top left, but for a vertical header the text can be in the
+  // second row (for example `Fig` under an empty cell). In that case keeping it is safe: the
+  // range contains a single value. We take the first non-empty cell in reading order.
   const textCell = (() => {
     for (let rr = minR; rr <= maxR; rr++) {
       for (let cc = minC; cc <= maxC; cc++) {
@@ -206,7 +211,7 @@ export function mergeRange(
   return { ...grid, cells }
 }
 
-/** Separa una cella unita alle singole posizioni. Ritorna null se non unita. */
+/** Split a merged cell into its single positions. Returns null when not merged. */
 export function splitCell(grid: TableGrid, r: number, c: number): TableGrid | null {
   const owner = ownerMap(grid)[r]?.[c]
   if (!owner || (owner.rowspan === 1 && owner.colspan === 1)) return null
@@ -225,7 +230,7 @@ export function splitCell(grid: TableGrid, r: number, c: number): TableGrid | nu
   return { ...grid, cells }
 }
 
-/** Ridimensiona la griglia (truncando span e scartando celle fuori area). */
+/** Resize the grid (truncating spans and discarding cells outside the area). */
 export function resizeGrid(grid: TableGrid, rows: number, cols: number): TableGrid {
   const cells = grid.cells
     .filter((c) => c.r < rows && c.c < cols)
@@ -244,10 +249,11 @@ export function resizeGrid(grid: TableGrid, rows: number, cols: number): TableGr
   }
 }
 
-/** Ridimensiona riempiendo: le posizioni nuove — o rimaste scoperte —
- *  diventano celle 1x1 vuote. `resizeGrid` tronca ma non crea: nel foglio
- *  di calcolo una riga o colonna aggiunta deve essere scrivibile subito,
- *  non apparire come fila di buchi non selezionabili. */
+/**
+ * Resize while filling: the new positions — or those left uncovered — become empty 1x1 cells.
+ * `resizeGrid` truncates but does not create: in the spreadsheet an added row or column must be
+ * writable at once, not appear as a row of holes that cannot be selected.
+ */
 export function growGrid(grid: TableGrid, rows: number, cols: number): TableGrid {
   const resized = resizeGrid(grid, rows, cols)
   const map = ownerMap(resized)
@@ -260,20 +266,22 @@ export function growGrid(grid: TableGrid, rows: number, cols: number): TableGrid
   return { ...resized, cells }
 }
 
-/** Confini uniformi su `count` tracce: la geometria di ripiego quando il grid
- *  non ne porta una utilizzabile. */
+/**
+ * Uniform boundaries over `count` tracks: the fallback geometry when the grid does not carry a
+ * usable one.
+ */
 function uniformLines(count: number): number[] {
   return Array.from({ length: count + 1 }, (_, i) => i / count)
 }
 
-/** I confini interni di una riga/colonna, senza i due bordi del contenuto. */
+/** The inner boundaries of a row/column, without the two edges of the content. */
 function innerBoundaries(lines: number[] | undefined, count: number): number[] {
   if (count < 1) return []
   const full = lines && lines.length === count + 1 ? lines : uniformLines(count)
   return full.slice(1, count)
 }
 
-/** I confini piegati nella forma che il contratto richiede. */
+/** The bent boundaries in the form the contract requires. */
 type RowColumns = { row_columns: number[][]; row_columns_proven: boolean[][] }
 type RowColumnsPatch = Partial<RowColumns>
 interface RowColumnsShape {
@@ -281,13 +289,13 @@ interface RowColumnsShape {
   proven: boolean[][]
 }
 
-/** I confini piegati di una griglia, o `null` se non ci sono o non tornano. */
+/** The bent boundaries of a grid, or `null` when there are none or they do not add up. */
 function rowColumnsShape(grid: TableGrid): RowColumnsShape | null {
   const columns = grid.row_columns ?? []
   const expected = Math.max(0, grid.cols - 1)
   if (!columns.length || columns.length !== grid.rows) return null
   if (!columns.every((row) => row.length === expected)) return null
-  // La provenienza può mancare: senza, ogni confine è non provato.
+  // The provenance can be missing: without it, every boundary is not proven.
   const given = grid.row_columns_proven ?? []
   const proven =
     given.length === columns.length && given.every((row, i) => row.length === columns[i].length)
@@ -297,13 +305,12 @@ function rowColumnsShape(grid: TableGrid): RowColumnsShape | null {
 }
 
 /**
- * Applica ai confini piegati la stessa modifica fatta alle rette.
+ * Apply to the bent boundaries the same change made to the straight ones.
  *
- * Servono a disegnare la spezzata reale e a riempire le celle: quando la
- * struttura cambia devono cambiare con lei. Saltare il passaggio lascia la
- * cardinalità vecchia e il backend respinge il salvataggio («cardinalità dei
- * confini interni non valida») — un secondo 400 dietro quello dei `vlines`.
- * `{}` quando la griglia non ne porta: niente da aggiornare.
+ * They serve to draw the real polyline and to fill the cells: when the structure changes they
+ * must change with it. Skipping the step leaves the old cardinality and the backend rejects the
+ * save ("cardinalità dei confini interni non valida") — a second 400 behind the one of the
+ * `vlines`. `{}` when the grid carries none: nothing to update.
  */
 function withRowColumns(
   grid: TableGrid,
@@ -313,8 +320,10 @@ function withRowColumns(
   return shape ? edit(shape) : {}
 }
 
-/** Inserisce in ogni riga il confine interno `index`, marcato non provato.
- *  `value` riceve i due confini che la riga ha davvero attorno a quel punto. */
+/**
+ * Insert into every row the inner boundary `index`, marked not proven. `value` receives the two
+ * boundaries the row really has around that point.
+ */
 function insertRowColumn(
   shape: RowColumnsShape,
   index: number,
@@ -335,7 +344,7 @@ function insertRowColumn(
   return { row_columns: columns, row_columns_proven: proven }
 }
 
-/** Toglie da ogni riga il confine interno `index`. */
+/** Remove from every row the inner boundary `index`. */
 function removeRowColumn(shape: RowColumnsShape, index: number): RowColumns {
   return {
     row_columns: shape.columns.map((row) => row.filter((_, i) => i !== index)),
@@ -343,7 +352,7 @@ function removeRowColumn(shape: RowColumnsShape, index: number): RowColumns {
   }
 }
 
-/** Aggiunge una riga di confini alla posizione `at`, non provati. */
+/** Add a row of boundaries at position `at`, not proven. */
 function insertRowColumnRow(shape: RowColumnsShape, at: number, row: number[]): RowColumns {
   const columns = [...shape.columns]
   const proven = [...shape.proven]
@@ -352,7 +361,7 @@ function insertRowColumnRow(shape: RowColumnsShape, at: number, row: number[]): 
   return { row_columns: columns, row_columns_proven: proven }
 }
 
-/** Toglie la riga di confini `at`. */
+/** Remove the row of boundaries `at`. */
 function removeRowColumnRow(shape: RowColumnsShape, at: number): RowColumns {
   return {
     row_columns: shape.columns.filter((_, i) => i !== at),
@@ -360,9 +369,11 @@ function removeRowColumnRow(shape: RowColumnsShape, at: number): RowColumns {
   }
 }
 
-/** Inserisce una traccia vuota (riga o colonna) alla posizione `at`, spostando
- *  le successive e allargando le celle unite che attraversano il punto.
- *  `at` può essere uguale al numero di tracce: aggiunge in coda. */
+/**
+ * Insert an empty track (row or column) at position `at`, shifting the following ones and
+ * widening the merged cells that cross the point. `at` can equal the number of tracks: it
+ * appends.
+ */
 export function insertTrack(grid: TableGrid, axis: 'row' | 'col', at: number): TableGrid {
   const isRow = axis === 'row'
   const count = isRow ? grid.rows : grid.cols
@@ -383,12 +394,10 @@ export function insertTrack(grid: TableGrid, axis: 'row' | 'col', at: number): T
   const source = (isRow ? grid.hlines : grid.vlines) ?? []
   const lines = source.length === count + 1 ? [...source] : uniformLines(count)
 
-  // Il confine nuovo si ricava dalla traccia vicina **a valle** (a monte solo
-  // quando si aggiunge in coda): la traccia nuova prende metà della larghezza
-  // di quella che le sta accanto. Ripetere un confine esistente darebbe invece
-  // una traccia di larghezza zero — due confini sovrapposti che il contratto
-  // dei confini rifiuta, esattamente come `insertBoundary` rifiuta un confine
-  // a ridosso di un altro.
+  // The new boundary is derived from the neighbouring track **downstream** (upstream only when
+  // appending): the new track takes half the width of the one next to it. Repeating an existing
+  // boundary would instead give a zero-width track — two overlapping boundaries the boundary
+  // contract refuses, exactly as `insertBoundary` refuses a boundary right up against another.
   const boundary = Math.min(pos + 1, count)
   lines.splice(boundary, 0, (lines[boundary - 1] + lines[boundary]) / 2)
 
@@ -411,9 +420,8 @@ export function insertTrack(grid: TableGrid, axis: 'row' | 'col', at: number): T
     ),
   }
 
-  // La traccia nuova non ha inchiostro: dove nessuna cella la copre — nessuna
-  // unione l'ha attraversata allargandosi — nasce una cella vuota, altrimenti
-  // il modello resta con un buco che l'OTSL non sa rappresentare.
+  // The new track has no ink: where no cell covers it — no merge crossed it by widening — an
+  // empty cell is born, otherwise the model is left with a hole OTSL cannot represent.
   const map = ownerMap(next)
   for (let r = 0; r < rows; r++) {
     for (let c = 0; c < cols; c++) {
@@ -423,10 +431,11 @@ export function insertTrack(grid: TableGrid, axis: 'row' | 'col', at: number): T
   return next
 }
 
-/** Elimina la traccia `at` (0-based). Il testo delle celle che stanno lì viene
- *  PERSO: la UI chiede conferma. Le celle unite che attraversano la traccia
- *  si restringono; le successive slittano. null se la traccia non esiste o è
- *  l'ultima rimasta. */
+/**
+ * Delete the track `at` (0-based). The text of the cells there is LOST: the UI asks for
+ * confirmation. The merged cells that cross the track shrink; the following ones shift. null when
+ * the track does not exist or is the last one left.
+ */
 export function deleteTrack(grid: TableGrid, axis: 'row' | 'col', at: number): TableGrid | null {
   const isRow = axis === 'row'
   const count = isRow ? grid.rows : grid.cols
@@ -441,21 +450,21 @@ export function deleteTrack(grid: TableGrid, axis: 'row' | 'col', at: number): T
     const s = start(cell)
     const e = s + span(cell) - 1
     if (e < at || s > at) {
-      // Intera prima o intera dopo: solo eventuale shift.
+      // Entirely before or entirely after: only a possible shift.
       cells.push(s > at ? ({ ...cell, [key]: s - 1 } as TableCell) : cell)
       continue
     }
-    // Attraversa la traccia eliminata: si restringe (o sposta l'ancora).
+    // It crosses the deleted track: it shrinks (or moves its anchor).
     if (span(cell) > 1) {
       const nextSpan = span(cell) - 1
-      if (nextSpan === 0) continue // era larga solo la traccia eliminata
+      if (nextSpan === 0) continue // only the deleted track was wide
       cells.push({
         ...cell,
         [key]: s > at ? s - 1 : s,
         [spanKey]: nextSpan,
       } as TableCell)
     }
-    // start === at && span === 1: la cella eliminata, il suo testo va perso.
+    // start === at && span === 1: the deleted cell, its text is lost.
   }
 
   const lines = [...((isRow ? grid.hlines : grid.vlines) ?? [])]
@@ -471,20 +480,20 @@ export function deleteTrack(grid: TableGrid, axis: 'row' | 'col', at: number): T
       : grid.phantom_cols.filter((i) => i !== at).map((i) => (i > at ? i - 1 : i)),
     vlines: isRow ? grid.vlines : lines,
     hlines: isRow ? lines : grid.hlines,
-    // La colonna eliminata porta con sé il suo confine piegato (le rette lo
-    // tolgono in `lines`); la riga eliminata porta con sé la sua riga.
+    // The deleted column takes its bent boundary with it (the straight ones remove it in
+    // `lines`); the deleted row takes its row with it.
     ...withRowColumns(grid, (shape) =>
       isRow ? removeRowColumnRow(shape, at) : removeRowColumn(shape, at),
     ),
   }
 }
 
-/** Celle ordinate per (r, c), utili per render e confronti. */
+/** Cells sorted by (r, c), useful for rendering and comparisons. */
 export function sortedCells(grid: TableGrid): TableCell[] {
   return [...grid.cells].sort((a, b) => a.r - b.r || a.c - b.c)
 }
 
-/** Griglia vuota (tutte celle 1x1 senza testo). */
+/** Empty grid (all 1x1 cells without text). */
 export function emptyGrid(rows: number, cols: number): TableGrid {
   const cells: TableCell[] = []
   for (let r = 0; r < rows; r++) {
@@ -502,20 +511,19 @@ export function emptyGrid(rows: number, cols: number): TableGrid {
   }
 }
 
-/** Asse su cui agire: confini verticali (colonne) od orizzontali (righe). */
+/** Axis to act on: vertical boundaries (columns) or horizontal ones (rows). */
 export type Axis = 'v' | 'h'
 
 /**
- * Rifiuta il confine interno `index`, fondendo le due tracce che separa.
+ * Reject the inner boundary `index`, merging the two tracks it separates.
  *
- * È la controparte di «questo confine il rilevatore se l'è inventato»: la
- * proposta si corregge togliendo una linea, non ridisegnando la griglia.
+ * It is the counterpart of "the detector made this boundary up": the proposal is corrected by
+ * removing a line, not by redrawing the grid.
  *
- * Il testo delle due celle fuse si concatena, perché è quello che è successo
- * fisicamente sulla pagina: due colonne che il rilevatore aveva separato erano
- * una sola. Ritorna `null` quando la fusione sarebbe **ambigua** — due celle
- * unite con estensione diversa sull'altro asse — invece di scegliere al posto
- * dell'utente: lì va prima separata la cella unita.
+ * The text of the two merged cells is concatenated, because that is what happened physically on
+ * the page: two columns the detector had separated were a single one. Returns `null` when the
+ * merge would be **ambiguous** — two merged cells with a different extent on the other axis —
+ * instead of choosing on the user's behalf: there the merged cell must be split first.
  */
 export function dropBoundary(grid: TableGrid, axis: Axis, index: number): TableGrid | null {
   const count = axis === 'v' ? grid.cols : grid.rows
@@ -525,7 +533,7 @@ export function dropBoundary(grid: TableGrid, axis: Axis, index: number): TableG
   const span = (c: TableCell) => (axis === 'v' ? c.colspan : c.rowspan)
   const cross = (c: TableCell) => (axis === 'v' ? c.r : c.c)
   const crossSpan = (c: TableCell) => (axis === 'v' ? c.rowspan : c.colspan)
-  // Le due tracce fuse collassano entrambe su `index - 1`.
+  // The two merged tracks both collapse onto `index - 1`.
   const remap = (j: number) => (j < index ? j : j - 1)
 
   const moved = grid.cells.map((cell) => {
@@ -535,7 +543,7 @@ export function dropBoundary(grid: TableGrid, axis: Axis, index: number): TableG
     return { ...next, [axis === 'v' ? 'colspan' : 'rowspan']: to - from + 1 } as TableCell
   })
 
-  // Sola collisione possibile: due celle distinte finite entrambe su index-1.
+  // The only possible collision: two distinct cells both ending up on index-1.
   const out: TableCell[] = []
   const pending = new Map<string, TableCell>()
   for (const cell of moved) {
@@ -557,7 +565,7 @@ export function dropBoundary(grid: TableGrid, axis: Axis, index: number): TableG
     } as TableCell)
   }
   const anchored = [...pending.values()]
-  // Due celle sull'altro asse con estensione diversa non si sanno fondere.
+  // Two cells with a different extent on the other axis cannot be merged.
   const seen = new Set<number>()
   for (const cell of anchored) {
     if (seen.has(cross(cell))) return null
@@ -577,9 +585,8 @@ export function dropBoundary(grid: TableGrid, axis: Axis, index: number): TableG
         : grid.phantom_cols,
     vlines: axis === 'v' ? kept : grid.vlines,
     hlines: axis === 'h' ? kept : grid.hlines,
-    // Le due tracce fuse diventano una: il confine piegato che le separava non
-    // esiste più. Le righe collassano su `index - 1`, quindi si toglie la riga
-    // di confini `index`.
+    // The two merged tracks become one: the bent boundary that separated them no longer exists.
+    // The rows collapse onto `index - 1`, so the row of boundaries `index` is removed.
     ...withRowColumns(grid, (shape) =>
       axis === 'v' ? removeRowColumn(shape, index - 1) : removeRowColumnRow(shape, index),
     ),
@@ -587,12 +594,12 @@ export function dropBoundary(grid: TableGrid, axis: Axis, index: number): TableG
 }
 
 /**
- * Inserisce un confine alla posizione normalizzata `at`, spezzando la traccia
- * che lo contiene. È il gesto «qui il rilevatore una colonna non l'ha vista».
+ * Insert a boundary at the normalised position `at`, breaking the track that contains it. It is
+ * the gesture "the detector did not see a column here".
  *
- * Il testo resta nella traccia di sinistra (o in alto): spostarlo a metà
- * sarebbe un'ipotesi, e l'annotatore lo sposta dove va. Ritorna `null` se `at`
- * cade fuori dal contenuto o su un confine già esistente.
+ * The text stays in the left (or top) track: moving it halfway would be a guess, and the
+ * annotator moves it where it goes. Returns `null` when `at` falls outside the content or on an
+ * existing boundary.
  */
 export function insertBoundary(grid: TableGrid, axis: Axis, at: number): TableGrid | null {
   const lines = [...((axis === 'v' ? grid.vlines : grid.hlines) ?? [])]
@@ -600,13 +607,13 @@ export function insertBoundary(grid: TableGrid, axis: Axis, at: number): TableGr
   if (at <= lines[0] || at >= lines[lines.length - 1]) return null
   const index = lines.findIndex((v) => v > at)
   if (index < 1) return null
-  // Un confine a ridosso di un altro non separa niente e crea una traccia vuota.
+  // A boundary right up against another separates nothing and creates an empty track.
   const tooClose = Math.abs(at - lines[index]) < 1e-4 || Math.abs(at - lines[index - 1]) < 1e-4
   if (tooClose) return null
 
   const track = index - 1 // traccia spezzata
-  // Dove cade il confine dentro la traccia, in proporzione: serve a proporre ai
-  // confini piegati lo stesso punto, non un centro che l'utente non ha scelto.
+  // Where the boundary falls inside the track, in proportion: it serves to propose the same point
+  // to the bent boundaries, not a centre the user did not choose.
   const ratio = (at - lines[index - 1]) / (lines[index] - lines[index - 1])
   const start = (c: TableCell) => (axis === 'v' ? c.c : c.r)
   const span = (c: TableCell) => (axis === 'v' ? c.colspan : c.rowspan)
@@ -622,7 +629,7 @@ export function insertBoundary(grid: TableGrid, axis: Axis, at: number): TableGr
     } else if (from > track) {
       cells.push({ ...cell, [key]: from + 1 } as TableCell)
     } else if (span(cell) > 1) {
-      // La cella attraversa la traccia spezzata: si allarga di uno.
+      // The cell crosses the broken track: it widens by one.
       cells.push({ ...cell, [spanKey]: span(cell) + 1 } as TableCell)
     } else {
       cells.push(cell)
@@ -640,8 +647,8 @@ export function insertBoundary(grid: TableGrid, axis: Axis, at: number): TableGr
       axis === 'v' ? grid.phantom_cols.map((i) => (i > track ? i + 1 : i)) : grid.phantom_cols,
     vlines: axis === 'v' ? lines : grid.vlines,
     hlines: axis === 'h' ? lines : grid.hlines,
-    // La traccia nuova nasce dalla `track` spezzata: eredita i confini piegati
-    // di quella, non provati, così la spezzata resta leggibile.
+    // The new track is born from the broken `track`: it inherits that one's bent boundaries, not
+    // proven, so the polyline stays readable.
     ...withRowColumns(grid, (shape) =>
       axis === 'v'
         ? insertRowColumn(shape, track, (lo, hi) => lo + ratio * (hi - lo))
@@ -651,28 +658,32 @@ export function insertBoundary(grid: TableGrid, axis: Axis, at: number): TableGr
 }
 
 export interface SplitColumnOptions {
-  /** Separatore letterale. Lo spazio divide le sequenze di spazi (nel registro
-   *  una cella ha spesso due spazi dove l'occhio ne vede uno). */
+  /**
+   * Literal separator. A space splits on runs of spaces (in the register a cell often has two
+   * spaces where the eye sees one).
+   */
   separator: string
-  /** In quante colonne al massimo dividere. 2 = una colonna nuova. */
+  /** Into how many columns to split at most. 2 = one new column. */
   maxParts?: number
   fromRight?: boolean
   startRow?: number
   endRow?: number
-  /** Separa anche la testata della colonna quando il suo testo usa lo stesso
-   *  separatore e almeno una riga di dati viene effettivamente divisa. */
+  /**
+   * Also split the column's header when its text uses the same separator and at least one data
+   * row is actually split.
+   */
   splitHeader?: boolean
 }
 
 const MAX_SPLIT_PARTS = 8
 
-/** Prima riga che «Separa per separatore» può trattare, 0-based.
+/**
+ * First row "Split by separator" can treat, 0-based.
  *
- * Le righe di testata dichiarate non sono dati. Se il modello non le ha
- * dichiarate, si saltano comunque le celle unite che occupano l'inizio della
- * colonna: sono intestazioni a più colonne, non valori da dividere. Fermarsi
- * alla prima riga non unita evita di saltare per errore una cella unita che
- * compare più in basso, nel corpo della tabella.
+ * The declared header rows are not data. When the model has not declared them, the merged cells
+ * that occupy the beginning of the column are skipped anyway: they are multi-column headers, not
+ * values to split. Stopping at the first unmerged row avoids skipping by mistake a merged cell
+ * that appears further down, in the body of the table.
  */
 export function splitStartRow(grid: TableGrid, at: number): number {
   if (at < 0 || at >= grid.cols || grid.rows < 1) return 0
@@ -686,13 +697,14 @@ export function splitStartRow(grid: TableGrid, at: number): number {
   return Math.min(row, grid.rows - 1)
 }
 
-/** I pezzi di un testo, al massimo `maxParts`.
+/**
+ * The pieces of a text, at most `maxParts`.
  *
- *  Lo spazio divide le *sequenze* di spazi: nel registro una cella ha spesso
- *  due spazi dove l'occhio ne vede uno, e «Doris  .. (Br)» deve dare due pezzi,
- *  non quattro. Un separatore letterale invece non si ricompone mai: il resto
- *  si tiene **com'era**, spazi compresi — rimontarlo con `join` mangerebbe lo
- *  spazio dopo la virgola di «Aagtekerk, 1924, Ne». */
+ * A space splits on *runs* of spaces: in the register a cell often has two spaces where the eye
+ * sees one, and "Doris  .. (Br)" must give two pieces, not four. A literal separator, instead, is
+ * never recomposed: the rest is kept **as it was**, spaces included — reassembling it with `join`
+ * would eat the space after the comma of "Aagtekerk, 1924, Ne".
+ */
 function splitParts(text: string, separator: string, maxParts: number, fromRight = false): string[] {
   const trimmed = text.trim()
   if (!trimmed) return ['']
@@ -721,10 +733,11 @@ function splitParts(text: string, separator: string, maxParts: number, fromRight
   return parts.map((part) => part.trim()).filter((part) => part !== '')
 }
 
-/** La testata che può seguire la separazione dei dati. Si accetta solo una
- *  cella che occupa una sola colonna: una testata già unita su più colonne è
- *  un raggruppamento voluto, non testo da spezzare. Lo `rowspan` verticale è
- *  invece normale nelle testate su due righe e viene conservato. */
+/**
+ * The header that can follow the splitting of the data. Only a cell that occupies a single column
+ * is accepted: a header already merged over several columns is a deliberate grouping, not text to
+ * break. The vertical `rowspan`, instead, is normal in two-row headers and is preserved.
+ */
 function splitHeaderFor(
   grid: TableGrid,
   at: number,
@@ -744,9 +757,11 @@ function splitHeaderFor(
   return null
 }
 
-/** Riscrive la testata sulle colonne appena inserite. Le celle vuote createsi
- *  con l'inserimento vengono sostituite da un'unica testata con lo stesso
- *  `rowspan`, così l'allineamento verticale resta quello delle colonne vicine. */
+/**
+ * Rewrite the header over the columns just inserted. The empty cells created by the insertion are
+ * replaced by a single header with the same `rowspan`, so the vertical alignment stays that of
+ * the neighbouring columns.
+ */
 function applyHeaderSplit(
   grid: TableGrid,
   at: number,
@@ -774,8 +789,10 @@ function applyHeaderSplit(
   return { ...grid, cells }
 }
 
-/** Cella di testata che ancora una colonna e può essere distribuita sulle
- *  righe che occupa. È il caso di «Year blt» su due righe di testata. */
+/**
+ * Header cell that anchors a column and can be distributed over the rows it occupies. It is the
+ * case of "Year blt" on two header rows.
+ */
 export function splitHeaderAcrossRows(
   grid: TableGrid,
   at: number,
@@ -813,24 +830,22 @@ export function splitHeaderAcrossRows(
 }
 
 /**
- * Divide una colonna in più colonne sul separatore scelto.
+ * Split a column into several columns on the chosen separator.
  *
- * Nei registri la stessa cella tiene cose diverse — nome della nave, bandiera,
- * stazza, tipo — separate da uno spazio o da una virgola: separarle è il primo
- * lavoro di chi annota, e farlo a mano su cinquanta righe è dove nascono gli
- * errori di allineamento.
+ * In the registers the same cell holds different things — ship's name, flag, tonnage, type —
+ * separated by a space or a comma: separating them is the annotator's first job, and doing it by
+ * hand on fifty rows is where alignment errors are born.
  *
- * Le colonne nuove si ricavano **dalla larghezza di quella divisa** (una
- * inserita alla volta subito dopo di lei, così ognuna prende metà della
- * vicina): la geometria resta dentro il ritaglio, e i `vlines` e i confini
- * piegati seguono, non si inventano.
+ * The new columns are derived **from the width of the one being split** (inserted one at a time
+ * right after it, so each takes half of its neighbour): the geometry stays inside the crop, and
+ * the `vlines` and the bent boundaries follow, they are not invented.
  *
- * Il testo diviso è una **trasformazione**, non una correzione umana: le celle
- * che cambiano tornano non verificate, perché vanno guardate. Le righe che il
- * separatore non ce l'hanno restano intatte, storia compresa.
+ * The split text is a **transformation**, not a human correction: the cells that change go back
+ * to not verified, because they must be looked at. The rows that do not have the separator stay
+ * intact, history included.
  *
- * Ritorna `null` quando la colonna è coperta da una cella unita: lì il testo è
- * uno solo e non si sa in quale riga finirebbe. Si separa prima quella.
+ * Returns `null` when the column is covered by a merged cell: there the text is only one and it
+ * is not known in which row it would end up. That one is split first.
  */
 export function splitColumn(
   grid: TableGrid,
@@ -854,15 +869,15 @@ export function splitColumn(
   for (let r = start; r <= end; r++) {
     const owner = map[r]?.[at]
     if (owner && (owner.rowspan > 1 || owner.colspan > 1)) return null
-    // Oltre il tetto il resto resta unito nell'ultima colonna: spezzare una
-    // descrizione in otto colonne non è quello che l'utente ha chiesto.
+    // Beyond the cap the rest stays joined in the last column: breaking a description into eight
+    // columns is not what the user asked for.
     const parts = splitParts(owner?.text ?? '', separator, maxParts, options.fromRight)
     if (parts.length > 1) dataWillSplit = true
     rowParts.set(r, parts)
   }
 
-  // Una inserzione alla volta **nella stessa posizione**: la seconda spinge a
-  // destra la prima, e le colonne nuove restano tutte figlie di quella divisa.
+  // One insertion at a time **at the same position**: the second pushes the first to the right,
+  // and the new columns all remain children of the one being split.
   let next = grid
   for (let k = 1; k < maxParts; k++) next = insertTrack(next, 'col', at + 1)
 
@@ -875,7 +890,7 @@ export function splitColumn(
       return { ...cell, text: parts[0], source: 'manual' as const, verified: false, verification_source: null }
     }
     const text = parts[index] ?? ''
-    // Vuota resta vuota: non si marca come correzione ciò che non ha testo.
+    // Empty stays empty: what has no text is not marked as a correction.
     if (!text) return cell
     return { ...cell, text, source: 'manual' as const, verified: false, verification_source: null }
   })
@@ -884,22 +899,23 @@ export function splitColumn(
   return header && dataWillSplit ? applyHeaderSplit(result, at, header) : result
 }
 
-/** Un testo riscritto è una correzione umana da verificare; se non è cambiato
- *  nulla, la cella conserva la sua storia. */
+/**
+ * A rewritten text is a human correction to verify; when nothing changed, the cell keeps its
+ * history.
+ */
 function withText(cell: TableCell, text: string): TableCell {
   if ((cell.text ?? '') === text) return cell
   return { ...cell, text, source: 'manual' as const, verified: false }
 }
 
 /**
- * Vero quando unire quell'intervallo non perde niente.
+ * True when merging that range loses nothing.
  *
- * `mergeRange` può conservare il testo della prima cella non vuota, ma non può
- * tenere più valori diversi in una cella sola. Su un registro questo sarebbe
- * quasi sempre una perdita — e per giunta la cella resterebbe `verified` —
- * quindi la fusione si rifiuta invece di sceglierlo per l'utente. Passa il caso
- * normale delle intestazioni: zero o un solo valore nell'intervallo, anche
- * quando quel valore sta sotto l'angolo vuoto in alto a sinistra.
+ * `mergeRange` can keep the text of the first non-empty cell, but it cannot hold several
+ * different values in a single cell. On a register this would almost always be a loss — and
+ * moreover the cell would stay `verified` — so the merge is refused instead of choosing for the
+ * user. The normal case of headers passes: zero or a single value in the range, even when that
+ * value is below the empty top-left corner.
  */
 export function mergeKeepsEveryText(
   grid: TableGrid,
@@ -923,8 +939,10 @@ export function mergeKeepsEveryText(
   return true
 }
 
-/** Le celle 1x1 di una colonna, con la loro riga. Salta le posizioni coperte
- *  da una cella unita: lì il testo è di un'altra cella e non si tocca. */
+/**
+ * The 1x1 cells of a column, with their row. It skips the positions covered by a merged cell:
+ * there the text belongs to another cell and is not touched.
+ */
 function columnCells(grid: TableGrid, at: number): { row: number; cell: TableCell }[] {
   const map = ownerMap(grid)
   const out: { row: number; cell: TableCell }[] = []
@@ -937,14 +955,13 @@ function columnCells(grid: TableGrid, at: number): { row: number; cell: TableCel
 }
 
 /**
- * Unisce due o più colonne adiacenti in una sola, con il separatore scelto.
+ * Merge two or more adjacent columns into one, with the chosen separator.
  *
- * È l'inverso della separazione, e serve quando il rilevatore ha spezzato
- * quello che sulla pagina era un campo solo. La struttura la porta
- * `dropBoundary`, che sa cosa succede alle celle unite e **rifiuta** i casi
- * ambigui invece di sceglierli: qui si rifà solo il testo, prendendolo dalle
- * colonne originali, perché `dropBoundary` le unisce con uno spazio e qui il
- * separatore lo decide l'utente.
+ * It is the inverse of splitting, and it is needed when the detector broke what was a single
+ * field on the page. The structure is carried by `dropBoundary`, which knows what happens to
+ * merged cells and **refuses** the ambiguous cases instead of choosing: here only the text is
+ * redone, taking it from the original columns, because `dropBoundary` joins them with a space and
+ * here the user decides the separator.
  */
 export function joinColumns(
   grid: TableGrid,
@@ -955,7 +972,7 @@ export function joinColumns(
   if (at < 0 || at + count > grid.cols) return null
   const separator = options.separator
 
-  // Il testo unito si legge dalle colonne di partenza, non dal risultato.
+  // The joined text is read from the starting columns, not from the result.
   const joined = new Map<number, string>()
   for (let r = 0; r < grid.rows; r++) {
     const parts: string[] = []
@@ -973,10 +990,9 @@ export function joinColumns(
     if (!dropped) return null
     next = dropped
   }
-  // Il confronto è con la colonna **di partenza**, non con il risultato di
-  // `dropBoundary`: quello ha già concatenato i testi, e confrontandosi con lui
-  // la cella risulterebbe «non cambiata» e resterebbe verificata mentre il suo
-  // testo è una fusione.
+  // The comparison is with the **starting** column, not with the result of `dropBoundary`: that
+  // one has already concatenated the texts, and compared with it the cell would look "unchanged"
+  // and stay verified while its text is a merge.
   const cells = next.cells.map((cell) => {
     if (cell.c !== at || cell.r >= grid.rows) return cell
     const joinedText = joined.get(cell.r) ?? ''
@@ -988,12 +1004,11 @@ export function joinColumns(
 }
 
 /**
- * Normalizza gli spazi orizzontali di una colonna: sequenze di spazi e
- * tabulazioni diventano uno spazio, e gli spazi in testa e in coda spariscono.
+ * Normalise a column's horizontal spaces: runs of spaces and tabs become one space, and leading
+ * and trailing spaces disappear.
  *
- * I **ritorni a capo restano**: su questi registri rappresentano le righe
- * della pagina, sono dato e non rumore. Si tolgono solo gli spazi che stanno
- * intorno a un a capo, che sono impaginazione.
+ * **Line breaks stay**: on these registers they represent the lines of the page, they are data
+ * and not noise. Only the spaces around a line break are removed, since they are layout.
  */
 export function normalizeColumn(grid: TableGrid, at: number): TableGrid | null {
   if (at < 0 || at >= grid.cols) return null
@@ -1008,7 +1023,7 @@ export function normalizeColumn(grid: TableGrid, at: number): TableGrid | null {
   return { ...grid, cells }
 }
 
-/** Frazioni digitate → tipografiche su una colonna (v. `lib/fractions.ts`). */
+/** Typed → typographic fractions on a column (see `lib/fractions.ts`). */
 export function fractionsColumn(grid: TableGrid, at: number): TableGrid | null {
   if (at < 0 || at >= grid.cols) return null
   const cells = grid.cells.map((cell) =>
@@ -1019,7 +1034,7 @@ export function fractionsColumn(grid: TableGrid, at: number): TableGrid | null {
 
 export type CaseMode = 'upper' | 'lower' | 'title'
 
-/** Maiuscole, minuscole o iniziale maiuscola su una colonna. */
+/** Upper case, lower case or initial capital on a column. */
 export function transformColumnCase(grid: TableGrid, at: number, mode: CaseMode): TableGrid | null {
   if (at < 0 || at >= grid.cols) return null
   const cells = grid.cells.map((cell) => {
@@ -1037,12 +1052,10 @@ export function transformColumnCase(grid: TableGrid, at: number, mode: CaseMode)
 }
 
 /**
- * Propaga verso il basso il valore di una cella, dalla riga `from` alla riga
- * `to` compresa.
+ * Propagate a cell's value downwards, from row `from` to row `to` inclusive.
  *
- * Serve per le intestazioni vuote e per i valori che sulla pagina valgono per
- * tutto il blocco sotto di sé. Non tocca le posizioni coperte da una cella
- * unita: lì non c'è una cella da riempire.
+ * It serves for empty headers and for the values that on the page hold for the whole block below
+ * them. It does not touch the positions covered by a merged cell: there is no cell to fill there.
  */
 export function fillDown(
   grid: TableGrid,
@@ -1051,9 +1064,8 @@ export function fillDown(
   to: number,
 ): TableGrid | null {
   if (at < 0 || at >= grid.cols) return null
-  // Un intervallo rovesciato è una chiamata sbagliata, non «niente da fare»:
-  // si rifiuta, come le altre operazioni, invece di restituire una griglia
-  // identica che nasconde l'errore di chi ha chiamato.
+  // A reversed range is a wrong call, not "nothing to do": it is refused, like the other
+  // operations, instead of returning an identical grid that hides the caller's mistake.
   if (from < 0 || from >= grid.rows || to < from) return null
   const first = from
   const last = Math.min(to, grid.rows - 1)
@@ -1068,11 +1080,10 @@ export function fillDown(
 }
 
 /**
- * Segna come verificate (o no) le celle con testo dentro l'intervallo.
+ * Mark as verified (or not) the cells with text inside the range.
  *
- * È la conferma dell'annotatore che la cella corrisponde alla scansione: il
- * testo non cambia. Una cella unita conta se la sua origine sta
- * nell'intervallo; le celle vuote non hanno niente da confermare.
+ * It is the annotator's confirmation that the cell matches the scan: the text does not change. A
+ * merged cell counts when its origin is in the range; empty cells have nothing to confirm.
  */
 export function setVerified(
   grid: TableGrid,

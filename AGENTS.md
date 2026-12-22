@@ -24,8 +24,7 @@ Each rule states how it is enforced. A rule without a check is a rule that will 
 broken by the next change; when you add a rule that can be checked, add the check.
 
 **R1 — Write in English.** Documentation, README, CHANGELOG, commit messages, code
-comments, identifiers, logs. Existing Italian comments are translated when the
-surrounding code is touched, never in bulk. The UI stays multilingual (R11).
+comments, identifiers, logs. The UI stays multilingual (R11).
 *Enforced by:* review.
 
 **R2 — Never modify a vendor repository.** MonkeyOCRv2 and the other models are
@@ -76,7 +75,8 @@ against intuition. *Enforced by:* `tests/test_otsl.py`.
 string: text goes through the i18n dictionaries, `frontend/src/i18n/it.ts` is the
 source of truth for the shape, `en.ts`/`fr.ts` must match it exactly (same keys,
 same `{placeholders}`, same plural shape). Backend messages that reach the UI are
-localised through `services/i18n.py`; codes and logs stay English.
+localised through `services/i18n.py`; codes, logs and messages without a catalogue
+entry are English.
 *Enforced by:* `frontend/src/i18n/i18n.test.ts`, `backend/tests/test_i18n_catalog.py`.
 
 **R12 — Auth is defence, not decoration.** Every new route is protected by its
@@ -98,7 +98,7 @@ describes features it does not contain. *Enforced by:* `release.yml`.
 changes, update the one file in `docs/spec/` that states it, in the same commit. When
 a rule changes, update this file. Never grow this file past ~200 lines: if it needs
 more, the content belongs in the spec.
-*Enforced by:* review; `scripts/surfaces.py --check` for the model matrix.
+*Enforced by:* review; `scripts/surfaces.py --check` for the model matrix and tables.
 
 ## 3. Definition of done
 

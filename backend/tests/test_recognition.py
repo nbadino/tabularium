@@ -1,4 +1,4 @@
-"""Sessioni bulk: il browser avvia, il backend persiste e continua."""
+"""Bulk sessions: the browser starts, the backend persists and continues."""
 from __future__ import annotations
 
 import time
@@ -68,7 +68,7 @@ def test_bulk_run_persists_pages_and_exports_raw_and_reviewed(tmp_path, monkeypa
         assert [item["state"] for item in body["items"]] == ["finished", "finished"]
         assert all(item["drafts"] == 1 for item in body["items"])
 
-        # La lista non porta l'output grezzo; lo Studio lo chiede per una pagina.
+        # The list does not carry the raw output; the Studio asks for it for one page.
         assert all(item["result"] is None for item in body["items"])
         one = client.get(
             f"/api/projects/{project_id}/recognition-runs/{run_id}",
@@ -78,7 +78,7 @@ def test_bulk_run_persists_pages_and_exports_raw_and_reviewed(tmp_path, monkeypa
         assert by_page[page_ids[0]]["result"]["blocks"][0]["content"] == "Recognized text"
         assert by_page[page_ids[1]]["result"] is None
 
-        # Le pagine riconosciute restano `new`, ma la lista dice che hanno bozze.
+        # The recognised pages stay `new`, but the list says they have drafts.
         listed = client.get(f"/api/projects/{project_id}/pages").json()
         assert listed["total"] == 2
         assert all(page["status"] == "new" and page["drafts"] == 1 for page in listed["items"])
@@ -256,13 +256,13 @@ def test_second_model_run_is_rejected_while_first_is_active(tmp_path):
                 stop_policy="none",
             )
         assert caught.value.status_code == 409
-        assert "sessione #" in str(caught.value.detail)
+        assert "session #" in str(caught.value.detail)
 
 
 def test_second_ocr_run_on_the_same_page_is_rejected(tmp_path, monkeypatch):
-    """Due run OCR a 2 s di distanza sulla stessa pagina lasciavano ogni bozza
-    doppia (pagina 4 del Calcutta_demo): ognuna toglie le bozze all'inizio e
-    scrive le sue. Sulle altre pagine si può lavorare in parallelo."""
+    """Two OCR runs 2 s apart on the same page left every draft doubled (page 4 of
+    Calcutta_demo): each removes the drafts at the beginning and writes its own. On the other
+    pages work can go on in parallel."""
     from app.services import recognition
 
     monkeypatch.setattr(recognition, "_start_worker", lambda _run_id: None)
@@ -303,7 +303,7 @@ def test_retry_creates_a_run_with_only_failed_pages(tmp_path, monkeypatch):
 
 
 def test_playground_parses_with_local_ocr_without_an_endpoint(tmp_path, monkeypatch):
-    """Il playground prova una pagina anche senza modello servito."""
+    """The playground tries a page even without a served model."""
     from app.services import ocr as ocrmod
 
     monkeypatch.setattr(ocrmod, "OcrEngine", FakeOcr)
@@ -342,8 +342,8 @@ def _ocr_run(client, project_id, page_ids):
 
 
 def test_a_page_lost_to_a_dead_local_server_is_retried_once(tmp_path, monkeypatch):
-    """Su un Mac piccolo il server MLX può morire a metà pagina (timeout del
-    GPU): la pagina non fallisce, il server si riavvia e la pagina si riprova."""
+    """On a small Mac the MLX server can die halfway through a page (GPU timeout): the page does
+    not fail, the server restarts and the page is retried."""
     from app.services import recognition
 
     monkeypatch.setattr(recognition.ocrmod, "OcrEngine", FakeOcr)
@@ -382,7 +382,7 @@ def test_no_retry_when_the_server_cannot_be_recovered(tmp_path, monkeypatch):
         body = _wait_run(client, project_id, _ocr_run(client, project_id, page_ids))
 
     assert body["state"] == "finished_with_errors"
-    assert calls == page_ids  # una volta sola per pagina
+    assert calls == page_ids  # only once per page
     assert all(item["error"] == "Response ended prematurely" for item in body["items"])
 
 
@@ -407,17 +407,17 @@ def test_recovery_restarts_only_a_dead_local_server(monkeypatch):
     local = {"engine": "model", "provider": "local", "adapter_id": "unlimited-ocr",
              "endpoint": "http://127.0.0.1:8889/v1", "owner_id": 1}
 
-    # Remoto: non si riavvia niente da qui.
+    # Remote: nothing is restarted from here.
     assert recognition._recover_local_server({**local, "provider": "vast"}, cancel) is False
     assert started == []
-    # Locale e morto: si riavvia sulla stessa porta e si aspetta che risponda.
+    # Local and dead: it is restarted on the same port and we wait for it to answer.
     assert recognition._recover_local_server(local, cancel) is True
     assert started == [("unlimited-ocr", 8889)]
 
 
 def test_playground_reads_headers_and_table_with_end2end_model(tmp_path, monkeypatch):
-    """Gemini 4 Argon via END2END: il Playground disegna testata, data e tabella
-    con i bbox 0–1000 restituiti in una sola generazione."""
+    """Gemini 4 Argon through END2END: the Playground draws masthead, date and table with the
+    0–1000 bboxes returned in a single generation."""
     from app.api import playground as playground_mod
     from app.services import model_adapters
 
