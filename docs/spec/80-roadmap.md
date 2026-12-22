@@ -109,8 +109,8 @@
   single pure function** (`app/models/registry.ts` → `destinationVerdict`, tested): selector,
   destinations and panels read the same answer, so no clickable option leads to a refusal and a model
   with no destination cannot be selected. The local step 3 is a checklist weights → server → check
-  (`LocalSetup`); the remote one is the provider panel rendered in the page (`CloudControlModal
-  inline onlyProvider=…`). On Vast.ai the panel is itself a list of four stages (account → GPU →
+  (`LocalSetup`); the remote one is the provider panel rendered in the page (`CloudSetup`,
+  one file per provider in `app/cloud/`). On Vast.ai the panel is itself a list of four stages (account → GPU →
   server → connection) **derived from the real state**, not from clicks: after a refresh a preparation
   in progress resumes (`tabularium.vast.job` reminder + one read of the remote log per instance), and
   `provision_log` declares `adapter_id` because the log is one per instance — without it, one model's

@@ -1218,7 +1218,7 @@ def vast_account(api_key: str) -> dict[str, Any]:
     }
 
 
-# --- Chiave SSH dedicata ------------------------------------------------------
+# --- Dedicated SSH key ---------------------------------------------------------
 
 def ssh_key_dir() -> Path:
     return config.ROOT_DIR / "ssh"

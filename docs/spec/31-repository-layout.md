@@ -47,6 +47,8 @@ tabularium/
   frontend/
     src/
       app/                  # shell: Layout, AuthGate, auth, ui, models hub logic, live, share dialog
+        cloud/              # remote destinations: CloudSetup picks one panel per provider; vast/ has
+                            # one hook and one view per step (account, GPU, server, connection)
       pages/                # one per route (Recognize, Results, Projects, Annotation, Dataset,
                             # Training, Evaluation, Benchmark, Models, Playground, Settings, Users…);
                             # the header links only Projects and Models (DESIGN.md § Navigation)

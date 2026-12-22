@@ -26,7 +26,7 @@ from . import paddle_runtime
 _ACTIVE: dict[str, dict] = {}  # adapter_id -> {"proc": Popen, "log_file": Path}
 _RUNTIME_ACTIVE: set[str] = set()
 
-# Modal templates managed by the CloudControlModal interface. It is distinct from
+# Modal templates the interface can deploy (`app/cloud/ModalPanel`). It is distinct from
 # `local_serve_ready`: Unlimited-OCR, for example, is cloud-ready but does not start with the
 # standard local server. Modal template per model, declared in the model's own spec. A model
 # without a template says so (`cloud=NotApplicable`), instead of being silently absent.

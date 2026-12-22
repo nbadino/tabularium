@@ -8,9 +8,10 @@ import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import { cleanup, fireEvent, render, screen, waitFor } from '@testing-library/react'
 import '@testing-library/jest-dom/vitest'
 import { MemoryRouter } from 'react-router'
-import { ConfirmProvider } from './confirm'
-import { CloudControlModal, readVastJob, writeVastJob } from './CloudControlModal'
-import { apiPost, apiPut } from '../lib/api'
+import { ConfirmProvider } from '../../confirm'
+import { CloudSetup } from '../CloudSetup'
+import { readVastJob, writeVastJob } from './job'
+import { apiPost, apiPut } from '../../../lib/api'
 
 type LogReply = { present: boolean; ready: boolean; failed: boolean; phase: string; error: string; lines: string[]; adapter_id?: string }
 const fake = {
@@ -20,7 +21,7 @@ const fake = {
   noRecipes: false,
 }
 
-vi.mock('../lib/api', () => ({
+vi.mock('../../../lib/api', () => ({
   apiGet: vi.fn(async (path: string) => {
     if (path.startsWith('/system/secrets/')) return { configured: true }
     if (path === '/system/cloud/vast/ssh-key') return { exists: true, fingerprint: 'SHA256:abcdefghijklmnopqrstuvwxyz' }
@@ -63,22 +64,14 @@ const renderVast = () =>
   render(
     <MemoryRouter>
       <ConfirmProvider>
-        <CloudControlModal
-          open
-          inline
-          onClose={() => {}}
-          onlyProvider="vast"
-          focusProvider="vast"
-          focusAdapterId="monkeyocrv2-parsing"
-          focusModelLabel="MonkeyOCRv2-Parsing"
-        />
+        <CloudSetup provider="vast" adapterId="monkeyocrv2-parsing" modelLabel="MonkeyOCRv2-Parsing" onSaved={() => {}} />
       </ConfirmProvider>
     </MemoryRouter>,
   )
 
 const logCalls = () => vi.mocked(apiPost).mock.calls.filter(([path]) => path === '/system/cloud/vast/provision/log')
 
-describe('Vast.ai guidato', () => {
+describe('Vast.ai guided path', () => {
   beforeEach(() => {
     localStorage.clear()
     vi.mocked(apiPost).mockClear()
