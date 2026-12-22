@@ -50,6 +50,10 @@ class ServeRecipe:
     # MLX server, and the exceptions name themselves here instead of as an
     # `adapter_id ==` branch inside `serve_manager`.
     local_serve: str = ""
+    # True when the model is served only on the machine that runs Tabularium: its
+    # weights are installed from a local folder, so a rented GPU has nothing to
+    # download. The recipe still owns the launch command.
+    local_only: bool = False
 
     @property
     def needs_own_image(self) -> bool:
@@ -83,12 +87,11 @@ FAMILY_TABLE = "table"
 FAMILY_FORMULA = "formula"
 
 ALL_FAMILIES = (FAMILY_LAYOUT, FAMILY_TEXT, FAMILY_TABLE, FAMILY_FORMULA)
-# Task di riconoscimento: layout escluso. Sono i modelli che non producono
-# bbox (GLM-OCR, PaddleOCR-VL): addestrarli sul layout insegnerebbe un output
-# che il loro protocollo non ha.
+# Recognition tasks: layout excluded. These are the models that produce no bboxes (GLM-OCR,
+# PaddleOCR-VL): training them on layout would teach an output their protocol does not have.
 RECOGNITION_FAMILIES = (FAMILY_TEXT, FAMILY_TABLE, FAMILY_FORMULA)
 
-# Vista dati per toolchain: dove il training center scrive i file del run.
+# Data view per toolchain: where the training center writes the run's files.
 DATA_VIEWS = {
     "ms-swift": "ms-swift-jsonl",
     "llama-factory": "llamafactory-sharegpt",
@@ -98,8 +101,8 @@ DATA_VIEWS = {
 }
 
 # ---------------------------------------------------------------------------
-# Geometrie note (per la stima VRAM). Solo dove la `config.json` del
-# checkpoint è stata letta davvero; altrove `None` e il preflight non stima.
+# Known geometries (for the VRAM estimate). Only where the checkpoint's `config.json` was really
+# read; elsewhere `None` and the preflight does not estimate.
 # ---------------------------------------------------------------------------
 MONKEY_B_ARCH = {
     "hidden_size": 1024,
@@ -117,15 +120,15 @@ QWEN3_VL_8B_ARCH = {
 }
 
 # ---------------------------------------------------------------------------
-# Prompt ufficiali di training. Sono quelli che il vendor mette nei suoi
-# esempi SFT, non i prompt di inferenza: se cambiano, il modello impara un
-# formato che a runtime non usa (v. AGENTS.md §2.3).
+# Official training prompts. They are the ones the vendor puts in its SFT examples, not the
+# inference prompts: if they change, the model learns a format it does not use at runtime (see
+# docs/spec/10-official-conventions.md).
 # ---------------------------------------------------------------------------
-# Prompt canonici di training per i modelli che non hanno prompt per-task
-# (Unlimited-OCR e dots.mocr sono end2end-only; Qwen3-VL usa un preset HTML
-# full-page). Sono i prompt ufficiali §2.3, con il target OTSL del dataset:
-# coerenti con ciò che il builder scrive, anche dove l'inferenza nativa usa
-# un altro protocollo (limite noto, v. docs/guide/training.md).
+# Canonical training prompts for the models without per-task prompts (Unlimited-OCR and
+# dots.mocr are end2end-only; Qwen3-VL uses a full-page HTML preset). They are the official
+# prompts of the same document, with the dataset's OTSL target: consistent with what the builder
+# writes, even where native inference uses another protocol (known limit, see
+# docs/guide/training.md).
 CANONICAL_TRAIN_PROMPTS = {
     "layout": "Please output the categories and coordinates of the document elements in reading order.",
     "text_rec": "Please output the text content from the image.",

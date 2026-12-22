@@ -49,7 +49,7 @@ interface ModelRuntimeInfo {
   adapter_id: string
   vram_warning: string | null
   local_serve_blocker?: string | null
-  /** Verdetto del registro: il modello gira su questa macchina (es. via MLX). */
+  /** The registry's verdict: the model runs on this machine (e.g. through MLX). */
   local?: { runnable: boolean }
 }
 
@@ -134,9 +134,9 @@ export default function RecognizePage() {
   const [engineTouched, setEngineTouched] = useState(false)
 
   useEffect(() => {
-    // Lo store di inferenza vive in memoria: un refresh di questa pagina
-    // partirebbe con lo stato salvato nel browser (senza `available`), e la
-    // sessione sembrerebbe non raggiungibile. Si riallinea dal backend.
+    // The inference store lives in memory: a refresh of this page would start with the state
+    // saved in the browser (without `available`), and the session would look unreachable. It is
+    // realigned from the backend.
     void syncInferenceFromBackend().catch(() => {})
     void Promise.all([
       apiGet<{ items: ModelRuntimeInfo[] }>('/models').then((out) => setModelRuntime(out.items)),
@@ -173,9 +173,9 @@ export default function RecognizePage() {
       if (active) setCurrent(await apiGet<RecognitionRun>(`/projects/${pid}/recognition-runs/${active.id}`))
     } catch (e) {
       if (e instanceof ApiError && e.status === 404) {
-        // Il frontend built può essere già aggiornato mentre un processo
-        // FastAPI avviato prima della build conserva ancora le vecchie route.
-        // L'archivio resta utilizzabile; serve solo riavviare quel processo.
+        // The built frontend may already be updated while a FastAPI process started before the
+        // build still keeps the old routes. The archive stays usable; that process only needs a
+        // restart.
         setBackendRestartRequired(true)
         setRuns([])
         return
@@ -196,8 +196,8 @@ export default function RecognizePage() {
     if (pid === '') { setPagesLoading(false); return }
     setPagesLoading(true)
     try {
-      // Le pagine sono il contenuto primario: un problema nel solo storico
-      // delle run non deve far apparire vuoto un archivio che non lo è.
+      // The pages are the primary content: a problem in the run history alone must not make an
+      // archive that is not empty look empty.
       const pageOut = await apiGet<{ items: PageItem[] }>(`/projects/${pid}/pages`)
       setPages(pageOut.items)
       if (Number(params.get('project')) === pid) {
@@ -227,8 +227,8 @@ export default function RecognizePage() {
         setCurrent(next)
         if (next.state !== 'queued' && next.state !== 'running') {
           await loadRuns(next.project_id)
-          // Bozze e blocchi delle pagine sono cambiati: le miniature e la
-          // domanda «sostituire le bozze?» devono vedere i numeri nuovi.
+          // The pages' drafts and blocks have changed: the thumbnails and the question "replace
+          // the drafts?" must see the new numbers.
           const refreshed = await apiGet<{ items: PageItem[] }>(`/projects/${next.project_id}/pages`)
           if (!stopped) setPages(refreshed.items)
         }
@@ -256,29 +256,26 @@ export default function RecognizePage() {
   const renderedPages = visiblePages.slice(0, pageLimit)
   const unrecognized = useMemo(() => scopedPages.filter((page) => (page.blocks ?? 0) === 0), [scopedPages])
   const runtimeWarning = modelRuntime.find((item) => item.adapter_id === inference.adapterId)
-  // «Pronto» = raggiungibile davvero (ping del backend), non solo attivato:
-  // un endpoint configurato ma giù non deve sembrare operativo.
-  // «Pronto» dell'OCR non è un'assunzione: se il motore non è installato nel
-  // backend l'elaborazione muore con un messaggio di pip. Finché il backend
-  // non risponde restiamo sul comportamento precedente, per non gridare al lupo.
+  // "Ready" = really reachable (the backend's ping), not only activated: an endpoint configured
+  // but down must not look operational. The OCR's "Ready" is not an assumption: when the engine
+  // is not installed in the backend the job dies with a pip message. Until the backend answers we
+  // stay on the previous behaviour, so as not to cry wolf.
   const ocrReady = engines ? engines.ocr.available : true
-  // La disponibilità viene dal ping *live* di `prefill-engines` quando c'è:
-  // lo store può essere vecchio (configurata altrove o pagina ricaricata).
+  // Availability comes from the *live* ping of `prefill-engines` when there is one: the store may
+  // be old (configured elsewhere or page reloaded).
   const modelAvailable = engines ? engines.model.available : inference.available
   const modelReady = engine === 'ocr' ? ocrReady : savedModelId != null ? savedModel != null && !savedModelNoKey : inference.enabled && modelAvailable
-  // Su una macchina senza CUDA locale «l'endpoint non risponde» è il sintomo,
-  // non la causa: mostrarli entrambi manda a controllare un endpoint che non
-  // potrà mai rispondere. Vince la causa, che dice anche come uscirne.
-  // Senza CUDA un modello può comunque girare qui via MLX: lo dice il verdetto
-  // del registro, che vince sulla sola assenza di CUDA.
+  // On a machine without local CUDA "the endpoint does not answer" is the symptom, not the cause:
+  // showing both sends people to check an endpoint that can never answer. The cause wins, and it
+  // also says how to get out of it. Without CUDA a model can still run here through MLX: the
+  // registry's verdict says so, and it wins over the mere absence of CUDA.
   const noLocalGpu = engine === 'model' && !inference.isCloud && !modelAvailable && runtimeWarning?.local?.runnable !== true && caps?.local_cuda === false
-  // La macchina può servire *qualcosa* in locale? Su Apple Silicon sì, via
-  // MLX — ma non quel modello, se non ha un checkpoint MLX. Distinguere le due
-  // cose evita di dire «questa macchina non può» quando può, solo con un
-  // altro modello.
+  // Can the machine serve *something* locally? On Apple Silicon yes, through MLX — but not that
+  // model, when it has no MLX checkpoint. Telling the two apart avoids saying "this machine
+  // cannot" when it can, only with another model.
   const localRuntimeAvailable = (caps?.local_compute?.usable_runtimes?.length ?? 0) > 0
-  // Shift+clic seleziona l'intervallo dall'ultima pagina toccata, come in
-  // qualsiasi elenco di file: su 361 pagine, una alla volta non è un gesto.
+  // Shift+click selects the range from the last page touched, as in any list of files: over 361
+  // pages, one at a time is not a gesture.
   const lastPicked = useRef<number | null>(null)
   const shiftHeld = useRef(false)
   const toggle = (id: number) => {
@@ -306,8 +303,8 @@ export default function RecognizePage() {
     })
   }
 
-  // Le pagine scelte che hanno già bozze, blocchi verificati/manuali o approvazione:
-  // si chiede prima se aggiungere, sostituire le sole bozze, oppure sostituire tutto (R9).
+  // The chosen pages that already have drafts, verified/manual blocks or an approval: ask first
+  // whether to add, replace only the drafts, or replace everything (R9).
   const [askReplace, setAskReplace] = useState<{
     pagesWithDrafts: number
     drafts: number
@@ -425,8 +422,8 @@ export default function RecognizePage() {
               </Field>
             </div>
             <button type="button" className="btn" disabled={visiblePages.length === 0} onClick={() => setSelected((before) => new Set([...before, ...visiblePages.map((page) => page.id)]))}>{t('recognition.selectAll')}</button>
-            {/* La scelta più frequente su un corpus già in parte riconosciuto:
-                le pagine che non hanno ancora nessun blocco. */}
+            {/* The most frequent choice on a corpus already partly recognised: the pages that
+                have no block yet. */}
             {unrecognized.length > 0 && unrecognized.length < scopedPages.length && (
               <button type="button" className="btn" onClick={() => setSelected(new Set(unrecognized.map((page) => page.id)))}>
                 {t('recognition.selectUnrecognized', { n: unrecognized.length })}
@@ -504,9 +501,9 @@ export default function RecognizePage() {
         </Module>
 
         <div className="space-y-3">
-          {/* Il pannello resta in vista mentre si scorre l'elenco: chi sceglie
-              pagine in fondo ha modello e «Avvia» a portata senza risalire.
-              Le esecuzioni recenti gli scorrono sotto. */}
+          {/* The panel stays in view while the list scrolls: whoever chooses pages at the bottom
+              has the model and "Start" within reach without going back up. The recent runs scroll
+              below it. */}
           <div className="space-y-3 xl:sticky xl:top-0 xl:z-10 xl:max-h-[calc(100vh-7rem)] xl:overflow-y-auto xl:pr-2 xl:bg-[color:var(--color-sheet)]">
           <Module tab={t('recognition.newRun')}>
             <Field label={t('recognition.engine')}>

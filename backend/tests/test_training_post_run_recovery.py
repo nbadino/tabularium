@@ -188,7 +188,7 @@ def _stranded_run(project_id: int, **overrides) -> Path:
 
 def test_a_stranded_legacy_run_can_be_recovered_then_prepared(monkeypatch):
     run_dir = _stranded_run(8813)
-    with pytest.raises(ValueError, match="terminata con successo"):
+    with pytest.raises(ValueError, match="finished successfully"):
         checkpoint_prepare.prepare_plan(8813, run_dir.name)
     prepared: list[str] = []
     monkeypatch.setattr(trainer, "_auto_prepare", lambda pid, run_id: prepared.append(run_id))

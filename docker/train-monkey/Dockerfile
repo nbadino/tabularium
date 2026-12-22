@@ -1,6 +1,6 @@
-# Immagine MonkeyOCRv2 che addestra **e** serve: vLLM 0.11 (ramo legacy
-# ufficiale) sopra torch 2.8, così la stessa GPU può valutare subito dopo il
-# merge. Il fork ms-swift resta quello del repository ufficiale.
+# MonkeyOCRv2 image that trains **and** serves: vLLM 0.11 (the official legacy branch) on top of
+# torch 2.8, so the same GPU can evaluate right after the merge. The ms-swift fork stays the
+# official repository's.
 FROM pytorch/pytorch:2.8.0-cuda12.8-cudnn9-runtime
 ENV DEBIAN_FRONTEND=noninteractive PYTHONUNBUFFERED=1 PIP_NO_CACHE_DIR=1 \
     HF_HOME=/root/.cache/huggingface

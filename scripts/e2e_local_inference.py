@@ -1,15 +1,14 @@
-"""E2E dell'inferenza locale: dal verdetto hardware all'export.
+"""E2E of local inference: from the hardware verdict to the export.
 
-Il percorso locale dipende dalla macchina, quindi il test non presuppone un
-runtime: legge il verdetto da `/api/system/info`, sceglie un modello che
-*questa* macchina sa servire e, se non ce n'è nessuno, esce dicendolo — su una
-macchina senza GPU e senza Apple Silicon non c'è niente da verificare, e non è
-un fallimento.
+The local path depends on the machine, so the test does not presuppose a runtime: it reads the
+verdict from `/api/system/info`, chooses a model that *this* machine can serve and, when there
+is none, exits saying so — on a machine without a GPU and without Apple Silicon there is nothing
+to verify, and it is not a failure.
 
-Richiede che il backend sia in esecuzione. La prima volta può scaricare i pesi
-del runtime locale (vLLM o MLX): minuti, non secondi.
+It requires the backend to be running. The first time it can download the local runtime's
+weights (vLLM or MLX): minutes, not seconds.
 
-Uso: TABULARIUM_E2E_URL=http://127.0.0.1:8787 python3 scripts/e2e_local_inference.py
+Usage: TABULARIUM_E2E_URL=http://127.0.0.1:8787 python3 scripts/e2e_local_inference.py
 """
 from __future__ import annotations
 
@@ -37,38 +36,38 @@ def main() -> int:
     runtimes = compute["usable_runtimes"]
     print(
         f"macchina: {compute['platform']}/{compute['arch']} · "
-        f"{compute['memory_gb']} GB · runtime locali: {runtimes or 'nessuno'}"
+        f"{compute['memory_gb']} GB · local runtimes: {runtimes or 'none'}"
     )
     if not runtimes:
-        print("nessun runtime locale su questa macchina: niente da verificare")
+        print("no local runtime on this machine: nothing to verify")
         return 0
 
     models = requests.get(f"{BASE}/api/models", timeout=30).json()["items"]
     local = [m for m in models if m.get("local", {}).get("runnable")]
     if not local:
-        print("nessun modello eseguibile in locale qui: niente da verificare")
+        print("no model can run locally here: nothing to verify")
         return 0
-    # Il primo che non richiede un percorso ufficiale a parte: il flusso è lo
-    # stesso, ma il test resta veloce.
+    # The first one that does not need an official path of its own: the flow is the same, but
+    # the test stays fast.
     model = next((m for m in local if m["adapter_id"] != "paddleocr-vl"), local[0])
-    print(f"modello locale: {model['adapter_id']} via {model['local']['runtime']}")
+    print(f"local model: {model['adapter_id']} via {model['local']['runtime']}")
 
     projects = requests.get(f"{BASE}/api/projects", timeout=10).json()["items"]
     if not projects:
-        return _fail("nessun progetto: serve almeno una pagina registrata")
+        return _fail("no project: at least one registered page is needed")
     project_id = projects[0]["id"]
     pages = requests.get(f"{BASE}/api/projects/{project_id}/pages", timeout=10).json()["items"]
     if not pages:
-        return _fail(f"il progetto {project_id} non ha pagine")
+        return _fail(f"project {project_id} has no pages")
 
-    # --- servire il modello ---------------------------------------------------
+    # --- serving the model ----------------------------------------------------
     started = requests.post(
         f"{BASE}/api/models/{model['adapter_id']}/serve/start",
         json={"port": PORT},
         timeout=60,
     )
     if started.status_code not in (200, 202):
-        return _fail(f"avvio del server locale: {started.status_code} {started.text[:300]}")
+        return _fail(f"starting the local server: {started.status_code} {started.text[:300]}")
 
     deadline = time.time() + float(os.environ.get("TABULARIUM_E2E_SERVE_TIMEOUT", "1800"))
     status: dict = {}
@@ -77,13 +76,13 @@ def main() -> int:
         if status.get("ready"):
             break
         if status.get("phase") == "failed":
-            return _fail(f"server locale in errore: {status.get('error')}")
+            return _fail(f"local server failed: {status.get('error')}")
         time.sleep(5)
     if not status.get("ready"):
-        return _fail(f"server locale non pronto entro il tempo: {status.get('phase')}")
-    print(f"server locale pronto su :{PORT}")
+        return _fail(f"local server not ready in time: {status.get('phase')}")
+    print(f"local server ready on :{PORT}")
 
-    # --- riconoscere una pagina ----------------------------------------------
+    # --- recognising a page ---------------------------------------------------
     run = requests.post(
         f"{BASE}/api/projects/{project_id}/recognition-runs",
         json={
@@ -96,7 +95,7 @@ def main() -> int:
         timeout=60,
     )
     if run.status_code not in (200, 202):
-        return _fail(f"avvio della run: {run.status_code} {run.text[:300]}")
+        return _fail(f"starting the run: {run.status_code} {run.text[:300]}")
     run_id = run.json()["id"]
 
     deadline = time.time() + float(os.environ.get("TABULARIUM_E2E_RUN_TIMEOUT", "1800"))
@@ -107,13 +106,13 @@ def main() -> int:
             break
         time.sleep(5)
     if detail.get("state") == "running":
-        return _fail("la run non è terminata entro il tempo")
+        return _fail("the run did not finish in time")
 
     items = detail.get("items", [])
-    errors = [f"pagina {i['page_id']}: {(i['error'] or '')[:200]}" for i in items if i["state"] == "failed"]
-    print(f"run #{run_id}: {detail['state']} · {detail['succeeded_pages']}/{detail['total_pages']} pagine")
+    errors = [f"page {i['page_id']}: {(i['error'] or '')[:200]}" for i in items if i["state"] == "failed"]
+    print(f"run #{run_id}: {detail['state']} · {detail['succeeded_pages']}/{detail['total_pages']} pages")
     if not detail["succeeded_pages"]:
-        return _fail(f"nessuna pagina riconosciuta · {errors}")
+        return _fail(f"no page recognised · {errors}")
 
     # --- esportare ------------------------------------------------------------
     exported = requests.get(
@@ -122,7 +121,7 @@ def main() -> int:
         timeout=120,
     )
     if exported.status_code != 200 or not exported.content.strip():
-        return _fail(f"export vuoto o fallito: {exported.status_code}, {len(exported.content)} byte")
+        return _fail(f"export empty or failed: {exported.status_code}, {len(exported.content)} byte")
     print(f"export: {len(exported.content)} byte")
 
     requests.post(f"{BASE}/api/models/serve/stop", timeout=60)

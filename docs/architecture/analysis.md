@@ -28,7 +28,7 @@ whoever remembered a subset produced a half-change.
 
 **One declaration per model** (`backend/app/models/<id>.py`): serve recipe, training
 recipe, labels, cloud behaviour and settings, with required keyword-only fields. Absence is
-declared (`Declared(...)` / `NotApplicable(reason="...")`), never missing. Twelve specs;
+declared (`Declared(...)` / `NotApplicable(reason="...")`), never missing. Twelve specs at the time, 17 now;
 one registry; the other views derive.
 
 **Six invariants, each with a test**:
@@ -149,5 +149,6 @@ best evidence of why the invariants exist.
 - **Structure**: `table_detect` is pure but deprecated and still in `services/`; the
   adapters could be read as one layer once the filesystem moves there too (paths, crops,
   run directories are still touched directly).
-- **Process**: a CI check that regenerates `docs/spec/models-matrix.md` and diffs it, so the
-  generated file cannot drift.
+- **Process** (done): `scripts/surfaces.py --check`, which CI runs, regenerates
+  `docs/spec/models-matrix.md` and the model tables of `README.md` and `docs/models.md` and
+  fails when they differ from the code.

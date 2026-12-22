@@ -1,4 +1,4 @@
-/** Le bozze non passano dal canvas: navigazione e consegna devono attendere anche le loro scritture. */
+/** Drafts do not go through the canvas: navigation and hand-over must wait for their writes too. */
 import { useEffect, useRef, useState } from 'react'
 export function useDraftEdits(write: (id: number, content: string) => Promise<unknown>, onError: (error: unknown) => void) {
   const pending = useRef(new Map<number, string>())

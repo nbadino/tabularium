@@ -1,4 +1,4 @@
-/** Tipi per lo studio di annotazione (spazio display/preview). */
+/** Types for the annotation studio (display/preview space). */
 import type { Pt } from '../lib/coords'
 import type { TableGrid } from '../lib/types'
 
@@ -25,20 +25,23 @@ export interface ViewState {
   k: number // scala zoom
 }
 
-/** Risultato del prefill nativo mentre viene revisionato nel pannello:
- *  vive nel database ma NON sul canvas — sull'immagine non compare nulla
- *  finché l'utente non lo verifica. */
+/**
+ * Result of the native prefill while it is reviewed in the panel: it lives in the database but
+ * NOT on the canvas — nothing appears on the image until the user verifies it.
+ */
 export interface PrefillDraft {
   serverId: number
   label: string
   content: string
   confirmed: boolean
-  /** Per le Table: la griglia riconosciuta dal backend — si mostra come
-   *  tabella formattata nel pannello, non come riquadro sull'immagine. */
+  /**
+   * For Tables: the grid the backend recognised — it is shown as a formatted table in the panel,
+   * not as a box on the image.
+   */
   grid?: TableGrid | null
-  /** Punti in pixel pagina: il confronto modelli li usa per capire quale area legge. */
+  /** Points in page pixels: the model comparison uses them to understand which area it reads. */
   points?: number[][]
-  /** Origine della bozza (`model:<modello>:<modo>`, `ocr:…`): il badge nomina il modello. */
+  /** Origin of the draft (`model:<model>:<mode>`, `ocr:…`): the badge names the model. */
   source?: string | null
 }
 

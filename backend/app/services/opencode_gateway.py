@@ -1,14 +1,13 @@
-"""Gateway OpenCode (Zen / Go) per i modelli chiusi come Gemini 4 Argon.
+"""OpenCode gateway (Zen / Go) for closed models such as Gemini 4 Argon.
 
-Argon non pubblica pesi: si raggiunge solo via API. Il gateway OpenCode
-espone i modelli Gemini sul protocollo Google `generateContent`
-(`.../inference/<scope>/google/v1beta`) e autentica con la chiave dell'account.
+Argon publishes no weights: it is reachable only through an API. The OpenCode gateway exposes
+the Gemini models on Google's `generateContent` protocol (`.../inference/<scope>/google/v1beta`)
+and authenticates with the account's key.
 
-La chiave non va reinserita a mano: opencode la conserva già in chiaro in
-`~/.local/share/opencode/auth.json` (`opencode-go` o `opencode`). Se l'utente
-non ha incollato una chiave in Impostazioni, la leggiamo da lì; l'override per
-test e per archivi non standard passa da `TABULARIUM_OPENCODE_KEY` (chiave) e
-`TABULARIUM_OPENCODE_AUTH` (percorso dell'archivio).
+The key does not have to be typed again: opencode already keeps it in plaintext in
+`~/.local/share/opencode/auth.json` (`opencode-go` or `opencode`). When the user has not pasted
+a key in Settings, we read it from there; the override for tests and non-standard stores goes
+through `TABULARIUM_OPENCODE_KEY` (key) and `TABULARIUM_OPENCODE_AUTH` (path of the store).
 """
 from __future__ import annotations
 
@@ -16,9 +15,9 @@ import json
 import os
 from pathlib import Path
 
-# Percorso della variante `gemini-4-argon` sul gateway Go. Il
-# modello vive nel campo `served_model_name` dell'adapter; qui si dichiara solo
-# dove si trova, così la UI può precompilare l'endpoint senza indovinare.
+# Path of the `gemini-4-argon` variant on the Go gateway. The model lives in the adapter's
+# `served_model_name` field; here we only declare where it is, so the UI can prefill the
+# endpoint without guessing.
 DEFAULT_BASE_URL = "https://opencode.ai/inference/go/google/v1beta"
 DEFAULT_MODEL = "gemini-4-argon"
 # Ids that left OpenCode's Go catalog, mapped to the current one. A configuration saved
@@ -26,13 +25,13 @@ DEFAULT_MODEL = "gemini-4-argon"
 LEGACY_MODELS = {"gemini-4-argon-contributor": DEFAULT_MODEL}
 
 _AUTH_PATH = Path.home() / ".local" / "share" / "opencode" / "auth.json"
-# Provider in ordine di preferenza: la sottoscrizione Go e
-# il pay-as-you-go Zen (argon). Entrambi espongono la chiave come `key`.
+# Providers in order of preference: the Go subscription and pay-as-you-go Zen (argon). Both
+# expose the key as `key`.
 _PROVIDER_ORDER = ("opencode-go", "opencode")
 
 
 def read_api_key() -> str:
-    """Chiave OpenCode dall'ambiente o dall'archivio credenziali di opencode."""
+    """OpenCode key from the environment or from opencode's credential store."""
     override = os.environ.get("TABULARIUM_OPENCODE_KEY")
     if override and override.strip():
         return override.strip()
@@ -58,7 +57,7 @@ def read_api_key() -> str:
 
 
 def status() -> dict:
-    """Stato leggibile dalla UI: endpoint, modello e presenza della chiave."""
+    """State the UI can read: endpoint, model and presence of the key."""
     return {
         "base_url": DEFAULT_BASE_URL,
         "model": DEFAULT_MODEL,

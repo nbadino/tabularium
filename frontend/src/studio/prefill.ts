@@ -1,17 +1,16 @@
 /**
- * Decisioni del prefill, senza React.
+ * Decisions of the prefill, without React.
  *
- * Il prefill è l'unica operazione dello studio che può cancellare lavoro
- * esistente (il backend esegue un DELETE e le griglie seguono via
- * ON DELETE CASCADE). La scelta di cosa sostituire — e la conferma che
- * l'utente deve dare — non deve stare dispersa nel JSX: qui è logica pura,
- * testabile, e la UI la esegue alla lettera.
+ * The prefill is the studio's only operation that can delete existing work (the backend runs a
+ * DELETE and the grids follow through ON DELETE CASCADE). The choice of what to replace — and the
+ * confirmation the user must give — must not be scattered in the JSX: here it is pure, testable
+ * logic, and the UI executes it to the letter.
  */
 
-/** Cosa succede ai blocchi già presenti sulla pagina. Rispecchia il backend. */
+/** What happens to the blocks already on the page. It mirrors the backend. */
 export type PrefillMode = 'merge' | 'replace_drafts' | 'replace_all'
 
-/** Modalità legacy accettata dal backend per compatibilità: sostituisce tutto. */
+/** Legacy mode the backend accepts for compatibility: it replaces everything. */
 export const LEGACY_REPLACE_ALL = 'replace_all' as const
 
 export interface PrefillBlockLike {
@@ -21,15 +20,16 @@ export interface PrefillBlockLike {
   label?: string
 }
 
-/** Conteggio di ciò che il prefill incontrerebbe sulla pagina corrente. */
+/** Count of what the prefill would find on the current page. */
 export interface PrefillPageSummary {
-  /** Tutti i blocchi presenti. */
+  /** All the blocks present. */
   blocks: number
-  /** Bozze del prefill non ancora confermate: l'unico lavoro che si può
-   *  rifare senza perdita. */
+  /** Prefill drafts not confirmed yet: the only work that can be redone without loss. */
   drafts: number
-  /** Blocchi Table: sul backend portano una griglia che viene distrutta
-   *  insieme al blocco se la modalità è sostitutiva totale. */
+  /**
+   * Table blocks: on the backend they carry a grid that is destroyed together with the block when
+   * the mode replaces everything.
+   */
   tables: number
 }
 
@@ -42,13 +42,12 @@ export function summarizeForPrefill(blocks: PrefillBlockLike[]): PrefillPageSumm
 }
 
 /**
- * Il conteggio di *tutta* la pagina, non solo di ciò che sta sul canvas.
+ * The count of the *whole* page, not only of what is on the canvas.
  *
- * Le bozze non verificate vivono nel pannello contenuti e non sul canvas (le
- * tabelle fanno eccezione), quindi `ann.blocks` da solo le ignora: il dialog
- * di conferma diceva «7 blocchi, 1 bozza» mentre il pannello ne mostrava 14 e
- * la modalità scelta ne stava per rimuovere otto. Una conferma che sottostima
- * ciò che distrugge non è una conferma.
+ * Unverified drafts live in the content panel and not on the canvas (tables are the exception),
+ * so `ann.blocks` alone ignores them: the confirmation dialog said "7 blocks, 1 draft" while the
+ * panel showed 14 and the chosen mode was about to remove eight. A confirmation that
+ * underestimates what it destroys is not a confirmation.
  */
 export function summarizePage(
   blocks: PrefillBlockLike[],
@@ -62,18 +61,18 @@ export function summarizePage(
 }
 
 /**
- * La modalità proposta all'utente quando apre il dialogo:
- * - con bozze non confermate il senso del prefill è rifarle (`replace_drafts`);
- * - con solo lavoro umano la scelta sicura è aggiungere (`merge`): l'utente
- *   ha disegnato quei blocchi, cancellarli non è mai il default;
- * - pagina vuota: tutte le modalità sono equivalenti, si parte da merge.
+ * The mode proposed to the user when they open the dialog:
+ * - with unconfirmed drafts the point of the prefill is to redo them (`replace_drafts`);
+ * - with only human work the safe choice is to add (`merge`): the user drew those blocks,
+ *   deleting them is never the default;
+ * - empty page: all the modes are equivalent, start from merge.
  */
 export function defaultPrefillMode(summary: PrefillPageSummary): PrefillMode {
   if (summary.blocks === 0) return 'merge'
   return summary.drafts > 0 ? 'replace_drafts' : 'merge'
 }
 
-/** Quanto lavoro la modalità eliminerebbe, per la frase di conferma. */
+/** How much work the mode would delete, for the confirmation sentence. */
 export function replacementPlan(
   mode: PrefillMode,
   summary: PrefillPageSummary,
@@ -82,7 +81,7 @@ export function replacementPlan(
     case 'merge':
       return { blocks: 0, drafts: 0, tables: 0 }
     case 'replace_drafts':
-      // Le tabelle del lavoro umano non sono bozze: sopravvivono.
+      // The tables of human work are not drafts: they survive.
       return { blocks: summary.drafts, drafts: summary.drafts, tables: 0 }
     case 'replace_all':
       return summary
@@ -90,8 +89,8 @@ export function replacementPlan(
 }
 
 /**
- * Serve una conferma esplicita? Sì appena c'è qualcosa che la modalità scelta
- * cancellerebbe: una pagina vuota non chiede il permesso di riempirsi.
+ * Is an explicit confirmation needed? Yes as soon as there is something the chosen mode would
+ * delete: an empty page does not ask for permission to be filled.
  */
 export function prefillNeedsConfirm(
   mode: PrefillMode,
@@ -101,7 +100,7 @@ export function prefillNeedsConfirm(
   return plan.blocks > 0
 }
 
-/** Gravità della cancellazione: determina il tono della conferma. */
+/** Severity of the deletion: it determines the tone of the confirmation. */
 export type PrefillSeverity = 'none' | 'drafts' | 'human'
 
 export function prefillSeverity(
@@ -109,8 +108,8 @@ export function prefillSeverity(
   summary: PrefillPageSummary,
 ): PrefillSeverity {
   if (mode !== 'replace_all') return 'none'
-  // replace_all tocca anche il lavoro umano quando esistono blocchi
-  // manuali o confermati oltre alle bozze.
+  // replace_all also touches human work when there are manual or confirmed blocks besides the
+  // drafts.
   const human = summary.blocks - summary.drafts
   return human > 0 ? 'human' : 'drafts'
 }

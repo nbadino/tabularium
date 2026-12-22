@@ -1,9 +1,8 @@
-"""Migrazioni SQLite versionate.
+"""Versioned SQLite migrations.
 
-Il contratto (AGENTS.md §6): versione corrente → applica N+1 → aggiorna meta.
-Questi test simulano DB alle versioni precedenti e verificano l'upgrade, più
-la difesa contro uno sviluppatore che aggiunge una migrazione senza
-aggiornare SCHEMA_VERSION.
+The contract (docs/spec/40-data-model.md): current version → apply N+1 → update meta. These
+tests simulate DBs at previous versions and check the upgrade, plus the defence against a
+developer who adds a migration without updating SCHEMA_VERSION.
 """
 from __future__ import annotations
 
@@ -15,7 +14,7 @@ from app import db, config
 
 
 def _fresh_conn() -> sqlite3.Connection:
-    """Connessione a un DB pulito (la tmp root di conftest)."""
+    """Connection to a clean DB (conftest's tmp root)."""
     config.ensure_dirs()
     if config.DB_PATH.exists():
         config.DB_PATH.unlink()
@@ -36,8 +35,8 @@ def test_new_db_is_stamped_with_current_version():
 
 
 def test_legacy_db_without_version_gets_baseline_then_current():
-    """Un DB senza ``schema_version`` registrata (pre-storia) non viene
-    sovrascritto in silenzio: registra la baseline, poi le migrazioni."""
+    """A DB without a recorded ``schema_version`` (pre-history) is not overwritten in silence:
+    it records the baseline, then the migrations."""
     with _fresh_conn() as conn:
         conn.executescript(db._SCHEMA)
         conn.commit()
@@ -50,7 +49,7 @@ def test_legacy_db_without_version_gets_baseline_then_current():
 
 
 def test_versioned_migration_applies_once_in_order(monkeypatch):
-    """Un DB alla baseline riceve le migrazioni e registra la versione corrente."""
+    """A DB at the baseline receives the migrations and records the current version."""
     with _fresh_conn() as conn:
         db.init_db()
         conn.execute("UPDATE meta SET value='6' WHERE key='schema_version'")
@@ -67,15 +66,15 @@ def test_versioned_migration_applies_once_in_order(monkeypatch):
 
 
 def test_migration_not_reapplied_on_second_init(monkeypatch):
-    """Le migrazioni sono una volta sola: se un secondo init le ri-applicasse,
-    ALTER TABLE fallirebbe per colonna duplicata — quindi il successo del
-    secondo init è la prova che non sono state rieseguite."""
+    """Migrations happen only once: if a second init re-applied them, ALTER TABLE would fail for
+    a duplicate column — so the success of the second init is the proof that they were not
+    run again."""
     with _fresh_conn() as conn:
         db.init_db()
 
-    db.init_db()  # prima applicazione
+    db.init_db()  # first application
 
-    # Un terzo init con lo stesso schema non ri-applica nulla.
+    # A third init with the same schema re-applies nothing.
     db.init_db()
 
     with db.connect() as conn:
@@ -85,8 +84,8 @@ def test_migration_not_reapplied_on_second_init(monkeypatch):
 
 
 def test_incomplete_migration_chain_raises(monkeypatch):
-    """Aggiungere una migrazione senza aggiornare SCHEMA_VERSION è un errore
-    visibile all'avvio, non un DB silenziosamente indietro."""
+    """Adding a migration without updating SCHEMA_VERSION is an error visible at startup, not a
+    DB silently left behind."""
     with _fresh_conn() as conn:
         db.init_db()
         conn.execute("UPDATE meta SET value='6' WHERE key='schema_version'")
@@ -96,7 +95,7 @@ def test_incomplete_migration_chain_raises(monkeypatch):
 
     monkeypatch.setattr(db, "_MIGRATIONS", [])  # dimenticata la migrazione 7/8
 
-    with pytest.raises(RuntimeError, match="manca una migrazione"):
+    with pytest.raises(RuntimeError, match="a migration is missing"):
         db.init_db()
 
 

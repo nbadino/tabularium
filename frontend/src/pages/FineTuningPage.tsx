@@ -1,4 +1,4 @@
-/** Panoramica operativa: stato dei dati, prossimo gesto e accesso ai tre strumenti. */
+/** Operational overview: state of the data, next gesture and access to the three tools. */
 import { projectPath } from '../app/projectPaths'
 import { useEffect, useState } from 'react'
 import { Link } from 'react-router'

@@ -6,10 +6,11 @@ warnings, readiness errors, annotation queue reasons, evaluation actions and tra
 checks). A reader who chose nothing reads English (`DEFAULT`).
 
 The catalogs map a key to a template with `{name}` placeholders. The key is the logical
-code of the message. Many HTTP details are still written as Italian text in the code,
-and some messages are stored in the database and read later: `localize_detail`
-recognises a text written from the Italian (`SOURCE`) or the English catalog and emits
-it in the requested language.
+code of the message. The HTTP details that have a catalog entry are written as Italian
+text in the code, and some messages are stored in the database and read later:
+`localize_detail` recognises a text written from the Italian (`SOURCE`) or the English
+catalog and emits it in the requested language. A message without an entry is written
+in English and shown as is.
 """
 from __future__ import annotations
 
@@ -20,7 +21,7 @@ SUPPORTED = ("it", "en", "fr")
 # What a reader who chose no language gets: the interface without a stored choice, a
 # client without Accept-Language (curl, a script), a background job without a request.
 DEFAULT = "en"
-# The language the details written in the code are in: the reverse adapter's source.
+# The language the catalogued details are written in: the reverse adapter's source.
 SOURCE = "it"
 
 _IT: dict[str, str] = {
@@ -36,7 +37,7 @@ _IT: dict[str, str] = {
     "work_reopen_forbidden": "Solo il revisore della pagina o chi gestisce il progetto può riaprirla.",
     "work_use_review": "Questa pagina segue una revisione assegnata. Usa Invia al revisore o Revisiona nello Studio.",
 
-    # --- dettagli API -------------------------------------------------------
+    # --- API details --------------------------------------------------------
     "page_not_found": "pagina non trovata",
     "project_not_found": "progetto non trovato",
     "block_not_found": "blocco non trovato",
@@ -58,9 +59,9 @@ _IT: dict[str, str] = {
     "tile_invalid": "tile non valido",
     "tile_out_image": "tile fuori immagine",
     "vllm_unreachable": "vLLM non raggiungibile ({url}): {exc}",
-    # --- SSH verso le GPU a noleggio (cloud_manager) ------------------------
-    # Testi allineati a `_SSH_FAILURE_TEMPLATES`: qui servono all'adattatore
-    # inverso, che riconosce l'italiano e lo traduce.
+    # --- SSH to rented GPUs (cloud_manager) -------------------------------------
+    # Texts aligned with `_SSH_FAILURE_TEMPLATES`: the reverse adapter, which recognises the
+    # Italian and translates it, needs them here.
     "ssh_key_refused": (
         "L'istanza {host}:{port} ha rifiutato la chiave SSH di Tabularium. Se questo è un "
         "forwarder ssh*.vast.ai, prova l'indirizzo diretto: nella console Vast.ai è la riga "
@@ -122,7 +123,7 @@ _IT: dict[str, str] = {
     "table_grid_missing": "blocco {id}: griglia tabella assente",
     "table_grid_invalid": "blocco {id}: griglia non valida ({exc})",
     "gold_review": "gold set: seconda revisione indipendente obbligatoria",
-    # --- coda di annotazione --------------------------------------------------
+    # --- annotation queue -----------------------------------------------------
     "review_low_conf": "rivedi {n} bozze OCR a bassa confidenza",
     "confirm_ocr": "conferma o correggi le bozze OCR",
     "annotate_structure": "annota struttura e ordine di lettura",
@@ -207,7 +208,8 @@ _IT: dict[str, str] = {
     "disk_unknown_w": "impossibile verificare lo spazio disco",
     # --- OCR / prelabel ------------------------------------------------------------
     "image_not_available": "immagine non disponibile",
-    # --- autenticazione & utenti ----------------------------------------------------
+    "result_needs_source_pixels": "la pagina è stata raddrizzata: un risultato letto sulla scansione originale non le corrisponde",
+    # --- authentication & users -----------------------------------------------------
     "auth_required": "autenticazione richiesta",
     "admin_required": "servono privilegi di amministratore",
     "permission_denied": "permessi insufficienti",
@@ -551,6 +553,7 @@ _EN: dict[str, str] = {
     "low_disk": "low remaining disk space: {gb} GB",
     "disk_unknown_w": "cannot check the disk space",
     "image_not_available": "image not available",
+    "result_needs_source_pixels": "the page has been straightened: a result read on the original scan does not match it",
     "auth_required": "authentication required",
     "admin_required": "administrator privileges required",
     "permission_denied": "insufficient permissions",
@@ -893,6 +896,7 @@ _FR: dict[str, str] = {
     "low_disk": "espace disque résiduel faible : {gb} Go",
     "disk_unknown_w": "impossible de vérifier l'espace disque",
     "image_not_available": "image indisponible",
+    "result_needs_source_pixels": "la page a été redressée : un résultat lu sur la numérisation d'origine ne lui correspond pas",
     "auth_required": "authentification requise",
     "admin_required": "privilèges d'administrateur requis",
     "permission_denied": "permissions insuffisantes",

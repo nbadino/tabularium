@@ -38,7 +38,7 @@ export default function TrainingPage() {
   const [runs, setRuns] = useState<TrainingRunItem[]>([])
   const [selectedRunId, setSelectedRunId] = useState<string | null>(null)
   const [gpuInfo, setGpuInfo] = useState<GpuInfo[]>([])
-  /** `null` finché nvidia-smi non ha risposto: «nessuna GPU» è un verdetto, non un default. */
+  /** `null` until nvidia-smi has answered: "no GPU" is a verdict, not a default. */
   const [gpuChecked, setGpuChecked] = useState(false)
   const [preflight, setPreflight] = useState<TrainingPreflight | null>(null)
   const [preflightLoading, setPreflightLoading] = useState(false)
@@ -69,8 +69,8 @@ export default function TrainingPage() {
     [],
   )
 
-  // Il job automatico vive nel backend: se la pagina viene ricaricata mentre
-  // la GPU si prepara, il browser ritrova lo stesso id e riprende il polling.
+  // The automatic job lives in the backend: when the page is reloaded while the GPU is being
+  // prepared, the browser finds the same id and resumes the polling.
   useEffect(() => {
     if (projectId === '') return
     const saved = window.localStorage.getItem(`tabularium.auto.${projectId}`)
@@ -144,8 +144,8 @@ export default function TrainingPage() {
     setPrepareHistory([])
   }, [selectedRunId])
 
-  // Telemetria GPU campionata dal polling: il grafico mostra la storia, non
-  // solo l'ultimo valore. Per il remoto il backend legge nvidia-smi via SSH.
+  // GPU telemetry sampled by the polling: the chart shows the history, not only the last value.
+  // For remote the backend reads nvidia-smi over SSH.
   useEffect(() => {
     const gpu = (status?.gpu ?? gpuInfo)[0]
     if (!gpu) return
@@ -167,13 +167,13 @@ export default function TrainingPage() {
 
   const projects = useProjects(onProject, setError)
 
-  /** Storico delle run: senza, l'ultima era l'unica conoscibile. */
+  /** History of the runs: without it, the last one was the only one that could be known. */
   const loadRuns = async (pid: number) => {
     try {
       const out = await apiGet<{ items: TrainingRunItem[] }>(`/projects/${pid}/training/runs`)
       setRuns(out.items ?? [])
     } catch {
-      // Lo storico non deve impedire di avviare o osservare la run corrente.
+      // The history must not prevent starting or watching the current run.
     }
   }
 
@@ -182,16 +182,15 @@ export default function TrainingPage() {
     void loadRuns(projectId)
   }, [projectId])
 
-  // Dopo una transizione di stato lo storico cambia (finished/failed/stopped).
+  // After a state transition the history changes (finished/failed/stopped).
   useEffect(() => {
     if (projectId === '' || !status?.run?.state) return
     void loadRuns(projectId)
   }, [projectId, status?.run?.state]) // eslint-disable-line react-hooks/exhaustive-deps
 
   /**
-   * Polling dello stato. Si ferma da solo quando il run raggiunge uno stato
-   * terminale, così una pagina lasciata aperta non interroga il backend
-   * all'infinito. Se è selezionata una run vecchia, si legge quella.
+   * Polling of the state. It stops by itself when the run reaches a terminal state, so a page
+   * left open does not query the backend forever. When an old run is selected, that one is read.
    */
   useEffect(() => {
     if (projectId === '') return
@@ -216,7 +215,7 @@ export default function TrainingPage() {
             s.run.state === 'stopped')
         if (!terminal) timer = setTimeout(() => void tick(), 2500)
       } catch {
-        // Rete temporaneamente assente: riprova, senza rumore a schermo.
+        // Network temporarily absent: retry, without noise on screen.
         if (!cancelled) timer = setTimeout(() => void tick(), 5000)
       }
     }
@@ -235,8 +234,8 @@ export default function TrainingPage() {
     setView('configure')
   }
 
-  // Finché nvidia-smi non ha risposto si considera la GPU presente: meglio
-  // non spegnere «Locale» per un istante su una macchina che ce l'ha.
+  // Until nvidia-smi has answered the GPU is considered present: better not to switch off "Local"
+  // for an instant on a machine that has one.
   const localGpu = !gpuChecked || gpuInfo.length > 0
   const executor = effectiveExecutor(cfg, localGpu)
   const requestBody = (): TrainConfigBody => ({
@@ -298,8 +297,8 @@ export default function TrainingPage() {
     }
   }
 
-  // I controlli preliminari si leggono mentre si compila, non al clic: ciò
-  // che bloccherà il run è scritto accanto al pulsante, con la causa.
+  // The preliminary checks are read while filling in the form, not at the click: what will block
+  // the run is written next to the button, with the cause.
   const { workflow, dataset } = usePipelineState(projectId === '' ? null : projectId, { training: false, runs: false })
   useEffect(() => {
     if (projectId === '' || executor === null) {
@@ -328,8 +327,7 @@ export default function TrainingPage() {
     try {
       const started = await apiPost<TrainingStatus>(`/projects/${projectId}/training/start`, requestBody())
       setStatus(started)
-      // Una run nuova non deve restare nascosta dietro alla run vecchia scelta
-      // nello storico.
+      // A new run must not stay hidden behind the old run chosen in the history.
       setSelectedRunId(started.run?.run_id ?? null)
       setView('monitor')
     } catch (e) {
@@ -339,7 +337,7 @@ export default function TrainingPage() {
     }
   }
 
-  /** Fermare un run butta via ore di GPU: serve una seconda pressione. */
+  /** Stopping a run throws away hours of GPU: it takes a second press. */
   const stop = async () => {
     if (projectId === '') return
     if (!stopArmed) {

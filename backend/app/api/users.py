@@ -1,4 +1,4 @@
-"""API gestione utenti (solo amministratore)."""
+"""User management API (administrator only)."""
 from __future__ import annotations
 
 from fastapi import APIRouter, Depends, HTTPException
@@ -26,14 +26,14 @@ def list_users(_admin: dict = Depends(_admin)) -> list[UserOut]:
 
 @router.post("/api/users", response_model=UserCreatedOut, status_code=201)
 def create_user(payload: UserCreate, _admin: dict = Depends(_admin)) -> UserCreatedOut:
-    """Crea un account. Senza password (o con `invite=true`) genera un link
-    d'invito: l'utente sceglie la propria password, l'admin non la conosce.
+    """Create an account. Without a password (or with `invite=true`) it generates an invitation
+    link: the user chooses their own password, the admin does not know it.
 
-    In ogni caso l'account nasce con la password da cambiare al primo accesso.
+    In any case the account is born with a password to change at first login.
     """
     with connect() as conn:
         if payload.invite or not payload.password:
-            # Placeholder casuale: l'utente non lo vedrà mai, entra dal link.
+            # Random placeholder: the user will never see it, they enter from the link.
             placeholder = security.new_token()
             user = usersvc.create_user(
                 conn,
@@ -64,7 +64,7 @@ def create_user(payload: UserCreate, _admin: dict = Depends(_admin)) -> UserCrea
 
 @router.post("/api/users/{user_id}/invite", response_model=UserCreatedOut)
 def invite_user(user_id: int, _admin: dict = Depends(_admin)) -> UserCreatedOut:
-    """Genera (o rinnova) il link d'invito di un utente esistente."""
+    """Generate (or renew) the invitation link of an existing user."""
     with connect() as conn:
         user = usersvc.get_user(conn, user_id)
         if user is None:
@@ -118,10 +118,10 @@ def reset_password(
     with connect() as conn:
         if usersvc.get_user(conn, user_id) is None:
             raise HTTPException(status_code=404, detail="utente non trovato")
-        # Password temporanea scelta dall'admin: l'utente dovrà cambiarla al
-        # primo accesso, così l'admin non resta a conoscere la password vera.
+        # Temporary password chosen by the admin: the user will have to change it at first
+        # login, so the admin does not keep knowing the real one.
         usersvc.set_password(conn, user_id, payload.password, must_change=True)
-        # Le sessioni esistenti dell'utente decadono: la password è cambiata.
+        # The user's existing sessions expire: the password changed.
         userstore.delete_sessions(user_id, conn)
         auditsvc.record(conn, _admin, "user.password_reset", resource_type="user", resource_id=user_id)
         user = usersvc.get_user(conn, user_id)
@@ -148,6 +148,6 @@ def delete_user(user_id: int, admin: dict = Depends(_admin)) -> None:
 
 
 def _guard_demote(conn, user_id: int) -> None:
-    """Impedisce di togliere l'admin all'ultimo amministratore dell'istanza."""
+    """Refuse to take the admin role away from the instance's last administrator."""
     if usersvc.count_admins(conn) <= 1:
         raise HTTPException(status_code=400, detail="non si può eliminare o declassare l'ultimo amministratore")

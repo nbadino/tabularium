@@ -1,10 +1,9 @@
 /**
- * Gestione utenti dell'istanza (self-hosted, solo amministratore).
+ * Management of the instance's users (self-hosted, administrator only).
  *
- * Creazione, cambio ruolo/attivazione, reset password (invalida le sessioni
- * esistenti dell'utente) ed eliminazione. Il backend protegge le regole
- * sensibili (niente auto-declassamento, niente eliminazione dell'ultimo admin);
- * qui i controlli disabilitano i comandi che finirebbero in un 400.
+ * Creation, role change/activation, password reset (invalidates the user's existing sessions) and
+ * deletion. The backend protects the sensitive rules (no self-demotion, no deleting the last
+ * admin); here the controls disable the commands that would end in a 400.
  */
 import { FormEvent, useEffect, useState } from 'react'
 import { apiDelete, apiGet, apiPatch, apiPost } from '../lib/api'
@@ -24,13 +23,13 @@ export default function UsersPage() {
   const [error, setError] = useState<unknown>(null)
   const [busy, setBusy] = useState(false)
 
-  // form «nuovo utente»
+  // "new user" form
   const [username, setUsername] = useState('')
   const [password, setPassword] = useState('')
   const [email, setEmail] = useState('')
   const [role, setRole] = useState<User['role']>('editor')
   const [active, setActive] = useState(true)
-  // Invito via link: l'utente sceglie la password da sé, l'admin non la conosce.
+  // Invitation by link: the user chooses the password themselves, the admin does not know it.
   const [inviteMode, setInviteMode] = useState(false)
   const [formError, setFormError] = useState<string | null>(null)
 
@@ -68,7 +67,7 @@ export default function UsersPage() {
     try {
       const created = await apiPost<UserCreated>('/users', {
         username: cleanUser,
-        // Con l'invito la password la sceglie l'utente: non ne mandiamo una.
+        // With the invitation the user chooses the password: we do not send one.
         password: inviteMode ? undefined : password,
         email: email.trim() || undefined,
         role,
@@ -113,7 +112,7 @@ export default function UsersPage() {
       setCopied(true)
       window.setTimeout(() => setCopied(false), 2000)
     } catch {
-      // Appunti non disponibili: il link resta selezionabile a mano.
+      // Clipboard not available: the link can still be selected by hand.
     }
   }
 
@@ -447,7 +446,7 @@ export default function UsersPage() {
         </Modal>
       )}
 
-      {/* link d'invito: visibile una sola volta, da consegnare all'utente */}
+      {/* invitation link: visible only once, to be given to the user */}
       {inviteLink && (
         <Modal
           title={t('users.inviteLinkTitle', { name: inviteLink.username })}

@@ -1,8 +1,8 @@
-"""Comando `tabularium`: avvia l'app installata come pacchetto.
+"""The `tabularium` command: starts the app installed as a package.
 
-È l'ingresso di `uv tool install tabularium` / `pipx install tabularium`:
-un solo processo serve API e interfaccia, come `scripts/run.sh` da un
-checkout, e quando il server risponde apre il browser.
+It is the entry point of `uv tool install tabularium` / `pipx install tabularium`: a single
+process serves API and interface, like `scripts/run.sh` from a checkout, and when the server
+answers it opens the browser.
 """
 from __future__ import annotations
 
@@ -122,6 +122,159 @@ def _models(argv: list[str]) -> int:
 # Rebuildable or regenerated content, left out of `tabularium backup`.
 _BACKUP_SKIP_SUFFIXES = ("-runtime",)
 _BACKUP_SKIP_NAMES = {"vendor", "cache", "tiles", "tabularium.db", "tabularium.db-wal", "tabularium.db-shm"}
+
+
+def _recognition(argv: list[str]) -> int:
+    """`tabularium recognition`: store results a model produced on another machine."""
+    parser = argparse.ArgumentParser(
+        prog="tabularium recognition",
+        description="Recognition work done outside the running application.",
+    )
+    parser.add_argument("--data", metavar="DIR", help="data folder (default: ~/Tabularium)")
+    commands = parser.add_subparsers(dest="command", required=True)
+    importer = commands.add_parser(
+        "import",
+        help="store results read elsewhere as drafts, through a recognition run",
+        description=(
+            "Read one <page id>.json per page from a folder (what the model's gateway returns "
+            "for the page) and write it as the application would after reading the page itself: "
+            "unverified drafts are replaced, what a person drew or verified stays. Only pages in "
+            "the chosen statuses are touched. Run it with --dry-run first."
+        ),
+    )
+    importer.add_argument("source", help="folder with one <page id>.json per page")
+    importer.add_argument("--project", type=int, required=True, help="project id")
+    importer.add_argument("--adapter", required=True, help="adapter id of the model that read the pages")
+    importer.add_argument(
+        "--status", action="append", metavar="STATUS",
+        help="page status to import into; repeat for more (default: new)",
+    )
+    importer.add_argument("--limit", type=int, help="import at most this many pages (lowest ids first)")
+    importer.add_argument("--chunk", type=int, default=None, help="pages per recognition run")
+    importer.add_argument("--dry-run", action="store_true", help="say what would be imported, write nothing")
+    importer.add_argument(
+        "--again", action="store_true",
+        help="also write the pages an earlier import of this model already wrote",
+    )
+    second = commands.add_parser(
+        "import-second-reading",
+        help="store the cells a second reading doubts as a comparison between two models",
+        description=(
+            "Read one <page id>.json per page from a folder: the model's result for the page "
+            "plus `doubts`, the table cells a second recognizer read differently. Each page "
+            "with doubts gets a finished comparison (first reading against second reading), "
+            "which the Studio shows as cells to check. No page is written. Run it with "
+            "--dry-run first."
+        ),
+    )
+    second.add_argument("source", help="folder with one <page id>.json per page")
+    second.add_argument("--project", type=int, required=True, help="project id")
+    second.add_argument("--adapter", required=True, help="adapter id of the model that read the pages")
+    second.add_argument("--name", required=True, help="how the second reading is called in the comparison")
+    second.add_argument(
+        "--status", action="append", metavar="STATUS",
+        help="page status to import for; repeat for more (default: new)",
+    )
+    second.add_argument("--limit", type=int, help="import at most this many pages (lowest ids first)")
+    second.add_argument("--dry-run", action="store_true", help="say what would be imported, write nothing")
+    second.add_argument(
+        "--again", action="store_true",
+        help="also import the pages an earlier import of a second reading already covers",
+    )
+
+    args = parser.parse_args(argv)
+    if args.data:
+        os.environ["TABULARIUM_ROOT"] = os.path.abspath(os.path.expanduser(args.data))
+
+    from .db import init_db
+    from .services import recognition
+
+    init_db()
+    if args.command == "import-second-reading":
+        return _import_second_reading(args)
+    done = {"pages": 0, "failed": 0}
+
+    def progress(page_id: int, failure: str | None) -> None:
+        done["pages"] += 1
+        if failure:
+            done["failed"] += 1
+            print(f"  page {page_id}: {failure}", file=sys.stderr)
+        if done["pages"] % 250 == 0:
+            print(f"  {done['pages']} pages, {done['failed']} failed", flush=True)
+
+    try:
+        report = recognition.import_results(
+            args.project, args.source, adapter_id=args.adapter,
+            statuses=tuple(args.status or ("new",)), limit=args.limit,
+            chunk=args.chunk or recognition.IMPORT_CHUNK, dry_run=args.dry_run, again=args.again,
+            progress=progress,
+        )
+    except ValueError as exc:
+        print(f"tabularium recognition import: {exc}", file=sys.stderr)
+        return 2
+    skipped = report["skipped"]
+    print(f"{report['files']} result files in {args.source}")
+    if skipped["not_in_project"]:
+        print(f"  {skipped['not_in_project']} belong to no page of project {args.project}")
+    for status, count in sorted(skipped["status"].items()):
+        print(f"  {count} pages left alone: status {status}")
+    if skipped["already_imported"]:
+        print(f"  {skipped['already_imported']} pages left alone: already imported (--again writes them once more)")
+    if skipped["transformed"]:
+        print(f"  {skipped['transformed']} pages left alone: straightened, the boxes would not fit")
+    if report["dry_run"]:
+        print(f"{report['selected']} pages would be imported; nothing was written")
+        return 0
+    runs = ", ".join(f"#{run_id}" for run_id in report["runs"]) or "none"
+    print(f"imported {report['imported']} pages, {report['failed']} failed (recognition runs: {runs})")
+    return 1 if report["failed"] else 0
+
+
+def _import_second_reading(args) -> int:
+    from .services import consensus
+
+    done = {"pages": 0, "failed": 0}
+
+    def progress(page_id: int, failure: str | None) -> None:
+        done["pages"] += 1
+        if failure:
+            done["failed"] += 1
+            print(f"  page {page_id}: {failure}", file=sys.stderr)
+        if done["pages"] % 250 == 0:
+            print(f"  {done['pages']} pages, {done['failed']} failed", flush=True)
+
+    try:
+        report = consensus.import_second_reading(
+            args.project, args.source, adapter_id=args.adapter, second_name=args.name,
+            statuses=tuple(args.status or ("new",)), limit=args.limit,
+            dry_run=args.dry_run, again=args.again, progress=progress,
+        )
+    except ValueError as exc:
+        print(f"tabularium recognition import-second-reading: {exc}", file=sys.stderr)
+        return 2
+    skipped = report["skipped"]
+    print(f"{report['files']} result files in {args.source}")
+    if skipped["not_in_project"]:
+        print(f"  {skipped['not_in_project']} belong to no page of project {args.project}")
+    for status, count in sorted(skipped["status"].items()):
+        print(f"  {count} pages left alone: status {status}")
+    for key, why in (
+        ("transformed", "straightened, the boxes would not fit"),
+        ("already_imported", "second reading already imported (--again imports it once more)"),
+        ("compared", "a comparison between other models is there"),
+        ("no_doubts", "the second reading doubts no cell"),
+    ):
+        if skipped[key]:
+            print(f"  {skipped[key]} pages left alone: {why}")
+    if report["dry_run"]:
+        print(f"{report['selected']} pages would get a comparison; nothing was written")
+        return 0
+    runs = ", ".join(f"#{run_id}" for run_id in report["runs"]) or "none"
+    print(
+        f"imported {report['imported']} pages with {report['doubts']} doubted cells, "
+        f"{report['failed']} failed (comparisons: {runs})"
+    )
+    return 1 if report["failed"] else 0
 
 
 def _backup(argv: list[str]) -> int:
@@ -457,6 +610,7 @@ def _reset_password(argv: list[str]) -> int:
 _COMMANDS = {
     "doctor": (_doctor, "check this installation without starting the app"),
     "models": (_models, "install a checkpoint offline, list the installed ones"),
+    "recognition": (_recognition, "import results a model produced on another machine"),
     "backup": (_backup, "archive the data folder and the vault key"),
     "restore": (_restore, "restore a backup archive, with the app stopped"),
     "restore-db": (_restore_db, "put a database backup back, with the app stopped"),
@@ -504,8 +658,8 @@ def main(argv: list[str] | None = None) -> int:
     parser.add_argument("--version", action="store_true", help="print the version and exit")
     args = parser.parse_args(argv)
 
-    # La radice dati va fissata prima di importare la configurazione, che la
-    # legge all'import (anche per trovare il `.env`).
+    # The data root must be set before importing the configuration, which reads it at import
+    # time (also to find the `.env`).
     if args.data:
         os.environ["TABULARIUM_ROOT"] = os.path.abspath(os.path.expanduser(args.data))
 

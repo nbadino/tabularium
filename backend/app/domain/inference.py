@@ -81,7 +81,7 @@ def google_usage(body: dict[str, Any]) -> dict[str, Any]:
 
 
 class OuterListScanner:
-    """Rileva la chiusura della lista esterna ignorando parentesi nel testo."""
+    """Detect the closing of the outer list, ignoring brackets inside the text."""
 
     def __init__(self) -> None:
         self.started = False
@@ -119,7 +119,7 @@ class OuterListScanner:
 
 
 def tolerant_items(text: str) -> list[dict]:
-    """Parse tollerante dell'output layout (lista di dict con bbox/label)."""
+    """Tolerant parse of the layout output (list of dicts with bbox/label)."""
     if text:
         try:
             val = ast.literal_eval(text.strip())
@@ -131,9 +131,8 @@ def tolerant_items(text: str) -> list[dict]:
         for block in re.findall(r"\{[^{}]*\}", text):
             try:
                 d = ast.literal_eval(block)
-                # "category" oltre a "label": alcuni adapter (es. dots.ocr, non
-                # ancora verificato contro un server reale) usano quella chiave
-                # per lo stesso campo.
+                # "category" besides "label": some adapters (e.g. dots.ocr, not yet verified
+                # against a real server) use that key for the same field.
                 if isinstance(d, dict) and "bbox" in d and ("label" in d or "category" in d):
                     items.append(d)
             except (SyntaxError, ValueError, TypeError):

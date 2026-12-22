@@ -1,10 +1,9 @@
 /**
- * Cambio password forzato al primo accesso (o dopo un reset dell'admin).
+ * Forced password change on first access (or after an admin reset).
  *
- * Schermata bloccante: finché l'utente non sceglie una password propria il
- * backend rifiuta ogni altra API (v. `services/auth.py::get_current_user`),
- * quindi il gate mostra solo questo. Richiede la password corrente — quella
- * temporanea appena usata per entrare.
+ * Blocking screen: until the user chooses a password of their own the backend refuses every other
+ * API (see `services/auth.py::get_current_user`), so the gate shows only this. It requires the
+ * current password — the temporary one just used to sign in.
  */
 import { useState } from 'react'
 import { apiPost } from '../lib/api'
@@ -40,7 +39,7 @@ export default function SetPasswordPage() {
       ) {
         window.history.replaceState(null, '', '/progetti')
       }
-      // Il gate legge di nuovo l'utente: senza il flag, entra nell'app.
+      // The gate reads the user again: without the flag, they enter the app.
       await refresh()
     } catch {
       setError(t('account.wrongCurrent'))

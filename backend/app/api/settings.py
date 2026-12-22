@@ -1,7 +1,7 @@
-"""API impostazioni dell'istanza (self-hosted).
+"""Instance settings API (self-hosted).
 
-`GET` è accessibile a chiunque sia autenticato (la UI la mostra solo agli
-admin); `PUT` modifica le impostazioni ed è riservata all'amministratore.
+`GET` is available to anyone signed in (the UI shows it only to admins); `PUT` changes the
+settings and is reserved to the administrator.
 """
 from __future__ import annotations
 

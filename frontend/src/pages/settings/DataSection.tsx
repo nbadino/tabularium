@@ -1,9 +1,9 @@
 /**
- * Dati e backup: lo stato del database e le copie da cui si torna indietro.
+ * Data and backup: the state of the database and the copies one goes back to.
  *
- * Il ripristino chiede conferma con `useConfirm`: è l'unica azione di questa
- * pagina che può far sparire del lavoro, e il testo deve poterlo dire per
- * intero su una superficie del prodotto, non su un dialog del browser.
+ * The restore asks for confirmation with `useConfirm`: it is the only action on this page that
+ * can make work disappear, and the text must be able to say so in full on a surface of the
+ * product, not on a browser dialog.
  */
 import { useEffect, useState } from 'react'
 import { apiGet, apiPost } from '../../lib/api'

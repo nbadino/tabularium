@@ -1,9 +1,8 @@
-"""Layer di persistenza SQLite.
+"""SQLite persistence layer.
 
-Schema con progetti, pagine, annotazioni e layer self-hosted. Le versioni
-fino alla baseline sono assorbite dallo schema iniziale più le migrazioni
-storiche per presenza di colonna; da lì in poi ogni cambiamento è una
-migrazione esplicita e ordinata (v. ``_apply_migrations``).
+Schema with projects, pages, annotations and the self-hosted layer. Versions up to the baseline
+are absorbed by the initial schema plus the historical migrations by column presence; from there
+on every change is an explicit, ordered migration (see ``_apply_migrations``).
 """
 from __future__ import annotations
 
@@ -89,7 +88,7 @@ CREATE TABLE IF NOT EXISTS page_reviews (
 
 CREATE INDEX IF NOT EXISTS idx_page_reviews_page ON page_reviews(page_id);
 
--- Self-hosted: utenti, sessioni, proprietà e membri dei progetti (v6).
+-- Self-hosted: users, sessions, project ownership and members (v6).
 CREATE TABLE IF NOT EXISTS users (
     id            INTEGER PRIMARY KEY AUTOINCREMENT,
     username      TEXT    NOT NULL UNIQUE,
@@ -99,10 +98,10 @@ CREATE TABLE IF NOT EXISTS users (
     role          TEXT    NOT NULL DEFAULT 'editor'
                   CHECK(role IN ('admin','editor','viewer')),
     active        INTEGER NOT NULL DEFAULT 1,
-    -- Primo accesso / password reimpostata dall'admin: l'utente deve sceglierne
-    -- una propria prima di poter usare l'istanza (v. api/auth.py).
+    -- First access / password reset by the admin: the user must choose one of
+    -- their own before they can use the instance (see api/auth.py).
     must_change_password INTEGER NOT NULL DEFAULT 0,
-    -- Invito via link: si conserva solo l'hash del token e la scadenza.
+    -- Invitation by link: only the token's hash and the expiry are kept.
     invite_token_hash TEXT,
     invite_expires_at TEXT,
     created_at    TEXT    NOT NULL DEFAULT (datetime('now')),
@@ -132,16 +131,16 @@ CREATE TABLE IF NOT EXISTS project_members (
 );
 """
 
-# Migrazioni additive storiche (versioni ≤ 6): colonne aggiunte in corso
-# d'opera, applicate per *presenza* (idempotenti, ordine libero).
+# Historical additive migrations (versions ≤ 6): columns added along the way, applied by
+# *presence* (idempotent, free order).
 _LEGACY_COLUMN_MIGRATIONS = [
     ("projects", "archive_dir", "ALTER TABLE projects ADD COLUMN archive_dir TEXT"),
-    # Self-hosted: ogni progetto ha un proprietario (NULL per i progetti esistenti:
-    # vengono assegnati all'amministratore al primo setup, v. services/auth.py).
+    # Self-hosted: every project has an owner (NULL for existing projects: they are assigned to
+    # the administrator at first setup, see services/auth.py).
     ("projects", "owner_id", "ALTER TABLE projects ADD COLUMN owner_id INTEGER"),
-    # SQLite non offre `ADD COLUMN IF NOT EXISTS`. La migrazione per presenza
-    # rende l'aggiunta idempotente anche nei test/restore che riallineano la
-    # versione registrata lasciando intatte le tabelle più nuove.
+    # SQLite has no `ADD COLUMN IF NOT EXISTS`. Migrating by presence makes the addition
+    # idempotent also in tests/restores that realign the recorded version while leaving the
+    # newer tables intact.
     (
         "blocks",
         "recognition_run_id",
@@ -150,13 +149,12 @@ _LEGACY_COLUMN_MIGRATIONS = [
     ),
 ]
 
-# La versione 6 è la *baseline*: le versioni precedenti sono assorbite dallo
-# schema iniziale + _ensure_columns. Da qui in poi ogni cambiamento di schema
-# è una migrazione esplicita e ordinata: (versione, DDL), applicate una volta
-# sola in ordine crescente alle sole basi più indietro di esse.
+# Version 6 is the *baseline*: earlier versions are absorbed by the initial schema +
+# _ensure_columns. From here on every schema change is an explicit, ordered migration: (version,
+# DDL), applied once only, in increasing order, to the databases behind it.
 BASELINE_VERSION = 6
 
-# Migrazioni versionate dalla 7 in poi. Esempio della forma attesa:
+# Versioned migrations from 7 on. Example of the expected shape:
 #   _MIGRATIONS = [("7", "ALTER TABLE pages ADD COLUMN rotation_deg REAL NOT NULL DEFAULT 0")]
 _MIGRATIONS: list[tuple[str, str]] = [
     # Optimistic concurrency for the page-wide annotation autosave. Keeping
@@ -265,11 +263,11 @@ _MIGRATIONS: list[tuple[str, str]] = [
         );
     """),
     ("14", """
-        -- Modelli aggiunti liberamente dall'utente (un repo Hugging Face
-        -- qualsiasi, non uno degli adapter con protocollo OCR verificato):
-        -- solo download + serve generico via `vllm serve`, come in LM Studio.
-        -- L'`id` è l'adapter_id usato ovunque nel registro modelli (prefisso
-        -- 'custom-' per non collidere mai con gli id fissi di model_adapters.py).
+        -- Models the user adds freely (any Hugging Face repo, not one of the
+        -- adapters with a verified OCR protocol): download plus generic serving
+        -- through `vllm serve` only, as in LM Studio.
+        -- `id` is the adapter_id used everywhere in the model registry (prefix
+        -- 'custom-' so it never collides with the fixed ids of model_adapters.py).
         CREATE TABLE IF NOT EXISTS custom_models (
             id TEXT PRIMARY KEY,
             display_name TEXT NOT NULL,
@@ -284,9 +282,9 @@ _MIGRATIONS: list[tuple[str, str]] = [
         );
     """),
     ("15", """
-        -- Una run di riconoscimento è indipendente dalla connessione del
-        -- browser: conserva configurazione, avanzamento e risultato per
-        -- pagina, così il compute può essere disattivato prima della review.
+        -- A recognition run is independent of the browser's connection: it keeps
+        -- configuration, progress and per-page result, so the compute can be
+        -- switched off before the review.
         CREATE TABLE IF NOT EXISTS recognition_runs (
             id INTEGER PRIMARY KEY AUTOINCREMENT,
             project_id INTEGER NOT NULL REFERENCES projects(id) ON DELETE CASCADE,
@@ -341,22 +339,22 @@ _MIGRATIONS: list[tuple[str, str]] = [
             ON blocks(recognition_run_id);
     """),
     ("16", """
-        -- Un checkpoint prodotto dal fine-tuning può diventare un modello
-        -- locale riutilizzabile. Manteniamo il riferimento al run e
-        -- all'adapter base: prompt, OTSL e serializzazione restano quelli
-        -- verificati dell'adapter, mentre il serving usa il checkpoint.
+        -- A checkpoint produced by fine-tuning can become a reusable local
+        -- model. We keep the reference to the run and to the base adapter:
+        -- prompt, OTSL and serialisation stay the adapter's verified ones,
+        -- while the serving uses the checkpoint.
         ALTER TABLE custom_models ADD COLUMN source_path TEXT;
         ALTER TABLE custom_models ADD COLUMN base_adapter_id TEXT;
         ALTER TABLE custom_models ADD COLUMN source_run_id TEXT;
     """),
     ("17", """
-        -- Una run LoRA produce un adapter, non un modello completo: il
-        -- serving deve caricare il modello base e applicare questo adapter.
+        -- A LoRA run produces an adapter, not a complete model: the serving
+        -- must load the base model and apply this adapter.
         ALTER TABLE custom_models ADD COLUMN source_train_type TEXT;
     """),
     ("18", """
-        -- Onboarding e sicurezza account: password da cambiare al primo
-        -- accesso (o dopo un reset dell'admin) e invito via link a scadenza.
+        -- Onboarding and account security: password to change at the first
+        -- access (or after an admin reset) and expiring invitation link.
         ALTER TABLE users ADD COLUMN must_change_password INTEGER NOT NULL DEFAULT 0;
         ALTER TABLE users ADD COLUMN invite_token_hash TEXT;
         ALTER TABLE users ADD COLUMN invite_expires_at TEXT;
@@ -622,14 +620,12 @@ _MIGRATIONS: list[tuple[str, str]] = [
 
 def connect() -> sqlite3.Connection:
     config.ensure_dirs()
-    # `timeout` (secondi di attesa prima di sollevare "database is locked")
-    # più `busy_timeout` (equivalente lato SQLite, in ms): il default di
-    # sqlite3 aspetta troppo poco sotto richieste concorrenti reali — questo
-    # backend ha più cicli di polling attivi in parallelo (stato Modal ogni
-    # 2s, stato serve dei modelli ogni 3s) oltre alle richieste utente.
-    # `journal_mode=WAL` viene configurato una sola volta in `init_db`: su
-    # ogni connessione è un'operazione di scrittura e può bloccare l'avvio
-    # proprio mentre un'altra richiesta sta leggendo il database.
+    # `timeout` (seconds to wait before raising "database is locked") plus `busy_timeout` (the
+    # SQLite-side equivalent, in ms): sqlite3's default waits too little under real concurrent
+    # requests — this backend has several polling loops active in parallel (Modal state every
+    # 2s, model serve state every 3s) besides the user's requests. `journal_mode=WAL` is
+    # configured only once in `init_db`: on every connection it is a write operation and can
+    # block the start exactly while another request is reading the database.
     conn = sqlite3.connect(config.DB_PATH, timeout=30.0)
     conn.row_factory = sqlite3.Row
     conn.execute("PRAGMA foreign_keys = ON")
@@ -638,7 +634,7 @@ def connect() -> sqlite3.Connection:
 
 
 def _ensure_columns(conn: sqlite3.Connection) -> None:
-    """Migrazioni storiche per presenza di colonna (versioni ≤ baseline)."""
+    """Historical migrations by column presence (versions ≤ baseline)."""
     for table, column, ddl in _LEGACY_COLUMN_MIGRATIONS:
         cols = {row["name"] for row in conn.execute(f"PRAGMA table_info({table})")}
         if column not in cols:
@@ -658,18 +654,17 @@ def _stored_version(conn: sqlite3.Connection) -> int | None:
 
 
 def _apply_migrations(conn: sqlite3.Connection) -> None:
-    """Porta il DB alla versione corrente, una migrazione alla volta.
+    """Bring the DB to the current version, one migration at a time.
 
-    Sequenza per ogni migrazione: leggi versione → applica le sole migrazioni
-    successive → aggiorna la versione registrata. Niente più sovrascrittura
-    incondizionata: la versione in ``meta`` racconta davvero dove sta il DB.
+    Sequence for every migration: read version → apply only the later migrations → update the
+    recorded version. No more unconditional overwriting: the version in ``meta`` really tells
+    where the DB is.
     """
     stored = _stored_version(conn)
     if stored is None:
-        # O il DB è appena nato (lo schema è già quello corrente) oppure è
-        # precedente alla registrazione della versione: in entrambi i casi
-        # _ensure_columns ha già allineato le colonne note, quindi si parte
-        # dalla baseline e si applicano solo le migrazioni successive.
+        # Either the DB is newborn (the schema is already the current one) or it predates the
+        # recording of the version: in both cases _ensure_columns has already aligned the known
+        # columns, so we start from the baseline and apply only the later migrations.
         stored = BASELINE_VERSION
         conn.execute(
             "INSERT INTO meta (key, value) VALUES ('schema_version', ?)",
@@ -688,8 +683,8 @@ def _apply_migrations(conn: sqlite3.Connection) -> None:
         current = int(version)
     if current != int(SCHEMA_VERSION):
         raise RuntimeError(
-            f"schema incompleto: il DB è alla versione {current} ma il codice "
-            f"attende {SCHEMA_VERSION}; manca una migrazione in _MIGRATIONS"
+            f"incomplete schema: the DB is at version {current} but the code expects "
+            f"{SCHEMA_VERSION}; a migration is missing from _MIGRATIONS"
         )
 
 
@@ -722,12 +717,11 @@ def _run_migration(conn: sqlite3.Connection, version: str, ddl: str) -> None:
 
 
 def _execute_additive_migration(conn: sqlite3.Connection, ddl: str) -> None:
-    """Esegue una migrazione mantenendo ``ADD COLUMN`` idempotente.
+    """Run a migration keeping ``ADD COLUMN`` idempotent.
 
-    I database ripristinati possono avere lo schema più recente della versione
-    registrata in ``meta``. SQLite non supporta ``ADD COLUMN IF NOT EXISTS``;
-    perciò ignoriamo solo un'aggiunta già presente e lasciamo propagare ogni
-    altro errore.
+    Restored databases can have a schema more recent than the version recorded in ``meta``.
+    SQLite does not support ``ADD COLUMN IF NOT EXISTS``; so we ignore only an addition already
+    present and let every other error propagate.
     """
     for statement in ddl.split(";"):
         sql = re.sub(r"(?m)^\s*--[^\n]*(?:\n|$)", "", statement).strip()
@@ -848,20 +842,18 @@ def init_db() -> None:
     if not new_database:
         _guard_upgrade()
     with connect() as conn:
-        # Bootstrap soltanto: su un DB già esistente la PRAGMA è una scrittura
-        # che può restare in attesa durante un'altra lettura. Il database
-        # corrente è già WAL; per i nuovi DB la abilitiamo prima dello schema.
+        # Bootstrap only: on an existing DB the PRAGMA is a write that can wait during another
+        # read. The current database is already WAL; for new DBs we enable it before the schema.
         if new_database:
             conn.execute("PRAGMA journal_mode = WAL")
         conn.executescript(_SCHEMA)
         _ensure_columns(conn)
-        # Anche le installazioni migrate devono avere lo stesso comportamento
-        # concorrente: il journal mode è una proprietà del file, non del
-        # processo che lo ha creato.
+        # Migrated installations must have the same concurrent behaviour too: the journal mode
+        # is a property of the file, not of the process that created it.
         if conn.execute("PRAGMA journal_mode").fetchone()[0].lower() != "wal":
             conn.execute("PRAGMA journal_mode = WAL")
-        # Unicità per progetto su (abs_path, pagina). Con COALESCE perché NULL
-        # non collide nelle UNIQUE index di SQLite (per le immagini pdf_page = NULL).
+        # Uniqueness per project on (abs_path, page). With COALESCE because NULL does not
+        # collide in SQLite's UNIQUE indexes (for images pdf_page = NULL).
         conn.execute("DROP INDEX IF EXISTS idx_pages_unique")
         conn.execute(
             "CREATE UNIQUE INDEX IF NOT EXISTS idx_pages_unique "

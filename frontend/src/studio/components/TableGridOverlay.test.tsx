@@ -1,13 +1,12 @@
 // @vitest-environment jsdom
 /**
- * DEPRECATO: verifica `TableGridOverlay`, che non è montato da nessuna parte
- * (v. l'intestazione del componente). Il test resta per non perdere la
- * verifica, ma accompagna codice in via di rimozione: non estenderlo.
+ * DEPRECATED: it verifies `TableGridOverlay`, which is not mounted anywhere (see the component's
+ * header). The test stays so as not to lose the check, but it accompanies code on its way out: do
+ * not extend it.
  *
- * Overlay dei confini: la selezione di un filetto è ciò che abilita
- * «Rifiuta confine». Un click che risalisse alla superficie la azzererebbe
- * subito, e il pulsante resterebbe disabilitato per sempre — verificato a
- * schermo, oltre che qui.
+ * Overlay of the boundaries: selecting a rule is what enables "Reject boundary". A click that
+ * bubbled up to the surface would clear it at once, and the button would stay disabled forever —
+ * verified on screen as well as here.
  */
 import { afterEach, describe, expect, it, vi } from 'vitest'
 import { cleanup, fireEvent, render, screen } from '@testing-library/react'
@@ -38,13 +37,13 @@ const line = (n: number) => screen.getByLabelText(`Filetto verticale ${n}`)
 const reject = () => screen.getByRole('button', { name: 'Rifiuta confine' })
 
 describe('TableGridOverlay', () => {
-  it('il click su un filetto lo tiene selezionato e abilita il rifiuto', () => {
+  it('the click on a rule keeps it selected and enables refusing it', () => {
     const { onDrop } = renderOverlay()
     expect(reject()).toBeDisabled()
 
     fireEvent.pointerDown(line(2), { pointerId: 1 })
-    // Il click segue sempre il pointerdown: è quello che prima azzerava la
-    // selezione risalendo alla superficie.
+    // The click always follows the pointerdown: it is what used to clear the selection by
+    // bubbling up to the surface.
     fireEvent.click(line(2))
 
     expect(reject()).toBeEnabled()
@@ -52,7 +51,7 @@ describe('TableGridOverlay', () => {
     expect(onDrop).toHaveBeenCalledWith('v', 1)
   })
 
-  it('i bordi del contenuto si spostano ma non si rifiutano', () => {
+  it('the edges of the content move but cannot be refused', () => {
     const { onDrop } = renderOverlay()
     fireEvent.pointerDown(line(1), { pointerId: 1 })
     fireEvent.click(line(1))
@@ -60,7 +59,7 @@ describe('TableGridOverlay', () => {
     expect(onDrop).not.toHaveBeenCalled()
   })
 
-  it('un click sul vuoto deseleziona', () => {
+  it('a click on the void deselects', () => {
     renderOverlay()
     fireEvent.pointerDown(line(2), { pointerId: 1 })
     fireEvent.click(line(2))
@@ -70,13 +69,13 @@ describe('TableGridOverlay', () => {
     expect(reject()).toBeDisabled()
   })
 
-  it('la freccia sposta il filetto selezionato', () => {
+  it('the arrow moves the selected rule', () => {
     const { onMove } = renderOverlay()
     fireEvent.pointerDown(line(2), { pointerId: 1 })
     fireEvent.click(line(2))
     onMove.mockClear()
-    // «Filetto verticale 2» è il confine all'indice 1: 0,25 sul ritaglio.
-    // Una freccia sposta di un millesimo, con Shift di un centesimo.
+    // "Filetto verticale 2" is the boundary at index 1: 0.25 on the crop. An arrow moves it by a
+    // thousandth, with Shift by a hundredth.
     fireEvent.keyDown(line(2), { key: 'ArrowRight' })
     expect(onMove).toHaveBeenCalledWith('v', 1, 0.251)
     onMove.mockClear()

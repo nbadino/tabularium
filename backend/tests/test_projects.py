@@ -1,4 +1,4 @@
-"""Test M1: progetti, scansione archivio, pagine, metadati, anteprime."""
+"""M1 tests: projects, archive scan, pages, metadata, previews."""
 from __future__ import annotations
 
 import shutil
@@ -7,17 +7,18 @@ from pathlib import Path
 from fastapi.testclient import TestClient
 from PIL import Image
 
+from app.db import connect
 from app.main import app
 
 
 def _make_archive(tmp_path: Path, n: int = 3) -> Path:
-    """Crea una cartella archivio temporanea con immagini PNG sintetiche."""
+    """Create a temporary archive folder with synthetic PNG images."""
     archive = tmp_path / "archive"
     (archive / "sub").mkdir(parents=True)
     for i in range(n):
         img = Image.new("RGB", (400 + i * 100, 600 + i * 50), (220, 220, 220))
         img.save(archive / f"page_{i:03}.png")
-    # file non supportato, deve essere ignorato
+    # unsupported file, it must be ignored
     (archive / "notes.txt").write_text("ignored")
     img = Image.new("RGB", (300, 400), (50, 50, 50))
     img.save(archive / "sub" / "extra.png")
@@ -28,7 +29,7 @@ def test_project_crud_and_scan(tmp_path: Path):
     archive = _make_archive(tmp_path)
 
     with TestClient(app) as client:
-        # creazione progetto con archivio inesistente -> 400
+        # creating a project with a non-existent archive -> 400
         r = client.post(
             "/api/projects",
             json={"name": "Bad", "archive_dir": str(tmp_path / "nope")},
@@ -49,13 +50,13 @@ def test_project_crud_and_scan(tmp_path: Path):
         projects = client.get("/api/projects").json()["items"]
         assert any(p["id"] == pid for p in projects)
 
-        # scan: 4 immagini in archivio (3 + 1 nella sottocartella)
+        # scan: 4 images in the archive (3 + 1 in the subfolder)
         report = client.post(f"/api/projects/{pid}/scan").json()
         assert report["found_files"] == 4, report
         assert report["registered"] == 4, report
         assert report["unsupported"] == 0
 
-        # pagine
+        # pages
         pages = client.get(f"/api/projects/{pid}/pages").json()["items"]
         assert len(pages) == 4
         first = pages[0]
@@ -78,8 +79,8 @@ def test_project_crud_and_scan(tmp_path: Path):
         assert updated["issue_date"] == "1904-03-08"
         assert updated["page_type"] == "shipping"
 
-        # Gli stati che certificano qualità non sono modificabili con una
-        # PATCH generica: devono attraversare readiness/review/approve.
+        # The states that certify quality cannot be changed with a generic PATCH: they must go
+        # through readiness/review/approve.
         assert client.patch(
             f"/api/pages/{first['id']}", json={"status": "approved"}
         ).status_code == 409
@@ -87,7 +88,7 @@ def test_project_crud_and_scan(tmp_path: Path):
             f"/api/pages/{first['id']}", json={"status": "exported"}
         ).status_code == 409
 
-        # filtro per tipo
+        # filter by type
         pages = client.get(
             f"/api/projects/{pid}/pages", params={"page_type": "shipping"}
         ).json()["items"]
@@ -104,10 +105,10 @@ def test_project_crud_and_scan(tmp_path: Path):
         r = client.get(f"/api/pages/{first['id']}/preview")
         assert r.status_code == 200
 
-        # pagina inesistente -> 404
+        # non-existent page -> 404
         assert client.get("/api/pages/999999/thumbnail").status_code == 404
 
-        # seconda scansione: nessun duplicato
+        # second scan: no duplicates
         report = client.post(f"/api/projects/{pid}/scan").json()
         assert report["registered"] == 0
         assert report["duplicates"] == 4
@@ -119,7 +120,7 @@ def test_project_crud_and_scan(tmp_path: Path):
 
 
 def test_page_list_is_not_silently_truncated(tmp_path):
-    """Il default troncava a 200: un corpus più grande perdeva pagine ovunque."""
+    """The default truncated at 200: a larger corpus lost pages everywhere."""
     from PIL import Image
     archive = tmp_path / "big"
     archive.mkdir()
@@ -136,7 +137,7 @@ def test_page_list_is_not_silently_truncated(tmp_path):
 
 
 def test_folder_browser_lists_subfolders_and_supported_files(tmp_path):
-    """La scelta della cartella archivio: sottocartelle e file supportati, niente nascosti."""
+    """Choosing the archive folder: subfolders and supported files, nothing hidden."""
     from PIL import Image
     (tmp_path / "scans").mkdir()
     (tmp_path / ".hidden").mkdir()
@@ -150,7 +151,7 @@ def test_folder_browser_lists_subfolders_and_supported_files(tmp_path):
 
 
 def test_create_project_then_upload_without_server_folder(tmp_path: Path):
-    """Il percorso browser non richiede un percorso sul server e non scansiona altro."""
+    """The browser path does not require a path on the server and does not scan anything else."""
     image = tmp_path / "uploaded.png"
     Image.new("RGB", (400, 600), "white").save(image)
     with TestClient(app) as client:
@@ -168,6 +169,47 @@ def test_create_project_then_upload_without_server_folder(tmp_path: Path):
         assert uploaded.json()["registered"] == 1
         pages = client.get(f"/api/projects/{pid}/pages").json()["items"]
         assert len(pages) == 1
-        # Una scansione server non deve trattare gli upload come file mancanti.
+        # A server scan must not treat the uploads as missing files.
         assert client.post(f"/api/projects/{pid}/scan").status_code == 400
         assert client.get(f"/api/pages/{pages[0]['id']}/preview").status_code == 200
+
+
+def test_project_list_says_what_is_left_to_do(tmp_path: Path):
+    """The home shows progress, a cover and the last activity without a call per project."""
+    archive = _make_archive(tmp_path)
+    with TestClient(app) as client:
+        pid = client.post(
+            "/api/projects", json={"name": "Home summary", "archive_dir": str(archive)}
+        ).json()["id"]
+
+        def listed() -> dict:
+            items = client.get("/api/projects").json()["items"]
+            return next(p for p in items if p["id"] == pid)
+
+        empty = listed()
+        assert (empty["approved_pages"], empty["to_check_pages"]) == (0, 0)
+        assert empty["cover_page_id"] is None
+        assert empty["last_activity_at"] == empty["created_at"]
+
+        client.post(f"/api/projects/{pid}/scan")
+        pages = client.get(f"/api/projects/{pid}/pages").json()["items"]
+        approved, drafted, submitted, gone = (p["id"] for p in pages)
+        with connect() as conn:
+            conn.execute("UPDATE pages SET status='approved' WHERE id=?", (approved,))
+            # Read by a model, never opened by a person: still 'new', but there is work on it.
+            conn.execute("INSERT INTO blocks(page_id,label) VALUES(?,'Text')", (drafted,))
+            conn.execute("UPDATE pages SET status='qa' WHERE id=?", (submitted,))
+            conn.execute("UPDATE pages SET status='missing' WHERE id=?", (gone,))
+            conn.execute(
+                "INSERT INTO audit_events(action,resource_type,resource_id,created_at) "
+                "VALUES('page_annotations_saved','page',?,'2999-01-01 00:00:00')",
+                (drafted,),
+            )
+        project = listed()
+        assert project["pages_count"] == 3
+        assert project["approved_pages"] == 1
+        assert project["to_check_pages"] == 2
+        assert project["cover_page_id"] == min(approved, drafted, submitted)
+        assert project["last_activity_at"] == "2999-01-01 00:00:00"
+        # A single project answers with the same summary as the list.
+        assert client.get(f"/api/projects/{pid}").json()["to_check_pages"] == 2

@@ -1,7 +1,7 @@
-"""Schema canonico delle annotazioni, indipendente da modello ed exporter.
+"""Canonical annotation schema, independent of model and exporter.
 
-Il database e questo contratto conservano la forma ricca; adapter ed exporter
-producono solo viste derivate (JSONL ms-swift, COCO, PAGE XML, ...).
+The database and this contract keep the rich form; adapters and exporters only produce derived
+views (ms-swift JSONL, COCO, PAGE XML, ...).
 """
 from __future__ import annotations
 
@@ -60,35 +60,35 @@ class PageAnnotation:
 
 
 def validate_page(annotation: PageAnnotation) -> list[str]:
-    """Restituisce errori semantici senza imporre il formato di un modello."""
+    """Return semantic errors without imposing a model's format."""
     errors: list[str] = []
     if annotation.width <= 0 or annotation.height <= 0:
-        errors.append("dimensioni pagina non valide")
+        errors.append("invalid page size")
     for region in annotation.regions:
         if len(region.geometry) < 2:
-            errors.append(f"regione {region.id}: geometria insufficiente")
+            errors.append(f"region {region.id}: not enough geometry")
         for point in region.geometry:
             if len(point) < 2 or not all(isinstance(v, (int, float)) for v in point[:2]):
-                errors.append(f"regione {region.id}: coordinate non numeriche")
+                errors.append(f"region {region.id}: non-numeric coordinates")
     seen = set()
     for region in annotation.regions:
         if region.reading_order is not None and region.reading_order in seen:
-            errors.append(f"ordine di lettura duplicato: {region.reading_order}")
+            errors.append(f"duplicate reading order: {region.reading_order}")
         if region.reading_order is not None:
             seen.add(region.reading_order)
     for table in annotation.tables:
         if table.rows < 1 or table.columns < 1:
-            errors.append(f"tabella {table.region_id}: dimensioni non valide")
+            errors.append(f"table {table.region_id}: invalid size")
         for cell in table.cells:
             if cell.row < 0 or cell.column < 0 or cell.rowspan < 1 or cell.colspan < 1:
-                errors.append(f"tabella {table.region_id}: cella non valida")
+                errors.append(f"table {table.region_id}: invalid cell")
             if cell.row + cell.rowspan > table.rows or cell.column + cell.colspan > table.columns:
-                errors.append(f"tabella {table.region_id}: merge fuori griglia")
+                errors.append(f"table {table.region_id}: merge outside the grid")
     return errors
 
 
 def from_records(page: Any, blocks: list[Any], tables: dict[int, dict]) -> PageAnnotation:
-    """Costruisce il contratto canonico da righe SQLite o mapping equivalenti."""
+    """Build the canonical contract from SQLite rows or equivalent mappings."""
     import json
 
     def get(record: Any, key: str, default: Any = None) -> Any:

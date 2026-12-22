@@ -18,6 +18,7 @@ from datetime import datetime, timezone
 from pathlib import Path
 
 from .. import config
+from ..models import indra_lloyds as lloyds_spec
 from ..models import indra_ocr as spec
 
 READY_CHECK = "import indra_ocr, fastapi, uvicorn, onnxruntime, PIL, numpy"
@@ -92,7 +93,9 @@ def packages(*, gpu: bool) -> list[list[str]]:
     GPU build installs the same module: installing both in one step leaves one half
     overwritten by the other. So the CPU build goes first, is removed, and the GPU
     build takes its place."""
-    steps = [[spec.INDRA_PACKAGE, *spec.GATEWAY_PACKAGES]]
+    # One environment serves every model of the gateway: the line reader's own
+    # imports are installed with it.
+    steps = [[spec.INDRA_PACKAGE, *spec.GATEWAY_PACKAGES, *lloyds_spec.RUNTIME_PACKAGES]]
     if gpu:
         steps.append(["--uninstall", "onnxruntime"])
         steps.append([spec.ONNXRUNTIME_GPU_PACKAGE])
@@ -139,7 +142,7 @@ def ensure_ready() -> None:
         venv.EnvBuilder(with_pip=True, clear=True).create(str(target))
     except Exception as exc:  # noqa: BLE001
         _write_state(state="failed", error=str(exc), gpu=gpu)
-        raise RuntimeError(f"creazione dell'ambiente Indra OCR fallita: {exc}") from exc
+        raise RuntimeError(f"creating the Indra OCR environment failed: {exc}") from exc
     _write_state(state="installing", error=None, gpu=gpu)
     python = str(python_bin())
     with _log_file().open("ab") as fh:
@@ -163,6 +166,6 @@ def ensure_ready() -> None:
         except Exception as exc:  # noqa: BLE001
             _write_state(state="failed", error=str(exc), gpu=gpu)
             raise RuntimeError(
-                f"installazione dell'ambiente Indra OCR fallita (v. log in {_log_file()}): {exc}"
+                f"installing the Indra OCR environment failed (see the log in {_log_file()}): {exc}"
             ) from exc
     _write_state(state="ready", error=None, gpu=gpu, packages=packages(gpu=gpu))

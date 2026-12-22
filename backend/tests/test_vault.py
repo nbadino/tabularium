@@ -6,7 +6,7 @@ from app.services import vault
 import pytest
 
 
-pytestmark = pytest.mark.skipif(vault.Fernet is None, reason="cryptography non installata nel virtualenv")
+pytestmark = pytest.mark.skipif(vault.Fernet is None, reason="cryptography not installed in the virtualenv")
 
 
 def test_vault_stores_only_authenticated_ciphertext(monkeypatch):
@@ -33,12 +33,12 @@ def test_vault_requires_a_deployment_key(monkeypatch):
     except RuntimeError as exc:
         assert "TABULARIUM_VAULT_KEY" in str(exc)
     else:
-        raise AssertionError("il vault ha accettato un secret senza chiave")
+        raise AssertionError("the vault accepted a secret without a key")
 
 
 @pytest.fixture
 def isolated_secrets():
-    """La suite condivide un DB: svuota `secrets` e ripristinalo dopo."""
+    """The suite shares one DB: empty `secrets` and restore it afterwards."""
     db.init_db()
     with db.connect() as conn:
         saved = [dict(r) for r in conn.execute("SELECT * FROM secrets").fetchall()]
@@ -71,15 +71,15 @@ def test_wrong_key_is_named_instead_of_looking_unconfigured(monkeypatch, caplog,
     monkeypatch.setenv("TABULARIUM_VAULT_KEY", "key-from-another-env")
 
     with caplog.at_level("WARNING", logger="app.services.vault"):
-        # Il contratto dei chiamanti non cambia: illeggibile resta "".
+        # The callers' contract does not change: unreadable stays "".
         assert vault.get("vault:vast") == ""
         assert not vault.has("vault:vast")
     warnings = [r for r in caplog.records if "vast" in r.getMessage()]
-    assert len(warnings) == 1, "un solo avviso per secret, non uno per lettura"
+    assert len(warnings) == 1, "one warning per secret, not one per read"
 
     assert vault.unreadable_names() == ["vast"]
     problem = vault.key_problem()
-    assert problem is not None and "non corrisponde" in problem and "vast" in problem
+    assert problem is not None and "does not match" in problem and "vast" in problem
 
 
 def test_missing_key_with_saved_secrets_is_reported(monkeypatch, isolated_secrets):
@@ -89,7 +89,7 @@ def test_missing_key_with_saved_secrets_is_reported(monkeypatch, isolated_secret
 
     assert vault.unreadable_names() == ["vast"]
     problem = vault.key_problem()
-    assert problem is not None and "non è configurata" in problem
+    assert problem is not None and "is not configured" in problem
 
 
 def test_has_reports_absent_instead_of_raising(monkeypatch, isolated_secrets):

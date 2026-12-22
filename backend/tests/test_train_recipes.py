@@ -1,4 +1,4 @@
-"""Test M18: registro delle ricette di training per adapter."""
+"""M18 tests: registry of the training recipes per adapter."""
 from __future__ import annotations
 
 from fastapi.testclient import TestClient
@@ -11,13 +11,13 @@ def test_every_trainable_adapter_has_a_recipe_with_doc_and_data_view():
     for recipe in train_recipes.TRAIN_RECIPES.values():
         if not recipe.trainable:
             continue
-        assert recipe.official_doc, f"{recipe.adapter_id}: ricetta senza doc ufficiale"
-        assert recipe.data_view != "none", f"{recipe.adapter_id}: vista dati assente"
-        assert recipe.train_types, f"{recipe.adapter_id}: nessun tipo di training"
+        assert recipe.official_doc, f"{recipe.adapter_id}: recipe without an official doc"
+        assert recipe.data_view != "none", f"{recipe.adapter_id}: no data view"
+        assert recipe.train_types, f"{recipe.adapter_id}: no training type"
 
 
 def test_closed_model_is_not_trainable():
-    # Gemini 4 Argon non ha pesi: non compare fra gli addestrabili.
+    # Gemini 4 Argon has no weights: it does not appear among the trainable models.
     assert train_recipes.get_recipe("gemini-argon") is None
     assert "gemini-argon" not in train_recipes.trainable_adapters()
 
@@ -33,26 +33,26 @@ def test_known_trainable_set():
 
 
 def test_every_toolchain_uses_its_vendor_documented_recipe():
-    """Il toolchain non è un dettaglio: è quello che la doc del modello usa."""
+    """The toolchain is not a detail: it is the one the model's doc uses."""
     assert train_recipes.get_recipe("monkeyocrv2-parsing").toolchain == "ms-swift"
-    # GLM-OCR: il vendor documenta LLaMA-Factory, non ms-swift.
+    # GLM-OCR: the vendor documents LLaMA-Factory, not ms-swift.
     assert train_recipes.get_recipe("glm-ocr").toolchain == "llama-factory"
-    # PaddleOCR-VL: PaddleFormers (full + LoRA), non più ERNIEKit full-only.
+    # PaddleOCR-VL: PaddleFormers (full + LoRA), no longer the full-only ERNIEKit.
     paddle = train_recipes.get_recipe("paddleocr-vl")
     assert paddle.toolchain == "paddleformers"
     assert set(paddle.train_types) == {"lora", "full"}
-    # MinerU: il vendor vieta `swift sft`; il config ufficiale non è pubblico.
+    # MinerU: the vendor forbids `swift sft`; the official config is not public.
     mineru = train_recipes.get_recipe("mineru2.5")
     assert mineru.toolchain == "mineru-sft"
     assert not mineru.script_ready
-    # Nessun modello senza codice di training viene dichiarato addestrabile.
+    # No model without training code is declared trainable.
     for adapter_id in ("teleocr", "lightonocr-3"):
         recipe = train_recipes.get_recipe(adapter_id)
         assert recipe is not None and not recipe.trainable
 
 
 def test_end2end_only_adapters_get_a_coherent_training_prompt():
-    """Unlimited-OCR e dots.mocr non hanno prompt per-task: il builder non deve esplodere."""
+    """Unlimited-OCR and dots.mocr have no per-task prompts: the builder must not blow up."""
     from app.services.dataset_builder import _training_prompt
     from app.services.model_adapters import get_adapter
 
@@ -61,8 +61,8 @@ def test_end2end_only_adapters_get_a_coherent_training_prompt():
         recipe = train_recipes.get_recipe(adapter_id)
         prompt = _training_prompt(recipe, adapter, "table")
         assert prompt.startswith("Please extract the table")
-    # Qwen3-VL: il preset full-page `qwenvl html` non è un prompt di training
-    # per un ritaglio con target OTSL.
+    # Qwen3-VL: the full-page preset `qwenvl html` is not a training prompt for a crop with an
+    # OTSL target.
     qwen = get_adapter("qwen3-vl-8b")
     assert _training_prompt(train_recipes.get_recipe("qwen3-vl-8b"), qwen, "table").startswith(
         "Please extract the table"
@@ -70,26 +70,26 @@ def test_end2end_only_adapters_get_a_coherent_training_prompt():
 
 
 def test_official_hyperparameters_are_per_type():
-    """GLM e PaddleFormers documentano lr diversi per full e LoRA."""
+    """GLM and PaddleFormers document different lrs for full and LoRA."""
     glm = train_recipes.get_recipe("glm-ocr")
     assert glm.defaults_for("lora")["learning_rate"] == 1e-4
     assert glm.defaults_for("full")["learning_rate"] == 1e-5
     paddle = train_recipes.get_recipe("paddleocr-vl")
     assert paddle.defaults_for("lora")["learning_rate"] == 5e-4
     assert paddle.defaults_for("full")["learning_rate"] == 5e-6
-    # I default non si mescolano: MonkeyOCRv2 non prende i valori di Qwen.
+    # The defaults do not mix: MonkeyOCRv2 does not take Qwen's values.
     monkey = train_recipes.get_recipe("monkeyocrv2-parsing")
     assert monkey.defaults_for("lora")["learning_rate"] == 1e-5
     assert monkey.defaults_for("lora")["max_pixels"] == 1003520
 
 
 def test_monkey_uses_the_bundled_fork_flag():
-    """Il fork ufficiale chiama il flag `--train_type`; l'upstream `--tuner_type`."""
+    """The official fork calls the flag `--train_type`; upstream `--tuner_type`."""
     monkey = train_recipes.get_recipe("monkeyocrv2-parsing")
     qwen = train_recipes.get_recipe("qwen3-vl-8b")
     assert monkey.tuner_flag == "--train_type"
     assert qwen.tuner_flag == "--tuner_type"
-    # Geometria distinta: prima la stima VRAM usava sempre MonkeyOCRv2.
+    # Distinct geometry: before, the VRAM estimate always used MonkeyOCRv2.
     assert monkey.architecture["hidden_size"] != qwen.architecture["hidden_size"]
 
 
@@ -117,26 +117,26 @@ def test_generate_script_dispatches_by_recipe(tmp_path):
     script = trainer_script.generate_script(cfg("unlimited-ocr"), tmp_path, tmp_path / "t.jsonl", tmp_path / "v.jsonl")
     assert "--model_type unlimited_ocr" in script and "--template unlimited_ocr" in script
 
-    # PaddleOCR-VL: PaddleFormers, non più un toolchain esterno non eseguito.
+    # PaddleOCR-VL: PaddleFormers, no longer an external toolchain that is not run.
     script = trainer_script.generate_script(
         cfg("paddleocr-vl"), tmp_path, tmp_path / "t.jsonl", tmp_path / "v.jsonl"
     )
     assert "paddleformers-cli train" in script
     assert "paddleocr-vl_lora_16k_config.yaml" in script
 
-    # GLM-OCR: LLaMA-Factory, con il template ufficiale.
+    # GLM-OCR: LLaMA-Factory, with the official template.
     script = trainer_script.generate_script(
         cfg("glm-ocr"), tmp_path, tmp_path / "t.jsonl", tmp_path / "v.jsonl"
     )
     assert "llamafactory-cli train" in script
     assert "template: glm_ocr" in script
 
-    # Ricetta documentata ma non eseguibile (bundle ufficiale assente).
+    # Recipe documented but not executable (official bundle absent).
     with pytest.raises(NotImplementedError):
         trainer_script.generate_script(
             cfg("mineru2.5"), tmp_path, tmp_path / "t.jsonl", tmp_path / "v.jsonl"
         )
-    # Modello chiuso: nessuna ricetta.
+    # Closed model: no recipe.
     with pytest.raises(ValueError):
         trainer_script.generate_script(cfg("gemini-argon"), tmp_path, tmp_path / "t.jsonl", tmp_path / "v.jsonl")
 

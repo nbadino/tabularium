@@ -1,7 +1,7 @@
-"""Bridge al pipeline ufficiale PaddleOCRVL.
+"""Bridge to the official PaddleOCRVL pipeline.
 
-Il modulo viene importato solo nel worker del runtime Paddle: il backend
-principale non deve avere PaddlePaddle/PaddleX tra le dipendenze core.
+The module is imported only in the Paddle runtime's worker: the main backend must not have
+PaddlePaddle/PaddleX among its core dependencies.
 """
 from __future__ import annotations
 
@@ -182,18 +182,17 @@ def _require_runtime() -> None:
         return
     if _INSTALL_ATTEMPTED:
         raise RuntimeError(
-            "runtime PaddleOCR non utilizzabile dopo l'installazione: vedi il log di "
-            "installazione nella pagina Modelli"
+            "PaddleOCR runtime unusable after the installation: see the installation log on the "
+            "Models page"
         )
     _INSTALL_ATTEMPTED = True
     try:
         paddle_runtime.ensure_ready()
     except Exception as exc:  # noqa: BLE001 - the install error is the useful message
-        raise RuntimeError(f"runtime PaddleOCR non installabile su questa macchina: {exc}") from exc
+        raise RuntimeError(f"PaddleOCR runtime cannot be installed on this machine: {exc}") from exc
     if not paddle_runtime.ready(force=True):
         raise RuntimeError(
-            "runtime PaddleOCR installato ma non utilizzabile: vedi il log di installazione "
-            "nella pagina Modelli"
+            "PaddleOCR runtime installed but unusable: see the installation log on the Models page"
         )
 
 
@@ -229,11 +228,11 @@ def _detect_layout_oneshot(image: Image.Image, *, threshold: float, model_dir: s
             capture_output=True, text=True, timeout=int(config.VLLM_TIMEOUT) + 300,
         )
     if result.returncode:
-        raise _runner_failure(result, "PP-DocLayoutV3 non ha completato la pagina")
+        raise _runner_failure(result, "PP-DocLayoutV3 did not complete the page")
     try:
         boxes = json.loads(result.stdout.strip().splitlines()[-1])
     except (ValueError, IndexError) as exc:
-        raise RuntimeError(f"output PP-DocLayoutV3 non valido: {exc}") from exc
+        raise RuntimeError(f"invalid PP-DocLayoutV3 output: {exc}") from exc
     return _serialize_layout_boxes(boxes, width, height)
 
 
@@ -394,7 +393,7 @@ def _query_layout_worker_locked(
 
     if not payload or not payload.get("ok"):
         err = (payload or {}).get("error") or "unknown error"
-        raise RuntimeError(f"PP-DocLayoutV3 non ha completato la pagina: {err}")
+        raise RuntimeError(f"PP-DocLayoutV3 did not finish the page: {err}")
     return payload.get("boxes") or []
 
 
@@ -504,19 +503,18 @@ def _runner_failure(result: subprocess.CompletedProcess, what: str) -> RuntimeEr
     if result.returncode in _ILLEGAL_INSTRUCTION:
         return RuntimeError(
             paddle_runtime.cpu_unsupported_reason()
-            or f"{what}: la CPU non supporta le istruzioni richieste da PaddlePaddle (illegal instruction)"
+            or f"{what}: the CPU does not support the instructions PaddlePaddle requires (illegal instruction)"
         )
     reason = _last_meaningful_line(result.stderr or result.stdout)
-    return RuntimeError(f"{what}: {reason}" if reason else f"{what} (nessun dettaglio dal runtime)")
+    return RuntimeError(f"{what}: {reason}" if reason else f"{what} (no detail from the runtime)")
 
 
 def _last_meaningful_line(text: str) -> str:
-    """L'ultima riga che dice *cosa* è andato storto.
+    """The last line that says *what* went wrong.
 
-    PaddleX produce decine di righe fra warning, creazione dei modelli e
-    traceback: incollarlo tutto nell'errore faceva leggere all'utente un muro
-    di interni in cui la causa vera — spesso una sola riga — spariva. Si tiene
-    l'ultima eccezione nominata, o l'ultima riga non vuota.
+    PaddleX produces dozens of lines between warnings, model creation and traceback: pasting it
+    all in the error made the user read a wall of internals in which the real cause — often a
+    single line — disappeared. The last named exception is kept, or the last non-empty line.
     """
     prefixes = (
         "RuntimeError",
@@ -538,10 +536,10 @@ def _last_meaningful_line(text: str) -> str:
 
 
 def _endpoint_alive(url: str, timeout: float = 3.0) -> bool:
-    """Il server del modello risponde? Costa tre secondi, non tre minuti."""
+    """Does the model's server answer? It costs three seconds, not three minutes."""
     try:
         response = requests.get(url.rstrip("/") + "/models", timeout=timeout)
-    except Exception:  # noqa: BLE001 - qualunque errore di trasporto è «non risponde»
+    except Exception:  # noqa: BLE001 - any transport error is "does not answer"
         return False
     return response.status_code < 500
 
@@ -553,26 +551,25 @@ def _find_json(root: Path, hinted: str) -> Path:
             return path
     candidates = sorted(root.rglob("*.json"), key=lambda p: p.stat().st_mtime, reverse=True)
     if not candidates:
-        raise RuntimeError("PaddleOCRVL non ha prodotto il JSON ufficiale")
+        raise RuntimeError("PaddleOCRVL did not produce the official JSON")
     return candidates[0]
 
 
 def _items(value) -> list[dict]:
-    """Estrae i blocchi dalle varianti JSON delle release PaddleX."""
+    """Extract the blocks from the JSON variants of the PaddleX releases."""
     found: list[dict] = []
     if isinstance(value, dict):
         bbox = _axis_aligned_bbox(value.get("bbox") or value.get("block_bbox") or value.get("coordinate"))
         label = value.get("label") or value.get("block_label") or value.get("type")
         content = value.get("content") or value.get("block_content") or value.get("text") or ""
         if isinstance(bbox, (list, tuple)) and len(bbox) == 4 and label:
-            # PaddleX usa label semantiche minuscole; Tabularium conserva le
-            # label pubbliche del parsing (§2.7 di AGENTS.md), che sono quelle
-            # che il modello base conosce e che il dataset builder sa
-            # tradurre in prompt. Una label fuori tassonomia arriva fino al
-            # DB e il report d'export la segnala come «classe senza prompt»:
-            # per questo la mappa copre l'intera tassonomia di PP-DocLayout e
-            # non solo le voci che capitavano nel primo campione. La mappa vive
-            # in `model_labels.py` (fonte unica, condivisa con le classi note).
+            # PaddleX uses lower-case semantic labels; Tabularium keeps the public parsing
+            # labels (docs/spec/60-taxonomy.md), which are the ones the base model knows and the
+            # dataset builder can translate into prompts. A label outside the taxonomy reaches
+            # the DB and the export report flags it as a "class without a prompt": that is why
+            # the map covers the whole PP-DocLayout taxonomy and not only the entries that
+            # happened to be in the first sample. The map lives in `model_labels.py` (single
+            # source, shared with the known classes).
             labels = PADDLE_LABELS
             normalized = labels.get(str(label).lower(), str(label))
             found.append({"bbox": list(bbox), "label": normalized, "content": str(content)})
@@ -597,8 +594,8 @@ def parse_result(payload: dict, width: int, height: int) -> list[dict]:
     items = _items(canonical if isinstance(canonical, list) else root)
     if items:
         return items
-    # Alcune versioni salvano solo markdownText: resta comunque il risultato
-    # ufficiale del modello, senza inventare una griglia lato Tabularium.
+    # Some versions save only markdownText: it is still the model's official result, without
+    # inventing a grid on Tabularium's side.
     markdown = ""
     markdown_source = root if isinstance(root, dict) else {}
     for key in ("markdownText", "markdown", "text"):
@@ -654,8 +651,8 @@ def parse_page(
     # that does not answer would only delay the error.
     if not _endpoint_alive(endpoint):
         raise RuntimeError(
-            f"il server del modello non risponde su {endpoint}: avvialo dalla "
-            "pagina Modelli (o scegli un provider remoto) e riprova"
+            f"the model server does not answer on {endpoint}: start it from the Models page (or "
+            "choose a remote provider) and try again"
         )
     _require_runtime()
     # The pipeline itself starts only now: its initialisation (layout and the
@@ -680,10 +677,10 @@ def parse_page(
             timeout=int(config.VLLM_TIMEOUT) + 300,
         )
         if result.returncode:
-            raise _runner_failure(result, "PaddleOCRVL non ha completato la pagina")
+            raise _runner_failure(result, "PaddleOCRVL did not complete the page")
         try:
             hinted = json.loads(result.stdout.strip().splitlines()[-1]).get("path", "")
             payload = json.loads(_find_json(Path(tmp), hinted).read_text(encoding="utf-8"))
         except (OSError, ValueError, IndexError) as exc:
-            raise RuntimeError(f"output JSON PaddleOCRVL non valido: {exc}") from exc
+            raise RuntimeError(f"invalid PaddleOCRVL JSON output: {exc}") from exc
     return parse_result(payload, width, height)

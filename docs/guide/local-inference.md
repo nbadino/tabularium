@@ -81,6 +81,54 @@ pip install indra-ocr==1.1.2 fastapi uvicorn
 python scripts/cloud/indra_native_gateway.py --model-dir <snapshot of datalab-to/indra-ocr@v1.1.0> --host 0.0.0.0 --port 8889 --api-key SECRET
 ```
 
+**Indra · Lloyd's registers** (`indra-lloyds`) runs in the same gateway and the same
+environment (plus SciPy), but it is not the vendor's pipeline: a recognizer fine-tuned
+on whole table lines of the *Lloyd's Shipping Index*, with a module of its own that
+flattens the page, finds the lines, reads each one in one piece and assembles the
+table, as OTSL. A table-only package returns that table; a whole-page package also
+reads what is outside it with the stock Indra models (Indra OCR must be installed)
+and returns the title, the issue date, the page number, the letter range, the section
+titles and the adverts as blocks with those labels. The header of a single page is
+read on that page alone: on a worn page the date or the number can be wrong. Weights
+and module are one package folder (`rec.onnx`, `meta.json`, `lloyds_lines.py`, and any
+package the module imports) that is not on Hugging Face:
+install it on the server, then start it from Models as any local model.
+
+```bash
+tabularium models import /path/to/release-t7b --adapter indra-lloyds
+```
+
+**Results read on another machine.** A long run of the same reader on a rented GPU
+leaves one `<page id>.json` per page (what the gateway returns for the page). They
+enter the project as if the application had read the pages itself:
+
+```bash
+tabularium recognition import /path/to/results --project 4 --adapter indra-lloyds --dry-run
+tabularium recognition import /path/to/results --project 4 --adapter indra-lloyds
+```
+
+Only pages in status `new` are touched unless `--status` says otherwise; unverified
+drafts are replaced, what a person drew or verified stays; a straightened page is left
+alone (the boxes were read on the original scan) and a result whose boxes do not fit
+the page fails that page only. The work shows up as recognition runs with provider
+`import`. Run it while no model recognition is running, and do not restart the
+application until it ends. If it is interrupted, run the same command again: the pages
+already written are skipped (`--again` writes them once more).
+
+When the pages were read a second time by another recognizer, the cells where the two readings
+differ can be brought in as cells to check. The files are the same results plus a `doubts` list;
+each page with doubts gets a comparison between the first and the second reading, which the
+Studio colours in the table editor (right click offers the other reading). No page is written:
+
+```bash
+tabularium recognition import-second-reading /path/to/second --project 4 --adapter indra-lloyds --name "Second reading" --dry-run
+tabularium recognition import-second-reading /path/to/second --project 4 --adapter indra-lloyds --name "Second reading"
+```
+
+The gateway executes `lloyds_lines.py` from the installed folder: import only a
+package you built or trust. It is served on this machine only; its accuracy was
+measured on the Lloyd's collections it was tuned on and nowhere else.
+
 **How the MLX column was decided.** A checkpoint or a declared backend is not
 enough: confirmation requires serving and recognizing real pages.
 `paddleocr-vl` (35 blocks) and `qwen3-vl-8b` (137) passed earlier tests with

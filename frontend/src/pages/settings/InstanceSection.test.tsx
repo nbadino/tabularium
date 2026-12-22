@@ -48,7 +48,7 @@ beforeEach(() => vi.clearAllMocks())
 afterEach(cleanup)
 
 describe('InstanceSection — OIDC', () => {
-  it('salva il secret una volta sola e i domini come elenco', async () => {
+  it('saves the secret only once and the domains as a list', async () => {
     const user = userEvent.setup()
     renderSection()
     await screen.findByLabelText(/^Issuer/)
@@ -66,7 +66,7 @@ describe('InstanceSection — OIDC', () => {
     expect(payload).not.toHaveProperty('oidc_client_secret_set')
   })
 
-  it('non lascia salvare un OIDC attivo senza issuer', async () => {
+  it('does not let an active OIDC be saved without an issuer', async () => {
     const user = userEvent.setup()
     vi.mocked(apiGet).mockResolvedValueOnce({ ...baseSettings, oidc_issuer: '' })
     renderSection()

@@ -1,7 +1,7 @@
-"""Fixture globali: DB temporaneo isolato per ogni run di test.
+"""Global fixtures: a temporary DB isolated for every test run.
 
-Deve essere importato prima dei moduli app: imposta TABULARIUM_ROOT su una
-directory temporanea così config.py e db.py puntano a un DB pulito.
+It must be imported before the app's modules: it sets TABULARIUM_ROOT to a temporary directory
+so config.py and db.py point to a clean DB.
 """
 from __future__ import annotations
 
@@ -13,24 +13,23 @@ import tempfile
 from http.cookies import SimpleCookie
 from pathlib import Path
 
-# Temp root condivisa per tutta la sessione di test.
+# Temp root shared by the whole test session.
 _TMP_ROOT = Path(tempfile.mkdtemp(prefix="tabularium-tests-"))
 os.environ["TABULARIUM_ROOT"] = str(_TMP_ROOT)
-# I test della suite storica sono single-user: la modalità auth va disattivata
-# PRIMA dell'import dei moduli app (config.AUTH_MODE viene letto a import).
+# The tests of the historical suite are single-user: the auth mode must be disabled BEFORE
+# importing the app's modules (config.AUTH_MODE is read at import).
 os.environ["TABULARIUM_AUTH"] = "off"
 # No background hashing thread racing the fixtures (test_upload_dedup calls backfill).
 os.environ["TABULARIUM_CONTENT_HASH_BACKFILL"] = "0"
 
 
 if sys.version_info >= (3, 12):
-    # Starlette 1.6 + AnyIO 4 può bloccarsi nel portal usato da
-    # ``starlette.testclient.TestClient`` prima ancora della prima richiesta
-    # anche su Python 3.12/3.13. Usiamo lo stesso client ASGI diretto per
-    # mantenere la suite sincrona senza introdurre un workaround nel runtime.
-    # Manteniamo il contratto sincrono dei test, ma eseguiamo l'app in un loop
-    # asyncio dedicato tramite ASGITransport. Questa è una compatibilità della
-    # suite, non una patch del runtime di produzione.
+    # Starlette 1.6 + AnyIO 4 can hang in the portal used by ``starlette.testclient.TestClient``
+    # even before the first request, on Python 3.12/3.13 too. We use the direct ASGI client
+    # itself to keep the suite synchronous without introducing a workaround in the runtime. We
+    # keep the synchronous contract of the tests, but run the app in a dedicated asyncio loop
+    # through ASGITransport. This is a compatibility measure of the suite, not a patch of the
+    # production runtime.
     import anyio.to_thread
     import httpx2 as _httpx
     from fastapi import testclient as _fastapi_testclient

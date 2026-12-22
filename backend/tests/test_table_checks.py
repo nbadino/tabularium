@@ -1,4 +1,4 @@
-"""Controlli aritmetici: le somme della tabella indicano le celle da guardare."""
+"""Arithmetic checks: the table's sums point to the cells to look at."""
 from __future__ import annotations
 
 from fastapi.testclient import TestClient
@@ -37,7 +37,7 @@ def test_one_misread_digit_is_pinpointed():
     rows = [r[:] for r in COUNTRIES]
     rows[2][3] = "258,493"  # 4 letto come 9
     out = check_grid(_grid(rows))
-    assert out["failed"] == 2  # la riga di France e la colonna Total
+    assert out["failed"] == 2  # the France row and the Total column
     assert out["suspects"] == [[2, 3]]
 
 
@@ -48,8 +48,8 @@ def test_an_unreadable_number_is_the_suspect():
 
 
 def test_a_header_shifted_by_one_column_raises_no_alarm():
-    """Con l'intestazione scivolata la terna non torna su nessuna riga: è una
-    struttura sbagliata, non trenta errori da segnalare."""
+    """With the header shifted the triple adds up on no row: it is a wrong structure, not thirty
+    errors to report."""
     rows = [r[:] for r in COUNTRIES]
     rows[0] = ["Merchandise.", "Treasure.", "Total.", ""]
     out = check_grid(_grid(rows))
@@ -58,11 +58,11 @@ def test_a_header_shifted_by_one_column_raises_no_alarm():
 
 
 def test_a_long_failing_column_flags_its_total_not_every_row():
-    """Una colonna di dodici voci che non torna, senza una cifra sola che la
-    aggiusti: si segnala il totale, non dodici celle. La colonna accanto torna
-    e prova che la riga «Total» somma le voci sopra."""
+    """A column of twelve entries that does not add up, without a single digit that fixes it:
+    the total is reported, not twelve cells. The column next to it adds up and proves that
+    the "Total" row sums the entries above."""
     items = [[f"Item {i}", str(100 + i), str(200 + i)] for i in range(12)]
-    items[3][2] = "271"  # 203 → 271: due cifre, nessun colpevole unico
+    items[3][2] = "271"  # 203 → 271: two digits, no single culprit
     total = ["Total", str(sum(100 + i for i in range(12))), str(sum(200 + i for i in range(12)))]
     out = check_grid(_grid([["ARTICLES", "1910-11.", "1911-12."], *items, total]))
     assert (out["passed"], out["failed"]) == (1, 1)
@@ -70,10 +70,9 @@ def test_a_long_failing_column_flags_its_total_not_every_row():
 
 
 def test_a_confirmed_misprint_stops_counting_until_its_numbers_change():
-    """La stampa del 1913 sbaglia una somma (Jeddah: 62,031 stampato, 62,081
-    nei totali). Confermato il refuso sulla scansione, la trascrizione resta
-    quella stampata e la somma non conta più come errore; se poi qualcuno
-    tocca uno dei suoi numeri, torna da controllare."""
+    """The 1913 print gets a sum wrong (Jeddah: 62,031 printed, 62,081 in the totals). Once the
+    misprint is confirmed on the scan, the transcription stays as printed and the sum no longer
+    counts as an error; if someone then touches one of its numbers, it has to be checked again."""
     rows = [r[:] for r in COUNTRIES]
     rows[2][3] = "258,493"
     grid = _grid(rows)
@@ -91,10 +90,9 @@ def test_a_confirmed_misprint_stops_counting_until_its_numbers_change():
 
 
 def test_quantities_in_another_unit_are_converted_into_the_total():
-    """Calcutta p. 6: la farina è in libbre dentro un totale in hundredweight
-    (112 lbs = 1 cwt), e la virgoletta di «Other sorts» sotto la farina torna
-    ai Cwt. — lo dicono i totali. Senza conversione cinque somme giuste
-    risultavano sbagliate."""
+    """Calcutta p. 6: flour is in pounds inside a total in hundredweight (112 lbs = 1 cwt), and
+    the ditto mark of "Other sorts" under the flour goes back to Cwt. — the totals say so.
+    Without the conversion five correct sums came out wrong."""
     rows = [
         ["ARTICLES.", "", "5—QUANTITIES.", "", "", "", "", "5a—VALUE."],
         ["", "", "1908-09", "1909-10", "1910-11", "1911-12", "1912-13", "1908-09"],
@@ -107,7 +105,7 @@ def test_quantities_in_another_unit_are_converted_into_the_total():
     ]
     out = check_grid(_grid(rows))
     assert (out["passed"], out["failed"]) == (6, 0)
-    # il valore in sterline non si converte: lì la farina conta com'è
+    # the value in pounds sterling is not converted: there the flour counts as it is
     value = next(c for c in out["checks"] if c["total"] == [7, 7])
     assert value["cells"] == [[3, 7], [4, 7], [5, 7], [6, 7]]
 
@@ -125,8 +123,8 @@ def test_endpoint_checks_a_grid_without_saving_it():
 
 
 def test_page_list_counts_failing_sums_and_follows_the_fix(tmp_path):
-    """La lista delle pagine sa quali pagine hanno somme sbagliate; corretta la
-    cifra, il conto scende a zero (l'esito in cache segue il contenuto)."""
+    """The list of pages knows which pages have wrong sums; once the digit is corrected, the
+    count drops to zero (the cached outcome follows the content)."""
     from PIL import Image
 
     archive = tmp_path / "archive"
@@ -144,11 +142,11 @@ def test_page_list_counts_failing_sums_and_follows_the_fix(tmp_path):
 
         assert client.put(f"/api/blocks/{block}/table", json={**_grid(rows), "phantom_cols": []}).status_code == 200
         sums = client.get(f"/api/projects/{pid}/sum-failures").json()["pages"]
-        # tre somme lungo le righe (Merchandise + Treasure = Total) e tre
-        # lungo le colonne (le voci che sommano alla riga «Total»)
+        # three sums along the rows (Merchandise + Treasure = Total) and three along the columns
+        # (the entries that add up to the "Total" row)
         assert sums == {str(page): {"checks": 6, "failed": 2, "rows": 3, "cols": 3}}
 
-        # Refusi della stampa confermati: salvati con la griglia, escono dal conto.
+        # Confirmed misprints: saved with the grid, they leave the count.
         keys = [c["key"] for c in check_grid(_grid(rows))["checks"] if not c["ok"]]
         assert client.put(
             f"/api/blocks/{block}/table", json={**_grid(rows), "phantom_cols": [], "misprints": keys},

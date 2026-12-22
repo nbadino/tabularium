@@ -1,8 +1,8 @@
 import '@testing-library/jest-dom/vitest'
 
-// Handsontable osserva il layout del contenitore; jsdom non implementa le
-// API browser che usa per adattare il foglio. Sono stub globali, non locali a
-// un singolo test, perché Vitest può eseguire i file in parallelo.
+// Handsontable observes the container's layout; jsdom does not implement the browser APIs it uses
+// to adapt the sheet. They are global stubs, not local to a single test, because Vitest can run
+// the files in parallel.
 {
   class ResizeObserverStub {
     constructor(private readonly callback: ResizeObserverCallback) {}
@@ -27,8 +27,8 @@ import '@testing-library/jest-dom/vitest'
   window.IntersectionObserver = IntersectionObserverStub as unknown as typeof IntersectionObserver
 }
 
-// jsdom non implementa il pointer capture, che `TableGridOverlay` usa per
-// continuare a ricevere i movimenti mentre si trascina un confine.
+// jsdom does not implement pointer capture, which `TableGridOverlay` uses to keep receiving the
+// movements while a boundary is being dragged.
 {
   const proto = window.Element.prototype as unknown as Record<string, unknown>
   proto.setPointerCapture ??= () => {}
@@ -36,12 +36,11 @@ import '@testing-library/jest-dom/vitest'
   proto.hasPointerCapture ??= () => false
 }
 
-// Node 24+ espone un `localStorage` proprio, inerte senza `--localstorage-file`.
-// Essendo un global del runtime, oscura quello di jsdom: l'accesso restituisce
-// undefined e ogni test che tocchi le preferenze fallisce, ma solo su quelle
-// versioni di Node. Qui si ripristina l'implementazione di jsdom quando il
-// global risulta assente o inservibile, così la suite non dipende dalla
-// versione di Node installata.
+// Node 24+ exposes a `localStorage` of its own, inert without `--localstorage-file`. Being a
+// global of the runtime, it shadows jsdom's: access returns undefined and every test that touches
+// the preferences fails, but only on those versions of Node. Here jsdom's implementation is
+// restored when the global is absent or unusable, so the suite does not depend on the installed
+// Node version.
 {
   const usable = (store: unknown): boolean => {
     try {

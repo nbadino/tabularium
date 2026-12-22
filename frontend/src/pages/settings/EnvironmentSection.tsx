@@ -1,8 +1,8 @@
 /**
- * Ambiente: le versioni e i percorsi che servono quando qualcosa non torna.
+ * Environment: the versions and paths needed when something is off.
  *
- * Non c'è niente da cambiare qui — è la targhetta della macchina, e si legge
- * come tale: etichetta a sinistra, valore in voce macchina a destra.
+ * There is nothing to change here — it is the machine's nameplate, and it reads as such: label on
+ * the left, value in the machine voice on the right.
  */
 import { useEffect, useState } from 'react'
 import { apiGet } from '../../lib/api'

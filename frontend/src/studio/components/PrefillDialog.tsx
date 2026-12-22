@@ -1,9 +1,9 @@
 /**
- * Dialog di conferma del prefill.
+ * Confirmation dialog of the prefill.
  *
- * Il prefill è l'unico gesto dello studio che può cancellare lavoro esistente:
- * qui l'utente vede cosa c'è sulla pagina, sceglie cosa sostituire e conferma.
- * Nessuna modalità distruttiva parte da un semplice clic sul pulsante Prefill.
+ * The prefill is the studio's only gesture that can delete existing work: here the user sees what
+ * is on the page, chooses what to replace and confirms. No destructive mode starts from a simple
+ * click on the Prefill button.
  */
 import { useState, type ReactNode } from 'react'
 import { Badge, Modal } from '../../app/ui'

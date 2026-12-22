@@ -1,4 +1,4 @@
-"""Test senza dipendenze del bridge verso gli output JSON PaddleOCR-VL."""
+"""Dependency-free tests of the bridge to the PaddleOCR-VL JSON outputs."""
 from __future__ import annotations
 
 from app.services.paddle_official import parse_result
@@ -70,13 +70,12 @@ def test_parse_result_does_not_invent_blocks_for_empty_output():
 
 
 def test_paddle_labels_land_in_the_tabularium_taxonomy():
-    """Le label di PP-DocLayout entrano nel DB come label di Tabularium.
+    """The PP-DocLayout labels enter the DB as Tabularium labels.
 
-    Un `doc_title` grezzo non è una label del progetto: il dataset builder lo
-    segnala come «classe senza prompt» e la UI mostra un valore che non esiste
-    nella palette. La mappa copre la tassonomia pubblica (§2.7 di AGENTS.md);
-    una label che resta fuori passa comunque, visibile, invece di essere
-    mascherata da un "Text" che direbbe una cosa falsa.
+    A raw `doc_title` is not a label of the project: the dataset builder flags it as "class
+    without a prompt" and the UI shows a value that does not exist in the palette. The map
+    covers the public taxonomy (docs/spec/60-taxonomy.md); a label left out passes anyway,
+    visible, instead of being masked by a "Text" that would say something false.
     """
     from app.services.paddle_official import parse_result
 
@@ -109,7 +108,7 @@ def test_paddle_labels_land_in_the_tabularium_taxonomy():
     out = {item["content"]: item["label"] for item in parse_result(payload, 100, 100)}
 
     for raw, wanted in expected.items():
-        assert out[raw] == wanted, f"{raw} -> {out[raw]}, atteso {wanted}"
+        assert out[raw] == wanted, f"{raw} -> {out[raw]}, expected {wanted}"
     assert out["label_ignota"] == "label_ignota"
 
 

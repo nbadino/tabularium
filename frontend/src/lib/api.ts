@@ -7,11 +7,10 @@ function joinPath(path: string): string {
 }
 
 /**
- * Errore di rete o di risposta, con i pezzi che servono a spiegarlo
- * all'utente: `describeError` in `lib/errors.ts` li traduce in
- * {titolo, messaggio, suggerimento}. Non mostrare mai un ApiError grezzo.
+ * Network or response error, with the pieces needed to explain it to the user: `describeError` in
+ * `lib/errors.ts` translates them into {title, message, hint}. Never show a raw ApiError.
  */
-/** Estrae il `detail` di FastAPI dal corpo: senza, la UI mostra solo "→ 400". */
+/** Extract FastAPI's `detail` from the body: without it, the UI shows only "→ 400". */
 function describeBody(body: string): string {
   const raw = (body || '').trim()
   if (!raw) return ''
@@ -25,7 +24,7 @@ function describeBody(body: string): string {
       if (msgs.length) return msgs.join('; ')
     }
   } catch {
-    /* corpo non JSON: si mostra il testo grezzo */
+    /* non-JSON body: the raw text is shown */
   }
   return raw.length > 300 ? `${raw.slice(0, 300)}…` : raw
 }
@@ -33,7 +32,7 @@ function describeBody(body: string): string {
 export class ApiError extends Error {
   readonly method: string
   readonly path: string
-  /** null quando la richiesta non è mai arrivata al server. */
+  /** null when the request never reached the server. */
   readonly status: number | null
   readonly body: string
 
@@ -160,12 +159,12 @@ async function api<T>(method: string, path: string, body?: unknown): Promise<T> 
       body: body === undefined ? undefined : JSON.stringify(body),
     })
   } catch (e) {
-    // fetch fallisce solo se il server non ha risposto affatto.
+    // fetch fails only when the server did not answer at all.
     throw new ApiError(method, path, null, e instanceof Error ? e.message : String(e))
   }
   if (!res.ok) {
     if (res.status === 401 && typeof window !== 'undefined') {
-      // Sessione assente o scaduta: il gate di autenticazione riporta al login.
+      // Session missing or expired: the authentication gate leads back to the login.
       window.dispatchEvent(new Event('tabularium:unauthorized'))
     }
     throw new ApiError(method, path, res.status, await res.text())

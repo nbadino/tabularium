@@ -1,7 +1,7 @@
-"""Client inferenza via vLLM (endpoint OpenAI-compatibile).
+"""Inference client through vLLM (OpenAI-compatible endpoint).
 
-Usato da valutazione (M6) e playground: layout completo, riconoscimento testo,
-riconoscimento tabelle (OTSL). I bbox emessi dal modello sono in scala 0-1000.
+Used by evaluation (M6) and playground: full layout, text recognition, table recognition (OTSL).
+The bboxes the model emits are on the 0-1000 scale.
 """
 from __future__ import annotations
 
@@ -38,11 +38,10 @@ from ..domain.inference import (
 from ..domain import otsl, table_headers
 from .model_adapters import ModelAdapter, MonkeyOCRv2ParsingAdapter, get_adapter
 
-# Fallback usati solo se l'adapter attivo non implementa ancora il task
-# (`prompt_for` alza `NotImplementedError` o torna `None`): tengono il
-# comportamento storico per MonkeyOCRv2 anche quando `VllmClient` viene
-# costruito senza un adapter esplicito (retrocompatibilità dei chiamanti
-# esistenti, es. test che istanziano `VllmClient(url=..., api_key=...)`).
+# Fallbacks used only when the active adapter does not implement the task yet (`prompt_for`
+# raises `NotImplementedError` or returns `None`): they keep MonkeyOCRv2's historical behaviour
+# even when `VllmClient` is built without an explicit adapter (backward compatibility of
+# existing callers, e.g. tests that instantiate `VllmClient(url=..., api_key=...)`).
 LAYOUT_PROMPT = (
     "Please output the categories and coordinates of the document elements in reading order."
 )
@@ -53,9 +52,8 @@ END2END_PROMPT = (
     "coordinates, and the content of each element."
 )
 
-# Valori ammessi da `compute_profiles.provider` (CHECK in `db.py`): un provider
-# esterno fuori elenco — il gateway OpenCode dei modelli chiusi — si registra
-# come "custom".
+# Values allowed by `compute_profiles.provider` (CHECK in `db.py`): an external provider outside
+# the list — the OpenCode gateway of closed models — is recorded as "custom".
 _PROFILE_PROVIDERS = frozenset({"local", "ssh", "vast", "runpod", "modal", "custom", "llamaindex"})
 
 from ..domain.inference import LLAMAINDEX_BASE_URL, LLAMAINDEX_EU_BASE_URL  # noqa: F401  (re-export)
@@ -68,7 +66,7 @@ _LLAMAINDEX_REGION: dict[str, str] = {}
 
 
 class OutputTruncated(RuntimeError):
-    """La generazione ha esaurito i token prima di chiudere l'output."""
+    """The generation ran out of tokens before closing the output."""
 
 
 def _page_data_uri(image: Image.Image, max_pixels: int | None) -> str:
@@ -122,93 +120,88 @@ GEMINI_MIN_TIMEOUT_S = 900
 
 
 def _prompt_for(adapter: ModelAdapter, task: str, label: str | None, fallback: str) -> str:
-    """`adapter.prompt_for` con ripiego sulla costante storica SOLO quando è
-    lo stesso adapter a scegliere di non prompare per quel task+label (torna
-    `None`: v. `MonkeyOCRv2ParsingAdapter.prompt_for` per `label` "Column"/
-    "Picture" — un default deliberato, non un buco).
+    """`adapter.prompt_for`, falling back to the historical constant ONLY when the adapter
+    itself chooses not to prompt for that task+label (returns `None`: see
+    `MonkeyOCRv2ParsingAdapter.prompt_for` for `label` "Column"/"Picture" — a deliberate
+    default, not a gap).
 
-    `NotImplementedError` (adapter che quel task non lo sa fare affatto, es.
-    `PaddleOcrVlAdapter` per "layout") **non** ricade più sul prompt di
-    MonkeyOCRv2: prima lo faceva, e mandava il prompt sbagliato a un modello
-    che non lo capisce — degradazione silenziosa, non un errore. `layout()`/
-    `recognize()`/`table_grid()` non la intercettano: risale a
-    `model_prelabel_pages` (prefill.py) e ai due endpoint in blocks.py/
-    evaluate.py, che già catturano `RuntimeError` (`NotImplementedError` ne è
-    sottoclasse) attorno a queste chiamate e lo mostrano come errore di
-    pagina/richiesta, non un crash.
+    `NotImplementedError` (an adapter that cannot do the task at all, e.g.
+    `PaddleOcrVlAdapter` for "layout") does **not** fall back to MonkeyOCRv2's prompt any
+    more: before it did, and sent the wrong prompt to a model that does not understand it —
+    silent degradation, not an error. `layout()`/`recognize()`/`table_grid()` do not
+    intercept it: it climbs to `model_prelabel_pages` (prefill.py) and to the two endpoints
+    in blocks.py/evaluate.py, which already catch `RuntimeError` (`NotImplementedError` is a
+    subclass) around these calls and show it as a page/request error, not a crash.
     """
     return adapter.prompt_for(task, label) or fallback
 
 
 def _with_table_hint(adapter: ModelAdapter, prompt: str, hint: str | None) -> str:
-    """Accoda il hint di schema tabella al prompt, solo dove l'adapter lo accetta.
+    """Append the table schema hint to the prompt, only where the adapter accepts it.
 
-    Il hint è testo libero scritto dal progetto (es. «Year e Tons sono unite su
-    una riga sopra»). Si aggiunge **dopo** il prompt ufficiale, separato da una
-    riga vuota, così il modello vede prima l'istruzione canonica del checkpoint.
-    Gli adapter con un token di protocollo o una pipeline nativa dichiarano
-    `accepts_prompt_hint=False` e restano invariati: lì il testo sarebbe fuori
-    distribuzione o romperebbe la modalità (v. `ModelCapabilities`).
+    The hint is free text written by the project (e.g. "Year and Tons are merged on a row
+    above"). It is added **after** the official prompt, separated by an empty line, so the model
+    first sees the checkpoint's canonical instruction. Adapters with a protocol token or a
+    native pipeline declare `accepts_prompt_hint=False` and stay unchanged: there the text would
+    be out of distribution or would break the mode (see `ModelCapabilities`).
     """
     text = (hint or "").strip()
     if not text or not getattr(adapter.capabilities, "accepts_prompt_hint", False):
         return prompt
     return f"{prompt}\n\n{text}"
 
-# Semantica identica a `load_image` di `parsing/core_runner.py` (repo ufficiale):
-#   - `min_pixels` INGRANDISCE le immagini piccole, non le riduce. Il pipeline
-#     ufficiale passa 1003520 alla chiamata di layout, come *minimo*.
-#   - il tetto superiore è la env `MOCR2_MAX_PIXELS`, che `parse.py` imposta
-#     sempre dal suo `--max-pixels` (default 1003520) e che vale per TUTTE le
-#     chiamate. Qui è `config.VLLM_MAX_PIXELS` / `TABULARIUM_VLLM_MAX_PIXELS`,
-#     con lo stesso default; il campo "max pixels" in Impostazioni lo sovrascrive.
-# Con entrambi a 1003520 la pagina arriva al layout esattamente a 1 MP, che è il
-# punto di lavoro del checkpoint ufficiale.
-# Attenzione a non confondere questo con `max_pixels 1003520` degli iperparametri
-# di *training* (AGENTS.md §2.6): sono due cose diverse anche se il valore coincide.
+# Semantics identical to `load_image` of `parsing/core_runner.py` (official repo):
+#   - `min_pixels` ENLARGES small images, it does not shrink them. The official pipeline passes
+#     1003520 to the layout call, as a *minimum*.
+#   - the upper cap is the env var `MOCR2_MAX_PIXELS`, which `parse.py` always sets from its
+#     `--max-pixels` (default 1003520) and which holds for ALL the calls. Here it is
+#     `config.VLLM_MAX_PIXELS` / `TABULARIUM_VLLM_MAX_PIXELS`, with the same default; the "max
+#     pixels" field in Settings overrides it.
+# With both at 1003520 the page reaches the layout at exactly 1 MP, which is the official
+# checkpoint's working point.
+# Do not confuse this with `max_pixels 1003520` of the *training* hyperparameters
+# (docs/spec/10-official-conventions.md): they are two different things even if the value is the
+# same.
 LAYOUT_MIN_PIXELS = reference.PARSE_MAX_PIXELS
 
-# Rete di sicurezza per il solo layout, usata quando il tetto globale è
-# disattivato esplicitamente (`TABULARIUM_VLLM_MAX_PIXELS=0`): una scansione
-# d'archivio Historic Shipping Index è 11.3 MP e a quella taglia il layout
-# collassa. Misurato su pagina `A` del campione, a parità di tutto il resto:
+# Safety net for the layout only, used when the global cap is explicitly disabled
+# (`TABULARIUM_VLLM_MAX_PIXELS=0`): an archival Historic Shipping Index scan is 11.3 MP and at
+# that size the layout collapses. Measured on page `A` of the sample, everything else being
+# equal:
 #
-#     11.3 MP → 2 blocchi sovrapposti e inutili
-#      6.0 MP → 16 blocchi, frammentato
-#      4.0 MP → 137 blocchi, esploso a livello di cella
-#      2.0 MP → 5 blocchi: Title, numero, data, corpo
-#      1.0 MP → 4 blocchi, corretto ma meno granulare   ← default ufficiale
+#     11.3 MP → 2 overlapping, useless blocks
+#      6.0 MP → 16 blocks, fragmented
+#      4.0 MP → 137 blocks, exploded to cell level
+#      2.0 MP → 5 blocks: Title, number, date, body
+#      1.0 MP → 4 blocks, correct but less granular   ← official default
 #
-# Il default resta quello del repo (1 MP, v. `config.VLLM_MAX_PIXELS`): la
-# granularità in più a 2 MP era una nostra deviazione misurata, non il
-# protocollo del checkpoint. Chi la rivuole imposta 2000000 come max pixels.
+# The default stays the repo's (1 MP, see `config.VLLM_MAX_PIXELS`): the extra granularity at 2
+# MP was a measured deviation of ours, not the checkpoint's protocol. Whoever wants it back sets
+# 2000000 as max pixels.
 LAYOUT_MAX_PIXELS = 2_000_000
 
-# Righe per banda nel riconoscimento tabella. Misurato su LSI_17186_015, tabella
-# di 78 righe geometriche: con bande da 15 righe il modello ne restituisce 76 su
-# 8 colonne stabili, con bande da 25 ne restituisce 59. Bande più corte costano
-# più chiamate ma non perdono righe.
+# Rows per band in table recognition. Measured on LSI_17186_015, a table of 78 geometric rows:
+# with bands of 15 rows the model returns 76 of them on 8 stable columns, with bands of 25 it
+# returns 59. Shorter bands cost more calls but do not lose rows.
 DEFAULT_ROWS_PER_BAND = 15
 
-# Budget di uscita per il riconoscimento di una tabella, uguale per il crop
-# intero (`recognize`) e per le bande (`table_grid`).
+# Output budget for recognising a table, the same for the whole crop (`recognize`) and for the
+# bands (`table_grid`).
 TABLE_MAX_TOKENS = 8192
 
-# Il checkpoint supporta 40.960 token, ma su una RTX 4060 la cache KV disponibile
-# consente in pratica un limite operativo di 24.576 (configurato in
-# `scripts/serve_model.sh`). Il precedente 32.768 poteva comunque superare il
-# contesto effettivo immagine + prompt + output e lasciare richieste orfane.
-# 20.480 è un tetto di output, non il contesto totale: il parser rifiuta sempre
-# una lista troncata. Sulla pagina indice più lunga osservata 16.384 non bastano.
+# The checkpoint supports 40,960 tokens, but on an RTX 4060 the available KV cache allows in
+# practice an operating limit of 24,576 (configured in `scripts/serve_model.sh`). The previous
+# 32,768 could still exceed the effective image + prompt + output context and leave orphan
+# requests. 20,480 is an output cap, not the total context: the parser always refuses a
+# truncated list. On the longest index page observed 16,384 are not enough.
 END2END_MAX_TOKENS = 20_480
 
 
 def _should_retry_repeat_output(raw: str) -> bool:
-    """Rileva il loop di token tipico dei JSON di layout.
+    """Detect the token loop typical of layout JSON.
 
-    Il caso più frequente è un coordinato che diventa ``998, 998, ...``;
-    teniamo anche un controllo generico su n-grammi brevi per non legare la
-    protezione a quel solo valore di bordo.
+    The most frequent case is a coordinate that becomes ``998, 998, ...``; we also keep a
+    generic check on short n-grams so the protection is not tied to that single edge value.
     """
     text = raw or ""
     if re.search(r"(?:\b998\b\s*,\s*){4,}\b998\b", text):
@@ -227,8 +220,8 @@ def _should_retry_repeat_output(raw: str) -> bool:
 
 
 
-# Sentinella per `_chat(max_pixels=…)`: "non passato" → usa il tetto del
-# client. Non serve `None`, che significa genuinamente "nessun cap".
+# Sentinel for `_chat(max_pixels=…)`: "not passed" → use the client's cap. `None` cannot serve,
+# because it genuinely means "no cap".
 _CLIENT_MAX_PIXELS = object()
 
 
@@ -238,11 +231,10 @@ def _fit_pixels(
     min_pixels: int | None = None,
     max_pixels: int | None = None,
 ) -> Image.Image:
-    """Porta l'immagine nell'intervallo di pixel richiesto, a proporzioni costanti.
+    """Bring the image into the requested pixel range, at constant proportions.
 
-    Port fedele della parte di ridimensionamento di `load_image` ufficiale. Le
-    proporzioni restano invariate, quindi i bbox 0–1000 che il modello emette
-    continuano a valere sull'immagine originale.
+    Faithful port of the resizing part of the official `load_image`. The proportions stay
+    unchanged, so the 0–1000 bboxes the model emits still hold on the original image.
     """
     pixels = image.width * image.height
     if min_pixels and pixels < min_pixels:
@@ -257,8 +249,8 @@ def _fit_pixels(
 
 
 
-# Sentinella per distinguere "tetto non specificato dal chiamante" (usa il
-# default di config) da "tetto rimosso di proposito" (None).
+# Sentinel to tell "cap not specified by the caller" (use the config default) from "cap removed
+# on purpose" (None).
 _MAX_PIXELS_DEFAULT = object()
 
 _ACTIVE_XIAOMI_PAGES_LOCK = threading.Lock()
@@ -456,20 +448,20 @@ class VllmClient:
         self.extra_headers = extra_headers if extra_headers is not None else config.VLLM_EXTRA_HEADERS
         self.timeout = timeout
         self.max_retries = max_retries
-        # Provider dichiarato dalla configurazione persistita: fa da verità
-        # anche quando l'URL mente (un tunnel SSH Vast ascolta su localhost,
-        # ma la GPU è remota). None = si ripiega sulla sola forma dell'URL.
+        # Provider declared by the persisted configuration: it is the truth even when the URL
+        # lies (a Vast SSH tunnel listens on localhost, but the GPU is remote). None = fall back
+        # to the shape of the URL alone.
         self.provider = (provider or "").strip() or None
         self.native_url = (native_url or "").rstrip("/") or None
-        # Default MonkeyOCRv2: i chiamanti esistenti (test compresi) costruiscono
-        # `VllmClient` senza adapter e si aspettano il comportamento storico.
+        # Default MonkeyOCRv2: existing callers (tests included) build `VllmClient` without an
+        # adapter and expect the historical behaviour.
         self.adapter: ModelAdapter = adapter or MonkeyOCRv2ParsingAdapter()
         # A model id the gateway's catalog has since renamed (saved before the audit).
         from .opencode_gateway import LEGACY_MODELS
 
         self.model = LEGACY_MODELS.get(self.model, self.model)
-        # Equivalente di `MOCR2_MAX_PIXELS`: vale per ogni chiamata al modello.
-        # 0 o negativo = nessun tetto, come non impostare la env ufficiale.
+        # Equivalent of `MOCR2_MAX_PIXELS`: it holds for every call to the model. 0 or negative
+        # = no cap, like not setting the official env var.
         cap = max_pixels
         explicit_global_cap = False
         if max_pixels is _MAX_PIXELS_DEFAULT:
@@ -503,9 +495,9 @@ class VllmClient:
         self.last_trace: dict = {}
         self.last_text = ""
         self._next_page_prefetch: Callable[[], None] | None = None
-        # Session id stabile per il gateway OpenCode: il suo routing e il
-        # prompt caching lo usano per raggruppare le richieste della stessa
-        # conversazione (header `x-opencode-session`, obbligatorio lì).
+        # Stable session id for the OpenCode gateway: its routing and prompt caching use it to
+        # group the requests of the same conversation (header `x-opencode-session`, mandatory
+        # there).
         self._session_id = uuid.uuid4().hex
 
     def _headers(self) -> dict[str, str]:
@@ -554,13 +546,13 @@ class VllmClient:
     def _llamaindex_configuration(self) -> tuple[dict, int]:
         """Fetch this model's workflow and hand it to the protocol mapping."""
         if self.adapter.adapter_id != "llamaindex-ocria-1":
-            raise RuntimeError("il client LlamaIndex richiede l'adapter OCRia-1")
+            raise RuntimeError("the LlamaIndex client requires the OCRia-1 adapter")
         try:
             from . import model_settings
 
             workflow = model_settings.get_settings(self.adapter.adapter_id)["effective"]["workflow"]
         except (ImportError, KeyError, TypeError, ValueError) as exc:
-            raise RuntimeError("impostazioni OCRia-1 non disponibili") from exc
+            raise RuntimeError("OCRia-1 settings not available") from exc
         return protocol.llamaindex_configuration(workflow)
 
 
@@ -578,9 +570,9 @@ class VllmClient:
         a LlamaParse job is polled, not streamed, so there is no output to relay.
         """
         if self.adapter.adapter_id != "llamaindex-ocria-1":
-            raise RuntimeError("il parser nativo LlamaIndex richiede l'adapter OCRia-1")
+            raise RuntimeError("the native LlamaIndex parser requires the OCRia-1 adapter")
         if not self.api_key:
-            raise RuntimeError("API key LlamaIndex mancante: inseriscila in Modelli → OCRia-1")
+            raise RuntimeError("LlamaIndex API key missing: enter it in Models → OCRia-1")
         base = self._llamaindex_base()
         configuration, total_timeout = self._llamaindex_configuration()
         headers = self._llamaindex_headers()
@@ -600,27 +592,27 @@ class VllmClient:
         try:
             upload = send_upload(base)
         except requests.RequestException as exc:
-            raise RuntimeError(f"LlamaCloud non raggiungibile durante l'upload: {exc}") from exc
+            raise RuntimeError(f"LlamaCloud not reachable during the upload: {exc}") from exc
         base, upload = self._llamaindex_other_region(base, upload, send_upload)
         if upload.status_code in (401, 403):
             raise RuntimeError(
-                "API key LlamaIndex rifiutata durante l'upload (HTTP 401/403): controlla che la "
-                f"chiave sia della regione dell'endpoint {base} "
-                f"(US {LLAMAINDEX_BASE_URL}, EU {LLAMAINDEX_EU_BASE_URL})"
+                "LlamaIndex API key refused during the upload (HTTP 401/403): check that the key "
+                f"belongs to the region of the endpoint {base} (US {LLAMAINDEX_BASE_URL}, EU "
+                f"{LLAMAINDEX_EU_BASE_URL})"
             )
         if upload.status_code >= 400:
-            raise RuntimeError(f"upload LlamaCloud fallito (HTTP {upload.status_code}): {upload.text[:300]}")
+            raise RuntimeError(f"LlamaCloud upload failed (HTTP {upload.status_code}): {upload.text[:300]}")
         try:
             uploaded = upload.json()
         except ValueError as exc:
-            raise RuntimeError("LlamaCloud ha restituito un upload non JSON") from exc
+            raise RuntimeError("LlamaCloud returned a non-JSON upload") from exc
         file_node = uploaded.get("file") if isinstance(uploaded, dict) else None
         file_id = (
             uploaded.get("id") or uploaded.get("file_id")
             if isinstance(uploaded, dict) else None
         ) or (file_node.get("id") if isinstance(file_node, dict) else None)
         if not file_id:
-            raise RuntimeError("LlamaCloud non ha restituito l'id del file caricato")
+            raise RuntimeError("LlamaCloud did not return the id of the uploaded file")
 
         try:
             start = requests.post(
@@ -630,22 +622,22 @@ class VllmClient:
                 timeout=(10, max(30, min(self.timeout, 300))),
             )
         except requests.RequestException as exc:
-            raise RuntimeError(f"LlamaCloud non raggiungibile durante l'avvio del job: {exc}") from exc
+            raise RuntimeError(f"LlamaCloud not reachable while starting the job: {exc}") from exc
         if start.status_code in (401, 403):
-            raise RuntimeError("API key LlamaIndex rifiutata all'avvio del job (HTTP 401/403)")
+            raise RuntimeError("LlamaIndex API key refused when starting the job (HTTP 401/403)")
         if start.status_code >= 400:
-            raise RuntimeError(f"avvio parse LlamaCloud fallito (HTTP {start.status_code}): {start.text[:500]}")
+            raise RuntimeError(f"starting the LlamaCloud parse failed (HTTP {start.status_code}): {start.text[:500]}")
         try:
             started_job = start.json()
         except ValueError as exc:
-            raise RuntimeError("LlamaCloud ha restituito un avvio job non JSON") from exc
+            raise RuntimeError("LlamaCloud returned a non-JSON job start") from exc
         job_node = started_job.get("job") if isinstance(started_job, dict) else None
         job_id = (
             started_job.get("id") or started_job.get("job_id")
             if isinstance(started_job, dict) else None
         ) or (job_node.get("id") if isinstance(job_node, dict) else None)
         if not job_id:
-            raise RuntimeError("LlamaCloud non ha restituito l'id del job di parsing")
+            raise RuntimeError("LlamaCloud did not return the id of the parsing job")
 
         deadline = time.monotonic() + total_timeout
         delay = 1.5
@@ -654,7 +646,7 @@ class VllmClient:
                 raise RuntimeError("parsing LlamaIndex annullato")
             remaining = deadline - time.monotonic()
             if remaining <= 0:
-                raise RuntimeError(f"job LlamaIndex {job_id} oltre il limite di {total_timeout}s")
+                raise RuntimeError(f"LlamaIndex job {job_id} over the limit of {total_timeout}s")
             try:
                 response = requests.get(
                     f"{base}/api/v2/parse/{job_id}",
@@ -663,15 +655,15 @@ class VllmClient:
                     timeout=(10, max(15, min(self.timeout, 120))),
                 )
             except requests.RequestException as exc:
-                raise RuntimeError(f"polling LlamaCloud interrotto: {exc}") from exc
+                raise RuntimeError(f"LlamaCloud polling interrupted: {exc}") from exc
             if response.status_code in (401, 403):
-                raise RuntimeError("API key LlamaIndex rifiutata durante il polling (HTTP 401/403)")
+                raise RuntimeError("LlamaIndex API key refused during polling (HTTP 401/403)")
             if response.status_code >= 400:
-                raise RuntimeError(f"polling LlamaCloud fallito (HTTP {response.status_code}): {response.text[:300]}")
+                raise RuntimeError(f"LlamaCloud polling failed (HTTP {response.status_code}): {response.text[:300]}")
             try:
                 payload = response.json()
             except ValueError as exc:
-                raise RuntimeError("LlamaCloud ha restituito un polling non JSON") from exc
+                raise RuntimeError("LlamaCloud returned a non-JSON polling response") from exc
             current = payload.get("job") if isinstance(payload, dict) and isinstance(payload.get("job"), dict) else payload
             status = str(current.get("status") or current.get("state") or "").lower()
             if status in {"completed", "success", "succeeded", "done"}:
@@ -699,7 +691,7 @@ class VllmClient:
                     or current.get("failure_reason")
                     or status
                 )
-                raise RuntimeError(f"job LlamaIndex {job_id} terminato con stato {status}: {reason}")
+                raise RuntimeError(f"LlamaIndex job {job_id} ended with state {status}: {reason}")
             time.sleep(min(delay, max(0.2, deadline - time.monotonic())))
             delay = min(5.0, delay * 1.35)
 
@@ -712,11 +704,11 @@ class VllmClient:
     ) -> list[dict]:
         """Run the official TeleOCR page pipeline on its cloud-side gateway."""
         if self.adapter.adapter_id != "teleocr":
-            raise RuntimeError("il runner nativo TeleOCR richiede l'adapter TeleOCR")
+            raise RuntimeError("the native TeleOCR runner requires the TeleOCR adapter")
         if not self.native_url:
             raise RuntimeError(
-                "runner TeleOCR ufficiale non raggiungibile: collega il tunnel Vast "
-                "dell'istanza preparata con la ricetta TeleOCR"
+                "official TeleOCR runner not reachable: connect the Vast tunnel of the instance "
+                "prepared with the TeleOCR recipe"
             )
         # TeleOCR is the only pipeline that also takes the layout mode as a header:
         # Detection or Segmentation, a choice the user makes in Settings.
@@ -790,9 +782,9 @@ class VllmClient:
             response.raise_for_status()
             return response.json()
         except requests.RequestException as exc:
-            raise RuntimeError(f"pipeline ufficiale {vendor} non disponibile: {exc}") from exc
+            raise RuntimeError(f"official {vendor} pipeline not available: {exc}") from exc
         except ValueError as exc:
-            raise RuntimeError(f"risposta non JSON dal pipeline ufficiale {vendor}") from exc
+            raise RuntimeError(f"non-JSON response from the official {vendor} pipeline") from exc
 
 
 
@@ -810,7 +802,7 @@ class VllmClient:
     ) -> list[dict]:
         """Run QwenVL's documented full-page ``qwenvl html`` parser."""
         if self.adapter.adapter_id != "qwen3-vl-8b":
-            raise RuntimeError("il parser documenti QwenVL richiede l'adapter Qwen3-VL")
+            raise RuntimeError("the QwenVL document parser requires the Qwen3-VL adapter")
         raw = self._chat(
             image,
             "qwenvl html",
@@ -823,8 +815,8 @@ class VllmClient:
         items = self.adapter.parse_native_result(raw)
         if not items:
             raise RuntimeError(
-                "QwenVL HTML non contiene blocchi con data-bbox valido; "
-                "il modello ha restituito contenuto senza coordinate di layout"
+                "the QwenVL HTML contains no blocks with a valid data-bbox; the model returned "
+                "content without layout coordinates"
             )
         return items
 
@@ -837,11 +829,11 @@ class VllmClient:
     ) -> list[dict]:
         """Run the vendor's self-hosted GLM-OCR layout+region OCR pipeline."""
         if self.adapter.adapter_id != "glm-ocr":
-            raise RuntimeError("il runner nativo GLM-OCR richiede l'adapter GLM-OCR")
+            raise RuntimeError("the native GLM-OCR runner requires the GLM-OCR adapter")
         if not self.native_url:
             raise RuntimeError(
-                "pipeline ufficiale GLM-OCR non raggiungibile: collega il tunnel Vast "
-                "dell'istanza preparata con la ricetta GLM-OCR"
+                "official GLM-OCR pipeline not reachable: connect the Vast tunnel of the instance "
+                "prepared with the GLM-OCR recipe"
             )
         buffer = io.BytesIO()
         image.convert("RGB").save(buffer, format="PNG")
@@ -869,9 +861,9 @@ class VllmClient:
             response.raise_for_status()
             payload = response.json()
         except requests.RequestException as exc:
-            raise RuntimeError(f"pipeline ufficiale GLM-OCR non disponibile: {exc}") from exc
+            raise RuntimeError(f"official GLM-OCR pipeline not available: {exc}") from exc
         except ValueError as exc:
-            raise RuntimeError("risposta non JSON dal pipeline ufficiale GLM-OCR") from exc
+            raise RuntimeError("non-JSON response from the official GLM-OCR pipeline") from exc
         return self.adapter.parse_native_result(payload.get("json_result"))
 
     def mineru_native_page(
@@ -883,11 +875,11 @@ class VllmClient:
     ) -> list[dict]:
         """Run OpenDataLab's MinerUClient pipeline through the cloud gateway."""
         if self.adapter.adapter_id != "mineru2.5":
-            raise RuntimeError("il runner nativo MinerU richiede l'adapter MinerU2.5")
+            raise RuntimeError("the native MinerU runner requires the MinerU2.5 adapter")
         if not self.native_url:
             raise RuntimeError(
-                "pipeline ufficiale MinerU non raggiungibile: avvia il runner nativo "
-                "della destinazione selezionata (Vast.ai o MLX locale)"
+                "official MinerU pipeline not reachable: start the native runner of the selected "
+                "destination (Vast.ai or local MLX)"
             )
         buffer = io.BytesIO()
         image.convert("RGB").save(buffer, format="PNG")
@@ -911,9 +903,9 @@ class VllmClient:
             response.raise_for_status()
             payload = response.json()
         except requests.RequestException as exc:
-            raise RuntimeError(f"pipeline ufficiale MinerU non disponibile: {exc}") from exc
+            raise RuntimeError(f"official MinerU pipeline not available: {exc}") from exc
         except ValueError as exc:
-            raise RuntimeError("risposta non JSON dal pipeline ufficiale MinerU") from exc
+            raise RuntimeError("non-JSON response from the official MinerU pipeline") from exc
         return self.adapter.parse_native_result(payload.get("blocks"))
 
     def indra_native_page(
@@ -929,12 +921,12 @@ class VllmClient:
         them into the 0-1000 blocks the rest of the pipeline reads. Indra takes no
         sampling or prompt, so nothing but the page and the key travels.
         """
-        if self.adapter.adapter_id != "indra-ocr":
-            raise RuntimeError("il runner nativo Indra OCR richiede l'adapter Indra OCR")
+        if getattr(self.adapter, "native_runner", None) != "indra":
+            raise RuntimeError("the native Indra OCR runner requires an adapter served by the Indra gateway")
         if not self.native_url:
             raise RuntimeError(
-                "gateway Indra OCR non raggiungibile: avvialo in locale, su Vast.ai o "
-                "indica l'URL del server che lo esegue"
+                "Indra OCR gateway not reachable: start it locally, on Vast.ai, or give the URL of "
+                "the server that runs it"
             )
         headers = self._headers()
         headers.pop("Content-Type", None)
@@ -966,7 +958,7 @@ class VllmClient:
         `edge * edge = 4,194,304` px = 4096 tokens, matching training and `gold_eval`).
         """
         if getattr(self.adapter, "native_runner", None) != "xiaomi":
-            raise RuntimeError("il runner nativo Xiaomi-OCR-0 richiede l'adapter Xiaomi-OCR-0")
+            raise RuntimeError("the native Xiaomi-OCR-0 runner requires the Xiaomi-OCR-0 adapter")
         from concurrent.futures import ThreadPoolExecutor
 
         from ..models.xiaomi_ocr import XIAOMI_LABELS, XIAOMI_LAYOUT_TASKS
@@ -1158,7 +1150,7 @@ class VllmClient:
         method in the 0-1000 convention the rest of the pipeline speaks.
         """
         if self.adapter.adapter_id != "paddleocr-vl":
-            raise RuntimeError("il runner nativo PaddleOCR-VL richiede l'adapter PaddleOCR-VL")
+            raise RuntimeError("the native PaddleOCR-VL runner requires the PaddleOCR-VL adapter")
         backend = "vllm-server"
         if self.provider == "local":
             from . import hardware
@@ -1182,11 +1174,11 @@ class VllmClient:
 
     @property
     def is_cloud(self) -> bool:
-        """Indica se l'endpoint punta a un server remoto/cloud o alla macchina locale.
+        """Tell whether the endpoint points to a remote/cloud server or to the local machine.
 
-        Il provider persistito vince sull'URL: un tunnel SSH Vast o un proxy
-        con port-forward ascoltano su ``localhost``, quindi la sola forma
-        dell'URL direbbe «locale» per una GPU che non lo è.
+        The persisted provider wins over the URL: a Vast SSH tunnel or a port-forwarding proxy
+        listens on ``localhost``, so the shape of the URL alone would say "local" for a GPU that
+        is not.
         """
         if self.provider == "local":
             return False
@@ -1200,11 +1192,11 @@ class VllmClient:
 
     @property
     def is_modal(self) -> bool:
-        """Modal usa un proxy HTTP davanti al web server vLLM.
+        """Modal puts an HTTP proxy in front of the vLLM web server.
 
-        Il proxy può troncare una risposta chunked molto lunga con
-        ``TransferEncodingError`` anche quando vLLM ha terminato normalmente;
-        il client lo evita drenando lo stream fino a ``[DONE]``.
+        The proxy can truncate a very long chunked response with ``TransferEncodingError`` even
+        when vLLM finished normally; the client avoids it by draining the stream up to
+        ``[DONE]``.
         """
         return ".modal.run" in self.url.lower()
 
@@ -1224,9 +1216,9 @@ class VllmClient:
         cancel_event: threading.Event | None = None,
         extra_headers: dict[str, str] | None = None,
     ) -> str:
-        # Alcuni modelli chiusi (Gemini 4 Argon) non parlano OpenAI: il loro
-        # endpoint è il `generateContent` di Google. Il resto della pipeline
-        # non cambia — stesso prompt dall'adapter, stessa risposta di testo.
+        # Some closed models (Gemini 4 Argon) do not speak OpenAI: their endpoint is Google's
+        # `generateContent`. The rest of the pipeline does not change — same prompt from the
+        # adapter, same text answer.
         if getattr(self.adapter, "chat_protocol", "") == "google-generatecontent":
             return self._generate_content(
                 image,
@@ -1238,11 +1230,10 @@ class VllmClient:
                 cancel_event=cancel_event,
             )
         buf = io.BytesIO()
-        # Cap effettivo: default storico = tetto del client (MOCR2-style);
-        # `None` esplicito = nessun ridimensionamento client-side (il cap vero
-        # lo applica il preprocessore di vLLM dal config del checkpoint); un
-        # adapter che dichiara `native_image_resolution` esonera il proprio
-        # protocollo immagine da qualsiasi cap client (v. MinerU2.5).
+        # Effective cap: historical default = the client's cap (MOCR2 style); explicit `None` =
+        # no client-side resizing (the real cap is applied by vLLM's preprocessor from the
+        # checkpoint's config); an adapter that declares `native_image_resolution` exempts its
+        # own image protocol from any client cap (see MinerU2.5).
         if max_pixels is _CLIENT_MAX_PIXELS:
             cap = (
                 None
@@ -1258,9 +1249,8 @@ class VllmClient:
             buf, format="PNG", compress_level=1 if not self.is_cloud else 6,
         )
         data_uri = "data:image/png;base64," + base64.b64encode(buf.getvalue()).decode("ascii")
-        # Alcuni client upstream usano risposte OpenAI non-streaming. Manteniamo
-        # il loro protocollo; gli adapter senza preferenza dichiarata conservano
-        # lo streaming usato dalla UI.
+        # Some upstream clients use non-streaming OpenAI responses. We keep their protocol;
+        # adapters without a declared preference keep the streaming the UI uses.
         stream_response = bool(getattr(self.adapter, "stream_response", True))
         if (
             on_delta is None
@@ -1323,7 +1313,7 @@ class VllmClient:
                             elapsed = time.perf_counter() - started
                             if total_timeout is not None and elapsed > total_timeout:
                                 raise TimeoutError(
-                                    f"generazione oltre il limite di {total_timeout:.0f}s"
+                                    f"generation over the limit of {total_timeout:.0f}s"
                                 )
                             if not line or not line.startswith("data: "):
                                 continue
@@ -1344,8 +1334,8 @@ class VllmClient:
                             if first_token_at is None:
                                 first_token_at = time.perf_counter()
                             if logical_done:
-                                # Il parser ha già trovato la lista completa,
-                                # ma dobbiamo comunque drenare fino a [DONE].
+                                # The parser has already found the complete list, but we must
+                                # still drain up to [DONE].
                                 continue
                             if on_delta:
                                 on_delta(delta)
@@ -1384,14 +1374,14 @@ class VllmClient:
                 return text
             except Exception as exc:  # noqa: BLE001
                 last = exc
-                # Ritentare una generazione già iniziata moltiplica il costo e
-                # può lasciare richieste orfane. I retry servono solo a errori
-                # di connessione avvenuti prima del primo token.
+                # Retrying a generation already started multiplies the cost and can leave orphan
+                # requests. Retries only serve connection errors that happened before the first
+                # token.
                 if chunks or isinstance(exc, TimeoutError):
                     break
-        # «Non raggiungibile» solo quando lo è davvero: un'uscita troncata o
-        # un 400 arrivano da un server che ha risposto, e chiamarli guasti di
-        # rete mandava a cercare il problema nel tunnel.
+        # "Not reachable" only when it really is: a truncated output or a 400 come from a server
+        # that answered, and calling them network failures sent people looking for the problem
+        # in the tunnel.
         if isinstance(last, OutputTruncated):
             raise last
         if isinstance(last, (requests.exceptions.ConnectionError, requests.exceptions.Timeout)):
@@ -1399,13 +1389,12 @@ class VllmClient:
         raise RuntimeError(f"vLLM ({self.url}): {last}")
 
     def _google_base_url(self) -> str:
-        """Base del protocollo Google, tollerante alla forma dell'URL salvato.
+        """Base of the Google protocol, tolerant of the shape of the saved URL.
 
-        L'utente può incollare l'endpoint del modello per intero (come nella
-        documentazione OpenCode: `.../models/gemini-4-argon`) o la
-        sola base `.../v1beta`. Entrambi devono produrre la stessa richiesta:
-        tutto ciò che è `/models/<id>` o `:generateContent` viene tolto e il
-        modello lo si prende da `self.model`.
+        The user may paste the model's whole endpoint (as in the OpenCode documentation:
+        `.../models/gemini-4-argon`) or only the base `.../v1beta`. Both must produce the same
+        request: whatever is `/models/<id>` or `:generateContent` is removed and the model is
+        taken from `self.model`.
         """
         url = self.url.rstrip("/")
         if url.endswith(":generateContent"):
@@ -1426,12 +1415,11 @@ class VllmClient:
         on_delta: Callable[[str], None] | None = None,
         cancel_event: threading.Event | None = None,
     ) -> str:
-        """Una generazione dal protocollo Google `generateContent`.
+        """One generation through Google's `generateContent` protocol.
 
-        Non streaming (una richiesta, una risposta): il client OpenCode/Google
-        qui non offre un percorso di streaming usato dal resto del codice, e
-        una risposta unica è più semplice da tracciare. `sampling` copre solo i
-        campi che `generationConfig` accetta davvero.
+        Non-streaming (one request, one response): the OpenCode/Google client offers no
+        streaming path here that the rest of the code uses, and a single response is easier to
+        trace. `sampling` covers only the fields `generationConfig` really accepts.
         """
         if cancel_event is not None and cancel_event.is_set():
             raise RuntimeError("inference cancelled")
@@ -1461,13 +1449,12 @@ class VllmClient:
             "generationConfig": generation,
         }
         headers = self._headers()
-        # L'header è obbligatorio sul gateway OpenCode e innocuo altrove;
-        # l'User-Agent generico viene rifiutato dal bordo Cloudflare.
+        # The header is mandatory on the OpenCode gateway and harmless elsewhere; the generic
+        # User-Agent is refused by the Cloudflare edge.
         headers["x-opencode-session"] = self._session_id
         headers.setdefault("User-Agent", "tabularium/1.0")
-        # Google nativo usa `x-goog-api-key`; il gateway OpenCode accetta
-        # anche `Authorization: Bearer`, già presente in `_headers`. Mando
-        # entrambi per non dipendere dalla via.
+        # Native Google uses `x-goog-api-key`; the OpenCode gateway also accepts `Authorization:
+        # Bearer`, already in `_headers`. Both are sent so as not to depend on the route.
         if self.api_key:
             headers.setdefault("x-goog-api-key", self.api_key)
 
@@ -1485,9 +1472,9 @@ class VllmClient:
             response.raise_for_status()
             body = response.json()
         except requests.exceptions.RequestException as exc:
-            raise RuntimeError(f"gateway del modello non raggiungibile ({self.url}): {exc}") from exc
+            raise RuntimeError(f"model gateway not reachable ({self.url}): {exc}") from exc
         except ValueError as exc:
-            raise RuntimeError(f"risposta non JSON dal gateway ({self.url})") from exc
+            raise RuntimeError(f"non-JSON response from the gateway ({self.url})") from exc
         ended = time.perf_counter()
 
         text, finish_reason = protocol.google_response(body)
@@ -1504,9 +1491,9 @@ class VllmClient:
         return text
 
     def _parse_items(self, raw: str) -> list[dict]:
-        """Delega il parsing all'adapter se ne dichiara uno proprio (es.
-        `MinerU2_5Adapter`, formato a token speciali, non il JSON tollerante
-        di MonkeyOCRv2); altrimenti usa `_tolerant_items` come sempre."""
+        """Delegate parsing to the adapter when it declares its own (e.g. `MinerU2_5Adapter`, a
+        special-token format, not MonkeyOCRv2's tolerant JSON); otherwise use `_tolerant_items`
+        as always."""
         parse = getattr(self.adapter, "parse_layout", None)
         return parse(raw) if callable(parse) else _tolerant_items(raw)
 
@@ -1634,19 +1621,19 @@ class VllmClient:
                             on_delta(delta)
         except (requests.exceptions.ConnectionError, requests.exceptions.Timeout) as exc:
             if not chunks:
-                raise UploadFailed(f"richiesta di {pages} pagine interrotta ({self.url}): {exc}") from exc
+                raise UploadFailed(f"request of {pages} pages interrupted ({self.url}): {exc}") from exc
             # The pages already streamed are kept by the caller; the rest is retried.
             finish_reason = "interrupted"
         return "".join(chunks), finish_reason, usage
 
     def _output_budget(self, wanted: int) -> int:
-        """`max_tokens` che sta nel contesto con cui l'adapter serve il modello.
+        """`max_tokens` that fits in the context the adapter serves the model with.
 
-        vLLM **rifiuta** con 400 una richiesta il cui `max_tokens` supera il
-        contesto, non la tronca: chiedere 8192 token di uscita a un adapter
-        servito con `--max-model-len 8192` fa fallire la chiamata invece di
-        produrre una tabella più corta. Misurato su DeepSeek-OCR-2. Il margine
-        è per l'immagine e il prompt, che occupano lo stesso contesto.
+        vLLM **refuses** with a 400 a request whose `max_tokens` exceeds the context, it does
+        not truncate it: asking for 8192 output tokens from an adapter served with
+        `--max-model-len 8192` makes the call fail instead of producing a shorter table.
+        Measured on DeepSeek-OCR-2. The margin is for the image and the prompt, which take up
+        the same context.
         """
         context = getattr(self.adapter.capabilities, "max_model_len", 0) or 0
         if context <= 0:
@@ -1654,11 +1641,11 @@ class VllmClient:
         return max(512, min(wanted, context - 2048))
 
     def _uses_local_mlx(self) -> bool:
-        """Vero quando questo endpoint è il server MLX locale di questa macchina.
+        """True when this endpoint is this machine's local MLX server.
 
-        Non basta l'URL: un tunnel Vast ascolta su localhost. Si guarda prima
-        il provider persistito (`is_cloud`), poi il runtime che *questa*
-        macchina sceglierebbe per l'adapter.
+        The URL is not enough: a Vast tunnel listens on localhost. The persisted provider is
+        looked at first (`is_cloud`), then the runtime *this* machine would choose for the
+        adapter.
         """
         if self.is_cloud:
             return False
@@ -1669,26 +1656,24 @@ class VllmClient:
             return False
 
     def _sampling_for(self, task: str) -> dict | None:
-        """Override di sampling per task, se l'adapter ne dichiara (es.
-        le penalità anti-ripetizione richieste da MinerU2.5)."""
+        """Sampling overrides per task, when the adapter declares them (e.g. the anti-repetition
+        penalties MinerU2.5 requires)."""
         sampling_for = getattr(self.adapter, "sampling_for", None)
         sampling = dict(sampling_for(task) or {}) if callable(sampling_for) else {}
         try:
             from . import model_settings
             settings = model_settings.get_settings(self.adapter.adapter_id)
             sampling.update(settings["effective"]["generation"])
-            # Sul percorso MLX la ricetta ufficiale non ha il logits processor
-            # n-gram (mlx-vlm non lo fornisce, e il server non accetta processor
-            # callable via JSON): l'unico guard è la penalità di ripetizione.
-            # Vale solo per il serving locale Apple Silicon, mai per vLLM, dove
-            # il modello ha già il suo processore n-gram.
+            # On the MLX path the official recipe lacks the n-gram logits processor (mlx-vlm
+            # does not provide it, and the server does not accept callable processors via JSON):
+            # the only guard is the repetition penalty. It holds only for local Apple Silicon
+            # serving, never for vLLM, where the model already has its n-gram processor.
             if self._uses_local_mlx():
                 mlx = settings["effective"].get("mlx") or {}
                 gen_overrides = (settings.get("overrides") or {}).get("generation") or {}
-                # Il guard vince sul default della ricetta (Qwen porta
-                # `repetition_penalty` a 1.0): senza questo l'override resterebbe
-                # un no-op per via del `setdefault`. Un valore scelto dall'utente
-                # in Impostazioni ha comunque la precedenza.
+                # The guard wins over the recipe's default (Qwen carries `repetition_penalty` at
+                # 1.0): without this the override would stay a no-op because of the
+                # `setdefault`. A value the user chose in Settings still takes precedence.
                 if (
                     mlx.get("repetition_penalty") is not None
                     and "repetition_penalty" not in gen_overrides
@@ -1696,9 +1681,8 @@ class VllmClient:
                     sampling["repetition_penalty"] = float(mlx["repetition_penalty"])
                 if mlx.get("repetition_context_size") is not None:
                     sampling["repetition_context_size"] = int(mlx["repetition_context_size"])
-                # La presence penalty ufficiale di Qwen3-VL vale solo se la
-                # finestra copre una riga di registro: a 20 token (default di
-                # mlx-vlm) la ripetizione resta invisibile.
+                # Qwen3-VL's official presence penalty works only if the window covers a
+                # register row: at 20 tokens (mlx-vlm's default) the repetition stays invisible.
                 if mlx.get("presence_context_size") is not None:
                     sampling["presence_context_size"] = int(mlx["presence_context_size"])
         except (ImportError, ValueError, KeyError):
@@ -1710,21 +1694,18 @@ class VllmClient:
         cancel_event: threading.Event | None = None,
         total_timeout: float | None = None,
     ) -> list[dict]:
-        # Layout: minimo e tetto ufficiali coincidono a 1 MP, quindi la pagina
-        # arriva al VLM esattamente come in `get_layout()` del repo. Un override
-        # esplicito (Impostazioni / env) sostituisce il tetto; se il tetto è
-        # disattivato resta `LAYOUT_MAX_PIXELS` come rete di sicurezza.
+        # Layout: the official minimum and cap coincide at 1 MP, so the page reaches the VLM
+        # exactly as in the repo's `get_layout()`. An explicit override (Settings / env)
+        # replaces the cap; if the cap is disabled, `LAYOUT_MAX_PIXELS` stays as a safety net.
         prompt = _prompt_for(self.adapter, "layout", None, LAYOUT_PROMPT)
         official_size = getattr(self.adapter, "official_layout_size", None)
         if official_size:
-            # MinerUClient.prepare_for_layout() usa resize() a una dimensione
-            # fissa di 1036x1036. È parte del protocollo del checkpoint, non
-            # un'ottimizzazione nostra: aspect ratio e pixel budget diversi
-            # cambiano il layout che il VLM vede. E il tetto 1 MP del client
-            # NON tocca questa immagine: 1036x1036 = 1.073.296 pixel > cap,
-            # una seconda passata di _fit_pixels la restringeva a ~1001x1001
-            # e il modello allucinava una griglia di micro-blocchi
-            # `page_number` (riprodotto live su MinerU2.5, 2026-09-02).
+            # MinerUClient.prepare_for_layout() uses resize() to a fixed size of 1036x1036. It
+            # is part of the checkpoint's protocol, not an optimisation of ours: a different
+            # aspect ratio and pixel budget change the layout the VLM sees. And the client's 1
+            # MP cap does NOT touch this image: 1036x1036 = 1,073,296 pixels > cap, a second
+            # pass of _fit_pixels shrank it to ~1001x1001 and the model hallucinated a grid of
+            # `page_number` micro-blocks (reproduced live on MinerU2.5, 2026-09-02).
             prepared = image.convert("RGB").resize(official_size, Image.Resampling.BICUBIC)
             raw = self._chat(
                 prepared,
@@ -1777,19 +1758,19 @@ class VllmClient:
         on_retry: Callable[[], None] | None = None,
         precomputed: str | None = None,
     ) -> list[dict]:
-        """Pagina intera: bbox, label e contenuto in una sola generazione.
+        """Whole page: bboxes, labels and content in a single generation.
 
-        `precomputed` is this page's share of a whole-document response: it is
-        parsed exactly like a single-page output, without calling the model.
+        `precomputed` is this page's share of a whole-document response: it is parsed exactly
+        like a single-page output, without calling the model.
 
-        È il percorso ufficiale ``ALL_PROMPT['END2END']``. Vale lo stesso tetto
-        `MOCR2_MAX_PIXELS` di tutte le altre chiamate (1 MP di default,
-        v. `config.VLLM_MAX_PIXELS`); un `max_pixels` esplicito lo sostituisce.
+        It is the official ``ALL_PROMPT['END2END']`` path. The same `MOCR2_MAX_PIXELS` cap as
+        every other call holds (1 MP by default, see `config.VLLM_MAX_PIXELS`); an explicit
+        `max_pixels` replaces it.
         """
         prepared = _fit_pixels(
             image,
-            # END2END segue il contratto ufficiale della pagina intera: stesso
-            # tetto globale del resto della pipeline, nessuna regola separata.
+            # END2END follows the official whole-page contract: the same global cap as the rest
+            # of the pipeline, no separate rule.
             max_pixels=max_pixels or self.max_pixels,
         )
         prompt = _prompt_for(self.adapter, "end2end", None, END2END_PROMPT)
@@ -1810,8 +1791,8 @@ class VllmClient:
             task="end2end",
             max_tokens=end2end_tokens,
             total_timeout=total_timeout,
-            # Gli adapter JSON possono chiudere presto dopo la lista; questo
-            # modello invece emette markdown con marker <|det|>.
+            # JSON adapters can close early after the list; this model instead emits markdown
+            # with <|det|> markers.
             stop_when_complete_list=getattr(self.adapter, "end2end_output_format", "list") == "list",
             sampling=sampling,
             on_delta=on_delta,
@@ -1827,10 +1808,9 @@ class VllmClient:
                 and (item.get("label") or item.get("category"))
             ]
 
-        # Il repo ufficiale riconosce il loop di token e ritenta con un
-        # campionamento leggermente meno rigido. Applichiamo la stessa idea al
-        # client HTTP, ma solo se il primo output è patologico: un END2END
-        # normale resta una sola chiamata. Questo evita di salvare bbox come
+        # The official repo recognises the token loop and retries with slightly less rigid
+        # sampling. We apply the same idea to the HTTP client, but only when the first output is
+        # pathological: a normal END2END stays a single call. This avoids saving bboxes such as
         # [509, 21, 960, 998, 998, ...].
         first_valid = valid_items(raw)
         # Only MonkeyOCR's upstream runner defines this anti-repeat retry.
@@ -1866,10 +1846,10 @@ class VllmClient:
             if len(retry_valid) >= len(first_valid) and retry_valid:
                 raw = retry_raw
             elif not first_valid:
-                raise RuntimeError("MonkeyOCRv2 ha prodotto un END2END invalido anche dopo il retry nativo")
+                raise RuntimeError("MonkeyOCRv2 produced an invalid END2END output even after the native retry")
         elif not first_valid and not native_grounded:
             name = getattr(self.adapter.capabilities, "display_name", self.adapter.adapter_id)
-            raise RuntimeError(f"{name} ha prodotto un output END2END non conforme al formato del modello")
+            raise RuntimeError(f"{name} produced an END2END output that does not follow the model's format")
         cleaned = []
         for item in self._parse_items(raw):
             bbox = item.get("bbox")
@@ -1912,12 +1892,11 @@ class VllmClient:
         prompt = _prompt_for(self.adapter, task, label, fallback)
         if task == "table":
             prompt = _with_table_hint(self.adapter, prompt, hint)
-        # Una tabella non sta in un budget da blocco di testo: un registro
-        # Historic Shipping Index a piena pagina è di 70-80 righe OTSL e a 3072
-        # token l'uscita si interrompeva a metà cella (misurato su
-        # LSI_17186_015: troncata a "Act 29"). A 1 MP l'immagine costa ~1300
-        # token dei 24576 di contesto di MonkeyOCRv2, quindi il budget delle
-        # bande (`table_grid`) ci sta comodamente — ma non su ogni adapter.
+        # A table does not fit in a text block's budget: a full-page Historic Shipping Index
+        # register is 70-80 OTSL rows, and at 3072 tokens the output broke off in the middle of
+        # a cell (measured on LSI_17186_015: truncated at "Act 29"). At 1 MP the image costs
+        # ~1300 of the 24576 tokens of MonkeyOCRv2's context, so the bands' budget
+        # (`table_grid`) fits comfortably — but not on every adapter.
         raw = self._chat(
             image,
             prompt,
@@ -1933,16 +1912,14 @@ class VllmClient:
         return (raw or "").strip()
 
     def _table_text_to_grid(self, raw: str) -> dict:
-        """Testo di una tabella nel formato nativo dell'adapter attivo → griglia
-        interna (celle + span). OTSL è il formato di riferimento; un adapter
-        HTML passa prima da `otsl.html_to_otsl()`, così la griglia rimane
-        sempre lo stesso schema indipendentemente dal modello che l'ha emessa.
+        """A table's text in the active adapter's native format → internal grid (cells + spans).
+        OTSL is the reference format; an HTML adapter goes through `otsl.html_to_otsl()` first,
+        so the grid always keeps the same schema whatever model emitted it.
         """
         text = (raw or "").strip()
-        # PaddleOCR-VL può emettere HTML nel pipeline completo, ma il server
-        # vLLM standalone usato da Tabularium può restituire OTSL nativo in
-        # risposta allo stesso task. Rileviamo prima il formato effettivo:
-        # convertire OTSL come HTML lo azzera completamente.
+        # PaddleOCR-VL can emit HTML in the full pipeline, but the standalone vLLM server
+        # Tabularium uses can return native OTSL for the same task. We detect the actual format
+        # first: converting OTSL as HTML empties it completely.
         if (
             self.adapter.capabilities.table_format == "html"
             and not otsl.looks_like_otsl(text)
@@ -1962,33 +1939,30 @@ class VllmClient:
         cancel_event: threading.Event | None = None,
         hint: str | None = None,
     ) -> dict:
-        """Riconosce una tabella e restituisce la griglia (celle + span).
+        """Recognise a table and return the grid (cells + spans).
 
-        Il riconoscimento va fatto **a bande orizzontali**, non sull'intera
-        tabella: un registro Historic Shipping Index a piena pagina è ~8 MP e il modello, dovendo
-        comprimerlo, fonde colonne adiacenti (`Flg Reg` e `Blt Gross` finiscono
-        in una cella sola). Sulle stesse righe date in bande da ~25 il modello
-        tiene le colonne separate e legge correttamente anche le celle di uno o
-        due caratteri, che sono quelle su cui l'OCR di riga fallisce.
+        Recognition must be done **in horizontal bands**, not on the whole table: a full-page
+        Historic Shipping Index register is ~8 MP and the model, having to compress it, merges
+        adjacent columns (`Flg Reg` and `Blt Gross` end up in one cell). On the same rows given
+        in bands of ~25 the model keeps the columns apart and also reads correctly the cells of
+        one or two characters, which are the ones line OCR fails on.
 
-        `row_bounds` (confini di riga in pixel, dal rilevatore geometrico) evita
-        di tagliare una riga a metà fra due bande. Senza, si taglia a intervalli
-        regolari e qualche riga di confine può perdersi.
+        `row_bounds` (row boundaries in pixels, from the geometric detector) avoids cutting a
+        row in half between two bands. Without it, cuts are at regular intervals and some
+        boundary row may be lost.
         """
         if getattr(self.adapter, "table_recognition_strategy", None) == "full_crop":
-            # Percorso equivalente a MinerUClient.two_step_extract(): una
-            # richiesta sul crop completo, che conserva il contesto fra tutte
-            # le colonne. Le bande sono solo un fallback sperimentale per
-            # altri adapter e qui avrebbero potuto causare la regressione
-            # osservata sulle colonne di destra.
+            # Path equivalent to MinerUClient.two_step_extract(): one request on the complete
+            # crop, which keeps the context across all the columns. Bands are only an
+            # experimental fallback for other adapters, and here they could have caused the
+            # regression observed on the right-hand columns.
             bands = [(0, image.height)]
             row_bounds = None
         else:
             bands = self._band_boxes(image, row_bounds, rows_per_band)
-        # Non assumere che la prima riga sia un'intestazione: nei registri
-        # Historic Shipping Index spesso è già la prima nave (es. ``Abidjan``). La ripetizione
-        # è consentita solo quando l'annotazione dichiara esplicitamente quante
-        # righe iniziali costituiscono header.
+        # Do not assume the first row is a header: in Historic Shipping Index registers it is
+        # often already the first ship (e.g. ``Abidjan``). Repetition is allowed only when the
+        # annotation explicitly declares how many initial rows are the header.
         header_h = (
             row_bounds[header_rows] - row_bounds[0]
             if row_bounds and header_rows > 0 and len(row_bounds) > header_rows
@@ -2002,12 +1976,11 @@ class VllmClient:
         )
 
         def recognize_band(item: tuple[int, tuple[int, int]]) -> list[list[dict]]:
-            """Riconosce una banda e restituisce le righe già ordinate.
+            """Recognise a band and return its rows already sorted.
 
-            Le richieste sono indipendenti: su endpoint cloud possono partire
-            in parallelo e vLLM le raggruppa nello stesso batch. Il risultato
-            viene poi raccolto nell'ordine originale delle bande, quindi non
-            cambia né la lettura né la qualità del merge finale.
+            The requests are independent: on cloud endpoints they can start in parallel and vLLM
+            groups them in the same batch. The result is then collected in the original order of
+            the bands, so neither the reading nor the quality of the final merge changes.
             """
             index, (top, bottom) = item
             band = image.crop((0, top, image.width, bottom))
@@ -2035,13 +2008,12 @@ class VllmClient:
                 if any((c.get("text") or "").strip() for c in by_row[r])
             ]
             if header is not None and index > 0 and ordered:
-                ordered = ordered[header_rows:]  # header riletti, da non duplicare
+                ordered = ordered[header_rows:]  # headers read again, not to be duplicated
             return ordered
 
         indexed_bands = list(enumerate(bands))
-        # Quattro è allineato al profilo Modal (`max-num-seqs=4`). Il locale
-        # resta seriale: spesso ha una sola GPU condivisa e non deve pagare
-        # quattro picchi di memoria solo per ridurre la latenza di rete.
+        # Four matches the Modal profile (`max-num-seqs=4`). Local stays serial: it often has a
+        # single shared GPU and must not pay for four memory peaks only to cut network latency.
         if self.is_cloud and len(indexed_bands) > 1:
             from concurrent.futures import ThreadPoolExecutor
 
@@ -2057,12 +2029,11 @@ class VllmClient:
         if not rows:
             return {"rows": 0, "cols": 0, "cells": [], "phantom_cols": []}
 
-        # Bande diverse possono restituire un numero di colonne diverso. Il
-        # riferimento è la **moda**, non il massimo: basta una banda mal parsata
-        # perché il massimo gonfi l'intera griglia di colonne vuote (osservato:
-        # 17 colonne su una tabella che ne ha 9). Le righe più corte si
-        # completano con celle vuote, quelle più lunghe si troncano riversando
-        # l'eccedenza nell'ultima cella, così non si perde testo.
+        # Different bands can return a different number of columns. The reference is the
+        # **mode**, not the maximum: one badly parsed band is enough for the maximum to swell
+        # the whole grid with empty columns (observed: 17 columns on a table that has 9).
+        # Shorter rows are completed with empty cells, longer ones are truncated by pouring the
+        # excess into the last cell, so no text is lost.
         widths = Counter(
             max((c["c"] + c["colspan"]) for c in row) for row in rows
         )
@@ -2094,8 +2065,8 @@ class VllmClient:
                     part for part in [last.get("text", "").strip(), *overflow] if part
                 )
 
-        # Sulla griglia già ricucita, non sulle singole bande: l'intestazione
-        # sta solo nella prima e le colonne dei dati si contano su tutte.
+        # On the grid already stitched together, not on the single bands: the header is only in
+        # the first one and the data columns are counted over all of them.
         return table_headers.repair_flat_header({
             "rows": len(rows),
             "cols": cols,
@@ -2107,15 +2078,14 @@ class VllmClient:
     def _band_boxes(
         image: Image.Image, row_bounds: list[int] | None, rows_per_band: int
     ) -> list[tuple[int, int]]:
-        """Estremi verticali delle bande da inviare al modello.
+        """Vertical extents of the bands to send to the model.
 
-        Le bande devono coprire **tutto** il ritaglio. Il rilevatore geometrico
-        trova le righe orizzontali della tabella, ma la prima può stare sotto
-        l'intestazione (il filetto è disegnato *sotto* i nomi delle colonne) e
-        l'ultima sopra l'ultima riga: partire da `hlines[0]` e fermarsi a
-        `hlines[-1]` lasciava fuori quelle strisce, che è esattamente il modo in
-        cui l'intestazione spariva dalla griglia. Il ritaglio è già la tabella
-        annotata dall'utente: nulla al suo interno va scartato in silenzio.
+        The bands must cover the **whole** crop. The geometric detector finds the table's
+        horizontal rules, but the first may be below the header (the rule is drawn *under* the
+        column names) and the last above the last row: starting from `hlines[0]` and stopping at
+        `hlines[-1]` left those strips out, which is exactly how the header disappeared from the
+        grid. The crop is already the table the user annotated: nothing inside it must be
+        dropped in silence.
         """
         if row_bounds and len(row_bounds) > 2:
             bounds = sorted(set(int(b) for b in row_bounds))
@@ -2124,8 +2094,8 @@ class VllmClient:
                 (bounds[i], bounds[min(i + rows_per_band, len(bounds) - 1)])
                 for i in range(0, len(bounds) - 1, rows_per_band)
             ]
-        # Nessun confine noto: bande di altezza fissa, generose ma sotto la
-        # soglia oltre la quale il modello comincia a fondere le colonne.
+        # No known boundary: bands of fixed height, generous but below the threshold beyond
+        # which the model starts merging the columns.
         step = max(200, image.height // max(1, round(image.height / 1200)))
         return [
             (top, min(top + step, image.height))
@@ -2133,22 +2103,20 @@ class VllmClient:
         ]
 
     def ping(self, timeout: float | None = None) -> bool:
-        # Il protocollo Google non ha `/models`: la disponibilità si prova con
-        # la stessa generazione minima di `test_connection`, altrimenti il
-        # pre-flight del prefill direbbe «modello non disponibile» sempre.
+        # The Google protocol has no `/models`: availability is tried with the same minimal
+        # generation as `test_connection`, otherwise the prefill's pre-flight would always say
+        # "model not available".
         if getattr(self.adapter, "chat_protocol", "") == "google-generatecontent":
             return bool(self._test_google_connection(timeout=timeout or self.timeout)["ok"])
         if getattr(self.adapter.capabilities, "serve_backend", "") == "llamaindex-api":
             return bool(self._test_llamaindex_connection(timeout=timeout or self.timeout)["ok"])
-        # Il default usa il timeout del client, non un tetto fisso: i tre
-        # chiamanti reali (prelabel, blocks, evaluate) lo invocano come
-        # pre-flight prima di un'operazione lunga, con il timeout che l'utente
-        # ha configurato apposta per il cold start seriale (es. Modal: fino a
-        # ~150s). Un tetto fisso a 10s (versione precedente) falliva sempre
-        # `ping()` su un endpoint serverless freddo, bloccando il prefill con
-        # "modello non disponibile" anche quando l'endpoint funzionava —
-        # riprodotto: cold start reale osservato a 142s. Chi vuole un controllo
-        # rapido "in apertura pagina" passa un timeout esplicito breve.
+        # The default uses the client's timeout, not a fixed cap: the three real callers
+        # (prelabel, blocks, evaluate) use it as a pre-flight before a long operation, with the
+        # timeout the user configured precisely for the serial cold start (e.g. Modal: up to
+        # ~150s). A fixed 10s cap (previous version) always made `ping()` fail on a cold
+        # serverless endpoint, blocking the prefill with "model not available" even when the
+        # endpoint worked — reproduced: real cold start observed at 142s. Whoever wants a quick
+        # check "on page open" passes a short explicit timeout.
         try:
             t = timeout if timeout is not None else self.timeout
             if self.api_key or self.extra_headers:
@@ -2166,9 +2134,9 @@ class VllmClient:
             return False
 
     def test_connection(self, timeout: float = 10.0) -> dict:
-        """Verifica la connessione all'endpoint (locale o cloud) e misura latenza e modelli."""
-        # Il protocollo Google non espone `/models` come OpenAI: la prova è una
-        # generazione minima, che verifica insieme endpoint, chiave e modello.
+        """Check the connection to the endpoint (local or cloud) and measure latency and models."""
+        # The Google protocol does not expose `/models` like OpenAI: the test is a minimal
+        # generation, which checks endpoint, key and model together.
         if getattr(self.adapter, "chat_protocol", "") == "google-generatecontent":
             return self._test_google_connection(timeout=timeout)
         if getattr(self.adapter.capabilities, "serve_backend", "") == "llamaindex-api":
@@ -2209,8 +2177,8 @@ class VllmClient:
                     "latency_ms": latency_ms,
                     "is_cloud": self.is_cloud,
                     "error": (
-                        f"modello '{self.model}' non esposto dall'endpoint; "
-                        f"disponibili: {', '.join(models)}"
+                        f"model '{self.model}' not exposed by the endpoint; available: "
+                        f"{', '.join(models)}"
                     ),
                 }
             return {
@@ -2280,7 +2248,7 @@ class VllmClient:
             }
 
         if not self.api_key:
-            return result(False, "API key LlamaIndex mancante")
+            return result(False, "LlamaIndex API key missing")
         def send(host: str) -> requests.Response:
             return requests.get(
                 f"{host}/api/v2/parse/versions",
@@ -2291,16 +2259,16 @@ class VllmClient:
         try:
             response = send(base)
         except requests.RequestException as exc:
-            return result(False, f"LlamaCloud non raggiungibile: {exc}")
+            return result(False, f"LlamaCloud not reachable: {exc}")
         base, response = self._llamaindex_other_region(base, response, send)
         if response.status_code in (401, 403):
             return result(
                 False,
-                f"API key LlamaIndex rifiutata da {base} (HTTP 401/403): controlla che la chiave "
-                f"sia della sua regione (US {LLAMAINDEX_BASE_URL}, EU {LLAMAINDEX_EU_BASE_URL})",
+                f"LlamaIndex API key refused by {base} (HTTP 401/403): check that the key belongs "
+                f"to its region (US {LLAMAINDEX_BASE_URL}, EU {LLAMAINDEX_EU_BASE_URL})",
             )
         if response.status_code >= 400:
-            return result(False, f"endpoint versioni LlamaCloud non disponibile (HTTP {response.status_code})")
+            return result(False, f"LlamaCloud versions endpoint not available (HTTP {response.status_code})")
         try:
             versions = _llamaindex_versions(response.json())
         except ValueError:
@@ -2309,14 +2277,13 @@ class VllmClient:
 
 
     def _test_google_connection(self, timeout: float = 10.0) -> dict:
-        """Prova del gateway Google: una generazione minima testo→testo.
+        """Test of the Google gateway: a minimal text→text generation.
 
-        Il gateway non ha un ping economico: `GET /models` è 404, e una richiesta
-        malformata (corpo vuoto, `thinkingLevel`, modello inesistente) risponde
-        **500 con corpo vuoto**, indistinguibile da un guasto. L'unica risposta
-        affidabile è una generazione vera (`maxOutputTokens: 1`), che costa la
-        latenza del «pensiero» di Argon (2–20 s): per questo il timeout ha un
-        pavimento alto e il risultato è quello che la UI mostra come disponibile.
+        The gateway has no cheap ping: `GET /models` is a 404, and a malformed request (empty
+        body, `thinkingLevel`, non-existent model) answers **500 with an empty body**,
+        indistinguishable from a failure. The only reliable answer is a real generation
+        (`maxOutputTokens: 1`), which costs the latency of Argon's "thinking" (2–20 s): that is
+        why the timeout has a high floor, and the result is what the UI shows as available.
         """
         started = time.perf_counter()
         payload = {
@@ -2348,10 +2315,10 @@ class VllmClient:
         except requests.exceptions.RequestException as exc:
             return result(False, str(exc))
         if response.status_code in (401, 403):
-            return result(False, "chiave rifiutata dal gateway (HTTP 401)")
+            return result(False, "key refused by the gateway (HTTP 401)")
         if response.status_code == 200:
             return result(True, None)
-        return result(False, f"gateway non disponibile (HTTP {response.status_code})")
+        return result(False, f"gateway not available (HTTP {response.status_code})")
 
 
 def is_configured(rows: dict, profile, environ) -> bool:
@@ -2369,7 +2336,7 @@ def is_configured(rows: dict, profile, environ) -> bool:
 
 
 def get_inference_config() -> dict:
-    """Carica la configurazione di inferenza runtime (da SQLite meta o env)."""
+    """Load the runtime inference configuration (from SQLite meta or env)."""
     rows = configstore.overrides()
 
     enabled_raw = rows.get("inference_enabled")
@@ -2411,21 +2378,19 @@ def get_inference_config() -> dict:
         # recipe instead of applying the legacy MonkeyOCRv2 cap globally.
         max_pixels = None
 
-    # Quale adapter interpreta prompt/formato per l'endpoint servito. Se il
-    # vecchio client aveva salvato solo URL/modello, riallineiamo il profilo
-    # quando il nome è riconoscibile: altrimenti un endpoint Unlimited può
-    # ricevere silenziosamente il prompt/parser di MonkeyOCRv2.
-    # The adapter saved with the configuration is the declared one; a guess from
-    # the served name only fills in when nothing was saved.
+    # Which adapter interprets prompt/format for the served endpoint. If the old client had
+    # saved only URL/model, we realign the profile when the name is recognisable: otherwise an
+    # Unlimited endpoint can silently receive MonkeyOCRv2's prompt/parser. The adapter saved
+    # with the configuration is the declared one; a guess from the served name only fills in
+    # when nothing was saved.
     adapter_id = rows.get("inference_adapter_id") or _adapter_for_endpoint(model, url) or "monkeyocrv2-parsing"
     provider = rows.get("inference_provider") or _provider_for_endpoint(url)
     resource_id = rows.get("inference_resource_id") or None
     provider_credential_ref = rows.get("inference_provider_credential_ref") or None
     source_profile_id: int | None = None
 
-    # Dal DB v10 in poi il profilo attivo è la fonte di verità atomica. La
-    # lettura resta tollerante per basi appena migrate o test che non hanno
-    # ancora creato il profilo legacy.
+    # From DB v10 on the active profile is the atomic source of truth. Reading stays tolerant
+    # for databases just migrated or tests that have not created the legacy profile yet.
     profile = configstore.active_profile()
     if profile:
         source_profile_id = int(profile["id"])
@@ -2461,9 +2426,9 @@ def get_inference_config() -> dict:
         elif ref == "meta:inference_api_key":
             api_key = rows.get("inference_api_key", "")
 
-    # Un modello chiuso via gateway OpenCode non ha una chiave nel vault: la
-    # sottoscrizione la conserva già sulla macchina. Vale per ogni lettore
-    # (readiness della UI, test, client), quindi si risolve qui una volta sola.
+    # A closed model through the OpenCode gateway has no key in the vault: the subscription
+    # already keeps it on the machine. It holds for every reader (UI readiness, test, client),
+    # so it is resolved here once.
     if not api_key:
         try:
             backend = getattr(get_adapter(adapter_id).capabilities, "serve_backend", "")
@@ -2497,6 +2462,14 @@ def get_inference_config() -> dict:
     }
 
 
+def _served_by_indra_gateway(adapter_id: str) -> bool:
+    """True for the models whose pages go to the Indra gateway's `/parse`."""
+    try:
+        return getattr(get_adapter(adapter_id), "native_runner", None) == "indra"
+    except ValueError:
+        return False
+
+
 def _native_url(adapter_id: str, provider: str | None, url: str) -> str | None:
     """The sidecar URL of the adapters whose official pipeline is not on `/v1`."""
     if adapter_id in {"teleocr", "glm-ocr", "mineru2.5"} and provider == "vast":
@@ -2508,7 +2481,7 @@ def _native_url(adapter_id: str, provider: str | None, url: str) -> str | None:
         except Exception:  # noqa: BLE001 - legacy/non-Vast profiles have no sidecar
             return None
         return None
-    if adapter_id == "indra-ocr" and provider != "llamaindex":
+    if _served_by_indra_gateway(adapter_id) and provider != "llamaindex":
         # Indra's gateway answers `/v1/models` and `/parse` on the same port wherever
         # it runs (local, Vast tunnel, a server started by hand): the sidecar is the
         # endpoint itself, without its `/v1`.
@@ -2553,10 +2526,10 @@ def _provider_for_endpoint(url: str) -> str:
 
 
 def _adapter_for_endpoint(model: str, url: str) -> str | None:
-    """Indovina solo adapter con identità esplicita nel nome/URL.
+    """Guess only adapters with an explicit identity in the name/URL.
 
-    Non prova a inferire da benchmark o da una risposta generica: il modello
-    esposto resta la fonte di verità e `test_connection` verifica che esista.
+    It does not try to infer from benchmarks or a generic answer: the exposed model stays the
+    source of truth and `test_connection` checks that it exists.
     """
     value = f"{model} {url}".lower()
     # First match wins, so a name that contains another (Unlimited-OCR-2 contains
@@ -2587,7 +2560,7 @@ def _adapter_for_endpoint(model: str, url: str) -> str | None:
 
 
 def save_inference_config(cfg: dict) -> None:
-    """Salva la configurazione di inferenza nella tabella meta di SQLite."""
+    """Save the inference configuration in SQLite's meta table."""
     from ..db import connect  # noqa: PLC0415
 
     items = []
@@ -2622,12 +2595,11 @@ def save_inference_config(cfg: dict) -> None:
         )
     if "adapter_id" in cfg:
         adapter_id = str(cfg["adapter_id"]).strip() or "monkeyocrv2-parsing"
-        get_adapter(adapter_id)  # ValueError esplicito se sconosciuto, non salvato a metà
+        get_adapter(adapter_id)  # explicit ValueError when unknown, not half saved
         items.append(("inference_adapter_id", adapter_id))
-        # Il tetto pixel globale è un residuo della ricetta MonkeyOCRv2 (1 MP) e
-        # non vale per gli altri modelli: cambiando adapter si azzera, così il
-        # nuovo modello usa la propria ricetta (o nessun tetto). Un override per
-        # modello resta in Impostazioni → Modelli.
+        # The global pixel cap is a leftover of the MonkeyOCRv2 recipe (1 MP) and does not hold
+        # for the other models: changing adapter resets it, so the new model uses its own recipe
+        # (or no cap). A per-model override stays in Settings → Models.
         items.append(("inference_max_pixels", ""))
     elif "model" in cfg or "url" in cfg:
         inferred = _adapter_for_endpoint(
@@ -2638,10 +2610,10 @@ def save_inference_config(cfg: dict) -> None:
     identity_changed = any(key in cfg for key in ("url", "model", "adapter_id"))
     if identity_changed:
         provider = str(cfg.get("provider") or _provider_for_endpoint(str(cfg.get("url") or ""))).strip()
-        # `compute_profiles.provider` ha un CHECK con l'elenco dei provider
-        # fisici; un endpoint esterno come il gateway OpenCode è «custom» nel
-        # profilo (resta remoto, quindi `is_cloud` è vero) anche se `provider`
-        # in memoria può portare l'etichetta più specifica.
+        # `compute_profiles.provider` has a CHECK with the list of physical providers; an
+        # external endpoint such as the OpenCode gateway is "custom" in the profile (it stays
+        # remote, so `is_cloud` is true) even if the in-memory `provider` can carry the more
+        # specific label.
         if provider not in _PROFILE_PROVIDERS:
             provider = "custom"
         items.append(("inference_provider", provider))
@@ -2692,19 +2664,19 @@ def get_vllm_client(
     extra_headers: dict[str, str] | None = None,
     timeout: int | None = None,
 ) -> VllmClient:
-    """Crea un VllmClient con la configurazione runtime persistita o gli override forniti."""
+    """Create a VllmClient with the persisted runtime configuration or the overrides given."""
     cfg = get_inference_config()
     try:
         adapter = get_adapter(cfg.get("adapter_id") or "monkeyocrv2-parsing")
     except ValueError:
-        # Adapter salvato ma non più registrato (es. rinominato): meglio
-        # ripiegare su MonkeyOCRv2 che rifiutare la richiesta di inferenza.
+        # Adapter saved but no longer registered (e.g. renamed): better to fall back to
+        # MonkeyOCRv2 than to refuse the inference request.
         adapter = MonkeyOCRv2ParsingAdapter()
     try:
         resolved_key = api_key if api_key is not None else cfg.get("api_key")
-        # I modelli chiusi via gateway OpenCode non hanno una chiave nel vault
-        # al primo uso: opencode la conserva già sulla macchina, quindi la
-        # prendiamo da lì invece di chiedere di incollarla due volte.
+        # Closed models through the OpenCode gateway have no key in the vault at first use:
+        # opencode already keeps it on the machine, so we take it from there instead of asking
+        # to paste it twice.
         if not resolved_key and (
             cfg.get("provider") == "opencode"
             or getattr(adapter.capabilities, "serve_backend", "") == "opencode-gateway"

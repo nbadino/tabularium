@@ -15,8 +15,8 @@ Two documents hold this knowledge:
   and hyperparameters copied verbatim, with sources, kept as the reference the
   recipes are checked against.
 
-The design rationale is in [AGENTS.md](https://github.com/nbadino/tabularium/blob/main/AGENTS.md)
-§10 and §M20.
+The design rationale is in [`docs/spec/70-training-center.md`](https://github.com/nbadino/tabularium/blob/main/docs/spec/70-training-center.md)
+and the [roadmap](https://github.com/nbadino/tabularium/blob/main/docs/spec/80-roadmap.md).
 
 ## Principles
 
@@ -368,8 +368,8 @@ or Paddle, provision the toolchain's checkout on the host and point
 
 1. **Annotate and approve.** The dataset is built from annotations; on approved
    pages only confirmed blocks count.
-2. **Build the dataset.** Dataset page → *Build*. The snapshot is immutable.
-3. **Fine-tuning → Training → New training.** Choose the model and training type.
+2. **Build the dataset.** Fine-tuning → Prepare the data → *Build*. The snapshot is immutable.
+3. **Fine-tuning → Train → New training.** Choose the model and training type.
    The official recipe supplies the parameters; Advanced lets you edit or restore them.
    MonkeyOCRv2 LoRA also has a measured 8 GB configuration in Advanced. The preflight tells you what is missing
    (toolchain path, GPU, VRAM, dataset families, an unavailable recipe). It also warns when the
@@ -705,12 +705,12 @@ checkpoint logs are opened on demand with dedicated buttons. The download progre
 
 | Symptom | Cause | Fix |
 |---|---|---|
-| `il fork ms-swift ufficiale manca` | submodule not initialised | `git submodule update --init --recursive` in the MonkeyOCRv2 checkout |
-| `ms-swift non trovato` | `swift` not on PATH and no `TABULARIUM_TRAIN_PYTHON` | install the env or set the variable |
-| `LLaMA-Factory: imposta TABULARIUM_LLAMAFACTORY_DIR` | GLM-OCR needs its own checkout | set the variable to the LLaMA-Factory clone |
-| `PaddleFormers: comando paddleformers-cli non trovato` | wrong env | install PaddleFormers in the env you point at |
-| `la ricetta mineru-sft … non è ancora eseguibile` | official bundle missing | follow the MinerU lesson and use its `run_mineru.py`; Tabularium will not generate a surrogate |
-| `stima VRAM non disponibile` | model geometry unknown | only free memory is checked; set `model_path` so the estimate can read `config.json` |
+| `the official ms-swift fork is missing` | submodule not initialised | `git submodule update --init --recursive` in the MonkeyOCRv2 checkout |
+| `ms-swift not found` | `swift` not on PATH and no `TABULARIUM_TRAIN_PYTHON` | install the env or set the variable |
+| `LLaMA-Factory: set TABULARIUM_LLAMAFACTORY_DIR` | GLM-OCR needs its own checkout | set the variable to the LLaMA-Factory clone |
+| `PaddleFormers: paddleformers-cli command not found` | wrong env | install PaddleFormers in the env you point at |
+| `the mineru-sft recipe … is not runnable from Tabularium yet` | official bundle missing | follow the MinerU lesson and use its `run_mineru.py`; Tabularium will not generate a surrogate |
+| `no VRAM estimate` | model geometry unknown | only free memory is checked; set `model_path` so the estimate can read `config.json` |
 | OOM on a small card | logits dominate at long sequences | lower `max_length`, batch 1, raise `grad_accum`; the preflight suggests the largest fitting length for known geometries |
 | `JSONDecodeError` in `register_dataset_info` when `swift sft` starts | the MonkeyOCRv2 fork does not ship `swift/llm/dataset/data/dataset_info.json` | re-run `scripts/cloud/setup_cloud_train.sh`: it creates the empty registry; local JSONL datasets do not need any entry |
 | `ImportError: cannot import name 'is_torch_fx_available'` or `LlamaFlashAttention2` | Unlimited-OCR / DeepSeek-OCR-2 remote code predates transformers 5 | install the recipe's `environment` (`ms-swift==4.6.0`, `transformers==4.46.3`) |
@@ -719,7 +719,7 @@ checkpoint logs are opened on demand with dedicated buttons. The download progre
 | `expanded size ... must match the existing size` at the second step | `max_length` truncated the image tokens, the vision tower emitted more | use the recipe's `max_length` (8192 for Unlimited-OCR and DeepSeek-OCR-2) instead of shrinking it |
 | The model is downloaded again on every run | old generated scripts put the cache inside the run | fixed: the cache is shared (`$HOME/.cache/modelscope` remote, `<data>/cache/modelscope` local); override with `model_cache` |
 | The checkpoint cannot be prepared | no remote run left and the local toolchain is missing | the panel says which command/environment is missing; install it or keep the remote host until preparation ends |
-| “run remota non è più raggiungibile” when preparing | the remote run directory was cleaned or the host is gone | do not clean before preparation, or install the toolchain locally and retry |
+| The remote run can no longer be reached when preparing | the remote run directory was cleaned or the host is gone | do not clean before preparation, or install the toolchain locally and retry |
 
 Locally, images stay at their absolute crop paths in every view, including the LLaMA-Factory
 `dataset_info.json`: LLaMA-Factory accepts absolute paths and resolves relative ones against its

@@ -1,7 +1,7 @@
 // @vitest-environment jsdom
 /**
- * Hint di schema tabella: carica, salva, e avvisa quando il modello attivo non
- * accetta un hint testuale (motori a prompt di protocollo o pipeline nativa).
+ * Table schema hint: loads, saves, and warns when the active model does not accept a textual hint
+ * (engines with a protocol prompt or a native pipeline).
  */
 import { afterEach, describe, expect, it, vi } from 'vitest'
 import { cleanup, render, screen, waitFor } from '@testing-library/react'
@@ -23,7 +23,7 @@ afterEach(() => {
 })
 
 describe('TableHintEditor', () => {
-  it('carica il hint, lo mostra e lo salva', async () => {
+  it('loads the hint, shows it and saves it', async () => {
     mockGet.mockResolvedValue({
       hint: 'Year e Tons unite',
       active_model: 'Qwen3-VL-8B',
@@ -51,7 +51,7 @@ describe('TableHintEditor', () => {
     )
   })
 
-  it('avvisa quando il modello attivo ignora l’hint testuale', async () => {
+  it('warns when the active model ignores the text hint', async () => {
     mockGet.mockResolvedValue({
       hint: '',
       active_model: 'MinerU2.5',

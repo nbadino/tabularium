@@ -1,4 +1,4 @@
-"""Exporter indipendenti dal modello (COCO layout e schema canonico JSON)."""
+"""Model-independent exporters (COCO layout and canonical JSON schema)."""
 from __future__ import annotations
 
 import json
@@ -18,7 +18,7 @@ def _bbox(points: list[list[float]]) -> list[float]:
 
 
 def export_formats(project_id: int, formats: tuple[str, ...] = ("internal", "coco")) -> dict:
-    """Scrive viste derivate senza alterare annotazioni o snapshot esistenti."""
+    """Write derived views without altering existing annotations or snapshots."""
     data = collect_pages_with_blocks(project_id)
     out_dir = _project_dir(project_id) / "exports"
     out_dir.mkdir(parents=True, exist_ok=True)

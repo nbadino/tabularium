@@ -1,7 +1,7 @@
 // @vitest-environment jsdom
 /**
- * Creazione rapida di una classe: dichiara lo scope di progetto e scrive con
- * `POST /labels` (una sola classe).
+ * Quick creation of a class: it declares the project scope and writes with `POST /labels` (a
+ * single class).
  */
 import { afterEach, describe, expect, it, vi } from 'vitest'
 import { cleanup, render, screen, waitFor } from '@testing-library/react'
@@ -29,7 +29,7 @@ const EXISTING: LabelDef[] = [
 ]
 
 describe('NewLabelDialog', () => {
-  it('dichiara lo scope di progetto e crea una sola classe', async () => {
+  it('declares the project scope and creates a single class', async () => {
     const user = userEvent.setup()
     const onCreated = vi.fn()
     mockPost.mockResolvedValue({ labels: EXISTING } as never)
@@ -43,7 +43,7 @@ describe('NewLabelDialog', () => {
       />,
     )
 
-    // La nota di scope è visibile prima di creare.
+    // The scope note is visible before creating.
     expect(screen.getByText(/a livello di progetto/i)).toBeTruthy()
 
     await user.type(screen.getByPlaceholderText('Es. Nome-nave'), 'Vessel-name')
@@ -61,7 +61,7 @@ describe('NewLabelDialog', () => {
     expect(onCreated).toHaveBeenCalledWith(EXISTING, 'Vessel-name')
   })
 
-  it('non mostra errori rossi appena aperto', () => {
+  it('does not show red errors as soon as it opens', () => {
     render(
       <NewLabelDialog
         projectId={5}
@@ -75,7 +75,7 @@ describe('NewLabelDialog', () => {
     expect(screen.queryByText(/Questo tipo richiede un prompt/)).toBeNull()
   })
 
-  it('non crea con un nome già esistente', async () => {
+  it('does not create with a name that already exists', async () => {
     const user = userEvent.setup()
     render(
       <NewLabelDialog

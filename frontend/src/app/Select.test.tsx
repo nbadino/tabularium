@@ -15,7 +15,7 @@ const OPTIONS = [
 ]
 
 describe('Select', () => {
-  it('sceglie una voce e chiude subito restituendo il focus', () => {
+  it('chooses an entry and closes at once, giving the focus back', () => {
     const onChange = vi.fn()
     render(<Select value="Text" options={OPTIONS} onChange={onChange} ariaLabel="Classe" />)
     const details = screen.getByRole('combobox').closest('details')!
@@ -28,7 +28,7 @@ describe('Select', () => {
     expect(screen.getByRole('combobox')).toHaveFocus()
   })
 
-  it('la freccia apre, la voce già scelta non rilancia onChange', () => {
+  it('the arrow opens, the entry already chosen does not fire onChange again', () => {
     const onChange = vi.fn()
     render(<Select value="Text" options={OPTIONS} onChange={onChange} />)
     fireEvent.keyDown(screen.getByRole('combobox'), { key: 'ArrowDown' })
@@ -38,7 +38,7 @@ describe('Select', () => {
     expect(onChange).not.toHaveBeenCalled()
   })
 
-  it('una lettera porta alla voce che comincia così, e non esce dalla lista', async () => {
+  it('a letter goes to the entry that begins with it, and does not leave the list', async () => {
     const onWindowKey = vi.fn()
     window.addEventListener('keydown', onWindowKey)
     render(
@@ -50,7 +50,7 @@ describe('Select', () => {
     )
     const combo = screen.getByRole('combobox')
     fireEvent.click(combo)
-    // `toggle` arriva dopo l'apertura, in un task a parte (anche nel browser).
+    // `toggle` arrives after the opening, in a separate task (in the browser too).
     await waitFor(() => expect(combo).toHaveAttribute('aria-expanded', 'true'))
     screen.getByRole('option', { name: 'Text' }).focus()
     fireEvent.keyDown(screen.getByRole('option', { name: 'Text' }), { key: 't' })
@@ -61,7 +61,7 @@ describe('Select', () => {
     window.removeEventListener('keydown', onWindowKey)
   })
 
-  it('disabilitato non si apre', () => {
+  it('disabled does not open', () => {
     render(<Select value="Text" options={OPTIONS} onChange={() => {}} disabled />)
     fireEvent.click(screen.getByRole('combobox'))
     expect(screen.getByRole('combobox').closest('details')!.open).toBe(false)

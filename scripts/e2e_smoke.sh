@@ -1,18 +1,17 @@
 #!/usr/bin/env bash
-# Smoke test browser multipiattaforma: verifica che la build servita dalla SPA
-# si carichi davvero in Chromium e che i deep-link non rompano il fallback.
+# Cross-platform browser smoke test: checks that the build served by the SPA really loads in
+# Chromium and that the deep links do not break the fallback.
 set -euo pipefail
 
 ROOT="$(cd "$(dirname "$0")/.." && pwd)"
 BASE_URL="${TABULARIUM_E2E_URL:-http://127.0.0.1:8787}"
-# Il binario Chromium: di default si cerca nel PATH (`chromium`), su macOS e
-# nelle CI si punta direttamente con TABULARIUM_CHROMIUM. Le virgolette
-# nell'invocazione non sono cosmetiche: su macOS ogni percorso plausibile
-# contiene uno spazio (`Google Chrome.app`, `Chromium.app`), e senza di esse
-# la variabile viene spezzata in parole prima di arrivare a exec.
+# The Chromium binary: by default it is looked up in the PATH (`chromium`), on macOS and in CI
+# it is pointed to directly with TABULARIUM_CHROMIUM. The quotes in the invocation are not
+# cosmetic: on macOS every plausible path contains a space (`Google Chrome.app`,
+# `Chromium.app`), and without them the variable is broken into words before reaching exec.
 CHROME_BIN="${TABULARIUM_CHROMIUM:-}"
 if [ -z "$CHROME_BIN" ]; then
-  # Su macOS non esiste un `chromium` nel PATH: i browser stanno nei bundle.
+  # On macOS there is no `chromium` in the PATH: the browsers live in the bundles.
   for candidate in chromium \
     "/Applications/Chromium.app/Contents/MacOS/Chromium" \
     "/Applications/Google Chrome.app/Contents/MacOS/Google Chrome"; do
@@ -21,7 +20,7 @@ if [ -z "$CHROME_BIN" ]; then
   CHROME_BIN="${CHROME_BIN:-chromium}"
 fi
 command -v "$CHROME_BIN" >/dev/null 2>&1 || {
-  echo "e2e smoke: Chromium non trovato (impostare TABULARIUM_CHROMIUM)" >&2
+  echo "e2e smoke: Chromium not found (set TABULARIUM_CHROMIUM)" >&2
   exit 1
 }
 TMP_HTML="$(mktemp /tmp/tabularium-e2e.XXXXXX.html)"
@@ -38,8 +37,8 @@ trap cleanup EXIT
 if ! curl -fsS "$BASE_URL/api/health" >/dev/null 2>&1; then
   "$ROOT/scripts/run.sh" >/tmp/tabularium-e2e-server.log 2>&1 &
   SERVER_PID=$!
-  # La prima esecuzione può compilare il frontend prima di avviare Uvicorn;
-  # sei secondi erano insufficienti su macchine lente o Windows/WSL.
+  # The first run can build the frontend before starting Uvicorn; six seconds were not enough on
+  # slow machines or Windows/WSL.
   for _ in {1..120}; do
     curl -fsS "$BASE_URL/api/health" >/dev/null 2>&1 && break
     sleep 0.25

@@ -1,8 +1,8 @@
-"""Il token Hugging Face non deve mai tornare al client.
+"""The Hugging Face token must never go back to the client.
 
-Il device-code flow non esiste (né in `huggingface_hub`, né su huggingface.co:
-`POST /oauth/device/code` risponde 404): il collegamento passa da un token
-utente, e questi test fissano il contratto di quel percorso.
+The device-code flow does not exist (neither in `huggingface_hub` nor on huggingface.co: `POST
+/oauth/device/code` answers 404): the connection goes through a user token, and these tests pin
+the contract of that path.
 """
 from __future__ import annotations
 
@@ -13,7 +13,7 @@ from app.services import huggingface_auth
 
 @pytest.fixture(autouse=True)
 def _reset_state():
-    huggingface_auth._state.update(  # noqa: SLF001 - reset dello stato in memoria
+    huggingface_auth._state.update(  # noqa: SLF001 - reset of the in-memory state
         state="disconnected",
         verification_uri_complete=None,
         user_code=None,
@@ -59,7 +59,7 @@ def test_status_follows_the_stored_token(monkeypatch):
     monkeypatch.setattr(huggingface_auth, "get_token", lambda: "hf_secret")
     assert huggingface_auth.status()["state"] == "connected"
 
-    # Token revocato fuori dall'app: lo stato non resta bloccato su "connected".
+    # Token revoked outside the app: the state does not stay stuck on "connected".
     monkeypatch.setattr(huggingface_auth, "get_token", lambda: None)
     assert huggingface_auth.status()["state"] == "disconnected"
 

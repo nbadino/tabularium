@@ -7,6 +7,37 @@ Notable changes to Tabularium. The format follows
 ## [Unreleased]
 
 ### Added
+- **A home that says what to do next.** Projects opens on the page you last had in the Studio (or
+  the project worked on most recently) with its scan, then lists every project with a cover, its
+  progress (approved, to check, not read), the recognition in progress and the last activity. `/`
+  leads there instead of jumping into the last project. `GET /api/projects` returns
+  `approved_pages`, `to_check_pages`, `cover_page_id` and `last_activity_at`.
+- **Drop pages to start.** Files or a folder dropped on the home create a project: confirm its
+  name and they are uploaded to it.
+- **A logo and a tab icon**: a table whose merged cells read as a T.
+- **`tabularium recognition import-second-reading`** stores the table cells a second recognizer
+  read differently (`doubts` in each page's result file) as a finished comparison between two
+  models: the first reading against the same reading with the doubted cells as the second one read
+  them. The Studio shows them as cells to check, with the other reading on right click. No page is
+  written; verified pages, straightened pages, pages without doubts and pages another comparison
+  already covers are left alone, and `--dry-run` shows the plan.
+- **`tabularium recognition import`** stores results a model produced on another machine (one
+  `<page id>.json` per page, as the Indra gateway returns them) through the prefill itself, as
+  recognition runs with provider `import`: drafts are replaced, verified work stays, only pages in
+  the chosen statuses are touched, a straightened page is skipped and `--dry-run` shows the plan.
+- **The Lloyd's reader can return the whole page.** A whole-page package for `indra-lloyds` gives
+  the gateway its own blocks (title, issue date, page number, letter range, section titles,
+  adverts, text, table), which arrive in the project with those labels; it reads the text outside
+  the table with the stock Indra models, passed with `--stock-model-dir`. Table-only packages
+  keep working. The Indra runtime also installs rapidfuzz.
+- **Indra · Lloyd's registers (`indra-lloyds`)** joins the catalogue (experimental): a recognizer
+  fine-tuned on whole table lines of the *Lloyd's Shipping Index*, read by a pipeline of its own
+  (page flattening, line finding, one reading per line, table assembled from column marks). It
+  returns one table per page as OTSL and runs in the Indra gateway (`--line-reader`) on this
+  machine only. Its package folder (`rec.onnx`, `meta.json`, `lloyds_lines.py`) is not on Hugging
+  Face: `tabularium models import <folder> --adapter indra-lloyds` installs it, and the Models
+  page says so instead of offering a download. A serve recipe can now be `local_only`, which
+  keeps the model out of the rented-GPU lists.
 - **Indra OCR (Datalab, `datalab-to/indra-ocr`)** joins the catalogue (experimental): a 7.3M-parameter
   OCR pipeline on ONNX Runtime (line detection, recognition in 80+ languages, layout and reading
   order) that needs no GPU. Tabularium runs the vendor's `indra_ocr` package behind a small gateway
@@ -29,6 +60,20 @@ Notable changes to Tabularium. The format follows
   (`POST /api/projects/{id}/import-upload/check`). A folder import does the same check first.
 
 ### Changed
+- **One header row instead of two**: the name, Projects and Models, search and the menu share it.
+- **Pillow 13** (`pillow>=13,<14`) replaces Pillow 12, which has known security advisories. Run
+  `scripts/setup_backend.sh` again to update an existing environment.
+- **The documentation is in English and matches the code again**: `DESIGN.md` and `PRODUCT.md`
+  describe the current interface, and the design notes, backlog and benchmark log are translated.
+- **Code comments, script messages and test names are in English**, like the documentation. The
+  phases of a rented GPU's setup are read from the new English log; a log written by an earlier
+  setup is still recognised.
+- **Server messages without a translation are in English** instead of Italian: errors from rented
+  GPUs, training, model servers and settings. Messages translated into Italian, English and
+  French still follow the interface language.
+- **The model tables in the README and `docs/models.md` are generated from the code**
+  (`python scripts/surfaces.py --update-docs`); `--check` fails when they, or the surface matrix,
+  are out of date.
 - **Large folder uploads survive a failed batch.** A batch that hits a network error, a
   Cloudflare 52x, a timeout or a busy database is sent again (four retries over about a minute);
   one that still fails is named in the report and the rest of the folder goes on. Retrying is
@@ -39,6 +84,22 @@ Notable changes to Tabularium. The format follows
 - Uploaded files are copied to disk in 1 MB chunks instead of being read whole into memory.
 
 ### Fixed
+- **Configuring one cloud provider no longer touches another.** With a Vast.ai tunnel open, opening
+  the Modal, RunPod or manual step could make the Vast.ai server the active configuration again.
+  Only the chosen provider is now queried.
+- **A manual endpoint that cannot be saved says why.** The error was recorded but never shown.
+- **Importing a second reading** no longer refuses a page whose second recognizer read text
+  where the first reading has a merged cell, or one column more: the second reading gets that
+  cell (the merge is split, the table widened) and the page gets its comparison.
+- **Importing results no longer re-guesses tables from the pixels.** `tabularium recognition import`
+  ran the geometric "does this look like a table?" check on every imported Text block: about a
+  second per block, which made 15,510 pages take hours, and it could have relabelled what the
+  model had already labelled. The check now honours `table_promote` everywhere and an import turns
+  it off. Running an interrupted import again resumes it: pages it already wrote are skipped
+  (`--again` writes them once more).
+- **The model list opens on the whole catalogue.** With one model installed on the server the
+  picker opened on "Run on this computer (1)", so the remote and fine-tuned models looked
+  deleted. The filter is now applied only when chosen.
 - **Projects larger than 10,000 pages are listed in full.** The page list had a hidden cap of
   10,000: on a 14,759-page project the Studio showed "1 of 10000" and the other pages could not
   be reached. The list now has no cap unless the caller asks for one.

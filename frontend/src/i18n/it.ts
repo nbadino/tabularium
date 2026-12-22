@@ -1,8 +1,7 @@
 /**
- * Dizionario italiano — sorgente di verità della struttura.
- * `en.ts` e `fr.ts` replicano esattamente questo albero (tipati come `Dict`).
- * Le chiavi foglia possono essere stringhe oppure coppie {one, other} (plurali).
- * I segnaposto `{var}` vengono interpolati da `t()`/`tn()`.
+ * Italian dictionary — the source of truth for the structure. `en.ts` and `fr.ts` replicate
+ * exactly this tree (typed as `Dict`). The leaf keys can be strings or {one, other} pairs
+ * (plurals). The `{var}` placeholders are interpolated by `t()`/`tn()`.
  */
 
 export const it = {
@@ -135,7 +134,6 @@ export const it = {
     projectsSearchHint: "Nome del progetto…",
     noProjectMatch: "Nessun progetto corrisponde alla ricerca",
     noProjectMatchHint: "Prova un altro nome oppure cancella il filtro.",
-    firstProjectHint: "Crea un progetto per organizzare scansioni, trascrizioni automatiche e correzioni verificate. Importi le pagine nel passaggio successivo.",
     clearSearch: "Cancella ricerca",
     overview: "Panoramica",
     nextStep: "Prossimo passo",
@@ -827,6 +825,7 @@ export const it = {
       weightsMlxBody:
         'Con MLX non c’è un download da fare prima: {repo} lo scarica il server al primo avvio, nella cache di Hugging Face.',
       weightsVllmBody: 'Scarica {repo} ({size}) nel registro locale. Si fa una volta sola.',
+      weightsImportBody: 'I pesi di questo modello non si scaricano: si installano sul server da una cartella, con «tabularium models import <cartella> --adapter {adapter}».',
       downloadCta: 'Scarica i pesi',
       deleteWeights: 'Elimina i pesi',
       serverTitle: 'Server locale',
@@ -1044,12 +1043,27 @@ export const it = {
       'Il percorso deve essere assoluto (es. /archivio/scansioni oppure C:\\scansioni).',
     creating: 'Creazione…',
     create: "Crea progetto e continua",
-    list: 'Progetti registrati',
-    emptyTitle: 'Nessun progetto ancora',
-    emptyBody:
-      "Inizia dal modulo qui sopra: basta un nome. Potrai caricare immagini, PDF o archivi ZIP dal browser nel passaggio successivo.",
-    sourceBrowser: 'Caricamento da browser',
-    sourceServer: 'Cartella server',
+    resume: "Riprendi",
+    lastOpened: "Ultima pagina aperta: {date}.",
+    lastActivity: "Ultima attività: {date}.",
+    continue: "Continua",
+    open: "Apri il progetto",
+    leftToCheck: { one: "Resta {count} pagina da verificare su {total}.", other: "Restano {count} pagine da verificare su {total}." },
+    approvedN: { one: "{count} approvata", other: "{count} approvate" },
+    toCheckN: { one: "{count} da verificare", other: "{count} da verificare" },
+    unreadN: { one: "{count} da leggere", other: "{count} da leggere" },
+    startTitle: "Dalla pagina scansionata al testo strutturato",
+    startHint: "Aggiungi alcune pagine per creare il primo progetto. Poi scegli il modello che le legge.",
+    dropHint: "JPG, PNG, TIFF, WebP, PDF o ZIP. Le pagine vengono copiate sul server di Tabularium.",
+    dropNew: "Rilascia i file per creare un nuovo progetto",
+    emptyProject: "Crea un progetto vuoto",
+    filesChosen: { one: "{count} file scelto. Dai un nome al progetto: verrà aggiunto subito dopo.", other: "{count} file scelti. Dai un nome al progetto: verranno aggiunti subito dopo." },
+    stepRead: "Riconosci",
+    stepReadHint: "Con un modello sul tuo computer o su una GPU a noleggio.",
+    stepCheck: "Verifica",
+    stepCheckHint: "La scansione a sinistra, il testo o la tabella a destra.",
+    stepExport: "Esporta",
+    stepExportHint: "CSV, PDF ricercabile, Markdown o JSON.",
   },
 
   project: {
@@ -1930,7 +1944,7 @@ export const it = {
     cellAria: 'Cella riga {r}, colonna {c}',
     phantomNote:
       'Colonne fantasma: presenti nella struttura ma senza intestazione nell’originale.',
-    // DEPRECATE: usate solo da TableGridOverlay (confini sul ritaglio), non montato.
+    // DEPRECATED: used only by TableGridOverlay (boundaries on the crop), not mounted.
     vlineAria: 'Filetto verticale {n}',
     hlineAria: 'Filetto orizzontale {n}',
     otslNote: 'OTSL generato — il formato usato per il fine-tuning',
@@ -1968,8 +1982,8 @@ export const it = {
     detectOcrSummary: 'OCR {engine}: {filled} celle riempite, {blank} vuote, confidenza media {score}%',
     detectWeak:
       '{n} confini poco attestati: controllali sul ritaglio prima di trascrivere.',
-    // DEPRECATE: chiavi del solo TableGridOverlay, la superficie di editing dei
-    // confini geometria-dipendente che non è montata da nessuna parte.
+    // DEPRECATED: keys of TableGridOverlay alone, the geometry-dependent boundary editing surface
+    // that is not mounted anywhere.
     overlayTitle: 'Ritaglio e griglia proposta',
     overlayIdle: 'Trascina un confine per spostarlo. Selezionalo per leggerne il supporto o rifiutarlo.',
     overlayArmV: 'Clicca sul ritaglio dove passa il nuovo confine di colonna.',
@@ -2797,11 +2811,6 @@ export const it = {
         advanced: 'Opzioni avanzate',
       },
       title: 'GPU Cloud',
-      activeNowLabel: 'Configurazione attuale:',
-      deployGuidedTitle: 'Deploy guidato: {model} su {provider}',
-      deployGuidedHint:
-        'Il modello scelto è già preselezionato nei passi seguenti (chiave → istanza → provisioning): non serve sceglierlo di nuovo.',
-      activeNowDisabled: 'Inferenza disattivata',
       copy: 'Copia',
       copied: 'Copiato',
       gpuFilterLabel: 'Modello GPU',
@@ -2824,11 +2833,7 @@ export const it = {
       compatibilityFilter: 'Filtro automatico per {model}: almeno {vram} GB VRAM, {ram} GB RAM, {disk} GB disco, compute capability {compute} e driver CUDA {cuda}. Le GPU non compatibili non compaiono; il costo resta a carico della scelta dell’utente.',
       monkeyRefLabel: 'Runner MonkeyOCRv2',
       modelLabel: 'Modello da servire',
-      modelHint: "Usa il nome con cui il modello è esposto dall’endpoint.",
-      checkpointPublishHint: 'Il checkpoint selezionato viene trasferito sulla GPU remota. Il modello base viene scelto dal suo addestramento.',
       guidedModelHint: 'Modello già scelto. Qui configuri solo il provider e la macchina.',
-      modelCustom: 'Checkpoint fine-tuned (opzionale)',
-      modelCustomHint: 'Repo Hugging Face di un tuo checkpoint con la stessa architettura. Vuoto: quello ufficiale della ricetta.',
       modelOwnImage: 'Questo modello richiede l’immagine {image}: sceglilo prima di noleggiare, l’istanza nascerà con quella.',
       monkeyRefHint: 'Commit eseguito sulla GPU, risolto automaticamente.',
       findOffers: 'Cerca offerte',
@@ -2844,7 +2849,6 @@ export const it = {
       rentError: 'Errore durante il noleggio: {error}',
 
       tabVast: 'Vast.ai',
-      vastBody: 'Noleggia una GPU a ore e collegala a Tabularium. Del sito del provider serve solo la API key.',
       apiKeyLabel: 'Vast.ai API Key',
       apiKeyHint: 'Trova la tua chiave su vast.ai → Account → API Keys',
       apiKeyPlaceholder: 'Incolla la tua API Key',
@@ -2872,21 +2876,16 @@ export const it = {
       statusFrozen: 'congelata',
       statusRebooting: 'in riavvio',
       statusNoContact: 'nessun contatto',
-      instanceStarting: 'Il provider sta ancora avviando il container: “{action}” compare a istanza in esecuzione.',
       connect: 'Connetti tunnel',
       pause: 'Pausa',
       pauseTitle: 'Metti in pausa per interrompere il costo orario',
       resume: 'Riattiva',
       noSsh: 'Questa istanza non ha ancora un host/porta SSH assegnati (forse è in fase di avvio).',
       connected: 'Dati di connessione dell’istanza #{id} caricati qui sotto: clicca "Avvia".',
-      provisionTitle: 'Prepara il server sulla GPU',
-      provisionRun: 'Prepara e connetti',
       publishCheckpoint: 'Pubblica checkpoint',
-      checkpointDetached: 'checkpoint rimosso: registralo di nuovo dall’addestramento',
       checkpointUploading: 'Trasferimento checkpoint verso Vast.ai in corso…',
       checkpointUploaded: 'Checkpoint trasferito. Avvio del server e del tunnel…',
       checkpointUploadError: 'Trasferimento checkpoint fallito: {error}',
-      instanceInUse: 'In uso ora',
       attachingKey: 'Autorizzo questa istanza con la chiave SSH dedicata…',
       provisionStarted: 'Setup avviato: ambiente e pesi in scaricamento, alcuni minuti.',
       provisionError: 'Preparazione fallita: {error}',
@@ -2909,18 +2908,15 @@ export const it = {
       tunnelClosed: 'chiuso',
       inferenceOn: 'collegata',
       provisionFailed: 'Setup interrotto: {error}',
-      refResolved: 'Runner MonkeyOCRv2 pin-nato al commit {ref}.',
       refResolveError: 'Ref del runner non risolvibile: {error}',
       keySaved: 'Chiave salvata e cifrata su questo computer',
       keySavedHint: 'Non serve reincollarla: resta nel vault del backend. Incollane una nuova per sostituirla.',
       forgetKey: 'Dimentica chiave',
       keyForgotten: 'Chiave rimossa dal vault.',
-      setupTitle: 'Accesso a Vast.ai',
       setupRun: 'Verifica account e chiave SSH',
       setupRunning: 'Configurazione in corso…',
       setupAccountOk: '{email} · ${balance}',
       setupNoCredit: 'Credito a zero: ricarica su vast.ai prima di noleggiare, altrimenti il provider rifiuta l’istanza.',
-      setupKeyMissing: 'Chiave SSH non ancora creata',
       setupKeyReady: 'Chiave SSH {fingerprint}',
       setupKeyRegistered: 'Chiave SSH registrata sull’account Vast.ai: le nuove istanze la ricevono automaticamente.',
       setupKeyAlready: 'Chiave SSH già presente sull’account: nessun duplicato creato.',
@@ -2944,10 +2940,8 @@ export const it = {
       sshCheckOk: 'Accesso SSH riuscito su {host}:{port}.',
       sshCheckFailed: 'Accesso SSH fallito su {host}:{port}.',
 
-      tunnelTitle: 'Tunnel SSH locale',
       manualTunnelTitle: 'Connessione SSH manuale',
       manualTunnelHint: 'Serve solo per collegare un server già preparato fuori da Tabularium. Il pulsante “Prepara e connetti” compila questi dati automaticamente.',
-      tunnelActive: 'Tunnel attivo (PID {pid})',
       hostLabel: 'Host SSH',
       hostHint: 'Fornito dal provider (es. ssh5.vast.ai)',
       portLabel: 'Porta SSH',
@@ -2959,14 +2953,9 @@ export const it = {
       stop: 'Arresta tunnel',
       stopping: 'Arresto…',
       missingHostPort: 'Inserisci sia l’host che la porta SSH.',
-      started: 'Tunnel avviato su 127.0.0.1:8888 (PID: {pid}).',
       stopped: 'Tunnel terminato.',
       startError: 'Errore avvio tunnel: {error}',
       stopError: 'Errore arresto tunnel: {error}',
-      vastSetupTitle: 'Come preparo l’istanza Vast.ai?',
-      vastSetupBody:
-        'Noleggia 1x RTX 4090 o 3090 (template PyTorch/CUDA), poi via SSH esegui questo script che installa e avvia vLLM automaticamente:',
-
       tabRunpod: 'RunPod',
       runpodBody:
         'Inserisci la tua API Key per vedere i Pod noleggiati, avviarli, metterli in pausa e usare il proxy HTTPS diretto — nessun tunnel SSH necessario.',
@@ -3264,6 +3253,7 @@ export const it = {
     xiaomiLayoutThreshold: 'Soglia del layout (PP-DocLayoutV3)',
     xiaomiLayoutModel: 'Modello di layout (PP-DocLayoutV3)',
     indraWorkflowIntro: 'Indra OCR è un pipeline ONNX (rilevamento righe, riconoscimento, layout e ordine di lettura) che gira su CPU; con una GPU NVIDIA usa CUDA. Le modifiche valgono al prossimo avvio del server.',
+    indraLloydsWorkflowIntro: "Lettore di righe per i registri Lloyd's: un riconoscitore Indra adattato che legge ogni riga della tabella per intero e ricostruisce le colonne. Restituisce una tabella per pagina. Le modifiche valgono dal prossimo avvio del server.",
     indraDevice: 'Dispositivo',
     indraDeviceAutoHint: 'CUDA se disponibile, altrimenti CPU',
     indraThreads: 'Thread per pagina',

@@ -255,7 +255,7 @@ def test_indra_native_page_without_a_gateway_says_where_to_start_it():
         url="http://127.0.0.1:8889/v1", model="indra-ocr", adapter=inference.get_adapter("indra-ocr"),
     )
     client.native_url = None
-    with pytest.raises(RuntimeError, match="gateway Indra OCR"):
+    with pytest.raises(RuntimeError, match="Indra OCR gateway not reachable"):
         client.indra_native_page(Image.new("RGB", (8, 8)))
 
 

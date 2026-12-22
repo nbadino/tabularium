@@ -18,7 +18,7 @@ beforeEach(() => {
     if (path === '/projects') return { items: [{ id: 1, name: 'Registro', pages_count: 3 }] }
     if (path.endsWith('/workflow')) return { total_pages: 3, approved_pages: 0, counts: { new: 3 }, next_page: { id: 4 } }
     if (path.endsWith('/datasets')) {
-      if (fail) throw new Error('Rete non disponibile')
+      if (fail) throw new Error('Network unavailable')
       return { built, report: built ? { pages: { with_blocks: 1 } } : null }
     }
     return training
@@ -26,7 +26,7 @@ beforeEach(() => {
 })
 afterEach(() => { cleanup(); vi.clearAllMocks() })
 
-it('con sole bozze propone un campione corretto e mantiene visibili tutti gli strumenti', async () => {
+it('with drafts only it proposes a corrected sample and keeps all the tools visible', async () => {
   render(<MemoryRouter><FineTuningPage /></MemoryRouter>)
   await screen.findByRole('heading', { name: 'Prepara un campione corretto' })
   expect(screen.getByRole('link', { name: 'Apri lo Studio' })).toHaveAttribute('href', '/progetti/1/studio?page=4')
@@ -35,14 +35,14 @@ it('con sole bozze propone un campione corretto e mantiene visibili tutti gli st
   expect(screen.getByText('0 pagine approvate')).toBeInTheDocument()
 })
 
-it('con dati utili propone la configurazione del training senza richiedere tutto il corpus approvato', async () => {
+it('with useful data it proposes the training configuration without requiring the whole corpus approved', async () => {
   built = true
   render(<MemoryRouter><FineTuningPage /></MemoryRouter>)
   await screen.findByRole('heading', { name: 'Configura l’addestramento' })
   expect(screen.getByText('Dataset disponibile')).toBeInTheDocument()
 })
 
-it('un errore nel caricamento non viene descritto come dati mancanti', async () => {
+it('a loading error is not described as missing data', async () => {
   fail = true
   render(<MemoryRouter><FineTuningPage /></MemoryRouter>)
   await screen.findByRole('button', { name: 'Riprova a caricare lo stato' })
@@ -67,7 +67,7 @@ it('a registered checkpoint points to its own inference setup before evaluation'
   expect(screen.getByRole('link', { name: 'Servi il modello' })).toHaveAttribute('href', '/modelli?modello=custom-trained-42&passo=dove')
 })
 
-it('mostra il passo Confronta modelli e distingue lo stato di dataset e valutazione con pagine approvate', async () => {
+it('shows the Compare models step and tells the state of dataset and evaluation with approved pages', async () => {
   vi.mocked(apiGet).mockImplementation(async (path) => {
     if (path === '/projects') return { items: [{ id: 1, name: 'Registro', pages_count: 3 }] }
     if (path.endsWith('/workflow')) return { total_pages: 3, approved_pages: 1, counts: { approved: 1 }, next_page: { id: 4 } }

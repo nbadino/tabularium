@@ -1,20 +1,18 @@
-"""Ambiente MLX gestito automaticamente da Tabularium.
+"""MLX environment managed automatically by Tabularium.
 
-Su Apple Silicon vLLM non gira (è un progetto CUDA-first) e non esiste un
-percorso CUDA: il serving locale nativo è **MLX**, esposto come endpoint
-OpenAI-compatibile da `mlx-vlm` (`python -m mlx_vlm.server`). È lo stesso
-principio di `local_runtime.py` per vLLM: l'utente non prepara un venv a mano.
-Alla prima messa in servizio Tabularium crea `<root>/mlx-runtime` e ci
-installa `mlx-vlm`; dopo è un controllo istantaneo.
+On Apple Silicon vLLM does not run (it is a CUDA-first project) and there is no CUDA path:
+native local serving is **MLX**, exposed as an OpenAI-compatible endpoint by `mlx-vlm` (`python
+-m mlx_vlm.server`). It is the same principle as `local_runtime.py` for vLLM: the user does not
+prepare a venv by hand. The first time a model is served Tabularium creates `<root>/mlx-runtime`
+and installs `mlx-vlm` in it; afterwards it is an instant check.
 
-Perché un ambiente separato: `mlx-vlm` porta `transformers`, `mlx` e i suoi
-pesi. Il processo dashboard non deve averli (§4 di AGENTS.md: nessuna
-dipendenza PyTorch nel processo che serve la UI); il server MLX è un
-sottoprocesso, esattamente come vLLM.
+Why a separate environment: `mlx-vlm` brings `transformers`, `mlx` and its weights. The
+dashboard process must not have them (docs/spec/30-stack.md: no PyTorch dependency in the
+process that serves the UI); the MLX server is a subprocess, exactly like vLLM.
 
-L'ambiente è per *piattaforma*, non per modello: i pesi li scarica `mlx-vlm`
-dalla cache Hugging Face alla prima richiesta, quindi non passano dal registro
-modelli (`<root>/models`).
+The environment is per *platform*, not per model: `mlx-vlm` downloads the weights into the
+Hugging Face cache at the first request, so they do not go through the model registry
+(`<root>/models`).
 """
 from __future__ import annotations
 
@@ -27,10 +25,9 @@ from pathlib import Path
 
 from .. import config
 
-# `mlx-vlm` è l'unico pacchetto necessario: porta con sé `mlx`, `mlx-lm`,
-# `transformers` e il server FastAPI. Pinned to the release the MLX paths were measured
-# on (Unlimited-OCR, Qwen3-VL, PaddleOCR-VL: mlx_vlm 0.7.1); mineru-vl-utils' [mlx]
-# extra accepts 0.7.x too.
+# `mlx-vlm` is the only package needed: it brings along `mlx`, `mlx-lm`, `transformers` and the
+# FastAPI server. Pinned to the release the MLX paths were measured on (Unlimited-OCR, Qwen3-VL,
+# PaddleOCR-VL: mlx_vlm 0.7.1); mineru-vl-utils' [mlx] extra accepts 0.7.x too.
 PACKAGES = ["mlx-vlm==0.7.1"]
 
 
@@ -47,7 +44,7 @@ def python_bin() -> Path:
 
 
 def is_ready() -> bool:
-    """Vero quando l'ambiente esiste e `mlx-vlm` è importabile da lì."""
+    """True when the environment exists and `mlx-vlm` can be imported from it."""
     if not python_bin().exists():
         return False
     probe = subprocess.run(
@@ -110,25 +107,23 @@ def install_state() -> dict:
 
 
 def ensure_ready() -> None:
-    """Crea il venv MLX e installa `mlx-vlm` se manca. Bloccante.
+    """Create the MLX venv and install `mlx-vlm` when missing. Blocking.
 
-    La prima volta scarica `mlx-vlm` e le sue dipendenze (un minuto circa su
-    banda normale); le volte successive trova `mlx_vlm` importabile e ritorna
-    subito.
+    The first time it downloads `mlx-vlm` and its dependencies (about a minute on a normal
+    connection); later it finds `mlx_vlm` importable and returns at once.
     """
     if is_ready():
         return
     target = _dir()
     target.mkdir(parents=True, exist_ok=True)
-    # `clear=True` cancella il contenuto della cartella: il venv si crea
-    # **prima** di scrivere stato e log, altrimenti i file appena scritti
-    # spariscono e durante l'installazione la UI legge «absent» con il log
-    # vuoto — proprio nei minuti in cui servono.
+    # `clear=True` deletes the folder's contents: the venv is created **before** writing state
+    # and log, otherwise the files just written disappear and during the installation the UI
+    # reads "absent" with an empty log — exactly in the minutes when they are needed.
     try:
         venv.EnvBuilder(with_pip=True, clear=True).create(str(target))
     except Exception as exc:  # noqa: BLE001
         _write_state(state="error", error=str(exc))
-        raise RuntimeError(f"creazione dell'ambiente MLX fallita: {exc}") from exc
+        raise RuntimeError(f"creating the MLX environment failed: {exc}") from exc
     _write_state(state="installing", error=None)
     with _log_file().open("ab") as fh:
         stamp = datetime.now(timezone.utc).isoformat()
@@ -149,21 +144,22 @@ def ensure_ready() -> None:
             )
         except (OSError, subprocess.CalledProcessError) as exc:
             _write_state(state="error", error=str(exc))
-            raise RuntimeError(f"installazione dell'ambiente MLX fallita: {exc}") from exc
+            raise RuntimeError(f"installing the MLX environment failed: {exc}") from exc
     if not is_ready():
-        _write_state(state="error", error="mlx_vlm non importabile dopo l'installazione")
-        raise RuntimeError("installazione dell'ambiente MLX incompleta")
+        _write_state(state="error", error="mlx_vlm cannot be imported after the installation")
+        raise RuntimeError("incomplete installation of the MLX environment")
     _write_state(state="ready", error=None)
 
 
 def unlimited_ocr_serve_argv(
     repo: str, *, port: int, host: str = "127.0.0.1", cache_limit_gb: float | None = None,
 ) -> list[str]:
-    """Command for Unlimited-OCR's dedicated MLX OpenAI server.
+    """Command of Unlimited-OCR's dedicated MLX server.
 
-    `mlx_vlm.server` does not inject the image for the `unlimited_ocr` architecture
-    (see `unlimited_ocr_mlx_server.py`). The dedicated server exposes the same OpenAI
-    interface over `mlx_vlm.generate` inside `<root>/mlx-runtime`.
+    It does not use `mlx_vlm.server`: for the `unlimited_ocr` architecture that server does not
+    inject the image (see `unlimited_ocr_mlx_server.py`). The dedicated server exposes the same
+    OpenAI interface but uses the `mlx_vlm.generate` API, which works. It still runs in the MLX
+    venv, like the generic server.
     """
     script = Path(__file__).with_name("unlimited_ocr_mlx_server.py")
     return [
@@ -225,11 +221,11 @@ def serve_argv(
     host: str = "127.0.0.1",
     settings: dict | None = None,
 ) -> list[str]:
-    """Comando del server MLX, OpenAI-compatibile.
+    """Command of the MLX server, OpenAI-compatible.
 
-    `mlx-vlm` non ha `--served-model-name`: il nome che il client deve chiedere
-    è l'id del checkpoint (lo stesso che compare in `/v1/models`). Il server
-    scarica i pesi da Hugging Face alla prima richiesta.
+    `mlx-vlm` has no `--served-model-name`: the name the client must ask for is the checkpoint's
+    id (the same that appears in `/v1/models`). The server downloads the weights from Hugging
+    Face at the first request.
     """
     argv = [
         str(python_bin()),

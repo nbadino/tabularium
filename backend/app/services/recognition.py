@@ -1,9 +1,9 @@
-"""Run persistenti di riconoscimento bulk.
+"""Persistent bulk recognition runs.
 
-La connessione HTTP crea e osserva il lavoro; non lo possiede. Ogni pagina
-viene elaborata in un worker backend e il risultato normalizzato viene salvato
-subito in SQLite, quindi cambiare pagina o chiudere il browser non interrompe
-la coda. Le bozze restano modificabili dallo Studio anche a inferenza spenta.
+The HTTP connection creates and observes the work; it does not own it. Every page is processed
+in a backend worker and the normalised result is saved in SQLite at once, so changing page or
+closing the browser does not interrupt the queue. The drafts stay editable from the Studio even
+with inference off.
 """
 from __future__ import annotations
 
@@ -15,6 +15,7 @@ import logging
 import threading
 import time
 from datetime import datetime, timezone
+from pathlib import Path
 from typing import Any
 
 from fastapi import HTTPException
@@ -22,6 +23,7 @@ from fastapi import HTTPException
 from ..adapters import runs as runstore
 from . import hardware, inference, ocr as ocrmod, prefill, run_documents
 from .i18n import msg
+from .model_adapters import get_adapter
 
 log = logging.getLogger(__name__)
 
@@ -61,21 +63,19 @@ def _release_inference(
     resource_id: str | None = None,
     credential_ref: str | None = None,
 ) -> None:
-    """Impedisce nuove chiamate e libera la risorsa usata dalla run.
+    """Prevent new calls and release the resource the run used.
 
-    Con `stop_policy='disable_inference'` il patto con l'utente è «a fine
-    sessione la GPU torna libera». Per il serving locale significa fermare il
-    processo vLLM; per un provider remoto significa fermare **l'istanza
-    esatta** registrata dalla run (`resource_id`): cercare «la prima che
-    capita» nell'elenco dell'account rischierebbe di spegnere una risorsa
-    diversa da quella che ha lavorato. Se l'identità puntuale manca (endpoint
-    custom) si disattiva solo il client: meno sicuro, ma mai distruttivo verso
-    la risorsa sbagliata.
+    With `stop_policy='disable_inference'` the pact with the user is "at the end of the session
+    the GPU is free again". For local serving it means stopping the vLLM process; for a remote
+    provider it means stopping **the exact instance** the run recorded (`resource_id`): looking
+    for "the first one that comes up" in the account's list would risk shutting down a resource
+    other than the one that did the work. When the precise identity is missing (custom endpoint)
+    only the client is disabled: less safe, but never destructive towards the wrong resource.
 
-    Il tunnel del pannello Vast salva solo l'URL locale, non l'istanza: in quel
-    caso l'istanza è quella raggiungibile all'endpoint SSH del tunnel attivo,
-    un'identità puntuale quanto l'id. Se nemmeno così si trova, è un errore:
-    la run deve dire che la GPU è ancora accesa, non tacerlo.
+    The Vast panel's tunnel saves only the local URL, not the instance: in that case the
+    instance is the one reachable at the active tunnel's SSH endpoint, an identity as precise as
+    the id. If it cannot be found even so, it is an error: the run must say the GPU is still on,
+    not keep quiet about it.
     """
     inference.save_inference_config({"enabled": False})
     if provider == "local":
@@ -97,13 +97,12 @@ def _release_inference(
             resource_id = str(found) if found is not None else None
     if not resource_id:
         raise RuntimeError(
-            f"istanza {provider} non identificata: la GPU non è stata arrestata, "
-            "fermala dal pannello Cloud"
+            f"instance {provider} not identified: the GPU was not stopped, stop it from the Cloud "
+            "panel"
         )
     if not api_key:
         raise RuntimeError(
-            "credenziale del provider non disponibile: impossibile arrestare "
-            f"la risorsa {resource_id} in sicurezza"
+            f"provider credential not available: cannot stop the resource {resource_id} safely"
         )
     if provider == "vast":
         cloud_manager.control_vast_instance(api_key, int(resource_id), "stop")
@@ -112,12 +111,11 @@ def _release_inference(
 
 
 def _run_out(row, *, include_items: bool = True, results: str | int = "all") -> dict[str, Any]:
-    """Una sessione con le sue pagine.
+    """A session with its pages.
 
-    `results` decide quanto output grezzo del modello viaggia con le pagine:
-    `"all"` (export), `"none"` (liste) o l'id di una pagina (lo Studio, che
-    ne mostra una sola). Tutto l'output di 200 pagine pesava 4,7 MB, riletto
-    ogni due secondi da una lista che non lo mostra.
+    `results` decides how much raw model output travels with the pages: `"all"` (export),
+    `"none"` (lists) or a page's id (the Studio, which shows only one). The whole output of 200
+    pages weighed 4.7 MB, read again every two seconds by a list that does not show it.
     """
     out = dict(row)
     with _LOCK:
@@ -193,10 +191,9 @@ def create_run(
     try:
         runstore.check(project_id, unique_ids, engine=engine)
         if engine == "model":
-            # L'endpoint dichiarato deve rispondere PRIMA di accodare migliaia di
-            # pagine destinate a fallire una a una. La sonda è corta e non avvia
-            # nulla: per un serverless freddo è il segnale giusto per andare a
-            # riattivarlo dalla pagina Modelli, non un falso blocco.
+            # The declared endpoint must answer BEFORE thousands of pages destined to fail one
+            # by one are queued. The probe is short and starts nothing: for a cold serverless it
+            # is the right signal to go and wake it up from the Models page, not a false block.
             client_probe = inference.get_vllm_client(timeout=5)
             probe = client_probe.test_connection(timeout=5.0)
             if not probe.get("ok") and str(client_probe.url).startswith(("http://127.0.0.1:", "http://localhost:")):
@@ -213,9 +210,9 @@ def create_run(
                     detail=msg("model_endpoint_unreachable", lang, url=cfg.get("url") or ""),
                 )
 
-        # L'OCR è un percorso locale alternativo: non deve ereditare il provider
-        # dell'endpoint modello precedentemente configurato (per esempio Vast.ai),
-        # altrimenti storico e lifecycle descrivono una risorsa cloud che non usa.
+        # OCR is an alternative local path: it must not inherit the provider of the previously
+        # configured model endpoint (for example Vast.ai), otherwise history and lifecycle
+        # describe a cloud resource it does not use.
         provider = _provider(cfg) if engine == "model" else "local"
         run_id = runstore.create(
             project_id,
@@ -240,7 +237,7 @@ def create_run(
     except runstore.ModelBusy as exc:
         raise HTTPException(
             status_code=409,
-            detail=f"il modello sta già elaborando la sessione #{exc.run_id}",
+            detail=f"the model is already processing session #{exc.run_id}",
         ) from exc
     except runstore.PagesBusy as exc:
         raise HTTPException(
@@ -372,7 +369,7 @@ def _effective_page_workers(run, client) -> int:
 
 
 def _recognize_page(run, item, opts, client, engine, cancel: threading.Event):
-    """Riconosce una pagina: blocchi emessi, riepilogo, eventuale errore."""
+    """Recognise a page: blocks emitted, summary, error if any."""
     blocks: list[dict[str, Any]] = []
     summary: dict[str, Any] | None = None
     failure: str | None = None
@@ -403,23 +400,23 @@ def _recognize_page(run, item, opts, client, engine, cancel: threading.Event):
             elif event["type"] == "page_done":
                 summary = event["summary"]
             elif event["type"] == "error":
-                failure = str(event.get("message") or "riconoscimento non riuscito")
+                failure = str(event.get("message") or "recognition failed")
     except Exception as exc:  # noqa: BLE001
         failure = str(exc)
     return blocks, summary, failure
 
 
-# Quanto aspettare che il server locale riavviato risponda: con i pesi già in
-# cache MLX ci mette 20–60 s; il margine copre un Mac lento o sotto pressione.
+# How long to wait for the restarted local server to answer: with the weights already cached MLX
+# takes 20–60 s; the margin covers a slow Mac or one under pressure.
 RECOVERY_READY_TIMEOUT_S = 240
 
 
 def _recover_local_server(run, cancel: threading.Event) -> bool:
-    """Riavvia il server locale del modello se è morto; vero se ora risponde.
+    """Restart the model's local server when it died; true when it now answers.
 
-    Vale solo per i modelli serviti su questa macchina: un endpoint remoto
-    non si riavvia da qui. Se il server è ancora vivo l'errore era un altro, e
-    riprovare non servirebbe.
+    It holds only for the models served on this machine: a remote endpoint cannot be restarted
+    from here. If the server is still alive the error was another one, and retrying would not
+    help.
     """
     if run["engine"] != "model" or str(run["provider"] or "") != "local" or not run["adapter_id"]:
         return False
@@ -427,7 +424,7 @@ def _recover_local_server(run, cancel: threading.Event) -> bool:
 
     from . import serve_manager
 
-    # Il server esce poco dopo il guasto: si lascia il tempo di accorgersene.
+    # The server exits shortly after the fault: leave time to notice.
     deadline = time.monotonic() + 5
     while serve_manager.get_status().running and time.monotonic() < deadline:
         time.sleep(0.5)
@@ -477,7 +474,7 @@ def _worker(run_id: int, cancel: threading.Event) -> None:
 
                 profile = profilestore.get(profile_id)
                 if profile is None:
-                    raise RuntimeError("il modello salvato di questa sessione è stato eliminato")
+                    raise RuntimeError("the saved model of this session was deleted")
                 try:
                     key = model_keys.key_for(profile, run["owner_id"])
                 except model_keys.MissingKey as exc:
@@ -486,7 +483,7 @@ def _worker(run_id: int, cancel: threading.Event) -> None:
                 client = inference.client_for_profile(profile, api_key=key)
         engine = ocrmod.OcrEngine() if run["engine"] == "ocr" else None
         if engine is not None and not engine.available:
-            raise RuntimeError("nessun motore OCR locale disponibile")
+            raise RuntimeError("no local OCR engine available")
 
         # A model that parses whole documents gets the pages together, so it can
         # use cross-page context; every other model goes page by page.
@@ -555,6 +552,9 @@ def _worker(run_id: int, cancel: threading.Event) -> None:
                     continue
                 _mark_item(item["id"], "running", started_at=_now(), error=None)
                 blocks, summary, failure = _recognize_page(run, item, opts, client, engine, cancel)
+                # A local server that died halfway (on a small Mac the GPU can time out and the
+                # server exits) must not make the page fail: it is restarted and the page is retried
+                # once. Only if the failed attempt wrote nothing, so no blocks are duplicated.
                 if failure and not blocks and not cancel.is_set() and _recover_local_server(run, cancel):
                     _mark_item(item["id"], "running", error=None)
                     blocks, summary, failure = _recognize_page(run, item, opts, client, engine, cancel)
@@ -583,12 +583,12 @@ def _worker(run_id: int, cancel: threading.Event) -> None:
                     credential_ref=target.get("credential_ref"),
                 )
             except Exception as exc:  # noqa: BLE001
-                # Il riconoscimento e i suoi risultati sono già conclusi:
-                # un problema nel rilascio della GPU non deve trasformarli in
-                # una run fallita. Resta però uno stato visibile da risolvere.
+                # Recognition and its results are already concluded: a problem in releasing the
+                # GPU must not turn them into a failed run. It does remain a visible state to
+                # resolve.
                 runstore.set_error(
                     run_id,
-                    f"risultati salvati, ma il modello non è stato arrestato: {exc}",
+                    f"results saved, but the model was not stopped: {exc}",
                 )
     except Exception as exc:  # noqa: BLE001
         runstore.fail(run_id, run["job_id"] if run else None, error=str(exc), ended=_now())
@@ -603,7 +603,7 @@ def _finish_item(run_id: int, item, blocks, summary, failure, cancel: threading.
     if cancel.is_set() and summary is None:
         _mark_item(item["id"], "cancelled", ended_at=_now())
     elif failure or summary is None:
-        _mark_item(item["id"], "failed", error=failure or "nessun risultato", ended_at=_now())
+        _mark_item(item["id"], "failed", error=failure or "no result", ended_at=_now())
     else:
         raw = {"summary": summary, "blocks": blocks}
         _mark_item(
@@ -648,7 +648,7 @@ def _recognize_as_document(run_id: int, run, items, opts, client, cancel: thread
         row = pagestore.get(int(item["page_id"]))
         image = pagesvc.load_source_image(row) if row is not None else None
         if image is None:
-            raise RuntimeError(f"pagina {item['page_id']}: immagine non disponibile")
+            raise RuntimeError(f"page {item['page_id']}: image not available")
         return image
 
     def recognize_alone(item, page_client) -> None:
@@ -681,6 +681,210 @@ def _wait_while_paused(run_id: int, cancel: threading.Event) -> None:
                 return
         _refresh_counts(run_id)
         cancel.wait(PAUSE_POLL_S)
+
+
+# --- results read elsewhere -----------------------------------------------------
+# How far a box may reach past the page before the result is taken for another scan's.
+IMPORT_BOX_TOLERANCE = 0.02
+IMPORT_CHUNK = 5000
+
+
+class _ImportedPage:
+    """A client whose native page is a result the model produced before, read from a file.
+
+    It stands where `VllmClient` does in the prefill, so an imported page goes through
+    the same label resolution, table parsing and draft rules as a page read now. It has
+    no model behind it: anything but the native page (a table crop fallback, say) fails
+    and is reported on the block.
+    """
+
+    def __init__(self, adapter, model: str, payload: dict) -> None:
+        self.adapter = adapter
+        self.model = model
+        self.last_trace: dict[str, Any] = {}
+        self._payload = payload
+
+    def __getattr__(self, name: str):
+        if name.endswith("_native_page"):
+            return self._native_page
+        raise AttributeError(f"an imported result has no model to call: {name}")
+
+    def _native_page(self, image, **_kwargs) -> list[dict]:
+        return self.adapter.parse_native_result(self._payload)
+
+
+def _imported_payload(path: Path, page: dict[str, Any]) -> dict:
+    """The file as the gateway's reply for this page, or a ValueError saying why not."""
+    try:
+        data = json.loads(path.read_text(encoding="utf-8"))
+    except (OSError, ValueError) as exc:
+        raise ValueError(f"{path.name}: not a readable JSON file ({exc})") from exc
+    blocks = data.get("blocks") if isinstance(data, dict) else None
+    if not isinstance(blocks, list):
+        raise ValueError(f"{path.name}: no `blocks` list")
+    width, height = int(page["width"] or 0), int(page["height"] or 0)
+    if width <= 0 or height <= 0:
+        raise ValueError(f"page {page['id']} has no known size")
+    for block in blocks:
+        box = block.get("bbox") if isinstance(block, dict) else None
+        if not isinstance(box, (list, tuple)) or len(box) != 4:
+            raise ValueError(f"{path.name}: a block without a four-number box")
+        x0, y0, x1, y1 = (float(value) for value in box)
+        if (
+            min(x0, y0) < -IMPORT_BOX_TOLERANCE * max(width, height)
+            or x1 > width * (1 + IMPORT_BOX_TOLERANCE)
+            or y1 > height * (1 + IMPORT_BOX_TOLERANCE)
+        ):
+            raise ValueError(
+                f"{path.name}: a box ({x0:.0f},{y0:.0f},{x1:.0f},{y1:.0f}) does not fit the "
+                f"page ({width}x{height}): the result was read on another image"
+            )
+    # The reader's boxes are in the pixels of the scan; the page knows its size.
+    return {**data, "width": width, "height": height}
+
+
+def import_results(
+    project_id: int,
+    source: str | Path,
+    *,
+    adapter_id: str,
+    statuses: tuple[str, ...] = ("new",),
+    mode: str = "replace_drafts",
+    owner_id: int | None = None,
+    limit: int | None = None,
+    chunk: int = IMPORT_CHUNK,
+    dry_run: bool = False,
+    again: bool = False,
+    progress=None,
+) -> dict[str, Any]:
+    """Store results a model produced elsewhere as recognition runs of this project.
+
+    `source` holds one `<page id>.json` per page: what the Indra gateway's reader
+    returns for it (`blocks` with a label, a box in the scan's pixels and the text).
+    Every selected page is written by the prefill itself, in `mode` (by default the
+    unverified drafts are replaced and what a person drew or verified stays), and the
+    work is recorded as recognition runs with provider `import`, `chunk` pages each.
+
+    Left out, and counted in the report: files of no page of the project, pages whose
+    status is not in `statuses`, and pages whose canvas is a straightened master (the
+    boxes were read on the original pixels), and pages an earlier import of this model
+    already wrote, so an interrupted import is resumed by running it again (`again`
+    writes them once more). `dry_run` returns the plan and writes nothing. Raises
+    ValueError for a request that cannot be honoured at all.
+    """
+    from ..adapters import pages as pagestore
+    from . import pages as pagesvc
+
+    folder = Path(source).expanduser()
+    if not folder.is_dir():
+        raise ValueError(f"not a directory: {folder}")
+    if mode not in {"merge", "replace_drafts"}:
+        raise ValueError("an import may merge or replace drafts, never replace verified work")
+    if chunk < 1:
+        raise ValueError("chunk must be at least 1")
+    adapter = get_adapter(adapter_id)
+    if getattr(adapter, "native_runner", None) != "indra":
+        raise ValueError(
+            f"'{adapter_id}': results can be imported for the models of the Indra gateway only"
+        )
+    files = {
+        int(path.stem): path for path in folder.iterdir()
+        if path.suffix == ".json" and path.stem.isdigit()
+    }
+    pages = {
+        int(page["id"]): page for page in pagestore.all_for_project(project_id)
+        if int(page["id"]) in files
+    }
+    done = set() if again else runstore.pages_imported(project_id, adapter_id)
+    skipped_status: dict[str, int] = {}
+    transformed = 0
+    already = 0
+    selected: list[int] = []
+    for page_id in sorted(pages):
+        page = pages[page_id]
+        if page["status"] not in statuses:
+            skipped_status[page["status"]] = skipped_status.get(page["status"], 0) + 1
+        elif page_id in done:
+            already += 1
+        elif pagesvc.has_active_transform(page):
+            transformed += 1
+        else:
+            selected.append(page_id)
+    if limit is not None:
+        selected = selected[: max(0, int(limit))]
+    report: dict[str, Any] = {
+        "dry_run": dry_run,
+        "files": len(files),
+        "selected": len(selected),
+        "skipped": {
+            "not_in_project": len(files) - len(pages),
+            "status": skipped_status,
+            "transformed": transformed,
+            "already_imported": already,
+        },
+        "runs": [],
+        "imported": 0,
+        "failed": 0,
+    }
+    if dry_run or not selected:
+        return report
+
+    model = str(adapter.capabilities.served_model_name or adapter_id)
+    for start in range(0, len(selected), chunk):
+        page_ids = selected[start:start + chunk]
+        try:
+            run_id = runstore.create(
+                project_id, page_ids, engine="model", mode=mode, model_mode="native",
+                stop_policy="none", owner_id=owner_id, model_name=model,
+                adapter_id=adapter_id, provider="import", endpoint=None,
+            )
+        except runstore.ModelBusy as exc:
+            raise ValueError(f"recognition #{exc.run_id} is running: import when it has ended") from exc
+        except runstore.PagesBusy as exc:
+            raise ValueError(f"some pages are in the running recognition #{exc.run_id}") from exc
+        report["runs"].append(run_id)
+        counts = _run_import(run_id, adapter, model, files, pages, progress)
+        report["imported"] += counts.get("finished", 0)
+        report["failed"] += counts.get("failed", 0)
+    return report
+
+
+def _run_import(run_id: int, adapter, model: str, files: dict, pages: dict, progress) -> dict[str, int]:
+    """One import run, in the caller's thread: a page per file, as `_worker` does."""
+    cancel = threading.Event()
+    run = None
+    try:
+        run = runstore.start(run_id, _now())
+        opts = prefill.PrelabelOptions(
+            mode=run["mode"], model_mode="native", recognition_run_id=run_id,
+            keep_source_pixels=True,
+            # The labels are the model's: a block is not re-guessed from the pixels.
+            # (The geometric check also costs about a second per block.)
+            table_promote=False,
+        )
+        for item in runstore.items_for_run(run_id):
+            page_id = int(item["page_id"])
+            _mark_item(item["id"], "running", started_at=_now(), error=None)
+            try:
+                client = _ImportedPage(adapter, model, _imported_payload(files[page_id], pages[page_id]))
+            except ValueError as exc:
+                blocks, summary, failure = [], None, str(exc)
+            else:
+                blocks, summary, failure = _recognize_page(run, item, opts, client, None, cancel)
+            _finish_item(run_id, item, blocks, summary, failure, cancel)
+            if progress is not None:
+                progress(page_id, failure)
+        counts = runstore.count_items(run_id)
+        runstore.finish(
+            run_id, run["job_id"],
+            state="finished_with_errors" if counts.get("failed", 0) else "finished",
+            job_state="finished", ended=_now(),
+        )
+        return counts
+    except BaseException as exc:
+        # An interrupted import (Ctrl-C included) must not leave a run that looks alive.
+        runstore.fail(run_id, run["job_id"] if run else None, error=str(exc) or type(exc).__name__, ended=_now())
+        raise
 
 
 def cancel_run(run_id: int) -> dict[str, Any]:
@@ -749,15 +953,15 @@ def retry_failed_run(
 
 
 def reconcile_runs() -> None:
-    """Un riavvio non perde i risultati finiti: marca solo la coda interrotta."""
-    # Il lifespan puo essere riaperto dallo stesso processo (test client,
-    # reload controllati). In quel caso i thread ancora vivi non sono run
-    # interrotte e non vanno riconciliate come fallite.
+    """A restart does not lose the finished results: it marks only the interrupted queue."""
+    # The lifespan can be reopened by the same process (test client, controlled reloads). In
+    # that case the threads still alive are not interrupted runs and must not be reconciled as
+    # failed.
     with _LOCK:
         active_ids = set(_ACTIVE)
     runstore.reconcile(
         active_ids,
-        message="backend riavviato durante il riconoscimento; riprova le sole pagine non completate",
+        message="backend restarted during the recognition; retry only the pages not completed",
         ended=_now(),
     )
 

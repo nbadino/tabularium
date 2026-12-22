@@ -30,18 +30,20 @@ function sumErrorMessage(check: TableCheck, t: (key: string, vars?: Record<strin
   })
 }
 
-/** Celle con testo confermate, sul totale di quelle che si possono confermare. */
+/** Cells with text confirmed, out of the total of those that can be confirmed. */
 function verifiedCount(grid: TableGrid): { n: number; total: number } {
   const filled = grid.cells.filter((cell) => (cell.text ?? '').trim() !== '')
   return { n: filled.filter((cell) => cell.verified).length, total: filled.length }
 }
-// Un gesto di modifica coinvolge più comandi di Univer (apertura, conferma,
-// eventuale conversione): restano un solo passo finché riguardano le stesse
-// celle. La finestra copre anche una digitazione non brevissima.
+// An editing gesture involves several Univer commands (opening, confirmation, possible
+// conversion): they stay a single step as long as they concern the same cells. The window also
+// covers typing that is not very short.
 const CELL_COALESCE_MS = 5000
 
-/** Chiave delle posizioni cambiate: più comandi prodotti dallo stesso edit
- *  sulla stessa cella entrano in un solo passo di undo. */
+/**
+ * Key of the changed positions: several commands produced by the same edit on the same cell go
+ * into a single undo step.
+ */
 function changedCellKey(before: TableGrid, after: TableGrid): string | null {
   const beforeCells = new Map(before.cells.map((cell) => [`${cell.r}:${cell.c}`, cell]))
   const afterCells = new Map(after.cells.map((cell) => [`${cell.r}:${cell.c}`, cell]))
@@ -59,9 +61,11 @@ function changedCellKey(before: TableGrid, after: TableGrid): string | null {
   return changed.length > 0 ? `${before.rows}x${before.cols}:${changed.sort().join(',')}` : null
 }
 
-/** Contenuto della tabella senza i metadati di revisione della cella. Serve a
- *  riconoscere gli stati intermedi che Univer crea durante un singolo edit:
- *  stesso testo e stessa geometria, ma `verified` già spento. */
+/**
+ * Content of the table without the cell's review metadata. It serves to recognise the
+ * intermediate states Univer creates during a single edit: same text and same geometry, but
+ * `verified` already off.
+ */
 function gridContentSignature(grid: TableGrid): string {
   return JSON.stringify([
     grid.rows,
@@ -74,9 +78,11 @@ function gridContentSignature(grid: TableGrid): string {
 
 const cellPosition = (cell: TableCell) => `${cell.r}:${cell.c}`
 
-/** Mantiene l'ultima forma verificata di ogni cella. Un edit di testo rende la
- *  cella non verificata, ma non deve cancellare la verità precedente: serve a
- *  ripristinarla quando Ctrl+Z torna esattamente a quel testo. */
+/**
+ * Keeps the last verified form of every cell. A text edit makes the cell not verified, but must
+ * not erase the previous truth: it serves to restore it when Ctrl+Z goes back to exactly that
+ * text.
+ */
 function updateVerifiedCache(cache: Map<string, TableCell>, before: TableGrid, after: TableGrid) {
   const previous = new Map(before.cells.map((cell) => [cellPosition(cell), cell]))
   for (const cell of after.cells) {
@@ -120,8 +126,10 @@ function selectionLabel(selection: SheetSelection): string {
   return start === end ? start : `${start}:${end}`
 }
 
-/** Il corpo della vista di lavoro: carica la griglia dal server, possiede i
- *  confini sull'inchiostro e monta la superficie scelta. */
+/**
+ * The body of the work view: it loads the grid from the server, owns the boundaries on the ink
+ * and mounts the chosen surface.
+ */
 export function TableWorkspacePanel({
   serverId,
   projectId,
@@ -133,17 +141,21 @@ export function TableWorkspacePanel({
   flushRef,
 }: {
   serverId: number
-  /** Libreria di intestazioni note: vive nel progetto, non nel browser. */
+  /** Library of known headers: it lives in the project, not in the browser. */
   projectId: number | null
-  /** Versione esterna della griglia. Un aggiornamento ricarica i dati nello
-   *  stesso pannello, senza smontarlo. */
+  /**
+   * External version of the grid. An update reloads the data in the same panel, without
+   * unmounting it.
+   */
   version?: number
   pageImageUrl: string | null
   pageId: number | null
   pageImageSize: { w: number; h: number } | null
   onSaveTable: (serverId: number, grid: TableGrid) => Promise<string>
-  /** Riceve una funzione che salva subito ciò che l'autosave non ha ancora
-   *  salvato: chi chiude la vista (la seconda finestra) la chiama prima. */
+  /**
+   * Receives a function that saves at once what the autosave has not saved yet: whoever closes
+   * the view (the second window) calls it first.
+   */
   flushRef?: MutableRefObject<(() => Promise<void>) | null>
 }) {
   const { t, tn } = useI18n()
@@ -178,10 +190,11 @@ export function TableWorkspacePanel({
 
   const [sheetFallbackRevision, setSheetFallbackRevision] = useState(0)
   const [splitAt, setSplitAt] = useState<number | null>(null)
-  /** La cronologia è una sequenza di snapshot completi: testo, merge e
-   *  metadati `source`/`verified` tornano indietro insieme. Univer riceve ogni
-   *  snapshot senza essere rimontato, quindi scroll e selezione restano dove
-   *  sono. */
+  /**
+   * The history is a sequence of complete snapshots: text, merges and the `source`/`verified`
+   * metadata go back together. Univer receives every snapshot without being remounted, so scroll
+   * and selection stay where they are.
+   */
   const historyPast = useRef<TableGrid[]>([])
   const historyFuture = useRef<TableGrid[]>([])
   const sheetEditBase = useRef<TableGrid | null>(null)
@@ -203,9 +216,9 @@ export function TableWorkspacePanel({
     return () => { stale = true }
   }, [projectId])
 
-  // Controlli aritmetici: il server rifà le somme sui valori correnti poco
-  // dopo ogni modifica e indica le celle sospette. Un errore di rete toglie
-  // solo l'aiuto, non blocca il foglio.
+  // Arithmetic checks: the server redoes the sums on the current values shortly after every edit
+  // and points to the suspect cells. A network error removes only the help, it does not block the
+  // sheet.
   const [checks, setChecks] = useState<TableChecksOut | null>(null)
   const [active, setActive] = useState<{ r: number; c: number } | null>(null)
   const [selection, setSelection] = useState<SheetSelection>({ startRow: 0, startColumn: 0, endRow: 0, endColumn: 0 })
@@ -414,8 +427,10 @@ export function TableWorkspacePanel({
         (k) => !k.ok && [...k.cells, k.total].some(([r, c]) => r === active.r && c === active.c),
       )
     : []
-  /** Somma confrontata con la scansione: la stampa sbaglia, la trascrizione
-   *  resta com'è e la somma smette di contare come errore. */
+  /**
+   * Sum compared with the scan: the print is wrong, the transcription stays as it is and the sum
+   * stops counting as an error.
+   */
   const toggleMisprint = (key: string, on: boolean) => {
     const current = gridRef.current
     if (!current) return
@@ -440,8 +455,8 @@ export function TableWorkspacePanel({
       .catch(() => setError(t('table.loadFailed')))
   }, [serverId, t, version])
 
-  // Tutte le scritture passano dalla stessa coda: una risposta vecchia non
-  // può sovrascrivere la correzione nuova. Flush attende anche i salvataggi in volo.
+  // All the writes go through the same queue: an old response cannot overwrite the new
+  // correction. Flush also waits for the saves in flight.
   const doSave = useCallback((model: TableGrid): Promise<void> => {
     const signature = univerGridSignature(model)
     if (pendingSave.current?.signature === signature) return pendingSave.current.promise
@@ -465,8 +480,8 @@ export function TableWorkspacePanel({
     return operation
   }, [onSaveTable, serverId, t])
 
-  // Autosave col debounce dei blocchi. Vale per la superficie Univer, che
-  // notifica il modello dopo ogni modifica effettiva.
+  // Autosave with the blocks' debounce. It holds for the Univer surface, which notifies the model
+  // after every actual change.
   useEffect(() => {
     if (!grid) return
     if (univerGridSignature(grid) === savedRef.current) return
@@ -474,10 +489,9 @@ export function TableWorkspacePanel({
     return () => clearTimeout(timer)
   }, [grid, doSave])
 
-  // L'autosave aspetta 900 ms: chi esce prima non deve perdere l'ultima
-  // modifica. `flush` la salva subito; si chiama uscendo dalla vista (dialogo
-  // chiuso, link, seconda finestra chiusa dal suo pulsante), e chiudere la
-  // finestra con modifiche ancora in volo chiede conferma.
+  // The autosave waits 900 ms: whoever leaves earlier must not lose the last edit. `flush` saves
+  // it at once; it is called on leaving the view (dialog closed, link, second window closed from
+  // its button), and closing the window with edits still in flight asks for confirmation.
   const dirty = () =>
     !!gridRef.current && univerGridSignature(gridRef.current) !== savedRef.current
   const flushLatest = useRef(async () => {})
@@ -508,17 +522,21 @@ export function TableWorkspacePanel({
     historyFuture.current = []
   }
 
-  /** Porta un modello completo nel foglio senza rimontarlo. Se il controller
-   *  non è ancora pronto si usa il remount come ripiego, ma è l'eccezione: il
-   *  lavoro normale conserva vista e selezione. */
+  /**
+   * Bring a complete model into the sheet without remounting it. When the controller is not ready
+   * yet the remount is the fallback, but it is the exception: normal work preserves view and
+   * selection.
+   */
   const applySnapshot = (next: TableGrid) => {
     const applied = sheetController?.applyGrid(next) ?? false
     if (!applied) setSheetFallbackRevision((revision) => revision + 1)
     applyModel(next)
   }
 
-  /** Una modifica nata nel foglio è già visibile in Univer: qui si registra
-   *  solo lo snapshot precedente per la cronologia comune. */
+  /**
+   * An edit born in the sheet is already visible in Univer: here only the previous snapshot is
+   * recorded for the common history.
+   */
   const commitFromSheet = (next: TableGrid, beforeEdit?: TableGrid) => {
     const current = gridRef.current
     if (!current || univerGridSignature(next) === univerGridSignature(current)) return
@@ -539,7 +557,7 @@ export function TableWorkspacePanel({
     applyModel(next)
   }
 
-  /** Modifica calcolata fuori da Univer (merge, split, colonne, righe). */
+  /** Edit computed outside Univer (merge, split, columns, rows). */
   const commitModelChange = (next: TableGrid, updateSheet = true) => {
     const current = gridRef.current
     if (!current || univerGridSignature(next) === univerGridSignature(current)) return
@@ -551,15 +569,15 @@ export function TableWorkspacePanel({
     else applyModel(next)
   }
 
-  /** Applica la separazione scelta nel dialogo senza ricaricare la vista. */
+  /** Apply the split chosen in the dialog without reloading the view. */
   const applySplit = (next: TableGrid | null, parts: number, mode: 'columns' | 'headerRows' = 'columns') => {
     const current = gridRef.current
     setSplitAt(null)
     if (!current || !next) return
     void parts
     void mode
-    // Operazione riuscita: il risultato è già nel foglio. Un banner verde o
-    // giallo che dice soltanto «fatto» aggiunge rumore e sposta l'attenzione.
+    // Successful operation: the result is already in the sheet. A green or yellow banner that
+    // only says "done" adds noise and shifts the attention.
     setNotice(null)
     commitModelChange(next)
   }
@@ -570,9 +588,9 @@ export function TableWorkspacePanel({
     if (!current || !previous) return
     const currentContent = gridContentSignature(current)
     let previousContent = gridContentSignature(previous)
-    // Se l'undo sta tornando da un testo modificato a quello originale, salta
-    // gli stati intermedi che hanno già il testo originale ma conservano il
-    // flag «non verificata» prodotto dall'apertura dell'editor.
+    // When the undo is going back from an edited text to the original one, skip the intermediate
+    // states that already have the original text but keep the "not verified" flag produced by
+    // opening the editor.
     if (previousContent !== currentContent) {
       while (historyPast.current.length > 0) {
         const older = historyPast.current[historyPast.current.length - 1]
@@ -629,9 +647,11 @@ export function TableWorkspacePanel({
     return null
   }
 
-  /** Le operazioni di colonna. Quelle che non hanno niente da chiedere si
-   *  applicano subito; la separazione passa dal dialogo, che serve a scegliere
-   *  il separatore e a vedere l'effetto **prima** di applicarlo. */
+  /**
+   * The column operations. Those that have nothing to ask are applied at once; the split goes
+   * through the dialog, which serves to choose the separator and see the effect **before**
+   * applying it.
+   */
   const runColumnOp = (op: ColumnOp, selection: SheetSelection) => {
     const current = gridRef.current
     if (!current) return
@@ -642,8 +662,10 @@ export function TableWorkspacePanel({
       return
     }
 
-    /** Riscrivere il modello dicendo quante celle sono cambiate davvero: su una
-     *  colonna di cinquanta righe è l'unico riscontro che si ha. */
+    /**
+     * Rewrite the model saying how many cells really changed: on a fifty-row column it is the
+     * only feedback there is.
+     */
     const commit = (before: TableGrid, next: TableGrid) => {
       void before
       setNotice(null)
@@ -655,10 +677,10 @@ export function TableWorkspacePanel({
         setNotice(t('table.mergeNothing'))
         return
       }
-      // Una fusione non può tenere più valori diversi. Su un registro questo
-      // significherebbe perdere un valore restando per giunta `verified`: si
-      // rifiuta e si dice cosa fare, invece di scegliere. Un solo valore passa
-      // anche se sta sotto l'angolo vuoto (caso tipico delle testate a due righe).
+      // A merge cannot hold several different values. On a register this would mean losing a
+      // value while moreover staying `verified`: it is refused and we say what to do, instead of
+      // choosing. A single value passes even when it is below the empty corner (typical case of
+      // two-row headers).
       if (!mergeKeepsEveryText(current, from, column, to, endColumn)) {
         setNotice(t('table.mergeWouldLose'))
         return
@@ -691,9 +713,9 @@ export function TableWorkspacePanel({
           : op === 'fractions'
             ? fractionsColumn(current, column)
             : op === 'fill'
-              ? // Con **una cella sola** selezionata l'intento è «questo valore
-                // vale per tutto ciò che sta sotto»: si propaga fino in fondo
-                // alla colonna. Con un intervallo scelto si rispetta l'intervallo.
+              ? // With **a single cell** selected the intent is "this value
+                // holds for everything below it": it is propagated to the bottom of the column.
+                // With a chosen range the range is respected.
                 fillDown(current, column, from, to === from ? current.rows - 1 : to)
               : transformColumnCase(current, column, op)
     if (!next) {
@@ -703,13 +725,14 @@ export function TableWorkspacePanel({
     commit(before, next)
   }
 
-  /** Riga o colonna: si aggiunge o si toglie una traccia.
+  /**
+   * Row or column: a track is added or removed.
    *
-   *  La struttura nuova la calcola `lib/grid.ts` (`insertTrack`/`deleteTrack`),
-   *  che sa cosa succede a una cella unita che attraversa il punto e come seguono
-   *  `vlines`/`hlines`/`phantom_cols`; il foglio riceve il nuovo snapshot in
-   *  place. È il gesto con cui si corregge un'intestazione o una colonna che il
-   *  modello ha mancato. */
+   * `lib/grid.ts` computes the new structure (`insertTrack`/`deleteTrack`): it knows what happens
+   * to a merged cell that crosses the point and how `vlines`/`hlines`/`phantom_cols` follow; the
+   * sheet receives the new snapshot in place. It is the gesture that corrects a header or a
+   * column the model missed.
+   */
   const runTrackOp = async (op: TrackOp, selection: SheetSelection) => {
     const current = gridRef.current
     if (!current) return
@@ -737,16 +760,16 @@ export function TableWorkspacePanel({
       setNotice(t('table.columnOpRefused'))
       return
     }
-    // Una traccia è una modifica strutturale e entra nella stessa cronologia
-    // delle correzioni di cella, senza rimontare il foglio.
+    // A track is a structural change and enters the same history as the cell corrections, without
+    // remounting the sheet.
     setNotice(null)
     commitModelChange(next)
   }
 
   if (error && !grid) return <p className="text-[12px] text-[color:var(--color-ink-2)]">{error}</p>
   if (!grid) {
-    // La forma della vista che sta arrivando — barra, azioni, pagina e foglio —
-    // così all'arrivo dei dati niente salta: ogni pezzo compare al suo posto.
+    // The shape of the view that is arriving — bar, actions, page and sheet — so when the data
+    // arrives nothing jumps: every piece appears in its place.
     return (
       <div className="flex min-h-0 flex-1 flex-col gap-2" role="status" aria-label={t('content.tableLoading')}>
         <span className="load-cell h-7 w-full rounded-[var(--radius-md)]" />
@@ -942,9 +965,9 @@ export function TableWorkspacePanel({
         </div>
       </div>
 
-      {/* Le somme che non tornano e toccano la cella selezionata, con il loro
-          comando «refuso»: servono per agire, quindi restano in una riga. Il
-          resto dello stato delle somme è il Σ qui sopra. */}
+      {/* The sums that do not add up and touch the selected cell, with their "misprint" command:
+          they are needed to act, so they stay in one row. The rest of the state of the sums is
+          the Σ above. */}
       {activeProblems.length > 0 && (
         <p className="text-[11px] text-[color:var(--color-warn)]">
           {activeProblems.map((k, i) => (

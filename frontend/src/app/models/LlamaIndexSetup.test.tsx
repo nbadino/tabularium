@@ -127,7 +127,7 @@ describe('LlamaIndexSetup', () => {
     vi.mocked(syncInferenceFromBackend).mockResolvedValue({} as never)
   })
 
-  it('salva il workflow e attiva il provider LlamaIndex con la chiave inserita', async () => {
+  it('saves the workflow and activates the LlamaIndex provider with the key entered', async () => {
     const user = userEvent.setup()
     const onClose = vi.fn()
     render(<LlamaIndexSetup model={model} onClose={onClose} />)
@@ -152,7 +152,7 @@ describe('LlamaIndexSetup', () => {
     expect(onClose).toHaveBeenCalled()
   })
 
-  it('offre Agentic Plus e i soli valori filigrana accettati da LlamaCloud', async () => {
+  it('offers Agentic Plus and only the watermark values LlamaCloud accepts', async () => {
     const user = userEvent.setup()
     render(<LlamaIndexSetup model={model} onClose={vi.fn()} />)
 

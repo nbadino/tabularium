@@ -1,4 +1,4 @@
-"""Le assegnazioni non concedono permessi e le approvazioni non saltano la revisione."""
+"""Assignments grant no permissions and approvals do not skip the review."""
 import pytest
 from fastapi.testclient import TestClient
 from app import config
@@ -63,7 +63,7 @@ def test_handoff_request_changes_resubmit_and_approve(team):
         assert work['state']=='pending'
         url=f"/api/pages/{team['page']}/work/review"
         body={'expected_version':2,'annotation_revision':0,'decision':'approved'}
-        assert c.post(url,json=body).status_code==403  # non auto-approvazione
+        assert c.post(url,json=body).status_code==403  # no self-approval
         login(c,'reviewer_work')
         assert c.post(url,json={**body,'decision':'changes_requested'}).status_code==422
         response=c.post(url,json={**body,'decision':'changes_requested','note':'Correggere Aurora'})
@@ -76,7 +76,7 @@ def test_handoff_request_changes_resubmit_and_approve(team):
         response=c.post(url,json={**body,'expected_version':4})
         assert response.status_code==200, response.text
         assert response.json()['state']=='approved'
-        # Una correzione successiva invalida l'approvazione anche passando da un'API diversa.
+        # A later correction invalidates the approval even when it goes through a different API.
         c.patch(f"/api/blocks/{team['block']}",json={'content':'Aurora corrected'})
         work=c.get(f"/api/pages/{team['page']}/work").json()
         assert work['state']=='changes_requested'

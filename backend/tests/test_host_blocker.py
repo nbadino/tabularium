@@ -7,7 +7,7 @@ from fastapi import HTTPException
 
 from app.services import model_registry, paddle_runtime, recognition
 
-NO_AVX2 = "la CPU di questo server non supporta AVX2"
+NO_AVX2 = "this server's CPU does not support AVX2"
 
 
 @pytest.fixture

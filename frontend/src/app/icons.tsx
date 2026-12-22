@@ -1,17 +1,16 @@
 /**
- * Il sistema di segni.
+ * The system of signs.
  *
- * Disegnati, non presi in prestito da Unicode: una sola famiglia di tratto —
- * griglia 16, tratto 1.5, terminali e giunzioni squadrate — così i segni
- * appartengono allo stesso sistema dei filetti da 1px della pagina.
+ * Drawn, not borrowed from Unicode: a single stroke family — 16 grid, 1.5 stroke, square
+ * terminals and joins — so the signs belong to the same system as the page's 1px rules.
  *
- * Le icone sono sempre decorative: ogni controllo porta il proprio nome
- * scritto o un `aria-label`. Nessuna azione è affidata al solo segno.
+ * The icons are always decorative: every control carries its own written name or an `aria-label`.
+ * No action is entrusted to the sign alone.
  */
 import type { SVGProps } from 'react'
 
 interface IconProps extends Omit<SVGProps<SVGSVGElement>, 'children'> {
-  /** Dimensione in px del lato; default 14, la misura dei controlli densi. */
+  /** Side length in px; default 14, the measure of the dense controls. */
   size?: number
 }
 
@@ -41,7 +40,7 @@ function Icon({
 
 /* --- navigazione ---------------------------------------------------------- */
 
-/** Archivio: la pila di fogli registrati. */
+/** Archive: the stack of registered sheets. */
 export const IconArchive = (p: IconProps) => (
   <Icon {...p}>
     <path d="M2 4h12v3H2z" />
@@ -50,15 +49,7 @@ export const IconArchive = (p: IconProps) => (
   </Icon>
 )
 
-/** Progetti: cartelle in registro. */
-export const IconProjects = (p: IconProps) => (
-  <Icon {...p}>
-    <path d="M2 3.5h4.5L8 5.5h6v7H2z" />
-    <path d="M2 8.5h12" />
-  </Icon>
-)
-
-/** Annotazione: il pennino che traccia il blocco. */
+/** Annotation: the nib that traces the block. */
 export const IconAnnotate = (p: IconProps) => (
   <Icon {...p}>
     <path d="M2 14v-3L10.5 2.5 13.5 5.5 5 14z" />
@@ -66,7 +57,7 @@ export const IconAnnotate = (p: IconProps) => (
   </Icon>
 )
 
-/** Dataset: le righe JSONL impilate. */
+/** Dataset: the stacked JSONL rows. */
 export const IconDataset = (p: IconProps) => (
   <Icon {...p}>
     <path d="M2 3h12v10H2z" />
@@ -74,7 +65,7 @@ export const IconDataset = (p: IconProps) => (
   </Icon>
 )
 
-/** Training: il chip con le sue piste. */
+/** Training: the chip with its tracks. */
 export const IconTraining = (p: IconProps) => (
   <Icon {...p}>
     <path d="M4.5 4.5h7v7h-7z" />
@@ -82,15 +73,7 @@ export const IconTraining = (p: IconProps) => (
   </Icon>
 )
 
-/** Modelli: livelli del catalogo e dell'endpoint attivo. */
-export const IconModels = (p: IconProps) => (
-  <Icon {...p}>
-    <path d="M2 4.5 8 1.8l6 2.7-6 2.7z" />
-    <path d="m2 8 6 2.7L14 8M2 11.5l6 2.7 6-2.7" />
-  </Icon>
-)
-
-/** Valutazione: la misura contro il bersaglio. */
+/** Evaluation: the measurement against the target. */
 export const IconEvaluate = (p: IconProps) => (
   <Icon {...p}>
     <path d="M2 13.5h12" />
@@ -98,7 +81,7 @@ export const IconEvaluate = (p: IconProps) => (
   </Icon>
 )
 
-/** Playground: la prova che parte. */
+/** Playground: the trial that starts. */
 export const IconPlayground = (p: IconProps) => (
   <Icon {...p}>
     <path d="M3 2.5l10 5.5-10 5.5z" />
@@ -160,7 +143,7 @@ export const IconTrash = (p: IconProps) => (
   </Icon>
 )
 
-/** Tabella: la griglia con la cella unita. */
+/** Table: the grid with the merged cell. */
 export const IconTable = (p: IconProps) => (
   <Icon {...p}>
     <path d="M2 3h12v10H2z" />
@@ -168,14 +151,14 @@ export const IconTable = (p: IconProps) => (
   </Icon>
 )
 
-/** Prefill OCR: il segno generato dalla macchina, non dalla mano. */
+/** OCR prefill: the sign made by the machine, not by the hand. */
 export const IconPrefill = (p: IconProps) => (
   <Icon {...p}>
     <path d="M8 1.5l1.7 4.8L14.5 8l-4.8 1.7L8 14.5l-1.7-4.8L1.5 8l4.8-1.7z" />
   </Icon>
 )
 
-/** Flusso di lettura: la sequenza fra i blocchi. */
+/** Reading flow: the sequence between the blocks. */
 export const IconFlow = (p: IconProps) => (
   <Icon {...p}>
     <path d="M2 4.5h6.5a2.5 2.5 0 0 1 0 5H5" />
@@ -196,14 +179,14 @@ export const IconMinus = (p: IconProps) => (
   </Icon>
 )
 
-/** Selezione e spostamento di un blocco. */
+/** Selecting and moving a block. */
 export const IconSelect = (p: IconProps) => (
   <Icon {...p}>
     <path d="M3 2.5l9 6-4.1 1.1-1.5 3.9z" />
   </Icon>
 )
 
-/** Rettangolo di annotazione. */
+/** Annotation rectangle. */
 export const IconRectangle = (p: IconProps) => (
   <Icon {...p}>
     <path d="M2.5 3h11v10h-11z" />
@@ -211,7 +194,7 @@ export const IconRectangle = (p: IconProps) => (
   </Icon>
 )
 
-/** Poligono di annotazione con vertici espliciti. */
+/** Annotation polygon with explicit vertices. */
 export const IconPolygon = (p: IconProps) => (
   <Icon {...p}>
     <path d="M3 4l5-2 5 4-2 7H4z" />
@@ -219,14 +202,14 @@ export const IconPolygon = (p: IconProps) => (
   </Icon>
 )
 
-/** Mano aperta: trascinamento della pagina. */
+/** Open hand: dragging the page. */
 export const IconHand = (p: IconProps) => (
   <Icon {...p}>
     <path d="M5 7V3.5a1 1 0 012 0V7M7 6V2.5a1 1 0 012 0V7M9 6V3.5a1 1 0 012 0V8M11 6.5a1 1 0 012 0v3c0 2.5-1.7 4-4.2 4H6c-1.4 0-2.4-.7-3.1-1.8L1.7 9.8a1.1 1.1 0 011.8-1.3L5 10z" />
   </Icon>
 )
 
-/** Pagina riportata interamente nel campo visivo. */
+/** Page brought entirely into the field of view. */
 export const IconFit = (p: IconProps) => (
   <Icon {...p}>
     <path d="M2 6V2h4M10 2h4v4M14 10v4h-4M6 14H2v-4" />
@@ -240,7 +223,7 @@ export const IconCheck = (p: IconProps) => (
   </Icon>
 )
 
-/** Lente: la ricerca dei comandi (⌘K). */
+/** Lens: the command search (⌘K). */
 export const IconSearch = (p: IconProps) => (
   <Icon {...p}>
     <circle cx="7" cy="7" r="4.5" />
@@ -248,14 +231,14 @@ export const IconSearch = (p: IconProps) => (
   </Icon>
 )
 
-/** Chevron: apre e chiude una fisarmonica. */
+/** Chevron: opens and closes an accordion. */
 export const IconChevron = (p: IconProps) => (
   <Icon {...p}>
     <path d="M4 6l4 4 4-4" />
   </Icon>
 )
 
-/** Allarme: il canale degli errori, distinto per forma e non solo per colore. */
+/** Alarm: the error channel, distinct by shape and not only by colour. */
 export const IconAlert = (p: IconProps) => (
   <Icon {...p}>
     <path d="M8 1.5L15 14H1z" />
@@ -264,7 +247,7 @@ export const IconAlert = (p: IconProps) => (
   </Icon>
 )
 
-/** Avviso: la stessa famiglia, segno diverso. */
+/** Warning: the same family, a different sign. */
 export const IconWarn = (p: IconProps) => (
   <Icon {...p}>
     <path d="M2 2h12v12H2z" />
@@ -273,7 +256,7 @@ export const IconWarn = (p: IconProps) => (
   </Icon>
 )
 
-/** Scansione dell'archivio: la lente sul foglio. */
+/** Scan of the archive: the lens on the sheet. */
 export const IconScan = (p: IconProps) => (
   <Icon {...p}>
     <path d="M1.5 4V1.5H4M12 1.5h2.5V4M14.5 12v2.5H12M4 14.5H1.5V12" />
@@ -290,7 +273,7 @@ export const IconSave = (p: IconProps) => (
   </Icon>
 )
 
-/** Copia negli appunti. */
+/** Copy to the clipboard. */
 export const IconCopy = (p: IconProps) => (
   <Icon {...p}>
     <path d="M5.5 5.5h8v8h-8z" />
@@ -314,7 +297,7 @@ export const IconCloud = (p: IconProps) => (
   </Icon>
 )
 
-/** Persone / condivisione dell'accesso: due teste e le spalle. */
+/** People / sharing access: two heads and the shoulders. */
 export const IconUsers = (p: IconProps) => (
   <Icon {...p}>
     <circle cx="6" cy="5.5" r="2.5" />

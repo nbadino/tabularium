@@ -4,8 +4,10 @@ import type { ConventionItem, ConventionsOut } from '../../lib/types'
 import { ErrorNotice, Module, SkeletonLines } from '../../app/ui'
 import { useI18n } from '../../i18n'
 
-/** Le convenzioni predefinite hanno id noti: li tradiamo via i18n, con
- *  fallback sull'etichetta salvata nel progetto (per le convenzioni custom). */
+/**
+ * The default conventions have known ids: we translate them through i18n, falling back to the
+ * label saved in the project (for custom conventions).
+ */
 const KNOWN_IDS: Record<string, string> = {
   soft_hyphen: 'conventions.c_soft_hyphen',
   sigle: 'conventions.c_sigle',

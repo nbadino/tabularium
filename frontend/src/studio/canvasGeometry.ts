@@ -16,7 +16,7 @@ export interface Box {
 export const clamp = (value: number, min: number, max: number) =>
   Math.min(max, Math.max(min, value))
 
-/** Mantiene sempre una porzione afferrabile della pagina dentro il tavolo. */
+/** Always keeps a grabbable portion of the page inside the table. */
 export function clampViewport(
   viewport: ViewState,
   container: Size,
@@ -34,7 +34,7 @@ export function clampViewport(
   }
 }
 
-/** Limita lo spostamento senza deformare il blocco. */
+/** Limits the movement without deforming the block. */
 export function clampDragDelta(box: Box, dx: number, dy: number, image: Size): Pt {
   return {
     x: clamp(dx, -box.x, image.w - box.x - box.w),
@@ -42,7 +42,7 @@ export function clampDragDelta(box: Box, dx: number, dy: number, image: Size): P
   }
 }
 
-/** Riporta punti trasformati nei limiti della pagina. */
+/** Brings transformed points back within the page's limits. */
 export function clampPoints(points: Pt[], image: Size): Pt[] {
   return points.map((point) => ({
     x: clamp(point.x, 0, image.w),
@@ -50,8 +50,10 @@ export function clampPoints(points: Pt[], image: Size): Pt[] {
   }))
 }
 
-/** Normalizza il delta di una wheel event a pixel: i mouse (Firefox) parlano
- *  in righe o pagine, i touchpad in pixel frazionari. */
+/**
+ * Normalise a wheel event's delta to pixels: mice (Firefox) speak in lines or pages, touchpads in
+ * fractional pixels.
+ */
 export function wheelDeltaPixels(
   evt: { deltaX: number; deltaY: number; deltaMode: number },
   viewportHeight: number,
@@ -60,9 +62,11 @@ export function wheelDeltaPixels(
   return { x: evt.deltaX * unit, y: evt.deltaY * unit }
 }
 
-/** Fattore di zoom per un gesto Ctrl+rotella / pinch del touchpad: esponenziale
- *  sul delta reale (il pinch resta continuo), con clamp che limita lo scatto
- *  discreto del mouse (~±15% per notch) senza appiattire il gesto lento. */
+/**
+ * Zoom factor for a Ctrl+wheel / touchpad pinch gesture: exponential on the real delta (the pinch
+ * stays continuous), with a clamp that limits the mouse's discrete jump (~±15% per notch) without
+ * flattening the slow gesture.
+ */
 export function wheelZoomFactor(dy: number): number {
   return clamp(Math.exp(-dy * 0.0025), 0.85, 1.18)
 }
