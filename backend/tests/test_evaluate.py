@@ -800,3 +800,23 @@ def test_evaluate_rejects_endpoints_on_private_networks(tmp_path, monkeypatch):
             )
             assert r.status_code == 400, (field, r.text)
     assert called == [], "no request may leave before the endpoint is validated"
+
+
+def test_an_evaluation_is_on_disk_before_it_is_announced_as_ended(monkeypatch):
+    """Whoever sees it ended may restart the backend at once: the report must already be saved."""
+    monkeypatch.setattr(evmod, "evaluate_with_baseline", lambda project_id, **_kw: {"pages": []})
+    seen: list[tuple[str, str]] = []
+    monkeypatch.setattr(
+        evmod, "_save_state",
+        lambda project_id, job: seen.append((job["state"], evmod._JOBS[project_id]["state"])),
+    )
+    try:
+        evmod.start_evaluation(990001)
+        for _ in range(200):
+            if evmod._JOBS[990001]["state"] != "running":
+                break
+            time.sleep(0.01)
+        assert evmod._JOBS[990001]["state"] == "done"
+        assert seen == [("running", "running"), ("done", "running")]
+    finally:
+        evmod._JOBS.pop(990001, None)

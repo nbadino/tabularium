@@ -722,13 +722,15 @@ def start_evaluation(project_id: int, *, lang: str = "it", **kwargs) -> dict:
 
     def worker() -> None:
         try:
-            job.update(report=evaluate_with_baseline(project_id, lang=lang, **kwargs), state="done")
+            outcome = {"report": evaluate_with_baseline(project_id, lang=lang, **kwargs), "state": "done"}
         except Exception as exc:  # noqa: BLE001 - the error goes to the status, not lost
-            job.update(error=str(exc), state="error")
+            outcome = {"error": str(exc), "state": "error"}
         try:
-            _save_state(project_id, job)
+            # Disk first: whoever sees the evaluation ended must find it there after a restart.
+            _save_state(project_id, {**job, **outcome})
         except OSError:
             pass  # the in-memory status still answers until the next restart
+        job.update(outcome)
 
     threading.Thread(target=worker, name=f"evaluate-{project_id}", daemon=True).start()
     return {"started": True, "state": "running"}

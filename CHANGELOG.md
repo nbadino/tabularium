@@ -106,6 +106,12 @@ Notable changes to Tabularium. The format follows
 - Uploaded files are copied to disk in 1 MB chunks instead of being read whole into memory.
 
 ### Fixed
+- **A recognition stops after 10 pages in a row fail with the same error**, instead of spending
+  the whole document on a dead endpoint. The pages left are marked failed with the reason, and
+  *Retry* sends them again. A busy gateway (429, 503) does not count.
+- A checkpoint preparation that ended while its status was being read could be recorded as failed.
+- An evaluation is saved to disk before it is shown as ended, so a restart right after keeps it.
+- `PUT /api/projects/{id}/members/{user_id}` no longer wants the user id in the body too.
 - **Undo in the Studio takes back the last thing done.** Canvas and drafts had a history each, so
   the button could revert a draft's text instead of the box drawn after it, and Ctrl+Z ignored the
   drafts. There is now one history for both, and any new edit clears *Redo*.

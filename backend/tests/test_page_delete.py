@@ -56,8 +56,11 @@ def test_delete_page_single_and_bulk_permissions_and_external_files(client, tmp_
     assert len(pages1) == 2
 
     # Share read-only with viewer, edit with editor.
-    client.put(f"/api/projects/{pid1}/members/{viewer['id']}", json={"user_id": viewer["id"], "role": "viewer"})
+    client.put(f"/api/projects/{pid1}/members/{viewer['id']}", json={"role": "viewer"})
     client.put(f"/api/projects/{pid1}/members/{editor['id']}", json={"user_id": editor["id"], "role": "editor"})
+    # The path names the user; a body that names another is refused.
+    clash = client.put(f"/api/projects/{pid1}/members/{editor['id']}", json={"user_id": viewer["id"]})
+    assert clash.status_code == 400
 
     # Viewer gets 403; outsider gets 404.
     _login(client, "viewer_u")

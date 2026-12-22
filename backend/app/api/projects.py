@@ -266,7 +266,7 @@ def set_project_member(
     user: dict = Depends(authsvc.get_current_user),
 ) -> ProjectMemberOut:
     _require_project_manager(project_id, user)
-    if payload.user_id != user_id:
+    if payload.user_id not in (None, user_id):
         raise HTTPException(status_code=400, detail="user_id incoerente")
     member = members.set_member(project_id, user_id, payload.role, actor=user)
     return ProjectMemberOut(**member)
