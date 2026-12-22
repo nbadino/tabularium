@@ -1,11 +1,11 @@
 import { Component, lazy, Suspense, useEffect } from 'react'
 import type { ReactElement } from 'react'
-import { Link, Route, Routes } from 'react-router'
+import { Link, Navigate, Route, Routes } from 'react-router'
 import AuthGate from './app/AuthGate'
 import Layout from './app/Layout'
 import { ConfirmProvider } from './app/confirm'
 import { useAuth } from './app/auth'
-import { HomeRedirect, LegacyRedirect } from './app/HomeRedirect'
+import { LegacyRedirect } from './app/LegacyRedirect'
 import { LEGACY_PATHS } from './app/legacyRoutes'
 const RecognizePage = lazy(() => import('./pages/RecognizePage'))
 const ResultsPage = lazy(() => import('./pages/ResultsPage'))
@@ -134,7 +134,7 @@ export default function App() {
             <Routes>
               <Route path="tabella/:blockId" element={<TableWorkspacePage />} />
               <Route element={<Layout />}>
-                <Route index element={<HomeRedirect />} />
+                <Route index element={<Navigate to="/progetti" replace />} />
                 <Route path="progetti" element={<ProjectsPage />} />
                 <Route path="progetti/:id">
                   <Route index element={<ProjectDetailPage />} />

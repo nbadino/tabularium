@@ -149,6 +149,11 @@ export interface Project {
   archive_dir: string | null
   settings_json: Record<string, unknown>
   pages_count: number
+  approved_pages?: number
+  /** Read by a model or touched by a person, not approved yet. */
+  to_check_pages?: number
+  cover_page_id?: number | null
+  last_activity_at?: string | null
   created_at: string
   owner_name?: string | null
   members_count?: number

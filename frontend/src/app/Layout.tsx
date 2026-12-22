@@ -1,6 +1,6 @@
 /** Global navigation by activity, with the subsections visible in their context. */
 import { Link, NavLink, Outlet, useLocation, useNavigate } from 'react-router'
-import { Suspense, useEffect, useLayoutEffect, useRef, useState } from 'react'
+import { Suspense, useEffect, useState } from 'react'
 import { apiGet } from '../lib/api'
 import { syncInferenceFromBackend } from './inference'
 import type { HealthResponse, Project, UpdateStatus } from '../lib/types'
@@ -12,19 +12,14 @@ import { CommandPalette } from './CommandPalette'
 import { LocaleSwitch } from './LocaleSwitch'
 import { ActiveRunsIndicator } from './RunControls'
 import { Menu, PageSkeleton } from './ui'
-import { IconArchive, IconExternal, IconModels } from './icons'
-
-interface NavItem {
-  to: string
-  labelKey: string
-  Icon: (p: { size?: number }) => React.ReactElement
-}
+import { IconExternal } from './icons'
+import { LogoMark } from './Logo'
 
 // The project is the container of the work (docs/UX_SIMPLIFICATION.md): the
 // main navigation only chooses between projects and the instance's models.
-const NAV: NavItem[] = [
-  { to: '/progetti', labelKey: 'nav.projects', Icon: IconArchive },
-  { to: '/modelli', labelKey: 'nav.models', Icon: IconModels },
+const NAV = [
+  { to: '/progetti', labelKey: 'nav.projects' },
+  { to: '/modelli', labelKey: 'nav.models' },
 ]
 
 /**
@@ -207,50 +202,6 @@ function ProjectNav({ id, pathname }: { id: number; pathname: string }) {
   )
 }
 
-/**
- * The red plate under the live tab. A single one for the whole rail: when the section changes it
- * slides from the old tab to the new one instead of jumping. The position is measured after the
- * render (and at every change of width: language, window); the transition is switched on only
- * after the first measurement, so on startup the plate does not come sliding in from the left.
- */
-function NavMark({ pathname }: { pathname: string }) {
-  // The rail is found by going up from the plate: a ref on the <nav> would arrive after this
-  // effect (React attaches the parent's refs after the children's).
-  const ref = useRef<HTMLSpanElement>(null)
-  const [box, setBox] = useState<{ x: number; w: number } | null>(null)
-  const [ready, setReady] = useState(false)
-  useLayoutEffect(() => {
-    const root = ref.current?.parentElement
-    if (!root) return
-    const measure = () => {
-      const el = root.querySelector<HTMLElement>('.navtab[data-active="true"]')
-      setBox(el ? { x: el.offsetLeft, w: el.offsetWidth } : null)
-    }
-    measure()
-    if (typeof ResizeObserver === 'undefined') return
-    const ro = new ResizeObserver(measure)
-    ro.observe(root)
-    root.querySelectorAll('.navtab').forEach((el) => ro.observe(el))
-    return () => ro.disconnect()
-  }, [pathname])
-  // A timer and not requestAnimationFrame: in a background tab the frames are suspended and the
-  // plate would never slide.
-  useEffect(() => {
-    if (!box || ready) return
-    const id = window.setTimeout(() => setReady(true), 50)
-    return () => window.clearTimeout(id)
-  }, [box, ready])
-  return (
-    <span
-      ref={ref}
-      aria-hidden="true"
-      className="navtab-mark"
-      data-ready={ready || undefined}
-      style={box ? { width: box.w, transform: `translateX(${box.x}px)` } : { display: 'none' }}
-    />
-  )
-}
-
 export default function Layout() {
   const { t } = useI18n()
   const location = useLocation()
@@ -275,34 +226,27 @@ export default function Layout() {
       </a>
 
       <header className="app-header relative z-40 shrink-0 border-b border-[color:var(--color-rule-strong)]" data-scrolled={scrolled || undefined}>
-        {/* row 1 — identity and global state */}
-        <div className="flex min-w-0 flex-wrap items-center gap-3 border-b border-[color:var(--color-rule)] bg-[color:var(--color-fill)] py-1.5 pl-4 pr-3">
+        <div className="flex min-w-0 flex-wrap items-center gap-x-5 gap-y-1 px-5 py-2.5">
           <Link
             to="/progetti"
-            className="text-[13px] font-bold tracking-[-0.02em] text-[color:var(--color-ink)] no-underline hover:opacity-80"
+            className="flex items-center gap-2 text-[16px] font-semibold tracking-[-0.025em] text-[color:var(--color-ink)] no-underline hover:opacity-80"
           >
-            Tabularium
+            <LogoMark size={20} />
+            <span>Tabularium</span>
           </Link>
+          <nav aria-label={t('app.navSections')} className="flex gap-4">
+            {NAV.map(({ to, labelKey }) => (
+              <Link key={to} to={to} aria-current={sectionOf(location.pathname) === to ? 'page' : undefined} className="top-link">
+                {t(labelKey)}
+              </Link>
+            ))}
+          </nav>
           <div className="ml-auto flex min-w-0 max-w-full flex-wrap items-center gap-2">
             <ActiveRunsIndicator />
             <CommandPalette />
             <AccountMenu />
           </div>
         </div>
-
-        {/* row 2 — the sections, tabs edge to edge */}
-        <nav aria-label={t('app.navSections')} className="nav-rail relative flex min-w-0 max-w-full flex-wrap md:flex-nowrap md:overflow-x-auto">
-
-          {NAV.map(({ to, labelKey, Icon }) => (
-            <Link key={to} to={to} aria-current={sectionOf(location.pathname) === to ? 'page' : undefined} className="shrink-0">
-                <span className="navtab" data-active={sectionOf(location.pathname) === to}>
-                  <Icon size={13} />
-                  {t(labelKey)}
-                </span>
-            </Link>
-          ))}
-          <NavMark pathname={location.pathname} />
-        </nav>
         {projectId != null && <ProjectNav id={projectId} pathname={location.pathname} />}
       </header>
 

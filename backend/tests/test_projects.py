@@ -7,6 +7,7 @@ from pathlib import Path
 from fastapi.testclient import TestClient
 from PIL import Image
 
+from app.db import connect
 from app.main import app
 
 
@@ -171,3 +172,44 @@ def test_create_project_then_upload_without_server_folder(tmp_path: Path):
         # A server scan must not treat the uploads as missing files.
         assert client.post(f"/api/projects/{pid}/scan").status_code == 400
         assert client.get(f"/api/pages/{pages[0]['id']}/preview").status_code == 200
+
+
+def test_project_list_says_what_is_left_to_do(tmp_path: Path):
+    """The home shows progress, a cover and the last activity without a call per project."""
+    archive = _make_archive(tmp_path)
+    with TestClient(app) as client:
+        pid = client.post(
+            "/api/projects", json={"name": "Home summary", "archive_dir": str(archive)}
+        ).json()["id"]
+
+        def listed() -> dict:
+            items = client.get("/api/projects").json()["items"]
+            return next(p for p in items if p["id"] == pid)
+
+        empty = listed()
+        assert (empty["approved_pages"], empty["to_check_pages"]) == (0, 0)
+        assert empty["cover_page_id"] is None
+        assert empty["last_activity_at"] == empty["created_at"]
+
+        client.post(f"/api/projects/{pid}/scan")
+        pages = client.get(f"/api/projects/{pid}/pages").json()["items"]
+        approved, drafted, submitted, gone = (p["id"] for p in pages)
+        with connect() as conn:
+            conn.execute("UPDATE pages SET status='approved' WHERE id=?", (approved,))
+            # Read by a model, never opened by a person: still 'new', but there is work on it.
+            conn.execute("INSERT INTO blocks(page_id,label) VALUES(?,'Text')", (drafted,))
+            conn.execute("UPDATE pages SET status='qa' WHERE id=?", (submitted,))
+            conn.execute("UPDATE pages SET status='missing' WHERE id=?", (gone,))
+            conn.execute(
+                "INSERT INTO audit_events(action,resource_type,resource_id,created_at) "
+                "VALUES('page_annotations_saved','page',?,'2999-01-01 00:00:00')",
+                (drafted,),
+            )
+        project = listed()
+        assert project["pages_count"] == 3
+        assert project["approved_pages"] == 1
+        assert project["to_check_pages"] == 2
+        assert project["cover_page_id"] == min(approved, drafted, submitted)
+        assert project["last_activity_at"] == "2999-01-01 00:00:00"
+        # A single project answers with the same summary as the list.
+        assert client.get(f"/api/projects/{pid}").json()["to_check_pages"] == 2

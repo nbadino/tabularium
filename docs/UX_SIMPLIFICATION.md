@@ -117,7 +117,8 @@ Project:       ← Projects / Project name ▾      [Pages] [Recognitions] [Fine
                                                                               ⋯ = Share, Advanced, Delete
 ```
 
-- **Projects** is the home page (`/`). With only one project, `/` opens that project directly.
+- **Projects** is the home page (`/`). It opens on the page or project to go back to, then lists
+  every project with what is left to do in it.
 - **Models** stays at the top because it is an instance setting, shared by all projects.
 - The project name in the header is the only project selector (dropdown menu).
 - The project has three tabs. **Fine-tuning** is a primary path (decision D2) and is always

@@ -30,7 +30,7 @@ with yellowed scans.
 | Role | Token | Value |
 |---|---|---|
 | Sheet | `--color-sheet` | `#ffffff` |
-| Fill (header, active tab, logs) | `--color-fill` | `#f6f4f2` |
+| Fill (active tab, hovered row, logs) | `--color-fill` | `#f6f4f2` |
 | Second fill (disabled, skeletons) | `--color-fill-2` | `#edeae6` |
 | Rule | `--color-rule` | `#e5e3e1` |
 | Strong rule (major divisions) | `--color-rule-strong` | `#d7d4d1` |
@@ -75,7 +75,14 @@ Warning and confirmation have their own channels: `--color-warn` `#8a5a00` on
 **Accessibility rule:** no state is communicated by colour alone. Every state is a word in a
 `.badge`; colour reinforces it (`app/ui.tsx` → `Badge`, `lib/vocab.ts` → `STATUS_TONE`).
 
-The wordmark is "Tabularium", in ink.
+## The mark
+
+A table whose header row and middle column are merged cells, which read as a **T**
+(`app/Logo.tsx`): the structure Tabularium recovers from a page. One colour, ink on paper or white
+on ink, never red (red is the signal) and never recoloured, outlined or tilted. It is legible down
+to 16px. The wordmark "Tabularium" (Archivo 600) stands next to it in the header and on the
+sign-in page; the mark alone is only the tab icon (`public/favicon.svg`, same path, checked by
+`Logo.test.tsx`).
 
 ## Classes on the scan
 
@@ -105,6 +112,7 @@ Tabular figures are global (`font-variant-numeric: tabular-nums`): columns of nu
 
 | Role | Size | Weight |
 |---|---|---|
+| Home title (`.home-title`), the only display size | 28–44px, `tracking -0.035em` | 600 |
 | Project title | 26px, `tracking -0.035em` | 700 |
 | Page title (`PageHeader`) | 24px, `tracking -0.03em` | 700 |
 | Section heading (`.mod-tab`) | 14px | 600 |
@@ -145,12 +153,18 @@ states: a live process is not a ready server, and until the endpoint answers the
 
 A persistent header, not a sidebar (`app/Layout.tsx`):
 
-1. **Identity row**: Tabularium, active runs, search (⌘K / Ctrl+K) and the account menu, which
-   holds users and settings, help, language and sign-out.
-2. **Global sections**: **Projects** and **Models**, nothing else.
-3. **Project bar**, inside a project: the project selector and **Pages / Recognition /
+1. **One row**: the mark and name, the global sections (**Projects** and **Models**, nothing else),
+   active runs, search (⌘K / Ctrl+K) and the account menu, which holds users and settings, help,
+   language and sign-out.
+2. **Project bar**, inside a project: the project selector and **Pages / Recognition /
    Fine-tuning**.
-4. **Fine-tuning steps**, inside that section: **Prepare the data → Train → Evaluate quality**.
+3. **Fine-tuning steps**, inside that section: **Prepare the data → Train → Evaluate quality**.
+
+**Projects is the home** (`pages/ProjectsPage.tsx`; `/` leads there). It opens on the work to go
+back to: the page last opened in this browser, or else the project worked on most recently, with
+its scan as the only picture. Below, each project says what is left to do (approved, to check, not
+read) and what is being recognized now. Search appears from seven projects. Before the first
+project the home is a drop zone; the files are sent once the project has a name.
 
 The project is the container of the work and lives in the URL (`/progetti/:id/…`), so there is one
 project selector. Old routes redirect (`app/legacyRoutes.ts`). The Fine-tuning overview shows the
@@ -245,7 +259,7 @@ name their properties, never `all`.
   together from the tenth), images with `data-fade` once they load or fail. While data is on its
   way its **shape** is shown (`SkeletonLines`, `PageSkeleton`), not the word "Loading…".
 - **Response**: a pressed button yields to 97% (100ms). Dialogs grow from 97% and close at once. A
-  `Collapsible` folds in 140ms. The red mark of the global tabs slides (`NavMark`, 220ms).
+  `Collapsible` folds in 140ms.
 - **Shape changes**: a verified row that closes, or rows that change place, move to the new
   position (FLIP, 260ms, `lib/motion.ts`).
 - **No waiting**: menus show every item on click. Changing page has no entrance animation or
