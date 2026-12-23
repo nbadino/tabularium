@@ -232,6 +232,8 @@ def register_candidate(
     on_page=None,
     index: content_identity.ProjectIndex | None = None,
     on_duplicate=None,
+    page_no: str | None = None,
+    extra_meta: dict | None = None,
 ) -> None:
     """Register a candidate (image or PDF) as pages of the project.
 
@@ -245,6 +247,9 @@ def register_candidate(
     `content_identity`) is skipped and named in `report.already_present`; `on_duplicate(path)`
     lets an upload delete its redundant copy. Pass one `index` for a whole batch: building it
     reads every page of the project.
+
+    `page_no` and `extra_meta` are what the source says of an image (a library's manifest):
+    they win over what its file name suggests.
     """
     import json  # noqa: PLC0415
 
@@ -296,6 +301,7 @@ def register_candidate(
         extra = {"scan_date": imgmod.exif_datetime(cand.path) or None}
         if meta.publication:
             extra["publication"] = meta.publication
+        extra.update(extra_meta or {})
         page_id = pagestore.insert_image_page(
             conn,
             project_id=project_id,
@@ -304,7 +310,7 @@ def register_candidate(
             width=width,
             height=height,
             issue_no=meta.issue_no,
-            page_no=meta.page_no,
+            page_no=page_no or meta.page_no,
             page_type=meta.page_type,
             meta_json=json.dumps(extra),
             collection_id=collection_id,

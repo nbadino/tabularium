@@ -117,6 +117,7 @@ invariants, and (unless `--fast`) the production build.
 | Why the repo is shaped this way, phases, decisions | [`docs/architecture/program.md`](docs/architecture/program.md) |
 | The layers, the owners, the playbooks for a change | [`docs/architecture/framework.md`](docs/architecture/framework.md) |
 | What was wrong, what it cost, what is still open | [`docs/architecture/analysis.md`](docs/architecture/analysis.md) |
+| Designs not built yet | [`docs/architecture/proposals/`](docs/architecture/proposals/README.md) |
 | The model × surface matrix (generated) | [`docs/spec/models-matrix.md`](docs/spec/models-matrix.md) |
 | Upstream conventions (prompts, OTSL, coordinates, JSONL, VRAM) | [`docs/spec/10-official-conventions.md`](docs/spec/10-official-conventions.md) |
 | Data model and migrations | [`docs/spec/40-data-model.md`](docs/spec/40-data-model.md) |

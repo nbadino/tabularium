@@ -22,6 +22,8 @@ import { accessLabel, projectAccess } from '../app/projectAccess'
 import { cleanRelPath, pageLabel, sortPagesByName } from '../lib/pageLabel'
 import { API_BASE } from '../lib/endpoints'
 import ZipImportDialog, { Bar as ProgressBar } from '../app/ZipImportDialog'
+import IiifImportDialog from '../app/IiifImportDialog'
+import type { IiifJob } from '../app/IiifImportDialog'
 import type { ZipJob } from '../lib/zipImport'
 import { isZip } from '../lib/zipImport'
 import CollectionsPanel from '../app/CollectionsPanel'
@@ -110,6 +112,9 @@ export default function ProjectDetailPage() {
   const [engines, setEngines] = useState<PrefillEngines | null>(null)
   const [recognizing, setRecognizing] = useState(false)
   const [dragging, setDragging] = useState(false)
+  const [iiifOpen, setIiifOpen] = useState(false)
+  // The library import running in the background, shown after its dialog is closed.
+  const [iiifJob, setIiifJob] = useState<IiifJob | null>(null)
   // ZIP archives go through their own dialog, one at a time.
   const [zipQueue, setZipQueue] = useState<File[]>([])
   const inference = useInference()
@@ -388,7 +393,7 @@ export default function ProjectDetailPage() {
 
   // Pages are committed in blocks during an import: refresh the list while one runs,
   // so they appear as they are created.
-  const importing = uploading || zipJob?.job.phase === 'registering'
+  const importing = uploading || zipJob?.job.phase === 'registering' || iiifJob != null
   // Only the pages created since the last poll travel, not the whole list again.
   const pollNewPages = async () => {
     const r = await apiGet<{ items: PageItem[] }>(`/projects/${projectId}/pages?after_id=${lastPageId(pagesRef.current)}`)
@@ -588,6 +593,18 @@ export default function ProjectDetailPage() {
           }}
         />
       )}
+      {iiifOpen && (
+        <IiifImportDialog
+          projectId={projectId}
+          onClose={() => setIiifOpen(false)}
+          onProgress={setIiifJob}
+          onImported={() => {
+            void refreshPages()
+            void refreshCollections()
+            apiGet<Project>(`/projects/${projectId}`).then(setProject).catch(() => undefined)
+          }}
+        />
+      )}
       <input ref={filesInputRef} type="file" multiple accept=".jpg,.jpeg,.png,.bmp,.webp,.tif,.tiff,.pdf,.zip" className="hidden" onChange={(e) => void uploadFolder(e.target.files)} />
       <input
         ref={folderInputRef}
@@ -621,6 +638,7 @@ export default function ProjectDetailPage() {
               <button type="button" className="menu-item" disabled={uploading} onClick={() => filesInputRef.current?.click()}>{t('workflow.importFiles')}</button>
               <button type="button" className="menu-item" disabled={uploading} onClick={() => folderInputRef.current?.click()}>{t('project.chooseFolder')}</button>
               <button type="button" className="menu-item" disabled={uploading} onClick={() => checkInputRef.current?.click()}>{t('project.checkFolder')}</button>
+              <button type="button" className="menu-item" disabled={iiifJob != null} onClick={() => setIiifOpen(true)}>{t('iiif.menu')}</button>
               {project?.archive_dir && <button type="button" className="menu-item" disabled={busy} onClick={() => void scan()}><IconScan size={13} />{t('project.scan')}</button>}
             </Menu>
           )}
@@ -685,6 +703,7 @@ export default function ProjectDetailPage() {
                 {uploading ? t('project.uploading') : t('project.chooseFiles')}
               </button>
               <button type="button" className="btn" disabled={uploading} onClick={() => folderInputRef.current?.click()}>{t('project.chooseFolder')}</button>
+              <button type="button" className="btn" disabled={iiifJob != null} onClick={() => setIiifOpen(true)}>{t('iiif.menu')}</button>
             </div>
           </div>
         )
@@ -761,6 +780,13 @@ export default function ProjectDetailPage() {
               </>
             )}
           </Module>
+        </div>
+      )}
+
+      {iiifJob && !iiifOpen && (
+        <div role="status" className="mb-3 text-[13px]">
+          <p>{iiifJob.label} · {t('iiif.downloading', { current: iiifJob.current, total: iiifJob.total })}</p>
+          <ProgressBar value={iiifJob.total ? iiifJob.current / iiifJob.total : 0} label={t('iiif.progress')} />
         </div>
       )}
 

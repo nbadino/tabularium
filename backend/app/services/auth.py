@@ -8,6 +8,8 @@ Two modes, read from `config.AUTH_MODE`:
 - **on** (default) — login required: the session travels in an HttpOnly `SameSite=Strict` cookie
   (the UI is same-origin, so no cross-site CSRF) or in the `Authorization: Bearer <token>`
   header for API clients. The token is stored as SHA-256 in the `sessions` table.
+  Scripts use a personal API token instead (`api_tokens`, `tab_…`, header only): it acts as its
+  owner on projects, but never with administrator powers and never on the account itself.
 
 Global roles: `admin` (everything + user/settings management), `editor` (creates and edits the
 projects they can access), `viewer` (read-only).
@@ -21,8 +23,10 @@ from datetime import datetime, timedelta, timezone
 from fastapi import HTTPException, Request, Response
 
 from .. import config
+from ..adapters import api_tokens as tokenstore
 from ..db import connect
 from . import security
+from .i18n import msg
 
 ROLE_ORDER = {"viewer": 0, "editor": 1, "admin": 2}
 PROJECT_ROLES = {"owner", "editor", "viewer"}
@@ -127,6 +131,41 @@ def _delete_session(token_hash: str) -> None:
         conn.execute("DELETE FROM sessions WHERE token_hash=?", (token_hash,))
 
 
+# --- personal API tokens ------------------------------------------------------------
+API_TOKEN_PREFIX = "tab_"
+
+
+def create_api_token(user_id: int, name: str, scope: str, expires_days: int | None) -> dict:
+    """Create a token. The plaintext is in the answer and nowhere else."""
+    token = API_TOKEN_PREFIX + security.new_token()
+    now = _now()
+    expires = _iso(now + timedelta(days=expires_days)) if expires_days else None
+    row = tokenstore.insert(user_id, name, security.hash_token(token), scope, _iso(now), expires)
+    return {**row, "token": token}
+
+
+def _resolve_api_token(token: str) -> dict | None:
+    """The token's owner, with the role lowered to what a script may do."""
+    now = _iso(_now())
+    row = tokenstore.owner(security.hash_token(token))
+    if row is None or not row["active"] or (row["token_expires"] and now > row["token_expires"]):
+        return None
+    tokenstore.touch(row["token_id"], now, stale_before=_iso(_now() - timedelta(minutes=5)))
+    ceiling = "viewer" if row["token_scope"] == "read" else "editor"
+    if role_ge(row["role"], ceiling):
+        row["role"] = ceiling
+    return row
+
+
+def _check_api_token(user: dict, request: Request) -> None:
+    """The limits of a token that do not depend on the role."""
+    path, reading = request.url.path, request.method in {"GET", "HEAD"}
+    if path.startswith("/api/auth/") and not (reading and path == "/api/auth/me"):
+        raise HTTPException(status_code=403, detail=msg("api_token_no_account", "it"))
+    if user["token_scope"] == "read" and not reading:
+        raise HTTPException(status_code=403, detail=msg("api_token_read_only", "it"))
+
+
 def resolve_user(request: Request) -> dict | None:
     """Resolve the user from the request when authenticated. None otherwise."""
     token = request.cookies.get(config.SESSION_COOKIE)
@@ -134,6 +173,8 @@ def resolve_user(request: Request) -> dict | None:
         header = request.headers.get("authorization", "")
         if header.lower().startswith("bearer "):
             token = header[7:].strip()
+            if token.startswith(API_TOKEN_PREFIX):
+                return _resolve_api_token(token)
     if not token:
         return None
     token_hash = security.hash_token(token)
@@ -173,6 +214,8 @@ def get_current_user(request: Request) -> dict:
             detail="autenticazione richiesta",
             headers={"WWW-Authenticate": "Bearer"},
         )
+    if user.get("token_id"):
+        _check_api_token(user, request)
     if user.get("must_change_password") and request.url.path not in _MUST_CHANGE_ALLOWED:
         raise HTTPException(
             status_code=403,

@@ -19,7 +19,8 @@ tabularium/
       schemas.py            # Pydantic models
       models/               # one module per model: SPEC = serve + train + labels + cloud
       domain/               # pure logic: otsl, vram, table_headers, table_guard, table_similarity,
-                            # search_text (full-text search), table_series (tables put together).
+                            # search_text (full-text search), table_series (tables put together),
+                            # iiif (library manifests).
                             #   No FastAPI, SQLite, HTTP or subprocess (tests/test_architecture.py)
       adapters/             # the outside world: store.py (meta key/value), projects.py
                             #   (settings_json), blocks.py (prefill reads/writes), runs.py
@@ -46,6 +47,7 @@ tabularium/
     tests/                  # pytest
     requirements.txt        # runtime deps (mirrored in pyproject.toml);
                             # requirements-dev.txt, requirements-uvdoc.txt (PaddleOCR)
+  clients/python/           # tabularium_client.py: one file, stdlib only, for scripts
   frontend/
     src/
       app/                  # shell: Layout, AuthGate, auth, ui, models hub logic, live, share dialog
