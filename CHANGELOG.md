@@ -6,6 +6,8 @@ Notable changes to Tabularium. The format follows
 
 ## [Unreleased]
 
+## [0.10.0] - 2026-12-23
+
 ### Before upgrading
 - The database moves to schema 31 (the search index and the API tokens). Tabularium copies it to `backups/` first;
   going back to 0.9.0 needs that copy.
@@ -25,7 +27,6 @@ Notable changes to Tabularium. The format follows
   continue them can be included. Export to Excel or Parquet, with the file, page, table, row,
   verification and Studio link of every row. `GET /api/projects/{id}/table-series`. New
   dependencies: `openpyxl` and `pyarrow` (about 60 MB to download).
-
 - **Import from a library (IIIF)** (*Add pages → From a library*): paste the manifest of a volume,
   see its pages and its rights, choose the pages. They download in the background, and importing the
   same manifest again fetches only what is missing. The rights statement and the address of every
@@ -1533,7 +1534,8 @@ Notable changes to Tabularium. The format follows
 ### Added
 - Recognition, annotation, dataset export, training and evaluation workflow.
 
-[Unreleased]: https://github.com/nbadino/tabularium/compare/v0.9.0...HEAD
+[Unreleased]: https://github.com/nbadino/tabularium/compare/v0.10.0...HEAD
+[0.10.0]: https://github.com/nbadino/tabularium/compare/v0.9.0...v0.10.0
 [0.9.0]: https://github.com/nbadino/tabularium/compare/v0.8.0...v0.9.0
 [0.8.0]: https://github.com/nbadino/tabularium/compare/v0.7.0...v0.8.0
 [0.7.0]: https://github.com/nbadino/tabularium/compare/v0.6.0...v0.7.0
