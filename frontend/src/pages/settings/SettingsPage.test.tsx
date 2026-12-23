@@ -35,6 +35,7 @@ vi.mock('../../lib/api', () => ({
       return { instance_name: 'Archivio', allow_registration: false, default_new_user_role: 'editor' }
     }
     if (path === '/system/compute-profiles') return []
+    if (path === '/auth/tokens') return { items: [] }
     if (path === '/system/backup') {
       return { integrity: { ok: true, journal_mode: 'wal', messages: [] }, items: [] }
     }

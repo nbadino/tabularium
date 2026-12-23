@@ -7,7 +7,7 @@ Notable changes to Tabularium. The format follows
 ## [Unreleased]
 
 ### Before upgrading
-- The database moves to schema 30 (the search index). Tabularium copies it to `backups/` first;
+- The database moves to schema 31 (the search index and the API tokens). Tabularium copies it to `backups/` first;
   going back to 0.9.0 needs that copy.
 
 ### Added
@@ -25,6 +25,18 @@ Notable changes to Tabularium. The format follows
   continue them can be included. Export to Excel or Parquet, with the file, page, table, row,
   verification and Studio link of every row. `GET /api/projects/{id}/table-series`. New
   dependencies: `openpyxl` and `pyarrow` (about 60 MB to download).
+
+- **Import from a library (IIIF)** (*Add pages → From a library*): paste the manifest of a volume,
+  see its pages and its rights, choose the pages. They download in the background, and importing the
+  same manifest again fetches only what is missing. The rights statement and the address of every
+  page are kept. Presentation 2 and 3, Image API 1 to 3; no login-protected images.
+- **Prepare a deposit** (`Tables` tab): a ZIP for Zenodo or another data repository, with the tables
+  in CSV and Parquet, the source pages, a column dictionary (Frictionless Data Package), a README, a
+  `CITATION.cff` and checksums. It names the models, counts what a person verified, and says that no
+  error rate was measured. No scans, user names or server addresses.
+- **API tokens** (*Settings → Account*) and `clients/python/tabularium_client.py`, one file without
+  dependencies, to read projects from Python; R needs only `httr2`. The export of a table also
+  answers `format=csv`.
 
 ### Changed
 - **About** sits next to Projects and Models in the header, and the language (IT · EN · FR) changes

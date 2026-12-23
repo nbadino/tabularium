@@ -7,6 +7,7 @@ import { useAuth } from '../../app/auth'
 import ChangePasswordModal from '../../app/ChangePasswordModal'
 import { Field, Module } from '../../app/ui'
 import { useI18n } from '../../i18n'
+import ApiTokens from './ApiTokens'
 
 export default function AccountSection() {
   const { t } = useI18n()
@@ -94,6 +95,8 @@ export default function AccountSection() {
           </div>
         </div>
       </Module>
+
+      {!user.must_change_password && <ApiTokens />}
 
       {pwOpen && <ChangePasswordModal onClose={() => setPwOpen(false)} />}
     </>

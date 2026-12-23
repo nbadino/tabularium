@@ -14,7 +14,11 @@ from fastapi.responses import RedirectResponse
 
 from .. import config
 from ..db import connect
+from ..adapters import api_tokens as tokenstore
 from ..schemas import (
+    ApiTokenCreated,
+    ApiTokenIn,
+    ApiTokensOut,
     AuthStatusOut,
     ChangePasswordIn,
     InviteAcceptIn,
@@ -25,6 +29,7 @@ from ..schemas import (
     UserOut,
     UserSelfUpdate,
 )
+from ..services import audit as auditsvc
 from ..services import auth as authsvc
 from ..services import oidc
 from ..services import settings as settingssvc
@@ -32,6 +37,7 @@ from ..services import users as usersvc
 from ..services import rate_limit
 from ..services import security
 from ..services import setup_token
+from ..services.i18n import msg
 
 router = APIRouter(tags=["auth"])
 
@@ -286,6 +292,39 @@ def change_password(
             )
         else:
             conn.execute("DELETE FROM sessions WHERE user_id=?", (row["id"],))
+    return {"ok": True}
+
+
+# --- personal API tokens -------------------------------------------------------------
+def _token_owner(user: dict = Depends(authsvc.get_current_user)) -> dict:
+    """The signed-in user. A token never gets here: `get_current_user` refuses it."""
+    if authsvc.is_local(user):
+        raise HTTPException(status_code=400, detail=msg("api_token_local", "it"))
+    return user
+
+
+@router.get("/api/auth/tokens", response_model=ApiTokensOut)
+def list_api_tokens(user: dict = Depends(_token_owner)) -> dict:
+    return {"items": tokenstore.for_user(user["id"])}
+
+
+@router.post("/api/auth/tokens", response_model=ApiTokenCreated, status_code=201)
+def create_api_token(payload: ApiTokenIn, user: dict = Depends(_token_owner)) -> dict:
+    made = authsvc.create_api_token(user["id"], payload.name, payload.scope, payload.expires_days)
+    with connect() as conn:
+        auditsvc.record(
+            conn, user, "api_token.created", resource_type="api_token", resource_id=made["id"],
+            payload={"scope": payload.scope, "expires_at": made["expires_at"]},
+        )
+    return made
+
+
+@router.delete("/api/auth/tokens/{token_id}")
+def revoke_api_token(token_id: int, user: dict = Depends(_token_owner)) -> dict:
+    if not tokenstore.delete(user["id"], token_id):
+        raise HTTPException(status_code=404, detail=msg("api_token_not_found", "it"))
+    with connect() as conn:
+        auditsvc.record(conn, user, "api_token.revoked", resource_type="api_token", resource_id=token_id)
     return {"ok": True}
 
 

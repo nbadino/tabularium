@@ -8,7 +8,8 @@
 - `projects(id, name, root_dir, owner_id, created_at, settings_json)` — settings keys actually
   written by the code: `labels` (custom classes + colors + prompts), `conventions` (transcription
   rules), `table_hint`, `table_guard` (bool; absent = the domain profile's default),
-  `known_table_headers`, `study_protocol` (+ `study_protocol_history`).
+  `known_table_headers`, `study_protocol` (+ `study_protocol_history`), `deposit` (title, authors,
+  licence, version, keywords and column dictionary of the citable package; `schemas.py::DepositMetadata`).
   Model choice, image caps and the split ratio are **not** stored here: they belong to the active
   compute profile / model settings, and the split ratio is a request parameter (see §7).
   `owner_id` = who created the project (see permissions below).
@@ -75,6 +76,14 @@
   `vault:consensus_profile_*` key, still encrypted, to the admin who saved it (audit trail, else the
   first active admin); with no user at all it stays on the profile, read only in local mode), `jobs`, `page_reviews`, `custom_models`, `secrets` (vault),
   `audit_events`, `rate_limits`, `meta`.
+- **API tokens** (v31, owned by `adapters/api_tokens.py`): `api_tokens(id, user_id, name, token_hash,
+  scope, created_at, expires_at, last_used_at)`. Only the SHA-256 is stored; `scope` ∈ read/write;
+  `expires_at` NULL = never expires, chosen by the user. Rules in `services/auth.py`: a token is read
+  from the `Authorization` header only, acts as its owner without administrator powers, and is
+  refused on `/api/auth/*` except `GET /api/auth/me`. Deleted with the account, and on a password
+  reset by an administrator or the CLI.
+- **Pages from a library**: `pages.meta_json.iiif` = `{manifest, canvas, image, label, rights,
+  attribution}` (`services/iiif_import.py`). A canvas already in the project is not downloaded again.
 - **Search index** (v30, derived, owned by `adapters/search.py`): `search_index` (FTS5, one row per
   block, rowid = block id, `words` = the folded words of its table or text, table rows separated by
   U+E000), `search_words` (its vocabulary, for the tolerance to reading errors) and `search_dirty`
@@ -102,7 +111,7 @@
   database last ran from; when it differs from `config.ROOT_DIR`, paths under the old root are
   rewritten after a `pre-relocation` backup. Paths outside the root (server folders) are left
   alone, and so are paths inside `jobs.command_json`.
-  Current `SCHEMA_VERSION`: **30**. Upgrade tests in `tests/test_db_migrations.py`. The historical
+  Current `SCHEMA_VERSION`: **31**. Upgrade tests in `tests/test_db_migrations.py`. The historical
   test suite runs with `TABULARIUM_AUTH=off`; `test_auth.py` turns it `on` with a fixture.
 
 ---

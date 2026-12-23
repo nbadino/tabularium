@@ -334,3 +334,23 @@ def test_db_at_26_backfills_consensus_cleared_through_after_replace_all():
             for r in conn.execute("SELECT id, consensus_cleared_through FROM pages ORDER BY id")
         }
         assert rows == {1: 1, 2: 0, 3: 0}
+
+
+def test_db_at_30_gets_the_api_tokens():
+    db.init_db()
+    with db.connect() as conn:
+        conn.execute("DROP TABLE api_tokens")
+        conn.execute("UPDATE meta SET value='30' WHERE key='schema_version'")
+        user = conn.execute(
+            "INSERT INTO users(username, password_hash, salt, role, created_at) VALUES ('t31', 'x', 's', 'editor', 'now')"
+        ).lastrowid
+        conn.commit()
+    db.init_db()
+    with db.connect() as conn:
+        assert _version(conn) == db.SCHEMA_VERSION
+        insert = "INSERT INTO api_tokens(user_id, name, token_hash, scope, created_at) VALUES (?, 'n', 'h', ?, 'now')"
+        with pytest.raises(sqlite3.IntegrityError):
+            conn.execute(insert, (user, "admin"))
+        conn.execute(insert, (user, "read"))
+        conn.execute("DELETE FROM users WHERE id=?", (user,))
+        assert conn.execute("SELECT COUNT(*) FROM api_tokens").fetchone()[0] == 0

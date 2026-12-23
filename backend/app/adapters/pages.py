@@ -111,7 +111,8 @@ def project_tables(project_id: int, *, verified_only: bool = False) -> Iterator[
     """
     with closing(connect()) as conn:
         for row in conn.execute(
-            "SELECT b.id AS block_id, b.confirmed, t.grid_json, p.id AS page_id, p.rel_path, "
+            "SELECT b.id AS block_id, b.confirmed, b.prefill_source, b.recognition_run_id, t.grid_json, "
+            "p.id AS page_id, p.rel_path, "
             "p.pdf_page, p.page_no, p.issue_date FROM tables t JOIN blocks b ON b.id = t.block_id "
             "JOIN pages p ON p.id = b.page_id WHERE p.project_id = ? AND p.status != 'missing' "
             "AND (b.confirmed = 1 OR (? = 0 AND p.status NOT IN ('approved', 'exported'))) "
@@ -243,6 +244,26 @@ def insert_image_page(
         )
         return None
     return int(cursor.lastrowid or 0)
+
+
+def sources(project_id: int, page_ids: set[int]) -> list[dict[str, Any]]:
+    """What identifies the source of each of these pages, in archive order."""
+    with connect() as conn:
+        rows = conn.execute(
+            "SELECT id, rel_path, pdf_page, page_no, issue_date, status, width, height, content_sha256, meta_json "
+            "FROM pages WHERE project_id=? ORDER BY rel_path, pdf_page, id", (project_id,),
+        )
+        return [dict(row) for row in rows if row["id"] in page_ids]
+
+
+def iiif_canvases(project_id: int) -> set[str]:
+    """The library pages (IIIF canvas ids) the project already has."""
+    with connect() as conn:
+        return {row[0] for row in conn.execute(
+            "SELECT json_extract(meta_json, '$.iiif.canvas') FROM pages "
+            "WHERE project_id=? AND status != 'missing' AND meta_json LIKE '%\"iiif\"%' "
+            "AND json_valid(meta_json)", (project_id,),
+        ) if row[0]}
 
 
 def insert_pdf_page(

@@ -1,9 +1,9 @@
 """Pydantic schemas shared between the API and (conceptually) the frontend."""
 from __future__ import annotations
 
-from typing import Literal
+from typing import Annotated, Literal
 
-from pydantic import BaseModel, Field, field_validator
+from pydantic import BaseModel, Field, StringConstraints, field_validator
 from .models import monkeyocrv2 as reference
 from .services.domain_profiles import DEFAULT_PROFILE_ID
 
@@ -831,3 +831,57 @@ class InferenceTestOut(BaseModel):
     latency_ms: float | None = None
     is_cloud: bool = False
     error: str | None = None
+
+
+# --- personal API tokens --------------------------------------------------------
+class ApiTokenIn(BaseModel):
+    name: Annotated[str, StringConstraints(strip_whitespace=True, min_length=1, max_length=80)]
+    scope: Literal["read", "write"] = "read"
+    # None: the token never expires.
+    expires_days: int | None = Field(default=90, ge=1, le=3650)
+
+
+class ApiTokenOut(BaseModel):
+    id: int
+    name: str
+    scope: str
+    created_at: str
+    expires_at: str | None
+    last_used_at: str | None
+
+
+class ApiTokenCreated(ApiTokenOut):
+    # Shown once: only its hash is stored.
+    token: str
+
+
+class ApiTokensOut(BaseModel):
+    items: list[ApiTokenOut]
+
+
+# --- deposit of the assembled tables ---------------------------------------------
+_Line = Annotated[str, StringConstraints(strip_whitespace=True, max_length=300)]
+
+
+class DepositCreator(BaseModel):
+    # "Family, Given"; without a comma it is an organisation.
+    name: Annotated[str, StringConstraints(strip_whitespace=True, min_length=1, max_length=200)]
+    affiliation: _Line = ""
+    orcid: Annotated[str, StringConstraints(strip_whitespace=True, pattern=r"^(\d{4}-\d{4}-\d{4}-\d{3}[\dX])?$")] = ""
+
+
+class DepositColumn(BaseModel):
+    description: Annotated[str, StringConstraints(strip_whitespace=True, max_length=2000)] = ""
+    unit: _Line = ""
+
+
+class DepositMetadata(BaseModel):
+    title: _Line = ""
+    description: Annotated[str, StringConstraints(strip_whitespace=True, max_length=10000)] = ""
+    version: Annotated[str, StringConstraints(strip_whitespace=True, min_length=1, max_length=40)] = "1.0"
+    # None: not declared, and the package says so.
+    license: Literal["CC-BY-4.0", "CC-BY-SA-4.0", "CC0-1.0", "ODbL-1.0"] | None = None
+    creators: list[DepositCreator] = Field(default_factory=list, max_length=100)
+    keywords: list[_Line] = Field(default_factory=list, max_length=50)
+    # By column name: the same column means the same thing in every table of the project.
+    columns: dict[str, DepositColumn] = {}

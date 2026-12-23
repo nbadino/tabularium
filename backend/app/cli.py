@@ -603,7 +603,8 @@ def _reset_password(argv: list[str]) -> int:
             print(f"tabularium reset-password: {exc}", file=sys.stderr)
             return 1
         conn.execute("DELETE FROM sessions WHERE user_id=?", (user["id"],))
-    print(f"Password of {args.username} changed; their open sessions are closed.")
+        conn.execute("DELETE FROM api_tokens WHERE user_id=?", (user["id"],))
+    print(f"Password of {args.username} changed; their open sessions are closed and API tokens revoked.")
     return 0
 
 

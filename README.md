@@ -67,6 +67,8 @@ training set.
 **Projects and pages**
 - Import images, PDFs or a whole ZIP archive, uploaded in pieces with progress
   and unpacked safely; its folders can become collections.
+- Import a volume from a library's IIIF manifest, keeping its rights statement
+  and the address of every page.
 - Collections inside a project, typically one per document type, with page
   counts by state, filters, and moving pages by selection or drag-and-drop.
 
@@ -79,6 +81,9 @@ training set.
   the instance you rented, so you aren't billed for idle time. Each option says
   *before* you click whether it can host the chosen model.
 - A CPU OCR engine for when you have no GPU at all.
+- Prepare a deposit for Zenodo or another repository: tables, source pages,
+  column dictionary, citation and an account of how the data was made.
+- Read your projects from Python or R with a personal API token.
 - Search the text of a whole project, tables included, and see each passage on
   its scan. An option tolerates reading errors.
 - Review the most doubtful pages first: sums that do not add up, places where

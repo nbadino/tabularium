@@ -2,6 +2,7 @@
 import { useEffect, useState } from 'react'
 import { Link, useParams } from 'react-router'
 import { projectPath } from '../app/projectPaths'
+import DepositDialog from '../app/DepositDialog'
 import { ErrorNotice, Loading, PageHeader } from '../app/ui'
 import { tn, useI18n } from '../i18n'
 import { apiDownloadFile, apiGet } from '../lib/api'
@@ -21,6 +22,7 @@ export default function TableSeriesPage() {
   const [preview, setPreview] = useState<TableSeriesPreview | null>(null)
   const [exporting, setExporting] = useState<Format | null>(null)
   const [error, setError] = useState<unknown>(null)
+  const [depositOpen, setDepositOpen] = useState(false)
   const selected = items?.find((item) => item.id === selectedId) ?? null
 
   useEffect(() => {
@@ -73,6 +75,10 @@ export default function TableSeriesPage() {
         <input type="checkbox" checked={verifiedOnly} disabled={exporting != null} onChange={(e) => setVerifiedOnly(e.target.checked)} />
         {t('tableSeries.verifiedOnly')}
       </label>
+      {items && items.length > 0 && (
+        <button type="button" className="btn mb-4" disabled={exporting != null} onClick={() => setDepositOpen(true)}>{t('deposit.open')}</button>
+      )}
+      {depositOpen && <DepositDialog projectId={projectId} onClose={() => setDepositOpen(false)} />}
       {error != null && <ErrorNotice error={error} onDismiss={() => setError(null)} />}
       {!items && error == null && <Loading label={t('tableSeries.loading')} />}
       {items?.length === 0 && <p className="text-[13px]">{t(verifiedOnly ? 'tableSeries.emptyVerified' : 'tableSeries.empty')}</p>}

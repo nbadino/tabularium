@@ -15,7 +15,7 @@ from contextlib import closing
 
 from . import config
 
-SCHEMA_VERSION = "30"
+SCHEMA_VERSION = "31"
 
 _SCHEMA = """
 CREATE TABLE IF NOT EXISTS meta (
@@ -655,6 +655,21 @@ _MIGRATIONS: list[tuple[str, str]] = [
             INSERT INTO search_dirty(block_id) SELECT OLD.block_id
             WHERE NOT EXISTS (SELECT 1 FROM search_dirty WHERE block_id = OLD.block_id);
         END;
+    """),
+    # Personal API tokens: a script acts as its owner, never as an administrator. Only the hash
+    # is stored, as for sessions (`services/auth.py`).
+    ("31", """
+        CREATE TABLE IF NOT EXISTS api_tokens (
+            id           INTEGER PRIMARY KEY AUTOINCREMENT,
+            user_id      INTEGER NOT NULL REFERENCES users(id) ON DELETE CASCADE,
+            name         TEXT NOT NULL,
+            token_hash   TEXT NOT NULL UNIQUE,
+            scope        TEXT NOT NULL CHECK(scope IN ('read', 'write')),
+            created_at   TEXT NOT NULL,
+            expires_at   TEXT,
+            last_used_at TEXT
+        );
+        CREATE INDEX IF NOT EXISTS idx_api_tokens_user ON api_tokens(user_id);
     """),
 ]
 

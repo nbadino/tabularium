@@ -20,6 +20,9 @@ Tabularium is self-hosted and multi-user.
   back with **Reopen for correction** and a required note: it returns to the
   annotator as *Changes requested* and must be approved again. The **To annotate** and **To review** filters show your
   personal queue.
+- **API tokens**: *Settings → Account* creates a personal token for scripts, read-only and valid
+  90 days unless you choose otherwise. It sees what its owner sees and never has administrator
+  powers; an administrator's reset of the password revokes it. See [Python and R](api.md).
 - **Live presence**: people working on the same page see each other, and a page
   changed elsewhere is reloaded without losing unsaved work.
 

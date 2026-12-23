@@ -37,22 +37,25 @@ def count_admins(conn=None) -> int:
 
 
 def delete_sessions(user_id: int, conn=None) -> None:
-    """A changed password invalidates the sessions that existed before it.
+    """A reset password invalidates the sessions and API tokens that existed before it.
 
     Same rule as `owned_projects`: inside the caller's transaction, take its connection,
     otherwise a second writer waits on the first and the request fails with a lock.
     """
     if conn is not None:
         conn.execute("DELETE FROM sessions WHERE user_id=?", (user_id,))
+        conn.execute("DELETE FROM api_tokens WHERE user_id=?", (user_id,))
         return
     with connect() as conn:
         conn.execute("DELETE FROM sessions WHERE user_id=?", (user_id,))
+        conn.execute("DELETE FROM api_tokens WHERE user_id=?", (user_id,))
 
 
 def revoke_all_access() -> None:
-    """Drop every session and pending invitation link (after a restore)."""
+    """Drop every session, API token and pending invitation link (after a restore)."""
     with connect() as conn:
         conn.execute("DELETE FROM sessions")
+        conn.execute("DELETE FROM api_tokens")
         conn.execute("UPDATE users SET invite_token_hash=NULL, invite_expires_at=NULL")
 
 

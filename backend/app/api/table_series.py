@@ -49,7 +49,7 @@ def export_table_series(
     project_id: int,
     series_id: str,
     request: Request,
-    fmt: Literal["xlsx", "parquet"] = Query(default="xlsx", alias="format"),
+    fmt: Literal["xlsx", "parquet", "csv"] = Query(default="xlsx", alias="format"),
     continuations: bool = True,
     verified_only: bool = False,
     _auth: dict = Depends(require_resource(write=False)),

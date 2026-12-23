@@ -15,7 +15,9 @@ from . import (
     collections,
     consensus,
     datasets,
+    deposit,
     evaluate,
+    iiif,
     live,
     models,
     pages,
@@ -46,6 +48,7 @@ def register_routers(app: FastAPI) -> None:
     app.include_router(collections.router)
     app.include_router(consensus.router)
     app.include_router(zip_imports.router)
+    app.include_router(iiif.router)
     app.include_router(page_work.router)
     app.include_router(blocks.router)
     # WebSocket (presence/notifications): authentication and access are handled inside it, the
@@ -61,4 +64,5 @@ def register_routers(app: FastAPI) -> None:
     app.include_router(recognition.router)
     app.include_router(search.router)
     app.include_router(table_series.router)
+    app.include_router(deposit.router)
     app.include_router(cloud.router)
