@@ -199,6 +199,26 @@ def latest_run_for_page(page_id: int) -> int | None:
     return int(row["run_id"]) if row is not None and row["run_id"] is not None else None
 
 
+def latest_finished(project_id: int) -> dict[int, tuple[int, list[tuple[str, str | None]]]]:
+    """Per page: its most recent non-superseded run with a finished output, and the models that
+    finished in it with when they did."""
+    with connect() as conn:
+        rows = conn.execute(
+            "SELECT o.page_id, o.run_id, o.model_key, o.ended_at FROM consensus_outputs o "
+            "JOIN pages p ON p.id = o.page_id "
+            "WHERE p.project_id=? AND o.state='finished' AND o.run_id > p.consensus_cleared_through "
+            "ORDER BY o.run_id",
+            (project_id,),
+        ).fetchall()
+    out: dict[int, tuple[int, list[tuple[str, str | None]]]] = {}
+    for row in rows:
+        page_id, run_id = int(row["page_id"]), int(row["run_id"])
+        if page_id not in out or out[page_id][0] != run_id:
+            out[page_id] = (run_id, [])
+        out[page_id][1].append((row["model_key"], row["ended_at"]))
+    return out
+
+
 def page_outputs(run_id: int, page_id: int) -> list[dict[str, Any]]:
     with connect() as conn:
         rows = conn.execute(

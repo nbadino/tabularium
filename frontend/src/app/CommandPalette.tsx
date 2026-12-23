@@ -33,6 +33,9 @@ const SECTIONS = [
   { to: '/riconosci', key: 'nav.recognize' },
   { to: '/risultati', key: 'nav.results' },
   { to: '/annotazione', key: 'nav.annotate' },
+  { to: '/revisione', key: 'nav.reviewQueue' },
+  { to: '/cerca', key: 'nav.search' },
+  { to: '/tabelle', key: 'nav.tables' },
   { to: '/fine-tuning', key: 'nav.training' },
   { to: '/dataset', key: 'nav.dataset' },
   { to: '/valutazione', key: 'nav.evaluation' },
@@ -48,6 +51,9 @@ const PROJECT_SCOPED_PATHS = new Set<string>([
   '/riconosci',
   '/risultati',
   '/annotazione',
+  '/revisione',
+  '/cerca',
+  '/tabelle',
   '/fine-tuning',
   '/dataset',
   '/valutazione',
@@ -187,12 +193,12 @@ export function CommandPalette() {
       <button
         type="button"
         onClick={() => setOpen(true)}
-        className="btn btn-sm w-48 justify-start text-[color:var(--color-ink-2)]"
+        className="btn btn-sm justify-start sm:w-48 text-[color:var(--color-ink-2)]"
         aria-keyshortcuts={IS_MAC ? 'Meta+K' : 'Control+K'}
       >
         <IconSearch size={12} />
         {t('commands.open')}
-        <kbd className="mono ml-auto rounded-[var(--radius-sm)] border border-[color:var(--color-rule)] px-1 text-[11px] text-[color:var(--color-ink-3)]">
+        <kbd className="mono ml-auto hidden sm:inline rounded-[var(--radius-sm)] border border-[color:var(--color-rule)] px-1 text-[11px] text-[color:var(--color-ink-3)]">
           {IS_MAC ? '⌘K' : 'Ctrl K'}
         </kbd>
       </button>

@@ -6,6 +6,30 @@ Notable changes to Tabularium. The format follows
 
 ## [Unreleased]
 
+### Before upgrading
+- The database moves to schema 30 (the search index). Tabularium copies it to `backups/` first;
+  going back to 0.9.0 needs that copy.
+
+### Added
+- **Search in the text of a project** (`Search` tab): every recognised or corrected text, table
+  cells included, whatever the accents and case. Quotation marks search an exact phrase, an option
+  tolerates reading errors (one or two letters; numbers stay exact). Each result shows the passage
+  with its place on the scan (the table row when its lines are known, otherwise the block) and opens
+  the Studio on that block. `GET /api/projects/{id}/search`. The index lives in SQLite (FTS5) and
+  follows every write; the first search after the upgrade indexes the existing text.
+- **Pages to review, the most doubtful first** (`To review` tab): sums that do not add up and places
+  where two models read something different, counted per page. The Studio follows that order. A page
+  no check covers says so instead of showing zero. `GET /api/projects/{id}/review-queue`.
+- **Tables gathered into one** (`Tables` tab): tables with the same columns across the project
+  become a single one, tolerating reading errors in the headers; tables without a header that
+  continue them can be included. Export to Excel or Parquet, with the file, page, table, row,
+  verification and Studio link of every row. `GET /api/projects/{id}/table-series`. New
+  dependencies: `openpyxl` and `pyarrow` (about 60 MB to download).
+
+### Changed
+- **About** sits next to Projects and Models in the header, and the language (IT · EN · FR) changes
+  there with one click instead of from the account menu.
+
 ## [0.9.0] - 2026-12-22
 
 ### Before upgrading

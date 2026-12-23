@@ -26,6 +26,8 @@ export function useOpenPage() {
   const [pages, setPages] = useState<PageItem[]>([])
   const [pagesLoading, setPagesLoading] = useState(false)
   const [reviewRun, setReviewRun] = useState<RecognitionRun | null>(null)
+  /** The pages are the review queue, the most doubtful first (`?order=doubt`). */
+  const [queued, setQueued] = useState(false)
   const [page, setPage] = useState<PageItem | null>(null)
   const [labels, setLabels] = useState<LabelDef[]>([])
   const [previewUrl, setPreviewUrl] = useState<string | null>(null)
@@ -60,6 +62,7 @@ export function useOpenPage() {
     pages, setPages,
     pagesLoading, setPagesLoading,
     reviewRun, setReviewRun,
+    queued, setQueued,
     page, setPage,
     labels, setLabels,
     previewUrl, setPreviewUrl,

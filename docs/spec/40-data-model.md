@@ -75,6 +75,12 @@
   `vault:consensus_profile_*` key, still encrypted, to the admin who saved it (audit trail, else the
   first active admin); with no user at all it stays on the profile, read only in local mode), `jobs`, `page_reviews`, `custom_models`, `secrets` (vault),
   `audit_events`, `rate_limits`, `meta`.
+- **Search index** (v30, derived, owned by `adapters/search.py`): `search_index` (FTS5, one row per
+  block, rowid = block id, `words` = the folded words of its table or text, table rows separated by
+  U+E000), `search_words` (its vocabulary, for the tolerance to reading errors) and `search_dirty`
+  (the blocks to index). Triggers on `blocks` and `tables` fill `search_dirty` whoever writes;
+  `refresh` indexes them before a search. A migration that rebuilds `blocks` or `tables` must create
+  the triggers again. Folding, query and passages: `domain/search_text.py`.
 - **Migrations**: up to **baseline 6** they are additive by column presence
   (`db.py::_ensure_columns`); from then on every schema change is a **versioned, ordered**
   migration in `db.py::_MIGRATIONS` (version → DDL), applied once to databases that are behind,
@@ -96,7 +102,7 @@
   database last ran from; when it differs from `config.ROOT_DIR`, paths under the old root are
   rewritten after a `pre-relocation` backup. Paths outside the root (server folders) are left
   alone, and so are paths inside `jobs.command_json`.
-  Current `SCHEMA_VERSION`: **27**. Upgrade tests in `tests/test_db_migrations.py`. The historical
+  Current `SCHEMA_VERSION`: **30**. Upgrade tests in `tests/test_db_migrations.py`. The historical
   test suite runs with `TABULARIUM_AUTH=off`; `test_auth.py` turns it `on` with a fixture.
 
 ---

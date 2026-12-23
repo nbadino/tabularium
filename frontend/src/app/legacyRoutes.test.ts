@@ -19,6 +19,12 @@ describe('legacyTarget', () => {
     expect(legacyTarget('/benchmark', '', 3)).toBe('/progetti/3/fine-tuning/confronta')
   })
 
+  it('opens the reading sections in the current project', () => {
+    expect(legacyTarget('/revisione', '', 3)).toBe('/progetti/3/revisione')
+    expect(legacyTarget('/cerca', '?q=havre', 3)).toBe('/progetti/3/cerca?q=havre')
+    expect(legacyTarget('/tabelle', '', 3)).toBe('/progetti/3/tabelle')
+  })
+
   it('falls back to the project list when no project is known', () => {
     expect(legacyTarget('/annotazione', '', null)).toBe('/progetti')
     expect(legacyTarget('/training', '', null)).toBe('/progetti')

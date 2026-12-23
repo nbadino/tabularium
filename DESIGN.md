@@ -153,11 +153,11 @@ states: a live process is not a ready server, and until the endpoint answers the
 
 A persistent header, not a sidebar (`app/Layout.tsx`):
 
-1. **One row**: the mark and name, the global sections (**Projects** and **Models**, nothing else),
-   active runs, search (⌘K / Ctrl+K) and the account menu, which holds users and settings, help,
-   About, language and sign-out.
+1. **One row**: the mark and name, the global sections (**Projects**, **Models** and **About**),
+   active runs, search (⌘K / Ctrl+K), the language (IT · EN · FR) and the account menu, which holds
+   users and settings, help and sign-out.
 2. **Project bar**, inside a project: the project selector and **Pages / Recognition /
-   Fine-tuning**.
+   To review / Search / Tables / Fine-tuning**.
 3. **Fine-tuning steps**, inside that section: **Prepare the data → Train → Evaluate quality**.
 
 **Projects is the home** (`pages/ProjectsPage.tsx`; `/` leads there). It opens on the work to go

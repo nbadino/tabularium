@@ -487,6 +487,89 @@ export interface TableCheck {
   misprint?: boolean
 }
 
+/** A page left to review and what there is to look at on it (`services/review_queue.py`). */
+export interface ReviewQueueItem {
+  page_id: number
+  rel_path: string
+  pdf_page: number | null
+  page_no: string | null
+  status: string
+  drafts: number
+  doubts: number
+  sums_failed: number
+  digits: number
+  text: number
+  missing: number
+  sums_checked: number
+  compared: boolean
+  /** False: no comparison and no sums, so zero doubts says nothing about the page. */
+  checked: boolean
+}
+
+export interface ReviewQueueOut {
+  items: ReviewQueueItem[]
+  unread: number
+  done: number
+  /** Pages whose comparison is not computed yet: ask again until it is zero. */
+  comparing: number
+}
+
+export interface SearchPassage {
+  /** Row of the table, from 0; null in running text. */
+  row: number | null
+  segments: { text: string; hit: boolean }[]
+  /** Rectangle [x1, y1, x2, y2] in page pixels. */
+  box: [number, number, number, number] | null
+}
+
+export interface SearchItem {
+  block_id: number
+  page_id: number
+  label: string
+  confirmed: boolean
+  draft: boolean
+  rel_path: string
+  pdf_page: number | null
+  page_no: string | null
+  status: string
+  width: number
+  height: number
+  passages: SearchPassage[]
+  passage_count: number
+}
+
+export interface SearchOut {
+  items: SearchItem[]
+  blocks: number
+  pages: number
+}
+
+export interface TableSeries {
+  id: string
+  columns: string[]
+  titled: boolean
+  tables: number
+  pages: number
+  rows: number
+  verified_tables: number
+  continuations: number
+  continuation_rows: number
+}
+
+export interface TableSeriesPreview {
+  columns: string[]
+  rows: {
+    page_id: number
+    block_id: number
+    rel_path: string
+    pdf_page: number | null
+    page_no: string | null
+    table_row: number
+    verified: boolean
+    cells: string[]
+  }[]
+}
+
 /** Per page: sums recognised in its tables and how many do not add up. */
 export type PageSums = Record<number, { checks: number; failed: number; rows: number; cols: number }>
 

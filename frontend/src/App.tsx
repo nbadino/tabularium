@@ -22,6 +22,9 @@ const EvaluationPage = lazy(() => import('./pages/EvaluationPage'))
 const BenchmarkPage = lazy(() => import('./pages/BenchmarkPage'))
 const PlaygroundPage = lazy(() => import('./pages/PlaygroundPage'))
 const SettingsPage = lazy(() => import('./pages/settings/SettingsPage'))
+const ReviewQueuePage = lazy(() => import('./pages/ReviewQueuePage'))
+const SearchPage = lazy(() => import('./pages/SearchPage'))
+const TableSeriesPage = lazy(() => import('./pages/TableSeriesPage'))
 const AboutPage = lazy(() => import('./pages/about/AboutPage'))
 const UsersPage = lazy(() => import('./pages/UsersPage'))
 import { Loading } from './app/ui'
@@ -142,6 +145,9 @@ export default function App() {
                   <Route path="riconoscimenti" element={<RecognizePage />} />
                   <Route path="riconoscimenti/:runId" element={<ResultsPage />} />
                   <Route path="studio" element={<AnnotationPage />} />
+                  <Route path="revisione" element={<ReviewQueuePage />} />
+                  <Route path="cerca" element={<SearchPage />} />
+                  <Route path="tabelle" element={<TableSeriesPage />} />
                   <Route path="avanzate" element={<ProjectAdvancedPage />} />
                   <Route path="fine-tuning" element={<FineTuningPage />} />
                   <Route path="fine-tuning/dati" element={<DatasetPage />} />

@@ -79,6 +79,12 @@ training set.
   the instance you rented, so you aren't billed for idle time. Each option says
   *before* you click whether it can host the chosen model.
 - A CPU OCR engine for when you have no GPU at all.
+- Search the text of a whole project, tables included, and see each passage on
+  its scan. An option tolerates reading errors.
+- Review the most doubtful pages first: sums that do not add up, places where
+  two models disagree.
+- Gather the tables with the same columns from all the pages into one, and
+  export it to Excel or Parquet with the origin of every row.
 - Export as a searchable PDF (the scans with the text underneath, to search
   and copy in any PDF reader), Markdown, plain text, CSV or JSON, either the
   raw model output or your corrected version.

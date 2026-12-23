@@ -15,7 +15,7 @@ from contextlib import closing
 
 from . import config
 
-SCHEMA_VERSION = "29"
+SCHEMA_VERSION = "30"
 
 _SCHEMA = """
 CREATE TABLE IF NOT EXISTS meta (
@@ -617,6 +617,45 @@ _MIGRATIONS: list[tuple[str, str]] = [
     """),
     # A draft a person corrected without ticking "Verified": "replace drafts" keeps it.
     ("29", "ALTER TABLE blocks ADD COLUMN edited INTEGER NOT NULL DEFAULT 0"),
+    # Full-text search. The triggers only note which blocks changed; `adapters/search.py` indexes
+    # them before a search. A migration that rebuilds `blocks` or `tables` must create them again.
+    # `INSERT OR IGNORE` is not used: the conflict policy of the outer statement would replace it.
+    ("30", """
+        CREATE VIRTUAL TABLE IF NOT EXISTS search_index USING fts5(words, tokenize='unicode61');
+        CREATE VIRTUAL TABLE IF NOT EXISTS search_words USING fts5vocab('search_index', 'row');
+        CREATE TABLE IF NOT EXISTS search_dirty (block_id INTEGER PRIMARY KEY);
+        INSERT OR IGNORE INTO search_dirty(block_id) SELECT id FROM blocks;
+
+        CREATE TRIGGER IF NOT EXISTS search_block_insert AFTER INSERT ON blocks BEGIN
+            INSERT INTO search_dirty(block_id) SELECT NEW.id
+            WHERE NOT EXISTS (SELECT 1 FROM search_dirty WHERE block_id = NEW.id);
+        END;
+
+        CREATE TRIGGER IF NOT EXISTS search_block_update AFTER UPDATE OF content ON blocks BEGIN
+            INSERT INTO search_dirty(block_id) SELECT NEW.id
+            WHERE NOT EXISTS (SELECT 1 FROM search_dirty WHERE block_id = NEW.id);
+        END;
+
+        CREATE TRIGGER IF NOT EXISTS search_block_delete AFTER DELETE ON blocks BEGIN
+            INSERT INTO search_dirty(block_id) SELECT OLD.id
+            WHERE NOT EXISTS (SELECT 1 FROM search_dirty WHERE block_id = OLD.id);
+        END;
+
+        CREATE TRIGGER IF NOT EXISTS search_table_insert AFTER INSERT ON tables BEGIN
+            INSERT INTO search_dirty(block_id) SELECT NEW.block_id
+            WHERE NOT EXISTS (SELECT 1 FROM search_dirty WHERE block_id = NEW.block_id);
+        END;
+
+        CREATE TRIGGER IF NOT EXISTS search_table_update AFTER UPDATE OF grid_json ON tables BEGIN
+            INSERT INTO search_dirty(block_id) SELECT NEW.block_id
+            WHERE NOT EXISTS (SELECT 1 FROM search_dirty WHERE block_id = NEW.block_id);
+        END;
+
+        CREATE TRIGGER IF NOT EXISTS search_table_delete AFTER DELETE ON tables BEGIN
+            INSERT INTO search_dirty(block_id) SELECT OLD.block_id
+            WHERE NOT EXISTS (SELECT 1 FROM search_dirty WHERE block_id = OLD.block_id);
+        END;
+    """),
 ]
 
 

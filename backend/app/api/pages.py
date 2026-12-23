@@ -13,10 +13,10 @@ from .. import config
 from ..adapters import annotations as annotationstore
 from ..adapters import pages as pagestore
 from ..db import connect  # noqa: F401  (approvals, reviews, deskew: P7.1)
-from ..schemas import PageList, PageOut, PageSums, PageUpdate, ProjectSumsOut
+from ..schemas import PageList, PageOut, PageSums, PageUpdate, ProjectSumsOut, ReviewQueueOut
 from ..services import collections as collectionsvc
 from ..services import pages as pagesvc
-from ..services import images, table_checks
+from ..services import images, review_queue, table_checks
 from ..domain import otsl as otslmod
 from ..services.i18n import msg, parse_lang
 from ..services import auth as authsvc
@@ -159,6 +159,19 @@ def project_sum_failures(
     """How many sums do not add up, page by page: the page list shows it next
     to the status, so one knows where to look without opening every table.
     Separate from the list because it costs ~8 ms per table the first time."""
+    return _current_sums(project_id)
+
+
+@router.get("/api/projects/{project_id}/review-queue", response_model=ReviewQueueOut)
+def project_review_queue(
+    project_id: int,
+    _auth: dict = Depends(require_resource(write=False)),
+) -> dict:
+    """The pages left to review, the most doubtful first (`services/review_queue.py`)."""
+    return review_queue.build(project_id, _current_sums(project_id).pages)
+
+
+def _current_sums(project_id: int) -> ProjectSumsOut:
     _load_sums()
     # One computation at a time: the Studio asks for the sums twice in a row
     # when it opens, and two full recomputations in parallel doubled the CPU

@@ -24,8 +24,10 @@ from . import (
     prelabel,
     projects,
     recognition,
+    search,
     settings,
     system,
+    table_series,
     training,
     users,
     zip_imports,
@@ -57,4 +59,6 @@ def register_routers(app: FastAPI) -> None:
     app.include_router(playground.router)
     app.include_router(prelabel.router)
     app.include_router(recognition.router)
+    app.include_router(search.router)
+    app.include_router(table_series.router)
     app.include_router(cloud.router)

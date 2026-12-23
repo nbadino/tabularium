@@ -53,6 +53,8 @@ cryptography==50.0.2
     # via
     #   -c /dev/fd/11
     #   -r requirements.txt
+et-xmlfile==2.0.0
+    # via openpyxl
 fastapi==0.168.3
     # via
     #   -c /dev/fd/11
@@ -142,6 +144,8 @@ opencv-python-headless==5.1.0.95
     # via
     #   -c /dev/fd/11
     #   rapidocr
+openpyxl==3.1.5
+    # via -r requirements.txt
 opentelemetry-api==1.46.2
     # via
     #   -c /dev/fd/11
@@ -160,6 +164,8 @@ protobuf==7.37.1
     # via
     #   -c /dev/fd/11
     #   onnxruntime
+pyarrow==27.0.0
+    # via -r requirements.txt
 pyclipper==1.4.0
     # via
     #   -c /dev/fd/11

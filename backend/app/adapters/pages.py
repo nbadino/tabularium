@@ -6,6 +6,8 @@ authorize the request; that is a read, and it belongs here rather than in a rout
 from __future__ import annotations
 
 import json
+from collections.abc import Iterator
+from contextlib import closing
 from typing import Any
 
 from ..db import connect
@@ -100,6 +102,23 @@ def sum_failures_inputs(project_id: int) -> list[tuple]:
             (project_id,),
         ).fetchall()
     return [tuple(row) for row in rows]
+
+
+def project_tables(project_id: int, *, verified_only: bool = False) -> Iterator[dict[str, Any]]:
+    """Every table of the project with its page, in archive order, one at a time.
+
+    On an approved page the drafts nobody verified are left out, as in the datasets.
+    """
+    with closing(connect()) as conn:
+        for row in conn.execute(
+            "SELECT b.id AS block_id, b.confirmed, t.grid_json, p.id AS page_id, p.rel_path, "
+            "p.pdf_page, p.page_no, p.issue_date FROM tables t JOIN blocks b ON b.id = t.block_id "
+            "JOIN pages p ON p.id = b.page_id WHERE p.project_id = ? AND p.status != 'missing' "
+            "AND (b.confirmed = 1 OR (? = 0 AND p.status NOT IN ('approved', 'exported'))) "
+            "ORDER BY p.rel_path, p.pdf_page, p.id, b.order_idx, b.id",
+            (project_id, int(verified_only)),
+        ):
+            yield dict(row)
 
 
 def update_fields(page_id: int, updates: dict[str, Any]) -> None:

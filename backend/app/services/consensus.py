@@ -14,12 +14,14 @@ import copy
 import json
 import re
 import threading
+import time
 from datetime import datetime, timezone
 from pathlib import Path
 from typing import Any
 
 from fastapi import HTTPException
 
+from .. import config
 from ..adapters import blocks as blockstore
 from ..adapters import compute_profiles as profilestore
 from ..adapters import consensus as runstore
@@ -172,27 +174,125 @@ def get_run(run_id: int, lang: str | None = None) -> dict[str, Any]:
 
 
 # Page summaries of a run, by the outputs they were computed from (a retry that
-# finishes a model again changes the key). Bounded: a run has at most MAX_PAGES.
-_SUMMARIES: dict[tuple, dict[str, Any]] = {}
+# finishes a model again changes the key), each with what is open per area.
+_SUMMARIES_MAX = 20_000
+_SUMMARIES: dict[tuple, tuple[dict[str, Any], dict[int, dict[str, int]]]] = {}
+_OPEN_KINDS = ("digits", "text", "missing")
 
 
-def _page_summary(run_id: int, page_id: int, outputs: dict[str, list[dict]]) -> dict[str, Any]:
-    comparison = metric.compare_page(outputs)
-    open_cells = {"digits": 0, "text": 0, "missing": 0}
+def _open_areas(comparison: dict[str, Any]) -> dict[int, dict[str, int]]:
+    """Per area with something to look at: how many numbers, words and missing readings."""
+    areas: dict[int, dict[str, int]] = {}
     for cluster in comparison["clusters"]:
         table = cluster["table"]
+        counts = dict.fromkeys(_OPEN_KINDS, 0)
         if cluster["missing"]:
-            open_cells["missing"] += 1
+            counts["missing"] = 1
         elif table is not None:
-            for kind in open_cells:
-                open_cells[kind] += table["kinds"][kind]
+            counts = {kind: table["kinds"][kind] for kind in _OPEN_KINDS}
         elif cluster["text_kind"] in ("digits", "text"):
-            open_cells[cluster["text_kind"]] += 1
-    return {
-        "agreement": comparison["agreement"],
-        "open": open_cells,
-        "conventions": comparison["conventions"],
-    }
+            counts[cluster["text_kind"]] = 1
+        if any(counts.values()):
+            areas[int(cluster["id"])] = counts
+    return areas
+
+
+def _open_total(areas: dict[Any, dict[str, int]]) -> dict[str, int]:
+    return {kind: sum(counts[kind] for counts in areas.values()) for kind in _OPEN_KINDS}
+
+
+def _page_summary(
+    run_id: int, page_id: int, ended: tuple
+) -> tuple[dict[str, Any], dict[int, dict[str, int]]]:
+    """The summary of a page whose models finished as `ended` says, and its open areas."""
+    key = (run_id, page_id, ended)
+    cached = _SUMMARIES.get(key)
+    if cached is None:
+        comparison = metric.compare_page({
+            output["model_key"]: output["blocks"]
+            for output in runstore.page_outputs(run_id, page_id)
+            if output["state"] == "finished"
+        })
+        areas = _open_areas(comparison)
+        cached = ({
+            "agreement": comparison["agreement"],
+            "open": _open_total(areas),
+            "conventions": comparison["conventions"],
+        }, areas)
+        if len(_SUMMARIES) >= _SUMMARIES_MAX:
+            _SUMMARIES.clear()
+        _SUMMARIES[key] = cached
+    return cached
+
+
+# What is open per page, kept on disk: comparing three readings of a long table takes over half a
+# second, and a restart must not compare hundreds of pages again.
+# page id -> [run id, the models and when they finished, areas]
+_OPEN: dict[str, list[Any]] = {}
+_OPEN_LOCK = threading.Lock()
+_OPEN_STATE = {"root": ""}
+# Seconds of comparing in one request; the caller asks again for the rest.
+OPEN_BUDGET_S = 4.0
+
+
+def _open_file() -> Path:
+    return config.ROOT_DIR / "cache" / "consensus_open.json"
+
+
+def _load_open() -> None:
+    if _OPEN_STATE["root"] == str(config.ROOT_DIR):
+        return
+    _OPEN_STATE["root"] = str(config.ROOT_DIR)
+    _OPEN.clear()
+    try:
+        data = json.loads(_open_file().read_text(encoding="utf-8"))
+        _OPEN.update({k: v for k, v in data.items() if isinstance(v, list) and len(v) == 3})
+    except (OSError, ValueError, AttributeError):
+        pass  # No file, or an unreadable one: compared again, as the first time.
+
+
+def _save_open() -> None:
+    path = _open_file()
+    try:
+        path.parent.mkdir(parents=True, exist_ok=True)
+        partial = path.with_suffix(".tmp")
+        partial.write_text(json.dumps(_OPEN, separators=(",", ":")), encoding="utf-8")
+        partial.replace(path)
+    except OSError:
+        pass  # Only a cache.
+
+
+def open_disagreements(project_id: int) -> tuple[dict[int, dict[str, int]], set[int]]:
+    """What the latest comparison of each page leaves to look at, without the areas people
+    settled, for the pages two models have read; and the pages still to be compared, when the
+    time of one request was not enough for all."""
+    out: dict[int, dict[str, int]] = {}
+    pending: set[int] = set()
+    deadline = time.monotonic() + OPEN_BUDGET_S
+    with _OPEN_LOCK:
+        _load_open()
+        changed = False
+        for page_id, (run_id, finished) in runstore.latest_finished(project_id).items():
+            if len(finished) < MIN_MODELS:
+                continue
+            ended = tuple(sorted(finished))
+            stamp = [run_id, [list(item) for item in ended]]
+            cached = _OPEN.get(str(page_id))
+            if cached is None or cached[:2] != stamp:
+                if time.monotonic() > deadline:
+                    pending.add(page_id)
+                    continue
+                _, found = _page_summary(run_id, page_id, ended)
+                cached = _OPEN[str(page_id)] = [*stamp, {str(k): v for k, v in found.items()}]
+                changed = True
+            areas = cached[2]
+            if areas:
+                settled = {str(area) for area in consensus_decisions.resolved_for(run_id, page_id)}
+                areas = {area: counts for area, counts in areas.items() if area not in settled}
+            out[page_id] = _open_total(areas)
+        if changed:
+            _save_open()
+    return out, pending
 
 
 def run_pages(run_id: int, lang: str | None = None) -> list[dict[str, Any]]:
@@ -214,19 +314,7 @@ def run_pages(run_id: int, lang: str | None = None) -> list[dict[str, Any]]:
     for page in pages.values():
         ended = tuple(sorted(page.pop("_ended")))
         if len(ended) >= MIN_MODELS:
-            key = (run_id, page["page_id"], ended)
-            summary = _SUMMARIES.get(key)
-            if summary is None:
-                outputs = {
-                    output["model_key"]: output["blocks"]
-                    for output in runstore.page_outputs(run_id, page["page_id"])
-                    if output["state"] == "finished"
-                }
-                summary = _page_summary(run_id, page["page_id"], outputs)
-                if len(_SUMMARIES) > MAX_PAGES:
-                    _SUMMARIES.clear()
-                _SUMMARIES[key] = summary
-            page.update(summary)
+            page.update(_page_summary(run_id, page["page_id"], ended)[0])
         out.append(page)
     return out
 
