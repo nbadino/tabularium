@@ -154,7 +154,6 @@ where each one can run and whether Tabularium can fine-tune it.
 | Qwen3-VL-8B | vLLM | MLX | yes | yes |
 | Surya OCR 2.5 | vLLM | — | yes | — |
 | TeleOCR | vLLM | — | yes | — |
-| Unlimited-OCR | vLLM | MLX | yes | yes |
 | Unlimited-OCR-2 | vLLM | — | yes | experimental |
 | Xiaomi-OCR-0 | vLLM | MLX | yes | experimental |
 <!-- model-support:end -->

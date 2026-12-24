@@ -306,3 +306,29 @@ PaddleDetection imports `pkg_resources` (setuptools < 81), and its numpy 1.x pin
 built against that numpy.
 
 ---
+
+## Unlimited-OCR-2 request protocol
+
+Primary sources: the model card of `baidu/Unlimited-OCR-2` (revision `c14071b`; later commits
+changed only the README), `infer.py` and `utils/process_unlimitedOCR2.py` in
+`github.com/baidu/Unlimited-OCR`, and the vendor's SGLang wheel.
+
+| Fact | Value |
+|---|---|
+| Serving | the vendor's SGLang wheel, flags and environment in `backend/app/models/unlimited_ocr2.py` |
+| Prompt | `"<PAGE><image>" * pages + "Multi page parsing."`, images first, in page order |
+| Request | `temperature` 0, `skip_special_tokens` false, `images_config.crop_mode` (true = gundam), streaming |
+| N-gram window | 128 for one page, 1024 for several (`custom_params.window_size`) |
+| Output budget | 8000 tokens per page (README); the rest of the context for a document (`infer.py`); per-page guard `max_page_tokens` 20000 |
+| PDF rendering | 300 DPI in the vendor's example |
+| Output | blocks `<BLOCK>label[x1,y1,x2,y2]<FORK>content`, one `<PAGE>` per input page |
+| Empty blocks | dropped, except image kinds (`_render_blocks`) |
+
+Tabularium's own choices, not the vendor's: a request holds at most 48 pages
+(`document_recognition.MAX_PAGES_PER_REQUEST`) and as many as the served context can both read
+and write; a PDF page is sent as the Studio shows it, at the scan's own resolution (200 DPI when
+the PDF declares none), not at a fixed 300 DPI; the upload of a document may stall for 120 s,
+because `requests` sends the body under the connect timeout; a page the document request
+returned empty is read again with the single-page request. Measured on an A40 (2026-11-10):
+after a page looped up to `max_page_tokens`, the model emitted `<PAGE><PAGE></td>` and stopped,
+leaving the next page unread.

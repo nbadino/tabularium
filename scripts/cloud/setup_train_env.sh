@@ -111,8 +111,8 @@ case "$PROFILE" in
     python -m pip install "deepspeed==0.17.1"
     ;;
   legacy)
-    # Unlimited-OCR / DeepSeek-OCR-2: the remote code uses APIs removed in transformers 5;
-    # 4.46.3 is the last one that imports both.
+    # DeepSeek-OCR-2: the remote code uses APIs removed in transformers 5; 4.46.3 is the
+    # last one that imports it.
     REPO="$ROOT"
     python -m pip install "ms-swift==4.6.0" "transformers==4.46.3"
     install_common

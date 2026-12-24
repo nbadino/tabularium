@@ -17,7 +17,7 @@ Closed models do not appear at all: an empty `training_types` would already decl
 Supported toolchains (one per model, the one in its doc):
 
 - ``ms-swift`` — MonkeyOCRv2 (official fork in `parsing/train/ms-swift`), Qwen3-VL,
-  Unlimited-OCR, DeepSeek-OCR-2, dots.ocr, MinerU2.5. MonkeyOCRv2 uses the official fork, where
+  Unlimited-OCR-2, DeepSeek-OCR-2, dots.ocr, MinerU2.5. MonkeyOCRv2 uses the official fork, where
   the flag is called ``--train_type``; upstream ms-swift uses ``--tuner_type``. The recipe
   declares which.
 - ``llama-factory`` — GLM-OCR: the vendor documents LLaMA-Factory

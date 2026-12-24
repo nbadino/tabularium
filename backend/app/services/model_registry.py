@@ -27,8 +27,8 @@ _ACTIVE: dict[str, dict] = {}  # adapter_id -> {"proc": Popen, "log_file": Path}
 _RUNTIME_ACTIVE: set[str] = set()
 
 # Modal templates the interface can deploy (`app/cloud/ModalPanel`). It is distinct from
-# `local_serve_ready`: Unlimited-OCR, for example, is cloud-ready but does not start with the
-# standard local server. Modal template per model, declared in the model's own spec. A model
+# `local_serve_ready`: a model can be cloud-ready without starting with the standard
+# local server. Modal template per model, declared in the model's own spec. A model
 # without a template says so (`cloud=NotApplicable`), instead of being silently absent.
 _CLOUD_TEMPLATES: dict[str, str] = model_specs.declared_values("cloud")
 
@@ -413,8 +413,7 @@ def vram_warning(
         # The weights alone eat the budget. It is no longer a block: since the version with
         # automatic `--cpu-offload-gb` (see `serve_manager.cpu_offload_gib`) the model starts
         # anyway, keeping the excess in RAM. The cost is PCIe bandwidth, measured ~10x slower
-        # than a resident model (DeepSeek-OCR-2 16.7 tok/s and Unlimited-OCR 13.3 against
-        # MonkeyOCRv2's 152.6). It must be said, not hidden — but said as a cost, not as an
+        # than a resident model (DeepSeek-OCR-2 16.7 tok/s against MonkeyOCRv2's 152.6). It must be said, not hidden — but said as a cost, not as an
         # impediment.
         return (
             f"the checkpoint weighs about {size_gb:.1f} GB and the GPU has {total_mib / 1024:.1f}: "
@@ -492,7 +491,7 @@ def list_models() -> list[dict]:
             # An adapter served through Docker depends on system prerequisites we cannot
             # install: declaring them before the click is better than an `exit code 125`
             # afterwards. Only when it would really be served through Docker here: on Apple
-            # Silicon a model with an MLX path (Unlimited-OCR) does not touch Docker, and
+            # Silicon a model with an MLX path does not touch Docker, and
             # "docker_missing" was scary for no reason.
             "local_serve_blocker": (
                 _docker_gpu_blocker()

@@ -465,7 +465,7 @@ elif [ "$RECIPE_RUNTIME" = "indra-native" ]; then
   fi
   RECIPE_PIP_EXTRA=""
 elif [ "$RECIPE_INSTALL_VLLM" = "0" ]; then
-  # Dedicated image (e.g. Unlimited-OCR): vLLM and its architecture are already inside. An
+  # Dedicated image: vLLM and its architecture are already inside. An
   # isolated venv would hide them and a pip wheel would replace them with a build that does not
   # have that model.
   PY_BIN="$(command -v python3)"

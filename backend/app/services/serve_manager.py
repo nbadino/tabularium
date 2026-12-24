@@ -230,16 +230,6 @@ def _local_runner(adapter_id: str):
     def _standard(model_path: str, port: int, overrides: dict) -> list[str]:
         return mlx_runtime.serve_argv(model_path, port=port, settings=overrides)
 
-    def _unlimited(model_path: str, port: int, overrides: dict) -> list[str]:
-        # The standard MLX server does not inject the image for this architecture
-        # (see `unlimited_ocr_mlx_server.py`): it needs the dedicated one, and below
-        # 12 GB of memory the buffer cache must be off — on an 8 GB M1 with the
-        # browser open the GPU timed out with the cache on.
-        memory_gb = hardware.summary().get("memory_gb") or 0
-        return mlx_runtime.unlimited_ocr_serve_argv(
-            model_path, port=port, cache_limit_gb=0 if 0 < memory_gb <= 12 else None,
-        )
-
     def _xiaomi(model_path: str, port: int, overrides: dict) -> list[str]:
         memory_gb = hardware.summary().get("memory_gb") or 0
         if 0 < memory_gb <= 16:
@@ -269,7 +259,6 @@ def _local_runner(adapter_id: str):
                 model_path, port=port, settings=overrides
             ),
         ),
-        "mlx-unlimited": (local_runtime.log_tail, mlx_runtime.ensure_ready, _unlimited),
         "mlx-xiaomi": (mlx_runtime.log_tail, mlx_runtime.ensure_ready, _xiaomi),
     }
     recipe = serve_recipes.RECIPES.get(adapter_id)
@@ -520,7 +509,7 @@ def _is_our_serving_process(pid: str | int) -> bool:
         return True
     markers = (
         "vllm serve", "serve.py", "vllm/vllm-openai", "mlx_vlm.server",
-        "mineru_mlx_gateway.py", "unlimited_ocr_mlx_server.py", "xiaomi_mlx_server.py",
+        "mineru_mlx_gateway.py", "xiaomi_mlx_server.py",
         "indra_native_gateway.py",
     )
     return any(marker in cmdline for marker in markers)
@@ -773,7 +762,7 @@ def start(
 
         image = adapter.capabilities.serve_image
         if image and argv[0] == "docker":
-            # The dedicated vLLM image (Unlimited-OCR) weighs about ten GB and on the first
+            # A dedicated vLLM image weighs about ten GB and on the first
             # start `docker run` downloads it in silence: without this phase the user would see
             # "launching" stuck for several minutes, without knowing why. We download it
             # ourselves, and say so.
@@ -789,7 +778,7 @@ def start(
             #
             # The condition is the presence of `--gpu-memory-utilization`, not `argv[0] ==
             # "vllm"`: it also holds for the adapters that launch vLLM inside the official
-            # Docker image (Unlimited-OCR), where the arguments after the image name are still
+            # Docker image, where the arguments after the image name are still
             # those of `vllm serve`. MonkeyOCRv2's wrapper does not expose that flag in the argv
             # and stays out, correctly: it fits in VRAM by itself.
             offload = cpu_offload_gib(install_state(adapter_id).get("size_bytes"))

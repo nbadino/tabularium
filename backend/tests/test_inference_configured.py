@@ -40,7 +40,7 @@ def test_unlimited_ocr_2_is_not_taken_for_version_1(monkeypatch):
     from app.services import inference
 
     assert inference._adapter_for_endpoint("Unlimited-OCR-2", "http://127.0.0.1:58237/v1") == "unlimited-ocr-2"
-    assert inference._adapter_for_endpoint("Unlimited-OCR", "http://127.0.0.1:9/v1") == "unlimited-ocr"
+    assert inference._adapter_for_endpoint("Unlimited-OCR", "http://127.0.0.1:9/v1") is None  # removed model
 
 
 def test_the_saved_adapter_wins_over_a_guess_from_the_name(tmp_path, monkeypatch):

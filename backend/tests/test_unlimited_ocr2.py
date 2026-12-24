@@ -131,3 +131,32 @@ def test_unlimited2_trains_with_ms_swift_main_and_its_own_profile():
     assert recipe.defaults_for("lora")["grad_accum"] == 16
     assert recipe.environment["transformers"] == "==4.52.1"
     assert auto_training.profile_for("unlimited-ocr-2") == "uocr2"
+
+
+def test_unlimited2_parser_applies_the_vendor_cleanup():
+    items = get_adapter("unlimited-ocr-2").parse_layout(
+        "<PAGE><BLOCK>text[10,10,100,50]<FORK>[unreadable]"
+        "<BLOCK>text[10,60,100,90]<FORK>Keep\n[1,2,3,4]\nthis"
+        "<BLOCK>picture[10,100,100,190]<FORK>[image]"
+    )
+    assert items == [
+        {"bbox": [10, 60, 100, 90], "label": "Text", "content": "Keep\n\nthis"},
+        {"bbox": [10, 100, 100, 190], "label": "Picture", "content": ""},
+    ]
+
+
+def test_unlimited2_parser_drops_blocks_without_content():
+    """`_render_blocks` skips a block with no content unless it is an image.
+
+    Seen on a real A40 run: a Lloyd's register page ended in ~460 empty
+    `text` blocks, which became empty boxes in the editor.
+    """
+    raw = "<PAGE><BLOCK>text[10,10,100,50]<FORK>Agawam" + "".join(
+        f"<BLOCK>text[434,{y},529,{y + 10}]<FORK>\n" for y in range(100, 400, 10)
+    ) + "<BLOCK>figure[10,500,100,600]<FORK><BLOCK>table[10,700,900,800]<FORK><table></table>"
+    items = get_adapter("unlimited-ocr-2").parse_layout(raw)
+    assert [(item["label"], item["content"]) for item in items] == [
+        ("Text", "Agawam"),
+        ("Picture", ""),
+        ("Table", "<table></table>"),
+    ]

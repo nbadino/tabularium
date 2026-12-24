@@ -50,7 +50,7 @@ class PrelabelOptions:
     confidence: float = 0.5
     min_size: int = 10
     # The native path avoids a second round when the model already returns structure and content
-    # (Unlimited-OCR, MonkeyOCRv2 END2END).
+    # (Unlimited-OCR-2, MonkeyOCRv2 END2END).
     model_mode: str = "native"
     table_promote: bool = True
     # Present when the orchestration comes from a persistent bulk run. It ties every draft to

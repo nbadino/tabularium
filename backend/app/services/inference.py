@@ -65,6 +65,12 @@ _LLAMAINDEX_REGION: dict[str, str] = {}
 
 
 
+CONNECT_TIMEOUT_S = 10
+# urllib3 sends the request body under the *connect* timeout: over an SSH tunnel 10 s
+# without progress cut a 26 MB document request on a real A40 run.
+DOCUMENT_UPLOAD_STALL_S = 120
+
+
 class OutputTruncated(RuntimeError):
     """The generation ran out of tokens before closing the output."""
 
@@ -1505,6 +1511,7 @@ class VllmClient:
         stream: bool,
         *,
         extra_headers: dict[str, str] | None = None,
+        send_timeout: float = CONNECT_TIMEOUT_S,
     ):
         """POST a chat completion, following Modal's long-request redirect.
 
@@ -1512,14 +1519,15 @@ class VllmClient:
         same URL plus a call id; that result URL blocks until the call completes and can
         be followed again (Modal's guide allows up to 20 hops). The redirect is followed
         only on the same host: the credentials never go anywhere else, which is why
-        `requests`' own redirect handling stays off.
+        `requests`' own redirect handling stays off. `send_timeout` bounds the connection
+        and the upload of the body (see `DOCUMENT_UPLOAD_STALL_S`).
         """
         url = f"{self.url}/chat/completions"
         headers = self._headers()
         if extra_headers:
             headers.update(extra_headers)
         resp = requests.post(
-            url, json=payload, headers=headers, timeout=(10, self.timeout),
+            url, json=payload, headers=headers, timeout=(send_timeout, self.timeout),
             stream=stream, allow_redirects=False,
         )
         origin = urlsplit(url).netloc
@@ -1532,7 +1540,7 @@ class VllmClient:
                 raise RuntimeError(f"redirect to another host refused: {urlsplit(target).netloc}")
             resp.close()
             resp = requests.get(
-                target, headers=headers, timeout=(10, self.timeout),
+                target, headers=headers, timeout=(CONNECT_TIMEOUT_S, self.timeout),
                 stream=stream, allow_redirects=False,
             )
         return resp
@@ -1594,7 +1602,7 @@ class VllmClient:
         finish_reason: str | None = None
         usage: dict = {}
         try:
-            with self._post_chat(payload, True) as resp:
+            with self._post_chat(payload, True, send_timeout=DOCUMENT_UPLOAD_STALL_S) as resp:
                 if getattr(resp, "status_code", 200) >= 400:
                     body = resp.text[:2000]
                     counts = _SGLANG_COUNTS_RE.search(body)
@@ -1819,7 +1827,7 @@ class VllmClient:
         # Other adapters own their own generation protocol and must not get a
         # Tabularium-invented second sampling pass.
         monkey_native_retry = getattr(self.adapter, "adapter_id", None) == "monkeyocrv2-parsing"
-        # Grounded-markdown (Unlimited-OCR) is a native protocol, not a JSON
+        # Grounded-markdown (Unlimited-OCR-2) is a native protocol, not a JSON
         # list. An empty parsed bbox list must not trigger the generic
         # MonkeyOCR retry: the raw response is still the authoritative output
         # to inspect and a second 8 GB generation can exceed the request
@@ -2540,7 +2548,6 @@ def _adapter_for_endpoint(model: str, url: str) -> str | None:
     aliases = (
         ("unlimited-ocr-2", "unlimited-ocr-2"),
         ("unlimited_ocr_2", "unlimited-ocr-2"),
-        ("unlimited-ocr", "unlimited-ocr"),
         ("paddleocr-vl", "paddleocr-vl"),
         ("paddleocr_vl", "paddleocr-vl"),
         ("mineru", "mineru2.5"),

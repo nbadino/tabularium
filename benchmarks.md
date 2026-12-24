@@ -121,6 +121,8 @@ OAuth, local serving or benchmark.
 
 ### Unlimited-OCR — end-to-end deploy and inference passed
 
+> Historic record: Unlimited-OCR v1 has since been removed in favour of Unlimited-OCR-2.
+
 On 2026-09-01 a Docker container was active with:
 
 ```text
@@ -690,6 +692,8 @@ This check therefore does not remove the blockers of the remaining matrix.
 
 ### Unlimited-OCR on MLX — local Apple Silicon path (2026-10-13)
 
+> Historic record: the MLX path and its dedicated server were removed together with Unlimited-OCR v1.
+
 `mlx-vlm` 0.6.4 added the `unlimited_ocr` model with `RingSlidingKVCache`
 (upstream's R-SWA: whole prefix + ring of the last 128 tokens). It is the
 piece that was missing before and made the model "remote only": up to 0.6.3 the
@@ -728,7 +732,7 @@ measured):
 4. `temperature=0.0` for deterministic output; a high `max_tokens` (the model was
    born for long documents).
 
-The defaults exposed by Tabularium (`unlimited-ocr`, MLX section) are these:
+The defaults Tabularium exposed at the time (`unlimited-ocr`, MLX section) were:
 `bf16` variant (clean measurement) or `8bit` (about half the weights), `repetition_penalty`
 1.1 and `repetition_context_size` 128, applied **only** to local Apple
 Silicon serving (on vLLM the model already has its n-gram processor). The
@@ -758,9 +762,9 @@ text. The defect is in the continuous batching backend, not in the format
 of the request: `prepare_inputs` correctly expands to 1518 tokens both with the
 text prompt and with the message list.
 
-Tabularium therefore serves Unlimited-OCR with a dedicated server
-(`backend/app/services/unlimited_ocr_mlx_server.py`), launched in the MLX venv:
-it exposes the same OpenAI interface but rests on the `mlx_vlm.generate` API that
+Tabularium therefore served Unlimited-OCR with a dedicated server
+(`backend/app/services/unlimited_ocr_mlx_server.py`, since removed), launched in the MLX venv:
+it exposed the same OpenAI interface but rested on the `mlx_vlm.generate` API that
 works. Verified end to end (streaming and not): `prompt_tokens=1518`, with the
 guard `finish=stop` and zero repetitions; without the guard, the loop. Since it exposes the
 same interface, the rest of the client stays unchanged.

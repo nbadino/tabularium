@@ -28,6 +28,8 @@ UNLIMITED2_LABELS: dict[str, str] = {
     "page_number": "Page-footer",
     "image": "Picture",
     "figure": "Picture",
+    "picture": "Picture",  # `IMAGE_LABELS` of the post-processor, like `img`
+    "img": "Picture",
     "chart": "Picture",
     "seal": "Picture",
     "table": "Table",

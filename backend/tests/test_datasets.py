@@ -148,10 +148,10 @@ def test_build_datasets(tmp_path: Path):
 
         # An end2end-only adapter must not make the build fail: its per-task prompts come from
         # the recipe (canonical ones), not from `adapter.prompt_for`, which for
-        # Unlimited-OCR/dots.mocr does not exist.
+        # Unlimited-OCR-2/dots.mocr does not exist.
         e2e = client.post(
             f"/api/projects/{pid}/datasets/build",
-            json={"split_ratio": 0.5, "seed": 42, "approved_only": False, "adapter_id": "unlimited-ocr"},
+            json={"split_ratio": 0.5, "seed": 42, "approved_only": False, "adapter_id": "dots-ocr"},
         )
         assert e2e.status_code == 200, e2e.text
         e2e_table = [

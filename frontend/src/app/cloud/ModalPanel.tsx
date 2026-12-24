@@ -186,11 +186,6 @@ export function ModalPanel({ adapterId, modelLabel, onSaved }: ProviderPanelProp
             {t('cloud.control.modalMineruCaveat')}
           </p>
         )}
-        {template === 'unlimited-ocr' && (
-          <p className="border border-[color:var(--color-rule)] bg-[color:var(--color-fill)] p-2 text-[12px] text-[color:var(--color-ink-2)]">
-            {t('cloud.control.modalUnlimitedCaveat')}
-          </p>
-        )}
 
         <label className="flex cursor-pointer items-start gap-2 border border-[color:var(--color-rule)] bg-[color:var(--color-fill)] p-2 text-[12px]">
           <input

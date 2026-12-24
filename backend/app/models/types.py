@@ -124,7 +124,7 @@ QWEN3_VL_8B_ARCH = {
 # inference prompts: if they change, the model learns a format it does not use at runtime (see
 # docs/spec/10-official-conventions.md).
 # ---------------------------------------------------------------------------
-# Canonical training prompts for the models without per-task prompts (Unlimited-OCR and
+# Canonical training prompts for the models without per-task prompts (Unlimited-OCR-2 and
 # dots.mocr are end2end-only; Qwen3-VL uses a full-page HTML preset). They are the official
 # prompts of the same document, with the dataset's OTSL target: consistent with what the builder
 # writes, even where native inference uses another protocol (known limit, see

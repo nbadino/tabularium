@@ -218,6 +218,62 @@ def test_a_document_run_saves_every_page_through_the_page_pipeline(tmp_path, mon
     assert runstore.items_for_run(run_id)[0]["state"] == "finished"
 
 
+def test_a_page_the_document_returned_empty_is_read_alone_after_the_stream(monkeypatch):
+    """Seen on a real A40 run: a page looping until `max_page_tokens` made the model
+    emit `<PAGE><PAGE></td>`, so the next page came back empty, unread, and was saved
+    as a success without blocks."""
+    from app.services import document_recognition, recognition
+
+    full = "<BLOCK>text[0,0,10,10]<FORK>x"
+    calls = []
+
+    def recognize(items, *, save_page, **_kw):
+        for item, segment in zip(items, (full, "</td>", full)):
+            save_page(item, segment)
+        calls.append("stream over")
+
+    class Client:
+        adapter = get_adapter("unlimited-ocr-2")
+
+    client = Client()
+
+    def page(run, item, opts, page_client, engine, cancel):
+        calls.append((item["id"], "alone" if page_client is client else "document"))
+        return [], {"detected": 1, "inserted": 1}, None
+
+    states = {}
+    monkeypatch.setattr(document_recognition, "recognize", recognize)
+    monkeypatch.setattr(recognition, "_recognize_page", page)
+    monkeypatch.setattr(recognition, "_mark_item", lambda ident, state, **_v: states.update({ident: state}))
+    monkeypatch.setattr(recognition, "_refresh_counts", lambda run_id: None)
+    items = [{"id": i, "page_id": i, "rel_path": "a.pdf", "pdf_page": i} for i in (1, 2, 3)]
+    recognition._recognize_as_document(7, {}, items, None, client, threading.Event())
+    assert calls == [(1, "document"), (3, "document"), "stream over", (2, "alone")]
+    assert states == {1: "finished", 2: "finished", 3: "finished"}
+
+
+def test_a_document_upload_may_stall_longer_than_a_page(monkeypatch):
+    """`requests` sends the body under the connect timeout: 10 s of stall cut a 26 MB,
+    four-page request over an SSH tunnel on a real A40 run."""
+    from app.services import inference
+
+    timeouts = []
+
+    def post(*_a, timeout, **_kw):
+        timeouts.append(timeout[0])
+        raise inference.requests.exceptions.ConnectionError("stop here")
+
+    monkeypatch.setattr(inference.requests, "post", post)
+    client = inference.VllmClient(
+        url="http://127.0.0.1:9/v1", model="Unlimited-OCR-2", adapter=get_adapter("unlimited-ocr-2"),
+    )
+    with pytest.raises(inference.UploadFailed):
+        client.end2end_document([Image.new("RGB", (10, 10))], max_tokens=10)
+    with pytest.raises(inference.requests.exceptions.ConnectionError):
+        client._post_chat({}, True)
+    assert timeouts == [inference.DOCUMENT_UPLOAD_STALL_S, inference.CONNECT_TIMEOUT_S] == [120, 10]
+
+
 def test_joining_a_paragraph_reads_like_text():
     assert run_documents.join_continued("sailed from", "Genoa") == "sailed from Genoa"
     assert run_documents.join_continued("el 24 de no-", "viembre del 978") == "el 24 de noviembre del 978"

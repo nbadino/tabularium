@@ -121,7 +121,7 @@ class ModelCapabilities:
     # variant it does not use.
     local_mlx_variant_weight_factors: tuple[tuple[str, float], ...] = ()
     # Recommended repetition penalty for the MLX path. It serves models whose official recipe
-    # rests on an n-gram logits processor that `mlx-vlm` does not provide (see Unlimited-OCR):
+    # rests on an n-gram logits processor that `mlx-vlm` does not provide:
     # without it, long generation goes into a loop. None = no guard imposed, mlx-vlm's defaults
     # hold.
     local_mlx_repetition_penalty: float | None = None
@@ -456,194 +456,6 @@ class MinerU2_5Adapter(_StubAdapter):
         ]
 
 
-class UnlimitedOcrAdapter(_StubAdapter):
-    """baidu/Unlimited-OCR — descendant of DeepSeek-OCR (SAM-ViT-B + CLIP-L DeepEncoder,
-    *gundam* mode for a single page), 3B parameters, MIT. One-shot parsing document →
-    markdown with grounding tokens ``<|ref|>type<|/ref|>`` / ``<|det|>type [bbox]<|/det|>``
-    per line. **Tables**, however, arrive as HTML inside the ``<|det|>table …`` block, not as
-    markdown: verified on the official image on page `A` of the sample. It is the format
-    `prefill` already converts with ``otsl.html_to_otsl``.
-
-    Facts verified on the Hugging Face card and on the official vLLM recipe
-    (recipes.vllm.ai/baidu/Unlimited-OCR, August 2026):
-      - serving requires the **dedicated Docker image** ``vllm/vllm-openai:unlimited-ocr``:
-        the architecture is NOT in vLLM's stable wheel yet, so ``pip install vllm`` is not
-        enough. Locally, `serve_command` launches this image directly with `docker run --gpus
-        all` (needs Docker + nvidia-container-toolkit on the machine), mounting the weights
-        already downloaded by the model registry instead of downloading them again inside the
-        container; for the cloud there is the Modal template ``modal_unlimited_ocr.py`` (uses
-        `modal.Image.from_registry` on the same image). `serve_manager`'s `stop()` sends
-        SIGTERM to the `docker run` process: Docker forwards it to the container to stop it,
-        but it is not instantaneous like a native process — normal, not a bug. The HF card
-        states that "a single GPU >= 8GB is enough for BF16 inference": a narrow margin, but
-        declared feasible on an RTX 4060 Laptop;
-      - on the server the logits processor
-        ``vllm.model_executor.models.unlimited_ocr:NGramPerReqLogitsProcessor`` is
-        **mandatory** (without it, long documents loop on the ``<|det|>`` tokens), with
-        ``--no-enable-prefix-caching`` and ``--mm-processor-cache-gb 0``;
-      - per request: the prompt must begin with the literal prefix ``<image>``,
-        ``skip_special_tokens=False`` and ``vllm_xargs {ngram_size: 35, window_size: 128}``
-        (1024 for multi-page). Tabularium sends these parameters and converts the ``<|det|>``
-        markers into blocks with 0–1000 bboxes and editable content;
-      - training: official **ms-swift** support announced on 2026/07/21 — the same toolchain
-        as MonkeyOCRv2 — but the serialisation recipe is not verified on the repo yet and the
-        training template is not integrated: `training_types` declares the intention, not a
-        ready path.
-
-    Measured on LSI_17186_015 (2864x3952) with the official image on an RTX 4060 Laptop 8 GB,
-    weights offloaded (`--cpu-offload-gb 4`, 2.23 GiB resident in VRAM):
-      - end2end whole page: 5 blocks, ~264 s. The coordinates match MonkeyOCRv2's at 1 MP,
-        but the masthead is split into two `title` and — above all — the register is labelled
-        **`table`**, which MonkeyOCRv2 never does on this corpus (it classifies it as `Text`,
-        and `prefill._looks_like_table` promotes it to a table on geometric grounds);
-      - throughput 13.3 tok/s against 152.6 for resident MonkeyOCRv2 and 16.7 for
-        DeepSeek-OCR-2, also offloaded: the cost is the PCIe bandwidth, not the model.
-    """
-
-    adapter_id = "unlimited-ocr"
-    native_prefill_mode = "end2end"
-    # Unlimited-OCR ends with markdown and grounding markers, not with a JSON list: the client
-    # must wait for the server's finish.
-    end2end_output_format = "grounded-markdown"
-    # The official vLLM recipe builds the message as text then image; the prompt contains the
-    # literal token <image> before the content.
-    multimodal_content_order = "text-image"
-    end2end_max_tokens = 8192
-    # Official greedy decoding (vLLM `unlimited_ocr.py` example and recipe):
-    # the checkpoint's generation_config.json has no temperature, so without this
-    # vLLM would sample at 1.0.
-    recommended_generation = {"temperature": 0.0}
-    capabilities = ModelCapabilities(
-        adapter_id=adapter_id,
-        display_name="Unlimited-OCR",
-        tasks=("layout", "text", "table"),
-        coordinate_system="normalized-0-1000",
-        # The model emits `<table>...</table>` for tables, not markdown: measured, not inferred
-        # from the card.
-        table_format="html",
-        training_types=("lora", "full"),
-        inference_modes=("vllm",),
-        hardware=("cuda",),
-        languages=("multilingual",),
-        hf_repo="baidu/Unlimited-OCR",
-        approx_size_gb=6.0,
-        license_note="MIT.",
-        train_toolchain="ms-swift",
-        serve_backend="docker-vllm-openai",
-        serve_image="vllm/vllm-openai:unlimited-ocr",
-        # Serving and end2end inference verified in the field (see below), training and export
-        # not: `experimental`, not `supported`.
-        maturity="experimental",
-        # The official recipe does not impose `--max-model-len`, so the checkpoint's default
-        # would hold (32768, from `config.json`). On a single 8 GB GPU it does not fit even when
-        # moving the weights to RAM: measured, 32768 tokens need 1.88 GiB of KV cache and 0.93
-        # are left after the offload. The cap is tuned on that measurement (~0.057 GiB every
-        # 1000 tokens) and stays well above the adapter's own budget (`end2end_max_tokens` 8192
-        # + ~1300 image tokens + prompt). Same nature as the empirical flags already documented
-        # for MonkeyOCRv2 in docs/guide/local-inference.md: machine tuning, not a vendor
-        # requirement — on a large GPU it can be raised.
-        max_model_len=12288,
-        served_model_name="Unlimited-OCR",
-        # Local Apple Silicon path. Up to `mlx-vlm` 0.6.4 the architecture was missing and the
-        # model looped (`alpha.alpha.alpha…`); from 0.6.4 there is the `unlimited_ocr` model
-        # with `RingSlidingKVCache`, that is, upstream's R-SWA (whole prefix + ring of the last
-        # 128 tokens). Verified on 2026-10-13 on M5 Pro / 24 GB with `mlx_vlm 0.7.1`: LSI index
-        # page (2816×3680) in `gundam` mode, 265.6 tok/s, TTFT 1.2 s, peak 5.8 GB,
-        # grounded-markdown output with `<|det|>` and HTML `<table>` — the same format
-        # `parse_layout` reads.
-        #
-        # Upstream's n-gram ban at 35 is **not** in `mlx-vlm` (the doc declares it opt-in and
-        # does not provide it) and the MLX server does not accept `logits_processors` via JSON:
-        # the practical defence is `repetition_penalty` (measured: without it, one row repeats
-        # 23 times; with 1.3, zero). It must be set on the request side, not in `vllm_xargs`,
-        # which hold only for vLLM. See `recommended_generation` below.
-        local_runtimes=("vllm", "mlx-vlm"),
-        # Default bf16 (clean measurement, the choice for maximum fidelity); the 8-bit is the
-        # alternative for Macs with less unified memory.
-        local_mlx_repo="mlx-community/Unlimited-OCR-bf16",
-        local_mlx_repo_choices=(
-            ("bf16", "mlx-community/Unlimited-OCR-bf16"),
-            ("8bit", "mlx-community/Unlimited-OCR-8bit"),
-        ),
-        local_mlx_settings=True,
-        # bf16 is ~6.2 GB against the estimated 6.0 GB of source weights: factor ~1.
-        local_mlx_weight_factor=1.05,
-        # 8-bit: 3.6 GB against 6.0 GB of source weights.
-        local_mlx_variant_weight_factors=(
-            ("mlx-community/Unlimited-OCR-bf16", 1.05),
-            ("mlx-community/Unlimited-OCR-8bit", 0.6),
-        ),
-        # Anti-loop guard for the MLX path (see the comment above). Measured on the sample in
-        # `gundam` mode, 3000 tokens: without a guard one row repeats 23 times; with context 20
-        # the penalty is not enough (80 repetitions, the window does not cover the row); with
-        # context 128 the generation closes by itself (finish=stop) without repetitions, at ~250
-        # tok/s. The context is therefore part of the recipe, not a detail.
-        local_mlx_repetition_penalty=1.1,
-        local_mlx_repetition_context_size=128,
-    )
-
-    def prompt_for(self, task: str, label: str | None = None) -> str | None:
-        if task == "end2end":
-            return "<image>document parsing."
-        raise NotImplementedError(
-            f"adapter '{self.adapter_id}': only the end2end path is supported"
-        )
-
-    def request_overrides(self, task: str) -> dict:
-        if task != "end2end":
-            return {}
-        from . import model_settings
-
-        workflow = model_settings.get_settings(self.adapter_id)["effective"]["workflow"]
-        return {
-            "skip_special_tokens": False,
-            # SGLang and the vendor client read `images_config`; vLLM's processor
-            # reads `crop_mode` from the multimodal kwargs (`unlimited_ocr.py`).
-            "images_config": {"image_mode": workflow.get("image_mode", "gundam")},
-            "mm_processor_kwargs": {"crop_mode": workflow.get("image_mode", "gundam") == "gundam"},
-            "vllm_xargs": {
-                "ngram_size": workflow.get("ngram_size", 35),
-                "window_size": workflow.get("window_size", 128),
-            },
-        }
-
-    def serve_command(self, model_path: str, port: int) -> list[str] | None:
-        return [
-            "docker", "run", "--rm", "--gpus", "all",
-            "--network", "host", "--ipc", "host",
-            "-v", f"{model_path}:/model",
-            "vllm/vllm-openai:unlimited-ocr",
-            "/model",
-            "--trust-remote-code",
-            "--logits_processors", "vllm.model_executor.models.unlimited_ocr:NGramPerReqLogitsProcessor",
-            "--no-enable-prefix-caching",
-            "--mm-processor-cache-gb", "0",
-            "--max-model-len", str(self.capabilities.max_model_len),
-            "--port", str(port),
-            "--gpu-memory-utilization", "0.85",
-            "--served-model-name", self.capabilities.served_model_name,
-        ]
-
-    def parse_layout(self, raw: str) -> list[dict]:
-        marker = re.compile(
-            r"<\|det\|>\s*([^\[<\s]+)\s*\[([^\]]+)\]\s*<\|/det\|>(.*?)(?=<\|det\|>|\Z)",
-            re.DOTALL,
-        )
-        items: list[dict] = []
-        for match in marker.finditer(raw or ""):
-            values = re.findall(r"-?\d+(?:\.\d+)?", match.group(2))
-            if len(values) != 4:
-                continue
-            bbox = [float(value) for value in values]
-            if bbox[0] >= bbox[2] or bbox[1] >= bbox[3]:
-                continue
-            content = re.sub(
-                r"<\|ref\|>.*?<\|/ref\|>", "", match.group(3), flags=re.DOTALL
-            ).strip()
-            items.append({"bbox": bbox, "label": match.group(1), "content": content})
-        return items
-
-
 def _sglang_class_reference(module: str, name: str) -> str:
     """`CustomLogitProcessor.to_str()` for an importable class, without SGLang.
 
@@ -749,6 +561,9 @@ class UnlimitedOcr2Adapter(_StubAdapter):
         re.I,
     )
     _SPAN = re.compile(r'\b(colspan|rowspan)\s*=\s*"([^"]*)"', re.I)
+    # `process_unlimitedOCR2.NOISE_CONTENT` and its bare-bbox-line cleanup.
+    _NOISE = frozenset({"[non-text]", "[unreadable]", "[image]", "[figure]"})
+    _BBOX_LINE = re.compile(r"(?m)^\s*\[\s*-?\d+\s*,\s*-?\d+\s*,\s*-?\d+\s*,\s*-?\d+\s*\]\s*$")
 
     def prompt_for(self, task: str, label: str | None = None) -> str | None:
         if task == "end2end":
@@ -786,7 +601,9 @@ class UnlimitedOcr2Adapter(_StubAdapter):
         ]
 
     def _bare_blocks(self, text: str) -> str:
-        known = set(self._LABEL_MAP) | {f"{p}{l}" for p in ("cross_", "append_") for l in self._LABEL_MAP}
+        # `_BARE_LABELS` has no `picture`/`img`: those are only accepted after `<BLOCK>`.
+        base = set(self._LABEL_MAP) - {"picture", "img"}
+        known = base | {f"{p}{l}" for p in ("cross_", "append_") for l in base}
 
         def repl(match: re.Match) -> str:
             label = re.match(r"[a-zA-Z_][a-zA-Z_0-9]*", match.group(1)).group(0)
@@ -825,10 +642,13 @@ class UnlimitedOcr2Adapter(_StubAdapter):
             if bbox[0] >= bbox[2] or bbox[1] >= bbox[3]:
                 continue
             end = matches[index + 1].start() if index + 1 < len(matches) else len(text)
-            content = self._STRAY.sub("", text[match.end():end]).strip()
-            if label == "Picture":
+            content = self._BBOX_LINE.sub("", self._STRAY.sub("", text[match.end():end])).strip()
+            if label == "Picture" or content.lower() in self._NOISE:
                 content = ""
-            elif label == "Table":
+            # `_render_blocks`: only an image survives without content.
+            if not content and label != "Picture":
+                continue
+            if label == "Table":
                 content = self._span_attrs(content)
             item = {"bbox": bbox, "label": label, "content": content}
             if continuation:
@@ -1089,7 +909,7 @@ class DeepSeekOcrAdapter(_StubAdapter):
     requires **vLLM >= 0.16.0**, the first release with `deepseek_ocr2.py` (the architecture has
     a history of breaking changes between vLLM versions — check with `vllm serve --help` before
     deploying) and `--trust-remote-code`. The dedicated logits processor avoids generation loops
-    on long documents, on the same principle as MinerU2.5/Unlimited-OCR. "Gundam mode" (crop
+    on long documents, on the same principle as MinerU2.5. "Gundam mode" (crop
     tiling) is hardcoded in the vLLM integration, no flag controls it. Licence corrected to
     Apache-2.0 (the HF card is not MIT as stated before).
     `--max-model-len`/`--gpu-memory-utilization` are not official for specific hardware: the
@@ -1120,7 +940,7 @@ class DeepSeekOcrAdapter(_StubAdapter):
         served_model_name="deepseek-ocr-2",
         max_model_len=8192,
         local_runtimes=("vllm",),
-        # Like Unlimited-OCR: the verified recipe requires vLLM's n-gram logits processor
+        # The verified recipe requires vLLM's n-gram logits processor
         # (`deepseek_ocr:NGramPerReqLogitsProcessor`, "against loops"), which `mlx-vlm` does not
         # expose. On Apple Silicon this model stays remote: it needs a path that can constrain
         # decoding, not only sample it.
@@ -2790,7 +2610,6 @@ _ADAPTERS: dict[str, ModelAdapter] = {
     for adapter in (
         MonkeyOCRv2ParsingAdapter(),
         MinerU2_5Adapter(),
-        UnlimitedOcrAdapter(),
         UnlimitedOcr2Adapter(),
         DotsOcrAdapter(),
         GlmOcrAdapter(),

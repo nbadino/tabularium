@@ -63,7 +63,7 @@ export function ManualPanel({ adapterId, modelLabel, onSaved }: ProviderPanelPro
               <input
                 value={model}
                 onChange={(e) => setModel(e.target.value)}
-                placeholder="Unlimited-OCR"
+                placeholder="Unlimited-OCR-2"
                 className="fld fld-mono"
               />
             </Field>

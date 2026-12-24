@@ -354,7 +354,7 @@ def _evaluate_page(
 
     try:
         image = pagesvc.load_source_image(page)
-        # end2end-only models (LightOnOCR-3, Unlimited-OCR, DeepSeek-OCR…) have no layout
+        # end2end-only models (LightOnOCR-3, Unlimited-OCR-2, DeepSeek-OCR…) have no layout
         # prompt: they are measured on their native generation, which also carries the content
         # of every block. Adapters with an "official" pipeline (Qwen3-VL, PaddleOCR-VL,
         # MinerU2.5, GLM, TeleOCR) are measured the same way, but with the vendor's pipeline:

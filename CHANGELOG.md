@@ -6,6 +6,24 @@ Notable changes to Tabularium. The format follows
 
 ## [Unreleased]
 
+### Removed
+- **Unlimited-OCR v1 is gone, replaced by Unlimited-OCR-2.** The `unlimited-ocr` model
+  (`baidu/Unlimited-OCR`) no longer appears in the model library, and its serving and training
+  paths went with it: the local Docker image, the Apple Silicon (MLX) server, the Modal template
+  and the ms-swift recipe. Unlimited-OCR-2 needs an NVIDIA GPU and has no Apple Silicon or Modal
+  path. Stored references to the old model (active model, settings, saved models, custom models,
+  past runs) stay in the database and keep their history; activating a saved model that points at
+  it says that it is no longer available.
+
+### Fixed
+- Unlimited-OCR-2: blocks without content (images excepted) and the model's placeholders
+  (`[unreadable]`, `[non-text]`…) no longer become empty boxes in the Studio: a page where the
+  model looped used to fill it with hundreds of them. Bare coordinate lines are dropped, and the
+  `picture`/`img` labels are recognised.
+- Reading a whole document with Unlimited-OCR-2: a page the model returned empty is read again on
+  its own instead of being saved as finished without blocks, and the upload of the pages may stall
+  for two minutes instead of 10 seconds.
+
 ## [0.10.0] - 2026-12-23
 
 ### Before upgrading

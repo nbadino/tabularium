@@ -4,7 +4,7 @@ The generator knows no model by name: it reads the adapter's recipe (`train_reci
 produces the command that model's **official documentation** prescribes. Today the toolchains
 are four:
 
-- ``ms-swift`` (MonkeyOCRv2, Qwen3-VL, Unlimited-OCR, DeepSeek-OCR-2, dots.ocr, MinerU2.5).
+- ``ms-swift`` (MonkeyOCRv2, Qwen3-VL, Unlimited-OCR-2, DeepSeek-OCR-2, dots.ocr, MinerU2.5).
   MonkeyOCRv2 uses the official fork in ``parsing/train/ms-swift``, where the flag is
   ``--train_type``; upstream ms-swift uses ``--tuner_type``. The flag is in the recipe.
 - ``llama-factory`` (GLM-OCR): ``llamafactory-cli train <yaml>``.

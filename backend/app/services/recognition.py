@@ -683,6 +683,7 @@ def _recognize_as_document(run_id: int, run, items, opts, client, cancel: thread
         items, key=lambda it: (str(it.get("rel_path") or ""), int(it.get("pdf_page") or 0), int(it["id"]))
     )
     handled: set[int] = set()
+    unread: list[dict] = []
 
     def load_image(item):
         row = pagestore.get(int(item["page_id"]))
@@ -697,16 +698,30 @@ def _recognize_as_document(run_id: int, run, items, opts, client, cancel: thread
         blocks, summary, failure = _recognize_page(run, item, opts, page_client, None, cancel)
         _finish_item(run_id, item, blocks, summary, failure, cancel)
 
+    def save_page(item, segment: str) -> None:
+        # After a page loops up to `max_page_tokens` the model can close the next one
+        # without reading it (seen on an A40 run): an empty page is read alone, once
+        # the document's stream is over.
+        if client.adapter.parse_layout(segment):
+            recognize_alone(item, _PrecomputedPage(client, "<PAGE>" + segment))
+        else:
+            unread.append(item)
+
     document_recognition.recognize(
         ordered,
         client=client,
         load_image=load_image,
-        save_page=lambda item, segment: recognize_alone(item, _PrecomputedPage(client, "<PAGE>" + segment)),
+        save_page=save_page,
         fallback_page=lambda item: recognize_alone(item, client),
         cancel=cancel,
         before_request=lambda: _wait_while_paused(run_id, cancel),
         log=log.info,
     )
+    for item in unread:
+        _wait_while_paused(run_id, cancel)
+        if cancel.is_set():
+            break
+        recognize_alone(item, client)
     for item in ordered:
         if int(item["id"]) not in handled:
             _mark_item(item["id"], "cancelled", ended_at=_now())

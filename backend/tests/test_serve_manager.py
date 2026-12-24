@@ -6,6 +6,7 @@ full (start, state, stop-before-start, stop) without depending on downloaded wei
 """
 from __future__ import annotations
 
+import dataclasses
 import shutil
 import sys
 import threading
@@ -17,7 +18,7 @@ from fastapi.testclient import TestClient
 
 from app.main import app
 from app.db import init_db
-from app.services import model_registry, serve_manager
+from app.services import model_adapters, model_registry, serve_manager
 
 
 @pytest.fixture(autouse=True)
@@ -577,10 +578,23 @@ def test_no_gpu_detected_means_no_offload_guess(monkeypatch):
     assert serve_manager.cpu_offload_gib(10 * 1024 ** 3) == 0
 
 
+def _fake_docker_model(monkeypatch) -> None:
+    """A docker-backed adapter launched with `docker run`: no built-in model is at
+    the moment, so the Docker image the generic path handles comes from here."""
+    from app.services import model_adapters
+
+    _fake_installed("surya-ocr-2.5")
+    monkeypatch.setattr(
+        model_adapters.get_adapter("surya-ocr-2.5"),
+        "serve_command",
+        lambda model_path, port: ["docker", "run", "--rm", "vllm/vllm-openai:v0.25.1", "/model"],
+    )
+
+
 def test_docker_backed_adapter_pulls_its_image_as_a_declared_phase(monkeypatch):
     """The dedicated vLLM image weighs about ten GB: without a phase of its own, `docker run`
     downloads it in silence and the start looks stuck."""
-    _fake_installed("unlimited-ocr")
+    _fake_docker_model(monkeypatch)
     monkeypatch.setattr(serve_manager, "docker_gpu_blocker", lambda: None)
     pulled: list[str] = []
     monkeypatch.setattr(serve_manager, "_docker_image_present", lambda image: False)
@@ -604,15 +618,15 @@ def test_docker_backed_adapter_pulls_its_image_as_a_declared_phase(monkeypatch):
 
     monkeypatch.setattr("app.services.serve_manager.subprocess.Popen", FakeProc)
 
-    serve_manager.start("unlimited-ocr", port=18899)
+    serve_manager.start("surya-ocr-2.5", port=18899)
 
-    assert pulled == ["vllm/vllm-openai:unlimited-ocr"]
+    assert pulled == ["vllm/vllm-openai:v0.25.1"]
     assert "preparing_image" in phases
     assert "preparing_image" in serve_manager.PHASES
 
 
 def test_an_already_present_image_is_not_pulled_again(monkeypatch):
-    _fake_installed("unlimited-ocr")
+    _fake_docker_model(monkeypatch)
     monkeypatch.setattr(serve_manager, "docker_gpu_blocker", lambda: None)
     pulled: list[str] = []
     monkeypatch.setattr(serve_manager, "_docker_image_present", lambda image: True)
@@ -629,7 +643,7 @@ def test_an_already_present_image_is_not_pulled_again(monkeypatch):
 
     monkeypatch.setattr("app.services.serve_manager.subprocess.Popen", FakeProc)
 
-    serve_manager.start("unlimited-ocr", port=18900)
+    serve_manager.start("surya-ocr-2.5", port=18900)
 
     assert pulled == []
 
@@ -638,14 +652,14 @@ def test_docker_adapter_refuses_with_an_actionable_message_without_the_nvidia_to
     """`docker run --gpus all` exits with code 125 and "could not select device driver":
     unreadable. The prerequisite is of the system and we cannot install it ourselves, but we can
     say so before spending the start."""
-    _fake_installed("unlimited-ocr")
+    _fake_docker_model(monkeypatch)
     monkeypatch.setattr(
         "app.services.serve_manager.shutil.which",
         lambda name: "/usr/bin/docker" if name == "docker" else None,
     )
 
     with pytest.raises(RuntimeError) as exc:
-        serve_manager.start("unlimited-ocr", port=18901)
+        serve_manager.start("surya-ocr-2.5", port=18901)
 
     message = str(exc.value)
     assert "nvidia-container-toolkit" in message
@@ -653,11 +667,11 @@ def test_docker_adapter_refuses_with_an_actionable_message_without_the_nvidia_to
 
 
 def test_docker_adapter_refuses_when_docker_itself_is_absent(monkeypatch):
-    _fake_installed("unlimited-ocr")
+    _fake_docker_model(monkeypatch)
     monkeypatch.setattr("app.services.serve_manager.shutil.which", lambda name: None)
 
     with pytest.raises(RuntimeError) as exc:
-        serve_manager.start("unlimited-ocr", port=18902)
+        serve_manager.start("surya-ocr-2.5", port=18902)
 
     assert "Docker is not installed" in str(exc.value)
 
@@ -668,7 +682,7 @@ def test_prerequisites_are_declared_in_the_registry_before_the_click(monkeypatch
         lambda name: "/usr/bin/docker" if name == "docker" else None,
     )
     items = {m["adapter_id"]: m for m in model_registry.list_models()}
-    assert items["unlimited-ocr"]["local_serve_blocker"] == "nvidia_container_toolkit_missing"
+    assert items["surya-ocr-2.5"]["local_serve_blocker"] == "nvidia_container_toolkit_missing"
     # The adapters that do not go through Docker do not inherit the block.
     assert items["monkeyocrv2-parsing"]["local_serve_blocker"] is None
 
@@ -874,59 +888,6 @@ def test_apple_silicon_serves_through_mlx_and_does_not_need_the_registry_downloa
     ], argv
 
 
-def test_apple_silicon_serves_unlimited_ocr_through_the_dedicated_server(monkeypatch):
-    """The standard MLX server does not inject the image for the `unlimited_ocr` architecture
-    (measured: `prompt_tokens` stays equal to the text alone). So Unlimited-OCR uses a dedicated
-    server, which exposes the same OpenAI interface but rests on the `mlx_vlm.generate` API; the
-    default is the bf16 variant."""
-    from app.services import mlx_runtime
-
-    monkeypatch.setattr(
-        serve_manager.hardware,
-        "pick_serve_runtime",
-        lambda capabilities, machine=None: serve_manager.hardware.RUNTIME_MLX,
-    )
-    monkeypatch.setattr(mlx_runtime, "ensure_ready", lambda: None)
-    monkeypatch.setattr(mlx_runtime, "python_bin", lambda: Path("/tmp/mlx-python"))
-    # The variant depends on the memory: bf16 fits on a 24 GB Mac.
-    monkeypatch.setattr(
-        serve_manager.hardware,
-        "summary",
-        lambda: {
-            "apple_silicon": True, "cuda": {"devices": []}, "memory_gb": 24.0,
-            "runtimes": {"vllm": {"supported": False}, "mlx-vlm": {"supported": True}},
-            "usable_runtimes": ["mlx-vlm"],
-        },
-    )
-
-    captured: dict = {}
-
-    class FakeProc:
-        pid = 4322
-
-        def poll(self):
-            return None
-
-    def fake_popen(argv, **kwargs):
-        captured["argv"] = argv
-        return FakeProc()
-
-    monkeypatch.setattr(serve_manager.subprocess, "Popen", fake_popen)
-    monkeypatch.setattr(serve_manager, "_reclaim_port", lambda port, settle=10.0: None)
-    monkeypatch.setattr(serve_manager, "_set_phase", lambda *a, **k: None)
-    monkeypatch.setattr(serve_manager, "is_installed", lambda adapter_id: False)
-    monkeypatch.setattr(serve_manager, "_pid_alive", lambda pid: True)
-
-    serve_manager.start("unlimited-ocr", port=18908)
-
-    argv = captured["argv"]
-    assert argv[1].endswith("unlimited_ocr_mlx_server.py"), argv
-    assert argv[argv.index("--model") + 1] == "mlx-community/Unlimited-OCR-bf16"
-    # On a large Mac the MLX cache stays as it is.
-    assert "--cache-limit-gb" not in argv
-    assert argv[argv.index("--port") + 1] == "18908"
-
-
 def test_serve_start_names_the_mlx_variant_the_server_loads(monkeypatch):
     """The name asked of the server must be the variant the server loads: without a saved
     choice, on an 8 GB Mac it is the 8-bit one, not the default bf16 (otherwise every request
@@ -940,6 +901,16 @@ def test_serve_start_names_the_mlx_variant_the_server_loads(monkeypatch):
     }
     monkeypatch.setattr(hardware, "summary", lambda: small_mac)
     monkeypatch.setattr(hardware, "pick_serve_runtime", lambda capabilities, machine=None: hardware.RUNTIME_MLX)
+    # No built-in model declares MLX variants at the moment: a declaration made here.
+    adapter = model_adapters.get_adapter("paddleocr-vl")
+    monkeypatch.setattr(adapter, "capabilities", dataclasses.replace(
+        adapter.capabilities,
+        approx_size_gb=6.0,
+        local_mlx_repo="mlx-community/Example-bf16",
+        local_mlx_repo_choices=(("bf16", "mlx-community/Example-bf16"), ("8bit", "mlx-community/Example-8bit")),
+        local_mlx_weight_factor=1.05,
+        local_mlx_variant_weight_factors=(("mlx-community/Example-bf16", 1.05), ("mlx-community/Example-8bit", 0.6)),
+    ))
     monkeypatch.setattr(
         serve_manager, "start_async",
         lambda adapter_id, port, owner_id=None: serve_manager.ServeStatus(
@@ -947,53 +918,9 @@ def test_serve_start_names_the_mlx_variant_the_server_loads(monkeypatch):
         ),
     )
     with TestClient(app) as client:
-        res = client.post("/api/models/unlimited-ocr/serve/start", json={"port": 18911})
+        res = client.post("/api/models/paddleocr-vl/serve/start", json={"port": 18911})
         assert res.status_code == 202
-        assert infmod.get_inference_config()["model"] == "mlx-community/Unlimited-OCR-8bit"
-
-
-def test_small_mac_serves_unlimited_ocr_without_the_mlx_buffer_cache(monkeypatch):
-    """On 8 GB MLX's buffer cache takes the GPU into a timeout: the dedicated server starts with
-    the cache off, and with the 8-bit variant."""
-    from app.services import mlx_runtime
-
-    monkeypatch.setattr(
-        serve_manager.hardware, "pick_serve_runtime",
-        lambda capabilities, machine=None: serve_manager.hardware.RUNTIME_MLX,
-    )
-    monkeypatch.setattr(
-        serve_manager.hardware, "summary",
-        lambda: {
-            "apple_silicon": True, "cuda": {"devices": []}, "memory_gb": 8.0,
-            "runtimes": {"vllm": {"supported": False}, "mlx-vlm": {"supported": True}},
-            "usable_runtimes": ["mlx-vlm"],
-        },
-    )
-    monkeypatch.setattr(mlx_runtime, "ensure_ready", lambda: None)
-    monkeypatch.setattr(mlx_runtime, "python_bin", lambda: Path("/tmp/mlx-python"))
-    captured: dict = {}
-
-    class FakeProc:
-        pid = 4323
-
-        def poll(self):
-            return None
-
-    def fake_popen(argv, **kwargs):
-        captured["argv"] = argv
-        return FakeProc()
-
-    monkeypatch.setattr(serve_manager.subprocess, "Popen", fake_popen)
-    monkeypatch.setattr(serve_manager, "_reclaim_port", lambda port, settle=10.0: None)
-    monkeypatch.setattr(serve_manager, "_set_phase", lambda *a, **k: None)
-    monkeypatch.setattr(serve_manager, "is_installed", lambda adapter_id: False)
-    monkeypatch.setattr(serve_manager, "_pid_alive", lambda pid: True)
-
-    serve_manager.start("unlimited-ocr", port=18912)
-
-    argv = captured["argv"]
-    assert argv[argv.index("--model") + 1] == "mlx-community/Unlimited-OCR-8bit"
-    assert argv[argv.index("--cache-limit-gb") + 1] == "0"
+        assert infmod.get_inference_config()["model"] == "mlx-community/Example-8bit"
 
 
 def test_a_crash_is_still_reported_at_the_next_poll(monkeypatch):

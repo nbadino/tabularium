@@ -52,7 +52,7 @@ export default function ModelsHubPage() {
   const [error, setError] = useState<unknown>(null)
   const [caps, setCaps] = useState<SystemInfo['capabilities'] | null>(null)
   const [remoteDone, setRemoteDone] = useState(false)
-  // A model with several published MLX variants (e.g. Unlimited-OCR bf16/8-bit) asks which
+  // A model with several published MLX variants (e.g. bf16/8-bit) asks which
   // quantisation to use at the moment "local" is chosen: the variant decides the weights
   // downloaded, so it belongs to that decision.
   const [variantPrompt, setVariantPrompt] = useState(false)

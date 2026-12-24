@@ -26,7 +26,7 @@ from pathlib import Path
 from .. import config
 
 # `mlx-vlm` is the only package needed: it brings along `mlx`, `mlx-lm`, `transformers` and the
-# FastAPI server. Pinned to the release the MLX paths were measured on (Unlimited-OCR, Qwen3-VL,
+# FastAPI server. Pinned to the release the MLX paths were measured on (Qwen3-VL,
 # PaddleOCR-VL: mlx_vlm 0.7.1); mineru-vl-utils' [mlx] extra accepts 0.7.x too.
 PACKAGES = ["mlx-vlm==0.7.1"]
 
@@ -149,30 +149,6 @@ def ensure_ready() -> None:
         _write_state(state="error", error="mlx_vlm cannot be imported after the installation")
         raise RuntimeError("incomplete installation of the MLX environment")
     _write_state(state="ready", error=None)
-
-
-def unlimited_ocr_serve_argv(
-    repo: str, *, port: int, host: str = "127.0.0.1", cache_limit_gb: float | None = None,
-) -> list[str]:
-    """Command of Unlimited-OCR's dedicated MLX server.
-
-    It does not use `mlx_vlm.server`: for the `unlimited_ocr` architecture that server does not
-    inject the image (see `unlimited_ocr_mlx_server.py`). The dedicated server exposes the same
-    OpenAI interface but uses the `mlx_vlm.generate` API, which works. It still runs in the MLX
-    venv, like the generic server.
-    """
-    script = Path(__file__).with_name("unlimited_ocr_mlx_server.py")
-    return [
-        str(python_bin()),
-        str(script),
-        "--model",
-        repo,
-        "--host",
-        host,
-        "--port",
-        str(int(port)),
-        *(["--cache-limit-gb", f"{cache_limit_gb:g}"] if cache_limit_gb is not None else []),
-    ]
 
 
 def xiaomi_ocr_serve_argv(

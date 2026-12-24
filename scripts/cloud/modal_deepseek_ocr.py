@@ -12,7 +12,7 @@ Requirements verified on recipes.vllm.ai/deepseek-ai/DeepSeek-OCR-2 and on the H
     with `vllm serve --help` before a real deploy, do not trust the pin below blindly.
   - `--trust-remote-code` required (confirmed on README/model card).
   - dedicated logits processor to avoid generation loops on long documents, same principle as
-    MinerU2.5/Unlimited-OCR.
+    MinerU2.5.
   - "Gundam mode" (optical compression/crop tiling) is hardcoded in the vLLM integration: no
     flag controls it.
   - official card: "a single GPU >= 8GB is typically sufficient for BF16 inference" —
