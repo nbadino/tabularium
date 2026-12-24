@@ -1,12 +1,14 @@
 /**
- * Schermata di login (self-hosted).
+ * Login screen (self-hosted).
  *
- * A tutto schermo, fuori dal Layout: l'autenticazione precede l'app, quindi
- * non c'è ancora navigazione. Se l'amministratore ha aperto la registrazione,
- * si può anche creare un account dal link in fondo alla scheda.
+ * Full screen, outside the Layout: authentication precedes the app, so there is no navigation
+ * yet. When the administrator has opened registration, an account can also be created from the
+ * link at the bottom of the card.
  */
 import { useState } from 'react'
-import { Field } from '../app/ui'
+import { Field, PasswordInput } from '../app/ui'
+import { LogoMark } from '../app/Logo'
+import { LocaleSwitch } from '../app/LocaleSwitch'
 import { useAuth } from '../app/auth'
 import { describeError } from '../lib/errors'
 import { API_BASE } from '../lib/endpoints'
@@ -44,6 +46,10 @@ export default function LoginPage() {
       setError(t('auth.fillRequired'))
       return
     }
+    if (mode === 'register' && password.length < 8) {
+      setError(t('account.tooShort'))
+      return
+    }
     setBusy(true)
     setError(null)
     try {
@@ -52,7 +58,7 @@ export default function LoginPage() {
       } else {
         await register(username.trim(), password, email)
       }
-      // Il gate reagisce allo stato aggiornato: non serve navigare qui.
+      // The gate reacts to the updated state: no need to navigate here.
     } catch (err) {
       setError(describeError(err).messaggio)
     } finally {
@@ -72,9 +78,13 @@ export default function LoginPage() {
           <span className="mod-tab">
             {mode === 'login' ? t('auth.loginTitle') : t('auth.registerTitle')}
           </span>
+          <div className="mod-head-aux">
+            <LocaleSwitch />
+          </div>
         </div>
         <div className="mod-body">
-          <h1 className="text-[22px] font-bold leading-tight tracking-[-0.03em]">
+          <h1 className="flex items-center gap-2.5 text-[22px] font-bold leading-tight tracking-[-0.03em]">
+            <LogoMark size={24} />
             {instanceName || 'Tabularium'}
           </h1>
           <p className="mt-1 text-[12px] text-[color:var(--color-ink-2)]">
@@ -113,13 +123,11 @@ export default function LoginPage() {
               />
             </Field>
             <Field label={t('auth.password')} hint={mode === 'register' ? t('auth.passwordHint') : undefined}>
-              <input
-                type="password"
+              <PasswordInput
                 value={password}
                 onChange={(e) => setPassword(e.target.value)}
                 autoComplete={mode === 'login' ? 'current-password' : 'new-password'}
                 minLength={mode === 'register' ? 8 : undefined}
-                className="fld"
               />
             </Field>
             {mode === 'register' && (
@@ -140,7 +148,7 @@ export default function LoginPage() {
             )}
             <button
               type="submit"
-              disabled={busy || !username.trim() || !password || (mode === 'register' && password.length < 8)}
+              disabled={busy}
               className="btn btn-primary w-full justify-center"
             >
               {busy
@@ -150,6 +158,12 @@ export default function LoginPage() {
                   : t('auth.register')}
             </button>
           </form>
+
+          {mode === 'login' && (
+            <p className="mt-3 text-[11px] text-[color:var(--color-ink-3)]">
+              {t('auth.loginHelp')}
+            </p>
+          )}
 
           {allowRegistration && (
             <div className="mt-4 border-t border-[color:var(--color-rule)] pt-3">

@@ -1,16 +1,18 @@
-"""WebSocket di presenza e notifiche live per lo Studio.
+"""WebSocket for presence and live notifications in the Studio.
 
-Un canale per pagina: `/api/live/pages/{page_id}`. Serve solo a *leggere* lo
-stato della collaborazione (chi è collegato) e a ricevere l'avviso che la
-pagina è cambiata; le scritture restano sulla REST (`api/blocks.py`).
+One channel per page: `/api/live/pages/{page_id}`. It only serves to *read* the state of the
+collaboration (who is connected) and to receive the notice that the page changed; writes stay on
+REST (`api/blocks.py`).
 
-L'autenticazione passa dal cookie di sessione (o `Authorization: Bearer`),
-come le altre API. L'accesso al progetto è verificato prima di accettare:
-chi non può vedere la pagina non entra nella stanza.
+Authentication goes through the session cookie (or `Authorization: Bearer`), like the other
+APIs. Access to the project is checked before accepting: whoever cannot see the page does not
+enter the room.
 """
 from __future__ import annotations
 
+import os
 import uuid
+from urllib.parse import urlparse
 
 from fastapi import APIRouter, HTTPException, WebSocket, WebSocketDisconnect
 
@@ -20,14 +22,14 @@ from ..services import live
 
 router = APIRouter(tags=["live"])
 
-# Codici di chiusura applicativi (4000-4999 è la fascia libera del protocollo).
+# Application close codes (4000-4999 is the protocol's free range).
 WS_UNAUTHORIZED = 4401
 WS_FORBIDDEN = 4403
 WS_NOT_FOUND = 4404
 
 
 def page_info(page_id: int) -> tuple[int, int] | None:
-    """(project_id, annotation_revision) della pagina, o None se non esiste."""
+    """(project_id, annotation_revision) of the page, or None when it does not exist."""
     row = pagestore.get(page_id)
     if row is None:
         return None
@@ -35,11 +37,10 @@ def page_info(page_id: int) -> tuple[int, int] | None:
 
 
 def authorize_page(page_id: int, user: dict | None) -> tuple[int, int, bool]:
-    """(project_id, revision, can_write) — solleva 404/403 se negato.
+    """(project_id, revision, can_write) — raises 404/403 when denied.
 
-    Estrazione pura dell'autorizzazione, così è verificabile senza aprire un
-    socket: il WebSocket la richiama e traduce l'eccezione in un codice di
-    chiusura.
+    Pure extraction of the authorisation, so it can be tested without opening a socket: the
+    WebSocket calls it and translates the exception into a close code.
     """
     info = page_info(page_id)
     if info is None:
@@ -49,10 +50,27 @@ def authorize_page(page_id: int, user: dict | None) -> tuple[int, int, bool]:
     return project_id, revision, level in ("owner", "editor")
 
 
+_LOOPBACK = {"localhost", "127.0.0.1", "::1"}
+
+
+def origin_allowed(headers) -> bool:
+    """Browsers do not apply same-origin to WebSockets: the server has to."""
+    origin = headers.get("origin")
+    if origin is None:
+        return True
+    source = urlparse(origin)
+    public = urlparse(os.environ.get("TABULARIUM_PUBLIC_URL", "").strip()).netloc
+    if source.netloc and source.netloc in {headers.get("host"), headers.get("x-forwarded-host"), public}:
+        return True
+    # The Vite development proxy rewrites Host, so two loopback ports are the same machine.
+    host = urlparse(f"//{headers.get('host', '')}").hostname
+    return source.hostname in _LOOPBACK and host in _LOOPBACK
+
+
 def _resolve_user(websocket: WebSocket) -> dict | None:
     if not authsvc.auth_enabled():
         return authsvc.local_user()
-    # `resolve_user` legge solo cookie e header, entrambi presenti sul WebSocket.
+    # `resolve_user` reads only cookies and headers, both present on the WebSocket.
     user = authsvc.resolve_user(websocket)  # type: ignore[arg-type]
     # Same gate as the HTTP routes: a password still to change opens nothing else.
     if user is not None and user.get("must_change_password"):
@@ -63,6 +81,9 @@ def _resolve_user(websocket: WebSocket) -> dict | None:
 @router.websocket("/api/live/pages/{page_id}")
 async def page_live(websocket: WebSocket, page_id: int) -> None:
     await websocket.accept()
+    if not origin_allowed(websocket.headers):
+        await websocket.close(code=WS_FORBIDDEN, reason="forbidden")
+        return
     user = _resolve_user(websocket)
     if user is None:
         await websocket.close(code=WS_UNAUTHORIZED, reason="auth required")
@@ -96,8 +117,8 @@ async def page_live(websocket: WebSocket, page_id: int) -> None:
             "participants": participants,
         }
     )
-    # Gli altri vedono arrivare il nuovo collega; il nuovo arrivato ha già la
-    # lista completa nell'`hello`.
+    # The others see the new colleague arrive; the newcomer already has the full list in
+    # `hello`.
     await live.hub.announce_presence(page_id, exclude=conn.conn_id)
 
     try:
@@ -107,7 +128,7 @@ async def page_live(websocket: WebSocket, page_id: int) -> None:
             except WebSocketDisconnect:
                 break
             except (ValueError, RuntimeError):
-                # Payload non JSON o socket già chiuso: si chiude la stanza.
+                # Non-JSON payload or socket already closed: the room is left.
                 break
             if not isinstance(msg, dict):
                 continue

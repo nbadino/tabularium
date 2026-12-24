@@ -1,7 +1,7 @@
-"""Orchestrazione training (ms-swift).
+"""Training orchestration (ms-swift).
 
-Gestisce il ciclo di vita dei run: start, monitor, stop, resume.
-Delega la generazione script a `trainer_script` e la telemetria a `trainer_metrics`.
+It handles the runs' lifecycle: start, monitor, stop, resume. It delegates script generation to
+`trainer_script` and telemetry to `trainer_metrics`.
 """
 from __future__ import annotations
 
@@ -39,7 +39,7 @@ from ..db import connect
 
 REMOTE_PROVIDERS = {"ssh", "vast", "runpod"}
 
-# Re-export per compatibilità con chi importava da trainer prima dello split.
+# Re-export for compatibility with whoever imported from trainer before the split.
 __all__ = [
     "gpu_snapshot",
     "parse_metrics_line",
@@ -59,14 +59,19 @@ def runs_dir(project_id: int) -> Path:
 
 
 REMOTE_EXECUTORS = {"ssh", "vast", "runpod"}
+# Prints True when the training framework sees a GPU. PaddleX (the layout recipe) has no torch.
+_CUDA_CHECK = {
+    "torch": "import torch;print(torch.cuda.is_available())",
+    "paddle": "import paddle;print(paddle.device.cuda.device_count() > 0)",
+}
 
 
-def _remote_train_ready(cfg: dict, *, require_marker: bool = True) -> dict | None:
-    """Sonda l'host di training remoto: ambiente pronto (`.train_ready`) e GPU.
+def _remote_train_ready(cfg: dict, *, require_marker: bool = True, framework: str = "torch") -> dict | None:
+    """Probe the remote training host: environment ready (`.train_ready`) and GPU.
 
-    Ritorna `{"ready": bool, "cuda": bool}` oppure `None` quando non si riesce a
-    contattare l'host (SSH assente o non ancora salito): in quel caso il
-    preflight non blocca, perché potrebbe essere solo l'inizio del provisioning.
+    Returns `{"ready": bool, "cuda": bool}`, or `None` when the host cannot be contacted (SSH
+    absent or not up yet): in that case the preflight does not block, because it might only be
+    the beginning of the provisioning.
     """
     host = str(cfg.get("ssh_host") or "").strip()
     if not host:
@@ -90,7 +95,7 @@ def _remote_train_ready(cfg: dict, *, require_marker: bool = True) -> dict | Non
     interpreter = str(cfg.get("ssh_python") or "").strip() or "python3"
     command = (
         marker
-        + f"{shlex.quote(interpreter)} -c 'import torch;print(torch.cuda.is_available())' 2>/dev/null"
+        + f"{shlex.quote(interpreter)} -c '{_CUDA_CHECK[framework]}' 2>/dev/null"
     )
     argv = [
         "ssh", "-p", str(port),
@@ -109,7 +114,7 @@ def _remote_train_ready(cfg: dict, *, require_marker: bool = True) -> dict | Non
 
 
 def _cli_available(directory: str, command: str) -> bool:
-    """Il comando del toolchain esiste nel checkout o nel PATH corrente."""
+    """The toolchain's command exists in the checkout or in the current PATH."""
     candidate = Path(directory) / ".venv" / "bin" / command if directory else None
     if candidate and candidate.exists():
         return True
@@ -123,12 +128,11 @@ def _check_local_toolchain(
     warnings: list[str],
     lang: str,
 ) -> None:
-    """Controlla il *toolchain della ricetta*, non quello di MonkeyOCRv2.
+    """Check the *recipe's toolchain*, not MonkeyOCRv2's.
 
-    Prima ogni modello veniva validato contro `TABULARIUM_TRAIN_REPO` e
-    l'ambiente conda `monkeyocrv2-train`: un training GLM-OCR (LLaMA-Factory)
-    o PaddleOCR-VL (PaddleFormers) veniva respinto per una cartella che non
-    gli serve.
+    Before, every model was validated against `TABULARIUM_TRAIN_REPO` and the conda environment
+    `monkeyocrv2-train`: a GLM-OCR (LLaMA-Factory) or PaddleOCR-VL (PaddleFormers) training was
+    refused for a folder it does not need.
     """
     if config.TRAIN_PYTHON and not Path(config.TRAIN_PYTHON).exists():
         errors.append(msg("python_not_found", lang, path=config.TRAIN_PYTHON))
@@ -140,17 +144,17 @@ def _check_local_toolchain(
         elif not repo_train.is_dir():
             errors.append(msg("repo_invalid", lang, path=repo_train))
         elif not (repo_train / "ms-swift").is_dir():
-            # Il fork ufficiale è un submodule: senza, `pip install -e
-            # ./ms-swift` non esiste e un ms-swift upstream userebbe il
-            # template *encoder*, non quello di Parsing.
+            # The official fork is a submodule: without it, `pip install -e ./ms-swift` does not
+            # exist and an upstream ms-swift would use the *encoder* template, not the Parsing
+            # one.
             errors.append(msg("monkey_swift_submodule_missing", lang, path=repo_train))
         if not config.TRAIN_PYTHON and not shutil.which("conda"):
             errors.append(msg("conda_not_found", lang))
         return
     if toolchain == "ms-swift":
-        # Il comando deve esistere *dove* girerà lo script: il PATH del
-        # backend non è l'ambiente di training. Se è indicato un interprete,
-        # il suo `swift` è quello che conta.
+        # The command must exist *where* the script will run: the backend's PATH is not the
+        # training environment. When an interpreter is given, its `swift` is the one that
+        # counts.
         candidate = Path(config.TRAIN_PYTHON).with_name("swift") if config.TRAIN_PYTHON else None
         found = shutil.which("swift")
         if found is not None:
@@ -159,7 +163,7 @@ def _check_local_toolchain(
                     is_script = stream.read(2) == b"#!"
             except OSError:
                 is_script = False
-            # Su macOS `swift` è il compilatore Apple, non ms-swift.
+            # On macOS `swift` is the Apple compiler, not ms-swift.
             if not is_script:
                 found = None
         if not (found or (candidate is not None and candidate.exists())):
@@ -177,13 +181,19 @@ def _check_local_toolchain(
         elif not _cli_available(config.PADDLEFORMERS_DIR, "paddleformers-cli"):
             errors.append(msg("toolchain_cli_missing", lang, toolchain="PaddleFormers", command="paddleformers-cli"))
         return
+    if toolchain == "paddlex":
+        if not config.PADDLEX_DIR:
+            errors.append(msg("toolchain_dir_missing", lang, toolchain="PaddleX", env="TABULARIUM_PADDLEX_DIR"))
+        elif not (Path(config.PADDLEX_DIR) / "main.py").is_file():
+            errors.append(msg("toolchain_cli_missing", lang, toolchain="PaddleX", command="main.py"))
+        return
 
 
 def preflight(project_id: int, cfg: dict | None = None, lang: str = "it") -> dict:
-    """Controlli non distruttivi prima di avviare un run.
+    """Non-destructive checks before starting a run.
 
-    Restituisce errori bloccanti e avvisi leggibili dalla UI, senza importare
-    PyTorch né avviare processi di training.
+    Returns blocking errors and warnings the UI can read, without importing PyTorch or starting
+    training processes.
     """
     cfg = cfg or {}
     dataset_dir = _project_dir(project_id) / "dataset"
@@ -194,9 +204,9 @@ def preflight(project_id: int, cfg: dict | None = None, lang: str = "it") -> dic
     except FileNotFoundError:
         dataset_source, snapshot_id = dataset_dir, None
 
-    # La ricetta decide quali famiglie entrano, con quale toolchain e con
-    # quali iperparametri. Un adapter non addestrabile non deve arrivare al
-    # clic: l'errore si legge qui, con la doc ufficiale da consultare.
+    # The recipe decides which families enter, with which toolchain and with which
+    # hyperparameters. An adapter that cannot be trained must not get to the click: the error is
+    # read here, with the official doc to consult.
     adapter_id = str(cfg.get("adapter_id") or "monkeyocrv2-parsing")
     recipe = train_recipes.get_recipe(adapter_id)
     train_type = str(
@@ -204,7 +214,7 @@ def preflight(project_id: int, cfg: dict | None = None, lang: str = "it") -> dic
         or (recipe.train_types[0] if recipe is not None and recipe.train_types else "lora")
     )
     if recipe is None or not recipe.trainable:
-        reason = (recipe.note if recipe else "") or "nessuna ricetta di training"
+        reason = (recipe.note if recipe else "") or "no training recipe"
         errors.append(msg("train_recipe_unavailable", lang, id=adapter_id, reason=reason))
         recipe_families = FAMILIES
     elif not recipe.script_ready:
@@ -270,13 +280,26 @@ def preflight(project_id: int, cfg: dict | None = None, lang: str = "it") -> dic
         if report.get('approved_only') and (excluded or legacy_excluded):
             coverage_errors.append(msg('train_tables_excluded', lang, n=len(excluded) or len(legacy_excluded)))
             errors.extend(coverage_errors)
-    if family_counts["table"]["train"] == 0:
+    if "table" in family_counts and family_counts["table"]["train"] == 0:
         warnings.append(msg("no_table_train_w", lang))
+    stale = None
+    if report_path.is_file():
+        from .dataset_builder import snapshot_staleness  # noqa: PLC0415
 
-    # Dove gira il training decide che cosa va controllato qui. Prima questi
-    # controlli guardavano sempre *questa* macchina: con un executor SSH/Vast
-    # /RunPod un Mac senza CUDA né repo di training veniva respinto per una
-    # GPU che non doveva avere, e il training remoto non partiva mai.
+        try:
+            stale = snapshot_staleness(project_id, json.loads(report_path.read_text(encoding='utf-8')))
+        except (OSError, ValueError):
+            stale = None
+    if stale:
+        warnings.append(msg(
+            "dataset_stale_w", lang, built=stale["built_at"], snapshot=stale["snapshot_pages"],
+            eligible=stale["eligible_pages"], changed=stale["changed_pages"],
+        ))
+
+    # Where the training runs decides what must be checked here. Before, these checks always
+    # looked at *this* machine: with an SSH/Vast/RunPod executor a Mac without CUDA or a
+    # training repo was refused for a GPU it did not need to have, and the remote training never
+    # started.
     executor_kind = str(cfg.get("executor") or "local").strip().lower()
     remote = executor_kind in REMOTE_EXECUTORS
     repo_train = Path(config.TRAIN_REPO) / "parsing" / "train" if config.TRAIN_REPO else None
@@ -289,15 +312,16 @@ def preflight(project_id: int, cfg: dict | None = None, lang: str = "it") -> dic
             errors.append(msg("ssh_repo_missing", lang))
         if not str(cfg.get("ssh_python") or "").strip():
             warnings.append(msg("ssh_python_missing_w", lang))
-        # "Preparato" è un fatto su disco, non un'assunzione: l'host deve avere
-        # il marcatore `.train_ready` (installazione finita) e una GPU visibile.
-        # Se l'host non risponde ancora, non si blocca: il provisioning è in corso.
-        # Il marcatore `.train_ready` è del provisioning MonkeyOCRv2; un host
-        # preparato a mano per LLaMA-Factory/PaddleFormers non ce l'ha, e non
-        # deve essere respinto per questo. La GPU, invece, serve sempre.
+        # "Prepared" is a fact on disk, not an assumption: the host must have the `.train_ready`
+        # marker (installation finished) and a visible GPU. When the host does not answer yet,
+        # it does not block: the provisioning is in progress. The `.train_ready` marker belongs
+        # to the MonkeyOCRv2 provisioning; a host prepared by hand for
+        # LLaMA-Factory/PaddleFormers does not have it, and must not be refused for that. The
+        # GPU, instead, is always needed.
         probe = _remote_train_ready(
             cfg,
             require_marker=(toolchain == "ms-swift" and adapter_id == "monkeyocrv2-parsing"),
+            framework="paddle" if toolchain == "paddlex" else "torch",
         )
         if probe is not None:
             if not probe["ready"]:
@@ -307,7 +331,17 @@ def preflight(project_id: int, cfg: dict | None = None, lang: str = "it") -> dic
     else:
         _check_local_toolchain(toolchain, adapter_id, errors, warnings, lang)
         gpus = gpu_snapshot()
-        if not gpus:
+        if not gpus and toolchain == "paddlex":
+            from .hardware import is_apple_silicon  # noqa: PLC0415
+
+            # CPU is a registered training device of PaddleX's layout module, but on Apple
+            # Silicon (paddle 3.3.1, 2026-11-20) the first backward pass already returns inf
+            # gradients (`silu_grad`): the run would diverge, so it is refused here.
+            if is_apple_silicon():
+                errors.append(msg("train_cpu_apple_e", lang))
+            else:
+                warnings.append(msg("train_cpu_w", lang))
+        elif not gpus:
             errors.append(msg("no_gpu_w", lang))
     requested = str(cfg.get("gpus", "0"))
     if gpus and requested:
@@ -341,14 +375,13 @@ def preflight(project_id: int, cfg: dict | None = None, lang: str = "it") -> dic
                     )
                 )
 
-            # La VRAM libera da sola non dice niente: quello che conta è se la
-            # *configurazione* ci sta. Il preset ufficiale (batch 4, 16384
-            # token) chiede ~26 GB perché i logit sono B×S×151936×2 byte, e su
-            # una scheda da 8 GB va in OOM dopo aver scaricato i pesi e
-            # costruito il dataset. Meglio saperlo adesso. La geometria è
-            # quella del modello scelto: prima si stimava sempre MonkeyOCRv2.
-            # PaddleFormers non stima: *riserva* (`pre_alloc_memory`). Se la
-            # riserva ufficiale supera la memoria libera, il run muore subito.
+            # The free VRAM alone says nothing: what counts is whether the *configuration* fits.
+            # The official preset (batch 4, 16384 tokens) asks for ~26 GB because the logits are
+            # B×S×151936×2 bytes, and on an 8 GB card it goes OOM after downloading the weights
+            # and building the dataset. Better to know now. The geometry is that of the chosen
+            # model: before, MonkeyOCRv2 was always estimated. PaddleFormers does not estimate:
+            # it *reserves* (`pre_alloc_memory`). When the official reserve exceeds the free
+            # memory, the run dies at once.
             prealloc = (recipe.flags.get("pre_alloc_memory") if recipe is not None else None) or {}
             prealloc_gb = prealloc.get(train_type) if isinstance(prealloc, dict) else prealloc
             if prealloc_gb and int(prealloc_gb) * 1024 > free_mb:
@@ -429,6 +462,9 @@ def preflight(project_id: int, cfg: dict | None = None, lang: str = "it") -> dic
             "snapshot_id": snapshot_id,
             "counts": counts,
             "families": family_counts,
+            # Not `None` when eligible pages were approved or edited after the
+            # snapshot: the one-click Vast start refuses it unless confirmed.
+            "stale": stale,
         },
         "executor": executor_kind,
         "remote": remote,
@@ -458,11 +494,11 @@ def _run_paths(project_id: int, run_id: str) -> tuple[Path, Path, Path]:
 
 
 def write_run_meta(run_dir: Path, meta: dict) -> None:
-    """Scrittura atomica di run.json.
+    """Atomic write of run.json.
 
-    Lo stato viene letto dalla UI mentre il job di preparazione lo aggiorna:
-    un `write_text` diretto può lasciare il file vuoto per un istante e far
-    sembrare la run sparita. `os.replace` pubblica solo il file completo.
+    The UI reads the state while the preparation job updates it: a direct `write_text` can leave
+    the file empty for an instant and make the run look gone. `os.replace` publishes only the
+    complete file.
     """
     run_dir.mkdir(parents=True, exist_ok=True)
     fd, temporary = tempfile.mkstemp(prefix=".run-", suffix=".json", dir=run_dir)
@@ -496,18 +532,22 @@ def start_run(
     project_id: int, cfg: dict, *, owner_id: int | None = None, lang: str = "it",
     on_run_created: Callable[[str], None] | None = None,
 ) -> dict:
+    active = _ACTIVE.get(project_id)
+    if active and active["proc"].poll() is None:
+        # A second run would replace the handle and leave the first impossible to stop.
+        raise ValueError("a training is already running for this project: stop it first")
     check = preflight(project_id, cfg, lang=lang)
     if not check["ready"]:
         raise ValueError("; ".join(check["errors"]))
-    # Ricetta risolta una volta sola: decide vista dati, script e metadati.
+    # Recipe resolved only once: it decides the data view, scripts and metadata.
     recipe, _effective, train_type = resolve_config(cfg)
     run_dir = runs_dir(project_id) / f"run_{int(time.time() * 1000)}"
     run_dir.mkdir(parents=True, exist_ok=True)
     run_id = run_dir.name
     executor = executor_from_config(cfg, known_hosts=config.SSH_KNOWN_HOSTS)
-    # Su host remoto i percorsi assoluti dei ritagli locali non esistono: la
-    # vista copia i pixel nella run e scrive il percorso con cui l'host li
-    # vedrà. In locale resta il percorso del crop, senza duplicare byte.
+    # On a remote host the absolute paths of the local crops do not exist: the view copies the
+    # pixels into the run and writes the path with which the host will see them. Locally the
+    # crop's path stays, without duplicating bytes.
     images_prefix = None
     if isinstance(executor, SshExecutor):
         remote_root = str(cfg.get("ssh_root") or "/tmp/tabularium-runs").rstrip("/")
@@ -529,19 +569,31 @@ def start_run(
 
     resume_run_id = str(cfg.get("resume_run_id") or "").strip()
     if resume_run_id:
-        # L'ID è un nome di directory generato dal backend: non consentire
-        # percorsi arbitrari o checkpoint provenienti da un altro progetto.
+        # The ID is a directory name generated by the backend: do not allow arbitrary paths or
+        # checkpoints from another project.
         previous_dir = (runs_dir(project_id) / resume_run_id).resolve()
         runs_root = runs_dir(project_id).resolve()
         if previous_dir.parent != runs_root or not previous_dir.is_dir():
-            raise ValueError("run di resume non valida per questo progetto")
+            raise ValueError("the run to resume is not valid for this project")
         previous_checkpoints = previous_dir / "checkpoints"
         if not previous_checkpoints.is_dir() or not any(path.is_file() for path in previous_checkpoints.rglob("*")):
-            raise ValueError("la run di resume non contiene checkpoint")
+            raise ValueError("the run to resume contains no checkpoint")
         # A resumed run must merge its own final adapter. Never copy an old
         # merged export or rsync's incomplete temporary files into the new run.
         shutil.copytree(previous_checkpoints, run_dir / "checkpoints", dirs_exist_ok=True,
                         ignore=shutil.ignore_patterns('*-merged', 'export', '.*'))
+
+    if recipe.hf_repo and not (str(cfg.get("model_path") or "").strip() or str(cfg.get("model") or "").strip()):
+        # Recorded with the run: the recipe's default moves to a newer release, and a
+        # LoRA can only be merged into (or resumed on) the base it was trained on.
+        base = recipe.hf_repo
+        if resume_run_id:
+            try:
+                previous = json.loads((previous_dir / "run.json").read_text(encoding="utf-8"))
+            except (OSError, ValueError):
+                previous = {}
+            base = train_recipes.run_base_model(previous.get("config") or {}, recipe)
+        cfg = {**cfg, "model": base}
 
     script = generate_script(cfg, run_dir, train_file, val_file)
     script_path = run_dir / "train.sh"
@@ -549,15 +601,15 @@ def start_run(
 
     snapshot_id = check["dataset"].get("snapshot_id")
     if isinstance(executor, SshExecutor):
-        # Stessa politica del tunnel Vast: la host key si fissa alla prima
-        # connessione (trust-on-first-use), e da lì ogni cambiamento fallisce.
-        # Senza, l'executor rifiutava qualunque host mai visto prima.
+        # Same policy as the Vast tunnel: the host key is pinned at the first connection
+        # (trust-on-first-use), and from then on every change fails. Without it, the executor
+        # refused any host never seen before.
         from . import cloud_manager
 
         try:
             cloud_manager.pin_ssh_host_key(executor.host, executor.port)
         except Exception as exc:  # noqa: BLE001
-            raise ValueError(f"host SSH non raggiungibile per fissarne la chiave: {exc}") from exc
+            raise ValueError(f"SSH host not reachable to pin its key: {exc}") from exc
     meta = {
         "run_id": run_id,
         "state": "running",
@@ -624,7 +676,7 @@ def start_run(
 
 
 def _metrics_writer(project_id: int) -> None:
-    """Materializza metriche JSONL durante il run per replay e SSE."""
+    """Materialise JSONL metrics during the run for replay and SSE."""
     handle = _ACTIVE.get(project_id)
     if not handle:
         return
@@ -658,12 +710,12 @@ def _metrics_writer(project_id: int) -> None:
 
 
 def _auto_prepare(project_id: int, run_id: str) -> None:
-    """Avvia merge/registrazione appena la run finisce, se è possibile.
+    """Start merge/registration as soon as the run ends, when possible.
 
-    L'utente non deve sapere che il checkpoint LoRA non è servibile così com'è:
-    se il piano è pronto (host remoto ancora raggiungibile o toolchain locale)
-    il lavoro parte da solo. Se non lo è, il pannello mostrerà il motivo e il
-    pulsante manuale: meglio un avviso chiaro che un job destinato a fallire.
+    The user should not have to know that the LoRA checkpoint cannot be served as is: when the
+    plan is ready (remote host still reachable or local toolchain) the work starts by itself.
+    When it is not, the panel will show the reason and the manual button: a clear warning is
+    better than a job destined to fail.
     """
     try:
         from . import checkpoint_prepare
@@ -671,7 +723,7 @@ def _auto_prepare(project_id: int, run_id: str) -> None:
         plan = checkpoint_prepare.prepare_plan(project_id, run_id)
         if plan.get("ready"):
             checkpoint_prepare.start_prepare(project_id, run_id)
-    except Exception:  # noqa: BLE001 - il training non deve fallire per questo
+    except Exception:  # noqa: BLE001 - the training must not fail because of this
         pass
 
 
@@ -681,18 +733,34 @@ def _monitor(project_id: int) -> None:
         return
     proc, run_dir = handle["proc"], handle["run_dir"]
     code = proc.wait()
+    training_exit_code = code
     state = "finished" if code == 0 else "failed"
     artifact_error = None
+    artifact_warning = None
+    post_training: dict = {"training_exit_code": training_exit_code}
     if hasattr(proc, "download_artifacts"):
+        post_training.update(downloaded=False, manifest=None)
         try:
             result = proc.download_artifacts(run_dir / "checkpoints")
-            if not result.get("ok"):
-                artifact_error = "; ".join(result.get("errors") or ["checksum artefatti remoto fallito"])
+            post_training.update(
+                downloaded=bool(result.get("downloaded", True)),
+                manifest=result.get("manifest"),
+            )
+            if result.get("manifest") == "unreachable":
+                # The files arrived (rsync checks them end to end) and only the
+                # bookkeeping read of the remote manifest kept timing out: a
+                # finished training is not failed for a network hiccup.
+                artifact_warning = "; ".join(result.get("errors") or ["remote manifest unreachable"])
+            elif not result.get("ok"):
+                artifact_error = "; ".join(result.get("errors") or ["remote artefact checksum failed"])
         except (OSError, subprocess.SubprocessError, ValueError) as exc:
             artifact_error = str(exc)
     if artifact_error:
         state = "failed"
         code = 1
+        post_training["error"] = artifact_error
+    if handle.get("stopped"):
+        state = "stopped"  # the signal's exit code is not a failure
     artifact_manifest = write_manifest(run_dir / "checkpoints")
     artifact_check = verify_manifest(run_dir / "checkpoints", artifact_manifest)
     meta = _read_run_meta(run_dir) or {}
@@ -706,8 +774,11 @@ def _monitor(project_id: int) -> None:
         ended_at=meta.get("ended_at"),
     )
     meta["checkpoint"] = checkpoint_info(run_dir)
+    meta["post_training"] = post_training
     if artifact_error:
         meta["error"] = artifact_error
+    if artifact_warning:
+        meta["artifact_warning"] = artifact_warning
     write_run_meta(run_dir, meta)
     if state == "finished" and (meta.get("config") or {}).get("auto_prepare", True):
         _auto_prepare(project_id, run_dir.name)
@@ -716,6 +787,81 @@ def _monitor(project_id: int) -> None:
             meta["job_id"], state, ended=meta["ended_at"], exit_code=code
         )
     _ACTIVE.pop(project_id, None)
+
+
+_LEGACY_MANIFEST_MARKER = "__TABULARIUM_MANIFEST_BEGIN__"
+
+
+def recovery_check(run_dir: Path, meta: dict, *, verify: bool = True) -> dict:
+    """Whether a failed run can be marked finished: the training succeeded,
+    the checkpoints are here and intact, and only a later step failed.
+
+    Runs written since `post_training` exists say so directly. Older runs
+    only kept the error text: the remote manifest read is the step *after* a
+    completed rsync, so a failure there plus a log that reached its last step
+    is the same evidence. `verify=False` skips hashing the checkpoints (for
+    listings); `recover_run` always verifies.
+    """
+    if meta.get("state") != "failed":
+        return {"ok": False, "reason": "only a failed run can be recovered"}
+    post = meta.get("post_training")
+    if isinstance(post, dict):
+        if post.get("training_exit_code") != 0:
+            return {"ok": False, "reason": "the training command did not exit 0"}
+        if not post.get("downloaded"):
+            return {"ok": False, "reason": "the checkpoints were not fully downloaded"}
+        if post.get("manifest") not in {"verified", "unreachable"}:
+            return {"ok": False, "reason": "the checkpoints do not match the remote manifest"}
+        evidence = "post_training"
+    else:
+        summary = meta.get("summary") or summarize_log(
+            _log_tail_logfile(run_dir), started_at=meta.get("started_at"), ended_at=meta.get("ended_at"),
+        )
+        steps, total = (summary or {}).get("steps"), (summary or {}).get("total_steps")
+        if not (isinstance(steps, int) and isinstance(total, int) and total > 0 and steps >= total):
+            return {"ok": False, "reason": "the training log does not reach its last step"}
+        if _LEGACY_MANIFEST_MARKER not in str(meta.get("error") or ""):
+            return {"ok": False, "reason": "the run did not fail on the post-training manifest read"}
+        evidence = "legacy_manifest_read"
+    if not verify:
+        return {"ok": checkpoint_info(run_dir) is not None, "evidence": evidence, "reason": "the run has no complete checkpoint"}
+    manifest = run_dir / "artifacts.sha256"
+    check = verify_manifest(run_dir / "checkpoints", manifest)
+    if not check.get("ok") or not check.get("checked"):
+        return {"ok": False, "reason": "the local checkpoints fail their checksum manifest"}
+    if checkpoint_info(run_dir) is None:
+        return {"ok": False, "reason": "the run has no complete checkpoint"}
+    return {"ok": True, "evidence": evidence, "artifacts": check}
+
+
+def recover_run(project_id: int, run_id: str, *, reason: str = "") -> dict:
+    """Mark a failed run finished when only post-training bookkeeping failed.
+
+    The previous state, error and exit code are kept under `recovery`, so the
+    run's history still shows what went wrong. Nothing is deleted. Then the
+    usual auto-prepare runs, as it would have at the end of the training.
+    """
+    run_dir, meta = _load_run(project_id, run_id)
+    check = recovery_check(run_dir, meta)
+    if not check["ok"]:
+        raise ValueError(f"run not recoverable: {check['reason']}")
+    meta["recovery"] = {
+        "at": _now(),
+        "reason": str(reason or "post-training step failed after a successful training").strip()[:500],
+        "evidence": check["evidence"],
+        "previous_state": meta.get("state"),
+        "previous_error": meta.get("error"),
+        "previous_exit_code": meta.get("exit_code"),
+    }
+    meta["state"] = "finished"
+    meta["exit_code"] = 0
+    meta.pop("error", None)
+    meta["artifacts"] = check["artifacts"]
+    meta["checkpoint"] = checkpoint_info(run_dir)
+    write_run_meta(run_dir, meta)
+    if (meta.get("config") or {}).get("auto_prepare", True):
+        _auto_prepare(project_id, run_dir.name)
+    return _decorate_run(_read_run_meta(run_dir) or meta, run_dir)
 
 
 def _dir_bytes(path: Path) -> int:
@@ -744,15 +890,94 @@ def _looks_like_model(path: Path) -> bool:
     )
 
 
-def checkpoint_info(run_dir: Path) -> dict | None:
-    """Il checkpoint locale più recente, con peso su disco e merge disponibile.
+def layout_checkpoint(run_dir: Path) -> dict | None:
+    """The exported PP-DocLayoutV3 inference model of a PaddleX run, with its evaluations.
 
-    La ricerca è la stessa della registrazione (`custom_models`), ma qui non
-    unisce nulla: dice all'utente *dove sono i pesi* e se il merge è già stato
-    fatto. Un adapter LoRA senza merge non è servibile, quindi la UI deve
-    saperlo prima di offrire il pulsante.
+    It is loaded as it is (`create_model(model_dir=...)`): nothing to merge or register.
+    """
+    from ..models import pp_doclayoutv3 as detector
+
+    for path in sorted((run_dir / "checkpoints").glob(f"*/{detector.INFERENCE_DIR}")):
+        if all((path / name).is_file() for name in detector.INFERENCE_FILES):
+            evaluations = {}
+            for key in ("eval_base", "eval_trained"):
+                try:
+                    evaluations[key] = json.loads((run_dir / f"{key}.json").read_text(encoding="utf-8"))
+                except (OSError, ValueError):
+                    evaluations[key] = None
+            return {
+                "path": str(path),
+                "relative_path": path.relative_to(run_dir).as_posix(),
+                "name": "best_model",
+                "bytes": _dir_bytes(path),
+                "train_type": "full",
+                "merged_path": None,
+                "merged_relative_path": None,
+                "merged_bytes": 0,
+                "needs_merge": False,
+                "layout": True,
+                **evaluations,
+            }
+    return None
+
+
+def layout_checkpoints() -> list[dict]:
+    """Every finished PaddleX run with an exported model, across projects (newest first).
+
+    The layout model is a global Xiaomi-OCR-0 setting, so the choice spans projects; the
+    value stored is `<project_id>/<run_id>`, resolved by `layout_model_dir`.
+    """
+    items: list[dict] = []
+    for meta_path in config.DATA_DIR.glob("*/runs/*/run.json"):
+        run_dir = meta_path.parent
+        meta = _read_run_meta(run_dir) or {}
+        if meta.get("toolchain") != "paddlex" or meta.get("state") != "finished":
+            continue
+        checkpoint = layout_checkpoint(run_dir)
+        if checkpoint is None:
+            continue
+        project_id = run_dir.parent.parent.name
+        items.append({
+            "id": f"{project_id}/{run_dir.name}",
+            "project_id": int(project_id) if project_id.isdigit() else project_id,
+            "run_id": run_dir.name,
+            "ended_at": meta.get("ended_at"),
+            "eval_base": checkpoint["eval_base"],
+            "eval_trained": checkpoint["eval_trained"],
+        })
+    return sorted(items, key=lambda item: str(item["ended_at"] or ""), reverse=True)
+
+
+def layout_model_dir(choice: str) -> str | None:
+    """`official` -> None (the vendor weights); `<project_id>/<run_id>` -> its model dir.
+
+    A choice that no longer resolves is an error, never a silent fall-back to the
+    official weights: the user picked a model and would read pages from another one.
+    """
+    choice = str(choice or "official").strip()
+    if choice == "official":
+        return None
+    project, _, run_id = choice.partition("/")
+    run_dir = (config.DATA_DIR / project / "runs" / run_id).resolve()
+    if run_dir.parent.parent.parent != config.DATA_DIR.resolve() or not run_id:
+        raise ValueError(f"layout model '{choice}' is not a training run")
+    checkpoint = layout_checkpoint(run_dir)
+    if checkpoint is None:
+        raise ValueError(f"layout model '{choice}': the run has no exported PP-DocLayoutV3 model")
+    return checkpoint["path"]
+
+
+def checkpoint_info(run_dir: Path) -> dict | None:
+    """The most recent local checkpoint, with its weight on disk and the merge available.
+
+    The search is the same as the registration's (`custom_models`), but here it merges nothing:
+    it tells the user *where the weights are* and whether the merge has already been done. A
+    LoRA adapter without a merge cannot be served, so the UI must know it before offering the
+    button.
     """
     meta = _read_run_meta(run_dir) or {}
+    if meta.get("toolchain") == "paddlex":
+        return layout_checkpoint(run_dir)
     cfg = meta.get("config") or {}
     train_type = str(cfg.get("train_type") or "lora").strip().lower()
     root = run_dir / "checkpoints"
@@ -790,7 +1015,7 @@ def checkpoint_info(run_dir: Path) -> dict | None:
 
 
 def _decorate_run(meta: dict, run_dir: Path) -> dict:
-    """Aggiunge riepilogo e checkpoint a una run terminale, senza riscriverla."""
+    """Add summary and checkpoint to a terminal run, without rewriting it."""
     activity_path = run_dir / "activity.json"
     if activity_path.exists():
         try:
@@ -807,6 +1032,8 @@ def _decorate_run(meta: dict, run_dir: Path) -> dict:
                 ended_at=meta.get("ended_at"),
             )
         meta["checkpoint"] = checkpoint_info(run_dir)
+    if meta.get("state") == "failed":
+        meta["recoverable"] = recovery_check(run_dir, meta, verify=False)["ok"]
     return meta
 
 
@@ -815,10 +1042,10 @@ def _load_run(project_id: int, run_id: str) -> tuple[Path, dict]:
     root = runs_dir(project_id).resolve()
     run_dir = (root / run_id).resolve()
     if not run_id or run_id in {".", ".."} or run_dir.parent != root or not run_dir.is_dir():
-        raise FileNotFoundError("run di training non trovata")
+        raise FileNotFoundError("training run not found")
     meta = _read_run_meta(run_dir)
     if meta is None:
-        raise FileNotFoundError("metadati della run non leggibili")
+        raise FileNotFoundError("run metadata not readable")
     return run_dir, meta
 
 
@@ -837,8 +1064,15 @@ def dataset_collection_scope(project_id: int) -> dict:
     return scope if isinstance(scope, dict) else whole
 
 
+def gold_eval_summary(record: dict | None) -> dict | None:
+    """The gold-set result of a run without its per-table detail, for the history."""
+    if not isinstance(record, dict):
+        return None
+    return {key: record.get(key) for key in ("state", "complete", "aggregate", "error", "ended_at")}
+
+
 def list_runs(project_id: int, *, limit: int = 50) -> list[dict]:
-    """Le run del progetto, dalla più recente: servono allo storico e al resume."""
+    """The project's runs, from the most recent: they serve the history and the resume."""
     root = runs_dir(project_id)
     if not root.is_dir():
         return []
@@ -864,6 +1098,7 @@ def list_runs(project_id: int, *, limit: int = 50) -> list[dict]:
                     ended_at=meta.get("ended_at"),
                 ),
                 "remote_cleaned_at": meta.get("remote_cleaned_at"),
+                "gold_eval": gold_eval_summary(meta.get("gold_eval")),
                 # Runs from before collections trained on the whole project.
                 "collection_scope": meta.get("collection_scope")
                 or {"kind": "project", "collections": [], "include_unassigned": True},
@@ -871,6 +1106,27 @@ def list_runs(project_id: int, *, limit: int = 50) -> list[dict]:
         )
     items.sort(key=lambda item: (item.get("started_at") or "", item["run_id"]), reverse=True)
     return items[: max(1, int(limit))]
+
+
+def _job_run_id(job: dict) -> str:
+    try:
+        return str(json.loads(job["command_json"] or "{}").get("run_id") or "")
+    except (TypeError, ValueError, AttributeError):
+        return ""
+
+
+def _end_lost_run(project_id: int, job: dict, state: str, *, error: str | None = None) -> None:
+    """End a run whose process handle died with a previous backend: the job and `run.json`."""
+    ended = _now()
+    jobstore.mark_state(job["id"], state, ended=ended, error=error)
+    run_id = _job_run_id(job)
+    run_dir = runs_dir(project_id) / run_id
+    meta = _read_run_meta(run_dir) if run_id else None
+    if meta and meta.get("state") in {"starting", "running"}:
+        meta.update(state=state, ended_at=ended)
+        if error:
+            meta["error"] = error
+        write_run_meta(run_dir, meta)
 
 
 def _status(project_id: int, run_id: str | None = None) -> dict:
@@ -892,7 +1148,10 @@ def _status(project_id: int, run_id: str | None = None) -> dict:
             ),
         }
 
-    if run_id:
+    job = jobstore.latest(project_id, "training")
+    # The run asked for by name can be the one that outlived the backend: it goes through the
+    # recovery below, or it would read as inactive and could not be stopped.
+    if run_id and not (job is not None and job["state"] == "running" and _job_run_id(job) == run_id):
         try:
             run_dir, meta = _load_run(project_id, run_id)
         except FileNotFoundError:
@@ -905,10 +1164,8 @@ def _status(project_id: int, run_id: str | None = None) -> dict:
             "gpu": gpu_snapshot(),
         }
 
-    # Recovery dopo un riavvio del backend: l'handle Python è perso, ma il
-    # PID/job manifest persistito resta sufficiente per osservare e fermare la
-    # run locale.
-    job = jobstore.latest(project_id, "training")
+    # Recovery after a backend restart: the Python handle is lost, but the persisted PID/job
+    # manifest is still enough to observe and stop the local run.
     if job is not None and job["state"] == "running":
         try:
             command = json.loads(job["command_json"] or "{}")
@@ -921,7 +1178,7 @@ def _status(project_id: int, run_id: str | None = None) -> dict:
             try:
                 executor = executor_from_config(cfg, known_hosts=config.SSH_KNOWN_HOSTS)
                 if not isinstance(executor, SshExecutor):
-                    raise ValueError("executor SSH non disponibile")
+                    raise ValueError("SSH executor not available")
                 recipe = TrainingRecipe(
                     run_id=str(command.get("run_id", run_dir.name)),
                     run_dir=run_dir,
@@ -940,11 +1197,8 @@ def _status(project_id: int, run_id: str | None = None) -> dict:
                     return {"active": True, "run": meta, "log_tail": _log_tail(Path(job["log_path"])), "metrics": _metrics(run_dir), "gpu": gpu_snapshot(), "recovered": True}
             except (OSError, ValueError, TypeError, subprocess.SubprocessError):
                 pass
-            ended = _now()
-            jobstore.mark_state(
-                job["id"], "failed", ended=ended,
-                error="job remoto non più raggiungibile dopo il riavvio",
-            )
+            _end_lost_run(project_id, job, "failed", error="remote job no longer reachable after the restart")
+            return _status(project_id, run_id)
 
         alive = False
         if job["pid"]:
@@ -954,10 +1208,9 @@ def _status(project_id: int, run_id: str | None = None) -> dict:
             except OSError:
                 alive = False
         if not alive:
-            jobstore.mark_state(
-                job["id"], "failed", ended=_now(),
-                error="processo non più presente dopo il riavvio",
-            )
+            _end_lost_run(project_id, job, "failed", error="process no longer present after the restart")
+            if run_id:
+                return _status(project_id, run_id)
         else:
             run_dir = runs_dir(project_id) / str(command.get("run_id", ""))
             meta = _read_run_meta(run_dir) or {"run_id": command.get("run_id"), "state": "running", "pid": job["pid"]}
@@ -979,6 +1232,33 @@ def _status(project_id: int, run_id: str | None = None) -> dict:
     return {"active": False, "run": None, "log_tail": "", "metrics": [], "gpu": gpu_snapshot()}
 
 
+def _stop_process(proc, timeout: float = 10.0) -> None:
+    """A local run leads its own process group (bash plus the trainer it spawns)."""
+    group = None
+    try:
+        if os.getpgid(proc.pid) == proc.pid:
+            group = proc.pid
+    except (AttributeError, OSError):
+        pass
+    if group is None:
+        proc.terminate()
+        try:
+            proc.wait(timeout=timeout)
+        except subprocess.TimeoutExpired:
+            proc.kill()
+        return
+    deadline = time.monotonic() + timeout
+    try:
+        os.killpg(group, signal.SIGTERM)
+        while time.monotonic() < deadline:
+            proc.poll()  # reap the leader, or the group never empties
+            os.killpg(group, 0)
+            time.sleep(0.1)
+        os.killpg(group, signal.SIGKILL)
+    except OSError:
+        pass  # the group is gone
+
+
 def stop_run(project_id: int) -> dict:
     handle = _ACTIVE.get(project_id)
     if not handle:
@@ -990,30 +1270,25 @@ def stop_run(project_id: int) -> dict:
                 cfg = command.get("config") or {}
                 executor = executor_from_config(cfg, known_hosts=config.SSH_KNOWN_HOSTS)
                 if not isinstance(executor, SshExecutor):
-                    raise ValueError("executor SSH non disponibile")
+                    raise ValueError("SSH executor not available")
                 run_dir = runs_dir(project_id) / str(command.get("run_id", ""))
                 recipe = TrainingRecipe(str(command.get("run_id", run_dir.name)), run_dir, run_dir / "train.sh", run_dir / "dataset" / "train.jsonl", run_dir / "dataset" / "val.jsonl", None, cfg, executor.provider)
                 proc = executor.recover(recipe, Path(job["log_path"]), int(job["remote_job_id"]))
                 proc.terminate()
             except (OSError, ValueError, TypeError, subprocess.SubprocessError):
                 pass
-            ended = _now()
-            jobstore.mark_state(job["id"], "stopped", ended=ended)
+            _end_lost_run(project_id, job, "stopped")
         elif job is not None and job["pid"]:
             try:
                 os.killpg(int(job["process_group"] or job["pid"]), signal.SIGTERM)
             except OSError:
                 pass
-            ended = _now()
-            jobstore.mark_state(job["id"], "stopped", ended=ended)
+            _end_lost_run(project_id, job, "stopped")
         return _status(project_id)
+    handle["stopped"] = True
     proc = handle["proc"]
     if proc.poll() is None:
-        proc.terminate()
-        try:
-            proc.wait(timeout=10)
-        except subprocess.TimeoutExpired:
-            proc.kill()
+        _stop_process(proc)
     meta = _read_run_meta(handle["run_dir"]) or {"state": "stopped"}
     meta["state"] = "stopped"
     meta["ended_at"] = _now()
@@ -1024,19 +1299,25 @@ def stop_run(project_id: int) -> dict:
     return _status(project_id)
 
 
-def cleanup_remote_run(project_id: int, run_id: str) -> dict:
-    """Elimina una run remota solo su richiesta esplicita dell'utente."""
+def cleanup_remote_run(project_id: int, run_id: str, *, discard_unrecovered: bool = False) -> dict:
+    """Delete a remote run only on the user's explicit request.
+
+    Without a local checkpoint the remote folder may hold the only weights: the caller
+    has to say it wants them gone.
+    """
     run_id = str(run_id or "").strip()
     root = runs_dir(project_id).resolve()
     run_dir = (root / run_id).resolve()
     if not run_id or run_id in {".", ".."} or run_dir.parent != root or not run_dir.is_dir():
-        raise ValueError("run non valida per questo progetto")
+        raise ValueError("run not valid for this project")
     if _ACTIVE.get(project_id):
-        raise ValueError("fermare il training prima del cleanup remoto")
+        raise ValueError("stop the training before the remote cleanup")
     from . import checkpoint_prepare
 
     if checkpoint_prepare.is_running(project_id, run_id):
-        raise ValueError("preparazione del checkpoint in corso: attendere prima del cleanup remoto")
+        raise ValueError("checkpoint preparation in progress: wait before the remote cleanup")
+    if not discard_unrecovered and checkpoint_info(run_dir) is None:
+        raise ValueError("no checkpoint on this machine: the remote folder may hold the only weights")
     rows = jobstore.of_project(project_id, "training")
     job = None
     for candidate in rows:
@@ -1048,13 +1329,13 @@ def cleanup_remote_run(project_id: int, run_id: str) -> dict:
             job = candidate
             break
     if job is None or job["provider"] not in REMOTE_PROVIDERS or not job["remote_job_id"]:
-        raise ValueError("run remota non trovata")
+        raise ValueError("remote run not found")
     try:
         command = json.loads(job["command_json"] or "{}")
         cfg = command.get("config") or {}
         executor = executor_from_config(cfg, known_hosts=config.SSH_KNOWN_HOSTS)
         if not isinstance(executor, SshExecutor):
-            raise ValueError("executor remoto non disponibile")
+            raise ValueError("remote executor not available")
         recipe = TrainingRecipe(
             run_id=run_id,
             run_dir=run_dir,
@@ -1067,7 +1348,7 @@ def cleanup_remote_run(project_id: int, run_id: str) -> dict:
         )
         executor.recover(recipe, Path(job["log_path"]), int(job["remote_job_id"])).cleanup()
     except (OSError, ValueError, TypeError, RuntimeError, subprocess.SubprocessError) as exc:
-        raise ValueError(f"cleanup remoto fallito: {exc}") from exc
+        raise ValueError(f"remote cleanup failed: {exc}") from exc
     meta = _read_run_meta(run_dir) or {"run_id": run_id}
     meta["remote_cleaned_at"] = _now()
     write_run_meta(run_dir, meta)
@@ -1075,13 +1356,12 @@ def cleanup_remote_run(project_id: int, run_id: str) -> dict:
 
 
 def reconcile_jobs() -> None:
-    """Riconcilia i training locali marcati running all'avvio del backend."""
+    """Reconcile the local trainings marked running when the backend starts."""
     rows = jobstore.of_kind_state("training", "running")
     for row in rows:
-        # Un PID remoto non è verificabile con os.kill locale. Il job SSH
-        # resta running e viene controllato quando l'utente chiede status;
-        # marcarlo failed qui perderebbe il training sopravvissuto al
-        # riavvio del backend.
+        # A remote PID cannot be verified with a local os.kill. The SSH job stays running and is
+        # checked when the user asks for status; marking it failed here would lose the training
+        # that survived the backend's restart.
         if row["provider"] in REMOTE_PROVIDERS:
             continue
         alive = False
@@ -1094,5 +1374,5 @@ def reconcile_jobs() -> None:
         if not alive:
             jobstore.mark_state(
                 row["id"], "failed", ended=_now(),
-                error="processo terminato durante il riavvio",
+                error="process ended during the restart",
             )

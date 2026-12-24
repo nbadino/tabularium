@@ -114,8 +114,8 @@ def ensure_ready() -> None:
     free_gb = shutil.disk_usage(config.ROOT_DIR).free / _GIB
     if free_gb < min_free_gb:
         raise RuntimeError(
-            f"Preflight disco fallito per MinerU MLX: {free_gb:.1f} GB liberi; "
-            f"ne servono almeno {min_free_gb} GB. Nessun pacchetto o peso è stato scaricato."
+            f"Disk preflight failed for MinerU MLX: {free_gb:.1f} GB free; at least {min_free_gb} "
+            "GB needed. No package or weights were downloaded."
         )
     target = _dir()
     target.mkdir(parents=True, exist_ok=True)
@@ -123,7 +123,7 @@ def ensure_ready() -> None:
         venv.EnvBuilder(with_pip=True, clear=True).create(str(target))
     except Exception as exc:  # noqa: BLE001
         _write_state(state="error", error=str(exc))
-        raise RuntimeError(f"creazione dell'ambiente MLX MinerU fallita: {exc}") from exc
+        raise RuntimeError(f"creating the MLX MinerU environment failed: {exc}") from exc
     _write_state(state="installing", error=None)
     with _log_file().open("ab") as fh:
         fh.write(f"[{datetime.now(timezone.utc).isoformat()}] venv MinerU MLX creato in {target}\n".encode())
@@ -139,10 +139,10 @@ def ensure_ready() -> None:
             )
         except (OSError, subprocess.CalledProcessError) as exc:
             _write_state(state="error", error=str(exc))
-            raise RuntimeError(f"installazione dell'ambiente MLX MinerU fallita: {exc}") from exc
+            raise RuntimeError(f"installing the MLX MinerU environment failed: {exc}") from exc
     if not is_ready():
-        _write_state(state="error", error="mineru_vl_utils/MLX non importabili dopo l'installazione")
-        raise RuntimeError("installazione dell'ambiente MLX MinerU incompleta")
+        _write_state(state="error", error="mineru_vl_utils/MLX cannot be imported after the installation")
+        raise RuntimeError("incomplete installation of the MLX MinerU environment")
     _write_state(state="ready", error=None)
 
 

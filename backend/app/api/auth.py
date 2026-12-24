@@ -1,7 +1,7 @@
-"""API di autenticazione (self-hosted).
+"""Authentication API (self-hosted).
 
-Pubblica (raggiungibile senza login): status, setup del primo amministratore,
-login/logout, registrazione se aperta. `/me` richiede login.
+Public (reachable without login): status, setup of the first administrator, login/logout,
+registration when open. `/me` requires login.
 """
 from __future__ import annotations
 
@@ -14,7 +14,11 @@ from fastapi.responses import RedirectResponse
 
 from .. import config
 from ..db import connect
+from ..adapters import api_tokens as tokenstore
 from ..schemas import (
+    ApiTokenCreated,
+    ApiTokenIn,
+    ApiTokensOut,
     AuthStatusOut,
     ChangePasswordIn,
     InviteAcceptIn,
@@ -25,6 +29,7 @@ from ..schemas import (
     UserOut,
     UserSelfUpdate,
 )
+from ..services import audit as auditsvc
 from ..services import auth as authsvc
 from ..services import oidc
 from ..services import settings as settingssvc
@@ -32,6 +37,7 @@ from ..services import users as usersvc
 from ..services import rate_limit
 from ..services import security
 from ..services import setup_token
+from ..services.i18n import msg
 
 router = APIRouter(tags=["auth"])
 
@@ -53,7 +59,7 @@ def _user_out(user: dict | None) -> UserOut | None:
 
 @router.get("/api/auth/status", response_model=AuthStatusOut)
 def auth_status(request: Request) -> AuthStatusOut:
-    """Stato del gate: usato dal frontend per decidere setup/login/ingresso."""
+    """State of the gate: the frontend uses it to choose between setup, login and entry."""
     settings = settingssvc.get_app_settings()
     enabled = authsvc.auth_enabled()
     user = authsvc.resolve_user(request)
@@ -87,18 +93,18 @@ _DUMMY_SALT, _DUMMY_HASH = security.hash_password("tabularium-timing-equaliser")
 
 @router.post("/api/auth/setup", response_model=UserOut, status_code=201)
 def setup_first_admin(payload: SetupIn, response: Response) -> UserOut:
-    """Crea l'amministratore al primo avvio (solo se non esistono utenti)."""
+    """Create the administrator at first start (only when no user exists)."""
     if not authsvc.auth_enabled():
         raise HTTPException(status_code=400, detail="autenticazione disattivata")
-    # Il rate-limit deve sopravvivere anche a un errore applicativo successivo
-    # (per esempio setup già completato), quindi viene prima del claim e con la
-    # sua connessione: due scrittori sullo stesso database si bloccherebbero.
+    # The rate limit must survive a later application error too (for example setup already
+    # completed), so it comes before the claim and on its own connection: two writers on the
+    # same database would block each other.
     if not rate_limit.allow("setup"):
         raise HTTPException(status_code=429, detail="troppi tentativi, riprova più tardi")
 
     with connect() as conn:
-        # Claim atomico del primo avvio: due richieste concorrenti non possono
-        # entrambe superare il controllo utenti vuoto.
+        # Atomic claim of the first start: two concurrent requests cannot both pass the "no
+        # users" check.
         conn.execute("BEGIN IMMEDIATE")
         if usersvc.count_users(conn) > 0:
             raise HTTPException(status_code=409, detail="il primo avvio è già stato completato")
@@ -110,10 +116,10 @@ def setup_first_admin(payload: SetupIn, response: Response) -> UserOut:
             conn, payload.username, payload.password, email=payload.email, role="admin",
             email_confirmed=True,
         )
-        # I progetti esistenti (creati prima dell'auth) vanno al nuovo admin.
+        # Existing projects (created before auth) go to the new admin.
         conn.execute("UPDATE projects SET owner_id=? WHERE owner_id IS NULL", (admin["id"],))
-    # Sessione dopo il commit della scrittura: create_session apre una seconda
-    # connessione, che su SQLite resterebbe bloccata con la transazione aperta.
+    # Session after the write is committed: create_session opens a second connection, which on
+    # SQLite would stay blocked while the transaction is open.
     setup_token.clear()
     token, expires = authsvc.create_session(admin["id"])
     authsvc.set_session_cookie(response, token, expires)
@@ -161,23 +167,23 @@ def login(payload: LoginIn, request: Request, response: Response) -> UserOut:
 
 @router.post("/api/auth/register", response_model=UserOut, status_code=201)
 def register(payload: RegisterIn, request: Request, response: Response) -> UserOut:
-    """Registrazione pubblica, solo se aperta dall'amministratore."""
+    """Public registration, only when the administrator has opened it."""
     if not authsvc.auth_enabled():
         raise HTTPException(status_code=400, detail="autenticazione disattivata")
     settings = settingssvc.get_app_settings()
     if not settings["allow_registration"]:
         raise HTTPException(status_code=403, detail="la registrazione è chiusa dall'amministratore")
     role = settings["default_new_user_role"]
-    # Il tentativo si persiste prima di create_user: anche username duplicato o
-    # password rifiutata non deve azzerare il limite, e la sua connessione resta
-    # separata da quella della creazione.
+    # The attempt is persisted before create_user: a duplicate username or a refused password
+    # must not reset the limit either, and its connection stays separate from the one that
+    # creates the user.
     if not rate_limit.allow(f"register:{_client_ip(request)}"):
         raise HTTPException(status_code=429, detail="troppi tentativi, riprova più tardi")
     with connect() as conn:
         user = usersvc.create_user(
             conn, payload.username, payload.password, email=payload.email, role=role
         )
-    # Come per lo setup: sessione dopo il commit (niente connessione nidificata).
+    # As for setup: session after the commit (no nested connection).
     token, expires = authsvc.create_session(user["id"])
     authsvc.set_session_cookie(response, token, expires)
     return UserOut(**user)
@@ -209,7 +215,7 @@ def update_me(
     payload: UserSelfUpdate,
     user: dict = Depends(authsvc.get_current_user),
 ) -> UserOut:
-    """Modifica del proprio profilo: solo l'email (il nome utente è immutabile)."""
+    """Edit one's own profile: only the email (the username is immutable)."""
     if user.get("is_local"):
         raise HTTPException(status_code=400, detail="la modalità locale non ha un profilo")
     # SSO links a login to the account holding the same email: only an admin may set it.
@@ -222,9 +228,8 @@ def update_me(
 
 @router.get("/api/auth/invite/{token}", response_model=InviteStatusOut)
 def invite_status(token: str) -> InviteStatusOut:
-    """Stato di un invito: usato dalla pagina di accettazione per salutare
-    l'invitato prima che scelga la password. Pubblico (l'invitato non è ancora
-    autenticato)."""
+    """State of an invitation: the acceptance page uses it to greet the guest before they choose
+    a password. Public (the guest is not authenticated yet)."""
     if not authsvc.auth_enabled():
         raise HTTPException(status_code=400, detail="autenticazione disattivata")
     with connect() as conn:
@@ -241,7 +246,7 @@ def invite_status(token: str) -> InviteStatusOut:
 
 @router.post("/api/auth/invite/accept", response_model=UserOut)
 def accept_invite(payload: InviteAcceptIn, request: Request, response: Response) -> UserOut:
-    """Consuma l'invito: l'utente sceglie la password e resta connesso."""
+    """Consume the invitation: the user chooses a password and stays signed in."""
     if not authsvc.auth_enabled():
         raise HTTPException(status_code=400, detail="autenticazione disattivata")
     if not rate_limit.allow(f"invite:{_client_ip(request)}"):
@@ -259,12 +264,11 @@ def change_password(
     request: Request,
     user: dict = Depends(authsvc.get_current_user),
 ) -> dict:
-    """Cambio password autonomo dell'utente connesso.
+    """Password change by the signed-in user.
 
-    Richiede la password corrente: è la via sicura che manca all'admin
-    (l'endpoint admin di reset, per regola, non tocca il proprio account).
-    Le sessioni *altre* dell'utente decadono; quella corrente resta valida
-    così il cambio non disconnette chi lo sta eseguendo.
+    Requires the current password: it is the safe path the admin lacks (the admin reset
+    endpoint, by rule, does not touch one's own account). The user's *other* sessions expire;
+    the current one stays valid so the change does not sign out whoever is making it.
     """
     if not authsvc.auth_enabled():
         raise HTTPException(status_code=400, detail="autenticazione disattivata")
@@ -277,7 +281,8 @@ def change_password(
             "SELECT * FROM users WHERE id=?", (user["id"],)
         ).fetchone()
         if row is None or not authsvc.check_password(row, payload.current_password):
-            raise HTTPException(status_code=401, detail="password corrente non valida")
+            # Not a 401: the session is valid, and the interface reads 401 as "signed out".
+            raise HTTPException(status_code=400, detail="password corrente non valida")
         usersvc.set_password(conn, row["id"], payload.new_password)
         token = request.cookies.get(config.SESSION_COOKIE)
         if token:
@@ -287,6 +292,39 @@ def change_password(
             )
         else:
             conn.execute("DELETE FROM sessions WHERE user_id=?", (row["id"],))
+    return {"ok": True}
+
+
+# --- personal API tokens -------------------------------------------------------------
+def _token_owner(user: dict = Depends(authsvc.get_current_user)) -> dict:
+    """The signed-in user. A token never gets here: `get_current_user` refuses it."""
+    if authsvc.is_local(user):
+        raise HTTPException(status_code=400, detail=msg("api_token_local", "it"))
+    return user
+
+
+@router.get("/api/auth/tokens", response_model=ApiTokensOut)
+def list_api_tokens(user: dict = Depends(_token_owner)) -> dict:
+    return {"items": tokenstore.for_user(user["id"])}
+
+
+@router.post("/api/auth/tokens", response_model=ApiTokenCreated, status_code=201)
+def create_api_token(payload: ApiTokenIn, user: dict = Depends(_token_owner)) -> dict:
+    made = authsvc.create_api_token(user["id"], payload.name, payload.scope, payload.expires_days)
+    with connect() as conn:
+        auditsvc.record(
+            conn, user, "api_token.created", resource_type="api_token", resource_id=made["id"],
+            payload={"scope": payload.scope, "expires_at": made["expires_at"]},
+        )
+    return made
+
+
+@router.delete("/api/auth/tokens/{token_id}")
+def revoke_api_token(token_id: int, user: dict = Depends(_token_owner)) -> dict:
+    if not tokenstore.delete(user["id"], token_id):
+        raise HTTPException(status_code=404, detail=msg("api_token_not_found", "it"))
+    with connect() as conn:
+        auditsvc.record(conn, user, "api_token.revoked", resource_type="api_token", resource_id=token_id)
     return {"ok": True}
 
 

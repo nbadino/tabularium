@@ -1,5 +1,5 @@
-"""Test per il clone automatico del repo ufficiale MonkeyOCRv2 (nessun
-passaggio manuale richiesto all'utente)."""
+"""Tests for the automatic clone of the official MonkeyOCRv2 repo (no manual step required of
+the user)."""
 from __future__ import annotations
 
 import pytest
@@ -19,7 +19,7 @@ def test_ensure_repo_is_a_noop_when_already_cloned(monkeypatch, tmp_path):
     result = vendor_repos.ensure_monkeyocrv2_repo()
 
     assert result == repo_dir
-    assert calls == []  # nessun clone: era già presente
+    assert calls == []  # no clone: it was already present
 
 
 def test_ensure_repo_clones_when_missing(monkeypatch, tmp_path):
@@ -51,7 +51,7 @@ def test_ensure_repo_raises_readable_error_on_clone_failure(monkeypatch, tmp_pat
 
     monkeypatch.setattr(vendor_repos.subprocess, "run", failing_run)
 
-    with pytest.raises(RuntimeError, match="clone automatico"):
+    with pytest.raises(RuntimeError, match="automatic clone"):
         vendor_repos.ensure_monkeyocrv2_repo()
 
 

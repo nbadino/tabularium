@@ -1,9 +1,8 @@
-"""Runtime ufficiale PaddleOCR per il document parser PaddleOCR-VL.
+"""Official PaddleOCR runtime for the PaddleOCR-VL document parser.
 
-I pesi VLM e il pipeline Paddle hanno dipendenze diverse: il primo vive nel
-runtime vLLM condiviso, il secondo in un ambiente isolato. L'installazione è
-avviata dal monitor del download e resta osservabile su file, come il download
-dei pesi.
+The VLM weights and the Paddle pipeline have different dependencies: the first live in the
+shared vLLM runtime, the second in an isolated environment. The installation is started by the
+download monitor and stays observable on file, like the download of the weights.
 """
 from __future__ import annotations
 
@@ -22,9 +21,9 @@ from pathlib import Path
 from .. import config
 
 
-# `status()` viene letto per ogni adapter mentre si costruisce il registro.
-# Importare PaddleOCR in un processo separato è costoso; il risultato vale per
-# tutta la risposta e per le aperture ravvicinate del registro.
+# `status()` is read for every adapter while the registry is built. Importing PaddleOCR in a
+# separate process is expensive; the result holds for the whole response and for registry
+# openings close in time.
 _READY_CACHE_TTL = 15.0
 _ready_cache: tuple[float, bool] | None = None
 
@@ -71,23 +70,50 @@ def log_tail(n: int = 4000) -> str:
         return ""
 
 
+def cpu_unsupported_reason(
+    *, system: str | None = None, machine: str | None = None, cpuinfo: str | None = None,
+) -> str | None:
+    """Why this CPU cannot run PaddlePaddle 3, or `None` when it can (or we cannot tell).
+
+    The PaddlePaddle 3 wheels for x86-64 are built with AVX2 and the vendor
+    publishes no "noavx" build of 3.x (checked on its package index, 2026-11-14):
+    on an older CPU (e.g. Xeon E5 v2, AVX only) `import paddle` dies with SIGILL.
+    Only Linux is checked, where `/proc/cpuinfo` says it for sure.
+    """
+    system = system or sys.platform
+    machine = (machine or platform.machine()).lower()
+    if not system.startswith("linux") or machine not in ("x86_64", "amd64"):
+        return None
+    try:
+        text = cpuinfo if cpuinfo is not None else Path("/proc/cpuinfo").read_text(encoding="utf-8")
+    except OSError:
+        return None
+    flags = next((line.split(":", 1)[1].split() for line in text.splitlines() if line.startswith("flags")), None)
+    if flags is None or "avx2" in flags:
+        return None
+    return (
+        "this server's CPU does not support AVX2, which PaddlePaddle 3 requires: PaddleOCR's "
+        "official path (layout and parser) cannot run here. Use a model that does not need it, or "
+        "Tabularium on a machine with a more recent CPU"
+    )
+
+
 def default_paddle_packages(
     *, system: str | None = None, machine: str | None = None,
     driver_cuda: str | None = None, compute_cap: str | None = None,
 ) -> list[str]:
-    """Pacchetti Paddle ufficiali compatibili con l'host corrente.
+    """Official Paddle packages compatible with the current host.
 
-    Il percorso non-GPU era finora sbagliato su Linux/Windows: installava la
-    wheel CUDA 11.8 anche quando CUDA non esisteva. Inoltre la guida PaddleOCR
-    ha un percorso dedicato per Blackwell (SM 12.0) con CUDA 12.9/cu129; usare
-    cu118, come faceva il default precedente, non è una configurazione valida
-    per la RTX PRO 4000 usata nei benchmark.
+    The non-GPU path was wrong on Linux/Windows until now: it installed the CUDA 11.8 wheel even
+    when there was no CUDA. Moreover the PaddleOCR guide has a dedicated path for Blackwell (SM
+    12.0) with CUDA 12.9/cu129; using cu118, as the previous default did, is not a valid
+    configuration for the RTX PRO 4000 used in the benchmarks.
     """
     system = system or sys.platform
     machine = machine or platform.machine()
     if system == "darwin" and machine == "arm64":
-        # La guida Apple Silicon non offre una wheel Paddle CUDA; il pipeline
-        # ufficiale gira su CPU e il VLM può restare su MLX/server separato.
+        # The Apple Silicon guide offers no Paddle CUDA wheel; the official pipeline runs on CPU
+        # and the VLM can stay on MLX/a separate server.
         return ["paddlepaddle==3.3.1"]
 
     if driver_cuda is None and system != "darwin":
@@ -116,8 +142,8 @@ def default_paddle_packages(
         # PaddleOCR-VL-NVIDIA-Blackwell guide: driver with CUDA 12.9+ and the cu129
         # wheel. cu126 does not run on SM 12.0, so installing it only fails later.
         raise RuntimeError(
-            f"GPU Blackwell con driver CUDA {driver_cuda}: PaddleOCR richiede un driver "
-            "NVIDIA con CUDA 12.9 o superiore. Aggiorna il driver e riprova."
+            f"Blackwell GPU with a CUDA {driver_cuda} driver: PaddleOCR requires an NVIDIA driver "
+            "with CUDA 12.9 or higher. Update the driver and try again."
         )
     if version >= 12.9:
         cuda_index = "cu129"
@@ -151,15 +177,15 @@ def _compute_capability() -> str | None:
     return str(max(caps)) if caps else None
 
 
-# PaddleOCR-VL-1.6 needs the 1.6 pipeline, which PaddleOCR makes its default only from
-# 3.6 (vLLM recipe: `paddleocr[doc-parser]>=3.6.0` and `pipeline_version="v1.6"`). An
-# older runtime still imports `PaddleOCRVL` and would run v1/v1.5 against the 1.6 server,
-# so readiness checks the version too.
-PADDLEOCR_REQUIREMENT = "paddleocr[doc-parser]>=3.6.0"
+# PaddleOCR-VL-1.8 needs the 1.8 pipeline (PP-DocLayoutV4), which PaddleOCR has from 3.8
+# (`_AVAILABLE_PIPELINE_VERSIONS` in `paddleocr/_pipelines/paddleocr_vl.py`). An older
+# runtime still imports `PaddleOCRVL` but rejects "v1.8", so readiness checks the version
+# too and an existing runtime is rebuilt.
+PADDLEOCR_REQUIREMENT = "paddleocr[doc-parser]>=3.8.0"
 READY_CHECK = (
     "from paddleocr import PaddleOCRVL; from importlib.metadata import version; "
     "parts = tuple(int(p) for p in version('paddleocr').split('.')[:2]); "
-    "raise SystemExit(0 if parts >= (3, 6) else 1)"
+    "raise SystemExit(0 if parts >= (3, 8) else 1)"
 )
 
 
@@ -183,12 +209,11 @@ def ready(*, force: bool = False) -> bool:
 
 
 def status(*, probe: bool = True) -> dict:
-    """Restituisce lo stato del runtime.
+    """Return the state of the runtime.
 
-    Il catalogo modelli passa ``probe=False``: importare PaddleOCR in un
-    processo separato durante una semplice apertura della pagina è lavoro di
-    avvio, non lettura di catalogo. Il worker di installazione e il percorso
-    di inferenza usano invece il probe reale.
+    The model catalog passes ``probe=False``: importing PaddleOCR in a separate process when a
+    page is merely opened is startup work, not a catalog read. The installation worker and the
+    inference path use the real probe instead.
     """
     stored = {}
     if _state_file().exists():
@@ -214,7 +239,7 @@ _INSTALL_LOCK = threading.Lock()
 
 
 def ensure_ready() -> None:
-    """Installa il pipeline ufficiale PaddleOCR document parser.
+    """Install the official PaddleOCR document parser pipeline.
 
     One install at a time: several adapters share this runtime and each can start
     it, and two `EnvBuilder(clear=True)` on one folder break the venv. The second
@@ -231,16 +256,15 @@ def _ensure_ready_locked() -> None:
     _ready_cache = None
     root = _dir()
     root.mkdir(parents=True, exist_ok=True)
-    # L'ambiente si crea **prima** di scrivere stato e log: `clear=True`
-    # cancella il contenuto della cartella, quindi qualunque file scritto
-    # prima viene rimosso insieme al venv precedente. Effetto osservato:
-    # durante l'installazione la UI leggeva `absent` e il log era vuoto,
-    # proprio nei minuti in cui servono.
+    # The environment is created **before** writing state and log: `clear=True` deletes the
+    # folder's contents, so any file written earlier is removed together with the previous venv.
+    # Observed effect: during the installation the UI read `absent` and the log was empty,
+    # exactly in the minutes when they are needed.
     try:
         venv.EnvBuilder(with_pip=True, clear=True).create(str(root))
     except Exception as exc:  # noqa: BLE001
         _write_state(state="failed", error=str(exc))
-        raise RuntimeError(f"installazione PaddleOCR fallita: {exc}") from exc
+        raise RuntimeError(f"PaddleOCR installation failed: {exc}") from exc
     _write_state(state="installing", error=None)
     with log_path().open("ab") as log:
         log.write(b"\n== Tabularium: installazione PaddleOCR document parser ==\n")
@@ -257,16 +281,15 @@ def _ensure_ready_locked() -> None:
                     check=True, stdout=log, stderr=subprocess.STDOUT,
                 )
             else:
-                # PaddleOCR-VL richiede PaddlePaddle 3.x. Due build diverse a
-                # seconda della macchina, e non è un dettaglio di gusto:
-                # - su Linux con CUDA la build GPU dall'indice Paddle, perché
-                #   il resolver PyPI sceglierebbe la vecchia 2.6, che fallisce
-                #   dentro il document parser di PaddleX;
-                # - su Apple Silicon la build GPU non esiste affatto (nessuna
-                #   wheel macOS nell'indice CUDA): lì si prende la CPU arm64 da
-                #   PyPI. Senza questo ramo il percorso ufficiale di
-                #   PaddleOCR-VL su un Mac falliva con un errore di
-                #   installazione, e l'utente restava in un vicolo cieco.
+                # PaddleOCR-VL requires PaddlePaddle 3.x. Two different builds depending on the
+                # machine, and it is not a matter of taste:
+                # - on Linux with CUDA the GPU build from the Paddle index, because the PyPI
+                #   resolver would choose the old 2.6, which fails inside PaddleX's document
+                #   parser;
+                # - on Apple Silicon the GPU build does not exist at all (no macOS wheel in the
+                #   CUDA index): there the arm64 CPU one is taken from PyPI. Without this branch
+                #   PaddleOCR-VL's official path on a Mac failed with an installation error, and
+                #   the user was left in a dead end.
                 paddle_pin = default_paddle_packages()
                 subprocess.run(
                     [str(python_bin()), "-m", "pip", "install", *paddle_pin],
@@ -282,6 +305,6 @@ def _ensure_ready_locked() -> None:
             )
         except Exception as exc:  # noqa: BLE001
             _write_state(state="failed", error=str(exc))
-            raise RuntimeError(f"installazione PaddleOCR fallita: {exc}") from exc
+            raise RuntimeError(f"PaddleOCR installation failed: {exc}") from exc
     _ready_cache = (time.monotonic(), True)
     _write_state(state="ready", error=None)

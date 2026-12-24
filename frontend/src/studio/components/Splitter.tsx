@@ -1,24 +1,25 @@
 import { useRef, useState } from 'react'
 
 interface SplitterProps {
-  /** Larghezza corrente (px) del pannello che il manico governa. */
+  /** Current width (px) of the panel the handle governs. */
   value: number
   min: number
   max: number
-  /** Lato del pannello rispetto al manico: 'left' = cresce trascinando a destra. */
+  /** Side of the panel with respect to the handle: 'left' = grows when dragging right. */
   side: 'left' | 'right'
   label: string
   onChange: (value: number) => void
-  /** Doppio click: torna alla larghezza di riposo. */
+  /** Double click: back to the resting width. */
   onReset: () => void
 }
 
 const STEP = 16
 
-/** Manico di ridimensionamento tra due colonne dello studio.
- *  Un filetto che si risveglia: 1px a riposo, piastra di segnale quando
- *  è vivo (hover o trascinamento). Comandi: trascinamento, frecce da
- *  tastiera (±{STEP}px), doppio click per il reset. */
+/**
+ * Resize handle between two columns of the studio. A rule that wakes up: 1px at rest, a signal
+ * plate when it is live (hover or dragging). Commands: dragging, arrow keys (±{STEP}px), double
+ * click to reset.
+ */
 export default function Splitter({ value, min, max, side, label, onChange, onReset }: SplitterProps) {
   const dragRef = useRef<{ startX: number; startValue: number } | null>(null)
   const [dragging, setDragging] = useState(false)
@@ -34,8 +35,8 @@ export default function Splitter({ value, min, max, side, label, onChange, onRes
     e.currentTarget.setPointerCapture(e.pointerId)
     dragRef.current = { startX: e.clientX, startValue: value }
     setDragging(true)
-    // Il cursore segue l'elemento sotto il puntatore: durante il trascinamento
-    // lo impostiamo sul body, così resta «col-resize» anche fuori dal filetto.
+    // The cursor follows the element under the pointer: while dragging we set it on the body, so
+    // it stays "col-resize" outside the rule too.
     document.body.style.cursor = 'col-resize'
   }
 
@@ -78,7 +79,7 @@ export default function Splitter({ value, min, max, side, label, onChange, onRes
       className="group relative z-10 w-[5px] shrink-0 cursor-col-resize touch-none select-none"
       data-dragging={live}
     >
-      {/* Area di presa generosa, invisibile: il filetto disegnato resta 1px. */}
+      {/* Generous, invisible grab area: the drawn rule stays 1px. */}
       <div className="absolute inset-y-0 -left-1 -right-1" />
       <div
         className={

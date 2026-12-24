@@ -1,19 +1,20 @@
-"""Autenticazione e autorizzazione (self-hosted).
+"""Authentication and authorisation (self-hosted).
 
-Due modalità, lette da `config.AUTH_MODE`:
+Two modes, read from `config.AUTH_MODE`:
 
-- **off** — modalità locale storica a utente singolo: nessun controllo, gli
-  helper restituiscono un utente locale fittizio (`is_local=True`) che aggira
-  ogni permesso. È la modalità usata dai test e dall'uso single-user.
-- **on** (default) — login richiesto: sessione portata in un cookie HttpOnly
-  `SameSite=Strict` (la UI è same-origin, quindi nessun CSRF cross-site) oppure
-  nell'header `Authorization: Bearer <token>` per i client API. Il token è
-  salvato come SHA-256 nella tabella `sessions`.
+- **off** — historical local single-user mode: no checks, the helpers return a fictitious local
+  user (`is_local=True`) that bypasses every permission. It is the mode used by the tests and by
+  single-user installations.
+- **on** (default) — login required: the session travels in an HttpOnly `SameSite=Strict` cookie
+  (the UI is same-origin, so no cross-site CSRF) or in the `Authorization: Bearer <token>`
+  header for API clients. The token is stored as SHA-256 in the `sessions` table.
+  Scripts use a personal API token instead (`api_tokens`, `tab_…`, header only): it acts as its
+  owner on projects, but never with administrator powers and never on the account itself.
 
-Ruoli globali: `admin` (tutto + gestione utenti/impostazioni), `editor`
-(crea ed edita i progetti cui ha accesso), `viewer` (sola lettura).
-Accesso per progetto: `projects.owner_id` (pieno) + `project_members`
-(`editor` scrive, `viewer` legge).
+Global roles: `admin` (everything + user/settings management), `editor` (creates and edits the
+projects they can access), `viewer` (read-only).
+Access per project: `projects.owner_id` (full) + `project_members` (`editor` writes, `viewer`
+reads).
 """
 from __future__ import annotations
 
@@ -22,8 +23,10 @@ from datetime import datetime, timedelta, timezone
 from fastapi import HTTPException, Request, Response
 
 from .. import config
+from ..adapters import api_tokens as tokenstore
 from ..db import connect
 from . import security
+from .i18n import msg
 
 ROLE_ORDER = {"viewer": 0, "editor": 1, "admin": 2}
 PROJECT_ROLES = {"owner", "editor", "viewer"}
@@ -33,9 +36,9 @@ def auth_enabled() -> bool:
     return config.auth_enabled()
 
 
-# --- utente locale (modalità off) ----------------------------------------------
+# --- local user (off mode) ----------------------------------------------------
 def local_user() -> dict:
-    """Utente fittizio della modalità single-user: aggira i permessi."""
+    """Fictitious user of the single-user mode: bypasses the permissions."""
     return {"id": None, "username": "local", "role": "admin", "is_local": True}
 
 
@@ -71,11 +74,11 @@ def require_role(user: dict | None, minimum: str) -> dict:
 
 
 def check_password(user_row: dict, password: str) -> bool:
-    """Verifica la password di una riga utente (`users`)."""
+    """Check the password of a user row (`users`)."""
     return security.verify_password(password, user_row["salt"], user_row["password_hash"])
 
 
-# --- sessioni --------------------------------------------------------------------
+# --- sessions --------------------------------------------------------------------
 def _now() -> datetime:
     return datetime.now(timezone.utc)
 
@@ -85,7 +88,7 @@ def _iso(dt: datetime) -> str:
 
 
 def create_session(user_id: int, request: Request | None = None) -> tuple[str, str]:
-    """Crea una sessione e restituisce `(token, expires_at_iso)`."""
+    """Create a session and return `(token, expires_at_iso)`."""
     token = security.new_token()
     expires = _now() + timedelta(days=config.SESSION_TTL_DAYS)
     with connect() as conn:
@@ -105,7 +108,7 @@ def create_session(user_id: int, request: Request | None = None) -> tuple[str, s
 
 
 def set_session_cookie(response: Response, token: str, expires_at: str | None = None) -> None:
-    """Scrive il cookie di sessione (HttpOnly, SameSite=Strict)."""
+    """Write the session cookie (HttpOnly, SameSite=Strict)."""
     max_age = config.SESSION_TTL_DAYS * 86400
     response.set_cookie(
         key=config.SESSION_COOKIE,
@@ -128,13 +131,50 @@ def _delete_session(token_hash: str) -> None:
         conn.execute("DELETE FROM sessions WHERE token_hash=?", (token_hash,))
 
 
+# --- personal API tokens ------------------------------------------------------------
+API_TOKEN_PREFIX = "tab_"
+
+
+def create_api_token(user_id: int, name: str, scope: str, expires_days: int | None) -> dict:
+    """Create a token. The plaintext is in the answer and nowhere else."""
+    token = API_TOKEN_PREFIX + security.new_token()
+    now = _now()
+    expires = _iso(now + timedelta(days=expires_days)) if expires_days else None
+    row = tokenstore.insert(user_id, name, security.hash_token(token), scope, _iso(now), expires)
+    return {**row, "token": token}
+
+
+def _resolve_api_token(token: str) -> dict | None:
+    """The token's owner, with the role lowered to what a script may do."""
+    now = _iso(_now())
+    row = tokenstore.owner(security.hash_token(token))
+    if row is None or not row["active"] or (row["token_expires"] and now > row["token_expires"]):
+        return None
+    tokenstore.touch(row["token_id"], now, stale_before=_iso(_now() - timedelta(minutes=5)))
+    ceiling = "viewer" if row["token_scope"] == "read" else "editor"
+    if role_ge(row["role"], ceiling):
+        row["role"] = ceiling
+    return row
+
+
+def _check_api_token(user: dict, request: Request) -> None:
+    """The limits of a token that do not depend on the role."""
+    path, reading = request.url.path, request.method in {"GET", "HEAD"}
+    if path.startswith("/api/auth/") and not (reading and path == "/api/auth/me"):
+        raise HTTPException(status_code=403, detail=msg("api_token_no_account", "it"))
+    if user["token_scope"] == "read" and not reading:
+        raise HTTPException(status_code=403, detail=msg("api_token_read_only", "it"))
+
+
 def resolve_user(request: Request) -> dict | None:
-    """Risolve l'utente dalla richiesta, se autenticato. None altrimenti."""
+    """Resolve the user from the request when authenticated. None otherwise."""
     token = request.cookies.get(config.SESSION_COOKIE)
     if not token:
         header = request.headers.get("authorization", "")
         if header.lower().startswith("bearer "):
             token = header[7:].strip()
+            if token.startswith(API_TOKEN_PREFIX):
+                return _resolve_api_token(token)
     if not token:
         return None
     token_hash = security.hash_token(token)
@@ -155,16 +195,16 @@ def resolve_user(request: Request) -> dict | None:
     return dict(row)
 
 
-# --- dipendenze FastAPI -----------------------------------------------------------
-# Con la password da cambiare al primo accesso solo queste rotte restano
-# raggiungibili: il resto è bloccato finché l'utente non ne sceglie una propria.
+# --- FastAPI dependencies -------------------------------------------------------
+# While the password must be changed at first login only these routes stay reachable: the rest
+# is blocked until the user chooses their own.
 _MUST_CHANGE_ALLOWED = frozenset(
     {"/api/auth/me", "/api/auth/change-password", "/api/auth/logout"}
 )
 
 
 def get_current_user(request: Request) -> dict:
-    """Dipende da `Depends`. In modalità off restituisce l'utente locale."""
+    """Used through `Depends`. In off mode it returns the local user."""
     if not auth_enabled():
         return local_user()
     user = resolve_user(request)
@@ -174,6 +214,8 @@ def get_current_user(request: Request) -> dict:
             detail="autenticazione richiesta",
             headers={"WWW-Authenticate": "Bearer"},
         )
+    if user.get("token_id"):
+        _check_api_token(user, request)
     if user.get("must_change_password") and request.url.path not in _MUST_CHANGE_ALLOWED:
         raise HTTPException(
             status_code=403,
@@ -183,7 +225,7 @@ def get_current_user(request: Request) -> dict:
 
 
 def get_optional_user(request: Request) -> dict | None:
-    """Come sopra ma non fallisce se manca il login (utente None)."""
+    """As above, but does not fail when nobody is signed in (user None)."""
     if not auth_enabled():
         return local_user()
     return resolve_user(request)
@@ -191,7 +233,7 @@ def get_optional_user(request: Request) -> dict | None:
 
 # --- accesso per progetto -----------------------------------------------------------
 def get_project_access(project_id: int, user: dict) -> str | None:
-    """Livello di accesso dell'utente sul progetto: owner|editor|viewer|None."""
+    """The user's access level on the project: owner|editor|viewer|None."""
     if is_local(user):
         return "owner"
     if is_admin(user):
@@ -213,11 +255,11 @@ def get_project_access(project_id: int, user: dict) -> str | None:
 
 
 def require_project_access(project_id: int, user: dict, write: bool = False) -> str:
-    """Garantisce l'accesso al progetto; alza 404 (esistenza nascosta) o 403.
+    """Guarantee access to the project; raises 404 (existence hidden) or 403.
 
-    - `write=False` → basta un qualsiasi accesso (lettura).
-    - `write=True` → serve owner/editor (i viewer non scrivono).
-    In modalità off non controlla nulla.
+    - `write=False` → any access is enough (read).
+    - `write=True` → owner/editor required (viewers do not write).
+    In off mode it checks nothing.
     """
     if is_local(user):
         return "owner"

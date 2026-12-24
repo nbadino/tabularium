@@ -1,7 +1,7 @@
-"""Scansione della cartella archivio: individuazione immagini/PDF e candidati pagina.
+"""Scan of the archive folder: finding images/PDFs and page candidates.
 
-Il rendering dei PDF è lazy (pypdfium2, dipendenza opzionale): se non installata,
-i PDF vengono segnalati come non supportati nel report.
+PDF rendering is lazy (pypdfium2): when it cannot be loaded, the PDFs are flagged as unsupported in
+the report.
 """
 from __future__ import annotations
 
@@ -10,6 +10,7 @@ from pathlib import Path
 
 from ..adapters import pages as pagestore
 from ..db import connect
+from . import content_identity
 from . import images as imgmod
 
 SUPPORTED_IMAGE_EXTS = imgmod.SUPPORTED_IMAGE_EXTS
@@ -29,6 +30,9 @@ class ScanReport:
     unsupported: int = 0
     missing: int = 0
     errors: list[str] = field(default_factory=list)
+    # Files skipped because their content is already a page of the project (they are
+    # counted in `duplicates` too): a folder sent again names what it did not add.
+    already_present: list[str] = field(default_factory=list)
 
     def to_dict(self) -> dict:
         return {
@@ -38,14 +42,15 @@ class ScanReport:
             "unsupported": self.unsupported,
             "missing": self.missing,
             "errors": self.errors,
+            "already_present": self.already_present,
         }
 
 
 def find_missing_page_ids(conn, project_id: int, candidates: list[Candidate]) -> list[int]:
-    """Nasconde le pagine il cui file sorgente non è più nell'archivio.
+    """Hide the pages whose source file is no longer in the archive.
 
-    Non elimina righe, blocchi o risultati: una pagina può quindi tornare
-    disponibile se il file viene ripristinato e sottoposto a una nuova scan.
+    It deletes no rows, blocks or results: a page can therefore become available again if the
+    file is restored and scanned once more.
     """
     paths = {str(c.path.resolve()) for c in candidates}
     return [
@@ -60,7 +65,7 @@ def mark_missing_pages(conn, page_ids: list[int]) -> int:
 
 
 def scan_archive(root_dir: str | Path) -> list[Candidate]:
-    """Cammina ricorsivamente la cartella e restituisce i file supportati."""
+    """Walk the folder recursively and return the supported files."""
     root = Path(root_dir)
     candidates: list[Candidate] = []
     for p in sorted(root.rglob("*")):
@@ -74,22 +79,76 @@ def scan_archive(root_dir: str | Path) -> list[Candidate]:
     return candidates
 
 
+# Default for pages with no raster image (born-digital PDFs).
+PDF_DEFAULT_DPI = 200
+# Scanned pages render at the resolution of their embedded scan, within these bounds.
+PDF_MIN_DPI = 200
+PDF_MAX_DPI = 600
+# Pages of a PDF saved per commit: they appear in the project as the import goes.
+PDF_COMMIT_PAGES = 20
+# Guard against a huge page size times a high DPI exhausting memory.
+PDF_MAX_PIXELS = 60_000_000
+
+
+def pdf_render_scale(page, *, target_width: int | None = None) -> float:
+    """Scale (pixels per PDF point) to render `page` at.
+
+    With `target_width` (a page already registered) the scale reproduces that
+    width, so stored coordinates stay valid. Otherwise it follows the largest
+    embedded image, so a scan is not downsampled.
+    """
+    width_pt, height_pt = page.get_size()
+    if target_width and width_pt > 0:
+        return target_width / width_pt
+    dpi = float(PDF_DEFAULT_DPI)
+    try:
+        import pypdfium2.raw as pdfium_c
+
+        best_area = 0.0
+        for obj in page.get_objects(filter=(pdfium_c.FPDF_PAGEOBJ_IMAGE,), max_depth=2):
+            px_w, px_h = obj.get_px_size()
+            # get_bounds() in pypdfium2 >= 5, get_pos() before.
+            bounds = getattr(obj, "get_bounds", None) or obj.get_pos
+            left, bottom, right, top = bounds()
+            shown_w, shown_h = right - left, top - bottom
+            area = shown_w * shown_h
+            if px_w <= 0 or px_h <= 0 or shown_w <= 0 or shown_h <= 0 or area <= best_area:
+                continue
+            best_area = area
+            dpi = max(px_w / (shown_w / 72), px_h / (shown_h / 72))
+    except Exception:  # noqa: BLE001 - an unreadable object falls back to the default
+        dpi = float(PDF_DEFAULT_DPI)
+    dpi = min(max(dpi, PDF_MIN_DPI), PDF_MAX_DPI)
+    scale = dpi / 72
+    pixels = width_pt * scale * height_pt * scale
+    if pixels > PDF_MAX_PIXELS:
+        scale *= (PDF_MAX_PIXELS / pixels) ** 0.5
+    return scale
+
+
 def render_pdf_pages(pdf_path: str | Path) -> list[tuple[object, tuple[int, int]]]:
-    """Rende tutte le pagine di un PDF in immagini PIL. Richiede pypdfium2."""
+    """Render all the pages of a PDF into PIL images. Requires pypdfium2."""
     return list(iter_pdf_pages(pdf_path))
 
 
-def iter_pdf_pages(pdf_path: str | Path):
-    """Itera le pagine con un solo PdfDocument, rilasciandone una alla volta."""
+def iter_pdf_pages(pdf_path: str | Path, skip: frozenset[int] | set[int] = frozenset()):
+    """Iterate over the pages with a single PdfDocument, releasing them one at a time.
+
+    For the indices in `skip` (pages already registered) it yields `None` without rendering.
+    """
     try:
         import pypdfium2 as pdfium
     except ImportError as exc:  # pragma: no cover
-        raise RuntimeError("PDF richiede pypdfium2 (pip install pypdfium2)") from exc
+        raise RuntimeError("The PDF format requires the optional pypdfium2 component on the server.") from exc
     pdf = pdfium.PdfDocument(str(pdf_path))
     try:
-        for page in pdf:
+        for index in range(len(pdf)):
+            if index in skip:
+                yield None
+                continue
+            page = pdf[index]
             try:
-                bitmap = page.render(scale=200 / 72)
+                bitmap = page.render(scale=pdf_render_scale(page))
                 try:
                     pil = bitmap.to_pil().convert("RGB")
                     yield pil, (pil.width, pil.height)
@@ -98,9 +157,9 @@ def iter_pdf_pages(pdf_path: str | Path):
                     if callable(close_bitmap):
                         close_bitmap()
             finally:
-                # pypdfium2 mantiene i PdfPage nel proprio ObjectTracker:
-                # chiuderli subito evita centinaia di weakref «dead» sui PDF
-                # multipagina e rilascia memoria prima della pagina seguente.
+                # pypdfium2 keeps the PdfPages in its own ObjectTracker: closing them at once
+                # avoids hundreds of "dead" weakrefs on multi-page PDFs and releases memory
+                # before the next page.
                 close_page = getattr(page, "close", None)
                 if callable(close_page):
                     close_page()
@@ -112,21 +171,20 @@ def iter_pdf_pages(pdf_path: str | Path):
 
 
 def render_pdf_page(
-    pdf_path: str | Path, index: int, *, dpi: int = 200
+    pdf_path: str | Path, index: int, *, target_width: int | None = None,
 ) -> tuple[object, tuple[int, int]] | None:
-    """Renderizza una sola pagina: preview/riconoscimento non devono renderizzare
-    l'intero PDF a ogni click."""
+    """Render a single page: preview/recognition must not render the whole PDF at every click."""
     try:
         import pypdfium2 as pdfium
     except ImportError as exc:
-        raise RuntimeError("PDF richiede pypdfium2 (pip install pypdfium2)") from exc
+        raise RuntimeError("The PDF format requires the optional pypdfium2 component on the server.") from exc
     pdf = pdfium.PdfDocument(str(pdf_path))
     try:
         if index < 0 or index >= len(pdf):
             return None
         page = pdf[index]
         try:
-            bitmap = page.render(scale=dpi / 72)
+            bitmap = page.render(scale=pdf_render_scale(page, target_width=target_width))
             try:
                 pil = bitmap.to_pil().convert("RGB")
                 return pil, (pil.width, pil.height)
@@ -142,11 +200,11 @@ def render_pdf_page(
 
 
 def pdf_page_count(pdf_path: str | Path) -> int:
-    """Restituisce il numero di pagine senza renderizzare il documento."""
+    """Return the number of pages without rendering the document."""
     try:
         import pypdfium2 as pdfium
     except ImportError as exc:  # pragma: no cover
-        raise RuntimeError("PDF richiede pypdfium2 (pip install pypdfium2)") from exc
+        raise RuntimeError("The PDF format requires the optional pypdfium2 component on the server.") from exc
     pdf = pdfium.PdfDocument(str(pdf_path))
     try:
         return len(pdf)
@@ -156,7 +214,7 @@ def pdf_page_count(pdf_path: str | Path) -> int:
             close()
 
 def rel_archive(path: Path, archive_dir: str | Path) -> str:
-    """Percorso della pagina relativo alla cartella archivio (assoluto se fuori)."""
+    """The page's path relative to the archive folder (absolute when outside)."""
     try:
         return str(path.relative_to(Path(archive_dir).resolve()))
     except ValueError:
@@ -171,12 +229,27 @@ def register_candidate(
     report: ScanReport,
     lang: str = "it",
     collection_id: int | None = None,
+    on_page=None,
+    index: content_identity.ProjectIndex | None = None,
+    on_duplicate=None,
+    page_no: str | None = None,
+    extra_meta: dict | None = None,
 ) -> None:
-    """Registra un candidato (immagine o PDF) come pagine del progetto.
+    """Register a candidate (image or PDF) as pages of the project.
 
-    Aggiorna il report con l'esito (registrato, duplicato, non supportato,
-    errore). È la logica condivisa da scansione e import manuale: il router
-    resta una porta HTTP.
+    A PDF's pages are saved in blocks of `PDF_COMMIT_PAGES`, so they appear while the import
+    goes on; `on_page(done, total)` follows the PDF page by page.
+
+    It updates the report with the outcome (registered, duplicate, unsupported, error). It is
+    the logic shared by scan and manual import: the router stays an HTTP door.
+
+    A file not registered yet whose content is already a page of the project (see
+    `content_identity`) is skipped and named in `report.already_present`; `on_duplicate(path)`
+    lets an upload delete its redundant copy. Pass one `index` for a whole batch: building it
+    reads every page of the project.
+
+    `page_no` and `extra_meta` are what the source says of an image (a library's manifest):
+    they win over what its file name suggests.
     """
     import json  # noqa: PLC0415
 
@@ -187,19 +260,48 @@ def register_candidate(
     abs_path = str(cand.path.resolve())
     rel_path = rel_archive(cand.path, archive_dir)
 
+    # The content check runs only for a path not registered yet: a rescan of an archive
+    # finds its pages by path and never reads them again.
+    content_sha256: str | None = None
+    file_size: int | None = None
+    if not pagestore.path_registered(conn, project_id, abs_path):
+        try:
+            content_sha256, file_size = content_identity.hash_file(cand.path)
+        except OSError as exc:
+            report.errors.append(f"{cand.path.name}: {exc}")
+            return
+        if index is None:
+            index = content_identity.ProjectIndex(conn, project_id)
+        if index.contains(content_sha256, cand.path.name, file_size):
+            pages_in_file = 1
+            if cand.source_kind == "pdf":
+                try:
+                    pages_in_file = max(1, pdf_page_count(cand.path))
+                except Exception:  # noqa: BLE001 - the count is only for the report
+                    pages_in_file = 1
+            report.duplicates += pages_in_file
+            report.already_present.append(cand.path.name)
+            if on_duplicate is not None:
+                on_duplicate(cand.path)
+            return
+
     if cand.source_kind == "image":
         try:
             width, height = imgmod.image_size(cand.path)
-        except Exception as exc:  # immagine corrotta/illeggibile
-            report.errors.append(f"{cand.path.name}: {exc}")
+        except Exception:  # noqa: BLE001 - the library's text is English and names a server path
+            report.errors.append(msg("file_unreadable", lang, name=cand.path.name))
             return
-        # L'EXIF porta la data di *digitalizzazione*, non quella del giornale:
-        # tenerla come issue_date falserebbe lo split per annata. Il nome file,
-        # invece, codifica testata/numero/pagina in modo affidabile.
+        if len(imgmod.tiff_pages(cand.path)) > 1:
+            # Uploads are split before they get here; an archive's own files are never rewritten.
+            report.errors.append(msg("tiff_first_page_only", lang, name=cand.path.name))
+        # EXIF carries the *digitisation* date, not the newspaper's: keeping it as issue_date
+        # would falsify the split by year. The file name, instead, encodes masthead/number/page
+        # reliably.
         meta = pagemeta.parse_filename(cand.path.name)
         extra = {"scan_date": imgmod.exif_datetime(cand.path) or None}
         if meta.publication:
             extra["publication"] = meta.publication
+        extra.update(extra_meta or {})
         page_id = pagestore.insert_image_page(
             conn,
             project_id=project_id,
@@ -208,10 +310,12 @@ def register_candidate(
             width=width,
             height=height,
             issue_no=meta.issue_no,
-            page_no=meta.page_no,
+            page_no=page_no or meta.page_no,
             page_type=meta.page_type,
             meta_json=json.dumps(extra),
             collection_id=collection_id,
+            content_sha256=content_sha256,
+            file_size=file_size,
         )
         if page_id is None:
             report.duplicates += 1
@@ -220,6 +324,8 @@ def register_candidate(
         imgmod.make_thumbnail(cand.path, thumb)
         pagestore.set_thumb(conn, page_id, str(thumb))
         report.registered += 1
+        if index is not None and content_sha256:
+            index.add(content_sha256)
         return
 
     # -- PDF -----------------------------------------------------------------
@@ -233,66 +339,101 @@ def register_candidate(
         report.unsupported += 1
         report.errors.append(f"{cand.path.name}: {msg('no_pages_rendered', lang)}")
         return
-    # A rescan of a PDF whose pages are all known renders nothing: rendering every
-    # page at 200 DPI only to learn it was a duplicate cost minutes per archive.
+    # Known pages are not rendered again: rendering a page at full resolution only to
+    # learn it was a duplicate cost minutes per archive. A PDF left half imported
+    # (an error, a restart) is completed by rendering just the missing pages.
     known = pagestore.registered_pdf_pages(conn, project_id, abs_path)
-    if known >= set(range(page_count)):
+    if known:
         pagestore.revive_pdf_pages(conn, project_id, abs_path)
+    if known >= set(range(page_count)):
         report.duplicates += page_count
+        if on_page is not None:
+            on_page(page_count, page_count)
         return
     meta = pagemeta.parse_filename(cand.path.name)
     extra = {"publication": meta.publication} if meta.publication else {}
-    # A PDF is all or nothing: a page that fails to render rolls back only this file,
-    # and the rest of the scan (one transaction) goes on.
-    if not conn.in_transaction:
-        conn.execute("BEGIN")
-    conn.execute("SAVEPOINT pdf_file")
+    # Pages are committed in blocks, so they show up while the rest renders. A page
+    # that fails rolls back only its own block: committed blocks stay, the error is
+    # reported, and a rescan renders just the pages still missing.
     registered = duplicates = 0
-    written: list[Path] = []
+    block: list[Path] = []
+    block_registered = 0
+
+    def open_block() -> None:
+        if not conn.in_transaction:
+            conn.execute("BEGIN")
+        conn.execute("SAVEPOINT pdf_block")
+
+    def close_block() -> None:
+        nonlocal registered, block_registered
+        conn.execute("RELEASE pdf_block")
+        conn.commit()
+        registered += block_registered
+        block_registered = 0
+        block.clear()
+
+    open_block()
+    done = 0
     try:
-        for page_idx, rendered in enumerate(iter_pdf_pages(cand.path)):
-            pil_img, (width, height) = rendered
-            page_id = pagestore.insert_pdf_page(
-                conn,
-                project_id=project_id,
-                rel_path=rel_path,
-                abs_path=abs_path,
-                pdf_page=page_idx,
-                width=width,
-                height=height,
-                issue_no=meta.issue_no,
-                # In un PDF multipagina il numero di pagina è l'indice, non il
-                # suffisso del nome file (che identifica il fascicolo intero).
-                page_no=meta.page_no if page_count == 1 else str(page_idx + 1),
-                page_type=meta.page_type,
-                meta_json=json.dumps(extra),
-                collection_id=collection_id,
-            )
-            if page_id is None:
+        for page_idx, rendered in enumerate(iter_pdf_pages(cand.path, skip=known)):
+            if rendered is None:
                 duplicates += 1
-                pil_img.close()
-                continue
-            written += [pagesvc.pdf_image_path(page_id), pagesvc.thumb_path(page_id)]
-            extracted = pagesvc.pdf_image_path(page_id)
-            pil_img.save(extracted, format="PNG", optimize=True)
-            pagestore.set_meta(
-                conn, page_id, json.dumps({**extra, "extracted_path": str(extracted)})
-            )
-            thumb = pagesvc.save_pdf_thumb(pil_img, page_id)
-            pagestore.set_thumb(conn, page_id, str(thumb))
-            pil_img.close()
-            registered += 1
+            else:
+                pil_img, (width, height) = rendered
+                page_id = pagestore.insert_pdf_page(
+                    conn,
+                    project_id=project_id,
+                    rel_path=rel_path,
+                    abs_path=abs_path,
+                    pdf_page=page_idx,
+                    width=width,
+                    height=height,
+                    issue_no=meta.issue_no,
+                    # In a multi-page PDF the page number is the index, not the file name's
+                    # suffix (which identifies the whole issue).
+                    page_no=meta.page_no if page_count == 1 else str(page_idx + 1),
+                    page_type=meta.page_type,
+                    meta_json=json.dumps(extra),
+                    collection_id=collection_id,
+                    content_sha256=content_sha256,
+                    file_size=file_size,
+                )
+                if page_id is None:
+                    duplicates += 1
+                    pil_img.close()
+                else:
+                    block.extend([pagesvc.pdf_image_path(page_id), pagesvc.thumb_path(page_id)])
+                    extracted = pagesvc.pdf_image_path(page_id)
+                    # optimize=True costs ~1.5 s a page for ~4% less space.
+                    pil_img.save(extracted, format="PNG")
+                    pagestore.set_meta(
+                        conn, page_id, json.dumps({**extra, "extracted_path": str(extracted)})
+                    )
+                    thumb = pagesvc.save_pdf_thumb(pil_img, page_id)
+                    pagestore.set_thumb(conn, page_id, str(thumb))
+                    pil_img.close()
+                    block_registered += 1
+                    if block_registered >= PDF_COMMIT_PAGES:
+                        close_block()
+                        open_block()
+            done += 1
+            if on_page is not None:
+                on_page(done, page_count)
     except Exception as exc:  # noqa: BLE001 - any render/save failure is a per-file error
-        conn.execute("ROLLBACK TO pdf_file")
-        conn.execute("RELEASE pdf_file")
-        for path in written:
+        conn.execute("ROLLBACK TO pdf_block")
+        conn.execute("RELEASE pdf_block")
+        for path in block:
             path.unlink(missing_ok=True)
+        report.registered += registered
+        report.duplicates += duplicates
         report.unsupported += 1
         report.errors.append(f"{cand.path.name}: {exc}")
         return
-    conn.execute("RELEASE pdf_file")
+    close_block()
     report.registered += registered
     report.duplicates += duplicates
+    if index is not None and content_sha256 and registered:
+        index.add(content_sha256)
 
 
 def run_scan(
@@ -319,8 +460,9 @@ def run_scan(
         report = ScanReport(found_files=len(candidates), missing=len(missing_ids))
         if confirm_missing:
             mark_missing_pages(conn, missing_ids)
+        contents = content_identity.ProjectIndex(conn, project_id)
         for index, candidate in enumerate(candidates, 1):
-            register_candidate(conn, project_id, candidate, root, report, lang=lang)
+            register_candidate(conn, project_id, candidate, root, report, lang=lang, index=contents)
             conn.commit()
             if on_progress is not None:
                 on_progress(index, candidate, report)
@@ -331,10 +473,20 @@ def register_uploads(
     project_id: int, session_dir: str | Path, report: ScanReport, *, lang: str = "it",
     collection_id: int | None = None,
 ) -> None:
-    """Register a folder of uploaded files, committing file by file (see `run_scan`)."""
+    """Register a folder of uploaded files, committing file by file (see `run_scan`).
+
+    An uploaded file whose content is already in the project is deleted again: the
+    upload folder keeps only the files that became pages.
+    """
     root = Path(session_dir)
+    for path in [p for p in root.rglob("*") if p.suffix.lower() in {".tif", ".tiff"}]:
+        imgmod.split_tiff(path)
     with connect() as conn:
+        contents = content_identity.ProjectIndex(conn, project_id)
         for candidate in scan_archive(root):
-            register_candidate(conn, project_id, candidate, root, report, lang=lang, collection_id=collection_id)
+            register_candidate(
+                conn, project_id, candidate, root, report, lang=lang, collection_id=collection_id,
+                index=contents, on_duplicate=lambda path: path.unlink(missing_ok=True),
+            )
             conn.commit()
 

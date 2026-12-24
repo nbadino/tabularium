@@ -1,8 +1,7 @@
-"""Export ufficiale Paddle: layout COCO, VLM ERNIEKit e celle per PP-OCR rec.
+"""Official Paddle export: COCO layout, ERNIEKit VLM and cells for PP-OCR rec.
 
-Il dataset di riconoscimento è la parte che chiude il ciclo: ciò che un
-annotatore corregge dentro una tabella deve poter tornare indietro come
-campione di addestramento per il motore di riga locale.
+The recognition dataset is the part that closes the loop: what an annotator corrects inside a
+table must be able to come back as a training sample for the local line engine.
 """
 from __future__ import annotations
 
@@ -20,8 +19,8 @@ from app.services import paddle_dataset
 def _project_with_table(tmp_path: Path, *, verified: bool) -> int:
     archive = tmp_path / "archive"
     archive.mkdir(parents=True)
-    for name in ("p01.png", "p02.png"):
-        image = Image.new("RGB", (600, 400), (255, 255, 255))
+    for i, name in enumerate(("p01.png", "p02.png")):
+        image = Image.new("RGB", (600, 400), (255, 255, 255 - i))
         draw = ImageDraw.Draw(image)
         for y in range(40, 360, 40):
             draw.text((30, y), "Abava (m. tank)   Ru   71", fill=(0, 0, 0))
@@ -53,10 +52,10 @@ def _project_with_table(tmp_path: Path, *, verified: bool) -> int:
                 },
             )
             block_id = res.json()["items"][0]["id"]
-            # `approved_only` è la verità delle pagine approvate (AGENTS §7):
-            # senza questo passaggio l'export deve essere vuoto, non ripiegare
-            # sulle pagine non revisionate. Lo stato `approved` è protetto
-            # dall'API (passa dalla revisione QA), quindi il fixture lo scrive.
+            # `approved_only` is the truth of the approved pages (docs/spec/50-datasets.md):
+            # without this step the export must be empty, not fall back on unreviewed pages. The
+            # `approved` state is protected by the API (it goes through the QA review), so the
+            # fixture writes it.
             with connect() as conn:
                 conn.execute("UPDATE pages SET status='approved' WHERE id=?", (page["id"],))
             client.put(
@@ -89,33 +88,33 @@ def test_cell_dataset_carries_verified_cells(tmp_path: Path):
             line.split("\t")
             for line in Path(report["files"][f"rec_{split}"]).read_text(encoding="utf-8").splitlines()
         ]
-    # Due pagine × tre celle con testo: la cella vuota non è un campione.
+    # Two pages × three cells with text: the empty cell is not a sample.
     assert len(lines) == 6
     assert sorted({text for _, text in lines}) == ["71", "Abava", "Ru"]
     for image, _ in lines:
         assert (out / image).exists(), image
         assert (out / image).stat().st_size > 0
     assert report["counts"]["rec"]["train"] + report["counts"]["rec"]["val"] == 6
-    # Il dizionario dei caratteri è quello del corpus, non uno generico.
+    # The character dictionary is the corpus's, not a generic one.
     charset = Path(report["files"]["rec_dict"]).read_text(encoding="utf-8").split("\n")
     assert "A" in charset and "7" in charset
 
 
 def test_cell_dataset_refuses_unverified_prefill(tmp_path: Path):
-    """Il testo proposto dal prefill non è gold: non entra finché non è visto."""
+    """The text proposed by the prefill is not gold: it does not enter until it has been seen."""
     pid = _project_with_table(tmp_path / "raw", verified=False)
     report = paddle_dataset.build(pid, approved_only=True)
     assert report["counts"]["rec"] == {"train": 0, "val": 0}
     assert report["cells"]["unverified_skipped"] == 6
-    assert any("nessuno l'ha verificato" in w for w in report["warnings"])
+    assert any("nobody verified it" in w for w in report["warnings"])
 
-    # Senza il filtro l'export serve a misurare, e le celle ci sono tutte.
+    # Without the filter the export serves to measure, and the cells are all there.
     loose = paddle_dataset.build(pid, approved_only=False)
     assert loose["counts"]["rec"]["train"] + loose["counts"]["rec"]["val"] == 6
 
 
 def test_cell_crop_follows_the_grid_geometry(tmp_path: Path):
-    """Il ritaglio della cella è quello che il riconoscitore vede in esercizio."""
+    """The cell's crop is the one the recogniser sees in service."""
     samples = paddle_dataset._cell_samples(
         {
             "rows": 2,
@@ -130,11 +129,11 @@ def test_cell_crop_follows_the_grid_geometry(tmp_path: Path):
         (100, 200, 300, 400),
     )
     by_cell = {(s["r"], s["c"]): s["bbox"] for s in samples}
-    # La cella unita copre entrambe le colonne, non solo la propria traccia.
+    # The merged cell covers both columns, not only its own track.
     left, top, right, bottom = by_cell[(0, 0)]
     assert left == 100 and right == 300
     assert top == 200 and bottom > 300
-    # La cella in basso a destra parte da metà ritaglio, con lo stesso respiro.
+    # The bottom right cell starts from half the crop, with the same breathing space.
     left, top, right, bottom = by_cell[(1, 1)]
     assert left < 200 and right == 300 and bottom == 400
 
@@ -150,9 +149,44 @@ def test_layout_images_live_inside_the_dataset_folder(tmp_path: Path):
     names = [
         image["file_name"]
         for split in ("train", "val")
-        for image in json.loads((out / "annotations" / f"{split}.json").read_text(encoding="utf-8"))["images"]
+        for image in json.loads((out / "annotations" / f"instance_{split}.json").read_text(encoding="utf-8"))["images"]
     ]
     assert names
     for name in names:
         assert not Path(name).is_absolute(), name
-        assert (out / name).exists(), name
+        # PaddleX resolves `file_name` against `images/` (layout_analysis check_dataset.py).
+        assert (out / "images" / name).exists(), name
+        assert (out / "images_mask" / name).exists(), name
+
+
+def test_layout_coco_is_paddlex_layout_analysis_format():
+    """COCOInstSegDataset + read_order with PP-DocLayoutV3's 25 categories (PaddleX 3.7)."""
+    from app.models import pp_doclayoutv3 as detector
+
+    coco, unmapped = paddle_dataset.layout_coco([{
+        "id": 7, "file_name": "page_7.tif", "width": 1000, "height": 2000,
+        "boxes": [("Title", [10, 20, 110, 70]), ("Mystery", [0, 0, 5, 5]), ("Table", [5, 100, 995, 1900])],
+    }])
+    assert unmapped == ["Mystery"]
+    assert [c["name"] for c in coco["categories"]] == list(detector.CATEGORIES)
+    assert [c["id"] for c in coco["categories"]] == list(range(25))
+    title, table = coco["annotations"]
+    assert title["category_id"] == detector.CATEGORIES.index("doc_title") == 6
+    assert table["category_id"] == 21
+    assert title["bbox"] == [10, 20, 100, 50]
+    assert title["segmentation"] == [[10, 20, 110, 20, 110, 70, 10, 70]]
+    # Consecutive from 0 even when a block is left out.
+    assert [a["read_order"] for a in coco["annotations"]] == [0, 1]
+    assert {a["image_id"] for a in coco["annotations"]} == {7}
+
+
+def test_label_map_is_the_inverse_of_the_xiaomi_reading():
+    """Where the detector has a class for a label, training and inference agree."""
+    from app.models import pp_doclayoutv3 as detector
+    from app.models.xiaomi_ocr import XIAOMI_LABELS
+
+    lossy = {"Issue-date", "Advertisement", "Byline", "Column", "Note", "Headline"}
+    for label, category in detector.CATEGORY_FOR_LABEL.items():
+        assert category in detector.CATEGORIES, category
+        if label not in lossy:
+            assert XIAOMI_LABELS[category] == label, (label, category)

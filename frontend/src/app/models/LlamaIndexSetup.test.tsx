@@ -81,6 +81,7 @@ const model = {
   local_serve_ready: false,
   local: { runnable: false, runtime: null, reason: 'no_local_runtime', mlx_repo: null },
   cloud_serve_ready: false,
+  vast_serve_ready: false,
   cloud_template: null,
   download_only: false,
   installed: false,
@@ -126,7 +127,7 @@ describe('LlamaIndexSetup', () => {
     vi.mocked(syncInferenceFromBackend).mockResolvedValue({} as never)
   })
 
-  it('salva il workflow e attiva il provider LlamaIndex con la chiave inserita', async () => {
+  it('saves the workflow and activates the LlamaIndex provider with the key entered', async () => {
     const user = userEvent.setup()
     const onClose = vi.fn()
     render(<LlamaIndexSetup model={model} onClose={onClose} />)
@@ -151,7 +152,7 @@ describe('LlamaIndexSetup', () => {
     expect(onClose).toHaveBeenCalled()
   })
 
-  it('offre Agentic Plus e i soli valori filigrana accettati da LlamaCloud', async () => {
+  it('offers Agentic Plus and only the watermark values LlamaCloud accepts', async () => {
     const user = userEvent.setup()
     render(<LlamaIndexSetup model={model} onClose={vi.fn()} />)
 
@@ -167,6 +168,16 @@ describe('LlamaIndexSetup', () => {
       '/system/model-settings/llamaindex-ocria-1',
       expect.objectContaining({ workflow: expect.objectContaining({ tier: 'agentic_plus' }) }),
     ))
+  })
+
+  it('shows inline validation on blank API key instead of an unexpected-error notice', async () => {
+    const user = userEvent.setup()
+    render(<LlamaIndexSetup model={model} onClose={vi.fn()} />)
+    await screen.findByRole('heading', { name: 'Configurazione OCRia-1' })
+    await user.click(screen.getAllByRole('button', { name: 'Salva e usa OCRia-1' })[0])
+    expect(screen.getByRole('alert')).toHaveTextContent(/Inserisci una API key LlamaIndex/)
+    expect(screen.queryByText(/Errore imprevisto/i)).toBeNull()
+    expect(saveInferenceToBackend).not.toHaveBeenCalled()
   })
 })
 

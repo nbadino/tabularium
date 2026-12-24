@@ -1,10 +1,9 @@
 /**
- * Il percorso: dove sei, e cosa ti blocca.
+ * The path: where you are, and what blocks you.
  *
- * Sei fasi, calcolate dallo stato reale del corpus e non da un contatore
- * salvato da qualche parte. Un solo posto decide l'ordine e i prerequisiti,
- * così la home, le pagine di fase e il «prossimo passo» non possono mai
- * raccontare tre storie diverse.
+ * Six phases, computed from the corpus's real state and not from a counter saved somewhere. A
+ * single place decides the order and the prerequisites, so the home, the phase pages and the
+ * "next step" can never tell three different stories.
  */
 import { useEffect, useState } from 'react'
 import { apiGet } from '../lib/api'
@@ -17,22 +16,23 @@ export interface Workflow {
   total_pages: number
   approved_pages: number
   progress: number
+  has_finished_training?: boolean
   next_page: { id: number; rel_path: string; status: string; blocks: number } | null
 }
 
-/** `blocked` significa che manca un prerequisito, non che l'utente ha sbagliato. */
+/** `blocked` means a prerequisite is missing, not that the user did something wrong. */
 export type StageState = 'done' | 'current' | 'blocked'
 
 export interface Stage {
   id: string
-  /** Nome della fase, già tradotto. */
+  /** Name of the phase, already translated. */
   name: string
   state: StageState
-  /** Cosa è vero adesso di questa fase (conteggi, data, stato del run). */
+  /** What is true now of this phase (counts, date, state of the run). */
   detail: string
-  /** Perché vale la pena farla — mostrato solo sulla fase corrente. */
+  /** Why it is worth doing — shown only on the current phase. */
   why: string
-  /** Cosa manca — mostrato solo sulle fasi bloccate. */
+  /** What is missing — shown only on the blocked phases. */
   needs: string
   action: { label: string; to: string }
 }
@@ -44,15 +44,15 @@ export interface PipelineInput {
   training: TrainingStatus | null
 }
 
-/** Un export vuoto non è materiale disponibile per il training. */
+/** An empty export is not material available for training. */
 export function datasetUsable(status: DatasetStatus | null): boolean {
   return status?.built === true && (status.report?.pages?.with_blocks ?? 0) > 0
 }
 
 /**
- * Le fasi in ordine, ciascuna con la condizione che la considera soddisfatta.
- * `satisfied` guarda solo la propria fase: l'ordinamento in done/current/
- * blocked lo decide `buildPipeline` dai prerequisiti della singola attività.
+ * The phases in order, each with the condition that considers it satisfied. `satisfied` looks
+ * only at its own phase: `buildPipeline` decides the sorting into done/current/blocked from the
+ * prerequisites of the single activity.
  */
 function definitions({ project, workflow, dataset, training }: PipelineInput) {
   const wf = workflow
@@ -119,9 +119,8 @@ function definitions({ project, workflow, dataset, training }: PipelineInput) {
     },
     {
       id: 'evaluate',
-      // La valutazione non ha uno stato persistito lato server: resta sempre
-      // l'ultima fase disponibile, mai «fatta». Dichiararla completata
-      // sarebbe una bugia comoda.
+      // Evaluation has no state persisted on the server side: it always stays the last available
+      // phase, never "done". Declaring it completed would be a convenient lie.
       name: t('pipeline.steps.evaluateName'),
       satisfied: false,
       detail: '',
@@ -145,26 +144,25 @@ export function buildPipeline(input: PipelineInput): Stage[] {
   }))
 }
 
-// --- i percorsi del corpus ---------------------------------------------------
+// --- the corpus's paths ------------------------------------------------------
 //
-// Il corpus non si lavora in una fila di sei tappe. Il prodotto ha tre
-// percorsi indipendenti, e nessuno è obbligatorio:
+// The corpus is not worked on in a row of six stages. The product has three independent paths,
+// and none is compulsory:
 //
-//   Riconosci  — anche da solo: registri, riconosci, correggi, esporti.
-//   Annota     — la preparazione manuale, che vale di per sé in ogni percorso.
-//   Raffina    — il ramo opzionale: dataset → training → valutazione, e poi
-//                di nuovo inferenza con il modello affinato.
+//   Recognise  — even on its own: register, recognise, correct, export.
+//   Annotate   — the manual preparation, worth it by itself in every path.
+//   Refine     — the optional branch: dataset → training → evaluation, and then
+//                inference again with the refined model.
 //
-// Mostrarli come tre righe parallele dice la verità; una catena unica
-// imporrebbe il fine-tuning a chi vuole soltanto riconoscere.
+// Showing them as three parallel rows tells the truth; a single chain would impose fine-tuning on
+// those who only want to recognise.
 
 export type BranchId = 'recognize' | 'annotate' | 'refine'
 
 /**
- * Lo stato di un percorso. `todo` non è un difetto: è la condizione normale
- * di un percorso disponibile e non ancora avviato — per questo non porta
- * distintivo. Solo ciò che è in movimento (`active`) o impedito (`blocked`)
- * merita una parola sullo schermo.
+ * The state of a path. `todo` is not a defect: it is the normal condition of a path that is
+ * available and not started yet — that is why it carries no badge. Only what is moving (`active`)
+ * or prevented (`blocked`) deserves a word on the screen.
  */
 export type BranchState = 'todo' | 'active' | 'done' | 'blocked'
 
@@ -172,37 +170,38 @@ export interface Branch {
   id: BranchId
   name: string
   state: BranchState
-  /** Cosa è vero adesso in questo percorso. */
+  /** What is true now in this path. */
   detail: string
-  /** Perché è impedito — mostrato solo se lo è. */
+  /** Why it is prevented — shown only when it is. */
   needs: string
-  /** Il percorso primario del prodotto: è l'unico che porta la piastra piena. */
+  /** The product's primary path: it is the only one that carries the full plate. */
   recommended: boolean
   action: { label: string; to: string }
 }
 
 export interface BranchInput extends PipelineInput {
-  /** Run di riconoscimento del progetto, più recente per primo. */
+  /** The project's recognition runs, most recent first. */
   runs: RecognitionRun[]
-  /** Pagine con bozze generate e non ancora confermate. L'ultima run da sola
-   *  non basta: una run da una pagina dopo una da duecento faceva dire
-   *  «1 pagina con risultati» a un corpus riconosciuto per intero. */
+  /**
+   * Pages with drafts generated and not confirmed yet. The last run alone is not enough: a
+   * one-page run after a two-hundred-page one made a corpus recognised in full say "1 page with
+   * results".
+   */
   draftPages?: number
 }
 
 export function buildBranches({ project, workflow, dataset, training, runs, draftPages = 0 }: BranchInput): Branch[] {
   const total = workflow?.total_pages ?? 0
-  // «Lavorata» è la stessa cosa che dice la testata dell'archivio: una pagina
-  // uscita dallo stato `new`. Contare qui le sole pagine approvate faceva
-  // contraddire due numeri nella stessa schermata.
+  // "Worked on" is the same thing the archive's header says: a page that has left the `new`
+  // state. Counting only the approved pages here made two numbers on the same screen contradict
+  // each other.
   const lavorate = Math.max(0, total - (workflow?.counts.new ?? 0))
   const latest = runs[0]
   const stages = buildPipeline({ project, workflow, dataset, training })
   const stageOf = (id: string) => stages.find((s) => s.id === id)
-  // Il ramo «raffina» è una catena *sua* (dataset → training → valutazione):
-  // la tappa aperta si decide sulla soddisfazione delle sue fasi, non sullo
-  // stato della catena lineare, dove una fase precedente aperta marcherebbe
-  // come bloccata anche una tappa già fatta.
+  // The "refine" branch is a chain *of its own* (dataset → training → evaluation): the open stage
+  // is decided on whether its phases are satisfied, not on the state of the linear chain, where
+  // an earlier open phase would mark even a stage already done as blocked.
   const datasetReady = datasetUsable(dataset)
   const trainingDone = training?.run?.state === 'finished'
   const refineOpen = !datasetReady
@@ -270,9 +269,8 @@ export function buildBranches({ project, workflow, dataset, training, runs, draf
 }
 
 /**
- * Carica lo stato che serve al percorso. Le tre chiamate non sono critiche:
- * se una fallisce la fase corrispondente risulta semplicemente non ancora
- * soddisfatta, e il percorso resta leggibile.
+ * Load the state the path needs. The three calls are not critical: when one fails the
+ * corresponding phase simply appears not satisfied yet, and the path stays readable.
  */
 export function usePipelineState(projectId: number | null, options: { dataset?: boolean; training?: boolean; runs?: boolean } = {}) {
   const loadDataset = options.dataset !== false

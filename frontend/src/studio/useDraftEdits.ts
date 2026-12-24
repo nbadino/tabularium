@@ -1,4 +1,4 @@
-/** Le bozze non passano dal canvas: navigazione e consegna devono attendere anche le loro scritture. */
+/** Drafts do not go through the canvas: navigation and hand-over must wait for their writes too. */
 import { useEffect, useRef, useState } from 'react'
 export function useDraftEdits(write: (id: number, content: string) => Promise<unknown>, onError: (error: unknown) => void) {
   const pending = useRef(new Map<number, string>())
@@ -20,6 +20,12 @@ export function useDraftEdits(write: (id: number, content: string) => Promise<un
     return operation
   }
   const flushRef = useRef(flush); flushRef.current = flush
+  // Text typed less than a debounce ago is only here: closing the tab must ask first.
+  useEffect(() => {
+    const warn = (e: BeforeUnloadEvent) => { if (pending.current.size) e.preventDefault() }
+    window.addEventListener('beforeunload', warn)
+    return () => window.removeEventListener('beforeunload', warn)
+  }, [])
   useEffect(() => () => { clearTimeout(timer.current); void flushRef.current().catch((e) => fail.current(e)) }, [])
   return {
     dirty,

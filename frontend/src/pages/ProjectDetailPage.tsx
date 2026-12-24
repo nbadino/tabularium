@@ -1,26 +1,30 @@
 import { useEffect, useMemo, useRef, useState } from 'react'
+import { takeUpload } from '../app/pendingUpload'
 import { projectPath } from '../app/projectPaths'
 import type { InputHTMLAttributes, ReactNode } from 'react'
 import { Link, useNavigate, useParams, useSearchParams } from 'react-router'
 import { apiDelete, apiGet, apiPatch, apiPost, apiPut } from '../lib/api'
-import { PAGE_STATUSES, PAGE_TYPES } from '../lib/types'
-import type { PageItem, PrefillEngines, Project, RecognitionRun, ScanReport } from '../lib/types'
+import { MANUAL_PAGE_STATUSES, PAGE_TYPES } from '../lib/types'
+import type { PageItem, PrefillEngines, Project, RecognitionRun, ScanReport, UploadCheck } from '../lib/types'
 import { pageTypeLabel, pages as pagesN, statusLabel, STATUS_TONE } from '../lib/vocab'
 import { Badge, ErrorNotice, Field, Loading, Menu, Modal, Module, WarnNotice } from '../app/ui'
-import { PageWall } from '../app/PageWall'
+import { PAGES_MIME, PageWall } from '../app/PageWall'
 import { useInference } from '../app/inference'
 import { defaultEngine } from '../lib/defaultEngine'
 import { primaryAction } from '../lib/primaryAction'
 import ShareDialog from '../app/ShareDialog'
 import { useConfirm } from '../app/confirm'
 import { useAuth, useCanAdminister } from '../app/auth'
-import { IconCheck, IconScan, IconTrash, IconUsers } from '../app/icons'
-import { useI18n, tn } from '../i18n'
+import { IconCheck, IconEnv, IconScan, IconTrash, IconUsers } from '../app/icons'
+import { getLocale, useI18n, tn } from '../i18n'
 import { writeActiveProject } from '../app/activeProject'
 import { accessLabel, projectAccess } from '../app/projectAccess'
-import { pageLabel } from '../lib/pageLabel'
+import { cleanRelPath, pageLabel, sortPagesByName } from '../lib/pageLabel'
 import { API_BASE } from '../lib/endpoints'
-import ZipImportDialog from '../app/ZipImportDialog'
+import ZipImportDialog, { Bar as ProgressBar } from '../app/ZipImportDialog'
+import IiifImportDialog from '../app/IiifImportDialog'
+import type { IiifJob } from '../app/IiifImportDialog'
+import type { ZipJob } from '../lib/zipImport'
 import { isZip } from '../lib/zipImport'
 import CollectionsPanel from '../app/CollectionsPanel'
 import { CollectionNameDialog, DeleteCollectionDialog } from '../app/CollectionDialogs'
@@ -28,18 +32,29 @@ import { matchesCollection, parseCollectionFilter, useCollections } from '../app
 import type { CollectionFilter } from '../app/collections'
 import type { CollectionItem } from '../lib/types'
 import { describeError } from '../lib/errors'
+import { CHECK_CHUNK, batchFiles, mergeReports, sendWithRetry, sortFilesByName, splitByCheck } from '../lib/uploadBatches'
+import { lastPageId, mergeNewPages } from '../lib/pageList'
 
-/** Il referto di scansione sopravvive alla navigazione: è un risultato, non un lampo. */
-const reportKey = (id: number) => `tabularium.scanReport.${id}`
+/** Scoped per authenticated user and project so another account never inherits a previous scan report. */
+const reportKey = (userId: string | number, id: number) => `tabularium.scanReport.${userId}.${id}`
 
-function loadReport(id: number): ScanReport | null {
+function loadReport(userId: string | number, id: number): ScanReport | null {
   try {
-    const raw = sessionStorage.getItem(reportKey(id))
+    const raw = sessionStorage.getItem(reportKey(userId, id))
     return raw ? (JSON.parse(raw) as ScanReport) : null
   } catch {
     return null
   }
 }
+
+function cleanErrorPath(entry: string): string {
+  const sep = entry.indexOf(': ')
+  if (sep > 0) return `${cleanRelPath(entry.slice(0, sep))}${entry.slice(sep)}`
+  return cleanRelPath(entry)
+}
+
+/** Files from outside: a page thumbnail dragged onto a collection also carries its image as a file. */
+const carriesFiles = (data: DataTransfer) => data.types.includes('Files') && !data.types.includes(PAGES_MIME)
 
 export default function ProjectDetailPage() {
   const { t } = useI18n()
@@ -54,8 +69,10 @@ export default function ProjectDetailPage() {
   const [pagesLoading, setPagesLoading] = useState(true)
   const [pageQuery, setPageQuery] = useState('')
   const [pageLimit, setPageLimit] = useState(50)
+  const auth = useAuth()
+  const reportUserId = auth.user?.id ?? 'local'
   const [scanProgress, setScanProgress] = useState<{ current: number; total: number; file?: string }>({ current: 0, total: 0 })
-  const [report, setReport] = useState<ScanReport | null>(() => loadReport(projectId))
+  const [report, setReport] = useState<ScanReport | null>(() => loadReport(reportUserId, projectId))
   const [error, setError] = useState<unknown>(null)
   const [confirmingDelete, setConfirmingDelete] = useState(false)
   const [typedName, setTypedName] = useState('')
@@ -66,7 +83,14 @@ export default function ProjectDetailPage() {
   const [approveNotice, setApproveNotice] = useState<string | null>(null)
   const filesInputRef = useRef<HTMLInputElement>(null)
   const folderInputRef = useRef<HTMLInputElement>(null)
+  const checkInputRef = useRef<HTMLInputElement>(null)
+  // Files sent so far in an upload, to show where a long one is.
+  const [uploadProgress, setUploadProgress] = useState<{ sent: number; total: number } | null>(null)
+  // A folder checked against the project without uploading: what it still lacks.
+  const [folderCheck, setFolderCheck] = useState<{ folder: string; total: number; missing: File[] } | null>(null)
   const [uploading, setUploading] = useState(false)
+  // The ZIP import running in the background, shown after its dialog is closed.
+  const [zipJob, setZipJob] = useState<{ name: string; job: ZipJob } | null>(null)
   const [shareOpen, setShareOpen] = useState(false)
   const [params, setParams] = useSearchParams()
   const view = params.get('vista') === 'tabella' ? 'table' : 'thumbs'
@@ -88,14 +112,31 @@ export default function ProjectDetailPage() {
   const [engines, setEngines] = useState<PrefillEngines | null>(null)
   const [recognizing, setRecognizing] = useState(false)
   const [dragging, setDragging] = useState(false)
+  const [iiifOpen, setIiifOpen] = useState(false)
+  // The library import running in the background, shown after its dialog is closed.
+  const [iiifJob, setIiifJob] = useState<IiifJob | null>(null)
   // ZIP archives go through their own dialog, one at a time.
   const [zipQueue, setZipQueue] = useState<File[]>([])
   const inference = useInference()
   const canAdminister = useCanAdminister()
-  const auth = useAuth()
   const access = project ? projectAccess(project, auth) : null
   const canManage = access?.can_manage === true
   const canEdit = access?.can_edit === true
+
+  // A file dropped beside the drop area must not replace the app with the file.
+  useEffect(() => {
+    const cancel = (e: DragEvent) => { if (e.dataTransfer && carriesFiles(e.dataTransfer)) e.preventDefault() }
+    window.addEventListener('dragover', cancel)
+    window.addEventListener('drop', cancel)
+    return () => {
+      window.removeEventListener('dragover', cancel)
+      window.removeEventListener('drop', cancel)
+    }
+  }, [])
+
+  useEffect(() => {
+    setReport(loadReport(reportUserId, projectId))
+  }, [projectId, reportUserId])
 
   useEffect(() => {
     setProject(null)
@@ -103,7 +144,6 @@ export default function ProjectDetailPage() {
     setPagesLoading(true)
     setPageQuery('')
     setPageLimit(50)
-    setReport(loadReport(projectId))
     setSelected(new Set())
     apiGet<Project>(`/projects/${projectId}`).then((p) => { setProject(p); writeActiveProject(p.id) }).catch(setError)
     apiGet<{ items: PageItem[] }>(`/projects/${projectId}/pages`)
@@ -116,6 +156,8 @@ export default function ProjectDetailPage() {
   const scan = async () => {
     setBusy(true)
     setError(null)
+    sessionStorage.removeItem(reportKey(reportUserId, projectId))
+    setReport(null)
     try {
       const started = await apiPost<{ job_id: string }>(`/projects/${projectId}/scan/start`)
       let job: { status: string; report?: ScanReport; error?: string; current?: number; total?: number; current_file?: string } = { status: 'running' }
@@ -137,7 +179,7 @@ export default function ProjectDetailPage() {
         }
       }
       setReport(rep)
-      sessionStorage.setItem(reportKey(projectId), JSON.stringify(rep))
+      sessionStorage.setItem(reportKey(reportUserId, projectId), JSON.stringify(rep))
       const r = await apiGet<{ items: PageItem[] }>(`/projects/${projectId}/pages`)
       setPages(r.items)
       setProject(await apiGet<Project>(`/projects/${projectId}`))
@@ -149,33 +191,128 @@ export default function ProjectDetailPage() {
     }
   }
 
-  const uploadFolder = async (input: FileList | File[] | null) => {
-    if (!input || input.length === 0) return
+  /** Which of `files` the project already has (same name and size), asked in chunks. */
+  const checkFiles = async (files: File[]): Promise<{ present: File[]; missing: File[] }> => {
+    const present: File[] = []
+    const missing: File[] = []
+    for (let i = 0; i < files.length; i += CHECK_CHUNK) {
+      const chunk = files.slice(i, i + CHECK_CHUNK)
+      const answer = await apiPost<UploadCheck>(`/projects/${projectId}/import-upload/check`, {
+        files: chunk.map((f) => ({ name: f.name, size: f.size })),
+      })
+      const split = splitByCheck(chunk, answer.present_indexes)
+      present.push(...split.present)
+      missing.push(...split.missing)
+    }
+    return { present, missing }
+  }
+
+  const folderName = (files: File[]) => files[0]?.webkitRelativePath?.split('/')[0] || files[0]?.name || ''
+
+  const resetInputs = () => {
+    if (folderInputRef.current) folderInputRef.current.value = ''
+    if (filesInputRef.current) filesInputRef.current.value = ''
+    if (checkInputRef.current) checkInputRef.current.value = ''
+  }
+
+  /**
+   * Sends a folder in name order. Files the project already has are left out before
+   * sending, a batch that fails is sent again, and one that still fails is named in the
+   * report: sending the same folder again then uploads only what is missing.
+   */
+  const uploadFolder = async (input: FileList | File[] | null, { checked = false }: { checked?: boolean } = {}) => {
+    if (!input || input.length === 0 || uploading) return
     const all = Array.from(input)
     const zips = all.filter(isZip)
     if (zips.length) setZipQueue((cur) => [...cur, ...zips])
-    const files = all.filter((file) => !isZip(file))
+    const files = sortFilesByName(all.filter((file) => !isZip(file)))
     if (files.length === 0) {
-      if (filesInputRef.current) filesInputRef.current.value = ''
+      resetInputs()
       return
     }
     setUploading(true)
     setError(null)
+    setFolderCheck(null)
+    sessionStorage.removeItem(reportKey(reportUserId, projectId))
+    setReport(null)
     try {
-      const form = new FormData()
-      files.forEach((file) => form.append('files', file, file.name))
-      const into = typeof collectionFilter === 'number' ? `?collection_id=${collectionFilter}` : ''
-      const response = await fetch(`${API_BASE}/projects/${projectId}/import-upload${into}`, { method: 'POST', body: form })
-      if (!response.ok) throw new Error(t('project.importFailed', { status: response.status, detail: await response.text() }))
-      const rep = await response.json() as ScanReport
+      let toSend = files
+      let rep: ScanReport = { found_files: 0, registered: 0, duplicates: 0, unsupported: 0, errors: [], already_present: [], failed: [] }
+      if (!checked) {
+        setUploadProgress({ sent: 0, total: files.length })
+        try {
+          const split = await checkFiles(files)
+          toSend = split.missing
+          rep = { ...rep, found_files: split.present.length, duplicates: split.present.length, already_present: split.present.map((f) => f.name) }
+        } catch {
+          // The check is an optimisation: the server skips files it already has anyway.
+          toSend = files
+        }
+      }
       setReport(rep)
-      sessionStorage.setItem(reportKey(projectId), JSON.stringify(rep))
+      const into = typeof collectionFilter === 'number' ? `?collection_id=${collectionFilter}` : ''
+      let sent = 0
+      let stop: unknown = null
+      setUploadProgress({ sent, total: toSend.length })
+      // Batches keep each request under Cloudflare's 100 MB body limit.
+      for (const batch of batchFiles(toSend)) {
+        if (stop != null) {
+          rep = mergeReports(rep, { found_files: batch.length, registered: 0, duplicates: 0, unsupported: 0, errors: [], failed: batch.map((f) => f.name) })
+          continue
+        }
+        try {
+          const response = await sendWithRetry(() => {
+            const form = new FormData()
+            batch.forEach((file) => form.append('files', file, file.webkitRelativePath || file.name))
+            return fetch(`${API_BASE}/projects/${projectId}/import-upload${into}`, { method: 'POST', headers: { 'Accept-Language': getLocale() }, body: form })
+          })
+          if (response.ok) {
+            rep = mergeReports(rep, await response.json() as ScanReport)
+          } else {
+            const failed: ScanReport = { found_files: batch.length, registered: 0, duplicates: 0, unsupported: 0, errors: [], failed: batch.map((f) => f.name) }
+            rep = mergeReports(rep, failed)
+            // A refusal (expired session, no access, too large) will refuse every batch.
+            if (response.status < 500 && response.status !== 408 && response.status !== 429) {
+              stop = new Error(t('project.importFailed', { status: response.status, detail: await response.text() }))
+            }
+          }
+        } catch {
+          rep = mergeReports(rep, { found_files: batch.length, registered: 0, duplicates: 0, unsupported: 0, errors: [], failed: batch.map((f) => f.name) })
+        }
+        sent += batch.length
+        setUploadProgress({ sent, total: toSend.length })
+        setReport(rep)
+      }
+      if (stop != null) setError(stop)
+      setReport(rep)
+      sessionStorage.setItem(reportKey(reportUserId, projectId), JSON.stringify(rep))
       setPages((await apiGet<{ items: PageItem[] }>(`/projects/${projectId}/pages`)).items)
       void refreshCollections()
     } catch (e) { setError(e) } finally {
       setUploading(false)
-      if (folderInputRef.current) folderInputRef.current.value = ''
-      if (filesInputRef.current) filesInputRef.current.value = ''
+      setUploadProgress(null)
+      resetInputs()
+    }
+  }
+
+  // Files dropped on the home to create this project: it is new, so there is nothing to compare.
+  useEffect(() => {
+    const files = takeUpload(projectId)
+    if (files) void uploadFolder(files, { checked: true })
+  }, [projectId])
+
+  /** Compares a folder with the project without sending anything. */
+  const checkFolder = async (input: FileList | null) => {
+    if (!input || input.length === 0) return
+    const files = sortFilesByName(Array.from(input).filter((file) => !isZip(file)))
+    setError(null)
+    setUploading(true)
+    try {
+      const { missing } = await checkFiles(files)
+      setFolderCheck({ folder: folderName(files), total: files.length, missing })
+    } catch (e) { setError(e) } finally {
+      setUploading(false)
+      resetInputs()
     }
   }
 
@@ -184,11 +321,13 @@ export default function ProjectDetailPage() {
     try {
       await apiPatch<PageItem>(`/pages/${pageId}`, { [field]: value || null })
     } catch (e) {
+      // The list goes back to what the server has.
+      void refreshPages().catch(() => undefined)
       setError(e)
     }
   }
 
-  /** Applica un campo a tutte le pagine selezionate: un edit invece di N. */
+  /** Apply a field to all the selected pages: one edit instead of N. */
   const bulkField = async (field: string, value: string) => {
     const ids = [...selected]
     if (ids.length === 0 || !value) return
@@ -198,6 +337,7 @@ export default function ProjectDetailPage() {
         ids.map((pid) => apiPatch<PageItem>(`/pages/${pid}`, { [field]: value })),
       )
     } catch (e) {
+      void refreshPages().catch(() => undefined)
       setError(e)
     }
   }
@@ -221,14 +361,57 @@ export default function ProjectDetailPage() {
     }
   }
 
+  const removePages = async (pageIds: number[]) => {
+    if (pageIds.length === 0) return
+    const ok = await confirm({
+      title: tn('project.deletePages', pageIds.length),
+      message: tn('project.deletePagesConfirm', pageIds.length),
+      acceptLabel: t('common.delete'),
+    })
+    if (!ok) return
+    setError(null)
+    try {
+      await apiPost(`/projects/${projectId}/pages/delete`, { page_ids: pageIds })
+      const removed = new Set(pageIds)
+      setPages((cur) => cur.filter((p) => !removed.has(p.id)))
+      setSelected((cur) => {
+        const next = new Set(cur)
+        for (const pid of removed) next.delete(pid)
+        return next
+      })
+      void refreshCollections()
+      apiGet<Project>(`/projects/${projectId}`).then(setProject).catch(() => undefined)
+    } catch (e) {
+      setError(e)
+    }
+  }
+
   const refreshPages = async () => {
     const r = await apiGet<{ items: PageItem[] }>(`/projects/${projectId}/pages`)
     setPages(r.items)
   }
 
-  // Approvazione in blocco: `pageIds` null = tutte le pagine del progetto.
-  // Senza `approveDrafts` restano fuori le pagine con bozze non verificate; con
-  // il flag le bozze vengono confermate (diventano verità) e approvate.
+  // Pages are committed in blocks during an import: refresh the list while one runs,
+  // so they appear as they are created.
+  const importing = uploading || zipJob?.job.phase === 'registering' || iiifJob != null
+  // Only the pages created since the last poll travel, not the whole list again.
+  const pollNewPages = async () => {
+    const r = await apiGet<{ items: PageItem[] }>(`/projects/${projectId}/pages?after_id=${lastPageId(pagesRef.current)}`)
+    setPages((cur) => mergeNewPages(cur, r.items))
+  }
+  const pagesRef = useRef(pages)
+  pagesRef.current = pages
+  const pollNewPagesRef = useRef(pollNewPages)
+  pollNewPagesRef.current = pollNewPages
+  useEffect(() => {
+    if (!importing) return
+    const timer = window.setInterval(() => { void pollNewPagesRef.current().catch(() => undefined) }, 3000)
+    return () => window.clearInterval(timer)
+  }, [importing])
+
+  // Bulk approval: `pageIds` null = all the project's pages. Without `approveDrafts` the pages
+  // with unverified drafts are left out; with the flag the drafts are confirmed (they become
+  // truth) and approved.
   const bulkApprove = async (pageIds: number[] | null) => {
     setApproveBusy(true)
     setError(null)
@@ -275,7 +458,7 @@ export default function ProjectDetailPage() {
     setDeleting(true)
     try {
       await apiDelete(`/projects/${projectId}?confirm=true`)
-      sessionStorage.removeItem(reportKey(projectId))
+      sessionStorage.removeItem(reportKey(reportUserId, projectId))
       navigate('/progetti')
     } catch (e) {
       setError(e)
@@ -285,7 +468,8 @@ export default function ProjectDetailPage() {
   }
 
   // The pages of the collection being looked at (all of them without a filter).
-  const scopedPages = useMemo(() => pages.filter((page) => matchesCollection(page, collectionFilter)), [pages, collectionFilter])
+  // In file-name order, so a gap in an uploaded folder shows where it is.
+  const scopedPages = useMemo(() => sortPagesByName(pages.filter((page) => matchesCollection(page, collectionFilter))), [pages, collectionFilter])
   const filteredPages = useMemo(() => {
     const query = pageQuery.trim().toLocaleLowerCase()
     return query ? scopedPages.filter((page) => pageLabel(page).toLocaleLowerCase().includes(query)) : scopedPages
@@ -390,9 +574,9 @@ export default function ProjectDetailPage() {
     <div
       className="p-3 data-[dragging]:outline-2 data-[dragging]:outline-dashed data-[dragging]:outline-[color:var(--color-sig)]"
       data-dragging={(dropAnywhere && dragging) || undefined}
-      onDragOver={dropAnywhere ? (e) => { if (e.dataTransfer.types.includes('Files')) { e.preventDefault(); setDragging(true) } } : undefined}
-      onDragLeave={dropAnywhere ? (e) => { if (e.currentTarget === e.target) setDragging(false) } : undefined}
-      onDrop={dropAnywhere ? (e) => { e.preventDefault(); setDragging(false); void uploadFolder(e.dataTransfer.files) } : undefined}
+      onDragOver={dropAnywhere ? (e) => { if (carriesFiles(e.dataTransfer)) { e.preventDefault(); setDragging(true) } } : undefined}
+      onDragLeave={dropAnywhere ? (e) => { if (!e.currentTarget.contains(e.relatedTarget as Node | null)) setDragging(false) } : undefined}
+      onDrop={dropAnywhere ? (e) => { e.preventDefault(); setDragging(false); if (carriesFiles(e.dataTransfer)) void uploadFolder(e.dataTransfer.files) } : undefined}
     >
       {zipQueue.length > 0 && (
         <ZipImportDialog
@@ -401,6 +585,19 @@ export default function ProjectDetailPage() {
           file={zipQueue[0]}
           collectionId={typeof collectionFilter === 'number' ? collectionFilter : null}
           onClose={() => setZipQueue((cur) => cur.slice(1))}
+          onProgress={(job) => setZipJob(job ? { name: zipQueue[0].name, job } : null)}
+          onImported={() => {
+            void refreshPages()
+            void refreshCollections()
+            apiGet<Project>(`/projects/${projectId}`).then(setProject).catch(() => undefined)
+          }}
+        />
+      )}
+      {iiifOpen && (
+        <IiifImportDialog
+          projectId={projectId}
+          onClose={() => setIiifOpen(false)}
+          onProgress={setIiifJob}
           onImported={() => {
             void refreshPages()
             void refreshCollections()
@@ -414,6 +611,14 @@ export default function ProjectDetailPage() {
         type="file"
         multiple
         onChange={(e) => void uploadFolder(e.target.files)}
+        className="hidden"
+        {...({ webkitdirectory: '', directory: '' } as InputHTMLAttributes<HTMLInputElement>)}
+      />
+      <input
+        ref={checkInputRef}
+        type="file"
+        multiple
+        onChange={(e) => void checkFolder(e.target.files)}
         className="hidden"
         {...({ webkitdirectory: '', directory: '' } as InputHTMLAttributes<HTMLInputElement>)}
       />
@@ -432,6 +637,8 @@ export default function ProjectDetailPage() {
             <Menu label={uploading ? t('project.uploading') : busy ? t('project.scanBusy') : t('project.addPages')}>
               <button type="button" className="menu-item" disabled={uploading} onClick={() => filesInputRef.current?.click()}>{t('workflow.importFiles')}</button>
               <button type="button" className="menu-item" disabled={uploading} onClick={() => folderInputRef.current?.click()}>{t('project.chooseFolder')}</button>
+              <button type="button" className="menu-item" disabled={uploading} onClick={() => checkInputRef.current?.click()}>{t('project.checkFolder')}</button>
+              <button type="button" className="menu-item" disabled={iiifJob != null} onClick={() => setIiifOpen(true)}>{t('iiif.menu')}</button>
               {project?.archive_dir && <button type="button" className="menu-item" disabled={busy} onClick={() => void scan()}><IconScan size={13} />{t('project.scan')}</button>}
             </Menu>
           )}
@@ -440,18 +647,24 @@ export default function ProjectDetailPage() {
               <IconUsers size={13} />
               {t(canManage ? 'share.button' : 'team.peopleAccess')}
             </button>
-            <Link to={projectPath(projectId, 'avanzate')} className="menu-item no-underline">{t('project.advanced')}</Link>
+            <Link to={projectPath(projectId, 'avanzate')} className="menu-item no-underline">
+              <IconEnv size={13} />
+              {t('project.advanced')}
+            </Link>
             {canManage && (
-              <button
-                onClick={() => {
-                  setTypedName('')
-                  setConfirmingDelete(true)
-                }}
-                className="menu-item text-[color:var(--color-sig-text)]"
-              >
-                <IconTrash size={13} />
-                {t('project.delete')}
-              </button>
+              <>
+                <hr className="menu-sep" />
+                <button
+                  onClick={() => {
+                    setTypedName('')
+                    setConfirmingDelete(true)
+                  }}
+                  className="menu-item text-[color:var(--color-sig-text)]"
+                >
+                  <IconTrash size={13} />
+                  {t('project.delete')}
+                </button>
+              </>
             )}
           </Menu>
         </div>
@@ -468,19 +681,29 @@ export default function ProjectDetailPage() {
         if (action.kind === 'import') return (
           <div
             onDragOver={(e) => { e.preventDefault(); setDragging(true) }}
-            onDragLeave={() => setDragging(false)}
+            onDragLeave={(e) => { if (!e.currentTarget.contains(e.relatedTarget as Node | null)) setDragging(false) }}
             onDrop={(e) => { e.preventDefault(); setDragging(false); void uploadFolder(e.dataTransfer.files) }}
             data-dragging={dragging || undefined}
             className="mb-4 flex flex-col items-center gap-2 border-2 border-dashed border-[color:var(--color-rule-strong)] px-6 py-12 text-center data-[dragging]:border-[color:var(--color-sig)] data-[dragging]:bg-[color:var(--color-fill)]"
           >
             <p className="text-[16px] font-semibold">{t('project.dropTitle')}</p>
             <p className="max-w-[60ch] text-[12px] text-[color:var(--color-ink-2)]">{t('project.dropHint')}</p>
+            {project?.archive_dir && (
+              <p className="mono max-w-[70ch] break-all text-[12px] text-[color:var(--color-ink-2)]">
+                {t('project.sourceDirLabel', { path: project.archive_dir })}
+              </p>
+            )}
             <div className="mt-2 flex flex-wrap justify-center gap-2">
-              <button type="button" className="btn btn-primary" disabled={uploading} onClick={() => filesInputRef.current?.click()}>
+              {project?.archive_dir && (
+                <button type="button" className="btn btn-primary" disabled={busy} onClick={() => void scan()}>
+                  {busy ? t('project.scanBusy') : t('project.scan')}
+                </button>
+              )}
+              <button type="button" className={project?.archive_dir ? 'btn' : 'btn btn-primary'} disabled={uploading} onClick={() => filesInputRef.current?.click()}>
                 {uploading ? t('project.uploading') : t('project.chooseFiles')}
               </button>
               <button type="button" className="btn" disabled={uploading} onClick={() => folderInputRef.current?.click()}>{t('project.chooseFolder')}</button>
-              {project?.archive_dir && <button type="button" className="btn" disabled={busy} onClick={() => void scan()}>{busy ? t('project.scanBusy') : t('project.scan')}</button>}
+              <button type="button" className="btn" disabled={iiifJob != null} onClick={() => setIiifOpen(true)}>{t('iiif.menu')}</button>
             </div>
           </div>
         )
@@ -500,9 +723,10 @@ export default function ProjectDetailPage() {
           <Link to={projectPath(projectId, 'studio', { page: action.firstPageId })} className="btn btn-primary no-underline">{tn('project.reviewN', action.count)}</Link>,
           t('project.reviewHint'),
         )
+        const allApproved = pages.length > 0 && pages.every((p) => p.status === 'approved' || p.status === 'exported')
         return bar(
           <Link to={projectPath(projectId, 'riconoscimenti')} className="btn btn-primary no-underline">{t('project.exportResults')}</Link>,
-          t('project.exportHint'),
+          t(allApproved ? 'project.exportHint' : 'project.inProgressHint'),
         )
       })()}
 
@@ -526,7 +750,56 @@ export default function ProjectDetailPage() {
         </div>
       )}
 
-      {report && !busy && (
+      {uploadProgress && (
+        <div role="status" className="mb-3 text-[13px]">
+          <p>{t('project.uploadProgress', { sent: uploadProgress.sent, total: uploadProgress.total })}</p>
+          <ProgressBar value={uploadProgress.total ? uploadProgress.sent / uploadProgress.total : 0} label={t('project.uploading')} />
+        </div>
+      )}
+
+      {folderCheck && (
+        <div className="mb-3">
+          <Module
+            tab={t('project.checkFolder')}
+            quiet
+            aux={<button type="button" className="btn btn-sm" onClick={() => setFolderCheck(null)}>{t('common.close')}</button>}
+          >
+            {folderCheck.missing.length === 0 ? (
+              <p className="text-[13px]">{t('project.checkAllPresent', { total: folderCheck.total, folder: folderCheck.folder })}</p>
+            ) : (
+              <>
+                <p className="text-[13px]">{tn('project.checkMissing', folderCheck.missing.length, { total: folderCheck.total, folder: folderCheck.folder })}</p>
+                <ul className="mono mt-2 max-h-48 overflow-auto text-[11px]">
+                  {folderCheck.missing.map((f, i) => <li key={i} className="break-all">{f.webkitRelativePath || f.name}</li>)}
+                </ul>
+                {canEdit && (
+                  <button type="button" className="btn btn-primary mt-2" disabled={uploading} onClick={() => void uploadFolder(folderCheck.missing, { checked: true })}>
+                    {tn('project.uploadMissing', folderCheck.missing.length)}
+                  </button>
+                )}
+              </>
+            )}
+          </Module>
+        </div>
+      )}
+
+      {iiifJob && !iiifOpen && (
+        <div role="status" className="mb-3 text-[13px]">
+          <p>{iiifJob.label} · {t('iiif.downloading', { current: iiifJob.current, total: iiifJob.total })}</p>
+          <ProgressBar value={iiifJob.total ? iiifJob.current / iiifJob.total : 0} label={t('iiif.progress')} />
+        </div>
+      )}
+
+      {zipJob && zipJob.job.total > 0 && zipQueue.length === 0 && (
+        <div role="status" className="mb-3 text-[13px]">
+          <p>{zipJob.job.phase === 'registering'
+            ? t('zip.banner', { name: zipJob.name, current: zipJob.job.current, total: zipJob.job.total })
+            : t('zip.extracting', { current: zipJob.job.current, total: zipJob.job.total })}</p>
+          <ProgressBar value={zipJob.job.current / zipJob.job.total} label={t('zip.importingLabel')} />
+        </div>
+      )}
+
+      {project && error == null && report && !busy && (
         <div className="mb-3 grid gap-3 sm:grid-cols-2">
           <Module
             tab={t('project.report')}
@@ -536,11 +809,11 @@ export default function ProjectDetailPage() {
                 type="button"
                 className="btn btn-sm"
                 onClick={() => {
-                  sessionStorage.removeItem(reportKey(projectId))
+                  sessionStorage.removeItem(reportKey(reportUserId, projectId))
                   setReport(null)
                 }}
               >
-                {t('project.archive')}
+                {t('common.close')}
               </button>
             }
           >
@@ -567,18 +840,39 @@ export default function ProjectDetailPage() {
               </div>
             </dl>
           </Module>
+          {(report.failed?.length ?? 0) > 0 && (
+            <WarnNotice title={tn('project.failedCount', report.failed?.length ?? 0)}>
+              <ul className="mono max-h-32 list-inside list-disc space-y-0.5 overflow-auto text-[11px]">
+                {report.failed?.map((name, i) => <li key={i} className="break-all">{name}</li>)}
+              </ul>
+              <p className="mt-1.5 text-[12px]">
+                <b className="font-semibold">{t('errors.whatToDo')}</b>
+                {t('project.failedBody')}
+              </p>
+            </WarnNotice>
+          )}
+          {(report.already_present?.length ?? 0) > 0 && (
+            <Module tab={tn('project.alreadyPresentCount', report.already_present?.length ?? 0)} quiet>
+              <details className="text-[12px]">
+                <summary className="cursor-pointer text-[color:var(--color-ink-2)]">{t('project.alreadyPresentBody')}</summary>
+                <ul className="mono mt-1 max-h-32 overflow-auto text-[11px]">
+                  {report.already_present?.map((name, i) => <li key={i} className="break-all">{name}</li>)}
+                </ul>
+              </details>
+            </Module>
+          )}
           {errorCount > 0 ? (
             <WarnNotice title={tn('project.skipCount', errorCount)}>
               <ul className="mono max-h-32 list-inside list-disc space-y-0.5 overflow-auto text-[11px]">
                 {report.errors.map((e, i) => (
                   <li key={i} className="break-all">
-                    {e}
+                    {cleanErrorPath(e)}
                   </li>
                 ))}
               </ul>
               <p className="mt-1.5 text-[12px]">
                 <b className="font-semibold">{t('errors.whatToDo')}</b>
-                {t('project.skippedBody')}
+                {t(project?.archive_dir ? 'project.skippedBody' : 'project.skippedUploadBody')}
               </p>
             </WarnNotice>
           ) : (
@@ -655,15 +949,21 @@ export default function ProjectDetailPage() {
               <button key={c.id} type="button" className="menu-item" onClick={() => void movePages([...selected], c.id)}>{c.name}</button>
             ))}
             <button type="button" className="menu-item italic" onClick={() => void movePages([...selected], null)}>{t('collections.none')}</button>
-            <button type="button" className="menu-item text-[color:var(--color-sig-text)]" onClick={() => setNameDialog({ collection: null })}>+ {t('collections.createWithSelection')}</button>
+            <button type="button" className="menu-item text-[color:var(--color-sig-text)]" onClick={() => setNameDialog({ collection: null })}>+ {tn('collections.createWithSelection', selected.size)}</button>
           </Menu>
           {coverCandidate && coverCollection && coverCollection.cover_page_id !== coverCandidate.id && (
             <button type="button" className="btn btn-sm" onClick={() => void setCover(coverCollection.id, coverCandidate.id)}>
               {t('collections.useAsCover', { name: coverCollection.name })}
             </button>
           )}
-          {hasCollections && view === 'thumbs' && <span className="text-[12px] text-[color:var(--color-ink-2)]">{t('collections.dragHint')}</span>}
-          <button type="button" className="btn btn-sm ml-auto" onClick={() => setSelected(new Set())}>{t('project.deselect')}</button>
+          {hasCollections && view === 'thumbs' && <span className="text-[12px] text-[color:var(--color-ink-2)]">{tn('collections.dragHint', selected.size)}</span>}
+          <div className="ml-auto flex flex-wrap items-center gap-2">
+            <button type="button" className="btn btn-sm text-[color:var(--color-sig-text)]" onClick={() => void removePages([...selected])}>
+              <IconTrash size={12} />
+              {tn('project.deletePages', selected.size)}
+            </button>
+            <button type="button" className="btn btn-sm" onClick={() => setSelected(new Set())}>{t('project.deselect')}</button>
+          </div>
         </div>
       )}
       {moveNotice && selected.size === 0 && <p role="status" className="mb-3 text-[12px] text-[color:var(--color-ok)]">{moveNotice}</p>}
@@ -724,7 +1024,7 @@ export default function ProjectDetailPage() {
                   className="fld"
                 >
                   <option value="">{t('project.noChange')}</option>
-                  {PAGE_STATUSES.map((s) => (
+                  {MANUAL_PAGE_STATUSES.map((s) => (
                     <option key={s} value={s}>
                       {statusLabel(s)}
                     </option>
@@ -784,16 +1084,18 @@ export default function ProjectDetailPage() {
                   </th>
                   <th className={`${th} w-12`}>{t('project.colPage')}</th>
                   <th className={th}>{t('project.colFile')}</th>
-                  <th className={`${th} w-32`}>{t('project.colDate')}</th>
-                  <th className={`${th} w-28`}>{t('project.colIssue')}</th>
-                  <th className={`${th} w-16`}>{t('project.colNumber')}</th>
+                  <th className={`${th} hidden w-32 xl:table-cell`}>{t('project.colDate')}</th>
+                  <th className={`${th} hidden w-28 xl:table-cell`}>{t('project.colIssue')}</th>
+                  <th className={`${th} hidden w-16 xl:table-cell`}>{t('project.colNumber')}</th>
                   <th className={`${th} w-36`}>{t('project.colType')}</th>
                   <th className={`${th} w-32`}>{t('project.colStatus')}</th>
-                  <th className={`${th} w-24`}>{t('project.colAction')}</th>
+                  <th className={`${th} w-32`}>{t('project.colAction')}</th>
                 </tr>
               </thead>
               <tbody className="ruled">
-                {filteredPages.slice(0, pageLimit).map((p) => (
+                {filteredPages.slice(0, pageLimit).map((p) => {
+                  const label = pageLabel(p)
+                  return (
                   <tr
                     key={p.id}
                     className={
@@ -807,49 +1109,55 @@ export default function ProjectDetailPage() {
                         type="checkbox"
                         checked={selected.has(p.id)}
                         onChange={() => toggleOne(p.id)}
-                        aria-label={t('project.selectPage', { path: pageLabel(p) })}
+                        aria-label={t('project.selectPage', { path: label })}
                       />
                     </td>
                     <td className={td}>
-                      <img data-fade
-                        src={`${API_BASE}/pages/${p.id}/thumbnail`}
-                        alt={t('project.thumbnailAlt', { path: pageLabel(p) })}
-                        loading="lazy"
-                        className="h-10 w-8 border border-[color:var(--color-rule)] bg-white object-cover object-top"
-                      />
+                      <Link to={projectPath(projectId, 'studio', { page: p.id })} tabIndex={-1} aria-hidden="true" className="block w-8">
+                        <img data-fade
+                          src={`${API_BASE}/pages/${p.id}/thumbnail`}
+                          alt={t('project.thumbnailAlt', { path: label })}
+                          loading="lazy"
+                          className="h-10 w-8 border border-[color:var(--color-rule)] bg-white object-cover object-top"
+                        />
+                      </Link>
                     </td>
                     <td className={`${td} min-w-0`}>
-                      <span className="mono block max-w-[24rem] truncate" title={pageLabel(p)}>
-                        {pageLabel(p)}
-                      </span>
+                      <Link
+                        to={projectPath(projectId, 'studio', { page: p.id })}
+                        className="mono block max-w-[24rem] truncate underline-offset-2 hover:underline"
+                        title={label}
+                      >
+                        {label}
+                      </Link>
                       <span className="mono text-[11px] text-[color:var(--color-ink-3)]">
                         {p.width}×{p.height}
                       </span>
                     </td>
-                    <td className={td}>
+                    <td className={`${td} hidden xl:table-cell`}>
                       <input
                         type="date"
                         value={p.issue_date ?? ''}
                         onChange={(e) => void updateField(p.id, 'issue_date', e.target.value)}
-                        aria-label={t('project.dateOf', { path: p.rel_path })}
+                        aria-label={t('project.dateOf', { path: label })}
                         className="fld !py-0.5 !text-[12px]"
                       />
                     </td>
-                    <td className={td}>
+                    <td className={`${td} hidden xl:table-cell`}>
                       <input
                         value={p.issue_no ?? ''}
                         onChange={(e) => void updateField(p.id, 'issue_no', e.target.value)}
                         placeholder={t('project.issueNoPlaceholder')}
-                        aria-label={t('project.issueOf', { path: p.rel_path })}
+                        aria-label={t('project.issueOf', { path: label })}
                         className="fld !py-0.5 !text-[12px]"
                       />
                     </td>
-                    <td className={td}>
+                    <td className={`${td} hidden xl:table-cell`}>
                       <input
                         value={p.page_no ?? ''}
                         onChange={(e) => void updateField(p.id, 'page_no', e.target.value)}
                         placeholder="1"
-                        aria-label={t('project.pageNumOf', { path: p.rel_path })}
+                        aria-label={t('project.pageNumOf', { path: label })}
                         className="fld !py-0.5 !text-[12px]"
                       />
                     </td>
@@ -857,7 +1165,7 @@ export default function ProjectDetailPage() {
                       <select
                         value={p.page_type ?? ''}
                         onChange={(e) => void updateField(p.id, 'page_type', e.target.value)}
-                        aria-label={t('project.typeOf', { path: p.rel_path })}
+                        aria-label={t('project.typeOf', { path: label })}
                         className="fld !py-0.5 !text-[12px]"
                       >
                         <option value="">—</option>
@@ -872,10 +1180,11 @@ export default function ProjectDetailPage() {
                       <select
                         value={p.status}
                         onChange={(e) => void updateField(p.id, 'status', e.target.value)}
-                        aria-label={t('project.statusOf', { path: p.rel_path })}
+                        aria-label={t('project.statusOf', { path: label })}
                         className="fld !py-0.5 !text-[12px]"
                       >
-                        {PAGE_STATUSES.map((s) => (
+                        {/* The other statuses come from approving and exporting, not from this menu. */}
+                        {[...new Set([p.status, ...MANUAL_PAGE_STATUSES])].map((s) => (
                           <option key={s} value={s}>
                             {statusLabel(s)}
                           </option>
@@ -883,21 +1192,35 @@ export default function ProjectDetailPage() {
                       </select>
                     </td>
                     <td className={td}>
-                      {p.status !== 'approved' && p.status !== 'exported' ? (
-                        <button
-                          onClick={() => void approvePage(p.id)}
-                          className="btn btn-sm"
-                          title={t('project.approveTitle')}
-                        >
-                          <IconCheck size={11} />
-                          {t('project.approve')}
-                        </button>
-                      ) : (
-                        <Badge tone={STATUS_TONE[p.status] ?? 'ok'}>{statusLabel(p.status)}</Badge>
-                      )}
+                      <div className="flex items-center gap-1.5">
+                        {p.status !== 'approved' && p.status !== 'exported' ? (
+                          <button
+                            onClick={() => void approvePage(p.id)}
+                            className="btn btn-sm"
+                            title={t('project.approveTitle')}
+                          >
+                            <IconCheck size={11} />
+                            {t('project.approve')}
+                          </button>
+                        ) : (
+                          <Badge tone={STATUS_TONE[p.status] ?? 'ok'}>{statusLabel(p.status)}</Badge>
+                        )}
+                        {canEdit && (
+                          <button
+                            type="button"
+                            onClick={() => void removePages([p.id])}
+                            className="btn btn-sm text-[color:var(--color-sig-text)]"
+                            aria-label={t('project.deletePageLabel', { path: label })}
+                            title={t('common.delete')}
+                          >
+                            <IconTrash size={11} />
+                          </button>
+                        )}
+                      </div>
                     </td>
                   </tr>
-                ))}
+                  )
+                })}
               </tbody>
             </table>
           </div>
@@ -948,9 +1271,9 @@ export default function ProjectDetailPage() {
         >
           <div className="p-3">
             <p className="text-[13px]">{tn('project.deleteBody', pages.length)}</p>
-            <p className="mt-2 text-[12px] text-[color:var(--color-ink-2)]">
-              {t('project.deleteBody2', { dir: project.archive_dir ?? '—' })}
-            </p>
+            {project.archive_dir && <p className="mt-2 text-[12px] text-[color:var(--color-ink-2)]">
+              {t('project.deleteBody2', { dir: project.archive_dir })}
+            </p>}
             <div className="mt-3">
               <Field
                 label={t('project.typeName')}

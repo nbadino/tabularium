@@ -13,7 +13,15 @@ const FINE_TUNING: Record<string, string> = {
   '/benchmark': 'fine-tuning/confronta',
 }
 
-export const LEGACY_PATHS = ['/archivio', '/riconosci', '/annotazione', '/risultati', ...Object.keys(FINE_TUNING)]
+// The project sections the command palette opens in the current project.
+const SECTIONS: Record<string, string> = {
+  ...FINE_TUNING,
+  '/revisione': 'revisione',
+  '/cerca': 'cerca',
+  '/tabelle': 'tabelle',
+}
+
+export const LEGACY_PATHS = ['/archivio', '/riconosci', '/annotazione', '/risultati', ...Object.keys(SECTIONS)]
 
 export function legacyTarget(pathname: string, search: string, activeId: number | null): string {
   const params = new URLSearchParams(search)
@@ -32,7 +40,7 @@ export function legacyTarget(pathname: string, search: string, activeId: number 
     params.delete('run')
     return `${run ? projectPath(id, `riconoscimenti/${run}`) : projectPath(id, 'riconoscimenti')}${rest()}`
   }
-  const section = FINE_TUNING[pathname]
+  const section = SECTIONS[pathname]
   if (section) return `/progetti/${id}/${section}${rest()}`
   return '/progetti'
 }

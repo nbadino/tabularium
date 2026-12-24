@@ -30,7 +30,7 @@ interface StudioCanvasProps {
 }
 
 const MIN_SIZE = 3
-// Oltre questo spostamento (px sullo schermo) una pressione è un trascinamento.
+// Beyond this movement (px on the screen) a press is a drag.
 const CLICK_SLOP = 4
 
 export default function StudioCanvas({
@@ -51,7 +51,7 @@ export default function StudioCanvas({
 }: StudioCanvasProps) {
   const { t, tn } = useI18n()
   const [image] = useImage(imageUrl)
-  // La scansione affiora quando è arrivata, invece di comparire di colpo.
+  // The scan surfaces when it has arrived, instead of appearing abruptly.
   const imageLayerRef = useRef<Konva.Layer>(null)
   useEffect(() => {
     const layer = imageLayerRef.current
@@ -69,7 +69,7 @@ export default function StudioCanvas({
   const [polyVerts, setPolyVerts] = useState<Pt[]>([])
   const [spacePan, setSpacePan] = useState(false)
 
-  // coordinate scena dal puntatore
+  // scene coordinates from the pointer
   const scenePoint = useCallback((): Pt | null => {
     const p = stageRef.current?.getPointerPosition()
     if (!p) return null
@@ -79,10 +79,9 @@ export default function StudioCanvas({
     }
   }, [imageNatural.h, imageNatural.w, viewport, stageRef])
 
-  // Konva chiude ogni pressione con un `click` sulla forma dove finisce, anche
-  // dopo aver trascinato la pagina: senza questo controllo spostare la vista
-  // con la mano selezionerebbe il blocco d'arrivo, e col poligono vi
-  // aggiungerebbe un vertice.
+  // Konva closes every press with a `click` on the shape where it ends, even after dragging the
+  // page: without this check moving the view with the hand would select the block it lands on,
+  // and with the polygon it would add a vertex to it.
   const pressAt = useRef<{ x: number; y: number } | null>(null)
   const markPress = () => {
     pressAt.current = stageRef.current?.getPointerPosition() ?? null
@@ -111,17 +110,15 @@ export default function StudioCanvas({
       return
     }
     if (tool === 'select') {
-      // Si deseleziona premendo sul vuoto, e solo lì. L'immagine sta in un
-      // layer non ascoltante, quindi premere sulla pagina arriva allo stage.
+      // Deselection happens by pressing on empty space, and only there. The image is in a
+      // non-listening layer, so pressing on the page reaches the stage.
       //
-      // La versione precedente chiedeva `target.getType()` e lo confrontava con
-      // 'Rect'/'Line'. In Konva `getType()` è il tipo di NODO — 'Stage',
-      // 'Layer', 'Group', 'Shape' — non la classe (`getClassName()`), quindi il
-      // confronto era sempre falso e ogni pressione deselezionava. Sui blocchi
-      // non si vedeva, perché il click successivo li riselezionava; ma le
-      // maniglie del transformer non hanno un click che rimedi, e afferrarne
-      // una staccava il transformer prima che il trascinamento cominciasse:
-      // le maniglie sparivano e il ridimensionamento non partiva mai.
+      // The previous version asked for `target.getType()` and compared it with 'Rect'/'Line'. In
+      // Konva `getType()` is the NODE type — 'Stage', 'Layer', 'Group', 'Shape' — not the class
+      // (`getClassName()`), so the comparison was always false and every press deselected. On the
+      // blocks it was not visible, because the click that followed selected them again; but the
+      // transformer's handles have no click to make up for it, and grabbing one detached the
+      // transformer before the drag began: the handles vanished and the resize never started.
       if (e.target === e.target.getStage()) onSelect(null)
     }
   }
@@ -166,7 +163,7 @@ export default function StudioCanvas({
     setTempRect(null)
     setPolyVerts([])
     vp.endPan()
-    // Il cambio strumento conclude il gesto corrente; endPan è stabile.
+    // Changing tool concludes the current gesture; endPan is stable.
   }, [tool]) // eslint-disable-line react-hooks/exhaustive-deps
 
   const onStageClick = () => {
@@ -187,9 +184,9 @@ export default function StudioCanvas({
     })
   }
 
-  // --- tastiera: cancella blocco selezionato / annulla poligono --------------
-  // Solo Delete cancella: Backspace resta libero (vicino alla trascrizione).
-  // La cancellazione è annullabile dal toast/Ctrl+Z prima del prossimo autosave.
+  // --- keyboard: delete selected block / cancel polygon -----------------------
+  // Only Delete deletes: Backspace stays free (close to the transcription). The deletion can be
+  // undone from the toast/Ctrl+Z before the next autosave.
   useEffect(() => {
     const onKey = (e: KeyboardEvent) => {
       if (!interactive) return
@@ -209,8 +206,8 @@ export default function StudioCanvas({
         e.preventDefault()
         setSpacePan(true)
       }
-      // Zoom da tastiera, come nei visualizzatori di sistema: Ctrl+0 rientra,
-      // Ctrl +/- avvicina e allontana. Evita il browser zoom sulla pagina.
+      // Zoom from the keyboard, as in system viewers: Ctrl+0 fits, Ctrl +/- zooms in and out. It
+      // avoids the browser zoom on the page.
       if ((e.ctrlKey || e.metaKey) && (e.key === '0' || e.key === '+' || e.key === '=' || e.key === '-')) {
         e.preventDefault()
         if (e.key === '0') vp.fit()
@@ -266,11 +263,10 @@ export default function StudioCanvas({
     onUpdateBlock(id, bounded)
   }
 
-  // La posizione del nodo al dragstart è l'unico riferimento affidabile: un
-  // re-render durante il drag (autosave, selezione…) ri-applica x/y da props
-  // e la posizione al rilascio conterrebbe anche l'origine, non solo il gesto.
-  // Leggere node.x() come fosse il solo spostamento faceva «crollare» il
-  // blocco in basso della propria posizione, accumulando ad ogni trascinamento.
+  // The node's position at dragstart is the only reliable reference: a re-render during the drag
+  // (autosave, selection…) re-applies x/y from the props and the position on release would also
+  // contain the origin, not only the gesture. Reading node.x() as if it were the movement alone
+  // made the block "collapse" downwards by its own position, accumulating at every drag.
   const dragStartRef = useRef<{ x: number; y: number } | null>(null)
   const onDragStart = (id: string) => {
     const node = (stageRef.current?.findOne(`#${id}`) ?? null) as Konva.Node | null
@@ -336,7 +332,7 @@ export default function StudioCanvas({
       style={{ touchAction: 'none' }}
     >
       {!image && imageNatural.w > 0 && (
-        // Finché la scansione arriva, al suo posto c'è la sua forma.
+        // Until the scan arrives, its shape is in its place.
         <span
           aria-hidden
           className="load-cell pointer-events-none absolute rounded-sm"
@@ -487,12 +483,14 @@ export default function StudioCanvas({
         )}
       </Stage>
 
-      <p className="pointer-events-none absolute bottom-2 left-2 hidden max-w-[calc(100%-260px)] rounded-md border border-[color:var(--color-rule)] bg-[color:var(--color-sheet)] px-2 py-1 text-[11px] text-[color:var(--color-ink-2)] sm:block">
-        {overlay ? t('consensus.canvasHint') : interactionHint}
-        {tool === 'polygon' && polyVerts.length >= 3 && ` — ${tn('canvas.vertices', polyVerts.length)}`}
-      </p>
+      {containerSize.w >= 540 && (
+        <p className="pointer-events-none absolute bottom-2 left-2 hidden max-w-[calc(100%-300px)] rounded-md border border-[color:var(--color-rule)] bg-[color:var(--color-sheet)] px-2 py-1 text-[11px] text-[color:var(--color-ink-2)] sm:block">
+          {overlay ? t('consensus.canvasHint') : interactionHint}
+          {tool === 'polygon' && polyVerts.length >= 3 && ` — ${tn('canvas.vertices', polyVerts.length)}`}
+        </p>
+      )}
 
-      {/* Il livello di zoom è un'informazione, non un mistero. */}
+      {/* The zoom level is information, not a mystery. */}
       <div className="float-layer absolute bottom-2 right-2 flex items-stretch overflow-hidden">
         <button
           type="button"
@@ -511,6 +509,14 @@ export default function StudioCanvas({
         >
           <IconFit size={11} />
           {t('canvas.fit')} · {Math.round(viewport.k * 100)}%
+        </button>
+        <button
+          type="button"
+          onClick={vp.zoomTo100}
+          className="btn btn-sm mono rounded-none border-y-0 border-l-0"
+          title={t('canvas.zoom100Title')}
+        >
+          100%
         </button>
         <button
           type="button"

@@ -6,23 +6,556 @@ Notable changes to Tabularium. The format follows
 
 ## [Unreleased]
 
+### Removed
+- **Unlimited-OCR v1 is gone, replaced by Unlimited-OCR-2.** The `unlimited-ocr` model
+  (`baidu/Unlimited-OCR`) no longer appears in the model library, and its serving and training
+  paths went with it: the local Docker image, the Apple Silicon (MLX) server, the Modal template
+  and the ms-swift recipe. Unlimited-OCR-2 needs an NVIDIA GPU and has no Apple Silicon or Modal
+  path. Stored references to the old model (active model, settings, saved models, custom models,
+  past runs) stay in the database and keep their history; activating a saved model that points at
+  it says that it is no longer available.
+
+### Fixed
+- Unlimited-OCR-2: blocks without content (images excepted) and the model's placeholders
+  (`[unreadable]`, `[non-text]`…) no longer become empty boxes in the Studio: a page where the
+  model looped used to fill it with hundreds of them. Bare coordinate lines are dropped, and the
+  `picture`/`img` labels are recognised.
+- Reading a whole document with Unlimited-OCR-2: a page the model returned empty is read again on
+  its own instead of being saved as finished without blocks, and the upload of the pages may stall
+  for two minutes instead of 10 seconds.
+
+## [0.10.0] - 2026-12-23
+
+### Before upgrading
+- The database moves to schema 31 (the search index and the API tokens). Tabularium copies it to `backups/` first;
+  going back to 0.9.0 needs that copy.
+
 ### Added
-- **Single-file Markdown export.** A recognition run can be downloaded as one Markdown file
-  (Results › export format *Single document (.md)*): one document per collection, PDF or folder,
-  with the rules of Unlimited-OCR-2's own converter (`process_unlimitedOCR2.py`). Headings follow
-  the model's title levels, a table that runs across pages becomes one table without the header
-  rows it repeats, text continued on the next page is joined, and images become placeholders.
-  The *reviewed* export uses your corrections, table grids included. The continuation facts come
-  from Unlimited-OCR-2; with other models each block keeps its own place.
-- **Unlimited-OCR-2 document mode.** A new "Recognition unit" setting sends each document in a
-  single request, as the model card recommends, so the model reads across pages: a collection
-  (its pages in project order), otherwise one PDF or one folder of scans. There is no page limit:
-  the vendor's server reads a long document in windows of 10 pages and carries the context from
-  one window to the next. Grey and black-and-white scans travel as one-channel PNG: the same
-  pixels in half the bytes or less. Each page's blocks are saved as soon as the page is complete;
-  a page the request did not read (returned empty, or cut by the token budget) is read again on
-  its own with the single-page request; if the request itself fails, the unread pages are marked
-  failed and can be retried. Tables that continue across pages stay as one block per page.
+- **Search in the text of a project** (`Search` tab): every recognised or corrected text, table
+  cells included, whatever the accents and case. Quotation marks search an exact phrase, an option
+  tolerates reading errors (one or two letters; numbers stay exact). Each result shows the passage
+  with its place on the scan (the table row when its lines are known, otherwise the block) and opens
+  the Studio on that block. `GET /api/projects/{id}/search`. The index lives in SQLite (FTS5) and
+  follows every write; the first search after the upgrade indexes the existing text.
+- **Pages to review, the most doubtful first** (`To review` tab): sums that do not add up and places
+  where two models read something different, counted per page. The Studio follows that order. A page
+  no check covers says so instead of showing zero. `GET /api/projects/{id}/review-queue`.
+- **Tables gathered into one** (`Tables` tab): tables with the same columns across the project
+  become a single one, tolerating reading errors in the headers; tables without a header that
+  continue them can be included. Export to Excel or Parquet, with the file, page, table, row,
+  verification and Studio link of every row. `GET /api/projects/{id}/table-series`. New
+  dependencies: `openpyxl` and `pyarrow` (about 60 MB to download).
+- **Import from a library (IIIF)** (*Add pages → From a library*): paste the manifest of a volume,
+  see its pages and its rights, choose the pages. They download in the background, and importing the
+  same manifest again fetches only what is missing. The rights statement and the address of every
+  page are kept. Presentation 2 and 3, Image API 1 to 3; no login-protected images.
+- **Prepare a deposit** (`Tables` tab): a ZIP for Zenodo or another data repository, with the tables
+  in CSV and Parquet, the source pages, a column dictionary (Frictionless Data Package), a README, a
+  `CITATION.cff` and checksums. It names the models, counts what a person verified, and says that no
+  error rate was measured. No scans, user names or server addresses.
+- **API tokens** (*Settings → Account*) and `clients/python/tabularium_client.py`, one file without
+  dependencies, to read projects from Python; R needs only `httr2`. The export of a table also
+  answers `format=csv`.
+
+### Changed
+- **About** sits next to Projects and Models in the header, and the language (IT · EN · FR) changes
+  there with one click instead of from the account menu.
+
+## [0.9.0] - 2026-12-22
+
+### Before upgrading
+- The database moves to schema 29. Tabularium copies it to `backups/` first; going back to 0.8.0
+  needs that copy (see `docs/guide/upgrading.md`).
+- PaddleOCR-VL needs its new weights: download the model again.
+- A Modal endpoint now needs a Bearer key. Behind a proxy that rewrites `Host`, set
+  `TABULARIUM_PUBLIC_URL`, or live updates stop.
+- Drafts corrected before this release are not marked as corrected: tick *Verified* on them before
+  using *Replace drafts*.
+
+### Added
+- **An About page** (`/about`, in the account menu and the command palette): the project, a plan of
+  the workflow drawn as the logo, a printed table with its transcription whose sums are recomputed
+  as you edit it, the structure of the app and the models per hardware. In English, Italian and
+  French. `GET /api/models/support` returns the model rows, from the same derivation as the tables
+  in the README and the docs (`services/model_support.py`).
+- **OCRia-nano-1.5 (LlamaIndex, `llamaindex/OCRia-nano`)** joins the catalogue (experimental): an
+  80 MB OCR pipeline (detection, recognition, layout, tables) that runs on the CPU alone. The
+  Indra gateway serves it through LiteParse with a reader of its own
+  (`scripts/cloud/ocria_nano_reader.py`), in `<root>/ocria-runtime`, which installs itself on first
+  start. Local only, inference only. The models' licence is free for research and restricts
+  commercial use; the Models page shows it.
+- **PaddleOCR-VL: crop deformation correction** (`use_layout_deform`), new in the 1.8 pipeline and
+  off by default, can be set in the model's workflow settings.
+- **A home that says what to do next.** Projects opens on the page you last had in the Studio (or
+  the project worked on most recently) with its scan, then lists every project with a cover, its
+  progress (approved, to check, not read), the recognition in progress and the last activity. `/`
+  leads there instead of jumping into the last project. `GET /api/projects` returns
+  `approved_pages`, `to_check_pages`, `cover_page_id` and `last_activity_at`.
+- **Drop pages to start.** Files or a folder dropped on the home create a project: confirm its
+  name and they are uploaded to it.
+- **A logo and a tab icon**: a table whose merged cells read as a T.
+- **`tabularium recognition import-second-reading`** stores the table cells a second recognizer
+  read differently (`doubts` in each page's result file) as a finished comparison between two
+  models: the first reading against the same reading with the doubted cells as the second one read
+  them. The Studio shows them as cells to check, with the other reading on right click. No page is
+  written; verified pages, straightened pages, pages without doubts and pages another comparison
+  already covers are left alone, and `--dry-run` shows the plan.
+- **`tabularium recognition import`** stores results a model produced on another machine (one
+  `<page id>.json` per page, as the Indra gateway returns them) through the prefill itself, as
+  recognition runs with provider `import`: drafts are replaced, verified work stays, only pages in
+  the chosen statuses are touched, a straightened page is skipped and `--dry-run` shows the plan.
+- **The Lloyd's reader can return the whole page.** A whole-page package for `indra-lloyds` gives
+  the gateway its own blocks (title, issue date, page number, letter range, section titles,
+  adverts, text, table), which arrive in the project with those labels; it reads the text outside
+  the table with the stock Indra models, passed with `--stock-model-dir`. Table-only packages
+  keep working. The Indra runtime also installs rapidfuzz.
+- **Indra · Lloyd's registers (`indra-lloyds`)** joins the catalogue (experimental): a recognizer
+  fine-tuned on whole table lines of the *Lloyd's Shipping Index*, read by a pipeline of its own
+  (page flattening, line finding, one reading per line, table assembled from column marks). It
+  returns one table per page as OTSL and runs in the Indra gateway (`--line-reader`) on this
+  machine only. Its package folder (`rec.onnx`, `meta.json`, `lloyds_lines.py`) is not on Hugging
+  Face: `tabularium models import <folder> --adapter indra-lloyds` installs it, and the Models
+  page says so instead of offering a download. A serve recipe can now be `local_only`, which
+  keeps the model out of the rented-GPU lists.
+- **Indra OCR (Datalab, `datalab-to/indra-ocr`)** joins the catalogue (experimental): a 7.3M-parameter
+  OCR pipeline on ONNX Runtime (line detection, recognition in 80+ languages, layout and reading
+  order) that needs no GPU. Tabularium runs the vendor's `indra_ocr` package behind a small gateway
+  (`scripts/cloud/indra_native_gateway.py`, `/v1/models` + `/parse`) that returns the page's layout
+  blocks, with tables as HTML. The same gateway serves the local machine on the new
+  `onnxruntime` local runtime (CPU on Linux and Apple Silicon, CUDA via onnxruntime-gpu when an
+  NVIDIA GPU is present; its venv installs itself under `<root>/indra-runtime` on first start), a
+  rented Vast.ai GPU (recipe `indra-native`: no vLLM, onnxruntime-gpu 1.23.2 on CUDA 12, weights
+  pinned to the `v1.1.0` tag) and a server started by hand (manual endpoint). Settings: device,
+  threads per page, pages in parallel, math as LaTeX. Inference only: the vendor publishes no
+  training code, and there is no Modal template.
+- **Sending a folder again only adds what is missing.** Every page now stores the SHA-256 and
+  size of its source file (migration 27). An upload, a zip import or an archive scan skips a file
+  whose content is already a page of the project, deletes the redundant uploaded copy and lists
+  it in the report ("N files already in the project, skipped"). Existing pages are hashed by a
+  background backfill at start-up; until it reaches a page, a same-name, same-size page is
+  hashed on the spot, so the check is exact from the first upload.
+- **Check folder** (project page, *Add pages*): compares a folder with the project by name and
+  size without sending anything, lists the files still missing and uploads just those
+  (`POST /api/projects/{id}/import-upload/check`). A folder import does the same check first.
+
+### Changed
+- **Dependencies**: Univer 1.5, Recharts 3 and `huggingface-hub` 2.4, with the minor updates of
+  the Python and npm groups. NumPy keeps its `>=2` floor: 2.5 has no build for Python 3.11.
+- **PaddleOCR-VL moves from 1.6 to 1.8**: new weights, PP-DocLayoutV4 and the `v1.8` pipeline, on
+  this machine (the MLX weights are now the 8-bit ones), on rented GPUs and on Modal. The weights
+  must be downloaded again: a folder holding 1.6 is reported as not installed, and nothing is
+  deleted until the new download replaces it. The Paddle runtime updates itself to PaddleOCR 3.8 on
+  the next start. A training run now records the base model it used, and a LoRA trained on 1.6 is
+  still merged into 1.6.
+- **One header row instead of two**: the name, Projects and Models, search and the menu share it.
+- **Pillow 13** (`pillow>=13,<14`) replaces Pillow 12, which has known security advisories. Run
+  `scripts/setup_backend.sh` again to update an existing environment.
+- **The documentation is in English and matches the code again**: `DESIGN.md` and `PRODUCT.md`
+  describe the current interface, and the design notes, backlog and benchmark log are translated.
+- **Code comments, script messages and test names are in English**, like the documentation. The
+  phases of a rented GPU's setup are read from the new English log; a log written by an earlier
+  setup is still recognised.
+- **Server messages without a translation are in English** instead of Italian: errors from rented
+  GPUs, training, model servers and settings. Messages translated into Italian, English and
+  French still follow the interface language.
+- **The model tables in the README and `docs/models.md` are generated from the code**
+  (`python scripts/surfaces.py --update-docs`); `--check` fails when they, or the surface matrix,
+  are out of date.
+- **Large folder uploads survive a failed batch.** A batch that hits a network error, a
+  Cloudflare 52x, a timeout or a busy database is sent again (four retries over about a minute);
+  one that still fails is named in the report and the rest of the folder goes on. Retrying is
+  safe because the server skips what it already has. The page shows how many files were sent.
+- **Pages are listed in file-name order** (natural: `_9` before `_10`) on the project page,
+  ignoring the old `000000_` upload counter, and folders are uploaded in that order. New uploads
+  keep their own file name on disk instead of the counter prefix.
+- **The Studio's code is split by responsibility**, with no change in what it does: saving,
+  navigation, recognition, tables, comparison and approval each have their own file, and the page
+  has tests of its own for the gestures that could lose work.
+- Uploaded files are copied to disk in 1 MB chunks instead of being read whole into memory.
+- **PDF pages work out of the box**: `pypdfium2` is now installed with Tabularium.
+- **A recognition interrupted by a restart goes on by itself** with the pages it had not read. The
+  page in hand is marked failed and can be retried, a paused session stays paused, and a document
+  read as a whole still has to be started again.
+- **A folder sent from the browser keeps its subfolders** in the page names.
+
+### Fixed
+- **Every page of a multi-page TIFF is imported.** Only the first one was, without a word. A TIFF in
+  a folder on the server is never rewritten: the report says that its other pages were left out.
+- **An expired session no longer loses what you were typing**: the login covers the page and gives
+  it back.
+- **A training run that outlives a restart can be followed and stopped**, and one that died with it
+  is recorded as failed, with the reason, instead of running for ever.
+- *Replace drafts* no longer puts a second copy of a block over one you had verified.
+- The Modal, RunPod and manual panels save an endpoint only when it answers; a failed test was
+  ignored.
+- A local model that crashes while starting keeps showing the reason until the next start.
+- The training page shows why a run failed and why its checks could not run, no longer says that a
+  model is ready when its preparation failed, and offers to resume only runs with a checkpoint.
+- A status menu lists only the statuses that can be set by hand, and a refused change goes back.
+- Dropping a file beside the drop area no longer replaces the app with the file, and dragging a
+  thumbnail no longer uploads it.
+- The dataset page says when pages changed after the dataset was built.
+- With a single administrator, the roles of the other users can be changed again. A wrong current
+  password no longer signs you out, and signing in with SSO ends a forced password change.
+- Import errors no longer show server paths and follow the interface language. The advice about a
+  running training appears only for training. Recent activity keeps the name of deleted users.
+- A custom model with an invalid repository, context length or GPU share is refused.
+- The Paddle dataset counts layout pages instead of blocks, and links to the ms-swift guides work.
+- Stopping a local training ends the trainer too, a stopped run is no longer reported as failed,
+  and a second run cannot start while one is running.
+- Undo after deleting a block in the Studio restores it, table grid included.
+- "Replace drafts" keeps drafts you corrected, even if not ticked Verified (schema 29).
+- The "complete data" JSON export includes tables; the raw CSV, Markdown and text do too.
+- Removing a custom model asks before deleting its weights.
+- Text typed just before closing the tab, or still in an open table cell, is no longer lost.
+- Building a dataset from a selection with no samples leaves the existing one untouched.
+- Remote cleanup of a run with no local weights needs an explicit confirmation.
+- **A recognition stops after 10 pages in a row fail with the same error**, instead of spending
+  the whole document on a dead endpoint. The pages left are marked failed with the reason, and
+  *Retry* sends them again. A busy gateway (429, 503) does not count.
+- A checkpoint preparation that ended while its status was being read could be recorded as failed.
+- An evaluation is saved to disk before it is shown as ended, so a restart right after keeps it.
+- `PUT /api/projects/{id}/members/{user_id}` no longer wants the user id in the body too.
+- **Undo in the Studio takes back the last thing done.** Canvas and drafts had a history each, so
+  the button could revert a draft's text instead of the box drawn after it, and Ctrl+Z ignored the
+  drafts. There is now one history for both, and any new edit clears *Redo*.
+- Saving a draft no longer empties the canvas's undo: the live echo of one's own save could arrive
+  before the answer, and was taken for a colleague's change.
+- Undoing a correction on a draft that was then discarded no longer writes to a block that does not
+  exist: that write kept failing and the page could not be left.
+- The deletion notice goes away as soon as something else is done: its *Undo* would have taken back
+  the later edit.
+- **Undoing a deletion in the Studio no longer ends in a false conflict.** Once the autosave had
+  run, the restored block carried an id the server had already removed: the page reported a change
+  by another user, refused every later save, and reloading lost the block. A restored table also
+  gets its grid back, with the verified cells, and *Redo* stays available after an autosave.
+- Pages sent back for review no longer count as approved in fine-tuning, dataset and evaluation.
+- The evaluation page goes by any finished training run, as the server does, not by the latest one.
+- The Studio names a fine-tuned model by its run instead of its path on the server, the page list
+  shows long file names whole, and the deletion notice says *Undo* instead of *Cancel*.
+- The Models page no longer announces a download for a checkpoint already on this machine, nor vLLM
+  for models that run on ONNX Runtime.
+- The project selector no longer shows the first project when the open one does not exist, and the
+  recognition page fits a phone screen in Italian and French.
+- **Configuring one cloud provider no longer touches another.** With a Vast.ai tunnel open, opening
+  the Modal, RunPod or manual step could make the Vast.ai server the active configuration again.
+  Only the chosen provider is now queried.
+- **A manual endpoint that cannot be saved says why.** The error was recorded but never shown.
+- **Importing a second reading** no longer refuses a page whose second recognizer read text
+  where the first reading has a merged cell, or one column more: the second reading gets that
+  cell (the merge is split, the table widened) and the page gets its comparison.
+- **Importing results no longer re-guesses tables from the pixels.** `tabularium recognition import`
+  ran the geometric "does this look like a table?" check on every imported Text block: about a
+  second per block, which made 15,510 pages take hours, and it could have relabelled what the
+  model had already labelled. The check now honours `table_promote` everywhere and an import turns
+  it off. Running an interrupted import again resumes it: pages it already wrote are skipped
+  (`--again` writes them once more).
+- **The model list opens on the whole catalogue.** With one model installed on the server the
+  picker opened on "Run on this computer (1)", so the remote and fine-tuned models looked
+  deleted. The filter is now applied only when chosen.
+- **Projects larger than 10,000 pages are listed in full.** The page list had a hidden cap of
+  10,000: on a 14,759-page project the Studio showed "1 of 10000" and the other pages could not
+  be reached. The list now has no cap unless the caller asks for one.
+- **Opening a page in the Studio no longer stalls the server.** Each block crop decoded the whole
+  page image again (a 12 MB TIFF, ~0.25 s), and a page has hundreds of blocks; the decoded page is
+  now kept for the last few pages and shared by its crops. 40 crops at once: 3.9 s → 0.9 s, and
+  other requests meanwhile 1.3 s → 0.2 s.
+- **Faster page list.** Items no longer carry `abs_path`, the query reads only the listed columns,
+  the JSON is written without per-item validation, and an `ETag` turns an unchanged list into a
+  304. During an import the project page fetches only the new pages (`after_id`) instead of the
+  whole list every 3 seconds.
+- **Sum checks survive a restart.** The per-table results of `sum-failures` are saved under
+  `<root>/cache/`, so the first Studio opening after a restart or deploy no longer recomputes every
+  table (~6–9 s of CPU during which other requests waited); concurrent requests compute once.
+- The Studio requests a page's blocks together with its preview image instead of after it.
+- **A register cut into side-by-side halves is read as one table.** On curved pages of bound
+  volumes PP-DocLayoutV3 split one borderless register into a left half (often in stacked pieces
+  too narrow for the stacked-table repair) and a right half, so Xiaomi-OCR-0 read fragments that
+  no longer lined up. Adjacent `table` boxes at least a fifth of the page tall are now joined, and
+  pieces lying inside the union are absorbed; a narrow strip of the facing page at the edge stays
+  out.
+
+### Security
+- Deactivating an account or resetting its password revokes a pending invitation link, and an
+  administrator can no longer invite themselves.
+- Restoring a backup signs everyone out and voids invitation links.
+- A Modal endpoint can no longer be deployed without a Bearer key.
+- The benchmark validates endpoint URLs like Evaluate does.
+- The live channel refuses WebSocket connections from another origin. Behind a proxy that
+  rewrites `Host`, set `TABULARIUM_PUBLIC_URL`.
+
+## [0.8.0] - 2026-11-22
+
+### Added
+- **Fine-tune the PP-DocLayoutV3 layout detector on a project's pages** (experimental). A new
+  Training Center recipe, `pp-doclayoutv3` (PaddleX `release/3.7`), trains the detector behind
+  Xiaomi-OCR-0's region mode from the approved snapshot's layout family, written as a PaddleX
+  layout-analysis dataset (COCOInstSegDataset + `read_order`, the 25 PP-DocLayoutV3 categories;
+  `Issue-date` trains as `header`, `Advertisement` as `text`). The run evaluates the official weights
+  and the trained ones on the same val split with the vendor metric. Locally it needs
+  `TABULARIUM_PADDLEX_DIR` (CPU allowed, except on Apple Silicon where training diverges); one-click uses the new `tabularium-train-layout:layout-v1`
+  image. Xiaomi-OCR-0's new *Layout model* setting picks the official weights (default) or a
+  trained run.
+- **`tabularium restore <archive> --replace` puts a full backup back.** With the app stopped it
+  swaps the data folder for the archive's, moving the current one next to it
+  (`<data>.pre-restore-<time>/`, never deleted), carries this computer's model runtimes and
+  caches over, installs the archive's vault key in `.env` (the old one kept aside) and rewrites
+  the stored paths. It refuses an archive from a newer release and entries outside `data/`/`.env`.
+- **`tabularium backup --runs ID,…`** keeps the checkpoints of those training runs only, so a
+  server moves to a laptop with the model that matters; the other runs keep logs and metrics. The
+  backup now lists the paths outside the data folder that the archive does not carry.
+- **One-click training scores the new checkpoint on the gold set on the same GPU.** After the
+  remote merge and before the download and the GPU release, a Xiaomi-OCR-0 run reads the
+  project's approved gold tables with the merged model (training crops, training prompt and image
+  bounds, greedy, 12,288 new tokens; truncated or unparsable output scores zero), in the fixed
+  `tabularium-eval-xiaomi:v1` environment (torch 2.14.0, transformers 5.17.0; digest and measured
+  versions recorded). Per-table and aggregate metrics (exact cells, CER, header structure,
+  missing/extra rows) are stored in the run and shown next to the loss and in *Compare runs*. On by
+  default, with a time cap (60 min); `gold_eval: false` skips it. An evaluation failure is
+  recorded and never stops the model from being prepared. This removes the separate eval rental.
+  `evaluate.table_metrics` now also reports row-aligned exact cells, CER, missing/extra rows and
+  header structure.
+- **One-click training replaces a Vast.ai host that does not start.** While waiting for SSH the job
+  polls the instance; a container error in Vast's `status_msg` (e.g. "Error response from daemon:
+  failed to create task for container", seen on prod with two A100 SXM4 rentals stuck in `created`
+  for 20+ minutes until cancelled by hand), or 10 minutes stuck in `created`/`offline`, deletes the
+  instance and rents the next offer on another machine, up to 3 hosts, with an explicit message.
+  Failed hosts are listed in the job (`failed_hosts`). Hosts that failed or were cancelled before
+  training are now skipped for 24 h by `machine_id`, not only by offer id: the second prod job had
+  picked another GPU slot of the same machine.
+- **Verified hosts only.** `POST /training/auto` accepts `verified_only` (stored in the job), with a
+  *Verified hosts only* toggle next to *Datacenter only*.
+- **Structure guard for model tables.** A fine-tuned model's OTSL can no longer break a page's
+  columns unnoticed: before a model grid is stored, `domain/table_guard.py` folds a column split by
+  a broken printed header ("Gr ss" read as "Gr" | "as") into its neighbour, and realigns a row
+  where the model inserted an empty cell or glued the flag to the vessel name. Both repairs only
+  move existing text, only fire when the domain profile's column types confirm the row fits
+  better, and skip ambiguous rows. Every repair is listed on the grid (`structure_repairs`, shown as
+  "Structure repairs: n" in the table editor) and counted in the prefill summary. On by default for
+  the `shipping-registers-1900s` profile, which now declares its column types; switchable per
+  project (`GET/PUT /api/projects/{id}/table-guard`, advanced settings → Table schema). On the
+  Lloyd's gold set: Xiaomi-OCR-0 LoRA v2 81.3% → 92.4% exact cells, v3 86.2% → 89.7%, no page worse.
+- **Rent only Vast.ai datacenter hosts.** A *Datacenter only* toggle next to the one-click
+  training budget (and *Datacenter hosts only* in the Vast.ai serving panel) restricts the search
+  to datacenter (Secure Cloud) hosts: Vast's `datacenter` filter plus a local `hosting_type` check,
+  and a rent-time check that refuses a community host. When none fits the budget the job fails
+  with "no datacenter Vast.ai offer under $X/h" instead of falling back to community hosts, whose
+  dropped SSH sessions, exited containers and 84 KB/s downloads (on a host advertising 3.9 Gb/s)
+  cost real runs. `datacenter_only` is accepted by `POST /training/auto` (and stored in the job),
+  `/system/cloud/vast/offers`, `/rent` and `/rent-training`.
+- **Evaluation image for Xiaomi-OCR-0** (`ghcr.io/nbadino/tabularium-eval-xiaomi:v1`, `docker/eval-xiaomi`): the qwen training image plus `/root/eval-env` with the exact stack the gold evaluations are scored with (torch 2.14.0, torchvision 0.29.0, transformers 5.17.0, accelerate, peft). A rented GPU is ready in minutes instead of reinstalling ~3 GB from PyPI (observed at ~3 MB/s on Vast hosts) on every rental. Built by the `eval-image` workflow on main.
+- **An approved page can be reopened for correction.** The page's reviewer or a project manager
+  sends it back from the page work panel with a required note (`POST /api/pages/{id}/work/reopen`):
+  it moves to *Changes requested*, the annotator corrects and resubmits, and the reviewer approves
+  again. The reopening is recorded in the audit log (`page.reopened`) and in the page's review
+  history. Before, the only way was to reassign the page to someone else and back.
+- **Xiaomi-OCR-0 can be fine-tuned (experimental).** Xiaomi publishes no training code, but the
+  checkpoint is a stock Qwen3.5, which ms-swift supports as `qwen3_5` since 4.0.0. The recipe
+  follows ms-swift's Qwen3.5 Best Practice (LoRA 1e-4 r8/α32, full 1e-5), trains text, tables and
+  formulas on the vendor's own task prompts with OTSL tables (merged header cells included), and
+  keeps image tokens within the model's serving bounds (64–4096). One-click training uses the
+  `qwen` environment. It stays `experimental` until a real run.
+
+### Changed
+- The Paddle export's layout view (`build-paddle`) is now the PaddleX layout-analysis format:
+  `annotations/instance_{train,val}.json`, `images_mask/`, `file_name` relative to `images/`, the
+  25 PP-DocLayoutV3 categories (manifest `paddlex-layout-ppocr-rec-v2`). The old
+  `layout_{train,val}.json` with project labels as categories is no longer written.
+- **MinerU2.5's training evidence is on record.** A fresh search found the vendor's
+  `mineru_sft_code.zip` (the `run_mineru.py sft` wrapper the lesson requires) in no public source;
+  the only public `run_mineru.py` is an unmerged lesson edition that swaps it for plain `swift sft`,
+  which is not adopted. The recipe stays `planned`, says the lesson targets the 2509 checkpoint
+  rather than Pro 2605, and names the zip as what would unblock it.
+- **TeleOCR says why it cannot be trained.** Besides the missing vendor code, its weights are a
+  Qwen2.5-VL vision tower with a Qwen3 decoder, which ms-swift's `qwen2_5_vl` cannot load; the
+  recipe now states this instead of only "no training code".
+- **TeleOCR's training evidence is on record.** A fresh search of the vendor's repository, issues,
+  HF card and paper found no fine-tuning path; the recipe now cites the paper's stage
+  hyperparameters, the authors' structure-first table scheme (issue #11) and what a custom
+  ms-swift registration would need, so the choice to build one is explicit.
+
+- **A consensus model reads four pages at once.** One page at a time left Gemini at about a page a
+  minute, 11 hours for the 560 Lloyd's pages. Each model now keeps `PAGES_IN_PARALLEL` (4) requests
+  in flight, each worker with its own client; the stop rule still counts the model's failures.
+
+### Fixed
+- **Frontend UX and workflow polish across the entire app (99 audit findings).** Added a loading
+  fallback and IT/EN/FR language switcher on auth pages, `Ctrl+K`/`⌘K` palette scoping, ZIP/collection/
+  project-sharing clarity, localized Playground validation errors, Annotation Studio shortcut help,
+  sidebar filters, inline transcription rules, and vertical stacked mobile layout (`< 768px`).
+  Table Workspace now auto-verifies manually edited cells, separates merge/unmerge buttons, shows
+  clean page filenames without `#blockId` or 404 lookups; Fine-tuning adds dataset deletion (`DELETE
+  /api/projects/{id}/datasets`), overwrite confirmations, and explicit failed/unreachable benchmark
+  target reporting; Settings, Models Hub, and Users align tables, enforce non-admin/viewer guards,
+  and unify IT/EN/FR translations.
+- **A fine-tuned model on a Mac serves its own weights.** A model registered from a training run
+  inherited its base's MLX checkpoint, so on Apple Silicon a Xiaomi-OCR-0 fine-tune was served
+  with the vendor's weights under its own name. It now serves the run's merged checkpoint with
+  `mlx-vlm`; an unmerged LoRA, or a base whose MLX checkpoint is a separate port (PaddleOCR-VL,
+  Qwen3-VL 4-bit), declares that it has no MLX path instead.
+- **A local model server answers behind a network proxy.** Python sent the app's calls to its own
+  servers on `127.0.0.1` through the macOS/Windows system proxy when that proxy had no
+  `localhost` exception, so a local MLX server stayed "loading" and recognition failed. The app
+  now adds the loopback hosts to `no_proxy` at start, after copying the system proxy to the
+  environment so downloads still use it.
+- A fine-tuned model follows a moved data folder: `custom_models.source_path` is rewritten
+  with the other stored paths, instead of pointing at the old machine's checkpoint.
+- **A transient SSH timeout no longer fails a finished training.** After a Vast run trained to the
+  end and its checkpoints were downloaded, the single 20 s SSH read of the remote artifact manifest
+  timed out, the run was marked failed, the instance destroyed and the model stranded. The rsync
+  and the manifest read are now retried with backoff (the read with a 60 s timeout); if the
+  manifest stays unreachable after a completed download the run finishes with a warning, while a
+  checksum mismatch still fails it. `run.json` records the training exit code and download outcome
+  under `post_training`. A run already failed this way can be recovered with
+  `POST /api/projects/{id}/training/recover`, which re-verifies the local checkpoints, keeps the old
+  error under `recovery`, and then prepares the checkpoint as for any finished run.
+- **Vast never rents an NVIDIA CMP mining card.** A one-click Xiaomi-OCR-0 training on 2026-11-16
+  rented a "CMP 170HX" (instance 60981030): a GA100 mining card with no display outputs, a narrowed
+  PCIe link and throttled FP16 throughput, which met every numeric filter (sm_8.0, x86, CUDA 13.3,
+  64 GB) and was the cheapest offer. The shared offer filter now drops `CMP <n>HX` cards and renting
+  one is refused with a localised reason, for training and serving. `POST /training/auto` also
+  accepts an optional `gpu_name` to pin one GPU model.
+- **Training says when the dataset snapshot is older than the pages.** One-click training used
+  the 13:29 snapshot (124 pages) while 134 eligible pages had been approved or corrected after it,
+  without a word. The training preflight now reports `dataset.stale` with a warning when an
+  eligible page was approved, reviewed or edited after the build, or the eligible page count
+  differs; the one-click Vast start refuses it unless confirmed (`allow_stale_dataset`), and the UI
+  asks before renting.
+- **The training loss chart stays filled for ms-swift 4.x runs.** ms-swift ≥ 4.3 logs every value
+  as a quoted string (`'loss': '0.0542'`), and the log parser only accepted bare numbers, so the
+  status kept the step counter but dropped loss, eval loss and learning rate: the "Training
+  metrics" and "Validation loss" charts were empty while the log showed the losses. Every known
+  key (loss, eval_loss, learning_rate, grad_norm, token_acc, eval_token_acc, epoch, memory) now
+  accepts both shapes, and an eval line without a step counter (LLaMA-Factory) is kept too.
+- **A Vast listing error is never read as an empty account.** Vast's v0 instance collection
+  (`GET /api/v0/instances/`, with or without `?owner=me`) now answers 410 Gone with no `instances`
+  key. Tabularium already listed through the paginated `GET /api/v1/instances/` (vast-cli
+  `show_instances`), but fell back to the gone v0 collection whenever v1 failed, and read any body
+  without a recognised list as "no instances": a complete, empty inventory that closes every open
+  `cloud_resource` row and fails every running auto-training job. Now the listing reads only
+  vast-cli's shape (`instances`, `next_token`, `total_instances`, ordered by id), has no v0
+  fallback, and raises on any HTTP error or other body; fewer rows than `total_instances` is an
+  incomplete inventory that closes nothing. Auto-training checks its own GPU with the
+  per-instance `GET /api/v0/instances/{id}/?owner=me` (vast-cli `show_instance`): only
+  `instances: null` means gone, and a failed lookup leaves the job as it is. The cloud panel's
+  instance detail no longer records a "running" cost row for an instance Vast does not have.
+- **A background Vast lookup no longer opens a cost row for instances Tabularium did not rent.**
+  The end of a one-click training confirms the GPU deletion with a full account listing, and that
+  listing recorded every instance it saw, so an instance rented outside Tabularium got a
+  `cloud_resource` row left `running` with no owner that nothing would ever close (prod row 43).
+  Auto-training polling, the destroy check and the startup reconcile now only refresh and close
+  known rows; only the cloud panel, which lists the account on every refresh, adopts new ones.
+- **Vast.ai never offers or rents an ARM host.** One-click PaddleOCR-VL training rented a GB10
+  (NVIDIA DGX Spark: arm64 Grace CPU, unified memory, sm_12.1) for an amd64-only image; it never
+  left `loading`. Every Vast search now asks for `cpu_arch = amd64` and also drops arm64 offers
+  locally, the rent button and the one-click job refuse one with a localised reason, an unknown or
+  zero `gpu_ram` no longer passes a VRAM minimum, and images built on CUDA < 12.8 (PaddleOCR-VL and
+  the torch 2.6 profiles) are no longer matched with Blackwell GPUs. VRAM minimums use vast-cli's
+  GB → MB factor (1000, was 1024).
+- **A destroyed Vast instance no longer stays "running" in the jobs table.** Deleting an
+  instance (auto-training cancel and cleanup, the cloud panel) never closed its `cloud_resource`
+  row: auto-training did not record the delete at all, and the panel recorded the raw verb
+  `delete`, which the row read as still open. Every start/stop/delete now records its state in
+  the control call itself, a complete Vast listing closes the rows of instances the account no
+  longer has (`closed_reason`, ended at the last heartbeat), and startup runs that listing, so
+  stale rows heal on the next deploy. An unreachable provider or a truncated listing closes
+  nothing.
+- **A busy model gateway no longer stops a consensus model.** Gemini behind the OpenCode gateway
+  answered `429 RESOURCE_EXHAUSTED` ("overloaded, try again later") three times in seven seconds,
+  which the stop rule read as "out of credits" and failed all 549 pages left of a Lloyd's run.
+  Rate-limit and overload answers (429, 503) now send the same page again after growing waits
+  (15 s up to 10 min, about 45 min in all) before the page counts as failed.
+- **A restart resumes the consensus runs it interrupted.** A deploy or crash used to fail every
+  page still in the queue and leave the run to be started again by hand. The run now carries on
+  with its owner's keys; the finished outputs are kept and only the lost request is sent again.
+- **Page-break continuations reach the exports.** Unlimited-OCR 2 marks a paragraph or table that
+  goes on to the next page (`cross_`/`append_`), and the model does so on the real book (page 41's
+  last paragraph, page 42's first), but the page pipeline rebuilt its items without the mark: the
+  first live run stored none on 83 pages, so the Markdown export could not join the pieces. The
+  mark is now kept, checked by a test that runs the real page pipeline.
+- **A whole-document run no longer exhausts the Tabularium host.** The first live run sent 333 pages
+  in one request: the server decoded them all at once (4.7 GB) and the OOM killer stopped it, making
+  the web app crawl and answer Cloudflare 524. Requests are now sized as the vendor's `infer.py`
+  does (the output gets all the context the pages leave, `context - prompt - 700`) on how many pages
+  the model can also write, from per-page prompt and output estimates refitted after every request
+  from the usage the server reports; at most 48 pages per request; pages are opened, encoded and
+  closed one at a time (150 MB peak for 12 pages on the live server); a request that breaks before
+  any output is retried with half the pages instead of falling back to page by page. Pages are sent
+  lossless, as the model card does (the original file, or PNG), no longer re-encoded as JPEG.
+- **Unlimited-OCR 2 is no longer driven as Unlimited-OCR 1.** The served name "Unlimited-OCR-2"
+  contains "unlimited-ocr", the alias of version 1, which came first; and the guess from the name won
+  over the adapter saved with the configuration. A recognition would have used version 1's prompt,
+  parser and page-by-page path. Version 2 now has its own alias, checked first, and the saved adapter
+  wins over any guess.
+- **Unlimited-OCR 2 can be set up on a rented Vast.ai GPU.** The setup script's preflight demanded a
+  preinstalled `vllm` whenever a recipe installs none, which is also true of SGLang recipes:
+  Unlimited-OCR 2 stopped before its SGLang install. The check now applies to dedicated vLLM images
+  only, the liveness probe recognises `sglang.launch_server` (it would have declared a loading
+  SGLang server dead), and the log says "Avvio SGLang".
+- **GPUs in mainland China are no longer offered.** From an RTX 4090 in Zhejiang, huggingface.co
+  resolved to unrelated addresses, so no weights could ever be downloaded. Such offers are left out
+  of the search and refused at rent, and a failed network preflight now says what to do.
+- **A GPU that cannot run the chosen model can no longer be rented.** Offers searched before the
+  model's requirements had loaded fell back to compute capability 7.5, and a Quadro RTX 6000
+  (sm_7.5) was rented for Unlimited-OCR 2 (sm_8.0). The search now waits for the requirements, the
+  offer list is cleared when the model changes, and the server refuses to rent an offer whose
+  compute capability or CUDA driver is below the model's recipe, saying why.
+- **Pinning a Vast instance's host key works where `ssh-keyscan` is refused.** Some hosts close
+  `ssh-keyscan` connections while a real ssh client gets through (an RTX 4090 instance did), so
+  *Prepare the server* failed with an HTML 502. The key is now taken from a real handshake when the
+  scan returns nothing, and the endpoint answers 424 so its reason is shown.
+- **A Vast.ai setup followed after a reload no longer looks stuck.** The wizard resumes following a
+  setup from what the browser remembered, skipping the step that pins the instance's SSH host key:
+  every log read then failed "Host key verification failed", shown as Cloudflare's HTML 502 page.
+  The log read now pins an endpoint with no known key (a known key that differs still fails), and
+  its errors come back as 424 so the real reason reaches the wizard.
+- **A remembered Vast.ai setup on a destroyed instance is forgotten.** The wizard kept following
+  the setup of yesterday's GPU (destroyed, "Connection refused") and showed *starting setup* on the
+  new one, which was never prepared. Once the account's instances are listed, a remembered setup
+  whose instance is gone is dropped, and one whose instance moved to another SSH endpoint follows it.
+- **TeleOCR on Vast.ai now finishes "Link to Tabularium".** Its recipe runs only the vendor's
+  sidecar, with no OpenAI-compatible server on the instance, but the tunnel check asked `/v1/models`
+  and waited forever at "Tunnel open: checking the model…". The check now names the model and the
+  provider, and for a recipe that serves only its sidecar it waits for the sidecar's `/health` to
+  report `ready`. The saved profile also keeps the Vast provider, so recognition reaches the sidecar.
+- **Models this server cannot run are marked so, automatically.** The server checks its own
+  hardware: on a CPU without AVX2 (needed by PaddlePaddle 3), PaddleOCR-VL and Xiaomi OCR, whose
+  official pipeline runs Paddle on the Tabularium machine even with a remote GPU, are greyed out in
+  the model picker with the reason, no runtime install is attempted, and a recognition with one of
+  them is refused before any page is queued (it used to fail every page of the document).
+- **PaddleOCR-VL on a remote GPU no longer fails every page.** The official path runs the
+  Paddle pipeline (layout detection and parser) on the Tabularium machine even when the model is
+  served elsewhere, but its runtime was installed only when the model was downloaded or served
+  locally: with a rented GPU behind a tunnel each page failed with "runtime PaddleOCR non
+  disponibile". The first page now installs the runtime (once, the other pages wait for it).
+- **A CPU that cannot run PaddlePaddle 3 is named, not reported as "no detail".** The PaddlePaddle
+  3 x86-64 wheels need AVX2 and there is no build without it: on an older CPU (e.g. Xeon E5 v2)
+  the official PaddleOCR path died with an illegal instruction and every page said "nessun
+  dettaglio dal runtime". Tabularium now checks the CPU first and says so, explains an illegal
+  instruction when it happens anyway, and tries the runtime install once per process instead of
+  on every page.
+
+### Added
+- **Unlimited-OCR 2 reads a book as one document.** As its model card says, the pages go to the
+  model together, in book order, so it uses the context across pages; blocks that continue on the
+  next page (`cross_`/`append_`) are kept, and the Markdown export joins a paragraph or a table
+  split by a page break (repeated table headers dropped, words hyphenated at the break rejoined).
+  A request must fit the context the server serves (read from the server: 131,072 tokens with the
+  vendor's recipe), so a long book goes out as the longest runs of consecutive pages that fit, with
+  the vendor's budget (30% of the context for the output) and its refit when the server reports the
+  prompt is too long; each page is saved as soon as its output closes, and the next request starts
+  at the first unfinished page. The recognition form offers *Read as one document* only for models
+  that support it (on by default), and the results say when a run was done that way.
+- **Searchable PDF and Markdown exports.** A recognition's results now have an *Export* panel
+  of their own: pick the format, pick the text (with your corrections, or as the model produced
+  it), download. The searchable PDF puts the recognised text, invisible, over each scanned page,
+  so any PDF reader can search, select and copy it where it is printed (block lines and table
+  cells are placed on their boxes); it is written page by page, so a long document starts
+  downloading at once. Markdown turns titles, headings, list items, formulas and tables (the
+  saved grid, or the model's HTML) into Markdown, with a comment marking each page. Files are
+  named after the source document (`volume.pdf`, `volume.md`, `volume-raw.md`), and the panel
+  remembers the last format. No new dependency: the PDF writer and its glyphless font are part
+  of Tabularium.
 - **Each user runs saved models on their own API key.** A saved model (a Recognition engine and a
   model in comparisons) no longer carries the key of the administrator who saved it for everyone:
   each user adds their own key under Recognition › Model comparison › Saved models (stored
@@ -134,20 +667,18 @@ Notable changes to Tabularium. The format follows
   Metric in `docs/spec/71-evaluation.md`.
 
 ### Changed
-- Unlimited-OCR-2 receives PDF pages rendered at 300 DPI, as in the vendor's example. The page
-  shown in the Studio keeps its 200 DPI rendering.
 - **English is the default language.** A browser that never picked a language in the menu
   now gets the English interface (it was Italian), and the server answers in English when a
   request names no language: error details, and run errors saved in the database (a stopped
   model in a comparison) shown later. A language chosen in the menu, Italian or French, is kept.
 
 ### Fixed
-- Unlimited-OCR-2's parser follows the vendor's post-processor on placeholder content
-  (`[unreadable]`, `[non-text]`…), bare coordinate lines and the `picture`/`img` labels, and
-  drops blocks without content (images excepted) instead of saving them as empty boxes: a page
-  where the model looped used to fill the Studio with hundreds of them.
-- Unlimited-OCR-2 can be prepared on a rented Vast.ai GPU: the setup script read the SGLang
-  recipe as "vLLM already in the image" and stopped at the preflight before installing anything.
+- **Unlimited-OCR-2 can be run on a rented Vast.ai GPU.** The model picker refused Vast.ai for
+  every model without a Modal template ("no verified remote serving recipe"), although the Vast
+  setup script runs the model's own serve recipe, SGLang included. Vast.ai now follows the serve
+  recipe (`vast_serve_ready`), so Unlimited-OCR-2, Surya OCR 2.5, Xiaomi-OCR-0 and LightOnOCR-3
+  are offered there; Modal and RunPod still say why they cannot host them. Unlimited-OCR-2 also
+  asks Vast.ai for a CUDA 13 driver, which the vendor's SGLang build requires.
 - Local OCR (RapidOCR) stopped reading after the first page promoted to a table: pages came back
   *finished* with no blocks and no error. Reading a table cell switches text detection off, and
   rapidocr 3.x keeps that setting on the engine for the next pages. Detection now asks for its
@@ -178,16 +709,6 @@ Notable changes to Tabularium. The format follows
   `unexpected keyword argument 'on_delta'`: its native runner now takes the same callbacks as the others.
 - A database that ran a pre-release build of the model comparison (which used migration 23 for
   its tables) gets the `users.email_confirmed` column of the real migration 23 at upgrade.
-
-### Removed
-- **Unlimited-OCR v1 is gone, replaced by Unlimited-OCR-2.** The `unlimited-ocr` model
-  (`baidu/Unlimited-OCR`) no longer appears in the model library, and its serving paths went
-  with it: the local Docker image, the Apple Silicon MLX path (with its dedicated server) and the
-  Modal template. Use `unlimited-ocr-2`, which is served with SGLang and has no MLX or Modal path.
-  Stored references to the old id (active model, per-model settings, saved compute profiles,
-  custom models, past recognition runs) stay in the database without breaking anything: the
-  model settings are ignored, a saved profile that points at it cannot be activated and says so,
-  and past runs keep their history.
 
 ## [0.7.0] - 2026-11-05
 
@@ -1031,7 +1552,10 @@ Notable changes to Tabularium. The format follows
 ### Added
 - Recognition, annotation, dataset export, training and evaluation workflow.
 
-[Unreleased]: https://github.com/nbadino/tabularium/compare/v0.7.0...HEAD
+[Unreleased]: https://github.com/nbadino/tabularium/compare/v0.10.0...HEAD
+[0.10.0]: https://github.com/nbadino/tabularium/compare/v0.9.0...v0.10.0
+[0.9.0]: https://github.com/nbadino/tabularium/compare/v0.8.0...v0.9.0
+[0.8.0]: https://github.com/nbadino/tabularium/compare/v0.7.0...v0.8.0
 [0.7.0]: https://github.com/nbadino/tabularium/compare/v0.6.0...v0.7.0
 [0.6.0]: https://github.com/nbadino/tabularium/compare/v0.5.0...v0.6.0
 [0.5.0]: https://github.com/nbadino/tabularium/compare/v0.4.0...v0.5.0

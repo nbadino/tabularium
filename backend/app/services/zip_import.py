@@ -27,6 +27,7 @@ from pathlib import Path, PurePosixPath
 from .. import config
 from ..adapters import collections as collectionstore
 from ..db import connect
+from . import content_identity
 from . import images as imgmod
 from . import scan as scanmod
 
@@ -318,6 +319,16 @@ def _collection_name(folder: str) -> str:
     return folder.strip()[:_COLLECTION_NAME_MAX] or folder
 
 
+def _page_units(target: Path) -> int:
+    """Pages a file will become, for the progress bar (a PDF it cannot read counts 1)."""
+    if target.suffix.lower() != ".pdf":
+        return 1
+    try:
+        return max(1, scanmod.pdf_page_count(target))
+    except Exception:  # noqa: BLE001 - registration reports the real error
+        return 1
+
+
 def run_import(
     project_id: int,
     upload_id: str,
@@ -325,6 +336,7 @@ def run_import(
     layout: str,
     collection_id: int | None,
     collection_name: str | None = None,
+    include_folders: list[str] | None = None,
     lang: str = "it",
     on_progress=None,
 ) -> dict:
@@ -345,10 +357,15 @@ def run_import(
         _save_state(project_id, upload_id, state)
     with zf:
         plan = plan_archive(zf)
+        allowed_folders = set(include_folders) if include_folders is not None else None
+        selected_entries = [
+            entry for entry in plan.entries
+            if allowed_folders is None or entry.folder is None or entry.folder in allowed_folders
+        ]
         budget = [config.ZIP_MAX_TOTAL_BYTES]
         extracted: list[tuple[Entry, Path]] = []
-        total = len(plan.entries)
-        for index, entry in enumerate(plan.entries, 1):
+        total = len(selected_entries)
+        for index, entry in enumerate(selected_entries, 1):
             target = (files_dir.joinpath(*entry.parts)).resolve()
             try:
                 target.relative_to(base)
@@ -379,6 +396,12 @@ def run_import(
             collection_id, _name, flat_created = collectionstore.ensure(
                 conn, project_id, _collection_name(collection_name),
             )
+        # A zip sent again adds only what is new; a skipped file's extracted copy goes.
+        contents = content_identity.ProjectIndex(conn, project_id)
+        # Progress counts pages, not files: one PDF can hold hundreds of them.
+        units = [_page_units(target) for _entry, target in extracted]
+        total_units = sum(units)
+        units_done = 0
         for index, (entry, target) in enumerate(extracted, 1):
             target_collection = collection_id
             if layout == "collections":
@@ -391,17 +414,26 @@ def run_import(
                     target_collection = collections[key]["id"]
             before = report.registered
             kind = "pdf" if target.suffix.lower() == ".pdf" else "image"
+            base_done = units_done
+
+            def on_page(done: int, _total: int, base_done: int = base_done) -> None:
+                if on_progress is not None:
+                    on_progress("registering", base_done + done, total_units)
+
             scanmod.register_candidate(
                 conn, project_id, scanmod.Candidate(target, kind), files_dir, report,
                 lang=lang, collection_id=target_collection,
+                on_page=on_page if kind == "pdf" else None,
+                index=contents, on_duplicate=lambda path: path.unlink(missing_ok=True),
             )
+            units_done = base_done + units[index - 1]
             added = report.registered - before
             if layout == "collections" and entry.folder is not None:
                 collections[_collection_name(entry.folder).lower()]["pages"] += added
             elif target_collection is None:
                 unassigned += added
             if on_progress is not None:
-                on_progress("registering", index, len(extracted))
+                on_progress("registering", units_done, total_units)
     if layout == "flat" and collection_id is not None:
         names = collectionstore.names(project_id)
         collections[names.get(collection_id, "")] = {
@@ -412,6 +444,7 @@ def run_import(
     summary.update({
         "registered": report.registered,
         "duplicates": report.duplicates,
+        "already_present": report.already_present[:REPORTED_NAMES],
         "unsupported": report.unsupported,
         "errors": report.errors[:REPORTED_NAMES],
         "collections": sorted(collections.values(), key=lambda c: c["name"].lower()),

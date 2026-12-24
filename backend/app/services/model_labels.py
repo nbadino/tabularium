@@ -37,23 +37,23 @@ NATIVE_LABELS: dict[str, dict[str, str]] = {
     if spec.value("labels")
 }
 
-# Classi canoniche che un adapter può emettere senza passare da una mappa
-# nativa (regole strutturali, tag HTML, prompt che enumera già il canonico).
+# Canonical classes an adapter can emit without going through a native map (structural rules,
+# HTML tags, a prompt that already lists the canonical ones).
 EXTRA_CANONICAL: dict[str, frozenset[str]] = {
     "qwen3-vl-8b": frozenset({"Title", "List-item"}),
 }
 
-# Adapter che emettono **direttamente** le classi pubbliche del parsing: la loro
-# lingua nativa coincide con la tassonomia ufficiale. Derivate dalle spec, dove
-# `labels=NotApplicable(reason)` è la dichiarazione esplicita.
+# Adapters that emit the public parsing classes **directly**: their native language matches the
+# official taxonomy. Derived from the specs, where `labels=NotApplicable(reason)` is the
+# explicit declaration.
 DIRECT_CANONICAL: frozenset[str] = frozenset(model_specs.not_applicable_reasons("labels"))
 
 
 def known_canonical(adapter_id: str) -> frozenset[str]:
-    """Classi canoniche che il modello `adapter_id` emette nativamente.
+    """Canonical classes the model `adapter_id` emits natively.
 
-    Vuoto = il modello non ha un vocabolario dichiarato mappato sul canonico
-    (o emette marker propri): ogni classe è da apprendere.
+    Empty = the model has no declared vocabulary mapped to the canonical one (or emits markers
+    of its own): every class is to be learned.
     """
     if adapter_id in DIRECT_CANONICAL:
         # A prompt that enumerates its classes bounds what the model can emit.
@@ -71,8 +71,8 @@ def known_canonical(adapter_id: str) -> frozenset[str]:
 
 
 def known_models_for(name: str) -> list[str]:
-    """Adapter (id) che emettono già la classe canonica `name`."""
-    # Import differito: model_adapters importa questo modulo per le mappe.
+    """Adapters (ids) that already emit the canonical class `name`."""
+    # Deferred import: model_adapters imports this module for the maps.
     from .model_adapters import list_adapters  # noqa: PLC0415
 
     return sorted(
@@ -82,16 +82,16 @@ def known_models_for(name: str) -> list[str]:
     )
 
 
-# --- risoluzione nativa → canonica (il "bridge") ------------------------------
+# --- native → canonical resolution (the "bridge") -----------------------------
 
 _SEP_RE = re.compile(r"[\s_\-]+")
 
 
 def normalize_label(name: object) -> str:
-    """Minuscole, separatori (`spazio`, `_`, `-`) unificati a spazio singolo.
+    """Lower case, separators (`space`, `_`, `-`) unified to a single space.
 
-    `Table_document`, `table-document` e `Table Document` diventano la stessa
-    chiave: il bridge non dipende dall'ortografia del modello.
+    `Table_document`, `table-document` and `Table Document` become the same key: the bridge does
+    not depend on the model's spelling.
     """
     return _SEP_RE.sub(" ", str(name or "").strip().lower()).strip()
 
@@ -101,18 +101,16 @@ def resolve_native_label(
     schema_labels: list,
     adapter_id: str | None = None,
 ) -> str | None:
-    """Traduce una label nativa di un modello in una classe del progetto.
+    """Translate a model's native label into one of the project's classes.
 
-    Ordine di risoluzione, dal più specifico al più generico:
-    1. **nome canonico esatto** (i modelli che parlano già il canonico, es.
-       MonkeyOCRv2);
-    2. **mappa nativa dell'adapter** (semantica del modello: vince sul generico);
-    3. **alias di progetto/classe** (sinonimi dichiarati, anche per classi
-       custom).
+    Order of resolution, from the most specific to the most generic:
+    1. **exact canonical name** (models that already speak the canonical one, e.g. MonkeyOCRv2);
+    2. **the adapter's native map** (the model's semantics: wins over the generic);
+    3. **project/class aliases** (declared synonyms, for custom classes too).
 
-    Ritorna `None` se non c'è corrispondenza **o** se la classe risolta non è
-    nel progetto: un token fuori tassonomia non deve entrare in silenzio nel
-    dataset. Chi chiama decide il fallback e lo dichiara.
+    Returns `None` when there is no match **or** when the resolved class is not in the project:
+    a token outside the taxonomy must not enter the dataset in silence. The caller decides the
+    fallback and declares it.
     """
     key = normalize_label(native)
     if not key:

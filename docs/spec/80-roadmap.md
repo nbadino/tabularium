@@ -11,9 +11,13 @@
   page registry with metadata (issue_date/issue_no/page_no/page_type/status), on-demand
   thumbnails/previews, Projects + Project detail pages (page grid, inline metadata edit).
   - **The page list never truncates silently.** `GET /api/projects/{id}/pages` returns `total`
-    besides `items`, with a default and maximum `limit` of 10000 (the cap of a recognition session).
-    The old default was 200: a 361-page corpus showed 200 on every screen, and the rest could be
-    neither seen nor selected.
+    besides `items`, and has no cap unless the caller passes `limit`. The old default was 200 (a
+    361-page corpus showed 200 on every screen), then 10000, which hid 4,759 pages of a
+    14,759-page project the same way.
+  - **The page list is light.** Items leave out `abs_path` (no screen uses it), the query reads only
+    the listed columns, the response carries an `ETag` (an unchanged list revalidates as an empty
+    304), and `after_id` returns only the pages created after an id, which the project page polls
+    during an import instead of the whole list.
   - **Every page carries `blocks` and `drafts`** (generated, unconfirmed). `status` only says what
     a person did with it: a recognized page never reviewed stays `new`, and without `drafts` no list
     could tell where the drafts to verify are. Archive, Studio and Recognize show "N drafts" instead
@@ -22,7 +26,7 @@
     `lib/dates.ts::parseServerDate`, never with a bare `new Date(...)`, which takes them as local time.
 - **M2 — Core annotation studio** ✅ — Konva canvas with zoom/pan, rectangle/polygon tools, class
   palette, label/transcription inspection, move/resize with a Transformer, **reading order** (up/down
-  moves + automatic reordering), delete, undo/redo (Ctrl+Z/Y), autosave (bulk PUT, 700 ms debounce),
+  moves + automatic reordering), delete, undo/redo (Ctrl+Z/Y; one history for canvas and drafts), autosave (bulk PUT, 700 ms debounce),
   keyboard shortcuts (V/R/P/H). Block API: GET/PUT `/api/pages/{id}/annotations`, PATCH/DELETE
   `/api/blocks/{id}`, GET `/api/projects/{id}/labels`. The bulk PUT keeps the received IDs and
   therefore the attached tables during autosave. Note: the module is named `blocks.py` (a module
@@ -105,14 +109,14 @@
   single pure function** (`app/models/registry.ts` → `destinationVerdict`, tested): selector,
   destinations and panels read the same answer, so no clickable option leads to a refusal and a model
   with no destination cannot be selected. The local step 3 is a checklist weights → server → check
-  (`LocalSetup`); the remote one is the provider panel rendered in the page (`CloudControlModal
-  inline onlyProvider=…`). On Vast.ai the panel is itself a list of four stages (account → GPU →
+  (`LocalSetup`); the remote one is the provider panel rendered in the page (`CloudSetup`,
+  one file per provider in `app/cloud/`). On Vast.ai the panel is itself a list of four stages (account → GPU →
   server → connection) **derived from the real state**, not from clicks: after a refresh a preparation
   in progress resumes (`tabularium.vast.job` reminder + one read of the remote log per instance), and
   `provision_log` declares `adapter_id` because the log is one per instance — without it, one model's
-  failure was attributed to the one just chosen. The rail exposes Recognize, Annotation, Results,
-  Projects, Fine-tuning, Benchmark and Models; Fine-tuning has visible sub-sections Dataset →
-  Training → Evaluation; Try a model lives next to configuration in Models. The active profile is the
+  failure was attributed to the one just chosen. The header links Projects and Models; inside a
+  project, a bar links Pages, Recognition and Fine-tuning, whose steps are Prepare the data → Train →
+  Evaluate quality (`DESIGN.md § Navigation`); Try a model lives next to configuration in Models. The active profile is the
   atomic source of truth (`compute_profiles`, DB v10+); `get_inference_config()` also exposes
   `provider`, `resource_id` and `source_profile_id`, and the client uses them so that `is_cloud` is
   not inferred from the URL (a Vast SSH tunnel listens on `localhost` but is cloud). Starting a
@@ -300,7 +304,7 @@
     TeleOCR) through the vendor pipeline used by prefill (`prefill.native_page_items`).
   - **The path in use is measured** — the adapter's prompts and parsers, what Tabularium would really
     use. `scripts/benchmark_models.py` stays the per-phase diagnostic tool.
-  - **Its own page**, `/benchmark` (rail item): pick **models** (ticks, each with a **Local/Remote**
+  - **Its own page**, `/benchmark` (then a rail item, now Compare models under Evaluate quality): pick **models** (ticks, each with a **Local/Remote**
     badge, endpoint and served name editable) and **pages** (selectable only if every block is
     confirmed).
   - **Bulk approval** (`POST /api/projects/{id}/pages/approve`): approves all (or selected) pages.

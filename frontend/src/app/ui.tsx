@@ -1,8 +1,8 @@
 /** Shared workspace sections, controls and feedback. */
 import { useEffect, useId, useRef, useState } from 'react'
 import { createPortal } from 'react-dom'
-import type { CSSProperties, MouseEvent as ReactMouseEvent, ReactNode, RefObject } from 'react'
-import { IconAlert, IconChevron, IconClose, IconWarn } from './icons'
+import type { CSSProperties, InputHTMLAttributes, MouseEvent as ReactMouseEvent, ReactNode, RefObject } from 'react'
+import { IconAlert, IconChevron, IconClose, IconEye, IconEyeOff, IconWarn } from './icons'
 import { describeError } from '../lib/errors'
 import type { StatusTone } from '../lib/vocab'
 import { useI18n } from '../i18n'
@@ -14,9 +14,9 @@ interface ModuleProps {
   tab: string
   /** Secondary heading emphasis. */
   quiet?: boolean
-  /** Contenuto allineato a destra nella testata (conteggi, stato, azioni). */
+  /** Content aligned to the right in the header (counts, state, actions). */
   aux?: ReactNode
-  /** Toglie il padding del corpo: per tabelle e liste che rigano da sole. */
+  /** Removes the body's padding: for tables and lists that draw their own rules. */
   flush?: boolean
   className?: string
   children: ReactNode
@@ -70,7 +70,7 @@ export function PageHeader({
 
 /* ------------------------------------------------------- modulo a soffietto */
 
-// Durata di `.collapse-out` in index.css.
+// Duration of `.collapse-out` in index.css.
 const COLLAPSE_MS = 140
 
 export function Collapsible({
@@ -81,8 +81,8 @@ export function Collapsible({
   children,
 }: ModuleProps & { defaultOpen?: boolean }) {
   const [open, setOpen] = useState(defaultOpen)
-  // Chiudendo, il corpo resta montato il tempo di `.collapse-out` (index.css);
-  // riaprire nel frattempo annulla la chiusura.
+  // On closing, the body stays mounted for the duration of `.collapse-out` (index.css); reopening
+  // in the meantime cancels the closing.
   const [closing, setClosing] = useState(false)
   const closeTimer = useRef<number | undefined>(undefined)
   useEffect(() => () => window.clearTimeout(closeTimer.current), [])
@@ -134,9 +134,9 @@ export function Collapsible({
 /* ----------------------------------------------------------------- Notice -- */
 
 /**
- * Un errore mostrato come lo mostra questo prodotto: cosa è successo, e cosa
- * fare adesso. Il testo dell'eccezione vive dietro «dettaglio tecnico», dove
- * serve a chi debugga e non spaventa chi sta annotando.
+ * An error shown the way this product shows it: what happened, and what to do now. The
+ * exception's text lives behind "technical detail", where it serves those who debug and does not
+ * scare those who are annotating.
  */
 export function ErrorNotice({
   error,
@@ -193,7 +193,7 @@ export function ErrorNotice({
   )
 }
 
-/** Avviso non bloccante: il lavoro prosegue, ma c'è qualcosa da sapere. */
+/** Non-blocking warning: the work goes on, but there is something to know. */
 export function WarnNotice({
   title,
   children,
@@ -217,16 +217,16 @@ export function WarnNotice({
 /* ------------------------------------------------------------------- Menu -- */
 
 /**
- * Le azioni rare dietro un pulsante con nome («Altro ▾»): restano a un clic,
- * scritte per esteso, ma non occupano la barra. Si apre col clic, mai al
- * passaggio del mouse; si chiude con un clic fuori, Esc o scegliendo.
+ * The rare actions behind a named button ("More ▾"): they stay one click away, written in full,
+ * but do not take up the bar. It opens on click, never on hover; it closes with a click outside,
+ * Esc or by choosing.
  */
-/** Chiude subito: la navigazione non attende un'animazione. */
+/** It closes at once: navigation does not wait for an animation. */
 function closeMenu(d: HTMLDetailsElement | null) {
   if (d) d.open = false
 }
 
-/** Clic fuori ed Escape chiudono il menu. */
+/** A click outside and Escape close the menu. */
 function useDismiss(ref: RefObject<HTMLDetailsElement | null>) {
   useEffect(() => {
     const onDown = (e: MouseEvent) => {
@@ -244,7 +244,7 @@ function useDismiss(ref: RefObject<HTMLDetailsElement | null>) {
   }, [ref])
 }
 
-/** Chiusura coerente per summary, Escape e scelta di una voce. */
+/** Consistent closing for summary, Escape and the choice of an entry. */
 function onSummaryClick(e: ReactMouseEvent, d: HTMLDetailsElement | null) {
   if (!d?.open) return
   e.preventDefault()
@@ -276,7 +276,7 @@ export function Menu({
       <div
         className={`float-layer absolute top-full z-30 mt-1 flex w-max min-w-44 max-w-[calc(100vw-1.5rem)] flex-col gap-px p-1 text-[12px] ${align === 'right' ? 'right-0' : 'left-0'}`}
         onClick={(e) => {
-          // Un pulsante scelto chiude il menu; i campi (select, radio) no.
+          // A chosen button closes the menu; fields (select, radio) do not.
           if ((e.target as HTMLElement).closest('button, a')) closeMenu(ref.current)
         }}
       >
@@ -289,9 +289,8 @@ export function Menu({
 /* ----------------------------------------------------------------- Select -- */
 
 /**
- * Tendina con opzioni stilizzate, apertura e chiusura immediate.
- * Tastiera come un select: frecce,
- * Home/Fine, Invio, Escape; Tab chiude e prosegue.
+ * Drop-down with styled options, immediate opening and closing. Keyboard like a select: arrows,
+ * Home/End, Enter, Escape; Tab closes and moves on.
  */
 export function Select({
   value,
@@ -306,15 +305,15 @@ export function Select({
   options: { value: string; label: string }[]
   onChange: (value: string) => void
   disabled?: boolean
-  /** Classi del pulsante (es. `fld`, `fld !w-auto text-xs`). */
+  /** Classes of the button (e.g. `fld`, `fld !w-auto text-xs`). */
   className?: string
   ariaLabel?: string
   onFocus?: () => void
 }) {
   const ref = useRef<HTMLDetailsElement>(null)
   const listId = useId()
-  // Per `aria-expanded`: il ruolo combobox lo richiede, e il <details> non lo
-  // espone una volta che il <summary> ha un ruolo suo.
+  // For `aria-expanded`: the combobox role requires it, and <details> does not expose it once the
+  // <summary> has a role of its own.
   const [expanded, setExpanded] = useState(false)
   useDismiss(ref)
   const current = options.find((o) => o.value === value)
@@ -333,7 +332,7 @@ export function Select({
       className={`menu-unfold relative ${disabled ? 'pointer-events-none opacity-50' : ''}`}
       onToggle={(e) => {
         setExpanded(e.currentTarget.open)
-        // All'apertura il fuoco va sulla voce scelta, come in un select.
+        // On opening the focus goes to the chosen entry, as in a select.
         if (e.currentTarget.open) {
           const btns = optionButtons()
           ;(btns.find((b) => b.getAttribute('aria-selected') === 'true') ?? btns[0])?.focus()
@@ -377,8 +376,8 @@ export function Select({
             e.preventDefault()
             btns[Math.max(0, Math.min(btns.length - 1, n))]?.focus()
           }
-          // Una lettera porta alla voce successiva che comincia così, come in un
-          // select nativo; e non arriva alle scorciatoie dello Studio (R, V, 1–9).
+          // A letter leads to the next entry that begins with it, as in a native select; and it
+          // does not reach the Studio's shortcuts (R, V, 1–9).
           if (e.key.length === 1 && !e.ctrlKey && !e.metaKey && !e.altKey) {
             e.stopPropagation()
             const ch = e.key.toLowerCase()
@@ -429,8 +428,8 @@ const TONE_STYLE: Record<StatusTone, string> = {
 }
 
 /**
- * Uno stato si legge come parola, non come pallino: il colore rinforza, non
- * informa. Chi non lo distingue riceve comunque l'informazione completa.
+ * A state reads as a word, not as a dot: the colour reinforces, it does not inform. Those who
+ * cannot tell it apart still receive the full information.
  */
 export function Badge({
   tone = 'neutral',
@@ -453,12 +452,12 @@ const NOTICE_TONE: Record<StatusTone, string> = {
 }
 
 /**
- * L'esito di un'azione, detto in una riga dentro una piastra.
+ * The outcome of an action, told in one row inside a plate.
  *
- * Serve a non avere cinque canali di ritorno diversi nella stessa pagina —
- * uno per il salvataggio, uno per il backup, uno per i profili — ciascuno
- * reso a modo suo. Per gli errori veri resta `ErrorNotice`, che spiega anche
- * cosa fare adesso: questo è per il «fatto», non per il «rotto».
+ * It serves to avoid having five different feedback channels on the same page — one for the save,
+ * one for the backup, one for the profiles — each rendered in its own way. For real errors there
+ * is still `ErrorNotice`, which also explains what to do now: this is for "done", not for
+ * "broken".
  */
 export function Notice({
   tone = 'neutral',
@@ -480,19 +479,19 @@ export function Notice({
 /* --------------------------------------------------------------- Progress -- */
 
 /**
- * Avanzamento: un filetto che si riempie, senza angoli né ombre.
+ * Progress: a rule that fills up, without corners or shadows.
  *
- * Non porta mai il dato da solo — accanto c'è sempre la misura scritta
- * (`123 MB di ~1,8 GB`), come per i `Badge`: il segno rinforza, non informa.
- * Senza un totale attendibile la barra diventa indeterminata: dice «sta
- * procedendo», che è l'unica cosa vera che si può dire in quel caso.
+ * It never carries the figure alone — next to it there is always the written measure (`123 MB of
+ * ~1.8 GB`), as for the `Badge`s: the sign reinforces, it does not inform. Without a reliable
+ * total the bar becomes indeterminate: it says "it is progressing", which is the only true thing
+ * that can be said in that case.
  */
 export function Progress({
   value,
   label,
   indeterminate,
 }: {
-  /** 0–100. Ignorato quando `indeterminate`. */
+  /** 0–100. Ignored when `indeterminate`. */
   value?: number
   label: string
   indeterminate?: boolean
@@ -518,9 +517,9 @@ export function Progress({
 /* ---------------------------------------------------------------- Loading -- */
 
 /**
- * «Sto caricando», detto da fermo e da vivo insieme: la frase resta leggibile
- * (e leggibile da uno screen reader) e sotto corre il filo della barra
- * indeterminata. Non promette una percentuale che non conosciamo.
+ * "Loading", said still and alive at once: the sentence stays readable (also by a screen reader)
+ * and below it runs the thread of the indeterminate bar. It does not promise a percentage we do
+ * not know.
  */
 export function Loading({ label }: { label: string }) {
   return (
@@ -534,9 +533,9 @@ export function Loading({ label }: { label: string }) {
 }
 
 /**
- * Lo scheletro di una griglia che sta arrivando: la forma di ciò che apparirà,
- * invece di una frase sola e poi un salto di layout. `label` resta per chi
- * legge con uno screen reader, che dallo scheletro non ricava nulla.
+ * The skeleton of a grid that is arriving: the shape of what will appear, instead of a lone
+ * sentence and then a layout jump. `label` stays for those who read with a screen reader, who get
+ * nothing from the skeleton.
  */
 export function LoadingGrid({ label, rows = 6 }: { label: string; rows?: number }) {
   const cols = 4
@@ -560,9 +559,8 @@ export function LoadingGrid({ label, rows = 6 }: { label: string; rows?: number 
 /* -------------------------------------------------------------- Skeleton -- */
 
 /**
- * La forma di ciò che sta arrivando, al posto di «Caricamento…»: righe grigie
- * che il contenuto vero sostituisce senza far saltare la pagina. La frase
- * resta per gli screen reader.
+ * The shape of what is arriving, in place of "Loading…": grey rows the real content replaces
+ * without making the page jump. The sentence stays for screen readers.
  */
 export function SkeletonLines({ lines = 3, label }: { lines?: number; label: string }) {
   return (
@@ -580,7 +578,7 @@ export function SkeletonLines({ lines = 3, label }: { lines?: number; label: str
   )
 }
 
-/** Una sezione che sta caricando: titolo e due moduli, nella loro forma. */
+/** A section that is loading: title and two modules, in their shape. */
 export function PageSkeleton({ label }: { label: string }) {
   return (
     <div role="status" aria-label={label} className="flex flex-col gap-3 p-3">
@@ -598,9 +596,9 @@ export function PageSkeleton({ label }: { label: string }) {
 /* ------------------------------------------------------------------ Modal -- */
 
 /**
- * Finestra modale operabile da tastiera: Escape chiude, il focus entra
- * dentro, Tab resta intrappolato, e alla chiusura il focus torna esattamente
- * dove era. Nessuna modale del prodotto si scrive senza passare da qui.
+ * Keyboard-operable modal window: Escape closes, the focus goes inside, Tab stays trapped, and on
+ * closing the focus returns exactly where it was. No modal of the product is written without
+ * going through here.
  */
 export function Modal({
   title,
@@ -616,12 +614,14 @@ export function Modal({
   title: string
   onClose: () => void
   wide?: boolean
-  /** Finestra quasi a tutto schermo per strumenti di lavoro densi. */
+  /** Almost full-screen window for dense work tools. */
   extraWide?: boolean
-  /** Un editor denso può richiedere una chiusura esplicita, senza perdere il
-   *  lavoro per un clic accidentale fuori dalla finestra. */
+  /**
+   * A dense editor can require an explicit close, without losing the work to an accidental click
+   * outside the window.
+   */
   closeOnBackdrop?: boolean
-  /** Disattiva Esc quando la superficie interna possiede già molti gesti. */
+  /** Disables Esc when the inner surface already owns many gestures. */
   closeOnEscape?: boolean
   /** Compact status or controls that belong in the title row. */
   headerAux?: ReactNode
@@ -640,23 +640,32 @@ export function Modal({
     const root = ref.current
     if (!root) return
 
+    const isVisible = (el: HTMLElement) => {
+      if (el === document.activeElement || el.offsetParent !== null) return true
+      if (typeof navigator !== 'undefined' && /jsdom/i.test(navigator.userAgent)) {
+        return window.getComputedStyle(el).display !== 'none'
+      }
+      return false
+    }
     const focusables = () =>
       Array.from(
         root.querySelectorAll<HTMLElement>(
           'a[href], button:not(:disabled), input:not(:disabled), select:not(:disabled), textarea:not(:disabled), [tabindex]:not([tabindex="-1"])',
         ),
-      ).filter((el) => el.offsetParent !== null || el === document.activeElement)
+      ).filter(isVisible)
 
-    // Il primo campo utile riceve il focus all'apertura.
-    const initial = root.querySelector<HTMLElement>('[data-autofocus]') ?? focusables()[0]
+    // Focus the first explicit autofocus control, or the first interactive body control (never the [X] close button).
+    const initial =
+      root.querySelector<HTMLElement>('[data-autofocus]') ??
+      focusables().find((el) => !el.hasAttribute('data-modal-close')) ??
+      focusables()[0]
     initial?.focus()
 
     const onKey = (e: KeyboardEvent) => {
       if (e.key === 'Escape') {
         if (!closeOnEscape) return
-        // Un editor annidato (per esempio la cella di Univer) può consumare
-        // Escape per annullare la modifica. In quel caso non chiudiamo anche
-        // la modale che lo contiene.
+        // A nested editor (for example Univer's cell) can consume Escape to cancel the edit. In
+        // that case we do not also close the modal that contains it.
         if (e.defaultPrevented || e.isComposing) return
         e.stopPropagation()
         closeRef.current()
@@ -683,9 +692,9 @@ export function Modal({
     }
   }, [])
 
-  // Il portale su `body` non e' un dettaglio: la modale nasce dentro sezioni
-  // che animano `clip-path` (`.swap`), e un antenato ritagliato ridefinisce il
-  // blocco contenitore di `fixed` — la finestra finirebbe tagliata in basso.
+  // The portal on `body` is not a detail: the modal is born inside sections that animate
+  // `clip-path` (`.swap`), and a clipped ancestor redefines the containing block of `fixed` — the
+  // window would end up cut off at the bottom.
   return createPortal(
     <div
       className="modal-backdrop fixed inset-0 z-50 flex items-center justify-center bg-[rgb(17_17_17/0.55)] p-4"
@@ -712,6 +721,7 @@ export function Modal({
             {headerAux}
             <button
               type="button"
+              data-modal-close="true"
               onClick={onClose}
               className="btn btn-sm !px-2"
               aria-label={t('errors.closeModal')}
@@ -747,9 +757,11 @@ export function Field({
   children: ReactNode
 }) {
   return (
-    <label className="block min-w-0">
-      <span className="lbl">{label}</span>
-      {children}
+    <div className="block min-w-0">
+      <label className="block min-w-0">
+        <span className="lbl">{label}</span>
+        {children}
+      </label>
       {error ? (
         <span className="mt-1 block text-[11px] text-[color:var(--color-sig-text)]">{error}</span>
       ) : (
@@ -757,6 +769,39 @@ export function Field({
           <span className="mt-1 block text-[11px] text-[color:var(--color-ink-3)]">{hint}</span>
         )
       )}
-    </label>
+    </div>
+  )
+}
+
+/** Password input with an accessible visibility toggle. */
+export function PasswordInput({
+  className = '',
+  ...rest
+}: Omit<InputHTMLAttributes<HTMLInputElement>, 'type'>) {
+  const { t } = useI18n()
+  const [visible, setVisible] = useState(false)
+  const toggleLabel = visible ? t('auth.hidePassword') : t('auth.showPassword')
+  return (
+    <div className="relative flex items-center">
+      <input
+        {...rest}
+        type={visible ? 'text' : 'password'}
+        className={`fld pr-9 ${className}`}
+      />
+      <button
+        type="button"
+        onClick={(e) => {
+          e.preventDefault()
+          e.stopPropagation()
+          setVisible((v) => !v)
+        }}
+        aria-label={toggleLabel}
+        aria-pressed={visible}
+        title={toggleLabel}
+        className="absolute right-1.5 inline-flex h-6 w-6 items-center justify-center rounded text-[color:var(--color-ink-3)] hover:text-[color:var(--color-ink)]"
+      >
+        {visible ? <IconEyeOff size={14} /> : <IconEye size={14} />}
+      </button>
+    </div>
   )
 }

@@ -4,8 +4,10 @@ import type { ConventionItem, ConventionsOut } from '../../lib/types'
 import { ErrorNotice, Module, SkeletonLines } from '../../app/ui'
 import { useI18n } from '../../i18n'
 
-/** Le convenzioni predefinite hanno id noti: li tradiamo via i18n, con
- *  fallback sull'etichetta salvata nel progetto (per le convenzioni custom). */
+/**
+ * The default conventions have known ids: we translate them through i18n, falling back to the
+ * label saved in the project (for custom conventions).
+ */
 const KNOWN_IDS: Record<string, string> = {
   soft_hyphen: 'conventions.c_soft_hyphen',
   sigle: 'conventions.c_sigle',
@@ -14,7 +16,7 @@ const KNOWN_IDS: Record<string, string> = {
   filetti: 'conventions.c_filetti',
 }
 
-export default function ConventionsChecklist({ projectId }: { projectId: number }) {
+export default function ConventionsChecklist({ projectId, embedded = false }: { projectId: number; embedded?: boolean }) {
   const { t } = useI18n()
   const [items, setItems] = useState<ConventionItem[] | null>(null)
   const [error, setError] = useState<unknown>(null)
@@ -44,12 +46,8 @@ export default function ConventionsChecklist({ projectId }: { projectId: number 
     return key ? t(key) : item.label
   }
 
-  return (
-    <Module
-      tab={t('conventions.tab')}
-      quiet
-      aux={items ? <span>{`${done}/${items.length}`}</span> : undefined}
-    >
+  const body = (
+    <>
       {error != null && (
         <div className="mb-2">
           <ErrorNotice error={error} onDismiss={() => setError(null)} />
@@ -87,6 +85,18 @@ export default function ConventionsChecklist({ projectId }: { projectId: number 
           </ul>
         </>
       )}
+    </>
+  )
+
+  if (embedded) return <div>{body}</div>
+
+  return (
+    <Module
+      tab={t('conventions.tab')}
+      quiet
+      aux={items ? <span>{`${done}/${items.length}`}</span> : undefined}
+    >
+      {body}
     </Module>
   )
 }

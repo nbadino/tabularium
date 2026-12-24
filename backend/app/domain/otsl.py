@@ -1,25 +1,25 @@
-"""Generazione e parsing OTSL (formato tabella di MonkeyOCRv2).
+"""OTSL generation and parsing (MonkeyOCRv2's table format).
 
-Formato ufficiale (derivato da `core_runner.py::otsl_to_html`): token SENZA
-tag di chiusura; il contenuto di `<fcel>` termina al token successivo.
-  <fcel>text  cella piena (text fino al prossimo token)
-  <ecel>      cella vuota valida
-  <lcel>      estende colspan della cella valida a sinistra
-  <ucel>      estende rowspan della cella valida sopra
-  <xcel>      cella invalida (interiore di un merge 2D)
-  <nl>        separatore di riga
+Official format (derived from `core_runner.py::otsl_to_html`): tokens WITHOUT a closing tag; the
+content of `<fcel>` ends at the next token.
+  <fcel>text  full cell (text up to the next token)
+  <ecel>      valid empty cell
+  <lcel>      extends the colspan of the valid cell on the left
+  <ucel>      extends the rowspan of the valid cell above
+  <xcel>      invalid cell (inside a 2D merge)
+  <nl>        row separator
 
-`otsl_to_grid` è un port fedele dell'algoritmo ufficiale `otsl_to_html`
-(usato come oracle nei test: genero OTSL, lo riperso, confronto le griglie).
+`otsl_to_grid` is a faithful port of the official `otsl_to_html` algorithm (used as an oracle in
+the tests: generate OTSL, parse it back, compare the grids).
 """
 from __future__ import annotations
 
 from html.parser import HTMLParser
 from typing import Any
 
-# --- modelli griglia ----------------------------------------------------------
-# griglia = {"rows": R, "cols": C, "cells": [{"r","c","rowspan","colspan","text"}]}
-#           phantom_cols opzionale: colonne con filetto sbiadito ("fantasma").
+# --- grid models --------------------------------------------------------------
+# grid = {"rows": R, "cols": C, "cells": [{"r","c","rowspan","colspan","text"}]}
+#        optional phantom_cols: columns with a faded rule ("phantom").
 
 
 def _start_text(cells: list[dict], r: int, c: int) -> str | None:
@@ -30,11 +30,11 @@ def _start_text(cells: list[dict], r: int, c: int) -> str | None:
 
 
 def grid_to_otsl(grid: dict) -> str:
-    """Codifica una griglia (celle logiche con span) in OTSL."""
+    """Encode a grid (logical cells with spans) as OTSL."""
     rows = int(grid.get("rows", 0))
     cols = int(grid.get("cols", 0))
     if rows <= 0 or cols <= 0 or rows * cols > 4096:
-        raise ValueError(f"griglia non valida: {rows}x{cols}")
+        raise ValueError(f"invalid grid: {rows}x{cols}")
 
     meta: list[list[str | None]] = [[None] * cols for _ in range(rows)]
     for cell in grid.get("cells", []):
@@ -43,7 +43,7 @@ def grid_to_otsl(grid: dict) -> str:
         rs = max(1, int(cell.get("rowspan", 1)))
         cs = max(1, int(cell.get("colspan", 1)))
         if r < 0 or c < 0 or r + rs > rows or c + cs > cols:
-            raise ValueError(f"cella fuori griglia: {cell}")
+            raise ValueError(f"cell outside the grid: {cell}")
         for rr in range(r, r + rs):
             for cc in range(c, c + cs):
                 if rr == r and cc == c:
@@ -60,8 +60,8 @@ def grid_to_otsl(grid: dict) -> str:
         tokens: list[str] = []
         for cc in range(cols):
             kind = meta[rr][cc]
-            # NB: OTSL non ha tag di chiusura: il contenuto di <fcel> termina
-            # al token successivo (coerente con otsl_to_html ufficiale).
+            # NB: OTSL has no closing tags: the content of <fcel> ends at the next token
+            # (consistent with the official otsl_to_html).
             if kind == "start":
                 text = _start_text(grid.get("cells", []), rr, cc)
                 if text:
@@ -81,14 +81,13 @@ def grid_to_otsl(grid: dict) -> str:
 
 
 def otsl_to_grid(otsl: str) -> dict:
-    """Ripersa un OTSL nella griglia logica (port dell'algoritmo ufficiale)."""
+    """Parse OTSL back into the logical grid (port of the official algorithm)."""
     grid: list[list[dict | None]] = []
 
     for row_str in otsl.split("<nl>"):
-        # Il modello chiude spesso l'ultima riga con ``<nl>``. Non trasformare
-        # quel separatore finale in una riga vuota della griglia: altrimenti
-        # la UI mostra una riga fantasma e il merge delle bande calcola una
-        # dimensione diversa da quella reale.
+        # The model often closes the last row with ``<nl>``. Do not turn that final separator
+        # into an empty grid row: otherwise the UI shows a phantom row and merging the bands
+        # computes a size different from the real one.
         if not row_str.strip():
             continue
         r_idx = len(grid)
@@ -100,7 +99,7 @@ def otsl_to_grid(otsl: str) -> dict:
             while len(grid[r_idx]) <= col_idx:
                 grid[r_idx].append(None)
             cell = grid[r_idx][col_idx]
-            if cell is not None:  # posizione già occupata
+            if cell is not None:  # slot already occupied
                 col_idx += 1
                 continue
             if tag in ("fcel", "ecel"):
@@ -158,12 +157,11 @@ def otsl_to_grid(otsl: str) -> dict:
 
 
 def looks_like_otsl(source: str) -> bool:
-    """Indica se ``source`` contiene OTSL nativo, anche se è troncato.
+    """Tell whether ``source`` contains native OTSL, even when truncated.
 
-    Alcuni endpoint Paddle configurati con il prompt ``Table Recognition:``
-    restituiscono OTSL senza tag di chiusura, mentre la documentazione del
-    pipeline completo descrive HTML. Il formato reale va quindi rilevato dal
-    payload, non fissato soltanto nell'adapter.
+    Some Paddle endpoints configured with the ``Table Recognition:`` prompt return OTSL without
+    closing tags, while the documentation of the full pipeline describes HTML. The real format
+    must therefore be detected from the payload, not fixed only in the adapter.
     """
     import re
 
@@ -171,7 +169,7 @@ def looks_like_otsl(source: str) -> bool:
 
 
 def normalize_cells(cells: list[dict]) -> list[dict]:
-    """Celle normalizzate (ordinate per r,c) per confronti deterministici."""
+    """Normalised cells (sorted by r,c) for deterministic comparisons."""
     return sorted(
         (
             {
@@ -188,7 +186,7 @@ def normalize_cells(cells: list[dict]) -> list[dict]:
 
 
 class _HtmlTableParser(HTMLParser):
-    """Parser stdlib per l'HTML tabellare prodotto da END2END."""
+    """Stdlib parser for the table HTML produced by END2END."""
 
     def __init__(self) -> None:
         super().__init__(convert_charrefs=True)
@@ -231,7 +229,7 @@ class _HtmlTableParser(HTMLParser):
 
 
 def html_to_otsl(source: str) -> str:
-    """Converte il primo `<table>` HTML in OTSL, preservando span e testo."""
+    """Convert the first HTML `<table>` to OTSL, preserving spans and text."""
     if not source or "<table" not in source.lower():
         return ""
     parser = _HtmlTableParser()
@@ -291,28 +289,3 @@ def html_to_otsl(source: str) -> str:
             index += 1
         output.append("".join(tokens))
     return "<nl>".join(output)
-
-
-def grid_to_html(grid: dict) -> str:
-    """The grid as an HTML table: the first `header_rows` rows in `<th>`, spans kept."""
-    from html import escape
-
-    rows = int(grid.get("rows", 0))
-    header_rows = int(grid.get("header_rows") or 0)
-    starts: dict[int, list[dict]] = {}
-    for cell in grid.get("cells", []):
-        starts.setdefault(int(cell.get("r", 0)), []).append(cell)
-    out = ["<table>"]
-    for r in range(rows):
-        tag = "th" if r < header_rows else "td"
-        cells = []
-        for cell in sorted(starts.get(r, []), key=lambda c: int(c.get("c", 0))):
-            attrs = "".join(
-                f' {name}="{int(cell.get(name, 1))}"'
-                for name in ("rowspan", "colspan")
-                if int(cell.get(name, 1) or 1) > 1
-            )
-            cells.append(f"<{tag}{attrs}>{escape(str(cell.get('text') or ''), quote=False)}</{tag}>")
-        out.append("<tr>" + "".join(cells) + "</tr>")
-    out.append("</table>")
-    return "".join(out)

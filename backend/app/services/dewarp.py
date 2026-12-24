@@ -1,18 +1,17 @@
-"""Allineamento e rettifica geometrica delle pagine.
+"""Alignment and geometric rectification of the pages.
 
-La rettifica neurale è **una sola**: il preprocessore ufficiale di MonkeyOCRv2
-(v. ``monkey_preprocess.py``), cioè lo stesso stadio che ``core_runner.py`` del
-repo esegue su ogni pagina prima del parsing. I motori alternativi che erano
-integrati qui (UVDoc via PaddleOCR, DocScanner-L) sono usciti: erano surrogati
-scelti prima che quello del modello fosse raggiungibile, e tenerli in parallelo
-significava poter preparare le pagine in un modo diverso da come il modello si
-aspetta di riceverle. Il vecchio modello cubico ``page-dewarp`` era già stato
-rimosso: sulle pagine multi-colonna interpretava il testo come geometria del
-foglio e generava onde, crop o bande ai bordi.
+There is **only one** neural rectification: the official MonkeyOCRv2 preprocessor (see
+``monkey_preprocess.py``), that is, the same stage that the repo's ``core_runner.py`` runs on
+every page before parsing. The alternative engines that were integrated here (UVDoc through
+PaddleOCR, DocScanner-L) are gone: they were substitutes chosen before the model's own was
+reachable, and keeping them in parallel meant pages could be prepared in a way different from
+what the model expects. The old cubic ``page-dewarp`` model had already been removed: on
+multi-column pages it read the text as the geometry of the sheet and generated waves, crops or
+bands at the edges.
 
-Restano gli strumenti che non sono rettifiche automatiche alternative:
-``deskew`` (sola rotazione, la ripiega sempre sicura) e le correzioni manuali
-``perspective``/``mesh``, che applicano una geometria disegnata dall'utente.
+What remains are the tools that are not alternative automatic rectifications: ``deskew``
+(rotation only, the always safe fallback) and the manual ``perspective``/``mesh`` corrections,
+which apply a geometry drawn by the user.
 """
 from __future__ import annotations
 
@@ -25,11 +24,10 @@ LEVELS = ("basic", "medium", "high")
 
 
 def describe_levels() -> list[dict]:
-    """`medium` e `high` sono lo stesso motore: il preprocessore ufficiale non
-    ha varianti di qualità, quindi i due livelli restano solo per compatibilità
-    dell'API di allineamento."""
+    """`medium` and `high` are the same engine: the official preprocessor has no quality
+    variants, so the two levels remain only for compatibility of the alignment API."""
     return [
-        {"id": "basic", "label": "deskew.levelBasic", "desc": "Solo rotazione (il più sicuro)"},
+        {"id": "basic", "label": "deskew.levelBasic", "desc": "Rotation only (the safest)"},
         {"id": "medium", "label": "deskew.levelMedium", "desc": "Preprocessore ufficiale MonkeyOCRv2"},
         {"id": "high", "label": "deskew.levelHigh", "desc": "Preprocessore ufficiale MonkeyOCRv2"},
     ]
@@ -41,12 +39,12 @@ _transform_lock = threading.RLock()
 
 
 def last_engine() -> str:
-    """Motore usato dall'ultima richiesta (utile per feedback diagnostico)."""
+    """Engine used by the last request (useful as diagnostic feedback)."""
     return _last_engine
 
 
 def last_diagnostics() -> dict:
-    """Dettagli dell'ultimo tentativo, senza nascondere il fallback."""
+    """Details of the last attempt, without hiding the fallback."""
     return dict(_last_diagnostics)
 
 
@@ -62,14 +60,12 @@ class TransformResult:
 
 
 def align_page(image: Image.Image, level: str = "medium", strength: float = 1.0) -> tuple[Image.Image, float]:
-    """Allinea la pagina: `basic` ruota soltanto, `medium`/`high` applicano il
-    preprocessore ufficiale.
+    """Align the page: `basic` only rotates, `medium`/`high` apply the official preprocessor.
 
-    A differenza dei vecchi motori, il preprocessore non riceve una pagina già
-    ruotata: `core_runner.py` gli passa l'originale e la rettifica include la
-    rotazione, quindi un deskew prima o dopo sarebbe una deformazione in più.
-    L'angolo restituito è perciò 0 quando il modello lavora, ed è quello del
-    deskew solo quando si ripiega su di esso.
+    Unlike the old engines, the preprocessor does not receive a page already rotated:
+    `core_runner.py` gives it the original and the rectification includes the rotation, so a
+    deskew before or after would be one deformation too many. The angle returned is therefore 0
+    when the model works, and the deskew's only when falling back to it.
     """
     with _transform_lock:
         return _align_page_locked(image, level, strength)
@@ -94,7 +90,7 @@ def _align_page_locked(image: Image.Image, level: str, strength: float) -> tuple
         )
         _last_diagnostics["fallback"] = "deskew"
 
-    # Ripiego sempre sicuro: la rotazione non introduce geometria nuova.
+    # Always safe fallback: rotation introduces no new geometry.
     aligned, angle = deskew(image)
     _last_engine = "deskew"
     _last_diagnostics["deskew_angle"] = angle
@@ -108,7 +104,7 @@ def run_transform(
     perspective_points: list[list[float]] | None = None,
     mesh_grid: list[list[list[float]]] | None = None,
 ) -> TransformResult:
-    """Esegue un motore esplicito e dichiara ogni fallback o fallimento."""
+    """Run an explicit engine and declare every fallback or failure."""
     with _transform_lock:
         return _run_transform_locked(
             image,
@@ -125,8 +121,8 @@ def _run_transform_locked(
     perspective_points: list[list[float]] | None = None,
     mesh_grid: list[list[list[float]]] | None = None,
 ) -> TransformResult:
-    """Implementazione serializzata: la diagnostica dell'ultimo tentativo è
-    globale, e il preprocessore ufficiale è un sottoprocesso solo."""
+    """Serialised implementation: the diagnostics of the last attempt are global, and the
+    official preprocessor is a single subprocess."""
     global _last_engine, _last_diagnostics
     from .images import deskew, mesh_rectify, perspective_rectify
 
@@ -152,11 +148,10 @@ def _run_transform_locked(
             _last_diagnostics["mesh_error"] = str(exc)
             return TransformResult(image, engine, "none", error=str(exc), diagnostics=last_diagnostics())
     if engine == "monkeyocr":
-        # Percorso ufficiale MonkeyOCRv2: `core_runner.py` passa la pagina al
-        # `Preprocessor` così com'è, senza deskew prima né dopo, e ne usa
-        # l'uscita per tutti gli stadi successivi. Qui non applichiamo nemmeno
-        # il guard anti-crop: il preprocessore restituisce una tela della stessa
-        # dimensione dell'ingresso, quindi non c'è ritaglio da sorvegliare.
+        # Official MonkeyOCRv2 path: `core_runner.py` passes the page to the `Preprocessor` as
+        # it is, with no deskew before or after, and uses its output for all the later stages.
+        # Here we do not even apply the anti-crop guard: the preprocessor returns a canvas of
+        # the same size as the input, so there is no cropping to watch for.
         from . import monkey_preprocess
 
         candidate = monkey_preprocess.preprocess(image)

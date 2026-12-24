@@ -1,4 +1,4 @@
-"""API training: stato GPU, start/stop run, status e streaming log via SSE."""
+"""Training API: GPU state, start/stop of a run, status and log streaming over SSE."""
 from __future__ import annotations
 
 import asyncio
@@ -66,7 +66,7 @@ def training_preflight(
     request: Request,
     _auth: dict = Depends(require_resource(write=True)),
 ) -> dict:
-    """Verifica dataset, repo/env e GPU prima dell'avvio."""
+    """Check dataset, repo/env and GPU before the start."""
     _require_project(project_id)
     lang = parse_lang(request.headers.get("accept-language"))
     return trainer.preflight(project_id, payload.model_dump(exclude_unset=True), lang=lang)
@@ -78,10 +78,10 @@ def training_runs(
     limit: int = 50,
     _auth: dict = Depends(require_resource(write=False)),
 ) -> dict:
-    """Storico delle run del progetto, dalla più recente.
+    """History of the project's runs, most recent first.
 
-    Prima la pagina conosceva solo l'ultima run: confrontare due tentativi o
-    riprendere da un checkpoint vecchio richiedeva di ricordarsi un ID.
+    Before, the page knew only the latest run: comparing two attempts or resuming from an old
+    checkpoint meant remembering an ID.
     """
     _require_project(project_id)
     return {"items": trainer.list_runs(project_id, limit=max(1, min(200, int(limit))))}
@@ -115,10 +115,13 @@ def training_cleanup(
     payload: dict,
     user: dict = Depends(require_resource(write=True)),
 ) -> dict:
-    """Rimuove la directory di una run remota dopo una conferma esplicita."""
+    """Remove a remote run's directory after an explicit confirmation."""
     _require_project(project_id)
     try:
-        result = trainer.cleanup_remote_run(project_id, str(payload.get("run_id") or ""))
+        result = trainer.cleanup_remote_run(
+            project_id, str(payload.get("run_id") or ""),
+            discard_unrecovered=payload.get("discard_unrecovered") is True,
+        )
     except (FileNotFoundError, ValueError) as exc:
         raise HTTPException(status_code=400, detail=str(exc)) from exc
     with connect() as conn:
@@ -133,13 +136,45 @@ def training_cleanup(
     return result
 
 
+@router.post("/api/projects/{project_id}/training/recover")
+def training_recover(
+    project_id: int,
+    payload: dict,
+    user: dict = Depends(require_resource(write=True)),
+) -> dict:
+    """Mark a failed run finished when the training exited 0 and its checkpoints
+    are downloaded and verified, and only a later bookkeeping step failed.
+
+    The previous error stays in the run under `recovery`; prepare-checkpoint
+    then works as for any finished run.
+    """
+    _require_project(project_id)
+    run_id = str(payload.get("run_id") or "")
+    try:
+        run = trainer.recover_run(project_id, run_id, reason=str(payload.get("reason") or ""))
+    except FileNotFoundError as exc:
+        raise HTTPException(status_code=404, detail=str(exc)) from exc
+    except ValueError as exc:
+        raise HTTPException(status_code=400, detail=str(exc)) from exc
+    with connect() as conn:
+        auditsvc.record(
+            conn,
+            user,
+            "training.run_recovered",
+            resource_type="project",
+            resource_id=project_id,
+            payload={"run_id": run_id, "evidence": (run.get("recovery") or {}).get("evidence")},
+        )
+    return {"run": run}
+
+
 @router.get("/api/projects/{project_id}/training/prepare-checkpoint")
 def training_prepare_checkpoint_status(
     project_id: int,
     run_id: str,
     _auth: dict = Depends(require_resource(write=False)),
 ) -> dict:
-    """Stato del merge/registrazione del checkpoint, con il log del job."""
+    """State of the checkpoint's merge/registration, with the job's log."""
     _require_project(project_id)
     try:
         return checkpoint_prepare._job_status(project_id, run_id)  # noqa: SLF001
@@ -155,7 +190,7 @@ def training_prepare_checkpoint(
     payload: dict,
     user: dict = Depends(require_resource(write=True)),
 ) -> dict:
-    """Avvia in background il merge (remoto se la run era remota) e la registrazione."""
+    """Start the merge (remote when the run was remote) and the registration in the background."""
     _require_project(project_id)
     run_id = str(payload.get("run_id") or "")
     try:
@@ -182,10 +217,10 @@ def training_auto(
     payload: dict,
     user: dict = Depends(require_resource(write=True)),
 ) -> dict:
-    """Un click: noleggia la GPU, prepara l'ambiente e avvia la run.
+    """One click: rent the GPU, prepare the environment and start the run.
 
-    Spende denaro sull'account Vast.ai: resta riservato all'amministratore,
-    che possiede la chiave. Il job è persistito e la UI mostra le fasi.
+    It spends money on the Vast.ai account: it stays reserved to the administrator, who owns the
+    key. The job is persisted and the UI shows the phases.
     """
     from ..services import vault
 
@@ -212,6 +247,13 @@ def training_auto(
             max_dph=max(0.1, min(20.0, float(payload.get("max_dph") or 1.0))),
             min_gpu_ram_gb=max(8, min(160, int(payload.get("min_gpu_ram_gb") or 24))),
             disk_gb=max(20, min(500, int(payload.get("disk_gb") or 100))),
+            gpu_name=str(payload.get("gpu_name") or "")[:64],
+            allow_stale_dataset=payload.get("allow_stale_dataset") is True,
+            datacenter_only=payload.get("datacenter_only") is True,
+            verified_only=payload.get("verified_only") is True,
+            # On by default: only an explicit false skips the gold-set evaluation.
+            gold_eval_enabled=payload.get("gold_eval") is not False,
+            gold_eval_max_minutes=payload.get("gold_eval_max_minutes"),
         )
     except (ValueError, TypeError, OSError) as exc:
         raise HTTPException(status_code=400, detail=str(exc)) from exc
@@ -270,7 +312,7 @@ def training_register_model(
     payload: dict,
     user: dict = Depends(require_resource(write=True)),
 ) -> dict:
-    """Rende selezionabile nel Registro il checkpoint dell'ultima run finita."""
+    """Make the checkpoint of the last finished run selectable in the Registry."""
     _require_project(project_id)
     try:
         model = custom_models.register_training_checkpoint(
@@ -324,7 +366,7 @@ def training_stream(
             else:
                 idle += 1
             if not st["active"] and state in ("finished", "failed", "stopped"):
-                # termina poco dopo la fine della run
+                # ends shortly after the run ends
                 if idle >= 5:
                     yield "data: {\"state\": \"done\"}\n\n"
                     break

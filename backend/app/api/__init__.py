@@ -1,7 +1,7 @@
 """API routes package.
 
-`register_routers(app)` raccoglie tutti i router; aggiungere qui i nuovi
-moduli man mano che le milestone li introducono.
+`register_routers(app)` gathers every router; add new modules here as the milestones introduce
+them.
 """
 from __future__ import annotations
 
@@ -15,7 +15,9 @@ from . import (
     collections,
     consensus,
     datasets,
+    deposit,
     evaluate,
+    iiif,
     live,
     models,
     pages,
@@ -24,8 +26,10 @@ from . import (
     prelabel,
     projects,
     recognition,
+    search,
     settings,
     system,
+    table_series,
     training,
     users,
     zip_imports,
@@ -33,10 +37,10 @@ from . import (
 
 
 def register_routers(app: FastAPI) -> None:
-    # Pubblici: health/info e l'intero gate di autenticazione (status/setup/login).
+    # Public: health/info and the whole authentication gate (status/setup/login).
     app.include_router(system.router)
     app.include_router(auth.router)
-    # Riservati: il resto delle API, protette da get_current_user in ogni router.
+    # Restricted: the rest of the API, protected by get_current_user in every router.
     app.include_router(settings.router)
     app.include_router(users.router)
     app.include_router(projects.router)
@@ -44,10 +48,11 @@ def register_routers(app: FastAPI) -> None:
     app.include_router(collections.router)
     app.include_router(consensus.router)
     app.include_router(zip_imports.router)
+    app.include_router(iiif.router)
     app.include_router(page_work.router)
     app.include_router(blocks.router)
-    # WebSocket (presenza/notifiche): autenticazione ed accesso gestiti al suo
-    # interno, il router non ha dipendenze HTTP.
+    # WebSocket (presence/notifications): authentication and access are handled inside it, the
+    # router has no HTTP dependencies.
     app.include_router(live.router)
     app.include_router(datasets.router)
     app.include_router(models.router)
@@ -57,4 +62,7 @@ def register_routers(app: FastAPI) -> None:
     app.include_router(playground.router)
     app.include_router(prelabel.router)
     app.include_router(recognition.router)
+    app.include_router(search.router)
+    app.include_router(table_series.router)
+    app.include_router(deposit.router)
     app.include_router(cloud.router)

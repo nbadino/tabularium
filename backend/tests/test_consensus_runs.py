@@ -43,7 +43,7 @@ def _project(client: TestClient, root: Path, pages: int = 2) -> tuple[int, list[
     archive = root / "archive"
     archive.mkdir(parents=True)
     for index in range(pages):
-        Image.new("RGB", (200, 300), "white").save(archive / f"p{index}.png")
+        Image.new("RGB", (200, 300), (255, 255, 255 - index)).save(archive / f"p{index}.png")
     project_id = client.post(
         "/api/projects", json={"name": "Consensus", "archive_dir": str(archive)}
     ).json()["id"]
@@ -303,6 +303,8 @@ def test_a_model_failing_the_same_way_again_and_again_is_stopped(tmp_path, monke
     from app.services import consensus
 
     _fake_clients(monkeypatch)
+    # One worker: which page is the first to be refused depends on the order pages end.
+    monkeypatch.setattr(consensus, "PAGES_IN_PARALLEL", 1)
     calls = {"argon": 0}
 
     class BrokeArgon(FakeArgon):
@@ -628,3 +630,284 @@ def test_a_recognition_can_read_with_a_saved_model_without_activating_it(tmp_pat
         assert {b["label"] for b in blocks} >= {"Title", "Table"}
         assert inference.get_inference_config()["enabled"] is False
         assert inference.get_inference_config() == before
+
+
+def test_a_busy_gateway_is_waited_out_instead_of_stopping_the_model(tmp_path, monkeypatch):
+    """Gemini behind the OpenCode gateway answers 429 "overloaded" in bursts. Three in a
+    row used to count as "out of credits" and fail all the pages left (549 on a Lloyd's
+    run); now the same page is sent again after a wait and the run goes on."""
+    from app.services import consensus
+
+    _fake_clients(monkeypatch)
+    monkeypatch.setattr(consensus, "TRANSIENT_WAITS", (0, 0, 0, 0))
+    calls = {"argon": 0}
+
+    class BusyArgon(FakeArgon):
+        def end2end(self, image, **kwargs):
+            calls["argon"] += 1
+            if calls["argon"] <= 3:  # the first page meets three 429s in a row
+                raise RuntimeError(
+                    "model gateway not reachable: 429 Client Error: Too Many Requests"
+                )
+            return super().end2end(image, **kwargs)
+
+    monkeypatch.setattr(
+        consensus.inference,
+        "client_for_profile",
+        lambda profile, **_k: FakeOcria() if profile["model_adapter_id"] == "llamaindex-ocria-1" else BusyArgon(),
+    )
+    with TestClient(app) as client:
+        project_id, page_ids = _project(client, tmp_path, pages=4)
+        ocria = _save_profile(client, OCRIA, "OCRia-1 (busy)")
+        argon = _save_profile(client, ARGON, "Argon (busy)")
+        created = client.post(
+            f"/api/projects/{project_id}/consensus-runs",
+            json={"page_ids": page_ids, "profile_ids": [ocria["id"], argon["id"]]},
+        )
+        run = _wait(client, project_id, created.json()["id"])
+        assert run["state"] == "finished", run
+        assert run["failed"] == 0 and run["succeeded"] == 8
+        assert calls["argon"] == 4 + 3
+
+
+def test_a_gateway_busy_for_too_long_fails_the_page_after_the_waits(tmp_path, monkeypatch):
+    from app.services import consensus
+
+    _fake_clients(monkeypatch)
+    monkeypatch.setattr(consensus, "TRANSIENT_WAITS", (0, 0))
+    calls = {"argon": 0}
+
+    class OverloadedArgon(FakeArgon):
+        def end2end(self, image, **_kwargs):
+            calls["argon"] += 1
+            raise RuntimeError('429 {"status":"RESOURCE_EXHAUSTED","message":"overloaded"}')
+
+    monkeypatch.setattr(
+        consensus.inference,
+        "client_for_profile",
+        lambda profile, **_k: FakeOcria() if profile["model_adapter_id"] == "llamaindex-ocria-1" else OverloadedArgon(),
+    )
+    with TestClient(app) as client:
+        project_id, page_ids = _project(client, tmp_path, pages=1)
+        ocria = _save_profile(client, OCRIA, "OCRia-1 (overloaded)")
+        argon = _save_profile(client, ARGON, "Argon (overloaded)")
+        created = client.post(
+            f"/api/projects/{project_id}/consensus-runs",
+            json={"page_ids": page_ids, "profile_ids": [ocria["id"], argon["id"]]},
+        )
+        run = _wait(client, project_id, created.json()["id"])
+        assert run["state"] == "finished_with_errors"
+        assert calls["argon"] == 1 + 2  # first try, then one per wait
+        assert run["failed"] == 1 and run["succeeded"] == 1
+
+
+def test_errors_that_waiting_does_not_cure_are_not_retried():
+    from app.services import consensus
+
+    assert consensus.is_transient("503 Service Unavailable")
+    assert consensus.is_transient("The inference service is overloaded. Please try again later.")
+    assert not consensus.is_transient("402 insufficient credits")
+    assert not consensus.is_transient("401 invalid api key")
+
+
+def test_a_restart_resumes_the_interrupted_run(tmp_path, monkeypatch):
+    """A deploy restarts the backend: the run carries on from where it was, keeping the
+    finished outputs, instead of failing every page still in the queue."""
+    from app.adapters import consensus as runstore
+    from app.services import consensus
+
+    _fake_clients(monkeypatch)
+    ocria_calls = {"n": 0}
+
+    class CountingOcria(FakeOcria):
+        def llamaindex_native_page(self, image, **kwargs):
+            ocria_calls["n"] += 1
+            return super().llamaindex_native_page(image, **kwargs)
+
+    monkeypatch.setattr(
+        consensus.inference,
+        "client_for_profile",
+        lambda profile, **_k: CountingOcria() if profile["model_adapter_id"] == "llamaindex-ocria-1" else FakeArgon(),
+    )
+    with TestClient(app) as client:
+        project_id, page_ids = _project(client, tmp_path, pages=3)
+        ocria = _save_profile(client, OCRIA, "OCRia-1 (restart)")
+        argon = _save_profile(client, ARGON, "Argon (restart)")
+
+        # The process dies mid-run: one output finished, one was in flight, the rest queued.
+        start = consensus._start
+        monkeypatch.setattr(consensus, "_start", lambda *_a, **_k: None)
+        run_id = client.post(
+            f"/api/projects/{project_id}/consensus-runs",
+            json={"page_ids": page_ids, "profile_ids": [ocria["id"], argon["id"]]},
+        ).json()["id"]
+        monkeypatch.setattr(consensus, "_start", start)
+        runstore.set_state(run_id, "running", started="2026-11-16T07:00:00+00:00")
+        outputs = runstore.outputs_for_model(run_id, f"p{ocria['id']}")
+        runstore.mark_output(outputs[0]["id"], "finished", blocks_json="[]")
+        runstore.mark_output(outputs[1]["id"], "running")
+
+        consensus.reconcile_runs()
+        run = _wait(client, project_id, run_id)
+        assert run["state"] == "finished", run
+        assert run["failed"] == 0 and run["succeeded"] == 6
+        assert ocria_calls["n"] == 2  # the finished page was not sent again
+
+
+def test_a_model_reads_several_pages_at_once(tmp_path, monkeypatch):
+    """One page at a time left Gemini at a page a minute: 11 hours for 560 pages. Each
+    model now keeps `PAGES_IN_PARALLEL` requests in flight, each on its own client."""
+    import threading
+
+    from app.services import consensus
+
+    _fake_clients(monkeypatch)
+    lock = threading.Lock()
+    seen = {"now": 0, "max": 0, "clients": set()}
+    gate = threading.Barrier(consensus.PAGES_IN_PARALLEL, timeout=5)
+
+    class SlowArgon(FakeArgon):
+        def end2end(self, image, **kwargs):
+            with lock:
+                seen["now"] += 1
+                seen["max"] = max(seen["max"], seen["now"])
+                seen["clients"].add(id(self))
+            try:
+                gate.wait()  # all the workers must be in flight together to pass
+            except threading.BrokenBarrierError:
+                pass
+            with lock:
+                seen["now"] -= 1
+            return super().end2end(image, **kwargs)
+
+    monkeypatch.setattr(
+        consensus.inference,
+        "client_for_profile",
+        lambda profile, **_k: FakeOcria() if profile["model_adapter_id"] == "llamaindex-ocria-1" else SlowArgon(),
+    )
+    with TestClient(app) as client:
+        project_id, page_ids = _project(client, tmp_path, pages=8)
+        ocria = _save_profile(client, OCRIA, "OCRia-1 (parallel)")
+        argon = _save_profile(client, ARGON, "Argon (parallel)")
+        created = client.post(
+            f"/api/projects/{project_id}/consensus-runs",
+            json={"page_ids": page_ids, "profile_ids": [ocria["id"], argon["id"]]},
+        )
+        run = _wait(client, project_id, created.json()["id"])
+        assert run["state"] == "finished" and run["succeeded"] == 16
+        assert seen["max"] == consensus.PAGES_IN_PARALLEL
+        assert len(seen["clients"]) == consensus.PAGES_IN_PARALLEL
+
+
+def test_replace_all_supersedes_older_consensus_without_deleting_history(tmp_path, monkeypatch):
+    """Overwriting a page with `mode='replace_all'` clears stale consensus comparisons
+    in the Studio and Table Editor while preserving explicit `?run_id=` history and
+    allowing a subsequent newer consensus run to appear."""
+    _fake_clients(monkeypatch)
+    with TestClient(app) as client:
+        project_id, page_ids = _project(client, tmp_path, pages=2)
+        ocria = _save_profile(client, OCRIA, "OCRia-1 (supersede)")
+        argon = _save_profile(client, ARGON, "Argon (supersede)")
+
+        created1 = client.post(
+            f"/api/projects/{project_id}/consensus-runs",
+            json={"page_ids": page_ids, "profile_ids": [ocria["id"], argon["id"]]},
+        )
+        assert created1.status_code == 202, created1.text
+        run1 = _wait(client, project_id, created1.json()["id"])
+
+        before = client.get(f"/api/pages/{page_ids[0]}/consensus").json()
+        assert before["run_id"] == run1["id"]
+        assert before["comparison"] is not None
+
+        # Full-page `replace_all` recognition on page 0 supersedes `run1` there,
+        # while leaving page 1 untouched.
+        rec = client.post(
+            f"/api/projects/{project_id}/recognition-runs",
+            json={
+                "page_ids": [page_ids[0]],
+                "engine": "model",
+                "profile_id": argon["id"],
+                "mode": "replace_all",
+                "confirm": True,
+                "stop_policy": "none",
+            },
+        )
+        assert rec.status_code == 202, rec.text
+        rec_id = rec.json()["id"]
+        rec_body: dict = {}
+        for _ in range(200):
+            rec_body = client.get(f"/api/projects/{project_id}/recognition-runs/{rec_id}").json()
+            if rec_body["state"] not in {"queued", "running"}:
+                break
+            time.sleep(0.02)
+        assert rec_body["state"] == "finished", rec_body
+
+        # Default Studio comparison is now empty for page 0, and Table Editor gets no stale cells.
+        after = client.get(f"/api/pages/{page_ids[0]}/consensus").json()
+        assert after["run_id"] is None
+        assert after["comparison"] is None
+
+        blocks = client.get(f"/api/pages/{page_ids[0]}/annotations").json()["items"]
+        (table_block,) = [b for b in blocks if b["label"] == "Table"]
+        grid = client.get(f"/api/blocks/{table_block['id']}/table").json()["grid"]
+        tbl_cmp = client.post(f"/api/blocks/{table_block['id']}/consensus", json=grid).json()
+        assert tbl_cmp["run_id"] is None
+        assert tbl_cmp["cells"] == []
+
+        decisions = client.get(f"/api/pages/{page_ids[0]}/consensus/decisions").json()
+        assert decisions["items"] == [] and decisions["resolved"] == []
+
+        # Historical comparison remains readable when explicitly requested by run_id (R9/R13).
+        hist = client.get(f"/api/pages/{page_ids[0]}/consensus?run_id={run1['id']}").json()
+        assert hist["run_id"] == run1["id"]
+        assert hist["comparison"] is not None
+
+        # Untouched page 1 still keeps its comparison from run1.
+        p1_cmp = client.get(f"/api/pages/{page_ids[1]}/consensus").json()
+        assert p1_cmp["run_id"] == run1["id"]
+        assert p1_cmp["comparison"] is not None
+
+        # A newer consensus run supersedes the clearance and shows up normally.
+        created2 = client.post(
+            f"/api/projects/{project_id}/consensus-runs",
+            json={"page_ids": [page_ids[0]], "profile_ids": [ocria["id"], argon["id"]]},
+        )
+        assert created2.status_code == 202, created2.text
+        run2 = _wait(client, project_id, created2.json()["id"])
+        latest = client.get(f"/api/pages/{page_ids[0]}/consensus").json()
+        assert latest["run_id"] == run2["id"]
+        assert latest["comparison"] is not None
+
+
+def test_adopting_consensus_with_replace_human_keeps_comparison_active(tmp_path, monkeypatch):
+    """Adopting a model from the active comparison with `replace_human=True` overwrites
+    blocks on purpose without hiding the comparison users are still working through."""
+    from app.adapters import blocks as blockstore
+
+    _fake_clients(monkeypatch)
+    with TestClient(app) as client:
+        project_id, page_ids = _project(client, tmp_path, pages=1)
+        with blockstore.writing() as writer:
+            writer.insert_block(
+                page_ids[0], label="Text", points=[[1, 1], [50, 50]],
+                content="human block", order_idx=1, prefill_source=None,
+            )
+            writer.commit()
+        ocria = _save_profile(client, OCRIA, "OCRia-1 (keep)")
+        argon = _save_profile(client, ARGON, "Argon (keep)")
+        created = client.post(
+            f"/api/projects/{project_id}/consensus-runs",
+            json={"page_ids": page_ids, "profile_ids": [ocria["id"], argon["id"]]},
+        )
+        run = _wait(client, project_id, created.json()["id"])
+        argon_key = next(m["key"] for m in run["models"] if m["profile_id"] == argon["id"])
+
+        adopted = client.post(
+            f"/api/projects/{project_id}/consensus-runs/{run['id']}/adopt",
+            json={"model_key": argon_key, "page_ids": page_ids, "replace_human": True},
+        )
+        assert adopted.status_code == 200, adopted.text
+        cmp = client.get(f"/api/pages/{page_ids[0]}/consensus").json()
+        assert cmp["run_id"] == run["id"]
+        assert cmp["comparison"] is not None

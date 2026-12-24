@@ -33,17 +33,17 @@ def test_ssh_executor_uses_checksum_and_strict_host_key(tmp_path: Path):
     launch = executor.launch_argv(recipe)
     assert "--checksum" in sync
     assert "StrictHostKeyChecking=yes" in sync[sync.index("-e") + 1]
-    # rsync non crea le directory padre: il launch deve fare mkdir prima.
+    # rsync does not create parent directories: the launch must do a mkdir first.
     assert "mkdir -p" in executor.mkdir_argv(recipe)[-1]
     assert any("UserKnownHostsFile=" in item for item in launch)
     assert "bash train.sh" in launch[-1]
-    # I fd del processo in background devono essere chiusi, altrimenti ssh
-    # resta appeso e start_run non ritorna mai.
+    # The background process's fds must be closed, otherwise ssh stays hanging and start_run
+    # never returns.
     assert "> /dev/null 2>&1 < /dev/null" in launch[-1]
 
 
 def test_executor_factory_rejects_unknown_provider(tmp_path: Path):
-    with pytest.raises(ValueError, match="non supportato"):
+    with pytest.raises(ValueError, match="unsupported training executor"):
         executor_from_config({"executor": "unknown"}, known_hosts=tmp_path)
 
 

@@ -1,38 +1,38 @@
-"""Modal: deployment serverless del server vLLM di MonkeyOCRv2-Parsing.
+"""Modal: serverless deployment of the MonkeyOCRv2-Parsing vLLM server.
 
-Template per la dashboard Tabularium: il profilo predefinito mantiene una GPU
-calda (`min_containers=1`) per privilegiare la latenza; il costo è a consumo.
-Impostando `TABULARIUM_MODAL_MIN_CONTAINERS=0` si abilita lo scale-to-zero.
+Template for the Tabularium dashboard: the default profile keeps a GPU warm (`min_containers=1`)
+to favour latency; the cost is pay-per-use. Setting `TABULARIUM_MODAL_MIN_CONTAINERS=0` enables
+scale-to-zero.
 
-Requisiti verificati sul repo ufficiale `Yuliang-Liu/MonkeyOCRv2`:
-  - `parsing/serve.py` esige vLLM >= 0.25 (registrazione del modello tramite
-    `modeling.modeling_monkeyocrv2_vllm`) oppure vLLM == 0.11 (legacy).
-  - Il checkpoint è `zenosai/MonkeyOCRv2-B-Parsing` (o `-S-Parsing`) da HF.
-  - Il modello gira in bfloat16: serve una GPU Ampere o successiva
-    (compute capability >= 8.0). La T4 NON è utilizzabile: vLLM rifiuta il
-    bfloat16 su compute capability < 8.0. Default qui: L4.
+Requirements verified on the official repo `Yuliang-Liu/MonkeyOCRv2`:
+  - `parsing/serve.py` requires vLLM >= 0.25 (registration of the model through
+    `modeling.modeling_monkeyocrv2_vllm`) or vLLM == 0.11 (legacy).
+  - The checkpoint is `zenosai/MonkeyOCRv2-B-Parsing` (or `-S-Parsing`) from HF.
+  - The model runs in bfloat16: it needs an Ampere GPU or later (compute capability >= 8.0). The
+    T4 is NOT usable: vLLM refuses bfloat16 on compute capability < 8.0. Default here: L4.
 
-Uso:
+Usage:
   pip install modal
-  modal setup                                   # una sola volta (autenticazione)
-  modal deploy scripts/cloud/modal_vllm.py      # crea/aggiorna l'endpoint
+  modal setup                                   # only once (authentication)
+  modal deploy scripts/cloud/modal_vllm.py      # creates/updates the endpoint
 
-L'URL dell'endpoint è stampato da `modal deploy` e ha forma:
+The endpoint's URL is printed by `modal deploy` and has the form:
   https://<WORKSPACE>--tabularium-vllm-serve.modal.run
-Nella card "Inferenza Modello & Cloud Offloading" di Tabularium usa:
+In Tabularium's Modal connection form use:
   https://<WORKSPACE>--tabularium-vllm-serve.modal.run/v1
 
-Costi di riferimento (verificati 2026-08, modal.com/pricing):
-  L4  ≈ 0,80 $/h attiva  ·  A10 ≈ 1,10 $/h  ·  0 $ a riposo.
-  Piano Starter: 30 $ di crediti gratuiti al mese.
+Reference costs (verified 2026-08, modal.com/pricing):
+  L4  ≈ $0.80/h active  ·  A10 ≈ $1.10/h  ·  $0 at rest.
+  Starter plan: $30 of free credits per month.
 
-Configurazione opzionale (env, letti al deploy):
-  TABULARIUM_MODAL_GPU       GPU Modal (default "L4"; es. "A10G")
-  TABULARIUM_MODAL_MODEL     checkpoint HF (default MonkeyOCRv2-B-Parsing)
-  TABULARIUM_MODAL_DFLASH    1 (default): abilita il draft ufficiale 2x
-  TABULARIUM_MODAL_MIN_CONTAINERS 1 (default): elimina il cold start
-  TABULARIUM_MODAL_MAX_INPUTS 1 (default): concorrenza per container; aumentare dopo aver misurato il modello
-  TABULARIUM_VLLM_API_KEY    se impostata, il server esige questa Bearer key
+Optional configuration (env, read at deploy time):
+  TABULARIUM_MODAL_GPU       Modal GPU (default "L4"; e.g. "A10G")
+  TABULARIUM_MODAL_MODEL     HF checkpoint (default MonkeyOCRv2-B-Parsing)
+  TABULARIUM_MODAL_DFLASH    1 (default): enables the official 2x draft
+  TABULARIUM_MODAL_MIN_CONTAINERS 1 (default): eliminates the cold start
+  TABULARIUM_MODAL_MAX_INPUTS 1 (default): concurrency per container; raise it after
+                             measuring the model
+  TABULARIUM_VLLM_API_KEY    when set, the server requires this Bearer key
 """
 
 import os
@@ -51,9 +51,9 @@ DFLASH_MODEL_ID = os.environ.get(
 GPU = os.environ.get("TABULARIUM_MODAL_GPU", "L4")
 PORT = 8888
 USE_DFLASH = os.environ.get("TABULARIUM_MODAL_DFLASH", "1").strip() != "0"
-# DFlash è documentato dal progetto MonkeyOCRv2 con vLLM 0.25.1 + CUDA 12.9.
-# Il pin resta sovrascrivibile per esperimenti, ma non si usa per errore una
-# wheel più recente con una ricetta DFlash non compatibile.
+# DFlash is documented by the MonkeyOCRv2 project with vLLM 0.25.1 + CUDA 12.9. The pin stays
+# overridable for experiments, but a more recent wheel is not used by mistake with an
+# incompatible DFlash recipe.
 VLLM_VERSION = os.environ.get("TABULARIUM_VLLM_VERSION", "0.25.1")
 MIN_CONTAINERS = int(os.environ.get("TABULARIUM_MODAL_MIN_CONTAINERS", "0"))
 MAX_CONTAINERS = int(os.environ.get("TABULARIUM_MODAL_MAX_CONTAINERS", "2"))
@@ -83,7 +83,7 @@ def apply_serving_overrides(argv):
 
 DFLASH_TOKENS = os.environ.get("TABULARIUM_MODAL_DFLASH_TOKENS", "").strip()
 
-# Volume persistente: il checkpoint (~3 GB) si scarica una sola volta.
+# Persistent volume: the checkpoint (~3 GB) is downloaded only once.
 weights = modal.Volume.from_name("monkeyocrv2-weights", create_if_missing=True)
 vllm_cache = modal.Volume.from_name("monkeyocrv2-vllm-cache", create_if_missing=True)
 
@@ -92,21 +92,20 @@ image = (
         "nvidia/cuda:12.9.0-devel-ubuntu22.04", add_python="3.11"
     )
     .apt_install("git", "gcc", "g++")
-    # vLLM con dipendenze CUDA; hf_transfer accelera il download dei pesi.
+    # vLLM with CUDA dependencies; hf_transfer accelerates downloading the weights.
     .pip_install(
         f"vllm=={VLLM_VERSION}",
         "huggingface_hub[hf_transfer]",
         extra_index_url="https://wheels.vllm.ai/0.25.1/cu129",
     )
-    # Repo ufficiale: NON si modifica e NON è un pacchetto pip (nessun
-    # setup.py/pyproject.toml alla radice). serve.py risolve i propri import
-    # dalla sua cartella: basta clonarlo.
+    # Official repo: it is NOT modified and is NOT a pip package (no setup.py/pyproject.toml at
+    # the root). serve.py resolves its own imports from its folder: cloning it is enough.
     .run_commands(
         "git clone --depth 1 https://github.com/Yuliang-Liu/MonkeyOCRv2 /opt/MonkeyOCRv2",
     )
     .env({
-        # Questa immagine contiene il CUDA toolkit: abilitiamo il sampler
-        # FlashInfer, evitando il collo di bottiglia del sampler Python/nativo.
+        # This image contains the CUDA toolkit: we enable the FlashInfer sampler, avoiding the
+        # bottleneck of the Python/native sampler.
         "VLLM_USE_FLASHINFER_SAMPLER": "1",
         "HF_XET_HIGH_PERFORMANCE": "1",
         "MAX_JOBS": "2",
@@ -120,13 +119,13 @@ app = modal.App(APP_NAME)
     image=image,
     gpu=GPU,
     timeout=3600,
-    # Due container consentono rolling deploy e assorbono una seconda
-    # richiesta durante un cold start; il limite resta configurabile per chi
-    # vuole una sola GPU (`TABULARIUM_MODAL_MAX_CONTAINERS=1`).
+    # Two containers allow rolling deploys and absorb a second request during a cold start; the
+    # limit stays configurable for whoever wants a single GPU
+    # (`TABULARIUM_MODAL_MAX_CONTAINERS=1`).
     max_containers=MAX_CONTAINERS,
     min_containers=MIN_CONTAINERS,
-    # Il container resta caldo 15 minuti dopo l'ultima richiesta: i cold start
-    # (caricamento del modello, alcuni minuti) non si ripetono a ogni chiamata.
+    # The container stays warm for 15 minutes after the last request: the cold starts (loading
+    # the model, a few minutes) are not repeated at every call.
     scaledown_window=900,
     volumes={
         "/weights": weights,
@@ -136,32 +135,30 @@ app = modal.App(APP_NAME)
 @modal.concurrent(max_inputs=MAX_INPUTS)
 @modal.web_server(PORT, startup_timeout=1800)
 def serve():
-    """Avvia parsing/serve.py del repo ufficiale su 0.0.0.0:8888.
+    """Start the official repo's parsing/serve.py on 0.0.0.0:8888.
 
-    `web_server` (v. modal.com/docs/sdk/py/latest/web_server) sonda la porta
-    dall'esterno per capire quando il container è pronto: la funzione deve
-    solo AVVIARE il processo e tornare, come da esempio ufficiale
-    (modal.com/docs/guide/webhooks) e come fanno tutti gli esempi `@app.server`
-    con `@modal.enter()`. Prima usava `subprocess.run(check=True)`, che
-    blocca finché vLLM non esce — cioè mai, finché serve traffico: la
-    funzione non tornava mai e Modal non segnava il container pronto (la
-    dashboard restava su "starting", ogni richiesta restava in coda o
-    otteneva un redirect, pur con vLLM realmente su e funzionante nei log —
-    riprodotto e confermato: stesso comportamento a ogni deploy). Con
-    `Popen` la funzione avvia il processo e torna, lasciandolo vivo in
-    background: esattamente il pattern degli esempi ufficiali.
+    `web_server` (see modal.com/docs/sdk/py/latest/web_server) probes the port from outside to
+    know when the container is ready: the function must only START the process and return, as in
+    the official example (modal.com/docs/guide/webhooks) and as all the `@app.server` examples
+    with `@modal.enter()` do. It used to use `subprocess.run(check=True)`, which blocks until
+    vLLM exits — that is, never, as long as it serves traffic: the function never returned and
+    Modal did not mark the container ready (the dashboard stayed on "starting", every request
+    stayed queued or got a redirect, though vLLM was really up and working in the logs —
+    reproduced and confirmed: same behaviour at every deploy). With `Popen` the function starts
+    the process and returns, leaving it alive in the background: exactly the pattern of the
+    official examples.
     """
     from huggingface_hub import snapshot_download
 
-    # MODEL_ID può puntare anche a -S-Parsing o a un checkpoint fine-tuned:
-    # non riusare una cartella B hard-coded, altrimenti un cambio env continua
-    # silenziosamente a servire i pesi precedenti.
+    # MODEL_ID can also point to -S-Parsing or to a fine-tuned checkpoint: do not reuse a
+    # hard-coded B folder, otherwise an env change silently goes on serving the previous
+    # weights.
     model_dir = f"/weights/{MODEL_VOLUME_PATH}" if MODEL_VOLUME_PATH else f"/weights/{Path(MODEL_ID).name}"
     if MODEL_VOLUME_PATH:
         if not os.path.isdir(model_dir) or not os.listdir(model_dir):
-            raise RuntimeError(f"checkpoint custom non trovato nel volume: {model_dir}")
+            raise RuntimeError(f"custom checkpoint not found in the volume: {model_dir}")
     elif not os.path.isdir(model_dir) or not os.listdir(model_dir):
-        print(f">> Scarico il checkpoint {MODEL_ID} in {model_dir}")
+        print(f">> Downloading the checkpoint {MODEL_ID} to {model_dir}")
         snapshot_download(repo_id=MODEL_ID, local_dir=model_dir)
         weights.commit()
 
@@ -169,12 +166,12 @@ def serve():
     if USE_DFLASH and not MODEL_VOLUME_PATH:
         if MODEL_ID != "zenosai/MonkeyOCRv2-B-Parsing":
             raise RuntimeError(
-                "DFlash è supportato dalla ricetta ufficiale solo con "
+                "DFlash is supported by the official recipe only with "
                 "MonkeyOCRv2-B-Parsing; imposta TABULARIUM_MODAL_DFLASH=0 "
                 "per un altro checkpoint"
             )
         if not os.path.isdir(draft_dir) or not os.listdir(draft_dir):
-            print(f">> Scarico il draft DFlash {DFLASH_MODEL_ID} in {draft_dir}")
+            print(f">> Downloading the DFlash draft {DFLASH_MODEL_ID} to {draft_dir}")
             snapshot_download(repo_id=DFLASH_MODEL_ID, local_dir=draft_dir)
             weights.commit()
 
@@ -187,10 +184,10 @@ def serve():
         "0.0.0.0",
         "--port",
         str(PORT),
-        # serve.py inoltra il resto degli argomenti a `vllm serve`.
+        # serve.py forwards the rest of the arguments to `vllm serve`.
     ]
     if USE_DFLASH:
-        # serve.py ufficiale espone il draft con l'opzione breve -d.
+        # The official serve.py exposes the draft with the short option -d.
         argv.extend(["-d", draft_dir])
         if DFLASH_TOKENS:
             argv.extend(["--dflash-num-speculative-tokens", DFLASH_TOKENS])
@@ -200,23 +197,23 @@ def serve():
     if api_key:
         argv.extend(["--", "--api-key", api_key])
 
-    print(">> Avvio:", " ".join(argv))
+    print(">> Starting:", " ".join(argv))
     argv = apply_serving_overrides(argv)
     proc = subprocess.Popen(argv)
 
-    # Non blocchiamo sulla readiness (ci pensa `startup_timeout` sondando la
-    # porta), ma un crash immediato (es. checkpoint corrotto, flag rifiutato
-    # da vLLM) va segnalato subito invece di far scadere 30 minuti di attesa.
+    # We do not block on readiness (`startup_timeout` takes care of it by probing the port), but
+    # an immediate crash (e.g. corrupt checkpoint, flag refused by vLLM) must be reported at
+    # once instead of letting 30 minutes of waiting expire.
     import time
     import urllib.request
 
     deadline = time.monotonic() + 5 * 60
     while time.monotonic() < deadline:
         if proc.poll() is not None:
-            raise RuntimeError(f"parsing/serve.py uscito con codice {proc.returncode} durante l'avvio")
+            raise RuntimeError(f"parsing/serve.py exited with code {proc.returncode} during startup")
         try:
             urllib.request.urlopen(f"http://127.0.0.1:{PORT}/health", timeout=2)
-            print(">> vLLM pronto su /health")
+            print(">> vLLM ready on /health")
             break
         except Exception:  # noqa: BLE001
             time.sleep(2)

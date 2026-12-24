@@ -1,10 +1,9 @@
 /**
- * La configurazione dell'istanza: come si chiama e chi può entrarci.
+ * The instance's configuration: what it is called and who can enter it.
  *
- * La lettura è aperta a chiunque è autenticato — sapere se la registrazione
- * è aperta non è un segreto — ma la scrittura è dell'amministratore. Chi non
- * lo è vede i campi spenti *e* la riga che spiega perché: un form disabilitato
- * senza motivo scritto è un vicolo cieco.
+ * Reading is open to anyone authenticated — knowing whether registration is open is not a secret
+ * — but writing belongs to the administrator. Whoever is not one sees the fields off *and* the
+ * row that explains why: a form disabled without a written reason is a dead end.
  */
 import { FormEvent, useEffect, useState } from 'react'
 import { NavLink } from 'react-router'
@@ -24,14 +23,14 @@ function withOidcDefaults(value: InstanceSettings): InstanceSettings {
     oidc_client_id: value.oidc_client_id ?? '',
     oidc_scopes: value.oidc_scopes ?? 'openid profile email',
     oidc_allowed_domains: value.oidc_allowed_domains ?? [],
-    oidc_button_label: value.oidc_button_label ?? 'SSO',
+    oidc_button_label: value.oidc_button_label ?? '',
     oidc_client_secret_set: value.oidc_client_secret_set ?? false,
   }
 }
 
 export default function InstanceSection({ isAdmin }: SectionProps) {
-  // Senza account (modalità locale) registrazione, ruolo predefinito e
-  // gestione utenti non riguardano nessuno: si mostra solo il nome.
+  // Without accounts (local mode) registration, default role and user management concern nobody:
+  // only the name is shown.
   const accounts = useAuth().enabled
   const { t } = useI18n()
   const [settings, setSettings] = useState<InstanceSettings | null>(null)
@@ -267,6 +266,7 @@ export default function InstanceSection({ isAdmin }: SectionProps) {
                     <input
                       className="fld"
                       value={settings.oidc_button_label}
+                      placeholder="SSO"
                       maxLength={40}
                       disabled={!isAdmin}
                       onChange={(e) => {

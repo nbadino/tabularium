@@ -53,6 +53,56 @@ def create(
     return run_id
 
 
+def create_finished(
+    project_id: int, models: list[dict[str, Any]], *, owner_id: int | None, at: str,
+) -> int:
+    """A run whose readings were made elsewhere: finished from the start, no queue.
+
+    Its outputs are added with `add_finished_outputs`. It is never `queued` or
+    `running`, so a restart has nothing to resume and no model is ever called for it.
+    """
+    with connect() as conn:
+        cursor = conn.execute(
+            "INSERT INTO consensus_runs (project_id, owner_id, state, models_json, started_at, ended_at) "
+            "VALUES (?,?, 'finished', ?, ?, ?)",
+            (project_id, owner_id, json.dumps(models, ensure_ascii=False), at, at),
+        )
+        conn.commit()
+        return int(cursor.lastrowid or 0)
+
+
+def add_finished_outputs(
+    run_id: int, page_id: int, blocks_by_model: dict[str, list[dict[str, Any]]], *, at: str,
+) -> None:
+    """Every model's reading of one page, in one transaction: a page is compared or absent."""
+    with connect() as conn:
+        conn.executemany(
+            "INSERT INTO consensus_outputs (run_id, page_id, model_key, state, blocks_json, started_at, ended_at) "
+            "VALUES (?,?,?, 'finished', ?, ?, ?)",
+            [
+                (run_id, page_id, key, json.dumps(blocks, ensure_ascii=False), at, at)
+                for key, blocks in blocks_by_model.items()
+            ],
+        )
+        conn.execute("UPDATE consensus_runs SET ended_at=? WHERE id=?", (at, run_id))
+        conn.commit()
+
+
+def compared_pages(project_id: int) -> dict[int, set[str]]:
+    """Per page of the project, the model keys that have a finished reading in some run."""
+    with connect() as conn:
+        rows = conn.execute(
+            "SELECT DISTINCT o.page_id, o.model_key FROM consensus_outputs o "
+            "JOIN consensus_runs r ON r.id = o.run_id "
+            "WHERE r.project_id=? AND o.state='finished'",
+            (project_id,),
+        ).fetchall()
+    out: dict[int, set[str]] = {}
+    for row in rows:
+        out.setdefault(int(row["page_id"]), set()).add(str(row["model_key"]))
+    return out
+
+
 def _run_out(row) -> dict[str, Any]:
     out = dict(row)
     out["models"] = json.loads(out.pop("models_json") or "[]")
@@ -136,14 +186,37 @@ def requeue_failed(run_id: int) -> int:
 
 
 def latest_run_for_page(page_id: int) -> int | None:
-    """The most recent run that has at least one finished output for the page."""
+    """The most recent non-superseded run that has at least one finished output for the page."""
     with connect() as conn:
         row = conn.execute(
-            "SELECT MAX(run_id) AS run_id FROM consensus_outputs "
-            "WHERE page_id=? AND state='finished'",
+            "SELECT MAX(o.run_id) AS run_id "
+            "FROM consensus_outputs o "
+            "JOIN pages p ON p.id = o.page_id "
+            "WHERE o.page_id=? AND o.state='finished' "
+            "  AND o.run_id > p.consensus_cleared_through",
             (page_id,),
         ).fetchone()
     return int(row["run_id"]) if row is not None and row["run_id"] is not None else None
+
+
+def latest_finished(project_id: int) -> dict[int, tuple[int, list[tuple[str, str | None]]]]:
+    """Per page: its most recent non-superseded run with a finished output, and the models that
+    finished in it with when they did."""
+    with connect() as conn:
+        rows = conn.execute(
+            "SELECT o.page_id, o.run_id, o.model_key, o.ended_at FROM consensus_outputs o "
+            "JOIN pages p ON p.id = o.page_id "
+            "WHERE p.project_id=? AND o.state='finished' AND o.run_id > p.consensus_cleared_through "
+            "ORDER BY o.run_id",
+            (project_id,),
+        ).fetchall()
+    out: dict[int, tuple[int, list[tuple[str, str | None]]]] = {}
+    for row in rows:
+        page_id, run_id = int(row["page_id"]), int(row["run_id"])
+        if page_id not in out or out[page_id][0] != run_id:
+            out[page_id] = (run_id, [])
+        out[page_id][1].append((row["model_key"], row["ended_at"]))
+    return out
 
 
 def page_outputs(run_id: int, page_id: int) -> list[dict[str, Any]]:
@@ -197,26 +270,30 @@ def block_geometry(block_id: int) -> dict[str, Any] | None:
     return {"page_id": int(row["page_id"]), "points": json.loads(row["points"] or "[]")}
 
 
-def reconcile(active_ids: set[int], *, message: str, ended: str) -> None:
-    """After a restart, close the runs no thread is working on any more."""
+def interrupted(active_ids: set[int]) -> list[dict[str, Any]]:
+    """After a restart, the runs no thread is working on any more, put back in the queue.
+
+    The outputs a dead thread left `running` go back to `queued` (their request was lost
+    with the process); the finished and failed ones are kept. Returns each run's id and
+    owner, so the caller can start it again.
+    """
     with connect() as conn:
         rows = conn.execute(
-            "SELECT id FROM consensus_runs WHERE state IN ('queued','running')"
+            "SELECT id, owner_id FROM consensus_runs WHERE state IN ('queued','running')"
         ).fetchall()
-        for row in rows:
-            run_id = int(row["id"])
-            if run_id in active_ids:
-                continue
+        runs = [dict(row) for row in rows if int(row["id"]) not in active_ids]
+        for run in runs:
             conn.execute(
-                "UPDATE consensus_outputs SET state='failed', error=?, ended_at=? "
-                "WHERE run_id=? AND state IN ('queued','running')",
-                (message, ended, run_id),
+                "UPDATE consensus_outputs SET state='queued', started_at=NULL "
+                "WHERE run_id=? AND state='running'",
+                (int(run["id"]),),
             )
             conn.execute(
-                "UPDATE consensus_runs SET state='failed', error=?, ended_at=? WHERE id=?",
-                (message, ended, run_id),
+                "UPDATE consensus_runs SET state='queued', ended_at=NULL WHERE id=?",
+                (int(run["id"]),),
             )
         conn.commit()
+    return runs
 
 
 # --- decisions --------------------------------------------------------------------

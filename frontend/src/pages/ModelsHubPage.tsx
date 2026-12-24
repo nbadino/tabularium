@@ -1,28 +1,27 @@
 /**
- * L'hub Modelli: il luogo unico in cui si sceglie il modello, si decide dove
- * eseguirlo e lo si mette in servizio.
+ * The Models hub: the single place where the model is chosen, where to run it is decided and it
+ * is put into service.
  *
- * Il percorso è in tre passi, nell'ordine in cui la decisione si prende
- * davvero: **modello → dove → configura**. Prima la libreria offriva su ogni
- * riga l'azione della destinazione salvata (scarica, avvia, deploya) e la
- * destinazione si cambiava da un modulo a parte: chi arrivava per la prima
- * volta vedeva porta, account Hugging Face e sette badge per riga prima di
- * aver scelto qualsiasi cosa. Ora ogni passo mostra solo ciò che serve a
- * quel passo, e la scelta fatta resta scritta nella linguetta del passo.
+ * The path has three steps, in the order in which the decision is really made: **model → where →
+ * configure**. Before, the library offered on every row the action of the saved destination
+ * (download, start, deploy) and the destination was changed from a separate module: whoever
+ * arrived for the first time saw a port, a Hugging Face account and seven badges per row before
+ * having chosen anything. Now every step shows only what that step needs, and the choice made
+ * stays written in the step's tab.
  *
- * Lo stato del percorso vive nell'URL (`?modello=…&dove=…&passo=…`): il
- * pulsante Indietro del browser torna al passo precedente e un link
- * condiviso riapre la stessa configurazione.
+ * The state of the path lives in the URL (`?modello=…&dove=…&passo=…`): the browser's Back button
+ * returns to the previous step and a shared link reopens the same configuration.
  */
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
 import { Link, useSearchParams } from 'react-router'
 import { Badge, Collapsible, ErrorNotice, Modal, Module, Notice, PageHeader } from '../app/ui'
-import { useCanAdminister } from '../app/auth'
+import { useAuth, useCanAdminister } from '../app/auth'
 import ModelSettingsSection from './settings/ModelSettingsSection'
 import { apiGet, apiPut } from '../lib/api'
 import type { SystemInfo } from '../lib/types'
 import { syncInferenceFromBackend, useInference } from '../app/inference'
-import { CloudControlModal } from '../app/CloudControlModal'
+import { CloudSetup } from '../app/cloud/CloudSetup'
+import { IconPlayground } from '../app/icons'
 import { LlamaIndexSetup } from '../app/models/LlamaIndexSetup'
 import { ModelPicker } from '../app/models/ModelPicker'
 import { DestinationPicker } from '../app/models/DestinationPicker'
@@ -40,7 +39,7 @@ import {
 } from '../app/models/registry'
 import { useI18n } from '../i18n'
 
-/** Parole dell'URL, in italiano come le rotte (`/modelli`). */
+/** Words of the URL, in Italian like the routes (`/modelli`). */
 const STEP_PARAM: Record<StepId, string> = { model: 'modello', destination: 'dove', configure: 'configura' }
 const PARAM_STEP: Record<string, StepId> = { modello: 'model', dove: 'destination', configura: 'configure' }
 
@@ -53,9 +52,9 @@ export default function ModelsHubPage() {
   const [error, setError] = useState<unknown>(null)
   const [caps, setCaps] = useState<SystemInfo['capabilities'] | null>(null)
   const [remoteDone, setRemoteDone] = useState(false)
-  // Un modello con più varianti MLX pubblicate (es. bf16/8-bit)
-  // chiede quale quantizzazione usare nel momento in cui si sceglie «locale»:
-  // la variante decide i pesi scaricati, quindi appartiene a quella decisione.
+  // A model with several published MLX variants (e.g. bf16/8-bit) asks which
+  // quantisation to use at the moment "local" is chosen: the variant decides the weights
+  // downloaded, so it belongs to that decision.
   const [variantPrompt, setVariantPrompt] = useState(false)
   const [variantBusy, setVariantBusy] = useState(false)
   const stepsRef = useRef<HTMLElement>(null)
@@ -81,13 +80,13 @@ export default function ModelsHubPage() {
       .catch(() => {})
   }, [reload])
 
-  // La configurazione salvata è il punto di partenza quando l'URL non dice
-  // niente: si riapre il passo «Configura» di ciò che è in uso, così lo
-  // stato del server o dell'istanza è la prima cosa che si vede.
-  // The built-in default endpoint is not a choice (backend `configured`): a fresh
-  // install opens on choosing a model, not on a "local" it cannot run.
+  // The saved configuration is the starting point when the URL says nothing: the "Configure" step
+  // of what is in use is reopened, so the state of the server or the instance is the first thing
+  // seen. The built-in default endpoint is not a choice (backend `configured`): a fresh install
+  // opens on choosing a model, not on a "local" it cannot run.
   const configured = inference.configured && Boolean(inference.provider && inference.adapterId)
   const isAdmin = useCanAdminister()
+  const isViewer = useAuth().user?.role === 'viewer'
   const urlModel = params.get('modello')
   const urlDest = params.get('dove')
   const urlStep = PARAM_STEP[params.get('passo') ?? ''] ?? null
@@ -95,8 +94,9 @@ export default function ModelsHubPage() {
   const modelId = urlModel ?? (pristine && configured ? inference.adapterId : null)
   const destRaw = urlDest ?? (pristine && configured ? destinationForProvider(inference.provider) : null)
   const dest: Destination | null = isDestination(destRaw) ? destRaw : null
+  const rawStep = resolveStep(urlStep ?? (pristine && configured ? 'configure' : null), modelId ? models.find((m) => m.adapter_id === modelId) ?? null : null, dest)
+  const step = isViewer ? 'model' : rawStep
   const model = useMemo(() => models.find((m) => m.adapter_id === modelId) ?? null, [models, modelId])
-  const step = resolveStep(urlStep ?? (pristine && configured ? 'configure' : null), model, dest)
 
   const go = (next: { model?: string | null; dest?: Destination | null; step: StepId }) => {
     const p = new URLSearchParams()
@@ -107,8 +107,8 @@ export default function ModelsHubPage() {
     p.set('passo', STEP_PARAM[next.step])
     setRemoteDone(false)
     setParams(p)
-    // Il passo nuovo comincia sotto la linguetta: se la si è lasciata fuori
-    // schermo scorrendo il catalogo, la si riporta in vista.
+    // The new step begins under the tab: when it was left off screen by scrolling the catalog, it
+    // is brought back into view.
     const top = stepsRef.current?.getBoundingClientRect().top
     if (top != null && top < 0) stepsRef.current?.scrollIntoView({ block: 'start' })
   }
@@ -118,8 +118,8 @@ export default function ModelsHubPage() {
     setVariantBusy(true)
     setError(null)
     try {
-      // Il PUT sostituisce l'intero blocco degli override: si rilegge e si
-      // fonde, così la scelta della variante non cancella le altre.
+      // The PUT replaces the whole block of overrides: it is read again and merged, so choosing
+      // the variant does not erase the others.
       const current = await apiGet<{ overrides: Record<string, Record<string, unknown>> }>(
         `/system/model-settings/${model.adapter_id}`,
       )
@@ -138,8 +138,9 @@ export default function ModelsHubPage() {
   }
 
   const selectModel = (m: ModelItem) => {
-    // Cambiare modello invalida la destinazione solo se il nuovo modello non
-    // la accetta: chi ha scelto «Modal» e prova un altro modello resta lì.
+    if (isViewer) return
+    // Changing model invalidates the destination only when the new model does not accept it:
+    // whoever chose "Modal" and tries another model stays there.
     const keep = dest && destinationVerdict(m, dest).ok ? dest : null
     go({ model: m.adapter_id, dest: keep, step: 'destination' })
   }
@@ -162,7 +163,7 @@ export default function ModelsHubPage() {
       id: 'configure',
       n: 3,
       label: t('modelsHub.step.configure'),
-      // Il terzo passo non ha una scelta da ricordare: ha uno stato.
+      // The third step has no choice to remember: it has a state.
       value:
         model && dest
           ? inUseReady && model.adapter_id === inference.adapterId && dest === inUseDest
@@ -175,12 +176,21 @@ export default function ModelsHubPage() {
 
   return (
     <div className="p-4">
-      <PageHeader title={t('nav.models')} />
+      <PageHeader
+        title={t('nav.models')}
+        aux={
+          <Link to="/playground" className="btn btn-sm no-underline">
+            <IconPlayground size={13} />
+            {t('modelsHub.tryPlayground')}
+          </Link>
+        }
+      />
 
       {error != null && <div className="mb-3"><ErrorNotice error={error} /></div>}
+      {isViewer && <div className="mb-3"><Notice>{t('modelsHub.viewerReadOnly')}</Notice></div>}
 
-      {/* Cosa usa Tabularium adesso: la risposta a «cosa sto usando?» non
-          deve dipendere dal passo aperto. */}
+      {/* What Tabularium is using now: the answer to "what am I using?" must not depend on the
+          open step. */}
       <Module
         tab={t('modelsHub.inUseTitle')}
         quiet
@@ -205,7 +215,7 @@ export default function ModelsHubPage() {
               <div className="text-[14px] font-semibold" title={inference.url || undefined}>{t(`recognition.provider.${inUseDest ?? inference.provider}`)}</div>
             </div>
             <div className="ml-auto flex flex-wrap gap-2">
-              {!(step === 'configure' && modelId === inference.adapterId && dest === inUseDest) && (
+              {!isViewer && !(step === 'configure' && modelId === inference.adapterId && dest === inUseDest) && (
                 <button
                   type="button"
                   className="btn"
@@ -225,12 +235,12 @@ export default function ModelsHubPage() {
                   {t('modelsHub.tryPage')}
                 </Link>
               )}
-              {inUse && pristine && (
+              {!isViewer && inUse && pristine && (
                 <button type="button" className="btn" onClick={() => go({ model: null, dest: null, step: 'model' })}>
                   {t('modelsHub.chooseAnother')}
                 </button>
               )}
-              {inUseReady && (
+              {!isViewer && inUseReady && (
                 <Link to="/riconosci" className="btn btn-primary no-underline">
                   {t('modelsHub.goRecognize')}
                 </Link>
@@ -245,8 +255,8 @@ export default function ModelsHubPage() {
         {inUse && <p className="mt-2 text-[11px] text-[color:var(--color-ink-3)]">{t('modelsHub.sharedKeyNote')}</p>}
       </Module>
 
-      {/* I tre passi: la linguetta porta la scelta fatta, così tornare
-          indietro non costa rileggere la pagina per ricordarla. */}
+      {/* The three steps: the tab carries the choice made, so going back does not cost rereading
+          the page to remember it. */}
       {/* The 1-2-3 steps belong to choosing; with a model in use and nothing being
           changed they are noise. */}
       <nav ref={stepsRef} aria-label={t('modelsHub.stepsLabel')} className={`mt-3 scroll-mt-3 ${inUse && pristine ? 'hidden' : ''}`}>
@@ -273,6 +283,7 @@ export default function ModelsHubPage() {
           <ModelPicker
             models={models}
             loading={loading}
+            readOnly={isViewer}
             selectedId={model?.adapter_id ?? null}
             onSelect={selectModel}
             onChanged={() => reload(true)}
@@ -285,8 +296,8 @@ export default function ModelsHubPage() {
             selected={dest}
             caps={caps}
             onSelect={(d) => {
-              // «Locale» con più varianti MLX: si chiede prima quale
-              // quantizzazione, poi si prosegue alla configurazione.
+              // "Local" with several MLX variants: first ask which quantisation, then go on to
+              // the configuration.
               if (d === 'local' && (model.local.mlx_repo_choices?.length ?? 0) > 1) {
                 setVariantPrompt(true)
                 return
@@ -324,17 +335,13 @@ export default function ModelsHubPage() {
                 }}
               />
             ) : (
-              <CloudControlModal
+              <CloudSetup
                 key={`${dest}:${model.adapter_id}`}
-                open
-                inline
-                onlyProvider={dest}
-                focusProvider={dest}
-                focusAdapterId={model.adapter_id}
-                focusModelLabel={model.display_name}
-                onClose={() => {
-                  // In linea «chiudere» vuol dire «configurazione salvata»: si
-                  // resta sul passo e lo si dice.
+                provider={dest}
+                adapterId={model.adapter_id}
+                modelLabel={model.display_name}
+                onSaved={() => {
+                  // We stay on the step and say so.
                   void syncInferenceFromBackend().catch(() => {})
                   setRemoteDone(true)
                 }}

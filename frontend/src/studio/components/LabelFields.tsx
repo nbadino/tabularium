@@ -1,9 +1,9 @@
 /**
- * I campi di una classe, riusati da ogni punto in cui se ne crea o modifica una
- * (l'editor del progetto e il gesto rapido nello Studio). Tengono solo la
- * presentazione: lo stato vive in chi li usa, così le due superfici restano
- * allineate senza duplicare il markup.
+ * The fields of a class, reused wherever one is created or edited (the project's editor and the
+ * quick gesture in the Studio). They hold only the presentation: the state lives in whoever uses
+ * them, so the two surfaces stay aligned without duplicating the markup.
  */
+import { useEffect, useState } from 'react'
 import { Field } from '../../app/ui'
 import { useI18n } from '../../i18n'
 import type { LabelInput } from '../../lib/types'
@@ -39,31 +39,65 @@ export default function LabelFields({
   draftErr: string | null
 }) {
   const { t } = useI18n()
+  const [touched, setTouched] = useState<Set<string>>(() => new Set())
+  useEffect(() => {
+    // Reset touched flags whenever the parent clears the draft back to empty.
+    if (!draft.name && !draft.short && !draft.prompt) setTouched(new Set())
+  }, [draft.name, draft.short, draft.prompt])
+  const mark = (field: string) => setTouched((cur) => (cur.has(field) ? cur : new Set(cur).add(field)))
+  const showErr = (field: string, value: string) =>
+    draftErr === field && (touched.has(field) || value.length > 0)
+  const pickerColor = /^#[0-9a-f]{6}$/i.test(draft.color) ? draft.color : '#4a5560'
+
   return (
     <>
       <div className="grid grid-cols-2 gap-3">
-        <Field label={t('labels.name')} error={draftErr === 'name' ? t(LABEL_ERR_KEY.name) : null}>
+        <Field label={t('labels.name')} error={showErr('name', draft.name) ? t(LABEL_ERR_KEY.name) : null}>
           <input
             className="fld"
             value={draft.name}
             placeholder={t('labels.namePlaceholder')}
-            onChange={(e) => onDraft({ name: e.target.value })}
+            onBlur={() => mark('name')}
+            onChange={(e) => {
+              mark('name')
+              onDraft({ name: e.target.value })
+            }}
           />
         </Field>
-        <Field label={t('labels.short')} error={draftErr === 'short' ? t(LABEL_ERR_KEY.short) : null}>
+        <Field label={t('labels.short')} error={showErr('short', draft.short) ? t(LABEL_ERR_KEY.short) : null}>
           <input
             className="fld"
             value={draft.short}
             placeholder={t('labels.shortPlaceholder')}
-            onChange={(e) => onDraft({ short: e.target.value })}
+            onBlur={() => mark('short')}
+            onChange={(e) => {
+              mark('short')
+              onDraft({ short: e.target.value })
+            }}
           />
         </Field>
-        <Field label={t('labels.color')} error={draftErr === 'color' ? t(LABEL_ERR_KEY.color) : null}>
-          <input
-            className="fld"
-            value={draft.color}
-            onChange={(e) => onDraft({ color: e.target.value })}
-          />
+        <Field label={t('labels.color')} error={showErr('color', draft.color) ? t(LABEL_ERR_KEY.color) : null}>
+          <div className="flex items-center gap-2">
+            <input
+              type="color"
+              aria-label={t('labels.color')}
+              value={pickerColor}
+              onChange={(e) => {
+                mark('color')
+                onDraft({ color: e.target.value })
+              }}
+              className="h-8 w-8 shrink-0 cursor-pointer rounded border border-[color:var(--color-rule-field)] bg-white p-0.5"
+            />
+            <input
+              className="fld font-mono"
+              value={draft.color}
+              onBlur={() => mark('color')}
+              onChange={(e) => {
+                mark('color')
+                onDraft({ color: e.target.value })
+              }}
+            />
+          </div>
         </Field>
         <Field label={t('labels.kind')}>
           <select
@@ -82,14 +116,18 @@ export default function LabelFields({
       <Field
         label={t('labels.prompt')}
         hint={t('labels.promptHint')}
-        error={draftErr === 'prompt' ? t(LABEL_ERR_KEY.prompt) : null}
+        error={showErr('prompt', draft.prompt) ? t(LABEL_ERR_KEY.prompt) : null}
       >
         <input
           className="fld"
           value={draft.prompt}
           disabled={!requiresPrompt(draft.prompt_kind)}
           placeholder={t('labels.promptPlaceholder')}
-          onChange={(e) => onDraft({ prompt: e.target.value })}
+          onBlur={() => mark('prompt')}
+          onChange={(e) => {
+            mark('prompt')
+            onDraft({ prompt: e.target.value })
+          }}
         />
       </Field>
       <Field label={t('labels.aliases')} hint={t('labels.aliasesHint')}>

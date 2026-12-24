@@ -1,13 +1,12 @@
-"""Contratti per profili di dominio e adapter di modelli.
+"""Contracts for domain profiles and model adapters.
 
-Il database conserva annotazioni ricche e indipendenti dal modello. Un adapter
-traduce quello schema nei prompt, nei formati e nei vincoli del modello scelto.
-MonkeyOCRv2 è il primo adapter, non il contratto globale dell'applicazione.
+The database keeps rich, model-independent annotations. An adapter translates that schema into
+the prompts, formats and constraints of the chosen model. MonkeyOCRv2 is the first adapter, not
+the application's global contract.
 
-Ogni adapter dichiara la propria identità e il protocollo OCR. Le ricette di
-download e serving vivono in `model_registry.py` e `serve_recipes.py`, così il
-framework e i flag dipendono dal runtime selezionato. Il supporto
-all'inferenza e al fine-tuning resta dichiarato separatamente nelle capacità.
+Every adapter declares its identity and its OCR protocol. The download and serving recipes live
+in `model_registry.py` and `serve_recipes.py`, so framework and flags depend on the selected
+runtime. Support for inference and fine-tuning stays declared separately in the capabilities.
 """
 from __future__ import annotations
 
@@ -22,8 +21,13 @@ from pathlib import Path
 from typing import Protocol
 
 from .. import config
+from ..models import indra_lloyds as indra_lloyds_spec
+from ..models import indra_ocr as indra_spec
+from ..models import ocria_nano as ocria_nano_spec
 from ..models import monkeyocrv2 as reference
+from ..models.indra_ocr import INDRA_LABELS
 from ..models.types import FAMILY_FORMULA, FAMILY_TABLE, FAMILY_TEXT, GLM_TRAIN_PROMPTS
+from ..models.xiaomi_ocr import XIAOMI_PAGE_MAX_EDGE, XIAOMI_TASK_PROMPTS
 
 from .model_labels import (
     DEEPSEEK_LABELS,
@@ -41,7 +45,7 @@ from .model_labels import (
 
 @dataclass(frozen=True)
 class ModelCapabilities:
-    """Capacità dichiarate da un backend di training/inferenza."""
+    """Capabilities declared by a training/inference backend."""
 
     adapter_id: str
     display_name: str
@@ -54,91 +58,89 @@ class ModelCapabilities:
     geometry: tuple[str, ...] = ("bbox",)
     reading_order: bool = True
     languages: tuple[str, ...] = ("en",)
-    # --- ricetta di installazione/training (nuovo) --------------------------
+    # --- installation/training recipe --------------------------------------
     hf_repo: str = ""
     hf_revision: str | None = None
+    # The files that make the model's folder a complete installation, for a model
+    # that is not a Hugging Face checkpoint. Empty = the checkpoint rule
+    # (`config.json` plus weights), owned by `model_registry.is_installed`.
+    install_files: tuple[str, ...] = ()
     approx_size_gb: float | None = None
     license_note: str = ""
-    # id logico di toolchain: "ms-swift" | "llama-factory" | "unsloth" |
-    # "community" | "none" (nessun training ancora supportato).
+    # Logical toolchain id: "ms-swift" | "llama-factory" | "unsloth" | "community" | "none" (no
+    # training supported yet).
     train_toolchain: str = "none"
-    # "vllm-openai" (endpoint OpenAI-compatibile via `vllm serve` diretto) |
-    # "teleocr-native" (runner ufficiale TeleOCR con `vllm-async-engine`) |
-    # "docker-vllm-openai" (stesso endpoint, ma lanciato dentro un'immagine
-    # Docker dedicata perché l'architettura non è nella wheel pip stabile) |
-    # "custom" | "none".
+    # "vllm-openai" (OpenAI-compatible endpoint through a direct `vllm serve`) |
+    # "teleocr-native" (official TeleOCR runner with `vllm-async-engine`) | "docker-vllm-openai"
+    # (same endpoint, but launched inside a dedicated Docker image because the architecture is
+    # not in the stable pip wheel) | "custom" | "none".
     serve_backend: str = "none"
-    # Nome che il client OpenAI-compatibile deve passare nel campo "model"
-    # della richiesta (`--served-model-name` di vLLM). `None` = deciso altrove
-    # (MonkeyOCRv2 lo configura oggi da UI, storicamente "MonkeyOCRv2").
+    # Name the OpenAI-compatible client must pass in the request's "model" field (vLLM's
+    # `--served-model-name`). `None` = decided elsewhere (MonkeyOCRv2 is configured from the UI
+    # today, historically "MonkeyOCRv2").
     served_model_name: str | None = None
-    # Repo Hugging Face del draft per lo speculative decoding, quando il
-    # modello ne pubblica uno (MonkeyOCRv2: DFlash). Vuoto = nessun draft.
+    # Hugging Face repo of the draft for speculative decoding, when the model publishes one
+    # (MonkeyOCRv2: DFlash). Empty = no draft.
     draft_hf_repo: str = ""
-    # Immagine Docker richiesta dal serving, quando l'architettura non è nella
-    # wheel pip stabile (`serve_backend="docker-vllm-openai"`). Dichiararla qui
-    # invece di dedurla dall'argv permette a `serve_manager` di scaricarla in
-    # una fase esplicita, invece di lasciare `docker run` a farlo in silenzio.
+    # Docker image serving requires, when the architecture is not in the stable pip wheel
+    # (`serve_backend="docker-vllm-openai"`). Declaring it here instead of deducing it from the
+    # argv lets `serve_manager` download it in an explicit phase, instead of leaving `docker
+    # run` to do it in silence.
     serve_image: str = ""
-    # Contesto con cui l'adapter serve il modello: il `--max-model-len` del
-    # `serve_command` se lo impone, altrimenti il default del checkpoint. Serve
-    # al client per non chiedere più token in uscita di quanti ne esistano: una
-    # richiesta con `max_tokens` oltre il contesto viene rifiutata dal server
-    # con 400, non troncata.
+    # Context the adapter serves the model with: the `serve_command`'s `--max-model-len` when it
+    # sets one, otherwise the checkpoint's default. The client needs it so as not to ask for
+    # more output tokens than exist: a request with `max_tokens` beyond the context is refused
+    # by the server with a 400, not truncated.
     max_model_len: int = 16384
-    # Maturità del percorso prodotto: un modello può essere scaricabile senza
-    # che inferenza/export/training siano ancora verificati insieme.
+    # Maturity of the product path: a model can be downloadable without
+    # inference/export/training being verified together yet.
     maturity: str = "catalog"
-    # Dove il modello può essere servito *in locale*. `vllm` è il percorso
-    # CUDA (Linux, o Windows via WSL2); `mlx-vlm` è il percorso Apple Silicon,
-    # che copre solo le architetture realmente presenti in `mlx-vlm` — non
-    # tutte. Un modello senza `mlx-vlm` non gira in locale su un Mac, e la UI
-    # lo dice invece di offrire un pulsante che fallisce.
+    # Where the model can be served *locally*. `vllm` is the CUDA path (Linux, or Windows
+    # through WSL2); `mlx-vlm` is the Apple Silicon path, which covers only the architectures
+    # really present in `mlx-vlm` — not all of them. A model without `mlx-vlm` does not run
+    # locally on a Mac, and the UI says so instead of offering a button that fails.
     local_runtimes: tuple[str, ...] = ("vllm",)
-    # Repository caricato dal percorso MLX dichiarato. Può essere un checkpoint
-    # Metal quantizzato o il repo ufficiale caricato dal backend nativo del
-    # produttore; il manager sceglie il runner in base all'adapter.
+    # Repository loaded by the declared MLX path. It can be a quantised Metal checkpoint or the
+    # official repo loaded by the vendor's native backend; the manager chooses the runner from
+    # the adapter.
     local_mlx_repo: str = ""
-    # I controlli MLX avanzati Settings corrispondono alle opzioni CLI/API di
-    # mlx-vlm. Un backend del produttore che usa MLX internamente non li espone
-    # automaticamente (es. MinerUClient `mlx-engine`).
+    # The advanced MLX controls in Settings correspond to mlx-vlm's CLI/API options. A vendor
+    # backend that uses MLX internally does not expose them automatically (e.g. MinerUClient
+    # `mlx-engine`).
     local_mlx_settings: bool = False
-    # Frazione prudenziale dei pesi sorgente residente su MLX. I checkpoint
-    # MLX quantizzati usano il fattore globale; i loader nativi non quantizzati
-    # possono dichiarare il proprio.
+    # Cautious fraction of the source weights resident on MLX. Quantised MLX checkpoints use the
+    # global factor; native non-quantised loaders can declare their own.
     local_mlx_weight_factor: float | None = None
-    # Varianti MLX selezionabili, come coppie (etichetta, repo Hugging Face).
-    # `local_mlx_repo` resta il default; queste sono le alternative pubblicate
-    # della stessa conversione (es. 8-bit più leggero del bf16). Vuoto = una
-    # sola scelta, quella di default.
+    # Selectable MLX variants, as (label, Hugging Face repo) pairs. `local_mlx_repo` stays the
+    # default; these are the published alternatives of the same conversion (e.g. an 8-bit
+    # lighter than the bf16). Empty = a single choice, the default.
     local_mlx_repo_choices: tuple[tuple[str, str], ...] = ()
-    # Fattore dei pesi per variante, come coppie (repo, fattore): quanto pesa
-    # quella variante rispetto ai pesi sorgente. Senza, ogni variante vale
-    # `local_mlx_weight_factor` e l'8-bit sembrerebbe grande quanto il bf16:
-    # un Mac da 8 GB si vedeva negare il modello per la variante che non usa.
+    # Weight factor per variant, as (repo, factor) pairs: how much that variant weighs compared
+    # with the source weights. Without it every variant counts as `local_mlx_weight_factor` and
+    # the 8-bit would look as large as the bf16: an 8 GB Mac was denied the model because of the
+    # variant it does not use.
     local_mlx_variant_weight_factors: tuple[tuple[str, float], ...] = ()
-    # Repetition penalty recommended for the MLX path. For models whose official
-    # recipe relies on an n-gram logits processor that `mlx-vlm` does not provide:
-    # without it, long generations loop. None = no guard, mlx-vlm's defaults apply.
+    # Recommended repetition penalty for the MLX path. It serves models whose official recipe
+    # rests on an n-gram logits processor that `mlx-vlm` does not provide:
+    # without it, long generation goes into a loop. None = no guard imposed, mlx-vlm's defaults
+    # hold.
     local_mlx_repetition_penalty: float | None = None
-    # Finestra su cui la penalità guarda indietro. Il default di mlx-vlm è 20
-    # token: troppo corto per una riga di registro ripetuta (~25 token), che
-    # scivola fuori dalla finestra e non viene mai penalizzata. 128 la copre.
+    # Window over which the penalty looks back. mlx-vlm's default is 20 tokens: too short for a
+    # repeated register row (~25 tokens), which slides out of the window and is never penalised.
+    # 128 covers it.
     local_mlx_repetition_context_size: int = 0
-    # Finestra della *presence penalty*. Qwen3-VL la prescrive ufficialmente a
-    # 1.5 come difesa principale contro le ripetizioni, ma mlx-vlm la applica su
-    # 20 token (`DEFAULT_REPETITION_CONTEXT_SIZE`): più corta di una riga di
-    # registro, quindi non vede la ripetizione. Alzarla (128–256) è l'unico modo
-    # per rendere efficace la penalità ufficiale sul percorso MLX. 0 = default
-    # di mlx-vlm.
+    # Window of the *presence penalty*. Qwen3-VL officially prescribes it at 1.5 as the main
+    # defence against repetitions, but mlx-vlm applies it over 20 tokens
+    # (`DEFAULT_REPETITION_CONTEXT_SIZE`): shorter than a register row, so it does not see the
+    # repetition. Raising it (128–256) is the only way to make the official penalty effective on
+    # the MLX path. 0 = mlx-vlm's default.
     local_mlx_presence_context_size: int = 0
-    # L'adapter accetta un hint testuale accodato al prompt tabella? Vero solo
-    # per i modelli il cui prompt tabella è un'istruzione in linguaggio naturale
-    # (MonkeyOCRv2/GLM-OCR/TeleOCR). Falso per chi usa un token di protocollo o
-    # una pipeline nativa (Qwen `qwenvl html`, Paddle/MinerU `Table Recognition:`,
-    # DeepSeek grounded markdown) o non ha il task tabella: lì un'aggiunta
-    # sarebbe testo fuori distribuzione o romperebbe la modalità. È il gate che
-    # impedisce al hint di progetto di finire dove non è capito.
+    # Does the adapter accept a text hint appended to the table prompt? True only for models
+    # whose table prompt is a natural-language instruction (MonkeyOCRv2/GLM-OCR/TeleOCR). False
+    # for those using a protocol token or a native pipeline (Qwen `qwenvl html`, Paddle/MinerU
+    # `Table Recognition:`, DeepSeek grounded markdown) or without the table task: there an
+    # addition would be out-of-distribution text or would break the mode. It is the gate that
+    # keeps the project hint from ending up where it is not understood.
     accepts_prompt_hint: bool = False
 
 
@@ -156,16 +158,15 @@ class ModelAdapter(Protocol):
 
 
 class MonkeyOCRv2ParsingAdapter:
-    """Adapter per il formato ufficiale MonkeyOCRv2-Parsing/ms-swift."""
+    """Adapter for the official MonkeyOCRv2-Parsing/ms-swift format."""
 
     adapter_id = "monkeyocrv2-parsing"
     # The official parsing CLI uses get_layout() followed by recognition per
     # block. END2END is an optional official prompt, not its default pipeline.
     native_prefill_mode = "two_stage"
-    # Tetto ufficiale: `parsing/parse.py --max-pixels` (default 1003520) viene
-    # propagato come `MOCR2_MAX_PIXELS` a ogni chiamata, end2end inclusa. Sul
-    # documento archivistico è anche ciò che impedisce al decoder di andare in
-    # loop sulle coordinate quando riceve gli 11 MP originali.
+    # Official cap: `parsing/parse.py --max-pixels` (default 1003520) is propagated as
+    # `MOCR2_MAX_PIXELS` to every call, end2end included. On archival documents it is also what
+    # keeps the decoder from looping on coordinates when it receives the original 11 MP.
     end2end_max_pixels = reference.PARSE_MAX_PIXELS
     end2end_max_tokens = 12_288
     # `core_runner.batch_inference_with_repeat_retry(..., max_tokens=5000)`.
@@ -191,22 +192,19 @@ class MonkeyOCRv2ParsingAdapter:
         license_note="",
         train_toolchain="ms-swift",
         serve_backend="vllm-openai",
-        # `scripts/serve_model.sh` delega al `serve.py` del repo ufficiale, che
-        # registra il modello su /v1/models come "MonkeyOCRv2" (lo stesso
-        # default di `config.VLLM_MODEL`). Senza questo campo l'avvio dal
-        # registro modelli salvava `adapter_id` come nome richiesto e ogni
-        # chiamata falliva con "modello 'monkeyocrv2-parsing' non esposto".
+        # `scripts/serve_model.sh` delegates to the official repo's `serve.py`, which registers
+        # the model on /v1/models as "MonkeyOCRv2" (the same default as `config.VLLM_MODEL`).
+        # Without this field, starting from the model registry saved `adapter_id` as the
+        # requested name and every call failed with "model 'monkeyocrv2-parsing' not exposed".
         served_model_name="MonkeyOCRv2",
-        max_model_len=24576,  # v. scripts/serve_model.sh
-        # README ufficiale (news 2026.07.24): DFlash abilita il serving vLLM
-        # con speculative decoding, "up to 2x faster inference". Supportato
-        # solo per la variante B-Parsing.
+        max_model_len=24576,  # see scripts/serve_model.sh
+        # Official README (news 2026.07.24): DFlash enables vLLM serving with speculative
+        # decoding, "up to 2x faster inference". Supported only for the B-Parsing variant.
         draft_hf_repo="zenosai/MonkeyOCRv2-B-Parsing-DFlash",
         maturity="supported",
         local_runtimes=("vllm",),
-        # Nessun percorso locale MLX: l'architettura non è in `mlx-vlm`
-        # (verificato sui moduli installati), quindi su Apple Silicon questo
-        # modello non gira in locale — e la UI lo dichiara.
+        # No local MLX path: the architecture is not in `mlx-vlm` (checked on the installed
+        # modules), so on Apple Silicon this model does not run locally — and the UI says so.
     )
 
     _PROMPTS = {
@@ -236,33 +234,31 @@ class MonkeyOCRv2ParsingAdapter:
         return str(value)
 
     def serve_command(self, model_path: str, port: int) -> list[str] | None:
-        # Il repo ufficiale espone un wrapper `serve.py` proprio (non il
-        # semplice `vllm serve`), da eseguire con l'env dedicato (gcc-13,
-        # NVCC_PREPEND_FLAGS per il JIT di flash-attn) dalla cartella
-        # `parsing/` del checkout vendored. Invece di reimplementare quelle
-        # variabili qui, deleghiamo allo script già collaudato: un adapter
-        # può sempre restituire l'invocazione di un wrapper invece del
-        # comando nudo, `serve_manager.py` resta generico (`Popen(argv)`).
+        # The official repo exposes its own `serve.py` wrapper (not plain `vllm serve`), to be
+        # run with the dedicated env (gcc-13, NVCC_PREPEND_FLAGS for flash-attn's JIT) from the
+        # `parsing/` folder of the vendored checkout. Instead of reimplementing those variables
+        # here, we delegate to the script already tried: an adapter can always return the
+        # invocation of a wrapper instead of the bare command, and `serve_manager.py` stays
+        # generic (`Popen(argv)`).
         script = config.RESOURCE_DIR / "scripts" / "serve_model.sh"
         return [str(script), model_path, str(port)]
 
 
 class _StubAdapter:
-    """Adapter di sola ricetta: capacità dichiarate + download, niente ancora
-    di prompt/serving/training reali. `prompt_for`/`serialize_target` alzano
-    un errore esplicito se qualcosa tenta di usarli prima che l'adapter sia
-    completato — meglio di un prompt sbagliato passato in silenzio a un
-    modello che non lo capisce."""
+    """Recipe-only adapter: declared capabilities + download, no real prompts/serving/training
+    yet. `prompt_for`/`serialize_target` raise an explicit error if something tries to use
+    them before the adapter is complete — better than a wrong prompt passed in silence to a
+    model that does not understand it."""
 
     def prompt_for(self, task: str, label: str | None = None) -> str | None:
         raise NotImplementedError(
-            f"adapter '{self.adapter_id}': prompt non ancora implementati "
-            "(solo download disponibile in questa fase)"
+            f"adapter '{self.adapter_id}': prompts not implemented yet (only the download is "
+            "available at this stage)"
         )
 
     def serialize_target(self, task: str, value: object) -> str:
         raise NotImplementedError(
-            f"adapter '{self.adapter_id}': training non ancora implementato"
+            f"adapter '{self.adapter_id}': training not implemented yet"
         )
 
     def serve_command(self, model_path: str, port: int) -> list[str] | None:
@@ -287,24 +283,21 @@ class MinerU2_5Adapter(_StubAdapter):
     native_runner = "mineru"
     native_prefill_mode = "official"
     page_layout_fallback = "official-pipeline"
-    # Il client ufficiale MinerUClient prepara il layout a 1036x1036
-    # esattamente (non a un tetto di pixel con aspect ratio conservato). Il
-    # checkpoint si aspetta questa rappresentazione; lasciarla cambiare in
-    # base alla risoluzione della scansione altera il contesto visivo.
+    # The official MinerUClient prepares the layout at exactly 1036x1036 (not at a pixel cap
+    # with the aspect ratio preserved). The checkpoint expects this representation; letting it
+    # change with the scan's resolution alters the visual context.
     official_layout_size = (1036, 1036)
-    # Anche i crop di testo/tabella seguono un protocollo immagine proprio:
-    # il client ufficiale li invia a risoluzione nativa (`resize_by_need`
-    # non ridimensiona, guarda solo edge-ratio e bordo minimo). Nessun tetto
-    # client-side: il cap vero è quello del preprocessore lato vLLM, letto
-    # dal preprocessor_config del checkpoint (max_pixels=1605632). Il tetto
-    # globale 1 MP del client (pensato per MonkeyOCRv2/MOCR2) qui non si
-    # applica: su LSI_17186_015 restringeva il layout a ~1001x1001 e il
-    # modello allucinava 175 micro-blocchi `page_number` al posto dei 5
-    # blocchi reali (riprodotto live, 2026-09-02).
+    # Text/table crops follow an image protocol of their own too: the official client sends them
+    # at native resolution (`resize_by_need` does not resize, it only looks at edge ratio and
+    # minimum edge). No client-side cap: the real cap is that of the preprocessor on the vLLM
+    # side, read from the checkpoint's preprocessor_config (max_pixels=1605632). The client's
+    # global 1 MP cap (meant for MonkeyOCRv2/MOCR2) does not apply here: on LSI_17186_015 it
+    # shrank the layout to ~1001x1001 and the model hallucinated 175 `page_number` micro-blocks
+    # in place of the 5 real blocks (reproduced live, 2026-09-02).
     native_image_resolution = True
-    # Il client ufficiale riconosce il crop della tabella intero. Le bande
-    # restano un fallback sperimentale di Tabularium per gli adapter per cui è
-    # stato misurato; non si applicano a MinerU senza prova equivalente.
+    # The official client recognises the table crop whole. Bands remain an experimental fallback
+    # of Tabularium for the adapters it was measured on; they are not applied to MinerU without
+    # equivalent proof.
     table_recognition_strategy = "full_crop"
     capabilities = ModelCapabilities(
         adapter_id=adapter_id,
@@ -322,9 +315,8 @@ class MinerU2_5Adapter(_StubAdapter):
         train_toolchain="ms-swift",
         serve_backend="vllm-openai-native-client",
         served_model_name="mineru2.5",
-        # Il checkpoint corrente dichiara max_position_embeddings=8192 nella
-        # text_config; vLLM 0.28 rifiuta correttamente 16384 senza il flag
-        # pericoloso VLLM_ALLOW_LONG_MAX_MODEL_LEN.
+        # The current checkpoint declares max_position_embeddings=8192 in the text_config; vLLM
+        # 0.28 correctly refuses 16384 without the dangerous VLLM_ALLOW_LONG_MAX_MODEL_LEN flag.
         max_model_len=8192,
         # The upstream MinerUClient 2.x has a native `mlx-engine` backend.
         # Tabularium runs it in its own pinned environment; it must not be
@@ -341,14 +333,14 @@ class MinerU2_5Adapter(_StubAdapter):
         "formula": "\nFormula Recognition:",
     }
 
-    # Mappa le categorie di mineru-vl-utils (BLOCK_TYPES, minuscole) sulla
-    # tassonomia pubblica di Tabularium; ciò che non compare qui ricade su
-    # "Text" più a valle in `model_prelabel_pages` (comportamento esistente
-    # per qualunque label sconosciuta, non specifico di questo adapter).
+    # Maps the mineru-vl-utils categories (BLOCK_TYPES, lower case) to Tabularium's public
+    # taxonomy; what does not appear here falls back to "Text" further down in
+    # `model_prelabel_pages` (existing behaviour for any unknown label, not specific to this
+    # adapter).
     _LABEL_MAP = MINERU_LAYOUT_LABELS
 
-    # Verificato su mineru_client.py (agosto 2026): stesso pattern del client
-    # ufficiale. Coordinate in scala 0-1000 (v. docstring della classe).
+    # Verified on mineru_client.py (August 2026): same pattern as the official client.
+    # Coordinates on the 0-1000 scale (see the class docstring).
     _LAYOUT_RE = re.compile(
         r"<\|box_start\|>(\d+)\s+(\d+)\s+(\d+)\s+(\d+)"
         r"<\|box_end\|><\|ref_start\|>(\w+?)<\|ref_end\|>"
@@ -361,7 +353,7 @@ class MinerU2_5Adapter(_StubAdapter):
         if task in self._PROMPTS:
             return self._PROMPTS[task]
         raise NotImplementedError(
-            f"adapter '{self.adapter_id}': task '{task}' non supportato dal protocollo verificato"
+            f"adapter '{self.adapter_id}': task '{task}' not supported by the verified protocol"
         )
 
     def parse_layout(self, raw: str) -> list[dict]:
@@ -383,32 +375,28 @@ class MinerU2_5Adapter(_StubAdapter):
             })
         if items:
             return items
-        # Verificato live (non documentato dalla guida ufficiale): su una
-        # pagina dominata da un'unica tabella a piena pagina — il caso
-        # normale per il corpus Historic Shipping Index — "Layout Detection:"
-        # a volte non emette alcun wrapper `<|box_start|>`/`<|ref_start|>` e
-        # restituisce direttamente il dump OTSL dell'intera pagina. Trattarlo
-        # come rumore (0 blocchi) perderebbe una pagina intera di dati; lo si
-        # tratta invece come un solo blocco Table a piena pagina, e il
-        # riconoscimento vero arriva dal passaggio a bande già esistente
-        # (`table_grid`), più accurato di un unico OTSL non bandizzato su
-        # scansioni ad alta risoluzione (stesso motivo per cui MonkeyOCRv2 lo
-        # fa già, v. `VllmClient.table_grid`).
+        # Verified live (not documented by the official guide): on a page dominated by a single
+        # full-page table — the normal case for the Historic Shipping Index corpus — "Layout
+        # Detection:" sometimes emits no `<|box_start|>`/`<|ref_start|>` wrapper and directly
+        # returns the OTSL dump of the whole page. Treating it as noise (0 blocks) would lose a
+        # whole page of data; it is treated instead as a single full-page Table block, and the
+        # real recognition comes from the existing banded pass (`table_grid`), more accurate
+        # than one unbanded OTSL on high-resolution scans (the same reason MonkeyOCRv2 already
+        # does it, see `VllmClient.table_grid`).
         if "<fcel>" in raw or "<ecel>" in raw or "<nl>" in raw:
             return [{"bbox": [0, 0, 1000, 1000], "label": "Table", "content": ""}]
         return items
 
     def sampling_for(self, task: str) -> dict:
-        # Verificato live contro l'endpoint reale (non solo sul sorgente): la
-        # prima versione mandava solo temperature/top_p/top_k e produceva un
-        # loop di ripetizioni — mancavano `vllm_xargs.no_repeat_ngram_size`
-        # (il parametro che il `--logits-processors` custom legge davvero:
-        # `presence_penalty`/`frequency_penalty` da soli non bastano) e
-        # `skip_special_tokens: false` (senza, vLLM ripulisce
-        # `<|box_start|>`/`<|ref_start|>` dall'output prima di restituirlo,
-        # e `parse_layout` non trova più nulla da parsare — riprodotto:
-        # output di solo testo, zero blocchi). Valori di default verificati
-        # su `MinerUSamplingParams` in mineru_client.py (agosto 2026).
+        # Verified live against the real endpoint (not only on the source): the first version
+        # sent only temperature/top_p/top_k and produced a loop of repetitions — what was
+        # missing were `vllm_xargs.no_repeat_ngram_size` (the parameter the custom
+        # `--logits-processors` really reads: `presence_penalty`/`frequency_penalty` alone are
+        # not enough) and `skip_special_tokens: false` (without it, vLLM strips
+        # `<|box_start|>`/`<|ref_start|>` from the output before returning it, and
+        # `parse_layout` finds nothing left to parse — reproduced: text-only output, zero
+        # blocks). Default values verified on `MinerUSamplingParams` in mineru_client.py (August
+        # 2026).
         base: dict = {
             "temperature": 0.0,
             "top_p": 0.01,
@@ -419,15 +407,13 @@ class MinerU2_5Adapter(_StubAdapter):
         if task == "layout":
             return base
         if task == "table":
-            # Verificato live: max_tokens=8192 (default di `table_grid`) da
-            # solo, su un modello con contesto TOTALE (input+output) di 8192,
-            # riempie l'intero budget lasciando 0 token per immagine+prompt —
-            # 400 "0 characters, which is the upper bound for 0 input
-            # tokens" riprodotto. MonkeyOCRv2 (contesto 24576) non ha questo
-            # problema con lo stesso default; qui va abbassato per lasciare
-            # spazio all'immagine della banda. frequency_penalty più basso
-            # per le tabelle: celle ripetute (stessa colonna, valori uguali)
-            # sono legittime, non un loop.
+            # Verified live: max_tokens=8192 (`table_grid`'s default) alone, on a model with a
+            # TOTAL context (input+output) of 8192, fills the whole budget leaving 0 tokens for
+            # image+prompt — 400 "0 characters, which is the upper bound for 0 input tokens"
+            # reproduced. MonkeyOCRv2 (context 24576) does not have this problem with the same
+            # default; here it must be lowered to leave room for the band's image. Lower
+            # frequency_penalty for tables: repeated cells (same column, equal values) are
+            # legitimate, not a loop.
             return {**base, "presence_penalty": 1.0, "frequency_penalty": 0.005, "max_tokens": 2048}
         return {**base, "presence_penalty": 1.0, "frequency_penalty": 0.05}
 
@@ -503,6 +489,22 @@ class UnlimitedOcr2Adapter(_StubAdapter):
 
     adapter_id = "unlimited-ocr-2"
     native_prefill_mode = "end2end"
+    # Whole-document parsing (model card, "Multi-page inference"): consecutive pages
+    # go out in one request so the model uses cross-page context, and blocks that
+    # continue on the next page come back as `cross_<t>` / `append_<t>`.
+    document_parsing = True
+    # A page's prompt cost, first estimate (refitted from the server's usage):
+    # `sparse_attention_config.per_page_image_tokens` = 273 in base mode; in gundam
+    # mode 12 pages of a 300 DPI book measured 16,969 prompt tokens on the live
+    # server (1,414 per page).
+    document_page_tokens = 273
+    document_page_tokens_gundam = 1450
+
+    def document_page_cost(self) -> int:
+        from . import model_settings
+
+        mode = model_settings.get_settings(self.adapter_id)["effective"]["workflow"]["image_mode"]
+        return self.document_page_tokens_gundam if mode == "gundam" else self.document_page_tokens
     end2end_output_format = "grounded-markdown"
     end2end_max_tokens = 8000
     recommended_generation = {"temperature": 0.0}
@@ -562,52 +564,27 @@ class UnlimitedOcr2Adapter(_StubAdapter):
     # `process_unlimitedOCR2.NOISE_CONTENT` and its bare-bbox-line cleanup.
     _NOISE = frozenset({"[non-text]", "[unreadable]", "[image]", "[figure]"})
     _BBOX_LINE = re.compile(r"(?m)^\s*\[\s*-?\d+\s*,\s*-?\d+\s*,\s*-?\d+\s*,\s*-?\d+\s*\]\s*$")
-    # `process_unlimitedOCR2.PAGE_SPLIT_RE`.
-    page_marker = re.compile(r"<\s*/?\s*PAGE\s*\d*\s*>", re.I)
-    # The README's `pdf_to_images(..., dpi=300)`. Only the request uses these pixels; the
-    # answer is normalised to 0-1000, so the blocks still land on the page as displayed.
-    pdf_render_dpi = 300
-
-    def document_scope(self) -> bool:
-        """Whether a run parses each document (PDF, folder or collection) in one request."""
-        from . import model_settings
-
-        workflow = model_settings.get_settings(self.adapter_id)["effective"]["workflow"]
-        return workflow["request_scope"] == "document"
-
-    def document_prompt(self, pages: int) -> str:
-        return "<PAGE><image>" * pages + "Multi page parsing."
-
-    def document_budget(self, pages: int) -> int:
-        """The README's `tokens_per_page * pages`, for the whole request.
-
-        The context does not bound it: the server splits the document into page
-        windows and spends this budget across them (`BUDGET_POLICY`
-        "global-cumulative-v1" in the wheel's `doc_split.py`).
-        """
-        return self.end2end_max_tokens * pages
 
     def prompt_for(self, task: str, label: str | None = None) -> str | None:
         if task == "end2end":
             return "<PAGE><image>Multi page parsing."
         raise NotImplementedError(
-            f"adapter '{self.adapter_id}': solo il percorso end2end è supportato"
+            f"adapter '{self.adapter_id}': only the end2end path is supported"
         )
 
     def request_overrides(self, task: str) -> dict:
-        if task not in {"end2end", "document"}:
+        if task != "end2end":
             return {}
         from . import model_settings
 
         workflow = model_settings.get_settings(self.adapter_id)["effective"]["workflow"]
-        window = workflow["document_window_size"] if task == "document" else workflow["window_size"]
         return {
             "skip_special_tokens": False,
             "images_config": {"crop_mode": workflow["image_mode"] == "gundam"},
             "custom_logit_processor": self._NGRAM_PROCESSOR,
             "custom_params": {
                 "ngram_size": workflow["ngram_size"],
-                "window_size": window,
+                "window_size": workflow["window_size"],
                 "page_token_id": 128827,
                 "eos_token_id": 1,
                 "max_page_tokens": workflow["max_page_tokens"],
@@ -644,26 +621,19 @@ class UnlimitedOcr2Adapter(_StubAdapter):
 
         return self._SPAN.sub(repl, html)
 
-    _MERGE = re.compile(r"<\s*/?\s*MERGE\s*>", re.I)
-
     def parse_layout(self, raw: str) -> list[dict]:
-        """Blocks with Tabularium labels, each with the `native` facts the vendor's
-        Markdown converter groups by: its own kind, the `cross_`/`append_` chain it
-        belongs to, the title level and a `<MERGE>` with the block before."""
         text = self._bare_blocks(raw or "")
         matches = list(self._BLOCK.finditer(text))
         items = []
-        merge_prev = False
         for index, match in enumerate(matches):
-            end = matches[index + 1].start() if index + 1 < len(matches) else len(text)
-            region = text[match.end():end]
-            # `_parse_blocks`: a `<MERGE>` after a block joins it to the next one.
-            merged, merge_prev = merge_prev, bool(self._MERGE.search(region))
             kind = match.group(1).lower()
-            chain = None
+            continuation = None
             for prefix in ("append_", "cross_"):
                 if kind.startswith(prefix):
-                    kind, chain = kind[len(prefix):], prefix[:-1]
+                    kind = kind[len(prefix):]
+                    # `cross_` opens a block that goes on next page, `append_`
+                    # continues the open one (process_unlimitedOCR2._build_groups).
+                    continuation = prefix[:-1]
             label = self._LABEL_MAP.get(kind)
             coords = match.group(3, 4, 5, 6) if match.group(3) is not None else match.group(7, 8, 9, 10)
             if label is None or coords[0] is None:
@@ -671,43 +641,51 @@ class UnlimitedOcr2Adapter(_StubAdapter):
             bbox = [max(0, min(1000, int(value))) for value in coords]
             if bbox[0] >= bbox[2] or bbox[1] >= bbox[3]:
                 continue
-            level = match.group(2) if match.group(2) is not None else match.group(11)
-            native = {"kind": kind, "chain": chain, "level": int(level) if level else None,
-                      "merge_prev": merged}
-            content = self._BBOX_LINE.sub("", self._STRAY.sub("", region)).strip()
+            end = matches[index + 1].start() if index + 1 < len(matches) else len(text)
+            content = self._BBOX_LINE.sub("", self._STRAY.sub("", text[match.end():end])).strip()
             if label == "Picture" or content.lower() in self._NOISE:
                 content = ""
-            # `_render_blocks`: only an image (every `IMAGE_LABELS` kind maps to
-            # Picture) survives without content.
+            # `_render_blocks`: only an image survives without content.
             if not content and label != "Picture":
                 continue
             if label == "Table":
                 content = self._span_attrs(content)
-            items.append({"bbox": bbox, "label": label, "content": content, "native": native})
+            item = {"bbox": bbox, "label": label, "content": content}
+            if continuation:
+                item["continuation"] = continuation
+            items.append(item)
         return items
+
+    def document_request_overrides(self, pages: int) -> dict:
+        """Per-request fields for `pages` pages at once: the single-page ones, with
+        the n-gram window the vendor uses for multi-page documents (1024, model
+        card `generate()` and `infer.py`)."""
+        overrides = self.request_overrides("end2end")
+        if pages > 1:
+            params = dict(overrides.get("custom_params") or {})
+            params["window_size"] = max(int(params.get("window_size") or 0), 1024)
+            overrides["custom_params"] = params
+        return overrides
 
 
 class DotsOcrAdapter(_StubAdapter):
-    """dots-studio/dots.mocr — VLM singolo per layout+contenuto in una sola
-    generazione, tabelle in HTML (convertibili con `otsl.html_to_otsl()`).
-    Il publisher ha trasferito il repository da ``rednote-hilab`` a
-    ``dots-studio``: il registro punta al repo corrente, non al redirect
-    storico, così il download e la visualizzazione del modello sono coerenti.
+    """dots-studio/dots.mocr — single VLM for layout+content in one generation, tables in HTML
+    (convertible with `otsl.html_to_otsl()`). The publisher moved the repository from
+    ``rednote-hilab`` to ``dots-studio``: the registry points to the current repo, not to the
+    historical redirect, so the model's download and display are consistent.
 
-    `serve_command`, il prompt completo, le chiavi `category`/`text` e le
-    coordinate in pixel sono verificati sul parser ufficiale e su vLLM reale.
+    `serve_command`, the full prompt, the `category`/`text` keys and the pixel coordinates are
+    verified on the official parser and on a real vLLM.
 
-    `approx_size_gb` corretto a 6.1 (verificato dai due shard safetensors
-    reali su Hugging Face, agosto 2026): la stima precedente di 3.4 GB era
-    quella dichiarata per il solo componente LLM (1.7B), non il checkpoint
-    intero servito da vLLM (~3B totali). `--chat-template-content-format
-    string` e `--gpu-memory-utilization 0.9` sono prescritti dal README
-    ufficiale. Il parser ufficiale usa temperature 0.1, top_p 1.0, massimo
-    32768 token e tetto immagine 11289600 pixel. Il client upstream invia una
-    risposta OpenAI non-streaming e antepone
-    `<|img|><|imgpad|><|endofimg|>` al testo del prompt perché vLLM v1 altrimenti
-    inserisce una newline nel punto sbagliato. L'adapter dichiara questi
-    dettagli wire invece di ereditare le convenzioni generiche di Tabularium."""
+    `approx_size_gb` corrected to 6.1 (verified from the two real safetensors shards on Hugging
+    Face, August 2026): the previous estimate of 3.4 GB was the one declared for the LLM
+    component alone (1.7B), not the whole checkpoint served by vLLM (~3B in total).
+    `--chat-template-content-format string` and `--gpu-memory-utilization 0.9` are prescribed by
+    the official README. The official parser uses temperature 0.1, top_p 1.0, at most 32768
+    tokens and an image cap of 11289600 pixels. The upstream client sends a non-streaming OpenAI
+    request and prefixes the prompt's text with `<|img|><|imgpad|><|endofimg|>` because vLLM v1
+    otherwise inserts a newline in the wrong place. The adapter declares these wire details
+    instead of inheriting Tabularium's generic conventions."""
 
     adapter_id = "dots-ocr"
     native_prefill_mode = "end2end"
@@ -733,16 +711,15 @@ class DotsOcrAdapter(_StubAdapter):
         languages=("en", "multilingual-partial"),
         hf_repo="dots-studio/dots.mocr",
         approx_size_gb=6.1,
-        license_note='Richiede la dicitura "Built with dots.ocr" su pesi/derivati ridistribuiti.',
+        license_note='Requires the notice "Built with dots.ocr" on redistributed weights/derivatives.',
         train_toolchain="ms-swift",
         serve_backend="vllm-openai",
         served_model_name="dots-mocr",
         local_runtimes=("vllm",),
-        # MLX scartato dopo la misura, non per prudenza: servito davvero su
-        # Apple Silicon, `dots.mocr` chiude la generazione END2END a 682
-        # caratteri su una pagina intera («output END2END incompleto,
-        # finish=stop») e la run fallisce. Il checkpoint si carica, il
-        # percorso no: servono prompt/template adattati, non solo i pesi.
+        # MLX discarded after measuring, not out of caution: really served on Apple Silicon,
+        # `dots.mocr` closes the END2END generation at 682 characters on a whole page
+        # ("incomplete END2END output, finish=stop") and the run fails. The checkpoint loads,
+        # the path does not work: it needs adapted prompts/template, not only the weights.
     )
 
     # Byte for byte `prompt_layout_all_en` from `dots_mocr/utils/prompts.py`.
@@ -772,8 +749,8 @@ class DotsOcrAdapter(_StubAdapter):
         if task in self._PROMPTS:
             return self._PROMPTS[task]
         raise NotImplementedError(
-            f"adapter '{self.adapter_id}': prompt per '{task}' non verificato — "
-            "solo il percorso end2end è confermato sul README ufficiale"
+            f"adapter '{self.adapter_id}': prompt for '{task}' not verified — only the end2end "
+            "path is confirmed on the official README"
         )
 
     def serve_command(self, model_path: str, port: int) -> list[str] | None:
@@ -789,24 +766,21 @@ class DotsOcrAdapter(_StubAdapter):
 
 
 class GlmOcrAdapter(_StubAdapter):
-    """zai-org/GLM-OCR — percorso di fine-tuning più documentato del gruppo
-    (tutorial ufficiale LLaMA-Factory, full-FT e LoRA).
+    """zai-org/GLM-OCR — the best documented fine-tuning path of the group (official
+    LLaMA-Factory tutorial, full-FT and LoRA).
 
-    `serve_command` verificato sul README ufficiale GitHub zai-org/GLM-OCR e
-    sulla recipe vLLM (docs.vllm.ai/projects/recipes, agosto 2026): comando
-    `vllm serve` con `--speculative-config` per l'MTP draft ufficiale
-    (accelera la decodifica, non cambia l'output). Richiede vLLM >= 0.19.0.
-    Architettura nativa (`model_type: glm_ocr`, Transformers >= 5.0.0):
-    `--trust-remote-code` non è nel comando ufficiale — se `vllm serve`
-    rifiuta l'architettura su una wheel meno recente, aggiungerlo è il primo
-    tentativo. `approx_size_gb` misurato dal singolo file
-    `model.safetensors` reale su Hugging Face (non dichiarato dalla card).
-    `--max-num-batched-tokens 32768` evita l'errore noto "exceeds
-    pre-allocated encoder cache size" su immagini ad alta risoluzione
-    (segnalazione community, non nel README). `--gpu-memory-utilization`/
-    `--max-model-len` non sono raccomandati ufficialmente per hardware
-    specifico ("secondo la propria macchina"): valori scelti qui per un
-    checkpoint molto piccolo (~2.7 GB) su una GPU da 8 GB."""
+    `serve_command` verified on the official GitHub README zai-org/GLM-OCR and on the vLLM
+    recipe (docs.vllm.ai/projects/recipes, August 2026): `vllm serve` with
+    `--speculative-config` for the official MTP draft (speeds up decoding, does not change
+    the output). Requires vLLM >= 0.19.0. Native architecture (`model_type: glm_ocr`,
+    Transformers >= 5.0.0): `--trust-remote-code` is not in the official command — if `vllm
+    serve` refuses the architecture on an older wheel, adding it is the first thing to try.
+    `approx_size_gb` measured from the single real `model.safetensors` file on Hugging Face
+    (not declared by the card). `--max-num-batched-tokens 32768` avoids the known error
+    "exceeds pre-allocated encoder cache size" on high-resolution images (community report,
+    not in the README). `--gpu-memory-utilization`/`--max-model-len` are not officially
+    recommended for specific hardware ("according to your machine"): values chosen here for a
+    very small checkpoint (~2.7 GB) on an 8 GB GPU."""
 
     adapter_id = "glm-ocr"
     # The export is built from the training recipe's official prompts
@@ -839,18 +813,18 @@ class GlmOcrAdapter(_StubAdapter):
         languages=("en", "zh", "multilingual-partial"),
         hf_repo="zai-org/GLM-OCR",
         approx_size_gb=2.7,
-        license_note="Codice Apache-2.0, pesi MIT.",
-        # La doc ufficiale del modello (`examples/finetune/README.md`) usa
-        # LLaMA-Factory, non ms-swift: il training center segue il vendor.
+        license_note="Apache-2.0 code, MIT weights.",
+        # The model's official doc (`examples/finetune/README.md`) uses LLaMA-Factory, not
+        # ms-swift: the training center follows the vendor.
         train_toolchain="llama-factory",
         serve_backend="vllm-openai",
         served_model_name="glm-ocr",
         local_runtimes=("vllm",),
-        # MLX scartato dopo la misura: `GLM-OCR` via MLX completa la run e
-        # inserisce **zero** blocchi — un successo vuoto, che è peggio di un
-        # errore perché non dice niente. Il suo output è Markdown/testo
-        # strutturato: senza bbox il percorso a blocchi non ha dove agganciare
-        # nulla, e su MLX il prompt che gliele chiede non è quello verificato.
+        # MLX discarded after measuring: `GLM-OCR` through MLX completes the run and inserts
+        # **zero** blocks — an empty success, which is worse than an error because it says
+        # nothing. Its output is Markdown/structured text: without bboxes the block path has
+        # nothing to hook on to, and on MLX the prompt that asks for them is not the verified
+        # one.
     )
 
     # The model card supports exactly these three prompts; layout comes from the
@@ -926,24 +900,21 @@ class GlmOcrAdapter(_StubAdapter):
 
 
 class DeepSeekOcrAdapter(_StubAdapter):
-    """deepseek-ai/DeepSeek-OCR-2 — OCR grounded con prompt nativo end-to-end.
+    """deepseek-ai/DeepSeek-OCR-2 — grounded OCR with a native end-to-end prompt.
 
-    Le richieste di inferenza usano il protocollo Markdown grounded ufficiale;
-    layout/testo/tabella restano prompt di serializzazione dataset e non sono
-    esposti come workflow d'inferenza a due stadi.
+    Inference requests use the official grounded Markdown protocol; layout/text/table remain
+    dataset serialisation prompts and are not exposed as a two-stage inference workflow.
 
-    `serve_command` verificato su recipes.vllm.ai/deepseek-ai/DeepSeek-OCR-2
-    (agosto 2026): richiede **vLLM >= 0.16.0**, la prima release con
-    `deepseek_ocr2.py` (l'architettura ha una storia
-    di breaking change fra versioni vLLM — verificare con `vllm serve --help`
-    prima del deploy) e `--trust-remote-code`. Il logits processor
-    dedicato evita loop di generazione su documenti lunghi, sullo stesso
-    principio di MinerU2.5. La "Gundam mode" (crop tiling) è
-    hardcoded nell'integrazione vLLM, nessun flag la controlla. Licenza
-    corretta ad Apache-2.0 (la card HF non è MIT come indicato in precedenza).
-    `--max-model-len`/`--gpu-memory-utilization` non ufficiali per hardware
-    specifico: la card dichiara "una singola GPU >= 8GB è tipicamente
-    sufficiente per l'inferenza BF16", quindi margine stretto su una 8GB."""
+    `serve_command` verified on recipes.vllm.ai/deepseek-ai/DeepSeek-OCR-2 (August 2026): it
+    requires **vLLM >= 0.16.0**, the first release with `deepseek_ocr2.py` (the architecture has
+    a history of breaking changes between vLLM versions — check with `vllm serve --help` before
+    deploying) and `--trust-remote-code`. The dedicated logits processor avoids generation loops
+    on long documents, on the same principle as MinerU2.5. "Gundam mode" (crop
+    tiling) is hardcoded in the vLLM integration, no flag controls it. Licence corrected to
+    Apache-2.0 (the HF card is not MIT as stated before).
+    `--max-model-len`/`--gpu-memory-utilization` are not official for specific hardware: the
+    card states "a single GPU >= 8GB is typically sufficient for BF16 inference", so the margin
+    on an 8GB one is narrow."""
 
     adapter_id = "deepseek-ocr"
     native_prefill_mode = "end2end"
@@ -970,9 +941,9 @@ class DeepSeekOcrAdapter(_StubAdapter):
         max_model_len=8192,
         local_runtimes=("vllm",),
         # The verified recipe requires vLLM's n-gram logits processor
-        # (`deepseek_ocr:NGramPerReqLogitsProcessor`, "against loops"), which
-        # `mlx-vlm` does not expose. On Apple Silicon this model stays remote: it
-        # needs a path that can constrain decoding, not merely sample it.
+        # (`deepseek_ocr:NGramPerReqLogitsProcessor`, "against loops"), which `mlx-vlm` does not
+        # expose. On Apple Silicon this model stays remote: it needs a path that can constrain
+        # decoding, not only sample it.
     )
 
     _PROMPTS = {
@@ -980,8 +951,8 @@ class DeepSeekOcrAdapter(_StubAdapter):
         # image_url part; the model-specific prompt is the vendor's grounding
         # task, without a second literal <image> token.
         "end2end": "<|grounding|>Convert the document to markdown.",
-        # Prompt di target per gli export training per-task; il prefill
-        # operativo usa solo il protocollo nativo end2end sopra.
+        # Target prompts for the per-task training exports; the working prefill uses only the
+        # native end2end protocol above.
         "layout": "Return a JSON array of layout regions with normalized 0-1000 bounding boxes and labels.",
         "text": "Free OCR.",
         "table": "<|grounding|>Convert the document to markdown.",
@@ -993,7 +964,7 @@ class DeepSeekOcrAdapter(_StubAdapter):
         prompt = self._PROMPTS.get(task)
         if prompt is None:
             raise NotImplementedError(
-                f"adapter '{self.adapter_id}': usare il protocollo ufficiale grounded end-to-end"
+                f"adapter '{self.adapter_id}': use the official grounded end-to-end protocol"
             )
         return prompt
 
@@ -1075,29 +1046,26 @@ class DeepSeekOcrAdapter(_StubAdapter):
 
 
 class PaddleOcrVlAdapter(_StubAdapter):
-    """PaddlePaddle/PaddleOCR-VL-1.6 — punteggio più alto su OmniDocBench fra
-    i candidati studiati, 0.9B, ma il fine-tuning ufficiale passa da ERNIEKit
-    (toolchain diversa da ms-swift/LLaMA-Factory). Tabularium genera il dataset
-    ERNIEKit e la recipe PaddleX; l'avvio resta esplicito dopo il preflight.
+    """PaddlePaddle/PaddleOCR-VL-1.8 — highest OmniDocBench score among the candidates studied,
+    0.9B, but the official fine-tuning goes through ERNIEKit (a toolchain different from
+    ms-swift/LLaMA-Factory). Tabularium generates the ERNIEKit dataset and the PaddleX recipe;
+    the start stays explicit after the preflight.
 
-    `serve_command` e i prompt di riconoscimento sono verificati sulla guida
-    ufficiale vLLM (docs.vllm.ai/projects/recipes/en/stable/PaddlePaddle/
-    PaddleOCR-VL.html, agosto 2026). Nel VLM standalone non esiste un task di
-    layout/detection via prompt: riconosce il contenuto di un crop. La pipeline
-    PaddleOCR-VL completa aggiunge PP-DocLayoutV3/PP-DocLayoutV2 e produce
-    layout, Markdown e tabelle HTML con celle unite. Nel prefill Tabularium
-    usiamo il pipeline ufficiale PaddleOCRVL con layout detection attivo e il
-    VLM per il riconoscimento dei blocchi; non inventiamo un prompt layout.
-    `table_format="html"` è coerente con l'output strutturato documentato.
+    `serve_command` and the recognition prompts are verified on the official vLLM guide
+    (docs.vllm.ai/projects/recipes/en/stable/PaddlePaddle/PaddleOCR-VL.html, August 2026). In
+    the standalone VLM there is no layout/detection task by prompt: it recognises the content of
+    a crop. The full PaddleOCR-VL pipeline adds PP-DocLayoutV4 and produces
+    layout, Markdown and HTML tables with merged cells. In Tabularium's prefill we use the
+    official PaddleOCRVL pipeline with layout detection on and the VLM to recognise the blocks;
+    we do not invent a layout prompt. `table_format="html"` is consistent with the documented
+    structured output.
 
-    `--max-model-len`/`--gpu-memory-utilization` aggiunti dopo verifica: il
-    `config.json` dichiara `max_position_embeddings=131072`, e senza un tetto
-    esplicito vLLM lo usa come default, precallocando una KV cache enorme
-    (issue vLLM #31372, "Using max model len 131072") — sproporzionato per un
-    uso OCR su crop. Nessuna delle due soglie è raccomandata ufficialmente per
-    una GPU consumer (i maintainer confermano solo una RTX 3060 12GB come
-    configurazione minima testata): i valori qui sono una stima prudente per
-    una 8GB, da validare empiricamente."""
+    `--max-model-len`/`--gpu-memory-utilization` added after checking: `config.json` declares
+    `max_position_embeddings=131072`, and without an explicit cap vLLM uses it as the default,
+    preallocating a huge KV cache (vLLM issue #31372, "Using max model len 131072") — out of
+    proportion for OCR on crops. Neither threshold is officially recommended for a consumer GPU
+    (the maintainers only confirm an RTX 3060 12GB as the minimum configuration tested): the
+    values here are a cautious estimate for an 8GB one, to be validated empirically."""
 
     adapter_id = "paddleocr-vl"
     # PADDLEOCR_VL_MAX_NEW_TOKENS in the PaddleX vllm-server client; clamped to the
@@ -1109,35 +1077,34 @@ class PaddleOcrVlAdapter(_StubAdapter):
     # The official pipeline runs inside the Paddle runtime (`paddle_runtime`).
     official_runtime = "paddle"
     native_prefill_mode = "official"
-    # Il pipeline ufficiale contiene già il layout detector PaddleX; il
-    # fallback OCR locale appartiene solo alla modalità ocr separata.
+    # The official pipeline already contains the PaddleX layout detector; the local OCR fallback
+    # belongs only to the separate ocr mode.
     page_layout_fallback = "official-pipeline"
-    # I registri lunghi (es. LSI_17186_015) vanno riconosciuti come un unico
-    # crop tabellare. Il passaggio generico "OCR:" ha un budget più piccolo e
-    # tronca il contenuto prima del fondo pagina.
+    # Long registers (e.g. LSI_17186_015) must be recognised as a single table crop. The generic
+    # "OCR:" pass has a smaller budget and truncates the content before the bottom of the page.
     table_recognition_strategy = "full_crop"
     capabilities = ModelCapabilities(
         adapter_id=adapter_id,
-        display_name="PaddleOCR-VL-1.6",
+        display_name="PaddleOCR-VL-1.8",
         tasks=("layout", "text", "table", "formula"),
         coordinate_system="unverified",
         table_format="html",
-        # Dataset e recipe sono integrati; l'esecuzione richiede checkout e
-        # config ufficiali forniti dall'utente. PaddleFormers (2026) documenta
-        # sia full-SFT sia LoRA per PaddleOCR-VL.
+        # Dataset and recipe are integrated; running them requires official checkout and config
+        # supplied by the user. PaddleFormers (2026) documents both full-SFT and LoRA for
+        # PaddleOCR-VL.
         training_types=("lora", "full"),
         inference_modes=("vllm",),
         hardware=("cuda",),
-        languages=("en", "zh") + tuple(f"lang-{i}" for i in range(1)),  # 100+ lingue dichiarate, non enumerate qui
-        hf_repo="PaddlePaddle/PaddleOCR-VL-1.6",
+        languages=("en", "zh") + tuple(f"lang-{i}" for i in range(1)),  # 100+ declared, not listed
+        hf_repo="PaddlePaddle/PaddleOCR-VL-1.8",
         approx_size_gb=1.8,
         license_note="",
         train_toolchain="paddleformers",
         serve_backend="vllm-openai",
-        served_model_name="PaddleOCR-VL-1.6",
+        served_model_name="PaddleOCR-VL-1.8",
         max_model_len=12288,
         local_runtimes=("vllm", "mlx-vlm"),
-        local_mlx_repo="mlx-community/PaddleOCR-VL-1.6-4bit",
+        local_mlx_repo="mlx-community/PaddleOCR-VL-1.8-8bit",
         local_mlx_settings=True,
     )
 
@@ -1151,8 +1118,8 @@ class PaddleOcrVlAdapter(_StubAdapter):
         if task in self._PROMPTS:
             return self._PROMPTS[task]
         raise NotImplementedError(
-            f"adapter '{self.adapter_id}': task '{task}' non supportato — "
-            "il modello fa solo recognition (OCR/Table/Formula), non layout/detection"
+            f"adapter '{self.adapter_id}': task '{task}' not supported — the model only does "
+            "recognition (OCR/Table/Formula), not layout/detection"
         )
 
     def sampling_for(self, task: str) -> dict:
@@ -1219,27 +1186,24 @@ class _QwenHtmlTree(HTMLParser):
 
 
 class Qwen3VlAdapter(_StubAdapter):
-    """Qwen/Qwen3-VL-8B-Instruct — VLM generalista, non specializzato
-    documenti, ma con l'ecosistema di fine-tuning più maturo in assoluto
-    (LoRA su singola GPU, compatibile con i template stock di ms-swift: stessa
-    toolchain già in uso per MonkeyOCRv2, senza bisogno di un nuovo env).
-    Il repo corrente è ``Qwen/Qwen3-VL-8B-Instruct``; la model card lo
-    dichiara come checkpoint BF16 da circa 9B parametri e documenta serving
-    vLLM. Il parser Tabularium dedicato resta però da implementare: non va
-    promosso automaticamente a prefill strutturato.
+    """Qwen/Qwen3-VL-8B-Instruct — generalist VLM, not specialised in documents, but with the
+    most mature fine-tuning ecosystem of all (LoRA on a single GPU, compatible with
+    ms-swift's stock templates: the same toolchain already used for MonkeyOCRv2, with no new
+    env needed). The current repo is ``Qwen/Qwen3-VL-8B-Instruct``; the model card declares
+    it a BF16 checkpoint of about 9B parameters and documents vLLM serving. The dedicated
+    Tabularium parser, however, remains to be implemented: it must not be promoted
+    automatically to structured prefill.
 
-    `serve_command` verificato: architettura nativa in vLLM >= 0.11.0
-    (nessun `--trust-remote-code` richiesto). `approx_size_gb` corretto a
-    16.3 (peso reale bf16 misurato dai file su Hugging Face, non i 9 GB dei
-    "parametri" — la confusione tipica fra conteggio parametri e dimensione
-    su disco in bf16, 2 byte/parametro). Su questo checkpoint il peso da solo
-    supera una GPU consumer da 8 GB: esiste una variante ufficiale FP8
-    (``Qwen/Qwen3-VL-8B-Instruct-FP8``, ~9.9 GB) e alcune AWQ 4-bit
-    community (~7 GB, es. ``cyankiwi/Qwen3-VL-8B-Instruct-AWQ-4bit``), ma
-    nessuna lascia margine reale per KV cache + vision encoder su 8 GB —
-    resta comunque provabile (nessun blocco), il warning di dimensione lo
-    segnala. `--max-model-len 32768` è un default pratico per documenti, non
-    il tetto nativo (256K, estendibile a 1M con YaRN)."""
+    `serve_command` verified: native architecture in vLLM >= 0.11.0 (no `--trust-remote-code`
+    required). `approx_size_gb` corrected to 16.3 (real bf16 weight measured from the files
+    on Hugging Face, not the 9 GB of the "parameters" — the typical confusion between
+    parameter count and size on disk in bf16, 2 bytes/parameter). On this checkpoint the
+    weights alone exceed an 8 GB consumer GPU: there is an official FP8 variant
+    (``Qwen/Qwen3-VL-8B-Instruct-FP8``, ~9.9 GB) and some community 4-bit AWQ ones (~7 GB,
+    e.g. ``cyankiwi/Qwen3-VL-8B-Instruct-AWQ-4bit``), but none leaves real margin for KV
+    cache + vision encoder on 8 GB — it can still be tried (no block), the size warning
+    points it out. `--max-model-len 32768` is a practical default for documents, not the
+    native cap (256K, extendable to 1M with YaRN)."""
 
     adapter_id = "qwen3-vl-8b"
     # Which client method runs this model's official pipeline (
@@ -1279,23 +1243,21 @@ class Qwen3VlAdapter(_StubAdapter):
         local_runtimes=("vllm", "mlx-vlm"),
         local_mlx_repo="mlx-community/Qwen3-VL-8B-Instruct-4bit",
         local_mlx_settings=True,
-        # Guard anti-loop per il percorso MLX. `recommended_generation` include
-        # già i parametri ufficiali Qwen3-VL-Instruct (top_p 0.8, top_k 20,
-        # temperature 0.7, repetition_penalty 1.0, presence_penalty 1.5), ma su
-        # mlx-vlm le due penalità guardano solo gli ultimi 20 token — meno di
-        # una riga di registro (~25–40 token) — quindi la riga ripetuta resta
-        # invisibile e la generazione scorre fino al tetto (misurato: una pagina
-        # `index` a 16384 token / 508 s, `finish_reason=length`). Si alzano le
-        # finestre: la presence penalty resta quella ufficiale, la finestra la
-        # copre. Valori regolabili da Impostazioni (sezione MLX).
+        # Anti-loop guard for the MLX path. `recommended_generation` already includes the
+        # official Qwen3-VL-Instruct parameters (top_p 0.8, top_k 20, temperature 0.7,
+        # repetition_penalty 1.0, presence_penalty 1.5), but on mlx-vlm the two penalties look
+        # only at the last 20 tokens — less than a register row (~25–40 tokens) — so the
+        # repeated row stays invisible and the generation runs to the cap (measured: an `index`
+        # page at 16384 tokens / 508 s, `finish_reason=length`). The windows are raised: the
+        # presence penalty stays the official one, the window covers it. Values adjustable from
+        # Settings (MLX section).
         local_mlx_repetition_penalty=1.1,
         local_mlx_repetition_context_size=128,
         local_mlx_presence_context_size=256,
-        # Qwen3-VL è un instruct generalista: il suo parser nativo `qwenvl html`
-        # è un preset, ma può ricevere anche un'istruzione sul contenuto. Unico
-        # modello eseguibile in locale su Apple Silicon con questa proprietà,
-        # quindi l'unico su cui l'hint di schema tabella è sperimentabile senza
-        # una GPU CUDA o un endpoint remoto.
+        # Qwen3-VL is a generalist instruct model: its native `qwenvl html` parser is a preset,
+        # but it can also receive an instruction about the content. It is the only model with
+        # this property that runs locally on Apple Silicon, so the only one on which the table
+        # schema hint can be tried without a CUDA GPU or a remote endpoint.
         accepts_prompt_hint=True,
     )
 
@@ -1383,7 +1345,7 @@ class Qwen3VlAdapter(_StubAdapter):
     def prompt_for(self, task: str, label: str | None = None) -> str | None:
         prompt = self._PROMPTS.get(task)
         if prompt is None:
-            raise NotImplementedError(f"adapter '{self.adapter_id}': task '{task}' non supportato")
+            raise NotImplementedError(f"adapter '{self.adapter_id}': task '{task}' not supported")
         return prompt
 
     def sampling_for(self, task: str) -> dict:
@@ -1405,7 +1367,7 @@ class Qwen3VlAdapter(_StubAdapter):
 
 
 class TeleOcrAdapter(_StubAdapter):
-    """Adapter cloud StarDoc-AI/TeleOCR con runner nativo upstream."""
+    """Cloud adapter for StarDoc-AI/TeleOCR with the native upstream runner."""
 
     adapter_id = "teleocr"
     # Which client method runs this model's official pipeline (
@@ -1465,8 +1427,8 @@ class TeleOcrAdapter(_StubAdapter):
         prompt = self._PROMPTS.get(task)
         if prompt is None:
             raise NotImplementedError(
-                f"adapter '{self.adapter_id}': task '{task}' non supportato; "
-                "usa uno dei prompt documentati da TeleOCR"
+                f"adapter '{self.adapter_id}': task '{task}' not supported; use one of the prompts "
+                "TeleOCR documents"
             )
         return prompt
 
@@ -1579,34 +1541,32 @@ class TeleOcrAdapter(_StubAdapter):
 
 
 class LightOnOcr3Adapter(_StubAdapter):
-    """lightonai/LightOnOCR-3-1B — OCR end-to-end con layout ancorato
-    («grounding»), Apache-2.0.
+    """lightonai/LightOnOCR-3-1B — end-to-end OCR with anchored layout ("grounding"),
+    Apache-2.0.
 
-    Fatti verificati sulla model card e sui file del checkpoint (ottobre 2026):
-      - due soli prompt: immagine senza testo = trascrizione Markdown;
-        testo ``grounding`` dopo l'immagine = blocchi ``![label](x1,y1,x2,y2)``
-        seguiti dal contenuto. «Other instructions are out of distribution»:
-        niente prompt per crop di layout/tabella, quindi solo end2end;
-      - bbox normalizzati 0–1000 come §2.4; tabelle e grafici in HTML
-        ``<table>``, che `prefill` converte con ``otsl.html_to_otsl``; il
-        suffisso ``+`` marca un blocco che continua il precedente, non una
-        classe;
-      - il processore (Pixtral) riporta ogni pagina a 1540 px sul lato lungo:
-        nessun tetto client-side, la risoluzione la decide il checkpoint;
-      - contesto 16384 (``max_position_embeddings``), sampling del
-        ``generation_config``: temperature 0.2, top_p 0.9;
-      - la variante 1B tiene l'architettura LightOnOCR-2
-        (``LightOnOCRForConditionalGeneration``); 0.8B e 4B sono Qwen3.5 e
-        restano fuori finché non sono provate.
-    Nessun percorso MLX e nessun training: entrambi non verificati.
+    Facts verified on the model card and on the checkpoint's files (October 2026):
+      - only two prompts: an image without text = Markdown transcription; the text
+        ``grounding`` after the image = ``![label](x1,y1,x2,y2)`` blocks followed by the
+        content. "Other instructions are out of distribution": no prompt for layout/table
+        crops, so end2end only;
+      - bboxes normalised 0–1000 as in docs/spec/10-official-conventions.md; tables and
+        charts in HTML ``<table>``, which `prefill` converts with ``otsl.html_to_otsl``; the
+        ``+`` suffix marks a block that continues the previous one, not a class;
+      - the processor (Pixtral) brings every page to 1540 px on the long side: no client-side
+        cap, the checkpoint decides the resolution;
+      - context 16384 (``max_position_embeddings``), sampling from the ``generation_config``:
+        temperature 0.2, top_p 0.9;
+      - the 1B variant keeps the LightOnOCR-2 architecture
+        (``LightOnOCRForConditionalGeneration``); 0.8B and 4B are Qwen3.5 and stay out until
+        they are tried.
+    No MLX path and no training: neither is verified.
     """
 
     adapter_id = "lightonocr-3"
     native_prefill_mode = "end2end"
     end2end_output_format = "grounded-markdown"
-    # 16384 di contesto meno ~2,2k token d'immagine (1540 px, patch 14,
-    # merge 2) e margine. Un registro denso può superarlo: l'ultimo blocco
-    # arriva troncato, gli altri restano validi.
+    # 16384 of context minus ~2.2k image tokens (1540 px, patch 14, merge 2) and a margin. A
+    # dense register can exceed it: the last block arrives truncated, the others stay valid.
     end2end_max_tokens = 12_288
     recommended_generation = {"temperature": 0.2, "top_p": 0.9}
     capabilities = ModelCapabilities(
@@ -1640,7 +1600,7 @@ class LightOnOcr3Adapter(_StubAdapter):
         if task == "end2end":
             return "grounding"
         raise NotImplementedError(
-            f"adapter '{self.adapter_id}': solo il prompt ufficiale 'grounding' (end2end) è supportato"
+            f"adapter '{self.adapter_id}': only the official 'grounding' prompt (end2end) is supported"
         )
 
     def parse_layout(self, raw: str) -> list[dict]:
@@ -1656,8 +1616,8 @@ class LightOnOcr3Adapter(_StubAdapter):
             end = marks[index + 1].start() if index + 1 < len(marks) else len(raw)
             content = raw[match.end():end].strip()
             if label == "Picture":
-                # Descrizione dell'immagine o dati del grafico: non sono una
-                # trascrizione e non devono diventare il contenuto del blocco.
+                # Description of the image or data of the chart: they are not a transcription
+                # and must not become the block's content.
                 content = ""
             elif label != "Table":
                 content = re.sub(r"^#{1,6}[ \t]+", "", content, flags=re.MULTILINE)
@@ -1690,11 +1650,13 @@ class XiaomiOcrAdapter(_StubAdapter):
         `enable_thinking: false`) and the 2048 px page edge are the vendor's; the region
         budget is the evaluation pipeline's 16384 tokens, not the MCP demo's per-task caps,
         which truncate long register tables;
-      - served with stock vLLM (`--trust-remote-code --max-model-len 16384`). No training code;
+      - served with stock vLLM (`--trust-remote-code --max-model-len 16384`). No vendor
+        training code: the recipe is ms-swift's `qwen3_5` (see `models/xiaomi_ocr.py`);
       - no vendor MLX build, but `mlx-vlm` ships `qwen3_5` and loads the original weights.
-        Verified 2026-10-31 on Apple Silicon with mlx_vlm 0.7.1: `mlx_vlm.server` accepts
-        the vendor request (`enable_thinking: false`) and, with PP-DocLayoutV3 on CPU, a
-        full Historic Shipping Index register page comes back as one OTSL table in 43 s.
+        On Apple Silicon, `xiaomi_mlx_server.py` (`local_serve="mlx-xiaomi"`) combines a solo
+        speculative `mtp.*` fastpath (~12.4 s per register table) with continuous ragged
+        `BatchGenerator` batching (`B=8`, `KV=q8`), sustaining ~7–8 pages/min in bulk runs on
+        M5 Pro at full 4096-token crop sharpness.
     """
 
     adapter_id = "xiaomi-ocr-0"
@@ -1703,7 +1665,8 @@ class XiaomiOcrAdapter(_StubAdapter):
     page_layout_fallback = "official-pipeline"
     official_runtime = "paddle"
     region_max_tokens = 16_384
-    page_max_edge = 2048
+    page_max_edge = XIAOMI_PAGE_MAX_EDGE
+    bulk_page_concurrency = 8
     recommended_generation = {
         "temperature": 0.0, "top_p": 0.8, "presence_penalty": 0.0, "repetition_penalty": 1.0,
     }
@@ -1713,14 +1676,14 @@ class XiaomiOcrAdapter(_StubAdapter):
         tasks=("layout", "text", "table", "formula"),
         coordinate_system="normalized-0-1000",
         table_format="otsl",
-        training_types=(),
+        training_types=("lora", "full"),
         inference_modes=("vllm",),
         hardware=("cuda",),
         languages=("multilingual",),
         hf_repo="xiaomi-research/Xiaomi-OCR-0",
         approx_size_gb=1.8,
         license_note="Apache-2.0.",
-        train_toolchain="none",
+        train_toolchain="ms-swift",
         serve_backend="vllm-openai",
         served_model_name="xiaomi-ocr-0",
         max_model_len=16_384,
@@ -1731,17 +1694,13 @@ class XiaomiOcrAdapter(_StubAdapter):
         local_mlx_weight_factor=1.0,
     )
 
-    _PROMPTS = {
-        "text": "Extract the text in the image.",
-        "table": "Parse the table in the image into OTSL.",
-        "formula": "Identify the formula in the image and represent it using LATEX format.",
-    }
+    _PROMPTS = XIAOMI_TASK_PROMPTS
 
     def prompt_for(self, task: str, label: str | None = None) -> str | None:
         if task in self._PROMPTS:
             return self._PROMPTS[task]
         raise NotImplementedError(
-            f"adapter '{self.adapter_id}': il layout viene da PP-DocLayoutV3, il modello riconosce solo ritagli"
+            f"adapter '{self.adapter_id}': the layout comes from PP-DocLayoutV3, the model recognises only crops"
         )
 
     def request_overrides(self, task: str) -> dict:
@@ -1873,7 +1832,7 @@ class SuryaOcrAdapter(_StubAdapter):
                 "(x0 y0 x1 y1, normalized 0-1000)."
             )
         raise NotImplementedError(
-            f"adapter '{self.adapter_id}': solo il percorso full-page ufficiale (end2end) è supportato"
+            f"adapter '{self.adapter_id}': only the official full-page path (end2end) is supported"
         )
 
     def request_overrides(self, task: str) -> dict:
@@ -1939,34 +1898,32 @@ class SuryaOcrAdapter(_StubAdapter):
 
 
 class GeminiArgonAdapter(_StubAdapter):
-    """Gemini 4 Argon (Google) raggiunto via gateway, non in locale.
+    """Gemini 4 Argon (Google), reached through a gateway, not locally.
 
-    Argon non ha pesi pubblici: esiste solo come API. Tabularium lo interroga
-    attraverso un endpoint che parla il protocollo Google `generateContent`
-    (`chat_protocol = "google-generatecontent"`), tipicamente il gateway
-    OpenCode (Zen o Go) — che espone i modelli Gemini su
-    `.../inference/<scope>/google/v1beta` e autentica con una chiave OpenCode.
+    Argon has no public weights: it exists only as an API. Tabularium queries it through an
+    endpoint that speaks Google's `generateContent` protocol (`chat_protocol =
+    "google-generatecontent"`), typically the OpenCode gateway (Zen or Go) — which exposes the
+    Gemini models on `.../inference/<scope>/google/v1beta` and authenticates with an OpenCode
+    key.
 
-    Verificato live sul corpus (pagina del campione, ottobre 2026):
-      - con il prompt **END2END** qui sotto restituisce l'intera pagina in una
-        sola generazione — `Page-header` (numero), `Title`, `Issue-date` e la
-        tabella — con bbox normalizzati 0–1000 e la tassonomia del progetto:
-        è il percorso usato dal prefill/Riconosci e dal Playground;
-      - il prompt Tabella vincola i soli token canonici: senza, il modello
-        inventa `<ched>/<splt>/<uched>`, che `otsl.otsl_to_grid` (e l'oracolo
-        ufficiale `otsl_to_html`) non riconoscono.
+    Verified live on the corpus (a page of the sample, October 2026):
+      - with the **END2END** prompt below it returns the whole page in a single generation —
+        `Page-header` (number), `Title`, `Issue-date` and the table — with bboxes normalised
+        0–1000 and the project's taxonomy: it is the path used by prefill/Recognize and by the
+        Playground;
+      - the Table prompt constrains the output to the canonical tokens: without it the model
+        invents `<ched>/<splt>/<uched>`, which `otsl.otsl_to_grid` (and the official oracle
+        `otsl_to_html`) do not recognise.
 
-    Limiti dichiarati, non aggirabili col prompt:
-      - il layout è quello che il modello *dichiara*, non una segmentazione
-        geometrica: affidabile sulla testata e sulla tabella, da correggere ai
-        bordi come qualsiasi proposta;
-      - nessun fine-tuning: `training_types` vuoto, non è addestrabile.
+    Declared limits, which the prompt cannot work around:
+      - the layout is the one the model *declares*, not a geometric segmentation: reliable on
+        the masthead and the table, to be corrected at the edges like any proposal;
+      - no fine-tuning: `training_types` is empty, it cannot be trained.
     """
 
     adapter_id = "gemini-argon"
-    # END2END: bbox + label + contenuto in una generazione. È il percorso
-    # nativo di questo modello, non il due-stadi (che richiederebbe un prompt
-    # di layout separato).
+    # END2END: bbox + label + content in one generation. It is this model's native path, not
+    # two-stage (which would need a separate layout prompt).
     native_prefill_mode = "end2end"
     chat_protocol = "google-generatecontent"
     capabilities = ModelCapabilities(
@@ -1983,23 +1940,22 @@ class GeminiArgonAdapter(_StubAdapter):
         languages=("en", "multilingual"),
         hf_repo="",
         approx_size_gb=None,
-        license_note="Modello chiuso Google: uso solo via API, con la chiave del gateway OpenCode o dell'AI Studio.",
+        license_note="Closed Google model: used only through the API, with the key of the OpenCode gateway or of AI Studio.",
         train_toolchain="none",
-        # Endpoint esterno con protocollo Google `generateContent`: né un server
-        # vLLM locale né una template Modal/Vast.
+        # External endpoint with Google's `generateContent` protocol: neither a local vLLM
+        # server nor a Modal/Vast template.
         serve_backend="opencode-gateway",
         served_model_name="gemini-4-argon",
         max_model_len=1_048_576,
         maturity="experimental",
-        # Nessun percorso locale: non ci sono pesi da servire.
+        # No local path: there are no weights to serve.
         local_runtimes=(),
     )
 
-    # Tassonomia del progetto Historic Shipping Index, elencata per nome: il
-    # modello non la conosce, quindi la si dichiara. Le classi custom di un
-    # progetto restano fuori e il bridge nativa→canonica le conta fra le
-    # `unmapped` (v. prefill), senza inventare etichette.
-    # The classes the prompt offers: also what the label UI says this model knows.
+    # Taxonomy of the Historic Shipping Index project, listed by name: the model does not know
+    # it, so it is declared. A project's custom classes stay out and the native→canonical bridge
+    # counts them among the `unmapped` (see prefill), without inventing labels. The classes the
+    # prompt offers: also what the label UI says this model knows.
     prompt_labels = (
         "Title", "Page-header", "Issue-number", "Issue-date", "Section-header", "Headline",
         "Text", "List-item", "Table", "Picture", "Advertisement", "Column", "Note", "Formula",
@@ -2018,9 +1974,9 @@ class GeminiArgonAdapter(_StubAdapter):
 
     _PROMPTS = {
         "text": "Please output the text content from the image.",
-        # Il vincolo sui token non è cosmetico: misurato, senza di esso il
-        # modello emette `<ched>/<splt>/<uched>`, che `otsl.otsl_to_grid`
-        # (e l'oracolo ufficiale `otsl_to_html`) non riconoscono.
+        # The constraint on the tokens is not cosmetic: measured, without it the model emits
+        # `<ched>/<splt>/<uched>`, which `otsl.otsl_to_grid` (and the official oracle
+        # `otsl_to_html`) do not recognise.
         "table": (
             "Please extract the table from the image and represent it in OTSL format. "
             "Use ONLY these tokens and no closing tags: <fcel>text, <ecel>, <lcel>, "
@@ -2035,12 +1991,11 @@ class GeminiArgonAdapter(_StubAdapter):
             return None
         if task in self._PROMPTS:
             return self._PROMPTS[task]
-        # Un prompt di layout separato non è verificato: il percorso nativo è
-        # end2end. Meglio un errore esplicito del default «solo download».
+        # A separate layout prompt is not verified: the native path is end2end. An explicit
+        # error is better than the "download only" default.
         raise NotImplementedError(
-            f"adapter '{self.adapter_id}': il percorso verificato è end2end "
-            "(bbox + label + contenuto in una generazione); il layout separato "
-            "non è supportato"
+            f"adapter '{self.adapter_id}': the verified path is end2end (bbox + label + content in "
+            "one generation); separate layout is not supported"
         )
 
 
@@ -2078,7 +2033,7 @@ class LlamaIndexOcriaAdapter(_StubAdapter):
         languages=("multilingual",),
         hf_repo="",
         approx_size_gb=None,
-        license_note="Servizio LlamaCloud: è richiesta una API key dell'utente.",
+        license_note="LlamaCloud service: an API key of the user's is required.",
         train_toolchain="none",
         serve_backend="llamaindex-api",
         served_model_name="ocria-1",
@@ -2315,15 +2270,224 @@ class LlamaIndexOcriaAdapter(_StubAdapter):
         return result
 
 
+class IndraOcrAdapter(_StubAdapter):
+    """datalab-to/indra-ocr — Datalab's CPU-first OCR pipeline on ONNX Runtime.
+
+    Not a chat model: the page goes whole to Tabularium's gateway
+    (`scripts/cloud/indra_native_gateway.py`), which runs the vendor's
+    `indra_ocr.load(...).ocr(gray)` and returns the `Page` as JSON: layout blocks in
+    reading order (`{"label", "bbox" (pixels), "text"}`, `layout_post.page_blocks`)
+    and the page markdown, where a table block of two or more lines is written as
+    HTML (`layout_post._block_part`). The same gateway serves the local machine (CPU,
+    or CUDA through onnxruntime-gpu), a rented Vast.ai GPU and any server the user
+    starts by hand; it also answers `/v1/models`, so readiness is probed as for vLLM.
+    """
+
+    adapter_id = "indra-ocr"
+    native_runner = "indra"
+    native_prefill_mode = "official"
+    page_layout_fallback = "official-pipeline"
+    # The pipeline has no prompts and no published training format.
+    supports_dataset_export = False
+    capabilities = ModelCapabilities(
+        adapter_id=adapter_id,
+        display_name="Indra OCR",
+        tasks=("layout", "text", "table"),
+        coordinate_system="normalized-0-1000",
+        table_format="html",
+        training_types=(),
+        inference_modes=("onnxruntime",),
+        hardware=("cpu", "cuda", "apple-silicon"),
+        languages=("multilingual",),
+        hf_repo=indra_spec.HF_REPO,
+        hf_revision=indra_spec.HF_REVISION,
+        # The `v1.1.0` snapshot: 76 MB of default models, 20 MB of math models,
+        # 5 MB of `model.safetensors` (for the Hub's count, never loaded), assets.
+        approx_size_gb=0.1,
+        license_note=(
+            "Code Apache-2.0; weights under a modified OpenRAIL-M licence: free for research, "
+            "personal use and startups under $20M funding/revenue, not for products competing "
+            "with Datalab's API."
+        ),
+        train_toolchain="none",
+        serve_backend="indra-native",
+        served_model_name=indra_spec.SERVED_MODEL_NAME,
+        maturity="experimental",
+        local_runtimes=("onnxruntime",),
+    )
+
+    _LABEL_MAP = INDRA_LABELS
+    _TABLE_HTML = re.compile(r"<table>.*?</table>", re.S)
+
+    def gateway_runtime(self):
+        """The module that owns the environment this model's gateway runs in."""
+        from . import indra_runtime
+
+        return indra_runtime
+
+    def serve_command(self, model_path: str, port: int) -> list[str] | None:
+        """The gateway on this machine, inside Tabularium's ONNX Runtime environment."""
+        from . import serve_recipes
+
+        argv = serve_recipes.serve_argv(
+            serve_recipes.recipe_for(self.adapter_id),
+            model_path=model_path, port=port, host="127.0.0.1",
+        )
+        script = config.RESOURCE_DIR / "scripts" / "cloud" / indra_spec.GATEWAY_SCRIPT
+        return [str(self.gateway_runtime().python_bin()), str(script), *argv[1:]]
+
+    def parse_native_result(
+        self,
+        payload: object,
+        image_width: int | None = None,
+        image_height: int | None = None,
+    ) -> list[dict]:
+        """The gateway's page to Tabularium blocks, boxes normalized to 0-1000."""
+        if not isinstance(payload, dict):
+            return []
+        try:
+            width = float(payload.get("width") or image_width or 0)
+            height = float(payload.get("height") or image_height or 0)
+        except (TypeError, ValueError):
+            return []
+        blocks = payload.get("blocks")
+        if width <= 0 or height <= 0 or not isinstance(blocks, list):
+            return []
+        blocks = [block for block in blocks if isinstance(block, dict)]
+        # A table block of several lines is a `<table>` in the markdown, in the same
+        # order; a one-line table is plain text there. When the counts disagree the
+        # pairing cannot be trusted and every table keeps its lines.
+        tables = self._TABLE_HTML.findall(str(payload.get("markdown") or ""))
+        multiline = [
+            block for block in blocks
+            if block.get("label") == "Table" and "\n" in str(block.get("text") or "")
+        ]
+        html_for = (
+            {id(block): html for block, html in zip(multiline, tables)}
+            if len(multiline) == len(tables) else {}
+        )
+        items = []
+        for block in blocks:
+            raw = block.get("bbox")
+            if not isinstance(raw, (list, tuple)) or len(raw) != 4:
+                continue
+            try:
+                x1, y1, x2, y2 = (float(value) for value in raw)
+            except (TypeError, ValueError):
+                continue
+            bbox = [
+                max(0, min(1000, round(x1 / width * 1000))),
+                max(0, min(1000, round(y1 / height * 1000))),
+                max(0, min(1000, round(x2 / width * 1000))),
+                max(0, min(1000, round(y2 / height * 1000))),
+            ]
+            if bbox[0] >= bbox[2] or bbox[1] >= bbox[3]:
+                continue
+            label = self._LABEL_MAP.get(str(block.get("label") or ""), "Text")
+            if label == "Picture":
+                content = ""
+            elif label == "Table":
+                content = html_for.get(id(block)) or str(block.get("text") or "").strip()
+            else:
+                content = str(block.get("text") or "").strip()
+            items.append({"bbox": bbox, "label": label, "content": content})
+        return items
+
+
+class IndraLloydsAdapter(IndraOcrAdapter):
+    """Indra line reader for Lloyd's registers: a fine-tuned Indra recognizer with its
+    own pipeline, installed as a package folder (`models/indra_lloyds.py`).
+
+    It runs in the Indra gateway and answers in the same shape, so the client and the
+    block parsing are Indra's. What differs is declared here: the table is written as
+    OTSL, the blocks carry Tabularium's own labels, and the weights are imported,
+    never downloaded.
+    """
+
+    adapter_id = indra_lloyds_spec.ADAPTER_ID
+    capabilities = ModelCapabilities(
+        adapter_id=adapter_id,
+        display_name="Indra · Lloyd's registers",
+        tasks=("layout", "text", "table"),
+        coordinate_system="normalized-0-1000",
+        table_format="otsl",
+        training_types=(),
+        inference_modes=("onnxruntime",),
+        hardware=("cpu", "cuda", "apple-silicon"),
+        languages=("en",),
+        hf_repo="",
+        install_files=indra_lloyds_spec.INSTALL_FILES,
+        # A 16 MB recognizer and its metadata.
+        approx_size_gb=0.02,
+        license_note=(
+            "A fine-tune of the Indra recognizer: the weights stay under Datalab's modified "
+            "OpenRAIL-M licence. Measured only on the Lloyd's Shipping Index; installed with "
+            "`tabularium models import`."
+        ),
+        train_toolchain="none",
+        serve_backend="indra-native",
+        served_model_name=indra_lloyds_spec.SERVED_MODEL_NAME,
+        maturity="experimental",
+        local_runtimes=("onnxruntime",),
+    )
+
+    _LABEL_MAP = indra_lloyds_spec.LABELS
+
+    def serve_command(self, model_path: str, port: int) -> list[str] | None:
+        """Indra's gateway command, plus where the stock Indra models are: a whole-page
+        package reads the text outside the table with them."""
+        from .model_registry import models_dir
+
+        argv = super().serve_command(model_path, port)
+        return [*argv, "--stock-model-dir", str(models_dir(indra_spec.ADAPTER_ID))]
+
+
+class OcriaNanoAdapter(IndraOcrAdapter):
+    """llamaindex/OCRia-nano: LlamaIndex's CPU pipeline, run by LiteParse.
+
+    Served by the same gateway as Indra, with a reader of its own
+    (`scripts/cloud/ocria_nano_reader.py`) and in its own environment, so the client and
+    the block parsing are Indra's. Tables arrive as HTML in the block text.
+    """
+
+    adapter_id = ocria_nano_spec.ADAPTER_ID
+    capabilities = ModelCapabilities(
+        adapter_id=adapter_id,
+        display_name="OCRia-nano-1.5",
+        tasks=("layout", "text", "table"),
+        coordinate_system="normalized-0-1000",
+        table_format="html",
+        training_types=(),
+        inference_modes=("onnxruntime",),
+        hardware=("cpu", "apple-silicon"),
+        languages=("multilingual",),
+        hf_repo=ocria_nano_spec.HF_REPO,
+        hf_revision=ocria_nano_spec.HF_REVISION,
+        install_files=ocria_nano_spec.INSTALL_FILES,
+        approx_size_gb=0.08,
+        license_note=ocria_nano_spec.LICENSE_NOTE,
+        train_toolchain="none",
+        serve_backend="indra-native",
+        served_model_name=ocria_nano_spec.SERVED_MODEL_NAME,
+        maturity="experimental",
+        local_runtimes=("onnxruntime",),
+    )
+
+    _LABEL_MAP = ocria_nano_spec.LABELS
+
+    def gateway_runtime(self):
+        from . import ocria_runtime
+
+        return ocria_runtime
+
+
 class CustomVllmAdapter(_StubAdapter):
-    """Un modello aggiunto liberamente dall'utente (repo Hugging Face
-    qualsiasi), riga della tabella `custom_models` — stesso principio di LM
-    Studio: nessun protocollo OCR verificato (prompt/parsing restano
-    `NotImplementedError`, ereditati da `_StubAdapter`), solo download e
-    serve generico via `vllm serve`. Non è un singleton in `_ADAPTERS`: viene
-    costruito al volo da `get_adapter`/`list_adapters` leggendo la riga DB,
-    così il resto del registro modelli (download, serve_manager, profili
-    compute) lo tratta come un adapter qualunque senza saperlo."""
+    """A model freely added by the user (any Hugging Face repo), a row of the `custom_models`
+    table — same principle as LM Studio: no verified OCR protocol (prompts/parsing stay
+    `NotImplementedError`, inherited from `_StubAdapter`), only download and generic serving
+    through `vllm serve`. It is not a singleton in `_ADAPTERS`: `get_adapter`/`list_adapters`
+    build it on the fly by reading the DB row, so the rest of the model registry (download,
+    serve_manager, compute profiles) treats it like any adapter without knowing."""
 
     def __init__(self, row: dict) -> None:
         self.adapter_id = row["id"]
@@ -2336,14 +2500,25 @@ class CustomVllmAdapter(_StubAdapter):
             except ValueError:
                 self._base = None
         if self._base is not None:
+            self.native_runner = getattr(self._base, "native_runner", None)
             self.native_prefill_mode = getattr(self._base, "native_prefill_mode", None)
             self.page_layout_fallback = getattr(self._base, "page_layout_fallback", None)
+            self.official_runtime = getattr(self._base, "official_runtime", None)
+            if hasattr(self._base, "region_max_tokens"):
+                self.region_max_tokens = self._base.region_max_tokens
+            if hasattr(self._base, "page_max_edge"):
+                self.page_max_edge = self._base.page_max_edge
+            if hasattr(self._base, "bulk_page_concurrency"):
+                self.bulk_page_concurrency = self._base.bulk_page_concurrency
+            if hasattr(self._base, "recommended_generation"):
+                self.recommended_generation = dict(self._base.recommended_generation or {})
             self.capabilities = replace(
                 self._base.capabilities,
                 adapter_id=row["id"],
                 display_name=row["display_name"],
                 served_model_name=row["served_model_name"],
                 hf_revision=row.get("hf_revision") or self._base.capabilities.hf_revision,
+                **self._mlx_from_row(self._base.capabilities, row),
             )
         else:
             self.capabilities = ModelCapabilities(
@@ -2358,11 +2533,32 @@ class CustomVllmAdapter(_StubAdapter):
                 hf_repo=row["hf_repo"],
                 hf_revision=row.get("hf_revision"),
                 approx_size_gb=None,
-                license_note="Verificare la licenza sulla scheda Hugging Face del repo.",
+                license_note="Check the licence on the repo's Hugging Face card.",
                 train_toolchain="none",
                 serve_backend="vllm-openai",
                 served_model_name=row["served_model_name"],
             )
+
+    @staticmethod
+    def _mlx_from_row(base: ModelCapabilities, row: dict) -> dict:
+        """The MLX checkpoint of this model, never the base's.
+
+        Inherited as is, `local_mlx_repo` would serve the vendor's weights under the
+        fine-tune's name. mlx-vlm loads this model's own weights only when the base's
+        MLX checkpoint is its original one (not a separate port such as a 4-bit
+        conversion) and the weights are complete (a LoRA adapter is not).
+        """
+        source = str(row.get("source_path") or "").strip()
+        if source:
+            own = "" if str(row.get("source_train_type") or "").lower() == "lora" else source
+        else:
+            own = str(row.get("hf_repo") or "").strip()
+        if own and base.local_mlx_repo and base.local_mlx_repo == base.hf_repo:
+            return {"local_mlx_repo": own, "local_mlx_repo_choices": (), "local_mlx_variant_weight_factors": ()}
+        return {
+            "local_runtimes": tuple(r for r in base.local_runtimes if r != "mlx-vlm"),
+            "local_mlx_repo": "", "local_mlx_repo_choices": (), "local_mlx_variant_weight_factors": (),
+        }
 
     def prompt_for(self, task: str, label: str | None = None) -> str | None:
         if self._base is None:
@@ -2382,7 +2578,7 @@ class CustomVllmAdapter(_StubAdapter):
     def serve_command(self, model_path: str, port: int) -> list[str] | None:
         if str(self._row.get('source_train_type') or '').lower() == 'lora':
             if self._base is None:
-                raise ValueError("adapter LoRA senza modello base riconosciuto")
+                raise ValueError("LoRA adapter without a recognised base model")
             from .model_registry import model_path as registered_model_path
             base_path = registered_model_path(self._base.adapter_id)
             return [
@@ -2424,6 +2620,9 @@ _ADAPTERS: dict[str, ModelAdapter] = {
         LlamaIndexOcriaAdapter(),
         LightOnOcr3Adapter(),
         SuryaOcrAdapter(),
+        IndraOcrAdapter(),
+        IndraLloydsAdapter(),
+        OcriaNanoAdapter(),
         XiaomiOcrAdapter(),
         GeminiArgonAdapter(),
     )
@@ -2446,19 +2645,17 @@ def get_adapter(adapter_id: str) -> ModelAdapter:
     row = custom_models.get(adapter_id)
     if row is not None:
         return CustomVllmAdapter(row)
-    raise ValueError(f"adapter modello sconosciuto: {adapter_id}")
+    raise ValueError(f"unknown model adapter: {adapter_id}")
 
 
 def supported_prefill_modes(adapter: ModelAdapter) -> dict[str, bool]:
-    """Quali modalità di prefill "a due stadi"/"end2end" l'adapter sa fare
-    DAVVERO, sondando `prompt_for` invece di fidarsi di
-    `capabilities.tasks` — quel campo descrive il modello in astratto e non
-    è affidabile per questo: MonkeyOCRv2 sa fare end2end ma "end2end" non è
-    nella sua tupla `tasks`; dots.ocr ha "layout" in `tasks` ma il suo
-    `prompt_for` lo rifiuta (solo end2end è verificato). Un'interfaccia che
-    mostrasse "due stadi"/"end2end" da `tasks` per questi due casi
-    mostrerebbe un pulsante che fallisce sempre — riprodotto: MinerU2.5
-    lasciava visibile "end2end" pur non implementandolo."""
+    """Which "two-stage"/"end2end" prefill modes the adapter can REALLY do, probing `prompt_for`
+    instead of trusting `capabilities.tasks` — that field describes the model in the abstract
+    and is not reliable for this: MonkeyOCRv2 can do end2end but "end2end" is not in its `tasks`
+    tuple; dots.ocr has "layout" in `tasks` but its `prompt_for` refuses it (only end2end is
+    verified). An interface that showed "two-stage"/"end2end" from `tasks` in these two cases
+    would show a button that always fails — reproduced: MinerU2.5 left "end2end" visible without
+    implementing it."""
     modes = {}
     for mode, task in (
         ("supports_two_stage", "layout"),
@@ -2472,9 +2669,9 @@ def supported_prefill_modes(adapter: ModelAdapter) -> dict[str, bool]:
             modes[mode] = True
         except NotImplementedError:
             modes[mode] = False
-    # Il percorso nativo è ciò che il prefill offre oggi: basta che l'adapter
-    # abbia un prompt verificato per una sola via (il resolver `_native_mode`
-    # sceglie end2end quando c'è, altrimenti il protocollo a due passi).
+    # The native path is what prefill offers today: the adapter only needs a verified prompt for
+    # one way (the `_native_mode` resolver chooses end2end when it exists, otherwise the
+    # two-step protocol).
     native_mode = getattr(adapter, "native_prefill_mode", None)
     modes["supports_native"] = (
         native_mode == "two_stage" and modes["supports_two_stage"]
@@ -2486,13 +2683,12 @@ def supported_prefill_modes(adapter: ModelAdapter) -> dict[str, bool]:
 
 
 def supports_export(adapter: ModelAdapter) -> bool:
-    """L'adapter può ricevere l'export dataset (prompt per layout/testo/tabella
-    tutti verificati)? Lo stesso principio di `supported_prefill_modes`: il
-    builder chiama `prompt_for` per ciascuna famiglia (v. `dataset_builder`),
-    quindi un adapter di sola ricetta (`_StubAdapter`) — e chi non ha un
-    prompt per anche una sola famiglia, es. dots.ocr e PaddleOCR-VL —
-    produrrebbe un export che finisce sempre in `NotImplementedError`. La UI
-    deve filtrare il selettore dell'export, non offrire opzioni morte."""
+    """Can the adapter receive the dataset export (prompts for layout/text/table all verified)?
+    Same principle as `supported_prefill_modes`: the builder calls `prompt_for` for every family
+    (see `dataset_builder`), so a recipe-only adapter (`_StubAdapter`) — and any without a
+    prompt for even one family, e.g. dots.ocr and PaddleOCR-VL — would produce an export that
+    always ends in `NotImplementedError`. The UI must filter the export selector, not offer dead
+    options."""
     declared = getattr(adapter, "supports_dataset_export", None)
     if declared is not None:
         return bool(declared)

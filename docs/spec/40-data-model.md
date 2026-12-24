@@ -7,17 +7,33 @@
 
 - `projects(id, name, root_dir, owner_id, created_at, settings_json)` — settings keys actually
   written by the code: `labels` (custom classes + colors + prompts), `conventions` (transcription
-  rules), `table_hint`, `known_table_headers`, `study_protocol` (+ `study_protocol_history`).
+  rules), `table_hint`, `table_guard` (bool; absent = the domain profile's default),
+  `known_table_headers`, `study_protocol` (+ `study_protocol_history`), `deposit` (title, authors,
+  licence, version, keywords and column dictionary of the citable package; `schemas.py::DepositMetadata`).
   Model choice, image caps and the split ratio are **not** stored here: they belong to the active
   compute profile / model settings, and the split ratio is a request parameter (see §7).
   `owner_id` = who created the project (see permissions below).
 - `pages(id, project_id, rel_path, abs_path, width, height, issue_date, issue_no, page_no,
-  page_type, status, meta_json)`.
+  page_type, status, meta_json, content_sha256, file_size, consensus_cleared_through)`.
+  `content_sha256`/`file_size` (v27)
+  describe the source file (the whole PDF for PDF pages): an upload, zip import or scan skips a
+  file whose content is already an available page of the project and names it in the report's
+  `already_present` (`services/content_identity.py`). Pages older than v27 are hashed by a
+  background backfill at start-up (`TABULARIUM_CONTENT_HASH_BACKFILL=0` turns it off); until
+  then a same-name, same-size page is hashed on the spot. Uploads keep their own file name as
+  `rel_path`; only a second file of the same name in one request gets the `000000_` counter.
+  `consensus_cleared_through` (v28, additive, backfilled from `recognition_runs` with
+  `mode='replace_all'`): highest consensus `run_id` superseded by a full-page overwrite so Studio and
+  the Table Editor ignore older comparisons while keeping explicit `?run_id=` history intact.
 - `blocks(id, page_id, label, bbox_px_json [x1,y1,x2,y2 pixels], content, order_idx, kind
-  ['text','table','formula','picture','custom'], prefill_source, confirmed, updated_at)`.
+  ['text','table','formula','picture','custom'], prefill_source, confirmed, edited, updated_at)`.
+  `edited` (v29) is set when a person changes a block or the text of its grid: an edited draft
+  counts as human work, so "replace drafts" keeps it.
 - `tables(id, block_id, grid_json)` — `grid_json`: `{rows: n, cols: m, cells:[{r,c,rowspan,colspan,
   text, source, verified}], vlines:[...], hlines:[...]}` (physical grid; spans are the merges;
-  `source` = who wrote the cell text, `verified` = human confirmation — only cells with text).
+  `source` = who wrote the cell text, `verified` = human confirmation — only cells with text;
+  `structure_repairs` = what the structure guard changed in the model's draft, kept on save,
+  see `20-requirements.md` "table structure guard").
 - `collections(id, project_id, name, created_at, updated_at)` (migration 21): named groups of
   pages inside a project, name unique per project (case-insensitive). `pages.collection_id`
   (nullable, `ON DELETE SET NULL` as a safety net) puts a page in at most one collection;
@@ -26,7 +42,10 @@
   `collections.cover_page_id` (migration 22, nullable, `ON DELETE SET NULL`) is the page shown
   for the collection; it must belong to the collection and is cleared when that page moves out.
 - `page_work` (migration 19): per-page annotator, reviewer, state
-  (`annotation`/`pending`/`changes_requested`/`approved`) and optimistic version.
+  (`annotation`/`pending`/`changes_requested`/`approved`) and optimistic version. An `approved`
+  page goes back to `changes_requested` (and `pages.status='review'`) through a review that
+  requests changes, an edit after approval, or `POST /api/pages/{id}/work/reopen` (reviewer or
+  project manager, note required; logged as `page.reopened` and as a failed `page_reviews` row).
 - Coordinates **stored in source pixels**; normalization to 0–1000 **only at export** (§7).
 - **Auth**:
   - `users(id, username UNIQUE, password_hash, email, role ['admin','editor','viewer'], active,
@@ -57,6 +76,20 @@
   `vault:consensus_profile_*` key, still encrypted, to the admin who saved it (audit trail, else the
   first active admin); with no user at all it stays on the profile, read only in local mode), `jobs`, `page_reviews`, `custom_models`, `secrets` (vault),
   `audit_events`, `rate_limits`, `meta`.
+- **API tokens** (v31, owned by `adapters/api_tokens.py`): `api_tokens(id, user_id, name, token_hash,
+  scope, created_at, expires_at, last_used_at)`. Only the SHA-256 is stored; `scope` ∈ read/write;
+  `expires_at` NULL = never expires, chosen by the user. Rules in `services/auth.py`: a token is read
+  from the `Authorization` header only, acts as its owner without administrator powers, and is
+  refused on `/api/auth/*` except `GET /api/auth/me`. Deleted with the account, and on a password
+  reset by an administrator or the CLI.
+- **Pages from a library**: `pages.meta_json.iiif` = `{manifest, canvas, image, label, rights,
+  attribution}` (`services/iiif_import.py`). A canvas already in the project is not downloaded again.
+- **Search index** (v30, derived, owned by `adapters/search.py`): `search_index` (FTS5, one row per
+  block, rowid = block id, `words` = the folded words of its table or text, table rows separated by
+  U+E000), `search_words` (its vocabulary, for the tolerance to reading errors) and `search_dirty`
+  (the blocks to index). Triggers on `blocks` and `tables` fill `search_dirty` whoever writes;
+  `refresh` indexes them before a search. A migration that rebuilds `blocks` or `tables` must create
+  the triggers again. Folding, query and passages: `domain/search_text.py`.
 - **Migrations**: up to **baseline 6** they are additive by column presence
   (`db.py::_ensure_columns`); from then on every schema change is a **versioned, ordered**
   migration in `db.py::_MIGRATIONS` (version → DDL), applied once to databases that are behind,
@@ -67,14 +100,18 @@
   `schema_version` is newer than `SCHEMA_VERSION` is refused with an error; one that is behind (or
   has no version) is first copied to `backups/tabularium-<time>-pre-migration-v<version>.db`.
   `tabularium restore-db` puts a backup back offline without migrating it (the rollback path);
-  `tabularium backup` archives the data root plus `config.ENV_FILE`.
+  `tabularium backup` archives the data root plus `config.ENV_FILE` (`--runs` drops the
+  `checkpoints/` of the other runs; paths outside the root are listed, not archived);
+  `tabularium restore --replace` moves the root aside to `<root>.pre-restore-<time>`, extracts
+  with tarfile's `data` filter, carries `*-runtime/`, `vendor/`, `cache/` over, swaps only the
+  `TABULARIUM_VAULT_KEY` line of `config.ENV_FILE`, and runs `init_db`.
 - **Data root relocation** (`db.py::_follow_data_root`): paths are stored absolute
   (`projects.root_dir`, `projects.archive_dir`, `pages.abs_path`, `pages.thumb_path`,
-  `jobs.log_path`, `pages.meta_json.extracted_path`). `meta.data_root` records the root the
+  `jobs.log_path`, `custom_models.source_path`, `pages.meta_json.extracted_path`). `meta.data_root` records the root the
   database last ran from; when it differs from `config.ROOT_DIR`, paths under the old root are
   rewritten after a `pre-relocation` backup. Paths outside the root (server folders) are left
   alone, and so are paths inside `jobs.command_json`.
-  Current `SCHEMA_VERSION`: **26**. Upgrade tests in `tests/test_db_migrations.py`. The historical
+  Current `SCHEMA_VERSION`: **31**. Upgrade tests in `tests/test_db_migrations.py`. The historical
   test suite runs with `TABULARIUM_AUTH=off`; `test_auth.py` turns it `on` with a fixture.
 
 ---

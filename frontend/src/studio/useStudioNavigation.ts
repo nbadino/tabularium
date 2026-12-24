@@ -1,0 +1,219 @@
+/**
+ * From one page to the next, and from one project to another.
+ *
+ * Nothing is left before the work on it is on the server: a failed save keeps the person on the
+ * page, with the error. The URL always says where one is, so a refresh or a link reopen the same
+ * point.
+ */
+import { useEffect, useMemo } from 'react'
+import { useSearchParams } from 'react-router'
+import { useProjects, useRouteProjectId, writeActiveProject } from '../app/activeProject'
+import { apiGet } from '../lib/api'
+import { loadImageSize, scaleRatio } from '../lib/coords'
+import { API_BASE } from '../lib/endpoints'
+import type { LabelDef, PageItem, ReviewQueueOut } from '../lib/types'
+import { fetchNextTask, type OpenPage } from './useOpenPage'
+import { fetchBlocks, type PageBlocks } from './usePageBlocks'
+import { fetchRun, useRequestedRun } from './useReviewRun'
+
+/** Work the person can do on the page now, as the server says. */
+const isMine = (p: PageItem) => Boolean(p.work?.can_submit || p.work?.can_review)
+const isFree = (p: PageItem) => !p.work?.assignee_id && !['approved', 'exported'].includes(p.status)
+
+export function useStudioNavigation({ open, blocks, onLeavePage, onError }: {
+  open: OpenPage
+  blocks: PageBlocks
+  /** Forget what belonged to the page being left; called once its work is saved. */
+  onLeavePage: () => void
+  onError: (error: unknown) => void
+}) {
+  const [searchParams, setSearchParams] = useSearchParams()
+  const routeProjectId = useRouteProjectId()
+  const requestedProject = routeProjectId ?? (Number(searchParams.get('project')) || null)
+  const requestedPage = Number(searchParams.get('page')) || null
+  /** The block a search result or an exported row points at. */
+  const requestedBlock = Number(searchParams.get('block')) || null
+  const byDoubt = searchParams.get('order') === 'doubt'
+  const requestedRun = useRequestedRun()
+  const { projectId, pages, page, reviewRun, navBusy, setNavBusy, pageIdRef, loadSums } = open
+  const { ann } = blocks
+
+  // The list counts the drafts of the open page as they are verified, without reading it again.
+  const draftCount = useMemo(
+    () => blocks.drafts.length + ann.blocks.filter((b) => Boolean(b.prefill) && !b.confirmed).length,
+    [blocks.drafts.length, ann.blocks],
+  )
+  useEffect(() => {
+    if (!page || navBusy) return
+    open.setPages((cur) => {
+      const match = cur.find((p) => p.id === page.id)
+      if (!match || match.drafts === draftCount) return cur
+      return cur.map((p) => (p.id === page.id ? { ...p, drafts: draftCount } : p))
+    })
+  }, [page?.id, navBusy, draftCount])
+
+  const openProject = async (pid: number | '') => {
+    // Changing project unmounts the whole state, the autosave's debounce would not be enough.
+    try {
+      await blocks.flush()
+    } catch (e) {
+      onError(e)
+      return
+    }
+    open.setProjectId(pid)
+    writeActiveProject(pid === '' ? null : pid)
+    // Changing project drops page and run, which belonged to the other one.
+    if (routeProjectId == null && pid !== requestedProject) {
+      setSearchParams((prev) => {
+        const next = new URLSearchParams(prev)
+        if (pid === '') next.delete('project')
+        else next.set('project', String(pid))
+        next.delete('page')
+        next.delete('run')
+        next.delete('order')
+        next.delete('block')
+        return next
+      }, { replace: true })
+    }
+    loadSums(pid)
+    open.setPage(null)
+    pageIdRef.current = null
+    open.setPages([])
+    open.setReviewRun(null)
+    open.setQueued(false)
+    open.setPreviewUrl(null)
+    ann.reset()
+    if (pid === '') return
+    open.setPagesLoading(true)
+    try {
+      const [run, list, { labels }, nextTask, queue] = await Promise.all([
+        requestedRun && (requestedProject == null || requestedProject === pid)
+          ? fetchRun(pid, requestedRun, requestedPage)
+          : null,
+        apiGet<{ items: PageItem[] }>(`/projects/${pid}/pages`),
+        apiGet<{ labels: LabelDef[] }>(`/projects/${pid}/labels`),
+        fetchNextTask(pid),
+        byDoubt && !requestedRun && (requestedProject == null || requestedProject === pid)
+          ? apiGet<ReviewQueueOut>(`/projects/${pid}/review-queue`)
+          : null,
+      ])
+      if (run) {
+        const byId = new Map(list.items.map((item) => [item.id, item]))
+        open.setPages((run.items ?? []).map((item) => byId.get(item.page_id)).filter((item): item is PageItem => Boolean(item)))
+        open.setReviewRun(run)
+      } else if (queue) {
+        const byId = new Map(list.items.map((item) => [item.id, item]))
+        const ids = queue.items.map((item) => item.page_id)
+        // The page asked for may have left the queue since: it still opens, first.
+        if (requestedPage != null && !ids.includes(requestedPage)) ids.unshift(requestedPage)
+        open.setPages(ids.map((id) => byId.get(id)).filter((item): item is PageItem => Boolean(item)))
+        open.setQueued(true)
+      } else {
+        open.setPages(list.items)
+      }
+      open.setNextTask(nextTask)
+      open.setLabels(labels)
+      ann.setActiveLabel(labels.some((l) => l.name === 'Text') ? 'Text' : labels[0]?.name ?? 'Text')
+    } catch (e) {
+      onError(e)
+    } finally {
+      open.setPagesLoading(false)
+    }
+  }
+
+  const openPage = async (pid: number) => {
+    const p = pages.find((x) => x.id === pid)
+    if (!p) return
+    loadSums(projectId)
+    if (navBusy) return
+    setNavBusy(true)
+    try {
+      // The debounced timer would be cancelled by the page change and the last edits would stay
+      // only in the browser.
+      await blocks.flush()
+    } catch (e) {
+      onError(e)
+      setNavBusy(false)
+      return
+    }
+    open.setPage(p)
+    pageIdRef.current = p.id
+    onLeavePage()
+    // Without it, a refresh brought back an empty Studio and the open page was lost.
+    if (requestedPage !== p.id) {
+      setSearchParams((prev) => {
+        const next = new URLSearchParams(prev)
+        if (projectId !== '' && routeProjectId == null) next.set('project', String(projectId))
+        next.set('page', String(p.id))
+        next.delete('block')
+        return next
+      }, { replace: true })
+    }
+    blocks.setDrafts([])
+    const url = `${API_BASE}/pages/${pid}/preview`
+    open.setPreviewUrl(url)
+    // The blocks are requested together with the image, not after it: its size
+    // is only needed to apply them, and waiting for the preview (hundreds of KB)
+    // before asking for them made every page open noticeably slower.
+    const pending = fetchBlocks(pid)
+    pending.catch(() => undefined) // the await below reports the error
+    try {
+      const size = await loadImageSize(url)
+      open.setPreviewSize(size)
+      const ratio = size.w > 0 ? scaleRatio(size, { w: p.width, h: p.height }) : 1
+      await blocks.apply(p, ratio, pending)
+      if (requestedBlock != null && requestedPage === p.id) ann.setSelectedId(`srv-${requestedBlock}`)
+    } catch (e) {
+      onError(e)
+    } finally {
+      setNavBusy(false)
+    }
+  }
+
+  // --- what the URL asks for, or the first useful page --------------------------
+  const projects = useProjects((pid) => void openProject(requestedProject ?? pid), onError)
+
+  // The bulk results open the page to verify directly. The link is reproducible and does not
+  // depend on the project remembered in the last browser.
+  useEffect(() => {
+    if (requestedProject != null && projectId !== requestedProject && projects.some((p) => p.id === requestedProject)) {
+      void openProject(requestedProject)
+    }
+  }, [requestedProject, projectId, projects])
+
+  useEffect(() => {
+    if (requestedPage != null && page?.id !== requestedPage && pages.some((p) => p.id === requestedPage) && !navBusy) {
+      void openPage(requestedPage)
+    }
+  }, [requestedPage, page?.id, pages, navBusy])
+
+  useEffect(() => {
+    if (!page && requestedPage == null && pages.length && !navBusy) void openPage((pages.find(isMine) ?? pages[0]).id)
+  }, [pages, page, requestedPage, navBusy])
+
+  // --- the page after this one ---------------------------------------------------
+  const index = page ? pages.findIndex((p) => p.id === page.id) : -1
+  const others = pages.filter((p) => p.id !== page?.id)
+  // A review goes through its run or its queue in order; otherwise one's own work first, then what is free.
+  const next = reviewRun || open.queued ? pages[index + 1] ?? null : others.find(isMine) ?? others.find(isFree) ?? null
+
+  return {
+    projects,
+    projectFixed: routeProjectId != null,
+    openProject,
+    openPage,
+    /** Position of the open page in the list, or -1. */
+    index,
+    next,
+    openNext: () => {
+      if (next) void openPage(next.id)
+    },
+    /** The page before (-1) or after (1) in the list. */
+    step: (delta: number) => {
+      const target = index >= 0 ? pages[index + delta] : undefined
+      if (target && !navBusy) void openPage(target.id)
+    },
+  }
+}
+
+export type StudioNavigation = ReturnType<typeof useStudioNavigation>

@@ -20,7 +20,7 @@ vi.mock('../lib/api', () => ({
 vi.mock('../app/live', () => ({ connectPage: vi.fn(), disconnectPage: vi.fn(), onAnnotationsChanged: () => () => {} }))
 afterEach(() => { cleanup(); h.urls = [] })
 const project = { id: 3, name: 'Registro' } as Project
-it('mostra il testo e le celle unite salvate senza montare controlli di modifica', async () => {
+it('shows the saved text and merged cells without mounting editing controls', async () => {
   render(<MemoryRouter initialEntries={['/annotazione?project=3&page=8']}><ProjectReader project={project} projects={[project]} /></MemoryRouter>)
   expect(await screen.findByRole('cell', { name: '<script>merged header</script>' })).toHaveAttribute('colspan', '2')
   expect(screen.getByRole('cell', { name: 'Aurora' })).toBeInTheDocument()
@@ -28,7 +28,7 @@ it('mostra il testo e le celle unite salvate senza montare controlli di modifica
   expect(screen.queryByRole('textbox')).not.toBeInTheDocument()
   expect(h.urls).toEqual(['/projects/3/pages', '/pages/8/annotations', '/blocks/7/table'])
 })
-it('una pagina estranea non viene aperta né sostituita silenziosamente', async () => {
+it('an unrelated page is neither opened nor silently replaced', async () => {
   render(<MemoryRouter initialEntries={['/annotazione?project=3&page=999']}><ProjectReader project={project} projects={[project]} /></MemoryRouter>)
   await screen.findByText('La pagina richiesta non è disponibile in questo progetto. Scegli una pagina dall’elenco.')
   expect(h.urls).toEqual(['/projects/3/pages'])

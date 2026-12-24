@@ -1,4 +1,4 @@
-# Avvio backend API su Windows (PowerShell) su http://127.0.0.1:8787.
+# Start the backend API on Windows (PowerShell) on http://127.0.0.1:8787.
 $ErrorActionPreference = "Stop"
 Set-Location (Join-Path $PSScriptRoot "..\backend")
 # Host and port from .env, as run.sh does (variables already set win).

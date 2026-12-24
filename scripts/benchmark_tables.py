@@ -1,53 +1,50 @@
-"""Benchmark delle tabelle contro una chiave di risposta congelata.
+"""Benchmark of the tables against a frozen answer key.
 
-Strumento interno di verifica, come gli altri ``benchmark_*.py``: non scrive
-mai nel progetto (niente blocchi, griglie, run di riconoscimento), non è
-esposto nella UX e non produce annotazioni.
+Internal verification tool, like the other ``benchmark_*.py``: it never writes to the project
+(no blocks, grids, recognition runs), is not exposed in the UX and does not produce annotations.
 
-Tre comandi:
+Three commands:
 
 ``freeze``
-    Copia le griglie tabellari correnti di un insieme di pagine in un file
-    JSON che da quel momento non si modifica più: la chiave di risposta.
-    Il file porta uno SHA-256 del proprio contenuto e viene reso di sola
-    lettura; se esiste già il comando si rifiuta di sovrascriverlo. Una chiave
-    da correggere diventa una nuova versione (``--version 2``), mai una
-    modifica sul posto: modelli valutati con chiavi diverse non si confrontano.
+    Copies the current table grids of a set of pages into a JSON file that from then on is never
+    modified: the answer key. The file carries a SHA-256 of its own content and is made
+    read-only; if it already exists the command refuses to overwrite it. A key to correct
+    becomes a new version (``--version 2``), never an edit in place: models evaluated with
+    different keys are not compared.
 
-    Insieme alle griglie congela anche i *controlli aritmetici* ricavati dalla
-    chiave stessa (Merchandise + Treasure = Total, somme di colonna, subtotali).
-    Si tengono solo i controlli che la chiave soddisfa: quelli che nemmeno la
-    stampa originale rispetta (refusi del tipografo) sono elencati a parte e
-    esclusi, così al modello non si chiede di «sbagliare» come la stampa.
+    Together with the grids it also freezes the *arithmetic checks* derived from the key itself
+    (Merchandise + Treasure = Total, column sums, subtotals). Only the checks the key satisfies
+    are kept: those that not even the original print respects (the typesetter's misprints) are
+    listed separately and excluded, so the model is not asked to "get it wrong" the way the
+    print does.
 
 ``run``
-    Chiede al modello attualmente collegato di leggere le pagine, con lo
-    stesso percorso di un'elaborazione dalla pagina Riconosci (END2END, con
-    ricaduta sul due-stadi quando l'uscita non entra nel budget), ma tiene il
-    risultato in memoria: lo salva in ``data/benchmarks/runs/<data>_<modello>/``
-    e lo valuta. Le immagini si leggono senza scrivere cache.
+    Asks the currently connected model to read the pages, with the same path as a run from the
+    Recognise page (END2END, falling back on the two-stage one when the output does not fit the
+    budget), but keeps the result in memory: it saves it in
+    ``data/benchmarks/runs/<date>_<model>/`` and scores it. The images are read without writing
+    caches.
 
 ``score``
-    Rivaluta previsioni già salvate (senza GPU) contro la chiave.
+    Scores predictions already saved again (without a GPU) against the key.
 
-Metriche, per pagina e complessive:
+Metrics, per page and overall:
 
-- **controlli aritmetici rispettati**: la quota dei controlli congelati che
-  vale anche sui valori letti dal modello. È la misura «le righe tornano».
-- **numeri esatti**: celle numeriche della chiave lette identiche (una cifra
-  sbagliata è un errore; le virgole di separazione non contano).
-- **vuoti rispettati**: celle ``......`` della chiave che il modello lascia
-  vuote invece di inventare un numero (e viceversa: un numero perso conta
-  tra i numeri sbagliati).
-- **nomi di riga esatti** e CER medio sui nomi.
-- **righe trovate**: righe della chiave che trovano una riga corrispondente.
+- **arithmetic checks satisfied**: the share of the frozen checks that also holds on the values
+  read by the model. It is the "the rows add up" measure.
+- **exact numbers**: numeric cells of the key read identically (one wrong digit is an error; the
+  thousands separators do not count).
+- **blanks respected**: ``......`` cells of the key that the model leaves empty instead of
+  inventing a number (and vice versa: a lost number counts among the wrong numbers).
+- **exact row names** and mean CER on the names.
+- **rows found**: rows of the key that find a matching row.
 
-Il confronto non assume che la riga 5 del modello sia la riga 5 della chiave:
-le righe si allineano per nome e per numeri in comune (programmazione
-dinamica, ordine preservato), poi le colonne per massimo accordo. Così una
-riga fusa, persa o aggiunta costa solo quella riga, non tutte le successive.
+The comparison does not assume that the model's row 5 is the key's row 5: the rows are aligned
+by name and by numbers in common (dynamic programming, order preserved), then the columns by
+maximum agreement. So a merged, lost or added row costs only that row, not all the following
+ones.
 
-Esempi::
+Examples::
 
   PYTHONPATH=backend backend/.venv/bin/python scripts/benchmark_tables.py freeze \\
       --project 1 --source annualstatemento1912indi-11-21.pdf --name calcutta
@@ -81,19 +78,18 @@ BENCH_DIR = ROOT / "data" / "benchmarks"
 # ---------------------------------------------------------------- valori ----
 
 from app.services.table_checks import dense, find_checks, is_nil, label_column, number, row_label, value  # noqa: E402
-# Lo stesso CER della pagina Valutazione: due benchmark con due definizioni
-# darebbero numeri non confrontabili.
+# The same CER as the Evaluation page: two benchmarks with two definitions would give numbers
+# that cannot be compared.
 from app.services.evaluate import cer  # noqa: E402
 
 
 def derive_checks(grid: dict) -> tuple[list[dict], list[dict]]:
-    """Controlli della chiave: (tenuti, esclusi). Si tengono solo quelli che
-    la chiave rispetta; gli esclusi sono refusi della stampa o somme che
-    attraversano le pagine, e al modello non si chiede di riprodurli."""
+    """Checks of the key: (kept, excluded). Only those the key satisfies are kept; the excluded
+    ones are misprints or sums that span pages, and the model is not asked to reproduce them."""
     checks = [
         {"kind": c["kind"], "cells": c["cells"], "total": c["total"], "ok": c["ok"],
-         # unità diverse nella stessa somma (Lbs. dentro un totale in Cwt.):
-         # il fattore di conversione per cella, come frazione «num/den»
+         # different units in the same sum (Lbs. inside a total in Cwt.): the conversion factor
+         # per cell, as a "num/den" fraction
          **({"factors": [[r, k, str(f)] for (r, k), f in c["factors"].items()]} if c.get("factors") else {})}
         for c in find_checks(grid)
     ]
@@ -102,7 +98,7 @@ def derive_checks(grid: dict) -> tuple[list[dict], list[dict]]:
 
 
 def label_key(text: str | None) -> str:
-    """Nome di riga confrontabile: senza puntini guida, segni di nota, maiuscole."""
+    """Comparable row name: without leader dots, note marks, capitals."""
     s = (text or "").lower()
     s = re.sub(r"[*†‡§]", "", s)
     s = re.sub(r"\.{2,}|…", " ", s)
@@ -130,7 +126,7 @@ def cmd_freeze(args) -> int:
     db = ROOT / "data" / "tabularium.db"
     out = BENCH_DIR / f"{args.name}_gold_v{args.version}.json"
     if out.exists():
-        print(f"!! {out} esiste già: una chiave congelata non si sovrascrive. Usa --version {args.version + 1}.")
+        print(f"!! {out} already exists: a frozen key is never overwritten. Use --version {args.version + 1}.")
         return 2
     with _db(db) as conn:
         pages = conn.execute(
@@ -138,7 +134,7 @@ def cmd_freeze(args) -> int:
             (args.project, args.source),
         ).fetchall()
         if not pages:
-            print("!! nessuna pagina per questo progetto/sorgente")
+            print("!! no page for this project/source")
             return 2
         gold_pages, kept_n, dropped_all = [], 0, []
         for p in pages:
@@ -164,7 +160,7 @@ def cmd_freeze(args) -> int:
         "frozen_at": datetime.now(timezone.utc).isoformat(timespec="seconds"),
         "source": {"project_id": args.project, "file": args.source, "db": str(db.relative_to(ROOT) if db.is_relative_to(ROOT) else db)},
         "note": args.note or "",
-        "rule": "Pagine riservate alla valutazione: non vanno mai usate per addestrare.",
+        "rule": "Pages reserved for evaluation: never use them for training.",
         "pages": gold_pages,
         "excluded_checks": dropped_all,
     }
@@ -175,7 +171,7 @@ def cmd_freeze(args) -> int:
     n_tables = sum(len(p["tables"]) for p in gold_pages)
     n_num = sum(1 for p in gold_pages for t in p["tables"] for c in t["grid"]["cells"] if number(c["text"]) is not None)
     print(f">> congelata {out.relative_to(ROOT)}")
-    print(f"   pagine {len(gold_pages)} · tabelle {n_tables} · celle numeriche {n_num} · controlli {kept_n} (+{len(dropped_all)} esclusi)")
+    print(f"   pages {len(gold_pages)} · tables {n_tables} · numeric cells {n_num} · checks {kept_n} (+{len(dropped_all)} excluded)")
     print(f"   sha256 {doc['sha256']}")
     return 0
 
@@ -184,7 +180,7 @@ def load_gold(path: Path) -> dict:
     doc = json.loads(path.read_text(encoding="utf-8"))
     body = {k: v for k, v in doc.items() if k != "sha256"}
     if hashlib.sha256(_canonical(body)).hexdigest() != doc.get("sha256"):
-        raise SystemExit(f"!! {path}: lo sha256 non torna — la chiave è stata modificata dopo il congelamento.")
+        raise SystemExit(f"!! {path}: the sha256 does not match — the key was modified after it was frozen.")
     return doc
 
 
@@ -205,7 +201,7 @@ def _row_sim(g, gr, glab, p, pr, plab) -> float:
 
 
 def align_rows(g, g_rows, glab, p, p_rows, plab, threshold=0.45) -> dict[int, int]:
-    """Allineamento monotono righe chiave → righe previste (DP)."""
+    """Monotonic alignment of key rows → predicted rows (DP)."""
     n, k = len(g_rows), len(p_rows)
     sim = [[_row_sim(g, g_rows[i], glab, p, p_rows[j], plab) for j in range(k)] for i in range(n)]
     best = [[0.0] * (k + 1) for _ in range(n + 1)]
@@ -235,9 +231,9 @@ def _same(a: str | None, b: str | None) -> bool:
 
 
 def align_cols(g, p, row_map, g_cols, p_cols) -> dict[int, int]:
-    """Allineamento monotono colonne per massimo accordo sulle righe allineate."""
-    # un vuoto in accordo pesa 1/100 di un valore: decide solo le colonne
-    # senza numeri (es. p. 11, 1912-13 tutta a puntini), mai le altre
+    """Monotonic alignment of the columns by maximum agreement on the aligned rows."""
+    # a blank in agreement weighs 1/100 of a value: it decides only the columns without numbers
+    # (e.g. p. 11, 1912-13 all dots), never the others
     score = [[sum((1 if is_nil(g[gr][gc]) else 100) for gr, pr in row_map.items()
                   if g[gr][gc] is not None and _same(g[gr][gc], p[pr][pc]))
               for pc in p_cols] for gc in g_cols]
@@ -291,14 +287,13 @@ def score_table(gold_t: dict, pred_grid: dict | None, errors: list, page_no: int
                 continue
             got = pred(r, c)
             if c == glab or (number(t) is None and not is_nil(t)):
-                # solo i nomi di riga: unità di misura e virgolette di
-                # ripetizione («Lbs.», «„») non sono nomi
+                # row names only: units of measure and ditto marks ("Lbs.", "„") are not names
                 if c != glab or not t.strip():
                     continue
                 cnt["labels"] += 1
                 ok = got is not None and label_key(got) == label_key(t)
                 cnt["labels_ok"] += ok
-                # Tetto a 1: un nome spazzatura non deve pesare più di un nome perso.
+                # Capped at 1: a garbage name must not weigh more than a lost one.
                 cnt["label_cer_sum"] += min(1.0, cer(label_key(t), label_key(got or "")))
                 if not ok:
                     errors.append({"page": page_no, "row": row_label(g, r, glab), "kind": "label", "gold": t, "pred": got})
@@ -318,8 +313,8 @@ def score_table(gold_t: dict, pred_grid: dict | None, errors: list, page_no: int
                     errors.append({"page": page_no, "row": row_label(g, r, glab), "col": c, "kind": "number", "gold": t, "pred": got})
     for chk in gold_t["checks"]:
         cnt["checks"] += 1
-        # stessa regola del congelamento: le celle coperte da uno span non
-        # sono addendi (vale anche per chiavi congelate prima della regola)
+        # same rule as the freeze: the cells covered by a span are not addends (it also holds
+        # for keys frozen before the rule)
         factors = {(r, c): Fraction(f) for r, c, f in chk.get("factors", [])}
         cells = [(r, c) for r, c in chk["cells"] if g[r][c] is not None]
         vals = [pred(r, c) for r, c in cells]
@@ -359,7 +354,7 @@ def score(gold: dict, predictions: dict) -> dict:
         preds = list(pred.get("tables") or [])
         page_cnt = _empty_counts()
         for gt in gp["tables"]:
-            # la tabella prevista che si allinea meglio a questa tabella della chiave
+            # the predicted table that aligns best with this table of the key
             best, best_cnt = None, None
             for i, pg in enumerate(preds):
                 c = score_table(gt, pg, [], gp["pdf_page"])
@@ -382,15 +377,15 @@ def write_report(run_dir: Path, gold_path: Path, gold: dict, meta: dict, result:
     (run_dir / "report.json").write_text(json.dumps(report, ensure_ascii=False, indent=1, default=str), encoding="utf-8")
     o = result["overall"]
     lines = [
-        f"# Benchmark tabelle — {meta.get('model')}", "",
-        f"Chiave: `{report['gold']}` (sha256 `{gold['sha256'][:12]}…`) · eseguito {meta.get('started_at')}", "",
+        f"# Table benchmark — {meta.get('model')}", "",
+        f"Key: `{report['gold']}` (sha256 `{gold['sha256'][:12]}…`) · run at {meta.get('started_at')}", "",
         "| Metrica | Valore |", "|---|---|",
-        f"| Controlli aritmetici rispettati | **{o['checks_ok_pct']}%** ({o['checks_ok']}/{o['checks']}) |",
-        f"| Numeri esatti | **{o['numbers_exact_pct']}%** ({o['numbers_ok']}/{o['numbers']}) |",
-        f"| Vuoti rispettati | {o['blanks_kept_pct']}% ({o['blanks_ok']}/{o['blanks']}) |",
-        f"| Nomi di riga esatti | {o['labels_exact_pct']}% ({o['labels_ok']}/{o['labels']}), CER {o['label_cer']} |",
-        f"| Righe trovate | {o['rows_found_pct']}% ({o['rows_found']}/{o['rows']}) |", "",
-        "| Pagina | Modo | Controlli | Numeri | Nomi | Righe | Errore |", "|---|---|---|---|---|---|---|",
+        f"| Arithmetic checks satisfied | **{o['checks_ok_pct']}%** ({o['checks_ok']}/{o['checks']}) |",
+        f"| Exact numbers | **{o['numbers_exact_pct']}%** ({o['numbers_ok']}/{o['numbers']}) |",
+        f"| Blanks respected | {o['blanks_kept_pct']}% ({o['blanks_ok']}/{o['blanks']}) |",
+        f"| Exact row names | {o['labels_exact_pct']}% ({o['labels_ok']}/{o['labels']}), CER {o['label_cer']} |",
+        f"| Rows found | {o['rows_found_pct']}% ({o['rows_found']}/{o['rows']}) |", "",
+        "| Page | Mode | Checks | Numbers | Names | Rows | Error |", "|---|---|---|---|---|---|---|",
     ]
     for p in result["pages"]:
         lines.append(f"| {p['page']} | {p.get('mode') or ''} | {p['checks_ok_pct']}% | {p['numbers_exact_pct']}% | "
@@ -401,8 +396,8 @@ def write_report(run_dir: Path, gold_path: Path, gold: dict, meta: dict, result:
 # ---------------------------------------------------------------------- run --
 
 def _page_image(page):
-    """Immagine della pagina come la vede il riconoscimento, senza scrivere:
-    il master accettato se c'è, altrimenti l'originale raddrizzato in memoria."""
+    """Image of the page as the recognition sees it, without writing: the accepted master if
+    there is one, otherwise the original deskewed in memory."""
     from app.services import images as imgmod
     from app.services import pages as pagesvc
 
@@ -412,13 +407,13 @@ def _page_image(page):
         return Image.open(active)
     img = pagesvc._load_source_image(page, use_deskew=False)  # noqa: SLF001
     if img is None:
-        raise RuntimeError("immagine della pagina non disponibile")
+        raise RuntimeError("page image not available")
     aligned, _angle = imgmod.deskew(img)
     return aligned
 
 
 def _read_page(client, image, width, height, mode: str) -> list[dict]:
-    """Stessi passi di `prefill.model_prelabel_events`, senza database."""
+    """Same steps as `prefill.model_prelabel_events`, without a database."""
     from app.services import labeling
     from app.domain import otsl, table_headers
     from app.services import prefill as pf
@@ -464,7 +459,7 @@ def cmd_run(args) -> int:
     gold = load_gold(gold_path)
     client = inference.get_vllm_client()
     if not client.ping():
-        print(f"!! modello non raggiungibile su {client.url}")
+        print(f"!! model not reachable at {client.url}")
         return 2
     model = getattr(client, "model", "model")
     adapter = getattr(client.adapter, "adapter_id", "?")
@@ -494,7 +489,7 @@ def cmd_run(args) -> int:
                 entry["error"] = str(exc)[:500]
             entry["seconds"] = round(time.monotonic() - t0, 1)
             predictions[str(gp["page_id"])] = entry
-            print(f"   p.{gp['pdf_page']:>2}: {entry.get('mode') or 'errore'} · {len(entry['tables'])} tabelle · {entry['seconds']}s"
+            print(f"   p.{gp['pdf_page']:>2}: {entry.get('mode') or 'error'} · {len(entry['tables'])} tables · {entry['seconds']}s"
                   + (f"  !! {entry['error'][:100]}" if entry.get("error") else ""))
     meta = {"model": model, "adapter": adapter, "url": client.url, "mode": args.mode,
             "max_pixels": getattr(client, "max_pixels", None),
@@ -526,13 +521,13 @@ def cmd_score(args) -> int:
 def main() -> int:
     ap = argparse.ArgumentParser(description=__doc__.split("\n\n")[0])
     sub = ap.add_subparsers(dest="cmd", required=True)
-    f = sub.add_parser("freeze", help="congela la chiave di risposta")
+    f = sub.add_parser("freeze", help="freeze the answer key")
     f.add_argument("--project", type=int, required=True)
-    f.add_argument("--source", required=True, help="rel_path del file sorgente (es. il PDF)")
+    f.add_argument("--source", required=True, help="rel_path of the source file (e.g. the PDF)")
     f.add_argument("--name", required=True)
     f.add_argument("--version", type=int, default=1)
     f.add_argument("--note", default="")
-    r = sub.add_parser("run", help="fa leggere le pagine al modello collegato e valuta")
+    r = sub.add_parser("run", help="have the connected model read the pages and score it")
     r.add_argument("--gold", required=True)
     r.add_argument("--mode", default="native", choices=["native", "end2end", "two_stage"])
     s = sub.add_parser("score", help="rivaluta previsioni salvate")

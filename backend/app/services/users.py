@@ -1,7 +1,7 @@
-"""Gestione utenti (CRUD + password), separata dalla rete API.
+"""User management (CRUD + passwords), separate from the API layer.
 
-Validazioni condivise (nome utente, ruolo, password) così setup, registrazione
-e pannello admin usano le stesse regole.
+Shared validations (user name, role, password) so setup, registration and the admin panel use
+the same rules.
 """
 from __future__ import annotations
 
@@ -17,8 +17,8 @@ from . import security
 USERNAME_RE = re.compile(r"^[a-zA-Z0-9._-]{3,40}$")
 ROLES = {"admin", "editor", "viewer"}
 
-# Durata dell'invito via link: l'invitato deve scegliere la password entro
-# questo termine. Oltre, il link va rigenerato dall'admin.
+# Lifetime of the invitation by link: the invitee must choose the password within this term.
+# After that, the admin has to generate the link again.
 INVITE_TTL_HOURS = 72
 
 
@@ -135,6 +135,7 @@ def update_user(
     if active is False:
         # A deactivated account keeps no live token to come back with on reactivation.
         accountstore.delete_sessions(user_id, conn)
+        accountstore.set_invite(conn, user_id, token_hash=None, expires_at=None)
     return user_out(get_user(conn, user_id))
 
 
@@ -153,11 +154,11 @@ def set_password(
 
 
 def generate_invite(conn: sqlite3.Connection, user_id: int, ttl_hours: int = INVITE_TTL_HOURS) -> tuple[str, str]:
-    """Crea (o rinnova) il link d'invito di un utente. Restituisce il token in
-    chiaro — l'unica volta che è visibile — e la sua scadenza ISO.
+    """Create (or renew) a user's invitation link. Returns the plaintext token — the only time
+    it is visible — and its ISO expiry.
 
-    L'hash sostituisce i campi password del primo accesso: chi riceve il link
-    sceglie la propria password, senza che l'admin ne conosca una.
+    The hash replaces the password fields of the first access: whoever receives the link
+    chooses their own password, without the admin knowing any.
     """
     if get_user(conn, user_id) is None:
         raise HTTPException(status_code=404, detail="utente non trovato")
@@ -170,7 +171,7 @@ def generate_invite(conn: sqlite3.Connection, user_id: int, ttl_hours: int = INV
 
 
 def find_by_invite(conn: sqlite3.Connection, token: str) -> sqlite3.Row | None:
-    """Utente il cui invito è valido (token presente e non scaduto), o None."""
+    """User whose invitation is valid (token present and not expired), or None."""
     if not token:
         return None
     row = accountstore.by_invite_hash(security.hash_token(token), conn)
@@ -186,8 +187,8 @@ def find_by_invite(conn: sqlite3.Connection, token: str) -> sqlite3.Row | None:
 
 
 def accept_invite(conn: sqlite3.Connection, token: str, new_password: str) -> dict:
-    """Consuma l'invito: imposta la password scelta, attiva l'utente e invalida
-    le sessioni. Il token d'invito muore qui (uso singolo)."""
+    """Consume the invitation: set the chosen password, activate the user and invalidate the
+    sessions. The invitation token dies here (single use)."""
     row = find_by_invite(conn, token)
     if row is None:
         raise HTTPException(status_code=400, detail="invito non valido o scaduto")
@@ -210,7 +211,7 @@ def count_admins(conn: sqlite3.Connection) -> int:
     return accountstore.count_admins(conn)
 
 
-EMAIL_UNCONFIRMED = "email non confermata da un amministratore"
+EMAIL_UNCONFIRMED = "email not confirmed by an administrator"
 
 
 def ensure_oidc_user(
@@ -234,9 +235,14 @@ def ensure_oidc_user(
             raise HTTPException(status_code=403, detail="account disattivato")
         if not existing["email_confirmed"]:
             raise HTTPException(status_code=403, detail=EMAIL_UNCONFIRMED)
+        if existing["must_change_password"]:
+            # The forced change asks for a temporary password whoever signs in here never
+            # received. It is discarded, as for a new account below.
+            set_password(conn, existing["id"], security.new_token())
+            return accountstore.by_email(email, conn)
         return existing
 
-    base = normalize_username(username) or "utente"
+    base = normalize_username(username) or "user"
     candidate = base
     suffix = 2
     while accountstore.username_taken(candidate, conn):

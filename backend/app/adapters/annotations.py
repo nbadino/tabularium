@@ -111,6 +111,20 @@ class AnnotationWriter:
         )
         return int(cursor.lastrowid or 0)
 
+    def mark_edited(self, block_id: int) -> None:
+        """A person changed this block: it is no longer a replaceable draft."""
+        self.conn.execute("UPDATE blocks SET edited=1 WHERE id=?", (block_id,))
+
+    def restore_block(self, row: dict[str, Any], grid_json: str | None) -> None:
+        """Put a deleted row back under its own id (ids are never reused)."""
+        columns = ", ".join(row)
+        marks = ", ".join("?" for _ in row)
+        self.conn.execute(f"INSERT INTO blocks ({columns}) VALUES ({marks})", tuple(row.values()))
+        if grid_json is not None:
+            self.conn.execute(
+                "INSERT INTO tables (block_id, grid_json) VALUES (?, ?)", (row["id"], grid_json)
+            )
+
     def delete_blocks(self, ids: list[int]) -> None:
         placeholders = ",".join("?" for _ in ids)
         self.conn.execute(f"DELETE FROM blocks WHERE id IN ({placeholders})", ids)

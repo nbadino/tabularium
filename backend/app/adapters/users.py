@@ -37,16 +37,26 @@ def count_admins(conn=None) -> int:
 
 
 def delete_sessions(user_id: int, conn=None) -> None:
-    """A changed password invalidates the sessions that existed before it.
+    """A reset password invalidates the sessions and API tokens that existed before it.
 
     Same rule as `owned_projects`: inside the caller's transaction, take its connection,
     otherwise a second writer waits on the first and the request fails with a lock.
     """
     if conn is not None:
         conn.execute("DELETE FROM sessions WHERE user_id=?", (user_id,))
+        conn.execute("DELETE FROM api_tokens WHERE user_id=?", (user_id,))
         return
     with connect() as conn:
         conn.execute("DELETE FROM sessions WHERE user_id=?", (user_id,))
+        conn.execute("DELETE FROM api_tokens WHERE user_id=?", (user_id,))
+
+
+def revoke_all_access() -> None:
+    """Drop every session, API token and pending invitation link (after a restore)."""
+    with connect() as conn:
+        conn.execute("DELETE FROM sessions")
+        conn.execute("DELETE FROM api_tokens")
+        conn.execute("UPDATE users SET invite_token_hash=NULL, invite_expires_at=NULL")
 
 
 def count_active_admins() -> int:
@@ -119,7 +129,8 @@ def update_fields(conn, user_id: int, fields: dict[str, Any]) -> None:
 
 def set_password(conn, user_id: int, *, password_hash: str, salt: str, must_change: bool) -> None:
     conn.execute(
-        "UPDATE users SET password_hash=?, salt=?, must_change_password=? WHERE id=?",
+        "UPDATE users SET password_hash=?, salt=?, must_change_password=?, "
+        "invite_token_hash=NULL, invite_expires_at=NULL WHERE id=?",
         (password_hash, salt, 1 if must_change else 0, user_id),
     )
 
@@ -144,6 +155,12 @@ def activate(conn, user_id: int) -> None:
 
 
 def delete(conn, user_id: int) -> None:
+    # The audit trail loses its link to the account, not the name of who acted.
+    conn.execute(
+        "UPDATE audit_events SET payload_json=json_set(payload_json, '$.actor_name', "
+        "(SELECT username FROM users WHERE id=?)) WHERE actor_id=?",
+        (user_id, user_id),
+    )
     conn.execute("DELETE FROM users WHERE id=?", (user_id,))
 
 

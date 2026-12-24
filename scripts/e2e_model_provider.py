@@ -47,13 +47,12 @@ def _first_visible(driver: webdriver.Chrome, xpath: str):
 
 
 def main() -> int:
-    """Verifica che la destinazione si scelga in pagina e che l'app dica cosa
-    può fare *questa* macchina.
+    """Check that the destination is chosen in the page and that the app says what *this*
+    machine can do.
 
-    Il test è indipendente dallo stato: non presuppone che nessun modello sia
-    già configurato. Dipendere da «nessuna destinazione scelta» lo rendeva
-    verde solo su una macchina appena installata, e rosso su quella di chi ci
-    lavora.
+    The test is independent of the state: it does not presuppose that no model is configured
+    yet. Depending on "no destination chosen" made it green only on a freshly installed
+    machine, and red on that of whoever works on it.
     """
     requests.get(f"{BASE}/api/health", timeout=10).raise_for_status()
     info = requests.get(f"{BASE}/api/system/info", timeout=10).json()
@@ -71,7 +70,7 @@ def main() -> int:
         driver.get(f"{BASE}/modelli")
         wait.until(EC.presence_of_element_located((By.TAG_NAME, "h1")))
 
-        # La libreria è la pagina, non una modale: il catalogo è già presente.
+        # The library is the page, not a modal: the catalogue is already there.
         assert wait.until(
             lambda d: _first_visible(
                 d,
@@ -79,8 +78,8 @@ def main() -> int:
             )
         ) is not None
 
-        # La scelta della destinazione si apre dalla testata, in un modulo in
-        # pagina, e dichiara prima cosa può fare questa macchina.
+        # Choosing the destination opens from the header, in a form in the page, and first
+        # declares what this machine can do.
         wait.until(
             lambda d: _first_visible(
                 d,
@@ -103,9 +102,9 @@ def main() -> int:
         )
         assert local is not None
         if not usable:
-            # Nessun runtime locale: la voce è disabilitata e la causa è
-            # scritta, invece di far fallire il click.
-            assert not local.is_enabled(), "«Locale» offerto su una macchina che non può servire"
+            # No local runtime: the entry is disabled and the cause is written, instead of
+            # making the click fail.
+            assert not local.is_enabled(), "'Local' offered on a machine that cannot serve"
             assert any(
                 fragment.casefold() in body.casefold()
                 for fragment in ("non può servire modelli in locale", "cannot serve models locally", "ne peut pas servir")
@@ -113,10 +112,10 @@ def main() -> int:
         else:
             assert local.is_enabled()
 
-        checked = [f"scegli_destinazione (locale={'sì' if usable else 'no'})"]
+        checked = [f"choose_destination (local={'yes' if usable else 'no'})"]
 
-        # Le destinazioni remote: la scheda del provider si apre con il
-        # modello già scelto, senza rifare la selezione.
+        # The remote destinations: the provider's card opens with the model already chosen,
+        # without selecting it again.
         for expected_label, destination_xpath in (
             ("Vast.ai", "//button[contains(., 'Vast.ai') or contains(., 'Vast')]"),
             ("RunPod", "//button[contains(., 'RunPod')]"),

@@ -1,10 +1,9 @@
 /**
- * Registro modelli e regole di compatibilità modello ↔ destinazione.
+ * Model registry and model ↔ destination compatibility rules.
  *
- * Tutto ciò che decide «questo modello può girare lì?» vive qui, in funzioni
- * pure: il selettore del modello, quello della destinazione e la
- * configurazione leggono la stessa risposta, così nessun passo offre ciò che
- * il successivo rifiuterà.
+ * Everything that decides "can this model run there?" lives here, in pure functions: the model
+ * selector, the destination selector and the configuration read the same answer, so no step
+ * offers what the next one will refuse.
  */
 import { apiGet } from '../../lib/api'
 
@@ -14,7 +13,7 @@ export interface ModelItem {
   tasks: string[]
   table_format: string | null
   hf_repo: string
-  /** Nome che l'endpoint vuole sentirsi chiedere (campo `model` della richiesta). */
+  /** Name the endpoint wants to be asked for (the request's `model` field). */
   served_model_name?: string | null
   approx_size_gb: number | null
   license_note: string
@@ -26,16 +25,18 @@ export interface ModelItem {
   supports_end2end: boolean
   export_ready: boolean
   local_serve_ready: boolean
-  /** Dove questo modello gira *su questa macchina*, con la causa quando non
-   *  gira. Non è deducibile dal sistema operativo: dipende dall'architettura
-   *  del modello (un port MLX esiste per alcuni, non per tutti). */
+  /**
+   * Where this model runs *on this machine*, with the cause when it does not. It cannot be
+   * deduced from the operating system: it depends on the model's architecture (an MLX port exists
+   * for some, not for all).
+   */
   local: {
     runnable: boolean
     runtime: string | null
     reason: string | null
     mlx_repo: string | null
-    /** Varianti MLX pubblicate della stessa conversione (es. bf16, 8-bit). */
-    /** `fits` = entra nella memoria di questa macchina (stima del backend). */
+    /** Published MLX variants of the same conversion (e.g. bf16, 8-bit). */
+    /** `fits` = it fits in this machine's memory (the backend's estimate). */
     mlx_repo_choices?: { variant: string; repo: string; fits?: boolean }[]
     mlx_repetition_penalty?: number | null
   }
@@ -43,21 +44,29 @@ export interface ModelItem {
    *  benchmark for every model, with its provenance; `value: null` carries the reason. */
   benchmark?: PublicBenchmark
   cloud_serve_ready: boolean
-  /** Template Modal che serve questo modello; `null` = nessuna ricetta. */
+  /** A rented Vast.ai GPU can serve it from its serve recipe, Modal template or not. */
+  vast_serve_ready: boolean
+  /** Modal template that serves this model; `null` = no recipe. */
   cloud_template: string | null
   download_only: boolean
   downloadable?: boolean
   checkpoint_detached?: boolean
   installed: boolean
   downloading: boolean
-  /** Stima del totale da scaricare, per la barra. Approssimata: è la
-   *  dimensione dichiarata dall'adapter, non una misura del repo remoto. */
+  /**
+   * Estimate of the total to download, for the bar. Approximate: it is the size the adapter
+   * declares, not a measurement of the remote repo.
+   */
   expected_bytes: number | null
   path: string | null
   size_bytes: number
   state: string
   error: string | null
   vram_warning: string | null
+  /** Why nothing on this host can run the model, wherever it is served (detected by the server). */
+  host_blocker?: string | null
+  /** Parses consecutive pages in one request, with cross-page context (e.g. Unlimited-OCR 2). */
+  document_parsing?: boolean
   runtime_ready?: boolean
   runtime_state?: string | null
   runtime_error?: string | null
@@ -65,9 +74,11 @@ export interface ModelItem {
 
 export type Destination = 'local' | 'llamaindex' | 'vast' | 'runpod' | 'modal' | 'manual'
 
-/** Ordine di presentazione e di raccomandazione: prima ciò che non costa
- *  niente, poi il serverless (si spegne da solo), poi le GPU a noleggio,
- *  infine l'endpoint già esistente, che presuppone un server altrui. */
+/**
+ * Order of presentation and recommendation: first what costs nothing, then serverless (it turns
+ * itself off), then rented GPUs, finally the existing endpoint, which presupposes someone else's
+ * server.
+ */
 export const DESTINATIONS: readonly Destination[] = ['local', 'llamaindex', 'modal', 'vast', 'runpod', 'manual']
 
 export const REMOTE_DESTINATIONS: readonly Destination[] = ['vast', 'runpod', 'modal', 'llamaindex']
@@ -80,13 +91,12 @@ export const isDestination = (v: string | null | undefined): v is Destination =>
   v != null && (DESTINATIONS as readonly string[]).includes(v)
 
 /**
- * La destinazione che corrisponde al provider persistito.
+ * The destination that corresponds to the persisted provider.
  *
- * Il gateway esterno (OpenCode/Google) e ogni endpoint OpenAI-compatibile sono
- * registrati come `custom` — è il vincolo di schema del profilo di calcolo —
- * ma nell'hub restano «Endpoint». Senza questa mappatura l'hub rileggendo la
- * configurazione salvata non riconosceva più la destinazione scelta e mostrava
- * «da scegliere» subito dopo un salvataggio riuscito.
+ * The external gateway (OpenCode/Google) and every OpenAI-compatible endpoint are recorded as
+ * `custom` — it is the schema constraint of the compute profile — but in the hub they stay
+ * "Endpoint". Without this mapping the hub, reading the saved configuration again, no longer
+ * recognised the chosen destination and showed "to be chosen" right after a successful save.
  */
 export interface PublicBenchmark {
   benchmark: string
@@ -115,20 +125,22 @@ export function destinationForProvider(provider: string | null | undefined): Des
 
 export interface DestinationVerdict {
   ok: boolean
-  /** Chiave i18n della causa quando `ok` è falso. */
+  /** i18n key of the cause when `ok` is false. */
   reasonKey?: string
-  /** Un checkpoint personalizzato non si deploya: si pubblica. */
+  /** A custom checkpoint is not deployed: it is published. */
   publish?: boolean
 }
 
 /**
- * Può `model` girare su `dest`? Rispecchia le regole che i pannelli dei
- * provider applicano davvero: una ricetta Modal esiste solo per i modelli con
- * `cloud_template`; un checkpoint personalizzato si pubblica su Vast o Modal
- * ma non ha una via RunPod; il locale è il verdetto del backend per *questa*
- * macchina.
+ * Can `model` run on `dest`? It mirrors the rules the providers' panels really apply: a Modal
+ * recipe exists only for the models with `cloud_template`, while Vast runs the serving recipe
+ * (`vast_serve_ready`); a custom checkpoint is published on Vast or Modal but has no RunPod way;
+ * local is the backend's verdict for *this* machine.
  */
 export function destinationVerdict(model: ModelItem, dest: Destination): DestinationVerdict {
+  // A model the Tabularium host itself cannot run fits no destination: a remote
+  // GPU would not help (e.g. a pipeline that runs PaddlePaddle on this server).
+  if (model.host_blocker) return { ok: false, reasonKey: `modelsHub.why.host.${model.host_blocker}` }
   switch (dest) {
     case 'local':
       return model.local?.runnable
@@ -140,7 +152,7 @@ export function destinationVerdict(model: ModelItem, dest: Destination): Destina
         : { ok: false, reasonKey: 'modelsHub.why.notLlamaIndexModel' }
     case 'vast':
       if (isCustom(model)) return { ok: true, publish: !model.cloud_serve_ready }
-      return model.cloud_serve_ready ? { ok: true } : { ok: false, reasonKey: 'modelsHub.why.noCloudRecipe' }
+      return model.vast_serve_ready ? { ok: true } : { ok: false, reasonKey: 'modelsHub.why.noCloudRecipe' }
     case 'modal':
       if (isCustom(model)) return { ok: true, publish: true }
       return model.cloud_template ? { ok: true } : { ok: false, reasonKey: 'modelsHub.why.noModalTemplate' }
@@ -148,10 +160,9 @@ export function destinationVerdict(model: ModelItem, dest: Destination): Destina
       if (isCustom(model)) return { ok: false, reasonKey: 'modelsHub.why.customNoRunpod' }
       return model.cloud_serve_ready ? { ok: true } : { ok: false, reasonKey: 'modelsHub.why.noCloudRecipe' }
     case 'manual':
-      // Un endpoint esterno serve qualsiasi modello, ma senza un percorso di
-      // parsing il riconoscimento non saprebbe leggerne l'output. Un gateway
-      // con protocollo proprio (Google `generateContent` via OpenCode) ha il
-      // suo parser nell'adapter e almeno i prompt testo/tabella verificati.
+      // An external endpoint serves any model, but without a parsing path recognition could not
+      // read its output. A gateway with a protocol of its own (Google `generateContent` through
+      // OpenCode) has its parser in the adapter and at least the verified text/table prompts.
       if (model.serve_backend === 'llamaindex-api') {
         return { ok: false, reasonKey: 'modelsHub.why.useLlamaIndexDestination' }
       }
@@ -160,7 +171,7 @@ export function destinationVerdict(model: ModelItem, dest: Destination): Destina
   }
 }
 
-/** La prima destinazione praticabile nell'ordine di `DESTINATIONS`. */
+/** The first practicable destination in the order of `DESTINATIONS`. */
 /** The destinations that can host the model first, the others (greyed, with their reason) after. */
 export function orderedDestinations(model: ModelItem): Destination[] {
   const ok = DESTINATIONS.filter((d) => destinationVerdict(model, d).ok)
@@ -171,8 +182,10 @@ export function recommendedDestination(model: ModelItem): Destination | null {
   return DESTINATIONS.find((d) => destinationVerdict(model, d).ok) ?? null
 }
 
-/** Un modello si può scegliere solo se almeno una destinazione lo accoglie:
- *  altrimenti il secondo passo sarebbe un vicolo cieco. */
+/**
+ * A model can be chosen only when at least one destination accepts it: otherwise the second step
+ * would be a dead end.
+ */
 export function isSelectable(model: ModelItem): boolean {
   return recommendedDestination(model) !== null
 }
@@ -180,9 +193,8 @@ export function isSelectable(model: ModelItem): boolean {
 export type StepId = 'model' | 'destination' | 'configure'
 
 /**
- * Il passo mostrato: quello chiesto, ma mai uno i cui prerequisiti mancano
- * (un URL condiviso o un modello rimosso non devono aprire una
- * configurazione senza modello).
+ * The step shown: the one asked for, but never one whose prerequisites are missing (a shared URL
+ * or a removed model must not open a configuration without a model).
  */
 export function resolveStep(
   requested: StepId | null,
@@ -196,14 +208,14 @@ export function resolveStep(
   return 'configure'
 }
 
-// --- Cache del registro ------------------------------------------------------
+// --- Registry cache ----------------------------------------------------------
 
-// Il catalogo cambia solo dopo un'azione esplicita dell'utente (installazione,
-// deploy o rimozione); cinque minuti coprono una sessione di lavoro senza
-// rendere invisibili quei cambiamenti, perché le mutazioni forzano il reload.
+// The catalog changes only after an explicit action of the user (installation, deploy or
+// removal); five minutes cover a work session without making those changes invisible, because
+// mutations force the reload.
 const MODEL_REGISTRY_CACHE_TTL_MS = 5 * 60_000
-// v2 invalida la cache pre-registro TeleOCR: la lista di adapter serviti dal
-// backend può cambiare con un aggiornamento dell'app senza mutazioni utente.
+// v2 invalidates the pre-registry TeleOCR cache: the list of adapters the backend serves can
+// change with an app update without user mutations.
 const MODEL_REGISTRY_STORAGE_KEY = 'tabularium.models.registry.v2'
 let modelRegistryCache: { items: ModelItem[]; loadedAt: number } | null = null
 let modelRegistryRequest: Promise<ModelItem[]> | null = null
@@ -227,7 +239,7 @@ function storeModelRegistry(items: ModelItem[]) {
   try {
     localStorage.setItem(MODEL_REGISTRY_STORAGE_KEY, JSON.stringify({ items, loadedAt: Date.now() }))
   } catch {
-    /* storage non disponibile: il registro in memoria resta sufficiente */
+    /* storage not available: the in-memory registry is still enough */
   }
 }
 

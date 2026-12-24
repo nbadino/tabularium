@@ -1,10 +1,9 @@
 /**
- * Passo 3 dell'hub Modelli, destinazione locale: una lista di controllo.
+ * Step 3 of the Models hub, local destination: a checklist.
  *
- * Tre voci in ordine — pesi, server, verifica — ognuna con il suo stato
- * scritto e un solo gesto. Una voce non si attiva finché la precedente non è
- * soddisfatta, così la pagina dice sempre qual è la prossima cosa da fare
- * invece di offrire sette pulsanti equivalenti.
+ * Three entries in order — weights, server, check — each with its written state and a single
+ * gesture. An entry does not activate until the previous one is satisfied, so the page always
+ * says what the next thing to do is instead of offering seven equivalent buttons.
  */
 import { useEffect, useRef, useState } from 'react'
 import { Link } from 'react-router'
@@ -20,9 +19,9 @@ import { IconWarn } from '../icons'
 import { fmtBytes, fmtDuration, type ModelItem } from './registry'
 
 /**
- * Stato del server locale. Due verità distinte, e la distinzione conta:
- * `running` = il processo è vivo, `ready` = l'endpoint risponde davvero.
- * Fra le due passano i minuti in cui vLLM carica i pesi.
+ * State of the local server. Two distinct truths, and the distinction matters: `running` = the
+ * process is alive, `ready` = the endpoint really answers. Between the two pass the minutes in
+ * which vLLM loads the weights.
  */
 interface ServeStatus {
   running: boolean
@@ -45,7 +44,7 @@ interface HuggingFaceAuthState {
   error?: string | null
 }
 
-/** Chiave i18n dell'etichetta di fase: nessun enum grezzo sullo schermo. */
+/** i18n key of the phase label: no raw enum on the screen. */
 const SERVE_PHASE_KEY: Record<string, string> = {
   preparing: 'cloud.models.servePhasePreparing',
   preparing_repo: 'cloud.models.servePhasePreparingRepo',
@@ -58,8 +57,10 @@ const SERVE_PHASE_KEY: Record<string, string> = {
   failed: 'cloud.models.servePhaseFailed',
 }
 
-/** Coda del log che resta incollata all'ultima riga: durante un'attesa lunga
- *  la riga viva è l'ultima, e doverla inseguire a mano è una piccola crudeltà. */
+/**
+ * Tail of the log that stays glued to the last line: during a long wait the live line is the last
+ * one, and having to chase it by hand is a small cruelty.
+ */
 function LogTail({ text }: { text: string }) {
   const ref = useRef<HTMLPreElement>(null)
   useEffect(() => {
@@ -78,7 +79,7 @@ function LogTail({ text }: { text: string }) {
 
 interface LocalSetupProps {
   model: ModelItem
-  /** Rilegge il registro (download, cancellazione) forzando la cache. */
+  /** Read the registry again (download, deletion) forcing the cache. */
   onChanged: () => Promise<void>
 }
 
@@ -97,9 +98,18 @@ export function LocalSetup({ model, onChanged }: LocalSetupProps) {
 
   const isAdmin = useCanAdminister()
   const mlx = model.local.runtime === 'mlx-vlm'
-  // Varianti MLX pubblicate (es. bf16 vs 8-bit): la scelta è la variante
-  // effettiva, quella che il server carica.
+  // Published MLX variants (e.g. bf16 vs 8-bit): the choice is the effective variant, the one the
+  // server loads.
   const variants = model.local.mlx_repo_choices ?? []
+  // A fine-tuned checkpoint is a folder on this machine: nothing to download.
+  const localCheckpoint = model.local.mlx_repo?.startsWith('/') ? model.local.mlx_repo : null
+  const serverBody = localCheckpoint
+    ? 'serverBodyLocal'
+    : model.local.runtime === 'mlx-vlm'
+      ? 'serverBodyMlx'
+      : model.local.runtime === 'onnxruntime'
+        ? 'serverBodyOnnx'
+        : 'serverBodyVllm'
   const [variant, setVariant] = useState(model.local.mlx_repo ?? '')
   useEffect(() => {
     setVariant(model.local.mlx_repo ?? '')
@@ -134,7 +144,7 @@ export function LocalSetup({ model, onChanged }: LocalSetupProps) {
     try {
       setHf(await apiGet<HuggingFaceAuthState>('/models/huggingface/auth'))
     } catch {
-      /* l'autenticazione Hub è accessoria */
+      /* Hub authentication is an accessory */
     }
   }
 
@@ -153,8 +163,8 @@ export function LocalSetup({ model, onChanged }: LocalSetupProps) {
     return () => clearInterval(id)
   }, [hf.state])
 
-  // Durante il download il registro si rilegge ogni 2 s; la velocità è la
-  // media dal primo campione, non l'ultimo scatto.
+  // During the download the registry is read again every 2 s; the speed is the average since the
+  // first sample, not the last jump.
   const runtimeInstalling = model.runtime_state === 'installing'
   useEffect(() => {
     if (!model.downloading && !runtimeInstalling) {
@@ -186,8 +196,8 @@ export function LocalSetup({ model, onChanged }: LocalSetupProps) {
   const failed = thisServing && serve.phase === 'failed'
   const otherServing = !thisServing && serve.adapter_id && (serve.running || serve.starting)
 
-  // Quando il server diventa pronto il profilo attivo è già stato scritto dal
-  // backend (`serve/start`): si riallinea l'indicatore globale.
+  // When the server becomes ready the backend has already written the active profile
+  // (`serve/start`): the global indicator is realigned.
   const wasReady = useRef(false)
   useEffect(() => {
     if (ready && !wasReady.current) void syncInferenceFromBackend().catch(() => {})
@@ -262,9 +272,9 @@ export function LocalSetup({ model, onChanged }: LocalSetupProps) {
 
   const changeVariant = (repo: string) =>
     run(async () => {
-      // Il PUT sostituisce l'intero blocco degli override: si rilegge e si
-      // fonde, così cambiare variante non cancella le altre impostazioni del
-      // modello. `onChanged` rilegge il registro e riallinea la selezione.
+      // The PUT replaces the whole block of overrides: it is read again and merged, so changing
+      // variant does not erase the model's other settings. `onChanged` reads the registry again
+      // and realigns the selection.
       const current = await apiGet<{ overrides: Record<string, Record<string, unknown>> }>(
         `/system/model-settings/${model.adapter_id}`,
       )
@@ -276,8 +286,8 @@ export function LocalSetup({ model, onChanged }: LocalSetupProps) {
     }, 'cloud.models.serveError')
 
   const connectHf = async () => {
-    // Il popup va riservato in modo sincrono dal click, o il browser blocca la
-    // scheda OAuth aperta dopo la richiesta.
+    // The popup must be reserved synchronously from the click, or the browser blocks the OAuth
+    // tab opened after the request.
     const popup = window.open('', '_blank', 'noopener,noreferrer')
     try {
       const next = await apiPost<HuggingFaceAuthState>('/models/huggingface/auth/start', {})
@@ -293,7 +303,7 @@ export function LocalSetup({ model, onChanged }: LocalSetupProps) {
   }
 
   const expected = model.expected_bytes ?? (model.approx_size_gb ? model.approx_size_gb * 1024 ** 3 : null)
-  // Mai 100% finché il registro non dichiara installato.
+  // Never 100% until the registry declares it installed.
   const pct = expected ? Math.min(99, (model.size_bytes / expected) * 100) : undefined
   const eta = rate && rate > 0 && expected ? Math.max(0, expected - model.size_bytes) / rate : null
 
@@ -361,7 +371,11 @@ export function LocalSetup({ model, onChanged }: LocalSetupProps) {
         >
           {mlx ? (
             <div>
-              <p>{t('modelsHub.local.weightsMlxBody', { repo: model.local.mlx_repo ?? model.hf_repo })}</p>
+              <p className="[overflow-wrap:anywhere]">
+                {localCheckpoint
+                  ? t('modelsHub.local.weightsLocalBody', { path: localCheckpoint })
+                  : t('modelsHub.local.weightsMlxBody', { repo: model.local.mlx_repo ?? model.hf_repo })}
+              </p>
               {variants.length > 0 && (
                 <label className="mt-2 block max-w-md">
                   <span className="lbl">{t('settings.mlxField.repo')}</span>
@@ -419,11 +433,14 @@ export function LocalSetup({ model, onChanged }: LocalSetupProps) {
             </div>
           ) : (
             <div>
+              {/* A model without a repository is installed from a folder on the server. */}
               <p>
-                {t('modelsHub.local.weightsVllmBody', {
-                  repo: model.hf_repo,
-                  size: model.approx_size_gb != null ? `~${model.approx_size_gb} GB` : '—',
-                })}
+                {model.hf_repo
+                  ? t('modelsHub.local.weightsVllmBody', {
+                      repo: model.hf_repo,
+                      size: model.approx_size_gb != null ? `~${model.approx_size_gb} GB` : '—',
+                    })
+                  : t('modelsHub.local.weightsImportBody', { adapter: model.adapter_id })}
               </p>
               {model.checkpoint_detached && (
                 <p className="mt-1 text-[color:var(--color-warn)]">{t('cloud.models.checkpointDetached')}</p>
@@ -440,9 +457,9 @@ export function LocalSetup({ model, onChanged }: LocalSetupProps) {
             <p className="mt-1 text-[11px]">{t('cloud.models.paddleRuntime', { state: model.runtime_state })}</p>
           )}
           {model.runtime_error && <p className="mt-1 text-[11px] text-[color:var(--color-sig-text)]">{model.runtime_error}</p>}
-          {/* L'account Hub non è un prerequisito: toglie i limiti dei download
-              anonimi e apre i repo con licenza da accettare. */}
-          {!weightsReady || mlx ? hfLine : null}
+          {/* The Hub account is not a prerequisite: it removes the limits of anonymous downloads
+              and opens the repos whose licence must be accepted. */}
+          {(!weightsReady || mlx) && !localCheckpoint ? hfLine : null}
         </ChecklistItem>
 
         {/* 2 — Server */}
@@ -485,7 +502,7 @@ export function LocalSetup({ model, onChanged }: LocalSetupProps) {
             </div>
           ) : (
             <div>
-              <p>{t(mlx ? 'modelsHub.local.serverBodyMlx' : 'modelsHub.local.serverBodyVllm')}</p>
+              <p>{t(`modelsHub.local.${serverBody}`)}</p>
               <div className="mt-2 flex flex-wrap items-end gap-2">
                 <label className="block">
                   <span className="lbl">{t('cloud.models.servePort')}</span>

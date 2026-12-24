@@ -10,6 +10,7 @@ docs_dir: docs
 exclude_docs: |
   UX_*.md
   OCR_MODEL_ALTERNATIVES.md
+  FRONTEND_UX_AUDIT_TRACK.md
 
 theme:
   name: material
@@ -60,5 +61,9 @@ nav:
       - Fine-tuning: guide/training.md
       - Official training docs: training-official-docs.md
   - Teams: guide/collaboration.md
+  - Data in and out:
+      - Import from a library (IIIF): guide/iiif.md
+      - Prepare a deposit: guide/deposit.md
+      - Python and R: guide/api.md
   - Contributing:
       - Development: guide/development.md

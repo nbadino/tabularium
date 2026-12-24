@@ -145,7 +145,7 @@ adding a model to `model_adapters.py` without a serving recipe makes it exit 1.
 
 Move per-model data next to the model; the six registries become derivations.
 
-**Result.** `backend/app/models/` holds one module per model (twelve), each exporting a
+**Result.** `backend/app/models/` holds one module per model (twelve then, 17 now), each exporting a
 `SPEC` with four required surfaces: `serve`, `train`, `labels`, `cloud`, each either
 `Declared(value)` or `NotApplicable(reason)`. A spec that forgets one raises
 `TypeError` at import. `ServeRecipe` moved to `models/types.py` so a spec can build one

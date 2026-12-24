@@ -1,10 +1,10 @@
 /**
- * Passo 2 dell'hub Modelli: dove eseguire il modello scelto.
+ * Step 2 of the Models hub: where to run the chosen model.
  *
- * Ogni destinazione dichiara, prima del click, tre cose: se accoglie *questo*
- * modello (e se no perché), cosa comporta e cosa servirà per configurarla.
- * Il verdetto è lo stesso che applicheranno i pannelli del passo successivo
- * (`destinationVerdict`): nessuna opzione cliccabile porta a un rifiuto.
+ * Every destination declares, before the click, three things: whether it accepts *this* model
+ * (and if not why), what it entails and what will be needed to configure it. The verdict is the
+ * same one the next step's panels will apply (`destinationVerdict`): no clickable option leads to
+ * a refusal.
  */
 import { localRuntimeLabel } from '../../lib/vocab'
 import type { SystemInfo } from '../../lib/types'
@@ -29,9 +29,8 @@ export function DestinationPicker({ model, selected, caps, onSelect }: Destinati
     <Module tab={`2 · ${t('modelsHub.step.destination')}`} aux={<span className="text-[11px] font-semibold">{model.display_name}</span>}>
       <p className="max-w-[72ch] text-[12px] text-[color:var(--color-ink-2)]">{t('modelsHub.chooseDestinationHint')}</p>
 
-      {/* Cosa può fare questa macchina, prima che l'utente scelga: senza
-          questo, «Locale» sembra sempre possibile e il rifiuto arriva dopo il
-          click. */}
+      {/* What this machine can do, before the user chooses: without this, "Local" always looks
+          possible and the refusal arrives after the click. */}
       {machine && (
         <p className="mt-2 border border-[color:var(--color-rule)] bg-[color:var(--color-fill)] px-2 py-1.5 text-[11px] text-[color:var(--color-ink-2)]">
           <span className="lbl !mb-0 mr-2 inline">{t('localCompute.title')}</span>
@@ -85,6 +84,10 @@ export function DestinationPicker({ model, selected, caps, onSelect }: Destinati
                     <span className="lbl !mb-0 inline">{t('modelsHub.youWillNeed')}</span>{' '}
                     {dest === 'local' && model.local.runtime === 'mlx-vlm'
                       ? t('modelsHub.dest.localNeedsMlx', { repo: model.local.mlx_repo ?? model.hf_repo })
+                      : dest === 'local' && model.local.runtime === 'onnxruntime'
+                        ? t('modelsHub.dest.localNeedsOnnx', {
+                            size: model.approx_size_gb != null ? `~${model.approx_size_gb} GB` : '—',
+                          })
                       : dest === 'local'
                         ? t('modelsHub.dest.localNeedsVllm', {
                             size: model.approx_size_gb != null ? `~${model.approx_size_gb} GB` : '—',

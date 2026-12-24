@@ -1,4 +1,4 @@
-"""Test M2: blocchi di annotazione (CRUD, bulk, ordine) e tassonomia label."""
+"""M2 tests: annotation blocks (CRUD, bulk, order) and label taxonomy."""
 from __future__ import annotations
 
 from pathlib import Path
@@ -10,7 +10,7 @@ from app.main import app
 
 
 def _setup_page(tmp_path: Path) -> tuple[int, int]:
-    """Crea progetto con 1 pagina, ritorna (project_id, page_id)."""
+    """Create a project with 1 page, return (project_id, page_id)."""
     archive = tmp_path / "archive"
     archive.mkdir(parents=True)
     Image.new("RGB", (1200, 1600), (200, 200, 200)).save(archive / "p01.png")
@@ -28,11 +28,11 @@ def test_labels_schema(tmp_path: Path):
         pid, _ = _setup_page(tmp_path / "labels")
         body = client.get(f"/api/projects/{pid}/labels").json()
         names = [l["name"] for l in body["labels"]]
-        # Numero e data del fascicolo sono classi distinte: il corpus ha più
-        # formati di testata e separarle evita una regex per formato.
+        # The issue's number and date are distinct classes: the corpus has several masthead
+        # formats, and separating them avoids one regex per format.
         assert "Issue-number" in names
         assert "Issue-date" in names
-        # Classi pubbliche del parsing: il modello base le conosce già.
+        # Public parsing classes: the base model already knows them.
         assert "Title" in names
         assert "Page-header" in names
         assert "Table" in names
@@ -45,7 +45,7 @@ def test_block_crud_and_bulk(tmp_path: Path):
     _pid, page_id = _setup_page(tmp_path / "annot")
 
     with TestClient(app) as client:
-        # bulk: 2 blocchi (rect a 2 punti, polygon a 4 punti)
+        # bulk: 2 blocks (2-point rect, 4-point polygon)
         items = [
             {
                 "label": "Title",
@@ -72,7 +72,7 @@ def test_block_crud_and_bulk(tmp_path: Path):
         got = client.get(f"/api/pages/{page_id}/annotations").json()["items"]
         assert [b["order_idx"] for b in got] == [1, 2]
 
-        # patch di un blocco: label + punti
+        # patch of a block: label + points
         bid = saved[0]["id"]
         r = client.patch(
             f"/api/blocks/{bid}",
@@ -101,7 +101,7 @@ def test_block_crud_and_bulk(tmp_path: Path):
         client.put(f"/api/pages/{page_id}/annotations", json={"items": items})
         blk = client.get(f"/api/pages/{page_id}/annotations").json()["items"][0]
 
-        # griglia tabella con merge 2D
+        # table grid with 2D merges
         grid = {
             "rows": 2,
             "cols": 3,
@@ -118,12 +118,12 @@ def test_block_crud_and_bulk(tmp_path: Path):
         assert saved["otsl"].startswith("<fcel>Vessel<lcel>")
         assert saved["grid"]["rows"] == 2
 
-        # GET rilegge la stessa griglia
+        # GET reads the same grid back
         got = client.get(f"/api/blocks/{blk['id']}/table").json()["grid"]
         assert got["cells"][0]["colspan"] == 3
 
-        # Un autosave successivo del canvas conserva l'ID del blocco e quindi
-        # non elimina la tabella collegata via ON DELETE CASCADE.
+        # A later autosave of the canvas preserves the block's ID and so does not delete the
+        # table linked through ON DELETE CASCADE.
         current = client.get(f"/api/pages/{page_id}/annotations").json()["items"]
         bulk = {
             "items": [
@@ -148,7 +148,7 @@ def test_block_crud_and_bulk(tmp_path: Path):
         bad = {"rows": 1, "cols": 1, "cells": [{"r": 2, "c": 0}]}
         assert client.put(f"/api/blocks/{blk['id']}/table", json=bad).status_code == 400
 
-        # crop del blocco
+        # crop of the block
         r = client.get(f"/api/blocks/{blk['id']}/crop")
         assert r.status_code == 200
         assert r.headers["content-type"] == "image/jpeg"
@@ -172,12 +172,11 @@ def test_block_crud_and_bulk(tmp_path: Path):
 
 
 def test_autosave_preserves_prefill_drafts(tmp_path: Path):
-    """L'autosave del canvas non deve cancellare le bozze di prefill.
+    """The canvas's autosave must not delete the prefill drafts.
 
-    Le bozze non verificate non compaiono sul canvas, quindi non sono mai nel
-    payload del salvataggio: dedurne la cancellazione dall'assenza distruggeva
-    il lavoro del prefill — griglia tabellare compresa — al primo gesto
-    dell'annotatore sull'immagine.
+    Unverified drafts do not appear on the canvas, so they are never in the save's payload:
+    deducing their deletion from their absence destroyed the prefill's work — table grid
+    included — at the annotator's first gesture on the image.
     """
     from app.db import connect
 
@@ -218,12 +217,11 @@ def test_autosave_preserves_prefill_drafts(tmp_path: Path):
 
 
 def test_draft_is_deleted_when_the_client_asks_by_name(tmp_path: Path):
-    """La protezione delle bozze non deve rendere impossibile cancellarne una.
+    """Protecting the drafts must not make it impossible to delete one.
 
-    Le tabelle stanno sul canvas: quando l'annotatore ne cancella una, il
-    salvataggio lo dichiara in `deleted_ids` invece di lasciarlo dedurre
-    dall'assenza. Un id che torna fra gli `items` — annullamento prima del
-    salvataggio — vince sulla cancellazione.
+    Tables are on the canvas: when the annotator deletes one, the save declares it in
+    `deleted_ids` instead of leaving it to be deduced from its absence. An id that comes back
+    among the `items` — undone before the save — wins over the deletion.
     """
     from app.db import connect
 
@@ -262,27 +260,26 @@ def test_draft_is_deleted_when_the_client_asks_by_name(tmp_path: Path):
         )
         assert res.status_code == 200, res.text
         remaining = [b["id"] for b in res.json()["items"]]
-        # La tabella era dichiarata cancellata e sparisce…
+        # The table was declared deleted and disappears…
         assert table_id not in remaining
-        # …il testo era dichiarato cancellato ma è tornato fra gli items: resta.
+        # …the text was declared deleted but came back among the items: it stays.
         assert text_id in remaining
 
 
 def test_saving_reports_which_id_each_item_received(tmp_path: Path):
-    """`items` è tutta la pagina, `assigned_ids` è il payload.
+    """`items` is the whole page, `assigned_ids` is the payload.
 
-    Accoppiare per posizione i blocchi mandati con quelli tornati era corretto
-    solo finché la pagina conteneva esattamente ciò che il canvas porta. Con
-    una bozza di prefill in mezzo — che il canvas non manda ma il server
-    elenca — il client si prendeva l'id di un altro blocco, e la modifica
-    successiva finiva sulla riga sbagliata.
+    Pairing by position the blocks sent with those returned was correct only as long as the page
+    contained exactly what the canvas carries. With a prefill draft in between — which the
+    canvas does not send but the server lists — the client took another block's id, and the next
+    edit landed on the wrong row.
     """
     from app.db import connect
 
     pid, page_id = _setup_page(tmp_path / "assigned")
     with TestClient(app) as client:
         with connect() as conn:
-            # Bozza con order_idx 1: nell'elenco del server viene PRIMA.
+            # Draft with order_idx 1: in the server's list it comes BEFORE.
             draft_id = int(
                 conn.execute(
                     "INSERT INTO blocks (page_id,label,kind,points,content,order_idx,"
@@ -311,7 +308,7 @@ def test_saving_reports_which_id_each_item_received(tmp_path: Path):
         assigned = res["assigned_ids"]
         assert len(assigned) == 1
         assert assigned[0] != draft_id
-        # Per posizione il client avrebbe preso la bozza: è il primo elemento.
+        # By position the client would have taken the draft: it is the first element.
         assert res["items"][0]["id"] == draft_id
         table = next(b for b in res["items"] if b["id"] == assigned[0])
         assert table["label"] == "Table"

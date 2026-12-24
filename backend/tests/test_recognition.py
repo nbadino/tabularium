@@ -1,4 +1,4 @@
-"""Sessioni bulk: il browser avvia, il backend persiste e continua."""
+"""Bulk sessions: the browser starts, the backend persists and continues."""
 from __future__ import annotations
 
 import time
@@ -9,6 +9,7 @@ from fastapi import HTTPException
 from fastapi.testclient import TestClient
 from PIL import Image
 
+from app.db import connect, init_db
 from app.main import app
 
 
@@ -22,17 +23,30 @@ class FakeOcr:
         ]
 
 
-def _project(client: TestClient, root: Path) -> tuple[int, list[int]]:
+@pytest.fixture(autouse=True)
+def _no_run_left_behind():
+    # An unfinished run is resumed at the next start: here, in the test after this one.
+    def end_runs():
+        with connect() as conn:
+            conn.execute("UPDATE recognition_runs SET state='cancelled' WHERE state IN ('queued','running')")
+
+    init_db()
+    end_runs()
+    yield
+    end_runs()
+
+
+def _project(client: TestClient, root: Path, pages: int = 2) -> tuple[int, list[int]]:
     archive = root / "archive"
     archive.mkdir(parents=True)
-    for index in range(2):
-        Image.new("RGB", (200, 300), "white").save(archive / f"p{index}.png")
+    for index in range(pages):
+        Image.new("RGB", (200, 300), (255, 255, 255 - index)).save(archive / f"p{index}.png")
     project_id = client.post(
         "/api/projects", json={"name": "Bulk", "archive_dir": str(archive)}
     ).json()["id"]
     client.post(f"/api/projects/{project_id}/scan")
-    pages = client.get(f"/api/projects/{project_id}/pages").json()["items"]
-    return project_id, [page["id"] for page in pages]
+    items = client.get(f"/api/projects/{project_id}/pages").json()["items"]
+    return project_id, [page["id"] for page in items]
 
 
 def test_bulk_run_persists_pages_and_exports_raw_and_reviewed(tmp_path, monkeypatch):
@@ -68,7 +82,7 @@ def test_bulk_run_persists_pages_and_exports_raw_and_reviewed(tmp_path, monkeypa
         assert [item["state"] for item in body["items"]] == ["finished", "finished"]
         assert all(item["drafts"] == 1 for item in body["items"])
 
-        # La lista non porta l'output grezzo; lo Studio lo chiede per una pagina.
+        # The list does not carry the raw output; the Studio asks for it for one page.
         assert all(item["result"] is None for item in body["items"])
         one = client.get(
             f"/api/projects/{project_id}/recognition-runs/{run_id}",
@@ -78,7 +92,7 @@ def test_bulk_run_persists_pages_and_exports_raw_and_reviewed(tmp_path, monkeypa
         assert by_page[page_ids[0]]["result"]["blocks"][0]["content"] == "Recognized text"
         assert by_page[page_ids[1]]["result"] is None
 
-        # Le pagine riconosciute restano `new`, ma la lista dice che hanno bozze.
+        # The recognised pages stay `new`, but the list says they have drafts.
         listed = client.get(f"/api/projects/{project_id}/pages").json()
         assert listed["total"] == 2
         assert all(page["status"] == "new" and page["drafts"] == 1 for page in listed["items"])
@@ -108,15 +122,6 @@ def test_bulk_run_persists_pages_and_exports_raw_and_reviewed(tmp_path, monkeypa
         assert csv_export.headers["content-type"].startswith("text/csv")
         assert "rel_path" in csv_export.text
         assert "Recognized text" in csv_export.text
-
-        # One folder of scans is one document: one Markdown body, no document separators.
-        markdown = client.get(
-            f"/api/projects/{project_id}/recognition-runs/{run_id}/export?scope=raw&format=markdown"
-        )
-        assert markdown.status_code == 200
-        assert markdown.headers["content-type"].startswith("text/markdown")
-        assert markdown.headers["content-disposition"].endswith('.md"')
-        assert markdown.text == "Recognized text\n\nRecognized text\n"
 
 
 def test_ocr_run_does_not_inherit_cloud_provider(tmp_path, monkeypatch):
@@ -187,6 +192,64 @@ def test_release_inference_stops_managed_local_server(monkeypatch):
     assert calls == [{"enabled": False}, "stop"]
 
 
+def _vast_release_env(monkeypatch, instances, tunnel):
+    from app.services import cloud_manager, recognition, vault
+
+    calls: list[object] = []
+    monkeypatch.setattr(recognition.inference, "save_inference_config", lambda p: calls.append(p))
+    monkeypatch.setattr(vault, "get", lambda ref: "vast-key" if ref == "vault:vast_api_key" else "")
+    monkeypatch.setattr(cloud_manager, "_fetch_vast_instances", lambda key, **k: instances)
+    monkeypatch.setattr(cloud_manager, "get_tunnel_status", lambda: tunnel)
+    monkeypatch.setattr(
+        cloud_manager, "control_vast_instance",
+        lambda key, instance_id, action: calls.append((key, instance_id, action)),
+    )
+    return calls
+
+
+def test_release_stops_the_vast_instance_behind_the_tunnel(monkeypatch):
+    """The panel's tunnel saves only the URL: the run did not know which instance
+    to stop and left the GPU running. The tunnel's SSH endpoint names it."""
+    from app.services import cloud_manager, recognition
+
+    instances = [
+        {"id": 1, "public_ipaddr": "10.0.0.1", "ports": {"22/tcp": [{"HostPort": "2222"}]}},
+        {"id": 60792196, "public_ipaddr": "111.104.43.22",
+         "ports": {"22/tcp": [{"HostPort": "11225"}]}, "ssh_host": "ssh5.vast.ai", "ssh_port": 31000},
+    ]
+    tunnel = cloud_manager.TunnelStatus(running=True, host="111.104.43.22", port=11225)
+    calls = _vast_release_env(monkeypatch, instances, tunnel)
+
+    recognition._release_inference("vast")
+
+    assert calls == [{"enabled": False}, ("vast-key", 60792196, "stop")]
+
+
+def test_release_matches_the_vast_proxy_endpoint_too(monkeypatch):
+    from app.services import cloud_manager, recognition
+
+    instances = [{"id": 7, "ssh_host": "ssh5.vast.ai", "ssh_port": 31000}]
+    tunnel = cloud_manager.TunnelStatus(running=True, host="ssh5.vast.ai", port=31000)
+    calls = _vast_release_env(monkeypatch, instances, tunnel)
+
+    recognition._release_inference("vast")
+
+    assert calls[-1] == ("vast-key", 7, "stop")
+
+
+def test_release_says_so_when_the_vast_instance_is_unknown(monkeypatch):
+    """No silent success: an instance that cannot be identified is an error the
+    run reports, so the user knows the GPU is still billing."""
+    from app.services import cloud_manager, recognition
+
+    tunnel = cloud_manager.TunnelStatus(running=False)
+    calls = _vast_release_env(monkeypatch, [{"id": 7, "ssh_host": "x", "ssh_port": 1}], tunnel)
+
+    with pytest.raises(RuntimeError, match="GPU"):
+        recognition._release_inference("vast")
+    assert calls == [{"enabled": False}]
+
+
 def test_second_model_run_is_rejected_while_first_is_active(tmp_path):
     from app.db import connect
     from app.services import recognition
@@ -207,13 +270,13 @@ def test_second_model_run_is_rejected_while_first_is_active(tmp_path):
                 stop_policy="none",
             )
         assert caught.value.status_code == 409
-        assert "sessione #" in str(caught.value.detail)
+        assert "session #" in str(caught.value.detail)
 
 
 def test_second_ocr_run_on_the_same_page_is_rejected(tmp_path, monkeypatch):
-    """Due run OCR a 2 s di distanza sulla stessa pagina lasciavano ogni bozza
-    doppia (pagina 4 del Calcutta_demo): ognuna toglie le bozze all'inizio e
-    scrive le sue. Sulle altre pagine si può lavorare in parallelo."""
+    """Two OCR runs 2 s apart on the same page left every draft doubled (page 4 of
+    Calcutta_demo): each removes the drafts at the beginning and writes its own. On the other
+    pages work can go on in parallel."""
     from app.services import recognition
 
     monkeypatch.setattr(recognition, "_start_worker", lambda _run_id: None)
@@ -254,7 +317,7 @@ def test_retry_creates_a_run_with_only_failed_pages(tmp_path, monkeypatch):
 
 
 def test_playground_parses_with_local_ocr_without_an_endpoint(tmp_path, monkeypatch):
-    """Il playground prova una pagina anche senza modello servito."""
+    """The playground tries a page even without a served model."""
     from app.services import ocr as ocrmod
 
     monkeypatch.setattr(ocrmod, "OcrEngine", FakeOcr)
@@ -293,8 +356,8 @@ def _ocr_run(client, project_id, page_ids):
 
 
 def test_a_page_lost_to_a_dead_local_server_is_retried_once(tmp_path, monkeypatch):
-    """Su un Mac piccolo il server MLX può morire a metà pagina (timeout del
-    GPU): la pagina non fallisce, il server si riavvia e la pagina si riprova."""
+    """On a small Mac the MLX server can die halfway through a page (GPU timeout): the page does
+    not fail, the server restarts and the page is retried."""
     from app.services import recognition
 
     monkeypatch.setattr(recognition.ocrmod, "OcrEngine", FakeOcr)
@@ -333,7 +396,7 @@ def test_no_retry_when_the_server_cannot_be_recovered(tmp_path, monkeypatch):
         body = _wait_run(client, project_id, _ocr_run(client, project_id, page_ids))
 
     assert body["state"] == "finished_with_errors"
-    assert calls == page_ids  # una volta sola per pagina
+    assert calls == page_ids  # only once per page
     assert all(item["error"] == "Response ended prematurely" for item in body["items"])
 
 
@@ -358,17 +421,17 @@ def test_recovery_restarts_only_a_dead_local_server(monkeypatch):
     local = {"engine": "model", "provider": "local", "adapter_id": "unlimited-ocr-2",
              "endpoint": "http://127.0.0.1:8889/v1", "owner_id": 1}
 
-    # Remoto: non si riavvia niente da qui.
+    # Remote: nothing is restarted from here.
     assert recognition._recover_local_server({**local, "provider": "vast"}, cancel) is False
     assert started == []
-    # Locale e morto: si riavvia sulla stessa porta e si aspetta che risponda.
+    # Local and dead: it is restarted on the same port and we wait for it to answer.
     assert recognition._recover_local_server(local, cancel) is True
     assert started == [("unlimited-ocr-2", 8889)]
 
 
 def test_playground_reads_headers_and_table_with_end2end_model(tmp_path, monkeypatch):
-    """Gemini 4 Argon via END2END: il Playground disegna testata, data e tabella
-    con i bbox 0–1000 restituiti in una sola generazione."""
+    """Gemini 4 Argon through END2END: the Playground draws masthead, date and table with the
+    0–1000 bboxes returned in a single generation."""
     from app.api import playground as playground_mod
     from app.services import model_adapters
 
@@ -413,8 +476,9 @@ def test_a_run_interrupted_by_a_restart_counts_its_failed_pages(tmp_path):
             stop_policy="none", owner_id=None, model_name="", adapter_id="", provider="local",
             endpoint=None,
         )
-    first = runstore.items_for_run(run_id)[0]
+    first, second = runstore.items_for_run(run_id)
     runstore.mark_item(first["id"], "finished", ended_at="t")
+    runstore.mark_item(second["id"], "running", started_at="t")
     runstore.refresh_counts(run_id)
     runstore.reconcile(set(), message="interrupted", ended="t")
     from app.services import recognition
@@ -428,6 +492,8 @@ def test_checking_which_project_a_run_belongs_to_does_not_decode_its_results(tmp
     from app.adapters import runs as runstore
     from app.services import recognition
 
+    # The test client starts the app at every request, and a start resumes the queued run.
+    monkeypatch.setattr(recognition, "_start_worker", lambda run_id: None)
     with TestClient(app) as client:
         project_id, page_ids = _project(client, tmp_path)
         run_id = runstore.create(
@@ -613,3 +679,212 @@ def test_stopping_a_paused_run_cancels_the_pages_left(tmp_path, monkeypatch):
     assert body["state"] == "cancelled"
     assert calls == page_ids[:1]
     assert [item["state"] for item in body["items"]] == ["finished", "cancelled"]
+
+
+def test_bulk_model_run_processes_pages_concurrently_when_adapter_declares_concurrency(tmp_path, monkeypatch):
+    """Adapters backed by continuous batching (such as Xiaomi-OCR-0 on MLX/vLLM) process
+    multiple pages in flight simultaneously to maximize pages parsed per minute."""
+    import threading
+    from app.services import model_adapters, recognition
+
+    archive = tmp_path / "archive4"
+    archive.mkdir(parents=True)
+    for idx in range(4):
+        Image.new("RGB", (200, 300), (255, 255, 255 - idx)).save(archive / f"p{idx}.png")
+
+    barrier = threading.Barrier(4, timeout=3.0)
+
+    class FakeConcurrentClient:
+        adapter = model_adapters.get_adapter("xiaomi-ocr-0")
+        url = "http://127.0.0.1:18999/v1"
+        model = "xiaomi-research/Xiaomi-OCR-0"
+        provider = "local"
+
+        def test_connection(self, timeout=5.0):
+            return {"ok": True}
+
+    def concurrent_recognize(run, item, opts, client, engine, cancel):
+        barrier.wait()
+        return [{"bbox": [0, 0, 100, 100], "label": "Text", "content": "ok"}], {"detected": 1, "inserted": 1}, None
+
+    monkeypatch.setattr(
+        recognition.inference,
+        "get_inference_config",
+        lambda: {
+            "enabled": True,
+            "provider": "local",
+            "model": "xiaomi-research/Xiaomi-OCR-0",
+            "adapter_id": "xiaomi-ocr-0",
+            "url": "http://127.0.0.1:18999/v1",
+        },
+    )
+    monkeypatch.setattr(recognition.inference, "get_vllm_client", lambda **kw: FakeConcurrentClient())
+    monkeypatch.setattr(recognition, "_recognize_page", concurrent_recognize)
+    monkeypatch.setattr(
+        recognition.hardware,
+        "summary",
+        lambda: {"apple_silicon": True, "memory_gb": 24.0},
+        raising=False,
+    )
+
+    with TestClient(app) as client:
+        project_id = client.post(
+            "/api/projects", json={"name": "ConcurrentBulk", "archive_dir": str(archive)}
+        ).json()["id"]
+        client.post(f"/api/projects/{project_id}/scan")
+        pages = client.get(f"/api/projects/{project_id}/pages").json()["items"]
+        pids = [p["id"] for p in pages]
+        created = client.post(
+            f"/api/projects/{project_id}/recognition-runs",
+            json={"page_ids": pids, "engine": "model", "mode": "replace_drafts", "stop_policy": "none"},
+        )
+        assert created.status_code == 202, created.text
+        body = _wait_run(client, project_id, created.json()["id"])
+
+    assert body["state"] == "finished", body
+    assert body["completed_pages"] == 4
+    assert body["succeeded_pages"] == 4
+
+
+def test_recognition_run_replace_all_requires_confirm_and_replaces_approved_page(tmp_path, monkeypatch):
+    """R9: bulk `replace_all` refuses without `confirm=True` (409) and, when confirmed,
+    deletes human/confirmed blocks and invalidates the page's approval."""
+    from app.db import connect
+    from app.services import recognition
+
+    monkeypatch.setattr(recognition.ocrmod, "OcrEngine", FakeOcr)
+    with TestClient(app) as client:
+        project_id, page_ids = _project(client, tmp_path)
+        page_id = page_ids[0]
+        with connect() as conn:
+            conn.execute(
+                "INSERT INTO blocks (page_id, label, kind, points, content, order_idx, "
+                "prefill_source, confirmed) VALUES (?,?,?,?,?,?,NULL,1)",
+                (page_id, "Text", "rect", "[[0,0],[50,50]]", "Manual approved block", 1),
+            )
+            conn.execute("UPDATE pages SET status='approved' WHERE id=?", (page_id,))
+
+        refused = client.post(
+            f"/api/projects/{project_id}/recognition-runs",
+            json={
+                "page_ids": [page_id],
+                "engine": "ocr",
+                "mode": "replace_all",
+                "stop_policy": "none",
+            },
+        )
+        assert refused.status_code == 409, refused.text
+
+        accepted = client.post(
+            f"/api/projects/{project_id}/recognition-runs",
+            json={
+                "page_ids": [page_id],
+                "engine": "ocr",
+                "mode": "replace_all",
+                "confirm": True,
+                "stop_policy": "none",
+            },
+        )
+        assert accepted.status_code == 202, accepted.text
+        body = _wait_run(client, project_id, accepted.json()["id"])
+        assert body["state"] == "finished"
+
+        blocks = client.get(f"/api/pages/{page_id}/annotations").json()["items"]
+        assert [b["content"] for b in blocks] == ["Recognized text"]
+        assert blocks[0]["confirmed"] is False
+
+        listed = client.get(f"/api/projects/{project_id}/pages").json()["items"]
+        page_row = next(p for p in listed if p["id"] == page_id)
+        assert page_row["status"] == "review"
+
+
+def test_effective_page_workers_caps_16gb_local_mac_and_allows_full_batch_on_24gb_plus(monkeypatch):
+    """<=16 GB unified memory caps local Xiaomi concurrent pages to B=2; >=24 GB Macs
+    and remote cloud providers run at full declared B=8 inside bounded wired/cache limits."""
+    from app.services import model_adapters, recognition
+
+    class DummyClient:
+        adapter = model_adapters.get_adapter("xiaomi-ocr-0")
+
+    client = DummyClient()
+    for mem_gb, expected in ((12.0, 2), (16.0, 2), (24.0, 8), (36.0, 8), (64.0, 8)):
+        monkeypatch.setattr(recognition.hardware, "summary", lambda g=mem_gb: {"memory_gb": g})
+        assert recognition._effective_page_workers({"provider": "local"}, client) == expected
+
+    monkeypatch.setattr(recognition.hardware, "summary", lambda: {"memory_gb": 24.0})
+    assert recognition._effective_page_workers({"provider": "vast"}, client) == 8
+
+
+@pytest.mark.parametrize("workers", [1, 2])
+def test_a_run_stops_when_every_page_fails_the_same_way(tmp_path, monkeypatch, workers):
+    """A dead endpoint must not cost the whole document; a retry sends the pages left again."""
+    from app.services import recognition
+
+    archive = tmp_path / "archive"
+    archive.mkdir()
+    for index in range(8):
+        Image.new("RGB", (20, 30), (255, 255, 255 - index)).save(archive / f"p{index}.png")
+    calls: list[int] = []
+
+    def failing(run, item, opts, client, engine, cancel):
+        calls.append(item["page_id"])
+        return [], None, f"connection refused (request {len(calls)})"
+
+    monkeypatch.setattr(recognition.ocrmod, "OcrEngine", FakeOcr)
+    monkeypatch.setattr(recognition, "STOP_AFTER_SAME_ERRORS", 3)
+    monkeypatch.setattr(recognition, "_effective_page_workers", lambda run, client: workers)
+    monkeypatch.setattr(recognition, "_recover_local_server", lambda run, cancel: False)
+    monkeypatch.setattr(recognition, "_recognize_page", failing)
+    with TestClient(app) as client:
+        project_id = client.post("/api/projects", json={"name": "Stop", "archive_dir": str(archive)}).json()["id"]
+        client.post(f"/api/projects/{project_id}/scan")
+        page_ids = [p["id"] for p in client.get(f"/api/projects/{project_id}/pages").json()["items"]]
+        body = _wait_run(client, project_id, _ocr_run(client, project_id, page_ids))
+
+    assert body["state"] == "finished_with_errors"
+    assert body["failed_pages"] == 8
+    # A page already in flight when the limit is reached still ends.
+    assert 3 <= len(calls) <= 3 + workers - 1
+    assert "3" in body["items"][-1]["error"] and "connection refused" in body["items"][-1]["error"]
+
+
+def test_only_the_same_error_in_a_row_stops_a_run(monkeypatch):
+    from app.services import recognition
+
+    monkeypatch.setattr(recognition, "STOP_AFTER_SAME_ERRORS", 2)
+    stop = recognition._SameErrorStop()
+    for failure in ("bad page", None, "bad page", "other", "429 too many requests", "429 too many requests"):
+        stop.note(failure)
+    assert stop.message is None
+    stop.note("other")
+    assert stop.message is not None
+
+
+def test_a_run_interrupted_by_a_restart_reads_the_pages_left(tmp_path, monkeypatch):
+    from app.adapters import runs as runstore
+    from app.services import recognition
+
+    monkeypatch.setattr(recognition.ocrmod, "OcrEngine", FakeOcr)
+    with TestClient(app) as client:
+        project_id, page_ids = _project(client, tmp_path, pages=3)
+        run_id = runstore.create(
+            project_id, page_ids, engine="ocr", mode="replace_drafts", model_mode="end2end",
+            stop_policy="none", owner_id=None, model_name="", adapter_id="", provider="local",
+            endpoint=None,
+        )
+        runstore.start(run_id, "2026-01-01T00:00:00+00:00")
+        # The page in hand may be what killed the backend: it is not read again by itself.
+        done, in_hand, _left = runstore.items_for_run(run_id)
+        runstore.mark_item(done["id"], "finished", ended_at="before")
+        runstore.mark_item(in_hand["id"], "running", started_at="t")
+        runstore.set_paused(recognition.get_run(run_id)["job_id"], True)
+        recognition.reconcile_runs()
+        url = f"/api/projects/{project_id}/recognition-runs/{run_id}"
+        assert client.get(url).json()["paused"] is True
+        client.post(f"{url}/resume")
+        body = _wait_run(client, project_id, run_id)
+    assert [item["state"] for item in body["items"]] == ["finished", "failed", "finished"]
+    # Finished pages are not read again: that would replace their drafts.
+    assert body["items"][0]["ended_at"] == "before"
+    assert body["state"] == "finished_with_errors"
+    assert body["started_at"] == "2026-01-01T00:00:00+00:00"

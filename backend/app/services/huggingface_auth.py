@@ -1,10 +1,10 @@
-"""Collegamento dell'account Hugging Face per i download del registro modelli.
+"""Connecting the Hugging Face account for the model registry's downloads.
 
-Il token è gestito da ``huggingface_hub``, che lo conserva nella propria cache
-(o lo legge da ``HF_TOKEN``): non torna mai al browser, al database o ai log di
-download. Non esiste un device-code flow da usare qui — né la libreria lo
-espone, né huggingface.co ha l'endpoint (``POST /oauth/device/code`` → 404,
-verificato) — quindi il collegamento passa da un token creato dall'utente.
+The token is handled by ``huggingface_hub``, which keeps it in its own cache (or reads it from
+``HF_TOKEN``): it never goes back to the browser, the database or the download logs. There is no
+device-code flow to use here — the library does not expose one, and huggingface.co does not have
+the endpoint (``POST /oauth/device/code`` → 404, verified) — so the connection goes through a
+token created by the user.
 """
 from __future__ import annotations
 
@@ -33,7 +33,7 @@ def _set(**updates: Any) -> None:
 def _username() -> str | None:
     try:
         info = whoami()
-    except Exception:  # noqa: BLE001 - offline o token revocato: non è un errore fatale
+    except Exception:  # noqa: BLE001 - offline or revoked token: not a fatal error
         return None
     if isinstance(info, dict):
         return info.get("name") or info.get("fullname")
@@ -41,7 +41,7 @@ def _username() -> str | None:
 
 
 def status() -> dict[str, Any]:
-    """Stato del collegamento, dedotto dal token effettivamente disponibile."""
+    """State of the connection, inferred from the token actually available."""
     with _lock:
         result = dict(_state)
     if get_token():
@@ -57,10 +57,10 @@ def status() -> dict[str, Any]:
 
 
 def start() -> dict[str, Any]:
-    """Avvia il collegamento indicando dove creare il token.
+    """Start the connection by pointing to where the token is created.
 
-    Restituisce la pagina dei token come `verification_uri_complete` così la UI
-    può aprirla nel popup che ha già riservato al click.
+    Returns the tokens page as `verification_uri_complete`, so the UI can open it in the popup
+    it already reserved at the click.
     """
     current = status()
     if current["state"] == "connected":
@@ -70,22 +70,22 @@ def start() -> dict[str, Any]:
         verification_uri_complete=TOKEN_PAGE,
         user_code=None,
         error=(
-            "Hugging Face non espone un login a codice: crea un token di lettura "
-            "e incollalo qui, oppure impostalo in HF_TOKEN."
+            "Hugging Face has no code login: create a read token and paste it here, or set it in "
+            "HF_TOKEN."
         ),
     )
     return status()
 
 
 def connect(token: str) -> dict[str, Any]:
-    """Registra il token utente nella cache di ``huggingface_hub``."""
+    """Record the user token in ``huggingface_hub``'s cache."""
     token = str(token or "").strip()
     if not token:
-        raise ValueError("token Hugging Face vuoto")
+        raise ValueError("empty Hugging Face token")
     try:
-        # add_to_git_credential=False: il token serve alle API del Hub, non a git.
+        # add_to_git_credential=False: the token is for the Hub APIs, not for git.
         login(token=token, add_to_git_credential=False)
-    except Exception as exc:  # noqa: BLE001 - l'errore del provider va mostrato in UI
+    except Exception as exc:  # noqa: BLE001 - the provider's error must be shown in the UI
         _set(state="error", error=str(exc), verification_uri_complete=None, user_code=None)
         return status()
     _set(state="connected", username=_username(), error=None, verification_uri_complete=None, user_code=None)
@@ -93,7 +93,7 @@ def connect(token: str) -> dict[str, Any]:
 
 
 def disconnect() -> dict[str, Any]:
-    """Rimuove il token salvato: i download tornano ai soli modelli pubblici."""
+    """Remove the saved token: downloads go back to public models only."""
     try:
         logout()
     except Exception as exc:  # noqa: BLE001

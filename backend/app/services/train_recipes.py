@@ -1,31 +1,31 @@
-"""Registro delle ricette di training, una per adapter (M18).
+"""Registry of the training recipes, one per adapter (M18).
 
-Gemello di `serve_recipes.py`: dichiara, per ogni modello **a pesi aperti**,
-come si addestra secondo la sua documentazione ufficiale. Il training center
-legge la ricetta dell'adapter scelto e non conosce nessun modello per nome.
+Twin of `serve_recipes.py`: it declares, for every **open-weights** model, how it is trained
+according to its official documentation. The training center reads the recipe of the chosen
+adapter and knows no model by name.
 
-La regola è una sola: **la ricetta è la doc ufficiale**. Per ogni modello qui
-sotto c'è un URL vendor, il toolchain che quel documento usa davvero, il
-formato dati che quel toolchain accetta e i suoi iperparametri. Quando il
-vendor non pubblica un numero, il campo lo dice (`official_notes`) e si usano
-i default del toolchain, non un numero inventato.
+There is only one rule: **the recipe is the official doc**. For every model below there is a
+vendor URL, the toolchain that document really uses, the data format that toolchain accepts and
+its hyperparameters. When the vendor does not publish a number, the field says so
+(`official_notes`) and the toolchain's defaults are used, not an invented number.
 
-Maturità (come serving ed eval): `verified` **solo dopo una run reale**
-documentata in `docs/guide/training.md`; altrimenti `experimental`; `planned`
-quando esiste una ricetta teorica ma non ancora eseguibile; `inference-only`
-quando il vendor non distribuisce codice di training. I modelli chiusi non
-compaiono affatto: `training_types` vuoto lo dichiarerebbe già.
+Maturity (like serving and eval): `verified` **only after a real run** documented in
+`docs/guide/training.md`; otherwise `experimental`; `planned` when a theoretical recipe exists
+but is not executable yet; `inference-only` when the vendor does not distribute training code.
+Closed models do not appear at all: an empty `training_types` would already declare it.
 
-Toolchain supportati (uno per modello, quello della sua doc):
+Supported toolchains (one per model, the one in its doc):
 
-- ``ms-swift`` — MonkeyOCRv2 (fork ufficiale in `parsing/train/ms-swift`),
-  Qwen3-VL, Unlimited-OCR-2, DeepSeek-OCR-2, dots.ocr, MinerU2.5.
-  MonkeyOCRv2 usa il fork ufficiale, dove il flag si chiama ``--train_type``;
-  l'ms-swift upstream usa ``--tuner_type``. La ricetta dichiara quale.
-- ``llama-factory`` — GLM-OCR: il vendor documenta LLaMA-Factory
-  (`examples/finetune/README.md`), non ms-swift.
-- ``paddleformers`` — PaddleOCR-VL: il vendor documenta `paddleformers-cli`
-  (before PaddleFormers, ERNIEKit was the only path and it was full-SFT only).
+- ``ms-swift`` — MonkeyOCRv2 (official fork in `parsing/train/ms-swift`), Qwen3-VL,
+  Unlimited-OCR-2, DeepSeek-OCR-2, dots.ocr, MinerU2.5. MonkeyOCRv2 uses the official fork, where
+  the flag is called ``--train_type``; upstream ms-swift uses ``--tuner_type``. The recipe
+  declares which.
+- ``llama-factory`` — GLM-OCR: the vendor documents LLaMA-Factory
+  (`examples/finetune/README.md`), not ms-swift.
+- ``paddleformers`` — PaddleOCR-VL: the vendor documents `paddleformers-cli` (before
+  PaddleFormers, ERNIEKit was the only path and it was full-SFT only).
+- ``paddlex`` — the PP-DocLayoutV3 layout detector (`models/pp_doclayoutv3.py`): PaddleX
+  `main.py -c <module config> -o Global.mode=train`.
 """
 from __future__ import annotations
 
@@ -33,6 +33,7 @@ from dataclasses import asdict, dataclass, field
 from typing import Any
 
 from .. import models as model_specs
+from ..models import pp_doclayoutv3 as detector
 from ..models.types import (
     ALL_FAMILIES,
     CANONICAL_TRAIN_PROMPTS,
@@ -61,23 +62,20 @@ class TrainRecipe:
     official_doc: str
     maturity: str
     note: str = ""
-    # Iperparametri ufficiali. `defaults` vale per ogni tipo di training;
-    # `type_defaults` lo specializza (PaddleFormers full 5e-6 / LoRA 5e-4,
-    # GLM full 1e-5 / LoRA 1e-4).
+    # Official hyperparameters. `defaults` holds for every training type; `type_defaults`
+    # specialises it (PaddleFormers full 5e-6 / LoRA 5e-4, GLM full 1e-5 / LoRA 1e-4).
     defaults: dict[str, Any] = field(default_factory=dict)
     type_defaults: dict[str, dict[str, Any]] = field(default_factory=dict)
-    # Flag comportamentali del toolchain, non iperparametri: deepspeed,
-    # packing, freeze_*, attn_impl. Sono quelli che NON si copiano da un
-    # modello all'altro.
+    # Behavioural flags of the toolchain, not hyperparameters: deepspeed, packing, freeze_*,
+    # attn_impl. They are the ones that are NOT copied from one model to another.
     flags: dict[str, Any] = field(default_factory=dict)
-    # Versioni che il modello richiede davvero, misurate in una run reale.
-    # Non è un iperparametro e non si copia: due modelli possono richiedere
-    # transformers incompatibili tra loro (Qwen3-VL ≥5, DeepSeek-OCR-2 4.46.3),
-    # quindi ogni ricetta dichiara il proprio ambiente.
+    # Versions the model really requires, measured in a real run. It is not a hyperparameter and
+    # is not copied: two models can require mutually incompatible transformers (Qwen3-VL ≥5,
+    # DeepSeek-OCR-2 4.46.3), so every recipe declares its own environment.
     environment: dict[str, str] = field(default_factory=dict)
-    # Prompt ufficiali di training, quando il vendor ne impone di propri
-    # (GLM-OCR e PaddleOCR-VL). `None` = usa i prompt dell'adapter, che sono
-    # quelli con cui il modello viene interrogato in inferenza.
+    # Official training prompts, when the vendor imposes its own (GLM-OCR and PaddleOCR-VL).
+    # `None` = use the adapter's prompts, which are the ones the model is queried with at
+    # inference.
     prompts: dict[str, str] | None = None
     # ms-swift
     swift_model_type: str = ""
@@ -85,16 +83,20 @@ class TrainRecipe:
     tuner_flag: str = "--tuner_type"
     # LLaMA-Factory
     llamafactory_template: str = ""
-    # PaddleFormers: config ufficiale per tipo di training e per il merge LoRA.
+    # PaddleFormers: official config per training type and for the LoRA merge.
     paddleformers_config: dict[str, str] = field(default_factory=dict)
     paddleformers_export: str = ""
-    # Geometria per la stima VRAM. `None` = il modello non ha una config
-    # verificata qui: il preflight non blocca su una stima che non sa fare.
+    # Geometry for the VRAM estimate. `None` = the model has no config verified here: the
+    # preflight does not block on an estimate it cannot make.
     architecture: dict[str, Any] | None = None
-    # Cosa dice la doc ufficiale, in chiaro, per la UI e per docs/training.md.
+    # What the official doc says, in plain words, for the UI and for docs/guide/training.md.
     official_notes: tuple[str, ...] = ()
-    # Data e macchina dell'ultima run reale che ha promosso la ricetta.
+    # Date and machine of the last real run that promoted the recipe.
     verified_on: str = ""
+    # The environment a one-click run evaluates its checkpoint in on the gold set
+    # (`services/gold_eval.py`): image, digest, interpreter, stack, generation bounds.
+    # `None`: the recipe declares none, and its runs are not gold-evaluated.
+    gold_eval: dict[str, Any] | None = None
 
     @property
     def trainable(self) -> bool:
@@ -102,22 +104,24 @@ class TrainRecipe:
 
     @property
     def script_ready(self) -> bool:
-        """Vero quando il generatore sa davvero produrre lo script."""
+        """True when the generator can really produce the script."""
         if self.toolchain == "ms-swift":
             return bool(self.swift_model_type and self.swift_template)
         if self.toolchain == "llama-factory":
             return bool(self.llamafactory_template)
         if self.toolchain == "paddleformers":
             return bool(self.paddleformers_config.get("full") or self.paddleformers_config.get("lora"))
+        if self.toolchain == "paddlex":
+            return bool(self.flags.get("paddlex_config"))
         return False
 
     @property
     def merge_supported(self) -> bool:
-        """LoRA si può unire a un checkpoint pieno con un comando ufficiale?"""
+        """Can the LoRA be merged into a full checkpoint with an official command?"""
         return self.toolchain in {"ms-swift", "llama-factory", "paddleformers"}
 
     def defaults_for(self, train_type: str) -> dict[str, Any]:
-        """Iperparametri ufficiali per il tipo di training scelto."""
+        """Official hyperparameters for the chosen training type."""
         merged = dict(self.defaults)
         merged.update(self.type_defaults.get(train_type, {}))
         return merged
@@ -131,8 +135,8 @@ class TrainRecipe:
 
 
 # ---------------------------------------------------------------------------
-# Specifiche per adapter. Ogni valore viene da una doc vendor elencata in
-# `official_doc`; le note dicono cosa il vendor NON pubblica.
+# Specifications per adapter. Every value comes from a vendor doc listed in `official_doc`; the
+# notes say what the vendor does NOT publish.
 # ---------------------------------------------------------------------------
 def _build() -> dict[str, TrainRecipe]:
     """Assemble the training registry from the model specs.
@@ -152,7 +156,7 @@ def _build() -> dict[str, TrainRecipe]:
         if spec is None:
             continue
         adapter = get_adapter(adapter_id)
-        # Un modello senza pesi (chiuso) non ha ricetta di training.
+        # A model without weights (closed) has no training recipe.
         train_types = tuple(cap.get("training_types") or ())
         toolchain = str(spec.get("toolchain") or "none")
         if not train_types:
@@ -182,8 +186,31 @@ def _build() -> dict[str, TrainRecipe]:
             architecture=dict(spec["architecture"]) if spec.get("architecture") else None,
             official_notes=tuple(spec.get("official_notes") or ()),
             verified_on=str(spec.get("verified_on") or ""),
+            gold_eval=dict(spec["gold_eval"]) if spec.get("gold_eval") else None,
         )
+    recipes[detector.DETECTOR_ID] = _detector_recipe()
     return recipes
+
+
+def _detector_recipe() -> TrainRecipe:
+    """PP-DocLayoutV3: a detector, not an OCR adapter, so its recipe is not in the loop."""
+    spec = detector.TRAIN
+    return TrainRecipe(
+        adapter_id=detector.DETECTOR_ID,
+        display_name=detector.DISPLAY_NAME,
+        hf_repo="",
+        toolchain=spec["toolchain"],
+        train_types=tuple(spec["train_types"]),
+        data_view=spec["data_view"],
+        families=tuple(spec["families"]),
+        official_doc=spec["official_doc"],
+        maturity=spec["maturity"],
+        note=spec["note"],
+        defaults=dict(spec["defaults"]),
+        flags=dict(spec["flags"]),
+        environment=dict(spec["environment"]),
+        official_notes=tuple(spec["official_notes"]),
+    )
 
 
 TRAIN_RECIPES: dict[str, TrainRecipe] = _build()
@@ -191,6 +218,20 @@ TRAIN_RECIPES: dict[str, TrainRecipe] = _build()
 
 def get_recipe(adapter_id: str) -> TrainRecipe | None:
     return TRAIN_RECIPES.get(adapter_id)
+
+
+# Runs started before the base model was recorded, for the recipes whose default has
+# changed since: their LoRA belongs to the old base, not to today's default.
+_UNRECORDED_BASE = {"paddleocr-vl": "PaddlePaddle/PaddleOCR-VL-1.6"}
+
+
+def run_base_model(cfg: dict, recipe: TrainRecipe | None) -> str:
+    """The base model a past run was trained on, from its saved config."""
+    return str(
+        cfg.get("model_path") or cfg.get("model")
+        or _UNRECORDED_BASE.get(getattr(recipe, "adapter_id", ""))
+        or getattr(recipe, "hf_repo", "") or ""
+    )
 
 
 def list_recipes() -> list[dict]:

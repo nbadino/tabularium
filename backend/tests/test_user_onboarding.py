@@ -1,7 +1,6 @@
-"""Onboarding utenti: invito via link, password forzata al primo accesso, profilo.
+"""User onboarding: invitation by link, password forced on first access, profile.
 
-Come `test_auth.py`, questi test attivano l'auth a runtime e ripartono da un DB
-pulito.
+Like `test_auth.py`, these tests activate auth at runtime and start from a clean DB.
 """
 from __future__ import annotations
 
@@ -63,7 +62,7 @@ def test_admin_invite_creates_account_and_link():
         assert body["must_change_password"] is True
         assert body["invite_url"] and "/invito?token=" in body["invite_url"]
 
-        # Senza password e senza `invite` esplicito: stesso esito (invito).
+        # Without a password and without an explicit `invite`: same outcome (invitation).
         r2 = client.post("/api/users", json={"username": "other", "role": "viewer"})
         assert r2.status_code == 201
         assert r2.json()["invite_url"]
@@ -84,13 +83,13 @@ def test_invite_status_and_accept_sets_password():
         assert status.json()["valid"] is True
         assert status.json()["username"] == "newbie"
 
-        # Accettazione: imposta la password e lascia la sessione attiva.
+        # Acceptance: sets the password and leaves the session active.
         r = public.post("/api/auth/invite/accept", json={"token": token, "password": "scelta-da-me-1"})
         assert r.status_code == 200, r.text
         assert r.json()["must_change_password"] is False
         assert public.get("/api/auth/me").status_code == 200
 
-    # Il token è a uso singolo.
+    # The token is single use.
     with _client() as again:
         assert again.get(f"/api/auth/invite/{token}").json()["valid"] is False
 
@@ -121,9 +120,9 @@ def test_must_change_password_gates_api_until_changed():
     with _client() as client:
         login = _login(client, "temp")
         assert login.json()["must_change_password"] is True
-        # Le API non auth sono bloccate finché si cambia la password.
+        # The non-auth APIs are blocked until the password is changed.
         assert client.get("/api/projects").status_code == 403
-        # Il cambio invece passa e sblocca.
+        # The change, instead, passes and unblocks.
         r = client.post(
             "/api/auth/change-password",
             json={"current_password": PASSWORD, "new_password": "password-nuova-1"},

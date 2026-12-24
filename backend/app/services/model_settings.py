@@ -65,16 +65,15 @@ _MLX_LIMITS = {
     "max_kv_size": (512, 131072),
     "vision_cache_size": (0, 1024),
 }
-# Guard anti-loop del percorso MLX: validi solo per gli adapter che li
-# dichiarano (`local_mlx_repetition_penalty`), perché nascono da una ricetta la
-# cui difesa n-gram `mlx-vlm` non fornisce. Applicati solo al serving locale
-# Apple Silicon (v. `inference._sampling_for`).
+# Anti-loop guard of the MLX path: valid only for the adapters that declare it
+# (`local_mlx_repetition_penalty`), because it comes from a recipe whose n-gram defence
+# `mlx-vlm` does not provide. Applied only to local Apple Silicon serving (see
+# `inference._sampling_for`).
 _MLX_REPEAT_FLOAT_LIMITS = {"repetition_penalty": (0.5, 2.0)}
 _MLX_REPEAT_INT_LIMITS = {
     "repetition_context_size": (1, 2048),
-    # Finestra della presence penalty: mlx-vlm la applica su 20 token di
-    # default, troppo pochi per una riga di registro. Stesso gate della
-    # repetition penalty (v. `local_mlx_repetition_penalty`).
+    # Window of the presence penalty: mlx-vlm applies it over 20 tokens by default, too few for
+    # a register row. Same gate as the repetition penalty (see `local_mlx_repetition_penalty`).
     "presence_context_size": (1, 2048),
 }
 def _settings_spec(adapter_id: str) -> SettingsSpec:
@@ -219,9 +218,8 @@ def get_settings(adapter_id: str) -> dict[str, Any]:
     return {
         "adapter_id": adapter_id,
         "display_name": adapter.capabilities.display_name,
-        # Varianti MLX selezionabili per la UI (es. quantizzazione): l'etichetta
-        # è stabile e tradotta lato frontend, il repo è la stringa che il server
-        # passa a mlx-vlm.
+        # MLX variants the UI can offer (e.g. quantisation): the label is stable and translated
+        # on the frontend, the repo is the string the server passes to mlx-vlm.
         "mlx_repo_choices": [
             {"variant": variant, "repo": repo}
             for variant, repo in getattr(adapter.capabilities, "local_mlx_repo_choices", ())
@@ -253,7 +251,7 @@ def get_settings(adapter_id: str) -> dict[str, Any]:
 
 def _validated_section(section: str, values: Any, adapter_id: str | None = None) -> dict[str, Any]:
     if not isinstance(values, dict):
-        raise HTTPException(status_code=422, detail=f"'{section}' deve essere un oggetto")
+        raise HTTPException(status_code=422, detail=f"'{section}' must be an object")
     if section == "workflow":
         raise HTTPException(status_code=422, detail="workflow deve essere validato per il modello selezionato")
     limits: dict[str, tuple[float, float]]
@@ -266,7 +264,7 @@ def _validated_section(section: str, values: Any, adapter_id: str | None = None)
     elif section == "mlx":
         limits = _MLX_LIMITS
     else:
-        raise HTTPException(status_code=422, detail=f"sezione '{section}' non riconosciuta")
+        raise HTTPException(status_code=422, detail=f"section '{section}' not recognised")
 
     mlx_enums = {"kv_quant_scheme": {"uniform", "turboquant"}, "log_level": {"DEBUG", "INFO", "WARNING", "ERROR", "CRITICAL"}}
     serving_enums = _SERVING_ENUMS if section == "serving" else {}
@@ -284,7 +282,7 @@ def _validated_section(section: str, values: Any, adapter_id: str | None = None)
                 continue
             lo, hi = limits[key]
             if isinstance(value, bool) or not isinstance(value, (int, float)) or not lo <= value <= hi:
-                raise HTTPException(status_code=422, detail=f"serving.{key} deve essere tra {lo:g} e {hi:g}")
+                raise HTTPException(status_code=422, detail=f"serving.{key} must be between {lo:g} and {hi:g}")
             result[key] = float(value) if key == "gpu_memory_utilization" else int(value)
         return result
     if section == "mlx":
@@ -292,8 +290,8 @@ def _validated_section(section: str, values: Any, adapter_id: str | None = None)
         repo_choices = (
             {repo for _label, repo in capabilities.local_mlx_repo_choices} if capabilities else set()
         )
-        # I campi del guard anti-loop esistono solo per gli adapter che lo
-        # dichiarano: su un modello senza guard sono un parametro sconosciuto.
+        # The anti-loop guard's fields exist only for the adapters that declare it: on a model
+        # without a guard they are an unknown parameter.
         guard = bool(capabilities) and getattr(capabilities, "local_mlx_repetition_penalty", None) is not None
         repeat_float = _MLX_REPEAT_FLOAT_LIMITS if guard else {}
         repeat_int = _MLX_REPEAT_INT_LIMITS if guard else {}
@@ -311,29 +309,29 @@ def _validated_section(section: str, values: Any, adapter_id: str | None = None)
                 continue
             if key in mlx_enums:
                 if value not in mlx_enums[key]:
-                    raise HTTPException(status_code=422, detail=f"mlx.{key} non valido")
+                    raise HTTPException(status_code=422, detail=f"invalid mlx.{key}")
                 result[key] = value
                 continue
             if key in repeat_float or key in repeat_int:
                 lo, hi = (repeat_float | repeat_int)[key]
                 if isinstance(value, bool) or not isinstance(value, (int, float)) or not lo <= value <= hi:
-                    raise HTTPException(status_code=422, detail=f"mlx.{key} deve essere tra {lo:g} e {hi:g}")
+                    raise HTTPException(status_code=422, detail=f"mlx.{key} must be between {lo:g} and {hi:g}")
                 result[key] = float(value) if key in repeat_float else int(value)
                 continue
             lo, hi = limits[key]
             if isinstance(value, bool) or not isinstance(value, (int, float)) or not lo <= value <= hi:
-                raise HTTPException(status_code=422, detail=f"mlx.{key} deve essere tra {lo:g} e {hi:g}")
+                raise HTTPException(status_code=422, detail=f"mlx.{key} must be between {lo:g} and {hi:g}")
             result[key] = float(value) if key == "kv_bits" else int(value)
         return result
     if set(values) - set(limits):
-        raise HTTPException(status_code=422, detail=f"parametro {section} non riconosciuto")
+        raise HTTPException(status_code=422, detail=f"{section} parameter not recognised")
     result: dict[str, Any] = {}
     for key, value in values.items():
         if value is None:
             continue
         lo, hi = limits[key]
         if isinstance(value, bool) or not isinstance(value, (int, float)) or not lo <= value <= hi:
-            raise HTTPException(status_code=422, detail=f"{section}.{key} deve essere tra {lo:g} e {hi:g}")
+            raise HTTPException(status_code=422, detail=f"{section}.{key} must be between {lo:g} and {hi:g}")
         result[key] = float(value) if key in {
             "gpu_memory_utilization", "temperature", "top_p", "repetition_penalty",
             "presence_penalty", "frequency_penalty",
@@ -350,34 +348,44 @@ def _validated_workflow_field(field: "WorkflowField", value: Any) -> Any:
     kind = field.kind
     if kind == "bool":
         if not isinstance(value, bool):
-            raise _workflow_error(field.key, "deve essere booleano")
+            raise _workflow_error(field.key, "must be a boolean")
         return value
     if kind in {"int", "float"}:
         if isinstance(value, bool) or not isinstance(value, (int, float)):
-            raise _workflow_error(field.key, "deve essere un numero")
+            raise _workflow_error(field.key, "must be a number")
         if kind == "int" and int(value) != value:
-            raise _workflow_error(field.key, "deve essere un intero")
+            raise _workflow_error(field.key, "must be an integer")
         low, high = field.minimum, field.maximum
-        noun = "un intero" if kind == "int" else "un numero"
+        noun = "an integer" if kind == "int" else "a number"
         if (low is not None and value < low) or (high is not None and value > high):
             raise _workflow_error(
                 field.key,
-                f"deve essere {noun} tra {low:g} e {high:g}" if low is not None and high is not None
-                else f"deve essere {noun} nei limiti dichiarati",
+                f"must be {noun} between {low:g} and {high:g}" if low is not None and high is not None
+                else f"must be {noun} within the declared limits",
             )
         return float(value) if kind == "float" else int(value)
     if kind == "enum":
         if not isinstance(value, str) or value not in field.values:
-            raise _workflow_error(field.key, f"deve essere uno tra {', '.join(field.values)}")
+            raise _workflow_error(field.key, f"must be one of {', '.join(field.values)}")
         return value
     if kind == "version":
         if not isinstance(value, str) or not (value == "latest" or re.fullmatch(r"\d{4}-\d{2}-\d{2}", value)):
-            raise _workflow_error(field.key, "deve essere 'latest' o una data YYYY-MM-DD")
+            raise _workflow_error(field.key, "must be 'latest' or a YYYY-MM-DD date")
         return value
     if kind == "str":
         if not isinstance(value, str) or (field.max_len is not None and len(value) > field.max_len):
-            limit = field.max_len if field.max_len is not None else "illimitato"
-            raise _workflow_error(field.key, f"deve essere testo fino a {limit} caratteri")
+            limit = field.max_len if field.max_len is not None else "unlimited"
+            raise _workflow_error(field.key, f"must be text of at most {limit} characters")
+        return value.strip()
+    if kind == "layout_model":
+        from . import trainer
+
+        if not isinstance(value, str):
+            raise _workflow_error(field.key, "must be 'official' or a layout training run")
+        try:
+            trainer.layout_model_dir(value)
+        except ValueError as exc:
+            raise _workflow_error(field.key, str(exc)) from exc
         return value.strip()
     if kind == "str_list":
         if (
@@ -386,7 +394,7 @@ def _validated_workflow_field(field: "WorkflowField", value: Any) -> Any:
             or any(not isinstance(item, str) or item not in field.values for item in value)
             or len(set(value)) != len(value)
         ):
-            raise _workflow_error(field.key, "deve contenere codici ammessi, senza duplicati")
+            raise _workflow_error(field.key, "must contain allowed codes, without duplicates")
         return list(value)
     if kind == "int_pair":
         if (
@@ -399,21 +407,21 @@ def _validated_workflow_field(field: "WorkflowField", value: Any) -> Any:
                 for item in value
             )
         ):
-            raise _workflow_error(field.key, "deve contenere due interi nei limiti dichiarati")
+            raise _workflow_error(field.key, "must contain two integers within the declared limits")
         return list(value)
     if kind == "crop_box":
         if not isinstance(value, dict) or set(value) != {"top", "bottom", "left", "right"}:
-            raise _workflow_error(field.key, "deve contenere top, bottom, left e right")
+            raise _workflow_error(field.key, "must contain top, bottom, left and right")
         normalized: dict[str, float] = {}
         for edge in ("top", "bottom", "left", "right"):
             raw = value.get(edge)
             if isinstance(raw, bool) or not isinstance(raw, (int, float)) or not 0 <= raw < 1:
-                raise _workflow_error(field.key, f".{edge} deve essere tra 0 e 1")
+                raise _workflow_error(field.key, f".{edge} must be between 0 and 1")
             normalized[edge] = float(raw)
         if normalized["top"] + normalized["bottom"] >= 1 or normalized["left"] + normalized["right"] >= 1:
-            raise _workflow_error(field.key, "lascia un'area vuota")
+            raise _workflow_error(field.key, "leaves an empty area")
         return normalized
-    raise HTTPException(status_code=500, detail=f"kind di workflow non gestito: {kind}")
+    raise HTTPException(status_code=500, detail=f"unhandled workflow kind: {kind}")
 
 
 def _validate_workflow(adapter_id: str, values: dict[str, Any], spec: "SettingsSpec") -> dict[str, Any]:
@@ -423,7 +431,7 @@ def _validate_workflow(adapter_id: str, values: dict[str, Any], spec: "SettingsS
     if unknown:
         raise HTTPException(
             status_code=422,
-            detail=f"parametro workflow non riconosciuto per {adapter_id}: {', '.join(sorted(unknown))}",
+            detail=f"workflow parameter not recognised for {adapter_id}: {', '.join(sorted(unknown))}",
         )
     result: dict[str, Any] = {}
     for key, raw in values.items():
@@ -446,7 +454,7 @@ def _validate_workflow(adapter_id: str, values: dict[str, Any], spec: "SettingsS
             if effective.get(target) not in expected:
                 raise HTTPException(
                     status_code=422,
-                    detail=f"workflow.{field.key} richiede workflow.{target} in {', '.join(expected)}",
+                    detail=f"workflow.{field.key} requires workflow.{target} in {', '.join(expected)}",
                 )
     return result
 
@@ -460,7 +468,7 @@ def save_settings(adapter_id: str, payload: Any, actor: dict | None = None) -> d
     if unsupported_sections:
         raise HTTPException(
             status_code=422,
-            detail=f"sezioni non disponibili per {adapter_id}: {', '.join(sorted(unsupported_sections))}",
+            detail=f"sections not available for {adapter_id}: {', '.join(sorted(unsupported_sections))}",
         )
     overrides: dict[str, Any] = {}
     for section, values in payload.items():
@@ -497,14 +505,14 @@ def save_settings(adapter_id: str, payload: Any, actor: dict | None = None) -> d
             if unsupported:
                 raise HTTPException(
                     status_code=422,
-                    detail=f"generation non supportato dal workflow ufficiale {adapter_id}: {', '.join(sorted(unsupported))}",
+                    detail=f"generation not supported by the official {adapter_id} workflow: {', '.join(sorted(unsupported))}",
                 )
         if section == "image":
             image = overrides[section]
             if spec.image_cap is not None and (image.get("max_pixels") or 0) > spec.image_cap:
                 raise HTTPException(
                     status_code=422,
-                    detail=f"image.max_pixels supera il limite ufficiale ({spec.image_cap})",
+                    detail=f"image.max_pixels exceeds the official limit ({spec.image_cap})",
                 )
             if (
                 image.get("min_pixels") is not None
@@ -541,12 +549,12 @@ def save_settings(adapter_id: str, payload: Any, actor: dict | None = None) -> d
     serving = overrides.get("serving", {})
     effective_context = serving.get("max_model_len") or model_context
     if effective_context > model_context:
-        raise HTTPException(status_code=422, detail=f"max_model_len supera il contesto del modello ({model_context})")
+        raise HTTPException(status_code=422, detail=f"max_model_len exceeds the model's context ({model_context})")
     # `max_num_batched_tokens` is the prefill budget of the whole scheduler, not the
     # maximum length of one sequence: official recipes (GLM-OCR) may set it above
     # `max_model_len`, so the two values are validated separately.
     if overrides.get("generation", {}).get("max_tokens", 0) > max(1, effective_context - 2048):
-        raise HTTPException(status_code=422, detail=f"generation.max_tokens deve lasciare spazio per l'immagine nel contesto ({effective_context})")
+        raise HTTPException(status_code=422, detail=f"generation.max_tokens must leave room for the image in the context ({effective_context})")
     overrides = {section: values for section, values in overrides.items() if values}
     key = _KEY_PREFIX + adapter_id
     if overrides:

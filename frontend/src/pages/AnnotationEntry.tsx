@@ -1,9 +1,10 @@
-/** La scelta della vista segue il permesso del progetto, anche entrando da un URL diretto. */
+/** The choice of view follows the project's permission, even when entering from a direct URL. */
 import { lazy, Suspense, useEffect, useState } from 'react'
 import { Link, useSearchParams } from 'react-router'
 import { apiGet } from '../lib/api'
 import type { Project } from '../lib/types'
 import { pickActive } from '../app/activeProject'
+import { writeLastPage } from '../app/lastPage'
 import { projectAccess } from '../app/projectAccess'
 import { useAuth } from '../app/auth'
 import { ErrorNotice, Loading } from '../app/ui'
@@ -29,6 +30,13 @@ export default function AnnotationEntry() {
     }).catch((e) => { if (alive) setError(e) })
     return () => { alive = false }
   }, [requested, requestKey])
+  // Editor and reader both keep the open page in the URL: the home goes back to it.
+  const openProject = state?.key === requestKey ? state.project?.id : undefined
+  const openPage = Number(params.get('page')) || null
+  const userId = auth.user?.id
+  useEffect(() => {
+    if (openProject && openPage) writeLastPage(userId, { projectId: openProject, pageId: openPage })
+  }, [openProject, openPage, userId])
   if (error) return <div className="p-3"><ErrorNotice error={error} /></div>
   if (!state || state.key !== requestKey) return <div className="p-3"><Loading label={t('team.loadingAccess')} /></div>
   const access = state.project ? projectAccess(state.project, auth) : null

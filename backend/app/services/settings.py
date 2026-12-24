@@ -1,9 +1,8 @@
-"""Impostazioni dell'istanza (self-hosted).
+"""Settings of the instance (self-hosted).
 
-Salvate come JSON nella tabella `meta` (chiave `app_settings`), con default
-derivati dall'ambiente al primo avvio. L'admin le cambia dalla pagina
-Impostazioni; la UI usa `GET /api/settings` (pubblico per il gating) e
-`PUT /api/settings` (solo admin).
+Saved as JSON in the `meta` table (key `app_settings`), with defaults derived from the
+environment on the first start. The admin changes them from the Settings page; the UI uses `GET
+/api/settings` (public, for the gating) and `PUT /api/settings` (admin only).
 """
 from __future__ import annotations
 
@@ -17,7 +16,7 @@ from . import vault
 _SETTINGS_KEY = "app_settings"
 _DOMAIN = re.compile(r"^[a-z0-9]([a-z0-9.-]*[a-z0-9])?$")
 
-# Default derivati dall'ambiente: l'istanza nasce coerente con le env var.
+# Defaults derived from the environment: the instance is born consistent with the env vars.
 def _defaults() -> dict:
     return {
         "instance_name": config.APP_NAME,
@@ -35,7 +34,7 @@ def _defaults() -> dict:
 
 
 def get_app_settings() -> dict:
-    """Impostazioni correnti (default + override persistiti)."""
+    """Current settings (defaults + persisted overrides)."""
     settings = _defaults()
     stored = store.get_or(_SETTINGS_KEY, None)
     if isinstance(stored, dict):
@@ -47,7 +46,7 @@ def get_app_settings() -> dict:
 
 
 def save_app_settings(updates: dict) -> dict:
-    """Applica solo le chiavi note; restituisce lo stato aggiornato."""
+    """Apply only the known keys; return the updated state."""
     settings = get_app_settings()
     known = {
         "instance_name",
@@ -64,7 +63,7 @@ def save_app_settings(updates: dict) -> dict:
         if key in updates:
             settings[key] = updates[key]
     if not (0 < len(str(settings["instance_name"]).strip()) <= 100):
-        raise ValueError("instance_name non valido")
+        raise ValueError("invalid instance_name")
     settings["allow_registration"] = bool(settings["allow_registration"])
     if settings["default_new_user_role"] not in {"editor", "viewer"}:
         settings["default_new_user_role"] = "editor"
@@ -79,9 +78,9 @@ def save_app_settings(updates: dict) -> dict:
 
     issuer = str(settings["oidc_issuer"]).strip().rstrip("/")
     if issuer and not issuer.startswith(("https://", "http://")):
-        raise ValueError("OIDC issuer deve essere un URL https")
+        raise ValueError("the OIDC issuer must be an https URL")
     if issuer.startswith("http://") and "localhost" not in issuer and "127.0.0.1" not in issuer:
-        raise ValueError("OIDC richiede https (http è ammesso solo su localhost)")
+        raise ValueError("OIDC requires https (http is allowed only on localhost)")
     settings["oidc_issuer"] = issuer
     settings["oidc_client_id"] = str(settings["oidc_client_id"]).strip()[:200]
     scopes = " ".join(str(settings["oidc_scopes"]).split())
@@ -99,13 +98,13 @@ def save_app_settings(updates: dict) -> dict:
         if not domain:
             continue
         if not _DOMAIN.match(domain) or "." not in domain:
-            raise ValueError(f"dominio OIDC non valido: {item}")
+            raise ValueError(f"invalid OIDC domain: {item}")
         cleaned.append(domain)
     settings["oidc_allowed_domains"] = sorted(set(cleaned))
 
     settings["oidc_enabled"] = bool(settings["oidc_enabled"])
     if settings["oidc_enabled"] and not (settings["oidc_issuer"] and settings["oidc_client_id"]):
-        raise ValueError("per attivare OIDC servono issuer e client ID")
+        raise ValueError("enabling OIDC requires an issuer and a client ID")
 
     settings["oidc_client_secret_set"] = vault.has("vault:oidc")
     # The derived flag is not stored: it is recomputed from the vault on every read.

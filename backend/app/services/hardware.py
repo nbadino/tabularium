@@ -1,19 +1,17 @@
-"""Cosa può fare questa macchina, in locale.
+"""What this machine can do, locally.
 
-Un solo posto decide quali runtime di serving locale esistono per la macchina
-su cui gira Tabularium. Il resto dell'app — registro modelli, hub, pagina di
-riconoscimento — legge di qui invece di dedurre le capacità dall'OS sparso in
-controlli `platform.system() == ...`.
+A single place decides which local serving runtimes exist for the machine Tabularium runs on.
+The rest of the app — model registry, hub, recognition page — reads from here instead of
+deducing the capabilities from the OS, scattered in `platform.system() == ...` checks.
 
-Perché serve: lo stesso modello del registro non è locale ovunque. vLLM è un
-progetto CUDA-first (su Windows lo si usa via WSL2) e non gira nativamente su
-Apple Silicon; lì il percorso nativo è MLX, che copre le architetture OCR
-pubblicate per Metal ma non tutte. Dire «modello locale» senza dire *dove*
-produce un pulsante che fallisce; dire «solo Linux» nasconde i modelli che su
-un Mac girano benissimo.
+Why it is needed: the same model in the registry is not local everywhere. vLLM is a CUDA-first
+project (on Windows it is used through WSL2) and does not run natively on Apple Silicon; there
+the native path is MLX, which covers the OCR architectures published for Metal but not all of
+them. Saying "local model" without saying *where* produces a button that fails; saying "Linux
+only" hides the models that run very well on a Mac.
 
-I codici restituiti sono stabili e la UI li traduce (§13.11): qui non c'è
-prosa destinata allo schermo, solo fatti verificabili sulla macchina.
+The codes returned are stable and the UI translates them (R11 in AGENTS.md): there is no prose
+meant for the screen here, only facts that can be checked on the machine.
 """
 from __future__ import annotations
 
@@ -24,9 +22,14 @@ from typing import Iterable
 
 RUNTIME_VLLM = "vllm"
 RUNTIME_MLX = "mlx-vlm"
-LOCAL_RUNTIMES = (RUNTIME_VLLM, RUNTIME_MLX)
+# ONNX Runtime (Indra OCR): CPU everywhere it ships wheels, CUDA when there is a GPU.
+RUNTIME_ONNX = "onnxruntime"
+LOCAL_RUNTIMES = (RUNTIME_VLLM, RUNTIME_MLX, RUNTIME_ONNX)
+# The runtimes that need an accelerator: whether a machine has one of them decides
+# between "this machine cannot serve models" and "this model has no local path here".
+ACCELERATOR_RUNTIMES = (RUNTIME_VLLM, RUNTIME_MLX)
 
-# Codici stabili delle cause.
+# Stable codes of the causes.
 REASON_CUDA_REQUIRED = "cuda_required"
 REASON_NO_NVIDIA_GPU = "no_nvidia_gpu"
 REASON_APPLE_SILICON_REQUIRED = "apple_silicon_required"
@@ -34,22 +37,22 @@ REASON_NO_LOCAL_RUNTIME = "no_local_runtime"
 REASON_MODEL_UNSUPPORTED = "model_unsupported_locally"
 REASON_INSUFFICIENT_MEMORY = "insufficient_memory"
 
-# Frazione della memoria che si lascia al sistema, ai pesi caricati e al KV
-# cache: la stima qui sotto è deliberatamente prudente e serve a dire «non ci
-# sta» con sicurezza, non «ci sta» con sicurezza.
+# Fraction of the memory left to the system, to the loaded weights and to the KV cache: the
+# estimate below is deliberately cautious and serves to say "it does not fit" with confidence,
+# not "it fits" with confidence.
 _MEMORY_HEADROOM = 0.6
 
 
 def is_apple_silicon() -> bool:
-    """Vero su macOS con CPU arm64 (M1 e successivi)."""
+    """True on macOS with an arm64 CPU (M1 and later)."""
     return sys.platform == "darwin" and platform.machine() == "arm64"
 
 
 def total_memory_gb() -> float | None:
-    """Memoria fisica della macchina in GB, o None se non deducibile.
+    """The machine's physical memory in GB, or None when it cannot be determined.
 
-    Su Apple Silicon è la memoria *unificata*: la stessa che la GPU vede come
-    VRAM. Non serve `sysctl`: `sysconf` è portabile su macOS e Linux.
+    On Apple Silicon it is the *unified* memory: the same the GPU sees as VRAM. `sysctl` is not
+    needed: `sysconf` is portable across macOS and Linux.
     """
     try:
         pages = os.sysconf("SC_PHYS_PAGES")
@@ -62,10 +65,10 @@ def total_memory_gb() -> float | None:
 
 
 def cuda_devices() -> list[dict]:
-    """GPU NVIDIA visibili, via `nvidia-smi` (lista vuota se assente).
+    """Visible NVIDIA GPUs, through `nvidia-smi` (empty list when absent).
 
-    Riusa la telemetria del training: è la stessa misura, non una seconda
-    verità da tenere allineata.
+    Reuses the training telemetry: it is the same measurement, not a second truth to keep
+    aligned.
     """
     from . import trainer_metrics
 
@@ -73,12 +76,11 @@ def cuda_devices() -> list[dict]:
 
 
 def runtime_support() -> dict[str, dict]:
-    """Quali runtime questa macchina può ospitare, e perché no quando no.
+    """Which runtimes this machine can host, and why not when it cannot.
 
-    «Supportato» non vuol dire «già installato»: i runtime locali sono
-    provisionati da Tabularium al primo avvio (`local_runtime`,
-    `mlx_runtime`), quindi qui si risponde alla domanda che l'utente si pone
-    davvero — *questo* computer può, sì o no.
+    "Supported" does not mean "already installed": local runtimes are provisioned by Tabularium
+    at first start (`local_runtime`, `mlx_runtime`), so this answers the question the user
+    really asks — can *this* computer do it, yes or no.
     """
     system = platform.system()
     devices = cuda_devices()
@@ -90,8 +92,8 @@ def runtime_support() -> dict[str, dict]:
             "reason": None if cuda_ok else REASON_NO_NVIDIA_GPU,
         }
     else:
-        # Windows usa WSL2, macOS non ha CUDA: fuori da Linux il percorso vLLM
-        # non è quello nativo.
+        # Windows uses WSL2, macOS has no CUDA: outside Linux the vLLM path is not the native
+        # one.
         vllm = {
             "supported": False,
             "reason": REASON_CUDA_REQUIRED,
@@ -102,11 +104,15 @@ def runtime_support() -> dict[str, dict]:
         "supported": is_apple_silicon(),
         "reason": None if is_apple_silicon() else REASON_APPLE_SILICON_REQUIRED,
     }
-    return {RUNTIME_VLLM: vllm, RUNTIME_MLX: mlx}
+    # Indra OCR's ONNX Runtime path: wheels for Linux (x86_64, aarch64) and macOS on
+    # Apple silicon, the platforms the vendor tests; Windows is not documented.
+    onnx_ok = system in ("Linux", "Darwin")
+    onnx = {"supported": onnx_ok, "reason": None if onnx_ok else REASON_MODEL_UNSUPPORTED}
+    return {RUNTIME_VLLM: vllm, RUNTIME_MLX: mlx, RUNTIME_ONNX: onnx}
 
 
 def summary() -> dict:
-    """Fotografia della macchina, senza decisioni sui modelli."""
+    """Snapshot of the machine, with no decisions about the models."""
     support = runtime_support()
     return {
         "platform": platform.system(),
@@ -130,20 +136,17 @@ def fits_in_memory(
     runtime: str | None = None,
     mlx_weight_factor: float | None = None,
 ) -> bool:
-    """Stima prudente: i pesi devono starci con margine.
+    """Cautious estimate: the weights must fit with a margin.
 
-    `approx_size_gb` è la dimensione dei pesi sorgente dichiarata dall'adapter.
-    I checkpoint MLX pubblicati quantizzati occupano una frazione; un backend
-    MLX nativo che carica i pesi sorgente può sovrascrivere quel fattore per
-    evitare che la stima lo dia per più piccolo del vero. Confrontare
-    sempre il valore pieno contro la memoria della macchina produrrebbe un
-    falso «non ci sta» proprio sui modelli che su un Mac girano meglio — e
-    l'utente ha chiesto di sapere cosa è possibile, non una risposta
-    prudente ma sbagliata.
+    `approx_size_gb` is the size of the source weights the adapter declares. MLX checkpoints
+    published quantised take a fraction of it; a native MLX backend that loads the source
+    weights can override that factor so the estimate does not give it as smaller than it is.
+    Always comparing the full value with the machine's memory would produce a false "it does not
+    fit" on the very models that run best on a Mac — and the user asked what is possible, not
+    for a cautious but wrong answer.
 
-    Resta una stima, non una misura: il KV cache e il picco di prefill
-    dipendono dall'immagine. Serve a dire «non ci sta» con sicurezza, non
-    «ci sta» con sicurezza.
+    It remains an estimate, not a measurement: the KV cache and the prefill peak depend on the
+    image. It serves to say "it does not fit" with confidence, not "it fits" with confidence.
     """
     if not approx_size_gb:
         return True
@@ -162,10 +165,10 @@ def fits_in_memory(
 
 
 def weight_factor(runtime: str | None, mlx_weight_factor: float | None = None) -> float:
-    """Quanto occupano i pesi serviti rispetto ai pesi pieni del repo.
+    """How much the served weights take compared with the repo's full weights.
 
-    `mlx-vlm` serve i checkpoint `mlx-community` quantizzati a 4 bit
-    (≈0,3× il bf16); vLLM serve i pesi pieni, con un margine per i buffer.
+    `mlx-vlm` serves the `mlx-community` checkpoints quantised to 4 bits (≈0.3× the bf16); vLLM
+    serves the full weights, with a margin for the buffers.
     """
     if runtime == RUNTIME_MLX:
         return mlx_weight_factor if mlx_weight_factor is not None else 0.35
@@ -173,7 +176,7 @@ def weight_factor(runtime: str | None, mlx_weight_factor: float | None = None) -
 
 
 def mlx_variant_factor(capabilities, repo: str | None) -> float | None:
-    """Fattore dei pesi della variante MLX `repo` (v. `local_mlx_variant_weight_factors`)."""
+    """Weight factor of the MLX variant `repo` (see `local_mlx_variant_weight_factors`)."""
     factors = dict(getattr(capabilities, "local_mlx_variant_weight_factors", ()) or ())
     return factors.get(repo, getattr(capabilities, "local_mlx_weight_factor", None))
 
@@ -186,12 +189,12 @@ def mlx_variant_fits(capabilities, repo: str | None, machine: dict) -> bool:
 
 
 def pick_mlx_repo(capabilities, machine: dict | None = None, saved: str | None = None) -> str | None:
-    """La variante MLX da servire su questa macchina.
+    """The MLX variant to serve on this machine.
 
-    Vince quella salvata in Impostazioni. Altrimenti la prima delle varianti
-    dichiarate che ci sta — sono elencate dalla più fedele alla più leggera —
-    così un Mac grande resta sul bf16 e uno da 8 GB passa da solo all'8-bit.
-    Se non ne entra nessuna resta il default, e il verdetto dirà perché.
+    The one saved in Settings wins. Otherwise the first of the declared variants that fits —
+    they are listed from the most faithful to the lightest — so a large Mac stays on bf16 and an
+    8 GB one moves to 8-bit by itself. If none fits the default stays, and the verdict will say
+    why.
     """
     default = getattr(capabilities, "local_mlx_repo", "") or None
     if saved:
@@ -204,19 +207,22 @@ def pick_mlx_repo(capabilities, machine: dict | None = None, saved: str | None =
 
 
 def pick_serve_runtime(capabilities, machine: dict | None = None) -> str:
-    """Il runtime locale da usare per servire questo modello su questa macchina.
+    """The local runtime to use to serve this model on this machine.
 
-    Non è un verdetto — quello è `plan_local`, che può dire «qui non gira» — è
-    la scelta operativa di chi avvia il server. Su Apple Silicon, dove vLLM non
-    gira, si usa MLX se il modello ha un checkpoint MLX; altrove resta il
-    percorso vLLM, storico e verificato. Così l'aggiunta del percorso Apple non
-    tocca Linux e Windows, dove il comportamento resta quello di prima.
+    It is not a verdict — that is `plan_local`, which can say "it does not run here" — it is the
+    operational choice of whoever starts the server. On Apple Silicon, where vLLM does not run,
+    MLX is used when the model has an MLX checkpoint; elsewhere the vLLM path stays, historical
+    and verified. So adding the Apple path does not touch Linux and Windows, where the behaviour
+    stays as before.
     """
     machine = machine or summary()
     mlx_repo = getattr(capabilities, "local_mlx_repo", "") or ""
     declares = tuple(getattr(capabilities, "local_runtimes", ()) or ())
     if machine["apple_silicon"] and RUNTIME_MLX in declares and mlx_repo:
         return RUNTIME_MLX
+    if declares == (RUNTIME_ONNX,):
+        # A model whose only local path is ONNX Runtime (Indra OCR): CPU or CUDA.
+        return RUNTIME_ONNX
     return RUNTIME_VLLM
 
 
@@ -227,13 +233,12 @@ def plan_local(
     approx_size_gb: float | None = None,
     mlx_weight_factor: float | None = None,
 ) -> dict:
-    """Il verdetto locale per un modello su questa macchina.
+    """The local verdict for a model on this machine.
 
-    `runnable` dice se il modello può girare qui. `runtime` è quello che si
-    userà. `reason` è il codice stabile del perché no: un modello può essere
-    non eseguibile perché *questa macchina* non ha il runtime (CUDA assente,
-    niente Apple Silicon), perché il modello non ha un percorso locale per
-    alcun runtime che la macchina abbia, o perché i pesi non ci stanno.
+    `runnable` says whether the model can run here. `runtime` is the one that will be used.
+    `reason` is the stable code of why not: a model may be impossible to run because *this
+    machine* lacks the runtime (no CUDA, no Apple Silicon), because the model has no local path
+    for any runtime the machine has, or because the weights do not fit.
     """
     machine = machine or summary()
     wanted = tuple(local_runtimes)
@@ -241,10 +246,11 @@ def plan_local(
         return {"runnable": False, "runtime": None, "reason": REASON_MODEL_UNSUPPORTED}
     usable = [name for name in wanted if machine["runtimes"].get(name, {}).get("supported")]
     if not usable:
-        # Nessun runtime del modello è ospitabile qui: se la macchina non ne
-        # supporta nemmeno uno il problema è la macchina, altrimenti è il
-        # modello a non avere un percorso locale su questa piattaforma.
-        if not machine["usable_runtimes"]:
+        # None of the model's runtimes can be hosted here: if the machine does not support a
+        # single one the problem is the machine, otherwise it is the model that has no local
+        # path on this platform.
+        accelerators = [name for name in machine["usable_runtimes"] if name in ACCELERATOR_RUNTIMES]
+        if not accelerators:
             return {"runnable": False, "runtime": None, "reason": REASON_NO_LOCAL_RUNTIME}
         return {"runnable": False, "runtime": None, "reason": REASON_MODEL_UNSUPPORTED}
     runtime = usable[0]

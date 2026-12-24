@@ -53,7 +53,7 @@ vi.mock('../lib/api', () => ({
 let finishedTraining = false
 
 vi.mock('../app/pipeline', () => ({
-  usePipelineState: () => ({ workflow: { approved_pages: 1 }, training: finishedTraining ? { run: { state: 'finished' } } : null, dataset: finishedTraining ? { report: { pages: { val: 0 } } } : null }),
+  usePipelineState: () => ({ workflow: { approved_pages: 1, has_finished_training: finishedTraining }, training: { run: { state: 'stopped' } }, dataset: finishedTraining ? { report: { pages: { val: 0 } } } : null }),
   buildPipeline: () => [],
 }))
 vi.mock('../app/PipelineView', () => ({ PipelineStrip: () => null }))
@@ -75,7 +75,7 @@ describe('EvaluationPage', () => {
 
   afterEach(() => { cleanup(); finishedTraining = false; job = [] })
 
-  it('mostra F1 a IoU 0,75 e il dettaglio per label', async () => {
+  it('shows F1 at IoU 0.75 and the detail per label', async () => {
     render(<MemoryRouter><EvaluationPage /></MemoryRouter>)
     const run = await screen.findByRole('button', { name: 'Esegui valutazione' })
     await vi.waitFor(() => expect(run).toBeEnabled())
@@ -89,5 +89,11 @@ describe('EvaluationPage', () => {
     const tableRow = within(table).getByText('Table').closest('tr')!
     expect(within(tableRow).getByText('0/1')).toBeInTheDocument()
     expect(within(tableRow).getByText('2')).toBeInTheDocument()
+  })
+
+  it('shows a link to Compare models in the header', async () => {
+    render(<MemoryRouter><EvaluationPage /></MemoryRouter>)
+    const compare = await screen.findByRole('link', { name: 'Confronta modelli' })
+    expect(compare).toHaveAttribute('href', '/progetti/1/fine-tuning/confronta')
   })
 })

@@ -10,11 +10,15 @@ import { setLocale } from '../i18n'
 // Lloyd's: the active model is off; Gemini 4 Argon and OCRia-1 are saved with their
 // own keys. The page opened on «Local OCR» and did not offer them.
 const posted: { path: string; body: unknown }[] = []
+let mockProjects = [{ id: 4, name: 'Lloyds', access: { role: 'owner', source: 'local', can_edit: true, can_manage: true } }]
 const withKeys = [
   { id: 1, name: 'Gemini 4 Argon', model_adapter_id: 'gemini-argon', served_model_name: 'gemini-4-argon', key_required: true, has_key: true },
   { id: 3, name: 'OCRia-1 (LlamaIndex)', model_adapter_id: 'llamaindex-ocria-1', served_model_name: 'ocria-1', key_required: true, has_key: true },
 ]
 let savedModels = withKeys
+let mockPages: Array<Record<string, unknown>> = [
+  { id: 376, rel_path: 'LDI_1920_Apr1_Page_003.tif', status: 'todo', drafts: 0 },
+]
 vi.mock('../lib/api', () => ({
   ApiError: class ApiError extends Error { status = 0 },
   apiGet: vi.fn(async (path: string) => {
@@ -22,7 +26,7 @@ vi.mock('../lib/api', () => ({
       return { items: savedModels }
     }
     if (path === '/system/prefill-engines') return { recommended: 'ocr', ocr: { available: true }, model: { available: false } }
-    if (path === '/projects/4/pages') return { items: [{ id: 376, rel_path: 'LDI_1920_Apr1_Page_003.tif', status: 'todo', drafts: 0 }] }
+    if (path === '/projects/4/pages') return { items: mockPages }
     if (path.startsWith('/recognition-runs')) return { items: [] }
     if (path.endsWith('/consensus-runs')) return { items: [] }
     return { items: [] }
@@ -38,7 +42,7 @@ vi.mock('../app/activeProject', () => ({
   writeActiveProject: () => {},
   useProjects: (onPick: (pid: number) => void) => {
     useEffect(() => { onPick(4) }, []) // eslint-disable-line react-hooks/exhaustive-deps
-    return [{ id: 4, name: 'Lloyds' }]
+    return mockProjects
   },
 }))
 vi.mock('../app/inference', () => ({
@@ -51,7 +55,12 @@ vi.mock('../app/collections', () => ({
   matchesCollection: () => true,
   useCollections: () => ({ overview: null, refresh: async () => {} }),
 }))
-vi.mock('../app/models/names', () => ({ useModelNames: () => () => null, runTitle: () => '' }))
+vi.mock('../app/models/names', () => ({
+  useModelNames: () => () => null,
+  runTitle: () => '',
+  // Only Unlimited-OCR 2 reads whole documents in this catalog.
+  useReadsDocuments: () => (id: string | null | undefined) => id === 'unlimited-ocr-2',
+}))
 
 import RecognizePage from './RecognizePage'
 
@@ -91,4 +100,103 @@ describe('RecognizePage engines', () => {
       savedModels = withKeys
     }
   })
+
+  it('offers «read as one document» only for a model that reads whole documents', async () => {
+    setLocale('it')
+    savedModels = [...withKeys, { id: 5, name: 'Unlimited-OCR-2', model_adapter_id: 'unlimited-ocr-2', served_model_name: 'Unlimited-OCR-2', key_required: false, has_key: true }]
+    try {
+      render(<MemoryRouter initialEntries={['/progetti/4/riconoscimenti?project=4&pages=376']}><RecognizePage /></MemoryRouter>)
+      const engine = await screen.findByTestId('engine')
+      await waitFor(() => expect(engine).toHaveValue('profile:1'))
+      // A page-by-page model: no such choice on screen.
+      expect(screen.queryByText('Leggi come un documento unico')).toBeNull()
+
+      await userEvent.selectOptions(engine, 'profile:5')
+      const option = await screen.findByRole('checkbox', { name: /Leggi come un documento unico/ })
+      expect(option).toBeChecked()
+      expect(screen.getByText(/nell’ordine del libro/)).toBeInTheDocument()
+      await userEvent.click(screen.getByRole('button', { name: /Avvia/ }))
+      await waitFor(() => expect(posted[posted.length - 1]?.body).toMatchObject({ profile_id: 5, model_mode: 'document' }))
+
+      // Turned off, the same model goes page by page.
+      await userEvent.click(option)
+      await userEvent.click(screen.getByRole('button', { name: /Avvia/ }))
+      await waitFor(() => expect(posted[posted.length - 1]?.body).toMatchObject({ profile_id: 5, model_mode: 'native' }))
+
+      await userEvent.selectOptions(engine, 'profile:3')
+      expect(screen.queryByText('Leggi come un documento unico')).toBeNull()
+    } finally {
+      savedModels = withKeys
+    }
+  })
+
+  it('blocks write actions for read-only viewers and uses distinct latest-run heading', async () => {
+    setLocale('it')
+    mockProjects = [{ id: 4, name: 'Lloyds', access: { role: 'viewer', source: 'member', can_edit: false, can_manage: false } }]
+    try {
+      render(<MemoryRouter initialEntries={['/progetti/4/riconoscimenti?project=4&pages=376']}><RecognizePage /></MemoryRouter>)
+      expect(await screen.findByText(/Accesso in sola lettura/)).toBeInTheDocument()
+      expect(screen.queryByRole('link', { name: 'Aggiungi pagine' })).toBeNull()
+      expect(screen.getByRole('button', { name: /Avvia riconoscimento/ })).toBeDisabled()
+      expect(screen.getByRole('link', { name: /Configuralo in Modelli/ })).toHaveAttribute('href', '/modelli')
+    } finally {
+      mockProjects = [{ id: 4, name: 'Lloyds', access: { role: 'owner', source: 'local', can_edit: true, can_manage: true } }]
+    }
+  })
 })
+
+describe('RecognizePage replace modes', () => {
+  it('asks before replacing approved pages and submits mode=replace_all with confirm=true', async () => {
+    setLocale('it')
+    const prevPages = mockPages
+    mockPages = [{ id: 376, rel_path: 'p1.tif', status: 'approved', blocks: 4, drafts: 0 }]
+    const beforeCount = posted.length
+    try {
+      render(<MemoryRouter initialEntries={['/progetti/4/riconoscimenti?project=4&pages=376']}><RecognizePage /></MemoryRouter>)
+      const engine = await screen.findByTestId('engine')
+      await waitFor(() => expect(engine).toHaveValue('profile:1'))
+      await userEvent.click(await screen.findByRole('button', { name: /Avvia/ }))
+
+      expect(posted.length).toBe(beforeCount)
+      expect(await screen.findByText(/gia approvate|già approvate/i)).toBeInTheDocument()
+      expect(screen.getByRole('button', { name: 'Aggiungi senza sostituire' })).toBeInTheDocument()
+      expect(screen.getByRole('button', { name: 'Sostituisci tutto (anche approvate)' })).toBeInTheDocument()
+      expect(screen.queryByRole('button', { name: 'Sostituisci le bozze' })).toBeNull()
+
+      await userEvent.click(screen.getByRole('button', { name: 'Sostituisci tutto (anche approvate)' }))
+      await waitFor(() => expect(posted.length).toBeGreaterThan(beforeCount))
+      expect(posted[posted.length - 1]?.body).toMatchObject({ mode: 'replace_all', confirm: true })
+    } finally {
+      mockPages = prevPages
+    }
+  })
+
+  it('offers both replace_drafts and replace_all when selection mixes drafts and approved pages', async () => {
+    setLocale('it')
+    const prevPages = mockPages
+    mockPages = [
+      { id: 376, rel_path: 'p1.tif', status: 'approved', blocks: 4, drafts: 0 },
+      { id: 377, rel_path: 'p2.tif', status: 'in_progress', blocks: 3, drafts: 2 },
+    ]
+    const beforeCount = posted.length
+    try {
+      render(<MemoryRouter initialEntries={['/progetti/4/riconoscimenti?project=4&pages=376,377']}><RecognizePage /></MemoryRouter>)
+      const engine = await screen.findByTestId('engine')
+      await waitFor(() => expect(engine).toHaveValue('profile:1'))
+      await userEvent.click(await screen.findByRole('button', { name: /Avvia/ }))
+
+      expect(await screen.findByRole('button', { name: 'Aggiungi senza sostituire' })).toBeInTheDocument()
+      expect(screen.getByRole('button', { name: 'Sostituisci le bozze' })).toBeInTheDocument()
+      expect(screen.getByRole('button', { name: 'Sostituisci tutto (anche approvate)' })).toBeInTheDocument()
+
+      await userEvent.click(screen.getByRole('button', { name: 'Sostituisci le bozze' }))
+      await waitFor(() => expect(posted.length).toBeGreaterThan(beforeCount))
+      const payload = posted[posted.length - 1]?.body as Record<string, unknown>
+      expect(payload).toMatchObject({ mode: 'replace_drafts' })
+      expect(payload.confirm).not.toBe(true)
+    } finally {
+      mockPages = prevPages
+    }
+  })
+})
+

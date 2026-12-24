@@ -1,5 +1,5 @@
 // @vitest-environment jsdom
-/** La lista delle pagine dice dove le somme non tornano, senza aprire le tabelle. */
+/** The list of pages says where the sums do not add up, without opening the tables. */
 import { afterEach, describe, expect, it, vi } from 'vitest'
 import { cleanup, render, screen } from '@testing-library/react'
 import '@testing-library/jest-dom/vitest'
@@ -16,7 +16,7 @@ const page = (id: number, pdfPage: number): PageItem => ({
 })
 
 describe('PageSidebar', () => {
-  it('mostra le somme che non tornano, quelle giuste, e niente dove non ce ne sono', () => {
+  it('shows the sums that do not add up, the right ones, and nothing where there are none', () => {
     render(
       <MemoryRouter>
         <PageSidebar
@@ -30,11 +30,51 @@ describe('PageSidebar', () => {
         />
       </MemoryRouter>,
     )
-    // p. 5 ha solo somme di colonna, p. 4 dei due tipi: l'etichetta lo dice.
+    // p. 5 has only column sums, p. 4 both kinds: the label says so.
     expect(screen.getByText('6 somme di colonna ≠')).toHaveAttribute('class', expect.stringContaining('warn'))
     expect(screen.getByTitle('6 somme su 114 non tornano in questa pagina')).toBeTruthy()
-    // Le somme giuste non sono un allarme: un segno quieto, non un badge.
+    // The correct sums are not an alarm: a quiet sign, not a badge.
     expect(screen.getByLabelText('Row and column sums ok')).toHaveTextContent('✓')
-    expect(screen.getAllByText(/≠|✓/)).toHaveLength(2) // la terza pagina non ha tabelle
+    expect(screen.getAllByText(/≠|✓/)).toHaveLength(2) // the third page has no tables
+  })
+
+  it('shows search and state filters even with fewer than 20 pages', () => {
+    const pages: PageItem[] = [
+      { ...page(1, 1), drafts: 2 },
+      { ...page(2, 2), status: 'approved' },
+    ]
+    render(
+      <MemoryRouter>
+        <PageSidebar
+          projects={[]}
+          projectId={1}
+          pages={pages}
+          currentPage={pages[0]}
+          onProjectChange={vi.fn()}
+          onPageSelect={vi.fn()}
+        />
+      </MemoryRouter>,
+    )
+    expect(screen.getByPlaceholderText('Nome, numero o file…')).toBeInTheDocument()
+    expect(screen.getByRole('button', { name: 'Con bozze' })).toBeInTheDocument()
+    expect(screen.getByRole('button', { name: 'Approvate' })).toBeInTheDocument()
+  })
+
+  it('uses the full width in stacked mode when width is not given', () => {
+    const { container } = render(
+      <MemoryRouter>
+        <PageSidebar
+          projects={[]}
+          projectId={1}
+          pages={[page(1, 1)]}
+          currentPage={null}
+          onProjectChange={vi.fn()}
+          onPageSelect={vi.fn()}
+        />
+      </MemoryRouter>,
+    )
+    const aside = container.querySelector('aside')
+    expect(aside).toHaveClass('w-full')
+    expect(aside?.getAttribute('style')).toBeNull()
   })
 })

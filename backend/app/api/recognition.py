@@ -1,10 +1,11 @@
-"""API delle sessioni persistenti di riconoscimento bulk."""
+"""API of the persistent bulk recognition sessions."""
 from __future__ import annotations
 
 from typing import Literal
+from urllib.parse import quote
 
 from fastapi import APIRouter, Depends, HTTPException, Query, Request
-from fastapi.responses import PlainTextResponse, Response
+from fastapi.responses import JSONResponse, PlainTextResponse, Response, StreamingResponse
 from pydantic import BaseModel, Field
 
 from ..services import auth as authsvc
@@ -24,7 +25,12 @@ class RecognitionRunCreate(BaseModel):
     page_ids: list[int] = Field(min_length=1, max_length=10000)
     engine: Literal["model", "ocr"] = "model"
     mode: Literal["merge", "replace_drafts", "replace_all"] = "replace_drafts"
-    model_mode: Literal["native", "two_stage", "end2end"] = "native"
+    # `replace_all` deletes human/verified annotations and resets approved pages
+    # to review: require explicit confirmation from the caller (R9).
+    confirm: bool = False
+    # `document`: the pages go to the model together (models that parse whole
+    # documents, e.g. Unlimited-OCR 2); otherwise like `native`.
+    model_mode: Literal["native", "two_stage", "end2end", "document"] = "native"
     stop_policy: Literal["none", "disable_inference"] = "disable_inference"
     # A saved model (compute profile) to read with instead of the active one.
     profile_id: int | None = None
@@ -53,6 +59,9 @@ def create_recognition_run(
     request: Request,
     user: dict = Depends(require_resource(write=True)),
 ) -> dict:
+    lang = parse_lang(request.headers.get("accept-language"))
+    if payload.mode == "replace_all" and not payload.confirm:
+        raise HTTPException(status_code=409, detail=msg("prefill_confirm", lang))
     if payload.stop_policy != "none" and payload.profile_id is None and not authsvc.is_admin(user):
         raise HTTPException(status_code=403, detail="solo un amministratore può disattivare l'inferenza globale")
     return recognitionsvc.create_run(
@@ -63,7 +72,7 @@ def create_recognition_run(
         model_mode=payload.model_mode,
         stop_policy=payload.stop_policy,
         owner_id=user.get("id"),
-        lang=parse_lang(request.headers.get("accept-language")),
+        lang=lang,
         profile_id=payload.profile_id,
     )
 
@@ -75,8 +84,8 @@ def get_recognition_run(
     result_page: int | None = None,
     _user: dict = Depends(require_resource(write=False)),
 ) -> dict:
-    # L'output grezzo viaggia solo per la pagina chiesta: la lista delle
-    # pagine non lo mostra e pesava megabyte su una sessione lunga.
+    # The raw output travels only for the requested page: the page list does not show it, and it
+    # weighed megabytes on a long session.
     run = recognitionsvc.get_run(run_id, results=result_page if result_page is not None else "none")
     if int(run["project_id"]) != project_id:
         raise HTTPException(status_code=404, detail="sessione di riconoscimento non trovata")
@@ -145,7 +154,7 @@ def export_recognition_run(
     run_id: int,
     request: Request,
     scope: Literal["raw", "reviewed"] = "reviewed",
-    format: Literal["json", "text", "csv", "markdown"] = "json",
+    format: Literal["json", "text", "csv", "markdown", "pdf"] = "json",
     # Only the pages of one collection: its id, or `none` for the pages without one.
     collection: str | None = None,
     _user: dict = Depends(require_resource(write=False)),
@@ -157,27 +166,20 @@ def export_recognition_run(
             raise HTTPException(status_code=400, detail=msg("collection_filter_invalid", lang))
         if collectionstore.get(project_id, int(collection)) is None:
             raise HTTPException(status_code=404, detail=msg("collection_not_found", lang))
-    if format == "text":
-        return PlainTextResponse(
-            recognitionsvc.export_run_text(run_id, scope, collection),
-            headers={
-                "Content-Disposition": f'attachment; filename="tabularium-run-{run_id}-{scope}.txt"'
-            },
-        )
+    body, filename = recognitionsvc.export_document(run_id, scope, format, collection)
+    if format == "pdf":
+        return StreamingResponse(body, media_type="application/pdf", headers=_attachment(filename))
     if format == "markdown":
-        return Response(
-            recognitionsvc.export_run_markdown(run_id, scope, collection),
-            media_type="text/markdown; charset=utf-8",
-            headers={
-                "Content-Disposition": f'attachment; filename="tabularium-run-{run_id}-{scope}.md"'
-            },
-        )
+        return Response(body, media_type="text/markdown; charset=utf-8", headers=_attachment(filename))
+    if format == "text":
+        return PlainTextResponse(body, headers=_attachment(filename))
     if format == "csv":
-        return Response(
-            "\ufeff" + recognitionsvc.export_run_csv(run_id, scope, collection),
-            media_type="text/csv; charset=utf-8",
-            headers={
-                "Content-Disposition": f'attachment; filename="tabularium-run-{run_id}-{scope}.csv"'
-            },
-        )
-    return recognitionsvc.export_run(run_id, scope, collection)
+        return Response("\ufeff" + body, media_type="text/csv; charset=utf-8", headers=_attachment(filename))
+    return JSONResponse(body, headers=_attachment(filename, inline=True))
+
+
+def _attachment(filename: str, *, inline: bool = False) -> dict[str, str]:
+    """`Content-Disposition` with an ASCII fallback and the UTF-8 name (RFC 6266)."""
+    fallback = filename.encode("ascii", "replace").decode().replace("?", "_").replace('"', "_")
+    kind = "inline" if inline else "attachment"
+    return {"Content-Disposition": f"{kind}; filename=\"{fallback}\"; filename*=UTF-8''{quote(filename)}"}

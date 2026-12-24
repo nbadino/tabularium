@@ -1,12 +1,12 @@
 #!/usr/bin/env bash
-# Avvio MONOPROCESSO: backend FastAPI + frontend built servito su http://<host>:8787
-# Ricostruisce il frontend quando i sorgenti sono più recenti della build.
+# SINGLE-PROCESS start: FastAPI backend + built frontend served on http://<host>:8787. Rebuilds
+# the frontend when the sources are newer than the build.
 set -euo pipefail
 ROOT="$(cd "$(dirname "$0")/.." && pwd)"
 
-# Configurazioni locali (TABULARIUM_TRAIN_REPO, TABULARIUM_TRAIN_ENV, ...) opzionali.
-# Le variabili passate al comando hanno precedenza sul file .env: serve anche
-# ai test browser (`TABULARIUM_AUTH=off`) e rende espliciti gli override locali.
+# Optional local configuration (TABULARIUM_TRAIN_REPO, TABULARIUM_TRAIN_ENV, ...). The variables
+# passed to the command take precedence over the .env file: it also serves the browser tests
+# (`TABULARIUM_AUTH=off`) and makes the local overrides explicit.
 _auth_from_environment="${TABULARIUM_AUTH-}"
 _auth_was_set=0
 [ "${TABULARIUM_AUTH+x}" = x ] && _auth_was_set=1
@@ -37,15 +37,15 @@ if [ "${TABULARIUM_BUILD_FRONTEND:-0}" = "1" ]; then
   needs_build=1
 fi
 if [ "$needs_build" -eq 1 ]; then
-  echo ">> frontend/dist assente o non aggiornato: eseguo la build..."
+  echo ">> frontend/dist missing or out of date: building it..."
   "$ROOT/scripts/build_frontend.sh"
 fi
 
 cd "$ROOT/backend" || exit 1
 # shellcheck disable=SC1091
 BACKEND_ENV="${TABULARIUM_BACKEND_ENV:-$ROOT/backend/.venv}"
-# Se è stato installato il runtime UVDoc dedicato, usalo automaticamente.
-# L'ambiente base Python 3.14 non ha una wheel PaddlePaddle compatibile.
+# When the dedicated UVDoc runtime has been installed, use it automatically. The base Python
+# 3.14 environment has no compatible PaddlePaddle wheel.
 if [ -z "${TABULARIUM_BACKEND_ENV:-}" ] && [ -x "$ROOT/.venv-uvdoc/bin/uvicorn" ]; then
   BACKEND_ENV="$ROOT/.venv-uvdoc"
 fi

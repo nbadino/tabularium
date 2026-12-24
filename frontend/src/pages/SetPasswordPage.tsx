@@ -1,14 +1,14 @@
 /**
- * Cambio password forzato al primo accesso (o dopo un reset dell'admin).
+ * Forced password change on first access (or after an admin reset).
  *
- * Schermata bloccante: finché l'utente non sceglie una password propria il
- * backend rifiuta ogni altra API (v. `services/auth.py::get_current_user`),
- * quindi il gate mostra solo questo. Richiede la password corrente — quella
- * temporanea appena usata per entrare.
+ * Blocking screen: until the user chooses a password of their own the backend refuses every other
+ * API (see `services/auth.py::get_current_user`), so the gate shows only this. It requires the
+ * current password — the temporary one just used to sign in.
  */
 import { useState } from 'react'
 import { apiPost } from '../lib/api'
-import { Field } from '../app/ui'
+import { Field, PasswordInput } from '../app/ui'
+import { LocaleSwitch } from '../app/LocaleSwitch'
 import { useAuth } from '../app/auth'
 import { useI18n } from '../i18n'
 
@@ -32,7 +32,14 @@ export default function SetPasswordPage() {
     setError(null)
     try {
       await apiPost('/auth/change-password', { current_password: current, new_password: next })
-      // Il gate legge di nuovo l'utente: senza il flag, entra nell'app.
+      // Avoid dropping a newly activated user onto an admin-only route left in the tab URL.
+      if (
+        window.location.pathname.startsWith('/impostazioni') ||
+        window.location.pathname.startsWith('/utenti')
+      ) {
+        window.history.replaceState(null, '', '/progetti')
+      }
+      // The gate reads the user again: without the flag, they enter the app.
       await refresh()
     } catch {
       setError(t('account.wrongCurrent'))
@@ -45,37 +52,34 @@ export default function SetPasswordPage() {
       <div className="mod w-full max-w-sm rounded-lg p-6">
         <div className="mod-head border-b-[color:var(--color-rule-strong)]">
           <span className="mod-tab">{t('account.setTitle')}</span>
+          <div className="mod-head-aux">
+            <LocaleSwitch />
+          </div>
         </div>
         <div className="mod-body">
           <p className="text-[12px] text-[color:var(--color-ink-2)]">{t('account.setIntro')}</p>
           <form onSubmit={submit} className="mt-3 space-y-3">
             <Field label={t('account.currentPassword')}>
-              <input
-                type="password"
+              <PasswordInput
                 value={current}
                 onChange={(e) => setCurrent(e.target.value)}
                 autoComplete="current-password"
                 autoFocus
-                className="fld"
               />
             </Field>
             <Field label={t('account.newPassword')} hint={t('auth.passwordHint')}>
-              <input
-                type="password"
+              <PasswordInput
                 value={next}
                 onChange={(e) => setNext(e.target.value)}
                 autoComplete="new-password"
-                className="fld"
                 aria-invalid={tooShort}
               />
             </Field>
             <Field label={t('account.confirmPassword')}>
-              <input
-                type="password"
+              <PasswordInput
                 value={confirm}
                 onChange={(e) => setConfirm(e.target.value)}
                 autoComplete="new-password"
-                className="fld"
                 aria-invalid={mismatch}
               />
             </Field>
@@ -88,7 +92,7 @@ export default function SetPasswordPage() {
           </form>
           {user && (
             <p className="mt-3 text-[11px] text-[color:var(--color-ink-3)]">
-              {t('auth.inviteFor', { name: user.username })}
+              {t('account.setFor', { name: user.username })}
             </p>
           )}
         </div>

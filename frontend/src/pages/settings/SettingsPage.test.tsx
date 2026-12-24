@@ -1,9 +1,9 @@
 // @vitest-environment jsdom
 /**
- * Le impostazioni sono quattro zone, non una colonna di moduli: qui si
- * verifica ciò che quella scelta promette — una zona dominante per volta, la
- * scelta leggibile nell'URL, e i comandi di scrittura riservati all'admin
- * *con* la riga che spiega perché, invece di campi spenti senza motivo.
+ * The settings are four zones, not a column of modules: here what that choice promises is
+ * verified — one dominant zone at a time, the choice readable in the URL, and the write commands
+ * reserved for the admin *with* the row that explains why, instead of fields switched off without
+ * a reason.
  */
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import { cleanup, render, screen, waitFor } from '@testing-library/react'
@@ -12,7 +12,7 @@ import '@testing-library/jest-dom/vitest'
 import { MemoryRouter, useLocation } from 'react-router'
 import SettingsPage from './SettingsPage'
 
-/** Sonda: MemoryRouter non tocca `window.location`, la rotta si legge da qui. */
+/** Probe: MemoryRouter does not touch `window.location`, the route is read from here. */
 function LocationProbe() {
   const location = useLocation()
   return <span data-testid="location">{location.pathname}{location.search}</span>
@@ -35,6 +35,7 @@ vi.mock('../../lib/api', () => ({
       return { instance_name: 'Archivio', allow_registration: false, default_new_user_role: 'editor' }
     }
     if (path === '/system/compute-profiles') return []
+    if (path === '/auth/tokens') return { items: [] }
     if (path === '/system/backup') {
       return { integrity: { ok: true, journal_mode: 'wal', messages: [] }, items: [] }
     }
@@ -72,14 +73,14 @@ beforeEach(() => {
 afterEach(() => cleanup())
 
 describe('SettingsPage', () => {
-  it('apre sull’account e mostra una zona sola per volta', async () => {
+  it('opens on the account and shows a single zone at a time', async () => {
     renderPage()
     expect(await screen.findByRole('region', { name: 'Il mio account' })).toBeInTheDocument()
-    // Le altre zone non sono sotto, in fila: non sono proprio rese.
+    // The other zones are not below, in a row: they are not rendered at all.
     expect(screen.queryByRole('region', { name: 'Identità e accesso' })).toBeNull()
     expect(screen.queryByRole('region', { name: 'In uso ora' })).toBeNull()
     expect(screen.queryByRole('button', { name: 'Modello e calcolo' })).toBeNull()
-    // La versione sta qui, non nel menu utente.
+    // The version is here, not in the user menu.
     expect(await screen.findByText('Tabularium v0.1.0')).toBeInTheDocument()
   })
 
@@ -92,12 +93,12 @@ describe('SettingsPage', () => {
     expect(screen.getByDisplayValue('x@y.z')).toBeInTheDocument()
   })
 
-  it('manda i vecchi link del calcolo all’hub Modelli', async () => {
+  it('sends the old compute links to the Models hub', async () => {
     renderLegacyComputeLink()
     await waitFor(() => expect(screen.getByTestId('location')).toHaveTextContent('/modelli'))
   })
 
-  it('la linguetta cambia zona e la scelta resta nell’URL', async () => {
+  it('the tab changes zone and the choice stays in the URL', async () => {
     const user = userEvent.setup()
     renderPage()
     await user.click(screen.getByRole('button', { name: 'Dati e backup' }))
@@ -107,15 +108,19 @@ describe('SettingsPage', () => {
     await waitFor(() => expect(screen.getByTestId('location')).toHaveTextContent('s=dati'))
   })
 
-  it('a chi non è admin i comandi mancano, ma il motivo è scritto', async () => {
+  it('hides admin-only tabs from non-admin users even when requested in URL', async () => {
     role.current = 'editor'
-    const user = userEvent.setup()
-    renderPage()
-    await user.click(screen.getByRole('button', { name: 'Istanza' }))
+    render(
+      <MemoryRouter initialEntries={['/impostazioni?s=istanza']}>
+        <SettingsPage />
+        <LocationProbe />
+      </MemoryRouter>,
+    )
 
-    expect(await screen.findByText(/solo un amministratore può cambiarla/i)).toBeInTheDocument()
-    expect(screen.queryByRole('button', { name: 'Salva impostazioni' })).toBeNull()
-    // Il nome dell'istanza resta leggibile, solo non modificabile.
-    expect(screen.getByDisplayValue('Archivio')).toBeDisabled()
+    expect(await screen.findByRole('region', { name: 'Il mio account' })).toBeInTheDocument()
+    expect(screen.queryByRole('button', { name: 'Istanza' })).toBeNull()
+    expect(screen.queryByRole('button', { name: 'Dati e backup' })).toBeNull()
+    expect(screen.queryByRole('button', { name: 'Ambiente' })).toBeNull()
+    expect(screen.queryByRole('region', { name: 'Identità e accesso' })).toBeNull()
   })
 })

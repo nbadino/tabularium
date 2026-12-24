@@ -1,16 +1,16 @@
 /**
- * Passo 1 dell'hub Modelli: quale modello.
+ * Step 1 of the Models hub: which model.
  *
- * Una riga dice tre cose e offre un gesto solo: cosa sa fare il modello,
- * quanto è maturo e se gira su questa macchina; «Scegli» porta al passo
- * della destinazione. Download, avvio e deploy non stanno qui: dipendono da
- * dove lo si esegue, che non è ancora stato deciso.
+ * A row says three things and offers a single gesture: what the model can do, how mature it is
+ * and whether it runs on this machine; "Choose" leads to the destination step. Download, start
+ * and deploy are not here: they depend on where it is run, which has not been decided yet.
  */
 import { useState } from 'react'
 import { apiDelete, apiPost } from '../../lib/api'
 import { localRuntimeLabel } from '../../lib/vocab'
 import { useI18n } from '../../i18n'
 import { Badge, Module, Notice } from '../ui'
+import { useConfirm } from '../confirm'
 import { useInference } from '../inference'
 import { byPublicScore, isCustom, isSelectable, type ModelItem } from './registry'
 import { DEFAULT_MODEL_ID } from '../../lib/constants'
@@ -56,18 +56,21 @@ const EMPTY_CUSTOM_FORM: CustomModelForm = {
 interface ModelPickerProps {
   models: ModelItem[]
   loading: boolean
+  readOnly?: boolean
   selectedId: string | null
   onSelect: (model: ModelItem) => void
-  /** Il registro va riletto dopo aver aggiunto o tolto un modello. */
+  /** The registry must be read again after adding or removing a model. */
   onChanged: () => Promise<void>
 }
 
-export function ModelPicker({ models, loading, selectedId, onSelect, onChanged }: ModelPickerProps) {
+export function ModelPicker({ models, loading, readOnly = false, selectedId, onSelect, onChanged }: ModelPickerProps) {
   const { t, locale } = useI18n()
   const inf = useInference()
+  const confirm = useConfirm()
   const [query, setQuery] = useState('')
-  // null = not chosen yet: then models that run here come first when there are any.
-  const [onlyHereChoice, setOnlyHere] = useState<boolean | null>(null)
+  // The whole catalogue by default: a filter nobody chose makes the remote and
+  // fine-tuned models look deleted as soon as one local model is installed.
+  const [onlyHere, setOnlyHere] = useState(false)
   const [showAddCustom, setShowAddCustom] = useState(false)
   const [customForm, setCustomForm] = useState<CustomModelForm>(EMPTY_CUSTOM_FORM)
   const [customBusy, setCustomBusy] = useState(false)
@@ -75,7 +78,6 @@ export function ModelPicker({ models, loading, selectedId, onSelect, onChanged }
   const [notice, setNotice] = useState<string | null>(null)
 
   const runnableHere = models.filter((m) => m.local?.runnable).length
-  const onlyHere = onlyHereChoice ?? runnableHere > 0
   const needle = query.trim().toLocaleLowerCase()
   const visible = models
     .filter((m) => {
@@ -123,7 +125,13 @@ export function ModelPicker({ models, loading, selectedId, onSelect, onChanged }
     }
   }
 
-  const handleRemoveCustom = async (adapterId: string) => {
+  const handleRemoveCustom = async (adapterId: string, name: string) => {
+    const ok = await confirm({
+      title: t('cloud.models.removeCustom'),
+      message: t('cloud.models.removeCustomConfirm', { name }),
+      acceptLabel: t('cloud.models.removeCustom'),
+    })
+    if (!ok) return
     setBusyId(adapterId)
     try {
       await apiDelete(`/models/custom/${adapterId}`)
@@ -164,8 +172,8 @@ export function ModelPicker({ models, loading, selectedId, onSelect, onChanged }
             placeholder={t('modelsHub.searchPlaceholder')}
           />
         </label>
-        {/* Filtro, non ordinamento: chi vuole restare sulla propria macchina
-            vede subito quanti modelli può usare davvero. */}
+        {/* A filter, not a sort: whoever wants to stay on their own machine sees at once how many
+            models they can really use. */}
         <div role="group" aria-label={t('modelsHub.filterLabel')} className="flex">
           <button
             type="button"
@@ -186,8 +194,7 @@ export function ModelPicker({ models, loading, selectedId, onSelect, onChanged }
         </div>
       </div>
 
-      {/* L'ordine del catalogo si dichiara: un punteggio senza la sua fonte
-          sarebbe un'opinione. */}
+      {/* The catalog's order is declared: a score without its source would be an opinion. */}
       {benchmarkName && (
         <p className="border-b border-[color:var(--color-rule)] px-3 py-2 text-[11px] text-[color:var(--color-ink-2)]">
           {t('modelsHub.benchmarkOrder', { benchmark: benchmarkName })}
@@ -239,7 +246,7 @@ export function ModelPicker({ models, loading, selectedId, onSelect, onChanged }
                         type="button"
                         className="btn btn-sm mt-1"
                         disabled={busyId === m.adapter_id}
-                        onClick={() => void handleRemoveCustom(m.adapter_id)}
+                        onClick={() => void handleRemoveCustom(m.adapter_id, m.display_name)}
                       >
                         {t('cloud.models.removeCustom')}
                       </button>
@@ -267,8 +274,7 @@ export function ModelPicker({ models, loading, selectedId, onSelect, onChanged }
                 )}
               </div>
 
-              {/* Il verdetto per questa macchina, scritto: non si scopre al
-                  click. */}
+              {/* The verdict for this machine, in writing: it is not discovered at the click. */}
               <div className="w-[13rem] text-[11px] leading-snug">
                 {m.local?.runnable ? (
                   <span className="font-semibold text-[color:var(--color-ok)]">
@@ -278,6 +284,10 @@ export function ModelPicker({ models, loading, selectedId, onSelect, onChanged }
                   <span className="text-[color:var(--color-ink-2)]">
                     {m.serve_backend === 'llamaindex-api' ? t('modelsHub.remoteApi') : t('modelsHub.remoteOnly')}
                   </span>
+                ) : m.host_blocker ? (
+                  <span className="text-[color:var(--color-warn)]" title={t(`modelsHub.why.host.${m.host_blocker}`)}>
+                    {t(`modelsHub.hostBlocker.${m.host_blocker}`)}
+                  </span>
                 ) : (
                   <span className="text-[color:var(--color-warn)]">{t('modelsHub.notUsableYet')}</span>
                 )}
@@ -286,8 +296,8 @@ export function ModelPicker({ models, loading, selectedId, onSelect, onChanged }
               <button
                 type="button"
                 className={`btn btn-sm w-[7.5rem] justify-center ${selected || !selectedId ? 'btn-primary' : ''}`}
-                disabled={!selectable}
-                title={!selectable ? t('modelsHub.notUsableYetHint') : undefined}
+                disabled={!selectable || readOnly}
+                title={readOnly ? t('modelsHub.viewerReadOnly') : !selectable ? (m.host_blocker ? t(`modelsHub.why.host.${m.host_blocker}`) : t('modelsHub.notUsableYetHint')) : undefined}
                 onClick={() => onSelect(m)}
               >
                 {selected ? t('modelsHub.continue') : t('modelsHub.choose')}
@@ -302,6 +312,7 @@ export function ModelPicker({ models, loading, selectedId, onSelect, onChanged }
         )}
       </ul>
 
+      {!readOnly && (
       <div className="border-t border-[color:var(--color-rule)] bg-[color:var(--color-fill)] p-3">
         <div className="flex flex-wrap items-center justify-between gap-2">
           <p className="text-[12px] text-[color:var(--color-ink-2)]">{t('cloud.models.addCustomHint')}</p>
@@ -342,6 +353,7 @@ export function ModelPicker({ models, loading, selectedId, onSelect, onChanged }
           </div>
         )}
       </div>
+      )}
     </Module>
   )
 }

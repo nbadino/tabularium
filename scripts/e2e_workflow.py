@@ -1,4 +1,4 @@
-"""Smoke e2e del percorso archivio -> dataset -> preflight training."""
+"""E2E smoke of the archive -> dataset -> training preflight path."""
 from __future__ import annotations
 
 import os
@@ -27,16 +27,16 @@ def wait_for(driver, condition, timeout: float = 15):
 
 def _chrome_options(root: Path) -> Options:
     options = Options()
-    # Il binario si risolve così: TABULARIUM_CHROMIUM esplicito, poi i percorsi
-    # noti di installazione Linux, poi il default di Selenium Manager (che
-    # trova Chrome/Chromium su macOS, Windows e nei runner di CI).
+    # The binary is resolved like this: explicit TABULARIUM_CHROMIUM, then the known Linux
+    # installation paths, then Selenium Manager's default (which finds Chrome/Chromium on macOS,
+    # Windows and in the CI runners).
     binary = os.environ.get("TABULARIUM_CHROMIUM", "")
     if not binary:
         for candidate in (
             "/usr/bin/chromium-browser",
             "/usr/bin/chromium",
             "/snap/bin/chromium",
-            # macOS: nessun `chromium` nel PATH, i browser stanno nei bundle.
+            # macOS: no `chromium` in the PATH, the browsers live in the bundles.
             "/Applications/Chromium.app/Contents/MacOS/Chromium",
             "/Applications/Google Chrome.app/Contents/MacOS/Google Chrome",
         ):
@@ -68,9 +68,8 @@ def main() -> int:
         )
         driver.set_window_size(1440, 1000)
 
-        # Il progetto sintetico si crea via API per evitare dipendenze dalla
-        # tastiera del browser headless; il lavoro operativo successivo passa
-        # dalla UI reale.
+        # The synthetic project is created through the API to avoid depending on the headless
+        # browser's keyboard; the operational work that follows goes through the real UI.
         stage = "project setup"
         created = requests.post(f"{BASE}/api/projects", json={"name": "E2E temporary project", "archive_dir": str(root)}, timeout=10)
         assert created.status_code == 201, created.text
@@ -84,7 +83,7 @@ def main() -> int:
         wait_for(driver, EC.element_to_be_clickable((By.XPATH, "//button[contains(., 'Registra pagine dalla cartella')]"))).click()
         wait_for(driver, EC.presence_of_element_located((By.XPATH, "//*[contains(., 'Registrati') or contains(., 'Registered') or contains(., 'Enregistrés')]")))
 
-        # Annotazione minima via API per rendere il test deterministico.
+        # Minimal annotation through the API to make the test deterministic.
         pages = requests.get(f"{BASE}/api/projects/{project_id}/pages", timeout=10).json()["items"]
         assert len(pages) == 1, pages
         page = pages[0]
@@ -92,14 +91,12 @@ def main() -> int:
             f"{BASE}/api/pages/{page['id']}/annotations",
             json={"items": [
                 {"label": "Table", "kind": "rect", "points": [[20, 20], [850, 600]], "content": "", "order_idx": 0, "confirmed": True},
-                # La riga di un blocco `Table` mostra l'editor della griglia al
-                # posto della textarea di trascrizione (v. `ContentPane`): per
-                # verificare l'autosave del contenuto serve un blocco non
-                # tabellare, altrimenti si scrive in una cella della griglia.
-                # Contenuto non vuoto: l'approvazione più sotto pretende una
-                # trascrizione per ogni blocco (`compute_readiness`). La UI lo
-                # sostituisce comunque nel passo successivo.
-                {"label": "Text", "kind": "rect", "points": [[20, 620], [850, 700]], "content": "Riga di prova.", "order_idx": 1, "confirmed": True},
+                # The row of a `Table` block shows the grid editor in place of the transcription
+                # textarea (see `ContentPane`): to check the autosave of the content a non-table
+                # block is needed, otherwise one writes in a cell of the grid. Non-empty
+                # content: the approval further down demands a transcription for every block
+                # (`compute_readiness`). The UI replaces it anyway in the next step.
+                {"label": "Text", "kind": "rect", "points": [[20, 620], [850, 700]], "content": "Test line.", "order_idx": 1, "confirmed": True},
             ]},
             timeout=10,
         )
@@ -113,15 +110,15 @@ def main() -> int:
             timeout=10,
         )
         assert _put_table.ok, _put_table.text
-        # page_type si imposta con la PATCH; lo stato va in approvazione con
-        # l'endpoint dedicato: la transizione di stato è protetta (self-hosted).
+        # page_type is set with the PATCH; the state goes to approval with the dedicated
+        # endpoint: the state transition is protected (self-hosted).
         _patch_page = requests.patch(f"{BASE}/api/pages/{page['id']}", json={"page_type": "shipping"}, timeout=10)
         assert _patch_page.ok, _patch_page.text
         _approve = requests.post(f"{BASE}/api/pages/{page['id']}/approve", timeout=10)
         assert _approve.ok, _approve.text
 
-        # Snapshot dataset via API (la UI viene comunque caricata e verificata
-        # subito dopo; evita una dipendenza dal timing del select React).
+        # Dataset snapshot through the API (the UI is still loaded and checked right after; it
+        # avoids depending on the timing of the React select).
         stage = "dataset UI"
         built = requests.post(f"{BASE}/api/projects/{project_id}/datasets/build", json={"split_ratio": 0.5, "approved_only": True}, timeout=30)
         assert built.status_code == 200, built.text
@@ -130,25 +127,26 @@ def main() -> int:
         report = requests.get(f"{BASE}/api/projects/{project_id}/datasets", timeout=10).json()
         assert report.get("built") is True and report["report"]["pages"]["with_blocks"] == 1
 
-        # Editor tabellare e preview OTSL nel DOM.
+        # Table editor and OTSL preview in the DOM.
         stage = "table editor DOM"
         # The project is in the URL: the Studio opens on it without a selector.
         driver.get(f"{BASE}/progetti/{project_id}/studio")
         wait_for(driver, EC.element_to_be_clickable((By.XPATH, "//button[contains(., 'page.png')]"))).click()
-        # Un blocco già verificato sta su una riga sola e si apre col clic:
-        # si apre quello di testo, come farebbe una persona.
-        wait_for(driver, EC.element_to_be_clickable((By.XPATH, "//li[@data-block][contains(., 'Riga di prova.')]"))).click()
-        # Modifica controllata del contenuto: l'indicatore Salvato prova il
-        # debounce autosave, non solo il salvataggio esplicito.
-        # `aria-label` e non il primo `textarea` della pagina: le celle della
-        # griglia sono textarea anch'esse e in DOM vengono prima. L'etichetta
-        # del blocco non è tradotta, quindi il selettore regge in ogni lingua.
-        content_box = (By.XPATH, "//textarea[contains(@aria-label, 'Text')]")
+        # An already verified block sits on a single row and opens on click: the text one is
+        # opened, as a person would do.
+        wait_for(driver, EC.element_to_be_clickable((By.XPATH, "//li[@data-block][contains(., 'Test line.')]"))).click()
+        # Controlled edit of the content: the Saved indicator proves the debounced autosave, not
+        # only the explicit save. Match `aria-label` rather than the first `<textarea>` (table
+        # cells come first in the DOM). Block labels are localized across it/en/fr.
+        content_box = (
+            By.XPATH,
+            "//textarea[contains(@aria-label, 'Testo') or contains(@aria-label, 'Text') or contains(@aria-label, 'Texte')]",
+        )
         textarea = wait_for(driver, EC.presence_of_element_located(content_box))
-        # La riga si apre scorrendo (260 ms, `lib/motion.ts`) e finché cresce il
-        # contenuto è ritagliato: cliccarci subito dà «element not interactable».
-        # Si aspetta che le animazioni delle righe siano finite, come farebbe
-        # una persona. Le animazioni CSS (`stream-in`) hanno un nome e non contano.
+        # The row opens by sliding (260 ms, `lib/motion.ts`) and while it grows the content is
+        # clipped: clicking on it at once gives "element not interactable". We wait for the
+        # rows' animations to finish, as a person would do. The CSS animations (`stream-in`)
+        # have a name and do not count.
         wait_for(
             driver,
             lambda d: d.execute_script(
@@ -157,14 +155,14 @@ def main() -> int:
             ),
         )
         textarea.click()
-        # `clear()` non passa dagli eventi di React: il campo controllato
-        # tornerebbe al vecchio valore e il testo si accoderebbe. Si seleziona
-        # tutto e si scrive sopra, come farebbe una persona.
+        # `clear()` does not go through React's events: the controlled field would go back to
+        # the old value and the text would be appended. Select everything and write over it, as
+        # a person would do.
         driver.execute_script("arguments[0].select()", textarea)
         textarea.send_keys("Synthetic maritime record.")
         wait_for(driver, lambda d: "Synthetic maritime record." in d.find_element(*content_box).get_attribute("value"))
-        # L'indicatore può sparire rapidamente; il contratto forte è il dato
-        # persistito letto dal backend dopo il debounce.
+        # The indicator can disappear quickly; the strong contract is the persisted data read
+        # from the backend after the debounce.
         import time
         time.sleep(2)
         persisted = requests.get(f"{BASE}/api/pages/{page['id']}/annotations", timeout=10).json()["items"]
@@ -172,35 +170,33 @@ def main() -> int:
             item["id"] == text_block["id"] and item["content"] == "Synthetic maritime record."
             for item in persisted
         ), persisted
-        # La tabella si corregge nella sua **vista di lavoro**: nel rail resta
-        # la scheda con il comando che la apre. Un registro non sta in 520 px di
-        # rail — misurato: le colonne ne chiedono 459 solo loro.
+        # The table is corrected in its **work view**: in the rail only the card with the
+        # command that opens it stays. A register does not fit in 520 px of rail — measured: the
+        # columns alone ask for 459 of them.
         stage = "table workspace open"
         wait_for(driver, EC.element_to_be_clickable((By.XPATH, "//button[contains(., 'Apri la tabella') or contains(., 'Open the table') or contains(., 'Ouvrir le tableau')]"))).click()
-        # La superficie è Univer, che si carica su richiesta: il suo contenitore
-        # arriva dopo il chunk lazy.
+        # The surface is Univer, which loads on demand: its container arrives after the lazy
+        # chunk.
         host = wait_for(driver, EC.presence_of_element_located((By.CSS_SELECTOR, "[data-testid='univer-host']")), timeout=40)
         wait_for(driver, EC.presence_of_element_located((By.CSS_SELECTOR, "[data-testid='univer-host'][data-ready]")), timeout=40)
-        # «Salva griglia» resta spento finché il foglio non ha modifiche: la
-        # griglia salvata via API porta già l'OTSL generato dal server.
+        # "Salva griglia" stays off until the sheet has changes: the grid saved through the API
+        # already carries the OTSL generated by the server.
         assert "<fcel>Vessel" in _put_table.json()["otsl"], _put_table.text
 
-        # Scrivere in una cella **deve** arrivare al server. Con Univer la
-        # griglia è su canvas: non ci sono `<td>` da cercare, quindi la cella si
-        # punta dalla geometria che dichiariamo al foglio (46 px di intestazione
-        # riga, 22 di intestazione colonna, 96x24 per cella). Gli offset di
-        # Selenium sono dal **centro** dell'elemento.
+        # Writing in a cell **must** reach the server. With Univer the grid is on canvas: there
+        # are no `<td>` to look for, so the cell is pointed at from the geometry we declare to
+        # the sheet (46 px of row header, 22 of column header, 96x24 per cell). Selenium's
+        # offsets are from the **centre** of the element.
         #
-        # Il passo esiste perché questo percorso era rotto in silenzio: con
-        # gli handler nel posto sbagliato il testo restava nel DOM e si perdeva
-        # al ricaricamento, e nessun test lo guardava.
+        # The step exists because this path was silently broken: with the handlers in the wrong
+        # place the text stayed in the DOM and was lost on reload, and no test looked at it.
         stage = "table cell edit"
         time.sleep(3)
         before = requests.get(f"{BASE}/api/blocks/{block['id']}/table", timeout=10).json()["grid"]
         assert all(c.get("text") != "Voyage" for c in before["cells"]), before
-        # La geometria vale dal foglio disegnato, non dal contenitore: sopra il
-        # foglio, nello stesso contenitore, c'è la barra della formula. Il
-        # foglio è la tela più grande dentro l'host.
+        # The geometry holds from the drawn sheet, not from the container: above the sheet, in
+        # the same container, there is the formula bar. The sheet is the largest canvas inside
+        # the host.
         canvases = host.find_elements(By.TAG_NAME, "canvas")
         sheet = max(canvases, key=lambda c: c.rect["width"] * c.rect["height"]) if canvases else host
         box = sheet.rect
@@ -221,7 +217,12 @@ def main() -> int:
         # Training center e preflight.
         stage = "training UI"
         driver.get(f"{BASE}/progetti/{project_id}/fine-tuning/addestra")
-        wait_for(driver, EC.presence_of_element_located((By.XPATH, "//h1[contains(., 'Fine-tuning')]")))
+        wait_for(
+            driver,
+            EC.presence_of_element_located(
+                (By.XPATH, "//h1[contains(., 'Addestramento') or contains(., 'Training') or contains(., 'Entraînement')]")
+            ),
+        )
         preflight = requests.post(f"{BASE}/api/projects/{project_id}/training/preflight", json={}, timeout=10)
         assert preflight.status_code == 200, preflight.text
         print("e2e workflow OK: UI import/scan -> annotation -> dataset snapshot -> training preflight")

@@ -49,6 +49,23 @@ and the content polls until both have read it.
 A *Check in the Studio* button opens the first compared page with cells still to check (else
 the first compared page, else the first page of the run); each page row also links to it.
 
+A comparison can also be **imported** (`services/consensus.py::import_second_reading`, CLI
+`tabularium recognition import-second-reading <folder> --project N --adapter ID --name NAME`):
+each `<page id>.json` is a gateway result for the page plus `doubts`, a list of
+`{row, col, text, other}` naming the table cells (0-based, header rows included) a second
+recognizer read differently; `col: null` is a whole row the second reading lacks. A page with
+doubts gets two finished outputs in a run created `finished` (`runstore.create_finished`, never
+queued, so a restart resumes nothing): `imported-first`, the file through the read-only prefill,
+and `imported-second`, the same blocks with each doubted cell replaced by `other` (a missing row
+emptied). The structure changes only where a doubt with an empty `text` names a place the first
+reading has no cell for: under a merged cell the merge is split in the second reading, past the
+last column the second reading is widened. Their models carry `profile_id: null`: no saved model
+stands behind them. A doubt whose `text` is not what the table has there fails the page and
+nothing is stored for it. Left out and counted: pages outside the chosen statuses (default `new`),
+straightened pages, pages without doubts, pages already imported (`--again` imports them once
+more) and pages with a finished output of other models, whose comparison a newer run would hide.
+A run holds at most `MAX_PAGES` pages. Pinned by `tests/test_second_reading_import.py`.
+
 The metric is pure (`domain/consensus.py`), pinned by `tests/test_consensus.py`:
 
 - **Matching**: blocks of different models pair at IoU ≥ 0.5, best overlaps first, one block per
@@ -120,7 +137,7 @@ then `missing`, then `structure`. A table cell is coloured by its kind (`cellBan
 and `missing` red, `text` amber or red by its distance, `convention` grey; *Next cell* and the
 table editor's painted cells cover `digits`, `text` and `missing` only, in that order.
 
-**Settling a block in the Studio** (`studio/consensus.ts`, `AnnotationPage.tsx`; each choice is a
+**Settling a block in the Studio** (`studio/consensus.ts`, `useConsensusReview.ts`; each choice is a
 shared decision, below). The user's
 blocks and unverified drafts that read a cluster's area are found with the same thresholds as
 the matching (IoU ≥ 0.5, or ≥ 70 % of the user's block inside the cluster; a block that merely
@@ -135,9 +152,15 @@ writes the model's stored blocks of the run, grids included, as unverified draft
 model's `prefill_source`, as a prefill would: the drafts already on the page are replaced
 (`replace_drafts`). A page with blocks a person drew or verified (`prefill_source IS NULL OR
 confirmed=1`) is skipped as `human_work`, unless `replace_human` asks to replace everything
-(`replace_all`); a page the model has no finished output for is `no_result`. The coordinates are
-those of the current page master: a consensus run never rotates it. The revision advances, so an
-approval lapses and an open Studio reloads (live `annotations_changed`, action `consensus`).
+(`replace_all`); a page the model has no finished output for is `no_result` (`adopt_output` passes
+`clear_consensus=False` to `replace_blocks` so adopting with `replace_human=True` keeps the
+active comparison visible). Otherwise, overwriting a page with `replace_all` prefill or bulk
+recognition advances `pages.consensus_cleared_through` to the page's highest existing consensus
+`run_id` (and migration 27 backfills that from finished `replace_all` runs), so Studio
+(`GET /pages/{id}/consensus`) and the Table Editor (`POST /api/blocks/{id}/consensus`) stop
+showing superseded comparisons while explicit `?run_id=` historical views remain readable. The
+revision advances, so an approval lapses and an open Studio reloads (live `annotations_changed`,
+action `consensus`).
 It does not wait for the run to end: while it is going, only the pages the model has already
 read are written, and repeating it at the end writes the rest.
 

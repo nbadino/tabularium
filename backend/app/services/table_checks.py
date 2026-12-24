@@ -1,17 +1,15 @@
-"""Controlli aritmetici di una tabella: le somme che la stampa stessa rispetta.
+"""Arithmetic checks of a table: the sums the print itself respects.
 
-Le tavole statistiche portano le proprie prove: Merchandise + Treasure = Total
-su ogni riga, le voci di una sezione che sommano al loro «Total», i subtotali
-che sommano al «Grand Total». Quando un numero è letto male, la somma che lo
-contiene non torna più. Queste funzioni trovano le somme dalla struttura della
-tabella (intestazioni, righe «Total…»), le rifanno sui valori letti e dicono
-quali tornano e quali no, così chi corregge va dritto alle celle sospette.
+Statistical tables carry their own proofs: Merchandise + Treasure = Total on every row, the
+entries of a section that add up to their "Total", the subtotals that add up to the "Grand
+Total". When a number is misread, the sum that contains it no longer adds up. These functions
+find the sums from the table's structure (headers, "Total…" rows), redo them on the values read
+and say which add up and which do not, so whoever corrects goes straight to the suspect cells.
 
-Le somme di colonna si riconoscono solo se tornano su almeno una colonna, e le
-terne Merchandise/Treasure/Total solo se tornano su almeno una riga: una
-struttura che non torna da nessuna parte è un'ipotesi sbagliata, non un errore
-da segnalare. Una somma che non torna può essere anche un refuso della stampa
-originale: lo dice l'immagine, non il conto.
+Column sums are recognised only when they add up on at least one column, and the
+Merchandise/Treasure/Total triples only when they add up on at least one row: a structure that
+adds up nowhere is a wrong hypothesis, not an error to report. A sum that does not add up may
+also be a misprint in the original: the image says so, not the arithmetic.
 """
 from __future__ import annotations
 
@@ -30,15 +28,15 @@ _DITTO = {"„", ",,", "\"", "do.", "„ „"}
 
 
 def is_nil(text: str | None) -> bool:
-    """Cella vuota o a puntini: nella stampa vuol dire «niente», non «illeggibile»."""
+    """Empty or dotted cell: in print it means "nothing", not "illegible"."""
     return text is None or bool(_NIL.match(text))
 
 
 def number(text: str | None) -> Fraction | None:
-    """Valore numerico di una cella, o None se non è un numero.
+    """Numeric value of a cell, or None when it is not a number.
 
-    Le virgole sono separatori (anche il raggruppamento indiano 3,72,958);
-    frazioni tipografiche (½) e miste («13 12/20») sono ammesse.
+    Commas are separators (the Indian grouping 3,72,958 too); typographic (½) and mixed ("13
+    12/20") fractions are accepted.
     """
     if text is None:
         return None
@@ -50,8 +48,8 @@ def number(text: str | None) -> Fraction | None:
         if ch in s:
             total += frac
             s = s.replace(ch, "")
-    # Frazione in apice/pedice («13¹²⁄₂₀», v. frontend `lib/fractions.ts`):
-    # si riporta alla forma mista «13 12/20».
+    # Superscript/subscript fraction ("13¹²⁄₂₀", see frontend `lib/fractions.ts`): it is brought
+    # back to the mixed form "13 12/20".
     s = _STACKED.sub(lambda m: f" {m[1].translate(_SUP)}/{m[2].translate(_SUB)}", s)
     s = s.strip()
     m = re.fullmatch(r"([\d,.\s']+?)\s+(\d+)\s*/\s*(\d+)", s)
@@ -73,13 +71,13 @@ def number(text: str | None) -> Fraction | None:
 
 
 def value(text: str | None) -> Fraction | None:
-    """Valore per l'aritmetica: i vuoti valgono zero."""
+    """Value for the arithmetic: empty ones count as zero."""
     return Fraction(0) if is_nil(text) else number(text)
 
 
 def dense(grid: dict) -> list[list[str | None]]:
-    """Matrice righe×colonne: il testo sta nella cella d'origine, le celle
-    coperte da uno span valgono None (non sono un vuoto stampato)."""
+    """Rows×columns matrix: the text is in the origin cell, the cells covered by a span are None
+    (they are not a printed blank)."""
     rows, cols = int(grid.get("rows", 0)), int(grid.get("cols", 0))
     m: list[list[str | None]] = [[None] * cols for _ in range(rows)]
     for c in grid.get("cells", []):
@@ -90,14 +88,13 @@ def dense(grid: dict) -> list[list[str | None]]:
 
 
 def label_column(m: list[list[str | None]]) -> int:
-    """La colonna dei nomi: quella con più testo alfabetico."""
+    """The names column: the one with the most alphabetic text."""
     return max(range(len(m[0])), key=lambda k: sum(1 for row in m if row[k] and re.search(r"[A-Za-z]{3,}", row[k]))) if m else 0
 
 
 def row_label(m, r: int, lab: int) -> str:
-    """Nome della riga: la colonna dei nomi, più eventuali altri testi non
-    numerici accanto (le tabelle di p. 1 hanno «IMPORTS» e «Treasure» in due
-    colonne)."""
+    """Name of the row: the names column, plus any other non-numeric texts beside it (the tables
+    on p. 1 have "IMPORTS" and "Treasure" in two columns)."""
     return " ".join(t for k, t in enumerate(m[r])
                     if t and not is_nil(t) and number(t) is None and (k == lab or re.search(r"[A-Za-z]{3,}", t)))
 
@@ -107,15 +104,15 @@ _GRAND = re.compile(r"\bgrand\s+total\b", re.I)
 _LETTER_HEAD = re.compile(r"^\s*[IVX]*\.?\s*[A-J]\.\s*[—-]|^\s*[IVX]+\.\s*[—-]")
 
 
-# Pesi in libbre: le quantità di una sezione si sommano nell'unità del suo
-# totale, e una riga in un'altra unità vi entra convertita (la farina in
-# «Lbs.» dentro «Total, Grain, Pulse and Flour» in «Cwt.»: 112 lbs = 1 cwt).
+# Weights in pounds: a section's quantities add up in the unit of its total, and a row in
+# another unit enters it converted (flour in "Lbs." inside "Total, Grain, Pulse and Flour" in
+# "Cwt.": 112 lbs = 1 cwt).
 _IN_LBS = {"lb": Fraction(1), "cwt": Fraction(112), "ton": Fraction(2240)}
 _UNIT_NAMES = {"lb": "lb", "lbs": "lb", "cwt": "cwt", "cwts": "cwt", "ton": "ton", "tons": "ton"}
 
 
 def _factor(src: str, dst: str) -> Fraction | None:
-    """Fattore che porta una quantità da ``src`` a ``dst``; None se non si sa."""
+    """Factor that takes a quantity from ``src`` to ``dst``; None when unknown."""
     a = _UNIT_NAMES.get(src.lower().strip(" .")) or src.lower().strip(" .")
     b = _UNIT_NAMES.get(dst.lower().strip(" .")) or dst.lower().strip(" .")
     if a == b:
@@ -126,13 +123,13 @@ def _factor(src: str, dst: str) -> Fraction | None:
 
 
 def _units(m, lab: int) -> tuple[list[str], list[str | None]]:
-    """Unità di misura per riga (colonna subito dopo i nomi nelle tabelle
-    ARTICLES), con le virgolette di ripetizione risolte.
+    """Unit of measure per row (the column right after the names in the ARTICLES tables), with
+    the ditto marks resolved.
 
-    Una virgoletta subito dopo un cambio d'unità è ambigua: nel 1913 «„» sotto
-    un «Lbs.» d'eccezione può tornare all'unità della sezione (p. 6: «11. Other
-    sorts „» sotto la farina in libbre è in Cwt., lo dicono i totali). Per
-    quelle righe si restituisce anche l'unità di prima, e decide la somma.
+    A ditto mark right after a change of unit is ambiguous: in 1913 „ under an exceptional
+    "Lbs." can go back to the section's unit (p. 6: "11. Other sorts „" under the flour in
+    pounds is in Cwt., the totals say so). For those rows the previous unit is returned too,
+    and the sum decides.
     """
     out: list[str] = []
     alts: list[str | None] = []
@@ -144,8 +141,8 @@ def _units(m, lab: int) -> tuple[list[str], list[str | None]]:
         if u in _DITTO or u.startswith("„"):
             u, alt = last, run_alt
         elif u and number(u) is None:
-            # solo un cambio d'unità rende ambigue le virgolette che seguono;
-            # un'unità ripetuta per esteso le riporta a sé
+            # only a change of unit makes the ditto marks that follow ambiguous; a unit repeated
+            # in full brings them back to itself
             run_alt = last if last and u != last else None
             last = u
         out.append(u)
@@ -154,8 +151,8 @@ def _units(m, lab: int) -> tuple[list[str], list[str | None]]:
 
 
 def _close(total: Fraction, parts: Fraction, converted: bool) -> bool:
-    """Senza conversioni la somma è esatta; con una conversione il totale
-    stampato è arrotondato all'unità."""
+    """Without conversions the sum is exact; with a conversion the printed total is rounded to
+    the unit."""
     return abs(total - parts) < 1 if converted else total == parts
 
 
@@ -164,11 +161,10 @@ def _numeric_row(m, r, cols) -> bool:
 
 
 def find_checks(grid: dict) -> list[dict]:
-    """Le somme della tabella, ciascuna con ``ok``: torna sui valori letti.
+    """The table's sums, each with ``ok``: it adds up on the values read.
 
-    Una cella che dovrebbe portare un numero e non si legge come tale fa
-    fallire la sua somma (``ok`` falso): nell'uscita di un modello è proprio
-    l'errore da mostrare.
+    A cell that should hold a number and does not read as one makes its sum fail (``ok`` false):
+    in a model's output it is precisely the error to show.
     """
     m = dense(grid)
     if not m:
@@ -179,7 +175,7 @@ def find_checks(grid: dict) -> list[dict]:
     num_cols = [k for k in range(cols) if k != lab and any(number(m[r][k]) is not None for r in range(hr, rows))]
     candidates: list[dict] = []
 
-    # 1) Merchandise + Treasure = Total, orizzontale (tabelle per paese)
+    # 1) Merchandise + Treasure = Total, horizontal (tables by country)
     head_rows = [r for r in range(min(rows, max(hr, 3))) if any(t and re.match(r"\s*merch", t, re.I) for t in m[r])]
     for h in head_rows:
         for a in range(cols - 2):
@@ -190,13 +186,13 @@ def find_checks(grid: dict) -> list[dict]:
                     vals = [m[r][a + i] for i in range(3)]
                     if all(v is not None for v in vals) and any(number(v) is not None for v in vals):
                         triple.append({"kind": "row", "cells": [[r, a], [r, a + 1]], "total": [r, a + 2]})
-                # la terna vale solo se torna almeno su una riga: con
-                # un'intestazione ancora scivolata di una colonna non tornerebbe
-                # da nessuna parte, e segnalarla tutta sarebbe un falso allarme
+                # the triple holds only when it adds up on at least one row: with a header still
+                # shifted by one column it would add up nowhere, and reporting all of it would
+                # be a false alarm
                 if any(_holds(m, c) for c in triple):
                     candidates += triple
 
-    # 2) Merchandise + Treasure = TOTAL, verticale (le due tabelle di p. 1)
+    # 2) Merchandise + Treasure = TOTAL, vertical (the two tables on p. 1)
     labels = [row_label(m, r, lab) for r in range(rows)]
     for r in range(1, rows - 1):
         if re.search(r"\btreasure\b", labels[r], re.I) and re.match(r"^\s*total\b", labels[r + 1], re.I):
@@ -209,9 +205,8 @@ def find_checks(grid: dict) -> list[dict]:
                 group = [{"kind": "col", "cells": [[q, k] for q in parts], "total": [r, k]} for k in num_cols]
                 candidates += group if any(_holds(m, c) for c in group) else []
 
-    # 3) somme di colonna e subtotali: per ogni riga «Total…» si prova una
-    #    serie di candidati e si tiene quello che la chiave soddisfa sul maggior
-    #    numero di colonne.
+    # 3) column sums and subtotals: for every "Total…" row a series of candidates is tried and
+    #    the one the key satisfies on the largest number of columns is kept.
     units, alts = _units(m, lab)
     articles = any(t and "quantit" in t.lower() for row in m[: max(hr, 2)] for t in row if t)
     qty_cols = set(range(lab + 2, lab + 7)) if articles else set()
@@ -234,8 +229,8 @@ def find_checks(grid: dict) -> list[dict]:
             "totals_above": [q for q in total_rows if prev_grand < q < t],
         }
         def weights(members: list[int], k: int, unit_of: dict[int, str]) -> dict[int, Fraction]:
-            """Gli addendi della colonna con il fattore che li porta
-            nell'unità del totale; fuori chi non si sa convertire."""
+            """The column's addends with the factor that takes them to the total's unit; those
+            that cannot be converted are left out."""
             if k not in qty_cols:
                 return {q: Fraction(1) for q in members}
             out = {}
@@ -275,8 +270,8 @@ def find_checks(grid: dict) -> list[dict]:
 
     out, seen = [], set()
     for c in candidates:
-        # la metà coperta di una cella unita non ha un valore proprio: il
-        # valore sta nella cella d'origine, che è già tra gli addendi
+        # the covered half of a merged cell has no value of its own: the value is in the origin
+        # cell, which is already among the addends
         c["cells"] = [[r, k] for r, k in c["cells"] if m[r][k] is not None]
         if not c["cells"]:
             continue
@@ -287,7 +282,7 @@ def find_checks(grid: dict) -> list[dict]:
         vs = _weighted(m, c)
         tv = value(m[c["total"][0]][c["total"][1]])
         if tv == 0 and all(v == 0 for v in vs):
-            continue  # tutto vuoto: niente da verificare
+            continue  # all empty: nothing to check
         c["ok"] = _holds(m, c)
         c["sum"] = None if None in vs else sum(vs)
         out.append(c)
@@ -295,7 +290,7 @@ def find_checks(grid: dict) -> list[dict]:
 
 
 def _weighted(m, check: dict) -> list[Fraction | None]:
-    """I valori degli addendi, convertiti nell'unità del totale se serve."""
+    """The values of the addends, converted to the total's unit when needed."""
     factors = check.get("factors") or {}
     out = []
     for r, k in check["cells"]:
@@ -313,7 +308,7 @@ def _holds(m, check: dict) -> bool:
 
 
 def _one_digit(a: Fraction, b: Fraction) -> bool:
-    """Due interi che differiscono per una cifra sola: il misread tipico."""
+    """Two integers that differ by a single digit: the typical misread."""
     if a < 0 or b < 0 or a.denominator != 1 or b.denominator != 1:
         return False
     sa, sb = str(a.numerator), str(b.numerator)
@@ -321,14 +316,14 @@ def _one_digit(a: Fraction, b: Fraction) -> bool:
 
 
 def _culprits(m, check: dict, vouched: set) -> set[tuple[int, int]]:
-    """Le celle da guardare per una somma che non torna, dalla più precisa:
+    """The cells to look at for a sum that does not add up, from the most precise:
 
-    1. le celle che dovrebbero portare un numero e non si leggono;
-    2. le celle che una cifra sola renderebbe giuste (il totale, o l'addendo
-       che, corretto della differenza, cambia una cifra) — fra quelle che
-       nessuna somma giusta garantisce, se ce ne sono;
-    3. altrimenti le celle non garantite, se sono poche;
-    4. altrimenti solo il totale: il conto dice «qui non torna», non dove.
+    1. the cells that should hold a number and cannot be read;
+    2. the cells a single digit would make right (the total, or the addend that, corrected by
+       the difference, changes one digit) — among those no correct sum vouches for, when there
+       are any;
+    3. otherwise the cells nothing vouches for, when they are few;
+    4. otherwise only the total: the arithmetic says "it does not add up here", not where.
     """
     total = tuple(check["total"])
     members = [tuple(x) for x in check["cells"]] + [total]
@@ -346,26 +341,25 @@ def _culprits(m, check: dict, vouched: set) -> set[tuple[int, int]]:
 
 
 def check_key(m: list[list[str | None]], check: dict) -> str:
-    """Identità di una somma per i valori che contiene, non per la posizione.
+    """Identity of a sum by the values it contains, not by its position.
 
-    Un refuso confermato resta tale finché nessuno tocca i suoi numeri: se
-    una cella cambia, la chiave cambia e la somma torna da controllare. Le
-    righe inserite sopra non la spostano.
+    A confirmed misprint stays one until someone touches its numbers: when a cell changes, the
+    key changes and the sum has to be checked again. Rows inserted above do not move it.
     """
     text = lambda rc: (m[rc[0]][rc[1]] or "").strip()  # noqa: E731
     return f"{check['kind']}:{text(check['total'])}=" + "+".join(text(rc) for rc in check["cells"])
 
 
 def check_grid(grid: dict) -> dict:
-    """Esito per l'editor: le somme, quante tornano, e le celle sospette.
+    """Outcome for the editor: the sums, how many add up, and the suspect cells.
 
-    Una somma che torna fa da garante per le sue celle; per ogni somma che
-    non torna `_culprits` sceglie le poche celle da guardare. Una cella
-    sospetta resta un suggerimento: l'ultima parola è dell'immagine.
+    A sum that adds up vouches for its cells; for every sum that does not, `_culprits` picks the
+    few cells to look at. A suspect cell remains a suggestion: the last word belongs to the
+    image.
 
-    Le somme che l'annotatore ha confrontato con la scansione e dichiarato
-    refusi della stampa (`grid["misprints"]`) restano false ma non contano
-    più come errori: la trascrizione segue la stampa, non l'aritmetica.
+    The sums the annotator compared with the scan and declared misprints (`grid["misprints"]`)
+    stay false but no longer count as errors: the transcription follows the print, not the
+    arithmetic.
     """
     checks = find_checks(grid)
     m = dense(grid)

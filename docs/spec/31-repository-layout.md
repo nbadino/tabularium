@@ -18,7 +18,9 @@ tabularium/
       db.py                 # SQLite schema, versioned migrations
       schemas.py            # Pydantic models
       models/               # one module per model: SPEC = serve + train + labels + cloud
-      domain/               # pure logic: otsl, vram, table_headers, table_similarity.
+      domain/               # pure logic: otsl, vram, table_headers, table_guard, table_similarity,
+                            # search_text (full-text search), table_series (tables put together),
+                            # iiif (library manifests).
                             #   No FastAPI, SQLite, HTTP or subprocess (tests/test_architecture.py)
       adapters/             # the outside world: store.py (meta key/value), projects.py
                             #   (settings_json), blocks.py (prefill reads/writes), runs.py
@@ -30,6 +32,7 @@ tabularium/
       services/             # one module per concern; the main ones:
         model_adapters.py   #   per-model prompts, parsers, capabilities (behaviour)
         model_labels.py     #   native → canonical label bridge
+        model_support.py    #   where each model runs, for the docs tables and the About page
         model_registry.py   #   catalog, downloads, local runnability (cloud templates
                             #   and serve recipes are derived from app/models/)
         serve_recipes.py / serve_manager.py / local_runtime.py / mlx_runtime.py / paddle_runtime.py
@@ -44,14 +47,22 @@ tabularium/
     tests/                  # pytest
     requirements.txt        # runtime deps (mirrored in pyproject.toml);
                             # requirements-dev.txt, requirements-uvdoc.txt (PaddleOCR)
+  clients/python/           # tabularium_client.py: one file, stdlib only, for scripts
   frontend/
     src/
       app/                  # shell: Layout, AuthGate, auth, ui, models hub logic, live, share dialog
+        cloud/              # remote destinations: CloudSetup picks one panel per provider; vast/ has
+                            # one hook and one view per step (account, GPU, server, connection)
       pages/                # one per route (Recognize, Results, Projects, Annotation, Dataset,
-                            # Training, Evaluation, Benchmark, Models, Playground, Settings, Users…)
-      studio/               # canvas, annotation state + history, components (ContentPane,
-                            # UniverSheet, TableWorkspacePanel, PageSidebar, PrefillDialog…)
+                            # Training, Evaluation, Benchmark, Models, Playground, Settings, Users, About…);
+                            # the header links only Projects and Models (DESIGN.md § Navigation)
+      studio/               # what AnnotationPage puts together: one hook per responsibility
+                            # (useOpenPage, useStudioNavigation, usePageBlocks, useDraftActions,
+                            # useRemoteChanges, usePrefill, useTableGrids,
+                            # useConsensusReview, usePageApproval, usePanelLayout…), the canvas,
+                            # and components (ContentPane, StudioToolbar, UniverSheet, PageSidebar…)
       lib/                  # api.ts, grid.ts, univerGrid.ts, coords, labels, dates, avatar…
+      test/                 # test setup; studioServer.ts, a Studio without backend, canvas or socket
       i18n/                 # it.ts (structure source of truth), en.ts, fr.ts
   conf/profiles/            # domain profiles
   docs/                     # documentation site (docs/guide/*), screenshots, internal notes

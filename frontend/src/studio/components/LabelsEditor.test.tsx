@@ -1,7 +1,7 @@
 // @vitest-environment jsdom
 /**
- * Editor delle classi: mostra l'origine (pubblica/custom), distingue i default
- * dalle custom, e salva **solo** le custom del progetto.
+ * Classes editor: it shows the origin (public/custom), tells the defaults from the custom ones,
+ * and saves **only** the project's custom ones.
  */
 import { afterEach, describe, expect, it, vi } from 'vitest'
 import { cleanup, render, screen, waitFor } from '@testing-library/react'
@@ -46,17 +46,17 @@ afterEach(() => {
 })
 
 describe('LabelsEditor', () => {
-  it('mostra l’origine delle classi e distingue default e custom', () => {
+  it("shows the classes' origin and tells default from custom", () => {
     render(<LabelsEditor projectId={7} labels={LABELS} onSaved={() => {}} />)
     expect(screen.getByText('già nota al modello')).toBeTruthy() // Title, pubblica
-    // Issue-date è custom ma di default; Vessel-name è custom del progetto.
+    // Issue-date is custom but a default; Vessel-name is custom of the project.
     expect(screen.getAllByText('da apprendere').length).toBe(2)
     expect(screen.getAllByText('di default').length).toBe(2)
-    // La classe custom è rimovibile; i default no.
+    // The custom class can be removed; the defaults cannot.
     expect(screen.getAllByRole('button', { name: 'Rimuovi' }).length).toBe(1)
   })
 
-  it('aggiunge una classe e salva solo le custom', async () => {
+  it('adds a class and saves only the custom ones', async () => {
     const user = userEvent.setup()
     const onSaved = vi.fn()
     mockPut.mockResolvedValue({ labels: LABELS } as never)
@@ -64,13 +64,13 @@ describe('LabelsEditor', () => {
     render(<LabelsEditor projectId={7} labels={LABELS} onSaved={onSaved} />)
 
     await user.click(screen.getByRole('button', { name: 'Aggiungi classe' }))
-    await user.type(screen.getByPlaceholderText('Es. Vessel-name'), 'Port-of-call')
+    await user.type(screen.getByPlaceholderText('Es. Nome-nave'), 'Port-of-call')
     await user.type(screen.getByPlaceholderText('VSL'), 'PRT')
     await user.type(
-      screen.getByPlaceholderText('Es. Please output the text content from the image.'),
+      screen.getByPlaceholderText('Es. Trascrivi il testo contenuto nell’immagine.'),
       'text',
     )
-    await user.type(screen.getByPlaceholderText('table, Table_document, grid'), 'port_name')
+    await user.type(screen.getByPlaceholderText('tabella, Table_document, griglia'), 'port_name')
     await user.click(screen.getByRole('button', { name: 'Aggiungi classe' }))
 
     await user.click(screen.getByRole('button', { name: 'Salva classi' }))
@@ -80,23 +80,23 @@ describe('LabelsEditor', () => {
     expect(path).toBe('/projects/7/labels')
     const names = body.labels.map((l) => l.name)
     expect(names).toEqual(['Vessel-name', 'Port-of-call'])
-    // Il sinonimo nativo viaggia nel payload: è il bridge del progetto.
+    // The native synonym travels in the payload: it is the project's bridge.
     expect(body.labels[1].aliases).toEqual(['port_name'])
     expect(onSaved).toHaveBeenCalled()
   })
 
-  it('blocca il salvataggio della bozza con nome non valido', async () => {
+  it('blocks saving the draft with an invalid name', async () => {
     const user = userEvent.setup()
     render(<LabelsEditor projectId={7} labels={LABELS} onSaved={() => {}} />)
 
     await user.click(screen.getByRole('button', { name: 'Aggiungi classe' }))
-    await user.type(screen.getByPlaceholderText('Es. Vessel-name'), '1bad')
+    await user.type(screen.getByPlaceholderText('Es. Nome-nave'), '1bad')
     await user.type(screen.getByPlaceholderText('VSL'), 'BAD')
     await user.type(
-      screen.getByPlaceholderText('Es. Please output the text content from the image.'),
+      screen.getByPlaceholderText('Es. Trascrivi il testo contenuto nell’immagine.'),
       'text',
     )
-    // Il pulsante di conferma della bozza resta spento finché il nome è invalido.
+    // The draft's confirm button stays off as long as the name is invalid.
     expect(screen.getByRole('button', { name: 'Aggiungi classe' })).toBeDisabled()
   })
 })

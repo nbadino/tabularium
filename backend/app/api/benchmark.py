@@ -1,8 +1,8 @@
-"""API benchmark multi-modello (M17): superficie a sé, staccata dal Fine-tuning.
+"""Multi-model benchmark API (M17): a surface of its own, separate from Fine-tuning.
 
-Si scelgono **modelli** (target: adapter + endpoint + nome servito) e **pagine**
-(con annotazione verificata). Il riferimento è l'annotazione umana; il benchmark
-non scrive nel DB, produce solo un report su disco.
+You choose **models** (target: adapter + endpoint + served name) and **pages** (with verified
+annotation). The reference is the human annotation; the benchmark does not write to the DB, it
+only produces a report on disk.
 """
 from __future__ import annotations
 
@@ -17,6 +17,7 @@ from ..services import auth as authsvc
 from ..services import benchmark as benchmod
 from ..services import dataset_builder as builder
 from ..services.i18n import parse_lang
+from ..services.url_security import validate_endpoint
 from .deps import require_resource
 from .projects import _get_project_or_404
 
@@ -48,7 +49,7 @@ def benchmark_pages(
     project_id: int,
     _auth: dict = Depends(require_resource(write=False)),
 ) -> dict:
-    """Pagine selezionabili per il benchmark (annotazione verificata)."""
+    """Pages that can be selected for the benchmark (verified annotation)."""
     with connect() as conn:
         _get_project_or_404(conn, project_id)
     return {"items": benchmod.selectable_pages(project_id)}
@@ -61,10 +62,14 @@ def run_benchmark(
     request: Request,
     _auth: dict = Depends(require_resource(write=True)),
 ) -> dict:
-    """Avvia il benchmark in background (nessuna scrittura nel DB)."""
+    """Start the benchmark in the background (nothing is written to the DB)."""
     lang = parse_lang(request.headers.get("accept-language"))
     with connect() as conn:
         _get_project_or_404(conn, project_id)
+    # Same gate as Evaluate: a refused endpoint is a 400, and no request leaves.
+    for target in payload.targets:
+        if target.url:
+            validate_endpoint(target.url)
     try:
         return benchmod.start_benchmark(
             project_id,
@@ -85,7 +90,7 @@ def benchmark_status(
     project_id: int,
     _auth: dict = Depends(require_resource(write=False)),
 ) -> dict:
-    """Stato del benchmark (running/done/error) — sopravvive al refresh della pagina."""
+    """Benchmark state (running/done/error) — survives a page refresh."""
     with connect() as conn:
         _get_project_or_404(conn, project_id)
     return benchmod.benchmark_status(project_id)
@@ -96,7 +101,7 @@ def latest_benchmark(
     project_id: int,
     _auth: dict = Depends(require_resource(write=False)),
 ) -> dict:
-    """Ultimo report di benchmark del progetto, se esiste (sola lettura)."""
+    """The project's latest benchmark report, if any (read-only)."""
     with connect() as conn:
         _get_project_or_404(conn, project_id)
     eval_dir = builder._project_dir(project_id) / "eval"  # noqa: SLF001

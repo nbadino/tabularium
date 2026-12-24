@@ -1,4 +1,4 @@
-"""Test per il legame VllmClient <-> adapter modello (Fase 2 multi-modello)."""
+"""Tests for the VllmClient <-> model adapter link (multi-model phase 2)."""
 from __future__ import annotations
 
 import json
@@ -19,9 +19,8 @@ def test_default_client_keeps_monkeyocrv2_prompts():
 
 
 def test_qwen_mlx_guard_overrides_official_repetition_penalty():
-    """Sul percorso MLX il guard deve vincere sul `repetition_penalty` 1.0 della
-    ricetta ufficiale (prima il `setdefault` lo rendeva un no-op) e aggiungere le
-    finestre; su vLLM non tocca nulla."""
+    """On the MLX path the guard must win over the official recipe's `repetition_penalty` 1.0
+    (before, `setdefault` made it a no-op) and add the windows; on vLLM it touches nothing."""
     adapter = model_adapters.get_adapter("qwen3-vl-8b")
 
     local = infmod.VllmClient(url="http://127.0.0.1:8889/v1", adapter=adapter)
@@ -41,10 +40,9 @@ def test_qwen_mlx_guard_overrides_official_repetition_penalty():
 
 
 def test_prompt_for_propagates_not_implemented_instead_of_falling_back():
-    # Un adapter che non sa fare un task deve fallire in modo esplicito, non
-    # ricevere in silenzio il prompt di un modello diverso (v. `_prompt_for`
-    # in inference.py): mandare il prompt end2end di MonkeyOCRv2 a un modello
-    # che non lo capisce è una degradazione silenziosa, non un fallback sicuro.
+    # An adapter that cannot do a task must fail explicitly, not silently receive a different
+    # model's prompt (see `_prompt_for` in inference.py): sending MonkeyOCRv2's end2end prompt
+    # to a model that does not understand it is a silent degradation, not a safe fallback.
     adapter = model_adapters.get_adapter("mineru2.5")
     try:
         infmod._prompt_for(adapter, "end2end", None, "FALLBACK-PROMPT")
@@ -54,9 +52,9 @@ def test_prompt_for_propagates_not_implemented_instead_of_falling_back():
 
 
 def test_prompt_for_still_falls_back_on_explicit_none_from_same_adapter():
-    # Diverso da NotImplementedError: qui è lo STESSO adapter a scegliere
-    # esplicitamente di non prompare per quella label (torna None), un
-    # default deliberato — quel ramo di `or fallback` resta.
+    # Different from NotImplementedError: here it is the SAME adapter that explicitly chooses
+    # not to prompt for that label (it returns None), a deliberate default — that `or fallback`
+    # branch stays.
     adapter = model_adapters.get_adapter("monkeyocrv2-parsing")
     resolved = infmod._prompt_for(adapter, "text", "Picture", "FALLBACK-PROMPT")
     assert resolved == "FALLBACK-PROMPT"
@@ -245,10 +243,10 @@ def test_trace_reports_effective_adapter_max_tokens(monkeypatch):
 
 
 def test_dots_serve_uses_required_chat_template_content_format():
-    # Verificato sul README ufficiale: il flag è obbligatorio e non interferisce
-    # con l'invio di contenuto multimodale in stile OpenAI (image_url + text) —
-    # controlla solo come vLLM serializza il testo per il chat template, non
-    # l'estrazione dei dati immagine (v. docstring di DotsOcrAdapter).
+    # Verified on the official README: the flag is mandatory and does not interfere with sending
+    # multimodal content in OpenAI style (image_url + text) — it only controls how vLLM
+    # serialises the text for the chat template, not the extraction of the image data (see the
+    # docstring of DotsOcrAdapter).
     command = model_adapters.get_adapter("dots-ocr").serve_command("/weights/dots", 8888)
     assert command is not None
     assert "--chat-template-content-format" in command
@@ -294,7 +292,7 @@ def test_qwen_native_page_reports_html_without_layout_coordinates():
         "<html><body><p>```html</p><table><tr><td>Ship</td></tr></table></body></html>"
     )
 
-    with pytest.raises(RuntimeError, match="senza coordinate di layout"):
+    with pytest.raises(RuntimeError, match="without layout coordinates"):
         client.qwen_native_page(Image.new("RGB", (400, 200), "white"))
 
 
@@ -410,14 +408,14 @@ def test_mineru_keeps_official_layout_and_full_table_context():
 
 
 def test_tolerant_items_accepts_category_and_label():
-    # Percorso letterale (ast.literal_eval sull'intera risposta): non filtra
-    # per chiave, qualunque dict passa.
+    # Literal path (ast.literal_eval on the whole response): it does not filter by key, any dict
+    # passes.
     literal = "[{'bbox': [1, 2, 3, 4], 'category': 'Table', 'text': 'ciao'}]"
     items = infmod._tolerant_items(literal)
     assert items == [{"bbox": [1, 2, 3, 4], "category": "Table", "text": "ciao"}]
 
-    # Percorso di recupero a blocchi (usato quando l'intera risposta non è una
-    # lista valida): richiede "bbox" più "label" O "category".
+    # Block recovery path (used when the whole response is not a valid list): it requires "bbox"
+    # plus "label" OR "category".
     truncated = "testo introduttivo {'bbox': [1, 2, 3, 4], 'category': 'Table', 'text': 'ciao'} coda"
     items = infmod._tolerant_items(truncated)
     assert len(items) == 1
@@ -444,7 +442,7 @@ def test_client_table_text_to_grid_dispatches_on_table_format(monkeypatch):
     grid = html_client._table_text_to_grid(
         "<table><tr><td>a</td><td>b</td></tr></table>"
     )
-    assert calls, "html_to_otsl doveva essere chiamato per un adapter table_format='html'"
+    assert calls, "html_to_otsl had to be called for a table_format='html' adapter"
 
 
 def test_html_adapter_keeps_native_otsl_from_paddle():
@@ -639,8 +637,7 @@ def test_streaming_complete_list_drains_until_done_for_non_modal(monkeypatch):
 
 
 def test_chat_errors_name_the_real_cause(monkeypatch):
-    """«Non raggiungibile» solo per guasti di rete: un 400 viene da un server
-    che ha risposto."""
+    """"Unreachable" only for network faults: a 400 comes from a server that answered."""
     import pytest
     import requests
 

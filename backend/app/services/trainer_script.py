@@ -1,19 +1,19 @@
-"""Generazione degli script di training, uno per toolchain.
+"""Generation of the training scripts, one per toolchain.
 
-Il generatore non conosce i modelli per nome: legge la ricetta dell'adapter
-(`train_recipes.py`) e produce il comando che la **documentazione ufficiale**
-di quel modello prescrive. Oggi i toolchain sono tre:
+The generator knows no model by name: it reads the adapter's recipe (`train_recipes.py`) and
+produces the command that model's **official documentation** prescribes. Today the toolchains
+are four:
 
-- ``ms-swift`` (MonkeyOCRv2, Qwen3-VL, Unlimited-OCR-2, DeepSeek-OCR-2,
-  dots.ocr, MinerU2.5). MonkeyOCRv2 usa il fork ufficiale in
-  ``parsing/train/ms-swift``, dove il flag è ``--train_type``; l'ms-swift
-  upstream usa ``--tuner_type``. Il flag sta nella ricetta.
+- ``ms-swift`` (MonkeyOCRv2, Qwen3-VL, Unlimited-OCR-2, DeepSeek-OCR-2, dots.ocr, MinerU2.5).
+  MonkeyOCRv2 uses the official fork in ``parsing/train/ms-swift``, where the flag is
+  ``--train_type``; upstream ms-swift uses ``--tuner_type``. The flag is in the recipe.
 - ``llama-factory`` (GLM-OCR): ``llamafactory-cli train <yaml>``.
-- ``paddleformers`` (PaddleOCR-VL): ``paddleformers-cli train <config>
-  key=value``.
+- ``paddleformers`` (PaddleOCR-VL): ``paddleformers-cli train <config> key=value``.
+- ``paddlex`` (the PP-DocLayoutV3 layout detector): ``python main.py -c <module config> -o
+  Global.mode=...`` from a PaddleX checkout.
 
-Se una ricetta non è eseguibile il generatore **fallisce**, indicando la doc
-ufficiale: non produce mai uno script che sembra giusto e non lo è.
+When a recipe is not executable the generator **fails**, pointing to the official doc: it never
+produces a script that looks right and is not.
 """
 from __future__ import annotations
 
@@ -28,8 +28,8 @@ from .dataset_builder import _project_dir
 from . import train_recipes as recipes
 from .training_views import build_view
 
-# Default storici del riferimento MonkeyOCRv2: restano il fallback quando una
-# chiamata non specifica nulla, ma ogni modello prende i propri dalla ricetta.
+# Historical defaults of the MonkeyOCRv2 reference: they stay the fallback when a call specifies
+# nothing, but every model takes its own from the recipe.
 DEFAULTS: dict = {
     "model": reference.HF_REPO,
     "model_path": "",
@@ -52,7 +52,7 @@ DEFAULTS: dict = {
 
 FAMILIES = ("layout", "text_rec", "table", "formula")
 
-# Famiglia canonica → chiave dei prompt della ricetta.
+# Canonical family → key of the recipe's prompts.
 _FAMILY_PROMPT_KEY = {
     "layout": "layout",
     "text_rec": "text",
@@ -66,12 +66,11 @@ def _now() -> str:
 
 
 def remote_shell_path(value: str) -> str:
-    """Quota un percorso remoto lasciando espandere `$HOME`.
+    """Quote a remote path while letting `$HOME` expand.
 
-    Il noleggio Vast restituisce `$HOME/tabularium-train/...`: quotarlo con
-    `shlex.quote` lo renderebbe letterale e `cd`/`dirname` cercherebbero una
-    cartella chiamata `$HOME`. Le virgolette doppie espandono la variabile e
-    proteggono comunque gli spazi.
+    The Vast rental returns `$HOME/tabularium-train/...`: quoting it with `shlex.quote` would
+    make it literal and `cd`/`dirname` would look for a folder called `$HOME`. Double quotes
+    expand the variable and still protect the spaces.
     """
     text = str(value or "")
     if text.startswith("$HOME/") or text.startswith("${HOME}/") or text.startswith("~/"):
@@ -82,10 +81,10 @@ def remote_shell_path(value: str) -> str:
 
 
 def _dataset_source(project_id: int) -> tuple[Path, str | None]:
-    """Risolvi l'ultimo snapshot immutabile, con fallback al dataset pubblico."""
+    """Resolve the latest immutable snapshot, with the public dataset as fallback."""
     base = _project_dir(project_id) / "dataset"
     if not base.exists():
-        raise FileNotFoundError("dataset non presente: eseguire prima la build (M4)")
+        raise FileNotFoundError("dataset not present: build it first (M4)")
     report_path = base / "report.json"
     if report_path.exists():
         try:
@@ -102,40 +101,39 @@ def _dataset_source(project_id: int) -> tuple[Path, str | None]:
 
 
 def resolve_config(cfg: dict) -> tuple[recipes.TrainRecipe, dict, str]:
-    """Ricetta + configurazione effettiva + tipo di training validato.
+    """Recipe + effective configuration + validated training type.
 
-    I valori passati esplicitamente vincono; quelli assenti li detta la
-    ricetta, con i suoi default ufficiali per il tipo di training. Un tipo non
-    ammesso dal modello (es. LoRA dove il vendor documenta solo full-SFT)
-    fallisce qui, non a metà del run.
+    Values passed explicitly win; the recipe dictates the missing ones, with its official
+    defaults for the training type. A type the model does not allow (e.g. LoRA where the vendor
+    documents only full-SFT) fails here, not halfway through the run.
     """
     adapter_id = str(cfg.get("adapter_id") or "monkeyocrv2-parsing")
     recipe = recipes.get_recipe(adapter_id)
     if recipe is None:
         raise ValueError(
-            f"nessuna ricetta di training per '{adapter_id}': "
-            "il modello non è addestrabile o non è a pesi aperti"
+            f"no training recipe for '{adapter_id}': the model cannot be trained or is not "
+            "open-weight"
         )
     if not recipe.trainable:
-        reason = recipe.note or "il vendor non distribuisce codice di training"
-        raise ValueError(f"'{adapter_id}' non è addestrabile: {reason}")
+        reason = recipe.note or "the vendor distributes no training code"
+        raise ValueError(f"'{adapter_id}' cannot be trained: {reason}")
     if not recipe.script_ready:
         raise NotImplementedError(
-            f"ricetta '{recipe.toolchain}' di '{adapter_id}' non ancora eseguibile "
-            f"da Tabularium; doc ufficiale: {recipe.official_doc}"
+            f"recipe '{recipe.toolchain}' of '{adapter_id}' cannot be run by Tabularium yet; "
+            f"official doc: {recipe.official_doc}"
         )
     train_type = str(cfg.get("train_type") or (recipe.train_types[0] if recipe.train_types else "lora"))
     if train_type not in recipe.train_types:
         raise ValueError(
-            f"'{adapter_id}' non supporta il training '{train_type}' "
-            f"(ammessi: {', '.join(recipe.train_types)}); doc ufficiale: {recipe.official_doc}"
+            f"'{adapter_id}' does not support '{train_type}' training (allowed: "
+            f"{', '.join(recipe.train_types)}); official doc: {recipe.official_doc}"
         )
     effective = dict(DEFAULTS)
     effective.update(recipe.defaults_for(train_type))
     effective.update({key: value for key, value in cfg.items() if value is not None})
-    # Il checkpoint di default è quello della ricetta, non il MonkeyOCRv2
-    # storico: senza questa riga un modello scelto per adapter ma senza
-    # `model` esplicito scaricherebbe il checkpoint sbagliato.
+    # The default checkpoint is the recipe's, not the historical MonkeyOCRv2: without this line
+    # a model chosen by adapter but without an explicit `model` would download the wrong
+    # checkpoint.
     if not str(cfg.get("model_path") or "").strip() and not str(cfg.get("model") or "").strip():
         effective["model"] = recipe.hf_repo
     return recipe, effective, train_type
@@ -149,20 +147,20 @@ def prepare_training_files(
     *,
     images_prefix: str | None = None,
 ) -> tuple[Path, Path]:
-    """Materializza la vista dati della ricetta e ne restituisce train/val.
+    """Materialise the recipe's data view and return its train/val.
 
-    La vista vive nella cartella del run: due run non si sovrascrivono, e lo
-    script generato legge esattamente i file che il manifest dichiara.
+    The view lives in the run's folder: two runs do not overwrite each other, and the generated
+    script reads exactly the files the manifest declares.
     """
     recipe = recipes.get_recipe(adapter_id)
     if recipe is None or not recipe.trainable:
-        raise ValueError(f"nessuna vista dati per '{adapter_id}'")
+        raise ValueError(f"no data view for '{adapter_id}'")
     source, _snapshot_id = _dataset_source(project_id)
     target = destination_dir or (_project_dir(project_id) / "dataset")
     view = build_view(recipe, source, target, images_prefix=images_prefix)
-    # Manifest della vista: dice quali famiglie sono entrate, con quali
-    # prompt e cosa era vuoto. Il run lo allega, così un checkpoint ha la sua
-    # provenienza dati senza doverla ricostruire.
+    # The view's manifest: it says which families went in, with which prompts, and what was
+    # empty. The run attaches it, so a checkpoint has its data provenance without having to
+    # reconstruct it.
     (target / "view.json").write_text(
         json.dumps(view.to_dict(), ensure_ascii=False, indent=2), encoding="utf-8"
     )
@@ -170,17 +168,20 @@ def prepare_training_files(
 
 
 def _python_bootstrap(cfg: dict, *, remote: bool, toolchain: str) -> str:
-    """Interprete/ambiente che rende visibile il comando del toolchain.
+    """Interpreter/environment that makes the toolchain's command visible.
 
-    `TRAIN_PYTHON` (o `ssh_python`) è autorevole: se è impostato, la sua
-    cartella entra nel PATH, così `swift`, `llamafactory-cli` e
-    `paddleformers-cli` vengono dallo stesso ambiente. Senza, si prova il
-    `.venv` del checkout del toolchain e solo per MonkeyOCRv2 si ricade
-    sull'ambiente conda ufficiale.
+    `TRAIN_PYTHON` (or `ssh_python`) is authoritative: when set, its folder enters the PATH, so
+    `swift`, `llamafactory-cli` and `paddleformers-cli` come from the same environment. Without
+    it, the `.venv` of the toolchain's checkout is tried, and only for MonkeyOCRv2 is the
+    official conda environment the fallback.
     """
     python_path = str(cfg.get("ssh_python") or "") if remote else config.TRAIN_PYTHON
     if python_path:
         return f'export PATH="$(dirname {remote_shell_path(python_path)}):$PATH"\n'
+    if toolchain == "paddlex" and not remote and config.PADDLEX_DIR:
+        venv = Path(config.PADDLEX_DIR) / ".venv" / "bin"
+        if (venv / "python").exists():
+            return f'export PATH={shlex.quote(str(venv))}:"$PATH"\n'
     if toolchain == "ms-swift" and str(cfg.get("adapter_id") or "") == "monkeyocrv2-parsing":
         return (
             'if command -v conda >/dev/null 2>&1; then\n'
@@ -192,13 +193,15 @@ def _python_bootstrap(cfg: dict, *, remote: bool, toolchain: str) -> str:
 
 
 def _workdir(cfg: dict, *, remote: bool, toolchain: str, adapter_id: str) -> str:
-    """Directory da cui eseguire il comando (config del toolchain relativa)."""
+    """Directory to run the command from (the toolchain's config is relative)."""
     if remote:
         return str(cfg.get("ssh_train_repo") or "")
     if toolchain == "llama-factory":
         return config.LLAMAFACTORY_DIR
     if toolchain == "paddleformers":
         return config.PADDLEFORMERS_DIR
+    if toolchain == "paddlex":
+        return config.PADDLEX_DIR
     if adapter_id == "monkeyocrv2-parsing":
         repo = Path(config.TRAIN_REPO) / "parsing" / "train" if config.TRAIN_REPO else None
         return str(repo) if repo and repo.is_dir() else ""
@@ -230,14 +233,14 @@ def _preamble(
 
 
 def _shell_path(value: str) -> str:
-    """Percorso per lo shell: `$RUN_DIR` resta espandibile, il resto è quotato."""
+    """Path for the shell: `$RUN_DIR` stays expandable, the rest is quoted."""
     if value.startswith("$RUN_DIR"):
         return f'"{value}"'
     return shlex.quote(value)
 
 
 def _resume_block(output_dir: str) -> str:
-    """Resume ufficiale: il `checkpoint-N` più alto nella output_dir."""
+    """Official resume: the highest `checkpoint-N` in the output_dir."""
     return f'''output_dir={_shell_path(output_dir)}
 resume_options=""
 if [ -d "$output_dir" ]; then
@@ -245,20 +248,20 @@ if [ -d "$output_dir" ]; then
     | sed -E 's/.*checkpoint-([0-9]+)$/\\1 &/' | sort -n | tail -1 | cut -d' ' -f2-)
   if [ -n "$latest" ]; then
     resume_options="--resume_from_checkpoint $latest"
-    echo ">> resume da $latest"
+    echo ">> resuming from $latest"
   fi
 fi
 '''
 
 
 def _attention(flag: str, *, packing: bool | None, padding_free: bool | None) -> str:
-    """`attn_impl` + fallback dichiarato quando flash-attn non è installato.
+    """`attn_impl` + declared fallback when flash-attn is not installed.
 
-    La doc ufficiale presume flash-attn. Se manca, `swift` con
-    `flash_attention_2` fallisce subito: meglio un fallback esplicito nel log.
-    `packing` e `padding_free` richiedono flash-attn per essere corretti: con
-    il fallback si spengono, invece di lasciare due flag che non possono
-    funzionare (`padding_free` senza flash-attn non isola le sequenze).
+    The official doc assumes flash-attn. When it is missing, `swift` with `flash_attention_2`
+    fails at once: an explicit fallback in the log is better. `packing` and `padding_free`
+    require flash-attn to be correct: with the fallback they are switched off, instead of
+    leaving two flags that cannot work (`padding_free` without flash-attn does not isolate the
+    sequences).
     """
     packing_value = "" if packing is None else ("True" if packing else "False")
     padding_value = "" if padding_free is None else ("True" if padding_free else "False")
@@ -266,13 +269,13 @@ def _attention(flag: str, *, packing: bool | None, padding_free: bool | None) ->
     if flag == "flash_attention_2":
         lines.append('ATTN="flash_attention_2"')
         lines.append('if ! python -c "import flash_attn" >/dev/null 2>&1; then')
-        lines.append('  echo ">> flash-attn non disponibile: uso attn_impl=eager, packing/padding_free off"')
+        lines.append('  echo ">> flash-attn not available: using attn_impl=eager, packing/padding_free off"')
         lines.append('  ATTN="eager"; PACKING="False"; PADDING_FREE="False"')
         lines.append("fi")
     elif flag == "flash_attn":
         lines.append('ATTN="flash_attn"')
         lines.append('if ! python -c "import flash_attn" >/dev/null 2>&1; then')
-        lines.append('  echo ">> flash-attn non disponibile: uso attn_impl=sdpa, packing/padding_free off"')
+        lines.append('  echo ">> flash-attn not available: using attn_impl=sdpa, packing/padding_free off"')
         lines.append('  ATTN="sdpa"; PACKING="False"; PADDING_FREE="False"')
         lines.append("fi")
     elif flag:
@@ -309,23 +312,26 @@ def _ms_swift_script(cfg: dict, recipe: recipes.TrainRecipe, run_dir: Path, trai
     train_arg, val_arg = _dataset_args(cfg, remote=remote, train_file=train_file, val_file=val_file)
     out_dir = _output_dir(cfg, recipe, run_dir, train_type, remote=remote)
     if remote:
-        # Lo script fa `cd` nel repo del toolchain: i percorsi relativi alla
-        # directory sincronizzata (`dataset/`, `checkpoints/`) diventerebbero
-        # percorsi del repo. `$RUN_DIR` è calcolato prima del `cd`.
+        # The script does `cd` into the toolchain's repo: paths relative to the synchronised
+        # directory (`dataset/`, `checkpoints/`) would become paths of the repo. `$RUN_DIR` is
+        # computed before the `cd`.
         train_arg = "$RUN_DIR/dataset/train.jsonl"
         val_arg = "$RUN_DIR/dataset/val.jsonl"
         out_dir = f"$RUN_DIR/checkpoints/{recipe.adapter_id}_{train_type}"
     workdir = _workdir(cfg, remote=remote, toolchain="ms-swift", adapter_id=recipe.adapter_id)
 
     env_lines = []
+    # Qwen-VL token bounds (ms-swift `qwen3_vl`/`qwen3_5` env vars): declared per recipe.
+    if flags.get("image_min_token_num"):
+        env_lines.append(f'export IMAGE_MIN_TOKEN_NUM={int(flags["image_min_token_num"])}')
     if flags.get("image_max_token_num"):
         env_lines.append(f'export IMAGE_MAX_TOKEN_NUM={int(flags["image_max_token_num"])}')
     if cfg.get("max_pixels") and "max_pixels" in recipe.defaults:
         env_lines.append(f'export MAX_PIXELS={int(cfg["max_pixels"])}')
-    # La cache dei pesi è condivisa e persistente, non una cartella della run:
-    # un checkpoint è immutabile e riscaricarlo a ogni run costa decine di GB
-    # (e su un host remoto la run vive in /tmp, quindi si perde al riavvio).
-    # `model_cache` permette di puntarla esplicitamente (disco dati, NFS…).
+    # The weights cache is shared and persistent, not a folder of the run: a checkpoint is
+    # immutable and downloading it again at every run costs tens of GB (and on a remote host the
+    # run lives in /tmp, so it is lost on reboot). `model_cache` lets it be pointed explicitly
+    # (data disk, NFS…).
     explicit_cache = str(cfg.get("model_cache") or "").strip()
     if remote:
         env_lines.append(
@@ -344,22 +350,21 @@ def _ms_swift_script(cfg: dict, recipe: recipes.TrainRecipe, run_dir: Path, trai
         f"  --template {recipe.swift_template} \\",
     ]
     if cfg.get("use_hf"):
-        # I repo delle ricette sono HuggingFace: su un host fuori dalla Cina
-        # ModelScope è solo un mirror più lento e può non avere il checkpoint.
+        # The recipes' repos are HuggingFace: on a host outside China ModelScope is only a
+        # slower mirror and may not have the checkpoint.
         args.append("  --use_hf true \\")
     if flags.get("attn_impl"):
         args.append('  --attn_impl "$ATTN" \\')
     args += [
         f'  --dataset "{train_arg}" \\',
         f'  --val_dataset "{val_arg}" \\',
-        # Lo split è per pagina e lo fa Tabularium: ms-swift non deve
-        # ritagliarsi un 1% dal training (default 0.01) e cambiare le pagine.
+        # The split is per page and Tabularium does it: ms-swift must not cut itself a 1% out of
+        # the training set (default 0.01) and change the pages.
         "  --split_dataset_ratio 0.0 \\",
         "  --load_from_cache_file True \\",
-        # Con DeepSpeed i worker del DataLoader non riescono a serializzare
-        # l'hook del motore (`Can't pickle ... _module_forward_post_hook`):
-        # il run muore al primo batch. 0 worker è più lento ma esegue; il
-        # valore ufficiale 4 resta quando DeepSpeed non è in uso.
+        # With DeepSpeed the DataLoader workers cannot serialise the engine's hook (`Can't
+        # pickle ... _module_forward_post_hook`): the run dies at the first batch. 0 workers is
+        # slower but it runs; the official value 4 stays when DeepSpeed is not in use.
         f"  --dataloader_num_workers {0 if (flags.get('deepspeed') and not cfg.get('disable_deepspeed')) else 4} \\",
         "  --dataset_num_proc 4 \\",
         "  --dataset_shuffle True \\",
@@ -506,9 +511,8 @@ def _llama_factory_script(cfg: dict, recipe: recipes.TrainRecipe, run_dir: Path,
     return (
         _preamble(cfg, remote=remote, toolchain="llama-factory", workdir=workdir)
         + "\n"
-        # Heredoc senza quoting: `$RUN_DIR` è l'unica espansione presente e
-        # deve diventare un percorso assoluto prima che LLaMA-Factory legga lo
-        # YAML (che non espande variabili).
+        # Unquoted heredoc: `$RUN_DIR` is the only expansion present and must become an absolute
+        # path before LLaMA-Factory reads the YAML (which does not expand variables).
         + 'cat > "$RUN_DIR/train_llamafactory.yaml" <<YAML\n'
         + yaml_text
         + "YAML\n\n"
@@ -526,8 +530,8 @@ def _paddleformers_script(cfg: dict, recipe: recipes.TrainRecipe, run_dir: Path,
     config_file = recipe.paddleformers_config.get(train_type)
     if not config_file:
         raise NotImplementedError(
-            f"PaddleFormers non documenta il training '{train_type}' per '{recipe.adapter_id}'; "
-            f"doc ufficiale: {recipe.official_doc}"
+            f"PaddleFormers does not document '{train_type}' training for '{recipe.adapter_id}'; "
+            f"official doc: {recipe.official_doc}"
         )
     workdir = _workdir(cfg, remote=remote, toolchain="paddleformers", adapter_id=recipe.adapter_id)
     train_arg, val_arg = _dataset_args(cfg, remote=remote, train_file=train_file, val_file=val_file)
@@ -536,9 +540,9 @@ def _paddleformers_script(cfg: dict, recipe: recipes.TrainRecipe, run_dir: Path,
     pre_alloc = flags.get("pre_alloc_memory") or {}
     pre_alloc_value = pre_alloc.get(train_type) if isinstance(pre_alloc, dict) else pre_alloc
 
-    # Su host remoto i percorsi locali non esistono: lo script gira dalla
-    # cartella sincronizzata, quindi `$RUN_DIR` va lasciato espandere dalla
-    # shell. Quotarlo con shlex lo renderebbe letterale.
+    # On a remote host the local paths do not exist: the script runs from the synchronised
+    # folder, so `$RUN_DIR` must be left for the shell to expand. Quoting it with shlex would
+    # make it literal.
     def run_path(value: str) -> str:
         return f'"$RUN_DIR/{value}"' if remote else shlex.quote(value)
 
@@ -566,8 +570,8 @@ def _paddleformers_script(cfg: dict, recipe: recipes.TrainRecipe, run_dir: Path,
         + "".join(f"  {arg} \\\n" for arg in overrides)
     ).rstrip(" \\\n")
     return (
-        # PaddleFormers usa tutte le GPU visibili e scarta NPROC_PER_NODE: non
-        # va esportato, per non suggerire un parallelismo che non controlla.
+        # PaddleFormers uses all the visible GPUs and discards NPROC_PER_NODE: it must not be
+        # exported, so as not to suggest a parallelism it does not control.
         _preamble(cfg, remote=remote, toolchain="paddleformers", workdir=workdir, nproc_env=False)
         + "\n"
         + command
@@ -575,8 +579,113 @@ def _paddleformers_script(cfg: dict, recipe: recipes.TrainRecipe, run_dir: Path,
     )
 
 
+# ---------------------------------------------------------------------------
+# PaddleX (PP-DocLayoutV3)
+# ---------------------------------------------------------------------------
+# `main.py` (`Engine().run()`) with two in-process patches, the vendor tree untouched.
+# 1. PaddleX 3.7 `instance_seg.model.evaluate` calls len() on the device ids, which are None
+#    on "cpu" (an empty list means the same single device).
+# 2. The PaddleDetection config picks `best_model` by `target_metrics: mask`, but its metric
+#    runs with `eval_mask: False`, so mask AP is never computed: every epoch scored 0 and
+#    `best_model` was simply the last one (run_1795177808184, 2026-11-20). The detector is
+#    used for its boxes, so the best epoch is chosen on bbox AP.
+# shortcut: drop each patch when PaddleX fixes it upstream.
+_PADDLEX_MAIN = """from paddlex.engine import Engine
+from paddlex.repo_apis.PaddleDetection_api.instance_seg import config as instance_config
+from paddlex.repo_apis.PaddleDetection_api.instance_seg import model as instance_seg
+_parse_device = instance_seg.parse_device
+instance_seg.parse_device = lambda device: (lambda kind, ids: (kind, ids or []))(*_parse_device(device))
+_dump = instance_config.InstanceSegConfig.dump
+def _dump_bbox(self, config_path):
+    self._dict["target_metrics"] = "bbox"
+    return _dump(self, config_path)
+instance_config.InstanceSegConfig.dump = _dump_bbox
+Engine().run()
+"""
+
+
+def _paddlex_script(cfg: dict, recipe: recipes.TrainRecipe, run_dir: Path, train_file: Path, val_file: Path) -> str:
+    """check_dataset -> evaluate the official weights -> train -> evaluate best_model.
+
+    Both evaluations use the vendor's metric on the same val split, so the run says what
+    fine-tuning changed. `Global.output` sits under `checkpoints/`, the folder a remote run
+    brings home.
+    """
+    from ..models import pp_doclayoutv3 as detector
+
+    if str(cfg.get("resume_run_id") or "").strip():
+        raise NotImplementedError("PP-DocLayoutV3: resuming a run is not supported yet; start a new run")
+    remote = str(cfg.get("executor", "local")).strip().lower() in {"ssh", "vast", "runpod"}
+    workdir = _workdir(cfg, remote=remote, toolchain="paddlex", adapter_id=recipe.adapter_id)
+    dataset = '"$RUN_DIR/dataset"' if remote else shlex.quote(str(train_file.parent.parent))
+    out_dir = _output_dir(cfg, recipe, run_dir, "full", remote=remote)
+    output = f'"$RUN_DIR/{out_dir}"' if remote else shlex.quote(out_dir)
+    flags = recipe.flags
+    url = str(flags["pretrained_weights"])
+    # `Evaluate.weight_path` must be a local file (PaddleX takes its abspath), so the official
+    # weights are fetched once into the shared PaddleX cache, never into the run.
+    weights = str(cfg.get("model_path") or "").strip()
+    fetch = []
+    if not weights:
+        weights = "$WEIGHTS"
+        fetch = [
+            f'WEIGHTS="${{PADDLE_PDX_CACHE_HOME:-$HOME/.paddlex}}/official_pretrained_model/{url.rsplit("/", 1)[-1]}"',
+            'if [ ! -s "$WEIGHTS" ]; then',
+            '  mkdir -p "$(dirname "$WEIGHTS")"',
+            f'  python -c "import sys, urllib.request; urllib.request.urlretrieve(sys.argv[1], sys.argv[2] + \'.part\')" {shlex.quote(url)} "$WEIGHTS"',
+            '  mv "$WEIGHTS.part" "$WEIGHTS"',
+            "fi",
+        ]
+    weights_arg = '"$WEIGHTS"' if weights == "$WEIGHTS" else shlex.quote(weights)
+    gpus = str(cfg.get("gpus") or "0")
+    train = [
+        f"Train.epochs_iters={int(cfg['epochs'])}",
+        f"Train.batch_size={int(cfg['batch_size'])}",
+        f"Train.learning_rate={float(cfg['learning_rate']):g}",
+        f"Train.warmup_steps={int(cfg['warmup_steps'])}",
+        f"Train.log_interval={int(cfg['log_interval'])}",
+        f"Train.eval_interval={int(cfg['eval_interval'])}",
+        f"Train.pretrain_weight_path={weights_arg}",
+    ]
+    lines = [
+        _preamble(cfg, remote=remote, toolchain="paddlex", workdir=workdir, nproc_env=False),
+        f"CONFIG={shlex.quote(str(flags['paddlex_config']))}",
+        f"DATA={dataset}",
+        f"OUT={output}",
+        # A registered training device of the module: GPU when this paddle has CUDA, else CPU.
+        f'DEVICE=$(python -c "import paddle; print(\'gpu:{gpus}\' if paddle.device.is_compiled_with_cuda() else \'cpu\')")',
+        'echo ">> PaddleX device: $DEVICE"',
+        *fetch,
+        # Run from the PaddleX checkout (its `paddlex/` package), as `python main.py` would.
+        "pdx() {",
+        '  python - -c "$CONFIG" -o Global.dataset_dir="$DATA" -o Global.device="$DEVICE" \\',
+        f'    -o Train.num_classes={int(flags["num_classes"])} "$@" <<\'PY\'',
+        _PADDLEX_MAIN.rstrip(),
+        "PY",
+        "}",
+        # PaddleX writes `<Global.output>/evaluate_result.json`; the run keeps a copy.
+        "pdx_eval() {",
+        '  local name="$1"; shift',
+        '  pdx -o Global.mode=evaluate -o Global.output="$OUT/$name" "$@"',
+        '  cp "$OUT/$name/evaluate_result.json" "$RUN_DIR/$name.json"',
+        '  echo ">> $name: $(cat "$RUN_DIR/$name.json" | tr -d "\\n ")"',
+        "}",
+        "",
+        'pdx -o Global.mode=check_dataset -o Global.output="$OUT/check_dataset"',
+        'echo ">> evaluate the official weights on the val split"',
+        f"pdx_eval eval_base -o Evaluate.weight_path={weights_arg}",
+        'pdx -o Global.mode=train -o Global.output="$OUT" \\',
+        "".join(f"  -o {arg} \\\n" for arg in train).rstrip(" \\\n"),
+        'echo ">> evaluate best_model on the val split"',
+        f'pdx_eval eval_trained -o Evaluate.weight_path="$OUT/{detector.BEST_WEIGHTS}"',
+        f'test -f "$OUT/{detector.INFERENCE_DIR}/inference.yml"',
+        f'echo ">> layout checkpoint: $OUT/{detector.INFERENCE_DIR}"',
+    ]
+    return "\n".join(lines) + "\n"
+
+
 def generate_script(cfg: dict, run_dir: Path, train_file: Path, val_file: Path) -> str:
-    """Script della ricetta dell'adapter, nel toolchain che il vendor documenta."""
+    """Script of the adapter's recipe, in the toolchain the vendor documents."""
     recipe, effective, train_type = resolve_config(cfg)
     run_dir = Path(run_dir)
     if recipe.toolchain == "ms-swift":
@@ -585,7 +694,9 @@ def generate_script(cfg: dict, run_dir: Path, train_file: Path, val_file: Path) 
         return _llama_factory_script(effective, recipe, run_dir, train_file, val_file)
     if recipe.toolchain == "paddleformers":
         return _paddleformers_script(effective, recipe, run_dir, train_file, val_file)
+    if recipe.toolchain == "paddlex":
+        return _paddlex_script(effective, recipe, run_dir, train_file, val_file)
     raise NotImplementedError(
-        f"toolchain '{recipe.toolchain}' non eseguito da questo generatore "
-        f"(vista dati '{recipe.data_view}'); doc ufficiale: {recipe.official_doc}"
+        f"toolchain '{recipe.toolchain}' not run by this generator (data view "
+        f"'{recipe.data_view}'); official doc: {recipe.official_doc}"
     )

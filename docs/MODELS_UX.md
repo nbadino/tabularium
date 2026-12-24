@@ -117,15 +117,15 @@ Progressive disclosure, three levels:
 
 Plain language, the vendor key in monospace as secondary text for experts. Examples:
 
-| Key | New label (it) | Help (it) |
+| Key | New label (en) | Help (en) |
 |---|---|---|
-| `max_pixels` | Dettaglio dell'immagine | Quanti pixel vede il modello. Più dettaglio, più lento; oltre il valore ufficiale il layout può peggiorare. |
-| `max_tokens` | Lunghezza massima della risposta | Oltre questo limite la pagina viene troncata. |
-| `temperature` | Casualità | 0 = sempre la stessa risposta. Per l'OCR il valore ufficiale è quasi sempre basso. |
-| `repetition_penalty` | Freno alle ripetizioni | Scoraggia il modello dal ripetere la stessa riga all'infinito. |
-| `gpu_memory_utilization` | Quota di memoria GPU | Quanta memoria della scheda il server può occupare. |
-| `max_model_len` | Contesto massimo | Pagina + risposta devono starci. Abbassalo se la GPU va in out-of-memory. |
-| `max_num_seqs` | Richieste in parallelo | Più alto = più pagine insieme, più memoria. |
+| `max_pixels` | Image detail | How many pixels the model sees. More detail is slower; above the official value the layout can get worse. |
+| `max_tokens` | Maximum answer length | Beyond this limit the page is cut off. |
+| `temperature` | Randomness | 0 = always the same answer. For OCR the official value is almost always low. |
+| `repetition_penalty` | Repetition brake | Discourages the model from repeating the same line forever. |
+| `gpu_memory_utilization` | GPU memory share | How much of the card's memory the server may take. |
+| `max_model_len` | Maximum context | Page + answer must fit. Lower it if the GPU runs out of memory. |
+| `max_num_seqs` | Parallel requests | Higher = more pages together, more memory. |
 
 All copy goes through `it.ts` / `en.ts` / `fr.ts` (R11).
 

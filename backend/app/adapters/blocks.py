@@ -37,25 +37,47 @@ class PageWriter:
     def human_blocks(self, page_id: int) -> int:
         """Blocks a person drew or verified: what `replace_drafts` never deletes."""
         row = self._conn.execute(
-            "SELECT COUNT(*) FROM blocks WHERE page_id=? AND (prefill_source IS NULL OR confirmed=1)",
+            "SELECT COUNT(*) FROM blocks WHERE page_id=? AND (prefill_source IS NULL OR confirmed=1 OR edited=1)",
             (page_id,),
         ).fetchone()
         return int(row[0] or 0)
 
     # --- writes --------------------------------------------------------
-    def replace_blocks(self, page_id: int, mode: str) -> dict[str, int]:
+    def replace_blocks(
+        self, page_id: int, mode: str, *, clear_consensus: bool = True
+    ) -> dict[str, int]:
         """Delete the blocks the chosen mode allows, and say how many went."""
         if mode == "merge":
             return {"blocks": 0, "grids": 0}
         if mode == "replace_drafts":
-            # Only prefill drafts: human work (hand-drawn or confirmed blocks) is
-            # never a draft, whatever its source.
+            # Only prefill drafts: human work (hand-drawn, confirmed or corrected
+            # blocks) is never a draft, whatever its source.
             rows = self._conn.execute(
                 "SELECT id FROM blocks WHERE page_id=? AND prefill_source IS NOT NULL "
-                "AND confirmed=0",
+                "AND confirmed=0 AND edited=0",
                 (page_id,),
             ).fetchall()
         else:  # replace / replace_all
+            # Wiping every block on an approved/exported page invalidates its approval
+            # even in solo projects without a `page_work` row. Unless this comes from
+            # adopting an active comparison model (`clear_consensus=False`), also mark
+            # older consensus comparisons superseded so stale diffs do not reappear.
+            if clear_consensus:
+                self._conn.execute(
+                    "UPDATE pages "
+                    "SET status = CASE WHEN status IN ('approved','exported') THEN 'review' ELSE status END, "
+                    "    consensus_cleared_through = MAX("
+                    "        consensus_cleared_through, "
+                    "        COALESCE((SELECT MAX(run_id) FROM consensus_outputs WHERE page_id=?), 0)"
+                    "    ) "
+                    "WHERE id=?",
+                    (page_id, page_id),
+                )
+            else:
+                self._conn.execute(
+                    "UPDATE pages SET status='review' WHERE id=? AND status IN ('approved','exported')",
+                    (page_id,),
+                )
             rows = self._conn.execute(
                 "SELECT id FROM blocks WHERE page_id=?", (page_id,)
             ).fetchall()
@@ -68,6 +90,17 @@ class PageWriter:
         ).fetchone()["n"]
         self._conn.execute(f"DELETE FROM blocks WHERE id IN ({placeholders})", ids)
         return {"blocks": len(ids), "grids": int(grids or 0)}
+
+    def kept_boxes(self, page_id: int) -> list[tuple[float, float, float, float]]:
+        """Boxes of the blocks on the page now: after `replace_blocks`, the ones it kept."""
+        rows = self._conn.execute("SELECT points FROM blocks WHERE page_id=?", (page_id,)).fetchall()
+        boxes = []
+        for row in rows:
+            points = json.loads(row["points"] or "[]")
+            if points:
+                xs, ys = [p[0] for p in points], [p[1] for p in points]
+                boxes.append((min(xs), min(ys), max(xs), max(ys)))
+        return boxes
 
     def insert_block(
         self,
@@ -138,7 +171,9 @@ class ReadOnlyPageWriter(PageWriter):
     def has_blocks(self, page_id: int) -> bool:
         return True
 
-    def replace_blocks(self, page_id: int, mode: str) -> dict[str, int]:
+    def replace_blocks(
+        self, page_id: int, mode: str, *, clear_consensus: bool = True
+    ) -> dict[str, int]:
         return {"blocks": 0, "grids": 0}
 
     def insert_block(self, page_id: int, **_fields: Any) -> int:

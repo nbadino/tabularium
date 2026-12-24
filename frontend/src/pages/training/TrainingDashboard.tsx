@@ -13,6 +13,7 @@ import type { AutoTrainingJob, TrainingRunItem, TrainingStatus } from '../../lib
 import { Badge, Module } from '../../app/ui'
 import { familyLabel, runStateLabel, RUN_STATE_TONE } from '../../lib/vocab'
 import { useI18n } from '../../i18n'
+import { GoldEvalPanel } from './GoldEvalPanel'
 
 export interface GpuPoint {
   i: number
@@ -105,6 +106,9 @@ export default function TrainingDashboard({ projectId, status, autoJob, metricsD
   const comparisonJob = run?.comparison_job
   const comparison = evaluation?.comparison
   const comparing = comparisonJob?.state === 'running'
+  const gold = run?.gold_eval
+  const goldPlan = job?.gold_eval
+  const goldExact = gold?.state === 'finished' && gold.aggregate?.cell_exact != null ? `${(gold.aggregate.cell_exact * 100).toFixed(1)}%` : '—'
   const recoveringComparison = comparing && comparisonJob?.instance_id != null
   const gpu = gpuHistory[gpuHistory.length - 1]
   const gpuName = comparing ? comparisonJob.gpu ?? job?.offer?.gpu_name ?? status?.gpu?.[0]?.name : job?.offer?.gpu_name ?? status?.gpu?.[0]?.name
@@ -112,11 +116,13 @@ export default function TrainingDashboard({ projectId, status, autoJob, metricsD
   const terminalJob = job && ['finished', 'failed', 'cancelled'].includes(job.state)
   const elapsed = comparisonJob?.started_at ? seconds(comparisonJob.started_at, comparisonJob.ended_at) : seconds(run?.started_at ?? job?.created_at, run?.ended_at ?? (terminalJob ? job.updated_at : undefined))
   const rentalElapsed = comparisonJob?.hourly_rate ? seconds(comparisonJob.started_at, comparisonJob.ended_at) : job ? seconds(job.created_at, terminalJob ? job.updated_at : undefined) : elapsed
-  const rawPhase = job?.state === 'finished' ? 'done' : job?.phase ?? (run?.state === 'finished' ? 'done' : run?.state === 'running' ? 'train' : 'rent')
+  const prepareFailed = run?.prepare_job?.state === 'failed'
+  const rawPhase = prepareFailed ? 'prepare' : job?.state === 'finished' ? 'done' : job?.phase ?? (run?.state === 'finished' ? 'done' : run ? 'train' : 'rent')
   const failedPhase = job?.failure_stage === 'training' ? 'train' : job?.failure_stage
-  const phase = rawPhase === 'failed' ? failedPhase ?? (summary?.steps && summary.steps === summary.total_steps ? 'prepare' : 'train') : rawPhase === 'training' ? 'train' : rawPhase
+  const phase = rawPhase === 'failed' ? failedPhase ?? (summary?.steps && summary.steps === summary.total_steps ? 'prepare' : 'train') : rawPhase === 'training' ? 'train' : rawPhase === 'gold_eval' ? 'prepare' : rawPhase
   const phaseIndex = AUTO_PHASES.indexOf(phase as (typeof AUTO_PHASES)[number])
-  const failed = job?.state === 'failed' || run?.state === 'failed'
+  const failed = job?.state === 'failed' || run?.state === 'failed' || prepareFailed
+  const reason = run?.error ?? (run?.state === 'failed' && run.exit_code ? `exit ${run.exit_code}` : null)
   const prepare = run?.prepare_job
   useEffect(() => {
     if (!showRunLog || !prepare || !projectId || !run?.run_id) return
@@ -153,7 +159,7 @@ export default function TrainingDashboard({ projectId, status, autoJob, metricsD
   const counts = run?.data_view_manifest?.counts
   const sampleCounts = counts ? Object.values(counts).reduce((sum, item) => ({ train: sum.train + item.train, val: sum.val + item.val }), {train: 0, val: 0}) : null
   const modelLoading = phase === 'sync' && run?.activity?.stage === 'model_loading'
-  const stage = modelLoading ? t('training.dashboard.activity.modelLoading') : comparing ? t(`training.comparison.phases.${comparisonJob.phase}`) : prepare?.state === 'running' ? t(`training.dashboard.prepare_${preparePhase}`) : failed ? t('training.dashboard.interrupted') : providerActivity ? t(`training.dashboard.activity.${providerActivity}`) : t(phaseKey(phase))
+  const stage = modelLoading ? t('training.dashboard.activity.modelLoading') : comparing ? t(`training.comparison.phases.${comparisonJob.phase}`) : prepare?.state === 'running' ? t(`training.dashboard.prepare_${preparePhase}`) : failed ? t('training.dashboard.interrupted') : providerActivity ? t(`training.dashboard.activity.${providerActivity}`) : phase === 'done' && prepare?.state !== 'finished' && !run?.checkpoint?.layout ? runStateLabel('finished') : t(phaseKey(phase))
   const remainingMatches = [...(status?.log_tail ?? '').matchAll(/remaining_time['"]?\s*:\s*['"]([^'"]+)/g)]
   const lastMetric = remainingMatches[remainingMatches.length - 1]
   const nextPhase = AUTO_PHASES[phaseIndex + 1]
@@ -193,6 +199,7 @@ export default function TrainingDashboard({ projectId, status, autoJob, metricsD
               : comparing ? t('training.dashboard.sameGpuComparison')
               : active && nextPhase ? t('training.dashboard.nextStage', { stage: t(phaseKey(nextPhase)) }) : null}
           </p>
+          {reason && <p className="mono break-words text-[12px] text-[color:var(--color-sig-text)]">{reason}</p>}
           {comparison && !comparing && <p className={`text-[13px] font-semibold ${comparison.verdict === 'regressed' || comparison.verdict === 'mixed' ? 'text-[color:var(--color-warn)]' : comparison.verdict === 'improved' ? 'text-[color:var(--color-ok)]' : ''}`}>
             {t(`training.comparison.verdicts.${comparison.verdict}`)}
             {comparison.deltas.table_teds && ` · TEDS ${(comparison.deltas.table_teds.baseline * 100).toFixed(2)}% → ${(comparison.deltas.table_teds.fine_tuned * 100).toFixed(2)}%`}
@@ -224,6 +231,7 @@ export default function TrainingDashboard({ projectId, status, autoJob, metricsD
             [t('training.dashboard.cost'), job?.cost_unknown ? '—' : money(dph, rentalElapsed)],
             [t('training.dashboard.loss'), checkpointOnly ? '—' : (latest?.loss ?? summary?.train_loss)?.toFixed(4) ?? '—'],
             [t('training.evalLoss'), (latestEval ?? summary?.eval_loss)?.toFixed(4) ?? '—'],
+            [t('training.gold.cellExact'), goldExact],
             [t(summary?.peak_gib != null ? 'training.peakMemory' : 'training.dashboard.memory'), summary?.peak_gib != null ? `${summary.peak_gib.toFixed(1)} GiB` : gpu ? `${gpu.mem}%` : '—'],
           ].filter(([, value]) => value !== '—').map(([label, value]) => (
             <div key={label} className="min-w-24">
@@ -321,7 +329,7 @@ export default function TrainingDashboard({ projectId, status, autoJob, metricsD
                     <YAxis domain={[0, 100]} unit="%" width={32} fontSize={10} tickLine={false} />
                     <Tooltip
                       contentStyle={{ background: '#fff', border: '1px solid #111', borderRadius: 0, fontSize: 11 }}
-                      formatter={(value: number) => [`${value.toFixed(1)}%`, t('training.dashboard.download')]}
+                      formatter={(value) => [`${Number(value).toFixed(1)}%`, t('training.dashboard.download')]}
                     />
                     <Area type="monotone" dataKey="percent" stroke="#111" fill="#111" fillOpacity={0.08} strokeWidth={1.3} isAnimationActive={false} />
                   </AreaChart>
@@ -360,7 +368,7 @@ export default function TrainingDashboard({ projectId, status, autoJob, metricsD
                   <YAxis stroke="#736d69" fontSize={11} width={44} domain={['auto', 'auto']} tickLine={false} />
                   <Tooltip
                     contentStyle={{ background: '#fff', border: '1px solid #111', borderRadius: 0, fontSize: 12 }}
-                    formatter={(value: number, name: string) => [value.toFixed(4), t(name === 'evalLoss' ? 'training.evalLoss' : 'training.loss')]}
+                    formatter={(value, name) => [Number(value).toFixed(4), t(name === 'evalLoss' ? 'training.evalLoss' : 'training.loss')]}
                     labelFormatter={(value) => t('training.step', { v: String(value) })}
                   />
                   <Area type="monotone" dataKey="loss" stroke="#a3000e" strokeWidth={1.5} fill="url(#lossFill)" connectNulls isAnimationActive={false} />
@@ -383,7 +391,7 @@ export default function TrainingDashboard({ projectId, status, autoJob, metricsD
                   <YAxis domain={[0, 100]} unit="%" stroke="#736d69" fontSize={11} width={36} tickLine={false} />
                   <Tooltip
                     contentStyle={{ background: '#fff', border: '1px solid #111', borderRadius: 0, fontSize: 12 }}
-                    formatter={(value: number, name: string) => [`${value}%`, name === 'util' ? t('training.dashboard.utilization') : t('training.dashboard.memory')]}
+                    formatter={(value, name) => [`${value}%`, name === 'util' ? t('training.dashboard.utilization') : t('training.dashboard.memory')]}
                   />
                   <Area type="monotone" dataKey="util" stroke="#111" fill="#111" fillOpacity={0.08} strokeWidth={1.5} isAnimationActive={false} />
                   <Area type="monotone" dataKey="mem" stroke="#a3000e" fill="#a3000e" fillOpacity={0.05} strokeWidth={1.2} isAnimationActive={false} />
@@ -398,9 +406,10 @@ export default function TrainingDashboard({ projectId, status, autoJob, metricsD
         </Module>}
       </div>}
 
-      {(evaluation || summary?.eval_token_acc != null || comparisonJob) && <Module
+      {(evaluation || summary?.eval_token_acc != null || comparisonJob || gold || goldPlan) && <Module
         tab={t('training.dashboard.performance')}
       >
+        <GoldEvalPanel record={gold} plan={goldPlan} />
         {comparisonJob && <div className="mb-4 space-y-2">
           <p className="text-[13px] font-semibold">{t('training.comparison.title')}</p>
           <p className="text-[12px]">{t(`training.comparison.phases.${comparisonJob.phase}`)}{comparisonJob.target ? ` · ${t(`training.comparison.${comparisonJob.target}`)}` : ''}</p>
@@ -460,7 +469,7 @@ export default function TrainingDashboard({ projectId, status, autoJob, metricsD
             <p className="mt-1 text-[11px] text-[color:var(--color-ink-3)]">{t('training.dashboard.tokenAccuracyHint')}</p>
           </div></details>
         )}
-        {runs.filter((item) => item.summary?.train_loss != null || item.summary?.eval_loss != null).length > 1 && (
+        {runs.filter((item) => item.summary?.train_loss != null || item.summary?.eval_loss != null || item.gold_eval?.aggregate).length > 1 && (
           <details className="mt-5">
             <summary className="w-fit cursor-pointer text-[12px] font-medium text-[color:var(--color-ink-2)]">{t('training.dashboard.compareRuns')}</summary>
             <table className="mt-1 w-full text-[11px]">
@@ -470,15 +479,19 @@ export default function TrainingDashboard({ projectId, status, autoJob, metricsD
                   <th className="py-1">{t('training.trainLoss')}</th>
                   <th className="py-1">{t('training.evalLoss')}</th>
                   <th className="py-1">{t('training.tokenAccuracy')}</th>
+                  <th className="py-1">{t('training.gold.columnExact')}</th>
+                  <th className="py-1">{t('training.gold.columnCer')}</th>
                 </tr>
               </thead>
               <tbody>
-                {runs.filter((item) => item.summary?.train_loss != null || item.summary?.eval_loss != null).slice(0, 5).map((item) => (
+                {runs.filter((item) => item.summary?.train_loss != null || item.summary?.eval_loss != null || item.gold_eval?.aggregate).slice(0, 5).map((item) => (
                   <tr key={item.run_id} className="border-t border-[color:var(--color-rule)]">
                     <td className="mono py-1">{item.run_id}</td>
                     <td className="mono py-1">{item.summary?.train_loss?.toFixed(4) ?? '—'}</td>
                     <td className="mono py-1">{item.summary?.eval_loss?.toFixed(4) ?? '—'}</td>
                     <td className="mono py-1">{item.summary?.eval_token_acc != null ? `${(item.summary.eval_token_acc * 100).toFixed(1)}%` : '—'}</td>
+                    <td className="mono py-1">{item.gold_eval?.aggregate?.cell_exact != null ? `${(item.gold_eval.aggregate.cell_exact * 100).toFixed(1)}%${item.gold_eval.complete === false ? '*' : ''}` : '—'}</td>
+                    <td className="mono py-1">{item.gold_eval?.aggregate?.cer != null ? `${(item.gold_eval.aggregate.cer * 100).toFixed(1)}%` : '—'}</td>
                   </tr>
                 ))}
               </tbody>

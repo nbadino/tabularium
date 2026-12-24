@@ -1,15 +1,15 @@
 /**
- * Accettazione di un invito: l'invitato sceglie la propria password dal link
- * che l'amministratore gli ha consegnato.
+ * Accepting an invitation: the invitee chooses their own password from the link the administrator
+ * gave them.
  *
- * Fuori dal Layout e dal gate di login: chi arriva qui non ha ancora un
- * account utilizzabile. Il token viaggia nella query string e viene consumato
- * una sola volta.
+ * Outside the Layout and the login gate: whoever gets here does not have a usable account yet.
+ * The token travels in the query string and is consumed only once.
  */
 import { useEffect, useState } from 'react'
 import { apiGet } from '../lib/api'
 import type { InviteStatus } from '../lib/types'
-import { Field } from '../app/ui'
+import { Field, PasswordInput } from '../app/ui'
+import { LocaleSwitch } from '../app/LocaleSwitch'
 import { useAuth } from '../app/auth'
 import { useI18n } from '../i18n'
 
@@ -46,7 +46,7 @@ export default function AcceptInvitePage() {
     setError(null)
     try {
       await acceptInvite(token, password)
-      // L'invito è consumato: si entra nell'app a tutti gli effetti.
+      // The invitation is consumed: they enter the app for all purposes.
       window.location.assign('/')
     } catch {
       setError(t('auth.inviteFailed'))
@@ -61,6 +61,9 @@ export default function AcceptInvitePage() {
       <div className="mod w-full max-w-sm rounded-lg p-6">
         <div className="mod-head border-b-[color:var(--color-rule-strong)]">
           <span className="mod-tab">{t('auth.inviteTitle')}</span>
+          <div className="mod-head-aux">
+            <LocaleSwitch />
+          </div>
         </div>
         <div className="mod-body">
           {loading ? (
@@ -77,23 +80,19 @@ export default function AcceptInvitePage() {
                 {t('auth.inviteFor', { name: status?.username ?? '' })}
               </p>
               <Field label={t('auth.newPassword')} hint={t('auth.passwordHint')}>
-                <input
-                  type="password"
+                <PasswordInput
                   value={password}
                   onChange={(e) => setPassword(e.target.value)}
                   autoComplete="new-password"
                   autoFocus
-                  className="fld"
                   aria-invalid={tooShort}
                 />
               </Field>
               <Field label={t('auth.confirmPassword')}>
-                <input
-                  type="password"
+                <PasswordInput
                   value={confirm}
                   onChange={(e) => setConfirm(e.target.value)}
                   autoComplete="new-password"
-                  className="fld"
                   aria-invalid={mismatch}
                 />
               </Field>

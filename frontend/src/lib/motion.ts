@@ -1,12 +1,12 @@
 /**
- * Movimento dei cambi di forma: ciò che cambia altezza o posto ci arriva
- * scorrendo invece di saltare. Web Animations API, solo `height` e
- * `transform`, e niente sotto `prefers-reduced-motion`.
+ * Movement of changes of shape: what changes height or place gets there by sliding instead of
+ * jumping. Web Animations API, only `height` and `transform`, and nothing under
+ * `prefers-reduced-motion`.
  */
 import { useLayoutEffect, useRef } from 'react'
 import type { RefObject } from 'react'
 
-/** La curva di tutto il sistema (v. DESIGN.md § Movimento). */
+/** The curve of the whole system (see DESIGN.md § Motion). */
 export const EASE_OUT = 'cubic-bezier(0.16, 1, 0.3, 1)'
 const DURATION = 260
 
@@ -15,9 +15,9 @@ export function prefersReducedMotion(): boolean {
 }
 
 /**
- * Quando `shape` cambia (una riga che si chiude in una riga sola e viceversa)
- * l'elemento scorre dalla vecchia alla nuova altezza. L'altezza si annota a
- * ogni render, così la «vecchia» è quella che si vedeva davvero un attimo prima.
+ * When `shape` changes (a row that closes into a single line and vice versa) the element slides
+ * from the old height to the new one. The height is noted at every render, so the "old" one is
+ * what was really visible an instant before.
  */
 export function useHeightTransition(ref: RefObject<HTMLElement | null>, shape: unknown): void {
   const height = useRef<number | null>(null)
@@ -42,12 +42,11 @@ export function useHeightTransition(ref: RefObject<HTMLElement | null>, shape: u
 }
 
 /**
- * Le righe di una lista che cambiano posto (una bozza confermata, un blocco
- * tolto, un riordino) scivolano al posto nuovo: tecnica FLIP — si misura dopo
- * il cambio, si parte dalla posizione vecchia, si arriva a zero. Le righe si
- * riconoscono da `data-block`. La lista deve essere posizionata (`relative`):
- * `offsetTop` si misura così dalla lista e non da ciò che le sta sopra — lo
- * stream del modello, che crescendo farebbe «muovere» ogni riga a ogni token.
+ * The rows of a list that change place (a confirmed draft, a removed block, a reordering) glide
+ * to the new place: FLIP technique — measure after the change, start from the old position,
+ * arrive at zero. The rows are recognised by `data-block`. The list must be positioned
+ * (`relative`): `offsetTop` is thus measured from the list and not from what is above it — the
+ * model's stream, which by growing would make every row "move" at every token.
  */
 export function useFlipList(ref: RefObject<HTMLElement | null>): void {
   const tops = useRef(new Map<string, number>())

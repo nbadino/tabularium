@@ -1,9 +1,8 @@
-"""Migrazioni SQLite versionate.
+"""Versioned SQLite migrations.
 
-Il contratto (AGENTS.md §6): versione corrente → applica N+1 → aggiorna meta.
-Questi test simulano DB alle versioni precedenti e verificano l'upgrade, più
-la difesa contro uno sviluppatore che aggiunge una migrazione senza
-aggiornare SCHEMA_VERSION.
+The contract (docs/spec/40-data-model.md): current version → apply N+1 → update meta. These
+tests simulate DBs at previous versions and check the upgrade, plus the defence against a
+developer who adds a migration without updating SCHEMA_VERSION.
 """
 from __future__ import annotations
 
@@ -15,7 +14,7 @@ from app import db, config
 
 
 def _fresh_conn() -> sqlite3.Connection:
-    """Connessione a un DB pulito (la tmp root di conftest)."""
+    """Connection to a clean DB (conftest's tmp root)."""
     config.ensure_dirs()
     if config.DB_PATH.exists():
         config.DB_PATH.unlink()
@@ -36,8 +35,8 @@ def test_new_db_is_stamped_with_current_version():
 
 
 def test_legacy_db_without_version_gets_baseline_then_current():
-    """Un DB senza ``schema_version`` registrata (pre-storia) non viene
-    sovrascritto in silenzio: registra la baseline, poi le migrazioni."""
+    """A DB without a recorded ``schema_version`` (pre-history) is not overwritten in silence:
+    it records the baseline, then the migrations."""
     with _fresh_conn() as conn:
         conn.executescript(db._SCHEMA)
         conn.commit()
@@ -50,7 +49,7 @@ def test_legacy_db_without_version_gets_baseline_then_current():
 
 
 def test_versioned_migration_applies_once_in_order(monkeypatch):
-    """Un DB alla baseline riceve le migrazioni e registra la versione corrente."""
+    """A DB at the baseline receives the migrations and records the current version."""
     with _fresh_conn() as conn:
         db.init_db()
         conn.execute("UPDATE meta SET value='6' WHERE key='schema_version'")
@@ -67,15 +66,15 @@ def test_versioned_migration_applies_once_in_order(monkeypatch):
 
 
 def test_migration_not_reapplied_on_second_init(monkeypatch):
-    """Le migrazioni sono una volta sola: se un secondo init le ri-applicasse,
-    ALTER TABLE fallirebbe per colonna duplicata — quindi il successo del
-    secondo init è la prova che non sono state rieseguite."""
+    """Migrations happen only once: if a second init re-applied them, ALTER TABLE would fail for
+    a duplicate column — so the success of the second init is the proof that they were not
+    run again."""
     with _fresh_conn() as conn:
         db.init_db()
 
-    db.init_db()  # prima applicazione
+    db.init_db()  # first application
 
-    # Un terzo init con lo stesso schema non ri-applica nulla.
+    # A third init with the same schema re-applies nothing.
     db.init_db()
 
     with db.connect() as conn:
@@ -85,8 +84,8 @@ def test_migration_not_reapplied_on_second_init(monkeypatch):
 
 
 def test_incomplete_migration_chain_raises(monkeypatch):
-    """Aggiungere una migrazione senza aggiornare SCHEMA_VERSION è un errore
-    visibile all'avvio, non un DB silenziosamente indietro."""
+    """Adding a migration without updating SCHEMA_VERSION is an error visible at startup, not a
+    DB silently left behind."""
     with _fresh_conn() as conn:
         db.init_db()
         conn.execute("UPDATE meta SET value='6' WHERE key='schema_version'")
@@ -96,7 +95,7 @@ def test_incomplete_migration_chain_raises(monkeypatch):
 
     monkeypatch.setattr(db, "_MIGRATIONS", [])  # dimenticata la migrazione 7/8
 
-    with pytest.raises(RuntimeError, match="manca una migrazione"):
+    with pytest.raises(RuntimeError, match="a migration is missing"):
         db.init_db()
 
 
@@ -279,3 +278,79 @@ def test_db_at_25_without_users_keeps_the_key_on_the_profile():
         row = conn.execute("SELECT credential_ref, key_required FROM compute_profiles").fetchone()
         assert row["credential_ref"] == "vault:consensus_profile_ccc" and row["key_required"] == 1
         assert conn.execute("SELECT count(*) FROM secrets").fetchone()[0] == 1
+
+
+def test_db_at_26_backfills_consensus_cleared_through_after_replace_all():
+    """Migration 27: pages overwritten by a newer `replace_all` run have their
+    older consensus comparison marked superseded (`consensus_cleared_through`), while
+    `replace_drafts` runs and comparisons newer than `replace_all` stay active."""
+    with _fresh_conn() as conn:
+        db.init_db()
+        conn.execute("ALTER TABLE pages DROP COLUMN consensus_cleared_through")
+        conn.execute("UPDATE meta SET value='26' WHERE key='schema_version'")
+        conn.execute("DELETE FROM projects")
+        conn.execute("INSERT INTO projects (id, name, root_dir) VALUES (1, 'P', '/tmp/p')")
+        for pid in (1, 2, 3):
+            conn.execute(
+                "INSERT INTO pages (id, project_id, rel_path, abs_path) VALUES (?,1,?,?)",
+                (pid, f"p{pid}.png", f"/tmp/p/p{pid}.png"),
+            )
+        conn.execute("INSERT INTO consensus_runs (id, project_id, state) VALUES (1, 1, 'finished')")
+        conn.execute("INSERT INTO consensus_runs (id, project_id, state) VALUES (2, 1, 'finished')")
+        # p1 & p2 had consensus run 1 finished on Nov 16; p3 had consensus run 2 on Nov 20.
+        for cid, pid, t in (
+            (1, 1, "2026-11-16T10:00:00+00:00"),
+            (1, 2, "2026-11-16T10:00:00+00:00"),
+            (2, 3, "2026-11-20T10:00:00+00:00"),
+        ):
+            conn.execute(
+                "INSERT INTO consensus_outputs (run_id, page_id, model_key, state, ended_at) "
+                "VALUES (?, ?, 'm1', 'finished', ?)",
+                (cid, pid, t),
+            )
+        # Recognition run 1 (replace_all) on p1 and p3 at Nov 19; run 2 (replace_drafts) on p2 at Nov 19.
+        conn.execute(
+            "INSERT INTO recognition_runs (id, project_id, state, engine, mode) "
+            "VALUES (1, 1, 'finished', 'model', 'replace_all')"
+        )
+        conn.execute(
+            "INSERT INTO recognition_runs (id, project_id, state, engine, mode) "
+            "VALUES (2, 1, 'finished', 'model', 'replace_drafts')"
+        )
+        for rid, pid in ((1, 1), (2, 2), (1, 3)):
+            conn.execute(
+                "INSERT INTO recognition_run_items (run_id, page_id, state, ended_at) "
+                "VALUES (?, ?, 'finished', '2026-11-19T15:00:00+00:00')",
+                (rid, pid),
+            )
+        conn.commit()
+
+    db.init_db()
+
+    with db.connect() as conn:
+        assert _version(conn) == db.SCHEMA_VERSION
+        rows = {
+            r["id"]: r["consensus_cleared_through"]
+            for r in conn.execute("SELECT id, consensus_cleared_through FROM pages ORDER BY id")
+        }
+        assert rows == {1: 1, 2: 0, 3: 0}
+
+
+def test_db_at_30_gets_the_api_tokens():
+    db.init_db()
+    with db.connect() as conn:
+        conn.execute("DROP TABLE api_tokens")
+        conn.execute("UPDATE meta SET value='30' WHERE key='schema_version'")
+        user = conn.execute(
+            "INSERT INTO users(username, password_hash, salt, role, created_at) VALUES ('t31', 'x', 's', 'editor', 'now')"
+        ).lastrowid
+        conn.commit()
+    db.init_db()
+    with db.connect() as conn:
+        assert _version(conn) == db.SCHEMA_VERSION
+        insert = "INSERT INTO api_tokens(user_id, name, token_hash, scope, created_at) VALUES (?, 'n', 'h', ?, 'now')"
+        with pytest.raises(sqlite3.IntegrityError):
+            conn.execute(insert, (user, "admin"))
+        conn.execute(insert, (user, "read"))
+        conn.execute("DELETE FROM users WHERE id=?", (user,))
+        assert conn.execute("SELECT COUNT(*) FROM api_tokens").fetchone()[0] == 0

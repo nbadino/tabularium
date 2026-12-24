@@ -277,6 +277,34 @@ already knows it, so transfer is free, while a custom class starts from zero and
 away from the others. `Title`, `Page-header`, `Section-header` and `List-item` entered the
 taxonomy for this reason.
 
+### 2.8 PP-DocLayoutV3 fine-tuning (PaddleX release/3.7, read 2026-11-20)
+The layout detector of Xiaomi-OCR-0's region mode (and of PaddleOCR-VL). Owner:
+`backend/app/models/pp_doclayoutv3.py`. Sources: the layout analysis tutorial, the module config
+`paddlex/configs/modules/layout_analysis/PP-DocLayoutV3.yaml`, the PaddleDetection config
+`paddlex/repo_apis/PaddleDetection_api/configs/PP-DocLayoutV3.yaml`, its registration in
+`instance_seg/register.py`, the checker `modules/layout_analysis/dataset_checker/dataset_src/check_dataset.py`.
+
+| Fact | Value |
+|---|---|
+| Command | `python main.py -c paddlex/configs/modules/layout_analysis/PP-DocLayoutV3.yaml -o Global.mode=check_dataset\|train\|evaluate\|predict` (plus `pdparams2safetensors`; no export mode documented) |
+| Dataset | `COCOInstSegDataset` + `read_order`; `images/`, `images_mask/` (same content, read by no code), `annotations/instance_train.json`, `annotations/instance_val.json`; `file_name` is relative to `images/` |
+| `read_order` | int ≥ 0, consecutive within an image: missing → error, gaps → warning |
+| Categories | 25, the official `inference.yml` `label_list` order, id = index: abstract, algorithm, aside_text, chart, content, display_formula, doc_title, figure_title, footer, footer_image, footnote, formula_number, header, header_image, image, inline_formula, number, paragraph_title, reference, reference_content, seal, table, text, vertical_text, vision_footnote |
+| Train defaults (module config) | `epochs_iters 100`, `batch_size 4`, `learning_rate 1e-4`, `warmup_steps 100`, `log_interval 10`, `eval_interval 1`, `pretrain_weight_path …/PP-DocLayoutV3_pretrained.pdparams` |
+| `num_classes` | the module config says 11 (its demo set), the PaddleDetection config and the pretrained head 25: Tabularium passes `Train.num_classes=25` |
+| Devices | registered: cpu, gpu, xpu, npu, mlu; AMP off, dy2st off. Install documented for Linux/Docker only. Apple Silicon CPU (paddle 3.3.1, measured 2026-11-20): check_dataset and evaluate work, training gets inf gradients at the first backward pass (`silu_grad`) |
+| Outputs | `output/best_model/best_model.pdparams`, `output/best_model/inference/` (`inference.json`, `inference.pdiparams`, `inference.yml`) |
+| Inference with it | `create_model("PP-DocLayoutV3", model_dir=<best_model/inference>)` |
+| Metric | `DocLayoutV3Metric` (bbox AP), returned by `Global.mode=evaluate` |
+| `best_model` | the PaddleDetection config selects on `target_metrics: mask` with `eval_mask: False`, so mask AP is never computed, every epoch ties at 0 and the last wins; Tabularium selects on bbox |
+| Snapshots | `Train.eval_interval` is PaddleDetection's `snapshot_epoch`: every evaluation keeps a ~632 MB folder (vendor default 1); Tabularium uses 5 |
+
+Known upstream defects worked around outside the vendor tree: `instance_seg.model.evaluate` calls
+`len()` on the device ids, `None` on `cpu`, and the best-model key above; both are patched
+in-process by the script's `Engine().run()` wrapper;
+PaddleDetection imports `pkg_resources` (setuptools < 81), and its numpy 1.x pin needs a pycocotools
+built against that numpy.
+
 ---
 
 ## Unlimited-OCR-2 request protocol
@@ -291,19 +319,16 @@ changed only the README), `infer.py` and `utils/process_unlimitedOCR2.py` in
 | Prompt | `"<PAGE><image>" * pages + "Multi page parsing."`, images first, in page order |
 | Request | `temperature` 0, `skip_special_tokens` false, `images_config.crop_mode` (true = gundam), streaming |
 | N-gram window | 128 for one page, 1024 for several (`custom_params.window_size`) |
-| Output budget | 8000 tokens per page for the whole request, per-page guard `max_page_tokens` 20000, client timeout 6000 s |
-| Long documents | no page limit: with `SGLANG_UOCR_EANABLE_DOC_LIMIT=1` the server splits a request into windows of `SGLANG_UOCR_DOC_*_PAGE_WINDOW` (10) pages plus one look-ahead page, carries the previous window's KV tail, and spends `max_tokens` across windows (`doc_split.py`, "global-cumulative-v1"); the 131072-token context bounds a window, not the document |
-| Streamed windows | each window's output is re-emitted as `<PAGE>body` per owned page; `finish_reason` is `length` if any window is incomplete |
+| Output budget | 8000 tokens per page (README); the rest of the context for a document (`infer.py`); per-page guard `max_page_tokens` 20000 |
 | PDF rendering | 300 DPI in the vendor's example |
 | Output | blocks `<BLOCK>label[x1,y1,x2,y2]<FORK>content`, one `<PAGE>` per input page |
 | Empty blocks | dropped, except image kinds (`_render_blocks`) |
-| Markdown | `process_unlimitedOCR2.convert`: titles by `<LEVELn>`, single-rooted heading tree; `cross_`/`append_` chains (text, table) and same-page `<MERGE>` grouped by union-find; table fragments merged, a continuation's leading rows equal to the first fragment's (up to 5) dropped; images as `![](page<N>_x1_y1_x2_y2.jpg)`. Reimplemented in `backend/app/domain/markdown_export.py` on blocks that keep these facts in `native` |
 
-Tabularium's own choices, not the vendor's: a document is a collection when the page belongs
-to one (its pages in project order, `rel_path, pdf_page`), otherwise one PDF or one folder of
-scans, and it goes whole in one request; grey or black-and-white pages are sent as one-channel PNG
-(the same pixels, half the bytes on grey register scans); `cross_`/`append_` fragments stay as one block per page; and a page
-the document request did not read (empty, or cut by the budget) is read again with the
-single-page request.
-Measured on an A40 (2026-11-10): after a page looped up to `max_page_tokens`, the model emitted
-`<PAGE><PAGE></td>` and stopped, leaving the next page unread.
+Tabularium's own choices, not the vendor's: a request holds at most 48 pages
+(`document_recognition.MAX_PAGES_PER_REQUEST`) and as many as the served context can both read
+and write; a PDF page is sent as the Studio shows it, at the scan's own resolution (200 DPI when
+the PDF declares none), not at a fixed 300 DPI; the upload of a document may stall for 120 s,
+because `requests` sends the body under the connect timeout; a page the document request
+returned empty is read again with the single-page request. Measured on an A40 (2026-11-10):
+after a page looped up to `max_page_tokens`, the model emitted `<PAGE><PAGE></td>` and stopped,
+leaving the next page unread.

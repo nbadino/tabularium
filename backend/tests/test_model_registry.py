@@ -1,4 +1,4 @@
-"""Test per il registro modelli: adapter aggiuntivi, stato installazione, API."""
+"""Tests for the model registry: additional adapters, installation state, API."""
 from __future__ import annotations
 
 import dataclasses
@@ -12,12 +12,11 @@ from app.services import model_adapters, model_registry
 
 
 def test_supported_prefill_modes_probes_prompt_for_not_declared_tasks():
-    # `capabilities.tasks` non è affidabile per questo (v. docstring di
-    # `supported_prefill_modes`): MonkeyOCRv2 sa fare end2end pur non
-    # dichiarandolo in `tasks`, dots.ocr dichiara "layout" in `tasks` ma il
-    # suo prompt_for lo rifiuta. La sonda deve rispecchiare la realtà, non
-    # il campo dichiarativo. `supports_native` è ciò che il prefill offre
-    # oggi: basta una via verificata (end2end preferita al due passi).
+    # `capabilities.tasks` is not reliable for this (see the docstring of
+    # `supported_prefill_modes`): MonkeyOCRv2 can do end2end though it does not declare it in
+    # `tasks`, dots.ocr declares "layout" in `tasks` but its prompt_for refuses it. The probe
+    # must mirror reality, not the declarative field. `supports_native` is what the prefill
+    # offers today: one verified way is enough (end2end preferred to the two steps).
     monkey = model_adapters.get_adapter("monkeyocrv2-parsing")
     assert model_adapters.supported_prefill_modes(monkey) == {
         "supports_two_stage": True, "supports_end2end": True, "supports_native": True,
@@ -36,11 +35,10 @@ def test_supported_prefill_modes_probes_prompt_for_not_declared_tasks():
     assert mineru.capabilities.local_mlx_repo == "opendatalab/MinerU2.5-Pro-2605-1.2B"
 
     paddle = model_adapters.get_adapter("paddleocr-vl")
-    # `supports_native` è True qui non per un prompt verificato, ma per il
-    # fallback dichiarato `page_layout_fallback == "ocr"` (il detector OCR
-    # locale segmenta, Paddle riconosce i crop) — v. anche
-    # `test_paddle_vl_exposes_gpu_recognition_with_explicit_layout_fallback`
-    # in test_inference_adapters.py, stessa asserzione.
+    # `supports_native` is True here not for a verified prompt, but for the declared fallback
+    # `page_layout_fallback == "ocr"` (the local OCR detector segments, Paddle recognises the
+    # crops) — see also `test_paddle_vl_exposes_gpu_recognition_with_explicit_layout_fallback`
+    # in test_inference_adapters.py, same assertion.
     assert model_adapters.supported_prefill_modes(paddle) == {
         "supports_two_stage": False, "supports_end2end": False, "supports_native": True,
     }
@@ -66,10 +64,9 @@ def test_huggingface_auth_status_never_exposes_token():
 
 
 def test_supports_export_probes_prompt_for_per_family():
-    # Il builder chiama `prompt_for` per layout/testo/tabella (v.
-    # `dataset_builder`): l'export è possibile solo dove tutte e tre le
-    # famiglie hanno un prompt. GLM, DeepSeek e Qwen usano prompt strutturati
-    # dedicati; dots.ocr e PaddleOCR-VL hanno percorsi end-to-end separati.
+    # The builder calls `prompt_for` for layout/text/table (see `dataset_builder`): the export
+    # is possible only where all three families have a prompt. GLM, DeepSeek and Qwen use
+    # dedicated structured prompts; dots.ocr and PaddleOCR-VL have separate end-to-end paths.
     assert model_adapters.supports_export(model_adapters.get_adapter("monkeyocrv2-parsing"))
     assert model_adapters.supports_export(model_adapters.get_adapter("mineru2.5"))
     assert not model_adapters.supports_export(model_adapters.get_adapter("dots-ocr"))
@@ -94,8 +91,8 @@ def test_model_adapters_endpoint_exposes_export_ready():
 def test_model_adapters_expose_maturity_without_equating_download_with_support():
     items = {item["adapter_id"]: item for item in model_adapters.list_adapters()}
     assert items["monkeyocrv2-parsing"]["maturity"] == "supported"
-    # Gli adapter alternativi possono avere una recipe o un download senza
-    # avere ancora il workflow completo verificato.
+    # The alternative adapters can have a recipe or a download without having the complete
+    # verified workflow yet.
     assert items["mineru2.5"]["maturity"] == "catalog"
 
 
@@ -128,8 +125,8 @@ def test_unknown_adapter_raises():
 
 
 def test_gemini_argon_is_remote_only_and_not_downloadable():
-    """Argon non ha pesi: non si scarica, non gira in locale, e l'unico
-    percorso è un endpoint esterno con protocollo Google."""
+    """Argon has no weights: it is not downloaded, it does not run locally, and the only path is
+    an external endpoint with Google's protocol."""
     row = {item["adapter_id"]: item for item in model_registry.list_models()}["gemini-argon"]
     assert row["hf_repo"] == ""
     assert row["downloadable"] is False
@@ -138,8 +135,8 @@ def test_gemini_argon_is_remote_only_and_not_downloadable():
     assert row["local"]["reason"] == "model_unsupported_locally"
     assert row["cloud_serve_ready"] is False
     assert row["export_ready"] is False
-    # END2END: bbox + label + contenuto (testata, numero, data, tabella) in una
-    # sola generazione; niente due-stadi.
+    # END2END: bbox + label + content (masthead, number, date, table) in a single generation; no
+    # two-stage.
     assert row["supports_native"] is True
     assert row["supports_two_stage"] is False
     assert row["supports_end2end"] is True
@@ -155,7 +152,7 @@ def test_install_state_reflects_disk_without_weights():
 
 def test_dots_ocr_serves_but_only_end2end_prompt_is_verified():
     adapter = model_adapters.get_adapter("dots-ocr")
-    # Il solo prompt confermato sul README ufficiale è quello end2end.
+    # The only prompt confirmed on the official README is the end2end one.
     try:
         adapter.prompt_for("table")
         raise AssertionError("doveva sollevare NotImplementedError")
@@ -167,7 +164,7 @@ def test_dots_ocr_serves_but_only_end2end_prompt_is_verified():
     assert "Format its text as HTML" in prompt
     assert "single JSON object" in prompt
     assert "human reading order" in prompt
-    # serve_command è verificato: il comando vLLM ufficiale del README.
+    # serve_command is verified: the README's official vLLM command.
     cmd = adapter.serve_command("/tmp/whatever", 8888)
     assert cmd[:3] == ["vllm", "serve", "/tmp/whatever"]
     assert "--trust-remote-code" in cmd
@@ -182,9 +179,8 @@ def test_mineru_serves_and_layout_table_prompts_are_implemented():
         "--logits-processors", "mineru_vl_utils:MinerULogitsProcessor",
         "--served-model-name", "mineru2.5",
     ]
-    # Protocollo reimplementato (v. docstring dell'adapter): layout/text/
-    # table/formula verificati sul client ufficiale, end2end resta non
-    # implementato (nessun equivalente in mineru-vl-utils).
+    # Reimplemented protocol (see the adapter's docstring): layout/text/table/formula verified
+    # on the official client, end2end stays not implemented (no equivalent in mineru-vl-utils).
     assert adapter.prompt_for("layout") == "\nLayout Detection:"
     assert adapter.prompt_for("table") == "\nTable Recognition:"
     try:
@@ -264,11 +260,10 @@ def test_mineru_parse_layout_reads_special_token_format():
 
 
 def test_mineru_parse_layout_falls_back_to_one_table_block_on_bare_otsl():
-    # Verificato live contro l'endpoint reale: su una pagina a piena tabella
-    # (il caso normale per il corpus Historic Shipping Index) il modello a
-    # volte non emette alcun wrapper <|box_start|>/<|ref_start|> e restituisce
-    # direttamente il dump OTSL — va trattato come un blocco Table a piena
-    # pagina, non come zero blocchi.
+    # Verified live against the real endpoint: on a page entirely filled by a table (the normal
+    # case for the Historic Shipping Index corpus) the model sometimes emits no
+    # <|box_start|>/<|ref_start|> wrapper and returns the OTSL dump directly — it must be
+    # treated as a full-page Table block, not as zero blocks.
     adapter = model_adapters.get_adapter("mineru2.5")
     raw = "<fcel>Vessel<fcel>Flag<nl><fcel>Almati<fcel>Du<nl>"
     items = adapter.parse_layout(raw)
@@ -297,8 +292,8 @@ def test_mineru_sampling_matches_official_client_defaults():
 
 
 def test_alternative_adapters_are_servable_and_have_structured_prompts():
-    # Deployment e integrazione OCR sono separati, ma questi adapter espongono
-    # ora prompt strutturati specifici oltre al comando di serving.
+    # Deployment and OCR integration are separate, but these adapters now expose specific
+    # structured prompts besides the serving command.
     for adapter_id in ("glm-ocr", "deepseek-ocr", "qwen3-vl-8b"):
         adapter = model_adapters.get_adapter(adapter_id)
         assert adapter.serve_command("/tmp/whatever", 8888) is not None
@@ -306,10 +301,9 @@ def test_alternative_adapters_are_servable_and_have_structured_prompts():
 
 
 def test_the_largest_mlx_variant_that_fits_this_mac_is_picked():
-    # Il verdetto guardava solo il bf16 di default: su un Mac da 8 GB il
-    # modello risultava «memoria insufficiente» e «Questo Mac» restava spento,
-    # quindi la scelta della variante — che viene dopo — non si raggiungeva mai,
-    # anche se l'8-bit ci sta.
+    # The verdict looked only at the default bf16: on an 8 GB Mac the model came out as
+    # "insufficient memory" and "This Mac" stayed off, so the choice of the variant — which
+    # comes afterwards — was never reached, even though the 8-bit one fits.
     from app.services.hardware import mlx_variant_fits, pick_mlx_repo, plan_local, mlx_variant_factor
 
     # No built-in model declares MLX variants at the moment: the selection logic is
@@ -336,7 +330,7 @@ def test_the_largest_mlx_variant_that_fits_this_mac_is_picked():
     assert not mlx_variant_fits(cap, "mlx-community/Example-bf16", small)
     assert mlx_variant_fits(cap, "mlx-community/Example-8bit", small)
 
-    # Senza una scelta salvata: un Mac grande resta sul bf16, uno da 8 GB passa all'8-bit.
+    # Without a saved choice: a large Mac stays on bf16, an 8 GB one moves to 8-bit.
     assert pick_mlx_repo(cap, large) == "mlx-community/Example-bf16"
     picked = pick_mlx_repo(cap, small)
     assert picked == "mlx-community/Example-8bit"
@@ -346,9 +340,9 @@ def test_the_largest_mlx_variant_that_fits_this_mac_is_picked():
     )
     assert plan["runnable"] is True and plan["runtime"] == "mlx-vlm"
 
-    # Una scelta salvata vince sempre, anche se non ci sta: il verdetto lo dirà.
+    # A saved choice always wins, even when it does not fit: the verdict will say so.
     assert pick_mlx_repo(cap, small, saved="mlx-community/Example-bf16") == "mlx-community/Example-bf16"
-    # Nessuna variante entra: resta il default.
+    # No variant fits: the default stays.
     assert pick_mlx_repo(cap, mac(4.0)) == cap.local_mlx_repo
 
 def test_list_models_api_merges_capabilities_and_install_state():
@@ -364,7 +358,7 @@ def test_list_models_api_merges_capabilities_and_install_state():
         assert by_id["dots-ocr"]["hf_repo"] == "dots-studio/dots.mocr"
         assert by_id["dots-ocr"]["download_only"] is False
         assert by_id["deepseek-ocr"]["hf_repo"] == "deepseek-ai/DeepSeek-OCR-2"
-        # Ora servibile in locale (vllm serve generico): non più "solo download".
+        # Now it can be served locally (generic vllm serve): no longer "download only".
         assert by_id["glm-ocr"]["download_only"] is False
         assert by_id["glm-ocr"]["local_serve_ready"] is True
         assert by_id["qwen3-vl-8b"]["cloud_template"] == "qwen3-vl"
@@ -380,7 +374,7 @@ def test_download_unknown_adapter_returns_400():
 
 
 def test_download_is_rejected_before_start_when_disk_space_is_insufficient(monkeypatch, tmp_path):
-    """Il click Download non deve avviare un processo destinato a saturare il disco."""
+    """The Download click must not start a process destined to saturate the disk."""
     monkeypatch.setattr(model_registry.config, "MODELS_DIR", tmp_path / "models")
     monkeypatch.setattr(
         model_registry.shutil,
@@ -388,7 +382,7 @@ def test_download_is_rejected_before_start_when_disk_space_is_insufficient(monke
         lambda _path: SimpleNamespace(free=2 * 1024**3),
     )
 
-    with pytest.raises(ValueError, match="spazio disco insufficiente"):
+    with pytest.raises(ValueError, match="not enough disk space"):
         model_registry.start_download("glm-ocr")
 
     assert not (tmp_path / "models" / "glm-ocr").exists()
@@ -402,10 +396,10 @@ def test_delete_uninstalled_model_is_a_noop():
 
 
 def test_monkeyocrv2_declares_the_name_its_server_actually_exposes():
-    """`scripts/serve_model.sh` delega a `parsing/serve.py`, che registra il
-    modello come "MonkeyOCRv2" (`--served-model-name`, default del repo). Se
-    l'adapter non lo dichiarasse, l'avvio dal registro salverebbe `adapter_id`
-    come nome richiesto e ogni chiamata fallirebbe con "modello non esposto"."""
+    """`scripts/serve_model.sh` delegates to `parsing/serve.py`, which registers the model as
+    "MonkeyOCRv2" (`--served-model-name`, the repo's default). If the adapter did not declare
+    it, the start from the registry would save `adapter_id` as the requested name and every call
+    would fail with "model not exposed"."""
     from app.services.model_adapters import get_adapter
 
     caps = get_adapter("monkeyocrv2-parsing").capabilities
@@ -413,15 +407,15 @@ def test_monkeyocrv2_declares_the_name_its_server_actually_exposes():
 
 
 def test_monkeyocrv2_declares_the_official_dflash_draft():
-    """README ufficiale (news 2026.07.24): DFlash accelera il serving vLLM ed è
-    pubblicato come repo separato, solo per la variante B-Parsing."""
+    """Official README (news 2026.07.24): DFlash accelerates vLLM serving and is published as a
+    separate repo, only for the B-Parsing variant."""
     from app.services.model_adapters import get_adapter
     from app.services import model_registry
 
     caps = get_adapter("monkeyocrv2-parsing").capabilities
     assert caps.draft_hf_repo == "zenosai/MonkeyOCRv2-B-Parsing-DFlash"
-    # Il draft vive accanto ai pesi ma in una cartella sua: `is_installed()`
-    # non deve scambiare i suoi file per quelli del checkpoint.
+    # The draft lives next to the weights but in a folder of its own: `is_installed()` must not
+    # take its files for the checkpoint's.
     assert model_registry.draft_dir("monkeyocrv2-parsing") != model_registry.models_dir(
         "monkeyocrv2-parsing"
     )
@@ -434,13 +428,13 @@ def test_adapters_without_a_draft_never_trigger_a_download():
 
 
 def test_a_draft_marked_unusable_is_not_downloaded_again():
-    """Su una GPU dove il draft non entra, il marcatore evita di ripagare il
-    tentativo a ogni avvio. Cancellare o riscaricare il modello lo azzera."""
+    """On a GPU where the draft does not fit, the marker avoids paying for the attempt again at
+    every start. Deleting or downloading the model again resets it."""
     from app.services import model_registry
 
     try:
-        model_registry.mark_draft_unusable("monkeyocrv2-parsing", "niente VRAM")
-        assert model_registry.draft_unusable_reason("monkeyocrv2-parsing") == "niente VRAM"
+        model_registry.mark_draft_unusable("monkeyocrv2-parsing", "no VRAM")
+        assert model_registry.draft_unusable_reason("monkeyocrv2-parsing") == "no VRAM"
         assert model_registry.ensure_draft("monkeyocrv2-parsing") is None
     finally:
         model_registry._draft_unusable_marker("monkeyocrv2-parsing").unlink(missing_ok=True)
@@ -448,9 +442,9 @@ def test_a_draft_marked_unusable_is_not_downloaded_again():
 
 
 def test_declared_context_matches_the_serve_command_when_it_sets_one():
-    """`max_model_len` descrive il contesto reale del serving: se il comando
-    impone `--max-model-len`, i due valori devono coincidere, altrimenti il
-    client calcola male il budget di uscita e il server risponde 400."""
+    """`max_model_len` describes the real context of the serving: when the command imposes
+    `--max-model-len`, the two values must coincide, otherwise the client miscomputes the output
+    budget and the server answers 400."""
     from app.services.model_adapters import get_adapter, list_adapters
 
     checked = 0
@@ -461,14 +455,14 @@ def test_declared_context_matches_the_serve_command_when_it_sets_one():
         checked += 1
         declared = cap["max_model_len"]
         served = int(argv[argv.index("--max-model-len") + 1])
-        assert declared == served, f"{cap['adapter_id']}: dichiarato {declared}, servito {served}"
-    assert checked, "nessun adapter impone --max-model-len: il test non verifica nulla"
+        assert declared == served, f"{cap['adapter_id']}: declared {declared}, served {served}"
+    assert checked, "no adapter imposes --max-model-len: the test verifies nothing"
 
 
 def test_the_vram_warning_agrees_with_the_offload_decision(monkeypatch):
-    """L'avviso e il serving devono raccontare la stessa storia: un modello che
-    `cpu_offload_gib` sa servire non va annunciato come «non parte», e uno che
-    entra da solo non deve portarsi dietro un avviso di lentezza."""
+    """The warning and the serving must tell the same story: a model `cpu_offload_gib` can serve
+    must not be announced as "does not start", and one that fits by itself must not carry a
+    slowness warning."""
     from app.services import model_registry, serve_manager
     from app.services.model_adapters import get_adapter
 
@@ -480,7 +474,7 @@ def test_the_vram_warning_agrees_with_the_offload_decision(monkeypatch):
 
     heavy = model_registry.vram_warning(get_adapter("deepseek-ocr"), int(6.32 * gib))
     assert heavy and "RAM" in heavy
-    assert "non parte" not in heavy  # con l'offload parte eccome
+    assert "does not start" not in heavy  # with the offload it does start
     assert serve_manager.cpu_offload_gib(int(6.32 * gib)) > 0
 
     light = model_registry.vram_warning(get_adapter("monkeyocrv2-parsing"), int(1.92 * gib))
@@ -489,8 +483,8 @@ def test_the_vram_warning_agrees_with_the_offload_decision(monkeypatch):
 
 
 def test_the_warning_ignores_memory_held_by_the_model_being_replaced(monkeypatch):
-    """Avviare un modello ferma quello in servizio: misurare il libero adesso
-    direbbe «non ci sta» per un modello che da solo ci starebbe benissimo."""
+    """Starting a model stops the one in service: measuring the free memory now would say "it
+    does not fit" for a model that would fit perfectly well on its own."""
     from app.services import model_registry
     from app.services.model_adapters import get_adapter
 

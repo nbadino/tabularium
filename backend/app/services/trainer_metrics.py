@@ -1,4 +1,4 @@
-"""Telemetria GPU e parsing metriche di training (loss, lr, step)."""
+"""GPU telemetry and parsing of training metrics (loss, lr, step)."""
 from __future__ import annotations
 
 import re
@@ -14,7 +14,7 @@ _gpu_cache_lock = threading.Lock()
 
 
 def gpu_snapshot() -> list[dict]:
-    """Snapshot GPU via nvidia-smi (lista vuota se assente)."""
+    """GPU snapshot through nvidia-smi (empty list when absent)."""
     global _gpu_cache
     now = time.monotonic()
     with _gpu_cache_lock:
@@ -63,30 +63,54 @@ def gpu_snapshot() -> list[dict]:
     return [dict(gpu) for gpu in gpus]
 
 
-def parse_metrics_line(line: str) -> dict | None:
-    """Estrae loss/lr/step/epoch da una riga di log ms-swift (formato tollerante)."""
-    loss = re.search(rf"""(?<![\w])["']?loss["']?\s*[:=]\s*({_NUM})""", line, re.IGNORECASE)
-    lr = re.search(
-        rf"""["']?(?:lr|learning_rate)["']?\s*[:=]\s*({_NUM})""", line, re.IGNORECASE
+# Output key -> log key pattern. ms-swift >= 4.3 prints every value as a quoted string
+# ('loss': '0.0542'); ms-swift 3.x, LLaMA-Factory and PaddleFormers print bare numbers.
+# Both shapes go through the same optional-quote value pattern below.
+_METRIC_KEYS: dict[str, str] = {
+    "loss": r"loss",
+    "eval_loss": r"eval_loss",
+    "lr": r"(?:lr|learning_rate)",
+    "grad_norm": r"grad_norm",
+    "token_acc": r"token_acc",
+    "eval_token_acc": r"eval_token_acc",
+    "epoch": r"epoch",
+    "memory_gib": r"memory\(GiB\)",
+}
+_METRIC_RES = {
+    name: re.compile(
+        rf"""(?<![\w])["']?{key}["']?\s*[:=]\s*["']?({_NUM})(?![\w.])""", re.IGNORECASE
     )
-    step = re.search(rf"""["']?step["']?\s*[:=]\s*(\d+)""", line, re.IGNORECASE)
-    progress = re.search(r"global_step/max_steps['\"]?\s*:\s*['\"](\d+)/(\d+)", line)
-    if not (loss or lr or progress):
+    for name, key in _METRIC_KEYS.items()
+}
+_STEP_RE = re.compile(r"""(?<![\w/])["']?(?:global_)?step["']?\s*[:=]\s*["']?(\d+)\b""", re.IGNORECASE)
+_PROGRESS_RE = re.compile(r"""global_step\s*/\s*max_steps["']?\s*[:=]\s*["']?(\d+)\s*/\s*(\d+)""")
+_REMAINING_RE = re.compile(r"""remaining_time["']?\s*[:=]\s*["']([^"']+)""")
+
+
+def parse_metrics_line(line: str) -> dict | None:
+    """Extract loss/lr/step/epoch/eval values from one trainer log line.
+
+    Tolerant of every toolchain we generate: values may be bare numbers or quoted
+    strings, keys may be quoted or not. A line is a point when it carries a loss,
+    an eval loss, a learning rate or a step counter."""
+    values: dict[str, float] = {}
+    for name, pattern in _METRIC_RES.items():
+        match = pattern.search(line)
+        if match:
+            try:
+                values[name] = float(match.group(1))
+            except ValueError:
+                continue
+    progress = _PROGRESS_RE.search(line)
+    if not ({"loss", "eval_loss", "lr"} & values.keys() or progress):
         return None
-    out: dict = {"t": time.time()}
-    if loss:
-        out["loss"] = float(loss.group(1))
-    if lr:
-        out["lr"] = float(lr.group(1))
+    out: dict = {"t": time.time(), **values}
+    step = _STEP_RE.search(line)
     if step:
         out["step"] = int(step.group(1))
     if progress:
         out["step"], out["total_steps"] = map(int, progress.groups())
-    for key in ("epoch", "eval_loss"):
-        match = re.search(rf"[\"']?{key}[\"']?\s*:\s*({_NUM})", line)
-        if match:
-            out[key] = float(match.group(1))
-    remaining = re.search(r"remaining_time['\"]?\s*:\s*['\"]([^'\"]+)", line)
+    remaining = _REMAINING_RE.search(line)
     if remaining:
         out["remaining_time"] = remaining.group(1)
     return out
@@ -173,11 +197,11 @@ def summarize_log(
     started_at: str | None = None,
     ended_at: str | None = None,
 ) -> dict:
-    """Riepilogo finale di una run, dai log dei tre toolchain.
+    """Final summary of a run, from the logs of the three toolchains.
 
-    Non è una metrica di qualità: sono i numeri che il trainer stampa alla fine
-    (train/eval loss, step, durata, picco di memoria). La UI li mostra accanto
-    al checkpoint, così una run non finisce in un log da leggere a mano.
+    It is not a quality metric: they are the numbers the trainer prints at the end (train/eval
+    loss, steps, duration, peak memory). The UI shows them next to the checkpoint, so a run does
+    not end up as a log to read by hand.
     """
     import datetime as _dt
 
@@ -211,7 +235,7 @@ def summarize_log(
         if last_step:
             out["steps"] = int(last_step[-1])
         else:
-            # PaddleFormers stampa "global_step: N" senza il totale.
+            # PaddleFormers prints "global_step: N" without the total.
             paddle_steps = re.findall(r"global_step\s*[:=]\s*(\d+)", text, re.IGNORECASE)
             if paddle_steps:
                 out["steps"] = int(paddle_steps[-1])

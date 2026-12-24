@@ -15,8 +15,8 @@ Two documents hold this knowledge:
   and hyperparameters copied verbatim, with sources, kept as the reference the
   recipes are checked against.
 
-The design rationale is in [AGENTS.md](https://github.com/nbadino/tabularium/blob/main/AGENTS.md)
-§10 and §M20.
+The design rationale is in [`docs/spec/70-training-center.md`](https://github.com/nbadino/tabularium/blob/main/docs/spec/70-training-center.md)
+and the [roadmap](https://github.com/nbadino/tabularium/blob/main/docs/spec/80-roadmap.md).
 
 ## Principles
 
@@ -48,17 +48,17 @@ flags, official notes and `script_ready`.
 | `deepseek-ocr` | `deepseek-ai/DeepSeek-OCR-2` | ms-swift | LoRA, full | `ms-swift-jsonl` | **verified** (3-step run + merge) |
 | `dots-ocr` | `dots-studio/dots.mocr` | ms-swift | LoRA, full | `ms-swift-jsonl` | **verified** (3-step run + merge) |
 | `glm-ocr` | `zai-org/GLM-OCR` | LLaMA-Factory | LoRA, full | `llamafactory-sharegpt` | **verified** (2-step run + merge) |
-| `paddleocr-vl` | `PaddlePaddle/PaddleOCR-VL-1.6` | PaddleFormers | LoRA, full | `paddleformers-messages` | **verified** (3-step run + merge) |
+| `paddleocr-vl` | `PaddlePaddle/PaddleOCR-VL-1.8` | PaddleFormers | LoRA, full | `paddleformers-messages` | **verified** (3-step run + merge) |
 | `mineru2.5` | `opendatalab/MinerU2.5-Pro-2605-1.2B` | official `run_mineru.py` wrapper | — | `ms-swift-jsonl` | planned (bundle required) |
 | `teleocr` | `StarDoc-AI/TeleOCR` | — | — | — | inference-only |
 | `lightonocr-3` | `lightonai/LightOnOCR-3-1B` | — | — | — | inference-only |
 | `unlimited-ocr-2` | `baidu/Unlimited-OCR-2` | ms-swift (main, `d52d0c4`) | LoRA, full | `ms-swift-jsonl` | experimental |
 | `surya-ocr-2.5` | `datalab-to/surya-ocr-2.5` | — | — | — | inference-only |
-| `xiaomi-ocr-0` | `xiaomi-research/Xiaomi-OCR-0` | — | — | — | inference-only |
+| `xiaomi-ocr-0` | `xiaomi-research/Xiaomi-OCR-0` | ms-swift (`qwen3_5`) | LoRA, full | `ms-swift-jsonl` | experimental |
 
 `text_rec`, `table` and `formula` are the recognition families. `layout` is added
-only for models whose protocol produces bounding boxes: GLM-OCR and PaddleOCR-VL
-are trained on recognition only, because their outputs have no bbox.
+only for models whose protocol produces bounding boxes: GLM-OCR, PaddleOCR-VL and
+Xiaomi-OCR-0 are trained on recognition only, because their outputs have no bbox.
 
 ## What each vendor says, and what Tabularium does
 
@@ -82,7 +82,7 @@ Source: [`parsing/train/README.md`](https://github.com/Yuliang-Liu/MonkeyOCRv2/t
 
 ### Qwen3-VL — ms-swift (integration)
 
-Source: [Qwen3-VL Best Practice](https://github.com/modelscope/ms-swift/blob/main/docs/source_en/BestPractices/Qwen3-VL-Best-Practice.md).
+Source: [Qwen3-VL Best Practice](https://github.com/modelscope/ms-swift/blob/main/docs/v4/source_en/BestPractices/Qwen3-VL-Best-Practice.md).
 
 - LoRA lr 1e-4, 1 epoch, batch 1, grad-accum 2, `max_length 4096`,
   `--packing true`, `--deepspeed zero2`, `freeze_vit`/`freeze_aligner` true,
@@ -124,7 +124,7 @@ Source: [PaddleFormers best practices](https://github.com/PaddlePaddle/PaddleFor
   eval/save 400, bf16, `pre_alloc_memory` 24/16.
 - No bbox in the official dataset: layout remains the PP-DocLayout detector,
   trained separately (PaddleX, dataset view `build-paddle`).
-- PaddleOCR-VL-1.6 has no published fine-tuning config; the 1.5/0.9B configs are
+- PaddleOCR-VL-1.8 has no published fine-tuning config; the 1.5/0.9B configs are
   used because the vendor states the architecture is unchanged. This is the
   recipe's `experimental` caveat.
 - Merge: `paddleformers-cli export <export yaml>` → `<output_dir>/export`.
@@ -137,8 +137,20 @@ Source: [MinerU lesson 04](https://github.com/opendatalab/mineru-tutorials/tree/
   `python run_mineru.py sft --config configs/sft/sft_table_rec.yaml`. The code
   (`mineru_sft_code.zip`) and that YAML are attached to the lesson, not
   versioned in a repository.
+- Checked again on 2026-11-16: the lesson repository (tree at `761b4a9895`) has
+  no zip and no releases, and no public repository versions `run_mineru.py sft`,
+  `sft_table_rec.yaml` or `mineru_ext`. The bundle is handed out on the camp
+  platform (heywhale.com, enrolment required).
+- The unmerged MetaX edition of the lesson
+  ([opendatalab/mineru-tutorials#1](https://github.com/opendatalab/mineru-tutorials/pull/1))
+  replaces the wrapper with a stub around plain `swift sft` (`qwen2_vl`, LoRA
+  r8, one-step smoke test). It contradicts the main lesson, so Tabularium does
+  not adopt it.
+- The lesson trains `MinerU2.5-2509-1.2B`; whether the bundle supports the Pro
+  2605 checkpoint Tabularium serves is unverified (same Qwen2-VL architecture).
 - Tabularium therefore does not generate a script: the recipe is `planned`, the
-  UI links to the lesson and blocks the start. The data view and the official
+  UI links to the lesson and blocks the start. To unblock it, supply
+  `mineru_sft_code.zip`; it can then be declared as an external checkout. The data view and the official
   prompts (`\nTable Recognition:`, etc.) are ready for when the bundle can be
   declared as a checkout.
 
@@ -167,10 +179,77 @@ Source: ms-swift [`examples/models/unlimited_ocr2/train.sh`](https://github.com/
 - As with v1, inference uses the native block protocol while this training produces OTSL on
   crops: `experimental` until the dataset exports the end2end family.
 
-### TeleOCR, LightOnOCR-3, Surya OCR 2.5, Xiaomi-OCR-0 — inference only
+### Xiaomi-OCR-0 — ms-swift `qwen3_5`, experimental
 
-Surya OCR 2.5 and Xiaomi-OCR-0 publish no training code either: Datalab offers fine-tuning as
-a service, and Xiaomi describes its recipe (CPT, Mix-RL) only in prose.
+Source: ms-swift [Qwen3.5/Qwen3.6/Qwen3.8 Best Practice](https://github.com/modelscope/ms-swift/blob/main/docs/v4/source_en/BestPractices/Qwen3_8-Best-Practice.md)
+and [`swift/model/models/qwen.py`](https://github.com/modelscope/ms-swift/blob/main/swift/model/models/qwen.py).
+Xiaomi publishes no training code: the recipe is the toolchain's, not the vendor's.
+
+- The checkpoint is a stock `Qwen3_5ForConditionalGeneration` (its `config.json`). ms-swift
+  registers it as `--model_type qwen3_5 --template qwen3_5` from release **4.0.0** (3.12.x does
+  not have it); the recipe asks for ≥ 4.3.1, where the empty `<think>` block is kept out of the
+  loss automatically, and transformers ≥ 5.9 as the Best Practice installs. One-click training
+  uses the `qwen` profile (ms-swift 4.6.0, transformers 5.20.2).
+- Thinking off, as the vendor serves it (`enable_thinking: false`): the `qwen3_5` template puts
+  `<think>\n\n</think>\n\n` before every target (`--add_non_thinking_prefix`, default true), the
+  same prefix the chat template emits at inference.
+- Best Practice values (Qwen3.5 dense LoRA): lr 1e-4, LoRA r8/α32 on all-linear, warmup 0.05,
+  eval/save every 50 steps, `deepspeed zero2`, bf16. Its batch is 4 per GPU on 4 GPUs; on one GPU
+  the recipe uses 1 × 16 for the same global batch. Full SFT uses ms-swift's default 1e-5 (the BP
+  has no dense full-SFT example). ViT and aligner frozen, gradient checkpointing on: ms-swift
+  defaults, written out.
+- `max_length 8192`, not the BP's 2048: a table crop may take up to 4096 image tokens by itself.
+- Image tokens match serving: `IMAGE_MIN_TOKEN_NUM=64` (the processor's 65536 px floor) and
+  `IMAGE_MAX_TOKEN_NUM=4096` (the vendor fits every input within 2048 × 2048 px). Training crops
+  come from the full-resolution scan, while served crops come from a page fitted to 2048 px, so on
+  larger scans training sees sharper crops than inference.
+- No packing: ms-swift's FAQ says Qwen3.5's linear attention has no var_len. The BP's
+  `flash-linear-attention` and `causal-conv1d` speed-ups are not in the `qwen` image.
+- Prompts are the vendor's task prompts (`twostage_img2md.py`, `mcp_ocr_server.py`), declared once
+  in `models/xiaomi_ocr.py` and used both at inference and in training:
+  `Extract the text in the image.`, `Parse the table in the image into OTSL.`,
+  `Identify the formula in the image and represent it using LATEX format.`
+- Tables are trained in **OTSL**, the format the model emits and the vendor's `postprocess/otsl.py`
+  reads. Merged header cells keep their structure: a two-row header with `Ship` spanning both rows
+  and `Tons` spanning `Gross | Net` becomes
+  `<fcel>Ship<fcel>Tons<lcel><nl><ucel><fcel>Gross<fcel>Net<nl>…` and parses back to the same spans.
+- Not verified: whether the model ends an OTSL table with `<nl>` (Tabularium does not) and which
+  LaTeX delimiters it writes (Tabularium writes `$…$`; the vendor's post-processing strips `$$`,
+  `\[` and `\(` either way). The vendor's evaluation pipeline sends the prompt before the image;
+  Tabularium and the vendor's MCP server send the image first, and training follows Tabularium.
+
+### TeleOCR — inference only, architecture not in any toolchain
+
+Source: the HF [`config.json`](https://huggingface.co/StarDoc-AI/TeleOCR/blob/main/config.json) and
+`modeling_naviocr.py`, and the vendor's vLLM plugin
+[`TeleOCR-vllm/TeleOCR_vllm/qwen2_5_vl.py`](https://github.com/caipeng328/TeleOCR/blob/main/TeleOCR-vllm/TeleOCR_vllm/qwen2_5_vl.py).
+
+- The config says `qwen2_5_vl`, but the decoder is a Qwen3 one: head_dim 128 on hidden 1024 with
+  16 heads, q/k RMSNorm, no qkv bias; the vLLM plugin builds the language model as
+  `Qwen3ForCausalLM`.
+- ms-swift's `qwen2_5_vl` loads transformers' stock `Qwen2_5_VLForConditionalGeneration`
+  (head_dim 64, qkv bias, no q/k norm) and cannot use the checkpoint's `auto_map`, so its
+  documented Qwen2.5-VL recipe does not fit these weights. Registering the model ourselves
+  (`--custom_register_path`) would be an invented recipe, so TeleOCR stays `inference-only`.
+- The vendor documents no fine-tuning path (checked 2026-11-16): the repository has inference code
+  only, no issue or discussion covers fine-tuning, and the [paper](https://arxiv.org/html/2608.12898v3)
+  (section 4) gives the pre-training stages without a framework — stage 1 vision encoder + merger
+  MLP at 1e-4 / 1e-3 with the LM frozen, batch 256; stage 2 full fine-tuning at LM 1e-5 / vision
+  1e-6, batch 128; stages 3 (content-structure) and 4 (GRPO) without values. No LoRA recipe.
+- For tables the authors
+  [explain](https://github.com/caipeng328/TeleOCR/issues/11) a structure-first scheme: OTSL with
+  the cell contents removed, then the full table conditioned on the ground-truth OTSL.
+- A non-vendor path would be a `--custom_register_path` registration that loads the checkpoint's
+  own `auto_map` class (`AutoModelForImageTextToText`, `trust_remote_code`) with the `qwen2_5_vl`
+  template, pinned to transformers 4.57.1 (the remote code breaks on 5.x,
+  [HF discussion #6](https://huggingface.co/XingChen-AGI/TeleOCR/discussions/6)). That would be
+  Tabularium's recipe, so it is left to an explicit decision.
+- If a toolchain adds it, the data is ready: TeleOCR emits OTSL (`otsl2html.py` converts it) and
+  its task prompts start with a newline.
+
+### LightOnOCR-3, Surya OCR 2.5 — inference only
+
+Surya OCR 2.5 publishes no training code either: Datalab offers fine-tuning as a service.
 
 
 Neither repository ships training code or a runnable config. Their papers/blog
@@ -236,6 +315,7 @@ model's environment.
 | ms-swift, other models | `swift` in the training env | `TABULARIUM_TRAIN_PYTHON`, or `swift` on `PATH` |
 | LLaMA-Factory | checkout + `llamafactory-cli` | `TABULARIUM_LLAMAFACTORY_DIR` |
 | PaddleFormers | checkout + `paddleformers-cli` | `TABULARIUM_PADDLEFORMERS_DIR` |
+| PaddleX (PP-DocLayoutV3 layout) | `release/3.7` checkout + `paddlex --install PaddleDetection` | `TABULARIUM_PADDLEX_DIR` |
 
 These are the toolchain environments. The **exact pins are per recipe** (`environment` in
 `GET /api/system/train-recipes`), because two models can need incompatible transformers:
@@ -285,14 +365,16 @@ or Paddle, provision the toolchain's checkout on the host and point
 
 1. **Annotate and approve.** The dataset is built from annotations; on approved
    pages only confirmed blocks count.
-2. **Build the dataset.** Dataset page → *Build*. The snapshot is immutable.
-3. **Fine-tuning → Training → New training.** Choose the model and training type.
+2. **Build the dataset.** Fine-tuning → Prepare the data → *Build*. The snapshot is immutable.
+3. **Fine-tuning → Train → New training.** Choose the model and training type.
    The official recipe supplies the parameters; Advanced lets you edit or restore them.
    MonkeyOCRv2 LoRA also has a measured 8 GB configuration in Advanced. The preflight tells you what is missing
-   (toolchain path, GPU, VRAM, dataset families, an unavailable recipe).
+   (toolchain path, GPU, VRAM, dataset families, an unavailable recipe). It also warns when the
+   snapshot is older than your pages (pages approved or corrected after the build): rebuild the
+   dataset, or *Rent and train* asks you to confirm training on the old snapshot.
 4. **Rent a GPU on Vast.ai.** Set the hourly budget and press *Rent and train*. Tabularium
    searches Vast.ai within that ceiling, picks the best GPU (most VRAM, then newest compute
-   capability, then reliability), rents it, installs the model's own environment on the host,
+   capability, then reliability; NVIDIA CMP mining cards are never picked), rents it, installs the model's own environment on the host,
    waits for the readiness file and starts the run. The card shows rent → SSH → environment →
    training and a Cancel button. Open *Show logs* when you need setup details. No host, Python
    path or repository to type.
@@ -340,11 +422,12 @@ repository to use:
 | Profile | Recipes | What is installed |
 |---|---|---|
 | `monkey` | MonkeyOCRv2 | **prebuilt image** `ghcr.io/nbadino/tabularium-train-monkey:monkey-v3`: torch 2.6.0, transformers 4.57.1, bundled ms-swift fork (no runtime pip) |
-| `qwen` | Qwen3-VL | prebuilt `tabularium-train-qwen:qwen-v1`; upstream ms-swift 4.6, transformers 5.20 |
+| `qwen` | Qwen3-VL, Xiaomi-OCR-0 | prebuilt `tabularium-train-qwen:qwen-v1`; upstream ms-swift 4.6, transformers 5.20 |
 | `legacy` | DeepSeek-OCR-2 | prebuilt `tabularium-train-legacy:legacy-v1`; ms-swift 4.6, transformers 4.46.3 |
 | `dots` | dots.ocr | **runtime provisioning** (flash-attn ABI still blocks a reliable image); ms-swift 4.6, transformers 4.57.1 |
 | `glm` | GLM-OCR | prebuilt `tabularium-train-glm:glm-v1`; LLaMA-Factory, transformers 5.8 |
 | `paddle` | PaddleOCR-VL | prebuilt `tabularium-train-paddle:paddle-v1`; PaddleFormers, Triton |
+| `layout` | PP-DocLayoutV3 (layout) | prebuilt `tabularium-train-layout:layout-v1`; PaddleX release/3.7 + PaddleDetection |
 
 Every trainable profile except dots.ocr boots a versioned image instead of installing at rental; the
 images are built by `.github/workflows/train-image-monkey.yml` and
@@ -353,9 +436,43 @@ provisioning because its flash-attn wheel did not load against the torch 2.6 bas
 come from HuggingFace at the first run, because an 8B checkpoint would exceed the GitHub runner
 disk and produce a 20 GB image. MonkeyOCRv2 additionally has its 1.5 GB weights baked in.
 
+For scoring fine-tuned Xiaomi-OCR-0 checkpoints outside the app (gold-set evaluations run by
+hand on a rented GPU), `ghcr.io/nbadino/tabularium-eval-xiaomi:v1` (`docker/eval-xiaomi`, built by
+`.github/workflows/eval-image.yml`) is the qwen image plus `/root/eval-env`: torch 2.14.0,
+torchvision 0.29.0, transformers 5.17.0, accelerate and peft, pinned so scores stay comparable
+across runs. It saves reinstalling ~3 GB from PyPI on every rental.
+
 The budget is the only infrastructure decision left to the user: the backend ranks offers by
 **VRAM first**, then compute capability, reliability and price, so a slightly more expensive
 24 GB card wins over a slower one at the same price, and a 40 GB card wins when it fits the budget.
+
+**Datacenter only.** Next to the budget, *Datacenter only* restricts the search to Vast.ai
+datacenter (Secure Cloud) hosts: the search sends Vast's `datacenter` filter and Tabularium drops,
+on its side, any offer whose `hosting_type` is not 1 (datacenter), including offers that do not
+report it; the rent re-checks the offer and refuses a community host. These hosts cost more (in
+November 2026, with 1 GPU and at least 40 GB under $1.60/h: an A100 PCIe from about $0.75/h, RTX
+A6000 or RTX PRO 5000 at $0.88–1.25/h) but community hosts gave dropped SSH sessions, a container
+that exited mid-run and 84 KB/s of real download on a host advertising 3.9 Gb/s. When no
+datacenter offer fits, the job fails with "no datacenter Vast.ai offer under $X/h with at least
+N GB": it never falls back to community hosts. The choice is remembered in the browser, stored in
+the job (`datacenter_only`), and also applies to the manual rent button under Advanced. The same
+toggle (*Datacenter hosts only*) sits under the price filter in the Vast.ai serving panel, where
+datacenter offers carry a *datacenter* badge.
+
+**Verified hosts only.** *Verified hosts only*, next to it, adds Vast's `verified` filter: only
+machines Vast has verified are rented. Tabularium does not send that filter by default (the
+official vast-cli does), so unverified hosts stay available unless you tick it. The choice is
+remembered in the browser and stored in the job (`verified_only`).
+
+**A host that does not start is replaced.** While it waits for SSH, the job polls the instance.
+When Vast reports a container error (`status_msg` containing "Error", for example "Error response
+from daemon: failed to create task for container: … unresolvable CDI devices"), or the instance
+stays `created` or `offline` for 10 minutes, Tabularium deletes it, records the machine under
+`failed_hosts` in the job and rents the next best offer on another machine, saying so in the job
+message. Image pulls happen while Vast shows `loading`, so a slow download is not cut short. After
+3 hosts in a row fail the job stops with an explicit error. A machine that failed, or whose job was
+cancelled before training started, is skipped by **machine id** for 24 hours, not just by offer id:
+Vast lists one offer per GPU slot, so a different offer can sit on the same broken machine.
 The GPU is destroyed automatically if rental, provisioning or training fails; after the remote
 merge/download and registration it is destroyed too, so the one-click path leaves no instance
 running. The merged model stays locally and in Models.
@@ -584,12 +701,12 @@ checkpoint logs are opened on demand with dedicated buttons. The download progre
 
 | Symptom | Cause | Fix |
 |---|---|---|
-| `il fork ms-swift ufficiale manca` | submodule not initialised | `git submodule update --init --recursive` in the MonkeyOCRv2 checkout |
-| `ms-swift non trovato` | `swift` not on PATH and no `TABULARIUM_TRAIN_PYTHON` | install the env or set the variable |
-| `LLaMA-Factory: imposta TABULARIUM_LLAMAFACTORY_DIR` | GLM-OCR needs its own checkout | set the variable to the LLaMA-Factory clone |
-| `PaddleFormers: comando paddleformers-cli non trovato` | wrong env | install PaddleFormers in the env you point at |
-| `la ricetta mineru-sft … non è ancora eseguibile` | official bundle missing | follow the MinerU lesson and use its `run_mineru.py`; Tabularium will not generate a surrogate |
-| `stima VRAM non disponibile` | model geometry unknown | only free memory is checked; set `model_path` so the estimate can read `config.json` |
+| `the official ms-swift fork is missing` | submodule not initialised | `git submodule update --init --recursive` in the MonkeyOCRv2 checkout |
+| `ms-swift not found` | `swift` not on PATH and no `TABULARIUM_TRAIN_PYTHON` | install the env or set the variable |
+| `LLaMA-Factory: set TABULARIUM_LLAMAFACTORY_DIR` | GLM-OCR needs its own checkout | set the variable to the LLaMA-Factory clone |
+| `PaddleFormers: paddleformers-cli command not found` | wrong env | install PaddleFormers in the env you point at |
+| `the mineru-sft recipe … is not runnable from Tabularium yet` | official bundle missing | follow the MinerU lesson and use its `run_mineru.py`; Tabularium will not generate a surrogate |
+| `no VRAM estimate` | model geometry unknown | only free memory is checked; set `model_path` so the estimate can read `config.json` |
 | OOM on a small card | logits dominate at long sequences | lower `max_length`, batch 1, raise `grad_accum`; the preflight suggests the largest fitting length for known geometries |
 | `JSONDecodeError` in `register_dataset_info` when `swift sft` starts | the MonkeyOCRv2 fork does not ship `swift/llm/dataset/data/dataset_info.json` | re-run `scripts/cloud/setup_cloud_train.sh`: it creates the empty registry; local JSONL datasets do not need any entry |
 | `ImportError: cannot import name 'is_torch_fx_available'` or `LlamaFlashAttention2` | DeepSeek-OCR-2 remote code predates transformers 5 | install the recipe's `environment` (`ms-swift==4.6.0`, `transformers==4.46.3`) |
@@ -598,7 +715,7 @@ checkpoint logs are opened on demand with dedicated buttons. The download progre
 | `expanded size ... must match the existing size` at the second step | `max_length` truncated the image tokens, the vision tower emitted more | use the recipe's `max_length` (8192 for DeepSeek-OCR-2) instead of shrinking it |
 | The model is downloaded again on every run | old generated scripts put the cache inside the run | fixed: the cache is shared (`$HOME/.cache/modelscope` remote, `<data>/cache/modelscope` local); override with `model_cache` |
 | The checkpoint cannot be prepared | no remote run left and the local toolchain is missing | the panel says which command/environment is missing; install it or keep the remote host until preparation ends |
-| “run remota non è più raggiungibile” when preparing | the remote run directory was cleaned or the host is gone | do not clean before preparation, or install the toolchain locally and retry |
+| The remote run can no longer be reached when preparing | the remote run directory was cleaned or the host is gone | do not clean before preparation, or install the toolchain locally and retry |
 
 Locally, images stay at their absolute crop paths in every view, including the LLaMA-Factory
 `dataset_info.json`: LLaMA-Factory accepts absolute paths and resolves relative ones against its
@@ -610,6 +727,35 @@ the pixels a run actually reads.
 ### 22 October 2026 — interrupted-run recovery
 
 See [the researcher workflow trial](../VAST_WORKFLOW_TRIAL_20261022.md) for browser evidence, training metrics and the distinction between a saved LoRA checkpoint and a complete merged model. The automatic monitor reconciles provider state on restart; replay falls back to persisted logs if the metrics file is empty. The Monkey legacy launcher normalizes the vLLM 0.11.x version tuple before serving.
+
+### Gold-set evaluation on the training GPU
+
+When the project has a gold set (`POST /api/projects/{id}/gold-set`, approved pages kept out of
+every dataset), a one-click Xiaomi-OCR-0 run reads the gold tables with the new checkpoint **on the
+GPU that trained it**, after the merge and before the model is downloaded and the GPU released. No
+second rental, no scripts.
+
+- **Option.** *Evaluate on the gold set* next to *Datacenter only* (on by default, remembered in the
+  browser) and a *Time cap (min)*, 60 by default. API: `gold_eval: false` and
+  `gold_eval_max_minutes` (5–240) on `POST /api/projects/{id}/training/auto`. The job says before
+  training whether the run will be evaluated, and why not (switched off, model without an
+  evaluation environment, no approved gold page with a verified table).
+- **Same inputs every time.** Each gold Table block is cropped from its box exactly as the dataset
+  builder crops a training table, sent with the training prompt and the training image-token bounds,
+  and decoded greedily with up to 12,288 new tokens. An output that hits the limit, does not parse
+  as OTSL or fails scores zero on every cell of that table: nothing is repaired.
+- **Same environment every time.** The rental boots `ghcr.io/nbadino/tabularium-eval-xiaomi:v1`,
+  the qwen training image plus `/root/eval-env` with torch 2.14.0 and transformers 5.17.0 (the stack
+  of the manual evaluations). Training still runs from `/opt/tabularium/venv`, unchanged. The torch
+  wheel needs a host driver for CUDA 13.0, so the search only offers such hosts. The run records the
+  image digest and the versions the GPU actually ran; another stack fails the evaluation.
+- **Results.** *Exact cells* appears next to the loss; the performance panel shows exact cells,
+  character error rate, correct headers, missing/extra rows, failed tables, the environment and
+  each table; *Compare runs* gains gold columns. The run keeps them in `run.json` (`gold_eval`) and
+  the outputs in `gold_eval.json`. If the time cap stops the evaluation, unread tables score zero
+  and the panel says the result is not comparable with a complete one.
+- **The model is never lost for it.** If the evaluation fails (driver, memory, time), the error is
+  shown and preparation carries on: the model is downloaded and registered as usual.
 
 ### Automatic held-out comparison before GPU release
 

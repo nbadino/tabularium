@@ -1,11 +1,10 @@
-"""Registro modelli: stato di installazione e download in background da Hugging Face.
+"""Model registry: installation state and background download from Hugging Face.
 
-Ogni adapter dichiara una ricetta di download (`capabilities.hf_repo` in
-`model_adapters.py`). Il download gira in un sottoprocesso — stesso pattern già
-collaudato in `trainer.start_run()` (Popen + thread che segue il log, stato
-persistito su disco) — non un thread che chiama `huggingface_hub` in-process:
-un processo separato si può interrompere in modo pulito e non blocca l'event
-loop del backend durante un download da diversi GB.
+Every adapter declares a download recipe (`capabilities.hf_repo` in `model_adapters.py`). The
+download runs in a subprocess — the same pattern already tried in `trainer.start_run()` (Popen +
+a thread that follows the log, state persisted on disk) — not in a thread that calls
+`huggingface_hub` in-process: a separate process can be interrupted cleanly and does not block
+the backend's event loop during a download of several GB.
 """
 from __future__ import annotations
 
@@ -27,12 +26,25 @@ from . import paddle_runtime
 _ACTIVE: dict[str, dict] = {}  # adapter_id -> {"proc": Popen, "log_file": Path}
 _RUNTIME_ACTIVE: set[str] = set()
 
-# Modal templates managed by the CloudControlModal UI. Distinct from
-# `local_serve_ready`: a model can be cloud-ready without starting on the standard
-# local server.
-# Modal template per model, declared in the model's own spec. A model without a
-# template says so (`cloud=NotApplicable`), instead of being silently absent.
+# Modal templates the interface can deploy (`app/cloud/ModalPanel`). It is distinct from
+# `local_serve_ready`: a model can be cloud-ready without starting with the standard
+# local server. Modal template per model, declared in the model's own spec. A model
+# without a template says so (`cloud=NotApplicable`), instead of being silently absent.
 _CLOUD_TEMPLATES: dict[str, str] = model_specs.declared_values("cloud")
+
+
+def _vast_serve_ready(adapter_id: str) -> bool:
+    """Whether a rented Vast.ai GPU can serve the model from its serve recipe.
+
+    Distinct from the Modal template: the Vast setup script runs the recipe itself
+    (vLLM, the vendor's image, SGLang...), so a model without a Modal template can
+    still be hosted there. Same list as `serve_recipes.remote_models()`, which the
+    Vast picker offers.
+    """
+    from . import serve_recipes
+
+    recipe = serve_recipes.RECIPES.get(adapter_id)
+    return recipe is not None and not recipe.local_only
 
 
 _DOWNLOAD_SCRIPT = (
@@ -42,7 +54,6 @@ _DOWNLOAD_SCRIPT = (
     "    repo_id=sys.argv[1],\n"
     "    revision=(sys.argv[2] or None),\n"
     "    local_dir=sys.argv[3],\n"
-    "    local_dir_use_symlinks=False,\n"
     ")\n"
     "print('__DOWNLOAD_DONE__')\n"
 )
@@ -53,15 +64,15 @@ def _now() -> str:
 
 
 def models_dir(adapter_id: str) -> Path:
-    """Cartella dei pesi di un adapter. Valida `adapter_id` contro il registro
-    (`get_adapter` alza `ValueError` per id sconosciuti) prima di costruire il
-    path: evita che un id malformato in una URL esca da `MODELS_DIR`."""
+    """Weights folder of an adapter. Validates `adapter_id` against the registry (`get_adapter`
+    raises `ValueError` for unknown ids) before building the path: it keeps a malformed id in a
+    URL from escaping `MODELS_DIR`."""
     get_adapter(adapter_id)
     return config.MODELS_DIR / adapter_id
 
 
 def model_path(adapter_id: str) -> Path:
-    """Percorso effettivo dei pesi, inclusi checkpoint locali registrati."""
+    """Actual path of the weights, registered local checkpoints included."""
     d = models_dir(adapter_id)
     if adapter_id.startswith('custom-'):
         from . import custom_models
@@ -75,11 +86,11 @@ def model_path(adapter_id: str) -> Path:
 
 
 def draft_dir(adapter_id: str) -> Path:
-    """Cartella del draft per speculative decoding (DFlash su MonkeyOCRv2).
+    """Folder of the draft for speculative decoding (DFlash on MonkeyOCRv2).
 
-    Sta accanto ai pesi principali ma in una directory separata: `serve.py`
-    ufficiale vuole due `-m`/`-d` distinti, e `is_installed()` non deve
-    scambiare i file del draft per quelli del checkpoint.
+    It sits next to the main weights but in a separate directory: the official `serve.py` wants
+    two distinct `-m`/`-d`, and `is_installed()` must not take the draft's files for the
+    checkpoint's.
     """
     get_adapter(adapter_id)
     return config.MODELS_DIR / f"{adapter_id}-draft"
@@ -97,12 +108,12 @@ def _draft_unusable_marker(adapter_id: str) -> Path:
 
 
 def mark_draft_unusable(adapter_id: str, reason: str) -> None:
-    """Ricorda che su questa macchina il draft non è utilizzabile.
+    """Remember that the draft cannot be used on this machine.
 
-    Senza memoria, ogni avvio ripaga il tentativo fallito (~90 s su una GPU
-    dove il draft non entra nel budget VRAM) prima di ripiegare. Il marcatore
-    sta nella cartella del draft: cancellare o riscaricare il modello lo
-    azzera, ed è il gesto giusto dopo un cambio di GPU.
+    Without memory, every start pays again for the failed attempt (~90 s on a GPU where the
+    draft does not fit the VRAM budget) before falling back. The marker is in the draft's
+    folder: deleting or downloading the model again resets it, and it is the right gesture after
+    a GPU change.
     """
     marker = _draft_unusable_marker(adapter_id)
     try:
@@ -119,17 +130,17 @@ def draft_unusable_reason(adapter_id: str) -> str | None:
     try:
         lines = marker.read_text(encoding="utf-8").splitlines()
     except OSError:
-        return "draft marcato come non utilizzabile"
-    return lines[1] if len(lines) > 1 else "draft marcato come non utilizzabile"
+        return "draft marked as unusable"
+    return lines[1] if len(lines) > 1 else "draft marked as unusable"
 
 
 def ensure_draft(adapter_id: str) -> Path | None:
-    """Scarica il draft se manca e ritorna la sua cartella, o `None`.
+    """Download the draft when missing and return its folder, or `None`.
 
-    Sincrona di proposito: è ~170 MB e viene chiamata dalla fase di
-    preparazione di `serve_manager.start()`, che gira già in background con
-    stato osservabile. `None` quando l'adapter non ha un draft o il download
-    fallisce: in quel caso il server parte semplicemente senza DFlash.
+    Synchronous on purpose: it is ~170 MB and is called from the preparation phase of
+    `serve_manager.start()`, which already runs in the background with observable state. `None`
+    when the adapter has no draft or the download fails: in that case the server simply starts
+    without DFlash.
     """
     repo = get_adapter(adapter_id).capabilities.draft_hf_repo
     if not repo:
@@ -189,23 +200,32 @@ def _dir_size(path: Path) -> int:
 
 
 def is_installed(adapter_id: str) -> bool:
-    """Vero solo se il checkpoint ha sia `config.json` sia i pesi: un download
-    interrotto a metà non deve sembrare 'installato' (config.json arriva
-    presto, i file `.safetensors`/`.bin` grandi arrivano per ultimi)."""
+    """True only when the checkpoint has both `config.json` and the weights: a download
+    interrupted halfway must not look 'installed' (config.json arrives early, the large
+    `.safetensors`/`.bin` files arrive last)."""
     d = model_path(adapter_id)
     if not d.is_dir():
         return False
     from . import custom_models
     row = custom_models.get(adapter_id) if adapter_id.startswith('custom-') else None
     if row and str(row.get('source_train_type') or '').lower() == 'lora':
-        # Un adapter LoRA è valido solo insieme ai pesi del modello base.
+        # A LoRA adapter is valid only together with the base model's weights.
         if not (d / "adapter_config.json").exists():
             return False
         if not (list(d.glob("adapter_model*.safetensors")) or list(d.glob("adapter_model*.bin"))):
             return False
         base_id = str(row.get('base_adapter_id') or '').strip()
         return bool(base_id) and is_installed(base_id)
+    install_files = get_adapter(adapter_id).capabilities.install_files
+    if install_files:
+        # A package that is not a Hugging Face checkpoint names its own files.
+        return all((d / name).is_file() for name in install_files)
     if not (d / "config.json").exists():
+        return False
+    downloaded = _read_state(adapter_id).get("hf_repo")
+    if row is None and downloaded and downloaded != get_adapter(adapter_id).capabilities.hf_repo:
+        # Weights of the version this adapter pointed to before an update (PaddleOCR-VL
+        # 1.6 under 1.8): serving them under the new name would be a silent lie.
         return False
     return bool(list(d.glob("*.safetensors")) or list(d.glob("*.bin")))
 
@@ -229,9 +249,9 @@ def install_state(adapter_id: str) -> dict:
         "downloading": downloading,
         "path": str(d) if d.is_dir() else None,
         "size_bytes": _dir_size(d),
-        # Quanto ci si aspetta in totale: è la stima dichiarata dall'adapter,
-        # non una misura del repo remoto. Serve alla barra di avanzamento del
-        # download, che va quindi mostrata come approssimata.
+        # How much is expected in total: it is the estimate the adapter declares, not a
+        # measurement of the remote repo. It serves the download's progress bar, which must
+        # therefore be shown as approximate.
         "expected_bytes": _expected_bytes(adapter_id),
         "state": state_label,
         "error": None if installed or downloading else stored.get("error"),
@@ -249,6 +269,18 @@ def install_state(adapter_id: str) -> dict:
 
 
 
+def host_blocker(adapter_id: str) -> str | None:
+    """Why this model cannot run with *this* Tabularium host, wherever its VLM is
+    served, as a code the UI localises; `None` when nothing on the host stops it.
+
+    Detected, not configured: a model whose official path runs the Paddle pipeline
+    on this machine needs a CPU PaddlePaddle 3 can run on (AVX2 on x86-64).
+    """
+    if _needs_paddle_runtime(adapter_id) and paddle_runtime.cpu_unsupported_reason():
+        return "cpu_no_avx2"
+    return None
+
+
 def _needs_paddle_runtime(adapter_id: str) -> bool:
     """The adapter's official pipeline runs inside the Paddle runtime (declared, not named)."""
     try:
@@ -258,11 +290,11 @@ def _needs_paddle_runtime(adapter_id: str) -> bool:
 
 
 def _will_serve_locally(adapter_id: str) -> bool:
-    """Vero quando questo modello è (o può essere) servito su questa macchina.
+    """True when this model is (or can be) served on this machine.
 
-    Serve a decidere se preparare il runtime ufficiale di un adapter: su un
-    Mac PaddleOCR-VL gira via MLX senza passare dal registro dei pesi, ma il
-    suo percorso ufficiale ha comunque bisogno del runtime Paddle.
+    It decides whether to prepare an adapter's official runtime: on a Mac PaddleOCR-VL runs
+    through MLX without going through the weights registry, but its official path still needs
+    the Paddle runtime.
     """
     try:
         adapter = get_adapter(adapter_id)
@@ -282,14 +314,15 @@ def _will_serve_locally(adapter_id: str) -> bool:
 
 
 def ensure_runtime_async(adapter_id: str) -> None:
-    """Configura in background il runtime ufficiale richiesto dall'adapter.
+    """Set up in the background the official runtime the adapter requires.
 
-    Il gate non è «i pesi sono nel registro»: su Apple Silicon il percorso
-    locale è MLX e i pesi non passano di lì, quindi legare l'installazione al
-    download lasciava il percorso ufficiale di PaddleOCR-VL senza runtime —
-    e ogni pagina falliva con «completa prima l'installazione», cioè con
-    l'istruzione di fare una cosa che nessuno aveva iniziato.
+    The gate is not "the weights are in the registry": on Apple Silicon the local path is MLX
+    and the weights do not go through there, so tying the installation to the download left
+    PaddleOCR-VL's official path without a runtime — and every page failed with "complete the
+    installation first", that is, with the instruction to do something nobody had started.
     """
+    if host_blocker(adapter_id):
+        return  # an install that cannot work would only cost minutes and disk
     if not _needs_paddle_runtime(adapter_id):
         return
     if not is_installed(adapter_id) and not _will_serve_locally(adapter_id):
@@ -316,17 +349,17 @@ def _saved_mlx_repo(adapter_id: str) -> str | None:
     try:
         from . import model_settings
         return (model_settings.get_settings(adapter_id)["effective"].get("mlx") or {}).get("repo")
-    except Exception:  # noqa: BLE001 - registro consultabile senza DB
+    except Exception:  # noqa: BLE001 - the registry can be read without a DB
         return None
 
 
 def _effective_mlx_repo(capabilities, machine: dict | None = None) -> str | None:
-    """Variante MLX effettiva: la salvata, altrimenti la più grande che ci sta."""
+    """Effective MLX variant: the saved one, otherwise the largest that fits."""
     return hardware.pick_mlx_repo(capabilities, machine, saved=_saved_mlx_repo(capabilities.adapter_id))
 
 
 def _mlx_factor(capabilities, machine: dict | None = None) -> float | None:
-    """Fattore dei pesi della variante che si servirebbe davvero qui."""
+    """Weight factor of the variant that would really be served here."""
     return hardware.mlx_variant_factor(capabilities, _effective_mlx_repo(capabilities, machine))
 
 
@@ -343,14 +376,13 @@ def vram_warning(
     size_bytes: int | None = None,
     gpus: list[dict] | None = None,
 ) -> str | None:
-    """Avviso soft sulla dimensione del checkpoint vs. VRAM libera rilevata.
+    """Soft warning about the checkpoint's size vs. the free VRAM detected.
 
-    Non è un preflight bloccante come `services/vram.py` per il training: qui
-    l'utente può servire in locale qualunque modello scelga (compreso un
-    modello custom di dimensione ignota a priori), esattamente come un
-    'potrebbe non entrare' di LM Studio — un avviso informativo, mai un
-    blocco. Usa la dimensione reale su disco se già scaricato (più accurata),
-    altrimenti la stima dichiarata dall'adapter.
+    It is not a blocking preflight like `services/vram.py` for training: here the user can serve
+    locally whatever model they choose (including a custom model of unknown size), exactly like
+    LM Studio's 'might not fit' — an informative warning, never a block. It uses the real size
+    on disk when already downloaded (more accurate), otherwise the estimate the adapter
+    declares.
     """
     size_gb = (size_bytes / (1024 ** 3)) if size_bytes else adapter.capabilities.approx_size_gb
     if not size_gb:
@@ -363,41 +395,37 @@ def vram_warning(
             gpus = []
     if not gpus:
         return None
-    # Capacità della scheda, non memoria libera adesso: avviare un modello ferma
-    # sempre quello in servizio, quindi il libero del momento direbbe "non ci
-    # sta" per un modello che invece ci starebbe benissimo da solo.
+    # Capacity of the card, not memory free now: starting a model always stops the one in
+    # service, so the free memory of the moment would say "it does not fit" for a model that
+    # would fit perfectly well on its own.
     total_mib = max(g["memory_total"] for g in gpus)
-    # Margine di stima: pesi + KV cache/attivazioni, non un limite esatto (v.
-    # `services/vram.py` per la stima puntuale usata nel training).
+    # Estimation margin: weights + KV cache/activations, not an exact limit (see
+    # `services/vram.py` for the precise estimate used in training).
     needed_mib = size_gb * 1024 * 1.35
     if needed_mib <= total_mib:
         return None
-    # Un'unica fonte di verità su "ci sta o no": la stessa funzione che decide
-    # quanti GiB spostare in RAM al momento del serving. Duplicare qui una
-    # soglia separata garantirebbe solo che prima o poi le due divergano.
+    # A single source of truth on "does it fit or not": the same function that decides how many
+    # GiB to move to RAM at serving time. Duplicating a separate threshold here would only
+    # guarantee that sooner or later the two diverge.
     from . import serve_manager
 
     if serve_manager.cpu_offload_gib(size_bytes or int(size_gb * 1024 ** 3)) > 0:
-        # I soli pesi si mangiano il budget. Non è più un blocco: dalla versione
-        # con `--cpu-offload-gb` automatico (v. `serve_manager.cpu_offload_gib`)
-        # il modello parte comunque, tenendo in RAM la parte eccedente. Il costo
-        # è di banda PCIe, misurato ~10x più lento di un modello residente
-        # (DeepSeek-OCR-2 16.7 tok/s e Unlimited-OCR 13.3 contro i 152.6 di
-        # MonkeyOCRv2). Va detto, non nascosto — ma va detto come un costo, non
-        # come un impedimento.
+        # The weights alone eat the budget. It is no longer a block: since the version with
+        # automatic `--cpu-offload-gb` (see `serve_manager.cpu_offload_gib`) the model starts
+        # anyway, keeping the excess in RAM. The cost is PCIe bandwidth, measured ~10x slower
+        # than a resident model (DeepSeek-OCR-2 16.7 tok/s against MonkeyOCRv2's 152.6). It must be said, not hidden — but said as a cost, not as an
+        # impediment.
         return (
-            f"il checkpoint pesa circa {size_gb:.1f} GB e la GPU ne ha "
-            f"{total_mib / 1024:.1f}: i pesi non ci stanno tutti. Verrà servito "
-            "spostando la parte eccedente in RAM, quindi parte ma è circa 10 "
-            "volte più lento di un modello che entra interamente in VRAM. Per "
-            "lavorare a piena velocità usalo su GPU remota (Cloud)."
+            f"the checkpoint weighs about {size_gb:.1f} GB and the GPU has {total_mib / 1024:.1f}: "
+            "the weights do not all fit. It will be served by moving the excess to RAM, so it "
+            "starts but is about 10 times slower than a model that fits entirely in VRAM. To work "
+            "at full speed use it on a remote GPU (Cloud)."
         )
     return (
-        f"il checkpoint pesa circa {size_gb:.1f} GB, la GPU ne ha "
-        f"{total_mib / 1024:.1f}: margine stretto per il contesto. Puoi provarlo "
-        "comunque; se va in out-of-memory, riduci max-model-len (la cache KV per "
-        "richiesta) — non gpu-memory-utilization, che ridurrebbe ancora il "
-        "budget disponibile."
+        f"the checkpoint weighs about {size_gb:.1f} GB, the GPU has {total_mib / 1024:.1f}: tight "
+        "margin for the context. You can try it anyway; if it runs out of memory, lower "
+        "max-model-len (the KV cache per request) — not gpu-memory-utilization, which would shrink "
+        "the available budget further."
     )
 
 
@@ -408,16 +436,16 @@ def _docker_gpu_blocker() -> str | None:
 
 
 def list_models() -> list[dict]:
-    # La telemetria GPU può attendere nvidia-smi fino a 8 secondi. Il registro
-    # contiene più adapter, ma la macchina è una sola: una misura per risposta
-    # basta per tutti e impedisce un ritardo moltiplicato per ogni riga.
+    # GPU telemetry can wait for nvidia-smi up to 8 seconds. The registry contains several
+    # adapters, but there is only one machine: one measurement per response is enough for all
+    # and prevents a delay multiplied by every row.
     try:
         from . import trainer_metrics
         gpus = trainer_metrics.gpu_snapshot()
     except Exception:  # noqa: BLE001
         gpus = []
-    # Una sola fotografia della macchina per tutti i modelli: il piano locale
-    # di ogni riga la riusa invece di rileggere nvidia-smi e i runtime.
+    # A single snapshot of the machine for all the models: every row's local plan reuses it
+    # instead of reading nvidia-smi and the runtimes again.
     local_machine = hardware.summary()
     items = []
     for cap in list_adapters():
@@ -441,6 +469,7 @@ def list_models() -> list[dict]:
             "local_serve_ready": local_serve_ready,
             "cloud_serve_ready": cap["adapter_id"] in _CLOUD_TEMPLATES,
             "cloud_template": _CLOUD_TEMPLATES.get(cap["adapter_id"]),
+            "vast_serve_ready": _vast_serve_ready(cap["adapter_id"]),
             "downloadable": bool(cap.get("hf_repo")) and not custom_checkpoint,
             "checkpoint_detached": custom_checkpoint and not state.get("installed"),
             "download_only": (
@@ -449,27 +478,31 @@ def list_models() -> list[dict]:
                 and cap["adapter_id"] not in _CLOUD_TEMPLATES
                 and not modes["supports_native"]
             ),
+            # Nothing on this host can run it, whatever the destination: the UI
+            # greys it out with the reason instead of letting every page fail.
+            "host_blocker": host_blocker(cap["adapter_id"]),
+            # Parses consecutive pages in one request, with cross-page context: the
+            # recognition form offers "read as one document" only for these.
+            "document_parsing": bool(getattr(adapter, "document_parsing", False)),
             "vram_warning": vram_warning(adapter, state.get("size_bytes") or None, gpus),
             "draft_repo": cap.get("draft_hf_repo") or None,
             "draft_installed": bool(cap.get("draft_hf_repo")) and draft_installed(cap["adapter_id"]),
             "draft_unusable": draft_unusable_reason(cap["adapter_id"]) if cap.get("draft_hf_repo") else None,
-            # Un adapter servito via Docker dipende da prerequisiti di sistema
-            # che non possiamo installare noi: dichiararli prima del click è
-            # meglio che un `exit code 125` dopo.
-            # Solo se qui si servirebbe davvero via Docker: su Apple Silicon un
-            # modello con percorso MLX non tocca Docker, e
-            # «docker_missing» spaventava senza motivo.
+            # An adapter served through Docker depends on system prerequisites we cannot
+            # install: declaring them before the click is better than an `exit code 125`
+            # afterwards. Only when it would really be served through Docker here: on Apple
+            # Silicon a model with an MLX path does not touch Docker, and
+            # "docker_missing" was scary for no reason.
             "local_serve_blocker": (
                 _docker_gpu_blocker()
                 if cap.get("serve_backend") == "docker-vllm-openai"
                 and hardware.pick_serve_runtime(adapter.capabilities, local_machine) != hardware.RUNTIME_MLX
                 else None
             ),
-            # Dove questo modello gira *davvero* su questa macchina, con la
-            # causa scritta quando non gira. È la risposta a «posso usarlo in
-            # locale?»: la UI non deve dedurla dall'OS né dal solo fatto che
-            # esista un comando di serving.
-            # Public score that orders the catalog, with where it comes from.
+            # Where this model *really* runs on this machine, with the cause written when it
+            # does not. It is the answer to "can I use it locally?": the UI must not deduce it
+            # from the OS or from the mere fact that a serving command exists. Public score that
+            # orders the catalog, with where it comes from.
             "benchmark": public_benchmark(cap["adapter_id"]),
             "local": {
                 **hardware.plan_local(
@@ -478,8 +511,8 @@ def list_models() -> list[dict]:
                     approx_size_gb=cap.get("approx_size_gb"),
                     mlx_weight_factor=_mlx_factor(adapter.capabilities, local_machine),
                 ),
-                # Variante MLX effettiva: la salvata in Impostazioni, altrimenti
-                # la più grande che entra in questa macchina (es. bf16 vs 8-bit).
+                # Effective MLX variant: the one saved in Settings, otherwise the largest that
+                # fits this machine (e.g. bf16 vs 8-bit).
                 "mlx_repo": _effective_mlx_repo(adapter.capabilities, local_machine),
                 "mlx_repo_choices": [
                     {
@@ -507,7 +540,7 @@ def import_local(adapter_id: str, source: str | Path, *, force: bool = False) ->
     interrupted import can never look like a complete checkpoint (`is_installed`
     checks for `config.json` plus real weights).
     """
-    get_adapter(adapter_id)  # unknown id raises ValueError before touching the disk
+    adapter = get_adapter(adapter_id)  # unknown id raises ValueError before touching the disk
     if adapter_id.startswith("custom-"):
         raise ValueError(
             "a fine-tuned checkpoint is registered from its training run, not imported as a base model"
@@ -515,9 +548,14 @@ def import_local(adapter_id: str, source: str | Path, *, force: bool = False) ->
     src = Path(source).expanduser().resolve()
     if not src.is_dir():
         raise ValueError(f"not a directory: {src}")
-    if not (src / "config.json").is_file():
+    install_files = adapter.capabilities.install_files
+    if install_files:
+        missing = [name for name in install_files if not (src / name).is_file()]
+        if missing:
+            raise ValueError(f"{src} lacks {', '.join(missing)}: it is not a {adapter_id} package")
+    elif not (src / "config.json").is_file():
         raise ValueError(f"{src} has no config.json: it is not a model checkpoint")
-    if not (any(src.glob("*.safetensors")) or any(src.glob("*.bin"))):
+    elif not (any(src.glob("*.safetensors")) or any(src.glob("*.bin"))):
         raise ValueError(f"{src} has no weights (*.safetensors or *.bin)")
     dest = models_dir(adapter_id)
     if dest.exists() and any(dest.iterdir()) and not force:
@@ -548,36 +586,35 @@ def start_download(adapter_id: str) -> dict:
         from . import custom_models
         row = custom_models.get(adapter_id)
         if row and row.get('source_run_id'):
-            raise ValueError("un checkpoint fine tuned va registrato di nuovo dalla run, non scaricato come modello base")
+            raise ValueError("a fine-tuned checkpoint is registered again from its run, not downloaded as a base model")
     repo = adapter.capabilities.hf_repo
     if not repo:
-        raise ValueError(f"adapter '{adapter_id}' non ha un repo Hugging Face configurato")
+        raise ValueError(f"adapter '{adapter_id}' has no Hugging Face repo configured")
 
     existing = _ACTIVE.get(adapter_id)
     if existing is not None and existing["proc"].poll() is None:
-        return install_state(adapter_id)  # download già in corso, idempotente
+        return install_state(adapter_id)  # download already in progress, idempotent
 
     target = models_dir(adapter_id)
     expected = _expected_bytes(adapter_id)
     if expected:
         existing_bytes = _dir_size(target)
         free_bytes = shutil.disk_usage(target.parent).free
-        # snapshot_download può avere temporaneamente sia il file parziale sia
-        # il file finale; riserviamo 512 MiB per questo doppio uso e per non
-        # portare la partizione al 100% durante un download.
+        # snapshot_download can temporarily have both the partial file and the final one; we
+        # reserve 512 MiB for this double use and so as not to take the partition to 100% during
+        # a download.
         reserve = 512 * 1024 ** 2
         required = max(0, expected - existing_bytes) + reserve
         if free_bytes < required:
             raise ValueError(
-                f"spazio disco insufficiente per '{adapter_id}': "
-                f"servono circa {required / 1024**3:.1f} GB liberi, "
-                f"disponibili {free_bytes / 1024**3:.1f} GB"
+                f"not enough disk space for '{adapter_id}': about {required / 1024**3:.1f} GB free "
+                f"needed, {free_bytes / 1024**3:.1f} GB available"
             )
     target.mkdir(parents=True, exist_ok=True)
     log_file = _log_file(adapter_id)
     revision = adapter.capabilities.hf_revision or ""
 
-    _write_state(adapter_id, state="downloading", error=None, updated_at=_now(), hf_repo=repo)
+    _write_state(adapter_id, state="downloading", error=None, updated_at=_now())
     proc = subprocess.Popen(
         [sys.executable, "-u", "-c", _DOWNLOAD_SCRIPT, repo, revision, str(target)],
         stdout=log_file.open("wb"),
@@ -593,11 +630,15 @@ def _monitor(adapter_id: str) -> None:
     if not handle:
         return
     code = handle["proc"].wait()
+    if code == 0:
+        # Recorded only now: until the download ends, the folder may hold the files of
+        # the repository this adapter used before.
+        _write_state(adapter_id, hf_repo=get_adapter(adapter_id).capabilities.hf_repo)
     ok = code == 0 and is_installed(adapter_id)
     _write_state(
         adapter_id,
         state="installed" if ok else "failed",
-        error=None if ok else f"download terminato con codice di uscita {code}",
+        error=None if ok else f"download ended with exit code {code}",
         updated_at=_now(),
     )
     if ok and _needs_paddle_runtime(adapter_id):
@@ -641,22 +682,22 @@ def cancel_download(adapter_id: str) -> dict:
 def delete_model(adapter_id: str) -> dict:
     get_adapter(adapter_id)
     if _ACTIVE.get(adapter_id) and _ACTIVE[adapter_id]["proc"].poll() is None:
-        raise ValueError("download in corso: fermalo prima di cancellare")
+        raise ValueError("download in progress: stop it before deleting")
     d = models_dir(adapter_id)
     if d.exists():
         shutil.rmtree(d)
     if adapter_id.startswith('custom-'):
-        # Un checkpoint prodotto dal training vive nella run e non va perso
-        # quando si rimuove il modello dal Registro: si elimina solo il
-        # riferimento usato dal serving, così può essere registrato di nuovo.
+        # A checkpoint produced by training lives in the run and must not be lost when the model
+        # is removed from the Registry: only the reference serving uses is deleted, so it can be
+        # registered again.
         from . import custom_models
         row = custom_models.get(adapter_id)
         if row and row.get('source_path'):
             from ..adapters import models as modelstore
 
             modelstore.clear_source_path(adapter_id)
-    # Il draft segue il checkpoint: lasciarlo indietro terrebbe in vita anche il
-    # marcatore `.unusable`, che deve poter essere azzerato riscaricando.
+    # The draft follows the checkpoint: leaving it behind would also keep alive the `.unusable`
+    # marker, which must be resettable by downloading again.
     draft = draft_dir(adapter_id)
     if draft.exists():
         shutil.rmtree(draft)

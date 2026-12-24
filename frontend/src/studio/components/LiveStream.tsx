@@ -1,16 +1,14 @@
 /**
- * L'output del modello mentre arriva.
+ * The model's output while it arrives.
  *
- * Il prefill non restituisce un risultato: lo scrive. Questa superficie lo
- * mostra come viene prodotto — testo, elenchi, tabelle — con il cursore che
- * dice «sto ancora scrivendo» e lo scorrimento che resta incollato in fondo
- * finché non sei tu a risalire. Niente percentuali: il backend non ne emette,
- * e fingerle sarebbe teatro; l'unica misura onesta è il tempo trascorso.
+ * The prefill does not return a result: it writes it. This surface shows it as it is produced —
+ * text, lists, tables — with the cursor that says "I am still writing" and the scroll that stays
+ * glued to the bottom until you are the one to go up. No percentages: the backend emits none, and
+ * faking them would be theatre; the only honest measure is the time elapsed.
  *
- * Il parsing è volutamente tollerante: durante lo streaming una cella OTSL
- * non ha il token successivo, una `<table>` HTML non ha ancora il tag di
- * chiusura, una riga Markdown è a metà. Le righe già complete sono comunque
- * leggibili, e si dipingono subito invece di aspettare la fine.
+ * The parsing is deliberately tolerant: during streaming an OTSL cell does not have its next
+ * token, an HTML `<table>` does not have its closing tag yet, a Markdown row is halfway. The rows
+ * already complete are readable anyway, and are painted at once instead of waiting for the end.
  */
 import { useEffect, useRef, useState } from 'react'
 import { IconChevron } from '../../app/icons'
@@ -18,7 +16,7 @@ import { useI18n } from '../../i18n'
 
 /* ------------------------------------------------------------- parsing --- */
 
-/** Una tabella riconosciuta: `head` esiste solo se la sorgente la dichiara. */
+/** A recognised table: `head` exists only when the source declares it. */
 interface ParsedTable {
   head: string[] | null
   rows: string[][]
@@ -31,10 +29,11 @@ type Chunk =
   | { kind: 'code'; text: string }
   | { kind: 'text'; text: string }
 
-/** Righe OTSL già emesse: una cella finisce dove comincia la successiva.
- *  Nessuna intestazione: su questi registri la prima riga è spesso già una
- *  nave, e promuoverla a titolo di colonna sarebbe una bugia (v. AGENTS.md
- *  §2.3.3 — l'intestazione ripetuta va dichiarata, non indovinata). */
+/**
+ * OTSL rows already emitted: a cell ends where the next one begins. No header: on these registers
+ * the first row is often already a ship, and promoting it to a column title would be a lie (see
+ * docs/spec/10-official-conventions.md — a repeated header must be declared, not guessed).
+ */
 function otslRows(text: string): string[][] {
   return text
     .split('<nl>')
@@ -46,8 +45,10 @@ function otslRows(text: string): string[][] {
     .filter((row) => row.length > 0)
 }
 
-/** Markdown: qui l'intestazione è dichiarata dalla riga `|---|---|`, quindi
- *  si può usare — è la sorgente a dirlo, non un'ipotesi nostra. */
+/**
+ * Markdown: here the header is declared by the `|---|---|` row, so it can be used — the source
+ * says so, it is not a guess of ours.
+ */
 function markdownTable(text: string): ParsedTable | null {
   const rows = text
     .split(/\r?\n/)
@@ -60,7 +61,7 @@ function markdownTable(text: string): ParsedTable | null {
   return sep === 1 ? { head: body[0], rows: body.slice(1) } : { head: null, rows: body }
 }
 
-/** HTML: l'intestazione esiste se il modello ha emesso `<th>`. */
+/** HTML: the header exists when the model emitted `<th>`. */
 function htmlTable(text: string): ParsedTable | null {
   const headerFirst = /<tr\b[^>]*>\s*<th\b/i.test(text)
   const rows = Array.from(text.matchAll(/<tr\b[^>]*>([\s\S]*?)(?=<tr\b|<\/table\b|$)/gi))
@@ -81,15 +82,15 @@ function htmlTable(text: string): ParsedTable | null {
   return headerFirst ? { head: rows[0], rows: rows.slice(1) } : { head: null, rows }
 }
 
-/** Il testo grezzo diventa i pezzi da dipingere. Esportata per i test. */
+/** The raw text becomes the pieces to paint. Exported for the tests. */
 export function parseStream(text: string): Chunk[] {
   const otsl = otslRows(text)
   const table: ParsedTable | null =
     otsl.length > 0 ? { head: null, rows: otsl } : markdownTable(text) ?? htmlTable(text)
   if (table && table.rows.length > 0) return [{ kind: 'table', table }]
 
-  // Struttura riconoscibile ma non ancora leggibile come tabella (JSON di
-  // blocchi, OTSL senza righe complete): si mostra com'è, senza truccarla.
+  // A structure that is recognisable but not readable as a table yet (JSON of blocks, OTSL
+  // without complete rows): it is shown as it is, without dressing it up.
   if (/<\/?(?:table|fcel|ecel|lcel|ucel|xcel|nl)/i.test(text) || /^\s*[[{]/.test(text.trim())) {
     return [{ kind: 'code', text }]
   }
@@ -110,16 +111,18 @@ export function parseStream(text: string): Chunk[] {
 
 /* --------------------------------------------------------------- resa ---- */
 
-/** Numero, data, tonnellaggio: va a destra e incolonnato. Una cella con una
- *  parola dentro non lo è, anche se comincia per cifra. */
+/**
+ * Number, date, tonnage: it goes to the right and aligned. A cell with a word in it is not one,
+ * even when it begins with a digit.
+ */
 function isNumeric(cell: string): boolean {
   return cell.trim() !== '' && /^[\d.,'’\s/:+-]+$/.test(cell.trim())
 }
 
 function Table({ table }: { table: ParsedTable }) {
   const columns = Math.max(table.head?.length ?? 0, ...table.rows.map((r) => r.length))
-  // Una colonna è numerica se lo sono le sue celle piene: si decide sulla
-  // colonna, non sulla cella, altrimenti l'allineamento balla riga per riga.
+  // A column is numeric when its full cells are: it is decided on the column, not on the cell,
+  // otherwise the alignment wobbles row by row.
   const numeric = Array.from({ length: columns }, (_, c) => {
     const values = table.rows.map((row) => row[c] ?? '').filter((v) => v.trim() !== '')
     return values.length > 0 && values.every(isNumeric)
@@ -154,7 +157,7 @@ function Table({ table }: { table: ParsedTable }) {
   )
 }
 
-/** Il cursore: mentre il modello scrive, la riga non è finita. */
+/** The cursor: while the model writes, the row is not finished. */
 function Caret() {
   return <span aria-hidden className="caret" />
 }
@@ -213,7 +216,7 @@ function Chunks({ chunks, streaming }: { chunks: Chunk[]; streaming: boolean }) 
 
 /* -------------------------------------------------------------- pannello -- */
 
-/** Secondi trascorsi, al secondo: l'unica metrica che il backend garantisce. */
+/** Seconds elapsed, by the second: the only metric the backend guarantees. */
 function Elapsed({ startedAt }: { startedAt: number }) {
   const [now, setNow] = useState(() => Date.now())
   useEffect(() => {
@@ -229,9 +232,9 @@ function Elapsed({ startedAt }: { startedAt: number }) {
 }
 
 export interface LiveStreamProps {
-  /** Presente solo mentre il modello sta scrivendo. */
+  /** Present only while the model is writing. */
   working: { engine: string; startedAt: number; blocks: number; last: string | null } | null
-  /** Testo prodotto finora (resta visibile anche a stream finito). */
+  /** Text produced so far (it stays visible even when the stream has ended). */
   text: string
   phase?: string
 }
@@ -239,12 +242,12 @@ export interface LiveStreamProps {
 export default function LiveStream({ working, text, phase }: LiveStreamProps) {
   const { t, tn } = useI18n()
   const scroller = useRef<HTMLDivElement>(null)
-  // Incollato in fondo mentre scrive, ma solo finché sei tu a lasciarlo lì:
-  // se risali per rileggere, lo streaming non ti strappa via la riga.
+  // Glued to the bottom while it writes, but only as long as you leave it there: when you go up
+  // to reread, the streaming does not snatch the row away.
   const stick = useRef(true)
-  // A stream finito il testo resta ma chiuso: è la generazione verbatim, buona
-  // per il confronto con il parsing già strutturato sotto, non per occupare il
-  // rail. Aprire è una scelta, e la fa chi annota.
+  // When the stream has ended the text stays but closed: it is the verbatim generation, good for
+  // the comparison with the already structured parsing below, not for taking up the rail. Opening
+  // it is a choice, and the annotator makes it.
   const [open, setOpen] = useState(false)
   const live = working != null
   const expanded = live || open
@@ -255,8 +258,8 @@ export default function LiveStream({ working, text, phase }: LiveStreamProps) {
   }, [text])
 
   const chunks = text ? parseStream(text) : []
-  // La fase è un enum del backend: si mostra tradotta, e se è una fase nuova
-  // che il dizionario non conosce ancora si tace invece di stampare il codice.
+  // The phase is a backend enum: it is shown translated, and when it is a new phase the
+  // dictionary does not know yet we keep quiet instead of printing the code.
   const phaseKey = phase ? `content.phase.${phase}` : null
   const phaseLabel = phaseKey && t(phaseKey) !== phaseKey ? t(phaseKey) : null
 

@@ -1,4 +1,4 @@
-"""Campionamento deterministico per il pilot iniziale."""
+"""Deterministic sampling for the initial pilot."""
 from __future__ import annotations
 
 import json
@@ -31,7 +31,7 @@ def sample_pilot(project_id: int, target: int = 40, seed: int = 42) -> dict:
     for bucket in buckets.values():
         rng.shuffle(bucket)
     selected = []
-    # round-robin: evita che un solo anno/tipo domini il pilot.
+    # round-robin: keeps a single year/type from dominating the pilot.
     keys = sorted(buckets)
     while len(selected) < min(target, len(candidates)) and keys:
         next_keys = []

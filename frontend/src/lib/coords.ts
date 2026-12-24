@@ -1,8 +1,9 @@
-/** Conversione coordinate tra spazio di lavoro (preview) e pixel pagina.
+/**
+ * Coordinate conversion between the working space (preview) and page pixels.
  *
- * Le annotazioni vengono salvate in PIXEL della pagina sorgente (pageSize);
- * in sessione di editing si lavora nello spazio della preview (imageSize,
- * che preserva l'aspect ratio). ratio = imageW / pageW (stesso per y).
+ * The annotations are saved in PIXELS of the source page (pageSize); in an editing session one
+ * works in the space of the preview (imageSize, which preserves the aspect ratio). ratio = imageW
+ * / pageW (same for y).
  */
 import { t } from '../i18n'
 
@@ -43,7 +44,7 @@ export function bboxPoints(points: Pt[]): { x: number; y: number; w: number; h: 
   return { x: x1, y: y1, w: x2 - x1, h: y2 - y1 }
 }
 
-/** Risolve le dimensioni naturali di un'immagine via HTTP. */
+/** Resolve an image's natural dimensions over HTTP. */
 export function loadImageSize(url: string): Promise<PixelSize> {
   return new Promise((resolve, reject) => {
     const im = new Image()

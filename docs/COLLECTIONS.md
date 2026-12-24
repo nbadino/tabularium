@@ -137,7 +137,7 @@ The scope is chosen in step 1, *Prepare the data*, because the dataset is what t
 evaluation read:
 
 - *Pages: the whole project* (default) or *Only these collections* with a checklist of the
-  collections (and "Senza collezione") showing verified pages per collection. The line only
+  collections (and "No collection") showing verified pages per collection. The line only
   appears when the project has at least one collection.
 - `POST /datasets/build` takes `scope: {kind: "project"} | {kind: "collections",
   collection_ids: [int], include_unassigned: bool}`. An empty selection is refused.

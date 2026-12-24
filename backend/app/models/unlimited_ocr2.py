@@ -55,6 +55,9 @@ SPEC = ModelSpec(
         pip_extra=(SGLANG_WHEEL, "fastokens==0.3.2"),
         # Tested on an A800; the DASH kernels are Triton and the recipe is bf16.
         min_compute_capability=8.0,
+        # The wheel's METADATA requires `cuda-python>=13.0`, `flashinfer_python[cu13]`
+        # and `nvidia-cutlass-dsl[cu13]`: a driver that stops at CUDA 12.9 cannot load it.
+        min_cuda_driver=13.0,
         serve_args=(
             "--chat-template", "unlimited-ocr",
             "--tokenizer-backend", "fastokens",
@@ -141,16 +144,6 @@ SPEC = ModelSpec(
                           label="settings.unlimitedWindowSize"),
             WorkflowField("max_page_tokens", "int", default=20000, minimum=0, maximum=131072,
                           label="settings.unlimited2MaxPageTokens"),
-            WorkflowField("request_scope", "enum", default="page", values=("page", "document"), essential=True,
-                          label="settings.unlimited2RequestScope",
-                          hints=(("page", "settings.unlimited2ScopePageHint"),
-                                 ("document", "settings.unlimited2ScopeDocumentHint"))),
-            # The vendor's n-gram window for more than one page.
-            WorkflowField("document_window_size", "int", default=1024, minimum=1, maximum=2048,
-                          label="settings.unlimited2DocumentWindowSize"),
-            # No page cap: the server splits a long document into page windows
-            # (`SGLANG_UOCR_EANABLE_DOC_LIMIT`, `doc_split.plan_batches`), each within
-            # the served context, and carries the KV tail from one window to the next.
         ),
         workflow_intro="settings.unlimited2WorkflowIntro",
     )),

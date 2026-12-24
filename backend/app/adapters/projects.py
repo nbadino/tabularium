@@ -182,7 +182,10 @@ def create(
 
 
 def summaries(project_ids: list[int], user_id: int | None) -> dict[int, dict[str, Any]]:
-    """Counts and role for a page of projects, in one statement instead of four each.
+    """Progress, activity and role for a page of projects, in one statement instead of four each.
+
+    `to_check_pages` counts what a person still has to look at: a page touched but not approved,
+    or one a model has read (`new` with blocks). The rest of `pages_count` has not been read.
 
     The list used to run four queries per project (pages, membership, owner, active
     members): a screen with thirty projects meant a hundred and twenty round trips.
@@ -192,9 +195,29 @@ def summaries(project_ids: list[int], user_id: int | None) -> dict[int, dict[str
     placeholders = ",".join("?" for _ in project_ids)
     with connect() as conn:
         rows = conn.execute(
-            f"""SELECT p.id,
-                       (SELECT COUNT(*) FROM pages
-                         WHERE project_id=p.id AND status != 'missing') AS pages_count,
+            f"""WITH work AS (
+                    SELECT g.project_id,
+                           SUM(g.status != 'missing') AS pages_count,
+                           SUM(g.status IN ('approved','exported')) AS approved_pages,
+                           SUM(g.status NOT IN ('missing','approved','exported')
+                               AND (g.status != 'new'
+                                    OR EXISTS (SELECT 1 FROM blocks WHERE page_id=g.id)))
+                             AS to_check_pages,
+                           MIN(CASE WHEN g.status != 'missing' THEN g.id END) AS cover_page_id,
+                           MAX(g.created_at) AS added_at,
+                           -- One index lookup per page: a join here read the whole audit log.
+                           MAX((SELECT MAX(created_at) FROM audit_events
+                                 WHERE resource_type='page' AND resource_id=g.id)) AS edited_at
+                      FROM pages g WHERE g.project_id IN ({placeholders})
+                     GROUP BY g.project_id)
+                SELECT p.id, work.pages_count, work.approved_pages, work.to_check_pages,
+                       work.cover_page_id,
+                       MAX(p.created_at, COALESCE(work.added_at, ''), COALESCE(work.edited_at, ''),
+                           COALESCE((SELECT MAX(created_at) FROM recognition_runs
+                                      WHERE project_id=p.id), ''),
+                           COALESCE((SELECT MAX(created_at) FROM audit_events
+                                      WHERE resource_type='project' AND resource_id=p.id), ''))
+                         AS last_activity_at,
                        (SELECT COUNT(*) FROM users
                          WHERE active=1 AND (id=p.owner_id OR id IN
                            (SELECT user_id FROM project_members WHERE project_id=p.id)))
@@ -202,8 +225,9 @@ def summaries(project_ids: list[int], user_id: int | None) -> dict[int, dict[str
                        (SELECT username FROM users WHERE id=p.owner_id) AS owner_name,
                        (SELECT role FROM project_members
                          WHERE project_id=p.id AND user_id=?) AS role
-                  FROM projects p WHERE p.id IN ({placeholders})""",
-            (user_id, *project_ids),
+                  FROM projects p LEFT JOIN work ON work.project_id=p.id
+                 WHERE p.id IN ({placeholders})""",
+            (*project_ids, user_id, *project_ids),
         ).fetchall()
     return {int(row["id"]): dict(row) for row in rows}
 
@@ -234,7 +258,8 @@ def activity(project_id: int, limit: int) -> list[dict[str, Any]]:
     with connect() as conn:
         rows = conn.execute(
             "SELECT a.id, a.action, a.resource_type, a.resource_id, a.payload_json, "
-            "a.created_at, u.username FROM audit_events a "
+            "a.created_at, COALESCE(u.username, json_extract(a.payload_json, '$.actor_name')) AS username "
+            "FROM audit_events a "
             "LEFT JOIN users u ON u.id=a.actor_id "
             "WHERE (a.resource_type='project' AND a.resource_id=?) OR "
             "(a.resource_type='page' AND a.resource_id IN "

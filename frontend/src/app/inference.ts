@@ -1,9 +1,8 @@
 /**
- * Gestione centralizzata dell'endpoint di inferenza (Locale o Cloud).
+ * Centralised management of the inference endpoint (Local or Cloud).
  *
- * Sincronizza lo stato tra il backend (SQLite / env) e la UI locale.
- * Supporta tunnel SSH (Vast.ai), proxy HTTPS (RunPod), API keys e
- * verifica della latenza in tempo reale.
+ * It synchronises the state between the backend (SQLite / env) and the local UI. It supports SSH
+ * tunnels (Vast.ai), HTTPS proxies (RunPod), API keys and real-time latency checks.
  */
 import { useSyncExternalStore } from 'react'
 import { apiGet, apiPost, apiPut } from '../lib/api'
@@ -52,8 +51,8 @@ const EMPTY: InferenceCfg = {
 }
 
 /**
- * Preset di connessione: le etichette sono chiavi i18n (`cloud.presets.*`),
- * tradotte dalla UI al momento dell'uso.
+ * Connection presets: the labels are i18n keys (`cloud.presets.*`), translated by the UI when
+ * used.
  */
 export const INFERENCE_PRESETS = [
   {
@@ -111,8 +110,8 @@ function loadLocal(): InferenceCfg {
       enabled: parsed.enabled ?? true,
       url: String(parsed.url ?? ''),
       model: String(parsed.model ?? ''),
-      // Le credenziali non sono più persistite nel browser. Restano soltanto
-      // in memoria per la sessione corrente e il backend non le restituisce.
+      // The credentials are no longer persisted in the browser. They stay only in memory for the
+      // current session and the backend does not return them.
       apiKey: '',
     }
   } catch {
@@ -144,12 +143,12 @@ export function setInference(patch: Partial<InferenceCfg>): void {
     const { apiKey: _secret, ...safe } = current
     localStorage.setItem(KEY, JSON.stringify(safe))
   } catch {
-    /* storage non disponibile */
+    /* storage not available */
   }
   notify()
 }
 
-/** Carica la configurazione effettiva dal backend */
+/** Load the effective configuration from the backend */
 export async function syncInferenceFromBackend(): Promise<InferenceCfg> {
   try {
     const res = await apiGet<InferenceConfig>('/system/inference')
@@ -178,7 +177,7 @@ export async function syncInferenceFromBackend(): Promise<InferenceCfg> {
   }
 }
 
-/** Salva e applica la configurazione nel backend SQLite */
+/** Save and apply the configuration in the backend's SQLite */
 export async function saveInferenceToBackend(cfg: {
   enabled?: boolean
   url?: string
@@ -186,12 +185,16 @@ export async function saveInferenceToBackend(cfg: {
   apiKey?: string
   extraHeaders?: Record<string, string>
   timeout?: number
-  /** Quale adapter interpreta prompt/formato tabella per l'endpoint servito
-   *  (`monkeyocrv2-parsing`, `paddleocr-vl`, `mineru2.5`, ...). Omesso =
-   *  lascia invariato l'adapter attuale sul backend. */
+  /**
+   * Which adapter interprets prompts/table format for the served endpoint (`monkeyocrv2-parsing`,
+   * `paddleocr-vl`, `mineru2.5`, ...). Omitted = leaves the current adapter on the backend
+   * unchanged.
+   */
   adapterId?: string
-  /** Provider persistito: per LlamaIndex è un'identità di prima classe,
-   *  non un endpoint OpenAI-compatibile generico. */
+  /**
+   * Persisted provider: for LlamaIndex it is a first-class identity, not a generic
+   * OpenAI-compatible endpoint.
+   */
   provider?: string
 }): Promise<InferenceCfg> {
   const payload: Record<string, unknown> = {
@@ -240,18 +243,20 @@ export async function toggleInferenceEnabled(enabled: boolean): Promise<Inferenc
   return saveInferenceToBackend({ enabled })
 }
 
-/** Esegue un test di connessione in tempo reale verso l'endpoint specificato */
+/** Run a real-time connection test against the given endpoint */
 export async function testInferenceConnection(opts: {
   url: string
   model?: string
   apiKey?: string
   extraHeaders?: Record<string, string>
   timeout?: number
-  /** Adapter dell'endpoint: decide il protocollo della prova (OpenAI vs
-   *  Google `generateContent`). Omesso = prova OpenAI storica. */
+  /**
+   * The endpoint's adapter: it decides the protocol of the test (OpenAI vs Google
+   * `generateContent`). Omitted = the historical OpenAI test.
+   */
   adapterId?: string
   provider?: string
-  /** Usa la chiave nel vault senza richiederne una nuova al browser. */
+  /** Use the key in the vault without asking the browser for a new one. */
   useSavedCredentials?: boolean
 }): Promise<InferenceTestResult> {
   return apiPost<InferenceTestResult>('/system/inference/test', {
@@ -266,7 +271,13 @@ export async function testInferenceConnection(opts: {
   })
 }
 
-/** Sottoscrive un componente alla configurazione condivisa. */
+/** The test answers 200 even when the endpoint does not: this one throws, before anything is saved. */
+export async function requireInferenceConnection(opts: Parameters<typeof testInferenceConnection>[0]): Promise<void> {
+  const result = await testInferenceConnection(opts)
+  if (!result.ok) throw new Error(result.error || opts.url)
+}
+
+/** Subscribes a component to the shared configuration. */
 export function useInference(): InferenceCfg {
   return useSyncExternalStore(subscribe, getInference, getInference)
 }

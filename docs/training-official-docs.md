@@ -145,7 +145,7 @@ Two independent official recipes.
 
 ### 2a. ms-swift (the one Tabularium's `--model_type` world uses)
 
-- Source: <https://github.com/modelscope/ms-swift/blob/main/docs/source_en/BestPractices/Qwen3-VL-Best-Practice.md>
+- Source: <https://github.com/modelscope/ms-swift/blob/main/docs/v4/source_en/BestPractices/Qwen3-VL-Best-Practice.md>
 - IDs: `--model_type qwen3_vl` (`qwen3_vl_moe` for 30B-A3B / 235B-A22B), `--template qwen3_vl`.
   Neither flag appears in the example command — ms-swift resolves both from the model id.
 - **Status: integration** (ms-swift is the framework Qwen points to for `swift sft`; Qwen's own repo
@@ -511,7 +511,7 @@ Table row:
 ```
 
 ms-swift ships **no `deepseek_ocr2` example**; the nearest is the v1 script
-<https://github.com/modelscope/ms-swift/blob/main/examples/models/deepseek_ocr/train.sh> (verbatim):
+<https://github.com/modelscope/ms-swift/blob/main/examples/v4/models/deepseek_ocr/train.sh> (verbatim):
 
 ```bash
 # 24GiB
@@ -714,6 +714,31 @@ stated in the lesson:
 
 Anything quoting a learning rate / epoch / LoRA rank for MinerU2.5 is **community, not vendor**.
 
+### Bundle availability (checked 2026-11-16)
+
+- `opendatalab/mineru-tutorials` at `761b4a9895` (license: CC BY-NC-SA per commit `ccbf047649`;
+  GitHub reports `NOASSERTION`): the lesson folder holds only
+  `04课：MinerU 1.2B 模型微调 - 文档.md` (sha256 `4c2e5cdf…3201`) and the slide PDF
+  (sha256 `0808aae7…35e9`). No zip, no releases.
+- GitHub code search: no `run_mineru.py` with an `sft` command, no `sft_table_rec.yaml`, no
+  `mineru_ext` outside the lesson text. No opendatalab repository versions the code. A web search
+  found no mirror.
+- The lesson sends readers to the camp platform (heywhale.com, enrolment required), where the
+  environment, data and model are preloaded.
+- **Unmerged** PR [opendatalab/mineru-tutorials#1](https://github.com/opendatalab/mineru-tutorials/pull/1)
+  (head `c0d209c2`, "MetaX edition", `04-扩展：…沐曦版 - 文档.md`, sha256 `93e53397…c2`) says
+  *"官方完整仓库里，run_mineru.py 可能还会包一层 mineru_ext 里的逻辑；本教程用最小脚本，不依赖那套扩展"*
+  and writes a stub `run_mineru.py` that calls `swift sft <yaml>` with `model_type`/`template`
+  `qwen2_vl`, `tuner_type: lora`, `lora_rank: 8`, `MAX_PIXELS: 50176`, `attn_impl: sdpa`,
+  `torch_dtype: bfloat16`, `max_steps: 1`. Its data: `{"messages":[{"role":"user","content":
+  "<image>\nTable Recognition:"},{"role":"assistant","content":"<table><tr><td>…"}],"images":[…]}`.
+  It contradicts the main lesson and is a one-step smoke test, so it is **not** the recipe.
+- Checkpoints: the lesson trains `MinerU2.5-2509-1.2B` (AGPL-3.0, HF sha `1aa090b4`). Tabularium
+  serves `MinerU2.5-Pro-2605-1.2B` (Apache-2.0, HF sha `08aaea84`); both are
+  `Qwen2VLForConditionalGeneration` / `qwen2_vl`. Whether the bundle supports Pro is unverified.
+- To unblock: the user supplies `mineru_sft_code.zip`; it is then declared as an external checkout
+  (R2) with its checksum, and the recipe is wired from its `sft_table_rec.yaml`.
+
 ### Dataset
 
 - 4 demo datasets under `dataset/demo` in the zip; the only public preparation script is
@@ -780,7 +805,7 @@ LoRA: same command with `paddleocr-vl_lora_16k_config.yaml`, lr `5.0e-4`, `pre_a
   with COCO annotations; the fine-tuning docs never tell you to retrain it.
 - Merge: `paddleformers-cli export …/paddleocr-vl_lora_export.yaml model_name_or_path=… output_dir=…`
   → merged weights in `<output_dir>/export`.
-- No published config for PaddleOCR-VL-1.6: the 1.5/0.9B configs are reused because the vendor says
+- No published config for PaddleOCR-VL-1.6 or 1.8: the 1.5/0.9B configs are reused because the vendor says
   the architecture is unchanged (inferred, not documented).
 
 ### 8.2 ERNIEKit — the older path (full SFT only)
@@ -809,11 +834,38 @@ truth.
 - TeleOCR (<https://github.com/caipeng328/TeleOCR>): inference only. The paper describes four
   training stages (VL alignment, deformation-aware, content-structure decoupled, GRPO) and even
   claims a full implementation release, but the repository has no `train/` and no toolchain.
+  Its HF `config.json` says `qwen2_5_vl`, but `modeling_naviocr.py` and the vendor's vLLM plugin
+  (`TeleOCR-vllm/TeleOCR_vllm/qwen2_5_vl.py`, `architectures=["Qwen3ForCausalLM"]`) show a Qwen3
+  decoder (head_dim 128 on hidden 1024 × 16 heads, q/k norm, no qkv bias). ms-swift's `qwen2_5_vl`
+  loads the stock transformers class (head_dim 64, qkv bias), so it does not fit either
+  (checked 2026-11-16 on ms-swift main and 4.6.1; neither ms-swift nor LLaMA-Factory main
+  registers TeleOCR). Paper v3 section 4 hyperparameters, framework unstated: stage 1 vision +
+  merger MLP lr 1e-4 / 1e-3, LM frozen, 1 epoch, batch 256; stage 2 full FT LM 1e-5 / vision
+  1e-6, 1 epoch, batch 128; stage 3 and 4 (GRPO, rewards 1-NED / TEDS / CDM) without values.
+  Issue #11 (authors, 2026-09-30): tables train OTSL structure first (contents removed), then the
+  full table conditioned on ground-truth OTSL. The HF repo now lives at `XingChen-AGI/TeleOCR`
+  (`StarDoc-AI/TeleOCR` redirects); its remote code needs transformers 4.x (HF discussion #6).
 - LightOnOCR-3 (<https://github.com/lightonai/LightOnOCR>): client, CLI and benchmarks only. The
   vendor blog documents Muon + packing SFT and a GRPO stage with a bbox reward
   `min(IoU/0.75, 1)`, but publishes no code, config or numeric SFT hyperparameters.
 
 Both stay `inference-only` in `train_recipes.py`.
+
+## 10. Xiaomi-OCR-0 — no vendor code, ms-swift `qwen3_5` (experimental)
+
+- Vendor (<https://github.com/xiaomi-research/Xiaomi-OCR-0>): inference only; the card describes
+  Q-Mask anchoring, CPT and Mix-RL in prose. The checkpoint is a stock
+  `Qwen3_5ForConditionalGeneration` (from Qwen3.5-0.8B-Base).
+- ms-swift registers `qwen3_5` (model type and template, `Qwen/Qwen3.5-0.8B-Base` in its list)
+  from release 4.0.0; 3.12.6 does not have it. Requires `transformers>=5.2.0`; packing/padding_free
+  need transformers ≥ 5.9, and the FAQ advises against packing for Qwen3.5's linear attention.
+- Best Practice (`docs/source_en/BestPractices/Qwen3_8-Best-Practice.md`, dense LoRA): lr 1e-4,
+  r8/α32 all-linear, batch 4 × 4 GPUs, max_length 2048, warmup 0.05, eval/save 50, zero2,
+  `--add_non_thinking_prefix true`, `--loss_scale ignore_empty_think` (automatic from 4.3.1),
+  `IMAGE_MAX_TOKEN_NUM=1024`. No dense full-SFT example; ms-swift's default full lr is 1e-5.
+- Tabularium keeps the BP's optimiser values and changes what the model's serving fixes: image
+  tokens 64–4096 (processor `shortest_edge` 65536 px; vendor 2048 × 2048 input bound),
+  `max_length 8192`, batch 1 × 16 on one GPU, the vendor's task prompts and OTSL tables.
 
 ## Cross-model traps (summary)
 

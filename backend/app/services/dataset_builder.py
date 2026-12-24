@@ -1,11 +1,11 @@
-"""Dataset builder: annotazioni → dataset JSONL ms-swift (3 famiglie).
+"""Dataset builder: annotations → ms-swift JSONL dataset (3 families).
 
-Regole (da AGENTS.md §7):
-- split TRAIN/VAL **per pagina** (deterministico, seed fisso)
-- coordinate bbox normalizzate a [0, 1000] per asse (§2.4)
-- formato riga JSONL ms-swift (§2.2), percorsi immagine ASSOLUTI
-- famiglie: layout (pagina intera), text_rec (ritagli con trascrizione),
-  table (ritagli con OTSL), formula (opzionale)
+Rules (from docs/spec/50-datasets.md and docs/spec/10-official-conventions.md):
+- TRAIN/VAL split **per page** (deterministic, fixed seed)
+- bbox coordinates normalised to [0, 1000] per axis
+- ms-swift JSONL row format, ABSOLUTE image paths
+- families: layout (whole page), text_rec (crops with transcription), table (crops with OTSL),
+  formula (optional)
 """
 from __future__ import annotations
 
@@ -39,7 +39,7 @@ FORMULA_PROMPT = (
 
 
 def _training_prompt(recipe, adapter, task: str, label: str | None = None) -> str:
-    """Prompt di training: ricetta → adapter → canonico.
+    """Training prompts: recipe → adapter → canonical.
 
     Some adapters are end-to-end only (`unlimited-ocr-2`, `dots.mocr`) and raise on
     a per-task prompt: they used to make the whole dataset build fail. The
@@ -47,8 +47,8 @@ def _training_prompt(recipe, adapter, task: str, label: str | None = None) -> st
     the builder usable when a model has none. Inference prompts are a separate
     concern and are not silently reused for training.
     """
-    # Le chiavi dei prompt sono le famiglie (`text_rec`), i task sono
-    # `text`: due nomi per la stessa cosa, già una volta confusi.
+    # The prompt keys are the families (`text_rec`), the tasks are `text`: two names for the
+    # same thing, already confused once.
     key = "text_rec" if task == "text" else task
     if recipe is not None and recipe.prompts and key in recipe.prompts:
         return recipe.prompts[key]
@@ -65,10 +65,10 @@ def _training_prompt(recipe, adapter, task: str, label: str | None = None) -> st
 
 
 def _project_label_info(project_id: int) -> dict:
-    """Info per label delle classi **del progetto** (default + custom).
+    """Info per label of **the project's** classes (default + custom).
 
-    Le custom vivono in `settings_json["labels"]`; senza questo, una classe
-    creata dal ricercatore verrebbe saltata in silenzio in text_rec.
+    The custom ones live in `settings_json["labels"]`; without this, a class created by the
+    researcher would be silently skipped in text_rec.
     """
     settings = projectstore.settings_json(project_id)
     return {label.name: label for label in labeling.project_schema(settings).labels}
@@ -89,11 +89,11 @@ def _clamp(value: float, lo: float, hi: float) -> int:
 
 
 def _normalize_bbox(points: list, page_w: int, page_h: int) -> list[int]:
-    """bbox [x1,y1,x2,y2] in pixel pagina → scala 0..1000."""
+    """bbox [x1,y1,x2,y2] in page pixels → 0..1000 scale."""
     if page_w <= 0 or page_h <= 0:
-        raise ValueError(f"dimensioni pagina non valide: {page_w}x{page_h}")
+        raise ValueError(f"invalid page size: {page_w}x{page_h}")
     if len(points) < 2:
-        raise ValueError("bbox senza punti sufficienti")
+        raise ValueError("bbox without enough points")
     xs = [float(p[0]) for p in points]
     ys = [float(p[1]) for p in points]
     bbox = [
@@ -103,7 +103,7 @@ def _normalize_bbox(points: list, page_w: int, page_h: int) -> list[int]:
         _clamp(max(ys) / page_h * 1000, 0, 1000),
     ]
     if bbox[0] >= bbox[2] or bbox[1] >= bbox[3]:
-        raise ValueError(f"bbox degenerata dopo normalizzazione: {bbox}")
+        raise ValueError(f"degenerate bbox after normalisation: {bbox}")
     return bbox
 
 
@@ -118,7 +118,7 @@ def parse_points(raw: str) -> list:
 def _page_image_path(
     page: sqlite3.Row, crops_dir: Path, warnings: list[str], lang: str = "it"
 ) -> str:
-    """Immagine della pagina intera (renderizza il PDF se serve)."""
+    """Image of the whole page (renders the PDF when needed)."""
     src = Path(page["abs_path"])
     if page["source_kind"] == "image" and src.exists():
         return str(src)
@@ -142,9 +142,8 @@ def _write_crop(
     xs = [float(p[0]) for p in points]
     ys = [float(p[1]) for p in points]
     bbox = (int(min(xs)), int(min(ys)), int(max(xs)), int(max(ys)))
-    # Il digest lega il file alla geometria corrente e alla sorgente. In questo
-    # modo una modifica dell'annotazione non può riusare silenziosamente un
-    # crop generato per una bbox precedente.
+    # The digest ties the file to the current geometry and to the source. So a change to the
+    # annotation cannot silently reuse a crop generated for an earlier bbox.
     source = Path(page["abs_path"])
     try:
         stat = source.stat()
@@ -172,7 +171,7 @@ def _write_crop(
 def table_band_windows(
     grid: dict, rows_per_band: int = 15, overlap: int = 2
 ) -> list[tuple[int, int]]:
-    """Finestre di righe logiche che non tagliano mai un rowspan."""
+    """Windows of logical rows that never cut a rowspan."""
     rows = int(grid.get("rows", 0))
     if rows <= rows_per_band or rows_per_band < 1:
         return []
@@ -204,7 +203,7 @@ def table_band_windows(
 
 
 def _slice_table_grid(grid: dict, start: int, end: int) -> dict:
-    """Ritaglia righe logiche; i boundary sono già scelti fuori dai merge."""
+    """Crop logical rows; the boundaries have already been chosen outside the merges."""
     cells = []
     for cell in grid.get("cells", []):
         row = int(cell.get("r", 0))
@@ -249,7 +248,7 @@ def _write_table_band_crop(
         top = max(0, min(table_image.height, round(hlines[start] * table_image.height)))
         bottom = max(0, min(table_image.height, round(hlines[end] * table_image.height)))
         if bottom <= top:
-            raise ValueError(f"banda vuota {start}:{end}")
+            raise ValueError(f"empty band {start}:{end}")
         band = table_image.crop((0, top, table_image.width, bottom)).convert("RGB")
         source = Path(page["abs_path"])
         try:
@@ -274,7 +273,7 @@ def _project_dir(project_id: int) -> Path:
 
 
 def collect_pages_with_blocks(project_id: int) -> dict[int, dict]:
-    """Raccoglie pagine con blocchi: {page_id: {"page", "blocks", "tables"}}."""
+    """Collect the pages with blocks: {page_id: {"page", "blocks", "tables"}}."""
     page_data = exportstore.pages_with_blocks(project_id)
     for entry in page_data.values():
         tables = entry["tables"]
@@ -285,7 +284,7 @@ def collect_pages_with_blocks(project_id: int) -> dict[int, dict]:
 
 
 def gold_page_ids(project_id: int) -> set[int]:
-    """Pagine protette dal protocollo: non entrano accidentalmente nel tuning."""
+    """Pages protected by the protocol: they do not enter tuning by accident."""
     try:
         settings = projectstore.settings_json(project_id)
         return {int(value) for value in settings.get("study_protocol", {}).get("gold_pages", [])}
@@ -293,8 +292,57 @@ def gold_page_ids(project_id: int) -> set[int]:
         return set()
 
 
+def snapshot_staleness(project_id: int, report: dict | None) -> dict | None:
+    """Whether the pages the snapshot was built from changed after the build.
+
+    Two signals, because a direct approval only flips `pages.status`: an
+    approval, review or edit of an eligible page later than `built_at`, and a
+    different number of eligible pages than the snapshot counted. "Eligible"
+    is the snapshot's own selection rule replayed on today's pages (approved
+    only, pilot only, collection scope, gold pages excluded). `None` when the
+    snapshot is current or predates `built_at`.
+    """
+    if not report or not report.get("built_at"):
+        return None
+    try:
+        built = datetime.fromisoformat(str(report["built_at"])).astimezone(timezone.utc)
+    except (TypeError, ValueError):
+        return None
+    eligible = exportstore.eligible_page_status(project_id)
+    if report.get("approved_only"):
+        eligible = {pid: st for pid, st in eligible.items() if st in {"approved", "exported"}}
+    if report.get("pilot_only"):
+        pilots = pilot_page_ids(project_id)
+        eligible = {pid: st for pid, st in eligible.items() if pid in pilots}
+    gold = gold_page_ids(project_id)
+    eligible = {pid: st for pid, st in eligible.items() if pid not in gold}
+    from . import collections as collectionsvc  # noqa: PLC0415
+
+    in_scope = collectionsvc.scope_pages(project_id, report.get("collection_scope"))
+    if in_scope is not None:
+        eligible = {pid: st for pid, st in eligible.items() if pid in in_scope}
+    since = built.strftime("%Y-%m-%d %H:%M:%S")
+    changed = {
+        pid: at for pid, at in exportstore.page_changes_since(project_id, since).items() if pid in eligible
+    }
+    try:
+        snapshot_pages = int((report.get("pages") or {}).get("with_blocks") or 0)
+    except (TypeError, ValueError):
+        snapshot_pages = 0
+    if not changed and len(eligible) == snapshot_pages:
+        return None
+    return {
+        "built_at": built.strftime("%Y-%m-%d %H:%M UTC"),
+        "snapshot_id": report.get("snapshot_id"),
+        "snapshot_pages": snapshot_pages,
+        "eligible_pages": len(eligible),
+        "changed_pages": len(changed),
+        "latest_change": max(changed.values()) if changed else None,
+    }
+
+
 def pilot_page_ids(project_id: int) -> set[int]:
-    """Restituisce il campione pilot salvato nel protocollo di studio."""
+    """Return the pilot sample saved in the study protocol."""
     try:
         settings = projectstore.settings_json(project_id)
         values = settings.get("study_protocol", {}).get("pilot_pages", [])
@@ -307,11 +355,11 @@ def compute_split(
     project_id: int, split_ratio: float = 0.90, seed: int = 42, strategy: str = "page", approved_only: bool = False,
     page_filter: set[int] | None = None,
 ) -> tuple[set[int], set[int]]:
-    """Split deterministico per pagina o gruppo editoriale.
+    """Deterministic split per page or editorial group.
 
-    ``issue`` raggruppa per numero/data dell'edizione, ``year`` per annata e
-    ``source`` per file sorgente. Il fallback a pagina evita di bloccare
-    l'importazione quando i metadati non sono ancora compilati.
+    ``issue`` groups by number/date of the edition, ``year`` by year and ``source`` by source
+    file. The fallback to the page avoids blocking the import when the metadata is not filled in
+    yet.
     """
     page_data = collect_pages_with_blocks(project_id)
     if page_filter is not None:
@@ -353,8 +401,8 @@ def compute_split(
     group_ids = sorted(groups)
     rng.shuffle(group_ids)
     if len(group_ids) == 1:
-        # Con un solo gruppo non è possibile promettere una validation
-        # indipendente; manteniamo comunque il comportamento storico.
+        # With a single group an independent validation cannot be promised; we keep the
+        # historical behaviour anyway.
         shuffled = [pid for gid in group_ids for pid in groups[gid]]
         n_train = max(1, min(len(shuffled) - 1, int(len(shuffled) * split_ratio))) if len(shuffled) > 1 else 1
         return set(shuffled[:n_train]), set(shuffled[n_train:])
@@ -380,7 +428,7 @@ def build_datasets(
     lang: str = "it",
     scope: dict | None = None,
 ) -> dict:
-    """Costruisce e scrive su disco il dataset del progetto. Ritorna il report.
+    """Build the project's dataset and write it to disk. Return the report.
 
     `scope` limits the pages to chosen collections (docs/COLLECTIONS.md); it is
     resolved first, so an invalid scope fails before anything is written, and the
@@ -402,12 +450,12 @@ def build_datasets(
     dataset_dir.mkdir(parents=True, exist_ok=True)
     crops_dir.mkdir(parents=True, exist_ok=True)
 
-    # --- raccolta dati ------------------------------------------------------
+    # --- data collection ------------------------------------------------------
     page_data = collect_pages_with_blocks(project_id)
     pilot_ids = pilot_page_ids(project_id) if pilot_only else set()
     if pilot_only:
         if not pilot_ids:
-            raise ValueError("nessun campione pilot salvato nel protocollo")
+            raise ValueError("no pilot sample saved in the protocol")
         page_data = {pid: data for pid, data in page_data.items() if pid in pilot_ids}
     protected_gold = gold_page_ids(project_id)
     page_data = {pid: data for pid, data in page_data.items() if pid not in protected_gold}
@@ -425,7 +473,7 @@ def build_datasets(
     pages = [d["page"] for d in page_data.values()]
     total_pages = exportstore.page_count(project_id)
 
-    # --- split per pagina ----------------------------------------------------
+    # --- split per page --------------------------------------------------------
     page_filter = pilot_ids if pilot_only else None
     if scope_ids is not None:
         page_filter = scope_ids if page_filter is None else page_filter & scope_ids
@@ -442,8 +490,8 @@ def build_datasets(
     }
     crops_generated = 0
     table_variants = {"full": 0, "bands": 0, "without_boundaries": 0}
-    # Provenienza del testo nelle celle esportate: il prefill non verificato è
-    # la parte del dataset che un umano non ha ancora guardato, e va dichiarata.
+    # Provenance of the text in the exported cells: unverified prefill is the part of the
+    # dataset a human has not looked at yet, and it must be declared.
     table_cells = {"total": 0, "verified": 0, "prefill_unverified": 0}
     table_exclusions: list[dict] = []
 
@@ -452,7 +500,7 @@ def build_datasets(
         data = page_data[pid]
         page = data["page"]
 
-        # LAYOUT: un campione per pagina, ordine di lettura
+        # LAYOUT: one sample per page, in reading order
         layout_items = []
         for block in data["blocks"]:
             points = parse_points(block["points"])
@@ -509,18 +557,17 @@ def build_datasets(
                     table_exclusions.append({'page_id': pid, 'block_id': block['id'], 'reason': 'invalid_grid'})
                     warnings.append(msg("table_error", lang, id=block["id"], exc=exc))
                     continue
-                # Conteggio per il report, con avviso quando il testo proposto
-                # dall'OCR/modello non è ancora passato dall'annotatore.
+                # Count for the report, with a warning when the text proposed by the OCR/model
+                # has not been through the annotator yet.
                 text_cells = [
                     c for c in grid.get("cells", []) if (c.get("text") or "").strip()
                 ]
                 unverified = [c for c in text_cells if c.get("verified") is False]
-                # Su una build "solo approvate" il target deve essere ciò che
-                # una persona ha verificato. Una cella con prefill non
-                # verificato non è ground truth: meglio perdere quella
-                # tabella (e dirlo) che addestrare il modello sul proprio
-                # output. Con approved_only=False resta l'export esplorativo,
-                # ma il warning dice quante celle non sono state controllate.
+                # On an "approved only" build the target must be what a person verified. A cell
+                # with unverified prefill is not ground truth: better to lose that table (and
+                # say so) than to train the model on its own output. With approved_only=False
+                # the exploratory export remains, but the warning says how many cells were not
+                # checked.
                 if approved_only and unverified:
                     table_exclusions.append({'page_id': pid, 'block_id': block['id'], 'reason': 'unverified_cells', 'unverified_cells': len(unverified), 'text_cells': len(text_cells)})
                     warnings.append(
@@ -601,9 +648,9 @@ def build_datasets(
                     families["formula"][split].append(_sample(img, _training_prompt(recipe, adapter, "formula", label), content))
                     crops_generated += 1
 
-    # --- scrittura atomica (un file per famiglia e per split) -----------------
-    # Tutti i contenuti vengono completati e controllati prima di sostituire i
-    # file pubblici. Un crash non lascia un dataset misto tra due build.
+    # --- atomic write (one file per family and per split) ------------------------
+    # All the contents are completed and checked before replacing the public files. A crash does
+    # not leave a dataset mixed between two builds.
     staging_dir = Path(tempfile.mkdtemp(prefix="dataset-", dir=str(dataset_dir)))
     counts: dict[str, dict[str, int]] = {}
     sample_lines: dict[str, list[str]] = {}
@@ -628,10 +675,13 @@ def build_datasets(
                 sample_lines[family].append(json.dumps(line, ensure_ascii=False))
 
     snapshot_id = datetime.now(timezone.utc).strftime("v%Y%m%dT%H%M%S%fZ")
-    # Un export vuoto non è un successo silenzioso: senza questo avviso il
-    # report sembra pulito e la pagina dichiara «costruito» per un dataset che
-    # non contiene un solo campione, mentre il training lo scoprirebbe molto
-    # più tardi. Il warning lo dice dove il dataset nasce.
+    # An empty export is not a silent success: without this warning the report looks clean and
+    # the page declares "built" a dataset that contains not one sample, while training would
+    # find out much later. The warning says it where the dataset is born.
+    if not any(sum(family.values()) for family in counts.values()) and (dataset_dir / "report.json").exists():
+        # A choice with nothing approved in it must not wipe the dataset already built.
+        shutil.rmtree(staging_dir, ignore_errors=True)
+        raise ValueError(msg("dataset_would_be_empty", lang))
     if len(page_ids) == 0:
         warnings.append(msg("dataset_empty", lang))
     elif sum(sum(family.values()) for family in counts.values()) == 0:
@@ -675,8 +725,8 @@ def build_datasets(
         shutil.copy2(out_path, snapshot_dir / out_path.name)
     shutil.copy2(dataset_dir / "report.json", snapshot_dir / "report.json")
     report["snapshot_dir"] = str(snapshot_dir)
-    # Aggiorna il report pubblico con il percorso completo dello snapshot dopo
-    # averlo creato; i file JSONL restano già atomici e disponibili.
+    # Update the public report with the full path of the snapshot after creating it; the JSONL
+    # files are already atomic and available.
     (dataset_dir / "report.json").write_text(
         json.dumps(report, ensure_ascii=False, indent=2), encoding="utf-8"
     )

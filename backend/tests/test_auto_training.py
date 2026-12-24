@@ -1,4 +1,4 @@
-"""Il percorso a un click: profilo giusto, comando onstart, job persistito."""
+"""The one-click path: right profile, onstart command, persisted job."""
 from __future__ import annotations
 
 import base64
@@ -88,13 +88,14 @@ def test_run_rents_provisions_and_starts_training(monkeypatch):
     monkeypatch.setattr(cloud_manager, "rent_vast_instance", fake_rent)
     monkeypatch.setattr(cloud_manager, "track_cloud_resource", lambda *args, **kwargs: None)
     monkeypatch.setattr(
-        cloud_manager, "list_vast_instances",
-        lambda *args, **kwargs: [{"id": 77, "is_running": True, "ssh_host": "gpu.example", "ssh_port": 2222}],
+        cloud_manager, "observe_vast_instance",
+        lambda *args, **kwargs: {"id": 77, "is_running": True, "ssh_host": "gpu.example", "ssh_port": 2222},
     )
     monkeypatch.setattr(cloud_manager, "pin_ssh_host_key", lambda *args, **kwargs: {"ok": True})
     monkeypatch.setattr(cloud_manager, "check_ssh_access", lambda *args, **kwargs: {"ok": True})
     ready = '{"python": "/root/tabularium-train/glm/venv/bin/python", "repo": "/root/tabularium-train/glm/LLaMA-Factory"}'
-    monkeypatch.setattr(auto_training, "_ssh", lambda *args, **kwargs: subprocess.CompletedProcess([], 0, ready, ""))
+    monkeypatch.setattr(auto_training, "_ssh", lambda _h, _p, cmd, **_k: subprocess.CompletedProcess(
+        [], 0, auto_training.CUDA_PREFLIGHT_OK if "torch" in cmd else ready, ""))
     started: dict = {}
 
     def fake_start(project_id, cfg, **kwargs):
@@ -129,7 +130,7 @@ def test_best_offer_prefers_vram_within_budget():
 
 
 def test_start_auto_requires_a_vast_key():
-    with pytest.raises(ValueError, match="API Key"):
+    with pytest.raises(ValueError, match="API key"):
         auto_training.start_auto(1, {"adapter_id": "glm-ocr"}, "", owner_id=1)
 
 
@@ -159,13 +160,14 @@ def test_monkey_run_uses_the_prebuilt_image(monkeypatch):
     monkeypatch.setattr(cloud_manager, "rent_vast_instance", fake_rent)
     monkeypatch.setattr(cloud_manager, "track_cloud_resource", lambda *args, **kwargs: None)
     monkeypatch.setattr(
-        cloud_manager, "list_vast_instances",
-        lambda *args, **kwargs: [{"id": 77, "is_running": True, "ssh_host": "gpu.example", "ssh_port": 2222}],
+        cloud_manager, "observe_vast_instance",
+        lambda *args, **kwargs: {"id": 77, "is_running": True, "ssh_host": "gpu.example", "ssh_port": 2222},
     )
     monkeypatch.setattr(cloud_manager, "pin_ssh_host_key", lambda *args, **kwargs: {"ok": True})
     monkeypatch.setattr(cloud_manager, "check_ssh_access", lambda *args, **kwargs: {"ok": True})
     ready = '{"python": "/opt/tabularium/venv/bin/python", "repo": "/opt/tabularium/MonkeyOCRv2/parsing/train"}'
-    monkeypatch.setattr(auto_training, "_ssh", lambda *args, **kwargs: subprocess.CompletedProcess([], 0, ready, ""))
+    monkeypatch.setattr(auto_training, "_ssh", lambda _h, _p, cmd, **_k: subprocess.CompletedProcess(
+        [], 0, auto_training.CUDA_PREFLIGHT_OK if "torch" in cmd else ready, ""))
     started: dict = {}
     monkeypatch.setattr(trainer, "start_run", lambda project_id, cfg, **kwargs: started.update({"cfg": cfg, **kwargs}) or {"run": {"run_id": "run_2"}})
     monkeypatch.setattr(auto_training, "_monitor_run", lambda *args, **kwargs: None)
@@ -182,3 +184,59 @@ def test_every_runtime_profile_has_a_prebuilt_image():
     assert set(auto_training.PROFILES.values()) - {"dots"} <= set(auto_training.PREBUILT_IMAGES)
     assert "dots" not in auto_training.PREBUILT_IMAGES
     assert all(tag.startswith("ghcr.io/nbadino/tabularium-train-") for tag in auto_training.PREBUILT_IMAGES.values())
+
+
+def test_auto_search_excludes_hosts_the_image_cannot_run(monkeypatch):
+    """PaddleOCR-VL training rented a GB10 (arm64, sm_12.1) for an amd64,
+    CUDA 12.6 image. The search must ask for x86 and, for an image built before
+    CUDA 12.8, no Blackwell; the rent call carries the offer's architecture."""
+    import threading
+
+    from app.services import cloud_manager
+
+    seen: dict = {}
+
+    def fake_search(*_a, **kwargs):
+        seen.update(kwargs)
+        return [{"id": 5, "gpu_name": "A100", "dph_total": 0.5, "cuda_max_good": 12.8,
+                 "cpu_arch": "amd64", "compute_cap": 800, "location": "Oregon, US"}]
+
+    rented: dict = {}
+    monkeypatch.setattr(cloud_manager, "search_vast_offers", fake_search)
+    monkeypatch.setattr(cloud_manager, "rent_vast_instance",
+                        lambda *a, **k: rented.update(k) or (_ for _ in ()).throw(RuntimeError("stop")))
+    monkeypatch.setattr(auto_training, "_save", lambda _job: None)
+    job = {"id": "auto_x", "project_id": 4, "adapter_id": "paddleocr-vl", "state": "queued",
+           "phase": "queued", "message": "", "offer": None, "instance_id": None}
+    auto_training._run(  # noqa: SLF001
+        job, {"adapter_id": "paddleocr-vl", "train_type": "lora"}, "key", "paddle", 1, "it", 1.5, 40, 120,
+        threading.Event(),
+    )
+    assert seen["blackwell_ready"] is False
+    assert seen["min_gpu_ram_gb"] == 40
+    assert rented["cpu_arch"] == "amd64" and rented["gpu_name"] == "A100"
+
+
+def test_blackwell_follows_each_image_toolkit():
+    assert set(auto_training.PREBUILT_CUDA) == set(auto_training.PREBUILT_IMAGES)
+    assert auto_training.blackwell_ready("monkey") is True  # torch 2.8 cu128
+    for profile in ("paddle", "qwen", "legacy", "uocr2", "glm"):
+        assert auto_training.blackwell_ready(profile) is False, profile
+    assert auto_training.blackwell_ready("dots") is True  # image picked from the host CUDA
+
+
+def test_auto_search_can_be_pinned_to_one_gpu_model(monkeypatch):
+    import threading
+
+    from app.services import cloud_manager
+
+    seen: dict = {}
+    monkeypatch.setattr(cloud_manager, "search_vast_offers", lambda *_a, **k: seen.update(k) or [])
+    monkeypatch.setattr(auto_training, "_save", lambda _job: None)
+    job = {"id": "auto_g", "project_id": 4, "adapter_id": "glm-ocr", "state": "queued",
+           "phase": "queued", "message": "", "offer": None, "instance_id": None}
+    auto_training._run(  # noqa: SLF001
+        job, {"adapter_id": "glm-ocr", "train_type": "lora"}, "key", "glm", 1, "it", 1.5, 40, 120,
+        threading.Event(), gpu_name="A100 SXM4",
+    )
+    assert seen["gpu_name"] == "A100 SXM4"

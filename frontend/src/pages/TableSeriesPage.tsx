@@ -1,0 +1,148 @@
+/** Tables with the same columns gathered into one, previewed and exported with their origin. */
+import { useEffect, useState } from 'react'
+import { Link, useParams } from 'react-router'
+import { projectPath } from '../app/projectPaths'
+import DepositDialog from '../app/DepositDialog'
+import { ErrorNotice, Loading, PageHeader } from '../app/ui'
+import { tn, useI18n } from '../i18n'
+import { apiDownloadFile, apiGet } from '../lib/api'
+import { pageLabel } from '../lib/pageLabel'
+import { saveBlob } from '../lib/saveBlob'
+import type { TableSeries, TableSeriesPreview } from '../lib/types'
+
+type Format = 'xlsx' | 'parquet'
+
+export default function TableSeriesPage() {
+  const { t } = useI18n()
+  const projectId = Number(useParams().id)
+  const [verifiedOnly, setVerifiedOnly] = useState(false)
+  const [continuations, setContinuations] = useState(true)
+  const [items, setItems] = useState<TableSeries[] | null>(null)
+  const [selectedId, setSelectedId] = useState<string | null>(null)
+  const [preview, setPreview] = useState<TableSeriesPreview | null>(null)
+  const [exporting, setExporting] = useState<Format | null>(null)
+  const [error, setError] = useState<unknown>(null)
+  const [depositOpen, setDepositOpen] = useState(false)
+  const selected = items?.find((item) => item.id === selectedId) ?? null
+
+  useEffect(() => {
+    let alive = true
+    setItems(null)
+    setError(null)
+    apiGet<{ items: TableSeries[] }>(`/projects/${projectId}/table-series?verified_only=${verifiedOnly}`)
+      .then((out) => {
+        if (!alive) return
+        setItems(out.items)
+        setSelectedId((cur) => (out.items.some((item) => item.id === cur) ? cur : out.items[0]?.id ?? null))
+      })
+      .catch((e) => { if (alive) setError(e) })
+    return () => { alive = false }
+  }, [projectId, verifiedOnly])
+
+  const query = `verified_only=${verifiedOnly}&continuations=${continuations}`
+  const loadedId = selected?.id
+  useEffect(() => {
+    let alive = true
+    setPreview(null)
+    if (!loadedId) return
+    apiGet<TableSeriesPreview>(`/projects/${projectId}/table-series/${loadedId}?${query}`)
+      .then((out) => { if (alive) setPreview(out) })
+      .catch((e) => { if (alive) setError(e) })
+    return () => { alive = false }
+  }, [projectId, loadedId, query])
+
+  const name = (item: TableSeries) => (item.titled ? item.columns.join(', ') : tn('tableSeries.untitled', item.columns.length))
+
+  const download = async (format: Format) => {
+    if (!selected) return
+    setExporting(format)
+    setError(null)
+    try {
+      const { blob, filename } = await apiDownloadFile(`/projects/${projectId}/table-series/${selected.id}/export?format=${format}&${query}`)
+      saveBlob(blob, filename ?? `tables.${format}`)
+    } catch (e) {
+      setError(e)
+    } finally {
+      setExporting(null)
+    }
+  }
+
+  return (
+    <div>
+      <PageHeader title={t('tableSeries.title')} />
+      <p className="mb-3 max-w-[75ch] text-[13px] text-[color:var(--color-ink-2)]">{t('tableSeries.intro')}</p>
+      <label className="mb-4 flex items-center gap-2 text-[13px]">
+        <input type="checkbox" checked={verifiedOnly} disabled={exporting != null} onChange={(e) => setVerifiedOnly(e.target.checked)} />
+        {t('tableSeries.verifiedOnly')}
+      </label>
+      {items && items.length > 0 && (
+        <button type="button" className="btn mb-4" disabled={exporting != null} onClick={() => setDepositOpen(true)}>{t('deposit.open')}</button>
+      )}
+      {depositOpen && <DepositDialog projectId={projectId} onClose={() => setDepositOpen(false)} />}
+      {error != null && <ErrorNotice error={error} onDismiss={() => setError(null)} />}
+      {!items && error == null && <Loading label={t('tableSeries.loading')} />}
+      {items?.length === 0 && <p className="text-[13px]">{t(verifiedOnly ? 'tableSeries.emptyVerified' : 'tableSeries.empty')}</p>}
+      {items && items.length > 0 && (
+        <div className="grid items-start gap-6 lg:grid-cols-[minmax(16rem,1fr)_minmax(0,3fr)]">
+          <fieldset className="min-w-0" disabled={exporting != null}>
+            <legend className="lbl">{t('tableSeries.list')}</legend>
+            <div className="max-h-[40vh] overflow-y-auto lg:max-h-[75vh]">
+              {items.map((item) => (
+                <label key={item.id} className="flex cursor-pointer items-start gap-2 border-t border-[color:var(--color-rule)] py-2 text-[13px]">
+                  <input type="radio" name="table-series" className="mt-[3px]" checked={item.id === selectedId} onChange={() => setSelectedId(item.id)} />
+                  <span className="min-w-0">
+                    <span className="line-clamp-2 font-semibold [overflow-wrap:anywhere]" title={name(item)}>{name(item)}</span>
+                    <span className="block text-[12px] text-[color:var(--color-ink-2)]">{t('tableSeries.summary', { tables: item.tables, pages: item.pages, rows: item.rows })}</span>
+                    <span className="block text-[12px] text-[color:var(--color-ink-2)]">{t('tableSeries.verified', { n: item.verified_tables, tables: item.tables })}</span>
+                  </span>
+                </label>
+              ))}
+            </div>
+          </fieldset>
+          {selected && (
+            <section aria-label={t('tableSeries.preview')} className="min-w-0">
+              {selected.continuations > 0 && (
+                <label className="mb-3 flex items-start gap-2 text-[13px]">
+                  <input type="checkbox" className="mt-[3px]" checked={continuations} disabled={exporting != null} onChange={(e) => setContinuations(e.target.checked)} />
+                  {tn('tableSeries.continuations', selected.continuations, { rows: selected.continuation_rows })}
+                </label>
+              )}
+              <div className="flex flex-wrap items-center gap-2">
+                <button type="button" className="btn btn-primary" disabled={exporting != null} onClick={() => void download('xlsx')}>
+                  {exporting === 'xlsx' ? t('tableSeries.exporting') : t('tableSeries.exportXlsx')}
+                </button>
+                <button type="button" className="btn" disabled={exporting != null} onClick={() => void download('parquet')}>
+                  {exporting === 'parquet' ? t('tableSeries.exporting') : t('tableSeries.exportParquet')}
+                </button>
+              </div>
+              <p className="mb-4 mt-1 max-w-[75ch] text-[12px] text-[color:var(--color-ink-2)]">{t('tableSeries.exportHint')}</p>
+              <h2 className="lbl">{t('tableSeries.preview')}</h2>
+              {!preview ? error == null && <Loading label={t('tableSeries.loading')} /> : (
+                <div className="max-h-[60vh] overflow-auto border border-[color:var(--color-rule)]">
+                  <table className="border-collapse text-left text-[12px]">
+                    <thead className="sticky top-0 bg-[color:var(--color-fill)]">
+                      <tr>
+                        <th className="border border-[color:var(--color-rule)] px-2 py-1 font-semibold">{t('tableSeries.source')}</th>
+                        {preview.columns.map((column) => <th key={column} className="border border-[color:var(--color-rule)] px-2 py-1 font-semibold">{column}</th>)}
+                      </tr>
+                    </thead>
+                    <tbody>
+                      {preview.rows.map((row) => (
+                        <tr key={`${row.block_id}-${row.table_row}`}>
+                          <td className="whitespace-nowrap border border-[color:var(--color-rule)] px-2 py-1">
+                            <Link to={projectPath(projectId, 'studio', { page: row.page_id, block: row.block_id })}>{pageLabel(row)}</Link>
+                          </td>
+                          {row.cells.map((cell, i) => <td key={i} className="border border-[color:var(--color-rule)] px-2 py-1">{cell}</td>)}
+                        </tr>
+                      ))}
+                    </tbody>
+                  </table>
+                </div>
+              )}
+            </section>
+          )}
+        </div>
+      )}
+    </div>
+  )
+}

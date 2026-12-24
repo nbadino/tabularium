@@ -6,10 +6,11 @@ warnings, readiness errors, annotation queue reasons, evaluation actions and tra
 checks). A reader who chose nothing reads English (`DEFAULT`).
 
 The catalogs map a key to a template with `{name}` placeholders. The key is the logical
-code of the message. Many HTTP details are still written as Italian text in the code,
-and some messages are stored in the database and read later: `localize_detail`
-recognises a text written from the Italian (`SOURCE`) or the English catalog and emits
-it in the requested language.
+code of the message. The HTTP details that have a catalog entry are written as Italian
+text in the code, and some messages are stored in the database and read later:
+`localize_detail` recognises a text written from the Italian (`SOURCE`) or the English
+catalog and emits it in the requested language. A message without an entry is written
+in English and shown as is.
 """
 from __future__ import annotations
 
@@ -20,7 +21,7 @@ SUPPORTED = ("it", "en", "fr")
 # What a reader who chose no language gets: the interface without a stored choice, a
 # client without Accept-Language (curl, a script), a background job without a request.
 DEFAULT = "en"
-# The language the details written in the code are in: the reverse adapter's source.
+# The language the catalogued details are written in: the reverse adapter's source.
 SOURCE = "it"
 
 _IT: dict[str, str] = {
@@ -32,9 +33,11 @@ _IT: dict[str, str] = {
     "work_reviewer_only": "Solo il revisore assegnato può decidere su una pagina inviata da un’altra persona.",
     "work_revision_changed": "La pagina è cambiata. Ricarica e controlla la versione aggiornata.",
     "work_note_required": "Indica cosa deve correggere l’annotatore.",
+    "work_not_approved": "Solo una pagina approvata può essere riaperta per correzioni.",
+    "work_reopen_forbidden": "Solo il revisore della pagina o chi gestisce il progetto può riaprirla.",
     "work_use_review": "Questa pagina segue una revisione assegnata. Usa Invia al revisore o Revisiona nello Studio.",
 
-    # --- dettagli API -------------------------------------------------------
+    # --- API details --------------------------------------------------------
     "page_not_found": "pagina non trovata",
     "project_not_found": "progetto non trovato",
     "block_not_found": "blocco non trovato",
@@ -48,6 +51,8 @@ _IT: dict[str, str] = {
     "archive_dir_invalid": "archive_dir non valida",
     "destructive": "operazione distruttiva: passa ?confirm=true per eliminare il progetto",
     "no_file_selected": "nessun file selezionato",
+    "file_unreadable": "{name}: il file non si può leggere come immagine",
+    "tiff_first_page_only": "{name}: è un TIFF di più pagine, importata solo la prima. Caricalo dal browser per averle tutte",
     "file_unsupported_fmt": "{name}: formato non supportato",
     "format_unsupported": "formato non supportato: internal|coco|html|page|alto",
     "block_no_points": "blocco senza punti",
@@ -56,9 +61,9 @@ _IT: dict[str, str] = {
     "tile_invalid": "tile non valido",
     "tile_out_image": "tile fuori immagine",
     "vllm_unreachable": "vLLM non raggiungibile ({url}): {exc}",
-    # --- SSH verso le GPU a noleggio (cloud_manager) ------------------------
-    # Testi allineati a `_SSH_FAILURE_TEMPLATES`: qui servono all'adattatore
-    # inverso, che riconosce l'italiano e lo traduce.
+    # --- SSH to rented GPUs (cloud_manager) -------------------------------------
+    # Texts aligned with `_SSH_FAILURE_TEMPLATES`: the reverse adapter, which recognises the
+    # Italian and translates it, needs them here.
     "ssh_key_refused": (
         "L'istanza {host}:{port} ha rifiutato la chiave SSH di Tabularium. Se questo è un "
         "forwarder ssh*.vast.ai, prova l'indirizzo diretto: nella console Vast.ai è la riga "
@@ -92,6 +97,12 @@ _IT: dict[str, str] = {
         "il riconoscimento #{run} sta già elaborando queste pagine: attendi che "
         "finisca, o annullalo, prima di avviarne un altro."
     ),
+    "model_host_cpu_no_avx2": (
+        "questo modello non può girare su questo server: la sua pipeline ufficiale usa "
+        "PaddlePaddle 3, che richiede una CPU con AVX2, e questa non ce l'ha. Scegli un altro "
+        "modello nella pagina Modelli."
+    ),
+    "model_no_document_mode": "questo modello non legge documenti interi: avvia il riconoscimento pagina per pagina.",
     "model_endpoint_unreachable": (
         "l'endpoint di inferenza {url} non risponde: controlla modello e "
         "provider nella pagina Modelli prima di avviare un riconoscimento."
@@ -114,7 +125,7 @@ _IT: dict[str, str] = {
     "table_grid_missing": "blocco {id}: griglia tabella assente",
     "table_grid_invalid": "blocco {id}: griglia non valida ({exc})",
     "gold_review": "gold set: seconda revisione indipendente obbligatoria",
-    # --- coda di annotazione --------------------------------------------------
+    # --- annotation queue -----------------------------------------------------
     "review_low_conf": "rivedi {n} bozze OCR a bassa confidenza",
     "confirm_ocr": "conferma o correggi le bozze OCR",
     "annotate_structure": "annota struttura e ordine di lettura",
@@ -137,6 +148,7 @@ _IT: dict[str, str] = {
     "train_tables_excluded": "Il dataset ha escluso {n} tabelle da pagine approvate. Conferma il contenuto delle celle e ricostruisci il dataset prima di avviare l’addestramento.",
     "table_unverified_skip": "blocco {id} (Table): {n}/{total} celle con prefill non verificato — tabella esclusa dalla build «solo approvate»",
     "formula_empty": "blocco {id} (Formula): contenuto vuoto",
+    "dataset_would_be_empty": "la selezione non contiene campioni: il dataset esistente è stato lasciato com’era",
     "dataset_empty": "nessuna pagina con annotazioni esportabili: il dataset è vuoto",
     "dataset_no_samples": "nessun campione scritto: le famiglie esportate sono tutte vuote",
     # --- valutazione ------------------------------------------------------------
@@ -162,6 +174,8 @@ _IT: dict[str, str] = {
     "empty_val": "validation vuota: serve almeno un campione indipendente prima dell'addestramento",
     "empty_val_w": "validation vuota: le metriche di generalizzazione non saranno affidabili",
     "no_table_train_w": "nessun campione tabella nel dataset di addestramento: questo addestramento non migliorerà l'estrazione OTSL",
+    "dataset_stale_w": "lo snapshot del dataset ({built}, {snapshot} pagine) è più vecchio delle pagine: oggi le pagine idonee sono {eligible} e {changed} sono state approvate o modificate dopo. Ricostruisci il dataset per addestrare sui dati attuali.",
+    "dataset_stale": "lo snapshot del dataset ({built}, {snapshot} pagine) è più vecchio delle pagine: oggi le pagine idonee sono {eligible} e {changed} sono state approvate o modificate dopo. Ricostruisci il dataset, oppure conferma di voler addestrare sullo snapshot vecchio.",
     "repo_not_configured": "TABULARIUM_TRAIN_REPO non configurato",
     "repo_invalid": "repo MonkeyOCRv2 non valido: {path}",
     "python_not_found": "python di addestramento non trovato: {path}",
@@ -184,6 +198,8 @@ _IT: dict[str, str] = {
     "eval_interrupted": "valutazione interrotta: il backend è stato riavviato, avviala di nuovo",
     "no_gold_pages": "nessuna pagina approvata da usare come verità: approva nello Studio le pagine corrette",
     "no_gpu_w": "nessuna GPU NVIDIA rilevata: l'addestramento richiede CUDA",
+    "train_cpu_w": "nessuna GPU NVIDIA rilevata: PP-DocLayoutV3 si addestra sulla CPU, molto più lentamente",
+    "train_cpu_apple_e": "PP-DocLayoutV3 non si addestra sulla CPU di un Mac Apple Silicon (i gradienti divergono al primo passo): usa una GPU via SSH o l'addestramento a un clic",
     "gpu_missing": "GPU richieste non disponibili: {list}",
     "gpu_busy": "GPU {index} occupata: liberi {free} GB su {total} GB; arresta vLLM o gli altri processi CUDA",
     "gpu_low_vram_w": "GPU {index}: solo {free} GB liberi; riduci batch/pixel o libera la GPU",
@@ -195,7 +211,8 @@ _IT: dict[str, str] = {
     "disk_unknown_w": "impossibile verificare lo spazio disco",
     # --- OCR / prelabel ------------------------------------------------------------
     "image_not_available": "immagine non disponibile",
-    # --- autenticazione & utenti ----------------------------------------------------
+    "result_needs_source_pixels": "la pagina è stata raddrizzata: un risultato letto sulla scansione originale non le corrisponde",
+    # --- authentication & users -----------------------------------------------------
     "auth_required": "autenticazione richiesta",
     "admin_required": "servono privilegi di amministratore",
     "permission_denied": "permessi insufficienti",
@@ -262,6 +279,16 @@ _IT: dict[str, str] = {
     "update_mode_invalid": "modalità di aggiornamento non valida",
     "recognition_engine_invalid": "motore di riconoscimento non valido",
     "vast_no_offer": "nessuna offerta Vast.ai con questi minimi",
+    "vast_offer_not_x86": "questa GPU ({gpu}) è su un host {arch}, non x86_64: le immagini di Tabularium sono solo amd64 e non partirebbero. Scegli un'altra offerta.",
+    "vast_offer_mining_gpu": "questa GPU ({gpu}) è una scheda NVIDIA CMP da mining: senza uscite video, con PCIe ridotto e throughput FP16 limitato, non è adatta a training o serving. Scegli un'altra offerta.",
+    "vast_offer_not_datacenter": "questa offerta ({gpu}) non è su un host datacenter (Secure Cloud) di Vast.ai, ed è stato chiesto solo datacenter. Scegli un'altra offerta.",
+    "vast_no_datacenter_offer": "nessuna offerta Vast.ai datacenter entro ${dph}/h con almeno {vram} GB: alza il budget o disattiva «solo datacenter». Gli host community non vengono usati al loro posto.",
+    "vast_container_error": "Vast.ai segnala un errore del container: {detail}",
+    "vast_cuda_unavailable": "la GPU noleggiata non risponde a CUDA: {detail}",
+    "vast_status_stuck": "l'istanza è ferma nello stato «{status}» da {minutes} min",
+    "vast_host_replaced": "l'host Vast.ai (macchina {machine}) non è utilizzabile: {reason}. GPU eliminata; noleggio un'altra offerta (host {attempt} di {total})…",
+    "vast_hosts_exhausted": "{total} host Vast.ai di fila non erano utilizzabili (ultimo: {reason}). GPU eliminate; quelle macchine sono escluse per 24 ore. Riprova più tardi o cambia budget/GPU.",
+    "vast_no_other_host": "nessun'altra offerta Vast.ai entro ${dph}/h dopo {failed} host falliti: le macchine fallite sono escluse per 24 ore.",
     "header_name_empty": "nome intestazione vuoto",
     "self_demote": "non si può declassare l'ultimo amministratore",
     "self_deactivate": "non si può disattivare il proprio account",
@@ -326,6 +353,24 @@ _IT: dict[str, str] = {
     "scope_empty": "scegli almeno una collezione, o «Senza collezione»",
     "collection_cover_not_member": "la copertina dev’essere una pagina della collezione",
     "collection_filter_invalid": "filtro collezione non valido: un id oppure «none»",
+    "api_token_read_only": "questo token API è di sola lettura",
+    "api_token_no_account": "un token API non può gestire l’account: accedi dal browser",
+    "api_token_not_found": "token API non trovato",
+    "api_token_local": "in modalità locale non servono token API: le richieste passano senza",
+    "iiif_collection": "questo indirizzo è una raccolta IIIF, cioè un elenco di volumi: apri un volume e incolla il suo manifesto",
+    "iiif_not_manifest": "questo indirizzo non è un manifesto IIIF",
+    "iiif_empty": "il manifesto non contiene immagini",
+    "iiif_range": "l’intervallo di pagine non è valido: il manifesto ne ha {total}",
+    "iiif_too_large": "la risposta di {host} supera il limite di {mb} MB",
+    "iiif_http": "{host} ha risposto {status}",
+    "iiif_unreachable": "{host} non risponde",
+    "iiif_page_failed": "pagina {n}: {reason}",
+    "iiif_gave_up": "importazione interrotta: {n} pagine di fila rifiutate. {reason}",
+    "iiif_job_not_found": "importazione IIIF non trovata",
+    "deposit_incomplete": "il deposito ha bisogno di un titolo e di almeno un autore",
+    "deposit_empty": "nessuna tabella da depositare con questa scelta",
+    "table_series_gone": "questo gruppo di tabelle non esiste più: le tabelle sono cambiate, ricarica l’elenco",
+    "table_series_too_long": "{rows} righe non stanno in un foglio Excel (massimo {max}): esporta in Parquet",
     "collection_pages_not_found": "alcune pagine non appartengono a questo progetto",
     "collection_delete_confirm": "eliminare anche le pagine è irreversibile: passa ?confirm=true",
     "collection_delete_owner": "solo il proprietario del progetto può eliminare le pagine",
@@ -350,8 +395,12 @@ _IT: dict[str, str] = {
     "consensus_pages_range": "seleziona da 1 a {max} pagine",
     "consensus_models_range": "seleziona da {min} a {max} modelli diversi",
     "consensus_run_active": "il confronto è ancora in corso: attendi che finisca",
+    "recognition_stopped": "fermato dopo {n} errori uguali di fila: {error}",
     "consensus_model_stopped": "fermato dopo {n} errori uguali di fila (crediti finiti o chiave non valida?): {error}",
     "consensus_nothing_to_retry": "in questo confronto non c'è niente da riprovare",
+    "playground_empty_image": "file immagine vuoto",
+    "playground_image_too_large": "immagine troppo grande",
+    "playground_invalid_image": "formato immagine non valido o danneggiato",
 }
 
 _EN: dict[str, str] = {
@@ -363,6 +412,8 @@ _EN: dict[str, str] = {
     "work_reviewer_only": "Only the assigned reviewer can decide on a page submitted by another person.",
     "work_revision_changed": "The page changed. Reload and check the latest version.",
     "work_note_required": "Describe what the annotator needs to correct.",
+    "work_not_approved": "Only an approved page can be reopened for correction.",
+    "work_reopen_forbidden": "Only the page's reviewer or a project manager can reopen it.",
     "work_use_review": "This page has an assigned review. Use Submit for review or Review in the Studio.",
 
     "page_not_found": "page not found",
@@ -378,6 +429,8 @@ _EN: dict[str, str] = {
     "archive_dir_invalid": "invalid archive_dir",
     "destructive": "destructive operation: pass ?confirm=true to delete the project",
     "no_file_selected": "no file selected",
+    "file_unreadable": "{name}: the file cannot be read as an image",
+    "tiff_first_page_only": "{name}: a TIFF with several pages, only the first was imported. Upload it from the browser to get them all",
     "file_unsupported_fmt": "{name}: unsupported format",
     "format_unsupported": "unsupported format: internal|coco|html|page|alto",
     "block_no_points": "block without points",
@@ -419,6 +472,12 @@ _EN: dict[str, str] = {
         "recognition #{run} is already processing these pages: wait for it to "
         "finish, or cancel it, before starting another."
     ),
+    "model_host_cpu_no_avx2": (
+        "this model cannot run on this server: its official pipeline uses PaddlePaddle 3, "
+        "which needs a CPU with AVX2, and this one has none. Choose another model on the "
+        "Models page."
+    ),
+    "model_no_document_mode": "this model does not read whole documents: start the recognition page by page.",
     "model_endpoint_unreachable": (
         "the inference endpoint {url} is not responding: check model and "
         "provider on the Models page before starting a recognition."
@@ -460,6 +519,7 @@ _EN: dict[str, str] = {
     "train_tables_excluded": "The dataset excluded {n} tables from approved pages. Confirm their cell contents and rebuild the dataset before starting a training run.",
     "table_unverified_skip": "block {id} (Table): {n}/{total} unverified draft cells — table skipped in the approved-only build",
     "formula_empty": "block {id} (Formula): empty content",
+    "dataset_would_be_empty": "the selection holds no sample: the existing dataset was left as it was",
     "dataset_empty": "no page with exportable annotations: the dataset is empty",
     "dataset_no_samples": "no sample written: every exported family is empty",
     "inference_failed": "page {id}: inference failed ({exc})",
@@ -483,6 +543,8 @@ _EN: dict[str, str] = {
     "empty_val": "validation is empty: at least one independent sample is required before training",
     "empty_val_w": "empty validation: generalization metrics will be unreliable",
     "no_table_train_w": "no table samples in training: this training run will not improve OTSL extraction",
+    "dataset_stale_w": "the dataset snapshot ({built}, {snapshot} pages) is older than the pages: {eligible} pages are eligible today and {changed} were approved or edited after it. Rebuild the dataset to train on current data.",
+    "dataset_stale": "the dataset snapshot ({built}, {snapshot} pages) is older than the pages: {eligible} pages are eligible today and {changed} were approved or edited after it. Rebuild the dataset, or confirm that you want to train on the old snapshot.",
     "repo_not_configured": "TABULARIUM_TRAIN_REPO is not configured",
     "repo_invalid": "invalid MonkeyOCRv2 repo: {path}",
     "python_not_found": "training python not found: {path}",
@@ -505,6 +567,8 @@ _EN: dict[str, str] = {
     "eval_interrupted": "evaluation interrupted: the backend was restarted, start it again",
     "no_gold_pages": "no approved page to use as ground truth: approve the corrected pages in the Studio",
     "no_gpu_w": "no NVIDIA GPU detected: training requires CUDA",
+    "train_cpu_w": "no NVIDIA GPU detected: PP-DocLayoutV3 trains on the CPU, much more slowly",
+    "train_cpu_apple_e": "PP-DocLayoutV3 does not train on an Apple Silicon Mac's CPU (the gradients diverge at the first step): use a GPU over SSH or one-click training",
     "gpu_missing": "requested GPUs not available: {list}",
     "gpu_busy": "GPU {index} is busy: {free} GB free out of {total} GB; stop vLLM or other CUDA processes",
     "gpu_low_vram_w": "GPU {index}: only {free} GB free; reduce batch/pixels or free the GPU",
@@ -515,6 +579,7 @@ _EN: dict[str, str] = {
     "low_disk": "low remaining disk space: {gb} GB",
     "disk_unknown_w": "cannot check the disk space",
     "image_not_available": "image not available",
+    "result_needs_source_pixels": "the page has been straightened: a result read on the original scan does not match it",
     "auth_required": "authentication required",
     "admin_required": "administrator privileges required",
     "permission_denied": "insufficient permissions",
@@ -581,6 +646,16 @@ _EN: dict[str, str] = {
     "update_mode_invalid": "invalid update mode",
     "recognition_engine_invalid": "invalid recognition engine",
     "vast_no_offer": "no Vast.ai offer meets these minimums",
+    "vast_offer_not_x86": "this GPU ({gpu}) is on a {arch} host, not x86_64: Tabularium's images are amd64 only and would not start. Pick another offer.",
+    "vast_offer_mining_gpu": "this GPU ({gpu}) is an NVIDIA CMP mining card: no display outputs, a narrowed PCIe link and throttled FP16 throughput make it unfit for training or serving. Pick another offer.",
+    "vast_offer_not_datacenter": "this offer ({gpu}) is not on a Vast.ai datacenter (Secure Cloud) host, and datacenter only was requested. Pick another offer.",
+    "vast_no_datacenter_offer": "no datacenter Vast.ai offer under ${dph}/h with at least {vram} GB: raise the budget or turn off \"datacenter only\". Community hosts are not used instead.",
+    "vast_container_error": "Vast.ai reports a container error: {detail}",
+    "vast_cuda_unavailable": "the rented GPU does not answer CUDA: {detail}",
+    "vast_status_stuck": "the instance has been stuck in \"{status}\" for {minutes} min",
+    "vast_host_replaced": "the Vast.ai host (machine {machine}) is not usable: {reason}. GPU deleted; renting another offer (host {attempt} of {total})…",
+    "vast_hosts_exhausted": "{total} Vast.ai hosts in a row were not usable (last: {reason}). GPUs deleted; those machines are excluded for 24 hours. Try again later or change the budget/GPU.",
+    "vast_no_other_host": "no other Vast.ai offer under ${dph}/h after {failed} failed hosts: the failed machines are excluded for 24 hours.",
     "header_name_empty": "empty header name",
     "self_demote": "you cannot demote the last administrator",
     "self_deactivate": "you cannot deactivate your own account",
@@ -644,6 +719,24 @@ _EN: dict[str, str] = {
     "scope_empty": "choose at least one collection, or “No collection”",
     "collection_cover_not_member": "the cover must be a page of the collection",
     "collection_filter_invalid": "invalid collection filter: an id or “none”",
+    "api_token_read_only": "this API token is read-only",
+    "api_token_no_account": "an API token cannot manage the account: sign in from the browser",
+    "api_token_not_found": "API token not found",
+    "api_token_local": "local mode needs no API tokens: requests pass without one",
+    "iiif_collection": "this address is a IIIF collection, a list of volumes: open one volume and paste its manifest",
+    "iiif_not_manifest": "this address is not a IIIF manifest",
+    "iiif_empty": "the manifest has no images",
+    "iiif_range": "the page range is not valid: the manifest has {total}",
+    "iiif_too_large": "the answer of {host} is over the {mb} MB limit",
+    "iiif_http": "{host} answered {status}",
+    "iiif_unreachable": "{host} does not answer",
+    "iiif_page_failed": "page {n}: {reason}",
+    "iiif_gave_up": "import stopped: {n} pages in a row were refused. {reason}",
+    "iiif_job_not_found": "IIIF import not found",
+    "deposit_incomplete": "a deposit needs a title and at least one author",
+    "deposit_empty": "there are no tables to deposit with this choice",
+    "table_series_gone": "this group of tables no longer exists: the tables changed, reload the list",
+    "table_series_too_long": "{rows} rows do not fit in an Excel sheet ({max} at most): export to Parquet",
     "collection_pages_not_found": "some pages do not belong to this project",
     "collection_delete_confirm": "deleting the pages too cannot be undone: pass ?confirm=true",
     "collection_delete_owner": "only the project owner can delete pages",
@@ -668,8 +761,12 @@ _EN: dict[str, str] = {
     "consensus_pages_range": "select 1 to {max} pages",
     "consensus_models_range": "select {min} to {max} different models",
     "consensus_run_active": "the comparison is still running: wait for it to finish",
+    "recognition_stopped": "stopped after {n} identical errors in a row: {error}",
     "consensus_model_stopped": "stopped after {n} identical errors in a row (out of credits or invalid key?): {error}",
     "consensus_nothing_to_retry": "nothing in this comparison to try again",
+    "playground_empty_image": "empty image file",
+    "playground_image_too_large": "image is too large",
+    "playground_invalid_image": "invalid or corrupted image format",
 }
 
 _FR: dict[str, str] = {
@@ -681,6 +778,8 @@ _FR: dict[str, str] = {
     "work_reviewer_only": "Seul le réviseur affecté peut statuer sur une page soumise par une autre personne.",
     "work_revision_changed": "La page a changé. Rechargez et vérifiez la dernière version.",
     "work_note_required": "Indiquez les corrections demandées à l’annotateur.",
+    "work_not_approved": "Seule une page approuvée peut être rouverte pour correction.",
+    "work_reopen_forbidden": "Seul le réviseur de la page ou un gestionnaire du projet peut la rouvrir.",
     "work_use_review": "Cette page suit une révision affectée. Utilisez Soumettre ou Réviser dans le Studio.",
 
     "page_not_found": "page introuvable",
@@ -696,6 +795,8 @@ _FR: dict[str, str] = {
     "archive_dir_invalid": "archive_dir invalide",
     "destructive": "opération destructive : passez ?confirm=true pour supprimer le projet",
     "no_file_selected": "aucun fichier sélectionné",
+    "file_unreadable": "{name} : le fichier ne peut pas être lu comme image",
+    "tiff_first_page_only": "{name} : TIFF de plusieurs pages, seule la première est importée. Importez-le depuis le navigateur pour les avoir toutes",
     "file_unsupported_fmt": "{name} : format non pris en charge",
     "format_unsupported": "format non pris en charge : internal|coco|html|page|alto",
     "block_no_points": "bloc sans points",
@@ -737,6 +838,12 @@ _FR: dict[str, str] = {
         "la reconnaissance n°{run} traite déjà ces pages : attendez qu'elle se "
         "termine, ou annulez-la, avant d'en lancer une autre."
     ),
+    "model_host_cpu_no_avx2": (
+        "ce modèle ne peut pas fonctionner sur ce serveur : son pipeline officiel utilise "
+        "PaddlePaddle 3, qui exige un processeur avec AVX2, et celui-ci n'en a pas. Choisissez "
+        "un autre modèle dans la page Modèles."
+    ),
+    "model_no_document_mode": "ce modèle ne lit pas des documents entiers : lancez la reconnaissance page par page.",
     "model_endpoint_unreachable": (
         "le point d'accès d'inférence {url} ne répond pas : vérifiez le modèle "
         "et le fournisseur dans la page Modèles avant de lancer une reconnaissance."
@@ -778,6 +885,7 @@ _FR: dict[str, str] = {
     "train_tables_excluded": "Le jeu de données a exclu {n} tableaux de pages approuvées. Confirmez le contenu des cellules et reconstruisez le jeu de données avant l’entraînement.",
     "table_unverified_skip": "bloc {id} (Table) : {n}/{total} cellules en brouillon non vérifiées — table exclue de la build « approuvées uniquement »",
     "formula_empty": "bloc {id} (Formule) : contenu vide",
+    "dataset_would_be_empty": "la sélection ne contient aucun échantillon : le jeu de données existant est conservé",
     "dataset_empty": "aucune page avec des annotations exportables : le dataset est vide",
     "dataset_no_samples": "aucun échantillon écrit : toutes les familles exportées sont vides",
     "inference_failed": "page {id} : inférence impossible ({exc})",
@@ -801,6 +909,8 @@ _FR: dict[str, str] = {
     "empty_val": "validation vide : au moins un échantillon indépendant est requis avant l'entraînement",
     "empty_val_w": "validation vide : les métriques de généralisation ne seront pas fiables",
     "no_table_train_w": "aucun échantillon de tableau dans l'entraînement : cet entraînement n'améliorera pas l'extraction OTSL",
+    "dataset_stale_w": "l'instantané du jeu de données ({built}, {snapshot} pages) est plus ancien que les pages : {eligible} pages sont éligibles aujourd'hui et {changed} ont été approuvées ou modifiées depuis. Reconstruisez le jeu de données pour entraîner sur les données actuelles.",
+    "dataset_stale": "l'instantané du jeu de données ({built}, {snapshot} pages) est plus ancien que les pages : {eligible} pages sont éligibles aujourd'hui et {changed} ont été approuvées ou modifiées depuis. Reconstruisez le jeu de données, ou confirmez l'entraînement sur l'ancien instantané.",
     "repo_not_configured": "TABULARIUM_TRAIN_REPO n'est pas configuré",
     "repo_invalid": "dépôt MonkeyOCRv2 invalide : {path}",
     "python_not_found": "python d'entraînement introuvable : {path}",
@@ -823,6 +933,8 @@ _FR: dict[str, str] = {
     "eval_interrupted": "évaluation interrompue : le backend a redémarré, relancez-la",
     "no_gold_pages": "aucune page approuvée à utiliser comme vérité : approuvez les pages corrigées dans le Studio",
     "no_gpu_w": "aucune GPU NVIDIA détectée : l'entraînement nécessite CUDA",
+    "train_cpu_w": "aucune GPU NVIDIA détectée : PP-DocLayoutV3 s'entraîne sur le CPU, beaucoup plus lentement",
+    "train_cpu_apple_e": "PP-DocLayoutV3 ne s'entraîne pas sur le CPU d'un Mac Apple Silicon (les gradients divergent dès le premier pas) : utilisez un GPU via SSH ou l'entraînement en un clic",
     "gpu_missing": "GPU demandées indisponibles : {list}",
     "gpu_busy": "GPU {index} occupée : {free} Go libres sur {total} Go ; arrêtez vLLM ou les autres processus CUDA",
     "gpu_low_vram_w": "GPU {index} : seulement {free} Go libres ; réduisez le batch/les pixels ou libérez la GPU",
@@ -833,6 +945,7 @@ _FR: dict[str, str] = {
     "low_disk": "espace disque résiduel faible : {gb} Go",
     "disk_unknown_w": "impossible de vérifier l'espace disque",
     "image_not_available": "image indisponible",
+    "result_needs_source_pixels": "la page a été redressée : un résultat lu sur la numérisation d'origine ne lui correspond pas",
     "auth_required": "authentification requise",
     "admin_required": "privilèges d'administrateur requis",
     "permission_denied": "permissions insuffisantes",
@@ -899,6 +1012,16 @@ _FR: dict[str, str] = {
     "update_mode_invalid": "mode de mise à jour invalide",
     "recognition_engine_invalid": "moteur de reconnaissance invalide",
     "vast_no_offer": "aucune offre Vast.ai ne respecte ces minimums",
+    "vast_offer_not_x86": "ce GPU ({gpu}) est sur un hôte {arch}, pas x86_64 : les images de Tabularium sont uniquement amd64 et ne démarreraient pas. Choisissez une autre offre.",
+    "vast_offer_mining_gpu": "ce GPU ({gpu}) est une carte de minage NVIDIA CMP : sans sorties vidéo, avec un PCIe réduit et un débit FP16 bridé, il ne convient ni à l'entraînement ni au service. Choisissez une autre offre.",
+    "vast_offer_not_datacenter": "cette offre ({gpu}) n'est pas sur un hôte datacenter (Secure Cloud) de Vast.ai, alors que seul le datacenter a été demandé. Choisissez une autre offre.",
+    "vast_no_datacenter_offer": "aucune offre Vast.ai datacenter sous {dph} $/h avec au moins {vram} Go : augmentez le budget ou désactivez « datacenter uniquement ». Les hôtes community ne sont pas utilisés à la place.",
+    "vast_container_error": "Vast.ai signale une erreur du conteneur : {detail}",
+    "vast_cuda_unavailable": "le GPU loué ne répond pas à CUDA : {detail}",
+    "vast_status_stuck": "l'instance est bloquée dans l'état « {status} » depuis {minutes} min",
+    "vast_host_replaced": "l'hôte Vast.ai (machine {machine}) n'est pas utilisable : {reason}. GPU supprimé ; je loue une autre offre (hôte {attempt} sur {total})…",
+    "vast_hosts_exhausted": "{total} hôtes Vast.ai d'affilée n'étaient pas utilisables (dernier : {reason}). GPU supprimés ; ces machines sont exclues pendant 24 heures. Réessayez plus tard ou changez le budget/GPU.",
+    "vast_no_other_host": "aucune autre offre Vast.ai sous {dph} $/h après {failed} hôtes en échec : les machines en échec sont exclues pendant 24 heures.",
     "header_name_empty": "nom d'en-tête vide",
     "self_demote": "vous ne pouvez pas rétrograder le dernier administrateur",
     "self_deactivate": "vous ne pouvez pas désactiver votre propre compte",
@@ -962,6 +1085,24 @@ _FR: dict[str, str] = {
     "scope_empty": "choisissez au moins une collection, ou « Sans collection »",
     "collection_cover_not_member": "la couverture doit être une page de la collection",
     "collection_filter_invalid": "filtre de collection invalide : un id ou « none »",
+    "api_token_read_only": "ce jeton d’API est en lecture seule",
+    "api_token_no_account": "un jeton d’API ne peut pas gérer le compte : connectez-vous depuis le navigateur",
+    "api_token_not_found": "jeton d’API introuvable",
+    "api_token_local": "le mode local n’a pas besoin de jetons d’API : les requêtes passent sans",
+    "iiif_collection": "cette adresse est une collection IIIF, c’est-à-dire une liste de volumes : ouvrez un volume et collez son manifeste",
+    "iiif_not_manifest": "cette adresse n’est pas un manifeste IIIF",
+    "iiif_empty": "le manifeste ne contient aucune image",
+    "iiif_range": "l’intervalle de pages n’est pas valide : le manifeste en compte {total}",
+    "iiif_too_large": "la réponse de {host} dépasse la limite de {mb} Mo",
+    "iiif_http": "{host} a répondu {status}",
+    "iiif_unreachable": "{host} ne répond pas",
+    "iiif_page_failed": "page {n} : {reason}",
+    "iiif_gave_up": "importation interrompue : {n} pages de suite refusées. {reason}",
+    "iiif_job_not_found": "importation IIIF introuvable",
+    "deposit_incomplete": "un dépôt demande un titre et au moins un auteur",
+    "deposit_empty": "aucun tableau à déposer avec ce choix",
+    "table_series_gone": "ce groupe de tableaux n’existe plus : les tableaux ont changé, rechargez la liste",
+    "table_series_too_long": "{rows} lignes ne tiennent pas dans une feuille Excel ({max} au maximum) : exportez en Parquet",
     "collection_pages_not_found": "certaines pages n’appartiennent pas à ce projet",
     "collection_delete_confirm": "supprimer aussi les pages est irréversible : passez ?confirm=true",
     "collection_delete_owner": "seul le propriétaire du projet peut supprimer des pages",
@@ -986,8 +1127,12 @@ _FR: dict[str, str] = {
     "consensus_pages_range": "sélectionnez de 1 à {max} pages",
     "consensus_models_range": "sélectionnez de {min} à {max} modèles différents",
     "consensus_run_active": "la comparaison est encore en cours : attendez qu’elle se termine",
+    "recognition_stopped": "arrêté après {n} erreurs identiques d’affilée : {error}",
     "consensus_model_stopped": "arrêté après {n} erreurs identiques d’affilée (crédits épuisés ou clé invalide ?) : {error}",
     "consensus_nothing_to_retry": "rien à relancer dans cette comparaison",
+    "playground_empty_image": "fichier image vide",
+    "playground_image_too_large": "image trop volumineuse",
+    "playground_invalid_image": "format d’image invalide ou endommagé",
 }
 
 CATALOG: dict[str, dict[str, str]] = {"it": _IT, "en": _EN, "fr": _FR}

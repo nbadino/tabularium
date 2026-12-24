@@ -6,7 +6,7 @@ import { useAuth } from '../../app/auth'
 import { Field, Select } from '../../app/ui'
 import { IconCheck, IconNext, IconPrev, IconWarn } from '../../app/icons'
 import { t as translate, useI18n, tn } from '../../i18n'
-import { pageLabel } from '../../lib/pageLabel'
+import { cleanRelPath, pageLabel } from '../../lib/pageLabel'
 import { API_BASE } from '../../lib/endpoints'
 
 interface PageSidebarProps {
@@ -18,21 +18,22 @@ interface PageSidebarProps {
   /** The project comes from the URL: no selector of its own. */
   projectFixed?: boolean
   onPageSelect: (pid: number) => void
-  /** Larghezza in px governata dallo splitter: se assente vale il default. */
+  /** Width in px governed by the splitter: when absent the default holds. */
   width?: number
   reviewScope?: { label: string; backTo: string; backLabel: string } | null
-  /** Controlli aritmetici per pagina: dove le somme non tornano. */
+  /** Arithmetic checks per page: where the sums do not add up. */
   sums?: PageSums
-  /** Le pagine stanno arrivando: si mostra la loro forma, non «nessuna pagina». */
+  /** The pages are arriving: their shape is shown, not "no pages". */
   loading?: boolean
 }
 
 const INITIAL_PAGE_LIMIT = 100
-const SEARCH_FROM = 20
 
-/** L'etichetta dice **di che somme** si parla: una tavola per paese ha somme
- *  lungo le righe (Merchandise + Treasure = Total) e lungo le colonne (le voci
- *  che sommano al «Total»); un'altra può averne di un tipo solo. */
+/**
+ * The label says **which sums** are meant: a table per country has sums along the rows
+ * (Merchandise + Treasure = Total) and along the columns (the entries that add up to the
+ * "Total"); another may have only one kind.
+ */
 const STATUS_TEXT: Record<string, string> = {
   neutral: 'text-[color:var(--color-ink-2)]',
   progress: 'text-[color:var(--color-ink)]',
@@ -41,11 +42,11 @@ const STATUS_TEXT: Record<string, string> = {
   sig: 'text-[color:var(--color-sig-text)]',
 }
 
-/** «Pagina 4» quando la pagina ha un numero, altrimenti il nome del file. */
+/** "Page 4" when the page has a number, otherwise the file's name. */
 function pageTitle(p: PageItem): string {
   if (p.pdf_page != null) return translate('recognition.pageN', { n: p.pdf_page + 1 })
   if (p.page_no) return translate('recognition.pageN', { n: p.page_no })
-  return p.rel_path
+  return cleanRelPath(p.rel_path)
 }
 
 function sumsLabel({ failed, rows, cols }: { failed: number; rows: number; cols: number }) {
@@ -69,6 +70,7 @@ export default function PageSidebar({
   const { t } = useI18n()
   const { user } = useAuth()
   const [scope, setScope] = useState<'all' | 'mine' | 'review'>('all')
+  const [statusFilter, setStatusFilter] = useState<'all' | 'drafts' | 'approved'>('all')
   const [pageQuery, setPageQuery] = useState('')
   const [pageLimit, setPageLimit] = useState(INITIAL_PAGE_LIMIT)
   const hasAssignments = pages.some((p) => p.work?.assignee_id || p.work?.reviewer_id)
@@ -76,6 +78,10 @@ export default function PageSidebar({
   const needle = pageQuery.trim().toLocaleLowerCase()
   const visiblePages = pages.filter((page) =>
     (!needle || pageLabel(page).toLocaleLowerCase().includes(needle)) &&
+    (statusFilter === 'all' ||
+      (statusFilter === 'drafts'
+        ? (page.drafts ?? 0) > 0 && page.status === 'new'
+        : page.status === 'approved' || page.status === 'exported')) &&
     (activeScope === 'all' || (activeScope === 'mine'
       ? page.work?.assignee_id === user?.id && ['annotation', 'changes_requested'].includes(page.work?.state ?? '')
       : page.work?.reviewer_id === user?.id && page.work?.state === 'pending')))
@@ -95,13 +101,14 @@ export default function PageSidebar({
 
   useEffect(() => {
     setScope('all')
+    setStatusFilter('all')
     setPageQuery('')
     setPageLimit(INITIAL_PAGE_LIMIT)
   }, [projectId])
 
-  // La pagina aperta deve stare in vista, al suo posto nell'elenco: aperta da
-  // un link o dopo un refresh poteva essere la 359ª di 361, fuori dalle prime
-  // cento e quindi introvabile nella colonna.
+  // The open page must be in view, at its place in the list: opened from a link or after a
+  // refresh it could be the 359th of 361, outside the first hundred and therefore impossible to
+  // find in the column.
   const listRef = useRef<HTMLUListElement>(null)
   useEffect(() => {
     if (index >= pageLimit) {
@@ -113,7 +120,11 @@ export default function PageSidebar({
 
   return (
     <aside
-      className="flex shrink-0 flex-col bg-[color:var(--color-sheet)]"
+      className={
+        width !== undefined
+          ? 'flex shrink-0 flex-col bg-[color:var(--color-sheet)]'
+          : 'flex max-h-60 w-full shrink-0 flex-col overflow-y-auto border-b border-[color:var(--color-rule)] bg-[color:var(--color-sheet)]'
+      }
       style={width !== undefined ? { width } : undefined}
     >
       <div className="border-b border-[color:var(--color-rule)] p-2">
@@ -146,20 +157,33 @@ export default function PageSidebar({
           ]}
         />
         </>}
-        {/* Su poche pagine la lista si scorre a occhio: la ricerca serve
-            quando l'archivio cresce. */}
-        {pages.length > SEARCH_FROM && (
-          <Field label={t('sidebar.pageSearch')}>
-            <input
-              value={pageQuery}
-              onChange={(event) => {
-                setPageQuery(event.target.value)
-                setPageLimit(INITIAL_PAGE_LIMIT)
-              }}
-              placeholder={t('sidebar.pageSearchPlaceholder')}
-              className="fld"
-            />
-          </Field>
+        {pages.length > 1 && (
+          <div className="space-y-1.5">
+            <Field label={t('sidebar.pageSearch')}>
+              <input
+                value={pageQuery}
+                onChange={(event) => {
+                  setPageQuery(event.target.value)
+                  setPageLimit(INITIAL_PAGE_LIMIT)
+                }}
+                placeholder={t('sidebar.pageSearchPlaceholder')}
+                className="fld"
+              />
+            </Field>
+            <div className="flex flex-wrap gap-1" role="group" aria-label={t('recognition.filterLabel')}>
+              {(['all', 'drafts', 'approved'] as const).map((key) => (
+                <button
+                  key={key}
+                  type="button"
+                  aria-pressed={statusFilter === key}
+                  onClick={() => { setStatusFilter(key); setPageLimit(INITIAL_PAGE_LIMIT) }}
+                  className={`btn btn-sm !px-1.5 !py-0.5 text-[10.5px] ${statusFilter === key ? '!bg-[color:var(--color-ink)] !text-white' : ''}`}
+                >
+                  {t(`sidebar.filter.${key}`)}
+                </button>
+              ))}
+            </div>
+          </div>
         )}
       </div>
 
@@ -168,7 +192,7 @@ export default function PageSidebar({
           {(['all', 'mine', 'review'] as const).map((key) => <option key={key} value={key}>{t(`work.filter.${key}`)}</option>)}
         </select>
       </div>}
-      {/* Scorrere l'archivio senza tornare all'elenco: il compito di Alex. */}
+      {/* Walking through the archive without going back to the list: Alex's task. */}
       {pages.length > 0 && (
         <div className="flex items-center gap-1 border-b border-[color:var(--color-rule)] bg-[color:var(--color-fill)] px-2 py-1">
           <button
@@ -247,14 +271,14 @@ export default function PageSidebar({
                   loading="lazy"
                   className="h-14 w-11 shrink-0 rounded-sm border border-[color:var(--color-rule)] bg-white object-cover object-top"
                 />
-                {/* Come in Risultati: il numero di pagina è il titolo, il file
-                    sta sotto in piccolo, lo stato è una riga colorata. */}
+                {/* As in Results: the page number is the title, the file sits below in small
+                    type, the state is a coloured line. */}
                 <span className="flex min-w-0 flex-1 flex-col items-start">
-                  <span className="text-[14px] font-semibold leading-tight tracking-[-0.01em]" title={pageLabel(p)}>
+                  <span className="w-full text-[14px] font-semibold leading-tight tracking-[-0.01em] [overflow-wrap:anywhere]" title={pageLabel(p)}>
                     {pageTitle(p)}
                   </span>
-                  {pageTitle(p) !== p.rel_path && (
-                    <span className="mono w-full truncate text-[10.5px] text-[color:var(--color-ink-3)]">{p.rel_path}</span>
+                  {pageTitle(p) !== cleanRelPath(p.rel_path) && (
+                    <span className="mono w-full truncate text-[10.5px] text-[color:var(--color-ink-3)]">{cleanRelPath(p.rel_path)}</span>
                   )}
                   <span className="mt-1 flex flex-wrap items-center gap-x-2 gap-y-0.5 text-[11px]">
                     {p.status === 'new' && (p.drafts ?? 0) > 0 ? (
@@ -265,8 +289,8 @@ export default function PageSidebar({
                         {statusLabel(p.status)}
                       </span>
                     )}
-                    {/* Le somme si segnalano quando non tornano; quando tornano
-                        basta un segno quieto, con il conto nel titolo. */}
+                    {/* Sums are flagged when they do not add up; when they do a quiet sign is
+                        enough, with the count in the title. */}
                     {sums?.[p.id] && (sums[p.id].failed > 0 ? (
                       <span className="inline-flex items-center gap-1 text-[color:var(--color-warn)]" title={t('sidebar.sumsFailedTitle', sums[p.id])}>
                         <IconWarn size={11} />

@@ -1,14 +1,14 @@
 /**
- * Gate di autenticazione: decide cosa vedere prima che l'app si monti.
+ * Authentication gate: decides what to show before the app mounts.
  *
- * All'avvio interroga `/auth/status` (pubblico) e sceglie:
- * - backend in modalità locale (`auth_enabled=false`) → l'app senza login;
- * - nessun utente registrato → il setup del primo amministratore;
- * - utente non autenticato → la schermata di login;
- * - utente autenticato → l'app.
+ * On startup it queries `/auth/status` (public) and chooses:
+ * - backend in local mode (`auth_enabled=false`) → the app without login;
+ * - no registered user → the setup of the first administrator;
+ * - user not authenticated → the login screen;
+ * - user authenticated → the app.
  *
- * Un 401 da qualsiasi API (sessione scaduta, account disattivato) azzera lo
- * stato via `tabularium:unauthorized` e riporta qui al login.
+ * A 401 from any API (expired session, disabled account) resets the state through
+ * `tabularium:unauthorized`: the login covers the page, which stays mounted with its unsaved work.
  */
 import { lazy, Suspense, useEffect, useState } from 'react'
 import { useI18n } from '../i18n'
@@ -21,7 +21,7 @@ const SetPasswordPage = lazy(() => import('../pages/SetPasswordPage'))
 
 export default function AuthGate({ children }: { children: React.ReactNode }) {
   const { t } = useI18n()
-  const { phase, enabled, needsSetup, user } = useAuth()
+  const { phase, enabled, needsSetup, user, expired } = useAuth()
   const [booted, setBooted] = useState(false)
 
   useEffect(() => {
@@ -32,22 +32,24 @@ export default function AuthGate({ children }: { children: React.ReactNode }) {
     }
   }, [])
 
+  const loadingFallback = (
+    <div className="flex h-screen items-center justify-center text-sm text-[color:var(--color-ink-2)]">
+      {t('auth.loading')}
+    </div>
+  )
+
   if (!booted || phase === 'loading') {
-    return (
-      <div className="flex h-screen items-center justify-center text-sm text-[color:var(--color-ink-2)]">
-        {t('auth.loading')}
-      </div>
-    )
+    return loadingFallback
   }
 
   if (!enabled) return <>{children}</>
 
-  // Accettazione invito: prioritaria su tutto, anche se un vecchio cookie di
-  // sessione è ancora presente. Chi arriva dal link deve poter scegliere la
-  // password, non finire nell'app con l'account sbagliato.
+  // Accepting an invitation: it takes priority over everything, even when an old session cookie
+  // is still present. Whoever comes from the link must be able to choose the password, not end up
+  // in the app with the wrong account.
   if (typeof window !== 'undefined' && window.location.pathname === '/invito') {
     return (
-      <Suspense fallback={null}>
+      <Suspense fallback={loadingFallback}>
         <AcceptInvitePage />
       </Suspense>
     )
@@ -55,26 +57,37 @@ export default function AuthGate({ children }: { children: React.ReactNode }) {
 
   if (needsSetup) {
     return (
-      <Suspense fallback={null}>
+      <Suspense fallback={loadingFallback}>
         <SetupPage />
       </Suspense>
     )
   }
-  if (!user) {
+  if (!user || (expired && user.must_change_password)) {
     return (
-      <Suspense fallback={null}>
+      <Suspense fallback={loadingFallback}>
         <LoginPage />
       </Suspense>
     )
   }
-  // Primo accesso (o password reimpostata dall'admin): prima di ogni altra cosa
-  // l'utente ne sceglie una propria.
+  // First access (or password reset by the admin): before anything else the user chooses one of
+  // their own.
   if (user.must_change_password) {
     return (
-      <Suspense fallback={null}>
+      <Suspense fallback={loadingFallback}>
         <SetPasswordPage />
       </Suspense>
     )
   }
-  return <>{children}</>
+  return (
+    <>
+      <div className="contents" inert={expired}>{children}</div>
+      {expired && (
+        <div className="fixed inset-0 z-[100] overflow-auto bg-[color:var(--color-fill)]">
+          <Suspense fallback={loadingFallback}>
+            <LoginPage />
+          </Suspense>
+        </div>
+      )}
+    </>
+  )
 }

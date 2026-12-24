@@ -1,19 +1,18 @@
 /**
- * La conferma delle azioni distruttive.
+ * The confirmation of destructive actions.
  *
- * Il browser sa fare una sola conferma: `window.confirm`, che non appartiene a
- * nessun sistema visivo, blocca il thread (quindi anche lo streaming dei log e
- * i polling) e in un webview può essere soppressa. Le azioni più pericolose
- * dell'app — noleggiare una GPU, distruggere una risorsa cloud, cancellare
- * tutte le annotazioni di una pagina — non possono dipendere da quel dialog.
+ * The browser knows only one confirmation: `window.confirm`, which belongs to no visual system,
+ * blocks the thread (so also the streaming of the logs and the polling) and in a webview can be
+ * suppressed. The app's most dangerous actions — renting a GPU, destroying a cloud resource,
+ * deleting all of a page's annotations — cannot depend on that dialog.
  *
- * Qui la conferma è la stessa `Modal` di tutto il resto: piastra, filetti,
- * focus trap, Escape, `btn-danger` sul comando che distrugge. Il chiamante
- * scrive cosa sta per succedere; la superficie è una sola.
+ * Here the confirmation is the same `Modal` as everything else: plate, rules, focus trap, Escape,
+ * `btn-danger` on the command that destroys. The caller writes what is about to happen; there is
+ * only one surface.
  *
- * `useConfirm` è asincrono (`await confirm(...)`): `window.confirm` era
- * sincrono e bloccava, ma il prezzo — rendere `async` i gestori — è quello che
- * si paga per non congelare l'interfaccia mentre si chiede conferma.
+ * `useConfirm` is asynchronous (`await confirm(...)`): `window.confirm` was synchronous and
+ * blocked, but the price — making the handlers `async` — is what is paid for not freezing the
+ * interface while asking for confirmation.
  */
 import { createContext, useCallback, useContext, useMemo, useRef, useState } from 'react'
 import type { ReactNode } from 'react'
@@ -21,13 +20,13 @@ import { Modal } from './ui'
 import { useI18n } from '../i18n'
 
 export interface ConfirmRequest {
-  /** Titolo della modale: il nome dell'azione, non «Conferma». */
+  /** Title of the modal: the name of the action, not "Confirm". */
   title: string
-  /** Cosa sta per succedere, con la conseguenza. */
+  /** What is about to happen, with the consequence. */
   message: string
-  /** Etichetta del comando che esegue. Predefinita: «Conferma». */
+  /** Label of the command that executes. Default: "Confirm". */
   acceptLabel?: string
-  /** Etichetta del comando che rinuncia. Predefinita: «Annulla». */
+  /** Label of the command that gives up. Default: "Cancel". */
   cancelLabel?: string
 }
 
@@ -41,8 +40,8 @@ export function ConfirmProvider({ children }: { children: ReactNode }) {
   const resolver = useRef<((ok: boolean) => void) | null>(null)
 
   const confirm = useCallback<Confirmer>((next) => {
-    // Una richiesta nuova chiude la precedente come rifiutata: non si
-    // accodano due conferme, e nessuna promise resta appesa.
+    // A new request closes the previous one as refused: two confirmations are not queued, and no
+    // promise is left hanging.
     resolver.current?.(false)
     setRequest(next)
     return new Promise<boolean>((resolve) => {
@@ -68,7 +67,7 @@ export function ConfirmProvider({ children }: { children: ReactNode }) {
           onClose={() => settle(false)}
           footer={
             <div className="flex items-center justify-end gap-2 border-t border-[color:var(--color-rule)] bg-[color:var(--color-panel)] px-4 py-2.5">
-              <button type="button" className="btn" onClick={() => settle(false)}>
+              <button type="button" data-autofocus className="btn" onClick={() => settle(false)}>
                 {request.cancelLabel ?? t('common.cancel')}
               </button>
               <button type="button" className="btn btn-danger" onClick={() => settle(true)}>
@@ -87,9 +86,9 @@ export function ConfirmProvider({ children }: { children: ReactNode }) {
 }
 
 /**
- * Il modo in cui un componente chiede conferma. Fuori dal provider ricade sul
- * dialog nativo: succede solo nei test dei componenti isolati, dove non
- * esiste una superficie da rendere — ma il comportamento resta corretto.
+ * The way a component asks for confirmation. Outside the provider it falls back to the native
+ * dialog: it happens only in the tests of isolated components, where there is no surface to
+ * render — but the behaviour stays correct.
  */
 export function useConfirm(): Confirmer {
   const confirm = useContext(ConfirmContext)

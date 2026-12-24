@@ -1,7 +1,7 @@
-"""Test M17: benchmark multi-modello sulle pagine gold.
+"""M17 tests: multi-model benchmark on the gold pages.
 
-Contratto: metriche riusate da `evaluate`, nessuna scrittura nel DB, cache per
-(adapter, model, page, revision), classifica per F1@0.75.
+Contract: metrics reused from `evaluate`, no write to the DB, cache per (adapter, model, page,
+revision), ranking by F1@0.75.
 """
 from __future__ import annotations
 
@@ -19,8 +19,8 @@ from app.services import inference as infmod
 def _gold_project(client: TestClient, root: Path) -> int:
     archive = root / "archive"
     archive.mkdir(parents=True)
-    for name in ("p.png", "q.png"):
-        Image.new("RGB", (900, 1300), (215, 215, 215)).save(archive / name)
+    for i, name in enumerate(("p.png", "q.png")):
+        Image.new("RGB", (900, 1300), (215, 215, 215 - i)).save(archive / name)
     pid = client.post("/api/projects", json={"name": "Bench", "archive_dir": str(archive)}).json()["id"]
     client.post(f"/api/projects/{pid}/scan")
     pages = client.get(f"/api/projects/{pid}/pages").json()["items"]
@@ -49,7 +49,7 @@ def _gold_project(client: TestClient, root: Path) -> int:
 
 
 def _fake_client_factory(calls: list):
-    """Client finto: l'output dipende dal nome modello, per testare la classifica."""
+    """Fake client: the output depends on the model name, to test the ranking."""
 
     class Adapter:
         native_prefill_mode = "end2end"
@@ -71,7 +71,7 @@ def _fake_client_factory(calls: list):
                     {"bbox": [11, 77, 989, 692], "label": "Table", "content": "<fcel>Abidjan<nl>"},
                 ]
             return [
-                # label sbagliata e bbox fuori: peggio del riferimento
+                # wrong label and bbox outside: worse than the reference
                 {"bbox": [0, 0, 200, 100], "label": "Page-footer", "content": "HISTORIC SHIPPING INDEX"},
             ]
 
@@ -101,7 +101,7 @@ def test_benchmark_ranks_and_reuses_metrics_without_writing_db(tmp_path, monkeyp
 
         with connect() as conn:
             after = conn.execute("SELECT COUNT(*) FROM blocks").fetchone()[0]
-        assert after == before, "il benchmark non deve scrivere blocchi nel DB"
+        assert after == before, "the benchmark must not write blocks to the DB"
 
     assert report["gold_pages"] == 2
     assert [e["model"] for e in report["leaderboard"]] == ["good", "bad"]
@@ -110,8 +110,8 @@ def test_benchmark_ranks_and_reuses_metrics_without_writing_db(tmp_path, monkeyp
     assert best["aggregates"]["tables"]["structure_ok_pct"] == 100.0
     assert Path(report["bench_dir"], "report.json").exists()
     assert Path(report["bench_dir"], "report.html").exists()
-    # Le metriche sono quelle di `evaluate`, non una reimplementazione.
-    assert best["aggregates"]["layout"]["n_gt"] == 4  # 2 pagine × (Title + Table)
+    # The metrics are those of `evaluate`, not a reimplementation.
+    assert best["aggregates"]["layout"]["n_gt"] == 4  # 2 pages × (Title + Table)
 
 
 def test_benchmark_cache_avoids_repeat_model_calls(tmp_path, monkeypatch):
@@ -128,7 +128,7 @@ def test_benchmark_cache_avoids_repeat_model_calls(tmp_path, monkeypatch):
         first = len(calls)
         assert first == 2
         benchmod.run_benchmark(pid, targets, limit=2, with_text=False, use_cache=True)
-        assert len(calls) == first, "la seconda run deve leggere dalla cache"
+        assert len(calls) == first, "the second run must read from the cache"
 
 
 def test_benchmark_api_rejects_empty_targets(tmp_path):
@@ -139,8 +139,8 @@ def test_benchmark_api_rejects_empty_targets(tmp_path):
 
 
 def test_reconcile_marks_interrupted_benchmark_and_clears_serve_pid():
-    """All'avvio un benchmark `running` non ha thread vivo: va marcato interrotto
-    e il server locale orfano (pid registrato) spento."""
+    """At startup a `running` benchmark has no live thread: it must be marked interrupted and
+    the orphan local server (recorded pid) shut down."""
     benchmod._write_state(999999, state="running", serve_pid=999999)
     benchmod.reconcile_benchmarks()
     state = benchmod.benchmark_status(999999)
@@ -149,7 +149,7 @@ def test_reconcile_marks_interrupted_benchmark_and_clears_serve_pid():
 
 
 def test_benchmark_target_client_uses_opencode_store_key(monkeypatch):
-    """Il gateway Argon non ha chiave nel vault: il target la legge da opencode."""
+    """The Argon gateway has no key in the vault: the target reads it from opencode."""
     monkeypatch.setenv("TABULARIUM_OPENCODE_KEY", "store-key")
     client = benchmod._target_client({
         "adapter_id": "gemini-argon",
@@ -160,8 +160,8 @@ def test_benchmark_target_client_uses_opencode_store_key(monkeypatch):
 
 
 def test_render_html_tolerates_missing_aggregates():
-    """Un target che non ha valutato pagine ha aggregati `None`: il report HTML
-    non deve andare in 500 formattando None."""
+    """A target that evaluated no pages has `None` aggregates: the HTML report must not end in a
+    500 by formatting None."""
     report = {
         "project_id": 1, "gold_pages": 0, "scope": "gold",
         "config": {"with_text": False, "limit": 1, "use_cache": True},
@@ -190,10 +190,10 @@ def test_bulk_approve_skips_drafts_unless_confirmed(tmp_path):
                 "UPDATE blocks SET confirmed=0 WHERE page_id IN (SELECT id FROM pages WHERE project_id=?)",
                 (pid,),
             )
-        # Senza conferma delle bozze: nulla è approvabile.
+        # Without confirming the drafts: nothing can be approved.
         first = client.post(f"/api/projects/{pid}/pages/approve", json={}).json()
         assert first["approved"] == 0 and first["skipped_count"] == 2
-        # Con `confirm_drafts`: conferma e approva tutto in blocco.
+        # With `confirm_drafts`: confirm and approve everything in bulk.
         second = client.post(
             f"/api/projects/{pid}/pages/approve", json={"confirm_drafts": True}
         ).json()
@@ -281,3 +281,41 @@ def test_benchmark_report_never_stores_the_api_key(tmp_path, monkeypatch):
     assert calls, "the key must still reach the client"
     assert "sk-secret-123" not in Path(report["bench_dir"], "report.json").read_text(encoding="utf-8")
     assert "sk-secret-123" not in Path(report["bench_dir"], "report.html").read_text(encoding="utf-8")
+
+
+def test_unreachable_target_marked_failed_and_excluded_from_leaderboard(tmp_path, monkeypatch):
+    class _DeadClient:
+        def __init__(self, url="", model="", api_key="", **kw):
+            self.url = url or "http://127.0.0.1:8888/v1"
+            self.model = model or "offline-model"
+            self.api_key = api_key
+
+        def ping(self):
+            return False
+
+        def layout(self, *a, **kw):
+            raise ConnectionError("connection refused")
+
+        def predict(self, *a, **kw):
+            raise ConnectionError("connection refused")
+
+    monkeypatch.setattr(infmod, "VllmClient", _DeadClient)
+    monkeypatch.setattr(
+        "app.services.evaluate.pagesvc.load_source_image",
+        lambda page: Image.new("RGB", (900, 1300)),
+    )
+    with TestClient(app) as client:
+        pid = _gold_project(client, tmp_path)
+        report = benchmod.run_benchmark(
+            pid,
+            [{"adapter_id": "lightonocr-3", "model": "offline-model", "url": "http://127.0.0.1:8888/v1"}],
+            limit=1,
+            with_text=False,
+        )
+    assert report["leaderboard"] == []
+    assert len(report["targets"]) == 1
+    entry = report["targets"][0]
+    assert entry["failed"] is True
+    assert entry["pages_evaluated"] == 0
+    assert entry.get("error")
+

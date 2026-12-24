@@ -1,8 +1,8 @@
-"""Contratti per eseguire una recipe di training in provider diversi.
+"""Contracts for running a training recipe on different providers.
 
-La recipe descrive *cosa* eseguire ed è identica per locale e remoto. Gli
-executor descrivono *dove*: il manifest e lo script vengono sincronizzati
-immutati, mentre il run remoto viene eseguito dalla propria directory.
+The recipe describes *what* to run and is identical for local and remote. The executors describe
+*where*: the manifest and the script are synchronised unchanged, while the remote run is
+executed from its own directory.
 """
 from __future__ import annotations
 
@@ -27,9 +27,13 @@ def _sha256(path: Path) -> str:
     return digest.hexdigest()
 
 
+class RemoteTransportError(RuntimeError):
+    """SSH could not reach the host; says nothing about the run's files."""
+
+
 @dataclass(frozen=True)
 class TrainingRecipe:
-    """Manifest immutabile della singola run."""
+    """Immutable manifest of a single run."""
 
     run_id: str
     run_dir: Path
@@ -66,7 +70,7 @@ class TrainingExecutor(Protocol):
     provider: str
 
     def launch(self, recipe: TrainingRecipe, log_file: Path) -> object:
-        """Avvia la recipe e restituisce un handle osservabile dal trainer."""
+        """Start the recipe and return a handle the trainer can observe."""
 
 
 class LocalProcessExecutor:
@@ -86,7 +90,7 @@ class LocalProcessExecutor:
 
 @dataclass(frozen=True)
 class SshExecutor:
-    """Executor SSH per una GPU remota già provisionata."""
+    """SSH executor for an already provisioned remote GPU."""
 
     host: str
     user: str = "root"
@@ -99,24 +103,23 @@ class SshExecutor:
     def _target(self) -> str:
         # A leading `-` makes ssh read the target as an option (`-oProxyCommand=...`).
         if self.user.startswith("-") or self.host.startswith("-"):
-            raise ValueError("destinazione SSH non valida")
+            raise ValueError("invalid SSH destination")
         if not self.host.strip() or any(ch in self.host for ch in " \t\r\n/'\""):
-            raise ValueError("host SSH non valido")
+            raise ValueError("invalid SSH host")
         if not self.user.strip() or any(ch in self.user for ch in " \t\r\n/'\""):
-            raise ValueError("utente SSH non valido")
+            raise ValueError("invalid SSH user")
         return f"{self.user}@{self.host}"
 
     def _options(self) -> list[str]:
         if self.port < 1 or self.port > 65535:
-            raise ValueError("porta SSH non valida")
+            raise ValueError("invalid SSH port")
         if self.known_hosts is None or not self.known_hosts.is_file():
-            raise ValueError("known_hosts SSH obbligatorio e non trovato")
+            raise ValueError("SSH known_hosts required and not found")
         options = [
             "-p", str(self.port),
             "-o", "StrictHostKeyChecking=yes",
-            # Fra virgolette: ssh legge il valore come lista separata da spazi,
-            # e un data root con uno spazio spezzava il percorso (v.
-            # `cloud_manager._known_hosts_option`).
+            # In quotes: ssh reads the value as a space-separated list, and a data root with a
+            # space broke the path (see `cloud_manager._known_hosts_option`).
             "-o", f'UserKnownHostsFile="{self.known_hosts}"',
         ]
         if self.key_path:
@@ -131,11 +134,11 @@ class SshExecutor:
             or not root.startswith("/")
             or any(ch in root for ch in " \t\r\n;|&`$\\")
         ):
-            raise ValueError("remote_root SSH non valido")
+            raise ValueError("invalid SSH remote_root")
         return f"{root}/{recipe.run_id}"
 
     def remote_dir(self, run_id: str) -> str:
-        """Directory remota di una run, con la stessa validazione di `_remote_dir`."""
+        """Remote directory of a run, with the same validation as `_remote_dir`."""
         root = self.remote_root.rstrip("/")
         name = str(run_id or "").strip()
         if (
@@ -147,11 +150,11 @@ class SshExecutor:
             or name in {".", ".."}
             or Path(name).name != name
         ):
-            raise ValueError("percorso remoto della run non valido")
+            raise ValueError("invalid remote run path")
         return f"{root}/{name}"
 
     def run(self, command: str, *, timeout: float | None = None) -> subprocess.CompletedProcess[str]:
-        """Esegue un comando sull'host remoto con la chiave e l'host key già fissati."""
+        """Run a command on the remote host with the key and the host key already pinned."""
         return subprocess.run(
             ["ssh", *self._options(), self._target(), command],
             capture_output=True,
@@ -161,7 +164,7 @@ class SshExecutor:
         )
 
     def stream(self, command: str, log_file: Path) -> subprocess.Popen:
-        """Avvia un comando remoto lasciando stdout/stderr nel log della run."""
+        """Start a remote command leaving stdout/stderr in the run's log."""
         log_file.parent.mkdir(parents=True, exist_ok=True)
         stream = log_file.open("ab")
         try:
@@ -175,7 +178,7 @@ class SshExecutor:
         return process
 
     def download(self, remote_path: str, local_dir: Path, *, log_file: Path | None = None) -> None:
-        """Copia una directory remota in locale, con lo stesso trasporto SSH."""
+        """Copy a remote directory locally, with the same SSH transport."""
         remote = f"{self._target()}:{remote_path.rstrip('/')}/"
         local_dir.mkdir(parents=True, exist_ok=True)
         command = [
@@ -192,12 +195,32 @@ class SshExecutor:
             stream.flush()
             subprocess.run(command, check=True, stdout=stream, stderr=subprocess.STDOUT)
 
-    def mkdir_argv(self, recipe: TrainingRecipe) -> list[str]:
-        """Crea la cartella remota della run prima del primo rsync.
+    def upload(self, local_dir: Path, remote_path: str, *, log_file: Path | None = None) -> None:
+        """Copy a local directory to the remote host (the mirror of `download`)."""
+        remote_path = remote_path.rstrip("/")
+        made = self.run(f"mkdir -p {shlex.quote(remote_path)}", timeout=60)
+        if made.returncode != 0:
+            raise RuntimeError(f"cannot create {remote_path} on the remote host: {(made.stderr or '')[-300:]}")
+        command = [
+            "rsync", "--archive", "--checksum",
+            "-e", "ssh " + " ".join(shlex.quote(x) for x in self._options()),
+            f"{local_dir}/", f"{self._target()}:{remote_path}/",
+        ]
+        if log_file is None:
+            subprocess.run(command, check=True)
+            return
+        log_file.parent.mkdir(parents=True, exist_ok=True)
+        with log_file.open("ab") as stream:
+            stream.write(f">> rsync {local_dir} -> {self._target()}:{remote_path}\n".encode())
+            stream.flush()
+            subprocess.run(command, check=True, stdout=stream, stderr=subprocess.STDOUT)
 
-        `rsync` non crea le directory padre: senza questo, un `remote_root`
-        nuovo (`/tmp/tabularium-runs` di default) faceva fallire il sync con
-        `mkdir ... failed: No such file or directory` (exit 11).
+    def mkdir_argv(self, recipe: TrainingRecipe) -> list[str]:
+        """Create the run's remote folder before the first rsync.
+
+        `rsync` does not create parent directories: without this, a new `remote_root`
+        (`/tmp/tabularium-runs` by default) made the sync fail with `mkdir ... failed: No such
+        file or directory` (exit 11).
         """
         remote_dir = shlex.quote(self._remote_dir(recipe))
         return ["ssh", *self._options(), self._target(), f"mkdir -p {remote_dir}"]
@@ -281,34 +304,34 @@ class SshExecutor:
             )
             stdout = result.stdout
         except subprocess.TimeoutExpired as exc:
-            # Su alcune immagini ssh resta attaccato al canale anche dopo che il
-            # PID è stato stampato; il training però è già partito. Recuperiamo
-            # il PID dallo stdout e lasciamo che il monitor lo segua.
+            # On some images ssh stays attached to the channel even after the PID has been
+            # printed; the training has already started though. We recover the PID from stdout
+            # and let the monitor follow it.
             raw = exc.stdout or ""
             stdout = raw.decode("utf-8", "replace") if isinstance(raw, bytes) else raw
         try:
             remote_pid = int(stdout.strip().splitlines()[-1])
         except (IndexError, ValueError) as exc:
-            raise RuntimeError("SSH non ha restituito il PID remoto del training") from exc
+            raise RuntimeError("SSH did not return the training's remote PID") from exc
         return RemoteProcess(self, recipe, log_file, remote_pid)
 
 
 @dataclass(frozen=True)
 class VastExecutor(SshExecutor):
-    """Training su un'istanza Vast già avviata e raggiungibile via SSH."""
+    """Training on a Vast instance already started and reachable over SSH."""
 
     provider = "vast"
 
 
 @dataclass(frozen=True)
 class RunPodExecutor(SshExecutor):
-    """Training su un Pod RunPod già avviato e raggiungibile via SSH."""
+    """Training on a RunPod Pod already started and reachable over SSH."""
 
     provider = "runpod"
 
 
 class RemoteProcess:
-    """Handle process-like per un training detached su SSH."""
+    """Process-like handle for a training detached over SSH."""
 
     def __init__(self, executor: SshExecutor, recipe: TrainingRecipe, log_file: Path, pid: int):
         self.executor = executor
@@ -319,17 +342,51 @@ class RemoteProcess:
         self._missing_exit_since: float | None = None
         self._gpu_cache: tuple[float, list[dict]] = (0.0, [])
 
-    def _remote(self, command: str) -> subprocess.CompletedProcess[str]:
+    # Post-training reads (the artifact manifest) happen once, after the GPU
+    # has spent an hour on the run: a single 20 s SSH hiccup there used to
+    # fail a finished training. They get a longer timeout and retries with
+    # backoff; the poll loop keeps the short timeout because it retries anyway.
+    MANIFEST_TIMEOUT_S = 60
+    POST_TRAINING_ATTEMPTS = 4
+    POST_TRAINING_BACKOFF_S = (5.0, 15.0, 45.0)
+    _sleep = staticmethod(time.sleep)
+
+    def _remote(self, command: str, *, timeout: float = 20) -> subprocess.CompletedProcess[str]:
         return subprocess.run(
             ["ssh", *self.executor._options(), self.executor._target(), command],
             check=False,
             capture_output=True,
             text=True,
-            timeout=20,
+            timeout=timeout,
         )
 
+    def _remote_with_retry(self, command: str, *, timeout: float) -> subprocess.CompletedProcess[str]:
+        """Run a remote command, retrying transport failures with backoff.
+
+        A transport failure is a timeout, an OSError, or ssh's own exit code
+        255. A non-zero exit of the remote command itself is an answer, not a
+        transport failure, and is returned at once. When every attempt fails
+        the last transport error is raised as `RemoteTransportError`.
+        """
+        last: BaseException | None = None
+        for attempt in range(self.POST_TRAINING_ATTEMPTS):
+            if attempt:
+                backoff = self.POST_TRAINING_BACKOFF_S
+                self._sleep(backoff[min(attempt - 1, len(backoff) - 1)])
+            try:
+                result = self._remote(command, timeout=timeout)
+            except (OSError, subprocess.SubprocessError) as exc:
+                last = exc
+                continue
+            if result.returncode != 255:
+                return result
+            last = RuntimeError((result.stderr or "ssh exit 255").strip()[:300])
+        raise RemoteTransportError(
+            f"SSH unreachable after {self.POST_TRAINING_ATTEMPTS} attempts: {last}"
+        ) from last
+
     def gpu_snapshot(self) -> list[dict]:
-        """Telemetria della GPU remota, con cache breve per non martellare SSH."""
+        """Telemetry of the remote GPU, with a short cache so as not to hammer SSH."""
         if self._gpu_cache[0] and time.monotonic() - self._gpu_cache[0] < 5:
             return [dict(item) for item in self._gpu_cache[1]]
         try:
@@ -366,32 +423,58 @@ class RemoteProcess:
             self.log_file.write_text(result.stdout, encoding="utf-8")
 
     def download_artifacts(self, destination: Path) -> dict:
+        """Copy the remote checkpoints here and verify them against the remote manifest.
+
+        The result always says how far it got: `downloaded` is true once rsync
+        finished, `manifest` is `verified`, `mismatch`, `missing`, `empty` or
+        `unreachable`. `unreachable` means SSH failed on every retry *after*
+        the files arrived: rsync's own checksums still vouch for the copy, so
+        the trainer does not fail the run for it (see `trainer._monitor`).
+        rsync is retried with the same backoff; if it never succeeds the
+        error propagates and the run fails, because the copy is incomplete.
+        """
         destination.mkdir(parents=True, exist_ok=True)
         remote = f"{self.executor._target()}:{self.executor._remote_dir(self.recipe)}/checkpoints/"
-        subprocess.run(
-            [
-                "rsync", "--archive", "--checksum",
-                "-e", "ssh " + " ".join(shlex.quote(x) for x in self.executor._options()),
-                remote, f"{destination}/",
-            ],
-            check=True,
-        )
-        manifest_result = self._remote(
-            "printf '__TABULARIUM_MANIFEST_BEGIN__\\n'; "
-            f"cat {shlex.quote(self.executor._remote_dir(self.recipe))}/artifacts.sha256; "
-            + 'code=$?; printf "\\n__TABULARIUM_MANIFEST_END__\\n"; exit "$code"'
-        )
+        command = [
+            "rsync", "--archive", "--checksum",
+            "-e", "ssh " + " ".join(shlex.quote(x) for x in self.executor._options()),
+            remote, f"{destination}/",
+        ]
+        for attempt in range(self.POST_TRAINING_ATTEMPTS):
+            if attempt:
+                backoff = self.POST_TRAINING_BACKOFF_S
+                self._sleep(backoff[min(attempt - 1, len(backoff) - 1)])
+            try:
+                subprocess.run(command, check=True)
+                break
+            except (OSError, subprocess.SubprocessError):
+                if attempt == self.POST_TRAINING_ATTEMPTS - 1:
+                    raise
+        try:
+            manifest_result = self._remote_with_retry(
+                "printf '__TABULARIUM_MANIFEST_BEGIN__\\n'; "
+                f"cat {shlex.quote(self.executor._remote_dir(self.recipe))}/artifacts.sha256; "
+                + 'code=$?; printf "\\n__TABULARIUM_MANIFEST_END__\\n"; exit "$code"',
+                timeout=self.MANIFEST_TIMEOUT_S,
+            )
+        except RemoteTransportError as exc:
+            return {"ok": False, "checked": 0, "errors": [str(exc)], "downloaded": True, "manifest": "unreachable"}
         if manifest_result.returncode != 0:
-            return {"ok": False, "checked": 0, "errors": ["manifest remoto assente"]}
+            return {"ok": False, "checked": 0, "errors": ["remote manifest missing"], "downloaded": True, "manifest": "missing"}
         manifest = destination.parent / "remote-artifacts.sha256"
         import re
         framed = re.search(r"__TABULARIUM_MANIFEST_BEGIN__\n(.*?)\n__TABULARIUM_MANIFEST_END__", manifest_result.stdout, re.DOTALL)
         if not framed or not framed.group(1).strip():
-            return {"ok": False, "checked": 0, "errors": ["manifest remoto vuoto: nessun checkpoint recuperato"]}
+            return {
+                "ok": False, "checked": 0,
+                "errors": ["empty remote manifest: no checkpoint recovered"],
+                "downloaded": True, "manifest": "empty",
+            }
         # Preserve the entire framed manifest: malformed entries must fail
         # validation rather than silently disappear with the provider banner.
         manifest.write_text(framed.group(1), encoding="utf-8")
-        return verify_manifest(destination, manifest)
+        result = verify_manifest(destination, manifest)
+        return {**result, "downloaded": True, "manifest": "verified" if result.get("ok") else "mismatch"}
 
     def poll(self) -> int | None:
         if self._returncode is not None:
@@ -416,7 +499,7 @@ class RemoteProcess:
         try:
             result = self._remote(f"kill -0 {self.pid}")
         except (OSError, subprocess.SubprocessError):
-            return None  # rete indisponibile: non dichiarare il job terminato
+            return None  # network unavailable: do not declare the job ended
         if result.returncode == 0:
             return None
         if result.returncode == 255:
@@ -446,15 +529,15 @@ class RemoteProcess:
         self._remote(f"kill -KILL -- -{self.pid} 2>/dev/null || kill -KILL {self.pid}")
 
     def cleanup(self) -> None:
-        """Rimuove esplicitamente la directory della run sull'host remoto.
+        """Explicitly remove the run's directory on the remote host.
 
-        Il percorso è composto da ``remote_root`` e ``run_id`` già validati da
-        ``_remote_dir``; il cleanup non viene mai eseguito automaticamente.
+        The path is composed of ``remote_root`` and ``run_id``, already validated by
+        ``_remote_dir``; the cleanup is never run automatically.
         """
         result = self._remote(f"rm -rf -- {shlex.quote(self.executor._remote_dir(self.recipe))}")
         if result.returncode != 0:
-            detail = (result.stderr or result.stdout or "errore remoto").strip()
-            raise RuntimeError(f"cleanup remoto fallito: {detail[:300]}")
+            detail = (result.stderr or result.stdout or "remote error").strip()
+            raise RuntimeError(f"remote cleanup failed: {detail[:300]}")
 
 
 def executor_from_config(cfg: dict, *, known_hosts: Path | None = None) -> TrainingExecutor:
@@ -465,9 +548,9 @@ def executor_from_config(cfg: dict, *, known_hosts: Path | None = None) -> Train
         executor_type = {"ssh": SshExecutor, "vast": VastExecutor, "runpod": RunPodExecutor}[provider]
         key_path = str(cfg.get("ssh_key_path") or "") or None
         if key_path is None and provider in {"vast", "runpod"}:
-            # La chiave che Tabularium registra sull'account del provider è
-            # quella che le istanze accettano: chiederne il percorso a mano
-            # era un passo che l'app sapeva già fare da sé.
+            # The key Tabularium registers on the provider's account is the one the instances
+            # accept: asking for its path by hand was a step the app already knew how to do by
+            # itself.
             from .cloud_manager import ssh_key_path
 
             if ssh_key_path().exists():
@@ -480,4 +563,4 @@ def executor_from_config(cfg: dict, *, known_hosts: Path | None = None) -> Train
             remote_root=str(cfg.get("ssh_root") or "/tmp/tabularium-runs"),
             known_hosts=known_hosts,
         )
-    raise ValueError(f"executor training non supportato: {provider}")
+    raise ValueError(f"unsupported training executor: {provider}")

@@ -1,10 +1,9 @@
-"""Le viste dati per toolchain: stesso gold, forma diversa (M18).
+"""The data views per toolchain: same gold, different form (M18).
 
-Il punto di questi test non è il file: è che **il target non cambi**. Cambia il
-prompt quando il vendor ne impone uno proprio, cambiano i contenitori
-(`messages` vs `conversations`, JSONL vs JSON), ma il contenuto trascritto e
-l'immagine devono essere gli stessi. Una vista che riscrive il target è un
-dataset diverso travestito.
+The point of these tests is not the file: it is that **the target does not change**. The prompt
+changes when the vendor imposes its own, the containers change (`messages` vs `conversations`,
+JSONL vs JSON), but the transcribed content and the image must be the same. A view that rewrites
+the target is a different dataset in disguise.
 """
 from __future__ import annotations
 
@@ -16,7 +15,7 @@ from app.services.training_views import build_view
 
 
 def _canonical_dataset(root: Path) -> Path:
-    """Un dataset canonico minimo: una famiglia per file, split train/val."""
+    """A minimal canonical dataset: one family per file, train/val split."""
     root.mkdir(parents=True, exist_ok=True)
     source_images = root / "source-images"
     source_images.mkdir()
@@ -68,26 +67,26 @@ def test_llamafactory_view_uses_official_glm_prompts_and_drops_layout(tmp_path: 
     view = build_view(recipe, source, destination)
 
     rows = json.loads(view.train.read_text(encoding="utf-8"))
-    assert rows, "la vista GLM non deve essere vuota"
-    # Niente layout: GLM-OCR non produce bbox, addestrarlo sul layout
-    # insegnerebbe un output che il suo protocollo non ha.
+    assert rows, "the GLM view must not be empty"
+    # No layout: GLM-OCR does not produce bboxes, training it on layout would teach an output
+    # its protocol does not have.
     assert all("coordinates" not in row["messages"][0]["content"] for row in rows)
     prompts = {row["messages"][0]["content"] for row in rows}
     assert "<image>Text Recognition:" in prompts
     assert "<image>Table Recognition:" in prompts
     assert "<image>Formula Recognition:" in prompts
-    # Il target resta quello canonico, non viene rigenerato.
+    # The target stays the canonical one, it is not regenerated.
     table = next(row for row in rows if "Table Recognition" in row["messages"][0]["content"])
     assert table["messages"][1]["content"].startswith("<fcel>Abava")
     assert table["images"][0].startswith("images/")
     assert (destination / table["images"][0]).is_file()
-    # Il dataset_info è quello che LLaMA-Factory legge dal dataset_dir.
+    # The dataset_info is the one LLaMA-Factory reads from the dataset_dir.
     info = json.loads((destination / "dataset_info.json").read_text(encoding="utf-8"))
     entry = info["tabularium_glm-ocr_train"]
     assert entry["file_name"] == "train.json"
     assert entry["formatting"] == "sharegpt"
     assert entry["tags"]["user_tag"] == "user"
-    assert "layout" not in view.counts, "il layout non entra nel dataset GLM"
+    assert "layout" not in view.counts, "layout does not enter the GLM dataset"
     assert view.counts["table"]["train"] == 1
 
 
@@ -100,7 +99,7 @@ def test_paddleformers_view_uses_official_prompts_in_messages_shape(tmp_path: Pa
     prompts = {row["messages"][0]["content"] for row in rows}
     assert "<image>OCR:" in prompts
     assert "<image>Table Recognition:" in prompts
-    # La forma è quella di ms-swift/PaddleFormers: messages + images.
+    # The form is that of ms-swift/PaddleFormers: messages + images.
     assert all(set(row) == {"messages", "images"} for row in rows)
     assert all(row["messages"][0]["role"] == "user" for row in rows)
     assert "layout" not in view.counts
@@ -112,18 +111,18 @@ def test_msswift_view_keeps_the_adapter_prompt(tmp_path: Path):
     source = _canonical_dataset(tmp_path / "canonical")
     view = build_view(recipe, source, tmp_path / "view")
     rows = [json.loads(line) for line in view.train.read_text(encoding="utf-8").splitlines()]
-    # Quattro famiglie × train: il layout resta, il prompt non è riscritto.
+    # Four families × train: layout stays, the prompt is not rewritten.
     assert view.counts == {family: {"train": 1, "val": 1} for family in ("layout", "text_rec", "table", "formula")}
     assert any("represent it in OTSL format" in row["messages"][0]["content"] for row in rows)
-    # La vista riscrive il prompt anche quando coincide: così un dataset
-    # costruito per un altro modello non porta i suoi prompt in questo run.
+    # The view rewrites the prompt even when it coincides: so a dataset built for another model
+    # does not carry its prompts into this run.
     assert "layout" in view.prompts_replaced
 
 
 def test_view_realigns_prompts_to_the_trained_model(tmp_path: Path):
     """Dataset costruito per GLM, training Monkey: i prompt tornano canonici."""
     source = _canonical_dataset(tmp_path / "canonical")
-    # Simula una build fatta con l'adapter GLM.
+    # Simulate a build made with the GLM adapter.
     for path in source.glob("*.jsonl"):
         row = json.loads(path.read_text(encoding="utf-8"))
         row["messages"][0]["content"] = "<image>Text Recognition:"
@@ -145,7 +144,7 @@ def test_missing_family_is_declared_not_invented(tmp_path: Path):
 
 
 def test_remote_view_materializes_images_and_rewrites_the_prefix(tmp_path: Path):
-    """Su host remoto i crop locali non esistono: la run deve portarli con sé."""
+    """On a remote host the local crops do not exist: the run must bring them along."""
     recipe = train_recipes.get_recipe("monkeyocrv2-parsing")
     assert recipe is not None
     source = _canonical_dataset(tmp_path / "canonical")
@@ -169,7 +168,7 @@ def test_remote_view_materializes_images_and_rewrites_the_prefix(tmp_path: Path)
         materialized = destination / "images" / Path(row["images"][0]).name
         assert materialized.is_file()
         assert materialized.read_bytes() == image.read_bytes()
-    # Lo stesso sorgente è materializzato una volta sola, non una per famiglia.
+    # The same source is materialised only once, not once per family.
     assert len(list((destination / "images").iterdir())) == 1
 
 
@@ -183,5 +182,5 @@ def test_remote_view_fails_loudly_on_a_missing_crop(tmp_path: Path):
         path.write_text(json.dumps(row, ensure_ascii=False) + "\n", encoding="utf-8")
     import pytest
 
-    with pytest.raises(FileNotFoundError, match="immagine del dataset non trovata"):
+    with pytest.raises(FileNotFoundError, match="dataset image not found"):
         build_view(recipe, source, tmp_path / "view", images_prefix="/remote/images")

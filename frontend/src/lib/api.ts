@@ -7,11 +7,10 @@ function joinPath(path: string): string {
 }
 
 /**
- * Errore di rete o di risposta, con i pezzi che servono a spiegarlo
- * all'utente: `describeError` in `lib/errors.ts` li traduce in
- * {titolo, messaggio, suggerimento}. Non mostrare mai un ApiError grezzo.
+ * Network or response error, with the pieces needed to explain it to the user: `describeError` in
+ * `lib/errors.ts` translates them into {title, message, hint}. Never show a raw ApiError.
  */
-/** Estrae il `detail` di FastAPI dal corpo: senza, la UI mostra solo "→ 400". */
+/** Extract FastAPI's `detail` from the body: without it, the UI shows only "→ 400". */
 function describeBody(body: string): string {
   const raw = (body || '').trim()
   if (!raw) return ''
@@ -25,7 +24,7 @@ function describeBody(body: string): string {
       if (msgs.length) return msgs.join('; ')
     }
   } catch {
-    /* corpo non JSON: si mostra il testo grezzo */
+    /* non-JSON body: the raw text is shown */
   }
   return raw.length > 300 ? `${raw.slice(0, 300)}…` : raw
 }
@@ -33,7 +32,7 @@ function describeBody(body: string): string {
 export class ApiError extends Error {
   readonly method: string
   readonly path: string
-  /** null quando la richiesta non è mai arrivata al server. */
+  /** null when the request never reached the server. */
   readonly status: number | null
   readonly body: string
 
@@ -73,8 +72,52 @@ export async function apiDelete<T>(path: string): Promise<T> {
   return api<T>('DELETE', path)
 }
 
-/** Scarica un file mantenendo la stessa gestione errori/localizzazione delle API JSON. */
-export async function apiDownload(path: string): Promise<Blob> {
+export async function apiPostForm<T>(path: string, form: FormData): Promise<T> {
+  const url = joinPath(path)
+  let res: Response
+  try {
+    res = await fetch(url, {
+      method: 'POST',
+      headers: { 'Accept-Language': getLocale() },
+      body: form,
+    })
+  } catch (e) {
+    throw new ApiError('POST', path, null, e instanceof Error ? e.message : String(e))
+  }
+  if (!res.ok) {
+    if (res.status === 401 && typeof window !== 'undefined') {
+      window.dispatchEvent(new Event('tabularium:unauthorized'))
+    }
+    throw new ApiError('POST', path, res.status, await res.text())
+  }
+  // 204: done, with no body to parse.
+  return (res.status === 204 ? undefined : await res.json()) as T
+}
+
+/** The file name a `Content-Disposition` header gives, UTF-8 form first. */
+export function attachmentFilename(header: string | null): string | null {
+  if (!header) return null
+  const utf8 = /filename\*=UTF-8''([^;]+)/i.exec(header)
+  if (utf8) {
+    try {
+      return decodeURIComponent(utf8[1].trim())
+    } catch {
+      // A malformed name falls back to the plain one.
+    }
+  }
+  const plain = /filename="([^"]*)"/i.exec(header) ?? /filename=([^;]+)/i.exec(header)
+  return plain ? plain[1].trim() : null
+}
+
+/**
+ * Downloads a file the server names, reporting the bytes received so far: a
+ * long export (a searchable PDF of hundreds of pages) is produced page by page
+ * and the user sees it advance instead of a frozen button.
+ */
+export async function apiDownloadFile(
+  path: string,
+  onProgress?: (bytes: number) => void,
+): Promise<{ blob: Blob; filename: string | null }> {
   const url = joinPath(path)
   let res: Response
   try {
@@ -83,7 +126,25 @@ export async function apiDownload(path: string): Promise<Blob> {
     throw new ApiError('GET', path, null, e instanceof Error ? e.message : String(e))
   }
   if (!res.ok) throw new ApiError('GET', path, res.status, await res.text())
-  return res.blob()
+  const filename = attachmentFilename(res.headers.get('Content-Disposition'))
+  if (!res.body || !onProgress) return { blob: await res.blob(), filename }
+  const reader = res.body.getReader()
+  const parts: Uint8Array[] = []
+  let received = 0
+  for (;;) {
+    let chunk: ReadableStreamReadResult<Uint8Array>
+    try {
+      chunk = await reader.read()
+    } catch (e) {
+      throw new ApiError('GET', path, null, e instanceof Error ? e.message : String(e))
+    }
+    if (chunk.done) break
+    parts.push(chunk.value)
+    received += chunk.value.byteLength
+    onProgress(received)
+  }
+  const type = res.headers.get('Content-Type') ?? 'application/octet-stream'
+  return { blob: new Blob(parts as BlobPart[], { type }), filename }
 }
 
 async function api<T>(method: string, path: string, body?: unknown): Promise<T> {
@@ -99,15 +160,16 @@ async function api<T>(method: string, path: string, body?: unknown): Promise<T> 
       body: body === undefined ? undefined : JSON.stringify(body),
     })
   } catch (e) {
-    // fetch fallisce solo se il server non ha risposto affatto.
+    // fetch fails only when the server did not answer at all.
     throw new ApiError(method, path, null, e instanceof Error ? e.message : String(e))
   }
   if (!res.ok) {
     if (res.status === 401 && typeof window !== 'undefined') {
-      // Sessione assente o scaduta: il gate di autenticazione riporta al login.
+      // Session missing or expired: the authentication gate leads back to the login.
       window.dispatchEvent(new Event('tabularium:unauthorized'))
     }
     throw new ApiError(method, path, res.status, await res.text())
   }
-  return res.json() as Promise<T>
+  // 204: done, with no body to parse.
+  return (res.status === 204 ? undefined : await res.json()) as T
 }

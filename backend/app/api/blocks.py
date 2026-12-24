@@ -1,4 +1,4 @@
-"""API annotazioni (blocchi) per pagina e tassonomia etichette."""
+"""Annotations (blocks) API per page, and the label taxonomy."""
 from __future__ import annotations
 
 import json
@@ -31,6 +31,7 @@ from ..schemas import (
 )
 from ..services import inference, labeling, table_checks, table_detect
 from ..domain import otsl
+from ..services import table_guard as table_guard_svc
 from ..services import table_hint as table_hint_svc
 from ..services.table_provenance import with_cell_provenance
 from ..services import model_labels
@@ -69,11 +70,11 @@ def _advance_revision(writer, page_id: int, expected: int | None) -> None:
 
 
 def _notify_live(page_id: int | None, revision: int | None, action: str, user: dict | None) -> None:
-    """Avvisa gli altri client della pagina che le annotazioni sono cambiate.
+    """Tell the page's other clients that the annotations changed.
 
-    Non solleva mai: un evento live perso non deve far fallire la scrittura che
-    l'ha generato. Il client ignora l'eco della propria modifica confrontando la
-    revisione, quindi non serve filtrare qui l'autore.
+    Never raises: a lost live event must not fail the write that produced it. The client ignores
+    the echo of its own change by comparing the revision, so there is no need to filter out the
+    author here.
     """
     if page_id is None or revision is None:
         return
@@ -125,7 +126,7 @@ def replace_annotations(
     payload: BlockBulkWrite,
     user: dict = Depends(require_resource(write=True)),
 ) -> BlockListOut:
-    """Sincronizza i blocchi della pagina (logica in ``services/blocks.py``)."""
+    """Synchronise the page's blocks (logic in ``services/blocks.py``)."""
     result = blockssvc.sync_annotations(page_id, payload, actor=user)
     _notify_live(page_id, result.annotation_revision, "sync", user)
     return result
@@ -137,7 +138,7 @@ def delete_page_annotations(
     expected_revision: int | None = Query(default=None, ge=0),
     user: dict = Depends(require_resource(write=True)),
 ) -> dict:
-    """Elimina tutti i blocchi della pagina, incluse le griglie collegate."""
+    """Delete every block of the page, linked grids included."""
     with annotationstore.writing() as writer:
         _get_page_or_404(writer, page_id)
         count = writer.delete_page_blocks(page_id)
@@ -151,7 +152,7 @@ def delete_page_annotations(
 
 @router.get("/api/blocks/{block_id}", response_model=BlockOut)
 def get_block(block_id: int, _auth: dict = Depends(require_resource())) -> BlockOut:
-    """Contesto reale del blocco, anche quando la tabella è aperta da un link diretto."""
+    """The block's real context, even when the table is opened from a direct link."""
     with annotationstore.writing() as writer:
         block = _get_block_or_404(writer, block_id)
         page = writer.page(block["page_id"])
@@ -179,6 +180,8 @@ def update_block(
         updates["confirmed"] = 1 if updates["confirmed"] else 0
     with annotationstore.writing() as writer:
         block = _get_block_or_404(writer, block_id)
+        if any(block[key] != updates[key] for key in ("content", "label", "points") if key in updates):
+            writer.mark_edited(block_id)
         writer.update_fields(block_id, updates)
         _advance_revision(writer, block["page_id"], expected_revision)
         auditsvc.record(writer.conn, user, "block.updated", resource_type="block", resource_id=block_id)
@@ -206,7 +209,7 @@ def delete_block(
 
 
 def _label_schema(settings: dict) -> LabelSchemaOut:
-    """Schema del progetto con, per ogni classe, i modelli che la conoscono."""
+    """The project's schema with, for every class, the models that know it."""
     schema = labeling.project_schema(settings)
     for label in schema.labels:
         label.known_models = model_labels.known_models_for(label.name)
@@ -248,7 +251,7 @@ def project_labels(
     project_id: int,
     _auth: dict = Depends(require_resource(write=False)),
 ) -> LabelSchemaOut:
-    """Classi del progetto (default + custom) con origine e modelli che le conoscono."""
+    """The project's classes (default + custom) with their origin and the models that know them."""
     return _label_schema(_load_settings(project_id))
 
 
@@ -259,9 +262,9 @@ def put_project_labels(
     request: Request,
     _auth: dict = Depends(require_resource(write=True)),
 ) -> LabelSchemaOut:
-    """Sostituisce le classi **custom** del progetto (i default restano).
+    """Replace the project's **custom** classes (the defaults stay).
 
-    Additivo: i default non si toccano, le custom si aggiungono/rimuovono.
+    Additive: defaults are not touched, custom ones are added/removed.
     """
     lang = parse_lang(request.headers.get("accept-language"))
     cleaned = _validate_or_400(payload.labels, lang)
@@ -277,11 +280,10 @@ def create_project_label(
     request: Request,
     _auth: dict = Depends(require_resource(write=True)),
 ) -> LabelSchemaOut:
-    """Crea **una** classe custom, senza toccare le altre.
+    """Create **one** custom class, without touching the others.
 
-    È il gesto rapido dallo Studio (creare una classe mentre si annota): a
-    differenza del PUT non riscrive l'intera lista, quindi due schede non si
-    sovrascrivono a vicenda.
+    It is the quick gesture from the Studio (creating a class while annotating): unlike the PUT
+    it does not rewrite the whole list, so two tabs do not overwrite each other.
     """
     lang = parse_lang(request.headers.get("accept-language"))
     cleaned = _validate_or_400([payload], lang)
@@ -295,7 +297,7 @@ def create_project_label(
     return _label_schema(settings)
 
 
-# --- Tabelle ------------------------------------------------------------------
+# --- Tables -------------------------------------------------------------------
 def _get_table_grid(row) -> dict | None:
     if row is None:
         return None
@@ -308,8 +310,8 @@ def _get_table_grid(row) -> dict | None:
 
 @router.post("/api/tables/checks", response_model=TableChecksOut)
 def table_checks_post(payload: TableGrid) -> TableChecksOut:
-    """Controlli aritmetici di una griglia, senza salvarla: l'editor li chiede
-    a ogni modifica, anche per una bozza non ancora sul server."""
+    """Arithmetic checks of a grid, without saving it: the editor asks for them at every change,
+    even for a draft that is not on the server yet."""
     return TableChecksOut.model_validate(table_checks.check_grid(payload.model_dump()))
 
 
@@ -341,14 +343,14 @@ def block_table_put(
             continue
         if len(lines) != expected:
             raise HTTPException(
-                status_code=400, detail=f"{name}: attesi {expected} confini"
+                status_code=400, detail=f"{name}: expected {expected} boundaries"
             )
         if any(value < 0 or value > 1 for value in lines) or any(
             right <= left for left, right in zip(lines, lines[1:])
         ):
             raise HTTPException(
                 status_code=400,
-                detail=f"{name}: i confini devono essere crescenti e compresi tra 0 e 1",
+                detail=f"{name}: boundaries must be increasing and between 0 and 1",
             )
     if payload.row_columns or payload.row_columns_proven:
         if len(payload.row_columns) != payload.rows:
@@ -385,6 +387,7 @@ def block_table_put(
         "row_columns": payload.row_columns,
         "row_columns_proven": payload.row_columns_proven,
         "misprints": payload.misprints,
+        "structure_repairs": [r.model_dump(exclude_none=True) for r in payload.structure_repairs],
     }
     try:
         otsl_str = otsl.grid_to_otsl(grid)
@@ -393,6 +396,9 @@ def block_table_put(
 
     with annotationstore.writing() as writer:
         block = _get_block_or_404(writer, block_id)
+        stored = writer.table(block_id)
+        if _cells(json.loads(stored["grid_json"]) if stored else {}) != _cells(grid):
+            writer.mark_edited(block_id)
         writer.upsert_table(block_id, grid)
         _advance_revision(writer, block["page_id"], expected_revision)
         revision = writer.revision(block["page_id"])
@@ -404,6 +410,15 @@ def block_table_put(
         otsl=otsl_str,
         annotation_revision=int(revision),
     )
+
+
+def _cells(grid: dict) -> set[tuple[int, int, str]]:
+    """What a grid says: opening and saving it unchanged is not an edit."""
+    return {
+        (cell.get("r"), cell.get("c"), str(cell.get("text", "")))
+        for cell in grid.get("cells", [])
+        if str(cell.get("text", ""))
+    }
 
 
 def _block_bbox(block) -> tuple[int, int, int, int]:
@@ -425,15 +440,15 @@ def block_table_detect(
     request: Request,
     _auth: dict = Depends(require_resource(write=True)),
 ) -> TableDetectOut:
-    """Propone righe e colonne del blocco tabella a partire dalla geometria.
+    """Propose rows and columns of the table block from the geometry.
 
-    DEPRECATO (percorso geometrico, v. `services/table_detect.py`): la UI dello
-    Studio («Rileva griglia», ri-rilevamento al resize) è l'ultima a usarlo. La
-    correzione model-agnostic non passa da qui.
+    DEPRECATED (geometric path, see `services/table_detect.py`): the Studio UI ("Detect grid",
+    re-detection on resize) is the last user. Model-agnostic correction does not go through
+    here.
 
-    Non salva nulla: l'esito torna all'editor come bozza, che l'utente accetta,
-    corregge o scarta. `column_support` dice su quante righe ogni confine è
-    attestato, così si vede subito quali reggono e quali vanno controllati.
+    Nothing is saved: the result goes back to the editor as a draft, which the user accepts,
+    corrects or discards. `column_support` says on how many rows each boundary is attested, so
+    it is clear at once which ones hold and which need checking.
     """
     lang = parse_lang(request.headers.get("accept-language"))
     with annotationstore.writing() as writer:
@@ -442,9 +457,8 @@ def block_table_detect(
         if page is None:
             raise HTTPException(status_code=404, detail="pagina non trovata")
         image = pagesvc.crop_block_image(page, _block_bbox(block))
-        table_hint = table_hint_svc.get_table_hint(
-            projectstore.settings_json(page["project_id"])
-        )
+        project_settings = projectstore.settings_json(page["project_id"])
+        table_hint = table_hint_svc.get_table_hint(project_settings)
 
     try:
         detection = table_detect.detect_grid(
@@ -460,6 +474,7 @@ def block_table_detect(
     cells = table_detect.empty_cells(rows, cols)
     ocr_stats: dict | None = None
     prefill_source: str | None = None
+    structure_repairs: list[dict] = []
 
     if payload.fill == "ocr":
         engine = ocrmod.OcrEngine()
@@ -473,8 +488,8 @@ def block_table_detect(
                 engine,
                 pitch=int(detection.diagnostics.get("pitch_px", 20)),
                 min_score=payload.min_score,
-                # Lo scorrimento serve anche qui: senza, i varchi fra parole si
-                # cercano nel sistema sbagliato e il confine non piega dove deve.
+                # Skew matters here too: without it, the gaps between words are looked for in
+                # the wrong frame and the boundary does not bend where it should.
                 shear=float(detection.diagnostics.get("shear", 0.0)),
             )
         except Exception as exc:  # noqa: BLE001
@@ -486,9 +501,9 @@ def block_table_detect(
         prefill_source = "ocr"
 
     elif payload.fill == "model":
-        # Qui il modello dà struttura E contenuto: la griglia che torna è la
-        # sua, non quella geometrica. I confini di riga rilevati servono solo a
-        # tagliare le bande senza spezzare una riga a metà.
+        # Here the model gives structure AND content: the grid returned is the model's, not the
+        # geometric one. The detected row boundaries only serve to cut the bands without
+        # splitting a row in half.
         cfg = inference.get_inference_config()
         if not cfg.get("enabled", True):
             raise HTTPException(
@@ -510,11 +525,13 @@ def block_table_detect(
             )
         except RuntimeError as exc:
             raise HTTPException(status_code=400, detail=str(exc)) from exc
+        grid_dict = table_guard_svc.apply(grid_dict, table_guard_svc.resolve(project_settings))
+        structure_repairs = list(grid_dict.get("structure_repairs") or [])
         if grid_dict["rows"]:
             rows, cols = grid_dict["rows"], grid_dict["cols"]
             cells = grid_dict["cells"]
-            # Le righe del modello non coincidono con quelle geometriche: i
-            # filetti tornano a spaziatura uniforme finché l'utente non li muove.
+            # The model's rows do not match the geometric ones: the rules go back to uniform
+            # spacing until the user moves them.
             vlines = [i / cols for i in range(cols + 1)]
             hlines = [i / rows for i in range(rows + 1)]
         filled = sum(1 for c in cells if (c.get("text") or "").strip())
@@ -528,9 +545,9 @@ def block_table_detect(
         }
         prefill_source = "model"
 
-    # Il prefill non è verità: ogni cella con testo nasce non verificata, così
-    # l'export distingue il testo proposto da quello confermato dall'umano. Le
-    # celle senza testo non c'entrano (non c'è niente da verificare).
+    # Prefill is not truth: every cell with text is born unverified, so export tells the
+    # proposed text from the text a human confirmed. Cells without text are not concerned (there
+    # is nothing to verify).
     if prefill_source:
         cells = [
             {
@@ -556,6 +573,7 @@ def block_table_detect(
             detection.diagnostics.get("row_columns_proven", [])
             if payload.fill != "model" else []
         ),
+        structure_repairs=structure_repairs,
     )
     return TableDetectOut(
         grid=grid,
@@ -576,12 +594,11 @@ def block_table_cell_recognize(
     request: Request,
     _auth: dict = Depends(require_resource(write=True)),
 ) -> TableCellRecognizeOut:
-    """Ri-riconosce una sola cella della griglia salvata.
+    """Recognise again a single cell of the saved grid.
 
-    Non persiste nulla: il testo torna all'editor come proposta (`source=ocr`,
-    `verified=false`) finché l'annotatore non la conferma. Serve quando una
-    cella sola è sbagliata: rigirare tutta la tabella cancellerebbe il lavoro
-    fatto — e verificato — sulle altre.
+    Nothing is persisted: the text goes back to the editor as a proposal (`source=ocr`,
+    `verified=false`) until the annotator confirms it. It serves when one cell is wrong:
+    rerunning the whole table would erase the work done — and verified — on the others.
     """
     lang = parse_lang(request.headers.get("accept-language"))
     with annotationstore.writing() as writer:
@@ -599,8 +616,8 @@ def block_table_cell_recognize(
     if payload.r >= rows or payload.c >= cols:
         raise HTTPException(status_code=422, detail="cella fuori dalla griglia")
 
-    # La cella richiesta può essere coperta da una unita: si riconosce l'estensione
-    # completa del proprietario, non la sola traccia.
+    # The requested cell may be covered by a merged one: the full extent of the owner is
+    # recognised, not just that slot.
     owner: dict | None = None
     for cell in grid.get("cells", []):
         if (
@@ -628,9 +645,8 @@ def block_table_cell_recognize(
     y0 = round(hlines[r0] * height)
     y1 = round(hlines[r1] * height)
 
-    # Stesso trattamento del prefill a griglia piena (table_detect.fill_cells):
-    # i riconoscitori vogliono un po' d'aria e un'altezza tipica, altrimenti le
-    # celle corte tornano quasi sempre vuote.
+    # Same treatment as the full-grid prefill (table_detect.fill_cells): recognisers want some
+    # air and a typical height, otherwise short cells almost always come back empty.
     diffs = sorted(b - a for a, b in zip(hlines, hlines[1:]) if b > a)
     pitch = max(8, int(round(diffs[len(diffs) // 2] * height)) if diffs else height // rows)
     pad = max(2, int(0.25 * pitch))
@@ -673,7 +689,7 @@ def block_crop(
     block_id: int,
     _auth: dict = Depends(require_resource(write=False)),
 ) -> Response:
-    """Crop della regione del blocco (pixel pagina) come JPEG in memoria."""
+    """Crop of the block's region (page pixels) as an in-memory JPEG."""
     with annotationstore.writing() as writer:
         block = _get_block_or_404(writer, block_id)
         page = writer.page(block["page_id"])

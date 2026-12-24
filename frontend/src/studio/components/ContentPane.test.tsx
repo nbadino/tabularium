@@ -1,18 +1,17 @@
 // @vitest-environment jsdom
 /**
- * Test del pannello contenuto: **l'unica zona del rail destro**. Lista di
- * righe editabili (una per blocco) con ritaglio + editor affiancati, ordine
- * di lettura governato dalle righe stesse, output del modello in diretta
- * sopra la lista. Le tabelle caricano il foglio dal server.
+ * Test of the content panel: **the only zone of the right rail**. A list of editable rows (one
+ * per block) with crop + editor side by side, reading order governed by the rows themselves, the
+ * model's live output above the list. Tables load the sheet from the server.
  */
 import { afterEach, describe, expect, it, vi } from 'vitest'
 import { cleanup, render, screen, waitFor } from '@testing-library/react'
 import userEvent from '@testing-library/user-event'
 import '@testing-library/jest-dom/vitest'
 
-// Univer disegna su canvas: in jsdom non può montare. Qui interessa il nostro
-// cablaggio (scheda → vista di lavoro → confini → salvataggio); che il foglio
-// si veda davvero lo prova il browser, non questo test.
+// Univer draws on a canvas: it cannot mount in jsdom. Here what matters is our wiring (card →
+// work view → boundaries → save); that the sheet is really visible is proven by the browser, not
+// by this test.
 vi.mock('./UniverSheet', () => ({
   default: ({
     suspects,
@@ -49,7 +48,7 @@ vi.mock('./UniverSheet', () => ({
   ),
 }))
 
-import ContentPane from './ContentPane'
+import ContentPane, { defaultSourceName } from './ContentPane'
 import { emptyGrid } from '../../lib/grid'
 import type { DisplayBlock, PrefillDraft } from '../types'
 import type { LabelDef } from '../../lib/types'
@@ -90,12 +89,12 @@ const noop = {
 }
 
 describe('ContentPane', () => {
-  it('pagina senza blocchi: stato vuoto nominato', () => {
+  it('page without blocks: named empty state', () => {
     render(<ContentPane blocks={[]} drafts={[]} labels={[]} selectedId={null} working={null} {...noop} />)
     expect(screen.getByText(/Nessun blocco/)).toBeTruthy()
   })
 
-  it('le classi strutturali dichiarano che non portano testo', () => {
+  it('the structural classes declare that they carry no text', () => {
     render(
       <ContentPane
         blocks={[makeBlock({ label: 'Picture' })]}
@@ -110,7 +109,7 @@ describe('ContentPane', () => {
     expect(screen.queryByLabelText(/Bozza/)).toBeNull()
   })
 
-  it('blocco di testo: la riga mostra l’editor con il contenuto', () => {
+  it('text block: the row shows the editor with the content', () => {
     const onContent = vi.fn()
     render(
       <ContentPane
@@ -127,7 +126,7 @@ describe('ContentPane', () => {
     expect(editor.value).toBe('Aagtekerk .. (Vereenigde)')
   })
 
-  it('blocco Table: la riga è una scheda, il foglio si apre nella vista di lavoro', async () => {
+  it('Table block: the row is a card, the sheet opens in the work view', async () => {
     vi.stubGlobal(
       'fetch',
       vi.fn().mockResolvedValue({
@@ -147,20 +146,20 @@ describe('ContentPane', () => {
         {...noop}
       />,
     )
-    // Nel rail non c'è nessun foglio: una tabella non ci sta (520 px di rail).
+    // There is no sheet in the rail: a table does not fit there (520 px of rail).
     expect(screen.queryByTestId('univer-sheet')).toBeNull()
     await userEvent.click(screen.getByRole('button', { name: 'Apri la tabella' }))
 
-    // La vista di lavoro monta la superficie e, accanto, i confini.
+    // The work view mounts the surface and, beside it, the boundaries.
     await waitFor(() => expect(screen.getByTestId('univer-sheet')).toBeTruthy())
-    // Le dimensioni sono contesto di struttura, non un'altra riga di stato.
+    // The dimensions are structural context, not another status row.
     await userEvent.click(screen.getByText('Struttura'))
     expect(screen.getByText(/\d+ righe × \d+ colonne/)).toBeTruthy()
     expect(screen.getByAltText(/Scansione della pagina/)).toBeTruthy()
     expect(screen.getByRole('button', { name: 'Salvato' })).toBeTruthy()
   })
 
-  it('vista di lavoro: le somme che non tornano arrivano al foglio e lo dice', async () => {
+  it('work view: the sums that do not add up reach the sheet and it says so', async () => {
     const checks = {
       checks: [
         { kind: 'row', cells: [[1, 1], [1, 2]], total: [1, 3], ok: true },
@@ -192,13 +191,13 @@ describe('ContentPane', () => {
     await userEvent.click(screen.getByRole('button', { name: 'Apri la tabella' }))
     await waitFor(() => expect(screen.getByTitle(/Somme: 1 su 2 tornano · 1 no/)).toHaveTextContent(/Σ\s*1\/2/))
     expect(screen.getByTestId('univer-sheet')).toHaveAttribute('data-suspects', '[[2,3]]')
-    // Selezionata la cella, la riga dice quale somma non torna.
+    // Once the cell is selected, the row says which sum does not add up.
     await userEvent.click(screen.getByRole('button', { name: 'seleziona D3' }))
     expect(screen.getByText('Summation Error in column (4) ≠ column (2) + (3)')).toBeTruthy()
   })
 
   // Lloyd's Daily Index, 1 April 1920: Gemini drops the year where Reg is blank.
-  it('confronto modelli: conta per tipo, va alla cella successiva (numeri prima) e conferma la mia lettura', async () => {
+  it('model comparison: counts by type, goes to the next cell (numbers first) and confirms my reading', async () => {
     const grid = emptyGrid(4, 4)
     const mine: Record<string, string> = { '0:0': 'STEAMER—Owner', '0:3': 'Year', '1:1': 'Genva', '2:3': '18', '3:3': '06' }
     grid.cells = grid.cells.map((cell) => ({ ...cell, text: mine[`${cell.r}:${cell.c}`] ?? cell.text, source: 'ocr' as const }))
@@ -302,7 +301,7 @@ describe('ContentPane', () => {
     })
   })
 
-  it('confronto modelli: le celle in disaccordo si colorano nel foglio e il passaggio del mouse mostra le letture', async () => {
+  it('model comparison: the disputed cells are coloured in the sheet and hovering shows the readings', async () => {
     const grid = emptyGrid(3, 4)
     grid.cells = grid.cells.map((cell) =>
       cell.r === 1 && cell.c === 1 ? { ...cell, text: 'Genva', source: 'ocr' as const }
@@ -358,7 +357,7 @@ describe('ContentPane', () => {
     expect(screen.getByTestId('univer-sheet')).toHaveAttribute('data-disagreements', 'null')
   })
 
-  it('una somma sbagliata dalla stampa si conferma come refuso e smette di contare', async () => {
+  it('a sum the print got wrong is confirmed as a misprint and stops counting', async () => {
     const checks = {
       checks: [{ kind: 'row', cells: [[2, 1], [2, 2]], total: [2, 3], ok: false, key: 'row:79,492=17,411+62,031', misprint: false }],
       passed: 0,
@@ -386,7 +385,7 @@ describe('ContentPane', () => {
     await waitFor(() => expect(screen.getByTitle(/Somme: 0 su 1 tornano · 1 no/)).toHaveTextContent(/Σ\s*0\/1/))
     await userEvent.click(screen.getByRole('button', { name: 'seleziona D3' }))
     await userEvent.click(screen.getByRole('button', { name: 'Refuso della stampa' }))
-    // La conferma entra nella griglia: le somme si ricalcolano con lei.
+    // The confirmation enters the grid: the sums are recomputed with it.
     await waitFor(() => {
       const sent = fetchMock.mock.calls
         .filter(([url]) => String(url).includes('/tables/checks'))
@@ -395,7 +394,7 @@ describe('ContentPane', () => {
     }, { timeout: 2000 })
   })
 
-  it('un blocco verificato e non selezionato sta su una riga; selezionato si riapre', () => {
+  it('a verified, unselected block sits on one row; selected, it opens again', () => {
     const block = makeBlock({ confirmed: true, content: 'TRADE WITH COUNTRIES.' })
     const { rerender } = render(
       <ContentPane blocks={[block]} drafts={[]} labels={[]} selectedId={null} working={null} {...noop} />,
@@ -406,7 +405,7 @@ describe('ContentPane', () => {
     expect(screen.getByRole('textbox')).toHaveValue('TRADE WITH COUNTRIES.')
   })
 
-  it('blocco non ancora salvato: il ritaglio lo dice, non scompare', () => {
+  it('block not saved yet: the crop says so, it does not disappear', () => {
     render(
       <ContentPane
         blocks={[makeBlock({ serverId: null })]}
@@ -420,7 +419,7 @@ describe('ContentPane', () => {
     expect(screen.getByText(/Salva il blocco per vedere il ritaglio/)).toBeTruthy()
   })
 
-  it('renderizza una tabella Markdown anche mentre lo stream è incompleto', () => {
+  it('renders a Markdown table even while the stream is incomplete', () => {
     render(
       <ContentPane
         blocks={[]}
@@ -441,7 +440,7 @@ describe('ContentPane', () => {
     expect(screen.getByText('Calcutta')).toBeTruthy()
   })
 
-  it('renderizza celle HTML prima della chiusura della tabella', () => {
+  it('renders HTML cells before the table is closed', () => {
     render(
       <ContentPane
         blocks={[]}
@@ -462,7 +461,7 @@ describe('ContentPane', () => {
     expect(screen.getByText('Calcutta')).toBeTruthy()
   })
 
-  it('renderizza OTSL nativo anche mentre l’ultima riga è incompleta', () => {
+  it('renders native OTSL even while the last row is incomplete', () => {
     render(
       <ContentPane
         blocks={[]}
@@ -487,7 +486,7 @@ describe('ContentPane', () => {
     expect(screen.getByText('Incomplete')).toBeTruthy()
   })
 
-  it('l’ordine di lettura si governa dalla riga: niente secondo elenco', async () => {
+  it('the reading order is governed from the row: no second list', async () => {
     const user = userEvent.setup()
     const onMove = vi.fn()
     render(
@@ -504,15 +503,15 @@ describe('ContentPane', () => {
         {...noop}
       />,
     )
-    // Una sola regione: il contenuto. Livelli e regole non sono più moduli.
+    // A single region: the content. Layers and rules are no longer modules.
     expect(screen.getAllByRole('region')).toHaveLength(1)
     expect(screen.queryByRole('region', { name: 'Livelli' })).toBeNull()
 
-    await user.click(screen.getByLabelText('Sposta Text prima nell’ordine di lettura'))
+    await user.click(screen.getByLabelText('Sposta Testo prima nell’ordine di lettura'))
     expect(onMove).toHaveBeenCalledWith('b2', -1)
   })
 
-  it('Alt+freccia sulla riga riordina, Canc elimina: la lista resta l’equivalente del canvas', async () => {
+  it("Alt+arrow on the row reorders, Delete removes: the list stays the canvas's equivalent", async () => {
     const user = userEvent.setup()
     const onMove = vi.fn()
     const onDelete = vi.fn()
@@ -528,7 +527,7 @@ describe('ContentPane', () => {
         onDelete={onDelete}
       />,
     )
-    const handle = screen.getByRole('button', { name: 'Blocco 1: Title' })
+    const handle = screen.getByRole('button', { name: 'Blocco 1: Titolo' })
     handle.focus()
     await user.keyboard('{Alt>}{ArrowDown}{/Alt}')
     expect(onMove).toHaveBeenCalledWith('b1', 1)
@@ -536,7 +535,7 @@ describe('ContentPane', () => {
     expect(onDelete).toHaveBeenCalledWith('b1')
   })
 
-  it('le regole di trascrizione stanno dietro il loro pulsante, non nel rail', async () => {
+  it('the transcription rules sit behind their button, not in the rail', async () => {
     vi.stubGlobal(
       'fetch',
       vi.fn().mockResolvedValue({
@@ -563,7 +562,7 @@ describe('ContentPane', () => {
     expect(await screen.findByText(/Ricomporre le parole spezzate/)).toBeTruthy()
   })
 
-  it('mentre il modello scrive: stato vivo, testo in diretta e cursore', () => {
+  it('while the model writes: live state, live text and cursor', () => {
     render(
       <ContentPane
         blocks={[]}
@@ -586,7 +585,7 @@ describe('ContentPane', () => {
     expect(screen.getByText(/2 blocchi proposti/)).toBeTruthy()
   })
 
-  it('la tabella Markdown usa l’intestazione dichiarata, non la prima riga a caso', () => {
+  it('the Markdown table uses the declared header, not the first row at random', () => {
     render(
       <ContentPane
         blocks={[]}
@@ -604,11 +603,11 @@ describe('ContentPane', () => {
       />,
     )
     expect(screen.getByRole('columnheader', { name: 'Vessel' })).toBeTruthy()
-    // La colonna numerica si incolonna a destra: è una superficie di misura.
+    // The numeric column is aligned to the right: it is a measuring surface.
     expect(screen.getByText('1.240')).toHaveAttribute('data-num', 'true')
   })
 
-  it('OTSL: nessuna intestazione indovinata — la prima riga è già un dato', () => {
+  it('OTSL: no guessed header — the first row is already data', () => {
     render(
       <ContentPane
         blocks={[]}
@@ -629,7 +628,7 @@ describe('ContentPane', () => {
     expect(screen.getByText('A. C. Bedford')).toBeTruthy()
   })
 
-  it('a stream finito resta chiuso: il testo grezzo si apre a richiesta', async () => {
+  it('when the stream is over it stays closed: the raw text opens on request', async () => {
     const user = userEvent.setup()
     render(
       <ContentPane
@@ -644,13 +643,13 @@ describe('ContentPane', () => {
     )
     const stream = screen.getByRole('region', { name: 'Output del modello' })
     expect(stream).toHaveAttribute('aria-busy', 'false')
-    // Chiuso di default: sotto c'è già il parsing, il grezzo non occupa il rail.
+    // Closed by default: the parsing is already below, the raw text does not take up the rail.
     expect(screen.queryByText('Titolo riconosciuto')).toBeNull()
     await user.click(screen.getByRole('button', { name: 'Apri l’output del modello' }))
     expect(screen.getByText('Titolo riconosciuto')).toBeTruthy()
   })
 
-  it('una bozza del prefill può cambiare classe dal pannello', async () => {
+  it('a prefill draft can change class from the panel', async () => {
     const user = userEvent.setup()
     const onDraftLabel = vi.fn()
     const labels: LabelDef[] = [
@@ -671,7 +670,7 @@ describe('ContentPane', () => {
         onDraftLabel={onDraftLabel}
       />,
     )
-    // La bozza porta il menu della classe, come un blocco confermato.
+    // The draft carries the class menu, like a confirmed block.
     await user.click(screen.getByRole('option', { name: 'Data dell’uscita' }))
     expect(onDraftLabel).toHaveBeenCalledWith(42, 'Issue-date')
   })
@@ -719,4 +718,40 @@ describe('ContentPane source badge', () => {
     expect(screen.getByText('OCRia-1 (LlamaIndex)')).toBeInTheDocument()
     expect(screen.getByText('OCR')).toBeInTheDocument()
   })
+
+  it('clicking the closed row of a verified block selects it and opens the inline rules without adding regions', async () => {
+    vi.stubGlobal(
+      'fetch',
+      vi.fn().mockResolvedValue({
+        ok: true,
+        json: () => Promise.resolve({ conventions: [{ id: 'soft_hyphen', label: 'x', checked: true }] }),
+      }),
+    )
+    const user = userEvent.setup()
+    const onSelect = vi.fn()
+    render(
+      <ContentPane
+        blocks={[makeBlock({ id: 'b1', confirmed: true, content: 'Prima riga' })]}
+        drafts={[]}
+        labels={[]}
+        selectedId={null}
+        working={null}
+        projectId={3}
+        {...noop}
+        onSelect={onSelect}
+      />,
+    )
+    await user.click(screen.getByRole('button', { name: /Testo Prima riga/ }))
+    expect(onSelect).toHaveBeenCalledWith('b1')
+
+    await user.click(screen.getByRole('button', { name: 'Mostra o nascondi le regole del progetto' }))
+    expect(await screen.findByText(/Ricomporre le parole spezzate/)).toBeTruthy()
+    expect(screen.getAllByRole('region')).toHaveLength(1)
+  })
+})
+
+it('names a fine-tuned checkpoint by its run, not by its path on the server', () => {
+  expect(defaultSourceName('model:/srv/projects/4/runs/run_17/checkpoints/checkpoint-315-merged:official')).toBe('run_17')
+  expect(defaultSourceName('model:gemini-4-argon:end2end')).toBe('gemini-4-argon')
+  expect(defaultSourceName('rapidocr:0.99')).toBe('OCR')
 })

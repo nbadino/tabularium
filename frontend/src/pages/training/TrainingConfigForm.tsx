@@ -3,7 +3,9 @@ import { useEffect, useState } from 'react'
 import type { AutoTrainingJob, Project, TrainConfigBody, TrainRecipeInfo, TrainingPreflight } from '../../lib/types'
 import { Link } from 'react-router'
 import { apiGet, apiPost } from '../../lib/api'
-import { trainTypeLabel } from '../../lib/vocab'
+import { describeError } from '../../lib/errors'
+import { familyLabel, trainTypeLabel } from '../../lib/vocab'
+import { projectPath } from '../../app/projectPaths'
 import { Badge, Collapsible, ErrorNotice, Field, Module, Notice, SkeletonLines } from '../../app/ui'
 import { IconPlayground } from '../../app/icons'
 import { BASE_CFG, MONKEYOCR_8GB, recipeDefaults } from './presets'
@@ -51,8 +53,8 @@ interface VastInstance {
 }
 
 /**
- * Le istanze Vast.ai dell'account, se la chiave è già nel vault: scegliere
- * una GPU che si sta già pagando vale più di ricopiarne host e porta.
+ * The account's Vast.ai instances, when the key is already in the vault: choosing a GPU already
+ * being paid for is worth more than copying its host and port again.
  */
 function VastInstancePicker({ host, onPick }: { host: string; onPick: (inst: VastInstance) => void }) {
   const { t } = useI18n()
@@ -135,10 +137,12 @@ interface TrainingConfigFormProps {
   isActive: boolean
   datasetReady: boolean
   stopArmed: boolean
-  /** Questa macchina ha una GPU NVIDIA visibile (nvidia-smi). */
+  /** This machine has a visible NVIDIA GPU (nvidia-smi). */
   localGpu: boolean
-  /** Controlli preliminari del backend sulla configurazione corrente. */
+  /** The backend's preliminary checks on the current configuration. */
   preflight: TrainingPreflight | null
+  /** Why the checks could not run: a value out of range, or no answer. */
+  preflightError?: unknown
   preflightLoading: boolean
   onProjectChange: (pid: number | '') => void
   onConfigChange: (patch: Partial<TrainConfigBody>) => void
@@ -147,11 +151,11 @@ interface TrainingConfigFormProps {
   autoJob: AutoTrainingJob | null
   autoBusy: boolean
   autoError: unknown
-  onAutoStart: (maxDph: number) => void
+  onAutoStart: (maxDph: number, hosts: { datacenterOnly: boolean; verifiedOnly: boolean; goldEval: boolean; goldEvalMinutes: number }) => void
   onAutoCancel: () => void
 }
 
-/** La destinazione effettiva: «Locale» senza GPU non è una scelta, è un default vuoto. */
+/** The effective destination: "Local" without a GPU is not a choice, it is an empty default. */
 export function effectiveExecutor(cfg: TrainConfigBody, localGpu: boolean): Executor | null {
   const chosen = cfg.executor ?? 'local'
   return chosen === 'local' && !localGpu ? null : chosen
@@ -168,6 +172,7 @@ export default function TrainingConfigForm({
   stopArmed,
   localGpu,
   preflight,
+  preflightError,
   preflightLoading,
   onProjectChange,
   onConfigChange,
@@ -182,16 +187,20 @@ export default function TrainingConfigForm({
   const { t } = useI18n()
   const set = onConfigChange
   const [recipes, setRecipes] = useState<TrainRecipeInfo[]>([])
+  const [vastKeyOk, setVastKeyOk] = useState<boolean | null>(null)
   useEffect(() => {
     apiGet<{ items: TrainRecipeInfo[] }>('/system/train-recipes')
       .then((o) => setRecipes(o.items))
       .catch(() => {})
+    apiGet<{ configured: boolean }>('/system/secrets/vast_api_key')
+      .then((s) => setVastKeyOk(s.configured))
+      .catch(() => setVastKeyOk(null))
   }, [])
   const recipe =
     recipes.find((r) => r.adapter_id === cfg.adapter_id) ??
     recipes.find((r) => r.adapter_id === DEFAULT_MODEL_ID)
-  // `planned`/`inference-only` restano nella lista: spiegarne il motivo è
-  // meglio che nasconderli e lasciare credere che il modello non esista.
+  // `planned`/`inference-only` stay in the list: explaining the reason is better than hiding them
+  // and letting people believe the model does not exist.
   const recipeItems = recipes.filter((r) => r.trainable || r.maturity === 'planned')
   const recipeReady = recipe != null && recipe.trainable && recipe.script_ready
 
@@ -212,14 +221,37 @@ export default function TrainingConfigForm({
   const [rentNotice, setRentNotice] = useState<string | null>(null)
   const [rentDph, setRentDph] = useState('1')
   const [rentVram, setRentVram] = useState('16')
-  // Il budget è la decisione che l'utente può davvero prendere; il resto
-  // (GPU, immagine, ambiente) lo sceglie il backend dentro quel tetto.
+  // The budget is the decision the user can really make; the backend chooses the rest (GPU,
+  // image, environment) within that cap.
   const [autoDph, setAutoDph] = useState(() => window.localStorage.getItem('tabularium.training.maxDph') || '1')
+  // Datacenter (Secure Cloud) hosts only: remembered like the budget.
+  const [autoDatacenter, setAutoDatacenter] = useState(() => {
+    try {
+      return window.localStorage.getItem('tabularium.training.datacenterOnly') === '1'
+    } catch {
+      return false
+    }
+  })
+  const [autoVerified, setAutoVerified] = useState(() => {
+    try {
+      return window.localStorage.getItem('tabularium.training.verifiedOnly') === '1'
+    } catch {
+      return false
+    }
+  })
+  const [autoGold, setAutoGold] = useState(() => {
+    try {
+      return window.localStorage.getItem('tabularium.training.goldEval') !== '0'
+    } catch {
+      return true
+    }
+  })
+  const [autoGoldMinutes, setAutoGoldMinutes] = useState('60')
   const [showAutoLogs, setShowAutoLogs] = useState(false)
 
-  // Noleggia e prepara da sé un host Vast per il training (M18): cerca l'offerta
-  // più economica, la noleggia con `prepare_training`, attende l'endpoint SSH e
-  // compila i campi da sé. `main` = ultima versione su GitHub (nessuna release).
+  // Rent and prepare a Vast host for training by itself (M18): it looks for the cheapest offer,
+  // rents it with `prepare_training`, waits for the SSH endpoint and fills in the fields by
+  // itself. `main` = latest version on GitHub (no release).
   const rentTraining = async () => {
     setRentBusy(true)
     setRentNotice(null)
@@ -231,12 +263,13 @@ export default function TrainingConfigForm({
           credential_ref: 'vault:vast_api_key',
           max_dph: Number(rentDph) || 1,
           min_gpu_ram_gb: Number(rentVram) || 16,
+          datacenter_only: autoDatacenter,
           adapter_id: recipe?.adapter_id,
         },
       )
       set({ ssh_user: out.ssh.user, ssh_python: out.ssh.python, ssh_train_repo: out.ssh.train_repo })
       setRentNotice(t('training.where.rentWaiting'))
-      // Attende che l'istanza esponga l'SSH (può metterci qualche minuto).
+      // Wait for the instance to expose SSH (it can take a few minutes).
       for (let i = 0; i < 30; i++) {
         await new Promise((r) => window.setTimeout(r, 10000))
         const list = await apiGet<{ items: Array<{ id: number; ssh_direct_host: string | null; ssh_host: string | null; ssh_port: number | null }> }>('/system/cloud/vast/instances')
@@ -281,10 +314,9 @@ export default function TrainingConfigForm({
       {/* Choose the base model before the execution destination. */}
       <Module tab={`1 · ${t('training.modelStep')}`}>
         <div className="grid gap-3 sm:grid-cols-2">
-          {/* Il modello *è* la ricetta: scegliere un adapter cambia toolchain,
-              tipi di training ammessi e default. Niente più deduzione dal
-              nome del checkpoint (una stringa che sbagliava MinerU, dots.ocr
-              e PaddleOCR-VL). */}
+          {/* The model *is* the recipe: choosing an adapter changes toolchain, allowed training
+              types and defaults. No more deduction from the checkpoint's name (a string that got
+              MinerU, dots.ocr and PaddleOCR-VL wrong). */}
           <Field label={t('training.baseModel')} hint={t('training.baseModelHint')}>
             <select
               value={recipe?.adapter_id ?? cfg.adapter_id ?? ''}
@@ -294,11 +326,17 @@ export default function TrainingConfigForm({
               {recipeItems.map((r) => (
                 <option key={r.adapter_id} value={r.adapter_id} disabled={!r.trainable}>
                   {r.display_name}
+                  {r.families.length > 0 ? ` (${r.families.map(familyLabel).join(', ')})` : ''}
                   {!r.trainable ? ` · ${t('training.recipeNotTrainable')}` : ''}
                 </option>
               ))}
             </select>
           </Field>
+          {recipe && recipe.families.length > 0 && (
+            <div className="flex items-end pb-1.5 text-[12px] text-[color:var(--color-ink-2)]">
+              <span>{t('training.datasetFamilies', { families: recipe.families.map(familyLabel).join(' · '), view: recipe.data_view })}</span>
+            </div>
+          )}
         </div>
 
         {recipe && <details className="mt-2">
@@ -378,9 +416,9 @@ export default function TrainingConfigForm({
           <div className="mb-3 grid gap-3 sm:grid-cols-3">
             <NumField label={t('training.loraRank')} value={cfg.lora_rank ?? 8} onChange={(v) => set({ lora_rank: v })} />
             <NumField label={t('training.loraAlpha')} value={cfg.lora_alpha ?? 32} onChange={(v) => set({ lora_alpha: v })} />
-            {/* `freeze_vit` esiste solo per i modelli che hanno un ViT
-                separato nel toolchain (MonkeyOCRv2). Mostrarlo per un
-                modello senza ViT sarebbe un flag che non fa nulla. */}
+            {/* `freeze_vit` exists only for the models that have a separate ViT in the toolchain
+                (MonkeyOCRv2). Showing it for a model without a ViT would be a flag that does
+                nothing. */}
             {recipe && 'freeze_vit' in recipe.flags && (
               <div className="flex items-end pb-1.5">
                 <label className="flex cursor-pointer items-center gap-2 text-[12px]">
@@ -417,9 +455,9 @@ export default function TrainingConfigForm({
             />
           </Field>
         </div>
-        {/* Il checkpoint della ricetta è il default, non un vincolo: la
-            variante più piccola dello stesso modello (MonkeyOCRv2-S) o un
-            repo già scaricato si addestrano cambiando questa stringa. */}
+        {/* The recipe's checkpoint is the default, not a constraint: the smaller variant of the
+            same model (MonkeyOCRv2-S) or an already downloaded repo are trained by changing this
+            string. */}
         <Field label={t('training.checkpoint')} hint={t('training.checkpointHint')}>
           <input
             value={cfg.model ?? ''}
@@ -476,26 +514,32 @@ export default function TrainingConfigForm({
 
       {/* Launch automatically, or configure an existing GPU on demand. */}
       <Module tab={`2 · ${t('training.launch')}`}>
-        {/* Il percorso per chi non è sviluppatore: una GPU, l'ambiente giusto,
-            il training e il checkpoint, senza host/SSH/python da compilare. */}
+        {/* The path for those who are not developers: a GPU, the right environment, the training
+            and the checkpoint, with no host/SSH/python to fill in. */}
         <div className="mb-4 rounded-lg border border-[color:var(--color-rule)] bg-[color:var(--color-fill)] p-3">
-          <div className="flex flex-wrap items-start justify-between gap-3">
-            <div className="min-w-0 flex-1">
+          <div className="space-y-3">
+            <div>
               <span className="lbl">{t('training.auto.title')}</span>
-              <p className="mt-1 max-w-[72ch] text-[12px] text-[color:var(--color-ink-2)]">
+              <p className="mt-1 max-w-[80ch] text-[12px] text-[color:var(--color-ink-2)]">
                 {recipeReady ? t('training.auto.body', { model: recipe?.display_name ?? '' }) : t('training.recipeNotReady', { toolchain: recipe?.toolchain ?? '—' })}
               </p>
               <p className="mt-1 text-[11px] text-[color:var(--color-ink-3)]">
                 {t('training.auto.cost', { dph: autoDph || '1' })}
               </p>
+              {vastKeyOk === false && (
+                <p className="mt-1.5 text-[12px] text-[color:var(--color-warn)]">
+                  {t('training.where.vastNoKey')}{' '}
+                  <Link to="/modelli" className="font-semibold underline underline-offset-2">{t('training.where.openModels')}</Link>
+                </p>
+              )}
             </div>
-            <div className="flex flex-wrap items-end gap-2">
+            <div className="flex flex-wrap items-end gap-3">
               <Field label={t('training.auto.budget')}>
                 <input
                   type="number"
                   min="0.1"
                   step="0.05"
-                  className="fld !w-24"
+                  className="fld fld-mono !w-24"
                   value={autoDph}
                   onChange={(e) => {
                     setAutoDph(e.target.value)
@@ -503,10 +547,65 @@ export default function TrainingConfigForm({
                   }}
                 />
               </Field>
+              <label className="flex items-center gap-1.5 pb-2 text-[12px]" title={t('training.auto.datacenterHint')}>
+                <input
+                  type="checkbox"
+                  checked={autoDatacenter}
+                  onChange={(e) => {
+                    setAutoDatacenter(e.target.checked)
+                    try {
+                      window.localStorage.setItem('tabularium.training.datacenterOnly', e.target.checked ? '1' : '0')
+                    } catch {
+                      // A blocked storage only loses the remembered choice.
+                    }
+                  }}
+                />
+                {t('training.auto.datacenterOnly')}
+              </label>
+              <label className="flex items-center gap-1.5 pb-2 text-[12px]" title={t('training.auto.verifiedHint')}>
+                <input
+                  type="checkbox"
+                  checked={autoVerified}
+                  onChange={(e) => {
+                    setAutoVerified(e.target.checked)
+                    try {
+                      window.localStorage.setItem('tabularium.training.verifiedOnly', e.target.checked ? '1' : '0')
+                    } catch {
+                      // A blocked storage only loses the remembered choice.
+                    }
+                  }}
+                />
+                {t('training.auto.verifiedOnly')}
+              </label>
+              <label className="flex items-center gap-1.5 pb-2 text-[12px]" title={t('training.auto.goldEvalHint')}>
+                <input
+                  type="checkbox"
+                  checked={autoGold}
+                  onChange={(e) => {
+                    setAutoGold(e.target.checked)
+                    try {
+                      window.localStorage.setItem('tabularium.training.goldEval', e.target.checked ? '1' : '0')
+                    } catch {
+                      // A blocked storage only loses the remembered choice.
+                    }
+                  }}
+                />
+                {t('training.auto.goldEval')}
+              </label>
+              {autoGold && <Field label={t('training.auto.goldEvalMinutes')}>
+                <input
+                  className="fld fld-mono !w-20"
+                  type="number"
+                  min={5}
+                  max={240}
+                  value={autoGoldMinutes}
+                  onChange={(e) => setAutoGoldMinutes(e.target.value)}
+                />
+              </Field>}
               <button
               type="button"
               className="btn btn-primary"
-              onClick={() => onAutoStart(Number(autoDph) || 1)}
+              onClick={() => onAutoStart(Number(autoDph) || 1, { datacenterOnly: autoDatacenter, verifiedOnly: autoVerified, goldEval: autoGold, goldEvalMinutes: Number(autoGoldMinutes) || 60 })}
               disabled={
                 autoBusy ||
                 projectId === '' ||
@@ -523,7 +622,7 @@ export default function TrainingConfigForm({
           {!datasetReady && (
             <p className="mt-2 text-[12px] text-[color:var(--color-ink-2)]">
               {t('training.auto.needsDataset')}{' '}
-              <Link to="/dataset" className="font-semibold underline underline-offset-2">
+              <Link to={projectId !== '' ? projectPath(Number(projectId), 'fine-tuning/dati') : '/progetti'} className="font-semibold underline underline-offset-2">
                 {t('pipeline.steps.datasetAction')}
               </Link>
             </p>
@@ -637,6 +736,10 @@ export default function TrainingConfigForm({
                     <Field label={t('training.where.rentMinVram')}>
                       <input className="fld !w-24" value={rentVram} onChange={(e) => setRentVram(e.target.value)} />
                     </Field>
+                    <label className="flex items-center gap-1.5 pb-2 text-[12px]" title={t('training.auto.datacenterHint')}>
+                      <input type="checkbox" checked={autoDatacenter} onChange={(e) => setAutoDatacenter(e.target.checked)} />
+                      {t('training.auto.datacenterOnly')}
+                    </label>
                     <button type="button" className="btn btn-sm" disabled={rentBusy} onClick={() => void rentTraining()}>
                       {rentBusy ? t('training.where.rentBusy') : t('training.where.rentGo')}
                     </button>
@@ -694,18 +797,19 @@ export default function TrainingConfigForm({
         {projectId !== '' && !datasetReady && (
           <Notice tone="warn">
             <span>{t('pipeline.steps.trainNeeds')}</span>{' '}
-            <Link to="/dataset" className="font-semibold underline underline-offset-2">
+            <Link to={projectPath(Number(projectId), 'fine-tuning/dati')} className="font-semibold underline underline-offset-2">
               {t('pipeline.steps.datasetAction')}
             </Link>
           </Notice>
         )}
 
 
-        {/* I controlli del backend, letti prima del clic: ciò che bloccherà
-            il run è scritto qui, con la causa, e il pulsante resta spento. */}
+        {/* The backend's checks, read before the click: what will block the run is written here,
+            with the cause, and the button stays off. */}
         {projectId !== '' && executor !== null && (
           <div className="mt-2">
             <span className="lbl">{t('training.checks.title')}</span>
+            {preflightError != null && !preflight && <Notice tone="warn">{describeError(preflightError).messaggio}</Notice>}
             {preflightLoading && !preflight ? (
               <p className="text-[12px] text-[color:var(--color-ink-3)]">{t('training.checks.running')}</p>
             ) : preflight ? (

@@ -1,8 +1,8 @@
 #!/usr/bin/env python3
-"""Confronta i motori geometrici sul corpus senza modificare Tabularium.
+"""Compare the geometric engines on the corpus without modifying Tabularium.
 
-Le misure OCR sono proxy (copertura e confidenza), non sostituiscono CER su
-trascrizioni gold. Output e report restano nella directory indicata.
+The OCR measures are proxies (coverage and confidence), they do not replace CER on gold
+transcriptions. Output and report stay in the given directory.
 """
 from __future__ import annotations
 
@@ -22,7 +22,7 @@ from app.services.ocr import OcrEngine  # noqa: E402
 
 
 def main() -> int:
-    parser = argparse.ArgumentParser(description="Benchmark lossless di deskew/dewarp")
+    parser = argparse.ArgumentParser(description="Lossless benchmark of deskew/dewarp")
     parser.add_argument("images", nargs="+", type=Path)
     parser.add_argument("--output", type=Path, default=Path("dewarp-benchmark"))
     parser.add_argument(

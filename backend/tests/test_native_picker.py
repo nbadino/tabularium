@@ -1,9 +1,8 @@
-"""Test della scelta cartella con la finestra di sistema (`POST /api/system/fs/pick`).
+"""Test of choosing a folder with the system window (`POST /api/system/fs/pick`).
 
-La finestra vera non si può aprire in CI: si verifica il contratto dell'endpoint
-— percorso scelto, annullamento, GUI non disponibile — sostituendo
-`native_picker.pick_folder`. La logica di partenza del dialogo (`_initial_dir`)
-si prova da sola, senza GUI.
+The real window cannot be opened in CI: the endpoint's contract is verified — chosen path,
+cancellation, GUI not available — by replacing `native_picker.pick_folder`. The dialog's
+starting logic (`_initial_dir`) is tested on its own, without a GUI.
 """
 from __future__ import annotations
 

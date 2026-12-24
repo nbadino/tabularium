@@ -1,16 +1,22 @@
-"""API pagine: listing, aggiornamento metadati, thumbnail e preview."""
+"""Pages API: listing, metadata updates, thumbnails and previews."""
 from __future__ import annotations
 
+import hashlib
+import threading
+import zlib
+from pathlib import Path
+
 from fastapi import APIRouter, Depends, HTTPException, Query, Request
-from fastapi.responses import FileResponse
+from fastapi.responses import FileResponse, Response
 
 from .. import config
 from ..adapters import annotations as annotationstore
 from ..adapters import pages as pagestore
 from ..db import connect  # noqa: F401  (approvals, reviews, deskew: P7.1)
-from ..schemas import PageList, PageOut, PageSums, PageUpdate, ProjectSumsOut
+from ..schemas import PageList, PageOut, PageSums, PageUpdate, ProjectSumsOut, ReviewQueueOut
+from ..services import collections as collectionsvc
 from ..services import pages as pagesvc
-from ..services import images, table_checks
+from ..services import images, review_queue, table_checks
 from ..domain import otsl as otslmod
 from ..services.i18n import msg, parse_lang
 from ..services import auth as authsvc
@@ -51,51 +57,98 @@ def list_pages(
     status: str | None = None,
     # A collection id, or `none` for the pages without a collection.
     collection: str | None = None,
-    # Il default era 200 e troncava in silenzio: un corpus di 361 pagine ne
-    # mostrava 200 ovunque, e le altre non si potevano né vedere né
-    # selezionare. Il tetto è lo stesso di una sessione di riconoscimento.
-    limit: int = Query(default=10000, ge=1, le=10000),
+    # No default cap: a fixed one (200, then 10,000) silently truncated large
+    # corpora, and the pages beyond it could not be seen anywhere. Callers
+    # that want fewer pages ask for them.
+    limit: int | None = Query(default=None, ge=1),
+    # Only the pages created after this id: the poll during an import fetches
+    # the new ones, not the whole project again every 3 seconds.
+    after_id: int | None = Query(default=None, ge=0),
     _auth: dict = Depends(require_resource(write=False)),
-) -> PageList:
+) -> Response:
     if collection is not None and collection != "none" and not collection.isdigit():
         lang = parse_lang(request.headers.get("accept-language"))
         raise HTTPException(status_code=400, detail=msg("collection_filter_invalid", lang))
     rows, total = pagestore.list_for_project(
-        project_id, page_type=page_type, status=status, collection=collection, limit=limit
+        project_id, page_type=page_type, status=status, collection=collection,
+        limit=limit, after_id=after_id,
     )
     with connect() as conn:
         work_items = worksvc.project_work(conn, project_id, _auth)
-        items = [
-            PageOut(
-                id=r["id"],
-                project_id=r["project_id"],
-                rel_path=r["rel_path"],
-                abs_path=r["abs_path"],
-                source_kind=r["source_kind"],
-                pdf_page=r["pdf_page"],
-                width=r["width"],
-                height=r["height"],
-                issue_date=r["issue_date"],
-                issue_no=r["issue_no"],
-                page_no=r["page_no"],
-                page_type=r["page_type"],
-                status=r["status"],
-                annotation_revision=r["annotation_revision"],
-                created_at=r["created_at"],
-                collection_id=r["collection_id"],
-                blocks=r["blocks"],
-                drafts=r["drafts"],
-                work=work_items.get(r["id"]),
-            )
-            for r in rows
-        ]
-        return PageList(items=items, total=total)
+    for row in rows:
+        row["work"] = work_items.get(row["id"])
+    # JSON written directly: the rows already have the shape of `PageListItem`
+    # (the query picks the columns), and validating them one by one with
+    # pydantic was half the request time on a 15,000-page project.
+    body = json.dumps(
+        {"items": rows, "total": total}, ensure_ascii=False, separators=(",", ":")
+    ).encode()
+    # Reopening an unchanged project does not download the list again: the
+    # browser revalidates with the ETag and gets an empty 304.
+    tag = hashlib.blake2b(body, digest_size=16).hexdigest()
+    headers = {"ETag": f'"{tag}"', "Cache-Control": "private, no-cache"}
+    if tag in _etag_values(request.headers.get("if-none-match")):
+        return Response(status_code=304, headers=headers)
+    return Response(content=body, media_type="application/json", headers=headers)
 
 
-# Esito per tabella, per impronta del contenuto: si ricalcola solo ciò che è
-# cambiato. ponytail: cresce di una voce per tabella salvata, mai svuotato;
-# un LRU se i volumi arrivano a centinaia di migliaia di tabelle.
-_SUMS_CACHE: dict[int, tuple[int, PageSums]] = {}
+def _etag_values(header: str | None) -> set[str]:
+    """The tags of `If-None-Match`, without `W/`, quotes or the encoding suffix
+    proxies and CDNs add when they compress (`"abc-zstd"`, `W/"abc"`)."""
+    out = set()
+    for part in (header or "").split(","):
+        value = part.strip().removeprefix("W/").strip('"')
+        if value:
+            out.add(value.split("-", 1)[0])
+    return out
+
+
+# Result per table, keyed by a fingerprint of its content: only what changed
+# is recomputed. ponytail: grows by one entry per saved table, never emptied;
+# an LRU if volumes reach hundreds of thousands of tables.
+#
+# Also saved to disk, with a stable fingerprint (Python's `hash()` changes at
+# every start): kept in memory only, after every restart or deploy the first
+# Studio opening recomputed every table of the project (~6 s of CPU for 468
+# tables), and meanwhile the server answered almost no other request.
+_SUMS_CACHE: dict[int, tuple[str, PageSums]] = {}
+_SUMS_STATE = {"loaded": False}
+_SUMS_LOCK = threading.Lock()
+_SUMS_COMPUTE = threading.Lock()
+
+
+def _sums_file() -> Path:
+    return config.ROOT_DIR / "cache" / "table_sums.json"
+
+
+def _load_sums() -> None:
+    with _SUMS_LOCK:
+        if _SUMS_STATE["loaded"]:
+            return
+        _SUMS_STATE["loaded"] = True
+        try:
+            data = json.loads(_sums_file().read_text(encoding="utf-8"))
+            for block_id, (key, checks, failed, rows, cols) in data.items():
+                _SUMS_CACHE.setdefault(int(block_id), (str(key), PageSums(
+                    checks=checks, failed=failed, rows=rows, cols=cols)))
+        except (OSError, TypeError, ValueError):
+            pass  # No file, or an unreadable one: recompute, as the first time.
+
+
+def _save_sums() -> None:
+    with _SUMS_LOCK:
+        data = {
+            str(block_id): [key, v.checks, v.failed, v.rows, v.cols]
+            for block_id, (key, v) in _SUMS_CACHE.items()
+        }
+        path = _sums_file()
+        try:
+            path.parent.mkdir(parents=True, exist_ok=True)
+            tmp = path.with_suffix(f".{threading.get_ident()}.tmp")
+            tmp.write_text(json.dumps(data, separators=(",", ":")), encoding="utf-8")
+            tmp.replace(path)
+        except OSError:
+            pass  # Only a cache: without it, the next start recomputes.
 
 
 @router.get("/api/projects/{project_id}/sum-failures", response_model=ProjectSumsOut)
@@ -103,13 +156,39 @@ def project_sum_failures(
     project_id: int,
     _auth: dict = Depends(require_resource(write=False)),
 ) -> ProjectSumsOut:
-    """Quante somme non tornano, pagina per pagina: la lista delle pagine lo
-    mostra accanto allo stato, così si sa dove guardare senza aprire ogni
-    tabella. A parte dalla lista perché costa ~8 ms per tabella la prima volta."""
+    """How many sums do not add up, page by page: the page list shows it next
+    to the status, so one knows where to look without opening every table.
+    Separate from the list because it costs ~8 ms per table the first time."""
+    return _current_sums(project_id)
+
+
+@router.get("/api/projects/{project_id}/review-queue", response_model=ReviewQueueOut)
+def project_review_queue(
+    project_id: int,
+    _auth: dict = Depends(require_resource(write=False)),
+) -> dict:
+    """The pages left to review, the most doubtful first (`services/review_queue.py`)."""
+    return review_queue.build(project_id, _current_sums(project_id).pages)
+
+
+def _current_sums(project_id: int) -> ProjectSumsOut:
+    _load_sums()
+    # One computation at a time: the Studio asks for the sums twice in a row
+    # when it opens, and two full recomputations in parallel doubled the CPU
+    # exactly when the server is busiest. The second waits and finds the cache.
+    with _SUMS_COMPUTE:
+        return _project_sums(project_id)
+
+
+def _project_sums(project_id: int) -> ProjectSumsOut:
     rows = pagestore.sum_failures_inputs(project_id)
     pages: dict[int, PageSums] = {}
+    changed = False
     for page_id, block_id, grid_json in rows:
-        key = hash(grid_json)
+        # Stable across restarts and cheap: it is computed over every table of
+        # the project on each call (tens of MB).
+        raw = (grid_json or "").encode()
+        key = f"{len(raw)}:{zlib.crc32(raw):08x}"
         cached = _SUMS_CACHE.get(block_id)
         if cached is None or cached[0] != key:
             try:
@@ -122,6 +201,7 @@ def project_sum_failures(
                 rows=sum(c["kind"] == "row" for c in out["checks"]),
                 cols=sum(c["kind"] == "col" for c in out["checks"]),
             ))
+            changed = True
         table = cached[1]
         if table.checks:
             prev = pages.get(page_id) or PageSums(checks=0, failed=0)
@@ -129,6 +209,8 @@ def project_sum_failures(
                 checks=prev.checks + table.checks, failed=prev.failed + table.failed,
                 rows=prev.rows + table.rows, cols=prev.cols + table.cols,
             )
+    if changed:
+        _save_sums()
     return ProjectSumsOut(pages=pages)
 
 
@@ -167,8 +249,8 @@ def update_page(
         )
 
 
-# Il calcolo di «pagina pronta» è logica di dominio condivisa: vive in
-# ``services/pages.py::compute_readiness``. Il router lo espone via HTTP.
+# Computing "page ready" is shared domain logic: it lives in
+# ``services/pages.py::compute_readiness``. The router exposes it over HTTP.
 
 
 @router.get("/api/pages/{page_id}/readiness")
@@ -204,11 +286,11 @@ def approve_page(
 
 
 class BulkApproveIn(BaseModel):
-    # `None` = tutte le pagine del progetto; una lista = solo quelle.
+    # `None` = every page of the project; a list = only those.
     page_ids: list[int] | None = None
-    # Conferma anche le bozze non verificate (le rende verità): esplicito,
-    # perché insegna al modello il proprio output. Senza, si approvano solo le
-    # pagine già pronte e le altre si dichiarano saltate.
+    # Also confirm unverified drafts (turning them into truth): explicit, because it teaches the
+    # model its own output. Without it, only pages already ready are approved and the others are
+    # reported as skipped.
     confirm_drafts: bool = False
 
 
@@ -219,7 +301,7 @@ def approve_pages_bulk(
     request: Request,
     user: dict = Depends(require_resource(write=True)),
 ) -> dict:
-    """Approva in blocco le pagine del progetto (con `confirm_drafts` anche le bozze)."""
+    """Approve the project's pages in bulk (with `confirm_drafts`, the drafts too)."""
     lang = parse_lang(request.headers.get("accept-language"))
     report = pagesvc.approve_pages(
         project_id,
@@ -277,10 +359,10 @@ def page_thumbnail(
 ) -> FileResponse:
     page = _get_page_or_404(page_id)
     thumb = pagesvc.ensure_thumbnail(page)
-    # Archivio, Riconosci e Studio mostrano le stesse centinaia di miniature:
-    # senza una cache anche breve il browser le rivalidava una per una a ogni
-    # cambio di schermata. Un minuto basta a un giro fra le schermate, e dopo un nuovo master la
-    # ETag cambia comunque alla prima rivalidazione.
+    # Archive, Recognize and Studio show the same hundreds of thumbnails: without even a short
+    # cache the browser revalidated them one by one at every change of screen. A minute is
+    # enough for a round between screens, and after a new master the ETag changes anyway at the
+    # first revalidation.
     return FileResponse(thumb, media_type="image/jpeg", headers={"Cache-Control": "private, max-age=60"})
 
 
@@ -295,7 +377,7 @@ def page_preview(
 
 
 def _invalidate_page_cache(page_id: int) -> None:
-    """Elimina thumbnails/preview/tiles cachate così si rigenerano dal deskew."""
+    """Delete cached thumbnails/previews/tiles so they are regenerated from the deskew."""
     for p in (pagesvc.thumb_path(page_id), pagesvc.preview_path(page_id)):
         if p.exists():
             p.unlink(missing_ok=True)
@@ -316,11 +398,11 @@ def _drop_transform(page_id: int) -> None:
 @router.post("/api/pages/{page_id}/deskew")
 def deskew_page(
     page_id: int,
-    confirm: bool = Query(default=False, description="elimina i blocchi già annotati"),
+    confirm: bool = Query(default=False, description="delete the blocks already annotated"),
     _auth: dict = Depends(require_resource(write=True)),
 ) -> dict:
-    """Raddrizza la pagina (text deskew). Cambia le coordinate: richiede pagina
-    senza blocchi, oppure ?confirm=true per cancellarli e ripartire."""
+    """Straighten the page (text deskew). Changes the coordinates: requires a page without
+    blocks, or ?confirm=true to delete them and start over."""
     from ..services import images as imgmod
 
     page = _get_page_or_404(page_id)
@@ -365,10 +447,10 @@ def deskew_page(
 @router.delete("/api/pages/{page_id}/deskew")
 def deskew_remove(
     page_id: int,
-    confirm: bool = Query(default=False, description="elimina i blocchi già annotati"),
+    confirm: bool = Query(default=False, description="delete the blocks already annotated"),
     _auth: dict = Depends(require_resource(write=True)),
 ) -> dict:
-    """Rimuove ogni trasformazione salvata e torna all'immagine originale."""
+    """Remove every saved transformation and go back to the original image."""
     _get_page_or_404(page_id)
     with annotationstore.writing() as writer:
         n_blocks = writer.count_blocks(page_id)
@@ -401,12 +483,12 @@ class TransformCandidateRequest(BaseModel):
 def align_page_endpoint(
     page_id: int,
     payload: AlignRequest,
-    confirm: bool = Query(default=False, description="elimina i blocchi già annotati"),
+    confirm: bool = Query(default=False, description="delete the blocks already annotated"),
     _auth: dict = Depends(require_resource(write=True)),
 ) -> dict:
-    """Allinea la pagina con livello di qualità scelto: basic = solo rotazione,
-    medium/high = preprocessore ufficiale MonkeyOCRv2.
-    Cambia le coordinate: richiede pagina senza blocchi o ?confirm=true."""
+    """Align the page with a chosen quality level: basic = rotation only, medium/high = official
+    MonkeyOCRv2 preprocessor. Changes the coordinates: requires a page without blocks or
+    ?confirm=true."""
     from ..services import dewarp
 
     page = _get_page_or_404(page_id)
@@ -475,7 +557,7 @@ def _transform_state(page_id: int) -> dict:
             "deskew": {"available": images.cv2_available()},
             "perspective": {"available": images.cv2_available()},
             "mesh": {"available": True},
-            # Unica rettifica neurale: quella del modello stesso.
+            # The only neural rectification: the model's own.
             "monkeyocr": {"available": monkey_preprocess.available()},
         },
     }
@@ -509,7 +591,7 @@ def generate_transform_candidate(
     payload: TransformCandidateRequest,
     _auth: dict = Depends(require_resource(write=True)),
 ) -> dict:
-    """Genera una proposta lossless senza cambiare canvas, crop o annotazioni."""
+    """Generate a lossless proposal without changing canvas, crops or annotations."""
     from ..services import dewarp
 
     with connect() as conn:
@@ -557,10 +639,10 @@ def generate_transform_candidate(
 @router.post("/api/pages/{page_id}/transform/accept")
 def accept_transform_candidate(
     page_id: int,
-    confirm: bool = Query(default=False, description="elimina i blocchi già annotati"),
+    confirm: bool = Query(default=False, description="delete the blocks already annotated"),
     _auth: dict = Depends(require_resource(write=True)),
 ) -> dict:
-    """Promuove atomicamente la proposta a master dopo conferma esplicita."""
+    """Atomically promote the proposal to master after an explicit confirmation."""
     candidate = pagesvc.candidate_path(page_id)
     metadata = pagesvc.read_transform_meta(page_id, candidate=True)
     if not candidate.exists() or metadata is None:
@@ -609,6 +691,46 @@ def reject_transform_candidate(
         _get_page_or_404(page_id)
     pagesvc.clear_candidate(page_id)
     return _transform_state(page_id) | {"rejected": True}
+
+
+class DeletePagesIn(BaseModel):
+    page_ids: list[int] = Field(..., min_length=1, max_length=10000)
+
+
+@router.delete("/api/pages/{page_id}")
+def delete_page(
+    page_id: int,
+    request: Request,
+    user: dict = Depends(require_resource(write=True)),
+) -> dict:
+    """Delete a single page from its project (never touches external source files)."""
+    row = _get_page_or_404(page_id)
+    lang = parse_lang(request.headers.get("accept-language"))
+    try:
+        deleted = collectionsvc.delete_pages_for_project(
+            int(row["project_id"]), [page_id], actor=user, action="page.deleted",
+        )
+    except collectionsvc.PagesBusy as exc:
+        raise HTTPException(status_code=409, detail=msg("collection_pages_busy", lang)) from exc
+    return {"deleted": len(deleted)}
+
+
+@router.post("/api/projects/{project_id}/pages/delete")
+def delete_project_pages(
+    project_id: int,
+    payload: DeletePagesIn,
+    request: Request,
+    user: dict = Depends(require_resource(write=True)),
+) -> dict:
+    """Delete selected pages from a project (never touches external source files)."""
+    lang = parse_lang(request.headers.get("accept-language"))
+    try:
+        deleted = collectionsvc.delete_pages_for_project(
+            project_id, payload.page_ids, actor=user, action="pages.deleted",
+        )
+    except collectionsvc.PagesBusy as exc:
+        raise HTTPException(status_code=409, detail=msg("collection_pages_busy", lang)) from exc
+    return {"deleted": len(deleted), "deleted_ids": [int(r["id"]) for r in deleted]}
 
 
 @router.get("/api/pages/{page_id}/tile/{level}/{x}/{y}")

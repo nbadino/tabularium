@@ -71,7 +71,7 @@ def list_runs(project_id: int | None, limit: int) -> list[dict[str, Any]]:
 def items_for_run(run_id: int) -> list[dict[str, Any]]:
     with connect() as conn:
         rows = conn.execute(
-            """SELECT i.*, p.rel_path, p.pdf_page, p.collection_id, p.width, p.height, p.status AS page_status,
+            """SELECT i.*, p.rel_path, p.pdf_page, p.status AS page_status, p.collection_id,
                       (SELECT COUNT(*) FROM blocks b
                         WHERE b.recognition_run_id=i.run_id AND b.page_id=i.page_id) AS blocks,
                       (SELECT COUNT(*) FROM blocks b
@@ -229,7 +229,7 @@ def start(run_id: int, started: str) -> dict[str, Any] | None:
         if row is None:
             return None
         conn.execute(
-            "UPDATE recognition_runs SET state='running',started_at=?,heartbeat_at=? WHERE id=?",
+            "UPDATE recognition_runs SET state='running',started_at=COALESCE(started_at,?),heartbeat_at=? WHERE id=?",
             (started, started, run_id),
         )
         conn.execute(
@@ -281,6 +281,15 @@ def run_profile_id(job_id: int | None) -> int | None:
     except (TypeError, ValueError, AttributeError):
         value = None
     return int(value) if isinstance(value, int) else None
+
+
+def set_paused(job_id: int | None, paused: bool) -> None:
+    """Kept with the job, so a run paused by the user is still paused after a restart."""
+    with connect() as conn:
+        conn.execute(
+            "UPDATE jobs SET command_json=json_set(COALESCE(command_json,'{}'), '$.paused', json(?)) WHERE id=?",
+            ("true" if paused else "false", job_id),
+        )
 
 
 def release_target(job_id: int | None) -> dict[str, Any]:
@@ -339,14 +348,36 @@ def refresh_counts(run_id: int) -> None:
         )
 
 
-def reconcile(active_ids: set[int], *, message: str, ended: str) -> None:
-    """A restart keeps finished results: only the interrupted queue is marked."""
+def reconcile(active_ids: set[int], *, message: str, ended: str) -> list[tuple[int, bool]]:
+    """After a restart: ends the runs that cannot go on and returns the ones that can,
+    each with whether the user had paused it.
+
+    A page being read when the backend died is marked failed, never read again on its own: if
+    it is what killed the backend, resuming it would do so at every start. The pages still in
+    the queue go on, except in a document run, which reads its pages together.
+    """
+    resumed: list[tuple[int, bool]] = []
     with connect() as conn:
         rows = conn.execute(
-            "SELECT id,job_id FROM recognition_runs WHERE state IN ('queued','running')"
+            "SELECT id,job_id,model_mode FROM recognition_runs WHERE state IN ('queued','running')"
         ).fetchall()
         for row in rows:
             if int(row["id"]) in active_ids:
+                continue
+            queued = conn.execute(
+                "SELECT COUNT(*) FROM recognition_run_items WHERE run_id=? AND state='queued'", (row["id"],)
+            ).fetchone()[0]
+            if queued and row["model_mode"] != "document":
+                conn.execute(
+                    "UPDATE recognition_run_items SET state='failed',error=?,ended_at=? "
+                    "WHERE run_id=? AND state='running'",
+                    (message, ended, row["id"]),
+                )
+                _write_counts(conn, int(row["id"]), ended)
+                paused = conn.execute(
+                    "SELECT json_extract(command_json, '$.paused') FROM jobs WHERE id=?", (row["job_id"],)
+                ).fetchone()
+                resumed.append((int(row["id"]), bool(paused and paused[0])))
                 continue
             conn.execute(
                 "UPDATE recognition_runs SET state='failed',error=?,ended_at=?,heartbeat_at=? WHERE id=?",
@@ -363,6 +394,18 @@ def reconcile(active_ids: set[int], *, message: str, ended: str) -> None:
                     "UPDATE jobs SET state='failed',error=?,ended_at=?,heartbeat_at=? WHERE id=?",
                     (message, ended, ended, row["job_id"]),
                 )
+    return resumed
+
+
+def pages_imported(project_id: int, adapter_id: str) -> set[int]:
+    """Pages an import of this model's results has already written."""
+    with connect() as conn:
+        rows = conn.execute(
+            "SELECT i.page_id FROM recognition_run_items i JOIN recognition_runs r ON r.id = i.run_id "
+            "WHERE r.project_id=? AND r.provider='import' AND r.adapter_id=? AND i.state='finished'",
+            (project_id, adapter_id),
+        ).fetchall()
+    return {int(row["page_id"]) for row in rows}
 
 
 def reviewed_blocks(page_id: int) -> list[dict[str, Any]]:
@@ -375,15 +418,24 @@ def reviewed_blocks(page_id: int) -> list[dict[str, Any]]:
     return [dict(row) for row in rows]
 
 
-def page_grids(page_id: int) -> dict[int, dict[str, Any]]:
-    """The saved table grids of a page's blocks, by block id."""
+def table_grids(block_ids: list[int]) -> dict[int, dict[str, Any]]:
+    """The saved grid of each table block, by block id."""
+    out: dict[int, dict[str, Any]] = {}
     with connect() as conn:
-        rows = conn.execute(
-            "SELECT t.block_id, t.grid_json FROM tables t JOIN blocks b ON b.id=t.block_id "
-            "WHERE b.page_id=?",
-            (page_id,),
-        ).fetchall()
-    return {int(row[0]): json.loads(row[1]) for row in rows if row[1]}
+        for start in range(0, len(block_ids), 500):
+            chunk = block_ids[start : start + 500]
+            marks = ",".join("?" * len(chunk))
+            rows = conn.execute(
+                f"SELECT block_id, grid_json FROM tables WHERE block_id IN ({marks})", chunk
+            ).fetchall()
+            for row in rows:
+                try:
+                    grid = json.loads(row["grid_json"] or "{}")
+                except ValueError:
+                    continue
+                if isinstance(grid, dict):
+                    out[int(row["block_id"])] = grid
+    return out
 
 
 def _now() -> str:

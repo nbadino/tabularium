@@ -1,29 +1,27 @@
-"""Modal: deployment serverless di Qwen/Qwen3-VL-8B-Instruct via vLLM.
+"""Modal: serverless deployment of Qwen/Qwen3-VL-8B-Instruct through vLLM.
 
-Stessa architettura di ``modal_vllm.py`` (MonkeyOCRv2): vedi quel file per il
-razionale di `subprocess.Popen` dentro `@modal.web_server`.
+Same architecture as ``modal_vllm.py`` (MonkeyOCRv2): see that file for the rationale of
+`subprocess.Popen` inside `@modal.web_server`.
 
-Requisiti verificati sulla model card Hugging Face e sul repo GitHub
-QwenLM/Qwen3-VL (agosto 2026):
-  - repo HF: ``Qwen/Qwen3-VL-8B-Instruct`` (~16.3 GB su disco in BF16 — il
-    "9B" della card è il conteggio parametri, non la dimensione su disco).
-  - architettura nativa in **vLLM >= 0.11.0**: nessun `--trust-remote-code`
-    richiesto.
-  - VLM generalista, non specializzato documenti: il parser Tabularium
-    dedicato non è ancora implementato, questa template lo rende
-    raggiungibile/deployabile ma non ancora usabile dal prefill strutturato.
-  - checkpoint BF16 non entra in una GPU consumer da 8GB (v. nota locale in
-    `model_adapters.py`): su Modal L4 (24 GB) c'è margine comodo, quindi qui
-    si usa direttamente BF16 invece della variante FP8 ufficiale
-    (``Qwen/Qwen3-VL-8B-Instruct-FP8``, utile solo se si vuole restare sotto
-    12 GB).
-  - `--limit-mm-per-prompt` limita le immagini per richiesta (sintassi JSON
-    valida nelle release vLLM correnti).
+Requirements verified on the Hugging Face model card and on the GitHub repo QwenLM/Qwen3-VL
+(August 2026):
+  - HF repo: ``Qwen/Qwen3-VL-8B-Instruct`` (~16.3 GB on disk in BF16 — the card's "9B" is the
+    parameter count, not the size on disk).
+  - native architecture in **vLLM >= 0.11.0**: no `--trust-remote-code` required.
+  - generalist VLM, not specialised in documents: the dedicated Tabularium parser is not
+    implemented yet, this template makes it reachable/deployable but not yet usable by the
+    structured prefill.
+  - the BF16 checkpoint does not fit in an 8GB consumer GPU (see the local note in
+    `model_adapters.py`): on Modal L4 (24 GB) there is a comfortable margin, so here BF16 is
+    used directly instead of the official FP8 variant (``Qwen/Qwen3-VL-8B-Instruct-FP8``, useful
+    only to stay under 12 GB).
+  - `--limit-mm-per-prompt` limits the images per request (JSON syntax valid in current vLLM
+    releases).
 
-Uso:
+Usage:
   modal deploy scripts/cloud/modal_qwen3_vl.py
 
-L'URL dell'endpoint è stampato da `modal deploy` e ha forma:
+The endpoint's URL is printed by `modal deploy` and has the form:
   https://<WORKSPACE>--tabularium-qwen3-vl-serve.modal.run
 """
 
@@ -94,7 +92,7 @@ app = modal.App(APP_NAME)
 @modal.concurrent(max_inputs=MAX_INPUTS)
 @modal.web_server(PORT, startup_timeout=1800)
 def serve():
-    """Avvia `vllm serve` con i flag verificati per Qwen3-VL-8B-Instruct."""
+    """Start `vllm serve` with the flags verified for Qwen3-VL-8B-Instruct."""
     argv = [
         "vllm", "serve", MODEL_ID,
         "--host", "0.0.0.0",
@@ -108,17 +106,17 @@ def serve():
     if api_key:
         argv.extend(["--api-key", api_key])
 
-    print(">> Avvio:", " ".join(argv))
+    print(">> Starting:", " ".join(argv))
     argv = apply_serving_overrides(argv)
     proc = subprocess.Popen(argv)
 
     deadline = time.monotonic() + 10 * 60
     while time.monotonic() < deadline:
         if proc.poll() is not None:
-            raise RuntimeError(f"vllm serve uscito con codice {proc.returncode} durante l'avvio")
+            raise RuntimeError(f"vllm serve exited with code {proc.returncode} during startup")
         try:
             urllib.request.urlopen(f"http://127.0.0.1:{PORT}/health", timeout=2)
-            print(">> vLLM pronto su /health")
+            print(">> vLLM ready on /health")
             break
         except Exception:  # noqa: BLE001
             time.sleep(2)

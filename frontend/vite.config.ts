@@ -2,8 +2,8 @@ import { defineConfig } from 'vitest/config'
 import react from '@vitejs/plugin-react'
 import tailwindcss from '@tailwindcss/vite'
 
-// Il proxy /api -> backend evita CORS in sviluppo. `TABULARIUM_API` sposta il
-// backend quando la 8787 è occupata da altro.
+// The /api -> backend proxy avoids CORS in development. `TABULARIUM_API` moves the backend when
+// 8787 is taken by something else.
 const apiTarget = process.env.TABULARIUM_API ?? 'http://127.0.0.1:8787'
 
 // Base path for a reverse proxy that serves the interface under a sub-path, e.g.
@@ -22,8 +22,8 @@ export default defineConfig({
       '/api': {
         target: apiTarget,
         changeOrigin: true,
-        // Il canale live dello Studio è un WebSocket sullo stesso prefisso:
-        // senza `ws` il proxy di sviluppo risponderebbe 426 al handshake.
+        // The Studio's live channel is a WebSocket on the same prefix: without `ws` the
+        // development proxy would answer 426 to the handshake.
         ws: true,
       },
     },
@@ -31,5 +31,7 @@ export default defineConfig({
   test: {
     environment: 'jsdom',
     setupFiles: ['./src/test/setup.ts'],
+    // A loaded machine runs the longest forms past the default 5 s.
+    testTimeout: 15_000,
   },
 })

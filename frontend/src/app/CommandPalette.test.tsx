@@ -31,12 +31,12 @@ function setup() {
 }
 
 describe('CommandPalette', () => {
-  it('ogni parola deve comparire, in qualunque ordine', () => {
+  it('every word must appear, in any order', () => {
     expect(matchesQuery('Registers 1940 apri in Annotazione', '1940 registers')).toBe(true)
     expect(matchesQuery('Archivio', 'arch x')).toBe(false)
   })
 
-  it('Ctrl+K apre, la ricerca filtra, Invio porta alla sezione', async () => {
+  it('Ctrl+K opens, the search filters, Enter goes to the section', async () => {
     setup()
     fireEvent.keyDown(document, { key: 'k', ctrlKey: true })
     const input = screen.getByRole('combobox')
@@ -47,7 +47,7 @@ describe('CommandPalette', () => {
     expect(screen.getByTestId('where')).toHaveTextContent('/impostazioni')
   })
 
-  it('language and logout stay in the user menu', () => {
+  it('language and logout are not commands', () => {
     setup()
     fireEvent.keyDown(document, { key: 'k', ctrlKey: true })
     const input = screen.getByRole('combobox')
@@ -57,7 +57,7 @@ describe('CommandPalette', () => {
     expect(screen.queryByRole('option', { name: /Esci/ })).toBeNull()
   })
 
-  it('le frecce scelgono un progetto e lo aprono in Annotazione', async () => {
+  it('the arrows choose a project and open it in Annotation', async () => {
     setup()
     fireEvent.click(screen.getByRole('button', { name: /Cerca/ }))
     const input = screen.getByRole('combobox')
@@ -68,11 +68,21 @@ describe('CommandPalette', () => {
     expect(screen.getByTestId('where')).toHaveTextContent('/progetti/7')
   })
 
-  it('Escape chiude senza navigare', () => {
+  it('Escape closes without navigating', () => {
     setup()
     fireEvent.keyDown(document, { key: 'k', ctrlKey: true })
     fireEvent.keyDown(screen.getByRole('combobox'), { key: 'Escape' })
     expect(screen.queryByRole('dialog')).not.toBeInTheDocument()
     expect(screen.getByTestId('where')).toHaveTextContent(/^\/$/)
+  })
+
+  it('hides project-scoped sections when zero projects exist', async () => {
+    const { apiGet } = await import('../lib/api')
+    vi.mocked(apiGet).mockResolvedValueOnce({ items: [] })
+    setup()
+    fireEvent.click(screen.getByRole('button', { name: /Cerca/ }))
+    await waitFor(() => expect(apiGet).toHaveBeenCalledWith('/projects'))
+    expect(screen.queryByRole('option', { name: /Riconosci/ })).not.toBeInTheDocument()
+    expect(screen.getByRole('option', { name: /Progetti/ })).toBeInTheDocument()
   })
 })

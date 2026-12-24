@@ -1,14 +1,13 @@
 /**
- * Impostazioni: quattro zone amministrative, una sola dominante per volta.
+ * Settings: four administrative zones, only one dominant at a time.
  *
- * Prima era una colonna unica di sette moduli impilati — account, generale,
- * card inferenza, profili compute, backup, modello per il prefill, ambiente —
- * dove tre di quei moduli scrivevano la stessa configurazione e nessuno
- * diceva quale fosse quella in vigore. La densità del mosaico regge un form
- * fitto, non sette argomenti diversi in fila.
+ * Before, it was a single column of seven stacked modules — account, general, inference card,
+ * compute profiles, backup, model for the prefill, environment — where three of those modules
+ * wrote the same configuration and none said which was in force. The mosaic's density holds a
+ * dense form, not seven different subjects in a row.
  *
- * Modello, provider ed endpoint vivono nell'hub Modelli; qui restano i parametri
- * avanzati per modello, così il preset attivo si può verificare e regolare.
+ * Model, provider and endpoint live in the Models hub; here remain the advanced per-model
+ * parameters, so the active preset can be checked and adjusted.
  */
 import { useEffect, useState } from 'react'
 import { useI18n } from '../../i18n'
@@ -22,7 +21,7 @@ import DataSection from './DataSection'
 import EnvironmentSection from './EnvironmentSection'
 import InstanceSection from './InstanceSection'
 
-/** Ogni zona riceve solo ciò che cambia il suo comportamento: chi governa. */
+/** Every zone receives only what changes its behaviour: who governs. */
 export interface SectionProps {
   isAdmin: boolean
 }
@@ -41,20 +40,21 @@ const SECTIONS: Array<{
 export default function SettingsPage() {
   const { t } = useI18n()
   const [params, setParams] = useSearchParams()
-  // La versione vive qui, non nel menu utente: serve quando si segnala un
-  // problema, non a ogni pagina.
+  // The version lives here, not in the user menu: it is needed when reporting a problem, not on
+  // every page.
   const [version, setVersion] = useState<string | null>(null)
   useEffect(() => {
     apiGet<HealthResponse>('/health').then((h) => setVersion(h.version)).catch(() => {})
   }, [])
 
   const isAdmin = useCanAdminister()
+  const visibleSections = isAdmin ? SECTIONS : [SECTIONS[0]]
 
-  // Compatibilità con i vecchi link: modello e provider ora hanno una sola
-  // sede, l'hub Modelli, invece di essere duplicati nelle impostazioni.
+  // Compatibility with old links: model and provider now have a single home, the Models hub,
+  // instead of being duplicated in the settings.
   if (params.get('s') === 'calcolo' || params.get('s') === 'modelli') return <Navigate to="/modelli" replace />
 
-  const current = SECTIONS.find((s) => s.id === params.get('s')) ?? SECTIONS[0]
+  const current = visibleSections.find((s) => s.id === params.get('s')) ?? visibleSections[0]
   const Section = current.Section
 
   return (
@@ -71,11 +71,11 @@ export default function SettingsPage() {
         className="-mx-3 flex overflow-x-auto border-b border-[color:var(--color-rule)]"
       >
         <span className="w-px shrink-0 bg-[color:var(--color-rule)]" />
-        {SECTIONS.map((section) => (
+        {visibleSections.map((section) => (
           <button
             key={section.id}
             type="button"
-            onClick={() => setParams(section.id === SECTIONS[0].id ? {} : { s: section.id })}
+            onClick={() => setParams(section.id === visibleSections[0].id ? {} : { s: section.id })}
             aria-current={section.id === current.id ? 'page' : undefined}
             className="shrink-0"
           >
@@ -86,7 +86,7 @@ export default function SettingsPage() {
         ))}
       </nav>
 
-      {/* `key`: il cambio di zona è uno scambio in posto, non un accumulo. */}
+      {/* `key`: the change of zone is an in-place swap, not an accumulation. */}
       <div key={current.id} className="swap pt-3">
         <Section isAdmin={isAdmin} />
       </div>

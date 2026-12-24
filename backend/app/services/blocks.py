@@ -1,12 +1,13 @@
-"""Caso d'uso: sincronizzazione delle annotazioni di una pagina.
+"""Use case: synchronising a page's annotations.
 
-Estratto dal router (``api/blocks.py``), che resta la porta HTTP: qui sta la
-logica che l'autosave del canvas esegue a ogni modifica e che deve proteggere
-le griglie tabellari collegate ai blocchi.
+Extracted from the router (``api/blocks.py``), which stays the HTTP door: here is the logic the
+canvas autosave runs at every change, and which must protect the table grids linked to the
+blocks.
 """
 from __future__ import annotations
 
 import json
+from collections import OrderedDict
 from typing import TYPE_CHECKING
 
 from fastapi import HTTPException
@@ -39,6 +40,32 @@ def _block_out(row) -> "BlockOut":
     )
 
 
+# Blocks removed by an autosave, so that Undo gets the whole row and its grid back.
+# shortcut: in memory, last 500 per process; after a restart an undone delete is refused
+# as before. Persist a trash table if that ever bites.
+_TRASH: "OrderedDict[int, tuple[dict, str | None]]" = OrderedDict()
+_TRASH_LIMIT = 500
+
+
+def _trash(writer, block_id: int) -> None:
+    row = writer.block(block_id)
+    if row is None:
+        return
+    table = writer.table(block_id)
+    _TRASH[block_id] = (row, table["grid_json"] if table else None)
+    while len(_TRASH) > _TRASH_LIMIT:
+        _TRASH.popitem(last=False)
+
+
+def _changed(row: dict, item) -> bool:
+    """Whether the person changed the block; canvas rounding does not count."""
+    before = json.loads(row["points"] or "[]")
+    moved = len(before) != len(item.points) or any(
+        abs(a - b) > 1 for old, new in zip(before, item.points) for a, b in zip(old, new)
+    )
+    return moved or row["label"] != item.label or row["content"] != item.content
+
+
 def _get_page_or_404(writer, page_id: int):
     row = writer.page(page_id)
     if row is None:
@@ -58,15 +85,14 @@ def list_page_blocks(page_id: int) -> "BlockListOut":
 
 
 def sync_annotations(page_id: int, payload: "BlockBulkWrite", actor: dict | None = None) -> "BlockListOut":
-    """Sincronizza i blocchi della pagina preservando gli ID esistenti.
+    """Synchronise the page's blocks, preserving the existing IDs.
 
-    Le tabelle sono legate a ``blocks.id`` con ``ON DELETE CASCADE``. Il
-    precedente delete+insert cancellava quindi ogni griglia al successivo
-    autosave del canvas, anche quando il blocco Table era ancora presente.
+    Tables are tied to ``blocks.id`` with ``ON DELETE CASCADE``. The previous delete+insert
+    therefore erased every grid at the canvas's next autosave, even when the Table block was
+    still there.
 
-    Per la stessa ragione le bozze di prefill non verificate sopravvivono:
-    non stanno sul canvas, quindi la loro assenza dal payload non è una
-    cancellazione richiesta dall'utente.
+    For the same reason unverified prefill drafts survive: they are not on the canvas, so their
+    absence from the payload is not a deletion the user asked for.
     """
     from ..schemas import BlockListOut  # noqa: PLC0415
 
@@ -81,7 +107,7 @@ def sync_annotations(page_id: int, payload: "BlockBulkWrite", actor: dict | None
                     status_code=409,
                     detail={
                         "code": "annotation_conflict",
-                        "message": "la pagina è stata modificata da un altro utente",
+                        "message": "the page was modified by another user",
                         "page_id": page_id,
                         "remote": remote.model_dump(),
                     },
@@ -92,11 +118,10 @@ def sync_annotations(page_id: int, payload: "BlockBulkWrite", actor: dict | None
             writer.bump_revision(page_id)
         rows_existing = writer.identities(page_id)
         existing = {int(row["id"]) for row in rows_existing}
-        # Le bozze di prefill non verificate NON stanno sul canvas (le filtra
-        # `applyBlocks` lato client): non arrivano mai nel payload, quindi
-        # dedurne la cancellazione dall'assenza le distruggeva — con la loro
-        # griglia — al primo autosave dopo una run di pseudo-etichettatura.
-        # Si scartano solo dal comando ``DELETE`` esplicito su /blocks/{id}.
+        # Unverified prefill drafts are NOT on the canvas (`applyBlocks` filters them on the
+        # client): they never arrive in the payload, so inferring their deletion from absence
+        # destroyed them — with their grid — at the first autosave after a pseudo-labeling run.
+        # They are discarded only by the explicit ``DELETE`` command on /blocks/{id}.
         drafts = {
             int(row["id"])
             for row in rows_existing
@@ -105,12 +130,21 @@ def sync_annotations(page_id: int, payload: "BlockBulkWrite", actor: dict | None
         kept: set[int] = set()
         assigned: list[int] = []
         for item in payload.items:
-            if item.id is not None:
-                if item.id not in existing:
+            if item.id is not None and item.id not in existing:
+                # Deleted by an earlier autosave and now undone: bring the row back.
+                trashed = _TRASH.get(item.id)
+                if not trashed or trashed[0]["page_id"] != page_id:
                     raise HTTPException(
                         status_code=409,
                         detail=f"blocco {item.id} non appartiene alla pagina {page_id}",
                     )
+                # Kept in the trash: a later item can still roll this save back.
+                writer.restore_block(*trashed)
+                existing.add(item.id)
+            if item.id is not None:
+                row = writer.block(item.id)
+                if row is not None and _changed(row, item):
+                    writer.mark_edited(item.id)
                 writer.update_block(
                     item.id,
                     label=item.label,
@@ -134,13 +168,14 @@ def sync_annotations(page_id: int, payload: "BlockBulkWrite", actor: dict | None
                 )
                 kept.add(new_id)
                 assigned.append(new_id)
-        # Una bozza si cancella solo se il client lo chiede per nome: è la
-        # ragione per cui `deleted_ids` esiste. Un id tornato in `items`
-        # (annullamento della cancellazione prima del salvataggio) non viene
-        # cancellato, qualunque cosa dica la lista.
+        # A draft is deleted only when the client asks for it by name: it is why `deleted_ids`
+        # exists. An id back in `items` (deletion undone before saving) is not deleted, whatever
+        # the list says.
         explicit = {int(i) for i in payload.deleted_ids} & existing
         removed = ((existing - kept - drafts) | explicit) - kept
         if removed:
+            for block_id in sorted(removed):
+                _trash(writer, block_id)
             writer.delete_blocks(sorted(removed))
         writer.mark_annotated(page_id)
         revision = writer.revision(page_id)

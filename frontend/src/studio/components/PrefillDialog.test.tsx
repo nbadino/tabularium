@@ -1,8 +1,8 @@
 // @vitest-environment jsdom
 /**
- * Test del rischio P0 segnalato dalla review: il prefill non deve più poter
- * cancellare lavoro esistente con un solo clic. Il dialog mostra i conteggi,
- * distingue le tre modalità e trasmette la scelta all'azione.
+ * Test of the P0 risk reported by the review: the prefill must no longer be able to delete
+ * existing work with a single click. The dialog shows the counts, distinguishes the three modes
+ * and passes the choice to the action.
  */
 import { afterEach, describe, expect, it, vi } from 'vitest'
 import { cleanup, fireEvent, render, screen } from '@testing-library/react'
@@ -20,7 +20,7 @@ function renderDialog(summary: PrefillPageSummary, onRun = vi.fn(), onClose = vi
 }
 
 describe('PrefillDialog', () => {
-  it('pagina con bozze: propone «Sostituisci le bozze» e mostra i conteggi', () => {
+  it('page with drafts: proposes "Replace the drafts" and shows the counts', () => {
     renderDialog({ blocks: 6, drafts: 3, tables: 1 })
     const drafts = screen.getByRole('radio', { name: /Sostituisci le bozze/ })
     expect(drafts).toBeChecked()
@@ -28,36 +28,36 @@ describe('PrefillDialog', () => {
     expect(screen.getByText(/3 di questi sono bozze/)).toBeTruthy()
   })
 
-  it('pagina con solo lavoro umano: il default è «Aggiungi», non la cancellazione', () => {
+  it('page with human work only: the default is "Add", not the deletion', () => {
     renderDialog({ blocks: 4, drafts: 0, tables: 1 })
     expect(screen.getByRole('radio', { name: /Aggiungi/ })).toBeChecked()
   })
 
-  it('«Sostituisci tutto» dichiara anche la distruzione delle griglie', () => {
+  it('"Replace everything" also declares the destruction of the grids', () => {
     renderDialog({ blocks: 5, drafts: 2, tables: 2 })
     fireEvent.click(screen.getByRole('radio', { name: /Sostituisci tutto/ }))
-    // 5 blocchi rimossi, 2 griglie tabellari con essi.
+    // 5 blocks removed, 2 table grids with them.
     expect(screen.getByText(/rimuoverà 5 blocchi/)).toBeTruthy()
     expect(screen.getByText(/griglie di 2 tabelle/)).toBeTruthy()
-    // E avverte che tocca il lavoro umano.
+    // And it warns that it touches human work.
     expect(screen.getByText(/Attenzione/)).toBeTruthy()
   })
 
-  it('«Aggiungi» non promette di rimuovere nulla', () => {
+  it('"Add" does not promise to remove anything', () => {
     renderDialog({ blocks: 5, drafts: 2, tables: 1 })
     fireEvent.click(screen.getByRole('radio', { name: /Aggiungi/ }))
-    // Il piano di sostituzione non è mostrato: merge non cancella.
+    // The replacement plan is not shown: merge does not delete.
     expect(screen.queryByText(/rimuoverà/)).toBeNull()
   })
 
-  it('conferma trasmette la modalità scelta', () => {
+  it('confirm passes on the chosen mode', () => {
     const { onRun } = renderDialog({ blocks: 5, drafts: 2, tables: 1 })
     fireEvent.click(screen.getByRole('radio', { name: /Sostituisci tutto/ }))
     fireEvent.click(screen.getByRole('button', { name: /Riconosci pagina/ }))
     expect(onRun).toHaveBeenCalledWith('replace_all')
   })
 
-  it('annulla chiude senza eseguire nulla', () => {
+  it('cancel closes without running anything', () => {
     const { onClose, onRun } = renderDialog({ blocks: 5, drafts: 2, tables: 1 })
     fireEvent.click(screen.getByRole('button', { name: /Annulla/ }))
     expect(onClose).toHaveBeenCalled()

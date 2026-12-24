@@ -1,5 +1,5 @@
-# Runtime PaddleOCR: motore OCR di pseudo-labeling e pipeline PaddleOCR-VL.
-# (Non serve più per il dewarp: l'unica rettifica neurale è il preprocessore
-# ufficiale di MonkeyOCRv2, che non ha dipendenze proprie.) Installare prima
-# PaddlePaddle con la wheel CPU o CUDA ufficiale per la macchina di destinazione.
+# PaddleOCR runtime: OCR engine for pseudo-labeling and PaddleOCR-VL pipeline. (No longer needed
+# for the dewarp: the only neural rectification is MonkeyOCRv2's official preprocessor, which
+# has no dependencies of its own.) First install PaddlePaddle with the official CPU or CUDA
+# wheel for the target machine.
 paddleocr>=3.0,<4

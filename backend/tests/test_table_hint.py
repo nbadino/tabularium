@@ -1,9 +1,9 @@
-"""Hint di schema tabella: capability, composizione del prompt, API di progetto.
+"""Table schema hint: capability, prompt composition, project API.
 
-L'hint è testo libero accodato al prompt tabella dei soli modelli che lo
-accettano (v. `ModelCapabilities.accepts_prompt_hint`). Questi test bloccano la
-regressione più costosa: mandare l'hint a un motore a prompt di protocollo o a
-pipeline nativa, che lo leggerebbe come testo fuori distribuzione.
+The hint is free text appended to the table prompt of only the models that accept it (see
+`ModelCapabilities.accepts_prompt_hint`). These tests block the costliest regression: sending
+the hint to an engine with a protocol prompt or a native pipeline, which would read it as
+out-of-distribution text.
 """
 from __future__ import annotations
 
@@ -20,8 +20,8 @@ def _adapter(adapter_id: str):
 
 
 def test_only_instruction_adapters_accept_prompt_hint():
-    # Qwen3-VL è l'unico eseguibile in locale su Apple Silicon che accetta un
-    # hint: gli altri locali usano protocollo/pipeline nativa.
+    # Qwen3-VL is the only model that runs locally on Apple Silicon and accepts a hint: the
+    # other local ones use a protocol/native pipeline.
     assert _adapter("qwen3-vl-8b").capabilities.accepts_prompt_hint is True
     for adapter_id in (
         "monkeyocrv2-parsing",
@@ -83,8 +83,8 @@ def test_table_hint_api_round_trip():
         pid = client.post("/api/projects", json={"name": "Hint"}).json()["id"]
         initial = client.get(f"/api/projects/{pid}/table-hint").json()
         assert initial["hint"] == ""
-        # C'è sempre un modello attivo nella configurazione di default e la
-        # risposta dichiara se accetta il hint.
+        # There is always an active model in the default configuration and the response declares
+        # whether it accepts the hint.
         assert "accepts_hint" in initial
 
         saved = client.put(

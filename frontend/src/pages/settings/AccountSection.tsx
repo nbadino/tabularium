@@ -7,6 +7,7 @@ import { useAuth } from '../../app/auth'
 import ChangePasswordModal from '../../app/ChangePasswordModal'
 import { Field, Module } from '../../app/ui'
 import { useI18n } from '../../i18n'
+import ApiTokens from './ApiTokens'
 
 export default function AccountSection() {
   const { t } = useI18n()
@@ -15,9 +16,8 @@ export default function AccountSection() {
   const [email, setEmail] = useState(user?.email ?? '')
   const [emailState, setEmailState] = useState<'idle' | 'saving' | 'saved' | 'error'>('idle')
 
-  // In modalità locale non esistono utenti: la zona Account resta viva
-  // perché la lingua è comunque una scelta di questo browser, e dice
-  // esplicitamente perché non c'è nient'altro da configurare qui.
+  // In local mode there are no users: the Account zone stays alive because the language is still
+  // a choice of this browser, and it says explicitly why there is nothing else to configure here.
   if (!user) {
     return (
       <Module tab={t('settings.account')}>
@@ -95,6 +95,8 @@ export default function AccountSection() {
           </div>
         </div>
       </Module>
+
+      {!user.must_change_password && <ApiTokens />}
 
       {pwOpen && <ChangePasswordModal onClose={() => setPwOpen(false)} />}
     </>

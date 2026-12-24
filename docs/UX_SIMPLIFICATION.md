@@ -117,7 +117,8 @@ Project:       ← Projects / Project name ▾      [Pages] [Recognitions] [Fine
                                                                               ⋯ = Share, Advanced, Delete
 ```
 
-- **Projects** is the home page (`/`). With only one project, `/` opens that project directly.
+- **Projects** is the home page (`/`). It opens on the page or project to go back to, then lists
+  every project with what is left to do in it.
 - **Models** stays at the top because it is an instance setting, shared by all projects.
 - The project name in the header is the only project selector (dropdown menu).
 - The project has three tabs. **Fine-tuning** is a primary path (decision D2) and is always
@@ -267,8 +268,9 @@ their own selectors.
 
 - **In use now**: model name, where it runs, status, *Change*, *Try on a page* (replaces the Try
   model page).
-- **Choose a model** (step 1): search and tabs stay; the *Run on this computer* filter is on by
-  default when there is at least one. "Add a model from Hugging Face" becomes a link at the bottom
+- **Choose a model** (step 1): search and tabs stay; the list opens on the whole catalogue and
+  the *Run on this computer* filter is a choice (on by default it hid every remote and fine-tuned
+  model as soon as one local model was installed). "Add a model from Hugging Face" becomes a link at the bottom
   of the list, not an always-open form.
 - **Where to run it** (step 2): first the options possible on this machine, then the others. An
   impossible option (today *Local* is selected but "This machine cannot serve models locally") is

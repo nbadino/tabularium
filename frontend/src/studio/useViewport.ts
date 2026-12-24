@@ -12,6 +12,7 @@ interface UseViewportReturn {
   stageRef: React.RefObject<Konva.Stage | null>
   isPanning: boolean
   fit: () => void
+  zoomTo100: () => void
   zoomBy: (factor: number) => void
   onWheel: (e: Konva.KonvaEventObject<WheelEvent>) => void
   startPan: (e: PanEvent) => void
@@ -44,11 +45,19 @@ export function useViewport(imageNatural: { w: number; h: number }, resetKey = '
   useEffect(() => {
     const el = containerRef.current
     if (!el) return
-    const update = () => setContainerSize({ w: el.clientWidth, h: el.clientHeight })
-    update()
-    const observer = new ResizeObserver(update)
+    let raf = 0
+    const measure = () => setContainerSize({ w: el.clientWidth, h: el.clientHeight })
+    const schedule = () => {
+      cancelAnimationFrame(raf)
+      raf = requestAnimationFrame(measure)
+    }
+    measure()
+    const observer = new ResizeObserver(schedule)
     observer.observe(el)
-    return () => observer.disconnect()
+    return () => {
+      cancelAnimationFrame(raf)
+      observer.disconnect()
+    }
   }, [])
 
   const fit = useCallback(() => {
@@ -61,8 +70,8 @@ export function useViewport(imageNatural: { w: number; h: number }, resetKey = '
     })
   }, [containerSize.h, containerSize.w, imageNatural.h, imageNatural.w, setViewport])
 
-  // Una nuova pagina parte interamente visibile. I successivi resize non
-  // azzerano invece il lavoro di zoom/pan dell'annotatore.
+  // A new page starts entirely visible. Later resizes, instead, do not reset the annotator's
+  // zoom/pan work.
   const fittedImageRef = useRef('')
   useEffect(() => {
     const key = `${resetKey}:${imageNatural.w}x${imageNatural.h}`
@@ -91,15 +100,28 @@ export function useViewport(imageNatural: { w: number; h: number }, resetKey = '
   }, [containerSize, imageNatural, setViewport])
 
   const zoomBy = useCallback((factor: number) => zoomAt(factor), [zoomAt])
+  const zoomTo100 = useCallback(() => {
+    if (imageNatural.w <= 0 || imageNatural.h <= 0) return
+    setViewport(
+      clampViewport(
+        {
+          k: 1,
+          x: (containerSize.w - imageNatural.w) / 2,
+          y: (containerSize.h - imageNatural.h) / 2,
+        },
+        containerSize,
+        imageNatural,
+      ),
+    )
+  }, [containerSize, imageNatural, setViewport])
 
-  // Convenzione universale dei visualizzatori di documenti:
-  // - rotella / due dita = PAN (lo scorrimento muove la pagina);
-  // - Ctrl+rotella = ZOOM centrato sul puntatore. È lo stesso segnale che il
-  //   pinch del touchpad invia nativamente (wheel con ctrlKey), quindi il
-  //   gesto «pizzica» funziona senza codice dedicato.
+  // Universal convention of document viewers:
+  // - wheel / two fingers = PAN (scrolling moves the page);
+  // - Ctrl+wheel = ZOOM centred on the pointer. It is the same signal the touchpad pinch sends
+  //   natively (wheel with ctrlKey), so the pinch gesture works without dedicated code.
   const onWheel = useCallback((e: Konva.KonvaEventObject<WheelEvent>) => {
     e.evt.preventDefault()
-    // Firefox non converte Shift+rotella in deltaX: lo facciamo noi.
+    // Firefox does not convert Shift+wheel into deltaX: we do it ourselves.
     const raw = wheelDeltaPixels(e.evt, containerSize.h)
     const dx = e.evt.shiftKey && raw.x === 0 ? raw.y : raw.x
     const dy = e.evt.shiftKey && raw.x === 0 ? 0 : raw.y
@@ -191,6 +213,7 @@ export function useViewport(imageNatural: { w: number; h: number }, resetKey = '
     stageRef,
     isPanning,
     fit,
+    zoomTo100,
     zoomBy,
     onWheel,
     startPan,

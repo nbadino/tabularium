@@ -1,4 +1,4 @@
-"""Test del bridge nativa → canonica (il vocabolario interno di Tabularium)."""
+"""Test of the native → canonical bridge (Tabularium's internal vocabulary)."""
 from __future__ import annotations
 
 from app.services import labeling, model_labels
@@ -16,7 +16,7 @@ def test_normalize_unifies_separators_and_case():
 
 
 def test_resolve_canonical_name_directly():
-    # I modelli che parlano già il canonico (MonkeyOCRv2).
+    # The models that already speak the canonical one (MonkeyOCRv2).
     assert model_labels.resolve_native_label("Table", _labels(), "monkeyocrv2-parsing") == "Table"
     assert model_labels.resolve_native_label("issue_date", _labels()) == "Issue-date"
 
@@ -28,7 +28,7 @@ def test_resolve_via_adapter_map():
 
 
 def test_resolve_via_default_alias():
-    # Sinonimi dichiarati sulle classi di default: `document_date` → Issue-date.
+    # Synonyms declared on the default classes: `document_date` → Issue-date.
     assert model_labels.resolve_native_label("document_date", _labels()) == "Issue-date"
     assert model_labels.resolve_native_label("grid", _labels()) == "Table"
 
@@ -47,11 +47,11 @@ def test_resolve_via_project_alias_bridges_a_new_model_token():
 
 
 def test_resolve_is_none_when_unmapped_or_out_of_schema():
-    # Token mai visto: nessuna coercizione implicita, decide il chiamante.
+    # A token never seen: no implicit coercion, the caller decides.
     assert model_labels.resolve_native_label("bogus_xyz", _labels()) is None
-    # `footer` mappa a Page-footer, che NON è nel progetto: resta fuori.
+    # `footer` maps to Page-footer, which is NOT in the project: it stays out.
     assert model_labels.resolve_native_label("footer", _labels(), "mineru2.5") is None
-    # Se il progetto aggiunge la classe pubblica, allora si risolve.
+    # If the project adds the public class, then it resolves.
     labels = _labels(custom=[{
         "name": "Page-footer", "color": "#45594f", "short": "PGF",
         "prompt_kind": "text", "prompt": "text",
@@ -60,9 +60,9 @@ def test_resolve_is_none_when_unmapped_or_out_of_schema():
 
 
 def test_adapter_map_wins_over_generic_alias():
-    # `page_number` per MinerU è Page-footer, non Issue-number (alias di default
-    # di Issue-number è `number`, non `page_number`): la semantica del modello
-    # batte il sinonimo generico.
+    # For MinerU `page_number` is Page-footer, not Issue-number (the default alias of
+    # Issue-number is `number`, not `page_number`): the model's semantics beats the generic
+    # synonym.
     labels = _labels(custom=[{
         "name": "Page-footer", "color": "#45594f", "short": "PGF",
         "prompt_kind": "text", "prompt": "text",

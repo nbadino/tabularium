@@ -1,4 +1,4 @@
-"""Regressioni per i controlli eseguiti durante il lifecycle del backend."""
+"""Regressions for the checks run during the backend's lifecycle."""
 from __future__ import annotations
 
 import asyncio
@@ -19,7 +19,7 @@ def test_startup_stops_on_corrupt_database(monkeypatch):
 
     async def enter_lifespan():
         async with main.lifespan(main.app):
-            raise AssertionError("il lifecycle non dovrebbe entrare nell'app")
+            raise AssertionError("the lifecycle should not enter the app")
 
-    with pytest.raises(RuntimeError, match="database non integro all'avvio"):
+    with pytest.raises(RuntimeError, match="failed its integrity check at startup"):
         asyncio.run(enter_lifespan())

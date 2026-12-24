@@ -1,10 +1,10 @@
 /**
- * Tavolozza dei comandi: ⌘K (Ctrl+K fuori dal Mac) da qualunque schermata.
+ * Command palette: ⌘K (Ctrl+K outside the Mac) from any screen.
  *
- * Porta a una sezione, a un progetto, a una pagina del progetto attivo, o
- * esegue un'azione rara (lingua, uscita) senza passare dai menu. Non sostituisce
- * il rail né i menu — ogni comando resta raggiungibile anche col mouse — ma
- * chi lavora da tastiera su centinaia di pagine non deve staccare le mani.
+ * It leads to a section, a project, a page of the active project, or runs a rare action
+ * (language, sign-out) without going through the menus. It replaces neither the rail nor the
+ * menus — every command stays reachable with the mouse too — but whoever works from the keyboard
+ * on hundreds of pages should not have to take their hands off it.
  */
 import { useEffect, useId, useMemo, useRef, useState } from 'react'
 import { createPortal } from 'react-dom'
@@ -18,10 +18,11 @@ import { projectPath } from './projectPaths'
 import { useAuth } from './auth'
 import { IconSearch } from './icons'
 
-// `kind` è ciò che il comando è (sezione, progetto, pagina, azione): sta a destra della riga.
+// `kind` is what the command is (section, project, page, action): it sits on the right of the
+// row.
 type Command = { id: string; kind: string; label: string; run: () => void }
 
-// Oltre, la lista smette di essere una scelta: si affina la ricerca.
+// Beyond this, the list stops being a choice: refine the search.
 const MAX_RESULTS = 50
 
 // Project sections go through the legacy paths, which open them in the
@@ -32,6 +33,9 @@ const SECTIONS = [
   { to: '/riconosci', key: 'nav.recognize' },
   { to: '/risultati', key: 'nav.results' },
   { to: '/annotazione', key: 'nav.annotate' },
+  { to: '/revisione', key: 'nav.reviewQueue' },
+  { to: '/cerca', key: 'nav.search' },
+  { to: '/tabelle', key: 'nav.tables' },
   { to: '/fine-tuning', key: 'nav.training' },
   { to: '/dataset', key: 'nav.dataset' },
   { to: '/valutazione', key: 'nav.evaluation' },
@@ -39,11 +43,36 @@ const SECTIONS = [
   { to: '/modelli', key: 'nav.models' },
   { to: '/playground', key: 'nav.playground' },
   { to: '/impostazioni', key: 'nav.settings' },
+  { to: '/about', key: 'nav.about' },
 ] as const
+
+const PROJECT_SCOPED_PATHS = new Set<string>([
+  '/archivio',
+  '/riconosci',
+  '/risultati',
+  '/annotazione',
+  '/revisione',
+  '/cerca',
+  '/tabelle',
+  '/fine-tuning',
+  '/dataset',
+  '/valutazione',
+  '/benchmark',
+])
 
 const IS_MAC = typeof navigator !== 'undefined' && /Mac|iPhone|iPad/.test(navigator.platform)
 
-/** Ogni parola della ricerca deve comparire nell'etichetta, in qualunque ordine. */
+function isEditableTarget(target: EventTarget | null): boolean {
+  if (!(target instanceof HTMLElement)) return false
+  return (
+    target instanceof HTMLInputElement ||
+    target instanceof HTMLTextAreaElement ||
+    target instanceof HTMLSelectElement ||
+    target.isContentEditable
+  )
+}
+
+/** Every word of the search must appear in the label, in any order. */
 export function matchesQuery(label: string, query: string): boolean {
   const l = label.toLowerCase()
   return query
@@ -69,9 +98,11 @@ export function CommandPalette() {
 
   useEffect(() => {
     const onKey = (e: KeyboardEvent) => {
-      // Sul Mac solo ⌘K: Ctrl+K nei campi di testo cancella fino a fine riga,
-      // e trascrivendo serve. Altrove Ctrl+K, come nelle app del sistema.
-      if ((IS_MAC ? e.metaKey : e.ctrlKey) && !e.altKey && e.key.toLowerCase() === 'k') {
+      // Allow Cmd+K everywhere, and Ctrl+K outside text fields on Mac so Emacs Ctrl+K keeps working while typing.
+      if (e.altKey || e.key.toLowerCase() !== 'k') return
+      const isCmd = e.metaKey
+      const isCtrl = e.ctrlKey && (!IS_MAC || !isEditableTarget(e.target))
+      if (isCmd || isCtrl) {
         e.preventDefault()
         setOpen((v) => !v)
       }
@@ -80,8 +111,8 @@ export function CommandPalette() {
     return () => document.removeEventListener('keydown', onKey)
   }, [])
 
-  // All'apertura: ricerca vuota, fuoco nel campo, dati freschi. Alla chiusura
-  // il fuoco torna dov'era.
+  // On opening: empty search, focus in the field, fresh data. On closing the focus goes back
+  // where it was.
   useEffect(() => {
     if (!open) return
     returnTo.current = document.activeElement as HTMLElement | null
@@ -109,7 +140,8 @@ export function CommandPalette() {
 
   const commands = useMemo<Command[]>(() => {
     const go = (to: string) => () => navigate(to)
-    const out: Command[] = SECTIONS.map((s) => ({
+    const hasProjects = projects.length > 0
+    const out: Command[] = SECTIONS.filter((s) => hasProjects || !PROJECT_SCOPED_PATHS.has(s.to)).map((s) => ({
       id: `go:${s.to}`,
       kind: t('commands.groupGo'),
       label: t(s.key),
@@ -127,7 +159,7 @@ export function CommandPalette() {
           go(projectPath(p.id))()
         },
       })
-    // Le pagine sono centinaia: entrano solo quando si cerca qualcosa.
+    // There are hundreds of pages: they come in only when something is searched for.
     if (pages && query.trim())
       for (const pg of pages.items)
         out.push({
@@ -161,12 +193,12 @@ export function CommandPalette() {
       <button
         type="button"
         onClick={() => setOpen(true)}
-        className="btn btn-sm w-48 justify-start text-[color:var(--color-ink-2)]"
+        className="btn btn-sm justify-start sm:w-48 text-[color:var(--color-ink-2)]"
         aria-keyshortcuts={IS_MAC ? 'Meta+K' : 'Control+K'}
       >
         <IconSearch size={12} />
         {t('commands.open')}
-        <kbd className="mono ml-auto rounded-[var(--radius-sm)] border border-[color:var(--color-rule)] px-1 text-[11px] text-[color:var(--color-ink-3)]">
+        <kbd className="mono ml-auto hidden sm:inline rounded-[var(--radius-sm)] border border-[color:var(--color-rule)] px-1 text-[11px] text-[color:var(--color-ink-3)]">
           {IS_MAC ? '⌘K' : 'Ctrl K'}
         </kbd>
       </button>
@@ -178,8 +210,8 @@ export function CommandPalette() {
               if (e.target === e.currentTarget) setOpen(false)
             }}
           >
-            {/* Una barra larga e bassa, come Spotlight: il campo in alto, i
-                risultati in un elenco breve sotto, ciò che ogni voce è a destra. */}
+            {/* A wide, low bar, like Spotlight: the field on top, the results in a short list
+                below, what each entry is on the right. */}
             <div
               role="dialog"
               aria-modal="true"
@@ -209,7 +241,7 @@ export function CommandPalette() {
                       e.preventDefault()
                       setOpen(false)
                     } else if (e.key === 'Tab') {
-                      e.preventDefault() // il fuoco resta nel campo: la lista si scorre con le frecce
+                      e.preventDefault() // the focus stays in the field: the list is walked with the arrows
                     }
                   }}
                   role="combobox"

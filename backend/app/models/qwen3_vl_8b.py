@@ -32,7 +32,7 @@ SPEC = ModelSpec(
             "--max-model-len", "32768",
             "--limit-mm-per-prompt", '{"image":4,"video":0}',
         ),
-        source="model card Qwen3-VL: limiti multimodali espliciti per non saturare il prefill",
+        source="Qwen3-VL model card: explicit multimodal limits so the prefill is not saturated",
     )),
     train=Declared({
         "maturity": "verified",
@@ -40,7 +40,7 @@ SPEC = ModelSpec(
         "toolchain": "ms-swift",
         "data_view": "ms-swift-jsonl",
         "families": ALL_FAMILIES,
-        "official_doc": "https://github.com/modelscope/ms-swift/blob/main/docs/source_en/BestPractices/Qwen3-VL-Best-Practice.md",
+        "official_doc": "https://github.com/modelscope/ms-swift/blob/main/docs/v4/source_en/BestPractices/Qwen3-VL-Best-Practice.md",
         "swift_model_type": "qwen3_vl",
         "swift_template": "qwen3_vl",
         "defaults": {
@@ -72,16 +72,17 @@ SPEC = ModelSpec(
         "prompts": CANONICAL_TRAIN_PROMPTS,
         "architecture": QWEN3_VL_8B_ARCH,
         "official_notes": (
-            "La Best Practice Qwen3-VL di ms-swift è il riferimento: LoRA 1e-4, `--packing true`, "
+            "ms-swift's Qwen3-VL Best Practice is the reference: LoRA 1e-4, `--packing true`, "
             "`--deepspeed zero2`, `freeze_vit`/`freeze_aligner` true.",
-            "Il numero di token immagine si limita con `IMAGE_MAX_TOKEN_NUM=1024`, non con `--max_pixels`.",
-            "Limite noto: questo training è per-task sui ritagli (testo/OTSL), mentre l'inferenza nativa "
-            "Qwen3-VL è full-page HTML (`qwenvl html`). Il fine-tune migliora i task dei ritagli, non il "
-            "parser full-page: per quello servono pagine intere HTML, famiglia non ancora esportata.",
-            "Il vendor pubblica anche `qwen-vl-finetune` (torchrun + ZeRO-3): non è usato qui perché registrare "
-            "un dataset richiede di modificare `qwenvl/data/__init__.py` nel checkout, mentre ms-swift accetta "
-            "il percorso del JSONL. La doc Qwen indica 1e-6…2e-7 per il full-tuning, non per LoRA.",
-            "Per i modelli MoE la Best Practice indica Megatron-SWIFT; qui il training è su GPU singola via ms-swift.",
+            "The number of image tokens is limited with `IMAGE_MAX_TOKEN_NUM=1024`, not with `--max_pixels`.",
+            "Known limit: this training is per task on crops (text/OTSL), while Qwen3-VL's native "
+            "inference is full-page HTML (`qwenvl html`). Fine-tuning improves the crop tasks, not "
+            "the full-page parser: that needs full HTML pages, a family not exported yet.",
+            "The vendor also publishes `qwen-vl-finetune` (torchrun + ZeRO-3): it is not used here "
+            "because registering a dataset requires editing `qwenvl/data/__init__.py` in the "
+            "checkout, while ms-swift accepts the JSONL's path. The Qwen doc gives 1e-6…2e-7 for "
+            "full tuning, not for LoRA.",
+            "For the MoE models the Best Practice points to Megatron-SWIFT; here training runs on a single GPU through ms-swift.",
         ),
     }),
     labels=Declared(QWEN3_LABELS),

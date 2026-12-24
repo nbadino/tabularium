@@ -1,15 +1,15 @@
 /**
- * «Condividi» — gestione dell'accesso al progetto, stile Drive.
+ * "Share" — management of access to the project, Drive style.
  *
- * L'unica superficie in cui si aggiungono persone, si cambia ruolo e si
- * trasferisce la proprietà. Riusa le API già esistenti (`members`,
- * `member-candidates`, `owner`, `activity`); non introduce un modello di
- * permessi nuovo.
+ * The only surface where people are added, roles changed and ownership transferred. It reuses the
+ * existing APIs (`members`, `member-candidates`, `owner`, `activity`); it does not introduce a
+ * new permission model.
  *
- * Chi non è proprietario (né admin) vede la lista in sola lettura: il backend
- * è la fonte di verità, qui si disabilita solo ciò che finirebbe in un 403.
+ * Whoever is not the owner (nor an admin) sees the list read-only: the backend is the source of
+ * truth, here only what would end in a 403 is disabled.
  */
 import { useEffect, useMemo, useRef, useState } from 'react'
+import { Link } from 'react-router'
 import { apiDelete, apiGet, apiPost, apiPut } from '../lib/api'
 import type { ProjectMember } from '../lib/types'
 import { avatarColor, initialsOf } from '../lib/avatar'
@@ -17,6 +17,7 @@ import { Badge, ErrorNotice, Field, Loading, Modal, Notice } from './ui'
 import { ActivityFeed, type ProjectActivity } from './ActivityFeed'
 import { IconPlus, IconTrash } from './icons'
 import { useConfirm } from './confirm'
+import { useCanAdminister } from './auth'
 import { useI18n } from '../i18n'
 
 type Role = 'owner' | 'editor' | 'viewer'
@@ -47,6 +48,7 @@ export default function ShareDialog({
   onAccessChanged?: () => void
 }) {
   const { t } = useI18n()
+  const isAdmin = useCanAdminister()
   const confirm = useConfirm()
   const [members, setMembers] = useState<ProjectMember[]>([])
   const [candidates, setCandidates] = useState<ProjectMember[]>([])
@@ -75,8 +77,8 @@ export default function ShareDialog({
   }
 
   useEffect(() => {
-    // Si ricarica solo al cambio progetto: `load` cambia a ogni render e
-    // metterlo nelle dipendenze riaprirebbe la richiesta in loop.
+    // It reloads only when the project changes: `load` changes at every render and putting it in
+    // the dependencies would reopen the request in a loop.
     setLoading(true)
     void load().catch(setError).finally(() => setLoading(false))
     // eslint-disable-next-line react-hooks/exhaustive-deps
@@ -178,7 +180,7 @@ export default function ShareDialog({
     try {
       setActivity((await apiGet<{ items: ProjectActivity[] }>(`/projects/${projectId}/activity?limit=15`)).items)
     } catch {
-      // L'attività è informativa: non deve bloccare una modifica già riuscita.
+      // The activity is informative: it must not block a change that has already succeeded.
     }
   }
 
@@ -236,7 +238,7 @@ export default function ShareDialog({
                         key={candidate.user_id}
                         type="button"
                         disabled={busy}
-                        // `onMouseDown` scatta prima del blur che chiuderebbe il menu.
+                        // `onMouseDown` fires before the blur that would close the menu.
                         onMouseDown={(e) => e.preventDefault()}
                         onClick={() => { setSelected(candidate); setQuery(candidate.username); setPickerOpen(false); setNotice(null) }}
                         className="flex w-full items-center gap-2 px-3 py-1.5 text-left text-[12px] hover:bg-[color:var(--color-fill)] disabled:opacity-50"
@@ -265,7 +267,18 @@ export default function ShareDialog({
                   </div>
                   <button type="button" className="btn btn-primary" disabled={!selected || busy || loading} onClick={() => void addMember()}>{t('team.addToProject')}</button>
                 </div>
-                {!loading && !candidates.length && <p className="mt-2 text-[13px] text-[color:var(--color-ink-2)]">{t('team.newAccountHint')}</p>}
+                {!loading && !candidates.length && (
+                  <p className="mt-2 text-[13px] text-[color:var(--color-ink-2)]">
+                    {members.length <= 1 ? t('share.noOtherUsers') : t('share.noCandidates')}{' '}
+                    {isAdmin ? (
+                      <Link to="/utenti" onClick={onClose} className="font-semibold underline underline-offset-2">
+                        {t('share.manageUsersLink')}
+                      </Link>
+                    ) : (
+                      t('team.newAccountHint')
+                    )}
+                  </p>
+                )}
               </div>
             )}
 
@@ -284,7 +297,7 @@ export default function ShareDialog({
                   </div>
                   <div className="ml-auto flex items-center gap-2">
                     {member.role === 'owner' || !canManage ? (
-                      <span className="mono text-[12px] text-[color:var(--color-ink-2)]">
+                      <span className="text-[12px] font-medium text-[color:var(--color-ink-2)]">
                         {t(member.role === 'owner' ? 'share.roleOwner' : member.role === 'editor' ? 'share.roleEditor' : 'share.roleViewer')}
                       </span>
                     ) : (
@@ -299,15 +312,17 @@ export default function ShareDialog({
                           <option value="editor">{t('share.roleEditor')}</option>
                           <option value="viewer">{t('share.roleViewer')}</option>
                         </select>
-                        <button
-                          type="button"
-                          className="btn btn-sm"
-                          disabled={busy}
-                          onClick={() => void transferOwner(member)}
-                          title={t('project.transferOwner')}
-                        >
-                          {t('share.makeOwner')}
-                        </button>
+                        {member.role === 'editor' && (
+                          <button
+                            type="button"
+                            className="btn btn-sm"
+                            disabled={busy}
+                            onClick={() => void transferOwner(member)}
+                            title={t('project.transferOwner')}
+                          >
+                            {t('share.makeOwner')}
+                          </button>
+                        )}
                         <button
                           type="button"
                           className="btn btn-sm"

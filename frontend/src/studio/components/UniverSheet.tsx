@@ -1,19 +1,17 @@
 /**
- * Il foglio della vista di lavoro, su **Univer**.
+ * The work view's sheet, on **Univer**.
  *
- * Univer è un SDK, non un widget: monta un runtime su un contenitore e si
- * guida per comandi. Qui si compone il preset «sheets core» — griglia, merge,
- * selezione, copia/incolla, fill handle, menù contestuale — **senza** la sua
- * barra degli strumenti: dentro la nostra vista di lavoro il telaio è nostro,
- * e due barre sopra la stessa griglia sarebbero due prodotti in uno. Della sua
- * intestazione resta la sola barra della formula.
+ * Univer is an SDK, not a widget: it mounts a runtime on a container and is driven by commands.
+ * Here the "sheets core" preset is composed — grid, merges, selection, copy/paste, fill handle,
+ * context menu — **without** its toolbar: inside our work view the frame is ours, and two bars
+ * above the same grid would be two products in one. Of its header only the formula bar remains.
  *
- * Il nostro `TableGrid` resta la fonte di verità. `lib/univerGrid.ts` traduce
- * nei due sensi: Univer possiede testo, stile e merge, non la geometria sul
- * ritaglio né i metadati per cella (`source`/`verified`).
+ * Our `TableGrid` stays the source of truth. `lib/univerGrid.ts` translates in both directions:
+ * Univer owns text, style and merges, not the geometry on the crop nor the per-cell metadata
+ * (`source`/`verified`).
  *
- * Solo le mutazioni dei dati rileggono il documento e ne confrontano
- * l'impronta: selezione e scorrimento non serializzano il foglio.
+ * Only data mutations read the document again and compare its fingerprint: selection and scroll
+ * do not serialise the sheet.
  */
 import { useEffect, useRef, useState, useSyncExternalStore } from 'react'
 import type { ReactNode } from 'react'
@@ -42,25 +40,25 @@ import { of } from 'rxjs'
 import '@univerjs/preset-sheets-core/lib/index.css'
 
 import type { TableGrid } from '../../lib/types'
-import { gridToUniver, univerGridSignature, univerToGrid, UNIVER_SHEET_ID } from '../../lib/univerGrid'
+import { cellText, gridToUniver, univerGridSignature, univerToGrid, UNIVER_SHEET_ID } from '../../lib/univerGrid'
 import { setVerified } from '../../lib/grid'
 import { useI18n } from '../../i18n'
 import { commandAffectsGrid } from '../../lib/univerEvents'
 import { toFractionGlyphs } from '../../lib/fractions'
 import { wheelZoomFactor } from '../canvasGeometry'
 
-/** I comandi nostri: ognuno esegue un'operazione sulla selezione.
+/**
+ * Our commands: each performs an operation on the selection.
  *
- *  Le voci di menù di Univer invocano un comando, non una callback: è il loro
- *  modo di far passare ogni azione dalla stessa catena. Un comando per
- *  operazione, invece di uno con un parametro: la voce dice cosa fa, e la
- *  catena dei comandi resta leggibile.
+ * Univer's menu entries invoke a command, not a callback: it is their way of making every action
+ * go through the same chain. One command per operation, instead of one with a parameter: the
+ * entry says what it does, and the command chain stays readable.
  *
- *  Anche «unisci» e «separa la cella» sono nostri. I comandi di merge di Univer
- *  esistono, ma pretendono i loro parametri e invocati da una voce di menù
- *  sollevano `Cannot read properties of undefined (reading 'some')`: provato.
- *  E la fusione la decidiamo noi comunque — rifiutiamo i casi ambigui invece di
- *  sceglierli, e il testo riscritto torna non verificato. */
+ * "Merge" and "split the cell" are ours too. Univer's merge commands exist, but they demand their
+ * parameters and, invoked from a menu entry, raise `Cannot read properties of undefined (reading
+ * 'some')`: tried. And we decide the merge anyway — we refuse the ambiguous cases instead of
+ * choosing them, and the rewritten text goes back to not verified.
+ */
 export type ColumnOp =
   | 'split'
   | 'join'
@@ -85,13 +83,14 @@ const COLUMN_COMMANDS: { op: ColumnOp; id: string; title: string; order: number 
   { op: 'unmerge', id: 'tabularium.command.unmerge-cell', title: 'tabularium.unmerge', order: 208 },
 ]
 
-/** Le operazioni su righe e colonne: **struttura**, non testo.
+/**
+ * The operations on rows and columns: **structure**, not text.
  *
- *  Sono nostre e non di Univer perché solo `lib/grid.ts` sa cosa succede a una
- *  cella unita che attraversa il punto e come seguono `vlines`/`hlines`/
- *  `phantom_cols`: le stesse funzioni di `insertBoundary`/`dropBoundary`, ma sul
- *  numero di tracce invece che sul pixel. Inserire una riga o una colonna è come
- *  si corregge un'intestazione o una colonna che il modello ha mancato. */
+ * They are ours and not Univer's because only `lib/grid.ts` knows what happens to a merged cell
+ * that crosses the point and how `vlines`/`hlines`/`phantom_cols` follow: the same functions as
+ * `insertBoundary`/`dropBoundary`, but on the number of tracks instead of on the pixel. Inserting
+ * a row or a column is how a header or a column the model missed is corrected.
+ */
 export type TrackOp =
   | 'insertRowAbove'
   | 'insertRowBelow'
@@ -116,8 +115,10 @@ const TRACK_COMMANDS: { op: TrackOp; id: string; title: string; order: number }[
   { op: 'deleteCol', id: 'tabularium.command.delete-col', title: 'tabularium.deleteCol', order: 105 },
 ]
 
-/** Le etichette che Univer disegna nel suo menù: si registrano nella sua
- *  lingua, altrimenti al posto della voce comparirebbe la chiave. */
+/**
+ * The labels Univer draws in its menu: they are registered in its language, otherwise the key
+ * would appear in place of the entry.
+ */
 const LABELS_IT = {
   saveKnownHeader: 'Salva intestazione selezionata…',
   applyKnownHeader: 'Sostituisci con intestazione nota…',
@@ -182,14 +183,17 @@ const LABELS_FR = {
   unmerge: 'Séparer la cellule fusionnée',
 }
 
-/** I comandi nativi di Univer che nascondiamo.
+/**
+ * Univer's native commands we hide.
  *
- *  Fanno quello che fanno i nostri (inserisci/elimina riga e colonna, blocca,
- *  proteggi) ma operano sulla griglia di Univer senza toccare il nostro modello:
- *  `header_rows`, `phantom_cols`, `misprints`. Due voci per lo stesso gesto, una
- *  delle quali sbagliata, è esattamente la confusione da togliere. */
+ * They do what ours do (insert/delete row and column, freeze, protect) but operate on Univer's
+ * grid without touching our model: `header_rows`, `phantom_cols`, `misprints`. Two entries for
+ * the same gesture, one of them wrong, is exactly the confusion to remove.
+ */
 const HIDDEN_NATIVE_MENUS = {
-  // I menu degli header espongono anche comandi diretti, fuori dai sottomenu.
+  // Cells are text as printed: turning "1,837" into a number would rewrite the source.
+  'sheet.command.text-to-number': { hidden: true },
+  // The header menus also expose direct commands, outside the submenus.
   'sheet.command.insert-row-before': { hidden: true },
   'sheet.command.insert-row-after': { hidden: true },
   'sheet.command.insert-multi-rows-above': { hidden: true },
@@ -210,8 +214,10 @@ const HIDDEN_NATIVE_MENUS = {
   'sheet.contextMenu.permission': { hidden: true },
 }
 
-/** La lingua di Univer segue quella dell'app: il foglio non deve parlare
- *  italiano dentro un'interfaccia inglese. */
+/**
+ * Univer's language follows the app's: the sheet must not speak Italian inside an English
+ * interface.
+ */
 function univerLanguage(locale: string) {
   if (locale.startsWith('en')) {
     return { type: LocaleType.EN_US, bundle: UniverEnUS, labels: LABELS_EN }
@@ -222,8 +228,10 @@ function univerLanguage(locale: string) {
   return { type: LocaleType.IT_IT, bundle: UniverItIT, labels: LABELS_IT }
 }
 
-/** L'intervallo scelto nel foglio: serve intero a unire, la sola prima colonna
- *  alle operazioni di colonna. */
+/**
+ * The range chosen in the sheet: whole, it serves the merge; its first column alone, the column
+ * operations.
+ */
 export interface SheetSelection {
   startRow: number
   startColumn: number
@@ -231,23 +239,28 @@ export interface SheetSelection {
   endColumn: number
 }
 
-/** Il ponte imperativo per sostituire il contenuto del foglio senza smontarlo.
- *  Serve alle operazioni strutturali: cambiare righe, colonne e merge non deve
- *  azzerare scroll, selezione o cronologia visibile all'annotatore. */
+/**
+ * The imperative bridge to replace the sheet's content without unmounting it. It serves the
+ * structural operations: changing rows, columns and merges must not reset scroll, selection or
+ * the history visible to the annotator.
+ */
 export interface UniverController {
   applyGrid: (grid: TableGrid) => boolean
   /** Selects a cell and scrolls it into view (the consensus *Next cell*). */
   select: (row: number, column: number) => boolean
   /** True while a cell is being typed in: shortcuts must not act on its old text. */
   isEditing: () => boolean
+  /** Takes the value being typed into the grid, before it is saved or closed. */
+  commit: () => Promise<void>
 }
 
-/** Una tinta su un insieme di celle — le sospette dei controlli aritmetici,
- *  le verificate dall'annotatore — dipinta **sul canvas** e non
- *  nel documento: uno stile scritto con i comandi di Univer entrerebbe nella
- *  sua storia (Ctrl+Z toglierebbe l'evidenziazione) e nel modello salvato.
- *  Il livello sta sopra lo sfondo delle celle (21) e sotto il testo (45): la
- *  cifra da controllare resta leggibile. */
+/**
+ * A tint over a set of cells — the suspects of the arithmetic checks, those the annotator
+ * verified — painted **on the canvas** and not in the document: a style written with Univer's
+ * commands would enter its history (Ctrl+Z would remove the highlight) and the saved model. The
+ * layer sits above the cells' background (21) and below the text (45): the digit to check stays
+ * legible.
+ */
 class CellShading extends SheetExtension {
   protected override Z_INDEX = 30
   constructor(
@@ -275,13 +288,13 @@ class CellShading extends SheetExtension {
   }
 }
 
-/** Le celle confermate dall'annotatore, per la tinta verde. */
+/** The cells the annotator confirmed, for the green tint. */
 function verifiedCells(grid: TableGrid): [number, number][] {
   return grid.cells.filter((cell) => cell.verified && (cell.text ?? '').trim() !== '').map((cell) => [cell.r, cell.c])
 }
 
 
-/** La tela del foglio è più alta della barra della formula. */
+/** The sheet's canvas is taller than the formula bar. */
 function sheetCanvas(host: HTMLElement): HTMLCanvasElement | null {
   return Array.from(host.querySelectorAll('canvas')).find((c) => c.clientHeight > 60) ?? null
 }
@@ -297,27 +310,27 @@ const NO_DISAGREEMENTS: Disagreements = { partly: [], disagree: [], resolved: []
 const CHOICE_SLOTS = 6
 
 interface UniverSheetProps {
-  /** Il modello di partenza: si carica una volta, poi comanda Univer. */
+  /** The starting model: it is loaded once, then Univer is in command. */
   grid: TableGrid
-  /** Chiamata a ogni cambiamento reale (celle, merge, dimensioni). */
+  /** Called at every real change (cells, merges, dimensions). */
   onGridChange: (grid: TableGrid, beforeEdit?: TableGrid) => void
-  /** Invocata da una voce di operazione di colonna, con la selezione corrente. */
+  /** Invoked by a column operation entry, with the current selection. */
   onColumnOp: (op: ColumnOp, selection: SheetSelection) => void
-  /** Invocata da una voce su righe/colonne (struttura), con la selezione corrente. */
+  /** Invoked by an entry on rows/columns (structure), with the current selection. */
   onTrackOp: (op: TrackOp, selection: SheetSelection) => void
-  /** Salva o applica un'intestazione nota alla selezione corrente. */
+  /** Save or apply a known header to the current selection. */
   onSaveHeader?: (selection: SheetSelection) => void
   onApplyHeader?: (selection: SheetSelection) => void
-  /** Celle da evidenziare (controlli aritmetici), [riga, colonna]. */
+  /** Cells to highlight (arithmetic checks), [row, column]. */
   suspects?: [number, number][]
-  /** La cella attiva, per dire accanto al foglio perché è evidenziata. */
+  /** The active cell, to say next to the sheet why it is highlighted. */
   onSelectionChange?: (selection: SheetSelection) => void
   /** Controller mounted with the sheet; `null` while it is not ready. */
   onControllerChange?: (controller: UniverController | null) => void
   /** Undo/redo owned by the workspace's snapshot history. */
   onUndo?: () => void
   onRedo?: () => void
-  /** Mostra lo scheletro soltanto finché la tela del foglio è pronta. */
+  /** Shows the skeleton only until the sheet's canvas is ready. */
   intro?: boolean
   /** Cells where the compared models disagree (consensus), painted under the checks;
    *  `resolved` are disputed cells the user has since edited or verified. */
@@ -338,7 +351,7 @@ export default function UniverSheet({ grid, onGridChange, onColumnOp, onTrackOp,
   const host = useRef<HTMLDivElement | null>(null)
   const [failed, setFailed] = useState(false)
   const [ready, setReady] = useState(!intro)
-  // Nessuna attesa decorativa dopo che il foglio è pronto.
+  // No decorative wait after the sheet is ready.
   const [skeletonGone, setSkeletonGone] = useState(!intro)
   const gridRef = useRef(grid)
   const changeRef = useRef(onGridChange)
@@ -360,7 +373,7 @@ export default function UniverSheet({ grid, onGridChange, onColumnOp, onTrackOp,
   const redoRef = useRef(onRedo)
   redoRef.current = onRedo
   const applyingGridRef = useRef(false)
-  /** Ridipinge le celle sospette; `null` finché il foglio non è montato. */
+  /** Repaints the suspect cells; `null` until the sheet is mounted. */
   const paintRef = useRef<((cells: [number, number][]) => void) | null>(null)
   const suspectsRef = useRef(suspects ?? [])
   suspectsRef.current = suspects ?? []
@@ -375,9 +388,9 @@ export default function UniverSheet({ grid, onGridChange, onColumnOp, onTrackOp,
   const [hover, setHover] = useState<{ row: number; column: number } | null>(null)
   const [pointer, setPointer] = useState<{ x: number; y: number } | null>(null)
 
-  // Durante il lavoro sul foglio il pinch deve essere un gesto dell'editor,
-  // non lo zoom della pagina. Il meta viewport vale solo finché il foglio è
-  // montato e viene ripristinato appena si torna all'app.
+  // While working on the sheet the pinch must be a gesture of the editor, not the page zoom. The
+  // meta viewport holds only while the sheet is mounted and is restored as soon as one returns to
+  // the app.
   useEffect(() => {
     const meta = document.querySelector<HTMLMetaElement>('meta[name="viewport"]')
     const previous = meta?.content
@@ -400,15 +413,19 @@ export default function UniverSheet({ grid, onGridChange, onColumnOp, onTrackOp,
     let cancelled = false
     let readyTimeout: number | undefined
     let apiRef: FUniver | null = null
-        /** Stato stabile precedente all'edit: Univer può emettere più comandi
-         *  durante lo stesso gesto, ma l'undo deve tornare a prima del gesto e
-         *  non a uno stato intermedio già marcato come non verificato. */
+        /**
+         * Stable state before the edit: Univer can emit several commands during the same gesture,
+         * but the undo must go back to before the gesture and not to an intermediate state
+         * already marked as not verified.
+         */
         let editBase: TableGrid | null = null
     const language = univerLanguage(locale)
 
-    /** Deve essere registrato prima di `createUniver`: il motore installa i
-     *  propri shortcut su `window` e, se arrivasse prima lui, eseguirebbe
-     *  l'undo nativo sul documento invece della cronologia della tabella. */
+    /**
+     * It must be registered before `createUniver`: the engine installs its own shortcuts on
+     * `window` and, if it arrived first, it would run the native undo on the document instead of
+     * the table's history.
+     */
     const onUndoRedo = (event: KeyboardEvent) => {
       if (!apiRef || (!event.ctrlKey && !event.metaKey) || event.altKey) return
       const key = event.key.toLowerCase()
@@ -422,9 +439,9 @@ export default function UniverSheet({ grid, onGridChange, onColumnOp, onTrackOp,
     }
     window.addEventListener('keydown', onUndoRedo, true)
 
-    // Univer legge la dimensione del contenitore quando monta: dentro una
-    // modale appena aperta il layout non è ancora assestato, e montarlo subito
-    // darebbe un foglio alto zero. Un frame d'attesa risolve.
+    // Univer reads the container's size when it mounts: inside a freshly opened modal the layout
+    // has not settled yet, and mounting it at once would give a zero-height sheet. One frame of
+    // waiting solves it.
     const frame = requestAnimationFrame(() => {
       if (cancelled) return
       try {
@@ -436,20 +453,18 @@ export default function UniverSheet({ grid, onGridChange, onColumnOp, onTrackOp,
           presets: [
             UniverSheetsCorePreset({
               container,
-              // L'header resta solo per la barra della formula: mostra il
-              // contenuto intero della cella attiva, come in Excel, dove la
-              // colonna stretta lo tronca. Niente barra degli strumenti.
+              // The header stays only for the formula bar: it shows the active cell's whole
+              // content, as in Excel, where the narrow column truncates it. No toolbar.
               header: true,
               toolbar: false,
               formulaBar: true,
               footer: false,
-              // I comandi di struttura nativi sono ridondanti coi nostri (v. la
-              // costante): si nascondono.
+              // The native structure commands are redundant with ours (see the constant): they
+              // are hidden.
               menu: HIDDEN_NATIVE_MENUS,
-              // Le celle sono testo per scelta («1,837» resta com'è stampato):
-              // l'avviso «numero memorizzato come testo» e il suo triangolino
-              // verde comparirebbero su ogni cifra. In 0.25.1 il messaggio
-              // non ha nemmeno la traduzione e mostra la chiave grezza.
+              // The cells are text by choice ("1,837" stays as printed): the "number stored as
+              // text" warning and its green triangle would appear on every figure. In 0.25.1 the
+              // message does not even have a translation and shows the raw key.
               sheets: { disableForceStringAlert: true, disableForceStringMark: true },
             }),
           ],
@@ -461,11 +476,13 @@ export default function UniverSheet({ grid, onGridChange, onColumnOp, onTrackOp,
         const injector = univer.__getInjector()
         const undoRedo = injector.get(IUndoRedoService)
 
-        /** Ctrl+rotella e il pinch del touchpad arrivano al browser come wheel
-         *  con ctrlKey. Senza fermarli qui, Chrome zooma l'intera pagina e la
-         *  modale sembra cambiare dimensione invece del solo foglio. I listener
-         *  stanno su window in cattura: alcuni browser consegnano il gesto al
-         *  documento invece che al canvas sotto il puntatore. */
+        /**
+         * Ctrl+wheel and the touchpad pinch reach the browser as wheel with ctrlKey. Without
+         * stopping them here, Chrome zooms the whole page and the modal seems to change size
+         * instead of the sheet alone. The listeners are on window in the capture phase: some
+         * browsers deliver the gesture to the document instead of to the canvas under the
+         * pointer.
+         */
         let gestureBaseZoom = 1
         let touchBaseZoom = 1
         let touchStartDistance = 0
@@ -539,9 +556,10 @@ export default function UniverSheet({ grid, onGridChange, onColumnOp, onTrackOp,
         window.addEventListener('touchend', onSheetTouchEnd, { capture: true, passive: false })
         window.addEventListener('touchcancel', onSheetTouchEnd, { capture: true, passive: false })
 
-        /** Escape prima annulla la modifica della cella o chiude un menu/popup
-         *  di Univer; solo un Escape fuori da questi livelli deve poter chiudere
-         *  la modale che contiene il foglio. */
+        /**
+         * Escape first cancels the cell's edit or closes a Univer menu/popup; only an Escape
+         * outside these levels must be able to close the modal that contains the sheet.
+         */
         let escapeWasEditing = false
         let escapeWasInSheet = false
         let escapeWasContextMenu = false
@@ -574,10 +592,9 @@ export default function UniverSheet({ grid, onGridChange, onColumnOp, onTrackOp,
           container.removeEventListener('keydown', onEscape)
         }
 
-        // Pronto quando la tela del foglio (non quella della barra della
-        // formula, che arriva prima) ha preso le sue dimensioni, più un frame
-        // per disegnarla. Un tetto a 2 s: in una scheda in background i
-        // frame sono sospesi, e il foglio non deve restare invisibile.
+        // Ready when the sheet's canvas (not the formula bar's, which arrives first) has taken
+        // its dimensions, plus one frame to draw it. A cap at 2 s: in a background tab the frames
+        // are suspended, and the sheet must not stay invisible.
         let revealed = false
         const markReady = () => {
           if (cancelled || revealed) return
@@ -593,11 +610,10 @@ export default function UniverSheet({ grid, onGridChange, onColumnOp, onTrackOp,
         waitCanvas()
         readyTimeout = window.setTimeout(markReady, 2000)
 
-        // Un'estensione per tinta: cambiate le celle, si toglie la vecchia
-        // (che rende il foglio «sporco») e si registra la nuova. Appena creato
-        // il documento l'unità di rendering non esiste ancora: si riprova ai
-        // frame successivi. L'evidenziazione è un aiuto e non deve mai
-        // impedire al foglio di montarsi.
+        // One extension per tint: when the cells change, the old one is removed (which makes the
+        // sheet "dirty") and the new one is registered. Right after the document is created the
+        // rendering unit does not exist yet: it is retried on the next frames. The highlight is a
+        // help and must never prevent the sheet from mounting.
         const painter = (uKey: string, fill: string, stroke: string | null, latest: () => [number, number][]) => {
           let shading: { dispose: () => void } | null = null
           const paint = (cells: [number, number][], attempt = 0) => {
@@ -635,12 +651,12 @@ export default function UniverSheet({ grid, onGridChange, onColumnOp, onTrackOp,
         paintSuspects(suspectsRef.current)
         paintVerified(verifiedCells(gridRef.current))
 
-        // Impronta di ciò che è già noto: riconosce i comandi che non hanno
-        // cambiato niente (selezione, scroll, un click su una cella).
+        // Fingerprint of what is already known: it recognises the commands that changed nothing
+        // (selection, scroll, a click on a cell).
         let known = univerGridSignature(gridRef.current)
-        // Solo le mutazioni del dato ricostruiscono il modello; selezione e
-        // scorrimento restano a costo della vista, senza snapshot completo.
-        unsubscribe = api.onCommandExecuted((command) => {
+        // Only data mutations rebuild the model; selection and scroll stay at the cost of the
+        // view, without a complete snapshot.
+        unsubscribe = api.addEvent(api.Event.CommandExecuted, (command) => {
           if (applyingGridRef.current) return
           if (!commandAffectsGrid(command.id)) return
           const data = api.getActiveWorkbook()?.save()
@@ -651,24 +667,23 @@ export default function UniverSheet({ grid, onGridChange, onColumnOp, onTrackOp,
           known = signature
           gridRef.current = next
           changeRef.current(next, editBase ?? undefined)
-          // La cronologia visibile è quella dello workspace. Lasciare in vita
-          // anche la pila nativa significherebbe avere due “Annulla” diversi:
-          // uno può ricostruire il foglio e l'altro no.
+          // The visible history is the workspace's. Keeping the native stack alive too would mean
+          // having two different "Undo"s: one can rebuild the sheet and the other cannot.
           undoRedo.clearUndoRedo(api.getActiveWorkbook()?.getId() ?? '')
-          // Una cella riscritta perde la verifica: la tinta la segue.
+          // A rewritten cell loses its verification: the tint follows it.
           paintVerified(verifiedCells(next))
           refreshActive()
         })
 
-        // Il telaio di Univer non ha l'unisci nel menù contestuale (sta nella
-        // barra strumenti, che qui non c'è): si aggiunge la voce riusando i
-        // suoi comandi, mentre la cronologia visibile resta dello workspace.
+        // Univer's frame has no merge in the context menu (it is in the toolbar, which is not
+        // here): the entry is added reusing its commands, while the visible history stays the
+        // workspace's.
         const commands = injector.get(ICommandService)
         const contextMenus = injector.get(IContextMenuService)
 
-        // La selezione si legge al momento del comando: il menù si apre su una
-        // scelta che cambia, e un intervallo serve intero (per unire) o solo la
-        // sua prima colonna (per le operazioni di colonna).
+        // The selection is read at the time of the command: the menu opens on a choice that
+        // changes, and a range is needed whole (to merge) or only its first column (for the
+        // column operations).
         const selection = () => {
           const range = api.getActiveSheet()?.worksheet.getSelection()?.getActiveRange()?.getRange()
           return {
@@ -679,14 +694,13 @@ export default function UniverSheet({ grid, onGridChange, onColumnOp, onTrackOp,
           }
         }
 
-        // ✓ / ✕: la verifica è un metadato nostro, non un comando di Univer.
-        // Si aggiorna qui, dove vive la copia del modello che il foglio usa
-        // per i confronti; altrimenti la prossima modifica la cancellerebbe.
-        // Lo stato della cella attiva (verificata, no, vuota = null) accende
-        // il ✓ nella barra della formula.
+        // ✓ / ✕: the verification is metadata of ours, not a Univer command. It is updated here,
+        // where the copy of the model the sheet uses for comparisons lives; otherwise the next
+        // edit would erase it. The state of the active cell (verified, no, empty = null) lights
+        // the ✓ in the formula bar.
         const active = { value: null as boolean | null, listeners: new Set<() => void>() }
-        // L'evento di selezione porta la cella nuova: la selezione «attiva»
-        // del foglio in quel momento è ancora quella di prima.
+        // The selection event carries the new cell: the sheet's "active" selection at that moment
+        // is still the previous one.
         const refreshActive = (range: { startRow: number; startColumn: number } = selection()) => {
           const { startRow, startColumn } = range
           const cell = gridRef.current.cells.find((c) => c.r === startRow && c.c === startColumn)
@@ -696,10 +710,11 @@ export default function UniverSheet({ grid, onGridChange, onColumnOp, onTrackOp,
           active.listeners.forEach((listener) => listener())
         }
 
-        /** Sostituisce testo, merge e dimensioni mantenendo montata la vista.
-         *  Tutti i comandi passano dalla stessa pila undo di Univer come un
-         *  solo passo; la cronologia funzionale resta però quella dello
-         *  workspace, che conserva anche `source`/`verified` per cella. */
+        /**
+         * Replace text, merges and dimensions while keeping the view mounted. All the commands go
+         * through Univer's same undo stack as a single step; the functional history, however,
+         * stays the workspace's, which also preserves `source`/`verified` per cell.
+         */
         const applyGrid = (next: TableGrid): boolean => {
           const workbook = api.getActiveWorkbook()
           const sheet = workbook?.getActiveSheet()
@@ -722,9 +737,8 @@ export default function UniverSheet({ grid, onGridChange, onColumnOp, onTrackOp,
           applyingGridRef.current = true
           const batch = undoRedo.__tempBatchingUndoRedo(workbook.getId())
           try {
-            // Prima si crea spazio sufficiente, poi si azzera l'intera vecchia
-            // area: ridurre le dimensioni prima del clear lascerebbe fuori le
-            // celle che stanno per scomparire.
+            // First create enough space, then clear the whole old area: reducing the dimensions
+            // before the clear would leave out the cells about to disappear.
             sheet.setRowCount(Math.max(oldRows, rows))
             sheet.setColumnCount(Math.max(oldCols, cols))
             for (const range of sheet.getMergeData()) range.breakApart()
@@ -744,7 +758,7 @@ export default function UniverSheet({ grid, onGridChange, onColumnOp, onTrackOp,
             }
           } catch (error) {
             // eslint-disable-next-line no-console
-            console.error('Impossibile aggiornare il foglio senza rimontarlo', error)
+            console.error('Cannot update the sheet without remounting it', error)
             return false
           } finally {
             batch.dispose()
@@ -768,7 +782,10 @@ export default function UniverSheet({ grid, onGridChange, onColumnOp, onTrackOp,
           return true
         }
         const isEditing = () => Boolean(api.getActiveWorkbook()?.isCellEditing())
-        controllerChangeRef.current?.({ applyGrid, select, isEditing })
+        const commit = async () => {
+          if (isEditing()) await api.getActiveWorkbook()?.endEditingAsync(true)
+        }
+        controllerChangeRef.current?.({ applyGrid, select, isEditing, commit })
 
         const verify = (verified: boolean) => {
           const next = setVerified(gridRef.current, selection(), verified)
@@ -786,8 +803,8 @@ export default function UniverSheet({ grid, onGridChange, onColumnOp, onTrackOp,
           active.listeners.add(listener)
           return () => active.listeners.delete(listener)
         }
-        // In fondo alla barra della formula (lo slot «formula-aux» di Univer):
-        // colorati, per non confondersi con ✕ / ✓ della modifica accanto a fx.
+        // At the end of the formula bar (Univer's "formula-aux" slot): coloured, so as not to be
+        // confused with the edit's ✕ / ✓ next to fx.
         function VerifyButtons() {
           const value = useSyncExternalStore(subscribe, () => active.value)
           const base = 'flex h-6 w-6 items-center justify-center border text-[13px] leading-none disabled:opacity-40'
@@ -832,15 +849,14 @@ export default function UniverSheet({ grid, onGridChange, onColumnOp, onTrackOp,
           editBase = gridRef.current
         })
 
-        // «8 1/8» → «8⅛» alla conferma della cella (v. `lib/fractions.ts`).
-        // La conversione è un comando a sé, dopo quello della cella: Ctrl+Z la
-        // annulla da sola e restituisce la frazione come l'hai digitata.
+        // "8 1/8" → "8⅛" when the cell is confirmed (see `lib/fractions.ts`). The conversion is a
+        // command of its own, after the cell's: Ctrl+Z undoes it alone and gives back the
+        // fraction as you typed it.
         editListener = api.addEvent(api.Event.SheetEditEnded, ({ worksheet, row, column, isConfirm }) => {
           editBase = null
           if (!isConfirm) return
           const range = worksheet.getRange(row, column)
-          const text = range.getValue()
-          if (typeof text !== 'string') return
+          const text = cellText(range.getCellData())
           const converted = toFractionGlyphs(text)
           if (converted !== text) void range.setValue(converted)
         })
@@ -918,9 +934,8 @@ export default function UniverSheet({ grid, onGridChange, onColumnOp, onTrackOp,
         )
         injector.get(IMenuManagerService).appendRootMenu({
           [MenuManagerPosition.CONTEXT_MENU]: {
-            // Sul corpo del foglio, sull'intestazione di colonna e su quella di
-            // riga: il gesto è «tasto destro su riga/colonna», e le tre strade
-            // devono portare allo stesso posto.
+            // On the body of the sheet, on the column header and on the row header: the gesture
+            // is "right click on a row/column", and the three ways must lead to the same place.
             [ContextMenuPosition.MAIN_AREA]: { [ContextMenuGroup.OTHERS]: { ...choiceGroup, ...group } },
             [ContextMenuPosition.COL_HEADER]: { [ContextMenuGroup.OTHERS]: group },
             [ContextMenuPosition.ROW_HEADER]: { [ContextMenuGroup.OTHERS]: group },
@@ -928,7 +943,7 @@ export default function UniverSheet({ grid, onGridChange, onColumnOp, onTrackOp,
         })
       } catch (error) {
         // eslint-disable-next-line no-console
-        console.error('Univer non si è potuto montare', error)
+        console.error('Univer could not be mounted', error)
         setFailed(true)
       }
     })
@@ -948,11 +963,10 @@ export default function UniverSheet({ grid, onGridChange, onColumnOp, onTrackOp,
       disposeSheetGestures?.()
       cancelAnimationFrame(frame)
       unsubscribe?.dispose?.()
-      // Univer monta una **sua** radice React dentro il contenitore: chiuderla
-      // mentre React sta già renderizzando fa lamentare React («Attempted to
-      // synchronously unmount a root while React was already rendering»), e
-      // succede a ogni rimontaggio — cioè a ogni colonna aggiunta. Un tick dopo
-      // siamo fuori dal render e la radice si chiude da sola.
+      // Univer mounts a React root **of its own** inside the container: closing it while React is
+      // already rendering makes React complain ("Attempted to synchronously unmount a root while
+      // React was already rendering"), and it happens at every remount — that is, at every added
+      // column. One tick later we are outside the render and the root closes by itself.
       const instance = univer
       if (instance) setTimeout(() => instance.dispose(), 0)
     }

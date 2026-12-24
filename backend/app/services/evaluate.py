@@ -1,11 +1,11 @@
-"""Valutazione del modello affinato sul val split (pagine mai viste).
+"""Evaluation of the fine-tuned model on the val split (pages never seen).
 
-Metriche (AGENTS.md §11):
-- layout: precision/recall/F1/IoU per blocco (match greedy su IoU+label),
-  a IoU 0.5 e alla soglia stretta 0.75, anche per label
-- ordine di lettura: Levenshtein normalizzato sulle sequenze di label
-- testo: CER/WER sui ritagli trascritti
-- tabelle: struttura (righe/colonne/span) + CER medio sulle celle
+Metrics (docs/spec/71-evaluation.md):
+- layout: precision/recall/F1/IoU per block (greedy match on IoU+label), at IoU 0.5 and at the
+  strict 0.75 threshold, per label too
+- reading order: normalised Levenshtein on the label sequences
+- text: CER/WER on the transcribed crops
+- tables: structure (rows/columns/spans) + mean CER on the cells
 """
 from __future__ import annotations
 
@@ -28,7 +28,7 @@ from ..adapters import projects as projectstore
 _TEXT_LABELS = {l.name for l in labeling.DEFAULT_LABELS if l.prompt_kind == "text"}
 STRICT_IOU = 0.75
 
-# --- metriche di base ---------------------------------------------------------
+# --- base metrics -------------------------------------------------------------
 
 
 def _edit_distance(a, b) -> int:
@@ -76,11 +76,10 @@ def _f1(precision: float, recall: float) -> float:
 def layout_match(
     gt: list[dict], pred: list[dict], iou_thr: float = 0.5
 ) -> dict:
-    """Match greedy: ogni GT cerca il pred con stessa label e IoU massimo.
+    """Greedy match: every GT looks for the pred with the same label and the highest IoU.
 
-    A soglia 0.75 è la regola del reward di layout di LightOnOCR-3: un
-    riquadro vale solo se ha la label giusta e combacia davvero; i blocchi
-    mancati e quelli inventati abbassano l'F1.
+    At threshold 0.75 it is LightOnOCR-3's layout reward rule: a box counts only if it has the
+    right label and really matches; missed blocks and invented ones lower the F1.
     """
     used = [False] * len(pred)
     matched = 0
@@ -129,7 +128,7 @@ def order_metrics(gt_labels: list[str], pred_labels: list[str]) -> dict:
     }
 
 
-# --- tabelle ------------------------------------------------------------------
+# --- tables -------------------------------------------------------------------
 
 
 def _cell_label(cell: dict) -> tuple:
@@ -141,7 +140,7 @@ def _cell_label(cell: dict) -> tuple:
 
 
 def _grid_rows(grid: dict) -> list[list[tuple]]:
-    """Righe della griglia come sequenze di etichette di cella (span + testo)."""
+    """Grid rows as sequences of cell labels (span + text)."""
     rows = int(grid.get("rows") or 0)
     out: list[list[tuple]] = [[] for _ in range(rows)]
     for cell in grid.get("cells", []):
@@ -154,15 +153,15 @@ def _grid_rows(grid: dict) -> list[list[tuple]]:
 
 
 def row_aligned_similarity(gt_grid: dict, pred_grid: dict) -> float:
-    """Similarità di tabella 0–1 (TEDS ad allineamento per riga).
+    """Table similarity 0–1 (TEDS with row alignment).
 
-    Il TEDS classico è la tree edit distance tra le due tabelle, normalizzata.
-    Sui registri a piena pagina (decine di righe × colonne) l'albero ha centinaia
-    di nodi e l'algoritmo esatto è troppo lento; qui le righe si allineano per
-    posizione e dentro la riga si misura la distanza di edit fra le sequenze di
-    celle (span + testo). Restituisce 1.0 per tabelle identiche, 0.0 per nulla in
-    comune, e **valori intermedi** quando la struttura assomiglia ma non coincide
-    — che è il punto: `structure_ok` è binario e azzera tabelle quasi giuste.
+    Classic TEDS is the tree edit distance between the two tables, normalised. On full-page
+    registers (dozens of rows × columns) the tree has hundreds of nodes and the exact algorithm
+    is too slow; here rows are aligned by position and within a row the edit distance between
+    the cell sequences (span + text) is measured. It returns 1.0 for identical tables, 0.0 for
+    nothing in common, and **intermediate values** when the structure is similar but does not
+    match — which is the point: `structure_ok` is binary and zeroes tables that are almost
+    right.
     """
     gr = _grid_rows(gt_grid)
     pr = _grid_rows(pred_grid)
@@ -183,6 +182,81 @@ def teds(gt_grid: dict, pred_grid: dict) -> float:
     """Standard tree edit similarity; the previous row-aligned proxy stays separate."""
     from ..domain.table_similarity import teds as tree_teds
     return tree_teds(gt_grid, pred_grid)
+
+
+def _cell_text(value) -> str:
+    return re.sub(r"\s+", " ", str(value or "")).strip()
+
+
+def _row_strings(grid: dict) -> list[str]:
+    rows: list[list[tuple[int, str]]] = [[] for _ in range(int(grid.get("rows") or 0))]
+    for cell in grid.get("cells") or []:
+        r = int(cell.get("r") or 0)
+        if 0 <= r < len(rows):
+            rows[r].append((int(cell.get("c") or 0), _cell_text(cell.get("text"))))
+    return [" ".join(text for _, text in sorted(row)) for row in rows]
+
+
+def header_rows(grid: dict) -> int:
+    """Rows the header spans: the tallest cell of the first row (1 without spans)."""
+    first = [c for c in grid.get("cells") or [] if int(c.get("r") or 0) == 0]
+    return max([int(c.get("rowspan") or 1) for c in first] or [0])
+
+
+def _header_shape(grid: dict, rows: int) -> list[tuple]:
+    return sorted(
+        (int(c.get("r") or 0), int(c.get("c") or 0), int(c.get("rowspan") or 1), int(c.get("colspan") or 1))
+        for c in grid.get("cells") or [] if int(c.get("r") or 0) < rows
+    )
+
+
+def table_cell_metrics(gt_grid: dict, pred_grid: dict) -> dict:
+    """Cell-level accuracy of a predicted grid against the reference.
+
+    Rows are aligned first (Needleman-Wunsch on the row text, `domain.consensus`
+    gap cost), so one dropped row costs that row and not every row below it;
+    within an aligned row a reference cell is compared with the predicted cell
+    that starts at the same column, so a row shifted by one column scores as
+    wrong. A reference cell is exact when its text, whitespace collapsed, is the
+    same. Cells of unaligned reference rows count as missed with all their
+    characters as errors.
+    """
+    from ..domain.consensus import _align  # noqa: PLC0415 - the one NW alignment
+
+    ref_rows, pred_rows = _row_strings(gt_grid), _row_strings(pred_grid)
+    path = _align(len(ref_rows), len(pred_rows),
+                  lambda i, j: min(1.0, cer(ref_rows[i], pred_rows[j])))
+    row_map = {i: j for i, j in path if i is not None and j is not None}
+    predicted = {(int(c.get("r") or 0), int(c.get("c") or 0)): _cell_text(c.get("text"))
+                 for c in pred_grid.get("cells") or []}
+    cells = exact = characters = errors = 0
+    for cell in gt_grid.get("cells") or []:
+        reference = _cell_text(cell.get("text"))
+        row = row_map.get(int(cell.get("r") or 0))
+        guess = predicted.get((row, int(cell.get("c") or 0)), "") if row is not None else ""
+        cells += 1
+        characters += len(reference)
+        exact += int(reference == guess)
+        errors += _edit_distance(reference, guess)
+    ref_header, pred_header = header_rows(gt_grid), header_rows(pred_grid)
+    return {
+        "reference_cells": cells,
+        "exact_cells": exact,
+        "cell_exact": exact / cells if cells else None,
+        "reference_characters": characters,
+        "character_errors": errors,
+        "cer": errors / characters if characters else None,
+        "reference_rows": len(ref_rows),
+        "predicted_rows": len(pred_rows),
+        "missing_rows": sum(1 for i, j in path if i is not None and j is None),
+        "extra_rows": sum(1 for i, j in path if i is None and j is not None),
+        "header_rows": ref_header,
+        "header_structure_ok": (
+            pred_grid.get("cols") == gt_grid.get("cols")
+            and pred_header == ref_header
+            and _header_shape(pred_grid, pred_header) == _header_shape(gt_grid, ref_header)
+        ),
+    }
 
 
 def table_metrics(gt_grid: dict, pred_otsl: str, lang: str = "it") -> dict:
@@ -214,6 +288,7 @@ def table_metrics(gt_grid: dict, pred_otsl: str, lang: str = "it") -> dict:
         "teds": teds(gt_grid, pred),
         "teds_method": "tree_edit_distance_apted",
         "row_aligned_similarity": row_aligned_similarity(gt_grid, pred),
+        **table_cell_metrics(gt_grid, pred),
     }
 
 
@@ -227,16 +302,16 @@ def _norm(points: list) -> list[float]:
 
 
 def _project_table_hint(project_id: int) -> str:
-    """Hint di schema tabella del progetto (v. `services/table_hint.py`)."""
+    """The project's table schema hint (see `services/table_hint.py`)."""
     return table_hint_svc.get_table_hint(projectstore.settings_json(project_id))
 
 
 def _schema_labels(project_id: int) -> list:
-    """Classi del progetto (default + custom) per il bridge nativa → canonica."""
+    """The project's classes (default + custom) for the native → canonical bridge."""
     return labeling.project_schema(projectstore.settings_json(project_id)).labels
 
 
-# --- valutazione pagina -------------------------------------------------------
+# --- page evaluation ----------------------------------------------------------
 
 
 def _evaluate_page(
@@ -260,9 +335,8 @@ def _evaluate_page(
             continue
         gt_items.append(
             {
-                # L'API del modello restituisce coordinate 0-1000. Conservare
-                # qui i pixel sorgente rendeva IoU e overlay dipendenti dalla
-                # risoluzione della pagina e quindi scientificamente falsi.
+                # The model's API returns 0-1000 coordinates. Keeping source pixels here made
+                # IoU and overlay depend on the page's resolution, and so scientifically false.
                 "bbox": normalized_bbox,
                 "source_bbox": source_bbox,
                 "label": b["label"],
@@ -271,21 +345,20 @@ def _evaluate_page(
             }
         )
 
-    # «Solo tabelle»: si misura la struttura della tabella, non la segmentazione
-    # né le label. Evita del tutto il rumore della tassonomia (una testata
-    # `Title` vs `Page-header` non deve abbassare il punteggio della tabella).
+    # "Tables only": the structure of the table is measured, not the segmentation or the labels.
+    # It avoids the noise of the taxonomy altogether (a `Title` vs `Page-header` masthead must
+    # not lower the table's score).
     if table_only:
         gt_items = [g for g in gt_items if g["label"] == "Table"]
         with_text = True
 
     try:
         image = pagesvc.load_source_image(page)
-        # I modelli solo end2end (LightOnOCR-3, Unlimited-OCR-2, DeepSeek-OCR…)
-        # non hanno un prompt di layout: si misurano sulla loro generazione
-        # nativa, che porta anche il contenuto di ogni blocco. Gli adapter a
-        # pipeline «official» (Qwen3-VL, PaddleOCR-VL, MinerU2.5, GLM, TeleOCR)
-        # si misurano allo stesso modo, ma con la pipeline del produttore:
-        # altrimenti non sarebbero misurabili (non hanno `prompt_for("layout")`).
+        # end2end-only models (LightOnOCR-3, Unlimited-OCR-2, DeepSeek-OCR…) have no layout
+        # prompt: they are measured on their native generation, which also carries the content
+        # of every block. Adapters with an "official" pipeline (Qwen3-VL, PaddleOCR-VL,
+        # MinerU2.5, GLM, TeleOCR) are measured the same way, but with the vendor's pipeline:
+        # otherwise they could not be measured (they have no `prompt_for("layout")`).
         adapter = getattr(client, "adapter", None)
         mode = getattr(adapter, "native_prefill_mode", None)
         end2end = mode in {"end2end", "official"}
@@ -315,9 +388,9 @@ def _evaluate_page(
             "error": str(exc),
         }
 
-    # Bridge nativa → canonica: un modello emette i propri nomi (`header`,
-    # `page_number`, `table`); senza tradurli ogni confronto con la verità
-    # canonica è zero. È lo stesso bridge del prefill (`model_labels`).
+    # Native → canonical bridge: a model emits its own names (`header`, `page_number`, `table`);
+    # without translating them every comparison with the canonical truth is zero. It is the same
+    # bridge as the prefill's (`model_labels`).
     if schema_labels is not None and adapter is not None:
         from . import model_labels  # noqa: PLC0415
 
@@ -330,10 +403,9 @@ def _evaluate_page(
                 item["label"] = resolved
 
     if table_only:
-        # Un modello può restituire la tabella in un blocco etichettato `Table`
-        # oppure (end2end) con contenuto OTSL/HTML in un blocco qualsiasi: si
-        # tengono entrambi, altrimenti una tabella corretta ma mal etichettata
-        # conterebbe zero.
+        # A model can return the table in a block labelled `Table` or (end2end) with OTSL/HTML
+        # content in any block: both are kept, otherwise a correct but wrongly labelled table
+        # would count zero.
         pred_items = [
             p for p in pred_items
             if str(p.get("label") or "") == "Table"
@@ -341,7 +413,7 @@ def _evaluate_page(
             or "<table" in str(p.get("content") or "").lower()
         ]
 
-    # riordina per label/ordine (qualsiasi ordine emesso dal modello = reading order)
+    # reorder by label/order (whatever order the model emitted = reading order)
     page_result = {
         "page_id": page["id"],
         "rel_path": page["rel_path"],
@@ -359,9 +431,8 @@ def _evaluate_page(
     }
 
     if with_text:
-        # end2end: il contenuto è quello del blocco predetto abbinato (IoU 0.5).
-        # Un blocco non trovato non ha contenuto da misurare e resta fuori:
-        # lo conta già il recall del layout.
+        # end2end: the content is that of the matched predicted block (IoU 0.5). A block not
+        # found has no content to measure and stays out: the layout recall already counts it.
         matched_content = {
             gi: str(pred_items[pi].get("content") or "")
             for gi, pi in page_result["layout"]["pairs"]
@@ -371,8 +442,8 @@ def _evaluate_page(
             if end2end:
                 return matched_content.get(gi)
             crop = pagesvc.crop_block_jpeg(page, [int(v) for v in g["source_bbox"]])
-            # Il hint si passa solo quando esiste: un client legacy senza il
-            # parametro resta compatibile.
+            # The hint is passed only when it exists: a legacy client without the parameter
+            # stays compatible.
             extra = {"hint": table_hint} if table_hint else {}
             return client.recognize(_image_from_bytes(crop), g["label"], **extra)
 
@@ -404,7 +475,7 @@ def _evaluate_page(
                     )
                 except Exception as exc:  # noqa: BLE001
                     warnings.append(msg("text_error_w", lang, id=g["id"], exc=exc))
-    # Azioni concrete per la prossima iterazione di annotazione.
+    # Concrete actions for the next annotation iteration.
     if page_result["layout"]["recall"] < 0.8:
         page_result["actions"].append(msg("action_add_similar", lang))
     if page_result["order"]["levenshtein_norm"] > 0.2:
@@ -427,8 +498,8 @@ def _image_from_bytes(data: bytes):
 # --- valutazione progetto -----------------------------------------------------
 
 
-def _has_finished_training(project_id: int) -> bool:
-    """Vero se almeno un training del progetto è arrivato in fondo."""
+def has_finished_training(project_id: int) -> bool:
+    """True when at least one of the project's trainings reached the end."""
     from . import trainer  # noqa: PLC0415
 
     root = trainer.runs_dir(project_id)
@@ -448,12 +519,12 @@ def evaluate_project(
     limit: int = 50,
     lang: str = "it",
 ) -> dict:
-    """Valuta il val split; scrive report JSON in eval_<ts>/report.json."""
+    """Evaluate the val split; write a JSON report to eval_<ts>/report.json."""
     warnings: list[str] = []
     page_data = builder.collect_pages_with_blocks(project_id)
     if not page_data:
         raise ValueError(msg("no_pages_annotated", lang))
-    # parametri split coerenti con l'ultima build del dataset (se presente)
+    # split parameters consistent with the last dataset build (when present)
     ratio, seed, split_strategy, approved_only = 0.9, 42, "page", False
     collection_scope: dict = {"kind": "project", "collections": [], "include_unassigned": True}
     report_path = builder._project_dir(project_id) / "dataset" / "report.json"  # noqa: SLF001
@@ -475,20 +546,19 @@ def evaluate_project(
     scope_ids = collectionsvc.scope_pages(project_id, collection_scope)
     if scope_ids is not None:
         page_data = {pid: data for pid, data in page_data.items() if pid in scope_ids}
-    # La verità di una valutazione è solo ciò che una persona ha approvato,
-    # qualunque cosa dica l'ultima build del dataset: una pagina con bozze mai
-    # verificate conterebbe l'output del modello come risposta giusta, e il
-    # punteggio misurerebbe quanto il modello somiglia a se stesso.
+    # The truth of an evaluation is only what a person approved, whatever the last dataset build
+    # says: a page with drafts never verified would count the model's output as the right
+    # answer, and the score would measure how much the model resembles itself.
     page_data = {
         pid: data for pid, data in page_data.items()
         if data["page"]["status"] in {"approved", "exported"}
     }
     if not page_data:
         raise ValueError(msg("no_gold_pages", lang))
-    # Il val split serve a tenere fuori le pagine viste in training. Finché
-    # nessun training è finito nessuna pagina è stata vista: la baseline si
-    # misura su tutte le pagine approvate, non su un decimo di esse.
-    scope = "val" if _has_finished_training(project_id) else "all_approved"
+    # The val split serves to keep out the pages seen in training. As long as no training has
+    # finished no page has been seen: the baseline is measured on all the approved pages, not on
+    # a tenth of them.
+    scope = "val" if has_finished_training(project_id) else "all_approved"
     if scope == "val":
         _train, val_ids = builder.compute_split(
             project_id, ratio, seed, split_strategy, approved_only=approved_only, page_filter=scope_ids,
@@ -515,7 +585,7 @@ def evaluate_project(
         )
         pages_result.append(res)
 
-    # aggregazioni solo sulle pagine valutate con successo
+    # aggregates only over the pages evaluated successfully
     ok_pages = [p for p in pages_result if "error" not in p]
     n_text = sum(len(p["text"]) for p in ok_pages)
     n_tables = sum(len(p["tables"]) for p in ok_pages)
@@ -652,13 +722,15 @@ def start_evaluation(project_id: int, *, lang: str = "it", **kwargs) -> dict:
 
     def worker() -> None:
         try:
-            job.update(report=evaluate_with_baseline(project_id, lang=lang, **kwargs), state="done")
+            outcome = {"report": evaluate_with_baseline(project_id, lang=lang, **kwargs), "state": "done"}
         except Exception as exc:  # noqa: BLE001 - the error goes to the status, not lost
-            job.update(error=str(exc), state="error")
+            outcome = {"error": str(exc), "state": "error"}
         try:
-            _save_state(project_id, job)
+            # Disk first: whoever sees the evaluation ended must find it there after a restart.
+            _save_state(project_id, {**job, **outcome})
         except OSError:
             pass  # the in-memory status still answers until the next restart
+        job.update(outcome)
 
     threading.Thread(target=worker, name=f"evaluate-{project_id}", daemon=True).start()
     return {"started": True, "state": "running"}

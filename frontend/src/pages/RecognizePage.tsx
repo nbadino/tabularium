@@ -15,7 +15,7 @@ import { useI18n } from '../i18n'
 import { matchesCollection, UNASSIGNED, useCollections } from '../app/collections'
 import type { CollectionFilter } from '../app/collections'
 import { pageLabel, pageShortLabel } from '../lib/pageLabel'
-import { runTitle, useModelNames } from '../app/models/names'
+import { runTitle, useModelNames, useReadsDocuments } from '../app/models/names'
 import { API_BASE } from '../lib/endpoints'
 import { RecognitionRunControls } from '../app/RunControls'
 
@@ -49,11 +49,11 @@ interface ModelRuntimeInfo {
   adapter_id: string
   vram_warning: string | null
   local_serve_blocker?: string | null
-  /** Verdetto del registro: il modello gira su questa macchina (es. via MLX). */
+  /** The registry's verdict: the model runs on this machine (e.g. through MLX). */
   local?: { runnable: boolean }
 }
 
-function RunSummary({ run, onChange, onError }: { run: RecognitionRun; onChange: (run: RecognitionRun) => void; onError: (e: unknown) => void }) {
+function RunSummary({ run, canEdit, onChange, onError }: { run: RecognitionRun; canEdit: boolean; onChange: (run: RecognitionRun) => void; onError: (e: unknown) => void }) {
   const { t } = useI18n()
   const nameOf = useModelNames()
   const active = run.state === 'queued' || run.state === 'running'
@@ -63,7 +63,7 @@ function RunSummary({ run, onChange, onError }: { run: RecognitionRun; onChange:
     ? `recognition.provider.${provider}`
     : null
   return (
-    <Module tab={active ? t('recognition.current') : t('recognition.recent')} aux={<Badge tone={runTone(run)}>{runLabel(run, t)}</Badge>}>
+    <Module tab={active ? t('recognition.current') : t('recognition.latestRun')} aux={<Badge tone={runTone(run)}>{runLabel(run, t)}</Badge>}>
       <div className="flex flex-wrap items-baseline gap-x-4 gap-y-1">
         <strong className="text-[16px]">{runTitle(run, nameOf)}</strong>
         <span className="mono text-[11px] text-[color:var(--color-ink-3)]">
@@ -82,7 +82,7 @@ function RunSummary({ run, onChange, onError }: { run: RecognitionRun; onChange:
         {run.items?.[0] && (
           <Link
             to={projectPath(run.project_id, 'studio', { page: run.items[0].page_id, run: run.id })}
-            className="btn btn-primary no-underline"
+            className="btn no-underline"
           >
             {t('recognition.openStudio')}
           </Link>
@@ -90,7 +90,7 @@ function RunSummary({ run, onChange, onError }: { run: RecognitionRun; onChange:
         <Link to={projectPath(run.project_id, `riconoscimenti/${run.id}`)} className="btn btn-primary no-underline">
           {t('recognition.openResults')}
         </Link>
-        <RecognitionRunControls run={run} onChange={onChange} onError={onError} />
+        {canEdit && <RecognitionRunControls run={run} onChange={onChange} onError={onError} />}
       </div>
     </Module>
   )
@@ -118,6 +118,12 @@ export default function RecognizePage() {
   const [savedModels, setSavedModels] = useState<SavedModel[]>([])
   const savedModelId = savedModelOf(engine)
   const savedModel = savedModelId == null ? null : savedModels.find((item) => item.id === savedModelId) ?? null
+  // Models that read whole documents (Unlimited-OCR 2) get the pages together;
+  // the option exists only for them, so nobody else sees a choice that does nothing.
+  const readsDocuments = useReadsDocuments()
+  const runAdapterId = savedModel ? savedModel.model_adapter_id : engine === 'model' ? inference.adapterId : null
+  const documentCapable = readsDocuments(runAdapterId)
+  const [asDocument, setAsDocument] = useState(true)
   const savedModelNoKey = savedModel != null && !canUseSavedModel(savedModel)
   const [disableAfter, setDisableAfter] = useState(true)
   const [busy, setBusy] = useState(false)
@@ -128,9 +134,9 @@ export default function RecognizePage() {
   const [engineTouched, setEngineTouched] = useState(false)
 
   useEffect(() => {
-    // Lo store di inferenza vive in memoria: un refresh di questa pagina
-    // partirebbe con lo stato salvato nel browser (senza `available`), e la
-    // sessione sembrerebbe non raggiungibile. Si riallinea dal backend.
+    // The inference store lives in memory: a refresh of this page would start with the state
+    // saved in the browser (without `available`), and the session would look unreachable. It is
+    // realigned from the backend.
     void syncInferenceFromBackend().catch(() => {})
     void Promise.all([
       apiGet<{ items: ModelRuntimeInfo[] }>('/models').then((out) => setModelRuntime(out.items)),
@@ -167,9 +173,9 @@ export default function RecognizePage() {
       if (active) setCurrent(await apiGet<RecognitionRun>(`/projects/${pid}/recognition-runs/${active.id}`))
     } catch (e) {
       if (e instanceof ApiError && e.status === 404) {
-        // Il frontend built può essere già aggiornato mentre un processo
-        // FastAPI avviato prima della build conserva ancora le vecchie route.
-        // L'archivio resta utilizzabile; serve solo riavviare quel processo.
+        // The built frontend may already be updated while a FastAPI process started before the
+        // build still keeps the old routes. The archive stays usable; that process only needs a
+        // restart.
         setBackendRestartRequired(true)
         setRuns([])
         return
@@ -190,8 +196,8 @@ export default function RecognizePage() {
     if (pid === '') { setPagesLoading(false); return }
     setPagesLoading(true)
     try {
-      // Le pagine sono il contenuto primario: un problema nel solo storico
-      // delle run non deve far apparire vuoto un archivio che non lo è.
+      // The pages are the primary content: a problem in the run history alone must not make an
+      // archive that is not empty look empty.
       const pageOut = await apiGet<{ items: PageItem[] }>(`/projects/${pid}/pages`)
       setPages(pageOut.items)
       if (Number(params.get('project')) === pid) {
@@ -208,6 +214,8 @@ export default function RecognizePage() {
   const routeProjectId = useRouteProjectId()
 
   const projects = useProjects((pid) => void onProject(Number(params.get('project')) || pid), setError)
+  const currentProject = projects.find((p) => p.id === projectId) ?? null
+  const canEdit = currentProject?.access ? currentProject.access.can_edit : true
 
   useEffect(() => {
     if (!current || (current.state !== 'queued' && current.state !== 'running')) return
@@ -219,8 +227,8 @@ export default function RecognizePage() {
         setCurrent(next)
         if (next.state !== 'queued' && next.state !== 'running') {
           await loadRuns(next.project_id)
-          // Bozze e blocchi delle pagine sono cambiati: le miniature e la
-          // domanda «sostituire le bozze?» devono vedere i numeri nuovi.
+          // The pages' drafts and blocks have changed: the thumbnails and the question "replace
+          // the drafts?" must see the new numbers.
           const refreshed = await apiGet<{ items: PageItem[] }>(`/projects/${next.project_id}/pages`)
           if (!stopped) setPages(refreshed.items)
         }
@@ -248,29 +256,26 @@ export default function RecognizePage() {
   const renderedPages = visiblePages.slice(0, pageLimit)
   const unrecognized = useMemo(() => scopedPages.filter((page) => (page.blocks ?? 0) === 0), [scopedPages])
   const runtimeWarning = modelRuntime.find((item) => item.adapter_id === inference.adapterId)
-  // «Pronto» = raggiungibile davvero (ping del backend), non solo attivato:
-  // un endpoint configurato ma giù non deve sembrare operativo.
-  // «Pronto» dell'OCR non è un'assunzione: se il motore non è installato nel
-  // backend l'elaborazione muore con un messaggio di pip. Finché il backend
-  // non risponde restiamo sul comportamento precedente, per non gridare al lupo.
+  // "Ready" = really reachable (the backend's ping), not only activated: an endpoint configured
+  // but down must not look operational. The OCR's "Ready" is not an assumption: when the engine
+  // is not installed in the backend the job dies with a pip message. Until the backend answers we
+  // stay on the previous behaviour, so as not to cry wolf.
   const ocrReady = engines ? engines.ocr.available : true
-  // La disponibilità viene dal ping *live* di `prefill-engines` quando c'è:
-  // lo store può essere vecchio (configurata altrove o pagina ricaricata).
+  // Availability comes from the *live* ping of `prefill-engines` when there is one: the store may
+  // be old (configured elsewhere or page reloaded).
   const modelAvailable = engines ? engines.model.available : inference.available
   const modelReady = engine === 'ocr' ? ocrReady : savedModelId != null ? savedModel != null && !savedModelNoKey : inference.enabled && modelAvailable
-  // Su una macchina senza CUDA locale «l'endpoint non risponde» è il sintomo,
-  // non la causa: mostrarli entrambi manda a controllare un endpoint che non
-  // potrà mai rispondere. Vince la causa, che dice anche come uscirne.
-  // Senza CUDA un modello può comunque girare qui via MLX: lo dice il verdetto
-  // del registro, che vince sulla sola assenza di CUDA.
+  // On a machine without local CUDA "the endpoint does not answer" is the symptom, not the cause:
+  // showing both sends people to check an endpoint that can never answer. The cause wins, and it
+  // also says how to get out of it. Without CUDA a model can still run here through MLX: the
+  // registry's verdict says so, and it wins over the mere absence of CUDA.
   const noLocalGpu = engine === 'model' && !inference.isCloud && !modelAvailable && runtimeWarning?.local?.runnable !== true && caps?.local_cuda === false
-  // La macchina può servire *qualcosa* in locale? Su Apple Silicon sì, via
-  // MLX — ma non quel modello, se non ha un checkpoint MLX. Distinguere le due
-  // cose evita di dire «questa macchina non può» quando può, solo con un
-  // altro modello.
+  // Can the machine serve *something* locally? On Apple Silicon yes, through MLX — but not that
+  // model, when it has no MLX checkpoint. Telling the two apart avoids saying "this machine
+  // cannot" when it can, only with another model.
   const localRuntimeAvailable = (caps?.local_compute?.usable_runtimes?.length ?? 0) > 0
-  // Shift+clic seleziona l'intervallo dall'ultima pagina toccata, come in
-  // qualsiasi elenco di file: su 361 pagine, una alla volta non è un gesto.
+  // Shift+click selects the range from the last page touched, as in any list of files: over 361
+  // pages, one at a time is not a gesture.
   const lastPicked = useRef<number | null>(null)
   const shiftHeld = useRef(false)
   const toggle = (id: number) => {
@@ -298,21 +303,31 @@ export default function RecognizePage() {
     })
   }
 
-  // Le pagine scelte che hanno già bozze: una sostituzione le cancella, e con
-  // loro le correzioni fatte senza spuntare «Verificato» (restano bozze).
-  // Si chiede prima, invece di sostituire in silenzio.
-  const [askReplace, setAskReplace] = useState<{ pages: number; drafts: number } | null>(null)
+  // The chosen pages that already have drafts, verified/manual blocks or an approval: ask first
+  // whether to add, replace only the drafts, or replace everything (R9).
+  const [askReplace, setAskReplace] = useState<{
+    pagesWithDrafts: number
+    drafts: number
+    pagesWithHuman: number
+    humanBlocks: number
+    approvedPages: number
+  } | null>(null)
   const onStartClick = () => {
     if (projectId === '' || selected.size === 0) return
-    const withDrafts = pages.filter((page) => selected.has(page.id) && (page.drafts ?? 0) > 0)
-    if (withDrafts.length > 0) {
-      setAskReplace({ pages: withDrafts.length, drafts: withDrafts.reduce((sum, page) => sum + (page.drafts ?? 0), 0) })
+    const picked = pages.filter((page) => selected.has(page.id))
+    const withDrafts = picked.filter((page) => (page.drafts ?? 0) > 0)
+    const drafts = withDrafts.reduce((sum, page) => sum + (page.drafts ?? 0), 0)
+    const humanBlocks = picked.reduce((sum, page) => sum + Math.max(0, (page.blocks ?? 0) - (page.drafts ?? 0)), 0)
+    const pagesWithHuman = picked.filter((page) => Math.max(0, (page.blocks ?? 0) - (page.drafts ?? 0)) > 0).length
+    const approvedPages = picked.filter((page) => page.status === 'approved' || page.status === 'exported').length
+    if (drafts > 0 || humanBlocks > 0 || approvedPages > 0) {
+      setAskReplace({ pagesWithDrafts: withDrafts.length, drafts, pagesWithHuman, humanBlocks, approvedPages })
       return
     }
     void start('replace_drafts')
   }
 
-  const start = async (mode: 'replace_drafts' | 'merge') => {
+  const start = async (mode: 'replace_drafts' | 'merge' | 'replace_all', confirm = false) => {
     setAskReplace(null)
     if (projectId === '' || selected.size === 0) return
     setBusy(true)
@@ -323,7 +338,8 @@ export default function RecognizePage() {
         engine: savedModelId != null ? 'model' : engine,
         ...(savedModelId != null ? { profile_id: savedModelId } : {}),
         mode,
-        model_mode: 'native',
+        ...(mode === 'replace_all' ? { confirm } : {}),
+        model_mode: documentCapable && asDocument ? 'document' : 'native',
         stop_policy: canManageInference && disableAfter && engine === 'model' ? 'disable_inference' : 'none',
       })
       setCurrent(run)
@@ -337,12 +353,23 @@ export default function RecognizePage() {
 
   return (
     <div className="p-3">
-      <PageHeader title={t('recognition.title')} />
-      <div className="mb-3 flex flex-wrap gap-2">
-        {routeProjectId == null && <Link to="/progetti?nuovo=1" className="btn btn-sm no-underline">{t('projects.new')}</Link>}
-        {projectId !== '' && <Link to={`/progetti/${projectId}`} className="btn btn-sm no-underline">{t('workflow.addPages')}</Link>}
-      </div>
+      <PageHeader
+        title={t('recognition.title')}
+        aux={
+          (routeProjectId == null || (canEdit && projectId !== '')) ? (
+            <>
+              {routeProjectId == null && <Link to="/progetti?nuovo=1" className="btn btn-sm no-underline">{t('projects.new')}</Link>}
+              {canEdit && projectId !== '' && <Link to={`/progetti/${projectId}`} className="btn btn-sm no-underline">{t('workflow.addPages')}</Link>}
+            </>
+          ) : undefined
+        }
+      />
 
+      {!canEdit && (
+        <div className="mb-3">
+          <Notice tone="neutral">{t('recognition.readOnlyNotice')}</Notice>
+        </div>
+      )}
       {error != null && <div className="mb-3"><ErrorNotice error={error} onDismiss={() => setError(null)} /></div>}
       {backendRestartRequired && (
         <div className="mb-3">
@@ -354,9 +381,9 @@ export default function RecognizePage() {
           </Notice>
         </div>
       )}
-      {current && <div className="mb-3"><RunSummary run={current} onChange={(next) => setCurrent((before) => (before ? { ...before, ...next, items: before.items } : next))} onError={setError} /></div>}
+      {current && <div className="mb-3"><RunSummary run={current} canEdit={canEdit} onChange={(next) => setCurrent((before) => (before ? { ...before, ...next, items: before.items } : next))} onError={setError} /></div>}
 
-      <div className="grid gap-3 xl:grid-cols-[minmax(0,1fr)_360px]">
+      <div className="grid grid-cols-1 gap-3 xl:grid-cols-[minmax(0,1fr)_360px]">
         <Module tab={t('recognition.pages')} flush aux={<span>{t('recognition.selected', { n: selected.size })} <span className="text-[color:var(--color-ink-3)]">· {t('recognition.rangeHint')}</span></span>}>
           <div className="flex flex-wrap items-end gap-3 border-b border-[color:var(--color-rule)] p-3">
             {routeProjectId == null && (
@@ -395,8 +422,8 @@ export default function RecognizePage() {
               </Field>
             </div>
             <button type="button" className="btn" disabled={visiblePages.length === 0} onClick={() => setSelected((before) => new Set([...before, ...visiblePages.map((page) => page.id)]))}>{t('recognition.selectAll')}</button>
-            {/* La scelta più frequente su un corpus già in parte riconosciuto:
-                le pagine che non hanno ancora nessun blocco. */}
+            {/* The most frequent choice on a corpus already partly recognised: the pages that
+                have no block yet. */}
             {unrecognized.length > 0 && unrecognized.length < scopedPages.length && (
               <button type="button" className="btn" onClick={() => setSelected(new Set(unrecognized.map((page) => page.id)))}>
                 {t('recognition.selectUnrecognized', { n: unrecognized.length })}
@@ -453,6 +480,9 @@ export default function RecognizePage() {
                           />
                           <span className="mono min-w-0 flex-1 truncate text-[11px]" title={pageLabel(page)}>{pageShortLabel(page)}</span>
                           {(page.drafts ?? 0) > 0 && <Badge tone="warn">{t('home.draftsBadge', { n: page.drafts ?? 0 })}</Badge>}
+                          {!(page.drafts ?? 0) && (page.status === 'approved' || page.status === 'exported') && (
+                            <Badge tone="ok">{t('vocab.status.approved')}</Badge>
+                          )}
                         </span>
                       </label>
                     </li>
@@ -471,9 +501,9 @@ export default function RecognizePage() {
         </Module>
 
         <div className="space-y-3">
-          {/* Il pannello resta in vista mentre si scorre l'elenco: chi sceglie
-              pagine in fondo ha modello e «Avvia» a portata senza risalire.
-              Le esecuzioni recenti gli scorrono sotto. */}
+          {/* The panel stays in view while the list scrolls: whoever chooses pages at the bottom
+              has the model and "Start" within reach without going back up. The recent runs scroll
+              below it. */}
           <div className="space-y-3 xl:sticky xl:top-0 xl:z-10 xl:max-h-[calc(100vh-7rem)] xl:overflow-y-auto xl:pr-2 xl:bg-[color:var(--color-sheet)]">
           <Module tab={t('recognition.newRun')}>
             <Field label={t('recognition.engine')}>
@@ -506,6 +536,12 @@ export default function RecognizePage() {
             <p className="mt-1 text-[11px] text-[color:var(--color-ink-2)]">
               {t(savedModelId != null ? 'recognition.savedModelHint' : engine === 'model' ? 'recognition.servedModelHint' : 'recognition.localOcrHint')}
             </p>
+            {savedModelId == null && (!inference.enabled || !modelAvailable) && (
+              <p className="mt-1 text-[11px] text-[color:var(--color-ink-2)]">
+                {t('recognition.activeModelUnavailableHint')}{' '}
+                <Link to="/modelli" className="font-semibold underline underline-offset-2">{t('recognition.configureInModels')}</Link>
+              </p>
+            )}
             {savedModelNoKey && <Notice tone="warn">{t('recognition.savedModelNoKey')}</Notice>}
             {engine === 'model' && !inference.isCloud && runtimeWarning?.vram_warning && (
               <Notice tone="warn">{runtimeWarning.vram_warning}</Notice>
@@ -570,13 +606,19 @@ export default function RecognizePage() {
                 </Link>
               )}
             </div>
+            {documentCapable && (
+              <label className="mt-3 flex items-start gap-2 text-[12px]">
+                <input type="checkbox" checked={asDocument} onChange={(e) => setAsDocument(e.target.checked)} />
+                <span><b className="font-semibold">{t('recognition.asDocument')}</b><span className="mt-0.5 block text-[11px] text-[color:var(--color-ink-3)]">{t('recognition.asDocumentHint')}</span></span>
+              </label>
+            )}
             {engine === 'model' && canManageInference && (
               <label className="mt-3 flex items-start gap-2 text-[12px]">
                 <input type="checkbox" checked={disableAfter} onChange={(e) => setDisableAfter(e.target.checked)} />
                 <span><b className="font-semibold">{t('recognition.stopAfter')}</b><span className="mt-0.5 block text-[11px] text-[color:var(--color-ink-3)]">{t('recognition.stopAfterHint')}</span></span>
               </label>
             )}
-            <button type="button" onClick={onStartClick} disabled={backendRestartRequired || busy || projectId === '' || selected.size === 0 || !modelReady} className="btn btn-primary mt-4 w-full">
+            <button type="button" onClick={onStartClick} disabled={!canEdit || backendRestartRequired || busy || projectId === '' || selected.size === 0 || !modelReady} className="btn btn-primary mt-4">
               <IconPlayground size={13} />{busy ? t('recognition.starting') : t('recognition.start')}
             </button>
           </Module>
@@ -586,6 +628,7 @@ export default function RecognizePage() {
             projectId={projectId}
             pageIds={[...selected]}
             canManage={canManageInference}
+            canEdit={canEdit}
             currentModel={nameOf(inference.adapterId) ?? inference.model ?? ''}
           />
           </div>
@@ -607,25 +650,47 @@ export default function RecognizePage() {
           </Collapsible>
         </div>
       </div>
-      {askReplace && (
-        <Modal
-          title={t('recognition.replace.title')}
-          onClose={() => setAskReplace(null)}
-          footer={
-            <div className="flex flex-wrap justify-end gap-2">
-              <button type="button" className="btn" onClick={() => setAskReplace(null)}>{t('common.cancel')}</button>
-              <button type="button" className="btn" onClick={() => void start('merge')}>{t('recognition.replace.merge')}</button>
-              <button type="button" className="btn btn-primary" onClick={() => void start('replace_drafts')}>{t('recognition.replace.replace')}</button>
+      {askReplace && (() => {
+        const hasProtected = askReplace.approvedPages > 0 || askReplace.humanBlocks > 0
+        return (
+          <Modal
+            title={t(hasProtected ? 'recognition.replace.titleAll' : 'recognition.replace.title')}
+            onClose={() => setAskReplace(null)}
+            footer={
+              <div className="flex flex-wrap justify-end gap-2">
+                <button type="button" data-autofocus className="btn" onClick={() => setAskReplace(null)}>{t('common.cancel')}</button>
+                <button type="button" className="btn" onClick={() => void start('merge')}>{t('recognition.replace.merge')}</button>
+                {askReplace.drafts > 0 && (
+                  <button type="button" className="btn btn-primary" onClick={() => void start('replace_drafts')}>{t('recognition.replace.replace')}</button>
+                )}
+                {hasProtected && (
+                  <button type="button" className="btn btn-danger" onClick={() => void start('replace_all', true)}>{t('recognition.replace.replaceAll')}</button>
+                )}
+              </div>
+            }
+          >
+            <div className="space-y-2 p-3 text-[13px]">
+              {askReplace.drafts > 0 && (
+                <p>{t('recognition.replace.body', { pages: askReplace.pagesWithDrafts, drafts: askReplace.drafts })}</p>
+              )}
+              {askReplace.approvedPages > 0 ? (
+                <p>{t('recognition.replace.approvedBody', { pages: askReplace.approvedPages, blocks: askReplace.humanBlocks })}</p>
+              ) : askReplace.humanBlocks > 0 ? (
+                <p>{t('recognition.replace.humanBody', { pages: askReplace.pagesWithHuman, blocks: askReplace.humanBlocks })}</p>
+              ) : null}
+              {askReplace.drafts > 0 && (
+                <p className="text-[12px] text-[color:var(--color-warn)]">{t('recognition.replace.warning')}</p>
+              )}
+              {hasProtected && (
+                <p className="border border-[color:var(--color-warn-rule)] bg-[color:var(--color-warn-wash)] p-2 text-[12px] text-[color:var(--color-warn)]">
+                  {t('recognition.replace.replaceAllWarning')}
+                </p>
+              )}
+              <p className="text-[12px] text-[color:var(--color-ink-2)]">{t('recognition.replace.mergeHint')}</p>
             </div>
-          }
-        >
-          <div className="space-y-2 p-3 text-[13px]">
-            <p>{t('recognition.replace.body', { pages: askReplace.pages, drafts: askReplace.drafts })}</p>
-            <p className="text-[12px] text-[color:var(--color-warn)]">{t('recognition.replace.warning')}</p>
-            <p className="text-[12px] text-[color:var(--color-ink-2)]">{t('recognition.replace.mergeHint')}</p>
-          </div>
-        </Modal>
-      )}
+          </Modal>
+        )
+      })()}
     </div>
   )
 }

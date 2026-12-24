@@ -2,14 +2,13 @@ import { useLayoutEffect } from 'react'
 import type { RefObject } from 'react'
 
 /**
- * Tiene i figli di `ref` su una riga sola stringendo per gradi.
+ * Keeps the children of `ref` on a single row, shrinking by degrees.
  *
- * Prova i livelli 0…`steps` in ordine e si ferma al primo in cui tutti i figli
- * visibili stanno alla stessa altezza. Il livello è scritto come elenco
- * cumulativo in `data-fit` («1 2 3» al livello 3): il CSS decide cosa togliere a
- * ogni gradino con `[data-fit~='n']`. Misurare invece di fissare soglie in pixel
- * regge le tre lingue, che hanno etichette di lunghezze diverse. Se nemmeno
- * l'ultimo livello basta, la riga va a capo come prima.
+ * It tries the levels 0…`steps` in order and stops at the first in which all the visible children
+ * are at the same height. The level is written as a cumulative list in `data-fit` ("1 2 3" at
+ * level 3): the CSS decides what to remove at every step with `[data-fit~='n']`. Measuring
+ * instead of fixing pixel thresholds holds for the three languages, whose labels have different
+ * lengths. When not even the last level is enough, the row wraps as before.
  */
 export function useFitOneRow(ref: RefObject<HTMLElement | null>, steps: number, deps: unknown[]): void {
   useLayoutEffect(() => {
@@ -28,16 +27,16 @@ export function useFitOneRow(ref: RefObject<HTMLElement | null>, steps: number, 
       }
     }
     fit()
-    // Al primo avvio la misura può cadere prima dei caratteri: con il font di
-    // ripiego le etichette hanno un'altra larghezza, e la barra non cambia
-    // dimensione quando arrivano. Si rimisura a caratteri pronti.
+    // On the first start the measurement can happen before the fonts: with the fallback font the
+    // labels have another width, and the bar does not change size when the fonts arrive. It is
+    // measured again once the fonts are ready.
     let alive = true
     void document.fonts?.ready.then(() => alive && fit())
     if (typeof ResizeObserver === 'undefined')
       return () => {
         alive = false
       }
-    // Solo i cambi di larghezza: l'altezza cambia proprio perché `fit` funziona.
+    // Only the changes of width: the height changes precisely because `fit` works.
     let width = el.clientWidth
     const ro = new ResizeObserver(() => {
       if (el.clientWidth === width) return

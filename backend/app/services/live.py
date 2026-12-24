@@ -1,16 +1,15 @@
-"""Canale live dello Studio: presenza e notifica delle modifiche.
+"""The Studio's live channel: presence and change notifications.
 
-Il WebSocket è **solo push**. Le scritture restano sulla REST: validazioni,
-audit e revisione ottimistica vivono lì, e questo modulo non conosce il
-database. Serve a due cose:
+The WebSocket is **push only**. Writes stay on REST: validation, audit and optimistic revision
+live there, and this module does not know the database. It serves two things:
 
-- dire chi è collegato alla pagina (presenza, "chi sta scrivendo");
-- avvisare gli *altri* che la pagina è cambiata, così il loro canvas si
-  riallinea senza che debbano ricaricare o sovrascrivere.
+- saying who is connected to the page (presence, "who is writing");
+- telling the *others* that the page changed, so their canvas realigns without them having to
+  reload or overwrite.
 
-Gira in memoria, quindi vale per il **singolo processo** del backend — che è
-lo scenario supportato (un processo dashboard). Con più worker servirebbe un
-broker esterno: il confine è qui, in `publish`.
+It runs in memory, so it holds for the backend's **single process** — which is the supported
+scenario (one dashboard process). With several workers an external broker would be needed: the
+boundary is here, in `publish`.
 """
 from __future__ import annotations
 
@@ -19,9 +18,9 @@ import hashlib
 from dataclasses import dataclass, field
 from typing import Any
 
-# Colori distinti, leggibili sul fondo chiaro dello Studio. Il colore di un
-# utente è stabile (derivato dall'identità), così la stessa persona ha sempre
-# la stessa tinta fra una sessione e l'altra.
+# Distinct colours, readable on the Studio's light ground. A user's colour is stable (derived
+# from the identity), so the same person always has the same tint between one session and the
+# next.
 _PALETTE = (
     "#2563eb",
     "#059669",
@@ -37,7 +36,7 @@ _PALETTE = (
 
 
 def color_for(seed: str | None) -> str:
-    """Colore stabile per un'identità (id o username)."""
+    """Stable colour for an identity (id or username)."""
     if not seed:
         return _PALETTE[0]
     digest = hashlib.sha1(seed.encode("utf-8")).hexdigest()
@@ -46,7 +45,7 @@ def color_for(seed: str | None) -> str:
 
 @dataclass
 class Connection:
-    """Una connessione WebSocket aperta su una pagina."""
+    """A WebSocket connection open on a page."""
 
     conn_id: str
     page_id: int
@@ -59,7 +58,7 @@ class Connection:
     cursor: dict | None = field(default=None)
 
     def public(self) -> dict:
-        """Rappresentazione condivisa: mai il socket."""
+        """Shared representation: never the socket."""
         return {
             "conn_id": self.conn_id,
             "user_id": self.user_id,
@@ -71,8 +70,8 @@ class Connection:
 
 
 class LiveHub:
-    """Stanze per pagina. Tutte le mutazioni girano sul loop; `publish` è
-    l'unica porta pensata per essere chiamata da un thread di lavoro."""
+    """Rooms per page. All mutations run on the loop; `publish` is the only door meant to be
+    called from a worker thread."""
 
     def __init__(self) -> None:
         self._rooms: dict[int, dict[str, Connection]] = {}
@@ -126,7 +125,7 @@ class LiveHub:
                 continue
             try:
                 await conn.ws.send_json(message)
-            except Exception:  # noqa: BLE001 — un socket morto non ferma la stanza
+            except Exception:  # noqa: BLE001 — a dead socket does not stop the room
                 dead.append(conn_id)
         for conn_id in dead:
             room.pop(conn_id, None)
@@ -137,10 +136,9 @@ class LiveHub:
         await self.broadcast(page_id, self.presence_message(page_id), exclude=exclude)
 
     def publish(self, page_id: int, message: dict) -> None:
-        """Consegna un messaggio da un thread qualsiasi (endpoint sincrono).
+        """Deliver a message from any thread (synchronous endpoint).
 
-        Non solleva mai: un evento perso è preferibile a un 500 sulla scrittura
-        che l'ha generato.
+        Never raises: a lost event is preferable to a 500 on the write that produced it.
         """
         loop = self._loop
         if loop is None or loop.is_closed():

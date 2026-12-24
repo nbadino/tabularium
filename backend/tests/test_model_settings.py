@@ -46,7 +46,7 @@ def test_model_settings_persist_validate_and_reset(tmp_path, monkeypatch):
     assert mineru["restart_required"] is True
     with pytest.raises(HTTPException, match="preparazione immagini"):
         model_settings.save_settings("mineru2.5", {"image": {"max_pixels": 2_000_000}})
-    with pytest.raises(HTTPException, match="layout_image_size deve contenere"):
+    with pytest.raises(HTTPException, match="layout_image_size must contain"):
         model_settings.save_settings("mineru2.5", {"workflow": {"layout_image_size": [100, 100]}})
 
     saved = model_settings.save_settings("teleocr", {
@@ -68,24 +68,24 @@ def test_model_settings_persist_validate_and_reset(tmp_path, monkeypatch):
     assert saved["effective"]["workflow"]["layout_mode"] == "Segmentation"
     assert saved["restart_required"] is True
 
-    with pytest.raises(HTTPException, match="max_model_len supera"):
+    with pytest.raises(HTTPException, match="max_model_len exceeds"):
         model_settings.save_settings("teleocr", {"serving": {"max_model_len": 32768}})
-    with pytest.raises(HTTPException, match="tra 0.2 e 0.98"):
+    with pytest.raises(HTTPException, match="between 0.2 and 0.98"):
         model_settings.save_settings("teleocr", {"serving": {"gpu_memory_utilization": 1.0}})
     with pytest.raises(HTTPException, match="serving.dtype non valido"):
         model_settings.save_settings("teleocr", {"serving": {"dtype": "int8"}})
     with pytest.raises(HTTPException, match="wrapper ufficiale MonkeyOCRv2"):
         model_settings.save_settings("monkeyocrv2-parsing", {"serving": {"dtype": "half"}})
-    with pytest.raises(HTTPException, match="lasciare spazio per l'immagine"):
+    with pytest.raises(HTTPException, match="leave room for the image"):
         model_settings.save_settings("teleocr", {
             "serving": {"max_model_len": 4096},
             "generation": {"max_tokens": 4096},
         })
-    with pytest.raises(HTTPException, match="uno tra Detection, Segmentation"):
+    with pytest.raises(HTTPException, match="one of Detection, Segmentation"):
         model_settings.save_settings("teleocr", {"workflow": {"layout_mode": "automatic"}})
-    with pytest.raises(HTTPException, match="supera il limite ufficiale"):
+    with pytest.raises(HTTPException, match="exceeds the official limit"):
         model_settings.save_settings("teleocr", {"image": {"max_pixels": 71_372_800}})
-    with pytest.raises(HTTPException, match="workflow non riconosciuto"):
+    with pytest.raises(HTTPException, match="workflow parameter not recognised"):
         model_settings.save_settings("paddleocr-vl", {"workflow": {"layout_mode": "Segmentation"}})
     paddle_defaults = model_settings.get_settings("paddleocr-vl")["recommended"]["workflow"]
     assert paddle_defaults["layout_threshold"] is None
@@ -106,13 +106,13 @@ def test_model_settings_persist_validate_and_reset(tmp_path, monkeypatch):
     assert paddle["effective"]["workflow"]["layout_merge_bboxes_mode"] == "union"
     assert paddle["effective"]["workflow"]["layout_shape_mode"] == "quad"
     assert paddle["effective"]["workflow"]["vl_rec_max_concurrency"] == 8
-    with pytest.raises(HTTPException, match="layout_threshold deve essere un numero tra"):
+    with pytest.raises(HTTPException, match="layout_threshold must be a number between"):
         model_settings.save_settings("paddleocr-vl", {"workflow": {"layout_threshold": 1.1}})
-    with pytest.raises(HTTPException, match="layout_merge_bboxes_mode deve essere uno tra"):
+    with pytest.raises(HTTPException, match="layout_merge_bboxes_mode must be one of"):
         model_settings.save_settings("paddleocr-vl", {"workflow": {"layout_merge_bboxes_mode": "auto"}})
-    with pytest.raises(HTTPException, match="layout_shape_mode deve essere uno tra"):
+    with pytest.raises(HTTPException, match="layout_shape_mode must be one of"):
         model_settings.save_settings("paddleocr-vl", {"workflow": {"layout_shape_mode": "polygon"}})
-    with pytest.raises(HTTPException, match="vl_rec_max_concurrency deve essere un intero"):
+    with pytest.raises(HTTPException, match="vl_rec_max_concurrency must be an integer"):
         model_settings.save_settings("paddleocr-vl", {"workflow": {"vl_rec_max_concurrency": 1.5}})
     with pytest.raises(HTTPException, match="image.min_pixels non è esposto"):
         model_settings.save_settings("teleocr", {"image": {"min_pixels": 1000}})
@@ -129,16 +129,14 @@ def test_model_settings_persist_validate_and_reset(tmp_path, monkeypatch):
     unlimited = model_settings.get_settings("unlimited-ocr-2")
     assert unlimited["recommended"]["workflow"] == {
         "image_mode": "gundam", "ngram_size": 35, "window_size": 128, "max_page_tokens": 20000,
-        "request_scope": "page", "document_window_size": 1024,
     }
     tuned = model_settings.save_settings("unlimited-ocr-2", {
         "workflow": {"ngram_size": 40, "window_size": 1024, "image_mode": "base"},
     })
     assert tuned["effective"]["workflow"] == {
         "image_mode": "base", "ngram_size": 40, "window_size": 1024, "max_page_tokens": 20000,
-        "request_scope": "page", "document_window_size": 1024,
     }
-    with pytest.raises(HTTPException, match="image_mode deve essere uno tra"):
+    with pytest.raises(HTTPException, match="image_mode must be one of"):
         model_settings.save_settings("unlimited-ocr-2", {"workflow": {"image_mode": "crop"}})
     with pytest.raises(HTTPException, match="richiede un logits processor"):
         model_settings.save_settings("unlimited-ocr-2", {"generation": {"no_repeat_ngram_size": 35}})
@@ -205,11 +203,11 @@ def test_monkey_dflash_is_official_default_and_can_be_disabled(tmp_path, monkeyp
         "workflow": {"dflash_num_speculative_tokens": 4},
     })
     assert tuned["effective"]["workflow"]["dflash_num_speculative_tokens"] == 4
-    with pytest.raises(HTTPException, match="deve essere booleano"):
+    with pytest.raises(HTTPException, match="must be a boolean"):
         model_settings.save_settings("monkeyocrv2-parsing", {
             "workflow": {"dflash_enabled": "no"},
         })
-    with pytest.raises(HTTPException, match="intero tra 1 e 16"):
+    with pytest.raises(HTTPException, match="integer between 1 and 16"):
         model_settings.save_settings("monkeyocrv2-parsing", {
             "workflow": {"dflash_num_speculative_tokens": 17},
         })
@@ -241,7 +239,7 @@ def test_glm_uses_upstream_scheduler_default_and_allows_manual_batch_budget(tmp_
     assert saved["effective"]["serving"]["max_num_batched_tokens"] == 32768
     assert saved["effective"]["generation"]["top_p"] == 0.00001
     for field in ("presence_penalty", "frequency_penalty"):
-        with pytest.raises(HTTPException, match="workflow ufficiale glm-ocr"):
+        with pytest.raises(HTTPException, match="official glm-ocr workflow"):
             model_settings.save_settings("glm-ocr", {"generation": {field: 0.2}})
 
 
@@ -262,7 +260,7 @@ def test_model_settings_use_official_qwen_generation_and_deepseek_n_gram_default
     assert deepseek["recommended"]["workflow"] == {"ngram_size": 30, "window_size": 90}
     saved = model_settings.save_settings("deepseek-ocr", {"workflow": {"ngram_size": 40, "window_size": 120}})
     assert saved["effective"]["workflow"] == {"ngram_size": 40, "window_size": 120}
-    with pytest.raises(HTTPException, match="intero tra 1 e 256"):
+    with pytest.raises(HTTPException, match="integer between 1 and 256"):
         model_settings.save_settings("deepseek-ocr", {"workflow": {"ngram_size": 0}})
     with pytest.raises(HTTPException, match="logits processor previsto"):
         model_settings.save_settings("deepseek-ocr", {"generation": {"no_repeat_ngram_size": 30}})
@@ -286,9 +284,9 @@ def test_glm_mtp_tokens_are_model_specific_and_applied_to_cloud_recipe(tmp_path,
     )
     config_json = argv[argv.index("--speculative-config") + 1]
     assert '"num_speculative_tokens":5' in config_json
-    with pytest.raises(HTTPException, match="intero tra 1 e 16"):
+    with pytest.raises(HTTPException, match="integer between 1 and 16"):
         model_settings.save_settings("glm-ocr", {"workflow": {"speculative_tokens": 0}})
-    with pytest.raises(HTTPException, match="non riconosciuto"):
+    with pytest.raises(HTTPException, match="not recognised"):
         model_settings.save_settings("teleocr", {"workflow": {"speculative_tokens": 5}})
 
 
@@ -356,14 +354,14 @@ def test_mlx_variant_and_repetition_guard(tmp_path, monkeypatch):
 
     with pytest.raises(HTTPException, match="variante"):
         model_settings.save_settings("qwen3-vl-8b", {"mlx": {"repo": "mlx-community/nope"}})
-    # Un modello che non dichiara il guard non accetta i suoi campi.
+    # A model that does not declare the guard does not accept its fields.
     with pytest.raises(HTTPException, match="non riconosciuto"):
         model_settings.save_settings("paddleocr-vl", {"mlx": {"repetition_penalty": 1.1}})
 
 
 def test_qwen_mlx_guard_windows(tmp_path, monkeypatch):
-    """Qwen3-VL porta le penalità ufficiali ma su mlx-vlm la loro finestra è 20
-    token: il guard alza le finestre (regolabili) senza toccare vLLM."""
+    """Qwen3-VL carries the official penalties but on mlx-vlm their window is 20 tokens: the
+    guard raises the windows (adjustable) without touching vLLM."""
     monkeypatch.setattr(config, "DB_PATH", tmp_path / "qwen-mlx.db")
     init_db()
     mlx = model_settings.get_settings("qwen3-vl-8b")["recommended"]["mlx"]
@@ -373,7 +371,7 @@ def test_qwen_mlx_guard_windows(tmp_path, monkeypatch):
 
     saved = model_settings.save_settings("qwen3-vl-8b", {"mlx": {"presence_context_size": 512}})
     assert saved["effective"]["mlx"]["presence_context_size"] == 512
-    # Un modello senza il guard non accetta la finestra della presence penalty.
+    # A model without the guard does not accept the presence penalty's window.
     with pytest.raises(HTTPException, match="non riconosciuto"):
         model_settings.save_settings("paddleocr-vl", {"mlx": {"presence_context_size": 256}})
 

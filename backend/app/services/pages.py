@@ -1,8 +1,10 @@
-"""Helper per le pagine: percorsi anteprime, generazione on-demand."""
+"""Page helpers: preview paths, on-demand generation."""
 from __future__ import annotations
 
 import json
 import sqlite3
+import threading
+from collections import OrderedDict
 from datetime import UTC, datetime
 from pathlib import Path
 
@@ -34,7 +36,7 @@ def preview_path(page_id: int) -> Path:
 
 
 def pdf_image_path(page_id: int) -> Path:
-    """PNG materializzato all'import del PDF, sorgente veloce e lossless."""
+    """PNG materialised when the PDF is imported, a fast and lossless source."""
     return thumb_dir() / f"p{page_id}_source.png"
 
 
@@ -47,7 +49,7 @@ def candidate_preview_path(page_id: int) -> Path:
 
 
 def deskew_path(page_id: int) -> Path:
-    """Master trasformato lossless usato da canvas, OCR, crop ed export."""
+    """Lossless transformed master used by canvas, OCR, crops and export."""
     return thumb_dir() / f"p{page_id}_transform.png"
 
 
@@ -105,8 +107,13 @@ def _active_transform_path(page_id: int) -> Path | None:
     return legacy if legacy.exists() else None
 
 
+def has_active_transform(page) -> bool:
+    """True when the canvas is a straightened master, not the pixels of the scan."""
+    return _active_transform_path(page["id"]) is not None and not _has_invalid_transform(page)
+
+
 def _has_invalid_transform(page: sqlite3.Row) -> bool:
-    """Riconosce trasformazioni derivate da una tela diversa dall'originale."""
+    """Recognise transformations derived from a canvas different from the original."""
     transformed = _active_transform_path(page["id"])
     metadata = transform_meta_path(page["id"])
     if transformed is None:
@@ -122,7 +129,7 @@ def _has_invalid_transform(page: sqlite3.Row) -> bool:
 
 
 def _purge_invalid_transform(page: sqlite3.Row) -> None:
-    """Elimina solo cache derivati sicuramente non compatibili con la fonte."""
+    """Delete only derived caches that are certainly incompatible with the source."""
     if not _has_invalid_transform(page):
         return
     deskew_path(page["id"]).unlink(missing_ok=True)
@@ -136,12 +143,11 @@ def _purge_invalid_transform(page: sqlite3.Row) -> None:
 
 
 def source_missing(page: sqlite3.Row) -> HTTPException:
-    """404 che dice *quale* file manca.
+    """A 404 that says *which* file is missing.
 
-    I percorsi delle pagine sono assoluti nel database: rinominare o spostare
-    la cartella del progetto li invalida tutti in un colpo, e un «file sorgente
-    non presente» nudo costringe a interrogare il database per capirlo. Il path
-    atteso rende la diagnosi immediata.
+    Page paths are absolute in the database: renaming or moving the project's folder invalidates
+    them all at once, and a bare "source file not present" forces you to query the database to
+    understand. The expected path makes the diagnosis immediate.
     """
     try:
         expected = page["abs_path"]
@@ -154,8 +160,8 @@ def source_missing(page: sqlite3.Row) -> HTTPException:
 
 
 def _load_source_image(page: sqlite3.Row, use_deskew: bool = True) -> Image.Image | None:
-    """Ritorna l'immagine sorgente della pagina (deskewata se attiva, altrimenti
-    image originale o pdf+indice)."""
+    """Return the page's source image (deskewed when active, otherwise the original image or
+    pdf+index)."""
     if use_deskew:
         d = _active_transform_path(page["id"])
         if d is not None and not _has_invalid_transform(page):
@@ -164,8 +170,8 @@ def _load_source_image(page: sqlite3.Row, use_deskew: bool = True) -> Image.Imag
     if not Path(src).exists():
         return None
     if page["source_kind"] == "pdf":
-        # Il nome è deterministico: consente di riutilizzare e completare
-        # anche le pagine importate prima della materializzazione PNG.
+        # The name is deterministic: it lets pages imported before the PNG materialisation be
+        # reused and completed too.
         cached = pdf_image_path(int(page["id"]))
         if cached.exists():
             return Image.open(cached)
@@ -176,53 +182,39 @@ def _load_source_image(page: sqlite3.Row, use_deskew: bool = True) -> Image.Imag
         except (TypeError, ValueError, OSError):
             pass
         idx = page["pdf_page"] or 0
-        rendered = scanmod.render_pdf_page(src, idx)
+        rendered = scanmod.render_pdf_page(src, idx, target_width=page["width"])
         if rendered is None:
             return None
         image = rendered[0]
-        # Materializzazione lazy per i PDF già presenti nel database: la prima
-        # apertura converte solo quella pagina, senza rileggere il documento.
+        # Lazy materialisation for PDFs already in the database: the first opening converts only
+        # that page, without reading the document again.
         cached.parent.mkdir(parents=True, exist_ok=True)
-        image.save(cached, format="PNG", optimize=True)
+        image.save(cached, format="PNG")
         return Image.open(cached)
     return Image.open(src)
 
 
 def load_source_image(page: sqlite3.Row) -> Image.Image | None:
-    """Wrapper pubblico: immagine sorgente della pagina (preferisce il deskew)."""
+    """Public wrapper: the page's source image (prefers the deskew)."""
     return _load_source_image(page)
 
 
 def load_original_source_image(page: sqlite3.Row) -> Image.Image | None:
-    """Immagine ORIGINALE (senza deskew), per rigenerare il deskew."""
+    """ORIGINAL image (without deskew), to regenerate the deskew."""
     return _load_source_image(page, use_deskew=False)
-
-
-def model_input_image(page: sqlite3.Row, image: Image.Image, *, dpi: int | None) -> Image.Image:
-    """The pixels to send to a model that declares its own PDF rendering resolution.
-
-    Only a PDF page shown as rendered qualifies: a deskewed or dewarped page must reach
-    the model as the canvas shows it. The canvas keeps its own resolution either way.
-    """
-    if not dpi or page["source_kind"] != "pdf" or _active_transform_path(page["id"]) is not None:
-        return image
-    if not Path(page["abs_path"]).exists():
-        return image
-    rendered = scanmod.render_pdf_page(page["abs_path"], page["pdf_page"] or 0, dpi=int(dpi))
-    return rendered[0] if rendered is not None else image
 
 
 def maybe_auto_deskew(
     page: sqlite3.Row, threshold: float = 0.10, *, may_transform: bool = True
 ) -> tuple[Image.Image, float]:
-    """Usa il master accettato; solo in sua assenza applica l'auto-deskew.
+    """Use the accepted master; only in its absence apply the auto-deskew.
 
-    `may_transform=False` when the page keeps blocks: rotating the master under them
-    would misplace their coordinates, which the deskew endpoints refuse without an
-    explicit confirmation (R9). The original pixels are used instead.
+    `may_transform=False` when the page keeps blocks: rotating the master under them would
+    misplace their coordinates, which the deskew endpoints refuse without an explicit
+    confirmation (R9). The original pixels are used instead.
 
-    È intenzionale non ripartire mai dall'originale quando esiste un dewarp:
-    prefill, crop ed export devono osservare gli stessi pixel del canvas.
+    Never starting again from the original when a dewarp exists is intentional: prefill, crops
+    and export must see the same pixels as the canvas.
     """
     import shutil
 
@@ -258,8 +250,40 @@ def maybe_auto_deskew(
     return aligned, angle
 
 
+def peek_page_image_for_prefetch(
+    page, threshold: float = 0.10, *, may_transform: bool = True,
+) -> Image.Image | None:
+    """Load the master image for background CPU layout prefetch without touching disk.
+
+    Never persists deskew files, thumbnails, or PDF extractions so cancelling a batch
+    before `page` starts leaves zero side effects (R9).
+    """
+    from . import images as imgmod
+
+    try:
+        active = _active_transform_path(page["id"])
+        if active is not None and not _has_invalid_transform(page):
+            with Image.open(active) as raw:
+                return raw.convert("RGB")
+        if page["source_kind"] == "pdf" and not pdf_image_path(int(page["id"])).exists():
+            return None
+        src = Path(page["abs_path"])
+        if not src.exists():
+            return None
+        img = _load_source_image(page, use_deskew=False)
+        if img is None:
+            return None
+        img.load()
+        if not may_transform:
+            return img
+        aligned, _angle = imgmod.deskew(img)
+        return aligned
+    except Exception:  # noqa: BLE001 - best-effort prefetch only
+        return None
+
+
 def ensure_transform_preview(page: sqlite3.Row, kind: str) -> Path:
-    """Anteprima JPEG derivata; i master originali/trasformati restano lossless."""
+    """Derived JPEG preview; the original/transformed masters stay lossless."""
     if kind == "original":
         expected = original_preview_path(page["id"])
         image = load_original_source_image(page)
@@ -287,7 +311,7 @@ def clear_candidate(page_id: int) -> None:
 
 
 def ensure_thumbnail(page: dict) -> Path:
-    """Ritorna (generate se mancante) la thumbnail JPEG della pagina."""
+    """Return the page's JPEG thumbnail (generated when missing)."""
     _purge_invalid_transform(page)
     expected = thumb_path(page["id"])
     if expected.exists():
@@ -305,7 +329,7 @@ def ensure_thumbnail(page: dict) -> Path:
 
 
 def ensure_preview(page: dict) -> Path:
-    """Ritorna (generate se mancante) un'anteprima a risoluzione maggiore."""
+    """Return a higher-resolution preview (generated when missing)."""
     _purge_invalid_transform(page)
     expected = preview_path(page["id"])
     if expected.exists():
@@ -321,7 +345,7 @@ def ensure_preview(page: dict) -> Path:
 
 
 def save_pdf_thumb(pil_image: Image.Image, page_id: int) -> Path:
-    """Salva la thumbnail di una pagina PDF renderizzata."""
+    """Save the thumbnail of a rendered PDF page."""
     thumb = thumb_path(page_id)
     thumb.parent.mkdir(parents=True, exist_ok=True)
     img = pil_image.convert("RGB")
@@ -331,26 +355,105 @@ def save_pdf_thumb(pil_image: Image.Image, page_id: int) -> Path:
 
 
 def crop_block_image(page: sqlite3.Row, bbox: tuple[int, int, int, int]) -> Image.Image:
-    """Crop della regione (pixel pagina) come immagine PIL.
+    """Crop of the region (page pixels) as a PIL image.
 
-    Sorgente identica a quella servita al canvas: chi analizza il ritaglio
-    (rilevatore di griglia, OCR) lavora sugli stessi pixel che l'utente vede.
+    Source identical to the one served to the canvas: whoever analyses the crop (grid detector,
+    OCR) works on the same pixels the user sees.
     """
-    img = _load_source_image(page)
+    img = _decoded_source(page)
     if img is None:
         raise source_missing(page)
     x1, y1, x2, y2 = bbox
-    img = img.convert("RGB")
     crop = img.crop(
         (max(0, x1), max(0, y1), min(img.width, x2), min(img.height, y2))
     )
     if crop.width <= 0 or crop.height <= 0:
         raise HTTPException(status_code=400, detail="crop vuoto")
-    return crop
+    # Convert after cropping: the conversion is per pixel, so the result is the
+    # same as converting the whole page, on a few thousand pixels instead of 11 million.
+    return crop.convert("RGB")
+
+
+# Decoded source pages, for crops. The Studio asks for one crop per block of
+# the open page (hundreds, all at once): without a cache each one decoded the
+# whole TIFF again (~12 MB LZW, ~0.25 s), and a single page kept every CPU busy
+# for tens of seconds, slowing down every other request. The key is the file
+# actually read plus its mtime and size: a new deskew or a new source changes
+# the key by itself. Few entries: a greyscale page is ~11 MB, a colour one ~33 MB.
+_DECODED_MAX = 4
+_decoded: OrderedDict[tuple, Image.Image] = OrderedDict()
+_decoded_lock = threading.Lock()
+_decoding: dict[tuple, threading.Lock] = {}
+
+
+def _source_file(page: sqlite3.Row) -> Path | None:
+    """The file `_load_source_image` would open, when it is already on disk.
+
+    `None` when the source must be produced first (a PDF page never
+    materialised) or is missing: then `_load_source_image` runs, uncached.
+    """
+    active = _active_transform_path(page["id"])
+    if active is not None and not _has_invalid_transform(page):
+        return active
+    src = Path(page["abs_path"])
+    if page["source_kind"] != "pdf":
+        return src if src.exists() else None
+    cached = pdf_image_path(int(page["id"]))
+    return cached if cached.exists() else None
+
+
+def _decoded_source(page: sqlite3.Row) -> Image.Image | None:
+    """The decoded source image, shared by the crops of the same page.
+
+    The returned image is shared: callers only read it (`crop` makes a copy),
+    never modify it in place.
+    """
+    path = _source_file(page)
+    if path is None:
+        img = _load_source_image(page)
+        if img is not None:
+            img.load()
+        return img
+    try:
+        st = path.stat()
+    except OSError:
+        return None
+    key = (int(page["id"]), str(path), st.st_mtime_ns, st.st_size)
+    with _decoded_lock:
+        hit = _decoded.get(key)
+        if hit is not None:
+            _decoded.move_to_end(key)
+            return hit
+        gate = _decoding.setdefault(key, threading.Lock())
+    # One decode per page: requests that arrive together wait for this one
+    # instead of each decoding the same file.
+    with gate:
+        with _decoded_lock:
+            hit = _decoded.get(key)
+            if hit is not None:
+                _decoded.move_to_end(key)
+                return hit
+        try:
+            with Image.open(path) as opened:
+                opened.load()
+                img = opened.copy()
+        except BaseException:
+            with _decoded_lock:
+                _decoding.pop(key, None)
+            raise
+        with _decoded_lock:
+            # Older versions of the same page are no longer needed.
+            for old in [k for k in _decoded if k[0] == key[0]]:
+                del _decoded[old]
+            _decoded[key] = img
+            while len(_decoded) > _DECODED_MAX:
+                _decoded.popitem(last=False)
+            _decoding.pop(key, None)
+        return img
 
 
 def crop_block_jpeg(page: sqlite3.Row, bbox: tuple[int, int, int, int]) -> bytes:
-    """Crop della regione (pixel pagina) come JPEG in-memory."""
+    """Crop of the region (page pixels) as an in-memory JPEG."""
     from io import BytesIO
 
     buf = BytesIO()
@@ -367,7 +470,7 @@ def _level_path(page_id: int, level: int) -> Path:
 
 
 def ensure_tile(page: sqlite3.Row, level: int, x: int, y: int) -> Path:
-    """Genera on-demand un tile JPEG, con cache per pagina/livello."""
+    """Generate a JPEG tile on demand, cached per page/level."""
     if not (0 <= level <= 8 and x >= 0 and y >= 0):
         raise HTTPException(status_code=400, detail="tile non valido")
     out = tile_path(page["id"], level, x, y)
@@ -376,7 +479,7 @@ def ensure_tile(page: sqlite3.Row, level: int, x: int, y: int) -> Path:
     img = _load_source_image(page)
     if img is None:
         raise source_missing(page)
-    # level 0 è la vista più dettagliata; ogni livello successivo dimezza.
+    # level 0 is the most detailed view; every next level halves it.
     scale = 2**level
     width = max(1, (img.width + scale - 1) // scale)
     height = max(1, (img.height + scale - 1) // scale)
@@ -428,12 +531,11 @@ def _confirm_page_content(conn, page_id: int, *, confirmed_only: bool = False) -
 def _compute_readiness(
     conn, page_id: int, lang: str = "it", *, require_verified_cells: bool = True
 ) -> dict:
-    """Passaggi di annotazione completati per una pagina e blocco all'approvazione.
+    """Annotation steps completed for a page, and what blocks approval.
 
-    È la definizione di «pagina pronta» condivisa da readiness, approvazione
-    e coda di annotazione: struttura (blocchi con geometria), contenuto
-    (trascrizioni), tabelle (griglia OTSL valida) e revisione. Il router la
-    espone via HTTP; la logica sta qui.
+    It is the definition of "page ready" shared by readiness, approval and the annotation queue:
+    structure (blocks with geometry), content (transcriptions), tables (valid OTSL grid) and
+    review. The router exposes it over HTTP; the logic is here.
     """
     from ..domain import otsl as otslmod  # noqa: PLC0415
     from .i18n import msg  # noqa: PLC0415
@@ -458,9 +560,8 @@ def _compute_readiness(
             geometry_ok = False
             errors.append(msg("geometry_missing", lang, id=block["id"]))
         if not block["confirmed"]:
-            # Una pseudo-label non confermata non è ground truth. Lasciarla
-            # come semplice warning consentiva di approvare e poi esportare
-            # direttamente predizioni grezze del modello/OCR.
+            # An unconfirmed pseudo-label is not ground truth. Leaving it as a mere warning
+            # allowed raw model/OCR predictions to be approved and then exported directly.
             errors.append(msg("not_confirmed", lang, id=block["id"]))
         label = block["label"]
         if label in {"Text", "Headline", "Byline", "Issue-header", "Advertisement", "Note/Adder"} and not (block["content"] or "").strip():

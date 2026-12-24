@@ -1,10 +1,12 @@
-"""API playground: analisi di una pagina con il modello servito via vLLM."""
+"""Playground API: analysis of a page with the model served through vLLM."""
 from __future__ import annotations
 
 import json
+from io import BytesIO
+from typing import Callable, Literal
 
-from fastapi import APIRouter, Depends, HTTPException, Request
-from typing import Literal
+from fastapi import APIRouter, Depends, File, Form, HTTPException, Request, UploadFile
+from PIL import Image as PILImage, ImageOps, UnidentifiedImageError
 
 from pydantic import BaseModel
 
@@ -24,6 +26,7 @@ router = APIRouter(
 )
 
 _TEXT_LABELS = {l.name for l in labeling.DEFAULT_LABELS if l.prompt_kind == "text"}
+_MAX_UPLOAD_BYTES = 40 * 1024 * 1024
 
 
 class ParseRequest(BaseModel):
@@ -31,8 +34,8 @@ class ParseRequest(BaseModel):
     page_id: int
     server_url: str | None = None
     model: str | None = None
-    # `ocr` = motore OCR locale: righe di testo, senza modello servito. Serve
-    # a provare una pagina anche quando nessun endpoint risponde.
+    # `ocr` = local OCR engine: lines of text, with no served model. It serves to try a page
+    # even when no endpoint answers.
     engine: Literal["model", "ocr"] = "model"
 
 
@@ -46,7 +49,7 @@ def playground_parse(
     project = projectstore.get(payload.project_id)
     if page is None or project is None or page["project_id"] != payload.project_id:
         raise HTTPException(status_code=404, detail="pagina non trovata nel progetto")
-    # project_id è nel body, non nel path: controllo manuale dell'accesso.
+    # project_id is in the body, not in the path: access is checked by hand.
     authsvc.require_project_access(payload.project_id, user, write=False)
 
     image = pagesvc.load_source_image(page)
@@ -54,23 +57,83 @@ def playground_parse(
         raise HTTPException(status_code=404, detail="immagine sorgente non disponibile")
     if payload.server_url is not None or payload.model is not None:
         raise HTTPException(status_code=400, detail="usa il profilo di inferenza approvato dall'amministratore")
+    w, h = page["width"], page["height"]
     if payload.engine == "ocr":
-        return _parse_with_ocr(page, image, request)
-    client = infmod.get_vllm_client()
+        return _parse_with_ocr_image(image, w, h, request)
     try:
         project_settings = json.loads(project["settings_json"] or "{}")
     except (TypeError, ValueError):
         project_settings = {}
     table_hint = table_hint_svc.get_table_hint(project_settings)
+    return _parse_with_model_image(
+        image,
+        w,
+        h,
+        request,
+        table_hint=table_hint,
+        crop_jpeg=lambda bbox_px: pagesvc.crop_block_jpeg(page, bbox_px),
+    )
 
-    # Il playground disegna il layout: non tutti i modelli lo sanno fare. Tre
-    # percorsi possibili, in ordine di specificità:
-    # 1. il percorso nativo «official» (PaddleOCR-VL: pipeline Paddle con
-    #    PP-DocLayout + riconoscimento) — è quello che usa anche il prefill;
-    # 2. il layout chiesto al modello (`two_stage`);
-    # 3. la generazione end2end, che riporta bbox e contenuto in una volta.
-    # Nessuno dei tre → si dice con un codice stabile, invece di incolpare
-    # l'endpoint di una capacità che il modello non ha.
+
+@router.post("/api/playground/parse-upload")
+def playground_parse_upload(
+    request: Request,
+    file: UploadFile = File(...),
+    engine: Literal["model", "ocr"] = Form("model"),
+    _user: dict = Depends(authsvc.get_current_user),
+) -> dict:
+    """Analyze a standalone uploaded image without registering it in a project."""
+    raw = file.file.read(_MAX_UPLOAD_BYTES + 1)
+    if not raw:
+        raise HTTPException(status_code=422, detail="file immagine vuoto")
+    if len(raw) > _MAX_UPLOAD_BYTES:
+        raise HTTPException(status_code=413, detail="immagine troppo grande")
+    try:
+        with PILImage.open(BytesIO(raw)) as opened:
+            image = ImageOps.exif_transpose(opened).convert("RGB")
+    except (UnidentifiedImageError, OSError, ValueError) as exc:
+        raise HTTPException(status_code=422, detail="formato immagine non valido o danneggiato") from exc
+
+    w, h = image.size
+    if engine == "ocr":
+        return _parse_with_ocr_image(image, w, h, request)
+
+    def _crop_upload(bbox_px: list[int]) -> bytes | None:
+        x0, y0, x1, y1 = bbox_px
+        if x1 <= x0 or y1 <= y0:
+            return None
+        buf = BytesIO()
+        image.crop((x0, y0, x1, y1)).save(buf, format="JPEG", quality=92)
+        return buf.getvalue()
+
+    return _parse_with_model_image(
+        image,
+        w,
+        h,
+        request,
+        table_hint="",
+        crop_jpeg=_crop_upload,
+    )
+
+
+def _parse_with_model_image(
+    image,
+    w: int,
+    h: int,
+    request: Request,
+    *,
+    table_hint: str,
+    crop_jpeg: Callable[[list[int]], bytes | None],
+) -> dict:
+    client = infmod.get_vllm_client()
+    # The playground draws the layout: not every model can do it. Three possible paths, from the
+    # most specific:
+    # 1. the native "official" path (PaddleOCR-VL: Paddle pipeline with PP-DocLayout +
+    #    recognition) — the one prefill uses too;
+    # 2. the layout asked of the model (`two_stage`);
+    # 3. the end2end generation, which returns bboxes and content at once.
+    # None of the three → it is said with a stable code, instead of blaming the endpoint for a
+    # capability the model does not have.
     from ..services.model_adapters import supported_prefill_modes
     from ..services.prefill import native_mode
 
@@ -88,12 +151,10 @@ def playground_parse(
             detail=msg("playground_needs_layout", lang, model=client.model or client.adapter.adapter_id),
         )
 
-    w, h = page["width"], page["height"]
     try:
         if use_official:
-            # `parse_page` restituisce i bbox in pixel dell'immagine: qui si
-            # normalizzano come fa il prefill, così il resto del codice vede
-            # sempre la stessa scala 0–1000.
+            # `parse_page` returns bboxes in image pixels: here they are normalised as prefill
+            # does, so the rest of the code always sees the same 0–1000 scale.
             pred = paddle_official.parse_page(image, client.url, client.model, w, h)
             for it in pred:
                 bbox = it.get("bbox") or []
@@ -128,16 +189,11 @@ def playground_parse(
         ]
         content = str(it.get("content") or "")
         if not content and (label in _TEXT_LABELS or label == "Table"):
-            # Nel percorso end2end il contenuto è già nella risposta: rifare il
-            # crop e una seconda chiamata al modello sarebbe lavoro doppio per
-            # lo stesso testo.
+            # On the end2end path the content is already in the response: a new crop and a
+            # second model call would be double work for the same text.
             try:
-                crop = pagesvc.crop_block_jpeg(page, bbox_px)
+                crop = crop_jpeg(bbox_px)
                 if crop:
-                    from io import BytesIO
-
-                    from PIL import Image as PILImage
-
                     extra = {"hint": table_hint} if (label == "Table" and table_hint) else {}
                     content = client.recognize(PILImage.open(BytesIO(crop)), label, **extra)
             except Exception:  # noqa: BLE001
@@ -157,12 +213,12 @@ def playground_parse(
     }
 
 
-def _parse_with_ocr(page, image, request: Request) -> dict:
-    """La stessa risposta del percorso modello, fatta dall'OCR locale.
+def _parse_with_ocr_image(image, w: int, h: int, request: Request) -> dict:
+    """The same response as the model path, produced by the local OCR.
 
-    L'OCR non conosce il layout: ogni riga è un blocco `Text`. È meno di
-    quanto dia un modello, ma è ciò che la macchina sa fare senza endpoint,
-    e dice subito se una pagina è leggibile.
+    OCR does not know the layout: every line is a `Text` block. It is less than a model gives,
+    but it is what the machine can do without an endpoint, and it says at once whether a page is
+    readable.
     """
     from ..services import ocr as ocrmod
 
@@ -170,7 +226,6 @@ def _parse_with_ocr(page, image, request: Request) -> dict:
     if not engine.available:
         lang = parse_lang(request.headers.get("accept-language"))
         raise HTTPException(status_code=409, detail=msg("playground_ocr_unavailable", lang))
-    w, h = page["width"], page["height"]
     sx = w / image.width if image.width else 1.0
     sy = h / image.height if image.height else 1.0
     items = []

@@ -1,4 +1,4 @@
-"""Prepara un pilot riproducibile senza avviare training o modificare le scansioni."""
+"""Prepare a reproducible pilot without starting training or modifying the scans."""
 from __future__ import annotations
 
 import argparse
@@ -22,7 +22,7 @@ def main() -> int:
         sample.raise_for_status()
         pages = sample.json().get("pages", [])
         if len(pages) < 30:
-            raise RuntimeError(f"campione insufficiente: {len(pages)} pagine disponibili (servono almeno 30)")
+            raise RuntimeError(f"sample too small: {len(pages)} pages available (at least 30 needed)")
         saved = requests.post(f"{base}/api/projects/{args.project_id}/pilot-sample/save", json=[p["id"] for p in pages], timeout=20)
         saved.raise_for_status()
         built = requests.post(

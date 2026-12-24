@@ -1,4 +1,4 @@
-/** Il permesso viene dal blocco richiesto, mai da `page` passato nella query. */
+/** The permission comes from the requested block, never from the `page` passed in the query. */
 import { projectPath } from '../app/projectPaths'
 import { lazy, Suspense, useEffect, useState } from 'react'
 import { Link, useParams } from 'react-router'

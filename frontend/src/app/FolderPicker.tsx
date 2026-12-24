@@ -1,10 +1,9 @@
 /**
- * Scelta della cartella archivio navigando il computer del backend.
+ * Choosing the archive folder by browsing the backend's computer.
  *
- * Il percorso resta scrivibile a mano: questa finestra evita solo di doverlo
- * ricordare e digitare, che era il primo gesto di un utente nuovo e il più
- * facile da sbagliare. La rotta è riservata agli amministratori (mostra il
- * filesystem del server): chi non lo è vede solo il campo di testo.
+ * The path can still be written by hand: this window only avoids having to remember and type it,
+ * which was a new user's first gesture and the easiest to get wrong. The route is reserved for
+ * administrators (it shows the server's filesystem): those who are not see only the text field.
  */
 import { useEffect, useState } from 'react'
 import { apiGet } from '../lib/api'
@@ -39,8 +38,8 @@ export function FolderPicker({
     try {
       setAt(await apiGet<BrowseOut>(`/system/fs/browse${path ? `?path=${encodeURIComponent(path)}` : ''}`))
     } catch (e) {
-      // Un percorso scritto a mano che non esiste non deve bloccare: si
-      // riparte dalla cartella home.
+      // A path written by hand that does not exist must not block: start again from the home
+      // folder.
       if (path) {
         try {
           setAt(await apiGet<BrowseOut>('/system/fs/browse'))

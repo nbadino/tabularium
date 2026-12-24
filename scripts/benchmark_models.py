@@ -1,23 +1,21 @@
 #!/usr/bin/env python3
-"""Confronto riproducibile dei workflow OCR nativi esposti via vLLM.
+"""Reproducible comparison of the native OCR workflows exposed through vLLM.
 
-Il benchmark non modifica il DB né le annotazioni. Ogni target è un server
-OpenAI-compatible già avviato: questo mantiene separati serving e misura e
-permette di confrontare adapter diversi con la stessa immagine e lo stesso
-task. Il default ``native`` usa il percorso completo dell'adapter: pipeline
-layout+OCR del produttore, END2END oppure layout seguito dal riconoscimento
-dei crop. Gli altri task isolano una singola fase per la diagnosi.
+The benchmark modifies neither the DB nor the annotations. Every target is an OpenAI-compatible
+server already started: this keeps serving and measurement separate and makes it possible to
+compare different adapters on the same image and the same task. The default ``native`` uses the
+adapter's complete path: the vendor's layout+OCR pipeline, END2END, or layout followed by the
+recognition of the crops. The other tasks isolate a single phase for diagnosis.
 
-Esempio:
+Example:
   PYTHONPATH=backend python scripts/benchmark_models.py \
     --image test/1502-a-BANCO-SAN-GIORGIO-originale.jpg \
     --target monkeyocrv2-parsing,http://127.0.0.1:8888/v1,MonkeyOCRv2 \
     --target mineru2.5,http://127.0.0.1:8889/v1,mineru2.5 \
     --repeat 2 --output data/benchmarks/run.json
 
-I risultati contengono latenza, TTFT, throughput, token usage e controlli di
-validità coerenti con il formato dichiarato dal modello; non diventano
-annotazioni automaticamente.
+The results contain latency, TTFT, throughput, token usage and validity checks consistent with
+the format the model declares; they do not become annotations automatically.
 """
 from __future__ import annotations
 
@@ -111,7 +109,7 @@ def _target(value: str) -> tuple[str, str, str, str, str]:
     parts = value.split(",", 4)
     if len(parts) < 2 or not parts[0] or not parts[1]:
         raise argparse.ArgumentTypeError(
-            "target deve essere adapter_id,url[,served_model_name[,provider[,native_url]]]"
+            "target must be adapter_id,url[,served_model_name[,provider[,native_url]]]"
         )
     parts += [""] * (5 - len(parts))
     return tuple(parts)  # type: ignore[return-value]
@@ -228,7 +226,7 @@ def _run_native(
                         round(float(box[3]) / image.height * 1000),
                     ]
             return items
-        raise ValueError(f"workflow ufficiale non implementato per {adapter.adapter_id}")
+        raise ValueError(f"official workflow not implemented for {adapter.adapter_id}")
     if mode == "end2end":
         return client.end2end(image, max_pixels=max_pixels, total_timeout=timeout)
 
@@ -263,7 +261,7 @@ def main() -> int:
     parser.add_argument("--target", type=_target, action="append", required=True,
                         help="adapter_id,url[,served_model_name[,provider[,native_url]]] (ripetibile)")
     parser.add_argument("--task", choices=("native", "layout", "end2end", "text", "table"), default="native",
-                        help="native usa il workflow completo predefinito da ciascun adapter")
+                        help="native uses the complete workflow each adapter defines")
     parser.add_argument("--repeat", type=int, default=1)
     parser.add_argument("--timeout", type=float, default=300)
     parser.add_argument("--max-pixels", type=int, default=None)
@@ -271,9 +269,9 @@ def main() -> int:
                         help="report JSON; default: data/benchmarks/bench_<UTC>/report.json")
     args = parser.parse_args()
     if args.repeat < 1:
-        parser.error("--repeat deve essere almeno 1")
+        parser.error("--repeat must be at least 1")
     if not args.image.is_file():
-        parser.error(f"immagine non trovata: {args.image}")
+        parser.error(f"image not found: {args.image}")
     image = Image.open(args.image).convert("RGB")
     report_path = args.output or Path("data/benchmarks") / (
         f"bench_{datetime.now(timezone.utc).strftime('%Y%m%dT%H%M%SZ')}"
@@ -317,7 +315,7 @@ def main() -> int:
                 entry.update({"ok": protocol_valid, "summary": summary, "trace": trace,
                               "wall_s": wall_s})
                 if not protocol_valid:
-                    entry["error"] = "risposta ricevuta ma output non conforme al protocollo del task"
+                    entry["error"] = "response received but its output does not follow the task's protocol"
                 raw_dir = report_path.parent / "outputs" / adapter_id
                 raw_dir.mkdir(parents=True, exist_ok=True)
                 image_stem = re.sub(r"[^A-Za-z0-9_.-]+", "-", args.image.stem).strip("-_") or "image"

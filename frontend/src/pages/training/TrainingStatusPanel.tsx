@@ -9,6 +9,7 @@ import { runStateLabel, RUN_STATE_TONE } from '../../lib/vocab'
 import { formatShortDate } from '../../lib/dates'
 import { Link } from 'react-router'
 import { apiGet, apiPost } from '../../lib/api'
+import { describeError } from '../../lib/errors'
 import { Badge, Module, Notice, WarnNotice } from '../../app/ui'
 import { useI18n } from '../../i18n'
 import { scopeLabel } from '../../app/collections'
@@ -22,7 +23,7 @@ interface TrainingStatusPanelProps {
   canCleanup: boolean
   cleanupArmed: boolean
   onCleanup: () => void
-  /** Il training scelto gira su una GPU remota: la GPU locale non conta. */
+  /** The chosen training runs on a remote GPU: the local GPU does not count. */
   remote?: boolean
   runs: TrainingRunItem[]
   selectedRunId: string | null
@@ -30,7 +31,7 @@ interface TrainingStatusPanelProps {
   onResumeRun: (runId: string) => void
 }
 
-/** Cosa significa davvero lo stato in cui è finito il run. */
+/** What the state the run ended up in really means. */
 function stateNote(t: (k: string) => string, state: string): string {
   const key: Record<string, string> = {
     running: 'training.stateNoteRunning',
@@ -90,10 +91,10 @@ export default function TrainingStatusPanel({
   const [prepareTick, setPrepareTick] = useState(0)
   const [showPrepareLog, setShowPrepareLog] = useState(false)
 
-  // Il piano di merge si legge prima del clic: dove gira, cosa manca, quanto
-  // pesa. Il pulsante non deve mai portare a un errore di shell.
+  // The merge plan is read before the click: where it runs, what is missing, how much it weighs.
+  // The button must never lead to a shell error.
   useEffect(() => {
-    if (projectId === '' || !runId || state !== 'finished') {
+    if (projectId === '' || !runId || state !== 'finished' || checkpoint?.layout) {
       setPrepare(null)
       setPrepareError(null)
       return
@@ -110,7 +111,7 @@ export default function TrainingStatusPanel({
         setPrepareError(null)
         if (out.job?.state === 'running') timer = setTimeout(() => void tick(), 2000)
       } catch (e) {
-        if (alive) setPrepareError(String(e))
+        if (alive) setPrepareError(describeError(e).messaggio)
       }
     }
     void tick()
@@ -118,7 +119,7 @@ export default function TrainingStatusPanel({
       alive = false
       if (timer) clearTimeout(timer)
     }
-  }, [projectId, runId, state, prepareTick])
+  }, [projectId, runId, state, prepareTick, checkpoint?.layout])
 
   const startPrepare = async () => {
     if (projectId === '' || !runId) return
@@ -131,7 +132,7 @@ export default function TrainingStatusPanel({
       setPrepare(out)
       setPrepareTick((value) => value + 1)
     } catch (e) {
-      setPrepareError(String(e))
+      setPrepareError(describeError(e).messaggio)
     } finally {
       setPrepareBusy(false)
     }
@@ -173,7 +174,7 @@ export default function TrainingStatusPanel({
                   </option>
                 ))}
               </select>
-              {selectedRunId && selectedRunId !== latestRun && (
+              {selectedRunId && selectedRunId !== latestRun && checkpoint && (
                 <button type="button" className="btn btn-sm" onClick={() => onResumeRun(selectedRunId)}>
                   {t('training.resumeThisRun')}
                 </button>
@@ -229,19 +230,32 @@ export default function TrainingStatusPanel({
               )}
             </details>
 
-            <div>
+            {checkpoint?.layout ? (
+              <div>
+                <Notice tone="ok">{t('training.layoutCheckpointReady')}</Notice>
+                {([['eval_base', 'training.layoutEvalBase'], ['eval_trained', 'training.layoutEvalTrained']] as const).map(([key, label]) => {
+                  const metrics = checkpoint[key]?.metrics
+                  return (
+                    <p key={key} className="mt-1 text-[12px] text-[color:var(--color-ink-2)]">
+                      {t(label)}:{' '}
+                      {metrics ? Object.entries(metrics).map(([name, value]) => `${name} ${Number(value).toFixed(3)}`).join(' · ') : t('training.layoutEvalMissing')}
+                    </p>
+                  )
+                })}
+              </div>
+            ) : <div>
               {jobRunning ? (
                 <Notice tone="neutral">
                   <span>{t('training.preparingCheckpoint')}</span>{' '}
                   <span className="text-[color:var(--color-ink-2)]">{phaseLabel(t, job?.phase)}</span>
                 </Notice>
-              ) : jobFinished && (model || job?.model_name) ? (
+              ) : jobFinished && model ? (
                 <>
                   <Notice tone={qualityRegressed ? 'warn' : 'ok'}>
-                    {t(qualityRegressed ? 'training.modelSavedForReview' : 'training.modelRegistered', { name: model?.display_name ?? job?.model_name ?? '' })}
+                    {t(qualityRegressed ? 'training.modelSavedForReview' : 'training.modelRegistered', { name: model.display_name ?? model.id })}
                   </Notice>
                   <div className="mt-2 flex flex-wrap gap-2">
-                    <Link to={`/modelli?modello=${encodeURIComponent(model?.id ?? job?.model_id ?? '')}&passo=dove`} className={`btn ${qualityRegressed ? '' : 'btn-primary'} no-underline`}>{t(qualityRegressed ? 'training.reviewModel' : 'training.serveModel')}</Link>
+                    <Link to={`/modelli?modello=${encodeURIComponent(model.id)}&passo=dove`} className={`btn ${qualityRegressed ? '' : 'btn-primary'} no-underline`}>{t(qualityRegressed ? 'training.reviewModel' : 'training.serveModel')}</Link>
                   </div>
                   {!status?.run?.comparison_job && !status?.run?.evaluation?.comparison && <p className="mt-1 text-[11px] text-[color:var(--color-ink-3)]">{t('training.serveThenEvaluate')}</p>}
                 </>
@@ -251,7 +265,7 @@ export default function TrainingStatusPanel({
                     {plan.blockers.map((blocker) => <li key={blocker}>{blocker}</li>)}
                   </ul>
                 </WarnNotice>
-              ) : (
+              ) : prepareError && !plan ? null : (
                 <>
                   <p className="text-[12px] text-[color:var(--color-ink-2)]">
                     {plan?.mode === 'remote'
@@ -283,7 +297,7 @@ export default function TrainingStatusPanel({
               {prepareError && <Notice tone="warn">{prepareError}</Notice>}
               {job?.state === 'failed' && (
                 <WarnNotice title={t('training.prepareFailed')}>
-                  <p className="text-[12px]">{t('training.prepareFailed')}</p>
+                  {job.error && <p className="mono break-words text-[12px]">{job.error}</p>}
                 </WarnNotice>
               )}
               {(jobRunning || job?.state === 'failed') && prepare?.log_tail && (
@@ -302,7 +316,7 @@ export default function TrainingStatusPanel({
                   </pre>}
                 </div>
               )}
-            </div>
+            </div>}
 
           </div>
         )}
@@ -318,14 +332,14 @@ export default function TrainingStatusPanel({
               {cleanupArmed ? t('training.confirmCleanupRemote') : t('training.cleanupRemote')}
             </button>
             <p className="mt-1 text-[11px] text-[color:var(--color-ink-3)]">
-              {t('training.cleanupRemoteNote')}
+              {t(status?.run?.checkpoint ? 'training.cleanupRemoteNote' : 'training.cleanupOnlyCopy')}
             </p>
           </div>
         )}
       </Module>
 
-      {/* Senza GPU locale non è un allarme: il training ha la sua via remota
-          al passo 1, e il pannello lo dice invece di mandare l'utente altrove. */}
+      {/* No local GPU is not an alarm: training has its remote way at step 1, and the panel says
+          so instead of sending the user elsewhere. */}
       {remote ? null : gpuList.length === 0 ? (
         <WarnNotice title={t('training.noGpuTitle')}>
           <p>

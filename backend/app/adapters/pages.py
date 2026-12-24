@@ -6,6 +6,8 @@ authorize the request; that is a read, and it belongs here rather than in a rout
 from __future__ import annotations
 
 import json
+from collections.abc import Iterator
+from contextlib import closing
 from typing import Any
 
 from ..db import connect
@@ -17,18 +19,34 @@ def get(page_id: int) -> dict[str, Any] | None:
     return dict(row) if row is not None else None
 
 
+_LIST_COLUMNS = ", ".join(
+    f"pages.{c}" for c in (
+        "id", "project_id", "rel_path", "source_kind", "pdf_page", "width", "height",
+        "issue_date", "issue_no", "page_no", "page_type", "status",
+        "annotation_revision", "created_at", "collection_id",
+    )
+)
+
+
 def list_for_project(
     project_id: int,
     *,
     page_type: str | None = None,
     status: str | None = None,
     collection: int | str | None = None,
-    limit: int = 10000,
+    limit: int | None = None,
+    after_id: int | None = None,
 ) -> tuple[list[dict[str, Any]], int]:
     """A project's pages with their block/draft counts, and the total before the limit.
 
     `collection` is a collection id, `"none"` for the pages without one, or `None`
-    for every page.
+    for every page. `after_id` keeps only the pages created after that id (the
+    list polled during an import asks only for the new ones); `total` still
+    counts every matching page.
+
+    Only the columns the list shows: `SELECT pages.*` also dragged `meta_json`
+    and two absolute paths through the sort, and on a 15,000-page project that
+    tripled the query time.
     """
     where = "project_id=?"
     params: list = [project_id]
@@ -51,16 +69,27 @@ def list_for_project(
         total = conn.execute(
             f"SELECT COUNT(*) FROM pages WHERE {where}", params
         ).fetchone()[0]
-        rows = conn.execute(
-            "SELECT pages.*, COALESCE(b.blocks, 0) AS blocks, "
+        newer = ""
+        newer_params: list = []
+        if after_id is not None:
+            newer = " AND pages.id > ?"
+            newer_params.append(after_id)
+        # Plain tuples, zipped once with the column names: building a
+        # `sqlite3.Row` and then a dict per page cost more than the query itself.
+        cur = conn.cursor()
+        cur.row_factory = None
+        cur.execute(
+            f"SELECT {_LIST_COLUMNS}, COALESCE(b.blocks, 0) AS blocks, "
             "COALESCE(b.drafts, 0) AS drafts FROM pages "
             "LEFT JOIN (SELECT page_id, COUNT(*) AS blocks, "
             "SUM(CASE WHEN confirmed=0 AND prefill_source IS NOT NULL THEN 1 ELSE 0 END) "
             "AS drafts FROM blocks GROUP BY page_id) b ON b.page_id = pages.id "
-            f"WHERE pages.{where} ORDER BY rel_path, pdf_page LIMIT ?",
-            (*params, limit),
-        ).fetchall()
-    return [dict(row) for row in rows], int(total)
+            f"WHERE pages.{where}{newer} ORDER BY rel_path, pdf_page LIMIT ?",
+            (*params, *newer_params, -1 if limit is None else limit),
+        )
+        names = [d[0] for d in cur.description]
+        rows = [dict(zip(names, row)) for row in cur.fetchall()]
+    return rows, int(total)
 
 
 def sum_failures_inputs(project_id: int) -> list[tuple]:
@@ -73,6 +102,24 @@ def sum_failures_inputs(project_id: int) -> list[tuple]:
             (project_id,),
         ).fetchall()
     return [tuple(row) for row in rows]
+
+
+def project_tables(project_id: int, *, verified_only: bool = False) -> Iterator[dict[str, Any]]:
+    """Every table of the project with its page, in archive order, one at a time.
+
+    On an approved page the drafts nobody verified are left out, as in the datasets.
+    """
+    with closing(connect()) as conn:
+        for row in conn.execute(
+            "SELECT b.id AS block_id, b.confirmed, b.prefill_source, b.recognition_run_id, t.grid_json, "
+            "p.id AS page_id, p.rel_path, "
+            "p.pdf_page, p.page_no, p.issue_date FROM tables t JOIN blocks b ON b.id = t.block_id "
+            "JOIN pages p ON p.id = b.page_id WHERE p.project_id = ? AND p.status != 'missing' "
+            "AND (b.confirmed = 1 OR (? = 0 AND p.status NOT IN ('approved', 'exported'))) "
+            "ORDER BY p.rel_path, p.pdf_page, p.id, b.order_idx, b.id",
+            (project_id, int(verified_only)),
+        ):
+            yield dict(row)
 
 
 def update_fields(page_id: int, updates: dict[str, Any]) -> None:
@@ -173,6 +220,8 @@ def insert_image_page(
     page_type: str | None,
     meta_json: str,
     collection_id: int | None = None,
+    content_sha256: str | None = None,
+    file_size: int | None = None,
 ) -> int | None:
     """Insert an image page; `None` when the path is already there.
 
@@ -183,9 +232,10 @@ def insert_image_page(
     cursor = conn.execute(
         "INSERT OR IGNORE INTO pages "
         "(project_id, rel_path, abs_path, source_kind, width, height, "
-        "issue_no, page_no, page_type, meta_json, collection_id) VALUES (?,?,?,?,?,?,?,?,?,?,?)",
+        "issue_no, page_no, page_type, meta_json, collection_id, content_sha256, file_size) "
+        "VALUES (?,?,?,?,?,?,?,?,?,?,?,?,?)",
         (project_id, rel_path, abs_path, "image", width, height, issue_no, page_no, page_type, meta_json,
-         collection_id),
+         collection_id, content_sha256, file_size),
     )
     if cursor.rowcount == 0:
         conn.execute(
@@ -194,6 +244,26 @@ def insert_image_page(
         )
         return None
     return int(cursor.lastrowid or 0)
+
+
+def sources(project_id: int, page_ids: set[int]) -> list[dict[str, Any]]:
+    """What identifies the source of each of these pages, in archive order."""
+    with connect() as conn:
+        rows = conn.execute(
+            "SELECT id, rel_path, pdf_page, page_no, issue_date, status, width, height, content_sha256, meta_json "
+            "FROM pages WHERE project_id=? ORDER BY rel_path, pdf_page, id", (project_id,),
+        )
+        return [dict(row) for row in rows if row["id"] in page_ids]
+
+
+def iiif_canvases(project_id: int) -> set[str]:
+    """The library pages (IIIF canvas ids) the project already has."""
+    with connect() as conn:
+        return {row[0] for row in conn.execute(
+            "SELECT json_extract(meta_json, '$.iiif.canvas') FROM pages "
+            "WHERE project_id=? AND status != 'missing' AND meta_json LIKE '%\"iiif\"%' "
+            "AND json_valid(meta_json)", (project_id,),
+        ) if row[0]}
 
 
 def insert_pdf_page(
@@ -210,13 +280,16 @@ def insert_pdf_page(
     page_type: str | None,
     meta_json: str,
     collection_id: int | None = None,
+    content_sha256: str | None = None,
+    file_size: int | None = None,
 ) -> int | None:
     cursor = conn.execute(
         "INSERT OR IGNORE INTO pages "
         "(project_id, rel_path, abs_path, source_kind, pdf_page, width, height, "
-        "issue_no, page_no, page_type, meta_json, collection_id) VALUES (?,?,?,?,?,?,?,?,?,?,?,?)",
+        "issue_no, page_no, page_type, meta_json, collection_id, content_sha256, file_size) "
+        "VALUES (?,?,?,?,?,?,?,?,?,?,?,?,?,?)",
         (project_id, rel_path, abs_path, "pdf", pdf_page, width, height, issue_no, page_no, page_type, meta_json,
-         collection_id),
+         collection_id, content_sha256, file_size),
     )
     if cursor.rowcount == 0:
         conn.execute(
@@ -226,6 +299,41 @@ def insert_pdf_page(
         )
         return None
     return int(cursor.lastrowid or 0)
+
+
+def content_rows(conn, project_id: int) -> list[Any]:
+    """Source files of a project's available pages, with their hash and size (content dedup)."""
+    return conn.execute(
+        "SELECT DISTINCT abs_path, rel_path, content_sha256, file_size FROM pages "
+        "WHERE project_id=? AND status != 'missing'",
+        (project_id,),
+    ).fetchall()
+
+
+def set_content(conn, project_id: int, abs_path: str, sha: str, size: int) -> None:
+    """Record the hash and size of a source file on every page that comes from it."""
+    conn.execute(
+        "UPDATE pages SET content_sha256=?, file_size=? WHERE project_id=? AND abs_path=?",
+        (sha, size, project_id, abs_path),
+    )
+
+
+def next_unhashed(conn, skip: set[str]) -> Any | None:
+    """One page source with no content hash yet, other than the paths in `skip`."""
+    marks = ",".join("?" * len(skip))
+    return conn.execute(
+        "SELECT project_id, abs_path FROM pages WHERE content_sha256 IS NULL "
+        + (f"AND abs_path NOT IN ({marks}) " if skip else "")
+        + "LIMIT 1",
+        tuple(skip),
+    ).fetchone()
+
+
+def path_registered(conn, project_id: int, abs_path: str) -> bool:
+    """True when a page of the project already comes from this source path."""
+    return conn.execute(
+        "SELECT 1 FROM pages WHERE project_id=? AND abs_path=? LIMIT 1", (project_id, abs_path)
+    ).fetchone() is not None
 
 
 def registered_pdf_pages(conn, project_id: int, abs_path: str) -> set[int]:

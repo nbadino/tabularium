@@ -1,6 +1,6 @@
 #!/usr/bin/env bash
-# Avvio automatico di Tabularium al login dell'utente.
-# Avvia backend + frontend buildato una sola volta e apre la dashboard quando pronta.
+# Automatic start of Tabularium at the user's login. It starts backend + built frontend only
+# once and opens the dashboard when ready.
 set -euo pipefail
 
 ROOT="$(cd "$(dirname "$0")/.." && pwd)"
@@ -17,7 +17,7 @@ fi
 
 cd "$ROOT"
 
-# Carica la configurazione locale, se presente.
+# Load the local configuration, when present.
 if [ -f .env ]; then
   set -a
   # shellcheck disable=SC1091
@@ -42,12 +42,12 @@ if ! curl -fsS --max-time 2 "${URL}/api/health" >/dev/null 2>&1; then
   done
 
   if [ "$ready" -ne 1 ]; then
-    echo "[$(date -Is)] Tabularium non pronto dopo 30 secondi (PID ${SERVER_PID})." >>"$LOG_FILE"
+    echo "[$(date -Is)] Tabularium not ready after 30 seconds (PID ${SERVER_PID})." >>"$LOG_FILE"
     exit 1
   fi
 fi
 
-# xdg-open ritorna subito e non mantiene aperta una shell del desktop.
+# xdg-open returns at once and does not keep a desktop shell open.
 if command -v xdg-open >/dev/null 2>&1; then
   xdg-open "$URL" >/dev/null 2>&1 || true
 fi

@@ -1,8 +1,8 @@
-"""Endpoint cloud (tunnel SSH, istanze Vast.ai) — riservati all'admin.
+"""Cloud endpoints (SSH tunnel, Vast.ai instances) — admin only.
 
-Staccati da `system.py` durante la modularizzazione self-hosted: controllano
-infrastruttura (tunnel, fatturazione cloud) e richiedono autenticazione + ruolo
-admin, a differenza di health/info che restano pubblici.
+Split from `system.py` during the self-hosted modularisation: they control infrastructure
+(tunnel, cloud billing) and require authentication + the admin role, unlike health/info, which
+stay public.
 """
 from __future__ import annotations
 
@@ -19,7 +19,7 @@ def _admin(user: dict = Depends(authsvc.get_current_user)) -> dict:
 
 
 def _credential(payload: dict, raw_key: str = "api_key", ref_key: str = "credential_ref") -> str:
-    """Risolvi un credential dal vault senza mai copiarlo nella risposta."""
+    """Resolve a credential from the vault without ever copying it into the response."""
     ref = str(payload.get(ref_key) or "").strip()
     if ref:
         from ..services import vault
@@ -33,7 +33,7 @@ def _credential(payload: dict, raw_key: str = "api_key", ref_key: str = "credent
 # --- Gestione Tunnel SSH da UI ------------------------------------------------
 @router.get("/api/system/cloud/tunnel")
 def get_cloud_tunnel(_admin: dict = Depends(_admin)) -> dict:
-    """Restituisce lo stato del tunnel SSH gestito dal backend."""
+    """Return the state of the SSH tunnel managed by the backend."""
     from ..services import cloud_manager
 
     st = cloud_manager.get_tunnel_status()
@@ -53,7 +53,7 @@ def get_cloud_tunnel(_admin: dict = Depends(_admin)) -> dict:
 
 @router.post("/api/system/cloud/tunnel/start")
 def start_cloud_tunnel(payload: dict, _admin: dict = Depends(_admin)) -> dict:
-    """Avvia un tunnel SSH in background."""
+    """Start an SSH tunnel in the background."""
     from ..services import cloud_manager
 
     host = payload.get("host", "").strip()
@@ -84,10 +84,9 @@ def start_cloud_tunnel(payload: dict, _admin: dict = Depends(_admin)) -> dict:
             native_remote_port=(int(native_remote_port) if native_remote_port else None),
             owner_id=_admin.get("id"),
         )
-        # La porta locale può essere scelta dinamicamente (per evitare
-        # collisioni con un runtime locale). Persistiamo subito l'endpoint
-        # reale: la pagina Riconosci non deve restare ancorata alla vecchia
-        # 8888 quando il tunnel è attivo su un'altra porta.
+        # The local port can be chosen dynamically (to avoid collisions with a local runtime).
+        # We persist the real endpoint at once: the Recognize page must not stay anchored to the
+        # old 8888 when the tunnel is active on another port.
         from ..services import inference
         inference.save_inference_config({
             "url": f"http://127.0.0.1:{st.local_port}/v1",
@@ -108,17 +107,17 @@ def start_cloud_tunnel(payload: dict, _admin: dict = Depends(_admin)) -> dict:
 
 @router.post("/api/system/cloud/tunnel/stop")
 def stop_cloud_tunnel(_admin: dict = Depends(_admin)) -> dict:
-    """Ferma il tunnel SSH in background."""
+    """Stop the background SSH tunnel."""
     from ..services import cloud_manager
 
     st = cloud_manager.stop_ssh_tunnel()
     return {"ok": True, "running": st.running}
 
 
-# --- Gestione Istanze Vast.ai da UI -------------------------------------------
+# --- Managing Vast.ai instances from the UI ------------------------------------
 @router.post("/api/system/cloud/vast/instances")
 def get_vast_instances(payload: dict, _admin: dict = Depends(_admin)) -> dict:
-    """Recupera le istanze dell'account Vast.ai."""
+    """Fetch the Vast.ai account's instances."""
     from ..services import cloud_manager
 
     api_key = _credential(payload)
@@ -126,7 +125,7 @@ def get_vast_instances(payload: dict, _admin: dict = Depends(_admin)) -> dict:
         raise HTTPException(status_code=400, detail="API Key di Vast.ai obbligatoria.")
 
     try:
-        items = cloud_manager.list_vast_instances(api_key, owner_id=_admin.get("id"))
+        items = cloud_manager.list_vast_instances(api_key, owner_id=_admin.get("id"), adopt=True)
         return {"items": items}
     except Exception as exc:
         raise HTTPException(status_code=400, detail=str(exc)) from exc
@@ -134,7 +133,7 @@ def get_vast_instances(payload: dict, _admin: dict = Depends(_admin)) -> dict:
 
 @router.post("/api/system/cloud/vast/offers")
 def search_vast_offers(payload: dict, _admin: dict = Depends(_admin)) -> dict:
-    """Cerca offerte Vast.ai senza avviare un noleggio."""
+    """Search Vast.ai offers without renting anything."""
     from ..services import cloud_manager
 
     try:
@@ -152,6 +151,7 @@ def search_vast_offers(payload: dict, _admin: dict = Depends(_admin)) -> dict:
             min_inet_down=payload.get("min_inet_down"),
             min_cuda=payload.get("min_cuda"),
             verified_only=bool(payload.get("verified_only", False)),
+            datacenter_only=payload.get("datacenter_only") is True,
         )
         return {"items": items}
     except Exception as exc:
@@ -160,7 +160,7 @@ def search_vast_offers(payload: dict, _admin: dict = Depends(_admin)) -> dict:
 
 @router.post("/api/system/cloud/vast/rent")
 def rent_vast(payload: dict, _admin: dict = Depends(_admin)) -> dict:
-    """Noleggia l'offerta selezionata, dopo conferma esplicita nella UI."""
+    """Rent the selected offer, after an explicit confirmation in the UI."""
     from ..services import cloud_manager
 
     try:
@@ -170,6 +170,12 @@ def rent_vast(payload: dict, _admin: dict = Depends(_admin)) -> dict:
             offer_id,
             image=payload.get("image", ""),
             cuda_max_good=payload.get("cuda_max_good"),
+            compute_cap=payload.get("compute_cap"),
+            location=payload.get("location"),
+            cpu_arch=payload.get("cpu_arch"),
+            gpu_name=payload.get("gpu_name"),
+            hosting_type=payload.get("hosting_type"),
+            datacenter_only=payload.get("datacenter_only") is True,
             adapter_id=payload.get("adapter_id") or "",
             disk_gb=payload.get("disk_gb", 40),
             model=payload.get("model", reference.HF_REPO),
@@ -193,18 +199,17 @@ def rent_vast(payload: dict, _admin: dict = Depends(_admin)) -> dict:
 
 @router.post("/api/system/cloud/vast/rent-training")
 def rent_training(payload: dict, _admin: dict = Depends(_admin)) -> dict:
-    """Noleggia e prepara da sé un host Vast per il training (M18).
+    """Rent and prepare a Vast host for training on its own (M18).
 
-    Cerca l'offerta più economica che rispetta i minimi, la noleggia con
-    `prepare_training` (onstart = `setup_cloud_train.sh`) e restituisce
-    l'istanza più i percorsi da usare nell'executor di training. L'host impiega
-    qualche minuto a installare ms-swift: la UI attende `.train_ready`.
+    Finds the cheapest offer that meets the minimums, rents it with `prepare_training` (onstart
+    = `setup_cloud_train.sh`) and returns the instance plus the paths to use in the training
+    executor. The host takes a few minutes to install ms-swift: the UI waits for `.train_ready`.
     """
     from ..services import cloud_manager, vault
 
-    # Il pulsante manuale non manda la chiave in chiaro: il default è il
-    # credential del vault, come già fa l'avvio automatico. Prima il noleggio
-    # manuale falliva con "API Key obbligatoria" anche a vault configurato.
+    # The manual button does not send the key in plaintext: the default is the vault credential,
+    # as the automatic start already does. Before, manual rental failed with "API key required"
+    # even with a configured vault.
     credential_ref = str(payload.get("credential_ref") or "vault:vast_api_key").strip()
     api_key = _credential({**payload, "credential_ref": credential_ref})
     if not api_key:
@@ -216,6 +221,8 @@ def rent_training(payload: dict, _admin: dict = Depends(_admin)) -> dict:
         )
     ref = str(payload.get("tabularium_ref") or "main").strip() or "main"
     disk_gb = int(payload.get("disk_gb") or 80)
+    datacenter_only = payload.get("datacenter_only") is True
+    max_dph = payload.get("max_dph", 1.0)
     adapter_id = str(payload.get("adapter_id") or "").strip()
     if adapter_id:
         from ..services import train_recipes
@@ -225,10 +232,10 @@ def rent_training(payload: dict, _admin: dict = Depends(_admin)) -> dict:
             raise HTTPException(
                 status_code=400,
                 detail=(
-                    "Il noleggio automatico prepara solo l'ambiente MonkeyOCRv2/ms-swift: "
-                    f"per {recipe.display_name} serve un ambiente {recipe.toolchain} con i pin "
-                    "della ricetta. Noleggia l'istanza e configura host, repository e Python "
-                    "nei campi SSH (la guida della ricetta elenca i pin)."
+                    "Automatic rental prepares only the MonkeyOCRv2/ms-swift environment: "
+                    f"{recipe.display_name} needs a {recipe.toolchain} environment with the "
+                    "recipe's pins. Rent the instance and set host, repository and Python in the "
+                    "SSH fields (the recipe's guide lists the pins)."
                 ),
             )
     try:
@@ -236,17 +243,25 @@ def rent_training(payload: dict, _admin: dict = Depends(_admin)) -> dict:
             api_key,
             gpu_name=payload.get("gpu_name", ""),
             num_gpus=1,
-            max_dph=payload.get("max_dph", 1.0),
+            max_dph=max_dph,
             min_reliability=payload.get("min_reliability", 0.95),
             instance_type="on-demand",
             disk_gb=disk_gb,
+            datacenter_only=datacenter_only,
             min_gpu_ram_gb=payload.get("min_gpu_ram_gb", 16),
-            # Il training usa bf16: serve Ampere+ (compute capability 8.0). Le
-            # Pascal/Volta costano meno ma non hanno bf16 accelerato.
+            # Training uses bf16: it needs Ampere+ (compute capability 8.0). Pascal/Volta cost
+            # less but have no accelerated bf16.
             min_compute_capability=payload.get("min_compute_capability", 8.0),
         )
     except Exception as exc:  # noqa: BLE001
         raise HTTPException(status_code=400, detail=str(exc)) from exc
+    if not offers and datacenter_only:
+        from ..services import i18n
+
+        raise HTTPException(status_code=400, detail=i18n.msg(
+            "vast_no_datacenter_offer", i18n.SOURCE,
+            dph=f"{float(max_dph or 0):.2f}", vram=payload.get("min_gpu_ram_gb", 16),
+        ))
     if not offers:
         raise HTTPException(status_code=400, detail="nessuna offerta Vast.ai con questi minimi")
     best = min(offers, key=lambda o: (o.get("dph_total") or 1e9))
@@ -255,6 +270,11 @@ def rent_training(payload: dict, _admin: dict = Depends(_admin)) -> dict:
             api_key,
             int(best["id"]),
             cuda_max_good=best.get("cuda_max_good"),
+            location=best.get("location"),
+            cpu_arch=best.get("cpu_arch"),
+            gpu_name=best.get("gpu_name"),
+            hosting_type=best.get("hosting_type"),
+            datacenter_only=datacenter_only,
             disk_gb=disk_gb,
             tabularium_ref=ref,
             prepare_training=True,
@@ -275,7 +295,7 @@ def rent_training(payload: dict, _admin: dict = Depends(_admin)) -> dict:
         "adapter_id": adapter_id or "monkeyocrv2-parsing",
         "ssh": {
             "user": "root",
-            # Percorsi che `setup_cloud_train.sh` crea sull'host.
+            # Paths that `setup_cloud_train.sh` creates on the host.
             "python": "$HOME/tabularium-train/venv/bin/python",
             "train_repo": "$HOME/tabularium-train/MonkeyOCRv2/parsing/train",
         },
@@ -284,7 +304,7 @@ def rent_training(payload: dict, _admin: dict = Depends(_admin)) -> dict:
 
 @router.post("/api/system/cloud/vast/control")
 def control_vast(payload: dict, _admin: dict = Depends(_admin)) -> dict:
-    """Avvia o mette in pausa un'istanza Vast.ai da UI."""
+    """Start or pause a Vast.ai instance from the UI."""
     from ..services import cloud_manager
 
     api_key = _credential(payload)
@@ -295,17 +315,17 @@ def control_vast(payload: dict, _admin: dict = Depends(_admin)) -> dict:
         raise HTTPException(status_code=400, detail="API Key e ID istanza obbligatori.")
 
     try:
-        res = cloud_manager.control_vast_instance(api_key, int(instance_id), action)
-        cloud_manager.track_cloud_resource("vast", instance_id, owner_id=_admin.get("id"), state=action)
-        return res
+        return cloud_manager.control_vast_instance(
+            api_key, int(instance_id), action, owner_id=_admin.get("id"),
+        )
     except Exception as exc:
         raise HTTPException(status_code=400, detail=str(exc)) from exc
 
 
-# --- Vast.ai: prima configurazione guidata -------------------------------------
+# --- Vast.ai: guided first configuration ---------------------------------------
 @router.post("/api/system/cloud/vast/account")
 def vast_account(payload: dict, _admin: dict = Depends(_admin)) -> dict:
-    """Preflight: valida la API Key e riporta il credito residuo dell'account."""
+    """Preflight: validate the API key and report the account's remaining credit."""
     from ..services import cloud_manager
 
     try:
@@ -316,7 +336,7 @@ def vast_account(payload: dict, _admin: dict = Depends(_admin)) -> dict:
 
 @router.get("/api/system/cloud/vast/ssh-key")
 def get_vast_ssh_key(_admin: dict = Depends(_admin)) -> dict:
-    """Stato della chiave SSH dedicata al cloud (mai la privata nella risposta)."""
+    """State of the SSH key dedicated to the cloud (never the private key in the response)."""
     from ..services import cloud_manager
 
     try:
@@ -334,10 +354,10 @@ def get_vast_ssh_key(_admin: dict = Depends(_admin)) -> dict:
 
 @router.post("/api/system/cloud/vast/ssh-key")
 def ensure_vast_ssh_key(payload: dict, _admin: dict = Depends(_admin)) -> dict:
-    """Genera la chiave dedicata e la registra sull'account Vast.ai.
+    """Generate the dedicated key and register it on the Vast.ai account.
 
-    Idempotente: rieseguirla su un account già configurato non crea duplicati.
-    Con `instance_id` la allega anche a un'istanza creata prima della chiave.
+    Idempotent: running it again on an account already configured creates no duplicates. With
+    `instance_id` it is also attached to an instance created before the key.
     """
     from ..services import cloud_manager
 
@@ -356,7 +376,7 @@ def ensure_vast_ssh_key(payload: dict, _admin: dict = Depends(_admin)) -> dict:
 
 @router.post("/api/system/cloud/vast/instance")
 def get_vast_instance(payload: dict, _admin: dict = Depends(_admin)) -> dict:
-    """Stato di una singola istanza: il wizard lo interroga in polling."""
+    """State of a single instance: the wizard polls it."""
     from ..services import cloud_manager
 
     api_key = _credential(payload)
@@ -371,7 +391,7 @@ def get_vast_instance(payload: dict, _admin: dict = Depends(_admin)) -> dict:
 
 @router.post("/api/system/cloud/vast/hostkey")
 def pin_vast_host_key(payload: dict, _admin: dict = Depends(_admin)) -> dict:
-    """Fissa la host key dell'istanza nel known_hosts usato dal tunnel."""
+    """Pin the instance's host key in the known_hosts the tunnel uses."""
     from ..services import cloud_manager
 
     host = str(payload.get("host") or "").strip()
@@ -383,12 +403,13 @@ def pin_vast_host_key(payload: dict, _admin: dict = Depends(_admin)) -> dict:
     except ValueError as exc:
         raise HTTPException(status_code=400, detail=str(exc)) from exc
     except Exception as exc:
-        raise HTTPException(status_code=502, detail=str(exc)) from exc
+        # 424, not 502: Cloudflare replaces an origin 502 with its own HTML page.
+        raise HTTPException(status_code=424, detail=str(exc)) from exc
 
 
 @router.get("/api/system/cloud/vast/monkeyocr-ref")
 def resolve_monkeyocr_ref(_admin: dict = Depends(_admin)) -> dict:
-    """Ref pin-nabile del runner ufficiale, così l'utente non digita SHA a mano."""
+    """A pinnable ref of the official runner, so the user does not type SHAs by hand."""
     from ..services import cloud_manager
 
     try:
@@ -399,7 +420,7 @@ def resolve_monkeyocr_ref(_admin: dict = Depends(_admin)) -> dict:
 
 @router.get("/api/system/cloud/vast/models")
 def list_vast_models(_admin: dict = Depends(_admin)) -> dict:
-    """Modelli servibili su GPU a noleggio, con la ricetta che li governa."""
+    """Models that can be served on rented GPUs, with the recipe that governs them."""
     from ..services import serve_recipes
 
     return {"items": serve_recipes.remote_models()}
@@ -407,10 +428,10 @@ def list_vast_models(_admin: dict = Depends(_admin)) -> dict:
 
 @router.post("/api/system/cloud/vast/provision")
 def provision_vast_server(payload: dict, _admin: dict = Depends(_admin)) -> dict:
-    """Consegna lo script di setup all'istanza via SSH e lo avvia in background.
+    """Deliver the setup script to the instance over SSH and start it in the background.
 
-    Non serve alcun commit pubblicato: lo script inviato è quello del checkout
-    locale, quindi il server remoto esegue esattamente il codice in uso qui.
+    No published commit is needed: the script sent is the one of the local checkout, so the
+    remote server runs exactly the code in use here.
     """
     from ..services import cloud_manager
 
@@ -431,8 +452,8 @@ def provision_vast_server(payload: dict, _admin: dict = Depends(_admin)) -> dict
         )
     except ValueError as exc:
         raise HTTPException(status_code=400, detail=str(exc)) from exc
-    # 409: l'istanza c'è e risponde, ma non ci fa entrare. Un 502 indistinto
-    # costava un noleggio intero per capire che il problema era la chiave.
+    # 409: the instance exists and answers, but does not let us in. An undifferentiated 502 cost
+    # a whole rental to understand that the problem was the key.
     except cloud_manager.VastSshError as exc:
         raise HTTPException(status_code=409, detail=str(exc)) from exc
     except Exception as exc:
@@ -441,7 +462,7 @@ def provision_vast_server(payload: dict, _admin: dict = Depends(_admin)) -> dict
 
 @router.post("/api/system/cloud/vast/publish-checkpoint")
 def publish_vast_checkpoint(payload: dict, _admin: dict = Depends(_admin)) -> dict:
-    """Trasferisce un checkpoint fine tuned locale e lo serve su Vast.ai."""
+    """Transfer a local fine-tuned checkpoint and serve it on Vast.ai."""
     from ..services import cloud_manager
 
     host = str(payload.get("host") or "").strip()
@@ -470,11 +491,10 @@ def publish_vast_checkpoint(payload: dict, _admin: dict = Depends(_admin)) -> di
 
 @router.post("/api/system/cloud/vast/ssh-check")
 def check_vast_ssh(payload: dict, _admin: dict = Depends(_admin)) -> dict:
-    """Preflight SSH: verifica l'endpoint prima di spenderci una preparazione.
+    """SSH preflight: check the endpoint before spending a preparation on it.
 
-    Vale sia per l'endpoint pubblicato da Vast.ai sia per quello inserito a
-    mano nell'override, che senza questa rotta si potrebbe provare solo
-    lanciando il provisioning.
+    It holds both for the endpoint published by Vast.ai and for the one typed by hand in the
+    override, which without this route could only be tried by launching the provisioning.
     """
     from ..services import cloud_manager
 
@@ -495,7 +515,7 @@ def check_vast_ssh(payload: dict, _admin: dict = Depends(_admin)) -> dict:
 
 @router.post("/api/system/cloud/vast/provision/log")
 def read_provision_log(payload: dict, _admin: dict = Depends(_admin)) -> dict:
-    """Coda del log di setup remoto: è l'avanzamento mostrato nel wizard."""
+    """Tail of the remote setup log: it is the progress shown in the wizard."""
     from ..services import cloud_manager
 
     host = str(payload.get("host") or "").strip()
@@ -510,13 +530,15 @@ def read_provision_log(payload: dict, _admin: dict = Depends(_admin)) -> dict:
     except ValueError as exc:
         raise HTTPException(status_code=400, detail=str(exc)) from exc
     except Exception as exc:
-        raise HTTPException(status_code=502, detail=str(exc)) from exc
+        # 424, not 502: Cloudflare replaces an origin 502 with its own HTML
+        # page, and the wizard showed that page instead of the reason.
+        raise HTTPException(status_code=424, detail=str(exc)) from exc
 
 
 # --- Gestione Pod RunPod da UI -------------------------------------------------
 @router.post("/api/system/cloud/runpod/pods")
 def get_runpod_pods(payload: dict, _admin: dict = Depends(_admin)) -> dict:
-    """Recupera i Pod dell'account RunPod."""
+    """Fetch the RunPod account's Pods."""
     from ..services import cloud_manager
 
     api_key = _credential(payload, "api_key", "credential_ref")
@@ -532,7 +554,7 @@ def get_runpod_pods(payload: dict, _admin: dict = Depends(_admin)) -> dict:
 
 @router.post("/api/system/cloud/runpod/create")
 def create_runpod(payload: dict, _admin: dict = Depends(_admin)) -> dict:
-    """Crea un Pod persistente dopo conferma esplicita dell'amministratore."""
+    """Create a persistent Pod after the administrator's explicit confirmation."""
     from ..services import cloud_manager
 
     try:
@@ -556,7 +578,7 @@ def create_runpod(payload: dict, _admin: dict = Depends(_admin)) -> dict:
 
 @router.post("/api/system/cloud/runpod/control")
 def control_runpod(payload: dict, _admin: dict = Depends(_admin)) -> dict:
-    """Avvia o mette in pausa un Pod RunPod da UI."""
+    """Start or pause a RunPod Pod from the UI."""
     from ..services import cloud_manager
 
     api_key = _credential(payload)
@@ -567,9 +589,9 @@ def control_runpod(payload: dict, _admin: dict = Depends(_admin)) -> dict:
         raise HTTPException(status_code=400, detail="API Key e ID Pod obbligatori.")
 
     try:
-        res = cloud_manager.control_runpod_pod(api_key, str(pod_id), action)
-        cloud_manager.track_cloud_resource("runpod", pod_id, owner_id=_admin.get("id"), state=action)
-        return res
+        return cloud_manager.control_runpod_pod(
+            api_key, str(pod_id), action, owner_id=_admin.get("id"),
+        )
     except Exception as exc:
         raise HTTPException(status_code=400, detail=str(exc)) from exc
 
@@ -577,7 +599,7 @@ def control_runpod(payload: dict, _admin: dict = Depends(_admin)) -> dict:
 # --- Gestione Modal Serverless da UI -------------------------------------------
 @router.get("/api/system/cloud/modal")
 def get_modal_status(template: str | None = None, _admin: dict = Depends(_admin)) -> dict:
-    """Stato Modal per una template: CLI, token, task in corso, endpoint dell'ultimo deploy."""
+    """Modal state for a template: CLI, token, task in progress, endpoint of the last deploy."""
     from ..services import modal_manager
 
     try:
@@ -588,7 +610,7 @@ def get_modal_status(template: str | None = None, _admin: dict = Depends(_admin)
 
 @router.post("/api/system/cloud/modal/setup")
 def start_modal_setup(_admin: dict = Depends(_admin)) -> dict:
-    """Autenticazione Modal: apre il browser per approvare il token."""
+    """Modal authentication: opens the browser to approve the token."""
     from ..services import modal_manager
 
     try:
@@ -600,7 +622,7 @@ def start_modal_setup(_admin: dict = Depends(_admin)) -> dict:
 
 @router.post("/api/system/cloud/modal/deploy")
 def start_modal_deploy(payload: dict, _admin: dict = Depends(_admin)) -> dict:
-    """Deploy della template serverless vLLM scelta (immagine + pesi + endpoint)."""
+    """Deploy the chosen serverless vLLM template (image + weights + endpoint)."""
     from ..services import modal_manager
 
     template_id = payload.get("template") or None
@@ -619,7 +641,7 @@ def start_modal_deploy(payload: dict, _admin: dict = Depends(_admin)) -> dict:
 
 @router.post("/api/system/cloud/modal/publish-checkpoint")
 def publish_modal_checkpoint(payload: dict, _admin: dict = Depends(_admin)) -> dict:
-    """Carica un checkpoint fine tuned completo nel volume Modal e lo deploya."""
+    """Upload a complete fine-tuned checkpoint to the Modal volume and deploy it."""
     from ..services import modal_manager
 
     adapter_id = str(payload.get("adapter_id") or "").strip()
@@ -628,6 +650,7 @@ def publish_modal_checkpoint(payload: dict, _admin: dict = Depends(_admin)) -> d
     try:
         modal_manager.start_checkpoint_deploy(
             adapter_id,
+            api_key=_credential(payload) or None,
             keep_warm=bool(payload.get("keep_warm", False)),
             owner_id=_admin.get("id"),
         )
@@ -639,7 +662,7 @@ def publish_modal_checkpoint(payload: dict, _admin: dict = Depends(_admin)) -> d
 
 @router.post("/api/system/cloud/modal/stop")
 def stop_modal_app(payload: dict, _admin: dict = Depends(_admin)) -> dict:
-    """Ferma l'app Modal selezionata e termina i suoi container."""
+    """Stop the selected Modal app and end its containers."""
     from ..services import modal_manager
 
     template_id = payload.get("template") or None

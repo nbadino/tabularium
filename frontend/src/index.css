@@ -54,14 +54,13 @@
   --color-fill-2: #edeae6;
   --color-rule: #e5e3e1;
   --color-rule-strong: #d7d4d1;
-  /* Bordo dei campi a riposo: 3.6:1 sul foglio (WCAG 1.4.11 chiede 3:1 per il
-     contorno di un controllo; `--color-rule` è 1.2:1, il campo spariva). */
+  /* Border of the fields at rest: 3.6:1 on the sheet (WCAG 1.4.11 asks 3:1 for a control's
+     outline; `--color-rule` is 1.2:1, the field disappeared). */
   --color-rule-field: #8c8681;
-  /* Alias verso i token esistenti: `--color-panel`/`--color-sheet-dim` erano
-     referenziati in 29 punti (modali cloud/inferenza) ma mai definiti — ogni
-     header, tab bar e pannello risultava trasparente. Nessun colore nuovo:
-     riusano `--color-fill`/`--color-fill-2` per restare nel vocabolario
-     «foglio» esistente invece di introdurne uno diverso solo lì. */
+  /* Aliases to the existing tokens: `--color-panel`/`--color-sheet-dim` were referenced in 29
+     places (cloud/inference modals) but never defined — every header, tab bar and panel came out
+     transparent. No new colour: they reuse `--color-fill`/`--color-fill-2` to stay in the
+     existing "sheet" vocabulary instead of introducing a different one only there. */
   --color-panel: var(--color-fill);
   --color-sheet-dim: var(--color-fill-2);
 
@@ -70,17 +69,17 @@
   --color-ink-2: #55504c;
   --color-ink-3: #736d69;
 
-  /* ---- segnale: un solo ruolo, «qui è vivo» ------------------------------ */
-  /* Un rosso solo, profondo: segnale, piastre e testo rosso sono lo stesso
-     #a3000e (8,2:1 sul bianco, 8,2:1 per il bianco sopra). Al passaggio sui
-     pulsanti primari si scurisce ancora: schiarire tornerebbe al rosso vivo. */
+  /* ---- signal: a single role, "it is live here" --------------------------- */
+  /* A single red, deep: signal, plates and red text are the same #a3000e (8.2:1 on white, 8.2:1
+     for the white on top of it). On hover the primary buttons darken further: lightening would go
+     back to the bright red. */
   --color-sig: #a3000e;
   --color-sig-text: #a3000e;
   --color-sig-plate: #a3000e;
   --color-sig-hover: #86000b;
   --color-sig-wash: #fdecec;
 
-  /* ---- avviso e conferma: canali distinti dal segnale -------------------- */
+  /* ---- warning and confirmation: channels distinct from the signal -------- */
   --color-warn: #8a5a00;
   --color-warn-rule: #e8a100;
   --color-warn-wash: #fdf6e3;
@@ -88,23 +87,22 @@
   --color-ok-rule: #14a05c;
   --color-ok-wash: #eaf7ef;
 
-  /* ---- tavolo luminoso: il fondo su cui posa una scansione --------------- */
+  /* ---- light table: the ground a scan rests on --------------------------- */
   --color-table: #e4e0da;
 
   --font-ui: 'Archivo', ui-sans-serif, system-ui, sans-serif;
   --font-mono: 'Chivo Mono', ui-monospace, 'Cascadia Mono', Menlo, monospace;
 
-  /* ---- scala tipografica --------------------------------------------------
-     Strumento pro ad alta densità: il floor di leggibilità è 11px (2xs);
-     10px è vietato — le etichette decorative diventavano illeggibili. */
+  /* ---- type scale ---------------------------------------------------------
+     High-density pro tool: the legibility floor is 11px (2xs); 10px is forbidden — the decorative
+     labels became illegible. */
   --text-2xs: 11px;
   --text-xs: 12px;
   --text-sm: 13px;
 
-  /* ---- angoli -------------------------------------------------------------
-     Arrotondati con misura: i comandi e i contenitori si toccano volentieri,
-     i dati no. Scansioni, celle e griglie restano ad angolo vivo: lì l'angolo
-     è precisione, non tono. */
+  /* ---- corners ------------------------------------------------------------
+     Rounded with measure: controls and containers are pleasant to touch, data is not. Scans,
+     cells and grids keep square corners: there the corner is precision, not tone. */
   --radius-sm: 4px;
   --radius-md: 6px;
   --radius-lg: 10px;
@@ -113,7 +111,7 @@
 @layer base {
   :root {
     color-scheme: light;
-    /* Le cifre dei dati si incolonnano: è una superficie di misura. */
+    /* The digits of the data line up in columns: it is a measuring surface. */
     font-variant-numeric: tabular-nums;
   }
 
@@ -132,7 +130,7 @@
     -webkit-font-smoothing: antialiased;
   }
 
-  /* --- superfici del browser: anche ciò che non disegniamo è progettato --- */
+  /* --- browser surfaces: even what we do not draw is designed --- */
   ::selection {
     background: var(--color-sig);
     color: #ffffff;
@@ -163,8 +161,8 @@
     background: var(--color-fill);
   }
 
-  /* Un anello di messa a fuoco unico, visibile su ogni fondo: il doppio
-     tratto (segnale + foglio) sopravvive sia al bianco sia al rosso pieno. */
+  /* A single focus ring, visible on every ground: the double stroke (signal + sheet) survives
+     both the white and the solid red. */
   :focus-visible {
     outline: 2px solid var(--color-sig);
     outline-offset: 1px;
@@ -185,7 +183,7 @@
     font-feature-settings: 'zero' 1;
   }
 
-  /* I campi ereditano la superficie, non il chrome del sistema operativo. */
+  /* Fields inherit the surface, not the operating system's chrome. */
   input,
   select,
   textarea,
@@ -264,6 +262,40 @@
     cursor: pointer;
   }
   .workspace-tab.is-active { border-bottom-color: var(--color-ink); color: var(--color-ink); font-weight: 600; }
+  /* The two global sections, in the single header row. */
+  .top-link { padding: 4px 0; color: var(--color-ink-2); font-size: 13px; text-decoration: none; }
+  .top-link:hover, .top-link[aria-current='page'] { color: var(--color-ink); }
+  .top-link[aria-current='page'] { font-weight: 600; }
+
+  /* ---- home ---------------------------------------------------------------
+     The one screen with a display title: it is a landing, not a work surface. */
+  .home-title { margin: 6px 0 10px; font-size: clamp(28px, 4vw, 44px); font-weight: 600; line-height: 1.05; letter-spacing: -0.035em; overflow-wrap: anywhere; }
+  .btn-lg { min-height: 40px; padding-inline: 18px; font-size: 13px; }
+  .home-resume { display: grid; grid-template-columns: minmax(0, 1fr) minmax(0, 40%); align-items: center; gap: 48px; margin-bottom: 44px; }
+  .home-resume:not(:has(.home-scan)) { grid-template-columns: minmax(0, 1fr); }
+  .home-scan { display: flex; justify-content: center; height: 300px; overflow: hidden; background: var(--color-table); }
+  .home-scan img { align-self: flex-start; width: 72%; margin-top: 26px; box-shadow: 0 6px 24px rgb(17 17 17 / 0.18); }
+  .home-list-head { display: flex; align-items: center; gap: 12px; margin-bottom: 10px; }
+  .home-row { display: grid; grid-template-columns: 48px minmax(0, 1.4fr) minmax(0, 1fr) 150px; align-items: center; gap: 18px; padding: 12px 0; color: var(--color-ink); text-decoration: none; }
+  .home-row:hover { background: var(--color-fill); }
+  .home-cover { width: 48px; height: 48px; overflow: hidden; background: var(--color-table); }
+  .home-cover img { width: 100%; height: 100%; object-fit: cover; object-position: top; }
+  .home-meter { display: flex; height: 6px; margin-bottom: 5px; background: var(--color-rule); }
+  .home-meter i { background: var(--color-ink); }
+  .home-meter i + i { background: var(--color-rule-field); }
+  .home-when { display: flex; flex-wrap: wrap; justify-content: flex-end; gap: 6px; color: var(--color-ink-2); font-size: 12px; text-align: right; }
+  .home-drop { display: flex; flex-direction: column; align-items: center; gap: 4px; margin: 28px 0; padding: 56px 20px; border: 1.5px dashed var(--color-rule-field); border-radius: var(--radius-lg); text-align: center; }
+  .home-drop[data-dragging] { border-color: var(--color-sig); background: var(--color-fill); }
+  .home-steps { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 24px; }
+  .home-dragging { position: sticky; bottom: 16px; margin-top: 16px; padding: 14px; border: 1.5px dashed var(--color-sig); background: var(--color-sheet); font-size: 14px; font-weight: 600; text-align: center; }
+  @media (max-width: 760px) {
+    .home-resume { grid-template-columns: minmax(0, 1fr); gap: 18px; margin-bottom: 32px; }
+    .home-scan { order: -1; height: 200px; }
+    .home-row { grid-template-columns: 48px minmax(0, 1fr); gap: 8px 14px; }
+    .home-progress, .home-when { grid-column: 2; }
+    .home-when { justify-content: flex-start; text-align: left; }
+    .home-steps { grid-template-columns: minmax(0, 1fr); gap: 14px; }
+  }
   .section-link:hover { color: var(--color-ink); }
   .section-link[aria-current='page'] {
     color: var(--color-ink);
@@ -279,12 +311,12 @@
     .workspace-page > div { padding: 20px 16px; }
   }
 
-  /* ---- righe rigate ------------------------------------------------------ */
+  /* ---- ruled rows --------------------------------------------------------- */
   .ruled > * + * {
     border-top: 1px solid var(--color-rule);
   }
 
-  /* ---- etichetta di campo ----------------------------------------------- */
+  /* ---- field label ------------------------------------------------------ */
   .lbl {
     display: block;
     margin-bottom: 3px;
@@ -331,7 +363,7 @@
     font-size: 12px;
   }
 
-  /* Azione primaria: piastra di segnale piena. */
+  /* Primary action: solid signal plate. */
   .btn {
     display: inline-flex;
     align-items: center;
@@ -349,7 +381,7 @@
       border-color 120ms ease,
       transform 100ms cubic-bezier(0.16, 1, 0.3, 1);
   }
-  /* Premuto, il pulsante cede appena: dice «preso» prima ancora dell'esito. */
+  /* When pressed, the button gives slightly: it says "got it" even before the outcome. */
   .btn:active:not(:disabled) {
     transform: scale(0.97);
   }
@@ -357,8 +389,9 @@
     border-color: var(--color-ink);
   }
   .btn:disabled {
-    color: var(--color-ink-3);
-    background: var(--color-fill);
+    color: var(--color-ink-2);
+    background: var(--color-fill-2);
+    border-color: var(--color-rule-strong);
     cursor: not-allowed;
   }
 
@@ -372,9 +405,9 @@
     border-color: var(--color-sig-hover);
   }
   .btn-primary:disabled {
-    background: var(--color-rule);
-    border-color: var(--color-rule);
-    color: var(--color-sheet);
+    background: var(--color-fill-2);
+    border-color: var(--color-rule-strong);
+    color: var(--color-ink-2);
   }
 
   .btn-danger {
@@ -386,7 +419,7 @@
     border-color: var(--color-sig-plate);
     color: #ffffff;
   }
-  /* Un'azione distruttiva non disponibile deve *sembrare* non disponibile. */
+  /* A destructive action that is not available must *look* not available. */
   .btn-danger:disabled {
     border-color: var(--color-rule);
     background: var(--color-fill);
@@ -399,7 +432,7 @@
     font-size: 11px;
   }
 
-  /* ---- distintivi di stato: parola + segno, mai solo colore -------------- */
+  /* ---- status badges: word + sign, never colour alone --------------------- */
   .badge {
     display: inline-flex;
     align-items: center;
@@ -419,7 +452,7 @@
     font-feature-settings: 'zero' 1;
   }
 
-  /* ---- il rail di navigazione multi-riga --------------------------------- */
+  /* ---- the multi-row navigation rail -------------------------------------- */
   .navtab {
     position: relative;
     display: inline-flex;
@@ -442,9 +475,7 @@
     background: var(--color-fill);
     color: var(--color-ink);
   }
-  /* La piastra di segnale stampata sotto la linguetta viva (Impostazioni e
-     ogni altra fila di linguette). Il rail principale non la stampa: ha una
-     piastra sola che scorre (`.navtab-mark`, sotto). */
+  /* The signal plate printed under the live tab (Settings). */
   .navtab[data-active='true']::after {
     content: '';
     position: absolute;
@@ -453,30 +484,11 @@
     height: 3px;
     background: var(--color-sig);
   }
-  .nav-rail .navtab[data-active='true']::after {
-    display: none;
-  }
-  /* La piastra del rail: una sola, posizionata da `NavMark` (Layout.tsx),
-     che scorre fra le linguette. */
-  .navtab-mark {
-    position: absolute;
-    left: 0;
-    bottom: 0;
-    height: 3px;
-    background: var(--color-sig);
-    pointer-events: none;
-  }
-  .navtab-mark[data-ready] {
-    transition:
-      transform 220ms cubic-bezier(0.16, 1, 0.3, 1),
-      width 220ms cubic-bezier(0.16, 1, 0.3, 1);
-  }
 
-  /* ---- barra dello Studio: un'altezza sola -----------------------------
-     Strumenti, classe, Annulla, Altro e Prossimo compito stavano su tre
-     altezze diverse (btn, btn-sm, fld) e non condividevano una linea. Dentro la
-     barra ogni controllo è alto 28px con lo stesso corpo; i menu che si aprono
-     dalla barra non ne sono toccati. */
+  /* ---- Studio bar: a single height ----------------------------------------
+     Tools, class, Undo, More and Next task were at three different heights (btn, btn-sm, fld) and
+     did not share a line. Inside the bar every control is 28px high with the same type size; the
+     menus that open from the bar are not affected. */
   .studio-bar :is(.btn, .fld):not(.float-layer *) {
     height: 28px;
     padding-block: 0;
@@ -488,17 +500,16 @@
   .studio-bar [role='toolbar'] .btn {
     padding-inline: 8px;
   }
-  /* Quando la riga non basta, la barra toglie per gradi (`useFitOneRow`):
-     1 il nome della pagina, 2 le lettere dei tasti, 3 la parola «Annulla»,
-     4 i nomi degli strumenti non attivi, 5 tutti i nomi, 6 stringe la classe,
-     7 stringe gli spazi.
-     Le parole tolte restano ai lettori di schermo e nel titolo al passaggio. */
+  /* When the row is not enough, the bar removes things by degrees (`useFitOneRow`): 1 the page's
+     name, 2 the key letters, 3 the word "Undo", 4 the names of the inactive tools, 5 all the
+     names, 6 narrows the class, 7 tightens the spaces. The removed words stay for screen readers
+     and in the title on hover. */
   .studio-bar[data-fit~='1'] .tb-name,
   .studio-bar[data-fit~='2'] .tb-key {
     display: none;
   }
   .studio-bar[data-fit~='3'] .tb-undo-label,
-  .studio-bar[data-fit~='4'] [role='toolbar'] .btn:not([aria-pressed='true']) .tb-label,
+  .studio-bar[data-fit~='4'] [role='toolbar'] .btn .tb-label,
   .studio-bar[data-fit~='5'] [role='toolbar'] .tb-label {
     position: absolute;
     width: 1px;
@@ -521,18 +532,17 @@
     padding-inline: 8px;
   }
 
-  /* Il titolo di una finestra di lavoro aperta a parte: la linguetta dei
-     moduli, staccata dall'angolo perché non sta su un modulo. */
+  /* The title of a work window opened separately: the modules' tab, detached from the corner
+     because it does not sit on a module. */
   .title-plate {
     padding: 3px 10px;
     border-radius: var(--radius-md);
   }
 
-  /* ---- voci di menu: righe semplici, non pulsanti incorniciati ----------
-     Dentro un piano sospeso il bordo del pannello basta a raccogliere i
-     comandi: ogni voce è testo, con un fondo appena accennato al passaggio.
-     La voce della pagina in cui sei (`.active` di NavLink) è la selezione
-     corrente, quindi rossa. */
+  /* ---- menu entries: plain rows, not framed buttons -----------------------
+     Inside a floating layer the panel's border is enough to gather the commands: every entry is
+     text, with a barely hinted ground on hover. The entry of the page you are on (NavLink's
+     `.active`) is the current selection, hence red. */
   .menu-item {
     display: flex;
     align-items: center;
@@ -568,8 +578,8 @@
     border: 0;
     border-top: 1px solid var(--color-rule);
   }
-  /* Una scelta fra poche opzioni in riga (lingua, vista): testo, la scelta
-     corrente in grassetto su fondo appena accennato. */
+  /* A choice among a few inline options (language, view): text, the current choice in bold on a
+     barely hinted ground. */
   .menu-choice {
     padding: 3px 7px;
     border-radius: var(--radius-sm);
@@ -589,9 +599,9 @@
     font-weight: 700;
   }
 
-  /* ---- piani sospesi: menu e dialoghi -----------------------------------
-     L'unica ombra del sistema, e solo qui: dice che il piano sta sopra la
-     pagina e si chiude, non che è un oggetto decorativo. */
+  /* ---- floating layers: menus and dialogs ---------------------------------
+     The system's only shadow, and only here: it says the plane sits above the page and can be
+     closed, not that it is a decorative object. */
   .float-layer {
     border: 1px solid var(--color-rule);
     border-radius: var(--radius-lg);
@@ -620,13 +630,12 @@
     background-position: 0 0, 8px 8px;
   }
 
-  /* ---- tabella dati (output del modello) ---------------------------------
-     Una tabella di dati non è una griglia di scatole: il reticolo completo
-     disegna 200 rettangoli e nessuna colonna. Qui restano solo le linee che
-     servono a seguire la riga — orizzontali sottili — mentre le colonne le
-     tiene l'incolonnamento (cifre tabulari, numeri a destra). L'intestazione
-     è una piastra che resta in cima allo scorrimento: in un registro di 60
-     righe, sapere che colonna stai leggendo è metà del lavoro. */
+  /* ---- data table (the model's output) ------------------------------------
+     A data table is not a grid of boxes: the full lattice draws 200 rectangles and no column.
+     Here only the lines needed to follow the row remain — thin horizontals — while the columns
+     are held by the alignment (tabular digits, numbers on the right). The header is a plate that
+     stays on top while scrolling: in a register of 60 rows, knowing which column you are reading
+     is half the work. */
   .dtable {
     width: 100%;
     border-collapse: collapse;
@@ -653,8 +662,8 @@
     text-transform: uppercase;
     white-space: nowrap;
   }
-  /* La prima colonna porta quasi sempre l'identità della riga (la nave, il
-     porto): regge il peso, le altre restano di lettura. */
+  /* The first column almost always carries the row's identity (the ship, the port): it bears the
+     weight, the others stay for reading. */
   .dtable tbody td:first-child {
     font-weight: 500;
     color: var(--color-ink);
@@ -662,7 +671,7 @@
   .dtable tbody td {
     color: var(--color-ink-2);
   }
-  /* Numeri e date si leggono incolonnati a destra, come su carta. */
+  /* Numbers and dates are read aligned on the right, as on paper. */
   .dtable td[data-num='true'] {
     text-align: right;
     font-variant-numeric: tabular-nums;
@@ -673,17 +682,17 @@
   .dtable tbody tr:hover td {
     background: var(--color-fill);
   }
-  /* Cella vuota: un trattino basso invece del nulla, così la riga non sembra
-     sfilata di una colonna. */
+  /* Empty cell: a low dash instead of nothing, so the row does not look as if it had slipped by a
+     column. */
   .dtable td:empty::after {
     content: '·';
     color: var(--color-ink-3);
   }
 
   /* ---- foglio tabella (Jspreadsheet CE) ----------------------------------- */
-  /* La libreria porta il suo tema Excel: qui si riporta alla grammatica del
-     mondo — foglio, filetti da 1px, fondo di riempimento per le testate, il
-     segnale rosso per la selezione. Niente ombre, niente angoli. */
+  /* The library brings its own Excel theme: here it is brought back to this world's grammar —
+     sheet, 1px rules, fill ground for the headers, the red signal for the selection. No shadows,
+     no rounded corners. */
   .tabularium-sheet .jss_container {
     display: block;
     padding: 0;
@@ -727,8 +736,8 @@
     background: var(--color-fill);
     border-color: var(--color-rule);
   }
-  /* Il collegamento promozionale della libreria in fondo al foglio: non serve
-     all'utente. La dipendenza resta dichiarata nei documenti. */
+  /* The library's promotional link at the bottom of the sheet: it is of no use to the user. The
+     dependency stays declared in the documents. */
   .tabularium-sheet .jss_about {
     display: none;
   }
@@ -741,17 +750,16 @@
 }
 
 @layer utilities {
-  /* L'unico momento animato del sistema: il cambio di stato in posto.
-     Sotto prefers-reduced-motion resta uno scambio istantaneo. */
-  /* `backwards` e non `both`: con `both` il `clip-path` finale resterebbe
-     applicato per sempre, e un antenato ritagliato taglia (e riancora) tutto
-     cio' che sta in `position: fixed` dentro la zona. */
+  /* The system's only animated moment: the change of state in place. Under prefers-reduced-motion
+     it remains an instantaneous swap. */
+  /* `backwards` and not `both`: with `both` the final `clip-path` would stay applied forever, and
+     a clipped ancestor cuts (and re-anchors) everything in `position: fixed` inside the zone. */
   .swap {
     animation: swap-in 140ms cubic-bezier(0.16, 1, 0.3, 1) backwards;
   }
 
-  /* Il modello scrive: ogni pezzo che arriva entra da sé, senza far saltare
-     quello che stai già leggendo. Stessa curva dello scambio in posto. */
+  /* The model writes: every piece that arrives enters by itself, without making what you are
+     already reading jump. Same curve as the in-place swap. */
   .stream-in {
     animation: stream-in 220ms cubic-bezier(0.16, 1, 0.3, 1) both;
   }
@@ -767,8 +775,8 @@
     }
   }
 
-  /* Il cursore che dice «la riga non è finita»: unico posto in cui il segnale
-     lampeggia, e solo finché lo stream è aperto. */
+  /* The cursor that says "the row is not finished": the only place where the signal blinks, and
+     only while the stream is open. */
   .caret {
     display: inline-block;
     width: 0.45em;
@@ -785,8 +793,8 @@
     }
   }
 
-  /* Avanzamento senza totale attendibile: la barra scorre per dire «sta
-     procedendo», l'unica cosa vera che si può dire in quel caso. */
+  /* Progress without a reliable total: the bar slides to say "it is progressing", the only true
+     thing that can be said in that case. */
   .prog-idle {
     width: 35%;
     animation: prog-idle 1400ms cubic-bezier(0.16, 1, 0.3, 1) infinite;
@@ -801,8 +809,8 @@
     }
   }
 
-  /* «Sto caricando»: un filo sotto la frase, con la stessa corsa della barra
-     indeterminata. È quella barra, ridotta: nessun segno nuovo da imparare. */
+  /* "Loading": a thread under the sentence, with the same run as the indeterminate bar. It is
+     that bar, reduced: no new sign to learn. */
   .load-rail {
     height: 1px;
     overflow: hidden;
@@ -817,8 +825,8 @@
     animation: prog-idle 1300ms cubic-bezier(0.16, 1, 0.3, 1) infinite;
   }
 
-  /* Lo scheletro di una griglia in arrivo: un velo che passa sulle celle.
-     Dice *cosa* sta arrivando, così la pagina non salta quando arriva. */
+  /* The skeleton of an arriving grid: a veil that passes over the cells. It says *what* is
+     arriving, so the page does not jump when it does. */
   .load-cell {
     position: relative;
     overflow: hidden;
@@ -831,8 +839,8 @@
     inset: 0;
     background: linear-gradient(90deg, transparent, rgb(255 255 255 / 0.85), transparent);
     transform: translateX(-100%);
-    /* Il ritardo arriva per variabile: lo scarto fra colonne si imposta sulla
-       cella, ma l'animazione vive sullo pseudo-elemento. */
+    /* The delay comes through a variable: the offset between columns is set on the cell, but the
+       animation lives on the pseudo-element. */
     animation: load-sweep 1600ms ease-in-out var(--load-delay, 0ms) infinite;
   }
 
@@ -853,16 +861,15 @@
     }
   }
 
-  /* ---- ingressi: ciò che arriva entra, non compare di colpo ---------------
-     Sottili per scelta (≤ 200 ms): l'utente vero fa ~1000 modifiche, e un
-     movimento che si nota ogni volta diventa un'attesa. */
+  /* ---- entrances: what arrives enters, it does not appear abruptly --------
+     Subtle by choice (≤ 200 ms): the real user makes ~1000 edits, and a movement that is noticed
+     every time becomes a wait. */
   .enter {
     animation: enter-up 200ms cubic-bezier(0.16, 1, 0.3, 1) both;
   }
 
-  /* Le righe di una lista entrano una dopo l'altra: la prima subito, le
-     successive a 18 ms di distanza, e dalla decima tutte insieme — una lista
-     lunga non deve far aspettare. */
+  /* The rows of a list enter one after the other: the first at once, the next ones 18 ms apart,
+     and from the tenth all together — a long list must not make people wait. */
   .cascade > * {
     animation: enter-up 200ms cubic-bezier(0.16, 1, 0.3, 1) both;
   }
@@ -887,7 +894,7 @@
     }
   }
 
-  /* I menu mostrano tutte le voci al clic, senza attese o ingressi a cascata. */
+  /* The menus show all the entries on click, without waits or cascading entrances. */
   .menu-unfold > summary svg {
     transition: transform 100ms ease-out;
   }
@@ -917,10 +924,10 @@
     }
   }
 
-  /* ---- dialoghi, sezioni, cambio di sezione: rapidi (≤ 220 ms) ---------
-     Il velo si scurisce, il dialogo cresce dal 97% mentre affiora: niente
-     compare dal nulla. `backwards` e non `both`: una trasformazione rimasta
-     applicata farebbe da riferimento ai `position: fixed` interni. */
+  /* ---- dialogs, sections, change of section: quick (≤ 220 ms) -------------
+     The veil darkens, the dialog grows from 97% while it surfaces: nothing appears out of
+     nowhere. `backwards` and not `both`: a transform left applied would act as the reference for
+     the inner `position: fixed` elements. */
   .modal-backdrop {
     animation: fade-in 160ms ease-out backwards;
   }
@@ -949,17 +956,17 @@
     }
   }
 
-  /* ---- scorrimento ----------------------------------------------------
-     I salti che fa l'app (la riga selezionata sul canvas, la pagina corrente
-     nella lista, un passo dell'hub) scivolano invece di teletrasportare. Solo
-     su questi contenitori: `scroll-behavior` non si eredita, e i log che
-     restano agganciati in fondo mentre lo stream scrive devono restare istantanei. */
+  /* ---- scrolling ----------------------------------------------------------
+     The jumps the app makes (the selected row on the canvas, the current page in the list, a step
+     of the hub) glide instead of teleporting. Only on these containers: `scroll-behavior` is not
+     inherited, and the logs that stay hooked to the bottom while the stream writes must remain
+     instantaneous. */
   .glide {
     scroll-behavior: smooth;
   }
 
-  /* La testata si stacca dal contenuto che le scorre sotto: un'ombra appena
-     accennata, solo a pagina scorsa (`data-scrolled`, Layout.tsx). */
+  /* The header detaches from the content that scrolls under it: a barely hinted shadow, only when
+     the page has scrolled (`data-scrolled`, Layout.tsx). */
   .app-header {
     transition: box-shadow 200ms ease;
   }
@@ -967,7 +974,7 @@
     box-shadow: 0 6px 16px -10px rgb(17 17 17 / 0.28);
   }
 
-  /* I moduli sono visibili subito anche durante lo scorrimento. */
+  /* The modules are visible at once even while scrolling. */
   @keyframes reveal {
     from {
       opacity: 0;
@@ -975,13 +982,12 @@
     }
   }
 
-  /* Il foglio della tabella resta nascosto finché Univer non ha disegnato;
-     poi si scopre una riga alla volta dall'alto (`revealRows`, UniverSheet.tsx)
-     mentre lo scheletro sopra di lui sfuma in fretta. */
+  /* The table's sheet stays hidden until Univer has drawn; then it is uncovered one row at a time
+     from the top (`revealRows`, UniverSheet.tsx) while the skeleton above it fades out quickly. */
   .sheet-host {
     opacity: 0;
-    /* Il pinch viene gestito da UniverSheet e applicato al foglio, non alla
-       pagina: il browser può ancora fare pan, ma non zoomare il documento. */
+    /* The pinch is handled by UniverSheet and applied to the sheet, not to the page: the browser
+       can still pan, but not zoom the document. */
     touch-action: none;
     overscroll-behavior: contain;
   }
@@ -995,9 +1001,9 @@
     opacity: 0;
   }
 
-  /* Le immagini (miniature, ritagli) affiorano quando sono pronte invece di
-     comparire a pezzi: `data-loaded` lo mette `main.tsx` al primo `load` o
-     `error`, così un'immagine rotta non resta mai invisibile. */
+  /* The images (thumbnails, crops) surface when they are ready instead of appearing in pieces:
+     `main.tsx` sets `data-loaded` on the first `load` or `error`, so a broken image never stays
+     invisible. */
   img[data-fade] {
     opacity: 0;
     transition: opacity 200ms ease;
@@ -1010,14 +1016,14 @@
     .swap {
       animation: none;
     }
-    /* Senza movimento la barra indeterminata non può «scorrere»: resta piena,
-       che è comunque il segno «in corso» e non un vuoto. */
+    /* Without movement the indeterminate bar cannot "slide": it stays full, which is still the
+       "in progress" sign and not a void. */
     .prog-idle {
       width: 100%;
       animation: none;
     }
-    /* Senza movimento il filo resta pieno e lo scheletro fermo: restano il
-       segno «in corso» e la forma di ciò che arriva. */
+    /* Without movement the thread stays full and the skeleton still: the "in progress" sign and
+       the shape of what is arriving remain. */
     .load-rail > i {
       width: 100%;
       animation: none;
@@ -1025,19 +1031,18 @@
     .load-cell::after {
       animation: none;
     }
-    /* Il testo in streaming compare senza entrare; il cursore resta fermo e
-       visibile, che è il segno «sto scrivendo» anche da immobile. */
+    /* Streaming text appears without entering; the cursor stays still and visible, which is the
+       "I am writing" sign even when motionless. */
     .stream-in,
     .caret {
       animation: none;
     }
-    /* Senza movimento: niente ingressi, niente scala; le immagini compaiono
-       appena pronte. */
+    /* Without movement: no entrances, no scale; the images appear as soon as they are ready. */
     .enter,
     .cascade > * {
       animation: none;
     }
-    /* Niente rivelazione allo scorrimento, e i salti tornano istantanei. */
+    /* No reveal on scroll, and the jumps become instantaneous again. */
     main .mod:not(.mod .mod) {
       animation: none;
     }
