@@ -3,7 +3,7 @@ import { useState } from 'react'
 import { afterEach, expect, it, vi } from 'vitest'
 import { cleanup, fireEvent, render, screen } from '@testing-library/react'
 import '@testing-library/jest-dom/vitest'
-import { Modal } from './ui'
+import { Modal, Menu } from './ui'
 
 afterEach(cleanup)
 
@@ -75,4 +75,40 @@ it('focuses the first content control instead of the header close button when no
     </Modal>,
   )
   expect(screen.getByRole('button', { name: 'Azione' })).toHaveFocus()
+})
+
+it('shows keyboardExitHint in the header and links it via aria-describedby', () => {
+  render(
+    <Modal title="Tabella" onClose={() => {}} keyboardExitHint="Esc: leave grid · Esc again: close">
+      <button type="button">Azione</button>
+    </Modal>,
+  )
+  const dialog = screen.getByRole('dialog', { name: 'Tabella' })
+  expect(dialog).toHaveAccessibleDescription('Esc: leave grid · Esc again: close')
+  expect(screen.getByText('Esc: leave grid · Esc again: close')).toBeInTheDocument()
+})
+
+it('Escape inside an open Menu closes only the menu and keeps the modal open until a second Escape', () => {
+  const onClose = vi.fn()
+  render(
+    <Modal title="Tabella" onClose={onClose}>
+      <Menu label="Opzioni">
+        <button type="button">Voce 1</button>
+      </Menu>
+    </Modal>,
+  )
+  const summary = screen.getByText('Opzioni')
+  fireEvent.click(summary)
+  const details = summary.closest('details')!
+  details.open = true
+  const item = screen.getByRole('button', { name: 'Voce 1' })
+  item.focus()
+
+  fireEvent.keyDown(item, { key: 'Escape' })
+  expect(details.open).toBe(false)
+  expect(onClose).not.toHaveBeenCalled()
+  expect(summary).toHaveFocus()
+
+  fireEvent.keyDown(summary, { key: 'Escape' })
+  expect(onClose).toHaveBeenCalledTimes(1)
 })

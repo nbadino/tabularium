@@ -175,6 +175,7 @@ export function TableWorkspacePanel({
   const saveQueue = useRef<Promise<void>>(Promise.resolve())
   const pendingSave = useRef<{ signature: string; promise: Promise<void> } | null>(null)
   const workspace = useRef<HTMLDivElement>(null)
+  const toolbarRef = useRef<HTMLDivElement>(null)
   const [workspaceWidth, setWorkspaceWidth] = useState(800)
   useEffect(() => {
     if (!grid || !workspace.current) return
@@ -280,39 +281,6 @@ export function TableWorkspacePanel({
         return [...choices.filter((choice) => choice.value.trim()), ...choices.filter((choice) => !choice.value.trim())]
       }
     : undefined
-  const cellHint = consensus && showConsensus
-    ? (row: number, column: number) => {
-        const cell = consensusCells.get(`${row}:${column}`)
-        if (!cell || cell.score == null) return null
-        const mine = (gridRef.current ?? grid)?.cells.find((item) => item.r === row && item.c === column)?.text ?? ''
-        return (
-          <div className="space-y-1" data-testid="consensus-hint">
-            {cell.kind !== 'same' && (
-              <div className="text-[11px] font-semibold" data-testid="consensus-hint-kind">
-                {cell.kind === 'convention'
-                  ? `${t('consensus.kind.convention')}: ${cell.conventions.map((rule) => t(`consensus.rule.${rule}`)).join(', ')}`
-                  : t(`consensus.kind.${cell.kind}`)}
-              </div>
-            )}
-            <div className="text-[11px] text-[color:var(--color-ink-3)]">{t('consensus.mine')}: <span className="mono text-[color:var(--color-ink)]">{mine || '—'}</span></div>
-            {consensus.models.map((model) => {
-              const value = cell.values[model.key]
-              return (
-                <div key={model.key}>
-                  <span className="font-semibold">{model.name}: </span>
-                  {value == null || !value.trim()
-                    ? <span className="italic text-[color:var(--color-ink-3)]">{value == null ? t('consensus.noValue') : t('consensus.emptyValue')}</span>
-                    // The model's reading as it is, with what differs from mine marked.
-                    : <span className="mono">{charDiff(mine, value).filter((part) => part.kind !== 'del').map((part, index) =>
-                        part.kind === 'same' ? <span key={index}>{part.text}</span>
-                          : <mark key={index} className="bg-[color:var(--color-sig-wash)] text-[color:var(--color-sig-text)]">{part.text}</mark>)}</span>}
-                </div>
-              )
-            })}
-          </div>
-        )
-      }
-    : undefined
 
   // Working through the disagreements: the kinds still open, the next cell
   // (numbers first), the cell's estimated place on the scan, and confirming a
@@ -351,6 +319,40 @@ export function TableWorkspacePanel({
     const before = cellState(row, column)
     if (before.text === choice.value) return
     recordCells('use_model', [before], [{ r: row, c: column, text: choice.value }], choice.model)
+  }
+  /** Applies a model choice from the docked inspector or Alt+1..9 identically to the right-click menu. */
+  const applyCellChoice = (row: number, column: number, choice: CellChoice) => {
+    const current = gridRef.current
+    if (!current) return
+    const beforeText = current.cells.find((cell) => cell.r === row && cell.c === column)?.text ?? ''
+    if (beforeText === choice.value) return
+    onCellChoice(row, column, choice)
+    const hasCell = current.cells.some((cell) => cell.r === row && cell.c === column)
+    const updatedCell: TableCell = {
+      r: row,
+      c: column,
+      rowspan: 1,
+      colspan: 1,
+      text: choice.value,
+      source: 'manual',
+      verified: choice.value.trim() !== '',
+      verification_source: null,
+    }
+    const cells = hasCell
+      ? current.cells.map((cell) =>
+          cell.r === row && cell.c === column
+            ? { ...cell, text: choice.value, source: 'manual' as const, verified: choice.value.trim() !== '', verification_source: null }
+            : cell,
+        )
+      : [...current.cells, updatedCell]
+    commitModelChange({ ...current, cells })
+  }
+  const applyActiveChoiceIndex = (index: number) => {
+    if (!active || !cellChoices) return false
+    const choice = cellChoices(active.r, active.c)[index]
+    if (!choice) return false
+    applyCellChoice(active.r, active.c, choice)
+    return true
   }
   /** Confirms cells and records it; only the cells that were not verified yet count. */
   const confirmCells = (kind: 'confirm_mine' | 'group_confirm', cells: { r: number; c: number }[]) => {
@@ -395,8 +397,13 @@ export function TableWorkspacePanel({
     })
     if (ok) confirmCells('group_confirm', group.cells)
   }
-  const keysRef = useRef<{ goNext: () => void; confirmAndNext: () => void; editing: () => boolean }>({ goNext, confirmAndNext, editing: () => false })
-  keysRef.current = { goNext, confirmAndNext, editing: () => sheetController?.isEditing() ?? false }
+  const keysRef = useRef<{ goNext: () => void; confirmAndNext: () => void; applyChoice: (index: number) => boolean; editing: () => boolean }>({
+    goNext,
+    confirmAndNext,
+    applyChoice: applyActiveChoiceIndex,
+    editing: () => false,
+  })
+  keysRef.current = { goNext, confirmAndNext, applyChoice: applyActiveChoiceIndex, editing: () => sheetController?.isEditing() ?? false }
   useEffect(() => {
     if (!consensus) return
     // Captured before the sheet's own keys. The sheet keeps the focus in a hidden
@@ -404,10 +411,19 @@ export function TableWorkspacePanel({
     // edited (the key would confirm the old text), and leave other fields alone.
     const onKey = (event: KeyboardEvent) => {
       if (!event.altKey || event.ctrlKey || event.metaKey) return
-      if (event.code !== 'KeyN' && event.code !== 'KeyV') return
+      const digitFromCode = /^Digit([1-9])$/.exec(event.code)?.[1]
+      const digitFromKey = !event.code && /^[1-9]$/.test(event.key) ? event.key : null
+      const digit = digitFromCode ?? digitFromKey
+      if (event.code !== 'KeyN' && event.code !== 'KeyV' && !digit) return
       const target = event.target
       if (target instanceof HTMLElement && (target.tagName === 'INPUT' || target.tagName === 'TEXTAREA')) return
       if (keysRef.current.editing()) return
+      if (digit) {
+        if (!keysRef.current.applyChoice(Number(digit) - 1)) return
+        event.preventDefault()
+        event.stopPropagation()
+        return
+      }
       event.preventDefault()
       event.stopPropagation()
       if (event.code === 'KeyN') keysRef.current.goNext()
@@ -767,6 +783,23 @@ export function TableWorkspacePanel({
     commitModelChange(next)
   }
 
+  const focusWorkspaceExit = useCallback(() => {
+    const toolbar = toolbarRef.current
+    if (toolbar) {
+      const firstControl = toolbar.querySelector<HTMLElement>(
+        'button:not(:disabled), summary, a[href], input:not(:disabled), select:not(:disabled), textarea:not(:disabled), [tabindex]:not([tabindex="-1"])',
+      )
+      if (firstControl) {
+        firstControl.focus()
+        return
+      }
+      toolbar.focus()
+      return
+    }
+    const modalClose = workspace.current?.closest('[role="dialog"]')?.querySelector<HTMLElement>('[data-modal-close="true"]')
+    modalClose?.focus()
+  }, [])
+
   if (error && !grid) return <p className="text-[12px] text-[color:var(--color-ink-2)]">{error}</p>
   if (!grid) {
     // The shape of the view that is arriving — bar, actions, page and sheet — so when the data
@@ -789,11 +822,15 @@ export function TableWorkspacePanel({
   const activeCellObj = grid.cells.find((cell) => cell.r === activePos.r && cell.c === activePos.c)
   const activeHasText = Boolean((activeCellObj?.text ?? '').trim())
   const activeVerified = Boolean(activeHasText && activeCellObj?.verified)
+  const activeChoices = active && cellChoices ? cellChoices(active.r, active.c) : []
+  const activeMine = active ? myText(active.r, active.c) : ''
   const isDirty = dirty()
   const saveLabel = saving ? t('table.saving') : isDirty ? t('table.saveGrid') : t('table.saved')
   return (
     <div className="flex min-h-0 flex-1 flex-col gap-2">
       <div
+        ref={toolbarRef}
+        tabIndex={-1}
         role="toolbar"
         aria-label={t('table.workspaceTools')}
         className="flex min-h-9 flex-wrap items-center gap-1.5 border-b border-[color:var(--color-rule)] pb-1.5 text-[11px] text-[color:var(--color-ink-2)]"
@@ -1035,6 +1072,78 @@ export function TableWorkspacePanel({
               ))}
             </ul>
           )}
+          {showConsensus && (
+            <div data-testid="consensus-inspector-region" aria-live="polite" aria-atomic="false">
+              {active && activeConsensus && activeConsensus.score != null && (
+                <div
+                  data-testid="consensus-inspector"
+                  role="region"
+                  aria-label={t('consensus.inspectorLabel', { cell: selectionLabel({ startRow: active.r, startColumn: active.c, endRow: active.r, endColumn: active.c }) })}
+                  className="flex flex-wrap items-center gap-x-3 gap-y-1 border-t border-[color:var(--color-rule)] bg-[color:var(--color-fill)] px-2 py-1 text-[11px]"
+                >
+                  <span className="mono font-semibold text-[color:var(--color-ink)]">
+                    {selectionLabel({ startRow: active.r, startColumn: active.c, endRow: active.r, endColumn: active.c })}
+                  </span>
+                  {activeConsensus.kind !== 'same' && (
+                    <span className="font-semibold text-[color:var(--color-ink)]" data-testid="consensus-inspector-kind">
+                      {activeConsensus.kind === 'convention'
+                        ? `${t('consensus.kind.convention')}: ${activeConsensus.conventions.map((rule) => t(`consensus.rule.${rule}`)).join(', ')}`
+                        : t(`consensus.kind.${activeConsensus.kind}`)}
+                    </span>
+                  )}
+                  <span className="text-[color:var(--color-ink-3)]">
+                    {t('consensus.mine')}: <span className="mono text-[color:var(--color-ink)]">{activeMine || '—'}</span>
+                  </span>
+                  {consensus.models.map((model) => {
+                    const value = activeConsensus.values[model.key]
+                    return (
+                      <span key={model.key} className="inline-flex items-baseline gap-1">
+                        <span className="font-semibold text-[color:var(--color-ink)]">{model.name}:</span>
+                        {value == null || !value.trim()
+                          ? <span className="italic text-[color:var(--color-ink-3)]">{value == null ? t('consensus.noValue') : t('consensus.emptyValue')}</span>
+                          : <span className="mono text-[color:var(--color-ink)]">{charDiff(activeMine, value).filter((part) => part.kind !== 'del').map((part, index) =>
+                              part.kind === 'same' ? <span key={index}>{part.text}</span>
+                                : <mark key={index} className="bg-[color:var(--color-sig-wash)] text-[color:var(--color-sig-text)]">{part.text}</mark>)}</span>}
+                      </span>
+                    )
+                  })}
+                  {activeChoices.length > 0 && (
+                    <span className="ml-auto inline-flex flex-wrap items-center gap-1" data-testid="consensus-inspector-choices">
+                      {activeChoices.length <= 3 ? (
+                        activeChoices.map((choice, index) => (
+                          <button
+                            key={`${choice.model ?? index}-${choice.value}`}
+                            type="button"
+                            className="btn btn-sm"
+                            aria-keyshortcuts={index < 9 ? `Alt+${index + 1}` : undefined}
+                            onClick={() => applyCellChoice(active.r, active.c, choice)}
+                          >
+                            {choice.label}
+                            {index < 9 && <kbd className="mono text-[10px]">Alt {index + 1}</kbd>}
+                          </button>
+                        ))
+                      ) : (
+                        <Menu label={t('consensus.applyReadingMenu', { n: activeChoices.length })} align="right">
+                          {activeChoices.map((choice, index) => (
+                            <button
+                              key={`${choice.model ?? index}-${choice.value}`}
+                              type="button"
+                              className="menu-item flex items-center justify-between gap-2"
+                              aria-keyshortcuts={index < 9 ? `Alt+${index + 1}` : undefined}
+                              onClick={() => applyCellChoice(active.r, active.c, choice)}
+                            >
+                              <span>{choice.label}</span>
+                              {index < 9 && <kbd className="mono text-[10px] text-[color:var(--color-ink-3)]">Alt {index + 1}</kbd>}
+                            </button>
+                          ))}
+                        </Menu>
+                      )}
+                    </span>
+                  )}
+                </div>
+              )}
+            </div>
+          )}
         </div>
       )}
 
@@ -1075,9 +1184,9 @@ export function TableWorkspacePanel({
                 onApplyHeader={projectId != null ? openApplyHeader : undefined}
                 suspects={checks?.suspects}
                 disagreements={disagreements}
-                cellHint={cellHint}
                 cellChoices={cellChoices}
                 onCellChoice={onCellChoice}
+                onEscapeExit={focusWorkspaceExit}
                 onControllerChange={setSheetController}
                 onUndo={undo}
                 onRedo={redo}
