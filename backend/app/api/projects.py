@@ -1,6 +1,7 @@
 """Projects and pages API: CRUD, archive scan, metadata, previews."""
 from __future__ import annotations
 
+import asyncio
 import json
 import shutil
 from contextlib import contextmanager
@@ -760,6 +761,35 @@ def _upload_destination(session_dir: Path, filename: str, saved: int) -> Path:
     return destination
 
 
+def _prepare_upload_session(
+    project_id: int, collection_id: int | None, lang: str, has_files: bool,
+) -> Path:
+    """Validate project/collection/files and create the upload session directory."""
+    with connect():
+        _get_project_or_404(None, project_id)
+    if collection_id is not None and collectionstore.get(project_id, collection_id) is None:
+        raise HTTPException(status_code=404, detail=msg("collection_not_found", lang))
+    if not has_files:
+        raise HTTPException(status_code=400, detail=msg("no_file_selected", lang))
+    session_dir = config.DATA_DIR / str(project_id) / "uploads" / uuid.uuid4().hex
+    session_dir.mkdir(parents=True, exist_ok=False)
+    return session_dir
+
+
+def _finalize_upload_session(
+    project_id: int,
+    session_dir: Path,
+    report: scanmod.ScanReport,
+    lang: str,
+    collection_id: int | None,
+) -> None:
+    """Register uploaded files and clean up the session directory if empty."""
+    scanmod.register_uploads(project_id, session_dir, report, lang=lang, collection_id=collection_id)
+    # Every file was already there: no empty folder left behind.
+    if not any(path.is_file() for path in session_dir.rglob("*")):
+        shutil.rmtree(session_dir)
+
+
 @router.post("/api/projects/{project_id}/import-upload", response_model=ScanReportOut)
 async def import_uploaded_folder(
     project_id: int,
@@ -776,14 +806,9 @@ async def import_uploaded_folder(
     year) only adds what is missing.
     """
     lang = parse_lang(request.headers.get("accept-language"))
-    with connect() as conn:
-        _get_project_or_404(None, project_id)
-    if collection_id is not None and collectionstore.get(project_id, collection_id) is None:
-        raise HTTPException(status_code=404, detail=msg("collection_not_found", lang))
-    if not files:
-        raise HTTPException(status_code=400, detail=msg("no_file_selected", lang))
-    session_dir = config.DATA_DIR / str(project_id) / "uploads" / uuid.uuid4().hex
-    session_dir.mkdir(parents=True, exist_ok=False)
+    session_dir = await asyncio.to_thread(
+        _prepare_upload_session, project_id, collection_id, lang, bool(files),
+    )
     saved = unsupported = 0
     errors: list[str] = []
     allowed = {".jpg", ".jpeg", ".png", ".bmp", ".webp", ".tif", ".tiff", ".pdf"}
@@ -794,18 +819,22 @@ async def import_uploaded_folder(
             errors.append(msg("file_unsupported_fmt", lang, name=upload.filename or name))
             continue
         try:
-            destination = _upload_destination(session_dir, upload.filename or name, saved)
+            destination = await asyncio.to_thread(
+                _upload_destination, session_dir, upload.filename or name, saved,
+            )
             # Copied in chunks: a whole scan is never held in memory.
-            with destination.open("wb") as out:
+            out = await asyncio.to_thread(destination.open, "wb")
+            try:
                 while chunk := await upload.read(1 << 20):
-                    out.write(chunk)
+                    await asyncio.to_thread(out.write, chunk)
+            finally:
+                await asyncio.to_thread(out.close)
             saved += 1
         except OSError as exc:
             errors.append(f"{name}: {exc.strerror or 'write failed'}")
     report = scanmod.ScanReport(found_files=saved + unsupported, unsupported=unsupported)
     report.errors.extend(errors)
-    scanmod.register_uploads(project_id, session_dir, report, lang=lang, collection_id=collection_id)
-    # Every file was already there: no empty folder left behind.
-    if not any(path.is_file() for path in session_dir.rglob("*")):
-        shutil.rmtree(session_dir)
+    await asyncio.to_thread(
+        _finalize_upload_session, project_id, session_dir, report, lang, collection_id,
+    )
     return ScanReportOut(**report.to_dict())
