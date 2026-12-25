@@ -1,12 +1,16 @@
 // @vitest-environment jsdom
 /** The Studio header: where am I, one way to finish the page, J/K to move. */
 import { afterEach, describe, expect, it, vi } from 'vitest'
-import { cleanup, fireEvent, render, screen } from '@testing-library/react'
+import { cleanup, fireEvent, render, screen, within } from '@testing-library/react'
 import '@testing-library/jest-dom/vitest'
 import { MemoryRouter } from 'react-router'
 import StudioHeader, { isTeamWork } from './StudioHeader'
+import { SHORTCUTS_STORAGE_KEY, StudioShortcutsProvider } from '../useStudioShortcuts'
 
-afterEach(cleanup)
+afterEach(() => {
+  cleanup()
+  localStorage.removeItem(SHORTCUTS_STORAGE_KEY)
+})
 
 function setup(over: Partial<Parameters<typeof StudioHeader>[0]> = {}) {
   const props = {
@@ -74,6 +78,76 @@ describe('StudioHeader', () => {
     expect(onRedo).toHaveBeenCalledTimes(1)
     fireEvent.click(screen.getByRole('button', { name: 'Scorciatoie da tastiera' }))
     expect(screen.getByRole('dialog', { name: 'Scorciatoie da tastiera' })).toBeInTheDocument()
+  })
+
+  it('switches shortcut mode in the modal, persists across remounts, and updates the legend and listeners', () => {
+    const props = setup()
+    fireEvent.click(screen.getByRole('button', { name: 'Scorciatoie da tastiera' }))
+    const dialog = screen.getByRole('dialog', { name: 'Scorciatoie da tastiera' })
+
+    // Default single-key legend includes tools, pages, and Alt+Shift canvas zoom
+    expect(within(dialog).getByText('V / R / P / H')).toBeInTheDocument()
+    expect(within(dialog).getByText('J / K')).toBeInTheDocument()
+    expect(within(dialog).getByText('Alt+Shift++ / - / 0')).toBeInTheDocument()
+
+    // Switch to modifier mode
+    fireEvent.click(within(dialog).getByRole('radio', { name: 'Richiedi il tasto Alt' }))
+    expect(localStorage.getItem(SHORTCUTS_STORAGE_KEY)).toBe('modifier')
+    expect(within(dialog).getByText('Alt+V / Alt+R / Alt+P / Alt+H')).toBeInTheDocument()
+    expect(within(dialog).getByText('Alt+J / Alt+K')).toBeInTheDocument()
+
+    // Bare j/k/? do nothing in modifier mode
+    fireEvent.keyDown(window, { key: 'j' })
+    fireEvent.keyDown(window, { key: 'k' })
+    expect(props.onNext).not.toHaveBeenCalled()
+    expect(props.onPrev).not.toHaveBeenCalled()
+
+    // Alt+J / Alt+K work (including macOS Option dead-key output via code)
+    fireEvent.keyDown(window, { key: '∆', code: 'KeyJ', altKey: true })
+    fireEvent.keyDown(window, { key: '˚', code: 'KeyK', altKey: true })
+    expect(props.onNext).toHaveBeenCalledTimes(1)
+    expect(props.onPrev).toHaveBeenCalledTimes(1)
+
+    // Switch to disabled mode
+    fireEvent.click(within(dialog).getByRole('radio', { name: 'Disattivate' }))
+    expect(localStorage.getItem(SHORTCUTS_STORAGE_KEY)).toBe('disabled')
+    expect(within(dialog).getAllByText('Disattivata').length).toBeGreaterThanOrEqual(3)
+
+    // Close modal and verify bare j, k, ? do nothing while Ctrl+Enter still works
+    fireEvent.click(within(dialog).getByRole('button', { name: 'Chiudi la finestra' }))
+    fireEvent.keyDown(window, { key: 'j' })
+    fireEvent.keyDown(window, { key: 'k' })
+    fireEvent.keyDown(window, { key: '?' })
+    expect(props.onNext).toHaveBeenCalledTimes(1)
+    expect(props.onPrev).toHaveBeenCalledTimes(1)
+    expect(screen.queryByRole('dialog', { name: 'Scorciatoie da tastiera' })).not.toBeInTheDocument()
+    fireEvent.keyDown(window, { key: 'Enter', ctrlKey: true })
+    expect(props.finish?.onClick).toHaveBeenCalledTimes(1)
+
+    // Remount inside StudioShortcutsProvider: disabled preference persists from localStorage
+    cleanup()
+    const props2 = {
+      backTo: '/progetti/5',
+      pageName: 'p2.png',
+      index: 1,
+      total: 5,
+      finish: { kind: 'verify' as const, onClick: vi.fn(), disabled: false },
+      onPrev: vi.fn(),
+      onNext: vi.fn(),
+      sidebarOpen: true,
+      onToggleSidebar: vi.fn(),
+    }
+    render(
+      <MemoryRouter>
+        <StudioShortcutsProvider>
+          <StudioHeader {...props2} />
+        </StudioShortcutsProvider>
+      </MemoryRouter>,
+    )
+    fireEvent.keyDown(window, { key: 'j' })
+    expect(props2.onNext).not.toHaveBeenCalled()
+    fireEvent.click(screen.getByRole('button', { name: 'Scorciatoie da tastiera' }))
+    expect(screen.getByRole('radio', { name: 'Disattivate' })).toBeChecked()
   })
 })
 

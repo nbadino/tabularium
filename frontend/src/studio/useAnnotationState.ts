@@ -4,6 +4,7 @@ import { bboxPoints, toPage } from '../lib/coords'
 import type { BlockBulkWrite, BlockListOut, BlockOut, LabelDef, PageItem, TableGrid, TableGridOut, TableSaveOut } from '../lib/types'
 import type { DisplayBlock, SaveStatus, Tool } from './types'
 import { useHistory, type OutsideStep } from './useHistory'
+import { matchStudioShortcut, useStudioShortcuts } from './useStudioShortcuts'
 import { t } from '../i18n'
 
 let _cid = 0
@@ -594,12 +595,14 @@ export function useAnnotationState(
     return () => window.removeEventListener('beforeunload', onBeforeUnload)
   }, [])
 
-  // --- scorciatoie da tastiera (undo/redo + strumenti) ----------------------
+  const { mode: shortcutMode } = useStudioShortcuts()
+
+  // --- keyboard shortcuts (undo/redo + tools) -------------------------------
   useEffect(() => {
     const onKey = (e: KeyboardEvent) => {
       if (!keyboardEnabled) return
       const t = e.target as HTMLElement
-      if (t && (t.tagName === 'INPUT' || t.tagName === 'TEXTAREA' || t.isContentEditable)) return
+      if (t && (t.tagName === 'INPUT' || t.tagName === 'TEXTAREA' || t.tagName === 'SELECT' || t.isContentEditable)) return
       if ((e.ctrlKey || e.metaKey) && e.key.toLowerCase() === 'z') {
         e.preventDefault()
         if (e.shiftKey) redo()
@@ -611,13 +614,23 @@ export function useAnnotationState(
         redo()
         return
       }
-      const toolKeys: Record<string, Tool> = { v: 'select', r: 'rect', p: 'polygon', h: 'pan' }
-      const tk = toolKeys[e.key.toLowerCase()]
-      if (tk) setTool(tk)
+      const toolKeys: ReadonlyArray<readonly [string, Tool]> = [
+        ['v', 'select'],
+        ['r', 'rect'],
+        ['p', 'polygon'],
+        ['h', 'pan'],
+      ]
+      for (const [key, nextTool] of toolKeys) {
+        if (matchStudioShortcut(e, shortcutMode, key)) {
+          if (shortcutMode === 'modifier') e.preventDefault()
+          setTool(nextTool)
+          return
+        }
+      }
     }
     window.addEventListener('keydown', onKey)
     return () => window.removeEventListener('keydown', onKey)
-  }, [undo, redo, keyboardEnabled])
+  }, [undo, redo, keyboardEnabled, shortcutMode])
 
   // --- derived --------------------------------------------------------------
   const selectedBlock = hist.present.find((b) => b.id === selectedId) ?? null
