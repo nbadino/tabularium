@@ -27,7 +27,7 @@ const SearchPage = lazy(() => import('./pages/SearchPage'))
 const TableSeriesPage = lazy(() => import('./pages/TableSeriesPage'))
 const AboutPage = lazy(() => import('./pages/about/AboutPage'))
 const UsersPage = lazy(() => import('./pages/UsersPage'))
-import { Loading } from './app/ui'
+import { ErrorNotice, Loading } from './app/ui'
 import { useI18n } from './i18n'
 
 type ChunkLoadBoundaryProps = { children: ReactElement }
@@ -42,7 +42,7 @@ class ChunkLoadBoundary extends Component<ChunkLoadBoundaryProps, ChunkLoadBound
   }
 
   componentDidCatch(error: Error) {
-    const message = String(error?.message || error)
+    const message = error instanceof Error ? error.message : ''
     if (!/ChunkLoadError|Failed to fetch dynamically imported module|Importing a module script failed/i.test(message)) {
       return
     }
@@ -59,8 +59,8 @@ class ChunkLoadBoundary extends Component<ChunkLoadBoundaryProps, ChunkLoadBound
   render() {
     if (this.state.error) {
       return (
-        <div className="p-6 text-sm text-[color:var(--color-ink-2)]">
-          Aggiornamento dell’app in corso…
+        <div className="mx-auto max-w-lg p-6">
+          <ErrorNotice error={this.state.error} />
         </div>
       )
     }

@@ -20,6 +20,7 @@ from ..adapters import pages as pagestore
 from ..domain import table_series as domain
 from .i18n import msg
 from .table_checks import number
+from ..errors import AppError
 
 FORMATS = {
     "xlsx": "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet",
@@ -79,7 +80,7 @@ def _select(
     found, _ = read(project_id, verified_only)
     series = next((s for s in found if s.id == series_id), None)
     if series is None:
-        raise HTTPException(status_code=404, detail=msg("table_series_gone", lang))
+        raise AppError(404, 'table_series_gone')
     taken = series.tables + (series.continuations if continuations else [])
     return _columns(series), {t.block_id: t for t in taken}
 
@@ -116,9 +117,7 @@ def export(
     columns, taken = _select(project_id, series_id, continuations, verified_only, lang)
     total = sum(shape.data_rows for shape in taken.values())
     if fmt == "xlsx" and total + 1 > EXCEL_MAX_ROWS:
-        raise HTTPException(
-            status_code=409, detail=msg("table_series_too_long", lang, rows=total, max=EXCEL_MAX_ROWS - 1)
-        )
+        raise AppError(409, 'table_series_too_long', params={'rows': total, 'max': EXCEL_MAX_ROWS - 1})
 
     def records() -> Iterator[list[Any]]:
         for row in _rows(project_id, taken, verified_only):

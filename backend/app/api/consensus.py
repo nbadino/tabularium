@@ -12,6 +12,7 @@ from ..services import consensus_decisions as decisionsvc
 from ..services import model_keys
 from ..services.i18n import msg, parse_lang
 from .deps import require_resource
+from ..errors import AppError
 
 router = APIRouter(
     tags=["consensus"],
@@ -113,7 +114,7 @@ def _run_of_project(project_id: int, run_id: int, request: Request) -> dict:
     lang = _lang(request)
     run = consensussvc.get_run(run_id, lang)
     if int(run["project_id"]) != project_id:
-        raise HTTPException(status_code=404, detail=msg("consensus_run_not_found", lang))
+        raise AppError(404, 'consensus_run_not_found')
     return run
 
 
@@ -210,7 +211,7 @@ def page_consensus(
 
         run = consensussvc.get_run(run_id, lang)
         if int(run["project_id"]) != pagestore.project_of_page(page_id):
-            raise HTTPException(status_code=404, detail=msg("consensus_run_not_found", lang))
+            raise AppError(404, 'consensus_run_not_found')
     return consensussvc.page_comparison(page_id, run_id, lang)
 
 
@@ -283,7 +284,7 @@ def page_decisions(
     else:
         run = consensussvc.get_run(run_id, lang)
         if int(run["project_id"]) != pagestore.project_of_page(page_id):
-            raise HTTPException(status_code=404, detail=msg("consensus_run_not_found", lang))
+            raise AppError(404, 'consensus_run_not_found')
     return decisionsvc.page_state(run_id, page_id)
 
 

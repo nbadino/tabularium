@@ -122,7 +122,7 @@ describe('ProjectDetailPage — Pages tab', () => {
     expect([...status.options].map((o) => o.value)).toEqual(['approved', 'new', 'annotated', 'review'])
     vi.mocked(apiPatch).mockRejectedValueOnce(new Error('refused'))
     fireEvent.change(status, { target: { value: 'review' } })
-    await screen.findByText('refused')
+    await screen.findByRole('alert')
     await waitFor(() => expect(status).toHaveValue('approved'))
     vi.unstubAllGlobals()
   })
@@ -156,7 +156,7 @@ describe('ProjectDetailPage — Pages tab', () => {
     sessionStorage.setItem('tabularium.scanReport.local.5', JSON.stringify({ found_files: 3, registered: 3, duplicates: 0, unsupported: 0, errors: [] }))
     state.failProject = true
     renderPage()
-    await waitFor(() => expect(screen.getByText('Not found')).toBeInTheDocument())
+    await waitFor(() => expect(screen.getByRole('alert')).toBeInTheDocument())
     expect(screen.queryByText('Referto di scansione')).not.toBeInTheDocument()
     sessionStorage.removeItem('tabularium.scanReport.local.5')
   })

@@ -1,6 +1,7 @@
 import { useEffect, useState } from 'react'
 import { useI18n } from '../../../i18n'
 import { apiPost } from '../../../lib/api'
+import { describeError } from '../../../lib/errors'
 import type { RentedInstance } from '../types'
 import type { Feedback } from './feedback'
 import { readVastJob, writeVastJob } from './job'
@@ -26,7 +27,7 @@ interface Options extends Feedback {
 }
 
 /** Step 3: prepare the chosen instance and follow what happens on it, also after a refresh. */
-export function useVastServer({ account, gpus, tunnel, wantedAdapter, customCheckpoint, adapter, adapterId, recipe, monkeyRef, resolveMonkeyRef, notify, setBusy }: Options) {
+export function useVastServer({ account, gpus, tunnel, wantedAdapter, customCheckpoint, adapter, adapterId, recipe, monkeyRef, resolveMonkeyRef, notify, reportError, setBusy }: Options) {
   const { t } = useI18n()
   const [target, setTarget] = useState<{ host: string; port: number } | null>(null)
   const [log, setLog] = useState<string[]>([])
@@ -99,7 +100,8 @@ export function useVastServer({ account, gpus, tunnel, wantedAdapter, customChec
         // recovers without another click.
         consecutiveFailures += 1
         if (!stop && consecutiveFailures >= 3) {
-          notify(t('cloud.control.provisionStatusError', { error: String(e) }))
+          if (reportError) reportError(e)
+          else notify(describeError(e).messaggio)
         }
       }
     }
@@ -271,7 +273,8 @@ export function useVastServer({ account, gpus, tunnel, wantedAdapter, customChec
         notify(t('cloud.control.provisionStarted'))
       }
     } catch (e) {
-      notify(t('cloud.control.provisionError', { error: String(e) }))
+      if (reportError) reportError(e)
+      else notify(describeError(e).messaggio)
     } finally {
       setBusy(false)
     }
@@ -306,7 +309,8 @@ export function useVastServer({ account, gpus, tunnel, wantedAdapter, customChec
       notify(t('cloud.control.checkpointUploaded'))
       await tunnel.start(endpoint.host, endpoint.port)
     } catch (e) {
-      notify(t('cloud.control.checkpointUploadError', { error: String(e) }))
+      if (reportError) reportError(e)
+      else notify(describeError(e).messaggio)
     } finally {
       setBusy(false)
     }
@@ -326,7 +330,8 @@ export function useVastServer({ account, gpus, tunnel, wantedAdapter, customChec
     try {
       await pinHostKey(endpoint)
     } catch (e) {
-      notify(t('cloud.control.hostKeyError', { error: String(e) }))
+      if (reportError) reportError(e)
+      else notify(describeError(e).messaggio)
       return
     } finally {
       tunnel.setTunnelBusy(false)

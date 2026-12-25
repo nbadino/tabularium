@@ -34,6 +34,7 @@ from ..models.types import (
 )
 from .model_adapters import get_adapter
 from . import serve_recipes
+from ..errors import AppError
 
 
 _KEY_PREFIX = "model_settings:"
@@ -251,9 +252,9 @@ def get_settings(adapter_id: str) -> dict[str, Any]:
 
 def _validated_section(section: str, values: Any, adapter_id: str | None = None) -> dict[str, Any]:
     if not isinstance(values, dict):
-        raise HTTPException(status_code=422, detail=f"'{section}' must be an object")
+        raise AppError(422, "model_settings_section_not_object", params={"section": section})
     if section == "workflow":
-        raise HTTPException(status_code=422, detail="workflow deve essere validato per il modello selezionato")
+        raise AppError(422, 'workflow_must_validate')
     limits: dict[str, tuple[float, float]]
     if section == "serving":
         limits = _SERVING_LIMITS
@@ -264,12 +265,12 @@ def _validated_section(section: str, values: Any, adapter_id: str | None = None)
     elif section == "mlx":
         limits = _MLX_LIMITS
     else:
-        raise HTTPException(status_code=422, detail=f"section '{section}' not recognised")
+        raise AppError(422, "model_settings_section_unknown", params={"section": section})
 
     mlx_enums = {"kv_quant_scheme": {"uniform", "turboquant"}, "log_level": {"DEBUG", "INFO", "WARNING", "ERROR", "CRITICAL"}}
     serving_enums = _SERVING_ENUMS if section == "serving" else {}
     if section == "serving" and set(values) - (set(limits) | set(serving_enums)):
-        raise HTTPException(status_code=422, detail="parametro serving non riconosciuto")
+        raise AppError(422, 'serving_param_unknown')
     if section == "serving":
         result = {}
         for key, value in values.items():
@@ -277,12 +278,12 @@ def _validated_section(section: str, values: Any, adapter_id: str | None = None)
                 continue
             if key in serving_enums:
                 if not isinstance(value, str) or value not in serving_enums[key]:
-                    raise HTTPException(status_code=422, detail="serving.dtype non valido")
+                    raise AppError(422, 'dtype_invalid')
                 result[key] = value
                 continue
             lo, hi = limits[key]
             if isinstance(value, bool) or not isinstance(value, (int, float)) or not lo <= value <= hi:
-                raise HTTPException(status_code=422, detail=f"serving.{key} must be between {lo:g} and {hi:g}")
+                raise AppError(422, "model_settings_serving_range", params={"key": key, "lo": f"{lo:g}", "hi": f"{hi:g}"})
             result[key] = float(value) if key == "gpu_memory_utilization" else int(value)
         return result
     if section == "mlx":
@@ -297,41 +298,41 @@ def _validated_section(section: str, values: Any, adapter_id: str | None = None)
         repeat_int = _MLX_REPEAT_INT_LIMITS if guard else {}
         allowed = set(limits) | set(mlx_enums) | set(repeat_float) | set(repeat_int) | ({"repo"} if repo_choices else set())
         if set(values) - allowed:
-            raise HTTPException(status_code=422, detail="parametro mlx non riconosciuto")
+            raise AppError(422, 'mlx_param_unknown')
         result = {}
         for key, value in values.items():
             if value is None:
                 continue
             if key == "repo":
                 if value not in repo_choices:
-                    raise HTTPException(status_code=422, detail="mlx.repo non è una variante disponibile")
+                    raise AppError(422, 'mlx_repo_invalid')
                 result[key] = value
                 continue
             if key in mlx_enums:
                 if value not in mlx_enums[key]:
-                    raise HTTPException(status_code=422, detail=f"invalid mlx.{key}")
+                    raise AppError(422, "model_settings_mlx_invalid", params={"key": key})
                 result[key] = value
                 continue
             if key in repeat_float or key in repeat_int:
                 lo, hi = (repeat_float | repeat_int)[key]
                 if isinstance(value, bool) or not isinstance(value, (int, float)) or not lo <= value <= hi:
-                    raise HTTPException(status_code=422, detail=f"mlx.{key} must be between {lo:g} and {hi:g}")
+                    raise AppError(422, "model_settings_mlx_range", params={"key": key, "lo": f"{lo:g}", "hi": f"{hi:g}"})
                 result[key] = float(value) if key in repeat_float else int(value)
                 continue
             lo, hi = limits[key]
             if isinstance(value, bool) or not isinstance(value, (int, float)) or not lo <= value <= hi:
-                raise HTTPException(status_code=422, detail=f"mlx.{key} must be between {lo:g} and {hi:g}")
+                raise AppError(422, "model_settings_mlx_range", params={"key": key, "lo": f"{lo:g}", "hi": f"{hi:g}"})
             result[key] = float(value) if key == "kv_bits" else int(value)
         return result
     if set(values) - set(limits):
-        raise HTTPException(status_code=422, detail=f"{section} parameter not recognised")
+        raise AppError(422, "model_settings_param_unknown", params={"section": section})
     result: dict[str, Any] = {}
     for key, value in values.items():
         if value is None:
             continue
         lo, hi = limits[key]
         if isinstance(value, bool) or not isinstance(value, (int, float)) or not lo <= value <= hi:
-            raise HTTPException(status_code=422, detail=f"{section}.{key} must be between {lo:g} and {hi:g}")
+            raise AppError(422, "model_settings_param_range", params={"section": section, "key": key, "lo": f"{lo:g}", "hi": f"{hi:g}"})
         result[key] = float(value) if key in {
             "gpu_memory_utilization", "temperature", "top_p", "repetition_penalty",
             "presence_penalty", "frequency_penalty",
@@ -339,8 +340,8 @@ def _validated_section(section: str, values: Any, adapter_id: str | None = None)
     return result
 
 
-def _workflow_error(field_key: str, message: str) -> HTTPException:
-    return HTTPException(status_code=422, detail=f"workflow.{field_key} {message}")
+def _workflow_error(field_key: str, message: str) -> AppError:
+    return AppError(422, "model_settings_workflow_invalid", params={"field": field_key, "message": message})
 
 
 def _validated_workflow_field(field: "WorkflowField", value: Any) -> Any:
@@ -421,7 +422,7 @@ def _validated_workflow_field(field: "WorkflowField", value: Any) -> Any:
         if normalized["top"] + normalized["bottom"] >= 1 or normalized["left"] + normalized["right"] >= 1:
             raise _workflow_error(field.key, "leaves an empty area")
         return normalized
-    raise HTTPException(status_code=500, detail=f"unhandled workflow kind: {kind}")
+    raise AppError(500, "model_settings_workflow_kind_unhandled", params={"kind": kind})
 
 
 def _validate_workflow(adapter_id: str, values: dict[str, Any], spec: "SettingsSpec") -> dict[str, Any]:
@@ -429,9 +430,10 @@ def _validate_workflow(adapter_id: str, values: dict[str, Any], spec: "SettingsS
     fields = {field.key: field for field in spec.workflow}
     unknown = set(values) - set(fields)
     if unknown:
-        raise HTTPException(
-            status_code=422,
-            detail=f"workflow parameter not recognised for {adapter_id}: {', '.join(sorted(unknown))}",
+        raise AppError(
+            422,
+            "model_settings_workflow_unknown",
+            params={"adapter": adapter_id, "fields": ", ".join(sorted(unknown))},
         )
     result: dict[str, Any] = {}
     for key, raw in values.items():
@@ -452,9 +454,10 @@ def _validate_workflow(adapter_id: str, values: dict[str, Any], spec: "SettingsS
         if field.requires and effective.get(field.key) not in (None, False):
             target, expected = field.requires
             if effective.get(target) not in expected:
-                raise HTTPException(
-                    status_code=422,
-                    detail=f"workflow.{field.key} requires workflow.{target} in {', '.join(expected)}",
+                raise AppError(
+                    422,
+                    "model_settings_workflow_dependency",
+                    params={"field": field.key, "target": target, "expected": ", ".join(expected)},
                 )
     return result
 
@@ -463,20 +466,21 @@ def save_settings(adapter_id: str, payload: Any, actor: dict | None = None) -> d
     adapter = get_adapter(adapter_id)
     spec = _settings_spec(adapter_id)
     if not isinstance(payload, dict):
-        raise HTTPException(status_code=422, detail="impostazioni modello non valide")
+        raise AppError(422, 'model_settings_invalid')
     unsupported_sections = set(payload) - set(spec.sections)
     if unsupported_sections:
-        raise HTTPException(
-            status_code=422,
-            detail=f"sections not available for {adapter_id}: {', '.join(sorted(unsupported_sections))}",
+        raise AppError(
+            422,
+            "model_settings_sections_unsupported",
+            params={"adapter": adapter_id, "sections": ", ".join(sorted(unsupported_sections))},
         )
     overrides: dict[str, Any] = {}
     for section, values in payload.items():
         if section == "workflow":
             if not isinstance(values, dict):
-                raise HTTPException(status_code=422, detail="'workflow' deve essere un oggetto")
+                raise AppError(422, 'workflow_not_object')
             if not spec.workflow and values:
-                raise HTTPException(status_code=422, detail="workflow personalizzato non disponibile per questo modello")
+                raise AppError(422, 'workflow_custom_unavailable')
             overrides[section] = _validate_workflow(adapter_id, values, spec)
             continue
 
@@ -487,48 +491,44 @@ def save_settings(adapter_id: str, payload: Any, actor: dict | None = None) -> d
                 and serve_recipes.RECIPES.get(adapter_id) is not None
                 and serve_recipes.RECIPES[adapter_id].runtime == "monkeyocr"
             ):
-                raise HTTPException(status_code=422, detail="serving.dtype non è esposto dal wrapper ufficiale MonkeyOCRv2")
+                raise AppError(422, "dtype_not_exposed")
         if section == "mlx" and not getattr(adapter.capabilities, "local_mlx_settings", False):
-            raise HTTPException(status_code=422, detail="impostazioni MLX non disponibili per questo modello")
+            raise AppError(422, 'mlx_unavailable')
         if section == "image" and isinstance(values, dict):
             extra = set(values) - set(spec.image_fields)
             if extra and "min_pixels" in extra:
-                raise HTTPException(status_code=422, detail="image.min_pixels non è esposto per questo modello")
+                raise AppError(422, 'min_pixels_not_exposed')
             if extra:
-                raise HTTPException(
-                    status_code=422,
-                    detail="questo modello usa la propria preparazione immagini: regola le opzioni del workflow ufficiale",
-                )
+                raise AppError(422, 'model_own_image_prep')
         overrides[section] = _validated_section(section, values, adapter_id)
         if section == "generation":
             unsupported = set(overrides[section]) & set(spec.generation_unsupported)
             if unsupported:
-                raise HTTPException(
-                    status_code=422,
-                    detail=f"generation not supported by the official {adapter_id} workflow: {', '.join(sorted(unsupported))}",
+                raise AppError(
+                    422,
+                    "model_settings_generation_unsupported",
+                    params={"adapter": adapter_id, "fields": ", ".join(sorted(unsupported))},
                 )
         if section == "image":
             image = overrides[section]
             if spec.image_cap is not None and (image.get("max_pixels") or 0) > spec.image_cap:
-                raise HTTPException(
-                    status_code=422,
-                    detail=f"image.max_pixels exceeds the official limit ({spec.image_cap})",
+                raise AppError(
+                    422,
+                    "model_settings_max_pixels",
+                    params={"limit": spec.image_cap},
                 )
             if (
                 image.get("min_pixels") is not None
                 and image.get("max_pixels") not in (None, 0)
                 and image["max_pixels"] < image["min_pixels"]
             ):
-                raise HTTPException(status_code=422, detail="image.max_pixels deve essere maggiore o uguale a image.min_pixels")
+                raise AppError(422, 'max_lt_min_pixels')
 
     if (
         overrides.get("generation", {}).get("no_repeat_ngram_size") is not None
         and not spec.no_repeat_ngram
     ):
-        raise HTTPException(
-            status_code=422,
-            detail="generation.no_repeat_ngram_size richiede un logits processor previsto dalla ricetta del modello",
-        )
+        raise AppError(422, 'ngram_needs_processor')
     model_context = _defaults(adapter_id)["serving"]["max_model_len"]
     if model_context is None:
         # Validation still needs a ceiling when the cloud recipe delegates context
@@ -549,12 +549,12 @@ def save_settings(adapter_id: str, payload: Any, actor: dict | None = None) -> d
     serving = overrides.get("serving", {})
     effective_context = serving.get("max_model_len") or model_context
     if effective_context > model_context:
-        raise HTTPException(status_code=422, detail=f"max_model_len exceeds the model's context ({model_context})")
+        raise AppError(422, "model_settings_max_model_len", params={"limit": model_context})
     # `max_num_batched_tokens` is the prefill budget of the whole scheduler, not the
     # maximum length of one sequence: official recipes (GLM-OCR) may set it above
     # `max_model_len`, so the two values are validated separately.
     if overrides.get("generation", {}).get("max_tokens", 0) > max(1, effective_context - 2048):
-        raise HTTPException(status_code=422, detail=f"generation.max_tokens must leave room for the image in the context ({effective_context})")
+        raise AppError(422, "model_settings_max_tokens", params={"limit": effective_context})
     overrides = {section: values for section, values in overrides.items() if values}
     key = _KEY_PREFIX + adapter_id
     if overrides:

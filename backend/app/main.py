@@ -9,12 +9,16 @@ import logging
 import os
 from contextlib import asynccontextmanager
 
-from fastapi import FastAPI, HTTPException, Request
+from fastapi import FastAPI, Request
+from fastapi.encoders import jsonable_encoder
+from fastapi.exceptions import RequestValidationError
 from fastapi.responses import JSONResponse
+from starlette.exceptions import HTTPException as StarletteHTTPException
 
 from . import config
 from .api import register_routers
 from .db import init_db
+from .errors import AppError
 from .services.i18n import localize_detail, parse_lang
 
 
@@ -84,16 +88,48 @@ async def lifespan(_app: FastAPI):
 app = FastAPI(title=config.APP_NAME, version=config.VERSION, lifespan=lifespan)
 
 
-@app.exception_handler(HTTPException)
-async def http_exception_handler(request: Request, exc: HTTPException) -> JSONResponse:
-    """Localise the error details in the language of the request."""
+@app.exception_handler(AppError)
+async def app_error_handler(request: Request, exc: AppError) -> JSONResponse:
+    """Emit structured {code, params, detail} error payloads localised via Accept-Language."""
+    lang = parse_lang(request.headers.get("accept-language"))
+    detail = exc.render_detail(lang)
+    return JSONResponse(
+        status_code=exc.status_code,
+        content={"code": exc.code, "params": exc.params, "detail": detail},
+        headers=exc.headers,
+    )
+
+
+@app.exception_handler(RequestValidationError)
+async def validation_exception_handler(
+    request: Request, exc: RequestValidationError
+) -> JSONResponse:
+    """Preserve FastAPI's validation error list in `detail` while emitting structured code."""
+    return JSONResponse(
+        status_code=422,
+        content={
+            "code": "validation_error",
+            "params": {},
+            "detail": jsonable_encoder(exc.errors()),
+        },
+    )
+
+
+@app.exception_handler(StarletteHTTPException)
+async def http_exception_handler(request: Request, exc: StarletteHTTPException) -> JSONResponse:
+    """Fallback handler for Starlette/FastAPI HTTPException outside AppError."""
+    lang = parse_lang(request.headers.get("accept-language"))
     detail = exc.detail
     if isinstance(detail, str) and not request.url.path.startswith("/api"):
-        # outside the APIs (SPA/index) we keep the historical text
-        detail = exc.detail
-    elif isinstance(detail, str):
-        detail = localize_detail(detail, parse_lang(request.headers.get("accept-language")))
-    return JSONResponse(status_code=exc.status_code, content={"detail": detail})
+        return JSONResponse(status_code=exc.status_code, content={"detail": detail}, headers=exc.headers)
+    if isinstance(detail, str):
+        detail = localize_detail(detail, lang)
+    code = "not_found_generic" if exc.status_code == 404 else f"http_{exc.status_code}"
+    return JSONResponse(
+        status_code=exc.status_code,
+        content={"code": code, "params": {}, "detail": detail},
+        headers=exc.headers,
+    )
 
 # No CORS: the SPA is same-origin in production and the Vite dev server proxies /api
 # (frontend/vite.config.ts), so no cross-origin page ever needs credentialed access.
@@ -121,7 +157,6 @@ register_routers(app)
 # links.
 _dist = config.FRONTEND_DIST
 if _dist.exists():
-    from fastapi import HTTPException
     from fastapi.responses import FileResponse
 
     if (_dist / "assets").exists():
@@ -144,7 +179,7 @@ if _dist.exists():
     @app.get("/{full_path:path}", include_in_schema=False)
     async def spa(full_path: str):
         if full_path.startswith("api/"):
-            raise HTTPException(status_code=404, detail="not found")
+            raise AppError(404, "not_found_generic")
         # The HTML must NEVER be taken from the browser cache: it points to assets with a hashed
         # name and an old entry was the cause of the "old JavaScript at every build" —
         # `no-store` makes that impossible: once this entry is in the cache, no more hard
@@ -157,4 +192,4 @@ if _dist.exists():
             return FileResponse(candidate, headers=no_store)
         if _index.exists():
             return FileResponse(_index, media_type="text/html", headers=no_store)
-        raise HTTPException(status_code=404, detail="not found")
+        raise AppError(404, "not_found_generic")

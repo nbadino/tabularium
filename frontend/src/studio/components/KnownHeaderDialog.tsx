@@ -1,7 +1,7 @@
 import { useState } from 'react'
 import { apiDelete, apiPost } from '../../lib/api'
 import type { HeaderTemplate, KnownTableHeader } from '../../lib/types'
-import { Modal } from '../../app/ui'
+import { ErrorNotice, Modal } from '../../app/ui'
 import { useConfirm } from '../../app/confirm'
 import { useI18n } from '../../i18n'
 
@@ -49,12 +49,14 @@ export default function KnownHeaderDialog({
   const [selectedId, setSelectedId] = useState(headers[0]?.id ?? '')
   const [busy, setBusy] = useState(false)
   const [error, setError] = useState<string | null>(null)
+  const [apiError, setApiError] = useState<unknown>(null)
   const selected = headers.find((header) => header.id === selectedId) ?? null
 
   const save = async () => {
     if (!template || !name.trim() || busy) return
     setBusy(true)
     setError(null)
+    setApiError(null)
     try {
       const item = await apiPost<KnownTableHeader>(`/projects/${projectId}/table-headers`, {
         name: name.trim(),
@@ -65,7 +67,7 @@ export default function KnownHeaderDialog({
       onHeadersChange([...headers.filter((header) => header.id !== item.id && header.name.toLocaleLowerCase() !== item.name.toLocaleLowerCase()), item])
       onClose()
     } catch (e) {
-      setError(e instanceof Error ? e.message : String(e))
+      setApiError(e)
     } finally {
       setBusy(false)
     }
@@ -78,13 +80,14 @@ export default function KnownHeaderDialog({
       acceptLabel: t('common.delete'),
     })
     if (!ok) return
+    setApiError(null)
     try {
       await apiDelete(`/projects/${projectId}/table-headers/${header.id}`)
       const next = headers.filter((item) => item.id !== header.id)
       onHeadersChange(next)
       setSelectedId(next[0]?.id ?? '')
     } catch (e) {
-      setError(e instanceof Error ? e.message : String(e))
+      setApiError(e)
     }
   }
 
@@ -118,6 +121,7 @@ export default function KnownHeaderDialog({
       }
     >
       <div className="flex w-full flex-col gap-3 p-4">
+        {apiError != null && <ErrorNotice error={apiError} onDismiss={() => setApiError(null)} />}
         {error && <p className="border border-[color:var(--color-danger)] bg-[color:var(--color-fill)] p-2 text-[12px] text-[color:var(--color-danger)]">{error}</p>}
         {mode === 'save' ? (
           <>

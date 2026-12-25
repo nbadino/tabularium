@@ -9,7 +9,7 @@ import { useState } from 'react'
 import { apiDelete, apiPost } from '../../lib/api'
 import { localRuntimeLabel } from '../../lib/vocab'
 import { useI18n } from '../../i18n'
-import { Badge, Module, Notice } from '../ui'
+import { Badge, ErrorNotice, Module } from '../ui'
 import { useConfirm } from '../confirm'
 import { useInference } from '../inference'
 import { byPublicScore, isCustom, isSelectable, type ModelItem } from './registry'
@@ -75,7 +75,7 @@ export function ModelPicker({ models, loading, readOnly = false, selectedId, onS
   const [customForm, setCustomForm] = useState<CustomModelForm>(EMPTY_CUSTOM_FORM)
   const [customBusy, setCustomBusy] = useState(false)
   const [busyId, setBusyId] = useState<string | null>(null)
-  const [notice, setNotice] = useState<string | null>(null)
+  const [error, setError] = useState<unknown>(null)
 
   const runnableHere = models.filter((m) => m.local?.runnable).length
   const needle = query.trim().toLocaleLowerCase()
@@ -101,7 +101,7 @@ export function ModelPicker({ models, loading, readOnly = false, selectedId, onS
 
   const handleAddCustom = async () => {
     setCustomBusy(true)
-    setNotice(null)
+    setError(null)
     try {
       await apiPost('/models/custom', {
         display_name: customForm.display_name.trim() || undefined,
@@ -119,7 +119,7 @@ export function ModelPicker({ models, loading, readOnly = false, selectedId, onS
       setShowAddCustom(false)
       await onChanged()
     } catch (e) {
-      setNotice(t('cloud.models.addCustomError', { error: String(e) }))
+      setError(e)
     } finally {
       setCustomBusy(false)
     }
@@ -133,11 +133,12 @@ export function ModelPicker({ models, loading, readOnly = false, selectedId, onS
     })
     if (!ok) return
     setBusyId(adapterId)
+    setError(null)
     try {
       await apiDelete(`/models/custom/${adapterId}`)
       await onChanged()
     } catch (e) {
-      setNotice(t('cloud.models.deleteError', { error: String(e) }))
+      setError(e)
     } finally {
       setBusyId(null)
     }
@@ -207,7 +208,7 @@ export function ModelPicker({ models, loading, readOnly = false, selectedId, onS
         </p>
       )}
 
-      {notice && <div className="px-3"><Notice tone="warn">{notice}</Notice></div>}
+      {error != null && <div className="px-3"><ErrorNotice error={error} onDismiss={() => setError(null)} /></div>}
 
       <ul className="divide-y divide-[color:var(--color-rule)]">
         {visible.map((m) => {

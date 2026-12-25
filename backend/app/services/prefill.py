@@ -10,7 +10,10 @@ from concurrent.futures import Future, ThreadPoolExecutor
 from contextlib import ExitStack
 import copy
 import json
+import logging
 import threading
+
+log = logging.getLogger(__name__)
 from .table_provenance import with_cell_provenance
 
 from dataclasses import dataclass
@@ -40,6 +43,7 @@ from .inference import OutputTruncated
 from .model_adapters import supported_prefill_modes
 from . import pages as pagesvc
 from .i18n import msg
+from ..errors import AppError, raise_mapped_error
 
 
 @dataclass
@@ -327,7 +331,7 @@ def model_prelabel_events(
                 return
             page = conn.page(pid, project_id)
             if page is None:
-                raise HTTPException(status_code=404, detail=msg("page_not_in_project", lang, id=pid))
+                raise AppError(404, 'page_not_in_project', params={'id': pid})
             keeps_blocks = conn.has_blocks(pid)
             next_prefetch_snapshot: tuple[dict, bool] | None = None
             if lookahead_pool is None and mm == "official" and page_index + 1 < len(page_ids):
@@ -730,7 +734,7 @@ def ocr_prelabel_events(
         for pid in page_ids:
             page = conn.page(pid, project_id)
             if page is None:
-                raise HTTPException(status_code=404, detail=msg("page_not_in_project", lang, id=pid))
+                raise AppError(404, 'page_not_in_project', params={'id': pid})
             keeps_blocks = conn.has_blocks(pid)
             conn.commit()
             yield {"type": "page", "page_id": pid}
@@ -753,13 +757,9 @@ def ocr_prelabel_events(
             try:
                 detections = engine.detect(image)
             except Exception as exc:  # noqa: BLE001
-                # The engine is installed but does not start (incompatible library version,
-                # corrupt models, missing runtime). Better to say so with the engine's name than
-                # to return a mute 500.
-                raise HTTPException(
-                    status_code=400,
-                    detail=msg("ocr_engine_failed", lang, engine=engine.name, exc=exc),
-                ) from exc
+                raise_mapped_error(
+                    400, "ocr_engine_error", exc, logger=log, params={"engine": engine.name}
+                )
             kept = []
             for d in detections:
                 if d["score"] < opts.confidence:

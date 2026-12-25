@@ -3,8 +3,9 @@ from __future__ import annotations
 
 import asyncio
 import json
+import logging
 
-from fastapi import APIRouter, Depends, HTTPException, Request
+from fastapi import APIRouter, Depends, Request
 from fastapi.responses import StreamingResponse
 
 from ..db import connect
@@ -16,11 +17,13 @@ from ..services.i18n import parse_lang
 from ..services import auth as authsvc
 from ..services import audit as auditsvc
 from .deps import require_resource
+from ..errors import AppError, raise_mapped_error
 
 router = APIRouter(
     tags=["training"],
     dependencies=[Depends(authsvc.get_current_user)],
 )
+logger = logging.getLogger(__name__)
 
 
 def _require_project(project_id: int) -> None:
@@ -56,7 +59,7 @@ def training_start(
             auditsvc.record(conn, user, "training.started", resource_type="project", resource_id=project_id, payload={"run_id": result.get("run", {}).get("run_id")})
         return result
     except (FileNotFoundError, ValueError, NotImplementedError) as exc:
-        raise HTTPException(status_code=400, detail=str(exc)) from exc
+        raise_mapped_error(400, "training_start_failed", exc, logger=logger)
 
 
 @router.post("/api/projects/{project_id}/training/preflight")
@@ -123,7 +126,9 @@ def training_cleanup(
             discard_unrecovered=payload.get("discard_unrecovered") is True,
         )
     except (FileNotFoundError, ValueError) as exc:
-        raise HTTPException(status_code=400, detail=str(exc)) from exc
+        if "only weights" in str(exc):
+            raise_mapped_error(400, "training_cleanup_no_local_checkpoint", exc, logger=logger)
+        raise_mapped_error(400, "training_stop_failed", exc, logger=logger)
     with connect() as conn:
         auditsvc.record(
             conn,
@@ -153,9 +158,9 @@ def training_recover(
     try:
         run = trainer.recover_run(project_id, run_id, reason=str(payload.get("reason") or ""))
     except FileNotFoundError as exc:
-        raise HTTPException(status_code=404, detail=str(exc)) from exc
+        raise_mapped_error(404, "training_run_not_found", exc, logger=logger)
     except ValueError as exc:
-        raise HTTPException(status_code=400, detail=str(exc)) from exc
+        raise_mapped_error(400, "training_recover_failed", exc, logger=logger)
     with connect() as conn:
         auditsvc.record(
             conn,
@@ -179,9 +184,9 @@ def training_prepare_checkpoint_status(
     try:
         return checkpoint_prepare._job_status(project_id, run_id)  # noqa: SLF001
     except FileNotFoundError as exc:
-        raise HTTPException(status_code=404, detail=str(exc)) from exc
+        raise_mapped_error(404, "training_run_not_found", exc, logger=logger)
     except ValueError as exc:
-        raise HTTPException(status_code=400, detail=str(exc)) from exc
+        raise_mapped_error(400, "training_checkpoint_failed", exc, logger=logger)
 
 
 @router.post("/api/projects/{project_id}/training/prepare-checkpoint")
@@ -196,9 +201,9 @@ def training_prepare_checkpoint(
     try:
         result = checkpoint_prepare.start_prepare(project_id, run_id)
     except FileNotFoundError as exc:
-        raise HTTPException(status_code=404, detail=str(exc)) from exc
+        raise_mapped_error(404, "training_run_not_found", exc, logger=logger)
     except (OSError, ValueError, TypeError) as exc:
-        raise HTTPException(status_code=400, detail=str(exc)) from exc
+        raise_mapped_error(400, "training_checkpoint_failed", exc, logger=logger)
     with connect() as conn:
         auditsvc.record(
             conn,
@@ -228,15 +233,12 @@ def training_auto(
     _require_project(project_id)
     cfg_in = payload.get("config")
     if not isinstance(cfg_in, dict):
-        raise HTTPException(status_code=400, detail="configurazione di training mancante")
+        raise AppError(400, 'training_config_missing')
     cfg = TrainConfig(**cfg_in).model_dump(exclude_unset=True)
     ref = str(payload.get("credential_ref") or "vault:vast_api_key").strip()
     api_key = str(payload.get("api_key") or "").strip() or vault.get(ref)
     if not api_key:
-        raise HTTPException(
-            status_code=400,
-            detail="API Key di Vast.ai non configurata: aggiungila in Modelli → Cloud.",
-        )
+        raise AppError(400, 'vast_key_missing')
     try:
         job = auto_training.start_auto(
             project_id,
@@ -256,7 +258,7 @@ def training_auto(
             gold_eval_max_minutes=payload.get("gold_eval_max_minutes"),
         )
     except (ValueError, TypeError, OSError) as exc:
-        raise HTTPException(status_code=400, detail=str(exc)) from exc
+        raise_mapped_error(400, "training_auto_failed", exc, logger=logger)
     with connect() as conn:
         auditsvc.record(
             conn,
@@ -279,7 +281,7 @@ def training_auto_status(
     try:
         return auto_training.get_job(job_id, project_id=project_id)
     except FileNotFoundError as exc:
-        raise HTTPException(status_code=404, detail=str(exc)) from exc
+        raise_mapped_error(404, "training_auto_not_found", exc, logger=logger)
 
 
 @router.post("/api/projects/{project_id}/training/auto/{job_id}/cancel")
@@ -296,14 +298,14 @@ def training_auto_cancel(
     try:
         auto_training.get_job(job_id, project_id=project_id)
     except FileNotFoundError as exc:
-        raise HTTPException(status_code=404, detail=str(exc)) from exc
+        raise_mapped_error(404, "training_auto_not_found", exc, logger=logger)
     payload = payload or {}
     ref = str(payload.get("credential_ref") or "vault:vast_api_key").strip()
     api_key = str(payload.get("api_key") or "").strip() or vault.get(ref)
     try:
         return auto_training.cancel_auto(job_id, api_key)
     except FileNotFoundError as exc:
-        raise HTTPException(status_code=404, detail=str(exc)) from exc
+        raise_mapped_error(404, "training_auto_not_found", exc, logger=logger)
 
 
 @router.post("/api/projects/{project_id}/training/register-model")
@@ -319,7 +321,7 @@ def training_register_model(
             project_id, str(payload.get("run_id") or "")
         )
     except (OSError, ValueError, TypeError) as exc:
-        raise HTTPException(status_code=400, detail=str(exc)) from exc
+        raise_mapped_error(400, "training_checkpoint_failed", exc, logger=logger)
     with connect() as conn:
         auditsvc.record(
             conn,

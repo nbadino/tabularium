@@ -12,6 +12,7 @@ from ..services import auth as authsvc
 from ..services import collections as collectionsvc
 from ..services.i18n import msg, parse_lang
 from .deps import require_resource
+from ..errors import AppError
 
 router = APIRouter(
     tags=["collections"],
@@ -43,7 +44,7 @@ def _lang(request: Request) -> str:
 def _collection_or_404(project_id: int, collection_id: int, lang: str) -> dict:
     collection = collectionstore.get(project_id, collection_id)
     if collection is None:
-        raise HTTPException(status_code=404, detail=msg("collection_not_found", lang))
+        raise AppError(404, 'collection_not_found')
     return collection
 
 
@@ -69,7 +70,7 @@ def create_collection(
     _project_or_404(project_id)
     created = collectionstore.create(project_id, payload.name)
     if created is None:
-        raise HTTPException(status_code=409, detail=msg("collection_name_taken", _lang(request), name=payload.name))
+        raise AppError(409, 'collection_name_taken', params={'name': payload.name})
     return created
 
 
@@ -86,7 +87,7 @@ def rename_collection(
     try:
         return collectionstore.rename(project_id, collection_id, payload.name)
     except sqlite3.IntegrityError as exc:
-        raise HTTPException(status_code=409, detail=msg("collection_name_taken", lang, name=payload.name)) from exc
+        raise AppError(409, 'collection_name_taken', params={'name': payload.name}) from exc
 
 
 @router.put("/api/projects/{project_id}/collections/{collection_id}/cover")
@@ -101,7 +102,7 @@ def set_collection_cover(
     lang = _lang(request)
     _collection_or_404(project_id, collection_id, lang)
     if not collectionstore.set_cover(project_id, collection_id, payload.page_id):
-        raise HTTPException(status_code=422, detail=msg("collection_cover_not_member", lang))
+        raise AppError(422, 'collection_cover_not_member')
     return collectionstore.get(project_id, collection_id)
 
 
@@ -119,13 +120,13 @@ def delete_collection(
     _collection_or_404(project_id, collection_id, lang)
     if pages == "delete":
         if authsvc.require_project_access(project_id, _auth, write=True) != "owner":
-            raise HTTPException(status_code=403, detail=msg("collection_delete_owner", lang))
+            raise AppError(403, 'collection_delete_owner')
         if not confirm:
-            raise HTTPException(status_code=400, detail=msg("collection_delete_confirm", lang))
+            raise AppError(400, 'collection_delete_confirm')
     try:
         return collectionsvc.delete_collection(project_id, collection_id, pages=pages, actor=_auth)
     except collectionsvc.PagesBusy as exc:
-        raise HTTPException(status_code=409, detail=msg("collection_pages_busy", lang)) from exc
+        raise AppError(409, 'collection_pages_busy') from exc
 
 
 @router.post("/api/projects/{project_id}/pages/collection")
@@ -140,6 +141,6 @@ def move_pages(
         _collection_or_404(project_id, payload.collection_id, lang)
     page_ids = sorted(set(payload.page_ids))
     if collectionstore.foreign_pages(project_id, page_ids):
-        raise HTTPException(status_code=404, detail=msg("collection_pages_not_found", lang))
+        raise AppError(404, 'collection_pages_not_found')
     moved = collectionstore.assign(project_id, page_ids, payload.collection_id)
     return {"moved": moved, "collection_id": payload.collection_id}

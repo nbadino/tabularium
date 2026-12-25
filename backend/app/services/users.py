@@ -13,6 +13,7 @@ from fastapi import HTTPException
 
 from ..adapters import users as accountstore
 from . import security
+from ..errors import AppError
 
 USERNAME_RE = re.compile(r"^[a-zA-Z0-9._-]{3,40}$")
 ROLES = {"admin", "editor", "viewer"}
@@ -25,22 +26,19 @@ INVITE_TTL_HOURS = 72
 def normalize_username(username: str) -> str:
     username = (username or "").strip()
     if not USERNAME_RE.match(username):
-        raise HTTPException(
-            status_code=422,
-            detail="nome utente non valido (3-40 caratteri, lettere, cifre, . _ -)",
-        )
+        raise AppError(422, 'username_invalid')
     return username
 
 
 def validate_password(password: str) -> None:
     if not password or len(password) < 8:
-        raise HTTPException(status_code=422, detail="password troppo corta (minimo 8 caratteri)")
+        raise AppError(422, 'password_short')
 
 
 def validate_role(role: str) -> str:
     role = (role or "editor").strip()
     if role not in ROLES:
-        raise HTTPException(status_code=422, detail=f"ruolo non valido: {role}")
+        raise AppError(422, "role_invalid", params={"role": role})
     return role
 
 
@@ -65,7 +63,7 @@ def _claim_email(conn: sqlite3.Connection, email: str, user_id: int | None) -> s
         return None
     owner = accountstore.by_email(email, conn)
     if owner is not None and owner["id"] != user_id:
-        raise HTTPException(status_code=409, detail="email già usata da un altro utente")
+        raise AppError(409, 'email_taken')
     return email
 
 
@@ -86,7 +84,7 @@ def create_user(
     validate_password(password)
     role = validate_role(role)
     if accountstore.username_taken(username, conn):
-        raise HTTPException(status_code=409, detail="nome utente già esistente")
+        raise AppError(409, 'username_taken')
     salt, hash_hex = security.hash_password(password)
     user_id = accountstore.insert(
         conn,
@@ -121,7 +119,7 @@ def update_user(
 ) -> dict:
     user = get_user(conn, user_id)
     if user is None:
-        raise HTTPException(status_code=404, detail="utente non trovato")
+        raise AppError(404, 'user_not_found')
     fields: dict = {}
     if role is not None:
         fields["role"] = validate_role(role)
@@ -161,7 +159,7 @@ def generate_invite(conn: sqlite3.Connection, user_id: int, ttl_hours: int = INV
     chooses their own password, without the admin knowing any.
     """
     if get_user(conn, user_id) is None:
-        raise HTTPException(status_code=404, detail="utente non trovato")
+        raise AppError(404, 'user_not_found')
     token = security.new_token()
     expires = (datetime.now(timezone.utc) + timedelta(hours=ttl_hours)).isoformat()
     accountstore.set_invite(
@@ -191,7 +189,7 @@ def accept_invite(conn: sqlite3.Connection, token: str, new_password: str) -> di
     sessions. The invitation token dies here (single use)."""
     row = find_by_invite(conn, token)
     if row is None:
-        raise HTTPException(status_code=400, detail="invito non valido o scaduto")
+        raise AppError(400, 'invite_invalid')
     set_password(conn, row["id"], new_password, must_change=False)
     accountstore.set_invite(conn, row["id"], token_hash=None, expires_at=None)
     accountstore.activate(conn, row["id"])
@@ -232,9 +230,9 @@ def ensure_oidc_user(
     existing = accountstore.by_email(email, conn)
     if existing is not None:
         if not existing["active"]:
-            raise HTTPException(status_code=403, detail="account disattivato")
+            raise AppError(403, 'account_disabled')
         if not existing["email_confirmed"]:
-            raise HTTPException(status_code=403, detail=EMAIL_UNCONFIRMED)
+            raise AppError(403, "email_unconfirmed")
         if existing["must_change_password"]:
             # The forced change asks for a temporary password whoever signs in here never
             # received. It is discarded, as for a new account below.

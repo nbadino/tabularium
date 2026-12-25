@@ -26,6 +26,7 @@ from ..adapters import annotations as annotationstore
 from ..adapters import consensus as runstore
 from ..adapters import pages as pagestore
 from .i18n import msg
+from ..errors import AppError
 
 # Kinds a client records; `add_table` and `adopt_page` are written by the adopt
 # endpoints, `revert` by the revert endpoint.
@@ -165,12 +166,12 @@ def resolved_for(run_id: int | None, page_id: int) -> list[int]:
 def _run_of_page(run_id: int, page_id: int, lang: str | None) -> dict[str, Any]:
     run = runstore.get(run_id)
     if run is None or int(run["project_id"]) != pagestore.project_of_page(page_id):
-        raise HTTPException(status_code=404, detail=msg("consensus_run_not_found", lang))
+        raise AppError(404, 'consensus_run_not_found')
     return run
 
 
 def _invalid(lang: str | None) -> HTTPException:
-    return HTTPException(status_code=422, detail=msg("consensus_decision_invalid", lang))
+    return AppError(422, 'consensus_decision_invalid')
 
 
 def _single(decision: dict[str, Any], run: dict[str, Any], page_id: int) -> dict[str, Any]:
@@ -197,9 +198,9 @@ def record(page_id: int, payload: dict[str, Any], actor: dict | None, lang: str 
         with annotationstore.writing() as writer:
             block = writer.block(int(block_id))
         if block is None or int(block["page_id"]) != page_id:
-            raise HTTPException(status_code=404, detail=msg("consensus_block_not_found", lang))
+            raise AppError(404, 'consensus_block_not_found')
     if model_key is not None and model_key not in _models(run):
-        raise HTTPException(status_code=404, detail=msg("consensus_model_not_found", lang))
+        raise AppError(404, 'consensus_model_not_found')
 
     decisions = runstore.page_decisions(run_id, page_id)
     settled = set(resolved_clusters(decisions))
@@ -244,7 +245,7 @@ def record(page_id: int, payload: dict[str, Any], actor: dict | None, lang: str 
             raise _invalid(lang)
         about_id = payload.get("about_id")
         if about_id is not None and not any(item["id"] == about_id for item in decisions):
-            raise HTTPException(status_code=404, detail=msg("consensus_decision_not_found", lang))
+            raise AppError(404, 'consensus_decision_not_found')
         before = after = None
         model_key = None
 
@@ -279,7 +280,7 @@ def record_adoption(
 
 
 def _changed(lang: str | None) -> HTTPException:
-    return HTTPException(status_code=409, detail=msg("consensus_decision_changed", lang))
+    return AppError(409, 'consensus_decision_changed')
 
 
 def _same_cell(current: dict[str, Any] | None, expected: dict[str, Any]) -> bool:
@@ -333,14 +334,14 @@ def revert(
         conn = writer.conn
         target = runstore.get_decision(decision_id, conn)
         if target is None or int(target["page_id"]) != page_id:
-            raise HTTPException(status_code=404, detail=msg("consensus_decision_not_found", lang))
+            raise AppError(404, 'consensus_decision_not_found')
         decisions = runstore.page_decisions(int(target["run_id"]), page_id, conn)
         by_id = {item["id"]: item for item in decisions}
         kind = target_kind(target, by_id)
         if target.get("reverted_by") is not None:
-            raise HTTPException(status_code=409, detail=msg("consensus_decision_reverted", lang))
+            raise AppError(409, 'consensus_decision_reverted')
         if not revertible(target, kind):
-            raise HTTPException(status_code=409, detail=msg("consensus_decision_not_revertible", lang))
+            raise AppError(409, 'consensus_decision_not_revertible')
         before, after = target.get("before"), target.get("after")
         touched = False
         if target.get("cluster_id") is not None and isinstance(after, dict) and "resolved" in after:
@@ -378,7 +379,7 @@ def revert(
             "user_id": (actor or {}).get("id"), "about_id": target["id"],
         })
         if not runstore.mark_reverted(conn, target["id"], new_id):
-            raise HTTPException(status_code=409, detail=msg("consensus_decision_reverted", lang))
+            raise AppError(409, 'consensus_decision_reverted')
         if touched:
             writer.bump_revision(page_id)
             revision = writer.revision(page_id)

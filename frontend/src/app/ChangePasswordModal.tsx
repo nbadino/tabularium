@@ -6,7 +6,7 @@
  * stays valid, the others lapse.
  */
 import { useState } from 'react'
-import { Modal, PasswordInput } from './ui'
+import { ErrorNotice, Modal, PasswordInput } from './ui'
 import { apiPost } from '../lib/api'
 import { useI18n } from '../i18n'
 
@@ -17,7 +17,7 @@ export default function ChangePasswordModal({ onClose }: { onClose: () => void }
   const [confirm, setConfirm] = useState('')
   const [busy, setBusy] = useState(false)
   const [done, setDone] = useState(false)
-  const [error, setError] = useState<string | null>(null)
+  const [error, setError] = useState<unknown>(null)
 
   const mismatch = confirm.length > 0 && next !== confirm
   const tooShort = next.length > 0 && next.length < 8
@@ -35,12 +35,7 @@ export default function ChangePasswordModal({ onClose }: { onClose: () => void }
       })
       setDone(true)
     } catch (e) {
-      const msg = String(e)
-      setError(
-        msg.includes('401')
-          ? t('account.wrongCurrent')
-          : t('account.changeFailed'),
-      )
+      setError(e)
     } finally {
       setBusy(false)
     }
@@ -116,8 +111,8 @@ export default function ChangePasswordModal({ onClose }: { onClose: () => void }
               </span>
             )}
           </label>
-          {error && (
-            <p className="text-[12px] text-[color:var(--color-sig-text)]">{error}</p>
+          {error != null && (
+            <ErrorNotice error={error} onDismiss={() => setError(null)} />
           )}
         </div>
       )}

@@ -19,30 +19,43 @@ export interface Explained {
   dettaglio: string
 }
 
-/** Extract FastAPI's `detail` from a JSON response body. */
-function detailOf(body: string): string | null {
+/** Resolve a structured backend `{code, params}` error through the current frontend locale. */
+function translateErrorCode(
+  code: string | null,
+  params: Record<string, string | number> | null,
+): string | null {
+  if (!code) return null
+  const key = `errors.codes.${code}`
+  const translated = t(key, params ?? undefined)
+  return translated !== key ? translated : null
+}
+
+/** Extract `{code, params}` from a JSON response body when not already parsed on ApiError. */
+function structuredOf(e: ApiError): {
+  code: string | null
+  params: Record<string, string | number> | null
+} {
+  if (e.code) return { code: e.code, params: e.params }
   try {
-    const parsed: unknown = JSON.parse(body)
-    if (parsed && typeof parsed === 'object' && 'detail' in parsed) {
-      const d = (parsed as { detail: unknown }).detail
-      if (typeof d === 'string') return d
-      if (d && typeof d === 'object' && 'message' in d && typeof d.message === 'string') {
-        const errors = 'errors' in d && Array.isArray(d.errors) ? d.errors.filter((e) => typeof e === 'string') : []
-        return [d.message, ...errors].join(' · ')
-      }
-      if (Array.isArray(d) && d.length > 0) {
-        // pydantic validation errors
-        const first = d[0] as { msg?: string; loc?: unknown[] }
-        if (first?.msg) {
-          const campo = Array.isArray(first.loc) ? first.loc.slice(-1)[0] : null
-          return campo ? `${String(campo)}: ${first.msg}` : first.msg
+    const parsed: unknown = JSON.parse(e.body)
+    if (parsed && typeof parsed === 'object' && 'code' in parsed) {
+      const code = (parsed as { code: unknown }).code
+      const rawParams = 'params' in parsed ? (parsed as { params: unknown }).params : null
+      if (typeof code === 'string' && code.length > 0) {
+        const params: Record<string, string | number> = {}
+        if (rawParams && typeof rawParams === 'object' && !Array.isArray(rawParams)) {
+          for (const [k, v] of Object.entries(rawParams as Record<string, unknown>)) {
+            if (typeof v === 'string' || typeof v === 'number') params[k] = v
+            else if (v != null) params[k] = String(v)
+          }
         }
+        return { code, params }
       }
     }
   } catch {
     /* the body was not JSON */
   }
-  return null
+  return { code: null, params: null }
 }
 
 /** The right noun for the resource touched by the failed request. */
@@ -63,9 +76,10 @@ function resourceOf(path: string): string {
 
 export function describeError(e: unknown): Explained {
   if (e instanceof ApiError) {
-    const detail = detailOf(e.body)
+    const { code, params } = structuredOf(e)
+    const coded = translateErrorCode(code, params)
     const risorsa = resourceOf(e.path)
-    const dettaglio = `${e.method} ${e.path} → ${e.status ?? 'nessuna risposta'}\n${e.body}`.trim()
+    const dettaglio = `${e.method} ${e.path} → ${e.status ?? t('errors.noResponse')}\n${e.body}`.trim()
 
     // The server did not answer at all.
     if (e.status === null) {
@@ -82,16 +96,16 @@ export function describeError(e: unknown): Explained {
         return {
           titolo: t('errors.unauthorizedTitle'),
           messaggio: e.path.includes('/auth/login')
-            ? t('auth.invalidCredentials')
-            : detail ?? t('errors.unauthorizedMsg'),
+            ? (coded ?? t('auth.invalidCredentials'))
+            : (coded ?? t('errors.unauthorizedMsg')),
           suggerimento: t('errors.unauthorizedHint'),
           dettaglio,
         }
       case 400: {
-        const isVastKey = detail != null && /vast_api_key|Modelli → Cloud|Models → Cloud/i.test(detail)
+        const isVastKey = code === 'vast_key_missing' || code === 'vast_key_required'
         return {
           titolo: t('errors.badRequestTitle'),
-          messaggio: detail ?? t('errors.badRequestMsg', { resource: risorsa }),
+          messaggio: coded ?? t('errors.badRequestMsg', { resource: risorsa }),
           suggerimento: isVastKey ? t('errors.vastKeyHint') : t('errors.badRequestHint'),
           dettaglio,
         }
@@ -99,30 +113,34 @@ export function describeError(e: unknown): Explained {
       case 404:
         return {
           titolo: t('errors.notFoundTitle'),
-          messaggio: detail ?? t('errors.notFoundMsg', { resource: risorsa }),
+          messaggio: coded ?? t('errors.notFoundMsg', { resource: risorsa }),
           suggerimento: t('errors.notFoundHint'),
           dettaglio,
         }
       case 409:
         return {
           titolo: t('errors.conflictTitle'),
-          messaggio: detail ?? t('errors.conflictMsg', { resource: risorsa }),
+          messaggio: coded ?? t('errors.conflictMsg', { resource: risorsa }),
           suggerimento: t(e.path.includes('/training') ? 'errors.conflictHint' : 'errors.conflictHintOther'),
           dettaglio,
         }
       case 413:
         return {
           titolo: t('errors.tooLargeTitle'),
-          messaggio: detail ?? t('errors.tooLargeMsg', { resource: risorsa }),
+          messaggio: coded ?? t('errors.tooLargeMsg', { resource: risorsa }),
           suggerimento: t('errors.tooLargeHint'),
           dettaglio,
         }
       case 422: {
-        const localizedDetail =
-          detail && /password too short/i.test(detail) ? t('account.tooShort') : detail
+        const messaggio =
+          code === 'password_too_short'
+            ? t('account.tooShort')
+            : code === 'validation_error'
+              ? t('errors.invalidMsg')
+              : (coded ?? t('errors.invalidMsg'))
         return {
           titolo: t('errors.invalidTitle'),
-          messaggio: localizedDetail ?? t('errors.invalidMsg'),
+          messaggio,
           suggerimento: t('errors.invalidHint'),
           dettaglio,
         }
@@ -132,14 +150,14 @@ export function describeError(e: unknown): Explained {
       case 503:
         return {
           titolo: t('errors.serverTitle'),
-          messaggio: detail ?? t('errors.serverMsg', { resource: risorsa }),
+          messaggio: coded ?? t('errors.serverMsg', { resource: risorsa }),
           suggerimento: t('errors.serverHint'),
           dettaglio,
         }
       default:
         return {
           titolo: t('errors.statusTitle', { status: String(e.status) }),
-          messaggio: detail ?? t('errors.statusMsg', { resource: risorsa }),
+          messaggio: coded ?? t('errors.statusMsg', { resource: risorsa }),
           suggerimento: t('errors.statusHint'),
           dettaglio,
         }
@@ -149,7 +167,7 @@ export function describeError(e: unknown): Explained {
   if (e instanceof Error) {
     return {
       titolo: t('errors.unexpectedTitle'),
-      messaggio: e.message,
+      messaggio: t('errors.unexpectedMsg'),
       suggerimento: t('errors.unexpectedHint'),
       dettaglio: e.stack ?? e.message,
     }

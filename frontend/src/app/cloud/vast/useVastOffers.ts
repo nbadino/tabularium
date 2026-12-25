@@ -1,6 +1,7 @@
 import { useEffect, useState } from 'react'
 import { useI18n } from '../../../i18n'
 import { apiPost } from '../../../lib/api'
+import { describeError } from '../../../lib/errors'
 import { useConfirm } from '../../confirm'
 import type { Feedback } from './feedback'
 import { vastRequirements } from './requirements'
@@ -20,7 +21,7 @@ interface Options extends Feedback {
 }
 
 /** Offers that can serve the chosen model, and the rental of one of them. */
-export function useVastOffers({ account, gpus, recipe, wantedAdapter, adapter, notify, setBusy }: Options) {
+export function useVastOffers({ account, gpus, recipe, wantedAdapter, adapter, notify, reportError, setBusy }: Options) {
   const { t } = useI18n()
   const confirm = useConfirm()
   const needs = vastRequirements(recipe)
@@ -80,7 +81,8 @@ export function useVastOffers({ account, gpus, recipe, wantedAdapter, adapter, n
         ? t('cloud.control.offersFound', { count: res.items.length })
         : t(datacenter ? 'cloud.control.noDatacenterOffers' : 'cloud.control.noOffers'))
     } catch (e) {
-      notify(t('cloud.control.loadError', { error: String(e) }))
+      if (reportError) reportError(e)
+      else notify(describeError(e).messaggio)
     } finally {
       setBusy(false)
     }
@@ -133,7 +135,8 @@ export function useVastOffers({ account, gpus, recipe, wantedAdapter, adapter, n
       }
       await gpus.load()
     } catch (e) {
-      notify(t('cloud.control.rentError', { error: String(e) }))
+      if (reportError) reportError(e)
+      else notify(describeError(e).messaggio)
     } finally {
       setBusy(false)
     }

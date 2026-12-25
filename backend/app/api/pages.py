@@ -2,11 +2,12 @@
 from __future__ import annotations
 
 import hashlib
+import logging
 import threading
 import zlib
 from pathlib import Path
 
-from fastapi import APIRouter, Depends, HTTPException, Query, Request
+from fastapi import APIRouter, Depends, Query, Request
 from fastapi.responses import FileResponse, Response
 
 from .. import config
@@ -25,11 +26,13 @@ from ..services import page_work as worksvc
 from .deps import require_resource
 import json
 from pydantic import BaseModel, Field
+from ..errors import AppError, raise_mapped_error
 
 router = APIRouter(
     tags=["pages"],
     dependencies=[Depends(authsvc.get_current_user)],
 )
+logger = logging.getLogger(__name__)
 
 
 class ReviewIn(BaseModel):
@@ -45,7 +48,7 @@ MANUAL_PAGE_STATUSES = {"new", "annotated", "review"}
 def _get_page_or_404(page_id: int):
     row = pagestore.get(page_id)
     if row is None:
-        raise HTTPException(status_code=404, detail="pagina non trovata")
+        raise AppError(404, 'page_not_found')
     return row
 
 
@@ -68,7 +71,7 @@ def list_pages(
 ) -> Response:
     if collection is not None and collection != "none" and not collection.isdigit():
         lang = parse_lang(request.headers.get("accept-language"))
-        raise HTTPException(status_code=400, detail=msg("collection_filter_invalid", lang))
+        raise AppError(400, 'collection_filter_invalid')
     rows, total = pagestore.list_for_project(
         project_id, page_type=page_type, status=status, collection=collection,
         limit=limit, after_id=after_id,
@@ -222,18 +225,12 @@ def update_page(
 ) -> PageOut:
     updates = payload.model_dump(exclude_unset=True)
     if not updates:
-        raise HTTPException(status_code=400, detail="nessun campo da aggiornare")
+        raise AppError(400, 'no_fields')
     if "status" in updates:
         if updates["status"] not in PAGE_STATUSES:
-            raise HTTPException(status_code=400, detail=f"status non valido: {updates['status']}")
+            raise AppError(400, "invalid_status", params={"status": updates["status"]})
         if updates["status"] not in MANUAL_PAGE_STATUSES:
-            raise HTTPException(
-                status_code=409,
-                detail=(
-                    "transizione di stato protetta: usa la revisione QA o "
-                    "l'endpoint /approve"
-                ),
-            )
+            raise AppError(409, 'protected_transition')
     _get_page_or_404(page_id)
     pagestore.update_fields(page_id, updates)
     if True:
@@ -409,11 +406,7 @@ def deskew_page(
     with annotationstore.writing() as writer:
         n_blocks = writer.count_blocks(page_id)
     if n_blocks and not confirm:
-        raise HTTPException(
-            status_code=409,
-            detail=f"la pagina ha {n_blocks} blocchi: il deskew cambia le coordinate. "
-            "Passa ?confirm=true per eliminarli e ripartire.",
-        )
+        raise AppError(409, "deskew_has_blocks", params={"n": n_blocks})
 
     img = pagesvc.load_original_source_image(page)
     if img is None:
@@ -455,11 +448,7 @@ def deskew_remove(
     with annotationstore.writing() as writer:
         n_blocks = writer.count_blocks(page_id)
         if n_blocks and not confirm:
-            raise HTTPException(
-                status_code=409,
-                detail="la pagina ha blocchi annotati: il reset cambia le coordinate. "
-                "Passa ?confirm=true per eliminarli e ripartire.",
-            )
+            raise AppError(409, 'reset_has_blocks')
         if confirm:
             writer.delete_page_blocks(page_id)
     _drop_transform(page_id)
@@ -495,10 +484,7 @@ def align_page_endpoint(
     with annotationstore.writing() as writer:
         n_blocks = writer.count_blocks(page_id)
     if n_blocks and not confirm:
-        raise HTTPException(
-            status_code=409,
-            detail=f"la pagina ha {n_blocks} blocchi: l'allineamento cambia le coordinate. Passa ?confirm=true.",
-        )
+        raise AppError(409, "align_has_blocks", params={"n": n_blocks})
 
     img = pagesvc.load_original_source_image(page)
     if img is None:
@@ -606,10 +592,10 @@ def generate_transform_candidate(
         mesh_grid=payload.mesh_grid,
     )
     if result.actual_engine == "none":
-        raise HTTPException(
-            status_code=422,
-            detail={
-                "message": "transform_candidate_invalid",
+        raise AppError(
+            422,
+            "transform_candidate_invalid",
+            extra={
                 "engine": payload.engine,
                 "error": result.error,
                 "diagnostics": result.diagnostics,
@@ -646,7 +632,7 @@ def accept_transform_candidate(
     candidate = pagesvc.candidate_path(page_id)
     metadata = pagesvc.read_transform_meta(page_id, candidate=True)
     if not candidate.exists() or metadata is None:
-        raise HTTPException(status_code=404, detail="transform_candidate_missing")
+        raise AppError(404, 'transform_candidate_missing')
     try:
         from PIL import Image
 
@@ -654,17 +640,14 @@ def accept_transform_candidate(
             candidate_size = image.size
             image.verify()
     except (OSError, ValueError) as exc:
-        raise HTTPException(status_code=422, detail=f"transform_candidate_corrupt: {exc}") from exc
+        raise_mapped_error(422, "transform_candidate_corrupt", exc, logger=logger)
     page = _get_page_or_404(page_id)
     if candidate_size != (int(page["width"]), int(page["height"])):
-        raise HTTPException(status_code=422, detail="transform_candidate_size_mismatch")
+        raise AppError(422, 'transform_candidate_size_mismatch')
     with annotationstore.writing() as writer:
         n_blocks = writer.count_blocks(page_id)
         if n_blocks and not confirm:
-            raise HTTPException(
-                status_code=409,
-                detail=f"la pagina ha {n_blocks} blocchi: accettare la trasformazione cambia le coordinate. Passa ?confirm=true.",
-            )
+            raise AppError(409, "transform_has_blocks", params={"n": n_blocks})
         if confirm:
             writer.delete_page_blocks(page_id)
     active = pagesvc.deskew_path(page_id)
@@ -711,7 +694,7 @@ def delete_page(
             int(row["project_id"]), [page_id], actor=user, action="page.deleted",
         )
     except collectionsvc.PagesBusy as exc:
-        raise HTTPException(status_code=409, detail=msg("collection_pages_busy", lang)) from exc
+        raise AppError(409, 'collection_pages_busy') from exc
     return {"deleted": len(deleted)}
 
 
@@ -729,7 +712,7 @@ def delete_project_pages(
             project_id, payload.page_ids, actor=user, action="pages.deleted",
         )
     except collectionsvc.PagesBusy as exc:
-        raise HTTPException(status_code=409, detail=msg("collection_pages_busy", lang)) from exc
+        raise AppError(409, 'collection_pages_busy') from exc
     return {"deleted": len(deleted), "deleted_ids": [int(r["id"]) for r in deleted]}
 
 

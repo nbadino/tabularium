@@ -16,6 +16,7 @@ from .i18n import msg
 from .inference import VllmClient
 from .model_adapters import get_adapter
 from .url_security import validate_endpoint
+from ..errors import AppError
 
 
 def _now() -> str:
@@ -99,15 +100,13 @@ def activate(profile_id: int, actor: dict | None = None) -> dict:
     with connect() as conn:
         row = profilestore.get(profile_id, conn)
         if row is None:
-            raise HTTPException(status_code=404, detail="profilo compute non trovato")
+            raise AppError(404, 'compute_profile_not_found')
         endpoint = validate_endpoint(row["endpoint"])
         try:
             adapter = get_adapter(row["model_adapter_id"])
         except ValueError as exc:
             # A stored profile can outlive its model (a removed adapter).
-            raise HTTPException(
-                status_code=409, detail=msg("profile_adapter_unavailable", "it", name=row["model_adapter_id"]),
-            ) from exc
+            raise AppError(409, 'profile_adapter_unavailable', params={'name': row['model_adapter_id']}) from exc
         key = _credential(row["credential_ref"])
         if row["credential_ref"] == "meta:inference_api_key":
             from . import inference
@@ -119,7 +118,7 @@ def activate(profile_id: int, actor: dict | None = None) -> dict:
             profilestore.mark_unhealthy(
                 profile_id, at=now, error=health.get("error", "health check failed"), conn=conn
             )
-            raise HTTPException(status_code=409, detail={"message": "profile not activated: health check failed", "health": health})
+            raise AppError(409, "profile_health_failed", extra={"health": health})
         profilestore.deactivate_all(at=now, conn=conn)
         profilestore.mark_healthy(profile_id, at=now, conn=conn)
         profilestore.activate_only(profile_id, conn)
