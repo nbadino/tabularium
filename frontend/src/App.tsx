@@ -1,7 +1,8 @@
-import { Component, lazy, Suspense, useEffect } from 'react'
+import { lazy, Suspense, useEffect } from 'react'
 import type { ReactElement } from 'react'
 import { Link, Navigate, Route, Routes } from 'react-router'
 import AuthGate from './app/AuthGate'
+import { ErrorBoundary, RouteErrorBoundary } from './app/ErrorBoundary'
 import Layout from './app/Layout'
 import { ConfirmProvider } from './app/confirm'
 import { useAuth } from './app/auth'
@@ -29,44 +30,6 @@ const AboutPage = lazy(() => import('./pages/about/AboutPage'))
 const UsersPage = lazy(() => import('./pages/UsersPage'))
 import { Loading } from './app/ui'
 import { useI18n } from './i18n'
-
-type ChunkLoadBoundaryProps = { children: ReactElement }
-type ChunkLoadBoundaryState = { error: Error | null }
-
-/** Recover an already open page when a build has replaced the hashed chunks. */
-class ChunkLoadBoundary extends Component<ChunkLoadBoundaryProps, ChunkLoadBoundaryState> {
-  state: ChunkLoadBoundaryState = { error: null }
-
-  static getDerivedStateFromError(error: Error): ChunkLoadBoundaryState {
-    return { error }
-  }
-
-  componentDidCatch(error: Error) {
-    const message = String(error?.message || error)
-    if (!/ChunkLoadError|Failed to fetch dynamically imported module|Importing a module script failed/i.test(message)) {
-      return
-    }
-    try {
-      const key = `tabularium.chunk-reload:${window.location.pathname}`
-      if (window.sessionStorage.getItem(key) === '1') return
-      window.sessionStorage.setItem(key, '1')
-      window.location.reload()
-    } catch {
-      // When storage/reload are not available, the React error stays visible.
-    }
-  }
-
-  render() {
-    if (this.state.error) {
-      return (
-        <div className="p-6 text-sm text-[color:var(--color-ink-2)]">
-          Aggiornamento dell’app in corso…
-        </div>
-      )
-    }
-    return this.props.children
-  }
-}
 
 /** A route that does not exist is a state, not a blank screen. */
 function NotFoundPage() {
@@ -124,7 +87,7 @@ function AdminRoute({ children }: { children: ReactElement }) {
 export default function App() {
   const { t } = useI18n()
   return (
-    <ChunkLoadBoundary>
+    <ErrorBoundary tier="root">
       <Suspense
         fallback={
           <div className="p-6">
@@ -136,7 +99,14 @@ export default function App() {
         <AuthGate>
           <ConfirmProvider>
             <Routes>
-              <Route path="tabella/:blockId" element={<TableWorkspacePage />} />
+              <Route
+                path="tabella/:blockId"
+                element={
+                  <RouteErrorBoundary>
+                    <TableWorkspacePage />
+                  </RouteErrorBoundary>
+                }
+              />
               <Route element={<Layout />}>
                 <Route index element={<Navigate to="/progetti" replace />} />
                 <Route path="progetti" element={<ProjectsPage />} />
@@ -176,6 +146,6 @@ export default function App() {
           </ConfirmProvider>
         </AuthGate>
       </Suspense>
-    </ChunkLoadBoundary>
+    </ErrorBoundary>
   )
 }
