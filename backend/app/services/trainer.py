@@ -70,23 +70,22 @@ def _remote_train_ready(cfg: dict, *, require_marker: bool = True, framework: st
     """Probe the remote training host: environment ready (`.train_ready`) and GPU.
 
     Returns `{"ready": bool, "cuda": bool}`, or `None` when the host cannot be contacted (SSH
-    absent or not up yet): in that case the preflight does not block, because it might only be
-    the beginning of the provisioning.
+    absent, host key not yet pinned, or validation fails): in that case the preflight does not
+    block, because it might only be the beginning of the provisioning.
     """
-    host = str(cfg.get("ssh_host") or "").strip()
-    if not host:
+    raw_host = cfg.get("ssh_host")
+    if not raw_host:
         return None
-    user = str(cfg.get("ssh_user") or "root").strip() or "root"
+    provider = str(cfg.get("executor") or "ssh").strip().lower()
+    if provider not in REMOTE_EXECUTORS:
+        provider = "ssh"
+    remote_cfg = {**cfg, "executor": provider}
     try:
-        port = int(cfg.get("ssh_port") or 22)
-    except (TypeError, ValueError):
-        port = 22
-    key = str(cfg.get("ssh_key_path") or "").strip()
-    if not key and str(cfg.get("executor") or "").lower() in {"vast", "runpod"}:
-        from .cloud_manager import ssh_key_path
-
-        if ssh_key_path().exists():
-            key = str(ssh_key_path())
+        executor = executor_from_config(remote_cfg, known_hosts=config.SSH_KNOWN_HOSTS)
+    except (ValueError, TypeError):
+        return None
+    if not isinstance(executor, SshExecutor):
+        return None
     marker = (
         'test -f "$HOME/tabularium-train/.train_ready" && echo READY; '
         if require_marker
@@ -97,17 +96,11 @@ def _remote_train_ready(cfg: dict, *, require_marker: bool = True, framework: st
         marker
         + f"{shlex.quote(interpreter)} -c '{_CUDA_CHECK[framework]}' 2>/dev/null"
     )
-    argv = [
-        "ssh", "-p", str(port),
-        "-o", "StrictHostKeyChecking=accept-new",
-        "-o", "ConnectTimeout=8", "-o", "BatchMode=yes",
-    ]
-    if key:
-        argv += ["-i", key]
-    argv += [f"{user}@{host}", command]
     try:
-        res = subprocess.run(argv, capture_output=True, text=True, timeout=20)
-    except (OSError, subprocess.SubprocessError):
+        res = executor.run(command, timeout=20)
+    except (ValueError, TypeError, OSError, subprocess.SubprocessError):
+        return None
+    if res.returncode == 255:
         return None
     out = res.stdout or ""
     return {"ready": "READY" in out, "cuda": "True" in out}
