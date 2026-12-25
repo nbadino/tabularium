@@ -19,6 +19,48 @@ from typing import Callable, Protocol
 from .artifacts import verify_manifest
 
 
+def _has_forbidden_ssh_chars(value: str) -> bool:
+    return any(ord(ch) < 32 or ord(ch) == 127 or ch.isspace() or ch in "'\"/\\" for ch in value)
+
+
+def validate_ssh_host(value: str) -> str:
+    """Validate an SSH hostname or IP address and block option injection."""
+    from . import cloud_manager
+
+    if not value or value.startswith("-") or _has_forbidden_ssh_chars(value):
+        raise ValueError("invalid SSH host")
+    if not cloud_manager._HOSTNAME.fullmatch(value):
+        raise ValueError("invalid SSH host")
+    return value
+
+
+def validate_ssh_user(value: str) -> str:
+    """Validate an SSH username and block option injection."""
+    if not value or value.startswith("-") or _has_forbidden_ssh_chars(value):
+        raise ValueError("invalid SSH user")
+    return value
+
+
+def validate_ssh_key_path(value: str) -> str:
+    """Restrict SSH identity keys to resolved files inside the managed SSH key directory."""
+    from . import cloud_manager
+
+    if not value or any(ord(ch) < 32 or ord(ch) == 127 for ch in value):
+        raise ValueError("invalid SSH key path")
+    try:
+        key_dir = cloud_manager.ssh_key_dir().resolve()
+        candidate = Path(value).expanduser().resolve()
+    except (OSError, RuntimeError) as exc:
+        raise ValueError("invalid SSH key path") from exc
+    try:
+        candidate.relative_to(key_dir)
+    except ValueError as exc:
+        raise ValueError("SSH key path must be inside the managed SSH key directory") from exc
+    if candidate == key_dir or not candidate.is_file():
+        raise ValueError("SSH key path must be an existing file inside the managed SSH key directory")
+    return str(candidate)
+
+
 def _sha256(path: Path) -> str:
     digest = hashlib.sha256()
     with path.open("rb") as stream:
@@ -102,13 +144,9 @@ class SshExecutor:
 
     def _target(self) -> str:
         # A leading `-` makes ssh read the target as an option (`-oProxyCommand=...`).
-        if self.user.startswith("-") or self.host.startswith("-"):
-            raise ValueError("invalid SSH destination")
-        if not self.host.strip() or any(ch in self.host for ch in " \t\r\n/'\""):
-            raise ValueError("invalid SSH host")
-        if not self.user.strip() or any(ch in self.user for ch in " \t\r\n/'\""):
-            raise ValueError("invalid SSH user")
-        return f"{self.user}@{self.host}"
+        user = validate_ssh_user(self.user)
+        host = validate_ssh_host(self.host)
+        return f"{user}@{host}"
 
     def _options(self) -> list[str]:
         if self.port < 1 or self.port > 65535:
@@ -116,6 +154,7 @@ class SshExecutor:
         if self.known_hosts is None or not self.known_hosts.is_file():
             raise ValueError("SSH known_hosts required and not found")
         options = [
+            "-F", "/dev/null",
             "-p", str(self.port),
             "-o", "StrictHostKeyChecking=yes",
             # In quotes: ssh reads the value as a space-separated list, and a data root with a
@@ -156,7 +195,7 @@ class SshExecutor:
     def run(self, command: str, *, timeout: float | None = None) -> subprocess.CompletedProcess[str]:
         """Run a command on the remote host with the key and the host key already pinned."""
         return subprocess.run(
-            ["ssh", *self._options(), self._target(), command],
+            ["ssh", *self._options(), "--", self._target(), command],
             capture_output=True,
             text=True,
             timeout=timeout,
@@ -169,7 +208,7 @@ class SshExecutor:
         stream = log_file.open("ab")
         try:
             process = subprocess.Popen(
-                ["ssh", *self._options(), self._target(), command],
+                ["ssh", *self._options(), "--", self._target(), command],
                 stdout=stream,
                 stderr=subprocess.STDOUT,
             )
@@ -223,7 +262,7 @@ class SshExecutor:
         file or directory` (exit 11).
         """
         remote_dir = shlex.quote(self._remote_dir(recipe))
-        return ["ssh", *self._options(), self._target(), f"mkdir -p {remote_dir}"]
+        return ["ssh", *self._options(), "--", self._target(), f"mkdir -p {remote_dir}"]
 
     def sync_argv(self, recipe: TrainingRecipe) -> list[str]:
         remote = f"{self._target()}:{self._remote_dir(recipe)}/"
@@ -245,7 +284,7 @@ class SshExecutor:
             "printf \"%s\\n\" \"$code\" > .exit_code; exit \"$code\"' "
             "> /dev/null 2>&1 < /dev/null & printf '%s\\n' \"$!\""
         )
-        return ["ssh", *self._options(), self._target(), command]
+        return ["ssh", *self._options(), "--", self._target(), command]
 
     def _stream(
         self, command: list[str], stream, on_line: Callable[[str], None]
@@ -353,7 +392,7 @@ class RemoteProcess:
 
     def _remote(self, command: str, *, timeout: float = 20) -> subprocess.CompletedProcess[str]:
         return subprocess.run(
-            ["ssh", *self.executor._options(), self.executor._target(), command],
+            ["ssh", *self.executor._options(), "--", self.executor._target(), command],
             check=False,
             capture_output=True,
             text=True,
@@ -546,19 +585,23 @@ def executor_from_config(cfg: dict, *, known_hosts: Path | None = None) -> Train
         return LocalProcessExecutor()
     if provider in {"ssh", "vast", "runpod"}:
         executor_type = {"ssh": SshExecutor, "vast": VastExecutor, "runpod": RunPodExecutor}[provider]
-        key_path = str(cfg.get("ssh_key_path") or "") or None
+        raw_key_path = cfg.get("ssh_key_path")
+        key_path = validate_ssh_key_path(str(raw_key_path)) if raw_key_path else None
         if key_path is None and provider in {"vast", "runpod"}:
             # The key Tabularium registers on the provider's account is the one the instances
             # accept: asking for its path by hand was a step the app already knew how to do by
             # itself.
-            from .cloud_manager import ssh_key_path
+            from . import cloud_manager
 
-            if ssh_key_path().exists():
-                key_path = str(ssh_key_path())
+            default_key = cloud_manager.ssh_key_path()
+            if default_key.exists():
+                key_path = str(default_key)
+        raw_port = cfg.get("ssh_port")
+        port = 22 if raw_port is None else int(raw_port)
         return executor_type(
             host=str(cfg.get("ssh_host") or ""),
             user=str(cfg.get("ssh_user") or "root"),
-            port=int(cfg.get("ssh_port", 22)),
+            port=port,
             key_path=key_path,
             remote_root=str(cfg.get("ssh_root") or "/tmp/tabularium-runs"),
             known_hosts=known_hosts,

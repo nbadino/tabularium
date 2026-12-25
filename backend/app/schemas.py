@@ -781,6 +781,31 @@ class TrainConfig(BaseModel):
     # After the merge, evaluate the model on the same GPU before switching it off.
     auto_evaluate: bool = False
 
+    @field_validator("ssh_host")
+    @classmethod
+    def _validate_ssh_host(cls, value: str | None) -> str | None:
+        if value is None or value == "":
+            return None
+        from .services.training_executor import validate_ssh_host
+
+        return validate_ssh_host(value)
+
+    @field_validator("ssh_user")
+    @classmethod
+    def _validate_ssh_user(cls, value: str) -> str:
+        from .services.training_executor import validate_ssh_user
+
+        return validate_ssh_user(value)
+
+    @field_validator("ssh_key_path")
+    @classmethod
+    def _validate_ssh_key_path(cls, value: str | None) -> str | None:
+        if value is None or value == "":
+            return None
+        from .services.training_executor import validate_ssh_key_path
+
+        return validate_ssh_key_path(value)
+
 
 # --- Inferenza Cloud & Locale -------------------------------------------------
 class InferenceConfigIn(BaseModel):
