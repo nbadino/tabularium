@@ -1,0 +1,90 @@
+// @vitest-environment jsdom
+import { afterEach, describe, expect, it, vi } from 'vitest'
+import { cleanup, fireEvent, render, screen, waitFor } from '@testing-library/react'
+import '@testing-library/jest-dom/vitest'
+import { MemoryRouter, Route, Routes } from 'react-router'
+import ReviewQueuePage from './ReviewQueuePage'
+import { apiGet } from '../lib/api'
+import { setLocale } from '../i18n'
+
+vi.mock('../lib/api', async (importOriginal) => ({
+  ...await importOriginal<typeof import('../lib/api')>(),
+  apiGet: vi.fn(),
+}))
+
+afterEach(() => {
+  cleanup()
+  vi.clearAllMocks()
+  vi.useRealTimers()
+  setLocale('it')
+})
+
+function renderQueue() {
+  return render(
+    <MemoryRouter initialEntries={['/progetti/5/revisione']}>
+      <Routes>
+        <Route path="/progetti/:id/revisione" element={<ReviewQueuePage />} />
+      </Routes>
+    </MemoryRouter>,
+  )
+}
+
+const sampleQueue = {
+  items: [
+    {
+      page_id: 11,
+      rel_path: 'page-11.png',
+      checked: true,
+      doubts: 2,
+      sums_failed: 1,
+      digits: 1,
+      text: 0,
+      missing: 0,
+      drafts: 1,
+    },
+  ],
+  comparing: 0,
+  unread: 0,
+  done: 1,
+}
+
+describe('ReviewQueuePage', () => {
+  it('stops loading on initial failure, omits Close, and recovers on Retry', async () => {
+    setLocale('en')
+    let resolveRetry!: (value: typeof sampleQueue) => void
+    vi.mocked(apiGet)
+      .mockRejectedValueOnce(new Error('Failed to fetch'))
+      .mockImplementationOnce(() => new Promise((resolve) => { resolveRetry = resolve }))
+
+    renderQueue()
+
+    expect(await screen.findByRole('alert')).toBeInTheDocument()
+    expect(screen.queryByRole('status')).not.toBeInTheDocument()
+    expect(screen.queryByRole('button', { name: /Close/i })).not.toBeInTheDocument()
+
+    fireEvent.click(screen.getByRole('button', { name: 'Retry' }))
+    expect(await screen.findByRole('status')).toBeInTheDocument()
+
+    resolveRetry(sampleQueue)
+    expect(await screen.findByRole('link', { name: 'page-11.png' })).toBeInTheDocument()
+    expect(screen.queryByRole('alert')).not.toBeInTheDocument()
+  })
+
+  it('keeps Close on non-blocking errors after data has loaded without trapping in Loading', async () => {
+    setLocale('en')
+    vi.mocked(apiGet)
+      .mockResolvedValueOnce({ ...sampleQueue, comparing: 1 })
+      .mockRejectedValueOnce(new Error('Temporary glitch'))
+
+    renderQueue()
+
+    expect(await screen.findByRole('link', { name: 'page-11.png' })).toBeInTheDocument()
+    expect(await screen.findByRole('alert', {}, { timeout: 2000 })).toBeInTheDocument()
+    expect(screen.getByRole('button', { name: 'Retry' })).toBeInTheDocument()
+
+    fireEvent.click(screen.getByRole('button', { name: /Close/i }))
+    await waitFor(() => expect(screen.queryByRole('alert')).not.toBeInTheDocument())
+    expect(screen.getByRole('link', { name: 'page-11.png' })).toBeInTheDocument()
+    expect(screen.queryByRole('status', { name: /Loading/i })).not.toBeInTheDocument()
+  })
+})

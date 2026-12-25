@@ -872,6 +872,7 @@ export const it = {
     cancel: 'Annulla',
     confirm: 'Conferma',
     retry: 'Riprova',
+    retrying: 'Nuovo tentativo…',
     save: 'Salva',
     saving: 'Salvataggio…',
     delete: 'Elimina',

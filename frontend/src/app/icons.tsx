@@ -110,6 +110,14 @@ export const IconClose = (p: IconProps) => (
   </Icon>
 )
 
+/** Retry / refresh action. */
+export const IconRetry = (p: IconProps) => (
+  <Icon {...p}>
+    <path d="M13 8a5 5 0 1 1-1.5-3.5L13.5 6.5" />
+    <path d="M13.5 2.5v4h-4" />
+  </Icon>
+)
+
 export const IconUp = (p: IconProps) => (
   <Icon {...p}>
     <path d="M8 13V3M3.5 7.5L8 3l4.5 4.5" />

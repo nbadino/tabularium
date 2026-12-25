@@ -87,6 +87,7 @@ export function LocalSetup({ model, onChanged }: LocalSetupProps) {
   const { t } = useI18n()
   const [serve, setServe] = useState<ServeStatus>({ running: false, adapter_id: null, port: null, pid: null, error: null })
   const [serveLoaded, setServeLoaded] = useState(false)
+  const [serveLoading, setServeLoading] = useState(true)
   const [serveLoadError, setServeLoadError] = useState<unknown>(null)
   const [hf, setHf] = useState<HuggingFaceAuthState>({ state: 'disconnected' })
   const [port, setPort] = useState('8889')
@@ -115,7 +116,8 @@ export function LocalSetup({ model, onChanged }: LocalSetupProps) {
     setVariant(model.local.mlx_repo ?? '')
   }, [model.local.mlx_repo])
 
-  const loadServe = async () => {
+  const loadServe = async (manual = false) => {
+    if (manual) setServeLoading(true)
     try {
       const status = await apiGet<ServeStatus>('/models/serve/status')
       // The endpoint check also validates the served model. A stale startup
@@ -138,6 +140,8 @@ export function LocalSetup({ model, onChanged }: LocalSetupProps) {
       setServeLoadError(null)
     } catch (error) {
       setServeLoadError(error)
+    } finally {
+      setServeLoading(false)
     }
   }
   const loadHf = async () => {
@@ -150,6 +154,7 @@ export function LocalSetup({ model, onChanged }: LocalSetupProps) {
 
   useEffect(() => {
     setServeLoaded(false)
+    setServeLoading(true)
     setServeLoadError(null)
     void loadServe()
     void loadHf()
@@ -331,7 +336,7 @@ export function LocalSetup({ model, onChanged }: LocalSetupProps) {
   )
 
   if (!serveLoaded) return <Module tab={t('modelsHub.local.serverTitle')} quiet>
-    {serveLoadError ? <><ErrorNotice error={serveLoadError} /><button type="button" className="btn mt-3" onClick={() => void loadServe()}>{t('common.retry')}</button></> : <Loading label={t('common.loading')} />}
+    {serveLoadError ? <ErrorNotice error={serveLoadError} onRetry={() => void loadServe(true)} retrying={serveLoading} /> : serveLoading ? <Loading label={t('common.loading')} /> : null}
   </Module>
 
   return (

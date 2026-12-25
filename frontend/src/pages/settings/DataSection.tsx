@@ -30,19 +30,22 @@ export default function DataSection({ isAdmin }: SectionProps) {
   const { t, locale } = useI18n()
   const confirm = useConfirm()
   const [state, setState] = useState<BackupState | null>(null)
+  const [loading, setLoading] = useState(true)
   const [busy, setBusy] = useState<string | null>(null)
   const [notice, setNotice] = useState<{ tone: 'ok' | 'sig'; text: string } | null>(null)
   const [loadError, setLoadError] = useState<unknown>(null)
 
   const load = () => {
+    setLoading(true)
     setLoadError(null)
     return (
-    apiGet<BackupState>('/system/backup')
-      .then(setState)
-      .catch((error) => {
-        setState(null)
-        setLoadError(error)
-      })
+      apiGet<BackupState>('/system/backup')
+        .then(setState)
+        .catch((error) => {
+          setState(null)
+          setLoadError(error)
+        })
+        .finally(() => setLoading(false))
     )
   }
 
@@ -100,12 +103,12 @@ export default function DataSection({ isAdmin }: SectionProps) {
   return (
     <div className="space-y-3">
       {loadError != null && (
-        <div>
-          <ErrorNotice error={loadError} onDismiss={() => setLoadError(null)} />
-          <button type="button" className="btn mt-2" onClick={() => void load()}>
-            {t('common.retry')}
-          </button>
-        </div>
+        <ErrorNotice
+          error={loadError}
+          onRetry={() => void load()}
+          retrying={loading}
+          onDismiss={state != null ? () => setLoadError(null) : undefined}
+        />
       )}
       {!isAdmin && (
         <WarnNotice title={t('settings.tabData')}>{t('settings.backupAdminOnly')}</WarnNotice>
@@ -123,7 +126,7 @@ export default function DataSection({ isAdmin }: SectionProps) {
         )}
 
         {notice && <Notice tone={notice.tone}>{notice.text}</Notice>}
-        {state == null && loadError == null && (
+        {loading && state == null && (
           <SkeletonLines lines={3} label={t('common.loading')} />
         )}
 

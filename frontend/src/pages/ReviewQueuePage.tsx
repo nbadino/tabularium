@@ -14,15 +14,21 @@ export default function ReviewQueuePage() {
   const { t } = useI18n()
   const projectId = Number(useParams().id)
   const [queue, setQueue] = useState<ReviewQueueOut | null>(null)
+  const [loading, setLoading] = useState(true)
   const [error, setError] = useState<unknown>(null)
+  const [retryKey, setRetryKey] = useState(0)
   const [limit, setLimit] = useState(BATCH)
+
+  useEffect(() => {
+    setQueue(null)
+    setLimit(BATCH)
+  }, [projectId])
 
   useEffect(() => {
     let alive = true
     let timer = 0
-    setQueue(null)
+    setLoading(true)
     setError(null)
-    setLimit(BATCH)
     // Long comparisons are computed a few seconds at a time: ask again until none is left.
     const load = () => apiGet<ReviewQueueOut>(`/projects/${projectId}/review-queue`)
       .then((out) => {
@@ -31,9 +37,10 @@ export default function ReviewQueuePage() {
         if (out.comparing > 0) timer = window.setTimeout(() => void load(), 500)
       })
       .catch((e) => { if (alive) setError(e) })
+      .finally(() => { if (alive) setLoading(false) })
     void load()
     return () => { alive = false; window.clearTimeout(timer) }
-  }, [projectId])
+  }, [projectId, retryKey])
 
   const why = (item: ReviewQueueItem): string => {
     const parts = [
@@ -55,8 +62,15 @@ export default function ReviewQueuePage() {
         )}
       />
       <p className="mb-3 max-w-[75ch] text-[13px] text-[color:var(--color-ink-2)]">{t('reviewQueue.intro')}</p>
-      {error != null && <ErrorNotice error={error} onDismiss={() => setError(null)} />}
-      {!queue && error == null && <Loading label={t('reviewQueue.loading')} />}
+      {error != null && (
+        <ErrorNotice
+          error={error}
+          onRetry={() => setRetryKey((n) => n + 1)}
+          retrying={loading}
+          onDismiss={queue ? () => setError(null) : undefined}
+        />
+      )}
+      {!queue && loading && <Loading label={t('reviewQueue.loading')} />}
       {queue && (
         <>
           {queue.comparing > 0 && <Notice>{tn('reviewQueue.comparing', queue.comparing)}</Notice>}

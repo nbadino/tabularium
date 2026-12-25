@@ -2,7 +2,7 @@
 import { useEffect, useId, useRef, useState } from 'react'
 import { createPortal } from 'react-dom'
 import type { CSSProperties, InputHTMLAttributes, MouseEvent as ReactMouseEvent, ReactNode, RefObject } from 'react'
-import { IconAlert, IconChevron, IconClose, IconEye, IconEyeOff, IconWarn } from './icons'
+import { IconAlert, IconChevron, IconClose, IconEye, IconEyeOff, IconRetry, IconWarn } from './icons'
 import { describeError } from '../lib/errors'
 import type { StatusTone } from '../lib/vocab'
 import { useI18n } from '../i18n'
@@ -141,9 +141,15 @@ export function Collapsible({
 export function ErrorNotice({
   error,
   onDismiss,
+  onRetry,
+  retrying = false,
+  retryLabel,
 }: {
   error: unknown
   onDismiss?: () => void
+  onRetry?: () => void
+  retrying?: boolean
+  retryLabel?: string
 }) {
   const { t } = useI18n()
   const e = describeError(error)
@@ -158,17 +164,30 @@ export function ErrorNotice({
           <IconAlert size={12} />
           {e.titolo}
         </span>
-        {onDismiss && (
+        {(onRetry || onDismiss) && (
           <div className="mod-head-aux">
-            <button
-              type="button"
-              onClick={onDismiss}
-              className="btn btn-sm"
-              aria-label={t('errors.close')}
-            >
-              <IconClose size={11} />
-              {t('common.close')}
-            </button>
+            {onRetry && (
+              <button
+                type="button"
+                onClick={onRetry}
+                disabled={retrying}
+                className="btn btn-sm"
+              >
+                <IconRetry size={11} />
+                {retrying ? t('common.retrying') : (retryLabel ?? t('common.retry'))}
+              </button>
+            )}
+            {onDismiss && (
+              <button
+                type="button"
+                onClick={onDismiss}
+                className="btn btn-sm"
+                aria-label={t('errors.close')}
+              >
+                <IconClose size={11} />
+                {t('common.close')}
+              </button>
+            )}
           </div>
         )}
       </div>
