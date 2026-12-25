@@ -8,6 +8,7 @@ import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import { cleanup, fireEvent, render, screen, waitFor } from '@testing-library/react'
 import '@testing-library/jest-dom/vitest'
 import { MemoryRouter } from 'react-router'
+import { TestQueryProvider } from '../../../test/queryWrapper'
 import { ConfirmProvider } from '../../confirm'
 import { CloudSetup } from '../CloudSetup'
 import { readVastJob, writeVastJob } from './job'
@@ -62,11 +63,13 @@ vi.mock('../../../lib/api', () => ({
 
 const renderVast = () =>
   render(
-    <MemoryRouter>
-      <ConfirmProvider>
-        <CloudSetup provider="vast" adapterId="monkeyocrv2-parsing" modelLabel="MonkeyOCRv2-Parsing" onSaved={() => {}} />
-      </ConfirmProvider>
-    </MemoryRouter>,
+    <TestQueryProvider>
+      <MemoryRouter>
+        <ConfirmProvider>
+          <CloudSetup provider="vast" adapterId="monkeyocrv2-parsing" modelLabel="MonkeyOCRv2-Parsing" onSaved={() => {}} />
+        </ConfirmProvider>
+      </MemoryRouter>
+    </TestQueryProvider>,
   )
 
 const logCalls = () => vi.mocked(apiPost).mock.calls.filter(([path]) => path === '/system/cloud/vast/provision/log')
@@ -189,6 +192,7 @@ describe('Vast.ai guided path', () => {
           adapter_id: 'monkeyocrv2-parsing',
           provider: 'vast',
         }),
+        expect.objectContaining({ signal: expect.any(AbortSignal) }),
       ),
     )
     await waitFor(() =>

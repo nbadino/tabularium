@@ -2,17 +2,19 @@
  * The home: the work to go back to, then every project with what is left to do in it. Before the
  * first project it is a place to drop pages.
  */
-import { useEffect, useMemo, useRef, useState } from 'react'
+import { useMemo, useRef, useState } from 'react'
 import type { InputHTMLAttributes, ReactNode } from 'react'
 import { Link, useSearchParams } from 'react-router'
+import { useQuery } from '@tanstack/react-query'
 import { forgetLastPage, readLastPage } from '../app/lastPage'
 import { NewProjectDialog } from '../app/NewProjectDialog'
 import { projectPath } from '../app/projectPaths'
 import { runIsActive } from '../app/RunControls'
 import { apiGet } from '../lib/api'
+import { POLLING_QUERY_DEFAULTS, queryKeys, useRecognitionRunsQuery } from '../lib/queries'
 import { formatShortDate } from '../lib/dates'
 import { API_BASE } from '../lib/endpoints'
-import type { Project, RecognitionRun } from '../lib/types'
+import type { Project } from '../lib/types'
 import { pages } from '../lib/vocab'
 import { Badge, ErrorNotice, Field, Loading } from '../app/ui'
 import { IconPlus } from '../app/icons'
@@ -133,10 +135,7 @@ export default function ProjectsPage() {
   const [params, setParams] = useSearchParams()
   const creating = params.get('nuovo') === '1'
   const [query, setQuery] = useState('')
-  const [items, setItems] = useState<Project[]>([])
-  const [runs, setRuns] = useState<RecognitionRun[]>([])
-  const [loading, setLoading] = useState(true)
-  const [error, setError] = useState<unknown>(null)
+  const [dismissedError, setDismissedError] = useState<unknown>(null)
   const [files, setFiles] = useState<File[]>([])
   const [dragging, setDragging] = useState(false)
   const filesInput = useRef<HTMLInputElement>(null)
@@ -157,28 +156,23 @@ export default function ProjectsPage() {
     if (list?.length) openCreate(Array.from(list))
   }
 
-  const load = () =>
-    apiGet<{ items: Project[] }>('/projects')
-      .then((r) => setItems(r.items))
-      .catch(setError)
-      .finally(() => setLoading(false))
-  // A list without the runs in progress is still a list: their failure stays silent.
-  const loadRuns = () =>
-    apiGet<{ items: RecognitionRun[] }>('/recognition-runs')
-      .then((r) => setRuns(r.items.filter(runIsActive)))
-      .catch(() => {})
-
-  useEffect(() => {
-    void load()
-    void loadRuns()
-  }, [])
+  // Shared with ActiveRunsIndicator so both views consume one `/recognition-runs` request stream.
+  const runsQuery = useRecognitionRunsQuery()
+  const runs = useMemo(() => (runsQuery.data ?? []).filter(runIsActive), [runsQuery.data])
   // While something is being read the amounts change: follow it, and stop when it ends.
   const reading = runs.length > 0
-  useEffect(() => {
-    if (!reading) return
-    const id = setInterval(() => { void loadRuns(); void load() }, POLL_MS)
-    return () => clearInterval(id)
-  }, [reading])
+  const projectsQuery = useQuery({
+    queryKey: queryKeys.projects,
+    queryFn: async ({ signal }) => {
+      const r = await apiGet<{ items: Project[] }>('/projects', { signal })
+      return r.items
+    },
+    refetchInterval: reading ? POLL_MS : false,
+    ...POLLING_QUERY_DEFAULTS,
+  })
+  const items = projectsQuery.data ?? []
+  const loading = projectsQuery.isPending
+  const error = projectsQuery.error && projectsQuery.error !== dismissedError ? projectsQuery.error : null
 
   const shared = (p: Project) => auth.enabled && (p.access?.source === 'member' || (p.members_count ?? 1) > 1)
   const filtered = items.filter((p) => p.name.toLocaleLowerCase().includes(query.trim().toLocaleLowerCase()) && (
@@ -192,7 +186,7 @@ export default function ProjectsPage() {
       onDragLeave={canCreate ? (e) => { if (!e.currentTarget.contains(e.relatedTarget as Node | null)) setDragging(false) } : undefined}
       onDrop={canCreate ? (e) => { e.preventDefault(); setDragging(false); choose(e.dataTransfer.files) } : undefined}
     >
-      {error != null && <div className="mb-3"><ErrorNotice error={error} onDismiss={() => setError(null)} /></div>}
+      {error != null && <div className="mb-3"><ErrorNotice error={error} onDismiss={() => setDismissedError(projectsQuery.error)} /></div>}
       {creating && canCreate && (
         <NewProjectDialog key={files.map((f) => f.name).join('|')} files={files} onClose={closeCreate} />
       )}

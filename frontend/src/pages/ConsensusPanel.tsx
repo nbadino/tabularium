@@ -11,7 +11,9 @@
  */
 import { useCallback, useEffect, useState } from 'react'
 import { Link } from 'react-router'
+import { useQuery } from '@tanstack/react-query'
 import { apiDelete, apiGet, apiPost, apiPut } from '../lib/api'
+import { POLLING_QUERY_DEFAULTS, queryKeys } from '../lib/queries'
 import { useI18n } from '../i18n'
 import { useConfirm } from '../app/confirm'
 import { Badge, ErrorNotice, Module } from '../app/ui'
@@ -81,6 +83,7 @@ export default function ConsensusPanel({
   const [profiles, setProfiles] = useState<SavedModel[]>([])
   const [chosen, setChosen] = useState<Set<number>>(new Set())
   const [run, setRun] = useState<ConsensusRun | null>(null)
+  const [runFetchedAt, setRunFetchedAt] = useState(0)
   const [runPages, setRunPages] = useState<ConsensusRunPage[]>([])
   const [name, setName] = useState('')
   const [busy, setBusy] = useState(false)
@@ -99,18 +102,37 @@ export default function ConsensusPanel({
   useEffect(() => {
     if (projectId === '') return
     void apiGet<{ items: ConsensusRun[] }>(`/projects/${projectId}/consensus-runs`)
-      .then((out) => setRun(out.items[0] ?? null))
+      .then((out) => {
+        setRunFetchedAt(Date.now())
+        setRun(out.items[0] ?? null)
+      })
       .catch(setError)
   }, [projectId])
 
   // Follow an active run until it ends.
+  const activeRun = run && ACTIVE.has(run.state) ? run : null
+  const runPollQuery = useQuery({
+    queryKey: queryKeys.consensusRun(activeRun?.project_id ?? 0, activeRun?.id ?? 0),
+    enabled: activeRun != null,
+    queryFn: ({ signal }) =>
+      apiGet<ConsensusRun>(`/projects/${activeRun!.project_id}/consensus-runs/${activeRun!.id}`, { signal }),
+    initialData: activeRun ?? undefined,
+    initialDataUpdatedAt: runFetchedAt,
+    refetchInterval: (q) => {
+      const latest = q.state.data ?? activeRun
+      return latest && ACTIVE.has(latest.state) ? 2000 : false
+    },
+    ...POLLING_QUERY_DEFAULTS,
+    staleTime: 2000,
+  })
+
   useEffect(() => {
-    if (!run || !ACTIVE.has(run.state)) return
-    const timer = window.setInterval(() => {
-      void apiGet<ConsensusRun>(`/projects/${run.project_id}/consensus-runs/${run.id}`).then(setRun).catch(setError)
-    }, 2000)
-    return () => window.clearInterval(timer)
-  }, [run])
+    if (runPollQuery.data && runPollQuery.dataUpdatedAt > runFetchedAt) setRun(runPollQuery.data)
+  }, [runPollQuery.data, runPollQuery.dataUpdatedAt, runFetchedAt])
+
+  useEffect(() => {
+    if (runPollQuery.error) setError(runPollQuery.error)
+  }, [runPollQuery.error])
 
   // Page by page: which model has read it, and once two have, how far they agree
   // and what is left to look at. Refreshed with the run while it is going.

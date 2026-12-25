@@ -8,7 +8,9 @@
 import { projectPath } from '../app/projectPaths'
 import { useEffect, useState } from 'react'
 import { Link } from 'react-router'
+import { useQuery, useQueryClient } from '@tanstack/react-query'
 import { apiGet, apiPost } from '../lib/api'
+import { POLLING_QUERY_DEFAULTS, queryKeys } from '../lib/queries'
 import type { BenchStatus, BenchmarkReport, BenchmarkTarget } from '../lib/types'
 import type { ModelItem } from '../app/models/registry'
 import { ErrorNotice, Field, Module, Notice, Loading, PageHeader, Badge } from '../app/ui'
@@ -31,6 +33,7 @@ interface BenchPage {
 
 export default function BenchmarkPage() {
   const { t } = useI18n()
+  const queryClient = useQueryClient()
   const inference = useInference()
   const nameOf = useModelNames()
   const [projectId, setProjectId] = useState<number | ''>('')
@@ -94,43 +97,48 @@ export default function BenchmarkPage() {
   const patch = (index: number, part: Partial<BenchmarkTarget>) =>
     setTargets((list) => list.map((x, i) => (i === index ? { ...x, ...part } : x)))
 
-  const pollStatus = async () => {
-    if (projectId === '') return
-    try {
-      const s = await apiGet<BenchStatus>(`/projects/${projectId}/benchmark/status`)
-      setStatus(s)
-      if (s.state === 'running') {
-        setRunning(true)
-      } else {
-        setRunning(false)
-        if (s.state === 'done') {
-          const rep = await apiGet<BenchmarkReport>(`/projects/${projectId}/benchmark/latest`)
-          if (rep.available) setReport(rep)
-        } else if (s.state === 'error') {
-          setError(s.error ?? 'benchmark')
-        }
-      }
-    } catch (e) {
-      setError(e)
-      setRunning(false)
-    }
-  }
-
   // The benchmark runs in the background on the server side: on refresh the state is found again
   // and, when it is in progress, it keeps being followed.
   useEffect(() => {
     setReport(null)
     setStatus(null)
-    void pollStatus()
-    // eslint-disable-next-line react-hooks/exhaustive-deps
+    setRunning(false)
   }, [projectId])
 
+  const statusQuery = useQuery({
+    queryKey: queryKeys.benchmarkStatus(Number(projectId) || 0),
+    enabled: projectId !== '',
+    queryFn: ({ signal }) => apiGet<BenchStatus>(`/projects/${projectId}/benchmark/status`, { signal }),
+    refetchInterval: (q) => (running || q.state.data?.state === 'running' ? 2000 : false),
+    ...POLLING_QUERY_DEFAULTS,
+  })
+
   useEffect(() => {
-    if (projectId === '' || !running) return
-    const id = window.setInterval(() => void pollStatus(), 2000)
-    return () => window.clearInterval(id)
-    // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [running, projectId])
+    const s = statusQuery.data
+    if (!s || projectId === '') return
+    setStatus(s)
+    if (s.state === 'running') {
+      setRunning(true)
+      return
+    }
+    setRunning(false)
+    if (s.state === 'done') {
+      let active = true
+      apiGet<BenchmarkReport>(`/projects/${projectId}/benchmark/latest`)
+        .then((rep) => { if (active && rep.available) setReport(rep) })
+        .catch((e) => { if (active) setError(e) })
+      return () => { active = false }
+    }
+    if (s.state === 'error') {
+      setError(s.error ?? 'benchmark')
+    }
+  }, [statusQuery.data, statusQuery.dataUpdatedAt, projectId])
+
+  useEffect(() => {
+    if (!statusQuery.error) return
+    setError(statusQuery.error)
+    setRunning(false)
+  }, [statusQuery.error])
 
   const run = async () => {
     if (projectId === '') return
@@ -148,6 +156,7 @@ export default function BenchmarkPage() {
       })
       setRunning(true)
       setStatus({ state: 'running' })
+      void queryClient.invalidateQueries({ queryKey: queryKeys.benchmarkStatus(Number(projectId)) })
     } catch (e) {
       setError(e)
     }

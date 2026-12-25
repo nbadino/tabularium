@@ -7,6 +7,7 @@ import { afterEach, describe, expect, it, vi } from 'vitest'
 import { cleanup, fireEvent, render, screen, waitFor, within } from '@testing-library/react'
 import '@testing-library/jest-dom/vitest'
 import { MemoryRouter, Route, Routes, useLocation } from 'react-router'
+import { TestQueryProvider } from '../test/queryWrapper'
 import ProjectDetailPage from './ProjectDetailPage'
 
 const state = vi.hoisted(() => ({
@@ -55,11 +56,13 @@ function Where() {
 
 function renderPage(entry = '/progetti/5') {
   return render(
-    <MemoryRouter initialEntries={[entry]}>
-      <Routes>
-        <Route path="/progetti/:id" element={<><ProjectDetailPage /><Where /></>} />
-      </Routes>
-    </MemoryRouter>,
+    <TestQueryProvider>
+      <MemoryRouter initialEntries={[entry]}>
+        <Routes>
+          <Route path="/progetti/:id" element={<><ProjectDetailPage /><Where /></>} />
+        </Routes>
+      </MemoryRouter>
+    </TestQueryProvider>,
   )
 }
 

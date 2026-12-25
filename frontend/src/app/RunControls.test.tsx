@@ -3,6 +3,7 @@ import { afterEach, describe, expect, it, vi } from 'vitest'
 import { cleanup, fireEvent, render, screen, waitFor } from '@testing-library/react'
 import '@testing-library/jest-dom/vitest'
 import { MemoryRouter } from 'react-router'
+import { TestQueryProvider } from '../test/queryWrapper'
 import type { RecognitionRun } from '../lib/types'
 import { ActiveRunsIndicator, RecognitionRunControls } from './RunControls'
 
@@ -22,19 +23,19 @@ describe('RecognitionRunControls', () => {
   it('pauses a running session and offers to resume it', async () => {
     api.apiPost.mockResolvedValue(run({ paused: true }))
     const onChange = vi.fn()
-    render(<RecognitionRunControls run={run()} onChange={onChange} />)
+    render(<TestQueryProvider><RecognitionRunControls run={run()} onChange={onChange} /></TestQueryProvider>)
     fireEvent.click(screen.getByRole('button', { name: 'Metti in pausa' }))
     await waitFor(() => expect(onChange).toHaveBeenCalledWith(expect.objectContaining({ paused: true })))
     expect(api.apiPost).toHaveBeenCalledWith('/projects/4/recognition-runs/5/pause')
     cleanup()
-    render(<RecognitionRunControls run={run({ paused: true })} onChange={onChange} />)
+    render(<TestQueryProvider><RecognitionRunControls run={run({ paused: true })} onChange={onChange} /></TestQueryProvider>)
     expect(screen.getByRole('button', { name: 'Riprendi' })).toBeInTheDocument()
   })
 
   it('stops only after confirmation', async () => {
     const ask = vi.spyOn(window, 'confirm').mockReturnValueOnce(false).mockReturnValueOnce(true)
     api.apiPost.mockResolvedValue(run({ state: 'cancelled' }))
-    render(<RecognitionRunControls run={run()} onChange={() => {}} />)
+    render(<TestQueryProvider><RecognitionRunControls run={run()} onChange={() => {}} /></TestQueryProvider>)
     fireEvent.click(screen.getByRole('button', { name: 'Ferma' }))
     await waitFor(() => expect(ask).toHaveBeenCalledTimes(1))
     expect(api.apiPost).not.toHaveBeenCalled()
@@ -43,7 +44,7 @@ describe('RecognitionRunControls', () => {
   })
 
   it('shows nothing for a session that has ended', () => {
-    const { container } = render(<RecognitionRunControls run={run({ state: 'finished' })} onChange={() => {}} />)
+    const { container } = render(<TestQueryProvider><RecognitionRunControls run={run({ state: 'finished' })} onChange={() => {}} /></TestQueryProvider>)
     expect(container).toBeEmptyDOMElement()
   })
 })
@@ -53,14 +54,14 @@ describe('ActiveRunsIndicator', () => {
 
   it('appears in the header only while a session is running', async () => {
     api.apiGet.mockResolvedValue({ items: [run(), run({ id: 4, state: 'finished' })] })
-    render(<MemoryRouter><ActiveRunsIndicator /></MemoryRouter>)
+    render(<TestQueryProvider><MemoryRouter><ActiveRunsIndicator /></MemoryRouter></TestQueryProvider>)
     expect(await screen.findByText('Riconoscimento 9/557')).toBeInTheDocument()
-    expect(api.apiGet).toHaveBeenCalledWith('/recognition-runs')
+    expect(api.apiGet).toHaveBeenCalledWith('/recognition-runs', expect.objectContaining({ signal: expect.any(AbortSignal) }))
   })
 
   it('stays hidden with no session in progress', async () => {
     api.apiGet.mockResolvedValue({ items: [run({ state: 'finished' })] })
-    const { container } = render(<MemoryRouter><ActiveRunsIndicator /></MemoryRouter>)
+    const { container } = render(<TestQueryProvider><MemoryRouter><ActiveRunsIndicator /></MemoryRouter></TestQueryProvider>)
     await waitFor(() => expect(api.apiGet).toHaveBeenCalled())
     expect(container).toBeEmptyDOMElement()
   })

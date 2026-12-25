@@ -3,6 +3,7 @@ import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import { cleanup, fireEvent, render, screen, waitFor } from '@testing-library/react'
 import '@testing-library/jest-dom/vitest'
 import { MemoryRouter } from 'react-router'
+import { TestQueryProvider } from '../../test/queryWrapper'
 import { apiGet, apiPost, apiPut } from '../../lib/api'
 import { ConfirmProvider } from '../confirm'
 import { CloudSetup, type CloudProvider } from './CloudSetup'
@@ -24,11 +25,13 @@ vi.mock('../../lib/api', () => ({
 
 const show = (provider: CloudProvider, onSaved = () => {}) =>
   render(
-    <MemoryRouter>
-      <ConfirmProvider>
-        <CloudSetup provider={provider} adapterId="monkeyocrv2-parsing" modelLabel="MonkeyOCRv2" onSaved={onSaved} />
-      </ConfirmProvider>
-    </MemoryRouter>,
+    <TestQueryProvider>
+      <MemoryRouter>
+        <ConfirmProvider>
+          <CloudSetup provider={provider} adapterId="monkeyocrv2-parsing" modelLabel="MonkeyOCRv2" onSaved={onSaved} />
+        </ConfirmProvider>
+      </MemoryRouter>
+    </TestQueryProvider>,
   )
 
 describe('CloudSetup', () => {

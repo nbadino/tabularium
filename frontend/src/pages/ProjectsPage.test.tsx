@@ -3,6 +3,7 @@ import { afterEach, expect, it, vi } from 'vitest'
 import { cleanup, fireEvent, render, screen, waitFor } from '@testing-library/react'
 import '@testing-library/jest-dom/vitest'
 import { MemoryRouter, Route, Routes } from 'react-router'
+import { TestQueryProvider } from '../test/queryWrapper'
 import ProjectsPage from './ProjectsPage'
 import { readLastPage, writeLastPage } from '../app/lastPage'
 import { suggestedProjectName, takeUpload } from '../app/pendingUpload'
@@ -23,7 +24,7 @@ const files = (...names: string[]) => names.map((name) => new File(['x'], name))
 
 it('a long list can be searched, without showing the creation form', async () => {
   serve(registers(7))
-  render(<MemoryRouter><ProjectsPage /></MemoryRouter>)
+  render(<TestQueryProvider><MemoryRouter><ProjectsPage /></MemoryRouter></TestQueryProvider>)
   await screen.findByRole('link', { name: /Registro 1904/ })
   expect(screen.queryByRole('textbox', { name: 'Nome' })).not.toBeInTheDocument()
   fireEvent.change(screen.getByRole('searchbox'), { target: { value: '1905' } })
@@ -39,7 +40,7 @@ it('each project says what is left to do and what is being read', async () => {
     [{ ...registers(1)[0], pages_count: 12, approved_pages: 7, to_check_pages: 4 }],
     [{ id: 5, project_id: 1, state: 'running', completed_pages: 3, total_pages: 9 }],
   )
-  render(<MemoryRouter><ProjectsPage /></MemoryRouter>)
+  render(<TestQueryProvider><MemoryRouter><ProjectsPage /></MemoryRouter></TestQueryProvider>)
   const row = await screen.findByRole('link', { name: /7 approvate, 4 da verificare, 1 da leggere/ })
   expect(row).toHaveAttribute('href', '/progetti/1')
   await waitFor(() => expect(row).toHaveTextContent('3/9'))
@@ -51,7 +52,7 @@ it('resumes the page last opened, and forgets it once the page is gone', async (
     { id: 2, name: 'Porto', pages_count: 3, created_at: '2026-10-17', cover_page_id: 20, last_activity_at: '2026-12-01 08:00:00' },
   ])
   writeLastPage(undefined, { projectId: 1, pageId: 9 })
-  const { container } = render(<MemoryRouter><ProjectsPage /></MemoryRouter>)
+  const { container } = render(<TestQueryProvider><MemoryRouter><ProjectsPage /></MemoryRouter></TestQueryProvider>)
   await screen.findByRole('heading', { level: 1, name: 'Registro 1900' })
   expect(screen.getByRole('link', { name: 'Continua' })).toHaveAttribute('href', '/progetti/1/studio?page=9')
   fireEvent.error(container.querySelector('.home-scan img')!)
@@ -64,7 +65,7 @@ it('resumes the page last opened, and forgets it once the page is gone', async (
 it('ignores a remembered page of a project this account cannot see', async () => {
   serve(registers(1))
   writeLastPage(undefined, { projectId: 99, pageId: 9 })
-  render(<MemoryRouter><ProjectsPage /></MemoryRouter>)
+  render(<TestQueryProvider><MemoryRouter><ProjectsPage /></MemoryRouter></TestQueryProvider>)
   await screen.findByRole('heading', { level: 1, name: 'Registro 1900' })
   expect(screen.queryByRole('link', { name: 'Continua' })).not.toBeInTheDocument()
 })
@@ -72,10 +73,10 @@ it('ignores a remembered page of a project this account cannot see', async () =>
 it('files dropped on the empty home become a named project that receives them', async () => {
   serve([])
   vi.mocked(apiPost).mockResolvedValue({ id: 17 })
-  const { container } = render(<MemoryRouter initialEntries={['/progetti']}><Routes>
+  const { container } = render(<TestQueryProvider><MemoryRouter initialEntries={['/progetti']}><Routes>
     <Route path="/progetti" element={<ProjectsPage />} />
     <Route path="/progetti/:id" element={<p>Progetto aperto</p>} />
-  </Routes></MemoryRouter>)
+  </Routes></MemoryRouter></TestQueryProvider>)
   await screen.findByRole('heading', { level: 1, name: 'Dalla pagina scansionata al testo strutturato' })
   const dropped = files('Registro 1904.pdf')
   fireEvent.drop(container.querySelector('.home')!, { dataTransfer: { files: dropped, types: ['Files'] } })
@@ -96,10 +97,10 @@ it('several loose files do not suggest a name', () => {
 it('the new project link opens the dialog and the creation leads to the project', async () => {
   vi.mocked(apiGet).mockResolvedValue({ items: [] })
   vi.mocked(apiPost).mockResolvedValue({ id: 17 })
-  render(<MemoryRouter initialEntries={['/progetti?nuovo=1']}><Routes>
+  render(<TestQueryProvider><MemoryRouter initialEntries={['/progetti?nuovo=1']}><Routes>
     <Route path="/progetti" element={<ProjectsPage />} />
     <Route path="/progetti/:id" element={<p>Progetto aperto</p>} />
-  </Routes></MemoryRouter>)
+  </Routes></MemoryRouter></TestQueryProvider>)
   expect(screen.getByRole('dialog', { name: 'Nuovo progetto' })).toBeInTheDocument()
   fireEvent.change(screen.getByRole('textbox', { name: 'Nome' }), { target: { value: '  Registro 1904  ' } })
   fireEvent.click(screen.getByRole('button', { name: 'Crea progetto e continua' }))

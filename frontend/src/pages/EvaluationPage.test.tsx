@@ -3,6 +3,7 @@ import { afterEach, describe, expect, it, vi } from 'vitest'
 import { cleanup, fireEvent, render, screen, within } from '@testing-library/react'
 import '@testing-library/jest-dom/vitest'
 import { MemoryRouter } from 'react-router'
+import { TestQueryProvider } from '../test/queryWrapper'
 import type { EvalReport } from '../lib/types'
 import EvaluationPage from './EvaluationPage'
 
@@ -68,7 +69,7 @@ vi.mock('../app/inference', () => ({
 describe('EvaluationPage', () => {
   it('blocks evaluation after training when there are no held-out pages', async () => {
     finishedTraining = true
-    render(<MemoryRouter><EvaluationPage /></MemoryRouter>)
+    render(<TestQueryProvider><MemoryRouter><EvaluationPage /></MemoryRouter></TestQueryProvider>)
     await screen.findByText(/La valutazione dopo l’addestramento richiede pagine di validazione/)
     expect(screen.getByRole('button', { name: 'Esegui valutazione' })).toBeDisabled()
   })
@@ -76,7 +77,7 @@ describe('EvaluationPage', () => {
   afterEach(() => { cleanup(); finishedTraining = false; job = [] })
 
   it('shows F1 at IoU 0.75 and the detail per label', async () => {
-    render(<MemoryRouter><EvaluationPage /></MemoryRouter>)
+    render(<TestQueryProvider><MemoryRouter><EvaluationPage /></MemoryRouter></TestQueryProvider>)
     const run = await screen.findByRole('button', { name: 'Esegui valutazione' })
     await vi.waitFor(() => expect(run).toBeEnabled())
     fireEvent.click(run)
@@ -92,7 +93,7 @@ describe('EvaluationPage', () => {
   })
 
   it('shows a link to Compare models in the header', async () => {
-    render(<MemoryRouter><EvaluationPage /></MemoryRouter>)
+    render(<TestQueryProvider><MemoryRouter><EvaluationPage /></MemoryRouter></TestQueryProvider>)
     const compare = await screen.findByRole('link', { name: 'Confronta modelli' })
     expect(compare).toHaveAttribute('href', '/progetti/1/fine-tuning/confronta')
   })

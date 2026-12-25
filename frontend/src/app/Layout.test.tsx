@@ -3,6 +3,7 @@ import { afterEach, describe, expect, it, vi } from 'vitest'
 import { cleanup, fireEvent, render, screen, within } from '@testing-library/react'
 import '@testing-library/jest-dom/vitest'
 import { MemoryRouter, Route, Routes, useLocation } from 'react-router'
+import { TestQueryProvider } from '../test/queryWrapper'
 import Layout from './Layout'
 
 vi.mock('../lib/api', () => ({ apiGet: vi.fn(() => new Promise(() => {})) }))
@@ -28,9 +29,11 @@ describe('Layout', () => {
   })
 
   const renderAt = (path: string) => render(
-    <MemoryRouter initialEntries={[path]}>
-      <Routes><Route element={<Layout />}><Route path="*" element={<Where />} /></Route></Routes>
-    </MemoryRouter>,
+    <TestQueryProvider>
+      <MemoryRouter initialEntries={[path]}>
+        <Routes><Route element={<Layout />}><Route path="*" element={<Where />} /></Route></Routes>
+      </MemoryRouter>
+    </TestQueryProvider>,
   )
 
   it('shows no model status before a model is chosen', () => {
