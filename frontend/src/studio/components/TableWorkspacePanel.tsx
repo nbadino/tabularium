@@ -7,13 +7,16 @@ import { useConfirm } from '../../app/confirm'
 import { univerGridSignature } from '../../lib/univerGrid'
 import { apiGet, apiPost } from '../../lib/api'
 import { LoadingGrid, Menu, WarnNotice } from '../../app/ui'
-import { IconRedo, IconSave, IconTable, IconUndo } from '../../app/icons'
+import { IconKeyboard, IconRedo, IconSave, IconTable, IconUndo } from '../../app/icons'
 import { useI18n } from '../../i18n'
+import { matchesAltShortcut, useVirtualKeyboard } from '../../lib/virtualKeyboard'
 import SplitColumnDialog from './SplitColumnDialog'
 import TablePageImage from './TablePageImage'
 import Splitter from './Splitter'
 import KnownHeaderDialog from './KnownHeaderDialog'
 import StructureRepairsMenu from './StructureRepairsMenu'
+import VirtualKeyboardStrip from './VirtualKeyboardStrip'
+import VirtualKeyboardDialog from './VirtualKeyboardDialog'
 import { API_BASE } from '../../lib/endpoints'
 import { describeError } from '../../lib/errors'
 import { cellBand, charDiff, confirmGroups, disputedCells, estimateRowBand, nextDisputedCell, type GridConsensus } from '../consensus'
@@ -138,6 +141,7 @@ export function TableWorkspacePanel({
   pageImageSize,
   onSaveTable,
   flushRef,
+  canEdit = true,
 }: {
   serverId: number
   /** Library of known headers: it lives in the project, not in the browser. */
@@ -156,6 +160,8 @@ export function TableWorkspacePanel({
    * the view (the second window) calls it first.
    */
   flushRef?: MutableRefObject<(() => Promise<void>) | null>
+  /** Whether the user can modify project-level settings like the virtual keyboard. */
+  canEdit?: boolean
 }) {
   const { t, tn } = useI18n()
   const confirm = useConfirm()
@@ -172,6 +178,9 @@ export function TableWorkspacePanel({
   const [saveVersion, setSaveVersion] = useState(0)
   const [showPage, setShowPage] = useState(false)
   const [imageWidth, setImageWidth] = useState(45)
+  const [keyboardOpen, setKeyboardOpen] = useState(false)
+  const [keyboardDialogOpen, setKeyboardDialogOpen] = useState(false)
+  const { keyboard, saveKeyboard } = useVirtualKeyboard(projectId)
   const saveQueue = useRef<Promise<void>>(Promise.resolve())
   const pendingSave = useRef<{ signature: string; promise: Promise<void> } | null>(null)
   const workspace = useRef<HTMLDivElement>(null)
@@ -570,6 +579,50 @@ export function TableWorkspacePanel({
     else applyModel(next)
   }
 
+  const insertGlyphInActiveCell = (text: string) => {
+    if (!text) return
+    if (sheetController?.insertText?.(text)) return
+    const current = gridRef.current
+    if (!current) return
+    const pos = active ?? { r: selection.startRow, c: selection.startColumn }
+    let found = false
+    const cells = current.cells.map((cell) => {
+      if (cell.r === pos.r && cell.c === pos.c) {
+        found = true
+        return { ...cell, text: `${cell.text ?? ''}${text}`, verified: false }
+      }
+      return cell
+    })
+    if (!found) {
+      cells.push({ r: pos.r, c: pos.c, rowspan: 1, colspan: 1, text, verified: false })
+    }
+    commitModelChange({ ...current, cells })
+  }
+
+  const vkShortcutRef = useRef({ keyboard, insertGlyphInActiveCell, hasConsensus: Boolean(consensus), isEditing: () => sheetController?.isEditing() ?? false })
+  vkShortcutRef.current = { keyboard, insertGlyphInActiveCell, hasConsensus: Boolean(consensus), isEditing: () => sheetController?.isEditing() ?? false }
+  useEffect(() => {
+    const onKey = (event: KeyboardEvent) => {
+      if (!event.altKey || event.ctrlKey || event.metaKey) return
+      const target = event.target
+      if (target instanceof HTMLElement && (target.tagName === 'INPUT' || target.tagName === 'TEXTAREA' || target.tagName === 'SELECT')) return
+      // Preserve consensus Alt+N / Alt+V shortcuts when consensus bar is active and not editing
+      if (vkShortcutRef.current.hasConsensus && !vkShortcutRef.current.isEditing() && (event.code === 'KeyN' || event.code === 'KeyV')) return
+      for (const group of vkShortcutRef.current.keyboard.groups) {
+        for (const keyItem of group.keys) {
+          if (matchesAltShortcut(event, keyItem.shortcut)) {
+            event.preventDefault()
+            event.stopPropagation()
+            vkShortcutRef.current.insertGlyphInActiveCell(keyItem.value)
+            return
+          }
+        }
+      }
+    }
+    window.addEventListener('keydown', onKey)
+    return () => window.removeEventListener('keydown', onKey)
+  }, [])
+
   /** Apply the split chosen in the dialog without reloading the view. */
   const applySplit = (next: TableGrid | null, parts: number, mode: 'columns' | 'headerRows' = 'columns') => {
     const current = gridRef.current
@@ -861,6 +914,18 @@ export function TableWorkspacePanel({
         <StructureRepairsMenu repairs={grid.structure_repairs} />
 
         <div className="ml-auto flex items-center gap-1">
+          <button
+            type="button"
+            className={`btn btn-sm ${keyboardOpen ? 'btn-primary' : ''}`}
+            aria-pressed={keyboardOpen}
+            aria-expanded={keyboardOpen}
+            aria-label={t('virtualKeyboard.toggleAria')}
+            onMouseDown={(e) => e.preventDefault()}
+            onClick={() => setKeyboardOpen((v) => !v)}
+          >
+            <IconKeyboard size={12} />
+            {t('virtualKeyboard.toggle')}
+          </button>
           <Menu label={<><IconTable size={12} />{t('table.structure')}</>} className="z-20">
             <p className="px-2 py-1 text-[11px] text-[color:var(--color-ink-3)]">
               {t('table.workspaceSummary', { rows: grid.rows, cols: grid.cols })}
@@ -955,6 +1020,16 @@ export function TableWorkspacePanel({
           </button>
         </div>
       </div>
+
+      {keyboardOpen && (
+        <VirtualKeyboardStrip
+          layout={keyboard}
+          projectId={projectId}
+          canEdit={canEdit}
+          onInsert={insertGlyphInActiveCell}
+          onCustomize={() => setKeyboardDialogOpen(true)}
+        />
+      )}
 
       {/* The sums that do not add up and touch the selected cell, with their "misprint" command:
           they are needed to act, so they stay in one row. The rest of the state of the sums is
@@ -1109,6 +1184,16 @@ export function TableWorkspacePanel({
           onHeadersChange={setKnownHeaders}
           onApply={headerDialog.mode === 'apply' ? applyKnownHeader : undefined}
           onClose={() => setHeaderDialog(null)}
+        />
+      )}
+
+      {keyboardDialogOpen && (
+        <VirtualKeyboardDialog
+          projectId={projectId}
+          layout={keyboard}
+          canEdit={canEdit}
+          onSave={saveKeyboard}
+          onClose={() => setKeyboardDialogOpen(false)}
         />
       )}
     </div>

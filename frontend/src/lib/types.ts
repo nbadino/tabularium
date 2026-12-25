@@ -700,6 +700,30 @@ export interface TableHintOut {
   accepts_hint: boolean
 }
 
+export interface VirtualKeyboardKey {
+  id: string
+  value: string
+  label?: string | null
+  description?: string | null
+  shortcut?: string | null
+}
+
+export interface VirtualKeyboardGroup {
+  id: string
+  name: string
+  keys: VirtualKeyboardKey[]
+}
+
+export interface VirtualKeyboardLayout {
+  version: number
+  groups: VirtualKeyboardGroup[]
+}
+
+export interface VirtualKeyboardOut extends VirtualKeyboardLayout {
+  is_default: boolean
+  updated_at?: string | null
+}
+
 // --- Dataset (M4) --------------------------------------------------------------
 
 export interface DatasetReport {

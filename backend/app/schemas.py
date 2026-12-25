@@ -1,9 +1,10 @@
 """Pydantic schemas shared between the API and (conceptually) the frontend."""
 from __future__ import annotations
 
+import re
 from typing import Annotated, Literal
 
-from pydantic import BaseModel, Field, StringConstraints, field_validator
+from pydantic import BaseModel, Field, StringConstraints, field_validator, model_validator
 from .models import monkeyocrv2 as reference
 from .services.domain_profiles import DEFAULT_PROFILE_ID
 
@@ -885,3 +886,67 @@ class DepositMetadata(BaseModel):
     keywords: list[_Line] = Field(default_factory=list, max_length=50)
     # By column name: the same column means the same thing in every table of the project.
     columns: dict[str, DepositColumn] = {}
+
+
+# --- Virtual keyboard (project-shared) -------------------------------------------
+VIRTUAL_KEYBOARD_MAX_KEYS = 200
+_VIRTUAL_KEYBOARD_ALT_RE = re.compile(r"^alt\+([a-z0-9])$", re.IGNORECASE)
+
+
+class VirtualKeyboardKey(BaseModel):
+    id: Annotated[str, StringConstraints(strip_whitespace=True, min_length=1, max_length=64)]
+    # Value is NOT stripped so intentional whitespace glyphs (e.g. NBSP, thin space) survive.
+    value: str = Field(min_length=1, max_length=64)
+    label: Annotated[str, StringConstraints(strip_whitespace=True, max_length=32)] | None = None
+    description: Annotated[str, StringConstraints(strip_whitespace=True, max_length=120)] | None = None
+    shortcut: str | None = Field(default=None, max_length=16)
+
+    @field_validator("label", "description", mode="before")
+    @classmethod
+    def _empty_to_none(cls, v: object) -> object:
+        if isinstance(v, str) and not v.strip():
+            return None
+        return v
+
+    @field_validator("shortcut", mode="before")
+    @classmethod
+    def _validate_shortcut(cls, v: object) -> str | None:
+        if v is None:
+            return None
+        if not isinstance(v, str):
+            raise ValueError("Shortcut must be a string.")
+        cleaned = v.strip()
+        if not cleaned:
+            return None
+        match = _VIRTUAL_KEYBOARD_ALT_RE.match(cleaned)
+        if not match:
+            raise ValueError(
+                "Shortcut must use Alt plus a single letter or digit (e.g. Alt+S or Alt+1)."
+            )
+        return f"Alt+{match.group(1).upper()}"
+
+
+class VirtualKeyboardGroup(BaseModel):
+    id: Annotated[str, StringConstraints(strip_whitespace=True, min_length=1, max_length=64)]
+    name: Annotated[str, StringConstraints(strip_whitespace=True, min_length=1, max_length=80)]
+    keys: list[VirtualKeyboardKey] = Field(default_factory=list, max_length=VIRTUAL_KEYBOARD_MAX_KEYS)
+
+
+class VirtualKeyboardIn(BaseModel):
+    version: int = Field(default=1, ge=1, le=10)
+    groups: list[VirtualKeyboardGroup] = Field(default_factory=list, max_length=50)
+
+    @model_validator(mode="after")
+    def _check_total_keys(self) -> "VirtualKeyboardIn":
+        total = sum(len(g.keys) for g in self.groups)
+        if total > VIRTUAL_KEYBOARD_MAX_KEYS:
+            raise ValueError(
+                f"Virtual keyboard cannot contain more than {VIRTUAL_KEYBOARD_MAX_KEYS} keys (got {total})."
+            )
+        return self
+
+
+class VirtualKeyboardOut(VirtualKeyboardIn):
+    is_default: bool = False
+    updated_at: str | None = None
+

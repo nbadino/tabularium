@@ -37,6 +37,8 @@ from ..schemas import (
     TableGuardOut,
     TableHintIn,
     TableHintOut,
+    VirtualKeyboardIn,
+    VirtualKeyboardOut,
 )
 from ..services import pages as pagesvc
 from ..services import scan as scanmod
@@ -49,6 +51,7 @@ from ..services import project_members as members
 from ..services import domain_profiles
 from ..services import table_guard as table_guard_svc
 from ..services import table_hint as table_hint_svc
+from ..services import virtual_keyboard as virtual_keyboard_svc
 from ..services.evaluate import has_finished_training
 from ..services.i18n import msg, parse_lang
 from .deps import require_resource
@@ -510,6 +513,26 @@ def put_conventions(
     with _editing_settings(project_id) as settings:
         settings["conventions"] = dumped
     return ConventionsOut(conventions=payload.conventions)
+
+
+@router.get("/api/projects/{project_id}/virtual-keyboard", response_model=VirtualKeyboardOut)
+def get_virtual_keyboard(
+    project_id: int,
+    _auth: dict = Depends(require_resource()),
+) -> VirtualKeyboardOut:
+    """Return the project's shared virtual keyboard layout (or default if unset)."""
+    return virtual_keyboard_svc.load_virtual_keyboard(_settings_or_404(project_id))
+
+
+@router.put("/api/projects/{project_id}/virtual-keyboard", response_model=VirtualKeyboardOut)
+def put_virtual_keyboard(
+    project_id: int,
+    payload: VirtualKeyboardIn,
+    _auth: dict = Depends(require_resource(write=True)),
+) -> VirtualKeyboardOut:
+    """Save the project's shared virtual keyboard layout in settings_json."""
+    with _editing_settings(project_id) as settings:
+        return virtual_keyboard_svc.save_virtual_keyboard(settings, payload)
 
 
 @router.get("/api/projects/{project_id}/table-hint", response_model=TableHintOut)

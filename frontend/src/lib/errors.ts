@@ -56,6 +56,7 @@ function resourceOf(path: string): string {
   if (path.includes('/prelabel')) return t('errors.resource.prelabel')
   if (path.includes('/scan')) return t('errors.resource.scan')
   if (path.includes('/conventions')) return t('errors.resource.conventions')
+  if (path.includes('/virtual-keyboard')) return t('errors.resource.virtualKeyboard')
   if (path.includes('/pages')) return t('errors.resource.pages')
   if (path.includes('/projects')) return t('errors.resource.projects')
   return t('errors.resource.resource')
