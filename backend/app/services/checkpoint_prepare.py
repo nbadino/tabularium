@@ -20,6 +20,7 @@ from pathlib import Path
 
 from .. import config
 from . import custom_models, gold_eval, remote_eval, train_recipes, trainer
+from ..schemas import validate_train_shell_value
 from .trainer_script import _now, remote_shell_path
 from .training_executor import SshExecutor, executor_from_config
 from .trainer import REMOTE_PROVIDERS
@@ -314,15 +315,21 @@ def _merge_script(plan: dict, cfg: dict, remote_run: str) -> tuple[str, str, str
     checkpoint_rel = str(plan["checkpoint"]["relative_path"])
     kind = str(plan["toolchain"])
     output_rel = f"checkpoints/{plan['checkpoint']['name']}-merged"
-    python = str(cfg.get("ssh_python") or "").strip()
-    repo = str(cfg.get("ssh_train_repo") or "").strip()
+    raw_python = cfg.get("ssh_python")
+    raw_repo = cfg.get("ssh_train_repo")
+    raw_cache = cfg.get("model_cache")
+    validate_train_shell_value(raw_python, field_name="ssh_python", allow_home_prefix=True)
+    validate_train_shell_value(raw_repo, field_name="ssh_train_repo", allow_home_prefix=True)
+    validate_train_shell_value(raw_cache, field_name="model_cache", allow_home_prefix=True)
+    python = str(raw_python or "").strip()
+    repo = str(raw_repo or "").strip()
     base = str(plan["base_model"])
     lines = ["set -euo pipefail"]
     if python and "/" in python:
         lines.append(f'export PATH="$(dirname {remote_shell_path(python)}):$PATH"')
     if cfg.get("use_hf"):
         lines.append("export USE_HF=1")
-    cache = str(cfg.get("model_cache") or "").strip()
+    cache = str(raw_cache or "").strip()
     if cache:
         lines.append(f"export MODELSCOPE_CACHE={remote_shell_path(cache)}")
     if repo:
