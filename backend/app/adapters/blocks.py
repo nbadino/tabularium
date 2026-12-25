@@ -112,6 +112,7 @@ class PageWriter:
         order_idx: int,
         prefill_source: str,
         recognition_run_id: int | None = None,
+        kind: str = "rect",
     ) -> int:
         cursor = self._conn.execute(
             "INSERT INTO blocks (page_id, label, kind, points, content, order_idx, "
@@ -119,7 +120,7 @@ class PageWriter:
             (
                 page_id,
                 label,
-                "rect",
+                kind,
                 json.dumps(points),
                 content,
                 order_idx,
