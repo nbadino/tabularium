@@ -9,7 +9,11 @@ from pathlib import Path
 import uuid
 import threading
 
+from typing import Literal
+from urllib.parse import quote
+
 from fastapi import APIRouter, Depends, File, HTTPException, Query, Request, UploadFile
+from fastapi.responses import JSONResponse, PlainTextResponse, Response, StreamingResponse
 
 from .. import config
 from ..adapters import collections as collectionstore
@@ -45,6 +49,7 @@ from ..services import corpus as corpusmod
 from ..services import pilot as pilotmod
 from ..services import auth as authsvc
 from ..services import audit as auditsvc
+from ..services import project_export
 from ..services import project_members as members
 from ..services import domain_profiles
 from ..services import table_guard as table_guard_svc
@@ -809,3 +814,44 @@ async def import_uploaded_folder(
     if not any(path.is_file() for path in session_dir.rglob("*")):
         shutil.rmtree(session_dir)
     return ScanReportOut(**report.to_dict())
+
+
+def _export_attachment(filename: str, *, inline: bool = False) -> dict[str, str]:
+    fallback = filename.encode("ascii", "replace").decode().replace("?", "_").replace('"', "_")
+    kind = "inline" if inline else "attachment"
+    return {"Content-Disposition": f"{kind}; filename=\"{fallback}\"; filename*=UTF-8''{quote(filename)}"}
+
+
+@router.get("/api/projects/{project_id}/export")
+def export_project_route(
+    project_id: int,
+    request: Request,
+    format: Literal["page_zip", "alto_zip", "pdf", "markdown", "text", "csv", "json"] = "page_zip",
+    collection: str | None = None,
+    approved_only: bool = False,
+    include_mets: bool = True,
+    include_images: bool = False,
+    _auth: dict = Depends(require_resource(write=False)),
+):
+    """Stream archival XML ZIP packages or document exports for a project's annotated pages."""
+    lang = parse_lang(request.headers.get("accept-language"))
+    body, filename = project_export.export_project(
+        project_id,
+        fmt=format,
+        collection=collection,
+        approved_only=approved_only,
+        include_mets=include_mets,
+        include_images=include_images,
+        lang=lang,
+    )
+    if format in {"page_zip", "alto_zip"}:
+        return StreamingResponse(body, media_type="application/zip", headers=_export_attachment(filename))
+    if format == "pdf":
+        return StreamingResponse(body, media_type="application/pdf", headers=_export_attachment(filename))
+    if format == "markdown":
+        return Response(body, media_type="text/markdown; charset=utf-8", headers=_export_attachment(filename))
+    if format == "text":
+        return PlainTextResponse(body, headers=_export_attachment(filename))
+    if format == "csv":
+        return Response("\ufeff" + body, media_type="text/csv; charset=utf-8", headers=_export_attachment(filename))
+    return JSONResponse(body, headers=_export_attachment(filename, inline=True))

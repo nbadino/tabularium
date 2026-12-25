@@ -154,19 +154,31 @@ def export_recognition_run(
     run_id: int,
     request: Request,
     scope: Literal["raw", "reviewed"] = "reviewed",
-    format: Literal["json", "text", "csv", "markdown", "pdf"] = "json",
+    format: Literal["json", "text", "csv", "markdown", "pdf", "page_zip", "alto_zip"] = "json",
     # Only the pages of one collection: its id, or `none` for the pages without one.
     collection: str | None = None,
+    include_mets: bool = True,
+    include_images: bool = False,
     _user: dict = Depends(require_resource(write=False)),
 ):
     _run_in_project_or_404(run_id, project_id)
+    lang = parse_lang(request.headers.get("accept-language"))
     if collection is not None and collection != "none":
-        lang = parse_lang(request.headers.get("accept-language"))
         if not collection.isdigit():
             raise HTTPException(status_code=400, detail=msg("collection_filter_invalid", lang))
         if collectionstore.get(project_id, int(collection)) is None:
             raise HTTPException(status_code=404, detail=msg("collection_not_found", lang))
-    body, filename = recognitionsvc.export_document(run_id, scope, format, collection)
+    body, filename = recognitionsvc.export_document(
+        run_id,
+        scope,
+        format,
+        collection,
+        include_mets=include_mets,
+        include_images=include_images,
+        lang=lang,
+    )
+    if format in {"page_zip", "alto_zip"}:
+        return StreamingResponse(body, media_type="application/zip", headers=_attachment(filename))
     if format == "pdf":
         return StreamingResponse(body, media_type="application/pdf", headers=_attachment(filename))
     if format == "markdown":

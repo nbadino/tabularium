@@ -120,3 +120,19 @@ it('filters collections to those present in run items', () => {
   expect(select).toContainHTML('1949')
   expect(select).not.toContainHTML('Unused')
 })
+
+it('exposes PAGE XML and ALTO XML ZIP downloads for recognition runs', async () => {
+  const user = userEvent.setup()
+  download.mockResolvedValue({ blob: new Blob(['PK']), filename: 'run-24-alto.zip' })
+  const click = vi.spyOn(HTMLAnchorElement.prototype, 'click').mockImplementation(() => {})
+  render(<RunExport run={run} busyRun={false} primary onError={vi.fn()} />)
+
+  expect(screen.getByRole('radio', { name: /PAGE XML/ })).toBeInTheDocument()
+  await user.click(screen.getByRole('radio', { name: /ALTO XML/ }))
+  await user.click(screen.getByRole('button', { name: 'Scarica .zip' }))
+
+  await waitFor(() => expect(click).toHaveBeenCalled())
+  expect(download.mock.calls[0][0]).toBe('/projects/1/recognition-runs/24/export?scope=reviewed&format=alto_zip')
+  expect((click.mock.contexts[0] as HTMLAnchorElement).download).toBe('run-24-alto.zip')
+  click.mockRestore()
+})

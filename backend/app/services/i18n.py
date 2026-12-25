@@ -401,6 +401,7 @@ _IT: dict[str, str] = {
     "playground_empty_image": "file immagine vuoto",
     "playground_image_too_large": "immagine troppo grande",
     "playground_invalid_image": "formato immagine non valido o danneggiato",
+    "export_no_pages": "nessuna pagina annotata corrisponde a questa selezione",
 }
 
 _EN: dict[str, str] = {
@@ -767,6 +768,7 @@ _EN: dict[str, str] = {
     "playground_empty_image": "empty image file",
     "playground_image_too_large": "image is too large",
     "playground_invalid_image": "invalid or corrupted image format",
+    "export_no_pages": "no annotated pages match this selection",
 }
 
 _FR: dict[str, str] = {
@@ -1133,6 +1135,7 @@ _FR: dict[str, str] = {
     "playground_empty_image": "fichier image vide",
     "playground_image_too_large": "image trop volumineuse",
     "playground_invalid_image": "format d’image invalide ou endommagé",
+    "export_no_pages": "aucune page annotée ne correspond à cette sélection",
 }
 
 CATALOG: dict[str, dict[str, str]] = {"it": _IT, "en": _EN, "fr": _FR}
