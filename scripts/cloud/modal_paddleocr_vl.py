@@ -34,42 +34,27 @@ The endpoint's URL is printed by `modal deploy` and has the form:
 """
 
 import os
-import subprocess
-import time
-import urllib.request
+import sys
+from pathlib import Path
 
 import modal
+
+_SCRIPT_DIR = Path(__file__).resolve().parent
+if str(_SCRIPT_DIR) not in sys.path:
+    sys.path.insert(0, str(_SCRIPT_DIR))
+
+from modal_common import (  # noqa: E402
+    MAX_CONTAINERS,
+    MAX_INPUTS,
+    MIN_CONTAINERS,
+    start_and_wait_for_health,
+)
 
 APP_NAME = "tabularium-paddleocr-vl"
 MODEL_ID = os.environ.get("TABULARIUM_MODAL_MODEL", "PaddlePaddle/PaddleOCR-VL-1.8")
 GPU = os.environ.get("TABULARIUM_MODAL_GPU", "L4")
 PORT = 8888
 VLLM_VERSION = os.environ.get("TABULARIUM_VLLM_VERSION", "0.28.0")
-MIN_CONTAINERS = int(os.environ.get("TABULARIUM_MODAL_MIN_CONTAINERS", "0"))
-MAX_CONTAINERS = int(os.environ.get("TABULARIUM_MODAL_MAX_CONTAINERS", "2"))
-MAX_INPUTS = int(os.environ.get("TABULARIUM_MODAL_MAX_INPUTS", os.environ.get("TABULARIUM_SERVE_MAX_NUM_SEQS", "1")))
-SERVING_OVERRIDES = {
-    "--gpu-memory-utilization": os.environ.get("TABULARIUM_SERVE_GPU_MEMORY_UTILIZATION"),
-    "--dtype": os.environ.get("TABULARIUM_SERVE_DTYPE"),
-    "--max-model-len": os.environ.get("TABULARIUM_SERVE_MAX_MODEL_LEN"),
-    "--max-num-seqs": os.environ.get("TABULARIUM_SERVE_MAX_NUM_SEQS"),
-    "--max-num-batched-tokens": os.environ.get("TABULARIUM_SERVE_MAX_NUM_BATCHED_TOKENS"),
-}
-
-def apply_serving_overrides(argv):
-    """Apply per-model settings captured by the local deploy command."""
-    argv = list(argv)
-    for flag, value in SERVING_OVERRIDES.items():
-        if value is None:
-            continue
-        if flag in argv:
-            argv[argv.index(flag) + 1] = value
-        else:
-            # Wrapper commands may use `--` to separate their own flags from
-            # vLLM flags; insert before that boundary when one is present.
-            boundary = argv.index("--") if "--" in argv else len(argv)
-            argv[boundary:boundary] = [flag, value]
-    return argv
 
 
 weights = modal.Volume.from_name("paddleocr-vl-weights", create_if_missing=True)
@@ -87,6 +72,7 @@ image = (
         # enough here.
         "VLLM_USE_FLASHINFER_SAMPLER": "0",
     })
+    .add_local_file(_SCRIPT_DIR / "modal_common.py", remote_path="/root/modal_common.py")
 )
 
 app = modal.App(APP_NAME)
@@ -115,21 +101,4 @@ def serve():
         "--mm-processor-cache-gb", "0",
         "--served-model-name", "PaddleOCR-VL-1.8",
     ]
-    api_key = os.environ.get("TABULARIUM_VLLM_API_KEY", "").strip()
-    if api_key:
-        argv.extend(["--api-key", api_key])
-
-    print(">> Starting:", " ".join(argv))
-    argv = apply_serving_overrides(argv)
-    proc = subprocess.Popen(argv)
-
-    deadline = time.monotonic() + 10 * 60  # downloading the weights can lengthen the start
-    while time.monotonic() < deadline:
-        if proc.poll() is not None:
-            raise RuntimeError(f"vllm serve exited with code {proc.returncode} during startup")
-        try:
-            urllib.request.urlopen(f"http://127.0.0.1:{PORT}/health", timeout=2)
-            print(">> vLLM ready on /health")
-            break
-        except Exception:  # noqa: BLE001
-            time.sleep(2)
+    start_and_wait_for_health(argv, PORT)
