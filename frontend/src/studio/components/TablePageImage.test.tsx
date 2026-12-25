@@ -45,3 +45,26 @@ it('switches between the table crop and the full page from the scan header', () 
   fireEvent.click(screen.getByRole('button', { name: 'Pagina intera' }))
   expect(onModeChange).toHaveBeenCalledWith('page')
 })
+
+it('pans with single-pointer directional buttons and keyboard shortcuts', () => {
+  const { container } = render(
+    <TablePageImage src="/p.jpg" pageId={1} imageSize={{ w: 2000, h: 2000 }} />,
+  )
+  const img = container.querySelector('img') as HTMLImageElement
+  const initialTransform = img.style.transform
+
+  const panRight = screen.getByRole('button', { name: /Pan right|Sposta vista a destra|Déplacer la vue à droite/i })
+  fireEvent.click(panRight)
+  expect(img.style.transform).not.toBe(initialTransform)
+
+  const status = screen.getByRole('status')
+  expect(status.textContent?.length).toBeGreaterThan(0)
+
+  const afterClickTransform = img.style.transform
+  const focusableViewport = container.querySelector('[tabindex="0"]') as HTMLElement
+  fireEvent.keyDown(focusableViewport, { key: 'ArrowDown', shiftKey: true })
+  expect(img.style.transform).not.toBe(afterClickTransform)
+
+  fireEvent.keyDown(focusableViewport, { key: 'Home' })
+  expect(img.style.transform).toBe(initialTransform)
+})
