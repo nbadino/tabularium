@@ -1,12 +1,21 @@
 import { useEffect, useState } from 'react'
 import { useI18n } from '../../../i18n'
 import { apiGet, apiPost } from '../../../lib/api'
+import { describeError } from '../../../lib/errors'
 import { saveInferenceToBackend, testInferenceConnection, useInference } from '../../inference'
 import { readVastJob } from './job'
 import type { TunnelState } from './types'
 
 /** Step 4: the SSH tunnel to the rented server, active only once the endpoint has answered. */
-export function useVastTunnel({ adapter, notify }: { adapter: string; notify: (message: string | null) => void }) {
+export function useVastTunnel({
+  adapter,
+  notify,
+  reportError,
+}: {
+  adapter: string
+  notify: (message: string | null) => void
+  reportError?: (error: unknown) => void
+}) {
   const { t } = useI18n()
   const inf = useInference()
   const [state, setState] = useState<TunnelState>({ running: false })
@@ -109,7 +118,8 @@ export function useVastTunnel({ adapter, notify }: { adapter: string; notify: (m
       // The probe and the save go through the readiness effect above: a single writer avoids
       // double activations when React renders right after setState.
     } catch (e) {
-      notify(t('cloud.control.startError', { error: String(e) }))
+      if (reportError) reportError(e)
+      else notify(describeError(e).messaggio)
     } finally {
       setTunnelBusy(false)
     }
@@ -122,7 +132,8 @@ export function useVastTunnel({ adapter, notify }: { adapter: string; notify: (m
       setState({ running: false })
       notify(t('cloud.control.stopped'))
     } catch (e) {
-      notify(t('cloud.control.stopError', { error: String(e) }))
+      if (reportError) reportError(e)
+      else notify(describeError(e).messaggio)
     } finally {
       setTunnelBusy(false)
     }

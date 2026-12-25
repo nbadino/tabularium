@@ -7,9 +7,12 @@ from __future__ import annotations
 
 import asyncio
 import json
+import logging
 
-from fastapi import APIRouter, Depends, HTTPException
+from fastapi import APIRouter, Depends
 from fastapi.responses import StreamingResponse
+
+from ..errors import raise_mapped_error
 
 from ..services import auth as authsvc
 from ..services import custom_models as custom_models_svc
@@ -17,6 +20,7 @@ from ..services import hardware, inference, model_registry, model_support, serve
 from ..services.model_adapters import get_adapter
 
 router = APIRouter(tags=["models"], dependencies=[Depends(authsvc.get_current_user)])
+logger = logging.getLogger(__name__)
 
 
 def _admin(user: dict = Depends(authsvc.get_current_user)) -> dict:
@@ -41,7 +45,7 @@ def add_custom_model(payload: dict, _admin: dict = Depends(_admin)) -> dict:
     try:
         return custom_models_svc.create(payload)
     except ValueError as exc:
-        raise HTTPException(status_code=400, detail=str(exc)) from exc
+        raise_mapped_error(400, "model_custom_invalid", exc, logger=logger)
 
 
 @router.delete("/api/models/custom/{adapter_id}")
@@ -53,7 +57,7 @@ def remove_custom_model(adapter_id: str, _admin: dict = Depends(_admin)) -> dict
     try:
         custom_models_svc.delete(adapter_id)
     except ValueError as exc:
-        raise HTTPException(status_code=400, detail=str(exc)) from exc
+        raise_mapped_error(400, "model_custom_invalid", exc, logger=logger)
     return {"ok": True}
 
 
@@ -73,7 +77,7 @@ def huggingface_auth_token(payload: dict, _admin: dict = Depends(_admin)) -> dic
     try:
         return huggingface_auth.connect(str(payload.get("token") or ""))
     except ValueError as exc:
-        raise HTTPException(status_code=400, detail=str(exc)) from exc
+        raise_mapped_error(400, "model_hf_auth_failed", exc, logger=logger)
 
 
 @router.post("/api/models/huggingface/auth/logout")
@@ -86,7 +90,7 @@ def download_model(adapter_id: str, _admin: dict = Depends(_admin)) -> dict:
     try:
         return model_registry.start_download(adapter_id)
     except ValueError as exc:
-        raise HTTPException(status_code=400, detail=str(exc)) from exc
+        raise_mapped_error(400, "model_download_failed", exc, logger=logger)
 
 
 @router.post("/api/models/{adapter_id}/download/cancel")
@@ -94,7 +98,7 @@ def cancel_model_download(adapter_id: str, _admin: dict = Depends(_admin)) -> di
     try:
         return model_registry.cancel_download(adapter_id)
     except ValueError as exc:
-        raise HTTPException(status_code=400, detail=str(exc)) from exc
+        raise_mapped_error(400, "model_download_failed", exc, logger=logger)
 
 
 @router.get("/api/models/{adapter_id}/download/stream")
@@ -130,7 +134,7 @@ def delete_model(adapter_id: str, _admin: dict = Depends(_admin)) -> dict:
     try:
         return model_registry.delete_model(adapter_id)
     except ValueError as exc:
-        raise HTTPException(status_code=400, detail=str(exc)) from exc
+        raise_mapped_error(400, "model_delete_failed", exc, logger=logger)
 
 
 # --- Local serving (Phase 2) ----------------------------------------------------
@@ -170,7 +174,7 @@ def serve_start(adapter_id: str, payload: dict | None = None, _admin: dict = Dep
     try:
         st = serve_manager.start_async(adapter_id, port=port, owner_id=_admin.get("id"))
     except (ValueError, RuntimeError) as exc:
-        raise HTTPException(status_code=400, detail=str(exc)) from exc
+        raise_mapped_error(400, "model_serve_failed", exc, logger=logger)
 
     adapter = get_adapter(adapter_id)
     # The name the client must ask for depends on the runtime: `vllm` exposes

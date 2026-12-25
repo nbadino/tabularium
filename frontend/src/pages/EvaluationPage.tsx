@@ -2,6 +2,7 @@ import { useEffect, useState } from 'react'
 import { projectPath } from '../app/projectPaths'
 import { Link } from 'react-router'
 import { apiGet, apiPost } from '../lib/api'
+import { describeError } from '../lib/errors'
 import type { EvalPage, EvalReport } from '../lib/types'
 import { pages } from '../lib/vocab'
 import { Collapsible, ErrorNotice, Field, Loading, Module, Notice, WarnNotice, PageHeader } from '../app/ui'
@@ -100,7 +101,7 @@ export default function EvaluationPage() {
         error: health.error ?? null,
       })
     } catch (e) {
-      setInference({ available: false, error: String(e) })
+      setInference({ available: false, error: describeError(e).messaggio })
     } finally {
       setCheckingModel(false)
     }
@@ -147,7 +148,7 @@ export default function EvaluationPage() {
       url: inference.url,
       model: inference.model,
       adapterId: inference.adapterId,
-    }).catch((e) => ({ ok: false, error: String(e) }))
+    }).catch((e) => ({ ok: false, error: describeError(e).messaggio }))
     if (!health.ok) {
       setInference({ available: false, error: health.error ?? null })
       setError(new Error(t('evaluate.modelUnreachableBody', { url: inference.url })))

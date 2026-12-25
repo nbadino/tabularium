@@ -219,6 +219,7 @@ export default function TrainingConfigForm({
   }
   const [rentBusy, setRentBusy] = useState(false)
   const [rentNotice, setRentNotice] = useState<string | null>(null)
+  const [rentError, setRentError] = useState<unknown>(null)
   const [rentDph, setRentDph] = useState('1')
   const [rentVram, setRentVram] = useState('16')
   // The budget is the decision the user can really make; the backend chooses the rest (GPU,
@@ -255,6 +256,7 @@ export default function TrainingConfigForm({
   const rentTraining = async () => {
     setRentBusy(true)
     setRentNotice(null)
+    setRentError(null)
     try {
       const out = await apiPost<{ instance_id: number; ssh: { user: string; python: string; train_repo: string } }>(
         '/system/cloud/vast/rent-training',
@@ -282,7 +284,7 @@ export default function TrainingConfigForm({
         }
       }
     } catch (e) {
-      setRentNotice(String(e))
+      setRentError(e)
     } finally {
       setRentBusy(false)
     }
@@ -744,6 +746,11 @@ export default function TrainingConfigForm({
                       {rentBusy ? t('training.where.rentBusy') : t('training.where.rentGo')}
                     </button>
                   </div>
+                  {rentError != null && (
+                    <div className="mt-2">
+                      <ErrorNotice error={rentError} onDismiss={() => setRentError(null)} />
+                    </div>
+                  )}
                   {rentNotice && <p className="mt-1 text-[11px] text-[color:var(--color-ink-2)]">{rentNotice}</p>}
                 </div>
               ) : (

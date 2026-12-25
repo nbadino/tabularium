@@ -92,6 +92,7 @@ export function LocalSetup({ model, onChanged }: LocalSetupProps) {
   const [port, setPort] = useState('8889')
   const [busy, setBusy] = useState(false)
   const [notice, setNotice] = useState<string | null>(null)
+  const [actionError, setActionError] = useState<unknown>(null)
   const [confirmDelete, setConfirmDelete] = useState(false)
   const [rate, setRate] = useState<number | null>(null)
   const firstSample = useRef<{ t: number; bytes: number } | null>(null)
@@ -219,13 +220,14 @@ export function LocalSetup({ model, onChanged }: LocalSetupProps) {
         : 'active'
   const verifyState: ChecklistState = ready ? 'done' : 'waiting'
 
-  const run = async (fn: () => Promise<unknown>, errorKey: string) => {
+  const run = async (fn: () => Promise<unknown>) => {
     setBusy(true)
     setNotice(null)
+    setActionError(null)
     try {
       await fn()
     } catch (e) {
-      setNotice(t(errorKey, { error: String(e) }))
+      setActionError(e)
     } finally {
       setBusy(false)
     }
@@ -235,13 +237,13 @@ export function LocalSetup({ model, onChanged }: LocalSetupProps) {
     run(async () => {
       await apiPost(`/models/${model.adapter_id}/download`, {})
       await onChanged()
-    }, 'cloud.models.downloadError')
+    })
 
   const cancelDownload = () =>
     run(async () => {
       await apiPost(`/models/${model.adapter_id}/download/cancel`, {})
       await onChanged()
-    }, 'cloud.models.cancelError')
+    })
 
   const deleteWeights = () => {
     if (!confirmDelete) {
@@ -253,22 +255,27 @@ export function LocalSetup({ model, onChanged }: LocalSetupProps) {
     void run(async () => {
       await apiDelete(`/models/${model.adapter_id}`)
       await onChanged()
-    }, 'cloud.models.deleteError')
+    })
   }
 
-  const start = () =>
-    run(async () => {
-      const parsed = Number(port)
-      if (!Number.isInteger(parsed) || parsed < 1024 || parsed > 65535) throw new Error(t('cloud.models.invalidPort'))
+  const start = () => {
+    const parsed = Number(port)
+    if (!Number.isInteger(parsed) || parsed < 1024 || parsed > 65535) {
+      setActionError(null)
+      setNotice(t('cloud.models.invalidPort'))
+      return
+    }
+    void run(async () => {
       setServe(await apiPost<ServeStatus>(`/models/${model.adapter_id}/serve/start`, { port: parsed }))
       await loadServe()
-    }, 'cloud.models.serveError')
+    })
+  }
 
   const stop = () =>
     run(async () => {
       await apiPost('/models/serve/stop', {})
       await loadServe()
-    }, 'cloud.models.serveError')
+    })
 
   const changeVariant = (repo: string) =>
     run(async () => {
@@ -283,12 +290,13 @@ export function LocalSetup({ model, onChanged }: LocalSetupProps) {
         mlx: { ...(current.overrides.mlx ?? {}), repo },
       })
       await onChanged()
-    }, 'cloud.models.serveError')
+    })
 
   const connectHf = async () => {
     // The popup must be reserved synchronously from the click, or the browser blocks the OAuth
     // tab opened after the request.
     const popup = window.open('', '_blank', 'noopener,noreferrer')
+    setActionError(null)
     try {
       const next = await apiPost<HuggingFaceAuthState>('/models/huggingface/auth/start', {})
       setHf(next)
@@ -298,7 +306,7 @@ export function LocalSetup({ model, onChanged }: LocalSetupProps) {
       } else popup?.close()
     } catch (e) {
       popup?.close()
-      setNotice(String(e))
+      setActionError(e)
     }
   }
 
@@ -343,6 +351,7 @@ export function LocalSetup({ model, onChanged }: LocalSetupProps) {
         </span>
       }
     >
+      {actionError != null && <ErrorNotice error={actionError} onDismiss={() => setActionError(null)} />}
       {notice && <Notice tone="warn">{notice}</Notice>}
       {model.vram_warning && (
         <p className="mb-2 flex items-start gap-1 text-[11px] text-[color:var(--color-warn)]">

@@ -3,7 +3,7 @@ import { useI18n } from '../../i18n'
 import { apiPost } from '../../lib/api'
 import { useConfirm } from '../confirm'
 import { saveInferenceToBackend, requireInferenceConnection } from '../inference'
-import { Field } from '../ui'
+import { ErrorNotice, Field } from '../ui'
 import type { ProviderPanelProps } from './CloudSetup'
 import { CommandBox } from './CommandBox'
 import { PodList, type PodAction } from './PodList'
@@ -21,6 +21,7 @@ export function RunpodPanel({ adapterId, modelLabel }: ProviderPanelProps) {
   const [pods, setPods] = useState<RentedInstance[]>([])
   const [busy, setBusy] = useState(false)
   const [notice, setNotice] = useState<string | null>(null)
+  const [error, setError] = useState<unknown>(null)
 
   const load = async () => {
     if (!apiKey.trim()) {
@@ -29,6 +30,7 @@ export function RunpodPanel({ adapterId, modelLabel }: ProviderPanelProps) {
     }
     setBusy(true)
     setNotice(null)
+    setError(null)
     try {
       const res = await apiPost<{ items: RentedInstance[] }>('/system/cloud/runpod/pods', {
         api_key: apiKey.trim(),
@@ -40,7 +42,7 @@ export function RunpodPanel({ adapterId, modelLabel }: ProviderPanelProps) {
           : t('cloud.control.found', { count: res.items.length }),
       )
     } catch (e) {
-      setNotice(t('cloud.control.loadError', { error: String(e) }))
+      setError(e)
     } finally {
       setBusy(false)
     }
@@ -56,6 +58,7 @@ export function RunpodPanel({ adapterId, modelLabel }: ProviderPanelProps) {
       if (!ok) return
     }
     setBusy(true)
+    setError(null)
     try {
       await apiPost('/system/cloud/runpod/control', { api_key: apiKey.trim(), pod_id: podId, action })
       setNotice(
@@ -65,7 +68,7 @@ export function RunpodPanel({ adapterId, modelLabel }: ProviderPanelProps) {
       )
       await load()
     } catch (e) {
-      setNotice(t('cloud.control.commandError', { error: e instanceof Error ? e.message : String(e) }))
+      setError(e)
     } finally {
       setBusy(false)
     }
@@ -73,6 +76,7 @@ export function RunpodPanel({ adapterId, modelLabel }: ProviderPanelProps) {
 
   const activate = async (pod: RentedInstance) => {
     const url = `https://${pod.id}-8888.proxy.runpod.net/v1`
+    setError(null)
     try {
       await requireInferenceConnection({ url, model: modelLabel, apiKey: apiKey.trim() || undefined, adapterId })
       await saveInferenceToBackend({
@@ -84,7 +88,7 @@ export function RunpodPanel({ adapterId, modelLabel }: ProviderPanelProps) {
       })
       setNotice(t('cloud.control.runpodProxySet', { url }))
     } catch (e) {
-      setNotice(t('cloud.control.commandError', { error: e instanceof Error ? e.message : String(e) }))
+      setError(e)
     }
   }
 
@@ -99,6 +103,7 @@ export function RunpodPanel({ adapterId, modelLabel }: ProviderPanelProps) {
           <p className="mt-1 text-[11px] text-[color:var(--color-ink-2)]">{t('cloud.control.guidedModelHint')}</p>
         </div>
 
+        {error != null && <ErrorNotice error={error} onDismiss={() => setError(null)} />}
         {notice && (
           <div className="border border-[color:var(--color-rule)] bg-[color:var(--color-fill)] px-3 py-2 text-[12px]">
             {notice}

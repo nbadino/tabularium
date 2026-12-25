@@ -7,11 +7,12 @@ the instance and only the admin writes it. The cloud endpoints (tunnel, Vast.ai)
 """
 from __future__ import annotations
 
+import logging
 import platform
 import sys
 import time
 
-from fastapi import APIRouter, Depends, HTTPException
+from fastapi import APIRouter, Depends
 from fastapi.responses import FileResponse
 
 from ..services.model_adapters import get_adapter, list_adapters
@@ -27,8 +28,10 @@ from .. import config
 from ..adapters import system as systemstore
 from ..db import connect
 from ..services import auth as authsvc
+from ..errors import AppError, raise_mapped_error
 
 router = APIRouter(tags=["system"])
+logger = logging.getLogger(__name__)
 
 _INFERENCE_HEALTH_TTL = 10.0
 _inference_health_cache: tuple[str, float, dict] | None = None
@@ -63,19 +66,19 @@ def create_backup(user: dict = Depends(_admin)) -> dict:
 def download_backup(name: str, user: dict = Depends(_admin)) -> FileResponse:
     path = (backupsvc.backup_dir() / name).resolve()
     if path.parent != backupsvc.backup_dir().resolve() or not path.is_file():
-        raise HTTPException(status_code=404, detail="backup non trovato")
+        raise AppError(404, 'backup_not_found')
     return FileResponse(path, media_type="application/octet-stream", filename=path.name)
 
 
 @router.post("/api/system/backup/{name}/restore")
 def restore_backup(name: str, confirm: bool = False, user: dict = Depends(_admin)) -> dict:
     if not confirm:
-        raise HTTPException(status_code=409, detail="restore distruttivo: conferma richiesta")
+        raise AppError(409, 'restore_confirm')
     try:
         before = backupsvc.create_backup(reason="pre-restore", keep=name)
         restored = backupsvc.restore(name)
     except (OSError, RuntimeError, ValueError) as exc:
-        raise HTTPException(status_code=400, detail=str(exc)) from exc
+        raise_mapped_error(400, "system_backup_restore_failed", exc, logger=logger)
     return {"pre_backup": before, **restored}
 
 
@@ -86,7 +89,7 @@ def put_secret(payload: SecretIn, user: dict = Depends(_admin)) -> SecretOut:
     try:
         ref = vault.put(payload.name, payload.value)
     except (RuntimeError, ValueError) as exc:
-        raise HTTPException(status_code=400, detail=str(exc)) from exc
+        raise_mapped_error(400, "system_vault_failed", exc, logger=logger)
     with connect() as conn:
         from ..services import audit as auditsvc
         auditsvc.record(conn, user, "secret.updated", resource_type="secret", payload={"name": payload.name})
@@ -114,7 +117,7 @@ def delete_secret(name: str, user: dict = Depends(_admin)) -> SecretOut:
     try:
         vault.delete(name)
     except ValueError as exc:
-        raise HTTPException(status_code=400, detail=str(exc)) from exc
+        raise_mapped_error(400, "system_vault_failed", exc, logger=logger)
     with connect() as conn:
         from ..services import audit as auditsvc
         auditsvc.record(conn, user, "secret.deleted", resource_type="secret", payload={"name": name})
@@ -156,7 +159,7 @@ def model_settings_for(adapter_id: str, user: dict = Depends(authsvc.get_current
     try:
         return model_settings.get_settings(adapter_id)
     except ValueError as exc:
-        raise HTTPException(status_code=404, detail=str(exc)) from exc
+        raise_mapped_error(404, "model_settings_not_found", exc, logger=logger)
 
 
 @router.put("/api/system/model-settings/{adapter_id}")
@@ -165,7 +168,7 @@ def save_model_settings(adapter_id: str, payload: dict, user: dict = Depends(_ad
     try:
         return model_settings.save_settings(adapter_id, payload, actor=user)
     except ValueError as exc:
-        raise HTTPException(status_code=404, detail=str(exc)) from exc
+        raise_mapped_error(404, "model_settings_not_found", exc, logger=logger)
 
 
 @router.get("/api/system/layout-checkpoints")
@@ -514,16 +517,16 @@ def browse_folders(path: str | None = None, _user: dict = Depends(_admin)) -> di
     try:
         base = base.resolve()
     except OSError as exc:
-        raise HTTPException(status_code=400, detail=str(exc)) from exc
+        raise_mapped_error(400, "system_path_invalid", exc, logger=logger)
     if not base.is_dir():
-        raise HTTPException(status_code=404, detail="cartella non trovata")
+        raise AppError(404, 'folder_not_found')
     dirs: list[dict] = []
     files = 0
     seen = 0
     try:
         entries = sorted(base.iterdir(), key=lambda p: p.name.lower())
     except PermissionError as exc:
-        raise HTTPException(status_code=403, detail="cartella non leggibile") from exc
+        raise AppError(403, 'folder_unreadable') from exc
     for entry in entries:
         seen += 1
         if seen > _BROWSE_LIMIT:
@@ -563,7 +566,4 @@ def pick_folder(start: str | None = None, _user: dict = Depends(_admin)) -> dict
     try:
         return {"path": native_picker.pick_folder(start)}
     except native_picker.PickerUnavailable as exc:
-        raise HTTPException(
-            status_code=501,
-            detail=f"finestra di sistema non disponibile: {exc}",
-        ) from exc
+        raise_mapped_error(501, "system_dialog_unavailable", exc, logger=logger)

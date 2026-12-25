@@ -52,6 +52,7 @@ from ..services import table_hint as table_hint_svc
 from ..services.evaluate import has_finished_training
 from ..services.i18n import msg, parse_lang
 from .deps import require_resource
+from ..errors import AppError
 
 router = APIRouter(
     tags=["projects"],
@@ -66,7 +67,7 @@ def _run_scan_job(job_id: str, project_id: int, lang: str, confirm_missing: bool
     try:
         project = projectstore.get(project_id)
         if project is None:
-            raise HTTPException(status_code=404, detail="progetto non trovato")
+            raise AppError(404, 'project_not_found')
         archive_dir = project["archive_dir"]
 
         def progress(index: int, candidate, report) -> None:
@@ -123,7 +124,7 @@ CONVENTIONS_DEFAULT = [
 def _settings_or_404(project_id: int) -> dict:
     settings = projectstore.settings_json_or_none(project_id)
     if settings is None:
-        raise HTTPException(status_code=404, detail="progetto non trovato")
+        raise AppError(404, 'project_not_found')
     return settings
 
 
@@ -133,14 +134,14 @@ def _editing_settings(project_id: int):
     two saves at once no longer erase each other. An exception discards the change."""
     with projectstore.editing_settings(project_id) as settings:
         if settings is None:
-            raise HTTPException(status_code=404, detail="progetto non trovato")
+            raise AppError(404, 'project_not_found')
         yield settings
 
 
 def _get_project_or_404(_conn, project_id: int):
     row = projectstore.get(project_id)
     if row is None:
-        raise HTTPException(status_code=404, detail="progetto non trovato")
+        raise AppError(404, 'project_not_found')
     return row
 
 
@@ -208,7 +209,7 @@ def create_project(
         authsvc.require_role(user, "admin")
     archive_dir = str(Path(payload.archive_dir).expanduser().resolve()) if payload.archive_dir else None
     if archive_dir and not Path(archive_dir).is_dir():
-        raise HTTPException(status_code=400, detail="la cartella archivio non esiste")
+        raise AppError(400, 'archive_dir_missing')
     project_id = projectstore.create(
         payload.name,
         root_dir=str(config.DATA_DIR),
@@ -241,7 +242,7 @@ def get_project(
 def _require_project_manager(project_id: int, user: dict) -> str:
     level = authsvc.require_project_access(project_id, user, write=True)
     if level != "owner" and not authsvc.is_admin(user):
-        raise HTTPException(status_code=403, detail="solo il proprietario può gestire l'accesso")
+        raise AppError(403, 'only_owner_shares')
     return level
 
 
@@ -268,7 +269,7 @@ def set_project_member(
 ) -> ProjectMemberOut:
     _require_project_manager(project_id, user)
     if payload.user_id not in (None, user_id):
-        raise HTTPException(status_code=400, detail="user_id incoerente")
+        raise AppError(400, 'user_id_mismatch')
     member = members.set_member(project_id, user_id, payload.role, actor=user)
     return ProjectMemberOut(**member)
 
@@ -615,7 +616,7 @@ def save_table_header(
 ) -> KnownTableHeaderOut:
     name = payload.name.strip()
     if not name:
-        raise HTTPException(status_code=422, detail="nome intestazione vuoto")
+        raise AppError(422, 'header_name_empty')
     now = datetime.now(timezone.utc).isoformat()
     item = KnownTableHeaderOut(
         id=uuid.uuid4().hex,
@@ -645,7 +646,7 @@ def delete_table_header(
         items = [entry for entry in settings.get("known_table_headers", []) if isinstance(entry, dict)]
         kept = [entry for entry in items if entry.get("id") != header_id]
         if len(kept) == len(items):
-            raise HTTPException(status_code=404, detail="intestazione non trovata")
+            raise AppError(404, 'header_not_found')
         settings["known_table_headers"] = kept
     return {"deleted": True, "id": header_id}
 
@@ -657,17 +658,11 @@ def delete_project(
     _auth: dict = Depends(require_resource(write=True)),
 ) -> dict:
     if not confirm:
-        raise HTTPException(
-            status_code=400,
-            detail="operazione distruttiva: passa ?confirm=true per eliminare il progetto",
-        )
+        raise AppError(400, 'destructive')
     # Deleting a project is irreversible: only the owner (or an admin, who has "owner" level)
     # can do it, not an invited editor.
     if authsvc.require_project_access(project_id, _auth, write=True) != "owner":
-        raise HTTPException(
-            status_code=403,
-            detail="solo il proprietario del progetto può eliminarlo",
-        )
+        raise AppError(403, 'only_owner_deletes')
     project = _get_project_or_404(None, project_id)
     # remove the page thumbnails before the rows that name them
     for page_id in projectstore.page_ids(project_id):
@@ -691,7 +686,7 @@ def start_scan(project_id: int, request: Request, confirm_missing: bool = Query(
     with connect() as conn:
         project = _get_project_or_404(None, project_id)
         if not project["archive_dir"] or not Path(project["archive_dir"]).is_dir():
-            raise HTTPException(status_code=400, detail="archive_dir non valida")
+            raise AppError(400, 'archive_dir_invalid')
     job_id = uuid.uuid4().hex
     with _scan_jobs_lock:
         _scan_jobs[job_id] = {"id": job_id, "project_id": project_id, "status": "running", "current": 0, "total": 0, "phase": "discovering", "report": None}
@@ -705,7 +700,7 @@ def scan_job(project_id: int, job_id: str, _auth: dict = Depends(require_resourc
         job = _scan_jobs.get(job_id)
     # The job must belong to the project the caller was authorised on.
     if not job or job.get("project_id") != project_id:
-        raise HTTPException(status_code=404, detail="scan job non trovato")
+        raise AppError(404, 'scan_job_not_found')
     return job
 
 
@@ -720,7 +715,7 @@ def scan_project(
     project = _get_project_or_404(None, project_id)
     archive_dir = project["archive_dir"]
     if not archive_dir or not Path(archive_dir).is_dir():
-        raise HTTPException(status_code=400, detail="archive_dir non valida")
+        raise AppError(400, 'archive_dir_invalid')
     report = scanmod.run_scan(
         project_id, archive_dir, confirm_missing=confirm_missing, lang=lang
     )
@@ -779,9 +774,9 @@ async def import_uploaded_folder(
     with connect() as conn:
         _get_project_or_404(None, project_id)
     if collection_id is not None and collectionstore.get(project_id, collection_id) is None:
-        raise HTTPException(status_code=404, detail=msg("collection_not_found", lang))
+        raise AppError(404, 'collection_not_found')
     if not files:
-        raise HTTPException(status_code=400, detail=msg("no_file_selected", lang))
+        raise AppError(400, 'no_file_selected')
     session_dir = config.DATA_DIR / str(project_id) / "uploads" / uuid.uuid4().hex
     session_dir.mkdir(parents=True, exist_ok=False)
     saved = unsupported = 0

@@ -14,6 +14,7 @@ from ..adapters import collections as collectionstore
 from ..adapters import runs as runstore
 from ..services.i18n import msg, parse_lang
 from .deps import require_resource
+from ..errors import AppError
 
 router = APIRouter(
     tags=["recognition"],
@@ -61,9 +62,9 @@ def create_recognition_run(
 ) -> dict:
     lang = parse_lang(request.headers.get("accept-language"))
     if payload.mode == "replace_all" and not payload.confirm:
-        raise HTTPException(status_code=409, detail=msg("prefill_confirm", lang))
+        raise AppError(409, 'prefill_confirm')
     if payload.stop_policy != "none" and payload.profile_id is None and not authsvc.is_admin(user):
-        raise HTTPException(status_code=403, detail="solo un amministratore può disattivare l'inferenza globale")
+        raise AppError(403, 'only_admin_inference_off')
     return recognitionsvc.create_run(
         project_id,
         payload.page_ids,
@@ -88,7 +89,7 @@ def get_recognition_run(
     # weighed megabytes on a long session.
     run = recognitionsvc.get_run(run_id, results=result_page if result_page is not None else "none")
     if int(run["project_id"]) != project_id:
-        raise HTTPException(status_code=404, detail="sessione di riconoscimento non trovata")
+        raise AppError(404, 'recognition_session_not_found')
     return run
 
 
@@ -97,7 +98,7 @@ def _run_in_project_or_404(run_id: int, project_id: int) -> None:
     project ids was the heaviest part of cancel, retry and export."""
     row = runstore.get(run_id)
     if row is None or int(row["project_id"]) != project_id:
-        raise HTTPException(status_code=404, detail="sessione di riconoscimento non trovata")
+        raise AppError(404, 'recognition_session_not_found')
 
 
 @router.post("/api/projects/{project_id}/recognition-runs/{run_id}/cancel")
@@ -163,9 +164,9 @@ def export_recognition_run(
     if collection is not None and collection != "none":
         lang = parse_lang(request.headers.get("accept-language"))
         if not collection.isdigit():
-            raise HTTPException(status_code=400, detail=msg("collection_filter_invalid", lang))
+            raise AppError(400, 'collection_filter_invalid')
         if collectionstore.get(project_id, int(collection)) is None:
-            raise HTTPException(status_code=404, detail=msg("collection_not_found", lang))
+            raise AppError(404, 'collection_not_found')
     body, filename = recognitionsvc.export_document(run_id, scope, format, collection)
     if format == "pdf":
         return StreamingResponse(body, media_type="application/pdf", headers=_attachment(filename))

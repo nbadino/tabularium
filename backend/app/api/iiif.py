@@ -13,6 +13,7 @@ from ..services import auth as authsvc
 from ..services import iiif_import
 from ..services.i18n import msg, parse_lang
 from .deps import require_resource
+from ..errors import AppError
 
 router = APIRouter(tags=["iiif"], dependencies=[Depends(authsvc.get_current_user)])
 
@@ -79,14 +80,14 @@ def start_import(
     lang = _lang(request)
     _get_project_or_404(None, project_id)
     if payload.collection_id is not None and payload.collection_name:
-        raise HTTPException(status_code=422, detail=msg("zip_target_ambiguous", lang))
+        raise AppError(422, 'zip_target_ambiguous')
     if payload.collection_id is not None and collectionstore.get(project_id, payload.collection_id) is None:
-        raise HTTPException(status_code=404, detail=msg("collection_not_found", lang))
+        raise AppError(404, 'collection_not_found')
     manifest = iiif_import.read_manifest(payload.url, lang)
     total = len(manifest.canvases)
     last = payload.last or total
     if not payload.first <= last <= total:
-        raise HTTPException(status_code=422, detail=msg("iiif_range", lang, total=total))
+        raise AppError(422, 'iiif_range', params={'total': total})
     job_id = uuid.uuid4().hex
     with _lock:
         _cancels[job_id] = threading.Event()
@@ -103,7 +104,7 @@ def _job(project_id: int, job_id: str, request: Request) -> dict:
         job = dict(_jobs.get(job_id) or {})
     # The job must belong to the project the caller was authorised on.
     if job.get("project_id") != project_id:
-        raise HTTPException(status_code=404, detail=msg("iiif_job_not_found", _lang(request)))
+        raise AppError(404, 'iiif_job_not_found')
     return job
 
 

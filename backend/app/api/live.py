@@ -19,6 +19,7 @@ from fastapi import APIRouter, HTTPException, WebSocket, WebSocketDisconnect
 from ..adapters import pages as pagestore
 from ..services import auth as authsvc
 from ..services import live
+from ..errors import AppError
 
 router = APIRouter(tags=["live"])
 
@@ -44,7 +45,7 @@ def authorize_page(page_id: int, user: dict | None) -> tuple[int, int, bool]:
     """
     info = page_info(page_id)
     if info is None:
-        raise HTTPException(status_code=404, detail="pagina non trovata")
+        raise AppError(404, 'page_not_found')
     project_id, revision = info
     level = authsvc.require_project_access(project_id, user, write=False)
     return project_id, revision, level in ("owner", "editor")

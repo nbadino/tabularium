@@ -466,7 +466,7 @@ export function TableWorkspacePanel({
         setSaveVersion((v) => v + 1)
         setNotice(null)
       } catch (error) {
-        setNotice(error instanceof Error ? t('table.saveFailedWith', { msg: error.message }) : t('table.saveFailed'))
+        setNotice(t('table.saveFailedWith', { msg: describeError(error).messaggio }))
         throw error
       } finally {
         if (pendingSave.current?.promise === operation) pendingSave.current = null

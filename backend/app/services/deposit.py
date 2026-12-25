@@ -31,6 +31,7 @@ from ..domain import table_series as domain
 from . import table_series
 from .i18n import msg
 from .table_checks import check_grid
+from ..errors import AppError
 
 LICENSES = {
     "CC-BY-4.0": "https://creativecommons.org/licenses/by/4.0/",
@@ -254,13 +255,13 @@ def build(
     """Write the package under `work` and return the ZIP."""
     meta = get_metadata(project_id)
     if not meta["title"].strip() or not meta["creators"]:
-        raise HTTPException(status_code=409, detail=msg("deposit_incomplete", lang))
+        raise AppError(409, 'deposit_incomplete')
     found, _ = table_series.read(project_id, verified_only)
     chosen = [s for s in found if series_ids is None or s.id in series_ids]
     if series_ids is not None and len(chosen) != len(set(series_ids)):
-        raise HTTPException(status_code=404, detail=msg("table_series_gone", lang))
+        raise AppError(404, 'table_series_gone')
     if not chosen:
-        raise HTTPException(status_code=409, detail=msg("deposit_empty", lang))
+        raise AppError(409, 'deposit_empty')
 
     base = work / (_slug(meta["title"]) or f"project-{project_id}")
     (base / "tables").mkdir(parents=True)

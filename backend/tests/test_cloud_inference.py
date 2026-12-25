@@ -1975,7 +1975,9 @@ def test_provision_log_failure_is_not_a_502(monkeypatch):
     with TestClient(app) as client:
         res = client.post("/api/system/cloud/vast/provision/log", json={"host": "1.2.3.4", "port": 22})
     assert res.status_code == 424
-    assert "Host key verification failed" in res.json()["detail"]
+    body = res.json()
+    assert body["code"] == "cloud_provision_error"
+    assert "Host key verification failed" not in body["detail"]
 
 
 def test_rent_refuses_a_gpu_below_the_models_requirements(monkeypatch):

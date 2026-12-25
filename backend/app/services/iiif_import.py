@@ -29,6 +29,7 @@ from . import images as imgmod
 from . import scan as scanmod
 from .i18n import msg
 from .url_security import validate_endpoint
+from ..errors import AppError
 
 MANIFEST_MAX_BYTES = 64 << 20
 IMAGE_MAX_BYTES = 256 << 20
@@ -117,11 +118,11 @@ def read_manifest(url: str, lang: str | None = None) -> iiif.Manifest:
             _fetch(client, url, target, MANIFEST_MAX_BYTES, "application/ld+json, application/json;q=0.9, */*;q=0.1")
         return iiif.parse(json.loads(target.read_bytes()), url)
     except FetchError as exc:
-        raise HTTPException(status_code=400, detail=msg(exc.code, lang, **exc.params)) from exc
+        raise AppError(400, exc.code, params=exc.params) from exc
     except iiif.NotAManifest as exc:
-        raise HTTPException(status_code=400, detail=msg(exc.code, lang)) from exc
+        raise AppError(400, exc.code) from exc
     except (ValueError, RecursionError) as exc:
-        raise HTTPException(status_code=400, detail=msg("iiif_not_manifest", lang)) from exc
+        raise AppError(400, 'iiif_not_manifest') from exc
     finally:
         target.unlink(missing_ok=True)
 

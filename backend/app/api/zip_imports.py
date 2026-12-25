@@ -14,6 +14,7 @@ from ..services import auth as authsvc
 from ..services import zip_import
 from ..services.i18n import msg, parse_lang
 from .deps import require_resource
+from ..errors import AppError
 
 router = APIRouter(
     tags=["zip-imports"],
@@ -46,7 +47,7 @@ def _lang(request: Request) -> str:
 
 
 def _refusal(exc: zip_import.UploadError, lang: str) -> HTTPException:
-    return HTTPException(status_code=exc.status, detail=msg(exc.code, lang, **exc.params))
+    return AppError(exc.status, exc.code, params=exc.params)
 
 
 def _project_or_404(project_id: int) -> None:
@@ -76,13 +77,13 @@ async def upload_chunk(
     lang = _lang(request)
     declared = int(request.headers.get("content-length") or 0)
     if declared > zip_import.config.ZIP_CHUNK_BYTES:
-        raise HTTPException(status_code=413, detail=msg("zip_chunk_too_large", lang))
+        raise AppError(413, 'zip_chunk_too_large')
     try:
         data = await request.body()
     except ClientDisconnect as exc:
         # The connection dropped mid-piece: nothing was written, the browser asks
         # where the upload stands and sends the piece again.
-        raise HTTPException(status_code=400, detail=msg("zip_chunk_interrupted", lang)) from exc
+        raise AppError(400, 'zip_chunk_interrupted') from exc
     try:
         return zip_import.append_chunk(project_id, upload_id, offset, data)
     except zip_import.UploadError as exc:
@@ -154,9 +155,9 @@ def import_upload(
 ) -> dict:
     lang = _lang(request)
     if payload.collection_id is not None and payload.collection_name:
-        raise HTTPException(status_code=422, detail=msg("zip_target_ambiguous", lang))
+        raise AppError(422, 'zip_target_ambiguous')
     if payload.collection_id is not None and collectionstore.get(project_id, payload.collection_id) is None:
-        raise HTTPException(status_code=404, detail=msg("collection_not_found", lang))
+        raise AppError(404, 'collection_not_found')
     try:
         # Refuse at once what the job would refuse: an unknown, incomplete or
         # already imported archive, or one over a global limit.
@@ -182,5 +183,5 @@ def import_job(
         job = _jobs.get(job_id)
         job = dict(job) if job else None
     if not job or job.get("project_id") != project_id:
-        raise HTTPException(status_code=404, detail=msg("zip_job_not_found", _lang(request)))
+        raise AppError(404, 'zip_job_not_found')
     return job

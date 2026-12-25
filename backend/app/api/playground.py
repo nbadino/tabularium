@@ -2,10 +2,11 @@
 from __future__ import annotations
 
 import json
+import logging
 from io import BytesIO
 from typing import Callable, Literal
 
-from fastapi import APIRouter, Depends, File, Form, HTTPException, Request, UploadFile
+from fastapi import APIRouter, Depends, File, Form, Request, UploadFile
 from PIL import Image as PILImage, ImageOps, UnidentifiedImageError
 
 from pydantic import BaseModel
@@ -19,11 +20,13 @@ from ..services import pages as pagesvc
 from ..services import auth as authsvc
 from ..services import table_hint as table_hint_svc
 from ..services.i18n import msg, parse_lang
+from ..errors import AppError, raise_mapped_error
 
 router = APIRouter(
     tags=["playground"],
     dependencies=[Depends(authsvc.get_current_user)],
 )
+logger = logging.getLogger(__name__)
 
 _TEXT_LABELS = {l.name for l in labeling.DEFAULT_LABELS if l.prompt_kind == "text"}
 _MAX_UPLOAD_BYTES = 40 * 1024 * 1024
@@ -48,15 +51,15 @@ def playground_parse(
     page = pagestore.get(payload.page_id)
     project = projectstore.get(payload.project_id)
     if page is None or project is None or page["project_id"] != payload.project_id:
-        raise HTTPException(status_code=404, detail="pagina non trovata nel progetto")
+        raise AppError(404, 'page_not_found_in_project')
     # project_id is in the body, not in the path: access is checked by hand.
     authsvc.require_project_access(payload.project_id, user, write=False)
 
     image = pagesvc.load_source_image(page)
     if image is None:
-        raise HTTPException(status_code=404, detail="immagine sorgente non disponibile")
+        raise AppError(404, 'image_unavailable')
     if payload.server_url is not None or payload.model is not None:
-        raise HTTPException(status_code=400, detail="usa il profilo di inferenza approvato dall'amministratore")
+        raise AppError(400, 'use_approved_profile')
     w, h = page["width"], page["height"]
     if payload.engine == "ocr":
         return _parse_with_ocr_image(image, w, h, request)
@@ -85,14 +88,14 @@ def playground_parse_upload(
     """Analyze a standalone uploaded image without registering it in a project."""
     raw = file.file.read(_MAX_UPLOAD_BYTES + 1)
     if not raw:
-        raise HTTPException(status_code=422, detail="file immagine vuoto")
+        raise AppError(422, 'playground_empty_image')
     if len(raw) > _MAX_UPLOAD_BYTES:
-        raise HTTPException(status_code=413, detail="immagine troppo grande")
+        raise AppError(413, 'playground_image_too_large')
     try:
         with PILImage.open(BytesIO(raw)) as opened:
             image = ImageOps.exif_transpose(opened).convert("RGB")
     except (UnidentifiedImageError, OSError, ValueError) as exc:
-        raise HTTPException(status_code=422, detail="formato immagine non valido o danneggiato") from exc
+        raise AppError(422, 'playground_invalid_image') from exc
 
     w, h = image.size
     if engine == "ocr":
@@ -146,10 +149,7 @@ def _parse_with_model_image(
     use_end2end = not use_official and not modes.get("supports_two_stage") and modes.get("supports_end2end")
     if not use_official and not use_end2end and not modes.get("supports_two_stage"):
         lang = parse_lang(request.headers.get("accept-language"))
-        raise HTTPException(
-            status_code=409,
-            detail=msg("playground_needs_layout", lang, model=client.model or client.adapter.adapter_id),
-        )
+        raise AppError(409, 'playground_needs_layout', params={'model': client.model or client.adapter.adapter_id})
 
     try:
         if use_official:
@@ -170,10 +170,9 @@ def _parse_with_model_image(
         else:
             pred = client.layout(image)
     except Exception as exc:  # noqa: BLE001
-        raise HTTPException(
-            status_code=503,
-            detail=f"vLLM non raggiungibile ({client.url}): {exc}",
-        ) from exc
+        raise_mapped_error(
+            503, "vllm_endpoint_unreachable", exc, logger=logger, params={"url": client.url}
+        )
 
     items = []
     for it in pred:
@@ -225,7 +224,7 @@ def _parse_with_ocr_image(image, w: int, h: int, request: Request) -> dict:
     engine = ocrmod.OcrEngine()
     if not engine.available:
         lang = parse_lang(request.headers.get("accept-language"))
-        raise HTTPException(status_code=409, detail=msg("playground_ocr_unavailable", lang))
+        raise AppError(409, 'playground_ocr_unavailable')
     sx = w / image.width if image.width else 1.0
     sy = h / image.height if image.height else 1.0
     items = []
