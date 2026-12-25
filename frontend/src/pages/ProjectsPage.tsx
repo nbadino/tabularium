@@ -133,7 +133,7 @@ export default function ProjectsPage() {
   const [params, setParams] = useSearchParams()
   const creating = params.get('nuovo') === '1'
   const [query, setQuery] = useState('')
-  const [items, setItems] = useState<Project[]>([])
+  const [items, setItems] = useState<Project[] | null>(null)
   const [runs, setRuns] = useState<RecognitionRun[]>([])
   const [loading, setLoading] = useState(true)
   const [error, setError] = useState<unknown>(null)
@@ -157,11 +157,14 @@ export default function ProjectsPage() {
     if (list?.length) openCreate(Array.from(list))
   }
 
-  const load = () =>
-    apiGet<{ items: Project[] }>('/projects')
+  const load = (showLoading = false) => {
+    if (showLoading) setLoading(true)
+    setError(null)
+    return apiGet<{ items: Project[] }>('/projects')
       .then((r) => setItems(r.items))
       .catch(setError)
       .finally(() => setLoading(false))
+  }
   // A list without the runs in progress is still a list: their failure stays silent.
   const loadRuns = () =>
     apiGet<{ items: RecognitionRun[] }>('/recognition-runs')
@@ -181,7 +184,7 @@ export default function ProjectsPage() {
   }, [reading])
 
   const shared = (p: Project) => auth.enabled && (p.access?.source === 'member' || (p.members_count ?? 1) > 1)
-  const filtered = items.filter((p) => p.name.toLocaleLowerCase().includes(query.trim().toLocaleLowerCase()) && (
+  const filtered = (items ?? []).filter((p) => p.name.toLocaleLowerCase().includes(query.trim().toLocaleLowerCase()) && (
     filter === 'all' || (filter === 'mine' ? p.owner_id === auth.user?.id : p.access?.source === 'member')
   ))
 
@@ -192,13 +195,22 @@ export default function ProjectsPage() {
       onDragLeave={canCreate ? (e) => { if (!e.currentTarget.contains(e.relatedTarget as Node | null)) setDragging(false) } : undefined}
       onDrop={canCreate ? (e) => { e.preventDefault(); setDragging(false); choose(e.dataTransfer.files) } : undefined}
     >
-      {error != null && <div className="mb-3"><ErrorNotice error={error} onDismiss={() => setError(null)} /></div>}
+      {error != null && (
+        <div className="mb-3">
+          <ErrorNotice
+            error={error}
+            onRetry={() => { void load(true); void loadRuns() }}
+            retrying={loading}
+            onDismiss={items !== null ? () => setError(null) : undefined}
+          />
+        </div>
+      )}
       {creating && canCreate && (
         <NewProjectDialog key={files.map((f) => f.name).join('|')} files={files} onClose={closeCreate} />
       )}
 
-      {loading ? <Loading label={t('common.loading')} /> : items.length === 0 ? (
-        canCreate ? (
+      {loading ? <Loading label={t('common.loading')} /> : items === null ? null : items.length === 0 ? (
+        error == null && (canCreate ? (
           <FirstLaunch dragging={dragging}>
             <input ref={filesInput} type="file" multiple accept={ACCEPT} className="hidden" onChange={(e) => choose(e.target.files)} />
             <input ref={folderInput} type="file" multiple className="hidden" onChange={(e) => choose(e.target.files)} {...({ webkitdirectory: '', directory: '' } as InputHTMLAttributes<HTMLInputElement>)} />
@@ -211,7 +223,7 @@ export default function ProjectsPage() {
             <h1 className="home-title">{t('projects.title')}</h1>
             <p className="text-[14px] text-[color:var(--color-ink-2)]">{t('team.noAssignedProjects')}</p>
           </>
-        )
+        ))
       ) : (
         <>
           <Resume projects={items} />

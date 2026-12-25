@@ -874,6 +874,7 @@ export const en: Dict = {
     cancel: 'Cancel',
     confirm: 'Confirm',
     retry: 'Retry',
+    retrying: 'Retrying…',
     save: 'Save',
     saving: 'Saving…',
     delete: 'Delete',

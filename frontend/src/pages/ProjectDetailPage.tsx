@@ -64,6 +64,8 @@ export default function ProjectDetailPage() {
   const navigate = useNavigate()
 
   const [project, setProject] = useState<Project | null>(null)
+  const [projectLoading, setProjectLoading] = useState(true)
+  const [reloadKey, setReloadKey] = useState(0)
   const [pages, setPages] = useState<PageItem[]>([])
   const [busy, setBusy] = useState(false)
   const [pagesLoading, setPagesLoading] = useState(true)
@@ -139,19 +141,28 @@ export default function ProjectDetailPage() {
   }, [projectId, reportUserId])
 
   useEffect(() => {
+    let alive = true
     setProject(null)
+    setProjectLoading(true)
     setPages([])
     setPagesLoading(true)
+    setError(null)
     setPageQuery('')
     setPageLimit(50)
     setSelected(new Set())
-    apiGet<Project>(`/projects/${projectId}`).then((p) => { setProject(p); writeActiveProject(p.id) }).catch(setError)
+    apiGet<Project>(`/projects/${projectId}`)
+      .then((p) => { if (!alive) return; setProject(p); writeActiveProject(p.id) })
+      .catch((e) => { if (alive) setError(e) })
+      .finally(() => { if (alive) setProjectLoading(false) })
     apiGet<{ items: PageItem[] }>(`/projects/${projectId}/pages`)
-      .then((r) => setPages(r.items))
-      .catch(setError)
-      .finally(() => setPagesLoading(false))
-    apiGet<PrefillEngines>('/system/prefill-engines').then(setEngines).catch(() => setEngines(null))
-  }, [projectId])
+      .then((r) => { if (alive) setPages(r.items) })
+      .catch((e) => { if (alive) setError(e) })
+      .finally(() => { if (alive) setPagesLoading(false) })
+    apiGet<PrefillEngines>('/system/prefill-engines')
+      .then((e) => { if (alive) setEngines(e) })
+      .catch(() => { if (alive) setEngines(null) })
+    return () => { alive = false }
+  }, [projectId, reloadKey])
 
   const scan = async () => {
     setBusy(true)
@@ -567,7 +578,7 @@ export default function ProjectDetailPage() {
   const td = 'px-2 py-1 align-middle'
   const errorCount = useMemo(() => report?.errors.length ?? 0, [report])
 
-  if (!project && error == null) return <div className="p-3"><Loading label={t('common.loading')} /></div>
+  if (!project && projectLoading) return <div className="p-3"><Loading label={t('common.loading')} /></div>
 
   const dropAnywhere = canEdit && pages.length > 0
   return (
@@ -672,7 +683,12 @@ export default function ProjectDetailPage() {
 
       {error != null && (
         <div className="mb-3">
-          <ErrorNotice error={error} onDismiss={() => setError(null)} />
+          <ErrorNotice
+            error={error}
+            onRetry={!project ? () => setReloadKey((n) => n + 1) : undefined}
+            retrying={projectLoading}
+            onDismiss={project ? () => setError(null) : undefined}
+          />
         </div>
       )}
 

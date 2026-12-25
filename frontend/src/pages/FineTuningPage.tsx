@@ -18,6 +18,7 @@ export default function FineTuningPage() {
   const inference = useInference()
   const [projectId, setProjectId] = useState<number | ''>('')
   const [overview, setOverview] = useState<Overview | null>(null)
+  const [loading, setLoading] = useState(false)
   const [error, setError] = useState<unknown>(null)
   const [retry, setRetry] = useState(0)
   const onProject = (id: number | '') => {
@@ -30,9 +31,13 @@ export default function FineTuningPage() {
   const projects = useProjects(onProject, setError)
 
   useEffect(() => {
-    if (projectId === '') return
+    if (projectId === '') {
+      setLoading(false)
+      return
+    }
     let alive = true
     setOverview(null)
+    setLoading(true)
     setError(null)
     void Promise.all([
       apiGet<Workflow>(`/projects/${projectId}/workflow`),
@@ -41,6 +46,7 @@ export default function FineTuningPage() {
     ]).then(([workflow, dataset, training]) => {
       if (alive) setOverview({ workflow, dataset, training })
     }).catch((e) => { if (alive) setError(e) })
+      .finally(() => { if (alive) setLoading(false) })
     return () => { alive = false }
   }, [projectId, retry])
 
@@ -85,12 +91,21 @@ export default function FineTuningPage() {
         </Field>
         </div>
       ) : undefined} />
-      {error != null && <div className="mb-3"><ErrorNotice error={error} />{projectId !== '' && <button className="btn mt-2" onClick={() => setRetry((n) => n + 1)}>{t('ux.retryStatus')}</button>}</div>}
+      {error != null && (
+        <div className="mb-3">
+          <ErrorNotice
+            error={error}
+            onRetry={projectId !== '' ? () => setRetry((n) => n + 1) : undefined}
+            retrying={loading}
+            retryLabel={t('ux.retryStatus')}
+          />
+        </div>
+      )}
       {projectId === '' && <Module tab={t('ux.nextStep')} quiet>
         <p className="mb-3 text-[13px]">{t('ux.pickRefineProject')}</p>
         <Link className="btn no-underline" to="/progetti">{t('nav.projects')}</Link>
       </Module>}
-      {projectId !== '' && !overview && error == null && <Loading label={t('ux.loadingStatus')} />}
+      {projectId !== '' && loading && !overview && <Loading label={t('ux.loadingStatus')} />}
       {overview && <>
         <section aria-label={t('ux.nextStep')} className="mb-8 flex flex-wrap items-center gap-5 py-5">
           <div className="min-w-0 flex-1 basis-64">

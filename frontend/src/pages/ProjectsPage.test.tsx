@@ -8,7 +8,11 @@ import { readLastPage, writeLastPage } from '../app/lastPage'
 import { suggestedProjectName, takeUpload } from '../app/pendingUpload'
 import { apiGet, apiPost } from '../lib/api'
 
-vi.mock('../lib/api', () => ({ apiGet: vi.fn(), apiPost: vi.fn() }))
+vi.mock('../lib/api', async (importOriginal) => ({
+  ...await importOriginal<typeof import('../lib/api')>(),
+  apiGet: vi.fn(),
+  apiPost: vi.fn(),
+}))
 vi.mock('../app/auth', () => ({ useCanAdminister: () => false, useAuth: () => ({ enabled: false, user: null }) }))
 
 afterEach(() => { cleanup(); vi.clearAllMocks(); localStorage.clear() })
@@ -106,3 +110,30 @@ it('the new project link opens the dialog and the creation leads to the project'
   await screen.findByText('Progetto aperto')
   expect(apiPost).toHaveBeenCalledWith('/projects', { name: 'Registro 1904', archive_dir: null })
 })
+
+it('hides FirstLaunch on initial fetch error and recovers when clicking Retry', async () => {
+  let resolveRetry!: (value: { items: object[] }) => void
+  vi.mocked(apiGet).mockImplementation(async (path: string) => {
+    if (path === '/recognition-runs') return { items: [] }
+    if (vi.mocked(apiGet).mock.calls.filter(([p]) => p === '/projects').length === 1) {
+      throw new Error('Failed to fetch')
+    }
+    return new Promise((resolve) => { resolveRetry = resolve })
+  })
+
+  render(<MemoryRouter><ProjectsPage /></MemoryRouter>)
+
+  expect(await screen.findByRole('alert')).toBeInTheDocument()
+  // Must not mistake a read error for an empty workspace.
+  expect(screen.queryByRole('heading', { name: 'Dalla pagina scansionata al testo strutturato' })).not.toBeInTheDocument()
+  // No Close button when no projects have loaded yet.
+  expect(screen.queryByRole('button', { name: /Chiudi/i })).not.toBeInTheDocument()
+
+  fireEvent.click(screen.getByRole('button', { name: 'Riprova' }))
+  expect(await screen.findByRole('status', { name: 'Caricamento…' })).toBeInTheDocument()
+
+  resolveRetry({ items: registers(1) })
+  expect(await screen.findByRole('link', { name: /Registro 1900/ })).toBeInTheDocument()
+  expect(screen.queryByRole('alert')).not.toBeInTheDocument()
+})
+
