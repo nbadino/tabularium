@@ -18,7 +18,9 @@ import { Menu, Modal, Module, Select } from '../../app/ui'
 import { IconDown, IconTrash, IconUp } from '../../app/icons'
 import { useI18n } from '../../i18n'
 import type { LabelDef, TableGrid } from '../../lib/types'
+import type { Pt } from '../../lib/coords'
 import type { DisplayBlock, LivePrefillOutput, PrefillDraft } from '../types'
+import BlockGeometryControls from './BlockGeometryControls'
 import { TableWorkspacePanel } from './TableWorkspacePanel'
 import { useFlipList, useHeightTransition } from '../../lib/motion'
 import LiveStream from './LiveStream'
@@ -520,6 +522,10 @@ interface ContentPaneProps {
   onDraftReject: (serverId: number) => void
   /** Reading order: governed by the rows, not by a second list. */
   onMove?: (id: string, dir: -1 | 1) => void
+  /** Geometry updates routed through `onUpdateBlock` (display coordinates). */
+  onUpdateBlock?: (id: string, points: Pt[]) => void
+  /** Preview canvas dimensions for clamping block geometry edits. */
+  canvasImageSize?: { w: number; h: number } | null
   onReorderReset?: () => void
   colorFor?: (label: string) => string
   /** It serves only to open the project's rules: nothing is annotated here. */
@@ -574,6 +580,8 @@ export default function ContentPane({
   onDraftConfirmed,
   onDraftReject,
   onMove,
+  onUpdateBlock,
+  canvasImageSize,
   onReorderReset,
   colorFor,
   projectId,
@@ -757,6 +765,13 @@ export default function ContentPane({
                       placeholder={t('inspector.transcriptionPlaceholder')}
                       aria-label={t('content.blockAria', { label: labelName(block.label) })}
                       className="fld resize-y font-mono text-[12px] leading-relaxed"
+                    />
+                  )}
+                  {selectedId === block.id && onUpdateBlock && canvasImageSize && canvasImageSize.w > 0 && canvasImageSize.h > 0 && (
+                    <BlockGeometryControls
+                      block={block}
+                      imageNatural={canvasImageSize}
+                      onUpdateBlock={onUpdateBlock}
                     />
                   )}
                 </RowShell>

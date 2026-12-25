@@ -6,10 +6,21 @@ import { bboxPoints, type Pt } from '../lib/coords'
 import type { DisplayBlock, Tool } from './types'
 import { useViewport } from './useViewport'
 import BlockLayer from './components/BlockLayer'
-import { IconFit, IconMinus, IconPlus } from '../app/icons'
+import BlockGeometryControls from './components/BlockGeometryControls'
+import ViewportControls from './components/ViewportControls'
+import { IconCheck, IconPlus } from '../app/icons'
 import { useI18n } from '../i18n'
-import { clamp, clampDragDelta, clampPoints } from './canvasGeometry'
+import { labelName } from '../i18n/labelName'
+import {
+  clamp,
+  clampDragDelta,
+  clampPoints,
+  defaultCenterRectPoints,
+  moveBlockPoints,
+  nudgeResizeBlockPoints,
+} from './canvasGeometry'
 import { withAlpha, type OverlayRect } from './consensus'
+import { isInteractiveTarget, useKeyboardPan } from './useKeyboardPan'
 
 interface StudioCanvasProps {
   interactive?: boolean
@@ -66,8 +77,17 @@ export default function StudioCanvas({
   const { viewport, containerSize, containerRef, stageRef } = vp
 
   const [tempRect, setTempRect] = useState<Pt[] | null>(null)
+  const [rectAnchor, setRectAnchor] = useState<Pt | null>(null)
+  const rectDraggingRef = useRef(false)
   const [polyVerts, setPolyVerts] = useState<Pt[]>([])
   const [spacePan, setSpacePan] = useState(false)
+  const [announcement, setAnnouncement] = useState('')
+
+  const announce = useCallback((message: string) => {
+    setAnnouncement(message)
+  }, [])
+
+  const selectedBlock = selectedId ? blocks.find((b) => b.id === selectedId) ?? null : null
 
   // scene coordinates from the pointer
   const scenePoint = useCallback((): Pt | null => {
@@ -97,6 +117,7 @@ export default function StudioCanvas({
 
   // --- mouse handlers (compongono pan + disegno) ----------------------------
   const onMouseDown = (e: Konva.KonvaEventObject<MouseEvent>) => {
+    if (interactive) containerRef.current?.focus({ preventScroll: true })
     markPress()
     const wantsPan = tool === 'pan' || spacePan || e.evt.button === 1
     if (wantsPan) {
@@ -106,6 +127,31 @@ export default function StudioCanvas({
     if (e.evt.button !== 0) return
     const sp = scenePoint()
     if (tool === 'rect' && sp) {
+      if (rectAnchor) {
+        const w = Math.abs(sp.x - rectAnchor.x)
+        const h = Math.abs(sp.y - rectAnchor.y)
+        if (w >= MIN_SIZE && h >= MIN_SIZE) {
+          const x1 = Math.min(rectAnchor.x, sp.x)
+          const y1 = Math.min(rectAnchor.y, sp.y)
+          onAddBlock({
+            kind: 'rect',
+            label: activeLabel,
+            points: clampPoints(
+              [
+                { x: x1, y: y1 },
+                { x: x1 + w, y: y1 + h },
+              ],
+              imageNatural,
+            ),
+          })
+          announce(t('canvas.announceBlockAdded', { label: labelName(activeLabel) }))
+        }
+        setRectAnchor(null)
+        setTempRect(null)
+        rectDraggingRef.current = false
+        return
+      }
+      rectDraggingRef.current = true
       setTempRect([sp, sp])
       return
     }
@@ -128,9 +174,14 @@ export default function StudioCanvas({
       vp.updatePan()
       return
     }
-    if (tempRect) {
+    if (rectDraggingRef.current && tempRect) {
       const sp = scenePoint()
       if (sp) setTempRect([tempRect[0], sp])
+      return
+    }
+    if (tool === 'rect' && rectAnchor) {
+      const sp = scenePoint()
+      if (sp) setTempRect([rectAnchor, sp])
     }
   }
 
@@ -139,32 +190,62 @@ export default function StudioCanvas({
       vp.endPan()
       return
     }
-    if (tempRect) {
+    if (rectDraggingRef.current && tempRect) {
+      rectDraggingRef.current = false
       const [a, b] = tempRect
       const w = Math.abs(b.x - a.x)
       const h = Math.abs(b.y - a.y)
-      if (w >= MIN_SIZE && h >= MIN_SIZE) {
+      if (wasDrag() && w >= MIN_SIZE && h >= MIN_SIZE) {
         const x1 = Math.min(a.x, b.x)
         const y1 = Math.min(a.y, b.y)
         onAddBlock({
           kind: 'rect',
           label: activeLabel,
-          points: [
-            { x: x1, y: y1 },
-            { x: x1 + w, y: y1 + h },
-          ],
+          points: clampPoints(
+            [
+              { x: x1, y: y1 },
+              { x: x1 + w, y: y1 + h },
+            ],
+            imageNatural,
+          ),
         })
+        announce(t('canvas.announceBlockAdded', { label: labelName(activeLabel) }))
+        setTempRect(null)
+        setRectAnchor(null)
+      } else {
+        // Single-pointer two-click corner placement: first click anchors corner 1.
+        setRectAnchor(a)
+        setTempRect([a, a])
       }
-      setTempRect(null)
     }
   }
 
   useEffect(() => {
     setTempRect(null)
+    setRectAnchor(null)
+    rectDraggingRef.current = false
     setPolyVerts([])
     vp.endPan()
     // Changing tool concludes the current gesture; endPan is stable.
   }, [tool]) // eslint-disable-line react-hooks/exhaustive-deps
+
+  const finishPolygon = useCallback(() => {
+    setPolyVerts((verts) => {
+      if (verts.length >= 3) {
+        onAddBlock({ kind: 'polygon', label: activeLabel, points: clampPoints(verts, imageNatural) })
+        announce(t('canvas.announceBlockAdded', { label: labelName(activeLabel) }))
+        return []
+      }
+      return verts
+    })
+  }, [activeLabel, announce, imageNatural, onAddBlock, t])
+
+  const addDefaultBlock = useCallback(() => {
+    if (imageNatural.w <= 0 || imageNatural.h <= 0) return
+    const points = defaultCenterRectPoints(viewport, containerSize, imageNatural)
+    onAddBlock({ kind: 'rect', label: activeLabel, points })
+    announce(t('canvas.announceBlockAdded', { label: labelName(activeLabel) }))
+  }, [activeLabel, announce, containerSize, imageNatural, onAddBlock, t, viewport])
 
   const onStageClick = () => {
     if (tool === 'polygon' && !wasDrag()) {
@@ -177,12 +258,48 @@ export default function StudioCanvas({
     setPolyVerts((verts) => {
       const stripped = verts.slice(0, -1)
       if (stripped.length >= 3) {
-        onAddBlock({ kind: 'polygon', label: activeLabel, points: stripped })
+        onAddBlock({ kind: 'polygon', label: activeLabel, points: clampPoints(stripped, imageNatural) })
+        announce(t('canvas.announceBlockAdded', { label: labelName(activeLabel) }))
         return []
       }
       return verts
     })
   }
+
+  const handlePan = useCallback((dx: number, dy: number) => {
+    vp.panBy(dx, dy)
+    if (dx > 0) announce(t('canvas.announcePanLeft'))
+    else if (dx < 0) announce(t('canvas.announcePanRight'))
+    else if (dy > 0) announce(t('canvas.announcePanUp'))
+    else if (dy < 0) announce(t('canvas.announcePanDown'))
+  }, [announce, t, vp.panBy])
+
+  const handleZoomBy = useCallback((factor: number) => {
+    vp.zoomBy(factor)
+    const nextPct = Math.round(clamp(viewport.k * factor, 0.03, 24) * 100)
+    announce(t('canvas.announceZoom', { pct: nextPct }))
+  }, [announce, t, viewport.k, vp.zoomBy])
+
+  const handleFit = useCallback(() => {
+    vp.fit()
+    if (imageNatural.w > 0 && imageNatural.h > 0 && containerSize.w > 0 && containerSize.h > 0) {
+      const pct = Math.round(Math.min(containerSize.w / imageNatural.w, containerSize.h / imageNatural.h) * 0.96 * 100)
+      announce(t('canvas.announceFit', { pct }))
+    }
+  }, [announce, containerSize.h, containerSize.w, imageNatural.h, imageNatural.w, t, vp.fit])
+
+  const handleZoomTo100 = useCallback(() => {
+    vp.zoomTo100()
+    announce(t('canvas.announceZoom', { pct: 100 }))
+  }, [announce, t, vp.zoomTo100])
+
+  const onViewportKeyDown = useKeyboardPan({
+    onPan: handlePan,
+    onFit: handleFit,
+    onZoomIn: () => handleZoomBy(1.25),
+    onZoomOut: () => handleZoomBy(1 / 1.25),
+    disabled: !interactive,
+  })
 
   // --- keyboard: delete selected block / cancel polygon -----------------------
   // Only Delete deletes: Backspace stays free (close to the transcription). The deletion can be
@@ -190,15 +307,20 @@ export default function StudioCanvas({
   useEffect(() => {
     const onKey = (e: KeyboardEvent) => {
       if (!interactive) return
-      const t = e.target as HTMLElement
-      if (t?.closest('input, textarea, select, button, a, [contenteditable="true"]')) return
+      if (isInteractiveTarget(e.target)) return
       if (e.key === 'Delete' && selectedId) {
         e.preventDefault()
         onDeleteBlock(selectedId)
       }
+      if (e.key === 'Enter' && tool === 'polygon' && polyVerts.length >= 3) {
+        e.preventDefault()
+        finishPolygon()
+      }
       if (e.key === 'Escape') {
         setPolyVerts([])
         setTempRect(null)
+        setRectAnchor(null)
+        rectDraggingRef.current = false
         vp.endPan()
         onSelect(null)
       }
@@ -210,8 +332,8 @@ export default function StudioCanvas({
       // avoids the browser zoom on the page.
       if ((e.ctrlKey || e.metaKey) && (e.key === '0' || e.key === '+' || e.key === '=' || e.key === '-')) {
         e.preventDefault()
-        if (e.key === '0') vp.fit()
-        else vp.zoomBy(e.key === '-' ? 1 / 1.25 : 1.25)
+        if (e.key === '0') handleFit()
+        else handleZoomBy(e.key === '-' ? 1 / 1.25 : 1.25)
       }
     }
     const onKeyUp = (e: KeyboardEvent) => {
@@ -231,7 +353,7 @@ export default function StudioCanvas({
       window.removeEventListener('keyup', onKeyUp)
       window.removeEventListener('blur', onBlur)
     }
-  }, [interactive, selectedId, onDeleteBlock, onSelect, vp.endPan, vp.fit, vp.zoomBy])
+  }, [finishPolygon, handleFit, handleZoomBy, interactive, onDeleteBlock, onSelect, polyVerts.length, selectedId, tool, vp.endPan])
 
   // --- transform / drag handlers ---------------------------------------------
   const onRectTransformEnd = (id: string) => {
@@ -323,28 +445,67 @@ export default function StudioCanvas({
     if (container) container.style.cursor = ''
   }, [interactionTool, stageRef, vp.isPanning])
 
+  const onCanvasKeyDown = useCallback((e: React.KeyboardEvent<HTMLDivElement>) => {
+    if (!interactive || isInteractiveTarget(e.target)) return
+    if (
+      selectedBlock &&
+      interactionTool === 'select' &&
+      !e.ctrlKey &&
+      !e.metaKey &&
+      (e.key === 'ArrowLeft' || e.key === 'ArrowRight' || e.key === 'ArrowUp' || e.key === 'ArrowDown')
+    ) {
+      e.preventDefault()
+      const step = e.shiftKey ? 20 : 4
+      const dx = e.key === 'ArrowLeft' ? -step : e.key === 'ArrowRight' ? step : 0
+      const dy = e.key === 'ArrowUp' ? -step : e.key === 'ArrowDown' ? step : 0
+      if (e.altKey) {
+        const next = nudgeResizeBlockPoints(selectedBlock.points, selectedBlock.kind, dx, dy, imageNatural)
+        onUpdateBlock(selectedBlock.id, next)
+        const box = bboxPoints(next)
+        announce(t('canvas.announceBlockResized', { w: Math.round(box.w), h: Math.round(box.h) }))
+      } else {
+        const next = moveBlockPoints(selectedBlock.points, dx, dy, imageNatural)
+        if (next !== selectedBlock.points) {
+          onUpdateBlock(selectedBlock.id, next)
+          const box = bboxPoints(next)
+          announce(t('canvas.announceBlockMoved', { x: Math.round(box.x), y: Math.round(box.y) }))
+        }
+      }
+      return
+    }
+    onViewportKeyDown(e)
+  }, [announce, imageNatural, interactionTool, interactive, onUpdateBlock, onViewportKeyDown, selectedBlock, t])
+
   return (
     <div
       ref={containerRef}
       className="lighttable relative h-full w-full overflow-hidden"
-      role="img"
-      aria-label={t('canvas.aria', { n: blocks.length })}
+      role="region"
+      aria-label={t('canvas.regionAria')}
+      tabIndex={interactive ? 0 : undefined}
+      onKeyDown={onCanvasKeyDown}
       style={{ touchAction: 'none' }}
     >
-      {!image && imageNatural.w > 0 && (
-        // Until the scan arrives, its shape is in its place.
-        <span
-          aria-hidden
-          className="load-cell pointer-events-none absolute rounded-sm"
-          style={{
-            left: viewport.x,
-            top: viewport.y,
-            width: imageNatural.w * viewport.k,
-            height: imageNatural.h * viewport.k,
-          }}
-        />
-      )}
-      <Stage
+      {/* Dedicated non-interactive image surface: all buttons and controls stay sibling DOM nodes. */}
+      <div
+        role="img"
+        aria-label={t('canvas.aria', { n: blocks.length })}
+        className="h-full w-full"
+      >
+        {!image && imageNatural.w > 0 && (
+          // Until the scan arrives, its shape is in its place.
+          <span
+            aria-hidden
+            className="load-cell pointer-events-none absolute rounded-sm"
+            style={{
+              left: viewport.x,
+              top: viewport.y,
+              width: imageNatural.w * viewport.k,
+              height: imageNatural.h * viewport.k,
+            }}
+          />
+        )}
+        <Stage
         ref={stageRef}
         width={containerSize.w}
         height={containerSize.h}
@@ -482,51 +643,65 @@ export default function StudioCanvas({
           </Layer>
         )}
       </Stage>
+      </div>
+
+      {interactive && !overlay && (
+        <div className="absolute left-2 top-2 flex max-w-[calc(100%-1rem)] flex-wrap items-center gap-1.5">
+          <div className="float-layer flex items-stretch overflow-hidden">
+            <button
+              type="button"
+              onClick={addDefaultBlock}
+              title={t('canvas.newBlockTitle')}
+              className="btn btn-sm rounded-none border-0"
+            >
+              <IconPlus size={11} />
+              <span>{t('canvas.newBlock')}</span>
+            </button>
+            {tool === 'polygon' && polyVerts.length >= 3 && (
+              <button
+                type="button"
+                onClick={finishPolygon}
+                title={t('canvas.finishPolygonTitle')}
+                className="btn btn-sm btn-primary rounded-none border-0"
+              >
+                <IconCheck size={11} />
+                <span>{t('canvas.finishPolygon')}</span>
+              </button>
+            )}
+          </div>
+          {selectedBlock && (
+            <BlockGeometryControls
+              compact
+              block={selectedBlock}
+              imageNatural={imageNatural}
+              onUpdateBlock={onUpdateBlock}
+              onAnnounce={announce}
+            />
+          )}
+        </div>
+      )}
 
       {containerSize.w >= 540 && (
-        <p className="pointer-events-none absolute bottom-2 left-2 hidden max-w-[calc(100%-300px)] rounded-md border border-[color:var(--color-rule)] bg-[color:var(--color-sheet)] px-2 py-1 text-[11px] text-[color:var(--color-ink-2)] sm:block">
+        <p className="pointer-events-none absolute bottom-2 left-2 hidden max-w-[calc(100%-360px)] rounded-md border border-[color:var(--color-rule)] bg-[color:var(--color-sheet)] px-2 py-1 text-[11px] text-[color:var(--color-ink-2)] sm:block">
           {overlay ? t('consensus.canvasHint') : interactionHint}
           {tool === 'polygon' && polyVerts.length >= 3 && ` — ${tn('canvas.vertices', polyVerts.length)}`}
         </p>
       )}
 
       {/* The zoom level is information, not a mystery. */}
-      <div className="float-layer absolute bottom-2 right-2 flex items-stretch overflow-hidden">
-        <button
-          type="button"
-          onClick={() => vp.zoomBy(1 / 1.25)}
-          aria-label={t('canvas.zoomOut')}
-          className="btn btn-sm rounded-none border-0"
-        >
-          <IconMinus size={11} />
-          <span>{t('canvas.zoomOutShort')}</span>
-        </button>
-        <button
-          type="button"
-          onClick={vp.fit}
-          className="btn btn-sm mono rounded-none border-y-0"
-          title={t('canvas.fitTitle')}
-        >
-          <IconFit size={11} />
-          {t('canvas.fit')} · {Math.round(viewport.k * 100)}%
-        </button>
-        <button
-          type="button"
-          onClick={vp.zoomTo100}
-          className="btn btn-sm mono rounded-none border-y-0 border-l-0"
-          title={t('canvas.zoom100Title')}
-        >
-          100%
-        </button>
-        <button
-          type="button"
-          onClick={() => vp.zoomBy(1.25)}
-          aria-label={t('canvas.zoomIn')}
-          className="btn btn-sm rounded-none border-0"
-        >
-          <IconPlus size={11} />
-          <span>{t('canvas.zoomInShort')}</span>
-        </button>
+      <ViewportControls
+        variant="floating"
+        scale={viewport.k}
+        onZoomOut={() => handleZoomBy(1 / 1.25)}
+        onZoomIn={() => handleZoomBy(1.25)}
+        onFit={handleFit}
+        onZoomTo100={handleZoomTo100}
+        onPan={handlePan}
+        className="absolute bottom-2 right-2"
+      />
+
+      <div role="status" aria-live="polite" aria-atomic="true" className="sr-only">
+        {announcement}
       </div>
     </div>
   )
