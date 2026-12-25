@@ -20,8 +20,8 @@ from xml.parsers import expat as pyexpat
 
 from .. import config
 from ..adapters import blocks as blockstore
+from ..adapters import pages as pagestore
 from ..adapters import projects as projectstore
-from ..db import connect
 from . import labeling
 from . import model_labels
 from . import zip_import
@@ -779,24 +779,7 @@ class ProjectPageMatcher:
 
 
 def _load_project_pages(project_id: int) -> list[PageInfo]:
-    with connect() as conn:
-        rows = conn.execute(
-            "SELECT p.id, p.rel_path, p.abs_path, p.status, p.page_no, "
-            "COALESCE(b.total, 0) AS total_blocks, "
-            "COALESCE(b.drafts, 0) AS draft_blocks, "
-            "COALESCE(b.human, 0) AS human_blocks "
-            "FROM pages p "
-            "LEFT JOIN ("
-            "  SELECT page_id, "
-            "    COUNT(*) AS total, "
-            "    SUM(CASE WHEN prefill_source IS NOT NULL AND confirmed=0 AND edited=0 THEN 1 ELSE 0 END) AS drafts, "
-            "    SUM(CASE WHEN prefill_source IS NULL OR confirmed=1 OR edited=1 THEN 1 ELSE 0 END) AS human "
-            "  FROM blocks GROUP BY page_id"
-            ") b ON b.page_id = p.id "
-            "WHERE p.project_id=? AND p.status != 'missing' "
-            "ORDER BY p.rel_path, p.pdf_page, p.id",
-            (project_id,),
-        ).fetchall()
+    rows = pagestore.active_with_block_counts(project_id)
     return [
         PageInfo(
             id=int(r["id"]),
@@ -1155,11 +1138,7 @@ def commit_import(
                 blocks_removed += removed["blocks"]
 
                 # Determine starting order_idx after any kept blocks
-                existing_rows = writer._conn.execute(
-                    "SELECT COALESCE(MAX(order_idx), -1) FROM blocks WHERE page_id=?",
-                    (page_id,),
-                ).fetchone()
-                next_idx = int(existing_rows[0]) + 1 if existing_rows is not None else 0
+                next_idx = writer.next_order_idx(page_id)
 
                 for offset, blk in enumerate(blocks_to_add):
                     writer.insert_block(
