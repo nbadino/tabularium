@@ -822,3 +822,113 @@ def test_search_queue_and_series_hide_other_peoples_projects():
             assert r.status_code == 404 and "tab" not in r.json()["detail"], path
         _login(client, "owner")
         assert client.get(f"/api/projects/{pid}/search?q=x").status_code == 200
+
+
+def test_mutating_training_routes_require_admin_and_keep_reads_for_members(monkeypatch):
+    from app.services import checkpoint_prepare, custom_models, trainer
+
+    admin = _mkuser("boss", role="admin")
+    owner = _mkuser("owner", role="editor")
+    editor = _mkuser("editor", role="editor")
+    viewer = _mkuser("viewer", role="viewer")
+    pid = _mkproject(owner_id=owner["id"])
+    with connect() as conn:
+        conn.execute(
+            "INSERT INTO project_members (project_id, user_id, role) VALUES (?,?,?)",
+            (pid, admin["id"], "editor"),
+        )
+        conn.execute(
+            "INSERT INTO project_members (project_id, user_id, role) VALUES (?,?,?)",
+            (pid, editor["id"], "editor"),
+        )
+        conn.execute(
+            "INSERT INTO project_members (project_id, user_id, role) VALUES (?,?,?)",
+            (pid, viewer["id"], "viewer"),
+        )
+
+    # Mint write-scoped personal API tokens for both the non-admin owner and the admin:
+    # personal API tokens never carry administrator privileges.
+    with _client() as c:
+        _login(c, "owner")
+        owner_token = c.post("/api/auth/tokens", json={"name": "owner-write", "scope": "write"}).json()["token"]
+    with _client() as c:
+        _login(c, "boss")
+        admin_token = c.post("/api/auth/tokens", json={"name": "admin-write", "scope": "write"}).json()["token"]
+
+    called: list[str] = []
+
+    def _spy(name: str, result: dict):
+        def _fn(*args, **kwargs):
+            called.append(name)
+            return result
+        return _fn
+
+    monkeypatch.setattr(trainer, "start_run", _spy("start_run", {"run": {"run_id": "r1"}, "active": True}))
+    monkeypatch.setattr(trainer, "preflight", _spy("preflight", {"ok": True, "checks": []}))
+    monkeypatch.setattr(trainer, "stop_run", _spy("stop_run", {"stopped": True}))
+    monkeypatch.setattr(trainer, "cleanup_remote_run", _spy("cleanup_remote_run", {"run_id": "r1", "cleaned": True}))
+    monkeypatch.setattr(trainer, "recover_run", _spy("recover_run", {"run_id": "r1", "state": "finished"}))
+    monkeypatch.setattr(
+        checkpoint_prepare,
+        "start_prepare",
+        _spy("start_prepare", {"job": {"state": "running"}, "plan": {"mode": "local"}}),
+    )
+    monkeypatch.setattr(
+        custom_models,
+        "register_training_checkpoint",
+        _spy("register_training_checkpoint", {"id": "custom-1", "source_run_id": "r1"}),
+    )
+
+    mutating_routes = (
+        ("start", {"executor": "ssh", "ssh_host": "192.0.2.1"}),
+        ("preflight", {"executor": "ssh", "ssh_host": "192.0.2.1"}),
+        ("stop", None),
+        ("cleanup", {"run_id": "r1"}),
+        ("recover", {"run_id": "r1", "reason": "test"}),
+        ("prepare-checkpoint", {"run_id": "r1"}),
+        ("register-model", {"run_id": "r1"}),
+    )
+
+    # 1. Non-admin project owner, project editor member, and write-scoped API tokens all get 403
+    #    without invoking any trainer/checkpoint/model side effects.
+    for username in ("owner", "editor"):
+        with _client() as client:
+            _login(client, username)
+            for suffix, body in mutating_routes:
+                r = client.post(f"/api/projects/{pid}/training/{suffix}", json=body)
+                assert r.status_code == 403, f"{username} on {suffix}: {r.status_code} {r.text}"
+
+    for label, tok in (("owner_token", owner_token), ("admin_token", admin_token)):
+        headers = {"Authorization": f"Bearer {tok}"}
+        with _client() as client:
+            for suffix, body in mutating_routes:
+                r = client.post(f"/api/projects/{pid}/training/{suffix}", json=body, headers=headers)
+                assert r.status_code == 403, f"{label} on {suffix}: {r.status_code} {r.text}"
+
+    assert called == [], f"non-admin calls must not reach training services, got {called}"
+
+    # 2. Read-only training routes remain accessible to project editor and viewer members.
+    for username in ("editor", "viewer"):
+        with _client() as client:
+            _login(client, username)
+            assert client.get(f"/api/projects/{pid}/training/status").status_code == 200
+            assert client.get(f"/api/projects/{pid}/training/runs").status_code == 200
+
+    # 3. Authenticated admin passes authorization on all seven mutating routes.
+    assert admin["role"] == "admin"
+    with _client() as client:
+        _login(client, "boss")
+        for suffix, body in mutating_routes:
+            r = client.post(f"/api/projects/{pid}/training/{suffix}", json=body)
+            assert r.status_code == 200, f"admin on {suffix}: {r.status_code} {r.text}"
+
+    assert called == [
+        "start_run",
+        "preflight",
+        "stop_run",
+        "cleanup_remote_run",
+        "recover_run",
+        "start_prepare",
+        "register_training_checkpoint",
+    ]
+
