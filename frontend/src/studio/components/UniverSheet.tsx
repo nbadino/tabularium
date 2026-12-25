@@ -388,18 +388,6 @@ export default function UniverSheet({ grid, onGridChange, onColumnOp, onTrackOp,
   const [hover, setHover] = useState<{ row: number; column: number } | null>(null)
   const [pointer, setPointer] = useState<{ x: number; y: number } | null>(null)
 
-  // While working on the sheet the pinch must be a gesture of the editor, not the page zoom. The
-  // meta viewport holds only while the sheet is mounted and is restored as soon as one returns to
-  // the app.
-  useEffect(() => {
-    const meta = document.querySelector<HTMLMetaElement>('meta[name="viewport"]')
-    const previous = meta?.content
-    if (meta) meta.content = 'width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no'
-    return () => {
-      if (meta && previous != null) meta.content = previous
-    }
-  }, [])
-
   useEffect(() => {
     const container = host.current
     if (!container) return
@@ -999,7 +987,7 @@ export default function UniverSheet({ grid, onGridChange, onColumnOp, onTrackOp,
       } : undefined}
       onMouseLeave={() => { setPointer(null); setHover(null) }}
     >
-      <div ref={host} data-testid="univer-host" className="sheet-host h-full w-full" data-ready={ready || undefined} />
+      <div ref={host} data-testid="univer-host" className="sheet-host h-full w-full" style={{ touchAction: 'none' }} data-ready={ready || undefined} />
       {hint && (
         <div
           role="tooltip"

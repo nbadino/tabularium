@@ -47,10 +47,19 @@ import { usePrefillEngines } from '../studio/usePrefillEngines'
 import { useRemoteChanges } from '../studio/useRemoteChanges'
 import { useReviewRun } from '../studio/useReviewRun'
 import { useStudioNavigation } from '../studio/useStudioNavigation'
+import { StudioShortcutsProvider } from '../studio/useStudioShortcuts'
 import { useTableGrids } from '../studio/useTableGrids'
 import { useToast } from '../studio/useToast'
 
 export default function AnnotationPage() {
+  return (
+    <StudioShortcutsProvider>
+      <AnnotationStudio />
+    </StudioShortcutsProvider>
+  )
+}
+
+function AnnotationStudio() {
   const { t } = useI18n()
   const inf = useInference()
   const [error, setError] = useState<unknown>(null)
