@@ -73,7 +73,7 @@ tabularium/
     cloud/                  # scripts sent to remote GPUs (vLLM/training setup, Modal apps…)
     local/                  # local runtime helpers (MinerU MLX gateway)
     e2e_*.py / e2e_smoke.sh # browser end-to-end tests
-  .github/workflows/        # ci.yml, docs.yml (GitHub Pages), release.yml (GitHub + PyPI)
+  .github/workflows/        # ci.yml, macos.yml (scheduled/tag/manual), docs.yml (GitHub Pages), release.yml (GitHub + PyPI)
   data/                     # (gitignored) local data root when running from source
 ```
 

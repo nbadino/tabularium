@@ -108,7 +108,11 @@ scripts/check.sh --fast     # invariants only: seconds, run it before every comm
 ```
 
 What `check.sh` runs: backend pytest, frontend typecheck + Vitest, the model surface
-invariants, and (unless `--fast`) the production build.
+invariants, and (unless `--fast`) the production build. Pull requests and `main`
+pushes run the Linux CI suite in `.github/workflows/ci.yml` (including POSIX
+launcher `bash -n` checks); macOS validation runs in its dedicated workflow
+(`.github/workflows/macos.yml`) nightly, on `v*` release tags, and via manual
+`workflow_dispatch`.
 
 ## 4. Where the knowledge lives
 
