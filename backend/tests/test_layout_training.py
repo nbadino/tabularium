@@ -91,7 +91,7 @@ def test_the_script_runs_the_vendor_modes_and_keeps_both_evaluations(tmp_path):
     remote = trainer_script.generate_script(
         {**CFG, "executor": "ssh", "ssh_train_repo": "/opt/tabularium/PaddleX"}, run, train, train)
     assert 'DATA="$RUN_DIR/dataset"' in remote
-    assert 'OUT="$RUN_DIR/checkpoints/pp-doclayoutv3_full"' in remote
+    assert 'OUT="$RUN_DIR/"checkpoints/pp-doclayoutv3_full' in remote
     with pytest.raises(NotImplementedError):
         trainer_script.generate_script({**CFG, "resume_run_id": "run_0"}, run, train, train)
 

@@ -66,17 +66,20 @@ def _now() -> str:
 
 
 def remote_shell_path(value: str) -> str:
-    """Quote a remote path while letting `$HOME` expand.
+    """Quote a remote path while letting only a fixed `$HOME` prefix expand.
 
-    The Vast rental returns `$HOME/tabularium-train/...`: quoting it with `shlex.quote` would
-    make it literal and `cd`/`dirname` would look for a folder called `$HOME`. Double quotes
-    expand the variable and still protect the spaces.
+    The Vast rental returns `$HOME/tabularium-train/...`: quoting the whole string with
+    `shlex.quote` would make `$HOME` literal, while double-quoting the suffix would allow shell
+    expansion. Expanding only `"$HOME/"` and quoting the suffix with `shlex.quote` preserves
+    `$HOME` expansion and neutralizes all metacharacters in the remainder.
     """
     text = str(value or "")
-    if text.startswith("$HOME/") or text.startswith("${HOME}/") or text.startswith("~/"):
-        if text.startswith("~/"):
-            text = "$HOME/" + text[2:]
-        return f'"{text}"'
+    for prefix in ("$HOME/", "${HOME}/", "~/"):
+        if text.startswith(prefix):
+            suffix = text[len(prefix):]
+            return f'"$HOME/"{shlex.quote(suffix)}' if suffix else '"$HOME/"'
+    if text in ("$HOME", "${HOME}", "~"):
+        return '"$HOME"'
     return shlex.quote(text)
 
 
@@ -216,7 +219,7 @@ def _preamble(
         "set -euo pipefail",
         "",
         'export PYTORCH_CUDA_ALLOC_CONF="expandable_segments:True"',
-        f'export CUDA_VISIBLE_DEVICES="{cfg.get("gpus", "0")}"',
+        f'export CUDA_VISIBLE_DEVICES={shlex.quote(str(cfg.get("gpus") or "0"))}',
     ]
     if nproc_env:
         lines.append(f'export NPROC_PER_NODE={int(cfg.get("nproc") or 1)}')
@@ -233,9 +236,12 @@ def _preamble(
 
 
 def _shell_path(value: str) -> str:
-    """Path for the shell: `$RUN_DIR` stays expandable, the rest is quoted."""
-    if value.startswith("$RUN_DIR"):
-        return f'"{value}"'
+    """Path for the shell: only a fixed `$RUN_DIR` prefix expands, the suffix is quoted."""
+    if value == "$RUN_DIR":
+        return '"$RUN_DIR"'
+    if value.startswith("$RUN_DIR/"):
+        suffix = value[len("$RUN_DIR/"):]
+        return f'"$RUN_DIR/"{shlex.quote(suffix)}' if suffix else '"$RUN_DIR/"'
     return shlex.quote(value)
 
 
@@ -335,7 +341,7 @@ def _ms_swift_script(cfg: dict, recipe: recipes.TrainRecipe, run_dir: Path, trai
     explicit_cache = str(cfg.get("model_cache") or "").strip()
     if remote:
         env_lines.append(
-            f"export MODELSCOPE_CACHE={shlex.quote(explicit_cache)}"
+            f"export MODELSCOPE_CACHE={remote_shell_path(explicit_cache)}"
             if explicit_cache
             else 'export MODELSCOPE_CACHE="${MODELSCOPE_CACHE:-$HOME/.cache/modelscope}"'
         )
@@ -443,8 +449,9 @@ def _ms_swift_script(cfg: dict, recipe: recipes.TrainRecipe, run_dir: Path, trai
 # ---------------------------------------------------------------------------
 def _llamafactory_yaml(cfg: dict, recipe: recipes.TrainRecipe, train_type: str) -> str:
     flags = recipe.flags
+    model_ref = str(cfg.get("model_path") or cfg.get("model") or recipe.hf_repo)
     lines = [
-        f"model_name_or_path: {cfg.get('model_path') or cfg.get('model') or recipe.hf_repo}",
+        f"model_name_or_path: {json.dumps(model_ref)}",
         f"template: {recipe.llamafactory_template}",
         f"trust_remote_code: {'true' if flags.get('trust_remote_code', True) else 'false'}",
         "",
@@ -469,11 +476,9 @@ def _llamafactory_yaml(cfg: dict, recipe: recipes.TrainRecipe, train_type: str) 
         "",
         f"dataset: tabularium_{recipe.adapter_id}_train",
         f"eval_dataset: tabularium_{recipe.adapter_id}_val",
-        'dataset_dir: "$RUN_DIR/dataset"',
         f"cutoff_len: {int(cfg['max_length'])}",
         "preprocessing_num_workers: 8",
         "",
-        'output_dir: "$RUN_DIR/checkpoints/' + f"{recipe.adapter_id}_{train_type}" + '"',
         "logging_steps: 5",
         f"save_steps: {int(cfg['save_steps'])}",
         "save_total_limit: 2",
@@ -501,6 +506,7 @@ def _llama_factory_script(cfg: dict, recipe: recipes.TrainRecipe, run_dir: Path,
     workdir = _workdir(cfg, remote=remote, toolchain="llama-factory", adapter_id=recipe.adapter_id)
     nproc = int(cfg.get("nproc") or 1)
     yaml_text = _llamafactory_yaml(cfg, recipe, train_type)
+    output_rel = f"checkpoints/{recipe.adapter_id}_{train_type}"
     launch = 'DISABLE_VERSION_CHECK=1 llamafactory-cli train "$RUN_DIR/train_llamafactory.yaml"'
     if nproc > 1:
         launch = (
@@ -511,11 +517,17 @@ def _llama_factory_script(cfg: dict, recipe: recipes.TrainRecipe, run_dir: Path,
     return (
         _preamble(cfg, remote=remote, toolchain="llama-factory", workdir=workdir)
         + "\n"
-        # Unquoted heredoc: `$RUN_DIR` is the only expansion present and must become an absolute
-        # path before LLaMA-Factory reads the YAML (which does not expand variables).
-        + 'cat > "$RUN_DIR/train_llamafactory.yaml" <<YAML\n'
+        # Single-quoted heredoc disables all bash expansion on user-controlled values; `$RUN_DIR`
+        # paths are appended via Python with JSON quoting so LLaMA-Factory receives absolute paths.
+        + "{\n"
+        + "  cat <<'YAML'\n"
         + yaml_text
-        + "YAML\n\n"
+        + "YAML\n"
+        + "  python -c 'import json, sys; "
+        + 'print("dataset_dir:", json.dumps(sys.argv[1] + "/dataset")); '
+        + 'print("output_dir:", json.dumps(sys.argv[1] + "/" + sys.argv[2]))\' '
+        + f'"$RUN_DIR" {shlex.quote(output_rel)}\n'
+        + '} > "$RUN_DIR/train_llamafactory.yaml"\n\n'
         + launch
         + "\n"
     )
@@ -541,10 +553,13 @@ def _paddleformers_script(cfg: dict, recipe: recipes.TrainRecipe, run_dir: Path,
     pre_alloc_value = pre_alloc.get(train_type) if isinstance(pre_alloc, dict) else pre_alloc
 
     # On a remote host the local paths do not exist: the script runs from the synchronised
-    # folder, so `$RUN_DIR` must be left for the shell to expand. Quoting it with shlex would
-    # make it literal.
+    # folder, so only the fixed `$RUN_DIR/` prefix expands while the suffix is shell-quoted.
     def run_path(value: str) -> str:
-        return f'"$RUN_DIR/{value}"' if remote else shlex.quote(value)
+        if not remote:
+            return shlex.quote(value)
+        if value == "$RUN_DIR" or value.startswith("$RUN_DIR/"):
+            return _shell_path(value)
+        return f'"$RUN_DIR/"{shlex.quote(value)}' if value else '"$RUN_DIR/"'
 
     overrides = [
         f"model_name_or_path={shlex.quote(str(cfg.get('model_path') or cfg.get('model') or recipe.hf_repo))}",
@@ -619,7 +634,13 @@ def _paddlex_script(cfg: dict, recipe: recipes.TrainRecipe, run_dir: Path, train
     workdir = _workdir(cfg, remote=remote, toolchain="paddlex", adapter_id=recipe.adapter_id)
     dataset = '"$RUN_DIR/dataset"' if remote else shlex.quote(str(train_file.parent.parent))
     out_dir = _output_dir(cfg, recipe, run_dir, "full", remote=remote)
-    output = f'"$RUN_DIR/{out_dir}"' if remote else shlex.quote(out_dir)
+    if remote:
+        if out_dir == "$RUN_DIR" or out_dir.startswith("$RUN_DIR/"):
+            output = _shell_path(out_dir)
+        else:
+            output = f'"$RUN_DIR/"{shlex.quote(out_dir)}' if out_dir else '"$RUN_DIR/"'
+    else:
+        output = shlex.quote(out_dir)
     flags = recipe.flags
     url = str(flags["pretrained_weights"])
     # `Evaluate.weight_path` must be a local file (PaddleX takes its abspath), so the official
@@ -653,7 +674,7 @@ def _paddlex_script(cfg: dict, recipe: recipes.TrainRecipe, run_dir: Path, train
         f"DATA={dataset}",
         f"OUT={output}",
         # A registered training device of the module: GPU when this paddle has CUDA, else CPU.
-        f'DEVICE=$(python -c "import paddle; print(\'gpu:{gpus}\' if paddle.device.is_compiled_with_cuda() else \'cpu\')")',
+        f'DEVICE=$(python -c "import sys, paddle; print(\'gpu:\' + sys.argv[1] if paddle.device.is_compiled_with_cuda() else \'cpu\')" {shlex.quote(gpus)})',
         'echo ">> PaddleX device: $DEVICE"',
         *fetch,
         # Run from the PaddleX checkout (its `paddlex/` package), as `python main.py` would.

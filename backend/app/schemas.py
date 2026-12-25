@@ -1,6 +1,7 @@
 """Pydantic schemas shared between the API and (conceptually) the frontend."""
 from __future__ import annotations
 
+import re
 from typing import Annotated, Literal
 
 from pydantic import BaseModel, Field, StringConstraints, field_validator
@@ -747,6 +748,61 @@ class KnownTableHeadersOut(BaseModel):
 
 
 # --- Training -----------------------------------------------------------------
+_TRAIN_GPUS_RE = re.compile(r"^\d+(,\d+)*$")
+_FORBIDDEN_SHELL_CHARS = frozenset('`$;|&<>(){}"\'\\!*?[]#')
+_HOME_PREFIXES = ("$HOME/", "${HOME}/", "~/")
+_HOME_EXACT = frozenset(("$HOME", "${HOME}", "~"))
+_RUN_DIR_PREFIXES = ("$RUN_DIR/",)
+_RUN_DIR_EXACT = frozenset(("$RUN_DIR",))
+
+
+def validate_train_gpus(value: str) -> str:
+    """Validate comma-separated numeric GPU indices (e.g. '0' or '0,1')."""
+    if not isinstance(value, str) or not _TRAIN_GPUS_RE.fullmatch(value):
+        raise ValueError("gpus must be a comma-separated list of non-negative integers (e.g. '0' or '0,1')")
+    return value
+
+
+def validate_train_shell_value(
+    value: str | None,
+    *,
+    field_name: str,
+    allow_home_prefix: bool = False,
+    allow_run_dir_prefix: bool = False,
+) -> str | None:
+    """Reject control characters, newlines, and shell metacharacters in training paths/models."""
+    if value is None:
+        return None
+    if not isinstance(value, str):
+        raise ValueError(f"{field_name} must be a string")
+    if value == "":
+        return value
+    if any(ord(ch) < 0x20 or ord(ch) == 0x7F for ch in value):
+        raise ValueError(f"{field_name} must not contain newlines or control characters")
+
+    remainder = value
+    if allow_home_prefix:
+        if value in _HOME_EXACT:
+            remainder = ""
+        else:
+            for prefix in _HOME_PREFIXES:
+                if value.startswith(prefix):
+                    remainder = value[len(prefix):]
+                    break
+    if allow_run_dir_prefix and remainder == value:
+        if value in _RUN_DIR_EXACT:
+            remainder = ""
+        else:
+            for prefix in _RUN_DIR_PREFIXES:
+                if value.startswith(prefix):
+                    remainder = value[len(prefix):]
+                    break
+
+    if any(ch in _FORBIDDEN_SHELL_CHARS for ch in remainder):
+        raise ValueError(f"{field_name} contains disallowed shell characters")
+    return value
+
+
 class TrainConfig(BaseModel):
     executor: Literal["local", "ssh", "vast", "runpod"] = "local"
     ssh_host: str | None = Field(default=None, max_length=255)
@@ -757,8 +813,8 @@ class TrainConfig(BaseModel):
     ssh_train_repo: str | None = Field(default=None, max_length=1000)
     ssh_python: str | None = Field(default=None, max_length=1000)
     resume_run_id: str | None = Field(default=None, max_length=120)
-    model: str | None = None
-    model_path: str | None = None
+    model: str | None = Field(default=None, max_length=1000)
+    model_path: str | None = Field(default=None, max_length=1000)
     adapter_id: str = Field(default="monkeyocrv2-parsing", min_length=1, max_length=120)
     train_type: Literal["lora", "full"] = "lora"
     lora_rank: int = Field(default=8, ge=1, le=256)
@@ -770,16 +826,41 @@ class TrainConfig(BaseModel):
     grad_accum: int = Field(default=1, ge=1, le=128)
     max_length: int = Field(default=16384, ge=128, le=65536)
     max_pixels: int = Field(default=reference.TRAIN_MAX_PIXELS, ge=1000, le=4000000)
-    gpus: str = "0"
+    gpus: str = Field(default="0", max_length=100)
     nproc: int = Field(default=1, ge=1, le=64)
     eval_steps: int = Field(default=200, ge=1, le=100000)
-    output_dir: str | None = None
+    output_dir: str | None = Field(default=None, max_length=1000)
     # Weights and hub cache: the run and the remote merge must use the same one, otherwise the
     # merge downloads the base model again into a different cache.
     model_cache: str | None = Field(default=None, max_length=1000)
     use_hf: bool = False
     # After the merge, evaluate the model on the same GPU before switching it off.
     auto_evaluate: bool = False
+
+    @field_validator("gpus")
+    @classmethod
+    def _validate_gpus(cls, v: str) -> str:
+        return validate_train_gpus(v)
+
+    @field_validator("model")
+    @classmethod
+    def _validate_model(cls, v: str | None) -> str | None:
+        return validate_train_shell_value(v, field_name="model")
+
+    @field_validator("model_path", "ssh_train_repo", "ssh_python", "model_cache")
+    @classmethod
+    def _validate_home_path_fields(cls, v: str | None, info) -> str | None:
+        return validate_train_shell_value(v, field_name=info.field_name, allow_home_prefix=True)
+
+    @field_validator("output_dir")
+    @classmethod
+    def _validate_output_dir(cls, v: str | None) -> str | None:
+        return validate_train_shell_value(
+            v,
+            field_name="output_dir",
+            allow_home_prefix=True,
+            allow_run_dir_prefix=True,
+        )
 
 
 # --- Inferenza Cloud & Locale -------------------------------------------------

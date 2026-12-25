@@ -23,7 +23,7 @@ def test_generate_script_lora(tmp_path: Path):
     assert "--train_type lora" in script
     assert "--lora_rank 8" in script
     assert "--freeze_vit True" in script
-    assert "CUDA_VISIBLE_DEVICES=\"1\"" in script
+    assert "CUDA_VISIBLE_DEVICES=1" in script
     # The weights cache is not inside the run: a checkpoint is immutable.
     assert "cache/modelscope" in script
     assert str(tmp_path / "run" / "cache") not in script
@@ -81,7 +81,7 @@ def test_generate_script_remote_uses_recipe_paths_and_remote_runtime(tmp_path: P
     )
     assert '--dataset "$RUN_DIR/dataset/train.jsonl"' in script
     assert '--val_dataset "$RUN_DIR/dataset/val.jsonl"' in script
-    assert 'output_dir="$RUN_DIR/checkpoints/monkeyocrv2-parsing_lora"' in script
+    assert 'output_dir="$RUN_DIR/"checkpoints/monkeyocrv2-parsing_lora' in script
     assert 'cd /opt/MonkeyOCRv2/parsing/train' in script
     assert 'dirname /opt/venv/bin/python' in script
     assert f'MODELSCOPE_CACHE="{run_dir}' not in script
@@ -368,8 +368,8 @@ def test_remote_paths_expand_home_from_the_rent_flow(tmp_path: Path):
         tmp_path / "train.jsonl",
         tmp_path / "val.jsonl",
     )
-    assert 'export PATH="$(dirname "$HOME/tabularium-train/venv/bin/python"):$PATH"' in script
-    assert 'cd "$HOME/tabularium-train/MonkeyOCRv2/parsing/train"' in script
+    assert 'export PATH="$(dirname "$HOME/"tabularium-train/venv/bin/python):$PATH"' in script
+    assert 'cd "$HOME/"tabularium-train/MonkeyOCRv2/parsing/train' in script
 
 
 def test_single_gpu_auto_run_can_disable_deepspeed(tmp_path: Path):
