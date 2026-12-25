@@ -229,15 +229,26 @@ function closeMenu(d: HTMLDetailsElement | null) {
 /** A click outside and Escape close the menu. */
 function useDismiss(ref: RefObject<HTMLDetailsElement | null>) {
   useEffect(() => {
+    const node = ref.current
     const onDown = (e: MouseEvent) => {
       if (ref.current?.open && !ref.current.contains(e.target as Node)) closeMenu(ref.current)
+    }
+    const onDetailsKey = (e: KeyboardEvent) => {
+      if (e.key === 'Escape' && ref.current?.open) {
+        e.preventDefault()
+        e.stopPropagation()
+        closeMenu(ref.current)
+        ref.current.querySelector<HTMLElement>('summary')?.focus()
+      }
     }
     const onKey = (e: KeyboardEvent) => {
       if (e.key === 'Escape') closeMenu(ref.current)
     }
+    node?.addEventListener('keydown', onDetailsKey)
     document.addEventListener('mousedown', onDown)
     document.addEventListener('keydown', onKey)
     return () => {
+      node?.removeEventListener('keydown', onDetailsKey)
       document.removeEventListener('mousedown', onDown)
       document.removeEventListener('keydown', onKey)
     }
@@ -607,6 +618,7 @@ export function Modal({
   extraWide,
   closeOnBackdrop = true,
   closeOnEscape = true,
+  keyboardExitHint,
   headerAux,
   footer,
   children,
@@ -623,6 +635,8 @@ export function Modal({
   closeOnBackdrop?: boolean
   /** Disables Esc when the inner surface already owns many gestures. */
   closeOnEscape?: boolean
+  /** Explicit keyboard exit instruction for embedded surfaces (WCAG G21), shown in the header and linked via aria-describedby. */
+  keyboardExitHint?: string
   /** Compact status or controls that belong in the title row. */
   headerAux?: ReactNode
   footer?: ReactNode
@@ -631,7 +645,10 @@ export function Modal({
   const ref = useRef<HTMLDivElement>(null)
   const closeRef = useRef(onClose)
   closeRef.current = onClose
+  const closeOnEscapeRef = useRef(closeOnEscape)
+  closeOnEscapeRef.current = closeOnEscape
   const titleId = useId()
+  const exitHintId = useId()
   const returnTo = useRef<HTMLElement | null>(null)
   const { t } = useI18n()
 
@@ -663,7 +680,7 @@ export function Modal({
 
     const onKey = (e: KeyboardEvent) => {
       if (e.key === 'Escape') {
-        if (!closeOnEscape) return
+        if (!closeOnEscapeRef.current) return
         // A nested editor (for example Univer's cell) can consume Escape to cancel the edit. In
         // that case we do not also close the modal that contains it.
         if (e.defaultPrevented || e.isComposing) return
@@ -707,6 +724,7 @@ export function Modal({
         role="dialog"
         aria-modal="true"
         aria-labelledby={titleId}
+        aria-describedby={keyboardExitHint ? exitHintId : undefined}
         className={`modal-panel float-layer flex w-full flex-col overflow-hidden ${
           extraWide
             ? 'h-[96vh] max-h-[96vh] max-w-[96vw]'
@@ -718,6 +736,11 @@ export function Modal({
             {title}
           </h2>
           <div className="mod-head-aux">
+            {keyboardExitHint && (
+              <span id={exitHintId} className="text-[11px] text-[color:var(--color-ink-3)]">
+                {keyboardExitHint}
+              </span>
+            )}
             {headerAux}
             <button
               type="button"

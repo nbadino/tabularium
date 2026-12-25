@@ -5,7 +5,19 @@ import '@testing-library/jest-dom/vitest'
 import { MemoryRouter, Route, Routes } from 'react-router'
 
 vi.mock('../studio/components/UniverSheet', () => ({
-  default: () => <div data-testid="univer-sheet" />,
+  default: ({ onEscapeExit }: { onEscapeExit?: () => void }) => (
+    <div
+      data-testid="univer-sheet"
+      tabIndex={0}
+      onKeyDown={(event) => {
+        if (event.key === 'Escape') {
+          event.preventDefault()
+          event.stopPropagation()
+          onEscapeExit?.()
+        }
+      }}
+    />
+  ),
 }))
 
 vi.mock('../lib/api', () => ({
@@ -153,5 +165,23 @@ describe('TableWorkspacePage', () => {
     )
     expect(mockGet).toHaveBeenCalledWith('/projects/3/pages')
     expect(mockGet).not.toHaveBeenCalledWith('/pages/7')
+  })
+
+  it('moves focus from UniverSheet to the workspace toolbar on Escape in standalone mode', async () => {
+    setupApis()
+    render(
+      <MemoryRouter initialEntries={['/tabella/25']}>
+        <Routes>
+          <Route path="/tabella/:blockId" element={<TableWorkspacePage block={BLOCK} page={PAGE} />} />
+        </Routes>
+      </MemoryRouter>,
+    )
+    const sheet = await screen.findByTestId('univer-sheet')
+    sheet.focus()
+    expect(sheet).toHaveFocus()
+
+    fireEvent.keyDown(sheet, { key: 'Escape' })
+    const toolbar = screen.getByRole('toolbar')
+    expect(toolbar.contains(document.activeElement)).toBe(true)
   })
 })

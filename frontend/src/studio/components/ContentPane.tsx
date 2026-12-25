@@ -127,7 +127,8 @@ function TableBlockEditor({
           title={`${t('table.workspaceTitle')}${pageTitle ? ` · ${pageTitle}` : ''}`}
           extraWide
           closeOnBackdrop={false}
-          closeOnEscape={false}
+          closeOnEscape={true}
+          keyboardExitHint={t('table.escapeExitHint')}
           onClose={close}
           headerAux={<VerifiedToggle checked={confirmed} onChange={onConfirmed} compact />}
         >
