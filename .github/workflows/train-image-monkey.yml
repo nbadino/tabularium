@@ -36,5 +36,5 @@ jobs:
           tags: |
             ghcr.io/nbadino/tabularium-train-monkey:monkey-v4
             ghcr.io/nbadino/tabularium-train-monkey:monkey-${{ github.sha }}
-          provenance: false
+          provenance: mode=max
       # Package visibility is set once in the GHCR settings: GITHUB_TOKEN cannot change it.

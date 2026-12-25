@@ -58,4 +58,4 @@ jobs:
           context: docker/train-${{ matrix.profile }}
           push: true
           tags: ghcr.io/nbadino/tabularium-train-${{ matrix.profile }}:${{ matrix.tag }}
-          provenance: false
+          provenance: mode=max
