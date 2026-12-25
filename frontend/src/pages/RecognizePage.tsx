@@ -1,7 +1,9 @@
 import { useEffect, useMemo, useRef, useState } from 'react'
+import { useQuery, useQueryClient } from '@tanstack/react-query'
 import { projectPath } from '../app/projectPaths'
 import { Link, useSearchParams } from 'react-router'
 import { apiGet, apiPost } from '../lib/api'
+import { POLLING_QUERY_DEFAULTS, queryKeys } from '../lib/queries'
 import ConsensusPanel, { type SavedModel } from './ConsensusPanel'
 import { ApiError } from '../lib/api'
 import type { PageItem, PrefillEngines, RecognitionRun, SystemInfo } from '../lib/types'
@@ -128,6 +130,8 @@ export default function RecognizePage() {
   const [disableAfter, setDisableAfter] = useState(true)
   const [busy, setBusy] = useState(false)
   const [error, setError] = useState<unknown>(null)
+  const queryClient = useQueryClient()
+  const [currentFetchedAt, setCurrentFetchedAt] = useState(0)
   const [backendRestartRequired, setBackendRestartRequired] = useState(false)
   const [engines, setEngines] = useState<PrefillEngines | null>(null)
   const [caps, setCaps] = useState<SystemInfo['capabilities'] | null>(null)
@@ -170,7 +174,11 @@ export default function RecognizePage() {
       setBackendRestartRequired(false)
       setRuns(out.items)
       const active = out.items.find((run) => run.state === 'queued' || run.state === 'running')
-      if (active) setCurrent(await apiGet<RecognitionRun>(`/projects/${pid}/recognition-runs/${active.id}`))
+      if (active) {
+        const detail = await apiGet<RecognitionRun>(`/projects/${pid}/recognition-runs/${active.id}`)
+        setCurrentFetchedAt(Date.now())
+        setCurrent(detail)
+      }
     } catch (e) {
       if (e instanceof ApiError && e.status === 404) {
         // The built frontend may already be updated while a FastAPI process started before the
@@ -217,31 +225,48 @@ export default function RecognizePage() {
   const currentProject = projects.find((p) => p.id === projectId) ?? null
   const canEdit = currentProject?.access ? currentProject.access.can_edit : true
 
+  const activeCurrent = current && (current.state === 'queued' || current.state === 'running') ? current : null
+  const currentRunPollQuery = useQuery({
+    queryKey: queryKeys.recognitionRun(activeCurrent?.project_id ?? 0, activeCurrent?.id ?? 0),
+    enabled: activeCurrent != null,
+    queryFn: ({ signal }) =>
+      apiGet<RecognitionRun>(`/projects/${activeCurrent!.project_id}/recognition-runs/${activeCurrent!.id}`, { signal }),
+    initialData: activeCurrent ?? undefined,
+    initialDataUpdatedAt: currentFetchedAt,
+    refetchInterval: (q) => {
+      const latest = q.state.data ?? activeCurrent
+      return latest && (latest.state === 'queued' || latest.state === 'running') ? 2000 : false
+    },
+    ...POLLING_QUERY_DEFAULTS,
+    staleTime: 2000,
+  })
+
   useEffect(() => {
-    if (!current || (current.state !== 'queued' && current.state !== 'running')) return
-    let stopped = false
-    const tick = async () => {
-      try {
-        const next = await apiGet<RecognitionRun>(`/projects/${current.project_id}/recognition-runs/${current.id}`)
-        if (stopped) return
-        setCurrent(next)
-        if (next.state !== 'queued' && next.state !== 'running') {
+    const next = currentRunPollQuery.data
+    if (!next || currentRunPollQuery.dataUpdatedAt <= currentFetchedAt) return
+    setCurrent(next)
+    if (next.state !== 'queued' && next.state !== 'running') {
+      let stopped = false
+      void queryClient.invalidateQueries({ queryKey: queryKeys.recognitionRuns })
+      void (async () => {
+        try {
           await loadRuns(next.project_id)
           // The pages' drafts and blocks have changed: the thumbnails and the question "replace
           // the drafts?" must see the new numbers.
           const refreshed = await apiGet<{ items: PageItem[] }>(`/projects/${next.project_id}/pages`)
           if (!stopped) setPages(refreshed.items)
+        } catch (e) {
+          if (!stopped) setError(e)
         }
-      } catch (e) {
-        if (!stopped) setError(e)
-      }
+      })()
+      return () => { stopped = true }
     }
-    const id = setInterval(() => void tick(), 2000)
-    return () => {
-      stopped = true
-      clearInterval(id)
-    }
-  }, [current?.id, current?.state])
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [currentRunPollQuery.data, currentRunPollQuery.dataUpdatedAt, currentFetchedAt, queryClient])
+
+  useEffect(() => {
+    if (currentRunPollQuery.error) setError(currentRunPollQuery.error)
+  }, [currentRunPollQuery.error])
 
   const { overview: collections } = useCollections(projectId === '' ? null : projectId)
   const [collectionFilter, setCollectionFilter] = useState<CollectionFilter>('all')
@@ -342,8 +367,10 @@ export default function RecognizePage() {
         model_mode: documentCapable && asDocument ? 'document' : 'native',
         stop_policy: canManageInference && disableAfter && engine === 'model' ? 'disable_inference' : 'none',
       })
+      setCurrentFetchedAt(Date.now())
       setCurrent(run)
       setRuns((before) => [run, ...before.filter((item) => item.id !== run.id)])
+      void queryClient.invalidateQueries({ queryKey: queryKeys.recognitionRuns })
     } catch (e) {
       setError(e)
     } finally {

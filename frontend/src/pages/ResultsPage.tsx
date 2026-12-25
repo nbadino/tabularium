@@ -1,7 +1,9 @@
 import { useEffect, useState } from 'react'
 import { Link, useNavigate, useParams, useSearchParams } from 'react-router'
+import { useQuery, useQueryClient } from '@tanstack/react-query'
 import { projectPath } from '../app/projectPaths'
 import { apiGet, apiPost } from '../lib/api'
+import { POLLING_QUERY_DEFAULTS, queryKeys } from '../lib/queries'
 import type { RecognitionRun } from '../lib/types'
 import { Badge, ErrorNotice, Field, Loading, Module, Notice, Progress, PageHeader } from '../app/ui'
 import { useProjects, useRouteProjectId, writeActiveProject } from '../app/activeProject'
@@ -46,6 +48,7 @@ type PageFilter = 'all' | 'drafts' | 'empty' | 'failed'
 
 export default function ResultsPage() {
   const { t, locale } = useI18n()
+  const queryClient = useQueryClient()
   const nameOf = useModelNames()
   const [pageFilter, setPageFilter] = useState<PageFilter>('all')
   const [params, setParams] = useSearchParams()
@@ -57,6 +60,7 @@ export default function ResultsPage() {
   const [projectId, setProjectId] = useState<number | ''>(() => Number(params.get('project')) || '')
   const [runs, setRuns] = useState<RecognitionRun[]>([])
   const [run, setRun] = useState<RecognitionRun | null>(null)
+  const [runFetchedAt, setRunFetchedAt] = useState(0)
   const [loadingRuns, setLoadingRuns] = useState(() => routeProjectId != null || Boolean(params.get('project')))
   const [openingRun, setOpeningRun] = useState(false)
   const [requestedRunId, setRequestedRunId] = useState<number | null>(null)
@@ -78,6 +82,7 @@ export default function ResultsPage() {
     setError(null)
     try {
       const next = await apiGet<RecognitionRun>(`/projects/${pid}/recognition-runs/${runId}`)
+      setRunFetchedAt(Date.now())
       setRun(next)
       setPageFilter('all')
       showRun(pid, runId)
@@ -114,25 +119,38 @@ export default function ResultsPage() {
 
   const projects = useProjects((fallback) => void onProject(projectId === '' ? fallback : projectId), setError)
 
+  const activeRun = run && isActive(run) ? run : null
+  const runPollQuery = useQuery({
+    queryKey: queryKeys.recognitionRun(activeRun?.project_id ?? 0, activeRun?.id ?? 0),
+    enabled: activeRun != null,
+    queryFn: ({ signal }) =>
+      apiGet<RecognitionRun>(`/projects/${activeRun!.project_id}/recognition-runs/${activeRun!.id}`, { signal }),
+    initialData: activeRun ?? undefined,
+    initialDataUpdatedAt: runFetchedAt,
+    refetchInterval: (query) => {
+      const latest = query.state.data ?? activeRun
+      return latest && isActive(latest) ? 2000 : false
+    },
+    ...POLLING_QUERY_DEFAULTS,
+    staleTime: 2000,
+  })
+
   useEffect(() => {
-    if (!run || !isActive(run)) return
-    let stopped = false
-    const tick = async () => {
-      try {
-        const next = await apiGet<RecognitionRun>(`/projects/${run.project_id}/recognition-runs/${run.id}`)
-        if (!stopped) {
-          setRun(next)
-          // The picker lists the same run: keep its state and counts in step.
-          setRuns((before) => before.map((item) => (item.id === next.id ? next : item)))
-          if (!isActive(next)) await syncInferenceFromBackend()
-        }
-      } catch (e) {
-        if (!stopped) setError(e)
-      }
+    const next = runPollQuery.data
+    if (!next || runPollQuery.dataUpdatedAt <= runFetchedAt) return
+    setRun(next)
+    // The picker lists the same run: keep its state and counts in step.
+    setRuns((before) => before.map((item) => (item.id === next.id ? next : item)))
+    if (!isActive(next)) {
+      void queryClient.invalidateQueries({ queryKey: queryKeys.recognitionRuns })
+      void queryClient.invalidateQueries({ queryKey: queryKeys.inference })
+      void syncInferenceFromBackend()
     }
-    const id = setInterval(() => void tick(), 2000)
-    return () => { stopped = true; clearInterval(id) }
-  }, [run?.id, run?.state])
+  }, [runPollQuery.data, runPollQuery.dataUpdatedAt, runFetchedAt, queryClient])
+
+  useEffect(() => {
+    if (runPollQuery.error) setError(runPollQuery.error)
+  }, [runPollQuery.error])
 
   const disable = async () => {
     try {
@@ -147,7 +165,9 @@ export default function ResultsPage() {
     try {
       const next = await apiPost<RecognitionRun>(`/projects/${run.project_id}/recognition-runs/${run.id}/retry`)
       setRuns((before) => [next, ...before.filter((item) => item.id !== next.id)])
+      setRunFetchedAt(Date.now())
       setRun(next)
+      void queryClient.invalidateQueries({ queryKey: queryKeys.recognitionRuns })
       showRun(next.project_id, next.id)
     } catch (e) {
       setError(e)

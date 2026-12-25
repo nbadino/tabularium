@@ -1,6 +1,8 @@
 import { useEffect, useState } from 'react'
+import { useQuery } from '@tanstack/react-query'
 import { useI18n } from '../../../i18n'
 import { apiPost } from '../../../lib/api'
+import { POLLING_QUERY_DEFAULTS, queryKeys } from '../../../lib/queries'
 import { useConfirm } from '../../confirm'
 import type { RentedInstance } from '../types'
 import { resolveSshEndpoint } from './endpoint'
@@ -93,58 +95,76 @@ export function useVastInstances({ account, tunnel, notify, setBusy }: Options) 
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [account.credentialReady])
 
+  const [instancesPollStart] = useState(() => Date.now())
+
   // After the rental the instance takes minutes to turn on: it is polled until Vast.ai publishes
   // the SSH host and port (`ssh_ready`).
+  const waitingQuery = useQuery({
+    queryKey: queryKeys.vastInstanceWait(waitingId ?? ''),
+    enabled: waitingId !== null && account.credentialReady,
+    queryFn: async ({ signal }) => {
+      const credential = account.getCredential()
+      if (!credential) return null
+      return apiPost<RentedInstance & { ssh_ready: boolean }>(
+        '/system/cloud/vast/instance',
+        { ...credential, instance_id: waitingId },
+        { signal },
+      )
+    },
+    refetchInterval: (q) => (waitingId !== null && !q.state.data?.ssh_ready ? 8000 : false),
+    ...POLLING_QUERY_DEFAULTS,
+  })
+
   useEffect(() => {
-    if (waitingId === null) return
-    let stop = false
-    const tick = async () => {
-      try {
-        const credential = account.getCredential()
-        if (!credential) return
-        const inst = await apiPost<RentedInstance & { ssh_ready: boolean }>('/system/cloud/vast/instance', {
-          ...credential,
-          instance_id: waitingId,
-        })
-        if (stop) return
-        setItems((prev) =>
-          prev.some((item) => String(item.id) === String(inst.id))
-            ? prev.map((item) => (String(item.id) === String(inst.id) ? { ...item, ...inst } : item))
-            : [...prev, inst],
-        )
-        if (inst.ssh_ready) {
-          setWaitingId(null)
-          notify(
-            t('cloud.control.instanceReady', {
-              id: String(inst.id),
-              host: String(inst.ssh_host),
-              port: String(inst.ssh_port),
-            }),
-          )
-        } else {
-          notify(t('cloud.control.waitingInstance', { id: String(inst.id), status: inst.status }))
-        }
-      } catch {
-        /* transient: stay on the last known state and retry */
-      }
+    const inst = waitingQuery.data
+    if (!inst || waitingId === null) return
+    setItems((prev) =>
+      prev.some((item) => String(item.id) === String(inst.id))
+        ? prev.map((item) => (String(item.id) === String(inst.id) ? { ...item, ...inst } : item))
+        : [...prev, inst],
+    )
+    if (inst.ssh_ready) {
+      setWaitingId(null)
+      notify(
+        t('cloud.control.instanceReady', {
+          id: String(inst.id),
+          host: String(inst.ssh_host),
+          port: String(inst.ssh_port),
+        }),
+      )
+    } else {
+      notify(t('cloud.control.waitingInstance', { id: String(inst.id), status: inst.status }))
     }
-    void tick()
-    const id = setInterval(() => void tick(), 8000)
-    return () => {
-      stop = true
-      clearInterval(id)
-    }
-  }, [waitingId, account.apiKey, account.keySaved])
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [waitingQuery.data, waitingQuery.dataUpdatedAt])
 
   // A freshly rented instance goes through `loading`/`unknown` before being `running`: the list
   // refreshes by itself until one is ready, otherwise the user is left pressing "Load instances".
   const starting = items.some((inst) => !inst.is_running)
 
+  const startingPollQuery = useQuery({
+    queryKey: queryKeys.vastInstancesPoll,
+    enabled: starting && account.credentialReady,
+    queryFn: async ({ signal }) => {
+      const credential = account.getCredential()
+      if (!credential) return null
+      const res = await apiPost<{ items: RentedInstance[] }>('/system/cloud/vast/instances', credential, { signal })
+      return res.items
+    },
+    initialData: null,
+    initialDataUpdatedAt: instancesPollStart,
+    refetchInterval: starting ? 10000 : false,
+    ...POLLING_QUERY_DEFAULTS,
+    staleTime: 10000,
+  })
+
   useEffect(() => {
-    if (!starting) return
-    const id = setInterval(() => void load(true), 10000)
-    return () => clearInterval(id)
-  }, [starting])
+    if (!startingPollQuery.data) return
+    setItems(startingPollQuery.data)
+    setLoaded(true)
+    prefillDirectEndpoint(startingPollQuery.data)
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [startingPollQuery.data, startingPollQuery.dataUpdatedAt])
 
   const control = async (instanceId: number | string, action: 'start' | 'stop' | 'delete') => {
     if (action === 'delete') {

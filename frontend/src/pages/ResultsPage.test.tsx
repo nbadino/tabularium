@@ -3,6 +3,7 @@ import { afterEach, expect, it, vi } from 'vitest'
 import { cleanup, render, screen } from '@testing-library/react'
 import '@testing-library/jest-dom/vitest'
 import { MemoryRouter } from 'react-router'
+import { TestQueryProvider } from '../test/queryWrapper'
 import ResultsPage from './ResultsPage'
 
 vi.mock('../app/inference', () => ({ useInference: () => ({ enabled: false }), syncInferenceFromBackend: vi.fn(), toggleInferenceEnabled: vi.fn() }))
@@ -27,7 +28,7 @@ vi.mock('../lib/api', () => ({
 afterEach(cleanup)
 
 it('keeps original detections visible after the run’s saved blocks have been replaced during review', async () => {
-  render(<MemoryRouter initialEntries={['/risultati?project=1&run=24']}><ResultsPage /></MemoryRouter>)
+  render(<TestQueryProvider><MemoryRouter initialEntries={['/risultati?project=1&run=24']}><ResultsPage /></MemoryRouter></TestQueryProvider>)
   expect(await screen.findByText('317 blocchi trovati in questo riconoscimento')).toBeInTheDocument()
   expect(screen.getByText('page.png')).toBeInTheDocument()
   expect(screen.getByText('Pagina attuale: Approvata')).toBeInTheDocument()

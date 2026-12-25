@@ -1,7 +1,9 @@
 import { useEffect, useState } from 'react'
+import { useQuery, useQueryClient } from '@tanstack/react-query'
 import { projectPath } from '../app/projectPaths'
 import { Link } from 'react-router'
 import { apiGet, apiPost } from '../lib/api'
+import { POLLING_QUERY_DEFAULTS, queryKeys } from '../lib/queries'
 import type { EvalPage, EvalReport } from '../lib/types'
 import { pages } from '../lib/vocab'
 import { Collapsible, ErrorNotice, Field, Loading, Module, Notice, WarnNotice, PageHeader } from '../app/ui'
@@ -51,6 +53,7 @@ function Metric({
 
 export default function EvaluationPage() {
   const { t, locale } = useI18n()
+  const queryClient = useQueryClient()
   const [projectId, setProjectId] = useState<number | ''>('')
   const inference = useInference()
   const nameOf = useModelNames()
@@ -59,7 +62,6 @@ export default function EvaluationPage() {
   const [report, setReport] = useState<EvalReport | null>(null)
   const [selPage, setSelPage] = useState<EvalPage | null>(null)
   const [error, setError] = useState<unknown>(null)
-  const [checkingModel, setCheckingModel] = useState(true)
   const [startingModel, setStartingModel] = useState(false)
   const [localStartAllowed, setLocalStartAllowed] = useState(false)
 
@@ -85,32 +87,41 @@ export default function EvaluationPage() {
 
   const projects = useProjects(onProject, setError)
 
+  const modelCheckQuery = useQuery({
+    queryKey: queryKeys.inferenceTest(inference.url, inference.model, inference.adapterId),
+    queryFn: async ({ signal }) => {
+      try {
+        const health = await testInferenceConnection(
+          {
+            url: inference.url,
+            model: inference.model,
+            adapterId: inference.adapterId,
+          },
+          signal,
+        )
+        setInference({
+          available: health.ok,
+          latencyMs: health.latency_ms ?? null,
+          modelsAvailable: health.models_available ?? [],
+          error: health.error ?? null,
+        })
+        return health
+      } catch (e) {
+        if (signal.aborted || (e instanceof Error && e.name === 'AbortError')) throw e
+        setInference({ available: false, error: String(e) })
+        return { ok: false, url: inference.url, model: inference.model, models_available: [], latency_ms: null, error: String(e) }
+      }
+    },
+    // Stop periodic live probing once the endpoint is reachable and idle; Layout's shared
+    // inference query tracks steady-state health, and focus/manual refresh re-probes on demand.
+    refetchInterval: (query) =>
+      startingModel || query.state.data?.ok === false || !inference.available ? 15_000 : false,
+    ...POLLING_QUERY_DEFAULTS,
+  })
+  const checkingModel = modelCheckQuery.isFetching
   const refreshModel = async () => {
-    setCheckingModel(true)
-    try {
-      const health = await testInferenceConnection({
-        url: inference.url,
-        model: inference.model,
-        adapterId: inference.adapterId,
-      })
-      setInference({
-        available: health.ok,
-        latencyMs: health.latency_ms ?? null,
-        modelsAvailable: health.models_available ?? [],
-        error: health.error ?? null,
-      })
-    } catch (e) {
-      setInference({ available: false, error: String(e) })
-    } finally {
-      setCheckingModel(false)
-    }
+    await modelCheckQuery.refetch()
   }
-
-  useEffect(() => {
-    void refreshModel()
-    const timer = window.setInterval(() => void refreshModel(), 15000)
-    return () => window.clearInterval(timer)
-  }, [inference.url, inference.model, inference.adapterId]) // eslint-disable-line react-hooks/exhaustive-deps
 
   const startLocalModel = async () => {
     setStartingModel(true)
@@ -130,6 +141,10 @@ export default function EvaluationPage() {
             latencyMs: health.latency_ms ?? null,
             error: null,
             modelsAvailable: health.models_available ?? [],
+          })
+          void queryClient.invalidateQueries({ queryKey: queryKeys.inference })
+          void queryClient.invalidateQueries({
+            queryKey: queryKeys.inferenceTest(inference.url, inference.model, inference.adapterId),
           })
           break
         }

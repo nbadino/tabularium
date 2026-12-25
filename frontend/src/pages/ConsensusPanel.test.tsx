@@ -3,6 +3,7 @@ import { afterEach, describe, expect, it, vi } from 'vitest'
 import { cleanup, render, screen, within } from '@testing-library/react'
 import '@testing-library/jest-dom/vitest'
 import { MemoryRouter } from 'react-router'
+import { TestQueryProvider } from '../test/queryWrapper'
 import { setLocale } from '../i18n'
 import ConsensusPanel from './ConsensusPanel'
 
@@ -35,7 +36,7 @@ afterEach(() => cleanup())
 describe('ConsensusPanel', () => {
   it('says page by page whether the comparison worked, with a link to each page', async () => {
     setLocale('it')
-    render(<MemoryRouter><ConsensusPanel projectId={4} pageIds={[1]} canManage={false} currentModel="" /></MemoryRouter>)
+    render(<TestQueryProvider><MemoryRouter><ConsensusPanel projectId={4} pageIds={[1]} canManage={false} currentModel="" /></MemoryRouter></TestQueryProvider>)
     const pages = await screen.findByTestId('run-pages')
     const [done, going] = within(pages).getAllByRole('listitem')
     expect(done).toHaveTextContent('LDI_1920_Apr1_Page_013.tif')
@@ -49,7 +50,7 @@ describe('ConsensusPanel', () => {
 
   it('shows the progress of each model and lets the pages already read be used while it runs', async () => {
     setLocale('it')
-    render(<MemoryRouter><ConsensusPanel projectId={4} pageIds={[1]} canManage={false} currentModel="" /></MemoryRouter>)
+    render(<TestQueryProvider><MemoryRouter><ConsensusPanel projectId={4} pageIds={[1]} canManage={false} currentModel="" /></MemoryRouter></TestQueryProvider>)
     const progress = await screen.findByTestId('model-progress')
     expect(progress).toHaveTextContent('Gemini 4 Argon 1/2')
     expect(progress).toHaveTextContent('OCRia-1 2/2')
@@ -59,7 +60,7 @@ describe('ConsensusPanel', () => {
 
   it('always offers a button to the Studio, on the first compared page with cells left', async () => {
     setLocale('it')
-    render(<MemoryRouter><ConsensusPanel projectId={4} pageIds={[1]} canManage={false} currentModel="" /></MemoryRouter>)
+    render(<TestQueryProvider><MemoryRouter><ConsensusPanel projectId={4} pageIds={[1]} canManage={false} currentModel="" /></MemoryRouter></TestQueryProvider>)
     await screen.findByTestId('run-pages')
     const button = screen.getByTestId('check-in-studio')
     expect(button).toHaveTextContent('Controlla nello Studio')

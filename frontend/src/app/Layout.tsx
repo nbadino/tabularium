@@ -2,7 +2,7 @@
 import { Link, NavLink, Outlet, useLocation, useNavigate } from 'react-router'
 import { Suspense, useEffect, useState } from 'react'
 import { apiGet } from '../lib/api'
-import { syncInferenceFromBackend } from './inference'
+import { useInferenceSyncQuery } from '../lib/queries'
 import type { HealthResponse, Project, UpdateStatus } from '../lib/types'
 import { projectIdOf, projectPath, switchProjectPath } from './projectPaths'
 import { writeActiveProject } from './activeProject'
@@ -217,11 +217,7 @@ export default function Layout() {
   // Every page reads the inference state (GPU chip, banner, prefill engines): the sync on startup
   // avoids showing stale availability/latency from localStorage, which before were updated only
   // by opening the Home.
-  useEffect(() => {
-    void syncInferenceFromBackend().catch(() => {})
-    const id = setInterval(() => void syncInferenceFromBackend().catch(() => {}), 30_000)
-    return () => clearInterval(id)
-  }, [])
+  useInferenceSyncQuery()
   return (
     <div className="flex h-screen min-w-0 flex-col overflow-hidden bg-[color:var(--color-sheet)]">
       <a

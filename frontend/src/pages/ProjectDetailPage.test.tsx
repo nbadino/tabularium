@@ -8,6 +8,7 @@ import { afterEach, describe, expect, it, vi } from 'vitest'
 import { cleanup, fireEvent, render, screen, waitFor, within } from '@testing-library/react'
 import '@testing-library/jest-dom/vitest'
 import { MemoryRouter, Route, Routes, useLocation } from 'react-router'
+import { TestQueryProvider } from '../test/queryWrapper'
 import { leaveUpload } from '../app/pendingUpload'
 import { apiPatch } from '../lib/api'
 import ProjectDetailPage from './ProjectDetailPage'
@@ -52,12 +53,14 @@ function Where() {
 
 function renderPage() {
   return render(
-    <MemoryRouter initialEntries={['/progetti/5']}>
-      <Routes>
-        <Route path="/progetti/:id" element={<ProjectDetailPage />} />
-        <Route path="*" element={<Where />} />
-      </Routes>
-    </MemoryRouter>,
+    <TestQueryProvider>
+      <MemoryRouter initialEntries={['/progetti/5']}>
+        <Routes>
+          <Route path="/progetti/:id" element={<ProjectDetailPage />} />
+          <Route path="*" element={<Where />} />
+        </Routes>
+      </MemoryRouter>
+    </TestQueryProvider>,
   )
 }
 

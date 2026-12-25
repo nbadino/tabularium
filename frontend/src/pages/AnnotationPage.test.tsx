@@ -8,6 +8,7 @@
 import { act, cleanup, fireEvent, render, screen, within } from '@testing-library/react'
 import { MemoryRouter, useLocation } from 'react-router'
 import { afterEach, beforeEach, expect, it, vi } from 'vitest'
+import { TestQueryProvider } from '../test/queryWrapper'
 import { t } from '../i18n'
 import { FakeApiError, FakeChannel, block, calls, listeners, pageItem, release, resetServer, seen, server, stream } from '../test/studioServer'
 import AnnotationPage from './AnnotationPage'
@@ -46,7 +47,7 @@ function Address() {
   return null
 }
 async function openStudio(url = '/annota?project=1&page=1') {
-  render(<MemoryRouter initialEntries={[url]}><Address /><AnnotationPage /></MemoryRouter>)
+  render(<TestQueryProvider><MemoryRouter initialEntries={[url]}><Address /><AnnotationPage /></MemoryRouter></TestQueryProvider>)
   await pass(100)
 }
 async function press(name: string, root: HTMLElement = document.body) {
