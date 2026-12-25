@@ -6,14 +6,13 @@ Runtime 1.24 or later and Indra's GPU build is pinned to 1.23.2. Created under
 """
 from __future__ import annotations
 
-import json
 import subprocess
-import sys
-import venv
+import venv  # re-exported for test monkeypatching
 from pathlib import Path
 
 from .. import config
 from ..models import ocria_nano as spec
+from . import _runtime_venv
 
 READY_CHECK = "import liteparse, fastapi, uvicorn, onnxruntime, PIL, numpy"
 
@@ -23,7 +22,7 @@ def _dir() -> Path:
 
 
 def python_bin() -> Path:
-    return _dir() / ("Scripts/python.exe" if sys.platform == "win32" else "bin/python")
+    return _runtime_venv.python_bin(_dir())
 
 
 def _state_file() -> Path:
@@ -35,18 +34,12 @@ def _log_file() -> Path:
 
 
 def log_tail(n: int = 4000) -> str:
-    try:
-        return _log_file().read_text(encoding="utf-8", errors="replace")[-n:]
-    except OSError:
-        return ""
+    return _runtime_venv.read_log_tail(_log_file(), n)
 
 
 def is_ready() -> bool:
     """True when the environment was completed with today's package list."""
-    try:
-        state = json.loads(_state_file().read_text(encoding="utf-8"))
-    except (OSError, ValueError):
-        return False
+    state = _runtime_venv.read_state(_state_file())
     return python_bin().exists() and state.get("packages") == list(spec.RUNTIME_PACKAGES)
 
 
@@ -54,20 +47,20 @@ def ensure_ready() -> None:
     """Create the environment if it is missing or outdated (blocking, about 100 MB)."""
     if is_ready():
         return
-    target = _dir()
-    target.mkdir(parents=True, exist_ok=True)
-    try:
-        # `clear` removes the old state file: it comes back only after a full install.
-        venv.EnvBuilder(with_pip=True, clear=True).create(str(target))
-        with _log_file().open("ab") as log:
-            for command in (
-                ["-m", "pip", "install", "--upgrade", "pip"],
-                ["-m", "pip", "install", *spec.RUNTIME_PACKAGES],
-                ["-c", READY_CHECK],
-            ):
-                subprocess.run([str(python_bin()), *command], check=True, stdout=log, stderr=subprocess.STDOUT)
-    except Exception as exc:  # noqa: BLE001
-        raise RuntimeError(
-            f"installazione dell'ambiente OCRia-nano fallita (v. log in {_log_file()}): {exc}"
-        ) from exc
-    _state_file().write_text(json.dumps({"packages": list(spec.RUNTIME_PACKAGES)}), encoding="utf-8")
+
+    def _install(python: str, log) -> None:
+        for command in (
+            ["-m", "pip", "install", *spec.RUNTIME_PACKAGES],
+            ["-c", READY_CHECK],
+        ):
+            subprocess.run([python, *command], check=True, stdout=log, stderr=subprocess.STDOUT)
+
+    error_msg = "installazione dell'ambiente OCRia-nano fallita (v. log in {log_file}): {exc}"
+    _runtime_venv.provision_venv(
+        _dir(),
+        _install,
+        log_file=_log_file(),
+        venv_error_message=error_msg,
+        install_error_message=error_msg,
+    )
+    _runtime_venv.write_state(_state_file(), packages=list(spec.RUNTIME_PACKAGES))

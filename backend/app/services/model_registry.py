@@ -20,6 +20,7 @@ from .. import config
 from .. import models as model_specs
 from ..models.benchmarks import public_benchmark
 from .model_adapters import get_adapter, list_adapters, supported_prefill_modes, supports_export
+from . import _runtime_venv
 from . import hardware
 from . import paddle_runtime
 
@@ -652,17 +653,7 @@ def _monitor(adapter_id: str) -> None:
 
 
 def download_log_tail(adapter_id: str, n: int = 4000) -> str:
-    log_file = _log_file(adapter_id)
-    if not log_file.exists():
-        return ""
-    try:
-        with log_file.open("rb") as fh:
-            fh.seek(0, 2)
-            size = fh.tell()
-            fh.seek(max(0, size - n))
-            return fh.read().decode("utf-8", errors="replace")
-    except OSError:
-        return ""
+    return _runtime_venv.read_log_tail(_log_file(adapter_id), n)
 
 
 def cancel_download(adapter_id: str) -> dict:
