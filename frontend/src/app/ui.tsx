@@ -605,6 +605,7 @@ export function Modal({
   onClose,
   wide,
   extraWide,
+  maxWidth,
   closeOnBackdrop = true,
   closeOnEscape = true,
   headerAux,
@@ -616,6 +617,8 @@ export function Modal({
   wide?: boolean
   /** Almost full-screen window for dense work tools. */
   extraWide?: boolean
+  /** Optional explicit max-width class (e.g. `max-w-[680px]`). */
+  maxWidth?: string
   /**
    * A dense editor can require an explicit close, without losing the work to an accidental click
    * outside the window.
@@ -710,7 +713,7 @@ export function Modal({
         className={`modal-panel float-layer flex w-full flex-col overflow-hidden ${
           extraWide
             ? 'h-[96vh] max-h-[96vh] max-w-[96vw]'
-            : `max-h-[92vh] ${wide ? 'max-w-[1150px]' : 'max-w-md'}`
+            : `max-h-[92vh] ${maxWidth ?? (wide ? 'max-w-[1150px]' : 'max-w-md')}`
         }`}
       >
         <div className="mod-head">

@@ -13,6 +13,8 @@ export const EXPORT_FORMATS = [
   { key: 'text', ext: 'txt' },
   { key: 'csv', ext: 'csv' },
   { key: 'json', ext: 'json' },
+  { key: 'page_zip', ext: 'zip' },
+  { key: 'alto_zip', ext: 'zip' },
 ] as const
 
 export type ExportFormat = (typeof EXPORT_FORMATS)[number]['key']

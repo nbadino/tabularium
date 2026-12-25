@@ -13,6 +13,7 @@ import { useInference } from '../app/inference'
 import { defaultEngine } from '../lib/defaultEngine'
 import { primaryAction } from '../lib/primaryAction'
 import ShareDialog from '../app/ShareDialog'
+import ExportDialog from '../app/ExportDialog'
 import { useConfirm } from '../app/confirm'
 import { useAuth, useCanAdminister } from '../app/auth'
 import { IconCheck, IconEnv, IconScan, IconTrash, IconUsers } from '../app/icons'
@@ -92,6 +93,7 @@ export default function ProjectDetailPage() {
   // The ZIP import running in the background, shown after its dialog is closed.
   const [zipJob, setZipJob] = useState<{ name: string; job: ZipJob } | null>(null)
   const [shareOpen, setShareOpen] = useState(false)
+  const [exportOpen, setExportOpen] = useState(false)
   const [params, setParams] = useSearchParams()
   const view = params.get('vista') === 'tabella' ? 'table' : 'thumbs'
   // The collection being looked at lives in the URL, next to the view.
@@ -605,6 +607,15 @@ export default function ProjectDetailPage() {
           }}
         />
       )}
+      {exportOpen && (
+        <ExportDialog
+          projectId={projectId}
+          pages={pages}
+          collectionsOverview={collections}
+          initialCollection={collectionFilter}
+          onClose={() => setExportOpen(false)}
+        />
+      )}
       <input ref={filesInputRef} type="file" multiple accept=".jpg,.jpeg,.png,.bmp,.webp,.tif,.tiff,.pdf,.zip" className="hidden" onChange={(e) => void uploadFolder(e.target.files)} />
       <input
         ref={folderInputRef}
@@ -641,6 +652,11 @@ export default function ProjectDetailPage() {
               <button type="button" className="menu-item" disabled={iiifJob != null} onClick={() => setIiifOpen(true)}>{t('iiif.menu')}</button>
               {project?.archive_dir && <button type="button" className="menu-item" disabled={busy} onClick={() => void scan()}><IconScan size={13} />{t('project.scan')}</button>}
             </Menu>
+          )}
+          {pages.length > 0 && (
+            <button type="button" className="btn" onClick={() => setExportOpen(true)}>
+              {t('project.export.button')}
+            </button>
           )}
           <Menu label={t('ux.projectActions')}>
             <button type="button" onClick={() => setShareOpen(true)} className="menu-item">

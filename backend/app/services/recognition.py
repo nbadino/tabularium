@@ -1095,21 +1095,51 @@ def export_run(run_id: int, scope: str, collection: int | str | None = None) -> 
     }
 
 
-EXPORT_FORMATS = ("json", "text", "csv", "markdown", "pdf")
-_EXTENSIONS = {"json": "json", "text": "txt", "csv": "csv", "markdown": "md", "pdf": "pdf"}
+EXPORT_FORMATS = ("json", "text", "csv", "markdown", "pdf", "page_zip", "alto_zip")
+_EXTENSIONS = {
+    "json": "json",
+    "text": "txt",
+    "csv": "csv",
+    "markdown": "md",
+    "pdf": "pdf",
+    "page_zip": "zip",
+    "alto_zip": "zip",
+}
 
 
 def export_document(
-    run_id: int, scope: str, fmt: str, collection: int | str | None = None
+    run_id: int,
+    scope: str,
+    fmt: str,
+    collection: int | str | None = None,
+    *,
+    include_mets: bool = True,
+    include_images: bool = False,
+    lang: str | None = None,
 ) -> tuple[Any, str]:
     """The run export in `fmt`, and the file name to give it.
 
-    `json` is the export dict, `text`/`csv`/`markdown` a string, `pdf` an iterator
-    of bytes produced page by page: a long document starts downloading at once
-    instead of waiting, behind a proxy timeout, for the whole file.
+    `json` is the export dict, `text`/`csv`/`markdown` a string, `pdf` and
+    `page_zip`/`alto_zip` iterators of bytes produced page by page: a long
+    document starts downloading at once instead of waiting, behind a proxy
+    timeout, for the whole file.
     """
     exported = export_run(run_id, scope, collection)
-    filename = f"{run_documents.download_stem(exported)}.{_EXTENSIONS[fmt]}"
+    stem = run_documents.download_stem(exported)
+    filename = f"{stem}.{_EXTENSIONS[fmt]}"
+    if fmt in {"page_zip", "alto_zip"}:
+        suffix = "page" if fmt == "page_zip" else "alto"
+        return (
+            _run_archival_zip(
+                exported,
+                xml_format=suffix,
+                include_mets=include_mets,
+                include_images=include_images,
+                title=stem,
+                lang=lang,
+            ),
+            f"{stem}-{suffix}.zip",
+        )
     if fmt == "text":
         return _run_text(exported, _table_grids(exported)), filename
     if fmt == "csv":
@@ -1119,6 +1149,50 @@ def export_document(
     if fmt == "pdf":
         return _run_pdf(exported), filename
     return exported, filename
+
+
+def _run_archival_zip(
+    exported: dict[str, Any],
+    *,
+    xml_format: str,
+    include_mets: bool,
+    include_images: bool,
+    title: str,
+    lang: str | None = None,
+):
+    from . import export_formats  # noqa: PLC0415
+    from ..adapters import pages as pagestore  # noqa: PLC0415
+
+    grids = _table_grids(exported)
+    items: list[dict[str, Any]] = []
+    for page in exported["pages"]:
+        row = pagestore.get(int(page["page_id"]))
+        page_dict: dict[str, Any] = (
+            dict(row)
+            if row is not None
+            else {
+                "id": int(page["page_id"]),
+                "rel_path": page.get("rel_path") or "",
+                "abs_path": "",
+                "width": 0,
+                "height": 0,
+            }
+        )
+        page_tables: dict[int, dict[str, Any]] = {}
+        for block in page["blocks"]:
+            bid = block.get("id")
+            if bid is not None and int(bid) in grids:
+                page_tables[int(bid)] = grids[int(bid)]
+        items.append({"page": page_dict, "blocks": page["blocks"], "tables": page_tables})
+    if not items:
+        raise HTTPException(status_code=400, detail=msg("export_no_pages", lang))
+    return export_formats.stream_archival_zip(
+        items,
+        xml_format=xml_format,
+        include_mets=include_mets,
+        include_images=include_images,
+        title=title,
+    )
 
 
 def _block_table_text(block: dict[str, Any], grids: dict[int, dict] | None) -> str:
