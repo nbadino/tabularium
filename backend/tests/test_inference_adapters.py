@@ -328,6 +328,88 @@ def test_glm_native_gateway_forwards_official_page_and_sampling(monkeypatch):
     assert blocks == [{"bbox": [0, 0, 1000, 1000], "label": "Table", "content": "record"}]
 
 
+def test_mineru_native_gateway_forwards_official_page_and_sampling(monkeypatch):
+    from app.services import model_settings
+
+    adapter = model_adapters.get_adapter("mineru2.5")
+    client = infmod.VllmClient(
+        url="http://127.0.0.1:8888/v1", adapter=adapter,
+        native_url="http://127.0.0.1:18891", provider="vast",
+    )
+    captured = {}
+
+    class Response:
+        def raise_for_status(self):
+            pass
+
+        def json(self):
+            return {"blocks": [{
+                "type": "table", "content": "<table><tr><td>record</td></tr></table>",
+                "bbox": [0.0, 0.0, 1.0, 1.0],
+            }]}
+
+    def post(url, **kwargs):
+        captured.update({"url": url, **kwargs})
+        return Response()
+
+    monkeypatch.setattr(infmod.requests, "post", post)
+    blocks = client.mineru_native_page(Image.new("RGB", (32, 24), "white"))
+    assert captured["url"] == "http://127.0.0.1:18891/parse"
+    assert captured["timeout"] == 600
+    assert "Content-Type" not in captured["headers"]
+    assert "x-mineru-max-pixels" not in captured["headers"]
+    expected_gen = model_settings.get_settings("mineru2.5")["effective"].get("generation", {})
+    if expected_gen:
+        assert captured["headers"]["x-mineru-generation"] == json.dumps(
+            expected_gen, separators=(",", ":")
+        )
+    assert blocks == [{
+        "bbox": [0, 0, 1000, 1000],
+        "label": "Table",
+        "content": "<table><tr><td>record</td></tr></table>",
+    }]
+
+
+@pytest.mark.parametrize(
+    ("adapter_id", "method_name", "vendor_label"),
+    [
+        ("glm-ocr", "glmocr_native_page", "GLM-OCR"),
+        ("mineru2.5", "mineru_native_page", "MinerU"),
+    ],
+)
+def test_native_gateway_wraps_request_and_non_json_errors(
+    monkeypatch, adapter_id, method_name, vendor_label
+):
+    adapter = model_adapters.get_adapter(adapter_id)
+    client = infmod.VllmClient(
+        url="http://127.0.0.1:8888/v1", adapter=adapter,
+        native_url="http://127.0.0.1:18890", provider="vast",
+    )
+    page = Image.new("RGB", (32, 24), "white")
+
+    def failing_post(url, **kwargs):
+        raise infmod.requests.ConnectionError("connection refused")
+
+    monkeypatch.setattr(infmod.requests, "post", failing_post)
+    with pytest.raises(
+        RuntimeError, match=f"official {vendor_label} pipeline not available: connection refused"
+    ):
+        getattr(client, method_name)(page)
+
+    class BadJsonResponse:
+        def raise_for_status(self):
+            pass
+
+        def json(self):
+            raise ValueError("Expecting value")
+
+    monkeypatch.setattr(infmod.requests, "post", lambda url, **kwargs: BadJsonResponse())
+    with pytest.raises(
+        RuntimeError, match=f"non-JSON response from the official {vendor_label} pipeline"
+    ):
+        getattr(client, method_name)(page)
+
+
 def test_glm_native_gateway_applies_and_restores_vendor_sdk_settings():
     import importlib.util
     from pathlib import Path
