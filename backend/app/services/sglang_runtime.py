@@ -14,6 +14,7 @@ from datetime import datetime, timezone
 from pathlib import Path
 
 from .. import config
+from . import _runtime_venv
 
 
 def _dir(adapter_id: str) -> Path:
@@ -21,7 +22,7 @@ def _dir(adapter_id: str) -> Path:
 
 
 def python_bin(adapter_id: str) -> Path:
-    return _dir(adapter_id) / ("Scripts/python.exe" if sys.platform == "win32" else "bin/python")
+    return _runtime_venv.python_bin(_dir(adapter_id))
 
 
 def _ready_marker(adapter_id: str) -> Path:
