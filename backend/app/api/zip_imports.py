@@ -1,6 +1,7 @@
 """API ZIP import: chunked upload, inspection, import job (docs/COLLECTIONS.md)."""
 from __future__ import annotations
 
+import asyncio
 import threading
 import uuid
 from typing import Annotated, Literal
@@ -84,7 +85,7 @@ async def upload_chunk(
         # where the upload stands and sends the piece again.
         raise HTTPException(status_code=400, detail=msg("zip_chunk_interrupted", lang)) from exc
     try:
-        return zip_import.append_chunk(project_id, upload_id, offset, data)
+        return await asyncio.to_thread(zip_import.append_chunk, project_id, upload_id, offset, data)
     except zip_import.UploadError as exc:
         raise _refusal(exc, lang) from exc
 

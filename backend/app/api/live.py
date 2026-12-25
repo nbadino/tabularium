@@ -10,6 +10,7 @@ enter the room.
 """
 from __future__ import annotations
 
+import asyncio
 import os
 import uuid
 from urllib.parse import urlparse
@@ -84,12 +85,12 @@ async def page_live(websocket: WebSocket, page_id: int) -> None:
     if not origin_allowed(websocket.headers):
         await websocket.close(code=WS_FORBIDDEN, reason="forbidden")
         return
-    user = _resolve_user(websocket)
+    user = await asyncio.to_thread(_resolve_user, websocket)
     if user is None:
         await websocket.close(code=WS_UNAUTHORIZED, reason="auth required")
         return
     try:
-        project_id, revision, can_write = authorize_page(page_id, user)
+        project_id, revision, can_write = await asyncio.to_thread(authorize_page, page_id, user)
     except HTTPException as exc:
         code = WS_NOT_FOUND if exc.status_code == 404 else WS_FORBIDDEN
         await websocket.close(code=code, reason="forbidden")
