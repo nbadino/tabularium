@@ -472,3 +472,27 @@ def delete_rows(conn, project_id: int, page_ids: list[int]) -> list[dict[str, An
 
 def path_in_use(conn, abs_path: str) -> bool:
     return conn.execute("SELECT 1 FROM pages WHERE abs_path=? LIMIT 1", (abs_path,)).fetchone() is not None
+
+
+def active_with_block_counts(project_id: int) -> list[dict[str, Any]]:
+    """Active pages of a project with total, draft, and human block counts."""
+    with connect() as conn:
+        rows = conn.execute(
+            "SELECT p.id, p.rel_path, p.abs_path, p.status, p.page_no, "
+            "COALESCE(b.total, 0) AS total_blocks, "
+            "COALESCE(b.drafts, 0) AS draft_blocks, "
+            "COALESCE(b.human, 0) AS human_blocks "
+            "FROM pages p "
+            "LEFT JOIN ("
+            "  SELECT page_id, "
+            "    COUNT(*) AS total, "
+            "    SUM(CASE WHEN prefill_source IS NOT NULL AND confirmed=0 AND edited=0 THEN 1 ELSE 0 END) AS drafts, "
+            "    SUM(CASE WHEN prefill_source IS NULL OR confirmed=1 OR edited=1 THEN 1 ELSE 0 END) AS human "
+            "  FROM blocks GROUP BY page_id"
+            ") b ON b.page_id = p.id "
+            "WHERE p.project_id=? AND p.status != 'missing' "
+            "ORDER BY p.rel_path, p.pdf_page, p.id",
+            (project_id,),
+        ).fetchall()
+    return [dict(row) for row in rows]
+

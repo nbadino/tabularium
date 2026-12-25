@@ -401,6 +401,16 @@ _IT: dict[str, str] = {
     "playground_empty_image": "file immagine vuoto",
     "playground_image_too_large": "immagine troppo grande",
     "playground_invalid_image": "formato immagine non valido o danneggiato",
+    "xml_too_large": "file XML troppo grande",
+    "xml_unsafe_path": "percorso non sicuro nell’archivio ZIP",
+    "xml_not_xml": "non è un file XML o archivio ZIP",
+    "xml_zip_encrypted": "voce ZIP protetta da password",
+    "xml_suspicious_ratio": "rapporto di compressione sospetto nell’archivio ZIP",
+    "xml_malformed": "file XML non valido o danneggiato",
+    "xml_unsafe_dtd": "XML rifiutato: dichiarazioni DTD o entità esterne non consentite",
+    "xml_unsupported_format": "formato XML non supportato (attesi PAGE XML o ALTO XML)",
+    "xml_no_pages": "nessuna pagina trovata nel file XML",
+    "xml_no_matching_page": "nessuna pagina corrispondente nel progetto",
 }
 
 _EN: dict[str, str] = {
@@ -767,6 +777,16 @@ _EN: dict[str, str] = {
     "playground_empty_image": "empty image file",
     "playground_image_too_large": "image is too large",
     "playground_invalid_image": "invalid or corrupted image format",
+    "xml_too_large": "XML file is too large",
+    "xml_unsafe_path": "unsafe path inside ZIP archive",
+    "xml_not_xml": "not an XML file or ZIP archive",
+    "xml_zip_encrypted": "encrypted ZIP entry",
+    "xml_suspicious_ratio": "suspicious compression ratio in ZIP archive",
+    "xml_malformed": "malformed or unreadable XML file",
+    "xml_unsafe_dtd": "XML rejected: DTD or external entity declarations are not allowed",
+    "xml_unsupported_format": "unsupported XML format (expected PAGE XML or ALTO XML)",
+    "xml_no_pages": "no page elements found in XML file",
+    "xml_no_matching_page": "no matching page in project",
 }
 
 _FR: dict[str, str] = {
@@ -1133,6 +1153,16 @@ _FR: dict[str, str] = {
     "playground_empty_image": "fichier image vide",
     "playground_image_too_large": "image trop volumineuse",
     "playground_invalid_image": "format d’image invalide ou endommagé",
+    "xml_too_large": "fichier XML trop volumineux",
+    "xml_unsafe_path": "chemin non sûr dans l’archive ZIP",
+    "xml_not_xml": "n’est pas un fichier XML ni une archive ZIP",
+    "xml_zip_encrypted": "entrée ZIP chiffrée",
+    "xml_suspicious_ratio": "taux de compression suspect dans l’archive ZIP",
+    "xml_malformed": "fichier XML mal formé ou illisible",
+    "xml_unsafe_dtd": "XML refusé : les déclarations DTD ou entités externes sont interdites",
+    "xml_unsupported_format": "format XML non pris en charge (PAGE XML ou ALTO XML attendu)",
+    "xml_no_pages": "aucune page trouvée dans le fichier XML",
+    "xml_no_matching_page": "aucune page correspondante dans le projet",
 }
 
 CATALOG: dict[str, dict[str, str]] = {"it": _IT, "en": _EN, "fr": _FR}

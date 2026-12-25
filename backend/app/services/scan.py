@@ -326,6 +326,17 @@ def register_candidate(
         report.registered += 1
         if index is not None and content_sha256:
             index.add(content_sha256)
+        # Sidecar PAGE/ALTO XML in the same folder: import as unconfirmed draft blocks
+        # when the page is newly registered (rescans leave existing annotations untouched).
+        from . import xml_import as xmlmod  # noqa: PLC0415
+
+        sidecar = xmlmod.find_sidecar_xml(cand.path)
+        if sidecar is not None:
+            _imported, sidecar_err = xmlmod.import_sidecar_for_page(
+                conn, project_id, page_id, sidecar, lang=lang
+            )
+            if sidecar_err:
+                report.errors.append(sidecar_err)
         return
 
     # -- PDF -----------------------------------------------------------------

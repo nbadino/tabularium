@@ -23,6 +23,7 @@ import { cleanRelPath, pageLabel, sortPagesByName } from '../lib/pageLabel'
 import { API_BASE } from '../lib/endpoints'
 import ZipImportDialog, { Bar as ProgressBar } from '../app/ZipImportDialog'
 import IiifImportDialog from '../app/IiifImportDialog'
+import XmlImportDialog from '../app/XmlImportDialog'
 import type { IiifJob } from '../app/IiifImportDialog'
 import type { ZipJob } from '../lib/zipImport'
 import { isZip } from '../lib/zipImport'
@@ -91,6 +92,7 @@ export default function ProjectDetailPage() {
   const [uploading, setUploading] = useState(false)
   // The ZIP import running in the background, shown after its dialog is closed.
   const [zipJob, setZipJob] = useState<{ name: string; job: ZipJob } | null>(null)
+  const [xmlImportOpen, setXmlImportOpen] = useState(false)
   const [shareOpen, setShareOpen] = useState(false)
   const [params, setParams] = useSearchParams()
   const view = params.get('vista') === 'tabella' ? 'table' : 'thumbs'
@@ -605,6 +607,17 @@ export default function ProjectDetailPage() {
           }}
         />
       )}
+      {xmlImportOpen && (
+        <XmlImportDialog
+          projectId={projectId}
+          onClose={() => setXmlImportOpen(false)}
+          onImported={() => {
+            void refreshPages()
+            void refreshCollections()
+            apiGet<Project>(`/projects/${projectId}`).then(setProject).catch(() => undefined)
+          }}
+        />
+      )}
       <input ref={filesInputRef} type="file" multiple accept=".jpg,.jpeg,.png,.bmp,.webp,.tif,.tiff,.pdf,.zip" className="hidden" onChange={(e) => void uploadFolder(e.target.files)} />
       <input
         ref={folderInputRef}
@@ -639,6 +652,7 @@ export default function ProjectDetailPage() {
               <button type="button" className="menu-item" disabled={uploading} onClick={() => folderInputRef.current?.click()}>{t('project.chooseFolder')}</button>
               <button type="button" className="menu-item" disabled={uploading} onClick={() => checkInputRef.current?.click()}>{t('project.checkFolder')}</button>
               <button type="button" className="menu-item" disabled={iiifJob != null} onClick={() => setIiifOpen(true)}>{t('iiif.menu')}</button>
+              <button type="button" className="menu-item" onClick={() => setXmlImportOpen(true)}>{t('xmlImport.menu')}</button>
               {project?.archive_dir && <button type="button" className="menu-item" disabled={busy} onClick={() => void scan()}><IconScan size={13} />{t('project.scan')}</button>}
             </Menu>
           )}
