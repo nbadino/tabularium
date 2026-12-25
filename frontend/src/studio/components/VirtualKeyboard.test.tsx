@@ -1,0 +1,314 @@
+// @vitest-environment jsdom
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
+import { cleanup, fireEvent, render, screen, waitFor } from '@testing-library/react'
+import userEvent from '@testing-library/user-event'
+import '@testing-library/jest-dom/vitest'
+import { useEffect, useRef, useState } from 'react'
+
+const mockInsertText = vi.fn<(text: string) => boolean>()
+
+vi.mock('./UniverSheet', () => ({
+  default: ({
+    grid,
+    onGridChange,
+    onControllerChange,
+  }: {
+    grid: { rows: number; cols: number; cells: { r: number; c: number; rowspan: number; colspan: number; text: string; verified?: boolean }[]; header_rows: number; phantom_cols: number[] }
+    onGridChange?: (next: typeof grid) => void
+    onControllerChange?: (ctrl: {
+      applyGrid: (g: typeof grid) => boolean
+      select: (r: number, c: number) => boolean
+      isEditing: () => boolean
+      commit: () => Promise<void>
+      insertText: (text: string) => boolean
+    } | null) => void
+  }) => {
+    const latestRef = useRef({ grid, onGridChange, onControllerChange })
+    latestRef.current = { grid, onGridChange, onControllerChange }
+    useEffect(() => {
+      latestRef.current.onControllerChange?.({
+        applyGrid: () => true,
+        select: () => true,
+        isEditing: () => false,
+        commit: async () => {},
+        insertText: (text: string) => {
+          mockInsertText(text)
+          const cur = latestRef.current.grid
+          const cells = cur.cells.map((cell) =>
+            cell.r === 0 && cell.c === 0 ? { ...cell, text: `${cell.text}${text}`, verified: false } : cell,
+          )
+          latestRef.current.onGridChange?.({ ...cur, cells })
+          return true
+        },
+      })
+      return () => latestRef.current.onControllerChange?.(null)
+    }, [])
+
+    const a1 = grid.cells.find((c) => c.r === 0 && c.c === 0)?.text ?? ''
+    return <div data-testid="mock-univer" data-a1={a1} />
+  },
+}))
+
+import ContentPane from './ContentPane'
+import { TableWorkspacePanel } from './TableWorkspacePanel'
+import VirtualKeyboardDialog from './VirtualKeyboardDialog'
+import { ConfirmProvider } from '../../app/confirm'
+import { clearVirtualKeyboardCache, DEFAULT_PROJECT_KEYBOARD } from '../../lib/virtualKeyboard'
+import { emptyGrid } from '../../lib/grid'
+import type { DisplayBlock, PrefillDraft } from '../types'
+
+function makeBlock(patch: Partial<DisplayBlock>): DisplayBlock {
+  return {
+    id: 'b1',
+    serverId: 11,
+    label: 'Text',
+    kind: 'rect',
+    points: [
+      { x: 0, y: 0 },
+      { x: 10, y: 10 },
+    ],
+    content: 'Porto di Genova',
+    orderIdx: 1,
+    confirmed: false,
+    prefill: null,
+    ...patch,
+  }
+}
+
+function makeDraft(patch: Partial<PrefillDraft>): PrefillDraft {
+  return {
+    serverId: 22,
+    label: 'Text',
+    points: [
+      [0, 0],
+      [10, 10],
+    ],
+    content: 'Dazio 38',
+    confirmed: false,
+    source: 'ocr',
+    ...patch,
+  }
+}
+
+const noop = {
+  onSelect: vi.fn(),
+  onContent: vi.fn(),
+  onLabel: vi.fn(),
+  onConfirmed: vi.fn(),
+  onDelete: vi.fn(),
+  onSaveTable: vi.fn().mockResolvedValue(''),
+  onDraftContent: vi.fn(),
+  onDraftLabel: vi.fn(),
+  onDraftGrid: vi.fn(),
+  onSaveDraftGrid: vi.fn().mockResolvedValue(''),
+  onDraftConfirmed: vi.fn(),
+  onDraftReject: vi.fn(),
+}
+
+beforeEach(() => {
+  clearVirtualKeyboardCache()
+  mockInsertText.mockReset()
+})
+
+afterEach(() => {
+  cleanup()
+  vi.restoreAllMocks()
+})
+
+describe('VirtualKeyboard in ContentPane', () => {
+  it('inserts clicked glyph at exact caret position in a confirmed block without losing focus', async () => {
+    const user = userEvent.setup()
+
+    function Harness() {
+      const [content, setContent] = useState('Porto di Genova')
+      return (
+        <ContentPane
+          blocks={[makeBlock({ content })]}
+          drafts={[]}
+          labels={[]}
+          selectedId="b1"
+          working={null}
+          {...noop}
+          onContent={(_id, next) => setContent(next)}
+        />
+      )
+    }
+
+    render(<Harness />)
+
+    // Open keyboard strip
+    const toggle = screen.getByRole('button', { name: /mostra o nascondi|toggle virtual|afficher ou masquer/i })
+    await user.click(toggle)
+    expect(screen.getByTestId('virtual-keyboard-strip')).toBeInTheDocument()
+
+    // Focus textarea and place caret between "Porto " and "di"
+    const textarea = screen.getByRole('textbox') as HTMLTextAreaElement
+    textarea.focus()
+    textarea.setSelectionRange(6, 6)
+    expect(document.activeElement).toBe(textarea)
+
+    // Click 'ſ' key — mousedown preventDefault preserves focus
+    const longS = screen.getByRole('button', { name: /ſ/ })
+    const mouseDownEvt = new MouseEvent('mousedown', { bubbles: true, cancelable: true })
+    longS.dispatchEvent(mouseDownEvt)
+    expect(mouseDownEvt.defaultPrevented).toBe(true)
+    await user.click(longS)
+
+    expect(textarea.value).toBe('Porto ſdi Genova')
+    expect(document.activeElement).toBe(textarea)
+  })
+
+  it('inserts clicked glyph at caret inside a pending OCR draft and supports Alt shortcut', async () => {
+    const user = userEvent.setup()
+
+    function DraftHarness() {
+      const [draftContent, setDraftContent] = useState('Dazio 38')
+      return (
+        <ContentPane
+          blocks={[]}
+          drafts={[makeDraft({ content: draftContent })]}
+          labels={[]}
+          selectedId={null}
+          working={null}
+          {...noop}
+          onDraftContent={(_id, next) => setDraftContent(next)}
+        />
+      )
+    }
+
+    render(<DraftHarness />)
+    await user.click(screen.getByRole('button', { name: /mostra o nascondi|toggle virtual|afficher ou masquer/i }))
+
+    const textarea = screen.getByRole('textbox') as HTMLTextAreaElement
+    textarea.focus()
+    textarea.setSelectionRange(6, 6)
+
+    // Click '£' key
+    await user.click(screen.getByRole('button', { name: /£/ }))
+    expect(textarea.value).toBe('Dazio £38')
+
+    // Trigger Alt+1 shortcut ('½') at end
+    textarea.setSelectionRange(textarea.value.length, textarea.value.length)
+    fireEvent.keyDown(window, { altKey: true, code: 'Digit1', key: '1' })
+    expect(textarea.value).toBe('Dazio £38½')
+  })
+})
+
+describe('VirtualKeyboard in TableWorkspacePanel', () => {
+  it('inserts glyph into active cell via UniverController, marks grid dirty, and supports undo', async () => {
+    const user = userEvent.setup()
+    const grid = emptyGrid(2, 2)
+    grid.cells = [
+      { r: 0, c: 0, rowspan: 1, colspan: 1, text: '142 ', verified: false },
+      { r: 0, c: 1, rowspan: 1, colspan: 1, text: '', verified: false },
+      { r: 1, c: 0, rowspan: 1, colspan: 1, text: '', verified: false },
+      { r: 1, c: 1, rowspan: 1, colspan: 1, text: '', verified: false },
+    ]
+
+    vi.spyOn(globalThis, 'fetch').mockImplementation(async (input) => {
+      const url = String(input)
+      if (url.includes('/table/checks')) {
+        return new Response(JSON.stringify({ checks: [], passed: 0, failed: 0, suspects: [] }), { status: 200 })
+      }
+      if (url.includes('/table')) {
+        return new Response(JSON.stringify({ grid }), { status: 200 })
+      }
+      if (url.includes('/table-headers')) {
+        return new Response(JSON.stringify({ items: [] }), { status: 200 })
+      }
+      if (url.includes('/virtual-keyboard')) {
+        return new Response(JSON.stringify({ ...DEFAULT_PROJECT_KEYBOARD, is_default: true }), { status: 200 })
+      }
+      return new Response(JSON.stringify({}), { status: 200 })
+    })
+
+    render(
+      <ConfirmProvider>
+        <TableWorkspacePanel
+          serverId={42}
+          projectId={7}
+          pageImageUrl={null}
+          pageId={null}
+          pageImageSize={null}
+          onSaveTable={vi.fn().mockResolvedValue('')}
+        />
+      </ConfirmProvider>,
+    )
+
+    await waitFor(() => expect(screen.getByTestId('mock-univer')).toBeInTheDocument())
+    expect(screen.getByTestId('mock-univer')).toHaveAttribute('data-a1', '142 ')
+
+    // Open virtual keyboard in Table Workspace toolbar
+    await user.click(screen.getByRole('button', { name: /tastiera|keyboard|clavier/i }))
+    expect(screen.getByTestId('virtual-keyboard-strip')).toBeInTheDocument()
+
+    // Click '½' key -> calls UniverController.insertText -> updates cell A1
+    await user.click(screen.getByRole('button', { name: /½/ }))
+    expect(mockInsertText).toHaveBeenCalledWith('½')
+    await waitFor(() => expect(screen.getByTestId('mock-univer')).toHaveAttribute('data-a1', '142 ½'))
+
+    // Undo button is now enabled and restores '142 '
+    const undoBtn = screen.getByRole('button', { name: /annulla|undo/i })
+    expect(undoBtn).not.toBeDisabled()
+    await user.click(undoBtn)
+    await waitFor(() => expect(screen.getByTestId('mock-univer')).toHaveAttribute('data-a1', '142 '))
+  })
+})
+
+describe('VirtualKeyboardDialog', () => {
+  it('supports adding keys, appending Unicode ranges, rejecting malformed JSON with ErrorNotice, and saving', async () => {
+    const user = userEvent.setup()
+    const onSave = vi.fn().mockResolvedValue(undefined)
+    const onClose = vi.fn()
+
+    render(
+      <VirtualKeyboardDialog
+        projectId={3}
+        layout={DEFAULT_PROJECT_KEYBOARD}
+        onSave={onSave}
+        onClose={onClose}
+      />,
+    )
+
+    // Reject malformed JSON with structured ErrorNotice
+    const fileInput = screen.getByTestId('vk-import-input') as HTMLInputElement
+    const badFile = new File(['{broken json'], 'bad.json', { type: 'application/json' })
+    // jsdom File.text() polyfill safety
+    Object.defineProperty(badFile, 'text', { value: async () => '{broken json' })
+    fireEvent.change(fileInput, { target: { files: [badFile] } })
+    await waitFor(() => expect(screen.getByRole('alert')).toBeInTheDocument())
+
+    // Import valid JSON layout
+    const validPayload = JSON.stringify({
+      version: 1,
+      groups: [
+        {
+          id: 'g-custom',
+          name: 'Shipping 1848',
+          keys: [{ id: 'k1', value: '₤', description: 'Lira', shortcut: 'Alt+L' }],
+        },
+      ],
+    })
+    const goodFile = new File([validPayload], 'good.json', { type: 'application/json' })
+    Object.defineProperty(goodFile, 'text', { value: async () => validPayload })
+    fireEvent.change(fileInput, { target: { files: [goodFile] } })
+    await waitFor(() => expect(screen.queryByRole('alert')).not.toBeInTheDocument())
+
+    // Append Unicode range 00C0..00C2 (3 keys)
+    const startInput = screen.getByLabelText(/inizio \(hex\)|start \(hex\)|début \(hex\)/i)
+    const endInput = screen.getByLabelText(/fine \(hex\)|end \(hex\)|fin \(hex\)/i)
+    await user.clear(startInput)
+    await user.type(startInput, '00C0')
+    await user.clear(endInput)
+    await user.type(endInput, '00C2')
+    await user.click(screen.getByRole('button', { name: /intervallo|range|plage/i }))
+
+    // Save -> onSave receives 1 imported key + 3 range keys = 4 keys
+    await user.click(screen.getByRole('button', { name: /salva|save|enregistrer/i }))
+    await waitFor(() => expect(onSave).toHaveBeenCalledTimes(1))
+    const saved = onSave.mock.calls[0][0]
+    expect(saved.groups[0].name).toBe('Shipping 1848')
+    expect(saved.groups[0].keys).toHaveLength(4)
+    expect(saved.groups[0].keys.map((k: { value: string }) => k.value)).toEqual(['₤', 'À', 'Á', 'Â'])
+  })
+})

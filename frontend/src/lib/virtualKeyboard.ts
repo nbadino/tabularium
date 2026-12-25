@@ -1,0 +1,488 @@
+/**
+ * Project-shared virtual keyboard: presets, validation, Unicode range expansion,
+ * JSON import/export, Alt shortcut matching, and shared React hook.
+ */
+import { useCallback, useEffect, useState } from 'react'
+import { apiGet, apiPut } from './api'
+import type {
+  VirtualKeyboardGroup,
+  VirtualKeyboardKey,
+  VirtualKeyboardLayout,
+  VirtualKeyboardOut,
+} from './types'
+
+export const VIRTUAL_KEYBOARD_MAX_KEYS = 200
+
+export type BuiltinPresetId = 'diacritics' | 'paleography' | 'currencies' | 'fractions'
+
+export interface BuiltinKeyboardPreset {
+  id: BuiltinPresetId
+  i18nKey: string
+  keys: VirtualKeyboardKey[]
+}
+
+const k = (
+  id: string,
+  value: string,
+  description?: string,
+  shortcut?: string,
+  label?: string,
+): VirtualKeyboardKey => ({
+  id,
+  value,
+  ...(label ? { label } : {}),
+  ...(description ? { description } : {}),
+  ...(shortcut ? { shortcut } : {}),
+})
+
+export const DEFAULT_PROJECT_KEYBOARD: VirtualKeyboardLayout = {
+  version: 1,
+  groups: [
+    {
+      id: 'project_set',
+      name: 'Project set',
+      keys: [
+        k('k-long-s', 'ſ', 'Latin small letter long s', 'Alt+S'),
+        k('k-ae', 'æ', 'Latin small letter ae', 'Alt+A'),
+        k('k-oe', 'œ', 'Latin small ligature oe'),
+        k('k-sharp-s', 'ß', 'Latin small letter sharp s'),
+        k('k-pound', '£', 'Pound sign', 'Alt+L'),
+        k('k-lira', '₤', 'Lira sign'),
+        k('k-section', '§', 'Section sign'),
+        k('k-pilcrow', '¶', 'Pilcrow sign'),
+        k('k-dagger', '†', 'Dagger'),
+        k('k-ddagger', '‡', 'Double dagger'),
+        k('k-degree', '°', 'Degree sign'),
+        k('k-numero', '№', 'Numero sign'),
+        k('k-half', '½', 'Vulgar fraction one half', 'Alt+1'),
+        k('k-quarter', '¼', 'Vulgar fraction one quarter'),
+        k('k-three-quarters', '¾', 'Vulgar fraction three quarters'),
+        k('k-a-grave', 'à', 'Latin small letter a with grave'),
+        k('k-e-grave', 'è', 'Latin small letter e with grave'),
+        k('k-e-acute', 'é', 'Latin small letter e with acute'),
+        k('k-o-grave', 'ò', 'Latin small letter o with grave'),
+        k('k-u-grave', 'ù', 'Latin small letter u with grave'),
+      ],
+    },
+  ],
+}
+
+export const BUILTIN_KEYBOARD_PRESETS: BuiltinKeyboardPreset[] = [
+  {
+    id: 'diacritics',
+    i18nKey: 'virtualKeyboard.presets.diacritics',
+    keys: [
+      k('d-a-grave', 'à', 'a grave'),
+      k('d-e-grave', 'è', 'e grave'),
+      k('d-e-acute', 'é', 'e acute'),
+      k('d-i-grave', 'ì', 'i grave'),
+      k('d-o-grave', 'ò', 'o grave'),
+      k('d-u-grave', 'ù', 'u grave'),
+      k('d-a-circ', 'â', 'a circumflex'),
+      k('d-e-circ', 'ê', 'e circumflex'),
+      k('d-i-circ', 'î', 'i circumflex'),
+      k('d-o-circ', 'ô', 'o circumflex'),
+      k('d-u-circ', 'û', 'u circumflex'),
+      k('d-a-uml', 'ä', 'a diaeresis'),
+      k('d-e-uml', 'ë', 'e diaeresis'),
+      k('d-i-uml', 'ï', 'i diaeresis'),
+      k('d-o-uml', 'ö', 'o diaeresis'),
+      k('d-u-uml', 'ü', 'u diaeresis'),
+      k('d-c-ced', 'ç', 'c cedilla'),
+      k('d-n-tilde', 'ñ', 'n tilde'),
+      k('d-a-macron', 'ā', 'a macron'),
+      k('d-e-macron', 'ē', 'e macron'),
+    ],
+  },
+  {
+    id: 'paleography',
+    i18nKey: 'virtualKeyboard.presets.paleography',
+    keys: [
+      k('p-long-s', 'ſ', 'Long s'),
+      k('p-ae', 'æ', 'Ligature ae'),
+      k('p-AE', 'Æ', 'Capital ligature AE'),
+      k('p-oe', 'œ', 'Ligature oe'),
+      k('p-OE', 'Œ', 'Capital ligature OE'),
+      k('p-sharp-s', 'ß', 'Sharp s'),
+      k('p-thorn', 'þ', 'Thorn'),
+      k('p-eth', 'ð', 'Eth'),
+      k('p-yogh', 'ȝ', 'Yogh'),
+      k('p-r-rotunda', 'ꝛ', 'R rotunda'),
+      k('p-tironian-et', '⁊', 'Tironian et'),
+      k('p-per', 'ꝑ', 'Abbreviation per'),
+      k('p-pro', 'ꝓ', 'Abbreviation pro'),
+      k('p-quod', 'ꝗ', 'Abbreviation quod'),
+      k('p-ff', 'ﬀ', 'Ligature ff'),
+      k('p-fi', 'ﬁ', 'Ligature fi'),
+      k('p-fl', 'ﬂ', 'Ligature fl'),
+      k('p-st', 'ﬅ', 'Ligature long s t'),
+      k('p-guillemet-l', '«', 'Left guillemet'),
+      k('p-guillemet-r', '»', 'Right guillemet'),
+    ],
+  },
+  {
+    id: 'currencies',
+    i18nKey: 'virtualKeyboard.presets.currencies',
+    keys: [
+      k('c-pound', '£', 'Pound sign'),
+      k('c-lira', '₤', 'Lira sign'),
+      k('c-florin', 'ƒ', 'Florin sign'),
+      k('c-livre', '₶', 'Livre tournois sign'),
+      k('c-pfennig', '₰', 'German penny sign'),
+      k('c-spesmilo', '₷', 'Spesmilo sign'),
+      k('c-currency', '¤', 'Generic currency sign'),
+      k('c-section', '§', 'Section sign'),
+      k('c-pilcrow', '¶', 'Pilcrow sign'),
+      k('c-dagger', '†', 'Dagger'),
+      k('c-ddagger', '‡', 'Double dagger'),
+      k('c-degree', '°', 'Degree sign'),
+      k('c-numero', '№', 'Numero sign'),
+      k('c-prime', '′', 'Prime (feet / minutes)'),
+      k('c-dprime', '″', 'Double prime (inches / seconds)'),
+      k('c-emdash', '—', 'Em dash'),
+      k('c-endash', '–', 'En dash'),
+      k('c-ellipsis', '…', 'Horizontal ellipsis'),
+      k('c-permille', '‰', 'Per mille sign'),
+      k('c-ditto', '〃', 'Ditto mark'),
+    ],
+  },
+  {
+    id: 'fractions',
+    i18nKey: 'virtualKeyboard.presets.fractions',
+    keys: [
+      k('f-1-2', '½', 'One half'),
+      k('f-1-4', '¼', 'One quarter'),
+      k('f-3-4', '¾', 'Three quarters'),
+      k('f-1-3', '⅓', 'One third'),
+      k('f-2-3', '⅔', 'Two thirds'),
+      k('f-1-5', '⅕', 'One fifth'),
+      k('f-2-5', '⅖', 'Two fifths'),
+      k('f-3-5', '⅗', 'Three fifths'),
+      k('f-4-5', '⅘', 'Four fifths'),
+      k('f-1-6', '⅙', 'One sixth'),
+      k('f-5-6', '⅚', 'Five sixths'),
+      k('f-1-8', '⅛', 'One eighth'),
+      k('f-3-8', '⅜', 'Three eighths'),
+      k('f-5-8', '⅝', 'Five eighths'),
+      k('f-7-8', '⅞', 'Seven eighths'),
+      k('f-1-7', '⅐', 'One seventh'),
+      k('f-1-9', '⅑', 'One ninth'),
+      k('f-1-10', '⅒', 'One tenth'),
+      k('f-0-3', '↉', 'Zero thirds'),
+      k('f-slash', '⁄', 'Fraction slash'),
+    ],
+  },
+]
+
+const ALT_SHORTCUT_RE = /^alt\+([a-z0-9])$/i
+
+export function normalizeAltShortcut(raw: string | null | undefined): string | null {
+  if (raw == null) return null
+  const cleaned = raw.trim()
+  if (!cleaned) return null
+  const match = ALT_SHORTCUT_RE.exec(cleaned)
+  if (!match) return null
+  return `Alt+${match[1].toUpperCase()}`
+}
+
+export function isValidAltShortcutInput(raw: string): boolean {
+  const cleaned = raw.trim()
+  if (!cleaned) return true
+  return ALT_SHORTCUT_RE.test(cleaned)
+}
+
+/**
+ * Matches a KeyboardEvent against a normalized `Alt+<A-Z|0-9>` shortcut.
+ * Uses `event.code` first so macOS Option+<key> (which alters `event.key`) works reliably.
+ */
+export function matchesAltShortcut(event: KeyboardEvent, shortcut: string | null | undefined): boolean {
+  if (!shortcut || !event.altKey || event.ctrlKey || event.metaKey) return false
+  const norm = normalizeAltShortcut(shortcut)
+  if (!norm) return false
+  const ch = norm.slice(4) // single uppercase A-Z or 0-9
+  const expectedCode = /^[0-9]$/.test(ch) ? `Digit${ch}` : `Key${ch}`
+  if (event.code === expectedCode) return true
+  return event.key.toUpperCase() === ch
+}
+
+export function countKeyboardKeys(layout: Pick<VirtualKeyboardLayout, 'groups'>): number {
+  return layout.groups.reduce((sum, g) => sum + g.keys.length, 0)
+}
+
+export function createKeyId(prefix = 'k'): string {
+  return `${prefix}-${Math.random().toString(36).slice(2, 10)}`
+}
+
+export function cloneKeyboardLayout(layout: VirtualKeyboardLayout): VirtualKeyboardLayout {
+  return {
+    version: layout.version ?? 1,
+    groups: layout.groups.map((g) => ({
+      id: g.id,
+      name: g.name,
+      keys: g.keys.map((item) => ({ ...item })),
+    })),
+  }
+}
+
+export type UnicodeRangeResult =
+  | { ok: true; keys: VirtualKeyboardKey[] }
+  | { ok: false; code: 'invalid_hex' | 'reversed' | 'out_of_range' | 'too_many' | 'empty'; count?: number; max?: number }
+
+/**
+ * Expand an inclusive hexadecimal Unicode codepoint range (e.g. `00C0`..`00FF`)
+ * into VirtualKeyboardKey entries, skipping control characters and UTF-16 surrogates.
+ */
+export function expandUnicodeRange(
+  startHex: string,
+  endHex: string,
+  remainingCapacity: number,
+): UnicodeRangeResult {
+  const cleanStart = startHex.trim().replace(/^U\+/i, '').replace(/^0x/i, '')
+  const cleanEnd = endHex.trim().replace(/^U\+/i, '').replace(/^0x/i, '')
+  if (!/^[0-9a-fA-F]{1,6}$/.test(cleanStart) || !/^[0-9a-fA-F]{1,6}$/.test(cleanEnd)) {
+    return { ok: false, code: 'invalid_hex' }
+  }
+  const start = parseInt(cleanStart, 16)
+  const end = parseInt(cleanEnd, 16)
+  if (Number.isNaN(start) || Number.isNaN(end) || start < 0 || end > 0x10ffff) {
+    return { ok: false, code: 'out_of_range' }
+  }
+  if (start > end) {
+    return { ok: false, code: 'reversed' }
+  }
+
+  const keys: VirtualKeyboardKey[] = []
+  for (let cp = start; cp <= end; cp += 1) {
+    // Skip C0/C1 control codes and UTF-16 surrogates
+    if (cp < 0x20 || (cp >= 0x7f && cp <= 0x9f) || (cp >= 0xd800 && cp <= 0xdfff)) continue
+    if (keys.length >= remainingCapacity) {
+      return { ok: false, code: 'too_many', count: keys.length + 1, max: remainingCapacity }
+    }
+    const hex = cp.toString(16).toUpperCase().padStart(4, '0')
+    keys.push({
+      id: `u-${hex}-${Math.random().toString(36).slice(2, 6)}`,
+      value: String.fromCodePoint(cp),
+      description: `U+${hex}`,
+    })
+  }
+  if (keys.length === 0) {
+    return { ok: false, code: 'empty' }
+  }
+  return { ok: true, keys }
+}
+
+export type ParseKeyboardJsonResult =
+  | { ok: true; layout: VirtualKeyboardLayout }
+  | { ok: false; code: 'syntax' | 'structure' | 'too_many_keys' | 'invalid_shortcut'; detail: string; count?: number }
+
+export function parseVirtualKeyboardJson(raw: string): ParseKeyboardJsonResult {
+  let parsed: unknown
+  try {
+    parsed = JSON.parse(raw)
+  } catch (err) {
+    return {
+      ok: false,
+      code: 'syntax',
+      detail: err instanceof Error ? err.message : String(err),
+    }
+  }
+  if (!parsed || typeof parsed !== 'object' || Array.isArray(parsed)) {
+    return { ok: false, code: 'structure', detail: 'Root JSON value must be an object with a "groups" array.' }
+  }
+  const obj = parsed as Record<string, unknown>
+  if (!Array.isArray(obj.groups)) {
+    return { ok: false, code: 'structure', detail: 'Missing or invalid "groups" array.' }
+  }
+
+  const version = typeof obj.version === 'number' && Number.isInteger(obj.version) && obj.version >= 1 ? obj.version : 1
+  const groups: VirtualKeyboardGroup[] = []
+  let totalKeys = 0
+
+  for (let gi = 0; gi < obj.groups.length; gi += 1) {
+    const g = obj.groups[gi]
+    if (!g || typeof g !== 'object' || Array.isArray(g)) {
+      return { ok: false, code: 'structure', detail: `Group at index ${gi} must be an object.` }
+    }
+    const gObj = g as Record<string, unknown>
+    const name = typeof gObj.name === 'string' ? gObj.name.trim() : ''
+    if (!name) {
+      return { ok: false, code: 'structure', detail: `Group at index ${gi} is missing a non-empty "name".` }
+    }
+    if (!Array.isArray(gObj.keys)) {
+      return { ok: false, code: 'structure', detail: `Group "${name}" is missing a "keys" array.` }
+    }
+    const id = typeof gObj.id === 'string' && gObj.id.trim() ? gObj.id.trim().slice(0, 64) : createKeyId('g')
+    const keys: VirtualKeyboardKey[] = []
+
+    for (let ki = 0; ki < gObj.keys.length; ki += 1) {
+      const item = gObj.keys[ki]
+      if (!item || typeof item !== 'object' || Array.isArray(item)) {
+        return { ok: false, code: 'structure', detail: `Key ${ki} in group "${name}" must be an object.` }
+      }
+      const kObj = item as Record<string, unknown>
+      const value = typeof kObj.value === 'string' ? kObj.value : ''
+      if (!value || value.length > 64) {
+        return { ok: false, code: 'structure', detail: `Key ${ki} in group "${name}" must have a non-empty "value" (max 64 chars).` }
+      }
+      let shortcut: string | null = null
+      if (kObj.shortcut != null && kObj.shortcut !== '') {
+        if (typeof kObj.shortcut !== 'string') {
+          return { ok: false, code: 'invalid_shortcut', detail: `Key "${value}" has a non-string shortcut.` }
+        }
+        const norm = normalizeAltShortcut(kObj.shortcut)
+        if (!norm) {
+          return {
+            ok: false,
+            code: 'invalid_shortcut',
+            detail: `Key "${value}" has invalid shortcut "${kObj.shortcut}". Expected Alt+<letter or digit>.`,
+          }
+        }
+        shortcut = norm
+      }
+      const label = typeof kObj.label === 'string' && kObj.label.trim() ? kObj.label.trim().slice(0, 32) : undefined
+      const description = typeof kObj.description === 'string' && kObj.description.trim() ? kObj.description.trim().slice(0, 120) : undefined
+      const keyId = typeof kObj.id === 'string' && kObj.id.trim() ? kObj.id.trim().slice(0, 64) : createKeyId('k')
+      keys.push({
+        id: keyId,
+        value,
+        ...(label ? { label } : {}),
+        ...(description ? { description } : {}),
+        ...(shortcut ? { shortcut } : {}),
+      })
+      totalKeys += 1
+      if (totalKeys > VIRTUAL_KEYBOARD_MAX_KEYS) {
+        return {
+          ok: false,
+          code: 'too_many_keys',
+          count: totalKeys,
+          detail: `Layout exceeds maximum of ${VIRTUAL_KEYBOARD_MAX_KEYS} keys.`,
+        }
+      }
+    }
+    groups.push({ id, name: name.slice(0, 80), keys })
+  }
+
+  return { ok: true, layout: { version, groups } }
+}
+
+export function serializeVirtualKeyboardJson(layout: VirtualKeyboardLayout): string {
+  const clean: VirtualKeyboardLayout = {
+    version: layout.version ?? 1,
+    groups: layout.groups.map((g) => ({
+      id: g.id,
+      name: g.name,
+      keys: g.keys.map((item) => ({
+        id: item.id,
+        value: item.value,
+        ...(item.label ? { label: item.label } : {}),
+        ...(item.description ? { description: item.description } : {}),
+        ...(item.shortcut ? { shortcut: item.shortcut } : {}),
+      })),
+    })),
+  }
+  return `${JSON.stringify(clean, null, 2)}\n`
+}
+
+export function downloadVirtualKeyboardJson(layout: VirtualKeyboardLayout, projectId?: number | null): void {
+  const json = serializeVirtualKeyboardJson(layout)
+  const blob = new Blob([json], { type: 'application/json;charset=utf-8' })
+  const url = URL.createObjectURL(blob)
+  const a = document.createElement('a')
+  a.href = url
+  a.download = projectId != null ? `tabularium-keyboard-project-${projectId}.json` : 'tabularium-keyboard.json'
+  document.body.appendChild(a)
+  a.click()
+  document.body.removeChild(a)
+  URL.revokeObjectURL(url)
+}
+
+/**
+ * Insert text at the current selection/caret of a textarea and return the new value + caret index.
+ */
+export function insertAtTextareaCaret(
+  textarea: HTMLTextAreaElement,
+  text: string,
+): { nextValue: string; caret: number } {
+  const value = textarea.value
+  const start = textarea.selectionStart ?? value.length
+  const end = textarea.selectionEnd ?? start
+  const nextValue = value.slice(0, start) + text + value.slice(end)
+  return { nextValue, caret: start + text.length }
+}
+
+// --- Shared project keyboard cache (syncs Studio and Table Workspace live) ---
+const projectCache = new Map<number, VirtualKeyboardOut>()
+const listeners = new Map<number, Set<(kb: VirtualKeyboardOut) => void>>()
+
+function notifyProject(projectId: number, kb: VirtualKeyboardOut) {
+  projectCache.set(projectId, kb)
+  listeners.get(projectId)?.forEach((fn) => fn(kb))
+}
+
+export function clearVirtualKeyboardCache() {
+  projectCache.clear()
+}
+
+export function useVirtualKeyboard(projectId: number | null | undefined) {
+  const [keyboard, setKeyboard] = useState<VirtualKeyboardOut>(() => {
+    if (projectId != null && projectCache.has(projectId)) {
+      return projectCache.get(projectId)!
+    }
+    return { ...cloneKeyboardLayout(DEFAULT_PROJECT_KEYBOARD), is_default: true, updated_at: null }
+  })
+  const [loading, setLoading] = useState(false)
+
+  useEffect(() => {
+    if (projectId == null) return
+    const cached = projectCache.get(projectId)
+    if (cached) setKeyboard(cached)
+
+    let set = listeners.get(projectId)
+    if (!set) {
+      set = new Set()
+      listeners.set(projectId, set)
+    }
+    set.add(setKeyboard)
+
+    let cancelled = false
+    setLoading(true)
+    apiGet<VirtualKeyboardOut>(`/projects/${projectId}/virtual-keyboard`)
+      .then((out) => {
+        if (!cancelled) notifyProject(projectId, out)
+      })
+      .catch(() => {
+        // Keep default layout on transient load failure
+      })
+      .finally(() => {
+        if (!cancelled) setLoading(false)
+      })
+
+    return () => {
+      cancelled = true
+      listeners.get(projectId)?.delete(setKeyboard)
+    }
+  }, [projectId])
+
+  const saveKeyboard = useCallback(
+    async (layout: VirtualKeyboardLayout): Promise<VirtualKeyboardOut> => {
+      if (projectId == null) {
+        const local: VirtualKeyboardOut = {
+          ...cloneKeyboardLayout(layout),
+          is_default: false,
+          updated_at: new Date().toISOString(),
+        }
+        setKeyboard(local)
+        return local
+      }
+      const saved = await apiPut<VirtualKeyboardOut>(
+        `/projects/${projectId}/virtual-keyboard`,
+        { version: layout.version ?? 1, groups: layout.groups },
+      )
+      notifyProject(projectId, saved)
+      return saved
+    },
+    [projectId],
+  )
+
+  return { keyboard, loading, saveKeyboard }
+}

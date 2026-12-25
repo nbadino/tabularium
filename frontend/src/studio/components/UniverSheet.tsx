@@ -252,6 +252,8 @@ export interface UniverController {
   isEditing: () => boolean
   /** Takes the value being typed into the grid, before it is saved or closed. */
   commit: () => Promise<void>
+  /** Insert or append text into the active cell (for the project virtual keyboard). */
+  insertText: (text: string) => boolean
 }
 
 /**
@@ -785,7 +787,26 @@ export default function UniverSheet({ grid, onGridChange, onColumnOp, onTrackOp,
         const commit = async () => {
           if (isEditing()) await api.getActiveWorkbook()?.endEditingAsync(true)
         }
-        controllerChangeRef.current?.({ applyGrid, select, isEditing, commit })
+        const insertText = (text: string): boolean => {
+          const workbook = api.getActiveWorkbook()
+          const sheet = workbook?.getActiveSheet()
+          if (!workbook || !sheet || !text) return false
+          const writeToActiveCell = () => {
+            const at = selection()
+            const range = sheet.getRange(at.startRow, at.startColumn)
+            const current = cellText(range.getCellData())
+            void range.setValue(current + text)
+          }
+          if (isEditing()) {
+            void workbook.endEditingAsync(true).then(() => {
+              writeToActiveCell()
+            })
+            return true
+          }
+          writeToActiveCell()
+          return true
+        }
+        controllerChangeRef.current?.({ applyGrid, select, isEditing, commit, insertText })
 
         const verify = (verified: boolean) => {
           const next = setVerified(gridRef.current, selection(), verified)
