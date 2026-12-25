@@ -35,4 +35,4 @@ jobs:
           context: docker/eval-xiaomi
           push: true
           tags: ghcr.io/nbadino/tabularium-eval-xiaomi:v1
-          provenance: false
+          provenance: mode=max
