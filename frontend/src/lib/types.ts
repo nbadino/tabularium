@@ -50,29 +50,6 @@ export interface InstanceSettings {
   oidc_client_secret_set: boolean
 }
 
-export interface ComputeProfile {
-  id: number
-  name: string
-  provider: 'local' | 'ssh' | 'vast' | 'runpod' | 'modal' | 'custom' | 'llamaindex'
-  purpose: 'inference' | 'training' | 'both'
-  model_adapter_id: string
-  model_revision: string | null
-  served_model_name: string
-  endpoint: string
-  credential_ref: string | null
-  runtime_recipe_id: string | null
-  generation_profile_id: string | null
-  image_profile_id: string | null
-  hardware_profile: Record<string, unknown>
-  active: boolean
-  has_credential: boolean
-  last_health_check: string | null
-  last_health_ok: boolean | null
-  last_health_error: string | null
-  created_at: string
-  updated_at: string
-}
-
 export interface HealthResponse {
   status: string
   app: string
@@ -168,24 +145,6 @@ export interface ProjectMember {
   active: boolean
 }
 
-export interface WorkflowStatus {
-  project_id: number
-  counts: Record<string, number>
-  total_pages: number
-  approved_pages: number
-  progress: number
-  has_finished_training: boolean
-  next_page: {
-    id: number
-    rel_path: string
-    status: string
-    issue_date: string | null
-    issue_no: string | null
-    page_no: string | null
-    blocks: number
-  } | null
-}
-
 export interface PageItem {
   id: number
   project_id: number
@@ -246,36 +205,6 @@ export interface CollectionsOverview {
   total: CollectionCounts
 }
 
-export type TransformEngine = 'deskew' | 'monkeyocr' | 'perspective' | 'mesh'
-
-export interface TransformMetadata {
-  version: number
-  level: string
-  engine: string
-  requested_engine?: string
-  actual_engine?: string
-  size: [number, number]
-  angle?: number
-  warnings?: string[]
-  error?: string | null
-  diagnostics?: Record<string, unknown>
-  created_at?: string
-  accepted?: boolean
-}
-
-export interface TransformState {
-  page_id: number
-  active: TransformMetadata | null
-  candidate: TransformMetadata | null
-  original_preview_url: string
-  active_preview_url: string | null
-  candidate_preview_url: string | null
-  engines?: Partial<Record<TransformEngine, { available: boolean; reason?: string }>>
-  generated?: TransformMetadata
-  accepted?: boolean
-  rejected?: boolean
-}
-
 export interface ScanReport {
   found_files: number
   registered: number
@@ -307,15 +236,6 @@ export const PAGE_TYPES = [
 
 /** The statuses a person can set by hand (`MANUAL_PAGE_STATUSES` in `api/pages.py`). */
 export const MANUAL_PAGE_STATUSES = ['new', 'annotated', 'review'] as const
-
-export const PAGE_STATUSES = [
-  'new',
-  'annotated',
-  'qa',
-  'exported',
-  'review',
-  'approved',
-] as const
 
 // --- Annotazioni (M2) --------------------------------------------------------
 
@@ -616,13 +536,6 @@ export interface PrefillEngines {
   }
   /** Which to use by default: the model when it is served. */
   recommended: 'ocr' | 'model' | null
-}
-
-/** Response of re-recognising a single cell (it persists nothing). */
-export interface TableCellRecognizeOut {
-  text: string
-  score: number
-  engine: string
 }
 
 export interface TableDetectRequest {

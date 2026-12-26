@@ -215,5 +215,3 @@ export function useStudioNavigation({ open, blocks, onLeavePage, onError }: {
     },
   }
 }
-
-export type StudioNavigation = ReturnType<typeof useStudioNavigation>

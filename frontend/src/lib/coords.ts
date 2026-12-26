@@ -22,10 +22,6 @@ export function scaleRatio(imageSize: PixelSize, pageSize: PixelSize): number {
   return imageSize.w / pageSize.w
 }
 
-export function toDisplay(pt: Pt, ratio: number): Pt {
-  return { x: pt.x * ratio, y: pt.y * ratio }
-}
-
 export function toPage(pt: Pt, ratio: number): Pt {
   return { x: pt.x / ratio, y: pt.y / ratio }
 }

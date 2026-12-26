@@ -88,14 +88,6 @@ export function trainTypeLabel(k: string): string {
   return t(`vocab.trainType.${k}`)
 }
 
-/**
- * Multilingual plural: `n=1` uses the "one" form of the i18n key. Uses keys of the form {one,
- * other}, e.g. `tn('common.pagesCount', 3)`.
- */
-export function pluralN(key: string, n: number): string {
-  return tn(key, n)
-}
-
 /** Convenient alias: `pages(n)` = plural form of "page". */
 export function pages(n: number): string {
   return tn('common.pagesCount', n)

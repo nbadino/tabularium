@@ -50,12 +50,6 @@ export interface LivePrefillOutput {
   text: string
 }
 
-export interface AddBlockInput {
-  kind: 'rect' | 'polygon'
-  points: Pt[]
-  label: string
-}
-
 export interface SaveStatus {
   state: 'idle' | 'saving' | 'saved' | 'error' | 'conflict'
   message?: string

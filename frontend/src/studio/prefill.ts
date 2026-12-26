@@ -10,9 +10,6 @@
 /** What happens to the blocks already on the page. It mirrors the backend. */
 export type PrefillMode = 'merge' | 'replace_drafts' | 'replace_all'
 
-/** Legacy mode the backend accepts for compatibility: it replaces everything. */
-export const LEGACY_REPLACE_ALL = 'replace_all' as const
-
 export interface PrefillBlockLike {
   /** Provenienza prefill (`rapidocr:0.91`, `model:...`) o null se manuale. */
   prefill?: string | null
@@ -86,18 +83,6 @@ export function replacementPlan(
     case 'replace_all':
       return summary
   }
-}
-
-/**
- * Is an explicit confirmation needed? Yes as soon as there is something the chosen mode would
- * delete: an empty page does not ask for permission to be filled.
- */
-export function prefillNeedsConfirm(
-  mode: PrefillMode,
-  summary: PrefillPageSummary,
-): boolean {
-  const plan = replacementPlan(mode, summary)
-  return plan.blocks > 0
 }
 
 /** Severity of the deletion: it determines the tone of the confirmation. */

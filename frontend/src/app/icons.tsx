@@ -49,27 +49,11 @@ export const IconArchive = (p: IconProps) => (
   </Icon>
 )
 
-/** Annotation: the nib that traces the block. */
-export const IconAnnotate = (p: IconProps) => (
-  <Icon {...p}>
-    <path d="M2 14v-3L10.5 2.5 13.5 5.5 5 14z" />
-    <path d="M9 4l3 3" />
-  </Icon>
-)
-
 /** Dataset: the stacked JSONL rows. */
 export const IconDataset = (p: IconProps) => (
   <Icon {...p}>
     <path d="M2 3h12v10H2z" />
     <path d="M2 6.3h12M2 9.6h12M6 3v10" />
-  </Icon>
-)
-
-/** Training: the chip with its tracks. */
-export const IconTraining = (p: IconProps) => (
-  <Icon {...p}>
-    <path d="M4.5 4.5h7v7h-7z" />
-    <path d="M6.5 1.5v3M9.5 1.5v3M6.5 11.5v3M9.5 11.5v3M1.5 6.5h3M1.5 9.5h3M11.5 6.5h3M11.5 9.5h3" />
   </Icon>
 )
 
@@ -287,13 +271,6 @@ export const IconEnv = (p: IconProps) => (
     <path d="M1.5 3.5h13v5h-13z" />
     <path d="M1.5 9.5h13v3h-13z" />
     <path d="M3.5 6h2M3.5 11h2" />
-  </Icon>
-)
-
-/** Cloud / Offloading remoto. */
-export const IconCloud = (p: IconProps) => (
-  <Icon {...p}>
-    <path d="M4.5 13.5h7a3 3 0 00.5-5.96 4 4 0 00-7.78-1.04A3 3 0 004.5 13.5z" />
   </Icon>
 )
 
