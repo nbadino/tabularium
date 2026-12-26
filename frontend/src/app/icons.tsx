@@ -332,3 +332,46 @@ export const IconEyeOff = (p: IconProps) => (
     <path d="M2.5 13.5l11-11" />
   </Icon>
 )
+
+/** Side-by-side comparison / page rectification. */
+export const IconCompare = (p: IconProps) => (
+  <Icon {...p}>
+    <path d="M8 2v12" />
+    <path d="M6 3.5H2.5v9H6" />
+    <path d="M10 3.5h3.5v9H10" />
+  </Icon>
+)
+
+/** Rotate 90° counter-clockwise. */
+export const IconRotateCcw = (p: IconProps) => (
+  <Icon {...p}>
+    <path d="M3.5 6.5A5 5 0 1 1 5 11.5" />
+    <path d="M3.5 3v3.5H7" />
+  </Icon>
+)
+
+/** Rotate 90° clockwise. */
+export const IconRotateCw = (p: IconProps) => (
+  <Icon {...p}>
+    <path d="M12.5 6.5A5 5 0 1 0 11 11.5" />
+    <path d="M12.5 3v3.5H9" />
+  </Icon>
+)
+
+/** Rotate 180°. */
+export const IconRotate180 = (p: IconProps) => (
+  <Icon {...p}>
+    <path d="M3.5 6A4.8 4.8 0 0 1 12.5 6" />
+    <path d="M12.5 3v3h-3" />
+    <path d="M12.5 10A4.8 4.8 0 0 1 3.5 10" />
+    <path d="M3.5 13v-3h3" />
+  </Icon>
+)
+
+/** Reset transform back to original. */
+export const IconReset = (p: IconProps) => (
+  <Icon {...p}>
+    <path d="M3 8a5 5 0 1 0 1.4-3.5" />
+    <path d="M3 2.5v3h3" />
+  </Icon>
+)

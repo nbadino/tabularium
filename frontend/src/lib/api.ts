@@ -1,6 +1,13 @@
 
 import { getLocale } from '../i18n'
 import { apiUrl } from './endpoints'
+import type {
+  ResetTransformResponse,
+  RotateAngle,
+  RotatePageResponse,
+  TransformCandidatePayload,
+  TransformState,
+} from './types'
 
 function joinPath(path: string): string {
   return apiUrl(path)
@@ -172,4 +179,44 @@ async function api<T>(method: string, path: string, body?: unknown): Promise<T> 
   }
   // 204: done, with no body to parse.
   return (res.status === 204 ? undefined : await res.json()) as T
+}
+
+export function getPageTransform(pageId: number): Promise<TransformState> {
+  return apiGet<TransformState>(`/pages/${pageId}/transform`)
+}
+
+export function generateTransformCandidate(
+  pageId: number,
+  payload: TransformCandidatePayload,
+): Promise<TransformState> {
+  return apiPost<TransformState>(`/pages/${pageId}/transform/candidate`, payload)
+}
+
+export function acceptTransformCandidate(
+  pageId: number,
+  confirm = false,
+): Promise<TransformState> {
+  return apiPost<TransformState>(`/pages/${pageId}/transform/accept${confirm ? '?confirm=true' : ''}`)
+}
+
+export function rejectTransformCandidate(pageId: number): Promise<TransformState> {
+  return apiDelete<TransformState>(`/pages/${pageId}/transform/candidate`)
+}
+
+export function resetPageTransform(
+  pageId: number,
+  confirm = false,
+): Promise<ResetTransformResponse> {
+  return apiDelete<ResetTransformResponse>(`/pages/${pageId}/deskew${confirm ? '?confirm=true' : ''}`)
+}
+
+export function rotatePage(
+  pageId: number,
+  angle: RotateAngle,
+  confirm = false,
+): Promise<RotatePageResponse> {
+  return apiPost<RotatePageResponse>(
+    `/pages/${pageId}/rotate${confirm ? '?confirm=true' : ''}`,
+    { angle },
+  )
 }

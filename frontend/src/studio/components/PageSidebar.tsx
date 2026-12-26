@@ -23,6 +23,8 @@ interface PageSidebarProps {
   reviewScope?: { label: string; backTo: string; backLabel: string } | null
   /** Arithmetic checks per page: where the sums do not add up. */
   sums?: PageSums
+  /** Cache-busting timestamps for pages whose master image was transformed. */
+  thumbVersions?: Record<number, number>
   /** The pages are arriving: their shape is shown, not "no pages". */
   loading?: boolean
 }
@@ -65,6 +67,7 @@ export default function PageSidebar({
   width,
   reviewScope,
   sums,
+  thumbVersions,
   loading,
 }: PageSidebarProps) {
   const { t } = useI18n()
@@ -266,7 +269,7 @@ export default function PageSidebar({
                 }`}
               >
                 <img data-fade
-                  src={`${API_BASE}/pages/${p.id}/thumbnail`}
+                  src={`${API_BASE}/pages/${p.id}/thumbnail${thumbVersions?.[p.id] ? `?v=${thumbVersions[p.id]}` : ''}`}
                   alt=""
                   loading="lazy"
                   className="h-14 w-11 shrink-0 rounded-sm border border-[color:var(--color-rule)] bg-white object-cover object-top"

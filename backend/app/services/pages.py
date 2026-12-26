@@ -310,6 +310,82 @@ def clear_candidate(page_id: int) -> None:
     candidate_preview_path(page_id).unlink(missing_ok=True)
 
 
+_ROTATE_TRANSPOSE = {
+    90: Image.Transpose.ROTATE_270,   # 90° clockwise
+    180: Image.Transpose.ROTATE_180,  # 180°
+    270: Image.Transpose.ROTATE_90,   # 90° counter-clockwise
+}
+
+
+def original_size_from_meta(page: sqlite3.Row | dict, meta: dict | None) -> tuple[int, int]:
+    """Return the original scan dimensions recorded in metadata, or the page's current dimensions."""
+    if isinstance(meta, dict):
+        orig = meta.get("original_size")
+        if (
+            isinstance(orig, (list, tuple))
+            and len(orig) == 2
+            and all(isinstance(v, (int, float)) and int(v) > 0 for v in orig)
+        ):
+            return int(orig[0]), int(orig[1])
+    return int(page["width"]), int(page["height"])
+
+
+def rotate_page_master(page: sqlite3.Row | dict, angle: int) -> tuple[tuple[int, int], dict]:
+    """Losslessly rotate the page master by 90, 180, or 270 degrees clockwise.
+
+    Preserves the original scan file on disk as immutable, stores the rotated lossless PNG
+    master under the transform path, updates `pages.width`/`pages.height` on 90/270 swaps,
+    and records `original_size` in transform metadata so `_has_invalid_transform` stays valid
+    and `DELETE /api/pages/{page_id}/deskew` can restore original dimensions.
+    """
+    transpose = _ROTATE_TRANSPOSE.get(angle)
+    if transpose is None:
+        raise ValueError(f"unsupported rotation angle: {angle}")
+    page_id = int(page["id"])
+    prev_meta = read_transform_meta(page_id)
+    original_size = original_size_from_meta(page, prev_meta)
+    img = load_source_image(page)
+    if img is None:
+        raise source_missing(page)
+    try:
+        rotated = img.convert("RGB").transpose(transpose)
+    finally:
+        img.close()
+    new_w, new_h = rotated.size
+    desk = deskew_path(page_id)
+    desk.parent.mkdir(parents=True, exist_ok=True)
+    rotated.save(desk, "PNG", compress_level=4)
+    legacy_deskew_path(page_id).unlink(missing_ok=True)
+    if (new_w, new_h) != (int(page["width"]), int(page["height"])):
+        pagestore.update_fields(page_id, {"width": new_w, "height": new_h})
+    prev_angle = 0
+    if isinstance(prev_meta, dict) and prev_meta.get("actual_engine") == "rotate":
+        prev_angle = int(prev_meta.get("cumulative_angle") or prev_meta.get("angle") or 0)
+    cumulative_angle = (prev_angle + angle) % 360
+    metadata = mark_transform(
+        page_id,
+        "rotate",
+        (new_w, new_h),
+        details={
+            "requested_engine": "rotate",
+            "actual_engine": "rotate",
+            "angle": angle,
+            "cumulative_angle": cumulative_angle,
+            "original_size": [original_size[0], original_size[1]],
+        },
+    )
+    return (new_w, new_h), metadata
+
+
+def restore_original_dimensions(page: sqlite3.Row | dict, meta: dict | None) -> tuple[int, int]:
+    """Restore `pages.width`/`pages.height` from transform metadata (or the original image)."""
+    page_id = int(page["id"])
+    orig_w, orig_h = original_size_from_meta(page, meta)
+    if (orig_w, orig_h) != (int(page["width"]), int(page["height"])):
+        pagestore.update_fields(page_id, {"width": orig_w, "height": orig_h})
+    return orig_w, orig_h
+
+
 def ensure_thumbnail(page: dict) -> Path:
     """Return the page's JPEG thumbnail (generated when missing)."""
     _purge_invalid_transform(page)

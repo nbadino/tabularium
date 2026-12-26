@@ -33,6 +33,7 @@ import PrefillEngineSelect from '../studio/components/PrefillEngineSelect'
 import Splitter from '../studio/components/Splitter'
 import StudioHeader, { isTeamWork, type StudioFinish } from '../studio/components/StudioHeader'
 import StudioToolbar from '../studio/components/StudioToolbar'
+import TransformDrawer from '../studio/components/TransformDrawer'
 import { isOpen, overlayRects } from '../studio/consensus'
 import { summarizePage } from '../studio/prefill'
 import StudioCanvas from '../studio/StudioCanvas'
@@ -41,6 +42,7 @@ import { useDraftActions } from '../studio/useDraftActions'
 import { statusAfterWork, useOpenPage } from '../studio/useOpenPage'
 import { usePageApproval } from '../studio/usePageApproval'
 import { usePageBlocks } from '../studio/usePageBlocks'
+import { usePageTransform } from '../studio/usePageTransform'
 import { CONTENT_MIN, SIDEBAR_MAX, SIDEBAR_MIN, usePanelLayout } from '../studio/usePanelLayout'
 import { usePrefill } from '../studio/usePrefill'
 import { usePrefillEngines } from '../studio/usePrefillEngines'
@@ -70,6 +72,14 @@ export default function AnnotationPage() {
   const drafts = useDraftActions({ page, ratio, blocks, onTableSaved: reloadSums, onError: setError })
   const remote = useRemoteChanges({ page, ratio, pageIdRef: open.pageIdRef, blocks, onAdopted: (p) => review.reload(p), onError: setError })
   const review = useConsensusReview({ open, blocks, drafts, remote, onRemoved: (label, step) => deleteToast.show({ label, step }), onError: setError })
+  const transform = usePageTransform({
+    open,
+    blocks,
+    onMutated: () => {
+      review.drop()
+      ann.clearHistory()
+    },
+  })
   const engines = usePrefillEngines()
   const prefill = usePrefill({ open, blocks, engine: engines.engine, busy: prefillBusy, setBusy: setPrefillBusy, onReplaceAll: review.drop, onError: setError })
   useReviewRun(open, prefill.setLiveOutput)
@@ -162,7 +172,7 @@ export default function AnnotationPage() {
           <Link to={reviewScope.backTo} className="btn btn-sm no-underline">{reviewScope.backLabel}</Link>
         </div>
       )}
-      <div className={isCompact ? 'flex min-h-0 flex-1 flex-col overflow-y-auto' : 'flex min-h-0 flex-1 overflow-hidden'}>
+      <div className={isCompact ? 'relative flex min-h-0 flex-1 flex-col overflow-y-auto' : 'relative flex min-h-0 flex-1 overflow-hidden'}>
         {layout.sidebarShown && <PageSidebar
           projects={nav.projects}
           projectFixed={nav.projectFixed}
@@ -172,6 +182,7 @@ export default function AnnotationPage() {
           onProjectChange={nav.openProject}
           onPageSelect={nav.openPage}
           sums={open.sums}
+          thumbVersions={transform.thumbVersions}
           loading={open.pagesLoading}
           width={isCompact ? undefined : layout.sidebarWidth}
           reviewScope={reviewScope}
@@ -197,6 +208,8 @@ export default function AnnotationPage() {
             peers={remote.peers}
             navBusy={navBusy}
             prefillBusy={prefillBusy}
+            transformOpen={transform.open}
+            onTransform={() => (transform.open ? transform.closeDrawer() : transform.openDrawer())}
             onPrefill={() => prefill.setDialogOpen(true)}
             onStopPrefill={prefill.stop}
             consensusOn={review.on}
@@ -213,6 +226,7 @@ export default function AnnotationPage() {
             <SaveState state={ann.save.state} dirty={blocks.dirty} onSave={() => void ann.saveNow()} onReload={() => void remote.reload()} />
             {remote.change && page && <RemoteChange name={remote.change.username} onLoad={() => void remote.reload()} onDismiss={remote.dismiss} />}
             {prefill.notice && <PrefillNotice onClose={prefill.dismissNotice}>{prefill.notice}</PrefillNotice>}
+            {transform.notice && <PrefillNotice onClose={transform.dismissNotice}>{transform.notice}</PrefillNotice>}
             {/* Only while the deletion is the last thing done: later its button would undo something else. */}
             {deleteToast.toast?.step === ann.lastStep && <DeleteToast label={deleteToast.toast.label} onUndo={() => { ann.undo(); deleteToast.hide() }} />}
             {labelToast.toast != null && <DoneToast>{labelToast.toast}</DoneToast>}
@@ -220,7 +234,7 @@ export default function AnnotationPage() {
             {page && previewUrl && (
               <div className={`h-full ${prefillBusy ? 'pointer-events-none' : ''}`}>
                 <StudioCanvas
-                  interactive={!busy && mode !== 'transcription'}
+                  interactive={!busy && mode !== 'transcription' && !transform.open}
                   imageUrl={previewUrl}
                   imageNatural={previewSize}
                   blocks={ann.blocks}
@@ -321,6 +335,30 @@ export default function AnnotationPage() {
             />
           </fieldset>
         </section>
+
+        {transform.open && page && (
+          <TransformDrawer
+            pageLabel={pageLabel(page)}
+            state={transform.state}
+            engine={transform.engine}
+            onEngine={transform.setEngine}
+            corners={transform.corners}
+            onCorners={transform.setCorners}
+            meshGrid={transform.meshGrid}
+            onMeshGrid={transform.setMeshGrid}
+            onResetPoints={transform.resetPoints}
+            busy={transform.busy}
+            error={transform.error}
+            onDismissError={transform.dismissError}
+            previewRev={transform.previewRev}
+            onGenerate={() => void transform.generate()}
+            onAccept={() => void transform.accept()}
+            onReject={() => void transform.reject()}
+            onRotate={(angle) => void transform.rotate(angle)}
+            onReset={() => void transform.reset()}
+            onClose={transform.closeDrawer}
+          />
+        )}
       </div>
 
       {prefill.dialogOpen && page && projectId !== '' && (
