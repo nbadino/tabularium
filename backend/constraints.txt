@@ -55,7 +55,7 @@ cryptography==50.0.2
     #   -r requirements.txt
 et-xmlfile==2.0.0
     # via openpyxl
-fastapi==0.168.3
+fastapi==0.168.4
     # via
     #   -c /dev/fd/11
     #   -r requirements.txt
@@ -105,7 +105,7 @@ httpx2-jsfetch==1.0 ; python_full_version >= '3.12' and sys_platform == 'emscrip
     # via
     #   -c /dev/fd/11
     #   httpx2
-huggingface-hub==2.4.0
+huggingface-hub==2.8.0
     # via
     #   -c /dev/fd/11
     #   -r requirements.txt
@@ -222,7 +222,7 @@ six==1.17.0
     # via
     #   -c /dev/fd/11
     #   rapidocr
-starlette==1.11.1
+starlette==1.11.2
     # via
     #   -c /dev/fd/11
     #   fastapi
