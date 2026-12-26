@@ -49,7 +49,7 @@ colorlog==6.12.0
     # via
     #   -c /dev/fd/11
     #   rapidocr
-cryptography==50.0.2
+cryptography==51.0.1
     # via
     #   -c /dev/fd/11
     #   -r requirements.txt

@@ -23,7 +23,7 @@ onnxruntime>=1.32.0,<2
 httpx>=0.29.0,<1
 python-dotenv>=1.0,<2
 python-multipart>=0.0.37,<1
-cryptography>=44,<51
+cryptography>=51.0.1,<52
 # Download of the weights from the model registry (model_registry.py)
 huggingface-hub>=2.4.0,<3
 # PDF ingestion (split + previews)
