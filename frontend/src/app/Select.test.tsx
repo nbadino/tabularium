@@ -66,4 +66,64 @@ describe('Select', () => {
     fireEvent.click(screen.getByRole('combobox'))
     expect(screen.getByRole('combobox').closest('details')!.open).toBe(false)
   })
+
+  it('supports title, portals the open listbox to document.body, and does not fire onChange on Arrow/Escape/Tab traversal', async () => {
+    const onChange = vi.fn()
+    render(
+      <div className="overflow-x-auto" data-testid="scroll-wrapper">
+        <Select value="Text" options={OPTIONS} onChange={onChange} ariaLabel="Classe" title="Scegli classe" />
+      </div>,
+    )
+    const combo = screen.getByRole('combobox', { name: 'Classe' })
+    expect(combo).toHaveAttribute('title', 'Scegli classe')
+
+    fireEvent.keyDown(combo, { key: 'ArrowDown' })
+    await waitFor(() => expect(combo).toHaveAttribute('aria-expanded', 'true'))
+
+    // When open, the listbox is portaled directly under document.body with fixed positioning
+    // so overflow-x-auto wrappers cannot clip it.
+    const listbox = screen.getByRole('listbox', { name: 'Classe' })
+    expect(listbox.parentElement).toBe(document.body)
+    expect(listbox.className).toContain('fixed')
+
+    const optText = screen.getByRole('option', { name: 'Text' })
+    const optTable = screen.getByRole('option', { name: 'Table' })
+    expect(optText).toHaveFocus()
+
+    fireEvent.keyDown(optText, { key: 'ArrowDown' })
+    expect(optTable).toHaveFocus()
+    fireEvent.keyDown(optTable, { key: 'ArrowUp' })
+    expect(optText).toHaveFocus()
+    fireEvent.keyDown(optText, { key: 'Escape' })
+    expect(combo.closest('details')!.open).toBe(false)
+    expect(combo).toHaveFocus()
+    expect(onChange).not.toHaveBeenCalled()
+
+    // Opening again and pressing Tab closes without firing onChange.
+    fireEvent.keyDown(combo, { key: 'ArrowDown' })
+    await waitFor(() => expect(combo).toHaveAttribute('aria-expanded', 'true'))
+    fireEvent.keyDown(screen.getByRole('option', { name: 'Text' }), { key: 'Tab' })
+    expect(combo.closest('details')!.open).toBe(false)
+    expect(onChange).not.toHaveBeenCalled()
+  })
+
+  it('Escape closes only the Select listbox and not an enclosing Modal', async () => {
+    const onCloseModal = vi.fn()
+    const onChange = vi.fn()
+    const { Modal } = await import('./ui')
+    render(
+      <Modal title="Test modal" onClose={onCloseModal}>
+        <Select value="Text" options={OPTIONS} onChange={onChange} ariaLabel="Classe" />
+      </Modal>,
+    )
+    const combo = screen.getByRole('combobox', { name: 'Classe' })
+    fireEvent.keyDown(combo, { key: 'ArrowDown' })
+    await waitFor(() => expect(combo).toHaveAttribute('aria-expanded', 'true'))
+
+    fireEvent.keyDown(screen.getByRole('option', { name: 'Text' }), { key: 'Escape' })
+    expect(combo.closest('details')!.open).toBe(false)
+    expect(combo).toHaveFocus()
+    expect(onCloseModal).not.toHaveBeenCalled()
+    expect(onChange).not.toHaveBeenCalled()
+  })
 })

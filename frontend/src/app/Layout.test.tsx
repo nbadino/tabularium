@@ -103,4 +103,40 @@ describe('Layout', () => {
     expect(screen.getByRole('link', { name: 'Modelli' })).toHaveAttribute('aria-current', 'page')
   })
 
+  it('switches projects via keyboard-navigable Menu links without navigating on arrow traversal', async () => {
+    const { apiGet } = await import('../lib/api')
+    vi.mocked(apiGet).mockImplementation(async (path: string) => {
+      if (path === '/projects') {
+        return {
+          items: [
+            { id: 3, name: 'Archivio Notarile 1842' },
+            { id: 7, name: 'Catasto Storico 1890' },
+          ],
+        }
+      }
+      return {}
+    })
+
+    renderAt('/progetti/3/riconoscimenti')
+    const switcher = await screen.findByLabelText('Cambia progetto')
+    expect(switcher.tagName).toBe('SUMMARY')
+    expect(screen.queryByRole('combobox', { name: 'Cambia progetto' })).not.toBeInTheDocument()
+
+    // Open with ArrowDown and step to the second project without navigating.
+    fireEvent.keyDown(switcher, { key: 'ArrowDown' })
+    const firstLink = screen.getByRole('link', { name: 'Archivio Notarile 1842' })
+    const secondLink = screen.getByRole('link', { name: 'Catasto Storico 1890' })
+    expect(firstLink).toHaveAttribute('aria-current', 'page')
+    expect(firstLink).toHaveFocus()
+    expect(screen.getByTestId('where')).toHaveTextContent('/progetti/3/riconoscimenti')
+
+    fireEvent.keyDown(firstLink, { key: 'ArrowDown' })
+    expect(secondLink).toHaveFocus()
+    expect(screen.getByTestId('where')).toHaveTextContent('/progetti/3/riconoscimenti')
+
+    // Activating the highlighted link navigates to the target project.
+    fireEvent.click(secondLink)
+    expect(screen.getByTestId('where')).toHaveTextContent('/progetti/7/riconoscimenti')
+  })
+
 })

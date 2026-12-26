@@ -13,7 +13,7 @@ import { Link } from 'react-router'
 import { apiDelete, apiGet, apiPost, apiPut } from '../lib/api'
 import type { ProjectMember } from '../lib/types'
 import { avatarColor, initialsOf } from '../lib/avatar'
-import { Badge, ErrorNotice, Field, Loading, Modal, Notice } from './ui'
+import { Badge, ErrorNotice, Field, Loading, Modal, Notice, Select } from './ui'
 import { ActivityFeed, type ProjectActivity } from './ActivityFeed'
 import { IconPlus, IconTrash } from './icons'
 import { useConfirm } from './confirm'
@@ -302,16 +302,17 @@ export default function ShareDialog({
                       </span>
                     ) : (
                       <>
-                        <select
+                        <Select
                           className="fld w-auto min-w-[8rem]"
                           value={member.role}
+                          options={[
+                            { value: 'editor', label: t('share.roleEditor') },
+                            { value: 'viewer', label: t('share.roleViewer') },
+                          ]}
                           disabled={busy}
-                          onChange={(e) => void updateRole(member, e.target.value as 'editor' | 'viewer')}
-                          aria-label={t('project.memberRoleFor', { name: member.username })}
-                        >
-                          <option value="editor">{t('share.roleEditor')}</option>
-                          <option value="viewer">{t('share.roleViewer')}</option>
-                        </select>
+                          onChange={(v) => void updateRole(member, v as 'editor' | 'viewer')}
+                          ariaLabel={t('project.memberRoleFor', { name: member.username })}
+                        />
                         {member.role === 'editor' && (
                           <button
                             type="button"

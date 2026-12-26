@@ -1,13 +1,13 @@
 import { useEffect, useMemo, useRef, useState } from 'react'
 import { takeUpload } from '../app/pendingUpload'
 import { projectPath } from '../app/projectPaths'
-import type { InputHTMLAttributes, ReactNode } from 'react'
+import type { FormEvent, InputHTMLAttributes, ReactNode } from 'react'
 import { Link, useNavigate, useParams, useSearchParams } from 'react-router'
 import { apiDelete, apiGet, apiPatch, apiPost, apiPut } from '../lib/api'
 import { MANUAL_PAGE_STATUSES, PAGE_TYPES } from '../lib/types'
 import type { PageItem, PrefillEngines, Project, RecognitionRun, ScanReport, UploadCheck } from '../lib/types'
 import { pageTypeLabel, pages as pagesN, statusLabel, STATUS_TONE } from '../lib/vocab'
-import { Badge, ErrorNotice, Field, Loading, Menu, Modal, Module, WarnNotice } from '../app/ui'
+import { Badge, ErrorNotice, Field, Loading, Menu, Modal, Module, Select, WarnNotice } from '../app/ui'
 import { PAGES_MIME, PageWall } from '../app/PageWall'
 import { useInference } from '../app/inference'
 import { defaultEngine } from '../lib/defaultEngine'
@@ -327,18 +327,45 @@ export default function ProjectDetailPage() {
     }
   }
 
-  /** Apply a field to all the selected pages: one edit instead of N. */
-  const bulkField = async (field: string, value: string) => {
+  const [bulkDraft, setBulkDraft] = useState({
+    issue_date: '',
+    issue_no: '',
+    page_type: '',
+    status: '',
+  })
+  const [bulkBusy, setBulkBusy] = useState(false)
+
+  useEffect(() => {
+    if (selected.size === 0) {
+      setBulkDraft({ issue_date: '', issue_no: '', page_type: '', status: '' })
+    }
+  }, [selected.size])
+
+  const hasBulkDraft = Boolean(
+    bulkDraft.issue_date || bulkDraft.issue_no.trim() || bulkDraft.page_type || bulkDraft.status,
+  )
+
+  /** Apply staged fields to all the selected pages on explicit submit. */
+  const applyBulk = async (e: FormEvent) => {
+    e.preventDefault()
     const ids = [...selected]
-    if (ids.length === 0 || !value) return
-    setPages((cur) => cur.map((p) => (selected.has(p.id) ? { ...p, [field]: value } : p)))
+    const payload: Record<string, string> = {}
+    if (bulkDraft.issue_date) payload.issue_date = bulkDraft.issue_date
+    if (bulkDraft.issue_no.trim()) payload.issue_no = bulkDraft.issue_no.trim()
+    if (bulkDraft.page_type) payload.page_type = bulkDraft.page_type
+    if (bulkDraft.status) payload.status = bulkDraft.status
+    if (ids.length === 0 || Object.keys(payload).length === 0 || bulkBusy) return
+    setBulkBusy(true)
+    setError(null)
+    setPages((cur) => cur.map((p) => (selected.has(p.id) ? { ...p, ...payload } : p)))
     try {
-      await Promise.all(
-        ids.map((pid) => apiPatch<PageItem>(`/pages/${pid}`, { [field]: value })),
-      )
-    } catch (e) {
+      await Promise.all(ids.map((pid) => apiPatch<PageItem>(`/pages/${pid}`, payload)))
+      setBulkDraft({ issue_date: '', issue_no: '', page_type: '', status: '' })
+    } catch (err) {
       void refreshPages().catch(() => undefined)
-      setError(e)
+      setError(err)
+    } finally {
+      setBulkBusy(false)
     }
   }
 
@@ -988,53 +1015,66 @@ export default function ProjectDetailPage() {
             <p className="mb-2 max-w-[80ch] text-[12px] text-[color:var(--color-ink-2)]">
               {t('project.bulkBody')}
             </p>
-            <div className="grid gap-3 sm:grid-cols-4">
-              <Field label={t('project.issueDate')}>
-                <input
-                  type="date"
-                  onChange={(e) => void bulkField('issue_date', e.target.value)}
-                  className="fld"
-                />
-              </Field>
-              <Field label={t('project.issueYear')} hint={t('project.tabHint')}>
-                <input
-                  placeholder={t('project.issueNoPlaceholder')}
-                  onBlur={(e) => void bulkField('issue_no', e.target.value)}
-                  className="fld"
-                />
-              </Field>
-              <Field label={t('project.pageType')}>
-                <select
-                  defaultValue=""
-                  onChange={(e) => void bulkField('page_type', e.target.value)}
-                  className="fld"
+            <form onSubmit={(e) => void applyBulk(e)}>
+              <div className="grid gap-3 sm:grid-cols-4">
+                <Field label={t('project.issueDate')}>
+                  <input
+                    type="date"
+                    value={bulkDraft.issue_date}
+                    onChange={(e) => setBulkDraft((d) => ({ ...d, issue_date: e.target.value }))}
+                    className="fld"
+                  />
+                </Field>
+                <Field label={t('project.issueYear')}>
+                  <input
+                    value={bulkDraft.issue_no}
+                    placeholder={t('project.issueNoPlaceholder')}
+                    onChange={(e) => setBulkDraft((d) => ({ ...d, issue_no: e.target.value }))}
+                    className="fld"
+                  />
+                </Field>
+                <Field label={t('project.pageType')}>
+                  <select
+                    value={bulkDraft.page_type}
+                    onChange={(e) => setBulkDraft((d) => ({ ...d, page_type: e.target.value }))}
+                    className="fld"
+                  >
+                    <option value="">{t('project.noChange')}</option>
+                    {PAGE_TYPES.map((type) => (
+                      <option key={type} value={type}>
+                        {pageTypeLabel(type)}
+                      </option>
+                    ))}
+                  </select>
+                </Field>
+                <Field label={t('project.status')}>
+                  <select
+                    value={bulkDraft.status}
+                    onChange={(e) => setBulkDraft((d) => ({ ...d, status: e.target.value }))}
+                    className="fld"
+                  >
+                    <option value="">{t('project.noChange')}</option>
+                    {MANUAL_PAGE_STATUSES.map((s) => (
+                      <option key={s} value={s}>
+                        {statusLabel(s)}
+                      </option>
+                    ))}
+                  </select>
+                </Field>
+              </div>
+              <div className="mt-3 flex flex-wrap items-center gap-2">
+                <button
+                  type="submit"
+                  disabled={bulkBusy || !hasBulkDraft}
+                  className="btn btn-sm btn-primary"
                 >
-                  <option value="">{t('project.noChange')}</option>
-                  {PAGE_TYPES.map((type) => (
-                    <option key={type} value={type}>
-                      {pageTypeLabel(type)}
-                    </option>
-                  ))}
-                </select>
-              </Field>
-              <Field label={t('project.status')}>
-                <select
-                  defaultValue=""
-                  onChange={(e) => void bulkField('status', e.target.value)}
-                  className="fld"
-                >
-                  <option value="">{t('project.noChange')}</option>
-                  {MANUAL_PAGE_STATUSES.map((s) => (
-                    <option key={s} value={s}>
-                      {statusLabel(s)}
-                    </option>
-                  ))}
-                </select>
-              </Field>
-            </div>
-            <button type="button" onClick={() => void setGoldSet()} className="btn btn-sm mt-3">
-              {t('project.protectGold')}
-            </button>
+                  {t('project.applyBulk')}
+                </button>
+                <button type="button" onClick={() => void setGoldSet()} className="btn btn-sm">
+                  {t('project.protectGold')}
+                </button>
+              </div>
+            </form>
           </Module>
         </div>
       )}
@@ -1162,34 +1202,30 @@ export default function ProjectDetailPage() {
                       />
                     </td>
                     <td className={td}>
-                      <select
+                      <Select
                         value={p.page_type ?? ''}
-                        onChange={(e) => void updateField(p.id, 'page_type', e.target.value)}
-                        aria-label={t('project.typeOf', { path: label })}
+                        options={[
+                          { value: '', label: '—' },
+                          ...PAGE_TYPES.map((type) => ({ value: type, label: pageTypeLabel(type) })),
+                        ]}
+                        onChange={(v) => void updateField(p.id, 'page_type', v)}
+                        disabled={!canEdit}
+                        ariaLabel={t('project.typeOf', { path: label })}
                         className="fld !py-0.5 !text-[12px]"
-                      >
-                        <option value="">—</option>
-                        {PAGE_TYPES.map((type) => (
-                          <option key={type} value={type}>
-                            {pageTypeLabel(type)}
-                          </option>
-                        ))}
-                      </select>
+                      />
                     </td>
                     <td className={td}>
-                      <select
+                      <Select
                         value={p.status}
-                        onChange={(e) => void updateField(p.id, 'status', e.target.value)}
-                        aria-label={t('project.statusOf', { path: label })}
+                        options={[...new Set([p.status, ...MANUAL_PAGE_STATUSES])].map((s) => ({
+                          value: s,
+                          label: statusLabel(s),
+                        }))}
+                        onChange={(v) => void updateField(p.id, 'status', v)}
+                        disabled={!canEdit}
+                        ariaLabel={t('project.statusOf', { path: label })}
                         className="fld !py-0.5 !text-[12px]"
-                      >
-                        {/* The other statuses come from approving and exporting, not from this menu. */}
-                        {[...new Set([p.status, ...MANUAL_PAGE_STATUSES])].map((s) => (
-                          <option key={s} value={s}>
-                            {statusLabel(s)}
-                          </option>
-                        ))}
-                      </select>
+                      />
                     </td>
                     <td className={td}>
                       <div className="flex items-center gap-1.5">

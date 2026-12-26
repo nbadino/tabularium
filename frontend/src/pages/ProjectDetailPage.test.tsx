@@ -118,12 +118,19 @@ describe('ProjectDetailPage — Pages tab', () => {
     fireEvent.drop(container.firstElementChild!, { dataTransfer: { types: ['application/x-tabularium-pages', 'Files'], files: [new File(['x'], 'image.jpg')] } })
     expect(fetchMock).not.toHaveBeenCalled()
     fireEvent.click(screen.getByRole('button', { name: 'Tabella' }))
-    const status = await screen.findByLabelText<HTMLSelectElement>(/Stato di p1\.png/)
-    expect([...status.options].map((o) => o.value)).toEqual(['approved', 'new', 'annotated', 'review'])
+    const status = await screen.findByRole('combobox', { name: /Stato di p1\.png/ })
+    fireEvent.click(status)
+    const listbox = await screen.findByRole('listbox', { name: /Stato di p1\.png/ })
+    expect(within(listbox).getAllByRole('option').map((o) => o.getAttribute('data-value'))).toEqual([
+      'approved',
+      'new',
+      'annotated',
+      'review',
+    ])
     vi.mocked(apiPatch).mockRejectedValueOnce(new Error('refused'))
-    fireEvent.change(status, { target: { value: 'review' } })
+    fireEvent.click(within(listbox).getByRole('option', { name: 'Da correggere' }))
     await screen.findByText('refused')
-    await waitFor(() => expect(status).toHaveValue('approved'))
+    await waitFor(() => expect(status).toHaveTextContent('Approvata'))
     vi.unstubAllGlobals()
   })
 
@@ -170,5 +177,50 @@ describe('ProjectDetailPage — Pages tab', () => {
     expect(screen.queryByText('Attività recente')).not.toBeInTheDocument()
     const menu = screen.getByText('Altre azioni').closest('details') as HTMLElement
     expect(within(menu).getByRole('link', { name: 'Avanzate' })).toHaveAttribute('href', '/progetti/5/avanzate')
+  })
+
+  it('stages bulk-edit fields until Apply is submitted and avoids apiPatch on per-row Select arrow traversal', async () => {
+    vi.mocked(apiPatch).mockClear()
+    vi.mocked(apiPatch).mockResolvedValue({})
+    state.pages = [page(1, 'new'), page(2, 'new')]
+    renderPage()
+    await screen.findByRole('link', { name: /p1\.png/ })
+    fireEvent.click(screen.getByRole('button', { name: 'Tabella' }))
+
+    // Select both pages to open the bulk-edit module.
+    fireEvent.click(await screen.findByLabelText('Seleziona tutte le pagine'))
+    const applyBtn = await screen.findByRole('button', { name: 'Applica alle selezionate' })
+    expect(applyBtn).toBeDisabled()
+
+    // Changing bulk fields dispatches zero apiPatch calls until submit.
+    const pageTypeSelect = screen.getByLabelText('Tipo pagina') as HTMLSelectElement
+    const firstPageType = pageTypeSelect.options[1].value
+    fireEvent.change(pageTypeSelect, { target: { value: firstPageType } })
+    fireEvent.change(screen.getByLabelText('Stato'), { target: { value: 'review' } })
+    expect(apiPatch).not.toHaveBeenCalled()
+    expect(applyBtn).toBeEnabled()
+
+    // Submitting dispatches one batched apiPatch per selected page.
+    fireEvent.click(applyBtn)
+    await waitFor(() => expect(apiPatch).toHaveBeenCalledTimes(2))
+    expect(apiPatch).toHaveBeenCalledWith('/pages/1', { page_type: firstPageType, status: 'review' })
+    expect(apiPatch).toHaveBeenCalledWith('/pages/2', { page_type: firstPageType, status: 'review' })
+
+    // Per-row Select: opening and arrow/Escape traversal dispatches zero apiPatch calls.
+    vi.mocked(apiPatch).mockClear()
+    const rowStatus = screen.getByRole('combobox', { name: /Stato di p1\.png/ })
+    fireEvent.keyDown(rowStatus, { key: 'ArrowDown' })
+    const listbox = await screen.findByRole('listbox', { name: /Stato di p1\.png/ })
+    const opts = within(listbox).getAllByRole('option')
+    fireEvent.keyDown(opts[0], { key: 'ArrowDown' })
+    fireEvent.keyDown(opts[1], { key: 'Escape' })
+    expect(apiPatch).not.toHaveBeenCalled()
+
+    // Selecting a different option dispatches one apiPatch.
+    fireEvent.click(rowStatus)
+    const listbox2 = await screen.findByRole('listbox', { name: /Stato di p1\.png/ })
+    fireEvent.click(within(listbox2).getByRole('option', { name: 'Annotata' }))
+    await waitFor(() => expect(apiPatch).toHaveBeenCalledTimes(1))
+    expect(apiPatch).toHaveBeenCalledWith('/pages/1', { status: 'annotated' })
   })
 })
