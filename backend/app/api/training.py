@@ -94,7 +94,9 @@ def training_status(
     _auth: dict = Depends(require_resource(write=False)),
 ) -> dict:
     _require_project(project_id)
-    return trainer._status(project_id, run_id=run_id)  # noqa: SLF001
+    status = trainer._status(project_id, run_id=run_id)  # noqa: SLF001
+    status["auto_job"] = auto_training.active_for_project(project_id)
+    return status
 
 
 @router.post("/api/projects/{project_id}/training/stop")

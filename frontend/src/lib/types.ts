@@ -900,6 +900,7 @@ export interface TrainingRun {
   }
   resumed_from?: string
   remote_cleaned_at?: string | null
+  recoverable?: boolean
   run_id: string
   state: string
   started_at?: string
@@ -950,6 +951,7 @@ export interface TrainingRunItem {
 export interface TrainingStatus {
   active: boolean
   run: TrainingRun | null
+  auto_job?: AutoTrainingJob | null
   log_tail: string
   metrics: TrainingMetric[]
   gpu: GpuInfo[]

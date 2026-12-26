@@ -10,6 +10,7 @@ import { Badge, Collapsible, ErrorNotice, Field, Module, Notice, SkeletonLines }
 import { IconPlayground } from '../../app/icons'
 import { BASE_CFG, MONKEYOCR_8GB, recipeDefaults } from './presets'
 import { useI18n } from '../../i18n'
+import { useConfirm } from '../../app/confirm'
 import { DEFAULT_MODEL_ID } from '../../lib/constants'
 
 type Executor = NonNullable<TrainConfigBody['executor']>
@@ -50,6 +51,19 @@ interface VastInstance {
   dph_total: number | null
   ssh_host: string | null
   ssh_port: number | null
+}
+
+interface ManualRentalState {
+  instanceId: number
+  gpuName: string | null
+  dphTotal: number | null
+  status: string
+  sshReady: boolean
+  sshHost: string | null
+  sshPort: number | null
+  polling: boolean
+  timedOut: boolean
+  pollError: boolean
 }
 
 /**
@@ -150,6 +164,7 @@ interface TrainingConfigFormProps {
   onStop: () => void
   autoJob: AutoTrainingJob | null
   autoBusy: boolean
+  autoCancelBusy?: boolean
   autoError: unknown
   onAutoStart: (maxDph: number, hosts: { datacenterOnly: boolean; verifiedOnly: boolean; goldEval: boolean; goldEvalMinutes: number }) => void
   onAutoCancel: () => void
@@ -180,11 +195,13 @@ export default function TrainingConfigForm({
   onStop,
   autoJob,
   autoBusy,
+  autoCancelBusy = false,
   autoError,
   onAutoStart,
   onAutoCancel,
 }: TrainingConfigFormProps) {
   const { t } = useI18n()
+  const confirm = useConfirm()
   const set = onConfigChange
   const [recipes, setRecipes] = useState<TrainRecipeInfo[]>([])
   const [vastKeyOk, setVastKeyOk] = useState<boolean | null>(null)
@@ -219,6 +236,9 @@ export default function TrainingConfigForm({
   }
   const [rentBusy, setRentBusy] = useState(false)
   const [rentNotice, setRentNotice] = useState<string | null>(null)
+  const [rentError, setRentError] = useState<unknown>(null)
+  const [manualRental, setManualRental] = useState<ManualRentalState | null>(null)
+  const [destroyBusy, setDestroyBusy] = useState(false)
   const [rentDph, setRentDph] = useState('1')
   const [rentVram, setRentVram] = useState('16')
   // The budget is the decision the user can really make; the backend chooses the rest (GPU,
@@ -249,42 +269,175 @@ export default function TrainingConfigForm({
   const [autoGoldMinutes, setAutoGoldMinutes] = useState('60')
   const [showAutoLogs, setShowAutoLogs] = useState(false)
 
+  // Poll the manually rented Vast.ai instance over POST until SSH is ready or timeout expires.
+  // Transient polling errors are retried without ever auto-deleting the instance.
+  useEffect(() => {
+    if (!manualRental?.polling) return
+    const instanceId = manualRental.instanceId
+    let alive = true
+    let attempts = 0
+    let timer: ReturnType<typeof setTimeout> | null = null
+
+    const poll = async () => {
+      attempts += 1
+      try {
+        const inst = await apiPost<{
+          id?: number
+          status?: string
+          gpu_name?: string | null
+          label?: string | null
+          dph_total?: number | null
+          ssh_ready?: boolean
+          ssh_host?: string | null
+          ssh_port?: number | null
+        }>('/system/cloud/vast/instance', {
+          credential_ref: 'vault:vast_api_key',
+          instance_id: instanceId,
+        })
+        if (!alive) return
+        const host = inst.ssh_host ?? null
+        const port = inst.ssh_port ?? 22
+        const ready = Boolean(host && inst.ssh_ready !== false)
+        if (ready && host) {
+          set({ ssh_host: host, ssh_port: port })
+          setRentNotice(t('training.where.rentReady'))
+          setManualRental((prev) =>
+            prev && prev.instanceId === instanceId
+              ? {
+                  ...prev,
+                  status: inst.status ?? prev.status,
+                  gpuName: inst.gpu_name ?? inst.label ?? prev.gpuName,
+                  dphTotal: inst.dph_total ?? prev.dphTotal,
+                  sshReady: true,
+                  sshHost: host,
+                  sshPort: port,
+                  polling: false,
+                  timedOut: false,
+                  pollError: false,
+                }
+              : prev,
+          )
+          return
+        }
+        const expired = attempts >= 30
+        setManualRental((prev) =>
+          prev && prev.instanceId === instanceId
+            ? {
+                ...prev,
+                status: inst.status ?? prev.status,
+                gpuName: inst.gpu_name ?? inst.label ?? prev.gpuName,
+                dphTotal: inst.dph_total ?? prev.dphTotal,
+                polling: !expired,
+                timedOut: expired,
+                pollError: false,
+              }
+            : prev,
+        )
+        if (!expired) timer = setTimeout(() => void poll(), 8000)
+      } catch {
+        if (!alive) return
+        const expired = attempts >= 30
+        setManualRental((prev) =>
+          prev && prev.instanceId === instanceId
+            ? {
+                ...prev,
+                polling: !expired,
+                timedOut: expired,
+                pollError: true,
+              }
+            : prev,
+        )
+        if (!expired) timer = setTimeout(() => void poll(), 8000)
+      }
+    }
+
+    void poll()
+    return () => {
+      alive = false
+      if (timer) clearTimeout(timer)
+    }
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [manualRental?.instanceId, manualRental?.polling])
+
   // Rent and prepare a Vast host for training by itself (M18): it looks for the cheapest offer,
   // rents it with `prepare_training`, waits for the SSH endpoint and fills in the fields by
   // itself. `main` = latest version on GitHub (no release).
   const rentTraining = async () => {
+    const maxDph = Math.max(0.1, Number(rentDph) || 1)
+    const minVram = Math.max(8, Number(rentVram) || 16)
+    const ok = await confirm({
+      title: t('training.where.rentConfirmTitle'),
+      message: t('training.where.rentConfirmMessage', {
+        dph: maxDph.toFixed(2),
+        vram: String(minVram),
+        hosts: t(autoDatacenter ? 'training.auto.datacenterOnly' : 'training.where.rentHostsAny'),
+      }),
+      acceptLabel: t('training.where.rentGo'),
+    })
+    if (!ok) return
     setRentBusy(true)
     setRentNotice(null)
+    setRentError(null)
     try {
-      const out = await apiPost<{ instance_id: number; ssh: { user: string; python: string; train_repo: string } }>(
-        '/system/cloud/vast/rent-training',
-        {
-          tabularium_ref: 'main',
-          credential_ref: 'vault:vast_api_key',
-          max_dph: Number(rentDph) || 1,
-          min_gpu_ram_gb: Number(rentVram) || 16,
-          datacenter_only: autoDatacenter,
-          adapter_id: recipe?.adapter_id,
-        },
-      )
+      const out = await apiPost<{
+        instance_id: number
+        offer?: { gpu_name?: string | null; dph_total?: number | null } | null
+        ssh: { user: string; python: string; train_repo: string }
+      }>('/system/cloud/vast/rent-training', {
+        tabularium_ref: 'main',
+        credential_ref: 'vault:vast_api_key',
+        max_dph: maxDph,
+        min_gpu_ram_gb: minVram,
+        datacenter_only: autoDatacenter,
+        adapter_id: recipe?.adapter_id,
+      })
       set({ ssh_user: out.ssh.user, ssh_python: out.ssh.python, ssh_train_repo: out.ssh.train_repo })
+      setManualRental({
+        instanceId: out.instance_id,
+        gpuName: out.offer?.gpu_name ?? null,
+        dphTotal: out.offer?.dph_total ?? null,
+        status: 'starting',
+        sshReady: false,
+        sshHost: null,
+        sshPort: null,
+        polling: true,
+        timedOut: false,
+        pollError: false,
+      })
       setRentNotice(t('training.where.rentWaiting'))
-      // Wait for the instance to expose SSH (it can take a few minutes).
-      for (let i = 0; i < 30; i++) {
-        await new Promise((r) => window.setTimeout(r, 10000))
-        const list = await apiGet<{ items: Array<{ id: number; ssh_direct_host: string | null; ssh_host: string | null; ssh_port: number | null }> }>('/system/cloud/vast/instances')
-        const inst = list.items.find((x) => Number(x.id) === Number(out.instance_id))
-        const host = inst?.ssh_host
-        if (host) {
-          set({ ssh_host: host, ssh_port: inst?.ssh_port ?? 22 })
-          setRentNotice(t('training.where.rentReady'))
-          break
-        }
-      }
     } catch (e) {
-      setRentNotice(String(e))
+      setRentError(e)
     } finally {
       setRentBusy(false)
+    }
+  }
+
+  const destroyManualRental = async () => {
+    if (!manualRental || destroyBusy) return
+    const targetId = manualRental.instanceId
+    const ok = await confirm({
+      title: t('training.where.rentDestroyTitle'),
+      message: t('training.where.rentDestroyConfirm', { id: String(targetId) }),
+      acceptLabel: t('training.where.rentDestroy'),
+    })
+    if (!ok) return
+    setDestroyBusy(true)
+    setRentError(null)
+    try {
+      await apiPost('/system/cloud/vast/control', {
+        credential_ref: 'vault:vast_api_key',
+        instance_id: targetId,
+        action: 'delete',
+      })
+      if (manualRental.sshHost && cfg.ssh_host === manualRental.sshHost) {
+        set({ ssh_host: '', ssh_port: 22 })
+      }
+      setManualRental(null)
+      setRentNotice(t('training.where.rentDestroyed', { id: String(targetId) }))
+    } catch (e) {
+      setRentError(e)
+    } finally {
+      setDestroyBusy(false)
     }
   }
   const executor = effectiveExecutor(cfg, localGpu)
@@ -645,8 +798,8 @@ export default function TrainingConfigForm({
                   <pre className="mono mt-2 overflow-auto whitespace-pre-wrap text-[11px]">{[autoJob.message, autoJob.error, autoJob.log].filter(Boolean).join('\n')}</pre>
                 </details>
                 {['queued', 'renting', 'waiting_ssh', 'provisioning', 'starting', 'running'].includes(autoJob.state) && (
-                  <button type="button" className="btn btn-sm" onClick={onAutoCancel}>
-                    {t('training.auto.cancel')}
+                  <button type="button" className="btn btn-sm" disabled={autoCancelBusy} onClick={onAutoCancel}>
+                    {autoCancelBusy ? t('training.auto.cancelling') : t('training.auto.cancel')}
                   </button>
                 )}
               </div>
@@ -740,10 +893,53 @@ export default function TrainingConfigForm({
                       <input type="checkbox" checked={autoDatacenter} onChange={(e) => setAutoDatacenter(e.target.checked)} />
                       {t('training.auto.datacenterOnly')}
                     </label>
-                    <button type="button" className="btn btn-sm" disabled={rentBusy} onClick={() => void rentTraining()}>
+                    <button type="button" className="btn btn-sm" disabled={rentBusy || Boolean(manualRental?.polling)} onClick={() => void rentTraining()}>
                       {rentBusy ? t('training.where.rentBusy') : t('training.where.rentGo')}
                     </button>
                   </div>
+                  {manualRental && (
+                    <div className="mt-2 rounded-md border border-[color:var(--color-rule)] bg-[color:var(--color-fill)] p-2.5">
+                      <div className="flex flex-wrap items-center justify-between gap-2">
+                        <div className="min-w-0 flex-1 space-y-0.5">
+                          <div className="flex flex-wrap items-center gap-2">
+                            <span className="text-[12px] font-semibold">{t('training.where.rentBannerTitle')}</span>
+                            <Badge tone={manualRental.sshReady ? 'ok' : manualRental.timedOut ? 'warn' : 'neutral'}>
+                              {manualRental.sshReady && manualRental.sshHost
+                                ? t('training.where.rentSshReady', {
+                                    host: manualRental.sshHost,
+                                    port: String(manualRental.sshPort ?? 22),
+                                  })
+                                : t('training.where.rentSshWaiting', { status: manualRental.status })}
+                            </Badge>
+                          </div>
+                          <div className="mono text-[11px] text-[color:var(--color-ink-2)]">
+                            ID {manualRental.instanceId}
+                            {manualRental.gpuName ? ` · ${manualRental.gpuName}` : ''}
+                            {manualRental.dphTotal != null ? ` · $${manualRental.dphTotal.toFixed(3)}/h` : ''}
+                          </div>
+                        </div>
+                        <button
+                          type="button"
+                          className="btn btn-sm btn-danger shrink-0"
+                          disabled={destroyBusy}
+                          onClick={() => void destroyManualRental()}
+                        >
+                          {destroyBusy ? t('training.where.rentDestroying') : t('training.where.rentDestroy')}
+                        </button>
+                      </div>
+                      {manualRental.pollError && manualRental.polling && (
+                        <p className="mt-1 text-[11px] text-[color:var(--color-warn)]">{t('training.where.rentPollingRetry')}</p>
+                      )}
+                      {manualRental.timedOut && !manualRental.sshReady && (
+                        <p className="mt-1 text-[11px] text-[color:var(--color-warn)]">{t('training.where.rentTimeout')}</p>
+                      )}
+                    </div>
+                  )}
+                  {rentError != null && (
+                    <div className="mt-2">
+                      <ErrorNotice error={rentError} onDismiss={() => setRentError(null)} />
+                    </div>
+                  )}
                   {rentNotice && <p className="mt-1 text-[11px] text-[color:var(--color-ink-2)]">{rentNotice}</p>}
                 </div>
               ) : (

@@ -1,7 +1,7 @@
 import { useEffect, useRef, useState } from 'react'
 import { useSearchParams } from 'react-router'
-import { apiGet, apiPost } from '../lib/api'
-import type { AutoTrainingJob, GpuInfo, TrainConfigBody, TrainingPreflight, TrainingRunItem, TrainingStatus } from '../lib/types'
+import { ApiError, apiGet, apiPost } from '../lib/api'
+import type { AutoTrainingJob, GpuInfo, TrainConfigBody, TrainingPreflight, TrainingRun, TrainingRunItem, TrainingStatus } from '../lib/types'
 import { ErrorNotice, Field, Module, Notice, PageHeader } from '../app/ui'
 import { runStateLabel } from '../lib/vocab'
 import { formatShortDate } from '../lib/dates'
@@ -15,6 +15,23 @@ import TrainingDashboard, { type GpuPoint, type PreparePoint } from './training/
 import { BASE_CFG } from './training/presets'
 import { useI18n } from '../i18n'
 import { useConfirm } from '../app/confirm'
+
+const ACTIVE_AUTO_STATES = ['queued', 'renting', 'waiting_ssh', 'provisioning', 'starting', 'running'] as const
+const AUTO_POLL_BACKOFF_MS = [4000, 8000, 16000, 30000] as const
+
+function isActiveAutoState(state?: string | null): boolean {
+  return Boolean(state && (ACTIVE_AUTO_STATES as readonly string[]).includes(state))
+}
+
+function autoPhaseKey(phase?: string | null): string {
+  if (phase === 'ssh') return 'training.auto.phaseSsh'
+  if (phase === 'env') return 'training.auto.phaseEnv'
+  if (phase === 'sync') return 'training.auto.phaseSync'
+  if (phase === 'train' || phase === 'training') return 'training.dashboard.phaseTrain'
+  if (phase === 'prepare' || phase === 'gold_eval') return 'training.dashboard.phasePrepare'
+  if (phase === 'done') return 'training.auto.phaseDone'
+  return 'training.auto.phaseRent'
+}
 
 export default function TrainingPage() {
   const { t, locale } = useI18n()
@@ -51,7 +68,12 @@ export default function TrainingPage() {
   const cleanupArmTimer = useRef<ReturnType<typeof setTimeout> | null>(null)
   const [autoJob, setAutoJob] = useState<AutoTrainingJob | null>(null)
   const [autoBusy, setAutoBusy] = useState(false)
+  const [autoCancelBusy, setAutoCancelBusy] = useState(false)
+  const [autoReconnecting, setAutoReconnecting] = useState(false)
+  const [autoRetryNonce, setAutoRetryNonce] = useState(0)
   const [autoError, setAutoError] = useState<unknown>(null)
+  const [recoverBusy, setRecoverBusy] = useState(false)
+  const [recoverError, setRecoverError] = useState<unknown>(null)
   const [gpuHistory, setGpuHistory] = useState<GpuPoint[]>([])
   const [prepareHistory, setPrepareHistory] = useState<PreparePoint[]>([])
 
@@ -70,8 +92,9 @@ export default function TrainingPage() {
     [],
   )
 
-  // The automatic job lives in the backend: when the page is reloaded while the GPU is being
-  // prepared, the browser finds the same id and resumes the polling.
+  // Active automatic jobs are discovered from `/training/status` (`status.auto_job`).
+  // `localStorage` stays only as a secondary pointer for recently finished jobs and is cleared
+  // only when the server explicitly returns HTTP 404.
   useEffect(() => {
     if (projectId === '') return
     const saved = window.localStorage.getItem(`tabularium.auto.${projectId}`)
@@ -80,11 +103,15 @@ export default function TrainingPage() {
     apiGet<AutoTrainingJob>(`/projects/${projectId}/training/auto/${saved}`)
       .then((job) => {
         if (!alive) return
-        setAutoJob(job)
-        if (['queued', 'renting', 'waiting_ssh', 'provisioning', 'starting', 'running'].includes(job.state)) setView('monitor')
+        setAutoJob((prev) => (prev && isActiveAutoState(prev.state) && prev.id !== job.id ? prev : job))
+        if (isActiveAutoState(job.state)) setView('monitor')
         if (job.run_id) setSelectedRunId(job.run_id)
       })
-      .catch(() => window.localStorage.removeItem(`tabularium.auto.${projectId}`))
+      .catch((e) => {
+        if (e instanceof ApiError && e.status === 404) {
+          window.localStorage.removeItem(`tabularium.auto.${projectId}`)
+        }
+      })
     return () => {
       alive = false
     }
@@ -92,10 +119,13 @@ export default function TrainingPage() {
 
   useEffect(() => {
     if (!autoJob || projectId === '' || !autoJob.id) return
-    const active = ['queued', 'renting', 'waiting_ssh', 'provisioning', 'starting', 'running'].includes(autoJob.state)
-    if (!active) return
+    if (!isActiveAutoState(autoJob.state)) {
+      setAutoReconnecting(false)
+      return
+    }
     let alive = true
     let timer: ReturnType<typeof setTimeout> | null = null
+    let retryAttempt = 0
     const tick = async () => {
       try {
         let job = await apiGet<AutoTrainingJob>(`/projects/${projectId}/training/auto/${autoJob.id}`)
@@ -109,6 +139,9 @@ export default function TrainingPage() {
           }
         }
         if (!alive) return
+        retryAttempt = 0
+        setAutoReconnecting(false)
+        setAutoError(null)
         setAutoJob(job)
         if (job.run_id && (job.run_id !== autoJob.run_id || autoJob.state !== job.state)) {
           setSelectedRunId(job.run_id)
@@ -117,15 +150,26 @@ export default function TrainingPage() {
         if (job.state === 'failed' || job.state === 'cancelled' || job.state === 'finished') return
         timer = setTimeout(() => void tick(), 4000)
       } catch (e) {
-        if (alive) setAutoError(e)
+        if (!alive) return
+        if (e instanceof ApiError && e.status === 404) {
+          window.localStorage.removeItem(`tabularium.auto.${projectId}`)
+          setAutoReconnecting(false)
+          setAutoError(e)
+          return
+        }
+        setAutoReconnecting(true)
+        const delay = AUTO_POLL_BACKOFF_MS[Math.min(retryAttempt, AUTO_POLL_BACKOFF_MS.length - 1)]
+        retryAttempt += 1
+        timer = setTimeout(() => void tick(), delay)
       }
     }
-    timer = setTimeout(() => void tick(), 1500)
+    const initialDelay = autoRetryNonce > 0 ? 0 : 1500
+    timer = setTimeout(() => void tick(), initialDelay)
     return () => {
       alive = false
       if (timer) clearTimeout(timer)
     }
-  }, [autoJob?.id, autoJob?.state, projectId]) // eslint-disable-line react-hooks/exhaustive-deps
+  }, [autoJob?.id, autoJob?.state, projectId, autoRetryNonce]) // eslint-disable-line react-hooks/exhaustive-deps
 
   const onProject = (pid: number | '') => {
     setProjectId(pid)
@@ -135,7 +179,9 @@ export default function TrainingPage() {
     setSelectedRunId(null)
     setCleanupArmed(false)
     setAutoJob(null)
+    setAutoReconnecting(false)
     setAutoError(null)
+    setRecoverError(null)
     setGpuHistory([])
     setPrepareHistory([])
   }
@@ -143,6 +189,7 @@ export default function TrainingPage() {
   useEffect(() => {
     setGpuHistory([])
     setPrepareHistory([])
+    setRecoverError(null)
   }, [selectedRunId])
 
   // GPU telemetry sampled by the polling: the chart shows the history, not only the last value.
@@ -204,9 +251,21 @@ export default function TrainingPage() {
         const s = await apiGet<TrainingStatus>(`/projects/${projectId}/training/status${suffix}`)
         if (cancelled) return
         if (!selectedRunId && s.run?.run_id) setSelectedRunId(s.run.run_id)
+        if (s.auto_job) {
+          const incoming = s.auto_job
+          setAutoJob((prev) => {
+            if (!prev || prev.id !== incoming.id) return incoming
+            const prevTs = Date.parse(prev.updated_at || '')
+            const nextTs = Date.parse(incoming.updated_at || '')
+            if (Number.isFinite(prevTs) && Number.isFinite(nextTs) && nextTs < prevTs) return prev
+            return incoming
+          })
+          window.localStorage.setItem(`tabularium.auto.${projectId}`, incoming.id)
+          if (!selectedRunId && incoming.run_id) setSelectedRunId(incoming.run_id)
+        }
         if (cancelled) return
         setStatus(s)
-        const automaticActive = ['queued', 'renting', 'waiting_ssh', 'provisioning', 'starting', 'running'].includes(autoJob?.state ?? '')
+        const automaticActive = isActiveAutoState(autoJob?.state) || isActiveAutoState(s.auto_job?.state)
         const terminal =
           !automaticActive && !s.active && !['running', 'queued', 'starting'].includes(s.run?.prepare_job?.state ?? '') &&
           !['running', 'queued'].includes(s.run?.comparison_job?.state ?? '') &&
@@ -247,19 +306,36 @@ export default function TrainingPage() {
 
   const startAuto = async (maxDph: number, hosts: { datacenterOnly: boolean; verifiedOnly: boolean; goldEval: boolean; goldEvalMinutes: number }) => {
     if (projectId === '') return
+    const dph = Math.max(0.1, Number(maxDph) || 1)
+    const modelName = nameOf(cfg.adapter_id ?? '') ?? cfg.adapter_id ?? '—'
+    const activeFilters = [
+      hosts.datacenterOnly ? t('training.auto.datacenterOnly') : null,
+      hosts.verifiedOnly ? t('training.auto.verifiedOnly') : null,
+    ].filter(Boolean)
+    const hostsLabel = activeFilters.length > 0 ? activeFilters.join(', ') : t('training.auto.hostsAny')
+    const baseConfirmMessage = t('training.auto.confirmMessage', {
+      model: modelName,
+      dph: dph.toFixed(2),
+      disk: '100',
+      hosts: hostsLabel,
+    })
     // A snapshot older than the latest approval or edit is refused by the
     // server unless the person says, here, to train on it anyway.
     const stale = preflight?.dataset.stale ?? null
-    if (stale && !await confirm({
-      title: t('training.auto.staleTitle'),
-      message: t('training.auto.staleConfirm', {
-        built: stale.built_at,
-        snapshot: String(stale.snapshot_pages),
-        eligible: String(stale.eligible_pages),
-        changed: String(stale.changed_pages),
-      }),
-      acceptLabel: t('training.auto.staleAccept'),
-    })) return
+    const staleMessage = stale
+      ? t('training.auto.staleConfirm', {
+          built: stale.built_at,
+          snapshot: String(stale.snapshot_pages),
+          eligible: String(stale.eligible_pages),
+          changed: String(stale.changed_pages),
+        })
+      : null
+    const ok = await confirm({
+      title: stale ? t('training.auto.staleTitle') : t('training.auto.confirmTitle'),
+      message: staleMessage ? `${baseConfirmMessage}\n\n${staleMessage}` : baseConfirmMessage,
+      acceptLabel: stale ? t('training.auto.staleAccept') : t('training.auto.button'),
+    })
+    if (!ok) return
     setAutoBusy(true)
     setAutoError(null)
     try {
@@ -267,7 +343,7 @@ export default function TrainingPage() {
         allow_stale_dataset: stale !== null,
         config: requestBody(),
         credential_ref: 'vault:vast_api_key',
-        max_dph: Math.max(0.1, Number(maxDph) || 1),
+        max_dph: dph,
         min_gpu_ram_gb: 24,
         datacenter_only: hosts.datacenterOnly,
         verified_only: hosts.verifiedOnly,
@@ -276,6 +352,7 @@ export default function TrainingPage() {
         lang: document.documentElement.lang || 'en',
       })
       setAutoJob(job)
+      setAutoReconnecting(false)
       window.localStorage.setItem(`tabularium.auto.${projectId}`, job.id)
       setView('monitor')
     } catch (e) {
@@ -286,15 +363,49 @@ export default function TrainingPage() {
   }
 
   const cancelAuto = async () => {
-    if (!autoJob || projectId === '') return
+    if (!autoJob || projectId === '' || autoCancelBusy) return
+    const ok = await confirm({
+      title: t('training.auto.cancelConfirmTitle'),
+      message: t('training.auto.cancelConfirmMessage', {
+        id: autoJob.instance_id != null ? String(autoJob.instance_id) : autoJob.id,
+      }),
+      acceptLabel: t('training.auto.cancelConfirmTitle'),
+    })
+    if (!ok) return
+    setAutoCancelBusy(true)
+    setAutoError(null)
     try {
       const job = await apiPost<AutoTrainingJob>(`/projects/${projectId}/training/auto/${autoJob.id}/cancel`, {
         credential_ref: 'vault:vast_api_key',
       })
       setAutoJob(job)
+      setAutoReconnecting(false)
       window.localStorage.removeItem(`tabularium.auto.${projectId}`)
     } catch (e) {
       setAutoError(e)
+    } finally {
+      setAutoCancelBusy(false)
+    }
+  }
+
+  const recoverRun = async () => {
+    if (projectId === '' || !status?.run?.run_id || recoverBusy) return
+    setRecoverBusy(true)
+    setRecoverError(null)
+    try {
+      await apiPost<{ run: TrainingRun }>(`/projects/${projectId}/training/recover`, {
+        run_id: status.run.run_id,
+      })
+      const suffix = selectedRunId ? `?run_id=${encodeURIComponent(selectedRunId)}` : ''
+      const [refreshed] = await Promise.all([
+        apiGet<TrainingStatus>(`/projects/${projectId}/training/status${suffix}`),
+        loadRuns(projectId),
+      ])
+      setStatus(refreshed)
+    } catch (e) {
+      setRecoverError(e)
+    } finally {
+      setRecoverBusy(false)
     }
   }
 
@@ -406,8 +517,17 @@ export default function TrainingPage() {
   }))
   const gpuList = gpuInfo.length ? gpuInfo : (status?.gpu ?? [])
   const provisioning = Boolean(autoJob && ['queued', 'renting', 'waiting_ssh', 'provisioning', 'starting'].includes(autoJob.state))
+  const autoActive = Boolean(autoJob && isActiveAutoState(autoJob.state))
   const autoWithoutRun = Boolean(autoJob && !autoJob.run_id && autoJob.state !== 'finished')
   const remoteRun = status?.run?.config?.executor != null && status.run.config.executor !== 'local'
+  const autoBarMeta = autoJob
+    ? [
+        autoJob.instance_id != null ? `ID ${autoJob.instance_id}` : null,
+        autoJob.offer?.gpu_name ?? null,
+        autoJob.offer?.dph_total != null ? `$${autoJob.offer.dph_total.toFixed(3)}/h` : null,
+        t(autoPhaseKey(autoJob.phase)),
+      ].filter(Boolean).join(' · ')
+    : ''
 
   return (
     <div className="p-3">
@@ -450,10 +570,35 @@ export default function TrainingPage() {
           {status?.active && <button type="button" className="btn btn-danger mb-1" disabled={busy} onClick={() => void stop()}>{stopArmed ? t('training.confirmStop') : t('training.stopRun')}</button>}
         </div>}
         {autoError != null && <ErrorNotice error={autoError} onDismiss={() => setAutoError(null)} />}
-        {provisioning && <div className="mb-3 flex items-center justify-between gap-3 border border-[color:var(--color-rule)] p-3">
-          <p className="text-[13px]">{t(autoJob?.phase === 'ssh' ? 'training.auto.phaseSsh' : autoJob?.phase === 'env' ? 'training.auto.phaseEnv' : autoJob?.phase === 'sync' ? 'training.auto.phaseSync' : autoJob?.phase === 'train' ? 'training.dashboard.phaseTrain' : 'training.auto.phaseRent')}</p>
-          <button type="button" className="btn" onClick={() => void cancelAuto()}>{t('training.auto.cancel')}</button>
-        </div>}
+        {autoActive && autoJob && (
+          <section className="mb-3 flex flex-wrap items-center justify-between gap-3 rounded-md border border-[color:var(--color-rule)] bg-[color:var(--color-fill)] px-4 py-3">
+            <div className="flex flex-wrap items-center gap-x-3 gap-y-1">
+              <span className="text-[13px] font-semibold text-[color:var(--color-ink)]">
+                {t('training.auto.activeBannerTitle')}
+              </span>
+              {autoBarMeta && (
+                <span className="mono text-[12px] text-[color:var(--color-ink-2)]">{autoBarMeta}</span>
+              )}
+              {autoReconnecting && (
+                <button
+                  type="button"
+                  className="text-[12px] text-[color:var(--color-ink-2)] underline underline-offset-2 hover:text-[color:var(--color-ink)]"
+                  onClick={() => setAutoRetryNonce((n) => n + 1)}
+                >
+                  {t('training.auto.reconnectingRetry')}
+                </button>
+              )}
+            </div>
+            <button
+              type="button"
+              className="btn shrink-0"
+              disabled={autoCancelBusy}
+              onClick={() => void cancelAuto()}
+            >
+              {autoCancelBusy ? t('training.auto.cancelling') : t('training.auto.cancel')}
+            </button>
+          </section>
+        )}
         {!autoWithoutRun && status?.run?.state === 'finished' && !['running', 'queued', 'starting', 'finished'].includes(status.run.prepare_job?.state ?? '') && <div className="mb-3">
           <Notice tone={status.run.prepare_job?.state === 'failed' ? 'warn' : 'neutral'}>
             {t('ux.nextPrepareBody')}{' '}
@@ -469,6 +614,10 @@ export default function TrainingPage() {
           prepareHistory={autoWithoutRun ? [] : prepareHistory}
           runs={autoWithoutRun ? [] : runs}
           remote={remoteRun}
+          onRecover={() => void recoverRun()}
+          recoverBusy={recoverBusy}
+          recoverError={recoverError}
+          onDismissRecoverError={() => setRecoverError(null)}
         />
         {!status?.run && !provisioning && <Module tab={t('training.monitor')} quiet>
           <p className="mb-3 text-[13px]">{t('training.noRun')}</p>
@@ -494,8 +643,9 @@ export default function TrainingPage() {
           onConfigChange={set}
           onStart={() => void start()}
           onStop={() => void stop()}
-          autoJob={autoJob && ['queued', 'renting', 'waiting_ssh', 'provisioning', 'starting', 'running'].includes(autoJob.state) ? autoJob : null}
+          autoJob={autoJob && isActiveAutoState(autoJob.state) ? autoJob : null}
           autoBusy={autoBusy}
+          autoCancelBusy={autoCancelBusy}
           autoError={autoError}
           onAutoStart={(maxDph, hosts) => void startAuto(maxDph, hosts)}
           onAutoCancel={() => void cancelAuto()}
