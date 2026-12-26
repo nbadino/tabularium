@@ -26,6 +26,7 @@ import ConventionsChecklist from './ConventionsChecklist'
 import LabelsEditor from './LabelsEditor'
 import TableHintEditor from './TableHintEditor'
 import { API_BASE } from '../../lib/endpoints'
+import { FONT_SIZE_MAX, FONT_SIZE_MIN, useDisplaySettings } from '../useDisplaySettings'
 
 /**
  * The classes that carry text to transcribe. The others (Picture, Column) enter only the layout:
@@ -546,6 +547,9 @@ interface ContentPaneProps {
     row: (rowId: string) => { chip: React.ReactNode; detail: React.ReactNode | null } | null
     footer: React.ReactNode
   }
+  /** Transcription textarea font size in px (11–20). Falls back to persisted display settings. */
+  fontSize?: number
+  onFontSizeChange?: (size: number) => void
 }
 
 export default function ContentPane({
@@ -583,8 +587,17 @@ export default function ContentPane({
   working,
   consensus,
   sourceLabel,
+  fontSize,
+  onFontSizeChange,
 }: ContentPaneProps) {
   const { t, tn } = useI18n()
+  const display = useDisplaySettings()
+  const activeFontSize = fontSize ?? display.settings.fontSize
+  const setFontSize = (next: number) => {
+    const clamped = Math.max(FONT_SIZE_MIN, Math.min(FONT_SIZE_MAX, next))
+    if (onFontSizeChange) onFontSizeChange(clamped)
+    else display.update({ fontSize: clamped })
+  }
   const sourceName = (source: string) => sourceLabel?.(source) ?? defaultSourceName(source)
   // Rows that change place glide (see lib/motion.ts).
   const listRef = useRef<HTMLUListElement>(null)
@@ -623,6 +636,35 @@ export default function ContentPane({
           <span className="mono text-[11px] text-[color:var(--color-ink-3)]" title={onMove ? t('layers.keys') : undefined}>
             {tn('content.blocksCount', total)}
           </span>
+          <div
+            role="group"
+            aria-label={t('display.fontSizeAria')}
+            className="inline-flex items-center overflow-hidden rounded-[var(--radius-sm)] border border-[color:var(--color-rule)] bg-[color:var(--color-sheet)]"
+          >
+            <button
+              type="button"
+              className="btn btn-sm rounded-none border-0 border-r border-[color:var(--color-rule)] px-1.5"
+              aria-label={t('display.fontSizeDecrease')}
+              title={t('display.fontSizeDecrease')}
+              disabled={activeFontSize <= FONT_SIZE_MIN}
+              onClick={() => setFontSize(activeFontSize - 1)}
+            >
+              A-
+            </button>
+            <span className="mono px-1.5 text-[11px] text-[color:var(--color-ink)]" data-testid="font-size-value">
+              {activeFontSize}px
+            </span>
+            <button
+              type="button"
+              className="btn btn-sm rounded-none border-0 border-l border-[color:var(--color-rule)] px-1.5"
+              aria-label={t('display.fontSizeIncrease')}
+              title={t('display.fontSizeIncrease')}
+              disabled={activeFontSize >= FONT_SIZE_MAX}
+              onClick={() => setFontSize(activeFontSize + 1)}
+            >
+              A+
+            </button>
+          </div>
           {projectId != null && (
             <button
               type="button"
@@ -756,7 +798,8 @@ export default function ContentPane({
                       rows={Math.min(10, Math.max(3, block.content.split('\n').length + 1))}
                       placeholder={t('inspector.transcriptionPlaceholder')}
                       aria-label={t('content.blockAria', { label: labelName(block.label) })}
-                      className="fld resize-y font-mono text-[12px] leading-relaxed"
+                      className="fld resize-y font-mono leading-relaxed"
+                      style={{ fontSize: `${activeFontSize}px` }}
                     />
                   )}
                 </RowShell>
@@ -812,7 +855,8 @@ export default function ContentPane({
                       onChange={(e) => onDraftContent(draft.serverId, e.target.value)}
                       rows={Math.min(10, Math.max(3, draft.content.split('\n').length + 1))}
                       aria-label={t('content.draftAria', { label: labelName(draft.label) })}
-                      className="fld resize-y font-mono text-[12px] leading-relaxed"
+                      className="fld resize-y font-mono leading-relaxed"
+                      style={{ fontSize: `${activeFontSize}px` }}
                     />
                   )}
                 </RowShell>

@@ -28,6 +28,8 @@ interface BlockLayerProps {
   tool: Tool
   viewportK: number
   showFlow: boolean
+  visible?: boolean
+  opacity?: number
   colorFor: (label: string) => string
   onSelect: (id: string | null) => void
   onDragStart: (id: string) => void
@@ -43,6 +45,8 @@ export default function BlockLayer({
   tool,
   viewportK,
   showFlow,
+  visible = true,
+  opacity = 1,
   colorFor,
   onSelect,
   onDragStart,
@@ -62,7 +66,7 @@ export default function BlockLayer({
   useEffect(() => {
     const tr = trRef.current
     if (!tr) return
-    if (tool !== 'select' || !selectedId) {
+    if (!visible || tool !== 'select' || !selectedId) {
       tr.nodes([])
       tr.getLayer()?.batchDraw()
       return
@@ -90,7 +94,9 @@ export default function BlockLayer({
     }
     tr.nodes([node])
     tr.getLayer()?.batchDraw()
-  }, [selectedId, tool, blocks.length])
+  }, [selectedId, tool, blocks.length, visible])
+
+  if (!visible) return null
 
   const orderedBlocks = blocks
     .filter((b) => b.orderIdx != null)
@@ -126,6 +132,7 @@ export default function BlockLayer({
               stroke={selected ? sig : color}
               strokeWidth={selected ? sw * 1.8 : sw}
               dash={dash}
+              opacity={opacity}
               draggable={tool === 'select'}
               hitStrokeWidth={Math.max(8 / viewportK, sw)}
               onMouseEnter={(e) => {
@@ -143,13 +150,13 @@ export default function BlockLayer({
                 onSelect(b.id)
               }}
               onDragStart={(e) => {
-                e.target.opacity(0.5)
+                e.target.opacity(opacity * 0.5)
                 e.target.getStage()!.container().style.cursor = 'grabbing'
                 onDragStart(b.id)
               }}
               onDragMove={() => onDragMove(b.id)}
               onDragEnd={(e) => {
-                e.target.opacity(1)
+                e.target.opacity(opacity)
                 e.target.getStage()!.container().style.cursor = ''
                 onDragEnd(b.id, 'rect')
               }}
@@ -171,6 +178,7 @@ export default function BlockLayer({
             stroke={selected ? sig : color}
             strokeWidth={selected ? sw * 1.8 : sw}
             dash={dash}
+            opacity={opacity}
             draggable={tool === 'select'}
             hitStrokeWidth={Math.max(8 / viewportK, sw)}
             onMouseEnter={(e) => {
@@ -188,13 +196,13 @@ export default function BlockLayer({
               onSelect(b.id)
             }}
             onDragStart={(e) => {
-              e.target.opacity(0.5)
+              e.target.opacity(opacity * 0.5)
               e.target.getStage()!.container().style.cursor = 'grabbing'
               onDragStart(b.id)
             }}
             onDragMove={() => onDragMove(b.id)}
             onDragEnd={(e) => {
-              e.target.opacity(1)
+              e.target.opacity(opacity)
               e.target.getStage()!.container().style.cursor = ''
               onDragEnd(b.id, 'polygon')
             }}
@@ -210,7 +218,7 @@ export default function BlockLayer({
         const selected = b.id === selectedId
         const size = 11 / viewportK
         return (
-          <Label key={`tag-${b.id}`} x={bb.x} y={bb.y - size - 4 / viewportK} listening={false}>
+          <Label key={`tag-${b.id}`} x={bb.x} y={bb.y - size - 4 / viewportK} opacity={opacity} listening={false}>
             <Tag fill={selected ? sigPlate : colorFor(b.label) || '#64748b'} cornerRadius={3 / viewportK} />
             <Text
               text={labelName(b.label)}
@@ -242,6 +250,7 @@ export default function BlockLayer({
             fill={sig}
             pointerLength={8 / viewportK}
             pointerWidth={6 / viewportK}
+            opacity={opacity}
             listening={false}
           />
         )

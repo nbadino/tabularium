@@ -27,6 +27,14 @@ interface StudioCanvasProps {
   onDeleteBlock: (id: string) => void
   /** Rectangles drawn above the blocks (consensus heatmap); the blocks under them stay editable. */
   overlay?: { rects: OverlayRect[]; selected: number | null; onSelect: (cluster: number) => void }
+  /** Non-destructive CSS filter string applied only to the scan image layer. */
+  scanFilter?: string
+  /** Whether block overlays are currently shown. */
+  showOverlays?: boolean
+  /** Opacity (0–100) for block overlays. */
+  overlayOpacity?: number
+  /** Toggle block overlay visibility (shortcut M). */
+  onToggleOverlays?: () => void
 }
 
 const MIN_SIZE = 3
@@ -48,9 +56,18 @@ export default function StudioCanvas({
   onUpdateBlock,
   onDeleteBlock,
   overlay,
+  scanFilter = 'none',
+  showOverlays = true,
+  overlayOpacity = 100,
+  onToggleOverlays,
 }: StudioCanvasProps) {
   const { t, tn } = useI18n()
   const [image] = useImage(imageUrl)
+  const [peekingRaw, setPeekingRaw] = useState(false)
+  const effectiveFilter = peekingRaw ? 'none' : scanFilter
+  const overlaysVisible = showOverlays && !peekingRaw
+  const effectiveOverlayOpacity = overlaysVisible ? clamp(overlayOpacity, 0, 100) / 100 : 0
+
   // The scan surfaces when it has arrived, instead of appearing abruptly.
   const imageLayerRef = useRef<Konva.Layer>(null)
   useEffect(() => {
@@ -62,6 +79,12 @@ export default function StudioCanvas({
     tween.play()
     return () => tween.destroy()
   }, [image])
+  useEffect(() => {
+    const canvas = imageLayerRef.current?.getCanvas()?._canvas
+    if (canvas) {
+      canvas.style.filter = effectiveFilter === 'none' ? '' : effectiveFilter
+    }
+  }, [effectiveFilter, image])
   const vp = useViewport(imageNatural, imageUrl)
   const { viewport, containerSize, containerRef, stageRef } = vp
 
@@ -190,8 +213,8 @@ export default function StudioCanvas({
   useEffect(() => {
     const onKey = (e: KeyboardEvent) => {
       if (!interactive) return
-      const t = e.target as HTMLElement
-      if (t?.closest('input, textarea, select, button, a, [contenteditable="true"]')) return
+      const t = e.target as HTMLElement | null
+      if (typeof t?.closest === 'function' && t.closest('input, textarea, select, button, a, [contenteditable="true"]')) return
       if (e.key === 'Delete' && selectedId) {
         e.preventDefault()
         onDeleteBlock(selectedId)
@@ -206,6 +229,16 @@ export default function StudioCanvas({
         e.preventDefault()
         setSpacePan(true)
       }
+      if (!e.ctrlKey && !e.metaKey && !e.altKey && !e.repeat) {
+        const lower = e.key.toLowerCase()
+        if (lower === 'm' && onToggleOverlays) {
+          e.preventDefault()
+          onToggleOverlays()
+        } else if (lower === 'o') {
+          e.preventDefault()
+          setPeekingRaw(true)
+        }
+      }
       // Zoom from the keyboard, as in system viewers: Ctrl+0 fits, Ctrl +/- zooms in and out. It
       // avoids the browser zoom on the page.
       if ((e.ctrlKey || e.metaKey) && (e.key === '0' || e.key === '+' || e.key === '=' || e.key === '-')) {
@@ -215,12 +248,17 @@ export default function StudioCanvas({
       }
     }
     const onKeyUp = (e: KeyboardEvent) => {
-      if (e.code !== 'Space') return
-      setSpacePan(false)
-      vp.endPan()
+      if (e.code === 'Space') {
+        setSpacePan(false)
+        vp.endPan()
+      }
+      if (e.key.toLowerCase() === 'o') {
+        setPeekingRaw(false)
+      }
     }
     const onBlur = () => {
       setSpacePan(false)
+      setPeekingRaw(false)
       vp.endPan()
     }
     window.addEventListener('keydown', onKey)
@@ -231,7 +269,11 @@ export default function StudioCanvas({
       window.removeEventListener('keyup', onKeyUp)
       window.removeEventListener('blur', onBlur)
     }
-  }, [interactive, selectedId, onDeleteBlock, onSelect, vp.endPan, vp.fit, vp.zoomBy])
+  }, [interactive, selectedId, onDeleteBlock, onSelect, onToggleOverlays, vp.endPan, vp.fit, vp.zoomBy])
+
+  useEffect(() => {
+    if (!interactive) setPeekingRaw(false)
+  }, [interactive])
 
   // --- transform / drag handlers ---------------------------------------------
   const onRectTransformEnd = (id: string) => {
@@ -390,6 +432,8 @@ export default function StudioCanvas({
             tool={interactionTool}
             viewportK={viewport.k}
             showFlow={showFlow}
+            visible={overlaysVisible}
+            opacity={effectiveOverlayOpacity}
             colorFor={colorFor}
             onSelect={selectOnClick}
             onDragStart={onDragStart}

@@ -75,8 +75,25 @@ export const it = {
     shortcutViews: 'Cambia vista (Tutto · Canvas · Trascrizione)',
     shortcutPages: 'Pagina successiva / precedente',
     shortcutPan: 'Sposta la scansione trascinando',
+    shortcutOverlays: 'Mostra o nascondi i riquadri dei blocchi',
+    shortcutPeekRaw: 'Tieni premuto per vedere la scansione originale',
     shortcutUndoRedo: 'Annulla / Ripeti',
     shortcutVerify: 'Verifica la pagina e vai alla successiva',
+  },
+
+  display: {
+    button: 'Visualizza',
+    title: 'Visualizzazione',
+    reset: 'Ripristina',
+    brightness: 'Luminosità',
+    contrast: 'Contrasto',
+    invert: 'Inverti colori',
+    overlays: 'Riquadri blocchi',
+    overlayOpacity: 'Opacità riquadri',
+    peekHint: 'Tieni premuto O per vedere la scansione originale',
+    fontSizeAria: 'Dimensione testo trascrizione',
+    fontSizeDecrease: 'Riduci dimensione testo',
+    fontSizeIncrease: 'Aumenta dimensione testo',
   },
 
   team: {

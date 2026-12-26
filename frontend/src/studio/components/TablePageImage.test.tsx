@@ -8,7 +8,10 @@ import { afterEach, beforeAll, expect, it, vi } from 'vitest'
 import { cleanup, fireEvent, render, screen } from '@testing-library/react'
 import TablePageImage from './TablePageImage'
 
-afterEach(cleanup)
+afterEach(() => {
+  cleanup()
+  localStorage.clear()
+})
 
 beforeAll(() => {
   Object.defineProperty(HTMLElement.prototype, 'clientWidth', { configurable: true, get: () => 400 })
@@ -44,4 +47,26 @@ it('switches between the table crop and the full page from the scan header', () 
   )
   fireEvent.click(screen.getByRole('button', { name: 'Pagina intera' }))
   expect(onModeChange).toHaveBeenCalledWith('page')
+})
+
+it('applies persistent brightness, contrast, and invert CSS filters to page and tile images', () => {
+  const { container } = render(
+    <TablePageImage src="/p.jpg" pageId={1} imageSize={{ w: 2000, h: 2000 }} />,
+  )
+
+  fireEvent.click(screen.getByRole('button', { name: 'Visualizza' }))
+  fireEvent.change(screen.getByLabelText('Luminosità'), { target: { value: '125' } })
+  fireEvent.change(screen.getByLabelText('Contrasto'), { target: { value: '140' } })
+  fireEvent.click(screen.getByRole('switch', { name: 'Inverti colori' }))
+
+  const imgs = Array.from(container.querySelectorAll('img'))
+  expect(imgs.length).toBeGreaterThanOrEqual(2) // main scan + at least one tile
+  for (const img of imgs) {
+    expect(img.style.filter).toBe('brightness(125%) contrast(140%) invert(100%)')
+  }
+
+  fireEvent.click(screen.getByRole('button', { name: 'Ripristina' }))
+  for (const img of imgs) {
+    expect(img.style.filter).toBe('')
+  }
 })

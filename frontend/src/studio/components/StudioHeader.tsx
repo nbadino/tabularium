@@ -193,6 +193,8 @@ export default function StudioHeader({
               ['1 / 2 / 3', t('studio.shortcutViews')],
               ['J / K', t('studio.shortcutPages')],
               ['Space', t('studio.shortcutPan')],
+              ['M', t('studio.shortcutOverlays')],
+              ['O', t('studio.shortcutPeekRaw')],
               ['Ctrl+Z / Ctrl+Shift+Z', t('studio.shortcutUndoRedo')],
               ['Ctrl+Enter', t('studio.shortcutVerify')],
             ].map(([keys, desc]) => (

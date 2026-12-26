@@ -19,6 +19,8 @@ import { initialsOf } from '../../lib/avatar'
 import { useFitOneRow } from '../../lib/fitRow'
 import type { LabelDef } from '../../lib/types'
 import type { Tool } from '../types'
+import type { DisplaySettings } from '../useDisplaySettings'
+import DisplayControlsPopover from './DisplayControlsPopover'
 
 const TOOLS = [
   { id: 'select', labelKey: 'annotate.select', key: 'V', Icon: IconSelect },
@@ -52,6 +54,11 @@ export interface StudioToolbarProps {
   /** The page has something to clear. */
   canClear: boolean
   onClear: () => void
+  display?: {
+    settings: DisplaySettings
+    onChange: (patch: Partial<DisplaySettings>) => void
+    onReset: () => void
+  }
 }
 
 export default function StudioToolbar(p: StudioToolbarProps) {
@@ -108,6 +115,14 @@ export default function StudioToolbar(p: StudioToolbarProps) {
           <button type="button" onClick={p.onStopPrefill} className="btn btn-danger" aria-label={t('annotate.stopInference')}>
             {t('annotate.stopInference')}
           </button>
+        )}
+        {p.display && (
+          <DisplayControlsPopover
+            settings={p.display.settings}
+            onChange={p.display.onChange}
+            onReset={p.display.onReset}
+            disabled={p.pageId == null}
+          />
         )}
         <button type="button" className="btn" disabled={off || p.navBusy} onClick={p.onPrefill}>
           <IconPrefill size={12} />{t('work.recognize')}

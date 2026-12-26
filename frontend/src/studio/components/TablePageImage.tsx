@@ -2,6 +2,8 @@ import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
 import { IconFit, IconMinus, IconPlus, IconScan, IconTable } from '../../app/icons'
 import { useI18n } from '../../i18n'
 import { API_BASE } from '../../lib/endpoints'
+import { useDisplaySettings } from '../useDisplaySettings'
+import DisplayControlsPopover from './DisplayControlsPopover'
 
 interface ImageView {
   x: number
@@ -37,6 +39,8 @@ export default function TablePageImage({
   focus?: ImageFocus | null
 }) {
   const { t } = useI18n()
+  const display = useDisplaySettings()
+  const scanFilter = display.filter !== 'none' ? display.filter : undefined
   const viewport = useRef<HTMLDivElement>(null)
   const drag = useRef<{ pointerId: number; x: number; y: number; startX: number; startY: number } | null>(null)
   const [size, setSize] = useState({ w: 0, h: 0 })
@@ -295,6 +299,13 @@ export default function TablePageImage({
         <span className="mono w-12 text-center text-[11px]">{Math.round(view.scale * 100)}%</span>
         <button type="button" className="btn btn-sm" title={t('table.zoomIn')} aria-label={t('table.zoomIn')} onClick={() => zoomAt(1.25)}><IconPlus size={12} /></button>
         <button type="button" className="btn btn-sm" title={t('table.fitTitle')} aria-label={t('table.fitTitle')} onClick={fit}><IconFit size={12} /></button>
+        <DisplayControlsPopover
+          settings={display.settings}
+          onChange={display.update}
+          onReset={() => display.resetViewing(false)}
+          showOverlayControls={false}
+          compact
+        />
       </div>
       <div
         ref={viewport}
@@ -319,6 +330,7 @@ export default function TablePageImage({
               height: natural.h || 'auto',
               transform: `translate(${view.x}px, ${view.y}px) scale(${view.scale})`,
               transformOrigin: 'top left',
+              filter: scanFilter,
             }}
         />
         {tiles.map((tile) => (
@@ -334,6 +346,7 @@ export default function TablePageImage({
               height: tile.h,
               transform: `translate(${view.x + tile.x * view.scale}px, ${view.y + tile.y * view.scale}px) scale(${view.scale})`,
               transformOrigin: 'top left',
+              filter: scanFilter,
             }}
           />
         ))}
