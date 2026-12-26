@@ -427,6 +427,7 @@ def build_datasets(
     include_full_tables: bool = True,
     lang: str = "it",
     scope: dict | None = None,
+    exclude_unclear_gap: bool = False,
 ) -> dict:
     """Build the project's dataset and write it to disk. Return the report.
 
@@ -494,6 +495,7 @@ def build_datasets(
     # dataset a human has not looked at yet, and it must be declared.
     table_cells = {"total": 0, "verified": 0, "prefill_unverified": 0}
     table_exclusions: list[dict] = []
+    text_exclusions: list[dict] = []
 
     for pid in page_ids:
         split = "train" if pid in train_ids else "val"
@@ -538,6 +540,21 @@ def build_datasets(
                         msg("empty_transcription_skip", lang, id=block["id"], label=label)
                     )
                     continue
+                if exclude_unclear_gap:
+                    block_tags = (data.get("tags") or {}).get(block["id"]) or []
+                    flagged_types = sorted({
+                        str(t.get("tag_type"))
+                        for t in block_tags
+                        if t.get("tag_type") in {"unclear", "gap"}
+                    })
+                    if flagged_types:
+                        text_exclusions.append({
+                            "page_id": pid,
+                            "block_id": block["id"],
+                            "reason": "unclear_or_gap",
+                            "tag_types": flagged_types,
+                        })
+                        continue
                 img = _write_crop(page, block["id"], points, crops_dir, warnings, lang=lang)
                 if img:
                     families["text_rec"][split].append(_sample(img, _training_prompt(recipe, adapter, "text", label), content))
@@ -682,6 +699,8 @@ def build_datasets(
         # A choice with nothing approved in it must not wipe the dataset already built.
         shutil.rmtree(staging_dir, ignore_errors=True)
         raise ValueError(msg("dataset_would_be_empty", lang))
+    if text_exclusions:
+        warnings.append(msg("text_rec_unclear_gap_excluded", lang, n=len(text_exclusions)))
     if len(page_ids) == 0:
         warnings.append(msg("dataset_empty", lang))
     elif sum(sum(family.values()) for family in counts.values()) == 0:
@@ -709,6 +728,8 @@ def build_datasets(
         table_variants=table_variants,
         table_cells=table_cells,
         table_exclusions=table_exclusions,
+        text_exclusions=text_exclusions,
+        exclude_unclear_gap=exclude_unclear_gap,
         table_band_rows=table_band_rows,
         table_band_overlap=table_band_overlap,
         include_full_tables=include_full_tables,
@@ -760,6 +781,8 @@ def _report(
     table_variants: dict | None = None,
     table_cells: dict | None = None,
     table_exclusions: list[dict] | None = None,
+    text_exclusions: list[dict] | None = None,
+    exclude_unclear_gap: bool = False,
     table_band_rows: int = 15,
     table_band_overlap: int = 2,
     include_full_tables: bool = True,
@@ -791,6 +814,8 @@ def _report(
         "pilot_pages": pilot_pages,
         "table_variants": table_variants or {"full": 0, "bands": 0, "without_boundaries": 0},
         "table_exclusions": table_exclusions or [],
+        "text_exclusions": text_exclusions or [],
+        "exclude_unclear_gap": exclude_unclear_gap,
         "table_cells": table_cells or {"total": 0, "verified": 0, "prefill_unverified": 0},
         "table_strategy": {
             "experimental": True,

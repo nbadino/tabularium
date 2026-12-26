@@ -42,6 +42,7 @@ class BuildRequest(BaseModel):
     table_band_rows: int = Field(default=15, ge=4, le=100)
     table_band_overlap: int = Field(default=2, ge=0, le=20)
     include_full_tables: bool = True
+    exclude_unclear_gap: bool = False
     scope: DatasetScope = Field(default_factory=DatasetScope)
 
 
@@ -81,6 +82,7 @@ def build_dataset(
             payload.include_full_tables,
             lang=lang,
             scope=payload.scope.model_dump(),
+            exclude_unclear_gap=payload.exclude_unclear_gap,
         )
     except collectionsvc.ScopeError as exc:
         raise HTTPException(status_code=exc.status, detail=msg(exc.code, lang)) from exc

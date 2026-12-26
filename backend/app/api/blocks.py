@@ -13,8 +13,16 @@ from ..services import auth as authsvc
 from .deps import require_resource
 from ..schemas import (
     BlockBulkWrite,
+    BlockCommentIn,
+    BlockCommentListOut,
+    BlockCommentOut,
+    BlockCommentUpdate,
     BlockListOut,
     BlockOut,
+    BlockTagIn,
+    BlockTagListOut,
+    BlockTagOut,
+    BlockTagUpdate,
     BlockUpdate,
     LabelIn,
     LabelSchemaOut,
@@ -29,7 +37,7 @@ from ..schemas import (
     TableGridOut,
     TableSaveOut,
 )
-from ..services import inference, labeling, table_checks, table_detect
+from ..services import inference, labeling, standoff, table_checks, table_detect
 from ..domain import otsl
 from ..services import table_guard as table_guard_svc
 from ..services import table_hint as table_hint_svc
@@ -93,25 +101,6 @@ def _notify_live(page_id: int | None, revision: int | None, action: str, user: d
         pass
 
 
-def _block_out(row) -> BlockOut:
-    try:
-        points = json.loads(row["points"] or "[]")
-    except (TypeError, ValueError):
-        points = []
-    return BlockOut(
-        id=row["id"],
-        page_id=row["page_id"],
-        label=row["label"],
-        kind=row["kind"],
-        points=[[float(px), float(py)] for px, py in points],
-        content=row["content"],
-        order_idx=row["order_idx"],
-        confirmed=bool(row["confirmed"]),
-        prefill_source=row["prefill_source"],
-        updated_at=row["updated_at"],
-    )
-
-
 @router.get("/api/pages/{page_id}/annotations", response_model=BlockListOut)
 def list_annotations(
     page_id: int,
@@ -156,7 +145,7 @@ def get_block(block_id: int, _auth: dict = Depends(require_resource())) -> Block
     with annotationstore.writing() as writer:
         block = _get_block_or_404(writer, block_id)
         page = writer.page(block["page_id"])
-        return _block_out(block).model_copy(
+        return blockssvc.block_out_with_children(writer, block).model_copy(
             update={
                 "project_id": page["project_id"],
                 "annotation_revision": page["annotation_revision"],
@@ -182,13 +171,256 @@ def update_block(
         block = _get_block_or_404(writer, block_id)
         if any(block[key] != updates[key] for key in ("content", "label", "points") if key in updates):
             writer.mark_edited(block_id)
+        if "content" in updates and block["content"] != updates["content"]:
+            blockssvc.rebase_block_tags_if_changed(
+                writer, block_id, str(block["content"] or ""), str(updates["content"] or "")
+            )
         writer.update_fields(block_id, updates)
         _advance_revision(writer, block["page_id"], expected_revision)
         auditsvc.record(writer.conn, user, "block.updated", resource_type="block", resource_id=block_id)
-        out = _block_out(_get_block_or_404(writer, block_id))
+        out = blockssvc.block_out_with_children(writer, _get_block_or_404(writer, block_id))
         out.annotation_revision = writer.revision(out.page_id)
     _notify_live(out.page_id, out.annotation_revision, "block", user)
     return out
+
+
+# --- Standoff inline textual tags ---------------------------------------------
+def _author_name(user: dict | None) -> str:
+    username = (user or {}).get("username")
+    return str(username) if username else "local"
+
+
+def _ensure_taggable_block(block: dict) -> None:
+    if block["label"] in standoff.NON_TEXT_BLOCK_LABELS:
+        raise HTTPException(
+            status_code=400,
+            detail=f"inline tags are not supported on {block['label']} blocks",
+        )
+
+
+@router.get("/api/blocks/{block_id}/tags", response_model=BlockTagListOut)
+def list_block_tags(
+    block_id: int,
+    _auth: dict = Depends(require_resource(write=False)),
+) -> BlockTagListOut:
+    with annotationstore.writing() as writer:
+        block = _get_block_or_404(writer, block_id)
+        return BlockTagListOut(
+            items=[blockssvc.tag_out(row) for row in writer.tags_for_block(block_id)],
+            annotation_revision=writer.revision(block["page_id"]),
+        )
+
+
+@router.post("/api/blocks/{block_id}/tags", response_model=BlockTagOut, status_code=201)
+def create_block_tag(
+    block_id: int,
+    payload: BlockTagIn,
+    expected_revision: int | None = Query(default=None, ge=0),
+    user: dict = Depends(require_resource(write=True)),
+) -> BlockTagOut:
+    with annotationstore.writing() as writer:
+        block = _get_block_or_404(writer, block_id)
+        _ensure_taggable_block(block)
+        try:
+            standoff.validate_tag_offsets(
+                str(block["content"] or ""), payload.start_offset, payload.end_offset
+            )
+        except ValueError as exc:
+            raise HTTPException(status_code=422, detail=str(exc)) from exc
+        _advance_revision(writer, block["page_id"], expected_revision)
+        tag_id = writer.insert_tag(
+            block_id,
+            tag_type=payload.tag_type,
+            start_offset=payload.start_offset,
+            end_offset=payload.end_offset,
+            attrs=payload.attrs,
+            author=_author_name(user),
+        )
+        revision = writer.revision(block["page_id"])
+        auditsvc.record(
+            writer.conn, user, "block.tag_created",
+            resource_type="block", resource_id=block_id,
+            payload={"tag_id": tag_id, "tag_type": payload.tag_type},
+        )
+        row = writer.tag(tag_id)
+        page_id = int(block["page_id"])
+    _notify_live(page_id, int(revision), "block_tag", user)
+    return blockssvc.tag_out(row, annotation_revision=int(revision))
+
+
+@router.patch("/api/blocks/{block_id}/tags/{tag_id}", response_model=BlockTagOut)
+def update_block_tag(
+    block_id: int,
+    tag_id: int,
+    payload: BlockTagUpdate,
+    expected_revision: int | None = Query(default=None, ge=0),
+    user: dict = Depends(require_resource(write=True)),
+) -> BlockTagOut:
+    updates = payload.model_dump(exclude_unset=True)
+    if not updates:
+        raise HTTPException(status_code=400, detail="nessun campo da aggiornare")
+    with annotationstore.writing() as writer:
+        block = _get_block_or_404(writer, block_id)
+        _ensure_taggable_block(block)
+        existing = writer.tag(tag_id)
+        if existing is None or int(existing["block_id"]) != block_id:
+            raise HTTPException(status_code=404, detail=msg("tag_not_found"))
+        next_start = updates.get("start_offset", int(existing["start_offset"]))
+        next_end = updates.get("end_offset", int(existing["end_offset"]))
+        try:
+            standoff.validate_tag_offsets(str(block["content"] or ""), next_start, next_end)
+        except ValueError as exc:
+            raise HTTPException(status_code=422, detail=str(exc)) from exc
+        db_updates: dict = {}
+        if "tag_type" in updates:
+            db_updates["tag_type"] = updates["tag_type"]
+        if "start_offset" in updates:
+            db_updates["start_offset"] = next_start
+        if "end_offset" in updates:
+            db_updates["end_offset"] = next_end
+        if "attrs" in updates:
+            db_updates["attrs_json"] = json.dumps(updates["attrs"] or {}, ensure_ascii=False)
+        _advance_revision(writer, block["page_id"], expected_revision)
+        writer.update_tag(tag_id, db_updates)
+        revision = writer.revision(block["page_id"])
+        auditsvc.record(
+            writer.conn, user, "block.tag_updated",
+            resource_type="block", resource_id=block_id,
+            payload={"tag_id": tag_id},
+        )
+        row = writer.tag(tag_id)
+        page_id = int(block["page_id"])
+    _notify_live(page_id, int(revision), "block_tag", user)
+    return blockssvc.tag_out(row, annotation_revision=int(revision))
+
+
+@router.delete("/api/blocks/{block_id}/tags/{tag_id}")
+def delete_block_tag(
+    block_id: int,
+    tag_id: int,
+    expected_revision: int | None = Query(default=None, ge=0),
+    user: dict = Depends(require_resource(write=True)),
+) -> dict:
+    with annotationstore.writing() as writer:
+        block = _get_block_or_404(writer, block_id)
+        existing = writer.tag(tag_id)
+        if existing is None or int(existing["block_id"]) != block_id:
+            raise HTTPException(status_code=404, detail=msg("tag_not_found"))
+        _advance_revision(writer, block["page_id"], expected_revision)
+        writer.delete_tag(tag_id)
+        revision = writer.revision(block["page_id"])
+        auditsvc.record(
+            writer.conn, user, "block.tag_deleted",
+            resource_type="block", resource_id=block_id,
+            payload={"tag_id": tag_id},
+        )
+        page_id = int(block["page_id"])
+    _notify_live(page_id, int(revision), "block_tag", user)
+    return {"deleted": True, "id": tag_id, "annotation_revision": int(revision)}
+
+
+# --- Per-block editorial comments ---------------------------------------------
+@router.get("/api/blocks/{block_id}/comments", response_model=BlockCommentListOut)
+def list_block_comments(
+    block_id: int,
+    _auth: dict = Depends(require_resource(write=False)),
+) -> BlockCommentListOut:
+    with annotationstore.writing() as writer:
+        block = _get_block_or_404(writer, block_id)
+        return BlockCommentListOut(
+            items=[blockssvc.comment_out(row) for row in writer.comments_for_block(block_id)],
+            annotation_revision=writer.revision(block["page_id"]),
+        )
+
+
+@router.post("/api/blocks/{block_id}/comments", response_model=BlockCommentOut, status_code=201)
+def create_block_comment(
+    block_id: int,
+    payload: BlockCommentIn,
+    expected_revision: int | None = Query(default=None, ge=0),
+    user: dict = Depends(require_resource(write=True)),
+) -> BlockCommentOut:
+    body = payload.body.strip()
+    if not body:
+        raise HTTPException(status_code=422, detail=msg("comment_empty"))
+    with annotationstore.writing() as writer:
+        block = _get_block_or_404(writer, block_id)
+        _advance_revision(writer, block["page_id"], expected_revision)
+        comment_id = writer.insert_comment(block_id, author=_author_name(user), body=body)
+        revision = writer.revision(block["page_id"])
+        auditsvc.record(
+            writer.conn, user, "block.comment_created",
+            resource_type="block", resource_id=block_id,
+            payload={"comment_id": comment_id},
+        )
+        row = writer.comment(comment_id)
+        page_id = int(block["page_id"])
+    _notify_live(page_id, int(revision), "block_comment", user)
+    return blockssvc.comment_out(row, annotation_revision=int(revision))
+
+
+@router.patch("/api/blocks/{block_id}/comments/{comment_id}", response_model=BlockCommentOut)
+def update_block_comment(
+    block_id: int,
+    comment_id: int,
+    payload: BlockCommentUpdate,
+    expected_revision: int | None = Query(default=None, ge=0),
+    user: dict = Depends(require_resource(write=True)),
+) -> BlockCommentOut:
+    updates = payload.model_dump(exclude_unset=True)
+    if not updates:
+        raise HTTPException(status_code=400, detail="nessun campo da aggiornare")
+    body = updates.get("body")
+    if body is not None:
+        body = body.strip()
+        if not body:
+            raise HTTPException(status_code=422, detail=msg("comment_empty"))
+    with annotationstore.writing() as writer:
+        block = _get_block_or_404(writer, block_id)
+        existing = writer.comment(comment_id)
+        if existing is None or int(existing["block_id"]) != block_id:
+            raise HTTPException(status_code=404, detail=msg("comment_not_found"))
+        _advance_revision(writer, block["page_id"], expected_revision)
+        writer.update_comment(
+            comment_id,
+            body=body,
+            resolved=updates.get("resolved"),
+        )
+        revision = writer.revision(block["page_id"])
+        auditsvc.record(
+            writer.conn, user, "block.comment_updated",
+            resource_type="block", resource_id=block_id,
+            payload={"comment_id": comment_id, "resolved": updates.get("resolved")},
+        )
+        row = writer.comment(comment_id)
+        page_id = int(block["page_id"])
+    _notify_live(page_id, int(revision), "block_comment", user)
+    return blockssvc.comment_out(row, annotation_revision=int(revision))
+
+
+@router.delete("/api/blocks/{block_id}/comments/{comment_id}")
+def delete_block_comment(
+    block_id: int,
+    comment_id: int,
+    expected_revision: int | None = Query(default=None, ge=0),
+    user: dict = Depends(require_resource(write=True)),
+) -> dict:
+    with annotationstore.writing() as writer:
+        block = _get_block_or_404(writer, block_id)
+        existing = writer.comment(comment_id)
+        if existing is None or int(existing["block_id"]) != block_id:
+            raise HTTPException(status_code=404, detail=msg("comment_not_found"))
+        _advance_revision(writer, block["page_id"], expected_revision)
+        writer.delete_comment(comment_id)
+        revision = writer.revision(block["page_id"])
+        auditsvc.record(
+            writer.conn, user, "block.comment_deleted",
+            resource_type="block", resource_id=block_id,
+            payload={"comment_id": comment_id},
+        )
+        page_id = int(block["page_id"])
+    _notify_live(page_id, int(revision), "block_comment", user)
+    return {"deleted": True, "id": comment_id, "annotation_revision": int(revision)}
 
 
 @router.delete("/api/blocks/{block_id}")

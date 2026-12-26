@@ -2311,6 +2311,7 @@ export const it = {
     inferenceAdapterNotExportableBody: 'L’inferenza attiva usa {model}, ma questo modello non ha un formato di export per l’addestramento disponibile in questa schermata. Il dataset resta impostato sull’adapter selezionato e servirà ad addestrare il modello associato a quell’adapter.',
     approvedOnly: 'Solo pagine approvate',
     pilotOnly: 'Solo campione pilot salvato',
+    excludeUnclearGap: 'Escludi dal riconoscimento testo i blocchi con tag incerto o lacuna',
     seed: 'Seed dello split',
     seedHint: 'Stesso seed = stesso split, sempre.',
     splitUnit: 'Unità di split',
@@ -3877,6 +3878,40 @@ export const it = {
     'Table': 'Tabella',
     'Formula': 'Formula',
     'Picture': 'Immagine',
+  },
+
+  tags: {
+    type: {
+      unclear: 'Incerto',
+      abbreviation: 'Abbreviazione',
+      gap: 'Lacuna',
+      strikethrough: 'Barrato',
+      superscript: 'Apice',
+    },
+    attr: {
+      expansion: 'Scioglimento',
+      alternative: 'Lettura alternativa',
+      reason: 'Motivo',
+    },
+    attrPlaceholder: 'Opzionale…',
+    apply: 'Applica',
+    remove: 'Rimuovi tag',
+    removeNamed: 'Rimuovi tag {type}',
+    popoverAria: 'Tagga selezione',
+    listAria: 'Tag applicati al blocco',
+  },
+
+  comments: {
+    heading: 'Commenti ({count})',
+    badge: { one: '{count} commento', other: '{count} commenti' },
+    toggleAria: 'Mostra o nascondi i commenti del blocco',
+    resolvedBadge: 'Risolto',
+    resolve: 'Risolvi',
+    reopen: 'Riapri',
+    delete: 'Elimina commento',
+    placeholder: 'Aggiungi un commento…',
+    inputAria: 'Nuovo commento',
+    post: 'Pubblica',
   },
 }
 

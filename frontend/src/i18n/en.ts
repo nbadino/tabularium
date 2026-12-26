@@ -2312,6 +2312,7 @@ export const en: Dict = {
     inferenceAdapterNotExportableBody: 'Inference is currently using {model}, but this model has no training export format available on this screen. The dataset remains set to the selected adapter and will train the model associated with that adapter.',
     approvedOnly: 'Only approved pages',
     pilotOnly: 'Saved pilot sample only',
+    excludeUnclearGap: 'Exclude text blocks tagged unclear or gap from text recognition',
     seed: 'Split seed',
     seedHint: 'Same seed = same split, always.',
     splitUnit: 'Split unit',
@@ -3877,5 +3878,39 @@ export const en: Dict = {
     'Table': 'Table',
     'Formula': 'Formula',
     'Picture': 'Picture',
+  },
+
+  tags: {
+    type: {
+      unclear: 'Unclear',
+      abbreviation: 'Abbreviation',
+      gap: 'Gap',
+      strikethrough: 'Strikethrough',
+      superscript: 'Superscript',
+    },
+    attr: {
+      expansion: 'Expansion',
+      alternative: 'Alternative reading',
+      reason: 'Reason',
+    },
+    attrPlaceholder: 'Optional…',
+    apply: 'Apply',
+    remove: 'Remove tag',
+    removeNamed: 'Remove {type} tag',
+    popoverAria: 'Tag selection',
+    listAria: 'Block tags',
+  },
+
+  comments: {
+    heading: 'Comments ({count})',
+    badge: { one: '{count} comment', other: '{count} comments' },
+    toggleAria: 'Toggle block comments',
+    resolvedBadge: 'Resolved',
+    resolve: 'Resolve',
+    reopen: 'Reopen',
+    delete: 'Delete comment',
+    placeholder: 'Add a comment…',
+    inputAria: 'New comment',
+    post: 'Post',
   },
 }

@@ -1,6 +1,6 @@
 /** Types for the annotation studio (display/preview space). */
 import type { Pt } from '../lib/coords'
-import type { TableGrid } from '../lib/types'
+import type { BlockComment, BlockTag, TableGrid } from '../lib/types'
 
 export type Tool = 'select' | 'rect' | 'polygon' | 'pan'
 
@@ -17,6 +17,8 @@ export interface DisplayBlock {
   confirmed: boolean
   /** origine prefill (es. 'rapidocr') se blocco generato automaticamente */
   prefill?: string | null
+  tags?: BlockTag[]
+  comments?: BlockComment[]
 }
 
 export interface ViewState {
@@ -43,6 +45,8 @@ export interface PrefillDraft {
   points?: number[][]
   /** Origin of the draft (`model:<model>:<mode>`, `ocr:…`): the badge names the model. */
   source?: string | null
+  tags?: BlockTag[]
+  comments?: BlockComment[]
 }
 
 export interface LivePrefillOutput {

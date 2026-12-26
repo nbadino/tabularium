@@ -53,6 +53,50 @@ class AnnotationWriter:
         row = self.conn.execute("SELECT * FROM tables WHERE block_id=?", (block_id,)).fetchone()
         return dict(row) if row is not None else None
 
+    def tags_for_block(self, block_id: int) -> list[dict[str, Any]]:
+        rows = self.conn.execute(
+            "SELECT * FROM block_tags WHERE block_id=? ORDER BY start_offset, end_offset, id",
+            (block_id,),
+        ).fetchall()
+        return [dict(row) for row in rows]
+
+    def tags_for_page(self, page_id: int) -> dict[int, list[dict[str, Any]]]:
+        rows = self.conn.execute(
+            "SELECT bt.* FROM block_tags bt JOIN blocks b ON b.id = bt.block_id "
+            "WHERE b.page_id=? ORDER BY bt.start_offset, bt.end_offset, bt.id",
+            (page_id,),
+        ).fetchall()
+        grouped: dict[int, list[dict[str, Any]]] = {}
+        for row in rows:
+            grouped.setdefault(int(row["block_id"]), []).append(dict(row))
+        return grouped
+
+    def tag(self, tag_id: int) -> dict[str, Any] | None:
+        row = self.conn.execute("SELECT * FROM block_tags WHERE id=?", (tag_id,)).fetchone()
+        return dict(row) if row is not None else None
+
+    def comments_for_block(self, block_id: int) -> list[dict[str, Any]]:
+        rows = self.conn.execute(
+            "SELECT * FROM block_comments WHERE block_id=? ORDER BY created_at, id",
+            (block_id,),
+        ).fetchall()
+        return [dict(row) for row in rows]
+
+    def comments_for_page(self, page_id: int) -> dict[int, list[dict[str, Any]]]:
+        rows = self.conn.execute(
+            "SELECT bc.* FROM block_comments bc JOIN blocks b ON b.id = bc.block_id "
+            "WHERE b.page_id=? ORDER BY bc.created_at, bc.id",
+            (page_id,),
+        ).fetchall()
+        grouped: dict[int, list[dict[str, Any]]] = {}
+        for row in rows:
+            grouped.setdefault(int(row["block_id"]), []).append(dict(row))
+        return grouped
+
+    def comment(self, comment_id: int) -> dict[str, Any] | None:
+        row = self.conn.execute("SELECT * FROM block_comments WHERE id=?", (comment_id,)).fetchone()
+        return dict(row) if row is not None else None
+
     def revision(self, page_id: int) -> int:
         row = self.conn.execute(
             "SELECT annotation_revision FROM pages WHERE id=?", (page_id,)
@@ -115,7 +159,13 @@ class AnnotationWriter:
         """A person changed this block: it is no longer a replaceable draft."""
         self.conn.execute("UPDATE blocks SET edited=1 WHERE id=?", (block_id,))
 
-    def restore_block(self, row: dict[str, Any], grid_json: str | None) -> None:
+    def restore_block(
+        self,
+        row: dict[str, Any],
+        grid_json: str | None,
+        tags: list[dict[str, Any]] | None = None,
+        comments: list[dict[str, Any]] | None = None,
+    ) -> None:
         """Put a deleted row back under its own id (ids are never reused)."""
         columns = ", ".join(row)
         marks = ", ".join("?" for _ in row)
@@ -124,6 +174,91 @@ class AnnotationWriter:
             self.conn.execute(
                 "INSERT INTO tables (block_id, grid_json) VALUES (?, ?)", (row["id"], grid_json)
             )
+        for tag_row in tags or []:
+            tcols = ", ".join(tag_row)
+            tmarks = ", ".join("?" for _ in tag_row)
+            self.conn.execute(
+                f"INSERT INTO block_tags ({tcols}) VALUES ({tmarks})", tuple(tag_row.values())
+            )
+        for comment_row in comments or []:
+            ccols = ", ".join(comment_row)
+            cmarks = ", ".join("?" for _ in comment_row)
+            self.conn.execute(
+                f"INSERT INTO block_comments ({ccols}) VALUES ({cmarks})", tuple(comment_row.values())
+            )
+
+    def insert_tag(
+        self,
+        block_id: int,
+        *,
+        tag_type: str,
+        start_offset: int,
+        end_offset: int,
+        attrs: dict[str, Any],
+        author: str,
+    ) -> int:
+        cursor = self.conn.execute(
+            "INSERT INTO block_tags (block_id, tag_type, start_offset, end_offset, attrs_json, author) "
+            "VALUES (?, ?, ?, ?, ?, ?)",
+            (block_id, tag_type, start_offset, end_offset, json.dumps(attrs, ensure_ascii=False), author),
+        )
+        return int(cursor.lastrowid or 0)
+
+    def update_tag(self, tag_id: int, updates: dict[str, Any]) -> None:
+        assignments = ", ".join(f"{key}=?" for key in updates)
+        self.conn.execute(
+            f"UPDATE block_tags SET {assignments} WHERE id=?",
+            (*updates.values(), tag_id),
+        )
+
+    def delete_tag(self, tag_id: int) -> None:
+        self.conn.execute("DELETE FROM block_tags WHERE id=?", (tag_id,))
+
+    def apply_tag_rebase(
+        self,
+        updated: list[tuple[int, int, int]],
+        deleted_ids: list[int],
+    ) -> None:
+        for tag_id, start_offset, end_offset in updated:
+            self.conn.execute(
+                "UPDATE block_tags SET start_offset=?, end_offset=? WHERE id=?",
+                (start_offset, end_offset, tag_id),
+            )
+        if deleted_ids:
+            placeholders = ",".join("?" for _ in deleted_ids)
+            self.conn.execute(f"DELETE FROM block_tags WHERE id IN ({placeholders})", deleted_ids)
+
+    def insert_comment(self, block_id: int, *, author: str, body: str) -> int:
+        cursor = self.conn.execute(
+            "INSERT INTO block_comments (block_id, author, body) VALUES (?, ?, ?)",
+            (block_id, author, body),
+        )
+        return int(cursor.lastrowid or 0)
+
+    def update_comment(
+        self,
+        comment_id: int,
+        *,
+        body: str | None = None,
+        resolved: bool | None = None,
+    ) -> None:
+        parts: list[str] = []
+        values: list[Any] = []
+        if body is not None:
+            parts.append("body=?")
+            values.append(body)
+        if resolved is not None:
+            parts.append("resolved=?")
+            values.append(1 if resolved else 0)
+            parts.append("resolved_at=datetime('now')" if resolved else "resolved_at=NULL")
+        if parts:
+            self.conn.execute(
+                f"UPDATE block_comments SET {', '.join(parts)} WHERE id=?",
+                (*values, comment_id),
+            )
+
+    def delete_comment(self, comment_id: int) -> None:
+        self.conn.execute("DELETE FROM block_comments WHERE id=?", (comment_id,))
 
     def delete_blocks(self, ids: list[int]) -> None:
         placeholders = ",".join("?" for _ in ids)

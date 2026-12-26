@@ -313,6 +313,30 @@ export default function AnnotationPage() {
               onLabelsSaved={open.setLabels}
               working={prefill.working}
               consensus={consensusContent(review)}
+              onCreateTag={(blockId, input) => {
+                const b = ann.blocks.find((x) => x.id === blockId)
+                return blocks.createTag({ serverId: b?.serverId ?? null, clientId: blockId }, input)
+              }}
+              onUpdateTag={(blockId, tagId, patch) => {
+                const b = ann.blocks.find((x) => x.id === blockId)
+                return blocks.updateTag({ serverId: b?.serverId ?? null, clientId: blockId }, tagId, patch)
+              }}
+              onDeleteTag={(blockId, tagId) => {
+                const b = ann.blocks.find((x) => x.id === blockId)
+                return blocks.deleteTag({ serverId: b?.serverId ?? null, clientId: blockId }, tagId)
+              }}
+              onCreateComment={(blockId, body) => {
+                const b = ann.blocks.find((x) => x.id === blockId)
+                return blocks.createComment({ serverId: b?.serverId ?? null, clientId: blockId }, body)
+              }}
+              onToggleCommentResolved={(blockId, commentId, resolved) => {
+                const b = ann.blocks.find((x) => x.id === blockId)
+                return blocks.toggleCommentResolved({ serverId: b?.serverId ?? null, clientId: blockId }, commentId, resolved)
+              }}
+              onDeleteComment={(blockId, commentId) => {
+                const b = ann.blocks.find((x) => x.id === blockId)
+                return blocks.deleteComment({ serverId: b?.serverId ?? null, clientId: blockId }, commentId)
+              }}
               sourceLabel={(source) => {
                 // The saved model's name when the comparison knows it, else what the source says.
                 const model = source.split(':')[1]

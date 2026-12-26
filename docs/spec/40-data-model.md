@@ -29,6 +29,14 @@
   ['text','table','formula','picture','custom'], prefill_source, confirmed, edited, updated_at)`.
   `edited` (v29) is set when a person changes a block or the text of its grid: an edited draft
   counts as human work, so "replace drafts" keeps it.
+- `block_tags(id, block_id, tag_type, start_offset, end_offset, attrs_json, created_at)` (v32,
+  `ON DELETE CASCADE` to `blocks(id)`): standoff character-offset annotations (`unclear`,
+  `abbreviation`, `gap`, `strikethrough`, `superscript`) on `blocks.content`, keeping plain text
+  markup-free. Offsets are rebased on text edits and pruned when the tagged span is deleted
+  (`services/standoff.py`).
+- `block_comments(id, block_id, author, body, resolved, created_at, updated_at)` (v32,
+  `ON DELETE CASCADE` to `blocks(id)`): per-block editorial comment threads (`author='local'` when
+  auth is off).
 - `tables(id, block_id, grid_json)` — `grid_json`: `{rows: n, cols: m, cells:[{r,c,rowspan,colspan,
   text, source, verified}], vlines:[...], hlines:[...]}` (physical grid; spans are the merges;
   `source` = who wrote the cell text, `verified` = human confirmation — only cells with text;
@@ -111,7 +119,7 @@
   database last ran from; when it differs from `config.ROOT_DIR`, paths under the old root are
   rewritten after a `pre-relocation` backup. Paths outside the root (server folders) are left
   alone, and so are paths inside `jobs.command_json`.
-  Current `SCHEMA_VERSION`: **31**. Upgrade tests in `tests/test_db_migrations.py`. The historical
+  Current `SCHEMA_VERSION`: **32**. Upgrade tests in `tests/test_db_migrations.py`. The historical
   test suite runs with `TABULARIUM_AUTH=off`; `test_auth.py` turns it `on` with a fixture.
 
 ---

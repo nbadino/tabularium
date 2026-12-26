@@ -1,7 +1,8 @@
 import { useCallback, useEffect, useRef, useState } from 'react'
 import { ApiError, apiGet, apiPut } from '../lib/api'
 import { bboxPoints, toPage } from '../lib/coords'
-import type { BlockBulkWrite, BlockListOut, BlockOut, LabelDef, PageItem, TableGrid, TableGridOut, TableSaveOut } from '../lib/types'
+import type { BlockBulkWrite, BlockComment, BlockListOut, BlockOut, BlockTag, LabelDef, PageItem, TableGrid, TableGridOut, TableSaveOut } from '../lib/types'
+import { rebaseTags } from '../lib/standoff'
 import type { DisplayBlock, SaveStatus, Tool } from './types'
 import { useHistory, type OutsideStep } from './useHistory'
 import { t } from '../i18n'
@@ -109,6 +110,10 @@ export interface UseAnnotationStateReturn {
   setBlockLabel: (id: string, label: string) => void
   setBlockContent: (id: string, content: string) => void
   setBlockConfirmed: (id: string, confirmed: boolean) => void
+  /** Update tags or comments on a block in place without creating a canvas undo step. */
+  patchBlockMeta: (serverId: number, patch: { tags?: BlockTag[]; comments?: BlockComment[] }) => void
+  /** Resolve current serverId for a client block id (useful right after flush). */
+  getServerId: (clientId: string) => number | null
   /** Returns the id of its undo step. */
   deleteBlock: (id: string) => number
   /**
@@ -331,9 +336,17 @@ export function useAnnotationState(
       markDirty()
       // Typing is a single gesture: keystrokes close together in the same cell do not generate an
       // undo step per letter.
-      hist.set((prev) => prev.map((b) => (b.id === id ? { ...b, content } : b)), {
-        coalesceKey: `content:${id}`,
-      })
+      hist.set(
+        (prev) =>
+          prev.map((b) =>
+            b.id === id
+              ? { ...b, content, tags: b.tags?.length ? rebaseTags(b.content, content, b.tags) : b.tags }
+              : b,
+          ),
+        {
+          coalesceKey: `content:${id}`,
+        },
+      )
     },
     [hist],
   )
@@ -345,6 +358,22 @@ export function useAnnotationState(
     },
     [hist],
   )
+
+  const patchBlockMeta = useCallback(
+    (serverId: number, patch: { tags?: BlockTag[]; comments?: BlockComment[] }) => {
+      hist.mapAll((snapshot) =>
+        snapshot.map((b) => (b.serverId === serverId ? { ...b, ...patch } : b)),
+      )
+    },
+    [hist],
+  )
+
+  const getServerId = useCallback((clientId: string): number | null => {
+    for (const [sid, b] of savedRef.current) {
+      if (b.id === clientId) return sid
+    }
+    return null
+  }, [])
 
   const deleteBlock = useCallback(
     (id: string) => {
@@ -486,11 +515,20 @@ export function useAnnotationState(
         // insert it again, not update an id the server would refuse as a conflict.
         const onServer = new Set([...assigned, ...res.items.map((b) => b.id)])
         const gone = new Set([...savedRef.current.keys(), ...deleted].filter((id) => !onServer.has(id)))
+        const byServer = new Map(res.items.map((b) => [b.id, b]))
         savedRef.current = new Map(sent.map((b, i) => [assigned[i], b]))
         hist.mapAll((snapshot) =>
           snapshot.map((b) => {
             const serverId = byClient.get(b.id) ?? (b.serverId != null && gone.has(b.serverId) ? null : b.serverId)
-            return serverId === b.serverId ? b : { ...b, serverId }
+            const remote = serverId != null ? byServer.get(serverId) : undefined
+            if (serverId === b.serverId && !remote) return b
+            return {
+              ...b,
+              serverId,
+              ...(remote && sentVersion === changeVersion.current
+                ? { tags: remote.tags ?? [], comments: remote.comments ?? [] }
+                : {}),
+            }
           }),
         )
         hist.dropSteps((id) => gone.has(id))
@@ -655,6 +693,8 @@ export function useAnnotationState(
     setBlockLabel,
     setBlockContent,
     setBlockConfirmed,
+    patchBlockMeta,
+    getServerId,
     deleteBlock,
     applyReading,
     moveBlock,

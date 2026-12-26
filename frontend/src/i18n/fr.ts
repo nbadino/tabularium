@@ -2312,6 +2312,7 @@ export const fr: Dict = {
     inferenceAdapterNotExportableBody: 'L’inférence utilise actuellement {model}, mais ce modèle ne propose pas de format d’export d’entraînement sur cet écran. Le dataset reste réglé sur l’adaptateur choisi et servira à entraîner le modèle associé à cet adaptateur.',
     approvedOnly: 'Uniquement les pages approuvées',
     pilotOnly: 'Uniquement l’échantillon pilot enregistré',
+    excludeUnclearGap: 'Exclure de la reconnaissance de texte les blocs marqués incertain ou lacune',
     seed: 'Seed du split',
     seedHint: 'Même seed = même split, toujours.',
     splitUnit: 'Unité de split',
@@ -3879,5 +3880,39 @@ export const fr: Dict = {
     'Table': 'Tableau',
     'Formula': 'Formule',
     'Picture': 'Image',
+  },
+
+  tags: {
+    type: {
+      unclear: 'Incertain',
+      abbreviation: 'Abréviation',
+      gap: 'Lacune',
+      strikethrough: 'Barré',
+      superscript: 'Exposant',
+    },
+    attr: {
+      expansion: 'Développement',
+      alternative: 'Lecture alternative',
+      reason: 'Motif',
+    },
+    attrPlaceholder: 'Optionnel…',
+    apply: 'Appliquer',
+    remove: 'Supprimer le tag',
+    removeNamed: 'Supprimer le tag {type}',
+    popoverAria: 'Étiqueter la sélection',
+    listAria: 'Tags appliqués au bloc',
+  },
+
+  comments: {
+    heading: 'Commentaires ({count})',
+    badge: { one: '{count} commentaire', other: '{count} commentaires' },
+    toggleAria: 'Afficher ou masquer les commentaires du bloc',
+    resolvedBadge: 'Résolu',
+    resolve: 'Résoudre',
+    reopen: 'Rouvrir',
+    delete: 'Supprimer le commentaire',
+    placeholder: 'Ajouter un commentaire…',
+    inputAria: 'Nouveau commentaire',
+    post: 'Publier',
   },
 }

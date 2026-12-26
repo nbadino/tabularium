@@ -17,14 +17,17 @@ import { useCallback, useEffect, useId, useRef, useState } from 'react'
 import { Menu, Modal, Module, Select } from '../../app/ui'
 import { IconDown, IconTrash, IconUp } from '../../app/icons'
 import { useI18n } from '../../i18n'
-import type { LabelDef, TableGrid } from '../../lib/types'
+import type { BlockTagType, LabelDef, TableGrid } from '../../lib/types'
 import type { DisplayBlock, LivePrefillOutput, PrefillDraft } from '../types'
+import type { BlockTagCreateInput } from '../usePageBlocks'
 import { TableWorkspacePanel } from './TableWorkspacePanel'
 import { useFlipList, useHeightTransition } from '../../lib/motion'
 import LiveStream from './LiveStream'
 import ConventionsChecklist from './ConventionsChecklist'
 import LabelsEditor from './LabelsEditor'
 import TableHintEditor from './TableHintEditor'
+import TaggedTextEditor from './TaggedTextEditor'
+import BlockComments from './BlockComments'
 import { API_BASE } from '../../lib/endpoints'
 
 /**
@@ -262,6 +265,10 @@ interface RowShellProps {
   /** Model comparison: the verdict of the area this row reads, and its detail when selected. */
   chip?: React.ReactNode
   detail?: React.ReactNode
+  /** Optional header badge/toggle (e.g. open editorial comments count). */
+  headerAux?: React.ReactNode
+  /** Optional footer rendered below the row body (e.g. collapsible comment thread). */
+  footer?: React.ReactNode
   children: React.ReactNode
 }
 
@@ -297,6 +304,8 @@ function RowShell({
   preview,
   chip,
   detail,
+  headerAux,
+  footer,
   children,
 }: RowShellProps) {
   const { t } = useI18n()
@@ -356,6 +365,7 @@ function RowShell({
           </span>
         </button>
         {chip}
+        {headerAux}
         <span className="shrink-0 text-[11px] text-[color:var(--color-ok)]" title={t('content.confirmDraft')}>
           ✓ {t('content.confirmDraft')}
         </span>
@@ -398,6 +408,8 @@ function RowShell({
         )}
 
         {chip}
+
+        {headerAux}
 
         <label
           className="flex cursor-pointer items-center gap-1.5 text-[11px] text-[color:var(--color-ink-2)]"
@@ -467,6 +479,7 @@ function RowShell({
         <div className="min-w-0 flex-1">{children}</div>
       </div>
       {detail}
+      {footer}
     </li>
   )
 }
@@ -546,6 +559,13 @@ interface ContentPaneProps {
     row: (rowId: string) => { chip: React.ReactNode; detail: React.ReactNode | null } | null
     footer: React.ReactNode
   }
+  /** Standoff inline tags & per-block editorial comments. */
+  onCreateTag?: (blockId: string, input: BlockTagCreateInput) => Promise<unknown>
+  onUpdateTag?: (blockId: string, tagId: number, patch: { tag_type?: BlockTagType; attrs?: Record<string, string> }) => Promise<unknown>
+  onDeleteTag?: (blockId: string, tagId: number) => Promise<unknown>
+  onCreateComment?: (blockId: string, body: string) => Promise<unknown>
+  onToggleCommentResolved?: (blockId: string, commentId: number, resolved: boolean) => Promise<unknown>
+  onDeleteComment?: (blockId: string, commentId: number) => Promise<unknown>
 }
 
 export default function ContentPane({
@@ -583,6 +603,12 @@ export default function ContentPane({
   working,
   consensus,
   sourceLabel,
+  onCreateTag,
+  onUpdateTag,
+  onDeleteTag,
+  onCreateComment,
+  onToggleCommentResolved,
+  onDeleteComment,
 }: ContentPaneProps) {
   const { t, tn } = useI18n()
   const sourceName = (source: string) => sourceLabel?.(source) ?? defaultSourceName(source)
@@ -593,6 +619,12 @@ export default function ContentPane({
   const [rulesInlineOpen, setRulesInlineOpen] = useState(false)
   const [labelsOpen, setLabelsOpen] = useState(false)
   const [hintOpen, setHintOpen] = useState(false)
+  const [openComments, setOpenComments] = useState<Record<string, boolean>>({})
+
+  const isCommentsOpen = (blockId: string, count: number, isSelected: boolean) =>
+    openComments[blockId] ?? (isSelected && count > 0)
+  const toggleComments = (blockId: string, current: boolean) =>
+    setOpenComments((prev) => ({ ...prev, [blockId]: !current }))
 
   // The drafts already confirmed have already reappeared among the blocks after the reload from
   // the server: only those still to review stay here, otherwise the same transcription would
@@ -690,6 +722,31 @@ export default function ContentPane({
               const isTable = block.label === 'Table'
               const noContent = NO_CONTENT_LABELS.has(block.label)
               const verdict = consensus?.row(block.id)
+              const blockTags = block.tags ?? []
+              const blockComments = block.comments ?? []
+              const openCommentCount = blockComments.filter((c) => !c.resolved).length
+              const selected = selectedId === block.id
+              const commentsExpanded = isCommentsOpen(block.id, blockComments.length, selected)
+              const commentToggleBtn = onCreateComment ? (
+                <button
+                  type="button"
+                  onClick={(e) => {
+                    e.stopPropagation()
+                    if (!selected) onSelect(block.id)
+                    toggleComments(block.id, commentsExpanded)
+                  }}
+                  aria-expanded={commentsExpanded}
+                  aria-label={t('comments.toggleAria')}
+                  className={
+                    openCommentCount > 0
+                      ? 'inline-flex items-center gap-1 rounded border border-amber-500/40 bg-amber-50 px-1.5 py-0.5 text-[11px] font-medium text-amber-800 hover:bg-amber-100'
+                      : 'inline-flex items-center gap-1 rounded border border-[color:var(--color-rule)] bg-[color:var(--color-fill)] px-1.5 py-0.5 text-[11px] text-[color:var(--color-ink-3)] hover:text-[color:var(--color-ink)]'
+                  }
+                >
+                  <span aria-hidden="true">💬</span>
+                  {openCommentCount > 0 ? tn('comments.badge', openCommentCount) : blockComments.length > 0 ? blockComments.length : ''}
+                </button>
+              ) : undefined
               return (
                 <RowShell
                   key={block.id}
@@ -704,15 +761,28 @@ export default function ContentPane({
                       ? { text: sourceName(block.prefill), title: t('layers.prefillTitle', { source: block.prefill }) }
                       : undefined
                   }
-                  collapsed={block.confirmed && selectedId !== block.id && !isTable && !verdict?.detail}
+                  collapsed={block.confirmed && !selected && !isTable && !verdict?.detail}
                   chip={verdict?.chip}
                   detail={verdict?.detail}
+                  headerAux={commentToggleBtn}
+                  footer={
+                    onCreateComment && onToggleCommentResolved && (blockComments.length > 0 || commentsExpanded) ? (
+                      <BlockComments
+                        comments={blockComments}
+                        open={commentsExpanded}
+                        onToggleOpen={() => toggleComments(block.id, commentsExpanded)}
+                        onCreateComment={(body) => onCreateComment(block.id, body)}
+                        onToggleResolved={(commentId, resolved) => onToggleCommentResolved(block.id, commentId, resolved)}
+                        onDeleteComment={onDeleteComment ? (commentId) => onDeleteComment(block.id, commentId) : undefined}
+                      />
+                    ) : undefined
+                  }
                   preview={noContent ? '' : block.content.replace(/\s+/g, ' ')}
                   confirmed={block.confirmed}
                   onConfirmed={(v) => onConfirmed(block.id, v)}
                   onDelete={() => onDelete(block.id)}
                   deleteTitle={t('inspector.deleteBlock')}
-                  selected={selectedId === block.id}
+                  selected={selected}
                   onSelect={() => onSelect(block.id)}
                   onMove={onMove ? (dir) => onMove(block.id, dir) : undefined}
                   canMoveUp={i > 0}
@@ -742,21 +812,23 @@ export default function ContentPane({
                         pageImageUrl={pageImageUrl ?? null}
                         pageImageSize={pageImageSize ?? null}
                         onSaveTable={onSaveTable}
-                                  confirmed={block.confirmed}
+                        confirmed={block.confirmed}
                         onConfirmed={(v) => onConfirmed(block.id, v)}
                       />
                     </>
                   ) : noContent ? (
                     <p className="text-[12px] text-[color:var(--color-ink-2)]">{t('content.noContentBody')}</p>
                   ) : (
-                    <textarea
+                    <TaggedTextEditor
                       value={block.content}
-                      onChange={(e) => onContent(block.id, e.target.value)}
+                      tags={blockTags}
+                      onChange={(next) => onContent(block.id, next)}
                       onFocus={() => onSelect(block.id)}
-                      rows={Math.min(10, Math.max(3, block.content.split('\n').length + 1))}
                       placeholder={t('inspector.transcriptionPlaceholder')}
-                      aria-label={t('content.blockAria', { label: labelName(block.label) })}
-                      className="fld resize-y font-mono text-[12px] leading-relaxed"
+                      ariaLabel={t('content.blockAria', { label: labelName(block.label) })}
+                      onCreateTag={onCreateTag ? (input) => onCreateTag(block.id, input) : undefined}
+                      onUpdateTag={onUpdateTag ? (tagId, patch) => onUpdateTag(block.id, tagId, patch) : undefined}
+                      onDeleteTag={onDeleteTag ? (tagId) => onDeleteTag(block.id, tagId) : undefined}
                     />
                   )}
                 </RowShell>

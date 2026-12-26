@@ -9,6 +9,7 @@ from xml.etree.ElementTree import Element, SubElement, ElementTree
 
 from .annotation_schema import from_records
 from .dataset_builder import collect_pages_with_blocks, _project_dir, parse_points
+from .standoff import format_page_xml_custom
 
 
 def _bbox(points: list[list[float]]) -> list[float]:
@@ -27,7 +28,13 @@ def export_formats(project_id: int, formats: tuple[str, ...] = ("internal", "coc
         pages = []
         for item in data.values():
             page = item["page"]
-            ann = from_records(page, item["blocks"], item["tables"])
+            ann = from_records(
+                page,
+                item["blocks"],
+                item["tables"],
+                tags=item.get("tags"),
+                comments=item.get("comments"),
+            )
             pages.append(ann.to_dict())
         path = out_dir / "annotations.json"
         path.write_text(json.dumps({"schema_version": "1.0", "pages": pages}, ensure_ascii=False, indent=2), encoding="utf-8")
@@ -115,7 +122,9 @@ def export_formats(project_id: int, formats: tuple[str, ...] = ("internal", "coc
                 if len(points) == 2:
                     (x1, y1), (x2, y2) = points
                     points = [[x1, y1], [x2, y1], [x2, y2], [x1, y2]]
-                region = SubElement(page_el, "TextRegion", {"id": f"b{block['id']}", "custom": f"structure {{type:{block['label']};}}"})
+                block_tags = (item.get("tags") or {}).get(block["id"]) or []
+                custom_attr = format_page_xml_custom(str(block["label"]), block_tags)
+                region = SubElement(page_el, "TextRegion", {"id": f"b{block['id']}", "custom": custom_attr})
                 SubElement(region, "Coords", {"points": " ".join(f"{int(x)},{int(y)}" for x, y in points)})
                 if block["content"]:
                     SubElement(SubElement(region, "TextEquiv"), "Unicode").text = str(block["content"])

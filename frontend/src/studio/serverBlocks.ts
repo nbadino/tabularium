@@ -28,6 +28,8 @@ export function mapCanvasBlocks(items: BlockOut[], r: number): DisplayBlock[] {
       orderIdx: b.order_idx,
       confirmed: b.confirmed,
       prefill: b.prefill_source ?? null,
+      tags: b.tags ?? [],
+      comments: b.comments ?? [],
     }))
 }
 
@@ -35,5 +37,15 @@ export function mapCanvasBlocks(items: BlockOut[], r: number): DisplayBlock[] {
 export function mapDrafts(items: BlockOut[]): PrefillDraft[] {
   return items
     .filter((b) => isPendingDraft(b) && b.label !== 'Table')
-    .map((b) => ({ serverId: b.id, label: b.label, content: b.content, confirmed: false, grid: null, points: b.points, source: b.prefill_source }))
+    .map((b) => ({
+      serverId: b.id,
+      label: b.label,
+      content: b.content,
+      confirmed: false,
+      grid: null,
+      points: b.points,
+      source: b.prefill_source,
+      tags: b.tags ?? [],
+      comments: b.comments ?? [],
+    }))
 }
