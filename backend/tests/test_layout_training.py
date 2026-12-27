@@ -133,6 +133,9 @@ def test_the_remote_gpu_check_uses_paddle_for_the_layout_recipe(monkeypatch, tmp
     import subprocess
 
     _snapshot(994, tmp_path)
+    kh = tmp_path / "known_hosts"
+    kh.write_text("h ssh-ed25519 AAAAC3NzaC1lZDI1NTE5AAAAITestKey\n", encoding="utf-8")
+    monkeypatch.setattr(trainer.config, "SSH_KNOWN_HOSTS", kh)
     seen: list[str] = []
 
     def run(argv, **_kwargs):
