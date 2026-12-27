@@ -792,13 +792,6 @@ class VllmClient:
         except ValueError as exc:
             raise RuntimeError(f"non-JSON response from the official {vendor} pipeline") from exc
 
-
-
-
-
-
-
-
     def qwen_native_page(
         self,
         image: Image.Image,
@@ -841,35 +834,8 @@ class VllmClient:
                 "official GLM-OCR pipeline not reachable: connect the Vast tunnel of the instance "
                 "prepared with the GLM-OCR recipe"
             )
-        buffer = io.BytesIO()
-        image.convert("RGB").save(buffer, format="PNG")
-        headers = self._headers()
-        headers.pop("Content-Type", None)
-        try:
-            from . import model_settings
-
-            effective = model_settings.get_settings("glm-ocr")["effective"]
-            generation = effective.get("generation", {})
-            if generation:
-                headers["x-glmocr-generation"] = json.dumps(generation, separators=(",", ":"))
-            max_pixels = effective.get("image", {}).get("max_pixels")
-            if max_pixels is not None:
-                headers["x-glmocr-max-pixels"] = str(max_pixels)
-        except (ImportError, KeyError, ValueError):
-            pass
-        try:
-            response = requests.post(
-                f"{self.native_url}/parse",
-                data=buffer.getvalue(),
-                headers=headers,
-                timeout=max(self.timeout, 600),
-            )
-            response.raise_for_status()
-            payload = response.json()
-        except requests.RequestException as exc:
-            raise RuntimeError(f"official GLM-OCR pipeline not available: {exc}") from exc
-        except ValueError as exc:
-            raise RuntimeError("non-JSON response from the official GLM-OCR pipeline") from exc
+        headers = self._native_vendor_headers("glm-ocr", "glmocr", include_max_pixels=True)
+        payload = self._native_parse_page(image, headers=headers, vendor="GLM-OCR")
         return self.adapter.parse_native_result(payload.get("json_result"))
 
     def mineru_native_page(
@@ -887,31 +853,8 @@ class VllmClient:
                 "official MinerU pipeline not reachable: start the native runner of the selected "
                 "destination (Vast.ai or local MLX)"
             )
-        buffer = io.BytesIO()
-        image.convert("RGB").save(buffer, format="PNG")
-        headers = self._headers()
-        headers.pop("Content-Type", None)
-        try:
-            from . import model_settings
-
-            generation = model_settings.get_settings("mineru2.5")["effective"].get("generation", {})
-            if generation:
-                headers["x-mineru-generation"] = json.dumps(generation, separators=(",", ":"))
-        except (ImportError, KeyError, ValueError):
-            pass
-        try:
-            response = requests.post(
-                f"{self.native_url}/parse",
-                data=buffer.getvalue(),
-                headers=headers,
-                timeout=max(self.timeout, 600),
-            )
-            response.raise_for_status()
-            payload = response.json()
-        except requests.RequestException as exc:
-            raise RuntimeError(f"official MinerU pipeline not available: {exc}") from exc
-        except ValueError as exc:
-            raise RuntimeError("non-JSON response from the official MinerU pipeline") from exc
+        headers = self._native_vendor_headers("mineru2.5", "mineru")
+        payload = self._native_parse_page(image, headers=headers, vendor="MinerU")
         return self.adapter.parse_native_result(payload.get("blocks"))
 
     def indra_native_page(
