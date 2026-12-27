@@ -1906,6 +1906,10 @@ export const fr: Dict = {
     blockRefOrder: 'Bloc n° {n} ({label})',
     blockRefLabel: 'Bloc ({label})',
     approveUntouchedTableWarn: 'Certains tableaux contiennent encore des cellules OCR non modifiées.',
+    draftsAutoConfirmedToast: {
+      one: 'Page approuvée et {count} brouillon confirmé.',
+      other: 'Page approuvée et {count} brouillons confirmés.',
+    },
     title: 'Annotation',
     intro: 'Dessinez et corrigez blocs, tableaux, ordre de lecture et transcription. Le travail s\u2019enregistre au fil de l\u2019eau ; les brouillons restent à vérifier tant que vous ne les confirmez pas, et les pages approuvées deviennent la référence pour évaluer et affiner les modèles.',
     select: 'Sélection',
@@ -2215,6 +2219,10 @@ export const fr: Dict = {
     resultsBody:
       'Sortie du modèle, brouillons non vérifiés : corrigez le texte ici. Cocher « Vérifié » transforme le bloc en annotation complète.',
     confirmDraft: 'Vérifié',
+    confirmAllDrafts: 'Tout confirmer',
+    confirmingAllDrafts: 'Confirmation…',
+    pendingDraftsCount: { one: '{count} brouillon en attente', other: '{count} brouillons en attente' },
+    draftConfirmAdvanceHint: 'Alt+Entrée confirme et passe au suivant',
     draftConfirmed: 'vérifié',
     draftGrid: 'Grille {rows}×{cols} reconnue',
     parsedOutput: 'Sortie parsée · modifier les cellules',

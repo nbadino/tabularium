@@ -104,11 +104,12 @@ describe('StudioHeader', () => {
     expect(within(dialog).getByText('J / K')).toBeInTheDocument()
     expect(within(dialog).getByText('Alt+Shift++ / - / 0')).toBeInTheDocument()
 
-    // Switch to modifier mode
+    // Switch to modifier mode and close the modal before testing page navigation shortcuts
     fireEvent.click(within(dialog).getByRole('radio', { name: 'Richiedi il tasto Alt' }))
     expect(localStorage.getItem(SHORTCUTS_STORAGE_KEY)).toBe('modifier')
     expect(within(dialog).getByText('Alt+V / Alt+R / Alt+P / Alt+H')).toBeInTheDocument()
     expect(within(dialog).getByText('Alt+J / Alt+K')).toBeInTheDocument()
+    fireEvent.click(within(dialog).getByRole('button', { name: 'Chiudi la finestra' }))
 
     // Bare j/k/? do nothing in modifier mode
     fireEvent.keyDown(window, { key: 'j' })
@@ -122,13 +123,15 @@ describe('StudioHeader', () => {
     expect(props.onNext).toHaveBeenCalledTimes(1)
     expect(props.onPrev).toHaveBeenCalledTimes(1)
 
-    // Switch to disabled mode
-    fireEvent.click(within(dialog).getByRole('radio', { name: 'Disattivate' }))
+    // Reopen modal, switch to disabled mode, then close
+    fireEvent.click(screen.getByRole('button', { name: 'Scorciatoie da tastiera' }))
+    const dialog2 = screen.getByRole('dialog', { name: 'Scorciatoie da tastiera' })
+    fireEvent.click(within(dialog2).getByRole('radio', { name: 'Disattivate' }))
     expect(localStorage.getItem(SHORTCUTS_STORAGE_KEY)).toBe('disabled')
-    expect(within(dialog).getAllByText('Disattivata').length).toBeGreaterThanOrEqual(3)
+    expect(within(dialog2).getAllByText('Disattivata').length).toBeGreaterThanOrEqual(3)
 
     // Close modal and verify bare j, k, ? do nothing while Ctrl+Enter still works
-    fireEvent.click(within(dialog).getByRole('button', { name: 'Chiudi la finestra' }))
+    fireEvent.click(within(dialog2).getByRole('button', { name: 'Chiudi la finestra' }))
     fireEvent.keyDown(window, { key: 'j' })
     fireEvent.keyDown(window, { key: 'k' })
     fireEvent.keyDown(window, { key: '?' })
@@ -162,6 +165,25 @@ describe('StudioHeader', () => {
     expect(props2.onNext).not.toHaveBeenCalled()
     fireEvent.click(screen.getByRole('button', { name: 'Scorciatoie da tastiera' }))
     expect(screen.getByRole('radio', { name: 'Disattivate' })).toBeChecked()
+  })
+
+  it('suppresses j, k, ?, and Ctrl+Enter while any [role="dialog"] modal is open', () => {
+    const props = setup()
+    const externalDialog = document.createElement('div')
+    externalDialog.setAttribute('role', 'dialog')
+    document.body.appendChild(externalDialog)
+
+    fireEvent.keyDown(window, { key: 'j' })
+    fireEvent.keyDown(window, { key: 'k' })
+    fireEvent.keyDown(window, { key: '?' })
+    fireEvent.keyDown(window, { key: 'Enter', ctrlKey: true })
+
+    expect(props.onNext).not.toHaveBeenCalled()
+    expect(props.onPrev).not.toHaveBeenCalled()
+    expect(props.finish?.onClick).not.toHaveBeenCalled()
+    expect(screen.queryByRole('dialog', { name: 'Scorciatoie da tastiera' })).not.toBeInTheDocument()
+
+    externalDialog.remove()
   })
 })
 

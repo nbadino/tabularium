@@ -7,6 +7,7 @@ import { rebaseTags } from '../lib/standoff'
 import type { DisplayBlock, SaveStatus, SplitAxis, Tool } from './types'
 import { mergeBlocksGeometry, splitBlockGeometry, splitTextByRatio } from './canvasGeometry'
 import { useHistory, type OutsideStep } from './useHistory'
+import { shouldIgnoreShortcut } from './shortcutGuard'
 import { matchStudioShortcut, useStudioShortcuts } from './useStudioShortcuts'
 import { t } from '../i18n'
 
@@ -790,8 +791,7 @@ export function useAnnotationState(
   useEffect(() => {
     const onKey = (e: KeyboardEvent) => {
       if (!keyboardEnabled) return
-      const t = e.target as HTMLElement
-      if (t && (t.tagName === 'INPUT' || t.tagName === 'TEXTAREA' || t.tagName === 'SELECT' || t.isContentEditable)) return
+      if (shouldIgnoreShortcut(e, { allowModifiers: true })) return
       if ((e.ctrlKey || e.metaKey) && e.key.toLowerCase() === 'z') {
         e.preventDefault()
         if (e.shiftKey) redo()
@@ -803,6 +803,7 @@ export function useAnnotationState(
         redo()
         return
       }
+      if (shortcutMode === 'single' && shouldIgnoreShortcut(e)) return
       const toolKeys: ReadonlyArray<readonly [string, Tool]> = [
         ['v', 'select'],
         ['r', 'rect'],

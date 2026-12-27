@@ -21,9 +21,10 @@ function refusalReasons(error: ApiError): string[] {
   }
 }
 
-export function usePageApproval({ open, blocks, onError }: {
+export function usePageApproval({ open, blocks, onDraftsAutoConfirmed, onError }: {
   open: Pick<OpenPage, 'page' | 'projectId' | 'ratio' | 'patchPage' | 'setNextTask'>
   blocks: PageBlocks
+  onDraftsAutoConfirmed?: (count: number) => void
   onError: (error: unknown) => void
 }) {
   const { t } = useI18n()
@@ -75,25 +76,36 @@ export function usePageApproval({ open, blocks, onError }: {
     setApproving(true)
     try {
       await blocks.flush()
-      if (!confirmDrafts) {
+      let shouldConfirmDrafts = confirmDrafts
+      let autoConfirmedCount = 0
+      if (!shouldConfirmDrafts) {
         const readiness = await apiGet<{ ready: boolean; errors: string[] }>(`/pages/${page.id}/readiness`)
         if (!readiness.ready) {
           const errors = readiness.errors ?? []
-          const detail = readable(errors)
           const untouchedCells = errors.some((msg) => /celle|cells|cellules/i.test(msg))
-          const accepted = await askDrafts([
-            t('annotate.approveDraftsBody'),
-            untouchedCells ? t('annotate.approveUntouchedTableWarn') : '',
-            untouchedCells && detail ? `(${detail})` : detail,
-          ].filter(Boolean).join(' '))
-          return accepted && await approve(true)
+          if (untouchedCells) {
+            const detail = readable(errors)
+            const accepted = await askDrafts([
+              t('annotate.approveDraftsBody'),
+              t('annotate.approveUntouchedTableWarn'),
+              detail ? `(${detail})` : '',
+            ].filter(Boolean).join(' '))
+            if (!accepted) return false
+          } else {
+            autoConfirmedCount = blocks.drafts.filter((d) => !d.confirmed).length
+          }
+          shouldConfirmDrafts = true
         }
       }
-      const out = await apiPost<{ annotation_revision?: number }>(`/pages/${page.id}/approve`, confirmDrafts ? { confirm_drafts: true } : undefined)
+      const out = await apiPost<{ annotation_revision?: number }>(
+        `/pages/${page.id}/approve`,
+        shouldConfirmDrafts ? { confirm_drafts: true } : undefined,
+      )
       if (out.annotation_revision != null) ann.syncRevision(out.annotation_revision)
-      if (confirmDrafts) {
+      if (shouldConfirmDrafts) {
         await blocks.apply(page, ratio)
         for (const block of ann.blocks) if (block.label === 'Table' && block.serverId) blocks.bumpTable(block.serverId)
+        if (autoConfirmedCount > 0) onDraftsAutoConfirmed?.(autoConfirmedCount)
       }
       setStillReady(true)
       open.patchPage(page.id, { status: 'approved' })
@@ -102,8 +114,17 @@ export function usePageApproval({ open, blocks, onError }: {
     } catch (e) {
       // 409: the readiness changed between the check and the approval.
       if (!confirmDrafts && e instanceof ApiError && e.status === 409) {
-        const accepted = await askDrafts([t('annotate.approveDraftsBody'), readable(refusalReasons(e))].filter(Boolean).join(' '))
-        return accepted && await approve(true)
+        const reasons = refusalReasons(e)
+        const untouchedCells = reasons.some((msg) => /celle|cells|cellules/i.test(msg))
+        if (untouchedCells) {
+          const accepted = await askDrafts([
+            t('annotate.approveDraftsBody'),
+            t('annotate.approveUntouchedTableWarn'),
+            readable(reasons),
+          ].filter(Boolean).join(' '))
+          return accepted && await approve(true)
+        }
+        return await approve(true)
       }
       onError(e)
       return false

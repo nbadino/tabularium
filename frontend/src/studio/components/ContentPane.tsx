@@ -262,6 +262,8 @@ interface RowShellProps {
   selected: boolean
   onSelect?: (opts?: { toggle?: boolean; range?: boolean }) => void
   onMergeSelected?: () => void
+  /** Alt+Enter confirms an active pending draft and advances focus to the next pending draft. */
+  onConfirmAndAdvance?: () => void
   onMove?: (dir: -1 | 1) => void
   canMoveUp?: boolean
   canMoveDown?: boolean
@@ -307,6 +309,7 @@ function RowShell({
   selected,
   onSelect,
   onMergeSelected,
+  onConfirmAndAdvance,
   onMove,
   canMoveUp,
   canMoveDown,
@@ -406,10 +409,20 @@ function RowShell({
       ref={rowRef}
       id={`content-row-${id}`}
       data-block={id}
+      onClick={(e) => {
+        if (!(e.target as HTMLElement).closest('button, input, select, textarea, label')) onSelect?.()
+      }}
+      onKeyDown={(e) => {
+        if (e.altKey && !e.ctrlKey && !e.metaKey && e.key === 'Enter' && onConfirmAndAdvance) {
+          e.preventDefault()
+          e.stopPropagation()
+          onConfirmAndAdvance()
+        }
+      }}
       // Every row enters animated and becomes a stacking context of its own: without `z-40` the
       // class drop-down would end up under the next row.
       className={`stream-in relative border-b border-[color:var(--color-rule)] p-2.5 last:border-b-0 has-[details[open]]:z-40 ${
-        selected ? 'bg-[color:var(--color-sig-wash)]' : ''
+        selected ? 'border-l-2 border-l-[color:var(--color-sig)] bg-[color:var(--color-sig-wash)]' : ''
       }`}
     >
       <div className="mb-2 flex flex-wrap items-center gap-x-2 gap-y-1.5">
@@ -563,6 +576,7 @@ interface ContentPaneProps {
   onDraftGrid: (serverId: number, grid: TableGrid) => void
   onSaveDraftGrid: (serverId: number, grid: TableGrid) => Promise<string>
   onDraftConfirmed: (serverId: number, confirmed: boolean) => void
+  onConfirmAllDrafts?: () => Promise<void> | void
   onDraftReject: (serverId: number) => void
   /** Reading order: governed by the rows, not by a second list. */
   onMove?: (id: string, dir: -1 | 1) => void
@@ -638,6 +652,7 @@ export default function ContentPane({
   onDraftGrid,
   onSaveDraftGrid,
   onDraftConfirmed,
+  onConfirmAllDrafts,
   onDraftReject,
   onMove,
   onUpdateBlock,
@@ -673,8 +688,8 @@ export default function ContentPane({
   // Rows that change place glide (see lib/motion.ts).
   const listRef = useRef<HTMLUListElement>(null)
   useFlipList(listRef)
-  const [rulesOpen, setRulesOpen] = useState(false)
   const [rulesInlineOpen, setRulesInlineOpen] = useState(false)
+  const [confirmingAllDrafts, setConfirmingAllDrafts] = useState(false)
   const [labelsOpen, setLabelsOpen] = useState(false)
   const [hintOpen, setHintOpen] = useState(false)
   const [keyboardOpen, setKeyboardOpen] = useState(false)
@@ -872,11 +887,6 @@ export default function ContentPane({
             {t('virtualKeyboard.menuItem')}
           </button>
           {projectId != null && (
-            <button type="button" aria-label={t('content.rules')} onClick={() => setRulesOpen(true)} className="menu-item">
-              {t('content.rules')}
-            </button>
-          )}
-          {projectId != null && (
             <button type="button" aria-label={t('labels.tab')} onClick={() => setLabelsOpen(true)} className="menu-item">
               {t('labels.tab')}
             </button>
@@ -920,6 +930,33 @@ export default function ContentPane({
         <p className="p-3 text-[12px] text-[color:var(--color-ink-2)]">{t('content.emptyPageBody')}</p>
       ) : (
         <>
+          {pendingDrafts.length > 0 && (
+            <div
+              data-testid="draft-review-bar"
+              className="sticky top-0 z-20 flex items-center justify-between gap-2 border-b border-[color:var(--color-rule)] bg-[color:var(--color-fill)]/95 px-3 py-2 backdrop-blur-sm"
+            >
+              <div className="flex min-w-0 flex-col">
+                <span className="text-[12px] font-semibold text-[color:var(--color-ink)]">
+                  {tn('content.pendingDraftsCount', pendingDrafts.length)}
+                </span>
+                <span className="text-[11px] text-[color:var(--color-ink-2)]">
+                  {t('content.draftConfirmAdvanceHint')}
+                </span>
+              </div>
+              <button
+                type="button"
+                disabled={confirmingAllDrafts || !onConfirmAllDrafts}
+                onClick={() => {
+                  if (!onConfirmAllDrafts) return
+                  setConfirmingAllDrafts(true)
+                  void Promise.resolve(onConfirmAllDrafts()).finally(() => setConfirmingAllDrafts(false))
+                }}
+                className="btn btn-sm shrink-0"
+              >
+                {confirmingAllDrafts ? t('content.confirmingAllDrafts') : t('content.confirmAllDrafts')}
+              </button>
+            </div>
+          )}
           <ul ref={listRef} className="cascade relative flex flex-col">
             {sortedBlocks.map((block, i) => {
               const isTable = block.label === 'Table'
@@ -1056,14 +1093,28 @@ export default function ContentPane({
               )
             })}
 
-            {pendingDrafts.map((draft) => {
+            {pendingDrafts.map((draft, draftIndex) => {
               const isTable = draft.label === 'Table'
               const noContent = NO_CONTENT_LABELS.has(draft.label)
-              const verdict = consensus?.row(`draft-${draft.serverId}`)
+              const draftRowId = `draft-${draft.serverId}`
+              const verdict = consensus?.row(draftRowId)
+              const confirmAndAdvance = () => {
+                const nextDraft = pendingDrafts[draftIndex + 1] ?? pendingDrafts[draftIndex - 1] ?? null
+                onDraftConfirmed(draft.serverId, true)
+                if (nextDraft) {
+                  const nextRowId = `draft-${nextDraft.serverId}`
+                  onSelect(nextRowId)
+                  const nextRow = document.getElementById(`content-row-${nextRowId}`)
+                  const focusTarget =
+                    nextRow?.querySelector<HTMLElement>('textarea') ??
+                    nextRow?.querySelector<HTMLElement>('select, input, button')
+                  focusTarget?.focus()
+                }
+              }
               return (
                 <RowShell
-                  key={`draft-${draft.serverId}`}
-                  id={`draft-${draft.serverId}`}
+                  key={draftRowId}
+                  id={draftRowId}
                   order={null}
                   label={draft.label}
                   labels={labels}
@@ -1071,9 +1122,11 @@ export default function ContentPane({
                   badge={{ text: draft.source ? sourceName(draft.source) : 'OCR', title: draft.source ? t('layers.prefillTitle', { source: draft.source }) : t('content.prefillDraftBody') }}
                   confirmed={draft.confirmed}
                   onConfirmed={(v) => onDraftConfirmed(draft.serverId, v)}
+                  onConfirmAndAdvance={confirmAndAdvance}
                   onDelete={() => onDraftReject(draft.serverId)}
                   deleteTitle={t('content.rejectDraft')}
-                  selected={Boolean(verdict?.detail)}
+                  selected={selectedId === draftRowId || Boolean(verdict?.detail)}
+                  onSelect={() => onSelect(draftRowId)}
                   chip={verdict?.chip}
                   detail={verdict?.detail}
                   rowAria={t('content.draftAria', { label: labelName(draft.label) })}
@@ -1108,6 +1161,7 @@ export default function ContentPane({
                       onChange={(e) => onDraftContent(draft.serverId, e.target.value)}
                       onFocus={(e) => {
                         activeTextareaRef.current = { el: e.currentTarget, kind: 'draft', serverId: draft.serverId }
+                        onSelect(draftRowId)
                       }}
                       rows={Math.min(10, Math.max(3, draft.content.split('\n').length + 1))}
                       aria-label={t('content.draftAria', { label: labelName(draft.label) })}
@@ -1123,14 +1177,6 @@ export default function ContentPane({
       )}
 
       {consensus?.footer}
-
-      {rulesOpen && projectId != null && (
-        <Modal title={t('conventions.tab')} onClose={() => setRulesOpen(false)}>
-          <div className="p-3">
-            <ConventionsChecklist projectId={projectId} embedded />
-          </div>
-        </Modal>
-      )}
 
       {labelsOpen && projectId != null && (
         <Modal title={t('labels.tab')} wide onClose={() => setLabelsOpen(false)}>

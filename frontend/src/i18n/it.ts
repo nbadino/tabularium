@@ -1904,6 +1904,10 @@ export const it = {
     blockRefOrder: 'Blocco #{n} ({label})',
     blockRefLabel: 'Blocco ({label})',
     approveUntouchedTableWarn: 'Alcune tabelle hanno ancora celle generate automaticamente non modificate.',
+    draftsAutoConfirmedToast: {
+      one: 'Pagina approvata e {count} bozza confermata.',
+      other: 'Pagina approvata e {count} bozze confermate.',
+    },
     title: 'Annotazione',
     intro: 'Disegna e correggi blocchi, tabelle, ordine di lettura e trascrizione. Il lavoro si salva da solo; le bozze restano da verificare finché non le confermi, e le pagine approvate diventano il riferimento per valutare e affinare i modelli.',
     select: 'Seleziona',
@@ -2214,6 +2218,10 @@ export const it = {
     resultsBody:
       'Output del modello, bozze non verificate: correggi il testo qui. Spuntando «Verificato» il blocco diventa un’annotazione a tutti gli effetti.',
     confirmDraft: 'Verificato',
+    confirmAllDrafts: 'Conferma tutte le bozze',
+    confirmingAllDrafts: 'Conferma in corso…',
+    pendingDraftsCount: { one: '{count} bozza in attesa', other: '{count} bozze in attesa' },
+    draftConfirmAdvanceHint: 'Alt+Invio conferma e passa alla successiva',
     draftConfirmed: 'verificato',
     draftGrid: 'Griglia {rows}×{cols} riconosciuta',
     parsedOutput: 'Output parsato · modifica le celle',

@@ -110,7 +110,21 @@ function AnnotationStudio() {
     onError: setError,
   })
   const tables = useTableGrids({ page, blocks, remote, engines: engines.engines, onSaved: reloadSums })
-  const approval = usePageApproval({ open, blocks, onError: setError })
+  const approval = usePageApproval({
+    open,
+    blocks,
+    onDraftsAutoConfirmed: (count) => labelToast.show(tn('annotate.draftsAutoConfirmedToast', count)),
+    onError: setError,
+  })
+  const selectedDraft = ann.selectedId?.startsWith('draft-')
+    ? blocks.drafts.find((d) => `draft-${d.serverId}` === ann.selectedId) ?? null
+    : null
+  const draftPreview = selectedDraft?.points && selectedDraft.points.length >= 2
+    ? {
+        points: selectedDraft.points.map(([x, y]) => ({ x: x * ratio, y: y * ratio })),
+        label: selectedDraft.label,
+      }
+    : null
 
   const deleteBlock = (id: string) => {
     const block = ann.blocks.find((x) => x.id === id)
@@ -304,6 +318,7 @@ function AnnotationStudio() {
                     showOverlays={display.settings.showOverlays}
                     overlayOpacity={display.settings.overlayOpacity}
                     onToggleOverlays={() => display.update({ showOverlays: !display.settings.showOverlays })}
+                    draftPreview={draftPreview}
                     overlay={review.on && review.consensus ? {
                       rects: overlayRects(review.consensus, review.view, ratio, {
                         resolved: review.resolved,
@@ -378,6 +393,7 @@ function AnnotationStudio() {
               onDraftGrid={drafts.setGrid}
               onSaveDraftGrid={drafts.saveGrid}
               onDraftConfirmed={drafts.setConfirmed}
+              onConfirmAllDrafts={drafts.confirmAllDrafts}
               onDraftReject={(id) => void drafts.reject(id)}
               onMove={ann.moveBlock}
               onUpdateBlock={tables.moveBox}

@@ -1906,6 +1906,10 @@ export const en: Dict = {
     blockRefOrder: 'Block #{n} ({label})',
     blockRefLabel: 'Block ({label})',
     approveUntouchedTableWarn: 'Some tables still contain unmodified OCR cells.',
+    draftsAutoConfirmedToast: {
+      one: 'Page approved and {count} draft confirmed.',
+      other: 'Page approved and {count} drafts confirmed.',
+    },
     title: 'Annotate',
     intro: 'Draw and correct blocks, tables, reading order and transcription. Work saves as you go; drafts stay unchecked until you confirm them, and approved pages become the reference for evaluating and fine-tuning models.',
     select: 'Select',
@@ -2215,6 +2219,10 @@ export const en: Dict = {
     resultsBody:
       'Model output, unverified drafts: fix the text here. Ticking “Verified” turns the block into a full annotation.',
     confirmDraft: 'Verified',
+    confirmAllDrafts: 'Confirm all drafts',
+    confirmingAllDrafts: 'Confirming…',
+    pendingDraftsCount: { one: '{count} pending draft', other: '{count} pending drafts' },
+    draftConfirmAdvanceHint: 'Alt+Enter confirms and advances',
     draftConfirmed: 'verified',
     draftGrid: 'Recognized grid {rows}×{cols}',
     parsedOutput: 'Parsed output · edit cells',

@@ -197,6 +197,36 @@ describe('useAnnotationState — shortcut preferences and modifier guards', () =
     expect(result.current.tool).toBe('rect')
   })
 
+  it('ignores tool shortcuts while a SELECT element is focused and suppresses shortcuts when a dialog is open', () => {
+    const { result } = renderHook(() => useAnnotationState(page(1), 1, []))
+    const initial = result.current.tool
+
+    const select = document.createElement('select')
+    document.body.appendChild(select)
+    select.focus()
+    act(() => {
+      select.dispatchEvent(new KeyboardEvent('keydown', { key: 'r', bubbles: true }))
+      window.dispatchEvent(new KeyboardEvent('keydown', { key: 'p' }))
+      window.dispatchEvent(new KeyboardEvent('keydown', { key: 'h' }))
+      window.dispatchEvent(new KeyboardEvent('keydown', { key: 'v' }))
+    })
+    expect(result.current.tool).toBe(initial)
+    select.remove()
+
+    const dialog = document.createElement('div')
+    dialog.setAttribute('role', 'dialog')
+    document.body.appendChild(dialog)
+    act(() => result.current.addBlock({ kind: 'rect', label: 'Text', points: [{ x: 0, y: 0 }, { x: 10, y: 10 }] }))
+    expect(result.current.blocks).toHaveLength(1)
+    act(() => {
+      window.dispatchEvent(new KeyboardEvent('keydown', { key: 'r' }))
+      window.dispatchEvent(new KeyboardEvent('keydown', { key: 'z', ctrlKey: true }))
+    })
+    expect(result.current.tool).toBe(initial)
+    expect(result.current.blocks).toHaveLength(1)
+    dialog.remove()
+  })
+
   it('disables bare v/r/p/h shortcuts when shortcut mode is disabled while keeping Ctrl+Z undo', () => {
     const { result } = renderHook(
       () => ({ ann: useAnnotationState(page(1), 1, []), shortcuts: useStudioShortcuts() }),

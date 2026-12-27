@@ -1,92 +1,86 @@
 // @vitest-environment jsdom
-import { afterEach, describe, expect, it, vi } from 'vitest'
-import { cleanup, fireEvent, render, screen, waitFor } from '@testing-library/react'
-import '@testing-library/jest-dom/vitest'
-import { ConfirmProvider } from '../app/confirm'
-import { apiDelete } from '../lib/api'
+import { describe, expect, it, vi } from 'vitest'
+import { act, renderHook } from '@testing-library/react'
+import type { PageItem } from '../lib/types'
 import { useDraftActions } from './useDraftActions'
 import type { PageBlocks } from './usePageBlocks'
 
-vi.mock('../lib/api', () => ({
-  apiDelete: vi.fn(async () => ({ annotation_revision: 4 })),
-  apiPut: vi.fn(),
-}))
-
-afterEach(() => {
-  cleanup()
-  vi.mocked(apiDelete).mockClear()
-})
-
-function Harness({ blocks }: { blocks: PageBlocks }) {
-  const actions = useDraftActions({
-    page: null,
-    ratio: 1,
-    blocks,
-    onTableSaved: vi.fn(),
-    onError: vi.fn(),
-  })
-  return (
-    <button type="button" onClick={() => void actions.reject(42)}>
-      Trigger reject
-    </button>
-  )
+const samplePage: PageItem = {
+  id: 7,
+  project_id: 1,
+  rel_path: 'folio_001.png',
+  abs_path: '/tmp/folio_001.png',
+  source_kind: 'image',
+  pdf_page: null,
+  width: 1000,
+  height: 1400,
+  issue_date: null,
+  issue_no: null,
+  page_no: null,
+  page_type: 'index',
+  status: 'in_progress',
+  created_at: '2026-01-01T00:00:00',
 }
 
-function makeBlocks(): PageBlocks {
-  const forgetBlock = vi.fn()
-  const setDrafts = vi.fn()
-  const flush = vi.fn(async () => {})
-  return {
-    ann: {
-      getRevision: () => 3,
-      runExternal: async <T,>(fn: () => Promise<T>) => fn(),
-      forgetBlock,
-      pushStep: vi.fn(),
-    },
-    draftEdits: { flush, schedule: vi.fn() },
-    drafts: [{ serverId: 42, content: 'Draft text' }],
-    setDrafts,
-    patchDraft: vi.fn(),
-    patchBlock: vi.fn(),
-    apply: vi.fn(),
-  } as unknown as PageBlocks
-}
+describe('useDraftActions — confirmAllDrafts', () => {
+  it('flushes pending edits, patches every pending draft, refreshes blocks once, and supports undo', async () => {
+    const flush = vi.fn().mockResolvedValue(undefined)
+    const patchBlock = vi.fn().mockResolvedValue({ annotation_revision: 2 })
+    const apply = vi.fn().mockResolvedValue(undefined)
+    const pushStep = vi.fn()
+    const setDrafts = vi.fn()
+    const onError = vi.fn()
 
-describe('useDraftActions — reject confirmation', () => {
-  it('does not delete the block when confirmation is cancelled', async () => {
-    const blocks = makeBlocks()
-    render(
-      <ConfirmProvider>
-        <Harness blocks={blocks} />
-      </ConfirmProvider>,
+    const blocks = {
+      ann: {
+        blocks: [{ id: 'srv-10', serverId: 10 }],
+        pushStep,
+        runExternal: vi.fn(),
+        getRevision: () => 1,
+        forgetBlock: vi.fn(),
+      },
+      drafts: [
+        { serverId: 10, label: 'Text', content: 'Already on canvas', confirmed: false },
+        { serverId: 11, label: 'Header', content: 'REGISTRO 1842', confirmed: false },
+        { serverId: 12, label: 'Text', content: 'Partita 100', confirmed: false },
+      ],
+      setDrafts,
+      patchDraft: vi.fn(),
+      patchBlock,
+      draftEdits: { schedule: vi.fn(), flush, dirty: false },
+      apply,
+    } as unknown as PageBlocks
+
+    const { result } = renderHook(() =>
+      useDraftActions({
+        page: samplePage,
+        ratio: 0.5,
+        blocks,
+        onTableSaved: vi.fn(),
+        onError,
+      }),
     )
 
-    fireEvent.click(screen.getByRole('button', { name: 'Trigger reject' }))
-    expect(await screen.findByText('Scartare questa bozza?')).toBeInTheDocument()
+    await act(async () => {
+      await result.current.confirmAllDrafts()
+    })
 
-    fireEvent.click(screen.getByRole('button', { name: 'Annulla' }))
-    await waitFor(() => expect(screen.queryByText('Scartare questa bozza?')).not.toBeInTheDocument())
-    expect(apiDelete).not.toHaveBeenCalled()
-    expect(blocks.draftEdits.flush).not.toHaveBeenCalled()
-    expect(blocks.ann.forgetBlock).not.toHaveBeenCalled()
-    expect(blocks.setDrafts).not.toHaveBeenCalled()
-  })
+    expect(flush).toHaveBeenCalledTimes(1)
+    expect(patchBlock).toHaveBeenCalledTimes(2)
+    expect(patchBlock).toHaveBeenNthCalledWith(1, 11, { confirmed: true })
+    expect(patchBlock).toHaveBeenNthCalledWith(2, 12, { confirmed: true })
+    expect(apply).toHaveBeenCalledTimes(1)
+    expect(apply).toHaveBeenCalledWith(samplePage, 0.5)
+    expect(pushStep).toHaveBeenCalledTimes(1)
+    expect(onError).not.toHaveBeenCalled()
 
-  it('deletes the block and removes the draft when confirmation is accepted', async () => {
-    const blocks = makeBlocks()
-    render(
-      <ConfirmProvider>
-        <Harness blocks={blocks} />
-      </ConfirmProvider>,
-    )
-
-    fireEvent.click(screen.getByRole('button', { name: 'Trigger reject' }))
-    expect(await screen.findByText('Scartare questa bozza?')).toBeInTheDocument()
-
-    fireEvent.click(screen.getByRole('button', { name: 'Scarta bozza' }))
-    await waitFor(() => expect(apiDelete).toHaveBeenCalledWith('/blocks/42?expected_revision=3'))
-    expect(blocks.draftEdits.flush).toHaveBeenCalledTimes(1)
-    expect(blocks.ann.forgetBlock).toHaveBeenCalledWith(42)
-    expect(blocks.setDrafts).toHaveBeenCalledTimes(1)
+    // Undo unconfirms both drafts in one batch and refreshes once
+    const step = pushStep.mock.calls[0][0] as { undo: () => Promise<void> }
+    await act(async () => {
+      await step.undo()
+    })
+    expect(patchBlock).toHaveBeenCalledWith(11, { confirmed: false })
+    expect(patchBlock).toHaveBeenCalledWith(12, { confirmed: false })
+    expect(apply).toHaveBeenCalledTimes(2)
   })
 })
