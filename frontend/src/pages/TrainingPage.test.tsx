@@ -8,6 +8,7 @@ import { setLocale } from '../i18n'
 import { ApiError } from '../lib/api'
 import TrainingPage from './TrainingPage'
 import type { AutoTrainingJob, TrainingStatus } from '../lib/types'
+import { TestQueryProvider } from '../test/queryWrapper'
 
 const mockGet = vi.fn()
 const mockPost = vi.fn()
@@ -91,11 +92,13 @@ function baseGet(path: string): unknown | undefined {
 
 function renderPage(initialEntry = '/progetti/1/fine-tuning/training') {
   return render(
-    <MemoryRouter initialEntries={[initialEntry]}>
-      <ConfirmProvider>
-        <TrainingPage />
-      </ConfirmProvider>
-    </MemoryRouter>,
+    <TestQueryProvider>
+      <MemoryRouter initialEntries={[initialEntry]}>
+        <ConfirmProvider>
+          <TrainingPage />
+        </ConfirmProvider>
+      </MemoryRouter>
+    </TestQueryProvider>,
   )
 }
 
