@@ -26,7 +26,14 @@ from ..models import indra_ocr as indra_spec
 from ..models import ocria_nano as ocria_nano_spec
 from ..models import monkeyocrv2 as reference
 from ..models.indra_ocr import INDRA_LABELS
-from ..models.types import FAMILY_FORMULA, FAMILY_TABLE, FAMILY_TEXT, GLM_TRAIN_PROMPTS
+from ..models.types import (
+    CANONICAL_END2END_PROMPT,
+    CANONICAL_TRAIN_PROMPTS,
+    FAMILY_FORMULA,
+    FAMILY_TABLE,
+    FAMILY_TEXT,
+    GLM_TRAIN_PROMPTS,
+)
 from ..models.xiaomi_ocr import XIAOMI_PAGE_MAX_EDGE, XIAOMI_TASK_PROMPTS
 
 from .model_labels import (
@@ -208,14 +215,11 @@ class MonkeyOCRv2ParsingAdapter:
     )
 
     _PROMPTS = {
-        "layout": "Please output the categories and coordinates of the document elements in reading order.",
-        "text": "Please output the text content from the image.",
-        "table": "Please extract the table from the image and represent it in OTSL format.",
-        "formula": "Please write out the expression of the formula in the image using LaTeX format.",
-        "end2end": (
-            "List the document elements in reading order, including their categories, "
-            "coordinates, and the content of each element."
-        ),
+        "layout": CANONICAL_TRAIN_PROMPTS["layout"],
+        "text": CANONICAL_TRAIN_PROMPTS["text_rec"],
+        "table": CANONICAL_TRAIN_PROMPTS["table"],
+        "formula": CANONICAL_TRAIN_PROMPTS["formula"],
+        "end2end": CANONICAL_END2END_PROMPT,
     }
 
     def prompt_for(self, task: str, label: str | None = None) -> str | None:
@@ -1973,7 +1977,7 @@ class GeminiArgonAdapter(_StubAdapter):
     )
 
     _PROMPTS = {
-        "text": "Please output the text content from the image.",
+        "text": CANONICAL_TRAIN_PROMPTS["text_rec"],
         # The constraint on the tokens is not cosmetic: measured, without it the model emits
         # `<ched>/<splt>/<uched>`, which `otsl.otsl_to_grid` (and the official oracle
         # `otsl_to_html`) do not recognise.

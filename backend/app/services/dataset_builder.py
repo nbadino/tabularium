@@ -29,13 +29,12 @@ from .i18n import msg
 from .. import config
 from ..adapters import exports as exportstore
 from ..adapters import projects as projectstore
+from ..models.types import CANONICAL_TRAIN_PROMPTS
 
-LAYOUT_PROMPT = "Please output the categories and coordinates of the document elements in reading order."
-TEXT_PROMPT = "Please output the text content from the image."
-TABLE_PROMPT = "Please extract the table from the image and represent it in OTSL format."
-FORMULA_PROMPT = (
-    "Please write out the expression of the formula in the image using LaTeX format."
-)
+LAYOUT_PROMPT = CANONICAL_TRAIN_PROMPTS["layout"]
+TEXT_PROMPT = CANONICAL_TRAIN_PROMPTS["text_rec"]
+TABLE_PROMPT = CANONICAL_TRAIN_PROMPTS["table"]
+FORMULA_PROMPT = CANONICAL_TRAIN_PROMPTS["formula"]
 
 
 def _training_prompt(recipe, adapter, task: str, label: str | None = None) -> str:
