@@ -1,8 +1,21 @@
 import fs from 'node:fs'
 import path from 'node:path'
-import { describe, expect, it, vi } from 'vitest'
-import { DEFAULT_LOCALE, dicts, getLocale, LOCALES, load, setLocale, t, tn } from './index'
-import { it as itDict } from './it'
+import { afterEach, describe, expect, it, vi } from 'vitest'
+import { en as enDict } from './en'
+import { fr as frDict } from './fr'
+import {
+  __testing,
+  DEFAULT_LOCALE,
+  getLocale,
+  initI18n,
+  LOCALES,
+  load,
+  preloadLocales,
+  setLocale,
+  t,
+  tn,
+} from './index'
+import { type Dict, it as itDict } from './it'
 
 // Vitest runs in a Node environment: we provide only the DOM fragment the language selector uses,
 // without introducing a full browser dependency.
@@ -156,9 +169,9 @@ describe('i18n', () => {
     const placeholders = (s: string) => Array.from(s.matchAll(/\{(\w+)\}/g), (m) => m[1]).sort()
 
     for (const code of codes) {
-      const itVal = (dicts.it.errors.codes as Record<string, string>)[code]
-      const enVal = (dicts.en.errors.codes as Record<string, string>)[code]
-      const frVal = (dicts.fr.errors.codes as Record<string, string>)[code]
+      const itVal = (itDict.errors.codes as Record<string, string>)[code]
+      const enVal = (enDict.errors.codes as Record<string, string>)[code]
+      const frVal = (frDict.errors.codes as Record<string, string>)[code]
       expect(itVal, `missing it translation for errors.codes.${code}`).toBeTruthy()
       expect(enVal, `missing en translation for errors.codes.${code}`).toBeTruthy()
       expect(frVal, `missing fr translation for errors.codes.${code}`).toBeTruthy()
@@ -303,5 +316,147 @@ describe('i18n', () => {
       unused,
       `Found ${unused.length} unreferenced i18n leaf key(s):\n${unused.join('\n')}`,
     ).toEqual([])
+  })
+})
+
+function deferred<T>() {
+  let resolve!: (value: T) => void
+  let reject!: (reason?: unknown) => void
+  const promise = new Promise<T>((res, rej) => {
+    resolve = res
+    reject = rej
+  })
+  return { promise, resolve, reject }
+}
+
+describe('lazy locale loading', () => {
+  afterEach(async () => {
+    __testing.restoreLoaders()
+    await preloadLocales()
+    await setLocale('it')
+  })
+
+  it('loads an uncached locale lazily, caches it, and switches synchronously on repeat calls', async () => {
+    const loaders = {
+      en: vi.fn(async () => enDict),
+      it: vi.fn(async () => itDict),
+      fr: vi.fn(async () => frDict),
+    }
+    __testing.resetCache(loaders)
+
+    await initI18n('en')
+    expect(loaders.en).toHaveBeenCalledTimes(1)
+    expect(loaders.it).not.toHaveBeenCalled()
+    expect(loaders.fr).not.toHaveBeenCalled()
+    expect(getLocale()).toBe('en')
+    expect(t('home.progress', { pct: 42 })).toBe('Progress 42%')
+
+    // First switch to fr loads the chunk asynchronously.
+    await setLocale('fr')
+    expect(loaders.fr).toHaveBeenCalledTimes(1)
+    expect(getLocale()).toBe('fr')
+    expect(localStorage.getItem('tabularium.locale')).toBe('fr')
+    expect(document.documentElement.lang).toBe('fr')
+
+    // Repeat switches between cached locales apply synchronously without re-fetching.
+    void setLocale('en')
+    expect(getLocale()).toBe('en')
+    expect(loaders.en).toHaveBeenCalledTimes(1)
+    void setLocale('fr')
+    expect(getLocale()).toBe('fr')
+    expect(loaders.fr).toHaveBeenCalledTimes(1)
+  })
+
+  it('ignores stale out-of-order responses during rapid language toggling', async () => {
+    const itPending = deferred<Dict>()
+    const frPending = deferred<Dict>()
+    __testing.resetCache({
+      en: vi.fn(async () => enDict),
+      it: vi.fn(() => itPending.promise),
+      fr: vi.fn(() => frPending.promise),
+    })
+
+    await initI18n('en')
+
+    const first = setLocale('it')
+    const second = setLocale('fr')
+
+    // Latest requested locale resolves first.
+    frPending.resolve(frDict)
+    await second
+    expect(getLocale()).toBe('fr')
+    expect(localStorage.getItem('tabularium.locale')).toBe('fr')
+    expect(document.documentElement.lang).toBe('fr')
+
+    // Earlier request resolves afterwards and must not overwrite the latest choice.
+    itPending.resolve(itDict)
+    await first
+    expect(getLocale()).toBe('fr')
+    expect(localStorage.getItem('tabularium.locale')).toBe('fr')
+    expect(document.documentElement.lang).toBe('fr')
+  })
+
+  it('cancels an in-flight uncached switch if the user switches back to a cached locale', async () => {
+    const frPending = deferred<Dict>()
+    __testing.resetCache({
+      en: vi.fn(async () => enDict),
+      fr: vi.fn(() => frPending.promise),
+    })
+
+    await initI18n('en')
+
+    const pending = setLocale('fr')
+    // Switch back to already-cached English before French resolves.
+    void setLocale('en')
+    expect(getLocale()).toBe('en')
+
+    frPending.resolve(frDict)
+    await pending
+    expect(getLocale()).toBe('en')
+    expect(document.documentElement.lang).toBe('en')
+  })
+
+  it('keeps the current working language on transient chunk errors and allows retries', async () => {
+    let shouldFail = true
+    const frLoader = vi.fn(async () => {
+      if (shouldFail) throw new Error('network error')
+      return frDict
+    })
+    __testing.resetCache({
+      en: vi.fn(async () => enDict),
+      fr: frLoader,
+    })
+
+    await initI18n('en')
+    localStorage.setItem('tabularium.locale', 'en')
+
+    await setLocale('fr')
+    expect(frLoader).toHaveBeenCalledTimes(1)
+    expect(getLocale()).toBe('en')
+    expect(localStorage.getItem('tabularium.locale')).toBe('en')
+    expect(document.documentElement.lang).toBe('en')
+    expect(t('home.progress', { pct: 10 })).toBe('Progress 10%')
+
+    // Retry after transient failure recovers cleanly.
+    shouldFail = false
+    await setLocale('fr')
+    expect(frLoader).toHaveBeenCalledTimes(2)
+    expect(getLocale()).toBe('fr')
+    expect(localStorage.getItem('tabularium.locale')).toBe('fr')
+    expect(document.documentElement.lang).toBe('fr')
+  })
+
+  it('falls back to DEFAULT_LOCALE in initI18n if the stored locale chunk fails', async () => {
+    __testing.resetCache({
+      en: vi.fn(async () => enDict),
+      fr: vi.fn(async () => {
+        throw new Error('chunk missing')
+      }),
+    })
+
+    await initI18n('fr')
+    expect(getLocale()).toBe(DEFAULT_LOCALE)
+    expect(document.documentElement.lang).toBe(DEFAULT_LOCALE)
+    expect(t('home.progress', { pct: 5 })).toBe('Progress 5%')
   })
 })

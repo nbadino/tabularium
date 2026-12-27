@@ -11,9 +11,7 @@
  * inside helpers such as `vocab.ts` or `errors.ts` — is updated.
  */
 import { useSyncExternalStore } from 'react'
-import { en } from './en'
-import { fr } from './fr'
-import { type Dict, it } from './it'
+import type { Dict } from './it'
 
 export type Locale = 'it' | 'en' | 'fr'
 export type { Dict }
@@ -26,7 +24,17 @@ export const LOCALE_LABELS: Record<Locale, string> = {
   fr: 'Français',
 }
 
-export const dicts: Record<Locale, Dict> = { it, en, fr }
+type LocaleLoader = () => Promise<Dict>
+
+const defaultLoaders: Record<Locale, LocaleLoader> = {
+  it: () => import('./it').then((m) => m.it),
+  en: () => import('./en').then((m) => m.en),
+  fr: () => import('./fr').then((m) => m.fr),
+}
+
+let activeLoaders: Record<Locale, LocaleLoader> = { ...defaultLoaders }
+const cache: Partial<Record<Locale, Dict>> = {}
+const inFlight: Partial<Record<Locale, Promise<Dict>>> = {}
 
 const KEY = 'tabularium.locale'
 
@@ -45,6 +53,7 @@ export function load(): Locale {
 }
 
 let current: Locale = load()
+let requestSeq = 0
 if (typeof document !== 'undefined') document.documentElement.lang = current
 const listeners = new Set<() => void>()
 
@@ -59,11 +68,60 @@ function getSnapshot(): Locale {
   return current
 }
 
+function notify(): void {
+  listeners.forEach((fn) => {
+    fn()
+  })
+}
+
 export function getLocale(): Locale {
   return current
 }
 
-export function setLocale(locale: Locale): void {
+/** Load and cache a single locale dictionary chunk, deduplicating in-flight loads. */
+export function loadLocale(locale: Locale): Promise<Dict> {
+  const cached = cache[locale]
+  if (cached) return Promise.resolve(cached)
+  const pending = inFlight[locale]
+  if (pending) return pending
+  const promise = activeLoaders[locale]()
+    .then((dict) => {
+      cache[locale] = dict
+      return dict
+    })
+    .finally(() => {
+      delete inFlight[locale]
+    })
+  inFlight[locale] = promise
+  return promise
+}
+
+/** Preload the active locale before mounting React, falling back to English on chunk error. */
+export async function initI18n(locale: Locale = current): Promise<void> {
+  current = locale
+  if (typeof document !== 'undefined') document.documentElement.lang = current
+  try {
+    await loadLocale(locale)
+  } catch {
+    if (locale !== DEFAULT_LOCALE) {
+      try {
+        await loadLocale(DEFAULT_LOCALE)
+        current = DEFAULT_LOCALE
+        if (typeof document !== 'undefined') document.documentElement.lang = current
+      } catch {
+        /* both failed: render with key fallback */
+      }
+    }
+  }
+  notify()
+}
+
+/** Preload all locale dictionaries into memory (used by test setup). */
+export async function preloadLocales(): Promise<void> {
+  await Promise.all(LOCALES.map((locale) => loadLocale(locale)))
+}
+
+function applyLocale(locale: Locale): void {
   if (locale === current) return
   current = locale
   try {
@@ -73,9 +131,56 @@ export function setLocale(locale: Locale): void {
   }
   // The module can also be imported in Node tests or during prerendering.
   if (typeof document !== 'undefined') document.documentElement.lang = locale
-  listeners.forEach((fn) => {
-    fn()
-  })
+  notify()
+}
+
+/**
+ * Switch the active locale. Applies synchronously when the target dictionary is already cached;
+ * otherwise loads the chunk asynchronously, ignores stale out-of-order responses, and keeps the
+ * current working language on transient chunk errors.
+ */
+export function setLocale(locale: Locale): void | Promise<void> {
+  const seq = ++requestSeq
+  if (locale === current) {
+    if (cache[locale]) return
+    return loadLocale(locale).then(
+      () => {
+        if (seq !== requestSeq) return
+        notify()
+      },
+      () => {
+        /* chunk failed to load: keep current state */
+      },
+    )
+  }
+  if (cache[locale]) {
+    applyLocale(locale)
+    return
+  }
+  return loadLocale(locale).then(
+    () => {
+      if (seq !== requestSeq) return
+      applyLocale(locale)
+    },
+    () => {
+      /* chunk failed to load: stay on the current working language */
+    },
+  )
+}
+
+/** Internal hooks for deterministic async/race unit tests. */
+export const __testing = {
+  resetCache(loadersOverride?: Partial<Record<Locale, LocaleLoader>>): void {
+    for (const l of LOCALES) {
+      delete cache[l]
+      delete inFlight[l]
+    }
+    requestSeq = 0
+    activeLoaders = { ...defaultLoaders, ...loadersOverride }
+  },
+  restoreLoaders(): void {
+    activeLoaders = { ...defaultLoaders }
+  },
 }
 
 /** Fallback order: the current language first, then English, then the Italian base. */
@@ -133,7 +238,9 @@ function pluralForm(locale: Locale, n: number): 'one' | 'other' {
 export function t(key: string, vars?: Record<string, string | number>): string {
   const path = key.split('.')
   for (const l of fallbackOrder()) {
-    const leaf = getLeaf(dicts[l], path)
+    const dict = cache[l]
+    if (!dict) continue
+    const leaf = getLeaf(dict, path)
     if (typeof leaf === 'string') return interp(leaf, vars)
     if (leaf) return interp(leaf.other, vars)
   }
@@ -145,7 +252,9 @@ export function tn(key: string, n: number, vars?: Record<string, string | number
   const path = key.split('.')
   const v = { ...vars, count: n }
   for (const l of fallbackOrder()) {
-    const leaf = getLeaf(dicts[l], path)
+    const dict = cache[l]
+    if (!dict) continue
+    const leaf = getLeaf(dict, path)
     if (typeof leaf === 'string') return interp(leaf, v)
     if (leaf) return interp(leaf[pluralForm(l, n)], v)
   }
@@ -154,7 +263,7 @@ export function tn(key: string, n: number, vars?: Record<string, string | number
 
 export interface I18n {
   locale: Locale
-  setLocale: (locale: Locale) => void
+  setLocale: (locale: Locale) => void | Promise<void>
   t: (key: string, vars?: Record<string, string | number>) => string
   tn: (key: string, n: number, vars?: Record<string, string | number>) => string
 }

@@ -3,6 +3,7 @@ import React from 'react'
 import ReactDOM from 'react-dom/client'
 import { BrowserRouter } from 'react-router'
 import App from './App'
+import { initI18n } from './i18n'
 import './index.css'
 
 // Images with `data-fade` surface when they are ready (index.css). The `load`/`error` events do
@@ -23,12 +24,18 @@ const queryClient = new QueryClient({
 // `/tabularium/` would treat the prefix as a route.
 const basename = import.meta.env.BASE_URL.replace(/\/$/, '') || '/'
 
-ReactDOM.createRoot(document.getElementById('root')!).render(
-  <React.StrictMode>
-    <QueryClientProvider client={queryClient}>
-      <BrowserRouter basename={basename}>
-        <App />
-      </BrowserRouter>
-    </QueryClientProvider>
-  </React.StrictMode>,
-)
+const mount = () => {
+  ReactDOM.createRoot(document.getElementById('root')!).render(
+    <React.StrictMode>
+      <QueryClientProvider client={queryClient}>
+        <BrowserRouter basename={basename}>
+          <App />
+        </BrowserRouter>
+      </QueryClientProvider>
+    </React.StrictMode>,
+  )
+}
+
+void initI18n()
+  .catch(() => {})
+  .finally(mount)
