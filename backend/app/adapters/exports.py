@@ -23,7 +23,7 @@ def pages_with_blocks(project_id: int) -> dict[int, dict[str, Any]]:
     page_data: dict[int, dict[str, Any]] = {}
     with connect() as conn:
         pages = conn.execute(
-            "SELECT * FROM pages WHERE project_id=? AND status != 'missing' ORDER BY id",
+            "SELECT * FROM pages WHERE project_id=? AND deleted_at IS NULL AND status != 'missing' ORDER BY id",
             (project_id,),
         ).fetchall()
         for page in pages:
@@ -99,7 +99,7 @@ def pages_with_blocks(project_id: int) -> dict[int, dict[str, Any]]:
 def page_count(project_id: int) -> int:
     with connect() as conn:
         row = conn.execute(
-            "SELECT COUNT(*) AS n FROM pages WHERE project_id=? AND status != 'missing'",
+            "SELECT COUNT(*) AS n FROM pages WHERE project_id=? AND deleted_at IS NULL AND status != 'missing'",
             (project_id,),
         ).fetchone()
     return int(row["n"]) if row is not None else 0
@@ -113,7 +113,7 @@ def eligible_page_status(project_id: int) -> dict[int, str]:
     """
     with connect() as conn:
         rows = conn.execute(
-            "SELECT p.id, p.status FROM pages p WHERE p.project_id=? AND p.status != 'missing' "
+            "SELECT p.id, p.status FROM pages p WHERE p.project_id=? AND p.deleted_at IS NULL AND p.status != 'missing' "
             "AND EXISTS (SELECT 1 FROM blocks b WHERE b.page_id=p.id AND NOT ("
             "p.status IN ('approved','exported') AND b.prefill_source IS NOT NULL AND b.confirmed=0))",
             (project_id,),

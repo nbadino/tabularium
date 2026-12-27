@@ -63,7 +63,7 @@ def assign(page_id: int, payload: AssignmentIn, request: Request, user: Resource
     return notify(out, user)
 
 @router.post('/api/projects/{project_id}/pages/bulk-work')
-def bulk_assign(project_id: int, payload: BulkAssignmentIn, request: Request, user: dict = Depends(require_resource(write=True))):
+def bulk_assign(project_id: int, payload: BulkAssignmentIn, request: Request, user: ResourceWrite):
     with connect() as conn:
         report = work.bulk_assign(
             conn,

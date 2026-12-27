@@ -384,4 +384,46 @@ def test_db_at_32_gets_tables_grid_hash():
         assert row["grid_hash"] is None
         indexes = {r["name"] for r in conn.execute("PRAGMA index_list(tables)")}
         assert "idx_tables_block_hash" in indexes
+def test_db_at_32_gets_soft_delete_columns_and_partial_indexes():
+    """Migration 33 adds deleted_at/deleted_by and makes idx_pages_unique partial on active pages."""
+    with _fresh_conn() as conn:
+        db.init_db()
+        conn.execute("DROP INDEX IF EXISTS idx_pages_unique")
+        conn.execute("DROP INDEX IF EXISTS idx_pages_trash")
+        conn.execute("DROP INDEX IF EXISTS idx_projects_trash")
+        conn.execute("ALTER TABLE pages DROP COLUMN deleted_at")
+        conn.execute("ALTER TABLE pages DROP COLUMN deleted_by")
+        conn.execute("ALTER TABLE projects DROP COLUMN deleted_at")
+        conn.execute("ALTER TABLE projects DROP COLUMN deleted_by")
+        conn.execute("UPDATE meta SET value='32' WHERE key='schema_version'")
+        conn.execute("INSERT INTO projects (name, root_dir) VALUES ('p', '/tmp/p')")
+        conn.commit()
+
+    db.init_db()
+
+    with db.connect() as conn:
+        assert _version(conn) == db.SCHEMA_VERSION
+        project_cols = {r["name"] for r in conn.execute("PRAGMA table_info(projects)")}
+        page_cols = {r["name"] for r in conn.execute("PRAGMA table_info(pages)")}
+        assert {"deleted_at", "deleted_by"} <= project_cols
+        assert {"deleted_at", "deleted_by"} <= page_cols
+        indexes = {
+            r["name"]: r["sql"]
+            for r in conn.execute("SELECT name, sql FROM sqlite_master WHERE type='index'")
+        }
+        assert "idx_pages_trash" in indexes
+        assert "idx_projects_trash" in indexes
+        assert "WHERE deleted_at IS NULL" in (indexes.get("idx_pages_unique") or "")
+        # Partial unique index allows inserting a new active page with the same path as a trashed one.
+        conn.execute(
+            "INSERT INTO pages (project_id, rel_path, abs_path, deleted_at) "
+            "VALUES (1, 'a.png', '/tmp/p/a.png', '2026-01-01T00:00:00+00:00')"
+        )
+        conn.execute(
+            "INSERT INTO pages (project_id, rel_path, abs_path) VALUES (1, 'a.png', '/tmp/p/a.png')"
+        )
+        with pytest.raises(sqlite3.IntegrityError):
+            conn.execute(
+                "INSERT INTO pages (project_id, rel_path, abs_path) VALUES (1, 'a.png', '/tmp/p/a.png')"
+            )
 

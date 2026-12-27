@@ -436,6 +436,76 @@ def test_sample_project_missing_asset_returns_500_and_cleans_up(monkeypatch, tmp
 
 def test_sample_project_requires_editor_role(monkeypatch):
     """POST /api/projects/sample enforces the editor role when auth is enabled."""
+def test_project_soft_delete_restore_purge_and_expiry(tmp_path: Path):
+    from datetime import datetime, timedelta, timezone
+    from app.services import pages as pagesvc
+    from app.services import trash as trashsvc
+
+    archive = _make_archive(tmp_path, n=2)
+    with TestClient(app) as client:
+        pid = client.post(
+            "/api/projects", json={"name": "Archive 1848", "archive_dir": str(archive)}
+        ).json()["id"]
+        assert client.post(f"/api/projects/{pid}/scan").status_code == 200
+        pages = client.get(f"/api/projects/{pid}/pages").json()["items"]
+        assert len(pages) == 3
+
+        # Generate thumbnails for all pages before deleting anything.
+        for p in pages:
+            assert client.get(f"/api/pages/{p['id']}/thumbnail").status_code == 200
+
+        # Soft-delete one page earlier so we can verify project restore preserves it in page Trash.
+        earlier_page_id = pages[0]["id"]
+        assert client.delete(f"/api/pages/{earlier_page_id}").status_code == 200
+        earlier_ts = (datetime.now(timezone.utc) - timedelta(hours=2)).isoformat(timespec="seconds")
+        with connect() as conn:
+            conn.execute("UPDATE pages SET deleted_at=? WHERE id=?", (earlier_ts, earlier_page_id))
+
+        # Soft-delete the project: hidden from active list, visible in Trash, thumbnails kept.
+        r_del = client.delete(f"/api/projects/{pid}?confirm=true")
+        assert r_del.status_code == 200 and r_del.json()["trashed"] is True
+        assert client.get(f"/api/projects/{pid}").status_code == 404
+        assert all(p["id"] != pid for p in client.get("/api/projects").json()["items"])
+        trashed_projects = client.get("/api/projects/trash").json()
+        entry = next(p for p in trashed_projects["items"] if p["id"] == pid)
+        assert entry["pages_count"] == 2
+        assert entry["days_remaining"] == 14
+        for p in pages:
+            assert pagesvc.thumb_path(p["id"]).exists()
+
+        # Restore project: restores the 2 active pages, leaves earlier_page_id in page Trash!
+        r_res = client.post(f"/api/projects/{pid}/restore")
+        assert r_res.status_code == 200
+        assert r_res.json()["pages_restored"] == 2
+        assert client.get(f"/api/projects/{pid}").status_code == 200
+        active_ids = {p["id"] for p in client.get(f"/api/projects/{pid}/pages").json()["items"]}
+        assert active_ids == {pages[1]["id"], pages[2]["id"]}
+        page_trash_ids = [p["id"] for p in client.get(f"/api/projects/{pid}/trash/pages").json()["items"]]
+        assert page_trash_ids == [earlier_page_id]
+
+        # Soft-delete again, then permanently purge (requires ?confirm=true).
+        assert client.delete(f"/api/projects/{pid}?confirm=true").status_code == 200
+        assert client.delete(f"/api/projects/{pid}/purge").status_code == 400
+        r_purge = client.delete(f"/api/projects/{pid}/purge?confirm=true")
+        assert r_purge.status_code == 200 and r_purge.json()["purged"] is True
+        assert all(p["id"] != pid for p in client.get("/api/projects/trash").json()["items"])
+        for p in pages:
+            assert not pagesvc.thumb_path(p["id"]).exists()
+        # External archive_dir files are never touched.
+        assert (archive / "page_000.png").is_file()
+
+        # 14-day expiry automatically purges expired trashed projects.
+        pid_exp = client.post("/api/projects", json={"name": "Expired Proj"}).json()["id"]
+        assert client.delete(f"/api/projects/{pid_exp}?confirm=true").status_code == 200
+        old_ts = (datetime.now(timezone.utc) - timedelta(days=15)).isoformat(timespec="seconds")
+        with connect() as conn:
+            conn.execute("UPDATE projects SET deleted_at=? WHERE id=?", (old_ts, pid_exp))
+        summary = trashsvc.purge_expired_trash()
+        assert summary["projects"] >= 1
+        assert all(p["id"] != pid_exp for p in client.get("/api/projects/trash").json()["items"])
+
+
+def test_project_delete_errors_localized_en_it_fr(monkeypatch):
     from app import config
     from app.db import init_db
     from app.services import users as usersvc
@@ -461,4 +531,28 @@ def test_sample_project_requires_editor_role(monkeypatch):
         created = client.post("/api/projects/sample")
         assert created.status_code == 201, created.text
         assert created.json()["owner_id"] == editor["id"]
+    with TestClient(app) as client:
+        with connect() as conn:
+            usersvc.create_user(conn, "owner_loc", "password123", role="editor")
+            editor = usersvc.create_user(conn, "editor_loc", "password123", role="editor")
+        assert client.post("/api/auth/login", json={"username": "owner_loc", "password": "password123"}).status_code == 200
+        pid = client.post("/api/projects", json={"name": "LocProj"}).json()["id"]
+        assert client.put(f"/api/projects/{pid}/members/{editor['id']}", json={"role": "editor"}).status_code == 200
+
+        # Unconfirmed delete -> localized 400 in EN, IT, FR.
+        for lang, needle in (("en", "confirm=true"), ("it", "operazione distruttiva"), ("fr", "opération destructive")):
+            r = client.delete(f"/api/projects/{pid}", headers={"Accept-Language": lang})
+            assert r.status_code == 400
+            assert needle in r.json()["detail"].lower()
+
+        # Non-owner editor -> localized 403 in EN, IT, FR.
+        assert client.post("/api/auth/login", json={"username": "editor_loc", "password": "password123"}).status_code == 200
+        for lang, needle in (
+            ("en", "only the project owner"),
+            ("it", "solo il proprietario"),
+            ("fr", "seul le propriétaire"),
+        ):
+            r = client.delete(f"/api/projects/{pid}?confirm=true", headers={"Accept-Language": lang})
+            assert r.status_code == 403
+            assert needle in r.json()["detail"].lower()
 

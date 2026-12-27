@@ -135,7 +135,7 @@ def _job(project_id: int, job_id: str, request: Request) -> dict:
 @router.get("/api/projects/{project_id}/iiif/jobs")
 def list_import_jobs(
     project_id: int, request: Request,
-    _auth: dict = Depends(require_resource(write=False)),
+    _auth: ResourceRead,
 ) -> dict:
     from .projects import _get_project_or_404  # noqa: PLC0415
 

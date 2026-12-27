@@ -15,7 +15,7 @@ from contextlib import closing
 
 from . import config
 
-SCHEMA_VERSION = "33"
+SCHEMA_VERSION = "34"
 
 _SCHEMA = """
 CREATE TABLE IF NOT EXISTS meta (
@@ -29,7 +29,9 @@ CREATE TABLE IF NOT EXISTS projects (
     root_dir      TEXT    NOT NULL,
     archive_dir   TEXT,
     settings_json TEXT    NOT NULL DEFAULT '{}',
-    created_at    TEXT    NOT NULL DEFAULT (datetime('now'))
+    created_at    TEXT    NOT NULL DEFAULT (datetime('now')),
+    deleted_at    TEXT,
+    deleted_by    INTEGER REFERENCES users(id) ON DELETE SET NULL
 );
 
 CREATE TABLE IF NOT EXISTS pages (
@@ -48,7 +50,9 @@ CREATE TABLE IF NOT EXISTS pages (
     status      TEXT    NOT NULL DEFAULT 'new',
     thumb_path  TEXT,
     meta_json   TEXT    NOT NULL DEFAULT '{}',
-    created_at  TEXT    NOT NULL DEFAULT (datetime('now'))
+    created_at  TEXT    NOT NULL DEFAULT (datetime('now')),
+    deleted_at  TEXT,
+    deleted_by  INTEGER REFERENCES users(id) ON DELETE SET NULL
 );
 
 CREATE INDEX IF NOT EXISTS idx_pages_project ON pages(project_id);
@@ -707,6 +711,23 @@ _MIGRATIONS: list[tuple[str, str]] = [
         ALTER TABLE tables ADD COLUMN grid_hash TEXT;
         CREATE INDEX IF NOT EXISTS idx_tables_block_hash ON tables(block_id, grid_hash);
     """),
+    # 14-day soft-delete recycle bin for pages and projects.
+    ("34", """
+        ALTER TABLE projects ADD COLUMN deleted_at TEXT;
+        ALTER TABLE projects ADD COLUMN deleted_by INTEGER REFERENCES users(id) ON DELETE SET NULL;
+        ALTER TABLE pages ADD COLUMN deleted_at TEXT;
+        ALTER TABLE pages ADD COLUMN deleted_by INTEGER REFERENCES users(id) ON DELETE SET NULL;
+        DROP INDEX IF EXISTS idx_pages_unique;
+        CREATE UNIQUE INDEX IF NOT EXISTS idx_pages_unique
+            ON pages(project_id, abs_path, COALESCE(pdf_page, -1))
+            WHERE deleted_at IS NULL;
+        CREATE INDEX IF NOT EXISTS idx_pages_trash
+            ON pages(project_id, deleted_at)
+            WHERE deleted_at IS NOT NULL;
+        CREATE INDEX IF NOT EXISTS idx_projects_trash
+            ON projects(deleted_at)
+            WHERE deleted_at IS NOT NULL;
+    """),
 ]
 
 
@@ -766,7 +787,7 @@ def _apply_migrations(conn: sqlite3.Connection) -> None:
     for version, ddl in sorted(_MIGRATIONS, key=lambda m: int(m[0])):
         if int(version) <= current:
             continue
-        if version in {"16", "17", "18", "21", "22", "23", "24", "25", "26", "27", "28", "29", "33"}:
+        if version in {"16", "17", "18", "21", "22", "23", "24", "25", "26", "27", "28", "29", "33", "34"}:
             _execute_additive_migration(conn, ddl)
             conn.execute("UPDATE meta SET value=? WHERE key='schema_version'", (version,))
             conn.commit()
@@ -944,12 +965,14 @@ def init_db() -> None:
         # is a property of the file, not of the process that created it.
         if conn.execute("PRAGMA journal_mode").fetchone()[0].lower() != "wal":
             conn.execute("PRAGMA journal_mode = WAL")
-        # Uniqueness per project on (abs_path, page). With COALESCE because NULL does not
-        # collide in SQLite's UNIQUE indexes (for images pdf_page = NULL).
+        _apply_migrations(conn)
+        # Uniqueness per project on active (abs_path, page). With COALESCE because NULL does not
+        # collide in SQLite's UNIQUE indexes (for images pdf_page = NULL), and filtered to active
+        # rows so re-uploading a path while a soft-deleted copy is in Trash is allowed.
         conn.execute("DROP INDEX IF EXISTS idx_pages_unique")
         conn.execute(
             "CREATE UNIQUE INDEX IF NOT EXISTS idx_pages_unique "
-            "ON pages(project_id, abs_path, COALESCE(pdf_page, -1))"
+            "ON pages(project_id, abs_path, COALESCE(pdf_page, -1)) "
+            "WHERE deleted_at IS NULL"
         )
-        _apply_migrations(conn)
         _follow_data_root(conn)

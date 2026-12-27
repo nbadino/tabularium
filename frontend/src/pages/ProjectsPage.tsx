@@ -14,10 +14,11 @@ import { apiGet, apiPost } from '../lib/api'
 import { POLLING_QUERY_DEFAULTS, queryKeys, useRecognitionRunsQuery } from '../lib/queries'
 import { formatShortDate } from '../lib/dates'
 import { API_BASE } from '../lib/endpoints'
-import type { Project } from '../lib/types'
+import type { Project, TrashedProjectItem } from '../lib/types'
 import { pages } from '../lib/vocab'
 import { Badge, ErrorNotice, Field, Loading } from '../app/ui'
-import { IconPlus } from '../app/icons'
+import { IconPlus, IconTrash } from '../app/icons'
+import { ProjectTrashDrawer } from '../app/TrashDrawer'
 import { useI18n, tn } from '../i18n'
 import { useAuth } from '../app/auth'
 import { accessLabel, projectAccess } from '../app/projectAccess'
@@ -144,6 +145,8 @@ export default function ProjectsPage() {
   const samplePendingRef = useRef(false)
   const [files, setFiles] = useState<File[]>([])
   const [dragging, setDragging] = useState(false)
+  const [trashOpen, setTrashOpen] = useState(false)
+  const queryClient = useQueryClient()
   const filesInput = useRef<HTMLInputElement>(null)
   const folderInput = useRef<HTMLInputElement>(null)
 
@@ -201,6 +204,18 @@ export default function ProjectsPage() {
   const loading = projectsQuery.isPending
   const error = projectsQuery.error && projectsQuery.error !== dismissedError ? projectsQuery.error : null
 
+  const trashedProjectsQuery = useQuery({
+    queryKey: queryKeys.projectsTrash,
+    queryFn: async ({ signal }) =>
+      apiGet<{ items: TrashedProjectItem[]; total: number; retention_days?: number }>(
+        '/projects/trash',
+        { signal },
+      ),
+    ...POLLING_QUERY_DEFAULTS,
+  })
+  const trashedProjects = trashedProjectsQuery.data?.items ?? []
+  const trashRetentionDays = trashedProjectsQuery.data?.retention_days ?? 14
+
   const shared = (p: Project) => auth.enabled && (p.access?.source === 'member' || (p.members_count ?? 1) > 1)
   const filtered = (items ?? []).filter((p) => p.name.toLocaleLowerCase().includes(query.trim().toLocaleLowerCase()) && (
     filter === 'all' || (filter === 'mine' ? p.owner_id === auth.user?.id : p.access?.source === 'member')
@@ -251,6 +266,12 @@ export default function ProjectsPage() {
               {t(creatingSample ? 'projects.creatingSample' : 'projects.trySample')}
             </button>
             <button type="button" className="btn btn-lg" onClick={() => openCreate()}>{t('projects.emptyProject')}</button>
+            {trashedProjects.length > 0 && (
+              <button type="button" className="btn btn-lg" onClick={() => setTrashOpen(true)}>
+                <IconTrash size={13} />
+                {t('trash.buttonCount', { count: trashedProjects.length })}
+              </button>
+            )}
           </FirstLaunch>
         ) : (
           <>
@@ -263,7 +284,19 @@ export default function ProjectsPage() {
           <Resume projects={items} />
           <div className="home-list-head">
             <h2 className="text-[16px] font-semibold tracking-[-0.01em]">{t('projects.title')}</h2>
-            {canCreate && <button type="button" className="btn ml-auto" onClick={() => openCreate()}><IconPlus size={13} />{t('projects.new')}</button>}
+            <div className="ml-auto flex items-center gap-2">
+              {trashedProjects.length > 0 && (
+                <button
+                  type="button"
+                  className={`btn ${trashOpen ? 'border-[color:var(--color-sig)] text-[color:var(--color-sig-text)] font-semibold' : ''}`}
+                  onClick={() => setTrashOpen(true)}
+                >
+                  <IconTrash size={13} />
+                  {t('trash.buttonCount', { count: trashedProjects.length })}
+                </button>
+              )}
+              {canCreate && <button type="button" className="btn" onClick={() => openCreate()}><IconPlus size={13} />{t('projects.new')}</button>}
+            </div>
           </div>
           {/* Filters matter only once someone shared a project with you. */}
           {auth.enabled && items.some((p) => p.access?.source === 'member') && <div className="mb-3 flex flex-wrap gap-1" role="group" aria-label={t('team.projectFilters')}>
@@ -315,6 +348,20 @@ export default function ProjectsPage() {
           )}
           {dragging && <p role="status" className="home-dragging">{t('projects.dropNew')}</p>}
         </>
+      )}
+      {trashOpen && (
+        <ProjectTrashDrawer
+          items={trashedProjects}
+          loading={trashedProjectsQuery.isPending}
+          retentionDays={trashRetentionDays}
+          onClose={() => setTrashOpen(false)}
+          onChanged={async () => {
+            await Promise.all([
+              queryClient.invalidateQueries({ queryKey: queryKeys.projects }),
+              queryClient.invalidateQueries({ queryKey: queryKeys.projectsTrash }),
+            ])
+          }}
+        />
       )}
     </div>
   )

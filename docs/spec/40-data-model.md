@@ -5,7 +5,7 @@
 > with the code or with a test, the code wins — fix this file in the same
 > commit. Sections are loaded on demand; do not paste them into a prompt.
 
-- `projects(id, name, root_dir, owner_id, created_at, settings_json)` — settings keys actually
+- `projects(id, name, root_dir, owner_id, created_at, settings_json, deleted_at, deleted_by)` — settings keys actually
   written by the code: `labels` (custom classes + colors + prompts), `conventions` (transcription
   rules), `table_hint`, `table_guard` (bool; absent = the domain profile's default),
   `known_table_headers`, `study_protocol` (+ `study_protocol_history`), `deposit` (title, authors,
@@ -14,7 +14,13 @@
   compute profile / model settings, and the split ratio is a request parameter (see §7).
   `owner_id` = who created the project (see permissions below).
 - `pages(id, project_id, rel_path, abs_path, width, height, issue_date, issue_no, page_no,
-  page_type, status, meta_json, content_sha256, file_size, consensus_cleared_through)`.
+  page_type, status, meta_json, content_sha256, file_size, consensus_cleared_through, deleted_at, deleted_by)`.
+  `deleted_at`/`deleted_by` (v33, on both `projects` and `pages`) implement a 14-day soft-delete
+  recycle bin (`services/trash.py`): `idx_pages_unique` is a partial unique index
+  (`WHERE deleted_at IS NULL`) so re-importing a trashed path does not collide while the original
+  sits in Trash, and `idx_pages_trash` / `idx_projects_trash` index trashed rows. Uploaded files
+  and thumbnails stay on disk until permanent purge or 14-day expiry; external `archive_dir` files
+  are never unlinked.
   `content_sha256`/`file_size` (v27)
   describe the source file (the whole PDF for PDF pages): an upload, zip import or scan skips a
   file whose content is already an available page of the project and names it in the report's

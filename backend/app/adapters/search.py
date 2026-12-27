@@ -76,7 +76,7 @@ def similar_words(word: str) -> set[str]:
 _FROM = (
     "FROM search_index JOIN blocks b ON b.id = search_index.rowid "
     "JOIN pages p ON p.id = b.page_id "
-    "WHERE search_index MATCH ? AND p.project_id = ? AND p.status != 'missing'"
+    "WHERE search_index MATCH ? AND p.project_id = ? AND p.deleted_at IS NULL AND p.status != 'missing'"
 )
 
 

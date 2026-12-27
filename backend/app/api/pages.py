@@ -16,6 +16,7 @@ from ..db import connect  # noqa: F401  (approvals, reviews, deskew: P7.1)
 from ..schemas import PageList, PageOut, PageSums, PageUpdate, ProjectSumsOut, ReviewQueueOut
 from ..services import collections as collectionsvc
 from ..services import pages as pagesvc
+from ..services import trash as trashsvc
 from ..services import images, review_queue, table_checks
 from ..domain import otsl as otslmod
 from ..services.i18n import msg, parse_lang
@@ -391,7 +392,9 @@ def page_thumbnail(
     page_id: int,
     _auth: ResourceRead,
 ) -> FileResponse:
-    page = _get_page_or_404(page_id)
+    page = pagestore.get(page_id, include_deleted=True)
+    if page is None:
+        raise AppError(404, 'page_not_found')
     thumb = pagesvc.ensure_thumbnail(page)
     # Archive, Recognize and Studio show the same hundreds of thumbnails: without even a short
     # cache the browser revalidated them one by one at every change of screen. A minute is
@@ -776,16 +779,15 @@ def delete_page(
     request: Request,
     user: ResourceWrite,
 ) -> dict:
-    """Delete a single page from its project (never touches external source files)."""
+    """Move a single page to the project's 14-day Trash (never touches external source files)."""
     row = _get_page_or_404(page_id)
-    lang = parse_lang(request.headers.get("accept-language"))
     try:
         deleted = collectionsvc.delete_pages_for_project(
-            int(row["project_id"]), [page_id], actor=user, action="page.deleted",
+            int(row["project_id"]), [page_id], actor=user, action="page.trashed",
         )
     except collectionsvc.PagesBusy as exc:
         raise AppError(409, 'collection_pages_busy') from exc
-    return {"deleted": len(deleted)}
+    return {"deleted": len(deleted), "trashed": len(deleted)}
 
 
 @router.post("/api/projects/{project_id}/pages/delete")
@@ -795,15 +797,58 @@ def delete_project_pages(
     request: Request,
     user: ResourceWrite,
 ) -> dict:
-    """Delete selected pages from a project (never touches external source files)."""
-    lang = parse_lang(request.headers.get("accept-language"))
+    """Move selected pages to the project's 14-day Trash (never touches external source files)."""
     try:
         deleted = collectionsvc.delete_pages_for_project(
-            project_id, payload.page_ids, actor=user, action="pages.deleted",
+            project_id, payload.page_ids, actor=user, action="pages.trashed",
         )
     except collectionsvc.PagesBusy as exc:
         raise AppError(409, 'collection_pages_busy') from exc
-    return {"deleted": len(deleted), "deleted_ids": [int(r["id"]) for r in deleted]}
+    return {
+        "deleted": len(deleted),
+        "trashed": len(deleted),
+        "deleted_ids": [int(r["id"]) for r in deleted],
+    }
+
+
+@router.get("/api/projects/{project_id}/trash/pages")
+def list_trashed_pages(
+    project_id: int,
+    _auth: ResourceRead,
+) -> dict:
+    """List soft-deleted pages currently in this project's 14-day Trash."""
+    items = trashsvc.list_trashed_pages(project_id)
+    return {
+        "items": items,
+        "total": len(items),
+        "retention_days": trashsvc.TRASH_RETENTION_DAYS,
+    }
+
+
+@router.post("/api/projects/{project_id}/trash/pages/restore")
+def restore_trashed_pages(
+    project_id: int,
+    payload: DeletePagesIn,
+    user: ResourceWrite,
+) -> dict:
+    """Restore soft-deleted pages back to the active project."""
+    try:
+        restored_ids = trashsvc.restore_pages(project_id, payload.page_ids, actor=user)
+    except trashsvc.TrashRestoreConflict as exc:
+        files = ", ".join(str(c["rel_path"]) for c in exc.conflicts[:5])
+        raise AppError(409, "trash_restore_conflict", params={"files": files}) from exc
+    return {"restored": len(restored_ids), "restored_ids": restored_ids}
+
+
+@router.post("/api/projects/{project_id}/trash/pages/purge")
+def purge_trashed_pages(
+    project_id: int,
+    payload: DeletePagesIn,
+    user: ResourceWrite,
+) -> dict:
+    """Permanently delete soft-deleted pages and unlink their cached/owned files."""
+    purged = trashsvc.purge_pages(project_id, payload.page_ids, actor=user)
+    return {"purged": len(purged), "purged_ids": [int(r["id"]) for r in purged]}
 
 
 @router.get("/api/pages/{page_id}/tile/{level}/{x}/{y}")

@@ -127,7 +127,7 @@ def check(project_id: int, page_ids: list[int], *, engine: str) -> None:
         if busy is not None:
             raise PagesBusy(int(busy["id"]))
         rows = conn.execute(
-            f"SELECT id FROM pages WHERE project_id=? AND id IN ({placeholders})",
+            f"SELECT id FROM pages WHERE project_id=? AND deleted_at IS NULL AND id IN ({placeholders})",
             (project_id, *page_ids),
         ).fetchall()
     found = {int(row["id"]) for row in rows}
@@ -185,7 +185,7 @@ def create(
         if busy is not None:
             raise PagesBusy(int(busy["id"]))
         rows = conn.execute(
-            f"SELECT id FROM pages WHERE project_id=? AND id IN ({placeholders})",
+            f"SELECT id FROM pages WHERE project_id=? AND deleted_at IS NULL AND id IN ({placeholders})",
             (project_id, *page_ids),
         ).fetchall()
         found = {int(row["id"]) for row in rows}
