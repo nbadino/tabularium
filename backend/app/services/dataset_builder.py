@@ -17,7 +17,7 @@ import sqlite3
 import tempfile
 from .table_provenance import with_cell_provenance
 
-from datetime import datetime, timezone
+from datetime import UTC, datetime
 from pathlib import Path
 
 from . import labeling
@@ -305,7 +305,7 @@ def snapshot_staleness(project_id: int, report: dict | None) -> dict | None:
     if not report or not report.get("built_at"):
         return None
     try:
-        built = datetime.fromisoformat(str(report["built_at"])).astimezone(timezone.utc)
+        built = datetime.fromisoformat(str(report["built_at"])).astimezone(UTC)
     except (TypeError, ValueError):
         return None
     eligible = exportstore.eligible_page_status(project_id)
@@ -691,7 +691,7 @@ def build_datasets(
             for line in lines[:1]:
                 sample_lines[family].append(json.dumps(line, ensure_ascii=False))
 
-    snapshot_id = datetime.now(timezone.utc).strftime("v%Y%m%dT%H%M%S%fZ")
+    snapshot_id = datetime.now(UTC).strftime("v%Y%m%dT%H%M%S%fZ")
     # An empty export is not a silent success: without this warning the report looks clean and
     # the page declares "built" a dataset that contains not one sample, while training would
     # find out much later. The warning says it where the dataset is born.
@@ -793,7 +793,7 @@ def _report(
         # Which pages the dataset was built from: the whole project or chosen
         # collections, with their names at build time.
         "collection_scope": collection_scope or {"kind": "project", "collections": [], "include_unassigned": True},
-        "built_at": datetime.now(timezone.utc).isoformat(),
+        "built_at": datetime.now(UTC).isoformat(),
         "split": {"ratio": split_ratio, "seed": seed, "strategy": split_strategy},
         "pages": {
             "total": pages,

@@ -68,7 +68,7 @@ import stat
 import sys
 import time
 from collections import Counter
-from datetime import datetime, timezone
+from datetime import UTC, datetime
 from fractions import Fraction
 from pathlib import Path
 
@@ -157,7 +157,7 @@ def cmd_freeze(args) -> int:
     body = {
         "benchmark": args.name,
         "version": args.version,
-        "frozen_at": datetime.now(timezone.utc).isoformat(timespec="seconds"),
+        "frozen_at": datetime.now(UTC).isoformat(timespec="seconds"),
         "source": {"project_id": args.project, "file": args.source, "db": str(db.relative_to(ROOT) if db.is_relative_to(ROOT) else db)},
         "note": args.note or "",
         "rule": "Pages reserved for evaluation: never use them for training.",
@@ -463,7 +463,7 @@ def cmd_run(args) -> int:
         return 2
     model = getattr(client, "model", "model")
     adapter = getattr(client.adapter, "adapter_id", "?")
-    started = datetime.now(timezone.utc)
+    started = datetime.now(UTC)
     run_dir = BENCH_DIR / "runs" / f"{started.strftime('%Y%m%d-%H%M%S')}_{re.sub(r'[^A-Za-z0-9_.-]', '-', model)}"
     run_dir.mkdir(parents=True, exist_ok=True)
     db = ROOT / gold["source"]["db"]
@@ -494,7 +494,7 @@ def cmd_run(args) -> int:
     meta = {"model": model, "adapter": adapter, "url": client.url, "mode": args.mode,
             "max_pixels": getattr(client, "max_pixels", None),
             "started_at": started.isoformat(timespec="seconds"),
-            "finished_at": datetime.now(timezone.utc).isoformat(timespec="seconds")}
+            "finished_at": datetime.now(UTC).isoformat(timespec="seconds")}
     (run_dir / "predictions.json").write_text(json.dumps({"meta": meta, "pages": predictions}, ensure_ascii=False), encoding="utf-8")
     result = score(gold, predictions)
     write_report(run_dir, gold_path, gold, meta, result)

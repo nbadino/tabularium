@@ -18,7 +18,7 @@ reads).
 """
 from __future__ import annotations
 
-from datetime import datetime, timedelta, timezone
+from datetime import UTC, datetime, timedelta
 
 from fastapi import HTTPException, Request, Response
 
@@ -81,7 +81,7 @@ def check_password(user_row: dict, password: str) -> bool:
 
 # --- sessions --------------------------------------------------------------------
 def _now() -> datetime:
-    return datetime.now(timezone.utc)
+    return datetime.now(UTC)
 
 
 def _iso(dt: datetime) -> str:

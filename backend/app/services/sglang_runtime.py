@@ -10,7 +10,7 @@ from __future__ import annotations
 import shutil
 import subprocess
 import sys
-from datetime import datetime, timezone
+from datetime import UTC, datetime
 from pathlib import Path
 
 from .. import config
@@ -72,11 +72,11 @@ def ensure_ready(adapter_id: str) -> None:
             [python, "-m", "pip", "install", "huggingface_hub", *recipe.pip_extra],
         ]
     with _log_file(adapter_id).open("ab") as log:
-        log.write(f"[{datetime.now(timezone.utc).isoformat()}] SGLang runtime in {target}\n".encode())
+        log.write(f"[{datetime.now(UTC).isoformat()}] SGLang runtime in {target}\n".encode())
         log.flush()
         for argv in steps:
             try:
                 subprocess.run(argv, check=True, stdout=log, stderr=subprocess.STDOUT)
             except (OSError, subprocess.CalledProcessError) as exc:
                 raise RuntimeError(f"installing the SGLang runtime failed: {exc}") from exc
-    _ready_marker(adapter_id).write_text(datetime.now(timezone.utc).isoformat(), encoding="utf-8")
+    _ready_marker(adapter_id).write_text(datetime.now(UTC).isoformat(), encoding="utf-8")

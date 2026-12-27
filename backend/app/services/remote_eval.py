@@ -190,7 +190,7 @@ def evaluate_on_remote(*, executor: SshExecutor, cfg: dict, project_id: int,
                        merged_remote: str, lang: str, log_file: Path,
                        source_run_dir: Path | None = None, on_progress=None) -> dict:
     """Compare base and trained weights on exactly the run's frozen validation samples."""
-    from datetime import datetime, timezone
+    from datetime import UTC, datetime
     import json
 
     run_id = Path(merged_remote).parents[1].name
@@ -223,7 +223,7 @@ def evaluate_on_remote(*, executor: SshExecutor, cfg: dict, project_id: int,
         partial = run_dir / f'comparison_{target}.json'
         partial.write_text(json.dumps(results[target], ensure_ascii=False, indent=2), encoding='utf-8')
     report = training_comparison.comparison_report(run_dir, results['base'], results['fine_tuned'])
-    report['evaluated_at'] = datetime.now(timezone.utc).isoformat()
+    report['evaluated_at'] = datetime.now(UTC).isoformat()
     report['base_model'] = base_model
     report['base_revision'] = revision or (Path(base_remote).name if '/snapshots/' in base_remote else None)
     report_path = run_dir / 'comparison.json'

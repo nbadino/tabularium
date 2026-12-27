@@ -25,7 +25,7 @@ import socket
 import subprocess
 import threading
 import time
-from datetime import datetime, timezone
+from datetime import UTC, datetime
 from pathlib import Path
 
 from . import dataset_builder as builder
@@ -492,7 +492,7 @@ def run_benchmark(
     report = {
         "project_id": project_id,
         "kind": "benchmark",
-        "evaluated_at": datetime.now(timezone.utc).isoformat(),
+        "evaluated_at": datetime.now(UTC).isoformat(),
         "gold_pages": len(page_data),
         "scope": "gold",
         "config": {"with_text": with_text, "limit": limit, "use_cache": use_cache},
@@ -536,7 +536,7 @@ def _write_state(project_id: int, **fields) -> None:
                 state = json.loads(path.read_text(encoding="utf-8"))
             except (OSError, ValueError):
                 state = {}
-        state.update(fields, updated_at=datetime.now(timezone.utc).isoformat())
+        state.update(fields, updated_at=datetime.now(UTC).isoformat())
         temporary = path.with_name(f".{path.name}.tmp")
         try:
             temporary.write_text(json.dumps(state, ensure_ascii=False), encoding="utf-8")
@@ -617,7 +617,7 @@ def start_benchmark(
         if project_id in _ACTIVE:
             return {"started": False, "already_running": True, **benchmark_status(project_id)}
         _write_state(
-            project_id, state="running", started_at=datetime.now(timezone.utc).isoformat(),
+            project_id, state="running", started_at=datetime.now(UTC).isoformat(),
             total=len(targets), index=0, current_adapter=targets[0].get("adapter_id", ""),
             error=None, report_dir=None, gold_pages=None, results=[], page_total=None, page_index=0,
         )
