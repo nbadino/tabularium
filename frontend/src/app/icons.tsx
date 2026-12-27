@@ -393,3 +393,11 @@ export const IconReset = (p: IconProps) => (
     <path d="M3 2.5v3h3" />
   </Icon>
 )
+
+/** Virtual keyboard: compact key grid in a 16px frame. */
+export const IconKeyboard = (p: IconProps) => (
+  <Icon {...p}>
+    <rect x="1.5" y="3.5" width="13" height="9" />
+    <path d="M4 6.5h1M7.5 6.5h1M11 6.5h1M4 9.5h8" />
+  </Icon>
+)

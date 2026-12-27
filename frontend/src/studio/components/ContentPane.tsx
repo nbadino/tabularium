@@ -15,10 +15,11 @@
 import { labelName } from '../../i18n/labelName'
 import { useCallback, useEffect, useId, useRef, useState } from 'react'
 import { Menu, Modal, Module, Select } from '../../app/ui'
-import { IconDown, IconTrash, IconUp } from '../../app/icons'
+import { IconDown, IconKeyboard, IconTrash, IconUp } from '../../app/icons'
 import { useI18n } from '../../i18n'
 import type { LabelDef, TableGrid } from '../../lib/types'
 import type { Pt } from '../../lib/coords'
+import { insertAtTextareaCaret, matchesAltShortcut, useVirtualKeyboard } from '../../lib/virtualKeyboard'
 import type { DisplayBlock, LivePrefillOutput, PrefillDraft } from '../types'
 import BlockGeometryControls from './BlockGeometryControls'
 import { TableWorkspacePanel } from './TableWorkspacePanel'
@@ -27,6 +28,8 @@ import LiveStream from './LiveStream'
 import ConventionsChecklist from './ConventionsChecklist'
 import LabelsEditor from './LabelsEditor'
 import TableHintEditor from './TableHintEditor'
+import VirtualKeyboardStrip from './VirtualKeyboardStrip'
+import VirtualKeyboardDialog from './VirtualKeyboardDialog'
 import { API_BASE } from '../../lib/endpoints'
 import { FONT_SIZE_MAX, FONT_SIZE_MIN, useDisplaySettings } from '../useDisplaySettings'
 
@@ -61,6 +64,7 @@ function TableBlockEditor({
   tableVersion,
   confirmed,
   onConfirmed,
+  canEdit = true,
 }: {
   serverId: number | null
   projectId?: number | null
@@ -78,6 +82,7 @@ function TableBlockEditor({
   /** The block's "Verified", the same checkbox as the card's. */
   confirmed: boolean
   onConfirmed: (confirmed: boolean) => void
+  canEdit?: boolean
 }) {
   const { t } = useI18n()
   const [open, setOpen] = useState(false)
@@ -147,6 +152,7 @@ function TableBlockEditor({
               pageId={pageId ?? null}
               pageImageSize={pageImageSize ?? null}
               onSaveTable={onSaveTable}
+              canEdit={canEdit}
             />
           </div>
         </Modal>
@@ -532,6 +538,8 @@ interface ContentPaneProps {
   colorFor?: (label: string) => string
   /** It serves only to open the project's rules: nothing is annotated here. */
   projectId?: number
+  /** Whether the current user can edit project-level settings (defaults to true). */
+  canEdit?: boolean
   liveOutput?: LivePrefillOutput | null
   /** Active model: it serves to say which classes it already knows (badge). */
   activeAdapterId?: string | null
@@ -590,6 +598,7 @@ export default function ContentPane({
   onReorderReset,
   colorFor,
   projectId,
+  canEdit = true,
   liveOutput,
   activeAdapterId,
   onLabelsSaved,
@@ -615,6 +624,77 @@ export default function ContentPane({
   const [rulesInlineOpen, setRulesInlineOpen] = useState(false)
   const [labelsOpen, setLabelsOpen] = useState(false)
   const [hintOpen, setHintOpen] = useState(false)
+  const [keyboardOpen, setKeyboardOpen] = useState(false)
+  const [keyboardDialogOpen, setKeyboardDialogOpen] = useState(false)
+  const { keyboard, saveKeyboard } = useVirtualKeyboard(projectId)
+
+  type ActiveTextareaTarget =
+    | { el: HTMLTextAreaElement; kind: 'block'; id: string }
+    | { el: HTMLTextAreaElement; kind: 'draft'; serverId: number }
+  const activeTextareaRef = useRef<ActiveTextareaTarget | null>(null)
+  const latestCallbacksRef = useRef({ onContent, onDraftContent, keyboard })
+  latestCallbacksRef.current = { onContent, onDraftContent, keyboard }
+
+  const insertIntoActiveTextarea = useCallback((text: string) => {
+    let target = activeTextareaRef.current
+    if (
+      (!target || !target.el.isConnected) &&
+      document.activeElement instanceof HTMLTextAreaElement
+    ) {
+      const el = document.activeElement
+      const kind = el.dataset.vkKind
+      const id = el.dataset.vkId
+      if (kind === 'block' && id) {
+        target = { el, kind: 'block', id }
+      } else if (kind === 'draft' && id) {
+        target = { el, kind: 'draft', serverId: Number(id) }
+      }
+    }
+    if (!target || !target.el.isConnected) return
+    const { el } = target
+    const { nextValue, caret } = insertAtTextareaCaret(el, text)
+    if (target.kind === 'block') {
+      latestCallbacksRef.current.onContent(target.id, nextValue)
+    } else {
+      latestCallbacksRef.current.onDraftContent(target.serverId, nextValue)
+    }
+    const restoreCaret = () => {
+      if (!el.isConnected) return
+      if (document.activeElement !== el) el.focus()
+      try {
+        el.setSelectionRange(caret, caret)
+      } catch {
+        /* ignore if textarea cannot accept selection */
+      }
+    }
+    if (typeof requestAnimationFrame === 'function') {
+      requestAnimationFrame(restoreCaret)
+    } else {
+      queueMicrotask(restoreCaret)
+    }
+  }, [])
+
+  // Alt+<key> virtual keyboard shortcuts while typing in a ContentPane textarea.
+  useEffect(() => {
+    const onKeyDown = (event: KeyboardEvent) => {
+      if (!event.altKey || event.ctrlKey || event.metaKey) return
+      const target = activeTextareaRef.current
+      if (!target || document.activeElement !== target.el) return
+      const groups = latestCallbacksRef.current.keyboard.groups
+      for (const group of groups) {
+        for (const keyItem of group.keys) {
+          if (matchesAltShortcut(event, keyItem.shortcut)) {
+            event.preventDefault()
+            event.stopPropagation()
+            insertIntoActiveTextarea(keyItem.value)
+            return
+          }
+        }
+      }
+    }
+    window.addEventListener('keydown', onKeyDown)
+    return () => window.removeEventListener('keydown', onKeyDown)
+  }, [insertIntoActiveTextarea])
 
   // The drafts already confirmed have already reappeared among the blocks after the reload from
   // the server: only those still to review stay here, otherwise the same transcription would
@@ -685,6 +765,18 @@ export default function ContentPane({
               {t('content.rulesInline')}
             </button>
           )}
+          <button
+            type="button"
+            className={`btn btn-sm ${keyboardOpen ? 'btn-primary' : ''}`}
+            aria-pressed={keyboardOpen}
+            aria-expanded={keyboardOpen}
+            aria-label={t('virtualKeyboard.toggleAria')}
+            onMouseDown={(e) => e.preventDefault()}
+            onClick={() => setKeyboardOpen((v) => !v)}
+          >
+            <IconKeyboard size={12} />
+            {t('virtualKeyboard.toggle')}
+          </button>
           <Menu label={t('work.contentOptions')}>
           {onReorderReset && !empty && (
             <button
@@ -697,6 +789,14 @@ export default function ContentPane({
               {t('layers.renumber')}
             </button>
           )}
+          <button
+            type="button"
+            aria-label={t('virtualKeyboard.menuItem')}
+            onClick={() => setKeyboardDialogOpen(true)}
+            className="menu-item"
+          >
+            {t('virtualKeyboard.menuItem')}
+          </button>
           {projectId != null && (
             <button type="button" aria-label={t('content.rules')} onClick={() => setRulesOpen(true)} className="menu-item">
               {t('content.rules')}
@@ -722,6 +822,16 @@ export default function ContentPane({
         <div className="border-b border-[color:var(--color-rule)] bg-[color:var(--color-fill)] p-2.5">
           <ConventionsChecklist projectId={projectId} embedded />
         </div>
+      )}
+
+      {keyboardOpen && (
+        <VirtualKeyboardStrip
+          layout={keyboard}
+          projectId={projectId}
+          canEdit={canEdit}
+          onInsert={insertIntoActiveTextarea}
+          onCustomize={() => setKeyboardDialogOpen(true)}
+        />
       )}
 
       {(working || stream?.text) && (
@@ -793,8 +903,9 @@ export default function ContentPane({
                         pageImageUrl={pageImageUrl ?? null}
                         pageImageSize={pageImageSize ?? null}
                         onSaveTable={onSaveTable}
-                                  confirmed={block.confirmed}
+                        confirmed={block.confirmed}
                         onConfirmed={(v) => onConfirmed(block.id, v)}
+                        canEdit={canEdit}
                       />
                     </>
                   ) : noContent ? (
@@ -802,8 +913,13 @@ export default function ContentPane({
                   ) : (
                     <textarea
                       value={block.content}
+                      data-vk-kind="block"
+                      data-vk-id={block.id}
                       onChange={(e) => onContent(block.id, e.target.value)}
-                      onFocus={() => onSelect(block.id)}
+                      onFocus={(e) => {
+                        activeTextareaRef.current = { el: e.currentTarget, kind: 'block', id: block.id }
+                        onSelect(block.id)
+                      }}
                       rows={Math.min(10, Math.max(3, block.content.split('\n').length + 1))}
                       placeholder={t('inspector.transcriptionPlaceholder')}
                       aria-label={t('content.blockAria', { label: labelName(block.label) })}
@@ -862,13 +978,19 @@ export default function ContentPane({
                       }}
                       confirmed={draft.confirmed}
                       onConfirmed={(v) => onDraftConfirmed(draft.serverId, v)}
+                      canEdit={canEdit}
                     />
                   ) : noContent ? (
                     <p className="text-[12px] text-[color:var(--color-ink-2)]">{t('content.noContentBody')}</p>
                   ) : (
                     <textarea
                       value={draft.content}
+                      data-vk-kind="draft"
+                      data-vk-id={String(draft.serverId)}
                       onChange={(e) => onDraftContent(draft.serverId, e.target.value)}
+                      onFocus={(e) => {
+                        activeTextareaRef.current = { el: e.currentTarget, kind: 'draft', serverId: draft.serverId }
+                      }}
                       rows={Math.min(10, Math.max(3, draft.content.split('\n').length + 1))}
                       aria-label={t('content.draftAria', { label: labelName(draft.label) })}
                       className="fld resize-y font-mono leading-relaxed"
@@ -907,6 +1029,16 @@ export default function ContentPane({
         <Modal title={t('tableHint.tab')} onClose={() => setHintOpen(false)}>
           <TableHintEditor projectId={projectId} />
         </Modal>
+      )}
+
+      {keyboardDialogOpen && (
+        <VirtualKeyboardDialog
+          projectId={projectId}
+          layout={keyboard}
+          canEdit={canEdit}
+          onSave={saveKeyboard}
+          onClose={() => setKeyboardDialogOpen(false)}
+        />
       )}
     </Module>
   )
