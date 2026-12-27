@@ -80,25 +80,28 @@ export default function AcceptInvitePage() {
               <p className="text-[12px] text-[color:var(--color-ink-2)]">
                 {t('auth.inviteFor', { name: status?.username ?? '' })}
               </p>
-              <Field label={t('auth.newPassword')} hint={t('auth.passwordHint')}>
+              <Field
+                label={t('auth.newPassword')}
+                hint={t('auth.passwordHint')}
+                error={tooShort ? t('account.tooShort') : null}
+              >
                 <PasswordInput
                   value={password}
                   onChange={(e) => setPassword(e.target.value)}
                   autoComplete="new-password"
                   autoFocus
-                  aria-invalid={tooShort}
                 />
               </Field>
-              <Field label={t('auth.confirmPassword')}>
+              <Field
+                label={t('auth.confirmPassword')}
+                error={mismatch ? t('auth.passwordsDiffer') : null}
+              >
                 <PasswordInput
                   value={confirm}
                   onChange={(e) => setConfirm(e.target.value)}
                   autoComplete="new-password"
-                  aria-invalid={mismatch}
                 />
               </Field>
-              {tooShort && <p className="text-[12px] text-[color:var(--color-sig-text)]">{t('account.tooShort')}</p>}
-              {mismatch && <p className="text-[12px] text-[color:var(--color-sig-text)]">{t('auth.passwordsDiffer')}</p>}
               {error && <p role="alert" className="text-[12px] text-[color:var(--color-sig-text)]">{error}</p>}
               <button type="submit" disabled={!valid} className="btn btn-primary w-full justify-center">
                 {busy ? t('auth.acceptBusy') : t('auth.acceptInvite')}

@@ -68,24 +68,27 @@ export default function SetPasswordPage() {
                 autoFocus
               />
             </Field>
-            <Field label={t('account.newPassword')} hint={t('auth.passwordHint')}>
+            <Field
+              label={t('account.newPassword')}
+              hint={t('auth.passwordHint')}
+              error={tooShort ? t('account.tooShort') : null}
+            >
               <PasswordInput
                 value={next}
                 onChange={(e) => setNext(e.target.value)}
                 autoComplete="new-password"
-                aria-invalid={tooShort}
               />
             </Field>
-            <Field label={t('account.confirmPassword')}>
+            <Field
+              label={t('account.confirmPassword')}
+              error={mismatch ? t('account.mismatch') : null}
+            >
               <PasswordInput
                 value={confirm}
                 onChange={(e) => setConfirm(e.target.value)}
                 autoComplete="new-password"
-                aria-invalid={mismatch}
               />
             </Field>
-            {tooShort && <p className="text-[12px] text-[color:var(--color-sig-text)]">{t('account.tooShort')}</p>}
-            {mismatch && <p className="text-[12px] text-[color:var(--color-sig-text)]">{t('account.mismatch')}</p>}
             {error && <p role="alert" className="text-[12px] text-[color:var(--color-sig-text)]">{error}</p>}
             <button type="submit" disabled={!valid} className="btn btn-primary w-full justify-center">
               {busy ? t('account.changing') : t('account.setSubmit')}

@@ -4,7 +4,7 @@
  * them, so the two surfaces stay aligned without duplicating the markup.
  */
 import { useEffect, useState } from 'react'
-import { Field } from '../../app/ui'
+import { Field, FieldGroup } from '../../app/ui'
 import { useI18n } from '../../i18n'
 import type { LabelInput } from '../../lib/types'
 import { LABEL_KINDS, requiresPrompt } from '../../lib/labels'
@@ -76,7 +76,7 @@ export default function LabelFields({
             }}
           />
         </Field>
-        <Field label={t('labels.color')} error={showErr('color', draft.color) ? t(LABEL_ERR_KEY.color) : null}>
+        <FieldGroup legend={t('labels.color')} error={showErr('color', draft.color) ? t(LABEL_ERR_KEY.color) : null}>
           <div className="flex items-center gap-2">
             <input
               type="color"
@@ -90,6 +90,8 @@ export default function LabelFields({
             />
             <input
               className="fld font-mono"
+              aria-label={t('labels.colorHex')}
+              aria-invalid={showErr('color', draft.color) || undefined}
               value={draft.color}
               onBlur={() => mark('color')}
               onChange={(e) => {
@@ -98,7 +100,7 @@ export default function LabelFields({
               }}
             />
           </div>
-        </Field>
+        </FieldGroup>
         <Field label={t('labels.kind')}>
           <select
             className="fld"

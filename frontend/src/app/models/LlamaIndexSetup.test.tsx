@@ -231,6 +231,19 @@ describe('LlamaIndexSetup', () => {
     expect(high).toHaveAttribute('tabindex', '0')
     expect(standard).toHaveAttribute('tabindex', '-1')
   })
+
+  it('exposes accessible labels on the language select and crop-edge inputs', async () => {
+    const user = userEvent.setup()
+    render(<LlamaIndexSetup model={model} onClose={vi.fn()} />)
+    await screen.findByRole('heading', { name: 'Configurazione OCRia-1' })
+
+    expect(screen.getByRole('combobox', { name: 'Lingua OCR da aggiungere' })).toBeTruthy()
+    await user.click(screen.getByRole('checkbox', { name: /Ritaglia un’area della pagina/i }))
+    for (const label of ['Alto', 'Basso', 'Sinistra', 'Destra']) {
+      const input = screen.getByLabelText(label)
+      expect(input.tagName).toBe('INPUT')
+    }
+  })
 })
 
 describe('ocriaBlockers', () => {

@@ -342,6 +342,14 @@
     font-weight: 600;
     letter-spacing: 0;
   }
+  .fld-group {
+    margin: 0;
+    padding: 0;
+    border: 0;
+  }
+  .fld-group > legend {
+    padding: 0;
+  }
 
   /* ---- controlli --------------------------------------------------------- */
   .fld {

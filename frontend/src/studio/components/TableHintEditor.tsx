@@ -1,7 +1,7 @@
 import { useEffect, useState } from 'react'
 import { apiGet, apiPut } from '../../lib/api'
 import type { TableHintOut } from '../../lib/types'
-import { ErrorNotice, SkeletonLines } from '../../app/ui'
+import { ErrorNotice, Field, SkeletonLines } from '../../app/ui'
 import { useInference } from '../../app/inference'
 import { useI18n } from '../../i18n'
 
@@ -56,16 +56,18 @@ export default function TableHintEditor({ projectId }: { projectId: number }) {
       ) : (
         <>
           <p className="mb-2 text-[11px] text-[color:var(--color-ink-3)]">{t('tableHint.intro')}</p>
-          <textarea
-            value={draft}
-            onChange={(e) => {
-              setDraft(e.target.value)
-              setSaved(false)
-            }}
-            rows={6}
-            placeholder={t('tableHint.placeholder')}
-            className="fld w-full resize-y font-mono text-[12px]"
-          />
+          <Field label={t('tableHint.tab')}>
+            <textarea
+              value={draft}
+              onChange={(e) => {
+                setDraft(e.target.value)
+                setSaved(false)
+              }}
+              rows={6}
+              placeholder={t('tableHint.placeholder')}
+              className="fld w-full resize-y font-mono text-[12px]"
+            />
+          </Field>
           <div className="mt-2 flex items-center gap-2">
             <button type="button" onClick={() => void save()} className="btn btn-sm btn-primary">
               {t('tableHint.save')}

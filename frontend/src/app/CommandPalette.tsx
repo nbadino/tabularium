@@ -248,6 +248,7 @@ export function CommandPalette() {
                     }
                   }}
                   role="combobox"
+                  aria-label={t('commands.searchLabel')}
                   aria-expanded="true"
                   aria-controls={listId}
                   aria-activedescendant={results[current] ? `${listId}-${current}` : undefined}
@@ -264,7 +265,7 @@ export function CommandPalette() {
                 ref={listRef}
                 id={listId}
                 role="listbox"
-                aria-label={t('commands.title')}
+                aria-label={t('commands.resultsLabel')}
                 className="max-h-[min(14.5rem,45vh)] overflow-y-auto border-t border-[color:var(--color-rule)] p-1.5"
               >
                 {results.length === 0 && (

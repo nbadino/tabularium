@@ -59,10 +59,12 @@ describe('UsersPage', () => {
   it('uses shared Select for role updates: arrow/Escape/Tab traversal dispatches zero apiPatch calls, explicit pick dispatches one', async () => {
     render(<MemoryRouter><UsersPage /></MemoryRouter>)
     const table = await screen.findByRole('table')
-    const combos = within(table).getAllByRole('combobox', { name: 'Ruolo' })
+    const adminCombo = within(table).getByRole('combobox', { name: 'Ruolo di admin' })
+    const editorCombo = within(table).getByRole('combobox', { name: 'Ruolo di audit_editor' })
+    expect(within(table).getByRole('checkbox', { name: 'Account attivo per admin' })).toBeDisabled()
+    expect(within(table).getByRole('checkbox', { name: 'Account attivo per audit_editor' })).toBeEnabled()
     // First row is current admin (disabled), second row is audit_editor (enabled).
-    expect(combos[0]).toHaveAttribute('aria-disabled', 'true')
-    const editorCombo = combos[1]
+    expect(adminCombo).toHaveAttribute('aria-disabled', 'true')
     expect(editorCombo.tagName).toBe('SUMMARY')
     expect(editorCombo).toHaveAttribute('title')
 
@@ -84,5 +86,21 @@ describe('UsersPage', () => {
     fireEvent.click(listbox2.querySelector<HTMLButtonElement>('[data-value="viewer"]')!)
     await waitFor(() => expect(apiPatch).toHaveBeenCalledTimes(1))
     expect(apiPatch).toHaveBeenCalledWith('/users/2', { role: 'viewer' })
+  })
+
+  it('avoids wrapping static invite notice in a label and sets new-password autocomplete in reset modal', async () => {
+    render(<MemoryRouter><UsersPage /></MemoryRouter>)
+    await screen.findByRole('table')
+
+    fireEvent.click(screen.getByRole('button', { name: 'Nuovo utente' }))
+    fireEvent.click(screen.getByLabelText(/Invita con un link/i))
+    const notice = screen.getByText(/Scegli\s+la password dall’invito/i)
+    expect(notice.closest('label')).toBeNull()
+
+    const resetBtns = screen.getAllByRole('button', { name: 'Reimposta password' })
+    fireEvent.click(resetBtns[1])
+    const dialog = screen.getByRole('dialog')
+    const pwInput = within(dialog).getByLabelText('Password')
+    expect(pwInput).toHaveAttribute('autocomplete', 'new-password')
   })
 })

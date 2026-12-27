@@ -217,18 +217,22 @@ export default function BenchmarkPage() {
                       </label>
                       {ticked && (
                         <div className="mt-1 grid gap-2 pl-6 sm:grid-cols-2">
-                          <input
-                            className="fld fld-mono"
-                            value={targets.find((x) => x.adapter_id === m.adapter_id)?.url ?? ''}
-                            onChange={(e) => patch(targets.findIndex((x) => x.adapter_id === m.adapter_id), { url: e.target.value })}
-                            placeholder="http://127.0.0.1:8888/v1"
-                          />
-                          <input
-                            className="fld fld-mono"
-                            value={targets.find((x) => x.adapter_id === m.adapter_id)?.model ?? ''}
-                            onChange={(e) => patch(targets.findIndex((x) => x.adapter_id === m.adapter_id), { model: e.target.value })}
-                            placeholder="MonkeyOCRv2"
-                          />
+                          <Field label={t('benchmark.endpoint')}>
+                            <input
+                              className="fld fld-mono"
+                              value={targets.find((x) => x.adapter_id === m.adapter_id)?.url ?? ''}
+                              onChange={(e) => patch(targets.findIndex((x) => x.adapter_id === m.adapter_id), { url: e.target.value })}
+                              placeholder="http://127.0.0.1:8888/v1"
+                            />
+                          </Field>
+                          <Field label={t('benchmark.model')}>
+                            <input
+                              className="fld fld-mono"
+                              value={targets.find((x) => x.adapter_id === m.adapter_id)?.model ?? ''}
+                              onChange={(e) => patch(targets.findIndex((x) => x.adapter_id === m.adapter_id), { model: e.target.value })}
+                              placeholder="MonkeyOCRv2"
+                            />
+                          </Field>
                         </div>
                       )}
                     </div>

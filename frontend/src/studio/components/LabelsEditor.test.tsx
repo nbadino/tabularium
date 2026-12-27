@@ -98,5 +98,7 @@ describe('LabelsEditor', () => {
     )
     // The draft's confirm button stays off as long as the name is invalid.
     expect(screen.getByRole('button', { name: 'Aggiungi classe' })).toBeDisabled()
+    expect(screen.getByRole('group', { name: 'Colore' }).tagName).toBe('FIELDSET')
+    expect(screen.getByRole('textbox', { name: 'Codice colore esadecimale' })).toBeInTheDocument()
   })
 })

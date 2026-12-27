@@ -545,7 +545,12 @@ export function LlamaIndexSetup({ model, onClose }: LlamaIndexSetupProps) {
                   ))}
                 </div>
                 <div className="mt-2 flex max-w-md">
-                  <select className="fld w-full !rounded-r-none" value={languageToAdd} onChange={(event) => setLanguageToAdd(event.target.value)}>
+                  <select
+                    aria-label={t('modelsHub.llamaIndex.selectLanguage')}
+                    className="fld w-full !rounded-r-none"
+                    value={languageToAdd}
+                    onChange={(event) => setLanguageToAdd(event.target.value)}
+                  >
                     {LANGS.map((code) => <option key={code} value={code}>{code}{LANGUAGE_LABELS[code] ? ` — ${LANGUAGE_LABELS[code]}` : ''}</option>)}
                   </select>
                   <button type="button" className="btn !rounded-l-none" disabled={languages.includes(languageToAdd) || languages.length >= 10} onClick={addLanguage}>
@@ -561,18 +566,21 @@ export function LlamaIndexSetup({ model, onClose }: LlamaIndexSetupProps) {
                   <div className="mt-2 grid grid-cols-2 gap-2 border-t border-[color:var(--color-rule)] pt-3 sm:grid-cols-4">
                     {(['top', 'bottom', 'left', 'right'] as const).map((edge) => (
                       <Field key={edge} label={t(`modelsHub.llamaIndex.cropEdge.${edge}`)}>
-                        <div className="mt-1 flex items-center">
-                          <input
-                            type="number"
-                            min={0}
-                            max={99}
-                            step={1}
-                            className="fld w-full !rounded-r-none"
-                            value={Math.round(num(cropBox[edge]) * 100)}
-                            onChange={(event) => update('crop_box', { ...cropBox, [edge]: Math.max(0, Math.min(99, Number(event.target.value) || 0)) / 100 })}
-                          />
-                          <span className="border border-l-0 border-[color:var(--color-rule-field)] px-2 py-1.5 text-[12px] text-[color:var(--color-ink-2)]">%</span>
-                        </div>
+                        {(fieldProps) => (
+                          <div className="mt-1 flex items-center">
+                            <input
+                              {...fieldProps}
+                              type="number"
+                              min={0}
+                              max={99}
+                              step={1}
+                              className="fld w-full !rounded-r-none"
+                              value={Math.round(num(cropBox[edge]) * 100)}
+                              onChange={(event) => update('crop_box', { ...cropBox, [edge]: Math.max(0, Math.min(99, Number(event.target.value) || 0)) / 100 })}
+                            />
+                            <span aria-hidden="true" className="border border-l-0 border-[color:var(--color-rule-field)] px-2 py-1.5 text-[12px] text-[color:var(--color-ink-2)]">%</span>
+                          </div>
+                        )}
                       </Field>
                     ))}
                   </div>
