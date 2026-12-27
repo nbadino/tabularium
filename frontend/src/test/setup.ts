@@ -93,3 +93,8 @@ try {
 } catch {
   /* storage unavailable: i18n falls back to the default */
 }
+
+// Preload all three locale dictionaries after setting the test default locale so existing suites
+// can call `t()`, `tn()`, and `setLocale()` synchronously.
+const { preloadLocales } = await import('../i18n')
+await preloadLocales()
