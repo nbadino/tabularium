@@ -9,7 +9,7 @@ import { POLLING_QUERY_DEFAULTS, queryKeys } from '../lib/queries'
 import { MANUAL_PAGE_STATUSES, PAGE_TYPES } from '../lib/types'
 import type { BulkWorkReport, PageItem, PrefillEngines, Project, RecognitionRun, ScanReport, TrashedPageItem, UploadCheck, WorkMember } from '../lib/types'
 import { pageTypeLabel, pages as pagesN, statusLabel, STATUS_TONE } from '../lib/vocab'
-import { Badge, ErrorNotice, Field, Loading, Menu, Modal, Module, Select, WarnNotice } from '../app/ui'
+import { Badge, ErrorNotice, Field, Loading, Menu, Modal, Module, Progress, Select, WarnNotice } from '../app/ui'
 import { DataTable, Th } from '../app/DataTable'
 import { useDocumentTitle } from '../app/routeTitles'
 import { PAGES_MIME, PageWall } from '../app/PageWall'
@@ -1220,13 +1220,19 @@ export default function ProjectDetailPage() {
                 ? `File ${scanProgress.current}/${scanProgress.total}${scanProgress.file ? ` · ${scanProgress.file}` : ''}`
                 : t('project.scanningHint')}
             </p>
-            <div
-              className="mt-2 h-1.5 overflow-hidden border border-[color:var(--color-rule-strong)]"
-              role="progressbar"
-              aria-label={t('project.scanningLabel')}
-            >
-              <div className="h-full animate-pulse bg-[color:var(--color-sig)] transition-[width] duration-300" style={{ width: scanProgress.total ? `${Math.max(3, (scanProgress.current / scanProgress.total) * 100)}%` : '25%' }} />
-            </div>
+            <Progress
+              className="mt-2"
+              label={t('project.scanningLabel')}
+              indeterminate={scanProgress.total <= 0}
+              value={scanProgress.current}
+              min={0}
+              max={Math.max(1, scanProgress.total)}
+              valueText={
+                scanProgress.total > 0
+                  ? `${scanProgress.current}/${scanProgress.total}`
+                  : undefined
+              }
+            />
           </Module>
         </div>
       )}

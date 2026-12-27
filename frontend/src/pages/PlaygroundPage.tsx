@@ -3,7 +3,7 @@ import { Link } from 'react-router'
 import { apiGet, apiPost, apiPostForm } from '../lib/api'
 import type { PageItem, PlaygroundResult, PrefillEngines } from '../lib/types'
 import { blocks } from '../lib/vocab'
-import { ErrorNotice, Field, Loading, Module, Notice, PageHeader } from '../app/ui'
+import { ErrorNotice, Field, Loading, Module, Notice, PageHeader, ScrollRegion } from '../app/ui'
 import { useProjects, writeActiveProject } from '../app/activeProject'
 import { useInference } from '../app/inference'
 import { projectPath } from '../app/projectPaths'
@@ -366,33 +366,41 @@ export default function PlaygroundPage() {
               </div>
             }
           >
-            <ol className="ruled max-h-[68vh] overflow-y-auto">
-              {result.items.map((it, i) => (
-                <li
-                  key={i}
-                  onMouseEnter={() => setHovered(i)}
-                  onMouseLeave={() => setHovered(null)}
-                  className={`px-2 py-1.5 ${hovered === i ? 'bg-[color:var(--color-sig-wash)]' : ''}`}
-                >
-                  <div className="flex items-center gap-2">
-                    <span className="mono w-6 shrink-0 text-[11px] text-[color:var(--color-ink-3)]">
-                      {i + 1}
-                    </span>
-                    <span className="text-[12px] font-semibold">{labelName(it.label)}</span>
-                    {showCoords && (
-                      <span className="mono ml-auto shrink-0 text-[11px] text-[color:var(--color-ink-3)]">
-                        [{it.bbox_px.join(', ')}]
-                      </span>
-                    )}
-                  </div>
-                  {it.content && (
-                    <p className="mt-1 pl-8 text-[12px] leading-relaxed text-[color:var(--color-ink-2)]">
-                      {it.content}
-                    </p>
-                  )}
-                </li>
-              ))}
-            </ol>
+            <ScrollRegion label={t('playground.blocks')} className="max-h-[68vh] overflow-y-auto">
+              <ol className="ruled">
+                {result.items.map((it, i) => (
+                  <li key={i}>
+                    <button
+                      type="button"
+                      aria-pressed={hovered === i}
+                      onMouseEnter={() => setHovered(i)}
+                      onMouseLeave={() => setHovered((cur) => (cur === i ? null : cur))}
+                      onFocus={() => setHovered(i)}
+                      onBlur={() => setHovered((cur) => (cur === i ? null : cur))}
+                      onClick={() => setHovered(i)}
+                      className={`block w-full px-2 py-1.5 text-left ${hovered === i ? 'bg-[color:var(--color-sig-wash)]' : ''}`}
+                    >
+                      <div className="flex items-center gap-2">
+                        <span className="mono w-6 shrink-0 text-[11px] text-[color:var(--color-ink-3)]">
+                          {i + 1}
+                        </span>
+                        <span className="text-[12px] font-semibold">{labelName(it.label)}</span>
+                        {showCoords && (
+                          <span className="mono ml-auto shrink-0 text-[11px] text-[color:var(--color-ink-3)]">
+                            [{it.bbox_px.join(', ')}]
+                          </span>
+                        )}
+                      </div>
+                      {it.content && (
+                        <p className="mt-1 pl-8 text-[12px] leading-relaxed text-[color:var(--color-ink-2)]">
+                          {it.content}
+                        </p>
+                      )}
+                    </button>
+                  </li>
+                ))}
+              </ol>
+            </ScrollRegion>
           </Module>
         </div>
       ) : (

@@ -12,7 +12,8 @@ import {
   YAxis,
 } from 'recharts'
 import type { AutoTrainingJob, TrainingRunItem, TrainingStatus } from '../../lib/types'
-import { Badge, ErrorNotice, Module } from '../../app/ui'
+import { AccessibleChart, Badge, ErrorNotice, Module, Progress, StepList } from '../../app/ui'
+import type { StepStatus } from '../../app/ui'
 import { DataTable, Th } from '../../app/DataTable'
 import { familyLabel, runStateLabel, RUN_STATE_TONE } from '../../lib/vocab'
 import { useI18n } from '../../i18n'
@@ -301,42 +302,47 @@ export default function TrainingDashboard({
 
         {fetch && <div className="mt-3">
           <p className="text-[12px]">{t('training.dashboard.modelDownload', { done: Number(fetch[3]), total: Number(fetch[4]) })}</p>
-          <div role="progressbar" aria-label={t('training.dashboard.modelDownload', { done: Number(fetch[3]), total: Number(fetch[4]) })} aria-valuemin={0} aria-valuemax={Number(fetch[4])} aria-valuenow={Number(fetch[3])} className="mt-2 h-1.5 bg-[color:var(--color-fill)]">
-            <div className="h-full bg-[color:var(--color-sig)]" style={{ width: `${Math.max(0, Math.min(100, Number(fetch[2])))}%` }} />
-          </div>
+          <Progress
+            value={Number(fetch[3])}
+            min={0}
+            max={Number(fetch[4])}
+            label={t('training.dashboard.modelDownload', { done: Number(fetch[3]), total: Number(fetch[4]) })}
+            valueText={`${Math.max(0, Math.min(100, Number(fetch[2])))}%`}
+            tone="accent"
+            className="mt-2"
+          />
         </div>}
         {job && !recoveringComparison && (
           <div className="mt-3 border-t border-[color:var(--color-rule)] pt-2">
-            <div className="flex flex-wrap items-center gap-0">
-              {AUTO_PHASES.map((item, index) => {
+            <StepList
+              label={t('common.stepListLabel')}
+              steps={AUTO_PHASES.map((item, index) => {
                 const done = phaseIndex >= 0 && index < phaseIndex
-                const active = index === phaseIndex
-                const bad = failed && active
-                return (
-                  <div key={item} className="flex min-w-0 flex-1 items-center">
-                    <div className="flex min-w-0 items-center gap-1.5" title={t(phaseKey(item))}>
-                      <span
-                        className={`inline-block h-2.5 w-2.5 rounded-full ${
-                          bad
-                            ? 'bg-[color:var(--color-sig)]'
-                            : done
-                              ? 'bg-[color:var(--color-ok)]'
-                              : active
-                                ? 'bg-[color:var(--color-ink)]'
-                                : 'bg-[color:var(--color-rule)]'
-                        }`}
-                      />
-                      <span className={`truncate text-[11px] ${active ? 'font-semibold' : 'text-[color:var(--color-ink-2)]'}`}>
-                        {t(`training.dashboard.shortPhases.${item}`)}
-                      </span>
-                    </div>
-                    {index < AUTO_PHASES.length - 1 && (
-                      <span className={`mx-2 h-px min-w-2 flex-1 ${done ? 'bg-[color:var(--color-ok)]' : 'bg-[color:var(--color-rule)]'}`} />
-                    )}
-                  </div>
-                )
+                const isCurrent = index === phaseIndex
+                const statusKind: StepStatus = failed && isCurrent
+                  ? 'failed'
+                  : done
+                    ? 'done'
+                    : isCurrent
+                      ? 'active'
+                      : 'pending'
+                const statusLabel = statusKind === 'done'
+                  ? t('common.stepStatusDone')
+                  : statusKind === 'failed'
+                    ? t('common.stepStatusFailed')
+                    : statusKind === 'active'
+                      ? t('common.stepStatusActive')
+                      : t('common.stepStatusPending')
+                return {
+                  id: item,
+                  label: t(`training.dashboard.shortPhases.${item}`),
+                  title: t(phaseKey(item)),
+                  status: statusKind,
+                  statusLabel,
+                  current: isCurrent,
+                }
               })}
-            </div>
+            />
             {(job.log || job.error || job.message) && <details className="mt-2"><summary className="w-fit cursor-pointer text-[12px]">{t('training.auto.details')}</summary><pre className="mono mt-2 max-h-48 overflow-auto whitespace-pre-wrap text-[11px]">{[job.message, job.provider_message, job.error, job.log].filter(Boolean).join('\n')}</pre></details>}
           </div>
         )}
@@ -370,27 +376,47 @@ export default function TrainingDashboard({
                 {prepareProgress?.bytes_per_s ? ` · ${bytes(prepareProgress.bytes_per_s)}/s` : ''}
               </span>
             </div>
-            <div className="mt-1 h-2 w-full overflow-hidden bg-[color:var(--color-fill)]">
-              <div
-                className="h-full bg-[color:var(--color-sig)] transition-all duration-500"
-                style={{ width: `${Math.max(0, Math.min(100, preparePercent))}%` }}
-              />
-            </div>
-            {prepareHistory.length > 1 ? (
-              <div className="mt-2 h-24">
-                <ResponsiveContainer width="100%" height="100%">
-                  <AreaChart data={prepareHistory} margin={{ top: 4, right: 4, bottom: 0, left: 0 }}>
-                    <XAxis dataKey="i" hide />
-                    <YAxis domain={[0, 100]} unit="%" width={32} fontSize={10} tickLine={false} />
-                    <Tooltip
-                      contentStyle={{ background: '#fff', border: '1px solid #111', borderRadius: 0, fontSize: 11 }}
-                      formatter={(value) => [`${Number(value).toFixed(1)}%`, t('training.dashboard.download')]}
-                    />
-                    <Area type="monotone" dataKey="percent" stroke="#111" fill="#111" fillOpacity={0.08} strokeWidth={1.3} isAnimationActive={false} />
-                  </AreaChart>
-                </ResponsiveContainer>
-              </div>
-            ) : prepareProgress?.done ? null : (
+            <Progress
+              value={preparePercent}
+              min={0}
+              max={100}
+              label={prepare?.state === 'failed' ? t('training.dashboard.prepareFailed') : t('training.dashboard.download')}
+              valueText={`${preparePercent.toFixed(1)}%`}
+              tone="sig"
+              className="mt-1"
+            />
+            {prepareHistory.length > 1 ? (() => {
+              const values = prepareHistory.map((p) => p.percent)
+              const lastPercent = values[values.length - 1] ?? 0
+              return (
+                <AccessibleChart
+                  label={t('training.dashboard.download')}
+                  summary={t('common.chartDownloadSummary', {
+                    latest: lastPercent.toFixed(1),
+                    min: Math.min(...values).toFixed(1),
+                    max: Math.max(...values).toFixed(1),
+                    count: prepareHistory.length,
+                  })}
+                  legend={[{ label: t('training.dashboard.download'), color: '#111', strokeStyle: 'solid' }]}
+                  columns={[t('common.chartSample'), t('training.dashboard.download')]}
+                  rows={prepareHistory.map((p) => [p.i, `${p.percent.toFixed(1)}%`])}
+                  chartClassName="h-24"
+                  className="mt-2"
+                >
+                  <ResponsiveContainer width="100%" height="100%">
+                    <AreaChart data={prepareHistory} margin={{ top: 4, right: 4, bottom: 0, left: 0 }}>
+                      <XAxis dataKey="i" hide />
+                      <YAxis domain={[0, 100]} unit="%" width={32} fontSize={10} tickLine={false} />
+                      <Tooltip
+                        contentStyle={{ background: '#fff', border: '1px solid #111', borderRadius: 0, fontSize: 11 }}
+                        formatter={(value) => [`${Number(value).toFixed(1)}%`, t('training.dashboard.download')]}
+                      />
+                      <Area type="monotone" dataKey="percent" stroke="#111" fill="#111" fillOpacity={0.08} strokeWidth={1.3} isAnimationActive={false} />
+                    </AreaChart>
+                  </ResponsiveContainer>
+                </AccessibleChart>
+              )
+            })() : prepareProgress?.done ? null : (
               <p className="mt-1 text-[11px] text-[color:var(--color-ink-3)]">{t('training.dashboard.downloadHint')}</p>
             )}
           </div>
@@ -407,53 +433,109 @@ export default function TrainingDashboard({
 
       {(status?.active || hasMetrics || gpuHistory.length > 1) && <div className={`grid gap-8 ${gpuHistory.length > 1 ? 'lg:grid-cols-2' : ''}`}>
         {!checkpointOnly && <Module tab={t('training.dashboard.metrics')} quiet>
-          {hasMetrics ? (
-            <div>
-              <div className="mb-1 flex gap-4 text-[11px]"><span style={{color: '#a3000e'}}>{t('training.loss')}</span><span style={{color: '#326b85'}}>{t('training.evalLoss')}</span></div>
-              <div className="h-52"><ResponsiveContainer width="100%" height="100%">
-                <AreaChart data={metricsData} margin={{ top: 8, right: 12, bottom: 18, left: 0 }}>
-                  <defs>
-                    <linearGradient id="lossFill" x1="0" y1="0" x2="0" y2="1">
-                      <stop offset="0%" stopColor="#a3000e" stopOpacity={0.25} />
-                      <stop offset="100%" stopColor="#a3000e" stopOpacity={0.02} />
-                    </linearGradient>
-                  </defs>
-                  <CartesianGrid stroke="#e5e3e1" strokeDasharray="2 2" />
-                  <XAxis dataKey="i" stroke="#736d69" fontSize={11} tickLine={false} />
-                  <YAxis stroke="#736d69" fontSize={11} width={44} domain={['auto', 'auto']} tickLine={false} />
-                  <Tooltip
-                    contentStyle={{ background: '#fff', border: '1px solid #111', borderRadius: 0, fontSize: 12 }}
-                    formatter={(value, name) => [Number(value).toFixed(4), t(name === 'evalLoss' ? 'training.evalLoss' : 'training.loss')]}
-                    labelFormatter={(value) => t('training.step', { v: String(value) })}
-                  />
-                  <Area type="monotone" dataKey="loss" stroke="#a3000e" strokeWidth={1.5} fill="url(#lossFill)" connectNulls isAnimationActive={false} />
-                  <Area type="monotone" dataKey="evalLoss" stroke="#326b85" strokeWidth={1.5} strokeDasharray="4 3" fill="none" dot={{r: 3}} connectNulls isAnimationActive={false} />
-                </AreaChart>
-              </ResponsiveContainer></div>
-            </div>
-          ) : (
+          {hasMetrics ? (() => {
+            const lossVals = metricsData.map((d) => d.loss).filter((v): v is number => v != null)
+            const evalVals = metricsData.map((d) => d.evalLoss).filter((v): v is number => v != null)
+            const lastLoss = lossVals[lossVals.length - 1]
+            const lastEval = evalVals[evalVals.length - 1]
+            const minLoss = lossVals.length ? Math.min(...lossVals).toFixed(4) : '—'
+            const maxLoss = lossVals.length ? Math.max(...lossVals).toFixed(4) : '—'
+            const lossSummary = lastEval != null
+              ? t('common.chartLossWithEvalSummary', {
+                  latest: lastLoss != null ? lastLoss.toFixed(4) : '—',
+                  min: minLoss,
+                  max: maxLoss,
+                  evalLatest: lastEval.toFixed(4),
+                  count: metricsData.length,
+                })
+              : t('common.chartLossSummary', {
+                  latest: lastLoss != null ? lastLoss.toFixed(4) : '—',
+                  min: minLoss,
+                  max: maxLoss,
+                  count: metricsData.length,
+                })
+            return (
+              <AccessibleChart
+                label={t('training.dashboard.metrics')}
+                summary={lossSummary}
+                legend={[
+                  { label: t('training.loss'), color: '#a3000e', strokeStyle: 'solid' },
+                  { label: t('training.evalLoss'), color: '#326b85', strokeStyle: 'dashed' },
+                ]}
+                columns={[t('common.chartStep'), t('training.loss'), t('training.evalLoss')]}
+                rows={metricsData.map((d) => [
+                  d.i,
+                  d.loss != null ? d.loss.toFixed(4) : '—',
+                  d.evalLoss != null ? d.evalLoss.toFixed(4) : '—',
+                ])}
+              >
+                <ResponsiveContainer width="100%" height="100%">
+                  <AreaChart data={metricsData} margin={{ top: 8, right: 12, bottom: 18, left: 0 }}>
+                    <defs>
+                      <linearGradient id="lossFill" x1="0" y1="0" x2="0" y2="1">
+                        <stop offset="0%" stopColor="#a3000e" stopOpacity={0.25} />
+                        <stop offset="100%" stopColor="#a3000e" stopOpacity={0.02} />
+                      </linearGradient>
+                    </defs>
+                    <CartesianGrid stroke="#e6e8eb" strokeDasharray="2 2" />
+                    <XAxis dataKey="i" stroke="#736d69" fontSize={11} tickLine={false} />
+                    <YAxis stroke="#736d69" fontSize={11} width={44} domain={['auto', 'auto']} tickLine={false} />
+                    <Tooltip
+                      contentStyle={{ background: '#fff', border: '1px solid #111', borderRadius: 0, fontSize: 12 }}
+                      formatter={(value, name) => [Number(value).toFixed(4), t(name === 'evalLoss' ? 'training.evalLoss' : 'training.loss')]}
+                      labelFormatter={(value) => t('training.step', { v: String(value) })}
+                    />
+                    <Area type="monotone" dataKey="loss" stroke="#a3000e" strokeWidth={1.5} fill="url(#lossFill)" connectNulls isAnimationActive={false} />
+                    <Area type="monotone" dataKey="evalLoss" stroke="#326b85" strokeWidth={1.5} strokeDasharray="4 3" fill="none" dot={{r: 3}} connectNulls isAnimationActive={false} />
+                  </AreaChart>
+                </ResponsiveContainer>
+              </AccessibleChart>
+            )
+          })() : (
             <p className="text-[12px] text-[color:var(--color-ink-2)]">{t('training.dashboard.noMetrics')}</p>
           )}
         </Module>}
 
         {(gpuHistory.length > 1 || status?.active) && <Module tab={t('training.dashboard.gpuHistory')} quiet>
-          {gpuHistory.length > 1 ? (
-            <div className="h-52">
-              <ResponsiveContainer width="100%" height="100%">
-                <AreaChart data={gpuHistory} margin={{ top: 8, right: 12, bottom: 18, left: 0 }}>
-                  <CartesianGrid stroke="#e5e3e1" strokeDasharray="2 2" />
-                  <XAxis dataKey="i" hide />
-                  <YAxis domain={[0, 100]} unit="%" stroke="#736d69" fontSize={11} width={36} tickLine={false} />
-                  <Tooltip
-                    contentStyle={{ background: '#fff', border: '1px solid #111', borderRadius: 0, fontSize: 12 }}
-                    formatter={(value, name) => [`${value}%`, name === 'util' ? t('training.dashboard.utilization') : t('training.dashboard.memory')]}
-                  />
-                  <Area type="monotone" dataKey="util" stroke="#111" fill="#111" fillOpacity={0.08} strokeWidth={1.5} isAnimationActive={false} />
-                  <Area type="monotone" dataKey="mem" stroke="#a3000e" fill="#a3000e" fillOpacity={0.05} strokeWidth={1.2} isAnimationActive={false} />
-                </AreaChart>
-              </ResponsiveContainer>
-            </div>
-          ) : (
+          {gpuHistory.length > 1 ? (() => {
+            const utilVals = gpuHistory.map((p) => p.util)
+            const memVals = gpuHistory.map((p) => p.mem)
+            const latestPoint = gpuHistory[gpuHistory.length - 1]
+            return (
+              <AccessibleChart
+                label={t('training.dashboard.gpuHistory')}
+                summary={t('common.chartGpuSummary', {
+                  util: latestPoint.util,
+                  utilMin: Math.min(...utilVals),
+                  utilMax: Math.max(...utilVals),
+                  mem: latestPoint.mem,
+                  memMin: Math.min(...memVals),
+                  memMax: Math.max(...memVals),
+                  count: gpuHistory.length,
+                })}
+                legend={[
+                  { label: t('training.dashboard.utilization'), color: '#111', strokeStyle: 'solid' },
+                  { label: t('training.dashboard.memory'), color: '#a3000e', strokeStyle: 'dashed' },
+                ]}
+                columns={[t('common.chartSample'), t('training.dashboard.utilization'), t('training.dashboard.memory')]}
+                rows={gpuHistory.map((p) => [p.i, `${p.util}%`, `${p.mem}%`])}
+              >
+                <ResponsiveContainer width="100%" height="100%">
+                  <AreaChart data={gpuHistory} margin={{ top: 8, right: 12, bottom: 18, left: 0 }}>
+                    <CartesianGrid stroke="#e6e8eb" strokeDasharray="2 2" />
+                    <XAxis dataKey="i" hide />
+                    <YAxis domain={[0, 100]} unit="%" stroke="#736d69" fontSize={11} width={36} tickLine={false} />
+                    <Tooltip
+                      contentStyle={{ background: '#fff', border: '1px solid #111', borderRadius: 0, fontSize: 12 }}
+                      formatter={(value, name) => [`${value}%`, name === 'util' ? t('training.dashboard.utilization') : t('training.dashboard.memory')]}
+                    />
+                    <Area type="monotone" dataKey="util" stroke="#111" fill="#111" fillOpacity={0.08} strokeWidth={1.5} isAnimationActive={false} />
+                    <Area type="monotone" dataKey="mem" stroke="#a3000e" fill="#a3000e" fillOpacity={0.05} strokeWidth={1.2} strokeDasharray="4 3" isAnimationActive={false} />
+                  </AreaChart>
+                </ResponsiveContainer>
+              </AccessibleChart>
+            )
+          })() : (
             <p className="text-[12px] text-[color:var(--color-ink-2)]">
               {!status?.active ? t('training.dashboard.noRecordedGpu') : remote ? t('training.dashboard.noGpuHistoryRemote') : t('training.dashboard.noGpuHistory')}
             </p>
@@ -471,7 +553,14 @@ export default function TrainingDashboard({
           {comparing && <>
             {comparisonJob.family && comparisonJob.sample_state === 'running' && <p className="text-[12px]">{familyLabel(comparisonJob.family)} · {comparisonJob.sample_number}/{comparisonJob.target_total} · {duration(seconds(comparisonJob.sample_started_at))}</p>}
             <p className="mono text-[12px]">{t('training.comparison.progress', { done: comparisonJob.completed ?? 0, total: comparisonJob.total ?? 0 })}</p>
-            <div role="progressbar" aria-label={t('training.comparison.title')} aria-valuemin={0} aria-valuemax={comparisonJob.total ?? 16} aria-valuenow={comparisonJob.completed ?? 0} className="h-1.5 bg-[color:var(--color-fill)]"><div className="h-full bg-[color:var(--color-sig)]" style={{ width: `${comparisonJob.total ? 100 * (comparisonJob.completed ?? 0) / comparisonJob.total : 0}%` }} /></div>
+            <Progress
+              value={comparisonJob.completed ?? 0}
+              min={0}
+              max={comparisonJob.total ?? 16}
+              label={t('training.comparison.title')}
+              valueText={t('training.comparison.progress', { done: comparisonJob.completed ?? 0, total: comparisonJob.total ?? 0 })}
+              tone="sig"
+            />
             {comparisonJob.transfer && comparisonJob.phase === 'upload' && <p className="mono text-[11px]">{bytes(comparisonJob.transfer.done)} / {bytes(comparisonJob.transfer.total)}</p>}
           </>}
           {(comparisonJob.error || comparisonJob.log_tail) && <details><summary className="w-fit cursor-pointer text-[12px]">{t('training.showLogs')}</summary><pre className="mono mt-2 max-h-64 overflow-auto whitespace-pre-wrap text-[11px]">{[comparisonJob.error, comparisonJob.log_tail].filter(Boolean).join('\n')}</pre></details>}
@@ -518,9 +607,15 @@ export default function TrainingDashboard({
               <span>{t('training.tokenAccuracy')}</span>
               <span className="mono">{(summary.eval_token_acc * 100).toFixed(1)}%</span>
             </div>
-            <div className="mt-1 h-2 w-full overflow-hidden bg-[color:var(--color-fill)]">
-              <div className="h-full bg-[color:var(--color-ok)]" style={{ width: `${Math.max(0, Math.min(100, summary.eval_token_acc * 100))}%` }} />
-            </div>
+            <Progress
+              value={summary.eval_token_acc * 100}
+              min={0}
+              max={100}
+              label={t('training.tokenAccuracy')}
+              valueText={`${(summary.eval_token_acc * 100).toFixed(1)}%`}
+              tone="ok"
+              className="mt-1"
+            />
             <p className="mt-1 text-[11px] text-[color:var(--color-ink-3)]">{t('training.dashboard.tokenAccuracyHint')}</p>
           </div></details>
         )}

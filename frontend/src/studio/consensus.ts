@@ -298,12 +298,20 @@ export function verdictColor(cluster: ConsensusCluster, resolved: boolean): stri
 
 const KIND_ORDER: Record<VerdictKind, number> = { text: 0, missing: 1, structure: 2, convention: 3, agree: 4 }
 
-/** Utility classes for the same bands in the DOM (table heatmap, list). */
+/** Utility classes for the same bands in the DOM (table heatmap, list), pairing color with border styles. */
 export const BAND_CLASS: Record<CellBand, string> = {
-  convention: 'bg-[color:var(--color-fill-2)] text-[color:var(--color-ink-2)]',
-  agree: 'bg-[color:var(--color-ok-wash)] text-[color:var(--color-ok)]',
-  partly: 'bg-[color:var(--color-warn-wash)] text-[color:var(--color-warn)]',
-  disagree: 'bg-[color:var(--color-sig-wash)] text-[color:var(--color-sig-text)]',
+  convention: 'bg-[color:var(--color-fill-2)] text-[color:var(--color-ink-2)] border-dotted',
+  agree: 'bg-[color:var(--color-ok-wash)] text-[color:var(--color-ok)] border-solid',
+  partly: 'bg-[color:var(--color-warn-wash)] text-[color:var(--color-warn)] border-dashed',
+  disagree: 'bg-[color:var(--color-sig-wash)] text-[color:var(--color-sig-text)] border-double border-2',
+}
+
+/** Compact non-color corner glyph for each heatmap disagreement band. */
+export const BAND_GLYPH: Record<CellBand, string> = {
+  convention: '~',
+  agree: '✓',
+  partly: '△',
+  disagree: '!',
 }
 
 /** `#rrggbb` with an alpha channel, for Konva fills. */

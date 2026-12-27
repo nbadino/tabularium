@@ -1,6 +1,7 @@
 // @vitest-environment jsdom
 import { afterEach, describe, expect, it, vi } from 'vitest'
 import { cleanup, fireEvent, render, screen } from '@testing-library/react'
+import userEvent from '@testing-library/user-event'
 import '@testing-library/jest-dom/vitest'
 import { MemoryRouter } from 'react-router'
 import { TestQueryProvider } from '../test/queryWrapper'
@@ -55,5 +56,20 @@ describe('BenchmarkPage', () => {
     if (!checkbox.checked) fireEvent.click(checkbox)
     expect(screen.getByLabelText('Endpoint')).toBeInTheDocument()
     expect(screen.getByLabelText('Nome servito')).toBeInTheDocument()
+  })
+
+  it('opens and dismisses metric definitions with keyboard using InfoTip buttons', async () => {
+    const user = userEvent.setup()
+    render(<TestQueryProvider><MemoryRouter><BenchmarkPage /></MemoryRouter></TestQueryProvider>)
+    const tedsBtn = await screen.findByRole('button', { name: 'TEDS' })
+    tedsBtn.focus()
+    await user.keyboard('{Enter}')
+    const tooltip = screen.getByRole('tooltip')
+    expect(tedsBtn).toHaveAttribute('aria-describedby', tooltip.id)
+    expect(tedsBtn).toHaveAttribute('aria-expanded', 'true')
+
+    await user.keyboard('{Escape}')
+    expect(screen.queryByRole('tooltip')).toBeNull()
+    expect(tedsBtn).toHaveFocus()
   })
 })

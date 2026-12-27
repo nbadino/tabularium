@@ -1,6 +1,6 @@
 // @vitest-environment jsdom
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
-import { cleanup, render, screen, waitFor } from '@testing-library/react'
+import { cleanup, fireEvent, render, screen, waitFor } from '@testing-library/react'
 import userEvent from '@testing-library/user-event'
 import '@testing-library/jest-dom/vitest'
 import { useEffect } from 'react'
@@ -81,6 +81,19 @@ describe('PlaygroundPage', () => {
 
     await user.click(screen.getByRole('button', { name: 'Coordinate' }))
     expect(screen.getByText('[1, 1, 9, 3]')).toBeInTheDocument()
+
+    // Results list is wrapped in a keyboard-focusable ScrollRegion and focusing a block highlights it
+    const scrollRegion = screen
+      .getAllByRole('region', { name: 'Blocchi' })
+      .find((el) => el.getAttribute('tabindex') === '0')
+    expect(scrollRegion).toBeDefined()
+    const blockBtn = screen.getByRole('button', { name: /Immagine locale/ })
+    expect(blockBtn).toHaveAttribute('aria-pressed', 'false')
+    fireEvent.focus(blockBtn)
+    expect(blockBtn).toHaveAttribute('aria-pressed', 'true')
+    expect(blockBtn.className).toContain('bg-[color:var(--color-sig-wash)]')
+    fireEvent.blur(blockBtn)
+    expect(blockBtn).toHaveAttribute('aria-pressed', 'false')
 
     await user.click(screen.getByRole('button', { name: 'Pulisci' }))
     expect(screen.queryByText('Immagine locale')).not.toBeInTheDocument()

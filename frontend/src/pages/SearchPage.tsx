@@ -10,7 +10,7 @@ import { useAuth } from '../app/auth'
 import { UNASSIGNED } from '../app/collections'
 import { projectAccess } from '../app/projectAccess'
 import { projectPath } from '../app/projectPaths'
-import { Badge, ErrorNotice, Field, Loading, PageHeader } from '../app/ui'
+import { Badge, ErrorNotice, Field, Loading, PageHeader, ScrollRegion } from '../app/ui'
 import { tn, useI18n } from '../i18n'
 import { labelName } from '../i18n/labelName'
 import { apiGet, apiPost } from '../lib/api'
@@ -66,7 +66,11 @@ function PagePlace({ item, passage }: { item: PlaceItem; passage: PlacePassage }
   useEffect(centre, [item, passage])
 
   return (
-    <div ref={frame} className="lighttable relative h-[45vh] overflow-auto border border-[color:var(--color-rule)] lg:h-[70vh]">
+    <ScrollRegion
+      ref={frame}
+      label={t('common.previewScrollRegion', { page: pageLabel(item) })}
+      className="lighttable relative h-[45vh] overflow-auto border border-[color:var(--color-rule)] lg:h-[70vh]"
+    >
       <div className="relative" style={{ width: `${ZOOM * 100}%`, aspectRatio: item.width > 0 && item.height > 0 ? `${item.width} / ${item.height}` : undefined }}>
         <img src={`${API_BASE}/pages/${item.page_id}/preview`} alt={t('search.previewAlt', { page: pageLabel(item) })} onLoad={centre} className="block h-auto w-full bg-white" />
         {passage.box && (
@@ -78,7 +82,7 @@ function PagePlace({ item, passage }: { item: PlaceItem; passage: PlacePassage }
           />
         )}
       </div>
-    </div>
+    </ScrollRegion>
   )
 }
 

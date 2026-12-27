@@ -255,6 +255,79 @@ export interface UniverController {
   insertText: (text: string) => boolean
 }
 
+export type CellShadingKind = 'suspect' | 'verified' | 'partly' | 'disagree' | 'resolved'
+
+/**
+ * Draws a compact, non-color geometric marker on the canvas for each of the five cell states
+ * (WCAG 2.2 SC 1.4.1) without mutating Univer's workbook document model.
+ */
+export function drawCellStateMarker(
+  ctx: UniverRenderingContext,
+  kind: CellShadingKind,
+  x: number,
+  y: number,
+  w: number,
+  h: number,
+  stroke: string | null,
+) {
+  if (w <= 2 || h <= 2) return
+  ctx.save()
+  const accent = stroke ?? (
+    kind === 'verified' ? '#0a6c3d'
+      : kind === 'disagree' ? '#a3000e'
+        : kind === 'resolved' ? '#7c3aed'
+          : '#8a5a00'
+  )
+  ctx.strokeStyle = accent
+  ctx.fillStyle = accent
+
+  if (kind === 'suspect') {
+    ctx.setLineDash([4, 3])
+    ctx.lineWidth = 1.5
+    ctx.strokeRect(x + 1, y + 1, w - 2, h - 2)
+    ctx.setLineDash([])
+    ctx.fillRect(x + 2, y + 2, 2, Math.min(8, Math.max(3, h - 4)))
+  } else if (kind === 'verified') {
+    ctx.setLineDash([])
+    ctx.lineWidth = 1.5
+    ctx.beginPath()
+    ctx.moveTo(x + w - 10, y + 5)
+    ctx.lineTo(x + w - 7, y + 8)
+    ctx.lineTo(x + w - 3, y + 3)
+    ctx.stroke()
+  } else if (kind === 'partly') {
+    ctx.setLineDash([2, 2])
+    ctx.lineWidth = 1.5
+    ctx.strokeRect(x + 1, y + 1, w - 2, h - 2)
+    ctx.setLineDash([])
+    ctx.beginPath()
+    ctx.arc(x + w - 5, y + 5, 2.2, 0, Math.PI * 2)
+    ctx.stroke()
+  } else if (kind === 'disagree') {
+    ctx.setLineDash([])
+    ctx.lineWidth = 2
+    ctx.strokeRect(x + 1, y + 1, w - 2, h - 2)
+    ctx.beginPath()
+    ctx.moveTo(x + w - 8, y + 1)
+    ctx.lineTo(x + w - 1, y + 1)
+    ctx.lineTo(x + w - 1, y + 8)
+    ctx.closePath()
+    ctx.fill()
+  } else if (kind === 'resolved') {
+    ctx.setLineDash([])
+    ctx.lineWidth = 1.5
+    ctx.strokeRect(x + 1, y + 1, w - 2, h - 2)
+    ctx.beginPath()
+    ctx.moveTo(x + w - 5, y + 2)
+    ctx.lineTo(x + w - 2, y + 5)
+    ctx.lineTo(x + w - 5, y + 8)
+    ctx.lineTo(x + w - 8, y + 5)
+    ctx.closePath()
+    ctx.fill()
+  }
+  ctx.restore()
+}
+
 /**
  * A tint over a set of cells — the suspects of the arithmetic checks, those the annotator
  * verified — painted **on the canvas** and not in the document: a style written with Univer's
@@ -262,31 +335,56 @@ export interface UniverController {
  * layer sits above the cells' background (21) and below the text (45): the digit to check stays
  * legible.
  */
-class CellShading extends SheetExtension {
+export class CellShading extends SheetExtension {
   protected override Z_INDEX = 30
   constructor(
     override uKey: string,
     private cells: [number, number][],
     private fill: string,
     private stroke: string | null,
+    private kind: CellShadingKind,
   ) {
     super()
   }
   override draw(ctx: UniverRenderingContext, _scale: IScale, skeleton: SpreadsheetSkeleton) {
     ctx.save()
-    ctx.fillStyle = this.fill
-    ctx.lineWidth = 2
-    if (this.stroke) ctx.strokeStyle = this.stroke
     for (const [r, c] of this.cells) {
       const cell = skeleton.getCellWithCoordByIndex(r, c, false)
       const box = cell.isMerged || cell.isMergedMainCell ? cell.mergeInfo : cell
       const w = box.endX - box.startX
       const h = box.endY - box.startY
+      ctx.fillStyle = this.fill
       ctx.fillRect(box.startX, box.startY, w, h)
-      if (this.stroke) ctx.strokeRect(box.startX + 1, box.startY + 1, w - 2, h - 2)
+      drawCellStateMarker(ctx, this.kind, box.startX, box.startY, w, h, this.stroke)
     }
     ctx.restore()
   }
+}
+
+/** Concise active-cell state summary for the adjacent `aria-live="polite"` status strip. */
+export function describeActiveCell(
+  row: number,
+  col: number,
+  grid: TableGrid,
+  suspects: [number, number][],
+  disagreements: Disagreements,
+  t: (key: string, vars?: Record<string, string | number>) => string,
+): string {
+  const hasCoord = (list: [number, number][]) => list.some(([r, c]) => r === row && c === col)
+  const cell = grid.cells.find((item) => item.r === row && item.c === col)
+  const hasText = Boolean(cell && (cell.text ?? '').trim() !== '')
+  const states: string[] = [
+    !hasText
+      ? t('common.cellStateEmpty')
+      : cell?.verified
+        ? t('common.cellStateVerified')
+        : t('common.cellStateUnverified'),
+  ]
+  if (hasCoord(suspects)) states.push(t('common.cellStateSuspect'))
+  if (hasCoord(disagreements.disagree)) states.push(t('common.cellStateDisagree'))
+  else if (hasCoord(disagreements.partly)) states.push(t('common.cellStatePartly'))
+  if (hasCoord(disagreements.resolved)) states.push(t('common.cellStateResolved'))
+  return t('common.cellStatus', { row: row + 1, col: col + 1, states: states.join(', ') })
 }
 
 /** The cells the annotator confirmed, for the green tint. */
@@ -425,6 +523,8 @@ export default function UniverSheet({ grid, onGridChange, onColumnOp, onTrackOp,
   const [ready, setReady] = useState(!intro)
   // No decorative wait after the sheet is ready.
   const [skeletonGone, setSkeletonGone] = useState(!intro)
+  const [activeCoord, setActiveCoord] = useState<{ r: number; c: number }>({ r: 0, c: 0 })
+  const [, setGridRev] = useState(0)
   const gridRef = useRef(grid)
   const changeRef = useRef(onGridChange)
   changeRef.current = onGridChange
@@ -657,14 +757,14 @@ export default function UniverSheet({ grid, onGridChange, onColumnOp, onTrackOp,
         // sheet "dirty") and the new one is registered. Right after the document is created the
         // rendering unit does not exist yet: it is retried on the next frames. The highlight is a
         // help and must never prevent the sheet from mounting.
-        const painter = (uKey: string, fill: string, stroke: string | null, latest: () => [number, number][]) => {
+        const painter = (uKey: string, fill: string, stroke: string | null, kind: CellShadingKind, latest: () => [number, number][]) => {
           let shading: { dispose: () => void } | null = null
           const paint = (cells: [number, number][], attempt = 0) => {
             const unitId = api.getActiveWorkbook()?.getId()
             if (!unitId || cancelled) return
             try {
               shading?.dispose()
-              shading = api.registerSheetMainExtension(unitId, new CellShading(uKey, cells, fill, stroke))
+              shading = api.registerSheetMainExtension(unitId, new CellShading(uKey, cells, fill, stroke, kind))
             } catch {
               shading = null
               if (attempt < 30) requestAnimationFrame(() => paint(latest(), attempt + 1))
@@ -672,15 +772,15 @@ export default function UniverSheet({ grid, onGridChange, onColumnOp, onTrackOp,
           }
           return paint
         }
-        const paintSuspects = painter('tabularium-suspects', 'rgba(232, 161, 0, 0.16)', '#e8a100', () => suspectsRef.current)
-        const paintVerified = painter('tabularium-verified', 'rgba(46, 125, 50, 0.12)', null, () => verifiedCells(gridRef.current))
+        const paintSuspects = painter('tabularium-suspects', 'rgba(232, 161, 0, 0.16)', '#e8a100', 'suspect', () => suspectsRef.current)
+        const paintVerified = painter('tabularium-verified', 'rgba(46, 125, 50, 0.12)', null, 'verified', () => verifiedCells(gridRef.current))
         // Consensus: the models' disagreement, under the arithmetic checks (amber
         // frame) and distinct from them: a light amber fill for "partly", a red
         // fill and frame for "disagree".
-        const paintPartly = painter('tabularium-consensus-partly', 'rgba(232, 161, 0, 0.2)', null, () => disagreementsRef.current.partly)
-        const paintDisagree = painter('tabularium-consensus-disagree', 'rgba(163, 0, 14, 0.14)', '#a3000e', () => disagreementsRef.current.disagree)
+        const paintPartly = painter('tabularium-consensus-partly', 'rgba(232, 161, 0, 0.2)', null, 'partly', () => disagreementsRef.current.partly)
+        const paintDisagree = painter('tabularium-consensus-disagree', 'rgba(163, 0, 14, 0.14)', '#a3000e', 'disagree', () => disagreementsRef.current.disagree)
         // Verdigris: a disputed cell the user has already corrected or verified.
-        const paintResolved = painter('tabularium-consensus-resolved', 'rgba(31, 107, 94, 0.16)', '#1f6b5e', () => disagreementsRef.current.resolved)
+        const paintResolved = painter('tabularium-consensus-resolved', 'rgba(31, 107, 94, 0.16)', '#1f6b5e', 'resolved', () => disagreementsRef.current.resolved)
         paintDisagreementsRef.current = (value) => { paintPartly(value.partly); paintDisagree(value.disagree); paintResolved(value.resolved) }
         paintDisagreementsRef.current(disagreementsRef.current)
         paintRef.current = (cells) => paintSuspects(cells)
@@ -739,6 +839,8 @@ export default function UniverSheet({ grid, onGridChange, onColumnOp, onTrackOp,
         // is still the previous one.
         const refreshActive = (range: { startRow: number; startColumn: number } = selection()) => {
           const { startRow, startColumn } = range
+          setActiveCoord((prev) => (prev.r === startRow && prev.c === startColumn ? prev : { r: startRow, c: startColumn }))
+          setGridRev((n) => n + 1)
           const cell = gridRef.current.cells.find((c) => c.r === startRow && c.c === startColumn)
           const value = cell && (cell.text ?? '').trim() !== '' ? Boolean(cell.verified) : null
           if (value === active.value) return
@@ -1035,6 +1137,15 @@ export default function UniverSheet({ grid, onGridChange, onColumnOp, onTrackOp,
     paintDisagreementsRef.current?.(disagreements ?? NO_DISAGREEMENTS)
   }, [disagreements])
 
+  const activeStatus = describeActiveCell(
+    activeCoord.r,
+    activeCoord.c,
+    gridRef.current,
+    suspects ?? [],
+    disagreements ?? NO_DISAGREEMENTS,
+    t,
+  )
+
   if (failed) {
     return (
       <p className="border border-[color:var(--color-rule)] bg-[color:var(--color-fill)] p-3 text-[12px] text-[color:var(--color-ink-2)]">
@@ -1043,8 +1154,16 @@ export default function UniverSheet({ grid, onGridChange, onColumnOp, onTrackOp,
     )
   }
   return (
-    <div className="relative h-full min-h-[320px] w-full">
-      <div ref={host} data-testid="univer-host" className="sheet-host h-full w-full" style={{ touchAction: 'none' }} data-ready={ready || undefined} />
+    <div className="relative flex h-full min-h-[320px] w-full flex-col">
+      <div ref={host} data-testid="univer-host" className="sheet-host min-h-0 flex-1 w-full" style={{ touchAction: 'none' }} data-ready={ready || undefined} />
+      <div
+        role="status"
+        aria-live="polite"
+        data-testid="sheet-cell-status"
+        className="shrink-0 border-t border-[color:var(--color-rule)] bg-[color:var(--color-fill)] px-2.5 py-1 text-[11px] text-[color:var(--color-ink-2)]"
+      >
+        {activeStatus}
+      </div>
       {!skeletonGone && (
         <div className="sheet-skeleton pointer-events-none absolute inset-0">
           <LoadingGrid label={t('content.tableLoading')} rows={10} />

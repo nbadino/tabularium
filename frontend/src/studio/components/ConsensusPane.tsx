@@ -16,6 +16,7 @@ import { labelName } from '../../i18n/labelName'
 import {
   BAND_CLASS,
   BAND_COLOR,
+  BAND_GLYPH,
   CONVENTION_COLOR,
   RESOLVED_COLOR,
   STRUCTURE_COLOR,
@@ -118,7 +119,7 @@ function Readings({ values, models, reference: mine }: {
                   ? value
                   : charDiff(base, value).map((part, index) =>
                       part.kind === 'same' ? <span key={index}>{part.text}</span>
-                        : part.kind === 'ins' ? <ins key={index} className="bg-[color:var(--color-ok-wash)] text-[color:var(--color-ok)] no-underline">{part.text}</ins>
+                        : part.kind === 'ins' ? <ins key={index} className="rounded-xs border border-[color:var(--color-ok-rule)] bg-[color:var(--color-ok-wash)] px-0.5 text-[color:var(--color-ok)] underline decoration-2 underline-offset-2"><span aria-hidden="true" className="mr-0.5 select-none text-2xs font-bold">+</span>{part.text}</ins>
                           : <del key={index} className="bg-[color:var(--color-sig-wash)] text-[color:var(--color-sig-text)]">{part.text}</del>)}
               </div>
             )}
@@ -172,17 +173,32 @@ function TableHeatmap({ cluster, models }: { cluster: ConsensusCluster; models: 
                   if (!item) return <td key={c} className="border border-[color:var(--color-rule)]" />
                   const ref = item.values[table.reference] ?? ''
                   const active = cell?.r === r && cell?.c === c
+                  const band = cellBand(item)
+                  const description = cellTitle(item, t)
                   return (
                     <td
                       key={c}
                       rowSpan={item.rowspan}
                       colSpan={item.colspan}
-                      className={`cursor-pointer border p-1 align-top ${BAND_CLASS[cellBand(item)]} ${active ? 'border-2 border-[color:var(--color-ink)]' : 'border-[color:var(--color-rule)]'}`}
-                      title={cellTitle(item, t)}
-                      data-testid={`cell-${r}-${c}`}
-                      onClick={() => setCell({ r, c })}
+                      className="border border-[color:var(--color-rule)] p-0 align-top"
                     >
-                      {ref || ' '}
+                      <button
+                        type="button"
+                        aria-pressed={active}
+                        className={`relative block h-full w-full cursor-pointer border p-1 pr-4 text-left align-top ${BAND_CLASS[band]} ${active ? 'ring-2 ring-inset ring-[color:var(--color-ink)]' : 'border-[color:var(--color-rule)]'}`}
+                        title={description}
+                        data-testid={`cell-${r}-${c}`}
+                        onClick={() => setCell({ r, c })}
+                      >
+                        <span>{ref || '\u00a0'}</span>
+                        <span
+                          aria-hidden="true"
+                          className="pointer-events-none absolute top-0.5 right-0.5 text-2xs font-bold leading-none"
+                        >
+                          {BAND_GLYPH[band]}
+                        </span>
+                        <span className="sr-only">{`, ${description}`}</span>
+                      </button>
                     </td>
                   )
                 })}

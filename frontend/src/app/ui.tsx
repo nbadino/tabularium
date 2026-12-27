@@ -1,7 +1,7 @@
 /** Shared workspace sections, controls and feedback. */
-import { cloneElement, isValidElement, useEffect, useId, useRef, useState } from 'react'
+import { cloneElement, forwardRef, isValidElement, useEffect, useId, useRef, useState } from 'react'
 import { createPortal } from 'react-dom'
-import type { CSSProperties, InputHTMLAttributes, MouseEvent as ReactMouseEvent, ReactElement, ReactNode, RefObject } from 'react'
+import type { CSSProperties, HTMLAttributes, InputHTMLAttributes, MouseEvent as ReactMouseEvent, ReactElement, ReactNode, RefObject } from 'react'
 import { IconAlert, IconChevron, IconClose, IconEye, IconEyeOff, IconRetry, IconWarn } from './icons'
 import { describeError } from '../lib/errors'
 import type { StatusTone } from '../lib/vocab'
@@ -682,31 +682,383 @@ export function Notice({
  * total the bar becomes indeterminate: it says "it is progressing", which is the only true thing
  * that can be said in that case.
  */
+const PROGRESS_TONE = {
+  sig: 'bg-[color:var(--color-sig)]',
+  ok: 'bg-[color:var(--color-ok)]',
+  warn: 'bg-[color:var(--color-warn)]',
+  accent: 'bg-[color:var(--color-sig)]',
+} as const
+
+export type ProgressTone = keyof typeof PROGRESS_TONE
+
 export function Progress({
   value,
+  min = 0,
+  max = 100,
   label,
+  valueText,
+  tone = 'sig',
   indeterminate,
+  className = '',
 }: {
-  /** 0–100. Ignored when `indeterminate`. */
+  /** Current value within `[min, max]` (defaults to 0–100). Ignored when `indeterminate`. */
   value?: number
+  min?: number
+  max?: number
   label: string
+  /** Human-readable value text exposed via `aria-valuetext`. */
+  valueText?: string
+  /** Visual fill tone. */
+  tone?: ProgressTone
   indeterminate?: boolean
+  className?: string
 }) {
-  const pct = Math.max(0, Math.min(100, value ?? 0))
+  const safeMax = max > min ? max : min + 1
+  const clamped = Math.max(min, Math.min(safeMax, value ?? min))
+  const pct = ((clamped - min) / (safeMax - min)) * 100
   return (
     <div
       role="progressbar"
       aria-label={label}
-      aria-valuemin={0}
-      aria-valuemax={100}
-      {...(indeterminate ? {} : { 'aria-valuenow': Math.round(pct) })}
-      className="h-1.5 w-full overflow-hidden rounded-full border border-[color:var(--color-rule-field)] bg-[color:var(--color-fill)]"
+      aria-valuemin={min}
+      aria-valuemax={safeMax}
+      {...(indeterminate ? {} : { 'aria-valuenow': Math.round(clamped) })}
+      aria-valuetext={valueText}
+      className={`h-1.5 w-full overflow-hidden rounded-full border border-[color:var(--color-rule-field)] bg-[color:var(--color-fill)] ${className}`.trim()}
     >
       <div
-        className={`h-full bg-[color:var(--color-sig)] ${indeterminate ? 'prog-idle' : ''}`}
+        className={`h-full ${PROGRESS_TONE[tone]} ${indeterminate ? 'prog-idle' : 'transition-[width] duration-300'}`}
         style={indeterminate ? undefined : { width: `${pct}%` }}
       />
     </div>
+  )
+}
+
+/* --------------------------------------------------------- AccessibleChart -- */
+
+export interface ChartLegendItem {
+  label: string
+  color: string
+  strokeStyle?: 'solid' | 'dashed' | 'dotted'
+}
+
+/**
+ * Accessible wrapper for data charts (WCAG 2.2 SC 1.1.1 & 1.4.1):
+ * - Exposes `role="img"`, `aria-label`, and `aria-describedby` linked to a dynamic text summary.
+ * - Renders a visible legend with distinct stroke patterns (solid, dashed, dotted) alongside color.
+ * - Provides a collapsible HTML data table for screen reader and tabular inspection.
+ */
+export function AccessibleChart({
+  label,
+  summary,
+  legend,
+  columns,
+  rows,
+  tableLabel,
+  chartClassName = 'h-52',
+  className = '',
+  children,
+}: {
+  label: string
+  summary: string
+  legend: ChartLegendItem[]
+  columns: string[]
+  rows: Array<Array<string | number>>
+  tableLabel?: string
+  chartClassName?: string
+  className?: string
+  children: ReactNode
+}) {
+  const { t } = useI18n()
+  const summaryId = useId()
+  return (
+    <div className={className}>
+      {legend.length > 0 && (
+        <ul className="mb-1.5 flex flex-wrap items-center gap-x-4 gap-y-1 text-[11px] text-[color:var(--color-ink-2)]">
+          {legend.map((item) => {
+            const dash = item.strokeStyle === 'dashed' ? '4 2.5' : item.strokeStyle === 'dotted' ? '1.5 2' : undefined
+            return (
+              <li key={item.label} className="inline-flex items-center gap-1.5">
+                <svg width="20" height="8" viewBox="0 0 20 8" aria-hidden="true" focusable="false" className="shrink-0">
+                  <line
+                    x1="0"
+                    y1="4"
+                    x2="20"
+                    y2="4"
+                    stroke={item.color}
+                    strokeWidth="2"
+                    strokeDasharray={dash}
+                  />
+                </svg>
+                <span style={{ color: item.color }} className="font-medium">{item.label}</span>
+              </li>
+            )
+          })}
+        </ul>
+      )}
+      <div
+        role="img"
+        aria-label={label}
+        aria-describedby={summaryId}
+        className={chartClassName}
+      >
+        {children}
+      </div>
+      <p id={summaryId} className="mt-1 text-[11px] text-[color:var(--color-ink-2)]">
+        {summary}
+      </p>
+      {columns.length > 0 && rows.length > 0 && (
+        <details className="mt-1.5">
+          <summary className="w-fit cursor-pointer text-[11px] font-medium text-[color:var(--color-ink-2)]">
+            {tableLabel ?? t('common.chartDataTable')}
+          </summary>
+          <div className="mt-1.5 max-h-48 overflow-auto border border-[color:var(--color-rule)]">
+            <table className="w-full border-collapse text-left text-[11px]">
+              <thead>
+                <tr className="border-b border-[color:var(--color-rule)] bg-[color:var(--color-fill)] text-[color:var(--color-ink-2)]">
+                  {columns.map((col) => (
+                    <th key={col} scope="col" className="px-2 py-1 font-semibold">
+                      {col}
+                    </th>
+                  ))}
+                </tr>
+              </thead>
+              <tbody>
+                {rows.map((row, rIdx) => (
+                  <tr key={rIdx} className="border-t border-[color:var(--color-rule)]">
+                    {row.map((cell, cIdx) => (
+                      <td key={cIdx} className="mono px-2 py-1">
+                        {cell}
+                      </td>
+                    ))}
+                  </tr>
+                ))}
+              </tbody>
+            </table>
+          </div>
+        </details>
+      )}
+    </div>
+  )
+}
+
+/* ---------------------------------------------------------------- StepList -- */
+
+export type StepStatus = 'done' | 'active' | 'failed' | 'pending'
+
+export interface StepItem {
+  id: string
+  label: string
+  title?: string
+  status: StepStatus
+  statusLabel: string
+  current?: boolean
+}
+
+function StepIcon({ status }: { status: StepStatus }) {
+  if (status === 'done') {
+    return (
+      <svg width="14" height="14" viewBox="0 0 14 14" aria-hidden="true" focusable="false" className="shrink-0 text-[color:var(--color-ok)]">
+        <circle cx="7" cy="7" r="6" fill="currentColor" fillOpacity="0.14" stroke="currentColor" strokeWidth="1.3" />
+        <path d="M4.2 7.2L6.2 9.2L9.8 5.2" fill="none" stroke="currentColor" strokeWidth="1.5" strokeLinecap="round" strokeLinejoin="round" />
+      </svg>
+    )
+  }
+  if (status === 'failed') {
+    return (
+      <svg width="14" height="14" viewBox="0 0 14 14" aria-hidden="true" focusable="false" className="shrink-0 text-[color:var(--color-sig)]">
+        <circle cx="7" cy="7" r="6" fill="currentColor" fillOpacity="0.14" stroke="currentColor" strokeWidth="1.3" />
+        <path d="M4.8 4.8L9.2 9.2M9.2 4.8L4.8 9.2" fill="none" stroke="currentColor" strokeWidth="1.5" strokeLinecap="round" />
+      </svg>
+    )
+  }
+  if (status === 'active') {
+    return (
+      <svg width="14" height="14" viewBox="0 0 14 14" aria-hidden="true" focusable="false" className="shrink-0 text-[color:var(--color-ink)]">
+        <circle cx="7" cy="7" r="5.5" fill="none" stroke="currentColor" strokeWidth="1.5" />
+        <circle cx="7" cy="7" r="2.7" fill="currentColor" />
+      </svg>
+    )
+  }
+  return (
+    <svg width="14" height="14" viewBox="0 0 14 14" aria-hidden="true" focusable="false" className="shrink-0 text-[color:var(--color-ink-3)]">
+      <circle cx="7" cy="7" r="5.5" fill="none" stroke="currentColor" strokeWidth="1.3" strokeDasharray="2 1.5" />
+    </svg>
+  )
+}
+
+/**
+ * Semantic ordered phase stepper (WCAG 2.2 SC 1.4.1 & 4.1.2):
+ * pairs color with distinct geometric icons (check, cross, active dot, hollow ring),
+ * `aria-current="step"`, and screen-reader status labels.
+ */
+export function StepList({
+  label,
+  steps,
+  className = '',
+}: {
+  label: string
+  steps: StepItem[]
+  className?: string
+}) {
+  return (
+    <ol aria-label={label} className={`flex flex-wrap items-center gap-0 ${className}`.trim()}>
+      {steps.map((step, index) => {
+        const isCurrent = step.current ?? (step.status === 'active' || step.status === 'failed')
+        return (
+          <li
+            key={step.id}
+            aria-current={isCurrent ? 'step' : undefined}
+            className="flex min-w-0 flex-1 items-center"
+          >
+            <div className="flex min-w-0 items-center gap-1.5" title={step.title ?? step.label}>
+              <StepIcon status={step.status} />
+              <span
+                className={`truncate text-[11px] ${
+                  step.status === 'failed'
+                    ? 'font-semibold text-[color:var(--color-sig-text)]'
+                    : isCurrent
+                      ? 'font-semibold text-[color:var(--color-ink)]'
+                      : 'text-[color:var(--color-ink-2)]'
+                }`}
+              >
+                {step.label}
+              </span>
+              <span className="sr-only">{`, ${step.statusLabel}`}</span>
+            </div>
+            {index < steps.length - 1 && (
+              <span
+                aria-hidden="true"
+                className={`mx-2 h-px min-w-2 flex-1 ${
+                  step.status === 'done'
+                    ? 'bg-[color:var(--color-ok)]'
+                    : 'border-t border-dashed border-[color:var(--color-rule-strong)]'
+                }`}
+              />
+            )}
+          </li>
+        )
+      })}
+    </ol>
+  )
+}
+
+/* ------------------------------------------------------------ ScrollRegion -- */
+
+/**
+ * Keyboard-focusable scroll container (WCAG 2.2 SC 2.1.1):
+ * Chromium and Safari require `tabIndex={0}` on overflow containers without focusable children
+ * so keyboard users can focus and scroll them with arrow keys.
+ */
+export const ScrollRegion = forwardRef<
+  HTMLDivElement,
+  Omit<HTMLAttributes<HTMLDivElement>, 'role' | 'tabIndex' | 'aria-label'> & {
+    label: string
+  }
+>(function ScrollRegion({ label, className = '', children, ...rest }, ref) {
+  return (
+    <div
+      ref={ref}
+      tabIndex={0}
+      role="region"
+      aria-label={label}
+      className={className}
+      {...rest}
+    >
+      {children}
+    </div>
+  )
+})
+
+/* ----------------------------------------------------------------- InfoTip -- */
+
+/**
+ * Keyboard-operable definition trigger and Escape-dismissible popover (WCAG 2.2 SC 2.1.1 & 4.1.2).
+ * Renders its popover in a portal so table `overflow-x-auto` wrappers never clip it.
+ */
+export function InfoTip({
+  label,
+  tip,
+  className = '',
+}: {
+  label: string
+  tip: string
+  className?: string
+}) {
+  const [open, setOpen] = useState(false)
+  const [style, setStyle] = useState<CSSProperties>({})
+  const buttonRef = useRef<HTMLButtonElement>(null)
+  const popoverRef = useRef<HTMLSpanElement>(null)
+  const tipId = useId()
+
+  useEffect(() => {
+    if (!open) return
+    const updatePosition = () => {
+      const anchor = buttonRef.current
+      if (!anchor) return
+      const rect = anchor.getBoundingClientRect()
+      const viewportW = window.innerWidth || 1024
+      const margin = 8
+      const maxWidth = Math.min(288, viewportW - margin * 2)
+      const left = Math.max(margin, Math.min(rect.left, viewportW - maxWidth - margin))
+      setStyle({
+        top: rect.bottom + 6,
+        left,
+        maxWidth,
+      })
+    }
+    updatePosition()
+
+    const onDown = (e: MouseEvent) => {
+      const target = e.target as Node
+      if (!buttonRef.current?.contains(target) && !popoverRef.current?.contains(target)) {
+        setOpen(false)
+      }
+    }
+    const onKey = (e: KeyboardEvent) => {
+      if (e.key !== 'Escape') return
+      e.preventDefault()
+      e.stopPropagation()
+      setOpen(false)
+      buttonRef.current?.focus()
+    }
+    window.addEventListener('scroll', updatePosition, true)
+    window.addEventListener('resize', updatePosition)
+    document.addEventListener('mousedown', onDown)
+    document.addEventListener('keydown', onKey)
+    return () => {
+      window.removeEventListener('scroll', updatePosition, true)
+      window.removeEventListener('resize', updatePosition)
+      document.removeEventListener('mousedown', onDown)
+      document.removeEventListener('keydown', onKey)
+    }
+  }, [open])
+
+  return (
+    <span className={`relative inline-flex items-center ${className}`.trim()}>
+      <button
+        ref={buttonRef}
+        type="button"
+        aria-expanded={open}
+        aria-describedby={open ? tipId : undefined}
+        onClick={() => setOpen((v) => !v)}
+        className="inline-flex cursor-help items-center gap-0.5 rounded-xs bg-transparent p-0 text-left font-inherit text-inherit underline decoration-dotted underline-offset-2 hover:text-[color:var(--color-ink)]"
+      >
+        {label}
+      </button>
+      {open && createPortal(
+        <span
+          ref={popoverRef}
+          id={tipId}
+          role="tooltip"
+          style={style}
+          className="float-layer fixed z-[70] rounded-md border border-[color:var(--color-rule-strong)] bg-[color:var(--color-sheet)] px-2.5 py-1.5 text-left text-[11px] font-normal normal-case leading-snug text-[color:var(--color-ink)] shadow-sm"
+        >
+          {tip}
+        </span>,
+        document.body,
+      )}
+    </span>
   )
 }
 
