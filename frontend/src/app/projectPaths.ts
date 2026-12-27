@@ -30,3 +30,24 @@ export function projectIdOf(pathname: string): number | null {
   const m = /^\/progetti\/(\d+)(?:\/|$)/.exec(pathname)
   return m ? Number(m[1]) : null
 }
+
+/**
+ * Validate a `returnTo` query value strictly as an internal `/progetti/:id...` path
+ * to prevent open redirects.
+ */
+export function validateReturnTo(raw: string | null | undefined): string | null {
+  if (!raw) return null
+  const trimmed = raw.trim()
+  if (!/^\/progetti\/\d+(?:\/|$|\?|#)/.test(trimmed)) return null
+  if (trimmed.startsWith('//') || trimmed.includes('\\') || /[\r\n]/.test(trimmed)) return null
+  const pathOnly = trimmed.split(/[?#]/, 1)[0]
+  if (pathOnly.split('/').some((seg) => seg === '..')) return null
+  return trimmed
+}
+
+/** Build a `/modelli` link that preserves a validated project return path. */
+export function modelsHubPath(returnTo?: string | null): string {
+  const safe = validateReturnTo(returnTo)
+  if (!safe) return '/modelli'
+  return `/modelli?returnTo=${encodeURIComponent(safe)}`
+}

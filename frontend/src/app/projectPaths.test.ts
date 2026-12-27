@@ -1,17 +1,29 @@
 import { describe, expect, it } from 'vitest'
-import { projectPath, switchProjectPath } from './projectPaths'
+import { modelsHubPath, validateReturnTo } from './projectPaths'
 
-describe('project paths', () => {
-  it('builds the project sections', () => {
-    expect(projectPath(7)).toBe('/progetti/7')
-    expect(projectPath(7, 'riconoscimenti')).toBe('/progetti/7/riconoscimenti')
-    expect(projectPath(7, 'studio', { page: 3 })).toBe('/progetti/7/studio?page=3')
+describe('validateReturnTo & modelsHubPath', () => {
+  it('accepts internal project routes with optional subpaths and query strings', () => {
+    expect(validateReturnTo('/progetti/4')).toBe('/progetti/4')
+    expect(validateReturnTo('/progetti/4/riconoscimenti')).toBe('/progetti/4/riconoscimenti')
+    expect(validateReturnTo('/progetti/4/fine-tuning/confronta')).toBe('/progetti/4/fine-tuning/confronta')
+    expect(validateReturnTo('/progetti/4?collezione=2')).toBe('/progetti/4?collezione=2')
   })
 
-  it('switching project keeps the section but not the item inside it', () => {
-    expect(switchProjectPath('/progetti/2/fine-tuning/addestra', 9)).toBe('/progetti/9/fine-tuning/addestra')
-    expect(switchProjectPath('/progetti/2/riconoscimenti/24', 9)).toBe('/progetti/9/riconoscimenti')
-    expect(switchProjectPath('/progetti/2/studio', 9)).toBe('/progetti/9/studio')
-    expect(switchProjectPath('/progetti/2', 9)).toBe('/progetti/9')
+  it('rejects open redirects, non-project paths, and traversal attempts', () => {
+    expect(validateReturnTo(null)).toBeNull()
+    expect(validateReturnTo('')).toBeNull()
+    expect(validateReturnTo('https://evil.example/progetti/4')).toBeNull()
+    expect(validateReturnTo('//evil.example/progetti/4')).toBeNull()
+    expect(validateReturnTo('/modelli')).toBeNull()
+    expect(validateReturnTo('/progetti/')).toBeNull()
+    expect(validateReturnTo('/progetti/4/../../evil')).toBeNull()
+    expect(validateReturnTo('/progetti/4\\evil')).toBeNull()
+    expect(validateReturnTo('/progetti/4\r\nLocation: https://evil.example')).toBeNull()
+  })
+
+  it('builds /modelli links with encoded returnTo only for valid project routes', () => {
+    expect(modelsHubPath('/progetti/4/riconoscimenti')).toBe('/modelli?returnTo=%2Fprogetti%2F4%2Friconoscimenti')
+    expect(modelsHubPath('https://evil.example')).toBe('/modelli')
+    expect(modelsHubPath(null)).toBe('/modelli')
   })
 })

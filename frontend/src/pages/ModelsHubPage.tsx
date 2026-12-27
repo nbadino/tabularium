@@ -26,6 +26,10 @@ import { LlamaIndexSetup } from '../app/models/LlamaIndexSetup'
 import { ModelPicker } from '../app/models/ModelPicker'
 import { DestinationPicker } from '../app/models/DestinationPicker'
 import { LocalSetup } from '../app/models/LocalSetup'
+import { SavedModelsSection } from '../app/models/SavedModelsSection'
+import { readActiveProject } from '../app/activeProject'
+import { legacyTarget } from '../app/legacyRoutes'
+import { validateReturnTo } from '../app/projectPaths'
 import {
   destinationForProvider,
   destinationVerdict,
@@ -87,6 +91,8 @@ export default function ModelsHubPage() {
   const configured = inference.configured && Boolean(inference.provider && inference.adapterId)
   const isAdmin = useCanAdminister()
   const isViewer = useAuth().user?.role === 'viewer'
+  const safeReturnTo = validateReturnTo(params.get('returnTo'))
+  const returnTarget = safeReturnTo ?? legacyTarget('/riconosci', '', readActiveProject())
   const urlModel = params.get('modello')
   const urlDest = params.get('dove')
   const urlStep = PARAM_STEP[params.get('passo') ?? ''] ?? null
@@ -105,6 +111,7 @@ export default function ModelsHubPage() {
     if (m) p.set('modello', m)
     if (d) p.set('dove', d)
     p.set('passo', STEP_PARAM[next.step])
+    if (safeReturnTo) p.set('returnTo', safeReturnTo)
     setRemoteDone(false)
     setParams(p)
     // The new step begins under the tab: when it was left off screen by scrolling the catalog, it
@@ -179,10 +186,17 @@ export default function ModelsHubPage() {
       <PageHeader
         title={t('nav.models')}
         aux={
-          <Link to="/playground" className="btn btn-sm no-underline">
-            <IconPlayground size={13} />
-            {t('modelsHub.tryPlayground')}
-          </Link>
+          <>
+            {safeReturnTo && (
+              <Link to={safeReturnTo} className="btn btn-sm no-underline" data-testid="return-to-project">
+                {t('modelsHub.returnToProject')}
+              </Link>
+            )}
+            <Link to="/playground" className="btn btn-sm no-underline">
+              <IconPlayground size={13} />
+              {t('modelsHub.tryPlayground')}
+            </Link>
+          </>
         }
       />
 
@@ -241,8 +255,8 @@ export default function ModelsHubPage() {
                 </button>
               )}
               {!isViewer && inUseReady && (
-                <Link to="/riconosci" className="btn btn-primary no-underline">
-                  {t('modelsHub.goRecognize')}
+                <Link to={returnTarget} className="btn btn-primary no-underline">
+                  {safeReturnTo ? t('modelsHub.returnToProject') : t('modelsHub.goRecognize')}
                 </Link>
               )}
             </div>
@@ -254,6 +268,15 @@ export default function ModelsHubPage() {
             models are the per-user alternative. */}
         {inUse && <p className="mt-2 text-[11px] text-[color:var(--color-ink-3)]">{t('modelsHub.sharedKeyNote')}</p>}
       </Module>
+
+      <div className="mt-3">
+        <SavedModelsSection
+          canManage={isAdmin}
+          canEditKeys={!isViewer}
+          currentModel={inUseLabel}
+          hasActiveModel={inUse}
+        />
+      </div>
 
       {/* The three steps: the tab carries the choice made, so going back does not cost rereading
           the page to remember it. */}
@@ -322,7 +345,9 @@ export default function ModelsHubPage() {
             {remoteDone && (
               <Notice tone="ok">
                 {t('modelsHub.remoteDone', { model: model.display_name, provider: t(`recognition.provider.${dest}`) })}{' '}
-                <Link to="/riconosci">{t('modelsHub.goRecognize')}</Link>
+                <Link to={returnTarget}>
+                  {safeReturnTo ? t('modelsHub.returnToProject') : t('modelsHub.goRecognize')}
+                </Link>
               </Notice>
             )}
             {dest === 'llamaindex' ? (

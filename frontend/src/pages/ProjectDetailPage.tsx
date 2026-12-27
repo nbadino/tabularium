@@ -1,7 +1,7 @@
 import { useEffect, useMemo, useRef, useState } from 'react'
 import { useQuery, useQueryClient } from '@tanstack/react-query'
 import { takeUpload } from '../app/pendingUpload'
-import { projectPath } from '../app/projectPaths'
+import { modelsHubPath, projectPath } from '../app/projectPaths'
 import type { InputHTMLAttributes, ReactNode, SubmitEvent } from 'react'
 import { Link, useNavigate, useParams, useSearchParams } from 'react-router'
 import { apiDelete, apiGet, apiPatch, apiPost, apiPut } from '../lib/api'
@@ -1266,7 +1266,7 @@ export default function ProjectDetailPage() {
             </div>
           </div>
         )
-        const bar = (button: ReactNode, hint: string) => (
+        const bar = (button: ReactNode, hint: ReactNode) => (
           <div className="mb-4 flex flex-wrap items-center gap-x-4 gap-y-2 border-y border-[color:var(--color-rule)] py-3">
             {button}
             <span className="text-[12px] text-[color:var(--color-ink-2)]">{hint}</span>
@@ -1276,7 +1276,20 @@ export default function ProjectDetailPage() {
           <button type="button" className="btn btn-primary" disabled={recognizing} onClick={() => void recognizeUnread(action.pageIds)}>
             {tn('project.recognizeN', action.pageIds.length)}
           </button>,
-          t('project.recognizeHint', { engine: engine === 'model' ? (inference.model || t('recognition.activeModel')) : t('recognition.localOcr') }),
+          <>
+            {t('project.recognizeHint', { engine: engine === 'model' ? (inference.model || t('recognition.activeModel')) : t('recognition.localOcr') })}
+            {engine === 'ocr' && (
+              <>
+                {' · '}
+                <Link
+                  to={modelsHubPath(projectPath(projectId))}
+                  className="font-semibold underline underline-offset-2"
+                >
+                  {t('project.configureModel')}
+                </Link>
+              </>
+            )}
+          </>,
         )
         if (action.kind === 'review') return bar(
           <Link to={projectPath(projectId, 'studio', { page: action.firstPageId })} className="btn btn-primary no-underline">{tn('project.reviewN', action.count)}</Link>,

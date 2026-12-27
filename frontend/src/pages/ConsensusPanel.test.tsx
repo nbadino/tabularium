@@ -5,7 +5,7 @@ import '@testing-library/jest-dom/vitest'
 import { MemoryRouter } from 'react-router'
 import { TestQueryProvider } from '../test/queryWrapper'
 import { setLocale } from '../i18n'
-import ConsensusPanel from './ConsensusPanel'
+import { ConsensusRunTray, useConsensusState } from './ConsensusPanel'
 
 // Lloyd's, consensus run 3: two pages, Gemini still reading the second one.
 vi.mock('../lib/api', () => ({
@@ -31,12 +31,17 @@ vi.mock('../lib/api', () => ({
   apiDelete: vi.fn(),
 }))
 
+function TrayHarness() {
+  const consensus = useConsensusState(4)
+  return <ConsensusRunTray consensus={consensus} fallbackPageId={1} />
+}
+
 afterEach(() => cleanup())
 
-describe('ConsensusPanel', () => {
+describe('ConsensusRunTray', () => {
   it('says page by page whether the comparison worked, with a link to each page', async () => {
     setLocale('it')
-    render(<TestQueryProvider><MemoryRouter><ConsensusPanel projectId={4} pageIds={[1]} canManage={false} currentModel="" /></MemoryRouter></TestQueryProvider>)
+    render(<TestQueryProvider><MemoryRouter><TrayHarness /></MemoryRouter></TestQueryProvider>)
     const pages = await screen.findByTestId('run-pages')
     const [done, going] = within(pages).getAllByRole('listitem')
     expect(done).toHaveTextContent('LDI_1920_Apr1_Page_013.tif')
@@ -50,7 +55,7 @@ describe('ConsensusPanel', () => {
 
   it('shows the progress of each model and lets the pages already read be used while it runs', async () => {
     setLocale('it')
-    render(<TestQueryProvider><MemoryRouter><ConsensusPanel projectId={4} pageIds={[1]} canManage={false} currentModel="" /></MemoryRouter></TestQueryProvider>)
+    render(<TestQueryProvider><MemoryRouter><TrayHarness /></MemoryRouter></TestQueryProvider>)
     const progress = await screen.findByTestId('model-progress')
     expect(progress).toHaveTextContent('Gemini 4 Argon 1/2')
     expect(progress).toHaveTextContent('OCRia-1 2/2')
@@ -60,7 +65,7 @@ describe('ConsensusPanel', () => {
 
   it('always offers a button to the Studio, on the first compared page with cells left', async () => {
     setLocale('it')
-    render(<TestQueryProvider><MemoryRouter><ConsensusPanel projectId={4} pageIds={[1]} canManage={false} currentModel="" /></MemoryRouter></TestQueryProvider>)
+    render(<TestQueryProvider><MemoryRouter><TrayHarness /></MemoryRouter></TestQueryProvider>)
     await screen.findByTestId('run-pages')
     const button = screen.getByTestId('check-in-studio')
     expect(button).toHaveTextContent('Controlla nello Studio')

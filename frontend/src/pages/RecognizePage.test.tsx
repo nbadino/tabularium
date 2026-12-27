@@ -34,6 +34,22 @@ vi.mock('../lib/api', () => ({
   }),
   apiPost: vi.fn(async (path: string, body: unknown) => {
     posted.push({ path, body })
+    if (path.endsWith('/consensus-runs')) {
+      return {
+        id: 14,
+        project_id: 4,
+        state: 'queued',
+        models: [
+          { key: 'p1', profile_id: 1, name: 'Gemini 4 Argon' },
+          { key: 'p3', profile_id: 3, name: 'OCRia-1 (LlamaIndex)' },
+        ],
+        total: 2,
+        succeeded: 0,
+        failed: 0,
+        pending: 2,
+        error: null,
+      }
+    }
     return { id: 9, project_id: 4, state: 'queued', engine: 'model', total_pages: 1, completed_pages: 0, succeeded_pages: 0, failed_pages: 0 }
   }),
   apiDelete: vi.fn(),
@@ -139,7 +155,7 @@ describe('RecognizePage engines', () => {
       expect(await screen.findByText(/Accesso in sola lettura/)).toBeInTheDocument()
       expect(screen.queryByRole('link', { name: 'Aggiungi pagine' })).toBeNull()
       expect(screen.getByRole('button', { name: /Avvia riconoscimento/ })).toBeDisabled()
-      expect(screen.getByRole('link', { name: /Configuralo in Modelli/ })).toHaveAttribute('href', '/modelli')
+      expect(screen.getByRole('link', { name: /Configuralo in Modelli/ })).toHaveAttribute('href', '/modelli?returnTo=%2Fprogetti%2F4%2Friconoscimenti')
     } finally {
       mockProjects = [{ id: 4, name: 'Lloyds', access: { role: 'owner', source: 'local', can_edit: true, can_manage: true } }]
     }
@@ -198,6 +214,34 @@ describe('RecognizePage replace modes', () => {
     } finally {
       mockPages = prevPages
     }
+  })
+})
+
+describe('RecognizePage mode switcher', () => {
+  it('switches between Single model and Compare models in the right rail and links to Models with returnTo', async () => {
+    setLocale('it')
+    const beforeCount = posted.length
+    render(<TestQueryProvider><MemoryRouter initialEntries={['/progetti/4/riconoscimenti?project=4&pages=376']}><RecognizePage /></MemoryRouter></TestQueryProvider>)
+    expect(await screen.findByTestId('engine')).toBeInTheDocument()
+    expect(screen.queryByTestId('compare-launcher')).toBeNull()
+
+    await userEvent.click(screen.getByRole('tab', { name: 'Confronta modelli' }))
+    expect(screen.queryByTestId('engine')).toBeNull()
+    expect(await screen.findByTestId('compare-launcher')).toBeInTheDocument()
+    expect(screen.getByRole('link', { name: 'Gestisci modelli e chiavi in Modelli' })).toHaveAttribute(
+      'href',
+      '/modelli?returnTo=%2Fprogetti%2F4%2Friconoscimenti',
+    )
+
+    const checkboxes = screen.getByTestId('compare-model-list').querySelectorAll('input[type="checkbox"]')
+    await userEvent.click(checkboxes[0])
+    await userEvent.click(checkboxes[1])
+    await userEvent.click(screen.getByRole('button', { name: /Confronta le pagine selezionate/ }))
+    await waitFor(() => expect(posted.length).toBeGreaterThan(beforeCount))
+    expect(posted[posted.length - 1]).toEqual({
+      path: '/projects/4/consensus-runs',
+      body: { page_ids: [376], profile_ids: [1, 3] },
+    })
   })
 })
 

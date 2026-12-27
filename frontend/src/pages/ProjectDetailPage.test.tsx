@@ -148,6 +148,8 @@ describe('ProjectDetailPage — Pages tab', () => {
   it('recognizes the unread pages in one click and opens the result', async () => {
     state.pages = [page(1, 'new'), page(2, 'new'), page(3, 'approved', 2)]
     renderPage()
+    const setupLink = await screen.findByRole('link', { name: 'Configura un modello' })
+    expect(setupLink).toHaveAttribute('href', '/modelli?returnTo=%2Fprogetti%2F5')
     fireEvent.click(await screen.findByRole('button', { name: 'Riconosci 2 pagine' }))
     await waitFor(() => expect(screen.getByTestId('where')).toHaveTextContent('/progetti/5/riconoscimenti/77'))
     expect(state.posted[0].path).toBe('/projects/5/recognition-runs')
