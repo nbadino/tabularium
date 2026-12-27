@@ -28,6 +28,10 @@ from ..schemas import (
     LabelIn,
     LabelSchemaOut,
     LabelsIn,
+    PageRevisionDetailOut,
+    PageRevisionListOut,
+    PageRevisionRestoreIn,
+    PageRevisionRestoreOut,
     TableCell,
     TableCellRecognizeOut,
     TableCellRecognizeRequest,
@@ -49,6 +53,7 @@ from ..services import audit as auditsvc
 from ..services import live as livesvc
 from ..services import ocr as ocrmod
 from ..services import pages as pagesvc
+from ..services import revisions as revisionsvc
 from ..services.i18n import msg, parse_lang
 from ..errors import AppError, raise_mapped_error
 
@@ -137,9 +142,56 @@ def delete_page_annotations(
         _advance_revision(writer, page_id, expected_revision)
         writer.mark_new(page_id)
         revision = writer.revision(page_id)
+        revisionsvc.record_snapshot(
+            writer.conn,
+            page_id,
+            revision=int(revision),
+            actor=user,
+            trigger="clear",
+        )
         auditsvc.record(writer.conn, user, "page.annotations_deleted", resource_type="page", resource_id=page_id, payload={"deleted": int(count)})
     _notify_live(page_id, int(revision), "clear", user)
     return {"deleted": int(count), "page_id": page_id, "annotation_revision": int(revision)}
+
+
+@router.get("/api/pages/{page_id}/revisions", response_model=PageRevisionListOut)
+def list_page_revisions(
+    page_id: int,
+    limit: int = Query(default=200, ge=1, le=500),
+    offset: int = Query(default=0, ge=0),
+    _auth: dict = Depends(require_resource(write=False)),
+) -> PageRevisionListOut:
+    """List persisted page revision snapshots newest first."""
+    return revisionsvc.list_page_revisions(page_id, limit=limit, offset=offset)
+
+
+@router.get("/api/pages/{page_id}/revisions/{revision_id}", response_model=PageRevisionDetailOut)
+def get_page_revision(
+    page_id: int,
+    revision_id: int,
+    _auth: dict = Depends(require_resource(write=False)),
+) -> PageRevisionDetailOut:
+    """Fetch a single persisted page revision including its full block and table snapshot."""
+    return revisionsvc.get_page_revision(page_id, revision_id)
+
+
+@router.post("/api/pages/{page_id}/revisions/{revision_id}/restore", response_model=PageRevisionRestoreOut)
+def restore_page_revision(
+    page_id: int,
+    revision_id: int,
+    payload: PageRevisionRestoreIn | None = None,
+    user: dict = Depends(require_resource(write=True)),
+) -> PageRevisionRestoreOut:
+    """Atomically restore a saved page revision as a new top revision."""
+    expected = payload.expected_revision if payload is not None else None
+    result = revisionsvc.restore_page_revision(
+        page_id,
+        revision_id,
+        expected_revision=expected,
+        actor=user,
+    )
+    _notify_live(page_id, result.annotation_revision, "restore", user)
+    return result
 
 
 @router.get("/api/blocks/{block_id}", response_model=BlockOut)
@@ -180,9 +232,17 @@ def update_block(
             )
         writer.update_fields(block_id, updates)
         _advance_revision(writer, block["page_id"], expected_revision)
+        revision = writer.revision(block["page_id"])
+        revisionsvc.record_snapshot(
+            writer.conn,
+            int(block["page_id"]),
+            revision=int(revision),
+            actor=user,
+            trigger="autosave",
+        )
         auditsvc.record(writer.conn, user, "block.updated", resource_type="block", resource_id=block_id)
         out = blockssvc.block_out_with_children(writer, _get_block_or_404(writer, block_id))
-        out.annotation_revision = writer.revision(out.page_id)
+        out.annotation_revision = revision
     _notify_live(out.page_id, out.annotation_revision, "block", user)
     return out
 
@@ -434,6 +494,13 @@ def delete_block(
         writer.delete_block(block_id)
         _advance_revision(writer, block["page_id"], expected_revision)
         revision = writer.revision(block["page_id"])
+        revisionsvc.record_snapshot(
+            writer.conn,
+            int(block["page_id"]),
+            revision=int(revision),
+            actor=user,
+            trigger="delete_block",
+        )
         auditsvc.record(writer.conn, user, "block.deleted", resource_type="block", resource_id=block_id)
         page_id = int(block["page_id"])
     _notify_live(page_id, int(revision), "block", user)
@@ -617,6 +684,13 @@ def block_table_put(
         writer.upsert_table(block_id, grid)
         _advance_revision(writer, block["page_id"], expected_revision)
         revision = writer.revision(block["page_id"])
+        revisionsvc.record_snapshot(
+            writer.conn,
+            int(block["page_id"]),
+            revision=int(revision),
+            actor=user,
+            trigger="autosave",
+        )
         auditsvc.record(writer.conn, user, "table.updated", resource_type="block", resource_id=block_id)
         page_id = int(block["page_id"])
     _notify_live(page_id, int(revision), "table", user)

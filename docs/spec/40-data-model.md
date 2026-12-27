@@ -37,6 +37,14 @@
 - `block_comments(id, block_id, author, body, resolved, created_at, updated_at)` (v32,
   `ON DELETE CASCADE` to `blocks(id)`): per-block editorial comment threads (`author='local'` when
   auth is off).
+- `page_revisions(id, page_id, revision, actor_id, actor_name, trigger, summary_json,
+  snapshot_json, created_at)` (v33, `ON DELETE CASCADE` to `pages(id)`): persistent per-page
+  annotation snapshots storing all blocks, linked `tables.grid_json`, standoff tags, and comments.
+  Rapid `autosave` writes by the same actor within `TABULARIUM_REVISION_COALESCE_SECONDS` (default
+  60s) coalesce into the latest autosave row, and stored autosaves per page are capped at
+  `TABULARIUM_REVISION_AUTOSAVE_LIMIT` (default 100); milestone snapshots (`delete_block`, `clear`,
+  `submit`, `review`, `approve`, `restore`) are always stored distinctly and retained. Owned by
+  `adapters/revisions.py` and `services/revisions.py`.
 - `tables(id, block_id, grid_json)` — `grid_json`: `{rows: n, cols: m, cells:[{r,c,rowspan,colspan,
   text, source, verified}], vlines:[...], hlines:[...]}` (physical grid; spans are the merges;
   `source` = who wrote the cell text, `verified` = human confirmation — only cells with text;

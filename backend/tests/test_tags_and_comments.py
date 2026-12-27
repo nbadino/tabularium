@@ -66,7 +66,7 @@ def test_migration_v32_creates_tables_with_cascade(tmp_path: Path):
         assert cr.status_code == 201, cr.text
 
     with db.connect() as conn:
-        assert conn.execute("SELECT value FROM meta WHERE key='schema_version'").fetchone()["value"] == "32"
+        assert conn.execute("SELECT value FROM meta WHERE key='schema_version'").fetchone()["value"] == db.SCHEMA_VERSION
         tag_fks = conn.execute("PRAGMA foreign_key_list(block_tags)").fetchall()
         comment_fks = conn.execute("PRAGMA foreign_key_list(block_comments)").fetchall()
         assert any(row["table"] == "blocks" and row["on_delete"] == "CASCADE" for row in tag_fks)

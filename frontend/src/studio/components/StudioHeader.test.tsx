@@ -80,6 +80,15 @@ describe('StudioHeader', () => {
     expect(screen.getByRole('dialog', { name: 'Scorciatoie da tastiera' })).toBeInTheDocument()
   })
 
+  it('toggles the History drawer button when wired', () => {
+    const onToggle = vi.fn()
+    setup({ history: { open: true, onToggle } })
+    const btn = screen.getByRole('button', { name: /Cronologia/ })
+    expect(btn).toHaveAttribute('aria-pressed', 'true')
+    fireEvent.click(btn)
+    expect(onToggle).toHaveBeenCalledTimes(1)
+  })
+
   it('switches shortcut mode in the modal, persists across remounts, and updates the legend and listeners', () => {
     const props = setup()
     fireEvent.click(screen.getByRole('button', { name: 'Scorciatoie da tastiera' }))

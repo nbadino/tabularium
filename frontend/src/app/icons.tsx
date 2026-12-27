@@ -88,6 +88,15 @@ export const IconRedo = (p: IconProps) => (
   </Icon>
 )
 
+/** Page revision history: clock dial with counterclockwise arrow. */
+export const IconHistory = (p: IconProps) => (
+  <Icon {...p}>
+    <path d="M3 8a5 5 0 1 0 1.5-3.5L2.5 6.5" />
+    <path d="M2.5 2.5v4h4" />
+    <path d="M8 5.2v3l2.2 1.3" />
+  </Icon>
+)
+
 export const IconClose = (p: IconProps) => (
   <Icon {...p}>
     <path d="M3.5 3.5l9 9M12.5 3.5l-9 9" />

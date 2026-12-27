@@ -1,0 +1,225 @@
+// @vitest-environment jsdom
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
+import { cleanup, fireEvent, render, screen, waitFor, within } from '@testing-library/react'
+import '@testing-library/jest-dom/vitest'
+import { ConfirmProvider } from '../../app/confirm'
+import { setLocale } from '../../i18n'
+import { ApiError } from '../../lib/api'
+import type { PageRevisionDetailOut, PageRevisionListOut, PageRevisionRestoreOut } from '../../lib/types'
+import PageHistoryDrawer from './PageHistoryDrawer'
+
+const apiGetMock = vi.fn()
+const apiPostMock = vi.fn()
+
+vi.mock('../../lib/api', async (importOriginal) => {
+  const actual = await importOriginal<typeof import('../../lib/api')>()
+  return {
+    ...actual,
+    apiGet: (...args: unknown[]) => apiGetMock(...args),
+    apiPost: (...args: unknown[]) => apiPostMock(...args),
+  }
+})
+
+const LIST_DATA: PageRevisionListOut = {
+  page_id: 42,
+  current_revision: 14,
+  items: [
+    {
+      id: 105,
+      page_id: 42,
+      revision: 14,
+      actor_id: 1,
+      actor_name: 'M. Rossi',
+      trigger: 'autosave',
+      summary: { block_count: 2, changed_blocks: 2, added_blocks: 0, removed_blocks: 0, table_count: 1 },
+      created_at: '2026-12-27 14:32:00',
+    },
+    {
+      id: 104,
+      page_id: 42,
+      revision: 13,
+      actor_id: 1,
+      actor_name: 'M. Rossi',
+      trigger: 'submit',
+      summary: { block_count: 2, changed_blocks: 0, added_blocks: 0, removed_blocks: 0, table_count: 1 },
+      created_at: '2026-12-27 14:18:00',
+    },
+  ],
+}
+
+const SNAP_14: PageRevisionDetailOut = {
+  ...LIST_DATA.items[0],
+  snapshot: {
+    blocks: [
+      {
+        id: 2,
+        label: 'Text',
+        kind: 'rect',
+        points: [[0, 0], [100, 50]],
+        content: 'Fiscal Year 1894, Milan.',
+        order_idx: 1,
+        prefill_source: null,
+        confirmed: true,
+      },
+      {
+        id: 5,
+        label: 'Table',
+        kind: 'rect',
+        points: [[0, 60], [200, 200]],
+        content: '',
+        order_idx: 4,
+        prefill_source: null,
+        confirmed: true,
+        grid: {
+          rows: 4,
+          cols: 3,
+          cells: [{ r: 3, c: 2, rowspan: 1, colspan: 1, text: '1,450' }],
+          phantom_cols: [],
+        },
+      },
+    ],
+  },
+}
+
+const SNAP_13: PageRevisionDetailOut = {
+  ...LIST_DATA.items[1],
+  snapshot: {
+    blocks: [
+      {
+        ...SNAP_14.snapshot.blocks[0],
+        content: 'Fiscal Year 1893, Milan.',
+      },
+      {
+        ...SNAP_14.snapshot.blocks[1],
+        grid: {
+          rows: 4,
+          cols: 3,
+          cells: [{ r: 3, c: 2, rowspan: 1, colspan: 1, text: '1,420' }],
+          phantom_cols: [],
+        },
+      },
+    ],
+  },
+}
+
+beforeEach(() => {
+  setLocale('en')
+  apiGetMock.mockReset()
+  apiPostMock.mockReset()
+  apiGetMock.mockImplementation(async (url: string) => {
+    if (url === '/pages/42/revisions') return LIST_DATA
+    if (url === '/pages/42/revisions/105') return SNAP_14
+    if (url === '/pages/42/revisions/104') return SNAP_13
+    throw new Error(`Unexpected GET ${url}`)
+  })
+})
+
+afterEach(() => {
+  cleanup()
+})
+
+function renderDrawer(over: Partial<Parameters<typeof PageHistoryDrawer>[0]> = {}) {
+  const props = {
+    pageId: 42,
+    currentRevision: 14,
+    canEdit: true,
+    beforeRestore: vi.fn().mockResolvedValue(14),
+    expectOwnRevision: vi.fn().mockReturnValue(() => {}),
+    onRestored: vi.fn().mockResolvedValue(undefined),
+    onReloadRemote: vi.fn().mockResolvedValue(undefined),
+    onClose: vi.fn(),
+    ...over,
+  }
+  render(
+    <ConfirmProvider>
+      <PageHistoryDrawer {...props} />
+    </ConfirmProvider>,
+  )
+  return props
+}
+
+describe('PageHistoryDrawer', () => {
+  it('renders revisions with trigger badges and shows charDiff and table cell diffs', async () => {
+    renderDrawer()
+
+    await waitFor(() => {
+      expect(screen.getByTestId('revision-row-14')).toBeInTheDocument()
+      expect(screen.getByTestId('revision-row-13')).toBeInTheDocument()
+    })
+
+    expect(screen.getByText('Autosave')).toBeInTheDocument()
+    expect(screen.getByText('Submitted')).toBeInTheDocument()
+
+    // Automatically selects Rev 13 and shows changes from Rev 13 to Current
+    await waitFor(() => {
+      expect(screen.getByText('Changes from Rev 13 to Current')).toBeInTheDocument()
+    })
+    const diffList = screen.getByTestId('revision-diff-list')
+    expect(within(diffList).getByText('Inline diff')).toBeInTheDocument()
+    expect(within(diffList).getByText('Cell update')).toBeInTheDocument()
+    expect(within(diffList).getByText('1,420').tagName).toBe('DEL')
+    expect(within(diffList).getByText('1,450').tagName).toBe('INS')
+  })
+
+  it('asks for confirmation, flushes unsaved edits, restores, and reloads on confirm', async () => {
+    const restoreResult: PageRevisionRestoreOut = {
+      page_id: 42,
+      annotation_revision: 15,
+      restored_from_id: 104,
+      restored_from_revision: 13,
+      revision: { ...LIST_DATA.items[0], id: 106, revision: 15, trigger: 'restore' },
+      items: [],
+    }
+    apiPostMock.mockResolvedValueOnce(restoreResult)
+    const props = renderDrawer()
+
+    await waitFor(() => {
+      expect(screen.getByRole('button', { name: 'Restore Rev 13' })).toBeEnabled()
+    })
+
+    fireEvent.click(screen.getByRole('button', { name: 'Restore Rev 13' }))
+
+    // Confirmation modal opens
+    const dialog = screen.getByRole('dialog', { name: 'Restore revision 13?' })
+    fireEvent.click(within(dialog).getByRole('button', { name: 'Restore Rev 13' }))
+
+    await waitFor(() => {
+      expect(props.beforeRestore).toHaveBeenCalledTimes(1)
+      expect(apiPostMock).toHaveBeenCalledWith('/pages/42/revisions/104/restore', { expected_revision: 14 })
+      expect(props.onRestored).toHaveBeenCalledWith(restoreResult)
+    })
+  })
+
+  it('shows a conflict prompt with Reload remote changes on HTTP 409', async () => {
+    apiPostMock.mockRejectedValueOnce(
+      new ApiError('POST', '/pages/42/revisions/104/restore', 409, JSON.stringify({ code: 'work_revision_changed' })),
+    )
+    const props = renderDrawer()
+
+    await waitFor(() => {
+      expect(screen.getByRole('button', { name: 'Restore Rev 13' })).toBeEnabled()
+    })
+
+    fireEvent.click(screen.getByRole('button', { name: 'Restore Rev 13' }))
+    const dialog = screen.getByRole('dialog', { name: 'Restore revision 13?' })
+    fireEvent.click(within(dialog).getByRole('button', { name: 'Restore Rev 13' }))
+
+    await waitFor(() => {
+      expect(screen.getByText('Page changed remotely')).toBeInTheDocument()
+    })
+    fireEvent.click(screen.getByRole('button', { name: 'Reload remote changes' }))
+    await waitFor(() => {
+      expect(props.onReloadRemote).toHaveBeenCalledTimes(1)
+    })
+  })
+
+  it('disables Restore and shows read-only hint for viewers', async () => {
+    renderDrawer({ canEdit: false })
+
+    await waitFor(() => {
+      expect(screen.getByTestId('revision-row-13')).toBeInTheDocument()
+    })
+    expect(screen.getByRole('button', { name: 'Restore Rev 13' })).toBeDisabled()
+    expect(screen.getByText(/Read-only/)).toBeInTheDocument()
+  })
+})

@@ -14,6 +14,7 @@ from fastapi import HTTPException
 
 from ..adapters import annotations as annotationstore
 from . import audit as auditsvc
+from . import revisions as revisionsvc
 from ..errors import AppError
 from . import standoff
 
@@ -264,6 +265,13 @@ def sync_annotations(page_id: int, payload: "BlockBulkWrite", actor: dict | None
             writer.delete_blocks(sorted(removed))
         writer.mark_annotated(page_id)
         revision = writer.revision(page_id)
+        revisionsvc.record_snapshot(
+            writer.conn,
+            page_id,
+            revision=revision,
+            actor=actor,
+            trigger="autosave",
+        )
         auditsvc.record(
             writer.conn, actor, "page.annotations_saved",
             resource_type="page", resource_id=page_id,

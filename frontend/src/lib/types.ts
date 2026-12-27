@@ -351,6 +351,75 @@ export interface BlockListOut {
   assigned_ids?: number[]
 }
 
+export type PageRevisionTrigger =
+  | 'autosave'
+  | 'delete_block'
+  | 'clear'
+  | 'submit'
+  | 'review'
+  | 'approve'
+  | 'restore'
+
+export interface PageRevisionSummary {
+  block_count: number
+  changed_blocks: number
+  added_blocks: number
+  removed_blocks: number
+  table_count: number
+  restored_from_id?: number | null
+  restored_from_revision?: number | null
+  decision?: string | null
+}
+
+export interface PageRevisionItem {
+  id: number
+  page_id: number
+  revision: number
+  actor_id: number | null
+  actor_name: string
+  trigger: PageRevisionTrigger | string
+  summary: PageRevisionSummary
+  created_at: string
+}
+
+export interface PageRevisionListOut {
+  page_id: number
+  current_revision: number
+  items: PageRevisionItem[]
+}
+
+export interface PageRevisionSnapshotBlock {
+  id: number | null
+  label: string
+  kind: string
+  points: number[][]
+  content: string
+  order_idx: number | null
+  prefill_source: string | null
+  confirmed: boolean
+  edited?: boolean
+  grid?: TableGrid | null
+  tags?: Array<Record<string, unknown>>
+  comments?: Array<Record<string, unknown>>
+}
+
+export interface PageRevisionSnapshot {
+  blocks: PageRevisionSnapshotBlock[]
+}
+
+export interface PageRevisionDetailOut extends PageRevisionItem {
+  snapshot: PageRevisionSnapshot
+}
+
+export interface PageRevisionRestoreOut {
+  page_id: number
+  annotation_revision: number
+  restored_from_id: number
+  restored_from_revision: number
+  revision: PageRevisionItem
+  items: BlockOut[]
+}
+
 export interface BlockBulkWrite {
   expected_revision?: number
   /**

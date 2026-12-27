@@ -717,8 +717,10 @@ def approve_page(
     One transaction, because "approved" must never survive without the content it
     claims: confirming the drafts and writing the status are the same act.
     """
+    from ..adapters import revisions as revstore
     from . import audit as auditsvc
     from . import page_work as worksvc
+    from . import revisions as revisionsvc
     from .i18n import msg
 
     with connect() as conn:
@@ -737,6 +739,14 @@ def approve_page(
         if not readiness["ready"]:
             raise AppError(409, "page_not_ready", extra=readiness)
         pagestore.set_status(page_id, "approved", conn)
+        current_rev = revstore.page_current_revision(conn, page_id) or 0
+        revisionsvc.record_snapshot(
+            conn,
+            page_id,
+            revision=current_rev,
+            actor=actor,
+            trigger="approve",
+        )
         auditsvc.record(
             conn, actor, "page.approved", resource_type="page", resource_id=page_id,
             payload=accepted,
@@ -755,7 +765,9 @@ def approve_pages(
     actor: dict | None = None,
 ) -> dict:
     """Bulk approval: the same act as `approve_page`, page by page, with one report."""
+    from ..adapters import revisions as revstore
     from . import audit as auditsvc
+    from . import revisions as revisionsvc
     from .i18n import msg
 
     with connect() as conn:
@@ -783,6 +795,14 @@ def approve_pages(
                 readiness = _compute_readiness(conn, pid, lang=lang)
             if readiness["ready"]:
                 pagestore.set_status(pid, "approved", conn)
+                current_rev = revstore.page_current_revision(conn, pid) or 0
+                revisionsvc.record_snapshot(
+                    conn,
+                    pid,
+                    revision=current_rev,
+                    actor=actor,
+                    trigger="approve",
+                )
                 approved += 1
             else:
                 skipped.append({"page_id": pid, "reasons": readiness.get("errors") or []})

@@ -2,7 +2,7 @@
 from __future__ import annotations
 from fastapi import HTTPException
 from ..adapters import assignment as workstore
-from . import auth, audit, pages
+from . import auth, audit, pages, revisions as revisionsvc
 from .i18n import msg
 from ..errors import AppError
 
@@ -104,6 +104,7 @@ def submit(conn, page_id: int, expected: int, revision: int, user: dict, lang: s
         fail('work_member_required', lang)
     ready(conn, page_id, lang, require_verified_cells=False)
     workstore.mark_pending(conn, page_id, submitted_by=user.get("id"), revision=revision)
+    revisionsvc.record_snapshot(conn, page_id, revision=revision, actor=user, trigger='submit')
     audit.record(conn, user, 'page.submitted', resource_type='page', resource_id=page_id, payload={'revision': revision})
     return get_work(conn, page_id, user)
 
@@ -132,6 +133,14 @@ def review(conn, page_id: int, expected: int, revision: int, decision: str, note
         state=decision,
         note=note.strip(),
         approved_revision=revision if decision == "approved" else None,
+    )
+    revisionsvc.record_snapshot(
+        conn,
+        page_id,
+        revision=revision,
+        actor=user,
+        trigger='review',
+        extra_summary={'decision': decision},
     )
     audit.record(conn, user, 'page.reviewed', resource_type='page', resource_id=page_id,
                  payload={'decision': decision, 'revision': revision, 'note': note.strip(), **accepted})
