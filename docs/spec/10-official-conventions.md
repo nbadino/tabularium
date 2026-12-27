@@ -129,8 +129,8 @@ compared with this fallback on gold pages without overwriting them.
 > saved grids only one carries it. Structure is corrected in the sheet (merge/split, rows/columns),
 > not by moving boundaries on pixels. Only the Studio's "Detect grid" button / re-detection on
 > resize and the promotion to `Table` in OCR prefill remain in service, marked in the code. The
-> boundary editing surface on the crop (`TableGridOverlay`) and its i18n keys are deprecated and
-> not mounted. The text below is kept as a technical record: do not build on this module.
+> boundary editing surface on the crop and its i18n keys have been removed. The text below is kept
+> as a technical record: do not build on this module.
 
 `services/table_detect.detect_grid()` proposes the structure of a `Table` crop. It saves nothing
 and is not a truth: it is a draft the annotator accepts, moves or rejects.

@@ -2325,9 +2325,6 @@ export const fr: Dict = {
     cellAria: 'Cellule ligne {r}, colonne {c}',
     phantomNote:
       'Colonnes fantômes : présentes dans la structure mais sans en-tête dans l’original.',
-    // DEPRECATED: used only by TableGridOverlay (boundaries on the crop), not mounted.
-    vlineAria: 'Filet vertical {n}',
-    hlineAria: 'Filet horizontal {n}',
     otslNote: 'OTSL généré — le format utilisé pour le fine-tuning',
     sheetHint:
       'Cliquez sur une cellule et tapez. Entrée et Tab descendent d’une ligne, les flèches se déplacent entre les cellules ; l’enregistrement est automatique.',
@@ -2363,24 +2360,6 @@ export const fr: Dict = {
     detectOcrSummary: 'OCR {engine} : {filled} cellules remplies, {blank} vides, confiance moyenne {score} %',
     detectWeak:
       '{n} limites peu attestées : vérifiez-les sur le rognage avant de transcrire.',
-    // DEPRECATED: keys of TableGridOverlay alone, the geometry-dependent boundary editing surface
-    // that is not mounted anywhere.
-    overlayTitle: 'Rognage et grille proposée',
-    overlayIdle: 'Faites glisser une limite pour la déplacer. Sélectionnez-la pour lire son appui ou la rejeter.',
-    overlayArmV: 'Cliquez sur le rognage a l endroit de la nouvelle limite de colonne.',
-    overlayArmH: 'Cliquez sur le rognage a l endroit de la nouvelle limite de ligne.',
-    overlayAddColumn: 'Ajouter une colonne',
-    overlayAddRow: 'Ajouter une ligne',
-    overlayReject: 'Rejeter la limite',
-    overlayColumnLine: 'Limite de colonne {n} sur {total}',
-    overlayRowLine: 'Limite de ligne {n} sur {total}',
-    overlayEdge: 'bord du contenu : il se deplace, il ne se rejette pas',
-    overlaySupport: 'attestee sur {n} lignes sur {rows}',
-    overlayWeak: 'peu attestee, verifiez-la sur l encre',
-    boundaryInsertRefused:
-      'Ici une limite ne separe rien : elle tombe hors du contenu ou sur une limite existante.',
-    boundaryDropRefused:
-      'Fusion ambigue : cette limite porte des cellules fusionnees d etendues differentes. Separez-les avant de la rejeter.',
     detectDrift:
       '{n} coupes sans intervalle qui les prouve : la colonne y dérive et la limite est restée sur la droite. La polyligne grise montre son tracé réel.',
     detectWarnTitle: 'La numérisation limite la détection',

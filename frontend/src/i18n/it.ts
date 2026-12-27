@@ -2324,9 +2324,6 @@ export const it = {
     cellAria: 'Cella riga {r}, colonna {c}',
     phantomNote:
       'Colonne fantasma: presenti nella struttura ma senza intestazione nell’originale.',
-    // DEPRECATED: used only by TableGridOverlay (boundaries on the crop), not mounted.
-    vlineAria: 'Filetto verticale {n}',
-    hlineAria: 'Filetto orizzontale {n}',
     otslNote: 'OTSL generato — il formato usato per il fine-tuning',
     sheetHint:
       'Clicca una cella e scrivi. Invio e Tab scendono di riga, le frecce si muovono fra le celle; il salvataggio è automatico.',
@@ -2362,24 +2359,6 @@ export const it = {
     detectOcrSummary: 'OCR {engine}: {filled} celle riempite, {blank} vuote, confidenza media {score}%',
     detectWeak:
       '{n} confini poco attestati: controllali sul ritaglio prima di trascrivere.',
-    // DEPRECATED: keys of TableGridOverlay alone, the geometry-dependent boundary editing surface
-    // that is not mounted anywhere.
-    overlayTitle: 'Ritaglio e griglia proposta',
-    overlayIdle: 'Trascina un confine per spostarlo. Selezionalo per leggerne il supporto o rifiutarlo.',
-    overlayArmV: 'Clicca sul ritaglio dove passa il nuovo confine di colonna.',
-    overlayArmH: 'Clicca sul ritaglio dove passa il nuovo confine di riga.',
-    overlayAddColumn: 'Aggiungi colonna',
-    overlayAddRow: 'Aggiungi riga',
-    overlayReject: 'Rifiuta confine',
-    overlayColumnLine: 'Confine di colonna {n} di {total}',
-    overlayRowLine: 'Confine di riga {n} di {total}',
-    overlayEdge: 'bordo del contenuto: si sposta, non si rifiuta',
-    overlaySupport: 'attestato su {n} righe di {rows}',
-    overlayWeak: 'poco attestato, verificalo sull inchiostro',
-    boundaryInsertRefused:
-      'Qui un confine non separa niente: cade fuori dal contenuto o sopra uno esistente.',
-    boundaryDropRefused:
-      'Fusione ambigua: su questo confine ci sono celle unite con estensioni diverse. Separale prima di rifiutarlo.',
     detectDrift:
       '{n} tagli senza un varco che li provi: lì la colonna deriva e il confine è restato sulla retta. La spezzata grigia mostra dove passa davvero.',
     detectWarnTitle: 'La scansione limita il rilevamento',
