@@ -213,3 +213,145 @@ def test_project_list_says_what_is_left_to_do(tmp_path: Path):
         assert project["last_activity_at"] == "2999-01-01 00:00:00"
         # A single project answers with the same summary as the list.
         assert client.get(f"/api/projects/{pid}").json()["to_check_pages"] == 2
+
+
+def test_project_summaries_grouped_ctes_cover_all_states_and_plan(tmp_path: Path):
+    """projectstore.summaries matches all page/activity/membership states without per-page subqueries."""
+    from app.adapters import projects as projectstore
+
+    with TestClient(app):
+        with connect() as conn:
+            owner_id = conn.execute(
+                "INSERT INTO users(username, password_hash, salt, role, active) "
+                "VALUES ('summary_owner', 'h', 's', 'editor', 1)"
+            ).lastrowid
+            active_member_id = conn.execute(
+                "INSERT INTO users(username, password_hash, salt, role, active) "
+                "VALUES ('summary_member_active', 'h', 's', 'editor', 1)"
+            ).lastrowid
+            inactive_member_id = conn.execute(
+                "INSERT INTO users(username, password_hash, salt, role, active) "
+                "VALUES ('summary_member_inactive', 'h', 's', 'viewer', 0)"
+            ).lastrowid
+
+            # Project 1: empty project
+            p_empty = conn.execute(
+                "INSERT INTO projects(name, root_dir, settings_json, owner_id, created_at) "
+                "VALUES ('Empty', ?, '{}', ?, '2026-01-01 00:00:00')",
+                (str(tmp_path), owner_id),
+            ).lastrowid
+
+            # Project 2: only missing pages + project audit event
+            p_missing = conn.execute(
+                "INSERT INTO projects(name, root_dir, settings_json, owner_id, created_at) "
+                "VALUES ('OnlyMissing', ?, '{}', ?, '2026-01-01 00:00:00')",
+                (str(tmp_path), owner_id),
+            ).lastrowid
+            gone_page = conn.execute(
+                "INSERT INTO pages(project_id, rel_path, abs_path, status, created_at) "
+                "VALUES (?, 'gone.png', '/tmp/gone.png', 'missing', '2026-01-02 00:00:00')",
+                (p_missing,),
+            ).lastrowid
+            conn.execute("INSERT INTO blocks(page_id, label) VALUES (?, 'Text')", (gone_page,))
+            conn.execute(
+                "INSERT INTO audit_events(action, resource_type, resource_id, created_at) "
+                "VALUES ('project_updated', 'project', ?, '2026-02-01 00:00:00')",
+                (p_missing,),
+            )
+
+            # Project 3: mixed states (new without blocks, new with multiple blocks,
+            # annotated, qa, review, approved, exported, missing) + recognition run + members
+            p_mixed = conn.execute(
+                "INSERT INTO projects(name, root_dir, settings_json, owner_id, created_at) "
+                "VALUES ('Mixed', ?, '{}', ?, '2026-01-01 00:00:00')",
+                (str(tmp_path), owner_id),
+            ).lastrowid
+            conn.execute(
+                "INSERT INTO project_members(project_id, user_id, role) "
+                "VALUES (?, ?, 'editor'), (?, ?, 'viewer')",
+                (p_mixed, active_member_id, p_mixed, inactive_member_id),
+            )
+            statuses = [
+                "missing",
+                "new",        # no blocks -> NOT to_check (first non-missing -> cover_page_id)
+                "new",        # 3 blocks  -> to_check (+1)
+                "annotated",  # to_check (+1)
+                "qa",         # to_check (+1)
+                "review",     # to_check (+1)
+                "approved",   # approved (+1)
+                "exported",   # approved (+1)
+            ]
+            created_pages: list[int] = []
+            for idx, status in enumerate(statuses):
+                pid_page = conn.execute(
+                    "INSERT INTO pages(project_id, rel_path, abs_path, status, created_at) "
+                    "VALUES (?, ?, ?, ?, '2026-01-03 00:00:00')",
+                    (p_mixed, f"p{idx}.png", f"/tmp/p{idx}.png", status),
+                ).lastrowid
+                assert pid_page is not None
+                created_pages.append(int(pid_page))
+            first_visible_page = created_pages[1]
+            new_with_blocks_page = created_pages[2]
+            for idx in range(3):
+                conn.execute(
+                    "INSERT INTO blocks(page_id, label, order_idx) VALUES (?, 'Text', ?)",
+                    (new_with_blocks_page, idx),
+                )
+            conn.execute(
+                "INSERT INTO audit_events(action, resource_type, resource_id, created_at) "
+                "VALUES ('save', 'page', ?, '2026-03-01 00:00:00')",
+                (new_with_blocks_page,),
+            )
+            conn.execute(
+                "INSERT INTO recognition_runs(project_id, engine, state, total_pages, created_at) "
+                "VALUES (?, 'model', 'finished', 1, '2026-04-01 00:00:00')",
+                (p_mixed,),
+            )
+
+        assert p_empty is not None and p_missing is not None and p_mixed is not None
+        pids = [int(p_empty), int(p_missing), int(p_mixed)]
+        out = projectstore.summaries(pids, user_id=active_member_id)
+
+        # Empty project
+        assert out[p_empty]["pages_count"] is None
+        assert out[p_empty]["approved_pages"] is None
+        assert out[p_empty]["to_check_pages"] is None
+        assert out[p_empty]["cover_page_id"] is None
+        assert out[p_empty]["last_activity_at"] == "2026-01-01 00:00:00"
+        assert out[p_empty]["members_count"] == 1
+        assert out[p_empty]["owner_name"] == "summary_owner"
+        assert out[p_empty]["role"] is None
+
+        # Only missing pages + project audit event
+        assert out[p_missing]["pages_count"] == 0
+        assert out[p_missing]["approved_pages"] == 0
+        assert out[p_missing]["to_check_pages"] == 0
+        assert out[p_missing]["cover_page_id"] is None
+        assert out[p_missing]["last_activity_at"] == "2026-02-01 00:00:00"
+
+        # Mixed project: 7 non-missing pages, 2 approved/exported, 4 to_check
+        assert out[p_mixed]["pages_count"] == 7
+        assert out[p_mixed]["approved_pages"] == 2
+        assert out[p_mixed]["to_check_pages"] == 4
+        assert out[p_mixed]["cover_page_id"] == first_visible_page
+        assert out[p_mixed]["last_activity_at"] == "2026-04-01 00:00:00"
+        assert out[p_mixed]["members_count"] == 2  # owner + active member (inactive excluded)
+        assert out[p_mixed]["owner_name"] == "summary_owner"
+        assert out[p_mixed]["role"] == "editor"
+
+        # Verify EXPLAIN QUERY PLAN of the exact production SQL has no correlated scalar
+        # subqueries inside work and uses existing indexes without full table scans.
+        with connect() as conn:
+            plan_rows = conn.execute(
+                "EXPLAIN QUERY PLAN " + projectstore._summaries_sql(pids),
+                (*pids, *pids, *pids, active_member_id, *pids),
+            ).fetchall()
+        details = [str(r["detail"]) for r in plan_rows]
+        work_id = next(r["id"] for r in plan_rows if r["detail"] == "MATERIALIZE work")
+        work_children = [str(r["detail"]) for r in plan_rows if r["parent"] == work_id]
+        assert not any("CORRELATED" in d for d in work_children), work_children
+        assert any("idx_pages_project" in d for d in details), details
+        assert any("idx_blocks_" in d for d in details), details
+        assert any("idx_audit_resource" in d for d in details), details
+        assert not any(d.startswith("SCAN b") or d.startswith("SCAN a") for d in details), details
+

@@ -181,38 +181,40 @@ def create(
         return int(cursor.lastrowid or 0)
 
 
-def summaries(project_ids: list[int], user_id: int | None) -> dict[int, dict[str, Any]]:
-    """Progress, activity and role for a page of projects, in one statement instead of four each.
-
-    `to_check_pages` counts what a person still has to look at: a page touched but not approved,
-    or one a model has read (`new` with blocks). The rest of `pages_count` has not been read.
-
-    The list used to run four queries per project (pages, membership, owner, active
-    members): a screen with thirty projects meant a hundred and twenty round trips.
-    """
-    if not project_ids:
-        return {}
+def _summaries_sql(project_ids: list[int]) -> str:
     placeholders = ",".join("?" for _ in project_ids)
-    with connect() as conn:
-        rows = conn.execute(
-            f"""WITH work AS (
+    return f"""WITH new_with_blocks AS (
+                    SELECT g.project_id, COUNT(DISTINCT g.id) AS n
+                      FROM pages g
+                      CROSS JOIN blocks b ON b.page_id = g.id
+                     WHERE g.project_id IN ({placeholders}) AND g.status = 'new'
+                     GROUP BY g.project_id
+                ),
+                page_edits AS (
+                    SELECT g.project_id, MAX(a.created_at) AS edited_at
+                      FROM pages g
+                      CROSS JOIN audit_events a
+                        ON a.resource_type = 'page' AND a.resource_id = g.id
+                     WHERE g.project_id IN ({placeholders})
+                     GROUP BY g.project_id
+                ),
+                work AS (
                     SELECT g.project_id,
                            SUM(g.status != 'missing') AS pages_count,
                            SUM(g.status IN ('approved','exported')) AS approved_pages,
-                           SUM(g.status NOT IN ('missing','approved','exported')
-                               AND (g.status != 'new'
-                                    OR EXISTS (SELECT 1 FROM blocks WHERE page_id=g.id)))
-                             AS to_check_pages,
+                           SUM(g.status NOT IN ('missing','approved','exported','new'))
+                             AS touched_pages,
                            MIN(CASE WHEN g.status != 'missing' THEN g.id END) AS cover_page_id,
-                           MAX(g.created_at) AS added_at,
-                           -- One index lookup per page: a join here read the whole audit log.
-                           MAX((SELECT MAX(created_at) FROM audit_events
-                                 WHERE resource_type='page' AND resource_id=g.id)) AS edited_at
+                           MAX(g.created_at) AS added_at
                       FROM pages g WHERE g.project_id IN ({placeholders})
-                     GROUP BY g.project_id)
-                SELECT p.id, work.pages_count, work.approved_pages, work.to_check_pages,
+                     GROUP BY g.project_id
+                )
+                SELECT p.id, work.pages_count, work.approved_pages,
+                       CASE WHEN work.project_id IS NULL THEN NULL
+                            ELSE work.touched_pages + COALESCE(nwb.n, 0) END
+                         AS to_check_pages,
                        work.cover_page_id,
-                       MAX(p.created_at, COALESCE(work.added_at, ''), COALESCE(work.edited_at, ''),
+                       MAX(p.created_at, COALESCE(work.added_at, ''), COALESCE(page_edits.edited_at, ''),
                            COALESCE((SELECT MAX(created_at) FROM recognition_runs
                                       WHERE project_id=p.id), ''),
                            COALESCE((SELECT MAX(created_at) FROM audit_events
@@ -225,9 +227,28 @@ def summaries(project_ids: list[int], user_id: int | None) -> dict[int, dict[str
                        (SELECT username FROM users WHERE id=p.owner_id) AS owner_name,
                        (SELECT role FROM project_members
                          WHERE project_id=p.id AND user_id=?) AS role
-                  FROM projects p LEFT JOIN work ON work.project_id=p.id
-                 WHERE p.id IN ({placeholders})""",
-            (*project_ids, user_id, *project_ids),
+                  FROM projects p
+                  LEFT JOIN work ON work.project_id=p.id
+                  LEFT JOIN new_with_blocks nwb ON nwb.project_id=p.id
+                  LEFT JOIN page_edits ON page_edits.project_id=p.id
+                 WHERE p.id IN ({placeholders})"""
+
+
+def summaries(project_ids: list[int], user_id: int | None) -> dict[int, dict[str, Any]]:
+    """Progress, activity and role for a page of projects, in one statement instead of four each.
+
+    `to_check_pages` counts what a person still has to look at: a page touched but not approved,
+    or one a model has read (`new` with blocks). The rest of `pages_count` has not been read.
+
+    The list used to run four queries per project (pages, membership, owner, active
+    members): a screen with thirty projects meant a hundred and twenty round trips.
+    """
+    if not project_ids:
+        return {}
+    with connect() as conn:
+        rows = conn.execute(
+            _summaries_sql(project_ids),
+            (*project_ids, *project_ids, *project_ids, user_id, *project_ids),
         ).fetchall()
     return {int(row["id"]): dict(row) for row in rows}
 

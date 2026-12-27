@@ -104,6 +104,11 @@ function answer(method: string, url: string, body: any): unknown {
   let m: RegExpMatchArray | null
   if (method === 'GET') {
     if (path === '/projects') return { items: server.projects }
+    if ((m = at(/^\/projects\/(\d+)$/))) {
+      const proj = server.projects.find((p) => p.id === Number(m![1]))
+      if (!proj) throw new FakeApiError(method, path, 404, JSON.stringify({ detail: 'project not found' }))
+      return proj
+    }
     if (at(/^\/projects\/\d+\/pages$/)) return { items: path.startsWith('/projects/1/') ? server.pages : [] }
     if (at(/\/labels$/)) return { labels: [{ name: 'Text', color: '#111111' }, { name: 'Table', color: '#222222' }, { name: 'Title', color: '#333333' }] }
     if (at(/\/annotation-queue$/)) return { items: server.queue }
