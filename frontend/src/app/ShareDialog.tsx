@@ -8,7 +8,7 @@
  * Whoever is not the owner (nor an admin) sees the list read-only: the backend is the source of
  * truth, here only what would end in a 403 is disabled.
  */
-import { useEffect, useMemo, useRef, useState } from 'react'
+import { useEffect, useId, useMemo, useRef, useState } from 'react'
 import { Link } from 'react-router'
 import { apiDelete, apiGet, apiPost, apiPut } from '../lib/api'
 import type { ProjectMember } from '../lib/types'
@@ -63,6 +63,7 @@ export default function ShareDialog({
   const [error, setError] = useState<unknown>(null)
   const [tab, setTab] = useState<'people' | 'activity'>('people')
   const searchRef = useRef<HTMLInputElement>(null)
+  const searchId = useId()
 
   const load = async () => {
     setMembers(sortMembers(await apiGet<ProjectMember[]>(`/projects/${projectId}/members`)))
@@ -215,8 +216,9 @@ export default function ShareDialog({
             {canManage && (
               <div className="relative mb-3" onBlur={(e) => { if (!e.currentTarget.contains(e.relatedTarget as Node | null)) setPickerOpen(false) }}>
                 <div className="flex items-center gap-2">
-                  <span className="lbl !mb-0 shrink-0">{t('share.addPeople')}</span>
+                  <label htmlFor={searchId} className="lbl !mb-0 shrink-0">{t('share.addPeople')}</label>
                   <input
+                    id={searchId}
                     ref={searchRef}
                     value={query}
                     onChange={(e) => {
@@ -228,7 +230,6 @@ export default function ShareDialog({
                     placeholder={t('share.addPlaceholder')}
                     className="fld"
                     disabled={busy || loading}
-                    aria-label={t('share.addPlaceholder')}
                   />
                 </div>
                 {pickerOpen && (
