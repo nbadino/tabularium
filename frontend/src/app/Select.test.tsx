@@ -129,4 +129,37 @@ describe('Select', () => {
     expect(onCloseModal).not.toHaveBeenCalled()
     expect(onChange).not.toHaveBeenCalled()
   })
+
+  it('supports disabled options and group headers', async () => {
+    const onChange = vi.fn()
+    render(
+      <Select
+        value="a"
+        ariaLabel="Grouped"
+        onChange={onChange}
+        options={[
+          { value: 'a', label: 'Alpha', group: 'First' },
+          { value: 'b', label: 'Beta', group: 'First', disabled: true },
+          { value: 'c', label: 'Gamma', group: 'Second' },
+        ]}
+      />,
+    )
+    const combo = screen.getByRole('combobox', { name: 'Grouped' })
+    fireEvent.click(combo)
+    await waitFor(() => expect(combo).toHaveAttribute('aria-expanded', 'true'))
+
+    expect(screen.getByText('First')).toBeInTheDocument()
+    expect(screen.getByText('Second')).toBeInTheDocument()
+
+    const disabledOpt = screen.getByRole('option', { name: 'Beta' })
+    expect(disabledOpt).toBeDisabled()
+    fireEvent.click(disabledOpt)
+    expect(onChange).not.toHaveBeenCalled()
+
+    const alphaOpt = screen.getByRole('option', { name: 'Alpha' })
+    alphaOpt.focus()
+    fireEvent.keyDown(alphaOpt, { key: 'ArrowDown' })
+    // Skips disabled Beta and moves directly to Gamma.
+    expect(screen.getByRole('option', { name: 'Gamma' })).toHaveFocus()
+  })
 })

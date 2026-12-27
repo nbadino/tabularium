@@ -34,7 +34,7 @@ export function ConnectionStep({ gpus, server, tunnel, serverDone }: ConnectionS
         tunnel.ready ? (
           <div className="flex flex-wrap items-center gap-2">
             <span className="mono text-[11px]">{localUrl}</span>
-            <Link to="/riconosci" className="btn btn-primary no-underline">{t('modelsHub.goRecognize')}</Link>
+            <Link to="/recognize" className="btn btn-primary no-underline">{t('modelsHub.goRecognize')}</Link>
             <button type="button" className="btn btn-sm" disabled={tunnel.busy} onClick={() => void tunnel.stop()}>
               {t('cloud.control.vastGuide.disconnect')}
             </button>

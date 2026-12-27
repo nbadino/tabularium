@@ -5,7 +5,7 @@
  * and importing/exporting JSON layouts.
  */
 import { useRef, useState } from 'react'
-import { ErrorNotice, Modal, Notice } from '../../app/ui'
+import { ErrorNotice, Modal, Notice, Select } from '../../app/ui'
 import { IconDown, IconPlus, IconTrash, IconUp } from '../../app/icons'
 import { useI18n } from '../../i18n'
 import type { VirtualKeyboardLayout } from '../../lib/types'
@@ -406,9 +406,10 @@ export default function VirtualKeyboardDialog({
                           onClick={() => moveGroup(idx, -1)}
                           aria-label={t('virtualKeyboard.moveGroupUp')}
                           title={t('virtualKeyboard.moveGroupUp')}
-                          className="btn btn-sm !px-1 !py-0.5"
+                          className="btn btn-sm !px-1.5 !py-0.5"
                         >
                           <IconUp size={11} />
+                          <span>{t('common.up')}</span>
                         </button>
                         <button
                           type="button"
@@ -416,18 +417,20 @@ export default function VirtualKeyboardDialog({
                           onClick={() => moveGroup(idx, 1)}
                           aria-label={t('virtualKeyboard.moveGroupDown')}
                           title={t('virtualKeyboard.moveGroupDown')}
-                          className="btn btn-sm !px-1 !py-0.5"
+                          className="btn btn-sm !px-1.5 !py-0.5"
                         >
                           <IconDown size={11} />
+                          <span>{t('common.down')}</span>
                         </button>
                         <button
                           type="button"
                           onClick={() => deleteGroup(group.id)}
                           aria-label={t('virtualKeyboard.deleteGroup')}
                           title={t('virtualKeyboard.deleteGroup')}
-                          className="btn btn-sm !px-1 !py-0.5"
+                          className="btn btn-sm !px-1.5 !py-0.5 text-[color:var(--color-sig-text)]"
                         >
                           <IconTrash size={11} />
+                          <span>{t('common.delete')}</span>
                         </button>
                       </div>
                     )}
@@ -532,9 +535,10 @@ export default function VirtualKeyboardDialog({
                                 onClick={() => moveKey(activeGroup.id, idx, -1)}
                                 aria-label={t('virtualKeyboard.moveKeyUp')}
                                 title={t('virtualKeyboard.moveKeyUp')}
-                                className="btn btn-sm !px-1 !py-0.5"
+                                className="btn btn-sm !px-1.5 !py-0.5"
                               >
                                 <IconUp size={11} />
+                                <span>{t('common.up')}</span>
                               </button>
                               <button
                                 type="button"
@@ -542,18 +546,20 @@ export default function VirtualKeyboardDialog({
                                 onClick={() => moveKey(activeGroup.id, idx, 1)}
                                 aria-label={t('virtualKeyboard.moveKeyDown')}
                                 title={t('virtualKeyboard.moveKeyDown')}
-                                className="btn btn-sm !px-1 !py-0.5"
+                                className="btn btn-sm !px-1.5 !py-0.5"
                               >
                                 <IconDown size={11} />
+                                <span>{t('common.down')}</span>
                               </button>
                               <button
                                 type="button"
                                 onClick={() => removeKey(activeGroup.id, keyItem.id)}
                                 aria-label={t('virtualKeyboard.removeKey')}
                                 title={t('virtualKeyboard.removeKey')}
-                                className="btn btn-sm !px-1 !py-0.5"
+                                className="btn btn-sm !px-1.5 !py-0.5 text-[color:var(--color-sig-text)]"
                               >
                                 <IconTrash size={11} />
+                                <span>{t('common.delete')}</span>
                               </button>
                             </div>
                           )}
@@ -665,18 +671,18 @@ export default function VirtualKeyboardDialog({
                         {t('virtualKeyboard.presetHeading')}
                       </p>
                       <div className="flex items-end gap-1.5">
-                        <select
-                          value={selectedPreset}
-                          onChange={(e) => setSelectedPreset(e.target.value as BuiltinPresetId)}
-                          aria-label={t('virtualKeyboard.presetHeading')}
-                          className="fld min-w-0 flex-1 text-[12px]"
-                        >
-                          {BUILTIN_KEYBOARD_PRESETS.map((preset) => (
-                            <option key={preset.id} value={preset.id}>
-                              {t(preset.i18nKey)} ({preset.keys.length})
-                            </option>
-                          ))}
-                        </select>
+                        <div className="min-w-0 flex-1">
+                          <Select
+                            value={selectedPreset}
+                            onChange={(v) => setSelectedPreset(v as BuiltinPresetId)}
+                            ariaLabel={t('virtualKeyboard.presetHeading')}
+                            className="fld w-full text-[12px]"
+                            options={BUILTIN_KEYBOARD_PRESETS.map((preset) => ({
+                              value: preset.id,
+                              label: `${t(preset.i18nKey)} (${preset.keys.length})`,
+                            }))}
+                          />
+                        </div>
                         <button
                           type="button"
                           onClick={appendPreset}

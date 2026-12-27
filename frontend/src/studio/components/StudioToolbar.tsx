@@ -12,7 +12,7 @@
 import { useRef } from 'react'
 import { IconCheck, IconCompare, IconFlow, IconHand, IconMerge, IconPlus, IconPolygon, IconPrefill, IconRectangle, IconSave, IconSelect, IconSplit, IconTrash } from '../../app/icons'
 import type { LiveParticipant } from '../../app/live'
-import { Menu } from '../../app/ui'
+import { Menu, Select } from '../../app/ui'
 import { tn, useI18n } from '../../i18n'
 import { labelName } from '../../i18n/labelName'
 import { initialsOf } from '../../lib/avatar'
@@ -163,27 +163,26 @@ export default function StudioToolbar(p: StudioToolbarProps) {
             {selectedCount >= 2 ? t('annotate.mergeCount', { n: selectedCount }) : t('annotate.merge')}
           </span>
           {mergeKeyLabel && (
-            <span aria-hidden="true" className="tb-key mono text-[10.5px] text-[color:var(--color-ink-3)]">
+            <span aria-hidden="true" className="tb-key mono text-2xs text-[color:var(--color-ink-3)]">
               {mergeKeyLabel}
             </span>
           )}
         </button>
       )}
-      <select
-        value={p.activeLabel}
-        onChange={(e) => p.onActiveLabel(e.target.value)}
-        disabled={!drawing}
-        aria-label={t('inspector.class')}
-        title={t('inspector.class')}
-        // Only while drawing; hidden when Merge carries mr-auto so split/merge controls stay tight.
-        className={`fld !w-auto ${drawing ? 'mr-auto' : p.onMerge ? 'hidden' : 'mr-auto invisible'}`}
-      >
-        {p.labels.map((l) => (
-          <option key={l.name} value={l.name} title={l.name}>
-            {labelName(l.name)}
-          </option>
-        ))}
-      </select>
+      <div className={drawing ? 'mr-auto' : p.onMerge ? 'hidden' : 'mr-auto invisible'}>
+        <Select
+          value={p.activeLabel}
+          onChange={p.onActiveLabel}
+          disabled={!drawing}
+          ariaLabel={t('inspector.class')}
+          title={t('inspector.class')}
+          className="fld !w-auto"
+          options={p.labels.map((l) => ({
+            value: l.name,
+            label: labelName(l.name),
+          }))}
+        />
+      </div>
       <div className="contents">
         <Peers peers={p.peers} />
         {p.prefillBusy && (

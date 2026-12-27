@@ -74,7 +74,7 @@ describe('ErrorBoundary', () => {
       expect(onReload).toHaveBeenCalledTimes(1)
 
       const homeLink = screen.getByRole('link', { name: homeLabel })
-      expect(homeLink).toHaveAttribute('href', expect.stringMatching(/\/progetti$/))
+      expect(homeLink).toHaveAttribute('href', expect.stringMatching(/\/projects$/))
 
       // Technical details are collapsed by default.
       const summary = screen.getByText(detailsLabel)
@@ -120,15 +120,15 @@ describe('ErrorBoundary', () => {
 
     render(
       <TestQueryProvider>
-        <MemoryRouter initialEntries={['/progetti/3/riconoscimenti']}>
+        <MemoryRouter initialEntries={['/projects/3/recognitions']}>
           <Routes>
             <Route element={<Layout />}>
               <Route
-                path="progetti/:id/riconoscimenti"
+                path="projects/:id/recognitions"
                 element={<ThrowOnRender error={new Error('Route crash in recognitions')} />}
               />
-              <Route path="progetti/:id" element={<div data-testid="project-pages">Pages OK</div>} />
-              <Route path="modelli" element={<div data-testid="models-page">Models OK</div>} />
+              <Route path="projects/:id" element={<div data-testid="project-pages">Pages OK</div>} />
+              <Route path="models" element={<div data-testid="models-page">Models OK</div>} />
             </Route>
           </Routes>
         </MemoryRouter>
@@ -158,21 +158,21 @@ describe('ErrorBoundary', () => {
     expect(screen.queryByRole('heading', { name: 'Impossibile visualizzare questa pagina' })).not.toBeInTheDocument()
   })
 
-  it('catches errors on the standalone tabella/:blockId route via RouteErrorBoundary', () => {
+  it('catches errors on the standalone table/:blockId route via RouteErrorBoundary', () => {
     setLocale('en')
 
     render(
-      <MemoryRouter initialEntries={['/tabella/42']}>
+      <MemoryRouter initialEntries={['/table/42']}>
         <Routes>
           <Route
-            path="tabella/:blockId"
+            path="table/:blockId"
             element={
               <RouteErrorBoundary>
                 <ThrowOnRender error={new Error('Standalone table route crash')} />
               </RouteErrorBoundary>
             }
           />
-          <Route path="progetti" element={<div data-testid="projects-home">Projects OK</div>} />
+          <Route path="projects" element={<div data-testid="projects-home">Projects OK</div>} />
         </Routes>
       </MemoryRouter>,
     )

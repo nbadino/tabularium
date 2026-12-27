@@ -61,7 +61,7 @@ describe('DatasetPage', () => {
     )
 
     expect(await screen.findByText('pagina approvata')).toBeInTheDocument()
-    expect(screen.getByRole('link', { name: 'Apri lo Studio' })).toHaveAttribute('href', '/progetti/1/studio?page=2')
+    expect(screen.getByRole('link', { name: 'Apri lo Studio' })).toHaveAttribute('href', '/projects/1/studio?page=2')
 
     fireEvent.click(screen.getByRole('button', { name: 'Costruisci dataset' }))
     expect(await screen.findByRole('dialog', { name: 'Sovrascrivere il dataset esistente?' })).toBeInTheDocument()

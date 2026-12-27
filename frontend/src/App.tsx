@@ -29,7 +29,7 @@ const SearchPage = lazy(() => import('./pages/SearchPage'))
 const TableSeriesPage = lazy(() => import('./pages/TableSeriesPage'))
 const AboutPage = lazy(() => import('./pages/about/AboutPage'))
 const UsersPage = lazy(() => import('./pages/UsersPage'))
-import { Loading } from './app/ui'
+import { PageSkeleton } from './app/ui'
 import { useDocumentTitle } from './app/routeTitles'
 import { useI18n } from './i18n'
 
@@ -93,8 +93,8 @@ export default function App() {
       <LiveAnnouncer>
       <Suspense
         fallback={
-          <div className="p-6">
-            <Loading label={t('app.loadingModule')} />
+          <div className="p-3">
+            <PageSkeleton label={t('app.loadingModule')} />
           </div>
         }
       >
@@ -103,40 +103,42 @@ export default function App() {
           <ConfirmProvider>
             <Routes>
               <Route
-                path="tabella/:blockId"
+                path="table/:blockId"
                 element={
                   <RouteErrorBoundary>
                     <TableWorkspacePage />
                   </RouteErrorBoundary>
                 }
               />
+              <Route path="tabella/:blockId" element={<LegacyRedirect />} />
               <Route element={<Layout />}>
-                <Route index element={<Navigate to="/progetti" replace />} />
-                <Route path="progetti" element={<ProjectsPage />} />
-                <Route path="progetti/:id">
+                <Route index element={<Navigate to="/projects" replace />} />
+                <Route path="projects" element={<ProjectsPage />} />
+                <Route path="projects/:id">
                   <Route index element={<ProjectDetailPage />} />
-                  <Route path="riconoscimenti" element={<RecognizePage />} />
-                  <Route path="riconoscimenti/:runId" element={<ResultsPage />} />
+                  <Route path="recognitions" element={<RecognizePage />} />
+                  <Route path="recognitions/:runId" element={<ResultsPage />} />
                   <Route path="studio" element={<AnnotationPage />} />
-                  <Route path="revisione" element={<ReviewQueuePage />} />
-                  <Route path="cerca" element={<SearchPage />} />
-                  <Route path="tabelle" element={<TableSeriesPage />} />
-                  <Route path="avanzate" element={<ProjectAdvancedPage />} />
+                  <Route path="review" element={<ReviewQueuePage />} />
+                  <Route path="search" element={<SearchPage />} />
+                  <Route path="tables" element={<TableSeriesPage />} />
+                  <Route path="advanced" element={<ProjectAdvancedPage />} />
                   <Route path="fine-tuning" element={<FineTuningPage />} />
-                  <Route path="fine-tuning/dati" element={<DatasetPage />} />
-                  <Route path="fine-tuning/addestra" element={<TrainingPage />} />
-                  <Route path="fine-tuning/valuta" element={<EvaluationPage />} />
-                  <Route path="fine-tuning/confronta" element={<BenchmarkPage />} />
+                  <Route path="fine-tuning/data" element={<DatasetPage />} />
+                  <Route path="fine-tuning/train" element={<TrainingPage />} />
+                  <Route path="fine-tuning/evaluate" element={<EvaluationPage />} />
+                  <Route path="fine-tuning/compare" element={<BenchmarkPage />} />
                 </Route>
+                <Route path="progetti/*" element={<LegacyRedirect />} />
                 {LEGACY_PATHS.map((path) => (
                   <Route key={path} path={path.slice(1)} element={<LegacyRedirect />} />
                 ))}
-                <Route path="modelli" element={<ModelsHubPage />} />
+                <Route path="models" element={<ModelsHubPage />} />
                 <Route path="playground" element={<PlaygroundPage />} />
-                <Route path="impostazioni" element={<SettingsPage />} />
+                <Route path="settings" element={<SettingsPage />} />
                 <Route path="about" element={<AboutPage />} />
                 <Route
-                  path="utenti"
+                  path="users"
                   element={
                     <AdminRoute>
                       <UsersPage />

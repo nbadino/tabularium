@@ -1146,23 +1146,25 @@ export function TableWorkspacePanel({
           <span aria-hidden="true" className="mx-0.5 h-5 w-px bg-[color:var(--color-rule)]" />
           <button
             type="button"
-            className="btn btn-sm !px-2"
+            className="btn btn-sm"
             title={t('annotate.undoTitle')}
             aria-label={t('annotate.undoTitle')}
             disabled={!canUndo}
             onClick={undo}
           >
             <IconUndo size={12} />
+            <span>{t('annotate.undo')}</span>
           </button>
           <button
             type="button"
-            className="btn btn-sm !px-2"
+            className="btn btn-sm"
             title={t('annotate.redoTitle')}
             aria-label={t('annotate.redoTitle')}
             disabled={!canRedo}
             onClick={redo}
           >
             <IconRedo size={12} />
+            <span>{t('annotate.redo')}</span>
           </button>
           <button
             type="button"

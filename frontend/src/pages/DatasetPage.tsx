@@ -6,7 +6,7 @@ import type { DatasetReport, DatasetStatus, PageItem } from '../lib/types'
 import { formatDateTime } from '../lib/dates'
 import { Link } from 'react-router'
 import { familyLabel, lines as linesPlural, splitStrategyLabel } from '../lib/vocab'
-import { Badge, Collapsible, ErrorNotice, Field, FieldGroup, Module, Notice, WarnNotice, PageHeader } from '../app/ui'
+import { Badge, Collapsible, ErrorNotice, Field, FieldGroup, Module, Notice, WarnNotice, PageHeader, Select } from '../app/ui'
 import { DataTable, Th } from '../app/DataTable'
 import { PipelineStrip } from '../app/PipelineView'
 import { buildPipeline, usePipelineState } from '../app/pipeline'
@@ -180,7 +180,7 @@ export default function DatasetPage() {
   const humanPages = (workflow?.counts.annotated ?? 0) + (workflow?.counts.review ?? 0) + (workflow?.counts.qa ?? 0)
   const nextStudio = projectId !== ''
     ? (workflow?.next_page ? projectPath(Number(projectId), 'studio', { page: workflow.next_page.id }) : projectPath(Number(projectId), 'studio'))
-    : '/progetti'
+    : '/projects'
   const stages = buildPipeline({ project, workflow, dataset: status, training })
 
   const report = status.report
@@ -226,18 +226,16 @@ export default function DatasetPage() {
           <div className="grid gap-3 sm:grid-cols-2 lg:grid-cols-4">
             {routeProjectId == null && (
             <Field label={t('dataset.project')}>
-              <select
-                value={projectId}
-                onChange={(e) => void onProject(e.target.value === '' ? '' : Number(e.target.value))}
+              <Select
+                value={projectId === '' ? '' : String(projectId)}
+                onChange={(v) => void onProject(v === '' ? '' : Number(v))}
+                ariaLabel={t('dataset.project')}
                 className="fld"
-              >
-                <option value="">{t('common.chooseProject')}</option>
-                {projects.map((p) => (
-                  <option key={p.id} value={p.id}>
-                    {p.name}
-                  </option>
-                ))}
-              </select>
+                options={[
+                  { value: '', label: t('common.chooseProject') },
+                  ...projects.map((p) => ({ value: String(p.id), label: p.name })),
+                ]}
+              />
             </Field>
             )}
           </div>
@@ -285,17 +283,16 @@ export default function DatasetPage() {
                   label={t('dataset.splitUnit')}
                   hint={t('dataset.splitUnitHint')}
                 >
-                  <select
+                  <Select
                     value={splitStrategy}
-                    onChange={(e) => setSplitStrategy(e.target.value)}
+                    onChange={setSplitStrategy}
+                    ariaLabel={t('dataset.splitUnit')}
                     className="fld"
-                  >
-                    {['page', 'issue', 'year', 'source', 'scanner', 'collection', 'page_type'].map((k) => (
-                      <option key={k} value={k}>
-                        {splitStrategyLabel(k)}
-                      </option>
-                    ))}
-                  </select>
+                    options={['page', 'issue', 'year', 'source', 'scanner', 'collection', 'page_type'].map((k) => ({
+                      value: k,
+                      label: splitStrategyLabel(k),
+                    }))}
+                  />
                 </Field>
                 <Field label={t('dataset.seed')} hint={t('dataset.seedHint')}>
                   <input
@@ -306,9 +303,16 @@ export default function DatasetPage() {
                   />
                 </Field>
                 <Field label={t('dataset.adapter')} hint={t('dataset.adapterHint')}>
-                  <select value={adapterId} onChange={(e) => { adapterTouched.current = true; setAdapterId(e.target.value) }} className="fld">
-                    {(adapters.length ? adapters : [{ adapter_id: DEFAULT_MODEL_ID, display_name: 'MonkeyOCRv2 Parsing', tasks: [], training_types: [] }]).map((a) => <option key={a.adapter_id} value={a.adapter_id}>{a.display_name}</option>)}
-                  </select>
+                  <Select
+                    value={adapterId}
+                    onChange={(v) => { adapterTouched.current = true; setAdapterId(v) }}
+                    ariaLabel={t('dataset.adapter')}
+                    className="fld"
+                    options={(adapters.length ? adapters : [{ adapter_id: DEFAULT_MODEL_ID, display_name: 'MonkeyOCRv2 Parsing', tasks: [], training_types: [] }]).map((a) => ({
+                      value: a.adapter_id,
+                      label: a.display_name,
+                    }))}
+                  />
                 </Field>
                 <div className="flex flex-wrap items-center gap-x-6 gap-y-2 pt-1 sm:col-span-2">
                   <label className="flex cursor-pointer items-center gap-2 text-[12px]">
@@ -464,7 +468,7 @@ export default function DatasetPage() {
           {report.pages.with_blocks > 0 && report.pages.val === 0 && <Notice tone="warn">{t('dataset.needsHeldOut')}</Notice>}
           {report.pages.with_blocks > 0 && <div className="flex flex-wrap items-center justify-between gap-3 py-4">
             <p className="max-w-[75ch] text-[13px]">{t('dataset.trainingNext')}</p>
-            <Link to={projectPath(Number(projectId), 'fine-tuning/addestra', { view: 'new' })} className="btn btn-primary no-underline">{t('ux.configureTraining')}</Link>
+            <Link to={projectPath(Number(projectId), 'fine-tuning/train', { view: 'new' })} className="btn btn-primary no-underline">{t('ux.configureTraining')}</Link>
           </div>}
 
           <Collapsible

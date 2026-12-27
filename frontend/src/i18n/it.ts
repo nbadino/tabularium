@@ -1101,6 +1101,10 @@ export const it = {
     saving: 'Salvataggio…',
     delete: 'Elimina',
     copy: 'Copia',
+    up: 'Su',
+    down: 'Giù',
+    prev: 'Prec.',
+    next: 'Succ.',
     loading: 'Caricamento…',
     chooseProject: '— scegli progetto —',
     pagesCount: {

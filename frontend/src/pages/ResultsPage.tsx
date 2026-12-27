@@ -5,7 +5,7 @@ import { projectPath } from '../app/projectPaths'
 import { apiGet, apiPost } from '../lib/api'
 import { POLLING_QUERY_DEFAULTS, queryKeys } from '../lib/queries'
 import type { RecognitionRun } from '../lib/types'
-import { Badge, ErrorNotice, Field, Loading, Module, Notice, Progress, PageHeader } from '../app/ui'
+import { Badge, ErrorNotice, Field, Module, Notice, Progress, PageHeader, Select, SkeletonLines } from '../app/ui'
 import { useProjects, useRouteProjectId, writeActiveProject } from '../app/activeProject'
 import { syncInferenceFromBackend, toggleInferenceEnabled, useInference } from '../app/inference'
 import { useI18n } from '../i18n'
@@ -85,7 +85,7 @@ export default function ResultsPage() {
   // Inside a project the run is part of the path; the old query form stays for
   // links that still carry it.
   const showRun = (pid: number, runId: number) => {
-    if (routeProjectId != null) navigate(projectPath(pid, `riconoscimenti/${runId}`), { replace: true })
+    if (routeProjectId != null) navigate(projectPath(pid, `recognitions/${runId}`), { replace: true })
     else setParams({ project: String(pid), run: String(runId) }, { replace: true })
   }
 
@@ -274,24 +274,36 @@ export default function ResultsPage() {
         <div className="grid gap-4 sm:grid-cols-[minmax(12rem,1fr)_minmax(0,2fr)]">
           {routeProjectId == null && (
           <Field label={t('recognition.projectPick')}>
-            <select value={projectId} onChange={(e) => void onProject(e.target.value === '' ? '' : Number(e.target.value))} className="fld">
-              <option value="">{t('common.chooseProject')}</option>
-              {projects.map((project) => <option key={project.id} value={project.id}>{project.name}</option>)}
-            </select>
+            <Select
+              ariaLabel={t('recognition.projectPick')}
+              value={String(projectId)}
+              onChange={(v) => void onProject(v === '' ? '' : Number(v))}
+              options={[
+                { value: '', label: t('common.chooseProject') },
+                ...projects.map((project) => ({ value: String(project.id), label: project.name })),
+              ]}
+            />
           </Field>
           )}
           <Field label={t('recognition.recent')}>
-            <select className="fld" value={requestedRunId ?? run?.id ?? ''} disabled={runs.length === 0 || openingRun || loadingRuns} onChange={(e) => { if (projectId !== '' && e.target.value) void openRun(projectId, Number(e.target.value)) }}>
-              {runs.length === 0 && <option value="">{loadingRuns ? t('common.loading') : t('recognition.noRuns')}</option>}
-              {runs.map((item) => <option key={item.id} value={item.id}>
-                #{item.id} · {runTitle(item, nameOf)} · {formatShortDate(item.created_at, locale)} · {t(stateKey(item.state))} · {t('recognition.runPagesCount', { done: item.completed_pages, total: item.total_pages })} · {providerLabel(item.provider, item.engine, t)}
-              </option>)}
-            </select>
+            <Select
+              ariaLabel={t('recognition.recent')}
+              value={String(requestedRunId ?? run?.id ?? '')}
+              disabled={runs.length === 0 || openingRun || loadingRuns}
+              onChange={(v) => { if (projectId !== '' && v) void openRun(projectId, Number(v)) }}
+              options={[
+                ...(runs.length === 0 ? [{ value: '', label: loadingRuns ? t('common.loading') : t('recognition.noRuns') }] : []),
+                ...runs.map((item) => ({
+                  value: String(item.id),
+                  label: `#${item.id} · ${runTitle(item, nameOf)} · ${formatShortDate(item.created_at, locale)} · ${t(stateKey(item.state))} · ${t('recognition.runPagesCount', { done: item.completed_pages, total: item.total_pages })} · ${providerLabel(item.provider, item.engine, t)}`,
+                })),
+              ]}
+            />
           </Field>
         </div>
 
         {(openingRun || loadingRuns) && !run ? (
-          <Loading label={t('common.loading')} />
+          <SkeletonLines lines={4} label={t('common.loading')} />
         ) : !run ? (
           <Module tab={t('recognition.resultsTitle')} quiet><p className="text-[12px] text-[color:var(--color-ink-2)]">{t('recognition.pickRun')}</p></Module>
         ) : (
@@ -431,7 +443,7 @@ export default function ResultsPage() {
                       {isOpen && (
                         <div className="col-span-full border-t border-[color:var(--color-rule)] bg-[color:var(--color-fill)] px-3 py-2 text-[12px]">
                           {previewBusy[item.page_id] ? (
-                            <Loading label={t('common.loading')} />
+                            <SkeletonLines lines={3} label={t('common.loading')} />
                           ) : previewList && previewList.length > 0 ? (
                             <ol className="space-y-1.5">
                               {previewList.slice(0, 8).map((b, idx) => (

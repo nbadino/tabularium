@@ -29,8 +29,8 @@ afterEach(() => { cleanup(); vi.clearAllMocks() })
 it('with drafts only it proposes a corrected sample and keeps all the tools visible', async () => {
   render(<MemoryRouter><FineTuningPage /></MemoryRouter>)
   await screen.findByRole('heading', { name: 'Prepara un campione corretto' })
-  expect(screen.getByRole('link', { name: 'Apri lo Studio' })).toHaveAttribute('href', '/progetti/1/studio?page=4')
-  expect(screen.getByRole('link', { name: /2 · Addestra/ })).toHaveAttribute('href', '/progetti/1/fine-tuning/addestra')
+  expect(screen.getByRole('link', { name: 'Apri lo Studio' })).toHaveAttribute('href', '/projects/1/studio?page=4')
+  expect(screen.getByRole('link', { name: /2 · Addestra/ })).toHaveAttribute('href', '/projects/1/fine-tuning/train')
   expect(screen.getByRole('link', { name: /3 · Valuta la qualità/ })).toBeInTheDocument()
   expect(screen.getByText('0 pagine approvate')).toBeInTheDocument()
 })
@@ -56,7 +56,7 @@ it('a finished run with failed preparation goes back to the checkpoint instead o
   training = { active: false, run: { state: 'finished', prepare_job: { state: 'failed' } } }
   render(<MemoryRouter><FineTuningPage /></MemoryRouter>)
   await screen.findByRole('heading', { name: 'Prepara il modello addestrato' })
-  expect(screen.getByRole('link', { name: 'Prepara e registra il modello' })).toHaveAttribute('href', '/progetti/1/fine-tuning/addestra')
+  expect(screen.getByRole('link', { name: 'Prepara e registra il modello' })).toHaveAttribute('href', '/projects/1/fine-tuning/train')
 })
 
 it('a registered checkpoint points to its own inference setup before evaluation', async () => {
@@ -64,7 +64,7 @@ it('a registered checkpoint points to its own inference setup before evaluation'
   training = { active: false, run: { state: 'finished', prepare_job: { state: 'finished', model_id: 'custom-trained-42' } } }
   render(<MemoryRouter><FineTuningPage /></MemoryRouter>)
   await screen.findByRole('heading', { name: 'Scegli dove eseguire il modello addestrato' })
-  expect(screen.getByRole('link', { name: 'Servi il modello' })).toHaveAttribute('href', '/modelli?modello=custom-trained-42&passo=dove')
+  expect(screen.getByRole('link', { name: 'Servi il modello' })).toHaveAttribute('href', '/models?modello=custom-trained-42&passo=dove')
 })
 
 it('shows the Compare models step and tells the state of dataset and evaluation with approved pages', async () => {
@@ -75,7 +75,7 @@ it('shows the Compare models step and tells the state of dataset and evaluation 
     return { active: false, run: null }
   })
   render(<MemoryRouter><FineTuningPage /></MemoryRouter>)
-  expect(await screen.findByRole('link', { name: /Confronta modelli/ })).toHaveAttribute('href', '/progetti/1/fine-tuning/confronta')
+  expect(await screen.findByRole('link', { name: /Confronta modelli/ })).toHaveAttribute('href', '/projects/1/fine-tuning/compare')
   expect(screen.getByText('Dataset non costruito · 1 pagina approvata')).toBeInTheDocument()
   expect(screen.getByText('Nessuna valutazione · 1 pagina approvata')).toBeInTheDocument()
 })

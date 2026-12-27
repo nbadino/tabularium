@@ -92,7 +92,8 @@ it('limits the export to one collection when the project has them', async () => 
   download.mockResolvedValue({ blob: new Blob(['x']), filename: null })
   const click = vi.spyOn(HTMLAnchorElement.prototype, 'click').mockImplementation(() => {})
   render(<RunExport run={run} busyRun={false} primary onError={vi.fn()} />)
-  await user.selectOptions(screen.getByRole('combobox', { name: 'Pagine' }), '5')
+  await user.click(screen.getByRole('combobox', { name: 'Pagine' }))
+  await user.click(screen.getByRole('option', { name: '1949' }))
   await user.click(screen.getByRole('button', { name: 'Scarica .pdf' }))
   await waitFor(() => expect(click).toHaveBeenCalled())
   expect(download.mock.calls[0][0]).toBe('/projects/1/recognition-runs/24/export?scope=reviewed&format=pdf&collection=5')
@@ -117,8 +118,9 @@ it('filters collections to those present in run items', () => {
   } as RecognitionRun
   render(<RunExport run={runWithItems} busyRun={false} primary onError={vi.fn()} />)
   const select = screen.getByRole('combobox', { name: 'Pagine' })
-  expect(select).toContainHTML('1949')
-  expect(select).not.toContainHTML('Unused')
+  const listbox = select.closest('details')!.querySelector('[role="listbox"]')!
+  expect(listbox).toContainHTML('1949')
+  expect(listbox).not.toContainHTML('Unused')
 })
 
 it('exposes PAGE XML and ALTO XML ZIP downloads for recognition runs', async () => {

@@ -37,7 +37,7 @@ it('the editor project mounts the Studio after resolving the permission', async 
 it('the table resolves the project from the block and ignores the forged query', async () => {
   render(<MemoryRouter initialEntries={['/tabelle/7?project=999&page=888']}><Routes><Route path="/tabelle/:blockId" element={<TableEntry />} /></Routes></MemoryRouter>)
   const link = await screen.findByRole('link')
-  expect(link).toHaveAttribute('href', '/progetti/3/studio?page=19')
+  expect(link).toHaveAttribute('href', '/projects/3/studio?page=19')
   expect(h.calls).toEqual(['/blocks/7', '/projects/3'])
   expect(screen.queryByText('Editor tabella montato')).not.toBeInTheDocument()
 })

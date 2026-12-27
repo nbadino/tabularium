@@ -119,6 +119,7 @@ export default function TransformDrawer(p: TransformDrawerProps) {
           className="btn btn-sm"
         >
           <IconClose size={13} />
+          <span>{t('common.close')}</span>
         </button>
       </header>
 

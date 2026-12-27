@@ -13,7 +13,7 @@ import { Link } from 'react-router'
 import { apiDelete, apiGet, apiPost, apiPut } from '../lib/api'
 import type { ProjectMember } from '../lib/types'
 import { avatarColor, initialsOf } from '../lib/avatar'
-import { Badge, ErrorNotice, Field, Loading, Modal, Notice, Select, Tabs } from './ui'
+import { Badge, ErrorNotice, Field, Modal, Notice, Select, SkeletonLines, Tabs } from './ui'
 import { ActivityFeed, type ProjectActivity } from './ActivityFeed'
 import { IconPlus, IconTrash } from './icons'
 import { useConfirm } from './confirm'
@@ -325,7 +325,7 @@ export default function ShareDialog({
       )}
 
       <p className="lbl">{t('share.whoHasAccess')}</p>
-      {loading && <Loading label={t('common.loading')} />}
+      {loading && <SkeletonLines rows={4} />}
       <div className="divide-y divide-[color:var(--color-rule)] border-y border-[color:var(--color-rule)]">
         {members.map((member) => (
           <div key={member.user_id} className="flex flex-wrap items-center gap-2 py-2 text-[12px]">

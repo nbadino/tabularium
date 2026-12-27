@@ -1,7 +1,7 @@
 import { useState } from 'react'
 import { apiDelete, apiPost } from '../../lib/api'
 import type { HeaderTemplate, KnownTableHeader } from '../../lib/types'
-import { ErrorNotice, Modal } from '../../app/ui'
+import { ErrorNotice, Modal, Select } from '../../app/ui'
 import { useConfirm } from '../../app/confirm'
 import { useI18n } from '../../i18n'
 
@@ -151,11 +151,16 @@ export default function KnownHeaderDialog({
             <div className="flex items-end gap-2">
               <label className="flex min-w-0 flex-1 flex-col gap-1 text-[12px]">
                 <span className="lbl !mb-0">{t('knownHeader.choose')}</span>
-                <select data-autofocus value={selectedId} onChange={(event) => setSelectedId(event.target.value)} className="fld">
-                  {headers.map((header) => (
-                    <option key={header.id} value={header.id}>{header.name} · {header.rows}×{header.cols}</option>
-                  ))}
-                </select>
+                <Select
+                  value={selectedId}
+                  onChange={setSelectedId}
+                  ariaLabel={t('knownHeader.choose')}
+                  className="fld"
+                  options={headers.map((header) => ({
+                    value: header.id,
+                    label: `${header.name} · ${header.rows}×${header.cols}`,
+                  }))}
+                />
               </label>
               {selected && (
                 <button type="button" className="btn btn-sm btn-danger" onClick={() => void remove(selected)}>

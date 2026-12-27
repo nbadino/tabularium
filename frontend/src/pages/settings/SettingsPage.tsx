@@ -13,7 +13,7 @@ import { useEffect, useState } from 'react'
 import { useI18n } from '../../i18n'
 import { apiGet } from '../../lib/api'
 import type { HealthResponse } from '../../lib/types'
-import { useCanAdminister } from '../../app/auth'
+import { useAuth, useCanAdminister } from '../../app/auth'
 import { PageHeader } from '../../app/ui'
 import { Navigate, useSearchParams } from 'react-router'
 import AccountSection from './AccountSection'
@@ -32,10 +32,17 @@ const SECTIONS: Array<{
   Section: (props: SectionProps) => React.ReactElement
 }> = [
   { id: 'account', labelKey: 'settings.tabAccount', Section: AccountSection },
-  { id: 'istanza', labelKey: 'settings.tabInstance', Section: InstanceSection },
-  { id: 'dati', labelKey: 'settings.tabData', Section: DataSection },
-  { id: 'ambiente', labelKey: 'settings.tabEnv', Section: EnvironmentSection },
+  { id: 'instance', labelKey: 'settings.tabInstance', Section: InstanceSection },
+  { id: 'data', labelKey: 'settings.tabData', Section: DataSection },
+  { id: 'environment', labelKey: 'settings.tabEnv', Section: EnvironmentSection },
 ]
+
+/** Backwards-compatible Italian query aliases for `?s=`. */
+const SECTION_ALIASES: Record<string, string> = {
+  istanza: 'instance',
+  dati: 'data',
+  ambiente: 'environment',
+}
 
 export default function SettingsPage() {
   const { t } = useI18n()
@@ -47,14 +54,27 @@ export default function SettingsPage() {
     apiGet<HealthResponse>('/health').then((h) => setVersion(h.version)).catch(() => {})
   }, [])
 
+  const { user } = useAuth()
   const isAdmin = useCanAdminister()
   const visibleSections = isAdmin ? SECTIONS : [SECTIONS[0]]
 
+  const rawSection = params.get('s')
   // Compatibility with old links: model and provider now have a single home, the Models hub,
   // instead of being duplicated in the settings.
-  if (params.get('s') === 'calcolo' || params.get('s') === 'modelli') return <Navigate to="/modelli" replace />
+  if (rawSection === 'calcolo' || rawSection === 'modelli' || rawSection === 'models') {
+    return <Navigate to="/models" replace />
+  }
 
-  const current = visibleSections.find((s) => s.id === params.get('s')) ?? visibleSections[0]
+  const requestedSection = rawSection ? (SECTION_ALIASES[rawSection] ?? rawSection) : null
+  // In local mode (`TABULARIUM_AUTH=off`, `user === null`), Account only shows an informational
+  // notice, so default to Instance while keeping Account accessible as a tab.
+  const defaultSection =
+    user === null
+      ? (visibleSections.find((s) => s.id === 'instance') ?? visibleSections[0])
+      : visibleSections[0]
+  const current =
+    (requestedSection ? visibleSections.find((s) => s.id === requestedSection) : undefined) ??
+    defaultSection
   const Section = current.Section
 
   return (
@@ -75,7 +95,7 @@ export default function SettingsPage() {
           <button
             key={section.id}
             type="button"
-            onClick={() => setParams(section.id === visibleSections[0].id ? {} : { s: section.id })}
+            onClick={() => setParams(section.id === defaultSection.id ? {} : { s: section.id })}
             aria-current={section.id === current.id ? 'page' : undefined}
             className="shrink-0"
           >

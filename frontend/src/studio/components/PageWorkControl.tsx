@@ -4,7 +4,7 @@ import type { PageItem, PageWork } from '../../lib/types'
 import { apiGet, apiPost, apiPut } from '../../lib/api'
 import { onAnnotationsChanged } from '../../app/live'
 import { useAuth } from '../../app/auth'
-import { Badge, ErrorNotice, Field, Loading, Modal } from '../../app/ui'
+import { Badge, ErrorNotice, Field, Modal, Select, SkeletonLines } from '../../app/ui'
 import { useConfirm } from '../../app/confirm'
 import { useI18n } from '../../i18n'
 
@@ -86,7 +86,7 @@ export default function PageWorkControl({ page, revision, beforeAction, onChange
     </>}>
       <div className="space-y-3 p-3">
         {error != null && <ErrorNotice error={error} />}
-        {!work ? error ? <p>{t('work.errorLoad')}</p> : <Loading label={t('work.loading')} /> : <>
+        {!work ? error ? <p>{t('work.errorLoad')}</p> : <SkeletonLines label={t('work.loading')} /> : <>
           <div className="flex flex-wrap items-center gap-2"><span>{page.page_no || page.rel_path}</span><Badge tone={work.state === 'approved' ? 'ok' : 'neutral'}>{t(`work.state.${work.state}`)}</Badge></div>
           {assigned && <dl className="grid grid-cols-2 gap-2 text-[13px]"><dt>{t('work.annotator')}</dt><dd>{work.assignee_name ?? t('work.unassigned')}</dd><dt>{t('work.reviewer')}</dt><dd>{work.reviewer_name ?? t('work.unassigned')}</dd></dl>}
           {work.note && <p className="whitespace-pre-wrap border-l-2 border-[color:var(--color-warn)] pl-2 text-[13px]">{work.note}</p>}
@@ -101,8 +101,36 @@ export default function PageWorkControl({ page, revision, beforeAction, onChange
           {work.can_assign && <details open={!assigned}>
             <summary className="cursor-pointer text-[13px] font-semibold">{t('work.assignment')}</summary>
             <div className="mt-3 space-y-3">
-              <Field label={t('work.annotator')}><select aria-label={t('work.annotator')} className="fld" value={assignee} disabled={busy} onChange={(e) => setAssignee(e.target.value)}><option value="">{t('work.unassigned')}</option>{members.map((m) => <option key={m.id} value={m.id}>{m.username}</option>)}</select></Field>
-              <Field label={t('work.reviewer')} hint={t('work.distinct')}><select aria-label={t('work.reviewer')} className="fld" value={reviewer} disabled={busy} onChange={(e) => setReviewer(e.target.value)}><option value="">{t('work.unassigned')}</option>{members.map((m) => <option key={m.id} value={m.id} disabled={String(m.id) === assignee}>{m.username}</option>)}</select></Field>
+              <Field label={t('work.annotator')}>
+                <Select
+                  ariaLabel={t('work.annotator')}
+                  className="fld"
+                  value={assignee}
+                  disabled={busy}
+                  onChange={setAssignee}
+                  options={[
+                    { value: '', label: t('work.unassigned') },
+                    ...members.map((m) => ({ value: String(m.id), label: m.username })),
+                  ]}
+                />
+              </Field>
+              <Field label={t('work.reviewer')} hint={t('work.distinct')}>
+                <Select
+                  ariaLabel={t('work.reviewer')}
+                  className="fld"
+                  value={reviewer}
+                  disabled={busy}
+                  onChange={setReviewer}
+                  options={[
+                    { value: '', label: t('work.unassigned') },
+                    ...members.map((m) => ({
+                      value: String(m.id),
+                      label: m.username,
+                      disabled: String(m.id) === assignee,
+                    })),
+                  ]}
+                />
+              </Field>
               <button className="btn" disabled={busy || Boolean(assignee && assignee === reviewer)} onClick={() => void run('assign')}>{t('work.saveAssignment')}</button>
             </div>
           </details>}

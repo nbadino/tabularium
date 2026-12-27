@@ -15,7 +15,7 @@ from selenium.webdriver.support.ui import WebDriverWait
 
 
 BASE = os.environ.get("TABULARIUM_E2E_URL", "http://127.0.0.1:8787").rstrip("/")
-ROUTES = ("/", "/risultati", "/archivio", "/modelli", "/progetti", "/annotazione", "/dataset", "/training", "/valutazione", "/playground")
+ROUTES = ("/", "/results", "/pages", "/models", "/projects", "/studio", "/dataset", "/train", "/evaluate", "/playground")
 VIEWPORTS = ((390, 844), (768, 900), (1440, 1000))
 
 

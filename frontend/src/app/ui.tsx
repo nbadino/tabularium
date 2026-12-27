@@ -409,6 +409,13 @@ export function Menu({
 
 /* ----------------------------------------------------------------- Select -- */
 
+export interface SelectOption {
+  value: string
+  label: string
+  disabled?: boolean
+  group?: string
+}
+
 /**
  * Drop-down with styled options, immediate opening and closing. Keyboard like a select: arrows,
  * Home/End, Enter, Escape; Tab closes and moves on.
@@ -419,17 +426,21 @@ export function Select({
   onChange,
   disabled = false,
   className = '',
+  id,
   ariaLabel,
+  ariaLabelledBy,
   title,
   onFocus,
 }: {
   value: string
-  options: { value: string; label: string }[]
+  options: SelectOption[]
   onChange: (value: string) => void
   disabled?: boolean
   /** Classes of the button (e.g. `fld`, `fld !w-auto text-xs`). */
   className?: string
+  id?: string
   ariaLabel?: string
+  ariaLabelledBy?: string
   title?: string
   onFocus?: () => void
 }) {
@@ -448,7 +459,7 @@ export function Select({
   useDismiss(ref, listRef, () => setExpanded(false))
   const current = options.find((o) => o.value === value)
   const optionButtons = () => [
-    ...(listRef.current?.querySelectorAll<HTMLButtonElement>('[role=option]') ?? []),
+    ...(listRef.current?.querySelectorAll<HTMLButtonElement>('[role=option]:not(:disabled)') ?? []),
   ]
 
   useEffect(() => {
@@ -495,12 +506,14 @@ export function Select({
     if (v !== value) onChange(v)
   }
 
+  let lastGroup: string | undefined
   const listbox = (
     <div
       ref={listRef}
       id={listId}
       role="listbox"
       aria-label={ariaLabel}
+      aria-labelledby={ariaLabelledBy}
       style={expanded ? popoverStyle : undefined}
       className={
         expanded
@@ -542,21 +555,36 @@ export function Select({
         }
       }}
     >
-      {options.map((o) => (
-        <button
-          key={o.value}
-          type="button"
-          role="option"
-          aria-selected={o.value === value}
-          data-value={o.value}
-          onClick={() => pick(o.value)}
-          className={`btn btn-sm justify-start whitespace-nowrap !border-transparent ${
-            o.value === value ? 'bg-[color:var(--color-sig-wash)] font-semibold' : ''
-          }`}
-        >
-          {o.label}
-        </button>
-      ))}
+      {options.map((o) => {
+        const showGroup = o.group && o.group !== lastGroup
+        if (o.group !== undefined) lastGroup = o.group
+        return (
+          <div key={`${o.group ?? ''}::${o.value}`} className="contents">
+            {showGroup && (
+              <div
+                role="presentation"
+                className="px-2 pt-1.5 pb-0.5 text-[10px] font-semibold uppercase tracking-wider text-[color:var(--color-ink-3)]"
+              >
+                {o.group}
+              </div>
+            )}
+            <button
+              type="button"
+              role="option"
+              aria-selected={o.value === value}
+              aria-disabled={o.disabled || undefined}
+              disabled={o.disabled}
+              data-value={o.value}
+              onClick={() => !o.disabled && pick(o.value)}
+              className={`btn btn-sm justify-start whitespace-nowrap !border-transparent ${
+                o.value === value ? 'bg-[color:var(--color-sig-wash)] font-semibold' : ''
+              } ${o.disabled ? 'opacity-50' : ''}`}
+            >
+              {o.label}
+            </button>
+          </div>
+        )
+      })}
     </div>
   )
 
@@ -570,11 +598,13 @@ export function Select({
     >
       <summary
         ref={summaryRef}
+        id={id}
         role="combobox"
         aria-haspopup="listbox"
         aria-expanded={expanded}
         aria-controls={listId}
         aria-label={ariaLabel}
+        aria-labelledby={ariaLabelledBy}
         aria-disabled={disabled || undefined}
         title={title}
         tabIndex={disabled ? -1 : 0}

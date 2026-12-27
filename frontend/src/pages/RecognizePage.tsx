@@ -8,7 +8,7 @@ import { ConsensusLauncher, ConsensusRunTray, useConsensusState, type SavedModel
 import { ApiError } from '../lib/api'
 import type { PageItem, PrefillEngines, RecognitionRun, SystemInfo } from '../lib/types'
 import { canUseSavedModel, defaultRecognitionEngine, savedModelOf, type RecognitionEngine } from '../lib/defaultEngine'
-import { Badge, Collapsible, ErrorNotice, Field, Loading, Modal, Module, Notice, Progress, PageHeader } from '../app/ui'
+import { Badge, Collapsible, ErrorNotice, Field, LoadingGrid, Modal, Module, Notice, Progress, PageHeader, Select } from '../app/ui'
 import { useProjects, useRouteProjectId, writeActiveProject } from '../app/activeProject'
 import { syncInferenceFromBackend, useInference } from '../app/inference'
 import { useCanAdminister } from '../app/auth'
@@ -99,7 +99,7 @@ function RunSummary({ run, canEdit, onChange, onError }: { run: RecognitionRun; 
             {t('recognition.openStudio')}
           </Link>
         )}
-        <Link to={projectPath(run.project_id, `riconoscimenti/${run.id}`)} className="btn btn-primary no-underline">
+        <Link to={projectPath(run.project_id, `recognitions/${run.id}`)} className="btn btn-primary no-underline">
           {t('recognition.openResults')}
         </Link>
         {canEdit && <RecognitionRunControls run={run} onChange={onChange} onError={onError} />}
@@ -398,8 +398,8 @@ export default function RecognizePage() {
         aux={
           (routeProjectId == null || (canEdit && projectId !== '')) ? (
             <>
-              {routeProjectId == null && <Link to="/progetti?nuovo=1" className="btn btn-sm no-underline">{t('projects.new')}</Link>}
-              {canEdit && projectId !== '' && <Link to={`/progetti/${projectId}`} className="btn btn-sm no-underline">{t('workflow.addPages')}</Link>}
+              {routeProjectId == null && <Link to="/projects?nuovo=1" className="btn btn-sm no-underline">{t('projects.new')}</Link>}
+              {canEdit && projectId !== '' && <Link to={`/projects/${projectId}`} className="btn btn-sm no-underline">{t('workflow.addPages')}</Link>}
             </>
           ) : undefined
         }
@@ -430,25 +430,31 @@ export default function RecognizePage() {
             {routeProjectId == null && (
             <div className="min-w-56 flex-1">
               <Field label={t('recognition.project')}>
-                <select value={projectId} onChange={(e) => void onProject(e.target.value === '' ? '' : Number(e.target.value))} className="fld">
-                  <option value="">{t('common.chooseProject')}</option>
-                  {projects.map((project) => <option key={project.id} value={project.id}>{project.name}</option>)}
-                </select>
+                <Select
+                  ariaLabel={t('recognition.project')}
+                  value={String(projectId)}
+                  onChange={(v) => void onProject(v === '' ? '' : Number(v))}
+                  options={[
+                    { value: '', label: t('common.chooseProject') },
+                    ...projects.map((project) => ({ value: String(project.id), label: project.name })),
+                  ]}
+                />
               </Field>
             </div>
             )}
             {collections && collections.collections.length > 0 && (
               <div className="min-w-44">
                 <Field label={t('scope.collection')}>
-                  <select
-                    className="fld"
+                  <Select
+                    ariaLabel={t('scope.collection')}
                     value={String(collectionFilter)}
-                    onChange={(e) => setCollectionFilter(e.target.value === 'all' ? 'all' : e.target.value === UNASSIGNED ? UNASSIGNED : Number(e.target.value))}
-                  >
-                    <option value="all">{t('scope.allCollections')}</option>
-                    {collections.collections.map((c) => <option key={c.id} value={c.id}>{c.name}</option>)}
-                    <option value={UNASSIGNED}>{t('collections.none')}</option>
-                  </select>
+                    onChange={(v) => setCollectionFilter(v === 'all' ? 'all' : v === UNASSIGNED ? UNASSIGNED : Number(v))}
+                    options={[
+                      { value: 'all', label: t('scope.allCollections') },
+                      ...collections.collections.map((c) => ({ value: String(c.id), label: c.name })),
+                      { value: UNASSIGNED, label: t('collections.none') },
+                    ]}
+                  />
                 </Field>
               </div>
             )}
@@ -472,7 +478,7 @@ export default function RecognizePage() {
             )}
             <button type="button" className="btn" disabled={selected.size === 0} onClick={() => setSelected(new Set())}>{t('recognition.clearSelection')}</button>
           </div>
-          {pagesLoading ? <Loading label={t('common.loading')} /> : pages.length === 0 ? (
+          {pagesLoading ? <div className="p-3"><LoadingGrid rows={8} label={t('common.loading')} /></div> : pages.length === 0 ? (
             <div className="flex flex-col items-start gap-2 p-6">
               <IconArchive size={22} />
               <p className="text-[13px] font-semibold">
@@ -490,11 +496,11 @@ export default function RecognizePage() {
                     : t('recognition.emptyPagesBody')}
               </p>
               {projects.length === 0 ? (
-                <Link to="/progetti" className="btn btn-primary no-underline">
+                <Link to="/projects" className="btn btn-primary no-underline">
                   {t('recognition.emptyCreateArchive')}
                 </Link>
               ) : projectId !== '' ? (
-                <Link to={`/progetti/${projectId}`} className="btn no-underline">
+                <Link to={`/projects/${projectId}`} className="btn no-underline">
                   {t('recognition.emptyOpenProject')}
                 </Link>
               ) : null}
@@ -588,31 +594,34 @@ export default function RecognizePage() {
           {launchMode === 'single' ? (
           <Module tab={t('recognition.newRun')}>
             <Field label={t('recognition.engine')}>
-              <select
+              <Select
+                ariaLabel={t('recognition.engine')}
                 value={engine}
-                onChange={(e) => {
+                onChange={(v) => {
                   setEngineTouched(true)
-                  setEngine(e.target.value as RecognitionEngine)
+                  setEngine(v as RecognitionEngine)
                 }}
-                className="fld"
-                data-testid="engine"
-              >
-                {savedModels.length > 0 && (
-                  <optgroup label={t('recognition.savedModels')}>
-                    {savedModels.map((item) => (
-                      <option key={item.id} value={`profile:${item.id}`}>{item.name}</option>
-                    ))}
-                  </optgroup>
-                )}
-                <optgroup label={t('recognition.otherEngines')}>
-                  <option value="model" disabled={!inference.enabled || !modelAvailable}>
-                    {inference.enabled
+                options={[
+                  ...savedModels.map((item) => ({
+                    value: `profile:${item.id}`,
+                    label: item.name,
+                    group: t('recognition.savedModels'),
+                  })),
+                  {
+                    value: 'model',
+                    disabled: !inference.enabled || !modelAvailable,
+                    label: inference.enabled
                       ? t('recognition.activeModelNamed', { name: nameOf(inference.adapterId) ?? (inference.model || '—') })
-                      : t('recognition.activeModelOff')}
-                  </option>
-                  <option value="ocr">{t('recognition.localOcr')}</option>
-                </optgroup>
-              </select>
+                      : t('recognition.activeModelOff'),
+                    group: t('recognition.otherEngines'),
+                  },
+                  {
+                    value: 'ocr',
+                    label: t('recognition.localOcr'),
+                    group: t('recognition.otherEngines'),
+                  },
+                ]}
+              />
             </Field>
             <p className="mt-1 text-[11px] text-[color:var(--color-ink-2)]">
               {t(savedModelId != null ? 'recognition.savedModelHint' : engine === 'model' ? 'recognition.servedModelHint' : 'recognition.localOcrHint')}
@@ -724,7 +733,7 @@ export default function RecognizePage() {
               <ul className="divide-y divide-[color:var(--color-rule)]">
                 {runs.slice(0, 8).map((run) => (
                   <li key={run.id}>
-                    <Link to={projectPath(run.project_id, `riconoscimenti/${run.id}`)} className="flex items-center gap-2 p-2 text-[12px] no-underline hover:bg-[color:var(--color-fill)]">
+                    <Link to={projectPath(run.project_id, `recognitions/${run.id}`)} className="flex items-center gap-2 p-2 text-[12px] no-underline hover:bg-[color:var(--color-fill)]">
                       <span className="mono text-[11px]">#{run.id}</span>
                       <span className="min-w-0 flex-1 truncate">{runTitle(run, nameOf)}</span>
                       <Badge tone={runTone(run)}>{runLabel(run, t)}</Badge>

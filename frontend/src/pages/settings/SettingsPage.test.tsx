@@ -18,14 +18,17 @@ function LocationProbe() {
   return <span data-testid="location">{location.pathname}{location.search}</span>
 }
 
-const role = { current: 'admin' as 'admin' | 'editor' }
+const authState = {
+  role: 'admin' as 'admin' | 'editor',
+  localMode: false,
+}
 
 vi.mock('../../app/auth', () => ({
-  useCanAdminister: () => role.current === 'admin',
+  useCanAdminister: () => authState.localMode || authState.role === 'admin',
   useAuth: () => ({
-    user: { id: 1, username: 'nicolo', role: role.current, email: 'x@y.z', active: true },
+    user: authState.localMode ? null : { id: 1, username: 'nicolo', role: authState.role, email: 'x@y.z', active: true },
     ready: true,
-    mode: 'on',
+    mode: authState.localMode ? 'off' : 'on',
   }),
 }))
 
@@ -51,24 +54,19 @@ vi.mock('../../lib/api', () => ({
   ApiError: class ApiError extends Error {},
 }))
 
-const renderPage = () =>
+const renderPage = (url = '/settings') =>
   render(
-    <MemoryRouter initialEntries={['/impostazioni']}>
+    <MemoryRouter initialEntries={[url]}>
       <SettingsPage />
       <LocationProbe />
     </MemoryRouter>,
   )
 
-const renderLegacyComputeLink = () =>
-  render(
-    <MemoryRouter initialEntries={['/impostazioni?s=calcolo']}>
-      <SettingsPage />
-      <LocationProbe />
-    </MemoryRouter>,
-  )
+const renderLegacyComputeLink = () => renderPage('/settings?s=calcolo')
 
 beforeEach(() => {
-  role.current = 'admin'
+  authState.role = 'admin'
+  authState.localMode = false
 })
 afterEach(() => cleanup())
 
@@ -95,7 +93,7 @@ describe('SettingsPage', () => {
 
   it('sends the old compute links to the Models hub', async () => {
     renderLegacyComputeLink()
-    await waitFor(() => expect(screen.getByTestId('location')).toHaveTextContent('/modelli'))
+    await waitFor(() => expect(screen.getByTestId('location')).toHaveTextContent('/models'))
   })
 
   it('the tab changes zone and the choice stays in the URL', async () => {
@@ -105,17 +103,29 @@ describe('SettingsPage', () => {
 
     expect(await screen.findByRole('region', { name: 'Backup del database' })).toBeInTheDocument()
     expect(screen.queryByRole('region', { name: 'Il mio account' })).toBeNull()
-    await waitFor(() => expect(screen.getByTestId('location')).toHaveTextContent('s=dati'))
+    await waitFor(() => expect(screen.getByTestId('location')).toHaveTextContent('s=data'))
+  })
+
+  it('accepts legacy Italian query aliases and serializes English keys', async () => {
+    renderPage('/settings?s=dati')
+    expect(await screen.findByRole('region', { name: 'Backup del database' })).toBeInTheDocument()
+  })
+
+  it('defaults to Instance tab in local mode while keeping Account accessible', async () => {
+    const user = userEvent.setup()
+    authState.localMode = true
+    renderPage('/settings')
+    expect(await screen.findByRole('region', { name: 'Identità e accesso' })).toBeInTheDocument()
+    expect(screen.queryByRole('region', { name: 'Il mio account' })).toBeNull()
+
+    await user.click(screen.getByRole('button', { name: 'Account' }))
+    expect(await screen.findByRole('region', { name: 'Il mio account' })).toBeInTheDocument()
+    await waitFor(() => expect(screen.getByTestId('location')).toHaveTextContent('s=account'))
   })
 
   it('hides admin-only tabs from non-admin users even when requested in URL', async () => {
-    role.current = 'editor'
-    render(
-      <MemoryRouter initialEntries={['/impostazioni?s=istanza']}>
-        <SettingsPage />
-        <LocationProbe />
-      </MemoryRouter>,
-    )
+    authState.role = 'editor'
+    renderPage('/settings?s=istanza')
 
     expect(await screen.findByRole('region', { name: 'Il mio account' })).toBeInTheDocument()
     expect(screen.queryByRole('button', { name: 'Istanza' })).toBeNull()

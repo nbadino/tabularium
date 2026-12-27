@@ -14,7 +14,7 @@
 import { useEffect, useMemo, useState, type ReactNode } from 'react'
 import { apiGet, apiPut } from '../../lib/api'
 import { useI18n } from '../../i18n'
-import { Badge, ErrorNotice, Module, Notice, SkeletonLines } from '../../app/ui'
+import { Badge, ErrorNotice, Module, Notice, Select, SkeletonLines } from '../../app/ui'
 import { useInference } from '../../app/inference'
 import { WorkflowControl, workflowLabel, workflowValueText, type SettingValue, type WorkflowFieldSpec } from './WorkflowFields'
 
@@ -290,10 +290,17 @@ export default function ModelSettingsSection({ isAdmin, adapterId, destination, 
         {!adapterId && (
           <label className="block max-w-xl border-b border-[color:var(--color-rule)] p-3">
             <span className="lbl">{t('settings.modelChoose')}</span>
-            <select className="fld mt-1 w-full" value={selectedId} disabled={loading}
-              onChange={(event) => setChosenId(event.target.value)}>
-              {items.map((item) => <option key={item.adapter_id} value={item.adapter_id}>{item.display_name}</option>)}
-            </select>
+            <Select
+              className="fld mt-1 w-full"
+              ariaLabel={t('settings.modelChoose')}
+              value={selectedId}
+              disabled={loading}
+              onChange={setChosenId}
+              options={items.map((item) => ({
+                value: item.adapter_id,
+                label: item.display_name,
+              }))}
+            />
           </label>
         )}
         {loading && <div className="p-3"><SkeletonLines lines={5} label={t('common.loading')} /></div>}

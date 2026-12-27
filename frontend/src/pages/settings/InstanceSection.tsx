@@ -10,7 +10,7 @@ import type { SubmitEvent } from 'react'
 import { NavLink } from 'react-router'
 import { apiGet, apiPut } from '../../lib/api'
 import type { InstanceSettings } from '../../lib/types'
-import { ErrorNotice, Field, Module, Notice, SkeletonLines, WarnNotice } from '../../app/ui'
+import { ErrorNotice, Field, Module, Notice, Select, SkeletonLines, WarnNotice } from '../../app/ui'
 import { useI18n } from '../../i18n'
 import { useAuth } from '../../app/auth'
 import type { SectionProps } from './SettingsPage'
@@ -136,21 +136,23 @@ export default function InstanceSection({ isAdmin }: SectionProps) {
                 />
               </Field>
               {accounts && <Field label={t('settings.defaultRole')} hint={t('settings.defaultRoleHint')}>
-                <select
+                <Select
                   className="fld"
+                  ariaLabel={t('settings.defaultRole')}
                   value={settings.default_new_user_role}
                   disabled={!isAdmin}
-                  onChange={(e) => {
+                  onChange={(v) => {
                     setSaved(false)
                     setSettings({
                       ...settings,
-                      default_new_user_role: e.target.value as 'editor' | 'viewer',
+                      default_new_user_role: v as 'editor' | 'viewer',
                     })
                   }}
-                >
-                  <option value="editor">{t('users.roleEditor')}</option>
-                  <option value="viewer">{t('users.roleViewer')}</option>
-                </select>
+                  options={[
+                    { value: 'editor', label: t('users.roleEditor') },
+                    { value: 'viewer', label: t('users.roleViewer') },
+                  ]}
+                />
               </Field>}
             </div>
 
@@ -312,7 +314,7 @@ export default function InstanceSection({ isAdmin }: SectionProps) {
           <p className="max-w-[70ch] text-[12px] text-[color:var(--color-ink-2)]">
             {t('settings.accountsHint')}
           </p>
-          <NavLink to="/utenti" className="btn mt-3">
+          <NavLink to="/users" className="btn mt-3">
             {t('settings.manageUsers')}
           </NavLink>
         </Module>

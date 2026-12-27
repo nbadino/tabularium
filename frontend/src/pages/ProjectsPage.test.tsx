@@ -46,7 +46,7 @@ it('each project says what is left to do and what is being read', async () => {
   )
   render(<TestQueryProvider><MemoryRouter><ProjectsPage /></MemoryRouter></TestQueryProvider>)
   const row = await screen.findByRole('link', { name: /7 approvate, 4 da verificare, 1 da leggere/ })
-  expect(row).toHaveAttribute('href', '/progetti/1')
+  expect(row).toHaveAttribute('href', '/projects/1')
   await waitFor(() => expect(row).toHaveTextContent('3/9'))
 })
 
@@ -59,7 +59,7 @@ it('resumes the page last opened, and forgets it once the page is gone', async (
   const { container } = render(<TestQueryProvider><MemoryRouter><ProjectsPage /></MemoryRouter></TestQueryProvider>)
   await screen.findByRole('heading', { level: 2, name: 'Registro 1900' })
   expect(screen.getByRole('heading', { level: 1, name: 'Progetti' })).toBeInTheDocument()
-  expect(screen.getByRole('link', { name: 'Continua' })).toHaveAttribute('href', '/progetti/1/studio?page=9')
+  expect(screen.getByRole('link', { name: 'Continua' })).toHaveAttribute('href', '/projects/1/studio?page=9')
   fireEvent.error(container.querySelector('.home-scan img')!)
   // Without a page to go back to, the project worked on most recently.
   expect(screen.getByRole('heading', { level: 2, name: 'Porto' })).toBeInTheDocument()
@@ -86,9 +86,9 @@ it('renders a single h1 even when all projects have zero pages', async () => {
 it('files dropped on the empty home become a named project that receives them', async () => {
   serve([])
   vi.mocked(apiPost).mockResolvedValue({ id: 17 })
-  const { container } = render(<TestQueryProvider><MemoryRouter initialEntries={['/progetti']}><Routes>
-    <Route path="/progetti" element={<ProjectsPage />} />
-    <Route path="/progetti/:id" element={<p>Progetto aperto</p>} />
+  const { container } = render(<TestQueryProvider><MemoryRouter initialEntries={['/projects']}><Routes>
+    <Route path="/projects" element={<ProjectsPage />} />
+    <Route path="/projects/:id" element={<p>Progetto aperto</p>} />
   </Routes></MemoryRouter></TestQueryProvider>)
   await screen.findByRole('heading', { level: 1, name: 'Dalla pagina scansionata al testo strutturato' })
   const dropped = files('Registro 1904.pdf')
@@ -110,9 +110,9 @@ it('several loose files do not suggest a name', () => {
 it('the new project link opens the dialog and the creation leads to the project', async () => {
   vi.mocked(apiGet).mockResolvedValue({ items: [] })
   vi.mocked(apiPost).mockResolvedValue({ id: 17 })
-  render(<TestQueryProvider><MemoryRouter initialEntries={['/progetti?nuovo=1']}><Routes>
-    <Route path="/progetti" element={<ProjectsPage />} />
-    <Route path="/progetti/:id" element={<p>Progetto aperto</p>} />
+  render(<TestQueryProvider><MemoryRouter initialEntries={['/projects?nuovo=1']}><Routes>
+    <Route path="/projects" element={<ProjectsPage />} />
+    <Route path="/projects/:id" element={<p>Progetto aperto</p>} />
   </Routes></MemoryRouter></TestQueryProvider>)
   expect(screen.getByRole('dialog', { name: 'Nuovo progetto' })).toBeInTheDocument()
   fireEvent.change(screen.getByRole('textbox', { name: 'Nome' }), { target: { value: '  Registro 1904  ' } })

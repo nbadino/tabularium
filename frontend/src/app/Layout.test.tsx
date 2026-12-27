@@ -44,12 +44,12 @@ describe('Layout', () => {
   })
 
   it('the user menu leads to the help', () => {
-    renderAt('/progetti')
+    renderAt('/projects')
     expect(screen.getByRole('link', { name: 'Aiuto' })).toHaveAttribute('href', 'https://nbadino.github.io/tabularium/')
   })
 
   it('the language changes from the header, without opening a menu', () => {
-    renderAt('/progetti')
+    renderAt('/projects')
     const group = screen.getByRole('group', { name: 'Lingua' })
     expect(group.closest('.menu, [role="menu"], details')).toBeNull()
     const itBtn = within(group).getByRole('button', { name: 'IT (Italiano)' })
@@ -74,10 +74,10 @@ describe('Layout', () => {
   })
 
   it('the main navigation is Progetti, Modelli and Informazioni', () => {
-    renderAt('/progetti')
+    renderAt('/projects')
     const nav = screen.getByRole('navigation', { name: 'Sezioni' })
-    expect(within(nav).getByRole('link', { name: 'Progetti' })).toHaveAttribute('href', '/progetti')
-    expect(within(nav).getByRole('link', { name: 'Modelli' })).toHaveAttribute('href', '/modelli')
+    expect(within(nav).getByRole('link', { name: 'Progetti' })).toHaveAttribute('href', '/projects')
+    expect(within(nav).getByRole('link', { name: 'Modelli' })).toHaveAttribute('href', '/models')
     expect(within(nav).getByRole('link', { name: 'Informazioni' })).toHaveAttribute('href', '/about')
     for (const old of ['Archivio', 'Riconosci', 'Annotazione', 'Fine-tuning']) {
       expect(within(nav).queryByRole('link', { name: old })).not.toBeInTheDocument()
@@ -85,24 +85,24 @@ describe('Layout', () => {
   })
 
   it('inside a project, its sections are tabs of the project', () => {
-    renderAt('/progetti/3/riconoscimenti')
+    renderAt('/projects/3/recognitions')
     const nav = screen.getByRole('navigation', { name: 'Progetto' })
-    expect(within(nav).getByRole('link', { name: 'Pagine' })).toHaveAttribute('href', '/progetti/3')
+    expect(within(nav).getByRole('link', { name: 'Pagine' })).toHaveAttribute('href', '/projects/3')
     expect(within(nav).getByRole('link', { name: 'Riconoscimenti' })).toHaveAttribute('aria-current', 'page')
-    expect(within(nav).getByRole('link', { name: 'Fine-tuning' })).toHaveAttribute('href', '/progetti/3/fine-tuning')
+    expect(within(nav).getByRole('link', { name: 'Fine-tuning' })).toHaveAttribute('href', '/projects/3/fine-tuning')
     expect(screen.getByRole('link', { name: 'Progetti' })).toHaveAttribute('aria-current', 'page')
   })
 
   it('the fine-tuning steps sit under the project tab', () => {
-    renderAt('/progetti/3/fine-tuning/addestra')
+    renderAt('/projects/3/fine-tuning/train')
     const steps = screen.getByRole('navigation', { name: 'Percorso di fine-tuning' })
-    expect(within(steps).getByRole('link', { name: '2 · Addestra' })).toHaveAttribute('href', '/progetti/3/fine-tuning/addestra')
-    expect(within(steps).getByRole('link', { name: '1 · Prepara i dati' })).toHaveAttribute('href', '/progetti/3/fine-tuning/dati')
+    expect(within(steps).getByRole('link', { name: '2 · Addestra' })).toHaveAttribute('href', '/projects/3/fine-tuning/train')
+    expect(within(steps).getByRole('link', { name: '1 · Prepara i dati' })).toHaveAttribute('href', '/projects/3/fine-tuning/data')
     expect(within(steps).getAllByRole('link')).toHaveLength(3)
   })
 
   it('comparing models is part of the evaluation step', () => {
-    renderAt('/progetti/3/fine-tuning/confronta')
+    renderAt('/projects/3/fine-tuning/compare')
     const steps = screen.getByRole('navigation', { name: 'Percorso di fine-tuning' })
     expect(within(steps).getByRole('link', { name: '3 · Valuta la qualità' })).toHaveAttribute('aria-current', 'page')
     expect(within(steps).queryByRole('link', { name: 'Benchmark' })).not.toBeInTheDocument()
@@ -128,7 +128,7 @@ describe('Layout', () => {
       return {}
     })
 
-    renderAt('/progetti/3/riconoscimenti')
+    renderAt('/projects/3/recognitions')
     const switcher = await screen.findByLabelText('Cambia progetto')
     expect(switcher.tagName).toBe('SUMMARY')
     expect(screen.queryByRole('combobox', { name: 'Cambia progetto' })).not.toBeInTheDocument()
@@ -139,15 +139,15 @@ describe('Layout', () => {
     const secondLink = screen.getByRole('link', { name: 'Catasto Storico 1890' })
     expect(firstLink).toHaveAttribute('aria-current', 'page')
     expect(firstLink).toHaveFocus()
-    expect(screen.getByTestId('where')).toHaveTextContent('/progetti/3/riconoscimenti')
+    expect(screen.getByTestId('where')).toHaveTextContent('/projects/3/recognitions')
 
     fireEvent.keyDown(firstLink, { key: 'ArrowDown' })
     expect(secondLink).toHaveFocus()
-    expect(screen.getByTestId('where')).toHaveTextContent('/progetti/3/riconoscimenti')
+    expect(screen.getByTestId('where')).toHaveTextContent('/projects/3/recognitions')
 
     // Activating the highlighted link navigates to the target project.
     fireEvent.click(secondLink)
-    expect(screen.getByTestId('where')).toHaveTextContent('/progetti/7/riconoscimenti')
+    expect(screen.getByTestId('where')).toHaveTextContent('/projects/7/recognitions')
   })
 
   it('announces backend unreachable badge with role="alert" when /health fails', async () => {

@@ -7,7 +7,7 @@ import { pickActive } from '../app/activeProject'
 import { writeLastPage } from '../app/lastPage'
 import { projectAccess } from '../app/projectAccess'
 import { useAuth } from '../app/auth'
-import { ErrorNotice, Loading } from '../app/ui'
+import { ErrorNotice, PageSkeleton } from '../app/ui'
 import { useI18n } from '../i18n'
 const Editor = lazy(() => import('./AnnotationPage'))
 const Reader = lazy(() => import('./ProjectReader'))
@@ -38,11 +38,11 @@ export default function AnnotationEntry() {
     if (openProject && openPage) writeLastPage(userId, { projectId: openProject, pageId: openPage })
   }, [openProject, openPage, userId])
   if (error) return <div className="p-3"><ErrorNotice error={error} /></div>
-  if (!state || state.key !== requestKey) return <div className="p-3"><Loading label={t('team.loadingAccess')} /></div>
+  if (!state || state.key !== requestKey) return <div className="p-3"><PageSkeleton label={t('team.loadingAccess')} /></div>
   const access = state.project ? projectAccess(state.project, auth) : null
-  if (!state.project) return <div className="p-3"><p className="mb-3">{t('team.noAssignedProjects')}</p><Link className="btn" to="/progetti">{t('nav.projects')}</Link></div>
+  if (!state.project) return <div className="p-3"><p className="mb-3">{t('team.noAssignedProjects')}</p><Link className="btn" to="/projects">{t('nav.projects')}</Link></div>
   if (!access) return <p className="p-3">{t('team.accessUnknownHint')}</p>
-  return <Suspense fallback={<Loading label={t('common.loading')} />}>
+  return <Suspense fallback={<PageSkeleton label={t('common.loading')} />}>
     {access.can_edit ? <Editor key={state.project.id} /> : <Reader key={state.project.id} project={state.project} projects={state.projects} />}
   </Suspense>
 }

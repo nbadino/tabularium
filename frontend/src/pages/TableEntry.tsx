@@ -6,7 +6,7 @@ import { apiGet } from '../lib/api'
 import type { BlockOut, Project } from '../lib/types'
 import { projectAccess } from '../app/projectAccess'
 import { useAuth } from '../app/auth'
-import { ErrorNotice, Loading, Notice } from '../app/ui'
+import { ErrorNotice, Notice, PageSkeleton } from '../app/ui'
 import { useI18n } from '../i18n'
 const Editor = lazy(() => import('./TableWorkspacePage'))
 
@@ -26,8 +26,8 @@ export default function TableEntry() {
     return () => { alive = false }
   }, [blockId, auth.user?.id])
   if (error) return <div className="p-3"><ErrorNotice error={error} /></div>
-  if (!context || String(context.block.id) !== blockId) return <Loading label={t('team.loadingAccess')} />
+  if (!context || String(context.block.id) !== blockId) return <PageSkeleton label={t('team.loadingAccess')} />
   const access = projectAccess(context.project, auth)
   if (!access?.can_edit) return <div className="p-3"><Notice>{t('team.readerNotice')}</Notice><Link className="btn mt-3" to={projectPath(context.project.id, 'studio', { page: context.block.page_id })}>{t('team.openReader')}</Link></div>
-  return <Suspense fallback={<Loading label={t('common.loading')} />}><Editor key={blockId} block={context.block} /></Suspense>
+  return <Suspense fallback={<PageSkeleton label={t('common.loading')} />}><Editor key={blockId} block={context.block} /></Suspense>
 }

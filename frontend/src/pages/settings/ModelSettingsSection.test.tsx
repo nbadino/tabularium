@@ -57,6 +57,15 @@ const respond = (...items: ModelSettingsItem[]) => vi.mocked(apiGet).mockResolve
 const openTab = async (name: RegExp) => fireEvent.click(await screen.findByRole('tab', { name }))
 const save = () => fireEvent.click(screen.getByRole('button', { name: 'Salva' }))
 
+function pickSelect(name: string, value: string) {
+  const trigger = screen.getByRole('combobox', { name })
+  fireEvent.click(trigger)
+  const listbox = screen.getByRole('listbox', { name })
+  const option = listbox.querySelector(`[data-value="${value}"]`) as HTMLButtonElement | null
+  if (!option) throw new Error(`Option "${value}" not found for Select "${name}"`)
+  fireEvent.click(option)
+}
+
 describe('ModelSettingsSection', () => {
   beforeEach(() => {
     vi.clearAllMocks()
@@ -69,9 +78,9 @@ describe('ModelSettingsSection', () => {
     render(<ModelSettingsSection isAdmin adapterId="monkeyocrv2-parsing" destination="vast" />)
     expect(await screen.findByRole('tab', { name: /Essenziali/, selected: true })).toBeInTheDocument()
     expect(screen.getByLabelText('Dettaglio dell’immagine')).toHaveValue(1003520)
-    expect(screen.getByLabelText('DFlash ufficiale')).toHaveValue('true')
+    expect(screen.getByRole('combobox', { name: 'DFlash ufficiale' })).toHaveTextContent('Attivo')
     // No second model picker: the hub already chose.
-    expect(screen.queryByLabelText('Modello supportato')).not.toBeInTheDocument()
+    expect(screen.queryByRole('combobox', { name: 'Modello supportato' })).not.toBeInTheDocument()
     expect(screen.getByText('Tutto ufficiale')).toBeInTheDocument()
   })
 
@@ -89,7 +98,8 @@ describe('ModelSettingsSection', () => {
 
   it('saves only what differs, from any tab', async () => {
     render(<ModelSettingsSection isAdmin adapterId="monkeyocrv2-parsing" destination="vast" />)
-    fireEvent.change(await screen.findByLabelText('DFlash ufficiale'), { target: { value: 'false' } })
+    await screen.findByRole('combobox', { name: 'DFlash ufficiale' })
+    pickSelect('DFlash ufficiale', 'false')
     await openTab(/Pipeline del modello/)
     fireEvent.change(screen.getByLabelText('Token speculativi DFlash'), { target: { value: '4' } })
     await openTab(/Testo/)
@@ -147,9 +157,10 @@ describe('ModelSettingsSection', () => {
       })],
     }))
     render(<ModelSettingsSection isAdmin adapterId="teleocr" destination="vast" />)
-    fireEvent.change(await screen.findByLabelText('Modalità layout'), { target: { value: 'Segmentation' } })
+    await screen.findByRole('combobox', { name: 'Modalità layout' })
+    pickSelect('Modalità layout', 'Segmentation')
     await openTab(/Server/)
-    fireEvent.change(screen.getByLabelText('Precisione numerica'), { target: { value: 'half' } })
+    pickSelect('Precisione numerica', 'half')
     save()
     await waitFor(() => expect(apiPut).toHaveBeenCalledWith('/system/model-settings/teleocr', {
       serving: { dtype: 'half' }, workflow: { layout_mode: 'Segmentation' },
@@ -178,9 +189,9 @@ describe('ModelSettingsSection', () => {
     }))
     render(<ModelSettingsSection isAdmin adapterId="paddleocr-vl" destination="vast" />)
     await openTab(/Pipeline del modello/)
-    fireEvent.change(screen.getByLabelText('Rilevamento layout'), { target: { value: 'true' } })
+    pickSelect('Rilevamento layout', 'true')
     fireEvent.change(screen.getByLabelText('layout_threshold'), { target: { value: '0.4' } })
-    fireEvent.change(screen.getByLabelText('Forma dei riquadri layout'), { target: { value: 'quad' } })
+    pickSelect('Forma dei riquadri layout', 'quad')
     await openTab(/Immagine/)
     fireEvent.change(screen.getByLabelText('Ingrandimento minimo'), { target: { value: '100000' } })
     save()
@@ -199,7 +210,7 @@ describe('ModelSettingsSection', () => {
 
   it('without a hub choice, offers its own model choice', async () => {
     render(<ModelSettingsSection isAdmin />)
-    expect(await screen.findByLabelText('Modello supportato')).toBeInTheDocument()
+    expect(await screen.findByRole('combobox', { name: 'Modello supportato' })).toBeInTheDocument()
   })
 
   it('builds the panel from the schema, without rules per model', () => {

@@ -118,7 +118,7 @@ function TableBlockEditor({
             onClick={() => {
               const titleParam = pageTitle ? `&title=${encodeURIComponent(pageTitle)}` : ''
               const projectParam = projectId != null ? `&project=${projectId}` : ''
-              const url = `/tabella/${serverId}?page=${pageId}${projectParam}${titleParam}&width=${pageImageSize?.w ?? ''}&height=${pageImageSize?.h ?? ''}&confirmed=${confirmed ? 1 : 0}`
+              const url = `/table/${serverId}?page=${pageId}${projectParam}${titleParam}&width=${pageImageSize?.w ?? ''}&height=${pageImageSize?.h ?? ''}&confirmed=${confirmed ? 1 : 0}`
               const w = Math.round(window.screen.availWidth * 0.85)
               const h = Math.round(window.screen.availHeight * 0.85)
               window.open(url, `tabularium-table-${serverId}`, `popup,width=${w},height=${h}`)?.focus()
@@ -474,24 +474,29 @@ function RowShell({
                 onClick={() => onMove(-1)}
                 disabled={!canMoveUp}
                 aria-label={t('layers.moveUp', { label: labelName(label) })}
-                className="p-1 text-[color:var(--color-ink-2)] hover:text-[color:var(--color-ink)] disabled:opacity-30"
+                title={t('layers.moveUp', { label: labelName(label) })}
+                className="btn btn-sm"
               >
                 <IconUp size={11} />
+                <span>{t('common.up')}</span>
               </button>
               <button
                 type="button"
                 onClick={() => onMove(1)}
                 disabled={!canMoveDown}
                 aria-label={t('layers.moveDown', { label: labelName(label) })}
-                className="p-1 text-[color:var(--color-ink-2)] hover:text-[color:var(--color-ink)] disabled:opacity-30"
+                title={t('layers.moveDown', { label: labelName(label) })}
+                className="btn btn-sm"
               >
                 <IconDown size={11} />
+                <span>{t('common.down')}</span>
               </button>
             </>
           )}
           {onDelete && (
-            <button type="button" onClick={onDelete} title={deleteTitle} aria-label={deleteTitle} className="btn btn-sm">
+            <button type="button" onClick={onDelete} title={deleteTitle} aria-label={deleteTitle} className="btn btn-sm text-[color:var(--color-sig-text)]">
               <IconTrash size={12} />
+              <span>{t('common.delete')}</span>
             </button>
           )}
         </span>

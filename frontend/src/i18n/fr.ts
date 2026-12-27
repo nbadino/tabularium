@@ -1103,6 +1103,10 @@ export const fr: Dict = {
     saving: 'Enregistrement…',
     delete: 'Supprimer',
     copy: 'Copier',
+    up: 'Haut',
+    down: 'Bas',
+    prev: 'Préc.',
+    next: 'Suiv.',
     loading: 'Chargement…',
     chooseProject: '— choisissez un projet —',
     pagesCount: {

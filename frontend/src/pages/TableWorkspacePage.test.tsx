@@ -105,7 +105,7 @@ describe('TableWorkspacePage', () => {
       <MemoryRouter initialEntries={['/tabella/25']}>
         <Routes>
           <Route path="/tabella/:blockId" element={<TableWorkspacePage block={BLOCK} page={PAGE} />} />
-          <Route path="/progetti/:projectId/studio" element={<div data-testid="studio-dest" />} />
+          <Route path="/projects/:projectId/studio" element={<div data-testid="studio-dest" />} />
         </Routes>
       </MemoryRouter>,
     )

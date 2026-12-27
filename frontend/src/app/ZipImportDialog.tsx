@@ -1,5 +1,5 @@
 import { useEffect, useRef, useState } from 'react'
-import { Modal } from './ui'
+import { Modal, Select } from './ui'
 import { useI18n, tn } from '../i18n'
 import { defaultCollectionName, importZip, inspectZip, uploadZip, ZIP_SKIP_REASONS } from '../lib/zipImport'
 import type { ZipDestination, ZipJob, ZipLayout, ZipPlan, ZipReport } from '../lib/zipImport'
@@ -329,15 +329,16 @@ export default function ZipImportDialog({
                 <label className="flex items-center gap-2 text-[13px]">
                   <input type="radio" name="zip-destination" checked={destination.kind === 'existing'} onChange={() => setDestination({ kind: 'existing', id: collections[0].id })} />
                   <span className="shrink-0">{t('zip.whereExisting')}</span>
-                  <select
+                  <Select
                     className="fld min-w-0 flex-1"
-                    aria-label={t('zip.whereExisting')}
-                    value={destination.kind === 'existing' ? destination.id : ''}
-                    onChange={(e) => setDestination({ kind: 'existing', id: Number(e.target.value) })}
-                  >
-                    {destination.kind !== 'existing' && <option value="">—</option>}
-                    {collections.map((c) => <option key={c.id} value={c.id}>{c.name} ({c.pages})</option>)}
-                  </select>
+                    ariaLabel={t('zip.whereExisting')}
+                    value={destination.kind === 'existing' ? String(destination.id) : ''}
+                    onChange={(v) => v && setDestination({ kind: 'existing', id: Number(v) })}
+                    options={[
+                      ...(destination.kind !== 'existing' ? [{ value: '', label: '—' }] : []),
+                      ...collections.map((c) => ({ value: String(c.id), label: `${c.name} (${c.pages})` })),
+                    ]}
+                  />
                 </label>
               )}
               <label className="flex items-center gap-2 text-[13px]">

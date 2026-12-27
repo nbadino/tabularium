@@ -43,7 +43,7 @@ import {
 } from '../app/models/registry'
 import { useI18n } from '../i18n'
 
-/** Words of the URL, in Italian like the routes (`/modelli`). */
+/** Words of the URL, canonicalized under `/models`. */
 const STEP_PARAM: Record<StepId, string> = { model: 'modello', destination: 'dove', configure: 'configura' }
 const PARAM_STEP: Record<string, StepId> = { modello: 'model', dove: 'destination', configura: 'configure' }
 

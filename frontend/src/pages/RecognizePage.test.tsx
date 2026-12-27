@@ -83,33 +83,44 @@ import RecognizePage from './RecognizePage'
 
 afterEach(() => cleanup())
 
+async function pickEngine(user: ReturnType<typeof userEvent.setup>, value: string) {
+  const combo = screen.getByRole('combobox', { name: 'Motore' })
+  await user.click(combo)
+  const listbox = await screen.findByRole('listbox', { name: 'Motore' })
+  const opt = listbox.querySelector<HTMLButtonElement>(`[data-value="${value}"]`)!
+  await user.click(opt)
+}
+
 describe('RecognizePage engines', () => {
   it('offers the saved models, opens on one when the active model is off, and runs with it', async () => {
     setLocale('it')
-    render(<TestQueryProvider><MemoryRouter initialEntries={['/progetti/4/riconoscimenti?project=4&pages=376']}><RecognizePage /></MemoryRouter></TestQueryProvider>)
-    const engine = await screen.findByTestId('engine')
-    await waitFor(() => expect(engine).toHaveValue('profile:1'))
-    expect(screen.getByRole('option', { name: 'OCRia-1 (LlamaIndex)' })).toBeInTheDocument()
-    expect(screen.getByRole('option', { name: 'Modello attivo (spento)' })).toBeDisabled()
+    const user = userEvent.setup()
+    render(<TestQueryProvider><MemoryRouter initialEntries={['/projects/4/recognitions?project=4&pages=376']}><RecognizePage /></MemoryRouter></TestQueryProvider>)
+    const engine = await screen.findByRole('combobox', { name: 'Motore' })
+    await waitFor(() => expect(engine).toHaveTextContent('Gemini 4 Argon'))
+    const listbox = engine.closest('details')!.querySelector('[role="listbox"]')!
+    expect(listbox.querySelector('[data-value="profile:3"]')).toHaveTextContent('OCRia-1 (LlamaIndex)')
+    expect(listbox.querySelector('[data-value="model"]')).toBeDisabled()
     // Nothing to start or stop: no «choose a model», no «stop the model after».
     expect(screen.queryByText('Scegli un modello')).toBeNull()
-    await userEvent.selectOptions(engine, 'profile:3')
-    await userEvent.click(await screen.findByRole('button', { name: /Avvia/ }))
+    await pickEngine(user, 'profile:3')
+    await user.click(await screen.findByRole('button', { name: /Avvia/ }))
     await waitFor(() => expect(posted[posted.length - 1]?.body).toMatchObject({ engine: 'model', profile_id: 3, stop_policy: 'none' }))
   })
 
   it('does not run a saved model the user has no key for, and says where to add one', async () => {
     setLocale('it')
+    const user = userEvent.setup()
     savedModels = [
       { ...withKeys[0], has_key: false },
       { ...withKeys[1], has_key: true },
     ]
     try {
-      render(<TestQueryProvider><MemoryRouter initialEntries={['/progetti/4/riconoscimenti?project=4&pages=376']}><RecognizePage /></MemoryRouter></TestQueryProvider>)
-      const engine = await screen.findByTestId('engine')
+      render(<TestQueryProvider><MemoryRouter initialEntries={['/projects/4/recognitions?project=4&pages=376']}><RecognizePage /></MemoryRouter></TestQueryProvider>)
+      const engine = await screen.findByRole('combobox', { name: 'Motore' })
       // Opens on the saved model the user can run, not on the one without a key.
-      await waitFor(() => expect(engine).toHaveValue('profile:3'))
-      await userEvent.selectOptions(engine, 'profile:1')
+      await waitFor(() => expect(engine).toHaveTextContent('OCRia-1 (LlamaIndex)'))
+      await pickEngine(user, 'profile:1')
       expect(await screen.findByText(/Non hai ancora aggiunto la tua chiave API per questo modello/)).toBeInTheDocument()
       expect(screen.getByText('manca la chiave')).toBeInTheDocument()
       expect(screen.getByRole('button', { name: /Avvia/ })).toBeDisabled()
@@ -120,27 +131,28 @@ describe('RecognizePage engines', () => {
 
   it('offers «read as one document» only for a model that reads whole documents', async () => {
     setLocale('it')
+    const user = userEvent.setup()
     savedModels = [...withKeys, { id: 5, name: 'Unlimited-OCR-2', model_adapter_id: 'unlimited-ocr-2', served_model_name: 'Unlimited-OCR-2', key_required: false, has_key: true }]
     try {
-      render(<TestQueryProvider><MemoryRouter initialEntries={['/progetti/4/riconoscimenti?project=4&pages=376']}><RecognizePage /></MemoryRouter></TestQueryProvider>)
-      const engine = await screen.findByTestId('engine')
-      await waitFor(() => expect(engine).toHaveValue('profile:1'))
+      render(<TestQueryProvider><MemoryRouter initialEntries={['/projects/4/recognitions?project=4&pages=376']}><RecognizePage /></MemoryRouter></TestQueryProvider>)
+      const engine = await screen.findByRole('combobox', { name: 'Motore' })
+      await waitFor(() => expect(engine).toHaveTextContent('Gemini 4 Argon'))
       // A page-by-page model: no such choice on screen.
       expect(screen.queryByText('Leggi come un documento unico')).toBeNull()
 
-      await userEvent.selectOptions(engine, 'profile:5')
+      await pickEngine(user, 'profile:5')
       const option = await screen.findByRole('checkbox', { name: /Leggi come un documento unico/ })
       expect(option).toBeChecked()
       expect(screen.getByText(/nell’ordine del libro/)).toBeInTheDocument()
-      await userEvent.click(screen.getByRole('button', { name: /Avvia/ }))
+      await user.click(screen.getByRole('button', { name: /Avvia/ }))
       await waitFor(() => expect(posted[posted.length - 1]?.body).toMatchObject({ profile_id: 5, model_mode: 'document' }))
 
       // Turned off, the same model goes page by page.
-      await userEvent.click(option)
-      await userEvent.click(screen.getByRole('button', { name: /Avvia/ }))
+      await user.click(option)
+      await user.click(screen.getByRole('button', { name: /Avvia/ }))
       await waitFor(() => expect(posted[posted.length - 1]?.body).toMatchObject({ profile_id: 5, model_mode: 'native' }))
 
-      await userEvent.selectOptions(engine, 'profile:3')
+      await pickEngine(user, 'profile:3')
       expect(screen.queryByText('Leggi come un documento unico')).toBeNull()
     } finally {
       savedModels = withKeys
@@ -151,11 +163,11 @@ describe('RecognizePage engines', () => {
     setLocale('it')
     mockProjects = [{ id: 4, name: 'Lloyds', access: { role: 'viewer', source: 'member', can_edit: false, can_manage: false } }]
     try {
-      render(<TestQueryProvider><MemoryRouter initialEntries={['/progetti/4/riconoscimenti?project=4&pages=376']}><RecognizePage /></MemoryRouter></TestQueryProvider>)
+      render(<TestQueryProvider><MemoryRouter initialEntries={['/projects/4/recognitions?project=4&pages=376']}><RecognizePage /></MemoryRouter></TestQueryProvider>)
       expect(await screen.findByText(/Accesso in sola lettura/)).toBeInTheDocument()
       expect(screen.queryByRole('link', { name: 'Aggiungi pagine' })).toBeNull()
       expect(screen.getByRole('button', { name: /Avvia riconoscimento/ })).toBeDisabled()
-      expect(screen.getByRole('link', { name: /Configuralo in Modelli/ })).toHaveAttribute('href', '/modelli?returnTo=%2Fprogetti%2F4%2Friconoscimenti')
+      expect(screen.getByRole('link', { name: /Configuralo in Modelli/ })).toHaveAttribute('href', '/models?returnTo=%2Fprojects%2F4%2Frecognitions')
     } finally {
       mockProjects = [{ id: 4, name: 'Lloyds', access: { role: 'owner', source: 'local', can_edit: true, can_manage: true } }]
     }
@@ -169,9 +181,9 @@ describe('RecognizePage replace modes', () => {
     mockPages = [{ id: 376, rel_path: 'p1.tif', status: 'approved', blocks: 4, drafts: 0 }]
     const beforeCount = posted.length
     try {
-      render(<TestQueryProvider><MemoryRouter initialEntries={['/progetti/4/riconoscimenti?project=4&pages=376']}><RecognizePage /></MemoryRouter></TestQueryProvider>)
-      const engine = await screen.findByTestId('engine')
-      await waitFor(() => expect(engine).toHaveValue('profile:1'))
+      render(<TestQueryProvider><MemoryRouter initialEntries={['/projects/4/recognitions?project=4&pages=376']}><RecognizePage /></MemoryRouter></TestQueryProvider>)
+      const engine = await screen.findByRole('combobox', { name: 'Motore' })
+      await waitFor(() => expect(engine).toHaveTextContent('Gemini 4 Argon'))
       await userEvent.click(await screen.findByRole('button', { name: /Avvia/ }))
 
       expect(posted.length).toBe(beforeCount)
@@ -197,9 +209,9 @@ describe('RecognizePage replace modes', () => {
     ]
     const beforeCount = posted.length
     try {
-      render(<TestQueryProvider><MemoryRouter initialEntries={['/progetti/4/riconoscimenti?project=4&pages=376,377']}><RecognizePage /></MemoryRouter></TestQueryProvider>)
-      const engine = await screen.findByTestId('engine')
-      await waitFor(() => expect(engine).toHaveValue('profile:1'))
+      render(<TestQueryProvider><MemoryRouter initialEntries={['/projects/4/recognitions?project=4&pages=376,377']}><RecognizePage /></MemoryRouter></TestQueryProvider>)
+      const engine = await screen.findByRole('combobox', { name: 'Motore' })
+      await waitFor(() => expect(engine).toHaveTextContent('Gemini 4 Argon'))
       await userEvent.click(await screen.findByRole('button', { name: /Avvia/ }))
 
       expect(await screen.findByRole('button', { name: 'Aggiungi senza sostituire' })).toBeInTheDocument()

@@ -7,7 +7,7 @@ import type { DatasetStatus, TrainingStatus } from '../lib/types'
 import { runStateLabel } from '../lib/vocab'
 import { useProjects, useRouteProjectId, writeActiveProject } from '../app/activeProject'
 import { datasetUsable, type Workflow } from '../app/pipeline'
-import { Badge, ErrorNotice, Field, Loading, Module, PageHeader } from '../app/ui'
+import { Badge, ErrorNotice, Field, Module, PageHeader, Select, SkeletonLines } from '../app/ui'
 import { useI18n, tn } from '../i18n'
 import { useInference } from '../app/inference'
 
@@ -64,30 +64,36 @@ export default function FineTuningPage() {
   const next = readOnly
     ? { to: studio, title: 'team.readerTitle', body: 'team.readerNotice', action: 'team.openReader' }
     : active
-    ? { to: projectPath(Number(projectId), 'fine-tuning/addestra'), title: 'ux.nextRunning', body: 'ux.nextRunningBody', action: 'ux.monitorTraining' }
+    ? { to: projectPath(Number(projectId), 'fine-tuning/train'), title: 'ux.nextRunning', body: 'ux.nextRunningBody', action: 'ux.monitorTraining' }
     : !hasPages
-      ? { to: `/progetti/${projectId}`, title: 'ux.nextImport', body: 'ux.nextImportBody', action: 'workflow.addPages' }
+      ? { to: `/projects/${projectId}`, title: 'ux.nextImport', body: 'ux.nextImportBody', action: 'workflow.addPages' }
       : !dataReady && gold === 0
         ? { to: studio, title: 'ux.nextReview', body: 'ux.nextReviewBody', action: 'dataset.material.openStudio' }
         : !dataReady
-          ? { to: projectPath(Number(projectId), 'fine-tuning/dati'), title: 'ux.nextDataset', body: 'ux.nextDatasetBody', action: 'pipeline.steps.datasetAction' }
+          ? { to: projectPath(Number(projectId), 'fine-tuning/data'), title: 'ux.nextDataset', body: 'ux.nextDatasetBody', action: 'pipeline.steps.datasetAction' }
           : trained && !modelReady
-            ? { to: projectPath(Number(projectId), 'fine-tuning/addestra'), title: 'ux.nextPrepare', body: 'ux.nextPrepareBody', action: 'training.prepareCheckpoint' }
+            ? { to: projectPath(Number(projectId), 'fine-tuning/train'), title: 'ux.nextPrepare', body: 'ux.nextPrepareBody', action: 'training.prepareCheckpoint' }
             : trained && (inference.adapterId !== prepared?.model_id || !inference.enabled || !inference.available)
-              ? { to: `/modelli?modello=${encodeURIComponent(prepared?.model_id ?? '')}&passo=dove`, title: 'ux.nextServe', body: 'ux.nextServeBody', action: 'training.serveModel' }
+              ? { to: `/models?modello=${encodeURIComponent(prepared?.model_id ?? '')}&passo=dove`, title: 'ux.nextServe', body: 'ux.nextServeBody', action: 'training.serveModel' }
           : trained
-            ? { to: projectPath(Number(projectId), 'fine-tuning/valuta'), title: 'ux.nextEvaluate', body: 'ux.nextEvaluateBody', action: 'pipeline.steps.evaluateAction' }
-            : { to: projectPath(Number(projectId), 'fine-tuning/addestra', { view: 'new' }), title: 'ux.nextTrain', body: 'ux.nextTrainBody', action: 'ux.configureTraining' }
+            ? { to: projectPath(Number(projectId), 'fine-tuning/evaluate'), title: 'ux.nextEvaluate', body: 'ux.nextEvaluateBody', action: 'pipeline.steps.evaluateAction' }
+            : { to: projectPath(Number(projectId), 'fine-tuning/train', { view: 'new' }), title: 'ux.nextTrain', body: 'ux.nextTrainBody', action: 'ux.configureTraining' }
 
   return (
     <div className="p-3">
       <PageHeader title={t('nav.training')} aux={routeProjectId == null ? (
         <div className="w-[min(24rem,100%)]">
         <Field label={t('training.project')}>
-          <select className="fld" value={projectId} onChange={(e) => onProject(e.target.value ? Number(e.target.value) : '')}>
-            <option value="">{t('common.chooseProject')}</option>
-            {projects.map((p) => <option key={p.id} value={p.id}>{p.name}</option>)}
-          </select>
+          <Select
+            className="fld"
+            ariaLabel={t('training.project')}
+            value={projectId === '' ? '' : String(projectId)}
+            onChange={(v) => onProject(v ? Number(v) : '')}
+            options={[
+              { value: '', label: t('common.chooseProject') },
+              ...projects.map((p) => ({ value: String(p.id), label: p.name })),
+            ]}
+          />
         </Field>
         </div>
       ) : undefined} />
@@ -103,9 +109,9 @@ export default function FineTuningPage() {
       )}
       {projectId === '' && <Module tab={t('ux.nextStep')} quiet>
         <p className="mb-3 text-[13px]">{t('ux.pickRefineProject')}</p>
-        <Link className="btn no-underline" to="/progetti">{t('nav.projects')}</Link>
+        <Link className="btn no-underline" to="/projects">{t('nav.projects')}</Link>
       </Module>}
-      {projectId !== '' && loading && !overview && <Loading label={t('ux.loadingStatus')} />}
+      {projectId !== '' && loading && !overview && <SkeletonLines label={t('ux.loadingStatus')} />}
       {overview && <>
         <section aria-label={t('ux.nextStep')} className="mb-8 flex flex-wrap items-center gap-5 py-5">
           <div className="min-w-0 flex-1 basis-64">
@@ -118,18 +124,18 @@ export default function FineTuningPage() {
           <ol className="ruled">
             {[
               {
-                to: projectPath(Number(projectId), 'fine-tuning/dati'),
+                to: projectPath(Number(projectId), 'fine-tuning/data'),
                 title: 'workflow.dataset',
                 status: dataReady ? t('ux.dataReady') : gold > 0 ? `${t('ux.dataNotBuilt')} · ${tn('ux.goldCount', gold)}` : tn('ux.goldCount', 0),
               },
-              { to: projectPath(Number(projectId), 'fine-tuning/addestra'), title: 'workflow.train', status: overview.training.run ? runStateLabel(overview.training.run.state) : t('ux.noTraining') },
+              { to: projectPath(Number(projectId), 'fine-tuning/train'), title: 'workflow.train', status: overview.training.run ? runStateLabel(overview.training.run.state) : t('ux.noTraining') },
               {
-                to: projectPath(Number(projectId), 'fine-tuning/valuta'),
+                to: projectPath(Number(projectId), 'fine-tuning/evaluate'),
                 title: 'workflow.evaluate',
                 status: gold > 0 ? `${t('ux.notEvaluated')} · ${tn('ux.goldCount', gold)}` : t('ux.needsGold'),
               },
               {
-                to: projectPath(Number(projectId), 'fine-tuning/confronta'),
+                to: projectPath(Number(projectId), 'fine-tuning/compare'),
                 title: 'benchmark.title',
                 status: gold > 0 ? tn('ux.goldCount', gold) : t('ux.needsGold'),
               },

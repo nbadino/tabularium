@@ -75,7 +75,7 @@ def main() -> int:
     wait = WebDriverWait(driver, 20)
     try:
         driver.set_window_size(1440, 1000)
-        driver.get(f"{BASE}/modelli")
+        driver.get(f"{BASE}/models")
         wait.until(EC.presence_of_element_located((By.TAG_NAME, "h1")))
 
         # If a model is already configured on this instance, start from step 1 so the test
@@ -149,6 +149,17 @@ def main() -> int:
                 "//button[contains(., 'Compatible endpoint') or contains(., 'Endpoint compatibile') or contains(., 'Endpoint compatible')]",
             ),
         ):
+<<<<<<< HEAD
+=======
+            driver.get(f"{BASE}/models")
+            wait.until(EC.presence_of_element_located((By.TAG_NAME, "h1")))
+            wait.until(
+                lambda d: _first_visible(
+                    d,
+                    "//button[contains(., 'Cambia destinazione') or contains(., 'Change destination') or contains(., 'Changer la destination')]",
+                )
+            ).click()
+>>>>>>> origin/stitch/standardize-routes-labels-controls-settings-jm1-89c0a4bc-9b4f-4ec8-b1b1-38cd052deb73
             destination = wait.until(lambda d: _first_visible(d, destination_xpath))
             assert destination is not None, (
                 expected_label,

@@ -4,7 +4,7 @@ import { Link, useParams } from 'react-router'
 import { projectPath } from '../app/projectPaths'
 import { DataTable, Th } from '../app/DataTable'
 import DepositDialog from '../app/DepositDialog'
-import { ErrorNotice, Loading, PageHeader } from '../app/ui'
+import { ErrorNotice, PageHeader, SkeletonLines } from '../app/ui'
 import { tn, useI18n } from '../i18n'
 import { apiDownloadFile, apiGet } from '../lib/api'
 import { pageLabel } from '../lib/pageLabel'
@@ -19,11 +19,11 @@ export default function TableSeriesPage() {
   const [verifiedOnly, setVerifiedOnly] = useState(false)
   const [continuations, setContinuations] = useState(true)
   const [items, setItems] = useState<TableSeries[] | null>(null)
-  const [itemsLoading, setItemsLoading] = useState(true)
+  const [itemsSkeletonLines, setItemsLoading] = useState(true)
   const [listRetry, setListRetry] = useState(0)
   const [selectedId, setSelectedId] = useState<string | null>(null)
   const [preview, setPreview] = useState<TableSeriesPreview | null>(null)
-  const [previewLoading, setPreviewLoading] = useState(false)
+  const [previewSkeletonLines, setPreviewLoading] = useState(false)
   const [previewRetry, setPreviewRetry] = useState(0)
   const [exporting, setExporting] = useState<Format | null>(null)
   const [error, setError] = useState<unknown>(null)
@@ -119,7 +119,7 @@ export default function TableSeriesPage() {
           onDismiss={items != null ? () => { setError(null); setErrorSource(null) } : undefined}
         />
       )}
-      {!items && itemsLoading && <Loading label={t('tableSeries.loading')} />}
+      {!items && itemsLoading && <SkeletonLines lines={5} label={t('tableSeries.loading')} />}
       {items?.length === 0 && <p className="text-[13px]">{t(verifiedOnly ? 'tableSeries.emptyVerified' : 'tableSeries.empty')}</p>}
       {items && items.length > 0 && (
         <div className="grid items-start gap-6 lg:grid-cols-[minmax(16rem,1fr)_minmax(0,3fr)]">
@@ -156,7 +156,7 @@ export default function TableSeriesPage() {
               </div>
               <p className="mb-4 mt-1 max-w-[75ch] text-[12px] text-[color:var(--color-ink-2)]">{t('tableSeries.exportHint')}</p>
               <h2 className="lbl">{t('tableSeries.preview')}</h2>
-              {!preview ? previewLoading && <Loading label={t('tableSeries.loading')} /> : (
+              {!preview ? previewLoading && <SkeletonLines lines={4} label={t('tableSeries.loading')} /> : (
                 <DataTable
                   caption={t('tableSeries.preview')}
                   wrapperClassName="max-h-[60vh] overflow-auto border border-[color:var(--color-rule)]"

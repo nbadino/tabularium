@@ -6,7 +6,7 @@ import type { BlockListOut, BlockOut, PageItem, Project, TableGridOut } from '..
 import { pageLabel } from '../lib/pageLabel'
 import { useI18n } from '../i18n'
 import { labelName } from '../i18n/labelName'
-import { Badge, ErrorNotice, Field, Loading, Module, PageHeader } from '../app/ui'
+import { Badge, ErrorNotice, Field, Module, PageHeader, Select, SkeletonLines } from '../app/ui'
 import { connectPage, disconnectPage, onAnnotationsChanged } from '../app/live'
 import { writeActiveProject } from '../app/activeProject'
 import { useDocumentTitle } from '../app/routeTitles'
@@ -22,7 +22,7 @@ function TablePreview({ block }: { block: BlockOut }) {
     return () => { alive = false }
   }, [block.id, block.updated_at])
   if (error) return <ErrorNotice error={error} />
-  if (!table) return <Loading label={t('common.loading')} />
+  if (!table) return <SkeletonLines lines={3} label={t('common.loading')} />
   if (!table.grid) return <p className="whitespace-pre-wrap text-[13px]">{block.content}</p>
   const grid = table.grid
   const rowCells = (r: number) => grid.cells.filter((c) => c.r === r).sort((a, b) => a.c - b.c)
@@ -103,22 +103,35 @@ export default function ProjectReader({ project, projects }: { project: Project;
   return <div className="p-3">
     <PageHeader title={t('team.readerTitle')} aux={<Badge tone="neutral">{t('share.roleViewer')}</Badge>} />
     <div className="my-3 grid gap-3 sm:grid-cols-2">
-      <Field label={t('training.project')}><select className="fld" value={project.id} onChange={(e) => { writeActiveProject(Number(e.target.value)); setParams({ project: e.target.value }) }}>
-        {projects.map((p) => <option key={p.id} value={p.id}>{p.name}</option>)}
-      </select></Field>
-      <Field label={t('playground.page')}><select className="fld" value={page?.id ?? ''} disabled={!pages?.length} onChange={(e) => setParams({ project: String(project.id), page: e.target.value })}>
-        {!page && <option value="">{t('playground.pickPage')}</option>}
-        {pages?.map((p) => <option key={p.id} value={p.id}>{pageLabel(p)}</option>)}
-      </select></Field>
+      <Field label={t('training.project')}>
+        <Select
+          ariaLabel={t('training.project')}
+          value={String(project.id)}
+          onChange={(v) => { writeActiveProject(Number(v)); setParams({ project: v }) }}
+          options={projects.map((p) => ({ value: String(p.id), label: p.name }))}
+        />
+      </Field>
+      <Field label={t('playground.page')}>
+        <Select
+          ariaLabel={t('playground.page')}
+          value={page ? String(page.id) : ''}
+          disabled={!pages?.length}
+          onChange={(v) => setParams({ project: String(project.id), page: v })}
+          options={[
+            ...(!page ? [{ value: '', label: t('playground.pickPage') }] : []),
+            ...(pages ?? []).map((p) => ({ value: String(p.id), label: pageLabel(p) })),
+          ]}
+        />
+      </Field>
     </div>
-    <Link to={`/progetti/${project.id}`} className="btn mb-3 no-underline">{t('team.projectOverview')}</Link>
+    <Link to={`/projects/${project.id}`} className="btn mb-3 no-underline">{t('team.projectOverview')}</Link>
     {error != null && <ErrorNotice error={error} />}
-    {!pages && !error && <Loading label={t('common.loading')} />}
+    {!pages && !error && <SkeletonLines lines={4} label={t('common.loading')} />}
     {pages && !page && <p className="p-3 text-[13px]">{t(requested ? 'team.pageUnavailable' : 'project.emptyTitle')}</p>}
     {page && <div className="grid items-start gap-3 lg:grid-cols-2">
       <Module tab={pageLabel(page)} quiet><img src={`${API_BASE}/pages/${page.id}/preview`} alt={t('team.pagePreview', { name: pageLabel(page) })} className="w-full" /></Module>
       <Module tab={t('team.savedContent')} quiet>
-        {!blocks && !error && <Loading label={t('common.loading')} />}
+        {!blocks && !error && <SkeletonLines lines={4} label={t('common.loading')} />}
         {blocks?.length === 0 && <p className="text-[13px]">{t('team.noBlocks')}</p>}
         <ol className="divide-y divide-[color:var(--color-rule)]">{blocks?.slice().sort((a, b) => (a.order_idx ?? 1e9) - (b.order_idx ?? 1e9)).map((block, i) => <li key={block.id} className="py-3">
           <div className="mb-2 flex flex-wrap items-center gap-2"><span className="font-semibold">{i + 1} · {labelName(block.label)}</span><Badge tone={block.confirmed ? 'ok' : 'warn'}>{t(block.confirmed ? 'team.verified' : 'team.draft')}</Badge></div>

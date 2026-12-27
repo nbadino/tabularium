@@ -1,7 +1,7 @@
 /** Personal API tokens: created here, shown once, revoked here. */
 import { useCallback, useEffect, useState } from 'react'
 import { useConfirm } from '../../app/confirm'
-import { ErrorNotice, Field, Module } from '../../app/ui'
+import { ErrorNotice, Field, Module, Select } from '../../app/ui'
 import { getLocale, tn, useI18n } from '../../i18n'
 import { apiDelete, apiGet, apiPost } from '../../lib/api'
 
@@ -84,16 +84,28 @@ export default function ApiTokens() {
       <form className="grid items-end gap-3 sm:grid-cols-[minmax(160px,2fr)_minmax(140px,1fr)_minmax(110px,1fr)_auto]" onSubmit={(e) => { e.preventDefault(); void create() }}>
         <Field label={t('account.tokenName')}><input className="fld" maxLength={80} placeholder={t('account.tokenNamePlaceholder')} value={name} onChange={(e) => setName(e.target.value)} /></Field>
         <Field label={t('account.tokenScope')}>
-          <select className="fld" value={scope} onChange={(e) => setScope(e.target.value as 'read' | 'write')}>
-            <option value="read">{t('account.tokenRead')}</option>
-            <option value="write">{t('account.tokenWrite')}</option>
-          </select>
+          <Select
+            className="fld"
+            ariaLabel={t('account.tokenScope')}
+            value={scope}
+            onChange={(v) => setScope(v as 'read' | 'write')}
+            options={[
+              { value: 'read', label: t('account.tokenRead') },
+              { value: 'write', label: t('account.tokenWrite') },
+            ]}
+          />
         </Field>
         <Field label={t('account.tokenExpiry')}>
-          <select className="fld" value={days ?? ''} onChange={(e) => setDays(e.target.value ? Number(e.target.value) : null)}>
-            {DAYS.map((n) => <option key={n} value={n}>{tn('account.tokenDays', n)}</option>)}
-            <option value="">{t('account.tokenNever')}</option>
-          </select>
+          <Select
+            className="fld"
+            ariaLabel={t('account.tokenExpiry')}
+            value={days == null ? '' : String(days)}
+            onChange={(v) => setDays(v ? Number(v) : null)}
+            options={[
+              ...DAYS.map((n) => ({ value: String(n), label: tn('account.tokenDays', n) })),
+              { value: '', label: t('account.tokenNever') },
+            ]}
+          />
         </Field>
         <button type="submit" className="btn" disabled={busy || !name.trim()}>{t('account.tokenCreate')}</button>
       </form>

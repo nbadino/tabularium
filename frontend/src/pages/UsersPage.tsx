@@ -227,17 +227,15 @@ export default function UsersPage() {
             </div>
             <div className="mt-3 flex flex-wrap items-start gap-4">
               <Field label={t('users.role')} hint={t(`users.roleHelp.${role}`)}>
-                <select
+                <Select
+                  ariaLabel={t('users.role')}
                   value={role}
-                  onChange={(e) => setRole(e.target.value as User['role'])}
-                  className="fld"
-                >
-                  {ROLES.map((r) => (
-                    <option key={r} value={r}>
-                      {t(`users.role${r.charAt(0).toUpperCase()}${r.slice(1)}`)}
-                    </option>
-                  ))}
-                </select>
+                  onChange={(v) => setRole(v as User['role'])}
+                  options={ROLES.map((r) => ({
+                    value: r,
+                    label: t(`users.role${r.charAt(0).toUpperCase()}${r.slice(1)}`),
+                  }))}
+                />
               </Field>
               <label className="mt-6 flex items-center gap-2 text-[13px]">
                 <input

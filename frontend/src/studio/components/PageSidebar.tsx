@@ -143,7 +143,7 @@ export default function PageSidebar({
         <div className="flex items-baseline justify-between">
           <span className="lbl">{t('sidebar.project')}</span>
           {!reviewScope && (
-            <Link to="/progetti" className="text-[11px] text-[color:var(--color-ink-2)]">
+            <Link to="/projects" className="text-[11px] text-[color:var(--color-ink-2)]">
               {t('sidebar.manageProjects')}
             </Link>
           )}
@@ -191,9 +191,16 @@ export default function PageSidebar({
       </div>
 
       {user && hasAssignments && <div className="border-b border-[color:var(--color-rule)] p-2">
-        <select className="fld" aria-label={t('work.queue')} value={activeScope} onChange={(e) => setScope(e.target.value as 'all' | 'mine' | 'review')}>
-          {(['all', 'mine', 'review'] as const).map((key) => <option key={key} value={key}>{t(`work.filter.${key}`)}</option>)}
-        </select>
+        <Select
+          className="fld"
+          ariaLabel={t('work.queue')}
+          value={activeScope}
+          onChange={(v) => setScope(v as 'all' | 'mine' | 'review')}
+          options={(['all', 'mine', 'review'] as const).map((key) => ({
+            value: key,
+            label: t(`work.filter.${key}`),
+          }))}
+        />
       </div>}
       {/* Walking through the archive without going back to the list: Alex's task. */}
       {pages.length > 0 && (
@@ -207,6 +214,7 @@ export default function PageSidebar({
             title={t('sidebar.prevPageTitle')}
           >
             <IconPrev size={11} />
+            <span>{t('common.prev')}</span>
           </button>
           <span className="mono flex-1 text-center text-[11px] text-[color:var(--color-ink-2)]">
             {index >= 0
@@ -223,6 +231,7 @@ export default function PageSidebar({
             aria-label={t('sidebar.nextPage')}
             title={t('sidebar.nextPageTitle')}
           >
+            <span>{t('common.next')}</span>
             <IconNext size={11} />
           </button>
         </div>

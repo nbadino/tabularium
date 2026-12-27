@@ -60,14 +60,16 @@ describe('PlaygroundPage', () => {
     const { container } = render(<MemoryRouter><PlaygroundPage /></MemoryRouter>)
 
     // Accessible labels for Motore and Pagina do not collide via hint copy.
-    expect(screen.getByLabelText('Motore')).toBeInTheDocument()
-    expect(screen.getByLabelText('Pagina')).toBeInTheDocument()
+    expect(screen.getByRole('combobox', { name: 'Motore' })).toBeInTheDocument()
+    const pageSelect = screen.getByRole('combobox', { name: 'Pagina' })
+    expect(pageSelect).toBeInTheDocument()
 
-    await screen.findByRole('option', { name: 'p10.png' })
-    await user.selectOptions(screen.getByLabelText('Pagina'), '10')
+    await waitFor(() => expect(pageSelect).not.toHaveAttribute('aria-disabled', 'true'))
+    await user.click(pageSelect)
+    await user.click(await screen.findByRole('option', { name: 'p10.png' }))
     expect(screen.getByRole('link', { name: 'Riconosci e salva risultati' })).toHaveAttribute(
       'href',
-      '/progetti/3/riconoscimenti?project=3&pages=10',
+      '/projects/3/recognitions?project=3&pages=10',
     )
 
     // Standalone image upload runs parse-upload and hides coordinates by default.

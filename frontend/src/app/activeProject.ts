@@ -44,7 +44,7 @@ export function pickActive(items: Project[]): number | null {
 }
 
 /**
- * The project of a `/progetti/:id/...` route, or null outside a project. Inside
+ * The project of a `/projects/:id/...` route, or null outside a project. Inside
  * a project the URL decides, so pages hide their own project selector.
  */
 export function useRouteProjectId(): number | null {

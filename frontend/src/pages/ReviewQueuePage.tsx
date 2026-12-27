@@ -5,7 +5,7 @@ import { useAuth } from '../app/auth'
 import { useConfirm } from '../app/confirm'
 import { projectAccess } from '../app/projectAccess'
 import { projectPath } from '../app/projectPaths'
-import { Badge, ErrorNotice, Loading, Notice, PageHeader } from '../app/ui'
+import { Badge, ErrorNotice, Notice, PageHeader, SkeletonLines } from '../app/ui'
 import { DataTable, Th } from '../app/DataTable'
 import { tn, useI18n } from '../i18n'
 import { apiGet, apiPost } from '../lib/api'
@@ -540,7 +540,7 @@ export default function ReviewQueuePage() {
         </div>
       )}
 
-      {!queue && loading && <Loading label={t('reviewQueue.loading')} />}
+      {!queue && loading && <SkeletonLines lines={5} label={t('reviewQueue.loading')} />}
 
       {queue && (
         <>

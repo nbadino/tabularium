@@ -10,7 +10,7 @@ import { useCanAdminister } from './auth'
 import { FolderPicker } from './FolderPicker'
 import { IconPlus } from './icons'
 import { leaveUpload, suggestedProjectName } from './pendingUpload'
-import { ErrorNotice, Field, Modal } from './ui'
+import { ErrorNotice, Field, Modal, Select } from './ui'
 
 export function NewProjectDialog({ files, onClose }: { files: File[]; onClose: () => void }) {
   const { t } = useI18n()
@@ -58,7 +58,7 @@ export function NewProjectDialog({ files, onClose }: { files: File[]; onClose: (
       })
       writeActiveProject(project.id)
       leaveUpload(project.id, files)
-      navigate(`/progetti/${project.id}`)
+      navigate(`/projects/${project.id}`)
     } catch (err) {
       setError(err)
     } finally {
@@ -107,11 +107,16 @@ export function NewProjectDialog({ files, onClose }: { files: File[]; onClose: (
               />
             </Field>
           {files.length === 0 && <Field label={t('workflow.importSource')}>
-            <select className="fld mb-3" value={source} onChange={(e) => setSource(e.target.value as 'upload' | 'server')}>
-              <option value="upload">{t('workflow.fromComputer')}</option>
-              {/* A server path reads any folder the process can open: admin only, as on the backend. */}
-              {canBrowse && <option value="server">{t('workflow.fromServer')}</option>}
-            </select>
+            <Select
+              className="fld mb-3"
+              ariaLabel={t('workflow.importSource')}
+              value={source}
+              onChange={(v) => setSource(v as 'upload' | 'server')}
+              options={[
+                { value: 'upload', label: t('workflow.fromComputer') },
+                ...(canBrowse ? [{ value: 'server', label: t('workflow.fromServer') }] : []),
+              ]}
+            />
           </Field>}
             {source === 'server' && <Field
               label={t('projects.archiveDir')}

@@ -9,7 +9,7 @@ import { POLLING_QUERY_DEFAULTS, queryKeys } from '../lib/queries'
 import { MANUAL_PAGE_STATUSES, PAGE_TYPES } from '../lib/types'
 import type { BulkWorkReport, PageItem, PrefillEngines, Project, RecognitionRun, ScanReport, TrashedPageItem, UploadCheck, WorkMember } from '../lib/types'
 import { pageTypeLabel, pages as pagesN, statusLabel, STATUS_TONE } from '../lib/vocab'
-import { Badge, ErrorNotice, Field, Loading, Menu, Modal, Module, Progress, Select, WarnNotice } from '../app/ui'
+import { Badge, ErrorNotice, Field, LoadingGrid, Menu, Modal, Module, PageSkeleton, Progress, Select, WarnNotice } from '../app/ui'
 import { DataTable, Th } from '../app/DataTable'
 import { useDocumentTitle } from '../app/routeTitles'
 import { PAGES_MIME, PageWall } from '../app/PageWall'
@@ -152,9 +152,12 @@ export default function ProjectDetailPage() {
   const [trashLoading, setTrashLoading] = useState(false)
   const [trashRetentionDays, setTrashRetentionDays] = useState(14)
   const [params, setParams] = useSearchParams()
-  const view = params.get('vista') === 'tabella' ? 'table' : 'thumbs'
+  const view =
+    params.get('view') === 'table' || params.get('vista') === 'tabella'
+      ? 'table'
+      : 'thumbs'
   // The collection being looked at lives in the URL, next to the view.
-  const collectionFilter = parseCollectionFilter(params.get('collezione'))
+  const collectionFilter = parseCollectionFilter(params.get('collection') ?? params.get('collezione'))
   const { overview: collections, refresh: refreshCollections } = useCollections(projectId)
   const hasCollections = (collections?.collections.length ?? 0) > 0
   const [nameDialog, setNameDialog] = useState<{ collection: CollectionItem | null } | null>(null)
@@ -162,8 +165,9 @@ export default function ProjectDetailPage() {
   const [dialogBusy, setDialogBusy] = useState(false)
   const [dialogError, setDialogError] = useState<string | null>(null)
   const [moveNotice, setMoveNotice] = useState<string | null>(null)
-  const setParam = (key: string, value: string | null) => {
+  const setParam = (key: string, value: string | null, legacyKey?: string) => {
     const next = new URLSearchParams(params)
+    if (legacyKey) next.delete(legacyKey)
     if (value == null) next.delete(key)
     else next.set(key, value)
     setParams(next, { replace: true })
@@ -846,7 +850,7 @@ export default function ProjectDetailPage() {
         stop_policy: canAdminister && engine === 'model' ? 'disable_inference' : 'none',
       })
       void queryClient.invalidateQueries({ queryKey: queryKeys.recognitionRuns })
-      navigate(projectPath(projectId, `riconoscimenti/${run.id}`))
+      navigate(projectPath(projectId, `recognitions/${run.id}`))
     } catch (e) {
       setError(e)
       setRecognizing(false)
@@ -859,7 +863,7 @@ export default function ProjectDetailPage() {
     try {
       await apiDelete(`/projects/${projectId}?confirm=true`)
       sessionStorage.removeItem(reportKey(reportUserId, projectId))
-      navigate('/progetti')
+      navigate('/projects')
     } catch (e) {
       setError(e)
       setDeleting(false)
@@ -898,7 +902,7 @@ export default function ProjectDetailPage() {
     setSelected(new Set())
     selectionAnchorRef.current = null
     setMoveNotice(null)
-    setParam('collezione', filter === 'all' ? null : String(filter))
+    setParam('collection', filter === 'all' ? null : String(filter), 'collezione')
   }
 
   const movePages = async (pageIds: number[], target: number | null, targetName?: string) => {
@@ -1057,7 +1061,7 @@ export default function ProjectDetailPage() {
   const td = 'px-2 py-1 align-middle'
   const errorCount = useMemo(() => report?.errors.length ?? 0, [report])
 
-  if (!project && projectLoading) return <div className="p-3"><Loading label={t('common.loading')} /></div>
+  if (!project && projectLoading) return <PageSkeleton label={t('common.loading')} />
 
   const dropAnywhere = canEdit && pages.length > 0
   return (
@@ -1201,7 +1205,7 @@ export default function ProjectDetailPage() {
               <IconUsers size={13} />
               {t(canManage ? 'share.button' : 'team.peopleAccess')}
             </button>
-            <Link to={projectPath(projectId, 'avanzate')} className="menu-item no-underline">
+            <Link to={projectPath(projectId, 'advanced')} className="menu-item no-underline">
               <IconEnv size={13} />
               {t('project.advanced')}
             </Link>
@@ -1297,7 +1301,7 @@ export default function ProjectDetailPage() {
         )
         const allApproved = pages.length > 0 && pages.every((p) => p.status === 'approved' || p.status === 'exported')
         return bar(
-          <Link to={projectPath(projectId, 'riconoscimenti')} className="btn btn-primary no-underline">{t('project.exportResults')}</Link>,
+          <Link to={projectPath(projectId, 'recognitions')} className="btn btn-primary no-underline">{t('project.exportResults')}</Link>,
           t(allApproved ? 'project.exportHint' : 'project.inProgressHint'),
         )
       })()}
@@ -1507,7 +1511,7 @@ export default function ProjectDetailPage() {
                 key={v}
                 type="button"
                 aria-pressed={view === v}
-                onClick={() => setParam('vista', v === 'table' ? 'tabella' : null)}
+                onClick={() => setParam('view', v === 'table' ? 'table' : null, 'vista')}
                 className={`btn btn-sm ${view === v ? 'btn-active' : ''}`}
               >
                 {t(v === 'thumbs' ? 'project.viewThumbs' : 'project.viewTable')}
@@ -1661,32 +1665,28 @@ export default function ProjectDetailPage() {
                   />
                 </Field>
                 <Field label={t('project.pageType')}>
-                  <select
+                  <Select
                     value={bulkDraft.page_type}
-                    onChange={(e) => setBulkDraft((d) => ({ ...d, page_type: e.target.value }))}
-                    className="fld !py-1 !text-[12px]"
-                  >
-                    <option value="">{t('project.noChange')}</option>
-                    {PAGE_TYPES.map((type) => (
-                      <option key={type} value={type}>
-                        {pageTypeLabel(type)}
-                      </option>
-                    ))}
-                  </select>
+                    onChange={(v) => setBulkDraft((d) => ({ ...d, page_type: v }))}
+                    ariaLabel={t('project.pageType')}
+                    className="fld"
+                    options={[
+                      { value: '', label: t('project.noChange') },
+                      ...PAGE_TYPES.map((type) => ({ value: type, label: pageTypeLabel(type) })),
+                    ]}
+                  />
                 </Field>
                 <Field label={t('project.status')}>
-                  <select
+                  <Select
                     value={bulkDraft.status}
-                    onChange={(e) => setBulkDraft((d) => ({ ...d, status: e.target.value }))}
-                    className="fld !py-1 !text-[12px]"
-                  >
-                    <option value="">{t('project.noChange')}</option>
-                    {MANUAL_PAGE_STATUSES.map((s) => (
-                      <option key={s} value={s}>
-                        {statusLabel(s)}
-                      </option>
-                    ))}
-                  </select>
+                    onChange={(v) => setBulkDraft((d) => ({ ...d, status: v }))}
+                    ariaLabel={t('project.status')}
+                    className="fld"
+                    options={[
+                      { value: '', label: t('project.noChange') },
+                      ...MANUAL_PAGE_STATUSES.map((s) => ({ value: s, label: statusLabel(s) })),
+                    ]}
+                  />
                 </Field>
                 <div>
                   <button
@@ -1736,7 +1736,7 @@ export default function ProjectDetailPage() {
         aux={<span>{pagesLoading ? t('common.loading') : pagesN(pages.length)}</span>}
       >
 
-        {pagesLoading ? <Loading label={t('common.loading')} /> : filteredPages.length > 0 ? (
+        {pagesLoading ? <LoadingGrid label={t('common.loading')} /> : filteredPages.length > 0 ? (
           <DataTable
             caption={project ? `${t('project.registry')} — ${project.name}` : t('nav.pages')}
             className="w-full border-collapse text-[12px]"
@@ -1904,6 +1904,7 @@ export default function ProjectDetailPage() {
                             title={t('common.delete')}
                           >
                             <IconTrash size={11} />
+                            <span>{t('common.delete')}</span>
                           </button>
                         )}
                       </div>
