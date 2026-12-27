@@ -1,5 +1,6 @@
 /** Names a project and creates it; files already chosen on the home travel to its page. */
-import { FormEvent, useState } from 'react'
+import { useState } from 'react'
+import type { SubmitEvent } from 'react'
 import { useNavigate } from 'react-router'
 import { ApiError, apiPost } from '../lib/api'
 import type { Project } from '../lib/types'
@@ -45,7 +46,7 @@ export function NewProjectDialog({ files, onClose }: { files: File[]; onClose: (
     if (!busy) onClose()
   }
 
-  const create = async (e: FormEvent) => {
+  const create = async (e: SubmitEvent<HTMLFormElement>) => {
     e.preventDefault()
     setDirTouched(true)
     if (!name.trim() || (source === 'server' && (!archiveDir.trim() || dirError))) return

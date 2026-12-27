@@ -6,6 +6,7 @@
  * The token travels in the query string and is consumed only once.
  */
 import { useEffect, useState } from 'react'
+import type { SubmitEvent } from 'react'
 import { apiGet } from '../lib/api'
 import type { InviteStatus } from '../lib/types'
 import { Field, PasswordInput } from '../app/ui'
@@ -39,7 +40,7 @@ export default function AcceptInvitePage() {
   const mismatch = confirm.length > 0 && password !== confirm
   const valid = password.length >= 8 && password === confirm && !busy
 
-  const submit = async (e: React.FormEvent) => {
+  const submit = async (e: SubmitEvent<HTMLFormElement>) => {
     e.preventDefault()
     if (!valid) return
     setBusy(true)

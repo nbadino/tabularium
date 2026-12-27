@@ -4,7 +4,7 @@
  * The search query lives in the URL, so a search can be linked and the browser's back returns to it.
  */
 import { useEffect, useMemo, useRef, useState } from 'react'
-import type { FormEvent } from 'react'
+import type { SubmitEvent } from 'react'
 import { Link, useParams, useSearchParams } from 'react-router'
 import { useAuth } from '../app/auth'
 import { UNASSIGNED } from '../app/collections'
@@ -160,7 +160,7 @@ export default function SearchPage() {
     if (nextFuzzy) next.set('fuzzy', '1')
     setParams(next)
   }
-  const submit = (e: FormEvent) => {
+  const submit = (e: SubmitEvent<HTMLFormElement>) => {
     e.preventDefault()
     go(text, fuzzy)
   }

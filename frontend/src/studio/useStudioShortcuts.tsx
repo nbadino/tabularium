@@ -43,7 +43,7 @@ export function StudioShortcutsProvider({ children }: { children: ReactNode }) {
     rememberShortcutMode(next)
   }, [])
   const value = useMemo(() => ({ mode, setMode }), [mode, setMode])
-  return <StudioShortcutsContext.Provider value={value}>{children}</StudioShortcutsContext.Provider>
+  return <StudioShortcutsContext value={value}>{children}</StudioShortcutsContext>
 }
 
 /**

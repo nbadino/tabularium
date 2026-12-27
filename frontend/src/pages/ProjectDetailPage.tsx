@@ -2,7 +2,7 @@ import { useEffect, useMemo, useRef, useState } from 'react'
 import { useQuery, useQueryClient } from '@tanstack/react-query'
 import { takeUpload } from '../app/pendingUpload'
 import { projectPath } from '../app/projectPaths'
-import type { FormEvent, InputHTMLAttributes, ReactNode } from 'react'
+import type { InputHTMLAttributes, ReactNode, SubmitEvent } from 'react'
 import { Link, useNavigate, useParams, useSearchParams } from 'react-router'
 import { apiDelete, apiGet, apiPatch, apiPost, apiPut } from '../lib/api'
 import { POLLING_QUERY_DEFAULTS, queryKeys } from '../lib/queries'
@@ -598,7 +598,7 @@ export default function ProjectDetailPage() {
   )
 
   /** Apply staged fields to all the selected pages on explicit submit. */
-  const applyBulk = async (e: FormEvent) => {
+  const applyBulk = async (e: SubmitEvent<HTMLFormElement>) => {
     e.preventDefault()
     const ids = [...selected]
     const payload: Record<string, string> = {}
