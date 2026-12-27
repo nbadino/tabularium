@@ -185,11 +185,15 @@ export default function UsersPage() {
                 />
               </Field>
               {inviteMode ? (
-                <Field label={t('users.inviteModeLabel')} hint={t('users.inviteModeHint')}>
+                <div className="block min-w-0">
+                  <span className="lbl">{t('users.inviteModeLabel')}</span>
                   <div className="fld flex items-center text-[12px] text-[color:var(--color-ink-2)]">
                     {t('users.invitePasswordChosen')}
                   </div>
-                </Field>
+                  <span className="mt-1 block text-[11px] text-[color:var(--color-ink-3)]">
+                    {t('users.inviteModeHint')}
+                  </span>
+                </div>
               ) : (
                 <Field
                   label={t('auth.password')}
@@ -299,7 +303,7 @@ export default function UsersPage() {
                       </td>
                       <td className="px-3 py-2">
                         <Select
-                          ariaLabel={t('users.role')}
+                          ariaLabel={t('users.roleFor', { name: u.username })}
                           value={u.role}
                           options={ROLES.map((r) => ({
                             value: r,
@@ -321,7 +325,7 @@ export default function UsersPage() {
                           checked={u.active}
                           onChange={(e) => void patch(u.id, { active: e.target.checked })}
                           disabled={isMe}
-                          aria-label={t('users.active')}
+                          aria-label={t('users.activeFor', { name: u.username })}
                           className="h-4 w-4 accent-[color:var(--color-sig)]"
                         />
                       </td>
@@ -406,6 +410,7 @@ export default function UsersPage() {
               <PasswordInput
                 value={resetPassword}
                 onChange={(e) => setResetPassword(e.target.value)}
+                autoComplete="new-password"
                 autoFocus
               />
             </Field>

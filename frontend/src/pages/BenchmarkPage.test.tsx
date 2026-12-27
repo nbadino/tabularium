@@ -1,6 +1,6 @@
 // @vitest-environment jsdom
 import { afterEach, describe, expect, it, vi } from 'vitest'
-import { cleanup, render, screen } from '@testing-library/react'
+import { cleanup, fireEvent, render, screen } from '@testing-library/react'
 import '@testing-library/jest-dom/vitest'
 import { MemoryRouter } from 'react-router'
 import { TestQueryProvider } from '../test/queryWrapper'
@@ -47,5 +47,13 @@ describe('BenchmarkPage', () => {
     expect(screen.getByText('Endpoint non raggiungibile')).toBeInTheDocument()
     const row = screen.getByText('Non raggiungibile').closest('tr')!
     expect(row.querySelector('td')?.textContent).toBe('—')
+  })
+
+  it('labels endpoint URL and served model inputs when a model is selected', async () => {
+    render(<TestQueryProvider><MemoryRouter><BenchmarkPage /></MemoryRouter></TestQueryProvider>)
+    const checkbox = (await screen.findByLabelText(/MonkeyOCRv2/i)) as HTMLInputElement
+    if (!checkbox.checked) fireEvent.click(checkbox)
+    expect(screen.getByLabelText('Endpoint')).toBeInTheDocument()
+    expect(screen.getByLabelText('Nome servito')).toBeInTheDocument()
   })
 })

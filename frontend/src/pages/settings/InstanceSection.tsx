@@ -5,7 +5,7 @@
  * — but writing belongs to the administrator. Whoever is not one sees the fields off *and* the
  * row that explains why: a form disabled without a written reason is a dead end.
  */
-import { FormEvent, useEffect, useState } from 'react'
+import { FormEvent, useEffect, useId, useState } from 'react'
 import { NavLink } from 'react-router'
 import { apiGet, apiPut } from '../../lib/api'
 import type { InstanceSettings } from '../../lib/types'
@@ -43,6 +43,7 @@ export default function InstanceSection({ isAdmin }: SectionProps) {
   const [secret, setSecret] = useState('')
   const [clearSecret, setClearSecret] = useState(false)
   const [domains, setDomains] = useState('')
+  const oidcErrorId = useId()
 
   useEffect(() => {
     apiGet<InstanceSettings>('/settings')
@@ -96,9 +97,11 @@ export default function InstanceSection({ isAdmin }: SectionProps) {
       || secret.trim() !== ''
       || clearSecret
     )
-  const oidcReady = !settings?.oidc_enabled
-    || Boolean(settings.oidc_issuer.trim() && settings.oidc_client_id.trim())
-  const valid = Boolean(settings?.instance_name.trim()) && oidcReady
+  const instanceNameMissing = settings != null && !settings.instance_name.trim()
+  const oidcIssuerMissing = Boolean(settings?.oidc_enabled && !settings.oidc_issuer.trim())
+  const oidcClientIdMissing = Boolean(settings?.oidc_enabled && !settings.oidc_client_id.trim())
+  const oidcReady = !settings?.oidc_enabled || (!oidcIssuerMissing && !oidcClientIdMissing)
+  const valid = !instanceNameMissing && oidcReady
 
   return (
     <div className="space-y-3">
@@ -114,20 +117,22 @@ export default function InstanceSection({ isAdmin }: SectionProps) {
         ) : (
           <form onSubmit={save}>
             <div className="grid gap-3 sm:grid-cols-2">
-              <Field label={t('settings.instanceName')} hint={t('settings.instanceNameHint')}>
+              <Field
+                label={t('settings.instanceName')}
+                hint={t('settings.instanceNameHint')}
+                error={instanceNameMissing ? t('settings.instanceNameRequired') : null}
+              >
                 <input
                   className="fld"
                   value={settings.instance_name}
                   maxLength={100}
                   required
-                  aria-invalid={!valid}
                   disabled={!isAdmin}
                   onChange={(e) => {
                     setSaved(false)
                     setSettings({ ...settings, instance_name: e.target.value })
                   }}
                 />
-                {!valid && <p className="mt-1 text-[11px] text-[color:var(--color-sig-text)]">{t('settings.instanceNameRequired')}</p>}
               </Field>
               {accounts && <Field label={t('settings.defaultRole')} hint={t('settings.defaultRoleHint')}>
                 <select
@@ -192,6 +197,8 @@ export default function InstanceSection({ isAdmin }: SectionProps) {
                       className="fld"
                       value={settings.oidc_issuer}
                       placeholder="https://idp.universita.it"
+                      aria-invalid={oidcIssuerMissing || undefined}
+                      aria-describedby={oidcIssuerMissing ? oidcErrorId : undefined}
                       disabled={!isAdmin}
                       onChange={(e) => {
                         setSaved(false)
@@ -203,6 +210,8 @@ export default function InstanceSection({ isAdmin }: SectionProps) {
                     <input
                       className="fld"
                       value={settings.oidc_client_id}
+                      aria-invalid={oidcClientIdMissing || undefined}
+                      aria-describedby={oidcClientIdMissing ? oidcErrorId : undefined}
                       disabled={!isAdmin}
                       onChange={(e) => {
                         setSaved(false)
@@ -210,21 +219,23 @@ export default function InstanceSection({ isAdmin }: SectionProps) {
                       }}
                     />
                   </Field>
-                  <Field label={t('settings.oidcClientSecret')} hint={t('settings.oidcClientSecretHint')}>
-                    <input
-                      className="fld"
-                      type="password"
-                      autoComplete="new-password"
-                      value={secret}
-                      placeholder={settings.oidc_client_secret_set ? '••••••••' : ''}
-                      disabled={!isAdmin}
-                      onChange={(e) => {
-                        setSaved(false)
-                        setSecret(e.target.value)
-                      }}
-                    />
+                  <div className="min-w-0">
+                    <Field label={t('settings.oidcClientSecret')} hint={t('settings.oidcClientSecretHint')}>
+                      <input
+                        className="fld"
+                        type="password"
+                        autoComplete="new-password"
+                        value={secret}
+                        placeholder={settings.oidc_client_secret_set ? '••••••••' : ''}
+                        disabled={!isAdmin}
+                        onChange={(e) => {
+                          setSaved(false)
+                          setSecret(e.target.value)
+                        }}
+                      />
+                    </Field>
                     {settings.oidc_client_secret_set && (
-                      <label className="mt-1 flex items-center gap-2 text-[12px]">
+                      <label className="mt-1.5 flex items-center gap-2 text-[12px]">
                         <input
                           type="checkbox"
                           className="h-4 w-4 accent-[color:var(--color-sig)]"
@@ -238,7 +249,7 @@ export default function InstanceSection({ isAdmin }: SectionProps) {
                         {t('settings.oidcSecretClear')}
                       </label>
                     )}
-                  </Field>
+                  </div>
                   <Field label={t('settings.oidcScopes')} hint={t('settings.oidcScopesHint')}>
                     <input
                       className="fld"
@@ -277,7 +288,9 @@ export default function InstanceSection({ isAdmin }: SectionProps) {
                   </Field>
                 </div>
                 {!oidcReady && (
-                  <p className="mt-2 text-[11px] text-[color:var(--color-sig-text)]">{t('settings.oidcIncomplete')}</p>
+                  <p id={oidcErrorId} role="alert" className="mt-2 text-[11px] text-[color:var(--color-sig-text)]">
+                    {t('settings.oidcIncomplete')}
+                  </p>
                 )}
               </fieldset>
             )}

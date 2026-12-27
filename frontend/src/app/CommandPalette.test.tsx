@@ -39,7 +39,8 @@ describe('CommandPalette', () => {
   it('Ctrl+K opens, the search filters, Enter goes to the section', async () => {
     setup()
     fireEvent.keyDown(document, { key: 'k', ctrlKey: true })
-    const input = screen.getByRole('combobox')
+    const input = screen.getByRole('combobox', { name: 'Cerca comandi, progetti o pagine' })
+    expect(screen.getByRole('listbox', { name: 'Risultati comandi' })).toBeInTheDocument()
     expect(input).toHaveFocus()
     fireEvent.change(input, { target: { value: 'impostaz' } })
     fireEvent.keyDown(input, { key: 'Enter' })

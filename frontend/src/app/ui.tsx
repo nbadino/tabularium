@@ -1,7 +1,7 @@
 /** Shared workspace sections, controls and feedback. */
-import { useEffect, useId, useRef, useState } from 'react'
+import { cloneElement, isValidElement, useEffect, useId, useRef, useState } from 'react'
 import { createPortal } from 'react-dom'
-import type { CSSProperties, InputHTMLAttributes, MouseEvent as ReactMouseEvent, ReactNode, RefObject } from 'react'
+import type { CSSProperties, InputHTMLAttributes, MouseEvent as ReactMouseEvent, ReactElement, ReactNode, RefObject } from 'react'
 import { IconAlert, IconChevron, IconClose, IconEye, IconEyeOff, IconRetry, IconWarn } from './icons'
 import { describeError } from '../lib/errors'
 import type { StatusTone } from '../lib/vocab'
@@ -959,6 +959,18 @@ export function Modal({
 
 /* ------------------------------------------------------------------ campi -- */
 
+export interface FieldControlProps {
+  id: string
+  'aria-describedby'?: string
+  'aria-invalid'?: boolean
+}
+
+function mergeDescribedBy(existing?: string, extra?: string): string | undefined {
+  const tokens = [existing, extra].filter((v): v is string => Boolean(v && v.trim()))
+  if (tokens.length === 0) return undefined
+  return Array.from(new Set(tokens.join(' ').split(/\s+/))).join(' ')
+}
+
 export function Field({
   label,
   hint,
@@ -968,22 +980,101 @@ export function Field({
   label: string
   hint?: string
   error?: string | null
-  children: ReactNode
+  children: ReactNode | ((props: FieldControlProps) => ReactNode)
 }) {
+  const generatedId = useId()
+  const hintId = `${generatedId}-hint`
+  const errorId = `${generatedId}-error`
+  const fieldDescribedBy = error ? errorId : hint ? hintId : undefined
+
+  let controlId = generatedId
+  let renderedChild: ReactNode
+
+  if (typeof children === 'function') {
+    renderedChild = children({
+      id: controlId,
+      'aria-describedby': fieldDescribedBy,
+      'aria-invalid': error ? true : undefined,
+    })
+  } else if (isValidElement(children)) {
+    const child = children as ReactElement<{
+      id?: string
+      'aria-describedby'?: string
+      'aria-invalid'?: boolean | 'true' | 'false'
+    }>
+    if (typeof child.props.id === 'string' && child.props.id.length > 0) {
+      controlId = child.props.id
+    }
+    const describedBy = mergeDescribedBy(child.props['aria-describedby'], fieldDescribedBy)
+    const invalid = error ? true : child.props['aria-invalid']
+    renderedChild = cloneElement(child, {
+      id: controlId,
+      ...(describedBy ? { 'aria-describedby': describedBy } : {}),
+      ...(invalid !== undefined ? { 'aria-invalid': invalid } : {}),
+    })
+  } else {
+    renderedChild = children
+  }
+
   return (
     <div className="block min-w-0">
-      <label className="block min-w-0">
-        <span className="lbl">{label}</span>
-        {children}
+      <label htmlFor={controlId} className="lbl">
+        {label}
       </label>
+      {renderedChild}
       {error ? (
-        <span className="mt-1 block text-[11px] text-[color:var(--color-sig-text)]">{error}</span>
+        <span id={errorId} role="alert" className="mt-1 block text-[11px] text-[color:var(--color-sig-text)]">
+          {error}
+        </span>
       ) : (
         hint && (
-          <span className="mt-1 block text-[11px] text-[color:var(--color-ink-3)]">{hint}</span>
+          <span id={hintId} className="mt-1 block text-[11px] text-[color:var(--color-ink-3)]">
+            {hint}
+          </span>
         )
       )}
     </div>
+  )
+}
+
+/** Semantic group for multiple related controls using native fieldset and legend. */
+export function FieldGroup({
+  legend,
+  hint,
+  error,
+  className = '',
+  children,
+}: {
+  legend: string
+  hint?: string
+  error?: string | null
+  className?: string
+  children: ReactNode
+}) {
+  const baseId = useId()
+  const hintId = `${baseId}-hint`
+  const errorId = `${baseId}-error`
+  const describedBy = error ? errorId : hint ? hintId : undefined
+
+  return (
+    <fieldset
+      aria-describedby={describedBy}
+      className={`fld-group min-w-0 ${className}`.trim()}
+    >
+      <legend className="lbl">{legend}</legend>
+      {children}
+      {error ? (
+        <span id={errorId} role="alert" className="mt-1 block text-[11px] text-[color:var(--color-sig-text)]">
+          {error}
+        </span>
+      ) : (
+        hint && (
+          <span id={hintId} className="mt-1 block text-[11px] text-[color:var(--color-ink-3)]">
+            {hint}
+          </span>
+        )
+      )}
+    </fieldset>
   )
 }
 

@@ -36,7 +36,7 @@ describe('TableHintEditor', () => {
     })
 
     render(<TableHintEditor projectId={3} />)
-    const area = await screen.findByRole('textbox')
+    const area = await screen.findByRole('textbox', { name: 'Schema tabella' })
     await waitFor(() => expect(area).toHaveValue('Year e Tons unite'))
     expect(screen.getByText(/Il modello attivo/)).toBeTruthy()
 

@@ -6,7 +6,7 @@ import type { DatasetReport, DatasetStatus, PageItem } from '../lib/types'
 import { formatDateTime } from '../lib/dates'
 import { Link } from 'react-router'
 import { familyLabel, lines as linesPlural, splitStrategyLabel } from '../lib/vocab'
-import { Badge, Collapsible, ErrorNotice, Field, Module, Notice, WarnNotice, PageHeader } from '../app/ui'
+import { Badge, Collapsible, ErrorNotice, Field, FieldGroup, Module, Notice, WarnNotice, PageHeader } from '../app/ui'
 import { PipelineStrip } from '../app/PipelineView'
 import { buildPipeline, usePipelineState } from '../app/pipeline'
 import { useProjects, useRouteProjectId, writeActiveProject } from '../app/activeProject'
@@ -250,8 +250,8 @@ export default function DatasetPage() {
           <div className="mt-3">
             <Collapsible tab={t('dataset.params')} quiet>
               <div className="grid gap-3 sm:grid-cols-2">
-                <Field
-                  label={t('dataset.trainShare', { pct: (ratio * 100).toFixed(0) })}
+                <FieldGroup
+                  legend={t('dataset.trainShare', { pct: (ratio * 100).toFixed(0) })}
                   hint={t('dataset.trainShareHint', { pct: (100 - ratio * 100).toFixed(0) })}
                 >
                   <div className="mt-1.5 flex flex-wrap items-center gap-2">
@@ -279,7 +279,7 @@ export default function DatasetPage() {
                       ))}
                     </div>
                   </div>
-                </Field>
+                </FieldGroup>
                 <Field
                   label={t('dataset.splitUnit')}
                   hint={t('dataset.splitUnitHint')}
