@@ -2334,6 +2334,9 @@ export const fr: Dict = {
     checksBalanced: 'Sommes : les {n} sont toutes justes.',
     checksSummary:
       'Sommes : {passed} sur {total} justes · {failed} fausses — vérifiez sur l’image les cellules surlignées.',
+    prevFailingSum: 'Somme fausse précédente',
+    nextFailingSum: 'Somme fausse suivante',
+    failingSumsGroup: 'Navigation des sommes fausses',
     checkSumErrorColumn: 'Summation Error in column ({total}) ≠ column {parts}',
     checkSumErrorRow: 'Summation Error in row ({total}) ≠ row {parts}',
     misprintsCount: '· erreurs d’impression confirmées : {n}',

@@ -2333,6 +2333,9 @@ export const it = {
     checksBalanced: 'Somme: tornano tutte ({n}).',
     checksSummary:
       'Somme: {passed} su {total} tornano · {failed} no — confronta con l’immagine le celle evidenziate.',
+    prevFailingSum: 'Somma errata precedente',
+    nextFailingSum: 'Somma errata successiva',
+    failingSumsGroup: 'Navigazione somme errate',
     checkSumErrorColumn: 'Summation Error in column ({total}) ≠ column {parts}',
     checkSumErrorRow: 'Summation Error in row ({total}) ≠ row {parts}',
     misprintsCount: '· refusi della stampa confermati: {n}',
