@@ -2,7 +2,9 @@
 import type { Pt } from '../lib/coords'
 import type { BlockComment, BlockTag, TableGrid } from '../lib/types'
 
-export type Tool = 'select' | 'rect' | 'polygon' | 'pan'
+export type Tool = 'select' | 'rect' | 'polygon' | 'split' | 'pan'
+
+export type SplitAxis = 'horizontal' | 'vertical'
 
 export interface DisplayBlock {
   /** id client (uuid) */

@@ -15,7 +15,7 @@
 import { labelName } from '../../i18n/labelName'
 import { useCallback, useEffect, useId, useRef, useState } from 'react'
 import { Menu, Modal, Module, Select } from '../../app/ui'
-import { IconDown, IconKeyboard, IconTrash, IconUp } from '../../app/icons'
+import { IconDown, IconKeyboard, IconMerge, IconTrash, IconUp } from '../../app/icons'
 import { useI18n } from '../../i18n'
 import type { BlockTagType, LabelDef, TableGrid } from '../../lib/types'
 import type { Pt } from '../../lib/coords'
@@ -260,7 +260,8 @@ interface RowShellProps {
   onDelete?: () => void
   deleteTitle: string
   selected: boolean
-  onSelect?: () => void
+  onSelect?: (opts?: { toggle?: boolean; range?: boolean }) => void
+  onMergeSelected?: () => void
   onMove?: (dir: -1 | 1) => void
   canMoveUp?: boolean
   canMoveDown?: boolean
@@ -305,6 +306,7 @@ function RowShell({
   deleteTitle,
   selected,
   onSelect,
+  onMergeSelected,
   onMove,
   canMoveUp,
   canMoveDown,
@@ -329,7 +331,7 @@ function RowShell({
   const orderButton = (
     <button
       type="button"
-      onClick={onSelect}
+      onClick={(e) => onSelect?.({ toggle: e.ctrlKey || e.metaKey, range: e.shiftKey })}
       aria-pressed={selected}
       aria-label={rowAria}
       onKeyDown={(e) => {
@@ -341,6 +343,16 @@ function RowShell({
         if (e.key === 'Delete') {
           e.preventDefault()
           onDelete?.()
+          return
+        }
+        if ((e.key === ' ' || e.key === 'Enter') && (e.ctrlKey || e.metaKey || e.shiftKey)) {
+          e.preventDefault()
+          onSelect?.({ toggle: e.ctrlKey || e.metaKey, range: e.shiftKey })
+          return
+        }
+        if (e.key.toLowerCase() === 'm' && !e.ctrlKey && !e.metaKey && !e.altKey && onMergeSelected) {
+          e.preventDefault()
+          onMergeSelected()
         }
       }}
       className="mono flex shrink-0 items-center gap-1.5 text-[11px] text-[color:var(--color-ink-3)]"
@@ -361,15 +373,19 @@ function RowShell({
         ref={rowRef}
         id={`content-row-${id}`}
         data-block={id}
-        className="stream-in flex cursor-pointer items-center gap-2 border-b border-[color:var(--color-rule)] px-2.5 py-1.5 last:border-b-0 hover:bg-[color:var(--color-fill)]"
+        className={`stream-in flex cursor-pointer items-center gap-2 border-b border-[color:var(--color-rule)] px-2.5 py-1.5 last:border-b-0 hover:bg-[color:var(--color-fill)] ${
+          selected ? 'bg-[color:var(--color-sig-wash)]' : ''
+        }`}
         onClick={(e) => {
-          if (!(e.target as HTMLElement).closest('button')) onSelect?.()
+          if (!(e.target as HTMLElement).closest('button')) {
+            onSelect?.({ toggle: e.ctrlKey || e.metaKey, range: e.shiftKey })
+          }
         }}
       >
         {orderButton}
         <button
           type="button"
-          onClick={onSelect}
+          onClick={(e) => onSelect?.({ toggle: e.ctrlKey || e.metaKey, range: e.shiftKey })}
           className="flex min-w-0 flex-1 items-center gap-2 text-left"
         >
           <span className="shrink-0 text-[12px] font-semibold">{labelName(label)}</span>{' '}
@@ -403,7 +419,7 @@ function RowShell({
           <Select
             value={label}
             onChange={onLabel}
-            onFocus={onSelect}
+            onFocus={() => onSelect?.()}
             ariaLabel={t('inspector.class')}
             className="fld !w-auto text-xs"
             options={labels.map((l) => ({ value: l.name, label: labelName(l.name) }))}
@@ -473,7 +489,7 @@ function RowShell({
           is done in the work view, which opens separately. */}
       <div className={wide ? 'flex min-w-0 flex-col gap-2' : 'flex min-w-0 items-start gap-3'}>
         <figure
-          onClick={onSelect}
+          onClick={(e) => onSelect?.({ toggle: e.ctrlKey || e.metaKey, range: e.shiftKey })}
           className={`m-0 shrink-0 ${wide ? 'max-h-32 w-full overflow-hidden' : 'w-1/4'} ${onSelect ? 'cursor-pointer' : ''}`}
         >
           {cropUrl ? (
@@ -515,7 +531,11 @@ interface ContentPaneProps {
   drafts: PrefillDraft[]
   labels: LabelDef[]
   selectedId: string | null
-  onSelect: (id: string | null) => void
+  selectedIds?: string[]
+  onSelect: (id: string | null, opts?: { toggle?: boolean; range?: boolean; orderedIds?: string[] }) => void
+  canMerge?: boolean
+  selectionHasTable?: boolean
+  onMergeBlocks?: () => void
   onContent: (id: string, content: string) => void
   onLabel: (id: string, label: string) => void
   onConfirmed: (id: string, confirmed: boolean) => void
@@ -595,7 +615,11 @@ export default function ContentPane({
   drafts,
   labels,
   selectedId,
+  selectedIds,
   onSelect,
+  canMerge = false,
+  selectionHasTable = false,
+  onMergeBlocks,
   onContent,
   onLabel,
   onConfirmed,
@@ -740,6 +764,9 @@ export default function ContentPane({
   const sortedBlocks = [...blocks].sort(
     (a, b) => (a.orderIdx ?? Number.MAX_SAFE_INTEGER) - (b.orderIdx ?? Number.MAX_SAFE_INTEGER),
   )
+  const orderedIds = sortedBlocks.map((b) => b.id)
+  const effectiveSelectedIds = selectedIds && selectedIds.length > 0 ? selectedIds : selectedId ? [selectedId] : []
+  const selectedSet = new Set(effectiveSelectedIds)
 
   // Follows the selection made on the canvas: the corresponding row comes into view.
   useEffect(() => {
@@ -760,6 +787,18 @@ export default function ContentPane({
           <span className="mono text-[11px] text-[color:var(--color-ink-3)]" title={onMove ? t('layers.keys') : undefined}>
             {tn('content.blocksCount', total)}
           </span>
+          {onMergeBlocks && effectiveSelectedIds.length >= 2 && (
+            <button
+              type="button"
+              onClick={onMergeBlocks}
+              disabled={!canMerge}
+              title={selectionHasTable ? t('annotate.mergeNoTable') : t('annotate.merge')}
+              className="btn btn-sm"
+            >
+              <IconMerge size={12} />
+              <span>{t('annotate.mergeCount', { n: effectiveSelectedIds.length })}</span>
+            </button>
+          )}
           <div
             role="group"
             aria-label={t('display.fontSizeAria')}
@@ -889,7 +928,7 @@ export default function ContentPane({
               const blockTags = block.tags ?? []
               const blockComments = block.comments ?? []
               const openCommentCount = blockComments.filter((c) => !c.resolved).length
-              const selected = selectedId === block.id
+              const selected = selectedSet.has(block.id)
               const commentsExpanded = isCommentsOpen(block.id, blockComments.length, selected)
               const commentToggleBtn = onCreateComment ? (
                 <button
@@ -947,7 +986,11 @@ export default function ContentPane({
                   onDelete={() => onDelete(block.id)}
                   deleteTitle={t('inspector.deleteBlock')}
                   selected={selected}
-                  onSelect={() => onSelect(block.id)}
+                  onSelect={(opts) => {
+                    if (opts?.toggle || opts?.range) onSelect(block.id, { ...opts, orderedIds })
+                    else onSelect(block.id)
+                  }}
+                  onMergeSelected={canMerge && onMergeBlocks ? onMergeBlocks : undefined}
                   onMove={onMove ? (dir) => onMove(block.id, dir) : undefined}
                   canMoveUp={i > 0}
                   canMoveDown={i < sortedBlocks.length - 1}

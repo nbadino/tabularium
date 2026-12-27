@@ -4,7 +4,8 @@ import { describeError } from '../lib/errors'
 import { bboxPoints, toPage } from '../lib/coords'
 import type { BlockBulkWrite, BlockComment, BlockListOut, BlockOut, BlockTag, LabelDef, PageItem, TableGrid, TableGridOut, TableSaveOut } from '../lib/types'
 import { rebaseTags } from '../lib/standoff'
-import type { DisplayBlock, SaveStatus, Tool } from './types'
+import type { DisplayBlock, SaveStatus, SplitAxis, Tool } from './types'
+import { mergeBlocksGeometry, splitBlockGeometry, splitTextByRatio } from './canvasGeometry'
 import { useHistory, type OutsideStep } from './useHistory'
 import { matchStudioShortcut, useStudioShortcuts } from './useStudioShortcuts'
 import { t } from '../i18n'
@@ -80,12 +81,26 @@ export interface ReadingChange {
   add?: { points: { x: number; y: number }[]; label: string; content: string }[]
 }
 
+export interface SelectBlockOptions {
+  /** Ctrl/Cmd+click: toggle membership in multi-selection. */
+  toggle?: boolean
+  /** Shift+click: range select (when orderedIds provided) or additive multi-select. */
+  range?: boolean
+  /** Reading-order block IDs for contiguous Shift+click range selection in ContentPane. */
+  orderedIds?: string[]
+}
+
 export interface UseAnnotationStateReturn {
   blocks: DisplayBlock[]
+  selectedIds: string[]
   selectedId: string | null
   setSelectedId: (id: string | null) => void
+  selectBlock: (id: string | null, opts?: SelectBlockOptions) => void
   tool: Tool
   setTool: (t: Tool) => void
+  splitAxis: SplitAxis
+  setSplitAxis: (axis: SplitAxis) => void
+  toggleSplitAxis: () => void
   activeLabel: string
   setActiveLabel: (l: string) => void
   save: SaveStatus
@@ -104,6 +119,12 @@ export interface UseAnnotationStateReturn {
   lastStep: number | null
   addBlock: (input: { kind: 'rect' | 'polygon'; points: { x: number; y: number }[]; label: string }) => void
   updateBlockPoints: (id: string, points: { x: number; y: number }[]) => void
+  /** Split a non-table block into two consecutive blocks in a single undo step. */
+  splitBlock: (id: string, axis: SplitAxis, cutCoord: number, minSize?: number) => { firstId: string; secondId: string } | null
+  /** Merge two or more non-table blocks in reading order in a single undo step. */
+  mergeBlocks: (ids?: string[]) => string | null
+  canMerge: boolean
+  selectionHasTable: boolean
   /**
    * Block already written by the backend (streaming prefill): it is added to the canvas without
    * selecting it, with a known `serverId`.
@@ -174,10 +195,45 @@ export function useAnnotationState(
   keyboardEnabled = true,
 ): UseAnnotationStateReturn {
   const hist = useHistory<DisplayBlock[]>([])
-  const [selectedId, setSelectedId] = useState<string | null>(null)
+  const [selectedIds, setSelectedIds] = useState<string[]>([])
+  const setSelectedId = useCallback((id: string | null) => {
+    setSelectedIds(id ? [id] : [])
+  }, [])
+  const selectBlock = useCallback((id: string | null, opts?: SelectBlockOptions) => {
+    if (!id) {
+      setSelectedIds([])
+      return
+    }
+    if (opts?.toggle) {
+      setSelectedIds((prev) => (prev.includes(id) ? prev.filter((x) => x !== id) : [...prev, id]))
+      return
+    }
+    if (opts?.range) {
+      setSelectedIds((prev) => {
+        const anchor = prev[prev.length - 1]
+        if (opts.orderedIds && opts.orderedIds.length > 0 && anchor) {
+          const ai = opts.orderedIds.indexOf(anchor)
+          const ti = opts.orderedIds.indexOf(id)
+          if (ai !== -1 && ti !== -1) {
+            const [lo, hi] = ai <= ti ? [ai, ti] : [ti, ai]
+            const slice = opts.orderedIds.slice(lo, hi + 1)
+            const merged = new Set([...prev, ...slice])
+            return opts.orderedIds.filter((item) => merged.has(item))
+          }
+        }
+        return prev.includes(id) ? prev.filter((x) => x !== id) : [...prev, id]
+      })
+      return
+    }
+    setSelectedIds([id])
+  }, [])
   // Start with the hand: a page is explored before editing it, and a drag does not move a block
   // by mistake. A click on a block selects it anyway; to move or resize it one switches to V.
   const [tool, setTool] = useState<Tool>('pan')
+  const [splitAxis, setSplitAxis] = useState<SplitAxis>('horizontal')
+  const toggleSplitAxis = useCallback(() => {
+    setSplitAxis((cur) => (cur === 'horizontal' ? 'vertical' : 'horizontal'))
+  }, [])
   const [activeLabel, setActiveLabel] = useState('Text')
   const [save, setSave] = useState<SaveStatus>({ state: 'idle' })
   const dirtyRef = useRef(false)
@@ -271,7 +327,7 @@ export function useAnnotationState(
       if (typeof annotationRevision === 'number') {
         annotationRevisionRef.current = annotationRevision
       }
-      setSelectedId((cur) => (cur && blocks.some((b) => b.id === cur) ? cur : null))
+      setSelectedIds((cur) => cur.filter((id) => blocks.some((b) => b.id === id)))
       clearDirty()
       setSave({ state: 'idle' })
     },
@@ -384,11 +440,105 @@ export function useAnnotationState(
         const gone = prev.find((b) => b.id === id)
         if (gone?.serverId) deletedRef.current.add(gone.serverId)
         const next = prev.filter((b) => b.id !== id)
-        if (selectedId === id) setSelectedId(null)
+        setSelectedIds((cur) => (cur.includes(id) ? cur.filter((x) => x !== id) : cur))
         return next
       })
     },
-    [hist, selectedId],
+    [hist, markDirty],
+  )
+
+  const splitBlock = useCallback(
+    (id: string, axis: SplitAxis, cutCoord: number, minSize = 3): { firstId: string; secondId: string } | null => {
+      const target = hist.present.find((b) => b.id === id)
+      if (!target || target.label === 'Table') return null
+      const split = splitBlockGeometry(target.kind, target.points, axis, cutCoord, minSize)
+      if (!split) return null
+      const [firstContent, secondContent] = splitTextByRatio(target.content, split.ratio)
+      const secondId = nextId()
+      markDirty()
+      hist.set((prev) => {
+        const current = prev.find((b) => b.id === id)
+        if (!current) return prev
+        const sorted = [...prev].sort(
+          (a, b) => (a.orderIdx ?? Number.MAX_SAFE_INTEGER) - (b.orderIdx ?? Number.MAX_SAFE_INTEGER),
+        )
+        const firstBlock: DisplayBlock = {
+          ...current,
+          points: split.first,
+          content: firstContent,
+          tags: current.tags?.length ? rebaseTags(current.content, firstContent, current.tags) : current.tags,
+        }
+        const secondBlock: DisplayBlock = {
+          id: secondId,
+          serverId: null,
+          label: current.label,
+          kind: current.kind,
+          points: split.second,
+          content: secondContent,
+          orderIdx: null,
+          confirmed: current.confirmed,
+        }
+        const idx = sorted.findIndex((b) => b.id === id)
+        if (idx === -1) return prev
+        const expanded = [...sorted.slice(0, idx), firstBlock, secondBlock, ...sorted.slice(idx + 1)]
+        return expanded.map((b, i) => ({ ...b, orderIdx: i + 1 }))
+      })
+      setSelectedIds([target.id])
+      return { firstId: target.id, secondId }
+    },
+    [hist, markDirty],
+  )
+
+  const mergeBlocks = useCallback(
+    (ids?: string[]): string | null => {
+      const candidateIds = ids ?? selectedIds
+      const uniqueIds = Array.from(new Set(candidateIds))
+      const chosenRaw = hist.present.filter((b) => uniqueIds.includes(b.id))
+      if (chosenRaw.length < 2) return null
+      if (chosenRaw.some((b) => b.label === 'Table')) return null
+      const indexById = new Map(hist.present.map((b, i) => [b.id, i]))
+      const chosen = [...chosenRaw].sort((a, b) => {
+        const oa = a.orderIdx ?? Number.MAX_SAFE_INTEGER
+        const ob = b.orderIdx ?? Number.MAX_SAFE_INTEGER
+        if (oa !== ob) return oa - ob
+        return (indexById.get(a.id) ?? 0) - (indexById.get(b.id) ?? 0)
+      })
+      const mergedGeom = mergeBlocksGeometry(chosen)
+      if (!mergedGeom) return null
+      const primary = chosen[0]
+      const absorbedIds = new Set(chosen.slice(1).map((b) => b.id))
+      const mergedContent = chosen
+        .map((b) => b.content)
+        .filter((c) => c.trim().length > 0)
+        .join('\n')
+      const mergedConfirmed = chosen.every((b) => b.confirmed)
+      markDirty()
+      hist.set((prev) => {
+        for (const b of prev) {
+          if (absorbedIds.has(b.id) && b.serverId != null) {
+            deletedRef.current.add(b.serverId)
+          }
+        }
+        return prev
+          .filter((b) => !absorbedIds.has(b.id))
+          .map((b) =>
+            b.id === primary.id
+              ? {
+                  ...b,
+                  kind: mergedGeom.kind,
+                  points: mergedGeom.points,
+                  content: mergedContent,
+                  orderIdx: primary.orderIdx,
+                  confirmed: mergedConfirmed,
+                  tags: b.tags?.length ? rebaseTags(b.content, mergedContent, b.tags) : b.tags,
+                }
+              : b,
+          )
+      })
+      setSelectedIds([primary.id])
+      return primary.id
+    },
+    [hist, markDirty, selectedIds],
   )
 
   const applyReading = useCallback(
@@ -418,10 +568,10 @@ export function useAnnotationState(
       })
       const focus = added[0]?.id ?? change.patch?.[0]?.id ?? null
       if (focus) setSelectedId(focus)
-      else if (selectedId && removed.has(selectedId)) setSelectedId(null)
+      else setSelectedIds((cur) => cur.filter((id) => !removed.has(id)))
       return step
     },
-    [hist, selectedId],
+    [hist, markDirty, setSelectedId],
   )
 
   const moveBlock = useCallback(
@@ -657,6 +807,7 @@ export function useAnnotationState(
         ['v', 'select'],
         ['r', 'rect'],
         ['p', 'polygon'],
+        ['s', 'split'],
         ['h', 'pan'],
       ]
       for (const [key, nextTool] of toolKeys) {
@@ -666,12 +817,23 @@ export function useAnnotationState(
           return
         }
       }
+      if (tool === 'split' && matchStudioShortcut(e, shortcutMode, 'x')) {
+        if (shortcutMode === 'modifier') e.preventDefault()
+        toggleSplitAxis()
+      }
     }
     window.addEventListener('keydown', onKey)
     return () => window.removeEventListener('keydown', onKey)
-  }, [undo, redo, keyboardEnabled, shortcutMode])
+  }, [undo, redo, keyboardEnabled, shortcutMode, tool, toggleSplitAxis])
 
   // --- derived --------------------------------------------------------------
+  const activeSelectedIds = selectedIds.filter((id) => hist.present.some((b) => b.id === id))
+  const selectedId = activeSelectedIds.length > 0 ? activeSelectedIds[activeSelectedIds.length - 1] : null
+  const selectedBlocks = activeSelectedIds
+    .map((id) => hist.present.find((b) => b.id === id))
+    .filter((b): b is DisplayBlock => Boolean(b))
+  const selectionHasTable = selectedBlocks.some((b) => b.label === 'Table')
+  const canMerge = selectedBlocks.length >= 2 && !selectionHasTable
   const selectedBlock = hist.present.find((b) => b.id === selectedId) ?? null
   const selectedBboxPage = selectedBlock
     ? (() => {
@@ -686,10 +848,15 @@ export function useAnnotationState(
 
   return {
     blocks: hist.present,
+    selectedIds: activeSelectedIds,
     selectedId,
     setSelectedId,
+    selectBlock,
     tool,
     setTool,
+    splitAxis,
+    setSplitAxis,
+    toggleSplitAxis,
     activeLabel,
     setActiveLabel,
     save,
@@ -703,6 +870,10 @@ export function useAnnotationState(
     lastStep: hist.lastStep,
     addBlock,
     updateBlockPoints,
+    splitBlock,
+    mergeBlocks,
+    canMerge,
+    selectionHasTable,
     insertServerBlock,
     setBlockLabel,
     setBlockContent,

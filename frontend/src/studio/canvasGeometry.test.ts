@@ -3,10 +3,17 @@ import {
   clampDragDelta,
   clampPoints,
   clampViewport,
+  cutGuideSegment,
   defaultCenterRectPoints,
+  mergeBlocksGeometry,
   moveBlockPoints,
   nudgeResizeBlockPoints,
+  pointInBlock,
   resizeBlockPoints,
+  splitBlockGeometry,
+  splitPolygonPoints,
+  splitRectPoints,
+  splitTextByRatio,
   wheelDeltaPixels,
   wheelZoomFactor,
 } from './canvasGeometry'
@@ -70,5 +77,118 @@ describe('interactive geometry of the canvas', () => {
   it('creates a clamped default rectangle centered in the viewport', () => {
     const pts = defaultCenterRectPoints({ x: 0, y: 0, k: 1 }, { w: 400, h: 300 }, { w: 1000, h: 800 })
     expect(pts).toEqual([{ x: 100, y: 110 }, { x: 300, y: 190 }])
+  })
+})
+
+describe('split and merge geometry helpers', () => {
+  it('splits rectangles horizontally and vertically into two non-overlapping children', () => {
+    const rect = [{ x: 10, y: 20 }, { x: 110, y: 120 }]
+    const horiz = splitRectPoints(rect, 'horizontal', 60)
+    expect(horiz).toEqual([
+      [{ x: 10, y: 20 }, { x: 110, y: 60 }],
+      [{ x: 10, y: 60 }, { x: 110, y: 120 }],
+    ])
+
+    const vert = splitRectPoints(rect, 'vertical', 45)
+    expect(vert).toEqual([
+      [{ x: 10, y: 20 }, { x: 45, y: 120 }],
+      [{ x: 45, y: 20 }, { x: 110, y: 120 }],
+    ])
+  })
+
+  it('rejects rectangle splits that produce children smaller than MIN_SIZE or miss the block', () => {
+    const rect = [{ x: 10, y: 20 }, { x: 110, y: 120 }]
+    expect(splitRectPoints(rect, 'horizontal', 22, 3)).toBeNull()
+    expect(splitRectPoints(rect, 'horizontal', 118, 3)).toBeNull()
+    expect(splitRectPoints(rect, 'horizontal', 5, 3)).toBeNull()
+    expect(splitRectPoints(rect, 'vertical', 12, 3)).toBeNull()
+    expect(splitRectPoints(rect, 'vertical', 200, 3)).toBeNull()
+  })
+
+  it('clips polygon blocks into two valid closed polygons along horizontal and vertical cuts', () => {
+    const diamond = [
+      { x: 50, y: 0 },
+      { x: 100, y: 50 },
+      { x: 50, y: 100 },
+      { x: 0, y: 50 },
+    ]
+    const horiz = splitPolygonPoints(diamond, 'horizontal', 50, 3)
+    expect(horiz).not.toBeNull()
+    const [top, bottom] = horiz!
+    expect(top.length).toBeGreaterThanOrEqual(3)
+    expect(bottom.length).toBeGreaterThanOrEqual(3)
+    expect(top.every((p) => p.y <= 50 + 1e-6)).toBe(true)
+    expect(bottom.every((p) => p.y >= 50 - 1e-6)).toBe(true)
+
+    const vert = splitPolygonPoints(diamond, 'vertical', 50, 3)
+    expect(vert).not.toBeNull()
+    expect(vert![0].every((p) => p.x <= 50 + 1e-6)).toBe(true)
+    expect(vert![1].every((p) => p.x >= 50 - 1e-6)).toBe(true)
+
+    // Cut outside or too close to apex is rejected
+    expect(splitPolygonPoints(diamond, 'horizontal', 1, 3)).toBeNull()
+    expect(splitPolygonPoints(diamond, 'horizontal', 120, 3)).toBeNull()
+  })
+
+  it('computes split ratio and splits multi-line text proportionally by line count', () => {
+    const rect = [{ x: 0, y: 0 }, { x: 100, y: 100 }]
+    const res = splitBlockGeometry('rect', rect, 'horizontal', 25)
+    expect(res?.ratio).toBeCloseTo(0.25)
+
+    expect(splitTextByRatio('L1\nL2\nL3\nL4', 0.25)).toEqual(['L1', 'L2\nL3\nL4'])
+    expect(splitTextByRatio('L1\nL2\nL3\nL4', 0.5)).toEqual(['L1\nL2', 'L3\nL4'])
+    expect(splitTextByRatio('Single line', 0.5)).toEqual(['Single line', ''])
+    expect(splitTextByRatio('', 0.5)).toEqual(['', ''])
+  })
+
+  it('hit-tests blocks and clips cut guide segments to the hovered block', () => {
+    const rectBlock = { kind: 'rect' as const, points: [{ x: 10, y: 20 }, { x: 110, y: 80 }] }
+    expect(pointInBlock({ x: 50, y: 50 }, rectBlock)).toBe(true)
+    expect(pointInBlock({ x: 5, y: 50 }, rectBlock)).toBe(false)
+    expect(cutGuideSegment(rectBlock, 'horizontal', 50)).toEqual([
+      { x: 10, y: 50 },
+      { x: 110, y: 50 },
+    ])
+    expect(cutGuideSegment(rectBlock, 'vertical', 60)).toEqual([
+      { x: 60, y: 20 },
+      { x: 60, y: 80 },
+    ])
+    expect(cutGuideSegment(rectBlock, 'horizontal', 100)).toBeNull()
+
+    const polyBlock = {
+      kind: 'polygon' as const,
+      points: [
+        { x: 50, y: 0 },
+        { x: 100, y: 50 },
+        { x: 50, y: 100 },
+        { x: 0, y: 50 },
+      ],
+    }
+    expect(pointInBlock({ x: 50, y: 50 }, polyBlock)).toBe(true)
+    expect(pointInBlock({ x: 5, y: 5 }, polyBlock)).toBe(false)
+    expect(cutGuideSegment(polyBlock, 'horizontal', 25)).toEqual([
+      { x: 25, y: 25 },
+      { x: 75, y: 25 },
+    ])
+  })
+
+  it('computes the union bounding box when merging two or more blocks', () => {
+    const b1 = { kind: 'rect' as const, points: [{ x: 10, y: 20 }, { x: 50, y: 40 }] }
+    const b2 = {
+      kind: 'polygon' as const,
+      points: [
+        { x: 40, y: 35 },
+        { x: 120, y: 35 },
+        { x: 100, y: 90 },
+      ],
+    }
+    expect(mergeBlocksGeometry([b1])).toBeNull()
+    expect(mergeBlocksGeometry([b1, b2])).toEqual({
+      kind: 'rect',
+      points: [
+        { x: 10, y: 20 },
+        { x: 120, y: 90 },
+      ],
+    })
   })
 })

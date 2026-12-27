@@ -10,7 +10,7 @@
  * row too.
  */
 import { useRef } from 'react'
-import { IconCheck, IconCompare, IconFlow, IconHand, IconPlus, IconPolygon, IconPrefill, IconRectangle, IconSave, IconSelect, IconTrash } from '../../app/icons'
+import { IconCheck, IconCompare, IconFlow, IconHand, IconMerge, IconPlus, IconPolygon, IconPrefill, IconRectangle, IconSave, IconSelect, IconSplit, IconTrash } from '../../app/icons'
 import type { LiveParticipant } from '../../app/live'
 import { Menu } from '../../app/ui'
 import { tn, useI18n } from '../../i18n'
@@ -18,7 +18,7 @@ import { labelName } from '../../i18n/labelName'
 import { initialsOf } from '../../lib/avatar'
 import { useFitOneRow } from '../../lib/fitRow'
 import type { LabelDef } from '../../lib/types'
-import type { Tool } from '../types'
+import type { SplitAxis, Tool } from '../types'
 import { useStudioShortcuts } from '../useStudioShortcuts'
 import type { DisplaySettings } from '../useDisplaySettings'
 import DisplayControlsPopover from './DisplayControlsPopover'
@@ -27,6 +27,7 @@ const TOOLS = [
   { id: 'select', labelKey: 'annotate.select', key: 'V', Icon: IconSelect },
   { id: 'rect', labelKey: 'annotate.rect', key: 'R', Icon: IconRectangle },
   { id: 'polygon', labelKey: 'annotate.polygon', key: 'P', Icon: IconPolygon },
+  { id: 'split', labelKey: 'annotate.split', key: 'S', Icon: IconSplit },
   { id: 'pan', labelKey: 'annotate.pan', key: 'H', Icon: IconHand },
 ] as const
 
@@ -37,6 +38,12 @@ export interface StudioToolbarProps {
   pageId: number | null
   tool: Tool
   onTool: (tool: Tool) => void
+  splitAxis?: SplitAxis
+  onSplitAxis?: (axis: SplitAxis) => void
+  selectedCount?: number
+  canMerge?: boolean
+  selectionHasTable?: boolean
+  onMerge?: () => void
   labels: LabelDef[]
   activeLabel: string
   onActiveLabel: (label: string) => void
@@ -68,9 +75,21 @@ export default function StudioToolbar(p: StudioToolbarProps) {
   const { t } = useI18n()
   const { mode: shortcutMode } = useStudioShortcuts()
   const barRef = useRef<HTMLDivElement>(null)
-  useFitOneRow(barRef, 7, [t, p.tool, p.pageId, p.prefillBusy, p.labels.length, shortcutMode])
+  useFitOneRow(barRef, 7, [t, p.tool, p.splitAxis, p.selectedCount, p.canMerge, p.pageId, p.prefillBusy, p.labels.length, shortcutMode])
   const drawing = p.tool === 'rect' || p.tool === 'polygon'
+  const splitting = p.tool === 'split'
   const off = p.pageId == null || p.prefillBusy
+  const selectedCount = p.selectedCount ?? 0
+  const mergeKeyLabel = shortcutMode === 'disabled' ? null : shortcutMode === 'modifier' ? 'Alt+M' : 'M'
+  const mergeTitle =
+    selectedCount < 2
+      ? t('annotate.mergeNeedTwo')
+      : p.selectionHasTable
+        ? t('annotate.mergeNoTable')
+        : mergeKeyLabel
+          ? t('annotate.mergeTitle', { key: mergeKeyLabel })
+          : t('annotate.merge')
+  const xKeyLabel = shortcutMode === 'disabled' ? null : shortcutMode === 'modifier' ? 'Alt+X' : 'X'
 
   return (
     <div ref={barRef} className="studio-bar flex flex-wrap items-start justify-end gap-2 border-b border-[color:var(--color-rule-strong)] bg-[color:var(--color-fill)] px-2 py-1.5">
@@ -102,14 +121,62 @@ export default function StudioToolbar(p: StudioToolbarProps) {
           )
         })}
       </div>
+      {splitting && p.onSplitAxis && (
+        <div
+          className="flex overflow-hidden rounded-md border border-[color:var(--color-rule)] bg-[color:var(--color-sheet)]"
+          role="group"
+          aria-label={t('annotate.splitAxisAria')}
+        >
+          {(['horizontal', 'vertical'] as const).map((axis) => {
+            const active = (p.splitAxis ?? 'horizontal') === axis
+            const axisLabel = t(axis === 'horizontal' ? 'annotate.splitHorizontal' : 'annotate.splitVertical')
+            return (
+              <button
+                key={axis}
+                type="button"
+                onClick={() => p.onSplitAxis?.(axis)}
+                aria-pressed={active}
+                title={xKeyLabel ? t('annotate.splitAxisTitle', { axis: axisLabel, key: xKeyLabel }) : axisLabel}
+                className={`btn whitespace-nowrap rounded-none border-0 border-r border-[color:var(--color-rule)] last:border-r-0 ${
+                  active
+                    ? 'bg-[color:var(--color-fill-2)] font-semibold text-[color:var(--color-ink)]'
+                    : 'text-[color:var(--color-ink-2)]'
+                }`}
+              >
+                <span>{axisLabel}</span>
+              </button>
+            )
+          })}
+        </div>
+      )}
+      {p.onMerge && (
+        <button
+          type="button"
+          onClick={p.onMerge}
+          disabled={off || !p.canMerge}
+          aria-keyshortcuts={mergeKeyLabel ?? undefined}
+          title={mergeTitle}
+          className={`btn whitespace-nowrap ${!drawing ? 'mr-auto' : ''}`}
+        >
+          <IconMerge size={12} />
+          <span className="tb-label">
+            {selectedCount >= 2 ? t('annotate.mergeCount', { n: selectedCount }) : t('annotate.merge')}
+          </span>
+          {mergeKeyLabel && (
+            <span aria-hidden="true" className="tb-key mono text-[10.5px] text-[color:var(--color-ink-3)]">
+              {mergeKeyLabel}
+            </span>
+          )}
+        </button>
+      )}
       <select
         value={p.activeLabel}
         onChange={(e) => p.onActiveLabel(e.target.value)}
         disabled={!drawing}
         aria-label={t('inspector.class')}
         title={t('inspector.class')}
-        // Only while drawing; invisible rather than removed so the bar does not shift.
-        className={`fld mr-auto !w-auto ${drawing ? '' : 'invisible'}`}
+        // Only while drawing; hidden when Merge carries mr-auto so split/merge controls stay tight.
+        className={`fld !w-auto ${drawing ? 'mr-auto' : p.onMerge ? 'hidden' : 'mr-auto invisible'}`}
       >
         {p.labels.map((l) => (
           <option key={l.name} value={l.name} title={l.name}>
