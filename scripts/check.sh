@@ -3,23 +3,45 @@
 #
 #   scripts/check.sh          everything CI runs (backend, frontend, invariants)
 #   scripts/check.sh --fast   invariants only: seconds, run it before every commit
+#   scripts/check.sh --docs   strict MkDocs build (requires mkdocs + mkdocs-material)
 set -euo pipefail
 
 ROOT="$(cd "$(dirname "$0")/.." && pwd)"
 FAST=0
+DOCS=0
+if [[ "$#" -gt 1 ]]; then
+  echo "usage: $0 [--fast|--docs]" >&2
+  exit 2
+fi
 case "${1:-}" in
   --fast) FAST=1 ;;
+  --docs) DOCS=1 ;;
   "") ;;
-  *) echo "usage: $0 [--fast]" >&2; exit 2 ;;
+  *) echo "usage: $0 [--fast|--docs]" >&2; exit 2 ;;
 esac
+
+step() { printf '\n\033[1m▸ %s\033[0m\n' "$1"; }
+
+if [[ "$DOCS" -eq 1 ]]; then
+  if command -v mkdocs >/dev/null 2>&1; then
+    MKDOCS="$(command -v mkdocs)"
+  elif [[ -x "$ROOT/backend/.venv/bin/mkdocs" ]]; then
+    MKDOCS="$ROOT/backend/.venv/bin/mkdocs"
+  else
+    echo 'mkdocs not found: install with `pip install "mkdocs<2" "mkdocs-material==9.*"`' >&2
+    exit 2
+  fi
+  step "docs build"
+  (cd "$ROOT" && "$MKDOCS" build --strict)
+  printf '\ndocs check: OK\n'
+  exit 0
+fi
 
 PY="$ROOT/backend/.venv/bin/python"
 if [[ ! -x "$PY" ]]; then
   echo "backend/.venv not found: run scripts/setup_backend.sh" >&2
   exit 2
 fi
-
-step() { printf '\n\033[1m▸ %s\033[0m\n' "$1"; }
 
 step "model surfaces"
 "$PY" "$ROOT/scripts/surfaces.py" --check
