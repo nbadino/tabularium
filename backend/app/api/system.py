@@ -418,7 +418,7 @@ def update_inference_settings(
     global _inference_health_cache
 
     if payload.get("url"):
-        payload = {**payload, "url": validate_endpoint(str(payload["url"]))}
+        payload = {**payload, "url": validate_endpoint(str(payload["url"]), allow_local=True)}
     before = inference.get_inference_config()
     inference.save_inference_config(payload)
     # A new endpoint, model or credential must have a fresh health state: the TTL only serves
@@ -461,7 +461,8 @@ def test_inference_endpoint(payload: dict, user: dict = Depends(authsvc.get_curr
     url = validate_endpoint(
         payload.get("url")
         or saved.get("url")
-        or (inference.LLAMAINDEX_BASE_URL if llama_backend else config.VLLM_URL)
+        or (inference.LLAMAINDEX_BASE_URL if llama_backend else config.VLLM_URL),
+        allow_local=True,
     )
     model = payload.get("model") or saved.get("model") or config.VLLM_MODEL
     api_key = payload.get("api_key") or (saved.get("api_key") if use_saved else "") or ""

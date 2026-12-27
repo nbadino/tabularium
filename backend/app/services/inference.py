@@ -38,6 +38,7 @@ from ..domain.inference import (
 from ..domain import otsl, table_headers
 from ..models.types import CANONICAL_END2END_PROMPT, CANONICAL_TRAIN_PROMPTS
 from .model_adapters import ModelAdapter, MonkeyOCRv2ParsingAdapter, get_adapter
+from .url_security import is_loopback_url, safe_request
 
 # Fallbacks used only when the active adapter does not implement the task yet (`prompt_for`
 # raises `NotImplementedError` or returns `None`): they keep MonkeyOCRv2's historical behaviour
@@ -502,6 +503,13 @@ class VllmClient:
         # there).
         self._session_id = uuid.uuid4().hex
 
+    def _allow_local(self, url: str) -> bool:
+        """Loopback is permitted only when this client was configured for a loopback target."""
+        return is_loopback_url(url) and (
+            is_loopback_url(self.url)
+            or (bool(self.native_url) and is_loopback_url(self.native_url))
+        )
+
     def _headers(self) -> dict[str, str]:
         headers = {"Content-Type": "application/json"}
         if self.api_key:
@@ -583,8 +591,11 @@ class VllmClient:
         image.convert("RGB").save(buffer, format="PNG")
 
         def send_upload(host: str) -> requests.Response:
-            return requests.post(
+            return safe_request(
+                "POST",
                 f"{host}/api/v1/beta/files",
+                allow_local=False,
+                requests_module=requests,
                 headers=headers,
                 data={"purpose": "parse"},
                 files={"file": ("page.png", buffer.getvalue(), "image/png")},
@@ -617,8 +628,11 @@ class VllmClient:
             raise RuntimeError("LlamaCloud did not return the id of the uploaded file")
 
         try:
-            start = requests.post(
+            start = safe_request(
+                "POST",
                 f"{base}/api/v2/parse",
+                allow_local=False,
+                requests_module=requests,
                 headers=self._headers(),
                 json={"file_id": file_id, **configuration},
                 timeout=(10, max(30, min(self.timeout, 300))),
@@ -650,8 +664,11 @@ class VllmClient:
             if remaining <= 0:
                 raise RuntimeError(f"LlamaIndex job {job_id} over the limit of {total_timeout}s")
             try:
-                response = requests.get(
+                response = safe_request(
+                    "GET",
                     f"{base}/api/v2/parse/{job_id}",
+                    allow_local=False,
+                    requests_module=requests,
                     headers=headers,
                     params={"expand": "items,metadata,usage,job_metadata"},
                     timeout=(10, max(15, min(self.timeout, 120))),
@@ -775,8 +792,12 @@ class VllmClient:
         buffer = io.BytesIO()
         image.convert("RGB").save(buffer, format="PNG")
         try:
-            response = requests.post(
-                f"{self.native_url}/parse",
+            parse_url = f"{self.native_url}/parse"
+            response = safe_request(
+                "POST",
+                parse_url,
+                allow_local=self._allow_local(parse_url),
+                requests_module=requests,
                 data=buffer.getvalue(),
                 headers=headers,
                 timeout=max(self.timeout, 600),
@@ -1408,8 +1429,11 @@ class VllmClient:
         endpoint = f"{self._google_base_url()}/models/{self.model}:generateContent"
         started = time.perf_counter()
         try:
-            response = requests.post(
+            response = safe_request(
+                "POST",
                 endpoint,
+                allow_local=self._allow_local(endpoint),
+                requests_module=requests,
                 json=payload,
                 headers=headers,
                 # Google's Gemini 4 guide: thinking makes slow answers normal; raise
@@ -1465,30 +1489,72 @@ class VllmClient:
         headers = self._headers()
         if extra_headers:
             headers.update(extra_headers)
-        resp = requests.post(
-            url, json=payload, headers=headers, timeout=(send_timeout, self.timeout),
-            stream=stream, allow_redirects=False,
+        allow_local = self._allow_local(url)
+        resp = safe_request(
+            "POST",
+            url,
+            allow_local=allow_local,
+            reject_redirects=False,
+            requests_module=requests,
+            json=payload,
+            headers=headers,
+            timeout=(send_timeout, self.timeout),
+            stream=stream,
         )
         origin = urlsplit(url).netloc
+        origin_scheme = urlsplit(url).scheme
         for _ in range(MODAL_MAX_REDIRECTS):
-            if getattr(resp, "status_code", 200) != 303:
+            status = getattr(resp, "status_code", 200)
+            if status != 303:
+                if isinstance(status, int) and 300 <= status < 400:
+                    resp.close()
+                    raise RuntimeError(f"unexpected redirect (HTTP {status})")
                 break
-            target = urljoin(url, resp.headers.get("Location", ""))
-            if urlsplit(target).netloc != origin:
+            location = resp.headers.get("Location", "")
+            if not location:
                 resp.close()
-                raise RuntimeError(f"redirect to another host refused: {urlsplit(target).netloc}")
+                raise RuntimeError("redirect without Location header refused")
+            target = urljoin(url, location)
+            parsed_target = urlsplit(target)
+            if parsed_target.scheme != origin_scheme or parsed_target.netloc != origin:
+                resp.close()
+                raise RuntimeError(f"redirect to another host refused: {parsed_target.netloc}")
             resp.close()
-            resp = requests.get(
-                target, headers=headers, timeout=(CONNECT_TIMEOUT_S, self.timeout),
-                stream=stream, allow_redirects=False,
-            )
+            try:
+                resp = safe_request(
+                    "GET",
+                    target,
+                    allow_local=allow_local,
+                    reject_redirects=False,
+                    requests_module=requests,
+                    headers=headers,
+                    timeout=(CONNECT_TIMEOUT_S, self.timeout),
+                    stream=stream,
+                )
+            except Exception as exc:
+                if isinstance(exc, requests.RequestException):
+                    raise
+                raise RuntimeError("redirect target refused by endpoint policy") from exc
+        else:
+            status = getattr(resp, "status_code", 200)
+            if isinstance(status, int) and 300 <= status < 400:
+                resp.close()
+                raise RuntimeError("too many redirects")
         return resp
 
     def served_context_length(self) -> int:
         """The context the server actually serves (`max_model_len` in `/v1/models`,
         which vLLM and SGLang report), else the adapter's declared one."""
         try:
-            resp = requests.get(f"{self.url}/models", headers=self._headers(), timeout=10)
+            models_url = f"{self.url}/models"
+            resp = safe_request(
+                "GET",
+                models_url,
+                allow_local=self._allow_local(models_url),
+                requests_module=requests,
+                headers=self._headers(),
+                timeout=10,
+            )
             resp.raise_for_status()
             for item in resp.json().get("data") or []:
                 value = int(item.get("max_model_len") or 0)
@@ -2068,15 +2134,17 @@ class VllmClient:
         # check "on page open" passes a short explicit timeout.
         try:
             t = timeout if timeout is not None else self.timeout
+            models_url = f"{self.url}/models"
+            req_kwargs: dict = {"timeout": t}
             if self.api_key or self.extra_headers:
-                resp = requests.get(
-                    f"{self.url}/models",
-                    headers=self._headers(),
-                    timeout=t,
-                    allow_redirects=False,
-                )
-            else:
-                resp = requests.get(f"{self.url}/models", timeout=t)
+                req_kwargs["headers"] = self._headers()
+            resp = safe_request(
+                "GET",
+                models_url,
+                allow_local=self._allow_local(models_url),
+                requests_module=requests,
+                **req_kwargs,
+            )
             resp.raise_for_status()
             return True
         except Exception:  # noqa: BLE001
@@ -2094,15 +2162,17 @@ class VllmClient:
             return self._test_native_sidecar(timeout=timeout)
         started = time.perf_counter()
         try:
+            models_url = f"{self.url}/models"
+            req_kwargs: dict = {"timeout": timeout}
             if self.api_key or self.extra_headers:
-                resp = requests.get(
-                    f"{self.url}/models",
-                    headers=self._headers(),
-                    timeout=timeout,
-                    allow_redirects=False,
-                )
-            else:
-                resp = requests.get(f"{self.url}/models", timeout=timeout)
+                req_kwargs["headers"] = self._headers()
+            resp = safe_request(
+                "GET",
+                models_url,
+                allow_local=self._allow_local(models_url),
+                requests_module=requests,
+                **req_kwargs,
+            )
             resp.raise_for_status()
             latency_ms = round((time.perf_counter() - started) * 1000, 1)
             data = resp.json()
@@ -2162,7 +2232,14 @@ class VllmClient:
         started = time.perf_counter()
         error: str | None = None
         try:
-            resp = requests.get(f"{self.native_url}/health", timeout=timeout)
+            health_url = f"{self.native_url}/health"
+            resp = safe_request(
+                "GET",
+                health_url,
+                allow_local=self._allow_local(health_url),
+                requests_module=requests,
+                timeout=timeout,
+            )
             resp.raise_for_status()
             data = resp.json()
             status = str(data.get("status") or "") if isinstance(data, dict) else ""
@@ -2199,8 +2276,11 @@ class VllmClient:
         if not self.api_key:
             return result(False, "LlamaIndex API key missing")
         def send(host: str) -> requests.Response:
-            return requests.get(
+            return safe_request(
+                "GET",
                 f"{host}/api/v2/parse/versions",
+                allow_local=False,
+                requests_module=requests,
                 headers=self._llamaindex_headers(),
                 timeout=max(5.0, timeout),
             )
@@ -2258,8 +2338,14 @@ class VllmClient:
             }
 
         try:
-            response = requests.post(
-                endpoint, json=payload, headers=headers, timeout=max(timeout, 30.0)
+            response = safe_request(
+                "POST",
+                endpoint,
+                allow_local=self._allow_local(endpoint),
+                requests_module=requests,
+                json=payload,
+                headers=headers,
+                timeout=max(timeout, 30.0),
             )
         except requests.exceptions.RequestException as exc:
             return result(False, str(exc))

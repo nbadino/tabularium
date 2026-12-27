@@ -76,7 +76,10 @@ def _fetch(client: httpx.Client, url: str, target: Path, limit: int, accept: str
         try:
             with client.stream("GET", url, headers={"Accept": accept}) as response:
                 if response.is_redirect:
-                    url = iiif.https(urljoin(url, response.headers["location"]))
+                    location = response.headers.get("location")
+                    if not location:
+                        raise FetchError("iiif_unreachable", host=host)
+                    url = iiif.https(urljoin(url, location))
                     continue
                 if response.status_code != 200:
                     raise FetchError(

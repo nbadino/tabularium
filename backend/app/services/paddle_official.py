@@ -23,6 +23,7 @@ from PIL import Image
 from .. import config
 from . import paddle_runtime
 from .model_labels import PADDLE_LABELS
+from .url_security import is_loopback_url, safe_request
 
 
 _DEFAULT_SUBPROCESS_RUN = subprocess.run
@@ -538,7 +539,13 @@ def _last_meaningful_line(text: str) -> str:
 def _endpoint_alive(url: str, timeout: float = 3.0) -> bool:
     """Does the model's server answer? It costs three seconds, not three minutes."""
     try:
-        response = requests.get(url.rstrip("/") + "/models", timeout=timeout)
+        response = safe_request(
+            "GET",
+            url.rstrip("/") + "/models",
+            timeout=timeout,
+            allow_local=is_loopback_url(url),
+            requests_module=requests,
+        )
     except Exception:  # noqa: BLE001 - any transport error is "does not answer"
         return False
     return response.status_code < 500

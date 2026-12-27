@@ -7,7 +7,7 @@ from pydantic import BaseModel, Field
 from ..db import connect
 from ..services import evaluate as evmod
 from ..services.i18n import parse_lang
-from ..services.url_security import validate_endpoint
+from ..services.url_security import is_allowlisted_local_endpoint, validate_endpoint
 from ..services import auth as authsvc
 from .deps import require_resource
 
@@ -41,7 +41,8 @@ def run_evaluation(
     # Checked before the job starts: a refused endpoint is a 400, and no request leaves.
     for url in (payload.server_url, payload.baseline_server_url):
         if url:
-            validate_endpoint(url)
+            allow_local = authsvc.is_local(_auth) or is_allowlisted_local_endpoint(url)
+            validate_endpoint(url, allow_local=allow_local)
     return evmod.start_evaluation(
         project_id,
         server_url=payload.server_url,

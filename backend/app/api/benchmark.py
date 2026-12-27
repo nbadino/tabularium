@@ -19,7 +19,7 @@ from ..services import auth as authsvc
 from ..services import benchmark as benchmod
 from ..services import dataset_builder as builder
 from ..services.i18n import parse_lang
-from ..services.url_security import validate_endpoint
+from ..services.url_security import is_allowlisted_local_endpoint, validate_endpoint
 from .deps import require_resource
 from .projects import _get_project_or_404
 
@@ -72,7 +72,8 @@ def run_benchmark(
     # Same gate as Evaluate: a refused endpoint is a 400, and no request leaves.
     for target in payload.targets:
         if target.url:
-            validate_endpoint(target.url)
+            allow_local = authsvc.is_local(_auth) or is_allowlisted_local_endpoint(target.url)
+            validate_endpoint(target.url, allow_local=allow_local)
     try:
         return benchmod.start_benchmark(
             project_id,

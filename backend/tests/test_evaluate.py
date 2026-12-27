@@ -488,8 +488,9 @@ def test_ping_uses_the_client_timeout():
 
     seen: dict = {}
 
-    def fake_get(url, timeout=None):
+    def fake_get(url, timeout=None, **kwargs):
         seen["timeout"] = timeout
+        seen["allow_redirects"] = kwargs.get("allow_redirects")
         raise requests.exceptions.ConnectTimeout("spento")
 
     original = requests.get
