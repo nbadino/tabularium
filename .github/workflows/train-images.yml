@@ -2,9 +2,34 @@ name: train-images
 
 on:
   workflow_dispatch:
-  # main only: a feature branch must never overwrite the mutable tags cloud runs pull.
+    inputs:
+      profile:
+        description: "Training image profile to build (or 'all')"
+        required: true
+        default: "all"
+        type: choice
+        options:
+          - all
+          - qwen
+          - legacy
+          - glm
+          - paddle
+          - dots
+          - uocr2
+          - layout
+  # main only pushes to GHCR; pull_request validates Dockerfiles with push: false.
   push:
     branches: [main]
+    paths:
+      - "docker/train-qwen/**"
+      - "docker/train-legacy/**"
+      - "docker/train-glm/**"
+      - "docker/train-paddle/**"
+      - "docker/train-dots/**"
+      - "docker/train-uocr2/**"
+      - "docker/train-layout/**"
+      - ".github/workflows/train-images.yml"
+  pull_request:
     paths:
       - "docker/train-qwen/**"
       - "docker/train-legacy/**"
@@ -17,38 +42,130 @@ on:
 
 permissions:
   contents: read
-  packages: write
 
-# Never two builds pushing the same tag at once; queue, do not cancel.
+# Cancel superseded PR runs; never cancel queued main pushes/dispatches.
 concurrency:
   group: ${{ github.workflow }}-${{ github.ref }}
-  cancel-in-progress: false
+  cancel-in-progress: ${{ github.ref != 'refs/heads/main' }}
 
 jobs:
-  build:
+  detect:
     runs-on: ubuntu-latest
+    outputs:
+      matrix: ${{ steps.detect.outputs.matrix }}
+      has_changes: ${{ steps.detect.outputs.has_changes }}
+    steps:
+      - if: github.event_name != 'workflow_dispatch'
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          fetch-depth: 0
+      - id: detect
+        name: Detect affected training profiles
+        shell: python3 {0}
+        env:
+          EVENT_NAME: ${{ github.event_name }}
+          INPUT_PROFILE: ${{ inputs.profile }}
+          PR_BASE_SHA: ${{ github.event.pull_request.base.sha }}
+          PR_HEAD_SHA: ${{ github.event.pull_request.head.sha }}
+          PUSH_BEFORE_SHA: ${{ github.event.before }}
+          PUSH_AFTER_SHA: ${{ github.sha }}
+        run: |
+          import json
+          import os
+          import subprocess
+
+          ALL_PROFILES = ["qwen", "legacy", "glm", "paddle", "dots", "uocr2", "layout"]
+          WORKFLOW_PATH = ".github/workflows/train-images.yml"
+          ZERO_SHA = "0" * 40
+
+
+          def commit_exists(sha: str) -> bool:
+              if not sha or sha == ZERO_SHA:
+                  return False
+              res = subprocess.run(
+                  ["git", "cat-file", "-e", f"{sha}^{{commit}}"],
+                  stdout=subprocess.DEVNULL,
+                  stderr=subprocess.DEVNULL,
+              )
+              return res.returncode == 0
+
+
+          def git_diff_names(*args: str) -> list[str] | None:
+              try:
+                  out = subprocess.check_output(
+                      ["git", "-c", "core.quotepath=false", "diff", "--name-only", *args],
+                      text=True,
+                  )
+              except subprocess.CalledProcessError:
+                  return None
+              return [line.strip() for line in out.splitlines() if line.strip()]
+
+
+          def detect_profiles() -> list[str]:
+              event = os.environ.get("EVENT_NAME", "")
+              if event == "workflow_dispatch":
+                  choice = os.environ.get("INPUT_PROFILE", "all") or "all"
+                  if choice == "all":
+                      return list(ALL_PROFILES)
+                  if choice not in ALL_PROFILES:
+                      raise SystemExit(f"Unknown profile: {choice}")
+                  return [choice]
+
+              changed_files: list[str] | None = None
+              if event == "pull_request":
+                  base = os.environ.get("PR_BASE_SHA", "")
+                  head = os.environ.get("PR_HEAD_SHA", "")
+                  if commit_exists(base) and commit_exists(head):
+                      changed_files = git_diff_names(f"{base}...{head}")
+                  elif commit_exists("HEAD^1") and commit_exists("HEAD"):
+                      changed_files = git_diff_names("HEAD^1", "HEAD")
+              elif event == "push":
+                  before = os.environ.get("PUSH_BEFORE_SHA", "")
+                  after = os.environ.get("PUSH_AFTER_SHA", "")
+                  if commit_exists(before) and commit_exists(after):
+                      changed_files = git_diff_names(before, after)
+
+              if changed_files is None:
+                  return list(ALL_PROFILES)
+
+              if WORKFLOW_PATH in changed_files:
+                  return list(ALL_PROFILES)
+
+              return [
+                  profile
+                  for profile in ALL_PROFILES
+                  if any(f.startswith(f"docker/train-{profile}/") for f in changed_files)
+              ]
+
+
+          profiles = detect_profiles()
+          matrix = {"include": [{"profile": p, "tag": f"{p}-v1"} for p in profiles]}
+          has_changes = "true" if profiles else "false"
+          matrix_json = json.dumps(matrix, separators=(",", ":"))
+
+          print(f"Selected profiles: {profiles}")
+          print(f"has_changes={has_changes}")
+          print(f"matrix={matrix_json}")
+
+          with open(os.environ["GITHUB_OUTPUT"], "a", encoding="utf-8") as fh:
+              fh.write(f"has_changes={has_changes}\n")
+              fh.write(f"matrix={matrix_json}\n")
+
+  build:
+    needs: detect
+    if: needs.detect.outputs.has_changes == 'true'
+    runs-on: ubuntu-latest
+    permissions:
+      contents: read
+      packages: write
     strategy:
       fail-fast: false
-      matrix:
-        include:
-          - profile: qwen
-            tag: qwen-v1
-          - profile: legacy
-            tag: legacy-v1
-          - profile: glm
-            tag: glm-v1
-          - profile: paddle
-            tag: paddle-v1
-          - profile: dots
-            tag: dots-v1
-          - profile: uocr2
-            tag: uocr2-v1
-          - profile: layout
-            tag: layout-v1
+      matrix: ${{ fromJSON(needs.detect.outputs.matrix) }}
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
       - uses: docker/setup-buildx-action@f87e5991a6d7451dcb8d9637bfbc97413f497069 # v4.4.1
-      - uses: docker/login-action@8aa5831fb8d48d8f76594c7ddde61ae58019f550 # v4.8.0
+      - if: github.event_name != 'pull_request'
+        uses: docker/login-action@8aa5831fb8d48d8f76594c7ddde61ae58019f550 # v4.8.0
         with:
           registry: ghcr.io
           username: ${{ github.actor }}
@@ -56,6 +173,8 @@ jobs:
       - uses: docker/build-push-action@c3c9e263c25d99ce0380d002d59b67737d91b0dc # v7.4.0
         with:
           context: docker/train-${{ matrix.profile }}
-          push: true
-          tags: ghcr.io/nbadino/tabularium-train-${{ matrix.profile }}:${{ matrix.tag }}
+          push: ${{ github.event_name != 'pull_request' }}
+          tags: |
+            ghcr.io/nbadino/tabularium-train-${{ matrix.profile }}:${{ matrix.tag }}
+            ghcr.io/nbadino/tabularium-train-${{ matrix.profile }}:${{ matrix.profile }}-${{ github.sha }}
           provenance: false
