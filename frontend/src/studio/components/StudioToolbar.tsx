@@ -19,6 +19,7 @@ import { initialsOf } from '../../lib/avatar'
 import { useFitOneRow } from '../../lib/fitRow'
 import type { LabelDef } from '../../lib/types'
 import type { Tool } from '../types'
+import { useStudioShortcuts } from '../useStudioShortcuts'
 
 const TOOLS = [
   { id: 'select', labelKey: 'annotate.select', key: 'V', Icon: IconSelect },
@@ -56,8 +57,9 @@ export interface StudioToolbarProps {
 
 export default function StudioToolbar(p: StudioToolbarProps) {
   const { t } = useI18n()
+  const { mode: shortcutMode } = useStudioShortcuts()
   const barRef = useRef<HTMLDivElement>(null)
-  useFitOneRow(barRef, 7, [t, p.tool, p.pageId, p.prefillBusy, p.labels.length])
+  useFitOneRow(barRef, 7, [t, p.tool, p.pageId, p.prefillBusy, p.labels.length, shortcutMode])
   const drawing = p.tool === 'rect' || p.tool === 'polygon'
   const off = p.pageId == null || p.prefillBusy
 
@@ -66,23 +68,27 @@ export default function StudioToolbar(p: StudioToolbarProps) {
       <div className="flex overflow-hidden rounded-md border border-[color:var(--color-rule)] bg-[color:var(--color-sheet)]" role="toolbar" aria-label={t('annotate.toolsAria')}>
         {TOOLS.map((tool) => {
           const on = p.tool === tool.id
+          const keyLabel = shortcutMode === 'disabled' ? null : shortcutMode === 'modifier' ? `Alt+${tool.key}` : tool.key
+          const toolLabel = t(tool.labelKey)
           return (
             <button
               key={tool.id}
               type="button"
               onClick={() => p.onTool(tool.id)}
               aria-pressed={on}
-              aria-keyshortcuts={tool.key}
-              title={t('annotate.toolTitle', { tool: t(tool.labelKey), key: tool.key })}
+              aria-keyshortcuts={keyLabel ?? undefined}
+              title={keyLabel ? t('annotate.toolTitle', { tool: toolLabel, key: keyLabel }) : toolLabel}
               className={`btn whitespace-nowrap rounded-none border-0 border-r border-[color:var(--color-rule)] last:border-r-0 ${
                 on ? 'bg-[color:var(--color-sig-plate)] text-white' : ''
               }`}
             >
               <tool.Icon size={13} />
-              <span className="tb-label">{t(tool.labelKey)}</span>
-              <span aria-hidden="true" className={`tb-key mono text-[10.5px] ${on ? 'text-white/70' : 'text-[color:var(--color-ink-3)]'}`}>
-                {tool.key}
-              </span>
+              <span className="tb-label">{toolLabel}</span>
+              {keyLabel && (
+                <span aria-hidden="true" className={`tb-key mono text-[10.5px] ${on ? 'text-white/70' : 'text-[color:var(--color-ink-3)]'}`}>
+                  {keyLabel}
+                </span>
+              )}
             </button>
           )
         })}

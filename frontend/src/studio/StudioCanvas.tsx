@@ -190,8 +190,8 @@ export default function StudioCanvas({
   useEffect(() => {
     const onKey = (e: KeyboardEvent) => {
       if (!interactive) return
-      const t = e.target as HTMLElement
-      if (t?.closest('input, textarea, select, button, a, [contenteditable="true"]')) return
+      const t = e.target
+      if (t instanceof Element && t.closest('input, textarea, select, button, a, [contenteditable="true"]')) return
       if (e.key === 'Delete' && selectedId) {
         e.preventDefault()
         onDeleteBlock(selectedId)
@@ -206,12 +206,17 @@ export default function StudioCanvas({
         e.preventDefault()
         setSpacePan(true)
       }
-      // Zoom from the keyboard, as in system viewers: Ctrl+0 fits, Ctrl +/- zooms in and out. It
-      // avoids the browser zoom on the page.
-      if ((e.ctrlKey || e.metaKey) && (e.key === '0' || e.key === '+' || e.key === '=' || e.key === '-')) {
-        e.preventDefault()
-        if (e.key === '0') vp.fit()
-        else vp.zoomBy(e.key === '-' ? 1 / 1.25 : 1.25)
+      // Canvas keyboard zoom uses Alt+Shift with +, =, -, or 0 so native Ctrl/Cmd browser page
+      // zoom remains unobstructed (WCAG 2.2 SC 1.4.4 / Technique G142).
+      if (e.altKey && e.shiftKey && !e.ctrlKey && !e.metaKey) {
+        const isFit = e.key === '0' || e.key === ')' || e.code === 'Digit0' || e.code === 'Numpad0'
+        const isZoomOut = e.key === '-' || e.key === '_' || e.code === 'Minus' || e.code === 'NumpadSubtract'
+        const isZoomIn = e.key === '+' || e.key === '=' || e.code === 'Equal' || e.code === 'NumpadAdd'
+        if (isFit || isZoomOut || isZoomIn) {
+          e.preventDefault()
+          if (isFit) vp.fit()
+          else vp.zoomBy(isZoomOut ? 1 / 1.25 : 1.25)
+        }
       }
     }
     const onKeyUp = (e: KeyboardEvent) => {

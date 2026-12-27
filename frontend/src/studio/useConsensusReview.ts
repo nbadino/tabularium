@@ -29,6 +29,7 @@ import type { OpenPage } from './useOpenPage'
 import type { PageBlocks } from './usePageBlocks'
 import { usePageConsensus } from './usePageConsensus'
 import type { RemoteChanges } from './useRemoteChanges'
+import { matchStudioShortcut, useStudioShortcuts } from './useStudioShortcuts'
 
 /** The row of the panel that shows one of the user's readings. */
 const rowOf = (item: MineItem) => (item.kind === 'block' ? item.id : `draft-${item.id}`)
@@ -276,17 +277,18 @@ export function useConsensusReview({ open, blocks, drafts, remote, onRemoved, on
     onNext: () => select(nextOpen(clusters, resolved, selected)),
   }
 
+  const { mode: shortcutMode } = useStudioShortcuts()
+
   // Keyboard of the comparison: 1–6 uses the model, X deletes one's own, A it is fine as is (or
-  // reopens), N the next one to see. Never while typing.
+  // reopens), N the next one to see. Never while typing. Routed through the shared shortcut mode.
   useEffect(() => {
     if (!on || !consensus?.comparison) return
     const models = consensus.comparison.models
     const onKey = (e: KeyboardEvent) => {
-      if (e.ctrlKey || e.metaKey || e.altKey) return
-      const target = e.target as HTMLElement | null
-      if (target?.closest('input, textarea, select, [contenteditable="true"]')) return
-      const key = e.key.toLowerCase()
-      if (key === 'n') {
+      if (shortcutMode === 'disabled') return
+      const target = e.target
+      if (target instanceof Element && target.closest('input, textarea, select, [contenteditable="true"]')) return
+      if (matchStudioShortcut(e, shortcutMode, 'n')) {
         e.preventDefault()
         actions.onNext()
         return
@@ -294,14 +296,15 @@ export function useConsensusReview({ open, blocks, drafts, remote, onRemoved, on
       const cluster = clusters.find((c) => c.id === selected)
       if (!cluster) return
       const isTable = isTableCluster(consensus, cluster, mineOf(cluster.id))
-      const model = models[Number.parseInt(key, 10) - 1]
+      const digit = ['1', '2', '3', '4', '5', '6'].find((d) => matchStudioShortcut(e, shortcutMode, d))
+      const model = digit ? models[Number.parseInt(digit, 10) - 1] : undefined
       if (model) {
         e.preventDefault()
         if (!isTable) applyReading(cluster, model)
-      } else if (key === 'x' && !isTable) {
+      } else if (matchStudioShortcut(e, shortcutMode, 'x') && !isTable) {
         e.preventDefault()
         removeMine(cluster)
-      } else if (key === 'a') {
+      } else if (matchStudioShortcut(e, shortcutMode, 'a')) {
         e.preventDefault()
         toggleResolved(cluster)
       }

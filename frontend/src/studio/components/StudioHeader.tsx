@@ -9,6 +9,7 @@ import { Link } from 'react-router'
 import { useI18n } from '../../i18n'
 import { IconCheck, IconNext, IconPrev, IconRedo, IconUndo } from '../../app/icons'
 import { Modal } from '../../app/ui'
+import { formatStudioKeys, matchStudioShortcut, useStudioShortcuts, type ShortcutMode } from '../useStudioShortcuts'
 
 export type StudioFinish = {
   /** verify: approve then move on; next: already approved, only move on; last: approve, nothing after. */
@@ -70,13 +71,14 @@ export default function StudioHeader({
   children?: ReactNode
 }) {
   const { t } = useI18n()
+  const { mode: shortcutMode, setMode: setShortcutMode } = useStudioShortcuts()
   const [shortcutsOpen, setShortcutsOpen] = useState(false)
-  const latest = useRef({ finish, onPrev, onNext })
-  latest.current = { finish, onPrev, onNext }
+  const latest = useRef({ finish, onPrev, onNext, shortcutMode })
+  latest.current = { finish, onPrev, onNext, shortcutMode }
 
   useEffect(() => {
     const onKey = (e: KeyboardEvent) => {
-      const { finish: f, onPrev: prev, onNext: next } = latest.current
+      const { finish: f, onPrev: prev, onNext: next, shortcutMode: activeMode } = latest.current
       if (e.key === 'Enter' && (e.ctrlKey || e.metaKey)) {
         if (f && !f.disabled) {
           e.preventDefault()
@@ -84,10 +86,14 @@ export default function StudioHeader({
         }
         return
       }
-      if (e.ctrlKey || e.metaKey || e.altKey || typing(e.target)) return
-      if (e.key === 'j') next()
-      else if (e.key === 'k') prev()
-      else if (e.key === '?') {
+      if (typing(e.target)) return
+      if (matchStudioShortcut(e, activeMode, 'j')) {
+        if (activeMode === 'modifier') e.preventDefault()
+        next()
+      } else if (matchStudioShortcut(e, activeMode, 'k')) {
+        if (activeMode === 'modifier') e.preventDefault()
+        prev()
+      } else if (matchStudioShortcut(e, activeMode, '?')) {
         e.preventDefault()
         setShortcutsOpen((v) => !v)
       }
@@ -187,21 +193,51 @@ export default function StudioHeader({
       </div>
       {shortcutsOpen && (
         <Modal title={t('studio.shortcutsTitle')} onClose={() => setShortcutsOpen(false)}>
-          <dl className="grid grid-cols-[auto_minmax(0,1fr)] gap-x-4 gap-y-2 p-3 text-[13px]">
-            {[
-              ['V / R / P / H', t('studio.shortcutTools')],
-              ['1 / 2 / 3', t('studio.shortcutViews')],
-              ['J / K', t('studio.shortcutPages')],
-              ['Space', t('studio.shortcutPan')],
-              ['Ctrl+Z / Ctrl+Shift+Z', t('studio.shortcutUndoRedo')],
-              ['Ctrl+Enter', t('studio.shortcutVerify')],
-            ].map(([keys, desc]) => (
-              <div key={keys} className="contents">
-                <dt className="mono font-semibold text-[color:var(--color-ink)]">{keys}</dt>
-                <dd className="text-[color:var(--color-ink-2)]">{desc}</dd>
+          <div className="space-y-3 p-3 text-[13px]">
+            <fieldset className="rounded-md border border-[color:var(--color-rule)] bg-[color:var(--color-fill)] p-2.5">
+              <legend className="px-1 text-[12px] font-semibold text-[color:var(--color-ink)]">
+                {t('studio.shortcutModeLegend')}
+              </legend>
+              <div className="mt-1 flex flex-col gap-1.5">
+                {([
+                  ['single', t('studio.shortcutModeSingle')],
+                  ['modifier', t('studio.shortcutModeModifier')],
+                  ['disabled', t('studio.shortcutModeDisabled')],
+                ] as ReadonlyArray<readonly [ShortcutMode, string]>).map(([value, label]) => (
+                  <label key={value} className="inline-flex cursor-pointer items-center gap-2 text-[13px] text-[color:var(--color-ink)]">
+                    <input
+                      type="radio"
+                      name="studio-shortcut-mode"
+                      value={value}
+                      checked={shortcutMode === value}
+                      onChange={() => setShortcutMode(value)}
+                    />
+                    <span>{label}</span>
+                  </label>
+                ))}
               </div>
-            ))}
-          </dl>
+              <p className="mt-2 text-[12px] text-[color:var(--color-ink-2)]">
+                {t('studio.shortcutModeHint')}
+              </p>
+            </fieldset>
+            <dl className="grid grid-cols-[auto_minmax(0,1fr)] gap-x-4 gap-y-2">
+              {[
+                { id: 'tools', keys: formatStudioKeys(shortcutMode, ['V', 'R', 'P', 'H'], t('studio.shortcutDisabled')), desc: t('studio.shortcutTools'), muted: shortcutMode === 'disabled' },
+                { id: 'pages', keys: formatStudioKeys(shortcutMode, ['J', 'K'], t('studio.shortcutDisabled')), desc: t('studio.shortcutPages'), muted: shortcutMode === 'disabled' },
+                { id: 'help', keys: formatStudioKeys(shortcutMode, ['?'], t('studio.shortcutDisabled')), desc: t('studio.shortcutHelp'), muted: shortcutMode === 'disabled' },
+                { id: 'consensus', keys: formatStudioKeys(shortcutMode, ['N', '1–6', 'X', 'A'], t('studio.shortcutDisabled')), desc: t('studio.shortcutConsensus'), muted: shortcutMode === 'disabled' },
+                { id: 'zoom', keys: 'Alt+Shift++ / - / 0', desc: t('studio.shortcutCanvasZoom'), muted: false },
+                { id: 'pan', keys: 'Space', desc: t('studio.shortcutPan'), muted: false },
+                { id: 'undo', keys: 'Ctrl+Z / Ctrl+Shift+Z', desc: t('studio.shortcutUndoRedo'), muted: false },
+                { id: 'verify', keys: 'Ctrl+Enter', desc: t('studio.shortcutVerify'), muted: false },
+              ].map(({ id, keys, desc, muted }) => (
+                <div key={id} className="contents">
+                  <dt className={`mono font-semibold ${muted ? 'text-[color:var(--color-ink-3)]' : 'text-[color:var(--color-ink)]'}`}>{keys}</dt>
+                  <dd className="text-[color:var(--color-ink-2)]">{desc}</dd>
+                </div>
+              ))}
+            </dl>
+          </div>
         </Modal>
       )}
     </div>

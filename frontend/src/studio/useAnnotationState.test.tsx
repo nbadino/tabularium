@@ -8,6 +8,7 @@ import { afterEach, describe, expect, it, vi, beforeEach } from 'vitest'
 import { cleanup, renderHook, act } from '@testing-library/react'
 import type { BlockOut, PageItem } from '../lib/types'
 import { useAnnotationState } from './useAnnotationState'
+import { SHORTCUTS_STORAGE_KEY, StudioShortcutsProvider, useStudioShortcuts } from './useStudioShortcuts'
 
 const apiPut = vi.fn()
 const apiGet = vi.fn()
@@ -57,11 +58,15 @@ function blockOut(id: number): BlockOut {
 }
 
 beforeEach(() => {
+  localStorage.removeItem(SHORTCUTS_STORAGE_KEY)
   apiPut.mockReset()
   apiPut.mockResolvedValue({ items: [blockOut(101)] })
 })
 
-afterEach(() => cleanup())
+afterEach(() => {
+  cleanup()
+  localStorage.removeItem(SHORTCUTS_STORAGE_KEY)
+})
 
 describe('useAnnotationState — flush and page change', () => {
   it('an edit makes the state dirty, flush cleans it and saves to the right page', async () => {
@@ -173,6 +178,70 @@ it('the advertised shortcuts Polygon and Pan work', () => {
   expect(result.current.tool).toBe('polygon')
   act(() => window.dispatchEvent(new KeyboardEvent('keydown', { key: 'h' })))
   expect(result.current.tool).toBe('pan')
+})
+
+describe('useAnnotationState — shortcut preferences and modifier guards', () => {
+  it('never switches tools on Ctrl/Cmd/Alt combinations in single-key mode', () => {
+    const { result } = renderHook(() => useAnnotationState(page(1), 1, []))
+    const initial = result.current.tool
+    act(() => {
+      window.dispatchEvent(new KeyboardEvent('keydown', { key: 'r', metaKey: true }))
+      window.dispatchEvent(new KeyboardEvent('keydown', { key: 'p', ctrlKey: true }))
+      window.dispatchEvent(new KeyboardEvent('keydown', { key: 'v', altKey: true }))
+    })
+    expect(result.current.tool).toBe(initial)
+
+    act(() => window.dispatchEvent(new KeyboardEvent('keydown', { key: 'r' })))
+    expect(result.current.tool).toBe('rect')
+    act(() => window.dispatchEvent(new KeyboardEvent('keydown', { key: 'v', ctrlKey: true })))
+    expect(result.current.tool).toBe('rect')
+  })
+
+  it('disables bare v/r/p/h shortcuts when shortcut mode is disabled while keeping Ctrl+Z undo', () => {
+    const { result } = renderHook(
+      () => ({ ann: useAnnotationState(page(1), 1, []), shortcuts: useStudioShortcuts() }),
+      { wrapper: ({ children }) => <StudioShortcutsProvider>{children}</StudioShortcutsProvider> },
+    )
+    const initial = result.current.ann.tool
+    act(() => result.current.shortcuts.setMode('disabled'))
+    act(() => {
+      window.dispatchEvent(new KeyboardEvent('keydown', { key: 'r' }))
+      window.dispatchEvent(new KeyboardEvent('keydown', { key: 'p' }))
+      window.dispatchEvent(new KeyboardEvent('keydown', { key: 'h' }))
+      window.dispatchEvent(new KeyboardEvent('keydown', { key: 'v' }))
+    })
+    expect(result.current.ann.tool).toBe(initial)
+
+    act(() => result.current.ann.addBlock({ kind: 'rect', label: 'Text', points: [{ x: 0, y: 0 }, { x: 10, y: 10 }] }))
+    expect(result.current.ann.blocks).toHaveLength(1)
+    act(() => window.dispatchEvent(new KeyboardEvent('keydown', { key: 'z', ctrlKey: true })))
+    expect(result.current.ann.blocks).toHaveLength(0)
+  })
+
+  it('requires Alt modifier in modifier mode and supports macOS Option event.code', () => {
+    const { result } = renderHook(
+      () => ({ ann: useAnnotationState(page(1), 1, []), shortcuts: useStudioShortcuts() }),
+      { wrapper: ({ children }) => <StudioShortcutsProvider>{children}</StudioShortcutsProvider> },
+    )
+    const initial = result.current.ann.tool
+    act(() => result.current.shortcuts.setMode('modifier'))
+
+    act(() => {
+      window.dispatchEvent(new KeyboardEvent('keydown', { key: 'r' }))
+      window.dispatchEvent(new KeyboardEvent('keydown', { key: 'p' }))
+      window.dispatchEvent(new KeyboardEvent('keydown', { key: 'v' }))
+    })
+    expect(result.current.ann.tool).toBe(initial)
+
+    act(() => window.dispatchEvent(new KeyboardEvent('keydown', { key: '®', code: 'KeyR', altKey: true })))
+    expect(result.current.ann.tool).toBe('rect')
+    act(() => window.dispatchEvent(new KeyboardEvent('keydown', { key: 'π', code: 'KeyP', altKey: true })))
+    expect(result.current.ann.tool).toBe('polygon')
+    act(() => window.dispatchEvent(new KeyboardEvent('keydown', { key: '˙', code: 'KeyH', altKey: true })))
+    expect(result.current.ann.tool).toBe('pan')
+    act(() => window.dispatchEvent(new KeyboardEvent('keydown', { key: '√', code: 'KeyV', altKey: true })))
+    expect(result.current.ann.tool).toBe('select')
+  })
 })
 
 it("a model's reading enters in a single undo step: it rewrites, removes and adds", () => {
