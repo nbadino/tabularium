@@ -16,6 +16,7 @@ import json
 import re
 import threading
 import time
+import uuid
 from datetime import UTC, datetime
 from pathlib import Path
 from typing import Any
@@ -199,6 +200,7 @@ def get_run(run_id: int, lang: str | None = None) -> dict[str, Any]:
 # finishes a model again changes the key), each with what is open per area.
 _SUMMARIES_MAX = 20_000
 _SUMMARIES: dict[tuple, tuple[dict[str, Any], dict[int, dict[str, int]]]] = {}
+_SUMMARIES_LOCK = threading.Lock()
 _OPEN_KINDS = ("digits", "text", "missing")
 
 
@@ -228,7 +230,8 @@ def _page_summary(
 ) -> tuple[dict[str, Any], dict[int, dict[str, int]]]:
     """The summary of a page whose models finished as `ended` says, and its open areas."""
     key = (run_id, page_id, ended)
-    cached = _SUMMARIES.get(key)
+    with _SUMMARIES_LOCK:
+        cached = _SUMMARIES.get(key)
     if cached is None:
         comparison = metric.compare_page(
             {
@@ -246,9 +249,10 @@ def _page_summary(
             },
             areas,
         )
-        if len(_SUMMARIES) >= _SUMMARIES_MAX:
-            _SUMMARIES.clear()
-        _SUMMARIES[key] = cached
+        with _SUMMARIES_LOCK:
+            if len(_SUMMARIES) >= _SUMMARIES_MAX:
+                _SUMMARIES.clear()
+            _SUMMARIES[key] = cached
     return cached
 
 
@@ -258,8 +262,19 @@ def _page_summary(
 _OPEN: dict[str, list[Any]] = {}
 _OPEN_LOCK = threading.Lock()
 _OPEN_STATE = {"root": ""}
+_OPEN_PROJECT_LOCKS: dict[int, threading.Lock] = {}
+_OPEN_PROJECT_LOCKS_LOCK = threading.Lock()
 # Seconds of comparing in one request; the caller asks again for the rest.
 OPEN_BUDGET_S = 4.0
+
+
+def _open_project_lock(project_id: int) -> threading.Lock:
+    with _OPEN_PROJECT_LOCKS_LOCK:
+        lock = _OPEN_PROJECT_LOCKS.get(project_id)
+        if lock is None:
+            lock = threading.Lock()
+            _OPEN_PROJECT_LOCKS[project_id] = lock
+        return lock
 
 
 def _open_file() -> Path:
@@ -267,26 +282,43 @@ def _open_file() -> Path:
 
 
 def _load_open() -> None:
-    if _OPEN_STATE["root"] == str(config.ROOT_DIR):
-        return
-    _OPEN_STATE["root"] = str(config.ROOT_DIR)
-    _OPEN.clear()
+    root = str(config.ROOT_DIR)
+    with _OPEN_LOCK:
+        if _OPEN_STATE["root"] == root:
+            return
+        path = _open_file()
+    loaded: dict[str, list[Any]] = {}
     try:
-        data = json.loads(_open_file().read_text(encoding="utf-8"))
-        _OPEN.update({k: v for k, v in data.items() if isinstance(v, list) and len(v) == 3})
+        data = json.loads(path.read_text(encoding="utf-8"))
+        loaded = {k: v for k, v in data.items() if isinstance(v, list) and len(v) == 3}
     except (OSError, ValueError, AttributeError):
         pass  # No file, or an unreadable one: compared again, as the first time.
+    with _OPEN_LOCK:
+        if _OPEN_STATE["root"] == root:
+            return
+        _OPEN_STATE["root"] = root
+        _OPEN.clear()
+        _OPEN.update(loaded)
 
 
 def _save_open() -> None:
+    with _OPEN_LOCK:
+        snapshot = dict(_OPEN)
     path = _open_file()
+    partial: Path | None = None
     try:
+        payload = json.dumps(snapshot, separators=(",", ":"))
         path.parent.mkdir(parents=True, exist_ok=True)
-        partial = path.with_suffix(".tmp")
-        partial.write_text(json.dumps(_OPEN, separators=(",", ":")), encoding="utf-8")
+        partial = path.with_suffix(f".{threading.get_ident()}.{uuid.uuid4().hex}.tmp")
+        partial.write_text(payload, encoding="utf-8")
         partial.replace(path)
     except OSError:
-        pass  # Only a cache.
+        if partial is not None:
+            try:
+                partial.unlink(missing_ok=True)
+            except OSError:
+                pass
+        # Only a cache.
 
 
 def open_disagreements(project_id: int) -> tuple[dict[int, dict[str, int]], set[int]]:
@@ -296,7 +328,7 @@ def open_disagreements(project_id: int) -> tuple[dict[int, dict[str, int]], set[
     out: dict[int, dict[str, int]] = {}
     pending: set[int] = set()
     deadline = time.monotonic() + OPEN_BUDGET_S
-    with _OPEN_LOCK:
+    with _open_project_lock(project_id):
         _load_open()
         changed = False
         for page_id, (run_id, finished) in runstore.latest_finished(project_id).items():
@@ -304,13 +336,17 @@ def open_disagreements(project_id: int) -> tuple[dict[int, dict[str, int]], set[
                 continue
             ended = tuple(sorted(finished))
             stamp = [run_id, [list(item) for item in ended]]
-            cached = _OPEN.get(str(page_id))
+            page_key = str(page_id)
+            with _OPEN_LOCK:
+                cached = _OPEN.get(page_key)
             if cached is None or cached[:2] != stamp:
                 if time.monotonic() > deadline:
                     pending.add(page_id)
                     continue
                 _, found = _page_summary(run_id, page_id, ended)
-                cached = _OPEN[str(page_id)] = [*stamp, {str(k): v for k, v in found.items()}]
+                cached = [*stamp, {str(k): v for k, v in found.items()}]
+                with _OPEN_LOCK:
+                    _OPEN[page_key] = cached
                 changed = True
             areas = cached[2]
             if areas:
