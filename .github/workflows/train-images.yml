@@ -177,4 +177,4 @@ jobs:
           tags: |
             ghcr.io/nbadino/tabularium-train-${{ matrix.profile }}:${{ matrix.tag }}
             ghcr.io/nbadino/tabularium-train-${{ matrix.profile }}:${{ matrix.profile }}-${{ github.sha }}
-          provenance: false
+          provenance: ${{ github.event_name != 'pull_request' && 'mode=max' || 'false' }}
