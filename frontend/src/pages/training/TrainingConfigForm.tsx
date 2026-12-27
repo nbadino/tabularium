@@ -822,7 +822,7 @@ export default function TrainingConfigForm({
                   >
                     {showAutoLogs ? t('training.hideLogs') : t('training.showLogs')}
                   </button>
-                  {showAutoLogs && <pre id="training-auto-log" className="mono mt-2 max-h-40 overflow-auto whitespace-pre-wrap break-words rounded bg-[color:var(--color-fill)] p-2 text-2xs text-[color:var(--color-ink-2)]">
+                  {showAutoLogs && <pre id="training-auto-log" className="mono mt-2 max-h-40 overflow-auto whitespace-pre-wrap break-words rounded bg-[color:var(--color-sheet)] p-2 text-2xs text-[color:var(--color-ink-2)]">
                     {autoJob.error || autoJob.log}
                   </pre>}
                 </div>

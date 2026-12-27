@@ -18,7 +18,7 @@ const mb = (bytes: number) => (bytes / (1024 * 1024)).toFixed(bytes < 10 * 1024 
 
 export function Bar({ value, label }: { value: number; label: string }) {
   return (
-    <div className="mt-2 h-1.5 overflow-hidden border border-[color:var(--color-rule-strong)]" role="progressbar" aria-label={label} aria-valuenow={Math.round(value * 100)} aria-valuemin={0} aria-valuemax={100}>
+    <div className="mt-2 h-1.5 overflow-hidden border border-[color:var(--color-rule-field)]" role="progressbar" aria-label={label} aria-valuenow={Math.round(value * 100)} aria-valuemin={0} aria-valuemax={100}>
       <div className="h-full bg-[color:var(--color-sig)] transition-[width] duration-300" style={{ width: `${Math.max(3, value * 100)}%` }} />
     </div>
   )

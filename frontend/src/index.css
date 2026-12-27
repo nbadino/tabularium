@@ -54,20 +54,22 @@
   --color-fill-2: #edeae6;
   --color-rule: #e5e3e1;
   --color-rule-strong: #d7d4d1;
-  /* Border of the fields at rest: 3.6:1 on the sheet (WCAG 1.4.11 asks 3:1 for a control's
-     outline; `--color-rule` is 1.2:1, the field disappeared). */
-  --color-rule-field: #8c8681;
+  /* Border of the fields and controls at rest: 3.95:1 on the sheet and >= 3.01:1 on all surfaces
+     (WCAG 1.4.11 asks 3:1 for a control's outline; `--color-rule` is 1.28:1, the field disappeared). */
+  --color-rule-field: #857f7a;
   /* Aliases to the existing tokens: `--color-panel`/`--color-sheet-dim` were referenced in 29
      places (cloud/inference modals) but never defined — every header, tab bar and panel came out
      transparent. No new colour: they reuse `--color-fill`/`--color-fill-2` to stay in the
      existing "sheet" vocabulary instead of introducing a different one only there. */
   --color-panel: var(--color-fill);
   --color-sheet-dim: var(--color-fill-2);
+  --color-danger: var(--color-sig-text);
+  --color-muted: var(--color-ink-3);
 
   /* ---- inchiostro -------------------------------------------------------- */
   --color-ink: #111111;
   --color-ink-2: #55504c;
-  --color-ink-3: #736d69;
+  --color-ink-3: #68625e;
 
   /* ---- signal: a single role, "it is live here" --------------------------- */
   /* A single red, deep: signal, plates and red text are the same #a3000e (8.2:1 on white, 8.2:1
@@ -369,7 +371,7 @@
     align-items: center;
     gap: 6px;
     padding: 5px 12px;
-    border: 1px solid var(--color-rule);
+    border: 1px solid var(--color-rule-field);
     border-radius: var(--radius-md);
     background: var(--color-sheet);
     color: var(--color-ink);
