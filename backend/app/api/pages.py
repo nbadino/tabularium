@@ -169,9 +169,26 @@ def project_sum_failures(
 def project_review_queue(
     project_id: int,
     _auth: ResourceRead,
+    assignee_id: int | None = Query(default=None, ge=1),
+    reviewer_id: int | None = Query(default=None, ge=1),
+    work_state: Literal["annotation", "pending", "changes_requested", "approved"] | None = Query(default=None),
+    collection: str | None = Query(default=None),
+    doubt_kind: Literal["sums_failed", "digits", "text", "missing", "any", "none"] | None = Query(default=None),
+    unassigned_only: bool = Query(default=False),
 ) -> dict:
     """The pages left to review, the most doubtful first (`services/review_queue.py`)."""
-    return review_queue.build(project_id, _current_sums(project_id).pages)
+    if collection is not None and collection != "none" and not collection.isdigit():
+        raise AppError(400, "collection_filter_invalid")
+    return review_queue.build(
+        project_id,
+        _current_sums(project_id).pages,
+        assignee_id=assignee_id,
+        reviewer_id=reviewer_id,
+        work_state=work_state,
+        collection=collection,
+        doubt_kind=doubt_kind,
+        unassigned_only=unassigned_only,
+    )
 
 
 def _current_sums(project_id: int) -> ProjectSumsOut:

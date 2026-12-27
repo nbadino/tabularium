@@ -7,7 +7,7 @@ import { Link, useNavigate, useParams, useSearchParams } from 'react-router'
 import { apiDelete, apiGet, apiPatch, apiPost, apiPut } from '../lib/api'
 import { POLLING_QUERY_DEFAULTS, queryKeys } from '../lib/queries'
 import { MANUAL_PAGE_STATUSES, PAGE_TYPES } from '../lib/types'
-import type { PageItem, PrefillEngines, Project, RecognitionRun, ScanReport, UploadCheck } from '../lib/types'
+import type { BulkWorkReport, PageItem, PrefillEngines, Project, RecognitionRun, ScanReport, UploadCheck, WorkMember } from '../lib/types'
 import { pageTypeLabel, pages as pagesN, statusLabel, STATUS_TONE } from '../lib/vocab'
 import { Badge, ErrorNotice, Field, Loading, Menu, Modal, Module, Select, WarnNotice } from '../app/ui'
 import { PAGES_MIME, PageWall } from '../app/PageWall'
@@ -40,6 +40,7 @@ import { describeError } from '../lib/errors'
 import { CHECK_CHUNK, batchFiles, mergeReports, sendWithRetry, sortFilesByName, splitByCheck } from '../lib/uploadBatches'
 import type { RetryInfo } from '../lib/uploadBatches'
 import { lastPageId, mergeNewPages } from '../lib/pageList'
+import { applyRangeSelection } from '../lib/rangeSelect'
 
 /** Scoped per authenticated user and project so another account never inherits a previous scan report. */
 const reportKey = (userId: string | number, id: number) => `tabularium.scanReport.${userId}.${id}`
@@ -106,6 +107,15 @@ export default function ProjectDetailPage() {
   const [typedName, setTypedName] = useState('')
   const [deleting, setDeleting] = useState(false)
   const [selected, setSelected] = useState<Set<number>>(new Set())
+  const selectionAnchorRef = useRef<number | null>(null)
+  const shiftClickRef = useRef(false)
+  const [workMembers, setWorkMembers] = useState<WorkMember[]>([])
+  const [bulkAssignee, setBulkAssignee] = useState('')
+  const [bulkReviewer, setBulkReviewer] = useState('')
+  const [bulkAssignBusy, setBulkAssignBusy] = useState(false)
+  const [bulkAssignNotice, setBulkAssignNotice] = useState<string | null>(null)
+  const [bulkAssignSkipped, setBulkAssignSkipped] = useState<Array<{ page_id: number; reason: string }>>([])
+  const [assigneeFilter, setAssigneeFilter] = useState('')
   const [approveDrafts, setApproveDrafts] = useState(false)
   const [approveBusy, setApproveBusy] = useState(false)
   const [approveNotice, setApproveNotice] = useState<string | null>(null)
@@ -160,6 +170,18 @@ export default function ProjectDetailPage() {
   const access = project ? projectAccess(project, auth) : null
   const canManage = access?.can_manage === true
   const canEdit = access?.can_edit === true
+
+  useEffect(() => {
+    if (!auth.enabled || !canManage) {
+      setWorkMembers([])
+      return
+    }
+    let alive = true
+    apiGet<{ items: WorkMember[] }>(`/projects/${projectId}/work-members`)
+      .then((res) => { if (alive) setWorkMembers(res.items) })
+      .catch(() => { if (alive) setWorkMembers([]) })
+    return () => { alive = false }
+  }, [auth.enabled, canManage, projectId])
 
   // A file dropped beside the drop area must not replace the app with the file.
   useEffect(() => {
@@ -295,6 +317,10 @@ export default function ProjectDetailPage() {
     setPageQuery('')
     setPageLimit(50)
     setSelected(new Set())
+    selectionAnchorRef.current = null
+    setAssigneeFilter('')
+    setBulkAssignNotice(null)
+    setBulkAssignSkipped([])
     apiGet<Project>(`/projects/${projectId}`)
       .then((p) => { if (!alive) return; setProject(p); writeActiveProject(p.id) })
       .catch((e) => { if (alive) setError(e) })
@@ -725,7 +751,26 @@ export default function ProjectDetailPage() {
 
   // The pages of the collection being looked at (all of them without a filter).
   // In file-name order, so a gap in an uploaded folder shows where it is.
-  const scopedPages = useMemo(() => sortPagesByName(pages.filter((page) => matchesCollection(page, collectionFilter))), [pages, collectionFilter])
+  const assigneeOptions = useMemo(() => {
+    const map = new Map<number, string>()
+    for (const m of workMembers) map.set(m.id, m.username)
+    for (const p of pages) {
+      if (p.work?.assignee_id != null && p.work.assignee_name) {
+        map.set(p.work.assignee_id, p.work.assignee_name)
+      }
+    }
+    return [...map.entries()].sort((a, b) => a[1].localeCompare(b[1]))
+  }, [workMembers, pages])
+  const showWorkUi = auth.enabled || pages.some((p) => Boolean(p.work?.assignee_id || p.work?.reviewer_id))
+  const scopedPages = useMemo(() => {
+    const inCollection = pages.filter((page) => matchesCollection(page, collectionFilter))
+    const byAssignee = assigneeFilter === '__unassigned'
+      ? inCollection.filter((page) => !page.work?.assignee_id)
+      : assigneeFilter
+        ? inCollection.filter((page) => String(page.work?.assignee_id ?? '') === assigneeFilter)
+        : inCollection
+    return sortPagesByName(byAssignee)
+  }, [pages, collectionFilter, assigneeFilter])
   const filteredPages = useMemo(() => {
     const query = pageQuery.trim().toLocaleLowerCase()
     return query ? scopedPages.filter((page) => pageLabel(page).toLocaleLowerCase().includes(query)) : scopedPages
@@ -733,6 +778,7 @@ export default function ProjectDetailPage() {
 
   const selectCollection = (filter: CollectionFilter) => {
     setSelected(new Set())
+    selectionAnchorRef.current = null
     setMoveNotice(null)
     setParam('collezione', filter === 'all' ? null : String(filter))
   }
@@ -808,15 +854,84 @@ export default function ProjectDetailPage() {
   const coverCandidate = selected.size === 1 ? pages.find((p) => selected.has(p.id) && p.collection_id != null) ?? null : null
   const coverCollection = coverCandidate ? collections?.collections.find((c) => c.id === coverCandidate.collection_id) ?? null : null
 
-  const allSelected = scopedPages.length > 0 && scopedPages.every((p) => selected.has(p.id))
-  const toggleAll = () => setSelected(allSelected ? new Set() : new Set(scopedPages.map((p) => p.id)))
-  const toggleOne = (pid: number) =>
+  const filteredPageIds = useMemo(() => filteredPages.map((p) => p.id), [filteredPages])
+  const allSelected = filteredPages.length > 0 && filteredPages.every((p) => selected.has(p.id))
+  const toggleAll = () => {
+    selectionAnchorRef.current = null
+    setSelected(allSelected ? new Set() : new Set(filteredPageIds))
+  }
+  const toggleOne = (pid: number, shiftKey = false, orderedIds?: number[]) => {
+    const order = orderedIds ?? filteredPageIds
     setSelected((cur) => {
-      const next = new Set(cur)
-      if (next.has(pid)) next.delete(pid)
-      else next.add(pid)
-      return next
+      const res = applyRangeSelection(order, cur, pid, selectionAnchorRef.current, shiftKey)
+      selectionAnchorRef.current = res.anchorId
+      return res.selected
     })
+  }
+
+  const applyBulkAssign = async () => {
+    if (bulkAssignBusy || selected.size === 0) return
+    if (bulkAssignee && bulkAssignee === bulkReviewer) return
+    const assigneeId = bulkAssignee ? Number(bulkAssignee) : null
+    const reviewerId = bulkReviewer ? Number(bulkReviewer) : null
+    const selectedPages = pages.filter((p) => selected.has(p.id))
+    const needsConfirm = selectedPages.filter((p) => {
+      const w = p.work
+      if (!w || w.state === 'annotation') return false
+      return (w.assignee_id ?? null) !== assigneeId || (w.reviewer_id ?? null) !== reviewerId
+    })
+    let confirmReassign = false
+    if (needsConfirm.length > 0) {
+      const ok = await confirm({
+        title: t('work.bulkReassignTitle'),
+        message: tn('work.bulkReassignHint', needsConfirm.length),
+      })
+      if (!ok) return
+      confirmReassign = true
+    }
+    const expectedVersions: Record<number, number> = {}
+    for (const p of selectedPages) {
+      expectedVersions[p.id] = p.work?.version ?? 0
+    }
+    setBulkAssignBusy(true)
+    setBulkAssignNotice(null)
+    setBulkAssignSkipped([])
+    setError(null)
+    try {
+      const res = await apiPost<BulkWorkReport>(`/projects/${projectId}/pages/bulk-work`, {
+        page_ids: selectedPages.map((p) => p.id),
+        assignee_id: assigneeId,
+        reviewer_id: reviewerId,
+        expected_versions: expectedVersions,
+        confirm_reassign: confirmReassign,
+      })
+      const updatedById = new Map(res.items.map((item) => [item.page_id, item]))
+      if (updatedById.size > 0) {
+        setPages((cur) => cur.map((p) => {
+          const nextWork = updatedById.get(p.id)
+          if (!nextWork) return p
+          const nextStatus = p.status === 'qa' || p.status === 'approved' || p.status === 'exported' ? 'annotated' : p.status
+          return { ...p, work: nextWork, status: nextStatus }
+        }))
+      }
+      setBulkAssignNotice(t('work.bulkResult', {
+        updated: res.updated,
+        unchanged: res.unchanged,
+        skipped: res.skipped_count,
+      }))
+      setBulkAssignSkipped(res.skipped.map((s) => ({ page_id: s.page_id, reason: s.reason })))
+      if (res.skipped_count === 0) {
+        setSelected(new Set())
+        selectionAnchorRef.current = null
+      } else {
+        setSelected(new Set(res.skipped.map((s) => s.page_id)))
+      }
+    } catch (e) {
+      setError(e)
+    } finally {
+      setBulkAssignBusy(false)
+    }
+  }
 
   const th =
     'px-2 py-1 text-left text-[11px] font-semibold uppercase tracking-[0.04em] text-[color:var(--color-ink-2)]'
@@ -1246,6 +1361,27 @@ export default function ProjectDetailPage() {
               {t(v === 'thumbs' ? 'project.viewThumbs' : 'project.viewTable')}
             </button>
           ))}
+          {showWorkUi && (
+            <label className="ml-2 inline-flex items-center gap-1.5 text-[12px] text-[color:var(--color-ink-2)]">
+              <span>{t('work.filterAssignee')}</span>
+              <select
+                aria-label={t('work.filterAssignee')}
+                className="fld !w-auto !py-1 !text-[12px]"
+                value={assigneeFilter}
+                onChange={(e) => {
+                  setAssigneeFilter(e.target.value)
+                  setSelected(new Set())
+                  selectionAnchorRef.current = null
+                }}
+              >
+                <option value="">{t('work.filterAll')}</option>
+                <option value="__unassigned">{t('work.unassigned')}</option>
+                {assigneeOptions.map(([uid, uname]) => (
+                  <option key={uid} value={String(uid)}>{uname}</option>
+                ))}
+              </select>
+            </label>
+          )}
           {/* A project that does not use collections looks as before: one quiet link. */}
           {canEdit && collections && !hasCollections && (
             <button type="button" className="ml-auto text-[12px] text-[color:var(--color-sig-text)] underline-offset-2 hover:underline" onClick={() => setNameDialog({ collection: null })}>
@@ -1271,16 +1407,75 @@ export default function ProjectDetailPage() {
             </button>
           )}
           {hasCollections && view === 'thumbs' && <span className="text-[12px] text-[color:var(--color-ink-2)]">{tn('collections.dragHint', selected.size)}</span>}
+          {auth.enabled && canManage && (
+            <div className="flex flex-wrap items-center gap-1.5 border-l border-[color:var(--color-rule)] pl-2">
+              <label className="inline-flex items-center gap-1 text-[12px] text-[color:var(--color-ink-2)]">
+                <span>{t('work.annotator')}</span>
+                <select
+                  aria-label={t('work.annotator')}
+                  className="fld !w-auto !py-0.5 !text-[12px]"
+                  value={bulkAssignee}
+                  disabled={bulkAssignBusy}
+                  onChange={(e) => setBulkAssignee(e.target.value)}
+                >
+                  <option value="">{t('work.unassigned')}</option>
+                  {workMembers.map((m) => (
+                    <option key={m.id} value={String(m.id)}>{m.username}</option>
+                  ))}
+                </select>
+              </label>
+              <label className="inline-flex items-center gap-1 text-[12px] text-[color:var(--color-ink-2)]">
+                <span>{t('work.reviewer')}</span>
+                <select
+                  aria-label={t('work.reviewer')}
+                  className="fld !w-auto !py-0.5 !text-[12px]"
+                  value={bulkReviewer}
+                  disabled={bulkAssignBusy}
+                  onChange={(e) => setBulkReviewer(e.target.value)}
+                >
+                  <option value="">{t('work.unassigned')}</option>
+                  {workMembers.map((m) => (
+                    <option key={m.id} value={String(m.id)} disabled={String(m.id) === bulkAssignee}>{m.username}</option>
+                  ))}
+                </select>
+              </label>
+              <button
+                type="button"
+                className="btn btn-sm"
+                disabled={bulkAssignBusy || Boolean(bulkAssignee && bulkAssignee === bulkReviewer)}
+                onClick={() => void applyBulkAssign()}
+              >
+                {t('work.bulkAssign')}
+              </button>
+            </div>
+          )}
           <div className="ml-auto flex flex-wrap items-center gap-2">
             <button type="button" className="btn btn-sm text-[color:var(--color-sig-text)]" onClick={() => void removePages([...selected])}>
               <IconTrash size={12} />
               {tn('project.deletePages', selected.size)}
             </button>
-            <button type="button" className="btn btn-sm" onClick={() => setSelected(new Set())}>{t('project.deselect')}</button>
+            <button type="button" className="btn btn-sm" onClick={() => { setSelected(new Set()); selectionAnchorRef.current = null }}>{t('project.deselect')}</button>
           </div>
         </div>
       )}
       {moveNotice && selected.size === 0 && <p role="status" className="mb-3 text-[12px] text-[color:var(--color-ok)]">{moveNotice}</p>}
+      {bulkAssignNotice && (
+        <div role="status" className="mb-3 rounded-[var(--radius-md)] border border-[color:var(--color-rule)] bg-[color:var(--color-fill)] px-3 py-2 text-[12px]">
+          <p className="font-semibold text-[color:var(--color-ink)]">{bulkAssignNotice}</p>
+          {bulkAssignSkipped.length > 0 && (
+            <ul className="mt-1 list-inside list-disc space-y-0.5 text-[color:var(--color-ink-2)]">
+              {bulkAssignSkipped.map((item) => {
+                const match = pages.find((p) => p.id === item.page_id)
+                return (
+                  <li key={item.page_id}>
+                    <span className="mono">{match ? pageLabel(match) : `#${item.page_id}`}</span>: {item.reason}
+                  </li>
+                )
+              })}
+            </ul>
+          )}
+        </div>
+      )}
 
       {view === 'thumbs' && pages.length > 0 && (
         scopedPages.length > 0
@@ -1416,6 +1611,7 @@ export default function ProjectDetailPage() {
                   <th className={`${th} hidden w-16 xl:table-cell`}>{t('project.colNumber')}</th>
                   <th className={`${th} w-36`}>{t('project.colType')}</th>
                   <th className={`${th} w-32`}>{t('project.colStatus')}</th>
+                  {showWorkUi && <th className={`${th} w-44`}>{t('work.colWork')}</th>}
                   <th className={`${th} w-32`}>{t('project.colAction')}</th>
                 </tr>
               </thead>
@@ -1435,7 +1631,12 @@ export default function ProjectDetailPage() {
                       <input
                         type="checkbox"
                         checked={selected.has(p.id)}
-                        onChange={() => toggleOne(p.id)}
+                        onClick={(e) => { shiftClickRef.current = e.shiftKey }}
+                        onChange={() => {
+                          const shift = shiftClickRef.current
+                          shiftClickRef.current = false
+                          toggleOne(p.id, shift)
+                        }}
                         aria-label={t('project.selectPage', { path: label })}
                       />
                     </td>
@@ -1514,6 +1715,25 @@ export default function ProjectDetailPage() {
                         className="fld !py-0.5 !text-[12px]"
                       />
                     </td>
+                    {showWorkUi && (
+                      <td className={td}>
+                        {p.work && (p.work.assignee_name || p.work.reviewer_name) ? (
+                          <div className="flex flex-col gap-0.5">
+                            <span className="truncate text-[11px] text-[color:var(--color-ink)]">
+                              {p.work.assignee_name ?? t('work.unassigned')}
+                              {p.work.reviewer_name ? ` → ${p.work.reviewer_name}` : ''}
+                            </span>
+                            <div>
+                              <Badge tone={p.work.state === 'approved' ? 'ok' : p.work.state === 'changes_requested' ? 'warn' : 'neutral'}>
+                                {t(`work.state.${p.work.state}`)}
+                              </Badge>
+                            </div>
+                          </div>
+                        ) : (
+                          <span className="text-[11px] text-[color:var(--color-ink-3)]">{t('work.unassigned')}</span>
+                        )}
+                      </td>
+                    )}
                     <td className={td}>
                       <div className="flex items-center gap-1.5">
                         {p.status !== 'approved' && p.status !== 'exported' ? (

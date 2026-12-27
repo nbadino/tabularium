@@ -12,6 +12,7 @@ from __future__ import annotations
 
 from typing import Any
 
+from ..adapters import assignment as workstore
 from ..adapters import pages as pagestore
 from . import consensus
 
@@ -19,11 +20,39 @@ DONE = {"approved", "exported"}
 _AGREED = {"digits": 0, "text": 0, "missing": 0}
 
 
-def build(project_id: int, sums: dict[int, Any]) -> dict[str, Any]:
+def _matches_doubt(item: dict[str, Any], doubt_kind: str) -> bool:
+    if doubt_kind == "sums_failed":
+        return item["sums_failed"] > 0
+    if doubt_kind == "digits":
+        return item["digits"] > 0
+    if doubt_kind == "text":
+        return item["text"] > 0
+    if doubt_kind == "missing":
+        return item["missing"] > 0
+    if doubt_kind == "any":
+        return item["doubts"] > 0
+    if doubt_kind == "none":
+        return item["doubts"] == 0
+    return True
+
+
+def build(
+    project_id: int,
+    sums: dict[int, Any],
+    *,
+    assignee_id: int | None = None,
+    reviewer_id: int | None = None,
+    work_state: str | None = None,
+    collection: str | None = None,
+    doubt_kind: str | None = None,
+    unassigned_only: bool = False,
+) -> dict[str, Any]:
     """`sums`: per page, the sums found in its tables (`checks`) and how many fail (`failed`)."""
     pages, _ = pagestore.list_for_project(project_id)
     open_pages = [page for page in pages if page["status"] not in DONE]
     disagreements, pending = consensus.open_disagreements(project_id)
+    work_by_page = {row["page_id"]: row for row in workstore.work_rows(project_id)}
+    collection_id_filter = int(collection) if collection is not None and collection != "none" else None
     items = []
     for page in open_pages:
         if not page["blocks"]:
@@ -33,7 +62,8 @@ def build(project_id: int, sums: dict[int, Any]) -> dict[str, Any]:
         found = disagreements.get(page["id"], _AGREED) if page["drafts"] else _AGREED
         checks = sums.get(page["id"])
         failed = checks.failed if checks else 0
-        items.append({
+        work = work_by_page.get(page["id"])
+        item = {
             "page_id": page["id"],
             **{key: page[key] for key in ("rel_path", "pdf_page", "page_no", "status", "drafts")},
             **found,
@@ -42,7 +72,29 @@ def build(project_id: int, sums: dict[int, Any]) -> dict[str, Any]:
             "sums_checked": checks.checks if checks else 0,
             "compared": compared,
             "checked": compared or checks is not None,
-        })
+            "collection_id": page.get("collection_id"),
+            "assignee_id": work["assignee_id"] if work else None,
+            "assignee_name": work["assignee_name"] if work else None,
+            "reviewer_id": work["reviewer_id"] if work else None,
+            "reviewer_name": work["reviewer_name"] if work else None,
+            "work_state": work["state"] if work else "annotation",
+            "work_version": work["version"] if work else 0,
+        }
+        if collection == "none" and item["collection_id"] is not None:
+            continue
+        if collection_id_filter is not None and item["collection_id"] != collection_id_filter:
+            continue
+        if unassigned_only and (item["assignee_id"] is not None or item["reviewer_id"] is not None):
+            continue
+        if assignee_id is not None and item["assignee_id"] != assignee_id:
+            continue
+        if reviewer_id is not None and item["reviewer_id"] != reviewer_id:
+            continue
+        if work_state is not None and item["work_state"] != work_state:
+            continue
+        if doubt_kind is not None and not _matches_doubt(item, doubt_kind):
+            continue
+        items.append(item)
     # The sort is stable: equal pages stay in the order of the archive.
     items.sort(key=lambda item: (
         -item["doubts"], -(item["sums_failed"] + item["digits"]), item["checked"], -item["drafts"],

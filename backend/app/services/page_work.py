@@ -2,6 +2,7 @@
 from __future__ import annotations
 from fastapi import HTTPException
 from ..adapters import assignment as workstore
+from ..adapters import pages as pagestore
 from . import auth, audit, pages
 from .i18n import msg
 from ..errors import AppError
@@ -83,6 +84,91 @@ def assign(conn, page_id: int, assignee_id: int | None, reviewer_id: int | None,
     audit.record(conn, user, 'page.assigned', resource_type='page', resource_id=page_id,
                  payload={'assignee_id': assignee_id, 'reviewer_id': reviewer_id})
     return get_work(conn, page_id, user)
+
+
+def bulk_assign(
+    conn,
+    project_id: int,
+    page_ids: list[int],
+    assignee_id: int | None,
+    reviewer_id: int | None,
+    user: dict,
+    lang: str,
+    *,
+    expected_versions: dict[int, int] | None = None,
+    confirm_reassign: bool = False,
+) -> dict:
+    """Assign an annotator and reviewer across multiple pages in one transaction."""
+    conn.execute('BEGIN IMMEDIATE')
+    if not managed(conn, project_id, user):
+        fail('work_manager_only', lang, 403)
+    if assignee_id is not None and assignee_id == reviewer_id:
+        fail('work_distinct', lang, 422)
+    eligible = {u['id'] for u in candidates(conn, project_id)}
+    if any(uid is not None and uid not in eligible for uid in (assignee_id, reviewer_id)):
+        fail('work_member_required', lang, 422)
+
+    project_page_ids = set(pagestore.ids_of_project(project_id, conn))
+    existing = project_work(conn, project_id, user)
+
+    seen: set[int] = set()
+    unique_ids: list[int] = []
+    for raw_pid in page_ids:
+        pid = int(raw_pid)
+        if pid not in seen:
+            seen.add(pid)
+            unique_ids.append(pid)
+
+    updated_ids: list[int] = []
+    unchanged = 0
+    skipped: list[dict] = []
+
+    for pid in unique_ids:
+        if pid not in project_page_ids:
+            skipped.append({'page_id': pid, 'code': 'page_not_found', 'reason': msg('page_not_found', lang)})
+            continue
+        item = existing.get(pid)
+        current_version = item['version'] if item else 0
+        current_state = item['state'] if item else 'annotation'
+        current_assignee = item['assignee_id'] if item else None
+        current_reviewer = item['reviewer_id'] if item else None
+
+        if expected_versions is not None and pid in expected_versions and current_version != expected_versions[pid]:
+            skipped.append({'page_id': pid, 'code': 'work_conflict', 'reason': msg('work_conflict', lang)})
+            continue
+        if current_assignee == assignee_id and current_reviewer == reviewer_id:
+            unchanged += 1
+            continue
+        if current_state != 'annotation' and not confirm_reassign:
+            skipped.append({
+                'page_id': pid,
+                'code': 'work_reassign_confirm_required',
+                'reason': msg('work_reassign_confirm_required', lang),
+            })
+            continue
+
+        workstore.upsert(conn, pid, assignee_id, reviewer_id)
+        workstore.reopen_if_settled(conn, pid)
+        audit.record(
+            conn,
+            user,
+            'page.assigned',
+            resource_type='page',
+            resource_id=pid,
+            payload={'assignee_id': assignee_id, 'reviewer_id': reviewer_id, 'bulk': True},
+        )
+        updated_ids.append(pid)
+
+    refreshed = project_work(conn, project_id, user) if updated_ids else {}
+    updated_items = [refreshed[pid] for pid in updated_ids if pid in refreshed]
+    return {
+        'updated': len(updated_items),
+        'updated_ids': updated_ids,
+        'unchanged': unchanged,
+        'skipped_count': len(skipped),
+        'skipped': skipped,
+        'items': updated_items,
+    }
 
 
 def ready(conn, page_id: int, lang: str, *, require_verified_cells: bool = True):

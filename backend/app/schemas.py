@@ -324,6 +324,13 @@ class ReviewQueueItem(BaseModel):
     compared: bool
     # False: no comparison and no sums, so zero doubts says nothing about the page.
     checked: bool
+    collection_id: int | None = None
+    assignee_id: int | None = None
+    assignee_name: str | None = None
+    reviewer_id: int | None = None
+    reviewer_name: str | None = None
+    work_state: str = "annotation"
+    work_version: int = 0
 
 
 class ReviewQueueOut(BaseModel):
