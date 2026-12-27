@@ -23,6 +23,10 @@ router = APIRouter(
 )
 
 
+def _require_admin_write(user: dict = Depends(require_resource(write=True))) -> dict:
+    return authsvc.require_admin(user)
+
+
 def _require_project(project_id: int) -> None:
     from ..api.projects import _get_project_or_404  # noqa: PLC0415
 
@@ -41,7 +45,7 @@ def training_start(
     project_id: int,
     payload: TrainConfig,
     request: Request,
-    user: dict = Depends(require_resource(write=True)),
+    user: dict = Depends(_require_admin_write),
 ) -> dict:
     _require_project(project_id)
     lang = parse_lang(request.headers.get("accept-language"))
@@ -64,7 +68,7 @@ def training_preflight(
     project_id: int,
     payload: TrainConfig,
     request: Request,
-    _auth: dict = Depends(require_resource(write=True)),
+    _auth: dict = Depends(_require_admin_write),
 ) -> dict:
     """Check dataset, repo/env and GPU before the start."""
     _require_project(project_id)
@@ -100,7 +104,7 @@ def training_status(
 @router.post("/api/projects/{project_id}/training/stop")
 def training_stop(
     project_id: int,
-    user: dict = Depends(require_resource(write=True)),
+    user: dict = Depends(_require_admin_write),
 ) -> dict:
     _require_project(project_id)
     result = trainer.stop_run(project_id)
@@ -113,7 +117,7 @@ def training_stop(
 def training_cleanup(
     project_id: int,
     payload: dict,
-    user: dict = Depends(require_resource(write=True)),
+    user: dict = Depends(_require_admin_write),
 ) -> dict:
     """Remove a remote run's directory after an explicit confirmation."""
     _require_project(project_id)
@@ -140,7 +144,7 @@ def training_cleanup(
 def training_recover(
     project_id: int,
     payload: dict,
-    user: dict = Depends(require_resource(write=True)),
+    user: dict = Depends(_require_admin_write),
 ) -> dict:
     """Mark a failed run finished when the training exited 0 and its checkpoints
     are downloaded and verified, and only a later bookkeeping step failed.
@@ -188,7 +192,7 @@ def training_prepare_checkpoint_status(
 def training_prepare_checkpoint(
     project_id: int,
     payload: dict,
-    user: dict = Depends(require_resource(write=True)),
+    user: dict = Depends(_require_admin_write),
 ) -> dict:
     """Start the merge (remote when the run was remote) and the registration in the background."""
     _require_project(project_id)
@@ -310,7 +314,7 @@ def training_auto_cancel(
 def training_register_model(
     project_id: int,
     payload: dict,
-    user: dict = Depends(require_resource(write=True)),
+    user: dict = Depends(_require_admin_write),
 ) -> dict:
     """Make the checkpoint of the last finished run selectable in the Registry."""
     _require_project(project_id)
