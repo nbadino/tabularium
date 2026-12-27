@@ -162,4 +162,143 @@ describe('i18n', () => {
       expect(placeholders(frVal), `placeholder mismatch in fr for ${code}`).toEqual(placeholders(itVal))
     }
   })
+
+  it('has no unreferenced leaf keys across frontend/src and backend/app', () => {
+    // Explicit, minimal allowlist of prefixes constructed dynamically via template literals,
+    // string concatenation, or Python f-strings. Adding a new dynamic lookup requires
+    // documenting its prefix here rather than silently bypassing the unused-key guard.
+    const DYNAMIC_KEY_PREFIXES: readonly string[] = [
+      'about.', // pages/about/AboutPage.tsx, AboutExample.tsx, AboutModels.tsx, AboutPlan.tsx
+      'annotate.transformEngine_', // studio/components/TransformDrawer.tsx
+      'annotate.view', // studio/components/StudioHeader.tsx
+      'cloud.control.', // app/cloud/InstanceStatus.tsx, app/cloud/vast/ServerStep.tsx
+      'consensus.degree.', // studio/components/ConsensusPane.tsx
+      'consensus.history.kind.', // studio/components/ConsensusHistory.tsx
+      'consensus.kind.', // studio/components/ConsensusPane.tsx, TableWorkspacePanel.tsx
+      'consensus.layoutDegree.', // studio/components/ConsensusPane.tsx
+      'consensus.rule.', // studio/components/ConsensusPane.tsx, TableWorkspacePanel.tsx
+      'consensus.state.', // pages/ConsensusPanel.tsx
+      'content.phase.', // studio/components/LiveStream.tsx
+      'errors.codes.', // lib/errors.ts (also checked against backend/app/errors.py above)
+      'evaluate.headline.', // pages/EvaluationPage.tsx
+      'labelNames.', // i18n/labelName.ts
+      'localCompute.reason.', // app/models/registry.ts
+      'modelsHub.dest.', // app/models/DestinationPicker.tsx
+      'modelsHub.hostBlocker.', // app/models/ModelPicker.tsx
+      'modelsHub.llamaIndex.', // app/models/LlamaIndexSetup.tsx
+      'modelsHub.local.', // app/models/LocalSetup.tsx
+      'modelsHub.task.', // app/models/ModelPicker.tsx
+      'project.activity.', // app/ActivityFeed.tsx
+      'projects.step', // pages/ProjectsPage.tsx
+      'recognition.export.', // app/ExportDialog.tsx, app/RunExport.tsx
+      'recognition.filter.', // pages/ResultsPage.tsx
+      'recognition.provider.', // pages/RecognizePage.tsx, ResultsPage.tsx, ModelsHubPage.tsx, etc.
+      'settings.paddleLayoutShape.', // backend/app/models/types.py
+      'settings.paddleWorkflow.', // backend/app/models/types.py
+      'settings.params.', // pages/settings/ModelSettingsSection.tsx
+      'sidebar.filter.', // studio/components/PageSidebar.tsx
+      'sidebar.sumsFailed', // studio/components/PageSidebar.tsx
+      'sidebar.sumsOk', // studio/components/PageSidebar.tsx
+      'table.', // studio/components/SplitColumnDialog.tsx, TableWorkspacePanel.tsx, StructureRepairsMenu.tsx
+      'tags.attr.', // studio/components/TaggedTextEditor.tsx
+      'tags.type.', // studio/components/TaggedTextEditor.tsx
+      'team.filter.', // pages/ProjectsPage.tsx
+      'training.comparison.metrics.', // pages/training/TrainingDashboard.tsx
+      'training.comparison.phases.', // pages/training/TrainingDashboard.tsx
+      'training.comparison.verdicts.', // pages/training/TrainingDashboard.tsx
+      'training.dashboard.activity.', // pages/training/TrainingDashboard.tsx
+      'training.dashboard.prepare_', // pages/training/TrainingDashboard.tsx
+      'training.dashboard.shortPhases.', // pages/training/TrainingDashboard.tsx
+      'training.envNote.', // pages/training/TrainingConfigForm.tsx
+      'training.gold.reasons.', // pages/training/GoldEvalPanel.tsx
+      'training.where.', // pages/training/TrainingConfigForm.tsx
+      'users.role', // app/Layout.tsx, pages/UsersPage.tsx, pages/settings/AccountSection.tsx
+      'vocab.family.', // lib/vocab.ts
+      'vocab.pageType.', // lib/vocab.ts
+      'vocab.runState.', // lib/vocab.ts
+      'vocab.splitStrategy.', // lib/vocab.ts
+      'vocab.status.', // lib/vocab.ts
+      'vocab.trainType.', // lib/vocab.ts
+      'work.filter.', // studio/components/PageSidebar.tsx
+      'work.state.', // studio/components/PageWorkControl.tsx
+      'zip.reason.', // app/ZipImportDialog.tsx
+    ]
+
+    const collectLeaves = (node: Record<string, unknown>, prefix: string, out: string[]) => {
+      for (const [k, v] of Object.entries(node)) {
+        const key = prefix ? `${prefix}.${k}` : k
+        if (typeof v === 'string') {
+          out.push(key)
+        } else if (v && typeof v === 'object') {
+          const keys = Object.keys(v)
+          if (
+            keys.length === 2 &&
+            'one' in v &&
+            'other' in v &&
+            typeof (v as Record<string, unknown>).one === 'string' &&
+            typeof (v as Record<string, unknown>).other === 'string'
+          ) {
+            out.push(key)
+          } else {
+            collectLeaves(v as Record<string, unknown>, key, out)
+          }
+        }
+      }
+    }
+
+    const walkFiles = (
+      dir: string,
+      exts: readonly string[],
+      skip: Set<string>,
+      out: string[],
+    ) => {
+      for (const entry of fs.readdirSync(dir, { withFileTypes: true })) {
+        const full = path.join(dir, entry.name)
+        if (skip.has(full)) continue
+        if (entry.isDirectory()) {
+          walkFiles(full, exts, skip, out)
+        } else if (exts.some((ext) => entry.name.endsWith(ext))) {
+          out.push(full)
+        }
+      }
+    }
+
+    const frontendSrc = path.resolve(__dirname, '..')
+    const backendApp = path.resolve(__dirname, '../../../backend/app')
+    const dictFiles = new Set([
+      path.resolve(__dirname, 'en.ts'),
+      path.resolve(__dirname, 'it.ts'),
+      path.resolve(__dirname, 'fr.ts'),
+    ])
+
+    const sourceFiles: string[] = []
+    walkFiles(frontendSrc, ['.ts', '.tsx'], dictFiles, sourceFiles)
+    walkFiles(backendApp, ['.py'], new Set(), sourceFiles)
+
+    // Collect every dotted identifier token across frontend/src and backend/app for O(1) exact lookup.
+    const referencedTokens = new Set<string>()
+    const tokenRe = /[A-Za-z0-9_]+(?:\.[A-Za-z0-9_-]+)+/g
+    for (const file of sourceFiles) {
+      const content = fs.readFileSync(file, 'utf-8')
+      let m: RegExpExecArray | null
+      tokenRe.lastIndex = 0
+      while ((m = tokenRe.exec(content)) !== null) {
+        referencedTokens.add(m[0])
+      }
+    }
+
+    const leaves: string[] = []
+    collectLeaves(itDict, '', leaves)
+
+    const unused = leaves.filter(
+      (key) =>
+        !referencedTokens.has(key) &&
+        !DYNAMIC_KEY_PREFIXES.some((prefix) => key.startsWith(prefix)),
+    )
+
+    expect(
+      unused,
+      `Found ${unused.length} unreferenced i18n leaf key(s):\n${unused.join('\n')}`,
+    ).toEqual([])
+  })
 })
