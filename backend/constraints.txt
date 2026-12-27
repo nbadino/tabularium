@@ -201,7 +201,7 @@ pyyaml==6.0.5
     #   omegaconf
     #   rapidocr
     #   uvicorn
-rapidfuzz==3.14.6
+rapidfuzz==4.0.1
     # via
     #   -c /dev/fd/11
     #   -r requirements.txt
