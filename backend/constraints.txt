@@ -85,7 +85,7 @@ httpcore==1.0.9
     # via
     #   -c /dev/fd/11
     #   httpx
-httpcore2==2.18.1 ; sys_platform != 'emscripten'
+httpcore2==2.18.2 ; sys_platform != 'emscripten'
     # via
     #   -c /dev/fd/11
     #   httpx2
@@ -97,7 +97,7 @@ httpx==0.29.0
     # via
     #   -c /dev/fd/11
     #   -r requirements.txt
-httpx2==2.18.1
+httpx2==2.18.2
     # via
     #   -c /dev/fd/11
     #   huggingface-hub
