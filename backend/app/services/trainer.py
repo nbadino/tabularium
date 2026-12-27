@@ -10,7 +10,6 @@ import os
 import signal
 import shlex
 import shutil
-import sqlite3
 import subprocess
 import tempfile
 import threading
@@ -31,11 +30,10 @@ from .trainer_script import (
     resolve_config,
 )
 from . import train_recipes
-from .training_executor import RemoteProcess, SshExecutor, TrainingRecipe, executor_from_config
+from .training_executor import SshExecutor, TrainingRecipe, executor_from_config
 from .artifacts import write_manifest, verify_manifest
 from .i18n import msg
 from ..adapters import jobs as jobstore
-from ..db import connect
 
 REMOTE_PROVIDERS = {"ssh", "vast", "runpod"}
 

@@ -9,7 +9,6 @@ from __future__ import annotations
 from concurrent.futures import Future, ThreadPoolExecutor
 from contextlib import ExitStack
 import copy
-import json
 import logging
 import threading
 
@@ -28,14 +27,9 @@ from ..domain.consensus import iou
 from ..domain.prefill import (
     _TABLE_MIN_COLS,
     _TABLE_MIN_ROWS,
-    _iou,
     _nms_lite,
     _table_cluster,
     _scale_bbox,
-    _containment,
-    _box_of,
-    _label_of,
-    _drop_nested_duplicates,
     _dedupe_model_items,
 )
 from . import model_labels

@@ -232,7 +232,6 @@ def is_installed(adapter_id: str) -> bool:
 
 
 def install_state(adapter_id: str) -> dict:
-    storage = models_dir(adapter_id)
     d = model_path(adapter_id)
     stored = _read_state(adapter_id)
     active = _ACTIVE.get(adapter_id)

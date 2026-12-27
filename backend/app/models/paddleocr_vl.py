@@ -9,10 +9,8 @@ from __future__ import annotations
 from ..models.base import Declared, ModelSpec, SettingsSpec
 from ..models.types import (
     PADDLE_TRAIN_PROMPTS,
-    PADDLE_WORKFLOW_FIELDS,
     RECOGNITION_FAMILIES,
     ServeRecipe,
-    WorkflowField,
     paddle_workflow_fields,
 )
 PADDLE_LABELS: dict[str, str] = {

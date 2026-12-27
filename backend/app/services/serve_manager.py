@@ -37,7 +37,6 @@ from typing import Any
 
 from .. import config
 from ..adapters import jobs as jobstore
-from ..db import connect
 from . import _runtime_venv, hardware, indra_runtime, local_runtime, mlx_runtime, ocria_runtime, process_probe, sglang_runtime, vendor_repos
 from .model_adapters import get_adapter
 from .model_registry import (
@@ -215,7 +214,7 @@ def _local_runner(adapter_id: str):
     the name to the module that implements it. Adding a model with its own MLX server is
     a declaration plus one entry here, not another branch in `start()`.
     """
-    from . import mineru_mlx_runtime, mlx_runtime, serve_recipes
+    from . import mineru_mlx_runtime, serve_recipes
 
     def _standard(model_path: str, port: int, overrides: dict) -> list[str]:
         return mlx_runtime.serve_argv(model_path, port=port, settings=overrides)

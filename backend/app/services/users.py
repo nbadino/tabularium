@@ -9,7 +9,6 @@ import re
 import sqlite3
 from datetime import UTC, datetime, timedelta
 
-from fastapi import HTTPException
 
 from ..adapters import users as accountstore
 from . import security

@@ -9,7 +9,6 @@ or an inference server.
 """
 from __future__ import annotations
 
-from typing import Any
 
 # A register: at least six lines over three columns. Below that it is prose that
 # happens to line up, and promoting it to a table would be a wrong correction.

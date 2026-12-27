@@ -19,7 +19,6 @@ from . import pages as pagesvc
 from . import recognition as recognitionsvc
 from . import run_documents
 from . import searchable_pdf
-from .i18n import msg
 
 log = logging.getLogger(__name__)
 

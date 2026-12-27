@@ -11,7 +11,6 @@ import json
 import time
 from pathlib import Path
 
-from app import config
 from app.db import connect, init_db
 from app.services import inference, pages
 from app.domain import otsl

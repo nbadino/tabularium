@@ -20,12 +20,10 @@ from __future__ import annotations
 import uuid
 from typing import Any
 
-from fastapi import HTTPException
 
 from ..adapters import compute_profiles as profilestore
 from ..adapters import model_keys as keystore
 from . import auth as authsvc
-from .i18n import msg
 from ..errors import AppError
 
 MAX_KEY_LENGTH = 4096

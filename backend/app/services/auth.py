@@ -20,13 +20,12 @@ from __future__ import annotations
 
 from datetime import UTC, datetime, timedelta
 
-from fastapi import HTTPException, Request, Response
+from fastapi import Request, Response
 
 from .. import config
 from ..adapters import api_tokens as tokenstore
 from ..db import connect
 from . import security
-from .i18n import msg
 from ..errors import AppError
 
 ROLE_ORDER = {"viewer": 0, "editor": 1, "admin": 2}

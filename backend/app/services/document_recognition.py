@@ -166,7 +166,7 @@ def recognize(
                 fallback_page(batch[0])
                 pending = pending[1:]
                 continue
-            finish, text = "interrupted", ""
+            finish = "interrupted"
         stream.finish(complete=finish not in {"length", "interrupted"})
         done = stream.done
         log(f"document request: {done} of {len(batch)} pages (finish={finish}, usage={usage})")

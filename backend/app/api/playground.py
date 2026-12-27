@@ -19,7 +19,6 @@ from ..services import paddle_official
 from ..services import pages as pagesvc
 from ..services import auth as authsvc
 from ..services import table_hint as table_hint_svc
-from ..services.i18n import msg, parse_lang
 from ..errors import AppError, raise_mapped_error
 from .deps import CurrentUser
 
@@ -149,7 +148,6 @@ def _parse_with_model_image(
     use_official = native == "official"
     use_end2end = not use_official and not modes.get("supports_two_stage") and modes.get("supports_end2end")
     if not use_official and not use_end2end and not modes.get("supports_two_stage"):
-        lang = parse_lang(request.headers.get("accept-language"))
         raise AppError(409, 'playground_needs_layout', params={'model': client.model or client.adapter.adapter_id})
 
     try:
@@ -224,7 +222,6 @@ def _parse_with_ocr_image(image, w: int, h: int, request: Request) -> dict:
 
     engine = ocrmod.OcrEngine()
     if not engine.available:
-        lang = parse_lang(request.headers.get("accept-language"))
         raise AppError(409, 'playground_ocr_unavailable')
     sx = w / image.width if image.width else 1.0
     sy = h / image.height if image.height else 1.0

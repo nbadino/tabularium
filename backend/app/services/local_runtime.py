@@ -17,7 +17,7 @@ from __future__ import annotations
 
 import subprocess
 import sys
-import venv  # re-exported for test monkeypatching
+import venv as venv
 from pathlib import Path
 
 from .. import config

@@ -7,7 +7,7 @@ Runtime 1.24 or later and Indra's GPU build is pinned to 1.23.2. Created under
 from __future__ import annotations
 
 import subprocess
-import venv  # re-exported for test monkeypatching
+import venv as venv
 from pathlib import Path
 
 from .. import config

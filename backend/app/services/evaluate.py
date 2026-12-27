@@ -22,7 +22,6 @@ from ..domain import otsl as otslmod
 from . import pages as pagesvc
 from . import table_hint as table_hint_svc
 from .i18n import msg
-from .. import config
 from ..adapters import projects as projectstore
 
 _TEXT_LABELS = {l.name for l in labeling.DEFAULT_LABELS if l.prompt_kind == "text"}

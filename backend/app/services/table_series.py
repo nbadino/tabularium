@@ -14,11 +14,9 @@ from collections.abc import Iterator
 from pathlib import Path
 from typing import Any
 
-from fastapi import HTTPException
 
 from ..adapters import pages as pagestore
 from ..domain import table_series as domain
-from .i18n import msg
 from .table_checks import number
 from ..errors import AppError
 

@@ -218,8 +218,6 @@ def maybe_auto_deskew(
     """
     import shutil
 
-    from . import images as imgmod
-
     active = _active_transform_path(page["id"])
     if active is not None and not _has_invalid_transform(page):
         img = Image.open(active)
@@ -258,8 +256,6 @@ def peek_page_image_for_prefetch(
     Never persists deskew files, thumbnails, or PDF extractions so cancelling a batch
     before `page` starts leaves zero side effects (R9).
     """
-    from . import images as imgmod
-
     try:
         active = _active_transform_path(page["id"])
         if active is not None and not _has_invalid_transform(page):

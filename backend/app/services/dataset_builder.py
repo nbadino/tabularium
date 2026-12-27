@@ -470,7 +470,6 @@ def build_datasets(
     if scope_ids is not None:
         page_data = {pid: data for pid, data in page_data.items() if pid in scope_ids}
     collection_scope["pages"] = len(page_data)
-    pages = [d["page"] for d in page_data.values()]
     total_pages = exportstore.page_count(project_id)
 
     # --- split per page --------------------------------------------------------

@@ -1,7 +1,7 @@
 """Deterministic sampling for the initial pilot."""
 from __future__ import annotations
 
-import json
+import json as json
 import random
 from collections import defaultdict
 

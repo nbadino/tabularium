@@ -10,7 +10,6 @@ import json
 from collections import OrderedDict
 from typing import TYPE_CHECKING
 
-from fastapi import HTTPException
 
 from ..adapters import annotations as annotationstore
 from . import audit as auditsvc

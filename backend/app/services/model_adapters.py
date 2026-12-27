@@ -14,10 +14,9 @@ import json
 import math
 import re
 import shlex
-from dataclasses import asdict, dataclass, field, replace
+from dataclasses import asdict, dataclass, replace
 from html import escape
 from html.parser import HTMLParser
-from pathlib import Path
 from typing import Protocol
 
 from .. import config

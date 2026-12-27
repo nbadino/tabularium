@@ -13,7 +13,7 @@ import subprocess
 import sys
 import threading
 import time
-import venv  # re-exported for test monkeypatching
+import venv as venv
 from pathlib import Path
 
 from .. import config

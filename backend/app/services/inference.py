@@ -5,14 +5,12 @@ The bboxes the model emits are on the 0-1000 scale.
 """
 from __future__ import annotations
 
-import ast
 import base64
 import hashlib
 import io
 import json
 import os
 import re
-import sqlite3
 import threading
 import time
 import uuid
@@ -2595,7 +2593,6 @@ def _adapter_for_endpoint(model: str, url: str) -> str | None:
 
 def save_inference_config(cfg: dict) -> None:
     """Save the inference configuration in SQLite's meta table."""
-    from ..db import connect  # noqa: PLC0415
 
     items = []
     if "enabled" in cfg:

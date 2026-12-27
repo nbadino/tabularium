@@ -16,7 +16,6 @@ from contextlib import asynccontextmanager
 from fastapi import FastAPI, HTTPException, Request
 import httpx
 from PIL import Image, UnidentifiedImageError
-from starlette.concurrency import run_in_threadpool
 
 _lock = asyncio.Lock()
 _client = None
