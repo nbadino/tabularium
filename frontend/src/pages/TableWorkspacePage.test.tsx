@@ -168,19 +168,53 @@ describe('TableWorkspacePage', () => {
     await waitFor(() => expect(saveBtn).not.toBeDisabled())
   })
 
-  it('shows "Chiudi finestra" and closes window when opened from Studio popup', () => {
+  it('shows "Chiudi finestra" and closes window when opened from Studio popup', async () => {
     setupApis()
     Object.defineProperty(window, 'opener', { configurable: true, value: { closed: false, focus: vi.fn() } })
     const closeSpy = vi.spyOn(window, 'close').mockImplementation(() => {})
-    render(
-      <MemoryRouter initialEntries={['/tabella/25']}>
-        <Routes>
-          <Route path="/tabella/:blockId" element={<TableWorkspacePage block={BLOCK} page={PAGE} />} />
-        </Routes>
-      </MemoryRouter>,
-    )
-    fireEvent.click(screen.getByRole('button', { name: /Chiudi finestra/ }))
-    return waitFor(() => expect(closeSpy).toHaveBeenCalledTimes(1))
+    try {
+      render(
+        <MemoryRouter initialEntries={['/tabella/25']}>
+          <Routes>
+            <Route path="/tabella/:blockId" element={<TableWorkspacePage block={BLOCK} page={PAGE} />} />
+          </Routes>
+        </MemoryRouter>,
+      )
+      fireEvent.click(screen.getByRole('button', { name: /Chiudi finestra/ }))
+      await waitFor(() => expect(closeSpy).toHaveBeenCalledTimes(1))
+    } finally {
+      closeSpy.mockRestore()
+    }
+  })
+
+  it('cancels the popup close fallback timer on unmount so it does not fire after teardown', async () => {
+    setupApis()
+    Object.defineProperty(window, 'opener', { configurable: true, value: { closed: false, focus: vi.fn() } })
+    const closeSpy = vi.spyOn(window, 'close').mockImplementation(() => {})
+    const clearSpy = vi.spyOn(window, 'clearTimeout')
+    const closedGetter = vi.fn(() => false)
+    const origClosedDesc = Object.getOwnPropertyDescriptor(window, 'closed')
+    Object.defineProperty(window, 'closed', { configurable: true, get: closedGetter })
+    try {
+      const { unmount } = render(
+        <MemoryRouter initialEntries={['/tabella/25']}>
+          <Routes>
+            <Route path="/tabella/:blockId" element={<TableWorkspacePage block={BLOCK} page={PAGE} />} />
+            <Route path="/progetti/:projectId/studio" element={<div data-testid="studio-dest" />} />
+          </Routes>
+        </MemoryRouter>,
+      )
+      fireEvent.click(screen.getByRole('button', { name: /Chiudi finestra/ }))
+      await waitFor(() => expect(closeSpy).toHaveBeenCalledTimes(1))
+      unmount()
+      await new Promise((resolve) => setTimeout(resolve, 250))
+      expect(clearSpy).toHaveBeenCalled()
+      expect(closedGetter).not.toHaveBeenCalled()
+    } finally {
+      closeSpy.mockRestore()
+      clearSpy.mockRestore()
+      if (origClosedDesc) Object.defineProperty(window, 'closed', origClosedDesc)
+    }
   })
 
   it('resolves clean filename via /projects/{id}/pages when page prop is omitted without calling /pages/{id}', async () => {

@@ -41,6 +41,18 @@ export default function TableWorkspacePage({ block, page: initialPage }: { block
   const imageUrl = useMemo(() => pageId ? `${API_BASE}/pages/${pageId}/preview` : null, [pageId])
   const navigate = useNavigate()
   const flushRef = useRef<(() => Promise<void>) | null>(null)
+  const closeFallbackTimerRef = useRef<number | null>(null)
+  const mountedRef = useRef(true)
+  useEffect(() => {
+    mountedRef.current = true
+    return () => {
+      mountedRef.current = false
+      if (closeFallbackTimerRef.current !== null) {
+        window.clearTimeout(closeFallbackTimerRef.current)
+        closeFallbackTimerRef.current = null
+      }
+    }
+  }, [])
   const [confirmed, setConfirmed] = useState(block ? Boolean(block.confirmed) : params.get('confirmed') === '1')
   // Opened from Studio as a secondary window: returning closes/focuses the Studio tab instead of duplicating it.
   const fromStudio = Boolean(window.opener && !window.opener.closed)
@@ -53,11 +65,22 @@ export default function TableWorkspacePage({ block, page: initialPage }: { block
   const closeAndReturn = async () => {
     try {
       await flushRef.current?.()
+      if (!mountedRef.current) return
       if (!fromStudio) { navigate(studioUrl); return }
       window.opener?.focus()
       window.close()
-      window.setTimeout(() => { if (!window.closed) navigate(studioUrl) }, 200)
-    } catch (e) { setError(e) }
+      if (closeFallbackTimerRef.current !== null) {
+        window.clearTimeout(closeFallbackTimerRef.current)
+      }
+      closeFallbackTimerRef.current = window.setTimeout(() => {
+        closeFallbackTimerRef.current = null
+        if (mountedRef.current && typeof window !== 'undefined' && !window.closed) {
+          navigate(studioUrl)
+        }
+      }, 200)
+    } catch (e) {
+      if (mountedRef.current) setError(e)
+    }
   }
 
   if (!Number.isInteger(serverId) || serverId < 1) {
