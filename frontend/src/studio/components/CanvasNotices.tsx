@@ -64,8 +64,9 @@ export function PrefillNotice({ children, onClose }: { children: ReactNode; onCl
   return (
     <div className="float-layer absolute left-3 top-3 z-20 flex max-w-md items-start gap-2 border border-[color:var(--color-ok)] bg-[color:var(--color-ok-wash)] p-2.5 text-xs text-[color:var(--color-ok)]" role="status">
       <span className="min-w-0 flex-1">{children}</span>
-      <button type="button" onClick={onClose} aria-label={t('common.close')} className="shrink-0 p-0.5 text-[color:var(--color-ok)] hover:opacity-75">
+      <button type="button" onClick={onClose} aria-label={t('common.close')} title={t('common.close')} className="btn btn-sm shrink-0 text-[color:var(--color-ok)]">
         <IconClose size={12} />
+        <span>{t('common.close')}</span>
       </button>
     </div>
   )

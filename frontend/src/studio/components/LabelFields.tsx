@@ -4,7 +4,7 @@
  * them, so the two surfaces stay aligned without duplicating the markup.
  */
 import { useEffect, useState } from 'react'
-import { Field } from '../../app/ui'
+import { Field, Select } from '../../app/ui'
 import { useI18n } from '../../i18n'
 import type { LabelInput } from '../../lib/types'
 import { LABEL_KINDS, requiresPrompt } from '../../lib/labels'
@@ -100,17 +100,16 @@ export default function LabelFields({
           </div>
         </Field>
         <Field label={t('labels.kind')}>
-          <select
+          <Select
             className="fld"
+            ariaLabel={t('labels.kind')}
             value={draft.prompt_kind}
-            onChange={(e) => onDraft({ prompt_kind: e.target.value as LabelInput['prompt_kind'] })}
-          >
-            {LABEL_KINDS.map((kind) => (
-              <option key={kind} value={kind}>
-                {t(LABEL_KIND_KEY[kind])}
-              </option>
-            ))}
-          </select>
+            onChange={(v) => onDraft({ prompt_kind: v as LabelInput['prompt_kind'] })}
+            options={LABEL_KINDS.map((kind) => ({
+              value: kind,
+              label: t(LABEL_KIND_KEY[kind]),
+            }))}
+          />
         </Field>
       </div>
       <Field

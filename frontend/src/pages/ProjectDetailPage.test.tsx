@@ -51,12 +51,12 @@ function Where() {
   return <output data-testid="where">{pathname + search}</output>
 }
 
-function renderPage() {
+function renderPage(entry = '/projects/5') {
   return render(
     <TestQueryProvider>
-      <MemoryRouter initialEntries={['/progetti/5']}>
+      <MemoryRouter initialEntries={[entry]}>
         <Routes>
-          <Route path="/progetti/:id" element={<ProjectDetailPage />} />
+          <Route path="/projects/:id" element={<ProjectDetailPage />} />
           <Route path="*" element={<Where />} />
         </Routes>
       </MemoryRouter>
@@ -141,7 +141,7 @@ describe('ProjectDetailPage — Pages tab', () => {
     state.pages = [page(1, 'new'), page(2, 'new'), page(3, 'approved', 2)]
     renderPage()
     fireEvent.click(await screen.findByRole('button', { name: 'Riconosci 2 pagine' }))
-    await waitFor(() => expect(screen.getByTestId('where')).toHaveTextContent('/progetti/5/riconoscimenti/77'))
+    await waitFor(() => expect(screen.getByTestId('where')).toHaveTextContent('/projects/5/recognitions/77'))
     expect(state.posted[0].path).toBe('/projects/5/recognition-runs')
     expect(state.posted[0].body).toMatchObject({ page_ids: [1, 2], engine: 'ocr' })
   })
@@ -150,16 +150,24 @@ describe('ProjectDetailPage — Pages tab', () => {
     const confirmSpy = vi.spyOn(window, 'confirm').mockReturnValue(true)
     state.pages = [page(1, 'new', 3, 3), page(2, 'new')]
     renderPage()
-    expect(await screen.findByRole('link', { name: /p1\.png/ })).toHaveAttribute('href', '/progetti/5/studio?page=1')
+    expect(await screen.findByRole('link', { name: /p1\.png/ })).toHaveAttribute('href', '/projects/5/studio?page=1')
     expect(screen.queryByText('Registro pagine')).not.toBeInTheDocument()
     fireEvent.click(screen.getByRole('button', { name: 'Tabella' }))
     expect(await screen.findByText('Registro pagine')).toBeInTheDocument()
-    expect(screen.getByRole('link', { name: 'p1.png' })).toHaveAttribute('href', '/progetti/5/studio?page=1')
+    expect(screen.getByRole('link', { name: 'p1.png' })).toHaveAttribute('href', '/projects/5/studio?page=1')
 
-    fireEvent.click(screen.getByRole('button', { name: 'Elimina p1.png' }))
+    const deleteBtn = screen.getByRole('button', { name: 'Elimina p1.png' })
+    expect(deleteBtn).toHaveTextContent('Elimina')
+    fireEvent.click(deleteBtn)
     await waitFor(() => expect(state.posted).toContainEqual({ path: '/projects/5/pages/delete', body: { page_ids: [1] } }))
     await waitFor(() => expect(screen.queryByRole('link', { name: 'p1.png' })).not.toBeInTheDocument())
     confirmSpy.mockRestore()
+  })
+
+  it('accepts legacy Italian vista=tabella query parameter', async () => {
+    state.pages = [page(1, 'new', 1, 0)]
+    renderPage('/projects/5?vista=tabella')
+    expect(await screen.findByText('Registro pagine')).toBeInTheDocument()
   })
 
   it('keeps scan report hidden when project loading fails', async () => {
@@ -179,7 +187,7 @@ describe('ProjectDetailPage — Pages tab', () => {
     expect(screen.queryByText('Pilot iniziale')).not.toBeInTheDocument()
     expect(screen.queryByText('Attività recente')).not.toBeInTheDocument()
     const menu = screen.getByText('Altre azioni').closest('details') as HTMLElement
-    expect(within(menu).getByRole('link', { name: 'Avanzate' })).toHaveAttribute('href', '/progetti/5/avanzate')
+    expect(within(menu).getByRole('link', { name: 'Avanzate' })).toHaveAttribute('href', '/projects/5/advanced')
   })
 
   it('stages bulk-edit fields until Apply is submitted and avoids apiPatch on per-row Select arrow traversal', async () => {
@@ -196,10 +204,16 @@ describe('ProjectDetailPage — Pages tab', () => {
     expect(applyBtn).toBeDisabled()
 
     // Changing bulk fields dispatches zero apiPatch calls until submit.
-    const pageTypeSelect = screen.getByLabelText('Tipo pagina') as HTMLSelectElement
-    const firstPageType = pageTypeSelect.options[1].value
-    fireEvent.change(pageTypeSelect, { target: { value: firstPageType } })
-    fireEvent.change(screen.getByLabelText('Stato'), { target: { value: 'review' } })
+    const pageTypeSelect = screen.getByRole('combobox', { name: 'Tipo pagina' })
+    fireEvent.click(pageTypeSelect)
+    const pageTypeListbox = await screen.findByRole('listbox', { name: 'Tipo pagina' })
+    const firstPageTypeBtn = within(pageTypeListbox).getAllByRole('option')[1]
+    const firstPageType = firstPageTypeBtn.getAttribute('data-value')!
+    fireEvent.click(firstPageTypeBtn)
+    const bulkStatusSelect = screen.getByRole('combobox', { name: 'Stato' })
+    fireEvent.click(bulkStatusSelect)
+    const bulkStatusListbox = await screen.findByRole('listbox', { name: 'Stato' })
+    fireEvent.click(bulkStatusListbox.querySelector<HTMLButtonElement>('[data-value="review"]')!)
     expect(apiPatch).not.toHaveBeenCalled()
     expect(applyBtn).toBeEnabled()
 

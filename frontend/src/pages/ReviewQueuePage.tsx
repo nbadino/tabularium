@@ -2,7 +2,7 @@
 import { useEffect, useState } from 'react'
 import { Link, useParams } from 'react-router'
 import { projectPath } from '../app/projectPaths'
-import { ErrorNotice, Loading, Notice, PageHeader } from '../app/ui'
+import { ErrorNotice, Notice, PageHeader, SkeletonLines } from '../app/ui'
 import { tn, useI18n } from '../i18n'
 import { apiGet } from '../lib/api'
 import { pageLabel } from '../lib/pageLabel'
@@ -70,7 +70,7 @@ export default function ReviewQueuePage() {
           onDismiss={queue ? () => setError(null) : undefined}
         />
       )}
-      {!queue && loading && <Loading label={t('reviewQueue.loading')} />}
+      {!queue && loading && <SkeletonLines lines={5} label={t('reviewQueue.loading')} />}
       {queue && (
         <>
           {queue.comparing > 0 && <Notice>{tn('reviewQueue.comparing', queue.comparing)}</Notice>}

@@ -4,7 +4,7 @@ import { saveBlob } from '../lib/saveBlob'
 import type { CollectionsOverview, PageItem } from '../lib/types'
 import { useI18n } from '../i18n'
 import { UNASSIGNED, type CollectionFilter } from './collections'
-import { ErrorNotice, Modal } from './ui'
+import { ErrorNotice, Modal, Select } from './ui'
 
 export const ARCHIVAL_FORMATS = [
   { key: 'page_zip', ext: 'zip' },
@@ -222,29 +222,26 @@ export default function ExportDialog({
                   <span className="mb-1.5 block text-[13px] font-semibold text-[color:var(--color-ink)]">
                     {t('recognition.export.pages')}
                   </span>
-                  <select
+                  <Select
                     className="fld w-full"
+                    ariaLabel={t('recognition.export.pages')}
                     value={collection}
                     disabled={busy}
-                    onChange={(e) => setCollection(e.target.value)}
-                  >
-                    <option value="all">
-                      {t('project.export.allCollectionsCount', { n: pages.length })}
-                    </option>
-                    {collections.map((c) => (
-                      <option key={c.id} value={String(c.id)}>
-                        {t('project.export.collectionCount', {
+                    onChange={setCollection}
+                    options={[
+                      { value: 'all', label: t('project.export.allCollectionsCount', { n: pages.length }) },
+                      ...collections.map((c) => ({
+                        value: String(c.id),
+                        label: t('project.export.collectionCount', {
                           name: c.name,
                           n: collectionCounts.get(c.id) ?? c.pages,
-                        })}
-                      </option>
-                    ))}
-                    {collections.length > 0 && unassignedCount > 0 && (
-                      <option value={UNASSIGNED}>
-                        {t('project.export.unassignedCount', { n: unassignedCount })}
-                      </option>
-                    )}
-                  </select>
+                        }),
+                      })),
+                      ...(collections.length > 0 && unassignedCount > 0
+                        ? [{ value: UNASSIGNED, label: t('project.export.unassignedCount', { n: unassignedCount }) }]
+                        : []),
+                    ]}
+                  />
                 </label>
 
                 <label className="flex cursor-pointer items-center gap-2 text-[13px] text-[color:var(--color-ink)]">

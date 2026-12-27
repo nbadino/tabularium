@@ -4,6 +4,6 @@ import { legacyTarget } from './legacyRoutes'
 
 /** An address of the old section-based navigation, sent to its place in the project. */
 export function LegacyRedirect() {
-  const { pathname, search } = useLocation()
-  return <Navigate to={legacyTarget(pathname, search, readActiveProject())} replace />
+  const { pathname, search, hash } = useLocation()
+  return <Navigate to={`${legacyTarget(pathname, search, readActiveProject())}${hash}`} replace />
 }

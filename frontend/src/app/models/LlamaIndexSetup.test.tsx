@@ -159,8 +159,13 @@ describe('LlamaIndexSetup', () => {
     await screen.findByRole('heading', { name: 'Configurazione OCRia-1' })
     await user.click(screen.getByRole('radio', { name: /Agentic Plus/ }))
     expect(screen.getByRole('radio', { name: /Agentic Plus/ })).toHaveAttribute('aria-checked', 'true')
-    const watermark = screen.getByDisplayValue('Sposta in fondo') as HTMLSelectElement
-    expect(Array.from(watermark.options, (option) => option.value)).toEqual(['move_to_end', 'move_to_start', 'remove'])
+    const watermarkCombo = screen.getAllByRole('combobox').find((el) => el.textContent?.includes('Sposta in fondo'))!
+    expect(watermarkCombo).toBeDefined()
+    const watermarkOpts = Array.from(
+      watermarkCombo.closest('details')!.querySelectorAll<HTMLButtonElement>('[role="option"]'),
+      (option) => option.dataset.value,
+    )
+    expect(watermarkOpts).toEqual(['move_to_end', 'move_to_start', 'remove'])
 
     await user.type(screen.getByLabelText('API key personale'), 'llx-user-key')
     await user.click(screen.getAllByRole('button', { name: 'Salva e usa OCRia-1' })[0])

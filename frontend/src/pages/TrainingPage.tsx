@@ -2,7 +2,7 @@ import { useEffect, useRef, useState } from 'react'
 import { useSearchParams } from 'react-router'
 import { ApiError, apiGet, apiPost } from '../lib/api'
 import type { AutoTrainingJob, GpuInfo, TrainConfigBody, TrainingPreflight, TrainingRun, TrainingRunItem, TrainingStatus } from '../lib/types'
-import { ErrorNotice, Field, Module, Notice, PageHeader } from '../app/ui'
+import { ErrorNotice, Field, Module, Notice, PageHeader, Select } from '../app/ui'
 import { runStateLabel } from '../lib/vocab'
 import { formatShortDate } from '../lib/dates'
 import { useModelNames } from '../app/models/names'
@@ -534,10 +534,15 @@ export default function TrainingPage() {
       <PageHeader title={t('training.pageTitle')} aux={routeProjectId == null ? (
         <div className="w-[min(24rem,100%)]">
           <Field label={t('training.project')}>
-            <select className="fld" value={projectId} onChange={(e) => onProject(e.target.value === '' ? '' : Number(e.target.value))}>
-              <option value="">{t('common.chooseProject')}</option>
-              {projects.map((project) => <option key={project.id} value={project.id}>{project.name}</option>)}
-            </select>
+            <Select
+              ariaLabel={t('training.project')}
+              value={String(projectId)}
+              onChange={(v) => onProject(v === '' ? '' : Number(v))}
+              options={[
+                { value: '', label: t('common.chooseProject') },
+                ...projects.map((project) => ({ value: String(project.id), label: project.name })),
+              ]}
+            />
           </Field>
         </div>
       ) : undefined} />
@@ -559,11 +564,15 @@ export default function TrainingPage() {
         {!provisioning && runs.length > 0 && <div className="mb-3 flex flex-wrap items-end gap-3">
           <div className="min-w-0 flex-1">
             <Field label={t('training.runHistory')}>
-              <select className="fld" value={selectedRunId ?? ''} onChange={(e) => { setStatus(null); setSelectedRunId(e.target.value); if (autoWithoutRun) setAutoJob(null) }}>
-                {runs.map((item) => <option key={item.run_id} value={item.run_id}>
-                  {formatShortDate(item.started_at, locale) || item.run_id} · {nameOf(item.adapter_id ?? '') ?? item.adapter_id} · {item.run_id === status?.run?.run_id && ['running', 'queued', 'starting'].includes(status?.run?.prepare_job?.state ?? '') ? t('training.dashboard.phasePrepare') : runStateLabel(item.state)}
-                </option>)}
-              </select>
+              <Select
+                ariaLabel={t('training.runHistory')}
+                value={selectedRunId ?? ''}
+                onChange={(v) => { setStatus(null); setSelectedRunId(v); if (autoWithoutRun) setAutoJob(null) }}
+                options={runs.map((item) => ({
+                  value: item.run_id,
+                  label: `${formatShortDate(item.started_at, locale) || item.run_id} · ${nameOf(item.adapter_id ?? '') ?? item.adapter_id} · ${item.run_id === status?.run?.run_id && ['running', 'queued', 'starting'].includes(status?.run?.prepare_job?.state ?? '') ? t('training.dashboard.phasePrepare') : runStateLabel(item.state)}`,
+                }))}
+              />
             </Field>
           </div>
           {selectedRunId && status?.run?.checkpoint && !status.active && !['running', 'queued', 'starting'].includes(status?.run?.prepare_job?.state ?? '') && <button type="button" className="btn mb-1" onClick={() => onResumeRun(selectedRunId)}>{t('training.resumeThisRun')}</button>}

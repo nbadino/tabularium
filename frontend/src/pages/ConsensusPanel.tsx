@@ -16,7 +16,7 @@ import { apiDelete, apiGet, apiPost, apiPut } from '../lib/api'
 import { POLLING_QUERY_DEFAULTS, queryKeys } from '../lib/queries'
 import { useI18n } from '../i18n'
 import { useConfirm } from '../app/confirm'
-import { Badge, ErrorNotice, Module } from '../app/ui'
+import { Badge, ErrorNotice, Module, Select } from '../app/ui'
 import { projectPath } from '../app/projectPaths'
 import type { AdoptResult } from '../studio/consensus'
 import { canUseSavedModel } from '../lib/defaultEngine'
@@ -394,9 +394,13 @@ export default function ConsensusPanel({
             <div className="mt-2 border-t border-[color:var(--color-rule)] pt-2" data-testid="adopt-run">
               <label className="block">
                 <span className="lbl">{t('consensus.adoptRunLabel')}</span>
-                <select className="fld" value={base || run.models[0]?.key} onChange={(e) => { setBase(e.target.value); setAdopted(null) }}>
-                  {run.models.map((m) => <option key={m.key} value={m.key}>{m.name}</option>)}
-                </select>
+                <Select
+                  className="fld"
+                  ariaLabel={t('consensus.adoptRunLabel')}
+                  value={base || run.models[0]?.key || ''}
+                  onChange={(v) => { setBase(v); setAdopted(null) }}
+                  options={run.models.map((m) => ({ value: m.key, label: m.name }))}
+                />
               </label>
               <button type="button" className="btn mt-2 w-full" disabled={busy} onClick={() => void adopt()}>{t('consensus.adoptRun')}</button>
               <p className="mt-1 text-[11px] text-[color:var(--color-ink-3)]">{t('consensus.adoptRunHint')}</p>

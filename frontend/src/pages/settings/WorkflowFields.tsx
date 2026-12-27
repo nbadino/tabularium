@@ -8,6 +8,7 @@
  * row around it (label, official value, reset) belongs to the parameter panel.
  */
 import { useEffect, useState } from 'react'
+import { Select } from '../../app/ui'
 import { t } from '../../i18n'
 import { apiGet } from '../../lib/api'
 
@@ -81,13 +82,21 @@ function LayoutModelControl({ value, onChange, disabled, id }: { value: string; 
   // the backend does not hold.
   const known = value === 'official' || runs.some((run) => run.id === value)
   return (
-    <select id={id} className={FIELD} value={value} disabled={disabled} onChange={(event) => onChange(event.target.value)}>
-      <option value="official">{t('settings.layoutModelOfficial')}</option>
-      {runs.map((run) => (
-        <option key={run.id} value={run.id}>{t('settings.layoutModelRun', { project: String(run.project_id), run: run.run_id })}</option>
-      ))}
-      {!known && <option value={value}>{value}</option>}
-    </select>
+    <Select
+      id={id}
+      className={FIELD}
+      value={value}
+      disabled={disabled}
+      onChange={onChange}
+      options={[
+        { value: 'official', label: t('settings.layoutModelOfficial') },
+        ...runs.map((run) => ({
+          value: run.id,
+          label: t('settings.layoutModelRun', { project: String(run.project_id), run: run.run_id }),
+        })),
+        ...(!known ? [{ value, label: value }] : []),
+      ]}
+    />
   )
 }
 
@@ -99,24 +108,38 @@ export function WorkflowControl({ field, value: raw, onChange, disabled, id, lab
   }
   if (field.kind === 'bool') {
     return (
-      <select id={id} className={FIELD} value={value == null ? '' : String(value)} disabled={disabled}
-        onChange={(event) => onChange(event.target.value === '' ? null : event.target.value === 'true')}>
-        {field.nullable && <option value="">{t('settings.params.useOfficial')}</option>}
-        <option value="true">{t('settings.paddleEnabled')}</option>
-        <option value="false">{t('settings.paddleDisabled')}</option>
-      </select>
+      <Select
+        id={id}
+        ariaLabel={label}
+        className={FIELD}
+        value={value == null ? '' : String(value)}
+        disabled={disabled}
+        onChange={(v) => onChange(v === '' ? null : v === 'true')}
+        options={[
+          ...(field.nullable ? [{ value: '', label: t('settings.params.useOfficial') }] : []),
+          { value: 'true', label: t('settings.paddleEnabled') },
+          { value: 'false', label: t('settings.paddleDisabled') },
+        ]}
+      />
     )
   }
   if (field.kind === 'enum') {
     return (
-      <select id={id} className={FIELD} value={value == null ? '' : String(value)} disabled={disabled}
-        onChange={(event) => onChange(event.target.value === '' ? null : event.target.value)}>
-        {field.nullable && <option value="">{t('settings.params.useOfficial')}</option>}
-        {(field.values ?? []).map((option) => {
-          const hint = hintOf(field, option)
-          return <option key={option} value={option}>{hint ? `${option} · ${hint}` : option}</option>
-        })}
-      </select>
+      <Select
+        id={id}
+        ariaLabel={label}
+        className={FIELD}
+        value={value == null ? '' : String(value)}
+        disabled={disabled}
+        onChange={(v) => onChange(v === '' ? null : v)}
+        options={[
+          ...(field.nullable ? [{ value: '', label: t('settings.params.useOfficial') }] : []),
+          ...(field.values ?? []).map((option) => {
+            const hint = hintOf(field, option)
+            return { value: option, label: hint ? `${option} · ${hint}` : option }
+          }),
+        ]}
+      />
     )
   }
   if (field.kind === 'int' || field.kind === 'float') {

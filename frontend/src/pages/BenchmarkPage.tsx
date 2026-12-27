@@ -13,7 +13,7 @@ import { apiGet, apiPost } from '../lib/api'
 import { POLLING_QUERY_DEFAULTS, queryKeys } from '../lib/queries'
 import type { BenchStatus, BenchmarkReport, BenchmarkTarget } from '../lib/types'
 import type { ModelItem } from '../app/models/registry'
-import { ErrorNotice, Field, Module, Notice, Loading, PageHeader, Badge } from '../app/ui'
+import { ErrorNotice, Field, Module, Notice, PageHeader, Badge, Select, SkeletonLines } from '../app/ui'
 import { useProjects, useRouteProjectId, writeActiveProject } from '../app/activeProject'
 import { useInference } from '../app/inference'
 import { useModelNames } from '../app/models/names'
@@ -171,16 +171,16 @@ export default function BenchmarkPage() {
       <Module tab={t('benchmark.run')}>
         {routeProjectId == null && (
         <Field label={t('benchmark.project')}>
-          <select
-            value={projectId}
-            onChange={(e) => onProject(e.target.value === '' ? '' : Number(e.target.value))}
+          <Select
+            value={projectId === '' ? '' : String(projectId)}
+            onChange={(v) => onProject(v === '' ? '' : Number(v))}
+            ariaLabel={t('benchmark.project')}
             className="fld"
-          >
-            <option value="">{t('common.chooseProject')}</option>
-            {projects.map((p) => (
-              <option key={p.id} value={p.id}>{p.name}</option>
-            ))}
-          </select>
+            options={[
+              { value: '', label: t('common.chooseProject') },
+              ...projects.map((p) => ({ value: String(p.id), label: p.name })),
+            ]}
+          />
         </Field>
         )}
       </Module>
@@ -256,7 +256,7 @@ export default function BenchmarkPage() {
                 </span>
               }
             >
-              {pagesLoading ? <Loading label={t('common.loading')} /> : pages.length === 0 ? (
+              {pagesLoading ? <SkeletonLines label={t('common.loading')} /> : pages.length === 0 ? (
                 <Notice>{t('benchmark.noPages')}</Notice>
               ) : (
                 <div className="max-h-72 overflow-y-auto">
@@ -388,7 +388,7 @@ export default function BenchmarkPage() {
 
       {projectId === '' && (
         <p className="text-[12px] text-[color:var(--color-ink-2)]">
-          {t('benchmark.pickProject')} <Link to="/progetti" className="font-semibold underline underline-offset-2">{t('nav.projects')}</Link>
+          {t('benchmark.pickProject')} <Link to="/projects" className="font-semibold underline underline-offset-2">{t('nav.projects')}</Link>
         </p>
       )}
     </div>

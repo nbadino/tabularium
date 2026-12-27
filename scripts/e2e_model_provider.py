@@ -67,7 +67,7 @@ def main() -> int:
     wait = WebDriverWait(driver, 20)
     try:
         driver.set_window_size(1440, 1000)
-        driver.get(f"{BASE}/modelli")
+        driver.get(f"{BASE}/models")
         wait.until(EC.presence_of_element_located((By.TAG_NAME, "h1")))
 
         # The library is the page, not a modal: the catalogue is already there.
@@ -122,7 +122,7 @@ def main() -> int:
             ("Modal", "//button[contains(., 'Modal')]"),
             ("MANUALE", "//button[contains(., 'endpoint') or contains(., 'Manual') or contains(., 'MANUALE') or contains(., 'MANUAL')]"),
         ):
-            driver.get(f"{BASE}/modelli")
+            driver.get(f"{BASE}/models")
             wait.until(EC.presence_of_element_located((By.TAG_NAME, "h1")))
             wait.until(
                 lambda d: _first_visible(

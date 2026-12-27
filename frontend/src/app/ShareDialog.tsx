@@ -13,7 +13,7 @@ import { Link } from 'react-router'
 import { apiDelete, apiGet, apiPost, apiPut } from '../lib/api'
 import type { ProjectMember } from '../lib/types'
 import { avatarColor, initialsOf } from '../lib/avatar'
-import { Badge, ErrorNotice, Field, Loading, Modal, Notice, Select } from './ui'
+import { Badge, ErrorNotice, Field, Modal, Notice, Select, SkeletonLines } from './ui'
 import { ActivityFeed, type ProjectActivity } from './ActivityFeed'
 import { IconPlus, IconTrash } from './icons'
 import { useConfirm } from './confirm'
@@ -259,10 +259,17 @@ export default function ShareDialog({
                 <div className="mt-3 flex flex-wrap items-end gap-2">
                   <div className="min-w-0 flex-1">
                     <Field label={t('team.newRole')} hint={t(newRole === 'editor' ? 'team.editorHelp' : 'team.viewerHelp')}>
-                      <select className="fld" aria-label={t('team.newRole')} value={newRole} disabled={busy} onChange={(e) => setNewRole(e.target.value as 'editor' | 'viewer')}>
-                        <option value="viewer">{t('share.roleViewer')}</option>
-                        <option value="editor">{t('share.roleEditor')}</option>
-                      </select>
+                      <Select
+                        className="fld"
+                        ariaLabel={t('team.newRole')}
+                        value={newRole}
+                        disabled={busy}
+                        onChange={(v) => setNewRole(v as 'editor' | 'viewer')}
+                        options={[
+                          { value: 'viewer', label: t('share.roleViewer') },
+                          { value: 'editor', label: t('share.roleEditor') },
+                        ]}
+                      />
                     </Field>
                   </div>
                   <button type="button" className="btn btn-primary" disabled={!selected || busy || loading} onClick={() => void addMember()}>{t('team.addToProject')}</button>
@@ -271,7 +278,7 @@ export default function ShareDialog({
                   <p className="mt-2 text-[13px] text-[color:var(--color-ink-2)]">
                     {members.length <= 1 ? t('share.noOtherUsers') : t('share.noCandidates')}{' '}
                     {isAdmin ? (
-                      <Link to="/utenti" onClick={onClose} className="font-semibold underline underline-offset-2">
+                      <Link to="/users" onClick={onClose} className="font-semibold underline underline-offset-2">
                         {t('share.manageUsersLink')}
                       </Link>
                     ) : (
@@ -283,7 +290,7 @@ export default function ShareDialog({
             )}
 
             <p className="lbl">{t('share.whoHasAccess')}</p>
-            {loading && <Loading label={t('common.loading')} />}
+            {loading && <SkeletonLines label={t('common.loading')} />}
             <div className="divide-y divide-[color:var(--color-rule)] border-y border-[color:var(--color-rule)]">
               {members.map((member) => (
                 <div key={member.user_id} className="flex flex-wrap items-center gap-2 py-2 text-[12px]">
@@ -326,13 +333,14 @@ export default function ShareDialog({
                         )}
                         <button
                           type="button"
-                          className="btn btn-sm"
+                          className="btn btn-sm text-[color:var(--color-sig-text)]"
                           disabled={busy}
                           onClick={() => void removeMember(member)}
                           aria-label={t('share.removeFor', { name: member.username })}
                           title={t('project.removeMember')}
                         >
                           <IconTrash size={11} />
+                          <span>{t('common.delete')}</span>
                         </button>
                       </>
                     )}

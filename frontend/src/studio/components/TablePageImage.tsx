@@ -319,11 +319,12 @@ export default function TablePageImage({
               aria-label={t('table.tableCrop')}
               title={t('table.tableCrop')}
               onClick={() => onModeChange('crop')}
-              className={`flex h-6 w-7 items-center justify-center border-r border-[color:var(--color-rule)] ${
+              className={`flex h-6 items-center justify-center gap-1 border-r border-[color:var(--color-rule)] px-2 text-[11px] font-medium ${
                 mode === 'crop' ? 'bg-[color:var(--color-ink)] text-white' : 'text-[color:var(--color-ink-2)] hover:bg-[color:var(--color-fill-2)]'
               }`}
             >
               <IconTable size={12} />
+              <span>{t('table.tableCrop')}</span>
             </button>
             <button
               type="button"
@@ -331,11 +332,12 @@ export default function TablePageImage({
               aria-label={t('table.wholePage')}
               title={t('table.wholePage')}
               onClick={() => onModeChange('page')}
-              className={`flex h-6 w-7 items-center justify-center ${
+              className={`flex h-6 items-center justify-center gap-1 px-2 text-[11px] font-medium ${
                 mode === 'page' ? 'bg-[color:var(--color-ink)] text-white' : 'text-[color:var(--color-ink-2)] hover:bg-[color:var(--color-fill-2)]'
               }`}
             >
               <IconScan size={12} />
+              <span>{t('table.wholePage')}</span>
             </button>
           </div>
         )}

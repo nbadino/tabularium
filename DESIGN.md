@@ -166,7 +166,7 @@ its scan as the only picture. Below, each project says what is left to do (appro
 read) and what is being recognized now. Search appears from seven projects. Before the first
 project the home is a drop zone; the files are sent once the project has a name.
 
-The project is the container of the work and lives in the URL (`/progetti/:id/…`), so there is one
+The project is the container of the work and lives in the URL (`/projects/:id/…`), so there is one
 project selector. Old routes redirect (`app/legacyRoutes.ts`). The Fine-tuning overview shows the
 next step from the project's state; it does not advance by clicks and does not mistake a read
 error for missing data. Evaluation can also measure a base model before any training. Comparing

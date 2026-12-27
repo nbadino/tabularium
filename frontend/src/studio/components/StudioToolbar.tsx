@@ -12,7 +12,7 @@
 import { useRef } from 'react'
 import { IconCheck, IconCompare, IconFlow, IconHand, IconPlus, IconPolygon, IconPrefill, IconRectangle, IconSave, IconSelect, IconTrash } from '../../app/icons'
 import type { LiveParticipant } from '../../app/live'
-import { Menu } from '../../app/ui'
+import { Menu, Select } from '../../app/ui'
 import { tn, useI18n } from '../../i18n'
 import { labelName } from '../../i18n/labelName'
 import { initialsOf } from '../../lib/avatar'
@@ -102,21 +102,20 @@ export default function StudioToolbar(p: StudioToolbarProps) {
           )
         })}
       </div>
-      <select
-        value={p.activeLabel}
-        onChange={(e) => p.onActiveLabel(e.target.value)}
-        disabled={!drawing}
-        aria-label={t('inspector.class')}
-        title={t('inspector.class')}
-        // Only while drawing; invisible rather than removed so the bar does not shift.
-        className={`fld mr-auto !w-auto ${drawing ? '' : 'invisible'}`}
-      >
-        {p.labels.map((l) => (
-          <option key={l.name} value={l.name} title={l.name}>
-            {labelName(l.name)}
-          </option>
-        ))}
-      </select>
+      <div className={`mr-auto ${drawing ? '' : 'invisible'}`}>
+        <Select
+          value={p.activeLabel}
+          onChange={p.onActiveLabel}
+          disabled={!drawing}
+          ariaLabel={t('inspector.class')}
+          title={t('inspector.class')}
+          className="fld !w-auto"
+          options={p.labels.map((l) => ({
+            value: l.name,
+            label: labelName(l.name),
+          }))}
+        />
+      </div>
       <div className="contents">
         <Peers peers={p.peers} />
         {p.prefillBusy && (

@@ -34,10 +34,12 @@ export default function SetPasswordPage() {
       await apiPost('/auth/change-password', { current_password: current, new_password: next })
       // Avoid dropping a newly activated user onto an admin-only route left in the tab URL.
       if (
+        window.location.pathname.startsWith('/settings') ||
+        window.location.pathname.startsWith('/users') ||
         window.location.pathname.startsWith('/impostazioni') ||
         window.location.pathname.startsWith('/utenti')
       ) {
-        window.history.replaceState(null, '', '/progetti')
+        window.history.replaceState(null, '', '/projects')
       }
       // The gate reads the user again: without the flag, they enter the app.
       await refresh()

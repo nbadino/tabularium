@@ -9,7 +9,7 @@ import { statusLabel, STATUS_RANK, STATUS_TONE } from '../lib/vocab'
 import { pageLabel, pageShortLabel } from '../lib/pageLabel'
 import { API_BASE } from '../lib/endpoints'
 import { useI18n } from '../i18n'
-import { Badge, Field, Loading } from './ui'
+import { Badge, Field, LoadingGrid } from './ui'
 import { projectPath } from './projectPaths'
 
 /** Not a state: the pages carrying model drafts nobody has checked yet. */
@@ -108,7 +108,7 @@ export function PageWall({ pages, loading, selection }: { pages: PageItem[]; loa
 
   const chip = (active: boolean) => `btn btn-sm ${active ? '!border-[color:var(--color-ink)] !bg-[color:var(--color-ink)] !text-white' : ''}`
 
-  if (loading) return <Loading label={t('common.loading')} />
+  if (loading) return <LoadingGrid label={t('common.loading')} />
   return (
     <div>
       <div className="mb-3 flex flex-wrap items-end gap-3">

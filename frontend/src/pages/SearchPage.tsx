@@ -6,7 +6,7 @@ import { useEffect, useRef, useState } from 'react'
 import type { FormEvent } from 'react'
 import { Link, useParams, useSearchParams } from 'react-router'
 import { projectPath } from '../app/projectPaths'
-import { Badge, ErrorNotice, Field, Loading, PageHeader } from '../app/ui'
+import { Badge, ErrorNotice, Field, PageHeader, SkeletonLines } from '../app/ui'
 import { tn, useI18n } from '../i18n'
 import { labelName } from '../i18n/labelName'
 import { apiGet } from '../lib/api'
@@ -135,7 +135,7 @@ export default function SearchPage() {
         </label>
       </form>
       {error != null && <ErrorNotice error={error} onDismiss={() => setError(null)} />}
-      {busy && !result && <Loading label={t('search.searching')} />}
+      {busy && !result && <SkeletonLines lines={5} label={t('search.searching')} />}
       {result && result.items.length === 0 && (
         <div className="flex flex-col items-start gap-2">
           <p role="status" className="text-[13px]">{t('search.none', { q })}</p>

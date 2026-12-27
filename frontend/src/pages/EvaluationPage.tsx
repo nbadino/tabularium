@@ -7,7 +7,7 @@ import { POLLING_QUERY_DEFAULTS, queryKeys } from '../lib/queries'
 import { describeError } from '../lib/errors'
 import type { EvalPage, EvalReport } from '../lib/types'
 import { pages } from '../lib/vocab'
-import { Collapsible, ErrorNotice, Field, Loading, Module, Notice, WarnNotice, PageHeader } from '../app/ui'
+import { Collapsible, ErrorNotice, Field, Module, Notice, WarnNotice, PageHeader, Select, SkeletonLines } from '../app/ui'
 import { evaluationHeadline } from '../lib/evaluationHeadline'
 import { PipelineStrip } from '../app/PipelineView'
 import { buildPipeline, usePipelineState } from '../app/pipeline'
@@ -241,7 +241,7 @@ export default function EvaluationPage() {
       <PageHeader
         title={t('evaluate.title')}
         aux={projectId !== '' ? (
-          <Link to={projectPath(Number(projectId), 'fine-tuning/confronta')} className="btn btn-sm no-underline">
+          <Link to={projectPath(Number(projectId), 'fine-tuning/compare')} className="btn btn-sm no-underline">
             {t('benchmark.title')}
           </Link>
         ) : undefined}
@@ -259,7 +259,7 @@ export default function EvaluationPage() {
         <div className="mb-3 flex items-center justify-between border border-[color:var(--color-rule)] bg-[color:var(--color-fill)] px-3 py-2 text-[12px] text-[color:var(--color-ink-2)]">
           <span>{t('cloud.card.inferenceDisabledNotice')}</span>
           {/* Model and destination are chosen in the same flow, from the Models page. */}
-          <Link to="/modelli" className="btn btn-sm">
+          <Link to="/models" className="btn btn-sm">
             {inference.model ? t('recognition.changeModel') : t('recognition.chooseModel')}
           </Link>
         </div>
@@ -270,18 +270,16 @@ export default function EvaluationPage() {
           <div className="grid gap-3 sm:grid-cols-2">
             {routeProjectId == null && (
             <Field label={t('evaluate.project')}>
-              <select
-                value={projectId}
-                onChange={(e) => onProject(e.target.value === '' ? '' : Number(e.target.value))}
+              <Select
+                value={projectId === '' ? '' : String(projectId)}
+                onChange={(v) => onProject(v === '' ? '' : Number(v))}
+                ariaLabel={t('evaluate.project')}
                 className="fld"
-              >
-                <option value="">{t('common.chooseProject')}</option>
-                {projects.map((p) => (
-                  <option key={p.id} value={p.id}>
-                    {p.name}
-                  </option>
-                ))}
-              </select>
+                options={[
+                  { value: '', label: t('common.chooseProject') },
+                  ...projects.map((p) => ({ value: String(p.id), label: p.name })),
+                ]}
+              />
             </Field>
             )}
             <div className="flex items-end pb-1.5">
@@ -301,7 +299,7 @@ export default function EvaluationPage() {
             <span className="text-[color:var(--color-ink-2)]">
               · {inference.provider ? t(`recognition.provider.${inference.provider}`) : t('recognition.locationLocal')}
             </span>
-            <Link to="/modelli" className="font-semibold no-underline">
+            <Link to="/models" className="font-semibold no-underline">
               {inference.model ? t('recognition.changeModel') : t('recognition.chooseModel')}
             </Link>
           </div>
@@ -317,7 +315,7 @@ export default function EvaluationPage() {
             <Notice>{t('evaluate.baselineNote', { n: goldPages })}</Notice>
           )}
           {projectId !== '' && trainingReady && !heldOutReady && <Notice tone="warn">
-            {t('evaluate.needsHeldOut')}{' '}<Link to={projectPath(Number(projectId), 'fine-tuning/dati')} className="font-semibold underline underline-offset-2">{t('pipeline.steps.datasetAction')}</Link>
+            {t('evaluate.needsHeldOut')}{' '}<Link to={projectPath(Number(projectId), 'fine-tuning/data')} className="font-semibold underline underline-offset-2">{t('pipeline.steps.datasetAction')}</Link>
           </Notice>}
           {inference.enabled && !inferenceReady && (
             <WarnNotice title={t('evaluate.modelUnreachableTitle', { model: nameOf(inference.adapterId) ?? inference.model })}>
@@ -367,7 +365,7 @@ export default function EvaluationPage() {
           )}
           <p className="text-[12px] text-[color:var(--color-ink-2)]">
             {t('evaluate.compareHint')}{' '}
-            <Link to={projectPath(Number(projectId), 'fine-tuning/confronta')} className="font-semibold underline underline-offset-2">{t('evaluate.compareLink')}</Link>
+            <Link to={projectPath(Number(projectId), 'fine-tuning/compare')} className="font-semibold underline underline-offset-2">{t('evaluate.compareLink')}</Link>
           </p>
           <Collapsible tab={t('evaluate.details')} quiet>
           <div className="space-y-3">
@@ -590,7 +588,7 @@ function PageOverlay({
   if (!img) {
     return (
       <div className="py-4">
-        <Loading label={t('evaluate.overlayLoading')} />
+        <SkeletonLines label={t('evaluate.overlayLoading')} />
       </div>
     )
   }

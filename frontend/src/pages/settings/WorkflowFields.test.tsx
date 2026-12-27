@@ -17,17 +17,20 @@ describe('layout model control', () => {
     const onChange = vi.fn()
     render(<WorkflowControl field={FIELD} value="official" onChange={onChange} disabled={false} id="lm" label="Layout" />)
     const select = screen.getByRole('combobox')
-    await waitFor(() => expect(select.querySelectorAll('option')).toHaveLength(2))
+    const listbox = select.closest('details')!.querySelector('[role="listbox"]')!
+    await waitFor(() => expect(listbox.querySelectorAll('[role="option"]')).toHaveLength(2))
     expect(apiGet).toHaveBeenCalledWith('/system/layout-checkpoints')
-    fireEvent.change(select, { target: { value: '4/run_1' } })
+    fireEvent.click(select)
+    const openListbox = await screen.findByRole('listbox')
+    fireEvent.click(openListbox.querySelector<HTMLButtonElement>('[data-value="4/run_1"]')!)
     expect(onChange).toHaveBeenCalledWith('4/run_1')
   })
 
   it('keeps a saved run visible when it is no longer listed', async () => {
     vi.mocked(apiGet).mockResolvedValue({ items: [] })
     render(<WorkflowControl field={FIELD} value="9/run_gone" onChange={vi.fn()} disabled={false} id="lm" label="Layout" />)
-    const select = screen.getByRole('combobox') as HTMLSelectElement
+    const select = screen.getByRole('combobox')
     await waitFor(() => expect(apiGet).toHaveBeenCalled())
-    expect(select.value).toBe('9/run_gone')
+    expect(select).toHaveTextContent('9/run_gone')
   })
 })

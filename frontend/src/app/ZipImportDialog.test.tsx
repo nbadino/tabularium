@@ -123,7 +123,7 @@ describe('ZipImportDialog', () => {
     const onImported = vi.fn()
     render(<ZipImportDialog projectId={5} file={file()} collectionId={7} onClose={() => {}} onImported={onImported} />)
     await screen.findByText('In quale collezione?')
-    await waitFor(() => expect(screen.getByLabelText('Collezione esistente', { selector: 'select' })).toHaveValue('7'))
+    await waitFor(() => expect(screen.getByRole('combobox', { name: 'Collezione esistente' })).toHaveTextContent('Lettere'))
     fireEvent.click(screen.getByLabelText('Senza collezione'))
     fireEvent.click(screen.getByRole('button', { name: 'Importa' }))
     await waitFor(() => expect(onImported).toHaveBeenCalled())

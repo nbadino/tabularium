@@ -78,7 +78,7 @@ def main() -> int:
         # chose a language now gets English, so choose Italian as a user would.
         driver.get(f"{BASE}/")
         driver.execute_script("localStorage.setItem('tabularium.locale', 'it')")
-        driver.get(f"{BASE}/progetti/{project_id}")
+        driver.get(f"{BASE}/projects/{project_id}")
         wait_for(driver, EC.presence_of_element_located((By.XPATH, "//button[contains(., 'Registra pagine dalla cartella')]")))
         wait_for(driver, EC.element_to_be_clickable((By.XPATH, "//button[contains(., 'Registra pagine dalla cartella')]"))).click()
         wait_for(driver, EC.presence_of_element_located((By.XPATH, "//*[contains(., 'Registrati') or contains(., 'Registered') or contains(., 'Enregistrés')]")))
@@ -122,7 +122,7 @@ def main() -> int:
         stage = "dataset UI"
         built = requests.post(f"{BASE}/api/projects/{project_id}/datasets/build", json={"split_ratio": 0.5, "approved_only": True}, timeout=30)
         assert built.status_code == 200, built.text
-        driver.get(f"{BASE}/progetti/{project_id}/fine-tuning/dati")
+        driver.get(f"{BASE}/projects/{project_id}/fine-tuning/data")
         wait_for(driver, EC.presence_of_element_located((By.XPATH, "//*[contains(., 'Dataset')]")))
         report = requests.get(f"{BASE}/api/projects/{project_id}/datasets", timeout=10).json()
         assert report.get("built") is True and report["report"]["pages"]["with_blocks"] == 1
@@ -130,7 +130,7 @@ def main() -> int:
         # Table editor and OTSL preview in the DOM.
         stage = "table editor DOM"
         # The project is in the URL: the Studio opens on it without a selector.
-        driver.get(f"{BASE}/progetti/{project_id}/studio")
+        driver.get(f"{BASE}/projects/{project_id}/studio")
         wait_for(driver, EC.element_to_be_clickable((By.XPATH, "//button[contains(., 'page.png')]"))).click()
         # An already verified block sits on a single row and opens on click: the text one is
         # opened, as a person would do.
@@ -216,7 +216,7 @@ def main() -> int:
 
         # Training center e preflight.
         stage = "training UI"
-        driver.get(f"{BASE}/progetti/{project_id}/fine-tuning/addestra")
+        driver.get(f"{BASE}/projects/{project_id}/fine-tuning/train")
         wait_for(
             driver,
             EC.presence_of_element_located(

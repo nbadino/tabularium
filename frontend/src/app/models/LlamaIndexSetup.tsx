@@ -2,7 +2,7 @@
 import { useEffect, useMemo, useState } from 'react'
 import { apiGet, apiPut } from '../../lib/api'
 import { useI18n } from '../../i18n'
-import { Badge, ErrorNotice, Field, Module, Notice } from '../ui'
+import { Badge, ErrorNotice, Field, Module, Notice, Select } from '../ui'
 import {
   saveInferenceToBackend,
   syncInferenceFromBackend,
@@ -520,11 +520,16 @@ export function LlamaIndexSetup({ model, onClose }: LlamaIndexSetupProps) {
               </div>
               <div className="mt-3 grid gap-3 border-t border-[color:var(--color-rule)] pt-3 md:grid-cols-2">
                 <Field label={t('modelsHub.llamaIndex.chartParsing')} hint={t('modelsHub.llamaIndex.chartParsingHint')}>
-                  <select className="fld mt-1 w-full" value={str(workflow.specialized_chart_parsing, 'off')} onChange={(event) => update('specialized_chart_parsing', event.target.value)}>
-                    {(['off', 'efficient', 'agentic', 'agentic_plus'] as const).map((value) => (
-                      <option key={value} value={value}>{t(`modelsHub.llamaIndex.chart.${value}`)}</option>
-                    ))}
-                  </select>
+                  <Select
+                    className="fld mt-1 w-full"
+                    ariaLabel={t('modelsHub.llamaIndex.chartParsing')}
+                    value={str(workflow.specialized_chart_parsing, 'off')}
+                    onChange={(v) => update('specialized_chart_parsing', v)}
+                    options={(['off', 'efficient', 'agentic', 'agentic_plus'] as const).map((value) => ({
+                      value,
+                      label: t(`modelsHub.llamaIndex.chart.${value}`),
+                    }))}
+                  />
                 </Field>
               </div>
             </Module>
@@ -546,9 +551,18 @@ export function LlamaIndexSetup({ model, onClose }: LlamaIndexSetupProps) {
                   ))}
                 </div>
                 <div className="mt-2 flex max-w-md">
-                  <select className="fld w-full !rounded-r-none" value={languageToAdd} onChange={(event) => setLanguageToAdd(event.target.value)}>
-                    {LANGS.map((code) => <option key={code} value={code}>{code}{LANGUAGE_LABELS[code] ? ` — ${LANGUAGE_LABELS[code]}` : ''}</option>)}
-                  </select>
+                  <div className="min-w-0 flex-1">
+                    <Select
+                      className="fld w-full !rounded-r-none"
+                      ariaLabel={t('modelsHub.llamaIndex.addLanguage')}
+                      value={languageToAdd}
+                      onChange={setLanguageToAdd}
+                      options={LANGS.map((code) => ({
+                        value: code,
+                        label: `${code}${LANGUAGE_LABELS[code] ? ` — ${LANGUAGE_LABELS[code]}` : ''}`,
+                      }))}
+                    />
+                  </div>
                   <button type="button" className="btn !rounded-l-none" disabled={languages.includes(languageToAdd) || languages.length >= 10} onClick={addLanguage}>
                     {t('modelsHub.llamaIndex.addLanguage')}
                   </button>
@@ -586,11 +600,16 @@ export function LlamaIndexSetup({ model, onClose }: LlamaIndexSetupProps) {
             <Module tab={t('modelsHub.llamaIndex.outputTitle')}>
               <div className="grid gap-3 md:grid-cols-2">
                 <Field label={t('modelsHub.llamaIndex.watermark')} hint={t('modelsHub.llamaIndex.watermarkHint')}>
-                  <select className="fld mt-1 w-full" value={str(workflow.watermark_handling, 'move_to_end')} onChange={(event) => update('watermark_handling', event.target.value)}>
-                    {(['move_to_end', 'move_to_start', 'remove'] as const).map((value) => (
-                      <option key={value} value={value}>{t(`modelsHub.llamaIndex.watermarkMode.${value}`)}</option>
-                    ))}
-                  </select>
+                  <Select
+                    className="fld mt-1 w-full"
+                    ariaLabel={t('modelsHub.llamaIndex.watermark')}
+                    value={str(workflow.watermark_handling, 'move_to_end')}
+                    onChange={(v) => update('watermark_handling', v)}
+                    options={(['move_to_end', 'move_to_start', 'remove'] as const).map((value) => ({
+                      value,
+                      label: t(`modelsHub.llamaIndex.watermarkMode.${value}`),
+                    }))}
+                  />
                 </Field>
               </div>
               <div className="mt-2 grid gap-x-6 md:grid-cols-2">

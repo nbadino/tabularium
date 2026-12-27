@@ -46,7 +46,7 @@ export default function TableWorkspacePage({ block, page: initialPage }: { block
   const fromStudio = Boolean(window.opener && !window.opener.closed)
   const studioUrl = projectForPage
     ? projectPath(projectForPage, 'studio', pageId ? { page: pageId } : undefined)
-    : '/progetti'
+    : '/projects'
   const queryTitle = params.get('title')?.trim() || null
   const pageTitle = page ? cleanRelPath(page.rel_path) : queryTitle
   const pageNum = page ? (page.pdf_page != null ? ` · p. ${page.pdf_page}` : page.page_no ? ` · p. ${page.page_no}` : '') : ''

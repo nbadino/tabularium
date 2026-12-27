@@ -16,7 +16,7 @@ import { formatShortDate } from '../lib/dates'
 import { API_BASE } from '../lib/endpoints'
 import type { Project } from '../lib/types'
 import { pages } from '../lib/vocab'
-import { Badge, ErrorNotice, Field, Loading } from '../app/ui'
+import { Badge, ErrorNotice, Field, PageSkeleton } from '../app/ui'
 import { IconPlus } from '../app/icons'
 import { useI18n, tn } from '../i18n'
 import { useAuth } from '../app/auth'
@@ -200,7 +200,7 @@ export default function ProjectsPage() {
         <NewProjectDialog key={files.map((f) => f.name).join('|')} files={files} onClose={closeCreate} />
       )}
 
-      {loading ? <Loading label={t('common.loading')} /> : items === null ? null : items.length === 0 ? (
+      {loading ? <PageSkeleton label={t('common.loading')} /> : items === null ? null : items.length === 0 ? (
         error == null && (canCreate ? (
           <FirstLaunch dragging={dragging}>
             <input ref={filesInput} type="file" multiple accept={ACCEPT} className="hidden" onChange={(e) => choose(e.target.files)} />

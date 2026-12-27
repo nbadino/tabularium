@@ -20,8 +20,8 @@ import { LogoMark } from './Logo'
 // main navigation chooses between projects and the instance's models, and
 // presents the tool itself.
 const NAV = [
-  { to: '/progetti', labelKey: 'nav.projects' },
-  { to: '/modelli', labelKey: 'nav.models' },
+  { to: '/projects', labelKey: 'nav.projects' },
+  { to: '/models', labelKey: 'nav.models' },
   { to: '/about', labelKey: 'nav.about' },
 ]
 
@@ -61,7 +61,7 @@ function AccountMenu() {
         </span>
       )}
       {update?.update_available && update.latest && (
-        <NavLink to="/impostazioni?s=ambiente" className="badge no-underline" title={t('settings.envUpdateTitle', { version: update.latest })}>
+        <NavLink to="/settings?s=environment" className="badge no-underline" title={t('settings.envUpdateTitle', { version: update.latest })}>
           {t('app.updateAvailable', { version: update.latest })}
         </NavLink>
       )}
@@ -78,11 +78,11 @@ function AccountMenu() {
           </>
         )}
         {user?.role === 'admin' && (
-          <NavLink to="/utenti" className="menu-item">
+          <NavLink to="/users" className="menu-item">
             {t('nav.users')}
           </NavLink>
         )}
-        <NavLink to="/impostazioni" className="menu-item">
+        <NavLink to="/settings" className="menu-item">
           {t('nav.settings')}
         </NavLink>
         <a
@@ -111,28 +111,28 @@ function AccountMenu() {
 /** The user guide (mkdocs site_url): the interface explains itself, the guide goes deeper. */
 const HELP_URL = 'https://nbadino.github.io/tabularium/'
 
-const MODEL_PATHS = ['/modelli', '/playground']
+const MODEL_PATHS = ['/models', '/playground']
 function sectionOf(path: string): string {
-  if (MODEL_PATHS.includes(path)) return '/modelli'
-  if (path === '/' || path === '/progetti' || path.startsWith('/progetti/')) return '/progetti'
+  if (MODEL_PATHS.includes(path)) return '/models'
+  if (path === '/' || path === '/projects' || path.startsWith('/projects/')) return '/projects'
   return path
 }
 
 const PROJECT_TABS = [
   { section: '', key: 'nav.pages' },
-  { section: 'riconoscimenti', key: 'nav.recognitions' },
-  { section: 'revisione', key: 'nav.reviewQueue' },
-  { section: 'cerca', key: 'nav.search' },
-  { section: 'tabelle', key: 'nav.tables' },
+  { section: 'recognitions', key: 'nav.recognitions' },
+  { section: 'review', key: 'nav.reviewQueue' },
+  { section: 'search', key: 'nav.search' },
+  { section: 'tables', key: 'nav.tables' },
   { section: 'fine-tuning', key: 'nav.training' },
 ] as const
 
 // Three steps (docs/UX_SIMPLIFICATION.md, Fine-tuning). The overview is the tab
 // itself; comparing models belongs to evaluating.
 const FINE_TUNING_STEPS = [
-  { section: 'fine-tuning/dati', key: 'workflow.dataset', also: [] as string[] },
-  { section: 'fine-tuning/addestra', key: 'workflow.train', also: [] as string[] },
-  { section: 'fine-tuning/valuta', key: 'workflow.evaluate', also: ['fine-tuning/confronta'] },
+  { section: 'fine-tuning/data', key: 'workflow.dataset', also: [] as string[] },
+  { section: 'fine-tuning/train', key: 'workflow.train', also: [] as string[] },
+  { section: 'fine-tuning/evaluate', key: 'workflow.evaluate', also: ['fine-tuning/compare'] },
 ] as const
 
 /**
@@ -140,8 +140,8 @@ const FINE_TUNING_STEPS = [
  * the same section (opening another run keeps the results page mounted).
  */
 function pageKey(pathname: string): string {
-  const m = /^\/progetti\/(\d+)\/?([^/]*)/.exec(pathname)
-  return m ? `/progetti/${m[1]}/${m[2]}` : pathname
+  const m = /^\/projects\/(\d+)\/?([^/]*)/.exec(pathname)
+  return m ? `/projects/${m[1]}/${m[2]}` : pathname
 }
 
 /** The project's own bar: which project (switchable) and its three sections. */
@@ -158,8 +158,8 @@ function ProjectNav({ id, pathname }: { id: number; pathname: string }) {
       alive = false
     }
   }, [])
-  const rest = pathname.replace(/^\/progetti\/\d+\/?/, '')
-  const current = rest.startsWith('riconoscimenti') ? 'riconoscimenti' : rest.startsWith('fine-tuning') ? 'fine-tuning' : rest.split('/')[0]
+  const rest = pathname.replace(/^\/projects\/\d+\/?/, '')
+  const current = rest.startsWith('recognitions') ? 'recognitions' : rest.startsWith('fine-tuning') ? 'fine-tuning' : rest.split('/')[0]
   const currentProject = projects?.find((p) => p.id === id)
   return (
     <>
@@ -243,7 +243,7 @@ export default function Layout() {
       <header className="app-header relative z-40 shrink-0 border-b border-[color:var(--color-rule-strong)]" data-scrolled={scrolled || undefined}>
         <div className="flex min-w-0 flex-wrap items-center gap-x-5 gap-y-1 px-5 py-2.5">
           <Link
-            to="/progetti"
+            to="/projects"
             className="flex items-center gap-2 text-[16px] font-semibold tracking-[-0.025em] text-[color:var(--color-ink)] no-underline hover:opacity-80"
           >
             <LogoMark size={20} />
@@ -275,7 +275,7 @@ export default function Layout() {
             its code arrives its shape stays — the header and the tabs remain where they are. */}
         <ErrorBoundary tier="route" resetKeys={[location.pathname]}>
           <Suspense fallback={<PageSkeleton label={t('app.loadingModule')} />}>
-            <div key={pageKey(location.pathname)} className={`h-full ${/^\/progetti\/\d+\/studio/.test(location.pathname) || location.pathname.startsWith('/tabella') ? '' : 'workspace-page'}`}>
+            <div key={pageKey(location.pathname)} className={`h-full ${/^\/projects\/\d+\/studio/.test(location.pathname) || location.pathname.startsWith('/table') ? '' : 'workspace-page'}`}>
               <Outlet />
             </div>
           </Suspense>

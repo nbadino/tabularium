@@ -3,7 +3,7 @@ import { Link } from 'react-router'
 import { apiGet, apiPost, apiPostForm } from '../lib/api'
 import type { PageItem, PlaygroundResult, PrefillEngines } from '../lib/types'
 import { blocks } from '../lib/vocab'
-import { ErrorNotice, Field, Loading, Module, Notice, PageHeader } from '../app/ui'
+import { ErrorNotice, Field, Module, Notice, PageHeader, Select, SkeletonLines } from '../app/ui'
 import { useProjects, writeActiveProject } from '../app/activeProject'
 import { useInference } from '../app/inference'
 import { projectPath } from '../app/projectPaths'
@@ -152,19 +152,19 @@ export default function PlaygroundPage() {
       <div className="mb-3 flex flex-wrap items-center gap-3 border border-[color:var(--color-rule)] p-3">
         <p className="max-w-[85ch] text-[13px] text-[color:var(--color-ink-2)]">{t('workflow.tryHint')}</p>
         <Link
-          to={projectId !== '' ? projectPath(projectId, 'riconoscimenti', pageId ? { project: projectId, pages: pageId } : undefined) : '/riconosci'}
+          to={projectId !== '' ? projectPath(projectId, 'recognitions', pageId ? { project: projectId, pages: pageId } : undefined) : '/recognize'}
           className="btn no-underline"
         >
           {t('workflow.saveRecognition')}
         </Link>
-        <Link to={projectId !== '' ? `/progetti/${projectId}` : '/progetti'} className="btn btn-sm no-underline">{t('workflow.addPages')}</Link>
+        <Link to={projectId !== '' ? `/projects/${projectId}` : '/projects'} className="btn btn-sm no-underline">{t('workflow.addPages')}</Link>
       </div>
 
       {activeEngine === 'model' && !inference.enabled && (
         <div className="mb-3 flex items-center justify-between border border-[color:var(--color-rule)] bg-[color:var(--color-fill)] px-3 py-2 text-[12px] text-[color:var(--color-ink-2)]">
           <span>{t('cloud.card.inferenceDisabledNotice')}</span>
           {/* Model and destination are chosen in the same flow, from the Models page. */}
-          <Link to="/modelli" className="btn btn-sm">
+          <Link to="/models" className="btn btn-sm">
             {inference.model ? t('recognition.changeModel') : t('recognition.chooseModel')}
           </Link>
         </div>
@@ -173,7 +173,7 @@ export default function PlaygroundPage() {
         <div className="mb-3">
           <Notice tone="warn">
             <span>{t('recognition.unreachableModel', { model: nameOf(inference.adapterId) ?? inference.model, url: inference.url })}</span>{' '}
-            <Link to="/modelli" className="font-semibold underline underline-offset-2">
+            <Link to="/models" className="font-semibold underline underline-offset-2">
               {t('recognition.changeModel')}
             </Link>
           </Notice>
@@ -190,25 +190,23 @@ export default function PlaygroundPage() {
         <Module tab={t('playground.run')}>
           <div className="grid gap-3 sm:grid-cols-2">
             <Field label={t('playground.project')}>
-              <select
-                value={projectId}
+              <Select
+                ariaLabel={t('playground.project')}
+                value={String(projectId)}
                 disabled={busy}
-                onChange={(e) => void onProject(e.target.value === '' ? '' : Number(e.target.value))}
-                className="fld"
-              >
-                <option value="">{t('common.chooseProject')}</option>
-                {projects.map((p) => (
-                  <option key={p.id} value={p.id}>
-                    {p.name}
-                  </option>
-                ))}
-              </select>
+                onChange={(v) => void onProject(v === '' ? '' : Number(v))}
+                options={[
+                  { value: '', label: t('common.chooseProject') },
+                  ...projects.map((p) => ({ value: String(p.id), label: p.name })),
+                ]}
+              />
             </Field>
             <Field label={t('playground.page')}>
-              <select
-                value={pageId ?? ''}
-                onChange={(e) => {
-                  const next = e.target.value === '' ? null : Number(e.target.value)
+              <Select
+                ariaLabel={t('playground.page')}
+                value={pageId == null ? '' : String(pageId)}
+                onChange={(v) => {
+                  const next = v === '' ? null : Number(v)
                   setPageId(next)
                   if (next != null) {
                     setUploaded(null)
@@ -218,17 +216,11 @@ export default function PlaygroundPage() {
                   setImg(null)
                 }}
                 disabled={busy || pages.length === 0}
-                className="fld"
-              >
-                <option value="">
-                  {projectId === '' ? t('playground.pickProject') : t('playground.pickPage')}
-                </option>
-                {pages.map((p) => (
-                  <option key={p.id} value={p.id}>
-                    {pageLabel(p)}
-                  </option>
-                ))}
-              </select>
+                options={[
+                  { value: '', label: projectId === '' ? t('playground.pickProject') : t('playground.pickPage') },
+                  ...pages.map((p) => ({ value: String(p.id), label: pageLabel(p) })),
+                ]}
+              />
             </Field>
 
           </div>
@@ -256,20 +248,28 @@ export default function PlaygroundPage() {
           </div>
           <div className="mt-3 max-w-md">
             <Field label={t('playground.engine')} hint={activeEngine === 'ocr' ? t('playground.ocrNote') : undefined}>
-              <select value={activeEngine} onChange={(e) => setEngine(e.target.value as 'model' | 'ocr')} className="fld">
-                <option value="model" disabled={!inferenceReady}>
-                  {t('playground.engineModel', { name: nameOf(inference.adapterId) ?? (inference.model || '—') })}
-                  {!inferenceReady ? ` — ${t('recognition.modelUnavailable')}` : ''}
-                </option>
-                <option value="ocr" disabled={!ocr?.available}>
-                  {t('playground.engineOcr', { engine: ocr?.engine ?? '—' })}
-                </option>
-              </select>
+              <Select
+                ariaLabel={t('playground.engine')}
+                value={activeEngine}
+                onChange={(v) => setEngine(v as 'model' | 'ocr')}
+                options={[
+                  {
+                    value: 'model',
+                    disabled: !inferenceReady,
+                    label: `${t('playground.engineModel', { name: nameOf(inference.adapterId) ?? (inference.model || '—') })}${!inferenceReady ? ` — ${t('recognition.modelUnavailable')}` : ''}`,
+                  },
+                  {
+                    value: 'ocr',
+                    disabled: !ocr?.available,
+                    label: t('playground.engineOcr', { engine: ocr?.engine ?? '—' }),
+                  },
+                ]}
+              />
             </Field>
             {!inferenceReady && (
               <p className="mt-1 text-[11px] text-[color:var(--color-ink-2)]">
                 {t('recognition.activeModelUnavailableHint')}{' '}
-                <Link to="/modelli" className="font-semibold underline underline-offset-2">{t('recognition.configureInModels')}</Link>
+                <Link to="/models" className="font-semibold underline underline-offset-2">{t('recognition.configureInModels')}</Link>
               </p>
             )}
           </div>
@@ -340,7 +340,7 @@ export default function PlaygroundPage() {
               </figure>
             ) : (
               <div className="py-4">
-                <Loading label={t('playground.previewLoading')} />
+                <SkeletonLines lines={4} label={t('playground.previewLoading')} />
               </div>
             )}
           </Module>

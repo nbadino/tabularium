@@ -44,7 +44,7 @@ describe('CommandPalette', () => {
     fireEvent.change(input, { target: { value: 'impostaz' } })
     fireEvent.keyDown(input, { key: 'Enter' })
     expect(screen.queryByRole('dialog')).not.toBeInTheDocument()
-    expect(screen.getByTestId('where')).toHaveTextContent('/impostazioni')
+    expect(screen.getByTestId('where')).toHaveTextContent('/settings')
   })
 
   it('language and logout are not commands', () => {
@@ -65,7 +65,7 @@ describe('CommandPalette', () => {
     await waitFor(() => expect(screen.getByRole('option', { name: /Registers 1940/ })).toBeInTheDocument())
     expect(screen.getByRole('option', { name: /Registers 1940/ })).toHaveAttribute('aria-selected', 'true')
     fireEvent.keyDown(input, { key: 'Enter' })
-    expect(screen.getByTestId('where')).toHaveTextContent('/progetti/7')
+    expect(screen.getByTestId('where')).toHaveTextContent('/projects/7')
   })
 
   it('Escape closes without navigating', () => {

@@ -14,7 +14,7 @@ import type { InferenceConfig } from '../../lib/types'
 import { localRuntimeLabel } from '../../lib/vocab'
 import { useCanAdminister } from '../auth'
 import { useI18n } from '../../i18n'
-import { ErrorNotice, Loading, Module, Notice, Progress } from '../ui'
+import { ErrorNotice, Module, Notice, Progress, Select, SkeletonLines } from '../ui'
 import { ChecklistItem, type ChecklistState } from './Checklist'
 import { syncInferenceFromBackend } from '../inference'
 import { IconWarn } from '../icons'
@@ -366,7 +366,7 @@ export function LocalSetup({ model, onChanged }: LocalSetupProps) {
   )
 
   if (!serveLoaded) return <Module tab={t('modelsHub.local.serverTitle')} quiet>
-    {serveLoadError ? <ErrorNotice error={serveLoadError} onRetry={() => void loadServe(true)} retrying={serveRetrying} /> : serveLoading ? <Loading label={t('common.loading')} /> : null}
+    {serveLoadError ? <ErrorNotice error={serveLoadError} onRetry={() => void loadServe(true)} retrying={serveRetrying} /> : serveLoading ? <SkeletonLines label={t('common.loading')} /> : null}
   </Module>
 
   return (
@@ -415,21 +415,20 @@ export function LocalSetup({ model, onChanged }: LocalSetupProps) {
               {variants.length > 0 && (
                 <label className="mt-2 block max-w-md">
                   <span className="lbl">{t('settings.mlxField.repo')}</span>
-                  <select
+                  <Select
                     className="fld mt-1 w-full"
+                    ariaLabel={t('settings.mlxField.repo')}
                     value={variant}
                     disabled={!isAdmin || busy || ready || starting}
-                    onChange={(event) => {
-                      const next = event.target.value
+                    onChange={(next) => {
                       if (next && next !== variant) void changeVariant(next)
                     }}
-                  >
-                    {variants.map((choice) => (
-                      <option key={choice.repo} value={choice.repo} disabled={choice.fits === false}>
-                        {choice.variant} · {choice.repo}{choice.fits === false ? ` — ${t('modelsHub.variantTooBig')}` : ''}
-                      </option>
-                    ))}
-                  </select>
+                    options={variants.map((choice) => ({
+                      value: choice.repo,
+                      disabled: choice.fits === false,
+                      label: `${choice.variant} · ${choice.repo}${choice.fits === false ? ` — ${t('modelsHub.variantTooBig')}` : ''}`,
+                    }))}
+                  />
                   <span className="mt-1 block text-[10px] text-[color:var(--color-ink-3)]">{t('settings.mlxRepoHint')}</span>
                 </label>
               )}

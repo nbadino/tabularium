@@ -6,7 +6,7 @@ import { apiGet, apiPost } from '../../lib/api'
 import { describeError } from '../../lib/errors'
 import { familyLabel, trainTypeLabel } from '../../lib/vocab'
 import { projectPath } from '../../app/projectPaths'
-import { Badge, Collapsible, ErrorNotice, Field, Module, Notice, SkeletonLines } from '../../app/ui'
+import { Badge, Collapsible, ErrorNotice, Field, Module, Notice, Select, SkeletonLines } from '../../app/ui'
 import { IconPlayground } from '../../app/icons'
 import { BASE_CFG, MONKEYOCR_8GB, recipeDefaults } from './presets'
 import { useI18n } from '../../i18n'
@@ -103,7 +103,7 @@ function VastInstancePicker({ host, onPick }: { host: string; onPick: (inst: Vas
     return (
       <p className="text-[12px] text-[color:var(--color-ink-2)]">
         {t(state === 'nokey' ? 'training.where.vastNoKey' : 'training.where.vastError')}{' '}
-        <Link to="/modelli">{t('training.where.openModels')}</Link>
+        <Link to="/models">{t('training.where.openModels')}</Link>
       </p>
     )
   }
@@ -111,7 +111,7 @@ function VastInstancePicker({ host, onPick }: { host: string; onPick: (inst: Vas
   if (running.length === 0) {
     return (
       <p className="text-[12px] text-[color:var(--color-ink-2)]">
-        {t('training.where.vastNone')} <Link to="/modelli">{t('training.where.openModels')}</Link>
+        {t('training.where.vastNone')} <Link to="/models">{t('training.where.openModels')}</Link>
       </p>
     )
   }
@@ -449,18 +449,16 @@ export default function TrainingConfigForm({
     <div className="space-y-3">
       {!hideProject && <Module tab={t('training.project')}>
         <Field label={t('training.project')}>
-          <select
-            value={projectId}
-            onChange={(e) => onProjectChange(e.target.value === '' ? '' : Number(e.target.value))}
+          <Select
+            value={projectId === '' ? '' : String(projectId)}
+            onChange={(v) => onProjectChange(v === '' ? '' : Number(v))}
+            ariaLabel={t('training.project')}
             className="fld"
-          >
-            <option value="">{t('common.chooseProject')}</option>
-            {projects.map((p) => (
-              <option key={p.id} value={p.id}>
-                {p.name}
-              </option>
-            ))}
-          </select>
+            options={[
+              { value: '', label: t('common.chooseProject') },
+              ...projects.map((p) => ({ value: String(p.id), label: p.name })),
+            ]}
+          />
         </Field>
       </Module>}
 
@@ -471,19 +469,17 @@ export default function TrainingConfigForm({
               types and defaults. No more deduction from the checkpoint's name (a string that got
               MinerU, dots.ocr and PaddleOCR-VL wrong). */}
           <Field label={t('training.baseModel')} hint={t('training.baseModelHint')}>
-            <select
+            <Select
               value={recipe?.adapter_id ?? cfg.adapter_id ?? ''}
-              onChange={(e) => chooseAdapter(e.target.value)}
+              onChange={chooseAdapter}
+              ariaLabel={t('training.baseModel')}
               className="fld"
-            >
-              {recipeItems.map((r) => (
-                <option key={r.adapter_id} value={r.adapter_id} disabled={!r.trainable}>
-                  {r.display_name}
-                  {r.families.length > 0 ? ` (${r.families.map(familyLabel).join(', ')})` : ''}
-                  {!r.trainable ? ` · ${t('training.recipeNotTrainable')}` : ''}
-                </option>
-              ))}
-            </select>
+              options={recipeItems.map((r) => ({
+                value: r.adapter_id,
+                disabled: !r.trainable,
+                label: `${r.display_name}${r.families.length > 0 ? ` (${r.families.map(familyLabel).join(', ')})` : ''}${!r.trainable ? ` · ${t('training.recipeNotTrainable')}` : ''}`,
+              }))}
+            />
           </Field>
           {recipe && recipe.families.length > 0 && (
             <div className="flex items-end pb-1.5 text-[12px] text-[color:var(--color-ink-2)]">
@@ -529,18 +525,17 @@ export default function TrainingConfigForm({
         <p className="mb-3 max-w-[80ch] text-[12px] text-[color:var(--color-ink-2)]">{t('training.advancedHint')}</p>
         <div className="mb-3 max-w-sm">
           <Field label={t('training.trainType')}>
-            <select
-              value={cfg.train_type}
-              onChange={(e) => chooseTrainType(e.target.value as 'lora' | 'full')}
+            <Select
+              value={cfg.train_type ?? ''}
+              onChange={(v) => chooseTrainType(v as 'lora' | 'full')}
+              ariaLabel={t('training.trainType')}
               className="fld"
               disabled={!recipe || recipe.train_types.length <= 1}
-            >
-              {(recipe?.train_types ?? (['lora', 'full'] as const)).map((k) => (
-                <option key={k} value={k}>
-                  {trainTypeLabel(k)}
-                </option>
-              ))}
-            </select>
+              options={(recipe?.train_types ?? (['lora', 'full'] as const)).map((k) => ({
+                value: k,
+                label: trainTypeLabel(k),
+              }))}
+            />
           </Field>
         </div>
         <div className="mb-3 flex flex-wrap gap-2">
@@ -682,7 +677,7 @@ export default function TrainingConfigForm({
               {vastKeyOk === false && (
                 <p className="mt-1.5 text-[12px] text-[color:var(--color-warn)]">
                   {t('training.where.vastNoKey')}{' '}
-                  <Link to="/modelli" className="font-semibold underline underline-offset-2">{t('training.where.openModels')}</Link>
+                  <Link to="/models" className="font-semibold underline underline-offset-2">{t('training.where.openModels')}</Link>
                 </p>
               )}
             </div>
@@ -775,7 +770,7 @@ export default function TrainingConfigForm({
           {!datasetReady && (
             <p className="mt-2 text-[12px] text-[color:var(--color-ink-2)]">
               {t('training.auto.needsDataset')}{' '}
-              <Link to={projectId !== '' ? projectPath(Number(projectId), 'fine-tuning/dati') : '/progetti'} className="font-semibold underline underline-offset-2">
+              <Link to={projectId !== '' ? projectPath(Number(projectId), 'fine-tuning/data') : '/projects'} className="font-semibold underline underline-offset-2">
                 {t('pipeline.steps.datasetAction')}
               </Link>
             </p>
@@ -993,7 +988,7 @@ export default function TrainingConfigForm({
         {projectId !== '' && !datasetReady && (
           <Notice tone="warn">
             <span>{t('pipeline.steps.trainNeeds')}</span>{' '}
-            <Link to={projectPath(Number(projectId), 'fine-tuning/dati')} className="font-semibold underline underline-offset-2">
+            <Link to={projectPath(Number(projectId), 'fine-tuning/data')} className="font-semibold underline underline-offset-2">
               {t('pipeline.steps.datasetAction')}
             </Link>
           </Notice>

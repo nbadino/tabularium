@@ -10,7 +10,7 @@ import { formatShortDate } from '../../lib/dates'
 import { Link } from 'react-router'
 import { apiGet, apiPost } from '../../lib/api'
 import { describeError } from '../../lib/errors'
-import { Badge, Module, Notice, WarnNotice } from '../../app/ui'
+import { Badge, Module, Notice, Select, WarnNotice } from '../../app/ui'
 import { useI18n } from '../../i18n'
 import { scopeLabel } from '../../app/collections'
 
@@ -160,20 +160,18 @@ export default function TrainingStatusPanel({
           <div className="mb-3 border-b border-[color:var(--color-rule)] pb-2">
             <span className="lbl">{t('training.runHistory')}</span>
             <div className="mt-1 flex flex-wrap items-center gap-2">
-              <select
-                aria-label={t('training.runHistory')}
-                value={selectedRunId ?? ''}
-                onChange={(e) => onSelectRun(e.target.value)}
-                className="fld min-w-0 flex-1"
-              >
-                {runs.map((item) => (
-                  <option key={item.run_id} value={item.run_id}>
-                    {formatShortDate(item.started_at, locale) || item.run_id} ·{' '}
-                    {item.adapter_id ?? item.run_id} · {runStateLabel(item.state)}
-                    {item.collection_scope?.kind === 'collections' ? ` · ${scopeLabel(item.collection_scope)}` : ''}
-                  </option>
-                ))}
-              </select>
+              <div className="min-w-0 flex-1">
+                <Select
+                  ariaLabel={t('training.runHistory')}
+                  value={selectedRunId ?? ''}
+                  onChange={onSelectRun}
+                  className="fld w-full"
+                  options={runs.map((item) => ({
+                    value: item.run_id,
+                    label: `${formatShortDate(item.started_at, locale) || item.run_id} · ${item.adapter_id ?? item.run_id} · ${runStateLabel(item.state)}${item.collection_scope?.kind === 'collections' ? ` · ${scopeLabel(item.collection_scope)}` : ''}`,
+                  }))}
+                />
+              </div>
               {selectedRunId && selectedRunId !== latestRun && checkpoint && (
                 <button type="button" className="btn btn-sm" onClick={() => onResumeRun(selectedRunId)}>
                   {t('training.resumeThisRun')}
@@ -255,7 +253,7 @@ export default function TrainingStatusPanel({
                     {t(qualityRegressed ? 'training.modelSavedForReview' : 'training.modelRegistered', { name: model.display_name ?? model.id })}
                   </Notice>
                   <div className="mt-2 flex flex-wrap gap-2">
-                    <Link to={`/modelli?modello=${encodeURIComponent(model.id)}&passo=dove`} className={`btn ${qualityRegressed ? '' : 'btn-primary'} no-underline`}>{t(qualityRegressed ? 'training.reviewModel' : 'training.serveModel')}</Link>
+                    <Link to={`/models?modello=${encodeURIComponent(model.id)}&passo=dove`} className={`btn ${qualityRegressed ? '' : 'btn-primary'} no-underline`}>{t(qualityRegressed ? 'training.reviewModel' : 'training.serveModel')}</Link>
                   </div>
                   {!status?.run?.comparison_job && !status?.run?.evaluation?.comparison && <p className="mt-1 text-[11px] text-[color:var(--color-ink-3)]">{t('training.serveThenEvaluate')}</p>}
                 </>

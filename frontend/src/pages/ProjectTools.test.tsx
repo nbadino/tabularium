@@ -23,9 +23,9 @@ function open(path: string) {
     <MemoryRouter initialEntries={[path]}>
       <Address />
       <Routes>
-        <Route path="/progetti/:id/revisione" element={<ReviewQueuePage />} />
-        <Route path="/progetti/:id/cerca" element={<SearchPage />} />
-        <Route path="/progetti/:id/tabelle" element={<TableSeriesPage />} />
+        <Route path="/projects/:id/review" element={<ReviewQueuePage />} />
+        <Route path="/projects/:id/search" element={<SearchPage />} />
+        <Route path="/projects/:id/tables" element={<TableSeriesPage />} />
       </Routes>
     </MemoryRouter>,
   )
@@ -42,11 +42,11 @@ it('the queue says why a page comes first, and tells an unchecked page from a cl
     items: [queued(7, { doubts: 3, sums_failed: 2, digits: 1, checked: true }), queued(8, {}), queued(9, { checked: true })],
     unread: 4, done: 5, comparing: turn++ === 0 ? 1 : 0,
   })
-  open('/progetti/3/revisione')
+  open('/projects/3/review')
   expect(await screen.findByText('2 somme che non tornano · 1 numero letto diversamente')).toBeInTheDocument()
   expect(within(screen.getByRole('row', { name: /p8/ })).getByText(/Nessun controllo possibile/)).toBeInTheDocument()
   expect(within(screen.getByRole('row', { name: /p9/ })).getByText(/non segnalano nulla/)).toBeInTheDocument()
-  expect(screen.getByRole('link', { name: 'Inizia dalla prima' })).toHaveAttribute('href', '/progetti/3/studio?page=7&order=doubt')
+  expect(screen.getByRole('link', { name: 'Inizia dalla prima' })).toHaveAttribute('href', '/projects/3/studio?page=7&order=doubt')
   // Comparisons still to compute: it asks again, then stops.
   await waitFor(() => expect(screen.queryByText(/Confronto in corso/)).toBeNull(), { timeout: 2000 })
   expect(h.urls).toHaveLength(2)
@@ -60,17 +60,17 @@ const hit = {
 
 it('search marks the words, their place on the scan and the way to the Studio', async () => {
   h.answer = () => ({ items: [hit], blocks: 1, pages: 1 })
-  open('/progetti/3/cerca?q=oregon')
+  open('/projects/3/search?q=oregon')
   expect((await screen.findByText('Oregon')).tagName).toBe('MARK')
   expect(screen.getByText('riga 2')).toBeInTheDocument()
   expect(screen.getByText('e altri 4 passaggi nel blocco')).toBeInTheDocument()
   expect(screen.getByTestId('passage-box')).toHaveStyle({ left: '10%', top: '10%', width: '50%', height: '5%' })
-  expect(screen.getByRole('link', { name: 'Apri nello Studio' })).toHaveAttribute('href', '/progetti/3/studio?page=7&block=12')
+  expect(screen.getByRole('link', { name: 'Apri nello Studio' })).toHaveAttribute('href', '/projects/3/studio?page=7&block=12')
 })
 
 it('an empty search offers the tolerance to reading errors', async () => {
   h.answer = (url) => (url.includes('fuzzy=true') ? { items: [hit], blocks: 1, pages: 1 } : { items: [], blocks: 0, pages: 0 })
-  open('/progetti/3/cerca')
+  open('/projects/3/search')
   expect(h.urls).toEqual([])
   fireEvent.change(screen.getByRole('searchbox'), { target: { value: 'oregom' } })
   fireEvent.click(screen.getByRole('button', { name: 'Cerca' }))
@@ -83,9 +83,9 @@ it('assembled tables: the choices made on screen are those of the exported file'
   h.answer = (url) => (url.includes('/table-series?')
     ? { items: [{ id: 'abc', columns: ['Port', 'Ship'], titled: true, tables: 2, pages: 2, rows: 9, verified_tables: 1, continuations: 1, continuation_rows: 4 }] }
     : { columns: ['Port', 'Ship'], rows: [{ page_id: 7, block_id: 12, rel_path: 'p7.png', pdf_page: null, page_no: null, table_row: 2, verified: true, cells: ['Havre', 'Oregon'] }] })
-  open('/progetti/3/tabelle')
+  open('/projects/3/tables')
   expect(await screen.findByRole('cell', { name: 'Oregon' })).toBeInTheDocument()
-  expect(screen.getByRole('link', { name: 'p7.png' })).toHaveAttribute('href', '/progetti/3/studio?page=7&block=12')
+  expect(screen.getByRole('link', { name: 'p7.png' })).toHaveAttribute('href', '/projects/3/studio?page=7&block=12')
   fireEvent.click(screen.getByRole('checkbox', { name: /Includi 1 tabella/ }))
   fireEvent.click(screen.getByRole('button', { name: 'Esporta in Excel' }))
   await waitFor(() => expect(h.saved).toEqual(['f.xlsx']))

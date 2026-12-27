@@ -18,18 +18,18 @@ BASE = os.environ.get("TABULARIUM_E2E_URL", "http://127.0.0.1:8787").rstrip("/")
 # `{p}` is a temporary project created for the run: every working section lives
 # inside a project (docs/UX_SIMPLIFICATION.md); the old addresses redirect there.
 ROUTES = {
-    "/progetti": ("Progetti", "Projects", "Projets"),
-    "/progetti/{p}": ("Trascina qui immagini o PDF", "Drop images or PDFs here"),
-    "/progetti/{p}/avanzate": ("Regole di trascrizione", "Transcription rules"),
-    "/progetti/{p}/riconoscimenti": ("Riconosci immagini", "Recognize images", "Reconnaître les images"),
-    "/progetti/{p}/studio": ("Elenco pagine", "Page list"),
-    "/progetti/{p}/fine-tuning": ("Fine-tuning",),
-    "/progetti/{p}/fine-tuning/dati": ("Dataset",),
-    "/progetti/{p}/fine-tuning/addestra": ("Fine-tuning",),
-    "/progetti/{p}/fine-tuning/valuta": ("Valutazione", "Evaluation", "Évaluation"),
-    "/progetti/{p}/fine-tuning/confronta": ("Confronta modelli", "Compare models"),
+    "/projects": ("Progetti", "Projects", "Projets"),
+    "/projects/{p}": ("Trascina qui immagini o PDF", "Drop images or PDFs here"),
+    "/projects/{p}/advanced": ("Regole di trascrizione", "Transcription rules"),
+    "/projects/{p}/recognitions": ("Riconosci immagini", "Recognize images", "Reconnaître les images"),
+    "/projects/{p}/studio": ("Elenco pagine", "Page list"),
+    "/projects/{p}/fine-tuning": ("Fine-tuning",),
+    "/projects/{p}/fine-tuning/data": ("Dataset",),
+    "/projects/{p}/fine-tuning/train": ("Fine-tuning",),
+    "/projects/{p}/fine-tuning/evaluate": ("Valutazione", "Evaluation", "Évaluation"),
+    "/projects/{p}/fine-tuning/compare": ("Confronta modelli", "Compare models"),
     "/annotazione": ("Elenco pagine", "Page list"),
-    "/modelli": ("Modelli", "Models", "Modèles"),
+    "/models": ("Modelli", "Models", "Modèles"),
     "/playground": ("Prova modello", "Try a model", "Essayer"),
 }
 
@@ -66,7 +66,7 @@ def main() -> int:
     try:
         driver.set_window_size(1440, 1000)
         # The old addresses resolve through the remembered project.
-        driver.get(f"{BASE}/progetti/{project_id}")
+        driver.get(f"{BASE}/projects/{project_id}")
         for template, headings in ROUTES.items():
             route = template.format(p=project_id)
             driver.get(f"{BASE}{route}")

@@ -137,11 +137,11 @@ function AnnotationStudio() {
   const allPanes = mode === 'all'
   const reviewScope = reviewRun ? {
     label: t('annotate.reviewRun', { id: reviewRun.id, count: pages.length }),
-    backTo: projectPath(reviewRun.project_id, `riconoscimenti/${reviewRun.id}`),
+    backTo: projectPath(reviewRun.project_id, `recognitions/${reviewRun.id}`),
     backLabel: t('annotate.backToResults'),
   } : open.queued && projectId !== '' ? {
     label: tn('reviewQueue.scope', pages.length),
-    backTo: projectPath(projectId, 'revisione'),
+    backTo: projectPath(projectId, 'review'),
     backLabel: t('reviewQueue.back'),
   } : null
   const proposed = projectId === ''
@@ -153,7 +153,7 @@ function AnnotationStudio() {
   return (
     <div className="flex h-full min-h-0 flex-col overflow-hidden">
       <StudioHeader
-        backTo={projectId === '' ? '/progetti' : projectPath(Number(projectId))}
+        backTo={projectId === '' ? '/projects' : projectPath(Number(projectId))}
         pageName={page ? pageLabel(page) : null}
         index={nav.index}
         total={pages.length}

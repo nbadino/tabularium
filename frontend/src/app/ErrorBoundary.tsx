@@ -51,7 +51,7 @@ function resetKeysChanged(
 
 function projectsHref(): string {
   const base = (import.meta.env.BASE_URL ?? '/').replace(/\/$/, '')
-  return `${base}/progetti`
+  return `${base}/projects`
 }
 
 function formatTechnicalDetails(error: Error): string {
@@ -185,7 +185,7 @@ function ErrorFallback({
                   {t('errorBoundary.reloadPage')}
                 </button>
                 {tier === 'route' && (
-                  <Link to="/progetti" className="btn no-underline">
+                  <Link to="/projects" className="btn no-underline">
                     {t('errorBoundary.returnProjects')}
                   </Link>
                 )}
@@ -200,7 +200,7 @@ function ErrorFallback({
                     {t('errorBoundary.returnProjects')}
                   </a>
                 ) : tier === 'route' ? (
-                  <Link to="/progetti" className="btn no-underline">
+                  <Link to="/projects" className="btn no-underline">
                     {t('errorBoundary.returnProjects')}
                   </Link>
                 ) : null}

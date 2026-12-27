@@ -8,7 +8,7 @@ import { useEffect, useState } from 'react'
 import { Link, useParams } from 'react-router'
 import { apiGet, apiPost, apiPut } from '../lib/api'
 import type { LabelDef, PageItem, Project } from '../lib/types'
-import { ErrorNotice, Field, Loading, Module, PageHeader } from '../app/ui'
+import { ErrorNotice, Field, Module, PageHeader, PageSkeleton, Select } from '../app/ui'
 import { projectPath } from '../app/projectPaths'
 import { ActivityFeed, type ProjectActivity } from '../app/ActivityFeed'
 import { useAuth } from '../app/auth'
@@ -94,7 +94,7 @@ export default function ProjectAdvancedPage() {
     } catch (e) { setError(e) }
   }
 
-  if (!project && loading) return <div className="p-3"><Loading label={t('common.loading')} /></div>
+  if (!project && loading) return <PageSkeleton label={t('common.loading')} />
 
   return (
     <div className="p-3">
@@ -153,20 +153,28 @@ export default function ProjectAdvancedPage() {
               </div>
               <div className="grid items-start gap-2 sm:col-span-2 sm:grid-cols-2">
                 <Field label={t('project.domainProfile')}>
-                  <select value={protocol.domain_profile} onChange={(e) => setProtocol((p) => p ? { ...p, domain_profile: e.target.value } : p)} className="fld truncate">
-                    {(domainProfiles.some((d) => d.id === protocol.domain_profile) || !protocol.domain_profile
+                  <Select
+                    value={protocol.domain_profile}
+                    onChange={(v) => setProtocol((p) => p ? { ...p, domain_profile: v } : p)}
+                    ariaLabel={t('project.domainProfile')}
+                    className="fld truncate"
+                    options={(domainProfiles.some((d) => d.id === protocol.domain_profile) || !protocol.domain_profile
                       ? domainProfiles
                       : [{ id: protocol.domain_profile, name: protocol.domain_profile }, ...domainProfiles]
-                    ).map((d) => <option key={d.id} value={d.id}>{d.name}</option>)}
-                  </select>
+                    ).map((d) => ({ value: d.id, label: d.name }))}
+                  />
                 </Field>
                 <Field label={t('project.modelAdapterLabel')}>
-                  <select value={protocol.model_adapter} onChange={(e) => setProtocol((p) => p ? { ...p, model_adapter: e.target.value } : p)} className="fld truncate">
-                    {(modelAdapters.some((a) => a.adapter_id === protocol.model_adapter) || !protocol.model_adapter
+                  <Select
+                    value={protocol.model_adapter}
+                    onChange={(v) => setProtocol((p) => p ? { ...p, model_adapter: v } : p)}
+                    ariaLabel={t('project.modelAdapterLabel')}
+                    className="fld truncate"
+                    options={(modelAdapters.some((a) => a.adapter_id === protocol.model_adapter) || !protocol.model_adapter
                       ? modelAdapters
                       : [{ adapter_id: protocol.model_adapter, display_name: protocol.model_adapter }, ...modelAdapters]
-                    ).map((a) => <option key={a.adapter_id} value={a.adapter_id}>{a.display_name}</option>)}
-                  </select>
+                    ).map((a) => ({ value: a.adapter_id, label: a.display_name }))}
+                  />
                 </Field>
               </div>
               <div className="flex items-end sm:col-span-2">

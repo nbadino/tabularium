@@ -39,7 +39,7 @@ import {
 } from '../app/models/registry'
 import { useI18n } from '../i18n'
 
-/** Words of the URL, in Italian like the routes (`/modelli`). */
+/** Words of the URL, canonicalized under `/models`. */
 const STEP_PARAM: Record<StepId, string> = { model: 'modello', destination: 'dove', configure: 'configura' }
 const PARAM_STEP: Record<string, StepId> = { modello: 'model', dove: 'destination', configura: 'configure' }
 
@@ -241,7 +241,7 @@ export default function ModelsHubPage() {
                 </button>
               )}
               {!isViewer && inUseReady && (
-                <Link to="/riconosci" className="btn btn-primary no-underline">
+                <Link to="/recognize" className="btn btn-primary no-underline">
                   {t('modelsHub.goRecognize')}
                 </Link>
               )}
@@ -322,7 +322,7 @@ export default function ModelsHubPage() {
             {remoteDone && (
               <Notice tone="ok">
                 {t('modelsHub.remoteDone', { model: model.display_name, provider: t(`recognition.provider.${dest}`) })}{' '}
-                <Link to="/riconosci">{t('modelsHub.goRecognize')}</Link>
+                <Link to="/recognize">{t('modelsHub.goRecognize')}</Link>
               </Notice>
             )}
             {dest === 'llamaindex' ? (

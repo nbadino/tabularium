@@ -988,6 +988,10 @@ export const en: Dict = {
     saving: 'Saving…',
     delete: 'Delete',
     copy: 'Copy',
+    up: 'Up',
+    down: 'Down',
+    prev: 'Prev',
+    next: 'Next',
     loading: 'Loading…',
     chooseProject: '— choose project —',
     pagesCount: {

@@ -54,12 +54,12 @@ function Where() {
   return <output data-testid="search">{search}</output>
 }
 
-function renderPage(entry = '/progetti/5') {
+function renderPage(entry = '/projects/5') {
   return render(
     <TestQueryProvider>
       <MemoryRouter initialEntries={[entry]}>
         <Routes>
-          <Route path="/progetti/:id" element={<><ProjectDetailPage /><Where /></>} />
+          <Route path="/projects/:id" element={<><ProjectDetailPage /><Where /></>} />
         </Routes>
       </MemoryRouter>
     </TestQueryProvider>,
@@ -80,10 +80,10 @@ describe('Collections on the Pages tab', () => {
     expect(within(column).getByText('1 nuova · 1 approvata')).toBeInTheDocument()
     expect(screen.getAllByRole('link', { name: /p\d\.png/ })).toHaveLength(4)
     fireEvent.click(within(column).getByRole('button', { name: /Lettere/ }))
-    await waitFor(() => expect(screen.getByTestId('search')).toHaveTextContent('collezione=2'))
+    await waitFor(() => expect(screen.getByTestId('search')).toHaveTextContent('collection=2'))
     expect(screen.getAllByRole('link', { name: /p\d\.png/ })).toHaveLength(1)
     fireEvent.click(within(column).getByRole('button', { name: /Senza collezione/ }))
-    await waitFor(() => expect(screen.getByTestId('search')).toHaveTextContent('collezione=none'))
+    await waitFor(() => expect(screen.getByTestId('search')).toHaveTextContent('collection=none'))
     expect(screen.getByRole('link', { name: /p4\.png/ })).toBeInTheDocument()
   })
 
@@ -128,7 +128,7 @@ describe('Collections on the Pages tab', () => {
   })
 
   it('selects every page shown and moves them together', async () => {
-    renderPage('/progetti/5?collezione=1')
+    renderPage('/projects/5?collezione=1')
     fireEvent.click(await screen.findByRole('button', { name: 'Seleziona tutte (2)' }))
     expect(screen.getByText('2 pagine selezionate')).toBeInTheDocument()
     const menu = screen.getByText('Sposta in…').closest('details') as HTMLElement

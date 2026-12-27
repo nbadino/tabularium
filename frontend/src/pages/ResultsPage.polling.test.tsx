@@ -29,8 +29,9 @@ vi.mock('../lib/api', () => ({
 afterEach(cleanup)
 
 it('updates the run picker when the run finishes', async () => {
-  render(<TestQueryProvider><MemoryRouter initialEntries={['/risultati?project=1&run=24']}><ResultsPage /></MemoryRouter></TestQueryProvider>)
-  const option = await screen.findByRole('option', { name: /#24/ })
-  expect(option).toHaveTextContent('0/1')
-  await waitFor(() => expect(screen.getByRole('option', { name: /#24/ })).toHaveTextContent('1/1'), { timeout: 6000 })
+  render(<TestQueryProvider><MemoryRouter initialEntries={['/results?project=1&run=24']}><ResultsPage /></MemoryRouter></TestQueryProvider>)
+  const picker = await screen.findByRole('combobox', { name: 'Riconoscimenti recenti' })
+  await waitFor(() => expect(picker).toHaveTextContent('#24'))
+  expect(picker).toHaveTextContent('0/1')
+  await waitFor(() => expect(picker).toHaveTextContent('1/1'), { timeout: 6000 })
 }, 10000)

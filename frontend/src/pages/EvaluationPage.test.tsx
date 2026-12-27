@@ -95,6 +95,6 @@ describe('EvaluationPage', () => {
   it('shows a link to Compare models in the header', async () => {
     render(<TestQueryProvider><MemoryRouter><EvaluationPage /></MemoryRouter></TestQueryProvider>)
     const compare = await screen.findByRole('link', { name: 'Confronta modelli' })
-    expect(compare).toHaveAttribute('href', '/progetti/1/fine-tuning/confronta')
+    expect(compare).toHaveAttribute('href', '/projects/1/fine-tuning/compare')
   })
 })

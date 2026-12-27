@@ -4,7 +4,7 @@ import { saveBlob } from '../lib/saveBlob'
 import type { RecognitionRun } from '../lib/types'
 import { useI18n } from '../i18n'
 import { UNASSIGNED, useCollections } from './collections'
-import { Module } from './ui'
+import { Module, Select } from './ui'
 
 /** The formats, most useful first. The key is the API `format`. */
 export const EXPORT_FORMATS = [
@@ -144,11 +144,18 @@ export function RunExport({
           {hasCollectionPicker && (
             <label className="block">
               <span className="lbl">{t('recognition.export.pages')}</span>
-              <select className="fld" value={collection} disabled={busy} onChange={(e) => setCollection(e.target.value)}>
-                <option value="all">{t('scope.allCollections')}</option>
-                {collections.map((c) => <option key={c.id} value={String(c.id)}>{c.name}</option>)}
-                {showUnassigned && <option value={UNASSIGNED}>{t('collections.none')}</option>}
-              </select>
+              <Select
+                className="fld"
+                ariaLabel={t('recognition.export.pages')}
+                value={collection}
+                disabled={busy}
+                onChange={setCollection}
+                options={[
+                  { value: 'all', label: t('scope.allCollections') },
+                  ...collections.map((c) => ({ value: String(c.id), label: c.name })),
+                  ...(showUnassigned ? [{ value: UNASSIGNED, label: t('collections.none') }] : []),
+                ]}
+              />
             </label>
           )}
 

@@ -64,10 +64,15 @@ describe('ShareDialog', () => {
     const option = await screen.findByText('carlo')
     fireEvent.click(option)
     expect(h.calls).toHaveLength(0)
-    fireEvent.change(screen.getByLabelText('Accesso da assegnare'), { target: { value: 'editor' } })
+    const roleSelect = screen.getByRole('combobox', { name: 'Accesso da assegnare' })
+    fireEvent.click(roleSelect)
+    const addListbox = screen.getByRole('listbox', { name: 'Accesso da assegnare' })
+    fireEvent.click(addListbox.querySelector<HTMLButtonElement>('[data-value="editor"]')!)
     fireEvent.click(screen.getByRole('button', { name: 'Aggiungi al progetto' }))
     await waitFor(() => expect(h.calls.some((c) => c.url.endsWith('/members/3'))).toBe(true))
     expect(h.calls[h.calls.length - 1]?.body).toMatchObject({ user_id: 3, role: 'editor' })
+    // Remove button has a visible localized label, not just an icon.
+    expect(screen.getByRole('button', { name: /Rimuovi/ })).toHaveTextContent(/Elimina/)
   })
 
   it('read-only offers neither adding nor changing roles', async () => {
@@ -95,7 +100,7 @@ describe('ShareDialog', () => {
     h.candidates = []
     renderDialog()
     await waitFor(() => expect(screen.getByText(/Nessun altro utente disponibile/i)).toBeInTheDocument())
-    expect(screen.getByRole('link', { name: /Gestisci utenti/i })).toHaveAttribute('href', '/utenti')
+    expect(screen.getByRole('link', { name: /Gestisci utenti/i })).toHaveAttribute('href', '/users')
   })
 
   it('uses shared Select for member roles: arrow/Escape traversal does not call apiPut or close modal, explicit pick calls apiPut once', async () => {

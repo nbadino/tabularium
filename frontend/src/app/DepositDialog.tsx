@@ -9,7 +9,7 @@ import { saveBlob } from '../lib/saveBlob'
 import type { Project, TableSeries } from '../lib/types'
 import { useAuth } from './auth'
 import { projectAccess } from './projectAccess'
-import { ErrorNotice, Field, Loading, Modal } from './ui'
+import { ErrorNotice, Field, Modal, Select, SkeletonLines } from './ui'
 
 interface Creator { name: string; affiliation: string; orcid: string }
 interface Metadata {
@@ -134,7 +134,7 @@ export default function DepositDialog({ projectId, onClose }: { projectId: numbe
             onDismiss={meta != null ? () => setError(null) : undefined}
           />
         )}
-        {!meta ? metaLoading && <Loading label={t('common.loading')} /> : (
+        {!meta ? metaLoading && <SkeletonLines label={t('common.loading')} /> : (
           <>
             {!canEdit && <p>{t('deposit.readOnly')}</p>}
             <fieldset disabled={!canEdit || busy} className="space-y-3">
@@ -142,10 +142,16 @@ export default function DepositDialog({ projectId, onClose }: { projectId: numbe
                 <Field label={t('deposit.name')}><input className="fld" data-autofocus maxLength={300} value={meta.title} onChange={(e) => set({ title: e.target.value })} /></Field>
                 <Field label={t('deposit.version')}><input className="fld" maxLength={40} value={meta.version} onChange={(e) => set({ version: e.target.value })} /></Field>
                 <Field label={t('deposit.license')}>
-                  <select className="fld" value={meta.license ?? ''} onChange={(e) => set({ license: e.target.value || null })}>
-                    <option value="">{t('deposit.licenseNone')}</option>
-                    {LICENSES.map((id) => <option key={id} value={id}>{id}</option>)}
-                  </select>
+                  <Select
+                    className="fld"
+                    ariaLabel={t('deposit.license')}
+                    value={meta.license ?? ''}
+                    onChange={(v) => set({ license: v || null })}
+                    options={[
+                      { value: '', label: t('deposit.licenseNone') },
+                      ...LICENSES.map((id) => ({ value: id, label: id })),
+                    ]}
+                  />
                 </Field>
               </div>
               <Field label={t('deposit.description')}><textarea className="fld" rows={3} maxLength={10000} value={meta.description} onChange={(e) => set({ description: e.target.value })} /></Field>
@@ -170,7 +176,7 @@ export default function DepositDialog({ projectId, onClose }: { projectId: numbe
                 <input type="checkbox" className="mt-[3px]" checked={drafts} onChange={(e) => setDrafts(e.target.checked)} />
                 <span>{t('deposit.drafts')}<span className="block text-[12px] text-[color:var(--color-ink-2)]">{t('deposit.draftsHint')}</span></span>
               </label>
-              {!items ? itemsLoading && <Loading label={t('tableSeries.loading')} /> : items.length === 0
+              {!items ? itemsLoading && <SkeletonLines label={t('tableSeries.loading')} /> : items.length === 0
                 ? <p>{t(drafts ? 'tableSeries.empty' : 'tableSeries.emptyVerified')}</p>
                 : (
                   <div className="max-h-48 overflow-y-auto border-y border-[color:var(--color-rule)]">

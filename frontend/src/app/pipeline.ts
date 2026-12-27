@@ -71,7 +71,7 @@ function definitions({ project, workflow, dataset, training }: PipelineInput) {
       detail: project?.name ?? '',
       why: t('pipeline.steps.projectTodo'),
       needs: t('pipeline.steps.projectNeeds'),
-      action: { label: t('pipeline.steps.projectAction'), to: '/progetti' },
+      action: { label: t('pipeline.steps.projectAction'), to: '/projects' },
     },
     {
       id: 'scan',
@@ -82,7 +82,7 @@ function definitions({ project, workflow, dataset, training }: PipelineInput) {
       needs: t('pipeline.steps.scanNeeds'),
       action: {
         label: t('pipeline.steps.scanAction'),
-        to: project ? `/progetti/${project.id}` : '/progetti',
+        to: project ? `/projects/${project.id}` : '/projects',
       },
     },
     {
@@ -92,7 +92,7 @@ function definitions({ project, workflow, dataset, training }: PipelineInput) {
       detail: total > 0 ? t('pipeline.steps.annotateDetail', { done: lavorate, total }) : '',
       why: t('pipeline.steps.annotateTodo'),
       needs: t('pipeline.steps.annotateNeeds'),
-      action: { label: t('pipeline.steps.annotateAction'), to: '/annotazione' },
+      action: { label: t('pipeline.steps.annotateAction'), to: project ? `/projects/${project.id}/studio` : '/studio' },
     },
     {
       id: 'dataset',
@@ -106,7 +106,7 @@ function definitions({ project, workflow, dataset, training }: PipelineInput) {
           : '',
       why: t('pipeline.steps.datasetTodo'),
       needs: t('pipeline.steps.datasetNeeds'),
-      action: { label: t('pipeline.steps.datasetAction'), to: '/dataset' },
+      action: { label: t('pipeline.steps.datasetAction'), to: project ? `/projects/${project.id}/fine-tuning/data` : '/dataset' },
     },
     {
       id: 'train',
@@ -115,7 +115,7 @@ function definitions({ project, workflow, dataset, training }: PipelineInput) {
       detail: runState ? t('pipeline.steps.trainDone', { state: runStateLabel(runState) }) : '',
       why: t('pipeline.steps.trainTodo'),
       needs: t('pipeline.steps.trainNeeds'),
-      action: { label: t('pipeline.steps.trainAction'), to: '/training' },
+      action: { label: t('pipeline.steps.trainAction'), to: project ? `/projects/${project.id}/fine-tuning/train` : '/train' },
     },
     {
       id: 'evaluate',
@@ -126,7 +126,7 @@ function definitions({ project, workflow, dataset, training }: PipelineInput) {
       detail: '',
       why: t('pipeline.steps.evaluateTodo'),
       needs: t('pipeline.steps.evaluateNeeds'),
-      action: { label: t('pipeline.steps.evaluateAction'), to: '/valutazione' },
+      action: { label: t('pipeline.steps.evaluateAction'), to: project ? `/projects/${project.id}/fine-tuning/evaluate` : '/evaluate' },
     },
   ]
 }

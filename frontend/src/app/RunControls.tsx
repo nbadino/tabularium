@@ -119,7 +119,7 @@ export function ActiveRunsIndicator() {
       {runs.map((run) => (
         <div key={run.id} className="flex flex-col gap-1.5 px-2 py-1.5">
           <div className="flex items-baseline gap-2">
-            <Link to={projectPath(run.project_id, `riconoscimenti/${run.id}`)} className="font-semibold">
+            <Link to={projectPath(run.project_id, `recognitions/${run.id}`)} className="font-semibold">
               {t('recognition.indicatorRun', { id: run.id })}
             </Link>
             <span className="mono text-[11px] text-[color:var(--color-ink-3)]">

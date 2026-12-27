@@ -25,39 +25,39 @@ type Command = { id: string; kind: string; label: string; run: () => void }
 // Beyond this, the list stops being a choice: refine the search.
 const MAX_RESULTS = 50
 
-// Project sections go through the legacy paths, which open them in the
+// Project sections go through the section-scoped routes, which open them in the
 // current project (app/legacyRoutes.ts).
 const SECTIONS = [
-  { to: '/progetti', key: 'nav.projects' },
-  { to: '/archivio', key: 'nav.pages' },
-  { to: '/riconosci', key: 'nav.recognize' },
-  { to: '/risultati', key: 'nav.results' },
-  { to: '/annotazione', key: 'nav.annotate' },
-  { to: '/revisione', key: 'nav.reviewQueue' },
-  { to: '/cerca', key: 'nav.search' },
-  { to: '/tabelle', key: 'nav.tables' },
+  { to: '/projects', key: 'nav.projects' },
+  { to: '/pages', key: 'nav.pages' },
+  { to: '/recognize', key: 'nav.recognize' },
+  { to: '/results', key: 'nav.results' },
+  { to: '/studio', key: 'nav.annotate' },
+  { to: '/review', key: 'nav.reviewQueue' },
+  { to: '/search', key: 'nav.search' },
+  { to: '/tables', key: 'nav.tables' },
   { to: '/fine-tuning', key: 'nav.training' },
   { to: '/dataset', key: 'nav.dataset' },
-  { to: '/valutazione', key: 'nav.evaluation' },
-  { to: '/benchmark', key: 'nav.benchmark' },
-  { to: '/modelli', key: 'nav.models' },
+  { to: '/evaluate', key: 'nav.evaluation' },
+  { to: '/compare', key: 'nav.benchmark' },
+  { to: '/models', key: 'nav.models' },
   { to: '/playground', key: 'nav.playground' },
-  { to: '/impostazioni', key: 'nav.settings' },
+  { to: '/settings', key: 'nav.settings' },
   { to: '/about', key: 'nav.about' },
 ] as const
 
 const PROJECT_SCOPED_PATHS = new Set<string>([
-  '/archivio',
-  '/riconosci',
-  '/risultati',
-  '/annotazione',
-  '/revisione',
-  '/cerca',
-  '/tabelle',
+  '/pages',
+  '/recognize',
+  '/results',
+  '/studio',
+  '/review',
+  '/search',
+  '/tables',
   '/fine-tuning',
   '/dataset',
-  '/valutazione',
-  '/benchmark',
+  '/evaluate',
+  '/compare',
 ])
 
 const IS_MAC = typeof navigator !== 'undefined' && /Mac|iPhone|iPad/.test(navigator.platform)
@@ -148,7 +148,7 @@ export function CommandPalette() {
       run: go(s.to),
     }))
     if (user?.role === 'admin')
-      out.push({ id: 'go:/utenti', kind: t('commands.groupGo'), label: t('nav.users'), run: go('/utenti') })
+      out.push({ id: 'go:/users', kind: t('commands.groupGo'), label: t('nav.users'), run: go('/users') })
     for (const p of projects)
       out.push({
         id: `project:${p.id}`,

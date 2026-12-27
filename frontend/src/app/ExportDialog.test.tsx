@@ -55,7 +55,8 @@ it('groups archival XML and standard formats and downloads PAGE XML ZIP with MET
   expect(screen.getByRole('checkbox', { name: /Includi manifesto METS/ })).toBeChecked()
   expect(screen.getByRole('checkbox', { name: /Includi immagini sorgente/ })).not.toBeChecked()
 
-  await user.selectOptions(screen.getByRole('combobox'), '10')
+  await user.click(screen.getByRole('combobox'))
+  await user.click(await screen.findByRole('option', { name: /Demografia/ }))
   await user.click(screen.getByRole('checkbox', { name: /Solo pagine approvate/ }))
   await user.click(screen.getByRole('checkbox', { name: /Includi immagini sorgente/ }))
   await user.click(screen.getByRole('button', { name: 'Scarica .zip' }))
