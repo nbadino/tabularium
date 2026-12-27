@@ -1876,6 +1876,7 @@ export const en: Dict = {
     openTableEditor: 'Open table editor',
     deleteToast:
       'Deleted {label} — undoable while you still see it (⌘/Ctrl+Z).',
+    dismiss: 'Dismiss',
     prefillReplaced: {
       one: '1 existing block removed.',
       other: '{count} existing blocks removed.',

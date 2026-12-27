@@ -15,6 +15,7 @@ import TrainingDashboard, { type GpuPoint, type PreparePoint } from './training/
 import { BASE_CFG } from './training/presets'
 import { useI18n } from '../i18n'
 import { useConfirm } from '../app/confirm'
+import { useLiveAnnounce } from '../app/LiveAnnouncer'
 
 const ACTIVE_AUTO_STATES = ['queued', 'renting', 'waiting_ssh', 'provisioning', 'starting', 'running'] as const
 const AUTO_POLL_BACKOFF_MS = [4000, 8000, 16000, 30000] as const
@@ -36,6 +37,7 @@ function autoPhaseKey(phase?: string | null): string {
 export default function TrainingPage() {
   const { t, locale } = useI18n()
   const confirm = useConfirm()
+  const announce = useLiveAnnounce()
   const nameOf = useModelNames()
   const [params, setParams] = useSearchParams()
   const [view, setViewState] = useState<'monitor' | 'configure'>(() => params.get('view') === 'new' ? 'configure' : 'monitor')
@@ -455,6 +457,7 @@ export default function TrainingPage() {
     if (projectId === '') return
     if (!stopArmed) {
       setStopArmed(true)
+      announce(t('training.stopNote'))
       if (stopArmTimer.current) clearTimeout(stopArmTimer.current)
       stopArmTimer.current = setTimeout(() => setStopArmed(false), 5000)
       return
@@ -528,6 +531,15 @@ export default function TrainingPage() {
         t(autoPhaseKey(autoJob.phase)),
       ].filter(Boolean).join(' · ')
     : ''
+
+  useEffect(() => {
+    const key = 'training-page-auto-job'
+    if (!autoActive || !autoJob) {
+      announce('', { dedupeKey: key })
+      return
+    }
+    announce(`${t('training.auto.activeBannerTitle')} — ${t(autoPhaseKey(autoJob.phase))}`, { dedupeKey: key })
+  }, [autoActive, autoJob, announce, t])
 
   return (
     <div className="p-3">

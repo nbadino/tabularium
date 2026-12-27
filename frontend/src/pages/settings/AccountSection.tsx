@@ -6,11 +6,13 @@ import { useState } from 'react'
 import { useAuth } from '../../app/auth'
 import ChangePasswordModal from '../../app/ChangePasswordModal'
 import { Field, Module } from '../../app/ui'
+import { useLiveAnnounce } from '../../app/LiveAnnouncer'
 import { useI18n } from '../../i18n'
 import ApiTokens from './ApiTokens'
 
 export default function AccountSection() {
   const { t } = useI18n()
+  const announce = useLiveAnnounce()
   const { user, updateProfile } = useAuth()
   const [pwOpen, setPwOpen] = useState(false)
   const [email, setEmail] = useState(user?.email ?? '')
@@ -36,9 +38,11 @@ export default function AccountSection() {
     try {
       await updateProfile(email.trim() || null)
       setEmailState('saved')
+      announce(t('account.emailSaved'))
       window.setTimeout(() => setEmailState('idle'), 2500)
     } catch {
       setEmailState('error')
+      announce(t('account.emailFailed'), { politeness: 'assertive' })
     }
   }
 

@@ -6,12 +6,14 @@
  * stays valid, the others lapse.
  */
 import { useState } from 'react'
+import { useLiveAnnounce } from './LiveAnnouncer'
 import { ErrorNotice, Modal, PasswordInput } from './ui'
 import { apiPost } from '../lib/api'
 import { useI18n } from '../i18n'
 
 export default function ChangePasswordModal({ onClose }: { onClose: () => void }) {
   const { t } = useI18n()
+  const announce = useLiveAnnounce()
   const [current, setCurrent] = useState('')
   const [next, setNext] = useState('')
   const [confirm, setConfirm] = useState('')
@@ -34,6 +36,7 @@ export default function ChangePasswordModal({ onClose }: { onClose: () => void }
         new_password: next,
       })
       setDone(true)
+      announce(t('account.changeOk'))
     } catch (e) {
       setError(e)
     } finally {
@@ -64,7 +67,7 @@ export default function ChangePasswordModal({ onClose }: { onClose: () => void }
       }
     >
       {done ? (
-        <p className="text-[13px] text-[color:var(--color-ok)]">
+        <p role="status" className="text-[13px] text-[color:var(--color-ok)]">
           {t('account.changeOk')}
         </p>
       ) : (
@@ -91,7 +94,7 @@ export default function ChangePasswordModal({ onClose }: { onClose: () => void }
               aria-invalid={tooShort}
             />
             {tooShort && (
-              <span className="mt-1 block text-[11px] text-[color:var(--color-sig-text)]">
+              <span role="alert" className="mt-1 block text-[11px] text-[color:var(--color-sig-text)]">
                 {t('account.tooShort')}
               </span>
             )}
@@ -106,7 +109,7 @@ export default function ChangePasswordModal({ onClose }: { onClose: () => void }
               aria-invalid={mismatch}
             />
             {mismatch && (
-              <span className="mt-1 block text-[11px] text-[color:var(--color-sig-text)]">
+              <span role="alert" className="mt-1 block text-[11px] text-[color:var(--color-sig-text)]">
                 {t('account.mismatch')}
               </span>
             )}

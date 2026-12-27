@@ -1,6 +1,8 @@
 /** What floats over the scan: the save state, someone else's changes, and the short notices. */
+import { useEffect } from 'react'
 import type { ReactNode } from 'react'
 import { IconCheck, IconClose } from '../../app/icons'
+import { useLiveAnnounce } from '../../app/LiveAnnouncer'
 import { useI18n } from '../../i18n'
 import type { SaveStatus } from '../types'
 
@@ -50,7 +52,10 @@ export function SaveState({ state, dirty, onSave, onReload }: {
 export function RemoteChange({ name, onLoad, onDismiss }: { name: string; onLoad: () => void; onDismiss: () => void }) {
   const { t } = useI18n()
   return (
-    <div className="pointer-events-auto absolute right-3 top-12 z-10 flex items-center gap-2 rounded-full border border-[color:var(--color-rule)] bg-[color:var(--color-sheet)] px-2.5 py-0.5 text-[11px] text-[color:var(--color-warn)]">
+    <div
+      role="status"
+      className="pointer-events-auto absolute right-3 top-12 z-10 flex items-center gap-2 rounded-full border border-[color:var(--color-rule)] bg-[color:var(--color-sheet)] px-2.5 py-0.5 text-[11px] text-[color:var(--color-warn)]"
+    >
       <span>{t('live.remoteChanged', { name })}</span>
       <button onClick={onLoad} className="btn btn-sm">{t('live.loadRemote')}</button>
       <button onClick={onDismiss} className="btn btn-sm">{t('common.cancel')}</button>
@@ -71,13 +76,47 @@ export function PrefillNotice({ children, onClose }: { children: ReactNode; onCl
   )
 }
 
-/** A deletion can be taken back at once. */
-export function DeleteToast({ label, onUndo }: { label: string; onUndo: () => void }) {
+/** A deletion can be taken back at the user's own pace until undone, dismissed, or superseded. */
+export function DeleteToast({
+  label,
+  onUndo,
+  onDismiss,
+}: {
+  label: string
+  onUndo: () => void
+  onDismiss: () => void
+}) {
   const { t } = useI18n()
+  const announce = useLiveAnnounce()
+  const message = t('annotate.deleteToast', { label })
+
+  useEffect(() => {
+    announce(message)
+  }, [announce, message])
+
+  useEffect(() => {
+    const onKeyDown = (e: KeyboardEvent) => {
+      if (e.key !== 'Escape' || e.defaultPrevented) return
+      e.preventDefault()
+      onDismiss()
+    }
+    window.addEventListener('keydown', onKeyDown)
+    return () => window.removeEventListener('keydown', onKeyDown)
+  }, [onDismiss])
+
   return (
-    <div className="float-layer absolute bottom-14 left-1/2 z-20 flex -translate-x-1/2 items-center gap-3 px-3 py-2 text-xs text-[color:var(--color-ink)]">
-      <span>{t('annotate.deleteToast', { label })}</span>
-      <button onClick={onUndo} className="btn btn-sm">{t('annotate.undo')}</button>
+    <div className="float-layer absolute bottom-14 left-1/2 z-20 flex -translate-x-1/2 items-center gap-2 px-3 py-2 text-xs text-[color:var(--color-ink)]">
+      <span>{message}</span>
+      <button type="button" onClick={onUndo} className="btn btn-sm">{t('annotate.undo')}</button>
+      <button
+        type="button"
+        onClick={onDismiss}
+        aria-label={t('annotate.dismiss')}
+        className="btn btn-sm"
+      >
+        <IconClose size={11} />
+        {t('annotate.dismiss')}
+      </button>
     </div>
   )
 }

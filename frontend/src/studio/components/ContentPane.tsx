@@ -221,7 +221,10 @@ function RedetectNotice({
         ? 'border-[color:var(--color-warn)] text-[color:var(--color-warn)]'
         : 'border-[color:var(--color-rule-strong)] text-[color:var(--color-ink-2)]'
   return (
-    <div className={`mb-2 flex items-center gap-2 border ${tone} bg-[color:var(--color-fill)] px-2 py-1 text-[11px]`}>
+    <div
+      role={state === 'error' ? 'alert' : 'status'}
+      className={`mb-2 flex items-center gap-2 border ${tone} bg-[color:var(--color-fill)] px-2 py-1 text-[11px]`}
+    >
       <span className="min-w-0 flex-1">
         {state === 'busy' && t('table.redetectBusy')}
         {state === 'stale' && t('table.redetectStale')}

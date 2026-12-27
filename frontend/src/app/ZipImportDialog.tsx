@@ -5,6 +5,7 @@ import { defaultCollectionName, importZip, inspectZip, uploadZip, ZIP_SKIP_REASO
 import type { ZipDestination, ZipJob, ZipLayout, ZipPlan, ZipReport } from '../lib/zipImport'
 import { describeError } from '../lib/errors'
 import { useCollections } from './collections'
+import { useLiveAnnounce } from './LiveAnnouncer'
 
 type Step =
   | { kind: 'uploading'; sent: number; size: number; retrying?: boolean }
@@ -47,6 +48,7 @@ export default function ZipImportDialog({
   onProgress?: (job: ZipJob | null) => void
 }) {
   const { t } = useI18n()
+  const announce = useLiveAnnounce()
   const [step, setStep] = useState<Step>({ kind: 'uploading', sent: 0, size: file.size })
   const [layout, setLayout] = useState<ZipLayout>('collections')
   const [selectedFolders, setSelectedFolders] = useState<Set<string> | null>(null)
@@ -143,6 +145,23 @@ export default function ZipImportDialog({
     </button>
   )
 
+  const zipPhase = step.kind === 'importing'
+    ? (step.job?.phase ?? 'starting')
+    : step.kind
+  useEffect(() => {
+    const key = `zip-import:${file.name}`
+    if (zipPhase === 'uploading') {
+      announce(t('zip.uploadingLabel'), { dedupeKey: key })
+    } else if (zipPhase === 'inspecting') {
+      announce(t('zip.inspecting'), { dedupeKey: key })
+    } else if (zipPhase === 'extracting' || zipPhase === 'registering' || zipPhase === 'starting') {
+      announce(t('zip.importingLabel'), { dedupeKey: key })
+    }
+    return () => {
+      announce('', { dedupeKey: key })
+    }
+  }, [zipPhase, file.name, announce, t])
+
   return (
     <Modal title={t('zip.title', { name: file.name })} onClose={close} closeOnBackdrop={!busy} footer={footer}>
       <div className="p-3">
@@ -153,7 +172,7 @@ export default function ZipImportDialog({
           {step.retrying && <p role="status" className="mt-2 text-[12px] text-[color:var(--color-warn)]">{t('zip.retrying')}</p>}
         </div>
       )}
-      {step.kind === 'inspecting' && <p className="text-[13px]">{t('zip.inspecting')}</p>}
+      {step.kind === 'inspecting' && <p role="status" className="text-[13px]">{t('zip.inspecting')}</p>}
       {step.kind === 'importing' && (
         <div>
           <p className="text-[13px]">
@@ -270,7 +289,7 @@ export default function ZipImportDialog({
 export function ZipSummary({ report }: { report: ZipReport }) {
   const { t } = useI18n()
   return (
-    <div className="space-y-3 text-[13px]">
+    <div role="status" className="space-y-3 text-[13px]">
       <p className="text-[15px] font-semibold">{tn('zip.imported', report.registered)}</p>
       {(report.collections.length > 0 || report.unassigned_pages > 0) && (
         <ul className="border border-[color:var(--color-rule)] text-[12px]">

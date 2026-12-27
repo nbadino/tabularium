@@ -65,7 +65,7 @@ export default function CollectionScopePicker({
           )}
         </div>
       )}
-      {scopeIsEmpty(value) && <p className="mt-1 text-[12px] text-[color:var(--color-sig-text)]">{t('scope.empty')}</p>}
+      {scopeIsEmpty(value) && <p role="alert" className="mt-1 text-[12px] text-[color:var(--color-sig-text)]">{t('scope.empty')}</p>}
     </fieldset>
   )
 }

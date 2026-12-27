@@ -152,7 +152,7 @@ export function PageWall({ pages, loading, selection }: { pages: PageItem[]; loa
           {shown.slice(0, limit).map((p) => <PageCell key={p.id} page={p} selection={selection} />)}
         </ul>
       ) : (
-        <div className="flex flex-col items-start gap-2 py-6">
+        <div role="status" className="flex flex-col items-start gap-2 py-6">
           <p className="text-[13px] font-semibold">{q ? t('recognition.noFilteredPages') : t('home.emptyNoPageInState', { state: filter === DRAFTS_FILTER ? t('home.withDrafts', { n: 0 }) : statusLabel(filter) })}</p>
           <button type="button" onClick={() => { setFilter(''); setQuery('') }} className="btn">{t('home.showAll')}</button>
         </div>

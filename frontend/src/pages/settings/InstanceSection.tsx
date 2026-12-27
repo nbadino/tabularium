@@ -105,7 +105,7 @@ export default function InstanceSection({ isAdmin }: SectionProps) {
       {error != null && <ErrorNotice error={error} onDismiss={() => setError(null)} />}
 
       {!isAdmin && (
-        <WarnNotice title={t('settings.tabInstance')}>{t('settings.readOnly')}</WarnNotice>
+        <WarnNotice title={t('settings.tabInstance')} live="off">{t('settings.readOnly')}</WarnNotice>
       )}
 
       <Module tab={t('settings.instance')}>

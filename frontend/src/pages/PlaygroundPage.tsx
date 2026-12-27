@@ -8,6 +8,7 @@ import { useProjects, writeActiveProject } from '../app/activeProject'
 import { useInference } from '../app/inference'
 import { projectPath } from '../app/projectPaths'
 import { IconCopy, IconPlayground } from '../app/icons'
+import { useLiveAnnounce } from '../app/LiveAnnouncer'
 import { useI18n, tn } from '../i18n'
 import { labelName } from '../i18n/labelName'
 import { pageLabel } from '../lib/pageLabel'
@@ -23,6 +24,7 @@ function providerLabel(provider: string | null | undefined, t: (key: string) => 
 
 export default function PlaygroundPage() {
   const { t } = useI18n()
+  const announce = useLiveAnnounce()
   const [projectId, setProjectId] = useState<number | ''>('')
   const [pages, setPages] = useState<PageItem[]>([])
   const [pageId, setPageId] = useState<number | null>(null)
@@ -131,6 +133,7 @@ export default function PlaygroundPage() {
     try {
       await navigator.clipboard.writeText(md)
       setCopied(true)
+      announce(t('playground.copied'))
       setTimeout(() => setCopied(false), 2000)
     } catch {
       /* clipboard fallback */

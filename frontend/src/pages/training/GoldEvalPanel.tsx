@@ -1,4 +1,6 @@
+import { useEffect } from 'react'
 import type { GoldEvalPlan, GoldEvalRecord } from '../../lib/types'
+import { useLiveAnnounce } from '../../app/LiveAnnouncer'
 import { useI18n } from '../../i18n'
 
 const pct = (value: number | null | undefined) => (value == null ? '—' : `${(value * 100).toFixed(1)}%`)
@@ -6,6 +8,28 @@ const pct = (value: number | null | undefined) => (value == null ? '—' : `${(v
 /** The run's gold-set score, read on the training GPU before it was released. */
 export function GoldEvalPanel({ record, plan }: { record?: GoldEvalRecord | null; plan?: GoldEvalPlan | null }) {
   const { t } = useI18n()
+  const announce = useLiveAnnounce()
+
+  const recordState = record?.state ?? null
+  const recordPhase = record?.phase ?? null
+  useEffect(() => {
+    const key = 'gold-eval-state'
+    if (!recordState) {
+      announce('', { dedupeKey: key })
+      return
+    }
+    if (recordState === 'running') {
+      const msg = recordPhase === 'upload'
+        ? t('training.gold.uploading')
+        : t('training.gold.title')
+      announce(msg, { dedupeKey: key })
+    } else if (recordState === 'failed') {
+      announce(t('training.gold.failed'), { dedupeKey: key, politeness: 'assertive' })
+    } else if (recordState === 'finished') {
+      announce(t('training.gold.title'), { dedupeKey: key })
+    }
+  }, [recordState, recordPhase, announce, t])
+
   if (!record) {
     if (!plan) return null
     if (plan.state === 'planned') {
@@ -24,14 +48,14 @@ export function GoldEvalPanel({ record, plan }: { record?: GoldEvalRecord | null
   return <section aria-label={t('training.gold.title')} className="mb-4 space-y-2">
     <p className="text-[13px] font-semibold">{t('training.gold.title')}</p>
     {record.state === 'running' && <>
-      <p className="text-[12px]">{record.phase === 'upload' || !record.total
+      <p role="status" className="text-[12px]">{record.phase === 'upload' || !record.total
         ? t('training.gold.uploading')
         : t('training.gold.running', { done: record.completed ?? 0, total: record.total ?? 0 })}</p>
       <div role="progressbar" aria-label={t('training.gold.title')} aria-valuemin={0} aria-valuemax={record.total ?? 0} aria-valuenow={record.completed ?? 0} className="h-1.5 bg-[color:var(--color-fill)]">
         <div className="h-full bg-[color:var(--color-sig)]" style={{ width: `${record.total ? 100 * (record.completed ?? 0) / record.total : 0}%` }} />
       </div>
     </>}
-    {record.state === 'failed' && <div className="text-[12px] text-[color:var(--color-warn)]">
+    {record.state === 'failed' && <div role="alert" className="text-[12px] text-[color:var(--color-warn)]">
       <p>{t('training.gold.failed')}</p>
       {record.error && <details className="mt-1"><summary className="cursor-pointer font-semibold">{t('training.showLogs')}</summary><pre className="mono mt-2 overflow-auto whitespace-pre-wrap text-[11px]">{record.error}</pre></details>}
     </div>}

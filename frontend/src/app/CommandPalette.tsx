@@ -263,7 +263,7 @@ export function CommandPalette() {
                 className="max-h-[min(14.5rem,45vh)] overflow-y-auto border-t border-[color:var(--color-rule)] p-1.5"
               >
                 {results.length === 0 && (
-                  <li className="px-3 py-5 text-center text-[12px] text-[color:var(--color-ink-3)]">{t('commands.empty')}</li>
+                  <li role="status" className="px-3 py-5 text-center text-[12px] text-[color:var(--color-ink-3)]">{t('commands.empty')}</li>
                 )}
                 {results.map((c, i) => (
                   <li
