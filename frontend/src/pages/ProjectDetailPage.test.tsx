@@ -17,6 +17,8 @@ const state = vi.hoisted(() => ({
   failProject: false,
   pages: [] as Array<Record<string, unknown>>,
   posted: [] as Array<{ path: string; body: unknown }>,
+  zipJobs: [] as Array<Record<string, unknown>>,
+  iiifJobs: [] as Array<Record<string, unknown>>,
 }))
 
 vi.mock('../lib/api', () => ({
@@ -26,12 +28,15 @@ vi.mock('../lib/api', () => ({
       return { id: 5, name: 'Registri', archive_dir: null, pages_count: state.pages.length }
     }
     if (path === '/projects/5/pages') return { items: state.pages }
+    if (path === '/projects/5/zip-jobs') return { items: state.zipJobs }
+    if (path === '/projects/5/iiif/jobs') return { items: state.iiifJobs }
     if (path === '/system/prefill-engines') return { recommended: 'ocr', ocr: { available: true }, model: { available: false } }
     if (path === '/projects/5/collections') return { collections: [], unassigned: { key: 'none', pages: 0, with_drafts: 0, by_status: {} }, total: { pages: 0, with_drafts: 0, by_status: {} } }
     return { items: [] }
   }),
   apiPost: vi.fn(async (path: string, body: unknown) => {
     state.posted.push({ path, body })
+    if (path === '/projects/5/import-upload/check') return { present_indexes: [] }
     return { id: 77, project_id: 5 }
   }),
   apiPatch: vi.fn(),
@@ -69,6 +74,9 @@ afterEach(() => {
   state.failProject = false
   state.pages = []
   state.posted = []
+  state.zipJobs = []
+  state.iiifJobs = []
+  sessionStorage.clear()
 })
 
 describe('ProjectDetailPage — Pages tab', () => {
@@ -225,5 +233,141 @@ describe('ProjectDetailPage — Pages tab', () => {
     fireEvent.click(within(listbox2).getByRole('option', { name: 'Annotata' }))
     await waitFor(() => expect(apiPatch).toHaveBeenCalledTimes(1))
     expect(apiPatch).toHaveBeenCalledWith('/pages/1', { status: 'annotated' })
+  })
+
+  it('restores active and recent ZIP/IIIF jobs on mount, supports inline IIIF stop, summary modal, and dismiss', async () => {
+    state.pages = [page(1, 'new')]
+    state.zipJobs = [
+      { id: 'z1', filename: 'vol2.zip', status: 'running', phase: 'registering', current: 34, total: 120, report: null, error: null },
+    ]
+    state.iiifJobs = [
+      { id: 'i-run', label: 'MS 100', status: 'running', current: 5, total: 20, report: null, error: null },
+      {
+        id: 'i-done',
+        label: 'Bodleian MS 412',
+        status: 'done',
+        current: 10,
+        total: 10,
+        report: {
+          registered: 8, duplicates: 0, already_present: 0, failed: 2, reduced: 0, cancelled: false, stopped: null,
+          errors: ['folio_019r.jpg', 'folio_024v.jpg'],
+        },
+        error: null,
+      },
+    ]
+    renderPage()
+    const panel = await screen.findByRole('region', { name: 'Attività di importazione' })
+    expect(within(panel).getByText(/Importazione di vol2\.zip: pagina 34 di 120/)).toBeInTheDocument()
+    expect(within(panel).getByText(/MS 100/)).toBeInTheDocument()
+    expect(within(panel).getByText(/Bodleian MS 412/)).toBeInTheDocument()
+    expect(within(panel).getByText('folio_019r.jpg · folio_024v.jpg')).toBeInTheDocument()
+
+    // Inline Stop for running IIIF job
+    fireEvent.click(within(panel).getByRole('button', { name: 'Interrompi' }))
+    await waitFor(() => expect(state.posted).toContainEqual({ path: '/projects/5/iiif/jobs/i-run/cancel', body: undefined }))
+
+    // View summary modal for finished IIIF job
+    fireEvent.click(within(panel).getByRole('button', { name: 'Vedi riepilogo' }))
+    const dialog = await screen.findByRole('dialog')
+    expect(within(dialog).getByText('8 pagine importate.')).toBeInTheDocument()
+    fireEvent.click(within(dialog).getByRole('button', { name: 'Chiudi' }))
+
+    // Dismiss terminal IIIF job
+    fireEvent.click(within(panel).getByRole('button', { name: 'Chiudi' }))
+    await waitFor(() => expect(within(panel).queryByText(/Bodleian MS 412/)).not.toBeInTheDocument())
+  })
+
+  it('supports upload cancellation, beforeunload guard, and queues concurrent drops', async () => {
+    let resolveFirst: ((value: unknown) => void) | null = null
+    const signals: Array<AbortSignal | undefined> = []
+    const uploadedNames: string[] = []
+    const fetchMock = vi.fn((_url: string, init: { body: FormData; signal?: AbortSignal }) => {
+      signals.push(init.signal)
+      const file = init.body.get('files') as File
+      uploadedNames.push(file.name)
+      if (uploadedNames.length === 1) {
+        return new Promise((resolve) => {
+          resolveFirst = resolve
+        })
+      }
+      return Promise.resolve({
+        ok: true,
+        status: 200,
+        json: async () => ({ found_files: 1, registered: 1, duplicates: 0, unsupported: 0, errors: [] }),
+      })
+    })
+    vi.stubGlobal('fetch', fetchMock)
+    state.pages = [page(1, 'new')]
+    const { container } = renderPage()
+    await screen.findByRole('link', { name: /p1\.png/ })
+
+    // Drop first file -> starts upload
+    fireEvent.drop(container.firstElementChild!, {
+      dataTransfer: { types: ['Files'], files: [new File(['a'], 'a.png')] },
+    })
+    await waitFor(() => expect(fetchMock).toHaveBeenCalledTimes(1))
+
+    // beforeunload is prevented while uploading
+    const unloadEvent = new Event('beforeunload', { cancelable: true })
+    window.dispatchEvent(unloadEvent)
+    expect(unloadEvent.defaultPrevented).toBe(true)
+
+    // Dropping a second file while uploading queues it visibly and auto-uploads after first finishes
+    fireEvent.drop(container.firstElementChild!, {
+      dataTransfer: { types: ['Files'], files: [new File(['b'], 'b.png')] },
+    })
+    expect(await screen.findByText('1 file in coda')).toBeInTheDocument()
+
+    // Finish first upload -> second queued file uploads automatically
+    resolveFirst!({
+      ok: true,
+      status: 200,
+      json: async () => ({ found_files: 1, registered: 1, duplicates: 0, unsupported: 0, errors: [] }),
+    })
+    await waitFor(() => expect(fetchMock).toHaveBeenCalledTimes(2))
+    expect(uploadedNames).toEqual(['a.png', 'b.png'])
+
+    // Now test cancelling an active upload
+    const abortableFetch = vi.fn((_url: string, init: { signal?: AbortSignal }) =>
+      new Promise((_resolve, reject) => {
+        init.signal?.addEventListener('abort', () => reject(new DOMException('Aborted', 'AbortError')))
+      }),
+    )
+    vi.stubGlobal('fetch', abortableFetch)
+    fireEvent.drop(container.firstElementChild!, {
+      dataTransfer: { types: ['Files'], files: [new File(['c'], 'c.png')] },
+    })
+    const cancelBtn = await screen.findByRole('button', { name: 'Annulla' })
+    fireEvent.click(cancelBtn)
+    expect(await screen.findByText(/Caricamento annullato dopo 0 di 1 file/)).toBeInTheDocument()
+    vi.unstubAllGlobals()
+  })
+
+  it('retains failed File objects and retries them in one click without reopening the file picker', async () => {
+    const fetchMock = vi.fn()
+      .mockResolvedValueOnce({
+        ok: false,
+        status: 505,
+        text: async () => 'Upstream error',
+      })
+      .mockResolvedValueOnce({
+        ok: true,
+        status: 200,
+        json: async () => ({ found_files: 1, registered: 1, duplicates: 0, unsupported: 0, errors: [] }),
+      })
+    vi.stubGlobal('fetch', fetchMock)
+    state.pages = [page(1, 'new')]
+    const { container } = renderPage()
+    await screen.findByRole('link', { name: /p1\.png/ })
+
+    fireEvent.drop(container.firstElementChild!, {
+      dataTransfer: { types: ['Files'], files: [new File(['bad'], 'retry_me.png')] },
+    })
+    const retryBtn = await screen.findByRole('button', { name: 'Riprova 1 file fallito' })
+    fireEvent.click(retryBtn)
+    await waitFor(() => expect(fetchMock).toHaveBeenCalledTimes(2))
+    const retryForm = fetchMock.mock.calls[1][1].body as FormData
+    expect((retryForm.get('files') as File).name).toBe('retry_me.png')
+    vi.unstubAllGlobals()
   })
 })

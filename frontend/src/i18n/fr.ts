@@ -1496,6 +1496,9 @@ export const fr: Dict = {
     failedCount: { one: '{count} fichier n’a pas été importé', other: '{count} fichiers n’ont pas été importés' },
     failedBody:
       'la connexion a échoué malgré plusieurs tentatives. Importez à nouveau le même dossier : les fichiers déjà dans le projet sont ignorés et seul ce qui manque est envoyé.',
+    failedBodyRetry:
+      'la connexion a échoué malgré plusieurs tentatives. Vous pouvez relancer uniquement les fichiers en échec ci-dessous sans resélectionner le dossier.',
+    retryFailedFiles: { one: 'Réessayer 1 fichier en échec', other: 'Réessayer {count} fichiers en échec' },
     alreadyPresentCount: { one: '{count} fichier déjà dans le projet, ignoré', other: '{count} fichiers déjà dans le projet, ignorés' },
     alreadyPresentBody: 'Même contenu qu’une page déjà importée : afficher les noms',
     delete: 'Supprimer le projet',
@@ -1709,6 +1712,23 @@ export const fr: Dict = {
       duplicate_entry: 'nom répété dans l’archive',
       corrupt: 'fichier endommagé',
     },
+  },
+  ingestion: {
+    title: 'Activité d’importation',
+    activeTasks: { one: '{count} tâche active', other: '{count} tâches actives' },
+    completedTasks: { one: '{count} terminée', other: '{count} terminées' },
+    queuedNext: { one: '{count} fichier en attente', other: '{count} fichiers en attente' },
+    retrying: 'Connexion interrompue. Nouvelle tentative {attempt} sur {max} dans {seconds}s…',
+    uploadCancelled: 'Import annulé après {sent} sur {total} fichiers. Les pages déjà enregistrées ont été conservées.',
+    zipImporting: 'Import de {name} : page {current} sur {total}',
+    zipExtracting: 'Extraction de {name} : {current} sur {total}',
+    zipStarting: 'Démarrage de l’import de {name}…',
+    zipQueued: { one: '{count} archive en attente', other: '{count} archives en attente' },
+    zipFailed: '{name} · Échec de l’import',
+    iiifFailed: '{label} · Échec de l’import',
+    viewSummary: 'Voir le résumé',
+    dismiss: 'Fermer',
+    summaryTitle: 'Résumé de l’import',
   },
   share: {
     button: 'Partager',

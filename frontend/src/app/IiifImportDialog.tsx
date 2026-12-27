@@ -43,12 +43,24 @@ export interface IiifJob {
 
 const isWeb = (url: string) => /^https?:\/\//i.test(url)
 
-export default function IiifImportDialog({ projectId, onClose, onImported, onProgress, pollMs = 1000 }: {
+export default function IiifImportDialog({
+  projectId,
+  onClose,
+  onImported,
+  onProgress,
+  onJobStarted,
+  onJobFinished,
+  pollMs = 1000,
+}: {
   projectId: number
   onClose: () => void
   onImported: () => void
   /** The job while it runs, null once it ends: the page shows it after the dialog closes. */
   onProgress?: (job: IiifJob | null) => void
+  /** Called as soon as the server creates the background job so the page can track it after unmount. */
+  onJobStarted?: (job: IiifJob) => void
+  /** Called with the final done/failed job when polling finishes inside the dialog. */
+  onJobFinished?: (job: IiifJob) => void
   pollMs?: number
 }) {
   const { t } = useI18n()
@@ -88,17 +100,39 @@ export default function IiifImportDialog({ projectId, onClose, onImported, onPro
     if (!plan) return
     setStarting(true)
     setError(null)
+    let handedOff = false
+    let startedJobId: string | null = null
+    const expectedTotal = last - first + 1
     try {
       const { job_id } = await apiPost<{ job_id: string }>(`/projects/${projectId}/iiif/import`, {
         url: plan.url, first, last, collection_name: collection.trim() || null,
       })
+      startedJobId = job_id
+      const initial: IiifJob = {
+        id: job_id,
+        status: 'running',
+        label: plan.label,
+        current: 0,
+        total: expectedTotal,
+        report: null,
+        error: null,
+      }
+      onJobStarted?.(initial)
       let misses = 0
       for (;;) {
+        if (!mounted.current && onJobStarted) {
+          handedOff = true
+          return
+        }
         let now: IiifJob
         try {
           now = await apiGet<IiifJob>(`/projects/${projectId}/iiif/jobs/${job_id}`)
           misses = 0
         } catch (e) {
+          if (!mounted.current && onJobStarted) {
+            handedOff = true
+            return
+          }
           // A hiccup of the connection is not the end of the import, which runs on the server.
           if (++misses > 5) throw e
           await new Promise((resolve) => window.setTimeout(resolve, pollMs))
@@ -107,17 +141,32 @@ export default function IiifImportDialog({ projectId, onClose, onImported, onPro
         if (mounted.current) { setJob(now); setStarting(false) }
         if (now.status !== 'running') {
           if (now.error && mounted.current) setError(now.error)
+          onJobFinished?.(now)
           break
         }
         onProgress?.(now)
         await new Promise((resolve) => window.setTimeout(resolve, pollMs))
       }
     } catch (e) {
-      if (mounted.current) setError(describeError(e).messaggio)
+      const message = describeError(e).messaggio
+      if (mounted.current) setError(message)
+      if (startedJobId) {
+        onJobFinished?.({
+          id: startedJobId,
+          status: 'failed',
+          label: plan.label,
+          current: 0,
+          total: expectedTotal,
+          report: null,
+          error: message,
+        })
+      }
     } finally {
       if (mounted.current) setStarting(false)
-      onProgress?.(null)
-      onImported()
+      if (!handedOff) {
+        onProgress?.(null)
+        onImported()
+      }
     }
   }
 
@@ -194,14 +243,14 @@ export default function IiifImportDialog({ projectId, onClose, onImported, onPro
             <p className="mt-2 text-[12px] text-[color:var(--color-ink-2)]">{t('iiif.background')}</p>
           </div>
         )}
-        {job?.report && <Summary report={job.report} />}
+        {job?.report && <IiifSummary report={job.report} />}
         {error && <p role="alert" className="text-[color:var(--color-sig-text)]">{error}</p>}
       </div>
     </Modal>
   )
 }
 
-function Summary({ report }: { report: IiifReport }) {
+export function IiifSummary({ report }: { report: IiifReport }) {
   const { t } = useI18n()
   const present = report.already_present + report.duplicates
   return (

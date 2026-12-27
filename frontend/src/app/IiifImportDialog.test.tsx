@@ -70,3 +70,48 @@ it('stops on request', async () => {
   h.jobs = [job({ status: 'done', report: { ...report, cancelled: true } })]
   await screen.findByText(/Import stopped/)
 })
+
+it('hands off a running import on unmount without clearing progress', async () => {
+  h.jobs = [job({ current: 2, total: 40 })]
+  const onJobStarted = vi.fn()
+  const onProgress = vi.fn()
+  const rendered = render(
+    <IiifImportDialog
+      projectId={5}
+      onClose={() => {}}
+      onImported={() => {}}
+      onProgress={onProgress}
+      onJobStarted={onJobStarted}
+      pollMs={20}
+    />,
+  )
+  fireEvent.change(screen.getByLabelText('IIIF manifest address'), { target: { value: 'https://lib.org/m' } })
+  fireEvent.click(screen.getByRole('button', { name: 'Read the manifest' }))
+  await screen.findByText('Lloyd’s 1912')
+  fireEvent.click(screen.getByRole('button', { name: 'Import 40 pages' }))
+  await waitFor(() => expect(onJobStarted).toHaveBeenCalledWith(expect.objectContaining({ id: 'j1', label: 'Lloyd’s 1912', status: 'running' })))
+  rendered.unmount()
+  await new Promise((r) => setTimeout(r, 30))
+  expect(onProgress).not.toHaveBeenCalledWith(null)
+})
+
+it('notifies onJobFinished with terminal errors even after unmount when parent does not take over', async () => {
+  h.jobs = [job({ current: 1, total: 40 }), job({ status: 'failed', error: 'Library unreachable' })]
+  const onJobFinished = vi.fn()
+  const rendered = render(
+    <IiifImportDialog
+      projectId={5}
+      onClose={() => {}}
+      onImported={() => {}}
+      onJobFinished={onJobFinished}
+      pollMs={15}
+    />,
+  )
+  fireEvent.change(screen.getByLabelText('IIIF manifest address'), { target: { value: 'https://lib.org/m' } })
+  fireEvent.click(screen.getByRole('button', { name: 'Read the manifest' }))
+  await screen.findByText('Lloyd’s 1912')
+  fireEvent.click(screen.getByRole('button', { name: 'Import 40 pages' }))
+  await screen.findByRole('button', { name: 'Stop' })
+  rendered.unmount()
+  await waitFor(() => expect(onJobFinished).toHaveBeenCalledWith(expect.objectContaining({ id: 'j1', status: 'failed', error: 'Library unreachable' })))
+})

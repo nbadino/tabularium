@@ -3,6 +3,7 @@ from __future__ import annotations
 
 import asyncio
 import threading
+import time
 import uuid
 from typing import Annotated, Literal
 
@@ -24,6 +25,23 @@ router = APIRouter(
 
 _jobs: dict[str, dict] = {}
 _jobs_lock = threading.Lock()
+_JOB_TTL_SECONDS = 3600.0
+_MAX_RECENT_JOBS_PER_PROJECT = 20
+
+
+def _prune_jobs_locked(project_id: int, now: float | None = None) -> None:
+    """Keep all running jobs and at most _MAX_RECENT_JOBS_PER_PROJECT recent finished jobs per project."""
+    cutoff = (time.time() if now is None else now) - _JOB_TTL_SECONDS
+    finished = [
+        (jid, job)
+        for jid, job in _jobs.items()
+        if job.get("project_id") == project_id and job.get("status") != "running"
+    ]
+    finished.sort(key=lambda pair: float(pair[1].get("updated_at") or pair[1].get("created_at") or 0.0), reverse=True)
+    for idx, (jid, job) in enumerate(finished):
+        ts = float(job.get("updated_at") or job.get("created_at") or 0.0)
+        if idx >= _MAX_RECENT_JOBS_PER_PROJECT or ts < cutoff:
+            _jobs.pop(jid, None)
 
 
 class ZipUploadIn(BaseModel):
@@ -129,7 +147,8 @@ def inspect_upload(
 def _run_job(job_id: str, project_id: int, upload_id: str, payload: ZipImportIn, lang: str) -> None:
     def progress(phase: str, current: int, total: int) -> None:
         with _jobs_lock:
-            _jobs[job_id].update(phase=phase, current=current, total=total)
+            if job_id in _jobs:
+                _jobs[job_id].update(phase=phase, current=current, total=total, updated_at=time.time())
 
     try:
         report = zip_import.run_import(
@@ -139,14 +158,20 @@ def _run_job(job_id: str, project_id: int, upload_id: str, payload: ZipImportIn,
         )
     except zip_import.UploadError as exc:
         with _jobs_lock:
-            _jobs[job_id].update(status="failed", error=msg(exc.code, lang, **exc.params))
+            if job_id in _jobs:
+                _jobs[job_id].update(status="failed", error=msg(exc.code, lang, **exc.params), updated_at=time.time())
+            _prune_jobs_locked(project_id)
         return
     except Exception as exc:  # noqa: BLE001  (the job must end with a state the UI can show)
         with _jobs_lock:
-            _jobs[job_id].update(status="failed", error=str(exc))
+            if job_id in _jobs:
+                _jobs[job_id].update(status="failed", error=str(exc), updated_at=time.time())
+            _prune_jobs_locked(project_id)
         return
     with _jobs_lock:
-        _jobs[job_id].update(status="done", report=report)
+        if job_id in _jobs:
+            _jobs[job_id].update(status="done", report=report, updated_at=time.time())
+        _prune_jobs_locked(project_id)
 
 
 @router.post("/api/projects/{project_id}/zip-uploads/{upload_id}/import")
@@ -163,16 +188,38 @@ def import_upload(
         # Refuse at once what the job would refuse: an unknown, incomplete or
         # already imported archive, or one over a global limit.
         zip_import.inspect(project_id, upload_id)
+        filename = zip_import.upload_filename(project_id, upload_id)
     except zip_import.UploadError as exc:
         raise _refusal(exc, lang) from exc
     job_id = uuid.uuid4().hex
+    now = time.time()
     with _jobs_lock:
+        _prune_jobs_locked(project_id, now=now)
         _jobs[job_id] = {
-            "id": job_id, "project_id": project_id, "status": "running",
+            "id": job_id, "project_id": project_id, "filename": filename, "status": "running",
             "phase": "extracting", "current": 0, "total": 0, "report": None, "error": None,
+            "created_at": now, "updated_at": now,
         }
     threading.Thread(target=_run_job, args=(job_id, project_id, upload_id, payload, lang), daemon=True).start()
     return {"job_id": job_id}
+
+
+@router.get("/api/projects/{project_id}/zip-jobs")
+def list_import_jobs(
+    project_id: int, request: Request,
+    _auth: dict = Depends(require_resource(write=False)),
+) -> dict:
+    _project_or_404(project_id)
+    with _jobs_lock:
+        _prune_jobs_locked(project_id)
+        items = [dict(job) for job in _jobs.values() if job.get("project_id") == project_id]
+    items.sort(
+        key=lambda j: (
+            0 if j.get("status") == "running" else 1,
+            -float(j.get("updated_at") or j.get("created_at") or 0.0),
+        )
+    )
+    return {"items": items}
 
 
 @router.get("/api/projects/{project_id}/zip-jobs/{job_id}")

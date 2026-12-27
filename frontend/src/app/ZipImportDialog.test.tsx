@@ -14,6 +14,7 @@ const state = vi.hoisted(() => ({
   plan: {} as Record<string, unknown>,
   received: 0,
   posts: [] as Array<{ path: string; body: unknown }>,
+  jobs: [] as Array<Record<string, unknown>>,
 }))
 
 const report = {
@@ -41,7 +42,10 @@ vi.mock('../lib/api', () => ({
         total: { pages: 4, with_drafts: 0, by_status: {} },
       }
     }
-    return { status: 'done', phase: 'registering', current: 3, total: 3, report, error: null }
+    if (state.jobs.length > 0) {
+      return state.jobs.length > 1 ? state.jobs.shift() : state.jobs[0]
+    }
+    return { id: 'j1', filename: 'Lloyds.zip', status: 'done', phase: 'registering', current: 3, total: 3, report, error: null }
   }),
 }))
 
@@ -51,6 +55,7 @@ vi.stubGlobal('fetch', fetchMock)
 afterEach(() => {
   cleanup()
   state.posts = []
+  state.jobs = []
   fetchMock.mockClear()
 })
 
@@ -139,5 +144,31 @@ describe('ZipImportDialog', () => {
     fireEvent.click(screen.getByRole('button', { name: 'Importa' }))
     await waitFor(() => expect(onImported).toHaveBeenCalled())
     expect(state.posts.find((p) => p.path.endsWith('/import'))?.body).toEqual({ layout: 'collections' })
+  })
+
+  it('hands off a running job on unmount without clearing progress', async () => {
+    state.plan = { ...report, needs_choice: false }
+    state.jobs = [{ id: 'j1', filename: 'Lloyds.zip', status: 'running', phase: 'registering', current: 1, total: 3, report: null, error: null }]
+    const onJobStarted = vi.fn()
+    const onProgress = vi.fn()
+    const onImported = vi.fn()
+    const { unmount } = render(
+      <ZipImportDialog
+        projectId={5}
+        file={file()}
+        collectionId={null}
+        onClose={() => {}}
+        onImported={onImported}
+        onProgress={onProgress}
+        onJobStarted={onJobStarted}
+        pollMs={50}
+      />,
+    )
+    await screen.findByText('In quale collezione?')
+    fireEvent.click(screen.getByRole('button', { name: 'Importa' }))
+    await waitFor(() => expect(onJobStarted).toHaveBeenCalledWith(expect.objectContaining({ id: 'j1', filename: 'Lloyds.zip', status: 'running' })))
+    unmount()
+    await new Promise((r) => setTimeout(r, 20))
+    expect(onProgress).not.toHaveBeenCalledWith(null)
   })
 })

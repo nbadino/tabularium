@@ -37,6 +37,9 @@ export default function ZipImportDialog({
   onClose,
   onImported,
   onProgress,
+  onJobStarted,
+  onJobFinished,
+  pollMs = 500,
 }: {
   projectId: number
   file: File
@@ -45,6 +48,11 @@ export default function ZipImportDialog({
   onImported: () => void
   /** The import job while it runs, null once it ends: the page shows it after the dialog closes. */
   onProgress?: (job: ZipJob | null) => void
+  /** Called as soon as the server creates the background import job so the page can track it after unmount. */
+  onJobStarted?: (job: ZipJob) => void
+  /** Called with the final done/failed job when polling finishes inside the dialog. */
+  onJobFinished?: (job: ZipJob) => void
+  pollMs?: number
 }) {
   const { t } = useI18n()
   const [step, setStep] = useState<Step>({ kind: 'uploading', sent: 0, size: file.size })
@@ -57,11 +65,28 @@ export default function ZipImportDialog({
   const collections = overview?.collections ?? []
   const uploadId = useRef<string | null>(null)
   const abort = useRef<AbortController | null>(null)
+  const importAbort = useRef<AbortController | null>(null)
+  const mounted = useRef(true)
 
-  const fail = (e: unknown) => setStep({ kind: 'failed', message: describeError(e).messaggio })
+  useEffect(() => {
+    mounted.current = true
+    return () => {
+      mounted.current = false
+      if (onJobStarted) importAbort.current?.abort()
+    }
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [])
+
+  const fail = (e: unknown) => {
+    if (mounted.current) setStep({ kind: 'failed', message: describeError(e).messaggio })
+  }
 
   const runImport = async (id: string, chosen: ZipLayout, plan?: ZipPlan) => {
     setStep({ kind: 'importing', job: null })
+    const controller = new AbortController()
+    importAbort.current = controller
+    let handedOff = false
+    let latestJob: ZipJob | null = null
     try {
       const allCount = plan?.folders.length ?? 0
       const includeFolders =
@@ -72,18 +97,66 @@ export default function ZipImportDialog({
         chosen,
         destination,
         (job) => {
-          setStep({ kind: 'importing', job })
-          onProgress?.(job)
+          latestJob = { ...job, filename: job.filename || file.name }
+          if (mounted.current) setStep({ kind: 'importing', job: latestJob })
+          if (job.status === 'running') onProgress?.(latestJob)
         },
-        500,
+        pollMs,
         includeFolders,
+        {
+          signal: onJobStarted ? controller.signal : undefined,
+          onStarted: (jobId) => {
+            const initial: ZipJob = {
+              id: jobId,
+              project_id: projectId,
+              filename: file.name,
+              status: 'running',
+              phase: 'extracting',
+              current: 0,
+              total: 0,
+              report: null,
+              error: null,
+            }
+            latestJob = initial
+            onJobStarted?.(initial)
+          },
+        },
       )
-      setStep({ kind: 'done', report })
+      const finished: ZipJob = {
+        ...(latestJob ?? {
+          filename: file.name,
+          phase: 'registering',
+          current: report.registered,
+          total: report.registered,
+        }),
+        status: 'done',
+        report,
+        error: null,
+      }
+      if (mounted.current) setStep({ kind: 'done', report })
+      onJobFinished?.(finished)
       onImported()
     } catch (e) {
-      fail(e)
+      if (controller.signal.aborted && onJobStarted) {
+        handedOff = true
+        return
+      }
+      const message = describeError(e).messaggio
+      const failed: ZipJob = {
+        ...(latestJob ?? {
+          filename: file.name,
+          phase: 'extracting',
+          current: 0,
+          total: 0,
+        }),
+        status: 'failed',
+        report: null,
+        error: message,
+      }
+      if (mounted.current) setStep({ kind: 'failed', message })
+      onJobFinished?.(failed)
     } finally {
-      onProgress?.(null)
+      if (!handedOff) onProgress?.(null)
     }
   }
 

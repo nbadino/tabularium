@@ -265,3 +265,14 @@ def test_the_routes(library, project):
             time.sleep(0.05)
         assert state["status"] == "done" and state["report"]["registered"] == 2, state
         assert client.get(f"/api/projects/{project + 1}/iiif/jobs/{job}").status_code == 404
+
+        listed = client.get(f"{base}/jobs")
+        assert listed.status_code == 200
+        items = listed.json()["items"]
+        assert len(items) == 1
+        assert items[0]["id"] == job
+        assert items[0]["label"] == "Shipping list 1912"
+        assert items[0]["status"] == "done"
+        assert items[0]["report"]["registered"] == 2
+        assert items[0]["error"] is None
+        assert client.get(f"/api/projects/{project + 999}/iiif/jobs").status_code == 404

@@ -323,3 +323,53 @@ def test_progress_counts_pdf_pages(client):
     assert {t for _c, t in registering} == {4}, "3 PDF pages + 1 image"
     assert [c for c, _t in registering] == sorted(c for c, _t in registering)
     assert registering[-1] == (4, 4)
+
+
+def test_list_zip_jobs_returns_project_jobs_with_filename_and_prunes_old(client, monkeypatch):
+    from app.api import zip_imports
+
+    pid = _project(client)
+    other = _project(client)
+    uid = _upload(client, pid, _zip({"a.png": _png()}))
+    report = _import(client, pid, uid, layout="flat")
+    assert report["registered"] == 1
+
+    res = client.get(f"/api/projects/{pid}/zip-jobs")
+    assert res.status_code == 200
+    items = res.json()["items"]
+    assert len(items) == 1
+    job = items[0]
+    assert job["filename"] == "archive.zip"
+    assert job["status"] == "done"
+    assert job["phase"] in ("extracting", "registering")
+    assert isinstance(job["current"], int) and isinstance(job["total"], int)
+    assert job["report"]["registered"] == 1
+    assert job["error"] is None
+
+    # Isolated to the requested project, and 404 for unknown project.
+    assert client.get(f"/api/projects/{other}/zip-jobs").json()["items"] == []
+    assert client.get(f"/api/projects/{other + 999}/zip-jobs").status_code == 404
+
+    # Retention cap keeps running jobs and at most _MAX_RECENT_JOBS_PER_PROJECT finished jobs.
+    monkeypatch.setattr(zip_imports, "_MAX_RECENT_JOBS_PER_PROJECT", 2)
+    now = time.time()
+    with zip_imports._jobs_lock:
+        for i in range(4):
+            jid = f"finished-{pid}-{i}"
+            zip_imports._jobs[jid] = {
+                "id": jid, "project_id": pid, "filename": f"f{i}.zip", "status": "done",
+                "phase": "registering", "current": 1, "total": 1, "report": None, "error": None,
+                "created_at": now + i, "updated_at": now + i,
+            }
+        zip_imports._jobs[f"running-{pid}"] = {
+            "id": f"running-{pid}", "project_id": pid, "filename": "live.zip", "status": "running",
+            "phase": "registering", "current": 1, "total": 5, "report": None, "error": None,
+            "created_at": now - 10, "updated_at": now - 10,
+        }
+    listed = client.get(f"/api/projects/{pid}/zip-jobs").json()["items"]
+    assert listed[0]["id"] == f"running-{pid}"
+    finished_ids = [j["id"] for j in listed if j["status"] != "running"]
+    assert len(finished_ids) == 2
+    assert finished_ids == [f"finished-{pid}-3", f"finished-{pid}-2"]
+    with zip_imports._jobs_lock:
+        zip_imports._jobs.pop(f"running-{pid}", None)

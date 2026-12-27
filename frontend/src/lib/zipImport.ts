@@ -37,12 +37,17 @@ export interface ZipReport extends ZipPlan {
 }
 
 export interface ZipJob {
+  id?: string
+  project_id?: number
+  filename?: string
   status: 'running' | 'done' | 'failed'
   phase: 'extracting' | 'registering'
   current: number
   total: number
   report: ZipReport | null
   error: string | null
+  created_at?: number
+  updated_at?: number
 }
 
 export type ZipLayout = 'collections' | 'flat'
@@ -142,15 +147,18 @@ export function inspectZip(projectId: number, uploadId: string): Promise<ZipPlan
   return apiPost<ZipPlan>(`/projects/${projectId}/zip-uploads/${uploadId}/inspect`)
 }
 
-export async function importZip(
+export async function listZipJobs(projectId: number, signal?: AbortSignal): Promise<ZipJob[]> {
+  const res = await apiGet<{ items: ZipJob[] }>(`/projects/${projectId}/zip-jobs`, { signal })
+  return res.items
+}
+
+export async function startZipImport(
   projectId: number,
   uploadId: string,
   layout: ZipLayout,
   destination: ZipDestination,
-  onProgress: (job: ZipJob) => void,
-  pollMs = 500,
   includeFolders?: string[],
-): Promise<ZipReport> {
+): Promise<string> {
   const target = layout === 'collections'
     ? {}
     : destination.kind === 'new'
@@ -161,11 +169,27 @@ export async function importZip(
     `/projects/${projectId}/zip-uploads/${uploadId}/import`,
     { layout, ...target, ...folderScope },
   )
+  return job_id
+}
+
+export async function importZip(
+  projectId: number,
+  uploadId: string,
+  layout: ZipLayout,
+  destination: ZipDestination,
+  onProgress: (job: ZipJob) => void,
+  pollMs = 500,
+  includeFolders?: string[],
+  options: { signal?: AbortSignal; onStarted?: (jobId: string) => void } = {},
+): Promise<ZipReport> {
+  const job_id = await startZipImport(projectId, uploadId, layout, destination, includeFolders)
+  options.onStarted?.(job_id)
   for (;;) {
-    const job = await apiGet<ZipJob>(`/projects/${projectId}/zip-jobs/${job_id}`)
+    if (options.signal?.aborted) throw new DOMException('aborted', 'AbortError')
+    const job = await apiGet<ZipJob>(`/projects/${projectId}/zip-jobs/${job_id}`, { signal: options.signal })
     onProgress(job)
     if (job.status === 'done' && job.report) return job.report
     if (job.status === 'failed') throw new Error(job.error ?? 'import failed')
-    await new Promise((resolve) => window.setTimeout(resolve, pollMs))
+    await sleep(pollMs, options.signal)
   }
 }
