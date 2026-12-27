@@ -102,7 +102,17 @@ function PageCell({ page, selection, orderedIds }: { page: PageItem; selection?:
   )
 }
 
-export function PageWall({ pages, loading, selection }: { pages: PageItem[]; loading: boolean; selection?: WallSelection }) {
+export function PageWall({
+  pages,
+  loading,
+  selection,
+  hideSearch = false,
+}: {
+  pages: PageItem[]
+  loading: boolean
+  selection?: WallSelection
+  hideSearch?: boolean
+}) {
   const { t } = useI18n()
   const [filter, setFilter] = useState('')
   const [query, setQuery] = useState('')
@@ -134,7 +144,7 @@ export function PageWall({ pages, loading, selection }: { pages: PageItem[]; loa
   const shownIds = shown.map((p) => p.id)
   const allShownSelected = selection != null && shownIds.length > 0 && shownIds.every((id) => selection.selected.has(id))
 
-  const chip = (active: boolean) => `btn btn-sm ${active ? '!border-[color:var(--color-ink)] !bg-[color:var(--color-ink)] !text-white' : ''}`
+  const chip = (active: boolean) => `btn btn-sm ${active ? 'btn-active' : ''}`
 
   if (loading) return <Loading label={t('common.loading')} />
   return (
@@ -167,7 +177,7 @@ export function PageWall({ pages, loading, selection }: { pages: PageItem[]; loa
             {allShownSelected ? t('collections.selectNone') : t('collections.selectAll', { n: shown.length })}
           </button>
         )}
-        {pages.length > 0 && (
+        {!hideSearch && pages.length > 0 && (
           <div className="ml-auto w-full max-w-xs">
             <Field label={t('recognition.filterPages')}>
               <input type="search" className="fld" value={query} onChange={(e) => setQuery(e.target.value)} placeholder={t('recognition.filterPagesHint')} />

@@ -166,9 +166,9 @@ export function ModalPanel({ adapterId, modelLabel, onSaved }: ProviderPanelProp
         <div>
           <span className="lbl !mb-1">{t('cloud.control.modalModelLabel')}</span>
           <div className="flex flex-wrap gap-1.5">
-            <button type="button" disabled={!!runningTask || customCheckpoint} className="btn btn-sm btn-primary">
+            <Badge tone="neutral">
               {MODAL_TEMPLATES.find((item) => item.id === template)?.label}
-            </button>
+            </Badge>
           </div>
         </div>
 
@@ -223,7 +223,12 @@ export function ModalPanel({ adapterId, modelLabel, onSaved }: ProviderPanelProp
           )}
           {status?.token && !runningTask && (
             <div>
-              <button type="button" onClick={() => void (customCheckpoint ? publish() : deploy())} disabled={busy || !apiKey.trim()} className="btn btn-primary">
+              <button
+                type="button"
+                onClick={() => void (customCheckpoint ? publish() : deploy())}
+                disabled={busy || !apiKey.trim()}
+                className={`btn ${status.endpoint ? '' : 'btn-primary'}`}
+              >
                 {customCheckpoint
                   ? t('cloud.control.modalPublishCheckpoint')
                   : status.endpoint ? t('cloud.control.modalRedeploy') : t('cloud.control.modalDeploy')}
@@ -260,7 +265,11 @@ export function ModalPanel({ adapterId, modelLabel, onSaved }: ProviderPanelProp
             <div className="mono overflow-x-auto text-[11px] text-[color:var(--color-ink)]">
               {status.endpoint.replace(/\/$/, '') + '/v1'}
             </div>
-            <button type="button" onClick={() => void activate()} className="btn btn-primary btn-sm">
+            <button
+              type="button"
+              onClick={() => void activate()}
+              className={`btn btn-sm ${!status?.token && !runningTask ? '' : 'btn-primary'}`}
+            >
               {t('cloud.control.modalUseEndpoint')}
             </button>
           </div>

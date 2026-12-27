@@ -88,7 +88,7 @@ export default function StudioToolbar(p: StudioToolbarProps) {
               aria-keyshortcuts={keyLabel ?? undefined}
               title={keyLabel ? t('annotate.toolTitle', { tool: toolLabel, key: keyLabel }) : toolLabel}
               className={`btn whitespace-nowrap rounded-none border-0 border-r border-[color:var(--color-rule)] last:border-r-0 ${
-                on ? 'bg-[color:var(--color-sig-plate)] text-white' : ''
+                on ? 'btn-active' : ''
               }`}
             >
               <tool.Icon size={13} />
@@ -145,7 +145,7 @@ export default function StudioToolbar(p: StudioToolbarProps) {
         <button type="button" className="btn" disabled={off || p.navBusy} onClick={p.onPrefill}>
           <IconPrefill size={12} />{t('work.recognize')}
         </button>
-        <button type="button" className={`btn ${p.consensusOn ? 'btn-primary' : ''}`} aria-pressed={p.consensusOn} disabled={off} onClick={p.onConsensus}>
+        <button type="button" className={`btn ${p.consensusOn ? 'btn-active' : ''}`} aria-pressed={p.consensusOn} disabled={off} onClick={p.onConsensus}>
           {t('consensus.toggle')}
         </button>
         <Menu label={t('annotate.more')}>

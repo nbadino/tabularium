@@ -131,7 +131,7 @@ function VastInstancePicker({ host, onPick }: { host: string; onPick: (inst: Vas
             {chosen ? (
               <Badge tone="ok">{t('training.where.instanceChosen')}</Badge>
             ) : (
-              <button type="button" className="btn btn-sm btn-primary" onClick={() => onPick(inst)}>
+              <button type="button" className="btn btn-sm" onClick={() => onPick(inst)}>
                 {t('training.where.useInstance')}
               </button>
             )}
@@ -268,6 +268,11 @@ export default function TrainingConfigForm({
   })
   const [autoGoldMinutes, setAutoGoldMinutes] = useState('60')
   const [showAutoLogs, setShowAutoLogs] = useState(false)
+  const [manualOpen, setManualOpen] = useState(() => Boolean(cfg.resume_run_id))
+
+  useEffect(() => {
+    if (cfg.resume_run_id) setManualOpen(true)
+  }, [cfg.resume_run_id])
 
   // Poll the manually rented Vast.ai instance over POST until SSH is ready or timeout expires.
   // Transient polling errors are retried without ever auto-deleting the instance.
@@ -442,6 +447,8 @@ export default function TrainingConfigForm({
   }
   const executor = effectiveExecutor(cfg, localGpu)
   const remote = executor !== null && executor !== 'local'
+  const autoJobActive = ['queued', 'renting', 'waiting_ssh', 'provisioning', 'starting', 'running'].includes(autoJob?.state ?? '')
+  const autoLogText = autoJob ? [autoJob.message, autoJob.error, autoJob.log].filter(Boolean).join('\n') : ''
   const canStart =
     !busy && projectId !== '' && !isActive && datasetReady && executor !== null && preflight?.ready === true && recipeReady
 
@@ -757,7 +764,7 @@ export default function TrainingConfigForm({
               </Field>}
               <button
               type="button"
-              className="btn btn-primary"
+              className={`btn ${!manualOpen ? 'btn-primary' : ''}`}
               onClick={() => onAutoStart(Number(autoDph) || 1, { datacenterOnly: autoDatacenter, verifiedOnly: autoVerified, goldEval: autoGold, goldEvalMinutes: Number(autoGoldMinutes) || 60 })}
               disabled={
                 autoBusy ||
@@ -793,12 +800,8 @@ export default function TrainingConfigForm({
                               : 'training.auto.phaseDone',
                   )}
                 </Badge>
-                <details className="min-w-0 flex-1 text-[12px]">
-                  <summary className="cursor-pointer">{t('training.showLogs')}</summary>
-                  <pre className="mono mt-2 overflow-auto whitespace-pre-wrap text-[11px]">{[autoJob.message, autoJob.error, autoJob.log].filter(Boolean).join('\n')}</pre>
-                </details>
-                {['queued', 'renting', 'waiting_ssh', 'provisioning', 'starting', 'running'].includes(autoJob.state) && (
-                  <button type="button" className="btn btn-sm" disabled={autoCancelBusy} onClick={onAutoCancel}>
+                {autoJobActive && (
+                  <button type="button" className="btn btn-sm ml-auto" disabled={autoCancelBusy} onClick={onAutoCancel}>
                     {autoCancelBusy ? t('training.auto.cancelling') : t('training.auto.cancel')}
                   </button>
                 )}
@@ -811,7 +814,7 @@ export default function TrainingConfigForm({
                   {t('training.auto.runId', { run: autoJob.run_id })}
                 </p>
               )}
-              {(autoJob.error || autoJob.log) && (
+              {autoLogText && (
                 <div className="mt-2">
                   <button
                     type="button"
@@ -823,7 +826,7 @@ export default function TrainingConfigForm({
                     {showAutoLogs ? t('training.hideLogs') : t('training.showLogs')}
                   </button>
                   {showAutoLogs && <pre id="training-auto-log" className="mono mt-2 max-h-40 overflow-auto whitespace-pre-wrap break-words rounded bg-[color:var(--color-sheet)] p-2 text-2xs text-[color:var(--color-ink-2)]">
-                    {autoJob.error || autoJob.log}
+                    {autoLogText}
                   </pre>}
                 </div>
               )}
@@ -831,7 +834,11 @@ export default function TrainingConfigForm({
           )}
           {autoError != null && <ErrorNotice error={autoError} />}
         </div>
-        <details open={Boolean(cfg.resume_run_id)} className="border-t border-[color:var(--color-rule)] pt-3">
+        <details
+          open={manualOpen}
+          onToggle={(e) => setManualOpen(e.currentTarget.open)}
+          className="border-t border-[color:var(--color-rule)] pt-3"
+        >
           <summary className="cursor-pointer text-[13px] font-semibold">{t('training.manualSetup')}</summary>
           <div className="mt-3">
       {/* Manual execution uses an existing GPU; automatic rental needs no host fields. */}
@@ -1039,7 +1046,7 @@ export default function TrainingConfigForm({
         )}
 
         <div className="mt-3 flex flex-wrap items-center gap-2">
-          <button onClick={onStart} disabled={!canStart} className="btn btn-primary">
+          <button onClick={onStart} disabled={!canStart} className={`btn ${manualOpen && !autoJobActive ? 'btn-primary' : ''}`}>
             <IconPlayground size={13} />
             {busy ? t('training.starting') : t('training.startTraining')}
           </button>

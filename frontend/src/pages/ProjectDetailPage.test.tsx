@@ -369,5 +369,31 @@ describe('ProjectDetailPage — Pages tab', () => {
     const retryForm = fetchMock.mock.calls[1][1].body as FormData
     expect((retryForm.get('files') as File).name).toBe('retry_me.png')
     vi.unstubAllGlobals()
+  it('shows one merged selection bar, neutral Approve all, and shared page filtering in both views', async () => {
+    state.pages = [page(1, 'new'), page(2, 'new')]
+    const { container } = renderPage()
+    await screen.findByRole('link', { name: /p1\.png/ })
+
+    // Shared page filter works in thumbnail view and keeps Approve all neutral.
+    const approveAll = screen.getByRole('button', { name: 'Approva tutte' })
+    expect(approveAll).not.toHaveClass('btn-primary')
+    const filterInput = screen.getByLabelText('Filtra pagine')
+    fireEvent.change(filterInput, { target: { value: 'p2' } })
+    expect(screen.queryByRole('link', { name: /p1\.png/ })).not.toBeInTheDocument()
+    expect(screen.getByRole('link', { name: /p2\.png/ })).toBeInTheDocument()
+
+    // Switching to table view preserves the same filter input and filters the table.
+    fireEvent.click(screen.getByRole('button', { name: 'Tabella' }))
+    expect(screen.queryByRole('link', { name: 'p1.png' })).not.toBeInTheDocument()
+    expect(screen.getByRole('link', { name: 'p2.png' })).toBeInTheDocument()
+
+    fireEvent.change(screen.getByLabelText('Filtra pagine'), { target: { value: '' } })
+    fireEvent.click(await screen.findByLabelText('Seleziona tutte le pagine'))
+
+    // Only one merged selection bar (single Deselect button) and only the workflow banner is btn-primary.
+    expect(screen.getAllByTestId('selection-bar')).toHaveLength(1)
+    expect(screen.getAllByRole('button', { name: 'Deseleziona' })).toHaveLength(1)
+    expect(screen.getByRole('button', { name: 'Applica alle selezionate' })).not.toHaveClass('btn-primary')
+    expect(container.querySelectorAll('.btn-primary')).toHaveLength(1)
   })
 })

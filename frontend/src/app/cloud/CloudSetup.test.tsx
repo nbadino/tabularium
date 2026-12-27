@@ -76,4 +76,28 @@ describe('CloudSetup', () => {
     await waitFor(() => expect(onSaved).toHaveBeenCalled())
     expect(apiPut).toHaveBeenCalledWith('/system/inference', expect.objectContaining({ adapter_id: 'monkeyocrv2-parsing' }))
   })
+
+  it('renders Modal model label as a non-interactive badge and keeps at most one btn-primary button', async () => {
+    const { container } = show('modal')
+    const deployBtn = await screen.findByRole('button', { name: 'Esegui deploy serverless' })
+    expect(deployBtn).toHaveClass('btn-primary')
+    // Model name is rendered as a badge, never as a clickable button.
+    expect(screen.queryByRole('button', { name: /MonkeyOCR/i })).not.toBeInTheDocument()
+    expect(container.querySelectorAll('.badge').length).toBeGreaterThanOrEqual(2)
+    expect(container.querySelectorAll('button.btn-primary')).toHaveLength(1)
+
+    cleanup()
+    vi.mocked(apiGet).mockImplementationOnce(async () => ({
+      cli: true,
+      token: true,
+      endpoint: 'https://demo.modal.run',
+      task: null,
+    }))
+    const withEndpoint = show('modal')
+    const useEndpointBtn = await screen.findByRole('button', { name: 'Usa questo URL e testa la connessione' })
+    expect(useEndpointBtn).toHaveClass('btn-primary')
+    const redeployBtn = screen.getByRole('button', { name: 'Aggiorna deploy' })
+    expect(redeployBtn).not.toHaveClass('btn-primary')
+    expect(withEndpoint.container.querySelectorAll('button.btn-primary')).toHaveLength(1)
+  })
 })

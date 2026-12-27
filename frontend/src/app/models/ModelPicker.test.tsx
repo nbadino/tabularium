@@ -79,6 +79,32 @@ describe('ModelPicker', () => {
     fireEvent.click(allButton())
     expect(screen.getByText('Remote Model')).toBeInTheDocument()
   })
+
+  it('renders zero crimson primary buttons when no model is selected and highlights only the selected row', () => {
+    const { container, rerender } = render(
+      <ModelPicker
+        models={[remote, local]}
+        loading={false}
+        selectedId={null}
+        onSelect={vi.fn()}
+        onChanged={vi.fn(async () => {})}
+      />,
+    )
+    expect(container.querySelectorAll('li button.btn-primary')).toHaveLength(0)
+
+    rerender(
+      <ModelPicker
+        models={[remote, local]}
+        loading={false}
+        selectedId="remote-model"
+        onSelect={vi.fn()}
+        onChanged={vi.fn(async () => {})}
+      />,
+    )
+    const primaryButtons = container.querySelectorAll('li button.btn-primary')
+    expect(primaryButtons).toHaveLength(1)
+    expect(primaryButtons[0]).toHaveTextContent(/Continue|Continua|Continuer/)
+  })
 })
 
 it('removing a custom model asks before deleting its weights', async () => {

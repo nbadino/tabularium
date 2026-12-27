@@ -1389,6 +1389,7 @@ export default function ProjectDetailPage() {
       )}
       <div className="min-w-0">
       {pages.length > 0 && (
+<<<<<<< HEAD
         <div className="mb-3 flex flex-wrap items-center gap-1" role="group" aria-label={t('project.viewLabel')}>
           {(['thumbs', 'table'] as const).map((v) => (
             <button
@@ -1428,10 +1429,57 @@ export default function ProjectDetailPage() {
               + {t('collections.createFirst')}
             </button>
           )}
+=======
+        <div className="mb-3 flex flex-wrap items-center gap-2">
+          <div className="flex items-center gap-1" role="group" aria-label={t('project.viewLabel')}>
+            {(['thumbs', 'table'] as const).map((v) => (
+              <button
+                key={v}
+                type="button"
+                aria-pressed={view === v}
+                onClick={() => setParam('vista', v === 'table' ? 'tabella' : null)}
+                className={`btn btn-sm ${view === v ? 'btn-active' : ''}`}
+              >
+                {t(v === 'thumbs' ? 'project.viewThumbs' : 'project.viewTable')}
+              </button>
+            ))}
+          </div>
+          <div className="min-w-[12rem] max-w-xs flex-1">
+            <input
+              type="search"
+              className="fld !py-1 !text-[12px]"
+              aria-label={t('recognition.filterPages')}
+              value={pageQuery}
+              onChange={(e) => { setPageQuery(e.target.value); setPageLimit(50) }}
+              placeholder={t('recognition.filterPagesHint')}
+            />
+          </div>
+          <div className="ml-auto flex flex-wrap items-center gap-2">
+            {canEdit && (
+              <>
+                {approveNotice && <span className="text-[11px] text-[color:var(--color-ink-2)]">{approveNotice}</span>}
+                <label className="flex items-center gap-1 text-[11px]" title={t('project.approveConfirmDraftsHint')}>
+                  <input type="checkbox" checked={approveDrafts} onChange={(e) => setApproveDrafts(e.target.checked)} />
+                  {t('project.approveConfirmDrafts')}
+                </label>
+                <button type="button" className="btn btn-sm" disabled={approveBusy || pages.length === 0} onClick={() => void bulkApprove(null)}>
+                  {t('project.approveAll')}
+                </button>
+              </>
+            )}
+            {/* A project that does not use collections looks as before: one quiet link. */}
+            {canEdit && collections && !hasCollections && (
+              <button type="button" className="text-[12px] text-[color:var(--color-sig-text)] underline-offset-2 hover:underline" onClick={() => setNameDialog({ collection: null })}>
+                + {t('collections.createFirst')}
+              </button>
+            )}
+          </div>
+>>>>>>> origin/stitch/single-primary-cta-and-workflow-bars-jm0-5080c11b-c4b0-40fd-b5ea-b41b213d30bd
         </div>
       )}
 
       {canEdit && pages.length > 0 && selected.size > 0 && (
+<<<<<<< HEAD
         <div className="mb-3 flex flex-wrap items-center gap-2 rounded-[var(--radius-lg)] border border-[color:var(--color-ink)] px-3 py-2 text-[13px]">
           <b className="font-semibold">{tn('collections.selected', selected.size)}</b>
           <Menu label={t('collections.moveTo')} align="left">
@@ -1531,20 +1579,47 @@ export default function ProjectDetailPage() {
             aux={
               <button type="button" className="btn btn-sm" onClick={() => setSelected(new Set())}>
                 {t('project.deselect')}
+=======
+        <div data-testid="selection-bar" className="mb-3 rounded-[var(--radius-lg)] border border-[color:var(--color-ink)] bg-[color:var(--color-sheet)] px-3 py-2 text-[13px]">
+          <div className="flex flex-wrap items-center gap-2">
+            <b className="font-semibold">{tn('collections.selected', selected.size)}</b>
+            <Menu label={t('collections.moveTo')} align="left">
+              {collections?.collections.map((c) => (
+                <button key={c.id} type="button" className="menu-item" onClick={() => void movePages([...selected], c.id)}>{c.name}</button>
+              ))}
+              <button type="button" className="menu-item italic" onClick={() => void movePages([...selected], null)}>{t('collections.none')}</button>
+              <button type="button" className="menu-item text-[color:var(--color-sig-text)]" onClick={() => setNameDialog({ collection: null })}>+ {tn('collections.createWithSelection', selected.size)}</button>
+            </Menu>
+            {coverCandidate && coverCollection && coverCollection.cover_page_id !== coverCandidate.id && (
+              <button type="button" className="btn btn-sm" onClick={() => void setCover(coverCollection.id, coverCandidate.id)}>
+                {t('collections.useAsCover', { name: coverCollection.name })}
+>>>>>>> origin/stitch/single-primary-cta-and-workflow-bars-jm0-5080c11b-c4b0-40fd-b5ea-b41b213d30bd
               </button>
-            }
-          >
-            <p className="mb-2 max-w-[80ch] text-[12px] text-[color:var(--color-ink-2)]">
-              {t('project.bulkBody')}
-            </p>
-            <form onSubmit={(e) => void applyBulk(e)}>
-              <div className="grid gap-3 sm:grid-cols-4">
+            )}
+            <button type="button" className="btn btn-sm" disabled={approveBusy} onClick={() => void bulkApprove([...selected])}>
+              {tn('project.approveSelected', selected.size)}
+            </button>
+            <button type="button" onClick={() => void setGoldSet()} className="btn btn-sm">
+              {t('project.protectGold')}
+            </button>
+            {hasCollections && view === 'thumbs' && <span className="text-[12px] text-[color:var(--color-ink-2)]">{tn('collections.dragHint', selected.size)}</span>}
+            <div className="ml-auto flex flex-wrap items-center gap-2">
+              <button type="button" className="btn btn-sm btn-danger" onClick={() => void removePages([...selected])}>
+                <IconTrash size={12} />
+                {tn('project.deletePages', selected.size)}
+              </button>
+              <button type="button" className="btn btn-sm" onClick={() => setSelected(new Set())}>{t('project.deselect')}</button>
+            </div>
+          </div>
+          {view === 'table' && (
+            <form onSubmit={(e) => void applyBulk(e)} className="mt-2 border-t border-[color:var(--color-rule)] pt-2">
+              <div className="grid gap-2 sm:grid-cols-5 sm:items-end">
                 <Field label={t('project.issueDate')}>
                   <input
                     type="date"
                     value={bulkDraft.issue_date}
                     onChange={(e) => setBulkDraft((d) => ({ ...d, issue_date: e.target.value }))}
-                    className="fld"
+                    className="fld !py-1 !text-[12px]"
                   />
                 </Field>
                 <Field label={t('project.issueYear')}>
@@ -1552,14 +1627,14 @@ export default function ProjectDetailPage() {
                     value={bulkDraft.issue_no}
                     placeholder={t('project.issueNoPlaceholder')}
                     onChange={(e) => setBulkDraft((d) => ({ ...d, issue_no: e.target.value }))}
-                    className="fld"
+                    className="fld !py-1 !text-[12px]"
                   />
                 </Field>
                 <Field label={t('project.pageType')}>
                   <select
                     value={bulkDraft.page_type}
                     onChange={(e) => setBulkDraft((d) => ({ ...d, page_type: e.target.value }))}
-                    className="fld"
+                    className="fld !py-1 !text-[12px]"
                   >
                     <option value="">{t('project.noChange')}</option>
                     {PAGE_TYPES.map((type) => (
@@ -1573,7 +1648,7 @@ export default function ProjectDetailPage() {
                   <select
                     value={bulkDraft.status}
                     onChange={(e) => setBulkDraft((d) => ({ ...d, status: e.target.value }))}
-                    className="fld"
+                    className="fld !py-1 !text-[12px]"
                   >
                     <option value="">{t('project.noChange')}</option>
                     {MANUAL_PAGE_STATUSES.map((s) => (
@@ -1583,52 +1658,35 @@ export default function ProjectDetailPage() {
                     ))}
                   </select>
                 </Field>
-              </div>
-              <div className="mt-3 flex flex-wrap items-center gap-2">
-                <button
-                  type="submit"
-                  disabled={bulkBusy || !hasBulkDraft}
-                  className="btn btn-sm btn-primary"
-                >
-                  {t('project.applyBulk')}
-                </button>
-                <button type="button" onClick={() => void setGoldSet()} className="btn btn-sm">
-                  {t('project.protectGold')}
-                </button>
+                <div>
+                  <button
+                    type="submit"
+                    disabled={bulkBusy || !hasBulkDraft}
+                    className="btn btn-sm"
+                  >
+                    {t('project.applyBulk')}
+                  </button>
+                </div>
               </div>
             </form>
-          </Module>
+          )}
         </div>
       )}
+      {moveNotice && selected.size === 0 && <p role="status" className="mb-3 text-[12px] text-[color:var(--color-ok)]">{moveNotice}</p>}
 
-        <div className="mb-3 max-w-md">
-          <Field label={t('recognition.filterPages')}>
-            <input type="search" className="fld" value={pageQuery} onChange={(e) => { setPageQuery(e.target.value); setPageLimit(50) }} placeholder={t('recognition.filterPagesHint')} />
-          </Field>
-        </div>
+      {view === 'thumbs' && pages.length > 0 && (
+        filteredPages.length > 0
+          ? <PageWall pages={filteredPages} loading={false} hideSearch selection={canEdit ? { selected, onToggle: toggleOne, onSelect: (ids) => setSelected(new Set(ids)) } : undefined} />
+          : <p className="py-6 text-[13px] text-[color:var(--color-ink-2)]">{t(pageQuery.trim() ? 'recognition.noFilteredPages' : 'collections.emptyCollection')}</p>
+      )}
+
+      {view === 'table' && pages.length > 0 && (<>
       <fieldset disabled={!canEdit} className="min-w-0">
       <Module
         tab={t('project.registry')}
         quiet
         flush
-        aux={
-          <span className="flex flex-wrap items-center gap-2">
-            {approveNotice && <span className="text-[11px] text-[color:var(--color-ink-2)]">{approveNotice}</span>}
-            <label className="flex items-center gap-1 text-[11px]" title={t('project.approveConfirmDraftsHint')}>
-              <input type="checkbox" checked={approveDrafts} onChange={(e) => setApproveDrafts(e.target.checked)} />
-              {t('project.approveConfirmDrafts')}
-            </label>
-            {selected.size > 0 && (
-              <button type="button" className="btn btn-sm" disabled={approveBusy} onClick={() => void bulkApprove([...selected])}>
-                {tn('project.approveSelected', selected.size)}
-              </button>
-            )}
-            <button type="button" className="btn btn-sm btn-primary" disabled={approveBusy || pages.length === 0} onClick={() => void bulkApprove(null)}>
-              {t('project.approveAll')}
-            </button>
-            <span>{pagesLoading ? t('common.loading') : pagesN(pages.length)}</span>
-          </span>
-        }
+        aux={<span>{pagesLoading ? t('common.loading') : pagesN(pages.length)}</span>}
       >
 
         {pagesLoading ? <Loading label={t('common.loading')} /> : filteredPages.length > 0 ? (
