@@ -60,7 +60,17 @@ export const fr: Dict = {
         "all": "Toutes les pages",
         "mine": "À annoter",
         "review": "À réviser"
-    }
+    },
+    "bulkAssign": "Enregistrer l’affectation",
+    "bulkReassignTitle": "Réaffecter des pages en révision ou approuvées ?",
+    "bulkReassignHint": {
+        "one": "1 page sélectionnée est déjà en révision ou approuvée et reviendra en annotation.",
+        "other": "{count} pages sélectionnées sont déjà en révision ou approuvées et reviendront en annotation."
+    },
+    "bulkResult": "Affectées {updated} · Inchangées {unchanged} · Ignorées {skipped}",
+    "filterAssignee": "Annotateur",
+    "filterAll": "Tous",
+    "colWork": "Travail"
 },
 
   studio: {
@@ -241,6 +251,33 @@ export const fr: Dict = {
     more: 'Afficher {n} de plus',
     scope: { one: 'Relecture par priorité · 1 page', other: 'Relecture par priorité · {count} pages' },
     back: 'Retour à la liste',
+    filtersLabel: 'Filtres',
+    collection: 'Collection',
+    allCollections: 'Toutes les collections',
+    noCollection: 'Sans collection',
+    annotator: 'Annotateur',
+    reviewer: 'Réviseur',
+    allPeople: 'Tous',
+    state: 'État',
+    allStates: 'Tous les états',
+    allDoubts: 'Tous les points',
+    doubtSums: 'Sommes fausses',
+    doubtDigits: 'Nombres lus différemment',
+    doubtText: 'Texte lu différemment',
+    doubtMissing: 'Lectures manquantes',
+    doubtAny: 'Tout point à vérifier',
+    doubtNone: 'Aucun point à vérifier',
+    resetFilters: 'Réinitialiser les filtres',
+    showingCount: 'Affichées : {shown}',
+    batchActions: 'Actions groupées',
+    selectedCount: { one: '1 page sélectionnée', other: '{count} pages sélectionnées' },
+    approveSelected: { one: 'Approuver 1 page', other: 'Approuver {count} pages' },
+    confirmDrafts: 'Confirmer aussi les brouillons',
+    deselect: 'Désélectionner',
+    shiftHint: '(Maj+clic pour une plage)',
+    selectAll: 'Sélectionner toutes les pages',
+    selectPage: 'Sélectionner {page}',
+    emptyFiltered: 'Aucune page ne correspond aux filtres actifs.',
   },
 
   search: {

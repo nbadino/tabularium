@@ -60,7 +60,17 @@ export const en: Dict = {
         "all": "All pages",
         "mine": "To annotate",
         "review": "To review"
-    }
+    },
+    "bulkAssign": "Save assignment",
+    "bulkReassignTitle": "Reassign pages already in review or approved?",
+    "bulkReassignHint": {
+        "one": "1 selected page is already in review or approved and will move back to annotation.",
+        "other": "{count} selected pages are already in review or approved and will move back to annotation."
+    },
+    "bulkResult": "Assigned {updated} · Unchanged {unchanged} · Skipped {skipped}",
+    "filterAssignee": "Annotator",
+    "filterAll": "All",
+    "colWork": "Workflow"
 },
 
   studio: {
@@ -241,6 +251,33 @@ export const en: Dict = {
     more: 'Show {n} more',
     scope: { one: 'Review by priority · 1 page', other: 'Review by priority · {count} pages' },
     back: 'Back to the list',
+    filtersLabel: 'Filters',
+    collection: 'Collection',
+    allCollections: 'All collections',
+    noCollection: 'No collection',
+    annotator: 'Annotator',
+    reviewer: 'Reviewer',
+    allPeople: 'All',
+    state: 'State',
+    allStates: 'All states',
+    allDoubts: 'All doubts',
+    doubtSums: 'Sums that do not add up',
+    doubtDigits: 'Numbers read differently',
+    doubtText: 'Text read differently',
+    doubtMissing: 'Missing readings',
+    doubtAny: 'Any point to check',
+    doubtNone: 'No points to check',
+    resetFilters: 'Reset filters',
+    showingCount: 'Showing {shown}',
+    batchActions: 'Batch actions',
+    selectedCount: { one: '1 page selected', other: '{count} pages selected' },
+    approveSelected: { one: 'Approve 1 page', other: 'Approve {count} pages' },
+    confirmDrafts: 'Also confirm drafts',
+    deselect: 'Deselect',
+    shiftHint: '(Shift-click for range)',
+    selectAll: 'Select all pages',
+    selectPage: 'Select {page}',
+    emptyFiltered: 'No pages match the active filters.',
   },
 
   search: {

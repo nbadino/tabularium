@@ -26,6 +26,13 @@ class AssignmentIn(BaseModel):
     reviewer_id: int | None = None
     expected_version: int = Field(ge=0)
 
+class BulkAssignmentIn(BaseModel):
+    page_ids: list[int] = Field(..., min_length=1, max_length=10000)
+    assignee_id: int | None = None
+    reviewer_id: int | None = None
+    expected_versions: dict[int, int] | None = None
+    confirm_reassign: bool = False
+
 class SubmissionIn(BaseModel):
     expected_version: int = Field(ge=0)
     annotation_revision: int = Field(ge=0)
@@ -54,6 +61,24 @@ def assign(page_id: int, payload: AssignmentIn, request: Request, user: dict = D
         out = work.assign(conn, page_id, payload.assignee_id, payload.reviewer_id, payload.expected_version, user,
                            parse_lang(request.headers.get('accept-language')))
     return notify(out, user)
+
+@router.post('/api/projects/{project_id}/pages/bulk-work')
+def bulk_assign(project_id: int, payload: BulkAssignmentIn, request: Request, user: dict = Depends(require_resource(write=True))):
+    with connect() as conn:
+        report = work.bulk_assign(
+            conn,
+            project_id,
+            payload.page_ids,
+            payload.assignee_id,
+            payload.reviewer_id,
+            user,
+            parse_lang(request.headers.get('accept-language')),
+            expected_versions=payload.expected_versions,
+            confirm_reassign=payload.confirm_reassign,
+        )
+    for item in report['items']:
+        notify(item, user)
+    return report
 
 @router.post('/api/pages/{page_id}/work/submit')
 def submit(page_id: int, payload: SubmissionIn, request: Request, user: dict = Depends(require_resource(write=True))):

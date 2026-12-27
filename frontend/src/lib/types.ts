@@ -507,6 +507,13 @@ export interface ReviewQueueItem {
   compared: boolean
   /** False: no comparison and no sums, so zero doubts says nothing about the page. */
   checked: boolean
+  collection_id?: number | null
+  assignee_id?: number | null
+  assignee_name?: string | null
+  reviewer_id?: number | null
+  reviewer_name?: string | null
+  work_state?: 'annotation' | 'pending' | 'changes_requested' | 'approved'
+  work_version?: number
 }
 
 export interface ReviewQueueOut {
@@ -1323,6 +1330,26 @@ export interface PageWork {
   can_review: boolean
   /** Approved page: its reviewer or a project manager may send it back for correction. */
   can_reopen: boolean
+}
+
+export interface WorkMember {
+  id: number
+  username: string
+}
+
+export interface BulkWorkSkipped {
+  page_id: number
+  code: string
+  reason: string
+}
+
+export interface BulkWorkReport {
+  updated: number
+  updated_ids: number[]
+  unchanged: number
+  skipped_count: number
+  skipped: BulkWorkSkipped[]
+  items: PageWork[]
 }
 
 export interface AutoTrainingJob {

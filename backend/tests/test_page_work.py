@@ -185,3 +185,139 @@ def test_project_manager_can_reopen_and_pending_pages_cannot(team):
         response = c.post(url, json={'expected_version':approved['version'],'note':'Controllo finale'})
         assert response.status_code == 200, response.text
         assert response.json()['state'] == 'changes_requested'
+
+
+def test_bulk_assign_permissions_and_validation(team):
+    with connect() as conn:
+        page2 = conn.execute(
+            "INSERT INTO pages(project_id,rel_path,abs_path,width,height) VALUES(?,'page2.png','/tmp/page2.png',100,100)",
+            (team['pid'],),
+        ).lastrowid
+    url = f"/api/projects/{team['pid']}/pages/bulk-work"
+    with TestClient(app) as c:
+        # Non-manager editor gets 403.
+        login(c, 'annotator_work')
+        assert c.post(url, json={'page_ids': [team['page'], page2], 'assignee_id': team['ids']['annotator_work']}).status_code == 403
+        # Viewer gets 403.
+        login(c, 'reader_work')
+        assert c.post(url, json={'page_ids': [team['page']]}).status_code == 403
+        # Outsider gets 404.
+        login(c, 'outsider_work')
+        assert c.post(url, json={'page_ids': [team['page']]}).status_code == 404
+
+        login(c, 'owner_work')
+        # Equal annotator and reviewer -> 422.
+        assert c.post(url, json={
+            'page_ids': [team['page'], page2],
+            'assignee_id': team['ids']['annotator_work'],
+            'reviewer_id': team['ids']['annotator_work'],
+        }).status_code == 422
+        # Viewer / outsider cannot be assigned -> 422.
+        assert c.post(url, json={
+            'page_ids': [team['page']],
+            'assignee_id': team['ids']['reader_work'],
+        }).status_code == 422
+        assert c.post(url, json={
+            'page_ids': [team['page']],
+            'reviewer_id': team['ids']['outsider_work'],
+        }).status_code == 422
+
+
+def test_bulk_assign_updates_conflicts_confirm_audit_and_live(team, monkeypatch):
+    from app.services import live
+
+    published: list[tuple[int, dict]] = []
+    monkeypatch.setattr(live.hub, 'publish', lambda page_id, event: published.append((page_id, event)))
+
+    with connect() as conn:
+        page2 = conn.execute(
+            "INSERT INTO pages(project_id,rel_path,abs_path,width,height) VALUES(?,'page2.png','/tmp/page2.png',100,100)",
+            (team['pid'],),
+        ).lastrowid
+        page3 = conn.execute(
+            "INSERT INTO pages(project_id,rel_path,abs_path,width,height) VALUES(?,'page3.png','/tmp/page3.png',100,100)",
+            (team['pid'],),
+        ).lastrowid
+    url = f"/api/projects/{team['pid']}/pages/bulk-work"
+    with TestClient(app) as c:
+        login(c, 'owner_work')
+        # Assign 3 pages in one request (plus a missing page id -> skipped).
+        r = c.post(url, json={
+            'page_ids': [team['page'], page2, page3, 999999],
+            'assignee_id': team['ids']['annotator_work'],
+            'reviewer_id': team['ids']['reviewer_work'],
+            'expected_versions': {str(team['page']): 0, str(page2): 0, str(page3): 0},
+        })
+        assert r.status_code == 200, r.text
+        report = r.json()
+        assert report['updated'] == 3
+        assert report['updated_ids'] == [team['page'], page2, page3]
+        assert report['unchanged'] == 0
+        assert report['skipped_count'] == 1
+        assert report['skipped'][0]['page_id'] == 999999
+        assert report['skipped'][0]['code'] == 'page_not_found'
+        assert {pid for pid, _ in published} == {team['page'], page2, page3}
+
+        # Audit log recorded per updated page.
+        with connect() as conn:
+            events = [row['resource_id'] for row in conn.execute(
+                "SELECT resource_id FROM audit_events WHERE action='page.assigned' AND resource_id IN (?, ?, ?) ORDER BY id",
+                (team['page'], page2, page3),
+            )]
+        assert events == [team['page'], page2, page3]
+
+        # Re-submitting identical assignment is idempotent (unchanged).
+        published.clear()
+        r_same = c.post(url, json={
+            'page_ids': [team['page'], page2],
+            'assignee_id': team['ids']['annotator_work'],
+            'reviewer_id': team['ids']['reviewer_work'],
+        })
+        assert r_same.status_code == 200
+        assert r_same.json()['updated'] == 0
+        assert r_same.json()['unchanged'] == 2
+        assert published == []
+
+        # Submit page 1 so it moves to pending (version becomes 2).
+        submit(c, team)
+
+        # Now owner reassigns page 1 (stale version 1) and page 2 (fresh version 1) -> partial success.
+        login(c, 'owner_work')
+        r_conflict = c.post(url, json={
+            'page_ids': [team['page'], page2],
+            'assignee_id': team['ids']['reviewer_work'],
+            'reviewer_id': team['ids']['annotator_work'],
+            'expected_versions': {str(team['page']): 1, str(page2): 1},
+        })
+        assert r_conflict.status_code == 200, r_conflict.text
+        rep_c = r_conflict.json()
+        assert rep_c['updated'] == 1
+        assert rep_c['updated_ids'] == [page2]
+        assert rep_c['skipped_count'] == 1
+        assert rep_c['skipped'][0]['page_id'] == team['page']
+        assert rep_c['skipped'][0]['code'] == 'work_conflict'
+
+        # Reassigning pending page 1 with fresh version 2 without confirm_reassign -> skipped with guard.
+        r_guard = c.post(url, json={
+            'page_ids': [team['page']],
+            'assignee_id': team['ids']['reviewer_work'],
+            'reviewer_id': team['ids']['annotator_work'],
+            'expected_versions': {str(team['page']): 2},
+            'confirm_reassign': False,
+        })
+        assert r_guard.status_code == 200
+        assert r_guard.json()['updated'] == 0
+        assert r_guard.json()['skipped'][0]['code'] == 'work_reassign_confirm_required'
+
+        # With confirm_reassign=True -> succeeds and resets state to annotation.
+        r_ok = c.post(url, json={
+            'page_ids': [team['page']],
+            'assignee_id': team['ids']['reviewer_work'],
+            'reviewer_id': team['ids']['annotator_work'],
+            'expected_versions': {str(team['page']): 2},
+            'confirm_reassign': True,
+        })
+        assert r_ok.status_code == 200, r_ok.text
+        assert r_ok.json()['updated'] == 1
+        assert r_ok.json()['items'][0]['state'] == 'annotation'
+        assert r_ok.json()['items'][0]['assignee_id'] == team['ids']['reviewer_work']

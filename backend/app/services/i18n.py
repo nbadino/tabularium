@@ -36,6 +36,7 @@ _IT: dict[str, str] = {
     "work_not_approved": "Solo una pagina approvata può essere riaperta per correzioni.",
     "work_reopen_forbidden": "Solo il revisore della pagina o chi gestisce il progetto può riaprirla.",
     "work_use_review": "Questa pagina segue una revisione assegnata. Usa Invia al revisore o Revisiona nello Studio.",
+    "work_reassign_confirm_required": "La pagina è già in revisione o approvata: conferma la riassegnazione per riportarla in annotazione.",
 
     # --- API details --------------------------------------------------------
     "page_not_found": "pagina non trovata",
@@ -497,6 +498,7 @@ _EN: dict[str, str] = {
     "work_not_approved": "Only an approved page can be reopened for correction.",
     "work_reopen_forbidden": "Only the page's reviewer or a project manager can reopen it.",
     "work_use_review": "This page has an assigned review. Use Submit for review or Review in the Studio.",
+    "work_reassign_confirm_required": "This page is already in review or approved: confirm reassignment to move it back to annotation.",
 
     "page_not_found": "page not found",
     "project_not_found": "project not found",
@@ -945,6 +947,7 @@ _FR: dict[str, str] = {
     "work_not_approved": "Seule une page approuvée peut être rouverte pour correction.",
     "work_reopen_forbidden": "Seul le réviseur de la page ou un gestionnaire du projet peut la rouvrir.",
     "work_use_review": "Cette page suit une révision affectée. Utilisez Soumettre ou Réviser dans le Studio.",
+    "work_reassign_confirm_required": "Cette page est déjà en révision ou approuvée : confirmez la réaffectation pour la renvoyer en annotation.",
 
     "page_not_found": "page introuvable",
     "project_not_found": "projet introuvable",

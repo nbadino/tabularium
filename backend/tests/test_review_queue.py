@@ -127,3 +127,91 @@ def test_long_comparisons_are_spread_over_several_requests(project, monkeypatch)
     monkeypatch.setattr(consensus, "OPEN_BUDGET_S", -1.0)
     out = _queue(project)
     assert out["comparing"] == 0 and [i["digits"] for i in out["items"]] == [1, 1]
+
+
+def test_review_queue_metadata_and_server_filters(project):
+    from app.services.users import create_user
+
+    with connect() as conn:
+        ann1 = create_user(conn, "ann_q1", "QueuePass2026!", role="editor")["id"]
+        ann2 = create_user(conn, "ann_q2", "QueuePass2026!", role="editor")["id"]
+        rev1 = create_user(conn, "rev_q1", "QueuePass2026!", role="editor")["id"]
+        col1 = conn.execute(
+            "INSERT INTO collections(project_id, name) VALUES (?, 'Ledgers')", (project,)
+        ).lastrowid
+        col2 = conn.execute(
+            "INSERT INTO collections(project_id, name) VALUES (?, 'Census')", (project,)
+        ).lastrowid
+
+    p_sums = _page(project, "p1.png", grid=BAD)
+    p_digits = _page(project, "p2.png", text="tons 1250")
+    _compare(project, p_digits, "tons 1250", "tons 1260")
+    p_clean = _page(project, "p3.png", grid=GOOD)
+
+    with connect() as conn:
+        conn.execute("UPDATE pages SET collection_id=? WHERE id=?", (col1, p_sums))
+        conn.execute("UPDATE pages SET collection_id=? WHERE id=?", (col2, p_digits))
+        conn.execute(
+            "INSERT INTO page_work(page_id, assignee_id, reviewer_id, state, version) VALUES (?, ?, ?, 'pending', 2)",
+            (p_sums, ann1, rev1),
+        )
+        conn.execute(
+            "INSERT INTO page_work(page_id, assignee_id, reviewer_id, state, version) VALUES (?, ?, ?, 'changes_requested', 3)",
+            (p_digits, ann2, rev1),
+        )
+
+    with TestClient(app) as client:
+        # Unfiltered includes all 3 with assignment & collection metadata.
+        base = client.get(f"/api/projects/{project}/review-queue").json()
+        by_id = {i["page_id"]: i for i in base["items"]}
+        assert by_id[p_sums]["collection_id"] == col1
+        assert by_id[p_sums]["assignee_id"] == ann1
+        assert by_id[p_sums]["assignee_name"] == "ann_q1"
+        assert by_id[p_sums]["reviewer_id"] == rev1
+        assert by_id[p_sums]["reviewer_name"] == "rev_q1"
+        assert by_id[p_sums]["work_state"] == "pending"
+        assert by_id[p_sums]["work_version"] == 2
+        assert by_id[p_clean]["collection_id"] is None
+        assert by_id[p_clean]["assignee_id"] is None
+        assert by_id[p_clean]["work_state"] == "annotation"
+        assert by_id[p_clean]["work_version"] == 0
+
+        # Filter by assignee_id.
+        r = client.get(f"/api/projects/{project}/review-queue", params={"assignee_id": ann1}).json()
+        assert [i["page_id"] for i in r["items"]] == [p_sums]
+
+        # Filter by reviewer_id.
+        r = client.get(f"/api/projects/{project}/review-queue", params={"reviewer_id": rev1}).json()
+        assert {i["page_id"] for i in r["items"]} == {p_sums, p_digits}
+
+        # Filter by work_state.
+        r = client.get(f"/api/projects/{project}/review-queue", params={"work_state": "changes_requested"}).json()
+        assert [i["page_id"] for i in r["items"]] == [p_digits]
+
+        # Filter by collection id and 'none'.
+        r = client.get(f"/api/projects/{project}/review-queue", params={"collection": str(col1)}).json()
+        assert [i["page_id"] for i in r["items"]] == [p_sums]
+        r = client.get(f"/api/projects/{project}/review-queue", params={"collection": "none"}).json()
+        assert [i["page_id"] for i in r["items"]] == [p_clean]
+        assert client.get(f"/api/projects/{project}/review-queue", params={"collection": "bad"}).status_code == 400
+
+        # Filter by doubt_kind.
+        r = client.get(f"/api/projects/{project}/review-queue", params={"doubt_kind": "sums_failed"}).json()
+        assert [i["page_id"] for i in r["items"]] == [p_sums]
+        r = client.get(f"/api/projects/{project}/review-queue", params={"doubt_kind": "digits"}).json()
+        assert [i["page_id"] for i in r["items"]] == [p_digits]
+        r = client.get(f"/api/projects/{project}/review-queue", params={"doubt_kind": "none"}).json()
+        assert [i["page_id"] for i in r["items"]] == [p_clean]
+        r = client.get(f"/api/projects/{project}/review-queue", params={"doubt_kind": "any"}).json()
+        assert {i["page_id"] for i in r["items"]} == {p_sums, p_digits}
+
+        # Filter by unassigned_only.
+        r = client.get(f"/api/projects/{project}/review-queue", params={"unassigned_only": "true"}).json()
+        assert [i["page_id"] for i in r["items"]] == [p_clean]
+
+        # Combined filters.
+        r = client.get(
+            f"/api/projects/{project}/review-queue",
+            params={"reviewer_id": rev1, "work_state": "pending", "doubt_kind": "sums_failed"},
+        ).json()
+        assert [i["page_id"] for i in r["items"]] == [p_sums]

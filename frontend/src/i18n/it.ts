@@ -58,7 +58,17 @@ export const it = {
         "all": "Tutte le pagine",
         "mine": "Da annotare",
         "review": "Da revisionare"
-    }
+    },
+    "bulkAssign": "Salva assegnazione",
+    "bulkReassignTitle": "Riassegnare le pagine in revisione o approvate?",
+    "bulkReassignHint": {
+        "one": "1 pagina selezionata è già in revisione o approvata e tornerà in annotazione.",
+        "other": "{count} pagine selezionate sono già in revisione o approvate e torneranno in annotazione."
+    },
+    "bulkResult": "Assegnate {updated} · Invariate {unchanged} · Saltate {skipped}",
+    "filterAssignee": "Annotatore",
+    "filterAll": "Tutti",
+    "colWork": "Lavoro"
 },
 
   studio: {
@@ -239,6 +249,33 @@ export const it = {
     more: 'Mostra altre {n}',
     scope: { one: 'Revisione per priorità · 1 pagina', other: 'Revisione per priorità · {count} pagine' },
     back: 'Torna all’elenco',
+    filtersLabel: 'Filtri',
+    collection: 'Collezione',
+    allCollections: 'Tutte le collezioni',
+    noCollection: 'Senza collezione',
+    annotator: 'Annotatore',
+    reviewer: 'Revisore',
+    allPeople: 'Tutti',
+    state: 'Stato',
+    allStates: 'Tutti gli stati',
+    allDoubts: 'Tutti i punti',
+    doubtSums: 'Somme che non tornano',
+    doubtDigits: 'Numeri letti diversamente',
+    doubtText: 'Testo letto diversamente',
+    doubtMissing: 'Letture mancanti',
+    doubtAny: 'Qualsiasi punto da controllare',
+    doubtNone: 'Nessun punto da controllare',
+    resetFilters: 'Azzera filtri',
+    showingCount: 'Mostrate {shown}',
+    batchActions: 'Azioni di gruppo',
+    selectedCount: { one: '1 pagina selezionata', other: '{count} pagine selezionate' },
+    approveSelected: { one: 'Approva 1 pagina', other: 'Approva {count} pagine' },
+    confirmDrafts: 'Conferma anche le bozze',
+    deselect: 'Deseleziona',
+    shiftHint: '(Maiusc+clic per intervallo)',
+    selectAll: 'Seleziona tutte le pagine',
+    selectPage: 'Seleziona {page}',
+    emptyFiltered: 'Nessuna pagina corrisponde ai filtri attivi.',
   },
 
   search: {

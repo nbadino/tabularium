@@ -2,7 +2,7 @@
  * The pages of a project as thumbnails, tinted by state, each opening the Studio
  * on that page. Filters by state (and by "has drafts") and searches by name.
  */
-import { useEffect, useState } from 'react'
+import { useEffect, useRef, useState } from 'react'
 import { Link } from 'react-router'
 import type { PageItem } from '../lib/types'
 import { statusLabel, STATUS_RANK, STATUS_TONE } from '../lib/vocab'
@@ -22,14 +22,17 @@ export const PAGES_MIME = 'application/x-tabularium-pages'
 /** Selection and drag-and-drop, when the wall is used to sort pages into collections. */
 export interface WallSelection {
   selected: Set<number>
-  onToggle: (pageId: number) => void
+  onToggle: (pageId: number, shiftKey?: boolean, orderedIds?: number[]) => void
   /** Select exactly these pages (the ones shown), or none with an empty list. */
   onSelect: (pageIds: number[]) => void
 }
 
-function PageCell({ page, selection }: { page: PageItem; selection?: WallSelection }) {
+function PageCell({ page, selection, orderedIds }: { page: PageItem; selection?: WallSelection; orderedIds: number[] }) {
   const { t } = useI18n()
   const checked = selection?.selected.has(page.id) ?? false
+  const shiftRef = useRef(false)
+  const work = page.work
+  const hasWork = Boolean(work && (work.assignee_name || work.reviewer_name))
   return (
     <li
       className="relative overflow-hidden rounded-[var(--radius-md)] border border-[color:var(--color-rule)] bg-[color:var(--color-sheet)] data-[checked]:border-[color:var(--color-sig)] data-[checked]:ring-1 data-[checked]:ring-[color:var(--color-sig)]"
@@ -44,7 +47,17 @@ function PageCell({ page, selection }: { page: PageItem; selection?: WallSelecti
     >
       {selection && (
         <label className="absolute left-1.5 top-1.5 z-10 flex items-center rounded-[var(--radius-sm)] border border-[color:var(--color-rule)] bg-[color:var(--color-sheet)]/95 p-0.5 shadow-xs">
-          <input type="checkbox" checked={checked} onChange={() => selection.onToggle(page.id)} aria-label={t('collections.selectPage', { page: pageLabel(page) })} />
+          <input
+            type="checkbox"
+            checked={checked}
+            onClick={(e) => { shiftRef.current = e.shiftKey }}
+            onChange={() => {
+              const shift = shiftRef.current
+              shiftRef.current = false
+              selection.onToggle(page.id, shift, orderedIds)
+            }}
+            aria-label={t('collections.selectPage', { page: pageLabel(page) })}
+          />
         </label>
       )}
       <Link to={projectPath(page.project_id, 'studio', { page: page.id })} className="block text-[color:var(--color-ink)] no-underline hover:bg-[color:var(--color-fill)]">
@@ -60,14 +73,25 @@ function PageCell({ page, selection }: { page: PageItem; selection?: WallSelecti
           <span className="mono min-w-0 truncate text-[11px] text-[color:var(--color-ink-2)]" title={pageLabel(page)}>
             {pageShortLabel(page)}
           </span>
-          <div className="flex items-center">
+          <div className="flex flex-wrap items-center gap-1">
             {/* Recognized but never touched by a person is not "new": it has drafts to check. */}
             {page.status === 'new' && (page.drafts ?? 0) > 0 ? (
               <Badge tone="warn">{t('home.draftsBadge', { n: page.drafts ?? 0 })}</Badge>
             ) : (
               <Badge tone={STATUS_TONE[page.status] ?? 'neutral'}>{statusLabel(page.status)}</Badge>
             )}
+            {hasWork && work && (
+              <Badge tone={work.state === 'approved' ? 'ok' : work.state === 'changes_requested' ? 'warn' : 'neutral'}>
+                {t(`work.state.${work.state}`)}
+              </Badge>
+            )}
           </div>
+          {hasWork && work && (
+            <span className="truncate text-[10px] text-[color:var(--color-ink-2)]">
+              {work.assignee_name ?? t('work.unassigned')}
+              {work.reviewer_name ? ` → ${work.reviewer_name}` : ''}
+            </span>
+          )}
         </div>
       </Link>
     </li>
@@ -149,7 +173,7 @@ export function PageWall({ pages, loading, selection }: { pages: PageItem[]; loa
       </div>
       {shown.length > 0 ? (
         <ul className="cascade grid grid-cols-2 gap-3 sm:grid-cols-3 lg:grid-cols-4 xl:grid-cols-5">
-          {shown.slice(0, limit).map((p) => <PageCell key={p.id} page={p} selection={selection} />)}
+          {shown.slice(0, limit).map((p) => <PageCell key={p.id} page={p} selection={selection} orderedIds={shownIds} />)}
         </ul>
       ) : (
         <div className="flex flex-col items-start gap-2 py-6">
