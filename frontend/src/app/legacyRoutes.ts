@@ -95,8 +95,10 @@ export function legacyTarget(pathname: string, search: string, activeId: number 
     return qs ? `?${qs}` : ''
   }
   if (pathname === '/archivio' || pathname === '/pages') return `${projectPath(id)}${rest()}`
-  if (pathname === '/riconosci' || pathname === '/recognize') return `${projectPath(id, 'recognitions')}${rest()}`
-  if (pathname === '/annotazione' || pathname === '/studio') return `${projectPath(id, 'studio')}${rest()}`
+  if (pathname === '/riconosci' || pathname === '/recognize')
+    return `${projectPath(id, 'recognitions')}${rest()}`
+  if (pathname === '/annotazione' || pathname === '/studio')
+    return `${projectPath(id, 'studio')}${rest()}`
   if (pathname === '/risultati' || pathname === '/results') {
     const run = Number(params.get('run'))
     params.delete('run')

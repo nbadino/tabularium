@@ -1,25 +1,28 @@
 """API collections: named groups of pages inside a project (docs/COLLECTIONS.md)."""
+
 from __future__ import annotations
 
 import sqlite3
 from typing import Annotated, Literal
 
-from fastapi import APIRouter, Depends, HTTPException, Query, Request
+from fastapi import APIRouter, Depends, Query, Request
 from pydantic import BaseModel, Field, StringConstraints
 
 from ..adapters import collections as collectionstore
+from ..errors import AppError
 from ..services import auth as authsvc
 from ..services import collections as collectionsvc
-from ..services.i18n import msg, parse_lang
+from ..services.i18n import parse_lang
 from .deps import ResourceRead, ResourceWrite
-from ..errors import AppError
 
 router = APIRouter(
     tags=["collections"],
     dependencies=[Depends(authsvc.get_current_user)],
 )
 
-CollectionName = Annotated[str, StringConstraints(strip_whitespace=True, min_length=1, max_length=120)]
+CollectionName = Annotated[
+    str, StringConstraints(strip_whitespace=True, min_length=1, max_length=120)
+]
 
 
 class CollectionIn(BaseModel):
@@ -44,7 +47,7 @@ def _lang(request: Request) -> str:
 def _collection_or_404(project_id: int, collection_id: int, lang: str) -> dict:
     collection = collectionstore.get(project_id, collection_id)
     if collection is None:
-        raise AppError(404, 'collection_not_found')
+        raise AppError(404, "collection_not_found")
     return collection
 
 
@@ -70,7 +73,7 @@ def create_collection(
     _project_or_404(project_id)
     created = collectionstore.create(project_id, payload.name)
     if created is None:
-        raise AppError(409, 'collection_name_taken', params={'name': payload.name})
+        raise AppError(409, "collection_name_taken", params={"name": payload.name})
     return created
 
 
@@ -87,7 +90,7 @@ def rename_collection(
     try:
         return collectionstore.rename(project_id, collection_id, payload.name)
     except sqlite3.IntegrityError as exc:
-        raise AppError(409, 'collection_name_taken', params={'name': payload.name}) from exc
+        raise AppError(409, "collection_name_taken", params={"name": payload.name}) from exc
 
 
 @router.put("/api/projects/{project_id}/collections/{collection_id}/cover")
@@ -102,7 +105,7 @@ def set_collection_cover(
     lang = _lang(request)
     _collection_or_404(project_id, collection_id, lang)
     if not collectionstore.set_cover(project_id, collection_id, payload.page_id):
-        raise AppError(422, 'collection_cover_not_member')
+        raise AppError(422, "collection_cover_not_member")
     return collectionstore.get(project_id, collection_id)
 
 
@@ -120,13 +123,13 @@ def delete_collection(
     _collection_or_404(project_id, collection_id, lang)
     if pages == "delete":
         if authsvc.require_project_access(project_id, _auth, write=True) != "owner":
-            raise AppError(403, 'collection_delete_owner')
+            raise AppError(403, "collection_delete_owner")
         if not confirm:
-            raise AppError(400, 'collection_delete_confirm')
+            raise AppError(400, "collection_delete_confirm")
     try:
         return collectionsvc.delete_collection(project_id, collection_id, pages=pages, actor=_auth)
     except collectionsvc.PagesBusy as exc:
-        raise AppError(409, 'collection_pages_busy') from exc
+        raise AppError(409, "collection_pages_busy") from exc
 
 
 @router.post("/api/projects/{project_id}/pages/collection")
@@ -141,6 +144,6 @@ def move_pages(
         _collection_or_404(project_id, payload.collection_id, lang)
     page_ids = sorted(set(payload.page_ids))
     if collectionstore.foreign_pages(project_id, page_ids):
-        raise AppError(404, 'collection_pages_not_found')
+        raise AppError(404, "collection_pages_not_found")
     moved = collectionstore.assign(project_id, page_ids, payload.collection_id)
     return {"moved": moved, "collection_id": payload.collection_id}

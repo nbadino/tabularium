@@ -1,15 +1,26 @@
 import { useCallback, useEffect, useRef, useState } from 'react'
-import { ApiError, apiGet, apiPut } from '../lib/api'
-import { describeError } from '../lib/errors'
-import { bboxPoints, toPage } from '../lib/coords'
-import type { BlockBulkWrite, BlockComment, BlockListOut, BlockOut, BlockTag, LabelDef, PageItem, TableGrid, TableGridOut, TableSaveOut } from '../lib/types'
-import { rebaseTags } from '../lib/standoff'
-import type { DisplayBlock, SaveStatus, SplitAxis, Tool } from './types'
-import { mergeBlocksGeometry, splitBlockGeometry, splitTextByRatio } from './canvasGeometry'
-import { useHistory, type OutsideStep } from './useHistory'
-import { shouldIgnoreShortcut } from './shortcutGuard'
-import { matchStudioShortcut, useStudioShortcuts } from './useStudioShortcuts'
 import { t } from '../i18n'
+import { ApiError, apiGet, apiPut } from '../lib/api'
+import { bboxPoints, toPage } from '../lib/coords'
+import { describeError } from '../lib/errors'
+import { rebaseTags } from '../lib/standoff'
+import type {
+  BlockBulkWrite,
+  BlockComment,
+  BlockListOut,
+  BlockOut,
+  BlockTag,
+  LabelDef,
+  PageItem,
+  TableGrid,
+  TableGridOut,
+  TableSaveOut,
+} from '../lib/types'
+import { mergeBlocksGeometry, splitBlockGeometry, splitTextByRatio } from './canvasGeometry'
+import { shouldIgnoreShortcut } from './shortcutGuard'
+import type { DisplayBlock, SaveStatus, SplitAxis, Tool } from './types'
+import { type OutsideStep, useHistory } from './useHistory'
+import { matchStudioShortcut, useStudioShortcuts } from './useStudioShortcuts'
 
 let _cid = 0
 function nextId(): string {
@@ -118,10 +129,19 @@ export interface UseAnnotationStateReturn {
   clearHistory: () => void
   /** What undo takes back now; compare it with the id returned by `deleteBlock` or `applyReading`. */
   lastStep: number | null
-  addBlock: (input: { kind: 'rect' | 'polygon'; points: { x: number; y: number }[]; label: string }) => void
+  addBlock: (input: {
+    kind: 'rect' | 'polygon'
+    points: { x: number; y: number }[]
+    label: string
+  }) => void
   updateBlockPoints: (id: string, points: { x: number; y: number }[]) => void
   /** Split a non-table block into two consecutive blocks in a single undo step. */
-  splitBlock: (id: string, axis: SplitAxis, cutCoord: number, minSize?: number) => { firstId: string; secondId: string } | null
+  splitBlock: (
+    id: string,
+    axis: SplitAxis,
+    cutCoord: number,
+    minSize?: number,
+  ) => { firstId: string; secondId: string } | null
   /** Merge two or more non-table blocks in reading order in a single undo step. */
   mergeBlocks: (ids?: string[]) => string | null
   canMerge: boolean
@@ -135,7 +155,10 @@ export interface UseAnnotationStateReturn {
   setBlockContent: (id: string, content: string) => void
   setBlockConfirmed: (id: string, confirmed: boolean) => void
   /** Update tags or comments on a block in place without creating a canvas undo step. */
-  patchBlockMeta: (serverId: number, patch: { tags?: BlockTag[]; comments?: BlockComment[] }) => void
+  patchBlockMeta: (
+    serverId: number,
+    patch: { tags?: BlockTag[]; comments?: BlockComment[] },
+  ) => void
   /** Resolve current serverId for a client block id (useful right after flush). */
   getServerId: (clientId: string) => number | null
   /** Returns the id of its undo step. */
@@ -162,12 +185,20 @@ export interface UseAnnotationStateReturn {
   flush: () => Promise<void>
   runExternal: <T extends { annotation_revision?: number }>(write: () => Promise<T>) => Promise<T>
   /** Start over from these blocks; the undo steps on the blocks `keepSteps` accepts survive. */
-  reset: (blocks?: DisplayBlock[], annotationRevision?: number, keepSteps?: (serverId: number) => boolean) => void
+  reset: (
+    blocks?: DisplayBlock[],
+    annotationRevision?: number,
+    keepSteps?: (serverId: number) => boolean,
+  ) => void
   /**
    * Adopt the remote state without touching the selection when the block still exists. Used by
    * the live channel: another user saved and the canvas realigns to the server's version.
    */
-  adoptRemote: (blocks: DisplayBlock[], annotationRevision?: number, keepSteps?: (serverId: number) => boolean) => void
+  adoptRemote: (
+    blocks: DisplayBlock[],
+    annotationRevision?: number,
+    keepSteps?: (serverId: number) => boolean,
+  ) => void
   /**
    * Revision currently applied: the live channel compares it with the event's to ignore the echo
    * of its own changes.
@@ -287,13 +318,19 @@ export function useAnnotationState(
       return
     }
     stepRunning.current = true
-    void step[direction]().finally(() => { stepRunning.current = false })
+    void step[direction]().finally(() => {
+      stepRunning.current = false
+    })
   }
   const undo = () => travel('undo')
   const redo = () => travel('redo')
 
   const reset = useCallback(
-    (blocks: DisplayBlock[] = [], annotationRevision = page?.annotation_revision ?? 0, keepSteps?: (serverId: number) => boolean) => {
+    (
+      blocks: DisplayBlock[] = [],
+      annotationRevision = page?.annotation_revision ?? 0,
+      keepSteps?: (serverId: number) => boolean,
+    ) => {
       hist.reset(blocks, keepSteps)
       savedRef.current = byServerId(blocks)
       deletedGridsRef.current.clear()
@@ -319,7 +356,11 @@ export function useAnnotationState(
    * truth stays the server's. The selection survives when the block still exists.
    */
   const adoptRemote = useCallback(
-    (blocks: DisplayBlock[], annotationRevision?: number, keepSteps?: (serverId: number) => boolean) => {
+    (
+      blocks: DisplayBlock[],
+      annotationRevision?: number,
+      keepSteps?: (serverId: number) => boolean,
+    ) => {
       hist.reset(blocks, keepSteps)
       savedRef.current = byServerId(blocks)
       deletedGridsRef.current.clear()
@@ -399,7 +440,11 @@ export function useAnnotationState(
         (prev) =>
           prev.map((b) =>
             b.id === id
-              ? { ...b, content, tags: b.tags?.length ? rebaseTags(b.content, content, b.tags) : b.tags }
+              ? {
+                  ...b,
+                  content,
+                  tags: b.tags?.length ? rebaseTags(b.content, content, b.tags) : b.tags,
+                }
               : b,
           ),
         {
@@ -449,7 +494,12 @@ export function useAnnotationState(
   )
 
   const splitBlock = useCallback(
-    (id: string, axis: SplitAxis, cutCoord: number, minSize = 3): { firstId: string; secondId: string } | null => {
+    (
+      id: string,
+      axis: SplitAxis,
+      cutCoord: number,
+      minSize = 3,
+    ): { firstId: string; secondId: string } | null => {
       const target = hist.present.find((b) => b.id === id)
       if (!target || target.label === 'Table') return null
       const split = splitBlockGeometry(target.kind, target.points, axis, cutCoord, minSize)
@@ -461,13 +511,16 @@ export function useAnnotationState(
         const current = prev.find((b) => b.id === id)
         if (!current) return prev
         const sorted = [...prev].sort(
-          (a, b) => (a.orderIdx ?? Number.MAX_SAFE_INTEGER) - (b.orderIdx ?? Number.MAX_SAFE_INTEGER),
+          (a, b) =>
+            (a.orderIdx ?? Number.MAX_SAFE_INTEGER) - (b.orderIdx ?? Number.MAX_SAFE_INTEGER),
         )
         const firstBlock: DisplayBlock = {
           ...current,
           points: split.first,
           content: firstContent,
-          tags: current.tags?.length ? rebaseTags(current.content, firstContent, current.tags) : current.tags,
+          tags: current.tags?.length
+            ? rebaseTags(current.content, firstContent, current.tags)
+            : current.tags,
         }
         const secondBlock: DisplayBlock = {
           id: secondId,
@@ -481,7 +534,12 @@ export function useAnnotationState(
         }
         const idx = sorted.findIndex((b) => b.id === id)
         if (idx === -1) return prev
-        const expanded = [...sorted.slice(0, idx), firstBlock, secondBlock, ...sorted.slice(idx + 1)]
+        const expanded = [
+          ...sorted.slice(0, idx),
+          firstBlock,
+          secondBlock,
+          ...sorted.slice(idx + 1),
+        ]
         return expanded.map((b, i) => ({ ...b, orderIdx: i + 1 }))
       })
       setSelectedIds([target.id])
@@ -558,7 +616,8 @@ export function useAnnotationState(
       const patches = new Map((change.patch ?? []).map((item) => [item.id, item]))
       const removed = new Set(change.remove ?? [])
       const step = hist.set((prev) => {
-        for (const b of prev) if (removed.has(b.id) && b.serverId) deletedRef.current.add(b.serverId)
+        for (const b of prev)
+          if (removed.has(b.id) && b.serverId) deletedRef.current.add(b.serverId)
         const kept = prev
           .filter((b) => !removed.has(b.id))
           .map((b) => {
@@ -580,7 +639,8 @@ export function useAnnotationState(
       markDirty()
       hist.set((prev) => {
         const sorted = [...prev].sort(
-          (a, b) => (a.orderIdx ?? Number.MAX_SAFE_INTEGER) - (b.orderIdx ?? Number.MAX_SAFE_INTEGER),
+          (a, b) =>
+            (a.orderIdx ?? Number.MAX_SAFE_INTEGER) - (b.orderIdx ?? Number.MAX_SAFE_INTEGER),
         )
         const i = sorted.findIndex((b) => b.id === id)
         const j = i + dir
@@ -639,7 +699,9 @@ export function useAnnotationState(
         if (grid) deletedGridsRef.current.set(block.id, grid)
       }
       const res = await apiPut<BlockListOut>(`/pages/${page.id}/annotations`, body)
-      annotationRevisionRef.current = Number(res.annotation_revision ?? annotationRevisionRef.current + 1)
+      annotationRevisionRef.current = Number(
+        res.annotation_revision ?? annotationRevisionRef.current + 1,
+      )
       for (const id of deleted) deletedRef.current.delete(id)
       // The mapping of the server ids is not a change: it must not end up in the history,
       // otherwise the next "Undo" looked like a no-op. The ids come from `assigned_ids`, aligned
@@ -657,7 +719,8 @@ export function useAnnotationState(
               `/blocks/${assigned[i]}/table?expected_revision=${annotationRevisionRef.current}`,
               grid,
             )
-            annotationRevisionRef.current = saved.annotation_revision ?? annotationRevisionRef.current
+            annotationRevisionRef.current =
+              saved.annotation_revision ?? annotationRevisionRef.current
             deletedGridsRef.current.delete(block.id)
           }
         } catch (e) {
@@ -667,12 +730,15 @@ export function useAnnotationState(
         // A block removed by this save has no row any more: undoing the deletion must
         // insert it again, not update an id the server would refuse as a conflict.
         const onServer = new Set([...assigned, ...res.items.map((b) => b.id)])
-        const gone = new Set([...savedRef.current.keys(), ...deleted].filter((id) => !onServer.has(id)))
+        const gone = new Set(
+          [...savedRef.current.keys(), ...deleted].filter((id) => !onServer.has(id)),
+        )
         const byServer = new Map(res.items.map((b) => [b.id, b]))
         savedRef.current = new Map(sent.map((b, i) => [assigned[i], b]))
         hist.mapAll((snapshot) =>
           snapshot.map((b) => {
-            const serverId = byClient.get(b.id) ?? (b.serverId != null && gone.has(b.serverId) ? null : b.serverId)
+            const serverId =
+              byClient.get(b.id) ?? (b.serverId != null && gone.has(b.serverId) ? null : b.serverId)
             const remote = serverId != null ? byServer.get(serverId) : undefined
             if (serverId === b.serverId && !remote) return b
             return {
@@ -748,17 +814,32 @@ export function useAnnotationState(
   }, [saveNow])
 
   const externalQueue = useRef<Promise<unknown>>(Promise.resolve())
-  const runExternal = useCallback(<T extends { annotation_revision?: number }>(write: () => Promise<T>): Promise<T> => {
-    const operation = externalQueue.current.catch(() => {}).then(async () => {
-      await flush()
-      const writing = write().then((result) => { syncRevision(result.annotation_revision); return result })
-      const lock = writing.then(() => {}, () => {})
-      inFlightRef.current = lock
-      try { return await writing } finally { if (inFlightRef.current === lock) inFlightRef.current = null }
-    })
-    externalQueue.current = operation
-    return operation
-  }, [flush, syncRevision])
+  const runExternal = useCallback(
+    <T extends { annotation_revision?: number }>(write: () => Promise<T>): Promise<T> => {
+      const operation = externalQueue.current
+        .catch(() => {})
+        .then(async () => {
+          await flush()
+          const writing = write().then((result) => {
+            syncRevision(result.annotation_revision)
+            return result
+          })
+          const lock = writing.then(
+            () => {},
+            () => {},
+          )
+          inFlightRef.current = lock
+          try {
+            return await writing
+          } finally {
+            if (inFlightRef.current === lock) inFlightRef.current = null
+          }
+        })
+      externalQueue.current = operation
+      return operation
+    },
+    [flush, syncRevision],
+  )
 
   // Always up-to-date reference for the cleanup on unmount: otherwise the effect's closure does
   // not see the latest saveNow.
@@ -829,7 +910,8 @@ export function useAnnotationState(
 
   // --- derived --------------------------------------------------------------
   const activeSelectedIds = selectedIds.filter((id) => hist.present.some((b) => b.id === id))
-  const selectedId = activeSelectedIds.length > 0 ? activeSelectedIds[activeSelectedIds.length - 1] : null
+  const selectedId =
+    activeSelectedIds.length > 0 ? activeSelectedIds[activeSelectedIds.length - 1] : null
   const selectedBlocks = activeSelectedIds
     .map((id) => hist.present.find((b) => b.id === id))
     .filter((b): b is DisplayBlock => Boolean(b))

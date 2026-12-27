@@ -1,6 +1,6 @@
-import { afterEach, describe, expect, it, vi } from 'vitest'
 import { cleanup, fireEvent, render, screen, waitFor, within } from '@testing-library/react'
 import { MemoryRouter } from 'react-router'
+import { afterEach, describe, expect, it, vi } from 'vitest'
 
 const h = vi.hoisted(() => ({
   isAdmin: true,
@@ -98,10 +98,14 @@ describe('ShareDialog', () => {
   })
 
   it('shows an explicit message and an admin link when there are no other users', async () => {
-    h.members = [{ user_id: 1, username: 'owner', email: 'owner@x.it', role: 'owner', active: true }]
+    h.members = [
+      { user_id: 1, username: 'owner', email: 'owner@x.it', role: 'owner', active: true },
+    ]
     h.candidates = []
     renderDialog()
-    await waitFor(() => expect(screen.getByText(/Nessun altro utente disponibile/i)).toBeInTheDocument())
+    await waitFor(() =>
+      expect(screen.getByText(/Nessun altro utente disponibile/i)).toBeInTheDocument(),
+    )
     expect(screen.getByRole('link', { name: /Gestisci utenti/i })).toHaveAttribute('href', '/users')
   })
 
@@ -128,7 +132,10 @@ describe('ShareDialog', () => {
     const listbox2 = await screen.findByRole('listbox', { name: 'Ruolo di bella' })
     fireEvent.click(listbox2.querySelector<HTMLButtonElement>('[data-value="viewer"]')!)
     await waitFor(() => expect(h.calls).toHaveLength(1))
-    expect(h.calls[0]).toMatchObject({ url: '/projects/1/members/2', body: { user_id: 2, role: 'viewer' } })
+    expect(h.calls[0]).toMatchObject({
+      url: '/projects/1/members/2',
+      body: { user_id: 2, role: 'viewer' },
+    })
   })
 
   it('exposes labeled Tabs with aria-controls, roving tabIndex, arrow-key switching, and tabpanels', async () => {
@@ -199,5 +206,4 @@ describe('ShareDialog', () => {
     expect(input).toHaveAttribute('aria-expanded', 'false')
     expect(screen.getByRole('button', { name: 'Aggiungi al progetto' })).toBeEnabled()
   })
-
 })

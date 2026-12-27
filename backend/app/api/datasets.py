@@ -1,24 +1,23 @@
 """Dataset API: building and state of a project's dataset."""
+
 from __future__ import annotations
 
 import json
 import logging
 import shutil
-
-from fastapi import APIRouter, Depends, Request
 from typing import Literal
 
+from fastapi import APIRouter, Depends, Request
 from pydantic import BaseModel, Field
 
 from ..db import connect
-from ..services import dataset_builder as builder
-from ..services import collections as collectionsvc
-from ..services import export_formats
-from ..services import paddle_dataset
-from ..services.i18n import parse_lang
-from ..services import auth as authsvc
-from .deps import ResourceRead, ResourceWrite
 from ..errors import AppError, raise_mapped_error
+from ..services import auth as authsvc
+from ..services import collections as collectionsvc
+from ..services import dataset_builder as builder
+from ..services import export_formats, paddle_dataset
+from ..services.i18n import parse_lang
+from .deps import ResourceRead, ResourceWrite
 
 router = APIRouter(
     tags=["datasets"],
@@ -38,7 +37,9 @@ class DatasetScope(BaseModel):
 class BuildRequest(BaseModel):
     split_ratio: float = Field(default=0.90, gt=0.0, lt=1.0)
     seed: int = 42
-    split_strategy: str = Field(default="page", pattern="^(page|issue|year|source|scanner|collection|page_type)$")
+    split_strategy: str = Field(
+        default="page", pattern="^(page|issue|year|source|scanner|collection|page_type)$"
+    )
     adapter_id: str = "monkeyocrv2-parsing"
     approved_only: bool = False
     pilot_only: bool = False
@@ -106,7 +107,11 @@ def get_dataset(
         report = json.loads(report_path.read_text(encoding="utf-8"))
     except (TypeError, ValueError):
         return {"built": False, "report": None}
-    return {"built": True, "report": report, "stale": builder.snapshot_staleness(project_id, report) is not None}
+    return {
+        "built": True,
+        "report": report,
+        "stale": builder.snapshot_staleness(project_id, report) is not None,
+    }
 
 
 @router.delete("/api/projects/{project_id}/datasets")
@@ -154,5 +159,5 @@ def export_dataset_format(
     """Export the same ground truth in a format not tied to ms-swift."""
     _require_project(project_id)
     if format_name not in {"internal", "coco", "html", "page", "alto"}:
-        raise AppError(400, 'format_unsupported')
+        raise AppError(400, "format_unsupported")
     return export_formats.export_formats(project_id, (format_name,))

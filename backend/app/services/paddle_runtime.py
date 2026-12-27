@@ -4,6 +4,7 @@ The VLM weights and the Paddle pipeline have different dependencies: the first l
 shared vLLM runtime, the second in an isolated environment. The installation is started by the
 download monitor and stays observable on file, like the download of the weights.
 """
+
 from __future__ import annotations
 
 import os
@@ -18,7 +19,6 @@ from pathlib import Path
 
 from .. import config
 from . import _runtime_venv
-
 
 # `status()` is read for every adapter while the registry is built. Importing PaddleOCR in a
 # separate process is expensive; the result holds for the whole response and for registry
@@ -52,7 +52,10 @@ def log_tail(n: int = 4000) -> str:
 
 
 def cpu_unsupported_reason(
-    *, system: str | None = None, machine: str | None = None, cpuinfo: str | None = None,
+    *,
+    system: str | None = None,
+    machine: str | None = None,
+    cpuinfo: str | None = None,
 ) -> str | None:
     """Why this CPU cannot run PaddlePaddle 3, or `None` when it can (or we cannot tell).
 
@@ -69,7 +72,10 @@ def cpu_unsupported_reason(
         text = cpuinfo if cpuinfo is not None else Path("/proc/cpuinfo").read_text(encoding="utf-8")
     except OSError:
         return None
-    flags = next((line.split(":", 1)[1].split() for line in text.splitlines() if line.startswith("flags")), None)
+    flags = next(
+        (line.split(":", 1)[1].split() for line in text.splitlines() if line.startswith("flags")),
+        None,
+    )
     if flags is None or "avx2" in flags:
         return None
     return (
@@ -80,8 +86,11 @@ def cpu_unsupported_reason(
 
 
 def default_paddle_packages(
-    *, system: str | None = None, machine: str | None = None,
-    driver_cuda: str | None = None, compute_cap: str | None = None,
+    *,
+    system: str | None = None,
+    machine: str | None = None,
+    driver_cuda: str | None = None,
+    compute_cap: str | None = None,
 ) -> list[str]:
     """Official Paddle packages compatible with the current host.
 
@@ -100,7 +109,10 @@ def default_paddle_packages(
     if driver_cuda is None and system != "darwin":
         try:
             result = subprocess.run(
-                ["nvidia-smi"], capture_output=True, text=True, timeout=5,
+                ["nvidia-smi"],
+                capture_output=True,
+                text=True,
+                timeout=5,
                 check=False,
             )
             match = re.search(r"CUDA Version:\s*([0-9]+(?:\.[0-9]+)?)", result.stdout)
@@ -135,7 +147,8 @@ def default_paddle_packages(
     else:
         return ["paddlepaddle==3.2.1"]
     return [
-        "paddlepaddle-gpu==3.2.1", "-i",
+        "paddlepaddle-gpu==3.2.1",
+        "-i",
         f"https://www.paddlepaddle.org.cn/packages/stable/{cuda_index}/",
     ]
 
@@ -145,7 +158,10 @@ def _compute_capability() -> str | None:
     try:
         result = subprocess.run(
             ["nvidia-smi", "--query-gpu=compute_cap", "--format=csv,noheader"],
-            capture_output=True, text=True, timeout=5, check=False,
+            capture_output=True,
+            text=True,
+            timeout=5,
+            check=False,
         )
     except (OSError, subprocess.TimeoutExpired):
         return None
@@ -200,9 +216,7 @@ def status(*, probe: bool = True) -> dict:
     if probe:
         is_ready = ready()
     else:
-        is_ready = stored.get("state") == "ready" or (
-            _ready_cache is not None and _ready_cache[1]
-        )
+        is_ready = stored.get("state") == "ready" or (_ready_cache is not None and _ready_cache[1])
     return {
         **_runtime_venv.format_status(stored, ready=is_ready),
         "log_tail": log_tail(),
@@ -234,7 +248,9 @@ def _ensure_ready_locked() -> None:
         if override:
             subprocess.run(
                 [python, "-m", "pip", "install", *override.split()],
-                check=True, stdout=log, stderr=subprocess.STDOUT,
+                check=True,
+                stdout=log,
+                stderr=subprocess.STDOUT,
             )
         else:
             # PaddleOCR-VL requires PaddlePaddle 3.x. Two different builds depending on the
@@ -249,15 +265,21 @@ def _ensure_ready_locked() -> None:
             paddle_pin = default_paddle_packages()
             subprocess.run(
                 [python, "-m", "pip", "install", *paddle_pin],
-                check=True, stdout=log, stderr=subprocess.STDOUT,
+                check=True,
+                stdout=log,
+                stderr=subprocess.STDOUT,
             )
             subprocess.run(
                 [python, "-m", "pip", "install", "numpy<2.4", PADDLEOCR_REQUIREMENT],
-                check=True, stdout=log, stderr=subprocess.STDOUT,
+                check=True,
+                stdout=log,
+                stderr=subprocess.STDOUT,
             )
         subprocess.run(
             [python, "-c", READY_CHECK],
-            check=True, stdout=log, stderr=subprocess.STDOUT,
+            check=True,
+            stdout=log,
+            stderr=subprocess.STDOUT,
         )
 
     _runtime_venv.provision_venv(

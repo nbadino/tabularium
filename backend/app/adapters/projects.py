@@ -1,11 +1,11 @@
 """Project-level reads that more than one service needs."""
+
 from __future__ import annotations
 
 import json
 import sqlite3
 from contextlib import contextmanager
-from typing import Iterator
-from typing import Any
+from typing import Any, Iterator
 
 from ..db import connect
 
@@ -27,7 +27,8 @@ def settings_json(project_id: int) -> dict[str, Any]:
     try:
         with connect() as conn:
             row = conn.execute(
-                "SELECT settings_json FROM projects WHERE id=? AND deleted_at IS NULL", (project_id,)
+                "SELECT settings_json FROM projects WHERE id=? AND deleted_at IS NULL",
+                (project_id,),
             ).fetchone()
     except sqlite3.OperationalError:
         return {}
@@ -49,7 +50,8 @@ def settings_json_or_none(project_id: int) -> dict[str, Any] | None:
     try:
         with connect() as conn:
             row = conn.execute(
-                "SELECT settings_json FROM projects WHERE id=? AND deleted_at IS NULL", (project_id,)
+                "SELECT settings_json FROM projects WHERE id=? AND deleted_at IS NULL",
+                (project_id,),
             ).fetchone()
     except sqlite3.OperationalError:
         return None
@@ -139,9 +141,7 @@ class MemberWriter:
         ).rowcount
 
     def set_owner(self, project_id: int, user_id: int) -> None:
-        self.conn.execute(
-            "UPDATE projects SET owner_id=? WHERE id=?", (user_id, project_id)
-        )
+        self.conn.execute("UPDATE projects SET owner_id=? WHERE id=?", (user_id, project_id))
 
 
 @contextmanager
@@ -172,9 +172,7 @@ def list_for_user(user_id: int | None, *, privileged: bool) -> list[dict[str, An
     return [dict(row) for row in rows]
 
 
-def create(
-    name: str, *, root_dir: str, archive_dir: str | None, owner_id: int | None
-) -> int:
+def create(name: str, *, root_dir: str, archive_dir: str | None, owner_id: int | None) -> int:
     with connect() as conn:
         cursor = conn.execute(
             "INSERT INTO projects (name, root_dir, archive_dir, settings_json, owner_id) "
@@ -413,9 +411,7 @@ def restore(conn, project_id: int) -> tuple[dict[str, Any] | None, int]:
     if row is None:
         return None, 0
     project_deleted_at = row["deleted_at"]
-    conn.execute(
-        "UPDATE projects SET deleted_at=NULL, deleted_by=NULL WHERE id=?", (project_id,)
-    )
+    conn.execute("UPDATE projects SET deleted_at=NULL, deleted_by=NULL WHERE id=?", (project_id,))
     cur = conn.execute(
         "UPDATE pages SET deleted_at=NULL, deleted_by=NULL WHERE project_id=? AND deleted_at=?",
         (project_id, project_deleted_at),
@@ -436,4 +432,3 @@ def expired_trashed_projects(conn, cutoff_iso: str) -> list[dict[str, Any]]:
         (cutoff_iso,),
     ).fetchall()
     return [dict(row) for row in rows]
-

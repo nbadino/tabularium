@@ -1,16 +1,21 @@
 // @vitest-environment jsdom
-import { afterEach, describe, expect, it, vi } from 'vitest'
+
 import { cleanup, fireEvent, render, screen, waitFor } from '@testing-library/react'
+import { afterEach, describe, expect, it, vi } from 'vitest'
 import '@testing-library/jest-dom/vitest'
 import { MemoryRouter, Route, Routes, useLocation } from 'react-router'
 import { CommandPalette, matchesQuery } from './CommandPalette'
 
 vi.mock('../lib/api', () => ({
   apiGet: vi.fn(async (path: string) =>
-    path === '/projects' ? { items: [{ id: 7, name: 'Registers 1940', pages_count: 3 }] } : { items: [] },
+    path === '/projects'
+      ? { items: [{ id: 7, name: 'Registers 1940', pages_count: 3 }] }
+      : { items: [] },
   ),
 }))
-vi.mock('./auth', () => ({ useAuth: () => ({ user: { username: 'a', role: 'editor' }, logout: vi.fn() }) }))
+vi.mock('./auth', () => ({
+  useAuth: () => ({ user: { username: 'a', role: 'editor' }, logout: vi.fn() }),
+}))
 
 afterEach(cleanup)
 
@@ -63,8 +68,13 @@ describe('CommandPalette', () => {
     fireEvent.click(screen.getByRole('button', { name: /Cerca/ }))
     const input = screen.getByRole('combobox')
     fireEvent.change(input, { target: { value: 'registers' } })
-    await waitFor(() => expect(screen.getByRole('option', { name: /Registers 1940/ })).toBeInTheDocument())
-    expect(screen.getByRole('option', { name: /Registers 1940/ })).toHaveAttribute('aria-selected', 'true')
+    await waitFor(() =>
+      expect(screen.getByRole('option', { name: /Registers 1940/ })).toBeInTheDocument(),
+    )
+    expect(screen.getByRole('option', { name: /Registers 1940/ })).toHaveAttribute(
+      'aria-selected',
+      'true',
+    )
     fireEvent.keyDown(input, { key: 'Enter' })
     expect(screen.getByTestId('where')).toHaveTextContent('/projects/7')
   })

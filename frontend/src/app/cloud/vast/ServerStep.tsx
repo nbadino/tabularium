@@ -30,7 +30,16 @@ interface ServerStepProps {
 }
 
 /** Step 3: install and start the model server on the GPU. */
-export function ServerStep({ gpus, server, tunnel, recipe, modelLabel, gpuDone, done: serverDone, busy }: ServerStepProps) {
+export function ServerStep({
+  gpus,
+  server,
+  tunnel,
+  recipe,
+  modelLabel,
+  gpuDone,
+  done: serverDone,
+  busy,
+}: ServerStepProps) {
   const { t } = useI18n()
   const preparing = Boolean(server.target)
   const phaseLabel = t(`cloud.control.${PHASE_LABEL[server.phase] ?? 'phaseStarting'}`)
@@ -38,7 +47,9 @@ export function ServerStep({ gpus, server, tunnel, recipe, modelLabel, gpuDone, 
     <ChecklistItem
       n={3}
       title={t('cloud.control.vastGuide.serverTitle', { model: modelLabel })}
-      state={!gpuDone ? 'waiting' : serverDone ? 'done' : server.phase === 'failed' ? 'failed' : 'active'}
+      state={
+        !gpuDone ? 'waiting' : serverDone ? 'done' : server.phase === 'failed' ? 'failed' : 'active'
+      }
       stateLabel={
         !gpuDone
           ? t('cloud.control.vastGuide.waitingGpu')
@@ -56,7 +67,9 @@ export function ServerStep({ gpus, server, tunnel, recipe, modelLabel, gpuDone, 
       {gpuDone && gpus.selected && (
         <div className="space-y-2">
           {recipe?.needs_own_image && (
-            <p className="text-[11px]">{t('cloud.control.modelOwnImage', { image: recipe.docker_image })}</p>
+            <p className="text-[11px]">
+              {t('cloud.control.modelOwnImage', { image: recipe.docker_image })}
+            </p>
           )}
           {preparing ? (
             <div>
@@ -69,15 +82,29 @@ export function ServerStep({ gpus, server, tunnel, recipe, modelLabel, gpuDone, 
             <div>
               {server.otherModel && (
                 <p className="mb-1 text-[color:var(--color-warn)]">
-                  {t(`cloud.control.vastGuide.otherModel.${server.otherModel.state}`, { model: server.otherModel.adapterId })}
+                  {t(`cloud.control.vastGuide.otherModel.${server.otherModel.state}`, {
+                    model: server.otherModel.adapterId,
+                  })}
                 </p>
               )}
-              {!server.probing && <p>{t(server.customCheckpoint ? 'cloud.control.vastGuide.publishBody' : 'cloud.control.vastGuide.serverBody')}</p>}
+              {!server.probing && (
+                <p>
+                  {t(
+                    server.customCheckpoint
+                      ? 'cloud.control.vastGuide.publishBody'
+                      : 'cloud.control.vastGuide.serverBody',
+                  )}
+                </p>
+              )}
               <button
                 type="button"
                 className="btn btn-primary mt-2"
                 disabled={busy || tunnel.busy || server.probing}
-                onClick={() => void (server.customCheckpoint ? server.publish(gpus.selected) : server.provision(gpus.selected))}
+                onClick={() =>
+                  void (server.customCheckpoint
+                    ? server.publish(gpus.selected)
+                    : server.provision(gpus.selected))
+                }
               >
                 {busy
                   ? t('cloud.control.setupRunning')

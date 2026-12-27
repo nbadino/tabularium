@@ -8,10 +8,10 @@
  * choice of separator is a bet.
  */
 import { useMemo, useState } from 'react'
-import type { TableGrid } from '../../lib/types'
-import { splitColumn, splitHeaderAcrossRows, splitStartRow } from '../../lib/grid'
 import { Modal } from '../../app/ui'
 import { useI18n } from '../../i18n'
+import { splitColumn, splitHeaderAcrossRows, splitStartRow } from '../../lib/grid'
+import type { TableGrid } from '../../lib/types'
 
 interface SplitColumnDialogProps {
   grid: TableGrid
@@ -32,7 +32,12 @@ const PRESETS: { key: string; value: string }[] = [
 
 const PREVIEW_ROWS = 6
 
-export default function SplitColumnDialog({ grid, column, onApply, onClose }: SplitColumnDialogProps) {
+export default function SplitColumnDialog({
+  grid,
+  column,
+  onApply,
+  onClose,
+}: SplitColumnDialogProps) {
   const { t } = useI18n()
   const [separator, setSeparator] = useState(' ')
   const [custom, setCustom] = useState('')
@@ -46,12 +51,18 @@ export default function SplitColumnDialog({ grid, column, onApply, onClose }: Sp
   const [endRow, setEndRow] = useState(grid.rows)
 
   const effective = custom !== '' ? custom : separator
-  const result = useMemo(() => splitColumn(grid, column, { separator: effective, maxParts: parts, fromRight, startRow: startRow - 1, endRow: endRow - 1, splitHeader }), [
-    grid,
-    column,
-    effective,
-    parts, fromRight, splitHeader, startRow, endRow,
-  ])
+  const result = useMemo(
+    () =>
+      splitColumn(grid, column, {
+        separator: effective,
+        maxParts: parts,
+        fromRight,
+        startRow: startRow - 1,
+        endRow: endRow - 1,
+        splitHeader,
+      }),
+    [grid, column, effective, parts, fromRight, splitHeader, startRow, endRow],
+  )
   const verticalHeader = useMemo(
     () => splitHeaderAcrossRows(grid, column, { separator: effective, fromRight }),
     [grid, column, effective, fromRight],
@@ -89,7 +100,9 @@ export default function SplitColumnDialog({ grid, column, onApply, onClose }: Sp
   const verticalPreview = useMemo(() => {
     if (!verticalHeader) return []
     return verticalHeader.cells
-      .filter((cell) => cell.c === column && cell.r < startRow - 1 && (cell.text ?? '').trim() !== '')
+      .filter(
+        (cell) => cell.c === column && cell.r < startRow - 1 && (cell.text ?? '').trim() !== '',
+      )
       .sort((a, b) => a.r - b.r)
       .map((cell) => cell.text)
   }, [column, startRow, verticalHeader])
@@ -110,7 +123,13 @@ export default function SplitColumnDialog({ grid, column, onApply, onClose }: Sp
           <button
             type="button"
             disabled={!chosenResult || (affected === 0 && !verticalHeader)}
-            onClick={() => onApply(chosenResult, verticalMode ? verticalPreview.length : parts, verticalMode ? 'headerRows' : 'columns')}
+            onClick={() =>
+              onApply(
+                chosenResult,
+                verticalMode ? verticalPreview.length : parts,
+                verticalMode ? 'headerRows' : 'columns',
+              )
+            }
             className="btn btn-primary"
           >
             {t('table.splitRun')}
@@ -171,10 +190,50 @@ export default function SplitColumnDialog({ grid, column, onApply, onClose }: Sp
         </div>
 
         <div className="flex flex-wrap items-end gap-3">
-          <label className="flex items-center gap-2 text-xs"><input type="checkbox" checked={fromRight} onChange={(event) => setFromRight(event.target.checked)} />{t('table.splitFromRight')}</label>
-          <label className="flex items-center gap-2 text-xs"><input type="checkbox" checked={splitHeader} onChange={(event) => setSplitHeader(event.target.checked)} />{t('table.splitHeader')}</label>
-          <label className="text-xs">{t('table.splitFirstRow')}<input aria-label={t('table.splitFirstRow')} type="number" min={1} max={grid.rows} value={startRow} onChange={(event) => setStartRow(Math.max(1, Math.min(grid.rows, Number(event.target.value) || 1)))} className="fld fld-mono ml-2 w-20" /></label>
-          <label className="text-xs">{t('table.splitLastRow')}<input aria-label={t('table.splitLastRow')} type="number" min={startRow} max={grid.rows} value={endRow} onChange={(event) => setEndRow(Math.max(1, Math.min(grid.rows, Number(event.target.value) || grid.rows)))} className="fld fld-mono ml-2 w-20" /></label>
+          <label className="flex items-center gap-2 text-xs">
+            <input
+              type="checkbox"
+              checked={fromRight}
+              onChange={(event) => setFromRight(event.target.checked)}
+            />
+            {t('table.splitFromRight')}
+          </label>
+          <label className="flex items-center gap-2 text-xs">
+            <input
+              type="checkbox"
+              checked={splitHeader}
+              onChange={(event) => setSplitHeader(event.target.checked)}
+            />
+            {t('table.splitHeader')}
+          </label>
+          <label className="text-xs">
+            {t('table.splitFirstRow')}
+            <input
+              aria-label={t('table.splitFirstRow')}
+              type="number"
+              min={1}
+              max={grid.rows}
+              value={startRow}
+              onChange={(event) =>
+                setStartRow(Math.max(1, Math.min(grid.rows, Number(event.target.value) || 1)))
+              }
+              className="fld fld-mono ml-2 w-20"
+            />
+          </label>
+          <label className="text-xs">
+            {t('table.splitLastRow')}
+            <input
+              aria-label={t('table.splitLastRow')}
+              type="number"
+              min={startRow}
+              max={grid.rows}
+              value={endRow}
+              onChange={(event) =>
+                setEndRow(Math.max(1, Math.min(grid.rows, Number(event.target.value) || grid.rows)))
+              }
+              className="fld fld-mono ml-2 w-20"
+            />
+          </label>
         </div>
         <p className="text-[11px] text-[color:var(--color-ink-2)]">{t('table.splitRangeHint')}</p>
         {!result && !verticalHeader ? (
@@ -186,12 +245,17 @@ export default function SplitColumnDialog({ grid, column, onApply, onClose }: Sp
             <span className="lbl">{t('table.splitPreview')}</span>
             <div className="flex flex-col gap-px border border-[color:var(--color-rule)] bg-[color:var(--color-rule)]">
               {verticalPreview.map((text, i) => (
-                <span key={`${text}-${i}`} className="bg-[color:var(--color-sheet)] px-2 py-1 text-[12px]">
+                <span
+                  key={`${text}-${i}`}
+                  className="bg-[color:var(--color-sheet)] px-2 py-1 text-[12px]"
+                >
                   {text}
                 </span>
               ))}
             </div>
-            <p className="text-[11px] text-[color:var(--color-ink-2)]">{t('table.splitHeaderRowsHint')}</p>
+            <p className="text-[11px] text-[color:var(--color-ink-2)]">
+              {t('table.splitHeaderRowsHint')}
+            </p>
           </>
         ) : affected === 0 ? (
           <p className="border border-[color:var(--color-warn)] px-2 py-1 text-[12px] text-[color:var(--color-warn)]">
@@ -212,7 +276,9 @@ export default function SplitColumnDialog({ grid, column, onApply, onClose }: Sp
                       <td
                         key={k}
                         className="border border-[color:var(--color-rule)] px-2 py-1"
-                        style={{ background: k === 0 ? 'var(--color-sig-wash)' : 'var(--color-sheet)' }}
+                        style={{
+                          background: k === 0 ? 'var(--color-sig-wash)' : 'var(--color-sheet)',
+                        }}
                       >
                         {text || <span className="text-[color:var(--color-ink-3)]">—</span>}
                       </td>

@@ -1,13 +1,14 @@
 // @vitest-environment jsdom
-import { afterEach, describe, expect, it, vi } from 'vitest'
+
 import { cleanup, render, screen } from '@testing-library/react'
+import { afterEach, describe, expect, it, vi } from 'vitest'
 import '@testing-library/jest-dom/vitest'
 import { setLocale } from '../i18n'
-import { AuthShell } from './AuthShell'
 import AcceptInvitePage from '../pages/AcceptInvitePage'
-import SetPasswordPage from '../pages/SetPasswordPage'
 import LoginPage from '../pages/LoginPage'
+import SetPasswordPage from '../pages/SetPasswordPage'
 import SetupPage from '../pages/SetupPage'
+import { AuthShell } from './AuthShell'
 
 vi.mock('../lib/api', () => ({
   apiGet: vi.fn(() => new Promise(() => {})),
@@ -17,7 +18,14 @@ vi.mock('../lib/api', () => ({
 
 vi.mock('./auth', () => ({
   useAuth: () => ({
-    user: { id: 1, username: 'alice', role: 'editor', active: true, must_change_password: true, created_at: '2026-01-01' },
+    user: {
+      id: 1,
+      username: 'alice',
+      role: 'editor',
+      active: true,
+      must_change_password: true,
+      created_at: '2026-01-01',
+    },
     instanceName: 'Tabularium',
     allowRegistration: false,
     oidcEnabled: false,
@@ -58,13 +66,16 @@ describe('AuthShell and standalone auth pages', () => {
     ['SetPasswordPage', () => <SetPasswordPage />, 'Scegli una nuova password'],
     ['LoginPage', () => <LoginPage />, 'Accesso'],
     ['SetupPage', () => <SetupPage />, 'Prima configurazione'],
-  ])('%s wraps content in main#contenuto with one h1 and a descriptive title', (_name, renderPage, expectedTitle) => {
-    render(renderPage())
-    const main = screen.getByRole('main')
-    expect(main).toHaveAttribute('id', 'contenuto')
-    expect(main).toHaveAttribute('tabindex', '-1')
-    expect(screen.getAllByRole('heading', { level: 1 })).toHaveLength(1)
-    expect(screen.getByRole('group', { name: 'Lingua' })).toBeInTheDocument()
-    expect(document.title).toBe(`${expectedTitle} — Tabularium`)
-  })
+  ])(
+    '%s wraps content in main#contenuto with one h1 and a descriptive title',
+    (_name, renderPage, expectedTitle) => {
+      render(renderPage())
+      const main = screen.getByRole('main')
+      expect(main).toHaveAttribute('id', 'contenuto')
+      expect(main).toHaveAttribute('tabindex', '-1')
+      expect(screen.getAllByRole('heading', { level: 1 })).toHaveLength(1)
+      expect(screen.getByRole('group', { name: 'Lingua' })).toBeInTheDocument()
+      expect(document.title).toBe(`${expectedTitle} — Tabularium`)
+    },
+  )
 })

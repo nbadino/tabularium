@@ -1,4 +1,5 @@
 """Unit tests for shared stateless venv and log helpers (`_runtime_venv`)."""
+
 from __future__ import annotations
 
 import json
@@ -7,7 +8,6 @@ import subprocess
 from pathlib import Path
 
 import pytest
-
 from app.services import (
     _runtime_venv,
     indra_runtime,
@@ -26,7 +26,9 @@ def test_bin_dir_and_python_bin_resolve_posix_and_windows(tmp_path):
     assert _runtime_venv.bin_dir(tmp_path, platform="darwin") == tmp_path / "bin"
     assert _runtime_venv.python_bin(tmp_path, platform="darwin") == tmp_path / "bin" / "python"
     assert _runtime_venv.bin_dir(tmp_path, platform="win32") == tmp_path / "Scripts"
-    assert _runtime_venv.python_bin(tmp_path, platform="win32") == tmp_path / "Scripts" / "python.exe"
+    assert (
+        _runtime_venv.python_bin(tmp_path, platform="win32") == tmp_path / "Scripts" / "python.exe"
+    )
 
 
 def test_read_log_tail_handles_missing_zero_small_large_invalid_utf8_and_oserror(tmp_path):
@@ -125,7 +127,12 @@ def test_provision_venv_creates_before_writing_state_and_log_and_runs_steps(monk
         # State and log must already exist inside target after clear=True.
         assert _runtime_venv.read_state(state_path)["state"] == "installing"
         assert log_path.exists()
-        subprocess.run([python, "-m", "pip", "install", "demo-pkg"], check=True, stdout=fh, stderr=subprocess.STDOUT)
+        subprocess.run(
+            [python, "-m", "pip", "install", "demo-pkg"],
+            check=True,
+            stdout=fh,
+            stderr=subprocess.STDOUT,
+        )
 
     _runtime_venv.provision_venv(
         target,
@@ -186,7 +193,9 @@ def test_provision_venv_records_install_step_failure(monkeypatch, tmp_path):
             pass
 
     monkeypatch.setattr(_runtime_venv.venv, "EnvBuilder", OkBuilder)
-    monkeypatch.setattr(_runtime_venv.subprocess, "run", lambda *a, **k: subprocess.CompletedProcess(a[0], 0))
+    monkeypatch.setattr(
+        _runtime_venv.subprocess, "run", lambda *a, **k: subprocess.CompletedProcess(a[0], 0)
+    )
 
     def failing_step(_python: str, _fh) -> None:
         raise subprocess.CalledProcessError(1, ["pip", "install", "bad"])
@@ -243,9 +252,13 @@ def test_runtime_error_states_preserved_per_module(monkeypatch, tmp_path):
     # local_runtime: venv failure -> "error"
     monkeypatch.setattr(local_runtime.config, "ROOT_DIR", tmp_path)
     monkeypatch.setattr(local_runtime, "is_ready", lambda: False)
-    monkeypatch.setattr(_runtime_venv.venv, "EnvBuilder", lambda **_k: type(
-        "B", (), {"create": lambda self, _t: (_ for _ in ()).throw(OSError("no venv"))}
-    )())
+    monkeypatch.setattr(
+        _runtime_venv.venv,
+        "EnvBuilder",
+        lambda **_k: type(
+            "B", (), {"create": lambda self, _t: (_ for _ in ()).throw(OSError("no venv"))}
+        )(),
+    )
     with pytest.raises(RuntimeError, match="creating the vLLM environment failed"):
         local_runtime.ensure_ready()
     assert local_runtime.install_state()["state"] == "error"
@@ -261,7 +274,9 @@ def test_runtime_error_states_preserved_per_module(monkeypatch, tmp_path):
     monkeypatch.setattr(indra_runtime, "wants_gpu", lambda **_k: False)
     with pytest.raises(RuntimeError, match="creating the Indra OCR environment failed"):
         indra_runtime.ensure_ready()
-    indra_stored = json.loads((tmp_path / "indra-runtime" / ".install_state.json").read_text(encoding="utf-8"))
+    indra_stored = json.loads(
+        (tmp_path / "indra-runtime" / ".install_state.json").read_text(encoding="utf-8")
+    )
     assert indra_stored["state"] == "failed"
     assert indra_stored["gpu"] is False
 

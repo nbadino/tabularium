@@ -16,9 +16,9 @@ def test_teleocr_has_a_modal_template():
 def test_modal_templates_leave_input_concurrency_at_platform_default_unless_tuned():
     # Modal assigns one input per container by default. A higher limit is an explicit per-model
     # setting, passed through TABULARIUM_SERVE_MAX_NUM_SEQS in the shared modal_common helper.
-    common_source = (
-        modal_manager.REPO_ROOT / "scripts" / "cloud" / "modal_common.py"
-    ).read_text(encoding="utf-8")
+    common_source = (modal_manager.REPO_ROOT / "scripts" / "cloud" / "modal_common.py").read_text(
+        encoding="utf-8"
+    )
     assert 'os.environ.get("TABULARIUM_SERVE_MAX_NUM_SEQS", "1")' in common_source
     for template in modal_manager.TEMPLATES.values():
         source = template.script.read_text(encoding="utf-8")
@@ -33,15 +33,21 @@ def test_modal_deploy_receives_saved_model_serving_overrides(monkeypatch):
     monkeypatch.setattr(modal_manager, "_template", lambda _template_id: template)
     monkeypatch.setattr(modal_manager, "_start", lambda *args, **kwargs: captured.update(kwargs))
     monkeypatch.setattr(modal_manager.os, "environ", {})
-    monkeypatch.setattr(model_settings, "get_settings", lambda _adapter_id: {
-        "overrides": {"serving": {
-            "dtype": "half",
-            "gpu_memory_utilization": 0.8,
-            "max_model_len": 8192,
-            "max_num_seqs": 2,
-            "max_num_batched_tokens": 4096,
-        }},
-    })
+    monkeypatch.setattr(
+        model_settings,
+        "get_settings",
+        lambda _adapter_id: {
+            "overrides": {
+                "serving": {
+                    "dtype": "half",
+                    "gpu_memory_utilization": 0.8,
+                    "max_model_len": 8192,
+                    "max_num_seqs": 2,
+                    "max_num_batched_tokens": 4096,
+                }
+            },
+        },
+    )
 
     modal_manager.start_deploy("teleocr", api_key="k", keep_warm=False)
 
@@ -59,9 +65,13 @@ def test_glm_modal_deploy_receives_the_configured_mtp_value(monkeypatch):
     monkeypatch.setattr(modal_manager, "_template", lambda _template_id: template)
     monkeypatch.setattr(modal_manager, "_start", lambda *args, **kwargs: captured.update(kwargs))
     monkeypatch.setattr(modal_manager.os, "environ", {})
-    monkeypatch.setattr(model_settings, "get_settings", lambda _adapter_id: {
-        "overrides": {"workflow": {"speculative_tokens": 4}},
-    })
+    monkeypatch.setattr(
+        model_settings,
+        "get_settings",
+        lambda _adapter_id: {
+            "overrides": {"workflow": {"speculative_tokens": 4}},
+        },
+    )
 
     modal_manager.start_deploy("glm-ocr", api_key="k", keep_warm=False)
 
@@ -84,15 +94,25 @@ def test_modal_status_recovers_persisted_task_after_backend_restart(tmp_path, mo
         cur = conn.execute(
             "INSERT INTO jobs(kind, owner_id, provider, pid, process_group, state, command_json, log_path) "
             "VALUES('modal', ?, 'modal', 4242, 4242, 'running', ?, ?)",
-            (owner_id, json.dumps({"kind": "deploy", "template_id": "monkeyocrv2", "args": []}), str(log)),
+            (
+                owner_id,
+                json.dumps({"kind": "deploy", "template_id": "monkeyocrv2", "args": []}),
+                str(log),
+            ),
         )
         job_id = cur.lastrowid
 
     monkeypatch.setattr(modal_manager.os, "kill", lambda pid, sig: None)
     monkeypatch.setattr(modal_manager, "_task", None)
-    monkeypatch.setattr(modal_manager, "_query_modal_cli", lambda template_id: {
-        "workspace": None, "app_state": None, "endpoint": None,
-    })
+    monkeypatch.setattr(
+        modal_manager,
+        "_query_modal_cli",
+        lambda template_id: {
+            "workspace": None,
+            "app_state": None,
+            "endpoint": None,
+        },
+    )
     monkeypatch.setattr(modal_manager, "token_configured", lambda: False)
     monkeypatch.setattr(modal_manager, "_find_modal", lambda: None)
 
@@ -131,7 +151,9 @@ def test_modal_stop_cancels_recovered_deploy(monkeypatch):
 
     assert killed == [(5151, 15)]
     with db.connect() as conn:
-        assert conn.execute("SELECT state FROM jobs WHERE id=?", (job_id,)).fetchone()[0] == "stopped"
+        assert (
+            conn.execute("SELECT state FROM jobs WHERE id=?", (job_id,)).fetchone()[0] == "stopped"
+        )
         conn.execute("DELETE FROM jobs WHERE id=?", (job_id,))
 
 
@@ -143,11 +165,15 @@ def test_modal_checkpoint_deploy_uploads_complete_model_to_named_volume(tmp_path
     (checkpoint / "model.safetensors").write_bytes(b"weights")
 
     monkeypatch.setattr(modal_manager.config, "DATA_DIR", data_dir)
-    monkeypatch.setattr(custom_models, "get", lambda adapter_id: {
-        "id": adapter_id,
-        "source_path": str(checkpoint),
-        "served_model_name": "tabularium-hsi-tuned",
-    })
+    monkeypatch.setattr(
+        custom_models,
+        "get",
+        lambda adapter_id: {
+            "id": adapter_id,
+            "source_path": str(checkpoint),
+            "served_model_name": "tabularium-hsi-tuned",
+        },
+    )
     monkeypatch.setattr(modal_manager, "_find_modal", lambda: "/venv/bin/modal")
     captured = {}
 
@@ -156,7 +182,9 @@ def test_modal_checkpoint_deploy_uploads_complete_model_to_named_volume(tmp_path
 
     monkeypatch.setattr(modal_manager, "_start", fake_start)
 
-    modal_manager.start_checkpoint_deploy("custom-hsi-tuned", api_key="k", keep_warm=True, owner_id=7)
+    modal_manager.start_checkpoint_deploy(
+        "custom-hsi-tuned", api_key="k", keep_warm=True, owner_id=7
+    )
 
     assert captured["kind"] == "deploy"
     assert captured["args"][0].endswith("modal_publish_checkpoint.sh")
@@ -207,7 +235,9 @@ def test_a_cancelled_job_is_not_rewritten_as_failed():
     jobstore.stop(job_id, "cancelled")
     jobstore.finish(job_id, "failed", -15)
     with db.connect() as conn:
-        assert conn.execute("SELECT state FROM jobs WHERE id=?", (job_id,)).fetchone()[0] == "stopped"
+        assert (
+            conn.execute("SELECT state FROM jobs WHERE id=?", (job_id,)).fetchone()[0] == "stopped"
+        )
         conn.execute("DELETE FROM jobs WHERE id=?", (job_id,))
 
 
@@ -245,7 +275,8 @@ def test_modal_deploy_runs_in_its_own_process_group(monkeypatch, tmp_path):
 def test_modal_cancel_falls_back_to_the_pid_when_the_group_is_gone(monkeypatch):
     monkeypatch.setattr(modal_manager, "_task", None)
     monkeypatch.setattr(
-        modal_manager, "_persisted_running",
+        modal_manager,
+        "_persisted_running",
         lambda: {"id": -1, "pid": 6161, "kind": "deploy", "template_id": "t"},
     )
     killed = []

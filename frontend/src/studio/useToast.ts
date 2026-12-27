@@ -19,13 +19,16 @@ export function useToast<T>(options?: UseToastOptions) {
     }
   }, [])
   useEffect(() => stop, [stop])
-  const show = useCallback((value: T) => {
-    stop()
-    setToast(value)
-    if (timeoutMs != null) {
-      timer.current = setTimeout(() => setToast(null), timeoutMs)
-    }
-  }, [stop, timeoutMs])
+  const show = useCallback(
+    (value: T) => {
+      stop()
+      setToast(value)
+      if (timeoutMs != null) {
+        timer.current = setTimeout(() => setToast(null), timeoutMs)
+      }
+    },
+    [stop, timeoutMs],
+  )
   const hide = useCallback(() => {
     stop()
     setToast(null)

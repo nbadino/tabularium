@@ -5,6 +5,7 @@ overrides, the OIDC state rows. They shared no owner and each caller built its o
 SQL; this module is the owner. A caller asks for a key and gets a value, so moving
 that state (to a file, to a different database) does not touch the services.
 """
+
 from __future__ import annotations
 
 import json
@@ -45,9 +46,7 @@ def put(key: str, value: Any, conn=None) -> None:
     not a slowdown: the two connections wait for each other until the timeout.
     """
     payload = json.dumps(value, ensure_ascii=False, separators=(",", ":"))
-    statement = (
-        "INSERT INTO meta(key,value) VALUES(?,?) ON CONFLICT(key) DO UPDATE SET value=excluded.value"
-    )
+    statement = "INSERT INTO meta(key,value) VALUES(?,?) ON CONFLICT(key) DO UPDATE SET value=excluded.value"
     if conn is not None:
         conn.execute(statement, (key, payload))
         return
@@ -61,9 +60,7 @@ def put_raw(key: str, value: str, conn=None) -> None:
     The `inference_*` keys are read as raw strings by the client and by scripts that
     predate the JSON convention; encoding them would turn `1` into `"1"`.
     """
-    statement = (
-        "INSERT INTO meta(key,value) VALUES(?,?) ON CONFLICT(key) DO UPDATE SET value=excluded.value"
-    )
+    statement = "INSERT INTO meta(key,value) VALUES(?,?) ON CONFLICT(key) DO UPDATE SET value=excluded.value"
     if conn is not None:
         conn.execute(statement, (key, value))
         return
@@ -91,7 +88,9 @@ def pop(key: str) -> Any:
 
 def items_with_prefix(prefix: str) -> list[tuple[str, Any]]:
     with connect() as conn:
-        rows = conn.execute("SELECT key, value FROM meta WHERE key LIKE ?", (f"{prefix}%",)).fetchall()
+        rows = conn.execute(
+            "SELECT key, value FROM meta WHERE key LIKE ?", (f"{prefix}%",)
+        ).fetchall()
     out = []
     for row in rows:
         try:

@@ -1,8 +1,8 @@
 import { useEffect, useState } from 'react'
-import { apiGet, apiPut } from '../../lib/api'
-import type { TableGuardOut } from '../../lib/types'
 import { ErrorNotice } from '../../app/ui'
 import { useI18n } from '../../i18n'
+import { apiGet, apiPut } from '../../lib/api'
+import type { TableGuardOut } from '../../lib/types'
 
 /**
  * Per-project switch of the structure guard on model tables (backend
@@ -28,7 +28,8 @@ export default function TableGuardToggle({ projectId }: { projectId: number }) {
     }
   }
 
-  if (!state) return error != null ? <ErrorNotice error={error} onDismiss={() => setError(null)} /> : null
+  if (!state)
+    return error != null ? <ErrorNotice error={error} onDismiss={() => setError(null)} /> : null
   return (
     <div className="border-t border-[color:var(--color-rule)] p-3">
       {error != null && (
@@ -36,11 +37,17 @@ export default function TableGuardToggle({ projectId }: { projectId: number }) {
           <ErrorNotice error={error} onDismiss={() => setError(null)} />
         </div>
       )}
-      <p className="mb-1 text-[12px] font-semibold text-[color:var(--color-ink)]">{t('tableGuard.title')}</p>
+      <p className="mb-1 text-[12px] font-semibold text-[color:var(--color-ink)]">
+        {t('tableGuard.title')}
+      </p>
       <p className="mb-2 text-[11px] text-[color:var(--color-ink-3)]">{t('tableGuard.intro')}</p>
       <div className="flex flex-wrap items-center gap-3">
         <label className="inline-flex items-center gap-1.5 text-[12px]">
-          <input type="checkbox" checked={state.enabled} onChange={(e) => void save(e.target.checked)} />
+          <input
+            type="checkbox"
+            checked={state.enabled}
+            onChange={(e) => void save(e.target.checked)}
+          />
           {t('tableGuard.enabled')}
         </label>
         <span className="text-[11px] text-[color:var(--color-ink-3)]">
@@ -58,7 +65,9 @@ export default function TableGuardToggle({ projectId }: { projectId: number }) {
         )}
       </div>
       {!state.declares_columns && (
-        <p className="mt-2 text-[11px] text-[color:var(--color-ink-3)]">{t('tableGuard.noColumns')}</p>
+        <p className="mt-2 text-[11px] text-[color:var(--color-ink-3)]">
+          {t('tableGuard.noColumns')}
+        </p>
       )}
     </div>
   )

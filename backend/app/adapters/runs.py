@@ -5,6 +5,7 @@ session starts, which page failed and how the state is derived; this module owns
 tables. The two are separate because the decisions are what the tests reason about, and
 the queries are what changes when the schema does.
 """
+
 from __future__ import annotations
 
 import json
@@ -69,8 +70,7 @@ def list_runs(project_id: int | None, limit: int) -> list[dict[str, Any]]:
 
 
 _ITEM_METADATA_COLUMNS = (
-    "i.id, i.run_id, i.page_id, i.state, i.detected, i.inserted, "
-    "i.error, i.started_at, i.ended_at"
+    "i.id, i.run_id, i.page_id, i.state, i.detected, i.inserted, i.error, i.started_at, i.ended_at"
 )
 
 
@@ -204,10 +204,14 @@ def create(
                 provider,
                 "queued",
                 _now(),
-                json.dumps({
-                    "page_ids": page_ids, "engine": engine, "release": release or {},
-                    "profile_id": profile_id,
-                }),
+                json.dumps(
+                    {
+                        "page_ids": page_ids,
+                        "engine": engine,
+                        "release": release or {},
+                        "profile_id": profile_id,
+                    }
+                ),
                 "persisted-results-mark-interrupted",
             ),
         )
@@ -382,7 +386,8 @@ def reconcile(active_ids: set[int], *, message: str, ended: str) -> list[tuple[i
             if int(row["id"]) in active_ids:
                 continue
             queued = conn.execute(
-                "SELECT COUNT(*) FROM recognition_run_items WHERE run_id=? AND state='queued'", (row["id"],)
+                "SELECT COUNT(*) FROM recognition_run_items WHERE run_id=? AND state='queued'",
+                (row["id"],),
             ).fetchone()[0]
             if queued and row["model_mode"] != "document":
                 conn.execute(
@@ -392,7 +397,8 @@ def reconcile(active_ids: set[int], *, message: str, ended: str) -> list[tuple[i
                 )
                 _write_counts(conn, int(row["id"]), ended)
                 paused = conn.execute(
-                    "SELECT json_extract(command_json, '$.paused') FROM jobs WHERE id=?", (row["job_id"],)
+                    "SELECT json_extract(command_json, '$.paused') FROM jobs WHERE id=?",
+                    (row["job_id"],),
                 ).fetchone()
                 resumed.append((int(row["id"]), bool(paused and paused[0])))
                 continue

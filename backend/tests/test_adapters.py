@@ -1,12 +1,11 @@
 import pytest
-
+from app.domain.otsl import html_to_otsl
 from app.services.model_adapters import (
     MonkeyOCRv2ParsingAdapter,
     get_adapter,
     list_adapters,
     supported_prefill_modes,
 )
-from app.domain.otsl import html_to_otsl
 from app.services.prefill import native_mode
 
 
@@ -46,16 +45,30 @@ def test_native_prefill_selects_model_workflow(adapter_id, expected):
 
 def test_glm_native_result_uses_vendor_normalized_boxes_and_labels():
     adapter = get_adapter("glm-ocr")
-    assert adapter.parse_native_result([[{
-        "index": 0, "label": "table", "content": "| Ship | Port |",
-        "bbox_2d": [10, 20, 900, 800],
-    }, {
-        "index": 1, "label": "display_formula", "content": "$x^2$",
-        "bbox_2d": [10, 810, 900, 900],
-    }, {
-        "index": 2, "label": "text", "content": "bad bbox",
-        "bbox_2d": [900, 900, 10, 10],
-    }]]) == [
+    assert adapter.parse_native_result(
+        [
+            [
+                {
+                    "index": 0,
+                    "label": "table",
+                    "content": "| Ship | Port |",
+                    "bbox_2d": [10, 20, 900, 800],
+                },
+                {
+                    "index": 1,
+                    "label": "display_formula",
+                    "content": "$x^2$",
+                    "bbox_2d": [10, 810, 900, 900],
+                },
+                {
+                    "index": 2,
+                    "label": "text",
+                    "content": "bad bbox",
+                    "bbox_2d": [900, 900, 10, 10],
+                },
+            ]
+        ]
+    ) == [
         {"bbox": [10, 20, 900, 800], "label": "Table", "content": "| Ship | Port |"},
         {"bbox": [10, 810, 900, 900], "label": "Formula", "content": "$x^2$"},
     ]
@@ -66,12 +79,13 @@ def test_qwen_native_html_preserves_official_boxes_and_table_markup():
     blocks = adapter.parse_native_result(
         '<html><body><h1 data-bbox="50 10 300 30">Index</h1>'
         '<table data-bbox="10 40 900 800"><tr><th>Ship</th><th>Port</th></tr>'
-        '<tr><td>ASTER</td><td>London</td></tr></table></body></html>'
+        "<tr><td>ASTER</td><td>London</td></tr></table></body></html>"
     )
     assert blocks == [
         {"bbox": [50, 10, 300, 30], "label": "Title", "content": "Index"},
         {
-            "bbox": [10, 40, 900, 800], "label": "Table",
+            "bbox": [10, 40, 900, 800],
+            "label": "Table",
             "content": '<table data-bbox="10 40 900 800"><tr><th>Ship</th><th>Port</th></tr><tr><td>ASTER</td><td>London</td></tr></table>',
         },
     ]
@@ -101,21 +115,31 @@ def test_deepseek_native_workflow_parses_vendor_grounded_markdown():
 
 def test_mineru_native_result_converts_official_fractional_boxes():
     adapter = get_adapter("mineru2.5")
-    result = adapter.parse_native_result([
-        {"type": "table", "bbox": [0.1, 0.2, 0.9, 0.8], "content": "<table></table>"},
-        {"type": "equation", "bbox": [0.0, 0.0, 1.0, 1.0], "content": "x^2"},
-    ])
+    result = adapter.parse_native_result(
+        [
+            {"type": "table", "bbox": [0.1, 0.2, 0.9, 0.8], "content": "<table></table>"},
+            {"type": "equation", "bbox": [0.0, 0.0, 1.0, 1.0], "content": "x^2"},
+        ]
+    )
     assert result == [
         {"bbox": [100, 200, 900, 800], "label": "Table", "content": "<table></table>"},
         {"bbox": [0, 0, 1000, 1000], "label": "Formula", "content": "x^2"},
     ]
+
+
 def test_teleocr_native_result_maps_vendor_content_blocks():
     adapter = get_adapter("teleocr")
-    items = adapter.parse_native_result([
-        {"type": "table", "bbox": [0.1, 0.2, 0.8, 0.2, 0.8, 0.9, 0.1, 0.9], "content": "<fcel>x</fcel>"},
-        {"type": "equation_block", "bbox": [0.2, 0.3, 0.4, 0.5], "content": "$x$"},
-        {"type": "table", "bbox": [0.9, 0.9, 0.9, 0.9], "content": "invalid"},
-    ])
+    items = adapter.parse_native_result(
+        [
+            {
+                "type": "table",
+                "bbox": [0.1, 0.2, 0.8, 0.2, 0.8, 0.9, 0.1, 0.9],
+                "content": "<fcel>x</fcel>",
+            },
+            {"type": "equation_block", "bbox": [0.2, 0.3, 0.4, 0.5], "content": "$x$"},
+            {"type": "table", "bbox": [0.9, 0.9, 0.9, 0.9], "content": "invalid"},
+        ]
+    )
     assert items == [
         {"bbox": [100, 200, 800, 900], "label": "Table", "content": "<fcel>x</fcel>"},
         {"bbox": [200, 300, 400, 500], "label": "Formula", "content": "$x$"},
@@ -139,7 +163,8 @@ def test_lightonocr_grounding_parses_markers_tables_and_continuations():
         {"bbox": [80, 70, 920, 140], "label": "Title", "content": "HISTORIC SHIPPING INDEX"},
         {"bbox": [900, 20, 980, 40], "label": "Issue-number", "content": "17,186"},
         {
-            "bbox": [25, 150, 980, 950], "label": "Table",
+            "bbox": [25, 150, 980, 950],
+            "label": "Table",
             "content": "<table>\n  <tr><td>Abidjan</td><td>Br</td></tr>\n</table>",
         },
         {"bbox": [510, 960, 980, 990], "label": "Text", "content": "Continued."},
@@ -182,9 +207,7 @@ def test_surya_full_page_decodes_compact_headers_and_merged_cells():
     assert items[3]["content"] == "Arrived 3rd,\nAda & crew."
     assert items[4]["content"] == ""
     assert html_to_otsl(items[2]["content"]) == (
-        "<fcel>Vessel<lcel><fcel>Port<nl>"
-        "<fcel>Ada<fcel>A1<fcel>Genoa<nl>"
-        "<ucel><fcel>B2<fcel>Leith"
+        "<fcel>Vessel<lcel><fcel>Port<nl><fcel>Ada<fcel>A1<fcel>Genoa<nl><ucel><fcel>B2<fcel>Leith"
     )
 
 

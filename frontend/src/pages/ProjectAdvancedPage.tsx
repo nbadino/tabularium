@@ -6,19 +6,19 @@
  */
 import { useEffect, useState } from 'react'
 import { Link, useParams } from 'react-router'
-import { apiGet, apiPost, apiPut } from '../lib/api'
-import type { LabelDef, PageItem, Project } from '../lib/types'
-import { ErrorNotice, Field, Module, PageHeader, PageSkeleton, Select } from '../app/ui'
-import { projectPath } from '../app/projectPaths'
 import { ActivityFeed, type ProjectActivity } from '../app/ActivityFeed'
 import { useAuth } from '../app/auth'
-import { projectAccess } from '../app/projectAccess'
 import { useInference } from '../app/inference'
-import LabelsEditor from '../studio/components/LabelsEditor'
+import { projectAccess } from '../app/projectAccess'
+import { projectPath } from '../app/projectPaths'
+import { ErrorNotice, Field, Module, PageHeader, PageSkeleton, Select } from '../app/ui'
+import { tn, useI18n } from '../i18n'
+import { apiGet, apiPost, apiPut } from '../lib/api'
+import type { LabelDef, PageItem, Project } from '../lib/types'
 import ConventionsChecklist from '../studio/components/ConventionsChecklist'
-import TableHintEditor from '../studio/components/TableHintEditor'
+import LabelsEditor from '../studio/components/LabelsEditor'
 import TableGuardToggle from '../studio/components/TableGuardToggle'
-import { useI18n, tn } from '../i18n'
+import TableHintEditor from '../studio/components/TableHintEditor'
 
 type StudyProtocol = {
   corpus_scope: string
@@ -45,9 +45,14 @@ export default function ProjectAdvancedPage() {
   const [labels, setLabels] = useState<LabelDef[] | null>(null)
   const [protocol, setProtocol] = useState<StudyProtocol | null>(null)
   const [protocolBusy, setProtocolBusy] = useState(false)
-  const [pilot, setPilot] = useState<{ pages: Array<{ id: number; rel_path: string }>; target: number } | null>(null)
+  const [pilot, setPilot] = useState<{
+    pages: Array<{ id: number; rel_path: string }>
+    target: number
+  } | null>(null)
   const [domainProfiles, setDomainProfiles] = useState<Array<{ id: string; name: string }>>([])
-  const [modelAdapters, setModelAdapters] = useState<Array<{ adapter_id: string; display_name: string }>>([])
+  const [modelAdapters, setModelAdapters] = useState<
+    Array<{ adapter_id: string; display_name: string }>
+  >([])
   const [activity, setActivity] = useState<ProjectActivity[]>([])
   const [error, setError] = useState<unknown>(null)
   const canEdit = project ? projectAccess(project, auth)?.can_edit === true : false
@@ -55,7 +60,8 @@ export default function ProjectAdvancedPage() {
   useEffect(() => {
     let alive = true
     const controller = new AbortController()
-    const isAbort = (e: unknown) => controller.signal.aborted || (e instanceof Error && e.name === 'AbortError')
+    const isAbort = (e: unknown) =>
+      controller.signal.aborted || (e instanceof Error && e.name === 'AbortError')
     setProject(null)
     setPages([])
     setLabels(null)
@@ -65,27 +71,64 @@ export default function ProjectAdvancedPage() {
     setLoading(true)
     setError(null)
     apiGet<Project>(`/projects/${projectId}`, { signal: controller.signal })
-      .then((p) => { if (alive && !controller.signal.aborted) setProject(p) })
-      .catch((e) => { if (alive && !isAbort(e)) setError(e) })
-      .finally(() => { if (alive && !controller.signal.aborted) setLoading(false) })
+      .then((p) => {
+        if (alive && !controller.signal.aborted) setProject(p)
+      })
+      .catch((e) => {
+        if (alive && !isAbort(e)) setError(e)
+      })
+      .finally(() => {
+        if (alive && !controller.signal.aborted) setLoading(false)
+      })
     apiGet<{ items: PageItem[] }>(`/projects/${projectId}/pages`, { signal: controller.signal })
-      .then((r) => { if (alive && !controller.signal.aborted) setPages(r.items) })
-      .catch((e) => { if (alive && !isAbort(e)) setPages([]) })
+      .then((r) => {
+        if (alive && !controller.signal.aborted) setPages(r.items)
+      })
+      .catch((e) => {
+        if (alive && !isAbort(e)) setPages([])
+      })
     apiGet<{ labels: LabelDef[] }>(`/projects/${projectId}/labels`, { signal: controller.signal })
-      .then((r) => { if (alive && !controller.signal.aborted) setLabels(r.labels) })
-      .catch((e) => { if (alive && !isAbort(e)) setLabels([]) })
+      .then((r) => {
+        if (alive && !controller.signal.aborted) setLabels(r.labels)
+      })
+      .catch((e) => {
+        if (alive && !isAbort(e)) setLabels([])
+      })
     apiGet<StudyProtocol>(`/projects/${projectId}/study-protocol`, { signal: controller.signal })
-      .then((p) => { if (alive && !controller.signal.aborted) setProtocol(p) })
-      .catch((e) => { if (alive && !isAbort(e)) setProtocol(null) })
-    apiGet<{ items: ProjectActivity[] }>(`/projects/${projectId}/activity`, { signal: controller.signal })
-      .then((r) => { if (alive && !controller.signal.aborted) setActivity(r.items) })
-      .catch((e) => { if (alive && !isAbort(e)) setActivity([]) })
-    apiGet<{ items: Array<{ id: string; name: string }> }>('/system/domain-profiles', { signal: controller.signal })
-      .then((r) => { if (alive && !controller.signal.aborted) setDomainProfiles(r.items) })
-      .catch((e) => { if (alive && !isAbort(e)) setDomainProfiles([]) })
-    apiGet<{ items: Array<{ adapter_id: string; display_name: string }> }>('/system/model-adapters', { signal: controller.signal })
-      .then((r) => { if (alive && !controller.signal.aborted) setModelAdapters(r.items) })
-      .catch((e) => { if (alive && !isAbort(e)) setModelAdapters([]) })
+      .then((p) => {
+        if (alive && !controller.signal.aborted) setProtocol(p)
+      })
+      .catch((e) => {
+        if (alive && !isAbort(e)) setProtocol(null)
+      })
+    apiGet<{ items: ProjectActivity[] }>(`/projects/${projectId}/activity`, {
+      signal: controller.signal,
+    })
+      .then((r) => {
+        if (alive && !controller.signal.aborted) setActivity(r.items)
+      })
+      .catch((e) => {
+        if (alive && !isAbort(e)) setActivity([])
+      })
+    apiGet<{ items: Array<{ id: string; name: string }> }>('/system/domain-profiles', {
+      signal: controller.signal,
+    })
+      .then((r) => {
+        if (alive && !controller.signal.aborted) setDomainProfiles(r.items)
+      })
+      .catch((e) => {
+        if (alive && !isAbort(e)) setDomainProfiles([])
+      })
+    apiGet<{ items: Array<{ adapter_id: string; display_name: string }> }>(
+      '/system/model-adapters',
+      { signal: controller.signal },
+    )
+      .then((r) => {
+        if (alive && !controller.signal.aborted) setModelAdapters(r.items)
+      })
+      .catch((e) => {
+        if (alive && !isAbort(e)) setModelAdapters([])
+      })
     return () => {
       alive = false
       controller.abort()
@@ -106,15 +149,26 @@ export default function ProjectAdvancedPage() {
 
   const generatePilot = async () => {
     try {
-      setPilot(await apiGet<{ pages: Array<{ id: number; rel_path: string }>; target: number }>(`/projects/${projectId}/pilot-sample?target=40&seed=42`))
-    } catch (e) { setError(e) }
+      setPilot(
+        await apiGet<{ pages: Array<{ id: number; rel_path: string }>; target: number }>(
+          `/projects/${projectId}/pilot-sample?target=40&seed=42`,
+        ),
+      )
+    } catch (e) {
+      setError(e)
+    }
   }
 
   const savePilot = async () => {
     if (!pilot) return
     try {
-      await apiPost(`/projects/${projectId}/pilot-sample/save`, pilot.pages.map((p) => p.id))
-    } catch (e) { setError(e) }
+      await apiPost(
+        `/projects/${projectId}/pilot-sample/save`,
+        pilot.pages.map((p) => p.id),
+      )
+    } catch (e) {
+      setError(e)
+    }
   }
 
   if (!project && loading) return <PageSkeleton label={t('common.loading')} />
@@ -143,7 +197,12 @@ export default function ProjectAdvancedPage() {
       <div className="space-y-6">
         {labels && (
           <Module tab={t('labels.tab')} quiet>
-            <LabelsEditor projectId={projectId} labels={labels} activeAdapterId={inference.adapterId} onSaved={setLabels} />
+            <LabelsEditor
+              projectId={projectId}
+              labels={labels}
+              activeAdapterId={inference.adapterId}
+              onSaved={setLabels}
+            />
           </Module>
         )}
 
@@ -161,47 +220,100 @@ export default function ProjectAdvancedPage() {
           <Module
             tab={t('project.protocolTab', { version: protocol.version })}
             quiet
-            aux={<span>{protocolBusy ? t('project.protocolSaving') : t('project.protocolVersioned')}</span>}
+            aux={
+              <span>
+                {protocolBusy ? t('project.protocolSaving') : t('project.protocolVersioned')}
+              </span>
+            }
           >
             <fieldset disabled={!canEdit} className="grid min-w-0 gap-3 sm:grid-cols-2">
               <Field label={t('project.objective')}>
-                <textarea value={protocol.objective} onChange={(e) => setProtocol((p) => p ? { ...p, objective: e.target.value } : p)} className="fld min-h-16" placeholder={t('project.objectivePlaceholder')} />
+                <textarea
+                  value={protocol.objective}
+                  onChange={(e) =>
+                    setProtocol((p) => (p ? { ...p, objective: e.target.value } : p))
+                  }
+                  className="fld min-h-16"
+                  placeholder={t('project.objectivePlaceholder')}
+                />
               </Field>
               <Field label={t('project.corpusScope')} hint={t('project.corpusScopeHint')}>
-                <input value={protocol.corpus_scope} onChange={(e) => setProtocol((p) => p ? { ...p, corpus_scope: e.target.value } : p)} className="fld" />
+                <input
+                  value={protocol.corpus_scope}
+                  onChange={(e) =>
+                    setProtocol((p) => (p ? { ...p, corpus_scope: e.target.value } : p))
+                  }
+                  className="fld"
+                />
               </Field>
               <div className="grid grid-cols-2 gap-2">
-                <Field label={t('project.from')}><input type="date" value={protocol.time_start ?? ''} onChange={(e) => setProtocol((p) => p ? { ...p, time_start: e.target.value || null } : p)} className="fld" /></Field>
-                <Field label={t('project.to')}><input type="date" value={protocol.time_end ?? ''} onChange={(e) => setProtocol((p) => p ? { ...p, time_end: e.target.value || null } : p)} className="fld" /></Field>
+                <Field label={t('project.from')}>
+                  <input
+                    type="date"
+                    value={protocol.time_start ?? ''}
+                    onChange={(e) =>
+                      setProtocol((p) => (p ? { ...p, time_start: e.target.value || null } : p))
+                    }
+                    className="fld"
+                  />
+                </Field>
+                <Field label={t('project.to')}>
+                  <input
+                    type="date"
+                    value={protocol.time_end ?? ''}
+                    onChange={(e) =>
+                      setProtocol((p) => (p ? { ...p, time_end: e.target.value || null } : p))
+                    }
+                    className="fld"
+                  />
+                </Field>
               </div>
               <div className="grid items-start gap-2 sm:col-span-2 sm:grid-cols-2">
                 <Field label={t('project.domainProfile')}>
                   <Select
                     value={protocol.domain_profile}
-                    onChange={(v) => setProtocol((p) => p ? { ...p, domain_profile: v } : p)}
+                    onChange={(v) => setProtocol((p) => (p ? { ...p, domain_profile: v } : p))}
                     ariaLabel={t('project.domainProfile')}
                     className="fld truncate"
-                    options={(domainProfiles.some((d) => d.id === protocol.domain_profile) || !protocol.domain_profile
+                    options={(domainProfiles.some((d) => d.id === protocol.domain_profile) ||
+                    !protocol.domain_profile
                       ? domainProfiles
-                      : [{ id: protocol.domain_profile, name: protocol.domain_profile }, ...domainProfiles]
+                      : [
+                          { id: protocol.domain_profile, name: protocol.domain_profile },
+                          ...domainProfiles,
+                        ]
                     ).map((d) => ({ value: d.id, label: d.name }))}
                   />
                 </Field>
                 <Field label={t('project.modelAdapterLabel')}>
                   <Select
                     value={protocol.model_adapter}
-                    onChange={(v) => setProtocol((p) => p ? { ...p, model_adapter: v } : p)}
+                    onChange={(v) => setProtocol((p) => (p ? { ...p, model_adapter: v } : p))}
                     ariaLabel={t('project.modelAdapterLabel')}
                     className="fld truncate"
-                    options={(modelAdapters.some((a) => a.adapter_id === protocol.model_adapter) || !protocol.model_adapter
+                    options={(modelAdapters.some((a) => a.adapter_id === protocol.model_adapter) ||
+                    !protocol.model_adapter
                       ? modelAdapters
-                      : [{ adapter_id: protocol.model_adapter, display_name: protocol.model_adapter }, ...modelAdapters]
+                      : [
+                          {
+                            adapter_id: protocol.model_adapter,
+                            display_name: protocol.model_adapter,
+                          },
+                          ...modelAdapters,
+                        ]
                     ).map((a) => ({ value: a.adapter_id, label: a.display_name }))}
                   />
                 </Field>
               </div>
               <div className="flex items-end sm:col-span-2">
-                <button type="button" onClick={() => void saveProtocol()} disabled={protocolBusy} className="btn btn-sm btn-primary">{t('project.saveProtocol')}</button>
+                <button
+                  type="button"
+                  onClick={() => void saveProtocol()}
+                  disabled={protocolBusy}
+                  className="btn btn-sm btn-primary"
+                >
+                  {t('project.saveProtocol')}
+                </button>
               </div>
             </fieldset>
           </Module>
@@ -209,15 +321,44 @@ export default function ProjectAdvancedPage() {
 
         <Module tab={t('project.pilotTab')} quiet aux={<span>{t('project.pilotRange')}</span>}>
           <div className="flex flex-wrap items-center gap-2">
-            <button type="button" disabled={!canEdit || pages.length < 30} onClick={() => void generatePilot()} className="btn btn-sm">{t('project.generateSample')}</button>
+            <button
+              type="button"
+              disabled={!canEdit || pages.length < 30}
+              onClick={() => void generatePilot()}
+              className="btn btn-sm"
+            >
+              {t('project.generateSample')}
+            </button>
             {pages.length < 30 && (
               <span className="text-[12px] text-[color:var(--color-ink-3)]">
                 {t('project.pilotMinPages', { count: pages.length })}
               </span>
             )}
-            {pilot && <><span className="mono text-[12px]">{tn('project.pilotSelected', pilot.pages.length)}</span><button type="button" disabled={!canEdit} onClick={() => void savePilot()} className="btn btn-sm btn-primary">{t('project.saveToProtocol')}</button></>}
+            {pilot && (
+              <>
+                <span className="mono text-[12px]">
+                  {tn('project.pilotSelected', pilot.pages.length)}
+                </span>
+                <button
+                  type="button"
+                  disabled={!canEdit}
+                  onClick={() => void savePilot()}
+                  className="btn btn-sm btn-primary"
+                >
+                  {t('project.saveToProtocol')}
+                </button>
+              </>
+            )}
           </div>
-          {pilot && <p className="mono mt-2 truncate text-[11px] text-[color:var(--color-ink-3)]">{pilot.pages.slice(0, 5).map((p) => p.rel_path).join(' · ')}{pilot.pages.length > 5 ? ' …' : ''}</p>}
+          {pilot && (
+            <p className="mono mt-2 truncate text-[11px] text-[color:var(--color-ink-3)]">
+              {pilot.pages
+                .slice(0, 5)
+                .map((p) => p.rel_path)
+                .join(' · ')}
+              {pilot.pages.length > 5 ? ' …' : ''}
+            </p>
+          )}
         </Module>
 
         <Module tab={t('project.activityTab')} quiet>

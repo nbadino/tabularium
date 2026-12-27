@@ -3,9 +3,10 @@
  * StudioCanvas leaves native Ctrl/Cmd browser page zoom unobstructed (WCAG 2.2 SC 1.4.4)
  * and provides non-conflicting Alt+Shift canvas zoom shortcuts.
  */
-import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
+
 import { cleanup, render } from '@testing-library/react'
 import type { ReactNode } from 'react'
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import StudioCanvas from './StudioCanvas'
 
 const fit = vi.fn()
@@ -34,13 +35,37 @@ vi.mock('./useViewport', () => ({
 }))
 
 vi.mock('react-konva', () => ({
-  Stage: ({ children }: { children?: ReactNode }) => <div data-testid="konva-stage">{children}</div>,
+  Stage: ({ children }: { children?: ReactNode }) => (
+    <div data-testid="konva-stage">{children}</div>
+  ),
   Layer: ({ children }: { children?: ReactNode }) => <div>{children}</div>,
   Image: () => null,
-  Rect: ({ name, x, y, width, height }: { name?: string; x?: number; y?: number; width?: number; height?: number }) =>
-    name ? <div data-testid={`konva-rect-${name}`} data-x={x} data-y={y} data-w={width} data-h={height} /> : null,
+  Rect: ({
+    name,
+    x,
+    y,
+    width,
+    height,
+  }: {
+    name?: string
+    x?: number
+    y?: number
+    width?: number
+    height?: number
+  }) =>
+    name ? (
+      <div
+        data-testid={`konva-rect-${name}`}
+        data-x={x}
+        data-y={y}
+        data-w={width}
+        data-h={height}
+      />
+    ) : null,
   Line: ({ name, points }: { name?: string; points?: number[] }) =>
-    name ? <div data-testid={`konva-line-${name}`} data-points={JSON.stringify(points ?? [])} /> : null,
+    name ? (
+      <div data-testid={`konva-line-${name}`} data-points={JSON.stringify(points ?? [])} />
+    ) : null,
   Label: ({ children }: { children?: ReactNode }) => <div>{children}</div>,
   Tag: () => null,
   Text: () => null,
@@ -103,22 +128,45 @@ describe('StudioCanvas keyboard zoom', () => {
   it('zooms and fits the canvas with Alt+Shift and +, =, -, 0 (including macOS codes)', () => {
     renderCanvas()
 
-    const zoomInPlus = new KeyboardEvent('keydown', { key: '+', altKey: true, shiftKey: true, cancelable: true })
+    const zoomInPlus = new KeyboardEvent('keydown', {
+      key: '+',
+      altKey: true,
+      shiftKey: true,
+      cancelable: true,
+    })
     window.dispatchEvent(zoomInPlus)
     expect(zoomInPlus.defaultPrevented).toBe(true)
     expect(zoomBy).toHaveBeenLastCalledWith(1.25)
 
-    const zoomInEqual = new KeyboardEvent('keydown', { key: '±', code: 'Equal', altKey: true, shiftKey: true, cancelable: true })
+    const zoomInEqual = new KeyboardEvent('keydown', {
+      key: '±',
+      code: 'Equal',
+      altKey: true,
+      shiftKey: true,
+      cancelable: true,
+    })
     window.dispatchEvent(zoomInEqual)
     expect(zoomInEqual.defaultPrevented).toBe(true)
     expect(zoomBy).toHaveBeenLastCalledWith(1.25)
 
-    const zoomOutMinus = new KeyboardEvent('keydown', { key: '_', code: 'Minus', altKey: true, shiftKey: true, cancelable: true })
+    const zoomOutMinus = new KeyboardEvent('keydown', {
+      key: '_',
+      code: 'Minus',
+      altKey: true,
+      shiftKey: true,
+      cancelable: true,
+    })
     window.dispatchEvent(zoomOutMinus)
     expect(zoomOutMinus.defaultPrevented).toBe(true)
     expect(zoomBy).toHaveBeenLastCalledWith(1 / 1.25)
 
-    const fitZero = new KeyboardEvent('keydown', { key: '‚', code: 'Digit0', altKey: true, shiftKey: true, cancelable: true })
+    const fitZero = new KeyboardEvent('keydown', {
+      key: '‚',
+      code: 'Digit0',
+      altKey: true,
+      shiftKey: true,
+      cancelable: true,
+    })
     window.dispatchEvent(fitZero)
     expect(fitZero.defaultPrevented).toBe(true)
     expect(fit).toHaveBeenCalledTimes(1)
@@ -134,7 +182,10 @@ describe('StudioCanvas keyboard zoom', () => {
           serverId: 1,
           label: 'Text',
           kind: 'rect',
-          points: [{ x: 10, y: 10 }, { x: 100, y: 40 }],
+          points: [
+            { x: 10, y: 10 },
+            { x: 100, y: 40 },
+          ],
           content: 'Row 1',
           orderIdx: 1,
           confirmed: true,
@@ -164,7 +215,13 @@ describe('StudioCanvas keyboard zoom', () => {
 
   it('renders a temporary draft preview outline when draftPreview is set and clears it when null', () => {
     const { queryByTestId, rerender } = renderCanvas({
-      draftPreview: { points: [{ x: 20, y: 30 }, { x: 220, y: 80 }], label: 'Header' },
+      draftPreview: {
+        points: [
+          { x: 20, y: 30 },
+          { x: 220, y: 80 },
+        ],
+        label: 'Header',
+      },
     })
 
     const rect = queryByTestId('konva-rect-draft-preview')

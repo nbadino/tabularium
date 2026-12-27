@@ -4,6 +4,7 @@ Modal, the serve manager, the cloud manager and recognition each wrote their own
 five `UPDATE jobs …` with slightly different columns and timestamps. The table has one
 owner now; the services keep the decisions (when a job is done, what a failure means).
 """
+
 from __future__ import annotations
 
 import json
@@ -91,12 +92,24 @@ def start_process_job(
             "INSERT INTO jobs(kind, owner_id, provider, pid, process_group, state, "
             "heartbeat_at, command_json, log_path, recovery_strategy) "
             "VALUES(?,?,?,?,?,?,datetime('now'),?,?,?)",
-            (kind, owner_id, provider, pid, process_group, state, json.dumps(command), log_path, recovery_strategy),
+            (
+                kind,
+                owner_id,
+                provider,
+                pid,
+                process_group,
+                state,
+                json.dumps(command),
+                log_path,
+                recovery_strategy,
+            ),
         )
         return int(cursor.lastrowid or 0)
 
 
-def mark(job_id: int, state: str, *, error: str | None = None, exit_code: int | None = None) -> None:
+def mark(
+    job_id: int, state: str, *, error: str | None = None, exit_code: int | None = None
+) -> None:
     with connect() as conn:
         conn.execute(
             "UPDATE jobs SET state=?, ended_at=datetime('now'), exit_code=?, error=?, "
@@ -123,8 +136,16 @@ def start_training_job(
             "remote_job_id, state, heartbeat_at, command_json, log_path, recovery_strategy) "
             "VALUES('training', ?, ?, ?, ?, ?, ?, 'running', ?, ?, ?, ?)",
             (
-                owner_id, project_id, provider, pid, pid, remote_job_id,
-                heartbeat_at, json.dumps(command), log_path, recovery_strategy,
+                owner_id,
+                project_id,
+                provider,
+                pid,
+                pid,
+                remote_job_id,
+                heartbeat_at,
+                json.dumps(command),
+                log_path,
+                recovery_strategy,
             ),
         )
         return int(cursor.lastrowid or 0)
@@ -286,8 +307,13 @@ def cloud_upsert(
             "ended_at=CASE WHEN ? THEN COALESCE(ended_at, datetime('now')) ELSE NULL END, "
             "started_at=CASE WHEN ? THEN datetime('now') ELSE started_at END "
             "WHERE id=?",
-            (state, json.dumps({**cost, **({"billed_hours": billed} if billed is not None else {})}),
-             terminal, resumed, row["id"]),
+            (
+                state,
+                json.dumps({**cost, **({"billed_hours": billed} if billed is not None else {})}),
+                terminal,
+                resumed,
+                row["id"],
+            ),
         )
 
 
@@ -378,4 +404,3 @@ def cloud_usage(provider: str, remote_id: str) -> tuple[float, float] | None:
         return max(0.0, float(row["hours"] or 0.0)), rate
     current = 0.0 if row["ended_at"] else max(0.0, float(row["open_hours"] or 0.0))
     return billed + current, rate
-

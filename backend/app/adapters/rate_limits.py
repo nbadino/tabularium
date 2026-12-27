@@ -4,6 +4,7 @@ One row per key. Atomic check-and-increment (`consume`) runs inside a single
 `BEGIN IMMEDIATE` transaction on a dedicated connection so concurrent callers serialize
 and increments survive rollbacks in caller transactions.
 """
+
 from __future__ import annotations
 
 from contextlib import closing

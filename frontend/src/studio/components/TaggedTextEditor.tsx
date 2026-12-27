@@ -6,22 +6,25 @@
  * and accessibility remain untouched, while a scroll-synced backdrop renders the
  * colored category underlines underneath.
  */
-import { useEffect, useMemo, useRef, useState, type FocusEvent } from 'react'
+import { type FocusEvent, useEffect, useMemo, useRef, useState } from 'react'
 import { useI18n } from '../../i18n'
 import { buildHighlightedSegments, TAG_TYPES } from '../../lib/standoff'
 import type { BlockTag, BlockTagType } from '../../lib/types'
 import type { BlockTagCreateInput } from '../usePageBlocks'
 
 const TAG_HIGHLIGHT_CLASS: Record<BlockTagType, string> = {
-  abbreviation: 'bg-[color:var(--color-sig-wash)] border-b-2 border-[color:var(--color-sig)] rounded-t-[2px]',
+  abbreviation:
+    'bg-[color:var(--color-sig-wash)] border-b-2 border-[color:var(--color-sig)] rounded-t-[2px]',
   unclear: 'bg-amber-100/80 border-b-2 border-amber-600 rounded-t-[2px]',
   gap: 'bg-stone-200/85 border-b-2 border-dashed border-stone-500 rounded-t-[2px]',
-  strikethrough: 'bg-rose-100/70 border-b-2 border-rose-500 line-through decoration-rose-600 rounded-t-[2px]',
+  strikethrough:
+    'bg-rose-100/70 border-b-2 border-rose-500 line-through decoration-rose-600 rounded-t-[2px]',
   superscript: 'bg-indigo-100/70 border-b-2 border-indigo-500 rounded-t-[2px]',
 }
 
 const TAG_CHIP_CLASS: Record<BlockTagType, string> = {
-  abbreviation: 'border-[color:var(--color-sig)]/40 bg-[color:var(--color-sig-wash)] text-[color:var(--color-sig)]',
+  abbreviation:
+    'border-[color:var(--color-sig)]/40 bg-[color:var(--color-sig-wash)] text-[color:var(--color-sig)]',
   unclear: 'border-amber-600/40 bg-amber-50 text-amber-800',
   gap: 'border-stone-500/40 bg-stone-100 text-stone-700',
   strikethrough: 'border-rose-500/40 bg-rose-50 text-rose-700',
@@ -47,7 +50,10 @@ export interface TaggedTextEditorProps {
   vkKind?: string
   vkId?: string
   onCreateTag?: (input: BlockTagCreateInput) => Promise<unknown>
-  onUpdateTag?: (tagId: number, patch: { tag_type?: BlockTagType; attrs?: Record<string, string> }) => Promise<unknown>
+  onUpdateTag?: (
+    tagId: number,
+    patch: { tag_type?: BlockTagType; attrs?: Record<string, string> },
+  ) => Promise<unknown>
   onDeleteTag?: (tagId: number) => Promise<unknown>
 }
 
@@ -205,7 +211,9 @@ export default function TaggedTextEditor({
                     if (editingTagId != null) {
                       const existing = tags.find((tg) => tg.id === editingTagId)
                       const nextKey = attrKeyFor(kind)
-                      setAttrValue(nextKey && existing ? String(existing.attrs?.[nextKey] ?? '') : '')
+                      setAttrValue(
+                        nextKey && existing ? String(existing.attrs?.[nextKey] ?? '') : '',
+                      )
                     }
                   }}
                   className={`rounded border px-2 py-0.5 text-[11px] font-medium transition-colors ${
@@ -272,7 +280,10 @@ export default function TaggedTextEditor({
         <div
           ref={backdropRef}
           aria-hidden="true"
-          style={{ scrollbarColor: 'transparent transparent', ...(fontSize ? { fontSize: `${fontSize}px` } : {}) }}
+          style={{
+            scrollbarColor: 'transparent transparent',
+            ...(fontSize ? { fontSize: `${fontSize}px` } : {}),
+          }}
           className="pointer-events-none absolute inset-0 overflow-y-scroll whitespace-pre-wrap break-words px-2 py-1.5 font-mono text-[12px] leading-relaxed text-transparent [&::-webkit-scrollbar]:bg-transparent"
         >
           {segments.map((seg) => {

@@ -9,10 +9,7 @@
 import { useEffect, useMemo, useState } from 'react'
 import { useI18n } from '../../i18n'
 import type { VirtualKeyboardKey, VirtualKeyboardLayout } from '../../lib/types'
-import {
-  BUILTIN_KEYBOARD_PRESETS,
-  downloadVirtualKeyboardJson,
-} from '../../lib/virtualKeyboard'
+import { BUILTIN_KEYBOARD_PRESETS, downloadVirtualKeyboardJson } from '../../lib/virtualKeyboard'
 
 export interface VirtualKeyboardStripProps {
   layout: VirtualKeyboardLayout

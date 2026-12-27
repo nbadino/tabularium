@@ -1,16 +1,16 @@
 """M6 tests: evaluation metrics and evaluation pipeline with a fake client."""
+
 from __future__ import annotations
 
 import json
 import time
 from pathlib import Path
 
-from fastapi.testclient import TestClient
-from PIL import Image
-
 from app.main import app
 from app.services import evaluate as evmod
 from app.services import inference as infmod
+from fastapi.testclient import TestClient
+from PIL import Image
 
 
 # --- metriche -----------------------------------------------------------------
@@ -85,9 +85,14 @@ def test_end2end_model_is_scored_on_its_own_blocks_and_content(monkeypatch):
 
         def end2end(self, image):
             return [
-                {"bbox": [11.0, 8.0, 989.0, 69.0], "label": "Title", "content": "HISTORIC SHIPPING INDEX"},
                 {
-                    "bbox": [11.0, 77.0, 989.0, 692.0], "label": "Table",
+                    "bbox": [11.0, 8.0, 989.0, 69.0],
+                    "label": "Title",
+                    "content": "HISTORIC SHIPPING INDEX",
+                },
+                {
+                    "bbox": [11.0, 77.0, 989.0, 692.0],
+                    "label": "Table",
                     "content": "<table><tr><td>Abidjan</td><td>Br</td></tr></table>",
                 },
             ]
@@ -102,13 +107,25 @@ def test_end2end_model_is_scored_on_its_own_blocks_and_content(monkeypatch):
     data = {
         "page": {"id": 1, "rel_path": "p.png", "pdf_page": None, "width": 900, "height": 1300},
         "blocks": [
-            {"id": 1, "label": "Title", "points": json.dumps([[10, 10], [890, 90]]), "content": "HISTORIC SHIPPING INDEX"},
-            {"id": 2, "label": "Table", "points": json.dumps([[10, 100], [890, 900]]), "content": ""},
+            {
+                "id": 1,
+                "label": "Title",
+                "points": json.dumps([[10, 10], [890, 90]]),
+                "content": "HISTORIC SHIPPING INDEX",
+            },
+            {
+                "id": 2,
+                "label": "Table",
+                "points": json.dumps([[10, 100], [890, 900]]),
+                "content": "",
+            },
         ],
         "tables": {2: grid},
     }
     warnings: list[str] = []
-    monkeypatch.setattr(evmod.pagesvc, "load_source_image", lambda page: Image.new("RGB", (900, 1300)))
+    monkeypatch.setattr(
+        evmod.pagesvc, "load_source_image", lambda page: Image.new("RGB", (900, 1300))
+    )
     res = evmod._evaluate_page(EndToEndClient(), data, True, warnings)
     assert warnings == []
     assert res["layout"]["matched"] == 2
@@ -118,11 +135,17 @@ def test_end2end_model_is_scored_on_its_own_blocks_and_content(monkeypatch):
 
 def test_teds_grades_partial_structure():
     """TEDS is graded: identical structure = 1, one cell fewer < 1, empty = 1."""
+
     def grid(rows, cells):
         return {"rows": rows, "cols": 2, "cells": cells}
 
-    a = grid(2, [{"r": 0, "c": 0, "rowspan": 1, "colspan": 1, "text": "Abidjan"},
-                 {"r": 1, "c": 0, "rowspan": 1, "colspan": 1, "text": "Accra"}])
+    a = grid(
+        2,
+        [
+            {"r": 0, "c": 0, "rowspan": 1, "colspan": 1, "text": "Abidjan"},
+            {"r": 1, "c": 0, "rowspan": 1, "colspan": 1, "text": "Accra"},
+        ],
+    )
     b = grid(2, [{"r": 0, "c": 0, "rowspan": 1, "colspan": 1, "text": "Abidjan"}])
     assert evmod.teds(a, a) == 1.0
     assert 0.0 < evmod.teds(a, b) < 1.0
@@ -179,17 +202,29 @@ def _setup(tmp_path: Path) -> tuple[int, int]:
     archive.mkdir(parents=True)
     Image.new("RGB", (900, 1300), (215, 215, 215)).save(archive / "p.png")
     with TestClient(app) as client:
-        pid = client.post(
-            "/api/projects", json={"name": "E", "archive_dir": str(archive)}
-        ).json()["id"]
+        pid = client.post("/api/projects", json={"name": "E", "archive_dir": str(archive)}).json()[
+            "id"
+        ]
         client.post(f"/api/projects/{pid}/scan")
         page = client.get(f"/api/projects/{pid}/pages").json()["items"][0]
         client.put(
             f"/api/pages/{page['id']}/annotations",
             json={
                 "items": [
-                    {"label": "Title", "kind": "rect", "points": [[10, 10], [890, 90]], "content": "HISTORIC SHIPPING INDEX", "order_idx": 1},
-                    {"label": "Text", "kind": "rect", "points": [[10, 100], [890, 900]], "content": "Maritime intelligence.", "order_idx": 2},
+                    {
+                        "label": "Title",
+                        "kind": "rect",
+                        "points": [[10, 10], [890, 90]],
+                        "content": "HISTORIC SHIPPING INDEX",
+                        "order_idx": 1,
+                    },
+                    {
+                        "label": "Text",
+                        "kind": "rect",
+                        "points": [[10, 100], [890, 900]],
+                        "content": "Maritime intelligence.",
+                        "order_idx": 2,
+                    },
                 ]
             },
         )
@@ -221,9 +256,9 @@ def test_evaluate_project(tmp_path: Path, monkeypatch):
         archive.mkdir(parents=True)
         Image.new("RGB", (900, 1300), (215, 215, 215)).save(archive / "p.png")
         Image.new("RGB", (900, 1300), (215, 215, 214)).save(archive / "q.png")
-        pid = client.post(
-            "/api/projects", json={"name": "E2", "archive_dir": str(archive)}
-        ).json()["id"]
+        pid = client.post("/api/projects", json={"name": "E2", "archive_dir": str(archive)}).json()[
+            "id"
+        ]
         client.post(f"/api/projects/{pid}/scan")
         pages = client.get(f"/api/projects/{pid}/pages").json()["items"]
         for i, pg in enumerate(pages):
@@ -231,7 +266,13 @@ def test_evaluate_project(tmp_path: Path, monkeypatch):
                 f"/api/pages/{pg['id']}/annotations",
                 json={
                     "items": [
-                        {"label": "Text", "kind": "rect", "points": [[10, 100], [890, 900]], "content": f"Maritime intelligence {i}.", "order_idx": 1},
+                        {
+                            "label": "Text",
+                            "kind": "rect",
+                            "points": [[10, 100], [890, 900]],
+                            "content": f"Maritime intelligence {i}.",
+                            "order_idx": 1,
+                        },
                     ]
                 },
             )
@@ -279,6 +320,7 @@ def test_evaluate_project(tmp_path: Path, monkeypatch):
     except ValueError:
         pass
 
+
 # --- resolution of the image sent to the model --------------------------------
 def test_min_pixels_upscales_and_never_shrinks():
     """`min_pixels` is a MINIMUM, as in the official repo's `load_image`.
@@ -288,9 +330,8 @@ def test_min_pixels_upscales_and_never_shrinks():
     `max_pixels 1003520` is an easy mistake and leads to reducing images that should have been
     left alone.
     """
-    from PIL import Image
-
     from app.services.inference import LAYOUT_MIN_PIXELS, _fit_pixels
+    from PIL import Image
 
     small = Image.new("RGB", (400, 300))
     grown = _fit_pixels(small, min_pixels=LAYOUT_MIN_PIXELS)
@@ -311,9 +352,8 @@ def test_layout_caps_oversized_archive_scans():
     boxes; at 2 MP it returns Title, number, date and body. The cap holds only for the layout:
     on text and table crops reducing would lose the characters.
     """
-    from PIL import Image
-
     from app.services.inference import LAYOUT_MAX_PIXELS, _fit_pixels
+    from PIL import Image
 
     scan = Image.new("RGB", (2864, 3952))
     capped = _fit_pixels(scan, max_pixels=LAYOUT_MAX_PIXELS)
@@ -328,13 +368,12 @@ def test_end2end_applies_the_official_pixel_cap_and_keeps_table_otsl_content():
     exports it as `MOCR2_MAX_PIXELS`: from there it holds for every `batch_inference`, end2end
     included. Our equivalent is `config.VLLM_MAX_PIXELS`, which each client can override.
     """
-    from PIL import Image
-
     from app.services.inference import (
         END2END_MAX_TOKENS,
         END2END_PROMPT,
         VllmClient,
     )
+    from PIL import Image
 
     seen: dict = {}
 
@@ -346,9 +385,7 @@ def test_end2end_applies_the_official_pixel_cap_and_keeps_table_otsl_content():
                 "'content':'<fcel>Abidjan<fcel>Li<nl><fcel>Accra<fcel>Br'}]"
             )
 
-    items = FakeClient(url="http://127.0.0.1:9/v1").end2end(
-        Image.new("RGB", (2864, 3952))
-    )
+    items = FakeClient(url="http://127.0.0.1:9/v1").end2end(Image.new("RGB", (2864, 3952)))
     assert seen["pixels"] <= 1_003_520
     assert seen["pixels"] > 0.98 * 1_003_520  # scaled to the cap, not beyond
     assert seen["prompt"] == END2END_PROMPT
@@ -360,9 +397,8 @@ def test_end2end_applies_the_official_pixel_cap_and_keeps_table_otsl_content():
 def test_end2end_sends_the_image_asis_when_the_cap_is_removed():
     """Cap disabled (`TABULARIUM_VLLM_MAX_PIXELS=0`) = no rescaling of ours, like
     `core_runner.py` without `MOCR2_MAX_PIXELS`."""
-    from PIL import Image
-
     from app.services.inference import VllmClient
+    from PIL import Image
 
     seen: dict = {}
 
@@ -371,9 +407,7 @@ def test_end2end_sends_the_image_asis_when_the_cap_is_removed():
             seen.update(pixels=image.width * image.height)
             return "[{'bbox':[10,20,900,980],'label':'Table','content':'<fcel>A'}]"
 
-    FakeClient(url="http://127.0.0.1:9/v1", max_pixels=None).end2end(
-        Image.new("RGB", (2864, 3952))
-    )
+    FakeClient(url="http://127.0.0.1:9/v1", max_pixels=None).end2end(Image.new("RGB", (2864, 3952)))
     assert seen["pixels"] == 2864 * 3952
 
 
@@ -387,9 +421,8 @@ def test_table_grid_repeats_the_header_on_every_band():
     header row returns in every result and must be removed, otherwise it appears halfway down
     the table.
     """
-    from PIL import Image
-
     from app.services.inference import VllmClient
+    from PIL import Image
 
     heights: list[int] = []
 
@@ -426,10 +459,9 @@ def test_table_grid_normalises_to_the_modal_column_count():
     9 into one of 17 full of empty cells (observed on the corpus). The mode is robust to that
     case; the text that overflows ends up in the last cell instead of being thrown away.
     """
-    from PIL import Image
-
     from app.domain import otsl
     from app.services.inference import VllmClient
+    from PIL import Image
 
     calls = {"n": 0}
 
@@ -461,9 +493,8 @@ def test_table_grid_normalises_to_the_modal_column_count():
 
 def test_table_grid_without_row_bounds_falls_back_to_fixed_bands():
     """Without known row boundaries it is cut anyway, at regular intervals."""
-    from PIL import Image
-
     from app.services.inference import VllmClient
+    from PIL import Image
 
     class FakeClient(VllmClient):
         def _chat(self, image, prompt, max_tokens=4096, min_pixels=None, **kwargs):
@@ -483,7 +514,6 @@ def test_ping_uses_the_client_timeout():
     inference server is off.
     """
     import requests
-
     from app.services.inference import VllmClient
 
     seen: dict = {}
@@ -506,9 +536,8 @@ def test_layout_lands_on_the_official_one_megapixel_working_point():
     """The official `get_layout()` asks for `min_pixels=1003520` and the global cap is 1003520:
     minimum and maximum coincide, so the layout always sees 1 MP, starting from an 11 MP scan as
     well as from a thumbnail."""
-    from PIL import Image
-
     from app.services.inference import VllmClient
+    from PIL import Image
 
     seen: list[int] = []
 
@@ -548,10 +577,12 @@ def test_default_pixel_preprocessing_is_model_specific(monkeypatch):
 
     monkeypatch.delenv("TABULARIUM_VLLM_MAX_PIXELS", raising=False)
     dots = inference.VllmClient(
-        url="http://127.0.0.1:9/v1", adapter=get_adapter("dots-ocr"),
+        url="http://127.0.0.1:9/v1",
+        adapter=get_adapter("dots-ocr"),
     )
     monkey = inference.VllmClient(
-        url="http://127.0.0.1:9/v1", adapter=get_adapter("monkeyocrv2-parsing"),
+        url="http://127.0.0.1:9/v1",
+        adapter=get_adapter("monkeyocrv2-parsing"),
     )
     assert dots.max_pixels == 11_289_600
     assert monkey.max_pixels == 1_003_520
@@ -562,13 +593,18 @@ def test_qwen_pixel_controls_are_loaded_from_per_model_settings(monkeypatch):
     from app.services.model_adapters import get_adapter
 
     monkeypatch.delenv("TABULARIUM_VLLM_MAX_PIXELS", raising=False)
-    monkeypatch.setattr(model_settings, "get_settings", lambda _adapter_id: {
-        "recommended": {"image": {"min_pixels": None, "max_pixels": None}},
-        "overrides": {"image": {"min_pixels": 150_000, "max_pixels": 2_500_000}},
-        "effective": {"image": {"min_pixels": 150_000, "max_pixels": 2_500_000}},
-    })
+    monkeypatch.setattr(
+        model_settings,
+        "get_settings",
+        lambda _adapter_id: {
+            "recommended": {"image": {"min_pixels": None, "max_pixels": None}},
+            "overrides": {"image": {"min_pixels": 150_000, "max_pixels": 2_500_000}},
+            "effective": {"image": {"min_pixels": 150_000, "max_pixels": 2_500_000}},
+        },
+    )
     qwen = inference.VllmClient(
-        url="http://127.0.0.1:9/v1", adapter=get_adapter("qwen3-vl-8b"),
+        url="http://127.0.0.1:9/v1",
+        adapter=get_adapter("qwen3-vl-8b"),
     )
     assert qwen.min_pixels == 150_000
     assert qwen.max_pixels == 2_500_000
@@ -585,10 +621,9 @@ def test_the_table_budget_never_exceeds_the_context_the_adapter_serves():
     """vLLM refuses with 400 a request whose `max_tokens` exceeds the context — it does not
     truncate it. Asking for 8192 output tokens from DeepSeek-OCR-2, served with `--max-model-len
     8192`, made the call fail."""
-    from PIL import Image
-
     from app.services.inference import TABLE_MAX_TOKENS, VllmClient
     from app.services.model_adapters import get_adapter, list_adapters
+    from PIL import Image
 
     seen: dict = {}
 
@@ -633,13 +668,25 @@ def test_model_drafts_on_an_approved_page_are_not_gold(tmp_path: Path):
         archive = tmp_path / "archive_gold"
         archive.mkdir(parents=True)
         Image.new("RGB", (900, 1300), (215, 215, 215)).save(archive / "p.png")
-        pid = client.post("/api/projects", json={"name": "G", "archive_dir": str(archive)}).json()["id"]
+        pid = client.post("/api/projects", json={"name": "G", "archive_dir": str(archive)}).json()[
+            "id"
+        ]
         client.post(f"/api/projects/{pid}/scan")
         page_id = client.get(f"/api/projects/{pid}/pages").json()["items"][0]["id"]
         client.put(
             f"/api/pages/{page_id}/annotations",
-            json={"items": [{"label": "Text", "kind": "rect", "points": [[10, 100], [890, 900]],
-                             "content": "Approved by a person.", "order_idx": 1, "confirmed": True}]},
+            json={
+                "items": [
+                    {
+                        "label": "Text",
+                        "kind": "rect",
+                        "points": [[10, 100], [890, 900]],
+                        "content": "Approved by a person.",
+                        "order_idx": 1,
+                        "confirmed": True,
+                    }
+                ]
+            },
         )
 
     with connect() as conn:
@@ -676,7 +723,9 @@ def test_evaluate_api_runs_in_background(tmp_path: Path, monkeypatch):
     archive.mkdir(parents=True)
     Image.new("RGB", (900, 1300), (215, 215, 215)).save(archive / "p.png")
     with TestClient(app) as client:
-        pid = client.post("/api/projects", json={"name": "BG", "archive_dir": str(archive)}).json()["id"]
+        pid = client.post("/api/projects", json={"name": "BG", "archive_dir": str(archive)}).json()[
+            "id"
+        ]
         started = client.post(f"/api/projects/{pid}/evaluate", json={"with_text": False})
         assert started.status_code == 200, started.text
         assert started.json()["state"] == "running"
@@ -703,7 +752,9 @@ def test_evaluate_api_reports_errors_through_status(tmp_path: Path, monkeypatch)
     archive.mkdir(parents=True)
     Image.new("RGB", (900, 1300), (215, 215, 215)).save(archive / "p.png")
     with TestClient(app) as client:
-        pid = client.post("/api/projects", json={"name": "ERR", "archive_dir": str(archive)}).json()["id"]
+        pid = client.post(
+            "/api/projects", json={"name": "ERR", "archive_dir": str(archive)}
+        ).json()["id"]
         client.post(f"/api/projects/{pid}/evaluate", json={})
         for _ in range(100):
             status = client.get(f"/api/projects/{pid}/evaluate/status").json()
@@ -716,12 +767,16 @@ def test_evaluate_api_reports_errors_through_status(tmp_path: Path, monkeypatch)
 def test_evaluate_status_survives_backend_restart(tmp_path: Path, monkeypatch):
     """The status is on disk: after a restart the last report is still there, and a
     run that was in progress is reported as interrupted instead of running forever."""
-    monkeypatch.setattr(evmod, "evaluate_project", lambda project_id, **_kw: {"pages": [], "project_id": project_id})
+    monkeypatch.setattr(
+        evmod, "evaluate_project", lambda project_id, **_kw: {"pages": [], "project_id": project_id}
+    )
     archive = tmp_path / "archive-restart"
     archive.mkdir(parents=True)
     Image.new("RGB", (900, 1300), (215, 215, 215)).save(archive / "p.png")
     with TestClient(app) as client:
-        pid = client.post("/api/projects", json={"name": "RS", "archive_dir": str(archive)}).json()["id"]
+        pid = client.post("/api/projects", json={"name": "RS", "archive_dir": str(archive)}).json()[
+            "id"
+        ]
         client.post(f"/api/projects/{pid}/evaluate", json={})
         for _ in range(100):
             if client.get(f"/api/projects/{pid}/evaluate/status").json()["state"] != "running":
@@ -745,12 +800,24 @@ def test_a_page_whose_image_is_missing_is_excluded_not_scored_as_empty(tmp_path,
         archive = tmp_path / "archive3"
         archive.mkdir(parents=True)
         Image.new("RGB", (900, 1300), (215, 215, 215)).save(archive / "p.png")
-        pid = client.post("/api/projects", json={"name": "E3", "archive_dir": str(archive)}).json()["id"]
+        pid = client.post("/api/projects", json={"name": "E3", "archive_dir": str(archive)}).json()[
+            "id"
+        ]
         client.post(f"/api/projects/{pid}/scan")
         page = client.get(f"/api/projects/{pid}/pages").json()["items"][0]
         client.put(
             f"/api/pages/{page['id']}/annotations",
-            json={"items": [{"label": "Text", "kind": "rect", "points": [[10, 100], [890, 900]], "content": "x", "order_idx": 1}]},
+            json={
+                "items": [
+                    {
+                        "label": "Text",
+                        "kind": "rect",
+                        "points": [[10, 100], [890, 900]],
+                        "content": "x",
+                        "order_idx": 1,
+                    }
+                ]
+            },
         )
     from app.db import connect
 
@@ -768,17 +835,22 @@ def test_baseline_without_any_page_still_returns_the_comparison(tmp_path, monkey
 
     def fake(_pid, *, server_url=None, **_k):
         mean = None if server_url == "http://127.0.0.1:9/v1" else 0.2
-        return {"aggregates": {
-            "layout": {"recall": 1.0, "precision": 1.0},
-            "text": {"mean_cer": None},
-            "order": {"mean_levenshtein_norm": mean},
-        }}
+        return {
+            "aggregates": {
+                "layout": {"recall": 1.0, "precision": 1.0},
+                "text": {"mean_cer": None},
+                "order": {"mean_levenshtein_norm": mean},
+            }
+        }
 
     monkeypatch.setattr(evmod, "evaluate_project", fake)
     with TestClient(app) as client:
         r = client.post(
             f"/api/projects/{pid}/evaluate",
-            json={"server_url": "http://127.0.0.1:8/v1", "baseline_server_url": "http://127.0.0.1:9/v1"},
+            json={
+                "server_url": "http://127.0.0.1:8/v1",
+                "baseline_server_url": "http://127.0.0.1:9/v1",
+            },
         )
         assert r.status_code == 200, r.text
         for _ in range(100):
@@ -808,7 +880,8 @@ def test_an_evaluation_is_on_disk_before_it_is_announced_as_ended(monkeypatch):
     monkeypatch.setattr(evmod, "evaluate_with_baseline", lambda project_id, **_kw: {"pages": []})
     seen: list[tuple[str, str]] = []
     monkeypatch.setattr(
-        evmod, "_save_state",
+        evmod,
+        "_save_state",
         lambda project_id, job: seen.append((job["state"], evmod._JOBS[project_id]["state"])),
     )
     try:

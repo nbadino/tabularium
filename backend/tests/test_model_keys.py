@@ -6,19 +6,19 @@ it, encrypted; a run uses the key of whoever started it; a user without a key ca
 the model and is told how to add one. Nobody, administrators included, can read another
 user's key back, not even masked.
 """
+
 from __future__ import annotations
 
 import time
 from pathlib import Path
 
 import pytest
-from fastapi.testclient import TestClient
-from PIL import Image
-
 from app import config
 from app.db import connect, init_db
 from app.main import app
 from app.services import users as usersvc
+from fastapi.testclient import TestClient
+from PIL import Image
 
 PASSWORD = "password123"
 ADMIN_KEY = "llx-admin-secret-0001"
@@ -60,7 +60,9 @@ def _auth_on(monkeypatch):
         conn.execute("DELETE FROM meta WHERE key LIKE 'inference%'")
         conn.executemany("INSERT INTO meta (key, value) VALUES (?, ?)", [tuple(r) for r in meta])
         conn.execute("DELETE FROM secrets")
-        conn.executemany("INSERT INTO secrets (name, ciphertext) VALUES (?, ?)", [tuple(r) for r in secrets])
+        conn.executemany(
+            "INSERT INTO secrets (name, ciphertext) VALUES (?, ?)", [tuple(r) for r in secrets]
+        )
         conn.execute("DELETE FROM user_model_keys")
         conn.execute("DELETE FROM compute_profiles")
 
@@ -77,7 +79,9 @@ def _login(username: str) -> TestClient:
     return client
 
 
-def _project(admin: TestClient, root: Path, members: list[dict], pages: int = 2) -> tuple[int, list[int]]:
+def _project(
+    admin: TestClient, root: Path, members: list[dict], pages: int = 2
+) -> tuple[int, list[int]]:
     archive = root / "archive"
     archive.mkdir(parents=True, exist_ok=True)
     for index in range(pages):
@@ -167,8 +171,12 @@ def test_saving_a_model_keeps_the_key_as_the_admins_own():
     assert saved["key_required"] is True and saved["has_key"] is True
 
     with connect() as conn:
-        row = conn.execute("SELECT credential_ref FROM compute_profiles WHERE id=?", (saved["id"],)).fetchone()
-        owners = conn.execute("SELECT user_id FROM user_model_keys WHERE profile_id=?", (saved["id"],)).fetchall()
+        row = conn.execute(
+            "SELECT credential_ref FROM compute_profiles WHERE id=?", (saved["id"],)
+        ).fetchone()
+        owners = conn.execute(
+            "SELECT user_id FROM user_model_keys WHERE profile_id=?", (saved["id"],)
+        ).fetchall()
         stored = conn.execute("SELECT ciphertext FROM user_model_keys").fetchone()["ciphertext"]
     assert row["credential_ref"] is None, "the profile no longer carries a shared key"
     assert [r["user_id"] for r in owners] == [admin_user["id"]]
@@ -214,7 +222,9 @@ def test_each_run_uses_the_key_of_the_user_who_starts_it(tmp_path, recorder):
     project_id, pages = _project(admin, tmp_path, [editor_user])
 
     for profile, key in ((ocria, EDITOR_KEY), (argon, "sk-editor-argon")):
-        response = editor.put(f"/api/consensus/profiles/{profile['id']}/key", json={"api_key": f"  {key}  "})
+        response = editor.put(
+            f"/api/consensus/profiles/{profile['id']}/key", json={"api_key": f"  {key}  "}
+        )
         assert response.status_code == 200, response.text
         assert response.json() == {"id": profile["id"], "key_required": True, "has_key": True}
         assert key not in response.text
@@ -278,12 +288,17 @@ def test_a_recognition_retry_stays_on_the_saved_model(tmp_path, recorder, monkey
         def end2end(self, image, **_kwargs):
             raise RuntimeError("401 invalid key")
 
-    monkeypatch.setattr(consensus.inference, "client_for_profile", lambda profile, *, api_key, **_k: Refused())
+    monkeypatch.setattr(
+        consensus.inference, "client_for_profile", lambda profile, *, api_key, **_k: Refused()
+    )
     run = admin.post(
         f"/api/projects/{project_id}/recognition-runs",
         json={"page_ids": pages, "profile_id": ocria["id"], "stop_policy": "none"},
     ).json()
-    assert _wait_recognition(admin, project_id, run["id"])["state"] in {"failed", "finished_with_errors"}
+    assert _wait_recognition(admin, project_id, run["id"])["state"] in {
+        "failed",
+        "finished_with_errors",
+    }
 
     monkeypatch.setattr(consensus.inference, "client_for_profile", recorder)
     retried = admin.post(f"/api/projects/{project_id}/recognition-runs/{run['id']}/retry")
@@ -306,7 +321,11 @@ def test_nobody_reads_another_users_key():
     assert mine[ocria["id"]]["has_key"] is False
     assert theirs[ocria["id"]]["has_key"] is True
     for client in (admin, editor):
-        for path in ("/api/consensus/profiles", "/api/system/compute-profiles", "/api/system/inference"):
+        for path in (
+            "/api/consensus/profiles",
+            "/api/system/compute-profiles",
+            "/api/system/inference",
+        ):
             body = client.get(path).text
             assert EDITOR_KEY not in body and EDITOR_KEY[-4:] not in body, path
 
@@ -316,10 +335,18 @@ def test_key_routes_need_a_login_and_a_real_saved_model():
     admin = _login("admin")
     ocria = _save(admin, OCRIA, "OCRia")
     anonymous = TestClient(app)
-    assert anonymous.put(f"/api/consensus/profiles/{ocria['id']}/key", json={"api_key": "x"}).status_code == 401
+    assert (
+        anonymous.put(
+            f"/api/consensus/profiles/{ocria['id']}/key", json={"api_key": "x"}
+        ).status_code
+        == 401
+    )
     assert anonymous.delete(f"/api/consensus/profiles/{ocria['id']}/key").status_code == 401
     assert admin.put("/api/consensus/profiles/99999/key", json={"api_key": "x"}).status_code == 404
-    assert admin.put(f"/api/consensus/profiles/{ocria['id']}/key", json={"api_key": "   "}).status_code == 422
+    assert (
+        admin.put(f"/api/consensus/profiles/{ocria['id']}/key", json={"api_key": "   "}).status_code
+        == 422
+    )
 
 
 def test_deleting_a_user_or_a_model_deletes_its_keys():
@@ -331,7 +358,12 @@ def test_deleting_a_user_or_a_model_deletes_its_keys():
     with connect() as conn:
         conn.execute("DELETE FROM sessions WHERE user_id=?", (editor_user["id"],))
         conn.execute("DELETE FROM users WHERE id=?", (editor_user["id"],))
-        assert conn.execute("SELECT count(*) FROM user_model_keys WHERE user_id=?", (editor_user["id"],)).fetchone()[0] == 0
+        assert (
+            conn.execute(
+                "SELECT count(*) FROM user_model_keys WHERE user_id=?", (editor_user["id"],)
+            ).fetchone()[0]
+            == 0
+        )
     assert admin.delete(f"/api/consensus/profiles/{ocria['id']}").status_code == 204
     with connect() as conn:
         assert conn.execute("SELECT count(*) FROM user_model_keys").fetchone()[0] == 0

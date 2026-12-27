@@ -6,10 +6,12 @@ the UI *why* it cannot be trained), the native label map and the cloud template.
 `serve_recipes`, `train_recipes`, `model_labels` and `model_registry` derive their
 entries from this spec, so there is no second place to update.
 """
+
 from __future__ import annotations
 
 from ..models.base import Declared, ModelSpec, NotApplicable, SettingsSpec
 from ..models.types import ServeRecipe
+
 SPEC = ModelSpec(
     adapter_id="lightonocr-3",
     serve=Declared(
@@ -24,8 +26,10 @@ SPEC = ModelSpec(
             # imports a class transformers 5.17 renamed, so the image pins 5.16.1.
             transformers_version="5.16.1",
             serve_args=(
-                "--limit-mm-per-prompt", '{"image": 1}',
-                "--mm-processor-cache-gb", "0",
+                "--limit-mm-per-prompt",
+                '{"image": 1}',
+                "--mm-processor-cache-gb",
+                "0",
                 "--no-enable-prefix-caching",
             ),
             source=(

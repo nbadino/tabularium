@@ -1,4 +1,5 @@
 """Markdown and searchable PDF exports of a recognition run."""
+
 from __future__ import annotations
 
 import re
@@ -7,30 +8,48 @@ import zlib
 from pathlib import Path
 
 import pytest
-from fastapi.testclient import TestClient
-from PIL import Image
-
 from app.main import app
 from app.services import run_documents, searchable_pdf
-
+from fastapi.testclient import TestClient
+from PIL import Image
 
 # ── Markdown ────────────────────────────────────────────────────────────────
 
 
 def test_labels_shape_the_markdown():
-    assert run_documents.block_markdown({"label": "Title", "content": "SAILING\nVESSELS."}) == "# SAILING VESSELS."
-    assert run_documents.block_markdown({"label": "Section-header", "content": "Arrivals"}) == "## Arrivals"
-    assert run_documents.block_markdown({"label": "List-item", "content": "• Pamir, from Port Victoria"}) == "- Pamir, from Port Victoria"
+    assert (
+        run_documents.block_markdown({"label": "Title", "content": "SAILING\nVESSELS."})
+        == "# SAILING VESSELS."
+    )
+    assert (
+        run_documents.block_markdown({"label": "Section-header", "content": "Arrivals"})
+        == "## Arrivals"
+    )
+    assert (
+        run_documents.block_markdown(
+            {"label": "List-item", "content": "• Pamir, from Port Victoria"}
+        )
+        == "- Pamir, from Port Victoria"
+    )
     assert run_documents.block_markdown({"label": "List-item", "content": "1. first"}) == "1. first"
-    assert run_documents.block_markdown({"label": "Formula", "content": "E = mc^2"}) == "$$\nE = mc^2\n$$"
+    assert (
+        run_documents.block_markdown({"label": "Formula", "content": "E = mc^2"})
+        == "$$\nE = mc^2\n$$"
+    )
     # A custom label is a paragraph, never dropped.
     assert run_documents.block_markdown({"label": "Ship-entry", "content": "Pamir"}) == "Pamir"
     assert run_documents.block_markdown({"label": "Picture", "content": ""}) == ""
 
 
 def test_markdown_from_a_model_is_kept():
-    assert run_documents.block_markdown({"label": "Title", "content": "## Already marked"}) == "## Already marked"
-    assert run_documents.block_markdown({"label": "Text", "content": "Some **bold** text"}) == "Some **bold** text"
+    assert (
+        run_documents.block_markdown({"label": "Title", "content": "## Already marked"})
+        == "## Already marked"
+    )
+    assert (
+        run_documents.block_markdown({"label": "Text", "content": "Some **bold** text"})
+        == "Some **bold** text"
+    )
 
 
 def test_html_table_becomes_a_pipe_table():
@@ -51,14 +70,24 @@ def test_html_table_becomes_a_pipe_table():
 
 def test_saved_grid_wins_and_drops_phantom_columns():
     grid = {
-        "rows": 2, "cols": 3, "phantom_cols": [1], "header_rows": 1,
+        "rows": 2,
+        "cols": 3,
+        "phantom_cols": [1],
+        "header_rows": 1,
         "cells": [
-            {"r": 0, "c": 0, "text": "Ship"}, {"r": 0, "c": 1, "text": ""}, {"r": 0, "c": 2, "text": "Port"},
-            {"r": 1, "c": 0, "text": "Pamir"}, {"r": 1, "c": 1, "text": ""}, {"r": 1, "c": 2, "text": "Falmouth"},
+            {"r": 0, "c": 0, "text": "Ship"},
+            {"r": 0, "c": 1, "text": ""},
+            {"r": 0, "c": 2, "text": "Port"},
+            {"r": 1, "c": 0, "text": "Pamir"},
+            {"r": 1, "c": 1, "text": ""},
+            {"r": 1, "c": 2, "text": "Falmouth"},
         ],
     }
     block = {"id": 7, "label": "Table", "content": "<table><tr><td>stale</td></tr></table>"}
-    assert run_documents.block_markdown(block, grid) == "| Ship | Port |\n| --- | --- |\n| Pamir | Falmouth |"
+    assert (
+        run_documents.block_markdown(block, grid)
+        == "| Ship | Port |\n| --- | --- |\n| Pamir | Falmouth |"
+    )
 
 
 def test_run_markdown_marks_each_page_and_keeps_order():
@@ -66,10 +95,21 @@ def test_run_markdown_marks_each_page_and_keeps_order():
         "scope": "reviewed",
         "run": {"id": 3},
         "pages": [
-            {"page_id": 1, "rel_path": "volume.pdf", "pdf_page": 0,
-             "blocks": [{"id": 1, "label": "Title", "content": "Index"}, {"id": 2, "label": "Text", "content": "First."}]},
-            {"page_id": 2, "rel_path": "volume.pdf", "pdf_page": 1,
-             "blocks": [{"id": 3, "label": "Text", "content": "Second."}]},
+            {
+                "page_id": 1,
+                "rel_path": "volume.pdf",
+                "pdf_page": 0,
+                "blocks": [
+                    {"id": 1, "label": "Title", "content": "Index"},
+                    {"id": 2, "label": "Text", "content": "First."},
+                ],
+            },
+            {
+                "page_id": 2,
+                "rel_path": "volume.pdf",
+                "pdf_page": 1,
+                "blocks": [{"id": 3, "label": "Text", "content": "Second."}],
+            },
         ],
     }
     assert run_documents.run_markdown(exported, {}) == (
@@ -123,7 +163,9 @@ def _shown_text(pdf: bytes) -> list[str]:
             content = _stream(obj).decode("ascii")
         except (UnicodeDecodeError, zlib.error):
             continue
-        out += [bytes.fromhex(h).decode("utf-16-be") for h in re.findall(r"<([0-9A-F]+)> Tj", content)]
+        out += [
+            bytes.fromhex(h).decode("utf-16-be") for h in re.findall(r"<([0-9A-F]+)> Tj", content)
+        ]
     return out
 
 
@@ -137,7 +179,18 @@ def test_glyphless_font_is_a_valid_truetype_file():
     count = int.from_bytes(font[4:6], "big")
     tags = [font[12 + 16 * i : 16 + 16 * i] for i in range(count)]
     assert tags == sorted(tags)
-    assert {b"cmap", b"glyf", b"head", b"hhea", b"hmtx", b"loca", b"maxp", b"name", b"post", b"OS/2"} == set(tags)
+    assert {
+        b"cmap",
+        b"glyf",
+        b"head",
+        b"hhea",
+        b"hmtx",
+        b"loca",
+        b"maxp",
+        b"name",
+        b"post",
+        b"OS/2",
+    } == set(tags)
     # The whole-font checksum, with checkSumAdjustment in place, is the magic number.
     assert searchable_pdf._checksum(font) == 0xB1B0AFBA
 
@@ -145,8 +198,18 @@ def test_glyphless_font_is_a_valid_truetype_file():
 def test_pdf_is_well_formed_and_carries_the_text(tmp_path: Path):
     image = Image.new("RGB", (1700, 2200), "white")
     blocks = [
-        {"id": 1, "label": "Title", "content": "SAILING VESSELS.", "points": [[200, 180], [900, 260]]},
-        {"id": 2, "label": "Text", "content": "Città di Genova — arrivi", "points": [[200, 300], [1500, 360]]},
+        {
+            "id": 1,
+            "label": "Title",
+            "content": "SAILING VESSELS.",
+            "points": [[200, 180], [900, 260]],
+        },
+        {
+            "id": 2,
+            "label": "Text",
+            "content": "Città di Genova — arrivi",
+            "points": [[200, 300], [1500, 360]],
+        },
         {"id": 3, "label": "Text", "content": "no box", "points": []},
     ]
     pdf = b"".join(searchable_pdf.write_pdf([_page(image, blocks), _page(None, [])], title="Prova"))
@@ -158,7 +221,11 @@ def test_pdf_is_well_formed_and_carries_the_text(tmp_path: Path):
     assert b"/MediaBox [0 0 612.000 792.000]" in pages[0]
     assert b"/Count 2" in next(obj for obj in objects.values() if b"/Type /Pages" in obj)
     assert _shown_text(pdf) == ["SAILING VESSELS.", "Città di Genova — arrivi", "no box"]
-    content = next(_stream(o).decode() for o in objects.values() if b"stream\n" in o and b"BT 3 Tr" in _stream(o))
+    content = next(
+        _stream(o).decode()
+        for o in objects.values()
+        if b"stream\n" in o and b"BT 3 Tr" in _stream(o)
+    )
     assert "BT 3 Tr /F1 1 Tf" in content  # invisible text over the image
     assert "/Im0 Do" in content
 
@@ -173,19 +240,28 @@ def test_paragraph_is_spread_over_the_lines_of_its_box():
     line = "En San Felices de Buelna o en Corrales de Buelna (Santander). Incluido"
     assert len(searchable_pdf.text_lines(line, (0, 0, 741, 55))) == 1
     # A content that already says where lines break is kept as it is.
-    assert [l.text for l in searchable_pdf.text_lines("a\nb", (0, 0, 400, 120))] == ["a", "b"]
+    assert [item.text for item in searchable_pdf.text_lines("a\nb", (0, 0, 400, 120))] == ["a", "b"]
 
 
 def test_table_cells_go_where_the_grid_puts_them():
     grid = {
-        "rows": 2, "cols": 2, "vlines": [0, 0.5, 1], "hlines": [0, 0.5, 1],
-        "cells": [{"r": 0, "c": 0, "text": "Ship"}, {"r": 0, "c": 1, "text": "Port"},
-                  {"r": 1, "c": 0, "text": "Pamir"}, {"r": 1, "c": 1, "text": ""}],
+        "rows": 2,
+        "cols": 2,
+        "vlines": [0, 0.5, 1],
+        "hlines": [0, 0.5, 1],
+        "cells": [
+            {"r": 0, "c": 0, "text": "Ship"},
+            {"r": 0, "c": 1, "text": "Port"},
+            {"r": 1, "c": 0, "text": "Pamir"},
+            {"r": 1, "c": 1, "text": ""},
+        ],
     }
     block = {"id": 9, "label": "Table", "content": "", "points": [[100, 100], [300, 300]]}
     lines = searchable_pdf.block_lines(block, grid, (1000, 1000))
-    assert [(l.text, l.x0, l.y0, l.x1, l.y1) for l in lines] == [
-        ("Ship ", 100, 100, 200, 200), ("Port ", 200, 100, 300, 200), ("Pamir ", 100, 200, 200, 300),
+    assert [(item.text, item.x0, item.y0, item.x1, item.y1) for item in lines] == [
+        ("Ship ", 100, 100, 200, 200),
+        ("Port ", 200, 100, 300, 200),
+        ("Pamir ", 100, 200, 200, 300),
     ]
 
 
@@ -202,9 +278,18 @@ def test_text_is_extracted_by_a_real_pdf_engine(tmp_path: Path):
     pdfium = pytest.importorskip("pypdfium2")
     image = Image.new("RGB", (1700, 2200), "white")
     blocks = [
-        {"id": 1, "label": "Title", "content": "SAILING VESSELS.", "points": [[200, 180], [900, 260]]},
-        {"id": 2, "label": "Table", "content": "<table><tr><td>Pamir</td><td>Fi</td></tr></table>",
-         "points": [[200, 600], [1500, 700]]},
+        {
+            "id": 1,
+            "label": "Title",
+            "content": "SAILING VESSELS.",
+            "points": [[200, 180], [900, 260]],
+        },
+        {
+            "id": 2,
+            "label": "Table",
+            "content": "<table><tr><td>Pamir</td><td>Fi</td></tr></table>",
+            "points": [[200, 600], [1500, 700]],
+        },
     ]
     path = tmp_path / "out.pdf"
     path.write_bytes(b"".join(searchable_pdf.write_pdf([_page(image, blocks)])))
@@ -233,15 +318,26 @@ def test_run_exports_markdown_and_searchable_pdf(tmp_path, monkeypatch):
     archive.mkdir()
     Image.new("RGB", (200, 300), "white").save(archive / "registro.png")
     with TestClient(app) as client:
-        project_id = client.post("/api/projects", json={"name": "Docs", "archive_dir": str(archive)}).json()["id"]
+        project_id = client.post(
+            "/api/projects", json={"name": "Docs", "archive_dir": str(archive)}
+        ).json()["id"]
         client.post(f"/api/projects/{project_id}/scan")
-        page_ids = [p["id"] for p in client.get(f"/api/projects/{project_id}/pages").json()["items"]]
+        page_ids = [
+            p["id"] for p in client.get(f"/api/projects/{project_id}/pages").json()["items"]
+        ]
         run_id = client.post(
             f"/api/projects/{project_id}/recognition-runs",
-            json={"page_ids": page_ids, "engine": "ocr", "mode": "replace_drafts", "stop_policy": "none"},
+            json={
+                "page_ids": page_ids,
+                "engine": "ocr",
+                "mode": "replace_drafts",
+                "stop_policy": "none",
+            },
         ).json()["id"]
         for _ in range(200):
-            state = client.get(f"/api/projects/{project_id}/recognition-runs/{run_id}").json()["state"]
+            state = client.get(f"/api/projects/{project_id}/recognition-runs/{run_id}").json()[
+                "state"
+            ]
             if state not in {"queued", "running"}:
                 break
             time.sleep(0.02)
@@ -286,15 +382,24 @@ def test_run_exports_text_and_csv_include_saved_table_grids(tmp_path, monkeypatc
     archive.mkdir()
     Image.new("RGB", (200, 300), "white").save(archive / "tabella.png")
     with TestClient(app) as client:
-        project_id = client.post("/api/projects", json={"name": "Tables", "archive_dir": str(archive)}).json()["id"]
+        project_id = client.post(
+            "/api/projects", json={"name": "Tables", "archive_dir": str(archive)}
+        ).json()["id"]
         client.post(f"/api/projects/{project_id}/scan")
         page_id = client.get(f"/api/projects/{project_id}/pages").json()["items"][0]["id"]
         run_id = client.post(
             f"/api/projects/{project_id}/recognition-runs",
-            json={"page_ids": [page_id], "engine": "ocr", "mode": "replace_drafts", "stop_policy": "none"},
+            json={
+                "page_ids": [page_id],
+                "engine": "ocr",
+                "mode": "replace_drafts",
+                "stop_policy": "none",
+            },
         ).json()["id"]
         for _ in range(200):
-            state = client.get(f"/api/projects/{project_id}/recognition-runs/{run_id}").json()["state"]
+            state = client.get(f"/api/projects/{project_id}/recognition-runs/{run_id}").json()[
+                "state"
+            ]
             if state not in {"queued", "running"}:
                 break
             time.sleep(0.02)

@@ -74,9 +74,7 @@ weights = modal.Volume.from_name("monkeyocrv2-weights", create_if_missing=True)
 vllm_cache = modal.Volume.from_name("monkeyocrv2-vllm-cache", create_if_missing=True)
 
 image = (
-    modal.Image.from_registry(
-        "nvidia/cuda:12.9.0-devel-ubuntu22.04", add_python="3.11"
-    )
+    modal.Image.from_registry("nvidia/cuda:12.9.0-devel-ubuntu22.04", add_python="3.11")
     .apt_install("git", "gcc", "g++")
     # vLLM with CUDA dependencies; hf_transfer accelerates downloading the weights.
     .pip_install(
@@ -89,13 +87,15 @@ image = (
     .run_commands(
         "git clone --depth 1 https://github.com/Yuliang-Liu/MonkeyOCRv2 /opt/MonkeyOCRv2",
     )
-    .env({
-        # This image contains the CUDA toolkit: we enable the FlashInfer sampler, avoiding the
-        # bottleneck of the Python/native sampler.
-        "VLLM_USE_FLASHINFER_SAMPLER": "1",
-        "HF_XET_HIGH_PERFORMANCE": "1",
-        "MAX_JOBS": "2",
-    })
+    .env(
+        {
+            # This image contains the CUDA toolkit: we enable the FlashInfer sampler, avoiding the
+            # bottleneck of the Python/native sampler.
+            "VLLM_USE_FLASHINFER_SAMPLER": "1",
+            "HF_XET_HIGH_PERFORMANCE": "1",
+            "MAX_JOBS": "2",
+        }
+    )
     .add_local_file(_SCRIPT_DIR / "modal_common.py", remote_path="/root/modal_common.py")
 )
 
@@ -140,7 +140,9 @@ def serve():
     # MODEL_ID can also point to -S-Parsing or to a fine-tuned checkpoint: do not reuse a
     # hard-coded B folder, otherwise an env change silently goes on serving the previous
     # weights.
-    model_dir = f"/weights/{MODEL_VOLUME_PATH}" if MODEL_VOLUME_PATH else f"/weights/{Path(MODEL_ID).name}"
+    model_dir = (
+        f"/weights/{MODEL_VOLUME_PATH}" if MODEL_VOLUME_PATH else f"/weights/{Path(MODEL_ID).name}"
+    )
     if MODEL_VOLUME_PATH:
         if not os.path.isdir(model_dir) or not os.listdir(model_dir):
             raise RuntimeError(f"custom checkpoint not found in the volume: {model_dir}")

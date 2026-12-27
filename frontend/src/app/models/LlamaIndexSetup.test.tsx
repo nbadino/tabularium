@@ -1,6 +1,6 @@
-import { beforeEach, describe, expect, it, vi } from 'vitest'
 import { cleanup, render, screen, waitFor, within } from '@testing-library/react'
 import userEvent from '@testing-library/user-event'
+import { beforeEach, describe, expect, it, vi } from 'vitest'
 import { apiGet, apiPut } from '../../lib/api'
 import {
   saveInferenceToBackend,
@@ -136,13 +136,17 @@ describe('LlamaIndexSetup', () => {
     await user.type(screen.getByLabelText('API key personale'), 'llx-user-key')
     await user.click(screen.getAllByRole('button', { name: 'Salva e usa OCRia-1' })[0])
 
-    await waitFor(() => expect(saveInferenceToBackend).toHaveBeenCalledWith(expect.objectContaining({
-      url: 'https://api.cloud.llamaindex.ai',
-      model: 'ocria-1',
-      adapterId: 'llamaindex-ocria-1',
-      provider: 'llamaindex',
-      apiKey: 'llx-user-key',
-    })))
+    await waitFor(() =>
+      expect(saveInferenceToBackend).toHaveBeenCalledWith(
+        expect.objectContaining({
+          url: 'https://api.cloud.llamaindex.ai',
+          model: 'ocria-1',
+          adapterId: 'llamaindex-ocria-1',
+          provider: 'llamaindex',
+          apiKey: 'llx-user-key',
+        }),
+      ),
+    )
     expect(apiPut).toHaveBeenCalledWith(
       '/system/model-settings/llamaindex-ocria-1',
       expect.objectContaining({
@@ -158,8 +162,13 @@ describe('LlamaIndexSetup', () => {
 
     await screen.findByRole('heading', { name: 'Configurazione OCRia-1' })
     await user.click(screen.getByRole('radio', { name: /Agentic Plus/ }))
-    expect(screen.getByRole('radio', { name: /Agentic Plus/ })).toHaveAttribute('aria-checked', 'true')
-    const watermarkCombo = screen.getAllByRole('combobox').find((el) => el.textContent?.includes('Sposta in fondo'))!
+    expect(screen.getByRole('radio', { name: /Agentic Plus/ })).toHaveAttribute(
+      'aria-checked',
+      'true',
+    )
+    const watermarkCombo = screen
+      .getAllByRole('combobox')
+      .find((el) => el.textContent?.includes('Sposta in fondo'))!
     expect(watermarkCombo).toBeDefined()
     const watermarkOpts = Array.from(
       watermarkCombo.closest('details')!.querySelectorAll<HTMLButtonElement>('[role="option"]'),
@@ -169,10 +178,12 @@ describe('LlamaIndexSetup', () => {
 
     await user.type(screen.getByLabelText('API key personale'), 'llx-user-key')
     await user.click(screen.getAllByRole('button', { name: 'Salva e usa OCRia-1' })[0])
-    await waitFor(() => expect(apiPut).toHaveBeenCalledWith(
-      '/system/model-settings/llamaindex-ocria-1',
-      expect.objectContaining({ workflow: expect.objectContaining({ tier: 'agentic_plus' }) }),
-    ))
+    await waitFor(() =>
+      expect(apiPut).toHaveBeenCalledWith(
+        '/system/model-settings/llamaindex-ocria-1',
+        expect.objectContaining({ workflow: expect.objectContaining({ tier: 'agentic_plus' }) }),
+      ),
+    )
   })
 
   it('shows inline validation on blank API key instead of an unexpected-error notice', async () => {
@@ -254,7 +265,8 @@ describe('LlamaIndexSetup', () => {
 describe('ocriaBlockers', () => {
   it('names what makes a job leave OCRia-1', () => {
     expect(ocriaBlockers({ tier: 'agentic', version: 'latest', custom_prompt: '' })).toEqual([])
-    expect(ocriaBlockers({ tier: 'agentic_plus', version: '2026-09-01', custom_prompt: 'Dates as ISO' }))
-      .toEqual(['tier', 'version', 'prompt'])
+    expect(
+      ocriaBlockers({ tier: 'agentic_plus', version: '2026-09-01', custom_prompt: 'Dates as ISO' }),
+    ).toEqual(['tier', 'version', 'prompt'])
   })
 })

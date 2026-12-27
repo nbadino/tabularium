@@ -4,16 +4,22 @@ These assertions defend a product promise: Tabularium says what runs on *this* m
 it does not run it says why. A test that passed only on Linux would falsify the promise, so the
 platform is simulated.
 """
+
 from __future__ import annotations
 
 from types import SimpleNamespace
 
-import pytest
-
 from app.services import hardware
 
 
-def _machine(monkeypatch, *, system: str, machine: str, gpus: list[dict] | None = None, memory_gb: float = 24.0):
+def _machine(
+    monkeypatch,
+    *,
+    system: str,
+    machine: str,
+    gpus: list[dict] | None = None,
+    memory_gb: float = 24.0,
+):
     monkeypatch.setattr(hardware.platform, "system", lambda: system)
     monkeypatch.setattr(hardware.platform, "machine", lambda: machine)
     monkeypatch.setattr(hardware, "cuda_devices", lambda: gpus or [])
@@ -89,7 +95,9 @@ def test_weights_that_do_not_fit_say_so_instead_of_offering_the_button(monkeypat
 def test_the_mlx_weight_factor_is_what_makes_a_8b_fit_on_24gb(monkeypatch):
     """The MLX checkpoint is quantised to 4 bits: comparing the full weights would produce a
     false "it does not fit" precisely on the models that run best on a Mac."""
-    assert hardware.weight_factor(hardware.RUNTIME_MLX) < hardware.weight_factor(hardware.RUNTIME_VLLM)
+    assert hardware.weight_factor(hardware.RUNTIME_MLX) < hardware.weight_factor(
+        hardware.RUNTIME_VLLM
+    )
     m = _machine(monkeypatch, system="Darwin", machine="arm64", memory_gb=24.0)
     assert hardware.fits_in_memory(16.3, m, runtime=hardware.RUNTIME_MLX) is True
 
@@ -98,7 +106,10 @@ def test_native_mineru_mlx_preflight_does_not_assume_a_four_bit_checkpoint(monke
     m = _machine(monkeypatch, system="Darwin", machine="arm64", memory_gb=4.0)
     assert hardware.weight_factor(hardware.RUNTIME_MLX) == 0.35
     assert hardware.weight_factor(hardware.RUNTIME_MLX, 1.0) == 1.0
-    assert hardware.fits_in_memory(2.5, m, runtime=hardware.RUNTIME_MLX, mlx_weight_factor=1.0) is False
+    assert (
+        hardware.fits_in_memory(2.5, m, runtime=hardware.RUNTIME_MLX, mlx_weight_factor=1.0)
+        is False
+    )
 
 
 def test_the_serve_choice_is_additive_and_leaves_linux_alone(monkeypatch):

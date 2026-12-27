@@ -1,19 +1,30 @@
 // @vitest-environment jsdom
-import { afterEach, describe, expect, it, vi } from 'vitest'
+
 import { act, cleanup, fireEvent, render, screen } from '@testing-library/react'
+import { afterEach, describe, expect, it, vi } from 'vitest'
 import '@testing-library/jest-dom/vitest'
-import { LiveAnnouncer, useLiveAnnounce } from './LiveAnnouncer'
 import { CommandBox } from './cloud/CommandBox'
+import { LiveAnnouncer, useLiveAnnounce } from './LiveAnnouncer'
 
 function Harness() {
   const announce = useLiveAnnounce()
   return (
     <div>
-      <button type="button" onClick={() => announce('Copied')}>polite</button>
-      <button type="button" onClick={() => announce('Network down', { politeness: 'assertive' })}>assertive</button>
-      <button type="button" onClick={() => announce('Phase: rent', { dedupeKey: 'job' })}>poll-rent</button>
-      <button type="button" onClick={() => announce('Phase: train', { dedupeKey: 'job' })}>poll-train</button>
-      <button type="button" onClick={() => announce('', { dedupeKey: 'job' })}>poll-reset</button>
+      <button type="button" onClick={() => announce('Copied')}>
+        polite
+      </button>
+      <button type="button" onClick={() => announce('Network down', { politeness: 'assertive' })}>
+        assertive
+      </button>
+      <button type="button" onClick={() => announce('Phase: rent', { dedupeKey: 'job' })}>
+        poll-rent
+      </button>
+      <button type="button" onClick={() => announce('Phase: train', { dedupeKey: 'job' })}>
+        poll-train
+      </button>
+      <button type="button" onClick={() => announce('', { dedupeKey: 'job' })}>
+        poll-reset
+      </button>
     </div>
   )
 }
@@ -62,7 +73,9 @@ describe('LiveAnnouncer', () => {
     const assertiveBtn = screen.getByRole('button', { name: 'assertive' })
     assertiveBtn.focus()
     fireEvent.click(assertiveBtn)
-    expect(document.querySelector('[data-live-announcer="assertive"]')).toHaveTextContent('Network down')
+    expect(document.querySelector('[data-live-announcer="assertive"]')).toHaveTextContent(
+      'Network down',
+    )
     expect(document.activeElement).toBe(assertiveBtn)
   })
 
@@ -145,7 +158,9 @@ describe('LiveAnnouncer', () => {
     })
 
     expect(writeText).toHaveBeenCalledWith('echo hello')
-    expect(document.querySelector('[data-live-announcer="polite"]')?.textContent?.trim()).not.toBe('')
+    expect(document.querySelector('[data-live-announcer="polite"]')?.textContent?.trim()).not.toBe(
+      '',
+    )
     expect(document.activeElement).toBe(copyBtn)
   })
 })

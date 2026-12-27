@@ -5,10 +5,10 @@ IoU, each match gets a text distance (character edit distance), a layout distanc
 (1 - IoU) and a label check, and tables are aligned row by row and column by column
 before their cells are compared.
 """
+
 from __future__ import annotations
 
 import pytest
-
 from app.domain import consensus as cs
 
 
@@ -96,36 +96,44 @@ def test_identical_outputs_agree_completely():
 
 
 def test_block_score_takes_the_worst_of_text_layout_and_label():
-    page = cs.compare_page({
-        "A": [_block("Text", (0, 0, 100, 100), "Rossi")],
-        "B": [_block("Text", (0, 0, 100, 100), "Russo")],
-    })
+    page = cs.compare_page(
+        {
+            "A": [_block("Text", (0, 0, 100, 100), "Rossi")],
+            "B": [_block("Text", (0, 0, 100, 100), "Russo")],
+        }
+    )
     (cluster,) = page["clusters"]
     assert cluster["text"] == pytest.approx(0.4)
     assert cluster["layout"] == 0.0
     assert cluster["label_agree"] is True
     assert cluster["score"] == pytest.approx(0.4)
 
-    shifted = cs.compare_page({
-        "A": [_block("Text", (0, 0, 100, 100), "Navi")],
-        "B": [_block("Text", (0, 0, 100, 60), "Navi")],
-    })["clusters"][0]
+    shifted = cs.compare_page(
+        {
+            "A": [_block("Text", (0, 0, 100, 100), "Navi")],
+            "B": [_block("Text", (0, 0, 100, 60), "Navi")],
+        }
+    )["clusters"][0]
     assert shifted["text"] == 0.0
     assert shifted["score"] == pytest.approx(0.4)  # 1 - IoU = 1 - 0.6
 
-    relabelled = cs.compare_page({
-        "A": [_block("Title", (0, 0, 100, 100), "Navi")],
-        "B": [_block("Section-header", (0, 0, 100, 100), "Navi")],
-    })["clusters"][0]
+    relabelled = cs.compare_page(
+        {
+            "A": [_block("Title", (0, 0, 100, 100), "Navi")],
+            "B": [_block("Section-header", (0, 0, 100, 100), "Navi")],
+        }
+    )["clusters"][0]
     assert relabelled["label_agree"] is False
     assert relabelled["score"] == pytest.approx(cs.LABEL_MISMATCH)
 
 
 def test_a_block_missing_from_a_model_scores_one():
-    page = cs.compare_page({
-        "A": [_block("Text", (0, 0, 100, 100), "a")],
-        "B": [],
-    })
+    page = cs.compare_page(
+        {
+            "A": [_block("Text", (0, 0, 100, 100), "a")],
+            "B": [],
+        }
+    )
     (cluster,) = page["clusters"]
     assert cluster["missing"] == ["B"]
     assert cluster["score"] == 1.0
@@ -133,10 +141,12 @@ def test_a_block_missing_from_a_model_scores_one():
 
 
 def test_page_agreement_is_weighted_by_block_area():
-    page = cs.compare_page({
-        "A": [_block("Text", (0, 0, 100, 90), "same"), _block("Text", (0, 90, 100, 100), "x")],
-        "B": [_block("Text", (0, 0, 100, 90), "same")],
-    })
+    page = cs.compare_page(
+        {
+            "A": [_block("Text", (0, 0, 100, 90), "same"), _block("Text", (0, 90, 100, 100), "x")],
+            "B": [_block("Text", (0, 0, 100, 90), "same")],
+        }
+    )
     # 90% of the area agrees, the missing 10% scores 1.
     assert page["agreement"] == pytest.approx(0.9)
 
@@ -152,10 +162,12 @@ def test_identical_tables_have_zero_cell_scores():
 
 
 def test_a_differing_cell_is_scored_by_character_distance():
-    table = cs.compare_tables({
-        "A": _grid([["Nave", "Capitano"], ["Aurora", "Rossi"]]),
-        "B": _grid([["Nave", "Capitano"], ["Aurora", "Russo"]]),
-    })
+    table = cs.compare_tables(
+        {
+            "A": _grid([["Nave", "Capitano"], ["Aurora", "Rossi"]]),
+            "B": _grid([["Nave", "Capitano"], ["Aurora", "Russo"]]),
+        }
+    )
     by_pos = {(c["r"], c["c"]): c for c in table["cells"]}
     assert by_pos[(1, 1)]["score"] == pytest.approx(0.4)
     assert by_pos[(1, 1)]["values"] == {"A": "Rossi", "B": "Russo"}
@@ -165,7 +177,15 @@ def test_a_differing_cell_is_scored_by_character_distance():
 def test_an_extra_row_is_aligned_not_shifted():
     """A model that reads one more row must not make every later row disagree."""
     a = _grid([["Nave", "Da"], ["Aurora", "Genova"], ["Bruno", "Napoli"], ["Etna", "Catania"]])
-    b = _grid([["Nave", "Da"], ["Aurora", "Genova"], ["Lampo", "Bari"], ["Bruno", "Napoli"], ["Etna", "Catania"]])
+    b = _grid(
+        [
+            ["Nave", "Da"],
+            ["Aurora", "Genova"],
+            ["Lampo", "Bari"],
+            ["Bruno", "Napoli"],
+            ["Etna", "Catania"],
+        ]
+    )
     table = cs.compare_tables({"A": a, "B": b})
     by_pos = {(c["r"], c["c"]): c for c in table["cells"]}
     assert by_pos[(2, 0)]["values"]["B"] == "Bruno"
@@ -187,11 +207,13 @@ def test_a_missing_column_scores_one_for_that_column():
 def test_table_cluster_uses_the_cell_comparison_for_its_text_channel():
     grid_a = _grid([["Nave", "Da"], ["Aurora", "Genova"]])
     grid_b = _grid([["Nave", "Da"], ["Aurora", "Genovo"]])
-    page = cs.compare_page({
-        # The raw content differs in format (HTML vs OTSL); the grids are what count.
-        "A": [_block("Table", (0, 0, 100, 100), "<table>…</table>", grid_a)],
-        "B": [_block("Table", (0, 0, 100, 100), "<fcel>…", grid_b)],
-    })
+    page = cs.compare_page(
+        {
+            # The raw content differs in format (HTML vs OTSL); the grids are what count.
+            "A": [_block("Table", (0, 0, 100, 100), "<table>…</table>", grid_a)],
+            "B": [_block("Table", (0, 0, 100, 100), "<fcel>…", grid_b)],
+        }
+    )
     (cluster,) = page["clusters"]
     assert cluster["table"] is not None
     assert cluster["text"] == pytest.approx(cluster["table"]["score"])
@@ -207,14 +229,16 @@ def test_pieces_inside_another_models_block_join_its_cluster():
     Both read that area: the pieces are not "missing", they are a different
     segmentation, scored as a layout disagreement with the text compared joined.
     """
-    page = cs.compare_page({
-        "A": [
-            _block("Title", (0, 0, 100, 20), "JAMES POWER"),
-            _block("Text", (0, 22, 100, 40), "Chartering agents"),
-            _block("Text", (0, 42, 100, 60), "London"),
-        ],
-        "B": [_block("Advertisement", (0, 0, 100, 60), "JAMES POWER Chartering agents London")],
-    })
+    page = cs.compare_page(
+        {
+            "A": [
+                _block("Title", (0, 0, 100, 20), "JAMES POWER"),
+                _block("Text", (0, 22, 100, 40), "Chartering agents"),
+                _block("Text", (0, 42, 100, 60), "London"),
+            ],
+            "B": [_block("Advertisement", (0, 0, 100, 60), "JAMES POWER Chartering agents London")],
+        }
+    )
     (cluster,) = page["clusters"]
     assert cluster["missing"] == []
     assert cluster["parts"] == {"A": [0, 1, 2], "B": [0]}
@@ -228,29 +252,46 @@ def test_the_pieces_of_a_split_block_are_compared_whatever_their_order():
 
     The same words in another order are no disagreement; a misread word still is.
     """
-    page = cs.compare_page({
-        "A": [
-            _block("Title", (0, 0, 50, 20), "JAMES POWER"),
-            _block("Title", (50, 0, 100, 20), "CHARTERING AGENTS"),
-            _block("Text", (0, 20, 50, 60), "158 Leadenhall Street"),
-            _block("Text", (50, 20, 100, 60), "Particulars free"),
-        ],
-        "B": [_block("Advertisement", (0, 0, 100, 60), "JAMES POWER 158 Leadenhall Street CHARTERING AGENTS Particulars free")],
-    })
+    page = cs.compare_page(
+        {
+            "A": [
+                _block("Title", (0, 0, 50, 20), "JAMES POWER"),
+                _block("Title", (50, 0, 100, 20), "CHARTERING AGENTS"),
+                _block("Text", (0, 20, 50, 60), "158 Leadenhall Street"),
+                _block("Text", (50, 20, 100, 60), "Particulars free"),
+            ],
+            "B": [
+                _block(
+                    "Advertisement",
+                    (0, 0, 100, 60),
+                    "JAMES POWER 158 Leadenhall Street CHARTERING AGENTS Particulars free",
+                )
+            ],
+        }
+    )
     (cluster,) = page["clusters"]
     assert cluster["split"] is True and cluster["text"] == 0.0
-    misread = cs.compare_page({
-        "A": [_block("Text", (0, 0, 50, 60), "158 Leadenhall Street"), _block("Text", (50, 0, 100, 60), "Particulars free")],
-        "B": [_block("Advertisement", (0, 0, 100, 60), "158 Leadenhall Strect Particulars free")],
-    })
+    misread = cs.compare_page(
+        {
+            "A": [
+                _block("Text", (0, 0, 50, 60), "158 Leadenhall Street"),
+                _block("Text", (50, 0, 100, 60), "Particulars free"),
+            ],
+            "B": [
+                _block("Advertisement", (0, 0, 100, 60), "158 Leadenhall Strect Particulars free")
+            ],
+        }
+    )
     assert misread["clusters"][0]["text"] > 0.0
 
 
 def test_a_block_barely_touching_another_is_still_missing():
-    page = cs.compare_page({
-        "A": [_block("Text", (0, 0, 100, 100), "a"), _block("Note", (90, 90, 200, 200), "n")],
-        "B": [_block("Text", (0, 0, 100, 100), "a")],
-    })
+    page = cs.compare_page(
+        {
+            "A": [_block("Text", (0, 0, 100, 100), "a"), _block("Note", (90, 90, 200, 200), "n")],
+            "B": [_block("Text", (0, 0, 100, 100), "a")],
+        }
+    )
     note = next(c for c in page["clusters"] if c["label"] == "Note")
     assert note["missing"] == ["B"] and note["score"] == 1.0
 
@@ -258,10 +299,12 @@ def test_a_block_barely_touching_another_is_still_missing():
 def test_a_block_that_received_pieces_keeps_them():
     # B's header contains A's two pieces, and is itself inside A's large frame:
     # it must not wander into the frame's cluster and drop the pieces.
-    page = cs.compare_page({
-        "A": [_block("Text", (0, 0, 50, 10), "x"), _block("Text", (50, 0, 100, 10), "y")],
-        "B": [_block("Page-header", (0, 0, 100, 10), "x y")],
-    })
+    page = cs.compare_page(
+        {
+            "A": [_block("Text", (0, 0, 50, 10), "x"), _block("Text", (50, 0, 100, 10), "y")],
+            "B": [_block("Page-header", (0, 0, 100, 10), "x y")],
+        }
+    )
     (cluster,) = page["clusters"]
     assert cluster["parts"] == {"A": [0, 1], "B": [0]}
 
@@ -298,16 +341,19 @@ def test_a_cell_only_one_model_has_scores_one():
 # Cases from Lloyd's Daily Index, 1 April 1920 (OCRia-1 and Gemini on the same pages).
 
 
-@pytest.mark.parametrize(("a", "b", "rules"), [
-    ("Ar Mar 4—In pt Mar 14", "Ar Mar 4-In pt Mar 14", ["dash"]),
-    ("Admiralen Iron", "Admiralen ... ... ... Iron", ["leaders"]),
-    ("Ar Feb 27 [✠ Mar 11, 12", "Ar Feb 27 [✠Mar11,12", ["spacing"]),
-    ("Piraeus", "Piræus", ["ligature"]),
-    ("ʀ", "R", ["small_caps"]),
-    ("*v", "*V", ["case"]),
-    ("Lloyd’s", "Lloyd's", ["quotes"]),
-    ("Ar Dec 29—In pt Feb 4", "Ar Dec 29-In pt  Feb\n4", ["dash"]),
-])
+@pytest.mark.parametrize(
+    ("a", "b", "rules"),
+    [
+        ("Ar Mar 4—In pt Mar 14", "Ar Mar 4-In pt Mar 14", ["dash"]),
+        ("Admiralen Iron", "Admiralen ... ... ... Iron", ["leaders"]),
+        ("Ar Feb 27 [✠ Mar 11, 12", "Ar Feb 27 [✠Mar11,12", ["spacing"]),
+        ("Piraeus", "Piræus", ["ligature"]),
+        ("ʀ", "R", ["small_caps"]),
+        ("*v", "*V", ["case"]),
+        ("Lloyd’s", "Lloyd's", ["quotes"]),
+        ("Ar Dec 29—In pt Feb 4", "Ar Dec 29-In pt  Feb\n4", ["dash"]),
+    ],
+)
 def test_a_difference_the_conventions_explain_is_classified_with_its_rules(a, b, rules):
     found = cs.classify_difference(a, b)
     assert found == {"kind": "convention", "conventions": rules}
@@ -320,27 +366,32 @@ def test_two_rules_together_are_both_named():
     assert found == {"kind": "convention", "conventions": ["dash", "leaders"]}
 
 
-@pytest.mark.parametrize(("a", "b", "kind"), [
-    ("18", "", "digits"),               # a year one model dropped
-    ("Ar Mar 20", "Ar Mar 29", "digits"),
-    ("2594", None, "digits"),           # no aligned cell, and it was a number
-    ("B", "R", "text"),                 # a misreading, whatever its length
-    ("Aculeo Wood", "Aculoo ... Wood", "text"),  # leaders do not hide the misreading
-    ("Fire.", "", "missing"),
-    ("Wood", None, "missing"),
-    ("Genova", "Genova", "same"),
-    ("1523", "15 23", "digits"),        # a space between digits is not spacing
-    ("2594", "2 594", "digits"),
-])
+@pytest.mark.parametrize(
+    ("a", "b", "kind"),
+    [
+        ("18", "", "digits"),  # a year one model dropped
+        ("Ar Mar 20", "Ar Mar 29", "digits"),
+        ("2594", None, "digits"),  # no aligned cell, and it was a number
+        ("B", "R", "text"),  # a misreading, whatever its length
+        ("Aculeo Wood", "Aculoo ... Wood", "text"),  # leaders do not hide the misreading
+        ("Fire.", "", "missing"),
+        ("Wood", None, "missing"),
+        ("Genova", "Genova", "same"),
+        ("1523", "15 23", "digits"),  # a space between digits is not spacing
+        ("2594", "2 594", "digits"),
+    ],
+)
 def test_other_differences_are_digits_text_or_missing(a, b, kind):
     assert cs.classify_difference(a, b)["kind"] == kind
 
 
 def test_a_table_counts_its_cells_by_kind_and_by_rule():
-    table = cs.compare_tables({
-        "A": _grid([["STEAMER—Owner", "Year"], ["Adara", "18"], ["Aculeo", "Piraeus"]]),
-        "B": _grid([["STEAMER-Owner", "Year"], ["Adara", ""], ["Aculoo", "Piræus"]]),
-    })
+    table = cs.compare_tables(
+        {
+            "A": _grid([["STEAMER—Owner", "Year"], ["Adara", "18"], ["Aculeo", "Piraeus"]]),
+            "B": _grid([["STEAMER-Owner", "Year"], ["Adara", ""], ["Aculoo", "Piræus"]]),
+        }
+    )
     by_pos = {(c["r"], c["c"]): c for c in table["cells"]}
     assert by_pos[(0, 0)]["kind"] == "convention" and by_pos[(0, 0)]["score"] == 0.0
     assert by_pos[(0, 0)]["raw_score"] > 0.0
@@ -351,19 +402,31 @@ def test_a_table_counts_its_cells_by_kind_and_by_rule():
 
 
 def test_a_cluster_says_what_kind_of_difference_its_text_is():
-    page = cs.compare_page({
-        "A": [_block("Page-header", (0, 0, 100, 20), "LLOYD’S DAILY INDEX—Apr. 1")],
-        "B": [_block("Page-header", (0, 0, 100, 20), "LLOYD'S DAILY INDEX-Apr. 1")],
-    })
+    page = cs.compare_page(
+        {
+            "A": [_block("Page-header", (0, 0, 100, 20), "LLOYD’S DAILY INDEX—Apr. 1")],
+            "B": [_block("Page-header", (0, 0, 100, 20), "LLOYD'S DAILY INDEX-Apr. 1")],
+        }
+    )
     (cluster,) = page["clusters"]
     assert cluster["text"] == 0.0 and cluster["text_raw"] > 0.0
     assert cluster["text_kind"] == "convention"
     assert cluster["conventions"] == ["dash", "quotes"]
     assert page["conventions"] == {"dash": 1, "quotes": 1}
-    dated = cs.compare_page({
-        "A": [_block("Text", (0, 0, 100, 20), "Ar Mar 14—In pt Mar 23 and a long report that goes on")],
-        "B": [_block("Text", (0, 0, 100, 20), "Ar Mar 11-In pt Mar 23 and a long report that goes on")],
-    })
+    dated = cs.compare_page(
+        {
+            "A": [
+                _block(
+                    "Text", (0, 0, 100, 20), "Ar Mar 14—In pt Mar 23 and a long report that goes on"
+                )
+            ],
+            "B": [
+                _block(
+                    "Text", (0, 0, 100, 20), "Ar Mar 11-In pt Mar 23 and a long report that goes on"
+                )
+            ],
+        }
+    )
     # One digit in a long text: a small distance, but a number, which comes first.
     assert dated["clusters"][0]["text"] < 0.1
     assert dated["clusters"][0]["text_kind"] == "digits"
@@ -387,16 +450,20 @@ def test_the_table_editor_cells_carry_their_kind():
 def test_a_column_opened_half_way_down_does_not_shift_the_rest():
     """OCRia opens an empty column before the flag from some row on; each row is
     aligned on its own, so the year is still compared with the year."""
-    a = _grid([
-        ["Austria", "Fr", "v", "01", "7588"],
-        ["Avona", "No", "N", "91", "2896"],
-        ["Avonwood", "Br", "*", "15", "864"],
-    ])
-    b = _grid([
-        ["Austria", "Fr", "v", "01", "7588", ""],
-        ["Avona", "", "No", "N", "91", "2896"],
-        ["Avonwood", "", "Br", "*", "15", "864"],
-    ])
+    a = _grid(
+        [
+            ["Austria", "Fr", "v", "01", "7588"],
+            ["Avona", "No", "N", "91", "2896"],
+            ["Avonwood", "Br", "*", "15", "864"],
+        ]
+    )
+    b = _grid(
+        [
+            ["Austria", "Fr", "v", "01", "7588", ""],
+            ["Avona", "", "No", "N", "91", "2896"],
+            ["Avonwood", "", "Br", "*", "15", "864"],
+        ]
+    )
     table = cs.compare_tables({"A": a, "B": b})
     assert table["kinds"]["digits"] == 0 and table["kinds"]["text"] == 0
     by_pos = {(c["r"], c["c"]): c for c in table["cells"]}
@@ -423,14 +490,18 @@ def test_two_cells_written_as_one_are_the_cells_convention_both_ways():
 
 def test_a_misread_cell_is_not_hidden_by_a_merge_or_a_gap():
     # "Am" | "B" against "Am" | "R": a misread registry, not a merged cell, not two gaps.
-    table = cs.compare_tables({
-        "A": _grid([["Aculeo", "Am", "B", "19"]]),
-        "B": _grid([["Aculeo", "Am", "R", "19"]]),
-    })
+    table = cs.compare_tables(
+        {
+            "A": _grid([["Aculeo", "Am", "B", "19"]]),
+            "B": _grid([["Aculeo", "Am", "R", "19"]]),
+        }
+    )
     by_pos = {(c["r"], c["c"]): c for c in table["cells"]}
     assert by_pos[(0, 2)]["values"]["B"] == "R" and by_pos[(0, 2)]["kind"] == "text"
-    merged = cs.compare_tables({
-        "A": _grid([["Aculeo", "Am", "B", "19"]]),
-        "B": _grid([["Aculeo", "Am R", "19"]]),
-    })
+    merged = cs.compare_tables(
+        {
+            "A": _grid([["Aculeo", "Am", "B", "19"]]),
+            "B": _grid([["Aculeo", "Am R", "19"]]),
+        }
+    )
     assert merged["kinds"]["convention"] == 0

@@ -1,6 +1,7 @@
 // @vitest-environment jsdom
-import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
+
 import { cleanup, fireEvent, render, screen, within } from '@testing-library/react'
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import AboutPage from './AboutPage'
 import { mismatches, ROWS } from './adenTrade'
 
@@ -8,14 +9,31 @@ const api = vi.hoisted(() => ({ apiGet: vi.fn() }))
 vi.mock('../../lib/api', async (original) => ({ ...(await original<object>()), ...api }))
 
 const MODELS = [
-  { adapter_id: 'a', display_name: 'Alpha', nvidia: 'vllm', apple: 'unavailable', rented: 'rented', training: 'verified' },
-  { adapter_id: 'b', display_name: 'Beta', nvidia: 'onnxruntime', apple: 'onnxruntime', rented: 'unavailable', training: 'unavailable' },
+  {
+    adapter_id: 'a',
+    display_name: 'Alpha',
+    nvidia: 'vllm',
+    apple: 'unavailable',
+    rented: 'rented',
+    training: 'verified',
+  },
+  {
+    adapter_id: 'b',
+    display_name: 'Beta',
+    nvidia: 'onnxruntime',
+    apple: 'onnxruntime',
+    rented: 'unavailable',
+    training: 'unavailable',
+  },
 ]
 
 describe('AboutPage', () => {
   beforeEach(() => {
     api.apiGet.mockImplementation(async (path: string) =>
-      path === '/health' ? { status: 'ok', app: 'tabularium', version: '9.9.9' } : { items: MODELS })
+      path === '/health'
+        ? { status: 'ok', app: 'tabularium', version: '9.9.9' }
+        : { items: MODELS },
+    )
   })
   afterEach(cleanup)
 
@@ -42,7 +60,9 @@ describe('AboutPage', () => {
     expect(screen.getByRole('button', { name: /^Importa le pagine/ })).toBeInTheDocument()
     fireEvent.click(screen.getByRole('button', { name: 'Affinare un modello' }))
     expect(screen.queryByRole('button', { name: /^Importa le pagine/ })).not.toBeInTheDocument()
-    expect(screen.getByRole('button', { name: /^Riconosci con il tuo modello/ })).toBeInTheDocument()
+    expect(
+      screen.getByRole('button', { name: /^Riconosci con il tuo modello/ }),
+    ).toBeInTheDocument()
   })
 
   it('says in words how each model runs on the chosen hardware', async () => {

@@ -54,12 +54,18 @@ export function ChecklistItem({
       </span>
       <div className="min-w-0">
         <div className="flex flex-wrap items-center gap-2">
-          <span className={`text-[14px] font-bold ${state === 'waiting' ? 'text-[color:var(--color-ink-3)]' : ''}`}>{title}</span>
+          <span
+            className={`text-[14px] font-bold ${state === 'waiting' ? 'text-[color:var(--color-ink-3)]' : ''}`}
+          >
+            {title}
+          </span>
           <Badge tone={TONE[state]}>{stateLabel}</Badge>
           {aux && <span className="ml-auto">{aux}</span>}
         </div>
         {children && (
-          <div className={`mt-1 text-[12px] ${state === 'waiting' ? 'text-[color:var(--color-ink-3)]' : 'text-[color:var(--color-ink-2)]'}`}>
+          <div
+            className={`mt-1 text-[12px] ${state === 'waiting' ? 'text-[color:var(--color-ink-3)]' : 'text-[color:var(--color-ink-2)]'}`}
+          >
             {children}
           </div>
         )}

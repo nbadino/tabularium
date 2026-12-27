@@ -8,6 +8,7 @@ A query is a list of terms that must all be present. A term matches the beginnin
 order. With tolerance, a word of four letters or more also matches the words of the project one
 or two letters away. Numbers always match as written: one digit away is another number.
 """
+
 from __future__ import annotations
 
 import re
@@ -32,7 +33,9 @@ _QUERY_TERM = re.compile(r'"([^"]*)"|(\S+)')
 
 def _fold(text: str) -> str:
     decomposed = unicodedata.normalize("NFKD", text)
-    return "".join(c for c in decomposed if not unicodedata.combining(c) and c != ROW_BREAK).casefold()
+    return "".join(
+        c for c in decomposed if not unicodedata.combining(c) and c != ROW_BREAK
+    ).casefold()
 
 
 def tokens(text: str) -> list[str]:
@@ -51,8 +54,10 @@ def _located_tokens(text: str) -> list[tuple[str, int, int]]:
         for out in _fold(char):
             folded.append(out)
             origin.append(i)
-    return [(m.group(), origin[m.start()], origin[m.end() - 1] + 1)
-            for m in _WORD.finditer("".join(folded))]
+    return [
+        (m.group(), origin[m.start()], origin[m.end() - 1] + 1)
+        for m in _WORD.finditer("".join(folded))
+    ]
 
 
 def grid_rows(grid: dict) -> list[tuple[int, list[str]]]:
@@ -92,7 +97,7 @@ class Term:
         """How many words match from `i` (0 when none)."""
         n = len(self.words)
         head, last = self.words[:-1], self.words[-1]
-        if i + n <= len(words) and tuple(words[i:i + n - 1]) == head:
+        if i + n <= len(words) and tuple(words[i : i + n - 1]) == head:
             word = words[i + n - 1]
             if word == last or (self.prefix and word.startswith(last)):
                 return n
@@ -200,7 +205,10 @@ def passages(content: str, grid: dict | None, terms: list[Term]) -> tuple[list[d
             matching.append((len(found), r, text, spans))
     best = max((n for n, *_ in matching), default=0)
     kept = [item for item in matching if item[0] == best]
-    out = [{"row": r, "segments": _windows(text, spans)[0]} for _, r, text, spans in kept[:MAX_PASSAGES]]
+    out = [
+        {"row": r, "segments": _windows(text, spans)[0]}
+        for _, r, text, spans in kept[:MAX_PASSAGES]
+    ]
     return out, len(kept)
 
 
@@ -339,9 +347,7 @@ def replace_passages(
             raw = cell.get("text")
             if not isinstance(raw, str) or not raw.strip():
                 continue
-            spans = replace_spans(
-                raw, find, case_sensitive=case_sensitive, whole_word=whole_word
-            )
+            spans = replace_spans(raw, find, case_sensitive=case_sensitive, whole_word=whole_word)
             r = int(cell.get("r") or 0)
             c = int(cell.get("c") or 0)
             rows_by_r.setdefault(r, []).append((c, raw, spans))
@@ -379,4 +385,3 @@ def replace_passages(
         len(windows),
         len(spans),
     )
-

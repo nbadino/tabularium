@@ -5,13 +5,14 @@
  * API (see `services/auth.py::get_current_user`), so the gate shows only this. It requires the
  * current password — the temporary one just used to sign in.
  */
-import { useState } from 'react'
+
 import type { SubmitEvent } from 'react'
-import { apiPost } from '../lib/api'
-import { Field, PasswordInput } from '../app/ui'
+import { useState } from 'react'
 import { AuthShell } from '../app/AuthShell'
 import { useAuth } from '../app/auth'
+import { Field, PasswordInput } from '../app/ui'
 import { useI18n } from '../i18n'
+import { apiPost } from '../lib/api'
 
 export default function SetPasswordPage() {
   const { t } = useI18n()
@@ -72,17 +73,18 @@ export default function SetPasswordPage() {
             autoComplete="new-password"
           />
         </Field>
-        <Field
-          label={t('account.confirmPassword')}
-          error={mismatch ? t('account.mismatch') : null}
-        >
+        <Field label={t('account.confirmPassword')} error={mismatch ? t('account.mismatch') : null}>
           <PasswordInput
             value={confirm}
             onChange={(e) => setConfirm(e.target.value)}
             autoComplete="new-password"
           />
         </Field>
-        {error && <p role="alert" className="text-[12px] text-[color:var(--color-sig-text)]">{error}</p>}
+        {error && (
+          <p role="alert" className="text-[12px] text-[color:var(--color-sig-text)]">
+            {error}
+          </p>
+        )}
         <button type="submit" disabled={!valid} className="btn btn-primary w-full justify-center">
           {busy ? t('account.changing') : t('account.setSubmit')}
         </button>

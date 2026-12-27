@@ -28,7 +28,9 @@ describe('sortPagesByName', () => {
       { id: 2, rel_path: 'b_9.tif', pdf_page: null },
       { id: 3, rel_path: '000002_a.tif', pdf_page: null },
     ]
-    expect(sortPagesByName(pages).map((p) => p.id)).toEqual([...pages].sort(comparePagesByName).map((p) => p.id))
+    expect(sortPagesByName(pages).map((p) => p.id)).toEqual(
+      [...pages].sort(comparePagesByName).map((p) => p.id),
+    )
     expect(pages.map((p) => p.id)).toEqual([1, 2, 3])
   })
 })

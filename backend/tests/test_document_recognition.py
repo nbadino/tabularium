@@ -1,22 +1,27 @@
 """Whole-document recognition (Unlimited-OCR 2): consecutive pages in one request,
 pages saved as their output closes, the next request picking up where it stopped."""
+
 from __future__ import annotations
 
 import threading
 
 import pytest
-from PIL import Image
-
 from app.services import document_recognition as doc
 from app.services import run_documents
 from app.services.inference import PromptTooLong
 from app.services.model_adapters import get_adapter
+from PIL import Image
 
 
 def test_page_stream_closes_a_page_when_the_next_marker_arrives():
     pages = []
     stream = doc.PageStream(lambda i, seg: pages.append((i, seg)))
-    for delta in ["<PA", "GE><BLOCK>text[1,1,9,9]<FORK>one", "<PAGE", "><BLOCK>text[1,1,9,9]<FORK>two"]:
+    for delta in [
+        "<PA",
+        "GE><BLOCK>text[1,1,9,9]<FORK>one",
+        "<PAGE",
+        "><BLOCK>text[1,1,9,9]<FORK>two",
+    ]:
         stream.feed(delta)
     assert pages == [(0, "<BLOCK>text[1,1,9,9]<FORK>one")]
     stream.finish(complete=True)
@@ -85,7 +90,11 @@ class FakeClient:
             on_delta(f"<PAGE><BLOCK>text[1,1,9,9]<FORK>page{i}")
         if done < n:
             on_delta("<PAGE><BLOCK>text[1,1,9,9]<FORK>cut sh")
-            return "", "length", {"prompt_tokens": prompt, "completion_tokens": done * self.out_per_page + 10}
+            return (
+                "",
+                "length",
+                {"prompt_tokens": prompt, "completion_tokens": done * self.out_per_page + 10},
+            )
         return "", "stop", {"prompt_tokens": prompt, "completion_tokens": done * self.out_per_page}
 
 
@@ -93,9 +102,12 @@ def _run(client, n):
     items = [{"id": i, "page_id": i} for i in range(n)]
     saved, alone = [], []
     doc.recognize(
-        items, client=client, load_image=lambda _i: FakeImage(),
+        items,
+        client=client,
+        load_image=lambda _i: FakeImage(),
         save_page=lambda item, seg: saved.append((item["id"], seg)),
-        fallback_page=lambda item: alone.append(item["id"]), cancel=threading.Event(),
+        fallback_page=lambda item: alone.append(item["id"]),
+        cancel=threading.Event(),
     )
     return saved, alone
 
@@ -139,23 +151,54 @@ def test_multi_page_requests_use_the_vendor_window():
     adapter = get_adapter("unlimited-ocr-2")
     assert adapter.document_parsing is True
     assert adapter.document_request_overrides(30)["custom_params"]["window_size"] == 1024
-    assert adapter.document_request_overrides(1)["custom_params"]["window_size"] == adapter.request_overrides("end2end")["custom_params"]["window_size"]
+    assert (
+        adapter.document_request_overrides(1)["custom_params"]["window_size"]
+        == adapter.request_overrides("end2end")["custom_params"]["window_size"]
+    )
 
 
 def test_markdown_joins_a_paragraph_and_a_table_split_by_a_page_break():
-    table_a = "<table><tr><td>Ship</td><td>Port</td></tr><tr><td>Pamir</td><td>Genoa</td></tr></table>"
-    table_b = "<table><tr><td>Ship</td><td>Port</td></tr><tr><td>Passat</td><td>Lisbon</td></tr></table>"
-    exported = {"scope": "raw", "run": {"id": 1}, "pages": [
-        {"page_id": 1, "rel_path": "book.pdf", "pdf_page": 0, "blocks": [
-            {"id": 1, "label": "Text", "content": "The ship sailed from", "continuation": "cross"},
-            {"id": 2, "label": "Table", "content": table_a, "continuation": "cross"},
-        ]},
-        {"page_id": 2, "rel_path": "book.pdf", "pdf_page": 1, "blocks": [
-            {"id": 3, "label": "Text", "content": " Genoa in May.", "continuation": "append"},
-            {"id": 4, "label": "Table", "content": table_b, "continuation": "append"},
-            {"id": 5, "label": "Text", "content": "Next paragraph."},
-        ]},
-    ]}
+    table_a = (
+        "<table><tr><td>Ship</td><td>Port</td></tr><tr><td>Pamir</td><td>Genoa</td></tr></table>"
+    )
+    table_b = (
+        "<table><tr><td>Ship</td><td>Port</td></tr><tr><td>Passat</td><td>Lisbon</td></tr></table>"
+    )
+    exported = {
+        "scope": "raw",
+        "run": {"id": 1},
+        "pages": [
+            {
+                "page_id": 1,
+                "rel_path": "book.pdf",
+                "pdf_page": 0,
+                "blocks": [
+                    {
+                        "id": 1,
+                        "label": "Text",
+                        "content": "The ship sailed from",
+                        "continuation": "cross",
+                    },
+                    {"id": 2, "label": "Table", "content": table_a, "continuation": "cross"},
+                ],
+            },
+            {
+                "page_id": 2,
+                "rel_path": "book.pdf",
+                "pdf_page": 1,
+                "blocks": [
+                    {
+                        "id": 3,
+                        "label": "Text",
+                        "content": " Genoa in May.",
+                        "continuation": "append",
+                    },
+                    {"id": 4, "label": "Table", "content": table_b, "continuation": "append"},
+                    {"id": 5, "label": "Text", "content": "Next paragraph."},
+                ],
+            },
+        ],
+    }
     md = run_documents.run_markdown(exported, {})
     assert "The ship sailed from Genoa in May." in md
     # One table; the header printed again on page 2 is dropped.
@@ -165,12 +208,18 @@ def test_markdown_joins_a_paragraph_and_a_table_split_by_a_page_break():
 
 
 def test_document_mode_needs_a_model_that_reads_documents(monkeypatch):
+    from app.services import recognition
     from fastapi import HTTPException
 
-    from app.services import recognition
-
-    monkeypatch.setattr(recognition.inference, "get_inference_config",
-                        lambda: {"enabled": True, "adapter_id": "monkeyocrv2-parsing", "url": "http://127.0.0.1:1/v1"})
+    monkeypatch.setattr(
+        recognition.inference,
+        "get_inference_config",
+        lambda: {
+            "enabled": True,
+            "adapter_id": "monkeyocrv2-parsing",
+            "url": "http://127.0.0.1:1/v1",
+        },
+    )
     monkeypatch.setattr(recognition, "_refuse_host_blocked", lambda *a: None)
     with pytest.raises(HTTPException) as refused:
         recognition.create_run(1, [1], engine="model", model_mode="document", lang="en")
@@ -180,26 +229,34 @@ def test_document_mode_needs_a_model_that_reads_documents(monkeypatch):
 
 def test_a_document_run_saves_every_page_through_the_page_pipeline(tmp_path, monkeypatch):
     """Worker: a document run hands each page its share of the response."""
-    import time
-
-    from fastapi.testclient import TestClient
 
     from app.adapters import runs as runstore
     from app.main import app
     from app.services import recognition
+    from fastapi.testclient import TestClient
 
     archive = tmp_path / "archive"
     archive.mkdir()
     for i in range(3):
         Image.new("RGB", (100, 140), (255, 255, 255 - i)).save(archive / f"p{i}.png")
     with TestClient(app) as http:
-        project_id = http.post("/api/projects", json={"name": "Book", "archive_dir": str(archive)}).json()["id"]
+        project_id = http.post(
+            "/api/projects", json={"name": "Book", "archive_dir": str(archive)}
+        ).json()["id"]
         http.post(f"/api/projects/{project_id}/scan")
         page_ids = [p["id"] for p in http.get(f"/api/projects/{project_id}/pages").json()["items"]]
         run_id = runstore.create(
-            project_id, page_ids, engine="model", mode="replace_drafts", model_mode="document",
-            stop_policy="none", owner_id=None, model_name="Unlimited-OCR-2", adapter_id="unlimited-ocr-2",
-            provider="vast", endpoint="http://127.0.0.1:9/v1",
+            project_id,
+            page_ids,
+            engine="model",
+            mode="replace_drafts",
+            model_mode="document",
+            stop_policy="none",
+            owner_id=None,
+            model_name="Unlimited-OCR-2",
+            adapter_id="unlimited-ocr-2",
+            provider="vast",
+            endpoint="http://127.0.0.1:9/v1",
         )
     client = FakeClient()
     monkeypatch.setattr(recognition.inference, "get_vllm_client", lambda: client)
@@ -244,7 +301,9 @@ def test_a_page_the_document_returned_empty_is_read_alone_after_the_stream(monke
     states = {}
     monkeypatch.setattr(document_recognition, "recognize", recognize)
     monkeypatch.setattr(recognition, "_recognize_page", page)
-    monkeypatch.setattr(recognition, "_mark_item", lambda ident, state, **_v: states.update({ident: state}))
+    monkeypatch.setattr(
+        recognition, "_mark_item", lambda ident, state, **_v: states.update({ident: state})
+    )
     monkeypatch.setattr(recognition, "_refresh_counts", lambda run_id: None)
     items = [{"id": i, "page_id": i, "rel_path": "a.pdf", "pdf_page": i} for i in (1, 2, 3)]
     recognition._recognize_as_document(7, {}, items, None, client, threading.Event())
@@ -265,7 +324,9 @@ def test_a_document_upload_may_stall_longer_than_a_page(monkeypatch):
 
     monkeypatch.setattr(inference.requests, "post", post)
     client = inference.VllmClient(
-        url="http://127.0.0.1:9/v1", model="Unlimited-OCR-2", adapter=get_adapter("unlimited-ocr-2"),
+        url="http://127.0.0.1:9/v1",
+        model="Unlimited-OCR-2",
+        adapter=get_adapter("unlimited-ocr-2"),
     )
     with pytest.raises(inference.UploadFailed):
         client.end2end_document([Image.new("RGB", (10, 10))], max_tokens=10)
@@ -276,7 +337,10 @@ def test_a_document_upload_may_stall_longer_than_a_page(monkeypatch):
 
 def test_joining_a_paragraph_reads_like_text():
     assert run_documents.join_continued("sailed from", "Genoa") == "sailed from Genoa"
-    assert run_documents.join_continued("el 24 de no-", "viembre del 978") == "el 24 de noviembre del 978"
+    assert (
+        run_documents.join_continued("el 24 de no-", "viembre del 978")
+        == "el 24 de noviembre del 978"
+    )
     assert run_documents.join_continued("北京", "大学") == "北京大学"
 
 
@@ -288,6 +352,7 @@ def test_pages_go_lossless_as_the_model_card_sends_them(tmp_path):
     with Image.open(path) as image:
         uri = _page_data_uri(image, None)
     import base64 as b64
+
     assert uri.startswith("data:image/png;base64,")
     assert b64.b64decode(uri.split(",", 1)[1]) == path.read_bytes()  # the file itself
     # An image without a file (deskewed in memory) goes as PNG, not JPEG.
@@ -299,10 +364,9 @@ def test_continuation_marks_survive_the_real_page_pipeline(tmp_path):
     model emitted them): prefill rebuilt its items without the field. Here the
     page pipeline runs for real; only the model is replaced, by the adapter's own
     parser on a vendor-shaped output."""
-    from fastapi.testclient import TestClient
-
     from app.main import app
     from app.services import prefill
+    from fastapi.testclient import TestClient
 
     adapter = get_adapter("unlimited-ocr-2")
 
@@ -316,11 +380,16 @@ def test_continuation_marks_survive_the_real_page_pipeline(tmp_path):
             return True
 
         def end2end(self, image, **_kw):
-            raw = ("<PAGE><BLOCK>append_text[100,100,900,200]<FORK>sobre la villa de Ainsa."
-                   "<BLOCK>title<LEVEL4>[100,220,500,250]<FORK>36. Airães."
-                   "<BLOCK>cross_text[100,600,900,800]<FORK>En Ainsa (Huesca), capital de")
+            raw = (
+                "<PAGE><BLOCK>append_text[100,100,900,200]<FORK>sobre la villa de Ainsa."
+                "<BLOCK>title<LEVEL4>[100,220,500,250]<FORK>36. Airães."
+                "<BLOCK>cross_text[100,600,900,800]<FORK>En Ainsa (Huesca), capital de"
+            )
             return [
-                {**item, **({"continuation": item["continuation"]} if item.get("continuation") else {})}
+                {
+                    **item,
+                    **({"continuation": item["continuation"]} if item.get("continuation") else {}),
+                }
                 for item in adapter.parse_layout(raw)
             ]
 
@@ -328,15 +397,25 @@ def test_continuation_marks_survive_the_real_page_pipeline(tmp_path):
     archive.mkdir()
     Image.new("RGB", (900, 1300), (215, 215, 215)).save(archive / "p.png")
     with TestClient(app) as http:
-        pid = http.post("/api/projects", json={"name": "P", "archive_dir": str(archive)}).json()["id"]
+        pid = http.post("/api/projects", json={"name": "P", "archive_dir": str(archive)}).json()[
+            "id"
+        ]
         http.post(f"/api/projects/{pid}/scan")
         page_id = http.get(f"/api/projects/{pid}/pages").json()["items"][0]["id"]
-        events = list(prefill.model_prelabel_events(
-            pid, [page_id], prefill.PrelabelOptions(mode="replace_all"), Model(), "it",
-        ))
+        events = list(
+            prefill.model_prelabel_events(
+                pid,
+                [page_id],
+                prefill.PrelabelOptions(mode="replace_all"),
+                Model(),
+                "it",
+            )
+        )
     blocks = [e["block"] for e in events if e["type"] == "block"]
     assert [(b["label"], b.get("continuation")) for b in blocks] == [
-        ("Text", "append"), ("Title", None), ("Text", "cross"),
+        ("Text", "append"),
+        ("Title", None),
+        ("Text", "cross"),
     ]
 
 
@@ -345,12 +424,11 @@ def test_model_prelabel_events_overlaps_official_multi_page_batch(tmp_path):
     import threading
     import time
 
-    from fastapi.testclient import TestClient
-    from PIL import Image
-
     from app.main import app
     from app.services import prefill
     from app.services.model_adapters import get_adapter
+    from fastapi.testclient import TestClient
+    from PIL import Image
 
     adapter = get_adapter("xiaomi-ocr-0")
     active = 0
@@ -374,7 +452,9 @@ def test_model_prelabel_events_overlaps_official_multi_page_batch(tmp_path):
                 peak_active = max(peak_active, active)
             try:
                 time.sleep(0.05)
-                return [{"bbox": [100, 100, 900, 900], "label": "Text", "content": f"w={image.width}"}]
+                return [
+                    {"bbox": [100, 100, 900, 900], "label": "Text", "content": f"w={image.width}"}
+                ]
             finally:
                 with lock:
                     active -= 1
@@ -385,18 +465,21 @@ def test_model_prelabel_events_overlaps_official_multi_page_batch(tmp_path):
         Image.new("RGB", (600 + idx * 10, 800), (220, 220, 220)).save(archive / f"p{idx}.png")
 
     with TestClient(app) as http:
-        pid = http.post("/api/projects", json={"name": "P", "archive_dir": str(archive)}).json()["id"]
+        pid = http.post("/api/projects", json={"name": "P", "archive_dir": str(archive)}).json()[
+            "id"
+        ]
         http.post(f"/api/projects/{pid}/scan")
         page_ids = [row["id"] for row in http.get(f"/api/projects/{pid}/pages").json()["items"]]
-        events = list(prefill.model_prelabel_events(
-            pid,
-            page_ids,
-            prefill.PrelabelOptions(mode="replace_all", model_mode="official"),
-            Model(),
-            "it",
-        ))
+        events = list(
+            prefill.model_prelabel_events(
+                pid,
+                page_ids,
+                prefill.PrelabelOptions(mode="replace_all", model_mode="official"),
+                Model(),
+                "it",
+            )
+        )
 
     assert peak_active >= 2
     done_pages = [e["page_id"] for e in events if e["type"] == "page_done"]
     assert done_pages == page_ids
-

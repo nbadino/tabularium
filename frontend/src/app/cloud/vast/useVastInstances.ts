@@ -1,9 +1,9 @@
-import { useEffect, useState } from 'react'
 import { useQuery } from '@tanstack/react-query'
+import { useEffect, useState } from 'react'
 import { useI18n } from '../../../i18n'
 import { apiPost } from '../../../lib/api'
-import { POLLING_QUERY_DEFAULTS, queryKeys } from '../../../lib/queries'
 import { describeError } from '../../../lib/errors'
+import { POLLING_QUERY_DEFAULTS, queryKeys } from '../../../lib/queries'
 import { useConfirm } from '../../confirm'
 import type { RentedInstance } from '../types'
 import { resolveSshEndpoint } from './endpoint'
@@ -26,7 +26,9 @@ export function useVastInstances({ account, tunnel, notify, reportError, setBusy
   // the account it has not verified.
   const [loaded, setLoaded] = useState(false)
   /** Instance the guided path works on (with several instances in the account). */
-  const [selectedId, setSelectedId] = useState<string | null>(() => readVastJob()?.instanceId ?? null)
+  const [selectedId, setSelectedId] = useState<string | null>(
+    () => readVastJob()?.instanceId ?? null,
+  )
   const [waitingId, setWaitingId] = useState<number | string | null>(null)
   // Override of the SSH endpoint: when Vast.ai does not publish `public_ipaddr` the only place
   // where the direct address exists is the provider's console. The port, instead, comes from the
@@ -36,14 +38,11 @@ export function useVastInstances({ account, tunnel, notify, reportError, setBusy
   const [directChecking, setDirectChecking] = useState(false)
 
   /** Endpoint to work on: the override wins, otherwise the API's. */
-  const endpointOf = (inst: RentedInstance) =>
-    resolveSshEndpoint(inst, directHost, directPort)
+  const endpointOf = (inst: RentedInstance) => resolveSshEndpoint(inst, directHost, directPort)
 
   // An instance that is on and that Vast.ai publishes only through the forwarder: it is the
   // scenario in which the key may be refused and the override becomes the only way.
-  const needsDirect = items.some(
-    (inst) => inst.is_running && inst.ssh_via === 'proxy',
-  )
+  const needsDirect = items.some((inst) => inst.is_running && inst.ssh_via === 'proxy')
 
   /**
    * Prefill the override with the mapping of port 22 published by the API.
@@ -72,7 +71,10 @@ export function useVastInstances({ account, tunnel, notify, reportError, setBusy
       notify(null)
     }
     try {
-      const res = await apiPost<{ items: RentedInstance[] }>('/system/cloud/vast/instances', credential)
+      const res = await apiPost<{ items: RentedInstance[] }>(
+        '/system/cloud/vast/instances',
+        credential,
+      )
       setItems(res.items)
       setLoaded(true)
       prefillDirectEndpoint(res.items)
@@ -152,7 +154,11 @@ export function useVastInstances({ account, tunnel, notify, reportError, setBusy
     queryFn: async ({ signal }) => {
       const credential = account.getCredential()
       if (!credential) return null
-      const res = await apiPost<{ items: RentedInstance[] }>('/system/cloud/vast/instances', credential, { signal })
+      const res = await apiPost<{ items: RentedInstance[] }>(
+        '/system/cloud/vast/instances',
+        credential,
+        { signal },
+      )
       return res.items
     },
     initialData: null,
@@ -186,10 +192,19 @@ export function useVastInstances({ account, tunnel, notify, reportError, setBusy
     }
     setBusy(true)
     try {
-      await apiPost('/system/cloud/vast/control', { ...credential, instance_id: instanceId, action })
+      await apiPost('/system/cloud/vast/control', {
+        ...credential,
+        instance_id: instanceId,
+        action,
+      })
       notify(
         t('cloud.control.commandSent', {
-          action: action === 'start' ? t('cloud.control.actionStart') : action === 'stop' ? t('cloud.control.actionPause') : t('cloud.control.actionDelete'),
+          action:
+            action === 'start'
+              ? t('cloud.control.actionStart')
+              : action === 'stop'
+                ? t('cloud.control.actionPause')
+                : t('cloud.control.actionDelete'),
         }),
       )
       await load()

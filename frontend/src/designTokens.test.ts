@@ -21,8 +21,7 @@ function walkSourceFiles(dir: string): string[] {
 function collectDefinedColorTokens(css: string): Set<string> {
   const defined = new Set<string>()
   const pattern = /(--color-[a-z0-9-]+)\s*:/g
-  let match: RegExpExecArray | null
-  while ((match = pattern.exec(css)) !== null) {
+  for (let match = pattern.exec(css); match !== null; match = pattern.exec(css)) {
     defined.add(match[1])
   }
   return defined
@@ -40,9 +39,12 @@ describe('design tokens and typography floor', () => {
     for (const file of sourceFiles) {
       const lines = readFileSync(file, 'utf8').split('\n')
       for (let i = 0; i < lines.length; i++) {
-        let match: RegExpExecArray | null
         varPattern.lastIndex = 0
-        while ((match = varPattern.exec(lines[i])) !== null) {
+        for (
+          let match = varPattern.exec(lines[i]);
+          match !== null;
+          match = varPattern.exec(lines[i])
+        ) {
           if (!definedColorTokens.has(match[1])) {
             missing.push(`${file}:${i + 1} references undefined ${match[1]}`)
           }
@@ -60,9 +62,12 @@ describe('design tokens and typography floor', () => {
     for (const file of sourceFiles) {
       const lines = readFileSync(file, 'utf8').split('\n')
       for (let i = 0; i < lines.length; i++) {
-        let match: RegExpExecArray | null
         textSizePattern.lastIndex = 0
-        while ((match = textSizePattern.exec(lines[i])) !== null) {
+        for (
+          let match = textSizePattern.exec(lines[i]);
+          match !== null;
+          match = textSizePattern.exec(lines[i])
+        ) {
           const px = parseFloat(match[1])
           if (px < 11) {
             violations.push(`${file}:${i + 1} uses ${match[0]} (< 11px floor)`)

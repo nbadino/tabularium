@@ -5,6 +5,7 @@ Libraries publish digitised volumes as IIIF Presentation manifests, version 2 (`
 one image per canvas. The image is asked from its Image API service at full size, because the URL
 in the manifest itself is often a reduced copy for the viewer (`/full/!800,800/`).
 """
+
 from __future__ import annotations
 
 import html
@@ -105,7 +106,9 @@ def _service_version(service: dict) -> int:
     """Image API version of a service, 0 when it is something else (authentication, search)."""
     if match := _SERVICE_TYPE.fullmatch(_type(service)):
         return int(match.group(1))
-    declared = " ".join(str(v) for key in ("@context", "profile", "protocol") for v in _list(service.get(key)))
+    declared = " ".join(
+        str(v) for key in ("@context", "profile", "protocol") for v in _list(service.get(key))
+    )
     if match := _IMAGE_API.search(declared):
         return int(match.group(1) or match.group(2))
     # Version 1 manifests name the compliance document of the API's first home.
@@ -195,9 +198,15 @@ def parse(data: Any, url: str) -> Manifest:
             canvases.append(Canvas(_id(canvas), text(canvas.get("label")), urls, width))
     if not canvases:
         raise NotAManifest("iiif_empty")
-    rights = next((r for r in map(_rights, _list(data.get("rights") or data.get("license"))) if r), "")
+    rights = next(
+        (r for r in map(_rights, _list(data.get("rights") or data.get("license"))) if r), ""
+    )
     statement = data.get("attribution") or _dict(data.get("requiredStatement")).get("value")
     return Manifest(
-        _id(data) or url, text(data.get("label")), rights, text(statement), tuple(canvases),
+        _id(data) or url,
+        text(data.get("label")),
+        rights,
+        text(statement),
+        tuple(canvases),
         without_image=len(raw) - len(canvases),
     )

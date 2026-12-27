@@ -1,4 +1,5 @@
 """Page revision snapshots: capture, coalescing, retention, listing, and atomic restore."""
+
 from __future__ import annotations
 
 import json

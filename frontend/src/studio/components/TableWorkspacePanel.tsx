@@ -1,29 +1,73 @@
-import { lazy, Suspense, useCallback, useEffect, useRef, useState } from 'react'
 import type { RefObject } from 'react'
-import type { HeaderTemplate, KnownTableHeader, KnownTableHeadersOut, TableCell, TableGrid, TableGridOut, TableCheck, TableChecksOut } from '../../lib/types'
-import { applyHeaderTemplate, setVerified, deleteTrack, emptyGrid, extractHeaderTemplate, fillDown, insertTrack, joinColumns, mergeKeepsEveryText, mergeRange, normalizeColumn, fractionsColumn, splitCell, transformColumnCase } from '../../lib/grid'
-import type { CellChoice, ColumnOp, SheetSelection, TrackOp, UniverController } from './UniverSheet'
+import { lazy, Suspense, useCallback, useEffect, useRef, useState } from 'react'
 import { useConfirm } from '../../app/confirm'
 import { ErrorBoundary } from '../../app/ErrorBoundary'
-import { univerGridSignature } from '../../lib/univerGrid'
-import { apiGet, apiPost } from '../../lib/api'
+import {
+  IconChevron,
+  IconKeyboard,
+  IconRedo,
+  IconSave,
+  IconTable,
+  IconUndo,
+  IconWarn,
+} from '../../app/icons'
 import { LoadingGrid, Menu, WarnNotice } from '../../app/ui'
-import { IconChevron, IconKeyboard, IconRedo, IconSave, IconTable, IconUndo, IconWarn } from '../../app/icons'
 import { useI18n } from '../../i18n'
-import { matchesAltShortcut, useVirtualKeyboard } from '../../lib/virtualKeyboard'
-import SplitColumnDialog from './SplitColumnDialog'
-import TablePageImage from './TablePageImage'
-import Splitter from './Splitter'
-import KnownHeaderDialog from './KnownHeaderDialog'
-import StructureRepairsMenu from './StructureRepairsMenu'
-import VirtualKeyboardStrip from './VirtualKeyboardStrip'
-import VirtualKeyboardDialog from './VirtualKeyboardDialog'
+import { apiGet, apiPost } from '../../lib/api'
 import { API_BASE } from '../../lib/endpoints'
 import { describeError } from '../../lib/errors'
-import { cellBand, charDiff, confirmGroups, disputedCells, estimateRowBand, nextDisputedCell, type GridConsensus } from '../consensus'
+import {
+  applyHeaderTemplate,
+  deleteTrack,
+  emptyGrid,
+  extractHeaderTemplate,
+  fillDown,
+  fractionsColumn,
+  insertTrack,
+  joinColumns,
+  mergeKeepsEveryText,
+  mergeRange,
+  normalizeColumn,
+  setVerified,
+  splitCell,
+  transformColumnCase,
+} from '../../lib/grid'
+import type {
+  HeaderTemplate,
+  KnownTableHeader,
+  KnownTableHeadersOut,
+  TableCell,
+  TableCheck,
+  TableChecksOut,
+  TableGrid,
+  TableGridOut,
+} from '../../lib/types'
+import { univerGridSignature } from '../../lib/univerGrid'
+import { matchesAltShortcut, useVirtualKeyboard } from '../../lib/virtualKeyboard'
+import {
+  cellBand,
+  charDiff,
+  confirmGroups,
+  disputedCells,
+  estimateRowBand,
+  type GridConsensus,
+  nextDisputedCell,
+} from '../consensus'
+import KnownHeaderDialog from './KnownHeaderDialog'
+import SplitColumnDialog from './SplitColumnDialog'
+import Splitter from './Splitter'
+import StructureRepairsMenu from './StructureRepairsMenu'
+import TablePageImage from './TablePageImage'
+import type { CellChoice, ColumnOp, SheetSelection, TrackOp, UniverController } from './UniverSheet'
+import VirtualKeyboardDialog from './VirtualKeyboardDialog'
+import VirtualKeyboardStrip from './VirtualKeyboardStrip'
+
 const UniverSheet = lazy(() => import('./UniverSheet'))
 
-function sumErrorMessage(check: TableCheck, t: (key: string, vars?: Record<string, string | number>) => string) {
+function sumErrorMessage(
+  check: TableCheck,
+  t: (key: string, vars?: Record<string, string | number>) => string,
+) {
   const along = check.kind === 'row' ? 1 : 0
   const at = check.cells.map((cell) => `(${cell[along] + 1})`)
   const parts = at.length > 5 ? [at[0], at[1], '…', at[at.length - 1]].join(' + ') : at.join(' + ')
@@ -55,10 +99,15 @@ function changedCellKey(before: TableGrid, after: TableGrid): string | null {
   for (const position of positions) {
     const a = beforeCells.get(position)
     const b = afterCells.get(position)
-    const shape = (cell: typeof a) => cell && [
-      cell.text ?? '', cell.rowspan, cell.colspan, cell.source ?? '',
-      Boolean(cell.verified), cell.verification_source ?? '',
-    ]
+    const shape = (cell: typeof a) =>
+      cell && [
+        cell.text ?? '',
+        cell.rowspan,
+        cell.colspan,
+        cell.source ?? '',
+        Boolean(cell.verified),
+        cell.verification_source ?? '',
+      ]
     if (JSON.stringify(shape(a)) !== JSON.stringify(shape(b))) changed.push(position)
   }
   return changed.length > 0 ? `${before.rows}x${before.cols}:${changed.sort().join(',')}` : null
@@ -91,7 +140,8 @@ function updateVerifiedCache(cache: Map<string, TableCell>, before: TableGrid, a
   for (const cell of after.cells) {
     const old = previous.get(cellPosition(cell))
     if (cell.verified) cache.set(cellPosition(cell), cell)
-    else if (old?.verified && (old.text ?? '') === (cell.text ?? '')) cache.delete(cellPosition(cell))
+    else if (old?.verified && (old.text ?? '') === (cell.text ?? ''))
+      cache.delete(cellPosition(cell))
   }
 }
 
@@ -220,9 +270,15 @@ export function TableWorkspacePanel({
     }
     let stale = false
     apiGet<KnownTableHeadersOut>(`/projects/${projectId}/table-headers`)
-      .then((out) => { if (!stale) setKnownHeaders(out.items ?? []) })
-      .catch(() => { if (!stale) setKnownHeaders([]) })
-    return () => { stale = true }
+      .then((out) => {
+        if (!stale) setKnownHeaders(out.items ?? [])
+      })
+      .catch(() => {
+        if (!stale) setKnownHeaders([])
+      })
+    return () => {
+      stale = true
+    }
   }, [projectId])
 
   // Arithmetic checks: the server redoes the sums on the current values shortly after every edit
@@ -230,16 +286,28 @@ export function TableWorkspacePanel({
   // sheet.
   const [checks, setChecks] = useState<TableChecksOut | null>(null)
   const [active, setActive] = useState<{ r: number; c: number } | null>(null)
-  const [selection, setSelection] = useState<SheetSelection>({ startRow: 0, startColumn: 0, endRow: 0, endColumn: 0 })
+  const [selection, setSelection] = useState<SheetSelection>({
+    startRow: 0,
+    startColumn: 0,
+    endRow: 0,
+    endColumn: 0,
+  })
   useEffect(() => {
     if (!grid) return
     let stale = false
     const timer = setTimeout(() => {
       apiPost<TableChecksOut>('/tables/checks', grid)
-        .then((out) => { if (!stale) setChecks(Array.isArray(out?.checks) ? out : null) })
-        .catch(() => { if (!stale) setChecks(null) })
+        .then((out) => {
+          if (!stale) setChecks(Array.isArray(out?.checks) ? out : null)
+        })
+        .catch(() => {
+          if (!stale) setChecks(null)
+        })
     }, 400)
-    return () => { stale = true; clearTimeout(timer) }
+    return () => {
+      stale = true
+      clearTimeout(timer)
+    }
   }, [grid])
   // Model comparison (consensus): the models' readings aligned onto this grid,
   // asked again after each change so inserted rows keep the colours in place.
@@ -251,12 +319,21 @@ export function TableWorkspacePanel({
     let stale = false
     const timer = setTimeout(() => {
       apiPost<GridConsensus>(`/blocks/${serverId}/consensus`, grid)
-        .then((out) => { if (!stale) setConsensus(out?.cells?.length ? out : null) })
-        .catch(() => { if (!stale) setConsensus(null) })
+        .then((out) => {
+          if (!stale) setConsensus(out?.cells?.length ? out : null)
+        })
+        .catch(() => {
+          if (!stale) setConsensus(null)
+        })
     }, 600)
-    return () => { stale = true; clearTimeout(timer) }
+    return () => {
+      stale = true
+      clearTimeout(timer)
+    }
   }, [grid, serverId])
-  const consensusCells = new Map((consensus?.cells ?? []).map((cell) => [`${cell.r}:${cell.c}`, cell]))
+  const consensusCells = new Map(
+    (consensus?.cells ?? []).map((cell) => [`${cell.r}:${cell.c}`, cell]),
+  )
   // A cell that differs only by a convention (a dash, dot leaders…) is not painted:
   // it is no misreading. Its readings still show on hover and on right click.
   const disputed = disputedCells((consensus?.cells ?? []).filter((cell) => cell.score != null))
@@ -268,36 +345,60 @@ export function TableWorkspacePanel({
     return Boolean(cell && (cell.source === 'manual' || cell.verified))
   }
   const open = disputed.filter((cell) => !isResolved(cell.r, cell.c))
-  const disagreements = consensus && showConsensus
-    ? {
-        partly: open.filter((cell) => cellBand(cell) === 'partly').map((cell) => [cell.r, cell.c] as [number, number]),
-        disagree: open.filter((cell) => cellBand(cell) === 'disagree').map((cell) => [cell.r, cell.c] as [number, number]),
-        resolved: disputed.filter((cell) => isResolved(cell.r, cell.c)).map((cell) => [cell.r, cell.c] as [number, number]),
-      }
-    : undefined
-  const cellChoices = consensus && showConsensus
-    ? (row: number, column: number) => {
-        const cell = consensusCells.get(`${row}:${column}`)
-        if (!cell || cell.score == null || cell.kind === 'same') return []
-        const mine = currentCells.get(`${row}:${column}`)?.text ?? ''
-        // A model that read nothing would empty the cell: said so, and offered last.
-        const choices = consensus.models.flatMap((model) => {
-          const value = cell.values[model.key]
-          if (value == null || value === mine) return []
-          return [value.trim()
-            ? { label: t('consensus.useModel', { name: model.name, value }), value, model: model.key }
-            : { label: t('consensus.useModelEmpty', { name: model.name }), value, model: model.key }]
-        })
-        return [...choices.filter((choice) => choice.value.trim()), ...choices.filter((choice) => !choice.value.trim())]
-      }
-    : undefined
+  const disagreements =
+    consensus && showConsensus
+      ? {
+          partly: open
+            .filter((cell) => cellBand(cell) === 'partly')
+            .map((cell) => [cell.r, cell.c] as [number, number]),
+          disagree: open
+            .filter((cell) => cellBand(cell) === 'disagree')
+            .map((cell) => [cell.r, cell.c] as [number, number]),
+          resolved: disputed
+            .filter((cell) => isResolved(cell.r, cell.c))
+            .map((cell) => [cell.r, cell.c] as [number, number]),
+        }
+      : undefined
+  const cellChoices =
+    consensus && showConsensus
+      ? (row: number, column: number) => {
+          const cell = consensusCells.get(`${row}:${column}`)
+          if (!cell || cell.score == null || cell.kind === 'same') return []
+          const mine = currentCells.get(`${row}:${column}`)?.text ?? ''
+          // A model that read nothing would empty the cell: said so, and offered last.
+          const choices = consensus.models.flatMap((model) => {
+            const value = cell.values[model.key]
+            if (value == null || value === mine) return []
+            return [
+              value.trim()
+                ? {
+                    label: t('consensus.useModel', { name: model.name, value }),
+                    value,
+                    model: model.key,
+                  }
+                : {
+                    label: t('consensus.useModelEmpty', { name: model.name }),
+                    value,
+                    model: model.key,
+                  },
+            ]
+          })
+          return [
+            ...choices.filter((choice) => choice.value.trim()),
+            ...choices.filter((choice) => !choice.value.trim()),
+          ]
+        }
+      : undefined
 
   // Working through the disagreements: the kinds still open, the next cell
   // (numbers first), the cell's estimated place on the scan, and confirming a
   // reading that is already right, one cell or a whole column's pattern.
   const openKinds = { digits: 0, text: 0, missing: 0 }
-  for (const cell of open) if (cell.kind !== 'same' && cell.kind !== 'convention') openKinds[cell.kind] += 1
-  const conventionCells = (consensus?.cells ?? []).filter((cell) => cell.kind === 'convention').length
+  for (const cell of open)
+    if (cell.kind !== 'same' && cell.kind !== 'convention') openKinds[cell.kind] += 1
+  const conventionCells = (consensus?.cells ?? []).filter(
+    (cell) => cell.kind === 'convention',
+  ).length
   const goToCell = (cell: { r: number; c: number } | null) => {
     if (!cell) return
     sheetController?.select(cell.r, cell.c)
@@ -305,12 +406,19 @@ export function TableWorkspacePanel({
     setSelection({ startRow: cell.r, startColumn: cell.c, endRow: cell.r, endColumn: cell.c })
   }
   const goNext = () => goToCell(nextDisputedCell(open, active))
-  const myText = (r: number, c: number) => (gridRef.current ?? grid)?.cells.find((cell) => cell.r === r && cell.c === c)?.text ?? ''
+  const myText = (r: number, c: number) =>
+    (gridRef.current ?? grid)?.cells.find((cell) => cell.r === r && cell.c === c)?.text ?? ''
   // Each choice made here is recorded for everyone on the page (who, which model,
   // before and after), so it shows in the comparison's history and can be reverted.
   const cellState = (r: number, c: number) => {
     const cell = (gridRef.current ?? grid)?.cells.find((item) => item.r === r && item.c === c)
-    return { r, c, text: cell?.text ?? '', verified: Boolean(cell?.verified), source: cell?.source ?? 'manual' }
+    return {
+      r,
+      c,
+      text: cell?.text ?? '',
+      verified: Boolean(cell?.verified),
+      source: cell?.source ?? 'manual',
+    }
   }
   const recordCells = (
     kind: 'use_model' | 'confirm_mine' | 'group_confirm',
@@ -320,10 +428,15 @@ export function TableWorkspacePanel({
   ) => {
     if (pageId == null || consensus?.run_id == null || before.length === 0) return
     apiPost(`/pages/${pageId}/consensus/decisions`, {
-      run_id: consensus.run_id, kind, block_id: serverId,
+      run_id: consensus.run_id,
+      kind,
+      block_id: serverId,
       ...(modelKey ? { model_key: modelKey } : {}),
-      before: { cells: before }, after: { cells: after },
-    }).catch((e) => setNotice(t('consensus.history.recordFailed', { error: describeError(e).messaggio })))
+      before: { cells: before },
+      after: { cells: after },
+    }).catch((e) =>
+      setNotice(t('consensus.history.recordFailed', { error: describeError(e).messaggio })),
+    )
   }
   const onCellChoice = (row: number, column: number, choice: CellChoice) => {
     const before = cellState(row, column)
@@ -351,7 +464,13 @@ export function TableWorkspacePanel({
     const cells = hasCell
       ? current.cells.map((cell) =>
           cell.r === row && cell.c === column
-            ? { ...cell, text: choice.value, source: 'manual' as const, verified: choice.value.trim() !== '', verification_source: null }
+            ? {
+                ...cell,
+                text: choice.value,
+                source: 'manual' as const,
+                verified: choice.value.trim() !== '',
+                verification_source: null,
+              }
             : cell,
         )
       : [...current.cells, updatedCell]
@@ -365,16 +484,35 @@ export function TableWorkspacePanel({
     return true
   }
   /** Confirms cells and records it; only the cells that were not verified yet count. */
-  const confirmCells = (kind: 'confirm_mine' | 'group_confirm', cells: { r: number; c: number }[]) => {
+  const confirmCells = (
+    kind: 'confirm_mine' | 'group_confirm',
+    cells: { r: number; c: number }[],
+  ) => {
     const before = cells.map((cell) => cellState(cell.r, cell.c)).filter((cell) => !cell.verified)
     verifyCells(cells)
-    recordCells(kind, before, before.map((cell) => ({ r: cell.r, c: cell.c, text: cell.text, verified: true })))
+    recordCells(
+      kind,
+      before,
+      before.map((cell) => ({ r: cell.r, c: cell.c, text: cell.text, verified: true })),
+    )
   }
   const verifyCells = (cells: { r: number; c: number }[]) => {
     const current = gridRef.current
     if (!current || !cells.length) return
-    const next = cells.reduce((acc, cell) => setVerified(acc, { startRow: cell.r, startColumn: cell.c, endRow: cell.r, endColumn: cell.c }, true), current)
-    if (univerGridSignature(next) === univerGridSignature(current) && next.cells.every((cell, i) => cell.verified === current.cells[i]?.verified)) return
+    const next = cells.reduce(
+      (acc, cell) =>
+        setVerified(
+          acc,
+          { startRow: cell.r, startColumn: cell.c, endRow: cell.r, endColumn: cell.c },
+          true,
+        ),
+      current,
+    )
+    if (
+      univerGridSignature(next) === univerGridSignature(current) &&
+      next.cells.every((cell, i) => cell.verified === current.cells[i]?.verified)
+    )
+      return
     remember(current)
     applySnapshot(next)
   }
@@ -385,13 +523,22 @@ export function TableWorkspacePanel({
     if (after && (after.r !== active.r || after.c !== active.c)) goToCell(after)
   }
   const activeConsensus = active ? consensusCells.get(`${active.r}:${active.c}`) : undefined
-  const groups = consensus && showConsensus
-    ? confirmGroups(open, myText, consensus.models.map((model) => model.key))
-    : []
-  const modelName = (key: string) => consensus?.models.find((model) => model.key === key)?.name ?? key
+  const groups =
+    consensus && showConsensus
+      ? confirmGroups(
+          open,
+          myText,
+          consensus.models.map((model) => model.key),
+        )
+      : []
+  const modelName = (key: string) =>
+    consensus?.models.find((model) => model.key === key)?.name ?? key
   const columnName = (c: number) => {
     const letter = String.fromCharCode(65 + (c % 26))
-    const header = [0, 1].map((r) => myText(r, c).trim()).filter(Boolean).join(' ')
+    const header = [0, 1]
+      .map((r) => myText(r, c).trim())
+      .filter(Boolean)
+      .join(' ')
     return header ? `${letter} (${header})` : letter
   }
   const confirmGroup = async (group: (typeof groups)[number]) => {
@@ -407,13 +554,23 @@ export function TableWorkspacePanel({
     })
     if (ok) confirmCells('group_confirm', group.cells)
   }
-  const keysRef = useRef<{ goNext: () => void; confirmAndNext: () => void; applyChoice: (index: number) => boolean; editing: () => boolean }>({
+  const keysRef = useRef<{
+    goNext: () => void
+    confirmAndNext: () => void
+    applyChoice: (index: number) => boolean
+    editing: () => boolean
+  }>({
     goNext,
     confirmAndNext,
     applyChoice: applyActiveChoiceIndex,
     editing: () => false,
   })
-  keysRef.current = { goNext, confirmAndNext, applyChoice: applyActiveChoiceIndex, editing: () => sheetController?.isEditing() ?? false }
+  keysRef.current = {
+    goNext,
+    confirmAndNext,
+    applyChoice: applyActiveChoiceIndex,
+    editing: () => sheetController?.isEditing() ?? false,
+  }
   useEffect(() => {
     if (!consensus) return
     // Captured before the sheet's own keys. The sheet keeps the focus in a hidden
@@ -426,7 +583,11 @@ export function TableWorkspacePanel({
       const digit = digitFromCode ?? digitFromKey
       if (event.code !== 'KeyN' && event.code !== 'KeyV' && !digit) return
       const target = event.target
-      if (target instanceof HTMLElement && (target.tagName === 'INPUT' || target.tagName === 'TEXTAREA')) return
+      if (
+        target instanceof HTMLElement &&
+        (target.tagName === 'INPUT' || target.tagName === 'TEXTAREA')
+      )
+        return
       if (keysRef.current.editing()) return
       if (digit) {
         if (!keysRef.current.applyChoice(Number(digit) - 1)) return
@@ -447,16 +608,23 @@ export function TableWorkspacePanel({
     .sort((a, b) => a.total[0] - b.total[0] || a.total[1] - b.total[1])
   const activeFailedIndex = active
     ? (() => {
-        const onTotal = failingChecks.findIndex((k) => k.total[0] === active.r && k.total[1] === active.c)
+        const onTotal = failingChecks.findIndex(
+          (k) => k.total[0] === active.r && k.total[1] === active.c,
+        )
         if (onTotal >= 0) return onTotal
-        return failingChecks.findIndex((k) => k.cells.some(([r, c]) => r === active.r && c === active.c))
+        return failingChecks.findIndex((k) =>
+          k.cells.some(([r, c]) => r === active.r && c === active.c),
+        )
       })()
     : -1
   const stepFailingSum = (delta: 1 | -1) => {
     if (failingChecks.length === 0) return
-    const nextIndex = activeFailedIndex < 0
-      ? (delta > 0 ? 0 : failingChecks.length - 1)
-      : (activeFailedIndex + delta + failingChecks.length) % failingChecks.length
+    const nextIndex =
+      activeFailedIndex < 0
+        ? delta > 0
+          ? 0
+          : failingChecks.length - 1
+        : (activeFailedIndex + delta + failingChecks.length) % failingChecks.length
     const target = failingChecks[nextIndex]
     goToCell({ r: target.total[0], c: target.total[1] })
   }
@@ -464,19 +632,27 @@ export function TableWorkspacePanel({
     step: stepFailingSum,
     editing: () => false,
   })
-  sumKeysRef.current = { step: stepFailingSum, editing: () => sheetController?.isEditing() ?? false }
+  sumKeysRef.current = {
+    step: stepFailingSum,
+    editing: () => sheetController?.isEditing() ?? false,
+  }
   const hasFailingSums = failingChecks.length > 0
   useEffect(() => {
     if (!hasFailingSums) return
     const onKey = (event: KeyboardEvent) => {
       if (!event.altKey || event.ctrlKey || event.metaKey) return
-      const isKeyS = event.code === 'KeyS' || (!event.code && (event.key === 's' || event.key === 'S'))
+      const isKeyS =
+        event.code === 'KeyS' || (!event.code && (event.key === 's' || event.key === 'S'))
       if (!isKeyS) return
       const target = event.target
       if (
         target instanceof HTMLElement &&
-        (target.tagName === 'INPUT' || target.tagName === 'TEXTAREA' || target.tagName === 'SELECT' || target.isContentEditable)
-      ) return
+        (target.tagName === 'INPUT' ||
+          target.tagName === 'TEXTAREA' ||
+          target.tagName === 'SELECT' ||
+          target.isContentEditable)
+      )
+        return
       if (sumKeysRef.current.editing()) return
       event.preventDefault()
       event.stopPropagation()
@@ -492,11 +668,24 @@ export function TableWorkspacePanel({
       )
     : []
   const hasActiveFailingSum = activeProblems.some((k) => !k.misprint)
-  const imageFocus = consensus && showConsensus && active && activeConsensus && activeConsensus.kind !== 'same' && grid && !showPage
-    ? { ...estimateRowBand(grid.rows, active.r), label: t('consensus.estimated', { row: active.r + 1, column: columnName(active.c) }) }
-    : active && hasActiveFailingSum && grid && !showPage
-      ? { ...estimateRowBand(grid.rows, active.r), label: t('consensus.estimated', { row: active.r + 1, column: columnName(active.c) }) }
-      : null
+  const imageFocus =
+    consensus &&
+    showConsensus &&
+    active &&
+    activeConsensus &&
+    activeConsensus.kind !== 'same' &&
+    grid &&
+    !showPage
+      ? {
+          ...estimateRowBand(grid.rows, active.r),
+          label: t('consensus.estimated', { row: active.r + 1, column: columnName(active.c) }),
+        }
+      : active && hasActiveFailingSum && grid && !showPage
+        ? {
+            ...estimateRowBand(grid.rows, active.r),
+            label: t('consensus.estimated', { row: active.r + 1, column: columnName(active.c) }),
+          }
+        : null
   /**
    * Sum compared with the scan: the print is wrong, the transcription stays as it is and the sum
    * stops counting as an error.
@@ -517,7 +706,9 @@ export function TableWorkspacePanel({
         historyFuture.current = []
         sheetEditBase.current = null
         lastSheetChange.current = null
-        verifiedCache.current = new Map(model.cells.filter((cell) => cell.verified).map((cell) => [cellPosition(cell), cell]))
+        verifiedCache.current = new Map(
+          model.cells.filter((cell) => cell.verified).map((cell) => [cellPosition(cell), cell]),
+        )
         gridRef.current = model
         savedRef.current = univerGridSignature(model)
         setGrid(model)
@@ -527,28 +718,33 @@ export function TableWorkspacePanel({
 
   // All the writes go through the same queue: an old response cannot overwrite the new
   // correction. Flush also waits for the saves in flight.
-  const doSave = useCallback((model: TableGrid): Promise<void> => {
-    const signature = univerGridSignature(model)
-    if (pendingSave.current?.signature === signature) return pendingSave.current.promise
-    const operation = saveQueue.current.catch(() => {}).then(async () => {
-      setSaving(true)
-      try {
-        await onSaveTable(serverId, model)
-        savedRef.current = signature
-        setSaveVersion((v) => v + 1)
-        setNotice(null)
-      } catch (error) {
-        setNotice(t('table.saveFailedWith', { msg: describeError(error).messaggio }))
-        throw error
-      } finally {
-        if (pendingSave.current?.promise === operation) pendingSave.current = null
-        setSaving(false)
-      }
-    })
-    pendingSave.current = { signature, promise: operation }
-    saveQueue.current = operation
-    return operation
-  }, [onSaveTable, serverId, t])
+  const doSave = useCallback(
+    (model: TableGrid): Promise<void> => {
+      const signature = univerGridSignature(model)
+      if (pendingSave.current?.signature === signature) return pendingSave.current.promise
+      const operation = saveQueue.current
+        .catch(() => {})
+        .then(async () => {
+          setSaving(true)
+          try {
+            await onSaveTable(serverId, model)
+            savedRef.current = signature
+            setSaveVersion((v) => v + 1)
+            setNotice(null)
+          } catch (error) {
+            setNotice(t('table.saveFailedWith', { msg: describeError(error).messaggio }))
+            throw error
+          } finally {
+            if (pendingSave.current?.promise === operation) pendingSave.current = null
+            setSaving(false)
+          }
+        })
+      pendingSave.current = { signature, promise: operation }
+      saveQueue.current = operation
+      return operation
+    },
+    [onSaveTable, serverId, t],
+  )
 
   // Autosave with the blocks' debounce. It holds for the Univer surface, which notifies the model
   // after every actual change.
@@ -562,8 +758,7 @@ export function TableWorkspacePanel({
   // The autosave waits 900 ms: whoever leaves earlier must not lose the last edit. `flush` saves
   // it at once; it is called on leaving the view (dialog closed, link, second window closed from
   // its button), and closing the window with edits still in flight asks for confirmation.
-  const dirty = () =>
-    !!gridRef.current && univerGridSignature(gridRef.current) !== savedRef.current
+  const dirty = () => !!gridRef.current && univerGridSignature(gridRef.current) !== savedRef.current
   const sheetRef = useRef(sheetController)
   sheetRef.current = sheetController
   const flushLatest = useRef(async () => {})
@@ -615,7 +810,9 @@ export function TableWorkspacePanel({
     if (!current || univerGridSignature(next) === univerGridSignature(current)) return
     const key = changedCellKey(current, next)
     const last = lastSheetChange.current
-    const coalesce = Boolean(key && last && last.key === key && Date.now() - last.at < CELL_COALESCE_MS)
+    const coalesce = Boolean(
+      key && last && last.key === key && Date.now() - last.at < CELL_COALESCE_MS,
+    )
     if (!coalesce && beforeEdit) {
       if (sheetEditBase.current !== beforeEdit) {
         remember(beforeEdit)
@@ -662,16 +859,42 @@ export function TableWorkspacePanel({
     commitModelChange({ ...current, cells })
   }
 
-  const vkShortcutRef = useRef({ keyboard, insertGlyphInActiveCell, hasConsensus: Boolean(consensus), hasFailingSums, isEditing: () => sheetController?.isEditing() ?? false })
-  vkShortcutRef.current = { keyboard, insertGlyphInActiveCell, hasConsensus: Boolean(consensus), hasFailingSums, isEditing: () => sheetController?.isEditing() ?? false }
+  const vkShortcutRef = useRef({
+    keyboard,
+    insertGlyphInActiveCell,
+    hasConsensus: Boolean(consensus),
+    hasFailingSums,
+    isEditing: () => sheetController?.isEditing() ?? false,
+  })
+  vkShortcutRef.current = {
+    keyboard,
+    insertGlyphInActiveCell,
+    hasConsensus: Boolean(consensus),
+    hasFailingSums,
+    isEditing: () => sheetController?.isEditing() ?? false,
+  }
   useEffect(() => {
     const onKey = (event: KeyboardEvent) => {
       if (!event.altKey || event.ctrlKey || event.metaKey) return
       const target = event.target
-      if (target instanceof HTMLElement && (target.tagName === 'INPUT' || target.tagName === 'TEXTAREA' || target.tagName === 'SELECT')) return
+      if (
+        target instanceof HTMLElement &&
+        (target.tagName === 'INPUT' || target.tagName === 'TEXTAREA' || target.tagName === 'SELECT')
+      )
+        return
       // Preserve consensus Alt+N / Alt+V and failing-sum Alt+S shortcuts when not editing
-      if (vkShortcutRef.current.hasConsensus && !vkShortcutRef.current.isEditing() && (event.code === 'KeyN' || event.code === 'KeyV')) return
-      if (vkShortcutRef.current.hasFailingSums && !vkShortcutRef.current.isEditing() && event.code === 'KeyS') return
+      if (
+        vkShortcutRef.current.hasConsensus &&
+        !vkShortcutRef.current.isEditing() &&
+        (event.code === 'KeyN' || event.code === 'KeyV')
+      )
+        return
+      if (
+        vkShortcutRef.current.hasFailingSums &&
+        !vkShortcutRef.current.isEditing() &&
+        event.code === 'KeyS'
+      )
+        return
       for (const group of vkShortcutRef.current.keyboard.groups) {
         for (const keyItem of group.keys) {
           if (matchesAltShortcut(event, keyItem.shortcut)) {
@@ -688,7 +911,11 @@ export function TableWorkspacePanel({
   }, [])
 
   /** Apply the split chosen in the dialog without reloading the view. */
-  const applySplit = (next: TableGrid | null, parts: number, mode: 'columns' | 'headerRows' = 'columns') => {
+  const applySplit = (
+    next: TableGrid | null,
+    parts: number,
+    mode: 'columns' | 'headerRows' = 'columns',
+  ) => {
     const current = gridRef.current
     setSplitAt(null)
     if (!current || !next) return
@@ -897,7 +1124,9 @@ export function TableWorkspacePanel({
       toolbar.focus()
       return
     }
-    const modalClose = workspace.current?.closest('[role="dialog"]')?.querySelector<HTMLElement>('[data-modal-close="true"]')
+    const modalClose = workspace.current
+      ?.closest('[role="dialog"]')
+      ?.querySelector<HTMLElement>('[data-modal-close="true"]')
     modalClose?.focus()
   }, [])
 
@@ -906,11 +1135,17 @@ export function TableWorkspacePanel({
     // The shape of the view that is arriving — bar, actions, page and sheet — so when the data
     // arrives nothing jumps: every piece appears in its place.
     return (
-      <div className="flex min-h-0 flex-1 flex-col gap-2" role="status" aria-label={t('content.tableLoading')}>
+      <div
+        className="flex min-h-0 flex-1 flex-col gap-2"
+        role="status"
+        aria-label={t('content.tableLoading')}
+      >
         <span className="load-cell h-7 w-full rounded-[var(--radius-md)]" />
         <span className="load-cell h-7 w-3/5 rounded-[var(--radius-md)]" />
         <div className="flex min-h-0 flex-1 gap-3">
-          {pageImageUrl && <span className="load-cell min-h-[320px] flex-1 rounded-[var(--radius-md)]" />}
+          {pageImageUrl && (
+            <span className="load-cell min-h-[320px] flex-1 rounded-[var(--radius-md)]" />
+          )}
           <div className="min-w-0 flex-1">
             <LoadingGrid label={t('content.tableLoading')} rows={10} />
           </div>
@@ -944,8 +1179,12 @@ export function TableWorkspacePanel({
           className="inline-flex items-center gap-1 px-1"
           title={`${t('table.verifiedCount', verified)} — ${t('table.verifyHint')}`}
         >
-          <span aria-hidden="true" className="text-[color:var(--color-ok)]">✓</span>
-          <span className="mono text-[color:var(--color-ink)]">{verified.n}/{verified.total}</span>
+          <span aria-hidden="true" className="text-[color:var(--color-ok)]">
+            ✓
+          </span>
+          <span className="mono text-[color:var(--color-ink)]">
+            {verified.n}/{verified.total}
+          </span>
           <span className="sr-only">{t('table.verifiedShort')}</span>
         </span>
         {activeHasText && (
@@ -962,7 +1201,15 @@ export function TableWorkspacePanel({
         {verified.total > 0 && verified.n < verified.total && (
           <button
             type="button"
-            onClick={() => commitModelChange(setVerified(grid, { startRow: 0, startColumn: 0, endRow: grid.rows - 1, endColumn: grid.cols - 1 }, true))}
+            onClick={() =>
+              commitModelChange(
+                setVerified(
+                  grid,
+                  { startRow: 0, startColumn: 0, endRow: grid.rows - 1, endColumn: grid.cols - 1 },
+                  true,
+                ),
+              )
+            }
             title={t('table.verifyAllHint')}
             className="btn btn-sm !px-1.5 !py-0.5 text-[11px]"
           >
@@ -976,8 +1223,14 @@ export function TableWorkspacePanel({
             data-testid="sum-stepper"
             className="inline-flex h-6 items-center gap-0.5 rounded-[var(--radius-sm)] border border-[color:var(--color-warn-rule)]/60 bg-[color:var(--color-warn-wash)] px-1 font-semibold text-[color:var(--color-warn)]"
             title={
-              t('table.checksSummary', { passed: checks.passed, total: checks.checks.length, failed: checks.failed }) +
-              ((checks.misprints ?? 0) > 0 ? ` ${t('table.misprintsCount', { n: checks.misprints ?? 0 })}` : '')
+              t('table.checksSummary', {
+                passed: checks.passed,
+                total: checks.checks.length,
+                failed: checks.failed,
+              }) +
+              ((checks.misprints ?? 0) > 0
+                ? ` ${t('table.misprintsCount', { n: checks.misprints ?? 0 })}`
+                : '')
             }
           >
             <button
@@ -997,9 +1250,14 @@ export function TableWorkspacePanel({
               title={`${t('table.nextFailingSum')} (Alt+S)`}
             >
               <span>Σ</span>
-              <span className="mono">{checks.passed}/{checks.checks.length}</span>
+              <span className="mono">
+                {checks.passed}/{checks.checks.length}
+              </span>
               {activeFailedIndex >= 0 && (
-                <span className="mono text-[11px] font-normal opacity-80" data-testid="sum-stepper-index">
+                <span
+                  className="mono text-[11px] font-normal opacity-80"
+                  data-testid="sum-stepper-index"
+                >
                   {activeFailedIndex + 1}/{failingChecks.length}
                 </span>
               )}
@@ -1024,7 +1282,10 @@ export function TableWorkspacePanel({
             className="inline-flex items-center gap-1 px-1 text-[color:var(--color-ok)]"
             title={t('table.checksBalanced', { n: checks.checks.length })}
           >
-            Σ ✓ <span className="mono">{checks.passed}/{checks.checks.length}</span>
+            Σ ✓{' '}
+            <span className="mono">
+              {checks.passed}/{checks.checks.length}
+            </span>
           </span>
         )}
         {checks && checks.checks.length === 0 && (
@@ -1050,10 +1311,20 @@ export function TableWorkspacePanel({
             <IconKeyboard size={12} />
             {t('virtualKeyboard.toggle')}
           </button>
-          <Menu label={<><IconTable size={12} />{t('table.structure')}</>} className="z-20">
+          <Menu
+            label={
+              <>
+                <IconTable size={12} />
+                {t('table.structure')}
+              </>
+            }
+            className="z-20"
+          >
             <p className="px-2 py-1 text-[11px] text-[color:var(--color-ink-3)]">
               {t('table.workspaceSummary', { rows: grid.rows, cols: grid.cols })}
-              {grid.phantom_cols.length > 0 ? ` · ${t('table.phantomColumns', { n: grid.phantom_cols.length })}` : ''}
+              {grid.phantom_cols.length > 0
+                ? ` · ${t('table.phantomColumns', { n: grid.phantom_cols.length })}`
+                : ''}
             </p>
             <label className="menu-item justify-between" title={t('table.headerRowsTitle')}>
               <span>{t('table.headerShort')}</span>
@@ -1063,7 +1334,10 @@ export function TableWorkspacePanel({
                 max={Math.min(grid.rows, 20)}
                 value={grid.header_rows ?? 0}
                 onChange={(event) => {
-                  const n = Math.max(0, Math.min(Math.min(grid.rows, 20), Number(event.target.value) || 0))
+                  const n = Math.max(
+                    0,
+                    Math.min(Math.min(grid.rows, 20), Number(event.target.value) || 0),
+                  )
                   if (n === (grid.header_rows ?? 0)) return
                   commitModelChange({ ...grid, header_rows: n })
                 }}
@@ -1072,12 +1346,24 @@ export function TableWorkspacePanel({
             </label>
             {projectId != null && (
               <>
-                <button type="button" className="menu-item" onClick={() => openSaveHeader(selection)}>
+                <button
+                  type="button"
+                  className="menu-item"
+                  onClick={() => openSaveHeader(selection)}
+                >
                   {t('knownHeader.saveMenu')}
                 </button>
-                <button type="button" className="menu-item flex items-center justify-between gap-3" onClick={() => openApplyHeader(selection)}>
+                <button
+                  type="button"
+                  className="menu-item flex items-center justify-between gap-3"
+                  onClick={() => openApplyHeader(selection)}
+                >
                   <span>{t('knownHeader.applyMenu')}</span>
-                  {knownHeaders.length > 0 && <span className="mono text-[color:var(--color-ink-3)]">{knownHeaders.length}</span>}
+                  {knownHeaders.length > 0 && (
+                    <span className="mono text-[color:var(--color-ink-3)]">
+                      {knownHeaders.length}
+                    </span>
+                  )}
                 </button>
               </>
             )}
@@ -1085,10 +1371,18 @@ export function TableWorkspacePanel({
             <div className="px-2 pt-1 pb-0.5 text-[11px] font-semibold text-[color:var(--color-ink-3)]">
               {t('table.rows')}
             </div>
-            <button type="button" className="menu-item" onClick={() => void runTrackOp('insertRowAbove', selection)}>
+            <button
+              type="button"
+              className="menu-item"
+              onClick={() => void runTrackOp('insertRowAbove', selection)}
+            >
               {t('table.insertRowAbove')}
             </button>
-            <button type="button" className="menu-item" onClick={() => void runTrackOp('insertRowBelow', selection)}>
+            <button
+              type="button"
+              className="menu-item"
+              onClick={() => void runTrackOp('insertRowBelow', selection)}
+            >
               {t('table.insertRowBelow')}
             </button>
             <button
@@ -1101,10 +1395,18 @@ export function TableWorkspacePanel({
             <div className="px-2 pt-1.5 pb-0.5 text-[11px] font-semibold text-[color:var(--color-ink-3)]">
               {t('table.cols')}
             </div>
-            <button type="button" className="menu-item" onClick={() => void runTrackOp('insertColLeft', selection)}>
+            <button
+              type="button"
+              className="menu-item"
+              onClick={() => void runTrackOp('insertColLeft', selection)}
+            >
               {t('table.insertColLeft')}
             </button>
-            <button type="button" className="menu-item" onClick={() => void runTrackOp('insertColRight', selection)}>
+            <button
+              type="button"
+              className="menu-item"
+              onClick={() => void runTrackOp('insertColRight', selection)}
+            >
               {t('table.insertColRight')}
             </button>
             <button
@@ -1115,14 +1417,26 @@ export function TableWorkspacePanel({
               {t('table.deleteColAt')}
             </button>
             <hr className="menu-sep" />
-            <button type="button" className="menu-item" onClick={() => runColumnOp('merge', selection)}>
+            <button
+              type="button"
+              className="menu-item"
+              onClick={() => runColumnOp('merge', selection)}
+            >
               {t('table.modeMerge')}
             </button>
-            <button type="button" className="menu-item" onClick={() => runColumnOp('unmerge', selection)}>
+            <button
+              type="button"
+              className="menu-item"
+              onClick={() => runColumnOp('unmerge', selection)}
+            >
               {t('table.splitCell')}
             </button>
             <hr className="menu-sep" />
-            <button type="button" className="menu-item" onClick={() => runColumnOp('split', selection)}>
+            <button
+              type="button"
+              className="menu-item"
+              onClick={() => runColumnOp('split', selection)}
+            >
               {t('table.splitTitle')}
             </button>
             <hr className="menu-sep" />
@@ -1199,10 +1513,15 @@ export function TableWorkspacePanel({
           className="flex flex-wrap items-center justify-between gap-2 rounded-[var(--radius-sm)] border border-[color:var(--color-warn-rule)]/50 bg-[color:var(--color-warn-wash)] px-2.5 py-1 text-[11px] text-[color:var(--color-warn)]"
         >
           {activeProblems.map((k, i) => (
-            <span key={i} className="inline-flex flex-1 flex-wrap items-center justify-between gap-2">
+            <span
+              key={i}
+              className="inline-flex flex-1 flex-wrap items-center justify-between gap-2"
+            >
               <span className="inline-flex items-center gap-1.5">
                 <IconWarn size={12} className="shrink-0" />
-                <span className={`mono ${k.misprint ? 'text-[color:var(--color-ink-2)] line-through' : 'font-medium text-[color:var(--color-warn)]'}`}>
+                <span
+                  className={`mono ${k.misprint ? 'text-[color:var(--color-ink-2)] line-through' : 'font-medium text-[color:var(--color-warn)]'}`}
+                >
                   {sumErrorMessage(k, t)}
                 </span>
               </span>
@@ -1222,17 +1541,54 @@ export function TableWorkspacePanel({
       )}
 
       {consensus && (
-        <div className="space-y-1 text-[11px] text-[color:var(--color-ink-2)]" data-testid="consensus-bar">
+        <div
+          className="space-y-1 text-[11px] text-[color:var(--color-ink-2)]"
+          data-testid="consensus-bar"
+        >
           <div className="flex flex-wrap items-center gap-3">
-            <span className="font-semibold text-[color:var(--color-ink)]">{tn('consensus.editorBar', open.length)}</span>
-            {openKinds.digits > 0 && <span className="font-semibold text-[color:var(--color-sig-text)]" data-testid="open-digits">{tn('consensus.kindCount.digits', openKinds.digits)}</span>}
-            {openKinds.text > 0 && <span className="font-semibold text-[color:var(--color-warn)]">{tn('consensus.kindCount.text', openKinds.text)}</span>}
-            {openKinds.missing > 0 && <span className="font-semibold text-[color:var(--color-sig-text)]">{tn('consensus.kindCount.missing', openKinds.missing)}</span>}
-            {conventionCells > 0 && <span title={t('consensus.conventionNotPainted')}>{tn('consensus.kindCount.convention', conventionCells)}</span>}
-            {disputed.length > open.length && <span className="inline-flex items-center gap-1"><span className="inline-block h-2.5 w-2.5 border border-[#1f6b5e]" style={{ background: 'rgba(31, 107, 94, 0.3)' }} />{tn('consensus.resolvedCount', disputed.length - open.length)}</span>}
+            <span className="font-semibold text-[color:var(--color-ink)]">
+              {tn('consensus.editorBar', open.length)}
+            </span>
+            {openKinds.digits > 0 && (
+              <span
+                className="font-semibold text-[color:var(--color-sig-text)]"
+                data-testid="open-digits"
+              >
+                {tn('consensus.kindCount.digits', openKinds.digits)}
+              </span>
+            )}
+            {openKinds.text > 0 && (
+              <span className="font-semibold text-[color:var(--color-warn)]">
+                {tn('consensus.kindCount.text', openKinds.text)}
+              </span>
+            )}
+            {openKinds.missing > 0 && (
+              <span className="font-semibold text-[color:var(--color-sig-text)]">
+                {tn('consensus.kindCount.missing', openKinds.missing)}
+              </span>
+            )}
+            {conventionCells > 0 && (
+              <span title={t('consensus.conventionNotPainted')}>
+                {tn('consensus.kindCount.convention', conventionCells)}
+              </span>
+            )}
+            {disputed.length > open.length && (
+              <span className="inline-flex items-center gap-1">
+                <span
+                  className="inline-block h-2.5 w-2.5 border border-[#1f6b5e]"
+                  style={{ background: 'rgba(31, 107, 94, 0.3)' }}
+                />
+                {tn('consensus.resolvedCount', disputed.length - open.length)}
+              </span>
+            )}
             {showConsensus && open.length > 0 && (
               <span className="ml-auto inline-flex items-center gap-1">
-                <button type="button" className="btn btn-primary btn-sm" aria-keyshortcuts="Alt+N" onClick={goNext}>
+                <button
+                  type="button"
+                  className="btn btn-primary btn-sm"
+                  aria-keyshortcuts="Alt+N"
+                  onClick={goNext}
+                >
                   {t('consensus.nextCell')} <kbd className="mono text-2xs">Alt N</kbd>
                 </button>
                 <button
@@ -1247,30 +1603,65 @@ export function TableWorkspacePanel({
                 </button>
               </span>
             )}
-            <label className={`${showConsensus && open.length > 0 ? '' : 'ml-auto '}inline-flex items-center gap-1`}>
-              <input type="checkbox" checked={showConsensus} onChange={(event) => setShowConsensus(event.target.checked)} />
+            <label
+              className={`${showConsensus && open.length > 0 ? '' : 'ml-auto '}inline-flex items-center gap-1`}
+            >
+              <input
+                type="checkbox"
+                checked={showConsensus}
+                onChange={(event) => setShowConsensus(event.target.checked)}
+              />
               {t('consensus.editorToggle')}
             </label>
           </div>
           <div className="flex flex-wrap items-center gap-3">
             <span>{consensus.models.map((model) => model.name).join(' · ')}</span>
-            <span className="inline-flex items-center gap-1"><span className="inline-block h-2.5 w-2.5" style={{ background: 'rgba(232, 161, 0, 0.45)' }} />{t('consensus.legendPartly')}</span>
-            <span className="inline-flex items-center gap-1"><span className="inline-block h-2.5 w-2.5 border border-[#a3000e]" style={{ background: 'rgba(163, 0, 14, 0.25)' }} />{t('consensus.legendDisagreeCell')}</span>
+            <span className="inline-flex items-center gap-1">
+              <span
+                className="inline-block h-2.5 w-2.5"
+                style={{ background: 'rgba(232, 161, 0, 0.45)' }}
+              />
+              {t('consensus.legendPartly')}
+            </span>
+            <span className="inline-flex items-center gap-1">
+              <span
+                className="inline-block h-2.5 w-2.5 border border-[#a3000e]"
+                style={{ background: 'rgba(163, 0, 14, 0.25)' }}
+              />
+              {t('consensus.legendDisagreeCell')}
+            </span>
             <span>{t('consensus.editorHover')}</span>
             <span>{t('consensus.editorRightClick')}</span>
           </div>
           {groups.length > 0 && (
             <ul className="space-y-0.5" data-testid="confirm-groups">
               {groups.slice(0, 3).map((group) => (
-                <li key={`${group.column}-${group.agree.join()}`} className="flex flex-wrap items-center gap-2">
-                  <span>{t('consensus.groupLine', {
-                    n: group.cells.length,
-                    column: columnName(group.column),
-                    agree: group.agree.map(modelName).join(', '),
-                    differ: group.differ.map(modelName).join(', '),
-                  })}</span>
-                  <button type="button" className="btn btn-sm" onClick={() => goToCell(group.cells[0])}>{t('consensus.groupFirst')}</button>
-                  <button type="button" className="btn btn-sm" onClick={() => void confirmGroup(group)}>{t('consensus.groupAccept', { n: group.cells.length })}</button>
+                <li
+                  key={`${group.column}-${group.agree.join()}`}
+                  className="flex flex-wrap items-center gap-2"
+                >
+                  <span>
+                    {t('consensus.groupLine', {
+                      n: group.cells.length,
+                      column: columnName(group.column),
+                      agree: group.agree.map(modelName).join(', '),
+                      differ: group.differ.map(modelName).join(', '),
+                    })}
+                  </span>
+                  <button
+                    type="button"
+                    className="btn btn-sm"
+                    onClick={() => goToCell(group.cells[0])}
+                  >
+                    {t('consensus.groupFirst')}
+                  </button>
+                  <button
+                    type="button"
+                    className="btn btn-sm"
+                    onClick={() => void confirmGroup(group)}
+                  >
+                    {t('consensus.groupAccept', { n: group.cells.length })}
+                  </button>
                 </li>
               ))}
             </ul>
@@ -1281,37 +1672,75 @@ export function TableWorkspacePanel({
                 <div
                   data-testid="consensus-inspector"
                   role="region"
-                  aria-label={t('consensus.inspectorLabel', { cell: selectionLabel({ startRow: active.r, startColumn: active.c, endRow: active.r, endColumn: active.c }) })}
+                  aria-label={t('consensus.inspectorLabel', {
+                    cell: selectionLabel({
+                      startRow: active.r,
+                      startColumn: active.c,
+                      endRow: active.r,
+                      endColumn: active.c,
+                    }),
+                  })}
                   className="flex flex-wrap items-center gap-x-3 gap-y-1 border-t border-[color:var(--color-rule)] bg-[color:var(--color-fill)] px-2 py-1 text-[11px]"
                 >
                   <span className="mono font-semibold text-[color:var(--color-ink)]">
-                    {selectionLabel({ startRow: active.r, startColumn: active.c, endRow: active.r, endColumn: active.c })}
+                    {selectionLabel({
+                      startRow: active.r,
+                      startColumn: active.c,
+                      endRow: active.r,
+                      endColumn: active.c,
+                    })}
                   </span>
                   {activeConsensus.kind !== 'same' && (
-                    <span className="font-semibold text-[color:var(--color-ink)]" data-testid="consensus-inspector-kind">
+                    <span
+                      className="font-semibold text-[color:var(--color-ink)]"
+                      data-testid="consensus-inspector-kind"
+                    >
                       {activeConsensus.kind === 'convention'
                         ? `${t('consensus.kind.convention')}: ${activeConsensus.conventions.map((rule) => t(`consensus.rule.${rule}`)).join(', ')}`
                         : t(`consensus.kind.${activeConsensus.kind}`)}
                     </span>
                   )}
                   <span className="text-[color:var(--color-ink-3)]">
-                    {t('consensus.mine')}: <span className="mono text-[color:var(--color-ink)]">{activeMine || '—'}</span>
+                    {t('consensus.mine')}:{' '}
+                    <span className="mono text-[color:var(--color-ink)]">{activeMine || '—'}</span>
                   </span>
                   {consensus.models.map((model) => {
                     const value = activeConsensus.values[model.key]
                     return (
                       <span key={model.key} className="inline-flex items-baseline gap-1">
-                        <span className="font-semibold text-[color:var(--color-ink)]">{model.name}:</span>
-                        {value == null || !value.trim()
-                          ? <span className="italic text-[color:var(--color-ink-3)]">{value == null ? t('consensus.noValue') : t('consensus.emptyValue')}</span>
-                          : <span className="mono text-[color:var(--color-ink)]">{charDiff(activeMine, value).filter((part) => part.kind !== 'del').map((part, index) =>
-                              part.kind === 'same' ? <span key={index}>{part.text}</span>
-                                : <mark key={index} className="bg-[color:var(--color-sig-wash)] text-[color:var(--color-sig-text)]">{part.text}</mark>)}</span>}
+                        <span className="font-semibold text-[color:var(--color-ink)]">
+                          {model.name}:
+                        </span>
+                        {value == null || !value.trim() ? (
+                          <span className="italic text-[color:var(--color-ink-3)]">
+                            {value == null ? t('consensus.noValue') : t('consensus.emptyValue')}
+                          </span>
+                        ) : (
+                          <span className="mono text-[color:var(--color-ink)]">
+                            {charDiff(activeMine, value)
+                              .filter((part) => part.kind !== 'del')
+                              .map((part, index) =>
+                                part.kind === 'same' ? (
+                                  <span key={index}>{part.text}</span>
+                                ) : (
+                                  <mark
+                                    key={index}
+                                    className="bg-[color:var(--color-sig-wash)] text-[color:var(--color-sig-text)]"
+                                  >
+                                    {part.text}
+                                  </mark>
+                                ),
+                              )}
+                          </span>
+                        )}
                       </span>
                     )
                   })}
                   {activeChoices.length > 0 && (
-                    <span className="ml-auto inline-flex flex-wrap items-center gap-1" data-testid="consensus-inspector-choices">
+                    <span
+                      className="ml-auto inline-flex flex-wrap items-center gap-1"
+                      data-testid="consensus-inspector-choices"
+                    >
                       {activeChoices.length <= 3 ? (
                         activeChoices.map((choice, index) => (
                           <button
@@ -1326,7 +1755,10 @@ export function TableWorkspacePanel({
                           </button>
                         ))
                       ) : (
-                        <Menu label={t('consensus.applyReadingMenu', { n: activeChoices.length })} align="right">
+                        <Menu
+                          label={t('consensus.applyReadingMenu', { n: activeChoices.length })}
+                          align="right"
+                        >
                           {activeChoices.map((choice, index) => (
                             <button
                               key={`${choice.model ?? index}-${choice.value}`}
@@ -1336,7 +1768,11 @@ export function TableWorkspacePanel({
                               onClick={() => applyCellChoice(active.r, active.c, choice)}
                             >
                               <span>{choice.label}</span>
-                              {index < 9 && <kbd className="mono text-2xs text-[color:var(--color-ink-3)]">Alt {index + 1}</kbd>}
+                              {index < 9 && (
+                                <kbd className="mono text-2xs text-[color:var(--color-ink-3)]">
+                                  Alt {index + 1}
+                                </kbd>
+                              )}
                             </button>
                           ))}
                         </Menu>
@@ -1356,7 +1792,6 @@ export function TableWorkspacePanel({
         </WarnNotice>
       )}
 
-
       <div ref={workspace} className="flex min-h-0 flex-1 flex-col gap-2 md:flex-row">
         <div
           className="flex h-56 min-w-0 shrink-0 flex-col md:h-auto md:min-h-0 md:shrink md:flex-[0_0_var(--img-w)]"
@@ -1373,33 +1808,41 @@ export function TableWorkspacePanel({
           />
         </div>
         <div className="hidden md:flex">
-          <Splitter value={workspaceWidth * imageWidth / 100} min={workspaceWidth * 0.25} max={workspaceWidth * 0.65} side="left" label={t('table.imageWidth')} onChange={(width) => setImageWidth(width / workspaceWidth * 100)} onReset={() => setImageWidth(45)} />
+          <Splitter
+            value={(workspaceWidth * imageWidth) / 100}
+            min={workspaceWidth * 0.25}
+            max={workspaceWidth * 0.65}
+            side="left"
+            label={t('table.imageWidth')}
+            onChange={(width) => setImageWidth((width / workspaceWidth) * 100)}
+            onReset={() => setImageWidth(45)}
+          />
         </div>
         <div className="relative flex min-h-0 min-w-0 flex-1 flex-col">
           <ErrorBoundary tier="editor" resetKeys={[serverId, version]}>
             <Suspense fallback={<LoadingGrid label={t('content.tableLoading')} rows={10} />}>
-                <UniverSheet
-                  key={`${serverId}:${version}:${sheetFallbackRevision}`}
-                  grid={grid}
-                  onGridChange={commitFromSheet}
-                  onColumnOp={runColumnOp}
-                  onTrackOp={runTrackOp}
-                  onSaveHeader={projectId != null ? openSaveHeader : undefined}
-                  onApplyHeader={projectId != null ? openApplyHeader : undefined}
-                  suspects={checks?.suspects}
-                  disagreements={disagreements}
-                  cellChoices={cellChoices}
-                  onCellChoice={onCellChoice}
-                  onEscapeExit={focusWorkspaceExit}
-                  onControllerChange={setSheetController}
-                  onUndo={undo}
-                  onRedo={redo}
-                  onSelectionChange={(sel) => {
-                    setActive({ r: sel.startRow, c: sel.startColumn })
-                    setSelection(sel)
-                  }}
-                  intro
-                />
+              <UniverSheet
+                key={`${serverId}:${version}:${sheetFallbackRevision}`}
+                grid={grid}
+                onGridChange={commitFromSheet}
+                onColumnOp={runColumnOp}
+                onTrackOp={runTrackOp}
+                onSaveHeader={projectId != null ? openSaveHeader : undefined}
+                onApplyHeader={projectId != null ? openApplyHeader : undefined}
+                suspects={checks?.suspects}
+                disagreements={disagreements}
+                cellChoices={cellChoices}
+                onCellChoice={onCellChoice}
+                onEscapeExit={focusWorkspaceExit}
+                onControllerChange={setSheetController}
+                onUndo={undo}
+                onRedo={redo}
+                onSelectionChange={(sel) => {
+                  setActive({ r: sel.startRow, c: sel.startColumn })
+                  setSelection(sel)
+                }}
+                intro
+              />
             </Suspense>
           </ErrorBoundary>
         </div>
@@ -1438,4 +1881,3 @@ export function TableWorkspacePanel({
     </div>
   )
 }
-

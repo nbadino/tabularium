@@ -1,9 +1,10 @@
 // @vitest-environment jsdom
-import { afterEach, describe, expect, it, vi } from 'vitest'
+
 import { cleanup, fireEvent, render, screen } from '@testing-library/react'
+import { afterEach, describe, expect, it, vi } from 'vitest'
 import '@testing-library/jest-dom/vitest'
-import BlockGeometryControls from './BlockGeometryControls'
 import type { DisplayBlock } from '../types'
+import BlockGeometryControls from './BlockGeometryControls'
 
 afterEach(cleanup)
 
@@ -51,14 +52,22 @@ describe('BlockGeometryControls', () => {
       />,
     )
 
-    fireEvent.click(screen.getByRole('button', { name: /Move block right|Sposta blocco a destra|Déplacer le bloc à droite/i }))
+    fireEvent.click(
+      screen.getByRole('button', {
+        name: /Move block right|Sposta blocco a destra|Déplacer le bloc à droite/i,
+      }),
+    )
     expect(onUpdateBlock).toHaveBeenLastCalledWith('b1', [
       { x: 30, y: 30 },
       { x: 130, y: 90 },
     ])
     expect(onAnnounce).toHaveBeenCalled()
 
-    fireEvent.click(screen.getByRole('button', { name: /Increase block width|Aumenta larghezza blocco|Augmenter la largeur du bloc/i }))
+    fireEvent.click(
+      screen.getByRole('button', {
+        name: /Increase block width|Aumenta larghezza blocco|Augmenter la largeur du bloc/i,
+      }),
+    )
     expect(onUpdateBlock).toHaveBeenLastCalledWith('b1', [
       { x: 20, y: 30 },
       { x: 130, y: 90 },

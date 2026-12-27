@@ -4,17 +4,17 @@ Extracted from the router (``api/blocks.py``), which stays the HTTP door: here i
 canvas autosave runs at every change, and which must protect the table grids linked to the
 blocks.
 """
+
 from __future__ import annotations
 
 import json
 from collections import OrderedDict
 from typing import TYPE_CHECKING
 
-
 from ..adapters import annotations as annotationstore
+from ..errors import AppError
 from . import audit as auditsvc
 from . import revisions as revisionsvc
-from ..errors import AppError
 from . import standoff
 
 if TYPE_CHECKING:
@@ -142,7 +142,7 @@ def _changed(row: dict, item) -> bool:
 def _get_page_or_404(writer, page_id: int):
     row = writer.page(page_id)
     if row is None:
-        raise AppError(404, 'page_not_found')
+        raise AppError(404, "page_not_found")
     return row
 
 
@@ -166,7 +166,9 @@ def list_page_blocks(page_id: int) -> "BlockListOut":
         )
 
 
-def sync_annotations(page_id: int, payload: "BlockBulkWrite", actor: dict | None = None) -> "BlockListOut":
+def sync_annotations(
+    page_id: int, payload: "BlockBulkWrite", actor: dict | None = None
+) -> "BlockListOut":
     """Synchronise the page's blocks, preserving the existing IDs.
 
     Tables are tied to ``blocks.id`` with ``ON DELETE CASCADE``. The previous delete+insert
@@ -229,7 +231,9 @@ def sync_annotations(page_id: int, payload: "BlockBulkWrite", actor: dict | None
                 if row is not None and _changed(row, item):
                     writer.mark_edited(item.id)
                 if row is not None and row["content"] != item.content:
-                    rebase_block_tags_if_changed(writer, item.id, str(row["content"] or ""), item.content)
+                    rebase_block_tags_if_changed(
+                        writer, item.id, str(row["content"] or ""), item.content
+                    )
                 writer.update_block(
                     item.id,
                     label=item.label,
@@ -272,8 +276,11 @@ def sync_annotations(page_id: int, payload: "BlockBulkWrite", actor: dict | None
             trigger="autosave",
         )
         auditsvc.record(
-            writer.conn, actor, "page.annotations_saved",
-            resource_type="page", resource_id=page_id,
+            writer.conn,
+            actor,
+            "page.annotations_saved",
+            resource_type="page",
+            resource_id=page_id,
             payload={"revision": revision, "blocks": len(payload.items)},
         )
         tags_by_block = writer.tags_for_page(page_id)

@@ -9,6 +9,7 @@ Facts pinned here come from primary sources read on 2026-11-16:
   with a `Qwen3ForCausalLM` decoder (head_dim 128, q/k norm, no qkv bias), which the stock
   `Qwen2_5_VLForConditionalGeneration` that ms-swift's `qwen2_5_vl` loads cannot hold.
 """
+
 from __future__ import annotations
 
 import json
@@ -58,8 +59,14 @@ def test_xiaomi_trains_on_the_vendor_task_prompts_it_is_served_with():
 
 def test_xiaomi_script_matches_the_serving_image_bounds_and_skips_packing(tmp_path: Path):
     script = trainer_script.generate_script(
-        {"adapter_id": "xiaomi-ocr-0", "train_type": "lora", "model": "xiaomi-research/Xiaomi-OCR-0"},
-        tmp_path, tmp_path / "t.jsonl", tmp_path / "v.jsonl",
+        {
+            "adapter_id": "xiaomi-ocr-0",
+            "train_type": "lora",
+            "model": "xiaomi-research/Xiaomi-OCR-0",
+        },
+        tmp_path,
+        tmp_path / "t.jsonl",
+        tmp_path / "v.jsonl",
     )
     assert "--model_type qwen3_5" in script and "--template qwen3_5" in script
     assert "--tuner_type lora" in script
@@ -76,7 +83,9 @@ def test_xiaomi_script_matches_the_serving_image_bounds_and_skips_packing(tmp_pa
 def test_image_min_token_flag_is_written_only_when_declared(tmp_path: Path):
     script = trainer_script.generate_script(
         {"adapter_id": "qwen3-vl-8b", "train_type": "lora", "model": "m"},
-        tmp_path, tmp_path / "t.jsonl", tmp_path / "v.jsonl",
+        tmp_path,
+        tmp_path / "t.jsonl",
+        tmp_path / "v.jsonl",
     )
     assert "IMAGE_MIN_TOKEN_NUM" not in script
 
@@ -84,7 +93,8 @@ def test_image_min_token_flag_is_written_only_when_declared(tmp_path: Path):
 def test_xiaomi_view_keeps_the_otsl_target_with_spanned_headers(tmp_path: Path):
     # Two-row header: "Ship" spans both rows, "Tons" spans Gross|Net.
     grid = {
-        "rows": 3, "cols": 3,
+        "rows": 3,
+        "cols": 3,
         "cells": [
             {"r": 0, "c": 0, "rowspan": 2, "colspan": 1, "text": "Ship"},
             {"r": 0, "c": 1, "rowspan": 1, "colspan": 2, "text": "Tons"},
@@ -97,9 +107,7 @@ def test_xiaomi_view_keeps_the_otsl_target_with_spanned_headers(tmp_path: Path):
     }
     target = otslmod.grid_to_otsl(grid)
     assert target == (
-        "<fcel>Ship<fcel>Tons<lcel><nl>"
-        "<ucel><fcel>Gross<fcel>Net<nl>"
-        "<fcel>Abava<fcel>71<fcel>40"
+        "<fcel>Ship<fcel>Tons<lcel><nl><ucel><fcel>Gross<fcel>Net<nl><fcel>Abava<fcel>71<fcel>40"
     )
     assert otslmod.otsl_to_grid(target)["cells"] == grid["cells"]
 
@@ -116,13 +124,18 @@ def test_xiaomi_view_keeps_the_otsl_target_with_spanned_headers(tmp_path: Path):
     for family, content in rows.items():
         row = {
             "messages": [
-                {"role": "user", "content": "<image>Please output the text content from the image."},
+                {
+                    "role": "user",
+                    "content": "<image>Please output the text content from the image.",
+                },
                 {"role": "assistant", "content": content},
             ],
             "images": [str(image)],
         }
         for split in ("train", "val"):
-            (source / f"{family}_{split}.jsonl").write_text(json.dumps(row) + "\n", encoding="utf-8")
+            (source / f"{family}_{split}.jsonl").write_text(
+                json.dumps(row) + "\n", encoding="utf-8"
+            )
 
     view = build_view(train_recipes.get_recipe("xiaomi-ocr-0"), source, tmp_path / "view")
     out = [json.loads(line) for line in view.train.read_text(encoding="utf-8").splitlines()]
@@ -153,8 +166,8 @@ def test_teleocr_absence_cites_the_vendor_evidence_and_what_a_path_would_need():
     # non-vendor alternative is spelled out so building it stays an explicit decision.
     recipe = train_recipes.get_recipe("teleocr")
     text = " ".join(recipe.official_notes)
-    assert "2608.12898" in text                 # the paper's training section
-    assert "caipeng328/TeleOCR#11" in text      # the authors' table-training answer
+    assert "2608.12898" in text  # the paper's training section
+    assert "caipeng328/TeleOCR#11" in text  # the authors' table-training answer
     assert "No LoRA recipe" in text
     assert "--custom_register_path" in text
     assert "AutoModelForImageTextToText" in text and "trust_remote_code" in text

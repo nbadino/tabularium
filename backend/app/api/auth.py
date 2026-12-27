@@ -3,6 +3,7 @@
 Public (reachable without login): status, setup of the first administrator, login/logout,
 registration when open. `/me` requires login.
 """
+
 from __future__ import annotations
 
 import hmac
@@ -14,8 +15,9 @@ from fastapi import APIRouter, Depends, HTTPException, Request, Response
 from fastapi.responses import RedirectResponse
 
 from .. import config
-from ..db import connect
 from ..adapters import api_tokens as tokenstore
+from ..db import connect
+from ..errors import AppError
 from ..schemas import (
     ApiTokenCreated,
     ApiTokenIn,
@@ -32,13 +34,9 @@ from ..schemas import (
 )
 from ..services import audit as auditsvc
 from ..services import auth as authsvc
-from ..services import oidc
+from ..services import oidc, rate_limit, security, setup_token
 from ..services import settings as settingssvc
 from ..services import users as usersvc
-from ..services import rate_limit
-from ..services import security
-from ..services import setup_token
-from ..errors import AppError
 from .deps import CurrentUser
 
 router = APIRouter(tags=["auth"])
@@ -97,25 +95,29 @@ _DUMMY_SALT, _DUMMY_HASH = security.hash_password("tabularium-timing-equaliser")
 def setup_first_admin(payload: SetupIn, response: Response) -> UserOut:
     """Create the administrator at first start (only when no user exists)."""
     if not authsvc.auth_enabled():
-        raise AppError(400, 'auth_disabled')
+        raise AppError(400, "auth_disabled")
     # The rate limit must survive a later application error too (for example setup already
     # completed), so it comes before the claim and on its own connection: two writers on the
     # same database would block each other.
     if not rate_limit.allow("setup"):
-        raise AppError(429, 'too_many_attempts')
+        raise AppError(429, "too_many_attempts")
 
     with connect() as conn:
         # Atomic claim of the first start: two concurrent requests cannot both pass the "no
         # users" check.
         conn.execute("BEGIN IMMEDIATE")
         if usersvc.count_users(conn) > 0:
-            raise AppError(409, 'setup_done')
+            raise AppError(409, "setup_done")
         # Checked after the 409, so a finished setup still says so; before the claim,
         # so a missing token creates nobody.
         if not setup_token.matches(payload.setup_token):
-            raise AppError(403, 'setup_token_invalid')
+            raise AppError(403, "setup_token_invalid")
         admin = usersvc.create_user(
-            conn, payload.username, payload.password, email=payload.email, role="admin",
+            conn,
+            payload.username,
+            payload.password,
+            email=payload.email,
+            role="admin",
             email_confirmed=True,
         )
         # Existing projects (created before auth) go to the new admin.
@@ -131,7 +133,7 @@ def setup_first_admin(payload: SetupIn, response: Response) -> UserOut:
 @router.post("/api/auth/login", response_model=UserOut)
 def login(payload: LoginIn, request: Request, response: Response) -> UserOut:
     if not authsvc.auth_enabled():
-        raise AppError(400, 'auth_disabled')
+        raise AppError(400, "auth_disabled")
     # Per client and username, so nobody can lock another person out from elsewhere;
     # plus a wider per-client budget of *failures* against spraying many usernames
     # (successes do not count: a class behind one NAT must still be able to log in).
@@ -139,7 +141,7 @@ def login(payload: LoginIn, request: Request, response: Response) -> UserOut:
     client_key = f"login:{ip}:{payload.username.strip().lower()}"
     spray_key = f"login-failures:{ip}"
     if rate_limit.exhausted(spray_key, limit=50) or not rate_limit.allow(client_key):
-        raise AppError(429, 'too_many_attempts')
+        raise AppError(429, "too_many_attempts")
     with connect() as conn:
         row = conn.execute(
             "SELECT * FROM users WHERE username=?", (payload.username.strip(),)
@@ -147,10 +149,10 @@ def login(payload: LoginIn, request: Request, response: Response) -> UserOut:
     if row is None or not row["active"]:
         security.verify_password(payload.password, _DUMMY_SALT, _DUMMY_HASH)
         rate_limit.allow(spray_key, limit=50)
-        raise AppError(401, 'invalid_credentials')
+        raise AppError(401, "invalid_credentials")
     if not authsvc.check_password(row, payload.password):
         rate_limit.allow(spray_key, limit=50)
-        raise AppError(401, 'invalid_credentials')
+        raise AppError(401, "invalid_credentials")
     rate_limit.reset(client_key)
     with connect() as conn:
         token, expires = authsvc.create_session(row["id"])
@@ -171,16 +173,16 @@ def login(payload: LoginIn, request: Request, response: Response) -> UserOut:
 def register(payload: RegisterIn, request: Request, response: Response) -> UserOut:
     """Public registration, only when the administrator has opened it."""
     if not authsvc.auth_enabled():
-        raise AppError(400, 'auth_disabled')
+        raise AppError(400, "auth_disabled")
     settings = settingssvc.get_app_settings()
     if not settings["allow_registration"]:
-        raise AppError(403, 'registration_closed')
+        raise AppError(403, "registration_closed")
     role = settings["default_new_user_role"]
     # The attempt is persisted before create_user: a duplicate username or a refused password
     # must not reset the limit either, and its connection stays separate from the one that
     # creates the user.
     if not rate_limit.allow(f"register:{_client_ip(request)}"):
-        raise AppError(429, 'too_many_attempts')
+        raise AppError(429, "too_many_attempts")
     with connect() as conn:
         user = usersvc.create_user(
             conn, payload.username, payload.password, email=payload.email, role=role
@@ -200,9 +202,7 @@ def logout(request: Request, response: Response) -> dict:
         token = header[7:].strip()
     if token:
         with connect() as conn:
-            conn.execute(
-                "DELETE FROM sessions WHERE token_hash=?", (security.hash_token(token),)
-            )
+            conn.execute("DELETE FROM sessions WHERE token_hash=?", (security.hash_token(token),))
     authsvc.clear_session_cookie(response)
     return {"ok": True}
 
@@ -219,10 +219,10 @@ def update_me(
 ) -> UserOut:
     """Edit one's own profile: only the email (the username is immutable)."""
     if user.get("is_local"):
-        raise AppError(400, 'local_no_profile')
+        raise AppError(400, "local_no_profile")
     # SSO links a login to the account holding the same email: only an admin may set it.
     if payload.email is not None and settingssvc.get_app_settings().get("oidc_enabled"):
-        raise AppError(403, 'email_set_by_admin_sso')
+        raise AppError(403, "email_set_by_admin_sso")
     with connect() as conn:
         updated = usersvc.update_user(conn, user["id"], email=payload.email)
     return UserOut(**updated)
@@ -233,9 +233,9 @@ def invite_status(token: str, request: Request) -> InviteStatusOut:
     """State of an invitation: the acceptance page uses it to greet the guest before they choose
     a password. Public (the guest is not authenticated yet)."""
     if not authsvc.auth_enabled():
-        raise AppError(400, 'auth_disabled')
+        raise AppError(400, "auth_disabled")
     if not rate_limit.allow(f"invite:{_client_ip(request)}"):
-        raise AppError(429, 'too_many_attempts')
+        raise AppError(429, "too_many_attempts")
     with connect() as conn:
         row = usersvc.find_by_invite(conn, token)
     if row is None:
@@ -252,9 +252,9 @@ def invite_status(token: str, request: Request) -> InviteStatusOut:
 def accept_invite(payload: InviteAcceptIn, request: Request, response: Response) -> UserOut:
     """Consume the invitation: the user chooses a password and stays signed in."""
     if not authsvc.auth_enabled():
-        raise AppError(400, 'auth_disabled')
+        raise AppError(400, "auth_disabled")
     if not rate_limit.allow(f"invite:{_client_ip(request)}"):
-        raise AppError(429, 'too_many_attempts')
+        raise AppError(429, "too_many_attempts")
     with connect() as conn:
         user = usersvc.accept_invite(conn, payload.token, payload.password)
     token, expires = authsvc.create_session(user["id"])
@@ -275,18 +275,16 @@ def change_password(
     the current one stays valid so the change does not sign out whoever is making it.
     """
     if not authsvc.auth_enabled():
-        raise AppError(400, 'auth_disabled')
+        raise AppError(400, "auth_disabled")
     if user.get("is_local"):
-        raise AppError(400, 'local_no_password')
+        raise AppError(400, "local_no_password")
     from ..services import security  # noqa: PLC0415
 
     with connect() as conn:
-        row = conn.execute(
-            "SELECT * FROM users WHERE id=?", (user["id"],)
-        ).fetchone()
+        row = conn.execute("SELECT * FROM users WHERE id=?", (user["id"],)).fetchone()
         if row is None or not authsvc.check_password(row, payload.current_password):
             # Not a 401: the session is valid, and the interface reads 401 as "signed out".
-            raise AppError(400, 'current_password_invalid')
+            raise AppError(400, "current_password_invalid")
         usersvc.set_password(conn, row["id"], payload.new_password)
         token = request.cookies.get(config.SESSION_COOKIE)
         if token:
@@ -303,7 +301,7 @@ def change_password(
 def _token_owner(user: CurrentUser) -> dict:
     """The signed-in user. A token never gets here: `get_current_user` refuses it."""
     if authsvc.is_local(user):
-        raise AppError(400, 'api_token_local')
+        raise AppError(400, "api_token_local")
     return user
 
 
@@ -320,7 +318,11 @@ def create_api_token(payload: ApiTokenIn, user: TokenOwner) -> dict:
     made = authsvc.create_api_token(user["id"], payload.name, payload.scope, payload.expires_days)
     with connect() as conn:
         auditsvc.record(
-            conn, user, "api_token.created", resource_type="api_token", resource_id=made["id"],
+            conn,
+            user,
+            "api_token.created",
+            resource_type="api_token",
+            resource_id=made["id"],
             payload={"scope": payload.scope, "expires_at": made["expires_at"]},
         )
     return made
@@ -329,9 +331,11 @@ def create_api_token(payload: ApiTokenIn, user: TokenOwner) -> dict:
 @router.delete("/api/auth/tokens/{token_id}")
 def revoke_api_token(token_id: int, user: TokenOwner) -> dict:
     if not tokenstore.delete(user["id"], token_id):
-        raise AppError(404, 'api_token_not_found')
+        raise AppError(404, "api_token_not_found")
     with connect() as conn:
-        auditsvc.record(conn, user, "api_token.revoked", resource_type="api_token", resource_id=token_id)
+        auditsvc.record(
+            conn, user, "api_token.revoked", resource_type="api_token", resource_id=token_id
+        )
     return {"ok": True}
 
 
@@ -362,7 +366,7 @@ def _login_error(code: str) -> RedirectResponse:
 @router.get("/api/auth/oidc/start")
 def oidc_start(request: Request) -> RedirectResponse:
     if not authsvc.auth_enabled():
-        raise AppError(404, 'auth_disabled')
+        raise AppError(404, "auth_disabled")
     setup = oidc.setup_from_settings(settingssvc.get_app_settings())
     try:
         target = oidc.authorization_url(setup, _callback_url(request))
@@ -371,8 +375,13 @@ def oidc_start(request: Request) -> RedirectResponse:
     response = RedirectResponse(target, status_code=303)
     state = parse_qs(urlparse(target).query).get("state", [""])[0]
     response.set_cookie(
-        _OIDC_STATE_COOKIE, state, max_age=600, httponly=True, samesite="lax",
-        secure=config.SESSION_COOKIE_SECURE, path="/api/auth/oidc",
+        _OIDC_STATE_COOKIE,
+        state,
+        max_age=600,
+        httponly=True,
+        samesite="lax",
+        secure=config.SESSION_COOKIE_SECURE,
+        path="/api/auth/oidc",
     )
     return response
 
@@ -380,7 +389,7 @@ def oidc_start(request: Request) -> RedirectResponse:
 @router.get("/api/auth/oidc/callback")
 def oidc_callback(request: Request, code: str = "", state: str = "") -> RedirectResponse:
     if not authsvc.auth_enabled():
-        raise AppError(404, 'auth_disabled')
+        raise AppError(404, "auth_disabled")
     setup = oidc.setup_from_settings(settingssvc.get_app_settings())
     if not hmac.compare_digest(request.cookies.get(_OIDC_STATE_COOKIE, ""), state) or not state:
         return _login_error("oidc_state")

@@ -14,38 +14,46 @@
  */
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
 import { Link, useSearchParams } from 'react-router'
-import { Badge, Collapsible, ErrorNotice, Modal, Module, Notice, PageHeader } from '../app/ui'
+import { readActiveProject } from '../app/activeProject'
 import { useAuth, useCanAdminister } from '../app/auth'
-import ModelSettingsSection from './settings/ModelSettingsSection'
-import { apiGet, apiPut } from '../lib/api'
-import type { SystemInfo } from '../lib/types'
-import { syncInferenceFromBackend, useInference } from '../app/inference'
 import { CloudSetup } from '../app/cloud/CloudSetup'
 import { IconPlayground } from '../app/icons'
-import { LlamaIndexSetup } from '../app/models/LlamaIndexSetup'
-import { ModelPicker } from '../app/models/ModelPicker'
-import { DestinationPicker } from '../app/models/DestinationPicker'
-import { LocalSetup } from '../app/models/LocalSetup'
-import { SavedModelsSection } from '../app/models/SavedModelsSection'
-import { readActiveProject } from '../app/activeProject'
+import { syncInferenceFromBackend, useInference } from '../app/inference'
 import { legacyTarget } from '../app/legacyRoutes'
-import { validateReturnTo } from '../app/projectPaths'
+import { DestinationPicker } from '../app/models/DestinationPicker'
+import { LlamaIndexSetup } from '../app/models/LlamaIndexSetup'
+import { LocalSetup } from '../app/models/LocalSetup'
+import { ModelPicker } from '../app/models/ModelPicker'
 import {
+  type Destination,
   destinationForProvider,
   destinationVerdict,
   fetchModelRegistry,
   isDestination,
+  type ModelItem,
   readStoredModelRegistry,
   resolveStep,
-  type Destination,
-  type ModelItem,
   type StepId,
 } from '../app/models/registry'
+import { SavedModelsSection } from '../app/models/SavedModelsSection'
+import { validateReturnTo } from '../app/projectPaths'
+import { Badge, Collapsible, ErrorNotice, Modal, Module, Notice, PageHeader } from '../app/ui'
 import { useI18n } from '../i18n'
+import { apiGet, apiPut } from '../lib/api'
+import type { SystemInfo } from '../lib/types'
+import ModelSettingsSection from './settings/ModelSettingsSection'
 
 /** Words of the URL, canonicalized under `/models`. */
-const STEP_PARAM: Record<StepId, string> = { model: 'modello', destination: 'dove', configure: 'configura' }
-const PARAM_STEP: Record<string, StepId> = { modello: 'model', dove: 'destination', configura: 'configure' }
+const STEP_PARAM: Record<StepId, string> = {
+  model: 'modello',
+  destination: 'dove',
+  configure: 'configura',
+}
+const PARAM_STEP: Record<string, StepId> = {
+  modello: 'model',
+  dove: 'destination',
+  configura: 'configure',
+}
 
 export default function ModelsHubPage() {
   const { t } = useI18n()
@@ -98,11 +106,19 @@ export default function ModelsHubPage() {
   const urlStep = PARAM_STEP[params.get('passo') ?? ''] ?? null
   const pristine = !urlModel && !urlDest && !urlStep
   const modelId = urlModel ?? (pristine && configured ? inference.adapterId : null)
-  const destRaw = urlDest ?? (pristine && configured ? destinationForProvider(inference.provider) : null)
+  const destRaw =
+    urlDest ?? (pristine && configured ? destinationForProvider(inference.provider) : null)
   const dest: Destination | null = isDestination(destRaw) ? destRaw : null
-  const rawStep = resolveStep(urlStep ?? (pristine && configured ? 'configure' : null), modelId ? models.find((m) => m.adapter_id === modelId) ?? null : null, dest)
+  const rawStep = resolveStep(
+    urlStep ?? (pristine && configured ? 'configure' : null),
+    modelId ? (models.find((m) => m.adapter_id === modelId) ?? null) : null,
+    dest,
+  )
   const step = isViewer ? 'model' : rawStep
-  const model = useMemo(() => models.find((m) => m.adapter_id === modelId) ?? null, [models, modelId])
+  const model = useMemo(
+    () => models.find((m) => m.adapter_id === modelId) ?? null,
+    [models, modelId],
+  )
 
   const go = (next: { model?: string | null; dest?: Destination | null; step: StepId }) => {
     const p = new URLSearchParams()
@@ -155,10 +171,23 @@ export default function ModelsHubPage() {
   const inUse = inference.enabled && configured
   const inUseReady = inUse && inference.available
   const inUseDest = destinationForProvider(inference.provider)
-  const inUseLabel = models.find((m) => m.adapter_id === inference.adapterId)?.display_name ?? inference.model
+  const inUseLabel =
+    models.find((m) => m.adapter_id === inference.adapterId)?.display_name ?? inference.model
 
-  const stepTabs: { id: StepId; n: number; label: string; value: string | null; enabled: boolean }[] = [
-    { id: 'model', n: 1, label: t('modelsHub.step.model'), value: model?.display_name ?? null, enabled: true },
+  const stepTabs: {
+    id: StepId
+    n: number
+    label: string
+    value: string | null
+    enabled: boolean
+  }[] = [
+    {
+      id: 'model',
+      n: 1,
+      label: t('modelsHub.step.model'),
+      value: model?.display_name ?? null,
+      enabled: true,
+    },
     {
       id: 'destination',
       n: 2,
@@ -188,7 +217,11 @@ export default function ModelsHubPage() {
         aux={
           <>
             {safeReturnTo && (
-              <Link to={safeReturnTo} className="btn btn-sm no-underline" data-testid="return-to-project">
+              <Link
+                to={safeReturnTo}
+                className="btn btn-sm no-underline"
+                data-testid="return-to-project"
+              >
                 {t('modelsHub.returnToProject')}
               </Link>
             )}
@@ -200,8 +233,16 @@ export default function ModelsHubPage() {
         }
       />
 
-      {error != null && <div className="mb-3"><ErrorNotice error={error} /></div>}
-      {isViewer && <div className="mb-3"><Notice>{t('modelsHub.viewerReadOnly')}</Notice></div>}
+      {error != null && (
+        <div className="mb-3">
+          <ErrorNotice error={error} />
+        </div>
+      )}
+      {isViewer && (
+        <div className="mb-3">
+          <Notice>{t('modelsHub.viewerReadOnly')}</Notice>
+        </div>
+      )}
 
       {/* What Tabularium is using now: the answer to "what am I using?" must not depend on the
           open step. */}
@@ -226,31 +267,42 @@ export default function ModelsHubPage() {
             </div>
             <div>
               <span className="lbl">{t('cloud.models.destinationLabel')}</span>
-              <div className="text-[14px] font-semibold" title={inference.url || undefined}>{t(`recognition.provider.${inUseDest ?? inference.provider}`)}</div>
+              <div className="text-[14px] font-semibold" title={inference.url || undefined}>
+                {t(`recognition.provider.${inUseDest ?? inference.provider}`)}
+              </div>
             </div>
             <div className="ml-auto flex flex-wrap gap-2">
-              {!isViewer && !(step === 'configure' && modelId === inference.adapterId && dest === inUseDest) && (
-                <button
-                  type="button"
-                  className="btn"
-                  onClick={() =>
-                    go({
-                      model: inference.adapterId,
-                      dest: inUseDest,
-                      step: 'configure',
-                    })
-                  }
-                >
-                  {t('modelsHub.manageInUse')}
-                </button>
-              )}
+              {!isViewer &&
+                !(
+                  step === 'configure' &&
+                  modelId === inference.adapterId &&
+                  dest === inUseDest
+                ) && (
+                  <button
+                    type="button"
+                    className="btn"
+                    onClick={() =>
+                      go({
+                        model: inference.adapterId,
+                        dest: inUseDest,
+                        step: 'configure',
+                      })
+                    }
+                  >
+                    {t('modelsHub.manageInUse')}
+                  </button>
+                )}
               {inUseReady && (
                 <Link to="/playground" className="btn no-underline">
                   {t('modelsHub.tryPage')}
                 </Link>
               )}
               {!isViewer && inUse && pristine && (
-                <button type="button" className="btn" onClick={() => go({ model: null, dest: null, step: 'model' })}>
+                <button
+                  type="button"
+                  className="btn"
+                  onClick={() => go({ model: null, dest: null, step: 'model' })}
+                >
                   {t('modelsHub.chooseAnother')}
                 </button>
               )}
@@ -262,11 +314,17 @@ export default function ModelsHubPage() {
             </div>
           </div>
         ) : (
-          <p className="text-[12px] text-[color:var(--color-ink-2)]">{t('modelsHub.nothingInUseHint')}</p>
+          <p className="text-[12px] text-[color:var(--color-ink-2)]">
+            {t('modelsHub.nothingInUseHint')}
+          </p>
         )}
         {/* The active model is the instance's, with one key for everybody; saved
             models are the per-user alternative. */}
-        {inUse && <p className="mt-2 text-[11px] text-[color:var(--color-ink-3)]">{t('modelsHub.sharedKeyNote')}</p>}
+        {inUse && (
+          <p className="mt-2 text-[11px] text-[color:var(--color-ink-3)]">
+            {t('modelsHub.sharedKeyNote')}
+          </p>
+        )}
       </Module>
 
       <div className="mt-3">
@@ -282,21 +340,39 @@ export default function ModelsHubPage() {
           the page to remember it. */}
       {/* The 1-2-3 steps belong to choosing; with a model in use and nothing being
           changed they are noise. */}
-      <nav ref={stepsRef} aria-label={t('modelsHub.stepsLabel')} className={`mt-3 scroll-mt-3 ${inUse && pristine ? 'hidden' : ''}`}>
+      <nav
+        ref={stepsRef}
+        aria-label={t('modelsHub.stepsLabel')}
+        className={`mt-3 scroll-mt-3 ${inUse && pristine ? 'hidden' : ''}`}
+      >
         <ol className="grid gap-4 border-b border-[color:var(--color-rule)] sm:grid-cols-3">
           {stepTabs.map((s) => {
             const active = s.id === step
-            return <li key={s.id}>
-              <button type="button" disabled={!s.enabled} aria-current={active ? 'step' : undefined}
-                onClick={() => go({ step: s.id })}
-                className={`flex w-full items-baseline gap-3 border-b-2 py-3 text-left disabled:cursor-not-allowed ${active ? 'border-[color:var(--color-ink)]' : 'border-transparent hover:border-[color:var(--color-rule)]'}`}>
-                <span aria-hidden className="text-[12px] text-[color:var(--color-ink-3)]">{s.n}</span>
-                <span className="min-w-0">
-                  <span className="block text-[12px] text-[color:var(--color-ink-2)]">{s.label}</span>
-                  <span className={`block truncate text-[13px] ${active ? 'font-semibold' : s.enabled ? '' : 'text-[color:var(--color-ink-3)]'}`}>{s.value ?? (active ? t('modelsHub.stepNow') : '—')}</span>
-                </span>
-              </button>
-            </li>
+            return (
+              <li key={s.id}>
+                <button
+                  type="button"
+                  disabled={!s.enabled}
+                  aria-current={active ? 'step' : undefined}
+                  onClick={() => go({ step: s.id })}
+                  className={`flex w-full items-baseline gap-3 border-b-2 py-3 text-left disabled:cursor-not-allowed ${active ? 'border-[color:var(--color-ink)]' : 'border-transparent hover:border-[color:var(--color-rule)]'}`}
+                >
+                  <span aria-hidden className="text-[12px] text-[color:var(--color-ink-3)]">
+                    {s.n}
+                  </span>
+                  <span className="min-w-0">
+                    <span className="block text-[12px] text-[color:var(--color-ink-2)]">
+                      {s.label}
+                    </span>
+                    <span
+                      className={`block truncate text-[13px] ${active ? 'font-semibold' : s.enabled ? '' : 'text-[color:var(--color-ink-3)]'}`}
+                    >
+                      {s.value ?? (active ? t('modelsHub.stepNow') : '—')}
+                    </span>
+                  </span>
+                </button>
+              </li>
+            )
           })}
         </ol>
       </nav>
@@ -344,7 +420,10 @@ export default function ModelsHubPage() {
             </p>
             {remoteDone && (
               <Notice tone="ok">
-                {t('modelsHub.remoteDone', { model: model.display_name, provider: t(`recognition.provider.${dest}`) })}{' '}
+                {t('modelsHub.remoteDone', {
+                  model: model.display_name,
+                  provider: t(`recognition.provider.${dest}`),
+                })}{' '}
                 <Link to={returnTarget}>
                   {safeReturnTo ? t('modelsHub.returnToProject') : t('modelsHub.goRecognize')}
                 </Link>
@@ -406,17 +485,19 @@ export default function ModelsHubPage() {
                 onClick={() => void chooseVariant(choice.repo)}
               >
                 <span className="block font-semibold">{choice.variant}</span>
-                <span className="mono block text-[11px] text-[color:var(--color-ink-3)]">{choice.repo}</span>
+                <span className="mono block text-[11px] text-[color:var(--color-ink-3)]">
+                  {choice.repo}
+                </span>
                 {choice.fits === false && (
-                  <span className="block text-[11px] text-[color:var(--color-warn)]">{t('modelsHub.variantTooBig')}</span>
+                  <span className="block text-[11px] text-[color:var(--color-warn)]">
+                    {t('modelsHub.variantTooBig')}
+                  </span>
                 )}
               </button>
             ))}
           </div>
         </Modal>
       )}
-
-
     </div>
   )
 }

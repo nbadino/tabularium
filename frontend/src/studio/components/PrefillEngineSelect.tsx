@@ -1,12 +1,17 @@
 /** The engine of the prefill, in its dialog: which ones exist and why one cannot be chosen. */
 import { Link } from 'react-router'
-import { Select } from '../../app/ui'
 import { useInference } from '../../app/inference'
 import { useModelNames } from '../../app/models/names'
+import { Select } from '../../app/ui'
 import { useI18n } from '../../i18n'
 import type { PrefillEngine, PrefillEngineChoice } from '../usePrefillEngines'
 
-export default function PrefillEngineSelect({ engine, setEngine, engines, disabled }: PrefillEngineChoice & { disabled: boolean }) {
+export default function PrefillEngineSelect({
+  engine,
+  setEngine,
+  engines,
+  disabled,
+}: PrefillEngineChoice & { disabled: boolean }) {
   const { t } = useI18n()
   const inf = useInference()
   const nameOf = useModelNames()
@@ -36,14 +41,20 @@ export default function PrefillEngineSelect({ engine, setEngine, engines, disabl
           options={[
             { value: 'off', label: t('annotate.prefillOff') },
             { value: 'ocr', label: `${t('annotate.prefillEngineOcr')} (CPU)` },
-            { value: 'model-native', label: modelText, disabled: !inf.enabled || offline || unsupported },
+            {
+              value: 'model-native',
+              label: modelText,
+              disabled: !inf.enabled || offline || unsupported,
+            },
           ]}
         />
       </label>
       {(!inf.enabled || offline) && (
         <p className="mt-1 text-[11px] text-[color:var(--color-ink-2)]">
           {t('recognition.activeModelUnavailableHint')}{' '}
-          <Link to="/models" className="font-semibold underline underline-offset-2">{t('recognition.configureInModels')}</Link>
+          <Link to="/models" className="font-semibold underline underline-offset-2">
+            {t('recognition.configureInModels')}
+          </Link>
         </p>
       )}
     </div>

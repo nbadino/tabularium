@@ -16,7 +16,9 @@ export interface ShortcutGuardOptions {
 const EDITABLE_SELECTOR = 'input, textarea, select, [contenteditable="true"], [contenteditable=""]'
 
 /** True when any modal dialog (`[role="dialog"]`) is currently mounted in the document. */
-export function hasOpenDialog(root: Document | Element | null = typeof document !== 'undefined' ? document : null): boolean {
+export function hasOpenDialog(
+  root: Document | Element | null = typeof document !== 'undefined' ? document : null,
+): boolean {
   return Boolean(root?.querySelector('[role="dialog"]'))
 }
 

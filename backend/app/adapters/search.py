@@ -4,6 +4,7 @@ One row per block, keyed by the block id. Triggers on `blocks` and `tables` note
 `search_dirty` every block that changes, whoever writes it; `refresh` indexes those before a
 search. The index is derived: deleting it and marking every block dirty rebuilds it.
 """
+
 from __future__ import annotations
 
 import json
@@ -47,7 +48,8 @@ def refresh() -> int:
             conn.executemany("DELETE FROM search_index WHERE rowid=?", ids)
             texts = [
                 (row["id"], search_text.indexed_text(row["content"] or "", _grid(row["grid_json"])))
-                for row in rows if row["id"] is not None
+                for row in rows
+                if row["id"] is not None
             ]
             conn.executemany(
                 "INSERT INTO search_index(rowid, words) VALUES (?, ?)", [t for t in texts if t[1]]
@@ -63,10 +65,13 @@ def similar_words(word: str) -> set[str]:
     if not errors:
         return set()
     with connect() as conn:
-        words = [row[0] for row in conn.execute(
-            "SELECT term FROM search_words WHERE length(term) BETWEEN ? AND ?",
-            (len(word) - errors, len(word) + errors),
-        )]
+        words = [
+            row[0]
+            for row in conn.execute(
+                "SELECT term FROM search_words WHERE length(term) BETWEEN ? AND ?",
+                (len(word) - errors, len(word) + errors),
+            )
+        ]
     close = process.extract(
         word, words, scorer=Levenshtein.distance, score_cutoff=errors, limit=MAX_SIMILAR
     )
@@ -80,7 +85,9 @@ _FROM = (
 )
 
 
-def find(project_id: int, expression: str, *, limit: int, offset: int) -> tuple[list[dict[str, Any]], int, int]:
+def find(
+    project_id: int, expression: str, *, limit: int, offset: int
+) -> tuple[list[dict[str, Any]], int, int]:
     """Matching blocks in page order, with how many blocks and pages match in all."""
     with connect() as conn:
         blocks, pages = conn.execute(
@@ -152,4 +159,3 @@ def candidates_for_replace(
         item["points"] = json.loads(item["points"] or "[]")
         items.append(item)
     return items
-

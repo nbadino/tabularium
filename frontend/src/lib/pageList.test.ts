@@ -1,7 +1,11 @@
 import { describe, expect, it } from 'vitest'
 import { lastPageId, mergeNewPages } from './pageList'
 
-const p = (id: number, rel_path: string, pdf_page: number | null = null) => ({ id, rel_path, pdf_page })
+const p = (id: number, rel_path: string, pdf_page: number | null = null) => ({
+  id,
+  rel_path,
+  pdf_page,
+})
 
 describe('lastPageId', () => {
   it('is 0 for an empty list and the max id otherwise', () => {

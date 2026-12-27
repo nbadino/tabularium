@@ -5,7 +5,11 @@ import { afterEach, beforeAll, beforeEach, expect, it, vi } from 'vitest'
 import { setLocale } from '../i18n'
 import IiifImportDialog from './IiifImportDialog'
 
-const h = vi.hoisted(() => ({ posts: [] as Array<{ path: string; body: unknown }>, plan: {} as object, jobs: [] as object[] }))
+const h = vi.hoisted(() => ({
+  posts: [] as Array<{ path: string; body: unknown }>,
+  plan: {} as object,
+  jobs: [] as object[],
+}))
 vi.mock('../lib/api', async (original) => ({
   ...(await original<object>()),
   apiPost: vi.fn(async (path: string, body: unknown) => {
@@ -16,17 +20,53 @@ vi.mock('../lib/api', async (original) => ({
 }))
 beforeEach(() => {
   h.posts = []
-  h.plan = { url: 'https://lib.org/m', label: 'Lloyd’s 1912', rights: '', attribution: 'Example Library', pages: 40, without_image: 1, already_present: 3 }
+  h.plan = {
+    url: 'https://lib.org/m',
+    label: 'Lloyd’s 1912',
+    rights: '',
+    attribution: 'Example Library',
+    pages: 40,
+    without_image: 1,
+    already_present: 3,
+  }
 })
 beforeAll(() => setLocale('en'))
 afterEach(cleanup)
 
-const job = (more: object) => ({ id: 'j1', status: 'running', label: 'L', current: 1, total: 11, report: null, error: null, ...more })
-const report = { registered: 9, duplicates: 0, already_present: 0, failed: 1, reduced: 2, cancelled: false, stopped: null, errors: ['page 7: lib.org answered 403'] }
+const job = (more: object) => ({
+  id: 'j1',
+  status: 'running',
+  label: 'L',
+  current: 1,
+  total: 11,
+  report: null,
+  error: null,
+  ...more,
+})
+const report = {
+  registered: 9,
+  duplicates: 0,
+  already_present: 0,
+  failed: 1,
+  reduced: 2,
+  cancelled: false,
+  stopped: null,
+  errors: ['page 7: lib.org answered 403'],
+}
 
 async function open(props: object = {}) {
-  render(<IiifImportDialog projectId={5} onClose={() => {}} onImported={() => {}} pollMs={1} {...props} />)
-  fireEvent.change(screen.getByLabelText('IIIF manifest address'), { target: { value: 'https://lib.org/m' } })
+  render(
+    <IiifImportDialog
+      projectId={5}
+      onClose={() => {}}
+      onImported={() => {}}
+      pollMs={1}
+      {...props}
+    />,
+  )
+  fireEvent.change(screen.getByLabelText('IIIF manifest address'), {
+    target: { value: 'https://lib.org/m' },
+  })
   fireEvent.click(screen.getByRole('button', { name: 'Read the manifest' }))
   await screen.findByText('Lloyd’s 1912')
 }
@@ -46,7 +86,10 @@ it('imports the chosen pages into a collection and reports small and missing pag
   fireEvent.change(screen.getByLabelText('From page'), { target: { value: '30' } })
   fireEvent.click(screen.getByRole('button', { name: 'Import 11 pages' }))
   await screen.findByText('9 pages imported.')
-  expect(h.posts[1]).toEqual({ path: '/projects/5/iiif/import', body: { url: 'https://lib.org/m', first: 30, last: 40, collection_name: 'Lloyd’s 1912' } })
+  expect(h.posts[1]).toEqual({
+    path: '/projects/5/iiif/import',
+    body: { url: 'https://lib.org/m', first: 30, last: 40, collection_name: 'Lloyd’s 1912' },
+  })
   expect(screen.getByText(/2 pages arrived smaller/)).toBeTruthy()
   expect(screen.getByText('page 7: lib.org answered 403')).toBeTruthy()
   expect(onImported).toHaveBeenCalled()
@@ -66,7 +109,9 @@ it('stops on request', async () => {
   const stop = await screen.findByRole('button', { name: 'Stop' })
   await waitFor(() => expect((stop as HTMLButtonElement).disabled).toBe(false))
   fireEvent.click(stop)
-  await waitFor(() => expect(h.posts[h.posts.length - 1].path).toBe('/projects/5/iiif/jobs/j1/cancel'))
+  await waitFor(() =>
+    expect(h.posts[h.posts.length - 1].path).toBe('/projects/5/iiif/jobs/j1/cancel'),
+  )
   h.jobs = [job({ status: 'done', report: { ...report, cancelled: true } })]
   await screen.findByText(/Import stopped/)
 })
@@ -85,11 +130,17 @@ it('hands off a running import on unmount without clearing progress', async () =
       pollMs={20}
     />,
   )
-  fireEvent.change(screen.getByLabelText('IIIF manifest address'), { target: { value: 'https://lib.org/m' } })
+  fireEvent.change(screen.getByLabelText('IIIF manifest address'), {
+    target: { value: 'https://lib.org/m' },
+  })
   fireEvent.click(screen.getByRole('button', { name: 'Read the manifest' }))
   await screen.findByText('Lloyd’s 1912')
   fireEvent.click(screen.getByRole('button', { name: 'Import 40 pages' }))
-  await waitFor(() => expect(onJobStarted).toHaveBeenCalledWith(expect.objectContaining({ id: 'j1', label: 'Lloyd’s 1912', status: 'running' })))
+  await waitFor(() =>
+    expect(onJobStarted).toHaveBeenCalledWith(
+      expect.objectContaining({ id: 'j1', label: 'Lloyd’s 1912', status: 'running' }),
+    ),
+  )
   rendered.unmount()
   await new Promise((r) => setTimeout(r, 30))
   expect(onProgress).not.toHaveBeenCalledWith(null)
@@ -107,11 +158,17 @@ it('notifies onJobFinished with terminal errors even after unmount when parent d
       pollMs={15}
     />,
   )
-  fireEvent.change(screen.getByLabelText('IIIF manifest address'), { target: { value: 'https://lib.org/m' } })
+  fireEvent.change(screen.getByLabelText('IIIF manifest address'), {
+    target: { value: 'https://lib.org/m' },
+  })
   fireEvent.click(screen.getByRole('button', { name: 'Read the manifest' }))
   await screen.findByText('Lloyd’s 1912')
   fireEvent.click(screen.getByRole('button', { name: 'Import 40 pages' }))
   await screen.findByRole('button', { name: 'Stop' })
   rendered.unmount()
-  await waitFor(() => expect(onJobFinished).toHaveBeenCalledWith(expect.objectContaining({ id: 'j1', status: 'failed', error: 'Library unreachable' })))
+  await waitFor(() =>
+    expect(onJobFinished).toHaveBeenCalledWith(
+      expect.objectContaining({ id: 'j1', status: 'failed', error: 'Library unreachable' }),
+    ),
+  )
 })

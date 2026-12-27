@@ -1,4 +1,5 @@
 """Full-text search in a project: index what changed, look up, cut the passages to show."""
+
 from __future__ import annotations
 
 from typing import TYPE_CHECKING, Any
@@ -39,14 +40,17 @@ def search(project_id: int, query: str, *, fuzzy: bool, limit: int, offset: int)
         grid = row.pop("grid")
         found, count = search_text.passages(row.pop("content"), grid, terms)
         box = _bbox(row.pop("points"))
-        items.append({
-            **row,
-            "draft": bool(row.pop("prefill_source")) and not row["confirmed"],
-            "passages": [
-                {**p, "box": search_text.row_box(box, grid, p["row"]) if box else None} for p in found
-            ],
-            "passage_count": count,
-        })
+        items.append(
+            {
+                **row,
+                "draft": bool(row.pop("prefill_source")) and not row["confirmed"],
+                "passages": [
+                    {**p, "box": search_text.row_box(box, grid, p["row"]) if box else None}
+                    for p in found
+                ],
+                "passage_count": count,
+            }
+        )
     return {"items": items, "blocks": blocks, "pages": pages}
 
 
@@ -174,7 +178,9 @@ def replace(
             block_ids=payload.block_ids,
             conn=writer.conn,
         )
-        pending: list[tuple[dict[str, Any], dict | None, str | None, dict | None, list[dict], int, int]] = []
+        pending: list[
+            tuple[dict[str, Any], dict | None, str | None, dict | None, list[dict], int, int]
+        ] = []
         for row in rows:
             grid = row["grid"]
             content = str(row["content"] or "")
@@ -307,4 +313,3 @@ def replace(
         "truncated": False,
         "items": items,
     }
-

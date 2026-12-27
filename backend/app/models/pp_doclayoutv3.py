@@ -12,6 +12,7 @@ Facts from PaddleX release/3.7, read on 2026-11-20: the layout analysis tutorial
 `modules/layout_analysis/dataset_checker/dataset_src/check_dataset.py`. The category
 order is the `label_list` of the official inference model's `inference.yml`.
 """
+
 from __future__ import annotations
 
 from ..models.types import FAMILY_LAYOUT
@@ -21,10 +22,30 @@ DISPLAY_NAME = "PP-DocLayoutV3 (layout)"
 
 # `inference.yml` `label_list` of the official model: the class index is the category id.
 CATEGORIES: tuple[str, ...] = (
-    "abstract", "algorithm", "aside_text", "chart", "content", "display_formula",
-    "doc_title", "figure_title", "footer", "footer_image", "footnote", "formula_number",
-    "header", "header_image", "image", "inline_formula", "number", "paragraph_title",
-    "reference", "reference_content", "seal", "table", "text", "vertical_text",
+    "abstract",
+    "algorithm",
+    "aside_text",
+    "chart",
+    "content",
+    "display_formula",
+    "doc_title",
+    "figure_title",
+    "footer",
+    "footer_image",
+    "footnote",
+    "formula_number",
+    "header",
+    "header_image",
+    "image",
+    "inline_formula",
+    "number",
+    "paragraph_title",
+    "reference",
+    "reference_content",
+    "seal",
+    "table",
+    "text",
+    "vertical_text",
     "vision_footnote",
 )
 

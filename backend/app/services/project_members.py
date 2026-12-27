@@ -5,18 +5,18 @@ also be a member, a member cannot be promoted to owner without ceasing to be a m
 and only an active account can be added. They used to live in three router functions
 that each opened their own connection.
 """
+
 from __future__ import annotations
 
-
 from ..adapters import projects as projectstore
-from . import audit as auditsvc
 from ..errors import AppError
+from . import audit as auditsvc
 
 
 def members(project_id: int) -> list[dict]:
     project = projectstore.get(project_id)
     if project is None:
-        raise AppError(404, 'project_not_found')
+        raise AppError(404, "project_not_found")
     with projectstore.writing() as writer:
         return writer.members(project_id, project["owner_id"])
 
@@ -24,7 +24,7 @@ def members(project_id: int) -> list[dict]:
 def candidates(project_id: int) -> list[dict]:
     project = projectstore.get(project_id)
     if project is None:
-        raise AppError(404, 'project_not_found')
+        raise AppError(404, "project_not_found")
     with projectstore.writing() as writer:
         return writer.candidates(project_id, project["owner_id"])
 
@@ -32,17 +32,20 @@ def candidates(project_id: int) -> list[dict]:
 def set_member(project_id: int, user_id: int, role: str, *, actor: dict) -> dict:
     project = projectstore.get(project_id)
     if project is None:
-        raise AppError(404, 'project_not_found')
+        raise AppError(404, "project_not_found")
     with projectstore.writing() as writer:
         target = writer.user(user_id)
         if target is None or not target["active"]:
-            raise AppError(404, 'active_user_not_found')
+            raise AppError(404, "active_user_not_found")
         if project["owner_id"] == user_id:
-            raise AppError(400, 'owner_not_member')
+            raise AppError(400, "owner_not_member")
         writer.put_member(project_id, user_id, role)
         auditsvc.record(
-            writer.conn, actor, "project.member_set",
-            resource_type="project", resource_id=project_id,
+            writer.conn,
+            actor,
+            "project.member_set",
+            resource_type="project",
+            resource_id=project_id,
             payload={"user_id": user_id, "role": role},
         )
     return {
@@ -56,13 +59,17 @@ def set_member(project_id: int, user_id: int, role: str, *, actor: dict) -> dict
 
 def remove_member(project_id: int, user_id: int, *, actor: dict) -> None:
     if projectstore.get(project_id) is None:
-        raise AppError(404, 'project_not_found')
+        raise AppError(404, "project_not_found")
     with projectstore.writing() as writer:
         if not writer.delete_member(project_id, user_id):
-            raise AppError(404, 'member_not_found')
+            raise AppError(404, "member_not_found")
         auditsvc.record(
-            writer.conn, actor, "project.member_removed",
-            resource_type="project", resource_id=project_id, payload={"user_id": user_id},
+            writer.conn,
+            actor,
+            "project.member_removed",
+            resource_type="project",
+            resource_id=project_id,
+            payload={"user_id": user_id},
         )
 
 
@@ -70,11 +77,11 @@ def transfer_owner(project_id: int, user_id: int, *, actor: dict) -> dict:
     """Move ownership; the previous owner stays on the project as an editor."""
     project = projectstore.get(project_id)
     if project is None:
-        raise AppError(404, 'project_not_found')
+        raise AppError(404, "project_not_found")
     with projectstore.writing() as writer:
         target = writer.user(user_id)
         if target is None or not target["active"]:
-            raise AppError(404, 'active_user_not_found')
+            raise AppError(404, "active_user_not_found")
         old_owner = project["owner_id"]
         if old_owner != user_id:
             writer.set_owner(project_id, user_id)
@@ -82,8 +89,11 @@ def transfer_owner(project_id: int, user_id: int, *, actor: dict) -> dict:
                 writer.put_member(project_id, old_owner, "editor")
             writer.delete_member(project_id, user_id)
             auditsvc.record(
-                writer.conn, actor, "project.owner_transferred",
-                resource_type="project", resource_id=project_id,
+                writer.conn,
+                actor,
+                "project.owner_transferred",
+                resource_type="project",
+                resource_id=project_id,
                 payload={"from_user_id": old_owner, "to_user_id": user_id},
             )
     return {

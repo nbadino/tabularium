@@ -46,10 +46,7 @@ export function defaultCorners(): NormPt[] {
 
 export function defaultMeshGrid(rows = 3, cols = 3): MeshGrid {
   return Array.from({ length: rows }, (_, r) =>
-    Array.from({ length: cols }, (_, c) => [
-      c / (cols - 1),
-      r / (rows - 1),
-    ] as NormPt),
+    Array.from({ length: cols }, (_, c) => [c / (cols - 1), r / (rows - 1)] as NormPt),
   )
 }
 
@@ -72,7 +69,9 @@ export function usePageTransform({
   const [engine, setEngine] = useState<TransformEngine>('deskew')
   const [corners, setCorners] = useState<NormPt[]>(defaultCorners)
   const [meshGrid, setMeshGrid] = useState<MeshGrid>(() => defaultMeshGrid())
-  const [busy, setBusy] = useState<'loading' | 'generating' | 'accepting' | 'rejecting' | 'rotating' | 'resetting' | null>(null)
+  const [busy, setBusy] = useState<
+    'loading' | 'generating' | 'accepting' | 'rejecting' | 'rotating' | 'resetting' | null
+  >(null)
   const [error, setError] = useState<unknown>(null)
   const [previewRev, setPreviewRev] = useState(0)
   const [thumbVersions, setThumbVersions] = useState<Record<number, number>>({})
@@ -94,26 +93,29 @@ export function usePageTransform({
     setMeshGrid(defaultMeshGrid())
   }, [page?.id])
 
-  const loadState = useCallback(async (pageId: number) => {
-    setBusy('loading')
-    setError(null)
-    try {
-      const next = await getPageTransform(pageId)
-      if (pageIdRef.current !== pageId) return
-      setState(next)
-      setPreviewRev((v) => v + 1)
-      if (next.engines) {
-        setEngine((cur) => {
-          if (next.engines?.[cur]?.available !== false) return cur
-          return ENGINES.find((e) => next.engines?.[e]?.available !== false) ?? cur
-        })
+  const loadState = useCallback(
+    async (pageId: number) => {
+      setBusy('loading')
+      setError(null)
+      try {
+        const next = await getPageTransform(pageId)
+        if (pageIdRef.current !== pageId) return
+        setState(next)
+        setPreviewRev((v) => v + 1)
+        if (next.engines) {
+          setEngine((cur) => {
+            if (next.engines?.[cur]?.available !== false) return cur
+            return ENGINES.find((e) => next.engines?.[e]?.available !== false) ?? cur
+          })
+        }
+      } catch (e) {
+        if (pageIdRef.current === pageId) setError(e)
+      } finally {
+        if (pageIdRef.current === pageId) setBusy(null)
       }
-    } catch (e) {
-      if (pageIdRef.current === pageId) setError(e)
-    } finally {
-      if (pageIdRef.current === pageId) setBusy(null)
-    }
-  }, [pageIdRef])
+    },
+    [pageIdRef],
+  )
 
   const openDrawer = useCallback(() => {
     if (!page) return
@@ -132,7 +134,11 @@ export function usePageTransform({
   }, [])
 
   const withBlockConfirmation = useCallback(
-    async <T,>(title: string, message: string, run: (confirmed: boolean) => Promise<T>): Promise<T | null> => {
+    async <T>(
+      title: string,
+      message: string,
+      run: (confirmed: boolean) => Promise<T>,
+    ): Promise<T | null> => {
       const hasBlocks = blocks.ann.blocks.length + blocks.drafts.length > 0
       if (hasBlocks) {
         const ok = await confirm({ title, message })
@@ -267,7 +273,12 @@ export function usePageTransform({
         )
         if (!res || pageIdRef.current !== targetId) return
         setState(res)
-        await syncPageAfterMutation(targetId, res.width, res.height, t('annotate.rotateApplied', { angle }))
+        await syncPageAfterMutation(
+          targetId,
+          res.width,
+          res.height,
+          t('annotate.rotateApplied', { angle }),
+        )
       } catch (e) {
         if (pageIdRef.current === targetId) setError(e)
       } finally {
@@ -309,7 +320,15 @@ export function usePageTransform({
     } finally {
       if (pageIdRef.current === targetId) setBusy(null)
     }
-  }, [busy, page, pageIdRef, state?.active?.original_size, syncPageAfterMutation, t, withBlockConfirmation])
+  }, [
+    busy,
+    page,
+    pageIdRef,
+    state?.active?.original_size,
+    syncPageAfterMutation,
+    t,
+    withBlockConfirmation,
+  ])
 
   return {
     open: drawerOpen,

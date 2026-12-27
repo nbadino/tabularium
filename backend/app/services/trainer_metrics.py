@@ -1,4 +1,5 @@
 """GPU telemetry and parsing of training metrics (loss, lr, step)."""
+
 from __future__ import annotations
 
 import re
@@ -82,7 +83,9 @@ _METRIC_RES = {
     )
     for name, key in _METRIC_KEYS.items()
 }
-_STEP_RE = re.compile(r"""(?<![\w/])["']?(?:global_)?step["']?\s*[:=]\s*["']?(\d+)\b""", re.IGNORECASE)
+_STEP_RE = re.compile(
+    r"""(?<![\w/])["']?(?:global_)?step["']?\s*[:=]\s*["']?(\d+)\b""", re.IGNORECASE
+)
 _PROGRESS_RE = re.compile(r"""global_step\s*/\s*max_steps["']?\s*[:=]\s*["']?(\d+)\s*/\s*(\d+)""")
 _REMAINING_RE = re.compile(r"""remaining_time["']?\s*[:=]\s*["']([^"']+)""")
 
@@ -172,6 +175,7 @@ def _metrics(run_dir: Path) -> list[dict]:
         lines = _log_tail_logfile(run_dir)
         return _extract_metrics(lines)
     import json
+
     try:
         metrics = []
         # A run killed mid-write leaves a truncated last line: skip it, keep the rest.
@@ -223,7 +227,7 @@ def summarize_log(
             except (TypeError, ValueError):
                 continue
     steps = re.findall(
-        rf"global_step\s*/\s*max_steps[\"']?\s*[:=]\s*[\"']?(\d+)\s*/\s*(\d+)",
+        r"global_step\s*/\s*max_steps[\"']?\s*[:=]\s*[\"']?(\d+)\s*/\s*(\d+)",
         text,
         re.IGNORECASE,
     )
@@ -231,7 +235,7 @@ def summarize_log(
         out["steps"] = int(steps[-1][0])
         out["total_steps"] = int(steps[-1][1])
     else:
-        last_step = re.findall(rf"[\"']?\bstep\b[\"']?\s*[:=]\s*(\d+)", text, re.IGNORECASE)
+        last_step = re.findall(r"[\"']?\bstep\b[\"']?\s*[:=]\s*(\d+)", text, re.IGNORECASE)
         if last_step:
             out["steps"] = int(last_step[-1])
         else:

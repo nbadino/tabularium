@@ -1,16 +1,16 @@
 """Bulk sessions: the browser starts, the backend persists and continues."""
+
 from __future__ import annotations
 
 import time
 from pathlib import Path
 
 import pytest
+from app.db import connect, init_db
+from app.main import app
 from fastapi import HTTPException
 from fastapi.testclient import TestClient
 from PIL import Image
-
-from app.db import connect, init_db
-from app.main import app
 
 
 class FakeOcr:
@@ -28,7 +28,9 @@ def _no_run_left_behind():
     # An unfinished run is resumed at the next start: here, in the test after this one.
     def end_runs():
         with connect() as conn:
-            conn.execute("UPDATE recognition_runs SET state='cancelled' WHERE state IN ('queued','running')")
+            conn.execute(
+                "UPDATE recognition_runs SET state='cancelled' WHERE state IN ('queued','running')"
+            )
 
     init_db()
     end_runs()
@@ -69,9 +71,7 @@ def test_bulk_run_persists_pages_and_exports_raw_and_reviewed(tmp_path, monkeypa
 
         body = created.json()
         for _ in range(100):
-            body = client.get(
-                f"/api/projects/{project_id}/recognition-runs/{run_id}"
-            ).json()
+            body = client.get(f"/api/projects/{project_id}/recognition-runs/{run_id}").json()
             if body["state"] not in {"queued", "running"}:
                 break
             time.sleep(0.02)
@@ -201,7 +201,8 @@ def _vast_release_env(monkeypatch, instances, tunnel):
     monkeypatch.setattr(cloud_manager, "_fetch_vast_instances", lambda key, **k: instances)
     monkeypatch.setattr(cloud_manager, "get_tunnel_status", lambda: tunnel)
     monkeypatch.setattr(
-        cloud_manager, "control_vast_instance",
+        cloud_manager,
+        "control_vast_instance",
         lambda key, instance_id, action: calls.append((key, instance_id, action)),
     )
     return calls
@@ -214,8 +215,13 @@ def test_release_stops_the_vast_instance_behind_the_tunnel(monkeypatch):
 
     instances = [
         {"id": 1, "public_ipaddr": "10.0.0.1", "ports": {"22/tcp": [{"HostPort": "2222"}]}},
-        {"id": 60792196, "public_ipaddr": "111.104.43.22",
-         "ports": {"22/tcp": [{"HostPort": "11225"}]}, "ssh_host": "ssh5.vast.ai", "ssh_port": 31000},
+        {
+            "id": 60792196,
+            "public_ipaddr": "111.104.43.22",
+            "ports": {"22/tcp": [{"HostPort": "11225"}]},
+            "ssh_host": "ssh5.vast.ai",
+            "ssh_port": 31000,
+        },
     ]
     tunnel = cloud_manager.TunnelStatus(running=True, host="111.104.43.22", port=11225)
     calls = _vast_release_env(monkeypatch, instances, tunnel)
@@ -349,7 +355,12 @@ def _wait_run(client, project_id, run_id):
 def _ocr_run(client, project_id, page_ids):
     created = client.post(
         f"/api/projects/{project_id}/recognition-runs",
-        json={"page_ids": page_ids, "engine": "ocr", "mode": "replace_drafts", "stop_policy": "none"},
+        json={
+            "page_ids": page_ids,
+            "engine": "ocr",
+            "mode": "replace_drafts",
+            "stop_policy": "none",
+        },
     )
     assert created.status_code == 202, created.text
     return created.json()["id"]
@@ -408,8 +419,12 @@ def test_recovery_restarts_only_a_dead_local_server(monkeypatch):
     started: list[tuple] = []
     state = {"running": False, "phase": None}
 
-    monkeypatch.setattr(serve_manager, "get_status", lambda: serve_manager.ServeStatus(running=state["running"]))
-    monkeypatch.setattr(serve_manager, "progress", lambda status=None: {"phase": state["phase"], "error": None})
+    monkeypatch.setattr(
+        serve_manager, "get_status", lambda: serve_manager.ServeStatus(running=state["running"])
+    )
+    monkeypatch.setattr(
+        serve_manager, "progress", lambda status=None: {"phase": state["phase"], "error": None}
+    )
 
     def fake_start(adapter_id, port=8888, owner_id=None):
         started.append((adapter_id, port))
@@ -418,8 +433,13 @@ def test_recovery_restarts_only_a_dead_local_server(monkeypatch):
 
     monkeypatch.setattr(serve_manager, "start_async", fake_start)
     cancel = _threading.Event()
-    local = {"engine": "model", "provider": "local", "adapter_id": "unlimited-ocr-2",
-             "endpoint": "http://127.0.0.1:8889/v1", "owner_id": 1}
+    local = {
+        "engine": "model",
+        "provider": "local",
+        "adapter_id": "unlimited-ocr-2",
+        "endpoint": "http://127.0.0.1:8889/v1",
+        "owner_id": 1,
+    }
 
     # Remote: nothing is restarted from here.
     assert recognition._recover_local_server({**local, "provider": "vast"}, cancel) is False
@@ -445,7 +465,11 @@ def test_playground_reads_headers_and_table_with_end2end_model(tmp_path, monkeyp
 
         def end2end(self, _image, **kwargs):
             return [
-                {"bbox": [332, 47, 626, 61], "label": "Title", "content": "HISTORIC SHIPPING INDEX"},
+                {
+                    "bbox": [332, 47, 626, 61],
+                    "label": "Title",
+                    "content": "HISTORIC SHIPPING INDEX",
+                },
                 {"bbox": [773, 47, 902, 62], "label": "Issue-date", "content": "Nov. 2, 1925"},
                 {"bbox": [36, 75, 932, 978], "label": "Table", "content": otsl},
             ]
@@ -472,8 +496,16 @@ def test_a_run_interrupted_by_a_restart_counts_its_failed_pages(tmp_path):
     with TestClient(app) as client:
         project_id, page_ids = _project(client, tmp_path)
         run_id = runstore.create(
-            project_id, page_ids, engine="ocr", mode="draft", model_mode="end2end",
-            stop_policy="none", owner_id=None, model_name="", adapter_id="", provider="local",
+            project_id,
+            page_ids,
+            engine="ocr",
+            mode="draft",
+            model_mode="end2end",
+            stop_policy="none",
+            owner_id=None,
+            model_name="",
+            adapter_id="",
+            provider="local",
             endpoint=None,
         )
     first, second = runstore.items_for_run(run_id)
@@ -497,13 +529,23 @@ def test_checking_which_project_a_run_belongs_to_does_not_decode_its_results(tmp
     with TestClient(app) as client:
         project_id, page_ids = _project(client, tmp_path)
         run_id = runstore.create(
-            project_id, page_ids, engine="ocr", mode="draft", model_mode="end2end",
-            stop_policy="none", owner_id=None, model_name="", adapter_id="", provider="local",
+            project_id,
+            page_ids,
+            engine="ocr",
+            mode="draft",
+            model_mode="end2end",
+            stop_policy="none",
+            owner_id=None,
+            model_name="",
+            adapter_id="",
+            provider="local",
             endpoint=None,
         )
         decoded: list = []
         real = recognition._run_out
-        monkeypatch.setattr(recognition, "_run_out", lambda row, **k: decoded.append(k) or real(row, **k))
+        monkeypatch.setattr(
+            recognition, "_run_out", lambda row, **k: decoded.append(k) or real(row, **k)
+        )
         r = client.get(f"/api/projects/{project_id + 999}/recognition-runs/{run_id}/export")
         assert r.status_code in (403, 404)
         assert decoded == []
@@ -516,9 +558,18 @@ def _model_run(client, tmp_path, **release):
 
     project_id, page_ids = _project(client, tmp_path)
     return runstore.create(
-        project_id, [page_ids[0]], engine="model", mode="draft", model_mode="end2end",
-        stop_policy="disable_inference", owner_id=None, model_name="m", adapter_id="a",
-        provider="vast", endpoint="http://127.0.0.1:9/v1", **release,
+        project_id,
+        [page_ids[0]],
+        engine="model",
+        mode="draft",
+        model_mode="end2end",
+        stop_policy="disable_inference",
+        owner_id=None,
+        model_name="m",
+        adapter_id="a",
+        provider="vast",
+        endpoint="http://127.0.0.1:9/v1",
+        **release,
     )
 
 
@@ -530,12 +581,19 @@ def test_end_of_run_release_stops_the_runs_own_instance(tmp_path, monkeypatch):
     from app.services import recognition
 
     with TestClient(app) as client:
-        run_id = _model_run(client, tmp_path, release={"resource_id": "111", "credential_ref": "vault:vast"})
+        run_id = _model_run(
+            client, tmp_path, release={"resource_id": "111", "credential_ref": "vault:vast"}
+        )
     released: list[dict] = []
-    monkeypatch.setattr(recognition.inference, "get_inference_config",
-                        lambda: {"resource_id": "222", "provider_credential_ref": "vault:other"})
+    monkeypatch.setattr(
+        recognition.inference,
+        "get_inference_config",
+        lambda: {"resource_id": "222", "provider_credential_ref": "vault:other"},
+    )
     monkeypatch.setattr(recognition.inference, "get_vllm_client", lambda: object())
-    monkeypatch.setattr(recognition, "_recognize_page", lambda *a: ([], {"detected": 0, "inserted": 0}, None))
+    monkeypatch.setattr(
+        recognition, "_recognize_page", lambda *a: ([], {"detected": 0, "inserted": 0}, None)
+    )
     monkeypatch.setattr(recognition, "_release_inference", lambda provider, **k: released.append(k))
     recognition._worker(run_id, threading.Event())
     assert released == [{"resource_id": "111", "credential_ref": "vault:vast"}]
@@ -594,8 +652,16 @@ def test_run_checks_and_insert_share_one_write_transaction(tmp_path, monkeypatch
         project_id, page_ids = _project(client, tmp_path)
         monkeypatch.setattr(runstore, "connect", Spy)
         runstore.create(
-            project_id, [page_ids[0]], engine="ocr", mode="draft", model_mode="end2end",
-            stop_policy="none", owner_id=None, model_name="", adapter_id="", provider="local",
+            project_id,
+            [page_ids[0]],
+            engine="ocr",
+            mode="draft",
+            model_mode="end2end",
+            stop_policy="none",
+            owner_id=None,
+            model_name="",
+            adapter_id="",
+            provider="local",
             endpoint=None,
         )
     assert seen == [True]
@@ -681,10 +747,13 @@ def test_stopping_a_paused_run_cancels_the_pages_left(tmp_path, monkeypatch):
     assert [item["state"] for item in body["items"]] == ["finished", "cancelled"]
 
 
-def test_bulk_model_run_processes_pages_concurrently_when_adapter_declares_concurrency(tmp_path, monkeypatch):
+def test_bulk_model_run_processes_pages_concurrently_when_adapter_declares_concurrency(
+    tmp_path, monkeypatch
+):
     """Adapters backed by continuous batching (such as Xiaomi-OCR-0 on MLX/vLLM) process
     multiple pages in flight simultaneously to maximize pages parsed per minute."""
     import threading
+
     from app.services import model_adapters, recognition
 
     archive = tmp_path / "archive4"
@@ -705,7 +774,11 @@ def test_bulk_model_run_processes_pages_concurrently_when_adapter_declares_concu
 
     def concurrent_recognize(run, item, opts, client, engine, cancel):
         barrier.wait()
-        return [{"bbox": [0, 0, 100, 100], "label": "Text", "content": "ok"}], {"detected": 1, "inserted": 1}, None
+        return (
+            [{"bbox": [0, 0, 100, 100], "label": "Text", "content": "ok"}],
+            {"detected": 1, "inserted": 1},
+            None,
+        )
 
     monkeypatch.setattr(
         recognition.inference,
@@ -718,7 +791,9 @@ def test_bulk_model_run_processes_pages_concurrently_when_adapter_declares_concu
             "url": "http://127.0.0.1:18999/v1",
         },
     )
-    monkeypatch.setattr(recognition.inference, "get_vllm_client", lambda **kw: FakeConcurrentClient())
+    monkeypatch.setattr(
+        recognition.inference, "get_vllm_client", lambda **kw: FakeConcurrentClient()
+    )
     monkeypatch.setattr(recognition, "_recognize_page", concurrent_recognize)
     monkeypatch.setattr(
         recognition.hardware,
@@ -736,7 +811,12 @@ def test_bulk_model_run_processes_pages_concurrently_when_adapter_declares_concu
         pids = [p["id"] for p in pages]
         created = client.post(
             f"/api/projects/{project_id}/recognition-runs",
-            json={"page_ids": pids, "engine": "model", "mode": "replace_drafts", "stop_policy": "none"},
+            json={
+                "page_ids": pids,
+                "engine": "model",
+                "mode": "replace_drafts",
+                "stop_policy": "none",
+            },
         )
         assert created.status_code == 202, created.text
         body = _wait_run(client, project_id, created.json()["id"])
@@ -746,7 +826,9 @@ def test_bulk_model_run_processes_pages_concurrently_when_adapter_declares_concu
     assert body["succeeded_pages"] == 4
 
 
-def test_recognition_run_replace_all_requires_confirm_and_replaces_approved_page(tmp_path, monkeypatch):
+def test_recognition_run_replace_all_requires_confirm_and_replaces_approved_page(
+    tmp_path, monkeypatch
+):
     """R9: bulk `replace_all` refuses without `confirm=True` (409) and, when confirmed,
     deletes human/confirmed blocks and invalidates the page's approval."""
     from app.db import connect
@@ -836,9 +918,13 @@ def test_a_run_stops_when_every_page_fails_the_same_way(tmp_path, monkeypatch, w
     monkeypatch.setattr(recognition, "_recover_local_server", lambda run, cancel: False)
     monkeypatch.setattr(recognition, "_recognize_page", failing)
     with TestClient(app) as client:
-        project_id = client.post("/api/projects", json={"name": "Stop", "archive_dir": str(archive)}).json()["id"]
+        project_id = client.post(
+            "/api/projects", json={"name": "Stop", "archive_dir": str(archive)}
+        ).json()["id"]
         client.post(f"/api/projects/{project_id}/scan")
-        page_ids = [p["id"] for p in client.get(f"/api/projects/{project_id}/pages").json()["items"]]
+        page_ids = [
+            p["id"] for p in client.get(f"/api/projects/{project_id}/pages").json()["items"]
+        ]
         body = _wait_run(client, project_id, _ocr_run(client, project_id, page_ids))
 
     assert body["state"] == "finished_with_errors"
@@ -853,7 +939,14 @@ def test_only_the_same_error_in_a_row_stops_a_run(monkeypatch):
 
     monkeypatch.setattr(recognition, "STOP_AFTER_SAME_ERRORS", 2)
     stop = recognition._SameErrorStop()
-    for failure in ("bad page", None, "bad page", "other", "429 too many requests", "429 too many requests"):
+    for failure in (
+        "bad page",
+        None,
+        "bad page",
+        "other",
+        "429 too many requests",
+        "429 too many requests",
+    ):
         stop.note(failure)
     assert stop.message is None
     stop.note("other")
@@ -868,8 +961,16 @@ def test_a_run_interrupted_by_a_restart_reads_the_pages_left(tmp_path, monkeypat
     with TestClient(app) as client:
         project_id, page_ids = _project(client, tmp_path, pages=3)
         run_id = runstore.create(
-            project_id, page_ids, engine="ocr", mode="replace_drafts", model_mode="end2end",
-            stop_policy="none", owner_id=None, model_name="", adapter_id="", provider="local",
+            project_id,
+            page_ids,
+            engine="ocr",
+            mode="replace_drafts",
+            model_mode="end2end",
+            stop_policy="none",
+            owner_id=None,
+            model_name="",
+            adapter_id="",
+            provider="local",
             endpoint=None,
         )
         runstore.start(run_id, "2026-01-01T00:00:00+00:00")
@@ -914,7 +1015,9 @@ def _spy_items_for_run_sql(monkeypatch):
         def execute(self, sql, *args):
             if "recognition_run_items" in sql and sql.lstrip().upper().startswith("SELECT"):
                 params = args[0] if args else ()
-                queries.append((sql, tuple(params) if isinstance(params, (list, tuple)) else (params,)))
+                queries.append(
+                    (sql, tuple(params) if isinstance(params, (list, tuple)) else (params,))
+                )
             return self.conn.execute(sql, *args)
 
         def __getattr__(self, name):
@@ -935,15 +1038,26 @@ def test_items_for_run_projects_result_json_only_when_requested(tmp_path, monkey
     with TestClient(app) as client:
         project_id, page_ids = _project(client, tmp_path, pages=3)
         run_id = runstore.create(
-            project_id, page_ids, engine="ocr", mode="replace_drafts", model_mode="native",
-            stop_policy="none", owner_id=None, model_name="fake-ocr", adapter_id="local-ocr",
-            provider="local", endpoint=None,
+            project_id,
+            page_ids,
+            engine="ocr",
+            mode="replace_drafts",
+            model_mode="native",
+            stop_policy="none",
+            owner_id=None,
+            model_name="fake-ocr",
+            adapter_id="local-ocr",
+            provider="local",
+            endpoint=None,
         )
         raw_items = runstore.items_for_run(run_id)
         for idx, item in enumerate(raw_items):
             payload = {"blocks": [{"id": idx + 1, "content": f"page-{idx}"}]}
             runstore.mark_item(
-                item["id"], "finished", result_json=json.dumps(payload), ended_at="2026-01-01T00:00:00Z"
+                item["id"],
+                "finished",
+                result_json=json.dumps(payload),
+                ended_at="2026-01-01T00:00:00Z",
             )
         runstore.finish(
             run_id, None, state="finished", job_state="finished", ended="2026-01-01T00:00:01Z"
@@ -987,9 +1101,22 @@ def test_items_for_run_projects_result_json_only_when_requested(tmp_path, monkey
         assert all(item["result"] is None for item in poll_none["items"])
         assert all("result_json" not in item for item in poll_none["items"])
         expected_keys = {
-            "id", "run_id", "page_id", "state", "detected", "inserted",
-            "error", "started_at", "ended_at", "rel_path", "pdf_page",
-            "page_status", "collection_id", "blocks", "drafts", "result",
+            "id",
+            "run_id",
+            "page_id",
+            "state",
+            "detected",
+            "inserted",
+            "error",
+            "started_at",
+            "ended_at",
+            "rel_path",
+            "pdf_page",
+            "page_status",
+            "collection_id",
+            "blocks",
+            "drafts",
+            "result",
         }
         assert all(set(item.keys()) == expected_keys for item in poll_none["items"])
 
@@ -1020,13 +1147,22 @@ def test_control_worker_and_import_paths_skip_result_json(tmp_path, monkeypatch)
     with TestClient(app) as client:
         project_id, page_ids = _project(client, tmp_path, pages=2)
         run_id = runstore.create(
-            project_id, page_ids, engine="ocr", mode="replace_drafts", model_mode="native",
-            stop_policy="none", owner_id=None, model_name="fake-ocr", adapter_id="local-ocr",
-            provider="local", endpoint=None,
+            project_id,
+            page_ids,
+            engine="ocr",
+            mode="replace_drafts",
+            model_mode="native",
+            stop_policy="none",
+            owner_id=None,
+            model_name="fake-ocr",
+            adapter_id="local-ocr",
+            provider="local",
+            endpoint=None,
         )
         items = runstore.items_for_run(run_id, results="none")
         runstore.mark_item(
-            items[0]["id"], "finished",
+            items[0]["id"],
+            "finished",
             result_json=json.dumps({"blocks": [{"id": 1, "content": "done"}]}),
             ended_at="2026-01-01T00:00:00Z",
         )
@@ -1056,7 +1192,13 @@ def test_control_worker_and_import_paths_skip_result_json(tmp_path, monkeypatch)
                 recognition._PAUSED.discard(run_id)
 
         # Finish the run so retry_failed_run can run
-        runstore.finish(run_id, None, state="finished_with_errors", job_state="finished", ended="2026-01-01T00:00:01Z")
+        runstore.finish(
+            run_id,
+            None,
+            state="finished_with_errors",
+            job_state="finished",
+            ended="2026-01-01T00:00:01Z",
+        )
 
         # retry_failed_run
         queries.clear()
@@ -1072,17 +1214,33 @@ def test_control_worker_and_import_paths_skip_result_json(tmp_path, monkeypatch)
 
         # _run_import loop
         import_run_id = runstore.create(
-            project_id, [page_ids[0]], engine="ocr", mode="replace_drafts", model_mode="native",
-            stop_policy="none", owner_id=None, model_name="fake-ocr", adapter_id="local-ocr",
-            provider="import", endpoint=None,
+            project_id,
+            [page_ids[0]],
+            engine="ocr",
+            mode="replace_drafts",
+            model_mode="native",
+            stop_policy="none",
+            owner_id=None,
+            model_name="fake-ocr",
+            adapter_id="local-ocr",
+            provider="import",
+            endpoint=None,
         )
         monkeypatch.setattr(recognition, "_imported_payload", lambda *_a, **_k: {})
         monkeypatch.setattr(recognition, "_ImportedPage", lambda *_a, **_k: object())
-        monkeypatch.setattr(recognition, "_recognize_page", lambda *_a, **_k: ([], {"detected": 0, "inserted": 0}, None))
+        monkeypatch.setattr(
+            recognition,
+            "_recognize_page",
+            lambda *_a, **_k: ([], {"detected": 0, "inserted": 0}, None),
+        )
         queries.clear()
         recognition._run_import(
-            import_run_id, adapter=object(), model="m",
-            files={page_ids[0]: tmp_path / "f.json"}, pages={page_ids[0]: {}}, progress=None,
+            import_run_id,
+            adapter=object(),
+            model="m",
+            files={page_ids[0]: tmp_path / "f.json"},
+            pages={page_ids[0]: {}},
+            progress=None,
         )
         assert queries
         assert all("result_json" not in sql and "i.*" not in sql for sql, _ in queries)
@@ -1092,4 +1250,3 @@ def test_control_worker_and_import_paths_skip_result_json(tmp_path, monkeypatch)
         raw_export = recognition.export_run(run_id, "raw")
         assert any("i.result_json" in sql for sql, _ in queries)
         assert raw_export["pages"][0]["blocks"][0]["content"] == "done"
-

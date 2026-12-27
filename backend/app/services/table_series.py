@@ -5,6 +5,7 @@ written to Excel, Parquet or CSV. Every row keeps where it comes from: file, pag
 a link that opens it in the Studio. The cells are written as transcribed, never converted: what
 "1,234" or "12 1/2" is worth is the researcher's decision.
 """
+
 from __future__ import annotations
 
 import csv
@@ -14,11 +15,10 @@ from collections.abc import Iterator
 from pathlib import Path
 from typing import Any
 
-
 from ..adapters import pages as pagestore
 from ..domain import table_series as domain
-from .table_checks import number
 from ..errors import AppError
+from .table_checks import number
 
 FORMATS = {
     "xlsx": "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet",
@@ -42,11 +42,15 @@ def read_grid(raw: str | None) -> dict:
     return grid if isinstance(grid, dict) else {}
 
 
-def read(project_id: int, verified_only: bool) -> tuple[list[domain.Series], dict[int, dict[str, Any]]]:
+def read(
+    project_id: int, verified_only: bool
+) -> tuple[list[domain.Series], dict[int, dict[str, Any]]]:
     """The series of the project, and per table its page and whether it is verified."""
     shapes, tables = [], {}
     for row in pagestore.project_tables(project_id, verified_only=verified_only):
-        shape = domain.shape(row["block_id"], read_grid(row.pop("grid_json")), lambda t: number(t) is not None)
+        shape = domain.shape(
+            row["block_id"], read_grid(row.pop("grid_json")), lambda t: number(t) is not None
+        )
         if shape is not None:
             shapes.append(shape)
             tables[row["block_id"]] = row
@@ -59,17 +63,24 @@ def _columns(series: domain.Series) -> list[str]:
 
 def list_series(project_id: int, *, verified_only: bool) -> dict[str, Any]:
     found, tables = read(project_id, verified_only)
-    return {"items": [{
-        "id": series.id,
-        "columns": _columns(series),
-        "titled": bool(series.titles),
-        "tables": len(series.tables),
-        "pages": len({tables[t.block_id]["page_id"] for t in series.tables}),
-        "rows": sum(t.data_rows for t in series.tables),
-        "verified_tables": sum(bool(tables[t.block_id]["confirmed"]) for t in series.tables),
-        "continuations": len(series.continuations),
-        "continuation_rows": sum(t.data_rows for t in series.continuations),
-    } for series in found]}
+    return {
+        "items": [
+            {
+                "id": series.id,
+                "columns": _columns(series),
+                "titled": bool(series.titles),
+                "tables": len(series.tables),
+                "pages": len({tables[t.block_id]["page_id"] for t in series.tables}),
+                "rows": sum(t.data_rows for t in series.tables),
+                "verified_tables": sum(
+                    bool(tables[t.block_id]["confirmed"]) for t in series.tables
+                ),
+                "continuations": len(series.continuations),
+                "continuation_rows": sum(t.data_rows for t in series.continuations),
+            }
+            for series in found
+        ]
+    }
 
 
 def _select(
@@ -78,12 +89,14 @@ def _select(
     found, _ = read(project_id, verified_only)
     series = next((s for s in found if s.id == series_id), None)
     if series is None:
-        raise AppError(404, 'table_series_gone')
+        raise AppError(404, "table_series_gone")
     taken = series.tables + (series.continuations if continuations else [])
     return _columns(series), {t.block_id: t for t in taken}
 
 
-def _rows(project_id: int, taken: dict[int, domain.Shape], verified_only: bool) -> Iterator[dict[str, Any]]:
+def _rows(
+    project_id: int, taken: dict[int, domain.Shape], verified_only: bool
+) -> Iterator[dict[str, Any]]:
     """The rows of the chosen tables in archive order, read one table at a time."""
     for table in pagestore.project_tables(project_id, verified_only=verified_only):
         shape = taken.get(table["block_id"])
@@ -91,12 +104,22 @@ def _rows(project_id: int, taken: dict[int, domain.Shape], verified_only: bool) 
             continue
         for number_, cells in domain.data_rows(shape, read_grid(table["grid_json"])):
             # A table edited since the selection may have another width.
-            cells = (cells + [""] * shape.cols)[:shape.cols]
-            yield {**table, "table_row": number_, "verified": bool(table["confirmed"]), "cells": cells}
+            cells = (cells + [""] * shape.cols)[: shape.cols]
+            yield {
+                **table,
+                "table_row": number_,
+                "verified": bool(table["confirmed"]),
+                "cells": cells,
+            }
 
 
 def preview(
-    project_id: int, series_id: str, *, continuations: bool, verified_only: bool, lang: str | None = None
+    project_id: int,
+    series_id: str,
+    *,
+    continuations: bool,
+    verified_only: bool,
+    lang: str | None = None,
 ) -> dict[str, Any]:
     columns, taken = _select(project_id, series_id, continuations, verified_only, lang)
     rows = []
@@ -108,23 +131,40 @@ def preview(
 
 
 def export(
-    project_id: int, series_id: str, fmt: str, path: Path, *,
-    continuations: bool, verified_only: bool, base_url: str, lang: str | None = None,
+    project_id: int,
+    series_id: str,
+    fmt: str,
+    path: Path,
+    *,
+    continuations: bool,
+    verified_only: bool,
+    base_url: str,
+    lang: str | None = None,
 ) -> None:
     """Write the assembled table to `path`."""
     columns, taken = _select(project_id, series_id, continuations, verified_only, lang)
     total = sum(shape.data_rows for shape in taken.values())
     if fmt == "xlsx" and total + 1 > EXCEL_MAX_ROWS:
-        raise AppError(409, 'table_series_too_long', params={'rows': total, 'max': EXCEL_MAX_ROWS - 1})
+        raise AppError(
+            409, "table_series_too_long", params={"rows": total, "max": EXCEL_MAX_ROWS - 1}
+        )
 
     def records() -> Iterator[list[Any]]:
         for row in _rows(project_id, taken, verified_only):
             page = row["pdf_page"] + 1 if row["pdf_page"] is not None else None
-            link = (f"{base_url.rstrip('/')}/progetti/{project_id}/studio"
-                    f"?page={row['page_id']}&block={row['block_id']}")
+            link = (
+                f"{base_url.rstrip('/')}/progetti/{project_id}/studio"
+                f"?page={row['page_id']}&block={row['block_id']}"
+            )
             yield [
-                row["rel_path"], str(page) if page is not None else row["page_no"], row["issue_date"],
-                row["block_id"], row["table_row"], row["verified"], link, *row["cells"],
+                row["rel_path"],
+                str(page) if page is not None else row["page_no"],
+                row["issue_date"],
+                row["block_id"],
+                row["table_row"],
+                row["verified"],
+                link,
+                *row["cells"],
             ]
 
     writers = {"xlsx": _write_xlsx, "parquet": _write_parquet, "csv": _write_csv}
@@ -137,7 +177,9 @@ def _write_csv(path: Path, names: list[str], records: Iterator[list[Any]]) -> No
         writer = csv.writer(out)
         writer.writerow(names)
         # "true"/"false" as in the deposit: "True" is not a boolean for R or Frictionless.
-        writer.writerows([str(v).lower() if isinstance(v, bool) else v for v in record] for record in records)
+        writer.writerows(
+            [str(v).lower() if isinstance(v, bool) else v for v in record] for record in records
+        )
 
 
 def _write_xlsx(path: Path, names: list[str], records: Iterator[list[Any]]) -> None:

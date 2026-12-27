@@ -3,10 +3,10 @@
 `otsl_to_grid` replicates the logic of `core_runner.py::otsl_to_html`; for every grid we
 generate the OTSL and check that pouring it back gives the same grid.
 """
+
 from __future__ import annotations
 
 import pytest
-
 from app.domain.otsl import grid_to_otsl, looks_like_otsl, normalize_cells, otsl_to_grid
 
 
@@ -41,10 +41,14 @@ def test_single_cell():
 
 
 def test_empty_cell():
-    grid = _g(1, 2, [
-        {"r": 0, "c": 0, "rowspan": 1, "colspan": 1, "text": ""},
-        {"r": 0, "c": 1, "rowspan": 1, "colspan": 1, "text": ""},
-    ])
+    grid = _g(
+        1,
+        2,
+        [
+            {"r": 0, "c": 0, "rowspan": 1, "colspan": 1, "text": ""},
+            {"r": 0, "c": 1, "rowspan": 1, "colspan": 1, "text": ""},
+        ],
+    )
     assert grid_to_otsl(grid) == "<ecel><ecel>"
     assert _roundtrip(grid) == grid
 
@@ -101,7 +105,9 @@ def test_out_of_bounds_not_allowed():
 def test_a_short_row_keeps_the_rowspan_in_its_column():
     from app.domain.otsl import html_to_otsl, otsl_to_grid
 
-    grid = otsl_to_grid(html_to_otsl("<table><tr><td>a</td><td rowspan=2>b</td></tr><tr></tr></table>"))
+    grid = otsl_to_grid(
+        html_to_otsl("<table><tr><td>a</td><td rowspan=2>b</td></tr><tr></tr></table>")
+    )
     cells = {c["text"]: c for c in grid["cells"]}
     assert grid["rows"] == 2 and grid["cols"] == 2
     assert cells["b"]["rowspan"] == 2 and cells["a"]["rowspan"] == 1

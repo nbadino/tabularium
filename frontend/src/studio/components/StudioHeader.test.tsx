@@ -1,11 +1,12 @@
 // @vitest-environment jsdom
 /** The Studio header: where am I, one way to finish the page, J/K to move. */
-import { afterEach, describe, expect, it, vi } from 'vitest'
+
 import { cleanup, fireEvent, render, screen, within } from '@testing-library/react'
+import { afterEach, describe, expect, it, vi } from 'vitest'
 import '@testing-library/jest-dom/vitest'
 import { MemoryRouter } from 'react-router'
-import StudioHeader, { isTeamWork } from './StudioHeader'
 import { SHORTCUTS_STORAGE_KEY, StudioShortcutsProvider } from '../useStudioShortcuts'
+import StudioHeader, { isTeamWork } from './StudioHeader'
 
 afterEach(() => {
   cleanup()
@@ -25,7 +26,11 @@ function setup(over: Partial<Parameters<typeof StudioHeader>[0]> = {}) {
     onToggleSidebar: vi.fn(),
     ...over,
   }
-  render(<MemoryRouter><StudioHeader {...props} /></MemoryRouter>)
+  render(
+    <MemoryRouter>
+      <StudioHeader {...props} />
+    </MemoryRouter>,
+  )
   return props
 }
 
@@ -137,7 +142,9 @@ describe('StudioHeader', () => {
     fireEvent.keyDown(window, { key: '?' })
     expect(props.onNext).toHaveBeenCalledTimes(1)
     expect(props.onPrev).toHaveBeenCalledTimes(1)
-    expect(screen.queryByRole('dialog', { name: 'Scorciatoie da tastiera' })).not.toBeInTheDocument()
+    expect(
+      screen.queryByRole('dialog', { name: 'Scorciatoie da tastiera' }),
+    ).not.toBeInTheDocument()
     fireEvent.keyDown(window, { key: 'Enter', ctrlKey: true })
     expect(props.finish?.onClick).toHaveBeenCalledTimes(1)
 
@@ -181,7 +188,9 @@ describe('StudioHeader', () => {
     expect(props.onNext).not.toHaveBeenCalled()
     expect(props.onPrev).not.toHaveBeenCalled()
     expect(props.finish?.onClick).not.toHaveBeenCalled()
-    expect(screen.queryByRole('dialog', { name: 'Scorciatoie da tastiera' })).not.toBeInTheDocument()
+    expect(
+      screen.queryByRole('dialog', { name: 'Scorciatoie da tastiera' }),
+    ).not.toBeInTheDocument()
 
     externalDialog.remove()
   })
@@ -194,6 +203,8 @@ describe('isTeamWork', () => {
   })
   it('is on with more members or an assigned page', () => {
     expect(isTeamWork({ members_count: 3 }, { work: null })).toBe(true)
-    expect(isTeamWork({ members_count: 1 }, { work: { assignee_id: 4, reviewer_id: null } })).toBe(true)
+    expect(isTeamWork({ members_count: 1 }, { work: { assignee_id: 4, reviewer_id: null } })).toBe(
+      true,
+    )
   })
 })

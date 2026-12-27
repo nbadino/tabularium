@@ -1,4 +1,5 @@
 """Verify that every primary SPA route reaches its actual page heading."""
+
 from __future__ import annotations
 
 import os
@@ -13,7 +14,6 @@ from selenium.webdriver.chrome.service import Service
 from selenium.webdriver.common.by import By
 from selenium.webdriver.support.ui import WebDriverWait
 
-
 BASE = os.environ.get("TABULARIUM_E2E_URL", "http://127.0.0.1:8787").rstrip("/")
 # `{p}` is a temporary project created for the run: every working section lives
 # inside a project (docs/UX_SIMPLIFICATION.md); the old addresses redirect there.
@@ -25,7 +25,11 @@ ROUTES = {
         "Déposez ici des images, des PDF ou un ZIP",
     ),
     "/projects/{p}/advanced": ("Regole di trascrizione", "Transcription rules"),
-    "/projects/{p}/recognitions": ("Riconosci immagini", "Recognize images", "Reconnaître les images"),
+    "/projects/{p}/recognitions": (
+        "Riconosci immagini",
+        "Recognize images",
+        "Reconnaître les images",
+    ),
     "/projects/{p}/studio": ("Elenco pagine", "Page list"),
     "/projects/{p}/fine-tuning": ("Fine-tuning",),
     "/projects/{p}/fine-tuning/data": ("Dataset",),

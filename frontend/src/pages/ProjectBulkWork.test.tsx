@@ -1,11 +1,12 @@
 // @vitest-environment jsdom
-import { afterEach, describe, expect, it, vi } from 'vitest'
+
 import { cleanup, fireEvent, render, screen, waitFor } from '@testing-library/react'
+import { afterEach, describe, expect, it, vi } from 'vitest'
 import '@testing-library/jest-dom/vitest'
 import { MemoryRouter, Route, Routes } from 'react-router'
+import { setLocale } from '../i18n'
 import { TestQueryProvider } from '../test/queryWrapper'
 import ProjectDetailPage from './ProjectDetailPage'
-import { setLocale } from '../i18n'
 
 const mocks = vi.hoisted(() => ({
   authEnabled: true,
@@ -30,7 +31,12 @@ vi.mock('../lib/api', () => ({
         name: 'Registri',
         archive_dir: null,
         pages_count: mocks.pages.length,
-        access: { role: mocks.canManage ? 'owner' : 'editor', source: 'member', can_edit: true, can_manage: mocks.canManage },
+        access: {
+          role: mocks.canManage ? 'owner' : 'editor',
+          source: 'member',
+          can_edit: true,
+          can_manage: mocks.canManage,
+        },
       }
     }
     if (path === '/projects/5/pages') return { items: mocks.pages }
@@ -42,9 +48,14 @@ vi.mock('../lib/api', () => ({
         ],
       }
     }
-    if (path === '/system/prefill-engines') return { recommended: 'ocr', ocr: { available: true }, model: { available: false } }
+    if (path === '/system/prefill-engines')
+      return { recommended: 'ocr', ocr: { available: true }, model: { available: false } }
     if (path === '/projects/5/collections') {
-      return { collections: [], unassigned: { key: 'none', pages: 0, with_drafts: 0, by_status: {} }, total: { pages: 0, with_drafts: 0, by_status: {} } }
+      return {
+        collections: [],
+        unassigned: { key: 'none', pages: 0, with_drafts: 0, by_status: {} },
+        total: { pages: 0, with_drafts: 0, by_status: {} },
+      }
     }
     return { items: [] }
   }),
@@ -145,7 +156,9 @@ describe('ProjectDetailPage — Shift-click range selection, assignee filter, an
     fireEvent.change(screen.getByLabelText('Reviewer'), { target: { value: '3' } })
     fireEvent.click(screen.getByRole('button', { name: 'Save assignment' }))
 
-    await waitFor(() => expect(mocks.posted.some((p) => p.path === '/projects/5/pages/bulk-work')).toBe(true))
+    await waitFor(() =>
+      expect(mocks.posted.some((p) => p.path === '/projects/5/pages/bulk-work')).toBe(true),
+    )
     const call = mocks.posted.find((p) => p.path === '/projects/5/pages/bulk-work')!
     expect(call.body).toEqual({
       page_ids: [1, 2, 3],
@@ -163,8 +176,24 @@ describe('ProjectDetailPage — Shift-click range selection, assignee filter, an
   it('supports Shift-click range selection on the thumbnail wall and filters by assignee', async () => {
     setLocale('en')
     mocks.pages = [
-      makePage(1, { page_id: 1, assignee_id: 2, assignee_name: 'l.bianchi', reviewer_id: 3, reviewer_name: 'm.rossi', state: 'pending', version: 2 }),
-      makePage(2, { page_id: 2, assignee_id: 2, assignee_name: 'l.bianchi', reviewer_id: 3, reviewer_name: 'm.rossi', state: 'annotation', version: 1 }),
+      makePage(1, {
+        page_id: 1,
+        assignee_id: 2,
+        assignee_name: 'l.bianchi',
+        reviewer_id: 3,
+        reviewer_name: 'm.rossi',
+        state: 'pending',
+        version: 2,
+      }),
+      makePage(2, {
+        page_id: 2,
+        assignee_id: 2,
+        assignee_name: 'l.bianchi',
+        reviewer_id: 3,
+        reviewer_name: 'm.rossi',
+        state: 'annotation',
+        version: 1,
+      }),
       makePage(3),
     ]
 

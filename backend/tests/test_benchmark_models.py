@@ -1,6 +1,6 @@
-from types import SimpleNamespace
-from pathlib import Path
 import sys
+from pathlib import Path
+from types import SimpleNamespace
 
 from PIL import Image
 
@@ -16,14 +16,18 @@ def test_target_accepts_provider_and_model_owned_gateway():
     assert benchmark_models._target(
         "teleocr,http://127.0.0.1:8888/v1,TeleOCR,vast,http://127.0.0.1:8889"
     ) == (
-        "teleocr", "http://127.0.0.1:8888/v1", "TeleOCR", "vast",
+        "teleocr",
+        "http://127.0.0.1:8888/v1",
+        "TeleOCR",
+        "vast",
         "http://127.0.0.1:8889",
     )
 
 
 def test_benchmark_report_redacts_endpoint_credentials_and_records_provider():
     config = benchmark_models._configuration(
-        "mineru2.5", "vast",
+        "mineru2.5",
+        "vast",
         url="https://user:secret@127.0.0.1:8888/v1?api_key=private",
         native_url="http://token:private@127.0.0.1:8891/parse?key=private",
     )
@@ -61,7 +65,9 @@ def test_benchmark_configuration_does_not_mislabel_local_mlx_as_vllm(monkeypatch
     from app.services import hardware
 
     monkeypatch.setattr(
-        hardware, "pick_serve_runtime", lambda _capabilities: hardware.RUNTIME_MLX,
+        hardware,
+        "pick_serve_runtime",
+        lambda _capabilities: hardware.RUNTIME_MLX,
     )
     config = benchmark_models._configuration("qwen3-vl-8b", "local")
 
@@ -71,9 +77,15 @@ def test_benchmark_configuration_does_not_mislabel_local_mlx_as_vllm(monkeypatch
 
 
 def test_table_output_validation_follows_the_model_format():
-    assert benchmark_models._valid_table_output(_adapter("otsl"), "<fcel>A</fcel><nl><fcel>B</fcel>")
-    assert benchmark_models._valid_table_output(_adapter("html"), "<table><tr><th>A</th></tr></table>")
-    assert benchmark_models._valid_table_output(_adapter("markdown"), "| A | B |\n|---|---|\n| 1 | 2 |")
+    assert benchmark_models._valid_table_output(
+        _adapter("otsl"), "<fcel>A</fcel><nl><fcel>B</fcel>"
+    )
+    assert benchmark_models._valid_table_output(
+        _adapter("html"), "<table><tr><th>A</th></tr></table>"
+    )
+    assert benchmark_models._valid_table_output(
+        _adapter("markdown"), "| A | B |\n|---|---|\n| 1 | 2 |"
+    )
     assert benchmark_models._valid_table_output(_adapter(None), "Ship / Destination")
     assert not benchmark_models._valid_table_output(_adapter("html"), "plain text")
     assert not benchmark_models._valid_table_output(_adapter("markdown"), "plain text")
@@ -86,7 +98,8 @@ def test_qwen_table_contract_uses_qwen_html_and_native_document_parser():
     assert adapter.capabilities.table_format == "html"
     assert adapter.prompt_for("layout") == "qwenvl html"
     assert benchmark_models._valid_table_output(
-        adapter, "<table><tr><td>AEGERAN</td><td>Ropner &amp; Son</td></tr></table>",
+        adapter,
+        "<table><tr><td>AEGERAN</td><td>Ropner &amp; Son</td></tr></table>",
     )
 
 
@@ -94,13 +107,16 @@ def test_native_qwen_benchmark_uses_full_page_document_parser():
     from app.services.model_adapters import get_adapter
 
     seen = {}
+
     def qwen_native_page(image):
         seen["size"] = image.size
         return [{"label": "Title"}]
 
     client = SimpleNamespace(
         adapter=get_adapter("qwen3-vl-8b"),
-        provider="local", url="http://127.0.0.1:8892/v1", model="qwen3-vl-8b",
+        provider="local",
+        url="http://127.0.0.1:8892/v1",
+        model="qwen3-vl-8b",
         qwen_native_page=qwen_native_page,
     )
     items = benchmark_models._run_native(client, Image.new("RGB", (100, 200)), 30)
@@ -119,12 +135,16 @@ def test_native_paddle_benchmark_uses_official_layout_and_vlm_pipeline(monkeypat
     monkeypatch.setattr(benchmark_models.paddle_official, "parse_page", parse_page)
     client = SimpleNamespace(
         adapter=SimpleNamespace(adapter_id="paddleocr-vl", capabilities=SimpleNamespace()),
-        provider="vast", url="http://vast/v1", model="PaddleOCR-VL-1.8",
+        provider="vast",
+        url="http://vast/v1",
+        model="PaddleOCR-VL-1.8",
     )
     items = benchmark_models._run_native(client, Image.new("RGB", (100, 200)), 30)
     assert seen == {
-        "url": "http://vast/v1", "model": "PaddleOCR-VL-1.8",
-        "size": (100, 200), "backend": "vllm-server",
+        "url": "http://vast/v1",
+        "model": "PaddleOCR-VL-1.8",
+        "size": (100, 200),
+        "backend": "vllm-server",
     }
     assert items[0]["bbox"] == [100, 100, 500, 500]
 

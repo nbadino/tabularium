@@ -4,6 +4,7 @@ The rules — you cannot demote the last administrator, you cannot delete your o
 account, a user who owns projects must transfer them first — stay in the router or in
 `services/users.py`. What moves here are the three counts and the session purge.
 """
+
 from __future__ import annotations
 
 from typing import Any
@@ -79,10 +80,9 @@ def count_users() -> int:
 # caller's connection because registration and invites must be atomic with their audit
 # entry, and a second writer inside that transaction would deadlock.
 
+
 def username_taken(username: str, conn) -> bool:
-    return conn.execute(
-        "SELECT 1 FROM users WHERE username=?", (username,)
-    ).fetchone() is not None
+    return conn.execute("SELECT 1 FROM users WHERE username=?", (username,)).fetchone() is not None
 
 
 def by_email(email: str, conn=None) -> dict[str, Any] | None:
@@ -102,14 +102,31 @@ def list_accounts(conn=None) -> list[dict[str, Any]]:
     return rows
 
 
-def insert(conn, *, username: str, email: str | None, password_hash: str, salt: str,
-           role: str, active: bool, must_change_password: bool,
-           email_confirmed: bool) -> int:
+def insert(
+    conn,
+    *,
+    username: str,
+    email: str | None,
+    password_hash: str,
+    salt: str,
+    role: str,
+    active: bool,
+    must_change_password: bool,
+    email_confirmed: bool,
+) -> int:
     cursor = conn.execute(
         "INSERT INTO users (username, email, password_hash, salt, role, active, "
         "must_change_password, email_confirmed) VALUES (?, ?, ?, ?, ?, ?, ?, ?)",
-        (username, email, password_hash, salt, role, 1 if active else 0,
-         1 if must_change_password else 0, 1 if email_confirmed else 0),
+        (
+            username,
+            email,
+            password_hash,
+            salt,
+            role,
+            1 if active else 0,
+            1 if must_change_password else 0,
+            1 if email_confirmed else 0,
+        ),
     )
     return int(cursor.lastrowid or 0)
 
@@ -131,8 +148,14 @@ def set_password(conn, user_id: int, *, password_hash: str, salt: str, must_chan
     )
 
 
-def set_invite(conn, user_id: int, *, token_hash: str | None, expires_at: str | None,
-               must_change: bool | None = None) -> None:
+def set_invite(
+    conn,
+    user_id: int,
+    *,
+    token_hash: str | None,
+    expires_at: str | None,
+    must_change: bool | None = None,
+) -> None:
     if must_change is None:
         conn.execute(
             "UPDATE users SET invite_token_hash=?, invite_expires_at=? WHERE id=?",
@@ -181,4 +204,3 @@ def _all(statement: str, params: tuple, conn) -> list[dict[str, Any]]:
         with connect() as own:
             rows = own.execute(statement, params).fetchall()
     return [dict(row) for row in rows]
-

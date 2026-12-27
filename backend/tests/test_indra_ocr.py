@@ -5,6 +5,7 @@ Hugging Face repo datalab-to/indra-ocr at tag v1.1.0 (see `app/models/indra_ocr.
 Nothing here imports `indra_ocr` itself: the gateway is exercised with a stand-in
 module, as the other vendor gateways are.
 """
+
 from __future__ import annotations
 
 import base64
@@ -16,9 +17,8 @@ import types
 from pathlib import Path
 
 import pytest
-from PIL import Image
-
 from app.db import init_db
+from PIL import Image
 
 REPO = Path(__file__).resolve().parents[2]
 GATEWAY = REPO / "scripts" / "cloud" / "indra_native_gateway.py"
@@ -49,8 +49,17 @@ def test_indra_labels_cover_every_vendor_block_class():
 
     # `indra_ocr/order_post.py` BLOCK_CLASSES, plus the picture regions of pipeline.py.
     vendor = {
-        "Text", "Section-Header", "Page-Header", "Page-Footer", "List-Group", "Table",
-        "Caption", "Footnote", "Table-Of-Contents", "Form", "Picture",
+        "Text",
+        "Section-Header",
+        "Page-Header",
+        "Page-Footer",
+        "List-Group",
+        "Table",
+        "Caption",
+        "Footnote",
+        "Table-Of-Contents",
+        "Form",
+        "Picture",
     }
     assert set(INDRA_LABELS) == vendor
     assert set(INDRA_LABELS.values()) <= set(PUBLIC_LABELS)
@@ -73,9 +82,7 @@ def _payload(**extra):
     payload = {
         "width": 2000,
         "height": 1000,
-        "markdown": (
-            "## Title\n\n<table><tr><td>a</td><td>b</td></tr></table>\n\nsingle row"
-        ),
+        "markdown": ("## Title\n\n<table><tr><td>a</td><td>b</td></tr></table>\n\nsingle row"),
         "blocks": [
             {"label": "Section-Header", "bbox": [100, 50, 900, 100], "text": "Title"},
             {"label": "Table", "bbox": [100, 200, 1900, 600], "text": "a b\nc d"},
@@ -97,8 +104,11 @@ def test_parse_native_result_normalizes_pixels_and_pairs_tables_with_their_html(
     assert items == [
         {"bbox": [50, 50, 450, 100], "label": "Section-header", "content": "Title"},
         # The one table of several lines is the one `<table>` of the markdown.
-        {"bbox": [50, 200, 950, 600], "label": "Table",
-         "content": "<table><tr><td>a</td><td>b</td></tr></table>"},
+        {
+            "bbox": [50, 200, 950, 600],
+            "label": "Table",
+            "content": "<table><tr><td>a</td><td>b</td></tr></table>",
+        },
         {"bbox": [50, 650, 950, 700], "label": "Table", "content": "single row"},
         {"bbox": [0, 700, 200, 1000], "label": "Picture", "content": ""},
         # A label the map does not know reads as text, it is not dropped.
@@ -135,7 +145,10 @@ def test_serve_argv_is_the_gateway_with_workflow_flags():
     recipe = serve_recipes.recipe_for("indra-ocr")
     assert recipe.installs_vllm is False
     argv = serve_recipes.serve_argv(
-        recipe, model_path="/m/indra", port=8889, api_key="s3cret",
+        recipe,
+        model_path="/m/indra",
+        port=8889,
+        api_key="s3cret",
         settings={"workflow": {"device": "cuda", "threads": 2, "workers": 3, "math": True}},
     )
     assert argv[0] == "indra_native_gateway.py"
@@ -193,7 +206,7 @@ def test_vast_recipe_ships_the_gateway_and_pins_the_revision():
 
 def test_vast_setup_script_runs_the_gateway_without_vllm():
     script = (REPO / "scripts" / "cloud" / "setup_cloud_vllm.sh").read_text()
-    branch = script[script.index('elif [ "$RECIPE_RUNTIME" = "indra-native" ]; then'):]
+    branch = script[script.index('elif [ "$RECIPE_RUNTIME" = "indra-native" ]; then') :]
     branch = branch[: branch.index('elif [ "$RECIPE_INSTALL_VLLM" = "0" ]; then')]
     # CPU build first, then replaced: the two wheels install the same module.
     cpu = branch.index('pip install --quiet "${INDRA_CPU_PACKAGES[@]}"')
@@ -201,7 +214,7 @@ def test_vast_setup_script_runs_the_gateway_without_vllm():
     gpu = branch.index('pip install --quiet "${INDRA_GPU_PACKAGES[@]}"')
     assert cpu < remove < gpu
     assert "CUDAExecutionProvider" in branch and "vllm==" not in branch
-    tail = script[script.rindex('if [ "$RECIPE_RUNTIME" = "indra-native" ]; then'):]
+    tail = script[script.rindex('if [ "$RECIPE_RUNTIME" = "indra-native" ]; then') :]
     assert 'SERVE_ARGV[0]="$NATIVE_GATEWAY"' in tail
     assert 'revision=os.environ.get("MODEL_REVISION")' in script
 
@@ -213,8 +226,14 @@ def test_vast_setup_script_runs_the_gateway_without_vllm():
 def test_native_url_is_the_endpoint_without_v1(provider):
     from app.services import inference
 
-    assert inference._native_url("indra-ocr", provider, "http://127.0.0.1:8889/v1") == "http://127.0.0.1:8889"
-    assert inference._native_url("indra-ocr", provider, "https://ocr.example.org/") == "https://ocr.example.org"
+    assert (
+        inference._native_url("indra-ocr", provider, "http://127.0.0.1:8889/v1")
+        == "http://127.0.0.1:8889"
+    )
+    assert (
+        inference._native_url("indra-ocr", provider, "https://ocr.example.org/")
+        == "https://ocr.example.org"
+    )
 
 
 def test_indra_native_page_posts_the_page_and_returns_blocks(monkeypatch):
@@ -237,8 +256,11 @@ def test_indra_native_page_posts_the_page_and_returns_blocks(monkeypatch):
 
     monkeypatch.setattr(inference.requests, "post", post)
     client = inference.VllmClient(
-        url="http://127.0.0.1:8889/v1", model="indra-ocr", api_key="k",
-        adapter=inference.get_adapter("indra-ocr"), native_url="http://127.0.0.1:8889",
+        url="http://127.0.0.1:8889/v1",
+        model="indra-ocr",
+        api_key="k",
+        adapter=inference.get_adapter("indra-ocr"),
+        native_url="http://127.0.0.1:8889",
     )
     items = client.indra_native_page(Image.new("RGB", (2000, 1000), "white"))
     assert sent["url"] == "http://127.0.0.1:8889/parse"
@@ -252,7 +274,9 @@ def test_indra_native_page_without_a_gateway_says_where_to_start_it():
     from app.services import inference
 
     client = inference.VllmClient(
-        url="http://127.0.0.1:8889/v1", model="indra-ocr", adapter=inference.get_adapter("indra-ocr"),
+        url="http://127.0.0.1:8889/v1",
+        model="indra-ocr",
+        adapter=inference.get_adapter("indra-ocr"),
     )
     client.native_url = None
     with pytest.raises(RuntimeError, match="Indra OCR gateway not reachable"):
@@ -268,7 +292,8 @@ def _cpu_linux():
         "memory_gb": 8,
         "cuda": {"available": False, "devices": []},
         "runtimes": {
-            "vllm": {"supported": False}, "mlx-vlm": {"supported": False},
+            "vllm": {"supported": False},
+            "mlx-vlm": {"supported": False},
             "onnxruntime": {"supported": True},
         },
         "usable_runtimes": ["onnxruntime"],
@@ -280,7 +305,9 @@ def test_indra_runs_on_a_cpu_only_server_and_vllm_models_still_say_why_not():
 
     indra = model_adapters.get_adapter("indra-ocr").capabilities
     assert hardware.pick_serve_runtime(indra, _cpu_linux()) == hardware.RUNTIME_ONNX
-    plan = hardware.plan_local(indra.local_runtimes, machine=_cpu_linux(), approx_size_gb=indra.approx_size_gb)
+    plan = hardware.plan_local(
+        indra.local_runtimes, machine=_cpu_linux(), approx_size_gb=indra.approx_size_gb
+    )
     assert plan == {"runnable": True, "runtime": "onnxruntime", "reason": None}
     # A vLLM model on the same machine: the machine has no accelerator, as before.
     vllm_plan = hardware.plan_local(("vllm",), machine=_cpu_linux(), approx_size_gb=2)
@@ -368,18 +395,36 @@ def test_gateway_serves_models_health_and_parse(monkeypatch):
     loaded: list = []
     _fake_indra(monkeypatch, loaded)
     gateway = _gateway_module()
-    app = gateway.create_app(gateway.parse_args([
-        "--model-dir", "/m", "--workers", "2", "--threads", "1", "--api-key", "k",
-    ]))
+    app = gateway.create_app(
+        gateway.parse_args(
+            [
+                "--model-dir",
+                "/m",
+                "--workers",
+                "2",
+                "--threads",
+                "1",
+                "--api-key",
+                "k",
+            ]
+        )
+    )
     client = TestClient(app)
     for _ in range(100):
         if client.get("/health").json()["status"] == "ready":
             break
         time.sleep(0.02)
-    assert client.get("/health").json() == {"status": "ready", "providers": ["CPUExecutionProvider"]}
+    assert client.get("/health").json() == {
+        "status": "ready",
+        "providers": ["CPUExecutionProvider"],
+    }
     assert len(loaded) == 2
     assert loaded[0] == {
-        "path": "/m", "threads": 1, "mode": "ocr", "providers": ["CPUExecutionProvider"], "math": False,
+        "path": "/m",
+        "threads": 1,
+        "mode": "ocr",
+        "providers": ["CPUExecutionProvider"],
+        "math": False,
     }
     assert client.get("/v1/models").status_code == 401
     auth = {"Authorization": "Bearer k"}
@@ -416,9 +461,13 @@ def test_gateway_reports_a_failed_load_instead_of_hanging(monkeypatch):
 
 # Import name -> the distribution that provides it, for what the gateway imports.
 _PROVIDED_BY = {
-    "fastapi": "fastapi", "uvicorn": "uvicorn", "PIL": "pillow", "indra_ocr": "indra-ocr",
+    "fastapi": "fastapi",
+    "uvicorn": "uvicorn",
+    "PIL": "pillow",
+    "indra_ocr": "indra-ocr",
     # Dependencies of indra-ocr itself (its pyproject: numpy, onnxruntime, ...).
-    "numpy": "indra-ocr", "onnxruntime": "indra-ocr",
+    "numpy": "indra-ocr",
+    "onnxruntime": "indra-ocr",
 }
 
 
@@ -454,7 +503,7 @@ def test_a_runtime_built_from_an_older_package_list_is_rebuilt(monkeypatch, tmp_
     # What the first release wrote: ready, CPU, and no package list (no Pillow).
     (tmp_path / ".install_state.json").write_text(json.dumps({"state": "ready", "gpu": False}))
     assert indra_runtime.is_ready() is False
-    (tmp_path / ".install_state.json").write_text(json.dumps(
-        {"state": "ready", "gpu": False, "packages": indra_runtime.packages(gpu=False)}
-    ))
+    (tmp_path / ".install_state.json").write_text(
+        json.dumps({"state": "ready", "gpu": False, "packages": indra_runtime.packages(gpu=False)})
+    )
     assert indra_runtime.is_ready() is True

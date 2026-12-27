@@ -17,15 +17,16 @@ official repo is missing, it clones it by itself (see `vendor_repos.py`). The en
 variables remain only an override for those who already have an environment of their own, never
 a requirement.
 """
+
 from __future__ import annotations
 
-import os
 import json
 import math
+import os
 import re
-import sqlite3
 import shutil
 import signal
+import sqlite3
 import subprocess
 import threading
 import time
@@ -37,16 +38,26 @@ from typing import Any
 
 from .. import config
 from ..adapters import jobs as jobstore
-from . import _runtime_venv, hardware, indra_runtime, local_runtime, mlx_runtime, ocria_runtime, process_probe, sglang_runtime, vendor_repos
+from . import (
+    _runtime_venv,
+    hardware,
+    indra_runtime,
+    local_runtime,
+    mlx_runtime,
+    ocria_runtime,
+    process_probe,
+    sglang_runtime,
+    vendor_repos,
+)
 from .model_adapters import get_adapter
 from .model_registry import (
     ensure_draft,
     install_state,
     is_installed,
     mark_draft_unusable,
-    model_path as model_weights_path,
     models_dir,
 )
+from .model_registry import model_path as model_weights_path
 
 _ACTIVE_PROC: subprocess.Popen | None = None
 # Keep the real Popen type even when tests replace subprocess.Popen with a
@@ -198,7 +209,9 @@ def _persisted_running() -> dict[str, Any] | None:
     }
 
 
-def _mark_job(job_id: int | None, state: str, error: str | None = None, exit_code: int | None = None) -> None:
+def _mark_job(
+    job_id: int | None, state: str, error: str | None = None, exit_code: int | None = None
+) -> None:
     if job_id is None:
         return
     try:
@@ -285,7 +298,11 @@ def get_status() -> ServeStatus:
             port=starting.get("port"),
             error=starting.get("error"),
             phase=starting.get("phase", "preparing"),
-            log_tail=(runtime_log_tail() if starting.get("phase") == "preparing_runtime" else log_tail(adapter_id or "")),
+            log_tail=(
+                runtime_log_tail()
+                if starting.get("phase") == "preparing_runtime"
+                else log_tail(adapter_id or "")
+            ),
         )
     if _ACTIVE_PROC is not None:
         code = _ACTIVE_PROC.poll()
@@ -307,7 +324,12 @@ def get_status() -> ServeStatus:
         # poll came first and the screen went back to "Stopped" with no reason.
         with _STARTING_LOCK:
             if not _STARTING_INFO:
-                _STARTING_INFO = {"adapter_id": adapter_id, "port": port, "phase": "failed", "error": error}
+                _STARTING_INFO = {
+                    "adapter_id": adapter_id,
+                    "port": port,
+                    "phase": "failed",
+                    "error": error,
+                }
         return ServeStatus(running=False, adapter_id=adapter_id, error=error)
     persisted = _persisted_running()
     if persisted is not None:
@@ -343,8 +365,11 @@ def start_async(adapter_id: str, port: int = 8888, owner_id: int | None = None) 
                 _STARTING_INFO = {}
             elif _STARTING_INFO.get("adapter_id") == adapter_id:
                 return ServeStatus(
-                    running=False, starting=True, adapter_id=adapter_id,
-                    port=port, phase=_STARTING_INFO.get("phase", "preparing"),
+                    running=False,
+                    starting=True,
+                    adapter_id=adapter_id,
+                    port=port,
+                    phase=_STARTING_INFO.get("phase", "preparing"),
                 )
             else:
                 raise RuntimeError("another local server is already starting")
@@ -395,7 +420,9 @@ def start_async(adapter_id: str, port: int = 8888, owner_id: int | None = None) 
                 }
 
     threading.Thread(target=worker, name=f"serve-start-{adapter_id}", daemon=True).start()
-    return ServeStatus(running=False, starting=True, adapter_id=adapter_id, port=port, phase="preparing")
+    return ServeStatus(
+        running=False, starting=True, adapter_id=adapter_id, port=port, phase="preparing"
+    )
 
 
 # Margin observed between the loaded weights and the budget actually consumed (activations +
@@ -432,7 +459,7 @@ def cpu_offload_gib(weights_bytes: int | None) -> int:
     # a fraction of the total anyway. Measuring the free memory here would give an offload
     # inflated by the model still in service, which is about to be stopped.
     total_gib = max(g["memory_total"] for g in gpus) / 1024
-    weights_gib = weights_bytes / (1024 ** 3)
+    weights_gib = weights_bytes / (1024**3)
     budget_gib = total_gib * _SERVE_UTILIZATION
     deficit = weights_gib + _SERVE_OVERHEAD_GIB + _SERVE_MIN_KV_GIB - budget_gib
     if deficit <= 0:
@@ -473,7 +500,9 @@ def _port_holder(port: int) -> str | None:
     try:
         out = subprocess.run(
             ["ss", "-ltnp", f"sport = :{port}"],
-            capture_output=True, text=True, timeout=5,
+            capture_output=True,
+            text=True,
+            timeout=5,
         )
     except Exception:  # noqa: BLE001
         return None
@@ -497,8 +526,12 @@ def _is_our_serving_process(pid: str | int) -> bool:
     if str(config.MODELS_DIR) in cmdline:
         return True
     markers = (
-        "vllm serve", "serve.py", "vllm/vllm-openai", "mlx_vlm.server",
-        "mineru_mlx_gateway.py", "xiaomi_mlx_server.py",
+        "vllm serve",
+        "serve.py",
+        "vllm/vllm-openai",
+        "mlx_vlm.server",
+        "mineru_mlx_gateway.py",
+        "xiaomi_mlx_server.py",
         "indra_native_gateway.py",
     )
     return any(marker in cmdline for marker in markers)
@@ -546,11 +579,14 @@ def _reclaim_port(port: int, settle: float = 10.0) -> str | None:
 
 def _docker_image_present(image: str) -> bool:
     try:
-        return subprocess.run(
-            ["docker", "image", "inspect", image],
-            capture_output=True,
-            timeout=30,
-        ).returncode == 0
+        return (
+            subprocess.run(
+                ["docker", "image", "inspect", image],
+                capture_output=True,
+                timeout=30,
+            ).returncode
+            == 0
+        )
     except Exception:  # noqa: BLE001
         return False
 
@@ -618,12 +654,15 @@ def start(
     global _ACTIVE_PROC, _ACTIVE_INFO
     adapter = get_adapter(adapter_id)  # ValueError se sconosciuto
     from . import model_settings
+
     model_config = model_settings.get_settings(adapter_id)
     workflow = model_config["effective"].get("workflow", {})
     configured_dflash = workflow.get("dflash_enabled")
     use_dflash = (
-        bool(configured_dflash) if configured_dflash is not None else config.MONKEY_DFLASH
-    ) if dflash is None else bool(dflash)
+        (bool(configured_dflash) if configured_dflash is not None else config.MONKEY_DFLASH)
+        if dflash is None
+        else bool(dflash)
+    )
     draft = None
     # vLLM does not run on Apple Silicon: the local path is MLX. `mlx-vlm` downloads the weights
     # from the Hugging Face cache on the first request, so they do not go through the model
@@ -651,7 +690,9 @@ def start(
             # flags: they must not be passed to `serve_argv`.
             mlx_overrides = {
                 key: value
-                for key, value in model_settings.get_settings(adapter_id)["overrides"].get("mlx", {}).items()
+                for key, value in model_settings.get_settings(adapter_id)["overrides"]
+                .get("mlx", {})
+                .items()
                 if key not in {"repo", "repetition_penalty"}
             }
             argv = _local_runner(adapter_id)[2](model_path, port, mlx_overrides)
@@ -681,10 +722,9 @@ def start(
         if local_runtime_id != hardware.RUNTIME_MLX:
             argv = adapter.serve_command(model_path, port)
             if argv is None:
-                raise ValueError(
-                    f"adapter '{adapter_id}' has no serving command implemented yet"
-                )
+                raise ValueError(f"adapter '{adapter_id}' has no serving command implemented yet")
             from . import serve_recipes
+
             saved_overrides = model_settings.get_settings(adapter_id)["overrides"]
             serving_overrides = saved_overrides.get("serving", {})
             if adapter_id == "monkeyocrv2-parsing":
@@ -699,7 +739,9 @@ def start(
                 ):
                     if key in serving_overrides:
                         env[env_name] = str(serving_overrides[key])
-                dflash_tokens = (saved_overrides.get("workflow") or {}).get("dflash_num_speculative_tokens")
+                dflash_tokens = (saved_overrides.get("workflow") or {}).get(
+                    "dflash_num_speculative_tokens"
+                )
                 if dflash_tokens is not None:
                     env["TABULARIUM_MONKEY_DFLASH_TOKENS"] = str(dflash_tokens)
             else:

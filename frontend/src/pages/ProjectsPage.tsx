@@ -2,26 +2,27 @@
  * The home: the work to go back to, then every project with what is left to do in it. Before the
  * first project it is a place to drop pages.
  */
-import { useMemo, useRef, useState } from 'react'
-import type { InputHTMLAttributes, ReactNode } from 'react'
-import { Link, useNavigate, useSearchParams } from 'react-router'
+
 import { useQuery, useQueryClient } from '@tanstack/react-query'
+import type { InputHTMLAttributes, ReactNode } from 'react'
+import { useMemo, useRef, useState } from 'react'
+import { Link, useNavigate, useSearchParams } from 'react-router'
+import { useAuth } from '../app/auth'
+import { IconPlus, IconTrash } from '../app/icons'
 import { forgetLastPage, readLastPage } from '../app/lastPage'
 import { NewProjectDialog } from '../app/NewProjectDialog'
+import { accessLabel, projectAccess } from '../app/projectAccess'
 import { projectPath } from '../app/projectPaths'
 import { runIsActive } from '../app/RunControls'
+import { ProjectTrashDrawer } from '../app/TrashDrawer'
+import { Badge, ErrorNotice, Field, PageSkeleton } from '../app/ui'
+import { tn, useI18n } from '../i18n'
 import { apiGet, apiPost } from '../lib/api'
-import { POLLING_QUERY_DEFAULTS, queryKeys, useRecognitionRunsQuery } from '../lib/queries'
 import { formatShortDate } from '../lib/dates'
 import { API_BASE } from '../lib/endpoints'
+import { POLLING_QUERY_DEFAULTS, queryKeys, useRecognitionRunsQuery } from '../lib/queries'
 import type { Project, TrashedProjectItem } from '../lib/types'
 import { pages } from '../lib/vocab'
-import { Badge, ErrorNotice, Field, PageSkeleton } from '../app/ui'
-import { IconPlus, IconTrash } from '../app/icons'
-import { ProjectTrashDrawer } from '../app/TrashDrawer'
-import { useI18n, tn } from '../i18n'
-import { useAuth } from '../app/auth'
-import { accessLabel, projectAccess } from '../app/projectAccess'
 
 /** Below this many projects the list is read at a glance and needs no search. */
 const SEARCH_FROM = 7
@@ -57,34 +58,54 @@ function Resume({ projects }: { projects: Project[] }) {
   const userId = useAuth().user?.id
   const [last, setLast] = useState(() => readLastPage(userId))
   const [noScan, setNoScan] = useState(false)
-  const remembered = last ? projects.find((p) => p.id === last.projectId && p.pages_count > 0) : undefined
+  const remembered = last
+    ? projects.find((p) => p.id === last.projectId && p.pages_count > 0)
+    : undefined
   const recent = useMemo(
-    () => projects
-      .filter((p) => p.pages_count > 0)
-      .sort((a, b) => (b.last_activity_at ?? b.created_at).localeCompare(a.last_activity_at ?? a.created_at))[0],
+    () =>
+      projects
+        .filter((p) => p.pages_count > 0)
+        .sort((a, b) =>
+          (b.last_activity_at ?? b.created_at).localeCompare(a.last_activity_at ?? a.created_at),
+        )[0],
     [projects],
   )
   const project = remembered ?? recent
   if (!project) return null
   const pageId = remembered && last ? last.pageId : project.cover_page_id
   const toCheck = project.to_check_pages ?? 0
-  const when = remembered && last
-    ? t('projects.lastOpened', { date: formatShortDate(last.at, locale) })
-    : t('projects.lastActivity', { date: formatShortDate(project.last_activity_at ?? project.created_at, locale) })
-  const target = remembered && last ? projectPath(project.id, 'studio', { page: last.pageId }) : projectPath(project.id)
+  const when =
+    remembered && last
+      ? t('projects.lastOpened', { date: formatShortDate(last.at, locale) })
+      : t('projects.lastActivity', {
+          date: formatShortDate(project.last_activity_at ?? project.created_at, locale),
+        })
+  const target =
+    remembered && last
+      ? projectPath(project.id, 'studio', { page: last.pageId })
+      : projectPath(project.id)
   return (
     <section aria-labelledby="resume-title" className="home-resume">
       <div className="min-w-0">
         <p className="text-[13px] text-[color:var(--color-ink-2)]">{t('projects.resume')}</p>
-        <h2 id="resume-title" className="home-title">{project.name}</h2>
+        <h2 id="resume-title" className="home-title">
+          {project.name}
+        </h2>
         <p className="text-[13px] text-[color:var(--color-ink-2)]">
-          {when}{toCheck > 0 && <> {tn('projects.leftToCheck', toCheck, { total: project.pages_count })}</>}
+          {when}
+          {toCheck > 0 && (
+            <> {tn('projects.leftToCheck', toCheck, { total: project.pages_count })}</>
+          )}
         </p>
         <div className="mt-5 flex flex-wrap items-center gap-2">
           <Link to={target} className="btn btn-primary btn-lg no-underline">
             {t(remembered ? 'projects.continue' : 'projects.open')}
           </Link>
-          {remembered && <Link to={projectPath(project.id)} className="btn btn-lg no-underline">{t('projects.open')}</Link>}
+          {remembered && (
+            <Link to={projectPath(project.id)} className="btn btn-lg no-underline">
+              {t('projects.open')}
+            </Link>
+          )}
         </div>
       </div>
       {pageId != null && !noScan && (
@@ -95,7 +116,10 @@ function Resume({ projects }: { projects: Project[] }) {
             alt=""
             onError={() => {
               // The page was deleted since: forget it and offer the project instead.
-              if (remembered) { forgetLastPage(userId); setLast(null) } else setNoScan(true)
+              if (remembered) {
+                forgetLastPage(userId)
+                setLast(null)
+              } else setNoScan(true)
             }}
           />
         </Link>
@@ -105,12 +129,22 @@ function Resume({ projects }: { projects: Project[] }) {
 }
 
 /** The first thing a new instance shows: where to put the pages, and what happens to them. */
-function FirstLaunch({ dragging, footer, children }: { dragging: boolean; footer?: ReactNode; children: ReactNode }) {
+function FirstLaunch({
+  dragging,
+  footer,
+  children,
+}: {
+  dragging: boolean
+  footer?: ReactNode
+  children: ReactNode
+}) {
   const { t } = useI18n()
   return (
     <>
       <h1 className="home-title max-w-[17ch]">{t('projects.startTitle')}</h1>
-      <p className="max-w-[60ch] text-[14px] text-[color:var(--color-ink-2)]">{t('projects.startHint')}</p>
+      <p className="max-w-[60ch] text-[14px] text-[color:var(--color-ink-2)]">
+        {t('projects.startHint')}
+      </p>
       <div className="home-drop" data-dragging={dragging || undefined}>
         <p className="text-[18px] font-semibold tracking-[-0.02em]">{t('project.dropTitle')}</p>
         <p className="mb-3 text-[13px] text-[color:var(--color-ink-2)]">{t('projects.dropHint')}</p>
@@ -121,7 +155,9 @@ function FirstLaunch({ dragging, footer, children }: { dragging: boolean; footer
         {(['Read', 'Check', 'Export'] as const).map((step) => (
           <li key={step}>
             <h2 className="text-[14px] font-semibold">{t(`projects.step${step}`)}</h2>
-            <p className="text-[13px] text-[color:var(--color-ink-2)]">{t(`projects.step${step}Hint`)}</p>
+            <p className="text-[13px] text-[color:var(--color-ink-2)]">
+              {t(`projects.step${step}Hint`)}
+            </p>
           </li>
         ))}
       </ol>
@@ -201,7 +237,8 @@ export default function ProjectsPage() {
   })
   const items = projectsQuery.data ?? null
   const loading = projectsQuery.isPending
-  const error = projectsQuery.error && projectsQuery.error !== dismissedError ? projectsQuery.error : null
+  const error =
+    projectsQuery.error && projectsQuery.error !== dismissedError ? projectsQuery.error : null
 
   const trashedProjectsQuery = useQuery({
     queryKey: queryKeys.projectsTrash,
@@ -215,23 +252,54 @@ export default function ProjectsPage() {
   const trashedProjects = trashedProjectsQuery.data?.items ?? []
   const trashRetentionDays = trashedProjectsQuery.data?.retention_days ?? 14
 
-  const shared = (p: Project) => auth.enabled && (p.access?.source === 'member' || (p.members_count ?? 1) > 1)
-  const filtered = (items ?? []).filter((p) => p.name.toLocaleLowerCase().includes(query.trim().toLocaleLowerCase()) && (
-    filter === 'all' || (filter === 'mine' ? p.owner_id === auth.user?.id : p.access?.source === 'member')
-  ))
+  const shared = (p: Project) =>
+    auth.enabled && (p.access?.source === 'member' || (p.members_count ?? 1) > 1)
+  const filtered = (items ?? []).filter(
+    (p) =>
+      p.name.toLocaleLowerCase().includes(query.trim().toLocaleLowerCase()) &&
+      (filter === 'all' ||
+        (filter === 'mine' ? p.owner_id === auth.user?.id : p.access?.source === 'member')),
+  )
 
   return (
     <div
       className="home"
-      onDragOver={canCreate ? (e) => { if (e.dataTransfer.types.includes('Files')) { e.preventDefault(); setDragging(true) } } : undefined}
-      onDragLeave={canCreate ? (e) => { if (!e.currentTarget.contains(e.relatedTarget as Node | null)) setDragging(false) } : undefined}
-      onDrop={canCreate ? (e) => { e.preventDefault(); setDragging(false); choose(e.dataTransfer.files) } : undefined}
+      onDragOver={
+        canCreate
+          ? (e) => {
+              if (e.dataTransfer.types.includes('Files')) {
+                e.preventDefault()
+                setDragging(true)
+              }
+            }
+          : undefined
+      }
+      onDragLeave={
+        canCreate
+          ? (e) => {
+              if (!e.currentTarget.contains(e.relatedTarget as Node | null)) setDragging(false)
+            }
+          : undefined
+      }
+      onDrop={
+        canCreate
+          ? (e) => {
+              e.preventDefault()
+              setDragging(false)
+              choose(e.dataTransfer.files)
+            }
+          : undefined
+      }
     >
       {error != null && (
         <div className="mb-3">
           <ErrorNotice
             error={error}
-            onRetry={() => { setDismissedError(null); void projectsQuery.refetch(); void runsQuery.refetch() }}
+            onRetry={() => {
+              setDismissedError(null)
+              void projectsQuery.refetch()
+              void runsQuery.refetch()
+            }}
             retrying={projectsQuery.isFetching}
             onDismiss={items !== null ? () => setDismissedError(projectsQuery.error) : undefined}
           />
@@ -248,23 +316,67 @@ export default function ProjectsPage() {
         </div>
       )}
       {creating && canCreate && (
-        <NewProjectDialog key={files.map((f) => f.name).join('|')} files={files} onClose={closeCreate} />
+        <NewProjectDialog
+          key={files.map((f) => f.name).join('|')}
+          files={files}
+          onClose={closeCreate}
+        />
       )}
 
-      {loading ? <PageSkeleton label={t('common.loading')} /> : items === null ? null : items.length === 0 ? (
-        error == null && (canCreate ? (
+      {loading ? (
+        <PageSkeleton label={t('common.loading')} />
+      ) : items === null ? null : items.length === 0 ? (
+        error == null &&
+        (canCreate ? (
           <FirstLaunch
             dragging={dragging}
-            footer={<p className="mt-3 text-[13px] text-[color:var(--color-ink-2)]">{t('projects.sampleHint')}</p>}
+            footer={
+              <p className="mt-3 text-[13px] text-[color:var(--color-ink-2)]">
+                {t('projects.sampleHint')}
+              </p>
+            }
           >
-            <input ref={filesInput} type="file" multiple accept={ACCEPT} className="hidden" onChange={(e) => choose(e.target.files)} />
-            <input ref={folderInput} type="file" multiple className="hidden" onChange={(e) => choose(e.target.files)} {...({ webkitdirectory: '', directory: '' } as InputHTMLAttributes<HTMLInputElement>)} />
-            <button type="button" className="btn btn-primary btn-lg" onClick={() => filesInput.current?.click()}>{t('project.chooseFiles')}</button>
-            <button type="button" className="btn btn-lg" onClick={() => folderInput.current?.click()}>{t('project.chooseFolder')}</button>
-            <button type="button" className="btn btn-lg" disabled={creatingSample} onClick={() => void openSample()}>
+            <input
+              ref={filesInput}
+              type="file"
+              multiple
+              accept={ACCEPT}
+              className="hidden"
+              onChange={(e) => choose(e.target.files)}
+            />
+            <input
+              ref={folderInput}
+              type="file"
+              multiple
+              className="hidden"
+              onChange={(e) => choose(e.target.files)}
+              {...({ webkitdirectory: '', directory: '' } as InputHTMLAttributes<HTMLInputElement>)}
+            />
+            <button
+              type="button"
+              className="btn btn-primary btn-lg"
+              onClick={() => filesInput.current?.click()}
+            >
+              {t('project.chooseFiles')}
+            </button>
+            <button
+              type="button"
+              className="btn btn-lg"
+              onClick={() => folderInput.current?.click()}
+            >
+              {t('project.chooseFolder')}
+            </button>
+            <button
+              type="button"
+              className="btn btn-lg"
+              disabled={creatingSample}
+              onClick={() => void openSample()}
+            >
               {t(creatingSample ? 'projects.creatingSample' : 'projects.trySample')}
             </button>
-            <button type="button" className="btn btn-lg" onClick={() => openCreate()}>{t('projects.emptyProject')}</button>
+            <button type="button" className="btn btn-lg" onClick={() => openCreate()}>
+              {t('projects.emptyProject')}
+            </button>
             {trashedProjects.length > 0 && (
               <button type="button" className="btn btn-lg" onClick={() => setTrashOpen(true)}>
                 <IconTrash size={13} />
@@ -275,7 +387,9 @@ export default function ProjectsPage() {
         ) : (
           <>
             <h1 className="home-title">{t('projects.title')}</h1>
-            <p className="text-[14px] text-[color:var(--color-ink-2)]">{t('team.noAssignedProjects')}</p>
+            <p className="text-[14px] text-[color:var(--color-ink-2)]">
+              {t('team.noAssignedProjects')}
+            </p>
           </>
         ))
       ) : (
@@ -294,17 +408,44 @@ export default function ProjectsPage() {
                   {t('trash.buttonCount', { count: trashedProjects.length })}
                 </button>
               )}
-              {canCreate && <button type="button" className="btn" onClick={() => openCreate()}><IconPlus size={13} />{t('projects.new')}</button>}
+              {canCreate && (
+                <button type="button" className="btn" onClick={() => openCreate()}>
+                  <IconPlus size={13} />
+                  {t('projects.new')}
+                </button>
+              )}
             </div>
           </div>
           {/* Filters matter only once someone shared a project with you. */}
-          {auth.enabled && items.some((p) => p.access?.source === 'member') && <div className="mb-3 flex flex-wrap gap-1" role="group" aria-label={t('team.projectFilters')}>
-            {(['all', 'mine', 'shared'] as const).map((key) => <button key={key} type="button" className="btn btn-sm" aria-pressed={filter === key} onClick={() => setFilter(key)}>{t(`team.filter.${key}`)}</button>)}
-          </div>}
+          {auth.enabled && items.some((p) => p.access?.source === 'member') && (
+            <div
+              className="mb-3 flex flex-wrap gap-1"
+              role="group"
+              aria-label={t('team.projectFilters')}
+            >
+              {(['all', 'mine', 'shared'] as const).map((key) => (
+                <button
+                  key={key}
+                  type="button"
+                  className="btn btn-sm"
+                  aria-pressed={filter === key}
+                  onClick={() => setFilter(key)}
+                >
+                  {t(`team.filter.${key}`)}
+                </button>
+              ))}
+            </div>
+          )}
           {items.length >= SEARCH_FROM && (
             <div className="mb-3 max-w-sm">
               <Field label={t('ux.projectsSearch')}>
-                <input type="search" className="fld" value={query} onChange={(e) => setQuery(e.target.value)} placeholder={t('ux.projectsSearchHint')} />
+                <input
+                  type="search"
+                  className="fld"
+                  value={query}
+                  onChange={(e) => setQuery(e.target.value)}
+                  placeholder={t('ux.projectsSearchHint')}
+                />
               </Field>
             </div>
           )}
@@ -316,22 +457,54 @@ export default function ProjectsPage() {
                   <li key={p.id}>
                     <Link to={projectPath(p.id)} className="home-row">
                       <span className="home-cover">
-                        {p.cover_page_id != null && <img src={`${API_BASE}/pages/${p.cover_page_id}/thumbnail`} alt="" loading="lazy" onError={(e) => { e.currentTarget.style.visibility = 'hidden' }} />}
+                        {p.cover_page_id != null && (
+                          <img
+                            src={`${API_BASE}/pages/${p.cover_page_id}/thumbnail`}
+                            alt=""
+                            loading="lazy"
+                            onError={(e) => {
+                              e.currentTarget.style.visibility = 'hidden'
+                            }}
+                          />
+                        )}
                       </span>
                       <span className="min-w-0">
-                        <span className="block text-[15px] font-semibold tracking-[-0.01em]">{p.name}</span>
+                        <span className="block text-[15px] font-semibold tracking-[-0.01em]">
+                          {p.name}
+                        </span>
                         <span className="block text-[12px] text-[color:var(--color-ink-2)]">
                           {pages(p.pages_count)}
                           {/* Team details only where there is a team (docs/UX_SIMPLIFICATION.md, principle 7). */}
-                          {shared(p) && <> · {t('team.ownerLine', { name: p.owner_name ?? t('team.noOwner') })}{p.members_count != null && <> · {tn('team.peopleCount', p.members_count)}</>}</>}
+                          {shared(p) && (
+                            <>
+                              {' '}
+                              · {t('team.ownerLine', { name: p.owner_name ?? t('team.noOwner') })}
+                              {p.members_count != null && (
+                                <> · {tn('team.peopleCount', p.members_count)}</>
+                              )}
+                            </>
+                          )}
                         </span>
                       </span>
-                      <span className="home-progress"><Progress project={p} /></span>
+                      <span className="home-progress">
+                        <Progress project={p} />
+                      </span>
                       <span className="home-when">
-                        {shared(p) && <Badge tone="neutral">{accessLabel(projectAccess(p, auth))}</Badge>}
-                        {run
-                          ? <Badge tone="progress">{t(run.paused ? 'recognition.indicatorPaused' : 'recognition.indicatorOne', { done: run.completed_pages, total: run.total_pages })}</Badge>
-                          : formatShortDate(p.last_activity_at ?? p.created_at, locale)}
+                        {shared(p) && (
+                          <Badge tone="neutral">{accessLabel(projectAccess(p, auth))}</Badge>
+                        )}
+                        {run ? (
+                          <Badge tone="progress">
+                            {t(
+                              run.paused
+                                ? 'recognition.indicatorPaused'
+                                : 'recognition.indicatorOne',
+                              { done: run.completed_pages, total: run.total_pages },
+                            )}
+                          </Badge>
+                        ) : (
+                          formatShortDate(p.last_activity_at ?? p.created_at, locale)
+                        )}
                       </span>
                     </Link>
                   </li>
@@ -341,11 +514,26 @@ export default function ProjectsPage() {
           ) : (
             <div className="flex flex-col items-start gap-2 py-6">
               <p className="text-[13px] font-semibold">{t('ux.noProjectMatch')}</p>
-              <p className="max-w-[60ch] text-[12px] text-[color:var(--color-ink-2)]">{t('ux.noProjectMatchHint')}</p>
-              <button type="button" className="btn" onClick={() => { setQuery(''); setFilter('all') }}>{t('ux.clearSearch')}</button>
+              <p className="max-w-[60ch] text-[12px] text-[color:var(--color-ink-2)]">
+                {t('ux.noProjectMatchHint')}
+              </p>
+              <button
+                type="button"
+                className="btn"
+                onClick={() => {
+                  setQuery('')
+                  setFilter('all')
+                }}
+              >
+                {t('ux.clearSearch')}
+              </button>
             </div>
           )}
-          {dragging && <p role="status" className="home-dragging">{t('projects.dropNew')}</p>}
+          {dragging && (
+            <p role="status" className="home-dragging">
+              {t('projects.dropNew')}
+            </p>
+          )}
         </>
       )}
       {trashOpen && (

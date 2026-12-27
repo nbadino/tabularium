@@ -1,10 +1,12 @@
 """Pydantic schemas shared between the API and (conceptually) the frontend."""
+
 from __future__ import annotations
 
 import re
 from typing import Annotated, Any, Literal
 
 from pydantic import BaseModel, Field, StringConstraints, field_validator, model_validator
+
 from .models import monkeyocrv2 as reference
 from .services.domain_profiles import DEFAULT_PROFILE_ID
 
@@ -53,11 +55,13 @@ class UserCreate(BaseModel):
 
 class UserCreatedOut(UserOut):
     """Outcome of the creation: when inviting, the link is handed over once."""
+
     invite_url: str | None = None
 
 
 class UserSelfUpdate(BaseModel):
     """Edit of one's own profile (email; the username is immutable)."""
+
     email: str | None = Field(default=None, max_length=300)
 
 
@@ -85,6 +89,7 @@ class ResetPasswordIn(BaseModel):
 
 class ChangePasswordIn(BaseModel):
     """Self-service password change: requires the current password."""
+
     current_password: str = Field(min_length=1, max_length=500)
     new_password: str = Field(min_length=8, max_length=500)
 
@@ -98,7 +103,6 @@ class AuthStatusOut(BaseModel):
     # The login page shows the SSO button only when the administrator enabled it.
     oidc_enabled: bool = False
     oidc_button_label: str = "SSO"
-
 
 
 class SettingsOut(BaseModel):
@@ -148,11 +152,14 @@ class SecretOut(BaseModel):
     configured: bool = True
 
 
-
 # --- Projects ----------------------------------------------------------------
 class ProjectCreate(BaseModel):
     name: str = Field(min_length=1, max_length=200)
-    archive_dir: str | None = Field(default=None, min_length=1, description="Optional source folder; without it, files are imported from the browser")
+    archive_dir: str | None = Field(
+        default=None,
+        min_length=1,
+        description="Optional source folder; without it, files are imported from the browser",
+    )
 
 
 class ProjectAccess(BaseModel):
@@ -282,6 +289,7 @@ class PageUpdate(BaseModel):
 class PageListItem(PageOut):
     """A page as the project list shows it: no absolute server path, which no
     screen uses and which was a third of a large project's list."""
+
     abs_path: str | None = Field(default=None, exclude=True)
 
 
@@ -303,6 +311,7 @@ class PageSums(BaseModel):
 class ProjectSumsOut(BaseModel):
     """Per page, the sums of its tables and how many do not add up. Only the pages with at least
     one recognised sum."""
+
     pages: dict[int, PageSums]
 
 
@@ -471,7 +480,6 @@ class SearchReplaceOut(BaseModel):
     items: list[SearchReplaceItem]
 
 
-
 # --- Scan --------------------------------------------------------------------
 class ScanReportOut(BaseModel):
     found_files: int = 0
@@ -491,6 +499,7 @@ class UploadCheckFile(BaseModel):
 
 class UploadCheckIn(BaseModel):
     """The files of a folder a browser is about to send: name and byte size."""
+
     files: list[UploadCheckFile] = Field(max_length=50000)
 
 
@@ -815,6 +824,7 @@ class TableCheck(BaseModel):
 
 class TableChecksOut(BaseModel):
     """The table's sums recomputed on the values read (`table_checks`)."""
+
     checks: list[TableCheck]
     passed: int
     failed: int
@@ -947,7 +957,7 @@ class KnownTableHeadersOut(BaseModel):
 
 # --- Training -----------------------------------------------------------------
 _TRAIN_GPUS_RE = re.compile(r"^\d+(,\d+)*$")
-_FORBIDDEN_SHELL_CHARS = frozenset('`$;|&<>(){}"\'\\!*?[]#')
+_FORBIDDEN_SHELL_CHARS = frozenset("`$;|&<>(){}\"'\\!*?[]#")
 _HOME_PREFIXES = ("$HOME/", "${HOME}/", "~/")
 _HOME_EXACT = frozenset(("$HOME", "${HOME}", "~"))
 _RUN_DIR_PREFIXES = ("$RUN_DIR/",)
@@ -957,7 +967,9 @@ _RUN_DIR_EXACT = frozenset(("$RUN_DIR",))
 def validate_train_gpus(value: str) -> str:
     """Validate comma-separated numeric GPU indices (e.g. '0' or '0,1')."""
     if not isinstance(value, str) or not _TRAIN_GPUS_RE.fullmatch(value):
-        raise ValueError("gpus must be a comma-separated list of non-negative integers (e.g. '0' or '0,1')")
+        raise ValueError(
+            "gpus must be a comma-separated list of non-negative integers (e.g. '0' or '0,1')"
+        )
     return value
 
 
@@ -985,7 +997,7 @@ def validate_train_shell_value(
         else:
             for prefix in _HOME_PREFIXES:
                 if value.startswith(prefix):
-                    remainder = value[len(prefix):]
+                    remainder = value[len(prefix) :]
                     break
     if allow_run_dir_prefix and remainder == value:
         if value in _RUN_DIR_EXACT:
@@ -993,7 +1005,7 @@ def validate_train_shell_value(
         else:
             for prefix in _RUN_DIR_PREFIXES:
                 if value.startswith(prefix):
-                    remainder = value[len(prefix):]
+                    remainder = value[len(prefix) :]
                     break
 
     if any(ch in _FORBIDDEN_SHELL_CHARS for ch in remainder):
@@ -1120,7 +1132,9 @@ class DepositCreator(BaseModel):
     # "Family, Given"; without a comma it is an organisation.
     name: Annotated[str, StringConstraints(strip_whitespace=True, min_length=1, max_length=200)]
     affiliation: _Line = ""
-    orcid: Annotated[str, StringConstraints(strip_whitespace=True, pattern=r"^(\d{4}-\d{4}-\d{4}-\d{3}[\dX])?$")] = ""
+    orcid: Annotated[
+        str, StringConstraints(strip_whitespace=True, pattern=r"^(\d{4}-\d{4}-\d{4}-\d{3}[\dX])?$")
+    ] = ""
 
 
 class DepositColumn(BaseModel):
@@ -1131,7 +1145,9 @@ class DepositColumn(BaseModel):
 class DepositMetadata(BaseModel):
     title: _Line = ""
     description: Annotated[str, StringConstraints(strip_whitespace=True, max_length=10000)] = ""
-    version: Annotated[str, StringConstraints(strip_whitespace=True, min_length=1, max_length=40)] = "1.0"
+    version: Annotated[
+        str, StringConstraints(strip_whitespace=True, min_length=1, max_length=40)
+    ] = "1.0"
     # None: not declared, and the package says so.
     license: Literal["CC-BY-4.0", "CC-BY-SA-4.0", "CC0-1.0", "ODbL-1.0"] | None = None
     creators: list[DepositCreator] = Field(default_factory=list, max_length=100)
@@ -1150,7 +1166,9 @@ class VirtualKeyboardKey(BaseModel):
     # Value is NOT stripped so intentional whitespace glyphs (e.g. NBSP, thin space) survive.
     value: str = Field(min_length=1, max_length=64)
     label: Annotated[str, StringConstraints(strip_whitespace=True, max_length=32)] | None = None
-    description: Annotated[str, StringConstraints(strip_whitespace=True, max_length=120)] | None = None
+    description: Annotated[str, StringConstraints(strip_whitespace=True, max_length=120)] | None = (
+        None
+    )
     shortcut: str | None = Field(default=None, max_length=16)
 
     @field_validator("label", "description", mode="before")
@@ -1181,7 +1199,9 @@ class VirtualKeyboardKey(BaseModel):
 class VirtualKeyboardGroup(BaseModel):
     id: Annotated[str, StringConstraints(strip_whitespace=True, min_length=1, max_length=64)]
     name: Annotated[str, StringConstraints(strip_whitespace=True, min_length=1, max_length=80)]
-    keys: list[VirtualKeyboardKey] = Field(default_factory=list, max_length=VIRTUAL_KEYBOARD_MAX_KEYS)
+    keys: list[VirtualKeyboardKey] = Field(
+        default_factory=list, max_length=VIRTUAL_KEYBOARD_MAX_KEYS
+    )
 
 
 class VirtualKeyboardIn(BaseModel):
@@ -1201,4 +1221,3 @@ class VirtualKeyboardIn(BaseModel):
 class VirtualKeyboardOut(VirtualKeyboardIn):
     is_default: bool = False
     updated_at: str | None = None
-

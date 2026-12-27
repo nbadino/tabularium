@@ -2,22 +2,32 @@
 
 ## Tests
 
+Install the git hooks once after setting up your environment so Ruff, Biome, and file
+hygiene checks run automatically on every commit:
+
 ```bash
-# backend tests
+pre-commit install
+```
+
+Run the full or fast check suite, or invoke each tool directly (matching CI):
+
+```bash
+# backend: lint, format check, and tests
+ruff check backend scripts && ruff format --check backend scripts
 cd backend && python -m pytest tests -q
 
-# frontend: typecheck, unit/component tests, build
-cd frontend && npm run typecheck && npm test && npm run build
+# frontend: lint, format check, typecheck, unit/component tests, build
+cd frontend && npm run lint && npm run format:check && npm run typecheck && npm test && npm run build
 
 # end-to-end smoke (needs a running instance and Chromium)
 cd frontend && npm run test:e2e
 ```
 
-Continuous integration runs the Linux backend tests (Python 3.11–3.13), the
-frontend and POSIX launcher checks, the container health check and the end-to-end
-workflow (`.github/workflows/ci.yml`). Cross-platform macOS validation runs in a
-dedicated workflow (`.github/workflows/macos.yml`) nightly, on `v*` release tags
-and via manual dispatch.
+Continuous integration runs the Linux backend lint, format, and tests (Python 3.11–3.13),
+the frontend Biome lint, format, typecheck, tests, build, and POSIX launcher checks, the
+container health check and the end-to-end workflow (`.github/workflows/ci.yml`).
+Cross-platform macOS validation runs in a dedicated workflow (`.github/workflows/macos.yml`)
+nightly, on `v*` release tags and via manual dispatch.
 
 ## Architecture
 

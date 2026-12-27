@@ -1,13 +1,13 @@
 """Tests for server-backed active auto_job discovery in /training/status."""
+
 from __future__ import annotations
 
 import json
 import time
 
 import pytest
-from fastapi.testclient import TestClient
-
 from app.services import auto_training
+from fastapi.testclient import TestClient
 
 
 @pytest.fixture()

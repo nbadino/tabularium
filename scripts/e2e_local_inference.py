@@ -10,6 +10,7 @@ weights (vLLM or MLX): minutes, not seconds.
 
 Usage: TABULARIUM_E2E_URL=http://127.0.0.1:8787 python3 scripts/e2e_local_inference.py
 """
+
 from __future__ import annotations
 
 import os
@@ -101,7 +102,9 @@ def main() -> int:
     deadline = time.time() + float(os.environ.get("TABULARIUM_E2E_RUN_TIMEOUT", "1800"))
     detail: dict = {}
     while time.time() < deadline:
-        detail = requests.get(f"{BASE}/api/projects/{project_id}/recognition-runs/{run_id}", timeout=10).json()
+        detail = requests.get(
+            f"{BASE}/api/projects/{project_id}/recognition-runs/{run_id}", timeout=10
+        ).json()
         if detail["state"] != "running":
             break
         time.sleep(5)
@@ -109,8 +112,12 @@ def main() -> int:
         return _fail("the run did not finish in time")
 
     items = detail.get("items", [])
-    errors = [f"page {i['page_id']}: {(i['error'] or '')[:200]}" for i in items if i["state"] == "failed"]
-    print(f"run #{run_id}: {detail['state']} · {detail['succeeded_pages']}/{detail['total_pages']} pages")
+    errors = [
+        f"page {i['page_id']}: {(i['error'] or '')[:200]}" for i in items if i["state"] == "failed"
+    ]
+    print(
+        f"run #{run_id}: {detail['state']} · {detail['succeeded_pages']}/{detail['total_pages']} pages"
+    )
     if not detail["succeeded_pages"]:
         return _fail(f"no page recognised · {errors}")
 
@@ -121,7 +128,9 @@ def main() -> int:
         timeout=120,
     )
     if exported.status_code != 200 or not exported.content.strip():
-        return _fail(f"export empty or failed: {exported.status_code}, {len(exported.content)} byte")
+        return _fail(
+            f"export empty or failed: {exported.status_code}, {len(exported.content)} byte"
+        )
     print(f"export: {len(exported.content)} byte")
 
     requests.post(f"{BASE}/api/models/serve/stop", timeout=60)

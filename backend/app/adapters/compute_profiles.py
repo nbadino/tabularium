@@ -5,6 +5,7 @@ reference, hardware profile. The row can be active, and exactly one may be. The 
 decides when a profile is valid and whether it is healthy; this module owns the table, the
 activation switch and its transaction.
 """
+
 from __future__ import annotations
 
 import json
@@ -13,9 +14,19 @@ from typing import Any
 from ..db import connect
 
 INSERT_COLUMNS = (
-    "name", "provider", "purpose", "model_adapter_id", "model_revision",
-    "served_model_name", "endpoint", "credential_ref", "runtime_recipe_id",
-    "generation_profile_id", "image_profile_id", "hardware_profile_json", "key_required",
+    "name",
+    "provider",
+    "purpose",
+    "model_adapter_id",
+    "model_revision",
+    "served_model_name",
+    "endpoint",
+    "credential_ref",
+    "runtime_recipe_id",
+    "generation_profile_id",
+    "image_profile_id",
+    "hardware_profile_json",
+    "key_required",
 )
 
 
@@ -39,9 +50,7 @@ def insert(fields: dict[str, Any], conn=None) -> int:
         for column in INSERT_COLUMNS
     }
     placeholders = ",".join("?" for _ in INSERT_COLUMNS)
-    statement = (
-        f"INSERT INTO compute_profiles({','.join(INSERT_COLUMNS)}) VALUES({placeholders})"
-    )
+    statement = f"INSERT INTO compute_profiles({','.join(INSERT_COLUMNS)}) VALUES({placeholders})"
     if conn is not None:
         cursor = conn.execute(statement, tuple(values[column] for column in INSERT_COLUMNS))
         return int(cursor.lastrowid or 0)
@@ -73,9 +82,7 @@ def activate_all(conn=None) -> None:
 
 def list_all() -> list[dict[str, Any]]:
     with connect() as conn:
-        rows = conn.execute(
-            "SELECT * FROM compute_profiles ORDER BY active DESC, name"
-        ).fetchall()
+        rows = conn.execute("SELECT * FROM compute_profiles ORDER BY active DESC, name").fetchall()
     return [dict(row) for row in rows]
 
 

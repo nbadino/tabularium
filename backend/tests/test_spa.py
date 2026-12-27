@@ -2,14 +2,13 @@
 
 It runs only when `frontend/dist` exists (build already done).
 """
+
 from __future__ import annotations
 
 import pytest
-
-from fastapi.testclient import TestClient
-
 from app import config
 from app.main import app
+from fastapi.testclient import TestClient
 
 pytestmark = pytest.mark.skipif(
     not (config.FRONTEND_DIST / "index.html").exists(),
@@ -29,6 +28,7 @@ def test_api_registered_over_spa():
     with TestClient(app) as client:
         assert client.get("/api/health").status_code == 200
         assert client.get("/api/nonexistent").status_code == 404
+
 
 def test_spa_fallback_does_not_serve_files_outside_dist():
     # `..` encoded so the client does not normalise it; the route receives `../`.

@@ -1,4 +1,5 @@
 """Tests for the self-provisioned vLLM environment (no manual step)."""
+
 from __future__ import annotations
 
 from app.services import local_runtime
@@ -6,10 +7,13 @@ from app.services import local_runtime
 
 def test_ensure_ready_is_a_noop_when_already_ready(monkeypatch):
     monkeypatch.setattr(local_runtime, "is_ready", lambda: True)
-    calls: list[str] = []
-    monkeypatch.setattr(local_runtime.venv, "EnvBuilder", lambda **kw: (_ for _ in ()).throw(
-        AssertionError("must not create a venv: is_ready() was already True")
-    ))
+    monkeypatch.setattr(
+        local_runtime.venv,
+        "EnvBuilder",
+        lambda **kw: (_ for _ in ()).throw(
+            AssertionError("must not create a venv: is_ready() was already True")
+        ),
+    )
     local_runtime.ensure_ready()  # it must neither raise nor call EnvBuilder
 
 
@@ -59,9 +63,11 @@ def test_ensure_ready_creates_venv_and_installs_packages(monkeypatch, tmp_path):
 def test_ensure_ready_records_failure_state(monkeypatch, tmp_path):
     monkeypatch.setattr(local_runtime.config, "ROOT_DIR", tmp_path)
     monkeypatch.setattr(local_runtime, "is_ready", lambda: False)
-    monkeypatch.setattr(local_runtime.venv, "EnvBuilder", lambda **kw: type(
-        "B", (), {"create": lambda self, target: None}
-    )())
+    monkeypatch.setattr(
+        local_runtime.venv,
+        "EnvBuilder",
+        lambda **kw: type("B", (), {"create": lambda self, target: None})(),
+    )
 
     def failing_run(*args, **kwargs):
         raise RuntimeError("pip failed")

@@ -3,6 +3,7 @@
 The annotations stay in Tabularium's canonical format. This module only creates derived views,
 with a per-page split, and neither changes nor corrects the gold.
 """
+
 from __future__ import annotations
 
 import json
@@ -10,10 +11,9 @@ import os
 import shutil
 from pathlib import Path
 
-from . import dataset_builder as builder
 from ..models import pp_doclayoutv3 as detector
+from . import dataset_builder as builder
 from . import pages as pagesvc
-
 
 # Below this size in pixels there is no line of text to read: the cell is an artifact of the
 # grid, not a sample.
@@ -138,21 +138,25 @@ def layout_coco(pages: list[dict]) -> tuple[dict, list[str]]:
                 unmapped.add(label)
                 continue
             width, height = x2 - x1, y2 - y1
-            annotations.append({
-                "id": len(annotations) + 1,
-                "image_id": page["id"],
-                "category_id": detector.CATEGORIES.index(category),
-                "bbox": [x1, y1, width, height],
-                # Tabularium blocks are rectangles: the polygon is the box itself.
-                "segmentation": [[x1, y1, x2, y1, x2, y2, x1, y2]],
-                "area": width * height,
-                "iscrowd": 0,
-                # From 0 and consecutive within the image, as the checker requires.
-                "read_order": order,
-            })
+            annotations.append(
+                {
+                    "id": len(annotations) + 1,
+                    "image_id": page["id"],
+                    "category_id": detector.CATEGORIES.index(category),
+                    "bbox": [x1, y1, width, height],
+                    # Tabularium blocks are rectangles: the polygon is the box itself.
+                    "segmentation": [[x1, y1, x2, y1, x2, y2, x1, y2]],
+                    "area": width * height,
+                    "iscrowd": 0,
+                    # From 0 and consecutive within the image, as the checker requires.
+                    "read_order": order,
+                }
+            )
             order += 1
     categories = [{"id": index, "name": name} for index, name in enumerate(detector.CATEGORIES)]
-    return {"images": images, "annotations": annotations, "categories": categories}, sorted(unmapped)
+    return {"images": images, "annotations": annotations, "categories": categories}, sorted(
+        unmapped
+    )
 
 
 def write_layout_split(out: Path, split: str, coco: dict) -> Path:
@@ -163,7 +167,9 @@ def write_layout_split(out: Path, split: str, coco: dict) -> Path:
     return path
 
 
-def build(project_id: int, split_ratio: float = 0.9, seed: int = 42, approved_only: bool = True) -> dict:
+def build(
+    project_id: int, split_ratio: float = 0.9, seed: int = 42, approved_only: bool = True
+) -> dict:
     data = builder.collect_pages_with_blocks(project_id)
     if not data:
         raise ValueError("no annotated page in the project")
@@ -199,7 +205,9 @@ def build(project_id: int, split_ratio: float = 0.9, seed: int = 42, approved_on
         if not page_image:
             continue
         boxes = []
-        for block in sorted(item["blocks"], key=lambda b: b["order_idx"] if b["order_idx"] is not None else 0):
+        for block in sorted(
+            item["blocks"], key=lambda b: b["order_idx"] if b["order_idx"] is not None else 0
+        ):
             if approved_only and not bool(block["confirmed"]):
                 continue
             points = builder.parse_points(block["points"])
@@ -208,11 +216,17 @@ def build(project_id: int, split_ratio: float = 0.9, seed: int = 42, approved_on
             xs = [float(p[0]) for p in points]
             ys = [float(p[1]) for p in points]
             boxes.append((str(block["label"]), [min(xs), min(ys), max(xs), max(ys)]))
-        layout[split].append({
-            "id": int(page_id),
-            "file_name": link_layout_image(out, Path(page_image), f"page_{page_id}{Path(page_image).suffix.lower()}"),
-            "width": int(page["width"]), "height": int(page["height"]), "boxes": boxes,
-        })
+        layout[split].append(
+            {
+                "id": int(page_id),
+                "file_name": link_layout_image(
+                    out, Path(page_image), f"page_{page_id}{Path(page_image).suffix.lower()}"
+                ),
+                "width": int(page["width"]),
+                "height": int(page["height"]),
+                "boxes": boxes,
+            }
+        )
         # --- cells: the line recogniser's dataset -------------------------------
         # A pass separate from the VLM on purpose: a table whose OTSL cannot be generated
         # (inconsistent merged cells) still has readable cells, and they are exactly the
@@ -241,11 +255,12 @@ def build(project_id: int, split_ratio: float = 0.9, seed: int = 42, approved_on
                 try:
                     target.write_bytes(pagesvc.crop_block_jpeg(page, sample["bbox"]))
                 except Exception as exc:  # noqa: BLE001
-                    warnings.append(f"cell {block['id']}:{sample['r']},{sample['c']} not cropped: {exc}")
+                    warnings.append(
+                        f"cell {block['id']}:{sample['r']},{sample['c']} not cropped: {exc}"
+                    )
                     continue
                 rec[split].append((f"cells/{name}", sample["text"]))
                 counts["rec"][split] += 1
-
 
     written = {}
     for split in ("train", "val"):
@@ -271,19 +286,34 @@ def build(project_id: int, split_ratio: float = 0.9, seed: int = 42, approved_on
     written["layout_dataset_dir"] = str(out)
     if unmapped:
         warnings.append(
-            "layout: labels without a PP-DocLayoutV3 category, blocks left out: " + ", ".join(sorted(unmapped))
+            "layout: labels without a PP-DocLayoutV3 category, blocks left out: "
+            + ", ".join(sorted(unmapped))
         )
     if not layout["val"]:
-        warnings.append("empty layout validation: at least two annotated pages are needed to create a split")
+        warnings.append(
+            "empty layout validation: at least two annotated pages are needed to create a split"
+        )
     if rec_cells["unverified_skipped"]:
         warnings.append(
             f"{rec_cells['unverified_skipped']} cells left out of the recognition dataset: their "
             "text is still the one the prefill proposed, nobody verified it"
         )
     if not rec["train"]:
-        warnings.append(
-            "empty recognition dataset: cells with verified text in a table are needed"
-        )
-    manifest = {"format": "paddlex-layout-ppocr-rec-v2", "project_id": project_id, "split_ratio": split_ratio, "seed": seed, "approved_only": approved_only, "categories": list(detector.CATEGORIES), "counts": counts, "cells": rec_cells, "charset": len(charset), "warnings": warnings, "files": written}
-    (out / "manifest.json").write_text(json.dumps(manifest, ensure_ascii=False, indent=2), encoding="utf-8")
+        warnings.append("empty recognition dataset: cells with verified text in a table are needed")
+    manifest = {
+        "format": "paddlex-layout-ppocr-rec-v2",
+        "project_id": project_id,
+        "split_ratio": split_ratio,
+        "seed": seed,
+        "approved_only": approved_only,
+        "categories": list(detector.CATEGORIES),
+        "counts": counts,
+        "cells": rec_cells,
+        "charset": len(charset),
+        "warnings": warnings,
+        "files": written,
+    }
+    (out / "manifest.json").write_text(
+        json.dumps(manifest, ensure_ascii=False, indent=2), encoding="utf-8"
+    )
     return manifest

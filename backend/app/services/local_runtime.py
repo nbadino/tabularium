@@ -13,6 +13,7 @@ by the `serve_command`s verified in `model_adapters.py` (MinerU2.5, MonkeyOCRv2)
 model that needs one more package passes it through `extra_args` on the vLLM flags side, not
 through additional Python dependencies.
 """
+
 from __future__ import annotations
 
 import subprocess

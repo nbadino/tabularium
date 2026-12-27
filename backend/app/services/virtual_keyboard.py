@@ -1,8 +1,9 @@
 """Project-shared virtual keyboard layout helpers and default presets."""
+
 from __future__ import annotations
 
-from datetime import UTC, datetime
 import re
+from datetime import UTC, datetime
 from typing import Any
 
 from ..schemas import (
@@ -22,8 +23,18 @@ DEFAULT_VIRTUAL_KEYBOARD_GROUPS: list[dict[str, Any]] = [
         "id": "project_set",
         "name": "Project set",
         "keys": [
-            {"id": "k-long-s", "value": "ſ", "description": "Latin small letter long s", "shortcut": "Alt+S"},
-            {"id": "k-ae", "value": "æ", "description": "Latin small letter ae", "shortcut": "Alt+A"},
+            {
+                "id": "k-long-s",
+                "value": "ſ",
+                "description": "Latin small letter long s",
+                "shortcut": "Alt+S",
+            },
+            {
+                "id": "k-ae",
+                "value": "æ",
+                "description": "Latin small letter ae",
+                "shortcut": "Alt+A",
+            },
             {"id": "k-oe", "value": "œ", "description": "Latin small ligature oe"},
             {"id": "k-sharp-s", "value": "ß", "description": "Latin small letter sharp s"},
             {"id": "k-pound", "value": "£", "description": "Pound sign", "shortcut": "Alt+L"},
@@ -34,9 +45,18 @@ DEFAULT_VIRTUAL_KEYBOARD_GROUPS: list[dict[str, Any]] = [
             {"id": "k-ddagger", "value": "‡", "description": "Double dagger"},
             {"id": "k-degree", "value": "°", "description": "Degree sign"},
             {"id": "k-numero", "value": "№", "description": "Numero sign"},
-            {"id": "k-half", "value": "½", "description": "Vulgar fraction one half", "shortcut": "Alt+1"},
+            {
+                "id": "k-half",
+                "value": "½",
+                "description": "Vulgar fraction one half",
+                "shortcut": "Alt+1",
+            },
             {"id": "k-quarter", "value": "¼", "description": "Vulgar fraction one quarter"},
-            {"id": "k-three-quarters", "value": "¾", "description": "Vulgar fraction three quarters"},
+            {
+                "id": "k-three-quarters",
+                "value": "¾",
+                "description": "Vulgar fraction three quarters",
+            },
             {"id": "k-a-grave", "value": "à", "description": "Latin small letter a with grave"},
             {"id": "k-e-grave", "value": "è", "description": "Latin small letter e with grave"},
             {"id": "k-e-acute", "value": "é", "description": "Latin small letter e with acute"},
@@ -99,9 +119,7 @@ def save_virtual_keyboard(
     """Persist a validated virtual keyboard layout into project settings."""
     total_keys = sum(len(g.keys) for g in payload.groups)
     if total_keys > VIRTUAL_KEYBOARD_MAX_KEYS:
-        raise ValueError(
-            f"Virtual keyboard cannot exceed {VIRTUAL_KEYBOARD_MAX_KEYS} keys."
-        )
+        raise ValueError(f"Virtual keyboard cannot exceed {VIRTUAL_KEYBOARD_MAX_KEYS} keys.")
     now = datetime.now(UTC).isoformat()
     dumped = payload.model_dump()
     dumped["updated_at"] = now

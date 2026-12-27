@@ -1,13 +1,18 @@
 // @vitest-environment jsdom
-import { afterEach, expect, it, vi } from 'vitest'
+
 import { cleanup, fireEvent, render, screen, waitFor } from '@testing-library/react'
+import { afterEach, expect, it, vi } from 'vitest'
 import '@testing-library/jest-dom/vitest'
 import { MemoryRouter, useLocation } from 'react-router'
-import { TestQueryProvider } from '../test/queryWrapper'
 import { apiGet } from '../lib/api'
+import { TestQueryProvider } from '../test/queryWrapper'
 import ResultsPage from './ResultsPage'
 
-vi.mock('../app/inference', () => ({ useInference: () => ({ enabled: false }), syncInferenceFromBackend: vi.fn(), toggleInferenceEnabled: vi.fn() }))
+vi.mock('../app/inference', () => ({
+  useInference: () => ({ enabled: false }),
+  syncInferenceFromBackend: vi.fn(),
+  toggleInferenceEnabled: vi.fn(),
+}))
 vi.mock('../app/auth', () => ({ useCanAdminister: () => false }))
 vi.mock('../app/models/names', () => ({ useModelNames: () => () => 'OCR', runTitle: () => 'OCR' }))
 vi.mock('../lib/api', () => ({
@@ -43,17 +48,19 @@ const makeRun = (id: number, projectId: number, relPath: string, detected = 10) 
   completed_pages: 1,
   failed_pages: 0,
   created_at: '2026-10-16T10:58:00',
-  items: [{
-    id: id * 10,
-    page_id: id * 100,
-    rel_path: relPath,
-    page_status: 'approved',
-    state: 'finished',
-    detected,
-    inserted: detected,
-    blocks: 0,
-    drafts: 0,
-  }],
+  items: [
+    {
+      id: id * 10,
+      page_id: id * 100,
+      rel_path: relPath,
+      page_status: 'approved',
+      state: 'finished',
+      detected,
+      inserted: detected,
+      blocks: 0,
+      drafts: 0,
+    },
+  ],
 })
 
 function LocationDisplay() {
@@ -73,16 +80,44 @@ it('keeps original detections visible after the run’s saved blocks have been r
       return { blocks: [{ id: 11, label: 'Text', content: 'SS Pamir arrived' }] }
     }
     const run = {
-      id: 24, project_id: 1, state: 'finished', engine: 'ocr', provider: 'local', adapter_id: 'local-ocr',
-      total_pages: 1, completed_pages: 1, failed_pages: 0, created_at: '2026-10-16T10:58:00',
-      items: [{ id: 1, page_id: 6, rel_path: '000001_page.png', page_status: 'approved', state: 'finished', detected: 317, inserted: 317, blocks: 0, drafts: 0 }],
+      id: 24,
+      project_id: 1,
+      state: 'finished',
+      engine: 'ocr',
+      provider: 'local',
+      adapter_id: 'local-ocr',
+      total_pages: 1,
+      completed_pages: 1,
+      failed_pages: 0,
+      created_at: '2026-10-16T10:58:00',
+      items: [
+        {
+          id: 1,
+          page_id: 6,
+          rel_path: '000001_page.png',
+          page_status: 'approved',
+          state: 'finished',
+          detected: 317,
+          inserted: 317,
+          blocks: 0,
+          drafts: 0,
+        },
+      ],
     }
     if (path.startsWith('/recognition-runs?')) return { items: [run] }
     return run
   })
 
-  render(<TestQueryProvider><MemoryRouter initialEntries={['/risultati?project=1&run=24']}><ResultsPage /></MemoryRouter></TestQueryProvider>)
-  expect(await screen.findByText('317 blocchi trovati in questo riconoscimento')).toBeInTheDocument()
+  render(
+    <TestQueryProvider>
+      <MemoryRouter initialEntries={['/risultati?project=1&run=24']}>
+        <ResultsPage />
+      </MemoryRouter>
+    </TestQueryProvider>,
+  )
+  expect(
+    await screen.findByText('317 blocchi trovati in questo riconoscimento'),
+  ).toBeInTheDocument()
   expect(screen.getByText('page.png')).toBeInTheDocument()
   expect(screen.getByText('Pagina attuale: Approvata')).toBeInTheDocument()
   expect(screen.queryByText('Senza blocchi')).not.toBeInTheDocument()
@@ -100,8 +135,10 @@ it('drops out-of-order openRun responses and keeps URL and active run on the lat
   const fast30 = deferred<typeof run30>()
 
   vi.mocked(apiGet).mockImplementation((path: string) => {
-    if (path === '/projects') return Promise.resolve({ items: [{ id: 1, name: 'Archive', pages_count: 3 }] })
-    if (path === '/recognition-runs?project_id=1') return Promise.resolve({ items: [run10, run20, run30] })
+    if (path === '/projects')
+      return Promise.resolve({ items: [{ id: 1, name: 'Archive', pages_count: 3 }] })
+    if (path === '/recognition-runs?project_id=1')
+      return Promise.resolve({ items: [run10, run20, run30] })
     if (path === '/projects/1/recognition-runs/10') return Promise.resolve(run10)
     if (path === '/projects/1/recognition-runs/20') return slow20.promise
     if (path === '/projects/1/recognition-runs/30') return fast30.promise
@@ -130,7 +167,9 @@ it('drops out-of-order openRun responses and keeps URL and active run on the lat
   // Newer run 30 resolves first.
   fast30.resolve(run30)
   expect(await screen.findByText('latest.png')).toBeInTheDocument()
-  await waitFor(() => expect(screen.getByTestId('loc')).toHaveTextContent('/risultati?project=1&run=30'))
+  await waitFor(() =>
+    expect(screen.getByTestId('loc')).toHaveTextContent('/risultati?project=1&run=30'),
+  )
 
   // Older run 20 resolves late and must be ignored.
   slow20.resolve(run20)
@@ -189,5 +228,7 @@ it('drops out-of-order onProject responses so stale project runs do not overwrit
   // Active Project 2 resolves.
   p2Runs.resolve({ items: [runP2] })
   expect(await screen.findByText('p2.png')).toBeInTheDocument()
-  await waitFor(() => expect(screen.getByTestId('loc')).toHaveTextContent('/risultati?project=2&run=22'))
+  await waitFor(() =>
+    expect(screen.getByTestId('loc')).toHaveTextContent('/risultati?project=2&run=22'),
+  )
 })

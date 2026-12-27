@@ -3,6 +3,7 @@
 PDF rendering is lazy (pypdfium2): when it cannot be loaded, the PDFs are flagged as unsupported in
 the report.
 """
+
 from __future__ import annotations
 
 from dataclasses import dataclass, field
@@ -54,9 +55,7 @@ def find_missing_page_ids(conn, project_id: int, candidates: list[Candidate]) ->
     """
     paths = {str(c.path.resolve()) for c in candidates}
     return [
-        row["id"]
-        for row in pagestore.existing_paths(project_id)
-        if row["abs_path"] not in paths
+        row["id"] for row in pagestore.existing_paths(project_id) if row["abs_path"] not in paths
     ]
 
 
@@ -134,7 +133,9 @@ def iter_pdf_pages(pdf_path: str | Path, skip: frozenset[int] | set[int] = froze
     try:
         import pypdfium2 as pdfium
     except ImportError as exc:  # pragma: no cover
-        raise RuntimeError("The PDF format requires the optional pypdfium2 component on the server.") from exc
+        raise RuntimeError(
+            "The PDF format requires the optional pypdfium2 component on the server."
+        ) from exc
     pdf = pdfium.PdfDocument(str(pdf_path))
     try:
         for index in range(len(pdf)):
@@ -164,15 +165,19 @@ def iter_pdf_pages(pdf_path: str | Path, skip: frozenset[int] | set[int] = froze
             close()
 
 
-
 def render_pdf_page(
-    pdf_path: str | Path, index: int, *, target_width: int | None = None,
+    pdf_path: str | Path,
+    index: int,
+    *,
+    target_width: int | None = None,
 ) -> tuple[object, tuple[int, int]] | None:
     """Render a single page: preview/recognition must not render the whole PDF at every click."""
     try:
         import pypdfium2 as pdfium
     except ImportError as exc:
-        raise RuntimeError("The PDF format requires the optional pypdfium2 component on the server.") from exc
+        raise RuntimeError(
+            "The PDF format requires the optional pypdfium2 component on the server."
+        ) from exc
     pdf = pdfium.PdfDocument(str(pdf_path))
     try:
         if index < 0 or index >= len(pdf):
@@ -185,13 +190,16 @@ def render_pdf_page(
                 return pil, (pil.width, pil.height)
             finally:
                 close = getattr(bitmap, "close", None)
-                if callable(close): close()
+                if callable(close):
+                    close()
         finally:
             close = getattr(page, "close", None)
-            if callable(close): close()
+            if callable(close):
+                close()
     finally:
         close = getattr(pdf, "close", None)
-        if callable(close): close()
+        if callable(close):
+            close()
 
 
 def pdf_page_count(pdf_path: str | Path) -> int:
@@ -199,7 +207,9 @@ def pdf_page_count(pdf_path: str | Path) -> int:
     try:
         import pypdfium2 as pdfium
     except ImportError as exc:  # pragma: no cover
-        raise RuntimeError("The PDF format requires the optional pypdfium2 component on the server.") from exc
+        raise RuntimeError(
+            "The PDF format requires the optional pypdfium2 component on the server."
+        ) from exc
     pdf = pdfium.PdfDocument(str(pdf_path))
     try:
         return len(pdf)
@@ -207,6 +217,7 @@ def pdf_page_count(pdf_path: str | Path) -> int:
         close = getattr(pdf, "close", None)
         if callable(close):
             close()
+
 
 def rel_archive(path: Path, archive_dir: str | Path) -> str:
     """The page's path relative to the archive folder (absolute when outside)."""
@@ -476,7 +487,11 @@ def run_scan(
 
 
 def register_uploads(
-    project_id: int, session_dir: str | Path, report: ScanReport, *, lang: str = "it",
+    project_id: int,
+    session_dir: str | Path,
+    report: ScanReport,
+    *,
+    lang: str = "it",
     collection_id: int | None = None,
 ) -> None:
     """Register a folder of uploaded files, committing file by file (see `run_scan`).
@@ -491,8 +506,14 @@ def register_uploads(
         contents = content_identity.ProjectIndex(conn, project_id)
         for candidate in scan_archive(root):
             register_candidate(
-                conn, project_id, candidate, root, report, lang=lang, collection_id=collection_id,
-                index=contents, on_duplicate=lambda path: path.unlink(missing_ok=True),
+                conn,
+                project_id,
+                candidate,
+                root,
+                report,
+                lang=lang,
+                collection_id=collection_id,
+                index=contents,
+                on_duplicate=lambda path: path.unlink(missing_ok=True),
             )
             conn.commit()
-

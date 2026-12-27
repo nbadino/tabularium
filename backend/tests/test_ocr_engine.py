@@ -5,14 +5,14 @@
 text, score]`. Here the engine is replaced by two fakes of the right shape: the test downloads
 no models and does not depend on which package is installed.
 """
+
 from __future__ import annotations
 
 from dataclasses import dataclass
 
 import numpy as np
-from PIL import Image
-
 from app.services.ocr import OcrEngine
+from PIL import Image
 
 # As 3.x really delivers them: a numpy array, not a list. With a list the test would pass even
 # with an `or` instead of the comparison with None, and in production "truth value of an array
@@ -65,7 +65,10 @@ def test_detect_reads_both_shapes():
 
 def test_recognize_line_reads_both_shapes():
     for impl in (_New(), _Old()):
-        assert _engine(impl).recognize_line(Image.new("RGB", (120, 40), "white")) == ("258,403", 0.93)
+        assert _engine(impl).recognize_line(Image.new("RGB", (120, 40), "white")) == (
+            "258,403",
+            0.93,
+        )
 
 
 def test_an_empty_read_is_empty_not_an_error():
@@ -104,4 +107,6 @@ def test_reading_a_cell_does_not_switch_off_detection_for_the_next_page():
     page = Image.new("RGB", (200, 60), "white")
     assert len(engine.detect(page)) == 1
     assert engine.recognize_line(Image.new("RGB", (120, 40), "white")) == ("258,403", 0.93)
-    assert engine.detect(page) == [{"bbox": [10.0, 25.0, 128.0, 43.0], "text": "139,545", "score": 0.97}]
+    assert engine.detect(page) == [
+        {"bbox": [10.0, 25.0, 128.0, 43.0], "text": "139,545", "score": 0.97}
+    ]

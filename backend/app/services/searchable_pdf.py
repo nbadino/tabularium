@@ -14,6 +14,7 @@ saved grid.
 The document is produced as a stream of chunks, one page at a time: a long run
 starts downloading at once and never holds the whole file in memory.
 """
+
 from __future__ import annotations
 
 import io
@@ -115,12 +116,41 @@ def glyphless_font() -> bytes:
     units, advance, glyphs = 1000, 500, 2
     head = struct.pack(
         ">LLLLHHqqhhhhHHh",
-        0x00010000, 0x00010000, 0, 0x5F0F3CF5, 0b1011, units,
-        0, 0, 0, 0, advance, units, 0, 8, 2,  # created, modified, bbox, style…
+        0x00010000,
+        0x00010000,
+        0,
+        0x5F0F3CF5,
+        0b1011,
+        units,
+        0,
+        0,
+        0,
+        0,
+        advance,
+        units,
+        0,
+        8,
+        2,  # created, modified, bbox, style…
     ) + struct.pack(">hh", 0, 0)  # indexToLocFormat (short), glyphDataFormat
     hhea = struct.pack(
         ">LhhhHhhhhhhhhhhhH",
-        0x00010000, units, 0, 0, advance, 0, 0, advance, 1, 0, 0, 0, 0, 0, 0, 0, glyphs,
+        0x00010000,
+        units,
+        0,
+        0,
+        advance,
+        0,
+        0,
+        advance,
+        1,
+        0,
+        0,
+        0,
+        0,
+        0,
+        0,
+        0,
+        glyphs,
     )
     maxp = struct.pack(">LH13H", 0x00010000, glyphs, 4, 1, 0, 0, 2, 0, 0, 0, 0, 0, 0, 0, 0)
     hmtx = struct.pack(">HhHh", advance, 0, advance, 0)
@@ -137,10 +167,18 @@ def glyphless_font() -> bytes:
     loca = struct.pack(">3H", 0, 0, len(glyf) // 2)
     # cmap: one format 4 subtable with only the mandatory final segment. The PDF
     # addresses glyphs through `CIDToGIDMap`, never through this table.
-    subtable = struct.pack(">7H", 4, 24, 0, 2, 2, 0, 0) + struct.pack(">HHHhH", 0xFFFF, 0, 0xFFFF, 1, 0)
+    subtable = struct.pack(">7H", 4, 24, 0, 2, 2, 0, 0) + struct.pack(
+        ">HHHhH", 0xFFFF, 0, 0xFFFF, 1, 0
+    )
     cmap = struct.pack(">HHHHL", 0, 1, 3, 1, 12) + subtable
-    names = {1: "GlyphLessFont", 2: "Regular", 3: "Tabularium:GlyphLessFont", 4: "GlyphLessFont",
-             5: "Version 1.0", 6: "GlyphLessFont"}
+    names = {
+        1: "GlyphLessFont",
+        2: "Regular",
+        3: "Tabularium:GlyphLessFont",
+        4: "GlyphLessFont",
+        5: "Version 1.0",
+        6: "GlyphLessFont",
+    }
     records, strings = b"", b""
     for name_id, text in names.items():
         encoded = text.encode("utf-16-be")
@@ -150,16 +188,56 @@ def glyphless_font() -> bytes:
     post = struct.pack(">LLhhL4L", 0x00030000, 0, -100, 50, 1, 0, 0, 0, 0)
     os2 = struct.pack(
         ">HhHHH11h10s4L4sHHHhhhHH2L",
-        1, advance, 400, 5, 0,
-        0, 0, 0, 0, 0, 0, 0, 0, 50, 300, 0,
-        b"\0" * 10, 0, 0, 0, 0, b"TBLR", 0x40, 0x20, 0xFFFF,
-        units, 0, 0, units, 0, 1, 0,
+        1,
+        advance,
+        400,
+        5,
+        0,
+        0,
+        0,
+        0,
+        0,
+        0,
+        0,
+        0,
+        0,
+        50,
+        300,
+        0,
+        b"\0" * 10,
+        0,
+        0,
+        0,
+        0,
+        b"TBLR",
+        0x40,
+        0x20,
+        0xFFFF,
+        units,
+        0,
+        0,
+        units,
+        0,
+        1,
+        0,
     )
-    tables = {b"OS/2": os2, b"cmap": cmap, b"glyf": glyf, b"head": head, b"hhea": hhea,
-              b"hmtx": hmtx, b"loca": loca, b"maxp": maxp, b"name": name, b"post": post}
+    tables = {
+        b"OS/2": os2,
+        b"cmap": cmap,
+        b"glyf": glyf,
+        b"head": head,
+        b"hhea": hhea,
+        b"hmtx": hmtx,
+        b"loca": loca,
+        b"maxp": maxp,
+        b"name": name,
+        b"post": post,
+    }
     count = len(tables)
     power = 2 ** int(math.log2(count))
-    directory = struct.pack(">LHHHH", 0x00010000, count, power * 16, int(math.log2(power)), count * 16 - power * 16)
+    directory = struct.pack(
+        ">LHHHH", 0x00010000, count, power * 16, int(math.log2(power)), count * 16 - power * 16
+    )
     offset = 12 + 16 * count
     body = b""
     entries = b""
@@ -253,17 +331,23 @@ def text_lines(text: str, box: tuple[float, float, float, float]) -> list[TextLi
         words = " ".join(lines).split()
         lines = _wrap(words, min(estimated, len(words)))
     pitch = height / len(lines)
-    return [TextLine(line, x0, y0 + i * pitch, x1, y0 + (i + 1) * pitch) for i, line in enumerate(lines)]
+    return [
+        TextLine(line, x0, y0 + i * pitch, x1, y0 + (i + 1) * pitch) for i, line in enumerate(lines)
+    ]
 
 
-def _table_lines(table: run_documents.TableRows, box: tuple[float, float, float, float]) -> list[TextLine]:
+def _table_lines(
+    table: run_documents.TableRows, box: tuple[float, float, float, float]
+) -> list[TextLine]:
     """One line per cell. Each cell ends with a space, so a viewer that copies a
     row does not glue adjacent cells together."""
     x0, y0, x1, y1 = box
     width, height = x1 - x0, y1 - y0
     if table.boxes:
         return [
-            TextLine(text + " ", x0 + bx0 * width, y0 + by0 * height, x0 + bx1 * width, y0 + by1 * height)
+            TextLine(
+                text + " ", x0 + bx0 * width, y0 + by0 * height, x0 + bx1 * width, y0 + by1 * height
+            )
             for _r, _c, bx0, by0, bx1, by1, text in table.boxes
             if bx1 > bx0 and by1 > by0
         ]
@@ -274,11 +358,21 @@ def _table_lines(table: run_documents.TableRows, box: tuple[float, float, float,
         step = width / max(1, len(row))
         for c, text in enumerate(row):
             if text.strip():
-                out.append(TextLine(text + " ", x0 + c * step, y0 + r * pitch, x0 + (c + 1) * step, y0 + (r + 1) * pitch))
+                out.append(
+                    TextLine(
+                        text + " ",
+                        x0 + c * step,
+                        y0 + r * pitch,
+                        x0 + (c + 1) * step,
+                        y0 + (r + 1) * pitch,
+                    )
+                )
     return out
 
 
-def block_lines(block: dict[str, Any], grid: dict | None, page_size: tuple[float, float]) -> list[TextLine]:
+def block_lines(
+    block: dict[str, Any], grid: dict | None, page_size: tuple[float, float]
+) -> list[TextLine]:
     """The invisible lines of one block. A block without a usable box keeps its
     text in a thin strip at the bottom of the page: still found by a search."""
     box = _bbox(block.get("points") or [])
@@ -299,7 +393,9 @@ def block_lines(block: dict[str, Any], grid: dict | None, page_size: tuple[float
 
 def _encode(text: str) -> str:
     """UTF-16BE hex of the BMP characters; others become U+FFFD."""
-    units = [ord(ch) if ord(ch) <= 0xFFFF and not 0xD800 <= ord(ch) <= 0xDFFF else 0xFFFD for ch in text]
+    units = [
+        ord(ch) if ord(ch) <= 0xFFFF and not 0xD800 <= ord(ch) <= 0xDFFF else 0xFFFD for ch in text
+    ]
     return "".join(f"{unit:04X}" for unit in units)
 
 
@@ -335,13 +431,21 @@ def _image_xobject(image: Image.Image) -> tuple[dict[str, str], bytes]:
         return {"ColorSpace": colour, "BitsPerComponent": "8", "Filter": "/DCTDecode"}, data
     if image.mode == "1":
         data = zlib.compress(image.tobytes(), 6)
-        return {"ColorSpace": "/DeviceGray", "BitsPerComponent": "1", "Filter": "/FlateDecode"}, data
+        return {
+            "ColorSpace": "/DeviceGray",
+            "BitsPerComponent": "1",
+            "Filter": "/FlateDecode",
+        }, data
     if image.mode not in ("RGB", "L"):
         image = image.convert("L" if image.mode in ("LA", "I", "I;16", "F") else "RGB")
     buffer = io.BytesIO()
     image.save(buffer, format="JPEG", quality=JPEG_QUALITY, optimize=True)
     colour = "/DeviceRGB" if image.mode == "RGB" else "/DeviceGray"
-    return {"ColorSpace": colour, "BitsPerComponent": "8", "Filter": "/DCTDecode"}, buffer.getvalue()
+    return {
+        "ColorSpace": colour,
+        "BitsPerComponent": "8",
+        "Filter": "/DCTDecode",
+    }, buffer.getvalue()
 
 
 # ── The document ────────────────────────────────────────────────────────────
@@ -370,7 +474,9 @@ class _Writer:
         return chunk
 
     def stream(self, number: int, entries: dict[str, str], data: bytes) -> bytes:
-        header = " ".join(f"/{key} {value}" for key, value in {**entries, "Length": str(len(data))}.items())
+        header = " ".join(
+            f"/{key} {value}" for key, value in {**entries, "Length": str(len(data))}.items()
+        )
         return self.obj(number, f"<< {header} >>\nstream\n".encode() + data + b"\nendstream")
 
     def raw(self, data: bytes) -> bytes:
@@ -386,21 +492,34 @@ def write_pdf(pages: Iterable[PdfPageInput], *, title: str = "") -> Iterator[byt
     )
     yield w.raw(b"%PDF-1.5\n%\xe2\xe3\xcf\xd3\n")
     yield w.obj(catalog, f"<< /Type /Catalog /Pages {pages_id} 0 R >>".encode())
-    yield w.obj(font, (
-        f"<< /Type /Font /Subtype /Type0 /BaseFont /GlyphLessFont /Encoding /Identity-H "
-        f"/DescendantFonts [{cid_font} 0 R] /ToUnicode {to_unicode} 0 R >>"
-    ).encode())
-    yield w.obj(cid_font, (
-        "<< /Type /Font /Subtype /CIDFontType2 /BaseFont /GlyphLessFont "
-        "/CIDSystemInfo << /Registry (Adobe) /Ordering (Identity) /Supplement 0 >> "
-        f"/FontDescriptor {descriptor} 0 R /DW 500 /CIDToGIDMap {cid_map} 0 R >>"
-    ).encode())
-    yield w.obj(descriptor, (
-        "<< /Type /FontDescriptor /FontName /GlyphLessFont /Flags 5 /FontBBox [0 0 500 1000] "
-        f"/ItalicAngle 0 /Ascent 1000 /Descent 0 /CapHeight 1000 /StemV 80 /FontFile2 {font_file} 0 R >>"
-    ).encode())
+    yield w.obj(
+        font,
+        (
+            f"<< /Type /Font /Subtype /Type0 /BaseFont /GlyphLessFont /Encoding /Identity-H "
+            f"/DescendantFonts [{cid_font} 0 R] /ToUnicode {to_unicode} 0 R >>"
+        ).encode(),
+    )
+    yield w.obj(
+        cid_font,
+        (
+            "<< /Type /Font /Subtype /CIDFontType2 /BaseFont /GlyphLessFont "
+            "/CIDSystemInfo << /Registry (Adobe) /Ordering (Identity) /Supplement 0 >> "
+            f"/FontDescriptor {descriptor} 0 R /DW 500 /CIDToGIDMap {cid_map} 0 R >>"
+        ).encode(),
+    )
+    yield w.obj(
+        descriptor,
+        (
+            "<< /Type /FontDescriptor /FontName /GlyphLessFont /Flags 5 /FontBBox [0 0 500 1000] "
+            f"/ItalicAngle 0 /Ascent 1000 /Descent 0 /CapHeight 1000 /StemV 80 /FontFile2 {font_file} 0 R >>"
+        ).encode(),
+    )
     font_bytes = glyphless_font()
-    yield w.stream(font_file, {"Length1": str(len(font_bytes)), "Filter": "/FlateDecode"}, zlib.compress(font_bytes))
+    yield w.stream(
+        font_file,
+        {"Length1": str(len(font_bytes)), "Filter": "/FlateDecode"},
+        zlib.compress(font_bytes),
+    )
     yield w.stream(cid_map, {"Filter": "/FlateDecode"}, zlib.compress(b"\x00\x01" * 65536, 9))
     yield w.stream(to_unicode, {"Filter": "/FlateDecode"}, zlib.compress(_to_unicode_cmap()))
     yield w.obj(info, f"<< /Producer (Tabularium) /Title {_pdf_string(title)} >>".encode())
@@ -409,7 +528,11 @@ def write_pdf(pages: Iterable[PdfPageInput], *, title: str = "") -> Iterator[byt
     for page in pages:
         image = page.image
         try:
-            size_px = image.size if image is not None else (page.size_px if page.size_px and min(page.size_px) > 0 else (2480, 3508))
+            size_px = (
+                image.size
+                if image is not None
+                else (page.size_px if page.size_px and min(page.size_px) > 0 else (2480, 3508))
+            )
             scale = 72.0 / page.dpi
             width_pt, height_pt = size_px[0] * scale, size_px[1] * scale
             page_id, contents_id = w.reserve(), w.reserve()
@@ -418,8 +541,13 @@ def write_pdf(pages: Iterable[PdfPageInput], *, title: str = "") -> Iterator[byt
             if image is not None:
                 image_id = w.reserve()
                 entries, data = _image_xobject(image)
-                entries = {"Type": "/XObject", "Subtype": "/Image", "Width": str(image.width),
-                           "Height": str(image.height), **entries}
+                entries = {
+                    "Type": "/XObject",
+                    "Subtype": "/Image",
+                    "Width": str(image.width),
+                    "Height": str(image.height),
+                    **entries,
+                }
                 yield w.stream(image_id, entries, data)
                 resources += f" /XObject << /Im0 {image_id} 0 R >>"
                 ops.append(f"q {width_pt:.3f} 0 0 {height_pt:.3f} 0 0 cm /Im0 Do Q")
@@ -433,11 +561,18 @@ def write_pdf(pages: Iterable[PdfPageInput], *, title: str = "") -> Iterator[byt
                 ops.append("BT 3 Tr /F1 1 Tf")
                 ops.extend(text_ops)
                 ops.append("ET")
-            yield w.stream(contents_id, {"Filter": "/FlateDecode"}, zlib.compress("\n".join(ops).encode("ascii")))
-            yield w.obj(page_id, (
-                f"<< /Type /Page /Parent {pages_id} 0 R /MediaBox [0 0 {width_pt:.3f} {height_pt:.3f}] "
-                f"/Resources << {resources} >> /Contents {contents_id} 0 R >>"
-            ).encode())
+            yield w.stream(
+                contents_id,
+                {"Filter": "/FlateDecode"},
+                zlib.compress("\n".join(ops).encode("ascii")),
+            )
+            yield w.obj(
+                page_id,
+                (
+                    f"<< /Type /Page /Parent {pages_id} 0 R /MediaBox [0 0 {width_pt:.3f} {height_pt:.3f}] "
+                    f"/Resources << {resources} >> /Contents {contents_id} 0 R >>"
+                ).encode(),
+            )
             kids.append(page_id)
         finally:
             if image is not None:
@@ -448,10 +583,13 @@ def write_pdf(pages: Iterable[PdfPageInput], *, title: str = "") -> Iterator[byt
     xref_at = w.offset
     total = w.next_id
     rows = ["0000000000 65535 f "] + [
-        f"{w.offsets[n]:010d} 00000 n " if n in w.offsets else "0000000000 00000 f " for n in range(1, total)
+        f"{w.offsets[n]:010d} 00000 n " if n in w.offsets else "0000000000 00000 f "
+        for n in range(1, total)
     ]
     yield w.raw(
-        (f"xref\n0 {total}\n" + "\n".join(rows) + "\n"
-         f"trailer\n<< /Size {total} /Root {catalog} 0 R /Info {info} 0 R >>\n"
-         f"startxref\n{xref_at}\n%%EOF\n").encode()
+        (
+            f"xref\n0 {total}\n" + "\n".join(rows) + "\n"
+            f"trailer\n<< /Size {total} /Root {catalog} 0 R /Info {info} 0 R >>\n"
+            f"startxref\n{xref_at}\n%%EOF\n"
+        ).encode()
     )

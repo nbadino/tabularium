@@ -1,4 +1,3 @@
-
 import { getLocale, t } from '../i18n'
 import { apiUrl } from './endpoints'
 import type {
@@ -25,7 +24,13 @@ function describeBody(body: string): string {
     const parsed = JSON.parse(raw)
     const detail = parsed?.detail
     if (typeof detail === 'string') return detail
-    if (detail && typeof detail === 'object' && typeof detail.message === 'string') return [detail.message, ...(Array.isArray(detail.errors) ? detail.errors.filter((e: unknown) => typeof e === 'string') : [])].join(' · ')
+    if (detail && typeof detail === 'object' && typeof detail.message === 'string')
+      return [
+        detail.message,
+        ...(Array.isArray(detail.errors)
+          ? detail.errors.filter((e: unknown) => typeof e === 'string')
+          : []),
+      ].join(' · ')
     if (Array.isArray(detail)) {
       const msgs = detail.map((item) => item?.msg).filter((msg) => typeof msg === 'string')
       if (msgs.length) return msgs.join('; ')
@@ -76,14 +81,11 @@ export class ApiError extends Error {
   readonly code: string | null
   readonly params: Record<string, string | number> | null
 
-  constructor(
-    method: string,
-    path: string,
-    status: number | null,
-    body: string,
-  ) {
+  constructor(method: string, path: string, status: number | null, body: string) {
     const described = describeBody(body)
-    super(`API ${method} ${path} → ${status ?? t('errors.noResponse')}${described ? `: ${described}` : ''}`)
+    super(
+      `API ${method} ${path} → ${status ?? t('errors.noResponse')}${described ? `: ${described}` : ''}`,
+    )
     this.name = 'ApiError'
     this.method = method
     this.path = path
@@ -103,15 +105,27 @@ export async function apiGet<T>(path: string, options?: ApiRequestOptions): Prom
   return api<T>('GET', path, undefined, options)
 }
 
-export async function apiPost<T>(path: string, body?: unknown, options?: ApiRequestOptions): Promise<T> {
+export async function apiPost<T>(
+  path: string,
+  body?: unknown,
+  options?: ApiRequestOptions,
+): Promise<T> {
   return api<T>('POST', path, body, options)
 }
 
-export async function apiPatch<T>(path: string, body?: unknown, options?: ApiRequestOptions): Promise<T> {
+export async function apiPatch<T>(
+  path: string,
+  body?: unknown,
+  options?: ApiRequestOptions,
+): Promise<T> {
   return api<T>('PATCH', path, body, options)
 }
 
-export async function apiPut<T>(path: string, body?: unknown, options?: ApiRequestOptions): Promise<T> {
+export async function apiPut<T>(
+  path: string,
+  body?: unknown,
+  options?: ApiRequestOptions,
+): Promise<T> {
   return api<T>('PUT', path, body, options)
 }
 
@@ -194,7 +208,12 @@ export async function apiDownloadFile(
   return { blob: new Blob(parts as BlobPart[], { type }), filename }
 }
 
-async function api<T>(method: string, path: string, body?: unknown, options?: ApiRequestOptions): Promise<T> {
+async function api<T>(
+  method: string,
+  path: string,
+  body?: unknown,
+  options?: ApiRequestOptions,
+): Promise<T> {
   let res: Response
   const url = joinPath(path)
   try {
@@ -236,11 +255,10 @@ export function generateTransformCandidate(
   return apiPost<TransformState>(`/pages/${pageId}/transform/candidate`, payload)
 }
 
-export function acceptTransformCandidate(
-  pageId: number,
-  confirm = false,
-): Promise<TransformState> {
-  return apiPost<TransformState>(`/pages/${pageId}/transform/accept${confirm ? '?confirm=true' : ''}`)
+export function acceptTransformCandidate(pageId: number, confirm = false): Promise<TransformState> {
+  return apiPost<TransformState>(
+    `/pages/${pageId}/transform/accept${confirm ? '?confirm=true' : ''}`,
+  )
 }
 
 export function rejectTransformCandidate(pageId: number): Promise<TransformState> {
@@ -251,7 +269,9 @@ export function resetPageTransform(
   pageId: number,
   confirm = false,
 ): Promise<ResetTransformResponse> {
-  return apiDelete<ResetTransformResponse>(`/pages/${pageId}/deskew${confirm ? '?confirm=true' : ''}`)
+  return apiDelete<ResetTransformResponse>(
+    `/pages/${pageId}/deskew${confirm ? '?confirm=true' : ''}`,
+  )
 }
 
 export function rotatePage(
@@ -259,8 +279,7 @@ export function rotatePage(
   angle: RotateAngle,
   confirm = false,
 ): Promise<RotatePageResponse> {
-  return apiPost<RotatePageResponse>(
-    `/pages/${pageId}/rotate${confirm ? '?confirm=true' : ''}`,
-    { angle },
-  )
+  return apiPost<RotatePageResponse>(`/pages/${pageId}/rotate${confirm ? '?confirm=true' : ''}`, {
+    angle,
+  })
 }

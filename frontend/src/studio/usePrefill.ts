@@ -12,7 +12,7 @@ import { tn, useI18n } from '../i18n'
 import { apiDelete } from '../lib/api'
 import type { TableGrid } from '../lib/types'
 import type { PrefillMode } from './prefill'
-import { runPrelabelStream, type PrefillEvent } from './prefillStream'
+import { type PrefillEvent, runPrelabelStream } from './prefillStream'
 import type { LivePrefillOutput } from './types'
 import type { OpenPage } from './useOpenPage'
 import type { PageBlocks } from './usePageBlocks'
@@ -28,7 +28,15 @@ type PrefillSummary = {
 }
 type Streamed = Extract<PrefillEvent, { type: 'block' }>['block']
 
-export function usePrefill({ open, blocks, engine, busy, setBusy, onReplaceAll, onError }: {
+export function usePrefill({
+  open,
+  blocks,
+  engine,
+  busy,
+  setBusy,
+  onReplaceAll,
+  onError,
+}: {
   open: Pick<OpenPage, 'page' | 'projectId' | 'ratio' | 'pageIdRef'>
   blocks: PageBlocks
   engine: PrefillEngine
@@ -63,7 +71,8 @@ export function usePrefill({ open, blocks, engine, busy, setBusy, onReplaceAll, 
     if (mode === 'replace_all') {
       ann.reset([])
       onReplaceAll()
-    } else if (mode === 'replace_drafts') ann.reset(ann.blocks.filter((b) => !(b.prefill && !b.confirmed)))
+    } else if (mode === 'replace_drafts')
+      ann.reset(ann.blocks.filter((b) => !(b.prefill && !b.confirmed)))
   }
 
   const showBlock = (block: Streamed) => {
@@ -80,14 +89,17 @@ export function usePrefill({ open, blocks, engine, busy, setBusy, onReplaceAll, 
         prefill: block.prefill_source ?? null,
       })
     } else {
-      blocks.setDrafts((d) => [...d, {
-        serverId: block.id,
-        label: block.label,
-        content: block.content,
-        confirmed: false,
-        source: block.prefill_source ?? null,
-        grid: (block.grid as TableGrid | null) ?? null,
-      }])
+      blocks.setDrafts((d) => [
+        ...d,
+        {
+          serverId: block.id,
+          label: block.label,
+          content: block.content,
+          confirmed: false,
+          source: block.prefill_source ?? null,
+          grid: (block.grid as TableGrid | null) ?? null,
+        },
+      ])
     }
     setProgress((p) => (p ? { blocks: p.blocks + 1, last: block.label } : p))
   }
@@ -98,15 +110,21 @@ export function usePrefill({ open, blocks, engine, busy, setBusy, onReplaceAll, 
    */
   const noticeOf = (s: PrefillSummary): string | null => {
     const unmapped = Object.keys(s.unmapped_labels ?? {})
-    return [
-      (s.replaced_blocks ?? 0) > 0 ? tn('annotate.prefillReplaced', s.replaced_blocks ?? 0) : null,
-      s.deskew_angle && Math.abs(s.deskew_angle) >= 0.05
-        ? t('annotate.deskewApplied', { angle: s.deskew_angle.toFixed(2) })
-        : null,
-      unmapped.length > 0
-        ? `${t('annotate.unmappedLabels', { labels: unmapped.join(', ') })} ${t('annotate.unmappedLabelsHint')}`
-        : null,
-    ].filter(Boolean).join(' ') || null
+    return (
+      [
+        (s.replaced_blocks ?? 0) > 0
+          ? tn('annotate.prefillReplaced', s.replaced_blocks ?? 0)
+          : null,
+        s.deskew_angle && Math.abs(s.deskew_angle) >= 0.05
+          ? t('annotate.deskewApplied', { angle: s.deskew_angle.toFixed(2) })
+          : null,
+        unmapped.length > 0
+          ? `${t('annotate.unmappedLabels', { labels: unmapped.join(', ') })} ${t('annotate.unmappedLabelsHint')}`
+          : null,
+      ]
+        .filter(Boolean)
+        .join(' ') || null
+    )
   }
 
   const run = async (mode: PrefillMode) => {
@@ -141,7 +159,11 @@ export function usePrefill({ open, blocks, engine, busy, setBusy, onReplaceAll, 
       else if (!isCurrent()) return
       else if (ev.type === 'start') dropReplaced(mode)
       else if (ev.type === 'block') showBlock(ev.block)
-      else if (ev.type === 'output') setLiveOutput((previous) => ({ phase: ev.phase, text: `${previous?.text ?? ''}${ev.text}` }))
+      else if (ev.type === 'output')
+        setLiveOutput((previous) => ({
+          phase: ev.phase,
+          text: `${previous?.text ?? ''}${ev.text}`,
+        }))
       else if (ev.type === 'output_reset') setLiveOutput({ phase: ev.phase, text: '' })
     }
     try {
@@ -198,7 +220,11 @@ export function usePrefill({ open, blocks, engine, busy, setBusy, onReplaceAll, 
     onError(null)
     try {
       await blocks.draftEdits.flush()
-      const out = await ann.runExternal(() => apiDelete<{ annotation_revision: number }>(`/pages/${page.id}/annotations?expected_revision=${ann.getRevision()}`))
+      const out = await ann.runExternal(() =>
+        apiDelete<{ annotation_revision: number }>(
+          `/pages/${page.id}/annotations?expected_revision=${ann.getRevision()}`,
+        ),
+      )
       ann.reset([], out.annotation_revision)
       blocks.setDrafts([])
       setLiveOutput(null)
@@ -219,15 +245,19 @@ export function usePrefill({ open, blocks, engine, busy, setBusy, onReplaceAll, 
     notice,
     dismissNotice: () => setNotice(null),
     /** What the panel says while the model writes; null when it does not. */
-    working: busy && progress
-      ? {
-          engine: engine === 'ocr' ? t('annotate.prefillEngineOcr') : t('annotate.prefillEngineModelNative'),
-          startedAt: startedAt.current,
-          blocks: progress.blocks,
-          last: progress.last,
-          output: liveOutput,
-        }
-      : null,
+    working:
+      busy && progress
+        ? {
+            engine:
+              engine === 'ocr'
+                ? t('annotate.prefillEngineOcr')
+                : t('annotate.prefillEngineModelNative'),
+            startedAt: startedAt.current,
+            blocks: progress.blocks,
+            last: progress.last,
+            output: liveOutput,
+          }
+        : null,
     /**
      * Another page opened: a run started on the previous one goes on on the server but no longer
      * concerns this view.

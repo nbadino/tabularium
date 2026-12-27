@@ -5,16 +5,26 @@
  * deletion. The backend protects the sensitive rules (no self-demotion, no deleting the last
  * admin); here the controls disable the commands that would end in a 400.
  */
-import { useEffect, useState } from 'react'
+
 import type { SubmitEvent } from 'react'
-import { apiDelete, apiGet, apiPatch, apiPost } from '../lib/api'
-import type { User, UserCreated } from '../lib/types'
-import { Collapsible, ErrorNotice, Field, Modal, Module, PageHeader, PasswordInput, Select } from '../app/ui'
+import { useEffect, useState } from 'react'
+import { useAuth } from '../app/auth'
 import { DataTable, Th } from '../app/DataTable'
 import { IconCopy } from '../app/icons'
 import { useLiveAnnounce } from '../app/LiveAnnouncer'
-import { useAuth } from '../app/auth'
+import {
+  Collapsible,
+  ErrorNotice,
+  Field,
+  Modal,
+  Module,
+  PageHeader,
+  PasswordInput,
+  Select,
+} from '../app/ui'
 import { useI18n } from '../i18n'
+import { apiDelete, apiGet, apiPatch, apiPost } from '../lib/api'
+import type { User, UserCreated } from '../lib/types'
 
 const ROLES: Array<User['role']> = ['admin', 'editor', 'viewer']
 
@@ -172,7 +182,10 @@ export default function UsersPage() {
         <Collapsible tab={t('users.newUser')}>
           <form onSubmit={create} noValidate>
             {formError && (
-              <p role="alert" className="mb-2 text-[12px] font-medium text-[color:var(--color-sig-text)]">
+              <p
+                role="alert"
+                className="mb-2 text-[12px] font-medium text-[color:var(--color-sig-text)]"
+              >
                 {formError}
               </p>
             )}
@@ -200,10 +213,7 @@ export default function UsersPage() {
                   </span>
                 </div>
               ) : (
-                <Field
-                  label={t('auth.password')}
-                  hint={t('users.tempPasswordHint')}
-                >
+                <Field label={t('auth.password')} hint={t('users.tempPasswordHint')}>
                   <PasswordInput
                     value={password}
                     onChange={(e) => {
@@ -271,109 +281,120 @@ export default function UsersPage() {
           <DataTable caption={t('users.list')} className="w-full border-collapse text-[13px]">
             <thead className="border-b border-[color:var(--color-rule)] bg-[color:var(--color-fill)] text-left">
               <tr>
-                <Th className="px-3 py-2"><span className="lbl !mb-0">{t('users.username')}</span></Th>
-                <Th className="px-3 py-2"><span className="lbl !mb-0">{t('users.role')}</span></Th>
-                <Th className="px-3 py-2 text-center"><span className="lbl !mb-0">{t('users.active')}</span></Th>
-                <Th className="px-3 py-2"><span className="lbl !mb-0">{t('users.createdAt')}</span></Th>
-                <Th className="px-3 py-2"><span className="sr-only">{t('users.actionsHeader')}</span></Th>
+                <Th className="px-3 py-2">
+                  <span className="lbl !mb-0">{t('users.username')}</span>
+                </Th>
+                <Th className="px-3 py-2">
+                  <span className="lbl !mb-0">{t('users.role')}</span>
+                </Th>
+                <Th className="px-3 py-2 text-center">
+                  <span className="lbl !mb-0">{t('users.active')}</span>
+                </Th>
+                <Th className="px-3 py-2">
+                  <span className="lbl !mb-0">{t('users.createdAt')}</span>
+                </Th>
+                <Th className="px-3 py-2">
+                  <span className="sr-only">{t('users.actionsHeader')}</span>
+                </Th>
               </tr>
             </thead>
-              <tbody className="divide-y divide-[color:var(--color-rule)]">
-                {users.map((u) => {
-                  const isMe = me?.id === u.id
-                  const isLastAdmin = u.role === 'admin' && users.filter((x) => x.role === 'admin').length === 1
-                  return (
-                    <tr key={u.id}>
-                      <td className="px-3 py-2">
-                        <div className="min-w-0">
-                          <span className="font-semibold">{u.username}</span>
-                          {(isMe || u.must_change_password) && (
-                            <div className="mt-0.5 flex flex-wrap gap-1">
-                              {isMe && (
-                                <span className="badge text-[color:var(--color-sig-text)] bg-[color:var(--color-sig-wash)]">
-                                  {t('users.me')}
-                                </span>
-                              )}
-                              {u.must_change_password && (
-                                <span className="badge text-[color:var(--color-warn)]">
-                                  {t('users.mustChange')}
-                                </span>
-                              )}
-                            </div>
-                          )}
-                        </div>
-                      </td>
-                      <td className="px-3 py-2">
-                        <Select
-                          ariaLabel={t('users.roleFor', { name: u.username })}
-                          value={u.role}
-                          options={ROLES.map((r) => ({
-                            value: r,
-                            label: t(`users.role${r.charAt(0).toUpperCase()}${r.slice(1)}`),
-                          }))}
-                          onChange={(v) => void patch(u.id, { role: v as User['role'] })}
+            <tbody className="divide-y divide-[color:var(--color-rule)]">
+              {users.map((u) => {
+                const isMe = me?.id === u.id
+                const isLastAdmin =
+                  u.role === 'admin' && users.filter((x) => x.role === 'admin').length === 1
+                return (
+                  <tr key={u.id}>
+                    <td className="px-3 py-2">
+                      <div className="min-w-0">
+                        <span className="font-semibold">{u.username}</span>
+                        {(isMe || u.must_change_password) && (
+                          <div className="mt-0.5 flex flex-wrap gap-1">
+                            {isMe && (
+                              <span className="badge text-[color:var(--color-sig-text)] bg-[color:var(--color-sig-wash)]">
+                                {t('users.me')}
+                              </span>
+                            )}
+                            {u.must_change_password && (
+                              <span className="badge text-[color:var(--color-warn)]">
+                                {t('users.mustChange')}
+                              </span>
+                            )}
+                          </div>
+                        )}
+                      </div>
+                    </td>
+                    <td className="px-3 py-2">
+                      <Select
+                        ariaLabel={t('users.roleFor', { name: u.username })}
+                        value={u.role}
+                        options={ROLES.map((r) => ({
+                          value: r,
+                          label: t(`users.role${r.charAt(0).toUpperCase()}${r.slice(1)}`),
+                        }))}
+                        onChange={(v) => void patch(u.id, { role: v as User['role'] })}
+                        disabled={isMe || isLastAdmin}
+                        title={
+                          isLastAdmin && u.role === 'admin'
+                            ? t('users.lastAdminTitle')
+                            : t(`users.roleHelp.${u.role}`)
+                        }
+                        className="fld !w-auto"
+                      />
+                    </td>
+                    <td className="px-3 py-2 text-center">
+                      <input
+                        type="checkbox"
+                        checked={u.active}
+                        onChange={(e) => void patch(u.id, { active: e.target.checked })}
+                        disabled={isMe}
+                        aria-label={t('users.activeFor', { name: u.username })}
+                        className="h-4 w-4 accent-[color:var(--color-sig)]"
+                      />
+                    </td>
+                    <td className="mono whitespace-nowrap px-3 py-2 text-[11px] text-[color:var(--color-ink-3)]">
+                      {u.created_at.slice(0, 10)}
+                    </td>
+                    <td className="px-3 py-2 text-right">
+                      <div className="flex items-center justify-end gap-1">
+                        <button
+                          type="button"
+                          onClick={() => void regenerateInvite(u)}
+                          disabled={busy || isMe || !u.active}
+                          className="btn btn-sm"
+                        >
+                          {t('users.invite')}
+                        </button>
+                        <button
+                          type="button"
+                          onClick={() => {
+                            setResetTarget(u)
+                            setResetPassword('')
+                          }}
+                          disabled={isMe}
+                          className="btn btn-sm"
+                        >
+                          {t('users.resetPassword')}
+                        </button>
+                        <button
+                          type="button"
+                          onClick={() => setDeleteTarget(u)}
                           disabled={isMe || isLastAdmin}
                           title={
                             isLastAdmin && u.role === 'admin'
                               ? t('users.lastAdminTitle')
-                              : t(`users.roleHelp.${u.role}`)
+                              : undefined
                           }
-                          className="fld !w-auto"
-                        />
-                      </td>
-                      <td className="px-3 py-2 text-center">
-                        <input
-                          type="checkbox"
-                          checked={u.active}
-                          onChange={(e) => void patch(u.id, { active: e.target.checked })}
-                          disabled={isMe}
-                          aria-label={t('users.activeFor', { name: u.username })}
-                          className="h-4 w-4 accent-[color:var(--color-sig)]"
-                        />
-                      </td>
-                      <td className="mono whitespace-nowrap px-3 py-2 text-[11px] text-[color:var(--color-ink-3)]">
-                        {u.created_at.slice(0, 10)}
-                      </td>
-                      <td className="px-3 py-2 text-right">
-                        <div className="flex items-center justify-end gap-1">
-                          <button
-                            type="button"
-                            onClick={() => void regenerateInvite(u)}
-                            disabled={busy || isMe || !u.active}
-                            className="btn btn-sm"
-                          >
-                            {t('users.invite')}
-                          </button>
-                          <button
-                            type="button"
-                            onClick={() => {
-                              setResetTarget(u)
-                              setResetPassword('')
-                            }}
-                            disabled={isMe}
-                            className="btn btn-sm"
-                          >
-                            {t('users.resetPassword')}
-                          </button>
-                          <button
-                            type="button"
-                            onClick={() => setDeleteTarget(u)}
-                            disabled={isMe || isLastAdmin}
-                            title={
-                              isLastAdmin && u.role === 'admin'
-                                ? t('users.lastAdminTitle')
-                                : undefined
-                            }
-                            className="btn btn-sm btn-danger"
-                          >
-                            {t('users.delete')}
-                          </button>
-                        </div>
-                      </td>
-                    </tr>
-                  )
-                })}
-              </tbody>
+                          className="btn btn-sm btn-danger"
+                        >
+                          {t('users.delete')}
+                        </button>
+                      </div>
+                    </td>
+                  </tr>
+                )
+              })}
+            </tbody>
           </DataTable>
         ) : (
           <p className="p-6 text-[13px] text-[color:var(--color-ink-2)]">
@@ -389,7 +410,12 @@ export default function UsersPage() {
           onClose={() => setResetTarget(null)}
           footer={
             <>
-              <button type="button" className="btn" data-autofocus onClick={() => setResetTarget(null)}>
+              <button
+                type="button"
+                className="btn"
+                data-autofocus
+                onClick={() => setResetTarget(null)}
+              >
                 {t('common.cancel')}
               </button>
               <button
@@ -426,7 +452,12 @@ export default function UsersPage() {
           onClose={() => setDeleteTarget(null)}
           footer={
             <>
-              <button type="button" className="btn" data-autofocus onClick={() => setDeleteTarget(null)}>
+              <button
+                type="button"
+                className="btn"
+                data-autofocus
+                onClick={() => setDeleteTarget(null)}
+              >
                 {t('common.cancel')}
               </button>
               <button
@@ -441,9 +472,7 @@ export default function UsersPage() {
           }
         >
           <div className="p-3">
-            <p className="text-[13px]">
-              {t('users.deleteBody', { name: deleteTarget.username })}
-            </p>
+            <p className="text-[13px]">{t('users.deleteBody', { name: deleteTarget.username })}</p>
           </div>
         </Modal>
       )}
@@ -471,7 +500,12 @@ export default function UsersPage() {
                 className="fld mono !text-[12px]"
                 aria-label={t('users.inviteLinkLabel')}
               />
-              <button type="button" data-autofocus className="btn btn-sm shrink-0" onClick={() => void copyInvite()}>
+              <button
+                type="button"
+                data-autofocus
+                className="btn btn-sm shrink-0"
+                onClick={() => void copyInvite()}
+              >
                 <IconCopy size={12} />
                 {copied ? t('users.copied') : t('users.copy')}
               </button>

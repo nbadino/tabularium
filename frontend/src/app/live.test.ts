@@ -1,14 +1,14 @@
-import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import { act, renderHook } from '@testing-library/react'
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import {
+  type AnnotationsChanged,
+  type ConsensusDecisionEvent,
   connectPage,
   disconnectPage,
   notifyEditing,
   onAnnotationsChanged,
   onConsensusDecision,
   useLive,
-  type AnnotationsChanged,
-  type ConsensusDecisionEvent,
 } from './live'
 
 /** Fake WebSocket: the test drives open/message/close by hand. */
@@ -85,7 +85,12 @@ describe('live client', () => {
     expect(result.current.canWrite).toBe(true)
     expect(result.current.participants.map((p) => p.connId)).toEqual(['me', 'o'])
 
-    act(() => ws.emit({ type: 'presence', participants: [{ conn_id: 'o', user_id: 2, username: 'bella', color: '#111' }] }))
+    act(() =>
+      ws.emit({
+        type: 'presence',
+        participants: [{ conn_id: 'o', user_id: 2, username: 'bella', color: '#111' }],
+      }),
+    )
     expect(result.current.participants).toHaveLength(1)
   })
 
@@ -118,7 +123,14 @@ describe('live client', () => {
     const ws = lastFakeWS()
     act(() => ws.open())
     act(() =>
-      ws.emit({ type: 'consensus_decision', page_id: 1, run_id: 4, decision_id: 12, kind: 'resolved', author: { id: 2, username: 'bella' } }),
+      ws.emit({
+        type: 'consensus_decision',
+        page_id: 1,
+        run_id: 4,
+        decision_id: 12,
+        kind: 'resolved',
+        author: { id: 2, username: 'bella' },
+      }),
     )
     expect(decisions).toEqual([{ pageId: 1, runId: 4, decisionId: 12, authorId: 2 }])
     // A settled area changes no annotation: the canvas must not reload.

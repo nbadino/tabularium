@@ -94,7 +94,9 @@ function getSnapshot(): LiveState {
 
 function set(next: Partial<LiveState>): void {
   state = { ...state, ...next }
-  listeners.forEach((fn) => fn())
+  listeners.forEach((fn) => {
+    fn()
+  })
 }
 
 /** Listen for the change notifications coming from other clients. */
@@ -159,9 +161,10 @@ function handleMessage(raw: string): void {
   switch (msg.type) {
     case 'hello':
       set({
-        selfId: typeof (msg.self as Record<string, unknown>)?.conn_id === 'string'
-          ? ((msg.self as Record<string, unknown>).conn_id as string)
-          : null,
+        selfId:
+          typeof (msg.self as Record<string, unknown>)?.conn_id === 'string'
+            ? ((msg.self as Record<string, unknown>).conn_id as string)
+            : null,
         canWrite: Boolean(msg.can_write),
         participants: participantsOf(msg.participants),
       })
@@ -193,7 +196,9 @@ function handleMessage(raw: string): void {
         authorId: typeof author.id === 'number' ? author.id : null,
         authorName: typeof author.username === 'string' ? author.username : null,
       }
-      changeListeners.forEach((fn) => fn(ev))
+      changeListeners.forEach((fn) => {
+        fn(ev)
+      })
       break
     }
     case 'consensus_decision': {
@@ -206,7 +211,9 @@ function handleMessage(raw: string): void {
         decisionId: typeof msg.decision_id === 'number' ? msg.decision_id : null,
         authorId: typeof author.id === 'number' ? author.id : null,
       }
-      decisionListeners.forEach((fn) => fn(ev))
+      decisionListeners.forEach((fn) => {
+        fn(ev)
+      })
       break
     }
     default:
@@ -272,7 +279,10 @@ function openSocket(pageId: number): void {
 
 /** Open (or reopen) the channel for the given page. */
 export function connectPage(pageId: number): void {
-  if (currentPage === pageId && (socket?.readyState === WS_OPEN || socket?.readyState === WS_CONNECTING)) {
+  if (
+    currentPage === pageId &&
+    (socket?.readyState === WS_OPEN || socket?.readyState === WS_CONNECTING)
+  ) {
     return
   }
   intentionalClose = false

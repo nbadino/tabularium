@@ -1,22 +1,22 @@
 """Tests for PAGE XML and ALTO XML annotation import, matching, security, and sidecars."""
+
 from __future__ import annotations
 
 import io
 import itertools
-import json
 import stat
 import time
 import zipfile
 from pathlib import Path
 
 import pytest
-from fastapi.testclient import TestClient
-from PIL import Image
-
 from app import config
 from app.db import connect, init_db
 from app.main import app
-from app.services import export_formats, scan as scanmod, xml_import
+from app.services import export_formats, xml_import
+from app.services import scan as scanmod
+from fastapi.testclient import TestClient
+from PIL import Image
 
 _PNG_SERIAL = itertools.count(1)
 
@@ -199,8 +199,20 @@ def test_roundtrip_tabularium_page_and_alto_exports(client: TestClient):
         f"/api/pages/{p1['id']}/annotations",
         json={
             "items": [
-                {"label": "Title", "kind": "rect", "points": [[10, 20], [200, 60]], "content": "Header One", "order_idx": 0},
-                {"label": "Text", "kind": "rect", "points": [[10, 80], [300, 200]], "content": "Body paragraph", "order_idx": 1},
+                {
+                    "label": "Title",
+                    "kind": "rect",
+                    "points": [[10, 20], [200, 60]],
+                    "content": "Header One",
+                    "order_idx": 0,
+                },
+                {
+                    "label": "Text",
+                    "kind": "rect",
+                    "points": [[10, 80], [300, 200]],
+                    "content": "Body paragraph",
+                    "order_idx": 1,
+                },
             ],
             "expected_revision": p1["annotation_revision"],
         },
@@ -210,7 +222,13 @@ def test_roundtrip_tabularium_page_and_alto_exports(client: TestClient):
         f"/api/pages/{p2['id']}/annotations",
         json={
             "items": [
-                {"label": "Table", "kind": "rect", "points": [[20, 30], [350, 400]], "content": "Col1 Col2", "order_idx": 0},
+                {
+                    "label": "Table",
+                    "kind": "rect",
+                    "points": [[20, 30], [350, 400]],
+                    "content": "Col1 Col2",
+                    "order_idx": 0,
+                },
             ],
             "expected_revision": p2["annotation_revision"],
         },
@@ -224,7 +242,9 @@ def test_roundtrip_tabularium_page_and_alto_exports(client: TestClient):
     # Clear blocks on both pages, then import PAGE XML ZIP back
     for page in (p1, p2):
         rev = _get_page_state(client, page["id"])["annotation_revision"]
-        r_clr = client.put(f"/api/pages/{page['id']}/annotations", json={"items": [], "expected_revision": rev})
+        r_clr = client.put(
+            f"/api/pages/{page['id']}/annotations", json={"items": [], "expected_revision": rev}
+        )
         assert r_clr.status_code == 200, r_clr.text
 
     page_zip = _make_zip({f.name: f.read_bytes() for f in sorted(page_dir.glob("*.xml"))})
@@ -369,7 +389,9 @@ def test_zip_mixed_valid_unmatched_malformed_and_unsafe_entries(client: TestClie
   </Page>
 </PcGts>"""
     malformed_xml = b"<PcGts><Page><broken"
-    xxe_xml = b"""<?xml version="1.0"?><!DOCTYPE a [<!ENTITY x SYSTEM "file:///etc/passwd">]><PcGts/>"""
+    xxe_xml = (
+        b"""<?xml version="1.0"?><!DOCTYPE a [<!ENTITY x SYSTEM "file:///etc/passwd">]><PcGts/>"""
+    )
 
     archive = _make_zip(
         {

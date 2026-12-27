@@ -7,18 +7,19 @@
  * - Unmounting a polling view aborts the in-flight AbortSignal.
  * - Idle panels stop rapid 2s–4s polling when no active task or run exists.
  */
-import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
+
+import { focusManager } from '@tanstack/react-query'
 import { act, cleanup, render } from '@testing-library/react'
 import { MemoryRouter } from 'react-router'
-import { focusManager } from '@tanstack/react-query'
-import { ActiveRunsIndicator } from '../app/RunControls'
-import ProjectsPage from '../pages/ProjectsPage'
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import { ModalPanel } from '../app/cloud/ModalPanel'
+import { ConfirmProvider } from '../app/confirm'
 import { LocalSetup } from '../app/models/LocalSetup'
 import type { ModelItem } from '../app/models/registry'
-import type { RecognitionRun } from './types'
+import { ActiveRunsIndicator } from '../app/RunControls'
+import ProjectsPage from '../pages/ProjectsPage'
 import { createTestQueryClient, TestQueryProvider } from '../test/queryWrapper'
-import { ConfirmProvider } from '../app/confirm'
+import type { RecognitionRun } from './types'
 
 const apiMock = vi.hoisted(() => ({
   apiGet: vi.fn(),
@@ -156,7 +157,9 @@ describe('React Query polling guards', () => {
     apiMock.apiGet.mockImplementation(async (path: string) => {
       if (path === '/recognition-runs') return { items: [activeRun()] }
       if (path === '/projects') {
-        return { items: [{ id: 1, name: 'Archive', pages_count: 10, created_at: '2026-10-17 08:00:00' }] }
+        return {
+          items: [{ id: 1, name: 'Archive', pages_count: 10, created_at: '2026-10-17 08:00:00' }],
+        }
       }
       return { items: [] }
     })
@@ -171,7 +174,8 @@ describe('React Query polling guards', () => {
       </TestQueryProvider>,
     )
 
-    const runCalls = () => apiMock.apiGet.mock.calls.filter(([path]) => path === '/recognition-runs').length
+    const runCalls = () =>
+      apiMock.apiGet.mock.calls.filter(([path]) => path === '/recognition-runs').length
 
     await flushTimers(100)
     expect(runCalls()).toBe(1)
@@ -233,10 +237,18 @@ describe('React Query polling guards', () => {
   it('stops rapid polling in idle ActiveRunsIndicator, LocalSetup, and ModalPanel', async () => {
     apiMock.apiGet.mockImplementation(async (path: string) => {
       if (path === '/recognition-runs') return { items: [activeRun({ state: 'finished' })] }
-      if (path === '/models/serve/status') return { running: false, adapter_id: null, port: null, pid: null, error: null }
+      if (path === '/models/serve/status')
+        return { running: false, adapter_id: null, port: null, pid: null, error: null }
       if (path === '/models/huggingface/auth') return { state: 'disconnected' }
       if (path.startsWith('/system/cloud/modal')) {
-        return { cli: true, token: true, templates: [], template: 'monkeyocrv2', endpoint: null, task: null }
+        return {
+          cli: true,
+          token: true,
+          templates: [],
+          template: 'monkeyocrv2',
+          endpoint: null,
+          task: null,
+        }
       }
       return {}
     })
@@ -248,7 +260,11 @@ describe('React Query polling guards', () => {
           <ConfirmProvider>
             <ActiveRunsIndicator />
             <LocalSetup model={idleModel} onChanged={vi.fn(async () => {})} />
-            <ModalPanel adapterId="monkeyocrv2-parsing" modelLabel="MonkeyOCRv2" onSaved={() => {}} />
+            <ModalPanel
+              adapterId="monkeyocrv2-parsing"
+              modelLabel="MonkeyOCRv2"
+              onSaved={() => {}}
+            />
           </ConfirmProvider>
         </MemoryRouter>
       </TestQueryProvider>,
@@ -259,7 +275,8 @@ describe('React Query polling guards', () => {
       runs: apiMock.apiGet.mock.calls.filter(([p]) => p === '/recognition-runs').length,
       serve: apiMock.apiGet.mock.calls.filter(([p]) => p === '/models/serve/status').length,
       hf: apiMock.apiGet.mock.calls.filter(([p]) => p === '/models/huggingface/auth').length,
-      modal: apiMock.apiGet.mock.calls.filter(([p]) => String(p).startsWith('/system/cloud/modal')).length,
+      modal: apiMock.apiGet.mock.calls.filter(([p]) => String(p).startsWith('/system/cloud/modal'))
+        .length,
     }
     expect(initialCounts).toEqual({ runs: 1, serve: 1, hf: 1, modal: 1 })
 
@@ -267,7 +284,11 @@ describe('React Query polling guards', () => {
     await flushTimers(30_000)
     expect(apiMock.apiGet.mock.calls.filter(([p]) => p === '/recognition-runs').length).toBe(1)
     expect(apiMock.apiGet.mock.calls.filter(([p]) => p === '/models/serve/status').length).toBe(1)
-    expect(apiMock.apiGet.mock.calls.filter(([p]) => p === '/models/huggingface/auth').length).toBe(1)
-    expect(apiMock.apiGet.mock.calls.filter(([p]) => String(p).startsWith('/system/cloud/modal')).length).toBe(1)
+    expect(apiMock.apiGet.mock.calls.filter(([p]) => p === '/models/huggingface/auth').length).toBe(
+      1,
+    )
+    expect(
+      apiMock.apiGet.mock.calls.filter(([p]) => String(p).startsWith('/system/cloud/modal')).length,
+    ).toBe(1)
   })
 })

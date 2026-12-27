@@ -5,12 +5,13 @@ in a backend worker and the normalised result is saved in SQLite at once, so cha
 closing the browser does not interrupt the queue. The drafts stay editable from the Studio even
 with inference off.
 """
+
 from __future__ import annotations
 
 import copy
-import json
 import csv
 import io
+import json
 import logging
 import threading
 import time
@@ -18,12 +19,12 @@ from datetime import UTC, datetime
 from pathlib import Path
 from typing import Any
 
-
 from ..adapters import runs as runstore
-from . import hardware, inference, ocr as ocrmod, prefill, run_documents
+from ..errors import AppError
+from . import hardware, inference, prefill, run_documents
+from . import ocr as ocrmod
 from .i18n import msg
 from .model_adapters import get_adapter
-from ..errors import AppError
 
 log = logging.getLogger(__name__)
 
@@ -55,7 +56,6 @@ def _provider(cfg: dict[str, Any]) -> str:
     if "runpod" in url:
         return "runpod"
     return "local" if "127.0.0.1" in url or "localhost" in url else "custom"
-
 
 
 def _release_inference(
@@ -135,21 +135,15 @@ def _run_out(row, *, include_items: bool = True, results: str | int = "all") -> 
     return out
 
 
-
 def get_run(run_id: int, *, results: str | int = "all") -> dict[str, Any]:
     row = runstore.get(run_id)
     if row is None:
-        raise AppError(404, 'recognition_session_not_found')
+        raise AppError(404, "recognition_session_not_found")
     return _run_out(row, results=results)
 
 
-
 def list_runs(project_id: int | None = None, limit: int = 50) -> list[dict[str, Any]]:
-    return [
-        _run_out(row, include_items=False)
-        for row in runstore.list_runs(project_id, limit)
-    ]
-
+    return [_run_out(row, include_items=False) for row in runstore.list_runs(project_id, limit)]
 
 
 def create_run(
@@ -166,20 +160,25 @@ def create_run(
 ) -> dict[str, Any]:
     unique_ids = list(dict.fromkeys(int(value) for value in page_ids))
     if not unique_ids:
-        raise AppError(422, 'select_a_page')
+        raise AppError(422, "select_a_page")
     if len(unique_ids) > 10000:
-        raise AppError(422, 'session_page_cap')
+        raise AppError(422, "session_page_cap")
     if engine not in {"model", "ocr"}:
-        raise AppError(422, 'recognition_engine_invalid')
+        raise AppError(422, "recognition_engine_invalid")
     if mode not in {"merge", "replace_drafts", "replace_all"}:
-        raise AppError(422, 'update_mode_invalid')
+        raise AppError(422, "update_mode_invalid")
     if stop_policy not in {"none", "disable_inference"}:
-        raise AppError(422, 'stop_policy_invalid')
+        raise AppError(422, "stop_policy_invalid")
 
     if engine == "model" and profile_id is not None:
         return _create_profile_run(
-            project_id, unique_ids, profile_id, mode=mode, model_mode=model_mode,
-            owner_id=owner_id, lang=lang,
+            project_id,
+            unique_ids,
+            profile_id,
+            mode=mode,
+            model_mode=model_mode,
+            owner_id=owner_id,
+            lang=lang,
         )
 
     cfg = inference.get_inference_config()
@@ -196,16 +195,21 @@ def create_run(
             # is the right signal to go and wake it up from the Models page, not a false block.
             client_probe = inference.get_vllm_client(timeout=5)
             probe = client_probe.test_connection(timeout=5.0)
-            if not probe.get("ok") and str(client_probe.url).startswith(("http://127.0.0.1:", "http://localhost:")):
+            if not probe.get("ok") and str(client_probe.url).startswith(
+                ("http://127.0.0.1:", "http://localhost:")
+            ):
                 try:
                     from . import cloud_manager
+
                     cloud_manager.reconcile_tunnel()
                     cfg = inference.get_inference_config()
                     probe = inference.get_vllm_client(timeout=5).test_connection(timeout=5.0)
                 except Exception:
                     pass
             if not probe.get("ok"):
-                raise AppError(409, 'model_endpoint_unreachable', params={'url': cfg.get('url') or ''})
+                raise AppError(
+                    409, "model_endpoint_unreachable", params={"url": cfg.get("url") or ""}
+                )
 
         # OCR is an alternative local path: it must not inherit the provider of the previously
         # configured model endpoint (for example Vast.ai), otherwise history and lifecycle
@@ -220,7 +224,8 @@ def create_run(
             stop_policy=stop_policy,
             owner_id=owner_id,
             model_name=(
-                str(cfg.get("model") or "") if engine == "model"
+                str(cfg.get("model") or "")
+                if engine == "model"
                 else str(getattr(ocrmod.OcrEngine(), "name", "ocr"))
             ),
             adapter_id=str(cfg.get("adapter_id") or "") if engine == "model" else "local-ocr",
@@ -229,14 +234,16 @@ def create_run(
             release={
                 "resource_id": cfg.get("resource_id"),
                 "credential_ref": cfg.get("provider_credential_ref"),
-            } if engine == "model" else None,
+            }
+            if engine == "model"
+            else None,
         )
     except runstore.ModelBusy as exc:
         raise AppError(409, "recognition_model_busy", params={"run": exc.run_id}) from exc
     except runstore.PagesBusy as exc:
-        raise AppError(409, 'pages_in_active_run', params={'run': exc.run_id}) from exc
+        raise AppError(409, "pages_in_active_run", params={"run": exc.run_id}) from exc
     except runstore.MissingPages as exc:
-        raise AppError(404, 'consensus_pages_missing') from exc
+        raise AppError(404, "consensus_pages_missing") from exc
     _start_worker(run_id)
     return get_run(run_id, results="none")
 
@@ -249,7 +256,7 @@ def _refuse_host_blocked(adapter_id: str, lang: str | None) -> None:
 
     blocker = model_registry.host_blocker(adapter_id) if adapter_id else None
     if blocker:
-        raise AppError(409, f'model_host_{blocker}')
+        raise AppError(409, f"model_host_{blocker}")
 
 
 def _refuse_unsupported_document(model_mode: str, adapter_id: str, lang: str | None) -> None:
@@ -264,7 +271,7 @@ def _refuse_unsupported_document(model_mode: str, adapter_id: str, lang: str | N
     except ValueError:
         supported = False
     if not supported:
-        raise AppError(422, 'model_no_document_mode')
+        raise AppError(422, "model_no_document_mode")
 
 
 def _create_profile_run(
@@ -288,7 +295,7 @@ def _create_profile_run(
 
     profile = profilestore.get(profile_id)
     if profile is None or profile["name"] == "legacy-active":
-        raise AppError(404, 'saved_model_not_found')
+        raise AppError(404, "saved_model_not_found")
     model_keys.require_usable(profile, owner_id, lang)
     _refuse_host_blocked(str(profile.get("model_adapter_id") or ""), lang)
     _refuse_unsupported_document(model_mode, str(profile.get("model_adapter_id") or ""), lang)
@@ -308,9 +315,9 @@ def _create_profile_run(
             profile_id=profile_id,
         )
     except runstore.PagesBusy as exc:
-        raise AppError(409, 'pages_in_active_run', params={'run': exc.run_id}) from exc
+        raise AppError(409, "pages_in_active_run", params={"run": exc.run_id}) from exc
     except runstore.MissingPages as exc:
-        raise AppError(404, 'consensus_pages_missing') from exc
+        raise AppError(404, "consensus_pages_missing") from exc
     _start_worker(run_id)
     return get_run(run_id, results="none")
 
@@ -357,7 +364,6 @@ def _effective_page_workers(run, client) -> int:
     return declared
 
 
-
 def _recognize_page(run, item, opts, client, engine, cancel: threading.Event):
     """Recognise a page: blocks emitted, summary, error if any."""
     blocks: list[dict[str, Any]] = []
@@ -365,7 +371,11 @@ def _recognize_page(run, item, opts, client, engine, cancel: threading.Event):
     failure: str | None = None
     events = (
         prefill.model_prelabel_events(
-            run["project_id"], [item["page_id"]], opts, client, "it",
+            run["project_id"],
+            [item["page_id"]],
+            opts,
+            client,
+            "it",
             cancel_event=cancel,
         )
         if client is not None
@@ -464,7 +474,6 @@ def _worker(run_id: int, cancel: threading.Event) -> None:
                 client = inference.get_vllm_client()
             else:
                 from ..adapters import compute_profiles as profilestore
-
                 from . import model_keys
 
                 profile = profilestore.get(profile_id)
@@ -490,7 +499,9 @@ def _worker(run_id: int, cancel: threading.Event) -> None:
         if as_document:
             _recognize_as_document(run_id, run, items, opts, client, cancel)
         same_error = _SameErrorStop()
-        page_workers = 1 if as_document else min(_effective_page_workers(run, client), max(1, len(items)))
+        page_workers = (
+            1 if as_document else min(_effective_page_workers(run, client), max(1, len(items)))
+        )
         if page_workers > 1 and not as_document:
             sem = threading.BoundedSemaphore(page_workers)
             recovery_lock = threading.Lock()
@@ -498,13 +509,17 @@ def _worker(run_id: int, cancel: threading.Event) -> None:
 
             def _run_concurrent_item(it, page_client) -> None:
                 try:
-                    blocks, summary, failure = _recognize_page(run, it, opts, page_client, engine, cancel)
+                    blocks, summary, failure = _recognize_page(
+                        run, it, opts, page_client, engine, cancel
+                    )
                     if failure and not blocks and not cancel.is_set():
                         with recovery_lock:
                             recovered = _recover_local_server(run, cancel)
                         if recovered and not cancel.is_set():
                             _mark_item(it["id"], "running", error=None)
-                            blocks, summary, failure = _recognize_page(run, it, opts, page_client, engine, cancel)
+                            blocks, summary, failure = _recognize_page(
+                                run, it, opts, page_client, engine, cancel
+                            )
                     same_error.note(failure)
                     _finish_item(run_id, it, blocks, summary, failure, cancel)
                 finally:
@@ -559,9 +574,16 @@ def _worker(run_id: int, cancel: threading.Event) -> None:
                 # A local server that died halfway (on a small Mac the GPU can time out and the
                 # server exits) must not make the page fail: it is restarted and the page is retried
                 # once. Only if the failed attempt wrote nothing, so no blocks are duplicated.
-                if failure and not blocks and not cancel.is_set() and _recover_local_server(run, cancel):
+                if (
+                    failure
+                    and not blocks
+                    and not cancel.is_set()
+                    and _recover_local_server(run, cancel)
+                ):
                     _mark_item(item["id"], "running", error=None)
-                    blocks, summary, failure = _recognize_page(run, item, opts, client, engine, cancel)
+                    blocks, summary, failure = _recognize_page(
+                        run, item, opts, client, engine, cancel
+                    )
                 same_error.note(failure)
                 _finish_item(run_id, item, blocks, summary, failure, cancel)
 
@@ -669,12 +691,13 @@ class _PrecomputedPage:
 def _recognize_as_document(run_id: int, run, items, opts, client, cancel: threading.Event) -> None:
     """Recognize the run's pages as one document (`document_recognition`), in book
     order; every page is then stored by the same pipeline as a single page."""
+    from ..adapters import pages as pagestore  # noqa: PLC0415
     from . import document_recognition  # noqa: PLC0415
     from . import pages as pagesvc  # noqa: PLC0415
-    from ..adapters import pages as pagestore  # noqa: PLC0415
 
     ordered = sorted(
-        items, key=lambda it: (str(it.get("rel_path") or ""), int(it.get("pdf_page") or 0), int(it["id"]))
+        items,
+        key=lambda it: (str(it.get("rel_path") or ""), int(it.get("pdf_page") or 0), int(it["id"])),
     )
     handled: set[int] = set()
     unread: list[dict] = []
@@ -837,11 +860,13 @@ def import_results(
             f"'{adapter_id}': results can be imported for the models of the Indra gateway only"
         )
     files = {
-        int(path.stem): path for path in folder.iterdir()
+        int(path.stem): path
+        for path in folder.iterdir()
         if path.suffix == ".json" and path.stem.isdigit()
     }
     pages = {
-        int(page["id"]): page for page in pagestore.all_for_project(project_id)
+        int(page["id"]): page
+        for page in pagestore.all_for_project(project_id)
         if int(page["id"]) in files
     }
     done = set() if again else runstore.pages_imported(project_id, adapter_id)
@@ -880,15 +905,25 @@ def import_results(
 
     model = str(adapter.capabilities.served_model_name or adapter_id)
     for start in range(0, len(selected), chunk):
-        page_ids = selected[start:start + chunk]
+        page_ids = selected[start : start + chunk]
         try:
             run_id = runstore.create(
-                project_id, page_ids, engine="model", mode=mode, model_mode="native",
-                stop_policy="none", owner_id=owner_id, model_name=model,
-                adapter_id=adapter_id, provider="import", endpoint=None,
+                project_id,
+                page_ids,
+                engine="model",
+                mode=mode,
+                model_mode="native",
+                stop_policy="none",
+                owner_id=owner_id,
+                model_name=model,
+                adapter_id=adapter_id,
+                provider="import",
+                endpoint=None,
             )
         except runstore.ModelBusy as exc:
-            raise ValueError(f"recognition #{exc.run_id} is running: import when it has ended") from exc
+            raise ValueError(
+                f"recognition #{exc.run_id} is running: import when it has ended"
+            ) from exc
         except runstore.PagesBusy as exc:
             raise ValueError(f"some pages are in the running recognition #{exc.run_id}") from exc
         report["runs"].append(run_id)
@@ -898,14 +933,18 @@ def import_results(
     return report
 
 
-def _run_import(run_id: int, adapter, model: str, files: dict, pages: dict, progress) -> dict[str, int]:
+def _run_import(
+    run_id: int, adapter, model: str, files: dict, pages: dict, progress
+) -> dict[str, int]:
     """One import run, in the caller's thread: a page per file, as `_worker` does."""
     cancel = threading.Event()
     run = None
     try:
         run = runstore.start(run_id, _now())
         opts = prefill.PrelabelOptions(
-            mode=run["mode"], model_mode="native", recognition_run_id=run_id,
+            mode=run["mode"],
+            model_mode="native",
+            recognition_run_id=run_id,
             keep_source_pixels=True,
             # The labels are the model's: a block is not re-guessed from the pixels.
             # (The geometric check also costs about a second per block.)
@@ -915,7 +954,9 @@ def _run_import(run_id: int, adapter, model: str, files: dict, pages: dict, prog
             page_id = int(item["page_id"])
             _mark_item(item["id"], "running", started_at=_now(), error=None)
             try:
-                client = _ImportedPage(adapter, model, _imported_payload(files[page_id], pages[page_id]))
+                client = _ImportedPage(
+                    adapter, model, _imported_payload(files[page_id], pages[page_id])
+                )
             except ValueError as exc:
                 blocks, summary, failure = [], None, str(exc)
             else:
@@ -925,14 +966,21 @@ def _run_import(run_id: int, adapter, model: str, files: dict, pages: dict, prog
                 progress(page_id, failure)
         counts = runstore.count_items(run_id)
         runstore.finish(
-            run_id, run["job_id"],
+            run_id,
+            run["job_id"],
             state="finished_with_errors" if counts.get("failed", 0) else "finished",
-            job_state="finished", ended=_now(),
+            job_state="finished",
+            ended=_now(),
         )
         return counts
     except BaseException as exc:
         # An interrupted import (Ctrl-C included) must not leave a run that looks alive.
-        runstore.fail(run_id, run["job_id"] if run else None, error=str(exc) or type(exc).__name__, ended=_now())
+        runstore.fail(
+            run_id,
+            run["job_id"] if run else None,
+            error=str(exc) or type(exc).__name__,
+            ended=_now(),
+        )
         raise
 
 
@@ -957,7 +1005,7 @@ def _set_paused(run_id: int, paused: bool, lang: str | None = None) -> dict[str,
             else:
                 _PAUSED.discard(run_id)
     if not live or run["state"] not in {"queued", "running"}:
-        raise AppError(409, 'run_not_active')
+        raise AppError(409, "run_not_active")
     runstore.set_paused(run["job_id"], paused)
     return get_run(run_id, results="none")
 
@@ -972,22 +1020,26 @@ def resume_run(run_id: int, lang: str | None = None) -> dict[str, Any]:
 
 
 def retry_failed_run(
-    run_id: int, *, owner_id: int | None = None, allow_stop: bool = False, lang: str | None = None,
+    run_id: int,
+    *,
+    owner_id: int | None = None,
+    allow_stop: bool = False,
+    lang: str | None = None,
 ) -> dict[str, Any]:
     run = get_run(run_id, results="none")
     if run["state"] in {"queued", "running"}:
-        raise AppError(409, 'wait_session_end')
+        raise AppError(409, "wait_session_end")
     page_ids = [
-        int(item["page_id"])
-        for item in run["items"]
-        if item["state"] in {"failed", "cancelled"}
+        int(item["page_id"]) for item in run["items"] if item["state"] in {"failed", "cancelled"}
     ]
     if not page_ids:
-        raise AppError(409, 'session_no_retry_pages')
+        raise AppError(409, "session_no_retry_pages")
     # A run on a saved model is retried on the same model (with the retrier's key),
     # never on whatever model is active now.
     profile_id = (
-        runstore.run_profile_id(run["job_id"]) if run["engine"] == "model" and run.get("job_id") else None
+        runstore.run_profile_id(run["job_id"])
+        if run["engine"] == "model" and run.get("job_id")
+        else None
     )
     return create_run(
         int(run["project_id"]),
@@ -1020,13 +1072,12 @@ def reconcile_runs() -> None:
         _start_worker(run_id)
 
 
-
 def export_run(run_id: int, scope: str, collection: int | str | None = None) -> dict[str, Any]:
     """The run's pages and blocks; `collection` limits them to one collection
     (an id, or `"none"` for the pages without one)."""
     run = get_run(run_id)
     if scope not in {"raw", "reviewed"}:
-        raise AppError(422, 'export_invalid')
+        raise AppError(422, "export_invalid")
     items = run["items"]
     collection_out = None
     if collection is not None:
@@ -1080,10 +1131,19 @@ def export_run(run_id: int, scope: str, collection: int | str | None = None) -> 
     return {
         "schema": "tabularium-recognition-export/v1",
         "scope": scope,
-        "run": {key: run[key] for key in (
-            "id", "project_id", "model_name", "adapter_id", "provider", "endpoint",
-            "created_at", "ended_at",
-        )},
+        "run": {
+            key: run[key]
+            for key in (
+                "id",
+                "project_id",
+                "model_name",
+                "adapter_id",
+                "provider",
+                "endpoint",
+                "created_at",
+                "ended_at",
+            )
+        },
         "collection": collection_out,
         "pages": pages,
     }
@@ -1154,8 +1214,8 @@ def _run_archival_zip(
     title: str,
     lang: str | None = None,
 ):
-    from . import export_formats  # noqa: PLC0415
     from ..adapters import pages as pagestore  # noqa: PLC0415
+    from . import export_formats  # noqa: PLC0415
 
     grids = _table_grids(exported)
     items: list[dict[str, Any]] = []
@@ -1218,11 +1278,7 @@ def _run_text(exported: dict[str, Any], grids: dict[int, dict] | None = None) ->
     """The readable export, by page and block."""
     sections: list[str] = []
     for page in exported["pages"]:
-        content = [
-            txt
-            for block in page["blocks"]
-            if (txt := _block_text(block, grids))
-        ]
+        content = [txt for block in page["blocks"] if (txt := _block_text(block, grids))]
         sections.append(f"=== {page['rel_path']} ===\n" + "\n\n".join(content))
     return "\n\n".join(sections).rstrip() + "\n"
 
@@ -1241,9 +1297,9 @@ def _table_grids(exported: dict[str, Any]) -> dict[int, dict]:
 
 
 def _run_pdf(exported: dict[str, Any]):
+    from ..adapters import pages as pagestore  # noqa: PLC0415
     from . import pages as pagesvc  # noqa: PLC0415
     from . import searchable_pdf  # noqa: PLC0415
-    from ..adapters import pages as pagestore  # noqa: PLC0415
 
     grids = _table_grids(exported)
 
@@ -1255,7 +1311,11 @@ def _run_pdf(exported: dict[str, Any]):
                 try:
                     image = pagesvc.load_source_image(row)
                 except Exception:  # noqa: BLE001 - one unreadable scan must not truncate the file
-                    log.warning("searchable PDF: page %s has no readable image", page["page_id"], exc_info=True)
+                    log.warning(
+                        "searchable PDF: page %s has no readable image",
+                        page["page_id"],
+                        exc_info=True,
+                    )
             yield searchable_pdf.PdfPageInput(
                 image=image,
                 dpi=searchable_pdf.page_dpi(row, image),
@@ -1271,18 +1331,39 @@ def _run_csv(exported: dict[str, Any], grids: dict[int, dict] | None = None) -> 
     """UTF-8 CSV, one row per block, ready for a spreadsheet."""
     output = io.StringIO(newline="")
     writer = csv.writer(output)
-    writer.writerow((
-        "run_id", "page_id", "rel_path", "page_state", "block_id", "label",
-        "kind", "content", "order", "confirmed", "source", "points",
-    ))
+    writer.writerow(
+        (
+            "run_id",
+            "page_id",
+            "rel_path",
+            "page_state",
+            "block_id",
+            "label",
+            "kind",
+            "content",
+            "order",
+            "confirmed",
+            "source",
+            "points",
+        )
+    )
     for page in exported["pages"]:
         blocks = page["blocks"] or [{}]
         for block in blocks:
-            writer.writerow((
-                exported["run"]["id"], page["page_id"], page["rel_path"], page["state"],
-                block.get("id", ""), block.get("label", ""), block.get("kind", ""),
-                _block_text(block, grids) if block else "", block.get("order_idx", ""),
-                block.get("confirmed", ""), block.get("prefill_source", ""),
-                json.dumps(block.get("points", []), ensure_ascii=False),
-            ))
+            writer.writerow(
+                (
+                    exported["run"]["id"],
+                    page["page_id"],
+                    page["rel_path"],
+                    page["state"],
+                    block.get("id", ""),
+                    block.get("label", ""),
+                    block.get("kind", ""),
+                    _block_text(block, grids) if block else "",
+                    block.get("order_idx", ""),
+                    block.get("confirmed", ""),
+                    block.get("prefill_source", ""),
+                    json.dumps(block.get("points", []), ensure_ascii=False),
+                )
+            )
     return output.getvalue()

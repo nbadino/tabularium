@@ -1,6 +1,7 @@
 // @vitest-environment jsdom
-import { afterEach, describe, expect, it, vi } from 'vitest'
+
 import { cleanup, render, screen } from '@testing-library/react'
+import { afterEach, describe, expect, it, vi } from 'vitest'
 import '@testing-library/jest-dom/vitest'
 import StudioToolbar, { type StudioToolbarProps } from './StudioToolbar'
 
@@ -39,7 +40,10 @@ describe('StudioToolbar', () => {
     expect(rectBtn).not.toHaveClass('btn-primary')
     expect(rectBtn.className).not.toContain('sig-plate')
 
-    const consensusBtn = screen.getByRole('button', { pressed: true, name: /Confronto modelli|Compare models|Consensus/i })
+    const consensusBtn = screen.getByRole('button', {
+      pressed: true,
+      name: /Confronto modelli|Compare models|Consensus/i,
+    })
     expect(consensusBtn).toHaveClass('btn-active')
     expect(consensusBtn).not.toHaveClass('btn-primary')
 

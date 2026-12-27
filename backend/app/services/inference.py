@@ -3,6 +3,7 @@
 Used by evaluation (M6) and playground: full layout, text recognition, table recognition (OTSL).
 The bboxes the model emits are on the 0-1000 scale.
 """
+
 from __future__ import annotations
 
 import base64
@@ -22,19 +23,21 @@ import requests
 from PIL import Image
 
 from .. import config
-from ..models import monkeyocrv2 as reference
-from . import paddle_official
 from ..adapters import inference_config as configstore
 from ..domain import inference as protocol
-from ..domain.inference import (
-    OuterListScanner as _OuterListScanner,
-    llamaindex_base_url as _llamaindex_base_url,
-    llamaindex_pages as _llamaindex_pages,
-    llamaindex_versions as _llamaindex_versions,
-    tolerant_items as _tolerant_items,
-)
 from ..domain import otsl, table_headers
+from ..domain.inference import (
+    LLAMAINDEX_BASE_URL,  # noqa: F401  (re-export)
+    LLAMAINDEX_EU_BASE_URL,  # noqa: F401  (re-export)
+)
+from ..domain.inference import OuterListScanner as _OuterListScanner
+from ..domain.inference import llamaindex_base_url as _llamaindex_base_url
+from ..domain.inference import llamaindex_pages as _llamaindex_pages
+from ..domain.inference import llamaindex_versions as _llamaindex_versions
+from ..domain.inference import tolerant_items as _tolerant_items
+from ..models import monkeyocrv2 as reference
 from ..models.types import CANONICAL_END2END_PROMPT, CANONICAL_TRAIN_PROMPTS
+from . import paddle_official
 from .model_adapters import ModelAdapter, MonkeyOCRv2ParsingAdapter, get_adapter
 from .url_security import is_loopback_url, safe_request
 
@@ -51,13 +54,9 @@ END2END_PROMPT = CANONICAL_END2END_PROMPT
 # the list — the OpenCode gateway of closed models — is recorded as "custom".
 _PROFILE_PROVIDERS = frozenset({"local", "ssh", "vast", "runpod", "modal", "custom", "llamaindex"})
 
-from ..domain.inference import LLAMAINDEX_BASE_URL, LLAMAINDEX_EU_BASE_URL  # noqa: F401  (re-export)
-
 # LlamaCloud host that accepted a key the default (US) host rejected, by key digest:
 # one probe per key and process, then every page goes straight to the right region.
 _LLAMAINDEX_REGION: dict[str, str] = {}
-
-
 
 
 CONNECT_TIMEOUT_S = 10
@@ -151,6 +150,7 @@ def _with_table_hint(adapter: ModelAdapter, prompt: str, hint: str | None) -> st
         return prompt
     return f"{prompt}\n\n{text}"
 
+
 # Semantics identical to `load_image` of `parsing/core_runner.py` (official repo):
 #   - `min_pixels` ENLARGES small images, it does not shrink them. The official pipeline passes
 #     1003520 to the layout call, as a *minimum*.
@@ -211,14 +211,12 @@ def _should_retry_repeat_output(raw: str) -> bool:
     for size in range(1, min(24, len(tokens) // 5) + 1):
         repeats = 1
         cursor = len(tokens) - size
-        while cursor >= size and tokens[cursor:cursor + size] == tokens[cursor - size:cursor]:
+        while cursor >= size and tokens[cursor : cursor + size] == tokens[cursor - size : cursor]:
             repeats += 1
             cursor -= size
         if repeats >= 5:
             return True
     return False
-
-
 
 
 # Sentinel for `_chat(max_pixels=…)`: "not passed" → use the client's cap. `None` cannot serve,
@@ -246,8 +244,6 @@ def _fit_pixels(
         return image
     size = (max(1, int(image.width * scale)), max(1, int(image.height * scale)))
     return image.resize(size, Image.LANCZOS)
-
-
 
 
 # Sentinel to tell "cap not specified by the caller" (use the config default) from "cap removed
@@ -329,10 +325,14 @@ def _repair_xiaomi_layout_regions(layout_page: Image.Image, regions: list[dict])
         lbl = r["label"]
         bx = list(r["bbox"])
         bw, bh = bx[2] - bx[0], bx[3] - bx[1]
-        if (lbl == "content" and bw >= 400 and bh >= 150) or (lbl == "text" and bw >= 500 and bh >= 250):
+        if (lbl == "content" and bw >= 400 and bh >= 150) or (
+            lbl == "text" and bw >= 500 and bh >= 250
+        ):
             px_box = [
-                int(bx[0] / 1000 * w_img), int(bx[1] / 1000 * h_img),
-                int(bx[2] / 1000 * w_img), int(bx[3] / 1000 * h_img),
+                int(bx[0] / 1000 * w_img),
+                int(bx[1] / 1000 * h_img),
+                int(bx[2] / 1000 * w_img),
+                int(bx[3] / 1000 * h_img),
             ]
             if _looks_like_borderless_table(layout_page, px_box):
                 lbl = "table"
@@ -353,16 +353,16 @@ def _repair_xiaomi_layout_regions(layout_page: Image.Image, regions: list[dict])
                 x_iou = max(0, ix2 - ix1) / max(1, ux2 - ux1)
                 v_gap = cb[1] - pt[3]
                 intervening = any(
-                    m["label"] != "table"
-                    and m["bbox"][3] > pt[3] + 5
-                    and m["bbox"][1] < cb[1] - 5
+                    m["label"] != "table" and m["bbox"][3] > pt[3] + 5 and m["bbox"][1] < cb[1] - 5
                     for m in merged[prev_t_idx + 1 :]
                 )
                 if x_iou >= 0.80 and (ux2 - ux1) >= 500 and -20 <= v_gap <= 90 and not intervening:
                     cand = [ux1, min(pt[1], cb[1]), ux2, max(pt[3], cb[3])]
                     px_cand = [
-                        int(cand[0] / 1000 * w_img), int(cand[1] / 1000 * h_img),
-                        int(cand[2] / 1000 * w_img), int(cand[3] / 1000 * h_img),
+                        int(cand[0] / 1000 * w_img),
+                        int(cand[1] / 1000 * h_img),
+                        int(cand[2] / 1000 * w_img),
+                        int(cand[3] / 1000 * h_img),
                     ]
                     if _looks_like_borderless_table(layout_page, px_cand):
                         merged[prev_t_idx]["bbox"] = cand
@@ -408,15 +408,19 @@ def _join_side_by_side_tables(layout_page: Image.Image, regions: list[dict]) -> 
     joined = True
     while joined:
         joined = False
-        tables = [k for k, r in enumerate(out) if r["label"] == "table" and not edge_strip(r["bbox"])]
+        tables = [
+            k for k, r in enumerate(out) if r["label"] == "table" and not edge_strip(r["bbox"])
+        ]
         for n, i in enumerate(tables):
-            for j in tables[n + 1:]:
+            for j in tables[n + 1 :]:
                 a, b = out[i]["bbox"], out[j]["bbox"]
                 if not (side_by_side(a, b) or _covered(a, b) >= 0.8 or _covered(b, a) >= 0.8):
                     continue
                 cand = [min(a[0], b[0]), min(a[1], b[1]), max(a[2], b[2]), max(a[3], b[3])]
                 if any(
-                    r["label"] != "table" and not edge_strip(r["bbox"]) and _covered(r["bbox"], cand) >= 0.5
+                    r["label"] != "table"
+                    and not edge_strip(r["bbox"])
+                    and _covered(r["bbox"], cand) >= 0.5
                     for r in out
                 ):
                     continue
@@ -446,7 +450,9 @@ class VllmClient:
         self.url = (url or config.VLLM_URL).rstrip("/")
         self.model = model or config.VLLM_MODEL
         self.api_key = api_key if api_key is not None else config.VLLM_API_KEY
-        self.extra_headers = extra_headers if extra_headers is not None else config.VLLM_EXTRA_HEADERS
+        self.extra_headers = (
+            extra_headers if extra_headers is not None else config.VLLM_EXTRA_HEADERS
+        )
         self.timeout = timeout
         self.max_retries = max_retries
         # Provider declared by the persisted configuration: it is the truth even when the URL
@@ -486,7 +492,8 @@ class VllmClient:
                 # The cookbook's `qwenvl html` preset sets min_pixels too: the
                 # recommended value applies until the user overrides it.
                 self.min_pixels = image_override.get(
-                    "min_pixels", settings["recommended"]["image"].get("min_pixels"),
+                    "min_pixels",
+                    settings["recommended"]["image"].get("min_pixels"),
                 )
             else:
                 self.min_pixels = None
@@ -533,7 +540,10 @@ class VllmClient:
         return base
 
     def _llamaindex_other_region(
-        self, base: str, response, send: Callable[[str], requests.Response],
+        self,
+        base: str,
+        response,
+        send: Callable[[str], requests.Response],
     ) -> tuple[str, requests.Response]:
         """On a 401/403 from the default host, try the key on the EU host once.
 
@@ -562,8 +572,6 @@ class VllmClient:
         except (ImportError, KeyError, TypeError, ValueError) as exc:
             raise RuntimeError("OCRia-1 settings not available") from exc
         return protocol.llamaindex_configuration(workflow)
-
-
 
     def llamaindex_native_page(
         self,
@@ -612,15 +620,16 @@ class VllmClient:
                 f"{LLAMAINDEX_EU_BASE_URL})"
             )
         if upload.status_code >= 400:
-            raise RuntimeError(f"LlamaCloud upload failed (HTTP {upload.status_code}): {upload.text[:300]}")
+            raise RuntimeError(
+                f"LlamaCloud upload failed (HTTP {upload.status_code}): {upload.text[:300]}"
+            )
         try:
             uploaded = upload.json()
         except ValueError as exc:
             raise RuntimeError("LlamaCloud returned a non-JSON upload") from exc
         file_node = uploaded.get("file") if isinstance(uploaded, dict) else None
         file_id = (
-            uploaded.get("id") or uploaded.get("file_id")
-            if isinstance(uploaded, dict) else None
+            uploaded.get("id") or uploaded.get("file_id") if isinstance(uploaded, dict) else None
         ) or (file_node.get("id") if isinstance(file_node, dict) else None)
         if not file_id:
             raise RuntimeError("LlamaCloud did not return the id of the uploaded file")
@@ -640,7 +649,9 @@ class VllmClient:
         if start.status_code in (401, 403):
             raise RuntimeError("LlamaIndex API key refused when starting the job (HTTP 401/403)")
         if start.status_code >= 400:
-            raise RuntimeError(f"starting the LlamaCloud parse failed (HTTP {start.status_code}): {start.text[:500]}")
+            raise RuntimeError(
+                f"starting the LlamaCloud parse failed (HTTP {start.status_code}): {start.text[:500]}"
+            )
         try:
             started_job = start.json()
         except ValueError as exc:
@@ -648,7 +659,8 @@ class VllmClient:
         job_node = started_job.get("job") if isinstance(started_job, dict) else None
         job_id = (
             started_job.get("id") or started_job.get("job_id")
-            if isinstance(started_job, dict) else None
+            if isinstance(started_job, dict)
+            else None
         ) or (job_node.get("id") if isinstance(job_node, dict) else None)
         if not job_id:
             raise RuntimeError("LlamaCloud did not return the id of the parsing job")
@@ -676,12 +688,18 @@ class VllmClient:
             if response.status_code in (401, 403):
                 raise RuntimeError("LlamaIndex API key refused during polling (HTTP 401/403)")
             if response.status_code >= 400:
-                raise RuntimeError(f"LlamaCloud polling failed (HTTP {response.status_code}): {response.text[:300]}")
+                raise RuntimeError(
+                    f"LlamaCloud polling failed (HTTP {response.status_code}): {response.text[:300]}"
+                )
             try:
                 payload = response.json()
             except ValueError as exc:
                 raise RuntimeError("LlamaCloud returned a non-JSON polling response") from exc
-            current = payload.get("job") if isinstance(payload, dict) and isinstance(payload.get("job"), dict) else payload
+            current = (
+                payload.get("job")
+                if isinstance(payload, dict) and isinstance(payload.get("job"), dict)
+                else payload
+            )
             status = str(current.get("status") or current.get("state") or "").lower()
             if status in {"completed", "success", "succeeded", "done"}:
                 pages = _llamaindex_pages(payload)
@@ -886,7 +904,9 @@ class VllmClient:
         sampling or prompt, so nothing but the page and the key travels.
         """
         if getattr(self.adapter, "native_runner", None) != "indra":
-            raise RuntimeError("the native Indra OCR runner requires an adapter served by the Indra gateway")
+            raise RuntimeError(
+                "the native Indra OCR runner requires an adapter served by the Indra gateway"
+            )
         if not self.native_url:
             raise RuntimeError(
                 f"{self.adapter.capabilities.display_name} gateway not reachable: start it locally, on Vast.ai, or give the URL of "
@@ -953,7 +973,9 @@ class VllmClient:
                 raw_regions = [
                     region
                     for region in paddle_official.detect_layout(
-                        layout_page, threshold=float(workflow["layout_threshold"]), model_dir=layout_dir
+                        layout_page,
+                        threshold=float(workflow["layout_threshold"]),
+                        model_dir=layout_dir,
                     )
                     if region["label"] in XIAOMI_LAYOUT_TASKS
                 ]
@@ -968,12 +990,12 @@ class VllmClient:
                 prefetch_hook()
 
             table_indices = [
-                idx for idx, reg in enumerate(regions)
+                idx
+                for idx, reg in enumerate(regions)
                 if XIAOMI_LAYOUT_TASKS[reg["label"]] == "table"
             ]
             stream_region_idx = (
-                table_indices[0] if len(table_indices) == 1
-                else (0 if len(regions) == 1 else -1)
+                table_indices[0] if len(table_indices) == 1 else (0 if len(regions) == 1 else -1)
             )
             local_mlx = self._uses_local_mlx()
             max_crop_pixels = edge * edge
@@ -981,15 +1003,23 @@ class VllmClient:
             def read(indexed_region: tuple[int, dict]) -> dict:
                 reg_idx, region = indexed_region
                 task = XIAOMI_LAYOUT_TASKS[region["label"]]
-                item = {"bbox": region["bbox"], "label": XIAOMI_LABELS[region["label"]], "content": ""}
+                item = {
+                    "bbox": region["bbox"],
+                    "label": XIAOMI_LABELS[region["label"]],
+                    "content": "",
+                }
                 if task == "skip":
                     return item
                 assert full_page is not None
                 x1, y1, x2, y2 = region["bbox"]
-                crop = full_page.crop((
-                    int(x1 / 1000 * full_page.width), int(y1 / 1000 * full_page.height),
-                    int(x2 / 1000 * full_page.width), int(y2 / 1000 * full_page.height),
-                ))
+                crop = full_page.crop(
+                    (
+                        int(x1 / 1000 * full_page.width),
+                        int(y1 / 1000 * full_page.height),
+                        int(x2 / 1000 * full_page.width),
+                        int(y2 / 1000 * full_page.height),
+                    )
+                )
                 try:
                     if crop.width * crop.height > max_crop_pixels:
                         next_crop = (
@@ -1002,7 +1032,11 @@ class VllmClient:
                             crop = next_crop
 
                     sampling = self._sampling_for(task)
-                    region_delta = on_delta if (on_delta is not None and reg_idx == stream_region_idx) else None
+                    region_delta = (
+                        on_delta
+                        if (on_delta is not None and reg_idx == stream_region_idx)
+                        else None
+                    )
                     with _ACTIVE_XIAOMI_PAGES_LOCK:
                         multi_page_active = _ACTIVE_XIAOMI_PAGES > 1
 
@@ -1012,22 +1046,30 @@ class VllmClient:
                             extra_kw["on_delta"] = region_delta
                         if local_mlx and multi_page_active:
                             extra_kw["extra_headers"] = {"X-Xiaomi-Batch-Hint": "1"}
-                        return (self._chat(
-                            crop,
-                            self.adapter.prompt_for(task),
-                            max_tokens=self._output_budget(self.adapter.region_max_tokens),
-                            max_pixels=None,
-                            sampling=sampling,
-                            task=task,
-                            cancel_event=cancel_event,
-                            **extra_kw,
-                        ) or "").strip()
+                        return (
+                            self._chat(
+                                crop,
+                                self.adapter.prompt_for(task),
+                                max_tokens=self._output_budget(self.adapter.region_max_tokens),
+                                max_pixels=None,
+                                sampling=sampling,
+                                task=task,
+                                cancel_event=cancel_event,
+                                **extra_kw,
+                            )
+                            or ""
+                        ).strip()
 
                     item["content"] = ask(sampling)
                     # The vendor's optional retry (`--retry-repetitive`): a region that reads as
                     # a decoding loop is asked again with a presence penalty.
-                    if workflow.get("retry_repetitive") and protocol.looks_repetitive(item["content"]):
-                        retry = {**(sampling or {}), "presence_penalty": float(workflow.get("retry_presence_penalty", 1.5))}
+                    if workflow.get("retry_repetitive") and protocol.looks_repetitive(
+                        item["content"]
+                    ):
+                        retry = {
+                            **(sampling or {}),
+                            "presence_penalty": float(workflow.get("retry_presence_penalty", 1.5)),
+                        }
                         item["content"] = ask(retry)
                     return item
                 finally:
@@ -1041,7 +1083,9 @@ class VllmClient:
                 other_indices = [idx for idx in range(len(regions)) if idx != t_idx]
                 ordered: list[dict | None] = [None] * len(regions)
                 with ThreadPoolExecutor(max_workers=min(8, len(other_indices))) as pool:
-                    for idx, res in zip(other_indices, pool.map(read, ((i, regions[i]) for i in other_indices))):
+                    for idx, res in zip(
+                        other_indices, pool.map(read, ((i, regions[i]) for i in other_indices))
+                    ):
                         ordered[idx] = res
                 ordered[t_idx] = read((t_idx, regions[t_idx]))
                 return [r for r in ordered if r is not None]
@@ -1057,7 +1101,9 @@ class VllmClient:
                     ordered_batch[t_idx] = read((t_idx, regions[t_idx]))
                 if other_indices:
                     with ThreadPoolExecutor(max_workers=min(4, len(other_indices))) as pool:
-                        for idx, res in zip(other_indices, pool.map(read, ((i, regions[i]) for i in other_indices))):
+                        for idx, res in zip(
+                            other_indices, pool.map(read, ((i, regions[i]) for i in other_indices))
+                        ):
                             ordered_batch[idx] = res
                 return [r for r in ordered_batch if r is not None]
 
@@ -1124,7 +1170,11 @@ class VllmClient:
             if hardware.pick_serve_runtime(self.adapter.capabilities) == hardware.RUNTIME_MLX:
                 backend = "mlx-vlm-server"
         items = paddle_official.parse_page(
-            image, self.url, self.model, image.width, image.height,
+            image,
+            self.url,
+            self.model,
+            image.width,
+            image.height,
             vl_rec_backend=backend,
         )
         for item in items:
@@ -1152,8 +1202,7 @@ class VllmClient:
             return True
         url_lower = self.url.lower()
         return not any(
-            loc in url_lower
-            for loc in ("127.0.0.1", "localhost", "0.0.0.0", "::1", "local")
+            loc in url_lower for loc in ("127.0.0.1", "localhost", "0.0.0.0", "::1", "local")
         )
 
     @property
@@ -1202,9 +1251,7 @@ class VllmClient:
         # own image protocol from any client cap (see MinerU2.5).
         if max_pixels is _CLIENT_MAX_PIXELS:
             cap = (
-                None
-                if getattr(self.adapter, "native_image_resolution", False)
-                else self.max_pixels
+                None if getattr(self.adapter, "native_image_resolution", False) else self.max_pixels
             )
         else:
             cap = max_pixels
@@ -1212,7 +1259,9 @@ class VllmClient:
             min_pixels = self.min_pixels
         prepared = _fit_pixels(image, min_pixels=min_pixels, max_pixels=cap)
         prepared.convert("RGB").save(
-            buf, format="PNG", compress_level=1 if not self.is_cloud else 6,
+            buf,
+            format="PNG",
+            compress_level=1 if not self.is_cloud else 6,
         )
         data_uri = "data:image/png;base64," + base64.b64encode(buf.getvalue()).decode("ascii")
         # Some upstream clients use non-streaming OpenAI responses. We keep their protocol;
@@ -1230,7 +1279,8 @@ class VllmClient:
             data_uri,
             prompt,
             prompt_prefix=prompt_prefix,
-            text_first=getattr(self.adapter, "multimodal_content_order", "image-text") == "text-image",
+            text_first=getattr(self.adapter, "multimodal_content_order", "image-text")
+            == "text-image",
         )
         payload = protocol.openai_request(
             self.model,
@@ -1316,9 +1366,7 @@ class VllmClient:
                 self.last_trace = {
                     "elapsed_s": round(ended - started, 3),
                     "ttft_s": (
-                        round(first_token_at - started, 3)
-                        if first_token_at is not None
-                        else None
+                        round(first_token_at - started, 3) if first_token_at is not None else None
                     ),
                     "prompt_tokens": usage.get("prompt_tokens"),
                     "completion_tokens": completion_tokens,
@@ -1585,7 +1633,12 @@ class VllmClient:
         pages = 0
         for image in images:
             try:
-                content.append({"type": "image_url", "image_url": {"url": _page_data_uri(image, self.max_pixels)}})
+                content.append(
+                    {
+                        "type": "image_url",
+                        "image_url": {"url": _page_data_uri(image, self.max_pixels)},
+                    }
+                )
             finally:
                 close = getattr(image, "close", None)
                 if callable(close):
@@ -1593,9 +1646,13 @@ class VllmClient:
             pages += 1
         content.append({"type": "text", "text": "<PAGE><image>" * pages + "Multi page parsing."})
         payload = protocol.openai_request(
-            self.model, content, max_tokens=max_tokens, stream=True,
+            self.model,
+            content,
+            max_tokens=max_tokens,
+            stream=True,
             system_prompt=getattr(self.adapter, "system_prompt", None),
-            sampling=self._sampling_for("end2end"), adapter_id=self.adapter.adapter_id,
+            sampling=self._sampling_for("end2end"),
+            adapter_id=self.adapter.adapter_id,
         )
         overrides = getattr(self.adapter, "document_request_overrides", None)
         payload.update(overrides(pages) if callable(overrides) else {})
@@ -1634,7 +1691,9 @@ class VllmClient:
                             on_delta(delta)
         except (requests.exceptions.ConnectionError, requests.exceptions.Timeout) as exc:
             if not chunks:
-                raise UploadFailed(f"request of {pages} pages interrupted ({self.url}): {exc}") from exc
+                raise UploadFailed(
+                    f"request of {pages} pages interrupted ({self.url}): {exc}"
+                ) from exc
             # The pages already streamed are kept by the caller; the rest is retried.
             finish_reason = "interrupted"
         return "".join(chunks), finish_reason, usage
@@ -1664,6 +1723,7 @@ class VllmClient:
             return False
         try:
             from . import hardware
+
             return hardware.pick_serve_runtime(self.adapter.capabilities) == hardware.RUNTIME_MLX
         except Exception:  # noqa: BLE001
             return False
@@ -1675,6 +1735,7 @@ class VllmClient:
         sampling = dict(sampling_for(task) or {}) if callable(sampling_for) else {}
         try:
             from . import model_settings
+
             settings = model_settings.get_settings(self.adapter.adapter_id)
             sampling.update(settings["effective"]["generation"])
             # On the MLX path the official recipe lacks the n-gram logits processor (mlx-vlm
@@ -1703,7 +1764,9 @@ class VllmClient:
         return sampling or None
 
     def layout(
-        self, image: Image.Image, on_delta: Callable[[str], None] | None = None,
+        self,
+        image: Image.Image,
+        on_delta: Callable[[str], None] | None = None,
         cancel_event: threading.Event | None = None,
         total_timeout: float | None = None,
     ) -> list[dict]:
@@ -1798,24 +1861,30 @@ class VllmClient:
                 # the image and the prompt.
                 end2end_tokens = min(end2end_tokens, self._output_budget(int(native_budget)))
         sampling = self._sampling_for("end2end")
-        raw = precomputed if precomputed is not None else self._chat(
-            prepared,
-            prompt,
-            task="end2end",
-            max_tokens=end2end_tokens,
-            total_timeout=total_timeout,
-            # JSON adapters can close early after the list; this model instead emits markdown
-            # with <|det|> markers.
-            stop_when_complete_list=getattr(self.adapter, "end2end_output_format", "list") == "list",
-            sampling=sampling,
-            on_delta=on_delta,
-            cancel_event=cancel_event,
+        raw = (
+            precomputed
+            if precomputed is not None
+            else self._chat(
+                prepared,
+                prompt,
+                task="end2end",
+                max_tokens=end2end_tokens,
+                total_timeout=total_timeout,
+                # JSON adapters can close early after the list; this model instead emits markdown
+                # with <|det|> markers.
+                stop_when_complete_list=getattr(self.adapter, "end2end_output_format", "list")
+                == "list",
+                sampling=sampling,
+                on_delta=on_delta,
+                cancel_event=cancel_event,
+            )
         )
 
         def valid_items(value: str) -> list[dict]:
             parsed = self._parse_items(value)
             return [
-                item for item in parsed
+                item
+                for item in parsed
                 if isinstance(item.get("bbox"), (list, tuple))
                 and len(item["bbox"]) == 4
                 and (item.get("label") or item.get("category"))
@@ -1835,7 +1904,9 @@ class VllmClient:
         # MonkeyOCR retry: the raw response is still the authoritative output
         # to inspect and a second 8 GB generation can exceed the request
         # budget without adding evidence.
-        native_grounded = getattr(self.adapter, "end2end_output_format", "list") == "grounded-markdown"
+        native_grounded = (
+            getattr(self.adapter, "end2end_output_format", "list") == "grounded-markdown"
+        )
         if not native_grounded and (
             (not first_valid and monkey_native_retry)
             or (first_valid and monkey_native_retry and _should_retry_repeat_output(raw))
@@ -1850,7 +1921,8 @@ class VllmClient:
                 task="end2end",
                 max_tokens=end2end_tokens,
                 total_timeout=total_timeout,
-                stop_when_complete_list=getattr(self.adapter, "end2end_output_format", "list") == "list",
+                stop_when_complete_list=getattr(self.adapter, "end2end_output_format", "list")
+                == "list",
                 sampling=retry_sampling,
                 on_delta=on_delta,
                 cancel_event=cancel_event,
@@ -1859,10 +1931,14 @@ class VllmClient:
             if len(retry_valid) >= len(first_valid) and retry_valid:
                 raw = retry_raw
             elif not first_valid:
-                raise RuntimeError("MonkeyOCRv2 produced an invalid END2END output even after the native retry")
+                raise RuntimeError(
+                    "MonkeyOCRv2 produced an invalid END2END output even after the native retry"
+                )
         elif not first_valid and not native_grounded:
             name = getattr(self.adapter.capabilities, "display_name", self.adapter.adapter_id)
-            raise RuntimeError(f"{name} produced an END2END output that does not follow the model's format")
+            raise RuntimeError(
+                f"{name} produced an END2END output that does not follow the model's format"
+            )
         cleaned = []
         for item in self._parse_items(raw):
             bbox = item.get("bbox")
@@ -1875,7 +1951,9 @@ class VllmClient:
                 continue
             if getattr(self.adapter.capabilities, "coordinate_system", "") == "image-pixels":
                 values = protocol.pixel_bbox_to_normalized(
-                    values, prepared.width, prepared.height,
+                    values,
+                    prepared.width,
+                    prepared.height,
                     getattr(self.adapter, "end2end_resize_grid", None),
                 )
             if values[0] >= values[2] or values[1] >= values[3]:
@@ -1915,7 +1993,9 @@ class VllmClient:
             prompt,
             task=task,
             max_tokens=self._output_budget(
-                TABLE_MAX_TOKENS if task == "table" else int(getattr(self.adapter, "text_max_tokens", 3072))
+                TABLE_MAX_TOKENS
+                if task == "table"
+                else int(getattr(self.adapter, "text_max_tokens", 3072))
             ),
             total_timeout=total_timeout,
             sampling=self._sampling_for(task),
@@ -1933,10 +2013,7 @@ class VllmClient:
         # PaddleOCR-VL can emit HTML in the full pipeline, but the standalone vLLM server
         # Tabularium uses can return native OTSL for the same task. We detect the actual format
         # first: converting OTSL as HTML empties it completely.
-        if (
-            self.adapter.capabilities.table_format == "html"
-            and not otsl.looks_like_otsl(text)
-        ):
+        if self.adapter.capabilities.table_format == "html" and not otsl.looks_like_otsl(text):
             text = otsl.html_to_otsl(text)
         return otsl.otsl_to_grid(text)
 
@@ -2047,9 +2124,7 @@ class VllmClient:
         # the whole grid with empty columns (observed: 17 columns on a table that has 9).
         # Shorter rows are completed with empty cells, longer ones are truncated by pouring the
         # excess into the last cell, so no text is lost.
-        widths = Counter(
-            max((c["c"] + c["colspan"]) for c in row) for row in rows
-        )
+        widths = Counter(max((c["c"] + c["colspan"]) for c in row) for row in rows)
         cols = widths.most_common(1)[0][0]
 
         cells: list[dict] = []
@@ -2067,25 +2142,23 @@ class VllmClient:
                 seen.update(range(cell["c"], cell["c"] + colspan))
             for c in range(cols):
                 if c not in seen:
-                    cells.append(
-                        {"r": r, "c": c, "rowspan": 1, "colspan": 1, "text": ""}
-                    )
+                    cells.append({"r": r, "c": c, "rowspan": 1, "colspan": 1, "text": ""})
             if overflow:
-                last = max(
-                    (c for c in cells if c["r"] == r), key=lambda c: c["c"]
-                )
+                last = max((c for c in cells if c["r"] == r), key=lambda c: c["c"])
                 last["text"] = " ".join(
                     part for part in [last.get("text", "").strip(), *overflow] if part
                 )
 
         # On the grid already stitched together, not on the single bands: the header is only in
         # the first one and the data columns are counted over all of them.
-        return table_headers.repair_flat_header({
-            "rows": len(rows),
-            "cols": cols,
-            "cells": sorted(cells, key=lambda c: (c["r"], c["c"])),
-            "phantom_cols": [],
-        })
+        return table_headers.repair_flat_header(
+            {
+                "rows": len(rows),
+                "cols": cols,
+                "cells": sorted(cells, key=lambda c: (c["r"], c["c"])),
+                "phantom_cols": [],
+            }
+        )
 
     @staticmethod
     def _band_boxes(
@@ -2110,10 +2183,7 @@ class VllmClient:
         # No known boundary: bands of fixed height, generous but below the threshold beyond
         # which the model starts merging the columns.
         step = max(200, image.height // max(1, round(image.height / 1200)))
-        return [
-            (top, min(top + step, image.height))
-            for top in range(0, image.height, step)
-        ]
+        return [(top, min(top + step, image.height)) for top in range(0, image.height, step)]
 
     def ping(self, timeout: float | None = None) -> bool:
         # The Google protocol has no `/models`: availability is tried with the same minimal
@@ -2179,9 +2249,7 @@ class VllmClient:
                 raw_list = data.get("data")
                 if isinstance(raw_list, list):
                     models = [
-                        str(m.get("id"))
-                        for m in raw_list
-                        if isinstance(m, dict) and "id" in m
+                        str(m.get("id")) for m in raw_list if isinstance(m, dict) and "id" in m
                     ]
                 elif "id" in data:
                     models = [str(data["id"])]
@@ -2218,7 +2286,6 @@ class VllmClient:
                 "is_cloud": self.is_cloud,
                 "error": str(exc),
             }
-
 
     def _test_native_sidecar(self, timeout: float = 10.0) -> dict:
         """Readiness of a recipe whose only server is the vendor's sidecar.
@@ -2273,6 +2340,7 @@ class VllmClient:
 
         if not self.api_key:
             return result(False, "LlamaIndex API key missing")
+
         def send(host: str) -> requests.Response:
             return safe_request(
                 "GET",
@@ -2295,13 +2363,14 @@ class VllmClient:
                 f"to its region (US {LLAMAINDEX_BASE_URL}, EU {LLAMAINDEX_EU_BASE_URL})",
             )
         if response.status_code >= 400:
-            return result(False, f"LlamaCloud versions endpoint not available (HTTP {response.status_code})")
+            return result(
+                False, f"LlamaCloud versions endpoint not available (HTTP {response.status_code})"
+            )
         try:
             versions = _llamaindex_versions(response.json())
         except ValueError:
             versions = []
         return result(True, None, versions)
-
 
     def _test_google_connection(self, timeout: float = 10.0) -> dict:
         """Test of the Google gateway: a minimal text→text generation.
@@ -2381,6 +2450,7 @@ def get_inference_config() -> dict:
     credential_ref = rows.get("inference_credential_ref")
     if credential_ref:
         from . import vault
+
         api_key = vault.get(credential_ref)
 
     extra_headers_raw = rows.get("inference_extra_headers")
@@ -2395,11 +2465,7 @@ def get_inference_config() -> dict:
         extra_headers = config.VLLM_EXTRA_HEADERS
 
     timeout_raw = rows.get("inference_timeout")
-    timeout = (
-        int(timeout_raw)
-        if timeout_raw and timeout_raw.isdigit()
-        else config.VLLM_TIMEOUT
-    )
+    timeout = int(timeout_raw) if timeout_raw and timeout_raw.isdigit() else config.VLLM_TIMEOUT
 
     max_pixels_raw = rows.get("inference_max_pixels")
     if max_pixels_raw and max_pixels_raw.isdigit():
@@ -2416,7 +2482,11 @@ def get_inference_config() -> dict:
     # Unlimited endpoint can silently receive MonkeyOCRv2's prompt/parser. The adapter saved
     # with the configuration is the declared one; a guess from the served name only fills in
     # when nothing was saved.
-    adapter_id = rows.get("inference_adapter_id") or _adapter_for_endpoint(model, url) or "monkeyocrv2-parsing"
+    adapter_id = (
+        rows.get("inference_adapter_id")
+        or _adapter_for_endpoint(model, url)
+        or "monkeyocrv2-parsing"
+    )
     provider = rows.get("inference_provider") or _provider_for_endpoint(url)
     resource_id = rows.get("inference_resource_id") or None
     provider_credential_ref = rows.get("inference_provider_credential_ref") or None
@@ -2448,13 +2518,15 @@ def get_inference_config() -> dict:
                 or hardware.get("instance_id")
                 or hardware.get("pod_id")
                 or ""
-            ) or None
+            )
+            or None
         )
         ref = profile["credential_ref"] or ""
         if ref.startswith("env:"):
             api_key = os.environ.get(ref[4:], "")
         elif ref.startswith("vault:"):
             from . import vault
+
             api_key = vault.get(ref)
         elif ref == "meta:inference_api_key":
             api_key = rows.get("inference_api_key", "")
@@ -2508,6 +2580,7 @@ def _native_url(adapter_id: str, provider: str | None, url: str) -> str | None:
     if adapter_id in {"teleocr", "glm-ocr", "mineru2.5"} and provider == "vast":
         try:
             from . import cloud_manager
+
             tunnel = cloud_manager.get_tunnel_status()
             if tunnel.running and getattr(tunnel, "native_local_port", None):
                 return f"http://127.0.0.1:{tunnel.native_local_port}"
@@ -2603,6 +2676,7 @@ def save_inference_config(cfg: dict) -> None:
         items.append(("inference_model", str(cfg["model"]).strip()))
     if "api_key" in cfg:
         from . import vault
+
         value = str(cfg["api_key"]).strip()
         items.append(("inference_credential_ref", vault.put("inference", value) if value else ""))
         # Rimuove l'eventuale valore legacy in chiaro.
@@ -2633,14 +2707,14 @@ def save_inference_config(cfg: dict) -> None:
         # (or no cap). A per-model override stays in Settings → Models.
         items.append(("inference_max_pixels", ""))
     elif "model" in cfg or "url" in cfg:
-        inferred = _adapter_for_endpoint(
-            str(cfg.get("model") or ""), str(cfg.get("url") or "")
-        )
+        inferred = _adapter_for_endpoint(str(cfg.get("model") or ""), str(cfg.get("url") or ""))
         if inferred:
             items.append(("inference_adapter_id", inferred))
     identity_changed = any(key in cfg for key in ("url", "model", "adapter_id"))
     if identity_changed:
-        provider = str(cfg.get("provider") or _provider_for_endpoint(str(cfg.get("url") or ""))).strip()
+        provider = str(
+            cfg.get("provider") or _provider_for_endpoint(str(cfg.get("url") or ""))
+        ).strip()
         # `compute_profiles.provider` has a CHECK with the list of physical providers; an
         # external endpoint such as the OpenCode gateway is "custom" in the profile (it stays
         # remote, so `is_cloud` is true) even if the in-memory `provider` can carry the more
@@ -2649,10 +2723,12 @@ def save_inference_config(cfg: dict) -> None:
             provider = "custom"
         items.append(("inference_provider", provider))
         items.append(("inference_resource_id", str(cfg.get("resource_id") or "").strip()))
-        items.append((
-            "inference_provider_credential_ref",
-            str(cfg.get("provider_credential_ref") or "").strip(),
-        ))
+        items.append(
+            (
+                "inference_provider_credential_ref",
+                str(cfg.get("provider_credential_ref") or "").strip(),
+            )
+        )
 
     profile_update = None
     deactivate_profile = False
@@ -2676,8 +2752,10 @@ def save_inference_config(cfg: dict) -> None:
             ),
             # Empty string = "the key was removed"; None = "leave it as it is".
             "credential_ref": (
-                "vault:inference" if str(cfg.get("api_key") or "").strip()
-                else "" if "api_key" in cfg
+                "vault:inference"
+                if str(cfg.get("api_key") or "").strip()
+                else ""
+                if "api_key" in cfg
                 else None
             ),
         }
@@ -2745,6 +2823,7 @@ def profile_credential(ref: str | None) -> str:
         return os.environ.get(ref[4:], "")
     if ref.startswith("vault:"):
         from . import vault
+
         return vault.get(ref)
     # Secret values never belong in a profile row. A missing/unknown ref is
     # deliberately treated as no credential instead of being echoed.

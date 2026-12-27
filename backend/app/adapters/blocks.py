@@ -8,6 +8,7 @@ service that decides which block to keep.
 `writing()` is a small unit of work: the caller keeps the scope (one page) and the order
 of operations, the adapter owns the SQL.
 """
+
 from __future__ import annotations
 
 import json
@@ -33,7 +34,12 @@ class PageWriter:
         return dict(row) if row is not None else None
 
     def has_blocks(self, page_id: int) -> bool:
-        return self._conn.execute("SELECT 1 FROM blocks WHERE page_id=? LIMIT 1", (page_id,)).fetchone() is not None
+        return (
+            self._conn.execute(
+                "SELECT 1 FROM blocks WHERE page_id=? LIMIT 1", (page_id,)
+            ).fetchone()
+            is not None
+        )
 
     def human_blocks(self, page_id: int) -> int:
         """Blocks a person drew or verified: what `replace_drafts` never deletes."""
@@ -102,7 +108,9 @@ class PageWriter:
 
     def kept_boxes(self, page_id: int) -> list[tuple[float, float, float, float]]:
         """Boxes of the blocks on the page now: after `replace_blocks`, the ones it kept."""
-        rows = self._conn.execute("SELECT points FROM blocks WHERE page_id=?", (page_id,)).fetchall()
+        rows = self._conn.execute(
+            "SELECT points FROM blocks WHERE page_id=?", (page_id,)
+        ).fetchall()
         boxes = []
         for row in rows:
             points = json.loads(row["points"] or "[]")
@@ -157,7 +165,9 @@ class PageWriter:
         self._conn.execute(
             "UPDATE pages SET annotation_revision=annotation_revision+1 WHERE id=?", (page_id,)
         )
-        row = self._conn.execute("SELECT annotation_revision FROM pages WHERE id=?", (page_id,)).fetchone()
+        row = self._conn.execute(
+            "SELECT annotation_revision FROM pages WHERE id=?", (page_id,)
+        ).fetchone()
         self._conn.commit()
         return int(row[0]) if row is not None else 0
 

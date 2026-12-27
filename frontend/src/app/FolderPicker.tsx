@@ -6,8 +6,8 @@
  * administrators (it shows the server's filesystem): those who are not see only the text field.
  */
 import { useEffect, useState } from 'react'
-import { apiGet } from '../lib/api'
 import { useI18n } from '../i18n'
+import { apiGet } from '../lib/api'
 import { ErrorNotice, Modal } from './ui'
 
 interface BrowseOut {
@@ -36,7 +36,11 @@ export function FolderPicker({
     setLoading(true)
     setError(null)
     try {
-      setAt(await apiGet<BrowseOut>(`/system/fs/browse${path ? `?path=${encodeURIComponent(path)}` : ''}`))
+      setAt(
+        await apiGet<BrowseOut>(
+          `/system/fs/browse${path ? `?path=${encodeURIComponent(path)}` : ''}`,
+        ),
+      )
     } catch (e) {
       // A path written by hand that does not exist must not block: start again from the home
       // folder.
@@ -70,7 +74,12 @@ export function FolderPicker({
           <button type="button" className="btn ml-auto" onClick={onClose}>
             {t('common.cancel')}
           </button>
-          <button type="button" className="btn btn-primary" disabled={!at} onClick={() => at && onPick(at.path)}>
+          <button
+            type="button"
+            className="btn btn-primary"
+            disabled={!at}
+            onClick={() => at && onPick(at.path)}
+          >
             {t('projects.picker.use')}
           </button>
         </div>
@@ -81,15 +90,26 @@ export function FolderPicker({
         {at && (
           <>
             <div className="flex items-center gap-2">
-              <button type="button" className="btn btn-sm" disabled={!at.parent || loading} onClick={() => at.parent && void open(at.parent)}>
+              <button
+                type="button"
+                className="btn btn-sm"
+                disabled={!at.parent || loading}
+                onClick={() => at.parent && void open(at.parent)}
+              >
                 ↑ {t('projects.picker.up')}
               </button>
-              <span className="mono min-w-0 flex-1 truncate text-[12px]" title={at.path}>{at.path}</span>
+              <span className="mono min-w-0 flex-1 truncate text-[12px]" title={at.path}>
+                {at.path}
+              </span>
             </div>
-            <p className="text-[11px] text-[color:var(--color-ink-3)]">{t('projects.picker.recursive')}</p>
+            <p className="text-[11px] text-[color:var(--color-ink-3)]">
+              {t('projects.picker.recursive')}
+            </p>
             <ul className="max-h-[50vh] divide-y divide-[color:var(--color-rule)] overflow-auto border border-[color:var(--color-rule)]">
               {at.dirs.length === 0 && (
-                <li className="p-2 text-[12px] text-[color:var(--color-ink-3)]">{t('projects.picker.noSubfolders')}</li>
+                <li className="p-2 text-[12px] text-[color:var(--color-ink-3)]">
+                  {t('projects.picker.noSubfolders')}
+                </li>
               )}
               {at.dirs.map((dir) => (
                 <li key={dir.path}>
@@ -104,7 +124,11 @@ export function FolderPicker({
                 </li>
               ))}
             </ul>
-            {at.truncated && <p className="text-[11px] text-[color:var(--color-warn)]">{t('projects.picker.truncated')}</p>}
+            {at.truncated && (
+              <p className="text-[11px] text-[color:var(--color-warn)]">
+                {t('projects.picker.truncated')}
+              </p>
+            )}
           </>
         )}
       </div>

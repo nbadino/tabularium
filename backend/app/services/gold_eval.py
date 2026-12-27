@@ -24,6 +24,7 @@ What makes two runs' scores comparable is fixed here and recorded in the run:
 The metric is `evaluate.table_metrics` (one owner). A failure of this step never
 fails the run: the caller records the error and goes on to download the model.
 """
+
 from __future__ import annotations
 
 import hashlib
@@ -96,15 +97,30 @@ def gold_tables(project_id: int) -> tuple[list[dict], list[dict]]:
             if not grid or not grid.get("cells") or not points:
                 excluded.append({"page_id": pid, "block_id": block["id"], "reason": "missing_grid"})
                 continue
-            if any(cell.get("verified") is False for cell in grid["cells"] if (cell.get("text") or "").strip()):
-                excluded.append({"page_id": pid, "block_id": block["id"], "reason": "unverified_cells"})
+            if any(
+                cell.get("verified") is False
+                for cell in grid["cells"]
+                if (cell.get("text") or "").strip()
+            ):
+                excluded.append(
+                    {"page_id": pid, "block_id": block["id"], "reason": "unverified_cells"}
+                )
                 continue
-            tables.append({"page": page, "block_id": int(block["id"]), "points": points, "grid": grid,
-                           "label": block["label"]})
+            tables.append(
+                {
+                    "page": page,
+                    "block_id": int(block["id"]),
+                    "points": points,
+                    "grid": grid,
+                    "label": block["label"],
+                }
+            )
     return tables, excluded
 
 
-def plan(project_id: int, adapter_id: str, *, enabled: bool = True, max_minutes=DEFAULT_MAX_MINUTES) -> dict:
+def plan(
+    project_id: int, adapter_id: str, *, enabled: bool = True, max_minutes=DEFAULT_MAX_MINUTES
+) -> dict:
     """Whether a run of this model on this project is evaluated on the gold set."""
     env = environment(adapter_id)
     minutes = clamp_minutes(max_minutes)
@@ -166,22 +182,34 @@ def build_bundle(project_id: int, adapter_id: str, run_dir: Path) -> dict:
         sample_id = f"p{int(table['page']['id'])}_b{table['block_id']}"
         image = f"images/{sample_id}.jpg"
         (remote / image).write_bytes(data)
-        samples.append({
-            "id": sample_id,
-            "page_id": int(table["page"]["id"]),
-            "block_id": table["block_id"],
-            "image": image,
-            "image_sha256": hashlib.sha256(data).hexdigest(),
-            "prompt": generation["prompt"],
-            "reference_otsl": otslmod.grid_to_otsl(table["grid"]),
-        })
-    requests = {"protocol": generation,
-                "samples": [{k: s[k] for k in ("id", "image", "image_sha256", "prompt")} for s in samples]}
-    (remote / "requests.json").write_text(json.dumps(requests, ensure_ascii=False, indent=1), encoding="utf-8")
+        samples.append(
+            {
+                "id": sample_id,
+                "page_id": int(table["page"]["id"]),
+                "block_id": table["block_id"],
+                "image": image,
+                "image_sha256": hashlib.sha256(data).hexdigest(),
+                "prompt": generation["prompt"],
+                "reference_otsl": otslmod.grid_to_otsl(table["grid"]),
+            }
+        )
+    requests = {
+        "protocol": generation,
+        "samples": [{k: s[k] for k in ("id", "image", "image_sha256", "prompt")} for s in samples],
+    }
+    (remote / "requests.json").write_text(
+        json.dumps(requests, ensure_ascii=False, indent=1), encoding="utf-8"
+    )
     shutil.copyfile(config.RESOURCE_DIR / "scripts" / "cloud" / SCRIPT, remote / SCRIPT)
-    manifest = {"protocol": generation, "samples": samples, "excluded": excluded,
-                "requests_sha256": hashlib.sha256((remote / "requests.json").read_bytes()).hexdigest()}
-    (root / "manifest.json").write_text(json.dumps(manifest, ensure_ascii=False, indent=1), encoding="utf-8")
+    manifest = {
+        "protocol": generation,
+        "samples": samples,
+        "excluded": excluded,
+        "requests_sha256": hashlib.sha256((remote / "requests.json").read_bytes()).hexdigest(),
+    }
+    (root / "manifest.json").write_text(
+        json.dumps(manifest, ensure_ascii=False, indent=1), encoding="utf-8"
+    )
     return manifest
 
 
@@ -204,13 +232,22 @@ def answer_otsl(text: str) -> str:
 def score_sample(sample: dict, output: dict | None) -> dict:
     """Per-table metrics; any failure scores zero on every reference cell."""
     reference = otslmod.otsl_to_grid(sample["reference_otsl"])
-    item = {"id": sample["id"], "page_id": sample["page_id"], "block_id": sample["block_id"],
-            "image_sha256": sample["image_sha256"]}
+    item = {
+        "id": sample["id"],
+        "page_id": sample["page_id"],
+        "block_id": sample["block_id"],
+        "image_sha256": sample["image_sha256"],
+    }
     failure = None
     if output is None:
         failure = "not_run"
     else:
-        item.update({k: output.get(k) for k in ("seconds", "generated_tokens", "input_tokens", "eos_reached")})
+        item.update(
+            {
+                k: output.get(k)
+                for k in ("seconds", "generated_tokens", "input_tokens", "eos_reached")
+            }
+        )
         if output.get("image_sha256") != sample["image_sha256"]:
             failure = "image_mismatch"
         elif output.get("state") != "finished":
@@ -228,8 +265,12 @@ def score_sample(sample: dict, output: dict | None) -> dict:
         metrics = evaluate.table_metrics(reference, answer, lang="en")
     else:
         empty = {"rows": 0, "cols": 0, "cells": []}
-        metrics = {"structure_ok": False, "cell_cer": 1.0, "teds": 0.0,
-                   **evaluate.table_cell_metrics(reference, empty)}
+        metrics = {
+            "structure_ok": False,
+            "cell_cer": 1.0,
+            "teds": 0.0,
+            **evaluate.table_cell_metrics(reference, empty),
+        }
         metrics["header_structure_ok"] = False
         item["failure"] = failure
     item["metrics"] = metrics
@@ -269,10 +310,15 @@ def aggregate(items: list[dict]) -> dict:
 
 def check_environment(declared: dict, measured: dict) -> None:
     """Refuse a score computed with a stack other than the declared one."""
-    wrong = [f"{name} {measured.get(name)!r} (declared {value!r})"
-             for name, value in (declared.get("stack") or {}).items() if measured.get(name) != value]
+    wrong = [
+        f"{name} {measured.get(name)!r} (declared {value!r})"
+        for name, value in (declared.get("stack") or {}).items()
+        if measured.get(name) != value
+    ]
     if wrong:
-        raise RuntimeError("evaluation environment differs from the declared one: " + "; ".join(wrong))
+        raise RuntimeError(
+            "evaluation environment differs from the declared one: " + "; ".join(wrong)
+        )
 
 
 def score(manifest: dict, outputs: list[dict], measured: dict, declared: dict) -> dict:
@@ -307,8 +353,18 @@ def _read_jsonl(path: Path) -> list[dict]:
     return rows
 
 
-def evaluate_on_remote(*, executor, project_id: int, adapter_id: str, run_dir: Path, remote_run: str,
-                       model_remote: str, max_minutes: int, log_file: Path, on_progress=None) -> dict:
+def evaluate_on_remote(
+    *,
+    executor,
+    project_id: int,
+    adapter_id: str,
+    run_dir: Path,
+    remote_run: str,
+    model_remote: str,
+    max_minutes: int,
+    log_file: Path,
+    on_progress=None,
+) -> dict:
     """Run the gold tables through the checkpoint on the training host and score them.
 
     The remote script stops starting new tables at the time cap; `timeout` kills it
@@ -343,8 +399,10 @@ def evaluate_on_remote(*, executor, project_id: int, adapter_id: str, run_dir: P
         time.sleep(15)
         if on_progress:
             try:
-                counted = executor.run(f"wc -l < {shlex.quote(remote_gold)}/outputs.jsonl 2>/dev/null || echo 0",
-                                       timeout=30)
+                counted = executor.run(
+                    f"wc -l < {shlex.quote(remote_gold)}/outputs.jsonl 2>/dev/null || echo 0",
+                    timeout=30,
+                )
                 done = int((counted.stdout or "0").strip().splitlines()[-1] or 0)
                 on_progress(phase="inference", completed=min(done, total), total=total)
             except (OSError, ValueError, IndexError, subprocess.SubprocessError):
@@ -355,16 +413,25 @@ def evaluate_on_remote(*, executor, project_id: int, adapter_id: str, run_dir: P
     try:
         measured = json.loads((results / "environment.json").read_text(encoding="utf-8"))
     except (OSError, ValueError) as exc:
-        raise RuntimeError(f"gold inference exited {code} without reporting its environment") from exc
+        raise RuntimeError(
+            f"gold inference exited {code} without reporting its environment"
+        ) from exc
     if measured.get("error"):
         raise RuntimeError(f"gold inference could not start: {measured['error']}")
     check_environment(declared, measured)
     outputs = _read_jsonl(results / "outputs.jsonl")
     report = score(manifest, outputs, measured, declared)
-    report.update(started_at=started, ended_at=_now(), exit_code=code, max_minutes=clamp_minutes(max_minutes),
-                  model=model_remote)
+    report.update(
+        started_at=started,
+        ended_at=_now(),
+        exit_code=code,
+        max_minutes=clamp_minutes(max_minutes),
+        model=model_remote,
+    )
     full = dict(report)
     full["outputs"] = outputs
-    (run_dir / "gold_eval.json").write_text(json.dumps(full, ensure_ascii=False, indent=1), encoding="utf-8")
+    (run_dir / "gold_eval.json").write_text(
+        json.dumps(full, ensure_ascii=False, indent=1), encoding="utf-8"
+    )
     report["report"] = "gold_eval.json"
     return report

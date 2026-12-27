@@ -6,8 +6,8 @@
  */
 import { useSyncExternalStore } from 'react'
 import { apiGet, apiPost, apiPut } from '../lib/api'
-import type { InferenceConfig, InferenceTestResult } from '../lib/types'
 import { DEFAULT_MODEL_ID } from '../lib/constants'
+import type { InferenceConfig, InferenceTestResult } from '../lib/types'
 
 const KEY = 'tabularium.inference.preferences'
 
@@ -74,7 +74,9 @@ let current: InferenceCfg = loadLocal()
 const listeners = new Set<() => void>()
 
 function notify(): void {
-  listeners.forEach((fn) => fn())
+  listeners.forEach((fn) => {
+    fn()
+  })
 }
 
 function subscribe(fn: () => void): () => void {
@@ -231,7 +233,9 @@ export async function testInferenceConnection(
 }
 
 /** The test answers 200 even when the endpoint does not: this one throws, before anything is saved. */
-export async function requireInferenceConnection(opts: Parameters<typeof testInferenceConnection>[0]): Promise<void> {
+export async function requireInferenceConnection(
+  opts: Parameters<typeof testInferenceConnection>[0],
+): Promise<void> {
   const result = await testInferenceConnection(opts)
   if (!result.ok) throw new Error(result.error || opts.url)
 }

@@ -32,7 +32,9 @@ export interface BlockRevisionDiff {
   }
 }
 
-function cellMap(grid: TableGrid | null | undefined): Map<string, { r: number; c: number; text: string }> {
+function cellMap(
+  grid: TableGrid | null | undefined,
+): Map<string, { r: number; c: number; text: string }> {
   const map = new Map<string, { r: number; c: number; text: string }>()
   if (!grid?.cells) return map
   for (const cell of grid.cells) {
@@ -41,7 +43,10 @@ function cellMap(grid: TableGrid | null | undefined): Map<string, { r: number; c
   return map
 }
 
-function diffTables(oldGrid: TableGrid | null | undefined, newGrid: TableGrid | null | undefined): {
+function diffTables(
+  oldGrid: TableGrid | null | undefined,
+  newGrid: TableGrid | null | undefined,
+): {
   cellDiffs: TableCellDiff[]
   gridSizeChanged?: BlockRevisionDiff['gridSizeChanged']
 } {
@@ -76,9 +81,7 @@ function diffTables(oldGrid: TableGrid | null | undefined, newGrid: TableGrid | 
   const newRows = newGrid?.rows ?? 0
   const newCols = newGrid?.cols ?? 0
   const gridSizeChanged =
-    oldRows !== newRows || oldCols !== newCols
-      ? { oldRows, oldCols, newRows, newCols }
-      : undefined
+    oldRows !== newRows || oldCols !== newCols ? { oldRows, oldCols, newRows, newCols } : undefined
 
   return { cellDiffs, gridSizeChanged }
 }
@@ -98,10 +101,14 @@ export function diffSnapshots(
   const newBlocks = toSnap.blocks ?? []
 
   const oldByKey = new Map<string, { block: PageRevisionSnapshotBlock; idx: number }>()
-  oldBlocks.forEach((block, idx) => oldByKey.set(blockKey(block, idx), { block, idx }))
+  oldBlocks.forEach((block, idx) => {
+    oldByKey.set(blockKey(block, idx), { block, idx })
+  })
 
   const newByKey = new Map<string, { block: PageRevisionSnapshotBlock; idx: number }>()
-  newBlocks.forEach((block, idx) => newByKey.set(blockKey(block, idx), { block, idx }))
+  newBlocks.forEach((block, idx) => {
+    newByKey.set(blockKey(block, idx), { block, idx })
+  })
 
   const diffs: BlockRevisionDiff[] = []
 
@@ -125,7 +132,8 @@ export function diffSnapshots(
     }
 
     const prev = prevEntry.block
-    const isTable = next.label === 'Table' || prev.label === 'Table' || Boolean(next.grid || prev.grid)
+    const isTable =
+      next.label === 'Table' || prev.label === 'Table' || Boolean(next.grid || prev.grid)
 
     if (isTable) {
       const { cellDiffs, gridSizeChanged } = diffTables(prev.grid, next.grid)

@@ -1,5 +1,6 @@
 """The Windows scripts must do what their shell twins do (no PowerShell in CI:
 these checks are on the script text)."""
+
 from __future__ import annotations
 
 from pathlib import Path

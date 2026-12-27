@@ -5,19 +5,19 @@ import or an archive scan that brings a file whose content is already a page of 
 project skips it and names it in the report (`already_present`). A browser can ask
 which files of a folder are not in the project yet before sending anything.
 """
+
 from __future__ import annotations
 
 import hashlib
 import io
 
 import pytest
-from fastapi.testclient import TestClient
-from PIL import Image
-
 from app import config
 from app.db import connect, init_db
 from app.main import app
 from app.services import content_identity
+from fastapi.testclient import TestClient
+from PIL import Image
 
 
 @pytest.fixture()
@@ -67,7 +67,11 @@ def test_reupload_of_the_same_files_skips_them_and_names_them(client):
     assert first["registered"] == 2 and first["already_present"] == []
 
     green = _png("green")
-    again = _upload(client, pid, [("LSI_5294_001.png", red), ("LSI_5294_002.png", blue), ("LSI_5294_003.png", green)])
+    again = _upload(
+        client,
+        pid,
+        [("LSI_5294_001.png", red), ("LSI_5294_002.png", blue), ("LSI_5294_003.png", green)],
+    )
     assert again["registered"] == 1
     assert again["duplicates"] == 2
     assert sorted(again["already_present"]) == ["LSI_5294_001.png", "LSI_5294_002.png"]
@@ -124,7 +128,9 @@ def test_uploaded_page_keeps_its_own_name_and_stores_hash_and_size(client):
     # No upload counter in front of the name: the list sorts by the real file name.
     assert page["rel_path"] == "LSI_6186_001.png"
     with connect() as conn:
-        row = conn.execute("SELECT content_sha256, file_size FROM pages WHERE id=?", (page["id"],)).fetchone()
+        row = conn.execute(
+            "SELECT content_sha256, file_size FROM pages WHERE id=?", (page["id"],)
+        ).fetchone()
     assert row["content_sha256"] == hashlib.sha256(red).hexdigest()
     assert row["file_size"] == len(red)
 
@@ -143,7 +149,10 @@ def test_pages_registered_before_the_hash_existed_are_still_found(client):
     red = _png("red")
     _upload(client, pid, [("old.png", red)])
     with connect() as conn:
-        conn.execute("UPDATE pages SET content_sha256=NULL, file_size=NULL, rel_path='000000_old.png' WHERE project_id=?", (pid,))
+        conn.execute(
+            "UPDATE pages SET content_sha256=NULL, file_size=NULL, rel_path='000000_old.png' WHERE project_id=?",
+            (pid,),
+        )
         conn.commit()
     rep = _upload(client, pid, [("old.png", red)])
     assert rep["registered"] == 0 and rep["already_present"] == ["old.png"]
@@ -157,11 +166,15 @@ def test_backfill_hashes_pages_without_one(client):
     red = _png("red")
     _upload(client, pid, [("b.png", red)])
     with connect() as conn:
-        conn.execute("UPDATE pages SET content_sha256=NULL, file_size=NULL WHERE project_id=?", (pid,))
+        conn.execute(
+            "UPDATE pages SET content_sha256=NULL, file_size=NULL WHERE project_id=?", (pid,)
+        )
         conn.commit()
     assert content_identity.backfill() >= 1
     with connect() as conn:
-        row = conn.execute("SELECT content_sha256, file_size FROM pages WHERE project_id=?", (pid,)).fetchone()
+        row = conn.execute(
+            "SELECT content_sha256, file_size FROM pages WHERE project_id=?", (pid,)
+        ).fetchone()
     assert row["content_sha256"] == hashlib.sha256(red).hexdigest()
     assert row["file_size"] == len(red)
     assert content_identity.backfill() == 0
@@ -171,11 +184,16 @@ def test_check_lists_the_files_of_a_folder_not_in_the_project(client):
     pid = _project(client, "Dedup check")
     red, blue = _png("red"), _png("blue")
     _upload(client, pid, [("LSI_1_001.png", red), ("LSI_1_002.png", blue)])
-    r = client.post(f"/api/projects/{pid}/import-upload/check", json={"files": [
-        {"name": "LSI_1_001.png", "size": len(red)},
-        {"name": "LSI_1_002.png", "size": len(blue) + 1},  # same name, other content
-        {"name": "LSI_1_003.png", "size": 10},
-    ]})
+    r = client.post(
+        f"/api/projects/{pid}/import-upload/check",
+        json={
+            "files": [
+                {"name": "LSI_1_001.png", "size": len(red)},
+                {"name": "LSI_1_002.png", "size": len(blue) + 1},  # same name, other content
+                {"name": "LSI_1_003.png", "size": 10},
+            ]
+        },
+    )
     assert r.status_code == 200, r.text
     body = r.json()
     assert body["present"] == ["LSI_1_001.png"]
@@ -188,11 +206,19 @@ def test_check_finds_pages_uploaded_with_the_old_counter_prefix(client):
     red = _png("red")
     _upload(client, pid, [("LSI_1_001.png", red)])
     with connect() as conn:
-        conn.execute("UPDATE pages SET rel_path='000004_LSI_1_001.png', file_size=NULL WHERE project_id=?", (pid,))
+        conn.execute(
+            "UPDATE pages SET rel_path='000004_LSI_1_001.png', file_size=NULL WHERE project_id=?",
+            (pid,),
+        )
         conn.commit()
-    body = client.post(f"/api/projects/{pid}/import-upload/check", json={"files": [
-        {"name": "LSI_1_001.png", "size": len(red)},
-    ]}).json()
+    body = client.post(
+        f"/api/projects/{pid}/import-upload/check",
+        json={
+            "files": [
+                {"name": "LSI_1_001.png", "size": len(red)},
+            ]
+        },
+    ).json()
     assert body["present"] == ["LSI_1_001.png"]
 
 
@@ -204,7 +230,9 @@ def test_archive_scan_skips_a_copy_of_a_page(client, tmp_path):
     (archive / "a" / "p.png").write_bytes(red)
     (archive / "b" / "p.png").write_bytes(red)
     (archive / "b" / "q.png").write_bytes(_png("blue"))
-    pid = client.post("/api/projects", json={"name": "Dedup scan", "archive_dir": str(archive)}).json()["id"]
+    pid = client.post(
+        "/api/projects", json={"name": "Dedup scan", "archive_dir": str(archive)}
+    ).json()["id"]
     rep = client.post(f"/api/projects/{pid}/scan").json()
     assert rep["registered"] == 2
     assert rep["already_present"] == ["p.png"]
@@ -226,7 +254,10 @@ def test_a_folder_keeps_its_structure_and_cannot_leave_the_upload(client):
     ).json()
     assert r["registered"] == 3, r
     paths = sorted(p["rel_path"] for p in _pages(client, pid))
-    assert [p.split("/", 0)[0].endswith(end) for p, end in zip(paths, ("1890/jan/p1.png", "1891/jan/p1.png", "evil/p2.png"))] == [True] * 3
+    assert [
+        p.split("/", 0)[0].endswith(end)
+        for p, end in zip(paths, ("1890/jan/p1.png", "1891/jan/p1.png", "evil/p2.png"))
+    ] == [True] * 3
     uploads = config.DATA_DIR / str(pid) / "uploads"
     assert len([p for p in uploads.rglob("*.png")]) == 3
 

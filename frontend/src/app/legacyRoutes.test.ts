@@ -31,17 +31,29 @@ describe('legacyTarget', () => {
     expect(legacyTarget('/impostazioni', '?s=ambiente', null)).toBe('/settings?s=ambiente')
     expect(legacyTarget('/utenti', '', null)).toBe('/users')
     expect(legacyTarget('/tabella/42', '?page=7', null)).toBe('/table/42?page=7')
-    expect(legacyTarget('/progetti/2', '?vista=tabella&collezione=3', null)).toBe('/projects/2?vista=tabella&collezione=3')
+    expect(legacyTarget('/progetti/2', '?vista=tabella&collezione=3', null)).toBe(
+      '/projects/2?vista=tabella&collezione=3',
+    )
     expect(legacyTarget('/progetti/2/riconoscimenti', '', null)).toBe('/projects/2/recognitions')
-    expect(legacyTarget('/progetti/2/riconoscimenti/24', '?foo=bar', null)).toBe('/projects/2/recognitions/24?foo=bar')
+    expect(legacyTarget('/progetti/2/riconoscimenti/24', '?foo=bar', null)).toBe(
+      '/projects/2/recognitions/24?foo=bar',
+    )
     expect(legacyTarget('/progetti/2/avanzate', '', null)).toBe('/projects/2/advanced')
     expect(legacyTarget('/progetti/2/revisione', '', null)).toBe('/projects/2/review')
     expect(legacyTarget('/progetti/2/cerca', '?q=porto', null)).toBe('/projects/2/search?q=porto')
     expect(legacyTarget('/progetti/2/tabelle', '', null)).toBe('/projects/2/tables')
-    expect(legacyTarget('/progetti/2/fine-tuning/dati', '', null)).toBe('/projects/2/fine-tuning/data')
-    expect(legacyTarget('/progetti/2/fine-tuning/addestra', '?view=new', null)).toBe('/projects/2/fine-tuning/train?view=new')
-    expect(legacyTarget('/progetti/2/fine-tuning/valuta', '', null)).toBe('/projects/2/fine-tuning/evaluate')
-    expect(legacyTarget('/progetti/2/fine-tuning/confronta', '', null)).toBe('/projects/2/fine-tuning/compare')
+    expect(legacyTarget('/progetti/2/fine-tuning/dati', '', null)).toBe(
+      '/projects/2/fine-tuning/data',
+    )
+    expect(legacyTarget('/progetti/2/fine-tuning/addestra', '?view=new', null)).toBe(
+      '/projects/2/fine-tuning/train?view=new',
+    )
+    expect(legacyTarget('/progetti/2/fine-tuning/valuta', '', null)).toBe(
+      '/projects/2/fine-tuning/evaluate',
+    )
+    expect(legacyTarget('/progetti/2/fine-tuning/confronta', '', null)).toBe(
+      '/projects/2/fine-tuning/compare',
+    )
   })
 
   it('falls back to the project list when no project is known', () => {

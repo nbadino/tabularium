@@ -8,6 +8,7 @@ Authentication goes through the session cookie (or `Authorization: Bearer`), lik
 APIs. Access to the project is checked before accepting: whoever cannot see the page does not
 enter the room.
 """
+
 from __future__ import annotations
 
 import asyncio
@@ -18,9 +19,9 @@ from urllib.parse import urlparse
 from fastapi import APIRouter, HTTPException, WebSocket, WebSocketDisconnect
 
 from ..adapters import pages as pagestore
+from ..errors import AppError
 from ..services import auth as authsvc
 from ..services import live
-from ..errors import AppError
 
 router = APIRouter(tags=["live"])
 
@@ -46,7 +47,7 @@ def authorize_page(page_id: int, user: dict | None) -> tuple[int, int, bool]:
     """
     info = page_info(page_id)
     if info is None:
-        raise AppError(404, 'page_not_found')
+        raise AppError(404, "page_not_found")
     project_id, revision = info
     level = authsvc.require_project_access(project_id, user, write=False)
     return project_id, revision, level in ("owner", "editor")
@@ -62,7 +63,11 @@ def origin_allowed(headers) -> bool:
         return True
     source = urlparse(origin)
     public = urlparse(os.environ.get("TABULARIUM_PUBLIC_URL", "").strip()).netloc
-    if source.netloc and source.netloc in {headers.get("host"), headers.get("x-forwarded-host"), public}:
+    if source.netloc and source.netloc in {
+        headers.get("host"),
+        headers.get("x-forwarded-host"),
+        public,
+    }:
         return True
     # The Vite development proxy rewrites Host, so two loopback ports are the same machine.
     host = urlparse(f"//{headers.get('host', '')}").hostname

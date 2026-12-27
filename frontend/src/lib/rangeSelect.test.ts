@@ -21,7 +21,13 @@ describe('applyRangeSelection', () => {
     expect(forward.anchorId).toBe(50)
 
     const backwardStart = applyRangeSelection(ids, new Set(), 40, null, false)
-    const backward = applyRangeSelection(ids, backwardStart.selected, 10, backwardStart.anchorId, true)
+    const backward = applyRangeSelection(
+      ids,
+      backwardStart.selected,
+      10,
+      backwardStart.anchorId,
+      true,
+    )
     expect([...backward.selected].sort((a, b) => a - b)).toEqual([10, 20, 30, 40])
   })
 

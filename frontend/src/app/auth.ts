@@ -56,7 +56,9 @@ function getSnapshot(): AuthState {
 
 function set(next: Partial<AuthState>): void {
   state = { ...state, ...next }
-  listeners.forEach((fn) => fn())
+  listeners.forEach((fn) => {
+    fn()
+  })
 }
 
 /** Reload the state from the backend. To be called when the app starts. */
@@ -109,11 +111,7 @@ export async function setup(
   set({ user, needsSetup: false })
 }
 
-export async function register(
-  username: string,
-  password: string,
-  email?: string,
-): Promise<void> {
+export async function register(username: string, password: string, email?: string): Promise<void> {
   const user = await apiPost<User>('/auth/register', {
     username,
     password,

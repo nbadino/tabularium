@@ -34,17 +34,32 @@ describe('shortcutGuard', () => {
     expect(shouldIgnoreShortcut(plainEvent)).toBe(false)
 
     // Modifier keys blocked for single-key shortcuts
-    expect(shouldIgnoreShortcut(new KeyboardEvent('keydown', { key: 'r', ctrlKey: true }))).toBe(true)
-    expect(shouldIgnoreShortcut(new KeyboardEvent('keydown', { key: 'p', metaKey: true }))).toBe(true)
-    expect(shouldIgnoreShortcut(new KeyboardEvent('keydown', { key: 'v', altKey: true }))).toBe(true)
-    expect(shouldIgnoreShortcut(new KeyboardEvent('keydown', { key: 'z', ctrlKey: true }), { allowModifiers: true })).toBe(false)
+    expect(shouldIgnoreShortcut(new KeyboardEvent('keydown', { key: 'r', ctrlKey: true }))).toBe(
+      true,
+    )
+    expect(shouldIgnoreShortcut(new KeyboardEvent('keydown', { key: 'p', metaKey: true }))).toBe(
+      true,
+    )
+    expect(shouldIgnoreShortcut(new KeyboardEvent('keydown', { key: 'v', altKey: true }))).toBe(
+      true,
+    )
+    expect(
+      shouldIgnoreShortcut(new KeyboardEvent('keydown', { key: 'z', ctrlKey: true }), {
+        allowModifiers: true,
+      }),
+    ).toBe(false)
 
     // Focused SELECT blocks global shortcuts even when dispatched on window
     const select = document.createElement('select')
     document.body.appendChild(select)
     select.focus()
     expect(shouldIgnoreShortcut(plainEvent)).toBe(true)
-    expect(shouldIgnoreShortcut(new KeyboardEvent('keydown', { key: 'Enter', ctrlKey: true }), { allowModifiers: true, allowEditable: true })).toBe(false)
+    expect(
+      shouldIgnoreShortcut(new KeyboardEvent('keydown', { key: 'Enter', ctrlKey: true }), {
+        allowModifiers: true,
+        allowEditable: true,
+      }),
+    ).toBe(false)
     select.blur()
 
     // Open dialog blocks all shortcuts including allowModifiers + allowEditable
@@ -52,6 +67,11 @@ describe('shortcutGuard', () => {
     dialog.setAttribute('role', 'dialog')
     document.body.appendChild(dialog)
     expect(shouldIgnoreShortcut(plainEvent)).toBe(true)
-    expect(shouldIgnoreShortcut(new KeyboardEvent('keydown', { key: 'Enter', ctrlKey: true }), { allowModifiers: true, allowEditable: true })).toBe(true)
+    expect(
+      shouldIgnoreShortcut(new KeyboardEvent('keydown', { key: 'Enter', ctrlKey: true }), {
+        allowModifiers: true,
+        allowEditable: true,
+      }),
+    ).toBe(true)
   })
 })

@@ -1,5 +1,5 @@
-import { Component, Fragment } from 'react'
 import type { ErrorInfo, ReactNode } from 'react'
+import { Component, Fragment } from 'react'
 import { Link, useLocation } from 'react-router'
 import { useI18n } from '../i18n'
 import { IconChevron } from './icons'
@@ -28,19 +28,17 @@ const CHUNK_ERROR_RE =
   /ChunkLoadError|Failed to fetch dynamically imported module|Importing a module script failed/i
 
 export function isChunkLoadError(error: unknown): boolean {
-  const message =
-    error instanceof Error ? `${error.name}: ${error.message}` : String(error ?? '')
+  const message = error instanceof Error ? `${error.name}: ${error.message}` : String(error ?? '')
   return CHUNK_ERROR_RE.test(message)
 }
 
-export function chunkReloadKey(pathname = typeof window !== 'undefined' ? window.location.pathname : ''): string {
+export function chunkReloadKey(
+  pathname = typeof window !== 'undefined' ? window.location.pathname : '',
+): string {
   return `tabularium.chunk-reload:${pathname}`
 }
 
-function resetKeysChanged(
-  prev?: readonly unknown[],
-  next?: readonly unknown[],
-): boolean {
+function resetKeysChanged(prev?: readonly unknown[], next?: readonly unknown[]): boolean {
   if (!prev && !next) return false
   if (!prev || !next || prev.length !== next.length) return true
   for (let i = 0; i < prev.length; i++) {

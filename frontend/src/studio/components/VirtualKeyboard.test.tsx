@@ -1,7 +1,8 @@
 // @vitest-environment jsdom
-import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
+
 import { cleanup, fireEvent, render, screen, waitFor } from '@testing-library/react'
 import userEvent from '@testing-library/user-event'
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import '@testing-library/jest-dom/vitest'
 import { useEffect, useRef, useState } from 'react'
 
@@ -13,15 +14,30 @@ vi.mock('./UniverSheet', () => ({
     onGridChange,
     onControllerChange,
   }: {
-    grid: { rows: number; cols: number; cells: { r: number; c: number; rowspan: number; colspan: number; text: string; verified?: boolean }[]; header_rows: number; phantom_cols: number[] }
+    grid: {
+      rows: number
+      cols: number
+      cells: {
+        r: number
+        c: number
+        rowspan: number
+        colspan: number
+        text: string
+        verified?: boolean
+      }[]
+      header_rows: number
+      phantom_cols: number[]
+    }
     onGridChange?: (next: typeof grid) => void
-    onControllerChange?: (ctrl: {
-      applyGrid: (g: typeof grid) => boolean
-      select: (r: number, c: number) => boolean
-      isEditing: () => boolean
-      commit: () => Promise<void>
-      insertText: (text: string) => boolean
-    } | null) => void
+    onControllerChange?: (
+      ctrl: {
+        applyGrid: (g: typeof grid) => boolean
+        select: (r: number, c: number) => boolean
+        isEditing: () => boolean
+        commit: () => Promise<void>
+        insertText: (text: string) => boolean
+      } | null,
+    ) => void
   }) => {
     const latestRef = useRef({ grid, onGridChange, onControllerChange })
     latestRef.current = { grid, onGridChange, onControllerChange }
@@ -35,7 +51,9 @@ vi.mock('./UniverSheet', () => ({
           mockInsertText(text)
           const cur = latestRef.current.grid
           const cells = cur.cells.map((cell) =>
-            cell.r === 0 && cell.c === 0 ? { ...cell, text: `${cell.text}${text}`, verified: false } : cell,
+            cell.r === 0 && cell.c === 0
+              ? { ...cell, text: `${cell.text}${text}`, verified: false }
+              : cell,
           )
           latestRef.current.onGridChange?.({ ...cur, cells })
           return true
@@ -49,13 +67,13 @@ vi.mock('./UniverSheet', () => ({
   },
 }))
 
+import { ConfirmProvider } from '../../app/confirm'
+import { emptyGrid } from '../../lib/grid'
+import { clearVirtualKeyboardCache, DEFAULT_PROJECT_KEYBOARD } from '../../lib/virtualKeyboard'
+import type { DisplayBlock, PrefillDraft } from '../types'
 import ContentPane from './ContentPane'
 import { TableWorkspacePanel } from './TableWorkspacePanel'
 import VirtualKeyboardDialog from './VirtualKeyboardDialog'
-import { ConfirmProvider } from '../../app/confirm'
-import { clearVirtualKeyboardCache, DEFAULT_PROJECT_KEYBOARD } from '../../lib/virtualKeyboard'
-import { emptyGrid } from '../../lib/grid'
-import type { DisplayBlock, PrefillDraft } from '../types'
 
 function makeBlock(patch: Partial<DisplayBlock>): DisplayBlock {
   return {
@@ -137,7 +155,9 @@ describe('VirtualKeyboard in ContentPane', () => {
     render(<Harness />)
 
     // Open keyboard strip
-    const toggle = screen.getByRole('button', { name: /mostra o nascondi|toggle virtual|afficher ou masquer/i })
+    const toggle = screen.getByRole('button', {
+      name: /mostra o nascondi|toggle virtual|afficher ou masquer/i,
+    })
     await user.click(toggle)
     expect(screen.getByTestId('virtual-keyboard-strip')).toBeInTheDocument()
 
@@ -177,7 +197,9 @@ describe('VirtualKeyboard in ContentPane', () => {
     }
 
     render(<DraftHarness />)
-    await user.click(screen.getByRole('button', { name: /mostra o nascondi|toggle virtual|afficher ou masquer/i }))
+    await user.click(
+      screen.getByRole('button', { name: /mostra o nascondi|toggle virtual|afficher ou masquer/i }),
+    )
 
     const textarea = screen.getByRole('textbox') as HTMLTextAreaElement
     textarea.focus()
@@ -208,7 +230,9 @@ describe('VirtualKeyboard in TableWorkspacePanel', () => {
     vi.spyOn(globalThis, 'fetch').mockImplementation(async (input) => {
       const url = String(input)
       if (url.includes('/table/checks')) {
-        return new Response(JSON.stringify({ checks: [], passed: 0, failed: 0, suspects: [] }), { status: 200 })
+        return new Response(JSON.stringify({ checks: [], passed: 0, failed: 0, suspects: [] }), {
+          status: 200,
+        })
       }
       if (url.includes('/table')) {
         return new Response(JSON.stringify({ grid }), { status: 200 })
@@ -217,7 +241,9 @@ describe('VirtualKeyboard in TableWorkspacePanel', () => {
         return new Response(JSON.stringify({ items: [] }), { status: 200 })
       }
       if (url.includes('/virtual-keyboard')) {
-        return new Response(JSON.stringify({ ...DEFAULT_PROJECT_KEYBOARD, is_default: true }), { status: 200 })
+        return new Response(JSON.stringify({ ...DEFAULT_PROJECT_KEYBOARD, is_default: true }), {
+          status: 200,
+        })
       }
       return new Response(JSON.stringify({}), { status: 200 })
     })
@@ -245,13 +271,17 @@ describe('VirtualKeyboard in TableWorkspacePanel', () => {
     // Click '½' key -> calls UniverController.insertText -> updates cell A1
     await user.click(screen.getByRole('button', { name: /½/ }))
     expect(mockInsertText).toHaveBeenCalledWith('½')
-    await waitFor(() => expect(screen.getByTestId('mock-univer')).toHaveAttribute('data-a1', '142 ½'))
+    await waitFor(() =>
+      expect(screen.getByTestId('mock-univer')).toHaveAttribute('data-a1', '142 ½'),
+    )
 
     // Undo button is now enabled and restores '142 '
     const undoBtn = screen.getByRole('button', { name: /annulla|undo/i })
     expect(undoBtn).not.toBeDisabled()
     await user.click(undoBtn)
-    await waitFor(() => expect(screen.getByTestId('mock-univer')).toHaveAttribute('data-a1', '142 '))
+    await waitFor(() =>
+      expect(screen.getByTestId('mock-univer')).toHaveAttribute('data-a1', '142 '),
+    )
   })
 })
 
@@ -309,6 +339,11 @@ describe('VirtualKeyboardDialog', () => {
     const saved = onSave.mock.calls[0][0]
     expect(saved.groups[0].name).toBe('Shipping 1848')
     expect(saved.groups[0].keys).toHaveLength(4)
-    expect(saved.groups[0].keys.map((k: { value: string }) => k.value)).toEqual(['₤', 'À', 'Á', 'Â'])
+    expect(saved.groups[0].keys.map((k: { value: string }) => k.value)).toEqual([
+      '₤',
+      'À',
+      'Á',
+      'Â',
+    ])
   })
 })

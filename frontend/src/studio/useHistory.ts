@@ -39,12 +39,15 @@ interface History<T> {
 
 let lastId = 0
 
-const closed = <T,>(entries: Entry<T>[]): Entry<T>[] =>
+const closed = <T>(entries: Entry<T>[]): Entry<T>[] =>
   entries.map((e, i) => (i === entries.length - 1 ? { ...e, at: 0 } : e))
 
 /** Does a change continue the latest step? Only if nothing else was done in between. */
-const continues = <T,>(top: Entry<T> | undefined, key: string | undefined, now: number): top is Entry<T> =>
-  key != null && top?.coalesceKey === key && now - top.at < COALESCE_MS
+const continues = <T>(
+  top: Entry<T> | undefined,
+  key: string | undefined,
+  now: number,
+): top is Entry<T> => key != null && top?.coalesceKey === key && now - top.at < COALESCE_MS
 
 /**
  * Simple undo/redo history (limit 50 steps) for lists of blocks.
@@ -57,36 +60,33 @@ export function useHistory<T>(initial: T) {
   const [state, setState] = useState<History<T>>({ past: [], present: initial, future: [] })
 
   /** Returns the step's id: as long as it is `lastStep`, undo takes back exactly this change. */
-  const set = useCallback(
-    (val: T | ((prev: T) => T), opts?: { coalesceKey?: string }): number => {
-      const id = ++lastId
-      const now = Date.now()
-      const key = opts?.coalesceKey
-      setState((s) => {
-        const next =
-          typeof val === 'function'
-            ? (val as (prev: T) => T)(s.present)
-            : val
-        if (next === s.present) return s
-        const top = s.past[s.past.length - 1]
-        const past = continues(top, key, now)
-          ? [...s.past.slice(0, -1), { ...top, at: now }]
-          : [...s.past, { id, coalesceKey: key, at: now, snapshot: { value: s.present } }].slice(-MAX_STEPS)
-        return { past, present: next, future: [] }
-      })
-      return id
-    },
-    [],
-  )
+  const set = useCallback((val: T | ((prev: T) => T), opts?: { coalesceKey?: string }): number => {
+    const id = ++lastId
+    const now = Date.now()
+    const key = opts?.coalesceKey
+    setState((s) => {
+      const next = typeof val === 'function' ? (val as (prev: T) => T)(s.present) : val
+      if (next === s.present) return s
+      const top = s.past[s.past.length - 1]
+      const past = continues(top, key, now)
+        ? [...s.past.slice(0, -1), { ...top, at: now }]
+        : [...s.past, { id, coalesceKey: key, at: now, snapshot: { value: s.present } }].slice(
+            -MAX_STEPS,
+          )
+      return { past, present: next, future: [] }
+    })
+    return id
+  }, [])
 
   const push = useCallback((step: OutsideStep) => {
     const id = ++lastId
     const now = Date.now()
     setState((s) => {
       const top = s.past[s.past.length - 1]
-      const past = continues(top, step.coalesceKey, now) && top.step
-        ? [...s.past.slice(0, -1), { ...top, at: now, step: { ...step, undo: top.step.undo } }]
-        : [...s.past, { id, coalesceKey: step.coalesceKey, at: now, step }].slice(-MAX_STEPS)
+      const past =
+        continues(top, step.coalesceKey, now) && top.step
+          ? [...s.past.slice(0, -1), { ...top, at: now, step: { ...step, undo: top.step.undo } }]
+          : [...s.past, { id, coalesceKey: step.coalesceKey, at: now, step }].slice(-MAX_STEPS)
       return { ...s, past, future: [] }
     })
   }, [])
@@ -122,7 +122,8 @@ export function useHistory<T>(initial: T) {
    * such as the ids the server assigns on save. Past and future need them too, or undo
    * and redo would bring back an id the server no longer has. */
   const mapAll = useCallback((fn: (snapshot: T) => T) => {
-    const map = (e: Entry<T>) => (e.snapshot ? { ...e, snapshot: { value: fn(e.snapshot.value) } } : e)
+    const map = (e: Entry<T>) =>
+      e.snapshot ? { ...e, snapshot: { value: fn(e.snapshot.value) } } : e
     setState((s) => ({ past: s.past.map(map), present: fn(s.present), future: s.future.map(map) }))
   }, [])
 
@@ -139,7 +140,10 @@ export function useHistory<T>(initial: T) {
   }, [])
 
   /** Empties the history and leaves the value alone. */
-  const clear = useCallback(() => setState((s) => ({ past: [], present: s.present, future: [] })), [])
+  const clear = useCallback(
+    () => setState((s) => ({ past: [], present: s.present, future: [] })),
+    [],
+  )
 
   return {
     present: state.present,

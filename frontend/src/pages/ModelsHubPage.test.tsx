@@ -1,7 +1,8 @@
 // @vitest-environment jsdom
-import { afterEach, describe, expect, it, vi } from 'vitest'
+
 import { cleanup, render, screen } from '@testing-library/react'
 import userEvent from '@testing-library/user-event'
+import { afterEach, describe, expect, it, vi } from 'vitest'
 import '@testing-library/jest-dom/vitest'
 import { MemoryRouter } from 'react-router'
 import { TestQueryProvider } from '../test/queryWrapper'
@@ -39,7 +40,10 @@ const apiCalls = vi.hoisted(() => ({
 
 vi.mock('../app/auth', () => ({
   useCanAdminister: () => authState.isAdmin,
-  useAuth: () => ({ user: { id: 3, username: 'user', role: authState.role, active: true }, enabled: true }),
+  useAuth: () => ({
+    user: { id: 3, username: 'user', role: authState.role, active: true },
+    enabled: true,
+  }),
 }))
 
 vi.mock('../app/inference', () => ({
@@ -97,7 +101,14 @@ vi.mock('../lib/api', () => ({
   apiPut: vi.fn(),
   apiPost: vi.fn(async (path: string, body: unknown) => {
     apiCalls.posts.push({ path, body })
-    return { id: 11, name: 'Saved One', model_adapter_id: 'monkeyocrv2-parsing', served_model_name: 'MonkeyOCRv2', key_required: false, has_key: false }
+    return {
+      id: 11,
+      name: 'Saved One',
+      model_adapter_id: 'monkeyocrv2-parsing',
+      served_model_name: 'MonkeyOCRv2',
+      key_required: false,
+      has_key: false,
+    }
   }),
   apiDelete: vi.fn(async (path: string) => {
     apiCalls.deletes.push(path)
@@ -121,7 +132,11 @@ afterEach(() => {
 
 describe('ModelsHubPage', () => {
   it('disables model selection and custom model creation for Viewer accounts with explicit read-only notice', async () => {
-    render(<MemoryRouter><ModelsHubPage /></MemoryRouter>)
+    render(
+      <MemoryRouter>
+        <ModelsHubPage />
+      </MemoryRouter>,
+    )
     expect(await screen.findByText(/Hai accesso in sola lettura/)).toBeInTheDocument()
     const choose = await screen.findByRole('button', { name: 'Scegli' })
     expect(choose).toBeDisabled()
@@ -158,7 +173,10 @@ describe('ModelsHubPage', () => {
     )
     await screen.findByTestId('saved-models-list')
     expect(screen.queryByTestId('return-to-project')).toBeNull()
-    expect(screen.getByRole('link', { name: 'Vai a Riconosci' })).toHaveAttribute('href', '/projects')
+    expect(screen.getByRole('link', { name: 'Vai a Riconosci' })).toHaveAttribute(
+      'href',
+      '/projects',
+    )
   })
 
   it('lets administrators save and delete saved models directly in the Models hub', async () => {
@@ -184,6 +202,8 @@ describe('ModelsHubPage', () => {
 
     await userEvent.click(screen.getByText('Salva il modello attivo come modello salvato'))
     await userEvent.click(screen.getByRole('button', { name: 'Salva il modello attuale' }))
-    expect(apiCalls.posts).toEqual([{ path: '/consensus/profiles', body: { name: 'MonkeyOCRv2 Parsing' } }])
+    expect(apiCalls.posts).toEqual([
+      { path: '/consensus/profiles', body: { name: 'MonkeyOCRv2 Parsing' } },
+    ])
   })
 })

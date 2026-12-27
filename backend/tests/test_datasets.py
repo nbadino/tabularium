@@ -1,14 +1,14 @@
 """M4 tests: dataset builder (ms-swift JSONL, per-page split, 0-1000 coordinates)."""
+
 from __future__ import annotations
 
 import json
 from pathlib import Path
 
-from fastapi.testclient import TestClient
-from PIL import Image
-
 from app.main import app
 from app.services import dataset_builder as builder
+from fastapi.testclient import TestClient
+from PIL import Image
 
 
 def _make_archive(tmp_path: Path, n: int = 2) -> Path:
@@ -23,9 +23,9 @@ def _setup(tmp_path: Path) -> tuple[int, int]:
     """Project with 2 pages, returns (project_id, [page_ids])."""
     archive = _make_archive(tmp_path)
     with TestClient(app) as client:
-        pid = client.post(
-            "/api/projects", json={"name": "D", "archive_dir": str(archive)}
-        ).json()["id"]
+        pid = client.post("/api/projects", json={"name": "D", "archive_dir": str(archive)}).json()[
+            "id"
+        ]
         client.post(f"/api/projects/{pid}/scan")
         pages = client.get(f"/api/projects/{pid}/pages").json()["items"]
         return pid, [p["id"] for p in pages]
@@ -44,8 +44,20 @@ def test_build_datasets(tmp_path: Path):
             client,
             p1,
             [
-                {"label": "Title", "kind": "rect", "points": [[10, 20], [900, 120]], "content": "HISTORIC SHIPPING INDEX", "order_idx": 1},
-                {"label": "Text", "kind": "rect", "points": [[10, 130], [900, 900]], "content": "Maritime intelligence report.", "order_idx": 2},
+                {
+                    "label": "Title",
+                    "kind": "rect",
+                    "points": [[10, 20], [900, 120]],
+                    "content": "HISTORIC SHIPPING INDEX",
+                    "order_idx": 1,
+                },
+                {
+                    "label": "Text",
+                    "kind": "rect",
+                    "points": [[10, 130], [900, 900]],
+                    "content": "Maritime intelligence report.",
+                    "order_idx": 2,
+                },
             ],
         )
         # page 2: Text (content) + Table (grid)
@@ -53,8 +65,20 @@ def test_build_datasets(tmp_path: Path):
             client,
             p2,
             [
-                {"label": "Text", "kind": "rect", "points": [[10, 10], [500, 300]], "content": "Ship arrivals.", "order_idx": 1},
-                {"label": "Table", "kind": "rect", "points": [[10, 320], [900, 1200]], "content": "", "order_idx": 2},
+                {
+                    "label": "Text",
+                    "kind": "rect",
+                    "points": [[10, 10], [500, 300]],
+                    "content": "Ship arrivals.",
+                    "order_idx": 1,
+                },
+                {
+                    "label": "Table",
+                    "kind": "rect",
+                    "points": [[10, 320], [900, 1200]],
+                    "content": "",
+                    "order_idx": 2,
+                },
             ],
         )
         blk_table = None
@@ -100,19 +124,19 @@ def test_build_datasets(tmp_path: Path):
         assert (base / "table_train.jsonl").exists()
 
         layout_lines = [
-            json.loads(l)
+            json.loads(line)
             for f in ("layout_train.jsonl", "layout_val.jsonl")
-            for l in (base / f).read_text().splitlines()
+            for line in (base / f).read_text().splitlines()
         ]
         text_lines = [
-            json.loads(l)
+            json.loads(line)
             for f in ("text_rec_train.jsonl", "text_rec_val.jsonl")
-            for l in (base / f).read_text().splitlines()
+            for line in (base / f).read_text().splitlines()
         ]
         table_lines = [
-            json.loads(l)
+            json.loads(line)
             for f in ("table_train.jsonl", "table_val.jsonl")
-            for l in (base / f).read_text().splitlines()
+            for line in (base / f).read_text().splitlines()
         ]
 
         # formato ms-swift + immagini assolute esistenti
@@ -144,7 +168,9 @@ def test_build_datasets(tmp_path: Path):
         # GET datasets returns the persisted report
         got = client.get(f"/api/projects/{pid}/datasets").json()
         assert got["built"] is True
-        assert got["report"]["counts"]["table"]["train"] + got["report"]["counts"]["table"]["val"] == 1
+        assert (
+            got["report"]["counts"]["table"]["train"] + got["report"]["counts"]["table"]["val"] == 1
+        )
 
         # An end2end-only adapter must not make the build fail: its per-task prompts come from
         # the recipe (canonical ones), not from `adapter.prompt_for`, which for
@@ -156,7 +182,9 @@ def test_build_datasets(tmp_path: Path):
         assert e2e.status_code == 200, e2e.text
         e2e_table = [
             json.loads(line)
-            for line in (Path(e2e.json()["dataset_dir"]) / "table_train.jsonl").read_text().splitlines()
+            for line in (Path(e2e.json()["dataset_dir"]) / "table_train.jsonl")
+            .read_text()
+            .splitlines()
             if line.strip()
         ]
         assert e2e_table
@@ -211,9 +239,12 @@ def test_build_unannotated_project(tmp_path: Path):
         report = r.json()
         assert report["pages"]["with_blocks"] == 0
         # invalid split_ratio -> 422 (Pydantic constraint on the bounds)
-        assert client.post(
-            f"/api/projects/{pid}/datasets/build", json={"split_ratio": 1.3}
-        ).status_code == 422
+        assert (
+            client.post(
+                f"/api/projects/{pid}/datasets/build", json={"split_ratio": 1.3}
+            ).status_code
+            == 422
+        )
 
 
 def test_gold_pages_cannot_enter_saved_pilot(tmp_path: Path):
@@ -250,9 +281,7 @@ def test_table_windows_are_row_aligned_and_do_not_cut_rowspans():
     }
     # A vertical merge makes boundary 15 unsafe.
     grid["cells"] = [cell for cell in grid["cells"] if not (cell["r"] == 14 and cell["c"] == 0)]
-    grid["cells"].append(
-        {"r": 14, "c": 0, "rowspan": 2, "colspan": 1, "text": "merged"}
-    )
+    grid["cells"].append({"r": 14, "c": 0, "rowspan": 2, "colspan": 1, "text": "merged"})
     windows = builder.table_band_windows(grid, rows_per_band=15, overlap=2)
     assert windows
     assert all(start != 15 and end != 15 for start, end in windows)
@@ -312,9 +341,9 @@ def test_dataset_exports_full_table_and_verified_row_bands(tmp_path: Path):
         table_files = [
             Path(json.loads(line)["images"][0])
             for split in ("train", "val")
-            for line in (
-                Path(report["dataset_dir"]) / f"table_{split}.jsonl"
-            ).read_text(encoding="utf-8").splitlines()
+            for line in (Path(report["dataset_dir"]) / f"table_{split}.jsonl")
+            .read_text(encoding="utf-8")
+            .splitlines()
         ]
         assert all(path.exists() for path in table_files)
         assert sum("_rows_" in path.name for path in table_files) == 3
@@ -330,7 +359,13 @@ def test_approved_only_drops_tables_with_unverified_cells(tmp_path: Path):
             client,
             p2,
             [
-                {"label": "Table", "kind": "rect", "points": [[10, 10], [900, 1200]], "content": "", "order_idx": 1},
+                {
+                    "label": "Table",
+                    "kind": "rect",
+                    "points": [[10, 10], [900, 1200]],
+                    "content": "",
+                    "order_idx": 1,
+                },
             ],
         )
         block = client.get(f"/api/pages/{p2}/annotations").json()["items"][0]
@@ -341,7 +376,14 @@ def test_approved_only_drops_tables_with_unverified_cells(tmp_path: Path):
                 "cols": 2,
                 "phantom_cols": [],
                 "cells": [
-                    {"r": 0, "c": 0, "rowspan": 1, "colspan": 1, "text": "model guess", "verified": False},
+                    {
+                        "r": 0,
+                        "c": 0,
+                        "rowspan": 1,
+                        "colspan": 1,
+                        "text": "model guess",
+                        "verified": False,
+                    },
                     {"r": 0, "c": 1, "rowspan": 1, "colspan": 1, "text": "human", "verified": True},
                 ],
             },
@@ -355,7 +397,10 @@ def test_approved_only_drops_tables_with_unverified_cells(tmp_path: Path):
         assert report.status_code == 200, report.text
         body = report.json()
         assert body["counts"]["table"]["train"] + body["counts"]["table"]["val"] == 0
-        assert any("prefill non verificato" in warning or "unverified" in warning for warning in body["warnings"])
+        assert any(
+            "prefill non verificato" in warning or "unverified" in warning
+            for warning in body["warnings"]
+        )
 
 
 def test_delete_dataset_removes_generated_folder(tmp_path: Path):
@@ -364,13 +409,25 @@ def test_delete_dataset_removes_generated_folder(tmp_path: Path):
         _annotate(
             client,
             p2,
-            [{"label": "Text", "kind": "rect", "points": [[10, 10], [400, 200]], "content": "ok", "order_idx": 1}],
+            [
+                {
+                    "label": "Text",
+                    "kind": "rect",
+                    "points": [[10, 10], [400, 200]],
+                    "content": "ok",
+                    "order_idx": 1,
+                }
+            ],
         )
-        res = client.post(f"/api/projects/{pid}/datasets/build", json={"split_ratio": 0.5, "approved_only": False})
+        res = client.post(
+            f"/api/projects/{pid}/datasets/build", json={"split_ratio": 0.5, "approved_only": False}
+        )
         assert res.status_code == 200
         assert client.get(f"/api/projects/{pid}/datasets").json()["built"] is True
         del_res = client.delete(f"/api/projects/{pid}/datasets")
         assert del_res.status_code == 200
         assert del_res.json() == {"deleted": True}
-        assert client.get(f"/api/projects/{pid}/datasets").json() == {"built": False, "report": None}
-
+        assert client.get(f"/api/projects/{pid}/datasets").json() == {
+            "built": False,
+            "report": None,
+        }

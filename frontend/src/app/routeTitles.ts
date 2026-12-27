@@ -60,7 +60,8 @@ export function formatDocumentTitle(
 
 /** Resolves the localized section title for a pathname (without the app name suffix). */
 export function resolveRouteTitle(pathname: string, translate: Translate): string {
-  const normalized = pathname.length > 1 && pathname.endsWith('/') ? pathname.slice(0, -1) : pathname
+  const normalized =
+    pathname.length > 1 && pathname.endsWith('/') ? pathname.slice(0, -1) : pathname
   for (const entry of ROUTE_TITLES) {
     if (matchPath({ path: entry.pattern, end: true }, normalized)) {
       return translate(entry.titleKey)
@@ -74,7 +75,9 @@ const routeTitleSyncers = new Set<() => void>()
 
 function notifyRouteSyncers(): void {
   if (activeOverrides.size > 0) return
-  routeTitleSyncers.forEach((sync) => sync())
+  routeTitleSyncers.forEach((sync) => {
+    sync()
+  })
 }
 
 /**

@@ -5,6 +5,7 @@
 (`MONKEY_B_ARCH`). Every service and domain module derives from it rather than
 redeclaring literal copies.
 """
+
 from __future__ import annotations
 
 import ast

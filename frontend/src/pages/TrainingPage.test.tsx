@@ -1,14 +1,15 @@
 // @vitest-environment jsdom
-import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
+
 import { act, cleanup, fireEvent, render, screen, waitFor, within } from '@testing-library/react'
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import '@testing-library/jest-dom/vitest'
 import { MemoryRouter } from 'react-router'
 import { ConfirmProvider } from '../app/confirm'
 import { setLocale } from '../i18n'
 import { ApiError } from '../lib/api'
-import TrainingPage from './TrainingPage'
 import type { AutoTrainingJob, TrainingStatus } from '../lib/types'
 import { TestQueryProvider } from '../test/queryWrapper'
+import TrainingPage from './TrainingPage'
 
 const mockGet = vi.fn()
 const mockPost = vi.fn()
@@ -72,11 +73,14 @@ const MONKEY_RECIPE = {
 function baseGet(path: string): unknown | undefined {
   if (path === '/projects') return { items: [{ id: 1, name: 'Ship Register' }] }
   if (path === '/system/gpu') return { gpus: [] }
-  if (path === '/system/model-adapters') return { items: [{ id: 'monkeyocrv2-parsing', display_name: 'MonkeyOCRv2-Parsing' }] }
-  if (path === '/models') return { items: [{ adapter_id: 'monkeyocrv2-parsing', display_name: 'MonkeyOCRv2-Parsing' }] }
+  if (path === '/system/model-adapters')
+    return { items: [{ id: 'monkeyocrv2-parsing', display_name: 'MonkeyOCRv2-Parsing' }] }
+  if (path === '/models')
+    return { items: [{ adapter_id: 'monkeyocrv2-parsing', display_name: 'MonkeyOCRv2-Parsing' }] }
   if (path === '/system/train-recipes') return { items: [MONKEY_RECIPE] }
   if (path === '/system/secrets/vast_api_key') return { configured: true }
-  if (path === '/projects/1/workflow') return { total_pages: 5, approved_pages: 5, counts: { approved: 5 } }
+  if (path === '/projects/1/workflow')
+    return { total_pages: 5, approved_pages: 5, counts: { approved: 5 } }
   if (path === '/projects/1/datasets') {
     return {
       built: true,
@@ -122,7 +126,14 @@ describe('TrainingPage cloud training lifecycle safety', () => {
       if (base !== undefined) return base
       if (path === '/projects/1/training/runs') return { items: [] }
       if (path.startsWith('/projects/1/training/status')) {
-        return { active: false, run: null, auto_job: ACTIVE_JOB, log_tail: '', metrics: [], gpu: [] } satisfies TrainingStatus
+        return {
+          active: false,
+          run: null,
+          auto_job: ACTIVE_JOB,
+          log_tail: '',
+          metrics: [],
+          gpu: [],
+        } satisfies TrainingStatus
       }
       if (path === `/projects/1/training/auto/${ACTIVE_JOB.id}`) return ACTIVE_JOB
       return {}
@@ -130,8 +141,12 @@ describe('TrainingPage cloud training lifecycle safety', () => {
 
     renderPage()
 
-    expect(await screen.findByText('Active Vast.ai rental · Synced across sessions')).toBeInTheDocument()
-    expect(screen.getByText(/ID 29019412 · RTX 4090 · \$0\.680\/h · Finding a GPU/)).toBeInTheDocument()
+    expect(
+      await screen.findByText('Active Vast.ai rental · Synced across sessions'),
+    ).toBeInTheDocument()
+    expect(
+      screen.getByText(/ID 29019412 · RTX 4090 · \$0\.680\/h · Finding a GPU/),
+    ).toBeInTheDocument()
     expect(window.localStorage.getItem('tabularium.auto.1')).toBe(ACTIVE_JOB.id)
   })
 
@@ -146,7 +161,8 @@ describe('TrainingPage cloud training lifecycle safety', () => {
       return {}
     })
     mockPost.mockImplementation(async (path: string) => {
-      if (path === '/projects/1/training/preflight') return { ready: true, dataset: { stale: null } }
+      if (path === '/projects/1/training/preflight')
+        return { ready: true, dataset: { stale: null } }
       if (path === '/projects/1/training/auto') return ACTIVE_JOB
       return {}
     })
@@ -179,9 +195,17 @@ describe('TrainingPage cloud training lifecycle safety', () => {
       if (base !== undefined) return base
       if (path === '/projects/1/training/runs') return { items: [] }
       if (path.startsWith('/projects/1/training/status')) {
-        return { active: false, run: null, auto_job: cancelled ? null : ACTIVE_JOB, log_tail: '', metrics: [], gpu: [] }
+        return {
+          active: false,
+          run: null,
+          auto_job: cancelled ? null : ACTIVE_JOB,
+          log_tail: '',
+          metrics: [],
+          gpu: [],
+        }
       }
-      if (path === `/projects/1/training/auto/${ACTIVE_JOB.id}`) return cancelled ? { ...ACTIVE_JOB, state: 'cancelled' } : ACTIVE_JOB
+      if (path === `/projects/1/training/auto/${ACTIVE_JOB.id}`)
+        return cancelled ? { ...ACTIVE_JOB, state: 'cancelled' } : ACTIVE_JOB
       return {}
     })
     mockPost.mockImplementation(async (path: string) => {
@@ -204,11 +228,18 @@ describe('TrainingPage cloud training lifecycle safety', () => {
 
     cancelled = true
     await act(async () => {
-      resolveCancel({ ...ACTIVE_JOB, state: 'cancelled', instance_destroyed: true, updated_at: '2026-12-26T15:02:00Z' })
+      resolveCancel({
+        ...ACTIVE_JOB,
+        state: 'cancelled',
+        instance_destroyed: true,
+        updated_at: '2026-12-26T15:02:00Z',
+      })
     })
 
     await waitFor(() =>
-      expect(screen.queryByText('Active Vast.ai rental · Synced across sessions')).not.toBeInTheDocument(),
+      expect(
+        screen.queryByText('Active Vast.ai rental · Synced across sessions'),
+      ).not.toBeInTheDocument(),
     )
     expect(window.localStorage.getItem('tabularium.auto.1')).toBeNull()
   })
@@ -221,14 +252,26 @@ describe('TrainingPage cloud training lifecycle safety', () => {
       if (base !== undefined) return base
       if (path === '/projects/1/training/runs') return { items: [] }
       if (path.startsWith('/projects/1/training/status')) {
-        return { active: false, run: null, auto_job: currentJob, log_tail: '', metrics: [], gpu: [] }
+        return {
+          active: false,
+          run: null,
+          auto_job: currentJob,
+          log_tail: '',
+          metrics: [],
+          gpu: [],
+        }
       }
       if (path === `/projects/1/training/auto/${ACTIVE_JOB.id}`) {
         autoPollCalls += 1
         if (autoPollCalls === 1) {
           throw new ApiError('GET', path, 502, 'Bad Gateway')
         }
-        currentJob = { ...ACTIVE_JOB, phase: 'ssh', state: 'waiting_ssh', updated_at: '2026-12-26T15:02:00Z' }
+        currentJob = {
+          ...ACTIVE_JOB,
+          phase: 'ssh',
+          state: 'waiting_ssh',
+          updated_at: '2026-12-26T15:02:00Z',
+        }
         return currentJob
       }
       return {}
@@ -237,7 +280,9 @@ describe('TrainingPage cloud training lifecycle safety', () => {
     vi.useFakeTimers({ shouldAdvanceTime: true })
     renderPage()
 
-    expect(await screen.findByText('Active Vast.ai rental · Synced across sessions')).toBeInTheDocument()
+    expect(
+      await screen.findByText('Active Vast.ai rental · Synced across sessions'),
+    ).toBeInTheDocument()
 
     // Trigger initial poll at 1500ms -> fails with 502
     await act(async () => {
@@ -255,9 +300,13 @@ describe('TrainingPage cloud training lifecycle safety', () => {
     })
 
     await waitFor(() =>
-      expect(screen.queryByRole('button', { name: 'Reconnecting · Retry' })).not.toBeInTheDocument(),
+      expect(
+        screen.queryByRole('button', { name: 'Reconnecting · Retry' }),
+      ).not.toBeInTheDocument(),
     )
-    expect(screen.getByText(/ID 29019412 · RTX 4090 · \$0\.680\/h · Starting instance and connecting/)).toBeInTheDocument()
+    expect(
+      screen.getByText(/ID 29019412 · RTX 4090 · \$0\.680\/h · Starting instance and connecting/),
+    ).toBeInTheDocument()
   })
 
   it('shows Recover checkpoint for recoverable failed runs, calls /training/recover, and refreshes status', async () => {

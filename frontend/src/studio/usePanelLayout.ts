@@ -83,10 +83,11 @@ export function usePanelLayout() {
       remember(SPLIT_KEY, JSON.stringify(next))
       return next
     })
-  const toggleSidebar = () => setSidebarOpen((open) => {
-    remember(SIDEBAR_KEY, open ? '0' : '1')
-    return !open
-  })
+  const toggleSidebar = () =>
+    setSidebarOpen((open) => {
+      remember(SIDEBAR_KEY, open ? '0' : '1')
+      return !open
+    })
 
   return {
     isCompact: viewportWidth < 768,

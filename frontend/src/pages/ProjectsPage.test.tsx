@@ -1,34 +1,54 @@
 // @vitest-environment jsdom
-import { afterEach, expect, it, vi } from 'vitest'
+
 import { cleanup, fireEvent, render, screen, waitFor } from '@testing-library/react'
+import { afterEach, expect, it, vi } from 'vitest'
 import '@testing-library/jest-dom/vitest'
 import { MemoryRouter, Route, Routes } from 'react-router'
-import { TestQueryProvider } from '../test/queryWrapper'
-import ProjectsPage from './ProjectsPage'
 import { readLastPage, writeLastPage } from '../app/lastPage'
 import { suggestedProjectName, takeUpload } from '../app/pendingUpload'
 import { apiGet, apiPost } from '../lib/api'
+import { TestQueryProvider } from '../test/queryWrapper'
+import ProjectsPage from './ProjectsPage'
 
 vi.mock('../lib/api', async (importOriginal) => ({
-  ...await importOriginal<typeof import('../lib/api')>(),
+  ...(await importOriginal<typeof import('../lib/api')>()),
   apiGet: vi.fn(),
   apiPost: vi.fn(),
 }))
-vi.mock('../app/auth', () => ({ useCanAdminister: () => false, useAuth: () => ({ enabled: false, user: null }) }))
-
-afterEach(() => { cleanup(); vi.clearAllMocks(); localStorage.clear() })
-
-const registers = (n: number) => Array.from({ length: n }, (_, i) => ({
-  id: i + 1, name: `Registro ${1900 + i}`, pages_count: 4, created_at: '2026-10-17 08:00:00',
+vi.mock('../app/auth', () => ({
+  useCanAdminister: () => false,
+  useAuth: () => ({ enabled: false, user: null }),
 }))
+
+afterEach(() => {
+  cleanup()
+  vi.clearAllMocks()
+  localStorage.clear()
+})
+
+const registers = (n: number) =>
+  Array.from({ length: n }, (_, i) => ({
+    id: i + 1,
+    name: `Registro ${1900 + i}`,
+    pages_count: 4,
+    created_at: '2026-10-17 08:00:00',
+  }))
 /** The home reads the projects and the runs in progress. */
 const serve = (items: object[], runs: object[] = []) =>
-  vi.mocked(apiGet).mockImplementation(async (path: string) => ({ items: path === '/recognition-runs' ? runs : items }))
+  vi.mocked(apiGet).mockImplementation(async (path: string) => ({
+    items: path === '/recognition-runs' ? runs : items,
+  }))
 const files = (...names: string[]) => names.map((name) => new File(['x'], name))
 
 it('a long list can be searched, without showing the creation form', async () => {
   serve(registers(7))
-  render(<TestQueryProvider><MemoryRouter><ProjectsPage /></MemoryRouter></TestQueryProvider>)
+  render(
+    <TestQueryProvider>
+      <MemoryRouter>
+        <ProjectsPage />
+      </MemoryRouter>
+    </TestQueryProvider>,
+  )
   await screen.findByRole('link', { name: /Registro 1904/ })
   expect(screen.queryByRole('textbox', { name: 'Nome' })).not.toBeInTheDocument()
   fireEvent.change(screen.getByRole('searchbox'), { target: { value: '1905' } })
@@ -44,8 +64,16 @@ it('each project says what is left to do and what is being read', async () => {
     [{ ...registers(1)[0], pages_count: 12, approved_pages: 7, to_check_pages: 4 }],
     [{ id: 5, project_id: 1, state: 'running', completed_pages: 3, total_pages: 9 }],
   )
-  render(<TestQueryProvider><MemoryRouter><ProjectsPage /></MemoryRouter></TestQueryProvider>)
-  const row = await screen.findByRole('link', { name: /7 approvate, 4 da verificare, 1 da leggere/ })
+  render(
+    <TestQueryProvider>
+      <MemoryRouter>
+        <ProjectsPage />
+      </MemoryRouter>
+    </TestQueryProvider>,
+  )
+  const row = await screen.findByRole('link', {
+    name: /7 approvate, 4 da verificare, 1 da leggere/,
+  })
   expect(row).toHaveAttribute('href', '/projects/1')
   await waitFor(() => expect(row).toHaveTextContent('3/9'))
 })
@@ -53,13 +81,29 @@ it('each project says what is left to do and what is being read', async () => {
 it('resumes the page last opened, and forgets it once the page is gone', async () => {
   serve([
     { ...registers(1)[0], last_activity_at: '2026-10-17 08:00:00' },
-    { id: 2, name: 'Porto', pages_count: 3, created_at: '2026-10-17', cover_page_id: 20, last_activity_at: '2026-12-01 08:00:00' },
+    {
+      id: 2,
+      name: 'Porto',
+      pages_count: 3,
+      created_at: '2026-10-17',
+      cover_page_id: 20,
+      last_activity_at: '2026-12-01 08:00:00',
+    },
   ])
   writeLastPage(undefined, { projectId: 1, pageId: 9 })
-  const { container } = render(<TestQueryProvider><MemoryRouter><ProjectsPage /></MemoryRouter></TestQueryProvider>)
+  const { container } = render(
+    <TestQueryProvider>
+      <MemoryRouter>
+        <ProjectsPage />
+      </MemoryRouter>
+    </TestQueryProvider>,
+  )
   await screen.findByRole('heading', { level: 2, name: 'Registro 1900' })
   expect(screen.getByRole('heading', { level: 1, name: 'Progetti' })).toBeInTheDocument()
-  expect(screen.getByRole('link', { name: 'Continua' })).toHaveAttribute('href', '/projects/1/studio?page=9')
+  expect(screen.getByRole('link', { name: 'Continua' })).toHaveAttribute(
+    'href',
+    '/projects/1/studio?page=9',
+  )
   fireEvent.error(container.querySelector('.home-scan img')!)
   // Without a page to go back to, the project worked on most recently.
   expect(screen.getByRole('heading', { level: 2, name: 'Porto' })).toBeInTheDocument()
@@ -70,14 +114,26 @@ it('resumes the page last opened, and forgets it once the page is gone', async (
 it('ignores a remembered page of a project this account cannot see', async () => {
   serve(registers(1))
   writeLastPage(undefined, { projectId: 99, pageId: 9 })
-  render(<TestQueryProvider><MemoryRouter><ProjectsPage /></MemoryRouter></TestQueryProvider>)
+  render(
+    <TestQueryProvider>
+      <MemoryRouter>
+        <ProjectsPage />
+      </MemoryRouter>
+    </TestQueryProvider>,
+  )
   await screen.findByRole('heading', { level: 2, name: 'Registro 1900' })
   expect(screen.queryByRole('link', { name: 'Continua' })).not.toBeInTheDocument()
 })
 
 it('renders a single h1 even when all projects have zero pages', async () => {
   serve([{ id: 1, name: 'Vuoto', pages_count: 0, created_at: '2026-10-17 08:00:00' }])
-  render(<TestQueryProvider><MemoryRouter><ProjectsPage /></MemoryRouter></TestQueryProvider>)
+  render(
+    <TestQueryProvider>
+      <MemoryRouter>
+        <ProjectsPage />
+      </MemoryRouter>
+    </TestQueryProvider>,
+  )
   await screen.findByRole('link', { name: /Vuoto/ })
   expect(screen.getAllByRole('heading', { level: 1 })).toHaveLength(1)
   expect(screen.getByRole('heading', { level: 1, name: 'Progetti' })).toBeInTheDocument()
@@ -86,13 +142,24 @@ it('renders a single h1 even when all projects have zero pages', async () => {
 it('files dropped on the empty home become a named project that receives them', async () => {
   serve([])
   vi.mocked(apiPost).mockResolvedValue({ id: 17 })
-  const { container } = render(<TestQueryProvider><MemoryRouter initialEntries={['/projects']}><Routes>
-    <Route path="/projects" element={<ProjectsPage />} />
-    <Route path="/projects/:id" element={<p>Progetto aperto</p>} />
-  </Routes></MemoryRouter></TestQueryProvider>)
-  await screen.findByRole('heading', { level: 1, name: 'Dalla pagina scansionata al testo strutturato' })
+  const { container } = render(
+    <TestQueryProvider>
+      <MemoryRouter initialEntries={['/projects']}>
+        <Routes>
+          <Route path="/projects" element={<ProjectsPage />} />
+          <Route path="/projects/:id" element={<p>Progetto aperto</p>} />
+        </Routes>
+      </MemoryRouter>
+    </TestQueryProvider>,
+  )
+  await screen.findByRole('heading', {
+    level: 1,
+    name: 'Dalla pagina scansionata al testo strutturato',
+  })
   const dropped = files('Registro 1904.pdf')
-  fireEvent.drop(container.querySelector('.home')!, { dataTransfer: { files: dropped, types: ['Files'] } })
+  fireEvent.drop(container.querySelector('.home')!, {
+    dataTransfer: { files: dropped, types: ['Files'] },
+  })
   expect(screen.getByRole('textbox', { name: 'Nome' })).toHaveValue('Registro 1904')
   // Nothing is created before the person confirms.
   expect(apiPost).not.toHaveBeenCalled()
@@ -110,12 +177,20 @@ it('several loose files do not suggest a name', () => {
 it('the new project link opens the dialog and the creation leads to the project', async () => {
   vi.mocked(apiGet).mockResolvedValue({ items: [] })
   vi.mocked(apiPost).mockResolvedValue({ id: 17 })
-  render(<TestQueryProvider><MemoryRouter initialEntries={['/projects?nuovo=1']}><Routes>
-    <Route path="/projects" element={<ProjectsPage />} />
-    <Route path="/projects/:id" element={<p>Progetto aperto</p>} />
-  </Routes></MemoryRouter></TestQueryProvider>)
+  render(
+    <TestQueryProvider>
+      <MemoryRouter initialEntries={['/projects?nuovo=1']}>
+        <Routes>
+          <Route path="/projects" element={<ProjectsPage />} />
+          <Route path="/projects/:id" element={<p>Progetto aperto</p>} />
+        </Routes>
+      </MemoryRouter>
+    </TestQueryProvider>,
+  )
   expect(screen.getByRole('dialog', { name: 'Nuovo progetto' })).toBeInTheDocument()
-  fireEvent.change(screen.getByRole('textbox', { name: 'Nome' }), { target: { value: '  Registro 1904  ' } })
+  fireEvent.change(screen.getByRole('textbox', { name: 'Nome' }), {
+    target: { value: '  Registro 1904  ' },
+  })
   fireEvent.click(screen.getByRole('button', { name: 'Crea progetto e continua' }))
   await screen.findByText('Progetto aperto')
   expect(apiPost).toHaveBeenCalledWith('/projects', { name: 'Registro 1904', archive_dir: null })
@@ -128,14 +203,24 @@ it('hides FirstLaunch on initial fetch error and recovers when clicking Retry', 
     if (vi.mocked(apiGet).mock.calls.filter(([p]) => p === '/projects').length === 1) {
       throw new Error('Failed to fetch')
     }
-    return new Promise((resolve) => { resolveRetry = resolve })
+    return new Promise((resolve) => {
+      resolveRetry = resolve
+    })
   })
 
-  render(<TestQueryProvider><MemoryRouter><ProjectsPage /></MemoryRouter></TestQueryProvider>)
+  render(
+    <TestQueryProvider>
+      <MemoryRouter>
+        <ProjectsPage />
+      </MemoryRouter>
+    </TestQueryProvider>,
+  )
 
   expect(await screen.findByRole('alert')).toBeInTheDocument()
   // Must not mistake a read error for an empty workspace.
-  expect(screen.queryByRole('heading', { name: 'Dalla pagina scansionata al testo strutturato' })).not.toBeInTheDocument()
+  expect(
+    screen.queryByRole('heading', { name: 'Dalla pagina scansionata al testo strutturato' }),
+  ).not.toBeInTheDocument()
   // No Close button when no projects have loaded yet.
   expect(screen.queryByRole('button', { name: /Chiudi/i })).not.toBeInTheDocument()
 
@@ -151,13 +236,22 @@ it('clicking Try sample project posts to /projects/sample, prevents duplicate cl
   serve([])
   let resolveSample!: (value: { id: number; cover_page_id: number }) => void
   vi.mocked(apiPost).mockImplementation(
-    () => new Promise((resolve) => { resolveSample = resolve }),
+    () =>
+      new Promise((resolve) => {
+        resolveSample = resolve
+      }),
   )
 
-  render(<TestQueryProvider><MemoryRouter initialEntries={['/projects']}><Routes>
-    <Route path="/projects" element={<ProjectsPage />} />
-    <Route path="/projects/:id/studio" element={<p>Studio aperto</p>} />
-  </Routes></MemoryRouter></TestQueryProvider>)
+  render(
+    <TestQueryProvider>
+      <MemoryRouter initialEntries={['/projects']}>
+        <Routes>
+          <Route path="/projects" element={<ProjectsPage />} />
+          <Route path="/projects/:id/studio" element={<p>Studio aperto</p>} />
+        </Routes>
+      </MemoryRouter>
+    </TestQueryProvider>,
+  )
 
   const btn = await screen.findByRole('button', { name: 'Prova il progetto di esempio' })
   expect(screen.getByText(/tabella commerciale di Aden/)).toBeInTheDocument()
@@ -176,16 +270,25 @@ it('shows ErrorNotice when creating the sample project fails while keeping First
   serve([])
   vi.mocked(apiPost).mockRejectedValue(new Error('sample failed'))
 
-  render(<TestQueryProvider><MemoryRouter initialEntries={['/progetti']}><Routes>
-    <Route path="/progetti" element={<ProjectsPage />} />
-  </Routes></MemoryRouter></TestQueryProvider>)
+  render(
+    <TestQueryProvider>
+      <MemoryRouter initialEntries={['/progetti']}>
+        <Routes>
+          <Route path="/progetti" element={<ProjectsPage />} />
+        </Routes>
+      </MemoryRouter>
+    </TestQueryProvider>,
+  )
 
   const btn = await screen.findByRole('button', { name: 'Prova il progetto di esempio' })
   fireEvent.click(btn)
 
   expect(await screen.findByRole('alert')).toBeInTheDocument()
-  expect(screen.getByRole('heading', { level: 1, name: 'Dalla pagina scansionata al testo strutturato' })).toBeInTheDocument()
+  expect(
+    screen.getByRole('heading', {
+      level: 1,
+      name: 'Dalla pagina scansionata al testo strutturato',
+    }),
+  ).toBeInTheDocument()
   expect(btn).not.toBeDisabled()
 })
-
-

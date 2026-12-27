@@ -1,17 +1,17 @@
 """Persistent SQLite page revisions: snapshots, coalescing, retention, restore, RBAC."""
+
 from __future__ import annotations
 
 from datetime import datetime, timedelta, timezone
 from pathlib import Path
-
-from fastapi.testclient import TestClient
-from PIL import Image
 
 from app import config, db
 from app.main import app
 from app.services import blocks as blockssvc
 from app.services import live as livesvc
 from app.services.users import create_user
+from fastapi.testclient import TestClient
+from PIL import Image
 
 
 def _make_page(tmp_path: Path, client: TestClient, name: str = "rev-proj") -> tuple[int, int]:
@@ -54,7 +54,14 @@ def test_migration_33_creates_page_revisions_with_cascade(tmp_path: Path):
         json={
             "expected_revision": 0,
             "items": [
-                {"label": "Text", "kind": "rect", "points": [[10, 10], [100, 50]], "content": "Hello", "order_idx": 0, "confirmed": True}
+                {
+                    "label": "Text",
+                    "kind": "rect",
+                    "points": [[10, 10], [100, 50]],
+                    "content": "Hello",
+                    "order_idx": 0,
+                    "confirmed": True,
+                }
             ],
         },
     )
@@ -62,11 +69,15 @@ def test_migration_33_creates_page_revisions_with_cascade(tmp_path: Path):
     with db.connect() as conn:
         fks = conn.execute("PRAGMA foreign_key_list(page_revisions)").fetchall()
         assert any(row[2] == "pages" and row[6] == "CASCADE" for row in fks)
-        count = conn.execute("SELECT COUNT(*) FROM page_revisions WHERE page_id=?", (page_id,)).fetchone()[0]
+        count = conn.execute(
+            "SELECT COUNT(*) FROM page_revisions WHERE page_id=?", (page_id,)
+        ).fetchone()[0]
         assert count == 1
         conn.execute("DELETE FROM pages WHERE id=?", (page_id,))
         conn.commit()
-        after = conn.execute("SELECT COUNT(*) FROM page_revisions WHERE page_id=?", (page_id,)).fetchone()[0]
+        after = conn.execute(
+            "SELECT COUNT(*) FROM page_revisions WHERE page_id=?", (page_id,)
+        ).fetchone()[0]
         assert after == 0
 
 
@@ -81,7 +92,14 @@ def test_coalescing_window_and_distinct_milestones(tmp_path: Path, monkeypatch):
         json={
             "expected_revision": 0,
             "items": [
-                {"label": "Text", "kind": "rect", "points": [[10, 10], [100, 50]], "content": "Draft 1", "order_idx": 0, "confirmed": True}
+                {
+                    "label": "Text",
+                    "kind": "rect",
+                    "points": [[10, 10], [100, 50]],
+                    "content": "Draft 1",
+                    "order_idx": 0,
+                    "confirmed": True,
+                }
             ],
         },
     )
@@ -124,7 +142,9 @@ def test_coalescing_window_and_distinct_milestones(tmp_path: Path, monkeypatch):
     # Backdate the latest autosave past 60s: next autosave creates a new row
     old_ts = (datetime.now(timezone.utc) - timedelta(seconds=120)).strftime("%Y-%m-%d %H:%M:%S")
     with db.connect() as conn:
-        conn.execute("UPDATE page_revisions SET created_at=? WHERE id=?", (old_ts, revs["items"][0]["id"]))
+        conn.execute(
+            "UPDATE page_revisions SET created_at=? WHERE id=?", (old_ts, revs["items"][0]["id"])
+        )
         conn.commit()
     r4 = client.patch(
         f"/api/blocks/{bid}?expected_revision={r3.json()['annotation_revision']}",
@@ -135,7 +155,9 @@ def test_coalescing_window_and_distinct_milestones(tmp_path: Path, monkeypatch):
     assert len(revs["items"]) == 4
 
 
-def test_restore_preserves_table_grids_history_audit_live_and_survives_trash_clear(tmp_path: Path, monkeypatch):
+def test_restore_preserves_table_grids_history_audit_live_and_survives_trash_clear(
+    tmp_path: Path, monkeypatch
+):
     monkeypatch.setattr(config, "REVISION_COALESCE_SECONDS", 0)
     client = TestClient(app)
     _, page_id = _make_page(tmp_path, client, "restore-proj")
@@ -146,8 +168,22 @@ def test_restore_preserves_table_grids_history_audit_live_and_survives_trash_cle
         json={
             "expected_revision": 0,
             "items": [
-                {"label": "Text", "kind": "rect", "points": [[10, 10], [200, 60]], "content": "Annual Return 1893", "order_idx": 0, "confirmed": True},
-                {"label": "Table", "kind": "rect", "points": [[10, 80], [350, 300]], "content": "", "order_idx": 1, "confirmed": True},
+                {
+                    "label": "Text",
+                    "kind": "rect",
+                    "points": [[10, 10], [200, 60]],
+                    "content": "Annual Return 1893",
+                    "order_idx": 0,
+                    "confirmed": True,
+                },
+                {
+                    "label": "Table",
+                    "kind": "rect",
+                    "points": [[10, 80], [350, 300]],
+                    "content": "",
+                    "order_idx": 1,
+                    "confirmed": True,
+                },
             ],
         },
     )
@@ -157,7 +193,9 @@ def test_restore_preserves_table_grids_history_audit_live_and_survives_trash_cle
     rev = r1.json()["annotation_revision"]
 
     # Save initial table grid (1,420)
-    t1 = client.put(f"/api/blocks/{table_id}/table?expected_revision={rev}", json=_sample_grid("1,420"))
+    t1 = client.put(
+        f"/api/blocks/{table_id}/table?expected_revision={rev}", json=_sample_grid("1,420")
+    )
     assert t1.status_code == 200
     rev = t1.json()["annotation_revision"]
 
@@ -172,9 +210,13 @@ def test_restore_preserves_table_grids_history_audit_live_and_survives_trash_cle
     assert detail["snapshot"]["blocks"][1]["grid"]["cells"][3]["text"] == "1,420"
 
     # Mutate both text and table grid, then delete the text block and clear _TRASH (simulating restart)
-    r2 = client.patch(f"/api/blocks/{text_id}?expected_revision={rev}", json={"content": "Annual Return 1894"})
+    r2 = client.patch(
+        f"/api/blocks/{text_id}?expected_revision={rev}", json={"content": "Annual Return 1894"}
+    )
     rev = r2.json()["annotation_revision"]
-    t2 = client.put(f"/api/blocks/{table_id}/table?expected_revision={rev}", json=_sample_grid("1,450"))
+    t2 = client.put(
+        f"/api/blocks/{table_id}/table?expected_revision={rev}", json=_sample_grid("1,450")
+    )
     rev = t2.json()["annotation_revision"]
     d1 = client.delete(f"/api/blocks/{text_id}?expected_revision={rev}")
     assert d1.status_code == 200
@@ -190,7 +232,9 @@ def test_restore_preserves_table_grids_history_audit_live_and_survives_trash_cle
 
     # Capture live broadcast events
     published: list[tuple[int, dict]] = []
-    monkeypatch.setattr(livesvc.hub, "publish", lambda pid, payload: published.append((pid, payload)))
+    monkeypatch.setattr(
+        livesvc.hub, "publish", lambda pid, payload: published.append((pid, payload))
+    )
 
     # Restore target revision with correct expected_revision
     restored = client.post(
@@ -240,7 +284,14 @@ def test_autosave_cap_prunes_old_autosaves_and_keeps_milestones(tmp_path: Path, 
         json={
             "expected_revision": 0,
             "items": [
-                {"label": "Text", "kind": "rect", "points": [[10, 10], [100, 50]], "content": "v0", "order_idx": 0, "confirmed": True}
+                {
+                    "label": "Text",
+                    "kind": "rect",
+                    "points": [[10, 10], [100, 50]],
+                    "content": "v0",
+                    "order_idx": 0,
+                    "confirmed": True,
+                }
             ],
         },
     )
@@ -269,11 +320,11 @@ def test_workflow_submit_and_review_and_viewer_rbac(tmp_path: Path, monkeypatch)
     with db.connect() as conn:
         conn.execute("DELETE FROM projects")
         conn.execute("DELETE FROM users")
-        admin = create_user(conn, "rev_admin", "StrongPass123!", role="admin")
+        create_user(conn, "rev_admin", "StrongPass123!", role="admin")
         annotator = create_user(conn, "rev_annotator", "StrongPass123!", role="editor")
         reviewer = create_user(conn, "rev_reviewer", "StrongPass123!", role="editor")
         viewer = create_user(conn, "rev_viewer", "StrongPass123!", role="viewer")
-        outsider = create_user(conn, "rev_outsider", "StrongPass123!", role="editor")
+        create_user(conn, "rev_outsider", "StrongPass123!", role="editor")
 
     def _client_for(username: str) -> TestClient:
         c = TestClient(app)
@@ -288,8 +339,14 @@ def test_workflow_submit_and_review_and_viewer_rbac(tmp_path: Path, monkeypatch)
     c_out = _client_for("rev_outsider")
 
     proj_id, page_id = _make_page(tmp_path, c_admin, "rbac-rev-proj")
-    for uid, role in ((annotator["id"], "editor"), (reviewer["id"], "editor"), (viewer["id"], "viewer")):
-        r = c_admin.put(f"/api/projects/{proj_id}/members/{uid}", json={"user_id": uid, "role": role})
+    for uid, role in (
+        (annotator["id"], "editor"),
+        (reviewer["id"], "editor"),
+        (viewer["id"], "viewer"),
+    ):
+        r = c_admin.put(
+            f"/api/projects/{proj_id}/members/{uid}", json={"user_id": uid, "role": role}
+        )
         assert r.status_code in (200, 201), r.text
 
     # Assign page
@@ -306,7 +363,14 @@ def test_workflow_submit_and_review_and_viewer_rbac(tmp_path: Path, monkeypatch)
         json={
             "expected_revision": 0,
             "items": [
-                {"label": "Text", "kind": "rect", "points": [[10, 10], [100, 50]], "content": "Submitted text", "order_idx": 0, "confirmed": True}
+                {
+                    "label": "Text",
+                    "kind": "rect",
+                    "points": [[10, 10], [100, 50]],
+                    "content": "Submitted text",
+                    "order_idx": 0,
+                    "confirmed": True,
+                }
             ],
         },
     )
@@ -322,7 +386,12 @@ def test_workflow_submit_and_review_and_viewer_rbac(tmp_path: Path, monkeypatch)
     # Reviewer approves via workflow review
     rev_res = c_rev.post(
         f"/api/pages/{page_id}/work/review",
-        json={"expected_version": version, "annotation_revision": rev, "decision": "approved", "note": "Looks good"},
+        json={
+            "expected_version": version,
+            "annotation_revision": rev,
+            "decision": "approved",
+            "note": "Looks good",
+        },
     )
     assert rev_res.status_code == 200, rev_res.text
 
@@ -344,4 +413,7 @@ def test_workflow_submit_and_review_and_viewer_rbac(tmp_path: Path, monkeypatch)
 
     # Outsider gets 404 (R12)
     assert c_out.get(f"/api/pages/{page_id}/revisions").status_code == 404
-    assert c_out.post(f"/api/pages/{page_id}/revisions/{target_id}/restore", json={}).status_code == 404
+    assert (
+        c_out.post(f"/api/pages/{page_id}/revisions/{target_id}/restore", json={}).status_code
+        == 404
+    )

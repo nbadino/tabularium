@@ -75,9 +75,7 @@ export default function BlockComments({
         <span aria-hidden="true" className="mono text-2xs">
           {open ? '▾' : '▸'}
         </span>
-        <span>
-          {t('comments.heading', { count: openCount > 0 ? openCount : comments.length })}
-        </span>
+        <span>{t('comments.heading', { count: openCount > 0 ? openCount : comments.length })}</span>
       </button>
 
       {open && (

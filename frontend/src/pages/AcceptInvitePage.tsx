@@ -5,14 +5,15 @@
  * Outside the Layout and the login gate: whoever gets here does not have a usable account yet.
  * The token travels in the query string and is consumed only once.
  */
-import { useEffect, useState } from 'react'
+
 import type { SubmitEvent } from 'react'
-import { apiGet } from '../lib/api'
-import type { InviteStatus } from '../lib/types'
-import { Field, PasswordInput } from '../app/ui'
+import { useEffect, useState } from 'react'
 import { AuthShell } from '../app/AuthShell'
 import { useAuth } from '../app/auth'
+import { Field, PasswordInput } from '../app/ui'
 import { useI18n } from '../i18n'
+import { apiGet } from '../lib/api'
+import type { InviteStatus } from '../lib/types'
 
 export default function AcceptInvitePage() {
   const { t } = useI18n()
@@ -64,8 +65,12 @@ export default function AcceptInvitePage() {
       ) : invalid ? (
         <>
           <p className="text-[13px] font-semibold">{t('auth.inviteInvalidTitle')}</p>
-          <p className="mt-1 text-[12px] text-[color:var(--color-ink-2)]">{t('auth.inviteInvalidBody')}</p>
-          <a href="/" className="btn mt-4 no-underline">{t('auth.returnToApp')}</a>
+          <p className="mt-1 text-[12px] text-[color:var(--color-ink-2)]">
+            {t('auth.inviteInvalidBody')}
+          </p>
+          <a href="/" className="btn mt-4 no-underline">
+            {t('auth.returnToApp')}
+          </a>
         </>
       ) : (
         <form onSubmit={submit} className="space-y-3">
@@ -94,7 +99,11 @@ export default function AcceptInvitePage() {
               autoComplete="new-password"
             />
           </Field>
-          {error && <p role="alert" className="text-[12px] text-[color:var(--color-sig-text)]">{error}</p>}
+          {error && (
+            <p role="alert" className="text-[12px] text-[color:var(--color-sig-text)]">
+              {error}
+            </p>
+          )}
           <button type="submit" disabled={!valid} className="btn btn-primary w-full justify-center">
             {busy ? t('auth.acceptBusy') : t('auth.acceptInvite')}
           </button>

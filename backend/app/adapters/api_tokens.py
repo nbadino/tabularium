@@ -1,4 +1,5 @@
 """Personal API tokens (`api_tokens`): only their hashes, each owned by one user."""
+
 from __future__ import annotations
 
 from typing import Any
@@ -17,18 +18,27 @@ def insert(
             "VALUES (?, ?, ?, ?, ?, ?)",
             (user_id, name, token_hash, scope, created_at, expires_at),
         ).lastrowid
-        return dict(conn.execute(f"SELECT {_PUBLIC} FROM api_tokens WHERE id=?", (token_id,)).fetchone())
+        return dict(
+            conn.execute(f"SELECT {_PUBLIC} FROM api_tokens WHERE id=?", (token_id,)).fetchone()
+        )
 
 
 def for_user(user_id: int) -> list[dict[str, Any]]:
     with connect() as conn:
-        rows = conn.execute(f"SELECT {_PUBLIC} FROM api_tokens WHERE user_id=? ORDER BY id DESC", (user_id,))
+        rows = conn.execute(
+            f"SELECT {_PUBLIC} FROM api_tokens WHERE user_id=? ORDER BY id DESC", (user_id,)
+        )
         return [dict(row) for row in rows]
 
 
 def delete(user_id: int, token_id: int) -> bool:
     with connect() as conn:
-        return conn.execute("DELETE FROM api_tokens WHERE id=? AND user_id=?", (token_id, user_id)).rowcount > 0
+        return (
+            conn.execute(
+                "DELETE FROM api_tokens WHERE id=? AND user_id=?", (token_id, user_id)
+            ).rowcount
+            > 0
+        )
 
 
 def owner(token_hash: str) -> dict[str, Any] | None:
@@ -45,6 +55,8 @@ def owner(token_hash: str) -> dict[str, Any] | None:
 def touch(token_id: int, now: str, *, stale_before: str) -> None:
     """Note the use, at most once per interval: a script's reads must not each cost a write."""
     with connect() as conn:
-        used = conn.execute("SELECT last_used_at FROM api_tokens WHERE id=?", (token_id,)).fetchone()
+        used = conn.execute(
+            "SELECT last_used_at FROM api_tokens WHERE id=?", (token_id,)
+        ).fetchone()
         if used is not None and (used[0] is None or used[0] < stale_before):
             conn.execute("UPDATE api_tokens SET last_used_at=? WHERE id=?", (now, token_id))

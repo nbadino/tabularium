@@ -10,8 +10,9 @@
  * The shapes are read from the prototypes and not from instances because building a `Konva.Shape`
  * wants a 2D canvas context, which jsdom does not have.
  */
-import { describe, expect, it } from 'vitest'
+
 import Konva from 'konva'
+import { describe, expect, it } from 'vitest'
 
 describe('Konva node types', () => {
   it('getType() says "Shape" for every shape, the class is told by getClassName()', () => {

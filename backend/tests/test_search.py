@@ -1,20 +1,26 @@
 """Full-text search: what matches, where it is, and an index that follows every write."""
+
 from __future__ import annotations
 
 import json
 
 import pytest
-from fastapi.testclient import TestClient
-
 from app import db
 from app.db import connect
 from app.domain import search_text
 from app.main import app
+from fastapi.testclient import TestClient
 
 
 def _grid(rows: list[list[str]], **extra) -> dict:
-    return {"rows": len(rows), "cols": len(rows[0]), **extra,
-            "cells": [{"r": r, "c": c, "text": t} for r, row in enumerate(rows) for c, t in enumerate(row)]}
+    return {
+        "rows": len(rows),
+        "cols": len(rows[0]),
+        **extra,
+        "cells": [
+            {"r": r, "c": c, "text": t} for r, row in enumerate(rows) for c, t in enumerate(row)
+        ],
+    }
 
 
 TABLE = [["Port", "Ship", "Date"], ["Dunkirk", "Oregon", "Mar 15"], ["Havre", "Orleans", "Mar 16"]]
@@ -33,14 +39,21 @@ def project():
 
 
 def _block(page: int, content: str = "", grid: dict | None = None, **extra) -> int:
-    values = {"label": "Table" if grid else "Text", "points": "[[100,200],[500,600]]", "confirmed": 1, **extra}
+    values = {
+        "label": "Table" if grid else "Text",
+        "points": "[[100,200],[500,600]]",
+        "confirmed": 1,
+        **extra,
+    }
     with connect() as conn:
         block = conn.execute(
             f"INSERT INTO blocks(page_id, content, {', '.join(values)}) VALUES (?, ?{', ?' * len(values)})",
             (page, content, *values.values()),
         ).lastrowid
         if grid:
-            conn.execute("INSERT INTO tables(block_id, grid_json) VALUES (?, ?)", (block, json.dumps(grid)))
+            conn.execute(
+                "INSERT INTO tables(block_id, grid_json) VALUES (?, ?)", (block, json.dumps(grid))
+            )
     return block
 
 
@@ -64,7 +77,10 @@ def test_accents_case_and_word_beginnings(project):
     block = _block(page, "Arrivées à Marseille, mer-\nchandise générale")
     for query in ("arrivees", "MARSEILLE", "génér", "merchandise"):
         assert _ids(_search(pid, query)) == [block], query
-    assert _marked(_search(pid, "arrivees merchandise")["items"][0]) == ["Arrivées", "mer-\nchandise"]
+    assert _marked(_search(pid, "arrivees merchandise")["items"][0]) == [
+        "Arrivées",
+        "mer-\nchandise",
+    ]
     # The end of a word is not its beginning, and every term must be there.
     assert _ids(_search(pid, "seille")) == []
     assert _ids(_search(pid, "marseille bordeaux")) == []
@@ -126,7 +142,10 @@ def test_the_index_follows_every_write(project):
         conn.execute("DELETE FROM pages WHERE id=?", (page,))
     assert _search(pid, "hamburg") == {"items": [], "blocks": 0, "pages": 0}
     with connect() as conn:
-        assert conn.execute("SELECT COUNT(*) FROM search_index WHERE rowid=?", (block,)).fetchone()[0] == 0
+        assert (
+            conn.execute("SELECT COUNT(*) FROM search_index WHERE rowid=?", (block,)).fetchone()[0]
+            == 0
+        )
 
 
 def test_only_the_project_and_its_present_pages(project):
@@ -147,7 +166,9 @@ def test_totals_go_beyond_the_page_of_results(project):
     assert _ids(out) == blocks[2:4] and (out["blocks"], out["pages"]) == (5, 1)
 
 
-@pytest.mark.parametrize("query", ["", "   ", '"', "--", "*", "AND", 'a" OR "b', "NEAR(a b)", "words:x", "(", "^"])
+@pytest.mark.parametrize(
+    "query", ["", "   ", '"', "--", "*", "AND", 'a" OR "b', "NEAR(a b)", "words:x", "(", "^"]
+)
 def test_no_query_is_a_syntax_error(project, query):
     _search(project[0], query)
     _search(project[0], query, fuzzy=True)
@@ -163,7 +184,14 @@ def test_an_existing_database_is_indexed_on_upgrade(project):
     pid, page = project
     block = _block(page, "Trieste")
     with connect() as conn:
-        for name in ("block_insert", "block_update", "block_delete", "table_insert", "table_update", "table_delete"):
+        for name in (
+            "block_insert",
+            "block_update",
+            "block_delete",
+            "table_insert",
+            "table_update",
+            "table_delete",
+        ):
             conn.execute(f"DROP TRIGGER search_{name}")
         for name in ("search_words", "search_index", "search_dirty"):
             conn.execute(f"DROP TABLE {name}")
@@ -176,7 +204,9 @@ def test_long_text_is_cut_at_whole_words():
     text = "alpha " * 60 + "Oregon " + "omega " * 60
     [passage], count = search_text.passages(text, None, search_text.parse_query("oregon"))
     line = "".join(s["text"] for s in passage["segments"])
-    assert count == 1 and line.startswith("… alpha ") and line.endswith(" omega …") and len(line) < 170
+    assert (
+        count == 1 and line.startswith("… alpha ") and line.endswith(" omega …") and len(line) < 170
+    )
 
 
 def _replace(pid: int, body: dict, *, status: int = 200, headers: dict | None = None) -> dict:
@@ -198,18 +228,23 @@ def test_replace_dry_run_preview_and_filters_without_mutating(project):
             (pid, f"/s/{pid}/b.png"),
         ).lastrowid
 
-    b1 = _block(page1, "Camera di comrnercio e comrnercio marittimo", confirmed=0, prefill_source="model")
+    b1 = _block(
+        page1, "Camera di comrnercio e comrnercio marittimo", confirmed=0, prefill_source="model"
+    )
     b2 = _block(page1, "Comrnercio locale", confirmed=1)
     b3 = _block(page2, "Il comrnercioesteri non è parola intera", confirmed=1)
 
     # Case-insensitive, whole-word dry run across whole project
-    out = _replace(pid, {
-        "find": "comrnercio",
-        "replace": "commercio",
-        "case_sensitive": False,
-        "whole_word": True,
-        "dry_run": True,
-    })
+    out = _replace(
+        pid,
+        {
+            "find": "comrnercio",
+            "replace": "commercio",
+            "case_sensitive": False,
+            "whole_word": True,
+            "dry_run": True,
+        },
+    )
     assert out["dry_run"] is True
     assert (out["blocks"], out["pages"], out["replacements"]) == (2, 1, 3)
     assert [i["block_id"] for i in out["items"]] == [b1, b2]
@@ -220,44 +255,62 @@ def test_replace_dry_run_preview_and_filters_without_mutating(project):
     assert all(s["text"] == "comrnercio" and s["replacement"] == "commercio" for s in hits)
 
     # Case-sensitive matches only lowercase b1
-    cs = _replace(pid, {
-        "find": "comrnercio",
-        "replace": "commercio",
-        "case_sensitive": True,
-        "whole_word": True,
-        "dry_run": True,
-    })
+    cs = _replace(
+        pid,
+        {
+            "find": "comrnercio",
+            "replace": "commercio",
+            "case_sensitive": True,
+            "whole_word": True,
+            "dry_run": True,
+        },
+    )
     assert [i["block_id"] for i in cs["items"]] == [b1]
 
     # Collection & status filters
-    only_unassigned = _replace(pid, {
-        "find": "comrnercio",
-        "replace": "commercio",
-        "collection_id": "none",
-        "whole_word": False,
-        "dry_run": True,
-    })
+    only_unassigned = _replace(
+        pid,
+        {
+            "find": "comrnercio",
+            "replace": "commercio",
+            "collection_id": "none",
+            "whole_word": False,
+            "dry_run": True,
+        },
+    )
     assert [i["block_id"] for i in only_unassigned["items"]] == [b3]
 
-    only_confirmed = _replace(pid, {
-        "find": "comrnercio",
-        "replace": "commercio",
-        "collection_id": col_id,
-        "status": "confirmed",
-        "dry_run": True,
-    })
+    only_confirmed = _replace(
+        pid,
+        {
+            "find": "comrnercio",
+            "replace": "commercio",
+            "collection_id": col_id,
+            "status": "confirmed",
+            "dry_run": True,
+        },
+    )
     assert [i["block_id"] for i in only_confirmed["items"]] == [b2]
 
     # Dry run must not mutate blocks, revisions, or audit_events
     with connect() as conn:
-        assert conn.execute("SELECT content, edited FROM blocks WHERE id=?", (b1,)).fetchone()[:] == (
-            "Camera di comrnercio e comrnercio marittimo", 0,
+        assert conn.execute("SELECT content, edited FROM blocks WHERE id=?", (b1,)).fetchone()[
+            :
+        ] == (
+            "Camera di comrnercio e comrnercio marittimo",
+            0,
         )
-        assert conn.execute("SELECT annotation_revision FROM pages WHERE id=?", (page1,)).fetchone()[0] == 0
-        assert conn.execute(
-            "SELECT COUNT(*) FROM audit_events WHERE action='search.bulk_replace' AND resource_id=?",
-            (pid,),
-        ).fetchone()[0] == 0
+        assert (
+            conn.execute("SELECT annotation_revision FROM pages WHERE id=?", (page1,)).fetchone()[0]
+            == 0
+        )
+        assert (
+            conn.execute(
+                "SELECT COUNT(*) FROM audit_events WHERE action='search.bulk_replace' AND resource_id=?",
+                (pid,),
+            ).fetchone()[0]
+            == 0
+        )
 
 
 def test_replace_apply_updates_selected_blocks_revisions_index_audit_and_live(project, monkeypatch):
@@ -275,28 +328,47 @@ def test_replace_apply_updates_selected_blocks_revisions_index_audit_and_live(pr
     b3 = _block(page2, "Trattato di comrnercio", confirmed=1)
 
     published: list[tuple[int, dict]] = []
-    monkeypatch.setattr(livesvc.hub, "publish", lambda page_id, message: published.append((page_id, message)))
+    monkeypatch.setattr(
+        livesvc.hub, "publish", lambda page_id, message: published.append((page_id, message))
+    )
 
     preview = _replace(pid, {"find": "comrnercio", "replace": "commercio", "dry_run": True})
-    expected_revisions = {str(item["page_id"]): item["annotation_revision"] for item in preview["items"]}
+    expected_revisions = {
+        str(item["page_id"]): item["annotation_revision"] for item in preview["items"]
+    }
 
     # Deselect b2, apply only b1 and b3
-    applied = _replace(pid, {
-        "find": "comrnercio",
-        "replace": "commercio",
-        "dry_run": False,
-        "block_ids": [b1, b3],
-        "expected_revisions": expected_revisions,
-    })
+    applied = _replace(
+        pid,
+        {
+            "find": "comrnercio",
+            "replace": "commercio",
+            "dry_run": False,
+            "block_ids": [b1, b3],
+            "expected_revisions": expected_revisions,
+        },
+    )
     assert applied["dry_run"] is False
     assert (applied["blocks"], applied["pages"], applied["replacements"]) == (2, 2, 2)
 
     with connect() as conn:
-        assert conn.execute("SELECT content, edited FROM blocks WHERE id=?", (b1,)).fetchone()[:] == ("Camera di commercio", 1)
-        assert conn.execute("SELECT content, edited FROM blocks WHERE id=?", (b2,)).fetchone()[:] == ("Ufficio del comrnercio", 0)
-        assert conn.execute("SELECT content, edited FROM blocks WHERE id=?", (b3,)).fetchone()[:] == ("Trattato di commercio", 1)
-        assert conn.execute("SELECT annotation_revision FROM pages WHERE id=?", (page1,)).fetchone()[0] == 1
-        assert conn.execute("SELECT annotation_revision FROM pages WHERE id=?", (page2,)).fetchone()[0] == 1
+        assert conn.execute("SELECT content, edited FROM blocks WHERE id=?", (b1,)).fetchone()[
+            :
+        ] == ("Camera di commercio", 1)
+        assert conn.execute("SELECT content, edited FROM blocks WHERE id=?", (b2,)).fetchone()[
+            :
+        ] == ("Ufficio del comrnercio", 0)
+        assert conn.execute("SELECT content, edited FROM blocks WHERE id=?", (b3,)).fetchone()[
+            :
+        ] == ("Trattato di commercio", 1)
+        assert (
+            conn.execute("SELECT annotation_revision FROM pages WHERE id=?", (page1,)).fetchone()[0]
+            == 1
+        )
+        assert (
+            conn.execute("SELECT annotation_revision FROM pages WHERE id=?", (page2,)).fetchone()[0]
+            == 1
+        )
         audit_row = conn.execute(
             "SELECT resource_type, resource_id, payload_json FROM audit_events WHERE action='search.bulk_replace'"
         ).fetchone()
@@ -311,10 +383,14 @@ def test_replace_apply_updates_selected_blocks_revisions_index_audit_and_live(pr
     assert _ids(_search(pid, "comrnercio")) == [b2]
 
     # Live updates emitted for both affected pages
-    assert sorted((pid_pub, msg["revision"], msg["action"]) for pid_pub, msg in published) == sorted([
-        (page1, 1, "bulk_replace"),
-        (page2, 1, "bulk_replace"),
-    ])
+    assert sorted(
+        (pid_pub, msg["revision"], msg["action"]) for pid_pub, msg in published
+    ) == sorted(
+        [
+            (page1, 1, "bulk_replace"),
+            (page2, 1, "bulk_replace"),
+        ]
+    )
 
 
 def test_replace_table_cells_preserves_metadata_and_opt_in(project):
@@ -327,7 +403,15 @@ def test_replace_table_cells_preserves_metadata_and_opt_in(project):
         "cells": [
             {"r": 0, "c": 0, "text": "Port", "verified": True, "row_span": 1, "col_span": 1},
             {"r": 0, "c": 1, "text": "Ship", "verified": True, "row_span": 1, "col_span": 1},
-            {"r": 1, "c": 0, "text": "Dunkirh", "verified": False, "prefill_source": "model", "row_span": 1, "col_span": 2},
+            {
+                "r": 1,
+                "c": 0,
+                "text": "Dunkirh",
+                "verified": False,
+                "prefill_source": "model",
+                "row_span": 1,
+                "col_span": 2,
+            },
         ],
     }
     table_block = _block(page, grid=grid)
@@ -337,26 +421,41 @@ def test_replace_table_cells_preserves_metadata_and_opt_in(project):
     assert skipped["blocks"] == 0
 
     # include_tables=True previews and replaces cell text while preserving cell/grid metadata
-    preview = _replace(pid, {"find": "Dunkirh", "replace": "Dunkirk", "include_tables": True, "dry_run": True})
+    preview = _replace(
+        pid, {"find": "Dunkirh", "replace": "Dunkirk", "include_tables": True, "dry_run": True}
+    )
     assert preview["blocks"] == 1 and preview["items"][0]["is_table"] is True
     assert preview["items"][0]["passages"][0]["row"] == 1
 
-    applied = _replace(pid, {
-        "find": "Dunkirh",
-        "replace": "Dunkirk",
-        "include_tables": True,
-        "dry_run": False,
-        "expected_revisions": {str(page): 0},
-    })
+    applied = _replace(
+        pid,
+        {
+            "find": "Dunkirh",
+            "replace": "Dunkirk",
+            "include_tables": True,
+            "dry_run": False,
+            "expected_revisions": {str(page): 0},
+        },
+    )
     assert applied["blocks"] == 1
     with connect() as conn:
-        saved = json.loads(conn.execute("SELECT grid_json FROM tables WHERE block_id=?", (table_block,)).fetchone()[0])
+        saved = json.loads(
+            conn.execute(
+                "SELECT grid_json FROM tables WHERE block_id=?", (table_block,)
+            ).fetchone()[0]
+        )
         assert saved["hlines"] == [0.0, 0.5, 1.0]
         assert saved["vlines"] == [0.0, 0.5, 1.0]
         cell = [c for c in saved["cells"] if c["r"] == 1 and c["c"] == 0][0]
         assert cell["text"] == "Dunkirk"
-        assert cell["verified"] is False and cell["prefill_source"] == "model" and cell["col_span"] == 2
-        assert conn.execute("SELECT edited FROM blocks WHERE id=?", (table_block,)).fetchone()[0] == 1
+        assert (
+            cell["verified"] is False
+            and cell["prefill_source"] == "model"
+            and cell["col_span"] == 2
+        )
+        assert (
+            conn.execute("SELECT edited FROM blocks WHERE id=?", (table_block,)).fetchone()[0] == 1
+        )
     assert _ids(_search(pid, "Dunkirk")) == [table_block]
 
 
@@ -388,14 +487,29 @@ def test_replace_conflict_returns_409_and_rolls_back_cleanly(project):
 
     # Neither page1 nor page2 should have been modified (atomic rollback)
     with connect() as conn:
-        assert conn.execute("SELECT content FROM blocks WHERE id=?", (b1,)).fetchone()[0] == "comrnercio 1"
-        assert conn.execute("SELECT content FROM blocks WHERE id=?", (b2,)).fetchone()[0] == "comrnercio 2"
-        assert conn.execute("SELECT annotation_revision FROM pages WHERE id=?", (page1,)).fetchone()[0] == 0
-        assert conn.execute("SELECT annotation_revision FROM pages WHERE id=?", (page2,)).fetchone()[0] == 5
-        assert conn.execute(
-            "SELECT COUNT(*) FROM audit_events WHERE action='search.bulk_replace' AND resource_id=?",
-            (pid,),
-        ).fetchone()[0] == 0
+        assert (
+            conn.execute("SELECT content FROM blocks WHERE id=?", (b1,)).fetchone()[0]
+            == "comrnercio 1"
+        )
+        assert (
+            conn.execute("SELECT content FROM blocks WHERE id=?", (b2,)).fetchone()[0]
+            == "comrnercio 2"
+        )
+        assert (
+            conn.execute("SELECT annotation_revision FROM pages WHERE id=?", (page1,)).fetchone()[0]
+            == 0
+        )
+        assert (
+            conn.execute("SELECT annotation_revision FROM pages WHERE id=?", (page2,)).fetchone()[0]
+            == 5
+        )
+        assert (
+            conn.execute(
+                "SELECT COUNT(*) FROM audit_events WHERE action='search.bulk_replace' AND resource_id=?",
+                (pid,),
+            ).fetchone()[0]
+            == 0
+        )
 
 
 def test_replace_guardrails_empty_find_and_scope_limit(project, monkeypatch):
@@ -445,4 +559,3 @@ def test_replace_forbidden_for_viewer(project, monkeypatch):
             json={"find": "comrnercio", "replace": "commercio", "dry_run": True},
         )
     assert r.status_code == 403, r.text
-

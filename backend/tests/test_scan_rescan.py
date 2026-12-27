@@ -1,11 +1,11 @@
 """A rescan must not redo work for files that are already registered."""
-from __future__ import annotations
 
-from fastapi.testclient import TestClient
-from PIL import Image
+from __future__ import annotations
 
 from app.main import app
 from app.services import scan
+from fastapi.testclient import TestClient
+from PIL import Image
 
 
 def test_rescanning_a_registered_pdf_does_not_render_it_again(tmp_path, monkeypatch):
@@ -23,7 +23,9 @@ def test_rescanning_a_registered_pdf_does_not_render_it_again(tmp_path, monkeypa
     monkeypatch.setattr(scan, "pdf_page_count", lambda _path: 2)
     monkeypatch.setattr(scan, "iter_pdf_pages", pages)
     with TestClient(app) as client:
-        pid = client.post("/api/projects", json={"name": "R", "archive_dir": str(archive)}).json()["id"]
+        pid = client.post("/api/projects", json={"name": "R", "archive_dir": str(archive)}).json()[
+            "id"
+        ]
     first = scan.run_scan(pid, archive)
     assert (first.registered, renders) == (2, [0, 1])
     again = scan.run_scan(pid, archive)

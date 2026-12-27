@@ -3,13 +3,14 @@
 It must be imported before the app's modules: it sets TABULARIUM_ROOT to a temporary directory
 so config.py and db.py point to a clean DB.
 """
+
 from __future__ import annotations
 
-import os
 import asyncio
-from contextlib import contextmanager
+import os
 import sys
 import tempfile
+from contextlib import contextmanager
 from http.cookies import SimpleCookie
 from pathlib import Path
 
@@ -75,9 +76,7 @@ if sys.version_info >= (3, 12):
                     for raw_cookie in response.headers.get_list("set-cookie"):
                         parsed = SimpleCookie()
                         parsed.load(raw_cookie)
-                        self.cookies.update(
-                            {key: morsel.value for key, morsel in parsed.items()}
-                        )
+                        self.cookies.update({key: morsel.value for key, morsel in parsed.items()})
                     return response
 
         def request(self, method, url, **kwargs):

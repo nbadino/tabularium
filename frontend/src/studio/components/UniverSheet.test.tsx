@@ -3,11 +3,12 @@
  * UniverSheet keeps the document viewport meta tag zoomable (WCAG 2.2 SC 1.4.4)
  * and confines touch gestures to the `.sheet-host` element via `touch-action: none`.
  */
-import { afterEach, describe, expect, it, vi } from 'vitest'
+
 import { cleanup, render, screen } from '@testing-library/react'
+import { afterEach, describe, expect, it, vi } from 'vitest'
 import '@testing-library/jest-dom/vitest'
-import UniverSheet, { CellShading, describeActiveCell, type CellShadingKind } from './UniverSheet'
 import { setLocale, t } from '../../i18n'
+import UniverSheet, { CellShading, type CellShadingKind, describeActiveCell } from './UniverSheet'
 
 vi.mock('@univerjs/presets', () => ({
   createUniver: vi.fn(() => {
@@ -51,7 +52,12 @@ describe('UniverSheet viewport and touch-action', () => {
 
     const { unmount } = render(
       <UniverSheet
-        grid={{ rows: 1, cols: 1, phantom_cols: [], cells: [{ r: 0, c: 0, rowspan: 1, colspan: 1, text: 'A', verified: true }] }}
+        grid={{
+          rows: 1,
+          cols: 1,
+          phantom_cols: [],
+          cells: [{ r: 0, c: 0, rowspan: 1, colspan: 1, text: 'A', verified: true }],
+        }}
         onGridChange={vi.fn()}
         onColumnOp={vi.fn()}
         onTrackOp={vi.fn()}
@@ -149,9 +155,9 @@ describe('UniverSheet viewport and touch-action', () => {
     expect(status).toHaveAttribute('aria-live', 'polite')
     expect(status).toHaveTextContent('Cell R1 C1: verified, arithmetic suspect, resolved')
 
-    expect(describeActiveCell(0, 1, grid, [], { partly: [], disagree: [[0, 1]], resolved: [] }, t)).toBe(
-      'Cell R1 C2: unverified, disagreed',
-    )
+    expect(
+      describeActiveCell(0, 1, grid, [], { partly: [], disagree: [[0, 1]], resolved: [] }, t),
+    ).toBe('Cell R1 C2: unverified, disagreed')
 
     raf.mockRestore()
     cancelRaf.mockRestore()

@@ -4,6 +4,7 @@ The archive is inspected before anything is extracted. Unsafe entries (paths out
 of the folder, links, encrypted or nested archives, non-images) are skipped and
 reported; an archive over a global limit is refused whole.
 """
+
 from __future__ import annotations
 
 import io
@@ -13,14 +14,12 @@ import time
 import zipfile
 
 import pytest
-from fastapi.testclient import TestClient
-from PIL import Image
-
 from app import config
 from app.db import init_db
 from app.main import app
 from app.services import zip_import
-
+from fastapi.testclient import TestClient
+from PIL import Image
 
 _PNG_SERIAL = itertools.count()
 
@@ -65,7 +64,9 @@ def _project(client) -> int:
     return client.post("/api/projects", json={"name": f"zip {time.time_ns()}"}).json()["id"]
 
 
-def _upload(client, pid: int, data: bytes, name: str = "archive.zip", chunk: int | None = None) -> str:
+def _upload(
+    client, pid: int, data: bytes, name: str = "archive.zip", chunk: int | None = None
+) -> str:
     r = client.post(f"/api/projects/{pid}/zip-uploads", json={"filename": name, "size": len(data)})
     assert r.status_code == 201, r.text
     uid = r.json()["upload_id"]
@@ -74,7 +75,7 @@ def _upload(client, pid: int, data: bytes, name: str = "archive.zip", chunk: int
         r = client.put(
             f"/api/projects/{pid}/zip-uploads/{uid}",
             params={"offset": offset},
-            content=data[offset:offset + step],
+            content=data[offset : offset + step],
             headers={"content-type": "application/octet-stream"},
         )
         assert r.status_code == 200, r.text
@@ -105,12 +106,14 @@ def test_loose_files_import_directly_without_a_question(client):
 
 def test_single_wrapping_folder_is_unwrapped_then_folders_ask(client):
     pid = _project(client)
-    data = _zip({
-        "Lloyds/Registri/1890/p1.png": _png(),
-        "Lloyds/Registri/p2.png": _png(),
-        "Lloyds/Lettere/l1.png": _png(),
-        "Lloyds/indice.png": _png(),
-    })
+    data = _zip(
+        {
+            "Lloyds/Registri/1890/p1.png": _png(),
+            "Lloyds/Registri/p2.png": _png(),
+            "Lloyds/Lettere/l1.png": _png(),
+            "Lloyds/indice.png": _png(),
+        }
+    )
     uid = _upload(client, pid, data, chunk=1000)  # several chunks
     plan = client.post(f"/api/projects/{pid}/zip-uploads/{uid}/inspect").json()
     assert plan["root"] == "Lloyds"
@@ -195,13 +198,27 @@ def test_chunks_must_arrive_in_order_and_not_overflow(client):
     pid = _project(client)
     r = client.post(f"/api/projects/{pid}/zip-uploads", json={"filename": "a.zip", "size": 10})
     uid = r.json()["upload_id"]
-    bad = client.put(f"/api/projects/{pid}/zip-uploads/{uid}", params={"offset": 5}, content=b"12345")
+    bad = client.put(
+        f"/api/projects/{pid}/zip-uploads/{uid}", params={"offset": 5}, content=b"12345"
+    )
     assert bad.status_code == 409
-    over = client.put(f"/api/projects/{pid}/zip-uploads/{uid}", params={"offset": 0}, content=b"x" * 11)
+    over = client.put(
+        f"/api/projects/{pid}/zip-uploads/{uid}", params={"offset": 0}, content=b"x" * 11
+    )
     assert over.status_code == 413
     assert client.post(f"/api/projects/{pid}/zip-uploads/{uid}/inspect").status_code == 409
-    assert client.put(f"/api/projects/{pid}/zip-uploads/not-an-id", params={"offset": 0}, content=b"x").status_code == 404
-    assert client.post(f"/api/projects/{pid}/zip-uploads", json={"filename": "a.rar", "size": 10}).status_code == 400
+    assert (
+        client.put(
+            f"/api/projects/{pid}/zip-uploads/not-an-id", params={"offset": 0}, content=b"x"
+        ).status_code
+        == 404
+    )
+    assert (
+        client.post(
+            f"/api/projects/{pid}/zip-uploads", json={"filename": "a.rar", "size": 10}
+        ).status_code
+        == 400
+    )
 
 
 def test_not_a_zip_is_refused(client):
@@ -213,13 +230,17 @@ def test_not_a_zip_is_refused(client):
 # --- import: where the pages go ------------------------------------------------
 def test_one_collection_per_folder(client):
     pid = _project(client)
-    existing = client.post(f"/api/projects/{pid}/collections", json={"name": "lettere"}).json()["id"]
-    data = _zip({
-        "Lloyds/Registri/1890/p1.png": _png(),
-        "Lloyds/Registri/p2.png": _png(),
-        "Lloyds/Lettere/l1.png": _png(),
-        "Lloyds/indice.png": _png(),
-    })
+    existing = client.post(f"/api/projects/{pid}/collections", json={"name": "lettere"}).json()[
+        "id"
+    ]
+    data = _zip(
+        {
+            "Lloyds/Registri/1890/p1.png": _png(),
+            "Lloyds/Registri/p2.png": _png(),
+            "Lloyds/Lettere/l1.png": _png(),
+            "Lloyds/indice.png": _png(),
+        }
+    )
     uid = _upload(client, pid, data)
     report = _import(client, pid, uid, layout="collections")
     assert report["registered"] == 4
@@ -235,7 +256,12 @@ def test_one_collection_per_folder(client):
     assert rel["indice.png"] is None
     # the archive itself is not kept once imported, and cannot be imported twice
     assert not any(p.name == "archive.zip" for p in (config.DATA_DIR / str(pid)).rglob("*"))
-    assert client.post(f"/api/projects/{pid}/zip-uploads/{uid}/import", json={"layout": "flat"}).status_code == 409
+    assert (
+        client.post(
+            f"/api/projects/{pid}/zip-uploads/{uid}/import", json={"layout": "flat"}
+        ).status_code
+        == 409
+    )
 
 
 def test_flat_into_a_chosen_collection(client):
@@ -250,7 +276,10 @@ def test_flat_into_a_chosen_collection(client):
     other = _project(client)
     foreign = client.post(f"/api/projects/{other}/collections", json={"name": "X"}).json()["id"]
     uid = _upload(client, pid, _zip({"c.png": _png()}))
-    r = client.post(f"/api/projects/{pid}/zip-uploads/{uid}/import", json={"layout": "flat", "collection_id": foreign})
+    r = client.post(
+        f"/api/projects/{pid}/zip-uploads/{uid}/import",
+        json={"layout": "flat", "collection_id": foreign},
+    )
     assert r.status_code == 404
 
 
@@ -278,26 +307,39 @@ def test_flat_into_a_new_named_collection(client):
     pid = _project(client)
     uid = _upload(client, pid, _zip({"LSI1950/a.png": _png(), "LSI1950/b.png": _png()}))
     report = _import(client, pid, uid, layout="flat", collection_name="  LSI1950 ")
-    assert report["collections"] == [{"id": report["collections"][0]["id"], "name": "LSI1950", "created": True, "pages": 2}]
+    assert report["collections"] == [
+        {"id": report["collections"][0]["id"], "name": "LSI1950", "created": True, "pages": 2}
+    ]
     assert report["unassigned_pages"] == 0
     cid = report["collections"][0]["id"]
-    assert len(client.get(f"/api/projects/{pid}/pages", params={"collection": cid}).json()["items"]) == 2
+    assert (
+        len(client.get(f"/api/projects/{pid}/pages", params={"collection": cid}).json()["items"])
+        == 2
+    )
 
     # a second archive with the same name goes into the same collection
     uid = _upload(client, pid, _zip({"c.png": _png()}))
     report = _import(client, pid, uid, layout="flat", collection_name="lsi1950")
     assert report["collections"][0]["id"] == cid and report["collections"][0]["created"] is False
-    assert len(client.get(f"/api/projects/{pid}/pages", params={"collection": cid}).json()["items"]) == 3
+    assert (
+        len(client.get(f"/api/projects/{pid}/pages", params={"collection": cid}).json()["items"])
+        == 3
+    )
 
     uid = _upload(client, pid, _zip({"d.png": _png()}))
-    r = client.post(f"/api/projects/{pid}/zip-uploads/{uid}/import", json={"layout": "flat", "collection_id": cid, "collection_name": "X"})
+    r = client.post(
+        f"/api/projects/{pid}/zip-uploads/{uid}/import",
+        json={"layout": "flat", "collection_id": cid, "collection_name": "X"},
+    )
     assert r.status_code == 422
 
 
 def test_status_says_where_an_interrupted_upload_resumes(client):
     pid = _project(client)
     data = _zip({"a.png": _png(), "b.png": _png()})
-    r = client.post(f"/api/projects/{pid}/zip-uploads", json={"filename": "a.zip", "size": len(data)})
+    r = client.post(
+        f"/api/projects/{pid}/zip-uploads", json={"filename": "a.zip", "size": len(data)}
+    )
     uid = r.json()["upload_id"]
     base = f"/api/projects/{pid}/zip-uploads/{uid}"
     assert client.get(base).json() == {"received": 0, "size": len(data), "imported": False}
@@ -316,7 +358,10 @@ def test_progress_counts_pdf_pages(client):
     uid = _upload(client, pid, _zip({"doc.pdf": _pdf(3), "x.png": _png()}))
     calls: list[tuple[str, int, int]] = []
     zip_import.run_import(
-        pid, uid, layout="flat", collection_id=None,
+        pid,
+        uid,
+        layout="flat",
+        collection_id=None,
         on_progress=lambda phase, current, total: calls.append((phase, current, total)),
     )
     registering = [(c, t) for phase, c, t in calls if phase == "registering"]
@@ -357,14 +402,30 @@ def test_list_zip_jobs_returns_project_jobs_with_filename_and_prunes_old(client,
         for i in range(4):
             jid = f"finished-{pid}-{i}"
             zip_imports._jobs[jid] = {
-                "id": jid, "project_id": pid, "filename": f"f{i}.zip", "status": "done",
-                "phase": "registering", "current": 1, "total": 1, "report": None, "error": None,
-                "created_at": now + i, "updated_at": now + i,
+                "id": jid,
+                "project_id": pid,
+                "filename": f"f{i}.zip",
+                "status": "done",
+                "phase": "registering",
+                "current": 1,
+                "total": 1,
+                "report": None,
+                "error": None,
+                "created_at": now + i,
+                "updated_at": now + i,
             }
         zip_imports._jobs[f"running-{pid}"] = {
-            "id": f"running-{pid}", "project_id": pid, "filename": "live.zip", "status": "running",
-            "phase": "registering", "current": 1, "total": 5, "report": None, "error": None,
-            "created_at": now - 10, "updated_at": now - 10,
+            "id": f"running-{pid}",
+            "project_id": pid,
+            "filename": "live.zip",
+            "status": "running",
+            "phase": "registering",
+            "current": 1,
+            "total": 5,
+            "report": None,
+            "error": None,
+            "created_at": now - 10,
+            "updated_at": now - 10,
         }
     listed = client.get(f"/api/projects/{pid}/zip-jobs").json()["items"]
     assert listed[0]["id"] == f"running-{pid}"

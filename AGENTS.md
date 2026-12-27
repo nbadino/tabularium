@@ -103,19 +103,21 @@ more, the content belongs in the spec.
 ## 3. Definition of done
 
 ```bash
+pre-commit install          # once per checkout: runs Ruff, Biome, and hygiene hooks on commit
 scripts/check.sh            # everything CI runs, one command
-scripts/check.sh --fast     # invariants only: seconds, run it before every commit
+scripts/check.sh --fast     # invariants + lint/format: seconds, run it before every commit
 scripts/check.sh --docs     # strict MkDocs build (optional; requires mkdocs-material)
 ```
 
-What `check.sh` runs: backend pytest, frontend typecheck + Vitest, the model surface
-invariants, and (unless `--fast`) the production build. Use `--docs` to run
-`mkdocs build --strict` locally when changing documentation or `mkdocs.yml`. Pull
-requests and `main` pushes run the Linux CI suite in `.github/workflows/ci.yml`
-(including POSIX launcher `bash -n` checks); documentation pull requests also run
-strict MkDocs builds in `.github/workflows/docs.yml` without deploying; macOS
-validation runs in its dedicated workflow (`.github/workflows/macos.yml`) nightly,
-on `v*` release tags, and via manual `workflow_dispatch`.
+What `check.sh` runs: model surface invariants, Ruff (`ruff check backend scripts` +
+`ruff format --check backend scripts`), Biome (`npm run lint` + `npm run format:check`
+in `frontend/`), and (unless `--fast`) backend pytest, frontend typecheck + Vitest, and
+the production build. Use `--docs` to run `mkdocs build --strict` locally when changing
+documentation or `mkdocs.yml`. Pull requests and `main` pushes run the Linux CI suite in
+`.github/workflows/ci.yml` (including POSIX launcher `bash -n` checks); documentation
+pull requests also run strict MkDocs builds in `.github/workflows/docs.yml` without
+deploying; macOS validation runs in its dedicated workflow (`.github/workflows/macos.yml`)
+nightly, on `v*` release tags, and via manual `workflow_dispatch`.
 
 For local browser E2E parity (against a running server with `TABULARIUM_AUTH=off`), run
 `npm --prefix frontend run test:e2e`, `npm --prefix frontend run test:e2e:workflow`,

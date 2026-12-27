@@ -1,5 +1,6 @@
 """The training status is polled every few seconds: an unchanged train.log
 (tens of MB with progress bars) must not be read and decoded again each time."""
+
 from __future__ import annotations
 
 from pathlib import Path

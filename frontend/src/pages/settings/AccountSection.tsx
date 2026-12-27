@@ -5,8 +5,8 @@
 import { useState } from 'react'
 import { useAuth } from '../../app/auth'
 import ChangePasswordModal from '../../app/ChangePasswordModal'
-import { Field, Module } from '../../app/ui'
 import { useLiveAnnounce } from '../../app/LiveAnnouncer'
+import { Field, Module } from '../../app/ui'
 import { useI18n } from '../../i18n'
 import ApiTokens from './ApiTokens'
 
@@ -79,7 +79,10 @@ export default function AccountSection() {
             <input
               type="email"
               value={email}
-              onChange={(e) => { setEmail(e.target.value); setEmailState('idle') }}
+              onChange={(e) => {
+                setEmail(e.target.value)
+                setEmailState('idle')
+              }}
               autoComplete="email"
               className="fld"
             />

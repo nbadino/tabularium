@@ -1,4 +1,5 @@
 """E2E smoke of the archive -> dataset -> training preflight path."""
+
 from __future__ import annotations
 
 import os
@@ -46,8 +47,12 @@ def _chrome_options(root: Path) -> Options:
     if binary:
         options.binary_location = binary
     for flag in (
-        "--headless=new", "--no-sandbox", "--disable-setuid-sandbox",
-        "--disable-dev-shm-usage", "--disable-gpu", "--no-first-run",
+        "--headless=new",
+        "--no-sandbox",
+        "--disable-setuid-sandbox",
+        "--disable-dev-shm-usage",
+        "--disable-gpu",
+        "--no-first-run",
         f"--user-data-dir={root / 'browser-profile'}",
     ):
         options.add_argument(flag)
@@ -71,7 +76,11 @@ def main() -> int:
         # The synthetic project is created through the API to avoid depending on the headless
         # browser's keyboard; the operational work that follows goes through the real UI.
         stage = "project setup"
-        created = requests.post(f"{BASE}/api/projects", json={"name": "E2E temporary project", "archive_dir": str(root)}, timeout=10)
+        created = requests.post(
+            f"{BASE}/api/projects",
+            json={"name": "E2E temporary project", "archive_dir": str(root)},
+            timeout=10,
+        )
         assert created.status_code == 201, created.text
         project_id = int(created.json()["id"])
         # The steps below find buttons by their Italian text; a browser that never
@@ -79,9 +88,27 @@ def main() -> int:
         driver.get(f"{BASE}/")
         driver.execute_script("localStorage.setItem('tabularium.locale', 'it')")
         driver.get(f"{BASE}/projects/{project_id}")
-        wait_for(driver, EC.presence_of_element_located((By.XPATH, "//button[contains(., 'Registra pagine dalla cartella')]")))
-        wait_for(driver, EC.element_to_be_clickable((By.XPATH, "//button[contains(., 'Registra pagine dalla cartella')]"))).click()
-        wait_for(driver, EC.presence_of_element_located((By.XPATH, "//*[contains(., 'Registrati') or contains(., 'Registered') or contains(., 'Enregistrés')]")))
+        wait_for(
+            driver,
+            EC.presence_of_element_located(
+                (By.XPATH, "//button[contains(., 'Registra pagine dalla cartella')]")
+            ),
+        )
+        wait_for(
+            driver,
+            EC.element_to_be_clickable(
+                (By.XPATH, "//button[contains(., 'Registra pagine dalla cartella')]")
+            ),
+        ).click()
+        wait_for(
+            driver,
+            EC.presence_of_element_located(
+                (
+                    By.XPATH,
+                    "//*[contains(., 'Registrati') or contains(., 'Registered') or contains(., 'Enregistrés')]",
+                )
+            ),
+        )
 
         # Minimal annotation through the API to make the test deterministic.
         pages = requests.get(f"{BASE}/api/projects/{project_id}/pages", timeout=10).json()["items"]
@@ -89,30 +116,54 @@ def main() -> int:
         page = pages[0]
         _put_ann = requests.put(
             f"{BASE}/api/pages/{page['id']}/annotations",
-            json={"items": [
-                {"label": "Table", "kind": "rect", "points": [[20, 20], [850, 600]], "content": "", "order_idx": 0, "confirmed": True},
-                # The row of a `Table` block shows the grid editor in place of the transcription
-                # textarea (see `ContentPane`): to check the autosave of the content a non-table
-                # block is needed, otherwise one writes in a cell of the grid. Non-empty
-                # content: the approval further down demands a transcription for every block
-                # (`compute_readiness`). The UI replaces it anyway in the next step.
-                {"label": "Text", "kind": "rect", "points": [[20, 620], [850, 700]], "content": "Test line.", "order_idx": 1, "confirmed": True},
-            ]},
+            json={
+                "items": [
+                    {
+                        "label": "Table",
+                        "kind": "rect",
+                        "points": [[20, 20], [850, 600]],
+                        "content": "",
+                        "order_idx": 0,
+                        "confirmed": True,
+                    },
+                    # The row of a `Table` block shows the grid editor in place of the transcription
+                    # textarea (see `ContentPane`): to check the autosave of the content a non-table
+                    # block is needed, otherwise one writes in a cell of the grid. Non-empty
+                    # content: the approval further down demands a transcription for every block
+                    # (`compute_readiness`). The UI replaces it anyway in the next step.
+                    {
+                        "label": "Text",
+                        "kind": "rect",
+                        "points": [[20, 620], [850, 700]],
+                        "content": "Test line.",
+                        "order_idx": 1,
+                        "confirmed": True,
+                    },
+                ]
+            },
             timeout=10,
         )
         assert _put_ann.ok, _put_ann.text
-        items = requests.get(f"{BASE}/api/pages/{page['id']}/annotations", timeout=10).json()["items"]
+        items = requests.get(f"{BASE}/api/pages/{page['id']}/annotations", timeout=10).json()[
+            "items"
+        ]
         block = next(item for item in items if item["label"] == "Table")
         text_block = next(item for item in items if item["label"] == "Text")
         _put_table = requests.put(
             f"{BASE}/api/blocks/{block['id']}/table",
-            json={"rows": 2, "cols": 2, "cells": [{"r": 0, "c": 0, "rowspan": 1, "colspan": 1, "text": "Vessel"}]},
+            json={
+                "rows": 2,
+                "cols": 2,
+                "cells": [{"r": 0, "c": 0, "rowspan": 1, "colspan": 1, "text": "Vessel"}],
+            },
             timeout=10,
         )
         assert _put_table.ok, _put_table.text
         # page_type is set with the PATCH; the state goes to approval with the dedicated
         # endpoint: the state transition is protected (self-hosted).
-        _patch_page = requests.patch(f"{BASE}/api/pages/{page['id']}", json={"page_type": "shipping"}, timeout=10)
+        _patch_page = requests.patch(
+            f"{BASE}/api/pages/{page['id']}", json={"page_type": "shipping"}, timeout=10
+        )
         assert _patch_page.ok, _patch_page.text
         _approve = requests.post(f"{BASE}/api/pages/{page['id']}/approve", timeout=10)
         assert _approve.ok, _approve.text
@@ -120,7 +171,11 @@ def main() -> int:
         # Dataset snapshot through the API (the UI is still loaded and checked right after; it
         # avoids depending on the timing of the React select).
         stage = "dataset UI"
-        built = requests.post(f"{BASE}/api/projects/{project_id}/datasets/build", json={"split_ratio": 0.5, "approved_only": True}, timeout=30)
+        built = requests.post(
+            f"{BASE}/api/projects/{project_id}/datasets/build",
+            json={"split_ratio": 0.5, "approved_only": True},
+            timeout=30,
+        )
         assert built.status_code == 200, built.text
         driver.get(f"{BASE}/projects/{project_id}/fine-tuning/data")
         wait_for(driver, EC.presence_of_element_located((By.XPATH, "//*[contains(., 'Dataset')]")))
@@ -131,10 +186,15 @@ def main() -> int:
         stage = "table editor DOM"
         # The project is in the URL: the Studio opens on it without a selector.
         driver.get(f"{BASE}/projects/{project_id}/studio")
-        wait_for(driver, EC.element_to_be_clickable((By.XPATH, "//button[contains(., 'page.png')]"))).click()
+        wait_for(
+            driver, EC.element_to_be_clickable((By.XPATH, "//button[contains(., 'page.png')]"))
+        ).click()
         # An already verified block sits on a single row and opens on click: the text one is
         # opened, as a person would do.
-        wait_for(driver, EC.element_to_be_clickable((By.XPATH, "//li[@data-block][contains(., 'Test line.')]"))).click()
+        wait_for(
+            driver,
+            EC.element_to_be_clickable((By.XPATH, "//li[@data-block][contains(., 'Test line.')]")),
+        ).click()
         # Controlled edit of the content: the Saved indicator proves the debounced autosave, not
         # only the explicit save. Match `aria-label` rather than the first `<textarea>` (table
         # cells come first in the DOM). Block labels are localized across it/en/fr.
@@ -160,12 +220,20 @@ def main() -> int:
         # a person would do.
         driver.execute_script("arguments[0].select()", textarea)
         textarea.send_keys("Synthetic maritime record.")
-        wait_for(driver, lambda d: "Synthetic maritime record." in d.find_element(*content_box).get_attribute("value"))
+        wait_for(
+            driver,
+            lambda d: (
+                "Synthetic maritime record." in d.find_element(*content_box).get_attribute("value")
+            ),
+        )
         # The indicator can disappear quickly; the strong contract is the persisted data read
         # from the backend after the debounce.
         import time
+
         time.sleep(2)
-        persisted = requests.get(f"{BASE}/api/pages/{page['id']}/annotations", timeout=10).json()["items"]
+        persisted = requests.get(f"{BASE}/api/pages/{page['id']}/annotations", timeout=10).json()[
+            "items"
+        ]
         assert any(
             item["id"] == text_block["id"] and item["content"] == "Synthetic maritime record."
             for item in persisted
@@ -174,11 +242,29 @@ def main() -> int:
         # command that opens it stays. A register does not fit in 520 px of rail — measured: the
         # columns alone ask for 459 of them.
         stage = "table workspace open"
-        wait_for(driver, EC.element_to_be_clickable((By.XPATH, "//button[contains(., 'Apri la tabella') or contains(., 'Open the table') or contains(., 'Ouvrir le tableau')]"))).click()
+        wait_for(
+            driver,
+            EC.element_to_be_clickable(
+                (
+                    By.XPATH,
+                    "//button[contains(., 'Apri la tabella') or contains(., 'Open the table') or contains(., 'Ouvrir le tableau')]",
+                )
+            ),
+        ).click()
         # The surface is Univer, which loads on demand: its container arrives after the lazy
         # chunk.
-        host = wait_for(driver, EC.presence_of_element_located((By.CSS_SELECTOR, "[data-testid='univer-host']")), timeout=40)
-        wait_for(driver, EC.presence_of_element_located((By.CSS_SELECTOR, "[data-testid='univer-host'][data-ready]")), timeout=40)
+        host = wait_for(
+            driver,
+            EC.presence_of_element_located((By.CSS_SELECTOR, "[data-testid='univer-host']")),
+            timeout=40,
+        )
+        wait_for(
+            driver,
+            EC.presence_of_element_located(
+                (By.CSS_SELECTOR, "[data-testid='univer-host'][data-ready]")
+            ),
+            timeout=40,
+        )
         # "Salva griglia" stays off until the sheet has changes: the grid saved through the API
         # already carries the OTSL generated by the server.
         assert "<fcel>Vessel" in _put_table.json()["otsl"], _put_table.text
@@ -198,7 +284,9 @@ def main() -> int:
         # the same container, there is the formula bar. The sheet is the largest canvas inside
         # the host.
         canvases = host.find_elements(By.TAG_NAME, "canvas")
-        sheet = max(canvases, key=lambda c: c.rect["width"] * c.rect["height"]) if canvases else host
+        sheet = (
+            max(canvases, key=lambda c: c.rect["width"] * c.rect["height"]) if canvases else host
+        )
         box = sheet.rect
         target_x = box["x"] + 46 + 1.5 * 96
         target_y = box["y"] + 22 + 1.5 * 24
@@ -220,18 +308,33 @@ def main() -> int:
         wait_for(
             driver,
             EC.presence_of_element_located(
-                (By.XPATH, "//h1[contains(., 'Addestramento') or contains(., 'Training') or contains(., 'Entraînement')]")
+                (
+                    By.XPATH,
+                    "//h1[contains(., 'Addestramento') or contains(., 'Training') or contains(., 'Entraînement')]",
+                )
             ),
         )
-        preflight = requests.post(f"{BASE}/api/projects/{project_id}/training/preflight", json={}, timeout=10)
+        preflight = requests.post(
+            f"{BASE}/api/projects/{project_id}/training/preflight", json={}, timeout=10
+        )
         assert preflight.status_code == 200, preflight.text
-        print("e2e workflow OK: UI import/scan -> annotation -> dataset snapshot -> training preflight")
+        print(
+            "e2e workflow OK: UI import/scan -> annotation -> dataset snapshot -> training preflight"
+        )
         return 0
     except Exception as exc:  # noqa: BLE001
         if driver is not None:
-            buttons = [(b.text, b.is_enabled()) for b in driver.find_elements(By.TAG_NAME, "button")]
-            inputs = [(i.get_attribute("value"), i.get_attribute("placeholder")) for i in driver.find_elements(By.CSS_SELECTOR, "input")]
-            print(f"url={driver.current_url} inputs={inputs} buttons={buttons} body={driver.find_element(By.TAG_NAME, 'body').text[:400]!r}", file=sys.stderr)
+            buttons = [
+                (b.text, b.is_enabled()) for b in driver.find_elements(By.TAG_NAME, "button")
+            ]
+            inputs = [
+                (i.get_attribute("value"), i.get_attribute("placeholder"))
+                for i in driver.find_elements(By.CSS_SELECTOR, "input")
+            ]
+            print(
+                f"url={driver.current_url} inputs={inputs} buttons={buttons} body={driver.find_element(By.TAG_NAME, 'body').text[:400]!r}",
+                file=sys.stderr,
+            )
         print(f"e2e workflow FAILED at {stage}: {type(exc).__name__}: {exc}", file=sys.stderr)
         return 1
     finally:

@@ -4,6 +4,7 @@ You choose **models** (target: adapter + endpoint + served name) and **pages** (
 annotation). The reference is the human annotation; the benchmark does not write to the DB, it
 only produces a report on disk.
 """
+
 from __future__ import annotations
 
 import json

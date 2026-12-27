@@ -1,4 +1,5 @@
 """Unlimited-OCR-2: the vendor's block protocol, its SGLang request and its recipe."""
+
 from __future__ import annotations
 
 import json
@@ -31,8 +32,12 @@ def test_unlimited2_parses_the_vendor_block_format():
         {"bbox": [100, 100, 900, 200], "label": "Text", "content": "Arrived at Genoa"},
         # Clamped to 0-1000 like the vendor's `_scale`; malformed span values repaired.
         # `cross_` keeps the mark that the table goes on next page.
-        {"bbox": [50, 210, 950, 1000], "label": "Table",
-         "content": '<table><tr><td colspan="2">Ship</td></tr></table>', "continuation": "cross"},
+        {
+            "bbox": [50, 210, 950, 1000],
+            "label": "Table",
+            "content": '<table><tr><td colspan="2">Ship</td></tr></table>',
+            "continuation": "cross",
+        },
         {"bbox": [0, 0, 120, 120], "label": "Picture", "content": ""},
         # A bare block (no `<BLOCK>`) with a known label is recovered.
         {"bbox": [200, 600, 800, 650], "label": "Formula", "content": "x^2"},
@@ -47,8 +52,11 @@ def test_unlimited2_request_follows_the_sglang_example():
     assert overrides["skip_special_tokens"] is False
     assert overrides["images_config"] == {"crop_mode": True}
     assert overrides["custom_params"] == {
-        "ngram_size": 35, "window_size": 128, "page_token_id": 128827,
-        "eos_token_id": 1, "max_page_tokens": 20000,
+        "ngram_size": 35,
+        "window_size": 128,
+        "page_token_id": 128827,
+        "eos_token_id": 1,
+        "max_page_tokens": 20000,
     }
     # `to_str()` is JSON around a hex pickle; ours must resolve to SGLang's class.
     module = types.ModuleType("sglang.srt.sampling.custom_logit_processor")
@@ -151,9 +159,11 @@ def test_unlimited2_parser_drops_blocks_without_content():
     Seen on a real A40 run: a Lloyd's register page ended in ~460 empty
     `text` blocks, which became empty boxes in the editor.
     """
-    raw = "<PAGE><BLOCK>text[10,10,100,50]<FORK>Agawam" + "".join(
-        f"<BLOCK>text[434,{y},529,{y + 10}]<FORK>\n" for y in range(100, 400, 10)
-    ) + "<BLOCK>figure[10,500,100,600]<FORK><BLOCK>table[10,700,900,800]<FORK><table></table>"
+    raw = (
+        "<PAGE><BLOCK>text[10,10,100,50]<FORK>Agawam"
+        + "".join(f"<BLOCK>text[434,{y},529,{y + 10}]<FORK>\n" for y in range(100, 400, 10))
+        + "<BLOCK>figure[10,500,100,600]<FORK><BLOCK>table[10,700,900,800]<FORK><table></table>"
+    )
     items = get_adapter("unlimited-ocr-2").parse_layout(raw)
     assert [(item["label"], item["content"]) for item in items] == [
         ("Text", "Agawam"),

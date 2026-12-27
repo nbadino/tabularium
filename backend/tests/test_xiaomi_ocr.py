@@ -1,16 +1,16 @@
 """Xiaomi-OCR-0: the vendor's region mode, PP-DocLayoutV3 then one prompt per crop."""
+
 from __future__ import annotations
 
 import json
 import subprocess
 
 import pytest
-from PIL import Image
-
 from app.services import inference as infmod
 from app.services import model_registry, paddle_official
 from app.services.model_adapters import get_adapter, supported_prefill_modes
 from app.services.prefill import native_mode
+from PIL import Image
 
 
 def test_xiaomi_adapter_speaks_the_vendor_protocol():
@@ -24,7 +24,9 @@ def test_xiaomi_adapter_speaks_the_vendor_protocol():
     for task in ("layout", "end2end"):
         with pytest.raises(NotImplementedError):
             adapter.prompt_for(task)
-    assert adapter.request_overrides("table") == {"chat_template_kwargs": {"enable_thinking": False}}
+    assert adapter.request_overrides("table") == {
+        "chat_template_kwargs": {"enable_thinking": False}
+    }
     assert native_mode(adapter) == "official"
     assert supported_prefill_modes(adapter)["supports_native"]
     # Apple Silicon: mlx-vlm loads the original weights (verified with mlx_vlm 0.7.1).
@@ -57,7 +59,9 @@ def test_xiaomi_native_page_crops_each_region_with_its_task_prompt(monkeypatch):
     monkeypatch.setattr(paddle_official, "detect_layout", detect_layout)
     monkeypatch.setattr(infmod.VllmClient, "_chat", chat)
     client = infmod.VllmClient(
-        url="http://127.0.0.1:8000", model="xiaomi-ocr-0", adapter=get_adapter("xiaomi-ocr-0"),
+        url="http://127.0.0.1:8000",
+        model="xiaomi-ocr-0",
+        adapter=get_adapter("xiaomi-ocr-0"),
     )
 
     items = client.xiaomi_native_page(Image.new("RGB", (4096, 2048), "white"))
@@ -72,11 +76,13 @@ def test_xiaomi_native_page_crops_each_region_with_its_task_prompt(monkeypatch):
         {"bbox": [500, 100, 1000, 200], "label": "Formula", "content": "Identify out"},
         {"bbox": [500, 600, 1000, 1000], "label": "Picture", "content": ""},
     ]
-    assert sorted(calls) == sorted([
-        ((4096, 204), "Extract the text in the image."),
-        ((2048, 1024), "Parse the table in the image into OTSL."),
-        ((2048, 205), "Identify the formula in the image and represent it using LATEX format."),
-    ])
+    assert sorted(calls) == sorted(
+        [
+            ((4096, 204), "Extract the text in the image."),
+            ((2048, 1024), "Parse the table in the image into OTSL."),
+            ((2048, 205), "Identify the formula in the image and represent it using LATEX format."),
+        ]
+    )
 
 
 def test_detect_layout_scales_detector_pixels_like_the_vendor(monkeypatch):
@@ -110,7 +116,9 @@ def test_detect_layout_passes_a_fine_tuned_model_dir(monkeypatch):
         return subprocess.CompletedProcess(argv, 0, stdout="[]", stderr="")
 
     monkeypatch.setattr(paddle_official.subprocess, "run", run)
-    paddle_official.detect_layout(Image.new("RGB", (20, 10)), threshold=0.3, model_dir="/runs/x/best_model/inference")
+    paddle_official.detect_layout(
+        Image.new("RGB", (20, 10)), threshold=0.3, model_dir="/runs/x/best_model/inference"
+    )
     assert seen[0][-1] == "/runs/x/best_model/inference"
     assert 'model_dir": model_dir' in paddle_official._LAYOUT_RUNNER  # noqa: SLF001
 
@@ -149,11 +157,17 @@ def test_the_paddle_runtime_follows_the_adapter_declaration():
 def _custom(base: str, **row):
     from app.services.model_adapters import CustomVllmAdapter
 
-    return CustomVllmAdapter({
-        "id": f"custom-{base}-run-1", "display_name": "fine-tuned", "served_model_name": "ft",
-        "hf_repo": "xiaomi-research/Xiaomi-OCR-0", "hf_revision": None,
-        "base_adapter_id": base, **row,
-    })
+    return CustomVllmAdapter(
+        {
+            "id": f"custom-{base}-run-1",
+            "display_name": "fine-tuned",
+            "served_model_name": "ft",
+            "hf_repo": "xiaomi-research/Xiaomi-OCR-0",
+            "hf_revision": None,
+            "base_adapter_id": base,
+            **row,
+        }
+    )
 
 
 def test_a_fine_tuned_xiaomi_checkpoint_serves_its_own_weights_on_mlx(tmp_path):
@@ -165,7 +179,9 @@ def test_a_fine_tuned_xiaomi_checkpoint_serves_its_own_weights_on_mlx(tmp_path):
     # Never the base checkpoint: that would serve the vendor's weights under the fine-tune's name.
     assert cap.local_mlx_repo == str(tmp_path)
     assert cap.local_mlx_repo_choices == ()
-    assert hardware.pick_mlx_repo(cap, {"apple_silicon": True, "memory_gb": 64, "available_gb": 32}) == str(tmp_path)
+    assert hardware.pick_mlx_repo(
+        cap, {"apple_silicon": True, "memory_gb": 64, "available_gb": 32}
+    ) == str(tmp_path)
 
 
 def test_a_fine_tune_without_local_mlx_weights_says_mlx_is_not_available(tmp_path):
@@ -183,8 +199,11 @@ def test_a_hub_repo_on_the_xiaomi_architecture_serves_that_repo_on_mlx():
     assert adapter.capabilities.local_mlx_repo == "someone/xiaomi-ocr-0-finetune"
 
 
-def test_apple_silicon_serves_xiaomi_and_finetunes_through_dedicated_turbo_server(monkeypatch, tmp_path):
+def test_apple_silicon_serves_xiaomi_and_finetunes_through_dedicated_turbo_server(
+    monkeypatch, tmp_path
+):
     from pathlib import Path
+
     from app import config
     from app.services import custom_models, mlx_runtime, serve_manager, serve_recipes
 
@@ -202,7 +221,9 @@ def test_apple_silicon_serves_xiaomi_and_finetunes_through_dedicated_turbo_serve
         serve_manager.hardware,
         "summary",
         lambda: {
-            "apple_silicon": True, "cuda": {"devices": []}, "memory_gb": 24.0,
+            "apple_silicon": True,
+            "cuda": {"devices": []},
+            "memory_gb": 24.0,
             "runtimes": {"vllm": {"supported": False}, "mlx-vlm": {"supported": True}},
             "usable_runtimes": ["mlx-vlm"],
         },
@@ -246,7 +267,8 @@ def test_apple_silicon_serves_xiaomi_and_finetunes_through_dedicated_turbo_serve
         "source_train_type": "full",
     }
     monkeypatch.setattr(
-        custom_models, "get",
+        custom_models,
+        "get",
         lambda aid: ft_row if aid == ft_row["id"] else None,
     )
     serve_manager.start(ft_row["id"], port=18922)
@@ -266,7 +288,9 @@ def test_fine_tuned_xiaomi_adapter_runs_native_region_pipeline(monkeypatch, tmp_
     monkeypatch.setattr(
         paddle_official,
         "detect_layout",
-        lambda image, *, threshold, model_dir=None: [{"label": "table", "bbox": [0, 0, 1000, 1000]}],
+        lambda image, *, threshold, model_dir=None: [
+            {"label": "table", "bbox": [0, 0, 1000, 1000]}
+        ],
     )
     monkeypatch.setattr(
         infmod.VllmClient,
@@ -274,7 +298,9 @@ def test_fine_tuned_xiaomi_adapter_runs_native_region_pipeline(monkeypatch, tmp_
         lambda self, image, prompt, **kw: "<fcel>OK<nl>",
     )
     client = infmod.VllmClient(
-        url="http://127.0.0.1:8000/v1", model=str(tmp_path), adapter=ft_adapter,
+        url="http://127.0.0.1:8000/v1",
+        model=str(tmp_path),
+        adapter=ft_adapter,
     )
     items = client.xiaomi_native_page(Image.new("RGB", (1000, 800), "white"))
     assert items == [{"bbox": [0, 0, 1000, 1000], "label": "Table", "content": "<fcel>OK<nl>"}]
@@ -382,4 +408,3 @@ def test_xiaomi_stage1_joins_register_split_side_by_side(monkeypatch):
         {"label": "table", "bbox": [490, 300, 970, 420]},
     ]
     assert infmod._repair_xiaomi_layout_regions(page, [dict(r) for r in short]) == short
-

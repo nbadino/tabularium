@@ -7,8 +7,16 @@ import { ApiError } from '../lib/api'
 import SearchPage from './SearchPage'
 
 const h = vi.hoisted(() => ({
-  auth: { phase: 'ready' as const, enabled: false, user: null as { id: number; role: 'admin' | 'editor' | 'viewer' } | null },
-  getAnswer: (_url: string): unknown => ({ collections: [], unassigned: { key: 'none', pages: 0, with_drafts: 0, by_status: {} }, total: { pages: 0, with_drafts: 0, by_status: {} } }),
+  auth: {
+    phase: 'ready' as const,
+    enabled: false,
+    user: null as { id: number; role: 'admin' | 'editor' | 'viewer' } | null,
+  },
+  getAnswer: (_url: string): unknown => ({
+    collections: [],
+    unassigned: { key: 'none', pages: 0, with_drafts: 0, by_status: {} },
+    total: { pages: 0, with_drafts: 0, by_status: {} },
+  }),
   posts: [] as Array<{ url: string; body: unknown }>,
   postAnswer: (_url: string, _body: unknown): unknown => ({}),
 }))
@@ -32,7 +40,9 @@ beforeEach(() => {
   h.getAnswer = (url: string) => {
     if (url.endsWith('/collections')) {
       return {
-        collections: [{ id: 10, name: 'Cronaca Cittadina', pages: 3, with_drafts: 1, by_status: {} }],
+        collections: [
+          { id: 10, name: 'Cronaca Cittadina', pages: 3, with_drafts: 1, by_status: {} },
+        ],
         unassigned: { key: 'none', pages: 0, with_drafts: 0, by_status: {} },
         total: { pages: 3, with_drafts: 1, by_status: {} },
       }
@@ -124,19 +134,32 @@ it('hides Find & Replace toggle for read-only viewers', async () => {
   h.auth = { phase: 'ready', enabled: true, user: { id: 5, role: 'viewer' } }
   h.getAnswer = (url: string) => {
     if (url === '/projects/3') {
-      return { id: 3, name: 'Test', access: { role: 'viewer', source: 'member', can_edit: false, can_manage: false } }
+      return {
+        id: 3,
+        name: 'Test',
+        access: { role: 'viewer', source: 'member', can_edit: false, can_manage: false },
+      }
     }
     return {}
   }
   openSearch()
-  await waitFor(() => expect(screen.queryByRole('button', { name: 'Trova e sostituisci' })).toBeNull())
+  await waitFor(() =>
+    expect(screen.queryByRole('button', { name: 'Trova e sostituisci' })).toBeNull(),
+  )
 })
 
 it('previews inline diffs with scan highlight, allows deselecting a block, and applies remaining with expected_revisions', async () => {
   h.postAnswer = (_url, body) => {
     const req = body as { dry_run: boolean }
     if (req.dry_run) return previewResponse
-    return { dry_run: false, blocks: 1, pages: 1, replacements: 2, truncated: false, items: [previewResponse.items[0]] }
+    return {
+      dry_run: false,
+      blocks: 1,
+      pages: 1,
+      replacements: 2,
+      truncated: false,
+      items: [previewResponse.items[0]],
+    }
   }
   openSearch()
   fireEvent.click(screen.getByRole('button', { name: 'Trova e sostituisci' }))

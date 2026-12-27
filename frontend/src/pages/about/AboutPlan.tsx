@@ -36,11 +36,14 @@ export function AboutPlan() {
   }, [])
 
   useEffect(() => {
-    const seen = new IntersectionObserver(([entry]) => {
-      if (!entry.isIntersecting) return
-      seen.disconnect()
-      walk('read')
-    }, { threshold: 0.6 })
+    const seen = new IntersectionObserver(
+      ([entry]) => {
+        if (!entry.isIntersecting) return
+        seen.disconnect()
+        walk('read')
+      },
+      { threshold: 0.6 },
+    )
     if (map.current) seen.observe(map.current)
     return () => {
       seen.disconnect()
@@ -74,7 +77,15 @@ export function AboutPlan() {
           <div>
             <div className="about-seg" role="group" aria-label={t('about.paths')}>
               {(['read', 'train'] as const).map((p) => (
-                <button key={p} type="button" aria-pressed={p === path} onClick={() => { setPath(p); walk(p) }}>
+                <button
+                  key={p}
+                  type="button"
+                  aria-pressed={p === path}
+                  onClick={() => {
+                    setPath(p)
+                    walk(p)
+                  }}
+                >
                   {t(p === 'read' ? 'about.pathRead' : 'about.pathTrain')}
                 </button>
               ))}
@@ -82,7 +93,12 @@ export function AboutPlan() {
             <ol className="about-steps">
               {STEPS[path].map((cell) => (
                 <li key={cell}>
-                  <button type="button" onPointerEnter={() => show(cell)} onFocus={() => show(cell)} onClick={() => show(cell)}>
+                  <button
+                    type="button"
+                    onPointerEnter={() => show(cell)}
+                    onFocus={() => show(cell)}
+                    onClick={() => show(cell)}
+                  >
                     <b>{t(`about.${path}.${cell}`)}</b>
                     <span>{t(`about.${path}.${cell}Body`)}</span>
                   </button>

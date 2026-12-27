@@ -1,7 +1,7 @@
+import type Konva from 'konva'
 import { useCallback, useEffect, useRef, useState } from 'react'
-import Konva from 'konva'
-import type { ViewState } from './types'
 import { clamp, clampViewport, wheelDeltaPixels, wheelZoomFactor } from './canvasGeometry'
+import type { ViewState } from './types'
 
 type PanEvent = Konva.KonvaEventObject<MouseEvent | PointerEvent | TouchEvent>
 
@@ -27,7 +27,10 @@ interface UseViewportReturn {
 const MIN_ZOOM = 0.03
 const MAX_ZOOM = 24
 
-export function useViewport(imageNatural: { w: number; h: number }, resetKey = ''): UseViewportReturn {
+export function useViewport(
+  imageNatural: { w: number; h: number },
+  resetKey = '',
+): UseViewportReturn {
   const containerRef = useRef<HTMLDivElement>(null)
   const stageRef = useRef<Konva.Stage>(null)
   const viewportRef = useRef<ViewState>({ x: 0, y: 0, k: 1 })
@@ -86,29 +89,37 @@ export function useViewport(imageNatural: { w: number; h: number }, resetKey = '
     setViewport((current) => clampViewport(current, containerSize, imageNatural))
   }, [containerSize, imageNatural, setViewport])
 
-  const zoomAt = useCallback((factor: number, focus?: { x: number; y: number }) => {
-    setViewport((current) => {
-      const point = focus ?? { x: containerSize.w / 2, y: containerSize.h / 2 }
-      const k = clamp(current.k * factor, MIN_ZOOM, MAX_ZOOM)
-      const sceneX = (point.x - current.x) / current.k
-      const sceneY = (point.y - current.y) / current.k
-      return clampViewport(
-        { k, x: point.x - sceneX * k, y: point.y - sceneY * k },
-        containerSize,
-        imageNatural,
-      )
-    })
-  }, [containerSize, imageNatural, setViewport])
+  const zoomAt = useCallback(
+    (factor: number, focus?: { x: number; y: number }) => {
+      setViewport((current) => {
+        const point = focus ?? { x: containerSize.w / 2, y: containerSize.h / 2 }
+        const k = clamp(current.k * factor, MIN_ZOOM, MAX_ZOOM)
+        const sceneX = (point.x - current.x) / current.k
+        const sceneY = (point.y - current.y) / current.k
+        return clampViewport(
+          { k, x: point.x - sceneX * k, y: point.y - sceneY * k },
+          containerSize,
+          imageNatural,
+        )
+      })
+    },
+    [containerSize, imageNatural, setViewport],
+  )
 
   const zoomBy = useCallback((factor: number) => zoomAt(factor), [zoomAt])
-  const panBy = useCallback((dx: number, dy: number) => {
-    if (!dx && !dy) return
-    setViewport((current) => clampViewport(
-      { k: current.k, x: current.x + dx, y: current.y + dy },
-      containerSize,
-      imageNatural,
-    ))
-  }, [containerSize, imageNatural, setViewport])
+  const panBy = useCallback(
+    (dx: number, dy: number) => {
+      if (!dx && !dy) return
+      setViewport((current) =>
+        clampViewport(
+          { k: current.k, x: current.x + dx, y: current.y + dy },
+          containerSize,
+          imageNatural,
+        ),
+      )
+    },
+    [containerSize, imageNatural, setViewport],
+  )
   const zoomTo100 = useCallback(() => {
     if (imageNatural.w <= 0 || imageNatural.h <= 0) return
     setViewport(
@@ -128,23 +139,28 @@ export function useViewport(imageNatural: { w: number; h: number }, resetKey = '
   // - wheel / two fingers = PAN (scrolling moves the page);
   // - Ctrl+wheel = ZOOM centred on the pointer. It is the same signal the touchpad pinch sends
   //   natively (wheel with ctrlKey), so the pinch gesture works without dedicated code.
-  const onWheel = useCallback((e: Konva.KonvaEventObject<WheelEvent>) => {
-    e.evt.preventDefault()
-    // Firefox does not convert Shift+wheel into deltaX: we do it ourselves.
-    const raw = wheelDeltaPixels(e.evt, containerSize.h)
-    const dx = e.evt.shiftKey && raw.x === 0 ? raw.y : raw.x
-    const dy = e.evt.shiftKey && raw.x === 0 ? 0 : raw.y
-    if (e.evt.ctrlKey || e.evt.metaKey) {
-      const pointer = stageRef.current?.getPointerPosition()
-      if (pointer) zoomAt(wheelZoomFactor(dy), pointer)
-      return
-    }
-    setViewport((current) => clampViewport(
-      { k: current.k, x: current.x - dx, y: current.y - dy },
-      containerSize,
-      imageNatural,
-    ))
-  }, [containerSize, imageNatural, setViewport, stageRef, zoomAt])
+  const onWheel = useCallback(
+    (e: Konva.KonvaEventObject<WheelEvent>) => {
+      e.evt.preventDefault()
+      // Firefox does not convert Shift+wheel into deltaX: we do it ourselves.
+      const raw = wheelDeltaPixels(e.evt, containerSize.h)
+      const dx = e.evt.shiftKey && raw.x === 0 ? raw.y : raw.x
+      const dy = e.evt.shiftKey && raw.x === 0 ? 0 : raw.y
+      if (e.evt.ctrlKey || e.evt.metaKey) {
+        const pointer = stageRef.current?.getPointerPosition()
+        if (pointer) zoomAt(wheelZoomFactor(dy), pointer)
+        return
+      }
+      setViewport((current) =>
+        clampViewport(
+          { k: current.k, x: current.x - dx, y: current.y - dy },
+          containerSize,
+          imageNatural,
+        ),
+      )
+    },
+    [containerSize, imageNatural, setViewport, stageRef, zoomAt],
+  )
 
   const startPan = useCallback((e: PanEvent) => {
     const pointer = stageRef.current?.getPointerPosition()
@@ -159,11 +175,17 @@ export function useViewport(imageNatural: { w: number; h: number }, resetKey = '
     const start = panRef.current
     const pointer = stageRef.current?.getPointerPosition()
     if (!start || !pointer) return
-    setViewport((current) => clampViewport({
-      k: current.k,
-      x: start.vx + pointer.x - start.sx,
-      y: start.vy + pointer.y - start.sy,
-    }, containerSize, imageNatural))
+    setViewport((current) =>
+      clampViewport(
+        {
+          k: current.k,
+          x: start.vx + pointer.x - start.sx,
+          y: start.vy + pointer.y - start.sy,
+        },
+        containerSize,
+        imageNatural,
+      ),
+    )
   }, [containerSize, imageNatural, setViewport])
 
   const endPan = useCallback(() => {
@@ -176,40 +198,46 @@ export function useViewport(imageNatural: { w: number; h: number }, resetKey = '
     return rect ? { x: touch.clientX - rect.left, y: touch.clientY - rect.top } : null
   }, [])
 
-  const onTouchStart = useCallback((e: Konva.KonvaEventObject<TouchEvent>) => {
-    if (e.evt.touches.length !== 2) return
-    e.evt.preventDefault()
-    endPan()
-    const a = touchPoint(e.evt.touches[0])
-    const b = touchPoint(e.evt.touches[1])
-    if (!a || !b) return
-    pinchRef.current = {
-      center: { x: (a.x + b.x) / 2, y: (a.y + b.y) / 2 },
-      distance: Math.hypot(b.x - a.x, b.y - a.y),
-    }
-  }, [endPan, touchPoint])
+  const onTouchStart = useCallback(
+    (e: Konva.KonvaEventObject<TouchEvent>) => {
+      if (e.evt.touches.length !== 2) return
+      e.evt.preventDefault()
+      endPan()
+      const a = touchPoint(e.evt.touches[0])
+      const b = touchPoint(e.evt.touches[1])
+      if (!a || !b) return
+      pinchRef.current = {
+        center: { x: (a.x + b.x) / 2, y: (a.y + b.y) / 2 },
+        distance: Math.hypot(b.x - a.x, b.y - a.y),
+      }
+    },
+    [endPan, touchPoint],
+  )
 
-  const onTouchMove = useCallback((e: Konva.KonvaEventObject<TouchEvent>) => {
-    const previous = pinchRef.current
-    if (!previous || e.evt.touches.length !== 2) return
-    e.evt.preventDefault()
-    const a = touchPoint(e.evt.touches[0])
-    const b = touchPoint(e.evt.touches[1])
-    if (!a || !b) return
-    const center = { x: (a.x + b.x) / 2, y: (a.y + b.y) / 2 }
-    const distance = Math.max(1, Math.hypot(b.x - a.x, b.y - a.y))
-    setViewport((current) => {
-      const sceneX = (previous.center.x - current.x) / current.k
-      const sceneY = (previous.center.y - current.y) / current.k
-      const k = clamp(current.k * distance / Math.max(1, previous.distance), MIN_ZOOM, MAX_ZOOM)
-      return clampViewport(
-        { k, x: center.x - sceneX * k, y: center.y - sceneY * k },
-        containerSize,
-        imageNatural,
-      )
-    })
-    pinchRef.current = { center, distance }
-  }, [containerSize, imageNatural, setViewport, touchPoint])
+  const onTouchMove = useCallback(
+    (e: Konva.KonvaEventObject<TouchEvent>) => {
+      const previous = pinchRef.current
+      if (!previous || e.evt.touches.length !== 2) return
+      e.evt.preventDefault()
+      const a = touchPoint(e.evt.touches[0])
+      const b = touchPoint(e.evt.touches[1])
+      if (!a || !b) return
+      const center = { x: (a.x + b.x) / 2, y: (a.y + b.y) / 2 }
+      const distance = Math.max(1, Math.hypot(b.x - a.x, b.y - a.y))
+      setViewport((current) => {
+        const sceneX = (previous.center.x - current.x) / current.k
+        const sceneY = (previous.center.y - current.y) / current.k
+        const k = clamp((current.k * distance) / Math.max(1, previous.distance), MIN_ZOOM, MAX_ZOOM)
+        return clampViewport(
+          { k, x: center.x - sceneX * k, y: center.y - sceneY * k },
+          containerSize,
+          imageNatural,
+        )
+      })
+      pinchRef.current = { center, distance }
+    },
+    [containerSize, imageNatural, setViewport, touchPoint],
+  )
 
   const onTouchEnd = useCallback((e: Konva.KonvaEventObject<TouchEvent>) => {
     if (e.evt.touches.length < 2) pinchRef.current = null

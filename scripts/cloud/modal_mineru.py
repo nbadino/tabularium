@@ -75,13 +75,15 @@ image = (
         # unsupported combination.
         "mineru-vl-utils",
     )
-    .env({
-        "HF_HOME": "/weights/hf-cache",
-        "HF_XET_HIGH_PERFORMANCE": "1",
-        # As in modal_vllm.py / modal_paddleocr_vl.py: FlashInfer compiles the sampling kernels
-        # with nvcc at runtime, absent from the image.
-        "VLLM_USE_FLASHINFER_SAMPLER": "0",
-    })
+    .env(
+        {
+            "HF_HOME": "/weights/hf-cache",
+            "HF_XET_HIGH_PERFORMANCE": "1",
+            # As in modal_vllm.py / modal_paddleocr_vl.py: FlashInfer compiles the sampling kernels
+            # with nvcc at runtime, absent from the image.
+            "VLLM_USE_FLASHINFER_SAMPLER": "0",
+        }
+    )
     .add_local_file(_SCRIPT_DIR / "modal_common.py", remote_path="/root/modal_common.py")
 )
 
@@ -102,12 +104,18 @@ app = modal.App(APP_NAME)
 def serve():
     """Start `vllm serve` with the logits processor MinerU2.5 requires."""
     argv = [
-        "vllm", "serve", MODEL_ID,
-        "--host", "0.0.0.0",
-        "--port", str(PORT),
-        "--logits-processors", "mineru_vl_utils:MinerULogitsProcessor",
+        "vllm",
+        "serve",
+        MODEL_ID,
+        "--host",
+        "0.0.0.0",
+        "--port",
+        str(PORT),
+        "--logits-processors",
+        "mineru_vl_utils:MinerULogitsProcessor",
         # It must coincide with the adapter and with the target set by the UI; the vLLM name is
         # case-sensitive.
-        "--served-model-name", "mineru2.5",
+        "--served-model-name",
+        "mineru2.5",
     ]
     start_and_wait_for_health(argv, PORT)

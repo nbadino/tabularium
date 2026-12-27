@@ -3,6 +3,7 @@
 The server must already be running.  The test intentionally uses the UI for
 the whole interaction; only the health check is done outside the browser.
 """
+
 from __future__ import annotations
 
 import os
@@ -17,7 +18,6 @@ from selenium.webdriver.chrome.service import Service
 from selenium.webdriver.common.by import By
 from selenium.webdriver.support import expected_conditions as EC
 from selenium.webdriver.support.ui import WebDriverWait
-
 
 BASE = os.environ.get("TABULARIUM_E2E_URL", "http://127.0.0.1:8787").rstrip("/")
 
@@ -88,12 +88,15 @@ def main() -> int:
             choose_another.click()
 
         # Step 1: the model catalog is rendered directly in the page (not behind a modal).
-        assert wait.until(
-            lambda d: _first_visible(
-                d,
-                "//*[contains(., 'nel catalogo') or contains(., 'in the catalog') or contains(., 'au catalogue')]",
+        assert (
+            wait.until(
+                lambda d: _first_visible(
+                    d,
+                    "//*[contains(., 'nel catalogo') or contains(., 'in the catalog') or contains(., 'au catalogue')]",
+                )
             )
-        ) is not None
+            is not None
+        )
 
         # Choose the default supported model to advance to step 2 (Where it runs).
         wait.until(
@@ -123,7 +126,9 @@ def main() -> int:
         if not model_local_runnable:
             # Model cannot run locally on this machine: the entry is disabled with the
             # reason written, instead of letting the click fail later.
-            assert not local.is_enabled(), "'Local' offered for a model that cannot run on this machine"
+            assert not local.is_enabled(), (
+                "'Local' offered for a model that cannot run on this machine"
+            )
             if not usable:
                 assert any(
                     fragment.casefold() in body.casefold()
@@ -149,8 +154,6 @@ def main() -> int:
                 "//button[contains(., 'Compatible endpoint') or contains(., 'Endpoint compatibile') or contains(., 'Endpoint compatible')]",
             ),
         ):
-<<<<<<< HEAD
-=======
             driver.get(f"{BASE}/models")
             wait.until(EC.presence_of_element_located((By.TAG_NAME, "h1")))
             wait.until(
@@ -159,7 +162,6 @@ def main() -> int:
                     "//button[contains(., 'Cambia destinazione') or contains(., 'Change destination') or contains(., 'Changer la destination')]",
                 )
             ).click()
->>>>>>> origin/stitch/standardize-routes-labels-controls-settings-jm1-89c0a4bc-9b4f-4ec8-b1b1-38cd052deb73
             destination = wait.until(lambda d: _first_visible(d, destination_xpath))
             assert destination is not None, (
                 expected_label,
@@ -167,10 +169,11 @@ def main() -> int:
             )
             destination.click()
             wait.until(
-                lambda d: expected_label.casefold()
-                in d.find_element(By.TAG_NAME, "body").text.casefold()
-                and target_model.casefold()
-                in d.find_element(By.TAG_NAME, "body").text.casefold()
+                lambda d: (
+                    expected_label.casefold() in d.find_element(By.TAG_NAME, "body").text.casefold()
+                    and target_model.casefold()
+                    in d.find_element(By.TAG_NAME, "body").text.casefold()
+                )
             )
             body = driver.find_element(By.TAG_NAME, "body").text
             assert target_model in body, body[:2500]
@@ -190,7 +193,9 @@ def main() -> int:
                 )
             )
 
-        print(f"e2e model provider OK: {compute['platform']}/{compute['arch']} -> {', '.join(checked)}")
+        print(
+            f"e2e model provider OK: {compute['platform']}/{compute['arch']} -> {', '.join(checked)}"
+        )
         return 0
     finally:
         try:

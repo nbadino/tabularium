@@ -35,6 +35,7 @@ logits term) and the CUDA context. It serves to say "this configuration does not
 confidence, not "this one fits" with confidence: so the preflight uses it to block, and leaves a
 margin before declaring that it is fine.
 """
+
 from __future__ import annotations
 
 import json
@@ -96,11 +97,7 @@ def _architecture(model_path: str | None, known: dict[str, Any] | None = None) -
         if isinstance(value, int) and value > 0:
             arch[key] = value
     # The real weight on disk is more honest than any parameter count.
-    total = sum(
-        f.stat().st_size
-        for f in Path(model_path).glob("*.safetensors")
-        if f.is_file()
-    )
+    total = sum(f.stat().st_size for f in Path(model_path).glob("*.safetensors") if f.is_file())
     if total > 0:
         arch["weights_mib"] = int(total / MIB)
     return arch
@@ -181,12 +178,18 @@ def largest_fitting_length(
     probe["batch_size"] = 1
     low, high = 256, max(512, int(cfg.get("max_length", 16384) or 16384))
     probe["max_length"] = low
-    if estimate(probe, model_path=model_path, architecture=architecture).total_mib * _HEADROOM > free_mib:
+    if (
+        estimate(probe, model_path=model_path, architecture=architecture).total_mib * _HEADROOM
+        > free_mib
+    ):
         return 0
     while low < high:
         middle = (low + high + 256) // 2
         probe["max_length"] = middle
-        if estimate(probe, model_path=model_path, architecture=architecture).total_mib * _HEADROOM <= free_mib:
+        if (
+            estimate(probe, model_path=model_path, architecture=architecture).total_mib * _HEADROOM
+            <= free_mib
+        ):
             low = middle
         else:
             high = middle - 256

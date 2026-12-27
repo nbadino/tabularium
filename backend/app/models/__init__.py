@@ -9,6 +9,7 @@ Adding a model means: write one module here, add it to `_MODULES`, and register 
 adapter behaviour in `model_adapters`. `scripts/surfaces.py --check` then proves that
 nothing is missing anywhere else in the application.
 """
+
 from __future__ import annotations
 
 from . import (

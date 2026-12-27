@@ -4,21 +4,20 @@ The real subprocess (`vllm serve`, `scripts/serve_model.sh`) does not run in CI:
 `subprocess.Popen` with a fake long-lived process (`sleep`), so `serve_manager` is exercised in
 full (start, state, stop-before-start, stop) without depending on downloaded weights or a GPU.
 """
+
 from __future__ import annotations
 
 import dataclasses
-import shutil
 import sys
 import threading
 import time
 from pathlib import Path
 
 import pytest
-from fastapi.testclient import TestClient
-
-from app.main import app
 from app.db import init_db
+from app.main import app
 from app.services import model_adapters, model_registry, serve_manager
+from fastapi.testclient import TestClient
 
 
 @pytest.fixture(autouse=True)
@@ -62,8 +61,8 @@ def _cuda_path():
     already have `subprocess` restored.
     """
     real = serve_manager.hardware.pick_serve_runtime
-    serve_manager.hardware.pick_serve_runtime = (
-        lambda capabilities, machine=None: serve_manager.hardware.RUNTIME_VLLM
+    serve_manager.hardware.pick_serve_runtime = lambda capabilities, machine=None: (
+        serve_manager.hardware.RUNTIME_VLLM
     )
     yield
     serve_manager.hardware.pick_serve_runtime = real
@@ -158,7 +157,7 @@ def test_start_stops_previous_server_first(monkeypatch):
         lambda self, model_path, port: long_lived,
     )
 
-    first = serve_manager.start("mineru2.5", port=18888)
+    serve_manager.start("mineru2.5", port=18888)
     first_proc = serve_manager._ACTIVE_PROC
     assert first_proc is not None
     second = serve_manager.start("dots-ocr", port=18889)
@@ -360,7 +359,10 @@ def test_monkeyocrv2_auto_prepares_repo_and_runtime_when_unset(monkeypatch):
     )
     monkeypatch.setattr(
         "app.services.serve_manager.ensure_draft",
-        lambda adapter_id: (calls.append("draft"), __import__("pathlib").Path("/fake/models/draft"))[1],
+        lambda adapter_id: (
+            calls.append("draft"),
+            __import__("pathlib").Path("/fake/models/draft"),
+        )[1],
     )
     captured: list[tuple[list[str], dict | None]] = []
 
@@ -548,7 +550,7 @@ def test_cpu_offload_is_computed_only_when_the_checkpoint_does_not_fit(monkeypat
         "app.services.trainer_metrics.gpu_snapshot",
         lambda: [{"memory_total": 8188, "memory_used": 4986}],
     )
-    gib = 1024 ** 3
+    gib = 1024**3
 
     assert serve_manager.cpu_offload_gib(int(6.32 * gib)) > 0
     assert serve_manager.cpu_offload_gib(int(1.92 * gib)) == 0
@@ -570,12 +572,12 @@ def test_cpu_offload_never_exceeds_the_weights_themselves(monkeypatch):
         lambda: [{"memory_total": 4096, "memory_used": 0}],
     )
     weights_gib = 20
-    assert serve_manager.cpu_offload_gib(weights_gib * 1024 ** 3) == weights_gib
+    assert serve_manager.cpu_offload_gib(weights_gib * 1024**3) == weights_gib
 
 
 def test_no_gpu_detected_means_no_offload_guess(monkeypatch):
     monkeypatch.setattr("app.services.trainer_metrics.gpu_snapshot", lambda: [])
-    assert serve_manager.cpu_offload_gib(10 * 1024 ** 3) == 0
+    assert serve_manager.cpu_offload_gib(10 * 1024**3) == 0
 
 
 def _fake_docker_model(monkeypatch) -> None:
@@ -606,7 +608,10 @@ def test_docker_backed_adapter_pulls_its_image_as_a_declared_phase(monkeypatch):
     monkeypatch.setattr(
         serve_manager,
         "_set_phase",
-        lambda adapter_id, phase, error=None: (phases.append(phase), real_set_phase(adapter_id, phase, error))[1],
+        lambda adapter_id, phase, error=None: (
+            phases.append(phase),
+            real_set_phase(adapter_id, phase, error),
+        )[1],
     )
 
     class FakeProc:
@@ -735,7 +740,9 @@ def test_a_foreign_process_on_the_port_is_never_killed(monkeypatch):
     monkeypatch.setattr(
         serve_manager,
         "_terminate",
-        lambda *a, **k: (_ for _ in ()).throw(AssertionError("someone else's process is not stopped")),
+        lambda *a, **k: (_ for _ in ()).throw(
+            AssertionError("someone else's process is not stopped")
+        ),
     )
 
     class FakeProc:
@@ -827,8 +834,14 @@ def test_stop_never_signals_a_process_it_cannot_attribute(monkeypatch):
         monkeypatch.setattr(
             serve_manager,
             "_persisted_running",
-            lambda: {"id": 1, "pid": stranger.pid, "process_group": stranger.pid,
-                     "adapter_id": "mineru2.5", "port": 18906, "log_path": ""},
+            lambda: {
+                "id": 1,
+                "pid": stranger.pid,
+                "process_group": stranger.pid,
+                "adapter_id": "mineru2.5",
+                "port": 18906,
+                "log_path": "",
+            },
         )
 
         serve_manager.stop()
@@ -892,29 +905,48 @@ def test_serve_start_names_the_mlx_variant_the_server_loads(monkeypatch):
     """The name asked of the server must be the variant the server loads: without a saved
     choice, on an 8 GB Mac it is the 8-bit one, not the default bf16 (otherwise every request
     is a 404)."""
-    from app.services import hardware, inference as infmod
+    from app.services import hardware
+    from app.services import inference as infmod
 
     small_mac = {
-        "apple_silicon": True, "cuda": {"devices": []}, "memory_gb": 8.0,
+        "apple_silicon": True,
+        "cuda": {"devices": []},
+        "memory_gb": 8.0,
         "runtimes": {"vllm": {"supported": False}, "mlx-vlm": {"supported": True}},
         "usable_runtimes": ["mlx-vlm"],
     }
     monkeypatch.setattr(hardware, "summary", lambda: small_mac)
-    monkeypatch.setattr(hardware, "pick_serve_runtime", lambda capabilities, machine=None: hardware.RUNTIME_MLX)
+    monkeypatch.setattr(
+        hardware, "pick_serve_runtime", lambda capabilities, machine=None: hardware.RUNTIME_MLX
+    )
     # No built-in model declares MLX variants at the moment: a declaration made here.
     adapter = model_adapters.get_adapter("paddleocr-vl")
-    monkeypatch.setattr(adapter, "capabilities", dataclasses.replace(
-        adapter.capabilities,
-        approx_size_gb=6.0,
-        local_mlx_repo="mlx-community/Example-bf16",
-        local_mlx_repo_choices=(("bf16", "mlx-community/Example-bf16"), ("8bit", "mlx-community/Example-8bit")),
-        local_mlx_weight_factor=1.05,
-        local_mlx_variant_weight_factors=(("mlx-community/Example-bf16", 1.05), ("mlx-community/Example-8bit", 0.6)),
-    ))
     monkeypatch.setattr(
-        serve_manager, "start_async",
+        adapter,
+        "capabilities",
+        dataclasses.replace(
+            adapter.capabilities,
+            approx_size_gb=6.0,
+            local_mlx_repo="mlx-community/Example-bf16",
+            local_mlx_repo_choices=(
+                ("bf16", "mlx-community/Example-bf16"),
+                ("8bit", "mlx-community/Example-8bit"),
+            ),
+            local_mlx_weight_factor=1.05,
+            local_mlx_variant_weight_factors=(
+                ("mlx-community/Example-bf16", 1.05),
+                ("mlx-community/Example-8bit", 0.6),
+            ),
+        ),
+    )
+    monkeypatch.setattr(
+        serve_manager,
+        "start_async",
         lambda adapter_id, port, owner_id=None: serve_manager.ServeStatus(
-            running=False, starting=True, adapter_id=adapter_id, port=port,
+            running=False,
+            starting=True,
+            adapter_id=adapter_id,
+            port=port,
         ),
     )
     with TestClient(app) as client:
@@ -932,7 +964,9 @@ def test_a_crash_is_still_reported_at_the_next_poll(monkeypatch):
 
     monkeypatch.setattr(serve_manager, "_STARTING_INFO", {})
     monkeypatch.setattr(serve_manager, "_ACTIVE_PROC", Dead())
-    monkeypatch.setattr(serve_manager, "_ACTIVE_INFO", {"adapter_id": "monkeyocrv2-parsing", "port": 8888})
+    monkeypatch.setattr(
+        serve_manager, "_ACTIVE_INFO", {"adapter_id": "monkeyocrv2-parsing", "port": 8888}
+    )
     first = serve_manager.get_status()
     again = serve_manager.get_status()
     assert first.error and again.error == first.error

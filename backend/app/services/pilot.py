@@ -1,4 +1,5 @@
 """Deterministic sampling for the initial pilot."""
+
 from __future__ import annotations
 
 import json as json
@@ -16,8 +17,7 @@ def sample_pilot(project_id: int, target: int = 40, seed: int = 42) -> dict:
     try:
         settings = projectstore.settings_json(project_id)
         protected = {
-            int(value)
-            for value in settings.get("study_protocol", {}).get("gold_pages", [])
+            int(value) for value in settings.get("study_protocol", {}).get("gold_pages", [])
         }
     except (TypeError, ValueError):
         pass
@@ -46,5 +46,13 @@ def sample_pilot(project_id: int, target: int = 40, seed: int = 42) -> dict:
         "target": target,
         "seed": seed,
         "protected_gold_excluded": len(protected),
-        "pages": [{"id": int(row["id"]), "rel_path": row["rel_path"], "issue_date": row["issue_date"], "page_type": row["page_type"]} for row in selected],
+        "pages": [
+            {
+                "id": int(row["id"]),
+                "rel_path": row["rel_path"],
+                "issue_date": row["issue_date"],
+                "page_type": row["page_type"],
+            }
+            for row in selected
+        ],
     }

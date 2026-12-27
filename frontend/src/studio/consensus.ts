@@ -35,7 +35,14 @@ export interface ConsensusBlock {
 export type DifferenceKind = 'same' | 'convention' | 'missing' | 'text' | 'digits'
 
 /** The rules a `convention` difference needs, in the backend's order. */
-export type ConventionRule = 'dash' | 'quotes' | 'leaders' | 'spacing' | 'ligature' | 'small_caps' | 'case'
+export type ConventionRule =
+  | 'dash'
+  | 'quotes'
+  | 'leaders'
+  | 'spacing'
+  | 'ligature'
+  | 'small_caps'
+  | 'case'
   /** Tables only: two cells of one reading are one cell of another ("Br" | "*" against "Br *"). */
   | 'cells'
 
@@ -109,11 +116,29 @@ export interface PageConsensus {
 
 /** What a person settled in the comparison; a revert and a comment are decisions too. */
 export type DecisionKind =
-  | 'resolved' | 'reopened' | 'use_model' | 'removed' | 'confirm_mine'
-  | 'group_confirm' | 'add_table' | 'adopt_page' | 'revert' | 'comment'
+  | 'resolved'
+  | 'reopened'
+  | 'use_model'
+  | 'removed'
+  | 'confirm_mine'
+  | 'group_confirm'
+  | 'add_table'
+  | 'adopt_page'
+  | 'revert'
+  | 'comment'
 
-export interface DecisionCell { r: number; c: number; text?: string; verified?: boolean; source?: string }
-export interface DecisionBlock { id?: string; label: string; content: string }
+export interface DecisionCell {
+  r: number
+  c: number
+  text?: string
+  verified?: boolean
+  source?: string
+}
+export interface DecisionBlock {
+  id?: string
+  label: string
+  content: string
+}
 export interface DecisionState {
   resolved?: boolean
   cells?: DecisionCell[]
@@ -205,11 +230,21 @@ export function isDisputedCell(cell: { kind: DifferenceKind }): boolean {
   return cell.kind === 'digits' || cell.kind === 'text' || cell.kind === 'missing'
 }
 
-const CELL_ORDER: Record<DifferenceKind, number> = { digits: 0, text: 1, missing: 2, convention: 3, same: 4 }
+const CELL_ORDER: Record<DifferenceKind, number> = {
+  digits: 0,
+  text: 1,
+  missing: 2,
+  convention: 3,
+  same: 4,
+}
 
 /** Disputed cells to step through: numbers first, then words, then readings missing; reading order within. */
-export function disputedCells<T extends { r: number; c: number; kind: DifferenceKind }>(cells: T[]): T[] {
-  return cells.filter(isDisputedCell).sort((a, b) => CELL_ORDER[a.kind] - CELL_ORDER[b.kind] || a.r - b.r || a.c - b.c)
+export function disputedCells<T extends { r: number; c: number; kind: DifferenceKind }>(
+  cells: T[],
+): T[] {
+  return cells
+    .filter(isDisputedCell)
+    .sort((a, b) => CELL_ORDER[a.kind] - CELL_ORDER[b.kind] || a.r - b.r || a.c - b.c)
 }
 
 /** Konva cannot read CSS variables: the theme's ok/warn/signal rules, as values. */
@@ -270,14 +305,22 @@ export function verdictOf(cluster: ConsensusCluster): Verdict {
   const labelsDiffer = !cluster.label_agree && !cluster.split
   const digits = cluster.text_kind === 'digits'
   // A table needs a look as soon as one cell does; a number, however short, always does.
-  const misread = digits
-    || (cluster.table != null ? cluster.table.kinds.text + cluster.table.kinds.missing > 0 || cluster.table.extra_rows.length + cluster.table.extra_cols.length > 0
+  const misread =
+    digits ||
+    (cluster.table != null
+      ? cluster.table.kinds.text + cluster.table.kinds.missing > 0 ||
+        cluster.table.extra_rows.length + cluster.table.extra_cols.length > 0
       : text === 'partly' || text === 'different')
-  const kind: VerdictKind = cluster.missing.length > 0 ? 'missing'
-    : misread ? 'text'
-      : cluster.split || labelsDiffer || layout === 'different' ? 'structure'
-        : cluster.text_kind === 'convention' ? 'convention'
-          : 'agree'
+  const kind: VerdictKind =
+    cluster.missing.length > 0
+      ? 'missing'
+      : misread
+        ? 'text'
+        : cluster.split || labelsDiffer || layout === 'different'
+          ? 'structure'
+          : cluster.text_kind === 'convention'
+            ? 'convention'
+            : 'agree'
   return { kind, text, layout, labelsDiffer, split: cluster.split, digits }
 }
 
@@ -296,14 +339,21 @@ export function verdictColor(cluster: ConsensusCluster, resolved: boolean): stri
   return BAND_COLOR.agree
 }
 
-const KIND_ORDER: Record<VerdictKind, number> = { text: 0, missing: 1, structure: 2, convention: 3, agree: 4 }
+const KIND_ORDER: Record<VerdictKind, number> = {
+  text: 0,
+  missing: 1,
+  structure: 2,
+  convention: 3,
+  agree: 4,
+}
 
 /** Utility classes for the same bands in the DOM (table heatmap, list), pairing color with border styles. */
 export const BAND_CLASS: Record<CellBand, string> = {
   convention: 'bg-[color:var(--color-fill-2)] text-[color:var(--color-ink-2)] border-dotted',
   agree: 'bg-[color:var(--color-ok-wash)] text-[color:var(--color-ok)] border-solid',
   partly: 'bg-[color:var(--color-warn-wash)] text-[color:var(--color-warn)] border-dashed',
-  disagree: 'bg-[color:var(--color-sig-wash)] text-[color:var(--color-sig-text)] border-double border-2',
+  disagree:
+    'bg-[color:var(--color-sig-wash)] text-[color:var(--color-sig-text)] border-double border-2',
 }
 
 /** Compact non-color corner glyph for each heatmap disagreement band. */
@@ -343,7 +393,11 @@ export function overlayRects(
     resolved = new Set<number>(),
     covered = new Set<number>(),
     tagOf = () => '',
-  }: { resolved?: Set<number>; covered?: Set<number>; tagOf?: (cluster: ConsensusCluster) => string } = {},
+  }: {
+    resolved?: Set<number>
+    covered?: Set<number>
+    tagOf?: (cluster: ConsensusCluster) => string
+  } = {},
 ): OverlayRect[] {
   const clusters = page.comparison?.clusters ?? []
   const box = (x1: number, y1: number, x2: number, y2: number): Pt[] => [
@@ -366,14 +420,16 @@ export function overlayRects(
     const cluster = clusters.find((c) => (c.parts?.[view] ?? []).includes(index))
     if (!cluster) return []
     const [x1, y1, x2, y2] = boxOf(block.points)
-    return [{
-      cluster: cluster.id,
-      points: box(x1, y1, x2, y2),
-      color: color(cluster),
-      dashed: false,
-      listening: !covered.has(cluster.id),
-      tag: '',
-    }]
+    return [
+      {
+        cluster: cluster.id,
+        points: box(x1, y1, x2, y2),
+        color: color(cluster),
+        dashed: false,
+        listening: !covered.has(cluster.id),
+        tag: '',
+      },
+    ]
   })
 }
 
@@ -389,7 +445,12 @@ export function boxOf(points: [number, number][] | number[][]): Box {
 const area = (b: Box) => Math.max(0, b[2] - b[0]) * Math.max(0, b[3] - b[1])
 
 function overlap(a: Box, b: Box): number {
-  return area([Math.max(a[0], b[0]), Math.max(a[1], b[1]), Math.min(a[2], b[2]), Math.min(a[3], b[3])])
+  return area([
+    Math.max(a[0], b[0]),
+    Math.max(a[1], b[1]),
+    Math.min(a[2], b[2]),
+    Math.min(a[3], b[3]),
+  ])
 }
 
 /** One of the user's own blocks, or a prefill draft not yet verified, in page pixels. */
@@ -414,20 +475,36 @@ export function mineFor(cluster: ConsensusCluster, mine: MineItem[]): MineItem[]
     const shared = overlap(item.box, cluster.bbox)
     if (shared <= 0) return false
     const union = area(item.box) + area(cluster.bbox) - shared
-    return shared / union >= MATCH_IOU || (area(item.box) > 0 && shared / area(item.box) >= PART_INSIDE)
+    return (
+      shared / union >= MATCH_IOU || (area(item.box) > 0 && shared / area(item.box) >= PART_INSIDE)
+    )
   })
 }
 
 /** A model's blocks in the cluster, in reading order. */
-export function partsOf(page: PageConsensus, cluster: ConsensusCluster, key: string): ConsensusBlock[] {
-  return (cluster.parts?.[key] ?? []).map((index) => page.outputs[key]?.[index]).filter((b): b is ConsensusBlock => b != null)
+export function partsOf(
+  page: PageConsensus,
+  cluster: ConsensusCluster,
+  key: string,
+): ConsensusBlock[] {
+  return (cluster.parts?.[key] ?? [])
+    .map((index) => page.outputs[key]?.[index])
+    .filter((b): b is ConsensusBlock => b != null)
 }
 
 /** A table, the models' or the user's, is corrected cell by cell in the table editor, not replaced from here. */
-export function isTableCluster(page: PageConsensus, cluster: ConsensusCluster, mine: MineItem[] = []): boolean {
-  return cluster.table != null
-    || mine.some((item) => item.label === 'Table')
-    || Object.keys(cluster.parts ?? {}).some((key) => partsOf(page, cluster, key).some((b) => b.label === 'Table'))
+export function isTableCluster(
+  page: PageConsensus,
+  cluster: ConsensusCluster,
+  mine: MineItem[] = [],
+): boolean {
+  return (
+    cluster.table != null ||
+    mine.some((item) => item.label === 'Table') ||
+    Object.keys(cluster.parts ?? {}).some((key) =>
+      partsOf(page, cluster, key).some((b) => b.label === 'Table'),
+    )
+  )
 }
 
 /** Needs a person and not yet settled. A convention difference is settled by its rule, not here. */
@@ -438,14 +515,21 @@ export function isOpen(cluster: ConsensusCluster, resolved: Set<number>): boolea
 
 /** What to look at first: numbers, other text, what a model missed, then the choices; by score within each. */
 export function byPriority(clusters: ConsensusCluster[]): ConsensusCluster[] {
-  return [...clusters].sort((a, b) =>
-    KIND_ORDER[verdictOf(a).kind] - KIND_ORDER[verdictOf(b).kind]
-    || Number(verdictOf(b).digits) - Number(verdictOf(a).digits)
-    || b.score - a.score || a.bbox[1] - b.bbox[1] || a.bbox[0] - b.bbox[0])
+  return [...clusters].sort(
+    (a, b) =>
+      KIND_ORDER[verdictOf(a).kind] - KIND_ORDER[verdictOf(b).kind] ||
+      Number(verdictOf(b).digits) - Number(verdictOf(a).digits) ||
+      b.score - a.score ||
+      a.bbox[1] - b.bbox[1] ||
+      a.bbox[0] - b.bbox[0],
+  )
 }
 
 /** The open clusters still to look at, by kind. */
-export function openCounts(clusters: ConsensusCluster[], resolved: Set<number>): Record<Exclude<VerdictKind, 'agree' | 'convention'>, number> {
+export function openCounts(
+  clusters: ConsensusCluster[],
+  resolved: Set<number>,
+): Record<Exclude<VerdictKind, 'agree' | 'convention'>, number> {
   const counts = { text: 0, missing: 0, structure: 0 }
   for (const cluster of clusters) {
     const kind = verdictOf(cluster).kind
@@ -455,7 +539,11 @@ export function openCounts(clusters: ConsensusCluster[], resolved: Set<number>):
 }
 
 /** The next open cluster after `current`, in priority order, wrapping round; null when none is left. */
-export function nextOpen(clusters: ConsensusCluster[], resolved: Set<number>, current: number | null): number | null {
+export function nextOpen(
+  clusters: ConsensusCluster[],
+  resolved: Set<number>,
+  current: number | null,
+): number | null {
   const order = byPriority(clusters)
   const at = order.findIndex((c) => c.id === current)
   for (let step = 1; step <= order.length; step++) {
@@ -551,9 +639,18 @@ export function nextDisputedCell<T extends { r: number; c: number; kind: Differe
  * either side (by default 4 % of the rows, at least two) and spans the whole width:
  * a column cannot be placed from the text alone.
  */
-export function estimateRowBand(rows: number, r: number, spread = Math.max(2, Math.round(rows * 0.04))): { x0: number; y0: number; x1: number; y1: number } {
+export function estimateRowBand(
+  rows: number,
+  r: number,
+  spread = Math.max(2, Math.round(rows * 0.04)),
+): { x0: number; y0: number; x1: number; y1: number } {
   const total = Math.max(1, rows)
-  return { x0: 0, x1: 1, y0: Math.max(0, (r - spread) / total), y1: Math.min(1, (r + 1 + spread) / total) }
+  return {
+    x0: 0,
+    x1: 1,
+    y0: Math.max(0, (r - spread) / total),
+    y1: Math.min(1, (r + 1 + spread) / total),
+  }
 }
 
 /**
@@ -587,13 +684,20 @@ export function confirmGroups(
     if (cell.kind !== 'digits' || !NUMBER.test(value)) continue
     const agree = models.filter((key) => (cell.values[key] ?? '').trim() === value)
     const differ = models.filter((key) => !agree.includes(key))
-    if (!agree.length || !differ.length || differ.some((key) => (cell.values[key] ?? '').trim() !== '')) continue
+    if (
+      !agree.length ||
+      !differ.length ||
+      differ.some((key) => (cell.values[key] ?? '').trim() !== '')
+    )
+      continue
     const key = `${cell.c}|${agree.join(',')}|${differ.join(',')}`
     const group = groups.get(key) ?? { column: cell.c, agree, differ, cells: [] }
     group.cells.push({ r: cell.r, c: cell.c })
     groups.set(key, group)
   }
-  return [...groups.values()].filter((group) => group.cells.length >= 2).sort((a, b) => b.cells.length - a.cells.length || a.column - b.column)
+  return [...groups.values()]
+    .filter((group) => group.cells.length >= 2)
+    .sort((a, b) => b.cells.length - a.cells.length || a.column - b.column)
 }
 
 /** A comparison run as `GET /projects/{id}/consensus-runs` lists it (newest first). */
@@ -607,7 +711,10 @@ export interface ConsensusRunRef {
  * still going, when the page has no comparison yet. Without it a page waiting for a
  * model in the new run shows the error of an older, interrupted one.
  */
-export function activeRunToFollow(page: Pick<PageConsensus, 'run_id' | 'comparison'>, runs: ConsensusRunRef[]): number | null {
+export function activeRunToFollow(
+  page: Pick<PageConsensus, 'run_id' | 'comparison'>,
+  runs: ConsensusRunRef[],
+): number | null {
   if (page.comparison) return null
   const active = runs.find((run) => run.state === 'queued' || run.state === 'running')
   if (!active || active.id === page.run_id) return null

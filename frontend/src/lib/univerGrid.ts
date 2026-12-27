@@ -15,8 +15,7 @@
  *    not of the calculation grid. The header rows, however, *are visible*: they become frozen and
  *    bold.
  */
-import type { ICellData, IWorkbookData, IWorksheetData } from '@univerjs/core'
-import type { LocaleType } from '@univerjs/core'
+import type { ICellData, IWorkbookData, IWorksheetData, LocaleType } from '@univerjs/core'
 import type { TableCell, TableGrid } from './types'
 
 /**
@@ -171,8 +170,8 @@ export function univerToGrid(data: IWorkbookData, previous: TableGrid): TableGri
         text,
         // Untouched cells preserve provenance; manual non-empty edits auto-verify.
         source: unchanged ? old?.source : 'manual',
-        verified: unchanged ? old?.verified ?? false : text.trim() !== '',
-        verification_source: unchanged ? old?.verification_source ?? null : null,
+        verified: unchanged ? (old?.verified ?? false) : text.trim() !== '',
+        verification_source: unchanged ? (old?.verification_source ?? null) : null,
       })
     }
   }

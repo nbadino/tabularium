@@ -44,14 +44,27 @@ function clampNumber(value: unknown, fallback: number, min: number, max: number)
   return clamp(Math.round(num), min, max)
 }
 
-export function normalizeDisplaySettings(raw: Partial<DisplaySettings> | null | undefined): DisplaySettings {
+export function normalizeDisplaySettings(
+  raw: Partial<DisplaySettings> | null | undefined,
+): DisplaySettings {
   if (!raw || typeof raw !== 'object') return { ...DISPLAY_DEFAULTS }
   return {
-    brightness: clampNumber(raw.brightness, DISPLAY_DEFAULTS.brightness, BRIGHTNESS_MIN, BRIGHTNESS_MAX),
+    brightness: clampNumber(
+      raw.brightness,
+      DISPLAY_DEFAULTS.brightness,
+      BRIGHTNESS_MIN,
+      BRIGHTNESS_MAX,
+    ),
     contrast: clampNumber(raw.contrast, DISPLAY_DEFAULTS.contrast, CONTRAST_MIN, CONTRAST_MAX),
     invert: typeof raw.invert === 'boolean' ? raw.invert : DISPLAY_DEFAULTS.invert,
-    showOverlays: typeof raw.showOverlays === 'boolean' ? raw.showOverlays : DISPLAY_DEFAULTS.showOverlays,
-    overlayOpacity: clampNumber(raw.overlayOpacity, DISPLAY_DEFAULTS.overlayOpacity, OVERLAY_OPACITY_MIN, OVERLAY_OPACITY_MAX),
+    showOverlays:
+      typeof raw.showOverlays === 'boolean' ? raw.showOverlays : DISPLAY_DEFAULTS.showOverlays,
+    overlayOpacity: clampNumber(
+      raw.overlayOpacity,
+      DISPLAY_DEFAULTS.overlayOpacity,
+      OVERLAY_OPACITY_MIN,
+      OVERLAY_OPACITY_MAX,
+    ),
     fontSize: clampNumber(raw.fontSize, DISPLAY_DEFAULTS.fontSize, FONT_SIZE_MIN, FONT_SIZE_MAX),
   }
 }
@@ -77,7 +90,9 @@ function rememberDisplaySettings(next: DisplaySettings): void {
 }
 
 /** Formats scan filter controls into one CSS `filter` string (`'none'` at defaults). */
-export function formatScanFilter(settings: Pick<DisplaySettings, 'brightness' | 'contrast' | 'invert'>): string {
+export function formatScanFilter(
+  settings: Pick<DisplaySettings, 'brightness' | 'contrast' | 'invert'>,
+): string {
   const parts: string[] = []
   if (settings.brightness !== DISPLAY_DEFAULTS.brightness) {
     parts.push(`brightness(${settings.brightness}%)`)
@@ -91,7 +106,9 @@ export function formatScanFilter(settings: Pick<DisplaySettings, 'brightness' | 
   return parts.length > 0 ? parts.join(' ') : 'none'
 }
 
-export function isScanFilterModified(settings: Pick<DisplaySettings, 'brightness' | 'contrast' | 'invert'>): boolean {
+export function isScanFilterModified(
+  settings: Pick<DisplaySettings, 'brightness' | 'contrast' | 'invert'>,
+): boolean {
   return (
     settings.brightness !== DISPLAY_DEFAULTS.brightness ||
     settings.contrast !== DISPLAY_DEFAULTS.contrast ||
@@ -100,7 +117,10 @@ export function isScanFilterModified(settings: Pick<DisplaySettings, 'brightness
 }
 
 export function isDisplayModified(
-  settings: Pick<DisplaySettings, 'brightness' | 'contrast' | 'invert' | 'showOverlays' | 'overlayOpacity'>,
+  settings: Pick<
+    DisplaySettings,
+    'brightness' | 'contrast' | 'invert' | 'showOverlays' | 'overlayOpacity'
+  >,
   includeOverlays = true,
 ): boolean {
   if (isScanFilterModified(settings)) return true
@@ -143,23 +163,26 @@ export function useDisplaySettings() {
     window.dispatchEvent(new Event(DISPLAY_SYNC_EVENT))
   }, [])
 
-  const resetViewing = useCallback((includeOverlays = true) => {
-    update(
-      includeOverlays
-        ? {
-            brightness: DISPLAY_DEFAULTS.brightness,
-            contrast: DISPLAY_DEFAULTS.contrast,
-            invert: DISPLAY_DEFAULTS.invert,
-            showOverlays: DISPLAY_DEFAULTS.showOverlays,
-            overlayOpacity: DISPLAY_DEFAULTS.overlayOpacity,
-          }
-        : {
-            brightness: DISPLAY_DEFAULTS.brightness,
-            contrast: DISPLAY_DEFAULTS.contrast,
-            invert: DISPLAY_DEFAULTS.invert,
-          },
-    )
-  }, [update])
+  const resetViewing = useCallback(
+    (includeOverlays = true) => {
+      update(
+        includeOverlays
+          ? {
+              brightness: DISPLAY_DEFAULTS.brightness,
+              contrast: DISPLAY_DEFAULTS.contrast,
+              invert: DISPLAY_DEFAULTS.invert,
+              showOverlays: DISPLAY_DEFAULTS.showOverlays,
+              overlayOpacity: DISPLAY_DEFAULTS.overlayOpacity,
+            }
+          : {
+              brightness: DISPLAY_DEFAULTS.brightness,
+              contrast: DISPLAY_DEFAULTS.contrast,
+              invert: DISPLAY_DEFAULTS.invert,
+            },
+      )
+    },
+    [update],
+  )
 
   return {
     settings,

@@ -5,7 +5,13 @@ import { apiDelete, apiPut } from '../lib/api'
 import type { PageItem, TableGrid, TableSaveOut } from '../lib/types'
 import type { PageBlocks } from './usePageBlocks'
 
-export function useDraftActions({ page, ratio, blocks, onTableSaved, onError }: {
+export function useDraftActions({
+  page,
+  ratio,
+  blocks,
+  onTableSaved,
+  onError,
+}: {
   page: PageItem | null
   ratio: number
   blocks: PageBlocks
@@ -69,7 +75,12 @@ export function useDraftActions({ page, ratio, blocks, onTableSaved, onError }: 
   }
 
   const saveGrid = async (serverId: number, grid: TableGrid): Promise<string> => {
-    const out = await ann.runExternal(() => apiPut<TableSaveOut>(`/blocks/${serverId}/table?expected_revision=${ann.getRevision()}`, grid))
+    const out = await ann.runExternal(() =>
+      apiPut<TableSaveOut>(
+        `/blocks/${serverId}/table?expected_revision=${ann.getRevision()}`,
+        grid,
+      ),
+    )
     onTableSaved()
     return out.otsl
   }
@@ -84,7 +95,11 @@ export function useDraftActions({ page, ratio, blocks, onTableSaved, onError }: 
     if (!ok) return
     try {
       await draftEdits.flush()
-      await ann.runExternal(() => apiDelete<{ annotation_revision: number }>(`/blocks/${serverId}?expected_revision=${ann.getRevision()}`))
+      await ann.runExternal(() =>
+        apiDelete<{ annotation_revision: number }>(
+          `/blocks/${serverId}?expected_revision=${ann.getRevision()}`,
+        ),
+      )
       ann.forgetBlock(serverId)
       blocks.setDrafts((items) => items.filter((x) => x.serverId !== serverId))
     } catch (e) {
@@ -97,12 +112,16 @@ export function useDraftActions({ page, ratio, blocks, onTableSaved, onError }: 
    * and reload page blocks once.
    */
   const confirmAllDrafts = async () => {
-    const confirmedServerIds = new Set(ann.blocks.map((b) => b.serverId).filter((x): x is number => x != null))
+    const confirmedServerIds = new Set(
+      ann.blocks.map((b) => b.serverId).filter((x): x is number => x != null),
+    )
     const pending = blocks.drafts.filter((d) => !d.confirmed && !confirmedServerIds.has(d.serverId))
     if (pending.length === 0) return
     const ids = pending.map((d) => d.serverId)
     const idSet = new Set(ids)
-    blocks.setDrafts((items) => items.map((x) => (idSet.has(x.serverId) ? { ...x, confirmed: true } : x)))
+    blocks.setDrafts((items) =>
+      items.map((x) => (idSet.has(x.serverId) ? { ...x, confirmed: true } : x)),
+    )
     const applyConfirmed = async (confirmed: boolean) => {
       await draftEdits.flush()
       for (const id of ids) {

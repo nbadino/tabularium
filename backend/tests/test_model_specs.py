@@ -7,10 +7,10 @@ keep three statements true now that the migration is complete:
 2. a surface declared `NotApplicable` has no entry anywhere;
 3. a spec cannot be built without declaring all four surfaces.
 """
+
 from __future__ import annotations
 
 import pytest
-
 from app import models as model_specs
 from app.models import Declared, ModelSpec, NotApplicable
 from app.services import (

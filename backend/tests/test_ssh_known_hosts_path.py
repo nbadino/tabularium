@@ -10,16 +10,15 @@ ssh refused the connection with
 
 though the right `known_hosts` was on the disk.
 """
+
 from __future__ import annotations
 
 import shlex
 from pathlib import Path
 
 import conftest  # noqa: F401
-
 from app import config
 from app.services import cloud_manager
-
 
 _ROOT_WITH_SPACES = Path("/Users/tizio/OneDrive-ateneo/University of X/Tabularium/data/known_hosts")
 
@@ -48,7 +47,6 @@ def test_ssh_args_carry_the_quoted_known_hosts(monkeypatch):
 
 def test_an_ssh_target_cannot_be_read_as_an_option():
     import pytest
-
     from app.services.training_executor import SshExecutor
 
     for kwargs in ({"host": "h", "user": "-oProxyCommand=touch"}, {"host": "-oProxyCommand=x"}):

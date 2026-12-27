@@ -16,6 +16,7 @@ is `scripts/surfaces.py`.
 Phase 1 turns the derived rules into declared fields on `ModelSpec`, so a
 half-declared model cannot even be constructed. Until then, this is the check.
 """
+
 from __future__ import annotations
 
 from dataclasses import dataclass
@@ -42,18 +43,28 @@ CANONICAL_VOCABULARY: dict[str, str] = model_specs.not_applicable_reasons("label
 # These values are dispatch keys read with `getattr(...) == "..."` in serve_manager,
 # inference and prefill. A new value that nobody handles used to fall through
 # silently; declaring the vocabulary makes adding one a deliberate act.
-SERVE_BACKENDS: frozenset[str] = frozenset({
-    "vllm-openai",
-    "vllm-openai-native-client",
-    "docker-vllm-openai",
-    "opencode-gateway",
-    "llamaindex-api",
-    "sglang-openai",
-    "indra-native",
-})
-SERVE_RUNTIMES: frozenset[str] = frozenset({
-    "vllm", "docker", "monkeyocr", "teleocr-native", "mineru-native", "sglang", "indra-native",
-})
+SERVE_BACKENDS: frozenset[str] = frozenset(
+    {
+        "vllm-openai",
+        "vllm-openai-native-client",
+        "docker-vllm-openai",
+        "opencode-gateway",
+        "llamaindex-api",
+        "sglang-openai",
+        "indra-native",
+    }
+)
+SERVE_RUNTIMES: frozenset[str] = frozenset(
+    {
+        "vllm",
+        "docker",
+        "monkeyocr",
+        "teleocr-native",
+        "mineru-native",
+        "sglang",
+        "indra-native",
+    }
+)
 CHAT_PROTOCOLS: frozenset[str] = frozenset({"openai", "google-generatecontent"})
 NATIVE_PREFILL_MODES: frozenset[str] = frozenset({"two_stage", "end2end", "official"})
 
@@ -110,7 +121,10 @@ def _required(adapter_id: str, surface: str) -> tuple[bool, str]:
         return True, "every model has serving/generation/image settings"
     if surface == "serve":
         if cap.serve_backend in API_ONLY_BACKENDS:
-            return False, f"serve_backend '{cap.serve_backend}' is an external API: nothing to launch"
+            return (
+                False,
+                f"serve_backend '{cap.serve_backend}' is an external API: nothing to launch",
+            )
         return True, f"serve_backend '{cap.serve_backend}' is a runtime we launch"
     if surface == "train":
         if not cap.training_types:

@@ -1,24 +1,35 @@
 import { useEffect, useRef, useState } from 'react'
-import { projectPath } from '../app/projectPaths'
-import { apiDelete, apiGet, apiPost } from '../lib/api'
-import { useConfirm } from '../app/confirm'
-import type { DatasetReport, DatasetStatus, PageItem } from '../lib/types'
-import { formatDateTime } from '../lib/dates'
 import { Link } from 'react-router'
-import { familyLabel, lines as linesPlural, splitStrategyLabel } from '../lib/vocab'
-import { Badge, Collapsible, ErrorNotice, Field, FieldGroup, Module, Notice, WarnNotice, PageHeader, Select } from '../app/ui'
-import { DataTable, Th } from '../app/DataTable'
-import { PipelineStrip } from '../app/PipelineView'
-import { buildPipeline, usePipelineState } from '../app/pipeline'
 import { useProjects, useRouteProjectId, writeActiveProject } from '../app/activeProject'
+import type { ScopeChoice } from '../app/CollectionScopePicker'
+import CollectionScopePicker, { scopeIsEmpty, WHOLE_PROJECT } from '../app/CollectionScopePicker'
+import { scopeLabel, useCollections } from '../app/collections'
+import { useConfirm } from '../app/confirm'
+import { DataTable, Th } from '../app/DataTable'
 import { IconDataset, IconPlus } from '../app/icons'
-import { useI18n, tn } from '../i18n'
 import { useInference } from '../app/inference'
 import { useModelNames } from '../app/models/names'
+import { PipelineStrip } from '../app/PipelineView'
+import { buildPipeline, usePipelineState } from '../app/pipeline'
+import { projectPath } from '../app/projectPaths'
+import {
+  Badge,
+  Collapsible,
+  ErrorNotice,
+  Field,
+  FieldGroup,
+  Module,
+  Notice,
+  PageHeader,
+  Select,
+  WarnNotice,
+} from '../app/ui'
+import { tn, useI18n } from '../i18n'
+import { apiDelete, apiGet, apiPost } from '../lib/api'
 import { DEFAULT_MODEL_ID } from '../lib/constants'
-import CollectionScopePicker, { scopeIsEmpty, WHOLE_PROJECT } from '../app/CollectionScopePicker'
-import type { ScopeChoice } from '../app/CollectionScopePicker'
-import { scopeLabel, useCollections } from '../app/collections'
+import { formatDateTime } from '../lib/dates'
+import type { DatasetReport, DatasetStatus, PageItem } from '../lib/types'
+import { familyLabel, lines as linesPlural, splitStrategyLabel } from '../lib/vocab'
 
 function fmtSize(n: number): string {
   if (n < 1024) return `${n} B`
@@ -41,11 +52,23 @@ export default function DatasetPage() {
   const [adapterId, setAdapterId] = useState(DEFAULT_MODEL_ID)
   const [scope, setScope] = useState<ScopeChoice>(WHOLE_PROJECT)
   const adapterTouched = useRef(false)
-  const [adapters, setAdapters] = useState<Array<{ adapter_id: string; display_name: string; tasks: string[]; training_types: string[]; export_ready?: boolean }>>([])
+  const [adapters, setAdapters] = useState<
+    Array<{
+      adapter_id: string
+      display_name: string
+      tasks: string[]
+      training_types: string[]
+      export_ready?: boolean
+    }>
+  >([])
   const [building, setBuilding] = useState(false)
   const [deleting, setDeleting] = useState(false)
   const [paddleBuilding, setPaddleBuilding] = useState(false)
-  const [paddleManifest, setPaddleManifest] = useState<{ counts?: { layout?: Record<string, number>; rec?: Record<string, number> }; files?: Record<string, string>; warnings?: string[] } | null>(null)
+  const [paddleManifest, setPaddleManifest] = useState<{
+    counts?: { layout?: Record<string, number>; rec?: Record<string, number> }
+    files?: Record<string, string>
+    warnings?: string[]
+  } | null>(null)
   const [status, setStatus] = useState<DatasetStatus>({ built: false, report: null })
   /**
    * Pages with only generated drafts: they are not training data until someone verifies them, and
@@ -61,7 +84,15 @@ export default function DatasetPage() {
   )
 
   useEffect(() => {
-    apiGet<{ items: Array<{ adapter_id: string; display_name: string; tasks: string[]; training_types: string[]; export_ready?: boolean }> }>('/system/model-adapters')
+    apiGet<{
+      items: Array<{
+        adapter_id: string
+        display_name: string
+        tasks: string[]
+        training_types: string[]
+        export_ready?: boolean
+      }>
+    }>('/system/model-adapters')
       // Only adapters with a really supported export (`supports_export`, probed on the backend
       // side like the prefill modes): the builder calls `prompt_for` for every family, so a stub
       // adapter or one without a prompt for a family (dots.ocr, PaddleOCR-VL, the recipe-only
@@ -150,9 +181,13 @@ export default function DatasetPage() {
     setPaddleBuilding(true)
     setError(null)
     try {
-      setPaddleManifest(await apiPost(`/projects/${projectId}/datasets/build-paddle`, {
-        split_ratio: ratio, seed, approved_only: approvedOnly,
-      }))
+      setPaddleManifest(
+        await apiPost(`/projects/${projectId}/datasets/build-paddle`, {
+          split_ratio: ratio,
+          seed,
+          approved_only: approvedOnly,
+        }),
+      )
     } catch (e) {
       setError(e)
     } finally {
@@ -164,23 +199,36 @@ export default function DatasetPage() {
   const { overview: collections } = useCollections(projectId === '' ? null : projectId)
   const hasCollections = (collections?.collections.length ?? 0) > 0
   useEffect(() => setScope(WHOLE_PROJECT), [projectId])
-  const { workflow, training } = usePipelineState(projectId === '' ? null : projectId, { dataset: false, runs: false })
+  const { workflow, training } = usePipelineState(projectId === '' ? null : projectId, {
+    dataset: false,
+    runs: false,
+  })
   useEffect(() => {
     setDraftOnlyPages(null)
     if (projectId === '') return
     let alive = true
     apiGet<{ items: PageItem[] }>(`/projects/${projectId}/pages`)
-      .then((r) => alive && setDraftOnlyPages(r.items.filter((p) => p.status === 'new' && (p.drafts ?? 0) > 0).length))
+      .then(
+        (r) =>
+          alive &&
+          setDraftOnlyPages(
+            r.items.filter((p) => p.status === 'new' && (p.drafts ?? 0) > 0).length,
+          ),
+      )
       .catch(() => {})
     return () => {
       alive = false
     }
   }, [projectId])
   const approvedPages = workflow?.approved_pages ?? 0
-  const humanPages = (workflow?.counts.annotated ?? 0) + (workflow?.counts.review ?? 0) + (workflow?.counts.qa ?? 0)
-  const nextStudio = projectId !== ''
-    ? (workflow?.next_page ? projectPath(Number(projectId), 'studio', { page: workflow.next_page.id }) : projectPath(Number(projectId), 'studio'))
-    : '/projects'
+  const humanPages =
+    (workflow?.counts.annotated ?? 0) + (workflow?.counts.review ?? 0) + (workflow?.counts.qa ?? 0)
+  const nextStudio =
+    projectId !== ''
+      ? workflow?.next_page
+        ? projectPath(Number(projectId), 'studio', { page: workflow.next_page.id })
+        : projectPath(Number(projectId), 'studio')
+      : '/projects'
   const stages = buildPipeline({ project, workflow, dataset: status, training })
 
   const report = status.report
@@ -207,12 +255,22 @@ export default function DatasetPage() {
         <div className="mb-3">
           <Module tab={t('dataset.material.title')} quiet>
             <div className="flex flex-wrap items-center gap-x-6 gap-y-2 text-[12px]">
-              <span><b className="mono text-[18px]">{approvedPages}</b> {tn('dataset.material.approvedWord', approvedPages)}</span>
-              <span><b className="mono text-[18px]">{humanPages}</b> {t('dataset.material.annotated')}</span>
+              <span>
+                <b className="mono text-[18px]">{approvedPages}</b>{' '}
+                {tn('dataset.material.approvedWord', approvedPages)}
+              </span>
+              <span>
+                <b className="mono text-[18px]">{humanPages}</b> {t('dataset.material.annotated')}
+              </span>
               {draftOnlyPages != null && (
-                <span><b className="mono text-[18px]">{draftOnlyPages}</b> {t('dataset.material.drafts')}</span>
+                <span>
+                  <b className="mono text-[18px]">{draftOnlyPages}</b>{' '}
+                  {t('dataset.material.drafts')}
+                </span>
               )}
-              <Link to={nextStudio} className="btn btn-sm ml-auto no-underline">{t('dataset.material.openStudio')}</Link>
+              <Link to={nextStudio} className="btn btn-sm ml-auto no-underline">
+                {t('dataset.material.openStudio')}
+              </Link>
             </div>
             <p className="mt-2 max-w-[80ch] text-[11px] text-[color:var(--color-ink-2)]">
               {approvedOnly ? t('dataset.material.hintApproved') : t('dataset.material.hintAll')}
@@ -225,26 +283,32 @@ export default function DatasetPage() {
         <Module tab={t('dataset.build')}>
           <div className="grid gap-3 sm:grid-cols-2 lg:grid-cols-4">
             {routeProjectId == null && (
-            <Field label={t('dataset.project')}>
-              <Select
-                value={projectId === '' ? '' : String(projectId)}
-                onChange={(v) => void onProject(v === '' ? '' : Number(v))}
-                ariaLabel={t('dataset.project')}
-                className="fld"
-                options={[
-                  { value: '', label: t('common.chooseProject') },
-                  ...projects.map((p) => ({ value: String(p.id), label: p.name })),
-                ]}
-              />
-            </Field>
+              <Field label={t('dataset.project')}>
+                <Select
+                  value={projectId === '' ? '' : String(projectId)}
+                  onChange={(v) => void onProject(v === '' ? '' : Number(v))}
+                  ariaLabel={t('dataset.project')}
+                  className="fld"
+                  options={[
+                    { value: '', label: t('common.chooseProject') },
+                    ...projects.map((p) => ({ value: String(p.id), label: p.name })),
+                  ]}
+                />
+              </Field>
             )}
           </div>
 
-          {hasCollections && collections && <CollectionScopePicker overview={collections} value={scope} onChange={setScope} />}
+          {hasCollections && collections && (
+            <CollectionScopePicker overview={collections} value={scope} onChange={setScope} />
+          )}
           {/* The defaults fit most projects: they are stated in one line, and every
               choice (share, split, scope, seed, adapter, pilot) sits under Parameters. */}
           <p className="text-[12px] text-[color:var(--color-ink-2)]">
-            {t('dataset.summary', { pct: (ratio * 100).toFixed(0), unit: splitStrategyLabel(splitStrategy).toLocaleLowerCase(), scope: t(approvedOnly ? 'dataset.scopeApproved' : 'dataset.scopeAll') })}
+            {t('dataset.summary', {
+              pct: (ratio * 100).toFixed(0),
+              unit: splitStrategyLabel(splitStrategy).toLocaleLowerCase(),
+              scope: t(approvedOnly ? 'dataset.scopeApproved' : 'dataset.scopeAll'),
+            })}
           </p>
           <div className="mt-3">
             <Collapsible tab={t('dataset.params')} quiet>
@@ -279,16 +343,21 @@ export default function DatasetPage() {
                     </div>
                   </div>
                 </FieldGroup>
-                <Field
-                  label={t('dataset.splitUnit')}
-                  hint={t('dataset.splitUnitHint')}
-                >
+                <Field label={t('dataset.splitUnit')} hint={t('dataset.splitUnitHint')}>
                   <Select
                     value={splitStrategy}
                     onChange={setSplitStrategy}
                     ariaLabel={t('dataset.splitUnit')}
                     className="fld"
-                    options={['page', 'issue', 'year', 'source', 'scanner', 'collection', 'page_type'].map((k) => ({
+                    options={[
+                      'page',
+                      'issue',
+                      'year',
+                      'source',
+                      'scanner',
+                      'collection',
+                      'page_type',
+                    ].map((k) => ({
                       value: k,
                       label: splitStrategyLabel(k),
                     }))}
@@ -305,10 +374,23 @@ export default function DatasetPage() {
                 <Field label={t('dataset.adapter')} hint={t('dataset.adapterHint')}>
                   <Select
                     value={adapterId}
-                    onChange={(v) => { adapterTouched.current = true; setAdapterId(v) }}
+                    onChange={(v) => {
+                      adapterTouched.current = true
+                      setAdapterId(v)
+                    }}
                     ariaLabel={t('dataset.adapter')}
                     className="fld"
-                    options={(adapters.length ? adapters : [{ adapter_id: DEFAULT_MODEL_ID, display_name: 'MonkeyOCRv2 Parsing', tasks: [], training_types: [] }]).map((a) => ({
+                    options={(adapters.length
+                      ? adapters
+                      : [
+                          {
+                            adapter_id: DEFAULT_MODEL_ID,
+                            display_name: 'MonkeyOCRv2 Parsing',
+                            tasks: [],
+                            training_types: [],
+                          },
+                        ]
+                    ).map((a) => ({
                       value: a.adapter_id,
                       label: a.display_name,
                     }))}
@@ -316,15 +398,27 @@ export default function DatasetPage() {
                 </Field>
                 <div className="flex flex-wrap items-center gap-x-6 gap-y-2 pt-1 sm:col-span-2">
                   <label className="flex cursor-pointer items-center gap-2 text-[12px]">
-                    <input type="checkbox" checked={approvedOnly} onChange={(e) => setApprovedOnly(e.target.checked)} />
+                    <input
+                      type="checkbox"
+                      checked={approvedOnly}
+                      onChange={(e) => setApprovedOnly(e.target.checked)}
+                    />
                     {t('dataset.approvedOnly')}
                   </label>
                   <label className="flex cursor-pointer items-center gap-2 text-[12px]">
-                    <input type="checkbox" checked={pilotOnly} onChange={(e) => setPilotOnly(e.target.checked)} />
+                    <input
+                      type="checkbox"
+                      checked={pilotOnly}
+                      onChange={(e) => setPilotOnly(e.target.checked)}
+                    />
                     {t('dataset.pilotOnly')}
                   </label>
                   <label className="flex cursor-pointer items-center gap-2 text-[12px]">
-                    <input type="checkbox" checked={excludeUnclearGap} onChange={(e) => setExcludeUnclearGap(e.target.checked)} />
+                    <input
+                      type="checkbox"
+                      checked={excludeUnclearGap}
+                      onChange={(e) => setExcludeUnclearGap(e.target.checked)}
+                    />
                     {t('dataset.excludeUnclearGap')}
                   </label>
                 </div>
@@ -333,11 +427,14 @@ export default function DatasetPage() {
           </div>
           {activeAdapterNotExportable && (
             <WarnNotice title={t('dataset.inferenceAdapterNotExportableTitle')}>
-              {t('dataset.inferenceAdapterNotExportableBody', { model: nameOf(inference.adapterId) ?? inference.model })}
+              {t('dataset.inferenceAdapterNotExportableBody', {
+                model: nameOf(inference.adapterId) ?? inference.model,
+              })}
             </WarnNotice>
           )}
           <div className="mt-3 flex flex-wrap items-center gap-2">
             <button
+              type="button"
               onClick={() => void build()}
               disabled={building || projectId === '' || exportWouldBeEmpty || scopeIsEmpty(scope)}
               title={exportWouldBeEmpty ? t('dataset.buildEmptyTitle') : undefined}
@@ -357,24 +454,35 @@ export default function DatasetPage() {
               </button>
             )}
             {exportWouldBeEmpty && !building && (
-              <span className="text-[11px] text-[color:var(--color-ink-2)]">{t('dataset.buildEmptyHint')}</span>
+              <span className="text-[11px] text-[color:var(--color-ink-2)]">
+                {t('dataset.buildEmptyHint')}
+              </span>
             )}
           </div>
           <div className="mt-3">
             <Collapsible tab={t('dataset.alternatives')} quiet aux={t('dataset.optional')}>
-              <p className="mb-2 max-w-[75ch] text-[12px] text-[color:var(--color-ink-2)]">{t('dataset.alternativesHint')}</p>
+              <p className="mb-2 max-w-[75ch] text-[12px] text-[color:var(--color-ink-2)]">
+                {t('dataset.alternativesHint')}
+              </p>
               <div className="flex flex-wrap items-center gap-2">
                 {/* Only the views of *other models* (PaddleX layout, PP-OCR rec): the training
                     dataset is prepared in the Training Center, which knows which toolchain and
                     which prompts are needed. */}
-                <button onClick={() => void buildPaddle()} disabled={paddleBuilding || projectId === ''} className="btn">
+                <button
+                  type="button"
+                  onClick={() => void buildPaddle()}
+                  disabled={paddleBuilding || projectId === ''}
+                  className="btn"
+                >
                   {paddleBuilding ? t('dataset.paddleBuilding') : t('dataset.paddleBuild')}
                 </button>
               </div>
               {paddleManifest && (
                 <p role="status" className="mt-2 mono text-[11px] text-[color:var(--color-ok)]">
                   {t('dataset.paddleReady', {
-                    rec: (paddleManifest.counts?.rec?.train ?? 0) + (paddleManifest.counts?.rec?.val ?? 0),
+                    rec:
+                      (paddleManifest.counts?.rec?.train ?? 0) +
+                      (paddleManifest.counts?.rec?.val ?? 0),
                     layout: paddleManifest.counts?.layout?.train ?? 0,
                   })}
                 </p>
@@ -395,7 +503,9 @@ export default function DatasetPage() {
                 {t('dataset.trainVal', { train: report.pages.train, val: report.pages.val })}
               </p>
               {(hasCollections || report.collection_scope?.kind === 'collections') && (
-                <p className="mt-1 text-[12px] text-[color:var(--color-ink-2)]">{t('scope.builtFrom', { scope: scopeLabel(report.collection_scope) })}</p>
+                <p className="mt-1 text-[12px] text-[color:var(--color-ink-2)]">
+                  {t('scope.builtFrom', { scope: scopeLabel(report.collection_scope) })}
+                </p>
               )}
             </Module>
             <Module tab={t('dataset.cropsGenerated')} quiet>
@@ -403,25 +513,37 @@ export default function DatasetPage() {
                 {report.crops_generated}
               </div>
               <p className="mt-1 text-[12px] text-[color:var(--color-ink-2)]">
-                {t('dataset.splitSeed', { pct: (report.split.ratio * 100).toFixed(0), seed: report.split.seed })}
+                {t('dataset.splitSeed', {
+                  pct: (report.split.ratio * 100).toFixed(0),
+                  seed: report.split.seed,
+                })}
               </p>
             </Module>
             <Module
               tab={t('dataset.lastBuild')}
               quiet
-              aux={report.pages.with_blocks === 0 ? <Badge tone="warn">{t('dataset.emptyBuild')}</Badge> : undefined}
+              aux={
+                report.pages.with_blocks === 0 ? (
+                  <Badge tone="warn">{t('dataset.emptyBuild')}</Badge>
+                ) : undefined
+              }
             >
               <div className="mono text-[17px] font-semibold leading-tight">
                 {formatDateTime(report.built_at, locale)}
               </div>
               <p className="mt-1 text-[12px] text-[color:var(--color-ink-2)]">
-                {report.pages.with_blocks === 0 ? t('dataset.emptyBuildHint') : t('dataset.localTime')}
+                {report.pages.with_blocks === 0
+                  ? t('dataset.emptyBuildHint')
+                  : t('dataset.localTime')}
               </p>
             </Module>
           </div>
 
           <Module tab={t('dataset.perFamily')} quiet flush>
-            <DataTable caption={t('dataset.perFamily')} className="w-full border-collapse text-[12px]">
+            <DataTable
+              caption={t('dataset.perFamily')}
+              className="w-full border-collapse text-[12px]"
+            >
               <thead className="border-b border-[color:var(--color-rule)] bg-[color:var(--color-fill)]">
                 <tr>
                   <Th className="px-2 py-1 text-left text-[11px] font-semibold uppercase tracking-[0.04em] text-[color:var(--color-ink-2)]">
@@ -455,28 +577,44 @@ export default function DatasetPage() {
           {report.warnings.length > 0 && (
             <WarnNotice title={tn('common.warningsCount', report.warnings.length)}>
               <p>{t('dataset.warningSummary')}</p>
-              <Link to={projectPath(Number(projectId), 'studio')} className="btn btn-sm mt-2 no-underline">{t('dataset.material.openStudio')}</Link>
+              <Link
+                to={projectPath(Number(projectId), 'studio')}
+                className="btn btn-sm mt-2 no-underline"
+              >
+                {t('dataset.material.openStudio')}
+              </Link>
               <details className="mt-3">
-                <summary className="cursor-pointer font-semibold">{t('dataset.warningDetails')}</summary>
+                <summary className="cursor-pointer font-semibold">
+                  {t('dataset.warningDetails')}
+                </summary>
                 <ul className="mt-2 list-inside list-disc space-y-0.5">
-                  {report.warnings.map((w, i) => <li key={i}>{w}</li>)}
+                  {report.warnings.map((w, i) => (
+                    <li key={i}>{w}</li>
+                  ))}
                 </ul>
               </details>
             </WarnNotice>
           )}
 
-          {report.pages.with_blocks > 0 && report.pages.val === 0 && <Notice tone="warn">{t('dataset.needsHeldOut')}</Notice>}
-          {report.pages.with_blocks > 0 && <div className="flex flex-wrap items-center justify-between gap-3 py-4">
-            <p className="max-w-[75ch] text-[13px]">{t('dataset.trainingNext')}</p>
-            <Link to={projectPath(Number(projectId), 'fine-tuning/train', { view: 'new' })} className="btn btn-primary no-underline">{t('ux.configureTraining')}</Link>
-          </div>}
+          {report.pages.with_blocks > 0 && report.pages.val === 0 && (
+            <Notice tone="warn">{t('dataset.needsHeldOut')}</Notice>
+          )}
+          {report.pages.with_blocks > 0 && (
+            <div className="flex flex-wrap items-center justify-between gap-3 py-4">
+              <p className="max-w-[75ch] text-[13px]">{t('dataset.trainingNext')}</p>
+              <Link
+                to={projectPath(Number(projectId), 'fine-tuning/train', { view: 'new' })}
+                className="btn btn-primary no-underline"
+              >
+                {t('ux.configureTraining')}
+              </Link>
+            </div>
+          )}
 
-          <Collapsible
-            tab={t('dataset.generatedFiles')}
-            quiet
-            flush
-          >
-            <p className="mono mb-2 break-all text-[11px] text-[color:var(--color-ink-3)]">{report.dataset_dir}</p>
+          <Collapsible tab={t('dataset.generatedFiles')} quiet flush>
+            <p className="mono mb-2 break-all text-[11px] text-[color:var(--color-ink-3)]">
+              {report.dataset_dir}
+            </p>
             <ul className="ruled">
               {report.files.map((f) => (
                 <li key={f.path} className="flex gap-3 px-2 py-1 text-[12px]">
@@ -517,9 +655,7 @@ export default function DatasetPage() {
           <div className="flex flex-col items-start gap-2 py-4">
             <IconDataset size={22} />
             <p className="text-[13px] font-semibold">
-              {projectId === ''
-                ? t('dataset.noExportSelect')
-                : t('dataset.noExportBuilt')}
+              {projectId === '' ? t('dataset.noExportSelect') : t('dataset.noExportBuilt')}
             </p>
             <p className="max-w-[70ch] text-[12px] text-[color:var(--color-ink-2)]">
               {t('dataset.noExportBody')}

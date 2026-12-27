@@ -8,7 +8,14 @@
  */
 import { useState } from 'react'
 import { apiDelete, apiGet, apiPatch, apiPost } from '../lib/api'
-import type { BlockComment, BlockOut, BlockTag, BlockTagType, LabelDef, PageItem } from '../lib/types'
+import type {
+  BlockComment,
+  BlockOut,
+  BlockTag,
+  BlockTagType,
+  LabelDef,
+  PageItem,
+} from '../lib/types'
 import { mapCanvasBlocks, mapDrafts } from './serverBlocks'
 import type { PrefillDraft } from './types'
 import { useAnnotationState } from './useAnnotationState'
@@ -31,7 +38,13 @@ const stillThere = (items: BlockOut[]) => {
 
 export const fetchBlocks = (pageId: number) => apiGet<BlockList>(`/pages/${pageId}/annotations`)
 
-export function usePageBlocks({ page, ratio, labels, keyboardEnabled, onError }: {
+export function usePageBlocks({
+  page,
+  ratio,
+  labels,
+  keyboardEnabled,
+  onError,
+}: {
   page: PageItem | null
   ratio: number
   labels: LabelDef[]
@@ -46,8 +59,13 @@ export function usePageBlocks({ page, ratio, labels, keyboardEnabled, onError }:
     setDrafts((items) => items.map((x) => (x.serverId === serverId ? { ...x, ...patch } : x)))
 
   /** A change to one block outside the canvas's autosave; the revision follows by itself. */
-  const patchBlock = (id: number, patch: Partial<Pick<BlockOut, 'content' | 'label' | 'confirmed'>>) =>
-    ann.runExternal(() => apiPatch<BlockOut>(`/blocks/${id}?expected_revision=${ann.getRevision()}`, patch))
+  const patchBlock = (
+    id: number,
+    patch: Partial<Pick<BlockOut, 'content' | 'label' | 'confirmed'>>,
+  ) =>
+    ann.runExternal(() =>
+      apiPatch<BlockOut>(`/blocks/${id}?expected_revision=${ann.getRevision()}`, patch),
+    )
   const draftEdits = useDraftEdits((id, content) => patchBlock(id, { content }), onError)
 
   /** Counter per table: forces the reload of its crop and grid. */
@@ -61,7 +79,10 @@ export function usePageBlocks({ page, ratio, labels, keyboardEnabled, onError }:
   }
 
   /** Resolve a serverId, flushing unsaved blocks/text first so offsets and IDs match the server. */
-  const ensureServerId = async (target: { serverId: number | null; clientId?: string }): Promise<number> => {
+  const ensureServerId = async (target: {
+    serverId: number | null
+    clientId?: string
+  }): Promise<number> => {
     if (ann.dirty || draftEdits.dirty || target.serverId == null) {
       await flush()
     }
@@ -72,7 +93,10 @@ export function usePageBlocks({ page, ratio, labels, keyboardEnabled, onError }:
 
   const updateMetaOnTarget = (
     serverId: number,
-    updater: (prev: { tags: BlockTag[]; comments: BlockComment[] }) => { tags?: BlockTag[]; comments?: BlockComment[] },
+    updater: (prev: { tags: BlockTag[]; comments: BlockComment[] }) => {
+      tags?: BlockTag[]
+      comments?: BlockComment[]
+    },
   ) => {
     const canvasBlock = ann.blocks.find((b) => b.serverId === serverId)
     if (canvasBlock) {
@@ -102,7 +126,9 @@ export function usePageBlocks({ page, ratio, labels, keyboardEnabled, onError }:
       }),
     )
     updateMetaOnTarget(sid, ({ tags }) => ({
-      tags: [...tags, created].sort((a, b) => a.start_offset - b.start_offset || a.end_offset - b.end_offset),
+      tags: [...tags, created].sort(
+        (a, b) => a.start_offset - b.start_offset || a.end_offset - b.end_offset,
+      ),
     }))
     return created
   }
@@ -110,11 +136,17 @@ export function usePageBlocks({ page, ratio, labels, keyboardEnabled, onError }:
   const updateTag = async (
     target: { serverId: number | null; clientId?: string },
     tagId: number,
-    patch: { tag_type?: BlockTagType; attrs?: Record<string, string | number | boolean | null | undefined> },
+    patch: {
+      tag_type?: BlockTagType
+      attrs?: Record<string, string | number | boolean | null | undefined>
+    },
   ): Promise<BlockTag> => {
     const sid = await ensureServerId(target)
     const updated = await ann.runExternal(() =>
-      apiPatch<BlockTag>(`/blocks/${sid}/tags/${tagId}?expected_revision=${ann.getRevision()}`, patch),
+      apiPatch<BlockTag>(
+        `/blocks/${sid}/tags/${tagId}?expected_revision=${ann.getRevision()}`,
+        patch,
+      ),
     )
     updateMetaOnTarget(sid, ({ tags }) => ({
       tags: tags.map((t) => (t.id === tagId ? updated : t)),
@@ -143,7 +175,9 @@ export function usePageBlocks({ page, ratio, labels, keyboardEnabled, onError }:
   ): Promise<BlockComment> => {
     const sid = await ensureServerId(target)
     const created = await ann.runExternal(() =>
-      apiPost<BlockComment>(`/blocks/${sid}/comments?expected_revision=${ann.getRevision()}`, { body }),
+      apiPost<BlockComment>(`/blocks/${sid}/comments?expected_revision=${ann.getRevision()}`, {
+        body,
+      }),
     )
     updateMetaOnTarget(sid, ({ comments }) => ({
       comments: [...comments, created],
@@ -191,7 +225,11 @@ export function usePageBlocks({ page, ratio, labels, keyboardEnabled, onError }:
    */
   const apply = async (p: PageItem, r: number, pending?: Promise<BlockList>) => {
     const rep = await (pending ?? fetchBlocks(p.id))
-    ann.reset(mapCanvasBlocks(rep.items, r), rep.annotation_revision ?? p.annotation_revision ?? 0, stillThere(rep.items))
+    ann.reset(
+      mapCanvasBlocks(rep.items, r),
+      rep.annotation_revision ?? p.annotation_revision ?? 0,
+      stillThere(rep.items),
+    )
     setDrafts(mapDrafts(rep.items))
   }
 
@@ -201,7 +239,11 @@ export function usePageBlocks({ page, ratio, labels, keyboardEnabled, onError }:
    */
   const refresh = async (p: PageItem, r: number) => {
     const rep = await fetchBlocks(p.id)
-    ann.adoptRemote(mapCanvasBlocks(rep.items, r), rep.annotation_revision ?? p.annotation_revision ?? 0, stillThere(rep.items))
+    ann.adoptRemote(
+      mapCanvasBlocks(rep.items, r),
+      rep.annotation_revision ?? p.annotation_revision ?? 0,
+      stillThere(rep.items),
+    )
     setDrafts(mapDrafts(rep.items))
     for (const block of rep.items) if (block.label === 'Table') bumpTable(block.id)
   }

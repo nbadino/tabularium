@@ -9,16 +9,40 @@ export function OfferSearch({ offers, busy }: { offers: VastOffersState; busy: b
     <div className="mt-2 border border-[color:var(--color-rule)] bg-[color:var(--color-fill)] p-3">
       <div className="grid gap-3 sm:grid-cols-3">
         <Field label={t('cloud.control.gpuFilterLabel')} hint={t('cloud.control.gpuFilterHint')}>
-          <input value={offers.gpu} onChange={(e) => offers.setGpu(e.target.value)} placeholder="RTX 4090" className="fld fld-mono" />
+          <input
+            value={offers.gpu}
+            onChange={(e) => offers.setGpu(e.target.value)}
+            placeholder="RTX 4090"
+            className="fld fld-mono"
+          />
         </Field>
         <Field label={t('cloud.control.vramLabel')} hint={t('cloud.control.vramHint')}>
-          <input type="number" min="0" step="1" value={offers.vram} onChange={(e) => offers.setVram(e.target.value)} className="fld fld-mono" />
+          <input
+            type="number"
+            min="0"
+            step="1"
+            value={offers.vram}
+            onChange={(e) => offers.setVram(e.target.value)}
+            className="fld fld-mono"
+          />
         </Field>
         <Field label={t('cloud.control.maxPriceLabel')}>
-          <input type="number" min="0" step="0.01" value={offers.maxPrice} onChange={(e) => offers.setMaxPrice(e.target.value)} placeholder="0.50" className="fld fld-mono" />
+          <input
+            type="number"
+            min="0"
+            step="0.01"
+            value={offers.maxPrice}
+            onChange={(e) => offers.setMaxPrice(e.target.value)}
+            placeholder="0.50"
+            className="fld fld-mono"
+          />
         </Field>
         <label className="flex items-center gap-2 text-[12px] sm:col-span-3">
-          <input type="checkbox" checked={offers.datacenter} onChange={(e) => offers.setDatacenter(e.target.checked)} />
+          <input
+            type="checkbox"
+            checked={offers.datacenter}
+            onChange={(e) => offers.setDatacenter(e.target.checked)}
+          />
           {t('cloud.control.datacenterOnly')}
         </label>
       </div>
@@ -27,17 +51,49 @@ export function OfferSearch({ offers, busy }: { offers: VastOffersState; busy: b
           {t('cloud.control.vastGuide.moreFilters')}
         </summary>
         <div className="mt-2 grid gap-3 sm:grid-cols-3">
-          <Field label={t('cloud.control.diskLabel')} hint={t('cloud.control.diskHint', { recommended: offers.needs.diskGb, free: offers.needs.freeDiskGb })}>
-            <input type="number" min="10" value={offers.diskGb} onChange={(e) => offers.setDiskGb(e.target.value)} className="fld fld-mono" />
+          <Field
+            label={t('cloud.control.diskLabel')}
+            hint={t('cloud.control.diskHint', {
+              recommended: offers.needs.diskGb,
+              free: offers.needs.freeDiskGb,
+            })}
+          >
+            <input
+              type="number"
+              min="10"
+              value={offers.diskGb}
+              onChange={(e) => offers.setDiskGb(e.target.value)}
+              className="fld fld-mono"
+            />
           </Field>
           <Field label={t('cloud.control.netLabel')} hint={t('cloud.control.netHint')}>
-            <input type="number" min="0" step="10" value={offers.net} onChange={(e) => offers.setNet(e.target.value)} placeholder="100" className="fld fld-mono" />
+            <input
+              type="number"
+              min="0"
+              step="10"
+              value={offers.net}
+              onChange={(e) => offers.setNet(e.target.value)}
+              placeholder="100"
+              className="fld fld-mono"
+            />
           </Field>
           <Field label={t('cloud.control.cudaLabel')} hint={t('cloud.control.cudaHint')}>
-            <input type="number" min="0" step="0.1" value={offers.cuda} onChange={(e) => offers.setCuda(e.target.value)} placeholder="12.4" className="fld fld-mono" />
+            <input
+              type="number"
+              min="0"
+              step="0.1"
+              value={offers.cuda}
+              onChange={(e) => offers.setCuda(e.target.value)}
+              placeholder="12.4"
+              className="fld fld-mono"
+            />
           </Field>
           <label className="flex items-center gap-2 text-[12px] sm:col-span-3">
-            <input type="checkbox" checked={offers.verified} onChange={(e) => offers.setVerified(e.target.checked)} />
+            <input
+              type="checkbox"
+              checked={offers.verified}
+              onChange={(e) => offers.setVerified(e.target.checked)}
+            />
             {t('cloud.control.verifiedOnly')}
           </label>
         </div>
@@ -52,7 +108,12 @@ export function OfferSearch({ offers, busy }: { offers: VastOffersState; busy: b
           cuda: offers.needs.cuda.toFixed(1),
         })}
       </p>
-      <button type="button" onClick={() => void offers.search()} disabled={busy || !offers.recipe} className="btn btn-primary mt-3">
+      <button
+        type="button"
+        onClick={() => void offers.search()}
+        disabled={busy || !offers.recipe}
+        className="btn btn-primary mt-3"
+      >
         {busy ? t('cloud.control.loading') : t('cloud.control.findOffers')}
       </button>
       {offers.items.length > 0 && (
@@ -61,7 +122,9 @@ export function OfferSearch({ offers, busy }: { offers: VastOffersState; busy: b
             <div key={offer.id} className="flex flex-wrap items-center justify-between gap-3 p-2.5">
               <div className="min-w-0">
                 <div className="flex items-center gap-2">
-                  <span className="font-bold text-[color:var(--color-ink)]">{offer.num_gpus}× {offer.gpu_name || 'GPU'}</span>
+                  <span className="font-bold text-[color:var(--color-ink)]">
+                    {offer.num_gpus}× {offer.gpu_name || 'GPU'}
+                  </span>
                   {offer.verified && <Badge tone="ok">{t('cloud.control.verified')}</Badge>}
                   {offer.datacenter && <Badge tone="ok">{t('cloud.control.datacenter')}</Badge>}
                   <span className="mono text-[12px] font-semibold text-[color:var(--color-ink)]">
@@ -76,10 +139,17 @@ export function OfferSearch({ offers, busy }: { offers: VastOffersState; busy: b
                   })}
                   {offer.cuda_max_good != null && ` · CUDA ${offer.cuda_max_good}`}
                   {offer.compute_cap != null && ` · sm_${(offer.compute_cap / 100).toFixed(1)}`}
-                  {' · '}{offer.reliability == null ? '—' : `${(offer.reliability * 100).toFixed(1)}%`} · {offer.location || t('cloud.control.locationUnknown')}
+                  {' · '}
+                  {offer.reliability == null ? '—' : `${(offer.reliability * 100).toFixed(1)}%`} ·{' '}
+                  {offer.location || t('cloud.control.locationUnknown')}
                 </div>
               </div>
-              <button type="button" onClick={() => void offers.rent(offer)} disabled={busy} className="btn btn-sm btn-primary">
+              <button
+                type="button"
+                onClick={() => void offers.rent(offer)}
+                disabled={busy}
+                className="btn btn-sm btn-primary"
+              >
                 {t('cloud.control.rent')}
               </button>
             </div>

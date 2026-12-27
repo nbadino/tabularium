@@ -1,8 +1,9 @@
 // @vitest-environment jsdom
-import { afterEach, describe, expect, it, vi } from 'vitest'
+
 import { cleanup, fireEvent, render, screen } from '@testing-library/react'
+import { afterEach, describe, expect, it, vi } from 'vitest'
 import '@testing-library/jest-dom/vitest'
-import { MemoryRouter, Link } from 'react-router'
+import { Link, MemoryRouter } from 'react-router'
 import { Menu } from './ui'
 
 afterEach(() => {
@@ -78,10 +79,16 @@ describe('Menu', () => {
   it('Escape while open stops propagation to parent listeners and returns focus to summary even from non-focusable menu content', () => {
     const onParentEscape = vi.fn()
     render(
-      <div onKeyDown={(e) => { if (e.key === 'Escape') onParentEscape() }}>
+      <div
+        onKeyDown={(e) => {
+          if (e.key === 'Escape') onParentEscape()
+        }}
+      >
         <Menu label="More" ariaLabel="More actions">
           <div>Static label</div>
-          <button type="button" className="menu-item">Item</button>
+          <button type="button" className="menu-item">
+            Item
+          </button>
         </Menu>
       </div>,
     )

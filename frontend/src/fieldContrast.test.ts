@@ -8,8 +8,7 @@ const css = readFileSync('src/index.css', 'utf8')
 function parseColorTokens(source: string): Map<string, string> {
   const tokens = new Map<string, string>()
   const regex = /--(color-[\w-]+):\s*([^;]+);/g
-  let match: RegExpExecArray | null
-  while ((match = regex.exec(source)) !== null) {
+  for (let match = regex.exec(source); match !== null; match = regex.exec(source)) {
     tokens.set(match[1], match[2].trim())
   }
   return tokens
@@ -50,10 +49,7 @@ function walkSourceFiles(dir: string): string[] {
     const full = join(dir, entry.name)
     if (entry.isDirectory()) {
       files.push(...walkSourceFiles(full))
-    } else if (
-      /\.(ts|tsx|css)$/.test(entry.name) &&
-      !/\.test\.(ts|tsx)$/.test(entry.name)
-    ) {
+    } else if (/\.(ts|tsx|css)$/.test(entry.name) && !/\.test\.(ts|tsx)$/.test(entry.name)) {
       files.push(full)
     }
   }
@@ -114,7 +110,9 @@ describe('control and track borders (WCAG 2.2 SC 1.4.11)', () => {
 
   it('Progress track border in ui.tsx is >= 3:1 on white', () => {
     const uiSrc = readFileSync('src/app/ui.tsx', 'utf8')
-    const progressBlock = uiSrc.match(/export function Progress\([\s\S]*?return \([\s\S]*?\n  \)\n\}/)?.[0]
+    const progressBlock = uiSrc.match(
+      /export function Progress\([\s\S]*?return \([\s\S]*?\n {2}\)\n\}/,
+    )?.[0]
     expect(progressBlock).toBeTruthy()
     const border = progressBlock?.match(/border-\[color:var\(--([\w-]+)\)\]/)?.[1]
     expect(border).toBeTruthy()
@@ -132,7 +130,9 @@ describe('control and track borders (WCAG 2.2 SC 1.4.11)', () => {
 
   it('unselected option card border in DestinationPicker.tsx is >= 3:1 on white', () => {
     const pickerSrc = readFileSync('src/app/models/DestinationPicker.tsx', 'utf8')
-    const match = pickerSrc.match(/isSelected\s*\?[^\n]*\n\s*:\s*'border-\[color:var\(--([\w-]+)\)\]/)
+    const match = pickerSrc.match(
+      /isSelected\s*\?[^\n]*\n\s*:\s*'border-\[color:var\(--([\w-]+)\)\]/,
+    )
     const border = match?.[1]
     expect(border).toBeTruthy()
     expect(contrastRatio(border!, 'color-sheet')).toBeGreaterThanOrEqual(3)
@@ -145,8 +145,7 @@ describe('CSS color token integrity', () => {
     for (const file of walkSourceFiles('src')) {
       const content = readFileSync(file, 'utf8')
       const regex = /var\(--(color-[\w-]+)\)/g
-      let match: RegExpExecArray | null
-      while ((match = regex.exec(content)) !== null) {
+      for (let match = regex.exec(content); match !== null; match = regex.exec(content)) {
         const tokenName = match[1]
         if (!rawTokens.has(tokenName)) {
           undefinedRefs.push(`${file}: --${tokenName}`)
@@ -165,6 +164,8 @@ describe('btn-active', () => {
     expect(block).toMatch(/color:\s*#ffffff/)
     const [ink, white] = [luminance(resolveToken('color-ink')), luminance('#ffffff')]
     expect((Math.max(ink, white) + 0.05) / (Math.min(ink, white) + 0.05)).toBeGreaterThanOrEqual(7)
-    expect(css).toMatch(/:focus-visible \{[^}]*outline:\s*2px solid var\(--color-sig\)[^}]*box-shadow:\s*0 0 0 1px var\(--color-sheet\)/)
+    expect(css).toMatch(
+      /:focus-visible \{[^}]*outline:\s*2px solid var\(--color-sig\)[^}]*box-shadow:\s*0 0 0 1px var\(--color-sheet\)/,
+    )
   })
 })

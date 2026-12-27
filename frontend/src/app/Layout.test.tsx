@@ -1,6 +1,7 @@
 // @vitest-environment jsdom
-import { afterEach, describe, expect, it, vi } from 'vitest'
+
 import { cleanup, fireEvent, render, screen, within } from '@testing-library/react'
+import { afterEach, describe, expect, it, vi } from 'vitest'
 import '@testing-library/jest-dom/vitest'
 import { MemoryRouter, Route, Routes, useLocation } from 'react-router'
 import { TestQueryProvider } from '../test/queryWrapper'
@@ -8,7 +9,15 @@ import Layout from './Layout'
 
 vi.mock('../lib/api', () => ({ apiGet: vi.fn(() => new Promise(() => {})) }))
 const inferenceState = vi.hoisted(() => ({
-  value: { enabled: false, available: false, configured: false, url: '', model: '', adapterId: '', provider: null as string | null },
+  value: {
+    enabled: false,
+    available: false,
+    configured: false,
+    url: '',
+    model: '',
+    adapterId: '',
+    provider: null as string | null,
+  },
 }))
 vi.mock('./inference', () => ({
   syncInferenceFromBackend: vi.fn(async () => {}),
@@ -25,19 +34,37 @@ function Where() {
 describe('Layout', () => {
   afterEach(() => {
     cleanup()
-    inferenceState.value = { enabled: false, available: false, configured: false, url: '', model: '', adapterId: '', provider: null }
+    inferenceState.value = {
+      enabled: false,
+      available: false,
+      configured: false,
+      url: '',
+      model: '',
+      adapterId: '',
+      provider: null,
+    }
   })
 
-  const renderAt = (path: string) => render(
-    <TestQueryProvider>
-      <MemoryRouter initialEntries={[path]}>
-        <Routes><Route element={<Layout />}><Route path="*" element={<Where />} /></Route></Routes>
-      </MemoryRouter>
-    </TestQueryProvider>,
-  )
+  const renderAt = (path: string) =>
+    render(
+      <TestQueryProvider>
+        <MemoryRouter initialEntries={[path]}>
+          <Routes>
+            <Route element={<Layout />}>
+              <Route path="*" element={<Where />} />
+            </Route>
+          </Routes>
+        </MemoryRouter>
+      </TestQueryProvider>,
+    )
 
   it('shows no model status before a model is chosen', () => {
-    inferenceState.value = { ...inferenceState.value, enabled: true, model: 'MonkeyOCRv2', url: 'http://127.0.0.1:8888/v1' }
+    inferenceState.value = {
+      ...inferenceState.value,
+      enabled: true,
+      model: 'MonkeyOCRv2',
+      url: 'http://127.0.0.1:8888/v1',
+    }
     renderAt('/')
     expect(screen.queryByText('Non disponibile')).not.toBeInTheDocument()
     expect(screen.queryByTitle('Cambia modello o esecuzione')).not.toBeInTheDocument()
@@ -45,7 +72,10 @@ describe('Layout', () => {
 
   it('the user menu leads to the help', () => {
     renderAt('/projects')
-    expect(screen.getByRole('link', { name: 'Aiuto' })).toHaveAttribute('href', 'https://nbadino.github.io/tabularium/')
+    expect(screen.getByRole('link', { name: 'Aiuto' })).toHaveAttribute(
+      'href',
+      'https://nbadino.github.io/tabularium/',
+    )
   })
 
   it('the language changes from the header, without opening a menu', () => {
@@ -78,7 +108,10 @@ describe('Layout', () => {
     const nav = screen.getByRole('navigation', { name: 'Sezioni' })
     expect(within(nav).getByRole('link', { name: 'Progetti' })).toHaveAttribute('href', '/projects')
     expect(within(nav).getByRole('link', { name: 'Modelli' })).toHaveAttribute('href', '/models')
-    expect(within(nav).getByRole('link', { name: 'Informazioni' })).toHaveAttribute('href', '/about')
+    expect(within(nav).getByRole('link', { name: 'Informazioni' })).toHaveAttribute(
+      'href',
+      '/about',
+    )
     for (const old of ['Archivio', 'Riconosci', 'Annotazione', 'Fine-tuning']) {
       expect(within(nav).queryByRole('link', { name: old })).not.toBeInTheDocument()
     }
@@ -88,23 +121,38 @@ describe('Layout', () => {
     renderAt('/projects/3/recognitions')
     const nav = screen.getByRole('navigation', { name: 'Progetto' })
     expect(within(nav).getByRole('link', { name: 'Pagine' })).toHaveAttribute('href', '/projects/3')
-    expect(within(nav).getByRole('link', { name: 'Riconoscimenti' })).toHaveAttribute('aria-current', 'page')
-    expect(within(nav).getByRole('link', { name: 'Fine-tuning' })).toHaveAttribute('href', '/projects/3/fine-tuning')
+    expect(within(nav).getByRole('link', { name: 'Riconoscimenti' })).toHaveAttribute(
+      'aria-current',
+      'page',
+    )
+    expect(within(nav).getByRole('link', { name: 'Fine-tuning' })).toHaveAttribute(
+      'href',
+      '/projects/3/fine-tuning',
+    )
     expect(screen.getByRole('link', { name: 'Progetti' })).toHaveAttribute('aria-current', 'page')
   })
 
   it('the fine-tuning steps sit under the project tab', () => {
     renderAt('/projects/3/fine-tuning/train')
     const steps = screen.getByRole('navigation', { name: 'Percorso di fine-tuning' })
-    expect(within(steps).getByRole('link', { name: '2 · Addestra' })).toHaveAttribute('href', '/projects/3/fine-tuning/train')
-    expect(within(steps).getByRole('link', { name: '1 · Prepara i dati' })).toHaveAttribute('href', '/projects/3/fine-tuning/data')
+    expect(within(steps).getByRole('link', { name: '2 · Addestra' })).toHaveAttribute(
+      'href',
+      '/projects/3/fine-tuning/train',
+    )
+    expect(within(steps).getByRole('link', { name: '1 · Prepara i dati' })).toHaveAttribute(
+      'href',
+      '/projects/3/fine-tuning/data',
+    )
     expect(within(steps).getAllByRole('link')).toHaveLength(3)
   })
 
   it('comparing models is part of the evaluation step', () => {
     renderAt('/projects/3/fine-tuning/compare')
     const steps = screen.getByRole('navigation', { name: 'Percorso di fine-tuning' })
-    expect(within(steps).getByRole('link', { name: '3 · Valuta la qualità' })).toHaveAttribute('aria-current', 'page')
+    expect(within(steps).getByRole('link', { name: '3 · Valuta la qualità' })).toHaveAttribute(
+      'aria-current',
+      'page',
+    )
     expect(within(steps).queryByRole('link', { name: 'Benchmark' })).not.toBeInTheDocument()
     expect(within(steps).queryByRole('link', { name: 'Panoramica' })).not.toBeInTheDocument()
   })
@@ -178,5 +226,4 @@ describe('Layout', () => {
     expect(screen.getByRole('main')).toHaveClass('app-main-canvas')
     expect(document.title).toBe('Studio — Tabularium')
   })
-
 })

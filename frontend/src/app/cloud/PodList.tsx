@@ -30,7 +30,9 @@ export function PodList({ pods, busy, onUse, onControl }: PodListProps) {
                 )}
                 {pod.cost_estimate && (
                   <span className="mono text-[11px] text-[color:var(--color-ink-2)]">
-                    {t('cloud.control.costSoFar', { cost: pod.cost_estimate.estimated_usd.toFixed(2) })}
+                    {t('cloud.control.costSoFar', {
+                      cost: pod.cost_estimate.estimated_usd.toFixed(2),
+                    })}
                   </span>
                 )}
               </div>
@@ -43,7 +45,12 @@ export function PodList({ pods, busy, onUse, onControl }: PodListProps) {
             <div className="flex flex-wrap items-center gap-2">
               {pod.is_running ? (
                 <>
-                  <button type="button" onClick={() => onUse(pod)} disabled={busy} className="btn btn-sm">
+                  <button
+                    type="button"
+                    onClick={() => onUse(pod)}
+                    disabled={busy}
+                    className="btn btn-sm"
+                  >
                     {t('cloud.control.runpodUseProxy')}
                   </button>
                   <button
@@ -57,7 +64,12 @@ export function PodList({ pods, busy, onUse, onControl }: PodListProps) {
                   </button>
                 </>
               ) : (
-                <button type="button" onClick={() => onControl(pod.id, 'start')} disabled={busy} className="btn btn-sm btn-primary">
+                <button
+                  type="button"
+                  onClick={() => onControl(pod.id, 'start')}
+                  disabled={busy}
+                  className="btn btn-sm btn-primary"
+                >
                   {t('cloud.control.resume')}
                 </button>
               )}

@@ -4,13 +4,13 @@ The contract (docs/spec/40-data-model.md): current version → apply N+1 → upd
 tests simulate DBs at previous versions and check the upgrade, plus the defence against a
 developer who adds a migration without updating SCHEMA_VERSION.
 """
+
 from __future__ import annotations
 
 import sqlite3
 
 import pytest
-
-from app import db, config
+from app import config, db
 
 
 def _fresh_conn() -> sqlite3.Connection:
@@ -22,9 +22,7 @@ def _fresh_conn() -> sqlite3.Connection:
 
 
 def _version(conn: sqlite3.Connection) -> str | None:
-    row = conn.execute(
-        "SELECT value FROM meta WHERE key='schema_version'"
-    ).fetchone()
+    row = conn.execute("SELECT value FROM meta WHERE key='schema_version'").fetchone()
     return row["value"] if row else None
 
 
@@ -140,12 +138,8 @@ def test_prerelease_consensus_db_at_23_gets_email_confirmed():
         db.init_db()
         conn.execute("ALTER TABLE users DROP COLUMN email_confirmed")
         conn.execute("UPDATE meta SET value='23' WHERE key='schema_version'")
-        conn.execute(
-            "INSERT INTO projects (name, root_dir) VALUES ('p', '/tmp/p')"
-        )
-        conn.execute(
-            "INSERT INTO consensus_runs (project_id, state) VALUES (1, 'finished')"
-        )
+        conn.execute("INSERT INTO projects (name, root_dir) VALUES ('p', '/tmp/p')")
+        conn.execute("INSERT INTO consensus_runs (project_id, state) VALUES (1, 'finished')")
         conn.commit()
 
     db.init_db()
@@ -169,7 +163,9 @@ def test_db_from_070_at_23_gets_consensus_tables():
     db.init_db()
 
     with db.connect() as conn:
-        tables = {r["name"] for r in conn.execute("SELECT name FROM sqlite_master WHERE type='table'")}
+        tables = {
+            r["name"] for r in conn.execute("SELECT name FROM sqlite_master WHERE type='table'")
+        }
         assert {"consensus_runs", "consensus_outputs"} <= tables
 
 
@@ -190,8 +186,19 @@ def test_db_at_24_gets_the_shared_consensus_decisions():
         assert _version(conn) == db.SCHEMA_VERSION
         cols = {r["name"] for r in conn.execute("PRAGMA table_info(consensus_decisions)")}
         assert {
-            "run_id", "page_id", "cluster_id", "block_id", "kind", "model_key", "before_json",
-            "after_json", "comment", "user_id", "created_at", "about_id", "reverted_by",
+            "run_id",
+            "page_id",
+            "cluster_id",
+            "block_id",
+            "kind",
+            "model_key",
+            "before_json",
+            "after_json",
+            "comment",
+            "user_id",
+            "created_at",
+            "about_id",
+            "reverted_by",
         } <= cols
         assert conn.execute("SELECT count(*) FROM consensus_runs").fetchone()[0] == 1
 
@@ -211,7 +218,11 @@ def test_db_at_25_moves_saved_model_keys_to_their_admin():
         conn.execute("UPDATE meta SET value='25' WHERE key='schema_version'")
         conn.execute("DELETE FROM compute_profiles")
         conn.execute("DELETE FROM users")
-        for uid, name, role in ((10, "first", "admin"), (11, "creator", "admin"), (12, "ed", "editor")):
+        for uid, name, role in (
+            (10, "first", "admin"),
+            (11, "creator", "admin"),
+            (12, "ed", "editor"),
+        ):
             conn.execute(
                 "INSERT INTO users (id, username, password_hash, salt, role) VALUES (?,?,'h','s',?)",
                 (uid, name, role),
@@ -228,7 +239,11 @@ def test_db_at_25_moves_saved_model_keys_to_their_admin():
                 "served_model_name, endpoint, credential_ref) VALUES (?,?,?,'inference',?,'m','https://x',?)",
                 (pid, name, provider, adapter, ref),
             )
-        for name, cipher in (("consensus_profile_aaa", "CIPHER-A"), ("consensus_profile_bbb", "CIPHER-B"), ("inference", "CIPHER-I")):
+        for name, cipher in (
+            ("consensus_profile_aaa", "CIPHER-A"),
+            ("consensus_profile_bbb", "CIPHER-B"),
+            ("inference", "CIPHER-I"),
+        ):
             conn.execute("INSERT INTO secrets (name, ciphertext) VALUES (?,?)", (name, cipher))
         conn.execute(
             "INSERT INTO audit_events (actor_id, action, resource_type, resource_id) "
@@ -245,7 +260,10 @@ def test_db_at_25_moves_saved_model_keys_to_their_admin():
             for r in conn.execute("SELECT * FROM user_model_keys")
         }
         assert keys == {(11, 1): "CIPHER-A", (10, 2): "CIPHER-B"}
-        rows = {r["id"]: r for r in conn.execute("SELECT id, credential_ref, key_required FROM compute_profiles")}
+        rows = {
+            r["id"]: r
+            for r in conn.execute("SELECT id, credential_ref, key_required FROM compute_profiles")
+        }
         assert rows[1]["credential_ref"] is None and rows[2]["credential_ref"] is None
         assert rows[1]["key_required"] == 1 and rows[2]["key_required"] == 1
         assert rows[3]["key_required"] == 0
@@ -384,6 +402,8 @@ def test_db_at_32_gets_tables_grid_hash():
         assert row["grid_hash"] is None
         indexes = {r["name"] for r in conn.execute("PRAGMA index_list(tables)")}
         assert "idx_tables_block_hash" in indexes
+
+
 def test_db_at_32_gets_soft_delete_columns_and_partial_indexes():
     """Migration 33 adds deleted_at/deleted_by and makes idx_pages_unique partial on active pages."""
     with _fresh_conn() as conn:
@@ -426,4 +446,3 @@ def test_db_at_32_gets_soft_delete_columns_and_partial_indexes():
             conn.execute(
                 "INSERT INTO pages (project_id, rel_path, abs_path) VALUES (1, 'a.png', '/tmp/p/a.png')"
             )
-

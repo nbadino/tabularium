@@ -1,17 +1,30 @@
 // @vitest-environment jsdom
-import { afterEach, describe, expect, it, vi } from 'vitest'
+
 import { cleanup, fireEvent, render, screen, within } from '@testing-library/react'
+import { afterEach, describe, expect, it, vi } from 'vitest'
 import '@testing-library/jest-dom/vitest'
 import { MemoryRouter } from 'react-router'
-import { TestQueryProvider } from '../test/queryWrapper'
 import type { EvalReport } from '../lib/types'
+import { TestQueryProvider } from '../test/queryWrapper'
 import EvaluationPage from './EvaluationPage'
 
-const layout = { n_gt: 2, n_pred: 3, matched: 2, precision: 2 / 3, recall: 1, mean_iou_of_matched: 0.8 }
+const layout = {
+  n_gt: 2,
+  n_pred: 3,
+  matched: 2,
+  precision: 2 / 3,
+  recall: 1,
+  mean_iou_of_matched: 0.8,
+}
 const report: EvalReport = {
   project_id: 1,
   evaluated_at: '2026-10-08T00:00:00Z',
-  config: { server_url: 'http://x', model: 'lightonocr-3', with_text: false, split: { ratio: 0.9, seed: 42 } },
+  config: {
+    server_url: 'http://x',
+    model: 'lightonocr-3',
+    with_text: false,
+    split: { ratio: 0.9, seed: 42 },
+  },
   pages_evaluated: 1,
   val_pages: 1,
   aggregates: {
@@ -54,35 +67,68 @@ vi.mock('../lib/api', () => ({
 let finishedTraining = false
 
 vi.mock('../app/pipeline', () => ({
-  usePipelineState: () => ({ workflow: { approved_pages: 1, has_finished_training: finishedTraining }, training: { run: { state: 'stopped' } }, dataset: finishedTraining ? { report: { pages: { val: 0 } } } : null }),
+  usePipelineState: () => ({
+    workflow: { approved_pages: 1, has_finished_training: finishedTraining },
+    training: { run: { state: 'stopped' } },
+    dataset: finishedTraining ? { report: { pages: { val: 0 } } } : null,
+  }),
   buildPipeline: () => [],
 }))
 vi.mock('../app/PipelineView', () => ({ PipelineStrip: () => null }))
 vi.mock('../app/inference', () => ({
   useInference: () => ({
-    enabled: true, available: true, url: '', model: 'lightonocr-3', adapterId: 'lightonocr-3', provider: null,
+    enabled: true,
+    available: true,
+    url: '',
+    model: 'lightonocr-3',
+    adapterId: 'lightonocr-3',
+    provider: null,
   }),
   setInference: vi.fn(),
-  testInferenceConnection: vi.fn(async () => ({ ok: true, url: '', model: 'lightonocr-3', models_available: [], latency_ms: 1 })),
+  testInferenceConnection: vi.fn(async () => ({
+    ok: true,
+    url: '',
+    model: 'lightonocr-3',
+    models_available: [],
+    latency_ms: 1,
+  })),
 }))
 
 describe('EvaluationPage', () => {
   it('blocks evaluation after training when there are no held-out pages', async () => {
     finishedTraining = true
-    render(<TestQueryProvider><MemoryRouter><EvaluationPage /></MemoryRouter></TestQueryProvider>)
+    render(
+      <TestQueryProvider>
+        <MemoryRouter>
+          <EvaluationPage />
+        </MemoryRouter>
+      </TestQueryProvider>,
+    )
     await screen.findByText(/La valutazione dopo l’addestramento richiede pagine di validazione/)
     expect(screen.getByRole('button', { name: 'Esegui valutazione' })).toBeDisabled()
   })
 
-  afterEach(() => { cleanup(); finishedTraining = false; job = [] })
+  afterEach(() => {
+    cleanup()
+    finishedTraining = false
+    job = []
+  })
 
   it('shows F1 at IoU 0.75 and the detail per label', async () => {
-    render(<TestQueryProvider><MemoryRouter><EvaluationPage /></MemoryRouter></TestQueryProvider>)
+    render(
+      <TestQueryProvider>
+        <MemoryRouter>
+          <EvaluationPage />
+        </MemoryRouter>
+      </TestQueryProvider>,
+    )
     const run = await screen.findByRole('button', { name: 'Esegui valutazione' })
     await vi.waitFor(() => expect(run).toBeEnabled())
     fireEvent.click(run)
     // The plain summary comes first; the metrics open on request.
-    expect(await screen.findByText('zone trovate', undefined, { timeout: 4000 })).toBeInTheDocument()
+    expect(
+      await screen.findByText('zone trovate', undefined, { timeout: 4000 }),
+    ).toBeInTheDocument()
     fireEvent.click(screen.getByRole('button', { name: /Dettagli delle metriche/ }))
     expect(await screen.findByText('40.0%')).toBeInTheDocument()
     expect(screen.getByText('1/2 trovati · 3 predetti')).toBeInTheDocument()
@@ -93,7 +139,13 @@ describe('EvaluationPage', () => {
   })
 
   it('shows a link to Compare models in the header', async () => {
-    render(<TestQueryProvider><MemoryRouter><EvaluationPage /></MemoryRouter></TestQueryProvider>)
+    render(
+      <TestQueryProvider>
+        <MemoryRouter>
+          <EvaluationPage />
+        </MemoryRouter>
+      </TestQueryProvider>,
+    )
     const compare = await screen.findByRole('link', { name: 'Confronta modelli' })
     expect(compare).toHaveAttribute('href', '/projects/1/fine-tuning/compare')
   })

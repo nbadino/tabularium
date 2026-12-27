@@ -6,6 +6,7 @@ a thread that follows the log, state persisted on disk) — not in a thread that
 `huggingface_hub` in-process: a separate process can be interrupted cleanly and does not block
 the backend's event loop during a download of several GB.
 """
+
 from __future__ import annotations
 
 import json
@@ -19,10 +20,8 @@ from pathlib import Path
 from .. import config
 from .. import models as model_specs
 from ..models.benchmarks import public_benchmark
+from . import _runtime_venv, hardware, paddle_runtime
 from .model_adapters import get_adapter, list_adapters, supported_prefill_modes, supports_export
-from . import _runtime_venv
-from . import hardware
-from . import paddle_runtime
 
 _ACTIVE: dict[str, dict] = {}  # adapter_id -> {"proc": Popen, "log_file": Path}
 _RUNTIME_ACTIVE: set[str] = set()
@@ -75,10 +74,11 @@ def models_dir(adapter_id: str) -> Path:
 def model_path(adapter_id: str) -> Path:
     """Actual path of the weights, registered local checkpoints included."""
     d = models_dir(adapter_id)
-    if adapter_id.startswith('custom-'):
+    if adapter_id.startswith("custom-"):
         from . import custom_models
+
         row = custom_models.get(adapter_id)
-        source = str(row.get('source_path') or '').strip() if row else ''
+        source = str(row.get("source_path") or "").strip() if row else ""
         if source:
             candidate = Path(source).resolve()
             if candidate.is_dir():
@@ -208,14 +208,15 @@ def is_installed(adapter_id: str) -> bool:
     if not d.is_dir():
         return False
     from . import custom_models
-    row = custom_models.get(adapter_id) if adapter_id.startswith('custom-') else None
-    if row and str(row.get('source_train_type') or '').lower() == 'lora':
+
+    row = custom_models.get(adapter_id) if adapter_id.startswith("custom-") else None
+    if row and str(row.get("source_train_type") or "").lower() == "lora":
         # A LoRA adapter is valid only together with the base model's weights.
         if not (d / "adapter_config.json").exists():
             return False
         if not (list(d.glob("adapter_model*.safetensors")) or list(d.glob("adapter_model*.bin"))):
             return False
-        base_id = str(row.get('base_adapter_id') or '').strip()
+        base_id = str(row.get("base_adapter_id") or "").strip()
         return bool(base_id) and is_installed(base_id)
     install_files = get_adapter(adapter_id).capabilities.install_files
     if install_files:
@@ -266,7 +267,6 @@ def install_state(adapter_id: str) -> dict:
         if state["state"] == "installed" and not runtime["ready"]:
             state["state"] = "runtime_" + runtime["state"]
     return state
-
 
 
 def host_blocker(adapter_id: str) -> str | None:
@@ -348,6 +348,7 @@ def ensure_runtime_async(adapter_id: str) -> None:
 def _saved_mlx_repo(adapter_id: str) -> str | None:
     try:
         from . import model_settings
+
         return (model_settings.get_settings(adapter_id)["effective"].get("mlx") or {}).get("repo")
     except Exception:  # noqa: BLE001 - the registry can be read without a DB
         return None
@@ -355,7 +356,9 @@ def _saved_mlx_repo(adapter_id: str) -> str | None:
 
 def _effective_mlx_repo(capabilities, machine: dict | None = None) -> str | None:
     """Effective MLX variant: the saved one, otherwise the largest that fits."""
-    return hardware.pick_mlx_repo(capabilities, machine, saved=_saved_mlx_repo(capabilities.adapter_id))
+    return hardware.pick_mlx_repo(
+        capabilities, machine, saved=_saved_mlx_repo(capabilities.adapter_id)
+    )
 
 
 def _mlx_factor(capabilities, machine: dict | None = None) -> float | None:
@@ -368,7 +371,7 @@ def _expected_bytes(adapter_id: str) -> int | None:
         approx = get_adapter(adapter_id).capabilities.approx_size_gb
     except (ValueError, AttributeError):
         return None
-    return int(approx * 1024 ** 3) if approx else None
+    return int(approx * 1024**3) if approx else None
 
 
 def vram_warning(
@@ -384,12 +387,13 @@ def vram_warning(
     on disk when already downloaded (more accurate), otherwise the estimate the adapter
     declares.
     """
-    size_gb = (size_bytes / (1024 ** 3)) if size_bytes else adapter.capabilities.approx_size_gb
+    size_gb = (size_bytes / (1024**3)) if size_bytes else adapter.capabilities.approx_size_gb
     if not size_gb:
         return None
     if gpus is None:
         try:
             from . import trainer_metrics
+
             gpus = trainer_metrics.gpu_snapshot()
         except Exception:  # noqa: BLE001
             gpus = []
@@ -409,7 +413,7 @@ def vram_warning(
     # guarantee that sooner or later the two diverge.
     from . import serve_manager
 
-    if serve_manager.cpu_offload_gib(size_bytes or int(size_gb * 1024 ** 3)) > 0:
+    if serve_manager.cpu_offload_gib(size_bytes or int(size_gb * 1024**3)) > 0:
         # The weights alone eat the budget. It is no longer a block: since the version with
         # automatic `--cpu-offload-gb` (see `serve_manager.cpu_offload_gib`) the model starts
         # anyway, keeping the excess in RAM. The cost is PCIe bandwidth, measured ~10x slower
@@ -441,6 +445,7 @@ def list_models() -> list[dict]:
     # and prevents a delay multiplied by every row.
     try:
         from . import trainer_metrics
+
         gpus = trainer_metrics.gpu_snapshot()
     except Exception:  # noqa: BLE001
         gpus = []
@@ -451,9 +456,12 @@ def list_models() -> list[dict]:
     for cap in list_adapters():
         adapter = get_adapter(cap["adapter_id"])
         custom_checkpoint = False
-        if cap["adapter_id"].startswith('custom-'):
+        if cap["adapter_id"].startswith("custom-"):
             from . import custom_models
-            custom_checkpoint = bool((custom_models.get(cap["adapter_id"]) or {}).get('source_run_id'))
+
+            custom_checkpoint = bool(
+                (custom_models.get(cap["adapter_id"]) or {}).get("source_run_id")
+            )
         ensure_runtime_async(cap["adapter_id"])
         modes = supported_prefill_modes(adapter)
         try:
@@ -461,70 +469,78 @@ def list_models() -> list[dict]:
         except (NotImplementedError, TypeError):
             local_serve_ready = False
         state = install_state(cap["adapter_id"])
-        items.append({
-            **cap,
-            **state,
-            **modes,
-            "export_ready": supports_export(adapter),
-            "local_serve_ready": local_serve_ready,
-            "cloud_serve_ready": cap["adapter_id"] in _CLOUD_TEMPLATES,
-            "cloud_template": _CLOUD_TEMPLATES.get(cap["adapter_id"]),
-            "vast_serve_ready": _vast_serve_ready(cap["adapter_id"]),
-            "downloadable": bool(cap.get("hf_repo")) and not custom_checkpoint,
-            "checkpoint_detached": custom_checkpoint and not state.get("installed"),
-            "download_only": (
-                bool(cap.get("hf_repo"))
-                and not local_serve_ready
-                and cap["adapter_id"] not in _CLOUD_TEMPLATES
-                and not modes["supports_native"]
-            ),
-            # Nothing on this host can run it, whatever the destination: the UI
-            # greys it out with the reason instead of letting every page fail.
-            "host_blocker": host_blocker(cap["adapter_id"]),
-            # Parses consecutive pages in one request, with cross-page context: the
-            # recognition form offers "read as one document" only for these.
-            "document_parsing": bool(getattr(adapter, "document_parsing", False)),
-            "vram_warning": vram_warning(adapter, state.get("size_bytes") or None, gpus),
-            "draft_repo": cap.get("draft_hf_repo") or None,
-            "draft_installed": bool(cap.get("draft_hf_repo")) and draft_installed(cap["adapter_id"]),
-            "draft_unusable": draft_unusable_reason(cap["adapter_id"]) if cap.get("draft_hf_repo") else None,
-            # An adapter served through Docker depends on system prerequisites we cannot
-            # install: declaring them before the click is better than an `exit code 125`
-            # afterwards. Only when it would really be served through Docker here: on Apple
-            # Silicon a model with an MLX path does not touch Docker, and
-            # "docker_missing" was scary for no reason.
-            "local_serve_blocker": (
-                _docker_gpu_blocker()
-                if cap.get("serve_backend") == "docker-vllm-openai"
-                and hardware.pick_serve_runtime(adapter.capabilities, local_machine) != hardware.RUNTIME_MLX
-                else None
-            ),
-            # Where this model *really* runs on this machine, with the cause written when it
-            # does not. It is the answer to "can I use it locally?": the UI must not deduce it
-            # from the OS or from the mere fact that a serving command exists. Public score that
-            # orders the catalog, with where it comes from.
-            "benchmark": public_benchmark(cap["adapter_id"]),
-            "local": {
-                **hardware.plan_local(
-                    cap.get("local_runtimes") or (),
-                    machine=local_machine,
-                    approx_size_gb=cap.get("approx_size_gb"),
-                    mlx_weight_factor=_mlx_factor(adapter.capabilities, local_machine),
+        items.append(
+            {
+                **cap,
+                **state,
+                **modes,
+                "export_ready": supports_export(adapter),
+                "local_serve_ready": local_serve_ready,
+                "cloud_serve_ready": cap["adapter_id"] in _CLOUD_TEMPLATES,
+                "cloud_template": _CLOUD_TEMPLATES.get(cap["adapter_id"]),
+                "vast_serve_ready": _vast_serve_ready(cap["adapter_id"]),
+                "downloadable": bool(cap.get("hf_repo")) and not custom_checkpoint,
+                "checkpoint_detached": custom_checkpoint and not state.get("installed"),
+                "download_only": (
+                    bool(cap.get("hf_repo"))
+                    and not local_serve_ready
+                    and cap["adapter_id"] not in _CLOUD_TEMPLATES
+                    and not modes["supports_native"]
                 ),
-                # Effective MLX variant: the one saved in Settings, otherwise the largest that
-                # fits this machine (e.g. bf16 vs 8-bit).
-                "mlx_repo": _effective_mlx_repo(adapter.capabilities, local_machine),
-                "mlx_repo_choices": [
-                    {
-                        "variant": variant,
-                        "repo": repo,
-                        "fits": hardware.mlx_variant_fits(adapter.capabilities, repo, local_machine),
-                    }
-                    for variant, repo in (cap.get("local_mlx_repo_choices") or ())
-                ],
-                "mlx_repetition_penalty": cap.get("local_mlx_repetition_penalty"),
-            },
-        })
+                # Nothing on this host can run it, whatever the destination: the UI
+                # greys it out with the reason instead of letting every page fail.
+                "host_blocker": host_blocker(cap["adapter_id"]),
+                # Parses consecutive pages in one request, with cross-page context: the
+                # recognition form offers "read as one document" only for these.
+                "document_parsing": bool(getattr(adapter, "document_parsing", False)),
+                "vram_warning": vram_warning(adapter, state.get("size_bytes") or None, gpus),
+                "draft_repo": cap.get("draft_hf_repo") or None,
+                "draft_installed": bool(cap.get("draft_hf_repo"))
+                and draft_installed(cap["adapter_id"]),
+                "draft_unusable": draft_unusable_reason(cap["adapter_id"])
+                if cap.get("draft_hf_repo")
+                else None,
+                # An adapter served through Docker depends on system prerequisites we cannot
+                # install: declaring them before the click is better than an `exit code 125`
+                # afterwards. Only when it would really be served through Docker here: on Apple
+                # Silicon a model with an MLX path does not touch Docker, and
+                # "docker_missing" was scary for no reason.
+                "local_serve_blocker": (
+                    _docker_gpu_blocker()
+                    if cap.get("serve_backend") == "docker-vllm-openai"
+                    and hardware.pick_serve_runtime(adapter.capabilities, local_machine)
+                    != hardware.RUNTIME_MLX
+                    else None
+                ),
+                # Where this model *really* runs on this machine, with the cause written when it
+                # does not. It is the answer to "can I use it locally?": the UI must not deduce it
+                # from the OS or from the mere fact that a serving command exists. Public score that
+                # orders the catalog, with where it comes from.
+                "benchmark": public_benchmark(cap["adapter_id"]),
+                "local": {
+                    **hardware.plan_local(
+                        cap.get("local_runtimes") or (),
+                        machine=local_machine,
+                        approx_size_gb=cap.get("approx_size_gb"),
+                        mlx_weight_factor=_mlx_factor(adapter.capabilities, local_machine),
+                    ),
+                    # Effective MLX variant: the one saved in Settings, otherwise the largest that
+                    # fits this machine (e.g. bf16 vs 8-bit).
+                    "mlx_repo": _effective_mlx_repo(adapter.capabilities, local_machine),
+                    "mlx_repo_choices": [
+                        {
+                            "variant": variant,
+                            "repo": repo,
+                            "fits": hardware.mlx_variant_fits(
+                                adapter.capabilities, repo, local_machine
+                            ),
+                        }
+                        for variant, repo in (cap.get("local_mlx_repo_choices") or ())
+                    ],
+                    "mlx_repetition_penalty": cap.get("local_mlx_repetition_penalty"),
+                },
+            }
+        )
     return items
 
 
@@ -582,11 +598,14 @@ def import_local(adapter_id: str, source: str | Path, *, force: bool = False) ->
 
 def start_download(adapter_id: str) -> dict:
     adapter = get_adapter(adapter_id)
-    if adapter_id.startswith('custom-'):
+    if adapter_id.startswith("custom-"):
         from . import custom_models
+
         row = custom_models.get(adapter_id)
-        if row and row.get('source_run_id'):
-            raise ValueError("a fine-tuned checkpoint is registered again from its run, not downloaded as a base model")
+        if row and row.get("source_run_id"):
+            raise ValueError(
+                "a fine-tuned checkpoint is registered again from its run, not downloaded as a base model"
+            )
     repo = adapter.capabilities.hf_repo
     if not repo:
         raise ValueError(f"adapter '{adapter_id}' has no Hugging Face repo configured")
@@ -603,7 +622,7 @@ def start_download(adapter_id: str) -> dict:
         # snapshot_download can temporarily have both the partial file and the final one; we
         # reserve 512 MiB for this double use and so as not to take the partition to 100% during
         # a download.
-        reserve = 512 * 1024 ** 2
+        reserve = 512 * 1024**2
         required = max(0, expected - existing_bytes) + reserve
         if free_bytes < required:
             raise ValueError(
@@ -676,13 +695,14 @@ def delete_model(adapter_id: str) -> dict:
     d = models_dir(adapter_id)
     if d.exists():
         shutil.rmtree(d)
-    if adapter_id.startswith('custom-'):
+    if adapter_id.startswith("custom-"):
         # A checkpoint produced by training lives in the run and must not be lost when the model
         # is removed from the Registry: only the reference serving uses is deleted, so it can be
         # registered again.
         from . import custom_models
+
         row = custom_models.get(adapter_id)
-        if row and row.get('source_path'):
+        if row and row.get("source_path"):
             from ..adapters import models as modelstore
 
             modelstore.clear_source_path(adapter_id)

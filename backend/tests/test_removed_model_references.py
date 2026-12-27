@@ -6,16 +6,16 @@ runs. The registries answer `ValueError` for an unknown id; these tests pin that
 readers that face those rows tolerate it, and that the two actions that cannot go on
 say so instead of answering 500.
 """
+
 from __future__ import annotations
 
 import json
-
-from fastapi.testclient import TestClient
 
 from app.adapters import compute_profiles as profilestore
 from app.db import connect, init_db
 from app.main import app
 from app.services import compute_profiles, custom_models, inference, model_adapters
+from fastapi.testclient import TestClient
 
 REMOVED = "unlimited-ocr"
 
@@ -56,7 +56,10 @@ def _seed_stored_references() -> int:
 
 def _clear() -> None:
     with connect() as conn:
-        conn.execute("DELETE FROM meta WHERE key LIKE 'inference_%' OR key = ?", (f"model_settings:{REMOVED}",))
+        conn.execute(
+            "DELETE FROM meta WHERE key LIKE 'inference_%' OR key = ?",
+            (f"model_settings:{REMOVED}",),
+        )
         conn.execute("DELETE FROM custom_models WHERE id = 'custom-finetune-v1'")
         conn.execute("DELETE FROM compute_profiles WHERE name = 'saved-v1'")
 

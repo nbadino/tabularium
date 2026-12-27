@@ -10,7 +10,10 @@ describe('diffSnapshots', () => {
           id: 10,
           label: 'Text',
           kind: 'rect',
-          points: [[0, 0], [100, 50]],
+          points: [
+            [0, 0],
+            [100, 50],
+          ],
           content: 'Annual Statistical Return for the Fiscal Year 1893, Province of Milan.',
           order_idx: 1,
           prefill_source: null,
@@ -20,7 +23,10 @@ describe('diffSnapshots', () => {
           id: 11,
           label: 'Table',
           kind: 'rect',
-          points: [[0, 60], [200, 200]],
+          points: [
+            [0, 60],
+            [200, 200],
+          ],
           content: '',
           order_idx: 4,
           prefill_source: null,
@@ -28,9 +34,7 @@ describe('diffSnapshots', () => {
           grid: {
             rows: 4,
             cols: 3,
-            cells: [
-              { r: 3, c: 2, rowspan: 1, colspan: 1, text: '1,420' },
-            ],
+            cells: [{ r: 3, c: 2, rowspan: 1, colspan: 1, text: '1,420' }],
             phantom_cols: [],
           },
         },
@@ -48,9 +52,7 @@ describe('diffSnapshots', () => {
           grid: {
             rows: 4,
             cols: 3,
-            cells: [
-              { r: 3, c: 2, rowspan: 1, colspan: 1, text: '1,450' },
-            ],
+            cells: [{ r: 3, c: 2, rowspan: 1, colspan: 1, text: '1,450' }],
             phantom_cols: [],
           },
         },
@@ -85,7 +87,10 @@ describe('diffSnapshots', () => {
           id: 1,
           label: 'Title',
           kind: 'rect',
-          points: [[0, 0], [50, 20]],
+          points: [
+            [0, 0],
+            [50, 20],
+          ],
           content: 'Old heading',
           order_idx: 0,
           prefill_source: null,
@@ -99,7 +104,10 @@ describe('diffSnapshots', () => {
           id: 2,
           label: 'Text',
           kind: 'rect',
-          points: [[0, 30], [50, 60]],
+          points: [
+            [0, 30],
+            [50, 60],
+          ],
           content: 'New paragraph',
           order_idx: 0,
           prefill_source: null,

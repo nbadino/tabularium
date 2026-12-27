@@ -1,11 +1,11 @@
 """A training run that outlived the backend, or died with it, ends with the truth on disk."""
+
 from __future__ import annotations
 
 import json
 import os
 
 import pytest
-
 from app.db import connect, init_db
 from app.services import trainer
 
@@ -20,12 +20,15 @@ def run():
     run_dir = trainer.runs_dir(PROJECT) / run_id
     run_dir.mkdir(parents=True, exist_ok=True)
     (run_dir / "train.log").write_text("", encoding="utf-8")
-    (run_dir / "run.json").write_text(json.dumps({"run_id": run_id, "state": "running"}), encoding="utf-8")
+    (run_dir / "run.json").write_text(
+        json.dumps({"run_id": run_id, "state": "running"}), encoding="utf-8"
+    )
 
     def start(pid: int) -> str:
         with connect() as conn:
             conn.execute(
-                "INSERT OR IGNORE INTO projects (id, name, root_dir) VALUES (?, 'Restart', '/tmp')", (PROJECT,)
+                "INSERT OR IGNORE INTO projects (id, name, root_dir) VALUES (?, 'Restart', '/tmp')",
+                (PROJECT,),
             )
             conn.execute(
                 "INSERT INTO jobs (project_id, kind, provider, state, pid, command_json, log_path) "

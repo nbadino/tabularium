@@ -8,9 +8,21 @@
 import { act, cleanup, fireEvent, render, screen, within } from '@testing-library/react'
 import { MemoryRouter, useLocation } from 'react-router'
 import { afterEach, beforeEach, expect, it, vi } from 'vitest'
-import { TestQueryProvider } from '../test/queryWrapper'
 import { t } from '../i18n'
-import { FakeApiError, FakeChannel, block, calls, listeners, pageItem, release, resetServer, seen, server, stream } from '../test/studioServer'
+import { TestQueryProvider } from '../test/queryWrapper'
+import {
+  block,
+  calls,
+  FakeApiError,
+  FakeChannel,
+  listeners,
+  pageItem,
+  release,
+  resetServer,
+  seen,
+  server,
+  stream,
+} from '../test/studioServer'
 import AnnotationPage from './AnnotationPage'
 
 vi.mock('../lib/api', async () => (await import('../test/studioServer')).api)
@@ -24,8 +36,13 @@ vi.mock('../app/inference', async (original) => {
   return { ...(await original<object>()), useInference: () => server.inference }
 })
 vi.mock('../app/models/names', () => ({ useModelNames: () => () => null }))
-vi.mock('../studio/prefillStream', async () => ({ runPrelabelStream: (await import('../test/studioServer')).runPrelabelStream }))
-vi.mock('../lib/coords', async (original) => ({ ...(await original<object>()), loadImageSize: async () => ({ w: 500, h: 1000 }) }))
+vi.mock('../studio/prefillStream', async () => ({
+  runPrelabelStream: (await import('../test/studioServer')).runPrelabelStream,
+}))
+vi.mock('../lib/coords', async (original) => ({
+  ...(await original<object>()),
+  loadImageSize: async () => ({ w: 500, h: 1000 }),
+}))
 // jsdom has no canvas: the tests make the gestures through the props it would receive.
 const canvasCrash = vi.hoisted(() => ({ active: false }))
 vi.mock('../studio/StudioCanvas', async () => {
@@ -41,7 +58,12 @@ vi.mock('../studio/StudioCanvas', async () => {
 // The sheet of a table: only its save matters here.
 vi.mock('../studio/components/TableWorkspacePanel', async () => {
   const { seen } = await import('../test/studioServer')
-  return { TableWorkspacePanel: (props: object) => { seen.sheet = props; return null } }
+  return {
+    TableWorkspacePanel: (props: object) => {
+      seen.sheet = props
+      return null
+    },
+  }
 })
 
 /** Time in small steps: `act` draws once at its end, a browser draws all the time. */
@@ -54,7 +76,14 @@ function Address() {
   return null
 }
 async function openStudio(url = '/annota?project=1&page=1') {
-  render(<TestQueryProvider><MemoryRouter initialEntries={[url]}><Address /><AnnotationPage /></MemoryRouter></TestQueryProvider>)
+  render(
+    <TestQueryProvider>
+      <MemoryRouter initialEntries={[url]}>
+        <Address />
+        <AnnotationPage />
+      </MemoryRouter>
+    </TestQueryProvider>,
+  )
   await pass(100)
 }
 async function press(name: string, root: HTMLElement = document.body) {
@@ -67,12 +96,27 @@ async function nextPage() {
   await pass(100)
 }
 async function draw() {
-  act(() => seen.canvas.onAddBlock({ kind: 'rect', points: [{ x: 10, y: 20 }, { x: 60, y: 80 }], label: 'Text' }))
+  act(() =>
+    seen.canvas.onAddBlock({
+      kind: 'rect',
+      points: [
+        { x: 10, y: 20 },
+        { x: 60, y: 80 },
+      ],
+      label: 'Text',
+    }),
+  )
   await pass(20)
 }
 const writes = () => calls.filter((c) => /^(PUT|PATCH|DELETE|POST) /.test(c))
-const draft = (id: number, extra = {}) => block(id, { confirmed: false, prefill_source: 'model:M:native', ...extra })
-const remoteSave = (revision: number) => act(() => listeners.annotations.forEach((fn) => fn({ pageId: 1, revision, action: 'save', authorId: 9, authorName: 'Bo' })))
+const draft = (id: number, extra = {}) =>
+  block(id, { confirmed: false, prefill_source: 'model:M:native', ...extra })
+const remoteSave = (revision: number) =>
+  act(() => {
+    listeners.annotations.forEach((fn) => {
+      fn({ pageId: 1, revision, action: 'save', authorId: 9, authorName: 'Bo' })
+    })
+  })
 const row = (id: string) => document.getElementById(`content-row-${id}`)!
 
 beforeEach(() => {
@@ -136,7 +180,7 @@ it('saves on its own a moment after the last change', async () => {
 })
 
 // --- the page changes under one's hands -------------------------------------------
-it('adopts a colleague\'s version in silence when nothing is unsaved', async () => {
+it("adopts a colleague's version in silence when nothing is unsaved", async () => {
   await openStudio()
   server.revisions[1] = 5
   server.blocks[1] = [block(8)]
@@ -179,7 +223,9 @@ it('does not reload the page on the echo of its own table save', async () => {
   await press(t('table.openWorkspace'))
   // The notice from the live channel can arrive before the answer to the save.
   server.hold = 'PUT /blocks/4/table'
-  act(() => { void seen.sheet.onSaveTable(4, { rows: 1, cols: 1, cells: [] }) })
+  act(() => {
+    void seen.sheet.onSaveTable(4, { rows: 1, cols: 1, cells: [] })
+  })
   await pass(50)
   calls.length = 0
   remoteSave(2)
@@ -241,7 +287,8 @@ it('undoes and redoes the text of a draft, on the server too', async () => {
 
 const retype = (id: number, value: string) =>
   fireEvent.change(within(row(`draft-${id}`)).getByRole('textbox'), { target: { value } })
-const draftText = (id: number) => (within(row(`draft-${id}`)).getByRole('textbox') as HTMLTextAreaElement).value
+const draftText = (id: number) =>
+  (within(row(`draft-${id}`)).getByRole('textbox') as HTMLTextAreaElement).value
 async function ctrl(key: string) {
   fireEvent.keyDown(document.body, { key, ctrlKey: true })
   await pass(50)
@@ -275,7 +322,7 @@ it.each([
   expect(server.blocks[1].map((b) => b.content)).toEqual(['new', '', ''])
 })
 
-it('keeps the boxes in the undo when the echo of a draft\'s save comes before its answer', async () => {
+it("keeps the boxes in the undo when the echo of a draft's save comes before its answer", async () => {
   server.blocks[1] = [draft(2)]
   await openStudio()
   retype(2, 'new')
@@ -291,7 +338,7 @@ it('keeps the boxes in the undo when the echo of a draft\'s save comes before it
   expect([draftText(2), seen.canvas.blocks.length]).toEqual(['new', 0])
 })
 
-it('still takes a colleague\'s version that arrives during a save of one\'s own', async () => {
+it("still takes a colleague's version that arrives during a save of one's own", async () => {
   server.blocks[1] = [draft(2)]
   await openStudio()
   retype(2, 'new')
@@ -304,7 +351,7 @@ it('still takes a colleague\'s version that arrives during a save of one\'s own'
   expect(calls.filter((c) => c === 'GET /pages/1/annotations')).toHaveLength(2)
 })
 
-it('takes back a draft\'s typing as one gesture, and forward again', async () => {
+it("takes back a draft's typing as one gesture, and forward again", async () => {
   server.blocks[1] = [draft(2)]
   await openStudio()
   for (const text of ['n', 'ne', 'new']) {
@@ -330,7 +377,12 @@ it('offers no redo of a box once a draft was edited', async () => {
 
 it('leaves nothing to undo on the next page, even when it does not load', async () => {
   server.blocks[1] = [draft(2)]
-  server.fail['GET /pages/2/annotations'] = new FakeApiError('GET', '/pages/2/annotations', 500, '{}')
+  server.fail['GET /pages/2/annotations'] = new FakeApiError(
+    'GET',
+    '/pages/2/annotations',
+    500,
+    '{}',
+  )
   await openStudio()
   retype(2, 'new')
   await nextPage()
@@ -436,7 +488,25 @@ it('asks before recognising, and shows the drafts as they arrive', async () => {
   expect(calls.some((c) => c.startsWith('prefill'))).toBe(false)
   await press(t('annotate.prefillRun'), screen.getByRole('dialog'))
   expect(calls.find((c) => c.startsWith('prefill'))).toContain('"mode":"merge","confirm":false')
-  act(() => stream.options!.onEvent({ type: 'block', page_id: 1, block: { id: 31, label: 'Text', points: [[1, 2], [3, 4]], content: 'read', order_idx: 3, prefill_source: 'model:M:native', grid: null, error: null } }))
+  act(() =>
+    stream.options!.onEvent({
+      type: 'block',
+      page_id: 1,
+      block: {
+        id: 31,
+        label: 'Text',
+        points: [
+          [1, 2],
+          [3, 4],
+        ],
+        content: 'read',
+        order_idx: 3,
+        prefill_source: 'model:M:native',
+        grid: null,
+        error: null,
+      },
+    }),
+  )
   expect(row('draft-31')).toBeInTheDocument()
   expect(seen.canvas.blocks).toHaveLength(2)
 })
@@ -447,7 +517,25 @@ it('ignores the rest of a recognition once another page is open', async () => {
   await press(t('annotate.prefillRun'), screen.getByRole('dialog'))
   await nextPage()
   expect(search).toContain('page=2')
-  act(() => stream.options!.onEvent({ type: 'block', page_id: 1, block: { id: 31, label: 'Text', points: [[1, 2], [3, 4]], content: 'read', order_idx: 3, prefill_source: 'model:M:native', grid: null, error: null } }))
+  act(() =>
+    stream.options!.onEvent({
+      type: 'block',
+      page_id: 1,
+      block: {
+        id: 31,
+        label: 'Text',
+        points: [
+          [1, 2],
+          [3, 4],
+        ],
+        content: 'read',
+        order_idx: 3,
+        prefill_source: 'model:M:native',
+        grid: null,
+        error: null,
+      },
+    }),
+  )
   await act(async () => stream.end!())
   expect(row('draft-31')).toBeNull()
 })
@@ -468,35 +556,77 @@ it('does not read again a table with verified cells when its box moves', async (
   server.blocks[1] = [block(4, { label: 'Table' })]
   server.grids[4] = { rows: 1, cols: 1, cells: [{ text: 'x', verified: true }] }
   await openStudio()
-  act(() => seen.canvas.onUpdateBlock('srv-4', [{ x: 1, y: 1 }, { x: 90, y: 90 }]))
+  act(() =>
+    seen.canvas.onUpdateBlock('srv-4', [
+      { x: 1, y: 1 },
+      { x: 90, y: 90 },
+    ]),
+  )
   await pass(2000)
-  expect(server.blocks[1][0].points).toEqual([[2, 2], [180, 180]])
+  expect(server.blocks[1][0].points).toEqual([
+    [2, 2],
+    [180, 180],
+  ])
   expect(calls.some((c) => c.includes('/table/detect'))).toBe(false)
 })
 
 it('reads a table again when its box moves and no cell was verified', async () => {
   server.blocks[1] = [draft(4, { label: 'Table' })]
   await openStudio()
-  act(() => seen.canvas.onUpdateBlock('srv-4', [{ x: 1, y: 1 }, { x: 90, y: 90 }]))
+  act(() =>
+    seen.canvas.onUpdateBlock('srv-4', [
+      { x: 1, y: 1 },
+      { x: 90, y: 90 },
+    ]),
+  )
   await pass(2000)
   expect(calls).toContain('POST /blocks/4/table/detect {"fill":"model"}')
 })
 
 // --- model comparison ------------------------------------------------------------------
-it('puts a model\'s reading in place of one\'s own, records it for everyone and can undo it', async () => {
-  const reading = (content: string) => [{ label: 'Text', points: [[100, 100], [500, 180]], content }]
+it("puts a model's reading in place of one's own, records it for everyone and can undo it", async () => {
+  const reading = (content: string) => [
+    {
+      label: 'Text',
+      points: [
+        [100, 100],
+        [500, 180],
+      ],
+      content,
+    },
+  ]
   const model = { profile_id: 1, adapter_id: 'x', model_name: 'M', state: 'finished', error: null }
   server.consensus = {
     run_id: 7,
-    models: [{ ...model, key: 'a', name: 'Alpha' }, { ...model, key: 'b', name: 'Beta' }],
+    models: [
+      { ...model, key: 'a', name: 'Alpha' },
+      { ...model, key: 'b', name: 'Beta' },
+    ],
     outputs: { a: reading('one A'), b: reading('one B') },
     comparison: {
-      models: ['a', 'b'], agreement: 0.5, conventions: {},
-      clusters: [{
-        id: 0, members: { a: 0, b: 0 }, parts: { a: [0], b: [0] }, split: false, label: 'Text', labels: { a: 'Text', b: 'Text' },
-        bbox: [100, 100, 500, 180], text: 0.4, text_raw: 0.4, text_kind: 'text', conventions: [], layout: 0,
-        label_agree: true, missing: [], score: 0.4, table: null,
-      }],
+      models: ['a', 'b'],
+      agreement: 0.5,
+      conventions: {},
+      clusters: [
+        {
+          id: 0,
+          members: { a: 0, b: 0 },
+          parts: { a: [0], b: [0] },
+          split: false,
+          label: 'Text',
+          labels: { a: 'Text', b: 'Text' },
+          bbox: [100, 100, 500, 180],
+          text: 0.4,
+          text_raw: 0.4,
+          text_kind: 'text',
+          conventions: [],
+          layout: 0,
+          label_agree: true,
+          missing: [],
+          score: 0.4,
+          table: null,
+        },
+      ],
     },
   }
   await openStudio()
@@ -505,19 +635,25 @@ it('puts a model\'s reading in place of one\'s own, records it for everyone and 
   fireEvent.keyDown(document.body, { key: '2' })
   await pass(1600)
   expect(server.blocks[1][0].content).toBe('one B')
-  expect(calls.find((c) => c.startsWith('POST /pages/1/consensus/decisions'))).toContain('"kind":"use_model","cluster_id":0,"model_key":"b"')
+  expect(calls.find((c) => c.startsWith('POST /pages/1/consensus/decisions'))).toContain(
+    '"kind":"use_model","cluster_id":0,"model_key":"b"',
+  )
   await press(t('annotate.undo'))
   await pass(1600)
   expect(server.blocks[1][0].content).toBe('text 1')
 })
 
 const compared = () => ({
-  run_id: 7, models: [], outputs: {},
+  run_id: 7,
+  models: [],
+  outputs: {},
   comparison: { models: [], agreement: 1, conventions: {}, clusters: [] },
 })
-const comparisonOpen = () => screen.getByRole('button', { name: t('consensus.toggle') }).getAttribute('aria-pressed') === 'true'
+const comparisonOpen = () =>
+  screen.getByRole('button', { name: t('consensus.toggle') }).getAttribute('aria-pressed') ===
+  'true'
 
-it('closes the comparison when a colleague\'s version no longer has one', async () => {
+it("closes the comparison when a colleague's version no longer has one", async () => {
   server.consensus = compared()
   await openStudio()
   await press(t('consensus.toggle'))
@@ -537,9 +673,13 @@ it('closes the comparison when a recognition replaces the whole page', async () 
   await openStudio()
   await press(t('consensus.toggle'))
   await press(t('work.recognize'))
-  fireEvent.click(screen.getByRole('radio', { name: new RegExp(`^${t('annotate.prefillModeAll')}`) }))
+  fireEvent.click(
+    screen.getByRole('radio', { name: new RegExp(`^${t('annotate.prefillModeAll')}`) }),
+  )
   await press(t('annotate.prefillRun'), screen.getByRole('dialog'))
-  expect(calls.find((c) => c.startsWith('prefill'))).toContain('"mode":"replace_all","confirm":true')
+  expect(calls.find((c) => c.startsWith('prefill'))).toContain(
+    '"mode":"replace_all","confirm":true',
+  )
   act(() => stream.options!.onEvent({ type: 'start' } as never))
   expect(seen.canvas.blocks).toEqual([])
   expect(comparisonOpen()).toBe(false)
@@ -550,7 +690,11 @@ it('verifies the page and opens the next one', async () => {
   await openStudio()
   await draw()
   await press(t('studio.verifyNext'))
-  const order = ['PUT /pages/1/annotations', 'POST /pages/1/approve', 'GET /pages/2/annotations'].map((c) => calls.findIndex((x) => x.startsWith(c)))
+  const order = [
+    'PUT /pages/1/annotations',
+    'POST /pages/1/approve',
+    'GET /pages/2/annotations',
+  ].map((c) => calls.findIndex((x) => x.startsWith(c)))
   expect(order.every((at, i) => at >= 0 && (i === 0 || at > order[i - 1]))).toBe(true)
   expect(search).toContain('page=2')
 })
@@ -569,7 +713,9 @@ it('does not approve a page with untouched table cells unless the person accepts
   await openStudio()
   await press(t('studio.verifyNext'))
   expect(calls.some((c) => c.includes('/approve'))).toBe(false)
-  expect(calls.find((c) => c.startsWith('confirm'))).toContain(t('annotate.blockRefOrder', { n: 2, label: t('labelNames.Text') }))
+  expect(calls.find((c) => c.startsWith('confirm'))).toContain(
+    t('annotate.blockRefOrder', { n: 2, label: t('labelNames.Text') }),
+  )
   await press(t('studio.verifyNext'))
   expect(calls).toContain('POST /pages/1/approve {"confirm_drafts":true}')
 })
@@ -603,14 +749,18 @@ it('isolates a StudioCanvas crash while keeping the toolbar and content pane int
     // Studio toolbar and Page content pane remain visible.
     expect(screen.getByRole('region', { name: t('content.paneAria') })).toBeInTheDocument()
     expect(screen.getByRole('button', { name: t('studio.verifyNext') })).toBeInTheDocument()
-    expect(screen.getByRole('heading', { name: t('errorBoundary.canvasTitle') })).toBeInTheDocument()
+    expect(
+      screen.getByRole('heading', { name: t('errorBoundary.canvasTitle') }),
+    ).toBeInTheDocument()
 
     // Retrying remounts StudioCanvas cleanly.
     canvasCrash.active = false
     fireEvent.click(screen.getByRole('button', { name: t('errorBoundary.retryCanvas') }))
     await pass(20)
     expect(screen.getByTestId('studio-canvas')).toBeInTheDocument()
-    expect(screen.queryByRole('heading', { name: t('errorBoundary.canvasTitle') })).not.toBeInTheDocument()
+    expect(
+      screen.queryByRole('heading', { name: t('errorBoundary.canvasTitle') }),
+    ).not.toBeInTheDocument()
   } finally {
     canvasCrash.active = false
     errSpy.mockRestore()
@@ -623,13 +773,21 @@ it('opens the preprocessing drawer, gates unavailable engines, and previews/reje
   await press(t('annotate.transformOpen'))
   const drawer = screen.getByRole('dialog', { name: t('annotate.transformTitle') })
   expect(calls).toContain('GET /pages/1/transform')
-  expect(within(drawer).getByRole('button', { name: t('annotate.transformEngine_monkeyocr') })).toBeDisabled()
-  expect(within(drawer).getByRole('button', { name: t('annotate.transformEngine_deskew') })).toBeEnabled()
+  expect(
+    within(drawer).getByRole('button', { name: t('annotate.transformEngine_monkeyocr') }),
+  ).toBeDisabled()
+  expect(
+    within(drawer).getByRole('button', { name: t('annotate.transformEngine_deskew') }),
+  ).toBeEnabled()
 
   await press(t('annotate.transformGenerate'), drawer)
   expect(calls).toContain('POST /pages/1/transform/candidate {"engine":"deskew"}')
-  const origImg = within(drawer).getByAltText(t('annotate.transformOriginalAlt')) as HTMLImageElement
-  const candImg = within(drawer).getByAltText(t('annotate.transformCandidateAlt')) as HTMLImageElement
+  const origImg = within(drawer).getByAltText(
+    t('annotate.transformOriginalAlt'),
+  ) as HTMLImageElement
+  const candImg = within(drawer).getByAltText(
+    t('annotate.transformCandidateAlt'),
+  ) as HTMLImageElement
   expect(origImg.src).toContain('/api/pages/1/transform-preview/original')
   expect(candImg.src).toContain('/api/pages/1/transform-preview/candidate')
   // Generating a proposal never mutates the page's blocks.
@@ -648,12 +806,21 @@ it('shows interactive corner and mesh overlays and submits geometry payloads', a
   await press(t('annotate.transformEngine_perspective'), drawer)
   expect(within(drawer).getByTestId('corner-handle-TL')).toBeInTheDocument()
   await press(t('annotate.transformGenerate'), drawer)
-  expect(calls.some((c) => c.startsWith('POST /pages/1/transform/candidate') && c.includes('"perspective_points"'))).toBe(true)
+  expect(
+    calls.some(
+      (c) =>
+        c.startsWith('POST /pages/1/transform/candidate') && c.includes('"perspective_points"'),
+    ),
+  ).toBe(true)
 
   await press(t('annotate.transformEngine_mesh'), drawer)
   expect(within(drawer).getByTestId('mesh-handle-0-0')).toBeInTheDocument()
   await press(t('annotate.transformGenerate'), drawer)
-  expect(calls.some((c) => c.startsWith('POST /pages/1/transform/candidate') && c.includes('"mesh_grid"'))).toBe(true)
+  expect(
+    calls.some(
+      (c) => c.startsWith('POST /pages/1/transform/candidate') && c.includes('"mesh_grid"'),
+    ),
+  ).toBe(true)
 })
 
 it('confirms before accepting a candidate, rotating 90° CW, or resetting on a page with blocks', async () => {

@@ -6,11 +6,11 @@
  */
 import { useEffect, useState } from 'react'
 import { createPortal } from 'react-dom'
+import { tn, useI18n } from '../i18n'
 import { apiDelete, apiPost } from '../lib/api'
 import { formatShortDate } from '../lib/dates'
 import { API_BASE } from '../lib/endpoints'
 import type { TrashedPageItem, TrashedProjectItem } from '../lib/types'
-import { useI18n, tn } from '../i18n'
 import { useConfirm } from './confirm'
 import { IconTrash } from './icons'
 import { ErrorNotice, Field, Loading, Modal } from './ui'
@@ -47,12 +47,13 @@ function DrawerShell({
   }, [onClose])
 
   return createPortal(
-    <div className="fixed inset-0 z-40 flex justify-end" role="dialog" aria-modal="true" aria-label={title}>
-      <div
-        className="fixed inset-0 bg-black/15"
-        onClick={onClose}
-        aria-hidden="true"
-      />
+    <div
+      className="fixed inset-0 z-40 flex justify-end"
+      role="dialog"
+      aria-modal="true"
+      aria-label={title}
+    >
+      <div className="fixed inset-0 bg-black/15" onClick={onClose} aria-hidden="true" />
       <aside className="relative z-10 flex h-full w-full max-w-[480px] flex-col border-l border-[color:var(--color-rule)] bg-[color:var(--color-sheet)] shadow-xl">
         <div className="border-b border-[color:var(--color-rule)] px-6 pt-5 pb-4">
           <div className="flex items-center justify-between gap-3">
@@ -181,7 +182,12 @@ export function PageTrashDrawer({
               type="button"
               className="btn"
               disabled={busyId !== null}
-              onClick={() => void restoreIds(items.map((i) => i.id), 'all')}
+              onClick={() =>
+                void restoreIds(
+                  items.map((i) => i.id),
+                  'all',
+                )
+              }
             >
               {t('trash.restoreAll')}
             </button>

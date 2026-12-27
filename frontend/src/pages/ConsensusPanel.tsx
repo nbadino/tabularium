@@ -7,18 +7,19 @@
  * - `ConsensusRunTray`: full-width active comparison module rendered below the page grid so
  *   file names, agreement percentages, open counts, and base-model adoption never truncate.
  */
+
+import { useQuery } from '@tanstack/react-query'
 import { useCallback, useEffect, useState } from 'react'
 import { Link } from 'react-router'
-import { useQuery } from '@tanstack/react-query'
-import { apiGet, apiPost } from '../lib/api'
-import { POLLING_QUERY_DEFAULTS, queryKeys } from '../lib/queries'
-import { useI18n } from '../i18n'
 import { useConfirm } from '../app/confirm'
-import { Badge, ErrorNotice } from '../app/ui'
-import { projectPath } from '../app/projectPaths'
-import type { AdoptResult } from '../studio/consensus'
-import { canUseSavedModel } from '../lib/defaultEngine'
 import type { SavedModel } from '../app/models/SavedModelsSection'
+import { projectPath } from '../app/projectPaths'
+import { Badge, ErrorNotice } from '../app/ui'
+import { useI18n } from '../i18n'
+import { apiGet, apiPost } from '../lib/api'
+import { canUseSavedModel } from '../lib/defaultEngine'
+import { POLLING_QUERY_DEFAULTS, queryKeys } from '../lib/queries'
+import type { AdoptResult } from '../studio/consensus'
 
 export type { SavedModel }
 
@@ -47,7 +48,13 @@ export interface ConsensusRunPage {
 
 const ACTIVE = new Set(['queued', 'running'])
 
-const STATE_MARK: Record<string, string> = { queued: '·', running: '…', finished: '✓', failed: '✕', cancelled: '–' }
+const STATE_MARK: Record<string, string> = {
+  queued: '·',
+  running: '…',
+  finished: '✓',
+  failed: '✕',
+  cancelled: '–',
+}
 
 export interface ConsensusState {
   profiles: SavedModel[]
@@ -81,7 +88,11 @@ export function useConsensusState(
   const [runPages, setRunPages] = useState<ConsensusRunPage[]>([])
   const [busy, setBusy] = useState(false)
   const [base, setBase] = useState('')
-  const [adopted, setAdopted] = useState<{ written: number; human: number; missing: number } | null>(null)
+  const [adopted, setAdopted] = useState<{
+    written: number
+    human: number
+    missing: number
+  } | null>(null)
   const [error, setError] = useState<unknown>(null)
 
   const loadProfiles = useCallback(async () => {
@@ -115,7 +126,9 @@ export function useConsensusState(
     queryKey: queryKeys.consensusRun(activeRun?.project_id ?? 0, activeRun?.id ?? 0),
     enabled: activeRun != null,
     queryFn: ({ signal }) =>
-      apiGet<ConsensusRun>(`/projects/${activeRun!.project_id}/consensus-runs/${activeRun!.id}`, { signal }),
+      apiGet<ConsensusRun>(`/projects/${activeRun!.project_id}/consensus-runs/${activeRun!.id}`, {
+        signal,
+      }),
     initialData: activeRun ?? undefined,
     initialDataUpdatedAt: runFetchedAt,
     refetchInterval: (q) => {
@@ -141,7 +154,9 @@ export function useConsensusState(
       return
     }
     let stale = false
-    void apiGet<{ items?: ConsensusRunPage[] }>(`/projects/${run.project_id}/consensus-runs/${run.id}/pages`)
+    void apiGet<{ items?: ConsensusRunPage[] }>(
+      `/projects/${run.project_id}/consensus-runs/${run.id}/pages`,
+    )
       .then((out) => {
         if (!stale) setRunPages(out.items ?? [])
       })
@@ -161,7 +176,9 @@ export function useConsensusState(
     try {
       const created = await apiPost<ConsensusRun>(`/projects/${projectId}/consensus-runs`, {
         page_ids: pageIds,
-        profile_ids: profiles.filter((p) => chosen.has(p.id) && canUseSavedModel(p)).map((p) => p.id),
+        profile_ids: profiles
+          .filter((p) => chosen.has(p.id) && canUseSavedModel(p))
+          .map((p) => p.id),
       })
       setRunFetchedAt(Date.now())
       setRun(created)
@@ -177,7 +194,9 @@ export function useConsensusState(
     if (!run) return
     setError(null)
     try {
-      setRun(await apiPost<ConsensusRun>(`/projects/${run.project_id}/consensus-runs/${run.id}/retry`))
+      setRun(
+        await apiPost<ConsensusRun>(`/projects/${run.project_id}/consensus-runs/${run.id}/retry`),
+      )
     } catch (e) {
       setError(e)
     }
@@ -187,7 +206,9 @@ export function useConsensusState(
     if (!run) return
     setError(null)
     try {
-      setRun(await apiPost<ConsensusRun>(`/projects/${run.project_id}/consensus-runs/${run.id}/cancel`))
+      setRun(
+        await apiPost<ConsensusRun>(`/projects/${run.project_id}/consensus-runs/${run.id}/cancel`),
+      )
     } catch (e) {
       setError(e)
     }
@@ -209,9 +230,12 @@ export function useConsensusState(
     setBusy(true)
     setError(null)
     try {
-      const out = await apiPost<AdoptResult>(`/projects/${run.project_id}/consensus-runs/${run.id}/adopt`, {
-        model_key: model.key,
-      })
+      const out = await apiPost<AdoptResult>(
+        `/projects/${run.project_id}/consensus-runs/${run.id}/adopt`,
+        {
+          model_key: model.key,
+        },
+      )
       setAdopted({
         written: out.written.length,
         human: out.skipped.filter((item) => item.reason === 'human_work').length,
@@ -261,7 +285,8 @@ export function ConsensusLauncher({
   const { profiles, chosen, setChosen, run, busy, error, clearError, start } = consensus
   const usableChosen = profiles.filter((p) => chosen.has(p.id) && canUseSavedModel(p)).length
   const isRunActive = Boolean(run && ACTIVE.has(run.state))
-  const canStart = canEdit && usableChosen >= 2 && pageIds.length > 0 && projectId !== '' && !busy && !isRunActive
+  const canStart =
+    canEdit && usableChosen >= 2 && pageIds.length > 0 && projectId !== '' && !busy && !isRunActive
 
   return (
     <div className="space-y-3" data-testid="compare-launcher">
@@ -277,7 +302,9 @@ export function ConsensusLauncher({
               <li key={profile.id}>
                 <label
                   className={`flex items-center justify-between gap-2.5 rounded-[var(--radius-sm)] border border-[color:var(--color-rule)] bg-[color:var(--color-sheet)] px-3 py-2 text-[13px] transition-colors ${
-                    ready ? 'cursor-pointer hover:border-[color:var(--color-rule-strong)]' : 'opacity-70'
+                    ready
+                      ? 'cursor-pointer hover:border-[color:var(--color-rule-strong)]'
+                      : 'opacity-70'
                   }`}
                 >
                   <span className="flex min-w-0 items-center gap-2.5">
@@ -294,7 +321,9 @@ export function ConsensusLauncher({
                         })
                       }
                     />
-                    <span className="min-w-0 truncate font-medium text-[color:var(--color-ink)]">{profile.name}</span>
+                    <span className="min-w-0 truncate font-medium text-[color:var(--color-ink)]">
+                      {profile.name}
+                    </span>
                   </span>
                   <Badge tone={ready ? 'ok' : 'warn'}>
                     {ready ? t('recognition.modelReady') : t('recognition.keyMissing')}
@@ -322,7 +351,9 @@ export function ConsensusLauncher({
           {t('consensus.start', { n: pageIds.length })}
         </button>
         {!canStart && !isRunActive && (
-          <p className="mt-1.5 text-[11px] text-[color:var(--color-ink-3)]">{t('consensus.pickTwo')}</p>
+          <p className="mt-1.5 text-[11px] text-[color:var(--color-ink-3)]">
+            {t('consensus.pickTwo')}
+          </p>
         )}
       </div>
     </div>
@@ -339,7 +370,8 @@ export function ConsensusRunTray({
   canEdit?: boolean
 }) {
   const { t, tn } = useI18n()
-  const { run, runPages, busy, base, setBase, adopted, clearAdopted, retry, cancel, adopt } = consensus
+  const { run, runPages, busy, base, setBase, adopted, clearAdopted, retry, cancel, adopt } =
+    consensus
   if (!run) return null
 
   const compared = runPages.filter((page) => page.agreement != null)
@@ -363,7 +395,10 @@ export function ConsensusRunTray({
       <div className="flex flex-wrap items-center justify-between gap-3 border-b border-[color:var(--color-rule)] px-4 py-3">
         <div className="min-w-0">
           <div className="flex flex-wrap items-center gap-2.5">
-            <h2 id="active-comparison-heading" className="text-[14px] font-semibold text-[color:var(--color-ink)]">
+            <h2
+              id="active-comparison-heading"
+              className="text-[14px] font-semibold text-[color:var(--color-ink)]"
+            >
               {t('consensus.activeComparison', { id: run.id })}
             </h2>
             <Badge tone={tone}>{t(`consensus.state.${run.state}`)}</Badge>
@@ -373,7 +408,9 @@ export function ConsensusRunTray({
           </p>
           {(ACTIVE.has(run.state) || run.failed > 0 || runPages.length > 0) && (
             <div className="mt-1 flex flex-wrap items-center gap-x-3 gap-y-0.5 text-[11px] text-[color:var(--color-ink-2)]">
-              <span>{t('consensus.progress', { done: run.succeeded + run.failed, total: run.total })}</span>
+              <span>
+                {t('consensus.progress', { done: run.succeeded + run.failed, total: run.total })}
+              </span>
               {run.failed > 0 && (
                 <span className="text-[color:var(--color-sig-text)]">
                   {t('consensus.failedCount', { n: run.failed })}
@@ -386,7 +423,11 @@ export function ConsensusRunTray({
                     const failed = runPages.filter((page) => page.states[m.key] === 'failed').length
                     return (
                       <span key={m.key}>
-                        {t('consensus.modelProgress', { name: m.name, done, total: runPages.length })}
+                        {t('consensus.modelProgress', {
+                          name: m.name,
+                          done,
+                          total: runPages.length,
+                        })}
                         {failed > 0 && (
                           <span className="ml-1 text-[color:var(--color-sig-text)]">
                             {tn('consensus.modelFailedPages', failed)}
@@ -399,7 +440,9 @@ export function ConsensusRunTray({
               )}
             </div>
           )}
-          {run.error && <p className="mt-1 text-[11px] text-[color:var(--color-sig-text)]">{run.error}</p>}
+          {run.error && (
+            <p className="mt-1 text-[11px] text-[color:var(--color-sig-text)]">{run.error}</p>
+          )}
         </div>
 
         <div className="flex flex-wrap items-center gap-2">
@@ -427,9 +470,12 @@ export function ConsensusRunTray({
 
       {target && (
         <p className="border-b border-[color:var(--color-rule)] bg-[color:var(--color-fill)]/50 px-4 py-1.5 text-[11px] text-[color:var(--color-ink-2)]">
-          {t(openCount(target) > 0 ? 'consensus.checkInStudioHint' : 'consensus.checkInStudioDone', {
-            name: target.name.split('/').pop() ?? target.name,
-          })}
+          {t(
+            openCount(target) > 0 ? 'consensus.checkInStudioHint' : 'consensus.checkInStudioDone',
+            {
+              name: target.name.split('/').pop() ?? target.name,
+            },
+          )}
         </p>
       )}
 
@@ -458,7 +504,10 @@ export function ConsensusRunTray({
                   <span
                     className="mono text-[12px] text-[color:var(--color-ink-3)]"
                     title={run.models
-                      .map((m) => `${m.name}: ${t(`consensus.state.${page.states[m.key] ?? 'queued'}`)}`)
+                      .map(
+                        (m) =>
+                          `${m.name}: ${t(`consensus.state.${page.states[m.key] ?? 'queued'}`)}`,
+                      )
                       .join(' · ')}
                   >
                     {run.models.map((m) => STATE_MARK[page.states[m.key] ?? 'queued']).join(' ')}
@@ -538,13 +587,20 @@ export function ConsensusRunTray({
             >
               {t('consensus.adoptAccept')}
             </button>
-            <span className="text-[11px] text-[color:var(--color-ink-3)]">{t('consensus.adoptRunHint')}</span>
+            <span className="text-[11px] text-[color:var(--color-ink-3)]">
+              {t('consensus.adoptRunHint')}
+            </span>
           </div>
           {ACTIVE.has(run.state) && (
-            <p className="mt-1 text-[11px] text-[color:var(--color-ink-2)]">{t('consensus.adoptWhileRunning')}</p>
+            <p className="mt-1 text-[11px] text-[color:var(--color-ink-2)]">
+              {t('consensus.adoptWhileRunning')}
+            </p>
           )}
           {adopted && (
-            <p className="mt-1 text-[11px] text-[color:var(--color-ink-2)]" data-testid="adopt-result">
+            <p
+              className="mt-1 text-[11px] text-[color:var(--color-ink-2)]"
+              data-testid="adopt-result"
+            >
               {tn('consensus.adoptWritten', adopted.written)}
               {adopted.human > 0 && ` · ${tn('consensus.adoptSkippedHuman', adopted.human)}`}
               {adopted.missing > 0 && ` · ${tn('consensus.adoptSkippedMissing', adopted.missing)}`}

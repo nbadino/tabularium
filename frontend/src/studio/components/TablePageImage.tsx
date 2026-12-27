@@ -3,10 +3,10 @@ import { IconScan, IconTable } from '../../app/icons'
 import { useI18n } from '../../i18n'
 import { API_BASE } from '../../lib/endpoints'
 import { clampViewport } from '../canvasGeometry'
-import { useKeyboardPan } from '../useKeyboardPan'
-import ViewportControls from './ViewportControls'
 import { useDisplaySettings } from '../useDisplaySettings'
+import { useKeyboardPan } from '../useKeyboardPan'
 import DisplayControlsPopover from './DisplayControlsPopover'
+import ViewportControls from './ViewportControls'
 
 interface ImageView {
   x: number
@@ -45,7 +45,13 @@ export default function TablePageImage({
   const display = useDisplaySettings()
   const scanFilter = display.filter !== 'none' ? display.filter : undefined
   const viewport = useRef<HTMLDivElement>(null)
-  const drag = useRef<{ pointerId: number; x: number; y: number; startX: number; startY: number } | null>(null)
+  const drag = useRef<{
+    pointerId: number
+    x: number
+    y: number
+    startX: number
+    startY: number
+  } | null>(null)
   const [size, setSize] = useState({ w: 0, h: 0 })
   const [natural, setNatural] = useState(imageSize ?? { w: 0, h: 0 })
   const [view, setView] = useState<ImageView>({ x: 0, y: 0, scale: 1 })
@@ -97,7 +103,10 @@ export default function TablePageImage({
   // downloaded, so the characters stay legible even on scans of over 10 megapixels.
   const tiles = useMemo(() => {
     if (!pageId || !natural.w || !natural.h || !size.w || !size.h) return []
-    const level = Math.max(0, Math.min(8, Math.round(Math.log2(1 / Math.max(tileView.scale, 0.01)))))
+    const level = Math.max(
+      0,
+      Math.min(8, Math.round(Math.log2(1 / Math.max(tileView.scale, 0.01)))),
+    )
     const factor = 2 ** level
     const left = Math.max(0, -tileView.x / tileView.scale)
     const top = Math.max(0, -tileView.y / tileView.scale)
@@ -132,55 +141,72 @@ export default function TablePageImage({
   useEffect(() => {
     if (!focus || !natural.w || !natural.h || !size.w || !size.h) return
     const bandHeight = (focus.y1 - focus.y0) * natural.h
-    const scale = Math.min(4, Math.max(size.w / natural.w * 0.96, bandHeight > 0 ? 48 / bandHeight : 0))
-    const cx = (focus.x0 + focus.x1) / 2 * natural.w
-    const cy = (focus.y0 + focus.y1) / 2 * natural.h
+    const scale = Math.min(
+      4,
+      Math.max((size.w / natural.w) * 0.96, bandHeight > 0 ? 48 / bandHeight : 0),
+    )
+    const cx = ((focus.x0 + focus.x1) / 2) * natural.w
+    const cy = ((focus.y0 + focus.y1) / 2) * natural.h
     setView({ scale, x: size.w / 2 - cx * scale, y: size.h / 2 - cy * scale })
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [focusKey, natural.w, natural.h, size.w, size.h])
 
-  const zoomAt = useCallback((factor: number, point?: { x: number; y: number }) => {
-    const rect = viewport.current?.getBoundingClientRect()
-    if (!rect) return
-    const focus = point ?? { x: size.w / 2, y: size.h / 2 }
-    setView((current) => {
-      const scale = Math.max(0.06, Math.min(12, current.scale * factor))
-      const localX = focus.x - current.x
-      const localY = focus.y - current.y
-      return {
-        scale,
-        x: focus.x - localX * (scale / current.scale),
-        y: focus.y - localY * (scale / current.scale),
-      }
-    })
-  }, [size.h, size.w])
+  const zoomAt = useCallback(
+    (factor: number, point?: { x: number; y: number }) => {
+      const rect = viewport.current?.getBoundingClientRect()
+      if (!rect) return
+      const focus = point ?? { x: size.w / 2, y: size.h / 2 }
+      setView((current) => {
+        const scale = Math.max(0.06, Math.min(12, current.scale * factor))
+        const localX = focus.x - current.x
+        const localY = focus.y - current.y
+        return {
+          scale,
+          x: focus.x - localX * (scale / current.scale),
+          y: focus.y - localY * (scale / current.scale),
+        }
+      })
+    },
+    [size.h, size.w],
+  )
   const zoomAtRef = useRef(zoomAt)
   zoomAtRef.current = zoomAt
 
-  const panBy = useCallback((dx: number, dy: number) => {
-    if (!dx && !dy) return
-    setView((current) => {
-      const next = { x: current.x + dx, y: current.y + dy, scale: current.scale }
-      if (natural.w > 0 && natural.h > 0 && size.w > 0 && size.h > 0) {
-        const clamped = clampViewport({ x: next.x, y: next.y, k: next.scale }, size, natural)
-        return { x: clamped.x, y: clamped.y, scale: clamped.k }
-      }
-      return next
-    })
-    if (dx > 0) setAnnouncement(t('canvas.announcePanLeft'))
-    else if (dx < 0) setAnnouncement(t('canvas.announcePanRight'))
-    else if (dy > 0) setAnnouncement(t('canvas.announcePanUp'))
-    else if (dy < 0) setAnnouncement(t('canvas.announcePanDown'))
-  }, [natural, size, t])
+  const panBy = useCallback(
+    (dx: number, dy: number) => {
+      if (!dx && !dy) return
+      setView((current) => {
+        const next = { x: current.x + dx, y: current.y + dy, scale: current.scale }
+        if (natural.w > 0 && natural.h > 0 && size.w > 0 && size.h > 0) {
+          const clamped = clampViewport({ x: next.x, y: next.y, k: next.scale }, size, natural)
+          return { x: clamped.x, y: clamped.y, scale: clamped.k }
+        }
+        return next
+      })
+      if (dx > 0) setAnnouncement(t('canvas.announcePanLeft'))
+      else if (dx < 0) setAnnouncement(t('canvas.announcePanRight'))
+      else if (dy > 0) setAnnouncement(t('canvas.announcePanUp'))
+      else if (dy < 0) setAnnouncement(t('canvas.announcePanDown'))
+    },
+    [natural, size, t],
+  )
 
   const handleZoomOut = useCallback(() => {
     zoomAt(0.8)
-    setAnnouncement(t('canvas.announceZoom', { pct: Math.round(Math.max(0.06, Math.min(12, view.scale * 0.8)) * 100) }))
+    setAnnouncement(
+      t('canvas.announceZoom', {
+        pct: Math.round(Math.max(0.06, Math.min(12, view.scale * 0.8)) * 100),
+      }),
+    )
   }, [t, view.scale, zoomAt])
 
   const handleZoomIn = useCallback(() => {
     zoomAt(1.25)
-    setAnnouncement(t('canvas.announceZoom', { pct: Math.round(Math.max(0.06, Math.min(12, view.scale * 1.25)) * 100) }))
+    setAnnouncement(
+      t('canvas.announceZoom', {
+        pct: Math.round(Math.max(0.06, Math.min(12, view.scale * 1.25)) * 100),
+      }),
+    )
   }, [t, view.scale, zoomAt])
 
   const handleFit = useCallback(() => {
@@ -223,15 +249,27 @@ export default function TablePageImage({
           y: event.clientY - rect.top,
         })
       } else {
-        setView((current) => ({ ...current, x: current.x - event.deltaX, y: current.y - event.deltaY }))
+        setView((current) => ({
+          ...current,
+          x: current.x - event.deltaX,
+          y: current.y - event.deltaY,
+        }))
       }
     }
-    const distance = (touches: TouchList) => Math.max(1, Math.hypot(
-      touches[1].clientX - touches[0].clientX,
-      touches[1].clientY - touches[0].clientY,
-    ))
+    const distance = (touches: TouchList) =>
+      Math.max(
+        1,
+        Math.hypot(
+          touches[1].clientX - touches[0].clientX,
+          touches[1].clientY - touches[0].clientY,
+        ),
+      )
     const onTouchStart = (event: TouchEvent) => {
-      if (event.touches.length !== 2 || !overScan(event.touches[0].clientX, event.touches[0].clientY)) return
+      if (
+        event.touches.length !== 2 ||
+        !overScan(event.touches[0].clientX, event.touches[0].clientY)
+      )
+        return
       event.preventDefault()
       event.stopPropagation()
       pinchActive = true
@@ -255,18 +293,33 @@ export default function TablePageImage({
     }
     const onGestureStart = (event: Event) => {
       const point = event as Event & { clientX?: number; clientY?: number; scale?: number }
-      if (typeof point.scale !== 'number' || typeof point.clientX !== 'number' || typeof point.clientY !== 'number' || !overScan(point.clientX, point.clientY)) return
+      if (
+        typeof point.scale !== 'number' ||
+        typeof point.clientX !== 'number' ||
+        typeof point.clientY !== 'number' ||
+        !overScan(point.clientX, point.clientY)
+      )
+        return
       event.preventDefault()
       event.stopPropagation()
       gestureScale = 1
     }
     const onGestureChange = (event: Event) => {
       const point = event as Event & { clientX?: number; clientY?: number; scale?: number }
-      if (typeof point.scale !== 'number' || typeof point.clientX !== 'number' || typeof point.clientY !== 'number' || !overScan(point.clientX, point.clientY)) return
+      if (
+        typeof point.scale !== 'number' ||
+        typeof point.clientX !== 'number' ||
+        typeof point.clientY !== 'number' ||
+        !overScan(point.clientX, point.clientY)
+      )
+        return
       event.preventDefault()
       event.stopPropagation()
       const rect = node.getBoundingClientRect()
-      zoomAtRef.current(point.scale / Math.max(gestureScale, 0.01), { x: point.clientX - rect.left, y: point.clientY - rect.top })
+      zoomAtRef.current(point.scale / Math.max(gestureScale, 0.01), {
+        x: point.clientX - rect.left,
+        y: point.clientY - rect.top,
+      })
       gestureScale = point.scale
     }
     window.addEventListener('wheel', onWheel, { capture: true, passive: false })
@@ -291,7 +344,13 @@ export default function TablePageImage({
     if (event.button !== 0) return
     event.preventDefault()
     event.currentTarget.setPointerCapture(event.pointerId)
-    drag.current = { pointerId: event.pointerId, x: view.x, y: view.y, startX: event.clientX, startY: event.clientY }
+    drag.current = {
+      pointerId: event.pointerId,
+      x: view.x,
+      y: view.y,
+      startX: event.clientX,
+      startY: event.clientY,
+    }
     setDragging(true)
   }
   const onPointerMove = (event: React.PointerEvent<HTMLDivElement>) => {
@@ -309,17 +368,26 @@ export default function TablePageImage({
   }
 
   return (
-    <section className="flex min-h-0 min-w-0 flex-1 flex-col border border-[color:var(--color-rule)]" aria-label={t('table.pageImage')}>
+    <section
+      className="flex min-h-0 min-w-0 flex-1 flex-col border border-[color:var(--color-rule)]"
+      aria-label={t('table.pageImage')}
+    >
       <div className="flex shrink-0 items-center gap-1 border-b border-[color:var(--color-rule)] bg-[color:var(--color-fill)] px-2 py-1">
         {onModeChange && (
-          <div role="group" aria-label={t('table.imageMode')} className="mr-auto inline-flex overflow-hidden rounded-[var(--radius-sm)] border border-[color:var(--color-rule-strong)] bg-[color:var(--color-sheet)]">
+          <div
+            role="group"
+            aria-label={t('table.imageMode')}
+            className="mr-auto inline-flex overflow-hidden rounded-[var(--radius-sm)] border border-[color:var(--color-rule-strong)] bg-[color:var(--color-sheet)]"
+          >
             <button
               type="button"
               aria-pressed={mode === 'crop'}
               title={t('table.tableCrop')}
               onClick={() => onModeChange('crop')}
               className={`flex h-6 items-center justify-center gap-1 whitespace-nowrap border-r border-[color:var(--color-rule)] px-2 text-[11px] font-medium transition-colors ${
-                mode === 'crop' ? 'bg-[color:var(--color-ink)] text-white' : 'text-[color:var(--color-ink-2)] hover:bg-[color:var(--color-fill-2)]'
+                mode === 'crop'
+                  ? 'bg-[color:var(--color-ink)] text-white'
+                  : 'text-[color:var(--color-ink-2)] hover:bg-[color:var(--color-fill-2)]'
               }`}
             >
               <IconTable size={12} />
@@ -331,7 +399,9 @@ export default function TablePageImage({
               title={t('table.wholePage')}
               onClick={() => onModeChange('page')}
               className={`flex h-6 items-center justify-center gap-1 whitespace-nowrap px-2 text-[11px] font-medium transition-colors ${
-                mode === 'page' ? 'bg-[color:var(--color-ink)] text-white' : 'text-[color:var(--color-ink-2)] hover:bg-[color:var(--color-fill-2)]'
+                mode === 'page'
+                  ? 'bg-[color:var(--color-ink)] text-white'
+                  : 'text-[color:var(--color-ink-2)] hover:bg-[color:var(--color-fill-2)]'
               }`}
             >
               <IconScan size={12} />
@@ -372,21 +442,25 @@ export default function TablePageImage({
         onKeyDown={onViewportKeyDown}
       >
         <img
-            data-fade
-            src={src}
-            alt={t('table.pageImage')}
-            draggable={false}
-            onLoad={(event) => {
-              if (!imageSize?.w) setNatural({ w: event.currentTarget.naturalWidth, h: event.currentTarget.naturalHeight })
-            }}
-            className="pointer-events-none absolute left-0 top-0 max-w-none select-none shadow-md"
-            style={{
-              width: natural.w || 'auto',
-              height: natural.h || 'auto',
-              transform: `translate(${view.x}px, ${view.y}px) scale(${view.scale})`,
-              transformOrigin: 'top left',
-              filter: scanFilter,
-            }}
+          data-fade
+          src={src}
+          alt={t('table.pageImage')}
+          draggable={false}
+          onLoad={(event) => {
+            if (!imageSize?.w)
+              setNatural({
+                w: event.currentTarget.naturalWidth,
+                h: event.currentTarget.naturalHeight,
+              })
+          }}
+          className="pointer-events-none absolute left-0 top-0 max-w-none select-none shadow-md"
+          style={{
+            width: natural.w || 'auto',
+            height: natural.h || 'auto',
+            transform: `translate(${view.x}px, ${view.y}px) scale(${view.scale})`,
+            transformOrigin: 'top left',
+            filter: scanFilter,
+          }}
         />
         {tiles.map((tile) => (
           <img
@@ -416,7 +490,9 @@ export default function TablePageImage({
               height: (focus.y1 - focus.y0) * natural.h * view.scale,
             }}
           >
-            <span className="absolute -top-5 left-0 whitespace-nowrap bg-[#a3000e] px-1 text-2xs font-semibold text-white">{focus.label}</span>
+            <span className="absolute -top-5 left-0 whitespace-nowrap bg-[#a3000e] px-1 text-2xs font-semibold text-white">
+              {focus.label}
+            </span>
           </div>
         )}
       </div>

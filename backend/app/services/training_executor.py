@@ -4,6 +4,7 @@ The recipe describes *what* to run and is identical for local and remote. The ex
 *where*: the manifest and the script are synchronised unchanged, while the remote run is
 executed from its own directory.
 """
+
 from __future__ import annotations
 
 import hashlib
@@ -57,7 +58,9 @@ def validate_ssh_key_path(value: str) -> str:
     except ValueError as exc:
         raise ValueError("SSH key path must be inside the managed SSH key directory") from exc
     if candidate == key_dir or not candidate.is_file():
-        raise ValueError("SSH key path must be an existing file inside the managed SSH key directory")
+        raise ValueError(
+            "SSH key path must be an existing file inside the managed SSH key directory"
+        )
     return str(candidate)
 
 
@@ -104,7 +107,9 @@ class TrainingRecipe:
 
     def write_manifest(self) -> Path:
         target = self.run_dir / "recipe.json"
-        target.write_text(json.dumps(self.manifest(), ensure_ascii=False, indent=2), encoding="utf-8")
+        target.write_text(
+            json.dumps(self.manifest(), ensure_ascii=False, indent=2), encoding="utf-8"
+        )
         return target
 
 
@@ -154,12 +159,16 @@ class SshExecutor:
         if self.known_hosts is None or not self.known_hosts.is_file():
             raise ValueError("SSH known_hosts required and not found")
         options = [
-            "-F", "/dev/null",
-            "-p", str(self.port),
-            "-o", "StrictHostKeyChecking=yes",
+            "-F",
+            "/dev/null",
+            "-p",
+            str(self.port),
+            "-o",
+            "StrictHostKeyChecking=yes",
             # In quotes: ssh reads the value as a space-separated list, and a data root with a
             # space broke the path (see `cloud_manager._known_hosts_option`).
-            "-o", f'UserKnownHostsFile="{self.known_hosts}"',
+            "-o",
+            f'UserKnownHostsFile="{self.known_hosts}"',
         ]
         if self.key_path:
             options.extend(["-i", self.key_path])
@@ -192,7 +201,9 @@ class SshExecutor:
             raise ValueError("invalid remote run path")
         return f"{root}/{name}"
 
-    def run(self, command: str, *, timeout: float | None = None) -> subprocess.CompletedProcess[str]:
+    def run(
+        self, command: str, *, timeout: float | None = None
+    ) -> subprocess.CompletedProcess[str]:
         """Run a command on the remote host with the key and the host key already pinned."""
         return subprocess.run(
             ["ssh", *self._options(), "--", self._target(), command],
@@ -221,9 +232,14 @@ class SshExecutor:
         remote = f"{self._target()}:{remote_path.rstrip('/')}/"
         local_dir.mkdir(parents=True, exist_ok=True)
         command = [
-            "rsync", "--archive", "--checksum", "--progress",
-            "-e", "ssh " + " ".join(shlex.quote(x) for x in self._options()),
-            remote, f"{local_dir}/",
+            "rsync",
+            "--archive",
+            "--checksum",
+            "--progress",
+            "-e",
+            "ssh " + " ".join(shlex.quote(x) for x in self._options()),
+            remote,
+            f"{local_dir}/",
         ]
         if log_file is None:
             subprocess.run(command, check=True)
@@ -239,11 +255,17 @@ class SshExecutor:
         remote_path = remote_path.rstrip("/")
         made = self.run(f"mkdir -p {shlex.quote(remote_path)}", timeout=60)
         if made.returncode != 0:
-            raise RuntimeError(f"cannot create {remote_path} on the remote host: {(made.stderr or '')[-300:]}")
+            raise RuntimeError(
+                f"cannot create {remote_path} on the remote host: {(made.stderr or '')[-300:]}"
+            )
         command = [
-            "rsync", "--archive", "--checksum",
-            "-e", "ssh " + " ".join(shlex.quote(x) for x in self._options()),
-            f"{local_dir}/", f"{self._target()}:{remote_path}/",
+            "rsync",
+            "--archive",
+            "--checksum",
+            "-e",
+            "ssh " + " ".join(shlex.quote(x) for x in self._options()),
+            f"{local_dir}/",
+            f"{self._target()}:{remote_path}/",
         ]
         if log_file is None:
             subprocess.run(command, check=True)
@@ -267,11 +289,20 @@ class SshExecutor:
     def sync_argv(self, recipe: TrainingRecipe) -> list[str]:
         remote = f"{self._target()}:{self._remote_dir(recipe)}/"
         return [
-            "rsync", "--archive", "--checksum", "--delete", "--out-format=TABULARIUM_FILE:%l:%b:%n",
-            "--exclude=activity.json", "--exclude=activity.json.tmp",
-            "--exclude=train.log", "--exclude=prepare.log", "--exclude=metrics.jsonl",
-            "-e", "ssh " + " ".join(shlex.quote(x) for x in self._options()),
-            f"{recipe.run_dir}/", remote,
+            "rsync",
+            "--archive",
+            "--checksum",
+            "--delete",
+            "--out-format=TABULARIUM_FILE:%l:%b:%n",
+            "--exclude=activity.json",
+            "--exclude=activity.json.tmp",
+            "--exclude=train.log",
+            "--exclude=prepare.log",
+            "--exclude=metrics.jsonl",
+            "-e",
+            "ssh " + " ".join(shlex.quote(x) for x in self._options()),
+            f"{recipe.run_dir}/",
+            remote,
         ]
 
     def launch_argv(self, recipe: TrainingRecipe) -> list[str]:
@@ -281,14 +312,12 @@ class SshExecutor:
             "nohup setsid sh -c 'bash train.sh > train.log 2>&1; code=$?; "
             "if [ -d checkpoints ]; then (cd checkpoints && find . -type f -exec sha256sum {} +) > artifacts.sha256; "
             "else : > artifacts.sha256; fi; "
-            "printf \"%s\\n\" \"$code\" > .exit_code; exit \"$code\"' "
+            'printf "%s\\n" "$code" > .exit_code; exit "$code"\' '
             "> /dev/null 2>&1 < /dev/null & printf '%s\\n' \"$!\""
         )
         return ["ssh", *self._options(), "--", self._target(), command]
 
-    def _stream(
-        self, command: list[str], stream, on_line: Callable[[str], None]
-    ) -> int:
+    def _stream(self, command: list[str], stream, on_line: Callable[[str], None]) -> int:
         """Run a command, tee its output to `stream`, report every line, return the code.
 
         Separate from `launch` for one reason: the progress of a sync is a stream (rsync
@@ -311,23 +340,49 @@ class SshExecutor:
         with log_file.open("ab") as stream:
             stream.write(f">> sync {self._target()}:{self._remote_dir(recipe)}\n".encode())
             stream.flush()
-            subprocess.run(self.mkdir_argv(recipe), check=True, stdout=stream, stderr=subprocess.STDOUT)
-            files = [item for item in recipe.run_dir.rglob("*") if item.is_file() and item.name not in {"activity.json", "activity.json.tmp", "train.log", "prepare.log", "metrics.jsonl"}]
-            activity = {"stage": "sync", "started_at": time.time(), "files_done": 0,
-                        "files_total": len(files), "bytes_done": 0,
-                        "bytes_total": sum(item.stat().st_size for item in files)}
+            subprocess.run(
+                self.mkdir_argv(recipe), check=True, stdout=stream, stderr=subprocess.STDOUT
+            )
+            files = [
+                item
+                for item in recipe.run_dir.rglob("*")
+                if item.is_file()
+                and item.name
+                not in {
+                    "activity.json",
+                    "activity.json.tmp",
+                    "train.log",
+                    "prepare.log",
+                    "metrics.jsonl",
+                }
+            ]
+            activity = {
+                "stage": "sync",
+                "started_at": time.time(),
+                "files_done": 0,
+                "files_total": len(files),
+                "bytes_done": 0,
+                "bytes_total": sum(item.stat().st_size for item in files),
+            }
+
             def publish_activity() -> None:
                 activity["updated_at"] = time.time()
                 temporary = recipe.run_dir / "activity.json.tmp"
                 temporary.write_text(json.dumps(activity), encoding="utf-8")
                 temporary.replace(recipe.run_dir / "activity.json")
+
             publish_activity()
             command = self.sync_argv(recipe)
 
             def on_line(line: str) -> None:
                 if line.startswith("TABULARIUM_FILE:"):
                     parts = line.split(":", 3)
-                    if len(parts) == 4 and parts[1].isdigit() and parts[2].isdigit() and not parts[3].endswith("/"):
+                    if (
+                        len(parts) == 4
+                        and parts[1].isdigit()
+                        and parts[2].isdigit()
+                        and not parts[3].endswith("/")
+                    ):
                         activity["files_done"] += 1
                         activity["bytes_done"] += int(parts[1])
                         publish_activity()
@@ -399,7 +454,9 @@ class RemoteProcess:
             timeout=timeout,
         )
 
-    def _remote_with_retry(self, command: str, *, timeout: float) -> subprocess.CompletedProcess[str]:
+    def _remote_with_retry(
+        self, command: str, *, timeout: float
+    ) -> subprocess.CompletedProcess[str]:
         """Run a remote command, retrying transport failures with backoff.
 
         A transport failure is a timeout, an OSError, or ssh's own exit code
@@ -441,13 +498,16 @@ class RemoteProcess:
                 parts = [part.strip() for part in line.split(",")]
                 if len(parts) >= 6:
                     try:
-                        gpus.append({
-                            "index": parts[0], "name": parts[1],
-                            "memory_total": int(float(parts[2])),
-                            "memory_used": int(float(parts[3])),
-                            "utilization": int(float(parts[4])),
-                            "temp": int(float(parts[5])),
-                        })
+                        gpus.append(
+                            {
+                                "index": parts[0],
+                                "name": parts[1],
+                                "memory_total": int(float(parts[2])),
+                                "memory_used": int(float(parts[3])),
+                                "utilization": int(float(parts[4])),
+                                "temp": int(float(parts[5])),
+                            }
+                        )
                     except ValueError:
                         continue
         self._gpu_cache = (time.monotonic(), gpus)
@@ -455,7 +515,9 @@ class RemoteProcess:
 
     def _sync_log(self) -> None:
         try:
-            result = self._remote(f"cat {shlex.quote(self.executor._remote_dir(self.recipe))}/train.log")
+            result = self._remote(
+                f"cat {shlex.quote(self.executor._remote_dir(self.recipe))}/train.log"
+            )
         except (OSError, subprocess.SubprocessError):
             return
         if result.returncode == 0:
@@ -475,9 +537,13 @@ class RemoteProcess:
         destination.mkdir(parents=True, exist_ok=True)
         remote = f"{self.executor._target()}:{self.executor._remote_dir(self.recipe)}/checkpoints/"
         command = [
-            "rsync", "--archive", "--checksum",
-            "-e", "ssh " + " ".join(shlex.quote(x) for x in self.executor._options()),
-            remote, f"{destination}/",
+            "rsync",
+            "--archive",
+            "--checksum",
+            "-e",
+            "ssh " + " ".join(shlex.quote(x) for x in self.executor._options()),
+            remote,
+            f"{destination}/",
         ]
         for attempt in range(self.POST_TRAINING_ATTEMPTS):
             if attempt:
@@ -497,23 +563,46 @@ class RemoteProcess:
                 timeout=self.MANIFEST_TIMEOUT_S,
             )
         except RemoteTransportError as exc:
-            return {"ok": False, "checked": 0, "errors": [str(exc)], "downloaded": True, "manifest": "unreachable"}
+            return {
+                "ok": False,
+                "checked": 0,
+                "errors": [str(exc)],
+                "downloaded": True,
+                "manifest": "unreachable",
+            }
         if manifest_result.returncode != 0:
-            return {"ok": False, "checked": 0, "errors": ["remote manifest missing"], "downloaded": True, "manifest": "missing"}
+            return {
+                "ok": False,
+                "checked": 0,
+                "errors": ["remote manifest missing"],
+                "downloaded": True,
+                "manifest": "missing",
+            }
         manifest = destination.parent / "remote-artifacts.sha256"
         import re
-        framed = re.search(r"__TABULARIUM_MANIFEST_BEGIN__\n(.*?)\n__TABULARIUM_MANIFEST_END__", manifest_result.stdout, re.DOTALL)
+
+        framed = re.search(
+            r"__TABULARIUM_MANIFEST_BEGIN__\n(.*?)\n__TABULARIUM_MANIFEST_END__",
+            manifest_result.stdout,
+            re.DOTALL,
+        )
         if not framed or not framed.group(1).strip():
             return {
-                "ok": False, "checked": 0,
+                "ok": False,
+                "checked": 0,
                 "errors": ["empty remote manifest: no checkpoint recovered"],
-                "downloaded": True, "manifest": "empty",
+                "downloaded": True,
+                "manifest": "empty",
             }
         # Preserve the entire framed manifest: malformed entries must fail
         # validation rather than silently disappear with the provider banner.
         manifest.write_text(framed.group(1), encoding="utf-8")
         result = verify_manifest(destination, manifest)
-        return {**result, "downloaded": True, "manifest": "verified" if result.get("ok") else "mismatch"}
+        return {
+            **result,
+            "downloaded": True,
+            "manifest": "verified" if result.get("ok") else "mismatch",
+        }
 
     def poll(self) -> int | None:
         if self._returncode is not None:
@@ -522,7 +611,8 @@ class RemoteProcess:
         try:
             result = self._remote(
                 f"code=$(cat {shlex.quote(self.executor._remote_dir(self.recipe))}/.exit_code) "
-                + "&& printf 'TABULARIUM_EXIT=%s\\n' " + '\"$code\"'
+                + "&& printf 'TABULARIUM_EXIT=%s\\n' "
+                + '"$code"'
             )
         except (OSError, subprocess.SubprocessError):
             result = None
@@ -530,6 +620,7 @@ class RemoteProcess:
             # Provider login banners can be printed on stdout. Only our marked
             # protocol response is an exit code; malformed output is unknown.
             import re
+
             match = re.search(r"^TABULARIUM_EXIT=(-?\d+)\s*$", result.stdout, re.MULTILINE)
             if match:
                 self._returncode = int(match.group(1))
@@ -584,7 +675,9 @@ def executor_from_config(cfg: dict, *, known_hosts: Path | None = None) -> Train
     if provider == "local":
         return LocalProcessExecutor()
     if provider in {"ssh", "vast", "runpod"}:
-        executor_type = {"ssh": SshExecutor, "vast": VastExecutor, "runpod": RunPodExecutor}[provider]
+        executor_type = {"ssh": SshExecutor, "vast": VastExecutor, "runpod": RunPodExecutor}[
+            provider
+        ]
         raw_key_path = cfg.get("ssh_key_path")
         key_path = validate_ssh_key_path(str(raw_key_path)) if raw_key_path else None
         if key_path is None and provider in {"vast", "runpod"}:

@@ -3,17 +3,17 @@
 The files are what the Indra gateway's reader returns for a page (`blocks` with a
 label, a pixel box and the text), one `<page id>.json` per page.
 """
+
 from __future__ import annotations
 
 import json
 from pathlib import Path
 
 import pytest
-from fastapi.testclient import TestClient
-from PIL import Image
-
 from app.db import connect
 from app.main import app
+from fastapi.testclient import TestClient
+from PIL import Image
 
 ADAPTER = "indra-lloyds"
 OTSL = "<fcel>VESSEL—Owner<fcel>Flg<nl><fcel>Triona (B.P.C.)<fcel>Br"
@@ -37,7 +37,11 @@ def _result(**extra) -> dict:
         "otsl": OTSL,
         "blocks": [
             {"label": "Title", "bbox": [60.0, 6.0, 140.0, 18.0], "text": "LLOYD'S SHIPPING INDEX"},
-            {"label": "Issue-date", "bbox": [150.0, 6.0, 198.0, 18.0], "text": "[Mon., Apr. 3, 1950."},
+            {
+                "label": "Issue-date",
+                "bbox": [150.0, 6.0, 198.0, 18.0],
+                "text": "[Mon., Apr. 3, 1950.",
+            },
             {"label": "Table", "bbox": [0.0, 30.0, 200.0, 270.0], "text": OTSL},
         ],
         "image": "somewhere-else.tif",
@@ -56,7 +60,8 @@ def _blocks(page_id: int) -> list[dict]:
     with connect() as conn:
         rows = conn.execute(
             "SELECT label,content,prefill_source,confirmed,recognition_run_id,points "
-            "FROM blocks WHERE page_id=? ORDER BY order_idx,id", (page_id,),
+            "FROM blocks WHERE page_id=? ORDER BY order_idx,id",
+            (page_id,),
         ).fetchall()
     return [dict(row) for row in rows]
 
@@ -148,7 +153,9 @@ def test_drafts_are_replaced_and_verified_blocks_kept(tmp_path):
                 (page_id, "Text", "text", points, "verified by a person", 1, "rapidocr:0.99", 1),
             )
         report = recognition.import_results(
-            project_id, _results(tmp_path / "results", page_ids), adapter_id=ADAPTER,
+            project_id,
+            _results(tmp_path / "results", page_ids),
+            adapter_id=ADAPTER,
         )
         assert report["imported"] == 1
         contents = [block["content"] for block in _blocks(page_id)]
@@ -164,7 +171,7 @@ def test_a_result_that_does_not_fit_the_page_fails_that_page_only(tmp_path):
         project_id, page_ids = _project(client, tmp_path, pages=2)
         source = _results(tmp_path / "results", page_ids)
         wrong = _result()
-        wrong["blocks"][2]["bbox"] = [0.0, 30.0, 2868.0, 3613.0]   # another scan's pixels
+        wrong["blocks"][2]["bbox"] = [0.0, 30.0, 2868.0, 3613.0]  # another scan's pixels
         (source / f"{page_ids[0]}.json").write_text(json.dumps(wrong), encoding="utf-8")
         (source / f"{page_ids[1]}.json").write_text(json.dumps(_result()), encoding="utf-8")
         report = recognition.import_results(project_id, source, adapter_id=ADAPTER)
@@ -188,7 +195,9 @@ def test_a_straightened_page_is_not_given_boxes_read_on_the_original(tmp_path):
         Image.new("RGB", (200, 300), "white").save(master)
         pagesvc.mark_transform(page_ids[0], "deskew", (200, 300), details={"angle": 1.0})
         report = recognition.import_results(
-            project_id, _results(tmp_path / "results", page_ids), adapter_id=ADAPTER,
+            project_id,
+            _results(tmp_path / "results", page_ids),
+            adapter_id=ADAPTER,
         )
         assert report["selected"] == 0 and report["skipped"]["transformed"] == 1
         assert _blocks(page_ids[0]) == []
@@ -200,7 +209,9 @@ def test_the_results_are_split_into_runs_of_a_bounded_size(tmp_path):
     with TestClient(app) as client:
         project_id, page_ids = _project(client, tmp_path)
         source = _results(tmp_path / "results", page_ids)
-        report = recognition.import_results(project_id, source, adapter_id=ADAPTER, chunk=2, limit=3)
+        report = recognition.import_results(
+            project_id, source, adapter_id=ADAPTER, chunk=2, limit=3
+        )
         assert len(report["runs"]) == 2 and report["imported"] == 3
 
 
@@ -221,7 +232,15 @@ def test_the_command_reports_the_plan_and_the_outcome(tmp_path, capsys):
     with TestClient(app) as client:
         project_id, page_ids = _project(client, tmp_path, pages=2)
         source = _results(tmp_path / "results", page_ids)
-        base = ["recognition", "import", str(source), "--project", str(project_id), "--adapter", ADAPTER]
+        base = [
+            "recognition",
+            "import",
+            str(source),
+            "--project",
+            str(project_id),
+            "--adapter",
+            ADAPTER,
+        ]
         assert cli.main([*base, "--dry-run"]) == 0
         assert "2 pages would be imported" in capsys.readouterr().out
         assert _blocks(page_ids[0]) == []
@@ -243,11 +262,18 @@ def test_an_imported_block_is_not_re_guessed_from_the_pixels(tmp_path, monkeypat
         project_id, page_ids = _project(client, tmp_path, pages=1)
         source = _results(tmp_path / "results", page_ids)
         text = _result()
-        text["blocks"].append({"label": "Text", "bbox": [0.0, 272.0, 200.0, 298.0], "text": "a b c"})
+        text["blocks"].append(
+            {"label": "Text", "bbox": [0.0, 272.0, 200.0, 298.0], "text": "a b c"}
+        )
         (source / f"{page_ids[0]}.json").write_text(json.dumps(text), encoding="utf-8")
         report = recognition.import_results(project_id, source, adapter_id=ADAPTER)
         assert report["imported"] == 1 and report["failed"] == 0
-        assert [block["label"] for block in _blocks(page_ids[0])] == ["Title", "Issue-date", "Table", "Text"]
+        assert [block["label"] for block in _blocks(page_ids[0])] == [
+            "Title",
+            "Issue-date",
+            "Table",
+            "Text",
+        ]
 
 
 def test_running_the_import_again_resumes_it(tmp_path):
@@ -262,5 +288,7 @@ def test_running_the_import_again_resumes_it(tmp_path):
         assert second["skipped"]["already_imported"] == 1 and second["imported"] == 2
         third = recognition.import_results(project_id, source, adapter_id=ADAPTER, dry_run=True)
         assert third["selected"] == 0 and third["skipped"]["already_imported"] == 3
-        redo = recognition.import_results(project_id, source, adapter_id=ADAPTER, again=True, dry_run=True)
+        redo = recognition.import_results(
+            project_id, source, adapter_id=ADAPTER, again=True, dry_run=True
+        )
         assert redo["selected"] == 3

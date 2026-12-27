@@ -17,6 +17,7 @@ Example:
 The results contain latency, TTFT, throughput, token usage and validity checks consistent with
 the format the model declares; they do not become annotations automatically.
 """
+
 from __future__ import annotations
 
 import argparse
@@ -25,14 +26,13 @@ import re
 import statistics
 import time
 from datetime import UTC, datetime
-from pathlib import Path
 from html.parser import HTMLParser
+from pathlib import Path
 from urllib.parse import urlsplit, urlunsplit
 
-from PIL import Image
-
-from app.services import inference, model_adapters, model_settings, paddle_official, serve_recipes
 from app.domain import otsl
+from app.services import inference, model_adapters, model_settings, paddle_official, serve_recipes
+from PIL import Image
 
 
 def _safe_endpoint(value: str | None) -> str | None:
@@ -95,12 +95,16 @@ def _configuration(
         # still need a restart, so keep that state beside benchmark evidence
         # instead of implying that the live process adopted it already.
         "restart_required": settings["restart_required"],
-        "serve_recipe": None if recipe is None else {
+        "serve_recipe": None
+        if recipe is None
+        else {
             "runtime": runtime,
             "vllm_version": recipe.vllm_version if provider != "local" else None,
             "transformers_version": recipe.transformers_version if provider != "local" else None,
             "serve_args": list(recipe.serve_args) if provider != "local" else None,
-            "source": recipe.source if provider != "local" else "Tabularium local runtime selection",
+            "source": recipe.source
+            if provider != "local"
+            else "Tabularium local runtime selection",
         },
     }
 
@@ -151,16 +155,24 @@ def _run(client, image: Image.Image, task: str, timeout: float, max_pixels: int 
     if task == "native":
         output = _run_native(client, image, timeout, max_pixels)
         valid = sum(
-            1 for item in output
-            if item.get("label") and len(item.get("bbox", [])) == 4
+            1
+            for item in output
+            if item.get("label")
+            and len(item.get("bbox", [])) == 4
             and item["bbox"][0] < item["bbox"][2]
             and item["bbox"][1] < item["bbox"][3]
         )
         summary = {
             "items": len(output),
             "valid_items": valid,
-            "labels": dict(sorted({label: sum(x.get("label") == label for x in output)
-                                   for label in {x.get("label", "") for x in output}}.items())),
+            "labels": dict(
+                sorted(
+                    {
+                        label: sum(x.get("label") == label for x in output)
+                        for label in {x.get("label", "") for x in output}
+                    }.items()
+                )
+            ),
             "recognized_chars": sum(len(str(x.get("content") or "")) for x in output),
             "protocol_valid": valid > 0,
         }
@@ -174,8 +186,11 @@ def _run(client, image: Image.Image, task: str, timeout: float, max_pixels: int 
         summary = {"items": len(output), "valid_items": valid, "protocol_valid": valid > 0}
     elif task == "text":
         output = client.recognize(image, "Text", total_timeout=timeout)
-        summary = {"chars": len(output), "non_empty": bool(output.strip()),
-                   "protocol_valid": bool(output.strip())}
+        summary = {
+            "chars": len(output),
+            "non_empty": bool(output.strip()),
+            "protocol_valid": bool(output.strip()),
+        }
     else:
         output = client.recognize(image, "Table", total_timeout=timeout)
         text = output.strip()
@@ -190,7 +205,10 @@ def _run(client, image: Image.Image, task: str, timeout: float, max_pixels: int 
 
 
 def _run_native(
-    client, image: Image.Image, timeout: float, max_pixels: int | None = None,
+    client,
+    image: Image.Image,
+    timeout: float,
+    max_pixels: int | None = None,
 ) -> list[dict]:
     """Exercise the model's default page workflow, including auxiliary stacks."""
     from app.services.prefill import native_mode
@@ -210,10 +228,15 @@ def _run_native(
             backend = "vllm-server"
             if client.provider == "local":
                 from app.services import hardware
+
                 if hardware.pick_serve_runtime(adapter.capabilities) == hardware.RUNTIME_MLX:
                     backend = "mlx-vlm-server"
             items = paddle_official.parse_page(
-                image, client.url, client.model, image.width, image.height,
+                image,
+                client.url,
+                client.model,
+                image.width,
+                image.height,
                 vl_rec_backend=backend,
             )
             for item in items:
@@ -249,7 +272,9 @@ def _run_native(
             ]
             if x1 < x2 and y1 < y2:
                 result["content"] = client.recognize(
-                    image.crop((x1, y1, x2, y2)), label, total_timeout=timeout,
+                    image.crop((x1, y1, x2, y2)),
+                    label,
+                    total_timeout=timeout,
                 )
         completed.append(result)
     return completed
@@ -258,24 +283,37 @@ def _run_native(
 def main() -> int:
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("--image", type=Path, required=True)
-    parser.add_argument("--target", type=_target, action="append", required=True,
-                        help="adapter_id,url[,served_model_name[,provider[,native_url]]] (ripetibile)")
-    parser.add_argument("--task", choices=("native", "layout", "end2end", "text", "table"), default="native",
-                        help="native uses the complete workflow each adapter defines")
+    parser.add_argument(
+        "--target",
+        type=_target,
+        action="append",
+        required=True,
+        help="adapter_id,url[,served_model_name[,provider[,native_url]]] (ripetibile)",
+    )
+    parser.add_argument(
+        "--task",
+        choices=("native", "layout", "end2end", "text", "table"),
+        default="native",
+        help="native uses the complete workflow each adapter defines",
+    )
     parser.add_argument("--repeat", type=int, default=1)
     parser.add_argument("--timeout", type=float, default=300)
     parser.add_argument("--max-pixels", type=int, default=None)
-    parser.add_argument("--output", type=Path,
-                        help="report JSON; default: data/benchmarks/bench_<UTC>/report.json")
+    parser.add_argument(
+        "--output", type=Path, help="report JSON; default: data/benchmarks/bench_<UTC>/report.json"
+    )
     args = parser.parse_args()
     if args.repeat < 1:
         parser.error("--repeat must be at least 1")
     if not args.image.is_file():
         parser.error(f"image not found: {args.image}")
     image = Image.open(args.image).convert("RGB")
-    report_path = args.output or Path("data/benchmarks") / (
-        f"bench_{datetime.now(UTC).strftime('%Y%m%dT%H%M%SZ')}"
-    ) / "report.json"
+    report_path = (
+        args.output
+        or Path("data/benchmarks")
+        / (f"bench_{datetime.now(UTC).strftime('%Y%m%dT%H%M%SZ')}")
+        / "report.json"
+    )
     report_path.parent.mkdir(parents=True, exist_ok=True)
     report = {
         "schema": "tabularium-vlm-benchmark-v3",
@@ -289,8 +327,13 @@ def main() -> int:
         adapter = model_adapters.get_adapter(adapter_id)
         if not model:
             model = getattr(adapter.capabilities, "served_model_name", None) or adapter_id
-        client_kwargs = {"url": url, "model": model, "adapter": adapter,
-                         "timeout": max(5, int(args.timeout)), "max_retries": 0}
+        client_kwargs = {
+            "url": url,
+            "model": model,
+            "adapter": adapter,
+            "timeout": max(5, int(args.timeout)),
+            "max_retries": 0,
+        }
         if provider:
             client_kwargs["provider"] = provider
         if native_url:
@@ -304,55 +347,97 @@ def main() -> int:
         target_results = []
         for iteration in range(args.repeat):
             started = time.perf_counter()
-            entry = {"adapter_id": adapter_id, "url": _safe_endpoint(url), "model": model,
-                     "iteration": iteration + 1,
-                     "configuration": _configuration(
-                         adapter_id, provider, url=url, native_url=native_url,
-                     )}
+            entry = {
+                "adapter_id": adapter_id,
+                "url": _safe_endpoint(url),
+                "model": model,
+                "iteration": iteration + 1,
+                "configuration": _configuration(
+                    adapter_id,
+                    provider,
+                    url=url,
+                    native_url=native_url,
+                ),
+            }
             try:
-                summary, trace, wall_s, output = _run(client, image, args.task, args.timeout, args.max_pixels)
+                summary, trace, wall_s, output = _run(
+                    client, image, args.task, args.timeout, args.max_pixels
+                )
                 protocol_valid = bool(summary.get("protocol_valid", True))
-                entry.update({"ok": protocol_valid, "summary": summary, "trace": trace,
-                              "wall_s": wall_s})
+                entry.update(
+                    {"ok": protocol_valid, "summary": summary, "trace": trace, "wall_s": wall_s}
+                )
                 if not protocol_valid:
-                    entry["error"] = "response received but its output does not follow the task's protocol"
+                    entry["error"] = (
+                        "response received but its output does not follow the task's protocol"
+                    )
                 raw_dir = report_path.parent / "outputs" / adapter_id
                 raw_dir.mkdir(parents=True, exist_ok=True)
-                image_stem = re.sub(r"[^A-Za-z0-9_.-]+", "-", args.image.stem).strip("-_") or "image"
+                image_stem = (
+                    re.sub(r"[^A-Za-z0-9_.-]+", "-", args.image.stem).strip("-_") or "image"
+                )
                 raw_path = raw_dir / f"{image_stem}-{args.task}-{iteration + 1:03d}.json"
-                raw_path.write_text(json.dumps({"adapter_id": adapter_id, "model": model,
-                                                 "task": args.task, "summary": summary,
-                                                 "trace": trace, "output": output,
-                                                 **({"raw_text": client.last_text}
-                                                    if not protocol_valid and client.last_text else {})},
-                                                ensure_ascii=False, indent=2) + "\n",
-                                     encoding="utf-8")
+                raw_path.write_text(
+                    json.dumps(
+                        {
+                            "adapter_id": adapter_id,
+                            "model": model,
+                            "task": args.task,
+                            "summary": summary,
+                            "trace": trace,
+                            "output": output,
+                            **(
+                                {"raw_text": client.last_text}
+                                if not protocol_valid and client.last_text
+                                else {}
+                            ),
+                        },
+                        ensure_ascii=False,
+                        indent=2,
+                    )
+                    + "\n",
+                    encoding="utf-8",
+                )
                 entry["output_file"] = str(raw_path)
             except Exception as exc:  # noqa: BLE001
-                entry.update({"ok": False, "error": str(exc), "trace": dict(client.last_trace),
-                              "wall_s": round(time.perf_counter() - started, 3)})
+                entry.update(
+                    {
+                        "ok": False,
+                        "error": str(exc),
+                        "trace": dict(client.last_trace),
+                        "wall_s": round(time.perf_counter() - started, 3),
+                    }
+                )
                 if getattr(client, "last_text", ""):
                     entry["raw_text"] = client.last_text
                 raw_dir = report_path.parent / "outputs" / adapter_id
                 raw_dir.mkdir(parents=True, exist_ok=True)
-                image_stem = re.sub(r"[^A-Za-z0-9_.-]+", "-", args.image.stem).strip("-_") or "image"
+                image_stem = (
+                    re.sub(r"[^A-Za-z0-9_.-]+", "-", args.image.stem).strip("-_") or "image"
+                )
                 error_path = raw_dir / f"{image_stem}-{args.task}-{iteration + 1:03d}-error.json"
-                error_path.write_text(json.dumps(entry, ensure_ascii=False, indent=2) + "\n",
-                                      encoding="utf-8")
+                error_path.write_text(
+                    json.dumps(entry, ensure_ascii=False, indent=2) + "\n", encoding="utf-8"
+                )
                 entry["output_file"] = str(error_path)
             target_results.append(entry)
             print(json.dumps(entry, ensure_ascii=False), flush=True)
         successful = [r for r in target_results if r["ok"]]
         elapsed = [r["wall_s"] for r in successful]
-        report["results"].append({
-            "adapter_id": adapter_id, "url": _safe_endpoint(url), "model": model,
-            "runs": target_results,
-            "aggregate": {
-                "ok": len(successful), "failed": len(target_results) - len(successful),
-                "mean_wall_s": statistics.mean(elapsed) if elapsed else None,
-                "p50_wall_s": statistics.median(elapsed) if elapsed else None,
-            },
-        })
+        report["results"].append(
+            {
+                "adapter_id": adapter_id,
+                "url": _safe_endpoint(url),
+                "model": model,
+                "runs": target_results,
+                "aggregate": {
+                    "ok": len(successful),
+                    "failed": len(target_results) - len(successful),
+                    "mean_wall_s": statistics.mean(elapsed) if elapsed else None,
+                    "p50_wall_s": statistics.median(elapsed) if elapsed else None,
+                },
+            }
+        )
     encoded = json.dumps(report, ensure_ascii=False, indent=2) + "\n"
     report_path.write_text(encoded, encoding="utf-8")
     print(f"benchmark report: {report_path}")

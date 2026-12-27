@@ -49,6 +49,17 @@ step "model surfaces"
 step "surface invariants"
 (cd "$ROOT/backend" && "$PY" -m pytest tests/test_model_surface.py tests/test_model_specs.py -q)
 
+step "python lint & format (ruff)"
+(cd "$ROOT" && "$PY" -m ruff check backend scripts && "$PY" -m ruff format --check backend scripts)
+
+if [[ ! -d "$ROOT/frontend/node_modules" ]]; then
+  echo "frontend/node_modules not found: run scripts/setup_frontend.sh" >&2
+  exit 2
+fi
+
+step "frontend lint & format (biome)"
+(cd "$ROOT/frontend" && npm run --silent lint && npm run --silent format:check)
+
 if [[ "$FAST" -eq 1 ]]; then
   printf '\nfast check: OK\n'
   exit 0
@@ -56,11 +67,6 @@ fi
 
 step "backend tests"
 (cd "$ROOT/backend" && "$PY" -m pytest -q)
-
-if [[ ! -d "$ROOT/frontend/node_modules" ]]; then
-  echo "frontend/node_modules not found: run scripts/setup_frontend.sh" >&2
-  exit 2
-fi
 
 step "frontend typecheck"
 (cd "$ROOT/frontend" && npm run --silent typecheck)

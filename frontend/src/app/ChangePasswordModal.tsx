@@ -6,10 +6,10 @@
  * stays valid, the others lapse.
  */
 import { useState } from 'react'
+import { useI18n } from '../i18n'
+import { apiPost } from '../lib/api'
 import { useLiveAnnounce } from './LiveAnnouncer'
 import { ErrorNotice, Modal, PasswordInput } from './ui'
-import { apiPost } from '../lib/api'
-import { useI18n } from '../i18n'
 
 export default function ChangePasswordModal({ onClose }: { onClose: () => void }) {
   const { t } = useI18n()
@@ -23,8 +23,7 @@ export default function ChangePasswordModal({ onClose }: { onClose: () => void }
 
   const mismatch = confirm.length > 0 && next !== confirm
   const tooShort = next.length > 0 && next.length < 8
-  const valid =
-    current.length > 0 && next.length >= 8 && next === confirm && !busy
+  const valid = current.length > 0 && next.length >= 8 && next === confirm && !busy
 
   const submit = async () => {
     if (!valid) return
@@ -72,9 +71,7 @@ export default function ChangePasswordModal({ onClose }: { onClose: () => void }
         </p>
       ) : (
         <div className="space-y-3">
-          <p className="text-[12px] text-[color:var(--color-ink-2)]">
-            {t('account.changeIntro')}
-          </p>
+          <p className="text-[12px] text-[color:var(--color-ink-2)]">{t('account.changeIntro')}</p>
           <label className="block">
             <span className="lbl">{t('account.currentPassword')}</span>
             <PasswordInput
@@ -94,7 +91,10 @@ export default function ChangePasswordModal({ onClose }: { onClose: () => void }
               aria-invalid={tooShort}
             />
             {tooShort && (
-              <span role="alert" className="mt-1 block text-[11px] text-[color:var(--color-sig-text)]">
+              <span
+                role="alert"
+                className="mt-1 block text-[11px] text-[color:var(--color-sig-text)]"
+              >
                 {t('account.tooShort')}
               </span>
             )}
@@ -109,14 +109,15 @@ export default function ChangePasswordModal({ onClose }: { onClose: () => void }
               aria-invalid={mismatch}
             />
             {mismatch && (
-              <span role="alert" className="mt-1 block text-[11px] text-[color:var(--color-sig-text)]">
+              <span
+                role="alert"
+                className="mt-1 block text-[11px] text-[color:var(--color-sig-text)]"
+              >
                 {t('account.mismatch')}
               </span>
             )}
           </label>
-          {error != null && (
-            <ErrorNotice error={error} onDismiss={() => setError(null)} />
-          )}
+          {error != null && <ErrorNotice error={error} onDismiss={() => setError(null)} />}
         </div>
       )}
     </Modal>

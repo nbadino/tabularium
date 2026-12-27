@@ -3,10 +3,11 @@
 Deleting a collection always says what happens to its pages (R9): they move
 to "no collection", or they are deleted with the collection.
 """
+
 from __future__ import annotations
 
-from datetime import datetime, timezone
 import shutil
+from datetime import datetime, timezone
 from pathlib import Path
 
 from .. import config
@@ -71,13 +72,19 @@ def delete_pages_for_project(
         )
         if trashed:
             auditsvc.record(
-                conn, actor, action, resource_type="project", resource_id=project_id,
+                conn,
+                actor,
+                action,
+                resource_type="project",
+                resource_id=project_id,
                 payload={"page_ids": [row["id"] for row in trashed], **(audit_extra or {})},
             )
     return trashed
 
 
-def delete_collection(project_id: int, collection_id: int, *, pages: str, actor: dict | None) -> dict:
+def delete_collection(
+    project_id: int, collection_id: int, *, pages: str, actor: dict | None
+) -> dict:
     """Delete the collection; `pages` is `unassign` or `delete`."""
     with connect() as conn:
         ids = collectionstore.page_ids(project_id, collection_id, conn)
@@ -101,7 +108,11 @@ def delete_collection(project_id: int, collection_id: int, *, pages: str, actor:
             collectionstore.delete(conn, project_id, collection_id)
             if not deleted:
                 auditsvc.record(
-                    conn, actor, "collection.deleted", resource_type="project", resource_id=project_id,
+                    conn,
+                    actor,
+                    "collection.deleted",
+                    resource_type="project",
+                    resource_id=project_id,
                     payload={
                         "collection_id": collection_id,
                         "name": collection["name"] if collection else None,
@@ -115,7 +126,11 @@ def delete_collection(project_id: int, collection_id: int, *, pages: str, actor:
     with connect() as conn:
         unassigned = collectionstore.unassign_and_delete(conn, project_id, collection_id)
         auditsvc.record(
-            conn, actor, "collection.deleted", resource_type="project", resource_id=project_id,
+            conn,
+            actor,
+            "collection.deleted",
+            resource_type="project",
+            resource_id=project_id,
             payload={
                 "collection_id": collection_id,
                 "name": collection["name"] if collection else None,

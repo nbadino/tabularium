@@ -7,21 +7,22 @@
  * (?setup_token=). Whoever completes it becomes administrator, and the orphan sessions/projects
  * (created in local mode) are assigned to this account.
  */
-import { useState } from 'react'
+
 import type { SubmitEvent } from 'react'
-import { Field, PasswordInput } from '../app/ui'
-import { LogoMark } from '../app/Logo'
+import { useState } from 'react'
 import { AuthShell } from '../app/AuthShell'
 import { bootstrap, useAuth } from '../app/auth'
+import { LogoMark } from '../app/Logo'
+import { Field, PasswordInput } from '../app/ui'
+import { useI18n } from '../i18n'
 import { ApiError } from '../lib/api'
 import { describeError } from '../lib/errors'
-import { useI18n } from '../i18n'
 
 export default function SetupPage() {
   const { t } = useI18n()
   const { setup } = useAuth()
-  const [hadUrlToken] = useState(
-    () => Boolean(new URLSearchParams(window.location.search).get('setup_token')),
+  const [hadUrlToken] = useState(() =>
+    Boolean(new URLSearchParams(window.location.search).get('setup_token')),
   )
   const [username, setUsername] = useState('')
   const [password, setPassword] = useState('')
@@ -82,66 +83,61 @@ export default function SetupPage() {
       }
       subtitle={t('auth.setupSubtitle')}
     >
-
-          <form onSubmit={submit} className="mt-4 space-y-3">
-            <Field label={t('auth.setupToken')} hint={t('auth.setupTokenHint')}>
-              <input
-                type="text"
-                value={setupToken}
-                onChange={(e) => setSetupToken(e.target.value)}
-                autoComplete="off"
-                spellCheck={false}
-                autoFocus={!hadUrlToken}
-                className="fld font-mono"
-              />
-            </Field>
-            <Field label={t('auth.username')}>
-              <input
-                type="text"
-                value={username}
-                onChange={(e) => setUsername(e.target.value)}
-                autoComplete="username"
-                autoFocus={hadUrlToken}
-                className="fld"
-              />
-            </Field>
-            <Field label={t('auth.password')} hint={t('auth.passwordHint')}>
-              <PasswordInput
-                value={password}
-                onChange={(e) => setPassword(e.target.value)}
-                autoComplete="new-password"
-              />
-            </Field>
-            <Field label={t('auth.confirmPassword')}>
-              <PasswordInput
-                value={confirm}
-                onChange={(e) => setConfirm(e.target.value)}
-                autoComplete="new-password"
-              />
-            </Field>
-            <Field label={t('auth.email')} hint={t('auth.emailHint')}>
-              <input
-                type="email"
-                value={email}
-                onChange={(e) => setEmail(e.target.value)}
-                autoComplete="email"
-                className="fld"
-              />
-            </Field>
-            {error && (
-              <p role="alert" className="text-[12px] text-[color:var(--color-sig-text)]">
-                {error}
-              </p>
-            )}
-            <button
-              type="submit"
-              disabled={busy}
-              className="btn btn-primary w-full justify-center"
-            >
-              {busy ? t('auth.busy') : t('auth.setupSubmit')}
-            </button>
-            <p className="text-[11px] text-[color:var(--color-ink-3)]">{t('auth.setupKeepPassword')}</p>
-          </form>
+      <form onSubmit={submit} className="mt-4 space-y-3">
+        <Field label={t('auth.setupToken')} hint={t('auth.setupTokenHint')}>
+          <input
+            type="text"
+            value={setupToken}
+            onChange={(e) => setSetupToken(e.target.value)}
+            autoComplete="off"
+            spellCheck={false}
+            autoFocus={!hadUrlToken}
+            className="fld font-mono"
+          />
+        </Field>
+        <Field label={t('auth.username')}>
+          <input
+            type="text"
+            value={username}
+            onChange={(e) => setUsername(e.target.value)}
+            autoComplete="username"
+            autoFocus={hadUrlToken}
+            className="fld"
+          />
+        </Field>
+        <Field label={t('auth.password')} hint={t('auth.passwordHint')}>
+          <PasswordInput
+            value={password}
+            onChange={(e) => setPassword(e.target.value)}
+            autoComplete="new-password"
+          />
+        </Field>
+        <Field label={t('auth.confirmPassword')}>
+          <PasswordInput
+            value={confirm}
+            onChange={(e) => setConfirm(e.target.value)}
+            autoComplete="new-password"
+          />
+        </Field>
+        <Field label={t('auth.email')} hint={t('auth.emailHint')}>
+          <input
+            type="email"
+            value={email}
+            onChange={(e) => setEmail(e.target.value)}
+            autoComplete="email"
+            className="fld"
+          />
+        </Field>
+        {error && (
+          <p role="alert" className="text-[12px] text-[color:var(--color-sig-text)]">
+            {error}
+          </p>
+        )}
+        <button type="submit" disabled={busy} className="btn btn-primary w-full justify-center">
+          {busy ? t('auth.busy') : t('auth.setupSubmit')}
+        </button>
+        <p className="text-[11px] text-[color:var(--color-ink-3)]">{t('auth.setupKeepPassword')}</p>
+      </form>
     </AuthShell>
   )
 }

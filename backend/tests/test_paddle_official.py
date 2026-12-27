@@ -1,4 +1,5 @@
 """Dependency-free tests of the bridge to the PaddleOCR-VL JSON outputs."""
+
 from __future__ import annotations
 
 from app.services.paddle_official import parse_result
@@ -18,19 +19,31 @@ def test_parse_result_accepts_nested_paddlex_block_variants():
         100,
         200,
     )
-    assert result == [{
-        "bbox": [1, 2, 30, 40],
-        "label": "Table",
-        "content": "<fcel>A</fcel>",
-    }]
+    assert result == [
+        {
+            "bbox": [1, 2, 30, 40],
+            "label": "Table",
+            "content": "<fcel>A</fcel>",
+        }
+    ]
 
 
 def test_parse_result_converts_official_quad_and_polygon_geometry_to_xyxy():
     result = parse_result(
-        {"parsing_res_list": [
-            {"block_bbox": [[5, 10], [40, 2], [48, 30], [12, 38]], "block_label": "text", "block_content": "quad"},
-            {"block_bbox": [2, 4, 30, 4, 36, 18, 20, 32, 2, 20], "block_label": "table", "block_content": "poly"},
-        ]},
+        {
+            "parsing_res_list": [
+                {
+                    "block_bbox": [[5, 10], [40, 2], [48, 30], [12, 38]],
+                    "block_label": "text",
+                    "block_content": "quad",
+                },
+                {
+                    "block_bbox": [2, 4, 30, 4, 36, 18, 20, 32, 2, 20],
+                    "block_label": "table",
+                    "block_content": "poly",
+                },
+            ]
+        },
         100,
         100,
     )
@@ -48,16 +61,20 @@ def test_parse_result_uses_paddlex_ordered_blocks_without_layout_duplicates():
     }
     # Current PaddleOCRVL saves the same page regions in both fields. The
     # ordered, content-bearing list is authoritative for annotations.
-    payload = {"res": {
-        "parsing_res_list": [block],
-        "layout_det_res": {"boxes": [block]},
-    }}
+    payload = {
+        "res": {
+            "parsing_res_list": [block],
+            "layout_det_res": {"boxes": [block]},
+        }
+    }
     result = parse_result(payload, 100, 200)
-    assert result == [{
-        "bbox": [1, 2, 30, 40],
-        "label": "Table",
-        "content": "<table><tr><td>A</td></tr></table>",
-    }]
+    assert result == [
+        {
+            "bbox": [1, 2, 30, 40],
+            "label": "Table",
+            "content": "<table><tr><td>A</td></tr></table>",
+        }
+    ]
 
 
 def test_parse_result_falls_back_to_full_page_markdown():
@@ -103,7 +120,9 @@ def test_paddle_labels_land_in_the_tabularium_taxonomy():
         {"block_label": label, "block_bbox": [0, 0, 10, 10], "block_content": label}
         for label in expected
     ]
-    payload.append({"block_label": "label_ignota", "block_bbox": [0, 0, 5, 5], "block_content": "label_ignota"})
+    payload.append(
+        {"block_label": "label_ignota", "block_bbox": [0, 0, 5, 5], "block_content": "label_ignota"}
+    )
 
     out = {item["content"]: item["label"] for item in parse_result(payload, 100, 100)}
 
@@ -117,8 +136,9 @@ def test_persistent_layout_worker_reuses_single_process_and_restarts_on_exit(mon
     re-importing PaddleX and writing a temporary PNG on every page."""
     import io
     import json
-    from PIL import Image
+
     from app.services import paddle_official
+    from PIL import Image
 
     paddle_official._shutdown_layout_worker()
     paddle_official._clear_layout_cache()
@@ -171,7 +191,9 @@ def test_persistent_layout_worker_reuses_single_process_and_restarts_on_exit(mon
                     self.exited = 1
                     return
                 boxes = [{"label": "table", "coordinate": [10.0, 20.0, 90.0, 80.0]}]
-                self.responses.append((json.dumps({"ok": True, "boxes": boxes}) + "\n").encode("utf-8"))
+                self.responses.append(
+                    (json.dumps({"ok": True, "boxes": boxes}) + "\n").encode("utf-8")
+                )
 
         def readline(self) -> bytes:
             if not self.responses:
@@ -232,8 +254,9 @@ def test_layout_worker_recycles_after_max_requests(monkeypatch):
     pages so C++/oneDNN RSS stays bounded on long multi-hundred-page bulk runs."""
     import io
     import json
-    from PIL import Image
+
     from app.services import paddle_official
+    from PIL import Image
 
     paddle_official._shutdown_layout_worker()
     paddle_official._clear_layout_cache()
@@ -281,7 +304,9 @@ def test_layout_worker_recycles_after_max_requests(monkeypatch):
                 del self.buffer[: nl + 1 + nbytes]
                 self.requests += 1
                 boxes = [{"label": "table", "coordinate": [10.0, 20.0, 90.0, 80.0]}]
-                self.responses.append((json.dumps({"ok": True, "boxes": boxes}) + "\n").encode("utf-8"))
+                self.responses.append(
+                    (json.dumps({"ok": True, "boxes": boxes}) + "\n").encode("utf-8")
+                )
 
         def readline(self) -> bytes:
             return self.responses.pop(0) if self.responses else b""
@@ -299,7 +324,9 @@ def test_layout_worker_recycles_after_max_requests(monkeypatch):
     monkeypatch.setattr(
         paddle_official.subprocess,
         "Popen",
-        lambda argv, **kwargs: (spawned.append(FakeWorkerProc(9000 + len(spawned))), spawned[-1])[1],
+        lambda argv, **kwargs: (spawned.append(FakeWorkerProc(9000 + len(spawned))), spawned[-1])[
+            1
+        ],
     )
     try:
         for color in ("white", "black", "blue"):
@@ -313,5 +340,3 @@ def test_layout_worker_recycles_after_max_requests(monkeypatch):
     finally:
         paddle_official._shutdown_layout_worker()
         paddle_official._clear_layout_cache()
-
-

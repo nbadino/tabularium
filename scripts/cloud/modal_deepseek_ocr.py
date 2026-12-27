@@ -55,11 +55,13 @@ image = (
     modal.Image.debian_slim(python_version="3.11")
     .apt_install("git", "gcc", "g++")
     .pip_install(f"vllm=={VLLM_VERSION}", "huggingface_hub[hf_transfer]")
-    .env({
-        "HF_HOME": "/weights/hf-cache",
-        "HF_XET_HIGH_PERFORMANCE": "1",
-        "VLLM_USE_FLASHINFER_SAMPLER": "0",
-    })
+    .env(
+        {
+            "HF_HOME": "/weights/hf-cache",
+            "HF_XET_HIGH_PERFORMANCE": "1",
+            "VLLM_USE_FLASHINFER_SAMPLER": "0",
+        }
+    )
     .add_local_file(_SCRIPT_DIR / "modal_common.py", remote_path="/root/modal_common.py")
 )
 
@@ -80,13 +82,20 @@ app = modal.App(APP_NAME)
 def serve():
     """Start `vllm serve` with the flags verified for DeepSeek-OCR-2."""
     argv = [
-        "vllm", "serve", MODEL_ID,
-        "--host", "0.0.0.0",
-        "--port", str(PORT),
+        "vllm",
+        "serve",
+        MODEL_ID,
+        "--host",
+        "0.0.0.0",
+        "--port",
+        str(PORT),
         "--trust-remote-code",
-        "--logits-processors", "vllm.model_executor.models.deepseek_ocr:NGramPerReqLogitsProcessor",
+        "--logits-processors",
+        "vllm.model_executor.models.deepseek_ocr:NGramPerReqLogitsProcessor",
         "--no-enable-prefix-caching",
-        "--mm-processor-cache-gb", "0",
-        "--served-model-name", "deepseek-ocr-2",
+        "--mm-processor-cache-gb",
+        "0",
+        "--served-model-name",
+        "deepseek-ocr-2",
     ]
     start_and_wait_for_health(argv, PORT)

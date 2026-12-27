@@ -3,6 +3,7 @@
 Reference: https://github.com/ibm-aur-nlp/PubTabNet/blob/master/src/metric.py
 OTSL cells contain plain text; rows and merged-cell spans form the tree.
 """
+
 from __future__ import annotations
 
 from dataclasses import dataclass, field
@@ -16,8 +17,8 @@ class TableNode:
     tag: str
     colspan: int = 1
     rowspan: int = 1
-    content: str = ''
-    children: list['TableNode'] = field(default_factory=list)
+    content: str = ""
+    children: list["TableNode"] = field(default_factory=list)
 
 
 class TableConfig(Config):
@@ -26,21 +27,29 @@ class TableConfig(Config):
     def rename(self, left, right):
         if (left.tag, left.colspan, left.rowspan) != (right.tag, right.colspan, right.rowspan):
             return 1.0
-        if left.tag == 'td' and (left.content or right.content):
-            return Levenshtein.distance(left.content, right.content) / max(len(left.content), len(right.content))
+        if left.tag == "td" and (left.content or right.content):
+            return Levenshtein.distance(left.content, right.content) / max(
+                len(left.content), len(right.content)
+            )
         return 0.0
 
 
 def _tree(grid: dict) -> tuple[TableNode, int]:
-    rows = [TableNode('tr') for _ in range(int(grid.get('rows') or 0))]
+    rows = [TableNode("tr") for _ in range(int(grid.get("rows") or 0))]
     nodes = len(rows)
-    for cell in sorted(grid.get('cells', []), key=lambda c: (c['r'], c['c'])):
-        r = int(cell['r'])
+    for cell in sorted(grid.get("cells", []), key=lambda c: (c["r"], c["c"])):
+        r = int(cell["r"])
         if 0 <= r < len(rows):
-            rows[r].children.append(TableNode('td', int(cell.get('colspan') or 1),
-                                             int(cell.get('rowspan') or 1), cell.get('text') or ''))
+            rows[r].children.append(
+                TableNode(
+                    "td",
+                    int(cell.get("colspan") or 1),
+                    int(cell.get("rowspan") or 1),
+                    cell.get("text") or "",
+                )
+            )
             nodes += 1
-    return TableNode('table', children=rows), nodes
+    return TableNode("table", children=rows), nodes
 
 
 def teds(reference: dict, prediction: dict) -> float:

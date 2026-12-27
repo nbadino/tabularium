@@ -21,7 +21,12 @@ function refusalReasons(error: ApiError): string[] {
   }
 }
 
-export function usePageApproval({ open, blocks, onDraftsAutoConfirmed, onError }: {
+export function usePageApproval({
+  open,
+  blocks,
+  onDraftsAutoConfirmed,
+  onError,
+}: {
   open: Pick<OpenPage, 'page' | 'projectId' | 'ratio' | 'patchPage' | 'setNextTask'>
   blocks: PageBlocks
   onDraftsAutoConfirmed?: (count: number) => void
@@ -40,10 +45,16 @@ export function usePageApproval({ open, blocks, onDraftsAutoConfirmed, onError }
     setStillReady(null)
     if (page && isApproved(page.status)) {
       void apiGet<{ ready: boolean }>(`/pages/${page.id}/readiness`)
-        .then((out) => { if (current) setStillReady(out.ready) })
-        .catch((e) => { if (current) onError(e) })
+        .then((out) => {
+          if (current) setStillReady(out.ready)
+        })
+        .catch((e) => {
+          if (current) onError(e)
+        })
     }
-    return () => { current = false }
+    return () => {
+      current = false
+    }
   }, [page?.id, page?.status, page?.annotation_revision])
 
   /** The server names a block by its id; the person sees its number in the panel. */
@@ -55,19 +66,26 @@ export function usePageApproval({ open, blocks, onDraftsAutoConfirmed, onError }
         .map((b, i) => [b.serverId, { order: i + 1, label: b.label }] as const),
     )
     return reasons
-      .map((reason) => reason.replace(/(?:blocco|block|bloc)\s+(\d+)(?:\s*\(([^)]+)\))?/gi, (full, rawId, rawLabel) => {
-        const hit = byId.get(Number(rawId))
-        if (hit) return t('annotate.blockRefOrder', { n: hit.order, label: labelName(hit.label) })
-        return rawLabel ? t('annotate.blockRefLabel', { label: labelName(rawLabel) }) : full
-      }))
+      .map((reason) =>
+        reason.replace(
+          /(?:blocco|block|bloc)\s+(\d+)(?:\s*\(([^)]+)\))?/gi,
+          (full, rawId, rawLabel) => {
+            const hit = byId.get(Number(rawId))
+            if (hit)
+              return t('annotate.blockRefOrder', { n: hit.order, label: labelName(hit.label) })
+            return rawLabel ? t('annotate.blockRefLabel', { label: labelName(rawLabel) }) : full
+          },
+        ),
+      )
       .join(' · ')
   }
 
-  const askDrafts = (message: string) => confirm({
-    title: t('annotate.approveDraftsTitle'),
-    message,
-    acceptLabel: t('annotate.approveDraftsConfirm'),
-  })
+  const askDrafts = (message: string) =>
+    confirm({
+      title: t('annotate.approveDraftsTitle'),
+      message,
+      acceptLabel: t('annotate.approveDraftsConfirm'),
+    })
 
   /** True when the page is approved; `confirmDrafts` when the person accepted its open points. */
   const approve = async (confirmDrafts = false): Promise<boolean> => {
@@ -79,17 +97,23 @@ export function usePageApproval({ open, blocks, onDraftsAutoConfirmed, onError }
       let shouldConfirmDrafts = confirmDrafts
       let autoConfirmedCount = 0
       if (!shouldConfirmDrafts) {
-        const readiness = await apiGet<{ ready: boolean; errors: string[] }>(`/pages/${page.id}/readiness`)
+        const readiness = await apiGet<{ ready: boolean; errors: string[] }>(
+          `/pages/${page.id}/readiness`,
+        )
         if (!readiness.ready) {
           const errors = readiness.errors ?? []
           const untouchedCells = errors.some((msg) => /celle|cells|cellules/i.test(msg))
           if (untouchedCells) {
             const detail = readable(errors)
-            const accepted = await askDrafts([
-              t('annotate.approveDraftsBody'),
-              t('annotate.approveUntouchedTableWarn'),
-              detail ? `(${detail})` : '',
-            ].filter(Boolean).join(' '))
+            const accepted = await askDrafts(
+              [
+                t('annotate.approveDraftsBody'),
+                t('annotate.approveUntouchedTableWarn'),
+                detail ? `(${detail})` : '',
+              ]
+                .filter(Boolean)
+                .join(' '),
+            )
             if (!accepted) return false
           } else {
             autoConfirmedCount = blocks.drafts.filter((d) => !d.confirmed).length
@@ -104,7 +128,8 @@ export function usePageApproval({ open, blocks, onDraftsAutoConfirmed, onError }
       if (out.annotation_revision != null) ann.syncRevision(out.annotation_revision)
       if (shouldConfirmDrafts) {
         await blocks.apply(page, ratio)
-        for (const block of ann.blocks) if (block.label === 'Table' && block.serverId) blocks.bumpTable(block.serverId)
+        for (const block of ann.blocks)
+          if (block.label === 'Table' && block.serverId) blocks.bumpTable(block.serverId)
         if (autoConfirmedCount > 0) onDraftsAutoConfirmed?.(autoConfirmedCount)
       }
       setStillReady(true)
@@ -117,12 +142,16 @@ export function usePageApproval({ open, blocks, onDraftsAutoConfirmed, onError }
         const reasons = refusalReasons(e)
         const untouchedCells = reasons.some((msg) => /celle|cells|cellules/i.test(msg))
         if (untouchedCells) {
-          const accepted = await askDrafts([
-            t('annotate.approveDraftsBody'),
-            t('annotate.approveUntouchedTableWarn'),
-            readable(reasons),
-          ].filter(Boolean).join(' '))
-          return accepted && await approve(true)
+          const accepted = await askDrafts(
+            [
+              t('annotate.approveDraftsBody'),
+              t('annotate.approveUntouchedTableWarn'),
+              readable(reasons),
+            ]
+              .filter(Boolean)
+              .join(' '),
+          )
+          return accepted && (await approve(true))
         }
         return await approve(true)
       }

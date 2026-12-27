@@ -4,18 +4,17 @@
  * existing work with a single click. The dialog shows the counts, distinguishes the three modes
  * and passes the choice to the action.
  */
-import { afterEach, describe, expect, it, vi } from 'vitest'
+
 import { cleanup, fireEvent, render, screen } from '@testing-library/react'
+import { afterEach, describe, expect, it, vi } from 'vitest'
 import '@testing-library/jest-dom/vitest'
-import PrefillDialog from './PrefillDialog'
 import type { PrefillPageSummary } from '../prefill'
+import PrefillDialog from './PrefillDialog'
 
 afterEach(() => cleanup())
 
 function renderDialog(summary: PrefillPageSummary, onRun = vi.fn(), onClose = vi.fn()) {
-  render(
-    <PrefillDialog summary={summary} busy={false} onRun={onRun} onClose={onClose} />,
-  )
+  render(<PrefillDialog summary={summary} busy={false} onRun={onRun} onClose={onClose} />)
   return { onRun, onClose }
 }
 

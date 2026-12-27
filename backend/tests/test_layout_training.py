@@ -1,15 +1,15 @@
 """PP-DocLayoutV3 layout fine-tuning: recipe, PaddleX view, script, preflight, checkpoint."""
+
 from __future__ import annotations
 
 import json
 from pathlib import Path
 
 import pytest
-from PIL import Image
-
 from app.models import pp_doclayoutv3 as detector
 from app.services import auto_training, checkpoint_prepare, train_recipes, trainer, trainer_script
 from app.services.dataset_builder import _project_dir
+from PIL import Image
 
 CFG = {"adapter_id": detector.DETECTOR_ID, "train_type": "full"}
 
@@ -24,9 +24,13 @@ def _snapshot(project_id: int, tmp_path: Path, labels=("Title", "Table")) -> Pat
             {"bbox": [0, 0, 500, 100], "label": labels[0]},
             {"bbox": [0, 100, 1000, 1000], "label": labels[1]},
         ]
-        row = {"messages": [{"role": "user", "content": "<image>layout"},
-                            {"role": "assistant", "content": json.dumps(items)}],
-               "images": [str(image)]}
+        row = {
+            "messages": [
+                {"role": "user", "content": "<image>layout"},
+                {"role": "assistant", "content": json.dumps(items)},
+            ],
+            "images": [str(image)],
+        }
         (base / f"layout_{split}.jsonl").write_text((json.dumps(row) + "\n") * 2, encoding="utf-8")
     return base
 
@@ -44,7 +48,9 @@ def test_the_detector_recipe_is_declared_and_runnable():
 def test_the_view_is_a_paddlex_layout_dataset(tmp_path):
     _snapshot(990, tmp_path)
     run = tmp_path / "run" / "dataset"
-    train, val = trainer.prepare_training_files(990, run, adapter_id=detector.DETECTOR_ID, train_type="full")
+    train, val = trainer.prepare_training_files(
+        990, run, adapter_id=detector.DETECTOR_ID, train_type="full"
+    )
     assert train == run / "annotations" / "instance_train.json"
     assert val == run / "annotations" / "instance_val.json"
     coco = json.loads(train.read_text(encoding="utf-8"))
@@ -64,7 +70,9 @@ def test_the_view_is_a_paddlex_layout_dataset(tmp_path):
 def test_a_label_without_category_stops_the_view(tmp_path):
     _snapshot(991, tmp_path, labels=("Title", "Marginalia"))
     with pytest.raises(ValueError, match="Marginalia"):
-        trainer.prepare_training_files(991, tmp_path / "run", adapter_id=detector.DETECTOR_ID, train_type="full")
+        trainer.prepare_training_files(
+            991, tmp_path / "run", adapter_id=detector.DETECTOR_ID, train_type="full"
+        )
 
 
 def test_the_script_runs_the_vendor_modes_and_keeps_both_evaluations(tmp_path):
@@ -72,14 +80,24 @@ def test_the_script_runs_the_vendor_modes_and_keeps_both_evaluations(tmp_path):
     train = run / "dataset" / "annotations" / "instance_train.json"
     script = trainer_script.generate_script(CFG, run, train, train.with_name("instance_val.json"))
     assert f"CONFIG={detector.PADDLEX_CONFIG}" in script
-    order = [script.index(mode) for mode in (
-        "Global.mode=check_dataset", "pdx_eval eval_base", "Global.mode=train", "pdx_eval eval_trained")]
+    order = [
+        script.index(mode)
+        for mode in (
+            "Global.mode=check_dataset",
+            "pdx_eval eval_base",
+            "Global.mode=train",
+            "pdx_eval eval_trained",
+        )
+    ]
     assert order == sorted(order)
     assert "Train.num_classes=25" in script
     # Fetched once into the shared PaddleX cache: evaluate needs a local file.
     assert detector.PRETRAINED_WEIGHTS in script
     assert 'WEIGHTS="${PADDLE_PDX_CACHE_HOME:-$HOME/.paddlex}/official_pretrained_model/' in script
-    assert 'Evaluate.weight_path="$WEIGHTS"' in script and 'Train.pretrain_weight_path="$WEIGHTS"' in script
+    assert (
+        'Evaluate.weight_path="$WEIGHTS"' in script
+        and 'Train.pretrain_weight_path="$WEIGHTS"' in script
+    )
     assert "Train.epochs_iters=100" in script and "Train.learning_rate=0.0001" in script
     # One 632 MB snapshot per evaluation: every 5 epochs, not every epoch.
     assert "Train.eval_interval=5" in script
@@ -89,7 +107,8 @@ def test_the_script_runs_the_vendor_modes_and_keeps_both_evaluations(tmp_path):
     assert f"DATA={run / 'dataset'}" in script
     assert "is_compiled_with_cuda" in script  # GPU when available, else the registered CPU
     remote = trainer_script.generate_script(
-        {**CFG, "executor": "ssh", "ssh_train_repo": "/opt/tabularium/PaddleX"}, run, train, train)
+        {**CFG, "executor": "ssh", "ssh_train_repo": "/opt/tabularium/PaddleX"}, run, train, train
+    )
     assert 'DATA="$RUN_DIR/dataset"' in remote
     assert 'OUT="$RUN_DIR/"checkpoints/pp-doclayoutv3_full' in remote
     with pytest.raises(NotImplementedError):
@@ -122,8 +141,16 @@ def test_preflight_needs_paddlex_but_not_a_gpu(monkeypatch, tmp_path):
 def test_a_layout_run_has_nothing_to_prepare(tmp_path):
     run_dir = trainer.runs_dir(993) / "run_1"
     run_dir.mkdir(parents=True)
-    (run_dir / "run.json").write_text(json.dumps({"state": "finished", "adapter_id": detector.DETECTOR_ID,
-                                                  "toolchain": "paddlex", "config": CFG}))
+    (run_dir / "run.json").write_text(
+        json.dumps(
+            {
+                "state": "finished",
+                "adapter_id": detector.DETECTOR_ID,
+                "toolchain": "paddlex",
+                "config": CFG,
+            }
+        )
+    )
     with pytest.raises(ValueError, match="Xiaomi-OCR-0"):
         checkpoint_prepare.prepare_plan(993, "run_1")
     assert trainer.checkpoint_info(run_dir) is None  # not exported yet
@@ -143,8 +170,13 @@ def test_the_remote_gpu_check_uses_paddle_for_the_layout_recipe(monkeypatch, tmp
         return subprocess.CompletedProcess(argv, 0, "READY\nTrue\n", "")
 
     monkeypatch.setattr(trainer.subprocess, "run", run)
-    cfg = {**CFG, "executor": "ssh", "ssh_host": "h", "ssh_train_repo": "/opt/tabularium/PaddleX",
-           "ssh_python": "/opt/tabularium/venv/bin/python"}
+    cfg = {
+        **CFG,
+        "executor": "ssh",
+        "ssh_host": "h",
+        "ssh_train_repo": "/opt/tabularium/PaddleX",
+        "ssh_python": "/opt/tabularium/venv/bin/python",
+    }
     check = trainer.preflight(994, cfg, lang="en")
     assert check["ready"], check["errors"]
     assert seen and "import paddle" in seen[0] and "torch" not in seen[0]

@@ -8,6 +8,7 @@ A page no model comparison covers and whose tables have no sums has no doubts be
 was checked. It is not a page without errors: it comes after the doubtful pages and before those
 that passed the checks.
 """
+
 from __future__ import annotations
 
 from typing import Any
@@ -52,7 +53,9 @@ def build(
     open_pages = [page for page in pages if page["status"] not in DONE]
     disagreements, pending = consensus.open_disagreements(project_id)
     work_by_page = {row["page_id"]: row for row in workstore.work_rows(project_id)}
-    collection_id_filter = int(collection) if collection is not None and collection != "none" else None
+    collection_id_filter = (
+        int(collection) if collection is not None and collection != "none" else None
+    )
     items = []
     for page in open_pages:
         if not page["blocks"]:
@@ -96,9 +99,14 @@ def build(
             continue
         items.append(item)
     # The sort is stable: equal pages stay in the order of the archive.
-    items.sort(key=lambda item: (
-        -item["doubts"], -(item["sums_failed"] + item["digits"]), item["checked"], -item["drafts"],
-    ))
+    items.sort(
+        key=lambda item: (
+            -item["doubts"],
+            -(item["sums_failed"] + item["digits"]),
+            item["checked"],
+            -item["drafts"],
+        )
+    )
     return {
         "items": items,
         "unread": sum(not page["blocks"] for page in open_pages),

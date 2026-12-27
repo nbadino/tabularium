@@ -13,17 +13,18 @@ subprocesses, with state and log the UI can query:
 The task manager is deliberately simple (one task at a time, state in memory): it is occasional
 infrastructure, not a queue system.
 """
+
 from __future__ import annotations
 
 import json
 import os
-import sqlite3
+import re
 import shutil
+import sqlite3
 import subprocess
 import sys
 import threading
 import time
-import re
 from dataclasses import dataclass, field
 from pathlib import Path
 
@@ -131,7 +132,9 @@ class ModalTask:
         """Consume the available output without blocking (live log in the UI)."""
         if self.log_path is not None:
             try:
-                self.log = self.log_path.read_text(encoding="utf-8", errors="replace").splitlines()[-500:]
+                self.log = self.log_path.read_text(encoding="utf-8", errors="replace").splitlines()[
+                    -500:
+                ]
             except OSError:
                 pass
 
@@ -171,9 +174,7 @@ def _watch(task: ModalTask) -> None:
     task.ok = task.proc.returncode == 0
     if task.job_id is not None:
         try:
-            jobstore.finish(
-                task.job_id, "finished" if task.ok else "failed", task.proc.returncode
-            )
+            jobstore.finish(task.job_id, "finished" if task.ok else "failed", task.proc.returncode)
         except sqlite3.OperationalError:
             pass
     _token_cache = None  # the setup/deploy may have changed the state of the token
@@ -253,7 +254,9 @@ def _start(
         except sqlite3.OperationalError as exc:
             proc.terminate()
             raise RuntimeError("jobs table not available: run init_db()") from exc
-        _task = ModalTask(kind=kind, proc=proc, template_id=template_id, log_path=log_path, job_id=job_id)
+        _task = ModalTask(
+            kind=kind, proc=proc, template_id=template_id, log_path=log_path, job_id=job_id
+        )
         threading.Thread(target=_watch, args=(_task,), daemon=True).start()
 
 
@@ -351,7 +354,13 @@ def start_deploy(
             env.pop("TABULARIUM_MODAL_DFLASH_TOKENS", None)
         else:
             env["TABULARIUM_MODAL_DFLASH_TOKENS"] = str(tokens)
-    _start("deploy", ["deploy", str(template.script)], env=env, template_id=template.id, owner_id=owner_id)
+    _start(
+        "deploy",
+        ["deploy", str(template.script)],
+        env=env,
+        template_id=template.id,
+        owner_id=owner_id,
+    )
 
 
 def start_checkpoint_deploy(
@@ -395,7 +404,13 @@ def start_checkpoint_deploy(
         raise RuntimeError(f"Modal upload script not found: {worker}")
     _start(
         "deploy",
-        [str(worker), WEIGHTS_VOLUME_NAME, str(source), f"checkpoints/{safe_id}", str(template.script)],
+        [
+            str(worker),
+            WEIGHTS_VOLUME_NAME,
+            str(source),
+            f"checkpoints/{safe_id}",
+            str(template.script),
+        ],
         env=env,
         template_id=template.id,
         owner_id=owner_id,
@@ -423,7 +438,12 @@ def _cancel_deploy_if_running(template_id: str) -> None:
     """Interrupt a recovered deploy before sending `modal app stop`."""
     global _task
     task = _task
-    if task is not None and not task.done and task.kind == "deploy" and task.template_id == template_id:
+    if (
+        task is not None
+        and not task.done
+        and task.kind == "deploy"
+        and task.template_id == template_id
+    ):
         task.proc.terminate()
         try:
             task.proc.wait(timeout=5)
@@ -439,7 +459,11 @@ def _cancel_deploy_if_running(template_id: str) -> None:
                 pass
         return
     persisted = _persisted_running()
-    if persisted is None or persisted.get("kind") != "deploy" or persisted.get("template_id") != template_id:
+    if (
+        persisted is None
+        or persisted.get("kind") != "deploy"
+        or persisted.get("template_id") != template_id
+    ):
         return
     pid = int(persisted["pid"])
     # The deploy leads its own group (start_new_session); one started before that
@@ -496,9 +520,7 @@ def _query_modal_cli(template_id: str | None = None) -> dict:
                 if m:
                     out["workspace"] = m.group(1)
                     # The URL of the web functions is deterministic from the account.
-                    out["endpoint"] = (
-                        f"https://{m.group(1)}--{template.app_name}-serve.modal.run"
-                    )
+                    out["endpoint"] = f"https://{m.group(1)}--{template.app_name}-serve.modal.run"
         except Exception:  # noqa: BLE001
             pass
         try:
@@ -515,7 +537,9 @@ def _query_modal_cli(template_id: str | None = None) -> dict:
                     if a.get("description") == template.app_name
                 ]
                 out["app_state"] = (
-                    "deployed" if "deployed" in states else ("stopped" if "stopped" in states else None)
+                    "deployed"
+                    if "deployed" in states
+                    else ("stopped" if "stopped" in states else None)
                 )
         except Exception:  # noqa: BLE001
             pass
@@ -548,7 +572,11 @@ def status(template_id: str | None = None) -> dict:
         log: list[str] = []
         if persisted.get("log_path"):
             try:
-                log = Path(persisted["log_path"]).read_text(encoding="utf-8", errors="replace").splitlines()[-80:]
+                log = (
+                    Path(persisted["log_path"])
+                    .read_text(encoding="utf-8", errors="replace")
+                    .splitlines()[-80:]
+                )
             except OSError:
                 pass
         task_payload = {

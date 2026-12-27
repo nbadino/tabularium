@@ -1,5 +1,6 @@
 #!/usr/bin/env python3
 """Show or bump Tabularium's shared SemVer version."""
+
 from __future__ import annotations
 
 import argparse
@@ -30,8 +31,12 @@ def write_version(version: str, previous: str | None = None) -> None:
             data["packages"][""]["version"] = version
         path.write_text(json.dumps(data, indent=2, ensure_ascii=False) + "\n", encoding="utf-8")
     citation = ROOT / "CITATION.cff"
-    text = re.sub(r'^version: .*$', f'version: "{version}"', citation.read_text(encoding="utf-8"), flags=re.M)
-    text = re.sub(r'^date-released: .*$', f'date-released: "{date.today().isoformat()}"', text, flags=re.M)
+    text = re.sub(
+        r"^version: .*$", f'version: "{version}"', citation.read_text(encoding="utf-8"), flags=re.M
+    )
+    text = re.sub(
+        r"^date-released: .*$", f'date-released: "{date.today().isoformat()}"', text, flags=re.M
+    )
     citation.write_text(text, encoding="utf-8")
     changelog = ROOT / "CHANGELOG.md"
     content = changelog.read_text(encoding="utf-8")

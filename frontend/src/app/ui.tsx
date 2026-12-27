@@ -1,11 +1,28 @@
 /** Shared workspace sections, controls and feedback. */
+
+import type {
+  CSSProperties,
+  HTMLAttributes,
+  InputHTMLAttributes,
+  ReactElement,
+  MouseEvent as ReactMouseEvent,
+  ReactNode,
+  RefObject,
+} from 'react'
 import { cloneElement, forwardRef, isValidElement, useEffect, useId, useRef, useState } from 'react'
 import { createPortal } from 'react-dom'
-import type { CSSProperties, HTMLAttributes, InputHTMLAttributes, MouseEvent as ReactMouseEvent, ReactElement, ReactNode, RefObject } from 'react'
-import { IconAlert, IconChevron, IconClose, IconEye, IconEyeOff, IconRetry, IconWarn } from './icons'
+import { useI18n } from '../i18n'
 import { describeError } from '../lib/errors'
 import type { StatusTone } from '../lib/vocab'
-import { useI18n } from '../i18n'
+import {
+  IconAlert,
+  IconChevron,
+  IconClose,
+  IconEye,
+  IconEyeOff,
+  IconRetry,
+  IconWarn,
+} from './icons'
 
 /* ---------------------------------------------------------------- Module -- */
 
@@ -22,14 +39,7 @@ interface ModuleProps {
   children: ReactNode
 }
 
-export function Module({
-  tab,
-  quiet,
-  aux,
-  flush,
-  className = '',
-  children,
-}: ModuleProps) {
+export function Module({ tab, quiet, aux, flush, className = '', children }: ModuleProps) {
   return (
     <section className={`mod ${className}`} aria-label={tab}>
       <header className="mod-head">
@@ -167,12 +177,7 @@ export function ErrorNotice({
         {(onRetry || onDismiss) && (
           <div className="mod-head-aux">
             {onRetry && (
-              <button
-                type="button"
-                onClick={onRetry}
-                disabled={retrying}
-                className="btn btn-sm"
-              >
+              <button type="button" onClick={onRetry} disabled={retrying} className="btn btn-sm">
                 <IconRetry size={11} />
                 {retrying ? t('common.retrying') : (retryLabel ?? t('common.retry'))}
               </button>
@@ -194,9 +199,7 @@ export function ErrorNotice({
       <div className="mod-body">
         <p className="text-[13px] text-[color:var(--color-ink)]">{e.messaggio}</p>
         <p className="mt-1.5 text-[12px] text-[color:var(--color-ink-2)]">
-          <b className="font-semibold text-[color:var(--color-ink)]">
-            {t('errors.whatToDo')}
-          </b>
+          <b className="font-semibold text-[color:var(--color-ink)]">{t('errors.whatToDo')}</b>
           {e.suggerimento}
         </p>
         <details className="mt-2">
@@ -478,7 +481,10 @@ export function Select({
       const openUp = spaceBelow < Math.min(maxListH, 180) && spaceAbove > spaceBelow
       const maxHeight = Math.max(80, Math.min(maxListH, (openUp ? spaceAbove : spaceBelow) - gap))
       const listWidth = listRef.current?.offsetWidth ?? rect.width
-      const left = Math.max(margin, Math.min(rect.left, viewportW - Math.max(rect.width, listWidth) - margin))
+      const left = Math.max(
+        margin,
+        Math.min(rect.left, viewportW - Math.max(rect.width, listWidth) - margin),
+      )
       setPopoverStyle({
         left,
         minWidth: rect.width || undefined,
@@ -657,13 +663,7 @@ const TONE_STYLE: Record<StatusTone, string> = {
  * A state reads as a word, not as a dot: the colour reinforces, it does not inform. Those who
  * cannot tell it apart still receive the full information.
  */
-export function Badge({
-  tone = 'neutral',
-  children,
-}: {
-  tone?: StatusTone
-  children: ReactNode
-}) {
+export function Badge({ tone = 'neutral', children }: { tone?: StatusTone; children: ReactNode }) {
   return <span className={`badge ${TONE_STYLE[tone]}`}>{children}</span>
 }
 
@@ -685,13 +685,7 @@ const NOTICE_TONE: Record<StatusTone, string> = {
  * is still `ErrorNotice`, which also explains what to do now: this is for "done", not for
  * "broken".
  */
-export function Notice({
-  tone = 'neutral',
-  children,
-}: {
-  tone?: StatusTone
-  children: ReactNode
-}) {
+export function Notice({ tone = 'neutral', children }: { tone?: StatusTone; children: ReactNode }) {
   return (
     <p
       role="status"
@@ -806,10 +800,22 @@ export function AccessibleChart({
       {legend.length > 0 && (
         <ul className="mb-1.5 flex flex-wrap items-center gap-x-4 gap-y-1 text-[11px] text-[color:var(--color-ink-2)]">
           {legend.map((item) => {
-            const dash = item.strokeStyle === 'dashed' ? '4 2.5' : item.strokeStyle === 'dotted' ? '1.5 2' : undefined
+            const dash =
+              item.strokeStyle === 'dashed'
+                ? '4 2.5'
+                : item.strokeStyle === 'dotted'
+                  ? '1.5 2'
+                  : undefined
             return (
               <li key={item.label} className="inline-flex items-center gap-1.5">
-                <svg width="20" height="8" viewBox="0 0 20 8" aria-hidden="true" focusable="false" className="shrink-0">
+                <svg
+                  width="20"
+                  height="8"
+                  viewBox="0 0 20 8"
+                  aria-hidden="true"
+                  focusable="false"
+                  className="shrink-0"
+                >
                   <line
                     x1="0"
                     y1="4"
@@ -820,18 +826,15 @@ export function AccessibleChart({
                     strokeDasharray={dash}
                   />
                 </svg>
-                <span style={{ color: item.color }} className="font-medium">{item.label}</span>
+                <span style={{ color: item.color }} className="font-medium">
+                  {item.label}
+                </span>
               </li>
             )
           })}
         </ul>
       )}
-      <div
-        role="img"
-        aria-label={label}
-        aria-describedby={summaryId}
-        className={chartClassName}
-      >
+      <div role="img" aria-label={label} aria-describedby={summaryId} className={chartClassName}>
         {children}
       </div>
       <p id={summaryId} className="mt-1 text-[11px] text-[color:var(--color-ink-2)]">
@@ -888,31 +891,96 @@ export interface StepItem {
 function StepIcon({ status }: { status: StepStatus }) {
   if (status === 'done') {
     return (
-      <svg width="14" height="14" viewBox="0 0 14 14" aria-hidden="true" focusable="false" className="shrink-0 text-[color:var(--color-ok)]">
-        <circle cx="7" cy="7" r="6" fill="currentColor" fillOpacity="0.14" stroke="currentColor" strokeWidth="1.3" />
-        <path d="M4.2 7.2L6.2 9.2L9.8 5.2" fill="none" stroke="currentColor" strokeWidth="1.5" strokeLinecap="round" strokeLinejoin="round" />
+      <svg
+        width="14"
+        height="14"
+        viewBox="0 0 14 14"
+        aria-hidden="true"
+        focusable="false"
+        className="shrink-0 text-[color:var(--color-ok)]"
+      >
+        <circle
+          cx="7"
+          cy="7"
+          r="6"
+          fill="currentColor"
+          fillOpacity="0.14"
+          stroke="currentColor"
+          strokeWidth="1.3"
+        />
+        <path
+          d="M4.2 7.2L6.2 9.2L9.8 5.2"
+          fill="none"
+          stroke="currentColor"
+          strokeWidth="1.5"
+          strokeLinecap="round"
+          strokeLinejoin="round"
+        />
       </svg>
     )
   }
   if (status === 'failed') {
     return (
-      <svg width="14" height="14" viewBox="0 0 14 14" aria-hidden="true" focusable="false" className="shrink-0 text-[color:var(--color-sig)]">
-        <circle cx="7" cy="7" r="6" fill="currentColor" fillOpacity="0.14" stroke="currentColor" strokeWidth="1.3" />
-        <path d="M4.8 4.8L9.2 9.2M9.2 4.8L4.8 9.2" fill="none" stroke="currentColor" strokeWidth="1.5" strokeLinecap="round" />
+      <svg
+        width="14"
+        height="14"
+        viewBox="0 0 14 14"
+        aria-hidden="true"
+        focusable="false"
+        className="shrink-0 text-[color:var(--color-sig)]"
+      >
+        <circle
+          cx="7"
+          cy="7"
+          r="6"
+          fill="currentColor"
+          fillOpacity="0.14"
+          stroke="currentColor"
+          strokeWidth="1.3"
+        />
+        <path
+          d="M4.8 4.8L9.2 9.2M9.2 4.8L4.8 9.2"
+          fill="none"
+          stroke="currentColor"
+          strokeWidth="1.5"
+          strokeLinecap="round"
+        />
       </svg>
     )
   }
   if (status === 'active') {
     return (
-      <svg width="14" height="14" viewBox="0 0 14 14" aria-hidden="true" focusable="false" className="shrink-0 text-[color:var(--color-ink)]">
+      <svg
+        width="14"
+        height="14"
+        viewBox="0 0 14 14"
+        aria-hidden="true"
+        focusable="false"
+        className="shrink-0 text-[color:var(--color-ink)]"
+      >
         <circle cx="7" cy="7" r="5.5" fill="none" stroke="currentColor" strokeWidth="1.5" />
         <circle cx="7" cy="7" r="2.7" fill="currentColor" />
       </svg>
     )
   }
   return (
-    <svg width="14" height="14" viewBox="0 0 14 14" aria-hidden="true" focusable="false" className="shrink-0 text-[color:var(--color-ink-3)]">
-      <circle cx="7" cy="7" r="5.5" fill="none" stroke="currentColor" strokeWidth="1.3" strokeDasharray="2 1.5" />
+    <svg
+      width="14"
+      height="14"
+      viewBox="0 0 14 14"
+      aria-hidden="true"
+      focusable="false"
+      className="shrink-0 text-[color:var(--color-ink-3)]"
+    >
+      <circle
+        cx="7"
+        cy="7"
+        r="5.5"
+        fill="none"
+        stroke="currentColor"
+        strokeWidth="1.3"
+        strokeDasharray="2 1.5"
+      />
     </svg>
   )
 }
@@ -987,14 +1055,7 @@ export const ScrollRegion = forwardRef<
   }
 >(function ScrollRegion({ label, className = '', children, ...rest }, ref) {
   return (
-    <div
-      ref={ref}
-      tabIndex={0}
-      role="region"
-      aria-label={label}
-      className={className}
-      {...rest}
-    >
+    <div ref={ref} tabIndex={0} role="region" aria-label={label} className={className} {...rest}>
       {children}
     </div>
   )
@@ -1076,18 +1137,19 @@ export function InfoTip({
       >
         {label}
       </button>
-      {open && createPortal(
-        <span
-          ref={popoverRef}
-          id={tipId}
-          role="tooltip"
-          style={style}
-          className="float-layer fixed z-[70] rounded-md border border-[color:var(--color-rule-strong)] bg-[color:var(--color-sheet)] px-2.5 py-1.5 text-left text-[11px] font-normal normal-case leading-snug text-[color:var(--color-ink)] shadow-sm"
-        >
-          {tip}
-        </span>,
-        document.body,
-      )}
+      {open &&
+        createPortal(
+          <span
+            ref={popoverRef}
+            id={tipId}
+            role="tooltip"
+            style={style}
+            className="float-layer fixed z-[70] rounded-md border border-[color:var(--color-rule-strong)] bg-[color:var(--color-sheet)] px-2.5 py-1.5 text-left text-[11px] font-normal normal-case leading-snug text-[color:var(--color-ink)] shadow-sm"
+          >
+            {tip}
+          </span>,
+          document.body,
+        )}
     </span>
   )
 }
@@ -1149,7 +1211,10 @@ export function SkeletonLines({ lines = 3, label }: { lines?: number; label: str
           key={i}
           aria-hidden
           className="load-cell block h-3 rounded-sm"
-          style={{ width: `${[92, 78, 64, 85, 70][i % 5]}%`, ['--load-delay' as string]: `${i * 90}ms` }}
+          style={{
+            width: `${[92, 78, 64, 85, 70][i % 5]}%`,
+            ['--load-delay' as string]: `${i * 90}ms`,
+          }}
         />
       ))}
     </div>
@@ -1165,7 +1230,10 @@ export function PageSkeleton({ label }: { label: string }) {
       <span aria-hidden className="load-cell block h-3 w-[min(36rem,80%)] rounded-sm" />
       <div aria-hidden className="mt-2 grid gap-3 md:grid-cols-2">
         <span className="load-cell block h-40 rounded-[var(--radius-lg)]" />
-        <span className="load-cell block h-40 rounded-[var(--radius-lg)]" style={{ ['--load-delay' as string]: '150ms' }} />
+        <span
+          className="load-cell block h-40 rounded-[var(--radius-lg)]"
+          style={{ ['--load-delay' as string]: '150ms' }}
+        />
       </div>
     </div>
   )
@@ -1430,7 +1498,13 @@ export function Modal({
             </button>
           </div>
         </div>
-        <div className={extraWide ? 'flex min-h-0 flex-1 overflow-hidden' : 'min-h-0 flex-1 overflow-auto'}>{children}</div>
+        <div
+          className={
+            extraWide ? 'flex min-h-0 flex-1 overflow-hidden' : 'min-h-0 flex-1 overflow-auto'
+          }
+        >
+          {children}
+        </div>
         {footer && (
           <div className="flex items-center justify-end gap-2 border-t border-[color:var(--color-rule)] bg-[color:var(--color-fill)] px-3 py-2">
             {footer}
@@ -1724,7 +1798,11 @@ export function Field({
       </label>
       {renderedChild}
       {error ? (
-        <span id={errorId} role="alert" className="mt-1 block text-[11px] text-[color:var(--color-sig-text)]">
+        <span
+          id={errorId}
+          role="alert"
+          className="mt-1 block text-[11px] text-[color:var(--color-sig-text)]"
+        >
           {error}
         </span>
       ) : (
@@ -1758,14 +1836,15 @@ export function FieldGroup({
   const describedBy = error ? errorId : hint ? hintId : undefined
 
   return (
-    <fieldset
-      aria-describedby={describedBy}
-      className={`fld-group min-w-0 ${className}`.trim()}
-    >
+    <fieldset aria-describedby={describedBy} className={`fld-group min-w-0 ${className}`.trim()}>
       <legend className="lbl">{legend}</legend>
       {children}
       {error ? (
-        <span id={errorId} role="alert" className="mt-1 block text-[11px] text-[color:var(--color-sig-text)]">
+        <span
+          id={errorId}
+          role="alert"
+          className="mt-1 block text-[11px] text-[color:var(--color-sig-text)]"
+        >
           {error}
         </span>
       ) : (
@@ -1789,11 +1868,7 @@ export function PasswordInput({
   const toggleLabel = visible ? t('auth.hidePassword') : t('auth.showPassword')
   return (
     <div className="relative flex items-center">
-      <input
-        {...rest}
-        type={visible ? 'text' : 'password'}
-        className={`fld pr-9 ${className}`}
-      />
+      <input {...rest} type={visible ? 'text' : 'password'} className={`fld pr-9 ${className}`} />
       <button
         type="button"
         onClick={(e) => {

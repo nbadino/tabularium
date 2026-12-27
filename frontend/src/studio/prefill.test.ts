@@ -1,11 +1,11 @@
 import { describe, expect, it } from 'vitest'
 import {
   defaultPrefillMode,
+  type PrefillBlockLike,
   prefillSeverity,
   replacementPlan,
   summarizeForPrefill,
   summarizePage,
-  type PrefillBlockLike,
 } from './prefill'
 
 function block(partial: Partial<PrefillBlockLike>): PrefillBlockLike {

@@ -4,6 +4,7 @@ One derivation from the registries for every view that shows it: the tables gene
 docs (`scripts/surfaces.py`) and the About page (`GET /api/models/support`). Values are codes;
 each view words them. `unavailable` is a declared value, never a missing key (AGENTS.md R5).
 """
+
 from __future__ import annotations
 
 from . import custom_models, model_adapters, serve_recipes, train_recipes

@@ -1,6 +1,7 @@
 // @vitest-environment jsdom
-import { afterEach, describe, expect, it, vi } from 'vitest'
+
 import { act, renderHook } from '@testing-library/react'
+import { afterEach, describe, expect, it, vi } from 'vitest'
 import { useToast } from './useToast'
 
 describe('useToast', () => {
@@ -30,7 +31,9 @@ describe('useToast', () => {
 
   it('stays visible indefinitely in persistent mode (timeoutMs: null) until hide() is called', () => {
     vi.useFakeTimers()
-    const { result } = renderHook(() => useToast<{ label: string; step: number }>({ timeoutMs: null }))
+    const { result } = renderHook(() =>
+      useToast<{ label: string; step: number }>({ timeoutMs: null }),
+    )
 
     act(() => {
       result.current.show({ label: 'Table', step: 3 })

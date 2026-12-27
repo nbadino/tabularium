@@ -5,15 +5,16 @@
  * yet. When the administrator has opened registration, an account can also be created from the
  * link at the bottom of the card.
  */
-import { useState } from 'react'
+
 import type { SubmitEvent } from 'react'
-import { Field, PasswordInput } from '../app/ui'
-import { LogoMark } from '../app/Logo'
+import { useState } from 'react'
 import { AuthShell } from '../app/AuthShell'
 import { useAuth } from '../app/auth'
-import { describeError } from '../lib/errors'
-import { API_BASE } from '../lib/endpoints'
+import { LogoMark } from '../app/Logo'
+import { Field, PasswordInput } from '../app/ui'
 import { useI18n } from '../i18n'
+import { API_BASE } from '../lib/endpoints'
+import { describeError } from '../lib/errors'
 
 /** The backend sends a code; the page owns the sentence. */
 const SSO_ERROR_KEYS: Record<string, string> = {
@@ -30,7 +31,8 @@ const SSO_ERROR_KEYS: Record<string, string> = {
 
 export default function LoginPage() {
   const { t } = useI18n()
-  const { instanceName, allowRegistration, oidcEnabled, oidcButtonLabel, login, register } = useAuth()
+  const { instanceName, allowRegistration, oidcEnabled, oidcButtonLabel, login, register } =
+    useAuth()
   const [mode, setMode] = useState<'login' | 'register'>('login')
   const [username, setUsername] = useState('')
   const [password, setPassword] = useState('')
@@ -83,94 +85,84 @@ export default function LoginPage() {
       }
       subtitle={mode === 'login' ? t('auth.loginSubtitle') : t('auth.registerSubtitle')}
     >
+      {ssoError && (
+        <p
+          role="alert"
+          className="mt-3 rounded border border-[color:var(--color-rule-strong)] bg-[color:var(--color-sig-wash)] px-3 py-2 text-[12px] text-[color:var(--color-sig-text)]"
+        >
+          {t(SSO_ERROR_KEYS[ssoError] ?? 'auth.oidcErrorGeneric')}
+        </p>
+      )}
 
-          {ssoError && (
-            <p
-              role="alert"
-              className="mt-3 rounded border border-[color:var(--color-rule-strong)] bg-[color:var(--color-sig-wash)] px-3 py-2 text-[12px] text-[color:var(--color-sig-text)]"
-            >
-              {t(SSO_ERROR_KEYS[ssoError] ?? 'auth.oidcErrorGeneric')}
-            </p>
-          )}
+      {oidcEnabled && mode === 'login' && (
+        <>
+          <a href={`${API_BASE}/auth/oidc/start`} className="btn mt-4 w-full justify-center">
+            {oidcButtonLabel || t('auth.oidcFallback')}
+          </a>
+          <p className="mt-2 text-center text-2xs uppercase tracking-wide text-[color:var(--color-ink-3)]">
+            {t('auth.orLocal')}
+          </p>
+        </>
+      )}
 
-          {oidcEnabled && mode === 'login' && (
-            <>
-              <a href={`${API_BASE}/auth/oidc/start`} className="btn mt-4 w-full justify-center">
-                {oidcButtonLabel || t('auth.oidcFallback')}
-              </a>
-              <p className="mt-2 text-center text-2xs uppercase tracking-wide text-[color:var(--color-ink-3)]">
-                {t('auth.orLocal')}
-              </p>
-            </>
-          )}
+      <form onSubmit={submit} className="mt-4 space-y-3">
+        <Field label={t('auth.username')}>
+          <input
+            type="text"
+            value={username}
+            onChange={(e) => setUsername(e.target.value)}
+            autoComplete="username"
+            autoFocus
+            className="fld"
+          />
+        </Field>
+        <Field
+          label={t('auth.password')}
+          hint={mode === 'register' ? t('auth.passwordHint') : undefined}
+        >
+          <PasswordInput
+            value={password}
+            onChange={(e) => setPassword(e.target.value)}
+            autoComplete={mode === 'login' ? 'current-password' : 'new-password'}
+            minLength={mode === 'register' ? 8 : undefined}
+          />
+        </Field>
+        {mode === 'register' && (
+          <Field label={t('auth.email')} hint={t('auth.emailHint')}>
+            <input
+              type="email"
+              value={email}
+              onChange={(e) => setEmail(e.target.value)}
+              autoComplete="email"
+              className="fld"
+            />
+          </Field>
+        )}
+        {error && (
+          <p role="alert" className="text-[12px] text-[color:var(--color-sig-text)]">
+            {error}
+          </p>
+        )}
+        <button type="submit" disabled={busy} className="btn btn-primary w-full justify-center">
+          {busy ? t('auth.busy') : mode === 'login' ? t('auth.login') : t('auth.register')}
+        </button>
+      </form>
 
-          <form onSubmit={submit} className="mt-4 space-y-3">
-            <Field label={t('auth.username')}>
-              <input
-                type="text"
-                value={username}
-                onChange={(e) => setUsername(e.target.value)}
-                autoComplete="username"
-                autoFocus
-                className="fld"
-              />
-            </Field>
-            <Field label={t('auth.password')} hint={mode === 'register' ? t('auth.passwordHint') : undefined}>
-              <PasswordInput
-                value={password}
-                onChange={(e) => setPassword(e.target.value)}
-                autoComplete={mode === 'login' ? 'current-password' : 'new-password'}
-                minLength={mode === 'register' ? 8 : undefined}
-              />
-            </Field>
-            {mode === 'register' && (
-              <Field label={t('auth.email')} hint={t('auth.emailHint')}>
-                <input
-                  type="email"
-                  value={email}
-                  onChange={(e) => setEmail(e.target.value)}
-                  autoComplete="email"
-                  className="fld"
-                />
-              </Field>
-            )}
-            {error && (
-              <p role="alert" className="text-[12px] text-[color:var(--color-sig-text)]">
-                {error}
-              </p>
-            )}
-            <button
-              type="submit"
-              disabled={busy}
-              className="btn btn-primary w-full justify-center"
-            >
-              {busy
-                ? t('auth.busy')
-                : mode === 'login'
-                  ? t('auth.login')
-                  : t('auth.register')}
-            </button>
-          </form>
+      {mode === 'login' && (
+        <p className="mt-3 text-[11px] text-[color:var(--color-ink-3)]">{t('auth.loginHelp')}</p>
+      )}
 
-          {mode === 'login' && (
-            <p className="mt-3 text-[11px] text-[color:var(--color-ink-3)]">
-              {t('auth.loginHelp')}
-            </p>
-          )}
-
-          {allowRegistration && (
-            <div className="mt-4 border-t border-[color:var(--color-rule)] pt-3">
-              <button
-                type="button"
-                onClick={switchMode}
-                className="text-[12px] font-medium text-[color:var(--color-sig-text)] hover:underline"
-              >
-                {mode === 'login'
-                  ? t('auth.switchToRegister')
-                  : t('auth.switchToLogin')}
-              </button>
-            </div>
-          )}
+      {allowRegistration && (
+        <div className="mt-4 border-t border-[color:var(--color-rule)] pt-3">
+          <button
+            type="button"
+            onClick={switchMode}
+            className="text-[12px] font-medium text-[color:var(--color-sig-text)] hover:underline"
+          >
+            {mode === 'login' ? t('auth.switchToRegister') : t('auth.switchToLogin')}
+          </button>
+        </div>
+      )}
     </AuthShell>
   )
 }

@@ -1,12 +1,12 @@
 """The official PaddleOCR-VL path installs its local runtime when it is missing,
 also when the VLM is remote (a rented GPU behind a tunnel)."""
+
 from __future__ import annotations
 
 import pytest
-from PIL import Image
-
 from app.services import paddle_official
 from app.services.paddle_runtime import cpu_unsupported_reason
+from PIL import Image
 
 
 def test_missing_runtime_is_installed_once_then_used(monkeypatch):
@@ -73,8 +73,12 @@ IVY_BRIDGE = "processor\t: 0\nmodel name\t: Intel(R) Xeon(R) CPU E5-2690 v2\nfla
 def test_cpu_without_avx2_is_named_before_any_install(monkeypatch):
     reason = cpu_unsupported_reason(system="linux", machine="x86_64", cpuinfo=IVY_BRIDGE)
     assert reason and "AVX2" in reason
-    assert cpu_unsupported_reason(
-        system="linux", machine="x86_64", cpuinfo=IVY_BRIDGE.replace("avx ", "avx avx2 ")) is None
+    assert (
+        cpu_unsupported_reason(
+            system="linux", machine="x86_64", cpuinfo=IVY_BRIDGE.replace("avx ", "avx avx2 ")
+        )
+        is None
+    )
     assert cpu_unsupported_reason(system="darwin", machine="arm64", cpuinfo="") is None
 
     calls = []

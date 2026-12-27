@@ -3,6 +3,7 @@
 `register_routers(app)` gathers every router; add new modules here as the milestones introduce
 them.
 """
+
 from __future__ import annotations
 
 from fastapi import FastAPI
@@ -20,8 +21,8 @@ from . import (
     iiif,
     live,
     models,
-    pages,
     page_work,
+    pages,
     playground,
     prelabel,
     projects,

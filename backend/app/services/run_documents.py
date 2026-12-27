@@ -6,6 +6,7 @@ blocks of the JSON export, in the same order. The block label decides the shape
 (heading, list item, table, formula); the content is kept as the model or the
 reviewer wrote it, because several models already emit Markdown.
 """
+
 from __future__ import annotations
 
 import html
@@ -88,7 +89,12 @@ class _HtmlTableParser(HTMLParser):
             self._close_row()
 
     def _close_row(self) -> None:
-        if self.rows and self.rows[-1] and self._row_header and len(self.rows) == self.header_rows + 1:
+        if (
+            self.rows
+            and self.rows[-1]
+            and self._row_header
+            and len(self.rows) == self.header_rows + 1
+        ):
             self.header_rows += 1
         self._row_header = False
 
@@ -188,7 +194,9 @@ def grid_table_rows(grid: dict | None) -> TableRows | None:
 def block_table(block: dict[str, Any], grid: dict | None) -> TableRows | None:
     """The table of a block: the saved grid wins, the HTML content is the fallback."""
     # A block of the raw model output carries its grid inline.
-    return grid_table_rows(grid or block.get("grid")) or html_table_rows(str(block.get("content") or ""))
+    return grid_table_rows(grid or block.get("grid")) or html_table_rows(
+        str(block.get("content") or "")
+    )
 
 
 # ── Plain text ──────────────────────────────────────────────────────────────
@@ -222,7 +230,10 @@ def markdown_table(table: TableRows) -> str:
     rows = [row + [""] * (width - len(row)) for row in rows]
     head = max(1, table.header_rows)
     header = [" ".join(filter(None, column)) for column in zip(*rows[:head])]
-    out = ["| " + " | ".join(_cell(c) for c in header) + " |", "|" + "|".join([" --- "] * width) + "|"]
+    out = [
+        "| " + " | ".join(_cell(c) for c in header) + " |",
+        "|" + "|".join([" --- "] * width) + "|",
+    ]
     out += ["| " + " | ".join(_cell(c) for c in row) + " |" for row in rows[head:]]
     return "\n".join(out)
 
@@ -262,7 +273,7 @@ def block_markdown(block: dict[str, Any], grid: dict | None = None) -> str:
         if mark and mark.group(0).strip() not in ("•", "·"):
             return content  # already a Markdown list item
         if mark:
-            first = first[mark.end():]
+            first = first[mark.end() :]
         return "\n".join([f"- {first.strip()}", *(f"  {line.strip()}" for line in rest)])
     if label in FORMULA and not content.startswith("$"):
         return f"$$\n{content}\n$$"
@@ -299,7 +310,9 @@ def merge_tables(base: TableRows, more: TableRows, max_header_rows: int = 5) -> 
 
 
 def _cjk(ch: str) -> bool:
-    return bool(ch) and ("\u3000" <= ch <= "\u9fff" or "\uac00" <= ch <= "\ud7af" or "\uff00" <= ch <= "\uffef")
+    return bool(ch) and (
+        "\u3000" <= ch <= "\u9fff" or "\uac00" <= ch <= "\ud7af" or "\uff00" <= ch <= "\uffef"
+    )
 
 
 def join_continued(before: str, after: str) -> str:
@@ -344,7 +357,9 @@ def run_markdown(exported: dict[str, Any], grids: dict[int, dict]) -> str:
                 if family == "table" and previous.get("table") is not None and table is not None:
                     previous["table"] = merge_tables(previous["table"], table)
                 elif family == "text":
-                    previous["text"] = join_continued(previous["text"], str(block.get("content") or ""))
+                    previous["text"] = join_continued(
+                        previous["text"], str(block.get("content") or "")
+                    )
                 open_chain[family] = target
                 continue
             text = markdown_table(table) if table is not None else block_markdown(block, grid)
@@ -355,7 +370,9 @@ def run_markdown(exported: dict[str, Any], grids: dict[int, dict]) -> str:
             # it as it is (`_build_groups`).
             if family and (continuation == "cross" or family == "table"):
                 open_chain[family] = len(parts) - 1
-    rendered = [markdown_table(p["table"]) if p.get("table") is not None else p["text"] for p in parts]
+    rendered = [
+        markdown_table(p["table"]) if p.get("table") is not None else p["text"] for p in parts
+    ]
     return "\n\n".join(rendered).rstrip() + "\n"
 
 

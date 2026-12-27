@@ -5,20 +5,21 @@
  * gesture. An entry does not activate until the previous one is satisfied, so the page always
  * says what the next thing to do is instead of offering seven equivalent buttons.
  */
+
+import { useQuery, useQueryClient } from '@tanstack/react-query'
 import { useEffect, useRef, useState } from 'react'
 import { Link } from 'react-router'
-import { useQuery, useQueryClient } from '@tanstack/react-query'
+import { useI18n } from '../../i18n'
 import { apiDelete, apiGet, apiPost, apiPut } from '../../lib/api'
 import { POLLING_QUERY_DEFAULTS, queryKeys } from '../../lib/queries'
 import type { InferenceConfig } from '../../lib/types'
 import { localRuntimeLabel } from '../../lib/vocab'
 import { useCanAdminister } from '../auth'
 import { useConfirm } from '../confirm'
-import { useI18n } from '../../i18n'
+import { IconWarn } from '../icons'
+import { syncInferenceFromBackend } from '../inference'
 import { ErrorNotice, Module, Notice, Progress, Select, SkeletonLines } from '../ui'
 import { ChecklistItem, type ChecklistState } from './Checklist'
-import { syncInferenceFromBackend } from '../inference'
-import { IconWarn } from '../icons'
 import { fmtBytes, fmtDuration, type ModelItem } from './registry'
 
 /**
@@ -86,7 +87,13 @@ interface LocalSetupProps {
   onChanged: () => Promise<void>
 }
 
-const EMPTY_SERVE: ServeStatus = { running: false, adapter_id: null, port: null, pid: null, error: null }
+const EMPTY_SERVE: ServeStatus = {
+  running: false,
+  adapter_id: null,
+  port: null,
+  pid: null,
+  error: null,
+}
 const EMPTY_HF: HuggingFaceAuthState = { state: 'disconnected' }
 
 export function LocalSetup({ model, onChanged }: LocalSetupProps) {
@@ -126,13 +133,26 @@ export function LocalSetup({ model, onChanged }: LocalSetupProps) {
       const status = await apiGet<ServeStatus>('/models/serve/status', { signal })
       // The endpoint check also validates the served model. A stale startup
       // phase must not override a verified endpoint on the same local port.
-      if (status.adapter_id === model.adapter_id && status.running && !status.ready && status.port) {
+      if (
+        status.adapter_id === model.adapter_id &&
+        status.running &&
+        !status.ready &&
+        status.port
+      ) {
         try {
           const endpoint = await apiGet<InferenceConfig>('/system/inference', { signal })
           const url = new URL(endpoint.url)
-          const sameEndpoint = ['127.0.0.1', 'localhost', '[::1]'].includes(url.hostname)
-            && Number(url.port) === status.port && url.pathname.replace(/\/$/, '') === '/v1'
-          if (sameEndpoint && endpoint.adapter_id === status.adapter_id && !endpoint.is_cloud && endpoint.enabled && endpoint.available) {
+          const sameEndpoint =
+            ['127.0.0.1', 'localhost', '[::1]'].includes(url.hostname) &&
+            Number(url.port) === status.port &&
+            url.pathname.replace(/\/$/, '') === '/v1'
+          if (
+            sameEndpoint &&
+            endpoint.adapter_id === status.adapter_id &&
+            !endpoint.is_cloud &&
+            endpoint.enabled &&
+            endpoint.available
+          ) {
             return { ...status, ready: true, starting: false, phase: 'ready' }
           }
         } catch (e) {
@@ -215,7 +235,8 @@ export function LocalSetup({ model, onChanged }: LocalSetupProps) {
 
   const thisServing = serve.adapter_id === model.adapter_id
   const ready = thisServing && !!serve.ready
-  const starting = thisServing && !ready && (!!serve.starting || serve.running) && serve.phase !== 'failed'
+  const starting =
+    thisServing && !ready && (!!serve.starting || serve.running) && serve.phase !== 'failed'
   const failed = thisServing && serve.phase === 'failed'
   const otherServing = !thisServing && serve.adapter_id && (serve.running || serve.starting)
 
@@ -291,7 +312,9 @@ export function LocalSetup({ model, onChanged }: LocalSetupProps) {
       return
     }
     void run(async () => {
-      const next = await apiPost<ServeStatus>(`/models/${model.adapter_id}/serve/start`, { port: parsed })
+      const next = await apiPost<ServeStatus>(`/models/${model.adapter_id}/serve/start`, {
+        port: parsed,
+      })
       queryClient.setQueryData(queryKeys.serveStatus(model.adapter_id), next)
       await queryClient.invalidateQueries({ queryKey: queryKeys.serveStatus(model.adapter_id) })
       void queryClient.invalidateQueries({ queryKey: queryKeys.inference })
@@ -338,7 +361,8 @@ export function LocalSetup({ model, onChanged }: LocalSetupProps) {
     }
   }
 
-  const expected = model.expected_bytes ?? (model.approx_size_gb ? model.approx_size_gb * 1024 ** 3 : null)
+  const expected =
+    model.expected_bytes ?? (model.approx_size_gb ? model.approx_size_gb * 1024 ** 3 : null)
   // Never 100% until the registry declares it installed.
   const pct = expected ? Math.min(99, (model.size_bytes / expected) * 100) : undefined
   const eta = rate && rate > 0 && expected ? Math.max(0, expected - model.size_bytes) / rate : null
@@ -353,7 +377,13 @@ export function LocalSetup({ model, onChanged }: LocalSetupProps) {
             : t('cloud.models.hfNotConnected')}
       </span>
       {hf.state === 'awaiting_authorization' && hf.verification_uri_complete && (
-        <button type="button" className="btn btn-sm" onClick={() => window.open(hf.verification_uri_complete!, '_blank', 'noopener,noreferrer')}>
+        <button
+          type="button"
+          className="btn btn-sm"
+          onClick={() =>
+            window.open(hf.verification_uri_complete!, '_blank', 'noopener,noreferrer')
+          }
+        >
           {t('cloud.models.hfOpenLogin')}
         </button>
       )}
@@ -366,20 +396,34 @@ export function LocalSetup({ model, onChanged }: LocalSetupProps) {
     </div>
   )
 
-  if (!serveLoaded) return <Module tab={t('modelsHub.local.serverTitle')} quiet>
-    {serveLoadError ? <ErrorNotice error={serveLoadError} onRetry={() => void loadServe(true)} retrying={serveRetrying} /> : serveLoading ? <SkeletonLines label={t('common.loading')} /> : null}
-  </Module>
+  if (!serveLoaded)
+    return (
+      <Module tab={t('modelsHub.local.serverTitle')} quiet>
+        {serveLoadError ? (
+          <ErrorNotice
+            error={serveLoadError}
+            onRetry={() => void loadServe(true)}
+            retrying={serveRetrying}
+          />
+        ) : serveLoading ? (
+          <SkeletonLines label={t('common.loading')} />
+        ) : null}
+      </Module>
+    )
 
   return (
     <Module
       tab={`3 · ${t('modelsHub.step.configure')}`}
       aux={
         <span className="text-[11px] font-semibold">
-          {model.display_name} · {t('recognition.provider.local')} · {localRuntimeLabel(model.local.runtime)}
+          {model.display_name} · {t('recognition.provider.local')} ·{' '}
+          {localRuntimeLabel(model.local.runtime)}
         </span>
       }
     >
-      {actionError != null && <ErrorNotice error={actionError} onDismiss={() => setActionError(null)} />}
+      {actionError != null && (
+        <ErrorNotice error={actionError} onDismiss={() => setActionError(null)} />
+      )}
       {notice && <Notice tone="warn">{notice}</Notice>}
       {model.vram_warning && (
         <p className="mb-2 flex items-start gap-1 text-[11px] text-[color:var(--color-warn)]">
@@ -411,7 +455,9 @@ export function LocalSetup({ model, onChanged }: LocalSetupProps) {
               <p className="[overflow-wrap:anywhere]">
                 {localCheckpoint
                   ? t('modelsHub.local.weightsLocalBody', { path: localCheckpoint })
-                  : t('modelsHub.local.weightsMlxBody', { repo: model.local.mlx_repo ?? model.hf_repo })}
+                  : t('modelsHub.local.weightsMlxBody', {
+                      repo: model.local.mlx_repo ?? model.hf_repo,
+                    })}
               </p>
               {variants.length > 0 && (
                 <label className="mt-2 block max-w-md">
@@ -430,7 +476,9 @@ export function LocalSetup({ model, onChanged }: LocalSetupProps) {
                       label: `${choice.variant} · ${choice.repo}${choice.fits === false ? ` — ${t('modelsHub.variantTooBig')}` : ''}`,
                     }))}
                   />
-                  <span className="mt-1 block text-2xs text-[color:var(--color-ink-3)]">{t('settings.mlxRepoHint')}</span>
+                  <span className="mt-1 block text-2xs text-[color:var(--color-ink-3)]">
+                    {t('settings.mlxRepoHint')}
+                  </span>
                 </label>
               )}
             </div>
@@ -456,13 +504,29 @@ export function LocalSetup({ model, onChanged }: LocalSetupProps) {
               <div className="mt-1 flex flex-wrap items-baseline gap-x-3 text-[11px]">
                 <span className="mono">
                   {expected
-                    ? t('cloud.models.downloadedOf', { done: fmtBytes(model.size_bytes), total: fmtBytes(expected) })
+                    ? t('cloud.models.downloadedOf', {
+                        done: fmtBytes(model.size_bytes),
+                        total: fmtBytes(expected),
+                      })
                     : t('cloud.models.downloadedSoFar', { done: fmtBytes(model.size_bytes) })}
                 </span>
                 {pct != null && <span className="mono">{Math.round(pct)}%</span>}
-                {rate != null && <span className="mono">{t('cloud.models.downloadRate', { rate: fmtBytes(rate) })}</span>}
-                <span>{eta != null ? t('cloud.models.downloadEta', { time: fmtDuration(eta) }) : t('cloud.models.downloadEtaUnknown')}</span>
-                <button type="button" className="btn btn-sm ml-auto" disabled={busy} onClick={() => void cancelDownload()}>
+                {rate != null && (
+                  <span className="mono">
+                    {t('cloud.models.downloadRate', { rate: fmtBytes(rate) })}
+                  </span>
+                )}
+                <span>
+                  {eta != null
+                    ? t('cloud.models.downloadEta', { time: fmtDuration(eta) })
+                    : t('cloud.models.downloadEtaUnknown')}
+                </span>
+                <button
+                  type="button"
+                  className="btn btn-sm ml-auto"
+                  disabled={busy}
+                  onClick={() => void cancelDownload()}
+                >
                   {t('cloud.models.cancel')}
                 </button>
               </div>
@@ -479,20 +543,37 @@ export function LocalSetup({ model, onChanged }: LocalSetupProps) {
                   : t('modelsHub.local.weightsImportBody', { adapter: model.adapter_id })}
               </p>
               {model.checkpoint_detached && (
-                <p className="mt-1 text-[color:var(--color-warn)]">{t('cloud.models.checkpointDetached')}</p>
+                <p className="mt-1 text-[color:var(--color-warn)]">
+                  {t('cloud.models.checkpointDetached')}
+                </p>
               )}
               {model.downloadable !== false && (
-                <button type="button" className="btn btn-primary mt-2" disabled={busy} onClick={() => void download()}>
+                <button
+                  type="button"
+                  className="btn btn-primary mt-2"
+                  disabled={busy}
+                  onClick={() => void download()}
+                >
                   {busy ? t('cloud.models.downloadStarting') : t('modelsHub.local.downloadCta')}
                 </button>
               )}
             </div>
           )}
-          {model.error && <p className="mt-1 text-[11px] text-[color:var(--color-sig-text)]">{model.error}</p>}
-          {model.adapter_id === 'paddleocr-vl' && model.runtime_state && model.runtime_state !== 'ready' && (
-            <p className="mt-1 text-[11px]">{t('cloud.models.paddleRuntime', { state: model.runtime_state })}</p>
+          {model.error && (
+            <p className="mt-1 text-[11px] text-[color:var(--color-sig-text)]">{model.error}</p>
           )}
-          {model.runtime_error && <p className="mt-1 text-[11px] text-[color:var(--color-sig-text)]">{model.runtime_error}</p>}
+          {model.adapter_id === 'paddleocr-vl' &&
+            model.runtime_state &&
+            model.runtime_state !== 'ready' && (
+              <p className="mt-1 text-[11px]">
+                {t('cloud.models.paddleRuntime', { state: model.runtime_state })}
+              </p>
+            )}
+          {model.runtime_error && (
+            <p className="mt-1 text-[11px] text-[color:var(--color-sig-text)]">
+              {model.runtime_error}
+            </p>
+          )}
           {/* The Hub account is not a prerequisite: it removes the limits of anonymous downloads
               and opens the repos whose licence must be accepted. */}
           {(!weightsReady || mlx) && !localCheckpoint ? hfLine : null}
@@ -507,7 +588,10 @@ export function LocalSetup({ model, onChanged }: LocalSetupProps) {
             ready
               ? t('cloud.models.serving', { port: String(serve.port) })
               : starting
-                ? t(SERVE_PHASE_KEY[serve.phase ?? 'preparing'] ?? 'cloud.models.servePhasePreparing')
+                ? t(
+                    SERVE_PHASE_KEY[serve.phase ?? 'preparing'] ??
+                      'cloud.models.servePhasePreparing',
+                  )
                 : failed
                   ? t('cloud.models.servePhaseFailed')
                   : weightsReady
@@ -522,7 +606,12 @@ export function LocalSetup({ model, onChanged }: LocalSetupProps) {
           )}
           {ready || starting ? (
             <div>
-              {starting && <Progress indeterminate label={t('cloud.models.serveProgressAria', { name: model.display_name })} />}
+              {starting && (
+                <Progress
+                  indeterminate
+                  label={t('cloud.models.serveProgressAria', { name: model.display_name })}
+                />
+              )}
               <div className="mt-1 flex flex-wrap items-center gap-3 text-[11px]">
                 <span className="mono">http://127.0.0.1:{serve.port ?? port}/v1</span>
                 {serve.elapsed_s != null && starting && (
@@ -530,11 +619,20 @@ export function LocalSetup({ model, onChanged }: LocalSetupProps) {
                     {t('cloud.models.serveElapsed', { time: fmtDuration(serve.elapsed_s) })}
                   </span>
                 )}
-                <button type="button" className="btn btn-sm ml-auto" disabled={busy} onClick={() => void stop()}>
+                <button
+                  type="button"
+                  className="btn btn-sm ml-auto"
+                  disabled={busy}
+                  onClick={() => void stop()}
+                >
                   {t('cloud.models.serveStop')}
                 </button>
               </div>
-              {starting && <p className="mt-1 text-[11px] text-[color:var(--color-ink-3)]">{t('cloud.models.serveProgressHint')}</p>}
+              {starting && (
+                <p className="mt-1 text-[11px] text-[color:var(--color-ink-3)]">
+                  {t('cloud.models.serveProgressHint')}
+                </p>
+              )}
             </div>
           ) : (
             <div>
@@ -558,12 +656,18 @@ export function LocalSetup({ model, onChanged }: LocalSetupProps) {
                   disabled={!weightsReady || busy || !model.local_serve_ready}
                   onClick={() => void start()}
                 >
-                  {busy ? t('cloud.models.serveStarting') : failed ? t('modelsHub.local.retry') : t('modelsHub.local.startCta')}
+                  {busy
+                    ? t('cloud.models.serveStarting')
+                    : failed
+                      ? t('modelsHub.local.retry')
+                      : t('modelsHub.local.startCta')}
                 </button>
               </div>
             </div>
           )}
-          {thisServing && serve.error && <p className="mt-1 text-[11px] text-[color:var(--color-sig-text)]">{serve.error}</p>}
+          {thisServing && serve.error && (
+            <p className="mt-1 text-[11px] text-[color:var(--color-sig-text)]">{serve.error}</p>
+          )}
           {thisServing && serve.log_tail && (
             <details className="mt-1.5">
               <summary className="cursor-pointer text-[11px] font-semibold uppercase tracking-[0.04em] text-[color:var(--color-ink-3)]">

@@ -1,4 +1,4 @@
-import { LOCALES, LOCALE_LABELS, useI18n } from '../i18n'
+import { LOCALE_LABELS, LOCALES, useI18n } from '../i18n'
 
 /** Compact IT · EN · FR locale switcher usable inside menus and auth screens. */
 export function LocaleSwitch({ className = '' }: { className?: string }) {
@@ -11,7 +11,11 @@ export function LocaleSwitch({ className = '' }: { className?: string }) {
     >
       {LOCALES.map((l, i) => [
         i > 0 && (
-          <span key={`sep-${l}`} aria-hidden="true" className="px-0.5 text-[color:var(--color-ink-3)]">
+          <span
+            key={`sep-${l}`}
+            aria-hidden="true"
+            className="px-0.5 text-[color:var(--color-ink-3)]"
+          >
             ·
           </span>
         ),

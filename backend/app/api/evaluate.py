@@ -1,14 +1,15 @@
 """Evaluation API: runs metrics on the val split, serving the model through vLLM."""
+
 from __future__ import annotations
 
 from fastapi import APIRouter, Depends, Request
 from pydantic import BaseModel, Field
 
 from ..db import connect
+from ..services import auth as authsvc
 from ..services import evaluate as evmod
 from ..services.i18n import parse_lang
 from ..services.url_security import is_allowlisted_local_endpoint, validate_endpoint
-from ..services import auth as authsvc
 from .deps import ResourceRead, ResourceWrite
 
 router = APIRouter(

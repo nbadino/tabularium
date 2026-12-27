@@ -6,6 +6,7 @@
 - Session token: `secrets.token_urlsafe`, saved as SHA-256 in the DB (a leak of the DB exposes
   no usable tokens).
 """
+
 from __future__ import annotations
 
 import hashlib
@@ -20,18 +21,14 @@ TOKEN_BYTES = 32
 def hash_password(password: str, salt: str | None = None) -> tuple[str, str]:
     """Return `(salt_hex, hash_hex)`. When `salt` is None it is generated."""
     salt_bytes = bytes.fromhex(salt) if salt else secrets.token_bytes(SALT_BYTES)
-    digest = hashlib.pbkdf2_hmac(
-        "sha256", password.encode("utf-8"), salt_bytes, PBKDF2_ITERATIONS
-    )
+    digest = hashlib.pbkdf2_hmac("sha256", password.encode("utf-8"), salt_bytes, PBKDF2_ITERATIONS)
     return salt_bytes.hex(), digest.hex()
 
 
 def verify_password(password: str, salt_hex: str, hash_hex: str) -> bool:
     """Verify the password in constant time against the stored hash."""
     salt_bytes = bytes.fromhex(salt_hex)
-    digest = hashlib.pbkdf2_hmac(
-        "sha256", password.encode("utf-8"), salt_bytes, PBKDF2_ITERATIONS
-    )
+    digest = hashlib.pbkdf2_hmac("sha256", password.encode("utf-8"), salt_bytes, PBKDF2_ITERATIONS)
     return hmac.compare_digest(digest.hex(), hash_hex)
 
 

@@ -4,6 +4,7 @@
 It writes no annotations, blocks or grids. It serves to compare resolutions and output limits
 before making a mode the prefill's default.
 """
+
 from __future__ import annotations
 
 import argparse
@@ -12,8 +13,8 @@ import time
 from pathlib import Path
 
 from app.db import connect, init_db
-from app.services import inference, pages
 from app.domain import otsl
+from app.services import inference, pages
 
 
 def _page_rows(project_id: int, ids: list[int] | None):
@@ -34,11 +35,7 @@ def _table_shape(item: dict) -> list[int] | None:
         return None
     try:
         content = item["content"]
-        content = (
-            otsl.html_to_otsl(content)
-            if "<table" in content.lower()
-            else content
-        )
+        content = otsl.html_to_otsl(content) if "<table" in content.lower() else content
         grid = otsl.otsl_to_grid(content)
     except Exception:  # noqa: BLE001
         return None

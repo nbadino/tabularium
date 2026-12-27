@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest'
-import { MONKEYOCR_8GB, recipeDefaults } from './presets'
 import type { TrainRecipeInfo } from '../../lib/types'
+import { MONKEYOCR_8GB, recipeDefaults } from './presets'
 
 const glm: TrainRecipeInfo = {
   adapter_id: 'glm-ocr',

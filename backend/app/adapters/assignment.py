@@ -5,6 +5,7 @@ changes requested — and every transition touches two tables in one transaction
 service decides *when* a transition is allowed (version match, role, readiness); this
 module owns the rows and the pair of statements each transition needs.
 """
+
 from __future__ import annotations
 
 from typing import Any
@@ -94,8 +95,7 @@ def upsert(conn, page_id: int, assignee_id: int | None, reviewer_id: int | None)
 def reopen_if_settled(conn, page_id: int) -> None:
     """A reassignment on an approved page sends it back to annotated."""
     conn.execute(
-        "UPDATE pages SET status='annotated' WHERE id=? "
-        "AND status IN ('qa','approved','exported')",
+        "UPDATE pages SET status='annotated' WHERE id=? AND status IN ('qa','approved','exported')",
         (page_id,),
     )
 

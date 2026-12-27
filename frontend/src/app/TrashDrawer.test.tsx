@@ -1,9 +1,9 @@
-import { describe, expect, it, vi, beforeEach, afterEach } from 'vitest'
 import { cleanup, fireEvent, render, screen, waitFor } from '@testing-library/react'
-import { PageTrashDrawer, ProjectTrashDrawer } from './TrashDrawer'
-import { ConfirmProvider } from './confirm'
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import { setLocale } from '../i18n'
 import * as api from '../lib/api'
+import { ConfirmProvider } from './confirm'
+import { PageTrashDrawer, ProjectTrashDrawer } from './TrashDrawer'
 
 vi.mock('../lib/api', () => ({
   apiGet: vi.fn(),
@@ -62,7 +62,9 @@ describe('TrashDrawer', () => {
     expect(screen.getByText('3 days left')).toBeTruthy()
     fireEvent.click(screen.getByRole('button', { name: 'Restore' }))
     await waitFor(() => {
-      expect(api.apiPost).toHaveBeenCalledWith('/projects/7/trash/pages/restore', { page_ids: [10] })
+      expect(api.apiPost).toHaveBeenCalledWith('/projects/7/trash/pages/restore', {
+        page_ids: [10],
+      })
       expect(onChanged).toHaveBeenCalled()
     })
   })

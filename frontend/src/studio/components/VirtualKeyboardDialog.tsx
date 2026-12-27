@@ -5,23 +5,23 @@
  * and importing/exporting JSON layouts.
  */
 import { useRef, useState } from 'react'
-import { ErrorNotice, Modal, Notice, Select } from '../../app/ui'
 import { IconDown, IconPlus, IconTrash, IconUp } from '../../app/icons'
+import { ErrorNotice, Modal, Notice, Select } from '../../app/ui'
 import { useI18n } from '../../i18n'
 import type { VirtualKeyboardLayout } from '../../lib/types'
 import {
   BUILTIN_KEYBOARD_PRESETS,
-  DEFAULT_PROJECT_KEYBOARD,
-  VIRTUAL_KEYBOARD_MAX_KEYS,
+  type BuiltinPresetId,
   cloneKeyboardLayout,
   countKeyboardKeys,
   createKeyId,
+  DEFAULT_PROJECT_KEYBOARD,
   downloadVirtualKeyboardJson,
   expandUnicodeRange,
   isValidAltShortcutInput,
   normalizeAltShortcut,
   parseVirtualKeyboardJson,
-  type BuiltinPresetId,
+  VIRTUAL_KEYBOARD_MAX_KEYS,
 } from '../../lib/virtualKeyboard'
 
 export interface VirtualKeyboardDialogProps {
@@ -121,7 +121,9 @@ export default function VirtualKeyboardDialog({
       return
     }
     if (totalKeys >= VIRTUAL_KEYBOARD_MAX_KEYS) {
-      showValidationError(t('virtualKeyboard.errors.tooManyKeys', { max: VIRTUAL_KEYBOARD_MAX_KEYS }))
+      showValidationError(
+        t('virtualKeyboard.errors.tooManyKeys', { max: VIRTUAL_KEYBOARD_MAX_KEYS }),
+      )
       return
     }
     if (!isValidAltShortcutInput(keyShortcut)) {
@@ -186,9 +188,7 @@ export default function VirtualKeyboardDialog({
         g.id === groupId
           ? {
               ...g,
-              keys: g.keys.map((k) =>
-                k.id === keyId ? { ...k, shortcut: norm ?? undefined } : k,
-              ),
+              keys: g.keys.map((k) => (k.id === keyId ? { ...k, shortcut: norm ?? undefined } : k)),
             }
           : g,
       ),
@@ -201,10 +201,16 @@ export default function VirtualKeyboardDialog({
     const remaining = VIRTUAL_KEYBOARD_MAX_KEYS - totalKeys
     const res = expandUnicodeRange(rangeStart, rangeEnd, remaining)
     if (!res.ok) {
-      if (res.code === 'invalid_hex') showValidationError(t('virtualKeyboard.errors.rangeInvalidHex'))
-      else if (res.code === 'reversed') showValidationError(t('virtualKeyboard.errors.rangeReversed'))
-      else if (res.code === 'out_of_range') showValidationError(t('virtualKeyboard.errors.rangeOutOfRange'))
-      else if (res.code === 'too_many') showValidationError(t('virtualKeyboard.errors.rangeTooMany', { max: VIRTUAL_KEYBOARD_MAX_KEYS }))
+      if (res.code === 'invalid_hex')
+        showValidationError(t('virtualKeyboard.errors.rangeInvalidHex'))
+      else if (res.code === 'reversed')
+        showValidationError(t('virtualKeyboard.errors.rangeReversed'))
+      else if (res.code === 'out_of_range')
+        showValidationError(t('virtualKeyboard.errors.rangeOutOfRange'))
+      else if (res.code === 'too_many')
+        showValidationError(
+          t('virtualKeyboard.errors.rangeTooMany', { max: VIRTUAL_KEYBOARD_MAX_KEYS }),
+        )
       else showValidationError(t('virtualKeyboard.errors.rangeEmpty'))
       return
     }
@@ -222,7 +228,9 @@ export default function VirtualKeyboardDialog({
     if (!preset) return
     const remaining = VIRTUAL_KEYBOARD_MAX_KEYS - totalKeys
     if (preset.keys.length > remaining) {
-      showValidationError(t('virtualKeyboard.errors.tooManyKeys', { max: VIRTUAL_KEYBOARD_MAX_KEYS }))
+      showValidationError(
+        t('virtualKeyboard.errors.tooManyKeys', { max: VIRTUAL_KEYBOARD_MAX_KEYS }),
+      )
       return
     }
     setError(null)
@@ -251,7 +259,9 @@ export default function VirtualKeyboardDialog({
       if (parsed.code === 'syntax') {
         showValidationError(t('virtualKeyboard.errors.invalidJson', { detail: parsed.detail }))
       } else if (parsed.code === 'too_many_keys') {
-        showValidationError(t('virtualKeyboard.errors.tooManyKeys', { max: VIRTUAL_KEYBOARD_MAX_KEYS }))
+        showValidationError(
+          t('virtualKeyboard.errors.tooManyKeys', { max: VIRTUAL_KEYBOARD_MAX_KEYS }),
+        )
       } else if (parsed.code === 'invalid_shortcut') {
         showValidationError(t('virtualKeyboard.errors.invalidShortcut'))
       } else {
@@ -286,7 +296,9 @@ export default function VirtualKeyboardDialog({
   const handleSave = async () => {
     if (!canEdit) return
     if (totalKeys > VIRTUAL_KEYBOARD_MAX_KEYS) {
-      showValidationError(t('virtualKeyboard.errors.tooManyKeys', { max: VIRTUAL_KEYBOARD_MAX_KEYS }))
+      showValidationError(
+        t('virtualKeyboard.errors.tooManyKeys', { max: VIRTUAL_KEYBOARD_MAX_KEYS }),
+      )
       return
     }
     for (const group of draft.groups) {
@@ -310,13 +322,9 @@ export default function VirtualKeyboardDialog({
   return (
     <Modal title={t('virtualKeyboard.dialogTitle')} wide onClose={onClose}>
       <div className="flex flex-col gap-3 p-3">
-        {error != null && (
-          <ErrorNotice error={error} onDismiss={() => setError(null)} />
-        )}
+        {error != null && <ErrorNotice error={error} onDismiss={() => setError(null)} />}
 
-        {!canEdit && (
-          <Notice>{t('virtualKeyboard.readOnlyHint')}</Notice>
-        )}
+        {!canEdit && <Notice>{t('virtualKeyboard.readOnlyHint')}</Notice>}
 
         {/* Top bar: key count + JSON import/export + reset */}
         <div className="flex flex-wrap items-center justify-between gap-2 border-b border-[color:var(--color-rule)] pb-2">
@@ -357,11 +365,7 @@ export default function VirtualKeyboardDialog({
               {t('virtualKeyboard.exportJson')}
             </button>
             {canEdit && (
-              <button
-                type="button"
-                onClick={handleResetDefaults}
-                className="btn btn-sm"
-              >
+              <button type="button" onClick={handleResetDefaults} className="btn btn-sm">
                 {t('virtualKeyboard.resetDefaults')}
               </button>
             )}
@@ -508,14 +512,18 @@ export default function VirtualKeyboardDialog({
                           </span>
                           <span className="min-w-0 flex-1 truncate text-[color:var(--color-ink-2)]">
                             {keyItem.description || keyItem.value}
-                            {keyItem.label && keyItem.label !== keyItem.value ? ` (${keyItem.value})` : ''}
+                            {keyItem.label && keyItem.label !== keyItem.value
+                              ? ` (${keyItem.value})`
+                              : ''}
                           </span>
                           {canEdit ? (
                             <input
                               type="text"
                               defaultValue={keyItem.shortcut ?? ''}
                               key={`${keyItem.id}:${keyItem.shortcut ?? ''}`}
-                              onBlur={(e) => updateKeyShortcut(activeGroup.id, keyItem.id, e.target.value)}
+                              onBlur={(e) =>
+                                updateKeyShortcut(activeGroup.id, keyItem.id, e.target.value)
+                              }
                               placeholder="Alt+…"
                               aria-label={`${t('virtualKeyboard.shortcutLabel')} ${keyItem.value}`}
                               className="fld w-20 font-mono text-[11px]"
@@ -618,11 +626,7 @@ export default function VirtualKeyboardDialog({
                       <span className="text-[11px] text-[color:var(--color-ink-3)]">
                         {t('virtualKeyboard.shortcutHint')}
                       </span>
-                      <button
-                        type="button"
-                        onClick={addKey}
-                        className="btn btn-sm"
-                      >
+                      <button type="button" onClick={addKey} className="btn btn-sm">
                         <IconPlus size={12} />
                         {t('virtualKeyboard.addKey')}
                       </button>
@@ -656,11 +660,7 @@ export default function VirtualKeyboardDialog({
                             className="fld font-mono text-[12px]"
                           />
                         </label>
-                        <button
-                          type="button"
-                          onClick={appendRange}
-                          className="btn btn-sm shrink-0"
-                        >
+                        <button type="button" onClick={appendRange} className="btn btn-sm shrink-0">
                           {t('virtualKeyboard.rangeAppend')}
                         </button>
                       </div>

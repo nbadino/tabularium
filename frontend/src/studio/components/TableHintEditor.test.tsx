@@ -3,9 +3,10 @@
  * Table schema hint: loads, saves, and warns when the active model does not accept a textual hint
  * (engines with a protocol prompt or a native pipeline).
  */
-import { afterEach, describe, expect, it, vi } from 'vitest'
+
 import { cleanup, render, screen, waitFor } from '@testing-library/react'
 import userEvent from '@testing-library/user-event'
+import { afterEach, describe, expect, it, vi } from 'vitest'
 import '@testing-library/jest-dom/vitest'
 
 vi.mock('../../lib/api', () => ({ apiGet: vi.fn(), apiPut: vi.fn() }))

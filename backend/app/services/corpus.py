@@ -1,4 +1,5 @@
 """Reproducible statistics of the imported corpus."""
+
 from __future__ import annotations
 
 from collections import Counter

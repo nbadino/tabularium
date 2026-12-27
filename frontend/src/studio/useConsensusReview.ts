@@ -11,18 +11,18 @@ import { bboxPoints } from '../lib/coords'
 import type { PageItem } from '../lib/types'
 import type { ConsensusActions } from './components/ConsensusPane'
 import {
-  boxOf,
-  isTableCluster,
-  mineFor,
-  nextOpen,
-  partsOf,
   type AdoptResult,
+  boxOf,
   type ConsensusCluster,
   type ConsensusDecision,
   type ConsensusView,
   type DecisionResult,
+  isTableCluster,
   type MineItem,
+  mineFor,
+  nextOpen,
   type PageConsensus,
+  partsOf,
 } from './consensus'
 import type { DraftActions } from './useDraftActions'
 import type { OpenPage } from './useOpenPage'
@@ -38,7 +38,14 @@ function scrollToElement(id: string): void {
   document.getElementById(id)?.scrollIntoView?.({ block: 'nearest' })
 }
 
-export function useConsensusReview({ open, blocks, drafts, remote, onRemoved, onError }: {
+export function useConsensusReview({
+  open,
+  blocks,
+  drafts,
+  remote,
+  onRemoved,
+  onError,
+}: {
   open: Pick<OpenPage, 'page' | 'projectId' | 'ratio' | 'pageIdRef'>
   blocks: PageBlocks
   drafts: DraftActions
@@ -51,8 +58,19 @@ export function useConsensusReview({ open, blocks, drafts, remote, onRemoved, on
   const confirm = useConfirm()
   const { page, projectId, ratio } = open
   const { ann } = blocks
-  const { consensus, setConsensus, loading, resolved, setResolved, decisions, refreshDecisions, record } = usePageConsensus({ page, projectId, onError })
-  const [on, setOn] = useState(() => new URLSearchParams(window.location.search).get('consensus') === '1')
+  const {
+    consensus,
+    setConsensus,
+    loading,
+    resolved,
+    setResolved,
+    decisions,
+    refreshDecisions,
+    record,
+  } = usePageConsensus({ page, projectId, onError })
+  const [on, setOn] = useState(
+    () => new URLSearchParams(window.location.search).get('consensus') === '1',
+  )
   const [view, setView] = useState<ConsensusView>('disagreement')
   const [selected, setSelected] = useState<number | null>(null)
   useEffect(() => setSelected(null), [page?.id, projectId])
@@ -75,21 +93,38 @@ export function useConsensusReview({ open, blocks, drafts, remote, onRemoved, on
 
   // --- the user's own reading of each area --------------------------------------
   const clusters = consensus?.comparison?.clusters ?? []
-  const mineItems = useMemo<MineItem[]>(() => [
-    ...[...ann.blocks]
-      .sort((a, b) => (a.orderIdx ?? Number.MAX_SAFE_INTEGER) - (b.orderIdx ?? Number.MAX_SAFE_INTEGER))
-      .filter((b) => b.points.length >= 2)
-      .map((b): MineItem => {
-        const bb = bboxPoints(b.points)
-        return {
-          kind: 'block', id: b.id, label: b.label, content: b.content,
-          box: [bb.x / ratio, bb.y / ratio, (bb.x + bb.w) / ratio, (bb.y + bb.h) / ratio],
-        }
-      }),
-    ...blocks.drafts.filter((d) => (d.points?.length ?? 0) >= 2).map((d): MineItem => ({
-      kind: 'draft', id: String(d.serverId), label: d.label, content: d.content, box: boxOf(d.points!),
-    })),
-  ], [ann.blocks, blocks.drafts, ratio])
+  const mineItems = useMemo<MineItem[]>(
+    () => [
+      ...[...ann.blocks]
+        .sort(
+          (a, b) =>
+            (a.orderIdx ?? Number.MAX_SAFE_INTEGER) - (b.orderIdx ?? Number.MAX_SAFE_INTEGER),
+        )
+        .filter((b) => b.points.length >= 2)
+        .map((b): MineItem => {
+          const bb = bboxPoints(b.points)
+          return {
+            kind: 'block',
+            id: b.id,
+            label: b.label,
+            content: b.content,
+            box: [bb.x / ratio, bb.y / ratio, (bb.x + bb.w) / ratio, (bb.y + bb.h) / ratio],
+          }
+        }),
+      ...blocks.drafts
+        .filter((d) => (d.points?.length ?? 0) >= 2)
+        .map(
+          (d): MineItem => ({
+            kind: 'draft',
+            id: String(d.serverId),
+            label: d.label,
+            content: d.content,
+            box: boxOf(d.points!),
+          }),
+        ),
+    ],
+    [ann.blocks, blocks.drafts, ratio],
+  )
   const mineByCluster = useMemo(
     () => new Map(clusters.map((cluster) => [cluster.id, mineFor(cluster, mineItems)])),
     [clusters, mineItems],
@@ -133,9 +168,15 @@ export function useConsensusReview({ open, blocks, drafts, remote, onRemoved, on
   // --- settling an area -------------------------------------------------------------
   /** The block's server id for a decision (a revert writes there); a block not saved yet keeps its local id. */
   const decisionId = (item: MineItem) =>
-    item.kind === 'draft' ? item.id : String(ann.blocks.find((b) => b.id === item.id)?.serverId ?? item.id)
+    item.kind === 'draft'
+      ? item.id
+      : String(ann.blocks.find((b) => b.id === item.id)?.serverId ?? item.id)
   const asDecision = (mine: MineItem[]) => ({
-    blocks: mine.map((item) => ({ id: decisionId(item), label: item.label, content: item.content })),
+    blocks: mine.map((item) => ({
+      id: decisionId(item),
+      label: item.label,
+      content: item.content,
+    })),
   })
 
   const applyReading = (cluster: ConsensusCluster, model: string) => {
@@ -145,15 +186,24 @@ export function useConsensusReview({ open, blocks, drafts, remote, onRemoved, on
     if (parts.length === 0 || isTableCluster(consensus, cluster, mine)) return
     const sameShape = mine.length === 1 && parts.length === 1
     void record({
-      kind: 'use_model', cluster_id: cluster.id, model_key: model,
+      kind: 'use_model',
+      cluster_id: cluster.id,
+      model_key: model,
       before: asDecision(mine),
-      after: { blocks: parts.map((part) => ({ ...(sameShape ? { id: decisionId(mine[0]) } : {}), label: part.label, content: part.content })) },
+      after: {
+        blocks: parts.map((part) => ({
+          ...(sameShape ? { id: decisionId(mine[0]) } : {}),
+          label: part.label,
+          content: part.content,
+        })),
+      },
     })
     if (sameShape) {
       // Same area, one block each: the model's text and class, the user's box.
       const [item] = mine
       const [part] = parts
-      if (item.kind === 'block') ann.applyReading({ patch: [{ id: item.id, label: part.label, content: part.content }] })
+      if (item.kind === 'block')
+        ann.applyReading({ patch: [{ id: item.id, label: part.label, content: part.content }] })
       else {
         drafts.setContent(Number(item.id), part.content)
         if (item.label !== part.label) void drafts.setLabel(Number(item.id), part.label)
@@ -165,7 +215,14 @@ export function useConsensusReview({ open, blocks, drafts, remote, onRemoved, on
         remove: mine.filter((item) => item.kind === 'block').map((item) => item.id),
         add: parts.map((part) => {
           const [x1, y1, x2, y2] = boxOf(part.points)
-          return { label: part.label, content: part.content, points: [{ x: x1 * ratio, y: y1 * ratio }, { x: x2 * ratio, y: y2 * ratio }] }
+          return {
+            label: part.label,
+            content: part.content,
+            points: [
+              { x: x1 * ratio, y: y1 * ratio },
+              { x: x2 * ratio, y: y2 * ratio },
+            ],
+          }
         }),
       })
     }
@@ -180,7 +237,10 @@ export function useConsensusReview({ open, blocks, drafts, remote, onRemoved, on
     const removed = mine.filter((item) => item.kind === 'block')
     if (removed.length) {
       const step = ann.applyReading({ remove: removed.map((item) => item.id) })
-      onRemoved(removed.length === 1 ? removed[0].label : tn('consensus.removedBlocks', removed.length), step)
+      onRemoved(
+        removed.length === 1 ? removed[0].label : tn('consensus.removedBlocks', removed.length),
+        step,
+      )
     }
     advance(cluster.id)
   }
@@ -197,7 +257,14 @@ export function useConsensusReview({ open, blocks, drafts, remote, onRemoved, on
   const adoptModel = async (key: string) => {
     if (!page || projectId === '' || consensus?.run_id == null) return
     const name = consensus.models.find((m) => m.key === key)?.name ?? key
-    if (!await confirm({ title: t('consensus.adoptTitle'), message: t('consensus.adoptConfirm', { name }), acceptLabel: t('consensus.adoptAccept') })) return
+    if (
+      !(await confirm({
+        title: t('consensus.adoptTitle'),
+        message: t('consensus.adoptConfirm', { name }),
+        acceptLabel: t('consensus.adoptAccept'),
+      }))
+    )
+      return
     onError(null)
     try {
       await blocks.flush()
@@ -205,12 +272,19 @@ export function useConsensusReview({ open, blocks, drafts, remote, onRemoved, on
       let out = await apiPost<AdoptResult>(url, { model_key: key, page_ids: [page.id] })
       const human = out.skipped.find((item) => item.reason === 'human_work')
       if (human) {
-        if (!await confirm({
-          title: t('consensus.adoptTitle'),
-          message: tn('consensus.adoptHumanConfirm', human.blocks, { name }),
-          acceptLabel: t('consensus.adoptReplace'),
-        })) return
-        out = await apiPost<AdoptResult>(url, { model_key: key, page_ids: [page.id], replace_human: true })
+        if (
+          !(await confirm({
+            title: t('consensus.adoptTitle'),
+            message: tn('consensus.adoptHumanConfirm', human.blocks, { name }),
+            acceptLabel: t('consensus.adoptReplace'),
+          }))
+        )
+          return
+        out = await apiPost<AdoptResult>(url, {
+          model_key: key,
+          page_ids: [page.id],
+          replace_human: true,
+        })
       }
       if (out.written.length) await blocks.apply(page, ratio)
       refreshDecisions()
@@ -222,7 +296,9 @@ export function useConsensusReview({ open, blocks, drafts, remote, onRemoved, on
   /** A table only the models read becomes a draft of the page, ready for the table editor. */
   const addModelBlock = async (cluster: ConsensusCluster, key: string) => {
     if (!page || projectId === '' || consensus?.run_id == null) return
-    const index = cluster.parts?.[key]?.find((i) => consensus.outputs[key]?.[i]?.label === 'Table') ?? cluster.parts?.[key]?.[0]
+    const index =
+      cluster.parts?.[key]?.find((i) => consensus.outputs[key]?.[i]?.label === 'Table') ??
+      cluster.parts?.[key]?.[0]
     if (index == null) return
     onError(null)
     try {
@@ -249,19 +325,26 @@ export function useConsensusReview({ open, blocks, drafts, remote, onRemoved, on
     try {
       await blocks.flush()
       const out = await apiPost<DecisionResult>(
-        `/pages/${page.id}/consensus/decisions/${decision.id}/revert`, comment ? { comment } : {},
+        `/pages/${page.id}/consensus/decisions/${decision.id}/revert`,
+        comment ? { comment } : {},
       )
       setResolved(new Set(out.resolved))
       refreshDecisions()
       if (out.annotation_revision != null) await remote.adopt(page)
     } catch (e) {
       onError(e)
-      throw e  // the panel keeps the confirmation open
+      throw e // the panel keeps the confirmation open
     }
   }
   const comment = async (text: string, aboutId: number | null) => {
-    if (!await record({ kind: 'comment', comment: text, ...(aboutId != null ? { about_id: aboutId } : {}) })) {
-      throw new Error('comment not saved')  // the panel keeps the text
+    if (
+      !(await record({
+        kind: 'comment',
+        comment: text,
+        ...(aboutId != null ? { about_id: aboutId } : {}),
+      }))
+    ) {
+      throw new Error('comment not saved') // the panel keeps the text
     }
   }
 
@@ -287,7 +370,11 @@ export function useConsensusReview({ open, blocks, drafts, remote, onRemoved, on
     const onKey = (e: KeyboardEvent) => {
       if (shortcutMode === 'disabled') return
       const target = e.target
-      if (target instanceof Element && target.closest('input, textarea, select, [contenteditable="true"]')) return
+      if (
+        target instanceof Element &&
+        target.closest('input, textarea, select, [contenteditable="true"]')
+      )
+        return
       if (matchStudioShortcut(e, shortcutMode, 'n')) {
         e.preventDefault()
         actions.onNext()
@@ -296,7 +383,9 @@ export function useConsensusReview({ open, blocks, drafts, remote, onRemoved, on
       const cluster = clusters.find((c) => c.id === selected)
       if (!cluster) return
       const isTable = isTableCluster(consensus, cluster, mineOf(cluster.id))
-      const digit = ['1', '2', '3', '4', '5', '6'].find((d) => matchStudioShortcut(e, shortcutMode, d))
+      const digit = ['1', '2', '3', '4', '5', '6'].find((d) =>
+        matchStudioShortcut(e, shortcutMode, d),
+      )
       const model = digit ? models[Number.parseInt(digit, 10) - 1] : undefined
       if (model) {
         e.preventDefault()
@@ -330,7 +419,8 @@ export function useConsensusReview({ open, blocks, drafts, remote, onRemoved, on
     mineOf,
     clusterOfRow: (rowId: string) => clusterOfRow.get(rowId) ?? null,
     /** The detail of an area opens under its first row only. */
-    isFirstRow: (cluster: ConsensusCluster, rowId: string) => mineOf(cluster.id).some((item, i) => i === 0 && rowOf(item) === rowId),
+    isFirstRow: (cluster: ConsensusCluster, rowId: string) =>
+      mineOf(cluster.id).some((item, i) => i === 0 && rowOf(item) === rowId),
     /** A click on one's own block, with the comparison on, opens its disagreement. */
     selectFromBlock: (blockId: string) => {
       const cluster = clusterOfRow.get(blockId)

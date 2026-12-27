@@ -24,6 +24,7 @@ same block", how much they disagree and why.
   (`classify_difference`). The raw distances are kept as `raw_score` / `text_raw`.
 - Page agreement is 1 - the area-weighted mean cluster score.
 """
+
 from __future__ import annotations
 
 import re
@@ -86,19 +87,57 @@ def text_distance(a: str | None, b: str | None) -> float:
 CONVENTIONS = ("dash", "quotes", "leaders", "spacing", "ligature", "small_caps", "case")
 
 _DASHES = re.compile(r"[‐‑‒–—―−]")
-_QUOTES = str.maketrans({"‘": "'", "’": "'", "‚": "'", "‛": "'", "′": "'",
-                         "“": '"', "”": '"', "„": '"', "«": '"', "»": '"'})
+_QUOTES = str.maketrans(
+    {
+        "‘": "'",
+        "’": "'",
+        "‚": "'",
+        "‛": "'",
+        "′": "'",
+        "“": '"',
+        "”": '"',
+        "„": '"',
+        "«": '"',
+        "»": '"',
+    }
+)
 # Two or more dots (or middle dots, or an ellipsis) with optional spaces between.
 _LEADERS = re.compile(r"(?:\s*(?:\.|·|…)){2,}\s*|\s*…\s*")
 # Whitespace not between two digits.
 _SPACING = re.compile(r"(?<!\d)\s+|\s+(?!\d)")
-_LIGATURES = str.maketrans({"æ": "ae", "Æ": "AE", "œ": "oe", "Œ": "OE", "ﬁ": "fi", "ﬂ": "fl", "ß": "ss"})
+_LIGATURES = str.maketrans(
+    {"æ": "ae", "Æ": "AE", "œ": "oe", "Œ": "OE", "ﬁ": "fi", "ﬂ": "fl", "ß": "ss"}
+)
 # Small capitals (and the dotless i OCR uses for a small-cap I) as the capital they print.
-_SMALL_CAPS = str.maketrans({
-    "ᴀ": "A", "ʙ": "B", "ᴄ": "C", "ᴅ": "D", "ᴇ": "E", "ꜰ": "F", "ɢ": "G", "ʜ": "H", "ɪ": "I", "ı": "I",
-    "ᴊ": "J", "ᴋ": "K", "ʟ": "L", "ᴍ": "M", "ɴ": "N", "ᴏ": "O", "ᴘ": "P", "ʀ": "R", "ꜱ": "S", "ᴛ": "T",
-    "ᴜ": "U", "ᴠ": "V", "ᴡ": "W", "ʏ": "Y", "ᴢ": "Z",
-})
+_SMALL_CAPS = str.maketrans(
+    {
+        "ᴀ": "A",
+        "ʙ": "B",
+        "ᴄ": "C",
+        "ᴅ": "D",
+        "ᴇ": "E",
+        "ꜰ": "F",
+        "ɢ": "G",
+        "ʜ": "H",
+        "ɪ": "I",
+        "ı": "I",
+        "ᴊ": "J",
+        "ᴋ": "K",
+        "ʟ": "L",
+        "ᴍ": "M",
+        "ɴ": "N",
+        "ᴏ": "O",
+        "ᴘ": "P",
+        "ʀ": "R",
+        "ꜱ": "S",
+        "ᴛ": "T",
+        "ᴜ": "U",
+        "ᴠ": "V",
+        "ᴡ": "W",
+        "ʏ": "Y",
+        "ᴢ": "Z",
+    }
+)
 
 
 def _convention(kind: str, text: str) -> str:
@@ -166,14 +205,16 @@ def classify_difference(a: str | None, b: str | None) -> dict:
     left, right = canonical_text(a), canonical_text(b)
     if left == right:
         needed = [
-            kind for kind in CONVENTIONS
+            kind
+            for kind in CONVENTIONS
             if canonical_text(a, tuple(k for k in CONVENTIONS if k != kind))
             != canonical_text(b, tuple(k for k in CONVENTIONS if k != kind))
         ]
         if not needed:
             # Redundant rules (either alone would do): name every rule that changes something.
             needed = [
-                kind for kind in CONVENTIONS
+                kind
+                for kind in CONVENTIONS
                 if _convention(kind, normalize_text(a)) != normalize_text(a)
                 or _convention(kind, normalize_text(b)) != normalize_text(b)
             ]
@@ -217,7 +258,9 @@ def classify_readings(readings: list[str | None]) -> dict:
 
 def _bag(value: str | None) -> str:
     """The words of a text sorted (conventions aside for the order), for `split` clusters."""
-    return " ".join(sorted(normalize_text(value).split(), key=lambda word: (canonical_text(word), word)))
+    return " ".join(
+        sorted(normalize_text(value).split(), key=lambda word: (canonical_text(word), word))
+    )
 
 
 def _box(block: dict) -> list[float]:
@@ -282,8 +325,14 @@ def match_blocks(outputs: dict[str, list[dict]]) -> list[dict]:
 
     def containment(inner: list[float], outer: list[float]) -> float:
         area = _area(inner)
-        inter = _area([max(inner[0], outer[0]), max(inner[1], outer[1]),
-                       min(inner[2], outer[2]), min(inner[3], outer[3])])
+        inter = _area(
+            [
+                max(inner[0], outer[0]),
+                max(inner[1], outer[1]),
+                min(inner[2], outer[2]),
+                min(inner[3], outer[3]),
+            ]
+        )
         return inter / area if area else 0.0
 
     for c, members in enumerate(clusters):
@@ -299,11 +348,15 @@ def match_blocks(outputs: dict[str, list[dict]]) -> list[dict]:
                 target = cluster_of[(other, j)]
                 if target == c or len(parts[target].get(other, [])) != 1:
                     continue
-                if key in parts[target] and (target, key) not in joined and not all(
-                    # The block matched one-to-one is itself a piece of the target.
-                    containment(boxes[key][i], box) >= CONTAINMENT
-                    and _area(boxes[key][i]) < 0.9 * _area(box)
-                    for i in parts[target][key]
+                if (
+                    key in parts[target]
+                    and (target, key) not in joined
+                    and not all(
+                        # The block matched one-to-one is itself a piece of the target.
+                        containment(boxes[key][i], box) >= CONTAINMENT
+                        and _area(boxes[key][i]) < 0.9 * _area(box)
+                        for i in parts[target][key]
+                    )
                 ):
                     continue
                 value = containment(boxes[key][index], box)
@@ -324,11 +377,13 @@ def match_blocks(outputs: dict[str, list[dict]]) -> list[dict]:
             key: sorted(members.get(key, []), key=lambda i: (boxes[key][i][1], boxes[key][i][0]))
             for key in keys
         }
-        out.append({
-            "members": {key: (ordered[key][0] if ordered[key] else None) for key in keys},
-            "parts": {key: ordered[key] for key in keys if ordered[key]},
-            "split": any(len(indices) > 1 for indices in ordered.values()),
-        })
+        out.append(
+            {
+                "members": {key: (ordered[key][0] if ordered[key] else None) for key in keys},
+                "parts": {key: ordered[key] for key in keys if ordered[key]},
+                "split": any(len(indices) > 1 for indices in ordered.values()),
+            }
+        )
     return out
 
 
@@ -382,7 +437,9 @@ def _align_grids(ref: list[list[str]], other: list[list[str]]):
     other_rows = [" ".join(row) for row in other]
     # Aligned on the content, conventions aside: dot leaders kept by one model and
     # dropped by the other must not push a row off its counterpart.
-    row_path = _align(len(ref), len(other), lambda i, j: content_distance(ref_rows[i], other_rows[j]))
+    row_path = _align(
+        len(ref), len(other), lambda i, j: content_distance(ref_rows[i], other_rows[j])
+    )
     row_pairs = [(i, j) for i, j in row_path if i is not None and j is not None]
 
     ref_cols = len(ref[0]) if ref else 0
@@ -418,12 +475,16 @@ def _split_as(text: str, left: str, right: str) -> tuple[str, str] | None:
     words = text.split()
     for cut in range(1, len(words)):
         head, tail = " ".join(words[:cut]), " ".join(words[cut:])
-        if canonical_text(head) == canonical_text(left) and canonical_text(tail) == canonical_text(right):
+        if canonical_text(head) == canonical_text(left) and canonical_text(tail) == canonical_text(
+            right
+        ):
             return head, tail
     return None
 
 
-def _align_row(ref: list[str], other: list[str], col_map: dict[int, int]) -> tuple[dict[int, tuple[str, bool]], int]:
+def _align_row(
+    ref: list[str], other: list[str], col_map: dict[int, int]
+) -> tuple[dict[int, tuple[str, bool]], int]:
     """Each reference cell's counterpart in the other row: `(text, merged)`.
 
     Needleman-Wunsch over the cells, with two more moves for a model that writes
@@ -447,7 +508,11 @@ def _align_row(ref: list[str], other: list[str], col_map: dict[int, int]) -> tup
         # "Am R" would hide a misread registry behind a merge.
         if not other[b].strip() or not other[b + 1].strip():
             return inf
-        return OFF_MAP if canonical_text(ref[a]) == canonical_text(f"{other[b]} {other[b + 1]}") else inf
+        return (
+            OFF_MAP
+            if canonical_text(ref[a]) == canonical_text(f"{other[b]} {other[b + 1]}")
+            else inf
+        )
 
     def join_ref(a: int, b: int) -> float:
         if not ref[a].strip() or not ref[a + 1].strip():
@@ -534,17 +599,21 @@ def compare_tables(grids: dict[str, dict]) -> dict:
                 merged = merged or joined
                 distances.append(content_distance(ref[r][c], values[key]))
                 raw.append(text_distance(ref[r][c], values[key]))
-        found = _with_cells(classify_readings([values[reference], *(values[key] for key in others)]), merged)
-        cells.append({
-            "r": r,
-            "c": c,
-            "rowspan": int(cell.get("rowspan", 1)),
-            "colspan": int(cell.get("colspan", 1)),
-            "values": values,
-            "score": sum(distances) / len(distances) if distances else 0.0,
-            "raw_score": sum(raw) / len(raw) if raw else 0.0,
-            **found,
-        })
+        found = _with_cells(
+            classify_readings([values[reference], *(values[key] for key in others)]), merged
+        )
+        cells.append(
+            {
+                "r": r,
+                "c": c,
+                "rowspan": int(cell.get("rowspan", 1)),
+                "colspan": int(cell.get("colspan", 1)),
+                "values": values,
+                "score": sum(distances) / len(distances) if distances else 0.0,
+                "raw_score": sum(raw) / len(raw) if raw else 0.0,
+                **found,
+            }
+        )
 
     extra_rows, extra_cols = [], []
     extra_cells = 0
@@ -651,17 +720,23 @@ def compare_page(outputs: dict[str, list[dict]]) -> dict:
     keys = list(outputs)
     clusters = []
     for index, cluster in enumerate(match_blocks(outputs)):
-        pieces = {key: [outputs[key][i] for i in indices] for key, indices in cluster["parts"].items()}
+        pieces = {
+            key: [outputs[key][i] for i in indices] for key, indices in cluster["parts"].items()
+        }
         missing = [key for key in keys if key not in pieces]
         split = cluster["split"]
 
         def union_of(found: list[list[float]]) -> list[float]:
             return [
-                min(box[0] for box in found), min(box[1] for box in found),
-                max(box[2] for box in found), max(box[3] for box in found),
+                min(box[0] for box in found),
+                min(box[1] for box in found),
+                max(box[2] for box in found),
+                max(box[3] for box in found),
             ]
 
-        model_boxes = {key: union_of([_box(block) for block in blocks]) for key, blocks in pieces.items()}
+        model_boxes = {
+            key: union_of([_box(block) for block in blocks]) for key, blocks in pieces.items()
+        }
         union = union_of(list(model_boxes.values()))
         model_labels = {
             key: " + ".join(dict.fromkeys(str(block.get("label") or "") for block in blocks))
@@ -671,7 +746,8 @@ def compare_page(outputs: dict[str, list[dict]]) -> dict:
         label_agree = len(set(labels)) <= 1
         singles = {key: blocks[0] for key, blocks in pieces.items() if len(blocks) == 1}
         grids = {
-            key: block["grid"] for key, block in singles.items()
+            key: block["grid"]
+            for key, block in singles.items()
             if block.get("grid") and block["grid"].get("rows")
         }
         table = compare_tables(grids) if len(grids) >= 2 and len(grids) == len(pieces) else None
@@ -683,7 +759,10 @@ def compare_page(outputs: dict[str, list[dict]]) -> dict:
                 "conventions": list(table["conventions"]),
             }
         else:
-            texts = [" ".join(str(block.get("content") or "") for block in blocks) for blocks in pieces.values()]
+            texts = [
+                " ".join(str(block.get("content") or "") for block in blocks)
+                for blocks in pieces.values()
+            ]
             if split:
                 # Pieces joined in reading order can interleave columns: words, any order.
                 texts = [_bag(value) for value in texts]
@@ -697,25 +776,27 @@ def compare_page(outputs: dict[str, list[dict]]) -> dict:
             score = max(text, layout, SPLIT_MISMATCH)
         else:
             score = max(text, layout, 0.0 if label_agree else LABEL_MISMATCH)
-        clusters.append({
-            "id": index,
-            "members": cluster["members"],
-            "parts": cluster["parts"],
-            "split": split,
-            "label": max(set(labels), key=labels.count) if labels else "",
-            "labels": model_labels,
-            "bbox": union,
-            "text": text,
-            # The text channel with the conventions counted, and what kind of difference it is.
-            "text_raw": text_raw,
-            "text_kind": found["kind"],
-            "conventions": found["conventions"],
-            "layout": layout,
-            "label_agree": label_agree,
-            "missing": missing,
-            "score": score,
-            "table": table,
-        })
+        clusters.append(
+            {
+                "id": index,
+                "members": cluster["members"],
+                "parts": cluster["parts"],
+                "split": split,
+                "label": max(set(labels), key=labels.count) if labels else "",
+                "labels": model_labels,
+                "bbox": union,
+                "text": text,
+                # The text channel with the conventions counted, and what kind of difference it is.
+                "text_raw": text_raw,
+                "text_kind": found["kind"],
+                "conventions": found["conventions"],
+                "layout": layout,
+                "label_agree": label_agree,
+                "missing": missing,
+                "score": score,
+                "table": table,
+            }
+        )
     clusters.sort(key=lambda c: (c["bbox"][1], c["bbox"][0]))
     weight = sum(_area(c["bbox"]) for c in clusters)
     if weight:

@@ -6,8 +6,9 @@
  * deduplication across pages, and clears/re-inserts identical strings on the next animation frame
  * so repeated clipboard confirmations re-announce reliably without moving focus.
  */
-import { createContext, useCallback, useContext, useEffect, useRef, useState } from 'react'
+
 import type { ReactNode } from 'react'
+import { createContext, useCallback, useContext, useEffect, useRef, useState } from 'react'
 
 export type LivePoliteness = 'polite' | 'assertive'
 

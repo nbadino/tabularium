@@ -3,8 +3,9 @@
  * A tab left on first-run setup after the administrator was created elsewhere
  * goes back through the gate (to the login) instead of showing a dead form.
  */
-import { afterEach, describe, expect, it, vi } from 'vitest'
+
 import { cleanup, fireEvent, render, screen, waitFor } from '@testing-library/react'
+import { afterEach, describe, expect, it, vi } from 'vitest'
 import '@testing-library/jest-dom/vitest'
 import { ApiError } from '../lib/api'
 import SetupPage from './SetupPage'
@@ -23,15 +24,21 @@ afterEach(() => {
 function fill() {
   fireEvent.change(screen.getByLabelText(/^Nome utente/), { target: { value: 'admin' } })
   fireEvent.change(screen.getByLabelText(/^Password/), { target: { value: 'una-password' } })
-  fireEvent.change(screen.getByLabelText(/^Conferma password/), { target: { value: 'una-password' } })
+  fireEvent.change(screen.getByLabelText(/^Conferma password/), {
+    target: { value: 'una-password' },
+  })
   fireEvent.click(screen.getByRole('button', { name: 'Crea amministratore' }))
 }
 
 describe('SetupPage', () => {
   it('re-reads the auth state when setup was already completed', async () => {
-    auth.setup.mockRejectedValueOnce(new ApiError('POST', '/auth/setup', 409, '{"detail":"già completato"}'))
+    auth.setup.mockRejectedValueOnce(
+      new ApiError('POST', '/auth/setup', 409, '{"detail":"già completato"}'),
+    )
     render(<SetupPage />)
-    fireEvent.change(screen.getByLabelText(/^Token di configurazione/), { target: { value: 'tok' } })
+    fireEvent.change(screen.getByLabelText(/^Token di configurazione/), {
+      target: { value: 'tok' },
+    })
     fill()
     await waitFor(() => expect(auth.bootstrap).toHaveBeenCalledTimes(1))
   })
@@ -41,7 +48,9 @@ describe('SetupPage', () => {
     render(<SetupPage />)
     expect(screen.getByLabelText(/^Token di configurazione/)).toHaveValue('tok-123')
     fill()
-    await waitFor(() => expect(auth.setup).toHaveBeenCalledWith('admin', 'una-password', '', 'tok-123'))
+    await waitFor(() =>
+      expect(auth.setup).toHaveBeenCalledWith('admin', 'una-password', '', 'tok-123'),
+    )
     window.history.replaceState(null, '', '/')
   })
 
@@ -62,7 +71,9 @@ describe('SetupPage', () => {
 
   it('validates short passwords client-side without calling the backend', async () => {
     render(<SetupPage />)
-    fireEvent.change(screen.getByLabelText(/^Token di configurazione/), { target: { value: 'tok' } })
+    fireEvent.change(screen.getByLabelText(/^Token di configurazione/), {
+      target: { value: 'tok' },
+    })
     fireEvent.change(screen.getByLabelText(/^Nome utente/), { target: { value: 'admin' } })
     fireEvent.change(screen.getByLabelText(/^Password/), { target: { value: '123' } })
     fireEvent.change(screen.getByLabelText(/^Conferma password/), { target: { value: '123' } })

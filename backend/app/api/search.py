@@ -1,4 +1,5 @@
 """Full-text search in the transcriptions of a project."""
+
 from __future__ import annotations
 
 from typing import Annotated
@@ -33,4 +34,3 @@ def replace_in_project(
     user: ResourceWrite,
 ) -> dict:
     return searchsvc.replace(project_id, payload, actor=user)
-

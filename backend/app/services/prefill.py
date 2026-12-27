@@ -4,40 +4,40 @@ The router (``api/prelabel.py``) stays the door: authorisation, request schema a
 engine. The rest is here — filtering the detections, promotion to table, replacement of existing
 blocks, writing the grids — so the use case can be read and tested without the server.
 """
+
 from __future__ import annotations
 
-from concurrent.futures import Future, ThreadPoolExecutor
-from contextlib import ExitStack
 import copy
 import logging
 import threading
-
-log = logging.getLogger(__name__)
-from .table_provenance import with_cell_provenance
-
+from concurrent.futures import Future, ThreadPoolExecutor
+from contextlib import ExitStack
 from dataclasses import dataclass
 
 from fastapi import HTTPException
 
 from ..adapters import blocks as blockstore
 from ..adapters import projects as projectstore
-from . import labeling, ocr as ocrmod, table_detect, table_guard, table_hint
 from ..domain import otsl, table_headers
 from ..domain.consensus import iou
 from ..domain.prefill import (
     _TABLE_MIN_COLS,
     _TABLE_MIN_ROWS,
-    _nms_lite,
-    _table_cluster,
-    _scale_bbox,
     _dedupe_model_items,
+    _nms_lite,
+    _scale_bbox,
+    _table_cluster,
 )
-from . import model_labels
-from .inference import OutputTruncated
-from .model_adapters import supported_prefill_modes
+from ..errors import AppError, raise_mapped_error
+from . import labeling, model_labels, table_detect, table_guard, table_hint
+from . import ocr as ocrmod
 from . import pages as pagesvc
 from .i18n import msg
-from ..errors import AppError, raise_mapped_error
+from .inference import OutputTruncated
+from .model_adapters import supported_prefill_modes
+from .table_provenance import with_cell_provenance
+
+log = logging.getLogger(__name__)
 
 
 @dataclass
@@ -84,7 +84,9 @@ def _looks_like_table(image, bbox: list[int]) -> bool:
     return solid >= _TABLE_MIN_COLS - 1
 
 
-def _recognize_table(client, image, bbox: list[int], on_delta=None, cancel_event=None, hint: str | None = None) -> dict:
+def _recognize_table(
+    client, image, bbox: list[int], on_delta=None, cancel_event=None, hint: str | None = None
+) -> dict:
     """Grid of a table: row boundaries from the geometry, text from the model."""
     x1, y1, x2, y2 = bbox
     crop = image.crop((x1, y1, x2, y2))
@@ -94,14 +96,12 @@ def _recognize_table(client, image, bbox: list[int], on_delta=None, cancel_event
         row_bounds = [round(h * crop.height) for h in detection.hlines]
     except Exception:  # noqa: BLE001
         row_bounds = None
-    return client.table_grid(crop, row_bounds=row_bounds, on_delta=on_delta, cancel_event=cancel_event, hint=hint)
+    return client.table_grid(
+        crop, row_bounds=row_bounds, on_delta=on_delta, cancel_event=cancel_event, hint=hint
+    )
 
 
-
-
-def _ocr_table_grid(
-    image, bbox: list[int], engine, min_score: float
-) -> dict | None:
+def _ocr_table_grid(image, bbox: list[int], engine, min_score: float) -> dict | None:
     """Grid + prefilled cells for a table block through local OCR.
 
     Structure from the geometric detector, text cell by cell: it is the only way line OCR stops
@@ -138,18 +138,6 @@ def _ocr_table_grid(
         "vlines": detection.vlines,
         "hlines": detection.hlines,
     }
-
-
-
-
-
-
-
-
-
-
-
-
 
 
 def native_mode(adapter) -> str:
@@ -237,7 +225,9 @@ def grid_from_table_content(raw_content: str) -> dict | None:
 
 def finished_model_grid(grid: dict, structure_guard, model: str) -> dict:
     """A model's grid as the prefill stores it: structure guard applied, cells marked as its draft."""
-    return with_cell_provenance(table_guard.apply(grid, structure_guard), f"model:{model}", generated=True)
+    return with_cell_provenance(
+        table_guard.apply(grid, structure_guard), f"model:{model}", generated=True
+    )
 
 
 def model_prelabel_events(
@@ -280,9 +270,7 @@ def model_prelabel_events(
         else 1
     )
     lookahead_pool: ThreadPoolExecutor | None = (
-        ThreadPoolExecutor(max_workers=min(bulk_conc, len(page_ids)))
-        if bulk_conc > 1
-        else None
+        ThreadPoolExecutor(max_workers=min(bulk_conc, len(page_ids))) if bulk_conc > 1 else None
     )
     lookahead_snapshots: dict[int, tuple[dict, bool]] = {}
     lookahead_futures: dict[int, Future] = {}
@@ -317,7 +305,9 @@ def model_prelabel_events(
                 snap = lookahead_snapshots.get(cand_pid)
                 if snap is not None:
                     lookahead_futures[cand_pid] = lookahead_pool.submit(
-                        _run_official_lookahead, snap[0], snap[1],
+                        _run_official_lookahead,
+                        snap[0],
+                        snap[1],
                     )
 
         for page_index, pid in enumerate(page_ids):
@@ -325,7 +315,7 @@ def model_prelabel_events(
                 return
             page = conn.page(pid, project_id)
             if page is None:
-                raise AppError(404, 'page_not_in_project', params={'id': pid})
+                raise AppError(404, "page_not_in_project", params={"id": pid})
             keeps_blocks = conn.has_blocks(pid)
             next_prefetch_snapshot: tuple[dict, bool] | None = None
             if lookahead_pool is None and mm == "official" and page_index + 1 < len(page_ids):
@@ -348,7 +338,9 @@ def model_prelabel_events(
                 snap = lookahead_snapshots.get(cand_pid)
                 if snap is not None:
                     lookahead_futures[cand_pid] = lookahead_pool.submit(
-                        _run_official_lookahead, snap[0], snap[1],
+                        _run_official_lookahead,
+                        snap[0],
+                        snap[1],
                     )
             elif next_prefetch_snapshot is not None:
                 nxt_dict, nxt_may_transform = next_prefetch_snapshot
@@ -356,8 +348,11 @@ def model_prelabel_events(
                 prefetch_fn = getattr(client, f"{runner_name}_prefetch_page", None)
                 if callable(prefetch_fn):
                     prefetch_fn(
-                        lambda nd=nxt_dict, mt=nxt_may_transform: pagesvc.peek_page_image_for_prefetch(
-                            nd, may_transform=mt,
+                        lambda nd=nxt_dict, mt=nxt_may_transform: (
+                            pagesvc.peek_page_image_for_prefetch(
+                                nd,
+                                may_transform=mt,
+                            )
                         )
                     )
             yield {"type": "page", "page_id": pid}
@@ -399,18 +394,31 @@ def model_prelabel_events(
                         if phase == "layout" and otsl.looks_like_otsl(delta):
                             output_phases[pid] = "table"
                         visible_phase = output_phases.get(pid, phase)
-                        on_output({"type": "output", "page_id": pid, "phase": visible_phase, "text": delta})
+                        on_output(
+                            {
+                                "type": "output",
+                                "page_id": pid,
+                                "phase": visible_phase,
+                                "text": delta,
+                            }
+                        )
 
                 def call_live(method, *args, phase: str, on_retry=None, **extra):
                     """Compatibility with legacy clients/mocks without on_delta."""
-                    callback = lambda d: emit(d, phase)
+
+                    def callback(delta):
+                        return emit(delta, phase)
+
                     try:
                         kwargs = {"on_delta": callback, "cancel_event": cancel_event, **extra}
                         if on_retry is not None:
                             kwargs["on_retry"] = on_retry
                         return method(*args, **kwargs)
                     except TypeError as exc:
-                        if not any(key in str(exc) for key in ("on_delta", "cancel_event", "on_retry", *extra)):
+                        if not any(
+                            key in str(exc)
+                            for key in ("on_delta", "cancel_event", "on_retry", *extra)
+                        ):
                             raise
                         try:
                             return method(*args, on_delta=callback, **extra)
@@ -438,9 +446,12 @@ def model_prelabel_events(
                             client.end2end,
                             image,
                             phase="end2end",
-                            on_retry=lambda: on_output and on_output({
-                                "type": "output_reset", "page_id": pid, "phase": "end2end"
-                            }),
+                            on_retry=lambda: (
+                                on_output
+                                and on_output(
+                                    {"type": "output_reset", "page_id": pid, "phase": "end2end"}
+                                )
+                            ),
                         )
                     except OutputTruncated:
                         # A dense page does not fit in the output budget (2 out of 11 in the
@@ -496,7 +507,9 @@ def model_prelabel_events(
                 # Native → canonical bridge. A label outside the taxonomy does not enter in
                 # silence: it is counted and declared in the summary, and the block falls back
                 # to `Text` (the UI shows it and the user can add the alias or the class).
-                resolved = model_labels.resolve_native_label(item["label"], schema_labels, adapter_id)
+                resolved = model_labels.resolve_native_label(
+                    item["label"], schema_labels, adapter_id
+                )
                 if resolved is None:
                     raw = str(item["label"] or "").strip() or "—"
                     unmapped[raw] = unmapped.get(raw, 0) + 1
@@ -508,7 +521,11 @@ def model_prelabel_events(
                         "content": str(item.get("content") or "").strip(),
                         # A block that goes on across a page break (Unlimited-OCR 2
                         # `cross_`/`append_`): the exports join the pieces.
-                        **({"continuation": item["continuation"]} if item.get("continuation") else {}),
+                        **(
+                            {"continuation": item["continuation"]}
+                            if item.get("continuation")
+                            else {}
+                        ),
                     }
                 )
 
@@ -569,7 +586,8 @@ def model_prelabel_events(
                     and not k.get("content")
                     and not (
                         k["label"] == "Table"
-                        and getattr(client.adapter, "table_recognition_strategy", None) == "full_crop"
+                        and getattr(client.adapter, "table_recognition_strategy", None)
+                        == "full_crop"
                     )
                 ):
                     try:
@@ -617,16 +635,22 @@ def model_prelabel_events(
                     try:
                         if grid is None:
                             if page_mode == "official" and client.adapter.adapter_id in {
-                                "teleocr", "mineru2.5", "llamaindex-ocria-1",
+                                "teleocr",
+                                "mineru2.5",
+                                "llamaindex-ocria-1",
                             }:
                                 # These producer-owned runners have already
                                 # recognized and post-processed the table.
                                 # Do not substitute a separate crop workflow
                                 # when their native result cannot be parsed.
-                                k["error"] = f"invalid native {client.adapter.adapter_id} table output: table left for review"
+                                k["error"] = (
+                                    f"invalid native {client.adapter.adapter_id} table output: table left for review"
+                                )
                             else:
                                 grid = _recognize_table(
-                                    client, image, k["bbox"],
+                                    client,
+                                    image,
+                                    k["bbox"],
                                     on_delta=lambda d: emit(d, "table"),
                                     cancel_event=cancel_event,
                                     hint=table_hint_text,
@@ -728,7 +752,7 @@ def ocr_prelabel_events(
         for pid in page_ids:
             page = conn.page(pid, project_id)
             if page is None:
-                raise AppError(404, 'page_not_in_project', params={'id': pid})
+                raise AppError(404, "page_not_in_project", params={"id": pid})
             keeps_blocks = conn.has_blocks(pid)
             conn.commit()
             yield {"type": "page", "page_id": pid}
@@ -817,9 +841,7 @@ def ocr_prelabel_events(
                 block_id = conn.insert_block(
                     pid,
                     label=o["label"],
-                    points=
-                            [[o["bbox"][0], o["bbox"][1]], [o["bbox"][2], o["bbox"][3]]]
-                        ,
+                    points=[[o["bbox"][0], o["bbox"][1]], [o["bbox"][2], o["bbox"][3]]],
                     content=o["content"],
                     order_idx=i,
                     prefill_source=o["prefill"],

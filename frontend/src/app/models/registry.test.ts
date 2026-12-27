@@ -1,5 +1,14 @@
 import { describe, expect, it } from 'vitest'
-import { byPublicScore, destinationForProvider, destinationVerdict, isSelectable, orderedDestinations, recommendedDestination, resolveStep, type ModelItem } from './registry'
+import {
+  byPublicScore,
+  destinationForProvider,
+  destinationVerdict,
+  isSelectable,
+  type ModelItem,
+  orderedDestinations,
+  recommendedDestination,
+  resolveStep,
+} from './registry'
 
 function model(over: Partial<ModelItem> = {}): ModelItem {
   return {
@@ -43,7 +52,9 @@ describe('destinationVerdict', () => {
   })
 
   it('accepts local when the machine can serve it', () => {
-    const m = model({ local: { runnable: true, runtime: 'mlx-vlm', reason: null, mlx_repo: 'mlx/x' } })
+    const m = model({
+      local: { runnable: true, runtime: 'mlx-vlm', reason: null, mlx_repo: 'mlx/x' },
+    })
     expect(destinationVerdict(m, 'local').ok).toBe(true)
     expect(recommendedDestination(m)).toBe('local')
   })
@@ -64,22 +75,40 @@ describe('destinationVerdict', () => {
       cloud_template: null,
     })
     expect(destinationVerdict(uocr2, 'vast')).toEqual({ ok: true })
-    expect(destinationVerdict(uocr2, 'modal')).toEqual({ ok: false, reasonKey: 'modelsHub.why.noModalTemplate' })
-    expect(destinationVerdict(uocr2, 'runpod')).toEqual({ ok: false, reasonKey: 'modelsHub.why.noCloudRecipe' })
+    expect(destinationVerdict(uocr2, 'modal')).toEqual({
+      ok: false,
+      reasonKey: 'modelsHub.why.noModalTemplate',
+    })
+    expect(destinationVerdict(uocr2, 'runpod')).toEqual({
+      ok: false,
+      reasonKey: 'modelsHub.why.noCloudRecipe',
+    })
     expect(recommendedDestination(uocr2)).toBe('vast')
     const noRecipe = model({ vast_serve_ready: false })
-    expect(destinationVerdict(noRecipe, 'vast')).toEqual({ ok: false, reasonKey: 'modelsHub.why.noCloudRecipe' })
+    expect(destinationVerdict(noRecipe, 'vast')).toEqual({
+      ok: false,
+      reasonKey: 'modelsHub.why.noCloudRecipe',
+    })
   })
 
   it('a custom checkpoint is published on Vast/Modal, not on RunPod', () => {
-    const custom = model({ adapter_id: 'custom-foo', cloud_serve_ready: false, cloud_template: null })
+    const custom = model({
+      adapter_id: 'custom-foo',
+      cloud_serve_ready: false,
+      cloud_template: null,
+    })
     expect(destinationVerdict(custom, 'vast')).toEqual({ ok: true, publish: true })
     expect(destinationVerdict(custom, 'modal')).toEqual({ ok: true, publish: true })
     expect(destinationVerdict(custom, 'runpod').ok).toBe(false)
   })
 
   it('without a parser and without recipes the model cannot be selected', () => {
-    const m = model({ supports_native: false, cloud_serve_ready: false, vast_serve_ready: false, cloud_template: null })
+    const m = model({
+      supports_native: false,
+      cloud_serve_ready: false,
+      vast_serve_ready: false,
+      cloud_template: null,
+    })
     expect(isSelectable(m)).toBe(false)
     expect(recommendedDestination(m)).toBeNull()
   })
@@ -171,20 +200,46 @@ describe('byPublicScore', () => {
     model({
       adapter_id: id,
       display_name: id,
-      benchmark: { benchmark: 'OmniDocBench v1.6', metric: 'Overall', value, reported_by: value == null ? null : 'leaderboard', source: null, note: '' },
+      benchmark: {
+        benchmark: 'OmniDocBench v1.6',
+        metric: 'Overall',
+        value,
+        reported_by: value == null ? null : 'leaderboard',
+        source: null,
+        note: '',
+      },
     })
 
   it('puts the highest public score first and models without one last, in catalog order', () => {
-    const items = [scored('a', null), scored('b', 91.8), scored('c', 96.91), scored('d', null), model({ adapter_id: 'e', benchmark: undefined })]
-    expect([...items].sort(byPublicScore).map((m) => m.adapter_id)).toEqual(['c', 'b', 'a', 'd', 'e'])
+    const items = [
+      scored('a', null),
+      scored('b', 91.8),
+      scored('c', 96.91),
+      scored('d', null),
+      model({ adapter_id: 'e', benchmark: undefined }),
+    ]
+    expect([...items].sort(byPublicScore).map((m) => m.adapter_id)).toEqual([
+      'c',
+      'b',
+      'a',
+      'd',
+      'e',
+    ])
   })
 })
 
 describe('host blocker', () => {
   it('greys out a model the server itself cannot run, on every destination, with the reason', () => {
-    const blocked = model({ adapter_id: 'paddleocr-vl', host_blocker: 'cpu_no_avx2', local: { runnable: true, runtime: 'vllm', reason: null, mlx_repo: null } })
+    const blocked = model({
+      adapter_id: 'paddleocr-vl',
+      host_blocker: 'cpu_no_avx2',
+      local: { runnable: true, runtime: 'vllm', reason: null, mlx_repo: null },
+    })
     for (const dest of ['local', 'llamaindex', 'vast', 'runpod', 'modal', 'manual'] as const) {
-      expect(destinationVerdict(blocked, dest)).toEqual({ ok: false, reasonKey: 'modelsHub.why.host.cpu_no_avx2' })
+      expect(destinationVerdict(blocked, dest)).toEqual({
+        ok: false,
+        reasonKey: 'modelsHub.why.host.cpu_no_avx2',
+      })
     }
     expect(isSelectable(blocked)).toBe(false)
     expect(isSelectable(model())).toBe(true)

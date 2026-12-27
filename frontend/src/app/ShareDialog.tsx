@@ -10,24 +10,37 @@
  */
 import { useEffect, useId, useMemo, useRef, useState } from 'react'
 import { Link } from 'react-router'
-import { apiDelete, apiGet, apiPost, apiPut } from '../lib/api'
-import type { ProjectMember } from '../lib/types'
-import { avatarColor, initialsOf } from '../lib/avatar'
-import { Badge, ErrorNotice, Field, Modal, Notice, Select, SkeletonLines, Tabs } from './ui'
-import { ActivityFeed, type ProjectActivity } from './ActivityFeed'
-import { IconPlus, IconTrash } from './icons'
-import { useConfirm } from './confirm'
-import { useCanAdminister } from './auth'
 import { useI18n } from '../i18n'
+import { apiDelete, apiGet, apiPost, apiPut } from '../lib/api'
+import { avatarColor, initialsOf } from '../lib/avatar'
+import type { ProjectMember } from '../lib/types'
+import { ActivityFeed, type ProjectActivity } from './ActivityFeed'
+import { useCanAdminister } from './auth'
+import { useConfirm } from './confirm'
+import { IconPlus, IconTrash } from './icons'
+import { Badge, ErrorNotice, Field, Modal, Notice, Select, SkeletonLines, Tabs } from './ui'
 
 type Role = 'owner' | 'editor' | 'viewer'
 
-export function Avatar({ name, id, size = 28 }: { name: string; id?: number | null; size?: number }) {
+export function Avatar({
+  name,
+  id,
+  size = 28,
+}: {
+  name: string
+  id?: number | null
+  size?: number
+}) {
   return (
     <span
       aria-hidden="true"
       className="inline-flex shrink-0 items-center justify-center rounded-full font-semibold uppercase text-white"
-      style={{ backgroundColor: avatarColor(id ?? name), width: size, height: size, fontSize: Math.round(size * 0.4) }}
+      style={{
+        backgroundColor: avatarColor(id ?? name),
+        width: size,
+        height: size,
+        fontSize: Math.round(size * 0.4),
+      }}
     >
       {initialsOf(name)}
     </span>
@@ -83,7 +96,9 @@ export default function ShareDialog({
     // It reloads only when the project changes: `load` changes at every render and putting it in
     // the dependencies would reopen the request in a loop.
     setLoading(true)
-    void load().catch(setError).finally(() => setLoading(false))
+    void load()
+      .catch(setError)
+      .finally(() => setLoading(false))
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [projectId, canManage])
 
@@ -165,7 +180,10 @@ export default function ShareDialog({
     try {
       await apiDelete(`/projects/${projectId}/members/${member.user_id}`)
       setMembers((cur) => cur.filter((m) => m.user_id !== member.user_id))
-      if (canManage) setCandidates((cur) => [...cur, member].sort((a, b) => a.username.localeCompare(b.username)))
+      if (canManage)
+        setCandidates((cur) =>
+          [...cur, member].sort((a, b) => a.username.localeCompare(b.username)),
+        )
       void refreshActivity()
       onAccessChanged?.()
     } catch (e) {
@@ -196,7 +214,10 @@ export default function ShareDialog({
 
   const refreshActivity = async () => {
     try {
-      setActivity((await apiGet<{ items: ProjectActivity[] }>(`/projects/${projectId}/activity?limit=15`)).items)
+      setActivity(
+        (await apiGet<{ items: ProjectActivity[] }>(`/projects/${projectId}/activity?limit=15`))
+          .items,
+      )
     } catch {
       // The activity is informative: it must not block a change that has already succeeded.
     }
@@ -205,9 +226,16 @@ export default function ShareDialog({
   const peoplePanel = (
     <>
       {canManage && (
-        <div className="relative mb-3" onBlur={(e) => { if (!e.currentTarget.contains(e.relatedTarget as Node | null)) setPickerOpen(false) }}>
+        <div
+          className="relative mb-3"
+          onBlur={(e) => {
+            if (!e.currentTarget.contains(e.relatedTarget as Node | null)) setPickerOpen(false)
+          }}
+        >
           <div className="flex items-center gap-2">
-            <label htmlFor={searchId} className="lbl !mb-0 shrink-0">{t('share.addPeople')}</label>
+            <label htmlFor={searchId} className="lbl !mb-0 shrink-0">
+              {t('share.addPeople')}
+            </label>
             <input
               id={searchId}
               ref={searchRef}
@@ -234,7 +262,10 @@ export default function ShareDialog({
                     setPickerOpen(true)
                     setActiveCandidate(Math.max(0, visibleCandidates.length - 1))
                   } else if (visibleCandidates.length > 0) {
-                    setActiveCandidate((activeCandidateIndex - 1 + visibleCandidates.length) % visibleCandidates.length)
+                    setActiveCandidate(
+                      (activeCandidateIndex - 1 + visibleCandidates.length) %
+                        visibleCandidates.length,
+                    )
                   }
                 } else if (e.key === 'Home' && pickerOpen && visibleCandidates.length > 0) {
                   e.preventDefault()
@@ -282,12 +313,18 @@ export default function ShareDialog({
                   onMouseMove={() => index !== activeCandidateIndex && setActiveCandidate(index)}
                   onClick={() => selectCandidate(candidate)}
                   className={`flex w-full items-center gap-2 px-3 py-1.5 text-left text-[12px] disabled:opacity-50 ${
-                    index === activeCandidateIndex ? 'bg-[color:var(--color-sig-wash)]' : 'hover:bg-[color:var(--color-fill)]'
+                    index === activeCandidateIndex
+                      ? 'bg-[color:var(--color-sig-wash)]'
+                      : 'hover:bg-[color:var(--color-fill)]'
                   }`}
                 >
                   <Avatar name={candidate.username} id={candidate.user_id} size={22} />
                   <span className="min-w-0 truncate font-semibold">{candidate.username}</span>
-                  {candidate.email && <span className="min-w-0 truncate text-[11px] text-[color:var(--color-ink-3)]">{candidate.email}</span>}
+                  {candidate.email && (
+                    <span className="min-w-0 truncate text-[11px] text-[color:var(--color-ink-3)]">
+                      {candidate.email}
+                    </span>
+                  )}
                   <IconPlus size={11} className="ml-auto shrink-0" />
                 </button>
               ))}
@@ -300,7 +337,10 @@ export default function ShareDialog({
           )}
           <div className="mt-3 flex flex-wrap items-end gap-2">
             <div className="min-w-0 flex-1">
-              <Field label={t('team.newRole')} hint={t(newRole === 'editor' ? 'team.editorHelp' : 'team.viewerHelp')}>
+              <Field
+                label={t('team.newRole')}
+                hint={t(newRole === 'editor' ? 'team.editorHelp' : 'team.viewerHelp')}
+              >
                 <Select
                   ariaLabel={t('team.newRole')}
                   value={newRole}
@@ -313,13 +353,24 @@ export default function ShareDialog({
                 />
               </Field>
             </div>
-            <button type="button" className="btn btn-primary" disabled={!selected || busy || loading} onClick={() => void addMember()}>{t('team.addToProject')}</button>
+            <button
+              type="button"
+              className="btn btn-primary"
+              disabled={!selected || busy || loading}
+              onClick={() => void addMember()}
+            >
+              {t('team.addToProject')}
+            </button>
           </div>
           {!loading && !candidates.length && (
             <p className="mt-2 text-[13px] text-[color:var(--color-ink-2)]">
               {members.length <= 1 ? t('share.noOtherUsers') : t('share.noCandidates')}{' '}
               {isAdmin ? (
-                <Link to="/users" onClick={onClose} className="font-semibold underline underline-offset-2">
+                <Link
+                  to="/users"
+                  onClick={onClose}
+                  className="font-semibold underline underline-offset-2"
+                >
                   {t('share.manageUsersLink')}
                 </Link>
               ) : (
@@ -338,15 +389,27 @@ export default function ShareDialog({
             <Avatar name={member.username} id={member.user_id} size={30} />
             <div className="min-w-0">
               <div className="flex items-center gap-1.5">
-                <span className="truncate font-semibold" title={member.username}>{member.username}</span>
+                <span className="truncate font-semibold" title={member.username}>
+                  {member.username}
+                </span>
                 {!member.active && <Badge tone="warn">{t('share.inactive')}</Badge>}
               </div>
-              {member.email && <span className="mono block truncate text-[11px] text-[color:var(--color-ink-3)]">{member.email}</span>}
+              {member.email && (
+                <span className="mono block truncate text-[11px] text-[color:var(--color-ink-3)]">
+                  {member.email}
+                </span>
+              )}
             </div>
             <div className="ml-auto flex items-center gap-2">
               {member.role === 'owner' || !canManage ? (
                 <span className="text-[12px] font-medium text-[color:var(--color-ink-2)]">
-                  {t(member.role === 'owner' ? 'share.roleOwner' : member.role === 'editor' ? 'share.roleEditor' : 'share.roleViewer')}
+                  {t(
+                    member.role === 'owner'
+                      ? 'share.roleOwner'
+                      : member.role === 'editor'
+                        ? 'share.roleEditor'
+                        : 'share.roleViewer',
+                  )}
                 </span>
               ) : (
                 <>
@@ -388,7 +451,11 @@ export default function ShareDialog({
             </div>
           </div>
         ))}
-        {!loading && !members.length && <p className="py-2 text-[12px] text-[color:var(--color-ink-2)]">{t('project.noMembers')}</p>}
+        {!loading && !members.length && (
+          <p className="py-2 text-[12px] text-[color:var(--color-ink-2)]">
+            {t('project.noMembers')}
+          </p>
+        )}
       </div>
       {owner && (
         <p className="mt-2 text-[11px] text-[color:var(--color-ink-3)]">
@@ -406,9 +473,19 @@ export default function ShareDialog({
         ariaLabel={t('share.title', { name: projectName })}
         between={
           <>
-            {error != null && <div className="p-3"><ErrorNotice error={error} onDismiss={() => setError(null)} /></div>}
-            {notice && <div className="px-3 pt-3"><Notice tone="ok">{notice}</Notice></div>}
-            <p className="px-3 pt-3 text-[13px] text-[color:var(--color-ink-2)]">{t(canManage ? 'team.sharingHint' : 'team.sharingReadOnly')}</p>
+            {error != null && (
+              <div className="p-3">
+                <ErrorNotice error={error} onDismiss={() => setError(null)} />
+              </div>
+            )}
+            {notice && (
+              <div className="px-3 pt-3">
+                <Notice tone="ok">{notice}</Notice>
+              </div>
+            )}
+            <p className="px-3 pt-3 text-[13px] text-[color:var(--color-ink-2)]">
+              {t(canManage ? 'team.sharingHint' : 'team.sharingReadOnly')}
+            </p>
           </>
         }
         items={[

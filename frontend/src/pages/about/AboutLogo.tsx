@@ -1,13 +1,22 @@
 /** The mark on a lit table. Nine cells appear like lines of text, then merge into the T. */
-import { useRef, useState } from 'react'
+
 import type { CSSProperties, PointerEvent, ReactNode } from 'react'
+import { useRef, useState } from 'react'
 import { MARK_PATH } from '../../app/Logo'
 import { useI18n } from '../../i18n'
 import { prefersReducedMotion } from '../../lib/motion'
 
 /** The grid the mark is made of (`MARK_PATH`): [start, size] of its columns and rows. */
-const COLS = [[2, 8.4], [12.2, 7.6], [21.6, 8.4]] as const
-const ROWS = [[2, 8.6], [12.4, 7.7], [21.9, 8.1]] as const
+const COLS = [
+  [2, 8.4],
+  [12.2, 7.6],
+  [21.6, 8.4],
+] as const
+const ROWS = [
+  [2, 8.6],
+  [12.4, 7.7],
+  [21.9, 8.1],
+] as const
 
 export function AboutLogo({ children }: { children: ReactNode }) {
   const { t } = useI18n()
@@ -26,7 +35,12 @@ export function AboutLogo({ children }: { children: ReactNode }) {
     <div className="about-hero" onPointerMove={follow}>
       <div className="about-lamp" ref={lamp} />
       {children}
-      <button type="button" className="about-mark" aria-label={t('about.replay')} onClick={() => setRun((n) => n + 1)}>
+      <button
+        type="button"
+        className="about-mark"
+        aria-label={t('about.replay')}
+        onClick={() => setRun((n) => n + 1)}
+      >
         {/* A new key restarts the entrance. The parts only play it: at rest the logo is its path. */}
         <svg key={run} viewBox="2 2 28 28" aria-hidden="true">
           <path className="about-whole" d={MARK_PATH} />

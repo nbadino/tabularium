@@ -55,7 +55,14 @@ describe('labels helpers', () => {
   })
 
   it('validates the draft: name, duplicates, colour, abbreviation, prompt', () => {
-    const ok = { name: 'Vessel-name', color: '#3a5f7d', short: 'VSL', prompt_kind: 'text' as const, prompt: 'text', aliases: [] }
+    const ok = {
+      name: 'Vessel-name',
+      color: '#3a5f7d',
+      short: 'VSL',
+      prompt_kind: 'text' as const,
+      prompt: 'text',
+      aliases: [],
+    }
     expect(draftError(ok, [])).toBeNull()
     expect(draftError({ ...ok, name: '1bad' }, [])).toBe('name')
     expect(draftError(ok, ['Vessel-name'])).toBe('duplicate')
@@ -69,7 +76,11 @@ describe('labels helpers', () => {
   })
 
   it('legge e scrive i sinonimi nativi', () => {
-    expect(parseAliases('table, Table_document , grid')).toEqual(['table', 'Table_document', 'grid'])
+    expect(parseAliases('table, Table_document , grid')).toEqual([
+      'table',
+      'Table_document',
+      'grid',
+    ])
     expect(parseAliases(' a, a , , b ')).toEqual(['a', 'b'])
     expect(aliasesToText(['table', 'grid'])).toBe('table, grid')
   })

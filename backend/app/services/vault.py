@@ -4,6 +4,7 @@ The database contains only Fernet ciphertext. Tabularium never persists the key:
 from ``TABULARIUM_VAULT_KEY`` (a Fernet key) or from a secret manager of the deployment
 environment.
 """
+
 from __future__ import annotations
 
 import base64
@@ -20,6 +21,7 @@ except ModuleNotFoundError:  # installed from the requirements in a real deploym
     class InvalidToken(Exception):
         pass
 
+
 from ..db import connect
 
 _NAME = re.compile(r"^[A-Za-z0-9][A-Za-z0-9_.:-]{0,119}$")
@@ -31,7 +33,9 @@ _warned: set[str] = set()
 
 def _fernet() -> Fernet:
     if Fernet is None:
-        raise RuntimeError("the cryptography dependency is not installed: run pip install -r requirements.txt")
+        raise RuntimeError(
+            "the cryptography dependency is not installed: run pip install -r requirements.txt"
+        )
     raw = os.environ.get("TABULARIUM_VAULT_KEY", "").strip()
     if not raw:
         raise RuntimeError("TABULARIUM_VAULT_KEY not configured")
@@ -98,7 +102,8 @@ def get(ref: str | None) -> str:
             _warned.add(name)
             _log.warning(
                 "vault: the secret %r exists but cannot be decrypted with the current "
-                "TABULARIUM_VAULT_KEY", name,
+                "TABULARIUM_VAULT_KEY",
+                name,
             )
         return ""
 

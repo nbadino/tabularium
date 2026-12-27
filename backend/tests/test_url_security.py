@@ -1,4 +1,5 @@
 """Unit tests for SSRF protection: strict global IP validation, DNS pinning, loopback rules, and redirect checks."""
+
 from __future__ import annotations
 
 import socket
@@ -6,9 +7,6 @@ from types import SimpleNamespace
 
 import pytest
 import requests
-from fastapi.testclient import TestClient
-from PIL import Image
-
 from app import config
 from app.adapters import compute_profiles as profilestore
 from app.db import connect, init_db
@@ -19,6 +17,8 @@ from app.services import evaluate as evmod
 from app.services import inference as infmod
 from app.services import model_adapters, paddle_official, url_security
 from app.services import users as usersvc
+from fastapi.testclient import TestClient
+from PIL import Image
 
 
 def _addrinfo(ip: str, port: int = 443):
@@ -49,18 +49,18 @@ def test_validate_endpoint_rejects_loopback_by_default(monkeypatch, url, ip):
 @pytest.mark.parametrize(
     "ip",
     [
-        "100.64.0.1",       # RFC 6598 CGNAT
+        "100.64.0.1",  # RFC 6598 CGNAT
         "100.127.255.254",  # RFC 6598 CGNAT upper bound
-        "224.0.0.1",        # IPv4 multicast
-        "ff02::1",          # IPv6 multicast
+        "224.0.0.1",  # IPv4 multicast
+        "ff02::1",  # IPv6 multicast
         "169.254.169.254",  # Cloud metadata / link-local
-        "10.0.0.1",         # RFC 1918 private
-        "172.16.0.1",       # RFC 1918 private
-        "192.168.1.1",      # RFC 1918 private
-        "0.0.0.0",          # Unspecified
-        "240.0.0.1",        # Reserved
-        "::ffff:127.0.0.1", # IPv4-mapped loopback
-        "::ffff:100.64.0.1",# IPv4-mapped RFC 6598
+        "10.0.0.1",  # RFC 1918 private
+        "172.16.0.1",  # RFC 1918 private
+        "192.168.1.1",  # RFC 1918 private
+        "0.0.0.0",  # Unspecified
+        "240.0.0.1",  # Reserved
+        "::ffff:127.0.0.1",  # IPv4-mapped loopback
+        "::ffff:100.64.0.1",  # IPv4-mapped RFC 6598
     ],
 )
 def test_validate_endpoint_rejects_non_global_and_multicast_ips(monkeypatch, ip):
@@ -72,7 +72,9 @@ def test_validate_endpoint_rejects_non_global_and_multicast_ips(monkeypatch, ip)
 
 
 def test_validate_endpoint_rejects_plaintext_http_remote(monkeypatch):
-    monkeypatch.setattr(socket, "getaddrinfo", lambda host, port, **kw: _addrinfo("93.184.216.34", port))
+    monkeypatch.setattr(
+        socket, "getaddrinfo", lambda host, port, **kw: _addrinfo("93.184.216.34", port)
+    )
     with pytest.raises(AppError) as exc:
         url_security.validate_endpoint("http://example.com/v1")
     assert exc.value.status_code == 400
@@ -80,7 +82,9 @@ def test_validate_endpoint_rejects_plaintext_http_remote(monkeypatch):
 
 
 def test_validate_endpoint_accepts_public_https_and_returns_pinned_ip(monkeypatch):
-    monkeypatch.setattr(socket, "getaddrinfo", lambda host, port, **kw: _addrinfo("93.184.216.34", port))
+    monkeypatch.setattr(
+        socket, "getaddrinfo", lambda host, port, **kw: _addrinfo("93.184.216.34", port)
+    )
     assert url_security.validate_endpoint("https://example.com/v1/") == "https://example.com/v1"
     resolved = url_security.resolve_endpoint("https://example.com/v1/")
     assert resolved.url == "https://example.com/v1"
@@ -91,10 +95,17 @@ def test_validate_endpoint_accepts_public_https_and_returns_pinned_ip(monkeypatc
 
 
 def test_validate_endpoint_allows_loopback_only_when_opted_in(monkeypatch):
-    monkeypatch.setattr(socket, "getaddrinfo", lambda host, port, **kw: _addrinfo("127.0.0.1", port))
-    assert url_security.validate_endpoint("http://127.0.0.1:8888/v1/", allow_local=True) == "http://127.0.0.1:8888/v1"
+    monkeypatch.setattr(
+        socket, "getaddrinfo", lambda host, port, **kw: _addrinfo("127.0.0.1", port)
+    )
+    assert (
+        url_security.validate_endpoint("http://127.0.0.1:8888/v1/", allow_local=True)
+        == "http://127.0.0.1:8888/v1"
+    )
     # Even with allow_local=True, non-loopback private/metadata/RFC 6598 IPs remain blocked.
-    monkeypatch.setattr(socket, "getaddrinfo", lambda host, port, **kw: _addrinfo("100.64.0.1", port))
+    monkeypatch.setattr(
+        socket, "getaddrinfo", lambda host, port, **kw: _addrinfo("100.64.0.1", port)
+    )
     with pytest.raises(AppError) as exc:
         url_security.validate_endpoint("https://cgnat.example.com/v1", allow_local=True)
     assert exc.value.status_code == 400
@@ -105,10 +116,12 @@ def test_validate_endpoint_allows_loopback_only_when_opted_in(monkeypatch):
 
 def test_safe_request_pins_resolved_ip_preventing_dns_rebinding(monkeypatch):
     """If DNS flips from a global IP to a metadata IP after validation, the transport still connects to the pinned global IP."""
-    lookups = iter([
-        _addrinfo("93.184.216.34", 443),
-        _addrinfo("169.254.169.254", 443),
-    ])
+    lookups = iter(
+        [
+            _addrinfo("93.184.216.34", 443),
+            _addrinfo("169.254.169.254", 443),
+        ]
+    )
     getaddrinfo_calls: list[tuple[str, int]] = []
 
     def fake_getaddrinfo(host, port, **kw):
@@ -122,7 +135,9 @@ def test_safe_request_pins_resolved_ip_preventing_dns_rebinding(monkeypatch):
         raise OSError("stop-after-connect-capture")
 
     monkeypatch.setattr(socket, "getaddrinfo", fake_getaddrinfo)
-    monkeypatch.setattr(url_security.urllib3_connection, "create_connection", fake_create_connection)
+    monkeypatch.setattr(
+        url_security.urllib3_connection, "create_connection", fake_create_connection
+    )
 
     with pytest.raises(requests.exceptions.ConnectionError):
         url_security.safe_request("GET", "https://rebind.example.com/v1/models", timeout=2)
@@ -151,7 +166,9 @@ def _setup_auth_editor(monkeypatch, tmp_path) -> tuple[TestClient, int]:
             (pid, editor["id"]),
         )
     client = TestClient(app)
-    res = client.post("/api/auth/login", json={"username": "editor_ssrf", "password": "password123"})
+    res = client.post(
+        "/api/auth/login", json={"username": "editor_ssrf", "password": "password123"}
+    )
     assert res.status_code == 200
     return client, int(pid)
 
@@ -169,7 +186,9 @@ def test_non_admin_benchmark_rejects_loopback_and_private_urls(monkeypatch, tmp_
     client, pid = _setup_auth_editor(monkeypatch, tmp_path)
     monkeypatch.setattr(socket, "getaddrinfo", lambda host, port, **kw: _addrinfo(ip, port))
     started: list = []
-    monkeypatch.setattr(benchmod, "start_benchmark", lambda *a, **k: started.append(a) or {"started": True})
+    monkeypatch.setattr(
+        benchmod, "start_benchmark", lambda *a, **k: started.append(a) or {"started": True}
+    )
 
     res = client.post(
         f"/api/projects/{pid}/benchmark",
@@ -192,7 +211,9 @@ def test_non_admin_evaluate_rejects_loopback_and_private_urls(monkeypatch, tmp_p
     client, pid = _setup_auth_editor(monkeypatch, tmp_path)
     monkeypatch.setattr(socket, "getaddrinfo", lambda host, port, **kw: _addrinfo(ip, port))
     started: list = []
-    monkeypatch.setattr(evmod, "start_evaluation", lambda *a, **k: started.append(a) or {"started": True})
+    monkeypatch.setattr(
+        evmod, "start_evaluation", lambda *a, **k: started.append(a) or {"started": True}
+    )
 
     for field in ("server_url", "baseline_server_url"):
         res = client.post(f"/api/projects/{pid}/evaluate", json={field: url})
@@ -202,26 +223,36 @@ def test_non_admin_evaluate_rejects_loopback_and_private_urls(monkeypatch, tmp_p
 
 def test_non_admin_routes_allow_admin_configured_local_profile(monkeypatch, tmp_path):
     client, pid = _setup_auth_editor(monkeypatch, tmp_path)
-    monkeypatch.setattr(socket, "getaddrinfo", lambda host, port, **kw: _addrinfo("127.0.0.1", port))
-    profilestore.insert({
-        "name": "admin-local-vllm",
-        "provider": "local",
-        "purpose": "inference",
-        "model_adapter_id": "monkeyocrv2-parsing",
-        "served_model_name": "MonkeyOCRv2",
-        "endpoint": "http://127.0.0.1:8888/v1",
-        "runtime_recipe_id": "default",
-        "generation_profile_id": "default",
-        "image_profile_id": "default",
-    })
+    monkeypatch.setattr(
+        socket, "getaddrinfo", lambda host, port, **kw: _addrinfo("127.0.0.1", port)
+    )
+    profilestore.insert(
+        {
+            "name": "admin-local-vllm",
+            "provider": "local",
+            "purpose": "inference",
+            "model_adapter_id": "monkeyocrv2-parsing",
+            "served_model_name": "MonkeyOCRv2",
+            "endpoint": "http://127.0.0.1:8888/v1",
+            "runtime_recipe_id": "default",
+            "generation_profile_id": "default",
+            "image_profile_id": "default",
+        }
+    )
     started_bench: list = []
     started_eval: list = []
-    monkeypatch.setattr(benchmod, "start_benchmark", lambda *a, **k: started_bench.append(a) or {"started": True})
-    monkeypatch.setattr(evmod, "start_evaluation", lambda *a, **k: started_eval.append(a) or {"started": True})
+    monkeypatch.setattr(
+        benchmod, "start_benchmark", lambda *a, **k: started_bench.append(a) or {"started": True}
+    )
+    monkeypatch.setattr(
+        evmod, "start_evaluation", lambda *a, **k: started_eval.append(a) or {"started": True}
+    )
 
     r1 = client.post(
         f"/api/projects/{pid}/benchmark",
-        json={"targets": [{"adapter_id": "monkeyocrv2-parsing", "url": "http://127.0.0.1:8888/v1"}]},
+        json={
+            "targets": [{"adapter_id": "monkeyocrv2-parsing", "url": "http://127.0.0.1:8888/v1"}]
+        },
     )
     r2 = client.post(
         f"/api/projects/{pid}/evaluate",
@@ -244,7 +275,9 @@ def test_non_admin_routes_allow_admin_configured_local_profile(monkeypatch, tmp_
 
 
 class _RedirectResponse:
-    def __init__(self, status_code: int = 302, location: str = "http://169.254.169.254/latest/meta-data"):
+    def __init__(
+        self, status_code: int = 302, location: str = "http://169.254.169.254/latest/meta-data"
+    ):
         self.status_code = status_code
         self.headers = {"Location": location}
         self.text = ""
@@ -268,7 +301,9 @@ def test_inference_ping_and_test_connection_disable_and_reject_redirects_without
         return _RedirectResponse(302)
 
     monkeypatch.setattr(infmod.requests, "get", fake_get)
-    client = infmod.VllmClient(url="https://public.example.com/v1", model="m", api_key="", extra_headers={})
+    client = infmod.VllmClient(
+        url="https://public.example.com/v1", model="m", api_key="", extra_headers={}
+    )
 
     assert client.ping(timeout=1) is False
     res = client.test_connection(timeout=1)
@@ -327,10 +362,12 @@ def test_inference_served_context_and_native_and_gateway_callers_disable_redirec
 
 def test_modal_303_redirect_revalidates_resolved_ip_on_every_hop(monkeypatch):
     """If a Modal 303 hop rebinds DNS to a non-global IP, _post_chat rejects it before connecting."""
-    lookups = iter([
-        _addrinfo("93.184.216.34", 443),  # initial POST
-        _addrinfo("100.64.0.1", 443),     # 303 hop rebinds to RFC 6598
-    ])
+    lookups = iter(
+        [
+            _addrinfo("93.184.216.34", 443),  # initial POST
+            _addrinfo("100.64.0.1", 443),  # 303 hop rebinds to RFC 6598
+        ]
+    )
     monkeypatch.setattr(socket, "getaddrinfo", lambda host, port, **kw: next(lookups))
 
     def fake_post(url, **kwargs):
@@ -367,7 +404,9 @@ def test_benchmark_and_paddle_endpoint_alive_reject_redirects(monkeypatch):
 # --- Requirement 7: Hostname-based local URL detection in benchmark.py -----------------
 
 
-def test_benchmark_does_not_misclassify_public_url_containing_localhost_or_127_as_local(monkeypatch):
+def test_benchmark_does_not_misclassify_public_url_containing_localhost_or_127_as_local(
+    monkeypatch,
+):
     assert url_security.is_loopback_url("https://example.com/127.0.0.1/v1") is False
     assert url_security.is_loopback_url("https://example.com/v1?next=localhost") is False
     assert url_security.is_loopback_url("http://127.0.0.1:8888/v1") is True
@@ -376,13 +415,18 @@ def test_benchmark_does_not_misclassify_public_url_containing_localhost_or_127_a
 
     alive_calls: list[str] = []
     start_calls: list[str] = []
-    monkeypatch.setattr(benchmod, "_endpoint_alive", lambda url, **kw: alive_calls.append(url) or False)
-    monkeypatch.setattr(benchmod, "_start_local", lambda adapter_id, cache: start_calls.append(adapter_id) or None)
+    monkeypatch.setattr(
+        benchmod, "_endpoint_alive", lambda url, **kw: alive_calls.append(url) or False
+    )
+    monkeypatch.setattr(
+        benchmod, "_start_local", lambda adapter_id, cache: start_calls.append(adapter_id) or None
+    )
 
     class _DummyClient:
         url = "https://example.com/127.0.0.1/v1?host=localhost"
         model = "m"
         adapter = SimpleNamespace(native_prefill_mode="end2end")
+
         def ping(self):
             return False
 

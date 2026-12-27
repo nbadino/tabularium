@@ -81,7 +81,8 @@ export function describeError(e: unknown): Explained {
     const { code, params } = structuredOf(e)
     const coded = translateErrorCode(code, params)
     const risorsa = resourceOf(e.path)
-    const dettaglio = `${e.method} ${e.path} → ${e.status ?? t('errors.noResponse')}\n${e.body}`.trim()
+    const dettaglio =
+      `${e.method} ${e.path} → ${e.status ?? t('errors.noResponse')}\n${e.body}`.trim()
 
     // The server did not answer at all.
     if (e.status === null) {

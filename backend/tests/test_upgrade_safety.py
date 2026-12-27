@@ -1,14 +1,15 @@
 """Upgrades keep the user's data: a backup before migrating, a clear refusal on a
 newer database, page paths that follow a moved data root, a CLI backup and an
 offline restore (docs/guide/upgrading.md)."""
+
 from __future__ import annotations
 
 import json
 import sqlite3
 import tarfile
+from pathlib import Path
 
 import pytest
-
 from app import cli, config, db
 from app.services import backup
 
@@ -35,7 +36,9 @@ def test_a_database_behind_is_backed_up_before_migrating():
     assert any(name.endswith("-pre-migration-v19.db") for name in names)
     copy = backup.backup_dir() / next(n for n in names if n.endswith("-pre-migration-v19.db"))
     with sqlite3.connect(copy) as conn:
-        assert conn.execute("SELECT value FROM meta WHERE key='schema_version'").fetchone()[0] == "19"
+        assert (
+            conn.execute("SELECT value FROM meta WHERE key='schema_version'").fetchone()[0] == "19"
+        )
 
 
 def test_a_current_database_is_not_backed_up_at_every_start():
@@ -61,7 +64,9 @@ def test_a_newer_database_is_refused_with_a_clear_message():
     with pytest.raises(RuntimeError, match="newer than this release"):
         db.init_db()
     with db.connect() as conn:
-        assert conn.execute("SELECT value FROM meta WHERE key='schema_version'").fetchone()[0] == str(int(db.SCHEMA_VERSION) + 1)
+        assert conn.execute("SELECT value FROM meta WHERE key='schema_version'").fetchone()[
+            0
+        ] == str(int(db.SCHEMA_VERSION) + 1)
     _set_version(db.SCHEMA_VERSION)
 
 
@@ -77,8 +82,13 @@ def test_page_paths_follow_a_moved_data_root():
         ).lastrowid
         conn.execute(
             "INSERT INTO pages(project_id, rel_path, abs_path, thumb_path, meta_json) VALUES(?,?,?,?,?)",
-            (pid, "a.png", f"{old}/projects/{pid}/uploads/a.png", f"{old}/thumbs/p1.jpg",
-             json.dumps({"extracted_path": f"{old}/thumbs/p1_source.png", "other": 1})),
+            (
+                pid,
+                "a.png",
+                f"{old}/projects/{pid}/uploads/a.png",
+                f"{old}/thumbs/p1.jpg",
+                json.dumps({"extracted_path": f"{old}/thumbs/p1_source.png", "other": 1}),
+            ),
         )
         conn.execute(
             "INSERT INTO pages(project_id, rel_path, abs_path) VALUES(?,?,?)",
@@ -91,11 +101,19 @@ def test_page_paths_follow_a_moved_data_root():
         )
     db.init_db()
     with db.connect() as conn:
-        assert conn.execute("SELECT root_dir FROM projects WHERE id=?", (pid,)).fetchone()[0] == f"{root}/projects"
-        rows = {r["rel_path"]: r for r in conn.execute("SELECT * FROM pages WHERE project_id=?", (pid,))}
+        assert (
+            conn.execute("SELECT root_dir FROM projects WHERE id=?", (pid,)).fetchone()[0]
+            == f"{root}/projects"
+        )
+        rows = {
+            r["rel_path"]: r for r in conn.execute("SELECT * FROM pages WHERE project_id=?", (pid,))
+        }
         assert rows["a.png"]["abs_path"] == f"{root}/projects/{pid}/uploads/a.png"
         assert rows["a.png"]["thumb_path"] == f"{root}/thumbs/p1.jpg"
-        assert json.loads(rows["a.png"]["meta_json"]) == {"extracted_path": f"{root}/thumbs/p1_source.png", "other": 1}
+        assert json.loads(rows["a.png"]["meta_json"]) == {
+            "extracted_path": f"{root}/thumbs/p1_source.png",
+            "other": 1,
+        }
         assert rows["b.png"]["abs_path"] == "/elsewhere/scans/b.png"
         assert rows["c.png"]["abs_path"] == f"{old}-other/c.png"
         assert conn.execute("SELECT value FROM meta WHERE key='data_root'").fetchone()[0] == root
@@ -153,10 +171,15 @@ def test_cli_restore_db_sets_the_old_database_aside_without_migrating(monkeypatc
     _set_version(db.SCHEMA_VERSION)
     assert cli.main(["restore-db", name]) == 2  # no --yes: nothing happens
     with db.connect() as conn:
-        assert conn.execute("SELECT value FROM meta WHERE key='schema_version'").fetchone()[0] == db.SCHEMA_VERSION
+        assert (
+            conn.execute("SELECT value FROM meta WHERE key='schema_version'").fetchone()[0]
+            == db.SCHEMA_VERSION
+        )
     assert cli.main(["restore-db", name, "--yes"]) == 0
     with sqlite3.connect(config.DB_PATH) as conn:
-        assert conn.execute("SELECT value FROM meta WHERE key='schema_version'").fetchone()[0] == "19"
+        assert (
+            conn.execute("SELECT value FROM meta WHERE key='schema_version'").fetchone()[0] == "19"
+        )
     aside = list(config.ROOT_DIR.glob("pre-restore-*/tabularium.db"))
     assert aside, "the replaced database must be kept"
     db.init_db()
@@ -185,7 +208,9 @@ def test_fine_tuned_model_paths_follow_a_moved_data_root():
         )
     db.init_db()
     with db.connect() as conn:
-        path = conn.execute("SELECT source_path FROM custom_models WHERE id='custom-moved'").fetchone()[0]
+        path = conn.execute(
+            "SELECT source_path FROM custom_models WHERE id='custom-moved'"
+        ).fetchone()[0]
         conn.execute("DELETE FROM custom_models WHERE id='custom-moved'")
     assert path == f"{root}/projects/4/runs/run_1/checkpoints/checkpoint-315-merged"
 
@@ -206,7 +231,9 @@ def test_cli_backup_keeps_only_the_checkpoints_of_the_chosen_runs(tmp_path):
     assert cli.main(["backup", "--out", str(out), "--runs", "run_keep"]) == 0
     with tarfile.open(out) as tar:
         names = tar.getnames()
-    assert "data/projects/7/runs/run_keep/checkpoints/checkpoint-1-merged/model.safetensors" in names
+    assert (
+        "data/projects/7/runs/run_keep/checkpoints/checkpoint-1-merged/model.safetensors" in names
+    )
     assert "data/projects/7/runs/run_drop/metrics.jsonl" in names
     assert not any(n.startswith("data/projects/7/runs/run_drop/checkpoints") for n in names)
 
@@ -225,7 +252,8 @@ def test_cli_backup_warns_about_pages_outside_the_data_root(tmp_path, capsys):
     with db.connect() as conn:
         pid = conn.execute("INSERT INTO projects(name, root_dir) VALUES('ext', '/scans')").lastrowid
         conn.execute(
-            "INSERT INTO pages(project_id, rel_path, abs_path) VALUES(?, 'x.png', '/scans/x.png')", (pid,)
+            "INSERT INTO pages(project_id, rel_path, abs_path) VALUES(?, 'x.png', '/scans/x.png')",
+            (pid,),
         )
     assert cli.main(["backup", "--out", str(tmp_path / "b.tar.gz")]) == 0
     assert "/scans/x.png" in capsys.readouterr().err
@@ -280,10 +308,16 @@ def test_cli_restore_replace_swaps_the_data_folder_and_keeps_the_old_one(tmp_pat
     assert cli.main(["restore", str(archive), "--replace", "--yes"]) == 0
     with db.connect() as conn:
         assert conn.execute("SELECT value FROM meta WHERE key='origin'").fetchone()[0] == "server"
-        assert conn.execute("SELECT value FROM meta WHERE key='data_root'").fetchone()[0] == str(local)
-        source = conn.execute("SELECT source_path FROM custom_models WHERE id='custom-run-1'").fetchone()[0]
+        assert conn.execute("SELECT value FROM meta WHERE key='data_root'").fetchone()[0] == str(
+            local
+        )
+        source = conn.execute(
+            "SELECT source_path FROM custom_models WHERE id='custom-run-1'"
+        ).fetchone()[0]
     assert source == str(local / "projects/4/runs/run_1/checkpoints/checkpoint-1-merged")
-    assert (local / "projects/4/runs/run_1/checkpoints/checkpoint-1-merged/model.safetensors").is_file()
+    assert (
+        local / "projects/4/runs/run_1/checkpoints/checkpoint-1-merged/model.safetensors"
+    ).is_file()
     assert (local / "mlx-runtime" / "python").is_file(), "this computer's runtimes are carried over"
     (aside,) = tmp_path.glob("local.pre-restore-*")
     assert (aside / "projects" / "1" / "mine.png").read_bytes() == b"local"

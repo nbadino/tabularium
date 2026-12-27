@@ -5,15 +5,16 @@ tests activate the auth mode **at runtime** by patching `config.AUTH_MODE` (read
 `authsvc.auth_enabled()` at every request, so there is no need to reload the app). Every test
 starts from a clean DB.
 """
+
 from __future__ import annotations
 
 import pytest
-from fastapi.testclient import TestClient
-
 from app import config
 from app.db import connect, init_db
 from app.main import app
-from app.services import security, setup_token, users as usersvc
+from app.services import security, setup_token
+from app.services import users as usersvc
+from fastapi.testclient import TestClient
 
 PASSWORD = "password123"
 
@@ -81,8 +82,12 @@ def test_setup_creates_admin_and_session():
     with _client() as client:
         r = client.post(
             "/api/auth/setup",
-            json={"username": "admin", "password": PASSWORD, "email": "a@b.it",
-                  "setup_token": setup_token.ensure()},
+            json={
+                "username": "admin",
+                "password": PASSWORD,
+                "email": "a@b.it",
+                "setup_token": setup_token.ensure(),
+            },
         )
         assert r.status_code == 201, r.text
         body = r.json()
@@ -109,7 +114,9 @@ def test_setup_without_the_token_is_refused_and_creates_nobody():
     token = setup_token.ensure()
     with _client() as client:
         for payload in ({}, {"setup_token": "wrong-" + token}):
-            r = client.post("/api/auth/setup", json={"username": "intruso", "password": PASSWORD, **payload})
+            r = client.post(
+                "/api/auth/setup", json={"username": "intruso", "password": PASSWORD, **payload}
+            )
             assert r.status_code == 403, r.text
     with connect() as conn:
         assert usersvc.count_users(conn) == 0
@@ -121,7 +128,10 @@ def test_the_setup_token_is_single_use_and_private():
     assert setup_token.ensure() == token  # stable across restarts until used
     assert setup_token.path().stat().st_mode & 0o077 == 0
     with _client() as client:
-        r = client.post("/api/auth/setup", json={"username": "admin", "password": PASSWORD, "setup_token": token})
+        r = client.post(
+            "/api/auth/setup",
+            json={"username": "admin", "password": PASSWORD, "setup_token": token},
+        )
         assert r.status_code == 201, r.text
     assert not setup_token.path().exists()
     assert setup_token.pending() is None  # an admin exists: nothing to announce
@@ -161,9 +171,7 @@ def test_login_wrong_password():
 def test_login_inactive_user_rejected():
     _mkuser("bob", active=False)
     with _client() as client:
-        r = client.post(
-            "/api/auth/login", json={"username": "bob", "password": PASSWORD}
-        )
+        r = client.post("/api/auth/login", json={"username": "bob", "password": PASSWORD})
         assert r.status_code == 401
 
 
@@ -209,12 +217,7 @@ def test_register_when_open_uses_default_role():
     with _client() as client:
         _login(client, "admin")
         # The admin opens registration from the settings panel.
-        assert (
-            client.put(
-                "/api/settings", json={"allow_registration": True}
-            ).status_code
-            == 200
-        )
+        assert client.put("/api/settings", json={"allow_registration": True}).status_code == 200
         r = client.post(
             "/api/auth/register",
             json={"username": "newbie", "password": PASSWORD},
@@ -227,25 +230,16 @@ def test_register_validation():
     _mkuser("admin", role="admin")
     with _client() as client:
         _login(client, "admin")
-        assert (
-            client.put("/api/settings", json={"allow_registration": True}).status_code
-            == 200
-        )
+        assert client.put("/api/settings", json={"allow_registration": True}).status_code == 200
         # password corta
-        r = client.post(
-            "/api/auth/register", json={"username": "newbie2", "password": "short"}
-        )
+        r = client.post("/api/auth/register", json={"username": "newbie2", "password": "short"})
         assert r.status_code == 422
         # invalid user name
-        r = client.post(
-            "/api/auth/register", json={"username": "a b", "password": PASSWORD}
-        )
+        r = client.post("/api/auth/register", json={"username": "a b", "password": PASSWORD})
         assert r.status_code == 422
         # duplicato
         _mkuser("dup")
-        r = client.post(
-            "/api/auth/register", json={"username": "dup", "password": PASSWORD}
-        )
+        r = client.post("/api/auth/register", json={"username": "dup", "password": PASSWORD})
         assert r.status_code == 409
 
 
@@ -254,9 +248,7 @@ def test_viewer_cannot_create_project():
     _mkuser("vista", role="viewer")
     with _client() as client:
         _login(client, "vista")
-        r = client.post(
-            "/api/projects", json={"name": "p", "archive_dir": "/tmp"}
-        )
+        r = client.post("/api/projects", json={"name": "p", "archive_dir": "/tmp"})
         assert r.status_code == 403
 
 
@@ -268,9 +260,9 @@ def test_editor_creates_project_and_becomes_owner():
         assert r.status_code == 201, r.text
         pid = r.json()["id"]
     with connect() as conn:
-        owner = conn.execute(
-            "SELECT owner_id FROM projects WHERE id=?", (pid,)
-        ).fetchone()["owner_id"]
+        owner = conn.execute("SELECT owner_id FROM projects WHERE id=?", (pid,)).fetchone()[
+            "owner_id"
+        ]
     assert owner is not None
 
 
@@ -327,7 +319,7 @@ def test_member_editor_can_write():
 
 
 def test_admin_has_full_access():
-    admin = _mkuser("boss", role="admin")
+    _mkuser("boss", role="admin")
     pid = _mkproject(owner_id=None)  # without an owner, no members
     with _client() as client:
         _login(client, "boss")
@@ -454,9 +446,7 @@ def test_a_single_admin_can_change_the_role_of_others():
     with _client() as client:
         _login(client, "boss")
         # The protection of the last administrator concerns administrators only.
-        r = client.patch(
-            f"/api/users/{anna['id']}", json={"role": "viewer"}
-        )
+        r = client.patch(f"/api/users/{anna['id']}", json={"role": "viewer"})
         assert r.status_code == 200, r.text
         assert r.json()["role"] == "viewer"
 
@@ -470,7 +460,7 @@ def test_cannot_delete_self():
 
 
 def test_cannot_deactivate_project_owner():
-    admin = _mkuser("boss", role="admin")
+    _mkuser("boss", role="admin")
     owner = _mkuser("owner", role="editor")
     _mkproject(owner_id=owner["id"])
     with _client() as client:
@@ -481,7 +471,7 @@ def test_cannot_deactivate_project_owner():
 
 
 def test_reset_password_invalidates_sessions():
-    admin = _mkuser("boss", role="admin")
+    _mkuser("boss", role="admin")
     target = _mkuser("anna", role="editor")
     with _client() as client:
         _login(client, "anna")
@@ -497,9 +487,7 @@ def test_reset_password_invalidates_sessions():
     with _client() as client_old:
         # the old session's cookie does not exist in this new client; we check directly that the
         # login with the old password fails.
-        r = client_old.post(
-            "/api/auth/login", json={"username": "anna", "password": PASSWORD}
-        )
+        r = client_old.post("/api/auth/login", json={"username": "anna", "password": PASSWORD})
         assert r.status_code == 401
         r = client_old.post(
             "/api/auth/login", json={"username": "anna", "password": "nuovapass-123"}
@@ -521,9 +509,7 @@ def test_change_password_requires_current_and_keeps_session():
         json={"current_password": "sbagliata", "new_password": "nuovapass-123"},
     )
     assert r.status_code == 400
-    r = client.post(
-        "/api/auth/login", json={"username": "carlo", "password": "nuovapass-123"}
-    )
+    r = client.post("/api/auth/login", json={"username": "carlo", "password": "nuovapass-123"})
     assert r.status_code == 401
 
     # Nuova password troppo corta -> 422.
@@ -541,30 +527,42 @@ def test_change_password_requires_current_and_keeps_session():
     )
     assert r.status_code == 200, r.text
     assert client.get("/api/auth/me").status_code == 200  # sessione corrente viva
-    assert client.post(
-        "/api/auth/login", json={"username": "carlo", "password": PASSWORD}
-    ).status_code == 401
-    assert client.post(
-        "/api/auth/login", json={"username": "carlo", "password": "nuovapass-123"}
-    ).status_code == 200
+    assert (
+        client.post("/api/auth/login", json={"username": "carlo", "password": PASSWORD}).status_code
+        == 401
+    )
+    assert (
+        client.post(
+            "/api/auth/login", json={"username": "carlo", "password": "nuovapass-123"}
+        ).status_code
+        == 200
+    )
 
     # The *other* sessions (e.g. another browser) have been closed.
     other = _client()
     other.post("/api/auth/login", json={"username": "carlo", "password": "nuovapass-123"})
     client2 = _client()
     client2.post("/api/auth/login", json={"username": "carlo", "password": "nuovapass-123"})
-    assert client2.post(
-        "/api/auth/change-password",
-        json={"current_password": "nuovapass-123", "new_password": "terzapass-123"},
-    ).status_code == 200
+    assert (
+        client2.post(
+            "/api/auth/change-password",
+            json={"current_password": "nuovapass-123", "new_password": "terzapass-123"},
+        ).status_code
+        == 200
+    )
     assert other.get("/api/auth/me").status_code == 401  # sessione zoppa chiusa
     assert client2.get("/api/auth/me").status_code == 200  # not the current one
 
     # Requires login: without a session, 401.
-    assert _client().post(
-        "/api/auth/change-password",
-        json={"current_password": "x", "new_password": "nuovapass-123"},
-    ).status_code == 401
+    assert (
+        _client()
+        .post(
+            "/api/auth/change-password",
+            json={"current_password": "x", "new_password": "nuovapass-123"},
+        )
+        .status_code
+        == 401
+    )
 
 
 # --- sicurezza (unit) -------------------------------------------------------------------
@@ -589,22 +587,44 @@ def test_project_capabilities_follow_project_role_not_global_role():
     owned = _mkproject(owner_id=owner["id"], name="Team")
     other = _mkproject(owner_id=owner["id"], name="Other")
     with connect() as conn:
-        conn.execute("INSERT INTO project_members(project_id,user_id,role) VALUES(?,?,?)", (owned, colleague["id"], "viewer"))
-        conn.execute("INSERT INTO project_members(project_id,user_id,role) VALUES(?,?,?)", (owned, reader["id"], "editor"))
+        conn.execute(
+            "INSERT INTO project_members(project_id,user_id,role) VALUES(?,?,?)",
+            (owned, colleague["id"], "viewer"),
+        )
+        conn.execute(
+            "INSERT INTO project_members(project_id,user_id,role) VALUES(?,?,?)",
+            (owned, reader["id"], "editor"),
+        )
     with _client() as client:
         _login(client, "colleague")
         project = client.get(f"/api/projects/{owned}").json()
-        assert project["access"] == {"role": "viewer", "source": "member", "can_edit": False, "can_manage": False}
+        assert project["access"] == {
+            "role": "viewer",
+            "source": "member",
+            "can_edit": False,
+            "can_manage": False,
+        }
         assert project["owner_name"] == "owner_team"
         assert project["members_count"] == 3
         assert client.get(f"/api/projects/{other}").status_code == 404
         assert [p["id"] for p in client.get("/api/projects").json()["items"]] == [owned]
-        assert client.put(f"/api/projects/{owned}/conventions", json={"conventions": []}).status_code == 403
+        assert (
+            client.put(f"/api/projects/{owned}/conventions", json={"conventions": []}).status_code
+            == 403
+        )
     with _client() as client:
         _login(client, "reader_team")
         project = client.get(f"/api/projects/{owned}").json()
-        assert project["access"] == {"role": "editor", "source": "member", "can_edit": True, "can_manage": False}
-        assert client.put(f"/api/projects/{owned}/conventions", json={"conventions": []}).status_code == 200
+        assert project["access"] == {
+            "role": "editor",
+            "source": "member",
+            "can_edit": True,
+            "can_manage": False,
+        }
+        assert (
+            client.put(f"/api/projects/{owned}/conventions", json={"conventions": []}).status_code
+            == 200
+        )
         assert client.get(f"/api/projects/{owned}/member-candidates").status_code == 403
         assert client.post("/api/projects", json={"name": "Not allowed"}).status_code == 403
     with _client() as client:
@@ -615,19 +635,31 @@ def test_project_capabilities_follow_project_role_not_global_role():
 def test_block_context_is_authorized_and_cannot_be_spoofed_by_query():
     owner = _mkuser("block_owner")
     reader = _mkuser("block_reader", role="viewer")
-    stranger = _mkuser("block_stranger")
+    _mkuser("block_stranger")
     pid = _mkproject(owner_id=owner["id"])
     with connect() as conn:
-        page_id = conn.execute("INSERT INTO pages(project_id,rel_path,abs_path,source_kind,width,height) VALUES(?,?,?,'image',100,100)", (pid, "sample.png", "/tmp/sample.png")).lastrowid
-        block_id = conn.execute("INSERT INTO blocks(page_id,label,kind,points,content) VALUES(?,'Text','rect','[[0,0],[10,10]]','Sample')", (page_id,)).lastrowid
-        conn.execute("INSERT INTO project_members(project_id,user_id,role) VALUES(?,?,'viewer')", (pid, reader["id"]))
+        page_id = conn.execute(
+            "INSERT INTO pages(project_id,rel_path,abs_path,source_kind,width,height) VALUES(?,?,?,'image',100,100)",
+            (pid, "sample.png", "/tmp/sample.png"),
+        ).lastrowid
+        block_id = conn.execute(
+            "INSERT INTO blocks(page_id,label,kind,points,content) VALUES(?,'Text','rect','[[0,0],[10,10]]','Sample')",
+            (page_id,),
+        ).lastrowid
+        conn.execute(
+            "INSERT INTO project_members(project_id,user_id,role) VALUES(?,?,'viewer')",
+            (pid, reader["id"]),
+        )
     with _client() as client:
         _login(client, "block_reader")
         result = client.get(f"/api/blocks/{block_id}?page=9999&project=9999")
         assert result.status_code == 200, result.text
         assert result.json()["project_id"] == pid
         assert result.json()["page_id"] == page_id
-        assert client.patch(f"/api/blocks/{block_id}", json={"content": "Cannot write"}).status_code == 403
+        assert (
+            client.patch(f"/api/blocks/{block_id}", json={"content": "Cannot write"}).status_code
+            == 403
+        )
     with _client() as client:
         _login(client, "block_stranger")
         assert client.get(f"/api/blocks/{block_id}").status_code == 404
@@ -639,7 +671,9 @@ def test_admin_cannot_reset_own_password():
     boss = _mkuser("boss", role="admin")
     with _client() as client:
         _login(client, "boss")
-        r = client.post(f"/api/users/{boss['id']}/reset-password", json={"password": "nuovapass-123"})
+        r = client.post(
+            f"/api/users/{boss['id']}/reset-password", json={"password": "nuovapass-123"}
+        )
         assert r.status_code == 400
 
 
@@ -663,9 +697,19 @@ def test_a_login_lockout_does_not_reach_other_clients():
     attacker = TestClient(app, client=("10.0.0.66", 1000))
     for _ in range(11):
         attacker.post("/api/auth/login", json={"username": "anna", "password": "wrong-pass-1"})
-    assert attacker.post("/api/auth/login", json={"username": "anna", "password": PASSWORD}).status_code == 429
+    assert (
+        attacker.post(
+            "/api/auth/login", json={"username": "anna", "password": PASSWORD}
+        ).status_code
+        == 429
+    )
     with TestClient(app, client=("10.0.0.7", 1000)) as anna:
-        assert anna.post("/api/auth/login", json={"username": "anna", "password": PASSWORD}).status_code == 200
+        assert (
+            anna.post(
+                "/api/auth/login", json={"username": "anna", "password": PASSWORD}
+            ).status_code
+            == 200
+        )
 
 
 def test_invite_status_is_rate_limited_per_client():
@@ -812,7 +856,9 @@ def test_signing_in_with_sso_ends_the_forced_password_change():
             "UPDATE users SET email='anna@example.org', email_confirmed=1, must_change_password=1 WHERE id=?",
             (anna["id"],),
         )
-        user = usersvc.ensure_oidc_user(conn, email="anna@example.org", username="anna", role="editor")
+        user = usersvc.ensure_oidc_user(
+            conn, email="anna@example.org", username="anna", role="editor"
+        )
     assert not user["must_change_password"]
     with _client() as client:
         # The temporary password an administrator handed out no longer opens the account.
@@ -825,7 +871,11 @@ def test_search_queue_and_series_hide_other_peoples_projects():
     _mkuser("stranger")
     pid = _mkproject(owner["id"])
     paths = (
-        "search?q=x", "review-queue", "table-series", "table-series/abc", "table-series/abc/export",
+        "search?q=x",
+        "review-queue",
+        "table-series",
+        "table-series/abc",
+        "table-series/abc/export",
     )
     with _client() as client:
         for path in paths:
@@ -864,10 +914,14 @@ def test_mutating_training_routes_require_admin_and_keep_reads_for_members(monke
     # personal API tokens never carry administrator privileges.
     with _client() as c:
         _login(c, "owner")
-        owner_token = c.post("/api/auth/tokens", json={"name": "owner-write", "scope": "write"}).json()["token"]
+        owner_token = c.post(
+            "/api/auth/tokens", json={"name": "owner-write", "scope": "write"}
+        ).json()["token"]
     with _client() as c:
         _login(c, "boss")
-        admin_token = c.post("/api/auth/tokens", json={"name": "admin-write", "scope": "write"}).json()["token"]
+        admin_token = c.post(
+            "/api/auth/tokens", json={"name": "admin-write", "scope": "write"}
+        ).json()["token"]
 
     called: list[str] = []
 
@@ -875,13 +929,20 @@ def test_mutating_training_routes_require_admin_and_keep_reads_for_members(monke
         def _fn(*args, **kwargs):
             called.append(name)
             return result
+
         return _fn
 
-    monkeypatch.setattr(trainer, "start_run", _spy("start_run", {"run": {"run_id": "r1"}, "active": True}))
+    monkeypatch.setattr(
+        trainer, "start_run", _spy("start_run", {"run": {"run_id": "r1"}, "active": True})
+    )
     monkeypatch.setattr(trainer, "preflight", _spy("preflight", {"ok": True, "checks": []}))
     monkeypatch.setattr(trainer, "stop_run", _spy("stop_run", {"stopped": True}))
-    monkeypatch.setattr(trainer, "cleanup_remote_run", _spy("cleanup_remote_run", {"run_id": "r1", "cleaned": True}))
-    monkeypatch.setattr(trainer, "recover_run", _spy("recover_run", {"run_id": "r1", "state": "finished"}))
+    monkeypatch.setattr(
+        trainer, "cleanup_remote_run", _spy("cleanup_remote_run", {"run_id": "r1", "cleaned": True})
+    )
+    monkeypatch.setattr(
+        trainer, "recover_run", _spy("recover_run", {"run_id": "r1", "state": "finished"})
+    )
     monkeypatch.setattr(
         checkpoint_prepare,
         "start_prepare",
@@ -916,7 +977,9 @@ def test_mutating_training_routes_require_admin_and_keep_reads_for_members(monke
         headers = {"Authorization": f"Bearer {tok}"}
         with _client() as client:
             for suffix, body in mutating_routes:
-                r = client.post(f"/api/projects/{pid}/training/{suffix}", json=body, headers=headers)
+                r = client.post(
+                    f"/api/projects/{pid}/training/{suffix}", json=body, headers=headers
+                )
                 assert r.status_code == 403, f"{label} on {suffix}: {r.status_code} {r.text}"
 
     assert called == [], f"non-admin calls must not reach training services, got {called}"
@@ -945,4 +1008,3 @@ def test_mutating_training_routes_require_admin_and_keep_reads_for_members(monke
         "start_prepare",
         "register_training_checkpoint",
     ]
-

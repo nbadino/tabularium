@@ -1,4 +1,5 @@
 """Minimal append-only audit for collaborative and administrative operations."""
+
 from __future__ import annotations
 
 import json

@@ -8,6 +8,7 @@ Every adapter declares its identity and its OCR protocol. The download and servi
 in `model_registry.py` and `serve_recipes.py`, so framework and flags depend on the selected
 runtime. Support for inference and fine-tuning stays declared separately in the capabilities.
 """
+
 from __future__ import annotations
 
 import json
@@ -22,8 +23,8 @@ from typing import Protocol
 from .. import config
 from ..models import indra_lloyds as indra_lloyds_spec
 from ..models import indra_ocr as indra_spec
-from ..models import ocria_nano as ocria_nano_spec
 from ..models import monkeyocrv2 as reference
+from ..models import ocria_nano as ocria_nano_spec
 from ..models.indra_ocr import INDRA_LABELS
 from ..models.types import (
     CANONICAL_END2END_PROMPT,
@@ -34,18 +35,17 @@ from ..models.types import (
     GLM_TRAIN_PROMPTS,
 )
 from ..models.xiaomi_ocr import XIAOMI_PAGE_MAX_EDGE, XIAOMI_TASK_PROMPTS
-
 from .model_labels import (
     DEEPSEEK_LABELS,
     GLM_LABELS,
-    LLAMAINDEX_LABELS,
     LIGHTON_LABELS,
-    SURYA_LABELS,
-    UNLIMITED2_LABELS,
+    LLAMAINDEX_LABELS,
     MINERU_LAYOUT_LABELS,
     MINERU_NATIVE_LABELS,
     QWEN3_LABELS,
+    SURYA_LABELS,
     TELEOCR_LABELS,
+    UNLIMITED2_LABELS,
 )
 
 
@@ -260,9 +260,7 @@ class _StubAdapter:
         )
 
     def serialize_target(self, task: str, value: object) -> str:
-        raise NotImplementedError(
-            f"adapter '{self.adapter_id}': training not implemented yet"
-        )
+        raise NotImplementedError(f"adapter '{self.adapter_id}': training not implemented yet")
 
     def serve_command(self, model_path: str, port: int) -> list[str] | None:
         return None
@@ -371,11 +369,13 @@ class MinerU2_5Adapter(_StubAdapter):
             if not (0 <= x1i < x2i <= 1000 and 0 <= y1i < y2i <= 1000):
                 continue
             label = self._LABEL_MAP.get(category.lower(), category)
-            items.append({
-                "bbox": [x1i, y1i, x2i, y2i],
-                "label": label,
-                "content": (tail or "").strip(),
-            })
+            items.append(
+                {
+                    "bbox": [x1i, y1i, x2i, y2i],
+                    "label": label,
+                    "content": (tail or "").strip(),
+                }
+            )
         if items:
             return items
         # Verified live (not documented by the official guide): on a page dominated by a single
@@ -441,21 +441,28 @@ class MinerU2_5Adapter(_StubAdapter):
                 continue
             if not (0 <= coords[0] < coords[2] <= 1000 and 0 <= coords[1] < coords[3] <= 1000):
                 continue
-            items.append({
-                "bbox": coords,
-                "label": labels.get(str(kind or "text").lower(), "Text"),
-                "content": str(content or ""),
-            })
+            items.append(
+                {
+                    "bbox": coords,
+                    "label": labels.get(str(kind or "text").lower(), "Text"),
+                    "content": str(content or ""),
+                }
+            )
         return items
 
     def serve_command(self, model_path: str, port: int) -> list[str] | None:
         # Match OpenDataLab's documented vLLM command. Hardware/context
         # limits are model/server settings and can be overridden explicitly.
         return [
-            "vllm", "serve", model_path,
-            "--port", str(port),
-            "--logits-processors", "mineru_vl_utils:MinerULogitsProcessor",
-            "--served-model-name", self.capabilities.served_model_name,
+            "vllm",
+            "serve",
+            model_path,
+            "--port",
+            str(port),
+            "--logits-processors",
+            "mineru_vl_utils:MinerULogitsProcessor",
+            "--served-model-name",
+            self.capabilities.served_model_name,
         ]
 
 
@@ -508,6 +515,7 @@ class UnlimitedOcr2Adapter(_StubAdapter):
 
         mode = model_settings.get_settings(self.adapter_id)["effective"]["workflow"]["image_mode"]
         return self.document_page_tokens_gundam if mode == "gundam" else self.document_page_tokens
+
     end2end_output_format = "grounded-markdown"
     end2end_max_tokens = 8000
     recommended_generation = {"temperature": 0.0}
@@ -606,7 +614,7 @@ class UnlimitedOcr2Adapter(_StubAdapter):
     def _bare_blocks(self, text: str) -> str:
         # `_BARE_LABELS` has no `picture`/`img`: those are only accepted after `<BLOCK>`.
         base = set(self._LABEL_MAP) - {"picture", "img"}
-        known = base | {f"{p}{l}" for p in ("cross_", "append_") for l in base}
+        known = base | {f"{p}{label}" for p in ("cross_", "append_") for label in base}
 
         def repl(match: re.Match) -> str:
             label = re.match(r"[a-zA-Z_][a-zA-Z_0-9]*", match.group(1)).group(0)
@@ -633,19 +641,21 @@ class UnlimitedOcr2Adapter(_StubAdapter):
             continuation = None
             for prefix in ("append_", "cross_"):
                 if kind.startswith(prefix):
-                    kind = kind[len(prefix):]
+                    kind = kind[len(prefix) :]
                     # `cross_` opens a block that goes on next page, `append_`
                     # continues the open one (process_unlimitedOCR2._build_groups).
                     continuation = prefix[:-1]
             label = self._LABEL_MAP.get(kind)
-            coords = match.group(3, 4, 5, 6) if match.group(3) is not None else match.group(7, 8, 9, 10)
+            coords = (
+                match.group(3, 4, 5, 6) if match.group(3) is not None else match.group(7, 8, 9, 10)
+            )
             if label is None or coords[0] is None:
                 continue
             bbox = [max(0, min(1000, int(value))) for value in coords]
             if bbox[0] >= bbox[2] or bbox[1] >= bbox[3]:
                 continue
             end = matches[index + 1].start() if index + 1 < len(matches) else len(text)
-            content = self._BBOX_LINE.sub("", self._STRAY.sub("", text[match.end():end])).strip()
+            content = self._BBOX_LINE.sub("", self._STRAY.sub("", text[match.end() : end])).strip()
             if label == "Picture" or content.lower() in self._NOISE:
                 content = ""
             # `_render_blocks`: only an image survives without content.
@@ -729,22 +739,22 @@ class DotsOcrAdapter(_StubAdapter):
     _PROMPTS = {
         "end2end": (
             "Please output the layout information from the PDF image, including each layout element's bbox, its category, and the corresponding text content within the bbox.\n"
-            '\n'
-            '1. Bbox format: [x1, y1, x2, y2]\n'
-            '\n'
+            "\n"
+            "1. Bbox format: [x1, y1, x2, y2]\n"
+            "\n"
             "2. Layout Categories: The possible categories are ['Caption', 'Footnote', 'Formula', 'List-item', 'Page-footer', 'Page-header', 'Picture', 'Section-header', 'Table', 'Text', 'Title'].\n"
-            '\n'
-            '3. Text Extraction & Formatting Rules:\n'
+            "\n"
+            "3. Text Extraction & Formatting Rules:\n"
             "    - Picture: For the 'Picture' category, the text field should be omitted.\n"
-            '    - Formula: Format its text as LaTeX.\n'
-            '    - Table: Format its text as HTML.\n'
-            '    - All Others (Text, Title, etc.): Format their text as Markdown.\n'
-            '\n'
-            '4. Constraints:\n'
-            '    - The output text must be the original text from the image, with no translation.\n'
-            '    - All layout elements must be sorted according to human reading order.\n'
-            '\n'
-            '5. Final Output: The entire output must be a single JSON object.\n'
+            "    - Formula: Format its text as LaTeX.\n"
+            "    - Table: Format its text as HTML.\n"
+            "    - All Others (Text, Title, etc.): Format their text as Markdown.\n"
+            "\n"
+            "4. Constraints:\n"
+            "    - The output text must be the original text from the image, with no translation.\n"
+            "    - All layout elements must be sorted according to human reading order.\n"
+            "\n"
+            "5. Final Output: The entire output must be a single JSON object.\n"
         ),
     }
 
@@ -758,12 +768,19 @@ class DotsOcrAdapter(_StubAdapter):
 
     def serve_command(self, model_path: str, port: int) -> list[str] | None:
         return [
-            "vllm", "serve", model_path,
-            "--port", str(port),
-            "--tensor-parallel-size", "1",
-            "--gpu-memory-utilization", "0.90",
-            "--chat-template-content-format", "string",
-            "--served-model-name", self.capabilities.served_model_name,
+            "vllm",
+            "serve",
+            model_path,
+            "--port",
+            str(port),
+            "--tensor-parallel-size",
+            "1",
+            "--gpu-memory-utilization",
+            "0.90",
+            "--chat-template-content-format",
+            "string",
+            "--served-model-name",
+            self.capabilities.served_model_name,
             "--trust-remote-code",
         ]
 
@@ -881,24 +898,39 @@ class GlmOcrAdapter(_StubAdapter):
                 content = content[2:]
             elif native == "paragraph_title" and content.startswith("## "):
                 content = content[3:]
-            result.append({
-                "bbox": coords,
-                "label": labels.get(kind, labels.get(str(region.get("label") or "").lower(), "Text")),
-                "content": content,
-            })
+            result.append(
+                {
+                    "bbox": coords,
+                    "label": labels.get(
+                        kind, labels.get(str(region.get("label") or "").lower(), "Text")
+                    ),
+                    "content": content,
+                }
+            )
         return result
 
     def serialize_target(self, task: str, value: object) -> str:
-        return json.dumps(value, ensure_ascii=False, separators=(",", ":")) if task == "layout" else str(value)
+        return (
+            json.dumps(value, ensure_ascii=False, separators=(",", ":"))
+            if task == "layout"
+            else str(value)
+        )
 
     def serve_command(self, model_path: str, port: int) -> list[str] | None:
         return [
-            "vllm", "serve", model_path,
-            "--port", str(port),
-            "--speculative-config", '{"method": "mtp", "num_speculative_tokens": 3}',
-            "--max-model-len", "16384",
-            "--gpu-memory-utilization", "0.85",
-            "--served-model-name", self.capabilities.served_model_name,
+            "vllm",
+            "serve",
+            model_path,
+            "--port",
+            str(port),
+            "--speculative-config",
+            '{"method": "mtp", "num_speculative_tokens": 3}',
+            "--max-model-len",
+            "16384",
+            "--gpu-memory-utilization",
+            "0.85",
+            "--served-model-name",
+            self.capabilities.served_model_name,
         ]
 
 
@@ -993,11 +1025,13 @@ class DeepSeekOcrAdapter(_StubAdapter):
                 bbox = [float(found.group(i)) * 1000 / 999 for i in range(1, 5)]
                 if not (0 <= bbox[0] < bbox[2] <= 1000.5 and 0 <= bbox[1] < bbox[3] <= 1000.5):
                     continue
-                items.append({
-                    "bbox": [min(value, 1000.0) for value in bbox],
-                    "label": self._LABEL_MAP.get(label_key, "Text"),
-                    "content": content,
-                })
+                items.append(
+                    {
+                        "bbox": [min(value, 1000.0) for value in bbox],
+                        "label": self._LABEL_MAP.get(label_key, "Text"),
+                        "content": content,
+                    }
+                )
                 content = ""
         return items
 
@@ -1032,19 +1066,31 @@ class DeepSeekOcrAdapter(_StubAdapter):
         }
 
     def serialize_target(self, task: str, value: object) -> str:
-        return json.dumps(value, ensure_ascii=False, separators=(",", ":")) if task == "layout" else str(value)
+        return (
+            json.dumps(value, ensure_ascii=False, separators=(",", ":"))
+            if task == "layout"
+            else str(value)
+        )
 
     def serve_command(self, model_path: str, port: int) -> list[str] | None:
         return [
-            "vllm", "serve", model_path,
-            "--port", str(port),
+            "vllm",
+            "serve",
+            model_path,
+            "--port",
+            str(port),
             "--trust-remote-code",
-            "--logits-processors", "vllm.model_executor.models.deepseek_ocr:NGramPerReqLogitsProcessor",
+            "--logits-processors",
+            "vllm.model_executor.models.deepseek_ocr:NGramPerReqLogitsProcessor",
             "--no-enable-prefix-caching",
-            "--mm-processor-cache-gb", "0",
-            "--max-model-len", "8192",
-            "--gpu-memory-utilization", "0.85",
-            "--served-model-name", self.capabilities.served_model_name,
+            "--mm-processor-cache-gb",
+            "0",
+            "--max-model-len",
+            "8192",
+            "--gpu-memory-utilization",
+            "0.85",
+            "--served-model-name",
+            self.capabilities.served_model_name,
         ]
 
 
@@ -1136,15 +1182,23 @@ class PaddleOcrVlAdapter(_StubAdapter):
 
     def serve_command(self, model_path: str, port: int) -> list[str] | None:
         return [
-            "vllm", "serve", model_path,
-            "--port", str(port),
+            "vllm",
+            "serve",
+            model_path,
+            "--port",
+            str(port),
             "--trust-remote-code",
-            "--max-num-batched-tokens", "16384",
+            "--max-num-batched-tokens",
+            "16384",
             "--no-enable-prefix-caching",
-            "--mm-processor-cache-gb", "0",
-            "--max-model-len", "12288",
-            "--gpu-memory-utilization", "0.85",
-            "--served-model-name", self.capabilities.served_model_name,
+            "--mm-processor-cache-gb",
+            "0",
+            "--max-model-len",
+            "12288",
+            "--gpu-memory-utilization",
+            "0.85",
+            "--served-model-name",
+            self.capabilities.served_model_name,
         ]
 
 
@@ -1159,8 +1213,20 @@ class _QwenHtmlTree(HTMLParser):
     """Small tolerant HTML tree for QwenVL's documented ``data-bbox`` output."""
 
     _VOID = {
-        "area", "base", "br", "col", "embed", "hr", "img", "input", "link",
-        "meta", "param", "source", "track", "wbr",
+        "area",
+        "base",
+        "br",
+        "col",
+        "embed",
+        "hr",
+        "img",
+        "input",
+        "link",
+        "meta",
+        "param",
+        "source",
+        "track",
+        "wbr",
     }
 
     def __init__(self):
@@ -1281,13 +1347,13 @@ class Qwen3VlAdapter(_StubAdapter):
     @staticmethod
     def _serialize_node(node: _QwenHtmlNode) -> str:
         attrs = "".join(
-            f' {key}="{escape(str(value or ""), quote=True)}"'
-            for key, value in node.attrs.items()
+            f' {key}="{escape(str(value or ""), quote=True)}"' for key, value in node.attrs.items()
         )
         if node.tag in _QwenHtmlTree._VOID:
             return f"<{node.tag}{attrs}/>"
         body = "".join(
-            escape(child, quote=False) if isinstance(child, str)
+            escape(child, quote=False)
+            if isinstance(child, str)
             else Qwen3VlAdapter._serialize_node(child)
             for child in node.children
         )
@@ -1321,8 +1387,12 @@ class Qwen3VlAdapter(_StubAdapter):
                         and 0 <= bbox[0] < bbox[2] <= 1000
                         and 0 <= bbox[1] < bbox[3] <= 1000
                     ):
-                        classes = str(node.attrs.get("class") or "").lower().replace("_", "-").split()
-                        semantic = next((label_map[value] for value in classes if value in label_map), None)
+                        classes = (
+                            str(node.attrs.get("class") or "").lower().replace("_", "-").split()
+                        )
+                        semantic = next(
+                            (label_map[value] for value in classes if value in label_map), None
+                        )
                         if node.tag == "table" or "table" in classes:
                             label = "Table"
                             content = self._serialize_node(node)
@@ -1355,17 +1425,29 @@ class Qwen3VlAdapter(_StubAdapter):
         return dict(self.recommended_generation)
 
     def serialize_target(self, task: str, value: object) -> str:
-        return json.dumps(value, ensure_ascii=False, separators=(",", ":")) if task == "layout" else str(value)
+        return (
+            json.dumps(value, ensure_ascii=False, separators=(",", ":"))
+            if task == "layout"
+            else str(value)
+        )
 
     def serve_command(self, model_path: str, port: int) -> list[str] | None:
         return [
-            "vllm", "serve", model_path,
-            "--port", str(port),
-            "--dtype", "bfloat16",
-            "--max-model-len", "32768",
-            "--gpu-memory-utilization", "0.90",
-            "--limit-mm-per-prompt", '{"image":4,"video":0}',
-            "--served-model-name", self.capabilities.served_model_name,
+            "vllm",
+            "serve",
+            model_path,
+            "--port",
+            str(port),
+            "--dtype",
+            "bfloat16",
+            "--max-model-len",
+            "32768",
+            "--gpu-memory-utilization",
+            "0.90",
+            "--limit-mm-per-prompt",
+            '{"image":4,"video":0}',
+            "--served-model-name",
+            self.capabilities.served_model_name,
         ]
 
 
@@ -1419,7 +1501,9 @@ class TeleOcrAdapter(_StubAdapter):
             try:
                 from . import model_settings
 
-                mode = model_settings.get_settings(self.adapter_id)["effective"]["workflow"]["layout_mode"]
+                mode = model_settings.get_settings(self.adapter_id)["effective"]["workflow"][
+                    "layout_mode"
+                ]
             except (ImportError, KeyError, ValueError):
                 mode = "Detection"
             return (
@@ -1454,11 +1538,13 @@ class TeleOcrAdapter(_StubAdapter):
             if len(values) < 4 or len(values) % 2 or any(v < 0 or v > 1000 for v in values):
                 continue
             xs, ys = values[0::2], values[1::2]
-            items.append({
-                "bbox": [min(xs), min(ys), max(xs), max(ys)],
-                "label": labels.get(raw_label.lower(), "Text"),
-                "content": "",
-            })
+            items.append(
+                {
+                    "bbox": [min(xs), min(ys), max(xs), max(ys)],
+                    "label": labels.get(raw_label.lower(), "Text"),
+                    "content": "",
+                }
+            )
         return items
 
     def parse_native_result(self, blocks: object) -> list[dict]:
@@ -1490,11 +1576,13 @@ class TeleOcrAdapter(_StubAdapter):
             if x2 <= x1 or y2 <= y1:
                 continue
             kind = str(block.get("type") or "unknown").lower()
-            items.append({
-                "bbox": [x1, y1, x2, y2],
-                "label": labels.get(kind, "Text"),
-                "content": str(block.get("content") or ""),
-            })
+            items.append(
+                {
+                    "bbox": [x1, y1, x2, y2],
+                    "label": labels.get(kind, "Text"),
+                    "content": str(block.get("content") or ""),
+                }
+            )
         return items
 
     def serialize_target(self, task: str, value: object) -> str:
@@ -1517,10 +1605,12 @@ class TeleOcrAdapter(_StubAdapter):
         if normalized == "layout":
             sampling.update({"presence_penalty": 0.0, "frequency_penalty": 0.0})
         else:
-            sampling.update({
-                "presence_penalty": 1.0,
-                "frequency_penalty": 0.005 if normalized == "table" else 0.05,
-            })
+            sampling.update(
+                {
+                    "presence_penalty": 1.0,
+                    "frequency_penalty": 0.005 if normalized == "table" else 0.05,
+                }
+            )
         # Keep the crop request budget conservative relative to the upstream
         # 16k context; full-page parsing is provided by TeleOCR's native runner.
         sampling["max_tokens"] = 4096 if normalized == "table" else 2048
@@ -1528,18 +1618,26 @@ class TeleOcrAdapter(_StubAdapter):
 
     def serve_command(self, model_path: str, port: int) -> list[str] | None:
         return [
-            "vllm", "serve", model_path,
-            "--port", str(port),
+            "vllm",
+            "serve",
+            model_path,
+            "--port",
+            str(port),
             "--trust-remote-code",
-            "--dtype", "bfloat16",
-            "--gpu-memory-utilization", "0.95",
-            "--max-model-len", "16384",
+            "--dtype",
+            "bfloat16",
+            "--gpu-memory-utilization",
+            "0.95",
+            "--max-model-len",
+            "16384",
             # Local-GPU cap (8 GB cards), not in the vendor command.
-            "--max-num-seqs", "4",
+            "--max-num-seqs",
+            "4",
             # The vendor's no-repeat n-gram guard, as in the cloud recipe.
             "--logits-processors",
             "TeleOCR.vlm_utils.vlm_client.vllm_v1_no_repeat_ngram:VllmV1NoRepeatNGramLogitsProcessor",
-            "--served-model-name", self.capabilities.served_model_name,
+            "--served-model-name",
+            self.capabilities.served_model_name,
         ]
 
 
@@ -1617,7 +1715,7 @@ class LightOnOcr3Adapter(_StubAdapter):
                 continue
             label = self._LABEL_MAP.get(kind, "Text")
             end = marks[index + 1].start() if index + 1 < len(marks) else len(raw)
-            content = raw[match.end():end].strip()
+            content = raw[match.end() : end].strip()
             if label == "Picture":
                 # Description of the image or data of the chart: they are not a transcription
                 # and must not become the block's content.
@@ -1629,12 +1727,18 @@ class LightOnOcr3Adapter(_StubAdapter):
 
     def serve_command(self, model_path: str, port: int) -> list[str] | None:
         return [
-            "vllm", "serve", model_path,
-            "--port", str(port),
-            "--limit-mm-per-prompt", '{"image": 1}',
-            "--mm-processor-cache-gb", "0",
+            "vllm",
+            "serve",
+            model_path,
+            "--port",
+            str(port),
+            "--limit-mm-per-prompt",
+            '{"image": 1}',
+            "--mm-processor-cache-gb",
+            "0",
             "--no-enable-prefix-caching",
-            "--served-model-name", self.capabilities.served_model_name,
+            "--served-model-name",
+            self.capabilities.served_model_name,
         ]
 
 
@@ -1671,7 +1775,10 @@ class XiaomiOcrAdapter(_StubAdapter):
     page_max_edge = XIAOMI_PAGE_MAX_EDGE
     bulk_page_concurrency = 8
     recommended_generation = {
-        "temperature": 0.0, "top_p": 0.8, "presence_penalty": 0.0, "repetition_penalty": 1.0,
+        "temperature": 0.0,
+        "top_p": 0.8,
+        "presence_penalty": 0.0,
+        "repetition_penalty": 1.0,
     }
     capabilities = ModelCapabilities(
         adapter_id=adapter_id,
@@ -1711,11 +1818,16 @@ class XiaomiOcrAdapter(_StubAdapter):
 
     def serve_command(self, model_path: str, port: int) -> list[str] | None:
         return [
-            "vllm", "serve", model_path,
-            "--port", str(port),
+            "vllm",
+            "serve",
+            model_path,
+            "--port",
+            str(port),
             "--trust-remote-code",
-            "--max-model-len", str(self.capabilities.max_model_len),
-            "--served-model-name", self.capabilities.served_model_name,
+            "--max-model-len",
+            str(self.capabilities.max_model_len),
+            "--served-model-name",
+            self.capabilities.served_model_name,
         ]
 
 
@@ -1882,10 +1994,12 @@ class SuryaOcrAdapter(_StubAdapter):
             else:
                 kind, coords = match.group(10), match.group(6, 7, 8, 9)
             end = matches[index + 1].start() if index + 1 < len(matches) else len(text)
-            body = re.sub(r"</div>\s*$", "", text[match.end():end].strip())
+            body = re.sub(r"</div>\s*$", "", text[match.end() : end].strip())
             label = self._LABEL_MAP.get(kind)
             bbox = [int(value) for value in coords]
-            if label is None or not (0 <= bbox[0] < bbox[2] <= 1000 and 0 <= bbox[1] < bbox[3] <= 1000):
+            if label is None or not (
+                0 <= bbox[0] < bbox[2] <= 1000 and 0 <= bbox[1] < bbox[3] <= 1000
+            ):
                 continue
             if label == "Table" and "<table" in body.lower():
                 content = self._table_html(body)
@@ -1960,8 +2074,20 @@ class GeminiArgonAdapter(_StubAdapter):
     # counts them among the `unmapped` (see prefill), without inventing labels. The classes the
     # prompt offers: also what the label UI says this model knows.
     prompt_labels = (
-        "Title", "Page-header", "Issue-number", "Issue-date", "Section-header", "Headline",
-        "Text", "List-item", "Table", "Picture", "Advertisement", "Column", "Note", "Formula",
+        "Title",
+        "Page-header",
+        "Issue-number",
+        "Issue-date",
+        "Section-header",
+        "Headline",
+        "Text",
+        "List-item",
+        "Table",
+        "Picture",
+        "Advertisement",
+        "Column",
+        "Note",
+        "Formula",
     )
     _END2END_PROMPT = (
         "You are given one scanned page of an old newspaper register. Return ONLY a JSON array "
@@ -2094,8 +2220,12 @@ class LlamaIndexOcriaAdapter(_StubAdapter):
         cx, cy = x + width / 2, y + height / 2
         cos_a, sin_a = math.cos(angle), math.sin(angle)
         points = []
-        for dx, dy in ((-width / 2, -height / 2), (width / 2, -height / 2),
-                       (width / 2, height / 2), (-width / 2, height / 2)):
+        for dx, dy in (
+            (-width / 2, -height / 2),
+            (width / 2, -height / 2),
+            (width / 2, height / 2),
+            (-width / 2, height / 2),
+        ):
             points.append((cx + dx * cos_a - dy * sin_a, cy + dx * sin_a + dy * cos_a))
         xs = [point[0] for point in points]
         ys = [point[1] for point in points]
@@ -2151,7 +2281,8 @@ class LlamaIndexOcriaAdapter(_StubAdapter):
             # Horizontal extent of everything LlamaParse did place on the page:
             # the width given to an item that came back without a box.
             placed = [
-                box for box in (
+                box
+                for box in (
                     self._bbox_union(item.get("bbox"))
                     for item in (page_items if isinstance(page_items, list) else [])
                     if isinstance(item, dict)
@@ -2159,7 +2290,9 @@ class LlamaIndexOcriaAdapter(_StubAdapter):
                 if box is not None
             ]
             span_x = (
-                (min(b[0] for b in placed), max(b[2] for b in placed)) if placed else (0.0, page_width)
+                (min(b[0] for b in placed), max(b[2] for b in placed))
+                if placed
+                else (0.0, page_width)
             )
             # Placed items that cover little of the width say nothing about it: on
             # Lloyd's p. 13 only the centred running head was placed, and the
@@ -2182,7 +2315,7 @@ class LlamaIndexOcriaAdapter(_StubAdapter):
                     if box is not None:
                         top = box[3]
                         break
-                for nxt in items[index + 1:]:
+                for nxt in items[index + 1 :]:
                     box = self._bbox_union(nxt.get("bbox")) if isinstance(nxt, dict) else None
                     # An item that starts right under (or above) the top overlaps the
                     # region instead of following it: on Lloyd's p. 106 a strip of the
@@ -2219,14 +2352,20 @@ class LlamaIndexOcriaAdapter(_StubAdapter):
                             # placeable children; never discard the whole subtree.
                             walk(item.get("items"))
                             continue
-                        has_content = kind == "table" and (item.get("html") or item.get("md")) or self._content(item)
+                        has_content = (
+                            kind == "table"
+                            and (item.get("html") or item.get("md"))
+                            or self._content(item)
+                        )
                         if not has_content:
                             continue
                         box = gap_box(items, index)
 
                     if kind == "table":
                         label = "Table"
-                        content = str(item.get("html") or item.get("md") or self._content(item)).strip()
+                        content = str(
+                            item.get("html") or item.get("md") or self._content(item)
+                        ).strip()
                     elif kind == "image":
                         label = "Picture"
                         content = ""
@@ -2265,9 +2404,18 @@ class LlamaIndexOcriaAdapter(_StubAdapter):
                     # Header/footer/list containers and their children describe
                     # the same region. Keeping both would create duplicate
                     # drafts that cannot be distinguished in the Studio.
-                    walk(item.get("items"), suppress_children=kind in {
-                        "header", "page_header", "footer", "page_footer", "list", "list_item",
-                    })
+                    walk(
+                        item.get("items"),
+                        suppress_children=kind
+                        in {
+                            "header",
+                            "page_header",
+                            "footer",
+                            "page_footer",
+                            "list",
+                            "list_item",
+                        },
+                    )
 
             walk(page_items)
         return result
@@ -2334,7 +2482,9 @@ class IndraOcrAdapter(_StubAdapter):
 
         argv = serve_recipes.serve_argv(
             serve_recipes.recipe_for(self.adapter_id),
-            model_path=model_path, port=port, host="127.0.0.1",
+            model_path=model_path,
+            port=port,
+            host="127.0.0.1",
         )
         script = config.RESOURCE_DIR / "scripts" / "cloud" / indra_spec.GATEWAY_SCRIPT
         return [str(self.gateway_runtime().python_bin()), str(script), *argv[1:]]
@@ -2362,12 +2512,14 @@ class IndraOcrAdapter(_StubAdapter):
         # pairing cannot be trusted and every table keeps its lines.
         tables = self._TABLE_HTML.findall(str(payload.get("markdown") or ""))
         multiline = [
-            block for block in blocks
+            block
+            for block in blocks
             if block.get("label") == "Table" and "\n" in str(block.get("text") or "")
         ]
         html_for = (
             {id(block): html for block, html in zip(multiline, tables)}
-            if len(multiline) == len(tables) else {}
+            if len(multiline) == len(tables)
+            else {}
         )
         items = []
         for block in blocks:
@@ -2557,10 +2709,16 @@ class CustomVllmAdapter(_StubAdapter):
         else:
             own = str(row.get("hf_repo") or "").strip()
         if own and base.local_mlx_repo and base.local_mlx_repo == base.hf_repo:
-            return {"local_mlx_repo": own, "local_mlx_repo_choices": (), "local_mlx_variant_weight_factors": ()}
+            return {
+                "local_mlx_repo": own,
+                "local_mlx_repo_choices": (),
+                "local_mlx_variant_weight_factors": (),
+            }
         return {
             "local_runtimes": tuple(r for r in base.local_runtimes if r != "mlx-vlm"),
-            "local_mlx_repo": "", "local_mlx_repo_choices": (), "local_mlx_variant_weight_factors": (),
+            "local_mlx_repo": "",
+            "local_mlx_repo_choices": (),
+            "local_mlx_variant_weight_factors": (),
         }
 
     def prompt_for(self, task: str, label: str | None = None) -> str | None:
@@ -2579,24 +2737,36 @@ class CustomVllmAdapter(_StubAdapter):
         return self._base.request_overrides(task)
 
     def serve_command(self, model_path: str, port: int) -> list[str] | None:
-        if str(self._row.get('source_train_type') or '').lower() == 'lora':
+        if str(self._row.get("source_train_type") or "").lower() == "lora":
             if self._base is None:
                 raise ValueError("LoRA adapter without a recognised base model")
             from .model_registry import model_path as registered_model_path
+
             base_path = registered_model_path(self._base.adapter_id)
             return [
-                "vllm", "serve", str(base_path),
-                "--port", str(port),
-                "--served-model-name", self.capabilities.served_model_name,
+                "vllm",
+                "serve",
+                str(base_path),
+                "--port",
+                str(port),
+                "--served-model-name",
+                self.capabilities.served_model_name,
                 "--enable-lora",
-                "--lora-modules", f"{self.capabilities.served_model_name}={model_path}",
-                "--gpu-memory-utilization", str(self._row.get("gpu_memory_utilization") or 0.9),
+                "--lora-modules",
+                f"{self.capabilities.served_model_name}={model_path}",
+                "--gpu-memory-utilization",
+                str(self._row.get("gpu_memory_utilization") or 0.9),
             ]
         argv = [
-            "vllm", "serve", model_path,
-            "--port", str(port),
-            "--served-model-name", self.capabilities.served_model_name,
-            "--gpu-memory-utilization", str(self._row.get("gpu_memory_utilization") or 0.9),
+            "vllm",
+            "serve",
+            model_path,
+            "--port",
+            str(port),
+            "--served-model-name",
+            self.capabilities.served_model_name,
+            "--gpu-memory-utilization",
+            str(self._row.get("gpu_memory_utilization") or 0.9),
         ]
         if self._row.get("max_model_len"):
             argv += ["--max-model-len", str(self._row["max_model_len"])]
@@ -2677,8 +2847,10 @@ def supported_prefill_modes(adapter: ModelAdapter) -> dict[str, bool]:
     # two-step protocol).
     native_mode = getattr(adapter, "native_prefill_mode", None)
     modes["supports_native"] = (
-        native_mode == "two_stage" and modes["supports_two_stage"]
-        or native_mode == "end2end" and modes["supports_end2end"]
+        native_mode == "two_stage"
+        and modes["supports_two_stage"]
+        or native_mode == "end2end"
+        and modes["supports_end2end"]
         or native_mode == "official"
         and getattr(adapter, "page_layout_fallback", None) == "official-pipeline"
     )

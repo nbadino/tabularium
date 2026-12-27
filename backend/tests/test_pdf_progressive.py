@@ -1,17 +1,19 @@
 """PDF pages appear while the import goes on, and a half-imported PDF is completed."""
-from __future__ import annotations
 
-from fastapi.testclient import TestClient
-from PIL import Image
+from __future__ import annotations
 
 from app.db import connect
 from app.main import app
 from app.services import scan
+from fastapi.testclient import TestClient
+from PIL import Image
 
 
 def _project(archive) -> int:
     with TestClient(app) as client:
-        return client.post("/api/projects", json={"name": "P", "archive_dir": str(archive)}).json()["id"]
+        return client.post("/api/projects", json={"name": "P", "archive_dir": str(archive)}).json()[
+            "id"
+        ]
 
 
 def _pages_in_db(pid: int) -> int:
@@ -21,7 +23,9 @@ def _pages_in_db(pid: int) -> int:
 
 def _register(pid, archive, report, **kw):
     with connect() as conn:
-        scan.register_candidate(conn, pid, scan.Candidate(archive / "big.pdf", "pdf"), archive, report, **kw)
+        scan.register_candidate(
+            conn, pid, scan.Candidate(archive / "big.pdf", "pdf"), archive, report, **kw
+        )
         conn.commit()
 
 
@@ -41,7 +45,12 @@ def test_pdf_pages_are_committed_in_blocks_with_page_progress(tmp_path, monkeypa
     seen: list[tuple[int, int, int]] = []
     report = scan.ScanReport()
     # Another connection (the page list) sees the committed blocks mid-import.
-    _register(pid, archive, report, on_page=lambda done, total: seen.append((done, total, _pages_in_db(pid))))
+    _register(
+        pid,
+        archive,
+        report,
+        on_page=lambda done, total: seen.append((done, total, _pages_in_db(pid))),
+    )
     assert [(d, t) for d, t, _ in seen] == [(1, 5), (2, 5), (3, 5), (4, 5), (5, 5)]
     assert [visible for *_, visible in seen] == [0, 2, 2, 4, 4]
     assert report.registered == 5 and _pages_in_db(pid) == 5

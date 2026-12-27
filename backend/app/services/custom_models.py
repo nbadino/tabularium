@@ -7,13 +7,14 @@ detected GPU. Local download and serving reuse the existing `model_registry`/`se
 the only difference is that the adapter is not one of the fixed singletons in `_ADAPTERS`,
 but built on the fly from this table (see `model_adapters.get_adapter`).
 """
+
 from __future__ import annotations
 
+import json
 import re
 import shutil
 import subprocess
 import uuid
-import json
 from pathlib import Path
 
 from .. import config
@@ -39,7 +40,7 @@ def _is_python_console_script(path: str | Path) -> bool:
 def _toolchain_cli(directory: str, command: str) -> str | None:
     """The toolchain's command: first the checkout's `.venv`, then the PATH."""
     if directory:
-        candidate = Path(directory) / '.venv' / 'bin' / command
+        candidate = Path(directory) / ".venv" / "bin" / command
         if candidate.exists():
             return str(candidate)
     found = shutil.which(command)
@@ -62,7 +63,9 @@ def toolchain_status(recipe) -> dict:
             "toolchain": toolchain,
             "available": bool(cli),
             "command": "llamafactory-cli",
-            "hint": "" if cli else (
+            "hint": ""
+            if cli
+            else (
                 "LLaMA-Factory is not installed here: set TABULARIUM_LLAMAFACTORY_DIR to the "
                 "checkout used for training."
             ),
@@ -73,7 +76,9 @@ def toolchain_status(recipe) -> dict:
             "toolchain": toolchain,
             "available": bool(cli),
             "command": "paddleformers-cli",
-            "hint": "" if cli else (
+            "hint": ""
+            if cli
+            else (
                 "PaddleFormers is not installed here: set TABULARIUM_PADDLEFORMERS_DIR to the "
                 "checkout used for training."
             ),
@@ -89,7 +94,9 @@ def toolchain_status(recipe) -> dict:
         "toolchain": toolchain,
         "available": bool(cli),
         "command": "swift",
-        "hint": "" if cli else (
+        "hint": ""
+        if cli
+        else (
             "ms-swift is not installed here: install the model's environment or run the merge on "
             "the remote GPU."
         ),
@@ -97,14 +104,14 @@ def toolchain_status(recipe) -> dict:
 
 
 def _has_weights(directory: Path) -> bool:
-    return (directory / 'config.json').exists() and any(
-        path.is_file()
-        for pattern in ('*.safetensors', '*.bin')
-        for path in directory.glob(pattern)
+    return (directory / "config.json").exists() and any(
+        path.is_file() for pattern in ("*.safetensors", "*.bin") for path in directory.glob(pattern)
     )
 
 
-def _merged_checkpoint(adapter_path: Path, recipe, cfg: dict, *, log_file: Path | None = None) -> Path:
+def _merged_checkpoint(
+    adapter_path: Path, recipe, cfg: dict, *, log_file: Path | None = None
+) -> Path:
     """Merge a LoRA adapter into an HF checkpoint that vLLM can serve.
 
     Every toolchain has its *own* merge command: `swift export` cannot read a LLaMA-Factory
@@ -116,11 +123,11 @@ def _merged_checkpoint(adapter_path: Path, recipe, cfg: dict, *, log_file: Path 
         return output
     from . import train_recipes
 
-    toolchain = getattr(recipe, 'toolchain', 'ms-swift')
+    toolchain = getattr(recipe, "toolchain", "ms-swift")
     base_model = train_recipes.run_base_model(cfg, recipe)
 
-    if toolchain == 'llama-factory':
-        cli = _toolchain_cli(config.LLAMAFACTORY_DIR, 'llamafactory-cli')
+    if toolchain == "llama-factory":
+        cli = _toolchain_cli(config.LLAMAFACTORY_DIR, "llamafactory-cli")
         if not cli:
             raise ValueError(
                 "llamafactory-cli not available: set TABULARIUM_LLAMAFACTORY_DIR to the checkout "
@@ -128,15 +135,21 @@ def _merged_checkpoint(adapter_path: Path, recipe, cfg: dict, *, log_file: Path 
             )
         output.mkdir(parents=True, exist_ok=True)
         command = [
-            cli, 'export',
-            '--model_name_or_path', base_model,
-            '--adapter_name_or_path', str(adapter_path),
-            '--template', getattr(recipe, 'llamafactory_template', '') or 'glm_ocr',
-            '--export_dir', str(output),
-            '--trust_remote_code', 'true',
+            cli,
+            "export",
+            "--model_name_or_path",
+            base_model,
+            "--adapter_name_or_path",
+            str(adapter_path),
+            "--template",
+            getattr(recipe, "llamafactory_template", "") or "glm_ocr",
+            "--export_dir",
+            str(output),
+            "--trust_remote_code",
+            "true",
         ]
         cwd = config.LLAMAFACTORY_DIR or None
-    elif toolchain == 'paddleformers':
+    elif toolchain == "paddleformers":
         # The export config is a path relative to the checkout: without the folder the command
         # cannot work.
         if not config.PADDLEFORMERS_DIR:
@@ -144,30 +157,32 @@ def _merged_checkpoint(adapter_path: Path, recipe, cfg: dict, *, log_file: Path 
                 "TABULARIUM_PADDLEFORMERS_DIR not set: the PaddleFormers checkout used for "
                 "training is needed to merge the adapter"
             )
-        cli = _toolchain_cli(config.PADDLEFORMERS_DIR, 'paddleformers-cli')
+        cli = _toolchain_cli(config.PADDLEFORMERS_DIR, "paddleformers-cli")
         if not cli:
             raise ValueError(
                 "paddleformers-cli not available: install PaddleFormers in the checkout "
                 "TABULARIUM_PADDLEFORMERS_DIR points to"
             )
-        export_config = getattr(recipe, 'paddleformers_export', '') or ''
+        export_config = getattr(recipe, "paddleformers_export", "") or ""
         if not export_config:
             raise ValueError("PaddleFormers recipe without an official export config")
         # The official export reads the checkpoint from `output_dir`: we pass the folder that
         # contains `checkpoint-N`, and the merged result ends up in `<output_dir>/export`.
         merged_root = adapter_path.parent
         command = [
-            cli, 'export', export_config,
-            f'model_name_or_path={base_model}',
-            f'output_dir={merged_root}',
+            cli,
+            "export",
+            export_config,
+            f"model_name_or_path={base_model}",
+            f"output_dir={merged_root}",
         ]
-        output = merged_root / 'export'
+        output = merged_root / "export"
         cwd = config.PADDLEFORMERS_DIR or None
     else:
-        swift = _toolchain_cli('', 'swift')
+        swift = _toolchain_cli("", "swift")
         if not swift:
-            python = str(config.TRAIN_PYTHON or '').strip()
-            candidate = Path(python).with_name('swift') if python else None
+            python = str(config.TRAIN_PYTHON or "").strip()
+            candidate = Path(python).with_name("swift") if python else None
             swift = (
                 str(candidate)
                 if candidate and candidate.exists() and _is_python_console_script(candidate)
@@ -177,8 +192,14 @@ def _merged_checkpoint(adapter_path: Path, recipe, cfg: dict, *, log_file: Path 
             raise ValueError("swift not available: cannot merge the LoRA checkpoint")
         output.mkdir(parents=True, exist_ok=True)
         command = [
-            swift, 'export', '--adapters', str(adapter_path),
-            '--merge_lora', 'true', '--output_dir', str(output),
+            swift,
+            "export",
+            "--adapters",
+            str(adapter_path),
+            "--merge_lora",
+            "true",
+            "--output_dir",
+            str(output),
         ]
         cwd = None
 
@@ -189,8 +210,13 @@ def _merged_checkpoint(adapter_path: Path, recipe, cfg: dict, *, log_file: Path 
             stream.write(f">> local merge ({toolchain}) with the official command\n".encode())
             stream.flush()
             result = subprocess.run(
-                command, stdout=stream, stderr=subprocess.STDOUT, text=True,
-                timeout=3600, check=False, cwd=cwd,
+                command,
+                stdout=stream,
+                stderr=subprocess.STDOUT,
+                text=True,
+                timeout=3600,
+                check=False,
+                cwd=cwd,
             )
         try:
             detail = log_file.read_text(encoding="utf-8", errors="replace").strip()[-600:]
@@ -202,9 +228,7 @@ def _merged_checkpoint(adapter_path: Path, recipe, cfg: dict, *, log_file: Path 
         )
         detail = (result.stderr or result.stdout).strip()[-600:]
     if result.returncode != 0 or not _has_weights(output):
-        raise ValueError(
-            f'LoRA merge failed ({toolchain}){": " + detail if detail else ""}'
-        )
+        raise ValueError(f"LoRA merge failed ({toolchain}){': ' + detail if detail else ''}")
     return output
 
 
@@ -242,49 +266,63 @@ def register_training_checkpoint(
     traceable. The base adapter keeps prompts and export format; only the path of the served
     weights changes.
     """
-    run_id = str(run_id or '').strip()
-    if not run_id or Path(run_id).name != run_id or run_id in {'.', '..'}:
+    run_id = str(run_id or "").strip()
+    if not run_id or Path(run_id).name != run_id or run_id in {".", ".."}:
         raise ValueError("invalid training run")
-    run_dir = (config.DATA_DIR / str(int(project_id)) / 'runs' / run_id).resolve()
-    runs_root = (config.DATA_DIR / str(int(project_id)) / 'runs').resolve()
+    run_dir = (config.DATA_DIR / str(int(project_id)) / "runs" / run_id).resolve()
+    runs_root = (config.DATA_DIR / str(int(project_id)) / "runs").resolve()
     if run_dir.parent != runs_root or not run_dir.is_dir():
         raise ValueError("training run not found")
     try:
-        meta = json.loads((run_dir / 'run.json').read_text(encoding='utf-8'))
+        meta = json.loads((run_dir / "run.json").read_text(encoding="utf-8"))
     except (OSError, ValueError) as exc:
         raise ValueError("run metadata not readable") from exc
-    if meta.get('state') != 'finished':
+    if meta.get("state") != "finished":
         raise ValueError("the checkpoint is available only for a run that finished successfully")
-    cfg = meta.get('config') or {}
-    base_id = str(cfg.get('adapter_id') or '').strip()
+    cfg = meta.get("config") or {}
+    base_id = str(cfg.get("adapter_id") or "").strip()
     if not base_id:
         raise ValueError("the run does not declare the base model's adapter")
     from .model_adapters import get_adapter
+
     try:
         base = get_adapter(base_id)
     except ValueError as exc:
         raise ValueError("the run's base adapter is not recognised") from exc
-    checkpoint_root = (run_dir / 'checkpoints').resolve()
+    checkpoint_root = (run_dir / "checkpoints").resolve()
     # LLaMA-Factory and PaddleFormers write the checkpoints in a subfolder
     # (`<output_dir>/<run>`), ms-swift with `--no_add_version` directly: the search is recursive
     # because the toolchain decides the structure.
-    candidates = [
-        path for path in checkpoint_root.rglob('checkpoint-*')
-        if path.is_dir()
-        and (
-            (path / 'adapter_config.json').exists()
-            and any(path.glob(pattern) for pattern in ('adapter_model*.safetensors', 'adapter_model*.bin'))
-            or (path / 'config.json').exists()
-            and any(path.glob(pattern) for pattern in ('*.safetensors', '*.bin'))
-        )
-    ] if checkpoint_root.is_dir() else []
+    candidates = (
+        [
+            path
+            for path in checkpoint_root.rglob("checkpoint-*")
+            if path.is_dir()
+            and (
+                (path / "adapter_config.json").exists()
+                and any(
+                    path.glob(pattern)
+                    for pattern in ("adapter_model*.safetensors", "adapter_model*.bin")
+                )
+                or (path / "config.json").exists()
+                and any(path.glob(pattern) for pattern in ("*.safetensors", "*.bin"))
+            )
+        ]
+        if checkpoint_root.is_dir()
+        else []
+    )
     if not candidates:
         raise ValueError("the run does not contain a complete checkpoint")
-    checkpoint = max(candidates, key=lambda path: int(path.name.split('-', 1)[1]) if path.name.split('-', 1)[1].isdigit() else -1)
-    train_type = str(cfg.get('train_type') or 'lora').strip().lower()
+    checkpoint = max(
+        candidates,
+        key=lambda path: (
+            int(path.name.split("-", 1)[1]) if path.name.split("-", 1)[1].isdigit() else -1
+        ),
+    )
+    train_type = str(cfg.get("train_type") or "lora").strip().lower()
     source_path = checkpoint
     effective_type = train_type
-    if train_type == 'lora':
+    if train_type == "lora":
         from . import train_recipes
 
         recipe = train_recipes.get_recipe(base_id)
@@ -299,22 +337,24 @@ def register_training_checkpoint(
             # the export command again.
             candidate = Path(merged_path).expanduser().resolve()
             if not _has_weights(candidate):
-                raise ValueError("invalid merged checkpoint: the weights or config.json are missing")
+                raise ValueError(
+                    "invalid merged checkpoint: the weights or config.json are missing"
+                )
             source_path = candidate
         else:
             source_path = _merged_checkpoint(checkpoint, recipe, cfg, log_file=log_file)
         # After the merge the registered file is a complete model: serving must not try to apply
         # the adapter again.
-        effective_type = 'full'
+        effective_type = "full"
     if registered_type:
         effective_type = registered_type
     with connect() as conn:
         existing = modelstore.by_source_run(run_id, conn)
         if existing:
             return _out(existing)
-        adapter_id = _unique_id(conn, _slug(f'{base.capabilities.display_name}-{run_id}'))
-        display_name = f'{base.capabilities.display_name} · fine-tuned {run_id}'
-        served_name = f'tabularium-{_slug(base_id)}-{_slug(run_id)}'
+        adapter_id = _unique_id(conn, _slug(f"{base.capabilities.display_name}-{run_id}"))
+        display_name = f"{base.capabilities.display_name} · fine-tuned {run_id}"
+        served_name = f"tabularium-{_slug(base_id)}-{_slug(run_id)}"
         modelstore.insert(
             {
                 "id": adapter_id,

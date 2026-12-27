@@ -5,6 +5,7 @@ build one without importing the registry that consumes it (which would be a cycl
 registry -> specs -> registry). `serve_recipes.ServeRecipe` stays importable as a
 re-export until phase P4.
 """
+
 from __future__ import annotations
 
 from dataclasses import dataclass, field, replace
@@ -186,38 +187,167 @@ PADDLE_WORKFLOW_ENUMS = {
 UNLIMITED_WORKFLOW_LIMITS = {"ngram_size": (1, 512), "window_size": (1, 2048)}
 UNLIMITED_WORKFLOW_ENUMS = {"image_mode": {"gundam", "base"}}
 PADDLE_WORKFLOW_FIELDS = (
-    PADDLE_BOOLEAN_WORKFLOW
-    | set(PADDLE_WORKFLOW_LIMITS)
-    | set(PADDLE_WORKFLOW_ENUMS)
+    PADDLE_BOOLEAN_WORKFLOW | set(PADDLE_WORKFLOW_LIMITS) | set(PADDLE_WORKFLOW_ENUMS)
 )
 
 # LlamaParse's `ParsingLanguages` enum (`processing_options.ocr_parameters.languages`,
 # API reference "parsing/methods/create", November 2026): short codes such as `en`,
 # `it`, `la`, `ch_sim`. Keeping the documented set here gives the UI a bounded native
 # vocabulary and prevents a typo from becoming a paid, failed parse job.
-LLAMAINDEX_OCR_LANGUAGES = frozenset({
-    "abq", "ady", "af", "ang", "ar", "as", "ava", "az", "be", "bg", "bgc", "bh", "bho",
-    "bn", "bs", "ch_sim", "ch_tra", "che", "cs", "cy", "da", "dar", "de", "en", "es",
-    "et", "fa", "fr", "ga", "gom", "hi", "hr", "hu", "id", "inh", "is", "it", "ja",
-    "kbd", "kn", "ko", "ku", "la", "lbe", "lez", "lt", "lv", "mah", "mai", "mi", "mn",
-    "mni", "mr", "ms", "mt", "ne", "new", "nl", "no", "oc", "pi", "pl", "pt", "ro",
-    "rs_cyrillic", "rs_latin", "ru", "sa", "sck", "sk", "sl", "sq", "sv", "sw", "ta",
-    "tab", "te", "th", "tjk", "tl", "tr", "ug", "uk", "ur", "uz", "vi",
-})
+LLAMAINDEX_OCR_LANGUAGES = frozenset(
+    {
+        "abq",
+        "ady",
+        "af",
+        "ang",
+        "ar",
+        "as",
+        "ava",
+        "az",
+        "be",
+        "bg",
+        "bgc",
+        "bh",
+        "bho",
+        "bn",
+        "bs",
+        "ch_sim",
+        "ch_tra",
+        "che",
+        "cs",
+        "cy",
+        "da",
+        "dar",
+        "de",
+        "en",
+        "es",
+        "et",
+        "fa",
+        "fr",
+        "ga",
+        "gom",
+        "hi",
+        "hr",
+        "hu",
+        "id",
+        "inh",
+        "is",
+        "it",
+        "ja",
+        "kbd",
+        "kn",
+        "ko",
+        "ku",
+        "la",
+        "lbe",
+        "lez",
+        "lt",
+        "lv",
+        "mah",
+        "mai",
+        "mi",
+        "mn",
+        "mni",
+        "mr",
+        "ms",
+        "mt",
+        "ne",
+        "new",
+        "nl",
+        "no",
+        "oc",
+        "pi",
+        "pl",
+        "pt",
+        "ro",
+        "rs_cyrillic",
+        "rs_latin",
+        "ru",
+        "sa",
+        "sck",
+        "sk",
+        "sl",
+        "sq",
+        "sv",
+        "sw",
+        "ta",
+        "tab",
+        "te",
+        "th",
+        "tjk",
+        "tl",
+        "tr",
+        "ug",
+        "uk",
+        "ur",
+        "uz",
+        "vi",
+    }
+)
 # Tesseract codes Tabularium used to store before November 2026; they are not in the
 # enum, so a saved setting is translated on read (and dropped when there is no match).
 LLAMAINDEX_LEGACY_LANGUAGES = {
-    "eng": "en", "ita": "it", "lat": "la", "fra": "fr", "deu": "de", "spa": "es",
-    "por": "pt", "nld": "nl", "rus": "ru", "ara": "ar", "hin": "hi", "jpn": "ja",
-    "kor": "ko", "chi_sim": "ch_sim", "chi_tra": "ch_tra", "pol": "pl", "ron": "ro",
-    "swe": "sv", "tur": "tr", "ces": "cs", "dan": "da", "afr": "af", "aze": "az",
-    "bel": "be", "bul": "bg", "ben": "bn", "bos": "bs", "cym": "cy", "est": "et",
-    "fas": "fa", "gle": "ga", "hrv": "hr", "hun": "hu", "ind": "id", "isl": "is",
-    "kan": "kn", "kmr": "ku", "lit": "lt", "lav": "lv", "mri": "mi", "mon": "mn",
-    "mar": "mr", "msa": "ms", "mlt": "mt", "nep": "ne", "nor": "no", "oci": "oc",
-    "san": "sa", "slk": "sk", "slv": "sl", "sqi": "sq", "swa": "sw", "tam": "ta",
-    "tel": "te", "tha": "th", "ukr": "uk", "urd": "ur", "uzb": "uz", "vie": "vi",
-    "uig": "ug", "asm": "as",
+    "eng": "en",
+    "ita": "it",
+    "lat": "la",
+    "fra": "fr",
+    "deu": "de",
+    "spa": "es",
+    "por": "pt",
+    "nld": "nl",
+    "rus": "ru",
+    "ara": "ar",
+    "hin": "hi",
+    "jpn": "ja",
+    "kor": "ko",
+    "chi_sim": "ch_sim",
+    "chi_tra": "ch_tra",
+    "pol": "pl",
+    "ron": "ro",
+    "swe": "sv",
+    "tur": "tr",
+    "ces": "cs",
+    "dan": "da",
+    "afr": "af",
+    "aze": "az",
+    "bel": "be",
+    "bul": "bg",
+    "ben": "bn",
+    "bos": "bs",
+    "cym": "cy",
+    "est": "et",
+    "fas": "fa",
+    "gle": "ga",
+    "hrv": "hr",
+    "hun": "hu",
+    "ind": "id",
+    "isl": "is",
+    "kan": "kn",
+    "kmr": "ku",
+    "lit": "lt",
+    "lav": "lv",
+    "mri": "mi",
+    "mon": "mn",
+    "mar": "mr",
+    "msa": "ms",
+    "mlt": "mt",
+    "nep": "ne",
+    "nor": "no",
+    "oci": "oc",
+    "san": "sa",
+    "slk": "sk",
+    "slv": "sl",
+    "sqi": "sq",
+    "swa": "sw",
+    "tam": "ta",
+    "tel": "te",
+    "tha": "th",
+    "ukr": "uk",
+    "urd": "ur",
+    "uzb": "uz",
+    "vie": "vi",
+    "uig": "ug",
+    "asm": "as",
 }
 
 
@@ -229,6 +359,8 @@ def normalize_llamaindex_languages(codes: Any) -> list[str]:
         if mapped in LLAMAINDEX_OCR_LANGUAGES and mapped not in result:
             result.append(mapped)
     return result
+
+
 LLAMAINDEX_WORKFLOW_BOOLEANS = {
     "aggressive_table_extraction",
     "disable_heuristics",
@@ -316,7 +448,7 @@ class WorkflowField:
     step: float | None = None
     values: tuple[str, ...] = ()
     nullable: bool = False
-    label: str = ""                     # i18n key; empty = show the key itself
+    label: str = ""  # i18n key; empty = show the key itself
     hints: tuple[tuple[str, str], ...] = ()  # (value, i18n key) for enum options
     max_len: int | None = None
     max_items: int | None = None
@@ -332,22 +464,44 @@ def paddle_workflow_fields() -> tuple[WorkflowField, ...]:
     """The PaddleOCR-VL pipeline knobs, from the vendor vocabulary in this module."""
     fields: list[WorkflowField] = []
     for key in sorted(PADDLE_BOOLEAN_WORKFLOW):
-        fields.append(WorkflowField(
-            key, "bool", default=None, nullable=True, label=f"settings.paddleWorkflow.{key}",
-        ))
+        fields.append(
+            WorkflowField(
+                key,
+                "bool",
+                default=None,
+                nullable=True,
+                label=f"settings.paddleWorkflow.{key}",
+            )
+        )
     for key, (low, high) in PADDLE_WORKFLOW_LIMITS.items():
         kind = "int" if key == "vl_rec_max_concurrency" else "float"
-        fields.append(WorkflowField(
-            key, kind, default=None, minimum=low, maximum=high, nullable=True,
-            label="settings.paddleConcurrency" if key == "vl_rec_max_concurrency" else "",
-        ))
+        fields.append(
+            WorkflowField(
+                key,
+                kind,
+                default=None,
+                minimum=low,
+                maximum=high,
+                nullable=True,
+                label="settings.paddleConcurrency" if key == "vl_rec_max_concurrency" else "",
+            )
+        )
     for key, choices in PADDLE_WORKFLOW_ENUMS.items():
-        fields.append(WorkflowField(
-            key, "enum", default=None, values=tuple(sorted(choices)), nullable=True,
-            label=f"settings.paddleWorkflow.{key}",
-            hints=tuple((value, f"settings.paddleLayoutShape.{value}") for value in sorted(choices))
-            if key == "layout_shape_mode" else (),
-        ))
+        fields.append(
+            WorkflowField(
+                key,
+                "enum",
+                default=None,
+                values=tuple(sorted(choices)),
+                nullable=True,
+                label=f"settings.paddleWorkflow.{key}",
+                hints=tuple(
+                    (value, f"settings.paddleLayoutShape.{value}") for value in sorted(choices)
+                )
+                if key == "layout_shape_mode"
+                else (),
+            )
+        )
     return tuple(fields)
 
 
@@ -359,22 +513,37 @@ def llamaindex_workflow_fields() -> tuple[WorkflowField, ...]:
         if key in LLAMAINDEX_WORKFLOW_BOOLEANS:
             fields.append(WorkflowField(key, "bool", default=default))
         elif key in LLAMAINDEX_WORKFLOW_ENUMS:
-            fields.append(WorkflowField(
-                key, "enum", default=default, values=tuple(sorted(LLAMAINDEX_WORKFLOW_ENUMS[key])),
-            ))
+            fields.append(
+                WorkflowField(
+                    key,
+                    "enum",
+                    default=default,
+                    values=tuple(sorted(LLAMAINDEX_WORKFLOW_ENUMS[key])),
+                )
+            )
         elif key in LLAMAINDEX_WORKFLOW_LIMITS:
             low, high = LLAMAINDEX_WORKFLOW_LIMITS[key]
-            fields.append(WorkflowField(
-                key, "float" if key == "allowed_page_failure_ratio" else "int",
-                default=default, minimum=low, maximum=high,
-            ))
+            fields.append(
+                WorkflowField(
+                    key,
+                    "float" if key == "allowed_page_failure_ratio" else "int",
+                    default=default,
+                    minimum=low,
+                    maximum=high,
+                )
+            )
         elif key == "version":
             fields.append(WorkflowField(key, "version", default=default))
         elif key == "languages":
-            fields.append(WorkflowField(
-                key, "str_list", default=list(default), values=tuple(sorted(LLAMAINDEX_OCR_LANGUAGES)),
-                max_items=10,
-            ))
+            fields.append(
+                WorkflowField(
+                    key,
+                    "str_list",
+                    default=list(default),
+                    values=tuple(sorted(LLAMAINDEX_OCR_LANGUAGES)),
+                    max_items=10,
+                )
+            )
         elif key == "custom_prompt":
             fields.append(WorkflowField(key, "str", default=default, max_len=4000))
         elif key == "crop_box":
@@ -382,10 +551,15 @@ def llamaindex_workflow_fields() -> tuple[WorkflowField, ...]:
     # The vendor rejects cost_optimizer outside the agentic tiers; declare it, do not
     # special-case the model in the validator.
     fields = [
-        replace(field, requires=("tier", ("agentic", "agentic_plus"))) if field.key == "cost_optimizer" else field
+        replace(field, requires=("tier", ("agentic", "agentic_plus")))
+        if field.key == "cost_optimizer"
+        else field
         for field in fields
     ]
-    fields = [replace(field, essential=True) if field.key in {"tier", "languages"} else field for field in fields]
+    fields = [
+        replace(field, essential=True) if field.key in {"tier", "languages"} else field
+        for field in fields
+    ]
     return tuple(fields)
 
 

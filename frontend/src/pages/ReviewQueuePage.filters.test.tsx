@@ -1,16 +1,25 @@
 // @vitest-environment jsdom
-import { afterEach, describe, expect, it, vi } from 'vitest'
+
 import { cleanup, fireEvent, render, screen, waitFor } from '@testing-library/react'
+import { afterEach, describe, expect, it, vi } from 'vitest'
 import '@testing-library/jest-dom/vitest'
 import { MemoryRouter, Route, Routes, useLocation } from 'react-router'
-import ReviewQueuePage from './ReviewQueuePage'
 import { setLocale } from '../i18n'
+import ReviewQueuePage from './ReviewQueuePage'
 
 const mocks = vi.hoisted(() => ({
   auth: {
     phase: 'ready' as const,
     enabled: true,
-    user: { id: 1, username: 'owner', role: 'admin' as const, active: true, email: null, must_change_password: false, created_at: '' },
+    user: {
+      id: 1,
+      username: 'owner',
+      role: 'admin' as const,
+      active: true,
+      email: null,
+      must_change_password: false,
+      created_at: '',
+    },
   },
   canManage: true,
   confirmResult: true,
@@ -122,21 +131,44 @@ const sampleQueue = {
 }
 
 vi.mock('../lib/api', async (importOriginal) => ({
-  ...await importOriginal<typeof import('../lib/api')>(),
+  ...(await importOriginal<typeof import('../lib/api')>()),
   apiGet: vi.fn(async (path: string) => {
     mocks.getCalls.push(path)
     if (path === '/projects/5') {
       return {
         id: 5,
         name: 'Archivio 1892',
-        access: { role: mocks.canManage ? 'owner' : 'editor', source: 'member', can_edit: true, can_manage: mocks.canManage },
+        access: {
+          role: mocks.canManage ? 'owner' : 'editor',
+          source: 'member',
+          can_edit: true,
+          can_manage: mocks.canManage,
+        },
       }
     }
     if (path === '/projects/5/collections') {
       return {
         collections: [
-          { id: 10, name: 'Vol. 04 — Ledgers', pages: 2, with_drafts: 2, by_status: {}, cover_page_id: null, created_at: '', updated_at: '' },
-          { id: 20, name: 'Vol. 05 — Census', pages: 1, with_drafts: 1, by_status: {}, cover_page_id: null, created_at: '', updated_at: '' },
+          {
+            id: 10,
+            name: 'Vol. 04 — Ledgers',
+            pages: 2,
+            with_drafts: 2,
+            by_status: {},
+            cover_page_id: null,
+            created_at: '',
+            updated_at: '',
+          },
+          {
+            id: 20,
+            name: 'Vol. 05 — Census',
+            pages: 1,
+            with_drafts: 1,
+            by_status: {},
+            cover_page_id: null,
+            created_at: '',
+            updated_at: '',
+          },
         ],
         unassigned: { key: 'none', pages: 0, with_drafts: 0, by_status: {} },
         total: { pages: 3, with_drafts: 3, by_status: {} },
@@ -173,7 +205,15 @@ function renderQueue(initial = '/progetti/5/revisione') {
   return render(
     <MemoryRouter initialEntries={[initial]}>
       <Routes>
-        <Route path="/progetti/:id/revisione" element={<><ReviewQueuePage /><LocationProbe /></>} />
+        <Route
+          path="/progetti/:id/revisione"
+          element={
+            <>
+              <ReviewQueuePage />
+              <LocationProbe />
+            </>
+          }
+        />
       </Routes>
     </MemoryRouter>,
   )
@@ -205,7 +245,9 @@ describe('ReviewQueuePage — filters, Shift-click selection, and batch actions'
     fireEvent.change(screen.getByLabelText('What to check'), { target: { value: 'sums_failed' } })
 
     await waitFor(() => {
-      const lastQueueCall = mocks.getCalls.filter((u) => u.startsWith('/projects/5/review-queue')).slice(-1)[0]
+      const lastQueueCall = mocks.getCalls
+        .filter((u) => u.startsWith('/projects/5/review-queue'))
+        .slice(-1)[0]
       expect(lastQueueCall).toContain('collection=10')
       expect(lastQueueCall).toContain('reviewer_id=3')
       expect(lastQueueCall).toContain('work_state=pending')
@@ -237,7 +279,9 @@ describe('ReviewQueuePage — filters, Shift-click selection, and batch actions'
     fireEvent.change(screen.getByLabelText('Batch actions — Reviewer'), { target: { value: '2' } })
     fireEvent.click(screen.getByRole('button', { name: 'Save assignment' }))
 
-    await waitFor(() => expect(mocks.postCalls.some((c) => c.path === '/projects/5/pages/bulk-work')).toBe(true))
+    await waitFor(() =>
+      expect(mocks.postCalls.some((c) => c.path === '/projects/5/pages/bulk-work')).toBe(true),
+    )
     expect(mocks.confirmCalls).toHaveLength(1)
     const bulkCall = mocks.postCalls.find((c) => c.path === '/projects/5/pages/bulk-work')!
     expect(bulkCall.body).toEqual({
@@ -254,7 +298,9 @@ describe('ReviewQueuePage — filters, Shift-click selection, and batch actions'
     fireEvent.click(screen.getByLabelText('Also confirm drafts'))
     fireEvent.click(screen.getByRole('button', { name: 'Approve 3 pages' }))
 
-    await waitFor(() => expect(mocks.postCalls.some((c) => c.path === '/projects/5/pages/approve')).toBe(true))
+    await waitFor(() =>
+      expect(mocks.postCalls.some((c) => c.path === '/projects/5/pages/approve')).toBe(true),
+    )
     const approveCall = mocks.postCalls.find((c) => c.path === '/projects/5/pages/approve')!
     expect(approveCall.body).toEqual({
       page_ids: [11, 12, 13],

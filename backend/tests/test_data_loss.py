@@ -1,15 +1,15 @@
 """Regressions for the browser QA of 2026-12-22: work a person typed must not vanish."""
+
 from __future__ import annotations
 
 import time
 from pathlib import Path
 
-from fastapi.testclient import TestClient
-from PIL import Image
-
 from app.adapters import blocks as blockstore
 from app.main import app
 from app.services import run_documents
+from fastapi.testclient import TestClient
+from PIL import Image
 
 GRID = {
     "rows": 1,
@@ -22,15 +22,23 @@ def _page(client: TestClient, root: Path) -> tuple[int, int]:
     archive = root / "archive"
     archive.mkdir(parents=True)
     Image.new("RGB", (200, 300), "white").save(archive / "p.png")
-    project = client.post("/api/projects", json={"name": "Loss", "archive_dir": str(archive)}).json()
+    project = client.post(
+        "/api/projects", json={"name": "Loss", "archive_dir": str(archive)}
+    ).json()
     client.post(f"/api/projects/{project['id']}/scan")
     page = client.get(f"/api/projects/{project['id']}/pages").json()["items"][0]
     return project["id"], page["id"]
 
 
 def _item(block_id=None, label="Text", content="typed", points=((1, 1), (50, 50))):
-    item = {"label": label, "kind": "rect", "points": [list(p) for p in points],
-            "content": content, "order_idx": 1, "confirmed": False}
+    item = {
+        "label": label,
+        "kind": "rect",
+        "points": [list(p) for p in points],
+        "content": content,
+        "order_idx": 1,
+        "confirmed": False,
+    }
     return item if block_id is None else {**item, "id": block_id}
 
 
@@ -45,8 +53,12 @@ def _save(client, page_id, items, deleted=()):
 def _draft(project_id: int, page_id: int, label="Text", content="model text") -> int:
     with blockstore.writing() as writer:
         return writer.insert_block(
-            page_id, label=label, points=[[1, 1], [50, 50]], content=content,
-            order_idx=1, prefill_source="model:x",
+            page_id,
+            label=label,
+            points=[[1, 1], [50, 50]],
+            content=content,
+            order_idx=1,
+            prefill_source="model:x",
         )
 
 
@@ -58,7 +70,9 @@ def _replace_drafts(page_id: int) -> None:
 def test_undo_of_a_delete_restores_the_block_and_its_grid(tmp_path):
     with TestClient(app) as client:
         _, page_id = _page(client, tmp_path)
-        block_id = _save(client, page_id, [_item(label="Table", content="")]).json()["assigned_ids"][0]
+        block_id = _save(client, page_id, [_item(label="Table", content="")]).json()[
+            "assigned_ids"
+        ][0]
         assert client.put(f"/api/blocks/{block_id}/table", json=GRID).status_code == 200
         assert _save(client, page_id, [], deleted=[block_id]).status_code == 200
 
@@ -105,7 +119,11 @@ def test_autosave_of_an_untouched_table_draft_does_not_protect_it(tmp_path):
         project_id, page_id = _page(client, tmp_path)
         table = _draft(project_id, page_id, label="Table", content="")
         # The canvas sends the box back after scaling it: rounding is not an edit.
-        _save(client, page_id, [_item(table, label="Table", content="", points=((1.01, 1), (50, 49.99)))])
+        _save(
+            client,
+            page_id,
+            [_item(table, label="Table", content="", points=((1.01, 1), (50, 49.99)))],
+        )
         _replace_drafts(page_id)
         assert client.get(f"/api/pages/{page_id}/annotations").json()["items"] == []
 
@@ -126,7 +144,10 @@ def test_a_selection_without_samples_does_not_wipe_the_built_dataset(tmp_path):
 
         refused = client.post(url, json={})
         assert refused.status_code == 400, refused.text
-        assert client.get(f"/api/projects/{project_id}/datasets").json()["report"]["snapshot_id"] == built
+        assert (
+            client.get(f"/api/projects/{project_id}/datasets").json()["report"]["snapshot_id"]
+            == built
+        )
 
 
 def test_remote_cleanup_refuses_when_the_weights_were_never_downloaded(tmp_path):
@@ -135,7 +156,9 @@ def test_remote_cleanup_refuses_when_the_weights_were_never_downloaded(tmp_path)
     with TestClient(app) as client:
         project_id, _ = _page(client, tmp_path)
         (trainer.runs_dir(project_id) / "run_1").mkdir(parents=True)
-        refused = client.post(f"/api/projects/{project_id}/training/cleanup", json={"run_id": "run_1"})
+        refused = client.post(
+            f"/api/projects/{project_id}/training/cleanup", json={"run_id": "run_1"}
+        )
         assert refused.status_code == 400 and "only weights" in refused.text
 
 
@@ -152,7 +175,9 @@ def test_reviewed_json_export_carries_the_table(tmp_path, monkeypatch):
     with TestClient(app) as client:
         project_id, page_id = _page(client, tmp_path)
         url = f"/api/projects/{project_id}/recognition-runs"
-        run_id = client.post(url, json={"page_ids": [page_id], "engine": "ocr", "stop_policy": "none"}).json()["id"]
+        run_id = client.post(
+            url, json={"page_ids": [page_id], "engine": "ocr", "stop_policy": "none"}
+        ).json()["id"]
         for _ in range(100):
             if client.get(f"{url}/{run_id}").json()["state"] not in {"queued", "running"}:
                 break

@@ -24,7 +24,15 @@ const COARSE_STEP = 48
  * ±{COARSE_STEP}px), Home/End for min/max bounds, Enter/0 or double click to reset, and
  * single-pointer narrower/reset/wider buttons revealed on focus or via the adjacent toggle.
  */
-export default function Splitter({ value, min, max, side, label, onChange, onReset }: SplitterProps) {
+export default function Splitter({
+  value,
+  min,
+  max,
+  side,
+  label,
+  onChange,
+  onReset,
+}: SplitterProps) {
   const { t } = useI18n()
   const dragRef = useRef<{ startX: number; startValue: number } | null>(null)
   const [dragging, setDragging] = useState(false)
@@ -33,7 +41,8 @@ export default function Splitter({ value, min, max, side, label, onChange, onRes
   const clampValue = (next: number) => Math.min(max, Math.max(min, next))
 
   const applyDelta = (delta: number) => {
-    const next = side === 'left' ? dragRef.current!.startValue + delta : dragRef.current!.startValue - delta
+    const next =
+      side === 'left' ? dragRef.current!.startValue + delta : dragRef.current!.startValue - delta
     onChange(clampValue(next))
   }
 

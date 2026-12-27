@@ -1,16 +1,11 @@
-import { useCallback, useEffect, useRef, useState } from 'react'
-import { Image as KonvaImage, Layer, Line, Rect, Stage, Group, Label, Tag, Text } from 'react-konva'
 import Konva from 'konva'
+import { useCallback, useEffect, useRef, useState } from 'react'
+import { Group, Image as KonvaImage, Label, Layer, Line, Rect, Stage, Tag, Text } from 'react-konva'
 import useImage from 'use-image'
-import { bboxPoints, type Pt } from '../lib/coords'
-import type { DisplayBlock, SplitAxis, Tool } from './types'
-import { useViewport } from './useViewport'
-import BlockLayer from './components/BlockLayer'
-import BlockGeometryControls from './components/BlockGeometryControls'
-import ViewportControls from './components/ViewportControls'
 import { IconCheck, IconPlus } from '../app/icons'
 import { useI18n } from '../i18n'
 import { labelName } from '../i18n/labelName'
+import { bboxPoints, type Pt } from '../lib/coords'
 import {
   clamp,
   clampDragDelta,
@@ -22,10 +17,15 @@ import {
   pointInBlock,
   splitBlockGeometry,
 } from './canvasGeometry'
-import { withAlpha, type OverlayRect } from './consensus'
-import { isInteractiveTarget, useKeyboardPan } from './useKeyboardPan'
+import BlockGeometryControls from './components/BlockGeometryControls'
+import BlockLayer from './components/BlockLayer'
+import ViewportControls from './components/ViewportControls'
+import { type OverlayRect, withAlpha } from './consensus'
 import { shouldIgnoreShortcut } from './shortcutGuard'
+import type { DisplayBlock, SplitAxis, Tool } from './types'
+import { isInteractiveTarget, useKeyboardPan } from './useKeyboardPan'
 import { matchStudioShortcut, useStudioShortcuts } from './useStudioShortcuts'
+import { useViewport } from './useViewport'
 
 interface StudioCanvasProps {
   interactive?: boolean
@@ -105,7 +105,12 @@ export default function StudioCanvas({
     if (!image || !layer) return
     if (window.matchMedia?.('(prefers-reduced-motion: reduce)').matches) return
     layer.opacity(0)
-    const tween = new Konva.Tween({ node: layer, opacity: 1, duration: 0.2, easing: Konva.Easings.EaseOut })
+    const tween = new Konva.Tween({
+      node: layer,
+      opacity: 1,
+      duration: 0.2,
+      easing: Konva.Easings.EaseOut,
+    })
     tween.play()
     return () => tween.destroy()
   }, [image])
@@ -130,8 +135,9 @@ export default function StudioCanvas({
     setAnnouncement(message)
   }, [])
 
-  const effectiveSelectedIds = selectedIds && selectedIds.length > 0 ? selectedIds : selectedId ? [selectedId] : []
-  const selectedBlock = selectedId ? blocks.find((b) => b.id === selectedId) ?? null : null
+  const effectiveSelectedIds =
+    selectedIds && selectedIds.length > 0 ? selectedIds : selectedId ? [selectedId] : []
+  const selectedBlock = selectedId ? (blocks.find((b) => b.id === selectedId) ?? null) : null
 
   const findHoveredBlock = useCallback(
     (sp: Pt): DisplayBlock | null => {
@@ -150,7 +156,8 @@ export default function StudioCanvas({
     const cutCoord = splitAxis === 'horizontal' ? splitPointer.y : splitPointer.x
     const segment = cutGuideSegment(target, splitAxis, cutCoord)
     if (!segment) return null
-    const valid = splitBlockGeometry(target.kind, target.points, splitAxis, cutCoord, MIN_SIZE) !== null
+    const valid =
+      splitBlockGeometry(target.kind, target.points, splitAxis, cutCoord, MIN_SIZE) !== null
     if (!valid) return null
     return { blockId: target.id, segment, cutCoord }
   })()
@@ -306,7 +313,11 @@ export default function StudioCanvas({
   const finishPolygon = useCallback(() => {
     setPolyVerts((verts) => {
       if (verts.length >= 3) {
-        onAddBlock({ kind: 'polygon', label: activeLabel, points: clampPoints(verts, imageNatural) })
+        onAddBlock({
+          kind: 'polygon',
+          label: activeLabel,
+          points: clampPoints(verts, imageNatural),
+        })
         announce(t('canvas.announceBlockAdded', { label: labelName(activeLabel) }))
         return []
       }
@@ -349,7 +360,11 @@ export default function StudioCanvas({
     setPolyVerts((verts) => {
       const stripped = verts.slice(0, -1)
       if (stripped.length >= 3) {
-        onAddBlock({ kind: 'polygon', label: activeLabel, points: clampPoints(stripped, imageNatural) })
+        onAddBlock({
+          kind: 'polygon',
+          label: activeLabel,
+          points: clampPoints(stripped, imageNatural),
+        })
         announce(t('canvas.announceBlockAdded', { label: labelName(activeLabel) }))
         return []
       }
@@ -357,24 +372,32 @@ export default function StudioCanvas({
     })
   }
 
-  const handlePan = useCallback((dx: number, dy: number) => {
-    vp.panBy(dx, dy)
-    if (dx > 0) announce(t('canvas.announcePanLeft'))
-    else if (dx < 0) announce(t('canvas.announcePanRight'))
-    else if (dy > 0) announce(t('canvas.announcePanUp'))
-    else if (dy < 0) announce(t('canvas.announcePanDown'))
-  }, [announce, t, vp.panBy])
+  const handlePan = useCallback(
+    (dx: number, dy: number) => {
+      vp.panBy(dx, dy)
+      if (dx > 0) announce(t('canvas.announcePanLeft'))
+      else if (dx < 0) announce(t('canvas.announcePanRight'))
+      else if (dy > 0) announce(t('canvas.announcePanUp'))
+      else if (dy < 0) announce(t('canvas.announcePanDown'))
+    },
+    [announce, t, vp.panBy],
+  )
 
-  const handleZoomBy = useCallback((factor: number) => {
-    vp.zoomBy(factor)
-    const nextPct = Math.round(clamp(viewport.k * factor, 0.03, 24) * 100)
-    announce(t('canvas.announceZoom', { pct: nextPct }))
-  }, [announce, t, viewport.k, vp.zoomBy])
+  const handleZoomBy = useCallback(
+    (factor: number) => {
+      vp.zoomBy(factor)
+      const nextPct = Math.round(clamp(viewport.k * factor, 0.03, 24) * 100)
+      announce(t('canvas.announceZoom', { pct: nextPct }))
+    },
+    [announce, t, viewport.k, vp.zoomBy],
+  )
 
   const handleFit = useCallback(() => {
     vp.fit()
     if (imageNatural.w > 0 && imageNatural.h > 0 && containerSize.w > 0 && containerSize.h > 0) {
-      const pct = Math.round(Math.min(containerSize.w / imageNatural.w, containerSize.h / imageNatural.h) * 0.96 * 100)
+      const pct = Math.round(
+        Math.min(containerSize.w / imageNatural.w, containerSize.h / imageNatural.h) * 0.96 * 100,
+      )
       announce(t('canvas.announceFit', { pct }))
     }
   }, [announce, containerSize.h, containerSize.w, imageNatural.h, imageNatural.w, t, vp.fit])
@@ -403,7 +426,12 @@ export default function StudioCanvas({
         e.preventDefault()
         onDeleteBlock(selectedBlock.id)
       }
-      if (e.key === 'Enter' && tool === 'polygon' && polyVerts.length >= 3 && !shouldIgnoreShortcut(e)) {
+      if (
+        e.key === 'Enter' &&
+        tool === 'polygon' &&
+        polyVerts.length >= 3 &&
+        !shouldIgnoreShortcut(e)
+      ) {
         e.preventDefault()
         finishPolygon()
       }
@@ -439,8 +467,10 @@ export default function StudioCanvas({
       // zoom remains unobstructed (WCAG 2.2 SC 1.4.4 / Technique G142).
       if (e.altKey && e.shiftKey && !e.ctrlKey && !e.metaKey) {
         const isFit = e.key === '0' || e.key === ')' || e.code === 'Digit0' || e.code === 'Numpad0'
-        const isZoomOut = e.key === '-' || e.key === '_' || e.code === 'Minus' || e.code === 'NumpadSubtract'
-        const isZoomIn = e.key === '+' || e.key === '=' || e.code === 'Equal' || e.code === 'NumpadAdd'
+        const isZoomOut =
+          e.key === '-' || e.key === '_' || e.code === 'Minus' || e.code === 'NumpadSubtract'
+        const isZoomIn =
+          e.key === '+' || e.key === '=' || e.code === 'Equal' || e.code === 'NumpadAdd'
         if (isFit || isZoomOut || isZoomIn) {
           e.preventDefault()
           if (isFit) handleFit()
@@ -470,7 +500,26 @@ export default function StudioCanvas({
       window.removeEventListener('keyup', onKeyUp)
       window.removeEventListener('blur', onBlur)
     }
-  }, [announce, canMerge, effectiveSelectedIds.length, finishPolygon, handleFit, handleZoomBy, interactive, onDeleteBlock, onMergeBlocks, onSelect, onToggleOverlays, polyVerts.length, selectedBlock, selectedId, shortcutMode, t, tool, vp.endPan])
+  }, [
+    announce,
+    canMerge,
+    effectiveSelectedIds.length,
+    finishPolygon,
+    handleFit,
+    handleZoomBy,
+    interactive,
+    onDeleteBlock,
+    onMergeBlocks,
+    onSelect,
+    onToggleOverlays,
+    polyVerts.length,
+    selectedBlock,
+    selectedId,
+    shortcutMode,
+    t,
+    tool,
+    vp.endPan,
+  ])
 
   useEffect(() => {
     if (!interactive) setPeekingRaw(false)
@@ -482,10 +531,13 @@ export default function StudioCanvas({
     if (!node) return
     const sx = node.scaleX()
     const sy = node.scaleY()
-    const points = clampPoints([
-      { x: node.x(), y: node.y() },
-      { x: node.x() + node.width() * sx, y: node.y() + node.height() * sy },
-    ], imageNatural)
+    const points = clampPoints(
+      [
+        { x: node.x(), y: node.y() },
+        { x: node.x() + node.width() * sx, y: node.y() + node.height() * sy },
+      ],
+      imageNatural,
+    )
     node.scale({ x: 1, y: 1 })
     onUpdateBlock(id, points)
   }
@@ -553,53 +605,75 @@ export default function StudioCanvas({
       : interactionTool === 'select'
         ? 'cursor-default'
         : 'cursor-crosshair'
-  const interactionHint = interactionTool === 'pan'
-    ? t('canvas.panHint')
-    : interactionTool === 'select'
-      ? t('canvas.selectHint')
-      : interactionTool === 'rect'
-        ? t('canvas.rectHint')
-        : interactionTool === 'split'
-          ? splitAxis === 'horizontal'
-            ? t('canvas.splitHintHorizontal')
-            : t('canvas.splitHintVertical')
-          : t('canvas.polygonHint')
+  const interactionHint =
+    interactionTool === 'pan'
+      ? t('canvas.panHint')
+      : interactionTool === 'select'
+        ? t('canvas.selectHint')
+        : interactionTool === 'rect'
+          ? t('canvas.rectHint')
+          : interactionTool === 'split'
+            ? splitAxis === 'horizontal'
+              ? t('canvas.splitHintHorizontal')
+              : t('canvas.splitHintVertical')
+            : t('canvas.polygonHint')
 
   useEffect(() => {
     const container = stageRef.current?.container()
     if (container) container.style.cursor = ''
   }, [interactionTool, stageRef, vp.isPanning])
 
-  const onCanvasKeyDown = useCallback((e: React.KeyboardEvent<HTMLDivElement>) => {
-    if (!interactive || isInteractiveTarget(e.target)) return
-    if (
-      selectedBlock &&
-      interactionTool === 'select' &&
-      !e.ctrlKey &&
-      !e.metaKey &&
-      (e.key === 'ArrowLeft' || e.key === 'ArrowRight' || e.key === 'ArrowUp' || e.key === 'ArrowDown')
-    ) {
-      e.preventDefault()
-      const step = e.shiftKey ? 20 : 4
-      const dx = e.key === 'ArrowLeft' ? -step : e.key === 'ArrowRight' ? step : 0
-      const dy = e.key === 'ArrowUp' ? -step : e.key === 'ArrowDown' ? step : 0
-      if (e.altKey) {
-        const next = nudgeResizeBlockPoints(selectedBlock.points, selectedBlock.kind, dx, dy, imageNatural)
-        onUpdateBlock(selectedBlock.id, next)
-        const box = bboxPoints(next)
-        announce(t('canvas.announceBlockResized', { w: Math.round(box.w), h: Math.round(box.h) }))
-      } else {
-        const next = moveBlockPoints(selectedBlock.points, dx, dy, imageNatural)
-        if (next !== selectedBlock.points) {
+  const onCanvasKeyDown = useCallback(
+    (e: React.KeyboardEvent<HTMLDivElement>) => {
+      if (!interactive || isInteractiveTarget(e.target)) return
+      if (
+        selectedBlock &&
+        interactionTool === 'select' &&
+        !e.ctrlKey &&
+        !e.metaKey &&
+        (e.key === 'ArrowLeft' ||
+          e.key === 'ArrowRight' ||
+          e.key === 'ArrowUp' ||
+          e.key === 'ArrowDown')
+      ) {
+        e.preventDefault()
+        const step = e.shiftKey ? 20 : 4
+        const dx = e.key === 'ArrowLeft' ? -step : e.key === 'ArrowRight' ? step : 0
+        const dy = e.key === 'ArrowUp' ? -step : e.key === 'ArrowDown' ? step : 0
+        if (e.altKey) {
+          const next = nudgeResizeBlockPoints(
+            selectedBlock.points,
+            selectedBlock.kind,
+            dx,
+            dy,
+            imageNatural,
+          )
           onUpdateBlock(selectedBlock.id, next)
           const box = bboxPoints(next)
-          announce(t('canvas.announceBlockMoved', { x: Math.round(box.x), y: Math.round(box.y) }))
+          announce(t('canvas.announceBlockResized', { w: Math.round(box.w), h: Math.round(box.h) }))
+        } else {
+          const next = moveBlockPoints(selectedBlock.points, dx, dy, imageNatural)
+          if (next !== selectedBlock.points) {
+            onUpdateBlock(selectedBlock.id, next)
+            const box = bboxPoints(next)
+            announce(t('canvas.announceBlockMoved', { x: Math.round(box.x), y: Math.round(box.y) }))
+          }
         }
+        return
       }
-      return
-    }
-    onViewportKeyDown(e)
-  }, [announce, imageNatural, interactionTool, interactive, onUpdateBlock, onViewportKeyDown, selectedBlock, t])
+      onViewportKeyDown(e)
+    },
+    [
+      announce,
+      imageNatural,
+      interactionTool,
+      interactive,
+      onUpdateBlock,
+      onViewportKeyDown,
+      selectedBlock,
+      t,
+    ],
+  )
 
   return (
     <div
@@ -612,11 +686,7 @@ export default function StudioCanvas({
       style={{ touchAction: 'none' }}
     >
       {/* Dedicated non-interactive image surface: all buttons and controls stay sibling DOM nodes. */}
-      <div
-        role="img"
-        aria-label={t('canvas.aria', { n: blocks.length })}
-        className="h-full w-full"
-      >
+      <div role="img" aria-label={t('canvas.aria', { n: blocks.length })} className="h-full w-full">
         {!image && imageNatural.w > 0 && (
           // Until the scan arrives, its shape is in its place.
           <span
@@ -631,221 +701,226 @@ export default function StudioCanvas({
           />
         )}
         <Stage
-        ref={stageRef}
-        width={containerSize.w}
-        height={containerSize.h}
-        x={viewport.x}
-        y={viewport.y}
-        scaleX={viewport.k}
-        scaleY={viewport.k}
-        onWheel={vp.onWheel}
-        onMouseDown={onMouseDown}
-        onMouseMove={onMouseMove}
-        onMouseUp={onMouseUp}
-        onMouseLeave={() => {
-          setSplitPointer(null)
-          if (vp.isPanning) vp.endPan()
-        }}
-        onClick={onStageClick}
-        onDblClick={onStageDblClick}
-        onTouchStart={(e) => {
-          markPress()
-          vp.onTouchStart(e)
-          if (e.evt.touches.length === 1 && interactionTool === 'pan') vp.startPan(e)
-        }}
-        onTouchMove={(e) => {
-          vp.onTouchMove(e)
-          if (e.evt.touches.length === 1 && vp.isPanning) vp.updatePan()
-        }}
-        onTouchEnd={(e) => {
-          vp.onTouchEnd(e)
-          if (e.evt.touches.length === 0) vp.endPan()
-        }}
-        className={canvasCursor}
-      >
-        <Layer ref={imageLayerRef} listening={false}>
-          <KonvaImage
-            image={image}
-            width={imageNatural.w}
-            height={imageNatural.h}
-          />
-        </Layer>
-        <Layer>
-          <BlockLayer
-            blocks={blocks}
-            selectedId={selectedId}
-            selectedIds={effectiveSelectedIds}
-            tool={interactionTool}
-            viewportK={viewport.k}
-            showFlow={showFlow}
-            visible={overlaysVisible}
-            opacity={effectiveOverlayOpacity}
-            colorFor={colorFor}
-            onSelect={selectOnClick}
-            onDragStart={onDragStart}
-            onDragMove={onDragMove}
-            onDragEnd={onDragEnd}
-            onRectTransformEnd={onRectTransformEnd}
-            onLineTransformEnd={onLineTransformEnd}
-          />
+          ref={stageRef}
+          width={containerSize.w}
+          height={containerSize.h}
+          x={viewport.x}
+          y={viewport.y}
+          scaleX={viewport.k}
+          scaleY={viewport.k}
+          onWheel={vp.onWheel}
+          onMouseDown={onMouseDown}
+          onMouseMove={onMouseMove}
+          onMouseUp={onMouseUp}
+          onMouseLeave={() => {
+            setSplitPointer(null)
+            if (vp.isPanning) vp.endPan()
+          }}
+          onClick={onStageClick}
+          onDblClick={onStageDblClick}
+          onTouchStart={(e) => {
+            markPress()
+            vp.onTouchStart(e)
+            if (e.evt.touches.length === 1 && interactionTool === 'pan') vp.startPan(e)
+          }}
+          onTouchMove={(e) => {
+            vp.onTouchMove(e)
+            if (e.evt.touches.length === 1 && vp.isPanning) vp.updatePan()
+          }}
+          onTouchEnd={(e) => {
+            vp.onTouchEnd(e)
+            if (e.evt.touches.length === 0) vp.endPan()
+          }}
+          className={canvasCursor}
+        >
+          <Layer ref={imageLayerRef} listening={false}>
+            <KonvaImage image={image} width={imageNatural.w} height={imageNatural.h} />
+          </Layer>
+          <Layer>
+            <BlockLayer
+              blocks={blocks}
+              selectedId={selectedId}
+              selectedIds={effectiveSelectedIds}
+              tool={interactionTool}
+              viewportK={viewport.k}
+              showFlow={showFlow}
+              visible={overlaysVisible}
+              opacity={effectiveOverlayOpacity}
+              colorFor={colorFor}
+              onSelect={selectOnClick}
+              onDragStart={onDragStart}
+              onDragMove={onDragMove}
+              onDragEnd={onDragEnd}
+              onRectTransformEnd={onRectTransformEnd}
+              onLineTransformEnd={onLineTransformEnd}
+            />
 
-          {/* Temporary preview outline for a selected pending prefill draft */}
-          {overlaysVisible && draftPreview && draftPreview.points.length >= 2 && (
-            draftPreview.points.length === 2 ? (() => {
-              const box = bboxPoints(draftPreview.points)
-              return (
-                <Rect
+            {/* Temporary preview outline for a selected pending prefill draft */}
+            {overlaysVisible &&
+              draftPreview &&
+              draftPreview.points.length >= 2 &&
+              (draftPreview.points.length === 2 ? (
+                (() => {
+                  const box = bboxPoints(draftPreview.points)
+                  return (
+                    <Rect
+                      name="draft-preview"
+                      x={box.x}
+                      y={box.y}
+                      width={box.w}
+                      height={box.h}
+                      stroke="#a3000e"
+                      fill="rgba(163, 0, 14, 0.08)"
+                      strokeWidth={sw}
+                      listening={false}
+                    />
+                  )
+                })()
+              ) : (
+                <Line
                   name="draft-preview"
-                  x={box.x}
-                  y={box.y}
-                  width={box.w}
-                  height={box.h}
+                  points={draftPreview.points.flatMap((p) => [p.x, p.y])}
+                  closed
                   stroke="#a3000e"
                   fill="rgba(163, 0, 14, 0.08)"
                   strokeWidth={sw}
                   listening={false}
                 />
-              )
-            })() : (
-              <Line
-                name="draft-preview"
-                points={draftPreview.points.flatMap((p) => [p.x, p.y])}
-                closed
-                stroke="#a3000e"
-                fill="rgba(163, 0, 14, 0.08)"
-                strokeWidth={sw}
-                listening={false}
-              />
-            )
-          )}
+              ))}
 
-          {/* rettangolo temporaneo (disegno) */}
-          {tempRect && (
-            <Rect
-              x={Math.min(tempRect[0].x, tempRect[1].x)}
-              y={Math.min(tempRect[0].y, tempRect[1].y)}
-              width={Math.abs(tempRect[1].x - tempRect[0].x)}
-              height={Math.abs(tempRect[1].y - tempRect[0].y)}
-              stroke="#a3000e"
-              strokeWidth={sw}
-              dash={[6 / viewport.k, 4 / viewport.k]}
-              listening={false}
-            />
-          )}
-
-          {/* preview poligono */}
-          {polyVerts.length > 0 && (
-            <Line
-              points={polyVerts.flatMap((p) => [p.x, p.y])}
-              closed={polyVerts.length >= 3}
-              stroke="#a3000e"
-              strokeWidth={sw}
-              dash={[4 / viewport.k, 3 / viewport.k]}
-              listening={false}
-            />
-          )}
-          {polyVerts.map((v, i) => (
-            <Rect
-              key={i}
-              x={v.x - 2 / viewport.k}
-              y={v.y - 2 / viewport.k}
-              width={4 / viewport.k}
-              height={4 / viewport.k}
-              fill="#a3000e"
-              listening={false}
-            />
-          ))}
-
-          {/* live cut guide clipped to hovered block */}
-          {splitPreview && (
-            <Group listening={false}>
-              <Line
-                points={[
-                  splitPreview.segment[0].x,
-                  splitPreview.segment[0].y,
-                  splitPreview.segment[1].x,
-                  splitPreview.segment[1].y,
-                ]}
+            {/* rettangolo temporaneo (disegno) */}
+            {tempRect && (
+              <Rect
+                x={Math.min(tempRect[0].x, tempRect[1].x)}
+                y={Math.min(tempRect[0].y, tempRect[1].y)}
+                width={Math.abs(tempRect[1].x - tempRect[0].x)}
+                height={Math.abs(tempRect[1].y - tempRect[0].y)}
                 stroke="#a3000e"
                 strokeWidth={sw}
                 dash={[6 / viewport.k, 4 / viewport.k]}
                 listening={false}
               />
-              <Label
-                x={
-                  splitAxis === 'horizontal'
-                    ? splitPreview.segment[1].x - 22 / viewport.k
-                    : splitPreview.segment[0].x - 9 / viewport.k
-                }
-                y={
-                  splitAxis === 'horizontal'
-                    ? splitPreview.segment[0].y - 9 / viewport.k
-                    : splitPreview.segment[1].y - 22 / viewport.k
-                }
+            )}
+
+            {/* preview poligono */}
+            {polyVerts.length > 0 && (
+              <Line
+                points={polyVerts.flatMap((p) => [p.x, p.y])}
+                closed={polyVerts.length >= 3}
+                stroke="#a3000e"
+                strokeWidth={sw}
+                dash={[4 / viewport.k, 3 / viewport.k]}
                 listening={false}
-              >
-                <Tag
-                  fill="#ffffff"
+              />
+            )}
+            {polyVerts.map((v, i) => (
+              <Rect
+                key={i}
+                x={v.x - 2 / viewport.k}
+                y={v.y - 2 / viewport.k}
+                width={4 / viewport.k}
+                height={4 / viewport.k}
+                fill="#a3000e"
+                listening={false}
+              />
+            ))}
+
+            {/* live cut guide clipped to hovered block */}
+            {splitPreview && (
+              <Group listening={false}>
+                <Line
+                  points={[
+                    splitPreview.segment[0].x,
+                    splitPreview.segment[0].y,
+                    splitPreview.segment[1].x,
+                    splitPreview.segment[1].y,
+                  ]}
                   stroke="#a3000e"
-                  strokeWidth={1.5 / viewport.k}
-                  cornerRadius={10 / viewport.k}
+                  strokeWidth={sw}
+                  dash={[6 / viewport.k, 4 / viewport.k]}
+                  listening={false}
                 />
-                <Text
-                  text="✂"
-                  fontSize={10 / viewport.k}
-                  padding={3 / viewport.k}
-                  fill="#a3000e"
-                />
-              </Label>
-            </Group>
-          )}
-        </Layer>
-        {overlay && (
-          <Layer>
-            {overlay.rects.map((rect, index) => {
-              const box = bboxPoints(rect.points)
-              const selected = rect.cluster === overlay.selected
-              return (
-                <Rect
-                  key={index}
-                  x={box.x}
-                  y={box.y}
-                  width={box.w}
-                  height={box.h}
-                  fill={withAlpha(rect.color, selected ? 0.24 : 0.12)}
-                  stroke={rect.color}
-                  strokeWidth={(selected ? 3 : 1.5) / viewport.k}
-                  dash={rect.dashed ? [6 / viewport.k, 4 / viewport.k] : undefined}
-                  listening={rect.listening}
-                  onClick={() => { if (!wasDrag()) overlay.onSelect(rect.cluster) }}
-                  onTap={() => overlay.onSelect(rect.cluster)}
-                />
-              )
-            })}
-            {/* The verdict in words at each area's corner, above its own box: a tag
-                is the same size on screen at any zoom. */}
-            {overlay.rects.map((rect, index) => {
-              if (!rect.tag) return null
-              const box = bboxPoints(rect.points)
-              const selected = rect.cluster === overlay.selected
-              return (
-                <Group key={`tag-${index}`} x={box.x} y={box.y} listening={false}>
-                  <Label y={-16 / viewport.k}>
-                    <Tag fill={rect.color} opacity={selected ? 1 : 0.9} cornerRadius={2 / viewport.k} />
-                    <Text
-                      text={rect.tag}
-                      fontSize={11 / viewport.k}
-                      fontStyle={selected ? 'bold' : 'normal'}
-                      padding={3 / viewport.k}
-                      fill="#ffffff"
-                    />
-                  </Label>
-                </Group>
-              )
-            })}
+                <Label
+                  x={
+                    splitAxis === 'horizontal'
+                      ? splitPreview.segment[1].x - 22 / viewport.k
+                      : splitPreview.segment[0].x - 9 / viewport.k
+                  }
+                  y={
+                    splitAxis === 'horizontal'
+                      ? splitPreview.segment[0].y - 9 / viewport.k
+                      : splitPreview.segment[1].y - 22 / viewport.k
+                  }
+                  listening={false}
+                >
+                  <Tag
+                    fill="#ffffff"
+                    stroke="#a3000e"
+                    strokeWidth={1.5 / viewport.k}
+                    cornerRadius={10 / viewport.k}
+                  />
+                  <Text
+                    text="✂"
+                    fontSize={10 / viewport.k}
+                    padding={3 / viewport.k}
+                    fill="#a3000e"
+                  />
+                </Label>
+              </Group>
+            )}
           </Layer>
-        )}
-      </Stage>
+          {overlay && (
+            <Layer>
+              {overlay.rects.map((rect, index) => {
+                const box = bboxPoints(rect.points)
+                const selected = rect.cluster === overlay.selected
+                return (
+                  <Rect
+                    key={index}
+                    x={box.x}
+                    y={box.y}
+                    width={box.w}
+                    height={box.h}
+                    fill={withAlpha(rect.color, selected ? 0.24 : 0.12)}
+                    stroke={rect.color}
+                    strokeWidth={(selected ? 3 : 1.5) / viewport.k}
+                    dash={rect.dashed ? [6 / viewport.k, 4 / viewport.k] : undefined}
+                    listening={rect.listening}
+                    onClick={() => {
+                      if (!wasDrag()) overlay.onSelect(rect.cluster)
+                    }}
+                    onTap={() => overlay.onSelect(rect.cluster)}
+                  />
+                )
+              })}
+              {/* The verdict in words at each area's corner, above its own box: a tag
+                is the same size on screen at any zoom. */}
+              {overlay.rects.map((rect, index) => {
+                if (!rect.tag) return null
+                const box = bboxPoints(rect.points)
+                const selected = rect.cluster === overlay.selected
+                return (
+                  <Group key={`tag-${index}`} x={box.x} y={box.y} listening={false}>
+                    <Label y={-16 / viewport.k}>
+                      <Tag
+                        fill={rect.color}
+                        opacity={selected ? 1 : 0.9}
+                        cornerRadius={2 / viewport.k}
+                      />
+                      <Text
+                        text={rect.tag}
+                        fontSize={11 / viewport.k}
+                        fontStyle={selected ? 'bold' : 'normal'}
+                        padding={3 / viewport.k}
+                        fill="#ffffff"
+                      />
+                    </Label>
+                  </Group>
+                )
+              })}
+            </Layer>
+          )}
+        </Stage>
       </div>
 
       {interactive && !overlay && (
@@ -887,7 +962,9 @@ export default function StudioCanvas({
       {containerSize.w >= 540 && (
         <p className="pointer-events-none absolute bottom-2 left-2 hidden max-w-[calc(100%-360px)] rounded-md border border-[color:var(--color-rule)] bg-[color:var(--color-sheet)] px-2 py-1 text-[11px] text-[color:var(--color-ink-2)] sm:block">
           {overlay ? t('consensus.canvasHint') : interactionHint}
-          {tool === 'polygon' && polyVerts.length >= 3 && ` — ${tn('canvas.vertices', polyVerts.length)}`}
+          {tool === 'polygon' &&
+            polyVerts.length >= 3 &&
+            ` — ${tn('canvas.vertices', polyVerts.length)}`}
         </p>
       )}
 

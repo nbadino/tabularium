@@ -1,5 +1,12 @@
 import { describe, expect, it, vi } from 'vitest'
-import { batchFiles, compareNames, mergeReports, sendWithRetry, sortFilesByName, splitByCheck } from './uploadBatches'
+import {
+  batchFiles,
+  compareNames,
+  mergeReports,
+  sendWithRetry,
+  sortFilesByName,
+  splitByCheck,
+} from './uploadBatches'
 
 describe('batchFiles', () => {
   it('keeps order and splits at the byte limit', () => {
@@ -15,12 +22,33 @@ describe('batchFiles', () => {
 describe('mergeReports', () => {
   it('sums counts and concatenates errors, skipped and failed names', () => {
     const r = mergeReports(
-      { found_files: 2, registered: 1, duplicates: 1, unsupported: 0, errors: ['a'], already_present: ['x.tif'] },
-      { found_files: 3, registered: 3, duplicates: 0, unsupported: 1, missing: 0, errors: ['b'], failed: ['y.tif'] },
+      {
+        found_files: 2,
+        registered: 1,
+        duplicates: 1,
+        unsupported: 0,
+        errors: ['a'],
+        already_present: ['x.tif'],
+      },
+      {
+        found_files: 3,
+        registered: 3,
+        duplicates: 0,
+        unsupported: 1,
+        missing: 0,
+        errors: ['b'],
+        failed: ['y.tif'],
+      },
     )
     expect(r).toEqual({
-      found_files: 5, registered: 4, duplicates: 1, unsupported: 1, missing: 0, errors: ['a', 'b'],
-      already_present: ['x.tif'], failed: ['y.tif'],
+      found_files: 5,
+      registered: 4,
+      duplicates: 1,
+      unsupported: 1,
+      missing: 0,
+      errors: ['a', 'b'],
+      already_present: ['x.tif'],
+      failed: ['y.tif'],
     })
   })
 })
@@ -28,7 +56,12 @@ describe('mergeReports', () => {
 describe('name order', () => {
   it('sorts numbers inside names naturally', () => {
     const names = ['LSI_5294_10.tif', 'LSI_5294_9.tif', 'LSI_5290_220.tif', 'lsi_5294_001.tif']
-    expect([...names].sort(compareNames)).toEqual(['LSI_5290_220.tif', 'lsi_5294_001.tif', 'LSI_5294_9.tif', 'LSI_5294_10.tif'])
+    expect([...names].sort(compareNames)).toEqual([
+      'LSI_5290_220.tif',
+      'lsi_5294_001.tif',
+      'LSI_5294_9.tif',
+      'LSI_5294_10.tif',
+    ])
   })
   it('sorts files by their path inside the chosen folder', () => {
     const files = [
@@ -52,7 +85,8 @@ describe('sendWithRetry', () => {
   const sleep = vi.fn(async () => {})
 
   it('sends again after a Cloudflare timeout and a network error', async () => {
-    const send = vi.fn()
+    const send = vi
+      .fn()
       .mockResolvedValueOnce(res(524))
       .mockRejectedValueOnce(new TypeError('Failed to fetch'))
       .mockResolvedValueOnce(res(200))
@@ -75,11 +109,17 @@ describe('sendWithRetry', () => {
     await expect(sendWithRetry(send, { delays: [1], sleep })).rejects.toThrow('Failed to fetch')
   })
   it('calls onRetry with attempt metadata during backoff waits', async () => {
-    const send = vi.fn()
+    const send = vi
+      .fn()
       .mockResolvedValueOnce(res(503))
       .mockRejectedValueOnce(new TypeError('Failed to fetch'))
       .mockResolvedValueOnce(res(200))
-    const retries: Array<{ attempt: number; maxAttempts: number; delayMs: number; status?: number }> = []
+    const retries: Array<{
+      attempt: number
+      maxAttempts: number
+      delayMs: number
+      status?: number
+    }> = []
     const r = await sendWithRetry(send, {
       delays: [2000, 5000],
       sleep,
@@ -110,7 +150,9 @@ describe('sendWithRetry', () => {
       throw new DOMException('Aborted', 'AbortError')
     })
     const onRetry = vi.fn()
-    await expect(sendWithRetry(send, { delays: [1000], signal: controller.signal, onRetry })).rejects.toMatchObject({ name: 'AbortError' })
+    await expect(
+      sendWithRetry(send, { delays: [1000], signal: controller.signal, onRetry }),
+    ).rejects.toMatchObject({ name: 'AbortError' })
     expect(send).toHaveBeenCalledTimes(1)
     expect(onRetry).not.toHaveBeenCalled()
   })

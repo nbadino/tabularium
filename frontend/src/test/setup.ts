@@ -7,7 +7,10 @@ import '@testing-library/jest-dom/vitest'
   class ResizeObserverStub {
     constructor(private readonly callback: ResizeObserverCallback) {}
     observe(target: Element) {
-      this.callback([{ target, contentRect: target.getBoundingClientRect() } as ResizeObserverEntry], this as unknown as ResizeObserver)
+      this.callback(
+        [{ target, contentRect: target.getBoundingClientRect() } as ResizeObserverEntry],
+        this as unknown as ResizeObserver,
+      )
     }
     unobserve() {}
     disconnect() {}
@@ -19,7 +22,10 @@ import '@testing-library/jest-dom/vitest'
   class IntersectionObserverStub {
     constructor(private readonly callback: IntersectionObserverCallback) {}
     observe(target: Element) {
-      this.callback([{ target, isIntersecting: true, intersectionRatio: 1 } as IntersectionObserverEntry], this as unknown as IntersectionObserver)
+      this.callback(
+        [{ target, isIntersecting: true, intersectionRatio: 1 } as IntersectionObserverEntry],
+        this as unknown as IntersectionObserver,
+      )
     }
     unobserve() {}
     disconnect() {}
@@ -57,7 +63,9 @@ import '@testing-library/jest-dom/vitest'
   if (!usable(globalThis.localStorage)) {
     const backing = new Map<string, string>()
     const shim: Storage = {
-      get length() { return backing.size },
+      get length() {
+        return backing.size
+      },
       key: (i: number) => Array.from(backing.keys())[i] ?? null,
       getItem: (k: string) => (backing.has(k) ? backing.get(k)! : null),
       setItem: (k: string, v: string) => void backing.set(String(k), String(v)),
@@ -65,10 +73,14 @@ import '@testing-library/jest-dom/vitest'
       clear: () => backing.clear(),
     }
     Object.defineProperty(globalThis, 'localStorage', {
-      value: shim, configurable: true, writable: true,
+      value: shim,
+      configurable: true,
+      writable: true,
     })
     Object.defineProperty(window, 'localStorage', {
-      value: shim, configurable: true, writable: true,
+      value: shim,
+      configurable: true,
+      writable: true,
     })
   }
 }

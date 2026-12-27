@@ -1,20 +1,21 @@
 """API of the persistent bulk recognition sessions."""
+
 from __future__ import annotations
 
 from typing import Annotated, Literal
 from urllib.parse import quote
 
-from fastapi import APIRouter, Depends, HTTPException, Query, Request
+from fastapi import APIRouter, Depends, Query, Request
 from fastapi.responses import JSONResponse, PlainTextResponse, Response, StreamingResponse
 from pydantic import BaseModel, Field
 
-from ..services import auth as authsvc
-from ..services import recognition as recognitionsvc
 from ..adapters import collections as collectionstore
 from ..adapters import runs as runstore
-from ..services.i18n import msg, parse_lang
-from .deps import CurrentUser, ResourceRead, ResourceWrite
 from ..errors import AppError
+from ..services import auth as authsvc
+from ..services import recognition as recognitionsvc
+from ..services.i18n import parse_lang
+from .deps import CurrentUser, ResourceRead, ResourceWrite
 
 router = APIRouter(
     tags=["recognition"],
@@ -47,7 +48,8 @@ def list_recognition_runs(
     runs = recognitionsvc.list_runs(project_id)
     if project_id is None and not authsvc.is_admin(user):
         runs = [
-            run for run in runs
+            run
+            for run in runs
             if authsvc.get_project_access(int(run["project_id"]), user) is not None
         ]
     return {"items": runs}
@@ -62,9 +64,9 @@ def create_recognition_run(
 ) -> dict:
     lang = parse_lang(request.headers.get("accept-language"))
     if payload.mode == "replace_all" and not payload.confirm:
-        raise AppError(409, 'prefill_confirm')
+        raise AppError(409, "prefill_confirm")
     if payload.stop_policy != "none" and payload.profile_id is None and not authsvc.is_admin(user):
-        raise AppError(403, 'only_admin_inference_off')
+        raise AppError(403, "only_admin_inference_off")
     return recognitionsvc.create_run(
         project_id,
         payload.page_ids,
@@ -89,7 +91,7 @@ def get_recognition_run(
     # weighed megabytes on a long session.
     run = recognitionsvc.get_run(run_id, results=result_page if result_page is not None else "none")
     if int(run["project_id"]) != project_id:
-        raise AppError(404, 'recognition_session_not_found')
+        raise AppError(404, "recognition_session_not_found")
     return run
 
 
@@ -98,7 +100,7 @@ def _run_in_project_or_404(run_id: int, project_id: int) -> None:
     project ids was the heaviest part of cancel, retry and export."""
     row = runstore.get(run_id)
     if row is None or int(row["project_id"]) != project_id:
-        raise AppError(404, 'recognition_session_not_found')
+        raise AppError(404, "recognition_session_not_found")
 
 
 @router.post("/api/projects/{project_id}/recognition-runs/{run_id}/cancel")
@@ -166,9 +168,9 @@ def export_recognition_run(
     lang = parse_lang(request.headers.get("accept-language"))
     if collection is not None and collection != "none":
         if not collection.isdigit():
-            raise AppError(400, 'collection_filter_invalid')
+            raise AppError(400, "collection_filter_invalid")
         if collectionstore.get(project_id, int(collection)) is None:
-            raise AppError(404, 'collection_not_found')
+            raise AppError(404, "collection_not_found")
     body, filename = recognitionsvc.export_document(
         run_id,
         scope,
@@ -183,11 +185,15 @@ def export_recognition_run(
     if format == "pdf":
         return StreamingResponse(body, media_type="application/pdf", headers=_attachment(filename))
     if format == "markdown":
-        return Response(body, media_type="text/markdown; charset=utf-8", headers=_attachment(filename))
+        return Response(
+            body, media_type="text/markdown; charset=utf-8", headers=_attachment(filename)
+        )
     if format == "text":
         return PlainTextResponse(body, headers=_attachment(filename))
     if format == "csv":
-        return Response("\ufeff" + body, media_type="text/csv; charset=utf-8", headers=_attachment(filename))
+        return Response(
+            "\ufeff" + body, media_type="text/csv; charset=utf-8", headers=_attachment(filename)
+        )
     return JSONResponse(body, headers=_attachment(filename, inline=True))
 
 
@@ -195,4 +201,6 @@ def _attachment(filename: str, *, inline: bool = False) -> dict[str, str]:
     """`Content-Disposition` with an ASCII fallback and the UTF-8 name (RFC 6266)."""
     fallback = filename.encode("ascii", "replace").decode().replace("?", "_").replace('"', "_")
     kind = "inline" if inline else "attachment"
-    return {"Content-Disposition": f"{kind}; filename=\"{fallback}\"; filename*=UTF-8''{quote(filename)}"}
+    return {
+        "Content-Disposition": f"{kind}; filename=\"{fallback}\"; filename*=UTF-8''{quote(filename)}"
+    }

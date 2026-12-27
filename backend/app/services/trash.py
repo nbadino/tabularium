@@ -4,6 +4,7 @@ Soft-deleted pages and projects stay in the database with ``deleted_at`` / ``del
 and retain their cached/uploaded files on disk until permanently purged or expired after
 ``TRASH_RETENTION_DAYS``. External ``archive_dir`` files are never removed.
 """
+
 from __future__ import annotations
 
 import logging

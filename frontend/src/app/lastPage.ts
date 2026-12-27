@@ -14,13 +14,18 @@ const key = (userId: number | null | undefined) => `tabularium.lastPage.${userId
 export function readLastPage(userId: number | null | undefined): LastPage | null {
   try {
     const value = JSON.parse(localStorage.getItem(key(userId)) ?? 'null') as LastPage | null
-    return value && Number.isInteger(value.projectId) && Number.isInteger(value.pageId) ? value : null
+    return value && Number.isInteger(value.projectId) && Number.isInteger(value.pageId)
+      ? value
+      : null
   } catch {
     return null
   }
 }
 
-export function writeLastPage(userId: number | null | undefined, value: Omit<LastPage, 'at'>): void {
+export function writeLastPage(
+  userId: number | null | undefined,
+  value: Omit<LastPage, 'at'>,
+): void {
   try {
     localStorage.setItem(key(userId), JSON.stringify({ ...value, at: new Date().toISOString() }))
   } catch {

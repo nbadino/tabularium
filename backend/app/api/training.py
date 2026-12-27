@@ -1,4 +1,5 @@
 """Training API: GPU state, start/stop of a run, status and log streaming over SSE."""
+
 from __future__ import annotations
 
 import asyncio
@@ -10,15 +11,13 @@ from fastapi import APIRouter, Depends, Request
 from fastapi.responses import StreamingResponse
 
 from ..db import connect
-from ..schemas import TrainConfig
-from ..services import trainer
-from ..services import custom_models
-from ..services import checkpoint_prepare, auto_training
-from ..services.i18n import parse_lang
-from ..services import auth as authsvc
-from ..services import audit as auditsvc
-from .deps import ResourceRead, ResourceWrite
 from ..errors import AppError, raise_mapped_error
+from ..schemas import TrainConfig
+from ..services import audit as auditsvc
+from ..services import auth as authsvc
+from ..services import auto_training, checkpoint_prepare, custom_models, trainer
+from ..services.i18n import parse_lang
+from .deps import ResourceRead, ResourceWrite
 
 router = APIRouter(
     tags=["training"],
@@ -64,7 +63,14 @@ def training_start(
             lang=lang,
         )
         with connect() as conn:
-            auditsvc.record(conn, user, "training.started", resource_type="project", resource_id=project_id, payload={"run_id": result.get("run", {}).get("run_id")})
+            auditsvc.record(
+                conn,
+                user,
+                "training.started",
+                resource_type="project",
+                resource_id=project_id,
+                payload={"run_id": result.get("run", {}).get("run_id")},
+            )
         return result
     except (FileNotFoundError, ValueError, NotImplementedError) as exc:
         raise_mapped_error(400, "training_start_failed", exc, logger=logger)
@@ -118,7 +124,9 @@ def training_stop(
     _require_project(project_id)
     result = trainer.stop_run(project_id)
     with connect() as conn:
-        auditsvc.record(conn, user, "training.stopped", resource_type="project", resource_id=project_id)
+        auditsvc.record(
+            conn, user, "training.stopped", resource_type="project", resource_id=project_id
+        )
     return result
 
 
@@ -132,7 +140,8 @@ def training_cleanup(
     _require_project(project_id)
     try:
         result = trainer.cleanup_remote_run(
-            project_id, str(payload.get("run_id") or ""),
+            project_id,
+            str(payload.get("run_id") or ""),
             discard_unrecovered=payload.get("discard_unrecovered") is True,
         )
     except (FileNotFoundError, ValueError) as exc:
@@ -243,12 +252,12 @@ def training_auto(
     _require_project(project_id)
     cfg_in = payload.get("config")
     if not isinstance(cfg_in, dict):
-        raise AppError(400, 'training_config_missing')
+        raise AppError(400, "training_config_missing")
     cfg = TrainConfig(**cfg_in).model_dump(exclude_unset=True)
     ref = str(payload.get("credential_ref") or "vault:vast_api_key").strip()
     api_key = str(payload.get("api_key") or "").strip() or vault.get(ref)
     if not api_key:
-        raise AppError(400, 'vast_key_missing')
+        raise AppError(400, "vast_key_missing")
     try:
         job = auto_training.start_auto(
             project_id,
@@ -276,7 +285,11 @@ def training_auto(
             "training.auto_started",
             resource_type="project",
             resource_id=project_id,
-            payload={"job_id": job["id"], "adapter_id": job["adapter_id"], "profile": job["profile"]},
+            payload={
+                "job_id": job["id"],
+                "adapter_id": job["adapter_id"],
+                "profile": job["profile"],
+            },
         )
     return job
 
@@ -380,7 +393,7 @@ def training_stream(
             if not st["active"] and state in ("finished", "failed", "stopped"):
                 # ends shortly after the run ends
                 if idle >= 5:
-                    yield "data: {\"state\": \"done\"}\n\n"
+                    yield 'data: {"state": "done"}\n\n'
                     break
             await asyncio.sleep(2.0)
 

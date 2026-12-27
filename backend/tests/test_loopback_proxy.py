@@ -3,12 +3,12 @@
 macOS hands Python its system proxy; a network one without a localhost exception sent every
 readiness probe and recognition to the proxy, so a local MLX server stayed "loading" forever.
 """
+
 from __future__ import annotations
 
 import urllib.request
 
 import requests
-
 from app import config
 
 _NAMES = ("http_proxy", "https_proxy", "no_proxy", "HTTP_PROXY", "HTTPS_PROXY", "NO_PROXY")
@@ -24,9 +24,15 @@ def test_a_system_proxy_is_kept_for_the_internet_and_skipped_for_loopback(monkey
     _clean(monkeypatch, {"http": "http://proxy.example:8080"})
     config.bypass_proxy_for_loopback()
     assert urllib.request.getproxies_environment()["http"] == "http://proxy.example:8080"
-    for url in ("http://127.0.0.1:8889/v1/models", "http://localhost:8889/v1", "http://[::1]:8889/v1"):
+    for url in (
+        "http://127.0.0.1:8889/v1/models",
+        "http://localhost:8889/v1",
+        "http://[::1]:8889/v1",
+    ):
         assert requests.utils.should_bypass_proxies(url, None), url
-        assert urllib.request.proxy_bypass_environment(url.split("/")[2].rsplit(":", 1)[0].strip("[]"))
+        assert urllib.request.proxy_bypass_environment(
+            url.split("/")[2].rsplit(":", 1)[0].strip("[]")
+        )
     assert not requests.utils.should_bypass_proxies("https://huggingface.co/api/models", None)
 
 

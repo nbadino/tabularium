@@ -4,10 +4,10 @@ The device-code flow does not exist (neither in `huggingface_hub` nor on hugging
 /oauth/device/code` answers 404): the connection goes through a user token, and these tests pin
 the contract of that path.
 """
+
 from __future__ import annotations
 
 import pytest
-
 from app.services import huggingface_auth
 
 

@@ -1,12 +1,12 @@
 """The check for a newer release: never an error, cached, can be turned off."""
+
 from __future__ import annotations
 
 import pytest
-from fastapi.testclient import TestClient
-
 from app import config
 from app.main import app
 from app.services import update_check
+from fastapi.testclient import TestClient
 
 
 @pytest.fixture(autouse=True)
@@ -21,7 +21,11 @@ def _release(tag: str):
 
     def fake():
         calls.append(tag)
-        return {"latest": tag.lstrip("v"), "url": f"https://example.test/{tag}", "published_at": None}
+        return {
+            "latest": tag.lstrip("v"),
+            "url": f"https://example.test/{tag}",
+            "published_at": None,
+        }
 
     return fake, calls
 

@@ -1,23 +1,38 @@
 import { useEffect, useRef, useState } from 'react'
 import { useSearchParams } from 'react-router'
-import { ApiError, apiGet, apiPost } from '../lib/api'
-import type { AutoTrainingJob, GpuInfo, TrainConfigBody, TrainingPreflight, TrainingRun, TrainingRunItem, TrainingStatus } from '../lib/types'
-import { ErrorNotice, Field, Module, Notice, PageHeader, Select } from '../app/ui'
-import { runStateLabel } from '../lib/vocab'
-import { formatShortDate } from '../lib/dates'
+import { useProjects, useRouteProjectId, writeActiveProject } from '../app/activeProject'
+import { useConfirm } from '../app/confirm'
+import { useLiveAnnounce } from '../app/LiveAnnouncer'
 import { useModelNames } from '../app/models/names'
 import { PipelineStrip } from '../app/PipelineView'
 import { buildPipeline, datasetUsable, usePipelineState } from '../app/pipeline'
-import { useProjects, useRouteProjectId, writeActiveProject } from '../app/activeProject'
-import TrainingConfigForm, { effectiveExecutor } from './training/TrainingConfigForm'
-import TrainingStatusPanel from './training/TrainingStatusPanel'
-import TrainingDashboard, { type GpuPoint, type PreparePoint } from './training/TrainingDashboard'
-import { BASE_CFG } from './training/presets'
+import { ErrorNotice, Field, Module, Notice, PageHeader, Select } from '../app/ui'
 import { useI18n } from '../i18n'
-import { useConfirm } from '../app/confirm'
-import { useLiveAnnounce } from '../app/LiveAnnouncer'
+import { ApiError, apiGet, apiPost } from '../lib/api'
+import { formatShortDate } from '../lib/dates'
+import type {
+  AutoTrainingJob,
+  GpuInfo,
+  TrainConfigBody,
+  TrainingPreflight,
+  TrainingRun,
+  TrainingRunItem,
+  TrainingStatus,
+} from '../lib/types'
+import { runStateLabel } from '../lib/vocab'
+import { BASE_CFG } from './training/presets'
+import TrainingConfigForm, { effectiveExecutor } from './training/TrainingConfigForm'
+import TrainingDashboard, { type GpuPoint, type PreparePoint } from './training/TrainingDashboard'
+import TrainingStatusPanel from './training/TrainingStatusPanel'
 
-const ACTIVE_AUTO_STATES = ['queued', 'renting', 'waiting_ssh', 'provisioning', 'starting', 'running'] as const
+const ACTIVE_AUTO_STATES = [
+  'queued',
+  'renting',
+  'waiting_ssh',
+  'provisioning',
+  'starting',
+  'running',
+] as const
 const AUTO_POLL_BACKOFF_MS = [4000, 8000, 16000, 30000] as const
 
 function isActiveAutoState(state?: string | null): boolean {
@@ -40,15 +55,20 @@ export default function TrainingPage() {
   const announce = useLiveAnnounce()
   const nameOf = useModelNames()
   const [params, setParams] = useSearchParams()
-  const [view, setViewState] = useState<'monitor' | 'configure'>(() => params.get('view') === 'new' ? 'configure' : 'monitor')
+  const [view, setViewState] = useState<'monitor' | 'configure'>(() =>
+    params.get('view') === 'new' ? 'configure' : 'monitor',
+  )
   const setView = (next: 'monitor' | 'configure') => {
     setViewState(next)
-    setParams((current) => {
-      const updated = new URLSearchParams(current)
-      if (next === 'configure') updated.set('view', 'new')
-      else updated.delete('view')
-      return updated
-    }, { replace: true })
+    setParams(
+      (current) => {
+        const updated = new URLSearchParams(current)
+        if (next === 'configure') updated.set('view', 'new')
+        else updated.delete('view')
+        return updated
+      },
+      { replace: true },
+    )
   }
   useEffect(() => setViewState(params.get('view') === 'new' ? 'configure' : 'monitor'), [params])
   const [projectId, setProjectId] = useState<number | ''>('')
@@ -105,7 +125,9 @@ export default function TrainingPage() {
     apiGet<AutoTrainingJob>(`/projects/${projectId}/training/auto/${saved}`)
       .then((job) => {
         if (!alive) return
-        setAutoJob((prev) => (prev && isActiveAutoState(prev.state) && prev.id !== job.id ? prev : job))
+        setAutoJob((prev) =>
+          prev && isActiveAutoState(prev.state) && prev.id !== job.id ? prev : job,
+        )
         if (isActiveAutoState(job.state)) setView('monitor')
         if (job.run_id) setSelectedRunId(job.run_id)
       })
@@ -130,10 +152,19 @@ export default function TrainingPage() {
     let retryAttempt = 0
     const tick = async () => {
       try {
-        let job = await apiGet<AutoTrainingJob>(`/projects/${projectId}/training/auto/${autoJob.id}`)
+        let job = await apiGet<AutoTrainingJob>(
+          `/projects/${projectId}/training/auto/${autoJob.id}`,
+        )
         if (job.state === 'starting' && !job.run_id) {
-          const history = await apiGet<{ items: TrainingRunItem[] }>(`/projects/${projectId}/training/runs`)
-          const candidate = history.items.find((item) => item.adapter_id === job.adapter_id && item.started_at && Date.parse(item.started_at) >= Date.parse(job.created_at))
+          const history = await apiGet<{ items: TrainingRunItem[] }>(
+            `/projects/${projectId}/training/runs`,
+          )
+          const candidate = history.items.find(
+            (item) =>
+              item.adapter_id === job.adapter_id &&
+              item.started_at &&
+              Date.parse(item.started_at) >= Date.parse(job.created_at),
+          )
           if (candidate) {
             job = { ...job, run_id: candidate.run_id, phase: 'sync' }
             setRuns(history.items)
@@ -267,9 +298,12 @@ export default function TrainingPage() {
         }
         if (cancelled) return
         setStatus(s)
-        const automaticActive = isActiveAutoState(autoJob?.state) || isActiveAutoState(s.auto_job?.state)
+        const automaticActive =
+          isActiveAutoState(autoJob?.state) || isActiveAutoState(s.auto_job?.state)
         const terminal =
-          !automaticActive && !s.active && !['running', 'queued', 'starting'].includes(s.run?.prepare_job?.state ?? '') &&
+          !automaticActive &&
+          !s.active &&
+          !['running', 'queued', 'starting'].includes(s.run?.prepare_job?.state ?? '') &&
           !['running', 'queued'].includes(s.run?.comparison_job?.state ?? '') &&
           (!s.run ||
             s.run.state === 'finished' ||
@@ -306,7 +340,15 @@ export default function TrainingPage() {
     model_path: cfg.model_path?.trim() ? cfg.model_path.trim() : undefined,
   })
 
-  const startAuto = async (maxDph: number, hosts: { datacenterOnly: boolean; verifiedOnly: boolean; goldEval: boolean; goldEvalMinutes: number }) => {
+  const startAuto = async (
+    maxDph: number,
+    hosts: {
+      datacenterOnly: boolean
+      verifiedOnly: boolean
+      goldEval: boolean
+      goldEvalMinutes: number
+    },
+  ) => {
     if (projectId === '') return
     const dph = Math.max(0.1, Number(maxDph) || 1)
     const modelName = nameOf(cfg.adapter_id ?? '') ?? cfg.adapter_id ?? '—'
@@ -314,7 +356,8 @@ export default function TrainingPage() {
       hosts.datacenterOnly ? t('training.auto.datacenterOnly') : null,
       hosts.verifiedOnly ? t('training.auto.verifiedOnly') : null,
     ].filter(Boolean)
-    const hostsLabel = activeFilters.length > 0 ? activeFilters.join(', ') : t('training.auto.hostsAny')
+    const hostsLabel =
+      activeFilters.length > 0 ? activeFilters.join(', ') : t('training.auto.hostsAny')
     const baseConfirmMessage = t('training.auto.confirmMessage', {
       model: modelName,
       dph: dph.toFixed(2),
@@ -377,9 +420,12 @@ export default function TrainingPage() {
     setAutoCancelBusy(true)
     setAutoError(null)
     try {
-      const job = await apiPost<AutoTrainingJob>(`/projects/${projectId}/training/auto/${autoJob.id}/cancel`, {
-        credential_ref: 'vault:vast_api_key',
-      })
+      const job = await apiPost<AutoTrainingJob>(
+        `/projects/${projectId}/training/auto/${autoJob.id}/cancel`,
+        {
+          credential_ref: 'vault:vast_api_key',
+        },
+      )
       setAutoJob(job)
       setAutoReconnecting(false)
       window.localStorage.removeItem(`tabularium.auto.${projectId}`)
@@ -413,7 +459,10 @@ export default function TrainingPage() {
 
   // The preliminary checks are read while filling in the form, not at the click: what will block
   // the run is written next to the button, with the cause.
-  const { workflow, dataset } = usePipelineState(projectId === '' ? null : projectId, { training: false, runs: false })
+  const { workflow, dataset } = usePipelineState(projectId === '' ? null : projectId, {
+    training: false,
+    runs: false,
+  })
   useEffect(() => {
     if (projectId === '' || executor === null) {
       setPreflight(null)
@@ -424,8 +473,18 @@ export default function TrainingPage() {
     setPreflightLoading(true)
     const timer = setTimeout(() => {
       apiPost<TrainingPreflight>(`/projects/${projectId}/training/preflight`, requestBody())
-        .then((out) => { if (alive) { setPreflight(out); setPreflightError(null) } })
-        .catch((e) => { if (alive) { setPreflight(null); setPreflightError(e) } })
+        .then((out) => {
+          if (alive) {
+            setPreflight(out)
+            setPreflightError(null)
+          }
+        })
+        .catch((e) => {
+          if (alive) {
+            setPreflight(null)
+            setPreflightError(e)
+          }
+        })
         .finally(() => alive && setPreflightLoading(false))
     }, 400)
     return () => {
@@ -440,7 +499,10 @@ export default function TrainingPage() {
     setBusy(true)
     setError(null)
     try {
-      const started = await apiPost<TrainingStatus>(`/projects/${projectId}/training/start`, requestBody())
+      const started = await apiPost<TrainingStatus>(
+        `/projects/${projectId}/training/start`,
+        requestBody(),
+      )
       setStatus(started)
       // A new run must not stay hidden behind the old run chosen in the history.
       setSelectedRunId(started.run?.run_id ?? null)
@@ -519,7 +581,10 @@ export default function TrainingPage() {
     lr: m.lr,
   }))
   const gpuList = gpuInfo.length ? gpuInfo : (status?.gpu ?? [])
-  const provisioning = Boolean(autoJob && ['queued', 'renting', 'waiting_ssh', 'provisioning', 'starting'].includes(autoJob.state))
+  const provisioning = Boolean(
+    autoJob &&
+      ['queued', 'renting', 'waiting_ssh', 'provisioning', 'starting'].includes(autoJob.state),
+  )
   const autoActive = Boolean(autoJob && isActiveAutoState(autoJob.state))
   const autoWithoutRun = Boolean(autoJob && !autoJob.run_id && autoJob.state !== 'finished')
   const remoteRun = status?.run?.config?.executor != null && status.run.config.executor !== 'local'
@@ -529,7 +594,9 @@ export default function TrainingPage() {
         autoJob.offer?.gpu_name ?? null,
         autoJob.offer?.dph_total != null ? `$${autoJob.offer.dph_total.toFixed(3)}/h` : null,
         t(autoPhaseKey(autoJob.phase)),
-      ].filter(Boolean).join(' · ')
+      ]
+        .filter(Boolean)
+        .join(' · ')
     : ''
 
   useEffect(() => {
@@ -538,26 +605,36 @@ export default function TrainingPage() {
       announce('', { dedupeKey: key })
       return
     }
-    announce(`${t('training.auto.activeBannerTitle')} — ${t(autoPhaseKey(autoJob.phase))}`, { dedupeKey: key })
+    announce(`${t('training.auto.activeBannerTitle')} — ${t(autoPhaseKey(autoJob.phase))}`, {
+      dedupeKey: key,
+    })
   }, [autoActive, autoJob, announce, t])
 
   return (
     <div className="p-3">
-      <PageHeader title={t('training.pageTitle')} aux={routeProjectId == null ? (
-        <div className="w-[min(24rem,100%)]">
-          <Field label={t('training.project')}>
-            <Select
-              ariaLabel={t('training.project')}
-              value={String(projectId)}
-              onChange={(v) => onProject(v === '' ? '' : Number(v))}
-              options={[
-                { value: '', label: t('common.chooseProject') },
-                ...projects.map((project) => ({ value: String(project.id), label: project.name })),
-              ]}
-            />
-          </Field>
-        </div>
-      ) : undefined} />
+      <PageHeader
+        title={t('training.pageTitle')}
+        aux={
+          routeProjectId == null ? (
+            <div className="w-[min(24rem,100%)]">
+              <Field label={t('training.project')}>
+                <Select
+                  ariaLabel={t('training.project')}
+                  value={String(projectId)}
+                  onChange={(v) => onProject(v === '' ? '' : Number(v))}
+                  options={[
+                    { value: '', label: t('common.chooseProject') },
+                    ...projects.map((project) => ({
+                      value: String(project.id),
+                      label: project.name,
+                    })),
+                  ]}
+                />
+              </Field>
+            </div>
+          ) : undefined
+        }
+      />
 
       {error != null && (
         <div className="mb-3">
@@ -568,134 +645,209 @@ export default function TrainingPage() {
       {projectId !== '' && <PipelineStrip stages={stages} here="train" />}
 
       <div role="group" aria-label={t('training.workspace')} className="mb-3 flex flex-wrap gap-2">
-        <button type="button" aria-pressed={view === 'monitor'} className={`workspace-tab ${view === 'monitor' ? 'is-active' : ''}`} onClick={() => setView('monitor')}>{t('training.monitor')}</button>
-        <button type="button" aria-pressed={view === 'configure'} className={`workspace-tab ${view === 'configure' ? 'is-active' : ''}`} onClick={() => setView('configure')}>{t('training.newTraining')}</button>
+        <button
+          type="button"
+          aria-pressed={view === 'monitor'}
+          className={`workspace-tab ${view === 'monitor' ? 'is-active' : ''}`}
+          onClick={() => setView('monitor')}
+        >
+          {t('training.monitor')}
+        </button>
+        <button
+          type="button"
+          aria-pressed={view === 'configure'}
+          className={`workspace-tab ${view === 'configure' ? 'is-active' : ''}`}
+          onClick={() => setView('configure')}
+        >
+          {t('training.newTraining')}
+        </button>
       </div>
 
-      {view === 'monitor' && projectId !== '' && <>
-        {!provisioning && runs.length > 0 && <div className="mb-3 flex flex-wrap items-end gap-3">
-          <div className="min-w-0 flex-1">
-            <Field label={t('training.runHistory')}>
-              <Select
-                ariaLabel={t('training.runHistory')}
-                value={selectedRunId ?? ''}
-                onChange={(v) => { setStatus(null); setSelectedRunId(v); if (autoWithoutRun) setAutoJob(null) }}
-                options={runs.map((item) => ({
-                  value: item.run_id,
-                  label: `${formatShortDate(item.started_at, locale) || item.run_id} · ${nameOf(item.adapter_id ?? '') ?? item.adapter_id} · ${item.run_id === status?.run?.run_id && ['running', 'queued', 'starting'].includes(status?.run?.prepare_job?.state ?? '') ? t('training.dashboard.phasePrepare') : runStateLabel(item.state)}`,
-                }))}
-              />
-            </Field>
-          </div>
-          {selectedRunId && status?.run?.checkpoint && !status.active && !['running', 'queued', 'starting'].includes(status?.run?.prepare_job?.state ?? '') && <button type="button" className="btn mb-1" onClick={() => onResumeRun(selectedRunId)}>{t('training.resumeThisRun')}</button>}
-          {status?.active && <button type="button" className="btn btn-danger mb-1" disabled={busy} onClick={() => void stop()}>{stopArmed ? t('training.confirmStop') : t('training.stopRun')}</button>}
-        </div>}
-        {autoError != null && <ErrorNotice error={autoError} onDismiss={() => setAutoError(null)} />}
-        {autoActive && autoJob && (
-          <section className="mb-3 flex flex-wrap items-center justify-between gap-3 rounded-md border border-[color:var(--color-rule)] bg-[color:var(--color-fill)] px-4 py-3">
-            <div className="flex flex-wrap items-center gap-x-3 gap-y-1">
-              <span className="text-[13px] font-semibold text-[color:var(--color-ink)]">
-                {t('training.auto.activeBannerTitle')}
-              </span>
-              {autoBarMeta && (
-                <span className="mono text-[12px] text-[color:var(--color-ink-2)]">{autoBarMeta}</span>
-              )}
-              {autoReconnecting && (
+      {view === 'monitor' && projectId !== '' && (
+        <>
+          {!provisioning && runs.length > 0 && (
+            <div className="mb-3 flex flex-wrap items-end gap-3">
+              <div className="min-w-0 flex-1">
+                <Field label={t('training.runHistory')}>
+                  <Select
+                    ariaLabel={t('training.runHistory')}
+                    value={selectedRunId ?? ''}
+                    onChange={(v) => {
+                      setStatus(null)
+                      setSelectedRunId(v)
+                      if (autoWithoutRun) setAutoJob(null)
+                    }}
+                    options={runs.map((item) => ({
+                      value: item.run_id,
+                      label: `${formatShortDate(item.started_at, locale) || item.run_id} · ${nameOf(item.adapter_id ?? '') ?? item.adapter_id} · ${item.run_id === status?.run?.run_id && ['running', 'queued', 'starting'].includes(status?.run?.prepare_job?.state ?? '') ? t('training.dashboard.phasePrepare') : runStateLabel(item.state)}`,
+                    }))}
+                  />
+                </Field>
+              </div>
+              {selectedRunId &&
+                status?.run?.checkpoint &&
+                !status.active &&
+                !['running', 'queued', 'starting'].includes(
+                  status?.run?.prepare_job?.state ?? '',
+                ) && (
+                  <button
+                    type="button"
+                    className="btn mb-1"
+                    onClick={() => onResumeRun(selectedRunId)}
+                  >
+                    {t('training.resumeThisRun')}
+                  </button>
+                )}
+              {status?.active && (
                 <button
                   type="button"
-                  className="text-[12px] text-[color:var(--color-ink-2)] underline underline-offset-2 hover:text-[color:var(--color-ink)]"
-                  onClick={() => setAutoRetryNonce((n) => n + 1)}
+                  className="btn btn-danger mb-1"
+                  disabled={busy}
+                  onClick={() => void stop()}
                 >
-                  {t('training.auto.reconnectingRetry')}
+                  {stopArmed ? t('training.confirmStop') : t('training.stopRun')}
                 </button>
               )}
             </div>
-            <button
-              type="button"
-              className="btn shrink-0"
-              disabled={autoCancelBusy}
-              onClick={() => void cancelAuto()}
-            >
-              {autoCancelBusy ? t('training.auto.cancelling') : t('training.auto.cancel')}
-            </button>
-          </section>
-        )}
-        {!autoWithoutRun && status?.run?.state === 'finished' && !['running', 'queued', 'starting', 'finished'].includes(status.run.prepare_job?.state ?? '') && <div className="mb-3">
-          <Notice tone={status.run.prepare_job?.state === 'failed' ? 'warn' : 'neutral'}>
-            {t('ux.nextPrepareBody')}{' '}
-            <a href="#training-checkpoint" className="font-semibold underline underline-offset-2">{t('training.prepareCheckpoint')}</a>
-          </Notice>
-        </div>}
-        <TrainingDashboard
-          projectId={projectId}
-          status={autoWithoutRun ? null : status}
-          autoJob={autoJob}
-          metricsData={autoWithoutRun ? [] : metricsData}
-          gpuHistory={autoWithoutRun ? [] : gpuHistory}
-          prepareHistory={autoWithoutRun ? [] : prepareHistory}
-          runs={autoWithoutRun ? [] : runs}
-          remote={remoteRun}
-          onRecover={() => void recoverRun()}
-          recoverBusy={recoverBusy}
-          recoverError={recoverError}
-          onDismissRecoverError={() => setRecoverError(null)}
-        />
-        {!status?.run && !provisioning && <Module tab={t('training.monitor')} quiet>
-          <p className="mb-3 text-[13px]">{t('training.noRun')}</p>
-          <button type="button" className="btn btn-primary" onClick={() => setView('configure')}>{t('training.newTraining')}</button>
-        </Module>}
-      </>}
-
-      {view === 'configure' && <div className="max-w-5xl">
-        <TrainingConfigForm
-          hideProject
-          projects={projects}
-          projectId={projectId}
-          cfg={cfg}
-          busy={busy}
-          isActive={status?.active === true}
-          datasetReady={datasetUsable(dataset)}
-          stopArmed={stopArmed}
-          localGpu={localGpu}
-          preflight={preflight}
-          preflightError={preflightError}
-          preflightLoading={preflightLoading}
-          onProjectChange={onProject}
-          onConfigChange={set}
-          onStart={() => void start()}
-          onStop={() => void stop()}
-          autoJob={autoJob && isActiveAutoState(autoJob.state) ? autoJob : null}
-          autoBusy={autoBusy}
-          autoCancelBusy={autoCancelBusy}
-          autoError={autoError}
-          onAutoStart={(maxDph, hosts) => void startAuto(maxDph, hosts)}
-          onAutoCancel={() => void cancelAuto()}
-        />
-      </div>}
-      {view === 'monitor' && !autoWithoutRun && status?.run && status.run.comparison_job?.state !== 'running' && ['finished', 'failed', 'stopped', 'error'].includes(status.run.state) && <div id="training-checkpoint" className="scroll-mt-3">
-        <TrainingStatusPanel
-          hideRunSelector
-          projectId={projectId}
-          status={status}
-          gpuList={gpuList}
-          state={state}
-          canCleanup={Boolean(
-            status?.run &&
-              !status.run.remote_cleaned_at &&
-              status.run.state !== 'running' &&
-              status.run.state !== 'starting' &&
-              status.run.config?.executor &&
-              status.run.config.executor !== 'local',
           )}
-          cleanupArmed={cleanupArmed}
-          onCleanup={() => void cleanupRemote()}
-          remote={remoteRun}
-          runs={runs}
-          selectedRunId={selectedRunId}
-          onSelectRun={setSelectedRunId}
-          onResumeRun={onResumeRun}
-        />
-      </div>}
+          {autoError != null && (
+            <ErrorNotice error={autoError} onDismiss={() => setAutoError(null)} />
+          )}
+          {autoActive && autoJob && (
+            <section className="mb-3 flex flex-wrap items-center justify-between gap-3 rounded-md border border-[color:var(--color-rule)] bg-[color:var(--color-fill)] px-4 py-3">
+              <div className="flex flex-wrap items-center gap-x-3 gap-y-1">
+                <span className="text-[13px] font-semibold text-[color:var(--color-ink)]">
+                  {t('training.auto.activeBannerTitle')}
+                </span>
+                {autoBarMeta && (
+                  <span className="mono text-[12px] text-[color:var(--color-ink-2)]">
+                    {autoBarMeta}
+                  </span>
+                )}
+                {autoReconnecting && (
+                  <button
+                    type="button"
+                    className="text-[12px] text-[color:var(--color-ink-2)] underline underline-offset-2 hover:text-[color:var(--color-ink)]"
+                    onClick={() => setAutoRetryNonce((n) => n + 1)}
+                  >
+                    {t('training.auto.reconnectingRetry')}
+                  </button>
+                )}
+              </div>
+              <button
+                type="button"
+                className="btn shrink-0"
+                disabled={autoCancelBusy}
+                onClick={() => void cancelAuto()}
+              >
+                {autoCancelBusy ? t('training.auto.cancelling') : t('training.auto.cancel')}
+              </button>
+            </section>
+          )}
+          {!autoWithoutRun &&
+            status?.run?.state === 'finished' &&
+            !['running', 'queued', 'starting', 'finished'].includes(
+              status.run.prepare_job?.state ?? '',
+            ) && (
+              <div className="mb-3">
+                <Notice tone={status.run.prepare_job?.state === 'failed' ? 'warn' : 'neutral'}>
+                  {t('ux.nextPrepareBody')}{' '}
+                  <a
+                    href="#training-checkpoint"
+                    className="font-semibold underline underline-offset-2"
+                  >
+                    {t('training.prepareCheckpoint')}
+                  </a>
+                </Notice>
+              </div>
+            )}
+          <TrainingDashboard
+            projectId={projectId}
+            status={autoWithoutRun ? null : status}
+            autoJob={autoJob}
+            metricsData={autoWithoutRun ? [] : metricsData}
+            gpuHistory={autoWithoutRun ? [] : gpuHistory}
+            prepareHistory={autoWithoutRun ? [] : prepareHistory}
+            runs={autoWithoutRun ? [] : runs}
+            remote={remoteRun}
+            onRecover={() => void recoverRun()}
+            recoverBusy={recoverBusy}
+            recoverError={recoverError}
+            onDismissRecoverError={() => setRecoverError(null)}
+          />
+          {!status?.run && !provisioning && (
+            <Module tab={t('training.monitor')} quiet>
+              <p className="mb-3 text-[13px]">{t('training.noRun')}</p>
+              <button
+                type="button"
+                className="btn btn-primary"
+                onClick={() => setView('configure')}
+              >
+                {t('training.newTraining')}
+              </button>
+            </Module>
+          )}
+        </>
+      )}
+
+      {view === 'configure' && (
+        <div className="max-w-5xl">
+          <TrainingConfigForm
+            hideProject
+            projects={projects}
+            projectId={projectId}
+            cfg={cfg}
+            busy={busy}
+            isActive={status?.active === true}
+            datasetReady={datasetUsable(dataset)}
+            stopArmed={stopArmed}
+            localGpu={localGpu}
+            preflight={preflight}
+            preflightError={preflightError}
+            preflightLoading={preflightLoading}
+            onProjectChange={onProject}
+            onConfigChange={set}
+            onStart={() => void start()}
+            onStop={() => void stop()}
+            autoJob={autoJob && isActiveAutoState(autoJob.state) ? autoJob : null}
+            autoBusy={autoBusy}
+            autoCancelBusy={autoCancelBusy}
+            autoError={autoError}
+            onAutoStart={(maxDph, hosts) => void startAuto(maxDph, hosts)}
+            onAutoCancel={() => void cancelAuto()}
+          />
+        </div>
+      )}
+      {view === 'monitor' &&
+        !autoWithoutRun &&
+        status?.run &&
+        status.run.comparison_job?.state !== 'running' &&
+        ['finished', 'failed', 'stopped', 'error'].includes(status.run.state) && (
+          <div id="training-checkpoint" className="scroll-mt-3">
+            <TrainingStatusPanel
+              hideRunSelector
+              projectId={projectId}
+              status={status}
+              gpuList={gpuList}
+              state={state}
+              canCleanup={Boolean(
+                status?.run &&
+                  !status.run.remote_cleaned_at &&
+                  status.run.state !== 'running' &&
+                  status.run.state !== 'starting' &&
+                  status.run.config?.executor &&
+                  status.run.config.executor !== 'local',
+              )}
+              cleanupArmed={cleanupArmed}
+              onCleanup={() => void cleanupRemote()}
+              remote={remoteRun}
+              runs={runs}
+              selectedRunId={selectedRunId}
+              onSelectRun={setSelectedRunId}
+              onResumeRun={onResumeRun}
+            />
+          </div>
+        )}
     </div>
   )
 }

@@ -39,7 +39,9 @@ function otslRows(text: string): string[][] {
     .split('<nl>')
     .map((row) =>
       Array.from(
-        row.matchAll(/<(fcel|ecel|lcel|ucel|xcel)>([\s\S]*?)(?=<(?:fcel|ecel|lcel|ucel|xcel)>|$)/gi),
+        row.matchAll(
+          /<(fcel|ecel|lcel|ucel|xcel)>([\s\S]*?)(?=<(?:fcel|ecel|lcel|ucel|xcel)>|$)/gi,
+        ),
       ).map((match) => (match[1].toLowerCase() === 'fcel' ? match[2].trim() : '')),
     )
     .filter((row) => row.length > 0)
@@ -54,8 +56,15 @@ function markdownTable(text: string): ParsedTable | null {
     .split(/\r?\n/)
     .map((line) => line.trim())
     .filter((line) => line.startsWith('|') && line.endsWith('|') && line.split('|').length >= 3)
-    .map((line) => line.slice(1, -1).split('|').map((cell) => cell.trim()))
-  const sep = rows.findIndex((row) => row.length > 0 && row.every((cell) => /^:?-{2,}:?$/.test(cell)))
+    .map((line) =>
+      line
+        .slice(1, -1)
+        .split('|')
+        .map((cell) => cell.trim()),
+    )
+  const sep = rows.findIndex(
+    (row) => row.length > 0 && row.every((cell) => /^:?-{2,}:?$/.test(cell)),
+  )
   const body = rows.filter((_, i) => i !== sep)
   if (body.length === 0) return null
   return sep === 1 ? { head: body[0], rows: body.slice(1) } : { head: null, rows: body }
@@ -66,15 +75,16 @@ function htmlTable(text: string): ParsedTable | null {
   const headerFirst = /<tr\b[^>]*>\s*<th\b/i.test(text)
   const rows = Array.from(text.matchAll(/<tr\b[^>]*>([\s\S]*?)(?=<tr\b|<\/table\b|$)/gi))
     .map((match) =>
-      Array.from(match[1].matchAll(/<t[dh]\b[^>]*>([\s\S]*?)(?=<t[dh]\b|<\/tr\b|$)/gi)).map((cell) =>
-        cell[1]
-          .replace(/<br\s*\/?\s*>/gi, '\n')
-          .replace(/<[^>]*>/g, '')
-          .replace(/&nbsp;/gi, ' ')
-          .replace(/&amp;/gi, '&')
-          .replace(/&lt;/gi, '<')
-          .replace(/&gt;/gi, '>')
-          .trim(),
+      Array.from(match[1].matchAll(/<t[dh]\b[^>]*>([\s\S]*?)(?=<t[dh]\b|<\/tr\b|$)/gi)).map(
+        (cell) =>
+          cell[1]
+            .replace(/<br\s*\/?\s*>/gi, '\n')
+            .replace(/<[^>]*>/g, '')
+            .replace(/&nbsp;/gi, ' ')
+            .replace(/&amp;/gi, '&')
+            .replace(/&lt;/gi, '<')
+            .replace(/&gt;/gi, '>')
+            .trim(),
       ),
     )
     .filter((row) => row.length > 0)
@@ -86,7 +96,7 @@ function htmlTable(text: string): ParsedTable | null {
 export function parseStream(text: string): Chunk[] {
   const otsl = otslRows(text)
   const table: ParsedTable | null =
-    otsl.length > 0 ? { head: null, rows: otsl } : markdownTable(text) ?? htmlTable(text)
+    otsl.length > 0 ? { head: null, rows: otsl } : (markdownTable(text) ?? htmlTable(text))
   if (table && table.rows.length > 0) return [{ kind: 'table', table }]
 
   // A structure that is recognisable but not readable as a table yet (JSON of blocks, OTSL

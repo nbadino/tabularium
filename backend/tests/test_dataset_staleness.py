@@ -4,17 +4,17 @@ On 2026-11-16 a one-click Vast training of project 4 trained on the 13:29
 snapshot (124 pages) while 134 eligible pages had been approved, and cells
 corrected, after it. Nothing said so.
 """
+
 from __future__ import annotations
 
 from pathlib import Path
 
 import pytest
-from fastapi.testclient import TestClient
-from PIL import Image
-
 from app.db import connect
 from app.main import app
 from app.services import auto_training, trainer
+from fastapi.testclient import TestClient
+from PIL import Image
 
 
 def _project(tmp_path: Path) -> tuple[int, list[int]]:
@@ -23,14 +23,25 @@ def _project(tmp_path: Path) -> tuple[int, list[int]]:
     for i in range(3):
         Image.new("RGB", (1000, 1400), (210, 210, 210 - i)).save(archive / f"{i:03}.png")
     with TestClient(app) as client:
-        pid = client.post("/api/projects", json={"name": "S", "archive_dir": str(archive)}).json()["id"]
+        pid = client.post("/api/projects", json={"name": "S", "archive_dir": str(archive)}).json()[
+            "id"
+        ]
         client.post(f"/api/projects/{pid}/scan")
         pages = [p["id"] for p in client.get(f"/api/projects/{pid}/pages").json()["items"]]
         for page_id in pages:
             client.put(
                 f"/api/pages/{page_id}/annotations",
-                json={"items": [{"label": "Text", "kind": "rect", "points": [[10, 10], [900, 900]],
-                                 "content": f"line {page_id}", "order_idx": 1}]},
+                json={
+                    "items": [
+                        {
+                            "label": "Text",
+                            "kind": "rect",
+                            "points": [[10, 10], [900, 900]],
+                            "content": f"line {page_id}",
+                            "order_idx": 1,
+                        }
+                    ]
+                },
             )
     return pid, pages
 
@@ -66,7 +77,9 @@ def test_an_edit_after_the_build_makes_the_snapshot_stale(tmp_path: Path):
     _build(pid)
     # A cell or block corrected after the build (the clock moves on).
     with connect() as conn:
-        conn.execute("UPDATE blocks SET updated_at=datetime('now', '+1 minute') WHERE page_id=?", (p1,))
+        conn.execute(
+            "UPDATE blocks SET updated_at=datetime('now', '+1 minute') WHERE page_id=?", (p1,)
+        )
     result = trainer.preflight(pid, {"executor": "vast"}, lang="en")
     stale = result["dataset"]["stale"]
     assert stale is not None
@@ -91,7 +104,9 @@ def test_edits_to_pages_outside_the_dataset_do_not_count(tmp_path: Path):
     _approve(p1, p2)
     _build(pid)
     with connect() as conn:  # p3 is not approved: an approved-only build ignores it
-        conn.execute("UPDATE blocks SET updated_at=datetime('now', '+1 minute') WHERE page_id=?", (p3,))
+        conn.execute(
+            "UPDATE blocks SET updated_at=datetime('now', '+1 minute') WHERE page_id=?", (p3,)
+        )
     assert trainer.preflight(pid, {"executor": "vast"}, lang="en")["dataset"]["stale"] is None
 
 

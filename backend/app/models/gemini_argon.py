@@ -3,9 +3,11 @@
 No weights, no serving process, no training. The label map is explicitly absent because
 the end2end prompt enumerates the canonical project taxonomy itself.
 """
+
 from __future__ import annotations
 
 from ..models.base import Declared, ModelSpec, NotApplicable, SettingsSpec
+
 SPEC = ModelSpec(
     adapter_id="gemini-argon",
     serve=NotApplicable("closed API reached through a gateway: no weights to serve"),

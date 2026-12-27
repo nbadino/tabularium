@@ -3,8 +3,9 @@
  * their place on the scan on the other.
  * The search query lives in the URL, so a search can be linked and the browser's back returns to it.
  */
-import { useEffect, useMemo, useRef, useState } from 'react'
+
 import type { SubmitEvent } from 'react'
+import { useEffect, useMemo, useRef, useState } from 'react'
 import { Link, useParams, useSearchParams } from 'react-router'
 import { useAuth } from '../app/auth'
 import { UNASSIGNED } from '../app/collections'
@@ -59,9 +60,10 @@ function PagePlace({ item, passage }: { item: PlaceItem; passage: PlacePassage }
     if (!box || !target) return
     box.scrollTop = target.offsetTop + target.offsetHeight / 2 - box.clientHeight / 2
     // A box wider than the frame shows its beginning, not its middle.
-    box.scrollLeft = target.offsetWidth > box.clientWidth
-      ? target.offsetLeft - 12
-      : target.offsetLeft + target.offsetWidth / 2 - box.clientWidth / 2
+    box.scrollLeft =
+      target.offsetWidth > box.clientWidth
+        ? target.offsetLeft - 12
+        : target.offsetLeft + target.offsetWidth / 2 - box.clientWidth / 2
   }
   useEffect(centre, [item, passage])
 
@@ -71,14 +73,31 @@ function PagePlace({ item, passage }: { item: PlaceItem; passage: PlacePassage }
       label={t('common.previewScrollRegion', { page: pageLabel(item) })}
       className="lighttable relative h-[45vh] overflow-auto border border-[color:var(--color-rule)] lg:h-[70vh]"
     >
-      <div className="relative" style={{ width: `${ZOOM * 100}%`, aspectRatio: item.width > 0 && item.height > 0 ? `${item.width} / ${item.height}` : undefined }}>
-        <img src={`${API_BASE}/pages/${item.page_id}/preview`} alt={t('search.previewAlt', { page: pageLabel(item) })} onLoad={centre} className="block h-auto w-full bg-white" />
+      <div
+        className="relative"
+        style={{
+          width: `${ZOOM * 100}%`,
+          aspectRatio:
+            item.width > 0 && item.height > 0 ? `${item.width} / ${item.height}` : undefined,
+        }}
+      >
+        <img
+          src={`${API_BASE}/pages/${item.page_id}/preview`}
+          alt={t('search.previewAlt', { page: pageLabel(item) })}
+          onLoad={centre}
+          className="block h-auto w-full bg-white"
+        />
         {passage.box && (
           <span
             ref={mark}
             data-testid="passage-box"
             className="absolute border-2 border-[color:var(--color-warn)] bg-[color:var(--color-warn)]/15"
-            style={{ left: pct(x1, item.width), top: pct(y1, item.height), width: pct(x2 - x1, item.width), height: pct(y2 - y1, item.height) }}
+            style={{
+              left: pct(x1, item.width),
+              top: pct(y1, item.height),
+              width: pct(x2 - x1, item.width),
+              height: pct(y2 - y1, item.height),
+            }}
           />
         )}
       </div>
@@ -104,11 +123,18 @@ export default function SearchPage() {
     }
     let alive = true
     apiGet<Project>(`/projects/${projectId}`)
-      .then((p) => { if (alive) setProject(p) })
-      .catch(() => { if (alive) setProject(null) })
-    return () => { alive = false }
+      .then((p) => {
+        if (alive) setProject(p)
+      })
+      .catch(() => {
+        if (alive) setProject(null)
+      })
+    return () => {
+      alive = false
+    }
   }, [projectId, auth.phase, directCanEdit])
-  const canEdit = directCanEdit || (project ? projectAccess(project, auth)?.can_edit === true : false)
+  const canEdit =
+    directCanEdit || (project ? projectAccess(project, auth)?.can_edit === true : false)
 
   // --- Mode: Search vs Find & Replace ---
   const [mode, setMode] = useState<'search' | 'replace'>('search')
@@ -119,7 +145,9 @@ export default function SearchPage() {
   // --- Read-only Search state ---
   const [text, setText] = useState(q)
   const [result, setResult] = useState<SearchOut | null>(null)
-  const [selected, setSelected] = useState<{ item: SearchItem; passage: SearchPassage } | null>(null)
+  const [selected, setSelected] = useState<{ item: SearchItem; passage: SearchPassage } | null>(
+    null,
+  )
   const [busy, setBusy] = useState(false)
   const [error, setError] = useState<unknown>(null)
   /** Only the answer to the last question counts. */
@@ -134,7 +162,9 @@ export default function SearchPage() {
       if (fuzzy) query.set('fuzzy', 'true')
       const out = await apiGet<SearchOut>(`/projects/${projectId}/search?${query}`)
       if (turn !== asked.current) return
-      setResult((cur) => (offset > 0 && cur ? { ...out, items: [...cur.items, ...out.items] } : out))
+      setResult((cur) =>
+        offset > 0 && cur ? { ...out, items: [...cur.items, ...out.items] } : out,
+      )
       if (offset === 0) {
         const first = out.items.find((item) => item.passages.length > 0)
         setSelected(first ? { item: first, passage: first.passages[0] } : null)
@@ -155,7 +185,9 @@ export default function SearchPage() {
       asked.current++
       setBusy(false)
     }
-    return () => { asked.current++ }
+    return () => {
+      asked.current++
+    }
   }, [projectId, q, fuzzy])
 
   const go = (nextQ: string, nextFuzzy: boolean) => {
@@ -175,9 +207,15 @@ export default function SearchPage() {
     if (mode !== 'replace') return
     let alive = true
     apiGet<CollectionsOverview>(`/projects/${projectId}/collections`)
-      .then((ov) => { if (alive) setCollections(ov) })
-      .catch(() => { if (alive) setCollections(null) })
-    return () => { alive = false }
+      .then((ov) => {
+        if (alive) setCollections(ov)
+      })
+      .catch(() => {
+        if (alive) setCollections(null)
+      })
+    return () => {
+      alive = false
+    }
   }, [projectId, mode])
 
   const [findText, setFindText] = useState('')
@@ -190,10 +228,17 @@ export default function SearchPage() {
   const [preview, setPreview] = useState<SearchReplaceOut | null>(null)
   const [previewFind, setPreviewFind] = useState('')
   const [checkedIds, setCheckedIds] = useState<Set<number>>(new Set())
-  const [activeReplace, setActiveReplace] = useState<{ item: SearchReplaceItem; passage: SearchReplacePassage } | null>(null)
+  const [activeReplace, setActiveReplace] = useState<{
+    item: SearchReplaceItem
+    passage: SearchReplacePassage
+  } | null>(null)
   const [replaceBusy, setReplaceBusy] = useState<'preview' | 'apply' | null>(null)
   const [replaceError, setReplaceError] = useState<unknown>(null)
-  const [appliedSummary, setAppliedSummary] = useState<{ blocks: number; pages: number; replacements: number } | null>(null)
+  const [appliedSummary, setAppliedSummary] = useState<{
+    blocks: number
+    pages: number
+    replacements: number
+  } | null>(null)
 
   const parsedCollectionId = (): number | 'none' | null => {
     if (collectionFilter === 'all') return null
@@ -342,17 +387,35 @@ export default function SearchPage() {
             <div className="flex max-w-3xl items-end gap-2">
               <div className="min-w-0 flex-1">
                 <Field label={t('search.field')}>
-                  <input type="search" autoFocus maxLength={200} className="fld" value={text} onChange={(e) => setText(e.target.value)} />
+                  <input
+                    type="search"
+                    autoFocus
+                    maxLength={200}
+                    className="fld"
+                    value={text}
+                    onChange={(e) => setText(e.target.value)}
+                  />
                 </Field>
               </div>
-              <button type="submit" className="btn btn-primary">{t('search.submit')}</button>
+              <button type="submit" className="btn btn-primary">
+                {t('search.submit')}
+              </button>
             </div>
-            <p className="mt-1 max-w-[75ch] text-[12px] text-[color:var(--color-ink-2)]">{t('search.hint')}</p>
+            <p className="mt-1 max-w-[75ch] text-[12px] text-[color:var(--color-ink-2)]">
+              {t('search.hint')}
+            </p>
             <label className="mt-2 flex items-start gap-2 text-[13px]">
-              <input type="checkbox" className="mt-[3px]" checked={fuzzy} onChange={(e) => go(text, e.target.checked)} />
+              <input
+                type="checkbox"
+                className="mt-[3px]"
+                checked={fuzzy}
+                onChange={(e) => go(text, e.target.checked)}
+              />
               <span>
                 {t('search.fuzzy')}
-                <span className="block text-[12px] text-[color:var(--color-ink-2)]">{t('search.fuzzyHint')}</span>
+                <span className="block text-[12px] text-[color:var(--color-ink-2)]">
+                  {t('search.fuzzyHint')}
+                </span>
               </span>
             </label>
           </form>
@@ -360,30 +423,60 @@ export default function SearchPage() {
           {busy && !result && <SkeletonLines lines={4} label={t('search.searching')} />}
           {result && result.items.length === 0 && (
             <div className="flex flex-col items-start gap-2">
-              <p role="status" className="text-[13px]">{t('search.none', { q })}</p>
-              {!fuzzy && <button type="button" className="btn" onClick={() => go(q, true)}>{t('search.tryFuzzy')}</button>}
+              <p role="status" className="text-[13px]">
+                {t('search.none', { q })}
+              </p>
+              {!fuzzy && (
+                <button type="button" className="btn" onClick={() => go(q, true)}>
+                  {t('search.tryFuzzy')}
+                </button>
+              )}
             </div>
           )}
           {result && result.items.length > 0 && (
             <>
-              <p role="status" className="mb-2 text-[12px] text-[color:var(--color-ink-2)]">{tn('search.count', result.blocks, { pages: result.pages })}</p>
+              <p role="status" className="mb-2 text-[12px] text-[color:var(--color-ink-2)]">
+                {tn('search.count', result.blocks, { pages: result.pages })}
+              </p>
               <div className="grid items-start gap-6 lg:grid-cols-2">
                 {selected && (
-                  <aside aria-label={t('search.preview')} className="sticky top-14 z-10 min-w-0 bg-[color:var(--color-sheet)] pb-2 lg:order-last">
+                  <aside
+                    aria-label={t('search.preview')}
+                    className="sticky top-14 z-10 min-w-0 bg-[color:var(--color-sheet)] pb-2 lg:order-last"
+                  >
                     <div className="mb-2 flex flex-wrap items-center justify-between gap-2">
-                      <span className="mono min-w-0 truncate text-[12px]">{pageLabel(selected.item)}</span>
-                      <Link className="btn btn-sm no-underline" to={projectPath(projectId, 'studio', { page: selected.item.page_id, block: selected.item.block_id })}>{t('search.openStudio')}</Link>
+                      <span className="mono min-w-0 truncate text-[12px]">
+                        {pageLabel(selected.item)}
+                      </span>
+                      <Link
+                        className="btn btn-sm no-underline"
+                        to={projectPath(projectId, 'studio', {
+                          page: selected.item.page_id,
+                          block: selected.item.block_id,
+                        })}
+                      >
+                        {t('search.openStudio')}
+                      </Link>
                     </div>
                     <PagePlace item={selected.item} passage={selected.passage} />
-                    {!selected.passage.box && <p className="mt-1 text-[12px] text-[color:var(--color-ink-2)]">{t('search.noBox')}</p>}
+                    {!selected.passage.box && (
+                      <p className="mt-1 text-[12px] text-[color:var(--color-ink-2)]">
+                        {t('search.noBox')}
+                      </p>
+                    )}
                   </aside>
                 )}
                 <div className="min-w-0">
                   <ul>
                     {result.items.map((item) => (
-                      <li key={item.block_id} className="border-t border-[color:var(--color-rule)] py-2.5">
+                      <li
+                        key={item.block_id}
+                        className="border-t border-[color:var(--color-rule)] py-2.5"
+                      >
                         <div className="mb-1 flex flex-wrap items-center gap-2 text-[12px] text-[color:var(--color-ink-2)]">
-                          <span className="mono min-w-0 [overflow-wrap:anywhere]">{pageLabel(item)}</span>
+                          <span className="mono min-w-0 [overflow-wrap:anywhere]">
+                            {pageLabel(item)}
+                          </span>
                           <span>{labelName(item.label)}</span>
                           {item.draft && <Badge tone="warn">{t('search.draft')}</Badge>}
                         </div>
@@ -395,18 +488,42 @@ export default function SearchPage() {
                             onClick={() => setSelected({ item, passage })}
                             className="block w-full cursor-pointer border-l-2 border-transparent px-2 py-1 text-left text-[13px] [overflow-wrap:anywhere] hover:bg-[color:var(--color-fill)] aria-pressed:border-[color:var(--color-ink)] aria-pressed:bg-[color:var(--color-fill)]"
                           >
-                            {passage.row != null && <span className="mr-2 text-[11px] text-[color:var(--color-ink-2)]">{t('search.tableRow', { n: passage.row + 1 })}</span>}
-                            {passage.segments.map((s, k) => (s.hit ? <mark key={k} className="bg-[color:var(--color-warn-wash)] font-semibold text-[color:var(--color-ink)] underline">{s.text}</mark> : <span key={k}>{s.text}</span>))}
+                            {passage.row != null && (
+                              <span className="mr-2 text-[11px] text-[color:var(--color-ink-2)]">
+                                {t('search.tableRow', { n: passage.row + 1 })}
+                              </span>
+                            )}
+                            {passage.segments.map((s, k) =>
+                              s.hit ? (
+                                <mark
+                                  key={k}
+                                  className="bg-[color:var(--color-warn-wash)] font-semibold text-[color:var(--color-ink)] underline"
+                                >
+                                  {s.text}
+                                </mark>
+                              ) : (
+                                <span key={k}>{s.text}</span>
+                              ),
+                            )}
                           </button>
                         ))}
                         {item.passage_count > item.passages.length && (
-                          <p className="px-2 text-[12px] text-[color:var(--color-ink-2)]">{tn('search.morePassages', item.passage_count - item.passages.length)}</p>
+                          <p className="px-2 text-[12px] text-[color:var(--color-ink-2)]">
+                            {tn('search.morePassages', item.passage_count - item.passages.length)}
+                          </p>
                         )}
                       </li>
                     ))}
                   </ul>
                   {result.items.length < result.blocks && (
-                    <button type="button" className="btn mt-3" disabled={busy} onClick={() => void load(result.items.length)}>{t('search.more')}</button>
+                    <button
+                      type="button"
+                      className="btn mt-3"
+                      disabled={busy}
+                      onClick={() => void load(result.items.length)}
+                    >
+                      {t('search.more')}
+                    </button>
                   )}
                 </div>
               </div>
@@ -477,7 +594,9 @@ export default function SearchPage() {
                   >
                     <option value="all">{t('search.allCollections')}</option>
                     {collections?.collections.map((c) => (
-                      <option key={c.id} value={String(c.id)}>{c.name}</option>
+                      <option key={c.id} value={String(c.id)}>
+                        {c.name}
+                      </option>
                     ))}
                     {(collections?.unassigned.pages ?? 0) > 0 && (
                       <option value={UNASSIGNED}>{t('collections.none')}</option>
@@ -488,7 +607,9 @@ export default function SearchPage() {
                   <select
                     className="fld bg-[color:var(--color-sheet)]"
                     value={statusFilter}
-                    onChange={(e) => setStatusFilter(e.target.value as 'all' | 'draft' | 'confirmed')}
+                    onChange={(e) =>
+                      setStatusFilter(e.target.value as 'all' | 'draft' | 'confirmed')
+                    }
                   >
                     <option value="all">{t('search.statusAll')}</option>
                     <option value="draft">{t('search.statusDraft')}</option>
@@ -693,4 +814,3 @@ export default function SearchPage() {
     </div>
   )
 }
-

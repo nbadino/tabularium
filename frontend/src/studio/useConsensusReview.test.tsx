@@ -3,13 +3,18 @@
  * Consensus review keyboard shortcuts respect the shared studio shortcut preference
  * (single-key, Alt modifier mode including macOS Option key codes, and disabled mode).
  */
-import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
+
 import { act, cleanup, renderHook } from '@testing-library/react'
 import type { ReactNode } from 'react'
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import type { PageItem } from '../lib/types'
 import type { PageConsensus } from './consensus'
 import { useConsensusReview } from './useConsensusReview'
-import { SHORTCUTS_STORAGE_KEY, StudioShortcutsProvider, useStudioShortcuts } from './useStudioShortcuts'
+import {
+  SHORTCUTS_STORAGE_KEY,
+  StudioShortcutsProvider,
+  useStudioShortcuts,
+} from './useStudioShortcuts'
 
 const apiGet = vi.fn()
 const apiPost = vi.fn()
@@ -41,17 +46,61 @@ const samplePage: PageItem = {
 const sampleConsensus: PageConsensus = {
   run_id: 7,
   models: [
-    { key: 'p1', profile_id: 1, name: 'Model A', adapter_id: 'a', model_name: 'a', state: 'finished', error: null },
-    { key: 'p2', profile_id: 2, name: 'Model B', adapter_id: 'b', model_name: 'b', state: 'finished', error: null },
+    {
+      key: 'p1',
+      profile_id: 1,
+      name: 'Model A',
+      adapter_id: 'a',
+      model_name: 'a',
+      state: 'finished',
+      error: null,
+    },
+    {
+      key: 'p2',
+      profile_id: 2,
+      name: 'Model B',
+      adapter_id: 'b',
+      model_name: 'b',
+      state: 'finished',
+      error: null,
+    },
   ],
   outputs: {
     p1: [
-      { label: 'Text', points: [[0, 0], [100, 20]], content: 'First reading' },
-      { label: 'Text', points: [[0, 40], [100, 60]], content: 'Second reading' },
+      {
+        label: 'Text',
+        points: [
+          [0, 0],
+          [100, 20],
+        ],
+        content: 'First reading',
+      },
+      {
+        label: 'Text',
+        points: [
+          [0, 40],
+          [100, 60],
+        ],
+        content: 'Second reading',
+      },
     ],
     p2: [
-      { label: 'Text', points: [[0, 0], [100, 20]], content: 'Alt reading' },
-      { label: 'Text', points: [[0, 40], [100, 60]], content: 'Other reading' },
+      {
+        label: 'Text',
+        points: [
+          [0, 0],
+          [100, 20],
+        ],
+        content: 'Alt reading',
+      },
+      {
+        label: 'Text',
+        points: [
+          [0, 40],
+          [100, 60],
+        ],
+        content: 'Other reading',
+      },
     ],
   },
   comparison: {
@@ -59,8 +108,42 @@ const sampleConsensus: PageConsensus = {
     agreement: 0.5,
     conventions: {},
     clusters: [
-      { id: 0, members: { p1: 0, p2: 0 }, parts: { p1: [0], p2: [0] }, split: false, label: 'Text', labels: { p1: 'Text', p2: 'Text' }, bbox: [0, 0, 100, 20], text: 0.4, text_raw: 0.4, text_kind: 'text', conventions: [], layout: 0, label_agree: true, missing: [], score: 0.4, table: null },
-      { id: 1, members: { p1: 1, p2: 1 }, parts: { p1: [1], p2: [1] }, split: false, label: 'Text', labels: { p1: 'Text', p2: 'Text' }, bbox: [0, 40, 100, 60], text: 0.5, text_raw: 0.5, text_kind: 'text', conventions: [], layout: 0, label_agree: true, missing: [], score: 0.5, table: null },
+      {
+        id: 0,
+        members: { p1: 0, p2: 0 },
+        parts: { p1: [0], p2: [0] },
+        split: false,
+        label: 'Text',
+        labels: { p1: 'Text', p2: 'Text' },
+        bbox: [0, 0, 100, 20],
+        text: 0.4,
+        text_raw: 0.4,
+        text_kind: 'text',
+        conventions: [],
+        layout: 0,
+        label_agree: true,
+        missing: [],
+        score: 0.4,
+        table: null,
+      },
+      {
+        id: 1,
+        members: { p1: 1, p2: 1 },
+        parts: { p1: [1], p2: [1] },
+        split: false,
+        label: 'Text',
+        labels: { p1: 'Text', p2: 'Text' },
+        bbox: [0, 40, 100, 60],
+        text: 0.5,
+        text_raw: 0.5,
+        text_kind: 'text',
+        conventions: [],
+        layout: 0,
+        label_agree: true,
+        missing: [],
+        score: 0.5,
+        table: null,
+      },
     ],
   },
 }
@@ -71,7 +154,19 @@ function makeSetup() {
   const blocks = {
     ann: {
       blocks: [
-        { id: 'b1', serverId: 10, kind: 'rect' as const, label: 'Text', content: 'Mine', points: [{ x: 0, y: 0 }, { x: 100, y: 20 }], orderIdx: 1, confirmed: false },
+        {
+          id: 'b1',
+          serverId: 10,
+          kind: 'rect' as const,
+          label: 'Text',
+          content: 'Mine',
+          points: [
+            { x: 0, y: 0 },
+            { x: 100, y: 20 },
+          ],
+          orderIdx: 1,
+          confirmed: false,
+        },
       ],
       applyReading,
       setSelectedId,
@@ -99,7 +194,12 @@ function makeSetup() {
   const remote = { adopt: vi.fn() }
   const onRemoved = vi.fn()
   const onError = vi.fn()
-  const open = { page: samplePage, projectId: 1 as number | '', ratio: 1, pageIdRef: { current: 1 } }
+  const open = {
+    page: samplePage,
+    projectId: 1 as number | '',
+    ratio: 1,
+    pageIdRef: { current: 1 },
+  }
   return { open, blocks, drafts, remote, onRemoved, onError, applyReading }
 }
 
@@ -112,7 +212,15 @@ beforeEach(() => {
     return sampleConsensus
   })
   apiPost.mockResolvedValue({
-    decision: { id: 1, cluster_key: '0', kind: 'keep', model_key: null, comment: '', created_at: '2026-01-01T00:00:00', username: 'u' },
+    decision: {
+      id: 1,
+      cluster_key: '0',
+      kind: 'keep',
+      model_key: null,
+      comment: '',
+      created_at: '2026-01-01T00:00:00',
+      username: 'u',
+    },
   })
 })
 
@@ -203,17 +311,25 @@ describe('useConsensusReview keyboard shortcuts', () => {
     expect(apiPost).not.toHaveBeenCalled()
 
     // Alt+N (macOS Option dead-key output with code KeyN)
-    act(() => window.dispatchEvent(new KeyboardEvent('keydown', { key: '˜', code: 'KeyN', altKey: true })))
+    act(() =>
+      window.dispatchEvent(new KeyboardEvent('keydown', { key: '˜', code: 'KeyN', altKey: true })),
+    )
     expect(result.current.review.selected).toBe(1)
 
     // Alt+1 (macOS Option output with code Digit1)
     act(() => result.current.review.select(0))
-    act(() => window.dispatchEvent(new KeyboardEvent('keydown', { key: '¡', code: 'Digit1', altKey: true })))
+    act(() =>
+      window.dispatchEvent(
+        new KeyboardEvent('keydown', { key: '¡', code: 'Digit1', altKey: true }),
+      ),
+    )
     expect(deps.applyReading).toHaveBeenCalledTimes(1)
 
     // Alt+X
     act(() => result.current.review.select(0))
-    act(() => window.dispatchEvent(new KeyboardEvent('keydown', { key: '≈', code: 'KeyX', altKey: true })))
+    act(() =>
+      window.dispatchEvent(new KeyboardEvent('keydown', { key: '≈', code: 'KeyX', altKey: true })),
+    )
     expect(deps.applyReading).toHaveBeenCalledTimes(2)
 
     // Alt+A

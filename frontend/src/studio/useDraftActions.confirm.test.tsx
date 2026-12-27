@@ -1,6 +1,7 @@
 // @vitest-environment jsdom
-import { afterEach, describe, expect, it, vi } from 'vitest'
+
 import { cleanup, fireEvent, render, screen, waitFor } from '@testing-library/react'
+import { afterEach, describe, expect, it, vi } from 'vitest'
 import '@testing-library/jest-dom/vitest'
 import { ConfirmProvider } from '../app/confirm'
 import { apiDelete } from '../lib/api'
@@ -65,7 +66,9 @@ describe('useDraftActions — reject confirmation', () => {
     expect(await screen.findByText('Scartare questa bozza?')).toBeInTheDocument()
 
     fireEvent.click(screen.getByRole('button', { name: 'Annulla' }))
-    await waitFor(() => expect(screen.queryByText('Scartare questa bozza?')).not.toBeInTheDocument())
+    await waitFor(() =>
+      expect(screen.queryByText('Scartare questa bozza?')).not.toBeInTheDocument(),
+    )
     expect(apiDelete).not.toHaveBeenCalled()
     expect(blocks.draftEdits.flush).not.toHaveBeenCalled()
     expect(blocks.ann.forgetBlock).not.toHaveBeenCalled()

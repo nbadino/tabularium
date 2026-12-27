@@ -3,12 +3,12 @@
 Prod rows 36/37 (2026-11-16) stayed `running` after their Vast instances were gone:
 the delete verb never closed the row, and a vanished instance was never noticed.
 """
+
 from __future__ import annotations
 
 import json
 
 import pytest
-
 from app.adapters import jobs as jobstore
 from app.db import connect, init_db
 from app.services import auto_training, cloud_manager, vault
@@ -33,9 +33,7 @@ def clean_rows():
 
     def wipe() -> None:
         with connect() as conn:
-            conn.execute(
-                "DELETE FROM jobs WHERE kind='cloud_resource' AND provider='vast'"
-            )
+            conn.execute("DELETE FROM jobs WHERE kind='cloud_resource' AND provider='vast'")
 
     wipe()
     yield
@@ -93,8 +91,14 @@ def test_deleting_a_vast_instance_closes_its_job(monkeypatch, clean_rows):
 def test_cancelling_an_auto_training_closes_the_cloud_job(monkeypatch, clean_rows, tmp_path):
     _vast(monkeypatch, [])
     monkeypatch.setattr(auto_training, "_job_dir", lambda: tmp_path)
-    job = {"id": "auto_1794819057378", "project_id": 4, "state": "waiting_ssh",
-           "phase": "ssh", "instance_id": 60902644, "run_id": None}
+    job = {
+        "id": "auto_1794819057378",
+        "project_id": 4,
+        "state": "waiting_ssh",
+        "phase": "ssh",
+        "instance_id": 60902644,
+        "run_id": None,
+    }
     auto_training._save(job)
     cloud_manager.track_cloud_resource("vast", 60902644, hourly_rate=0.25)
 
@@ -111,8 +115,14 @@ def test_startup_closes_jobs_whose_instance_is_gone(monkeypatch, clean_rows):
     cloud_manager.track_cloud_resource("vast", 60907839, hourly_rate=1.37)
     cloud_manager.track_cloud_resource("vast", 70000002, hourly_rate=1.0)
     # A row left with the raw verb by the old control route is open as well.
-    jobstore.cloud_upsert(owner_id=None, provider="vast", remote_id="60912760",
-                          state="delete", cost={}, terminal=False)
+    jobstore.cloud_upsert(
+        owner_id=None,
+        provider="vast",
+        remote_id="60912760",
+        state="delete",
+        cost={},
+        terminal=False,
+    )
 
     closed = cloud_manager.reconcile_cloud_resources()
 
@@ -135,8 +145,12 @@ def test_an_unreachable_provider_closes_nothing(monkeypatch, clean_rows):
 
 def test_a_truncated_listing_closes_nothing(monkeypatch, clean_rows):
     monkeypatch.setattr(
-        cloud_manager, "_vast_call",
-        lambda *a, **k: {"instances": [{"id": 1, "actual_status": "running"}], "next_token": "more"},
+        cloud_manager,
+        "_vast_call",
+        lambda *a, **k: {
+            "instances": [{"id": 1, "actual_status": "running"}],
+            "next_token": "more",
+        },
     )
     monkeypatch.setattr(vault, "get", lambda ref: "key" if ref == "vault:vast_api_key" else "")
     cloud_manager.track_cloud_resource("vast", 60907839, hourly_rate=1.37)

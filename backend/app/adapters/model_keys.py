@@ -5,6 +5,7 @@ service (`services/model_keys.py`) encrypts, decrypts and decides who may use wh
 this module only reads and writes rows. Deleting a user or a profile deletes its rows
 (ON DELETE CASCADE).
 """
+
 from __future__ import annotations
 
 from ..db import connect

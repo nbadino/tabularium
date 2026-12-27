@@ -1,8 +1,13 @@
 import { useRef, useState } from 'react'
-import { ErrorNotice, Loading, Modal, WarnNotice } from './ui'
-import { useI18n, tn } from '../i18n'
+import { tn, useI18n } from '../i18n'
+import type {
+  XmlImportItem,
+  XmlImportMode,
+  XmlImportPreview,
+  XmlImportResult,
+} from '../lib/xmlImport'
 import { commitXmlImport, previewXmlImport } from '../lib/xmlImport'
-import type { XmlImportItem, XmlImportMode, XmlImportPreview, XmlImportResult } from '../lib/xmlImport'
+import { ErrorNotice, Loading, Modal, WarnNotice } from './ui'
 
 type Step =
   | { kind: 'pick' }
@@ -243,8 +248,12 @@ export default function XmlImportDialog({
                       <th className="px-3 py-2 font-medium">{t('xmlImport.colFile')}</th>
                       <th className="px-3 py-2 font-medium">{t('xmlImport.colFormat')}</th>
                       <th className="px-3 py-2 font-medium">{t('xmlImport.colPage')}</th>
-                      <th className="px-3 py-2 text-right font-medium">{t('xmlImport.colBlocks')}</th>
-                      <th className="px-3 py-2 text-right font-medium">{t('xmlImport.colStatus')}</th>
+                      <th className="px-3 py-2 text-right font-medium">
+                        {t('xmlImport.colBlocks')}
+                      </th>
+                      <th className="px-3 py-2 text-right font-medium">
+                        {t('xmlImport.colStatus')}
+                      </th>
                     </tr>
                   </thead>
                   <tbody className="divide-y divide-[color:var(--color-rule)] text-[12px]">
@@ -296,26 +305,28 @@ export default function XmlImportDialog({
               <h3 className="mb-2 text-[13px] font-semibold text-[color:var(--color-ink)]">
                 {t('xmlImport.existingHeading')}
               </h3>
-              <div className="space-y-1.5" role="radiogroup" aria-label={t('xmlImport.existingHeading')}>
-                {(
-                  [
-                    {
-                      value: 'merge' as const,
-                      title: t('xmlImport.modeMergeTitle'),
-                      desc: t('xmlImport.modeMergeDesc'),
-                    },
-                    {
-                      value: 'replace_drafts' as const,
-                      title: t('xmlImport.modeDraftsTitle'),
-                      desc: t('xmlImport.modeDraftsDesc'),
-                    },
-                    {
-                      value: 'replace' as const,
-                      title: t('xmlImport.modeReplaceTitle'),
-                      desc: t('xmlImport.modeReplaceDesc'),
-                    },
-                  ]
-                ).map((opt) => {
+              <div
+                className="space-y-1.5"
+                role="radiogroup"
+                aria-label={t('xmlImport.existingHeading')}
+              >
+                {[
+                  {
+                    value: 'merge' as const,
+                    title: t('xmlImport.modeMergeTitle'),
+                    desc: t('xmlImport.modeMergeDesc'),
+                  },
+                  {
+                    value: 'replace_drafts' as const,
+                    title: t('xmlImport.modeDraftsTitle'),
+                    desc: t('xmlImport.modeDraftsDesc'),
+                  },
+                  {
+                    value: 'replace' as const,
+                    title: t('xmlImport.modeReplaceTitle'),
+                    desc: t('xmlImport.modeReplaceDesc'),
+                  },
+                ].map((opt) => {
                   const selected = mode === opt.value
                   return (
                     <label
@@ -373,7 +384,10 @@ export default function XmlImportDialog({
               )}
               {step.result.unmatched_count + step.result.invalid_count > 0 && (
                 <li className="text-[color:var(--color-ink-2)]">
-                  {tn('xmlImport.doneSkipped', step.result.unmatched_count + step.result.invalid_count)}
+                  {tn(
+                    'xmlImport.doneSkipped',
+                    step.result.unmatched_count + step.result.invalid_count,
+                  )}
                 </li>
               )}
             </ul>

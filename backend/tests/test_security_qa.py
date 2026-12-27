@@ -1,4 +1,5 @@
 """Regressions for the security and training-control findings of the 2026-12-22 QA."""
+
 from __future__ import annotations
 
 import os
@@ -6,14 +7,13 @@ import subprocess
 import time
 
 import pytest
-from fastapi.testclient import TestClient
-
 from app import config
 from app.api import live as liveapi
 from app.db import connect, init_db
 from app.main import app
 from app.services import backup, modal_manager, trainer
 from app.services import users as usersvc
+from fastapi.testclient import TestClient
 
 PASSWORD = "password123"
 
@@ -36,7 +36,10 @@ def _user(name: str, role: str = "editor") -> int:
 def _admin_client() -> tuple[TestClient, int]:
     admin_id = _user("boss", "admin")
     client = TestClient(app)
-    assert client.post("/api/auth/login", json={"username": "boss", "password": PASSWORD}).status_code == 200
+    assert (
+        client.post("/api/auth/login", json={"username": "boss", "password": PASSWORD}).status_code
+        == 200
+    )
     return client, admin_id
 
 
@@ -46,9 +49,11 @@ def _invite(user_id: int) -> str:
 
 
 def _accept(token: str) -> int:
-    return TestClient(app).post(
-        "/api/auth/invite/accept", json={"token": token, "password": "chosen-by-link"}
-    ).status_code
+    return (
+        TestClient(app)
+        .post("/api/auth/invite/accept", json={"token": token, "password": "chosen-by-link"})
+        .status_code
+    )
 
 
 def test_deactivation_revokes_a_pending_invite():

@@ -1,14 +1,15 @@
 // @vitest-environment jsdom
-import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
+
 import { act, cleanup, fireEvent, render, screen, waitFor, within } from '@testing-library/react'
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import '@testing-library/jest-dom/vitest'
+import { useState } from 'react'
 import { MemoryRouter } from 'react-router'
 import { ConfirmProvider } from '../../app/confirm'
 import { setLocale } from '../../i18n'
-import TrainingConfigForm from './TrainingConfigForm'
-import { BASE_CFG } from './presets'
 import type { TrainConfigBody } from '../../lib/types'
-import { useState } from 'react'
+import { BASE_CFG } from './presets'
+import TrainingConfigForm from './TrainingConfigForm'
 
 const mockGet = vi.fn()
 const mockPost = vi.fn()
@@ -45,7 +46,14 @@ function Harness({ initialCfg }: { initialCfg?: Partial<TrainConfigBody> }) {
       <ConfirmProvider>
         <TrainingConfigForm
           hideProject
-          projects={[{ id: 1, name: 'Demo', archive_dir: '/tmp/a', created_at: '2026-01-01T00:00:00Z' } as never]}
+          projects={[
+            {
+              id: 1,
+              name: 'Demo',
+              archive_dir: '/tmp/a',
+              created_at: '2026-01-01T00:00:00Z',
+            } as never,
+          ]}
           projectId={1}
           cfg={cfg}
           busy={false}
@@ -194,8 +202,24 @@ describe('TrainingConfigForm manual Vast.ai rental safety', () => {
       if (path === '/system/cloud/vast/instances') {
         return {
           items: [
-            { id: 101, label: 'RTX 4090', is_running: true, status: 'running', dph_total: 0.5, ssh_host: 'h1.vast.ai', ssh_port: 2201 },
-            { id: 102, label: 'RTX 3090', is_running: true, status: 'running', dph_total: 0.3, ssh_host: 'h2.vast.ai', ssh_port: 2202 },
+            {
+              id: 101,
+              label: 'RTX 4090',
+              is_running: true,
+              status: 'running',
+              dph_total: 0.5,
+              ssh_host: 'h1.vast.ai',
+              ssh_port: 2201,
+            },
+            {
+              id: 102,
+              label: 'RTX 3090',
+              is_running: true,
+              status: 'running',
+              dph_total: 0.3,
+              ssh_host: 'h2.vast.ai',
+              ssh_port: 2202,
+            },
           ],
         }
       }
@@ -207,7 +231,14 @@ describe('TrainingConfigForm manual Vast.ai rental safety', () => {
         <ConfirmProvider>
           <TrainingConfigForm
             hideProject
-            projects={[{ id: 1, name: 'Demo', archive_dir: '/tmp/a', created_at: '2026-01-01T00:00:00Z' } as never]}
+            projects={[
+              {
+                id: 1,
+                name: 'Demo',
+                archive_dir: '/tmp/a',
+                created_at: '2026-01-01T00:00:00Z',
+              } as never,
+            ]}
             projectId={1}
             cfg={{ ...BASE_CFG, adapter_id: 'monkeyocrv2-parsing', executor: 'vast' }}
             busy={false}
@@ -221,14 +252,16 @@ describe('TrainingConfigForm manual Vast.ai rental safety', () => {
             onConfigChange={() => {}}
             onStart={() => {}}
             onStop={() => {}}
-            autoJob={{
-              id: 'job-1',
-              state: 'failed',
-              phase: 'env',
-              message: 'Preparing environment',
-              error: 'CUDA mismatch',
-              log: 'line 1',
-            } as never}
+            autoJob={
+              {
+                id: 'job-1',
+                state: 'failed',
+                phase: 'env',
+                message: 'Preparing environment',
+                error: 'CUDA mismatch',
+                log: 'line 1',
+              } as never
+            }
             autoBusy={false}
             autoCancelBusy={false}
             autoError={null}
@@ -251,7 +284,9 @@ describe('TrainingConfigForm manual Vast.ai rental safety', () => {
     expect(screen.getByText(/CUDA mismatch/)).toBeInTheDocument()
 
     // Expand manual setup: Vast row buttons are neutral and manual Start training becomes the sole primary CTA.
-    const details = screen.getByText(/Use an existing GPU/i).closest('details') as HTMLDetailsElement
+    const details = screen
+      .getByText(/Use an existing GPU/i)
+      .closest('details') as HTMLDetailsElement
     fireEvent.click(screen.getByText(/Use an existing GPU/i))
     details.open = true
     fireEvent(details, new Event('toggle'))

@@ -1,22 +1,32 @@
 """The review queue: the pages with the most to look at come first."""
+
 from __future__ import annotations
 
 import json
 
 import pytest
-from fastapi.testclient import TestClient
-
 from app import db
 from app.db import connect
 from app.main import app
+from fastapi.testclient import TestClient
 
-GOOD = [["C", "Merch.", "Treas.", "Total"], ["Austria", "10", "1", "11"], ["France", "20", "2", "22"], ["Total", "30", "3", "33"]]
+GOOD = [
+    ["C", "Merch.", "Treas.", "Total"],
+    ["Austria", "10", "1", "11"],
+    ["France", "20", "2", "22"],
+    ["Total", "30", "3", "33"],
+]
 BAD = [*GOOD[:2], ["France", "20", "2", "29"], GOOD[3]]
 
 
 def _grid(rows):
-    return {"rows": len(rows), "cols": len(rows[0]),
-            "cells": [{"r": r, "c": c, "text": t} for r, row in enumerate(rows) for c, t in enumerate(row)]}
+    return {
+        "rows": len(rows),
+        "cols": len(rows[0]),
+        "cells": [
+            {"r": r, "c": c, "text": t} for r, row in enumerate(rows) for c, t in enumerate(row)
+        ],
+    }
 
 
 @pytest.fixture
@@ -39,14 +49,18 @@ def _page(pid: int, name: str, *, status="new", grid=None, text=None, confirmed=
                 (page, "Table" if grid else "Text", text or "", confirmed),
             ).lastrowid
             if grid:
-                conn.execute("INSERT INTO tables(block_id, grid_json) VALUES (?, ?)", (block, json.dumps(_grid(grid))))
+                conn.execute(
+                    "INSERT INTO tables(block_id, grid_json) VALUES (?, ?)",
+                    (block, json.dumps(_grid(grid))),
+                )
     return page
 
 
 def _compare(pid: int, page: int, *texts: str) -> int:
     with connect() as conn:
         run = conn.execute(
-            "INSERT INTO consensus_runs(project_id, state, models_json) VALUES (?, 'finished', '[]')", (pid,)
+            "INSERT INTO consensus_runs(project_id, state, models_json) VALUES (?, 'finished', '[]')",
+            (pid,),
         ).lastrowid
         for n, text in enumerate(texts):
             blocks = [{"label": "Text", "points": [[0, 0], [90, 90]], "content": text}]
@@ -95,7 +109,9 @@ def test_settled_and_verified_disagreements_leave_the_count(project):
     with connect() as conn:
         decision = conn.execute(
             "INSERT INTO consensus_decisions(run_id, page_id, cluster_id, kind, after_json) "
-            "VALUES (?, ?, 0, 'resolved', '{\"resolved\": true}')", (run, page)).lastrowid
+            "VALUES (?, ?, 0, 'resolved', '{\"resolved\": true}')",
+            (run, page),
+        ).lastrowid
     assert _queue(project)["items"][0]["doubts"] == 0
     with connect() as conn:
         conn.execute("DELETE FROM consensus_decisions WHERE id=?", (decision,))
@@ -185,28 +201,47 @@ def test_review_queue_metadata_and_server_filters(project):
         assert {i["page_id"] for i in r["items"]} == {p_sums, p_digits}
 
         # Filter by work_state.
-        r = client.get(f"/api/projects/{project}/review-queue", params={"work_state": "changes_requested"}).json()
+        r = client.get(
+            f"/api/projects/{project}/review-queue", params={"work_state": "changes_requested"}
+        ).json()
         assert [i["page_id"] for i in r["items"]] == [p_digits]
 
         # Filter by collection id and 'none'.
-        r = client.get(f"/api/projects/{project}/review-queue", params={"collection": str(col1)}).json()
+        r = client.get(
+            f"/api/projects/{project}/review-queue", params={"collection": str(col1)}
+        ).json()
         assert [i["page_id"] for i in r["items"]] == [p_sums]
-        r = client.get(f"/api/projects/{project}/review-queue", params={"collection": "none"}).json()
+        r = client.get(
+            f"/api/projects/{project}/review-queue", params={"collection": "none"}
+        ).json()
         assert [i["page_id"] for i in r["items"]] == [p_clean]
-        assert client.get(f"/api/projects/{project}/review-queue", params={"collection": "bad"}).status_code == 400
+        assert (
+            client.get(
+                f"/api/projects/{project}/review-queue", params={"collection": "bad"}
+            ).status_code
+            == 400
+        )
 
         # Filter by doubt_kind.
-        r = client.get(f"/api/projects/{project}/review-queue", params={"doubt_kind": "sums_failed"}).json()
+        r = client.get(
+            f"/api/projects/{project}/review-queue", params={"doubt_kind": "sums_failed"}
+        ).json()
         assert [i["page_id"] for i in r["items"]] == [p_sums]
-        r = client.get(f"/api/projects/{project}/review-queue", params={"doubt_kind": "digits"}).json()
+        r = client.get(
+            f"/api/projects/{project}/review-queue", params={"doubt_kind": "digits"}
+        ).json()
         assert [i["page_id"] for i in r["items"]] == [p_digits]
-        r = client.get(f"/api/projects/{project}/review-queue", params={"doubt_kind": "none"}).json()
+        r = client.get(
+            f"/api/projects/{project}/review-queue", params={"doubt_kind": "none"}
+        ).json()
         assert [i["page_id"] for i in r["items"]] == [p_clean]
         r = client.get(f"/api/projects/{project}/review-queue", params={"doubt_kind": "any"}).json()
         assert {i["page_id"] for i in r["items"]} == {p_sums, p_digits}
 
         # Filter by unassigned_only.
-        r = client.get(f"/api/projects/{project}/review-queue", params={"unassigned_only": "true"}).json()
+        r = client.get(
+            f"/api/projects/{project}/review-queue", params={"unassigned_only": "true"}
+        ).json()
         assert [i["page_id"] for i in r["items"]] == [p_clean]
 
         # Combined filters.

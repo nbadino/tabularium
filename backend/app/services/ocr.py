@@ -9,6 +9,7 @@ only the shape of the result changes — tuples in the old one, an object with
 `boxes`/`txts`/`scores` in the new. Whichever the environment has is used, so an existing
 installation keeps working.
 """
+
 from __future__ import annotations
 
 import importlib.util
@@ -23,7 +24,11 @@ def available_engine() -> str | None:
     forced = config.OCR_ENGINE.strip().lower()
     if forced in ("rapidocr", "paddleocr"):
         return forced
-    for name, module in (("rapidocr", "rapidocr"), ("rapidocr", "rapidocr_onnxruntime"), ("paddleocr", "paddleocr")):
+    for name, module in (
+        ("rapidocr", "rapidocr"),
+        ("rapidocr", "rapidocr_onnxruntime"),
+        ("paddleocr", "paddleocr"),
+    ):
         try:
             # Do not import the runtime here: this endpoint is queried when Annotation opens,
             # and PaddleOCR can initialise heavy plugins or hang on an incomplete installation.
@@ -125,7 +130,12 @@ class OcrEngine:
                 xs, ys = p[:, 0], p[:, 1]
                 out.append(
                     {
-                        "bbox": [float(xs.min()), float(ys.min()), float(xs.max()), float(ys.max())],
+                        "bbox": [
+                            float(xs.min()),
+                            float(ys.min()),
+                            float(xs.max()),
+                            float(ys.max()),
+                        ],
                         "text": text or "",
                         "score": float(score or 0),
                     }

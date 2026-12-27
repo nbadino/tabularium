@@ -1,4 +1,5 @@
 """System reads for the admin surfaces (P7.1 of `docs/architecture/program.md`)."""
+
 from __future__ import annotations
 
 from typing import Any
@@ -19,7 +20,5 @@ def jobs(limit: int = 100) -> list[dict[str, Any]]:
 
 def schema_version() -> str | None:
     with connect() as conn:
-        row = conn.execute(
-            "SELECT value FROM meta WHERE key='schema_version'"
-        ).fetchone()
+        row = conn.execute("SELECT value FROM meta WHERE key='schema_version'").fetchone()
     return str(row["value"]) if row is not None else None

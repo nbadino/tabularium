@@ -6,6 +6,7 @@ annotations and is not exposed in the UX. The file passed must be a really revie
 set: the runner does not certify the quality of the dataset. Every target is an
 OpenAI-compatible endpoint already started.
 """
+
 from __future__ import annotations
 
 import argparse
@@ -15,9 +16,8 @@ import time
 from datetime import UTC, datetime
 from pathlib import Path
 
-from PIL import Image
-
 from app.services import evaluate, inference, model_adapters
+from PIL import Image
 
 
 def _target(value: str) -> tuple[str, str, str]:
@@ -63,9 +63,12 @@ def main() -> int:
     if missing:
         parser.error(f"gold images not found: {missing[0]}")
 
-    report_path = args.output or Path("data/benchmarks") / (
-        f"labeled_{datetime.now(UTC).strftime('%Y%m%dT%H%M%SZ')}"
-    ) / "report.json"
+    report_path = (
+        args.output
+        or Path("data/benchmarks")
+        / (f"labeled_{datetime.now(UTC).strftime('%Y%m%dT%H%M%SZ')}")
+        / "report.json"
+    )
     report_path.parent.mkdir(parents=True, exist_ok=True)
     report = {
         "schema": "tabularium-vlm-labeled-benchmark-v1",
@@ -89,43 +92,64 @@ def main() -> int:
         for index, sample in enumerate(samples, 1):
             started = time.perf_counter()
             reference = sample["reference"]
-            entry = {"adapter_id": adapter_id, "model": model, "image": str(sample["image"]), "sample": index}
+            entry = {
+                "adapter_id": adapter_id,
+                "model": model,
+                "image": str(sample["image"]),
+                "sample": index,
+            }
             try:
                 with Image.open(sample["image"]) as source:
-                    hypothesis = client.recognize(source.convert("RGB"), "Text", total_timeout=args.timeout)
-                entry.update({
-                    "ok": bool(hypothesis.strip()),
-                    "reference": reference,
-                    "hypothesis": hypothesis,
-                    "cer": evaluate.cer(reference, hypothesis),
-                    "wer": evaluate.wer(reference, hypothesis),
-                    "trace": dict(client.last_trace),
-                    "wall_s": round(time.perf_counter() - started, 3),
-                })
+                    hypothesis = client.recognize(
+                        source.convert("RGB"), "Text", total_timeout=args.timeout
+                    )
+                entry.update(
+                    {
+                        "ok": bool(hypothesis.strip()),
+                        "reference": reference,
+                        "hypothesis": hypothesis,
+                        "cer": evaluate.cer(reference, hypothesis),
+                        "wer": evaluate.wer(reference, hypothesis),
+                        "trace": dict(client.last_trace),
+                        "wall_s": round(time.perf_counter() - started, 3),
+                    }
+                )
             except Exception as exc:  # noqa: BLE001
-                entry.update({"ok": False, "error": str(exc), "trace": dict(client.last_trace),
-                              "wall_s": round(time.perf_counter() - started, 3)})
+                entry.update(
+                    {
+                        "ok": False,
+                        "error": str(exc),
+                        "trace": dict(client.last_trace),
+                        "wall_s": round(time.perf_counter() - started, 3),
+                    }
+                )
             raw_dir = report_path.parent / "outputs" / adapter_id
             raw_dir.mkdir(parents=True, exist_ok=True)
             raw_path = raw_dir / f"text-{index:03d}.json"
-            raw_path.write_text(json.dumps(entry, ensure_ascii=False, indent=2) + "\n", encoding="utf-8")
+            raw_path.write_text(
+                json.dumps(entry, ensure_ascii=False, indent=2) + "\n", encoding="utf-8"
+            )
             entry["output_file"] = str(raw_path)
             runs.append(entry)
             print(json.dumps(entry, ensure_ascii=False), flush=True)
         valid = [r for r in runs if r.get("ok")]
-        report["results"].append({
-            "adapter_id": adapter_id,
-            "model": model,
-            "runs": runs,
-            "aggregate": {
-                "ok": len(valid),
-                "failed": len(runs) - len(valid),
-                "mean_cer": statistics.mean(r["cer"] for r in valid) if valid else None,
-                "mean_wer": statistics.mean(r["wer"] for r in valid) if valid else None,
-                "mean_wall_s": statistics.mean(r["wall_s"] for r in valid) if valid else None,
-            },
-        })
-    report_path.write_text(json.dumps(report, ensure_ascii=False, indent=2) + "\n", encoding="utf-8")
+        report["results"].append(
+            {
+                "adapter_id": adapter_id,
+                "model": model,
+                "runs": runs,
+                "aggregate": {
+                    "ok": len(valid),
+                    "failed": len(runs) - len(valid),
+                    "mean_cer": statistics.mean(r["cer"] for r in valid) if valid else None,
+                    "mean_wer": statistics.mean(r["wer"] for r in valid) if valid else None,
+                    "mean_wall_s": statistics.mean(r["wall_s"] for r in valid) if valid else None,
+                },
+            }
+        )
+    report_path.write_text(
+        json.dumps(report, ensure_ascii=False, indent=2) + "\n", encoding="utf-8"
+    )
     print(f"labeled benchmark report: {report_path}")
     return 0
 

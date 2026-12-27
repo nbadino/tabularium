@@ -1,7 +1,7 @@
 import fs from 'node:fs'
 import path from 'node:path'
 import { describe, expect, it, vi } from 'vitest'
-import { DEFAULT_LOCALE, LOCALES, dicts, getLocale, load, setLocale, t, tn } from './index'
+import { DEFAULT_LOCALE, dicts, getLocale, LOCALES, load, setLocale, t, tn } from './index'
 import { it as itDict } from './it'
 
 // Vitest runs in a Node environment: we provide only the DOM fragment the language selector uses,
@@ -106,7 +106,11 @@ describe('i18n', () => {
   it('every key of the Italian dictionary resolves in all the languages', () => {
     // The structure is enforced by the types (Dict); here we check at runtime that no key stays
     // unresolved because of shape or plural errors.
-    const walk = (node: Record<string, unknown>, prefix: string, onLeaf: (path: string) => void) => {
+    const walk = (
+      node: Record<string, unknown>,
+      prefix: string,
+      onLeaf: (path: string) => void,
+    ) => {
       for (const [k, v] of Object.entries(node)) {
         const path = prefix ? `${prefix}.${k}` : k
         if (typeof v === 'string') onLeaf(path)
@@ -143,13 +147,13 @@ describe('i18n', () => {
   it('has translations and matching placeholders for every backend ERROR_CODES entry', () => {
     const errorsPyPath = path.resolve(__dirname, '../../../backend/app/errors.py')
     const source = fs.readFileSync(errorsPyPath, 'utf-8')
-    const blockMatch = /ERROR_CODES\s*:\s*frozenset\[str\]\s*=\s*frozenset\(\s*\{([\s\S]*?)\}\s*\)/.exec(source)
+    const blockMatch =
+      /ERROR_CODES\s*:\s*frozenset\[str\]\s*=\s*frozenset\(\s*\{([\s\S]*?)\}\s*\)/.exec(source)
     expect(blockMatch, 'ERROR_CODES block not found in backend/app/errors.py').not.toBeNull()
     const codes = Array.from(blockMatch![1].matchAll(/"([a-z0-9_]+)"/g), (m) => m[1])
     expect(codes.length).toBeGreaterThan(200)
 
-    const placeholders = (s: string) =>
-      Array.from(s.matchAll(/\{(\w+)\}/g), (m) => m[1]).sort()
+    const placeholders = (s: string) => Array.from(s.matchAll(/\{(\w+)\}/g), (m) => m[1]).sort()
 
     for (const code of codes) {
       const itVal = (dicts.it.errors.codes as Record<string, string>)[code]
@@ -158,8 +162,12 @@ describe('i18n', () => {
       expect(itVal, `missing it translation for errors.codes.${code}`).toBeTruthy()
       expect(enVal, `missing en translation for errors.codes.${code}`).toBeTruthy()
       expect(frVal, `missing fr translation for errors.codes.${code}`).toBeTruthy()
-      expect(placeholders(enVal), `placeholder mismatch in en for ${code}`).toEqual(placeholders(itVal))
-      expect(placeholders(frVal), `placeholder mismatch in fr for ${code}`).toEqual(placeholders(itVal))
+      expect(placeholders(enVal), `placeholder mismatch in en for ${code}`).toEqual(
+        placeholders(itVal),
+      )
+      expect(placeholders(frVal), `placeholder mismatch in fr for ${code}`).toEqual(
+        placeholders(itVal),
+      )
     }
   })
 
@@ -247,12 +255,7 @@ describe('i18n', () => {
       }
     }
 
-    const walkFiles = (
-      dir: string,
-      exts: readonly string[],
-      skip: Set<string>,
-      out: string[],
-    ) => {
+    const walkFiles = (dir: string, exts: readonly string[], skip: Set<string>, out: string[]) => {
       for (const entry of fs.readdirSync(dir, { withFileTypes: true })) {
         const full = path.join(dir, entry.name)
         if (skip.has(full)) continue
@@ -281,9 +284,8 @@ describe('i18n', () => {
     const tokenRe = /[A-Za-z0-9_]+(?:\.[A-Za-z0-9_-]+)+/g
     for (const file of sourceFiles) {
       const content = fs.readFileSync(file, 'utf-8')
-      let m: RegExpExecArray | null
       tokenRe.lastIndex = 0
-      while ((m = tokenRe.exec(content)) !== null) {
+      for (let m = tokenRe.exec(content); m !== null; m = tokenRe.exec(content)) {
         referencedTokens.add(m[0])
       }
     }

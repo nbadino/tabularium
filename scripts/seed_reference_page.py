@@ -22,6 +22,7 @@ Usage:
     python3 scripts/seed_reference_page.py            # dry run
     python3 scripts/seed_reference_page.py --apply
 """
+
 from __future__ import annotations
 
 import argparse
@@ -37,8 +38,8 @@ ROOT = Path(__file__).resolve().parents[1]
 sys.path.insert(0, str(ROOT / "backend"))
 
 from app import config  # noqa: E402
+from app.domain import otsl  # noqa: E402
 from app.services import table_detect  # noqa: E402
-from app.domain import otsl
 
 PAGE_FILE = "LSI_17186_015.tif"
 INK_LEVEL = 128
@@ -158,9 +159,7 @@ def main() -> int:
     conn = sqlite3.connect(config.DB_PATH)
     conn.row_factory = sqlite3.Row
     conn.execute("PRAGMA foreign_keys = ON")
-    page = conn.execute(
-        "SELECT * FROM pages WHERE rel_path LIKE ?", (f"%{PAGE_FILE}",)
-    ).fetchone()
+    page = conn.execute("SELECT * FROM pages WHERE rel_path LIKE ?", (f"%{PAGE_FILE}",)).fetchone()
     if page is None:
         print(f"page {PAGE_FILE} not registered")
         return 1

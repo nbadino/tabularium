@@ -3,9 +3,10 @@
  * Classes editor: it shows the origin (public/custom), tells the defaults from the custom ones,
  * and saves **only** the project's custom ones.
  */
-import { afterEach, describe, expect, it, vi } from 'vitest'
+
 import { cleanup, render, screen, waitFor } from '@testing-library/react'
 import userEvent from '@testing-library/user-event'
+import { afterEach, describe, expect, it, vi } from 'vitest'
 import '@testing-library/jest-dom/vitest'
 
 vi.mock('../../lib/api', () => ({ apiPut: vi.fn() }))
@@ -14,8 +15,8 @@ vi.mock('../../app/models/names', () => ({
 }))
 
 import { apiPut } from '../../lib/api'
-import LabelsEditor from './LabelsEditor'
 import type { LabelDef } from '../../lib/types'
+import LabelsEditor from './LabelsEditor'
 
 const mockPut = vi.mocked(apiPut)
 
@@ -76,7 +77,10 @@ describe('LabelsEditor', () => {
     await user.click(screen.getByRole('button', { name: 'Salva classi' }))
 
     await waitFor(() => expect(mockPut).toHaveBeenCalledTimes(1))
-    const [path, body] = mockPut.mock.calls[0] as unknown as [string, { labels: Array<{ name: string; aliases: string[] }> }]
+    const [path, body] = mockPut.mock.calls[0] as unknown as [
+      string,
+      { labels: Array<{ name: string; aliases: string[] }> },
+    ]
     expect(path).toBe('/projects/7/labels')
     const names = body.labels.map((l) => l.name)
     expect(names).toEqual(['Vessel-name', 'Port-of-call'])

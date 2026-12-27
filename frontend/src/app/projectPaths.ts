@@ -22,15 +22,20 @@ export function projectPath(
 ): string {
   const base = section ? `/projects/${id}/${section}` : `/projects/${id}`
   const query = new URLSearchParams()
-  for (const [k, v] of Object.entries(search ?? {})) if (v != null && v !== '') query.set(k, String(v))
+  for (const [k, v] of Object.entries(search ?? {}))
+    if (v != null && v !== '') query.set(k, String(v))
   const qs = query.toString()
   return qs ? `${base}?${qs}` : base
 }
 
 /** The same section of another project; an item id (a run) belongs to the old one and is dropped. */
 export function switchProjectPath(pathname: string, id: number): string {
-  const rest = pathname.replace(/^\/(?:projects|progetti)\/\d+\/?/, '').split('/').filter(Boolean)
-  if (rest[0] === 'recognitions' || rest[0] === 'riconoscimenti') return projectPath(id, 'recognitions')
+  const rest = pathname
+    .replace(/^\/(?:projects|progetti)\/\d+\/?/, '')
+    .split('/')
+    .filter(Boolean)
+  if (rest[0] === 'recognitions' || rest[0] === 'riconoscimenti')
+    return projectPath(id, 'recognitions')
   return rest.length ? `/projects/${id}/${rest.join('/')}` : projectPath(id)
 }
 

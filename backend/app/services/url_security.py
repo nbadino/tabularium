@@ -1,4 +1,5 @@
 """Validation and safe outbound HTTP transport for endpoints the backend uses."""
+
 from __future__ import annotations
 
 import ipaddress

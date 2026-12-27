@@ -3,20 +3,25 @@
  * Structure guard switch: follows the profile until the project sets it, and
  * the reset returns it to the profile's default.
  */
-import { afterEach, describe, expect, it, vi } from 'vitest'
+
 import { cleanup, render, screen, waitFor } from '@testing-library/react'
 import userEvent from '@testing-library/user-event'
+import { afterEach, describe, expect, it, vi } from 'vitest'
 import '@testing-library/jest-dom/vitest'
 
 vi.mock('../../lib/api', () => ({ apiGet: vi.fn(), apiPut: vi.fn() }))
 
 import { apiGet, apiPut } from '../../lib/api'
-import TableGuardToggle from './TableGuardToggle'
 import StructureRepairsMenu from './StructureRepairsMenu'
+import TableGuardToggle from './TableGuardToggle'
 
 const mockGet = vi.mocked(apiGet) as unknown as ReturnType<typeof vi.fn>
 const mockPut = vi.mocked(apiPut) as unknown as ReturnType<typeof vi.fn>
-const base = { profile_id: 'shipping-registers-1900s', profile_default: true, declares_columns: true }
+const base = {
+  profile_id: 'shipping-registers-1900s',
+  profile_default: true,
+  declares_columns: true,
+}
 
 afterEach(() => {
   cleanup()
@@ -35,11 +40,15 @@ describe('TableGuardToggle', () => {
     expect(screen.getByText(/shipping-registers-1900s/)).toBeInTheDocument()
 
     await userEvent.click(box)
-    await waitFor(() => expect(mockPut).toHaveBeenCalledWith('/projects/4/table-guard', { enabled: false }))
+    await waitFor(() =>
+      expect(mockPut).toHaveBeenCalledWith('/projects/4/table-guard', { enabled: false }),
+    )
     await waitFor(() => expect(screen.getByRole('checkbox')).not.toBeChecked())
 
     await userEvent.click(screen.getByRole('button'))
-    await waitFor(() => expect(mockPut).toHaveBeenLastCalledWith('/projects/4/table-guard', { enabled: null }))
+    await waitFor(() =>
+      expect(mockPut).toHaveBeenLastCalledWith('/projects/4/table-guard', { enabled: null }),
+    )
     await waitFor(() => expect(screen.getByRole('checkbox')).toBeChecked())
   })
 })
@@ -51,7 +60,13 @@ describe('StructureRepairsMenu', () => {
     rerender(
       <StructureRepairsMenu
         repairs={[
-          { rule: 'glued_value_split', row: 4, col: 0, before: ['Ordu (D.I.M.) Tu', 'R', ''], after: ['Ordu (D.I.M.)', 'Tu', 'R'] },
+          {
+            rule: 'glued_value_split',
+            row: 4,
+            col: 0,
+            before: ['Ordu (D.I.M.) Tu', 'R', ''],
+            after: ['Ordu (D.I.M.)', 'Tu', 'R'],
+          },
           { rule: 'column_merged', col: 4, header: ['Gr', 'as'], rows: [] },
         ]}
       />,

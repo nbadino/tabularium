@@ -1,6 +1,7 @@
 /** Which engine the prefill uses: what the server can run now, and the person's choice. */
-import { useEffect, useRef, useState } from 'react'
+
 import { useQuery } from '@tanstack/react-query'
+import { useEffect, useRef, useState } from 'react'
 import { useInference } from '../app/inference'
 import { apiGet } from '../lib/api'
 import { POLLING_QUERY_DEFAULTS, queryKeys } from '../lib/queries'
@@ -10,7 +11,8 @@ export type PrefillEngine = 'off' | 'ocr' | 'model-native'
 
 const PROBE_EVERY_MS = 30_000
 
-const probe = (signal?: AbortSignal) => apiGet<PrefillEngines>('/system/prefill-engines', signal ? { signal } : undefined)
+const probe = (signal?: AbortSignal) =>
+  apiGet<PrefillEngines>('/system/prefill-engines', signal ? { signal } : undefined)
 
 export function usePrefillEngines() {
   const inf = useInference()
@@ -24,7 +26,8 @@ export function usePrefillEngines() {
   const query = useQuery({
     queryKey: queryKeys.prefillEngines(inf.url, inf.enabled, inf.model),
     queryFn: ({ signal }) => probe(signal),
-    refetchInterval: (q) => (inf.enabled && q.state.data?.model.available === false ? PROBE_EVERY_MS : false),
+    refetchInterval: (q) =>
+      inf.enabled && q.state.data?.model.available === false ? PROBE_EVERY_MS : false,
     ...POLLING_QUERY_DEFAULTS,
   })
 
@@ -43,16 +46,19 @@ export function usePrefillEngines() {
     }
     // Disable the model prefill when the adapter does not have an integrated producer
     // workflow yet.
-    setEngine((cur) => (cur === 'model-native' && out.model.supports_native === false ? 'off' : cur))
+    setEngine((cur) =>
+      cur === 'model-native' && out.model.supports_native === false ? 'off' : cur,
+    )
   }, [query.data])
 
   return {
     engine,
     setEngine,
     engines,
-    canRun: engine === 'ocr'
-      ? engines?.ocr.available !== false
-      : engine !== 'off' && inf.enabled && engines?.model.available !== false,
+    canRun:
+      engine === 'ocr'
+        ? engines?.ocr.available !== false
+        : engine !== 'off' && inf.enabled && engines?.model.available !== false,
   }
 }
 

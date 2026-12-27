@@ -4,7 +4,15 @@ import { Badge, Field, Progress } from '../../ui'
 import type { VastAccountState } from './useVastAccount'
 
 /** Step 1: account and keys. */
-export function AccountStep({ account, done: accountDone, busy }: { account: VastAccountState; done: boolean; busy: boolean }) {
+export function AccountStep({
+  account,
+  done: accountDone,
+  busy,
+}: {
+  account: VastAccountState
+  done: boolean
+  busy: boolean
+}) {
   const { t } = useI18n()
   const accountChecking = account.loading && account.keySaved && !account.info
   return (
@@ -19,19 +27,26 @@ export function AccountStep({ account, done: accountDone, busy }: { account: Vas
             ? t('cloud.control.vastGuide.checking')
             : t('cloud.control.vastGuide.accountTodo')
       }
-      aux={accountDone ? (
-        <button type="button" className="btn btn-sm" onClick={() => account.setEditing(true)}>
-          {t('cloud.control.vastGuide.change')}
-        </button>
-      ) : undefined}
+      aux={
+        accountDone ? (
+          <button type="button" className="btn btn-sm" onClick={() => account.setEditing(true)}>
+            {t('cloud.control.vastGuide.change')}
+          </button>
+        ) : undefined
+      }
     >
       {accountDone ? (
         <div className="flex flex-wrap items-center gap-2">
           <Badge tone={account.info!.balance_ok ? 'ok' : 'warn'}>
-            {t('cloud.control.setupAccountOk', { email: account.info!.email || '—', balance: account.info!.balance.toFixed(2) })}
+            {t('cloud.control.setupAccountOk', {
+              email: account.info!.email || '—',
+              balance: account.info!.balance.toFixed(2),
+            })}
           </Badge>
           <Badge tone="ok">
-            {t('cloud.control.setupKeyReady', { fingerprint: `${account.sshKey!.fingerprint.slice(0, 18)}…` })}
+            {t('cloud.control.setupKeyReady', {
+              fingerprint: `${account.sshKey!.fingerprint.slice(0, 18)}…`,
+            })}
           </Badge>
         </div>
       ) : accountChecking ? (
@@ -48,7 +63,9 @@ export function AccountStep({ account, done: accountDone, busy }: { account: Vas
             <div className="min-w-[16rem] flex-1">
               <Field
                 label={t('cloud.control.apiKeyLabel')}
-                hint={account.keySaved ? t('cloud.control.keySavedHint') : t('cloud.control.apiKeyHint')}
+                hint={
+                  account.keySaved ? t('cloud.control.keySavedHint') : t('cloud.control.apiKeyHint')
+                }
               >
                 <input
                   type="password"
@@ -75,7 +92,11 @@ export function AccountStep({ account, done: accountDone, busy }: { account: Vas
                 {t('cloud.control.forgetKey')}
               </button>
               {account.editing && (
-                <button type="button" className="btn btn-sm" onClick={() => account.setEditing(false)}>
+                <button
+                  type="button"
+                  className="btn btn-sm"
+                  onClick={() => account.setEditing(false)}
+                >
                   {t('cloud.control.vastGuide.keepKey')}
                 </button>
               )}

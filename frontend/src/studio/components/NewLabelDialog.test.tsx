@@ -3,16 +3,17 @@
  * Quick creation of a class: it declares the project scope and writes with `POST /labels` (a
  * single class).
  */
-import { afterEach, describe, expect, it, vi } from 'vitest'
+
 import { cleanup, render, screen, waitFor } from '@testing-library/react'
 import userEvent from '@testing-library/user-event'
+import { afterEach, describe, expect, it, vi } from 'vitest'
 import '@testing-library/jest-dom/vitest'
 
 vi.mock('../../lib/api', () => ({ apiPost: vi.fn() }))
 
 import { apiPost } from '../../lib/api'
-import NewLabelDialog from './NewLabelDialog'
 import type { LabelDef } from '../../lib/types'
+import NewLabelDialog from './NewLabelDialog'
 
 const mockPost = vi.mocked(apiPost)
 
@@ -23,8 +24,15 @@ afterEach(() => {
 
 const EXISTING: LabelDef[] = [
   {
-    name: 'Title', color: '#5c4033', short: 'TTL', prompt_kind: 'text', prompt: 't',
-    origin: 'public', builtin: true, aliases: [], known_models: [],
+    name: 'Title',
+    color: '#5c4033',
+    short: 'TTL',
+    prompt_kind: 'text',
+    prompt: 't',
+    origin: 'public',
+    builtin: true,
+    aliases: [],
+    known_models: [],
   },
 ]
 

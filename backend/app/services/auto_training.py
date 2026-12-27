@@ -9,6 +9,7 @@ sees the phases and the model that appears in Models.
 The job's state lives in `<data>/auto-training/<job_id>.json`, not in memory: a backend restart
 loses neither the rental nor the provisioning state.
 """
+
 from __future__ import annotations
 
 import base64
@@ -97,8 +98,10 @@ def best_offer(offers: list[dict], max_dph: float) -> dict | None:
     configurations.
     """
     eligible = [
-        offer for offer in offers
-        if float(offer.get("dph_total") or 0) > 0 and float(offer.get("dph_total") or 0) <= float(max_dph)
+        offer
+        for offer in offers
+        if float(offer.get("dph_total") or 0) > 0
+        and float(offer.get("dph_total") or 0) <= float(max_dph)
     ]
     if not eligible:
         return None
@@ -159,7 +162,9 @@ def _without_comments(script: str) -> str:
 
 
 def _onstart(profile: str, adapter_id: str) -> str:
-    script = (config.RESOURCE_DIR / "scripts" / "cloud" / "setup_train_env.sh").read_text(encoding="utf-8")
+    script = (config.RESOURCE_DIR / "scripts" / "cloud" / "setup_train_env.sh").read_text(
+        encoding="utf-8"
+    )
     packed = gzip.compress(_without_comments(script).encode("utf-8"), compresslevel=9, mtime=0)
     encoded = base64.b64encode(packed).decode("ascii")
     return (
@@ -220,10 +225,10 @@ def _update(job: dict, **patch) -> None:
     job.update(patch)
     job["updated_at"] = now
     _save(job)
-    if patch.get('instance_destroyed') and job.get('run_id'):
+    if patch.get("instance_destroyed") and job.get("run_id"):
         try:
-            run_dir, meta = trainer._load_run(int(job['project_id']), str(job['run_id']))
-            meta['remote_cleaned_at'] = _now()
+            run_dir, meta = trainer._load_run(int(job["project_id"]), str(job["run_id"]))
+            meta["remote_cleaned_at"] = _now()
             trainer.write_run_meta(run_dir, meta)
         except (OSError, ValueError):
             pass
@@ -249,23 +254,30 @@ def reconcile_jobs() -> None:
     """Recover monitoring after restart without ever renting another GPU."""
     from . import checkpoint_prepare, vault
 
-    api_key = vault.get('vault:vast_api_key')
+    api_key = vault.get("vault:vast_api_key")
     if not api_key:
         return
     active = []
-    for path in _job_dir().glob('auto_*.json'):
+    for path in _job_dir().glob("auto_*.json"):
         try:
-            job = json.loads(path.read_text(encoding='utf-8'))
-            if job.get('state') in {'queued', 'renting', 'waiting_ssh', 'provisioning', 'starting', 'running'}:
+            job = json.loads(path.read_text(encoding="utf-8"))
+            if job.get("state") in {
+                "queued",
+                "renting",
+                "waiting_ssh",
+                "provisioning",
+                "starting",
+                "running",
+            }:
                 active.append(job)
         except (OSError, ValueError):
             continue
     if not active:
         return
     for job in active:
-        instance_id = job.get('instance_id')
-        run_id = job.get('run_id')
-        project_id = int(job['project_id'])
+        instance_id = job.get("instance_id")
+        run_id = job.get("run_id")
+        project_id = int(job["project_id"])
         gone = not instance_id
         if instance_id:
             try:
@@ -275,16 +287,21 @@ def reconcile_jobs() -> None:
                 # leave the job as it is and look again at the next start.
                 continue
         if gone:
-            _update(job, state='failed', phase='prepare' if run_id else 'failed',
-                    instance_destroyed=bool(instance_id),
-                    cost_unknown=bool(instance_id), last_observed_at=job.get('updated_at'),
-                    message='remote instance unavailable; local checkpoints are preserved',
-                    error='The backend restarted and the remote instance is no longer available.')
+            _update(
+                job,
+                state="failed",
+                phase="prepare" if run_id else "failed",
+                instance_destroyed=bool(instance_id),
+                cost_unknown=bool(instance_id),
+                last_observed_at=job.get("updated_at"),
+                message="remote instance unavailable; local checkpoints are preserved",
+                error="The backend restarted and the remote instance is no longer available.",
+            )
             if run_id:
                 try:
                     checkpoint_prepare._job_status(project_id, str(run_id))
                     run_dir, meta = trainer._load_run(project_id, str(run_id))
-                    meta['remote_cleaned_at'] = _now()
+                    meta["remote_cleaned_at"] = _now()
                     trainer.write_run_meta(run_dir, meta)
                 except (OSError, ValueError):
                     pass
@@ -293,26 +310,38 @@ def reconcile_jobs() -> None:
             # Provisioning configuration is not persisted: never guess it or
             # leave an orphaned rental charged after a process restart.
             try:
-                cloud_manager.control_vast_instance(api_key, int(instance_id), 'delete')
+                cloud_manager.control_vast_instance(api_key, int(instance_id), "delete")
                 deleted = _instance(api_key, int(instance_id)) is None
             except Exception:
                 deleted = False
-            _update(job, state='failed', phase='failed', instance_destroyed=deleted,
-                    message='provisioning interrupted by backend restart',
-                    error='Retry preparation. Verify the provider resource if cleanup is not confirmed.')
+            _update(
+                job,
+                state="failed",
+                phase="failed",
+                instance_destroyed=deleted,
+                message="provisioning interrupted by backend restart",
+                error="Retry preparation. Verify the provider resource if cleanup is not confirmed.",
+            )
             continue
         try:
             _, meta = trainer._load_run(project_id, str(run_id))
-            if meta.get('state') == 'finished' and (meta.get('prepare_job') or {}).get('state') in {'running', 'queued', 'starting'}:
+            if meta.get("state") == "finished" and (meta.get("prepare_job") or {}).get("state") in {
+                "running",
+                "queued",
+                "starting",
+            }:
                 checkpoint_prepare._job_status(project_id, str(run_id))
                 checkpoint_prepare.start_prepare(project_id, str(run_id))
             event = threading.Event()
-            thread = threading.Thread(target=_monitor_run,
+            thread = threading.Thread(
+                target=_monitor_run,
                 args=(job, api_key, project_id, str(run_id), int(instance_id), event),
-                name=f"resume-{job['id']}", daemon=True)
+                name=f"resume-{job['id']}",
+                daemon=True,
+            )
             with _LOCK:
-                _CANCEL[job['id']] = event
-                _THREADS[job['id']] = thread
+                _CANCEL[job["id"]] = event
+                _THREADS[job["id"]] = thread
             thread.start()
         except (OSError, ValueError):
             continue
@@ -324,10 +353,16 @@ def _destroy(api_key: str, instance_id: int | None) -> None:
     cloud_manager.control_vast_instance(api_key, int(instance_id), "delete")
     for _ in range(3):
         remaining = _instance(api_key, int(instance_id))
-        if remaining is None or str(remaining.get('status') or '').lower() in {'deleted', 'destroyed', 'terminated'}:
+        if remaining is None or str(remaining.get("status") or "").lower() in {
+            "deleted",
+            "destroyed",
+            "terminated",
+        }:
             return
         time.sleep(2)
-    raise RuntimeError('GPU deletion could not be confirmed; check the Vast.ai instance before leaving.')
+    raise RuntimeError(
+        "GPU deletion could not be confirmed; check the Vast.ai instance before leaving."
+    )
 
 
 def _active_for_project(project_id: int) -> dict | None:
@@ -337,7 +372,12 @@ def _active_for_project(project_id: int) -> dict | None:
         except (OSError, ValueError):
             continue
         if int(job.get("project_id") or 0) == int(project_id) and job.get("state") in {
-            "queued", "renting", "waiting_ssh", "provisioning", "starting", "running",
+            "queued",
+            "renting",
+            "waiting_ssh",
+            "provisioning",
+            "starting",
+            "running",
         }:
             return job
     return None
@@ -389,7 +429,9 @@ def start_auto(
         )
     if not recipe.trainable or not recipe.script_ready:
         raise ValueError(f"{recipe.display_name} cannot be trained by Tabularium yet")
-    train_type = str(cfg.get("train_type") or (recipe.train_types[0] if recipe.train_types else "lora"))
+    train_type = str(
+        cfg.get("train_type") or (recipe.train_types[0] if recipe.train_types else "lora")
+    )
     if train_type not in recipe.train_types:
         raise ValueError(
             f"{recipe.display_name} does not support {train_type}: choose "
@@ -410,18 +452,28 @@ def start_auto(
         raise ValueError("build the training dataset first (Dataset → Build)") from exc
     if not any(source.glob("*_train.jsonl")) or not any(source.glob("*_val.jsonl")):
         raise ValueError("the dataset does not contain a train/val family yet: build it first")
-    coverage = trainer.preflight(project_id, {**cfg, 'executor': 'vast'}, lang=lang)
-    data_errors = coverage.get('dataset_coverage_errors') or []
+    coverage = trainer.preflight(project_id, {**cfg, "executor": "vast"}, lang=lang)
+    data_errors = coverage.get("dataset_coverage_errors") or []
     if data_errors:
-        raise ValueError('; '.join(data_errors))
-    stale = (coverage.get('dataset') or {}).get('stale')
+        raise ValueError("; ".join(data_errors))
+    stale = (coverage.get("dataset") or {}).get("stale")
     if stale and not allow_stale_dataset:
-        raise ValueError(msg(
-            'dataset_stale', i18n.SOURCE, built=stale['built_at'], snapshot=stale['snapshot_pages'],
-            eligible=stale['eligible_pages'], changed=stale['changed_pages'],
-        ))
-    gold = gold_eval.plan(int(project_id), adapter_id, enabled=bool(gold_eval_enabled),
-                          max_minutes=gold_eval_max_minutes)
+        raise ValueError(
+            msg(
+                "dataset_stale",
+                i18n.SOURCE,
+                built=stale["built_at"],
+                snapshot=stale["snapshot_pages"],
+                eligible=stale["eligible_pages"],
+                changed=stale["changed_pages"],
+            )
+        )
+    gold = gold_eval.plan(
+        int(project_id),
+        adapter_id,
+        enabled=bool(gold_eval_enabled),
+        max_minutes=gold_eval_max_minutes,
+    )
     job_id = f"auto_{int(time.time() * 1000)}"
     job = {
         "id": job_id,
@@ -442,7 +494,7 @@ def start_auto(
         "gpu_name": str(gpu_name or "").strip() or None,
         "datacenter_only": bool(datacenter_only),
         "verified_only": bool(verified_only),
-        "dataset_snapshot": (coverage.get('dataset') or {}).get('snapshot_id'),
+        "dataset_snapshot": (coverage.get("dataset") or {}).get("snapshot_id"),
         "dataset_stale": stale or None,
         "gold_eval": gold,
         "created_at": _now(),
@@ -454,7 +506,18 @@ def start_auto(
         _CANCEL[job_id] = event
         thread = threading.Thread(
             target=_run,
-            args=(job, dict(cfg), api_key, profile, owner_id, lang, max_dph, int(min_gpu_ram_gb), int(disk_gb), event),
+            args=(
+                job,
+                dict(cfg),
+                api_key,
+                profile,
+                owner_id,
+                lang,
+                max_dph,
+                int(min_gpu_ram_gb),
+                int(disk_gb),
+                event,
+            ),
             kwargs={
                 "gpu_name": str(gpu_name or "").strip(),
                 "datacenter_only": bool(datacenter_only),
@@ -537,11 +600,17 @@ def _monitor_run(
         state = str(meta.get("state") or "")
         if state in {"failed", "stopped"}:
             err = _training_log_tail(run_dir)
-            cuda_error = _cuda_error_line(_training_log_end(run_dir)) or _cuda_error_line(str(meta.get("error") or ""))
+            cuda_error = _cuda_error_line(_training_log_end(run_dir)) or _cuda_error_line(
+                str(meta.get("error") or "")
+            )
             if cuda_error:
                 # The GPU, not the training: keep the next jobs off this machine.
-                _record_failed_host(job, job.get("offer"), instance_id,
-                                    msg("vast_cuda_unavailable", i18n.SOURCE, detail=cuda_error))
+                _record_failed_host(
+                    job,
+                    job.get("offer"),
+                    instance_id,
+                    msg("vast_cuda_unavailable", i18n.SOURCE, detail=cuda_error),
+                )
             _update(
                 job,
                 state="failed",
@@ -555,8 +624,9 @@ def _monitor_run(
         if state == "finished" and meta.get("toolchain") == "paddlex":
             # A layout run has nothing to merge or register: the exported model came home
             # with the checkpoints and is selected in the Xiaomi-OCR-0 settings.
-            _update(job, state="finished", phase="done",
-                    message="layout model downloaded; GPU released")
+            _update(
+                job, state="finished", phase="done", message="layout model downloaded; GPU released"
+            )
             _destroy(api_key, instance_id)
             _update(job, instance_destroyed=True)
             return
@@ -588,9 +658,15 @@ def _monitor_run(
             if pstate in {"running", "queued", "starting"}:
                 prepare_wait_deadline = 0.0
                 if prepare.get("phase") == "gold_eval":
-                    _update(job, phase="gold_eval", message="training completed; reading the gold set on this GPU…")
+                    _update(
+                        job,
+                        phase="gold_eval",
+                        message="training completed; reading the gold set on this GPU…",
+                    )
                 else:
-                    _update(job, phase="prepare", message="training completed; preparing the model…")
+                    _update(
+                        job, phase="prepare", message="training completed; preparing the model…"
+                    )
             else:
                 # auto_prepare has not started yet: give it time, then close anyway so the GPU
                 # is not left on.
@@ -607,7 +683,9 @@ def _monitor_run(
                     _destroy(api_key, instance_id)
                     _update(job, instance_destroyed=True)
                     return
-                _update(job, phase="prepare", message="training completed; waiting for the preparation…")
+                _update(
+                    job, phase="prepare", message="training completed; waiting for the preparation…"
+                )
         else:
             _update(job, message="training in progress…")
         time.sleep(15)
@@ -669,19 +747,26 @@ def _cuda_error_line(text: str) -> str | None:
     return None
 
 
-def _record_failed_host(job: dict, offer: dict | None, instance_id: int | None, reason: str,
-                        machine_id: int | None = None) -> int | None:
+def _record_failed_host(
+    job: dict,
+    offer: dict | None,
+    instance_id: int | None,
+    reason: str,
+    machine_id: int | None = None,
+) -> int | None:
     """Add the host to `failed_hosts`, which `_recently_failed_hosts` skips for 24 hours."""
     offer = offer or {}
     if machine_id is None:
         machine_id = _int_or_none(offer.get("machine_id"))
-    job.setdefault("failed_hosts", []).append({
-        "machine_id": machine_id,
-        "offer_id": offer.get("id"),
-        "instance_id": _int_or_none(instance_id),
-        "reason": reason[:500],
-        "at": _now(),
-    })
+    job.setdefault("failed_hosts", []).append(
+        {
+            "machine_id": machine_id,
+            "offer_id": offer.get("id"),
+            "instance_id": _int_or_none(instance_id),
+            "reason": reason[:500],
+            "at": _now(),
+        }
+    )
     return machine_id
 
 
@@ -690,7 +775,9 @@ def _record_failed_host(job: dict, offer: dict | None, instance_id: int | None, 
 _PADDLE_PROFILES = {"layout"}
 
 
-def _cuda_preflight(host: str, port: int, python: str, cancel: threading.Event, profile: str = "") -> str | None:
+def _cuda_preflight(
+    host: str, port: int, python: str, cancel: threading.Event, profile: str = ""
+) -> str | None:
     """Allocate a tensor on the GPU with the training python: None when it works,
     else why the host is not usable (`HostProvisioningFailed`).
 
@@ -722,11 +809,15 @@ def _cuda_preflight(host: str, port: int, python: str, cancel: threading.Event, 
         output = ((proc.stdout or "") + "\n" + (proc.stderr or "")).strip()
         if proc.returncode == 0 and CUDA_PREFLIGHT_OK in output:
             return None
-        if re.search(r"ModuleNotFoundError|ImportError", output) and not CUDA_HOST_ERRORS.search(output):
+        if re.search(r"ModuleNotFoundError|ImportError", output) and not CUDA_HOST_ERRORS.search(
+            output
+        ):
             # The image, not the host: another rental would fail the same way.
             framework = "paddle" if profile in _PADDLE_PROFILES else "torch"
             raise RuntimeError(f"the training python cannot import {framework}:\n{output[-1500:]}")
-        detail = _cuda_error_line(output) or (output.splitlines()[-1] if output else f"exit {proc.returncode}")
+        detail = _cuda_error_line(output) or (
+            output.splitlines()[-1] if output else f"exit {proc.returncode}"
+        )
     return msg("vast_cuda_unavailable", i18n.SOURCE, detail=" ".join(detail.split())[:400])
 
 
@@ -741,28 +832,30 @@ def _recently_failed_hosts(job: dict) -> tuple[set[int], set[int]]:
     """
     offers: set[int] = set()
     machines: set[int] = set()
-    for previous_path in _job_dir().glob('auto_*.json'):
+    for previous_path in _job_dir().glob("auto_*.json"):
         try:
             if previous_path.stat().st_mtime < time.time() - FAILED_HOST_TTL_S:
                 continue
-            previous = json.loads(previous_path.read_text(encoding='utf-8'))
+            previous = json.loads(previous_path.read_text(encoding="utf-8"))
         except (OSError, ValueError, TypeError):
             continue
-        if previous.get('id') == job.get('id'):
+        if previous.get("id") == job.get("id"):
             continue
-        for failed in previous.get('failed_hosts') or []:
+        for failed in previous.get("failed_hosts") or []:
             if not isinstance(failed, dict):
                 continue
-            for target, key in ((offers, 'offer_id'), (machines, 'machine_id')):
+            for target, key in ((offers, "offer_id"), (machines, "machine_id")):
                 value = _int_or_none(failed.get(key))
                 if value is not None:
                     target.add(value)
-        if (previous.get('project_id') == job['project_id']
-                and previous.get('adapter_id') == job['adapter_id']
-                and previous.get('state') in {'failed', 'cancelled'}
-                and not previous.get('run_id')):
-            offer = previous.get('offer') or {}
-            for target, key in ((offers, 'id'), (machines, 'machine_id')):
+        if (
+            previous.get("project_id") == job["project_id"]
+            and previous.get("adapter_id") == job["adapter_id"]
+            and previous.get("state") in {"failed", "cancelled"}
+            and not previous.get("run_id")
+        ):
+            offer = previous.get("offer") or {}
+            for target, key in ((offers, "id"), (machines, "machine_id")):
                 value = _int_or_none(offer.get(key))
                 if value is not None:
                     target.add(value)
@@ -789,7 +882,10 @@ def _image_for(profile: str, offer: dict, gold_env: dict | None = None) -> str:
         return PREBUILT_IMAGES[profile]
     if profile == "paddle":
         return PADDLE_IMAGE
-    if float(offer.get("compute_cap") or 0) >= 1200 or float(offer.get("cuda_max_good") or 0) < 12.8:
+    if (
+        float(offer.get("compute_cap") or 0) >= 1200
+        or float(offer.get("cuda_max_good") or 0) < 12.8
+    ):
         # Blackwell (sm_120) requires CUDA >= 12.9; a driver older than 12.8 cannot run the
         # stable image. In the other cases 12.8.1 is used, already present on many machines and
         # quicker to start than 13.0.
@@ -835,16 +931,26 @@ def _rent_best_offer(
         limit=50,
     )
     offers = [
-        offer for offer in offers
-        if _int_or_none(offer.get('id')) not in excluded_offers
-        and _int_or_none(offer.get('machine_id')) not in excluded_machines
+        offer
+        for offer in offers
+        if _int_or_none(offer.get("id")) not in excluded_offers
+        and _int_or_none(offer.get("machine_id")) not in excluded_machines
     ]
 
     def none_left(cause: Exception | None = None) -> RuntimeError:
         if failed_hosts:
-            return RuntimeError(msg('vast_no_other_host', i18n.SOURCE, dph=f"{max_dph:.2f}", failed=failed_hosts))
+            return RuntimeError(
+                msg("vast_no_other_host", i18n.SOURCE, dph=f"{max_dph:.2f}", failed=failed_hosts)
+            )
         if datacenter_only:
-            return RuntimeError(msg('vast_no_datacenter_offer', i18n.SOURCE, dph=f"{max_dph:.2f}", vram=min_gpu_ram_gb))
+            return RuntimeError(
+                msg(
+                    "vast_no_datacenter_offer",
+                    i18n.SOURCE,
+                    dph=f"{max_dph:.2f}",
+                    vram=min_gpu_ram_gb,
+                )
+            )
         if cause is not None:
             return RuntimeError("no offer available within the budget")
         if not offers:
@@ -887,22 +993,32 @@ def _rent_best_offer(
         except RuntimeError as exc:
             # Retry only a definitive refusal: network timeouts may hide a
             # successful rental and must never create a second instance.
-            if 'no_such_ask' not in str(exc) or attempt == 4:
+            if "no_such_ask" not in str(exc) or attempt == 4:
                 raise
-            offers = [offer for offer in offers if offer.get('id') != best['id']]
+            offers = [offer for offer in offers if offer.get("id") != best["id"]]
             best = best_offer(offers, max_dph)
             if best is None:
                 raise none_left(exc) from exc
-            if not prebuilt and profile != 'paddle' and not gold_env:
-                image = cloud_manager.vast_image_for(best.get('cuda_max_good'))
-            _update(job, message="offer no longer available; trying the next one…", offer=_offer_summary(best))
-    raise RuntimeError("no offer available within the budget")  # pragma: no cover - loop returns or raises
+            if not prebuilt and profile != "paddle" and not gold_env:
+                image = cloud_manager.vast_image_for(best.get("cuda_max_good"))
+            _update(
+                job,
+                message="offer no longer available; trying the next one…",
+                offer=_offer_summary(best),
+            )
+    raise RuntimeError(
+        "no offer available within the budget"
+    )  # pragma: no cover - loop returns or raises
 
 
-def _wait_for_ssh_endpoint(job: dict, api_key: str, instance_id: int, cancel: threading.Event) -> tuple[str, int]:
+def _wait_for_ssh_endpoint(
+    job: dict, api_key: str, instance_id: int, cancel: threading.Event
+) -> tuple[str, int]:
     """Poll the instance until Vast publishes SSH; raise `HostProvisioningFailed` when
     `cloud_manager.vast_provisioning_failure` says the container will never start."""
-    _update(job, state="waiting_ssh", phase="ssh", message="waiting for the instance to expose SSH…")
+    _update(
+        job, state="waiting_ssh", phase="ssh", message="waiting for the instance to expose SSH…"
+    )
     deadline = time.time() + SSH_WAIT_S
     status: str | None = None
     status_since = time.time()
@@ -911,8 +1027,12 @@ def _wait_for_ssh_endpoint(job: dict, api_key: str, instance_id: int, cancel: th
             raise RuntimeError("annullato")
         inst = _instance(api_key, int(instance_id))
         if inst:
-            _update(job, provider_status=inst.get("status"), provider_message=inst.get("status_message"),
-                    message=f"waiting for the instance (state {inst.get('status') or 'unknown'})…")
+            _update(
+                job,
+                provider_status=inst.get("status"),
+                provider_message=inst.get("status_message"),
+                message=f"waiting for the instance (state {inst.get('status') or 'unknown'})…",
+            )
             current = str(inst.get("actual_status") or inst.get("status") or "").lower()
             if current != status:
                 status, status_since = current, time.time()
@@ -932,7 +1052,9 @@ def _wait_for_ssh_endpoint(job: dict, api_key: str, instance_id: int, cancel: th
     raise RuntimeError("the instance did not expose SSH within 60 minutes")
 
 
-def _ready_environment(job: dict, host: str, port: int, profile: str, cancel: threading.Event) -> dict:
+def _ready_environment(
+    job: dict, host: str, port: int, profile: str, cancel: threading.Event
+) -> dict:
     """Wait for SSH access and the profile environment on the rented host: its paths."""
     prebuilt = profile in PREBUILT_IMAGES
     _update(job, host=host, port=int(port), message="checking the SSH key…")
@@ -958,7 +1080,12 @@ def _ready_environment(job: dict, host: str, port: int, profile: str, cancel: th
     if not access.get("ok"):
         raise RuntimeError(access.get("message") or "SSH not reachable after 10 minutes")
     if prebuilt:
-        _update(job, state="provisioning", phase="env", message="starting the ready-made prebuilt image…")
+        _update(
+            job,
+            state="provisioning",
+            phase="env",
+            message="starting the ready-made prebuilt image…",
+        )
         deadline = time.time() + 10 * 60
         paths = expected_paths(profile)
         last_error = ""
@@ -969,14 +1096,22 @@ def _ready_environment(job: dict, host: str, port: int, profile: str, cancel: th
             output = (proc.stdout or "").strip()
             if output.startswith("{"):
                 paths = {**paths, **json.loads(output)}
-                _update(job, state="starting", phase="train", log=output[-2000:], message="prebuilt image ready")
+                _update(
+                    job,
+                    state="starting",
+                    phase="train",
+                    log=output[-2000:],
+                    message="prebuilt image ready",
+                )
                 break
             last_error = (proc.stderr or output or "ready.json not found").strip()[-500:]
             time.sleep(5)
         else:
             raise RuntimeError(f"prebuilt image not ready within 10 minutes: {last_error}")
     else:
-        _update(job, state="provisioning", phase="env", message=f"installing the {profile} environment…")
+        _update(
+            job, state="provisioning", phase="env", message=f"installing the {profile} environment…"
+        )
         ready_path = f"/root/tabularium-train/{profile}/ready.json"
         failed_path = f"/root/tabularium-train/{profile}/.failed"
         log_path = f"/root/tabularium-train/{profile}/setup.log"
@@ -1005,7 +1140,8 @@ def _ready_environment(job: dict, host: str, port: int, profile: str, cancel: th
             time.sleep(10)
         else:
             raise RuntimeError(
-                "the environment is not ready within 75 minutes. Last lines:\n" + (last_log or "no log")
+                "the environment is not ready within 75 minutes. Last lines:\n"
+                + (last_log or "no log")
             )
     return paths
 
@@ -1041,9 +1177,18 @@ def _run(
             if cancel.is_set():
                 raise RuntimeError("annullato")
             best, rented = _rent_best_offer(
-                job, api_key, profile, max_dph, min_gpu_ram_gb, disk_gb, cancel,
-                gpu_name=gpu_name, datacenter_only=datacenter_only, verified_only=verified_only,
-                excluded_offers=excluded_offers, excluded_machines=excluded_machines,
+                job,
+                api_key,
+                profile,
+                max_dph,
+                min_gpu_ram_gb,
+                disk_gb,
+                cancel,
+                gpu_name=gpu_name,
+                datacenter_only=datacenter_only,
+                verified_only=verified_only,
+                excluded_offers=excluded_offers,
+                excluded_machines=excluded_machines,
                 failed_hosts=attempt - 1,
             )
             instance_id = rented.get("contract_id")
@@ -1057,19 +1202,27 @@ def _run(
                 int(instance_id),
                 owner_id=owner_id,
                 hourly_rate=best.get("dph_total"),
-                metadata={"offer_id": best.get("id"), "machine_id": best.get("machine_id"),
-                          "purpose": "auto-training", "profile": profile},
+                metadata={
+                    "offer_id": best.get("id"),
+                    "machine_id": best.get("machine_id"),
+                    "purpose": "auto-training",
+                    "profile": profile,
+                },
             )
             try:
                 host, port = _wait_for_ssh_endpoint(job, api_key, int(instance_id), cancel)
                 paths = _ready_environment(job, host, int(port), profile, cancel)
                 _update(job, message="checking that the GPU answers CUDA…")
-                cuda_failure = _cuda_preflight(host, int(port), str(paths.get("python") or ""), cancel, profile)
+                cuda_failure = _cuda_preflight(
+                    host, int(port), str(paths.get("python") or ""), cancel, profile
+                )
                 if cuda_failure:
                     raise HostProvisioningFailed(cuda_failure)
                 break
             except HostProvisioningFailed as failure:
-                machine_id = _record_failed_host(job, best, int(instance_id), failure.reason, failure.machine_id)
+                machine_id = _record_failed_host(
+                    job, best, int(instance_id), failure.reason, failure.machine_id
+                )
                 if best.get("id") is not None:
                     excluded_offers.add(int(best["id"]))
                 if machine_id is not None:
@@ -1079,13 +1232,27 @@ def _run(
                 _update(job, instance_destroyed=True)
                 instance_id = None
                 if attempt >= MAX_HOST_ATTEMPTS:
-                    raise RuntimeError(msg(
-                        "vast_hosts_exhausted", i18n.SOURCE, total=attempt, reason=failure.reason[:300],
-                    )) from failure
-                _update(job, state="renting", phase="rent", message=msg(
-                    "vast_host_replaced", i18n.SOURCE, machine=machine_id if machine_id is not None else "?",
-                    reason=failure.reason[:300], attempt=attempt + 1, total=MAX_HOST_ATTEMPTS,
-                ))
+                    raise RuntimeError(
+                        msg(
+                            "vast_hosts_exhausted",
+                            i18n.SOURCE,
+                            total=attempt,
+                            reason=failure.reason[:300],
+                        )
+                    ) from failure
+                _update(
+                    job,
+                    state="renting",
+                    phase="rent",
+                    message=msg(
+                        "vast_host_replaced",
+                        i18n.SOURCE,
+                        machine=machine_id if machine_id is not None else "?",
+                        reason=failure.reason[:300],
+                        attempt=attempt + 1,
+                        total=MAX_HOST_ATTEMPTS,
+                    ),
+                )
         if cancel.is_set():
             raise RuntimeError("annullato")
         _update(job, phase="train", message="starting the training…")
@@ -1114,8 +1281,18 @@ def _run(
                 "max_minutes": (gold or {}).get("max_minutes") or gold_eval.DEFAULT_MAX_MINUTES,
             },
         }
-        started = trainer.start_run(int(job["project_id"]), remote_cfg, owner_id=owner_id, lang=lang,
-            on_run_created=lambda rid: _update(job, run_id=rid, phase='sync', message='transferring dataset and checkpoints to the GPU'))
+        started = trainer.start_run(
+            int(job["project_id"]),
+            remote_cfg,
+            owner_id=owner_id,
+            lang=lang,
+            on_run_created=lambda rid: _update(
+                job,
+                run_id=rid,
+                phase="sync",
+                message="transferring dataset and checkpoints to the GPU",
+            ),
+        )
         run_id = (started.get("run") or {}).get("run_id")
         if not run_id:
             recent = trainer.list_runs(int(job["project_id"]), limit=1)
@@ -1128,7 +1305,9 @@ def _run(
             run_id=run_id,
         )
         if run_id and instance_id is not None:
-            _monitor_run(job, api_key, int(job["project_id"]), str(run_id), int(instance_id), cancel)
+            _monitor_run(
+                job, api_key, int(job["project_id"]), str(run_id), int(instance_id), cancel
+            )
     except Exception as exc:  # noqa: BLE001
         message = str(exc)
         if cancel.is_set():

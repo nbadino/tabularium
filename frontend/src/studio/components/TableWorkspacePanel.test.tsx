@@ -1,7 +1,8 @@
 // @vitest-environment jsdom
-import { afterEach, beforeAll, beforeEach, describe, expect, it, vi } from 'vitest'
+
 import { cleanup, fireEvent, render, screen, waitFor } from '@testing-library/react'
 import userEvent from '@testing-library/user-event'
+import { afterEach, beforeAll, beforeEach, describe, expect, it, vi } from 'vitest'
 import '@testing-library/jest-dom/vitest'
 import { useEffect, useRef } from 'react'
 import type { TableChecksOut, TableGrid } from '../../lib/types'
@@ -19,14 +20,21 @@ vi.mock('./UniverSheet', () => ({
     onSelectionChange,
   }: {
     grid: TableGrid
-    onControllerChange?: (ctrl: {
-      applyGrid: (g: TableGrid) => boolean
-      select: (r: number, c: number) => boolean
-      isEditing: () => boolean
-      commit: () => Promise<void>
-      insertText: (text: string) => boolean
-    } | null) => void
-    onSelectionChange?: (sel: { startRow: number; startColumn: number; endRow: number; endColumn: number }) => void
+    onControllerChange?: (
+      ctrl: {
+        applyGrid: (g: TableGrid) => boolean
+        select: (r: number, c: number) => boolean
+        isEditing: () => boolean
+        commit: () => Promise<void>
+        insertText: (text: string) => boolean
+      } | null,
+    ) => void
+    onSelectionChange?: (sel: {
+      startRow: number
+      startColumn: number
+      endRow: number
+      endColumn: number
+    }) => void
   }) => {
     const latestRef = useRef({ onControllerChange, onSelectionChange })
     latestRef.current = { onControllerChange, onSelectionChange }
@@ -54,7 +62,14 @@ vi.mock('./UniverSheet', () => ({
         <button
           type="button"
           data-testid="select-r1-c1"
-          onClick={() => latestRef.current.onSelectionChange?.({ startRow: 1, startColumn: 1, endRow: 1, endColumn: 1 })}
+          onClick={() =>
+            latestRef.current.onSelectionChange?.({
+              startRow: 1,
+              startColumn: 1,
+              endRow: 1,
+              endColumn: 1,
+            })
+          }
         >
           select B2
         </button>
@@ -87,10 +102,10 @@ vi.mock('./TablePageImage', () => ({
   },
 }))
 
-import { TableWorkspacePanel } from './TableWorkspacePanel'
 import { ConfirmProvider } from '../../app/confirm'
 import { emptyGrid } from '../../lib/grid'
 import { clearVirtualKeyboardCache, DEFAULT_PROJECT_KEYBOARD } from '../../lib/virtualKeyboard'
+import { TableWorkspacePanel } from './TableWorkspacePanel'
 
 beforeAll(() => {
   globalThis.ResizeObserver ??= class {
@@ -125,17 +140,42 @@ function makeChecks(): TableChecksOut {
     checks: [
       { kind: 'row', cells: [[1, 1]], total: [1, 2], ok: true, key: 'ok-1', misprint: false },
       // Deliberately out of row-major order to verify sorting: (3, 2) before (3, 1)
-      { kind: 'col', cells: [[1, 2], [2, 2]], total: [3, 2], ok: false, key: 'fail-c2', misprint: false },
-      { kind: 'col', cells: [[1, 1], [2, 1]], total: [3, 1], ok: false, key: 'fail-c1', misprint: false },
+      {
+        kind: 'col',
+        cells: [
+          [1, 2],
+          [2, 2],
+        ],
+        total: [3, 2],
+        ok: false,
+        key: 'fail-c2',
+        misprint: false,
+      },
+      {
+        kind: 'col',
+        cells: [
+          [1, 1],
+          [2, 1],
+        ],
+        total: [3, 1],
+        ok: false,
+        key: 'fail-c1',
+        misprint: false,
+      },
     ],
     passed: 1,
     failed: 2,
     misprints: 0,
-    suspects: [[3, 1], [3, 2]],
+    suspects: [
+      [3, 1],
+      [3, 2],
+    ],
   }
 }
 
-function setupFetchMock(options: { grid?: TableGrid; checks?: TableChecksOut; consensus?: GridConsensus | null } = {}) {
+function setupFetchMock(
+  options: { grid?: TableGrid; checks?: TableChecksOut; consensus?: GridConsensus | null } = {},
+) {
   const grid = options.grid ?? makeSampleGrid()
   const checks = options.checks ?? makeChecks()
   const consensus = options.consensus ?? null
@@ -145,13 +185,18 @@ function setupFetchMock(options: { grid?: TableGrid; checks?: TableChecksOut; co
       return new Response(JSON.stringify(checks), { status: 200 })
     }
     if (url.includes('/consensus')) {
-      return new Response(JSON.stringify(consensus ?? { run_id: null, models: [], cells: [], extra_rows: [] }), { status: 200 })
+      return new Response(
+        JSON.stringify(consensus ?? { run_id: null, models: [], cells: [], extra_rows: [] }),
+        { status: 200 },
+      )
     }
     if (url.includes('/table-headers')) {
       return new Response(JSON.stringify({ items: [] }), { status: 200 })
     }
     if (url.includes('/virtual-keyboard')) {
-      return new Response(JSON.stringify({ ...DEFAULT_PROJECT_KEYBOARD, is_default: true }), { status: 200 })
+      return new Response(JSON.stringify({ ...DEFAULT_PROJECT_KEYBOARD, is_default: true }), {
+        status: 200,
+      })
     }
     if (url.includes('/table')) {
       return new Response(JSON.stringify({ grid }), { status: 200 })
@@ -197,8 +242,12 @@ describe('TableWorkspacePanel sum stepper, focus band, and Structure track menu'
     expect(screen.queryByTestId('active-sum-problems')).not.toBeInTheDocument()
 
     // Clicking Next jumps to first failing check in row-major order: (3, 1) -> B4
-    const nextBtn = screen.getByRole('button', { name: /somma errata successiva|next failing sum|somme fausse suivante/i })
-    const prevBtn = screen.getByRole('button', { name: /somma errata precedente|previous failing sum|somme fausse précédente/i })
+    const nextBtn = screen.getByRole('button', {
+      name: /somma errata successiva|next failing sum|somme fausse suivante/i,
+    })
+    const prevBtn = screen.getByRole('button', {
+      name: /somma errata precedente|previous failing sum|somme fausse précédente/i,
+    })
     await user.click(nextBtn)
 
     expect(mockSelect).toHaveBeenLastCalledWith(3, 1)
@@ -248,9 +297,13 @@ describe('TableWorkspacePanel sum stepper, focus band, and Structure track menu'
     expect(screen.getByTestId('mock-page-image')).toHaveAttribute('data-has-focus', 'false')
 
     // One-click Printing error toggles misprint directly from the activeProblems banner
-    const misprintBtn = screen.getByRole('button', { name: /refuso della stampa|printing error|erreur d’impression/i })
+    const misprintBtn = screen.getByRole('button', {
+      name: /refuso della stampa|printing error|erreur d’impression/i,
+    })
     await user.click(misprintBtn)
-    await waitFor(() => expect(screen.getByTestId('mock-univer')).toHaveAttribute('data-misprints', 'fail-c1'))
+    await waitFor(() =>
+      expect(screen.getByTestId('mock-univer')).toHaveAttribute('data-misprints', 'fail-c1'),
+    )
   })
 
   it('keeps consensus Alt+N and Alt+V shortcuts working alongside failing sums', async () => {
@@ -319,16 +372,30 @@ describe('TableWorkspacePanel sum stepper, focus band, and Structure track menu'
     await user.click(screen.getByTestId('select-r1-c1'))
 
     // Open Structure menu
-    const structureSummary = screen.getByText(/struttura|structure/i).closest('summary') as HTMLElement
+    const structureSummary = screen
+      .getByText(/struttura|structure/i)
+      .closest('summary') as HTMLElement
     await user.click(structureSummary)
 
     // All six row/column actions are visible
-    const insertRowAbove = screen.getByRole('button', { name: /inserisci una riga sopra|insert row above|insérer une ligne au-dessus/i })
-    const insertRowBelow = screen.getByRole('button', { name: /aggiungi una riga|add a row|ajouter une ligne/i })
-    const deleteRow = screen.getByRole('button', { name: /togli una riga|remove a row|retirer une ligne/i })
-    const insertColLeft = screen.getByRole('button', { name: /inserisci una colonna a sinistra|insert column left|insérer une colonne à gauche/i })
-    const insertColRight = screen.getByRole('button', { name: /aggiungi una colonna|add a column|ajouter une colonne/i })
-    const deleteCol = screen.getByRole('button', { name: /togli una colonna|remove a column|retirer une colonne/i })
+    const insertRowAbove = screen.getByRole('button', {
+      name: /inserisci una riga sopra|insert row above|insérer une ligne au-dessus/i,
+    })
+    const insertRowBelow = screen.getByRole('button', {
+      name: /aggiungi una riga|add a row|ajouter une ligne/i,
+    })
+    const deleteRow = screen.getByRole('button', {
+      name: /togli una riga|remove a row|retirer une ligne/i,
+    })
+    const insertColLeft = screen.getByRole('button', {
+      name: /inserisci una colonna a sinistra|insert column left|insérer une colonne à gauche/i,
+    })
+    const insertColRight = screen.getByRole('button', {
+      name: /aggiungi una colonna|add a column|ajouter une colonne/i,
+    })
+    const deleteCol = screen.getByRole('button', {
+      name: /togli una colonna|remove a column|retirer une colonne/i,
+    })
 
     expect(insertRowAbove).toBeInTheDocument()
     expect(insertRowBelow).toBeInTheDocument()

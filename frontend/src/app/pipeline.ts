@@ -6,10 +6,10 @@
  * "next step" can never tell three different stories.
  */
 import { useEffect, useState } from 'react'
+import { t } from '../i18n'
 import { apiGet } from '../lib/api'
 import type { DatasetStatus, Project, RecognitionRun, TrainingStatus } from '../lib/types'
 import { runStateLabel } from '../lib/vocab'
-import { t } from '../i18n'
 
 export interface Workflow {
   counts: Record<string, number>
@@ -57,8 +57,7 @@ export function datasetUsable(status: DatasetStatus | null): boolean {
 function definitions({ project, workflow, dataset, training }: PipelineInput) {
   const wf = workflow
   const total = wf?.total_pages ?? 0
-  const daFare =
-    (wf?.counts.new ?? 0) + (wf?.counts.annotated ?? 0) + (wf?.counts.review ?? 0)
+  const daFare = (wf?.counts.new ?? 0) + (wf?.counts.annotated ?? 0) + (wf?.counts.review ?? 0)
   const lavorate = Math.max(0, total - daFare)
   const runState = training?.run?.state
   const trainingDone = runState === 'finished'
@@ -92,7 +91,10 @@ function definitions({ project, workflow, dataset, training }: PipelineInput) {
       detail: total > 0 ? t('pipeline.steps.annotateDetail', { done: lavorate, total }) : '',
       why: t('pipeline.steps.annotateTodo'),
       needs: t('pipeline.steps.annotateNeeds'),
-      action: { label: t('pipeline.steps.annotateAction'), to: project ? `/projects/${project.id}/studio` : '/studio' },
+      action: {
+        label: t('pipeline.steps.annotateAction'),
+        to: project ? `/projects/${project.id}/studio` : '/studio',
+      },
     },
     {
       id: 'dataset',
@@ -106,7 +108,10 @@ function definitions({ project, workflow, dataset, training }: PipelineInput) {
           : '',
       why: t('pipeline.steps.datasetTodo'),
       needs: t('pipeline.steps.datasetNeeds'),
-      action: { label: t('pipeline.steps.datasetAction'), to: project ? `/projects/${project.id}/fine-tuning/data` : '/dataset' },
+      action: {
+        label: t('pipeline.steps.datasetAction'),
+        to: project ? `/projects/${project.id}/fine-tuning/data` : '/dataset',
+      },
     },
     {
       id: 'train',
@@ -115,7 +120,10 @@ function definitions({ project, workflow, dataset, training }: PipelineInput) {
       detail: runState ? t('pipeline.steps.trainDone', { state: runStateLabel(runState) }) : '',
       why: t('pipeline.steps.trainTodo'),
       needs: t('pipeline.steps.trainNeeds'),
-      action: { label: t('pipeline.steps.trainAction'), to: project ? `/projects/${project.id}/fine-tuning/train` : '/train' },
+      action: {
+        label: t('pipeline.steps.trainAction'),
+        to: project ? `/projects/${project.id}/fine-tuning/train` : '/train',
+      },
     },
     {
       id: 'evaluate',
@@ -126,7 +134,10 @@ function definitions({ project, workflow, dataset, training }: PipelineInput) {
       detail: '',
       why: t('pipeline.steps.evaluateTodo'),
       needs: t('pipeline.steps.evaluateNeeds'),
-      action: { label: t('pipeline.steps.evaluateAction'), to: project ? `/projects/${project.id}/fine-tuning/evaluate` : '/evaluate' },
+      action: {
+        label: t('pipeline.steps.evaluateAction'),
+        to: project ? `/projects/${project.id}/fine-tuning/evaluate` : '/evaluate',
+      },
     },
   ]
 }
@@ -134,13 +145,20 @@ function definitions({ project, workflow, dataset, training }: PipelineInput) {
 export function buildPipeline(input: PipelineInput): Stage[] {
   const defs = definitions(input)
   const dependencies: Record<string, string[]> = {
-    project: [], scan: ['project'], annotate: ['project', 'scan'],
-    dataset: ['project', 'scan', 'annotate'], train: ['project', 'dataset'],
+    project: [],
+    scan: ['project'],
+    annotate: ['project', 'scan'],
+    dataset: ['project', 'scan', 'annotate'],
+    train: ['project', 'dataset'],
     evaluate: ['project', 'scan', 'annotate'],
   }
   return defs.map((d) => ({
     ...d,
-    state: d.satisfied ? 'done' : dependencies[d.id].every((id) => defs.find((p) => p.id === id)?.satisfied) ? 'current' : 'blocked',
+    state: d.satisfied
+      ? 'done'
+      : dependencies[d.id].every((id) => defs.find((p) => p.id === id)?.satisfied)
+        ? 'current'
+        : 'blocked',
   }))
 }
 
@@ -148,7 +166,10 @@ export function buildPipeline(input: PipelineInput): Stage[] {
  * Load the state the path needs. The three calls are not critical: when one fails the
  * corresponding phase simply appears not satisfied yet, and the path stays readable.
  */
-export function usePipelineState(projectId: number | null, options: { dataset?: boolean; training?: boolean; runs?: boolean } = {}) {
+export function usePipelineState(
+  projectId: number | null,
+  options: { dataset?: boolean; training?: boolean; runs?: boolean } = {},
+) {
   const loadDataset = options.dataset !== false
   const loadTraining = options.training !== false
   const loadRuns = options.runs !== false
@@ -167,15 +188,18 @@ export function usePipelineState(projectId: number | null, options: { dataset?: 
     apiGet<Workflow>(`/projects/${projectId}/workflow`)
       .then((w) => alive && setWorkflow(w))
       .catch(() => {})
-    if (loadDataset) apiGet<DatasetStatus>(`/projects/${projectId}/datasets`)
-      .then((d) => alive && setDataset(d))
-      .catch(() => {})
-    if (loadTraining) apiGet<TrainingStatus>(`/projects/${projectId}/training/status`)
-      .then((s) => alive && setTraining(s))
-      .catch(() => {})
-    if (loadRuns) apiGet<{ items: RecognitionRun[] }>(`/recognition-runs?project_id=${projectId}`)
-      .then((r) => alive && setRuns(r.items))
-      .catch(() => {})
+    if (loadDataset)
+      apiGet<DatasetStatus>(`/projects/${projectId}/datasets`)
+        .then((d) => alive && setDataset(d))
+        .catch(() => {})
+    if (loadTraining)
+      apiGet<TrainingStatus>(`/projects/${projectId}/training/status`)
+        .then((s) => alive && setTraining(s))
+        .catch(() => {})
+    if (loadRuns)
+      apiGet<{ items: RecognitionRun[] }>(`/recognition-runs?project_id=${projectId}`)
+        .then((r) => alive && setRuns(r.items))
+        .catch(() => {})
     return () => {
       alive = false
     }

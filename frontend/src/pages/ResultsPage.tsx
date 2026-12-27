@@ -1,25 +1,35 @@
+import { useQuery, useQueryClient } from '@tanstack/react-query'
 import { useEffect, useRef, useState } from 'react'
 import { Link, useNavigate, useParams, useSearchParams } from 'react-router'
-import { useQuery, useQueryClient } from '@tanstack/react-query'
-import { projectPath } from '../app/projectPaths'
-import { apiGet, apiPost } from '../lib/api'
-import { POLLING_QUERY_DEFAULTS, queryKeys } from '../lib/queries'
-import type { RecognitionRun } from '../lib/types'
-import { Badge, ErrorNotice, Field, Module, Notice, Progress, PageHeader, Select, SkeletonLines } from '../app/ui'
 import { useProjects, useRouteProjectId, writeActiveProject } from '../app/activeProject'
-import { syncInferenceFromBackend, toggleInferenceEnabled, useInference } from '../app/inference'
-import { useI18n } from '../i18n'
-import { IconAlert, IconCheck, IconNext, IconWarn } from '../app/icons'
 import { useCanAdminister } from '../app/auth'
-import { pageLabel, cleanRelPath } from '../lib/pageLabel'
+import { IconAlert, IconCheck, IconNext, IconWarn } from '../app/icons'
+import { syncInferenceFromBackend, toggleInferenceEnabled, useInference } from '../app/inference'
+import { useLiveAnnounce } from '../app/LiveAnnouncer'
 import { runTitle, useModelNames } from '../app/models/names'
-import { formatShortDate } from '../lib/dates'
-import { statusLabel } from '../lib/vocab'
-import { labelName } from '../i18n/labelName'
-import { API_BASE } from '../lib/endpoints'
+import { projectPath } from '../app/projectPaths'
 import { RecognitionRunControls } from '../app/RunControls'
 import { RunExport } from '../app/RunExport'
-import { useLiveAnnounce } from '../app/LiveAnnouncer'
+import {
+  Badge,
+  ErrorNotice,
+  Field,
+  Module,
+  Notice,
+  PageHeader,
+  Progress,
+  Select,
+  SkeletonLines,
+} from '../app/ui'
+import { useI18n } from '../i18n'
+import { labelName } from '../i18n/labelName'
+import { apiGet, apiPost } from '../lib/api'
+import { formatShortDate } from '../lib/dates'
+import { API_BASE } from '../lib/endpoints'
+import { cleanRelPath, pageLabel } from '../lib/pageLabel'
+import { POLLING_QUERY_DEFAULTS, queryKeys } from '../lib/queries'
+import type { RecognitionRun } from '../lib/types'
+import { statusLabel } from '../lib/vocab'
 
 const isActive = (run: RecognitionRun | null) => run?.state === 'queued' || run?.state === 'running'
 
@@ -35,15 +45,22 @@ const stateKey = (state: string) => {
   return keys[state] ?? state
 }
 
-function providerLabel(provider: string, engine: RecognitionRun['engine'], t: (key: string) => string): string {
+function providerLabel(
+  provider: string,
+  engine: RecognitionRun['engine'],
+  t: (key: string) => string,
+): string {
   const effectiveProvider = engine === 'ocr' ? 'local' : provider
-  return ['local', 'ssh', 'vast', 'runpod', 'modal', 'custom', 'llamaindex'].includes(effectiveProvider)
+  return ['local', 'ssh', 'vast', 'runpod', 'modal', 'custom', 'llamaindex'].includes(
+    effectiveProvider,
+  )
     ? t(`recognition.provider.${effectiveProvider}`)
     : effectiveProvider
 }
 
 /** Detection is the immutable run result; saved blocks can be corrected or replaced later. */
-const isEmptyResult = (item: NonNullable<RecognitionRun['items']>[number]) => item.state === 'finished' && item.detected === 0
+const isEmptyResult = (item: NonNullable<RecognitionRun['items']>[number]) =>
+  item.state === 'finished' && item.detected === 0
 
 type PageFilter = 'all' | 'drafts' | 'empty' | 'failed'
 
@@ -63,11 +80,15 @@ export default function ResultsPage() {
   const [runs, setRuns] = useState<RecognitionRun[]>([])
   const [run, setRun] = useState<RecognitionRun | null>(null)
   const [runFetchedAt, setRunFetchedAt] = useState(0)
-  const [loadingRuns, setLoadingRuns] = useState(() => routeProjectId != null || Boolean(params.get('project')))
+  const [loadingRuns, setLoadingRuns] = useState(
+    () => routeProjectId != null || Boolean(params.get('project')),
+  )
   const [openingRun, setOpeningRun] = useState(false)
   const [requestedRunId, setRequestedRunId] = useState<number | null>(null)
   const [expandedPages, setExpandedPages] = useState<Record<number, boolean>>({})
-  const [previewBlocks, setPreviewBlocks] = useState<Record<number, Array<{ id?: number; label?: string; content?: string }>>>({})
+  const [previewBlocks, setPreviewBlocks] = useState<
+    Record<number, Array<{ id?: number; label?: string; content?: string }>>
+  >({})
   const [previewBusy, setPreviewBusy] = useState<Record<number, boolean>>({})
   const [error, setError] = useState<unknown>(null)
 
@@ -85,7 +106,8 @@ export default function ResultsPage() {
   // Inside a project the run is part of the path; the old query form stays for
   // links that still carry it.
   const showRun = (pid: number, runId: number) => {
-    if (routeProjectId != null) navigate(projectPath(pid, `recognitions/${runId}`), { replace: true })
+    if (routeProjectId != null)
+      navigate(projectPath(pid, `recognitions/${runId}`), { replace: true })
     else setParams({ project: String(pid), run: String(runId) }, { replace: true })
   }
 
@@ -142,14 +164,20 @@ export default function ResultsPage() {
     }
   }
 
-  const projects = useProjects((fallback) => void onProject(projectId === '' ? fallback : projectId), setError)
+  const projects = useProjects(
+    (fallback) => void onProject(projectId === '' ? fallback : projectId),
+    setError,
+  )
 
   const activeRun = run && isActive(run) ? run : null
   const runPollQuery = useQuery({
     queryKey: queryKeys.recognitionRun(activeRun?.project_id ?? 0, activeRun?.id ?? 0),
     enabled: activeRun != null,
     queryFn: ({ signal }) =>
-      apiGet<RecognitionRun>(`/projects/${activeRun!.project_id}/recognition-runs/${activeRun!.id}`, { signal }),
+      apiGet<RecognitionRun>(
+        `/projects/${activeRun!.project_id}/recognition-runs/${activeRun!.id}`,
+        { signal },
+      ),
     initialData: activeRun ?? undefined,
     initialDataUpdatedAt: runFetchedAt,
     refetchInterval: (query) => {
@@ -188,7 +216,9 @@ export default function ResultsPage() {
   const retryFailed = async () => {
     if (!run) return
     try {
-      const next = await apiPost<RecognitionRun>(`/projects/${run.project_id}/recognition-runs/${run.id}/retry`)
+      const next = await apiPost<RecognitionRun>(
+        `/projects/${run.project_id}/recognition-runs/${run.id}/retry`,
+      )
       setRuns((before) => [next, ...before.filter((item) => item.id !== next.id)])
       setRunFetchedAt(Date.now())
       setRun(next)
@@ -206,10 +236,14 @@ export default function ResultsPage() {
     if (!nextOpen || previewBlocks[pid] != null || previewBusy[pid] || !run) return
     setPreviewBusy((cur) => ({ ...cur, [pid]: true }))
     try {
-      const ann = await apiGet<{ blocks?: Array<{ id?: number; label?: string; content?: string }> }>(`/pages/${pid}/annotations`)
+      const ann = await apiGet<{
+        blocks?: Array<{ id?: number; label?: string; content?: string }>
+      }>(`/pages/${pid}/annotations`)
       let list = Array.isArray(ann?.blocks) ? ann.blocks : []
       if (list.length === 0) {
-        const detailed = await apiGet<RecognitionRun>(`/projects/${run.project_id}/recognition-runs/${run.id}?result_page=${pid}`)
+        const detailed = await apiGet<RecognitionRun>(
+          `/projects/${run.project_id}/recognition-runs/${run.id}?result_page=${pid}`,
+        )
         const rawBlocks = detailed.items?.find((it) => it.page_id === pid)?.result?.blocks
         if (Array.isArray(rawBlocks)) {
           list = rawBlocks.map((b, idx) => ({
@@ -258,7 +292,9 @@ export default function ResultsPage() {
       announce('', { dedupeKey: key })
       return
     }
-    const statusText = runPausedForAnnounce ? t('recognition.statusPaused') : t(stateKey(runStateForAnnounce))
+    const statusText = runPausedForAnnounce
+      ? t('recognition.statusPaused')
+      : t(stateKey(runStateForAnnounce))
     announce(statusText, {
       dedupeKey: key,
       politeness: runStateForAnnounce === 'failed' ? 'assertive' : 'polite',
@@ -268,31 +304,47 @@ export default function ResultsPage() {
   return (
     <div className="p-3">
       <PageHeader title={t('recognition.resultsTitle')} />
-      {error != null && <div className="mb-3"><ErrorNotice error={error} onDismiss={() => setError(null)} /></div>}
+      {error != null && (
+        <div className="mb-3">
+          <ErrorNotice error={error} onDismiss={() => setError(null)} />
+        </div>
+      )}
 
       <div className="space-y-6">
         <div className="grid gap-4 sm:grid-cols-[minmax(12rem,1fr)_minmax(0,2fr)]">
           {routeProjectId == null && (
-          <Field label={t('recognition.projectPick')}>
-            <Select
-              ariaLabel={t('recognition.projectPick')}
-              value={String(projectId)}
-              onChange={(v) => void onProject(v === '' ? '' : Number(v))}
-              options={[
-                { value: '', label: t('common.chooseProject') },
-                ...projects.map((project) => ({ value: String(project.id), label: project.name })),
-              ]}
-            />
-          </Field>
+            <Field label={t('recognition.projectPick')}>
+              <Select
+                ariaLabel={t('recognition.projectPick')}
+                value={String(projectId)}
+                onChange={(v) => void onProject(v === '' ? '' : Number(v))}
+                options={[
+                  { value: '', label: t('common.chooseProject') },
+                  ...projects.map((project) => ({
+                    value: String(project.id),
+                    label: project.name,
+                  })),
+                ]}
+              />
+            </Field>
           )}
           <Field label={t('recognition.recent')}>
             <Select
               ariaLabel={t('recognition.recent')}
               value={String(requestedRunId ?? run?.id ?? '')}
               disabled={runs.length === 0 || loadingRuns}
-              onChange={(v) => { if (projectId !== '' && v) void openRun(projectId, Number(v)) }}
+              onChange={(v) => {
+                if (projectId !== '' && v) void openRun(projectId, Number(v))
+              }}
               options={[
-                ...(runs.length === 0 ? [{ value: '', label: loadingRuns ? t('common.loading') : t('recognition.noRuns') }] : []),
+                ...(runs.length === 0
+                  ? [
+                      {
+                        value: '',
+                        label: loadingRuns ? t('common.loading') : t('recognition.noRuns'),
+                      },
+                    ]
+                  : []),
                 ...runs.map((item) => ({
                   value: String(item.id),
                   label: `#${item.id} · ${runTitle(item, nameOf)} · ${formatShortDate(item.created_at, locale)} · ${t(stateKey(item.state))} · ${t('recognition.runPagesCount', { done: item.completed_pages, total: item.total_pages })} · ${providerLabel(item.provider, item.engine, t)}`,
@@ -305,61 +357,116 @@ export default function ResultsPage() {
         {(openingRun || loadingRuns) && !run ? (
           <SkeletonLines lines={4} label={t('common.loading')} />
         ) : !run ? (
-          <Module tab={t('recognition.resultsTitle')} quiet><p className="text-[12px] text-[color:var(--color-ink-2)]">{t('recognition.pickRun')}</p></Module>
+          <Module tab={t('recognition.resultsTitle')} quiet>
+            <p className="text-[12px] text-[color:var(--color-ink-2)]">
+              {t('recognition.pickRun')}
+            </p>
+          </Module>
         ) : (
           // It stays in view while the list of runs scrolls; when it is taller than the window it
           // scrolls on its own.
           <div className="space-y-6">
-            <Module tab={`${t('recognition.resultsTitle')} · #${run.id}`} aux={<Badge tone={isActive(run) ? 'progress' : run.failed_pages ? 'warn' : 'ok'}>{run.paused ? t('recognition.statusPaused') : t(stateKey(run.state))}</Badge>}>
+            <Module
+              tab={`${t('recognition.resultsTitle')} · #${run.id}`}
+              aux={
+                <Badge tone={isActive(run) ? 'progress' : run.failed_pages ? 'warn' : 'ok'}>
+                  {run.paused ? t('recognition.statusPaused') : t(stateKey(run.state))}
+                </Badge>
+              }
+            >
               <div className="mb-2 flex flex-wrap items-baseline gap-x-3">
                 <span className="text-[18px] font-bold">{runTitle(run, nameOf)}</span>
-                <span className="mono text-[11px] text-[color:var(--color-ink-3)]">{formatShortDate(run.created_at, locale)}</span>
+                <span className="mono text-[11px] text-[color:var(--color-ink-3)]">
+                  {formatShortDate(run.created_at, locale)}
+                </span>
               </div>
-              <Progress value={pct} label={t('recognition.progress', { done: run.completed_pages, total: run.total_pages })} />
+              <Progress
+                value={pct}
+                label={t('recognition.progress', {
+                  done: run.completed_pages,
+                  total: run.total_pages,
+                })}
+              />
               <div className="mt-2 flex flex-wrap items-center gap-2 text-[12px]">
-                <span>{t('recognition.progress', { done: run.completed_pages, total: run.total_pages })}</span>
+                <span>
+                  {t('recognition.progress', { done: run.completed_pages, total: run.total_pages })}
+                </span>
                 <span className="text-[11px] text-[color:var(--color-ink-3)]">
                   {providerLabel(run.provider, run.engine, t)}
-                  {nameOf(run.adapter_id) && nameOf(run.adapter_id) !== runTitle(run, nameOf) ? ` · ${nameOf(run.adapter_id)}` : ''}
+                  {nameOf(run.adapter_id) && nameOf(run.adapter_id) !== runTitle(run, nameOf)
+                    ? ` · ${nameOf(run.adapter_id)}`
+                    : ''}
                 </span>
-                {run.model_mode === 'document' && <Badge tone="ok">{t('recognition.asDocumentBadge')}</Badge>}
+                {run.model_mode === 'document' && (
+                  <Badge tone="ok">{t('recognition.asDocumentBadge')}</Badge>
+                )}
                 <span className="ml-auto flex flex-wrap gap-2">
                   <RecognitionRunControls
                     run={run}
                     onChange={(next) => {
-                      setRun((before) => (before ? { ...before, ...next, items: before.items } : next))
+                      setRun((before) =>
+                        before ? { ...before, ...next, items: before.items } : next,
+                      )
                       setRuns((before) => before.map((item) => (item.id === next.id ? next : item)))
                     }}
                     onError={setError}
                   />
                   {nextReview && (
-                    <Link to={projectPath(run.project_id, 'studio', { page: nextReview.page_id, run: run.id })} className={`btn no-underline ${hasDrafts || isActive(run) ? 'btn-primary' : ''}`}>
+                    <Link
+                      to={projectPath(run.project_id, 'studio', {
+                        page: nextReview.page_id,
+                        run: run.id,
+                      })}
+                      className={`btn no-underline ${hasDrafts || isActive(run) ? 'btn-primary' : ''}`}
+                    >
                       {isActive(run) ? t('recognition.openStudio') : t('recognition.startReview')}
                     </Link>
                   )}
                 </span>
               </div>
-              {!isActive(run) && !inference.enabled && <Notice tone="ok">{t('recognition.computeOff')}</Notice>}
+              {!isActive(run) && !inference.enabled && (
+                <Notice tone="ok">{t('recognition.computeOff')}</Notice>
+              )}
               {!isActive(run) && (
                 <div className="mt-3 flex flex-wrap gap-2">
                   {(run.failed_pages > 0 || run.state === 'cancelled') && (
-                    <button type="button" className="btn btn-primary" onClick={() => void retryFailed()}>{t('recognition.retryFailed')}</button>
+                    <button
+                      type="button"
+                      className="btn btn-primary"
+                      onClick={() => void retryFailed()}
+                    >
+                      {t('recognition.retryFailed')}
+                    </button>
                   )}
                   {/* Turning the model off makes sense only when this job used it: after a local
                       OCR there is nothing to stop. */}
-                  {run.engine === 'model' && inference.enabled && canManageInference && <button type="button" className="btn" onClick={() => void disable()}>{t('recognition.disableNow')}</button>}
+                  {run.engine === 'model' && inference.enabled && canManageInference && (
+                    <button type="button" className="btn" onClick={() => void disable()}>
+                      {t('recognition.disableNow')}
+                    </button>
+                  )}
                 </div>
               )}
             </Module>
 
-            <RunExport key={run.id} run={run} busyRun={isActive(run)} primary={!hasDrafts && !isActive(run)} onError={setError} />
+            <RunExport
+              key={run.id}
+              run={run}
+              busyRun={isActive(run)}
+              primary={!hasDrafts && !isActive(run)}
+              onError={setError}
+            />
 
             <Module
               tab={t('recognition.runPages')}
               quiet
               flush
               aux={
-                <div role="group" aria-label={t('recognition.filterLabel')} className="flex flex-wrap gap-1">
+                <div
+                  role="group"
+                  aria-label={t('recognition.filterLabel')}
+                  className="flex flex-wrap gap-1"
+                >
                   {(['all', 'drafts', 'empty', 'failed'] as const)
                     .filter((key) => key === 'all' || counts[key] > 0)
                     .map((key) => (
@@ -381,14 +488,30 @@ export default function ResultsPage() {
                   {t('recognition.emptyHint', { n: counts.empty })}
                 </p>
               )}
-              {shownItems.length === 0 && <p className="p-3 text-[12px] text-[color:var(--color-ink-2)]">{t('recognition.noneInFilter')}</p>}
+              {shownItems.length === 0 && (
+                <p className="p-3 text-[12px] text-[color:var(--color-ink-2)]">
+                  {t('recognition.noneInFilter')}
+                </p>
+              )}
               {/* The page number is what one looks for: it comes first, the file (often a long
                   name, the same for all) sits below, in small type. */}
               <ul className="cascade divide-y divide-[color:var(--color-rule)]">
                 {shownItems.map((item) => {
                   const empty = isEmptyResult(item)
-                  const tone = empty ? 'text-[color:var(--color-warn)]' : item.state === 'finished' ? 'text-[color:var(--color-ok)]' : item.state === 'failed' ? 'text-[color:var(--color-sig-text)]' : 'text-[color:var(--color-ink-2)]'
-                  const StateIcon = empty ? IconWarn : item.state === 'finished' ? IconCheck : item.state === 'failed' ? IconAlert : null
+                  const tone = empty
+                    ? 'text-[color:var(--color-warn)]'
+                    : item.state === 'finished'
+                      ? 'text-[color:var(--color-ok)]'
+                      : item.state === 'failed'
+                        ? 'text-[color:var(--color-sig-text)]'
+                        : 'text-[color:var(--color-ink-2)]'
+                  const StateIcon = empty
+                    ? IconWarn
+                    : item.state === 'finished'
+                      ? IconCheck
+                      : item.state === 'failed'
+                        ? IconAlert
+                        : null
                   const cleanName = cleanRelPath(item.rel_path)
                   const currentStatus =
                     item.page_status === 'new' && item.drafts > 0
@@ -396,16 +519,33 @@ export default function ResultsPage() {
                       : statusLabel(item.page_status)
                   const isOpen = Boolean(expandedPages[item.page_id])
                   const previewList = previewBlocks[item.page_id]
-                  const canPreview = item.state === 'finished' && (item.detected > 0 || item.blocks > 0)
+                  const canPreview =
+                    item.state === 'finished' && (item.detected > 0 || item.blocks > 0)
                   return (
-                    <li key={item.id} className="grid grid-cols-[48px_minmax(0,1fr)] items-center gap-x-3.5 gap-y-2 px-3.5 py-3 sm:grid-cols-[48px_minmax(0,1fr)_auto]">
-                      <img data-fade src={`${API_BASE}/pages/${item.page_id}/thumbnail`} loading="lazy" alt="" className="h-16 w-12 rounded-[4px] border border-[color:var(--color-rule)] bg-white object-cover object-top" />
+                    <li
+                      key={item.id}
+                      className="grid grid-cols-[48px_minmax(0,1fr)] items-center gap-x-3.5 gap-y-2 px-3.5 py-3 sm:grid-cols-[48px_minmax(0,1fr)_auto]"
+                    >
+                      <img
+                        data-fade
+                        src={`${API_BASE}/pages/${item.page_id}/thumbnail`}
+                        loading="lazy"
+                        alt=""
+                        className="h-16 w-12 rounded-[4px] border border-[color:var(--color-rule)] bg-white object-cover object-top"
+                      />
                       <div className="min-w-0">
                         <div className="text-[18px] font-semibold leading-tight tracking-[-0.01em]">
-                          {item.pdf_page != null ? t('recognition.pageN', { n: item.pdf_page + 1 }) : cleanName}
+                          {item.pdf_page != null
+                            ? t('recognition.pageN', { n: item.pdf_page + 1 })
+                            : cleanName}
                         </div>
                         {item.pdf_page != null && (
-                          <div className="mono truncate text-[12px] text-[color:var(--color-ink-2)]" title={pageLabel(item)}>{cleanName}</div>
+                          <div
+                            className="mono truncate text-[12px] text-[color:var(--color-ink-2)]"
+                            title={pageLabel(item)}
+                          >
+                            {cleanName}
+                          </div>
                         )}
                         <div className="mt-1.5 flex flex-wrap items-center gap-x-3 gap-y-1 text-[12px] text-[color:var(--color-ink-2)]">
                           <span className={`inline-flex items-center gap-1 font-semibold ${tone}`}>
@@ -415,14 +555,27 @@ export default function ResultsPage() {
                           {!empty && item.state !== 'failed' && (
                             <span>
                               {item.inserted > 0 && item.inserted !== item.detected
-                                ? t('recognition.detectedMerged', { detected: item.detected, inserted: item.inserted })
+                                ? t('recognition.detectedMerged', {
+                                    detected: item.detected,
+                                    inserted: item.inserted,
+                                  })
                                 : t('recognition.detectedBlocks', { n: item.detected })}
                             </span>
                           )}
-                          <span>{t('recognition.currentPageStatus', { state: currentStatus })}</span>
-                          {item.drafts > 0 && <span className="text-[color:var(--color-warn)]">{t('recognition.drafts', { n: item.drafts })}</span>}
+                          <span>
+                            {t('recognition.currentPageStatus', { state: currentStatus })}
+                          </span>
+                          {item.drafts > 0 && (
+                            <span className="text-[color:var(--color-warn)]">
+                              {t('recognition.drafts', { n: item.drafts })}
+                            </span>
+                          )}
                         </div>
-                        {item.error && <p className="mt-1 text-[11px] text-[color:var(--color-sig-text)]">{item.error}</p>}
+                        {item.error && (
+                          <p className="mt-1 text-[11px] text-[color:var(--color-sig-text)]">
+                            {item.error}
+                          </p>
+                        )}
                       </div>
                       <div className="col-span-2 flex flex-wrap items-center gap-2 sm:col-span-1">
                         {canPreview && (
@@ -435,7 +588,13 @@ export default function ResultsPage() {
                             {t(isOpen ? 'recognition.hidePreview' : 'recognition.showPreview')}
                           </button>
                         )}
-                        <Link to={projectPath(run.project_id, 'studio', { page: item.page_id, run: run.id })} className="btn justify-center no-underline">
+                        <Link
+                          to={projectPath(run.project_id, 'studio', {
+                            page: item.page_id,
+                            run: run.id,
+                          })}
+                          className="btn justify-center no-underline"
+                        >
                           {t('recognition.review')}
                           <IconNext size={12} />
                         </Link>
@@ -452,7 +611,8 @@ export default function ResultsPage() {
                                     {labelName(b.label || 'Text')}
                                   </span>
                                   <span className="min-w-0 truncate text-[color:var(--color-ink)]">
-                                    {(b.content ?? '').trim() || t('recognition.previewTableOrEmpty')}
+                                    {(b.content ?? '').trim() ||
+                                      t('recognition.previewTableOrEmpty')}
                                   </span>
                                 </li>
                               ))}
@@ -463,7 +623,9 @@ export default function ResultsPage() {
                               )}
                             </ol>
                           ) : (
-                            <p className="text-[color:var(--color-ink-3)]">{t('recognition.emptyResult')}</p>
+                            <p className="text-[color:var(--color-ink-3)]">
+                              {t('recognition.emptyResult')}
+                            </p>
                           )}
                         </div>
                       )}

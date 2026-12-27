@@ -13,6 +13,7 @@ only" hides the models that run very well on a Mac.
 The codes returned are stable and the UI translates them (R11 in AGENTS.md): there is no prose
 meant for the screen here, only facts that can be checked on the machine.
 """
+
 from __future__ import annotations
 
 import os
@@ -61,7 +62,7 @@ def total_memory_gb() -> float | None:
         return None
     if not isinstance(pages, int) or not isinstance(page_size, int) or pages <= 0:
         return None
-    return round(pages * page_size / (1024 ** 3), 1)
+    return round(pages * page_size / (1024**3), 1)
 
 
 def cuda_devices() -> list[dict]:
@@ -151,7 +152,9 @@ def fits_in_memory(
     if not approx_size_gb:
         return True
     device_vram = [
-        gpu.get("memory_total") for gpu in machine.get("cuda", {}).get("devices", []) if gpu.get("memory_total")
+        gpu.get("memory_total")
+        for gpu in machine.get("cuda", {}).get("devices", [])
+        if gpu.get("memory_total")
     ]
     if device_vram:
         # nvidia-smi riporta MiB.
@@ -183,12 +186,16 @@ def mlx_variant_factor(capabilities, repo: str | None) -> float | None:
 
 def mlx_variant_fits(capabilities, repo: str | None, machine: dict) -> bool:
     return fits_in_memory(
-        getattr(capabilities, "approx_size_gb", None), machine,
-        runtime=RUNTIME_MLX, mlx_weight_factor=mlx_variant_factor(capabilities, repo),
+        getattr(capabilities, "approx_size_gb", None),
+        machine,
+        runtime=RUNTIME_MLX,
+        mlx_weight_factor=mlx_variant_factor(capabilities, repo),
     )
 
 
-def pick_mlx_repo(capabilities, machine: dict | None = None, saved: str | None = None) -> str | None:
+def pick_mlx_repo(
+    capabilities, machine: dict | None = None, saved: str | None = None
+) -> str | None:
     """The MLX variant to serve on this machine.
 
     The one saved in Settings wins. Otherwise the first of the declared variants that fits —
@@ -203,7 +210,9 @@ def pick_mlx_repo(capabilities, machine: dict | None = None, saved: str | None =
     if not choices:
         return default
     machine = machine or summary()
-    return next((repo for repo in choices if mlx_variant_fits(capabilities, repo, machine)), default)
+    return next(
+        (repo for repo in choices if mlx_variant_fits(capabilities, repo, machine)), default
+    )
 
 
 def pick_serve_runtime(capabilities, machine: dict | None = None) -> str:
@@ -255,7 +264,10 @@ def plan_local(
         return {"runnable": False, "runtime": None, "reason": REASON_MODEL_UNSUPPORTED}
     runtime = usable[0]
     if not fits_in_memory(
-        approx_size_gb, machine, runtime=runtime, mlx_weight_factor=mlx_weight_factor,
+        approx_size_gb,
+        machine,
+        runtime=runtime,
+        mlx_weight_factor=mlx_weight_factor,
     ):
         return {"runnable": False, "runtime": None, "reason": REASON_INSUFFICIENT_MEMORY}
     return {"runnable": True, "runtime": runtime, "reason": None}

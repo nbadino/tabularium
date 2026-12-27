@@ -3,10 +3,10 @@ import { useEffect, useMemo, useRef, useState } from 'react'
 import { Link, useParams, useSearchParams } from 'react-router'
 import { useAuth } from '../app/auth'
 import { useConfirm } from '../app/confirm'
+import { DataTable, Th } from '../app/DataTable'
 import { projectAccess } from '../app/projectAccess'
 import { projectPath } from '../app/projectPaths'
 import { Badge, ErrorNotice, Notice, PageHeader, SkeletonLines } from '../app/ui'
-import { DataTable, Th } from '../app/DataTable'
 import { tn, useI18n } from '../i18n'
 import { apiGet, apiPost } from '../lib/api'
 import { pageLabel } from '../lib/pageLabel'
@@ -49,7 +49,12 @@ export default function ReviewQueuePage() {
   const annotatorValue = unassignedOnly ? '__unassigned' : assigneeParam
 
   const hasActiveFilters = Boolean(
-    collectionParam || assigneeParam || reviewerParam || workStateParam || doubtKindParam || unassignedOnly,
+    collectionParam ||
+      assigneeParam ||
+      reviewerParam ||
+      workStateParam ||
+      doubtKindParam ||
+      unassignedOnly,
   )
 
   const [queue, setQueue] = useState<ReviewQueueOut | null>(null)
@@ -90,7 +95,14 @@ export default function ReviewQueuePage() {
     if (doubtKindParam) p.set('doubt_kind', doubtKindParam)
     const str = p.toString()
     return str ? `?${str}` : ''
-  }, [collectionParam, assigneeParam, reviewerParam, workStateParam, doubtKindParam, unassignedOnly])
+  }, [
+    collectionParam,
+    assigneeParam,
+    reviewerParam,
+    workStateParam,
+    doubtKindParam,
+    unassignedOnly,
+  ])
 
   useEffect(() => {
     setQueue(null)
@@ -112,19 +124,33 @@ export default function ReviewQueuePage() {
     if (auth.phase !== 'ready') return
     let alive = true
     apiGet<Project>(`/projects/${projectId}`)
-      .then((p) => { if (alive) setProject(p) })
-      .catch(() => { if (alive) setProject(null) })
+      .then((p) => {
+        if (alive) setProject(p)
+      })
+      .catch(() => {
+        if (alive) setProject(null)
+      })
     apiGet<CollectionsOverview>(`/projects/${projectId}/collections`)
-      .then((c) => { if (alive) setCollections(c) })
-      .catch(() => { if (alive) setCollections(null) })
+      .then((c) => {
+        if (alive) setCollections(c)
+      })
+      .catch(() => {
+        if (alive) setCollections(null)
+      })
     if (auth.enabled) {
       apiGet<{ items: WorkMember[] }>(`/projects/${projectId}/work-members`)
-        .then((m) => { if (alive) setWorkMembers(m.items) })
-        .catch(() => { if (alive) setWorkMembers([]) })
+        .then((m) => {
+          if (alive) setWorkMembers(m.items)
+        })
+        .catch(() => {
+          if (alive) setWorkMembers([])
+        })
     } else {
       setWorkMembers([])
     }
-    return () => { alive = false }
+    return () => {
+      alive = false
+    }
   }, [projectId, auth.phase, auth.enabled])
 
   useEffect(() => {
@@ -133,16 +159,24 @@ export default function ReviewQueuePage() {
     setLoading(true)
     setError(null)
     // Long comparisons are computed a few seconds at a time: ask again until none is left.
-    const load = () => apiGet<ReviewQueueOut>(`/projects/${projectId}/review-queue${queryString}`)
-      .then((out) => {
-        if (!alive) return
-        setQueue(out)
-        if (out.comparing > 0) timer = window.setTimeout(() => void load(), 500)
-      })
-      .catch((e) => { if (alive) setError(e) })
-      .finally(() => { if (alive) setLoading(false) })
+    const load = () =>
+      apiGet<ReviewQueueOut>(`/projects/${projectId}/review-queue${queryString}`)
+        .then((out) => {
+          if (!alive) return
+          setQueue(out)
+          if (out.comparing > 0) timer = window.setTimeout(() => void load(), 500)
+        })
+        .catch((e) => {
+          if (alive) setError(e)
+        })
+        .finally(() => {
+          if (alive) setLoading(false)
+        })
     void load()
-    return () => { alive = false; window.clearTimeout(timer) }
+    return () => {
+      alive = false
+      window.clearTimeout(timer)
+    }
   }, [projectId, queryString, retryKey])
 
   const updateFilter = (updates: Record<string, string | null>) => {
@@ -222,11 +256,13 @@ export default function ReviewQueuePage() {
         expected_versions: expectedVersions,
         confirm_reassign: confirmReassign,
       })
-      setBatchNotice(t('work.bulkResult', {
-        updated: res.updated,
-        unchanged: res.unchanged,
-        skipped: res.skipped_count,
-      }))
+      setBatchNotice(
+        t('work.bulkResult', {
+          updated: res.updated,
+          unchanged: res.unchanged,
+          skipped: res.skipped_count,
+        }),
+      )
       setBatchSkipped(res.skipped.map((s) => ({ page_id: s.page_id, reason: s.reason })))
       if (res.skipped_count === 0) {
         deselectAll()
@@ -253,11 +289,15 @@ export default function ReviewQueuePage() {
         page_ids: pageIds,
         confirm_drafts: confirmDrafts,
       })
-      setBatchNotice(t('project.approveResult', { approved: res.approved, skipped: res.skipped_count }))
-      setBatchSkipped((res.skipped ?? []).map((s) => ({
-        page_id: s.page_id,
-        reason: (s.reasons ?? []).join('; '),
-      })))
+      setBatchNotice(
+        t('project.approveResult', { approved: res.approved, skipped: res.skipped_count }),
+      )
+      setBatchSkipped(
+        (res.skipped ?? []).map((s) => ({
+          page_id: s.page_id,
+          reason: (s.reasons ?? []).join('; '),
+        })),
+      )
       if (res.skipped_count === 0) {
         deselectAll()
       } else {
@@ -281,9 +321,10 @@ export default function ReviewQueuePage() {
     return parts.join(' · ') || t(item.checked ? 'reviewQueue.clean' : 'reviewQueue.unchecked')
   }
 
-  const studio = (item: ReviewQueueItem) => projectPath(projectId, 'studio', { page: item.page_id, order: 'doubt' })
+  const studio = (item: ReviewQueueItem) =>
+    projectPath(projectId, 'studio', { page: item.page_id, order: 'doubt' })
 
-  const doubtLabel = (kind: typeof DOUBT_KINDS[number]) => {
+  const doubtLabel = (kind: (typeof DOUBT_KINDS)[number]) => {
     if (kind === 'sums_failed') return t('reviewQueue.doubtSums')
     if (kind === 'digits') return t('reviewQueue.doubtDigits')
     if (kind === 'text') return t('reviewQueue.doubtText')
@@ -298,17 +339,25 @@ export default function ReviewQueuePage() {
     return 'neutral'
   }
 
-  const showWorkColumns = auth.enabled || Boolean(queue?.items.some((i) => i.assignee_name || i.reviewer_name))
+  const showWorkColumns =
+    auth.enabled || Boolean(queue?.items.some((i) => i.assignee_name || i.reviewer_name))
 
   return (
     <div className="flex flex-col gap-3">
       <PageHeader
         title={t('reviewQueue.title')}
-        aux={queue && queue.items.length > 0 && (
-          <Link to={studio(queue.items[0])} className="btn btn-primary no-underline">{t('reviewQueue.start')}</Link>
-        )}
+        aux={
+          queue &&
+          queue.items.length > 0 && (
+            <Link to={studio(queue.items[0])} className="btn btn-primary no-underline">
+              {t('reviewQueue.start')}
+            </Link>
+          )
+        }
       />
-      <p className="max-w-[75ch] text-[13px] text-[color:var(--color-ink-2)]">{t('reviewQueue.intro')}</p>
+      <p className="max-w-[75ch] text-[13px] text-[color:var(--color-ink-2)]">
+        {t('reviewQueue.intro')}
+      </p>
 
       {/* Filter Bar */}
       <section
@@ -327,7 +376,9 @@ export default function ReviewQueuePage() {
               <option value="">{t('reviewQueue.allCollections')}</option>
               <option value="none">{t('reviewQueue.noCollection')}</option>
               {(collections?.collections ?? []).map((c) => (
-                <option key={c.id} value={String(c.id)}>{c.name}</option>
+                <option key={c.id} value={String(c.id)}>
+                  {c.name}
+                </option>
               ))}
             </select>
           </label>
@@ -352,7 +403,9 @@ export default function ReviewQueuePage() {
                   <option value="">{t('reviewQueue.allPeople')}</option>
                   <option value="__unassigned">{t('work.unassigned')}</option>
                   {workMembers.map((m) => (
-                    <option key={m.id} value={String(m.id)}>{m.username}</option>
+                    <option key={m.id} value={String(m.id)}>
+                      {m.username}
+                    </option>
                   ))}
                 </select>
               </label>
@@ -367,7 +420,9 @@ export default function ReviewQueuePage() {
                 >
                   <option value="">{t('reviewQueue.allPeople')}</option>
                   {workMembers.map((m) => (
-                    <option key={m.id} value={String(m.id)}>{m.username}</option>
+                    <option key={m.id} value={String(m.id)}>
+                      {m.username}
+                    </option>
                   ))}
                 </select>
               </label>
@@ -382,7 +437,9 @@ export default function ReviewQueuePage() {
                 >
                   <option value="">{t('reviewQueue.allStates')}</option>
                   {WORK_STATES.map((s) => (
-                    <option key={s} value={s}>{t(`work.state.${s}`)}</option>
+                    <option key={s} value={s}>
+                      {t(`work.state.${s}`)}
+                    </option>
                   ))}
                 </select>
               </label>
@@ -399,7 +456,9 @@ export default function ReviewQueuePage() {
             >
               <option value="">{t('reviewQueue.allDoubts')}</option>
               {DOUBT_KINDS.map((kind) => (
-                <option key={kind} value={kind}>{doubtLabel(kind)}</option>
+                <option key={kind} value={kind}>
+                  {doubtLabel(kind)}
+                </option>
               ))}
             </select>
           </label>
@@ -417,7 +476,8 @@ export default function ReviewQueuePage() {
 
         {queue && (
           <div className="mono text-[11px] text-[color:var(--color-ink-2)]">
-            {t('reviewQueue.showingCount', { shown: queue.items.length })} · {t('reviewQueue.counts', { unread: queue.unread, done: queue.done })}
+            {t('reviewQueue.showingCount', { shown: queue.items.length })} ·{' '}
+            {t('reviewQueue.counts', { unread: queue.unread, done: queue.done })}
           </div>
         )}
       </section>
@@ -456,7 +516,9 @@ export default function ReviewQueuePage() {
                   >
                     <option value="">{t('work.unassigned')}</option>
                     {workMembers.map((m) => (
-                      <option key={m.id} value={String(m.id)}>{m.username}</option>
+                      <option key={m.id} value={String(m.id)}>
+                        {m.username}
+                      </option>
                     ))}
                   </select>
                 </label>
@@ -471,7 +533,13 @@ export default function ReviewQueuePage() {
                   >
                     <option value="">{t('work.unassigned')}</option>
                     {workMembers.map((m) => (
-                      <option key={m.id} value={String(m.id)} disabled={String(m.id) === bulkAssignee}>{m.username}</option>
+                      <option
+                        key={m.id}
+                        value={String(m.id)}
+                        disabled={String(m.id) === bulkAssignee}
+                      >
+                        {m.username}
+                      </option>
                     ))}
                   </select>
                 </label>
@@ -510,19 +578,17 @@ export default function ReviewQueuePage() {
             )}
           </div>
 
-          <button
-            type="button"
-            className="btn btn-sm"
-            disabled={batchBusy}
-            onClick={deselectAll}
-          >
+          <button type="button" className="btn btn-sm" disabled={batchBusy} onClick={deselectAll}>
             {t('reviewQueue.deselect')}
           </button>
         </section>
       )}
 
       {batchNotice && (
-        <div role="status" className="rounded-[var(--radius-md)] border border-[color:var(--color-rule)] bg-[color:var(--color-fill)] px-3 py-2 text-[12px]">
+        <div
+          role="status"
+          className="rounded-[var(--radius-md)] border border-[color:var(--color-rule)] bg-[color:var(--color-fill)] px-3 py-2 text-[12px]"
+        >
           <p className="font-semibold text-[color:var(--color-ink)]">{batchNotice}</p>
           {batchSkipped.length > 0 && (
             <ul className="mt-1 list-inside list-disc space-y-0.5 text-[color:var(--color-ink-2)]">
@@ -551,92 +617,107 @@ export default function ReviewQueuePage() {
             </p>
           ) : (
             <section className="overflow-hidden rounded-[var(--radius-lg)] border border-[color:var(--color-rule)] bg-[color:var(--color-sheet)]">
-              <DataTable caption={t('reviewQueue.title')} className="w-full border-collapse text-left text-[13px]">
-                  <thead>
-                    <tr className="border-b border-[color:var(--color-rule)] bg-[color:var(--color-fill)] text-[12px] text-[color:var(--color-ink-2)]">
-                      <Th className="w-10 py-2 pl-3 pr-2">
-                        <input
-                          ref={selectAllRef}
-                          type="checkbox"
-                          checked={allSelected}
-                          onChange={toggleAll}
-                          aria-label={t('reviewQueue.selectAll')}
-                        />
-                      </Th>
-                      <Th className="py-2 pr-4 font-semibold">
-                        <span>{t('reviewQueue.page')}</span>{' '}
-                        <span className="font-normal text-[11px] text-[color:var(--color-ink-3)]">
-                          {t('reviewQueue.shiftHint')}
-                        </span>
-                      </Th>
-                      {showWorkColumns && (
-                        <>
-                          <Th className="py-2 pr-4 font-semibold">{t('reviewQueue.annotator')}</Th>
-                          <Th className="py-2 pr-4 font-semibold">{t('reviewQueue.reviewer')}</Th>
-                          <Th className="py-2 pr-4 font-semibold">{t('reviewQueue.state')}</Th>
-                        </>
-                      )}
-                      <Th className="py-2 pr-4 text-right font-semibold">{t('reviewQueue.doubts')}</Th>
-                      <Th className="py-2 pr-4 font-semibold">{t('reviewQueue.why')}</Th>
-                      <Th className="py-2 pr-3 text-right font-semibold">{t('reviewQueue.drafts')}</Th>
-                    </tr>
-                  </thead>
-                  <tbody>
-                    {visibleItems.map((item) => {
-                      const isSelected = selected.has(item.page_id)
-                      const label = pageLabel(item)
-                      const stateKey = item.work_state ?? 'annotation'
-                      return (
-                        <tr
-                          key={item.page_id}
-                          data-selected={isSelected ? 'true' : 'false'}
-                          className={`border-b border-[color:var(--color-rule)] align-middle transition-colors ${
-                            isSelected
-                              ? 'bg-[color:var(--color-sig-wash)]'
-                              : 'hover:bg-[color:var(--color-fill)]'
-                          }`}
-                        >
-                          <td className="py-2 pl-3 pr-2">
-                            <input
-                              type="checkbox"
-                              checked={isSelected}
-                              onClick={(e) => { shiftClickRef.current = e.shiftKey }}
-                              onChange={() => {
-                                const shift = shiftClickRef.current
-                                shiftClickRef.current = false
-                                toggleRow(item.page_id, shift)
-                              }}
-                              aria-label={t('reviewQueue.selectPage', { page: label })}
-                            />
-                          </td>
-                          <td className="mono min-w-[14ch] py-2 pr-4 [overflow-wrap:anywhere]">
-                            <Link to={studio(item)}>{label}</Link>
-                          </td>
-                          {showWorkColumns && (
-                            <>
-                              <td className="py-2 pr-4 text-[color:var(--color-ink)]">
-                                {item.assignee_name ?? <span className="text-[color:var(--color-ink-3)]">—</span>}
-                              </td>
-                              <td className="py-2 pr-4 text-[color:var(--color-ink)]">
-                                {item.reviewer_name ?? <span className="text-[color:var(--color-ink-3)]">—</span>}
-                              </td>
-                              <td className="py-2 pr-4">
-                                <Badge tone={workStateTone(stateKey)}>{t(`work.state.${stateKey}`)}</Badge>
-                              </td>
-                            </>
-                          )}
-                          <td className="mono py-2 pr-4 text-right font-semibold">
-                            {item.checked ? item.doubts : '–'}
-                          </td>
-                          <td className="min-w-[24ch] py-2 pr-4 text-[color:var(--color-ink-2)]">
-                            {why(item)}
-                          </td>
-                          <td className="mono py-2 pr-3 text-right">{item.drafts}</td>
-                        </tr>
-                      )
-                    })}
-                  </tbody>
-                </DataTable>
+              <DataTable
+                caption={t('reviewQueue.title')}
+                className="w-full border-collapse text-left text-[13px]"
+              >
+                <thead>
+                  <tr className="border-b border-[color:var(--color-rule)] bg-[color:var(--color-fill)] text-[12px] text-[color:var(--color-ink-2)]">
+                    <Th className="w-10 py-2 pl-3 pr-2">
+                      <input
+                        ref={selectAllRef}
+                        type="checkbox"
+                        checked={allSelected}
+                        onChange={toggleAll}
+                        aria-label={t('reviewQueue.selectAll')}
+                      />
+                    </Th>
+                    <Th className="py-2 pr-4 font-semibold">
+                      <span>{t('reviewQueue.page')}</span>{' '}
+                      <span className="font-normal text-[11px] text-[color:var(--color-ink-3)]">
+                        {t('reviewQueue.shiftHint')}
+                      </span>
+                    </Th>
+                    {showWorkColumns && (
+                      <>
+                        <Th className="py-2 pr-4 font-semibold">{t('reviewQueue.annotator')}</Th>
+                        <Th className="py-2 pr-4 font-semibold">{t('reviewQueue.reviewer')}</Th>
+                        <Th className="py-2 pr-4 font-semibold">{t('reviewQueue.state')}</Th>
+                      </>
+                    )}
+                    <Th className="py-2 pr-4 text-right font-semibold">
+                      {t('reviewQueue.doubts')}
+                    </Th>
+                    <Th className="py-2 pr-4 font-semibold">{t('reviewQueue.why')}</Th>
+                    <Th className="py-2 pr-3 text-right font-semibold">
+                      {t('reviewQueue.drafts')}
+                    </Th>
+                  </tr>
+                </thead>
+                <tbody>
+                  {visibleItems.map((item) => {
+                    const isSelected = selected.has(item.page_id)
+                    const label = pageLabel(item)
+                    const stateKey = item.work_state ?? 'annotation'
+                    return (
+                      <tr
+                        key={item.page_id}
+                        data-selected={isSelected ? 'true' : 'false'}
+                        className={`border-b border-[color:var(--color-rule)] align-middle transition-colors ${
+                          isSelected
+                            ? 'bg-[color:var(--color-sig-wash)]'
+                            : 'hover:bg-[color:var(--color-fill)]'
+                        }`}
+                      >
+                        <td className="py-2 pl-3 pr-2">
+                          <input
+                            type="checkbox"
+                            checked={isSelected}
+                            onClick={(e) => {
+                              shiftClickRef.current = e.shiftKey
+                            }}
+                            onChange={() => {
+                              const shift = shiftClickRef.current
+                              shiftClickRef.current = false
+                              toggleRow(item.page_id, shift)
+                            }}
+                            aria-label={t('reviewQueue.selectPage', { page: label })}
+                          />
+                        </td>
+                        <td className="mono min-w-[14ch] py-2 pr-4 [overflow-wrap:anywhere]">
+                          <Link to={studio(item)}>{label}</Link>
+                        </td>
+                        {showWorkColumns && (
+                          <>
+                            <td className="py-2 pr-4 text-[color:var(--color-ink)]">
+                              {item.assignee_name ?? (
+                                <span className="text-[color:var(--color-ink-3)]">—</span>
+                              )}
+                            </td>
+                            <td className="py-2 pr-4 text-[color:var(--color-ink)]">
+                              {item.reviewer_name ?? (
+                                <span className="text-[color:var(--color-ink-3)]">—</span>
+                              )}
+                            </td>
+                            <td className="py-2 pr-4">
+                              <Badge tone={workStateTone(stateKey)}>
+                                {t(`work.state.${stateKey}`)}
+                              </Badge>
+                            </td>
+                          </>
+                        )}
+                        <td className="mono py-2 pr-4 text-right font-semibold">
+                          {item.checked ? item.doubts : '–'}
+                        </td>
+                        <td className="min-w-[24ch] py-2 pr-4 text-[color:var(--color-ink-2)]">
+                          {why(item)}
+                        </td>
+                        <td className="mono py-2 pr-3 text-right">{item.drafts}</td>
+                      </tr>
+                    )
+                  })}
+                </tbody>
+              </DataTable>
             </section>
           )}
           {queue.items.length > limit && (

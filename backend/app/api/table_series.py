@@ -1,4 +1,5 @@
 """Tables of the same structure assembled into one dataset."""
+
 from __future__ import annotations
 
 import os
@@ -28,7 +29,9 @@ def list_table_series(
     return table_series.list_series(project_id, verified_only=verified_only)
 
 
-@router.get("/api/projects/{project_id}/table-series/{series_id}", response_model=TableSeriesPreview)
+@router.get(
+    "/api/projects/{project_id}/table-series/{series_id}", response_model=TableSeriesPreview
+)
 def preview_table_series(
     project_id: int,
     series_id: str,
@@ -39,7 +42,10 @@ def preview_table_series(
 ) -> dict:
     """The first rows of the assembled table."""
     return table_series.preview(
-        project_id, series_id, continuations=continuations, verified_only=verified_only,
+        project_id,
+        series_id,
+        continuations=continuations,
+        verified_only=verified_only,
         lang=parse_lang(request.headers.get("accept-language")),
     )
 
@@ -59,7 +65,12 @@ def export_table_series(
     path = Path(name)
     try:
         table_series.export(
-            project_id, series_id, fmt, path, continuations=continuations, verified_only=verified_only,
+            project_id,
+            series_id,
+            fmt,
+            path,
+            continuations=continuations,
+            verified_only=verified_only,
             base_url=os.environ.get("TABULARIUM_PUBLIC_URL", "").strip() or str(request.base_url),
             lang=parse_lang(request.headers.get("accept-language")),
         )
@@ -67,6 +78,8 @@ def export_table_series(
         path.unlink(missing_ok=True)
         raise
     return FileResponse(
-        path, media_type=table_series.FORMATS[fmt], filename=f"project-{project_id}-tables-{series_id}.{fmt}",
+        path,
+        media_type=table_series.FORMATS[fmt],
+        filename=f"project-{project_id}-tables-{series_id}.{fmt}",
         background=BackgroundTask(path.unlink, missing_ok=True),
     )

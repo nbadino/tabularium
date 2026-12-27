@@ -7,12 +7,11 @@
  * overwrite each other.
  */
 import { useState } from 'react'
-
-import { apiPost } from '../../lib/api'
-import { useI18n } from '../../i18n'
 import { ErrorNotice, Modal } from '../../app/ui'
-import type { LabelDef, LabelInput, LabelSchema } from '../../lib/types'
+import { useI18n } from '../../i18n'
+import { apiPost } from '../../lib/api'
 import { draftError, emptyDraft, parseAliases } from '../../lib/labels'
+import type { LabelDef, LabelInput, LabelSchema } from '../../lib/types'
 import LabelFields from './LabelFields'
 
 export default function NewLabelDialog({

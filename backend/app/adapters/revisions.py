@@ -3,6 +3,7 @@
 All SQL statements touching `page_revisions` and snapshot capture/restore live here so services
 remain free of raw SQL.
 """
+
 from __future__ import annotations
 
 import json
@@ -96,7 +97,9 @@ def capture_page_snapshot(conn: sqlite3.Connection, page_id: int) -> dict[str, A
     return {"blocks": blocks}
 
 
-def latest_revisions(conn: sqlite3.Connection, page_id: int, limit: int = 2) -> list[dict[str, Any]]:
+def latest_revisions(
+    conn: sqlite3.Connection, page_id: int, limit: int = 2
+) -> list[dict[str, Any]]:
     """Return up to `limit` newest revisions for a page (newest first)."""
     rows = conn.execute(
         "SELECT * FROM page_revisions WHERE page_id=? ORDER BY id DESC LIMIT ?",
@@ -122,7 +125,16 @@ def insert_revision(
             "INSERT INTO page_revisions "
             "(page_id, revision, actor_id, actor_name, trigger, summary_json, snapshot_json, created_at) "
             "VALUES (?, ?, ?, ?, ?, ?, ?, ?)",
-            (page_id, revision, actor_id, actor_name, trigger, summary_json, snapshot_json, created_at),
+            (
+                page_id,
+                revision,
+                actor_id,
+                actor_name,
+                trigger,
+                summary_json,
+                snapshot_json,
+                created_at,
+            ),
         )
     else:
         cur = conn.execute(
@@ -251,7 +263,18 @@ def apply_snapshot(
                 "INSERT INTO blocks "
                 "(id, page_id, label, kind, points, content, order_idx, prefill_source, confirmed, edited) "
                 "VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?)",
-                (use_id, page_id, label, kind, points_json, content, order_idx, prefill_source, confirmed, edited),
+                (
+                    use_id,
+                    page_id,
+                    label,
+                    kind,
+                    points_json,
+                    content,
+                    order_idx,
+                    prefill_source,
+                    confirmed,
+                    edited,
+                ),
             )
             block_id = use_id
         else:
@@ -259,7 +282,17 @@ def apply_snapshot(
                 "INSERT INTO blocks "
                 "(page_id, label, kind, points, content, order_idx, prefill_source, confirmed, edited) "
                 "VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?)",
-                (page_id, label, kind, points_json, content, order_idx, prefill_source, confirmed, edited),
+                (
+                    page_id,
+                    label,
+                    kind,
+                    points_json,
+                    content,
+                    order_idx,
+                    prefill_source,
+                    confirmed,
+                    edited,
+                ),
             )
             block_id = int(cur.lastrowid or 0)
 

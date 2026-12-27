@@ -10,6 +10,7 @@ site does not change and a half-declared model cannot be constructed.
 exist, and says why. Both are required: a `ModelSpec` with a missing field raises
 `TypeError` at import time, which is the earliest possible failure.
 """
+
 from __future__ import annotations
 
 from dataclasses import dataclass, field

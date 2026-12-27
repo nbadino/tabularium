@@ -22,10 +22,16 @@ import { tn, useI18n } from '../i18n'
 import { labelName } from '../i18n/labelName'
 import { cleanRelPath, pageLabel } from '../lib/pageLabel'
 import type { LabelDef } from '../lib/types'
-import { DeleteToast, DoneToast, PrefillNotice, RemoteChange, SaveState } from '../studio/components/CanvasNotices'
-import { consensusContent } from '../studio/components/consensusContent'
+import {
+  DeleteToast,
+  DoneToast,
+  PrefillNotice,
+  RemoteChange,
+  SaveState,
+} from '../studio/components/CanvasNotices'
 import { verdictTag } from '../studio/components/ConsensusPane'
 import ContentPane, { defaultSourceName } from '../studio/components/ContentPane'
+import { consensusContent } from '../studio/components/consensusContent'
 import NewLabelDialog from '../studio/components/NewLabelDialog'
 import NextPagePrompt from '../studio/components/NextPagePrompt'
 import PageHistoryDrawer from '../studio/components/PageHistoryDrawer'
@@ -79,15 +85,46 @@ function AnnotationStudio() {
   const display = useDisplaySettings()
 
   const open = useOpenPage()
-  const { projectId, pages, page, labels, previewUrl, previewSize, ratio, navBusy, reviewRun, nextTask } = open
+  const {
+    projectId,
+    pages,
+    page,
+    labels,
+    previewUrl,
+    previewSize,
+    ratio,
+    navBusy,
+    reviewRun,
+    nextTask,
+  } = open
   useDocumentTitle(t('studio.title'), page ? pageLabel(page) : null)
   const busy = navBusy || prefillBusy
   const blocks = usePageBlocks({ page, ratio, labels, keyboardEnabled: !busy, onError: setError })
   const { ann } = blocks
   const reloadSums = () => open.loadSums(projectId)
-  const drafts = useDraftActions({ page, ratio, blocks, onTableSaved: reloadSums, onError: setError })
-  const remote = useRemoteChanges({ page, ratio, pageIdRef: open.pageIdRef, blocks, onAdopted: (p) => review.reload(p), onError: setError })
-  const review = useConsensusReview({ open, blocks, drafts, remote, onRemoved: (label, step) => deleteToast.show({ label, step }), onError: setError })
+  const drafts = useDraftActions({
+    page,
+    ratio,
+    blocks,
+    onTableSaved: reloadSums,
+    onError: setError,
+  })
+  const remote = useRemoteChanges({
+    page,
+    ratio,
+    pageIdRef: open.pageIdRef,
+    blocks,
+    onAdopted: (p) => review.reload(p),
+    onError: setError,
+  })
+  const review = useConsensusReview({
+    open,
+    blocks,
+    drafts,
+    remote,
+    onRemoved: (label, step) => deleteToast.show({ label, step }),
+    onError: setError,
+  })
   const transform = usePageTransform({
     open,
     blocks,
@@ -97,7 +134,15 @@ function AnnotationStudio() {
     },
   })
   const engines = usePrefillEngines()
-  const prefill = usePrefill({ open, blocks, engine: engines.engine, busy: prefillBusy, setBusy: setPrefillBusy, onReplaceAll: review.drop, onError: setError })
+  const prefill = usePrefill({
+    open,
+    blocks,
+    engine: engines.engine,
+    busy: prefillBusy,
+    setBusy: setPrefillBusy,
+    onReplaceAll: review.drop,
+    onError: setError,
+  })
   useReviewRun(open, prefill.setLiveOutput)
   const nav = useStudioNavigation({
     open,
@@ -109,22 +154,30 @@ function AnnotationStudio() {
     },
     onError: setError,
   })
-  const tables = useTableGrids({ page, blocks, remote, engines: engines.engines, onSaved: reloadSums })
+  const tables = useTableGrids({
+    page,
+    blocks,
+    remote,
+    engines: engines.engines,
+    onSaved: reloadSums,
+  })
   const approval = usePageApproval({
     open,
     blocks,
-    onDraftsAutoConfirmed: (count) => labelToast.show(tn('annotate.draftsAutoConfirmedToast', count)),
+    onDraftsAutoConfirmed: (count) =>
+      labelToast.show(tn('annotate.draftsAutoConfirmedToast', count)),
     onError: setError,
   })
   const selectedDraft = ann.selectedId?.startsWith('draft-')
-    ? blocks.drafts.find((d) => `draft-${d.serverId}` === ann.selectedId) ?? null
+    ? (blocks.drafts.find((d) => `draft-${d.serverId}` === ann.selectedId) ?? null)
     : null
-  const draftPreview = selectedDraft?.points && selectedDraft.points.length >= 2
-    ? {
-        points: selectedDraft.points.map(([x, y]) => ({ x: x * ratio, y: y * ratio })),
-        label: selectedDraft.label,
-      }
-    : null
+  const draftPreview =
+    selectedDraft?.points && selectedDraft.points.length >= 2
+      ? {
+          points: selectedDraft.points.map(([x, y]) => ({ x: x * ratio, y: y * ratio })),
+          label: selectedDraft.label,
+        }
+      : null
 
   const deleteBlock = (id: string) => {
     const block = ann.blocks.find((x) => x.id === id)
@@ -150,25 +203,35 @@ function AnnotationStudio() {
       : {
           kind: nav.next ? 'verify' : 'last',
           disabled: approval.approving || busy,
-          onClick: () => void approval.approve().then((done) => { if (done) nav.openNext() }),
+          onClick: () =>
+            void approval.approve().then((done) => {
+              if (done) nav.openNext()
+            }),
         }
 
   const { mode, isCompact } = layout
   const allPanes = mode === 'all'
-  const reviewScope = reviewRun ? {
-    label: t('annotate.reviewRun', { id: reviewRun.id, count: pages.length }),
-    backTo: projectPath(reviewRun.project_id, `recognitions/${reviewRun.id}`),
-    backLabel: t('annotate.backToResults'),
-  } : open.queued && projectId !== '' ? {
-    label: tn('reviewQueue.scope', pages.length),
-    backTo: projectPath(projectId, 'review'),
-    backLabel: t('reviewQueue.back'),
-  } : null
-  const proposed = projectId === ''
-    ? undefined
-    : reviewRun
-      ? nav.next?.rel_path
-      : nextTask ? nextTask.rel_path ?? pages.find((p) => p.id === nextTask.id)?.rel_path ?? '' : undefined
+  const reviewScope = reviewRun
+    ? {
+        label: t('annotate.reviewRun', { id: reviewRun.id, count: pages.length }),
+        backTo: projectPath(reviewRun.project_id, `recognitions/${reviewRun.id}`),
+        backLabel: t('annotate.backToResults'),
+      }
+    : open.queued && projectId !== ''
+      ? {
+          label: tn('reviewQueue.scope', pages.length),
+          backTo: projectPath(projectId, 'review'),
+          backLabel: t('reviewQueue.back'),
+        }
+      : null
+  const proposed =
+    projectId === ''
+      ? undefined
+      : reviewRun
+        ? nav.next?.rel_path
+        : nextTask
+          ? (nextTask.rel_path ?? pages.find((p) => p.id === nextTask.id)?.rel_path ?? '')
+          : undefined
 
   return (
     <div className="flex h-full min-h-0 flex-col overflow-hidden">
@@ -183,7 +246,13 @@ function AnnotationStudio() {
         sidebarOpen={layout.sidebarShown}
         mode={mode}
         onMode={layout.setMode}
-        undo={{ canUndo: ann.canUndo, canRedo: ann.canRedo, onUndo: ann.undo, onRedo: ann.redo, disabled: busy }}
+        undo={{
+          canUndo: ann.canUndo,
+          canRedo: ann.canRedo,
+          onUndo: ann.undo,
+          onRedo: ann.redo,
+          disabled: busy,
+        }}
         history={{
           open: historyOpen,
           onToggle: () => setHistoryOpen((v) => !v),
@@ -191,50 +260,89 @@ function AnnotationStudio() {
         }}
         onToggleSidebar={layout.toggleSidebar}
       >
-        {page && isTeamWork(nav.projects.find((p) => p.id === projectId), page) && <PageWorkControl
-          key={page.id}
-          page={page}
-          revision={ann.getRevision()}
-          disabled={busy}
-          beforeAction={async () => { await blocks.flush(); return ann.getRevision() }}
-          onReview={() => layout.setMode('all')}
-          onChanged={(work, mutated) => open.patchPage(work.page_id, { work, status: statusAfterWork(page.status, work, mutated) })}
-        />}
+        {page &&
+          isTeamWork(
+            nav.projects.find((p) => p.id === projectId),
+            page,
+          ) && (
+            <PageWorkControl
+              key={page.id}
+              page={page}
+              revision={ann.getRevision()}
+              disabled={busy}
+              beforeAction={async () => {
+                await blocks.flush()
+                return ann.getRevision()
+              }}
+              onReview={() => layout.setMode('all')}
+              onChanged={(work, mutated) =>
+                open.patchPage(work.page_id, {
+                  work,
+                  status: statusAfterWork(page.status, work, mutated),
+                })
+              }
+            />
+          )}
       </StudioHeader>
-      {error != null && <div className="shrink-0 px-3 py-2"><ErrorNotice error={error} onDismiss={() => setError(null)} /></div>}
+      {error != null && (
+        <div className="shrink-0 px-3 py-2">
+          <ErrorNotice error={error} onDismiss={() => setError(null)} />
+        </div>
+      )}
       {/* The page list carries the review's name and the way back: without it, they go here. */}
       {reviewScope && !allPanes && (
         <div className="flex shrink-0 flex-wrap items-center gap-2 border-b border-[color:var(--color-rule-strong)] bg-[color:var(--color-fill)] px-2 py-1 text-[11px]">
           <b>{reviewScope.label}</b>
-          <Link to={reviewScope.backTo} className="btn btn-sm no-underline">{reviewScope.backLabel}</Link>
+          <Link to={reviewScope.backTo} className="btn btn-sm no-underline">
+            {reviewScope.backLabel}
+          </Link>
         </div>
       )}
-      <div className={isCompact ? 'relative flex min-h-0 flex-1 flex-col overflow-y-auto' : 'relative flex min-h-0 flex-1 overflow-hidden'}>
-        {layout.sidebarShown && <PageSidebar
-          projects={nav.projects}
-          projectFixed={nav.projectFixed}
-          projectId={projectId}
-          pages={pages}
-          currentPage={page}
-          onProjectChange={nav.openProject}
-          onPageSelect={nav.openPage}
-          sums={open.sums}
-          thumbVersions={transform.thumbVersions}
-          loading={open.pagesLoading}
-          width={isCompact ? undefined : layout.sidebarWidth}
-          reviewScope={reviewScope}
-        />}
-        {layout.sidebarShown && !isCompact && <Splitter
-          value={layout.sidebarWidth}
-          min={SIDEBAR_MIN}
-          max={SIDEBAR_MAX}
-          side="left"
-          label={t('annotate.splitSidebar')}
-          onChange={(v) => layout.setPane('sidebar', v)}
-          onReset={() => layout.resetPane('sidebar')}
-        />}
+      <div
+        className={
+          isCompact
+            ? 'relative flex min-h-0 flex-1 flex-col overflow-y-auto'
+            : 'relative flex min-h-0 flex-1 overflow-hidden'
+        }
+      >
+        {layout.sidebarShown && (
+          <PageSidebar
+            projects={nav.projects}
+            projectFixed={nav.projectFixed}
+            projectId={projectId}
+            pages={pages}
+            currentPage={page}
+            onProjectChange={nav.openProject}
+            onPageSelect={nav.openPage}
+            sums={open.sums}
+            thumbVersions={transform.thumbVersions}
+            loading={open.pagesLoading}
+            width={isCompact ? undefined : layout.sidebarWidth}
+            reviewScope={reviewScope}
+          />
+        )}
+        {layout.sidebarShown && !isCompact && (
+          <Splitter
+            value={layout.sidebarWidth}
+            min={SIDEBAR_MIN}
+            max={SIDEBAR_MAX}
+            side="left"
+            label={t('annotate.splitSidebar')}
+            onChange={(v) => layout.setPane('sidebar', v)}
+            onReset={() => layout.resetPane('sidebar')}
+          />
+        )}
 
-        <section aria-label={t('annotate.canvasPaneAria')} className={mode === 'transcription' ? 'hidden' : isCompact && allPanes ? 'flex h-[46vh] min-h-[260px] w-full shrink-0 flex-col border-b border-[color:var(--color-rule)]' : 'flex min-w-0 flex-1 flex-col'}>
+        <section
+          aria-label={t('annotate.canvasPaneAria')}
+          className={
+            mode === 'transcription'
+              ? 'hidden'
+              : isCompact && allPanes
+                ? 'flex h-[46vh] min-h-[260px] w-full shrink-0 flex-col border-b border-[color:var(--color-rule)]'
+                : 'flex min-w-0 flex-1 flex-col'
+          }
+        >
           <StudioToolbar
             pageId={page?.id ?? null}
             tool={ann.tool}
@@ -272,21 +380,53 @@ function AnnotationStudio() {
             }}
           />
           <div className="relative min-h-0 flex-1">
-            {navBusy && <div className="absolute inset-0 z-30 flex items-center justify-center bg-[color:var(--color-sheet)]/80" role="status">{t('common.loading')}</div>}
-            <SaveState state={ann.save.state} dirty={blocks.dirty} onSave={() => void ann.saveNow()} onReload={() => void remote.reload()} />
-            {remote.change && page && <RemoteChange name={remote.change.username} onLoad={() => void remote.reload()} onDismiss={remote.dismiss} />}
-            {prefill.notice && <PrefillNotice onClose={prefill.dismissNotice}>{prefill.notice}</PrefillNotice>}
-            {transform.notice && <PrefillNotice onClose={transform.dismissNotice}>{transform.notice}</PrefillNotice>}
+            {navBusy && (
+              <div
+                className="absolute inset-0 z-30 flex items-center justify-center bg-[color:var(--color-sheet)]/80"
+                role="status"
+              >
+                {t('common.loading')}
+              </div>
+            )}
+            <SaveState
+              state={ann.save.state}
+              dirty={blocks.dirty}
+              onSave={() => void ann.saveNow()}
+              onReload={() => void remote.reload()}
+            />
+            {remote.change && page && (
+              <RemoteChange
+                name={remote.change.username}
+                onLoad={() => void remote.reload()}
+                onDismiss={remote.dismiss}
+              />
+            )}
+            {prefill.notice && (
+              <PrefillNotice onClose={prefill.dismissNotice}>{prefill.notice}</PrefillNotice>
+            )}
+            {transform.notice && (
+              <PrefillNotice onClose={transform.dismissNotice}>{transform.notice}</PrefillNotice>
+            )}
             {/* Only while the deletion is the last thing done: later its button would undo something else. */}
             {deleteToast.toast?.step === ann.lastStep && (
               <DeleteToast
                 label={deleteToast.toast.label}
-                onUndo={() => { ann.undo(); deleteToast.hide() }}
+                onUndo={() => {
+                  ann.undo()
+                  deleteToast.hide()
+                }}
                 onDismiss={deleteToast.hide}
               />
             )}
             {labelToast.toast != null && <DoneToast>{labelToast.toast}</DoneToast>}
-            {!page && <NextPagePrompt hasProject={projectId !== ''} name={proposed} reason={reviewRun ? undefined : nextTask?.reason} onOpen={nav.openNext} />}
+            {!page && (
+              <NextPagePrompt
+                hasProject={projectId !== ''}
+                name={proposed}
+                reason={reviewRun ? undefined : nextTask?.reason}
+                onOpen={nav.openNext}
+              />
+            )}
             {page && previewUrl && (
               <div className={`h-full ${prefillBusy ? 'pointer-events-none' : ''}`}>
                 <ErrorBoundary tier="canvas" resetKeys={[page.id]}>
@@ -309,7 +449,9 @@ function AnnotationStudio() {
                     onAddBlock={ann.addBlock}
                     onUpdateBlock={tables.moveBox}
                     onDeleteBlock={deleteBlock}
-                    onSplitBlock={(id, axis, cutCoord) => ann.splitBlock(id, axis, cutCoord) !== null}
+                    onSplitBlock={(id, axis, cutCoord) =>
+                      ann.splitBlock(id, axis, cutCoord) !== null
+                    }
                     canMerge={ann.canMerge}
                     onMergeBlocks={() => {
                       ann.mergeBlocks()
@@ -317,18 +459,35 @@ function AnnotationStudio() {
                     scanFilter={display.filter}
                     showOverlays={display.settings.showOverlays}
                     overlayOpacity={display.settings.overlayOpacity}
-                    onToggleOverlays={() => display.update({ showOverlays: !display.settings.showOverlays })}
+                    onToggleOverlays={() =>
+                      display.update({ showOverlays: !display.settings.showOverlays })
+                    }
                     draftPreview={draftPreview}
-                    overlay={review.on && review.consensus ? {
-                      rects: overlayRects(review.consensus, review.view, ratio, {
-                        resolved: review.resolved,
-                        covered: new Set(review.clusters.filter((c) => review.mineOf(c.id).some((item) => item.kind === 'block')).map((c) => c.id)),
-                        tagOf: (cluster) => review.resolved.has(cluster.id) ? '✓'
-                          : isOpen(cluster, review.resolved) || cluster.id === review.selected ? verdictTag(cluster, review.consensus!, t) : '',
-                      }),
-                      selected: review.selected,
-                      onSelect: review.select,
-                    } : undefined}
+                    overlay={
+                      review.on && review.consensus
+                        ? {
+                            rects: overlayRects(review.consensus, review.view, ratio, {
+                              resolved: review.resolved,
+                              covered: new Set(
+                                review.clusters
+                                  .filter((c) =>
+                                    review.mineOf(c.id).some((item) => item.kind === 'block'),
+                                  )
+                                  .map((c) => c.id),
+                              ),
+                              tagOf: (cluster) =>
+                                review.resolved.has(cluster.id)
+                                  ? '✓'
+                                  : isOpen(cluster, review.resolved) ||
+                                      cluster.id === review.selected
+                                    ? verdictTag(cluster, review.consensus!, t)
+                                    : '',
+                            }),
+                            selected: review.selected,
+                            onSelect: review.select,
+                          }
+                        : undefined
+                    }
                   />
                 </ErrorBoundary>
               </div>
@@ -336,15 +495,17 @@ function AnnotationStudio() {
           </div>
         </section>
 
-        {allPanes && !isCompact && <Splitter
-          value={layout.contentWidth}
-          min={CONTENT_MIN}
-          max={layout.contentMax}
-          side="right"
-          label={t('annotate.splitContent')}
-          onChange={(v) => layout.setPane('content', v)}
-          onReset={() => layout.resetPane('content')}
-        />}
+        {allPanes && !isCompact && (
+          <Splitter
+            value={layout.contentWidth}
+            min={CONTENT_MIN}
+            max={layout.contentMax}
+            side="right"
+            label={t('annotate.splitContent')}
+            onChange={(v) => layout.setPane('content', v)}
+            onReset={() => layout.resetPane('content')}
+          />
+        )}
         <section
           aria-label={t('content.paneAria')}
           className={
@@ -364,7 +525,11 @@ function AnnotationStudio() {
               pageTitle={
                 page
                   ? `${cleanRelPath(page.rel_path)}${
-                      page.pdf_page != null ? ` · p. ${page.pdf_page}` : page.page_no ? ` · p. ${page.page_no}` : ''
+                      page.pdf_page != null
+                        ? ` · p. ${page.pdf_page}`
+                        : page.page_no
+                          ? ` · p. ${page.page_no}`
+                          : ''
                     }`
                   : undefined
               }
@@ -414,7 +579,11 @@ function AnnotationStudio() {
               }}
               onUpdateTag={(blockId, tagId, patch) => {
                 const b = ann.blocks.find((x) => x.id === blockId)
-                return blocks.updateTag({ serverId: b?.serverId ?? null, clientId: blockId }, tagId, patch)
+                return blocks.updateTag(
+                  { serverId: b?.serverId ?? null, clientId: blockId },
+                  tagId,
+                  patch,
+                )
               }}
               onDeleteTag={(blockId, tagId) => {
                 const b = ann.blocks.find((x) => x.id === blockId)
@@ -422,20 +591,33 @@ function AnnotationStudio() {
               }}
               onCreateComment={(blockId, body) => {
                 const b = ann.blocks.find((x) => x.id === blockId)
-                return blocks.createComment({ serverId: b?.serverId ?? null, clientId: blockId }, body)
+                return blocks.createComment(
+                  { serverId: b?.serverId ?? null, clientId: blockId },
+                  body,
+                )
               }}
               onToggleCommentResolved={(blockId, commentId, resolved) => {
                 const b = ann.blocks.find((x) => x.id === blockId)
-                return blocks.toggleCommentResolved({ serverId: b?.serverId ?? null, clientId: blockId }, commentId, resolved)
+                return blocks.toggleCommentResolved(
+                  { serverId: b?.serverId ?? null, clientId: blockId },
+                  commentId,
+                  resolved,
+                )
               }}
               onDeleteComment={(blockId, commentId) => {
                 const b = ann.blocks.find((x) => x.id === blockId)
-                return blocks.deleteComment({ serverId: b?.serverId ?? null, clientId: blockId }, commentId)
+                return blocks.deleteComment(
+                  { serverId: b?.serverId ?? null, clientId: blockId },
+                  commentId,
+                )
               }}
               sourceLabel={(source) => {
                 // The saved model's name when the comparison knows it, else what the source says.
                 const model = source.split(':')[1]
-                return review.consensus?.models.find((m) => m.model_name === model)?.name ?? defaultSourceName(source)
+                return (
+                  review.consensus?.models.find((m) => m.model_name === model)?.name ??
+                  defaultSourceName(source)
+                )
               }}
             />
           </fieldset>

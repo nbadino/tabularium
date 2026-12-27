@@ -1,14 +1,14 @@
 import { describe, expect, it } from 'vitest'
 import {
   BUILTIN_KEYBOARD_PRESETS,
-  DEFAULT_PROJECT_KEYBOARD,
-  VIRTUAL_KEYBOARD_MAX_KEYS,
   countKeyboardKeys,
+  DEFAULT_PROJECT_KEYBOARD,
   expandUnicodeRange,
   matchesAltShortcut,
   normalizeAltShortcut,
   parseVirtualKeyboardJson,
   serializeVirtualKeyboardJson,
+  VIRTUAL_KEYBOARD_MAX_KEYS,
 } from './virtualKeyboard'
 
 describe('virtualKeyboard utilities', () => {
@@ -33,14 +33,32 @@ describe('virtualKeyboard utilities', () => {
   })
 
   it('matches Alt keyboard events using event.code (macOS Option-safe) without matching Ctrl/Meta', () => {
-    const altS = { altKey: true, ctrlKey: false, metaKey: false, code: 'KeyS', key: 'ß' } as KeyboardEvent
+    const altS = {
+      altKey: true,
+      ctrlKey: false,
+      metaKey: false,
+      code: 'KeyS',
+      key: 'ß',
+    } as KeyboardEvent
     expect(matchesAltShortcut(altS, 'Alt+S')).toBe(true)
     expect(matchesAltShortcut(altS, 'Alt+A')).toBe(false)
 
-    const ctrlAltS = { altKey: true, ctrlKey: true, metaKey: false, code: 'KeyS', key: 's' } as KeyboardEvent
+    const ctrlAltS = {
+      altKey: true,
+      ctrlKey: true,
+      metaKey: false,
+      code: 'KeyS',
+      key: 's',
+    } as KeyboardEvent
     expect(matchesAltShortcut(ctrlAltS, 'Alt+S')).toBe(false)
 
-    const plainJ = { altKey: false, ctrlKey: false, metaKey: false, code: 'KeyJ', key: 'j' } as KeyboardEvent
+    const plainJ = {
+      altKey: false,
+      ctrlKey: false,
+      metaKey: false,
+      code: 'KeyJ',
+      key: 'j',
+    } as KeyboardEvent
     expect(matchesAltShortcut(plainJ, 'Alt+J')).toBe(false)
   })
 
@@ -74,7 +92,13 @@ describe('virtualKeyboard utilities', () => {
           id: 'macros',
           name: 'Shipping macros',
           keys: [
-            { id: 'm1', value: 'F.lli ', label: 'F.lli', description: 'Fratelli', shortcut: 'Alt+F' },
+            {
+              id: 'm1',
+              value: 'F.lli ',
+              label: 'F.lli',
+              description: 'Fratelli',
+              shortcut: 'Alt+F',
+            },
           ],
         },
       ],
@@ -106,7 +130,9 @@ describe('virtualKeyboard utilities', () => {
     const badShortcut = parseVirtualKeyboardJson(
       JSON.stringify({
         version: 1,
-        groups: [{ id: 'g1', name: 'Bad', keys: [{ id: 'k1', value: 'ſ', shortcut: 'Ctrl+Enter' }] }],
+        groups: [
+          { id: 'g1', name: 'Bad', keys: [{ id: 'k1', value: 'ſ', shortcut: 'Ctrl+Enter' }] },
+        ],
       }),
     )
     expect(badShortcut.ok).toBe(false)

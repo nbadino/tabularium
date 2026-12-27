@@ -12,6 +12,7 @@ text in the code, and some messages are stored in the database and read later:
 catalog and emits it in the requested language. A message without an entry is written
 in English and shown as is.
 """
+
 from __future__ import annotations
 
 import re
@@ -40,7 +41,6 @@ _IT: dict[str, str] = {
     "work_reopen_forbidden": "Solo il revisore della pagina o chi gestisce il progetto può riaprirla.",
     "work_use_review": "Questa pagina segue una revisione assegnata. Usa Invia al revisore o Revisiona nello Studio.",
     "work_reassign_confirm_required": "La pagina è già in revisione o approvata: conferma la riassegnazione per riportarla in annotazione.",
-
     # --- API details --------------------------------------------------------
     "page_not_found": "pagina non trovata",
     "project_not_found": "progetto non trovato",
@@ -509,7 +509,6 @@ _EN: dict[str, str] = {
     "work_reopen_forbidden": "Only the page's reviewer or a project manager can reopen it.",
     "work_use_review": "This page has an assigned review. Use Submit for review or Review in the Studio.",
     "work_reassign_confirm_required": "This page is already in review or approved: confirm reassignment to move it back to annotation.",
-
     "page_not_found": "page not found",
     "project_not_found": "project not found",
     "block_not_found": "block not found",
@@ -750,10 +749,10 @@ _EN: dict[str, str] = {
     "vast_offer_not_x86": "this GPU ({gpu}) is on a {arch} host, not x86_64: Tabularium's images are amd64 only and would not start. Pick another offer.",
     "vast_offer_mining_gpu": "this GPU ({gpu}) is an NVIDIA CMP mining card: no display outputs, a narrowed PCIe link and throttled FP16 throughput make it unfit for training or serving. Pick another offer.",
     "vast_offer_not_datacenter": "this offer ({gpu}) is not on a Vast.ai datacenter (Secure Cloud) host, and datacenter only was requested. Pick another offer.",
-    "vast_no_datacenter_offer": "no datacenter Vast.ai offer under ${dph}/h with at least {vram} GB: raise the budget or turn off \"datacenter only\". Community hosts are not used instead.",
+    "vast_no_datacenter_offer": 'no datacenter Vast.ai offer under ${dph}/h with at least {vram} GB: raise the budget or turn off "datacenter only". Community hosts are not used instead.',
     "vast_container_error": "Vast.ai reports a container error: {detail}",
     "vast_cuda_unavailable": "the rented GPU does not answer CUDA: {detail}",
-    "vast_status_stuck": "the instance has been stuck in \"{status}\" for {minutes} min",
+    "vast_status_stuck": 'the instance has been stuck in "{status}" for {minutes} min',
     "vast_host_replaced": "the Vast.ai host (machine {machine}) is not usable: {reason}. GPU deleted; renting another offer (host {attempt} of {total})…",
     "vast_hosts_exhausted": "{total} Vast.ai hosts in a row were not usable (last: {reason}). GPUs deleted; those machines are excluded for 24 hours. Try again later or change the budget/GPU.",
     "vast_no_other_host": "no other Vast.ai offer under ${dph}/h after {failed} failed hosts: the failed machines are excluded for 24 hours.",
@@ -965,7 +964,6 @@ _FR: dict[str, str] = {
     "work_reopen_forbidden": "Seul le réviseur de la page ou un gestionnaire du projet peut la rouvrir.",
     "work_use_review": "Cette page suit une révision affectée. Utilisez Soumettre ou Réviser dans le Studio.",
     "work_reassign_confirm_required": "Cette page est déjà en révision ou approuvée : confirmez la réaffectation pour la renvoyer en annotation.",
-
     "page_not_found": "page introuvable",
     "project_not_found": "projet introuvable",
     "block_not_found": "bloc introuvable",

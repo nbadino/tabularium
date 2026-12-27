@@ -1,13 +1,13 @@
-import { useState } from 'react'
 import { useQuery, useQueryClient } from '@tanstack/react-query'
+import { useState } from 'react'
 import { useI18n } from '../../i18n'
 import { apiGet, apiPost } from '../../lib/api'
 import { POLLING_QUERY_DEFAULTS, queryKeys } from '../../lib/queries'
 import { useConfirm } from '../confirm'
-import { saveInferenceToBackend, requireInferenceConnection } from '../inference'
+import { requireInferenceConnection, saveInferenceToBackend } from '../inference'
 import { Badge, ErrorNotice, Field, Module } from '../ui'
 import type { ProviderPanelProps } from './CloudSetup'
-import { MODAL_TEMPLATES, MODAL_TEMPLATE_TARGET, TEMPLATE_BY_ADAPTER } from './modalTemplates'
+import { MODAL_TEMPLATE_TARGET, MODAL_TEMPLATES, TEMPLATE_BY_ADAPTER } from './modalTemplates'
 import { ProviderSection } from './ProviderSection'
 
 interface ModalStatus {
@@ -48,7 +48,8 @@ export function ModalPanel({ adapterId, modelLabel, onSaved }: ProviderPanelProp
   // stop rapid polling when idle or when the tab is hidden.
   const statusQuery = useQuery({
     queryKey: queryKeys.modalStatus(template),
-    queryFn: ({ signal }) => apiGet<ModalStatus>(`/system/cloud/modal?template=${template}`, { signal }),
+    queryFn: ({ signal }) =>
+      apiGet<ModalStatus>(`/system/cloud/modal?template=${template}`, { signal }),
     refetchInterval: (q) => (q.state.data?.task && !q.state.data.task.done ? 2000 : false),
     ...POLLING_QUERY_DEFAULTS,
   })
@@ -158,10 +159,16 @@ export function ModalPanel({ adapterId, modelLabel, onSaved }: ProviderPanelProp
   return (
     <ProviderSection
       tab={t('cloud.control.tabModal')}
-      aux={<Badge tone={status?.token ? 'ok' : 'neutral'}>{status?.token ? t('cloud.control.modalTokenOk') : t('cloud.control.modalTokenMissing')}</Badge>}
+      aux={
+        <Badge tone={status?.token ? 'ok' : 'neutral'}>
+          {status?.token ? t('cloud.control.modalTokenOk') : t('cloud.control.modalTokenMissing')}
+        </Badge>
+      }
     >
       <div className="space-y-3">
-        <p className="text-[12px] text-[color:var(--color-ink-2)]">{t('cloud.control.modalBody')}</p>
+        <p className="text-[12px] text-[color:var(--color-ink-2)]">
+          {t('cloud.control.modalBody')}
+        </p>
 
         <div>
           <span className="lbl !mb-1">{t('cloud.control.modalModelLabel')}</span>
@@ -204,7 +211,9 @@ export function ModalPanel({ adapterId, modelLabel, onSaved }: ProviderPanelProp
           />
           <span>
             <span className="block font-semibold">{t('cloud.control.modalKeepWarm')}</span>
-            <span className="block text-[color:var(--color-ink-3)]">{t('cloud.control.modalKeepWarmHint')}</span>
+            <span className="block text-[color:var(--color-ink-3)]">
+              {t('cloud.control.modalKeepWarmHint')}
+            </span>
           </span>
         </label>
 
@@ -217,7 +226,12 @@ export function ModalPanel({ adapterId, modelLabel, onSaved }: ProviderPanelProp
 
         <div className="flex flex-wrap items-center gap-2">
           {!status?.token && !runningTask && (
-            <button type="button" onClick={() => void connect()} disabled={busy || !status?.cli} className="btn btn-primary">
+            <button
+              type="button"
+              onClick={() => void connect()}
+              disabled={busy || !status?.cli}
+              className="btn btn-primary"
+            >
               {t('cloud.control.modalConnect')}
             </button>
           )}
@@ -231,32 +245,51 @@ export function ModalPanel({ adapterId, modelLabel, onSaved }: ProviderPanelProp
               >
                 {customCheckpoint
                   ? t('cloud.control.modalPublishCheckpoint')
-                  : status.endpoint ? t('cloud.control.modalRedeploy') : t('cloud.control.modalDeploy')}
+                  : status.endpoint
+                    ? t('cloud.control.modalRedeploy')
+                    : t('cloud.control.modalDeploy')}
               </button>
               {!status.endpoint && !customCheckpoint && (
-                <p className="mt-1 text-[11px] text-[color:var(--color-ink-3)]">{t('cloud.control.modalDeployHint')}</p>
+                <p className="mt-1 text-[11px] text-[color:var(--color-ink-3)]">
+                  {t('cloud.control.modalDeployHint')}
+                </p>
               )}
               {customCheckpoint && (
-                <p className="mt-1 text-[11px] text-[color:var(--color-ink-3)]">{t('cloud.control.modalPublishCheckpointHint')}</p>
+                <p className="mt-1 text-[11px] text-[color:var(--color-ink-3)]">
+                  {t('cloud.control.modalPublishCheckpointHint')}
+                </p>
               )}
             </div>
           )}
           {status?.token && status?.endpoint && !runningTask && (
-            <button type="button" onClick={() => void stop()} disabled={busy} className="btn btn-sm btn-danger">
+            <button
+              type="button"
+              onClick={() => void stop()}
+              disabled={busy}
+              className="btn btn-sm btn-danger"
+            >
               {t('cloud.control.modalStop')}
             </button>
           )}
           {runningTask && (
             <Badge tone="progress">
-              {runningTask.kind === 'setup' ? t('cloud.control.modalWaitingBrowser') : t('cloud.control.modalDeploying')}
+              {runningTask.kind === 'setup'
+                ? t('cloud.control.modalWaitingBrowser')
+                : t('cloud.control.modalDeploying')}
             </Badge>
           )}
           {status?.task?.done && (
             <Badge tone={status.task.ok ? 'ok' : 'warn'}>
-              {status.task.ok ? t('cloud.control.modalTaskDone') : t('cloud.control.modalTaskFailed')}
+              {status.task.ok
+                ? t('cloud.control.modalTaskDone')
+                : t('cloud.control.modalTaskFailed')}
             </Badge>
           )}
-          {!status?.cli && <span className="text-[12px] text-[color:var(--color-warn)]">{t('cloud.control.modalCliMissing')}</span>}
+          {!status?.cli && (
+            <span className="text-[12px] text-[color:var(--color-warn)]">
+              {t('cloud.control.modalCliMissing')}
+            </span>
+          )}
         </div>
 
         {status?.endpoint && (
@@ -276,7 +309,12 @@ export function ModalPanel({ adapterId, modelLabel, onSaved }: ProviderPanelProp
         )}
 
         <Field label={t('cloud.control.modalKeyLabel')} hint={t('cloud.control.modalKeyHint')}>
-          <input type="password" value={apiKey} onChange={(e) => setApiKey(e.target.value)} className="fld fld-mono" />
+          <input
+            type="password"
+            value={apiKey}
+            onChange={(e) => setApiKey(e.target.value)}
+            className="fld fld-mono"
+          />
         </Field>
 
         {status?.task && status.task.log.length > 0 && (
@@ -291,7 +329,9 @@ export function ModalPanel({ adapterId, modelLabel, onSaved }: ProviderPanelProp
           <summary className="cursor-pointer text-[11px] font-semibold uppercase tracking-[0.04em] text-[color:var(--color-ink-3)]">
             {t('cloud.control.modalSetupTitle')}
           </summary>
-          <p className="mt-2 text-[12px] text-[color:var(--color-ink-2)]">{t('cloud.control.modalSetupBody')}</p>
+          <p className="mt-2 text-[12px] text-[color:var(--color-ink-2)]">
+            {t('cloud.control.modalSetupBody')}
+          </p>
         </details>
       </div>
     </ProviderSection>

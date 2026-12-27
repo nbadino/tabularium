@@ -1,11 +1,12 @@
 // @vitest-environment jsdom
-import { createRef } from 'react'
-import { afterEach, describe, expect, it } from 'vitest'
+
 import { cleanup, render, screen, within } from '@testing-library/react'
 import userEvent from '@testing-library/user-event'
+import { createRef } from 'react'
+import { afterEach, describe, expect, it } from 'vitest'
 import '@testing-library/jest-dom/vitest'
-import { AccessibleChart, InfoTip, Progress, ScrollRegion, StepList } from './ui'
 import { setLocale } from '../i18n'
+import { AccessibleChart, InfoTip, Progress, ScrollRegion, StepList } from './ui'
 
 afterEach(cleanup)
 
@@ -70,7 +71,13 @@ describe('Accessible shared UI primitives', () => {
         label="Training phases"
         steps={[
           { id: 'rent', label: 'Rent', status: 'done', statusLabel: 'completed', current: false },
-          { id: 'train', label: 'Train', status: 'active', statusLabel: 'in progress', current: true },
+          {
+            id: 'train',
+            label: 'Train',
+            status: 'active',
+            statusLabel: 'in progress',
+            current: true,
+          },
           { id: 'done', label: 'Done', status: 'pending', statusLabel: 'pending', current: false },
         ]}
       />,

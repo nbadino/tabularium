@@ -6,11 +6,11 @@
  * saved models; viewers see the list read-only.
  */
 import { useCallback, useEffect, useState } from 'react'
+import { useI18n } from '../../i18n'
 import { apiDelete, apiGet, apiPost, apiPut } from '../../lib/api'
 import { canUseSavedModel } from '../../lib/defaultEngine'
 import { useConfirm } from '../confirm'
 import { Badge, ErrorNotice, Module } from '../ui'
-import { useI18n } from '../../i18n'
 
 export interface SavedModel {
   id: number
@@ -128,7 +128,9 @@ export function SavedModelsSection({
       quiet
       aux={profiles.length > 0 ? <Badge tone="neutral">{profiles.length}</Badge> : undefined}
     >
-      <p className="text-[12px] text-[color:var(--color-ink-2)]">{t('modelsHub.savedModelsHint')}</p>
+      <p className="text-[12px] text-[color:var(--color-ink-2)]">
+        {t('modelsHub.savedModelsHint')}
+      </p>
       {error != null && (
         <div className="mt-2">
           <ErrorNotice error={error} onDismiss={() => setError(null)} />
@@ -136,16 +138,23 @@ export function SavedModelsSection({
       )}
 
       {profiles.length === 0 ? (
-        <p className="mt-2 text-[12px] text-[color:var(--color-ink-3)]">{t('consensus.noProfiles')}</p>
+        <p className="mt-2 text-[12px] text-[color:var(--color-ink-3)]">
+          {t('consensus.noProfiles')}
+        </p>
       ) : (
-        <ul className="mt-3 divide-y divide-[color:var(--color-rule)] border-y border-[color:var(--color-rule)]" data-testid="saved-models-list">
+        <ul
+          className="mt-3 divide-y divide-[color:var(--color-rule)] border-y border-[color:var(--color-rule)]"
+          data-testid="saved-models-list"
+        >
           {profiles.map((profile) => {
             const ready = canUseSavedModel(profile)
             return (
               <li key={profile.id} className="py-2.5 text-[12px]">
                 <div className="flex flex-wrap items-center gap-x-3 gap-y-1">
                   <div className="min-w-0 flex-1">
-                    <span className="font-semibold text-[color:var(--color-ink)]">{profile.name}</span>
+                    <span className="font-semibold text-[color:var(--color-ink)]">
+                      {profile.name}
+                    </span>
                     <span className="mono ml-2 text-[11px] text-[color:var(--color-ink-3)]">
                       {profile.served_model_name}
                     </span>
@@ -204,7 +213,9 @@ export function SavedModelsSection({
               {t('consensus.saveCurrent')}
             </button>
           </div>
-          <p className="mt-1 text-[11px] text-[color:var(--color-ink-3)]">{t('consensus.saveHint')}</p>
+          <p className="mt-1 text-[11px] text-[color:var(--color-ink-3)]">
+            {t('consensus.saveHint')}
+          </p>
         </details>
       )}
     </Module>
@@ -244,7 +255,13 @@ export function ModelKey({
     <div className="mt-1.5 text-[11px]">
       {!editing && (
         <div className="flex flex-wrap items-center gap-x-3">
-          <span className={profile.has_key ? 'text-[color:var(--color-ink-2)]' : 'text-[color:var(--color-sig-text)]'}>
+          <span
+            className={
+              profile.has_key
+                ? 'text-[color:var(--color-ink-2)]'
+                : 'text-[color:var(--color-sig-text)]'
+            }
+          >
             {profile.has_key ? t('consensus.yourKey') : t('consensus.needsKey')}
           </span>
           <button type="button" className="underline" onClick={() => setEditing(true)}>

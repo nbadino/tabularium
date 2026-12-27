@@ -16,8 +16,16 @@ Follow the [installation guide](docs/guide/installation.md), then run the checks
 described in [docs/guide/development.md](docs/guide/development.md):
 
 ```bash
+pre-commit install        # once per checkout: runs Ruff, Biome, and file hygiene hooks on commit
 scripts/check.sh          # the definition of done: everything CI runs
-scripts/check.sh --fast   # invariants only, before every commit
+scripts/check.sh --fast   # invariants, Ruff, and Biome lint/format before every commit
+```
+
+To run the linters and formatters directly:
+
+```bash
+ruff check backend scripts && ruff format --check backend scripts
+cd frontend && npm run lint && npm run format:check
 ```
 
 A behaviour change adds a test that fails on the previous commit.

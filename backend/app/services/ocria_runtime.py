@@ -4,6 +4,7 @@ Separate from `indra_runtime`, which serves the same gateway: LiteParse needs ON
 Runtime 1.24 or later and Indra's GPU build is pinned to 1.23.2. Created under
 `TABULARIUM_ROOT/ocria-runtime` the first time the model is served.
 """
+
 from __future__ import annotations
 
 import subprocess

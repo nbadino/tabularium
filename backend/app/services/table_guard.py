@@ -9,6 +9,7 @@ The rules live in `domain/table_guard.py`; the column types in the domain profil
 The project's profile is its study protocol's `domain_profile`, or the protocol's
 default when no protocol was saved (`domain_profiles.DEFAULT_PROFILE_ID`).
 """
+
 from __future__ import annotations
 
 from dataclasses import dataclass
@@ -31,7 +32,9 @@ class GuardSettings:
 
 def profile_id_of(settings: dict | None) -> str:
     protocol = (settings or {}).get("study_protocol") or {}
-    return domain_profiles.canonical_id(str(protocol.get("domain_profile") or domain_profiles.DEFAULT_PROFILE_ID))
+    return domain_profiles.canonical_id(
+        str(protocol.get("domain_profile") or domain_profiles.DEFAULT_PROFILE_ID)
+    )
 
 
 def resolve(settings: dict | None) -> GuardSettings:

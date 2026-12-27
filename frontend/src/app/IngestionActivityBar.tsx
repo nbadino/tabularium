@@ -4,8 +4,8 @@ import type { RetryInfo } from '../lib/uploadBatches'
 import type { ZipJob, ZipReport } from '../lib/zipImport'
 import type { IiifJob, IiifReport } from './IiifImportDialog'
 import { IiifSummary } from './IiifImportDialog'
-import { ZipSummary } from './ZipImportDialog'
 import { Modal } from './ui'
+import { ZipSummary } from './ZipImportDialog'
 
 export interface IngestionActivityBarProps {
   uploadProgress: { sent: number; total: number } | null
@@ -96,12 +96,9 @@ export default function IngestionActivityBar({
   const runningIiifJobs = iiifJobs.filter((j) => j.status === 'running')
   const finishedIiifJobs = iiifJobs.filter((j) => j.status !== 'running')
 
-  const activeCount =
-    (uploadProgress ? 1 : 0) + runningZipJobs.length + runningIiifJobs.length
+  const activeCount = (uploadProgress ? 1 : 0) + runningZipJobs.length + runningIiifJobs.length
   const completedCount =
-    (uploadCancelled && !uploadProgress ? 1 : 0) +
-    finishedZipJobs.length +
-    finishedIiifJobs.length
+    (uploadCancelled && !uploadProgress ? 1 : 0) + finishedZipJobs.length + finishedIiifJobs.length
 
   if (activeCount === 0 && completedCount === 0) return null
 
@@ -197,11 +194,16 @@ export default function IngestionActivityBar({
             const name = job.filename || 'archive.zip'
             const progressLabel =
               job.total > 0
-                ? t(job.phase === 'extracting' ? 'ingestion.zipExtracting' : 'ingestion.zipImporting', {
-                    name,
-                    current: job.current,
-                    total: job.total,
-                  })
+                ? t(
+                    job.phase === 'extracting'
+                      ? 'ingestion.zipExtracting'
+                      : 'ingestion.zipImporting',
+                    {
+                      name,
+                      current: job.current,
+                      total: job.total,
+                    },
+                  )
                 : t('ingestion.zipStarting', { name })
             return (
               <div
@@ -241,7 +243,8 @@ export default function IngestionActivityBar({
                 <div className="min-w-0 flex-1 space-y-1.5">
                   <div className="flex flex-wrap items-center justify-between gap-2">
                     <span className="truncate text-[13px] font-medium text-[color:var(--color-ink)]">
-                      {job.label} · {t('iiif.downloading', { current: job.current, total: job.total })}
+                      {job.label} ·{' '}
+                      {t('iiif.downloading', { current: job.current, total: job.total })}
                     </span>
                   </div>
                   <ThinProgressBar
@@ -304,11 +307,14 @@ export default function IngestionActivityBar({
                       {previewItems.join(' · ')}
                     </div>
                   )}
-                  {!isFailed && previewItems.length === 0 && job.report && job.report.skipped_total > 0 && (
-                    <div className="text-[12px] text-[color:var(--color-ink-2)]">
-                      {tn('zip.skipped', job.report.skipped_total)}
-                    </div>
-                  )}
+                  {!isFailed &&
+                    previewItems.length === 0 &&
+                    job.report &&
+                    job.report.skipped_total > 0 && (
+                      <div className="text-[12px] text-[color:var(--color-ink-2)]">
+                        {tn('zip.skipped', job.report.skipped_total)}
+                      </div>
+                    )}
                 </div>
                 <div className="flex shrink-0 items-center gap-2">
                   {job.report && (
@@ -384,11 +390,14 @@ export default function IngestionActivityBar({
                       {job.report.stopped}
                     </p>
                   )}
-                  {!isFailed && previewItems.length === 0 && !job.report?.stopped && job.report?.cancelled && (
-                    <p className="text-[12px] text-[color:var(--color-ink-2)]">
-                      {t('iiif.cancelled')}
-                    </p>
-                  )}
+                  {!isFailed &&
+                    previewItems.length === 0 &&
+                    !job.report?.stopped &&
+                    job.report?.cancelled && (
+                      <p className="text-[12px] text-[color:var(--color-ink-2)]">
+                        {t('iiif.cancelled')}
+                      </p>
+                    )}
                 </div>
                 <div className="flex shrink-0 items-center gap-2">
                   {job.report && (
@@ -421,11 +430,7 @@ export default function IngestionActivityBar({
           title={summaryModal.title || t('ingestion.summaryTitle')}
           onClose={() => setSummaryModal(null)}
           footer={
-            <button
-              type="button"
-              className="btn btn-primary"
-              onClick={() => setSummaryModal(null)}
-            >
+            <button type="button" className="btn btn-primary" onClick={() => setSummaryModal(null)}>
               {t('common.close')}
             </button>
           }

@@ -9,7 +9,7 @@ import { useEffect, useMemo, useRef } from 'react'
 import { useSearchParams } from 'react-router'
 import { useProjects, useRouteProjectId, writeActiveProject } from '../app/activeProject'
 import { apiGet } from '../lib/api'
-import { loadImageSize, scaleRatio, type PixelSize } from '../lib/coords'
+import { loadImageSize, type PixelSize, scaleRatio } from '../lib/coords'
 import { API_BASE } from '../lib/endpoints'
 import type { LabelDef, PageItem, ReviewQueueOut } from '../lib/types'
 import { fetchNextTask, type OpenPage } from './useOpenPage'
@@ -28,7 +28,12 @@ type PagePrefetch = {
 const isMine = (p: PageItem) => Boolean(p.work?.can_submit || p.work?.can_review)
 const isFree = (p: PageItem) => !p.work?.assignee_id && !['approved', 'exported'].includes(p.status)
 
-export function useStudioNavigation({ open, blocks, onLeavePage, onError }: {
+export function useStudioNavigation({
+  open,
+  blocks,
+  onLeavePage,
+  onError,
+}: {
   open: OpenPage
   blocks: PageBlocks
   /** Forget what belonged to the page being left; called once its work is saved. */
@@ -49,14 +54,18 @@ export function useStudioNavigation({ open, blocks, onLeavePage, onError }: {
   const initialPrefetchStartedRef = useRef(false)
   const navSeqRef = useRef(0)
 
-  useEffect(() => () => {
-    navSeqRef.current += 1
-    prefetchRef.current = null
-  }, [])
+  useEffect(
+    () => () => {
+      navSeqRef.current += 1
+      prefetchRef.current = null
+    },
+    [],
+  )
 
   // The list counts the drafts of the open page as they are verified, without reading it again.
   const draftCount = useMemo(
-    () => blocks.drafts.length + ann.blocks.filter((b) => Boolean(b.prefill) && !b.confirmed).length,
+    () =>
+      blocks.drafts.length + ann.blocks.filter((b) => Boolean(b.prefill) && !b.confirmed).length,
     [blocks.drafts.length, ann.blocks],
   )
   useEffect(() => {
@@ -80,16 +89,19 @@ export function useStudioNavigation({ open, blocks, onLeavePage, onError }: {
     writeActiveProject(pid === '' ? null : pid)
     // Changing project drops page and run, which belonged to the other one.
     if (routeProjectId == null && pid !== requestedProject) {
-      setSearchParams((prev) => {
-        const next = new URLSearchParams(prev)
-        if (pid === '') next.delete('project')
-        else next.set('project', String(pid))
-        next.delete('page')
-        next.delete('run')
-        next.delete('order')
-        next.delete('block')
-        return next
-      }, { replace: true })
+      setSearchParams(
+        (prev) => {
+          const next = new URLSearchParams(prev)
+          if (pid === '') next.delete('project')
+          else next.set('project', String(pid))
+          next.delete('page')
+          next.delete('run')
+          next.delete('order')
+          next.delete('block')
+          return next
+        },
+        { replace: true },
+      )
     }
     loadSums(pid)
     open.setPage(null)
@@ -116,7 +128,13 @@ export function useStudioNavigation({ open, blocks, onLeavePage, onError }: {
       const pendingBlocks = fetchBlocks(requestedPage)
       size.catch(() => undefined)
       pendingBlocks.catch(() => undefined)
-      prefetchRef.current = { pageId: requestedPage, projectId: pid, url, size, blocks: pendingBlocks }
+      prefetchRef.current = {
+        pageId: requestedPage,
+        projectId: pid,
+        url,
+        size,
+        blocks: pendingBlocks,
+      }
     }
     try {
       const [run, list, { labels }, nextTask, queue] = await Promise.all([
@@ -134,7 +152,9 @@ export function useStudioNavigation({ open, blocks, onLeavePage, onError }: {
       let resolvedPages: PageItem[]
       if (run) {
         const byId = new Map(list.items.map((item) => [item.id, item]))
-        resolvedPages = (run.items ?? []).map((item) => byId.get(item.page_id)).filter((item): item is PageItem => Boolean(item))
+        resolvedPages = (run.items ?? [])
+          .map((item) => byId.get(item.page_id))
+          .filter((item): item is PageItem => Boolean(item))
         open.setPages(resolvedPages)
         open.setReviewRun(run)
       } else if (queue) {
@@ -142,7 +162,9 @@ export function useStudioNavigation({ open, blocks, onLeavePage, onError }: {
         const ids = queue.items.map((item) => item.page_id)
         // The page asked for may have left the queue since: it still opens, first.
         if (requestedPage != null && !ids.includes(requestedPage)) ids.unshift(requestedPage)
-        resolvedPages = ids.map((id) => byId.get(id)).filter((item): item is PageItem => Boolean(item))
+        resolvedPages = ids
+          .map((id) => byId.get(id))
+          .filter((item): item is PageItem => Boolean(item))
         open.setPages(resolvedPages)
         open.setQueued(true)
       } else {
@@ -151,13 +173,16 @@ export function useStudioNavigation({ open, blocks, onLeavePage, onError }: {
       }
       if (
         prefetchRef.current &&
-        (prefetchRef.current.projectId !== pid || !resolvedPages.some((item) => item.id === prefetchRef.current?.pageId))
+        (prefetchRef.current.projectId !== pid ||
+          !resolvedPages.some((item) => item.id === prefetchRef.current?.pageId))
       ) {
         prefetchRef.current = null
       }
       open.setNextTask(nextTask)
       open.setLabels(labels)
-      ann.setActiveLabel(labels.some((l) => l.name === 'Text') ? 'Text' : labels[0]?.name ?? 'Text')
+      ann.setActiveLabel(
+        labels.some((l) => l.name === 'Text') ? 'Text' : (labels[0]?.name ?? 'Text'),
+      )
     } catch (e) {
       if (navSeqRef.current === seq) {
         prefetchRef.current = null
@@ -188,19 +213,25 @@ export function useStudioNavigation({ open, blocks, onLeavePage, onError }: {
     onLeavePage()
     // Without it, a refresh brought back an empty Studio and the open page was lost.
     if (requestedPage !== p.id) {
-      setSearchParams((prev) => {
-        const next = new URLSearchParams(prev)
-        if (projectId !== '' && routeProjectId == null) next.set('project', String(projectId))
-        next.set('page', String(p.id))
-        next.delete('block')
-        return next
-      }, { replace: true })
+      setSearchParams(
+        (prev) => {
+          const next = new URLSearchParams(prev)
+          if (projectId !== '' && routeProjectId == null) next.set('project', String(projectId))
+          next.set('page', String(p.id))
+          next.delete('block')
+          return next
+        },
+        { replace: true },
+      )
     }
     blocks.setDrafts([])
     const seq = ++navSeqRef.current
     const prefetched = prefetchRef.current
     prefetchRef.current = null
-    const matched = prefetched && prefetched.pageId === pid && prefetched.projectId === projectId ? prefetched : null
+    const matched =
+      prefetched && prefetched.pageId === pid && prefetched.projectId === projectId
+        ? prefetched
+        : null
     const url = matched?.url ?? `${API_BASE}/pages/${pid}/preview`
     open.setPreviewUrl(url)
     // The blocks are requested together with the image, not after it: its size
@@ -219,7 +250,8 @@ export function useStudioNavigation({ open, blocks, onLeavePage, onError }: {
       if (navSeqRef.current !== seq) return
       await blocks.apply(p, ratio, Promise.resolve(rep))
       if (navSeqRef.current !== seq) return
-      if (requestedBlock != null && requestedPage === p.id) ann.setSelectedId(`srv-${requestedBlock}`)
+      if (requestedBlock != null && requestedPage === p.id)
+        ann.setSelectedId(`srv-${requestedBlock}`)
     } catch (e) {
       if (navSeqRef.current === seq) onError(e)
     } finally {
@@ -233,26 +265,40 @@ export function useStudioNavigation({ open, blocks, onLeavePage, onError }: {
   // The bulk results open the page to verify directly. The link is reproducible and does not
   // depend on the project remembered in the last browser.
   useEffect(() => {
-    if (routeProjectId == null && requestedProject != null && projectId !== requestedProject && projects.some((p) => p.id === requestedProject)) {
+    if (
+      routeProjectId == null &&
+      requestedProject != null &&
+      projectId !== requestedProject &&
+      projects.some((p) => p.id === requestedProject)
+    ) {
       void openProject(requestedProject)
     }
   }, [routeProjectId, requestedProject, projectId, projects])
 
   useEffect(() => {
-    if (requestedPage != null && page?.id !== requestedPage && pages.some((p) => p.id === requestedPage) && !navBusy) {
+    if (
+      requestedPage != null &&
+      page?.id !== requestedPage &&
+      pages.some((p) => p.id === requestedPage) &&
+      !navBusy
+    ) {
       void openPage(requestedPage)
     }
   }, [requestedPage, page?.id, pages, navBusy])
 
   useEffect(() => {
-    if (!page && requestedPage == null && pages.length && !navBusy) void openPage((pages.find(isMine) ?? pages[0]).id)
+    if (!page && requestedPage == null && pages.length && !navBusy)
+      void openPage((pages.find(isMine) ?? pages[0]).id)
   }, [pages, page, requestedPage, navBusy])
 
   // --- the page after this one ---------------------------------------------------
   const index = page ? pages.findIndex((p) => p.id === page.id) : -1
   const others = pages.filter((p) => p.id !== page?.id)
   // A review goes through its run or its queue in order; otherwise one's own work first, then what is free.
-  const next = reviewRun || open.queued ? pages[index + 1] ?? null : others.find(isMine) ?? others.find(isFree) ?? null
+  const next =
+    reviewRun || open.queued
+      ? (pages[index + 1] ?? null)
+      : (others.find(isMine) ?? others.find(isFree) ?? null)
 
   return {
     projects,

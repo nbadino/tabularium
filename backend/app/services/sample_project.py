@@ -1,4 +1,5 @@
 """Seed a pre-annotated historical sample project (1908–13 Aden trade table)."""
+
 from __future__ import annotations
 
 import shutil
@@ -46,13 +47,15 @@ def build_sample_table_grid() -> dict[str, Any]:
                 cells.append({"r": row_idx, "c": 0, "rowspan": 3, "colspan": 1, "text": group})
             cells.append({"r": row_idx, "c": 1, "rowspan": 1, "colspan": 1, "text": label})
         for col_offset, value in enumerate(values):
-            cells.append({
-                "r": row_idx,
-                "c": 2 + col_offset,
-                "rowspan": 1,
-                "colspan": 1,
-                "text": f"{value:,}",
-            })
+            cells.append(
+                {
+                    "r": row_idx,
+                    "c": 2 + col_offset,
+                    "rowspan": 1,
+                    "colspan": 1,
+                    "text": f"{value:,}",
+                }
+            )
 
     return {
         "rows": 1 + len(_SAMPLE_ROWS),

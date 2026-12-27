@@ -9,7 +9,7 @@
 import { useEffect, useState } from 'react'
 import { t } from '../../i18n'
 import type { RecognitionRun } from '../../lib/types'
-import { fetchModelRegistry, readStoredModelRegistry, type ModelItem } from './registry'
+import { fetchModelRegistry, type ModelItem, readStoredModelRegistry } from './registry'
 
 export type ModelNameOf = (adapterId: string | null | undefined) => string | null
 
@@ -43,9 +43,14 @@ export function useReadsDocuments(): (adapterId: string | null | undefined) => b
 }
 
 /** Title of a job: the OCR engine is called that, a model by its name. */
-export function runTitle(run: Pick<RecognitionRun, 'engine' | 'adapter_id' | 'model_name'>, nameOf: ModelNameOf): string {
+export function runTitle(
+  run: Pick<RecognitionRun, 'engine' | 'adapter_id' | 'model_name'>,
+  nameOf: ModelNameOf,
+): string {
   if (run.engine === 'ocr') {
-    return run.model_name ? `${t('recognition.localOcr')} · ${run.model_name}` : t('recognition.localOcr')
+    return run.model_name
+      ? `${t('recognition.localOcr')} · ${run.model_name}`
+      : t('recognition.localOcr')
   }
   return nameOf(run.adapter_id) ?? run.model_name ?? t('recognition.servedModel')
 }

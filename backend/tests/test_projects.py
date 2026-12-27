@@ -1,14 +1,13 @@
 """M1 tests: projects, archive scan, pages, metadata, previews."""
+
 from __future__ import annotations
 
-import shutil
 from pathlib import Path
-
-from fastapi.testclient import TestClient
-from PIL import Image
 
 from app.db import connect
 from app.main import app
+from fastapi.testclient import TestClient
+from PIL import Image
 
 
 def _make_archive(tmp_path: Path, n: int = 3) -> Path:
@@ -81,17 +80,19 @@ def test_project_crud_and_scan(tmp_path: Path):
 
         # The states that certify quality cannot be changed with a generic PATCH: they must go
         # through readiness/review/approve.
-        assert client.patch(
-            f"/api/pages/{first['id']}", json={"status": "approved"}
-        ).status_code == 409
-        assert client.patch(
-            f"/api/pages/{first['id']}", json={"status": "exported"}
-        ).status_code == 409
+        assert (
+            client.patch(f"/api/pages/{first['id']}", json={"status": "approved"}).status_code
+            == 409
+        )
+        assert (
+            client.patch(f"/api/pages/{first['id']}", json={"status": "exported"}).status_code
+            == 409
+        )
 
         # filter by type
-        pages = client.get(
-            f"/api/projects/{pid}/pages", params={"page_type": "shipping"}
-        ).json()["items"]
+        pages = client.get(f"/api/projects/{pid}/pages", params={"page_type": "shipping"}).json()[
+            "items"
+        ]
         assert len(pages) == 1
 
         # thumbnail e preview serviti
@@ -100,6 +101,7 @@ def test_project_crud_and_scan(tmp_path: Path):
         assert r.headers["content-type"] == "image/jpeg"
         # A missing thumbnail is regenerated on the first request, not on the second.
         from app.services import pages as pagesvc
+
         pagesvc.thumb_path(first["id"]).unlink()
         assert client.get(f"/api/pages/{first['id']}/thumbnail").status_code == 200
         r = client.get(f"/api/pages/{first['id']}/preview")
@@ -122,12 +124,15 @@ def test_project_crud_and_scan(tmp_path: Path):
 def test_page_list_is_not_silently_truncated(tmp_path):
     """The default truncated at 200: a larger corpus lost pages everywhere."""
     from PIL import Image
+
     archive = tmp_path / "big"
     archive.mkdir()
     for index in range(205):
         Image.new("RGB", (8, 8), (255, index, 0)).save(archive / f"p{index:03d}.png")
     with TestClient(app) as client:
-        pid = client.post("/api/projects", json={"name": "Big", "archive_dir": str(archive)}).json()["id"]
+        pid = client.post(
+            "/api/projects", json={"name": "Big", "archive_dir": str(archive)}
+        ).json()["id"]
         client.post(f"/api/projects/{pid}/scan")
         listed = client.get(f"/api/projects/{pid}/pages").json()
         assert listed["total"] == 205
@@ -139,6 +144,7 @@ def test_page_list_is_not_silently_truncated(tmp_path):
 def test_folder_browser_lists_subfolders_and_supported_files(tmp_path):
     """Choosing the archive folder: subfolders and supported files, nothing hidden."""
     from PIL import Image
+
     (tmp_path / "scans").mkdir()
     (tmp_path / ".hidden").mkdir()
     Image.new("L", (8, 8), 255).save(tmp_path / "a.png")
@@ -162,9 +168,12 @@ def test_create_project_then_upload_without_server_folder(tmp_path: Path):
         assert project["pages_count"] == 0
         pid = project["id"]
         with image.open("rb") as source:
-            uploaded = client.post(f"/api/projects/{pid}/import-upload", files={
-                "files": (image.name, source, "image/png"),
-            })
+            uploaded = client.post(
+                f"/api/projects/{pid}/import-upload",
+                files={
+                    "files": (image.name, source, "image/png"),
+                },
+            )
         assert uploaded.status_code == 200, uploaded.text
         assert uploaded.json()["registered"] == 1
         pages = client.get(f"/api/projects/{pid}/pages").json()["items"]
@@ -273,13 +282,13 @@ def test_project_summaries_grouped_ctes_cover_all_states_and_plan(tmp_path: Path
             )
             statuses = [
                 "missing",
-                "new",        # no blocks -> NOT to_check (first non-missing -> cover_page_id)
-                "new",        # 3 blocks  -> to_check (+1)
+                "new",  # no blocks -> NOT to_check (first non-missing -> cover_page_id)
+                "new",  # 3 blocks  -> to_check (+1)
                 "annotated",  # to_check (+1)
-                "qa",         # to_check (+1)
-                "review",     # to_check (+1)
-                "approved",   # approved (+1)
-                "exported",   # approved (+1)
+                "qa",  # to_check (+1)
+                "review",  # to_check (+1)
+                "approved",  # approved (+1)
+                "exported",  # approved (+1)
             ]
             created_pages: list[int] = []
             for idx, status in enumerate(statuses):
@@ -354,6 +363,8 @@ def test_project_summaries_grouped_ctes_cover_all_states_and_plan(tmp_path: Path
         assert any("idx_blocks_" in d for d in details), details
         assert any("idx_audit_resource" in d for d in details), details
         assert not any(d.startswith("SCAN b") or d.startswith("SCAN a") for d in details), details
+
+
 def test_create_sample_project_seeds_annotated_table_and_neutral_conventions():
     """POST /api/projects/sample seeds one annotated Aden trade table page and neutral defaults."""
     from app.domain import otsl
@@ -436,8 +447,11 @@ def test_sample_project_missing_asset_returns_500_and_cleans_up(monkeypatch, tmp
 
 def test_sample_project_requires_editor_role(monkeypatch):
     """POST /api/projects/sample enforces the editor role when auth is enabled."""
+
+
 def test_project_soft_delete_restore_purge_and_expiry(tmp_path: Path):
     from datetime import datetime, timedelta, timezone
+
     from app.services import pages as pagesvc
     from app.services import trash as trashsvc
 
@@ -480,7 +494,9 @@ def test_project_soft_delete_restore_purge_and_expiry(tmp_path: Path):
         assert client.get(f"/api/projects/{pid}").status_code == 200
         active_ids = {p["id"] for p in client.get(f"/api/projects/{pid}/pages").json()["items"]}
         assert active_ids == {pages[1]["id"], pages[2]["id"]}
-        page_trash_ids = [p["id"] for p in client.get(f"/api/projects/{pid}/trash/pages").json()["items"]]
+        page_trash_ids = [
+            p["id"] for p in client.get(f"/api/projects/{pid}/trash/pages").json()["items"]
+        ]
         assert page_trash_ids == [earlier_page_id]
 
         # Soft-delete again, then permanently purge (requires ?confirm=true).
@@ -521,12 +537,16 @@ def test_project_delete_errors_localized_en_it_fr(monkeypatch):
         editor = usersvc.create_user(conn, "sample_editor", "password123", role="editor")
 
     with TestClient(app) as client:
-        r = client.post("/api/auth/login", json={"username": "sample_viewer", "password": "password123"})
+        r = client.post(
+            "/api/auth/login", json={"username": "sample_viewer", "password": "password123"}
+        )
         assert r.status_code == 200
         assert client.post("/api/projects/sample").status_code == 403
 
     with TestClient(app) as client:
-        r = client.post("/api/auth/login", json={"username": "sample_editor", "password": "password123"})
+        r = client.post(
+            "/api/auth/login", json={"username": "sample_editor", "password": "password123"}
+        )
         assert r.status_code == 200
         created = client.post("/api/projects/sample")
         assert created.status_code == 201, created.text
@@ -535,24 +555,44 @@ def test_project_delete_errors_localized_en_it_fr(monkeypatch):
         with connect() as conn:
             usersvc.create_user(conn, "owner_loc", "password123", role="editor")
             editor = usersvc.create_user(conn, "editor_loc", "password123", role="editor")
-        assert client.post("/api/auth/login", json={"username": "owner_loc", "password": "password123"}).status_code == 200
+        assert (
+            client.post(
+                "/api/auth/login", json={"username": "owner_loc", "password": "password123"}
+            ).status_code
+            == 200
+        )
         pid = client.post("/api/projects", json={"name": "LocProj"}).json()["id"]
-        assert client.put(f"/api/projects/{pid}/members/{editor['id']}", json={"role": "editor"}).status_code == 200
+        assert (
+            client.put(
+                f"/api/projects/{pid}/members/{editor['id']}", json={"role": "editor"}
+            ).status_code
+            == 200
+        )
 
         # Unconfirmed delete -> localized 400 in EN, IT, FR.
-        for lang, needle in (("en", "confirm=true"), ("it", "operazione distruttiva"), ("fr", "opération destructive")):
+        for lang, needle in (
+            ("en", "confirm=true"),
+            ("it", "operazione distruttiva"),
+            ("fr", "opération destructive"),
+        ):
             r = client.delete(f"/api/projects/{pid}", headers={"Accept-Language": lang})
             assert r.status_code == 400
             assert needle in r.json()["detail"].lower()
 
         # Non-owner editor -> localized 403 in EN, IT, FR.
-        assert client.post("/api/auth/login", json={"username": "editor_loc", "password": "password123"}).status_code == 200
+        assert (
+            client.post(
+                "/api/auth/login", json={"username": "editor_loc", "password": "password123"}
+            ).status_code
+            == 200
+        )
         for lang, needle in (
             ("en", "only the project owner"),
             ("it", "solo il proprietario"),
             ("fr", "seul le propriétaire"),
         ):
-            r = client.delete(f"/api/projects/{pid}?confirm=true", headers={"Accept-Language": lang})
+            r = client.delete(
+                f"/api/projects/{pid}?confirm=true", headers={"Accept-Language": lang}
+            )
             assert r.status_code == 403
             assert needle in r.json()["detail"].lower()
-

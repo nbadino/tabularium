@@ -10,7 +10,9 @@ def test_mineru_mlx_runtime_isolated_and_pinned_to_the_official_extra():
 
 
 def test_mineru_mlx_runtime_launches_the_native_gateway_with_model_settings(monkeypatch):
-    monkeypatch.setattr(mineru_mlx_runtime, "python_bin", lambda: __import__("pathlib").Path("/tmp/mineru-python"))
+    monkeypatch.setattr(
+        mineru_mlx_runtime, "python_bin", lambda: __import__("pathlib").Path("/tmp/mineru-python")
+    )
     argv = mineru_mlx_runtime.serve_argv(
         "opendatalab/MinerU2.5-Pro-2605-1.2B",
         port=18888,
@@ -42,5 +44,7 @@ def test_readiness_probe_checks_the_version_that_is_installed(monkeypatch, tmp_p
 
     monkeypatch.setattr(mineru_mlx_runtime.subprocess, "run", fake_run)
     assert mineru_mlx_runtime.is_ready()
-    pinned = next(p for p in mineru_mlx_runtime.PACKAGES if p.startswith("mineru-vl-utils")).split("==")[1]
+    pinned = next(p for p in mineru_mlx_runtime.PACKAGES if p.startswith("mineru-vl-utils")).split(
+        "=="
+    )[1]
     assert f"=='{pinned}'" in seen[0]

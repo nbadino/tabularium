@@ -13,12 +13,14 @@
  * Only data mutations read the document again and compare its fingerprint: selection and scroll
  * do not serialise the sheet.
  */
-import { useEffect, useRef, useState, useSyncExternalStore } from 'react'
-import { LoadingGrid } from '../../app/ui'
-import { createUniver, LocaleType, mergeLocales } from '@univerjs/presets'
+
+import type { ICellData, IScale, Univer } from '@univerjs/core'
+import { CommandType, ICommandService, IUndoRedoService } from '@univerjs/core'
+import type { FUniver } from '@univerjs/core/lib/facade'
+import type { SpreadsheetSkeleton, UniverRenderingContext } from '@univerjs/preset-sheets-core'
 import {
-  ContextMenuPosition,
   ContextMenuGroup,
+  ContextMenuPosition,
   IMenuManagerService,
   IUIPartsService,
   MenuItemType,
@@ -26,24 +28,28 @@ import {
   SheetExtension,
   UniverSheetsCorePreset,
 } from '@univerjs/preset-sheets-core'
-import type { SpreadsheetSkeleton, UniverRenderingContext } from '@univerjs/preset-sheets-core'
-import { CommandType, ICommandService, IUndoRedoService } from '@univerjs/core'
-import type { ICellData } from '@univerjs/core'
-import UniverItIT from '@univerjs/preset-sheets-core/locales/it-IT'
 import UniverEnUS from '@univerjs/preset-sheets-core/locales/en-US'
 import UniverFrFR from '@univerjs/preset-sheets-core/locales/fr-FR'
-import type { FUniver } from '@univerjs/core/lib/facade'
-import type { IScale, Univer } from '@univerjs/core'
+import UniverItIT from '@univerjs/preset-sheets-core/locales/it-IT'
+import { createUniver, LocaleType, mergeLocales } from '@univerjs/presets'
 import { IContextMenuService } from '@univerjs/ui'
+import { useEffect, useRef, useState, useSyncExternalStore } from 'react'
 import { of } from 'rxjs'
+import { LoadingGrid } from '../../app/ui'
 import '@univerjs/preset-sheets-core/lib/index.css'
 
-import type { TableGrid } from '../../lib/types'
-import { cellText, gridToUniver, univerGridSignature, univerToGrid, UNIVER_SHEET_ID } from '../../lib/univerGrid'
-import { setVerified } from '../../lib/grid'
 import { useI18n } from '../../i18n'
-import { commandAffectsGrid } from '../../lib/univerEvents'
 import { toFractionGlyphs } from '../../lib/fractions'
+import { setVerified } from '../../lib/grid'
+import type { TableGrid } from '../../lib/types'
+import { commandAffectsGrid } from '../../lib/univerEvents'
+import {
+  cellText,
+  gridToUniver,
+  UNIVER_SHEET_ID,
+  univerGridSignature,
+  univerToGrid,
+} from '../../lib/univerGrid'
 import { wheelZoomFactor } from '../canvasGeometry'
 
 /**
@@ -71,9 +77,19 @@ export type ColumnOp =
   | 'unmerge'
 
 const COLUMN_COMMANDS: { op: ColumnOp; id: string; title: string; order: number }[] = [
-  { op: 'split', id: 'tabularium.command.split-column', title: 'tabularium.splitColumn', order: 200 },
+  {
+    op: 'split',
+    id: 'tabularium.command.split-column',
+    title: 'tabularium.splitColumn',
+    order: 200,
+  },
   { op: 'join', id: 'tabularium.command.join-column', title: 'tabularium.joinColumn', order: 201 },
-  { op: 'normalize', id: 'tabularium.command.normalize-spaces', title: 'tabularium.normalizeSpaces', order: 202 },
+  {
+    op: 'normalize',
+    id: 'tabularium.command.normalize-spaces',
+    title: 'tabularium.normalizeSpaces',
+    order: 202,
+  },
   { op: 'upper', id: 'tabularium.command.case-upper', title: 'tabularium.caseUpper', order: 203 },
   { op: 'lower', id: 'tabularium.command.case-lower', title: 'tabularium.caseLower', order: 204 },
   { op: 'title', id: 'tabularium.command.case-title', title: 'tabularium.caseTitle', order: 205 },
@@ -101,17 +117,57 @@ export type TrackOp =
 type HeaderOp = 'saveHeader' | 'applyHeader'
 
 const HEADER_COMMANDS: { op: HeaderOp; id: string; title: string; order: number }[] = [
-  { op: 'saveHeader', id: 'tabularium.command.save-known-header', title: 'tabularium.saveKnownHeader', order: 50 },
-  { op: 'applyHeader', id: 'tabularium.command.apply-known-header', title: 'tabularium.applyKnownHeader', order: 51 },
+  {
+    op: 'saveHeader',
+    id: 'tabularium.command.save-known-header',
+    title: 'tabularium.saveKnownHeader',
+    order: 50,
+  },
+  {
+    op: 'applyHeader',
+    id: 'tabularium.command.apply-known-header',
+    title: 'tabularium.applyKnownHeader',
+    order: 51,
+  },
 ]
 
 const TRACK_COMMANDS: { op: TrackOp; id: string; title: string; order: number }[] = [
-  { op: 'insertRowAbove', id: 'tabularium.command.insert-row-above', title: 'tabularium.insertRowAbove', order: 100 },
-  { op: 'insertRowBelow', id: 'tabularium.command.insert-row-below', title: 'tabularium.insertRowBelow', order: 101 },
-  { op: 'deleteRow', id: 'tabularium.command.delete-row', title: 'tabularium.deleteRow', order: 102 },
-  { op: 'insertColLeft', id: 'tabularium.command.insert-col-left', title: 'tabularium.insertColLeft', order: 103 },
-  { op: 'insertColRight', id: 'tabularium.command.insert-col-right', title: 'tabularium.insertColRight', order: 104 },
-  { op: 'deleteCol', id: 'tabularium.command.delete-col', title: 'tabularium.deleteCol', order: 105 },
+  {
+    op: 'insertRowAbove',
+    id: 'tabularium.command.insert-row-above',
+    title: 'tabularium.insertRowAbove',
+    order: 100,
+  },
+  {
+    op: 'insertRowBelow',
+    id: 'tabularium.command.insert-row-below',
+    title: 'tabularium.insertRowBelow',
+    order: 101,
+  },
+  {
+    op: 'deleteRow',
+    id: 'tabularium.command.delete-row',
+    title: 'tabularium.deleteRow',
+    order: 102,
+  },
+  {
+    op: 'insertColLeft',
+    id: 'tabularium.command.insert-col-left',
+    title: 'tabularium.insertColLeft',
+    order: 103,
+  },
+  {
+    op: 'insertColRight',
+    id: 'tabularium.command.insert-col-right',
+    title: 'tabularium.insertColRight',
+    order: 104,
+  },
+  {
+    op: 'deleteCol',
+    id: 'tabularium.command.delete-col',
+    title: 'tabularium.deleteCol',
+    order: 105,
+  },
 ]
 
 /**
@@ -272,12 +328,15 @@ export function drawCellStateMarker(
 ) {
   if (w <= 2 || h <= 2) return
   ctx.save()
-  const accent = stroke ?? (
-    kind === 'verified' ? '#0a6c3d'
-      : kind === 'disagree' ? '#a3000e'
-        : kind === 'resolved' ? '#7c3aed'
-          : '#8a5a00'
-  )
+  const accent =
+    stroke ??
+    (kind === 'verified'
+      ? '#0a6c3d'
+      : kind === 'disagree'
+        ? '#a3000e'
+        : kind === 'resolved'
+          ? '#7c3aed'
+          : '#8a5a00')
   ctx.strokeStyle = accent
   ctx.fillStyle = accent
 
@@ -389,9 +448,10 @@ export function describeActiveCell(
 
 /** The cells the annotator confirmed, for the green tint. */
 function verifiedCells(grid: TableGrid): [number, number][] {
-  return grid.cells.filter((cell) => cell.verified && (cell.text ?? '').trim() !== '').map((cell) => [cell.r, cell.c])
+  return grid.cells
+    .filter((cell) => cell.verified && (cell.text ?? '').trim() !== '')
+    .map((cell) => [cell.r, cell.c])
 }
-
 
 /** The sheet's canvas is taller than the formula bar. */
 function sheetCanvas(host: HTMLElement): HTMLCanvasElement | null {
@@ -421,13 +481,15 @@ export function attachSheetEscapeHandlers(
   const onEscapeCapture = (event: KeyboardEvent) => {
     if (event.key !== 'Escape') return
     escapeWasEditing = options.isEditing()
-    escapeWasInSheet = container.contains(document.activeElement)
-      || (event.target instanceof Node && container.contains(event.target))
+    escapeWasInSheet =
+      container.contains(document.activeElement) ||
+      (event.target instanceof Node && container.contains(event.target))
     escapeWasContextMenu = options.isContextMenuOpen()
   }
 
   const onEscape = (event: KeyboardEvent) => {
-    if (event.key !== 'Escape' || (!escapeWasEditing && !escapeWasInSheet && !escapeWasContextMenu)) return
+    if (event.key !== 'Escape' || (!escapeWasEditing && !escapeWasInSheet && !escapeWasContextMenu))
+      return
     const wasEditing = escapeWasEditing
     const wasContextMenu = escapeWasContextMenu
     const wasInSheet = escapeWasInSheet
@@ -449,13 +511,18 @@ export function attachSheetEscapeHandlers(
     if (wasInSheet) {
       event.preventDefault()
       event.stopPropagation()
-      if (document.activeElement instanceof HTMLElement && container.contains(document.activeElement)) {
+      if (
+        document.activeElement instanceof HTMLElement &&
+        container.contains(document.activeElement)
+      ) {
         document.activeElement.blur()
       }
       if (options.onEscapeExit) {
         options.onEscapeExit()
       } else {
-        const modalClose = container.closest('[role="dialog"]')?.querySelector<HTMLElement>('[data-modal-close="true"]')
+        const modalClose = container
+          .closest('[role="dialog"]')
+          ?.querySelector<HTMLElement>('[data-modal-close="true"]')
         modalClose?.focus()
       }
     }
@@ -514,9 +581,30 @@ interface UniverSheetProps {
 }
 
 /** A quick value for a cell; `model` names the compared model it comes from. */
-export interface CellChoice { label: string; value: string; model?: string }
+export interface CellChoice {
+  label: string
+  value: string
+  model?: string
+}
 
-export default function UniverSheet({ grid, onGridChange, onColumnOp, onTrackOp, onSaveHeader, onApplyHeader, suspects, onSelectionChange, onControllerChange, onUndo, onRedo, intro = false, disagreements, cellChoices, onCellChoice, onEscapeExit }: UniverSheetProps) {
+export default function UniverSheet({
+  grid,
+  onGridChange,
+  onColumnOp,
+  onTrackOp,
+  onSaveHeader,
+  onApplyHeader,
+  suspects,
+  onSelectionChange,
+  onControllerChange,
+  onUndo,
+  onRedo,
+  intro = false,
+  disagreements,
+  cellChoices,
+  onCellChoice,
+  onEscapeExit,
+}: UniverSheetProps) {
   const { t, locale } = useI18n()
   const host = useRef<HTMLDivElement | null>(null)
   const [failed, setFailed] = useState(false)
@@ -571,12 +659,12 @@ export default function UniverSheet({ grid, onGridChange, onColumnOp, onTrackOp,
     let cancelled = false
     let readyTimeout: number | undefined
     let apiRef: FUniver | null = null
-        /**
-         * Stable state before the edit: Univer can emit several commands during the same gesture,
-         * but the undo must go back to before the gesture and not to an intermediate state
-         * already marked as not verified.
-         */
-        let editBase: TableGrid | null = null
+    /**
+     * Stable state before the edit: Univer can emit several commands during the same gesture,
+     * but the undo must go back to before the gesture and not to an intermediate state
+     * already marked as not verified.
+     */
+    let editBase: TableGrid | null = null
     const language = univerLanguage(locale)
 
     /**
@@ -589,7 +677,11 @@ export default function UniverSheet({ grid, onGridChange, onColumnOp, onTrackOp,
       const key = event.key.toLowerCase()
       if (key !== 'z' && key !== 'y') return
       const target = event.target
-      if (target instanceof HTMLElement && (target.tagName === 'INPUT' || target.tagName === 'TEXTAREA' || target.isContentEditable)) return
+      if (
+        target instanceof HTMLElement &&
+        (target.tagName === 'INPUT' || target.tagName === 'TEXTAREA' || target.isContentEditable)
+      )
+        return
       event.preventDefault()
       event.stopImmediatePropagation()
       if (key === 'y' || (key === 'z' && event.shiftKey)) redoRef.current?.()
@@ -665,11 +757,20 @@ export default function UniverSheet({ grid, onGridChange, onColumnOp, onTrackOp,
           if ((!event.ctrlKey && !event.metaKey) || !eventIsOverSheet(event)) return
           event.preventDefault()
           event.stopPropagation()
-          const unit = event.deltaMode === 1 ? 16 : event.deltaMode === 2 ? Math.max(1, container.clientHeight) : 1
+          const unit =
+            event.deltaMode === 1
+              ? 16
+              : event.deltaMode === 2
+                ? Math.max(1, container.clientHeight)
+                : 1
           zoomSheet(wheelZoomFactor(event.deltaY * unit))
         }
         const onGestureStart = (event: Event) => {
-          if (typeof (event as Event & { scale?: number }).scale !== 'number' || !eventIsOverSheet(event)) return
+          if (
+            typeof (event as Event & { scale?: number }).scale !== 'number' ||
+            !eventIsOverSheet(event)
+          )
+            return
           event.preventDefault()
           event.stopPropagation()
           gestureBaseZoom = api.getActiveSheet()?.worksheet.getZoom() ?? 1
@@ -683,25 +784,38 @@ export default function UniverSheet({ grid, onGridChange, onColumnOp, onTrackOp,
           if (sheet) sheet.worksheet.zoom(Math.min(4, Math.max(0.1, gestureBaseZoom * scale)))
         }
         const onSheetTouchStart = (event: TouchEvent) => {
-          if (event.touches.length !== 2 || !pointIsOverSheet(event.touches[0].clientX, event.touches[0].clientY)) return
+          if (
+            event.touches.length !== 2 ||
+            !pointIsOverSheet(event.touches[0].clientX, event.touches[0].clientY)
+          )
+            return
           event.preventDefault()
           event.stopPropagation()
           touchBaseZoom = api.getActiveSheet()?.worksheet.getZoom() ?? 1
-          touchStartDistance = Math.max(1, Math.hypot(
-            event.touches[1].clientX - event.touches[0].clientX,
-            event.touches[1].clientY - event.touches[0].clientY,
-          ))
+          touchStartDistance = Math.max(
+            1,
+            Math.hypot(
+              event.touches[1].clientX - event.touches[0].clientX,
+              event.touches[1].clientY - event.touches[0].clientY,
+            ),
+          )
         }
         const onSheetTouchMove = (event: TouchEvent) => {
           if (event.touches.length !== 2 || touchStartDistance <= 0) return
           event.preventDefault()
           event.stopPropagation()
-          const distance = Math.max(1, Math.hypot(
-            event.touches[1].clientX - event.touches[0].clientX,
-            event.touches[1].clientY - event.touches[0].clientY,
-          ))
+          const distance = Math.max(
+            1,
+            Math.hypot(
+              event.touches[1].clientX - event.touches[0].clientX,
+              event.touches[1].clientY - event.touches[0].clientY,
+            ),
+          )
           const sheet = api.getActiveSheet()
-          if (sheet) sheet.worksheet.zoom(Math.min(4, Math.max(0.1, touchBaseZoom * distance / touchStartDistance)))
+          if (sheet)
+            sheet.worksheet.zoom(
+              Math.min(4, Math.max(0.1, (touchBaseZoom * distance) / touchStartDistance)),
+            )
         }
         const onSheetTouchEnd = (event: TouchEvent) => {
           if (event.touches.length < 2) touchStartDistance = 0
@@ -757,14 +871,23 @@ export default function UniverSheet({ grid, onGridChange, onColumnOp, onTrackOp,
         // sheet "dirty") and the new one is registered. Right after the document is created the
         // rendering unit does not exist yet: it is retried on the next frames. The highlight is a
         // help and must never prevent the sheet from mounting.
-        const painter = (uKey: string, fill: string, stroke: string | null, kind: CellShadingKind, latest: () => [number, number][]) => {
+        const painter = (
+          uKey: string,
+          fill: string,
+          stroke: string | null,
+          kind: CellShadingKind,
+          latest: () => [number, number][],
+        ) => {
           let shading: { dispose: () => void } | null = null
           const paint = (cells: [number, number][], attempt = 0) => {
             const unitId = api.getActiveWorkbook()?.getId()
             if (!unitId || cancelled) return
             try {
               shading?.dispose()
-              shading = api.registerSheetMainExtension(unitId, new CellShading(uKey, cells, fill, stroke, kind))
+              shading = api.registerSheetMainExtension(
+                unitId,
+                new CellShading(uKey, cells, fill, stroke, kind),
+              )
             } catch {
               shading = null
               if (attempt < 30) requestAnimationFrame(() => paint(latest(), attempt + 1))
@@ -772,16 +895,50 @@ export default function UniverSheet({ grid, onGridChange, onColumnOp, onTrackOp,
           }
           return paint
         }
-        const paintSuspects = painter('tabularium-suspects', 'rgba(232, 161, 0, 0.16)', '#e8a100', 'suspect', () => suspectsRef.current)
-        const paintVerified = painter('tabularium-verified', 'rgba(46, 125, 50, 0.12)', null, 'verified', () => verifiedCells(gridRef.current))
+        const paintSuspects = painter(
+          'tabularium-suspects',
+          'rgba(232, 161, 0, 0.16)',
+          '#e8a100',
+          'suspect',
+          () => suspectsRef.current,
+        )
+        const paintVerified = painter(
+          'tabularium-verified',
+          'rgba(46, 125, 50, 0.12)',
+          null,
+          'verified',
+          () => verifiedCells(gridRef.current),
+        )
         // Consensus: the models' disagreement, under the arithmetic checks (amber
         // frame) and distinct from them: a light amber fill for "partly", a red
         // fill and frame for "disagree".
-        const paintPartly = painter('tabularium-consensus-partly', 'rgba(232, 161, 0, 0.2)', null, 'partly', () => disagreementsRef.current.partly)
-        const paintDisagree = painter('tabularium-consensus-disagree', 'rgba(163, 0, 14, 0.14)', '#a3000e', 'disagree', () => disagreementsRef.current.disagree)
+        const paintPartly = painter(
+          'tabularium-consensus-partly',
+          'rgba(232, 161, 0, 0.2)',
+          null,
+          'partly',
+          () => disagreementsRef.current.partly,
+        )
+        const paintDisagree = painter(
+          'tabularium-consensus-disagree',
+          'rgba(163, 0, 14, 0.14)',
+          '#a3000e',
+          'disagree',
+          () => disagreementsRef.current.disagree,
+        )
         // Verdigris: a disputed cell the user has already corrected or verified.
-        const paintResolved = painter('tabularium-consensus-resolved', 'rgba(31, 107, 94, 0.16)', '#1f6b5e', 'resolved', () => disagreementsRef.current.resolved)
-        paintDisagreementsRef.current = (value) => { paintPartly(value.partly); paintDisagree(value.disagree); paintResolved(value.resolved) }
+        const paintResolved = painter(
+          'tabularium-consensus-resolved',
+          'rgba(31, 107, 94, 0.16)',
+          '#1f6b5e',
+          'resolved',
+          () => disagreementsRef.current.resolved,
+        )
+        paintDisagreementsRef.current = (value) => {
+          paintPartly(value.partly)
+          paintDisagree(value.disagree)
+          paintResolved(value.resolved)
+        }
         paintDisagreementsRef.current(disagreementsRef.current)
         paintRef.current = (cells) => paintSuspects(cells)
         paintSuspects(suspectsRef.current)
@@ -839,13 +996,17 @@ export default function UniverSheet({ grid, onGridChange, onColumnOp, onTrackOp,
         // is still the previous one.
         const refreshActive = (range: { startRow: number; startColumn: number } = selection()) => {
           const { startRow, startColumn } = range
-          setActiveCoord((prev) => (prev.r === startRow && prev.c === startColumn ? prev : { r: startRow, c: startColumn }))
+          setActiveCoord((prev) =>
+            prev.r === startRow && prev.c === startColumn ? prev : { r: startRow, c: startColumn },
+          )
           setGridRev((n) => n + 1)
           const cell = gridRef.current.cells.find((c) => c.r === startRow && c.c === startColumn)
           const value = cell && (cell.text ?? '').trim() !== '' ? Boolean(cell.verified) : null
           if (value === active.value) return
           active.value = value
-          active.listeners.forEach((listener) => listener())
+          active.listeners.forEach((listener) => {
+            listener()
+          })
         }
 
         /**
@@ -884,7 +1045,8 @@ export default function UniverSheet({ grid, onGridChange, onColumnOp, onTrackOp,
             sheet.setRowCount(rows)
             sheet.setColumnCount(cols)
             sheet.getRange(0, 0, rows, cols).setValues(matrix)
-            for (const range of source?.mergeData ?? []) sheet.getRange(range).merge({ isForceMerge: true })
+            for (const range of source?.mergeData ?? [])
+              sheet.getRange(range).merge({ isForceMerge: true })
             sheet.setFrozenRows(header)
             sheet.zoom(zoom)
             if (before) {
@@ -892,7 +1054,9 @@ export default function UniverSheet({ grid, onGridChange, onColumnOp, onTrackOp,
               const endRow = Math.min(before.endRow, rows - 1)
               const startColumn = Math.min(before.startColumn, cols - 1)
               const endColumn = Math.min(before.endColumn, cols - 1)
-              sheet.getRange(startRow, startColumn, endRow - startRow + 1, endColumn - startColumn + 1).activate()
+              sheet
+                .getRange(startRow, startColumn, endRow - startRow + 1, endColumn - startColumn + 1)
+                .activate()
             }
           } catch (error) {
             // eslint-disable-next-line no-console
@@ -915,7 +1079,10 @@ export default function UniverSheet({ grid, onGridChange, onColumnOp, onTrackOp,
           if (!sheet) return false
           sheet.getRange(row, column).activate()
           // `scrollToCell` comes from the sheets-ui facade mixin, absent from the core type.
-          ;(sheet as unknown as { scrollToCell?: (r: number, c: number) => void }).scrollToCell?.(row, column)
+          ;(sheet as unknown as { scrollToCell?: (r: number, c: number) => void }).scrollToCell?.(
+            row,
+            column,
+          )
           refreshActive({ startRow: row, startColumn: column })
           return true
         }
@@ -964,7 +1131,8 @@ export default function UniverSheet({ grid, onGridChange, onColumnOp, onTrackOp,
         // confused with the edit's ✕ / ✓ next to fx.
         function VerifyButtons() {
           const value = useSyncExternalStore(subscribe, () => active.value)
-          const base = 'flex h-6 w-6 items-center justify-center border text-[13px] leading-none disabled:opacity-40'
+          const base =
+            'flex h-6 w-6 items-center justify-center border text-[13px] leading-none disabled:opacity-40'
           return (
             <div className="flex shrink-0 items-center gap-1 border-l border-[color:var(--color-rule)] px-2">
               <button
@@ -1009,14 +1177,17 @@ export default function UniverSheet({ grid, onGridChange, onColumnOp, onTrackOp,
         // "8 1/8" → "8⅛" when the cell is confirmed (see `lib/fractions.ts`). The conversion is a
         // command of its own, after the cell's: Ctrl+Z undoes it alone and gives back the
         // fraction as you typed it.
-        editListener = api.addEvent(api.Event.SheetEditEnded, ({ worksheet, row, column, isConfirm }) => {
-          editBase = null
-          if (!isConfirm) return
-          const range = worksheet.getRange(row, column)
-          const text = cellText(range.getCellData())
-          const converted = toFractionGlyphs(text)
-          if (converted !== text) void range.setValue(converted)
-        })
+        editListener = api.addEvent(
+          api.Event.SheetEditEnded,
+          ({ worksheet, row, column, isConfirm }) => {
+            editBase = null
+            if (!isConfirm) return
+            const range = worksheet.getRange(row, column)
+            const text = cellText(range.getCellData())
+            const converted = toFractionGlyphs(text)
+            if (converted !== text) void range.setValue(converted)
+          },
+        )
 
         for (const entry of COLUMN_COMMANDS) {
           commands.registerCommand({
@@ -1056,7 +1227,10 @@ export default function UniverSheet({ grid, onGridChange, onColumnOp, onTrackOp,
           const at = selection()
           return choicesRef.current?.(at.startRow, at.startColumn) ?? []
         }
-        const choiceIds = Array.from({ length: CHOICE_SLOTS }, (_, i) => `tabularium.consensus.use.${i}`)
+        const choiceIds = Array.from(
+          { length: CHOICE_SLOTS },
+          (_, i) => `tabularium.consensus.use.${i}`,
+        )
         choiceIds.forEach((id, i) => {
           commands.registerCommand({
             id,
@@ -1066,18 +1240,33 @@ export default function UniverSheet({ grid, onGridChange, onColumnOp, onTrackOp,
               const at = selection()
               if (!choice) return false
               onChoiceRef.current?.(at.startRow, at.startColumn, choice)
-              void api.getActiveWorkbook()?.getActiveSheet().getRange(at.startRow, at.startColumn).setValue(choice.value)
+              void api
+                .getActiveWorkbook()
+                ?.getActiveSheet()
+                .getRange(at.startRow, at.startColumn)
+                .setValue(choice.value)
               return true
             },
           })
         })
-        const choiceGroup = Object.fromEntries(choiceIds.map((id, i) => [id, {
-          order: -100 + i,
-          menuItemFactory: () => {
-            const choice = choicesHere()[i]
-            return { id, type: MenuItemType.BUTTON, title: choice?.label ?? '', commandId: id, hidden$: of(!choice) }
-          },
-        }]))
+        const choiceGroup = Object.fromEntries(
+          choiceIds.map((id, i) => [
+            id,
+            {
+              order: -100 + i,
+              menuItemFactory: () => {
+                const choice = choicesHere()[i]
+                return {
+                  id,
+                  type: MenuItemType.BUTTON,
+                  title: choice?.label ?? '',
+                  commandId: id,
+                  hidden$: of(!choice),
+                }
+              },
+            },
+          ]),
+        )
 
         const entry = (key: string, title: string, commandId: string, order: number) => ({
           [key]: {
@@ -1093,7 +1282,9 @@ export default function UniverSheet({ grid, onGridChange, onColumnOp, onTrackOp,
           [MenuManagerPosition.CONTEXT_MENU]: {
             // On the body of the sheet, on the column header and on the row header: the gesture
             // is "right click on a row/column", and the three ways must lead to the same place.
-            [ContextMenuPosition.MAIN_AREA]: { [ContextMenuGroup.OTHERS]: { ...choiceGroup, ...group } },
+            [ContextMenuPosition.MAIN_AREA]: {
+              [ContextMenuGroup.OTHERS]: { ...choiceGroup, ...group },
+            },
             [ContextMenuPosition.COL_HEADER]: { [ContextMenuGroup.OTHERS]: group },
             [ContextMenuPosition.ROW_HEADER]: { [ContextMenuGroup.OTHERS]: group },
           },
@@ -1155,7 +1346,13 @@ export default function UniverSheet({ grid, onGridChange, onColumnOp, onTrackOp,
   }
   return (
     <div className="relative flex h-full min-h-[320px] w-full flex-col">
-      <div ref={host} data-testid="univer-host" className="sheet-host min-h-0 flex-1 w-full" style={{ touchAction: 'none' }} data-ready={ready || undefined} />
+      <div
+        ref={host}
+        data-testid="univer-host"
+        className="sheet-host min-h-0 flex-1 w-full"
+        style={{ touchAction: 'none' }}
+        data-ready={ready || undefined}
+      />
       <div
         role="status"
         aria-live="polite"

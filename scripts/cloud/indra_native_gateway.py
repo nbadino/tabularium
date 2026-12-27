@@ -24,6 +24,7 @@ the whole page (it then gets the stock models through `--stock-model-dir`).
 It needs `indra-ocr`, `fastapi` and `uvicorn`; on a GPU, `onnxruntime-gpu` in place of
 `onnxruntime`. Nothing here is Tabularium code: the file runs in its own environment.
 """
+
 # No `from __future__ import annotations`: FastAPI reads the route annotations
 # (`request: Request`) at runtime, and `Request` is imported inside `create_app`.
 import argparse
@@ -70,7 +71,11 @@ def page_payload(page: Any, width: int, height: int) -> dict:
         "width": int(width),
         "height": int(height),
         "blocks": [
-            {"label": b.get("label"), "bbox": list(b.get("bbox") or []), "text": b.get("text") or ""}
+            {
+                "label": b.get("label"),
+                "bbox": list(b.get("bbox") or []),
+                "text": b.get("text") or "",
+            }
             for b in (page.blocks or [])
         ],
         "markdown": page.markdown or "",
@@ -122,11 +127,13 @@ def lines_payload(out: dict, width: int, height: int) -> dict:
             box = block.get("bbox") if isinstance(block, dict) else None
             if not isinstance(box, (list, tuple)) or len(box) != 4:
                 continue
-            blocks.append({
-                "label": str(block.get("label") or "Text"),
-                "bbox": [float(value) for value in box],
-                "text": str(block.get("text") or ""),
-            })
+            blocks.append(
+                {
+                    "label": str(block.get("label") or "Text"),
+                    "bbox": [float(value) for value in box],
+                    "text": str(block.get("text") or ""),
+                }
+            )
     elif otsl and centres:
         half = float(out.get("pitch") or 0.0) / 2
         bbox = [
@@ -195,9 +202,10 @@ class Gateway:
                 options = {"providers": self.providers, "threads": self.args.threads}
                 # The stock Indra models, for a reader that also reads outside the table.
                 # A table-only reader's `load` does not take them and is not given them.
-                if self.args.stock_model_dir and "stock_dir" in inspect.signature(
-                    self.reader_module.load
-                ).parameters:
+                if (
+                    self.args.stock_model_dir
+                    and "stock_dir" in inspect.signature(self.reader_module.load).parameters
+                ):
                     options["stock_dir"] = self.args.stock_model_dir
 
                 def factory():
@@ -206,7 +214,10 @@ class Gateway:
                 self.pool = Pool(factory, self.args.workers)
                 log.info(
                     "Line reader %s ready: providers=%s workers=%d threads=%d",
-                    self.args.line_reader, self.providers, self.args.workers, self.args.threads,
+                    self.args.line_reader,
+                    self.providers,
+                    self.args.workers,
+                    self.args.threads,
                 )
                 return
             import indra_ocr
@@ -223,7 +234,10 @@ class Gateway:
             self.pool = Pool(factory, self.args.workers)
             log.info(
                 "Indra OCR ready: providers=%s workers=%d threads=%d math=%s",
-                self.providers, self.args.workers, self.args.threads, self.args.math,
+                self.providers,
+                self.args.workers,
+                self.args.threads,
+                self.args.math,
             )
         except Exception as exc:  # noqa: BLE001 - reported on /health
             self.error = f"{type(exc).__name__}: {exc}"
@@ -277,9 +291,12 @@ def create_app(args: argparse.Namespace):
         if gateway.status() != "ready":
             # vLLM answers only once the weights are loaded: the same here.
             raise HTTPException(status_code=503, detail=gateway.error or "Indra OCR is loading")
-        return {"object": "list", "data": [
-            {"id": args.served_model_name, "object": "model", "owned_by": "datalab-to"},
-        ]}
+        return {
+            "object": "list",
+            "data": [
+                {"id": args.served_model_name, "object": "model", "owned_by": "datalab-to"},
+            ],
+        }
 
     @app.post("/parse")
     async def parse(request: Request) -> dict:
@@ -292,7 +309,9 @@ def create_app(args: argparse.Namespace):
         try:
             return await run_in_threadpool(gateway.parse, body)
         except (UnidentifiedImageError, OSError, ValueError) as exc:
-            raise HTTPException(status_code=415, detail=f"Unsupported image payload: {exc}") from exc
+            raise HTTPException(
+                status_code=415, detail=f"Unsupported image payload: {exc}"
+            ) from exc
         except Exception as exc:  # noqa: BLE001 - a concise upstream error
             raise HTTPException(status_code=502, detail=f"Indra OCR failed: {exc}") from exc
 
@@ -318,7 +337,9 @@ def parse_args(argv: list[str] | None = None) -> argparse.Namespace:
     args = parser.parse_args(argv)
     if args.threads < 1 or args.workers < 1:
         parser.error("--threads and --workers must be at least 1")
-    if args.line_reader and (Path(args.line_reader).name != args.line_reader or not args.line_reader.endswith(".py")):
+    if args.line_reader and (
+        Path(args.line_reader).name != args.line_reader or not args.line_reader.endswith(".py")
+    ):
         parser.error("--line-reader is the name of a .py file, not a path")
     if args.line_reader and args.math:
         parser.error("--math belongs to the vendor pipeline, not to a line reader")

@@ -1,13 +1,13 @@
 """A project's page list: light, uncapped, revalidatable."""
+
 from __future__ import annotations
 
 from pathlib import Path
 
-from fastapi.testclient import TestClient
-from PIL import Image
-
 from app.adapters import pages as pagestore
 from app.main import app
+from fastapi.testclient import TestClient
+from PIL import Image
 
 
 def _project(tmp_path: Path, n: int) -> tuple[int, TestClient]:
@@ -30,7 +30,17 @@ def test_list_leaves_out_server_paths_and_keeps_the_counts(tmp_path: Path):
     assert [p["rel_path"] for p in body["items"]] == ["p000.png", "p001.png", "p002.png"]
     item = body["items"][0]
     assert "abs_path" not in item and "thumb_path" not in item and "meta_json" not in item
-    for field in ("id", "project_id", "width", "height", "status", "blocks", "drafts", "work", "collection_id"):
+    for field in (
+        "id",
+        "project_id",
+        "width",
+        "height",
+        "status",
+        "blocks",
+        "drafts",
+        "work",
+        "collection_id",
+    ):
         assert field in item
 
 
@@ -66,10 +76,18 @@ def test_unchanged_list_revalidates_with_304(tmp_path: Path):
     with client:
         first = client.get(f"/api/projects/{pid}/pages")
         tag = first.headers["etag"]
-        assert client.get(f"/api/projects/{pid}/pages", headers={"If-None-Match": tag}).status_code == 304
+        assert (
+            client.get(f"/api/projects/{pid}/pages", headers={"If-None-Match": tag}).status_code
+            == 304
+        )
         # As a compressing proxy or a CDN sends it back.
         compressed = tag[:-1] + '-zstd"'
-        assert client.get(f"/api/projects/{pid}/pages", headers={"If-None-Match": f"W/{compressed}"}).status_code == 304
+        assert (
+            client.get(
+                f"/api/projects/{pid}/pages", headers={"If-None-Match": f"W/{compressed}"}
+            ).status_code
+            == 304
+        )
         # A page changes: no 304.
         page = first.json()["items"][0]["id"]
         client.patch(f"/api/pages/{page}", json={"page_no": "7"})

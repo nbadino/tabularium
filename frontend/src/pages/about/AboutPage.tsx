@@ -32,15 +32,23 @@ export default function AboutPage() {
   useEffect(() => {
     let alive = true
     // Without the version the footer names only the licence.
-    apiGet<HealthResponse>('/health').then((h) => alive && setVersion(h.version)).catch(() => {})
-    return () => { alive = false }
+    apiGet<HealthResponse>('/health')
+      .then((h) => alive && setVersion(h.version))
+      .catch(() => {})
+    return () => {
+      alive = false
+    }
   }, [])
 
   return (
     <article className="about">
       <AboutLogo>
         <nav aria-label={t('about.sections')}>
-          {SECTIONS.map((id) => <a key={id} href={`#${id}`}>{t(`about.${id}`)}</a>)}
+          {SECTIONS.map((id) => (
+            <a key={id} href={`#${id}`}>
+              {t(`about.${id}`)}
+            </a>
+          ))}
         </nav>
       </AboutLogo>
 
@@ -62,22 +70,48 @@ export default function AboutPage() {
           <div>
             <h3>{t('about.server')}</h3>
             <ul>
-              <li><b>{t('about.ui')}</b>{t('about.uiBody')}</li>
-              <li><b>{t('about.service')}</b>{t('about.serviceBody')}</li>
-              <li><b>{t('about.storage')}</b>{t('about.storageBody')}</li>
+              <li>
+                <b>{t('about.ui')}</b>
+                {t('about.uiBody')}
+              </li>
+              <li>
+                <b>{t('about.service')}</b>
+                {t('about.serviceBody')}
+              </li>
+              <li>
+                <b>{t('about.storage')}</b>
+                {t('about.storageBody')}
+              </li>
             </ul>
           </div>
           <div className="about-link">
-            <div>{t('about.toRead')}<Arrow /></div>
-            <div>{t('about.toCheck')}<Arrow back /></div>
+            <div>
+              {t('about.toRead')}
+              <Arrow />
+            </div>
+            <div>
+              {t('about.toCheck')}
+              <Arrow back />
+            </div>
           </div>
           <div className="about-out">
             <h3>{t('about.execution')}</h3>
             <ul>
-              <li><b>{t('about.local')}</b>{t('about.localBody')}</li>
-              <li><b>{t('about.rentedGpu')}</b>Vast.ai, RunPod, Modal</li>
-              <li><b>{t('about.ssh')}</b>{t('about.sshBody')}</li>
-              <li><b>{t('about.hostedApi')}</b>{t('about.hostedApiBody')}</li>
+              <li>
+                <b>{t('about.local')}</b>
+                {t('about.localBody')}
+              </li>
+              <li>
+                <b>{t('about.rentedGpu')}</b>Vast.ai, RunPod, Modal
+              </li>
+              <li>
+                <b>{t('about.ssh')}</b>
+                {t('about.sshBody')}
+              </li>
+              <li>
+                <b>{t('about.hostedApi')}</b>
+                {t('about.hostedApiBody')}
+              </li>
             </ul>
           </div>
         </div>
@@ -101,9 +135,15 @@ export default function AboutPage() {
               <LogoMark size={18} />
               {version ? t('about.license', { version }) : t('about.licenseOnly')}
             </span>
-            <a href="https://nbadino.github.io/tabularium/" target="_blank" rel="noreferrer">{t('about.docs')}</a>
-            <a href={REPO} target="_blank" rel="noreferrer">{t('about.source')}</a>
-            <a href={`${REPO}/blob/main/CITATION.cff`} target="_blank" rel="noreferrer">{t('about.cite')}</a>
+            <a href="https://nbadino.github.io/tabularium/" target="_blank" rel="noreferrer">
+              {t('about.docs')}
+            </a>
+            <a href={REPO} target="_blank" rel="noreferrer">
+              {t('about.source')}
+            </a>
+            <a href={`${REPO}/blob/main/CITATION.cff`} target="_blank" rel="noreferrer">
+              {t('about.cite')}
+            </a>
           </footer>
         </div>
       </section>

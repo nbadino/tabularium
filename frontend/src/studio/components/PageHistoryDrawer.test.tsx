@@ -1,11 +1,16 @@
 // @vitest-environment jsdom
-import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
+
 import { cleanup, fireEvent, render, screen, waitFor, within } from '@testing-library/react'
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import '@testing-library/jest-dom/vitest'
 import { ConfirmProvider } from '../../app/confirm'
 import { setLocale } from '../../i18n'
 import { ApiError } from '../../lib/api'
-import type { PageRevisionDetailOut, PageRevisionListOut, PageRevisionRestoreOut } from '../../lib/types'
+import type {
+  PageRevisionDetailOut,
+  PageRevisionListOut,
+  PageRevisionRestoreOut,
+} from '../../lib/types'
 import PageHistoryDrawer from './PageHistoryDrawer'
 
 const apiGetMock = vi.fn()
@@ -31,7 +36,13 @@ const LIST_DATA: PageRevisionListOut = {
       actor_id: 1,
       actor_name: 'M. Rossi',
       trigger: 'autosave',
-      summary: { block_count: 2, changed_blocks: 2, added_blocks: 0, removed_blocks: 0, table_count: 1 },
+      summary: {
+        block_count: 2,
+        changed_blocks: 2,
+        added_blocks: 0,
+        removed_blocks: 0,
+        table_count: 1,
+      },
       created_at: '2026-12-27 14:32:00',
     },
     {
@@ -41,7 +52,13 @@ const LIST_DATA: PageRevisionListOut = {
       actor_id: 1,
       actor_name: 'M. Rossi',
       trigger: 'submit',
-      summary: { block_count: 2, changed_blocks: 0, added_blocks: 0, removed_blocks: 0, table_count: 1 },
+      summary: {
+        block_count: 2,
+        changed_blocks: 0,
+        added_blocks: 0,
+        removed_blocks: 0,
+        table_count: 1,
+      },
       created_at: '2026-12-27 14:18:00',
     },
   ],
@@ -55,7 +72,10 @@ const SNAP_14: PageRevisionDetailOut = {
         id: 2,
         label: 'Text',
         kind: 'rect',
-        points: [[0, 0], [100, 50]],
+        points: [
+          [0, 0],
+          [100, 50],
+        ],
         content: 'Fiscal Year 1894, Milan.',
         order_idx: 1,
         prefill_source: null,
@@ -65,7 +85,10 @@ const SNAP_14: PageRevisionDetailOut = {
         id: 5,
         label: 'Table',
         kind: 'rect',
-        points: [[0, 60], [200, 200]],
+        points: [
+          [0, 60],
+          [200, 200],
+        ],
         content: '',
         order_idx: 4,
         prefill_source: null,
@@ -185,14 +208,21 @@ describe('PageHistoryDrawer', () => {
 
     await waitFor(() => {
       expect(props.beforeRestore).toHaveBeenCalledTimes(1)
-      expect(apiPostMock).toHaveBeenCalledWith('/pages/42/revisions/104/restore', { expected_revision: 14 })
+      expect(apiPostMock).toHaveBeenCalledWith('/pages/42/revisions/104/restore', {
+        expected_revision: 14,
+      })
       expect(props.onRestored).toHaveBeenCalledWith(restoreResult)
     })
   })
 
   it('shows a conflict prompt with Reload remote changes on HTTP 409', async () => {
     apiPostMock.mockRejectedValueOnce(
-      new ApiError('POST', '/pages/42/revisions/104/restore', 409, JSON.stringify({ code: 'work_revision_changed' })),
+      new ApiError(
+        'POST',
+        '/pages/42/revisions/104/restore',
+        409,
+        JSON.stringify({ code: 'work_revision_changed' }),
+      ),
     )
     const props = renderDrawer()
 

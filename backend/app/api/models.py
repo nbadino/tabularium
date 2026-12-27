@@ -3,6 +3,7 @@
 Mirrors `api/cloud.py`: reading for every signed-in user, writing (download, deletion) reserved
 to the admin — it changes the state of the instance (disk, processes), not of a single project.
 """
+
 from __future__ import annotations
 
 import asyncio
@@ -13,10 +14,16 @@ from fastapi import APIRouter, Depends
 from fastapi.responses import StreamingResponse
 
 from ..errors import raise_mapped_error
-
 from ..services import auth as authsvc
 from ..services import custom_models as custom_models_svc
-from ..services import hardware, inference, model_registry, model_support, serve_manager, huggingface_auth
+from ..services import (
+    hardware,
+    huggingface_auth,
+    inference,
+    model_registry,
+    model_support,
+    serve_manager,
+)
 from ..services.model_adapters import get_adapter
 from .deps import AdminUser, CurrentUser
 
@@ -120,7 +127,7 @@ def stream_model_download(adapter_id: str, _user: CurrentUser) -> StreamingRespo
                 idle += 1
             if not state["downloading"] and state["state"] in ("installed", "failed", "cancelled"):
                 if idle >= 2:
-                    yield "data: {\"state\": \"done\"}\n\n"
+                    yield 'data: {"state": "done"}\n\n'
                     break
             await asyncio.sleep(1.5)
 
@@ -138,6 +145,7 @@ def delete_model(adapter_id: str, _admin: AdminUser) -> dict:
 # --- Local serving (Phase 2) ----------------------------------------------------
 # One model at a time: `serve_manager.start` always stops the active one before starting another
 # (a consumer GPU cannot hold two).
+
 
 @router.get("/api/models/serve/status")
 def serve_status() -> dict:
@@ -188,12 +196,14 @@ def serve_start(adapter_id: str, _admin: AdminUser, payload: dict | None = None)
         if local_runtime_id == hardware.RUNTIME_MLX
         else (adapter.capabilities.served_model_name or adapter_id)
     )
-    inference.save_inference_config({
-        "enabled": True,
-        "url": f"http://127.0.0.1:{port}/v1",
-        "model": served_model,
-        "adapter_id": adapter_id,
-    })
+    inference.save_inference_config(
+        {
+            "enabled": True,
+            "url": f"http://127.0.0.1:{port}/v1",
+            "model": served_model,
+            "adapter_id": adapter_id,
+        }
+    )
     return {
         "running": st.running,
         "starting": st.starting,

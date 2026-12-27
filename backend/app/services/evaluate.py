@@ -7,6 +7,7 @@ Metrics (docs/spec/71-evaluation.md):
 - text: CER/WER on the transcribed crops
 - tables: structure (rows/columns/spans) + mean CER on the cells
 """
+
 from __future__ import annotations
 
 import json
@@ -15,16 +16,16 @@ import threading
 from datetime import UTC, datetime
 from pathlib import Path
 
+from ..adapters import projects as projectstore
+from ..domain import otsl as otslmod
 from . import dataset_builder as builder
 from . import inference as infmod
 from . import labeling
-from ..domain import otsl as otslmod
 from . import pages as pagesvc
 from . import table_hint as table_hint_svc
 from .i18n import msg
-from ..adapters import projects as projectstore
 
-_TEXT_LABELS = {l.name for l in labeling.DEFAULT_LABELS if l.prompt_kind == "text"}
+_TEXT_LABELS = {label.name for label in labeling.DEFAULT_LABELS if label.prompt_kind == "text"}
 STRICT_IOU = 0.75
 
 # --- base metrics -------------------------------------------------------------
@@ -33,6 +34,7 @@ STRICT_IOU = 0.75
 def _edit_distance(a, b) -> int:
     """Exact Levenshtein distance without quadratic Python loops on full tables."""
     from rapidfuzz.distance import Levenshtein
+
     return Levenshtein.distance(a, b)
 
 
@@ -72,9 +74,7 @@ def _f1(precision: float, recall: float) -> float:
     return 2 * precision * recall / (precision + recall) if precision + recall else 0.0
 
 
-def layout_match(
-    gt: list[dict], pred: list[dict], iou_thr: float = 0.5
-) -> dict:
+def layout_match(gt: list[dict], pred: list[dict], iou_thr: float = 0.5) -> dict:
     """Greedy match: every GT looks for the pred with the same label and the highest IoU.
 
     At threshold 0.75 it is LightOnOCR-3's layout reward rule: a box counts only if it has the
@@ -180,6 +180,7 @@ def row_aligned_similarity(gt_grid: dict, pred_grid: dict) -> float:
 def teds(gt_grid: dict, pred_grid: dict) -> float:
     """Standard tree edit similarity; the previous row-aligned proxy stays separate."""
     from ..domain.table_similarity import teds as tree_teds
+
     return tree_teds(gt_grid, pred_grid)
 
 
@@ -204,8 +205,14 @@ def header_rows(grid: dict) -> int:
 
 def _header_shape(grid: dict, rows: int) -> list[tuple]:
     return sorted(
-        (int(c.get("r") or 0), int(c.get("c") or 0), int(c.get("rowspan") or 1), int(c.get("colspan") or 1))
-        for c in grid.get("cells") or [] if int(c.get("r") or 0) < rows
+        (
+            int(c.get("r") or 0),
+            int(c.get("c") or 0),
+            int(c.get("rowspan") or 1),
+            int(c.get("colspan") or 1),
+        )
+        for c in grid.get("cells") or []
+        if int(c.get("r") or 0) < rows
     )
 
 
@@ -223,11 +230,14 @@ def table_cell_metrics(gt_grid: dict, pred_grid: dict) -> dict:
     from ..domain.consensus import _align  # noqa: PLC0415 - the one NW alignment
 
     ref_rows, pred_rows = _row_strings(gt_grid), _row_strings(pred_grid)
-    path = _align(len(ref_rows), len(pred_rows),
-                  lambda i, j: min(1.0, cer(ref_rows[i], pred_rows[j])))
+    path = _align(
+        len(ref_rows), len(pred_rows), lambda i, j: min(1.0, cer(ref_rows[i], pred_rows[j]))
+    )
     row_map = {i: j for i, j in path if i is not None and j is not None}
-    predicted = {(int(c.get("r") or 0), int(c.get("c") or 0)): _cell_text(c.get("text"))
-                 for c in pred_grid.get("cells") or []}
+    predicted = {
+        (int(c.get("r") or 0), int(c.get("c") or 0)): _cell_text(c.get("text"))
+        for c in pred_grid.get("cells") or []
+    }
     cells = exact = characters = errors = 0
     for cell in gt_grid.get("cells") or []:
         reference = _cell_text(cell.get("text"))
@@ -314,8 +324,14 @@ def _schema_labels(project_id: int) -> list:
 
 
 def _evaluate_page(
-    client, data: dict, with_text: bool, warnings: list[str], lang: str = "it",
-    table_hint: str = "", schema_labels: list | None = None, table_only: bool = False,
+    client,
+    data: dict,
+    with_text: bool,
+    warnings: list[str],
+    lang: str = "it",
+    table_hint: str = "",
+    schema_labels: list | None = None,
+    table_only: bool = False,
 ) -> dict:
     page = data["page"]
     gt_blocks = data["blocks"]
@@ -406,7 +422,8 @@ def _evaluate_page(
         # content in any block: both are kept, otherwise a correct but wrongly labelled table
         # would count zero.
         pred_items = [
-            p for p in pred_items
+            p
+            for p in pred_items
             if str(p.get("label") or "") == "Table"
             or otslmod.looks_like_otsl(str(p.get("content") or ""))
             or "<table" in str(p.get("content") or "").lower()
@@ -419,9 +436,7 @@ def _evaluate_page(
         "pdf_page": page["pdf_page"],
         "layout": layout_match(gt_items, pred_items),
         "layout_strict": layout_match(gt_items, pred_items, iou_thr=STRICT_IOU),
-        "order": order_metrics(
-            [g["label"] for g in gt_items], [p["label"] for p in pred_items]
-        ),
+        "order": order_metrics([g["label"] for g in gt_items], [p["label"] for p in pred_items]),
         "gt_items": gt_items,
         "pred_items": pred_items,
         "text": [],
@@ -458,7 +473,9 @@ def _evaluate_page(
                         continue
                     if "<table" in otsl_out.lower():
                         otsl_out = otslmod.html_to_otsl(otsl_out)
-                    page_result["tables"].append({**table_metrics(grid, otsl_out, lang=lang), "label": "Table"})
+                    page_result["tables"].append(
+                        {**table_metrics(grid, otsl_out, lang=lang), "label": "Table"}
+                    )
                 except Exception as exc:  # noqa: BLE001
                     warnings.append(msg("table_error_w", lang, id=g["id"], exc=exc))
             elif label in _TEXT_LABELS:
@@ -470,7 +487,13 @@ def _evaluate_page(
                     if hyp is None:
                         continue
                     page_result["text"].append(
-                        {"label": label, "cer": cer(content, hyp), "wer": wer(content, hyp), "gt": content, "hyp": hyp}
+                        {
+                            "label": label,
+                            "cer": cer(content, hyp),
+                            "wer": wer(content, hyp),
+                            "gt": content,
+                            "hyp": hyp,
+                        }
                     )
                 except Exception as exc:  # noqa: BLE001
                     warnings.append(msg("text_error_w", lang, id=g["id"], exc=exc))
@@ -506,7 +529,8 @@ def has_finished_training(project_id: int) -> bool:
         return False
     return any(
         (trainer._read_run_meta(run) or {}).get("state") == "finished"  # noqa: SLF001
-        for run in root.iterdir() if run.is_dir()
+        for run in root.iterdir()
+        if run.is_dir()
     )
 
 
@@ -549,7 +573,8 @@ def evaluate_project(
     # says: a page with drafts never verified would count the model's output as the right
     # answer, and the score would measure how much the model resembles itself.
     page_data = {
-        pid: data for pid, data in page_data.items()
+        pid: data
+        for pid, data in page_data.items()
         if data["page"]["status"] in {"approved", "exported"}
     }
     if not page_data:
@@ -560,7 +585,12 @@ def evaluate_project(
     scope = "val" if has_finished_training(project_id) else "all_approved"
     if scope == "val":
         _train, val_ids = builder.compute_split(
-            project_id, ratio, seed, split_strategy, approved_only=approved_only, page_filter=scope_ids,
+            project_id,
+            ratio,
+            seed,
+            split_strategy,
+            approved_only=approved_only,
+            page_filter=scope_ids,
         )
         val_ids &= set(page_data)
     else:
@@ -579,7 +609,12 @@ def evaluate_project(
     for pid in val_ids:
         data = page_data[pid]
         res = _evaluate_page(
-            client, data, with_text, warnings, lang=lang, table_hint=table_hint,
+            client,
+            data,
+            with_text,
+            warnings,
+            lang=lang,
+            table_hint=table_hint,
             schema_labels=schema_labels,
         )
         pages_result.append(res)
@@ -593,7 +628,14 @@ def evaluate_project(
     report = {
         "project_id": project_id,
         "evaluated_at": datetime.now(UTC).isoformat(),
-        "config": {"server_url": client.url, "model": client.model, "provider": getattr(client, "provider", None), "with_text": with_text, "split": {"ratio": ratio, "seed": seed, "strategy": split_strategy}, "approved_only": approved_only},
+        "config": {
+            "server_url": client.url,
+            "model": client.model,
+            "provider": getattr(client, "provider", None),
+            "with_text": with_text,
+            "split": {"ratio": ratio, "seed": seed, "strategy": split_strategy},
+            "approved_only": approved_only,
+        },
         "pages_evaluated": len(ok_pages),
         "val_pages": len(val_ids),
         "scope": scope,
@@ -602,25 +644,40 @@ def evaluate_project(
             "layout": _agg_layout(ok_pages),
             "layout_strict": _agg_layout(ok_pages, key="layout_strict"),
             "order": _agg_order(ok_pages),
-            "text": {"n": n_text, "mean_cer": _mean([t["cer"] for t in texts]), "mean_wer": _mean([t["wer"] for t in texts])},
-            "tables": {"n": n_tables, "structure_ok_pct": (_mean([1.0 if t["structure_ok"] else 0.0 for t in tables]) * 100) if tables else None, "mean_cell_cer": _mean([t["cell_cer"] for t in tables]), "mean_teds": _mean([t.get("teds") for t in tables if t.get("teds") is not None])},
+            "text": {
+                "n": n_text,
+                "mean_cer": _mean([t["cer"] for t in texts]),
+                "mean_wer": _mean([t["wer"] for t in texts]),
+            },
+            "tables": {
+                "n": n_tables,
+                "structure_ok_pct": (
+                    _mean([1.0 if t["structure_ok"] else 0.0 for t in tables]) * 100
+                )
+                if tables
+                else None,
+                "mean_cell_cer": _mean([t["cell_cer"] for t in tables]),
+                "mean_teds": _mean([t.get("teds") for t in tables if t.get("teds") is not None]),
+            },
         },
         "pages": pages_result,
         "warnings": warnings,
     }
     eval_dir = builder._project_dir(project_id) / "eval" / f"eval_{int(__import__('time').time())}"
     eval_dir.mkdir(parents=True, exist_ok=True)
-    (eval_dir / "report.json").write_text(json.dumps(report, ensure_ascii=False, indent=2), encoding="utf-8")
+    (eval_dir / "report.json").write_text(
+        json.dumps(report, ensure_ascii=False, indent=2), encoding="utf-8"
+    )
     report["eval_dir"] = str(eval_dir)
     return report
 
 
 def _agg_layout(pages: list[dict], key: str = "layout") -> dict:
     layouts = [p[key] for p in pages if key in p]
-    n_gt = sum(l["n_gt"] for l in layouts)
-    n_pred = sum(l["n_pred"] for l in layouts)
-    matched = sum(l["matched"] for l in layouts)
-    ious = [l["mean_iou"] for l in layouts if l["matched"]]
+    n_gt = sum(layout["n_gt"] for layout in layouts)
+    n_pred = sum(layout["n_pred"] for layout in layouts)
+    matched = sum(layout["matched"] for layout in layouts)
+    ious = [layout["mean_iou"] for layout in layouts if layout["matched"]]
     per_label: dict[str, dict] = {}
     for layout in layouts:
         for label, counts in layout.get("per_label", {}).items():
@@ -671,21 +728,38 @@ def evaluate_with_baseline(
 ) -> dict:
     """Evaluate the model and, when a baseline is given, the deltas against it."""
     result = evaluate_project(
-        project_id, server_url=server_url, model=model,
-        with_text=with_text, limit=limit, lang=lang,
+        project_id,
+        server_url=server_url,
+        model=model,
+        with_text=with_text,
+        limit=limit,
+        lang=lang,
     )
     if baseline_server_url or baseline_model:
         baseline = evaluate_project(
-            project_id, server_url=baseline_server_url, model=baseline_model,
-            with_text=with_text, limit=limit, lang=lang,
+            project_id,
+            server_url=baseline_server_url,
+            model=baseline_model,
+            with_text=with_text,
+            limit=limit,
+            lang=lang,
         )
         result["baseline"] = baseline
         result["comparison"] = {
-            "layout_recall_delta": result["aggregates"]["layout"]["recall"] - baseline["aggregates"]["layout"]["recall"],
-            "layout_precision_delta": result["aggregates"]["layout"]["precision"] - baseline["aggregates"]["layout"]["precision"],
-            "text_cer_delta": (result["aggregates"]["text"]["mean_cer"] or 0) - (baseline["aggregates"]["text"]["mean_cer"] or 0),
+            "layout_recall_delta": result["aggregates"]["layout"]["recall"]
+            - baseline["aggregates"]["layout"]["recall"],
+            "layout_precision_delta": result["aggregates"]["layout"]["precision"]
+            - baseline["aggregates"]["layout"]["precision"],
+            "text_cer_delta": (result["aggregates"]["text"]["mean_cer"] or 0)
+            - (baseline["aggregates"]["text"]["mean_cer"] or 0),
             # None when either side had no page to measure (e.g. the baseline was down).
-            "order_delta": None if None in (ours := result["aggregates"]["order"]["mean_levenshtein_norm"], theirs := baseline["aggregates"]["order"]["mean_levenshtein_norm"]) else ours - theirs,
+            "order_delta": None
+            if None
+            in (
+                ours := result["aggregates"]["order"]["mean_levenshtein_norm"],
+                theirs := baseline["aggregates"]["order"]["mean_levenshtein_norm"],
+            )
+            else ours - theirs,
         }
     return result
 
@@ -721,7 +795,10 @@ def start_evaluation(project_id: int, *, lang: str = "it", **kwargs) -> dict:
 
     def worker() -> None:
         try:
-            outcome = {"report": evaluate_with_baseline(project_id, lang=lang, **kwargs), "state": "done"}
+            outcome = {
+                "report": evaluate_with_baseline(project_id, lang=lang, **kwargs),
+                "state": "done",
+            }
         except Exception as exc:  # noqa: BLE001 - the error goes to the status, not lost
             outcome = {"error": str(exc), "state": "error"}
         try:

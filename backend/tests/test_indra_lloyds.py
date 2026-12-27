@@ -3,6 +3,7 @@
 The package itself (`rec.onnx`, `lloyds_lines.py`) is built outside Tabularium and is
 never in the repository: the gateway is exercised with a stand-in package folder.
 """
+
 from __future__ import annotations
 
 import importlib.util
@@ -14,17 +15,17 @@ import types
 from pathlib import Path
 
 import pytest
-from PIL import Image
-
 from app import config
 from app.db import init_db
+from PIL import Image
 
 REPO = Path(__file__).resolve().parents[2]
 GATEWAY = REPO / "scripts" / "cloud" / "indra_native_gateway.py"
 ADAPTER = "indra-lloyds"
 OTSL = "<fcel>VESSEL—Owner<fcel>Flg<nl><fcel>Triona (B.P.C.)<fcel>Br"
 
-READER_SOURCE = '''
+READER_SOURCE = (
+    """
 LOADED = []
 
 
@@ -45,7 +46,9 @@ class Reader:
 def load(model_dir, providers=None, threads=4):
     LOADED.append({"model_dir": model_dir, "providers": providers, "threads": threads})
     return Reader()
-''' % OTSL
+"""
+    % OTSL
+)
 
 
 def _package(parent: Path) -> Path:
@@ -164,7 +167,9 @@ def test_workflow_settings_become_gateway_flags():
     from app.services import serve_recipes
 
     argv = serve_recipes.apply_workflow_overrides(
-        ADAPTER, ["python", "gateway.py"], {"device": "cpu", "threads": 2},
+        ADAPTER,
+        ["python", "gateway.py"],
+        {"device": "cpu", "threads": 2},
     )
     assert argv[argv.index("--device") + 1] == "cpu"
     assert argv[argv.index("--threads") + 1] == "2"
@@ -184,7 +189,10 @@ def test_the_runtime_installs_what_the_package_imports():
 def test_the_endpoint_is_the_gateway_itself():
     from app.services import inference
 
-    assert inference._native_url(ADAPTER, "local", "http://127.0.0.1:8889/v1") == "http://127.0.0.1:8889"
+    assert (
+        inference._native_url(ADAPTER, "local", "http://127.0.0.1:8889/v1")
+        == "http://127.0.0.1:8889"
+    )
 
 
 def test_a_page_comes_back_as_one_otsl_table(monkeypatch):
@@ -196,15 +204,20 @@ def test_a_page_comes_back_as_one_otsl_table(monkeypatch):
 
         def json(self):
             return {
-                "width": 200, "height": 100,
+                "width": 200,
+                "height": 100,
                 "blocks": [{"label": "Table", "bbox": [10.0, 2.0, 180.0, 81.0], "text": OTSL}],
-                "markdown": "", "lines": [{"text": "a"}, {"text": "b"}], "timings": {"read": 0.2},
+                "markdown": "",
+                "lines": [{"text": "a"}, {"text": "b"}],
+                "timings": {"read": 0.2},
             }
 
     monkeypatch.setattr(inference.requests, "post", lambda url, **kwargs: Response())
     client = inference.VllmClient(
-        url="http://127.0.0.1:8889/v1", model="indra-lloyds",
-        adapter=inference.get_adapter(ADAPTER), native_url="http://127.0.0.1:8889",
+        url="http://127.0.0.1:8889/v1",
+        model="indra-lloyds",
+        adapter=inference.get_adapter(ADAPTER),
+        native_url="http://127.0.0.1:8889",
     )
     items = client.indra_native_page(Image.new("RGB", (200, 100), "white"))
     assert items == [{"bbox": [50, 20, 900, 810], "label": "Table", "content": OTSL}]
@@ -228,10 +241,21 @@ def _ready_client(monkeypatch, folder: Path, *extra: str):
     ort.get_available_providers = lambda: ["CPUExecutionProvider"]
     monkeypatch.setitem(sys.modules, "onnxruntime", ort)
     gateway = _gateway_module()
-    app = gateway.create_app(gateway.parse_args([
-        "--model-dir", str(folder), "--line-reader", "lloyds_lines.py",
-        "--served-model-name", "indra-lloyds", "--threads", "2", *extra,
-    ]))
+    app = gateway.create_app(
+        gateway.parse_args(
+            [
+                "--model-dir",
+                str(folder),
+                "--line-reader",
+                "lloyds_lines.py",
+                "--served-model-name",
+                "indra-lloyds",
+                "--threads",
+                "2",
+                *extra,
+            ]
+        )
+    )
     client = TestClient(app)
     for _ in range(100):
         if client.get("/health").json()["status"] != "starting":
@@ -260,7 +284,9 @@ def test_gateway_reads_a_page_with_the_package_reader(monkeypatch, tmp_path):
     assert [line["text"] for line in body["lines"]] == ["VESSEL|Flg", "Triona (B.P.C.)|Br"]
     assert body["timings"] == {"flatten": 0.1, "read": 0.2, "table": 0.0}
     loaded = app.state.gateway.reader_module.LOADED
-    assert loaded == [{"model_dir": str(folder), "providers": ["CPUExecutionProvider"], "threads": 2}]
+    assert loaded == [
+        {"model_dir": str(folder), "providers": ["CPUExecutionProvider"], "threads": 2}
+    ]
 
 
 def test_gateway_returns_no_block_for_a_page_without_lines(monkeypatch, tmp_path):
@@ -286,7 +312,7 @@ def test_gateway_refuses_a_reader_outside_the_model_folder():
 
 # --- whole-page packages: several blocks, the stock models, a package folder ----
 
-PAGE_READER_SOURCE = '''
+PAGE_READER_SOURCE = """
 from lloyds_reader_standin import BLOCKS   # a package next to this file
 
 LOADED = []
@@ -301,7 +327,7 @@ class Reader:
 def load(model_dir, providers=None, threads=4, stock_dir=None):
     LOADED.append({"model_dir": model_dir, "stock_dir": stock_dir})
     return Reader()
-'''
+"""
 
 PAGE_BLOCKS = [
     {"label": "Title", "bbox": [60.0, 2.0, 140.0, 8.0], "text": "LLOYD'S SHIPPING INDEX"},
@@ -324,7 +350,9 @@ def _page_package(parent: Path) -> Path:
     return folder
 
 
-def test_gateway_passes_the_readers_blocks_through_and_gives_it_the_stock_models(monkeypatch, tmp_path):
+def test_gateway_passes_the_readers_blocks_through_and_gives_it_the_stock_models(
+    monkeypatch, tmp_path
+):
     folder = _page_package(tmp_path)
     monkeypatch.setattr(sys, "path", list(sys.path))
     monkeypatch.delitem(sys.modules, "lloyds_reader_standin", raising=False)
@@ -339,8 +367,13 @@ def test_gateway_passes_the_readers_blocks_through_and_gives_it_the_stock_models
 
 def test_gateway_drops_a_block_it_cannot_place(monkeypatch, tmp_path):
     folder = _page_package(tmp_path)
-    broken = PAGE_BLOCKS[:1] + [{"label": "Text", "bbox": [1, 2], "text": "x"}, {"label": "Text", "text": "y"}]
-    (folder / "lloyds_reader_standin" / "__init__.py").write_text(f"BLOCKS = {broken!r}\n", encoding="utf-8")
+    broken = PAGE_BLOCKS[:1] + [
+        {"label": "Text", "bbox": [1, 2], "text": "x"},
+        {"label": "Text", "text": "y"},
+    ]
+    (folder / "lloyds_reader_standin" / "__init__.py").write_text(
+        f"BLOCKS = {broken!r}\n", encoding="utf-8"
+    )
     monkeypatch.setattr(sys, "path", list(sys.path))
     monkeypatch.delitem(sys.modules, "lloyds_reader_standin", raising=False)
     client, _app = _ready_client(monkeypatch, folder)
@@ -369,7 +402,11 @@ def test_every_block_of_the_page_keeps_its_label():
     payload = {"width": 200, "height": 100, "blocks": PAGE_BLOCKS, "markdown": ""}
     items = get_adapter(ADAPTER).parse_native_result(payload)
     assert [item["label"] for item in items] == [block["label"] for block in PAGE_BLOCKS]
-    assert items[1] == {"bbox": [750, 20, 990, 80], "label": "Issue-date", "content": "[Mon., Apr. 3, 1950."}
+    assert items[1] == {
+        "bbox": [750, 20, 990, 80],
+        "label": "Issue-date",
+        "content": "[Mon., Apr. 3, 1950.",
+    }
     assert items[4]["content"] == "<fcel>a"
 
 
@@ -378,8 +415,14 @@ def test_the_labels_are_the_index_genres_own():
     from app.services.labeling import DEFAULT_LABELS
 
     assert set(indra_lloyds.LABELS) == {
-        "Title", "Issue-date", "Issue-number", "Page-header", "Section-header",
-        "Advertisement", "Text", "Table",
+        "Title",
+        "Issue-date",
+        "Issue-number",
+        "Page-header",
+        "Section-header",
+        "Advertisement",
+        "Text",
+        "Table",
     }
     # Every one is a class a project has by default, so none is dropped at prefill.
     assert set(indra_lloyds.LABELS.values()) <= {label.name for label in DEFAULT_LABELS}

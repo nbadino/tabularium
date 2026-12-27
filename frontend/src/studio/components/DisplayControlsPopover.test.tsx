@@ -1,9 +1,10 @@
 // @vitest-environment jsdom
-import { afterEach, describe, expect, it, vi } from 'vitest'
+
 import { cleanup, fireEvent, render, screen } from '@testing-library/react'
+import { afterEach, describe, expect, it, vi } from 'vitest'
 import '@testing-library/jest-dom/vitest'
-import DisplayControlsPopover from './DisplayControlsPopover'
 import { DISPLAY_DEFAULTS } from '../useDisplaySettings'
+import DisplayControlsPopover from './DisplayControlsPopover'
 
 afterEach(cleanup)
 

@@ -11,6 +11,7 @@ says so with a reason instead of a guessed number (AGENTS.md R5). Checked on 202
 when a vendor or the leaderboard publishes a new value, update it here and in
 `tests/test_models_audit.py`.
 """
+
 from __future__ import annotations
 
 from dataclasses import dataclass
@@ -34,24 +35,34 @@ class PublicScore:
 PUBLIC_SCORES: dict[str, PublicScore | NotApplicable] = {
     "teleocr": PublicScore(96.91, "leaderboard", LEADERBOARD),
     "xiaomi-ocr-0": PublicScore(
-        96.83, "vendor", "https://huggingface.co/xiaomi-research/Xiaomi-OCR-0",
+        96.83,
+        "vendor",
+        "https://huggingface.co/xiaomi-research/Xiaomi-OCR-0",
         note="not on the leaderboard",
     ),
     "paddleocr-vl": PublicScore(
-        97.43, "leaderboard", LEADERBOARD,
+        97.43,
+        "leaderboard",
+        LEADERBOARD,
         note="leaderboard row PaddleOCR-VL-1.8; the vendor reports 97.44",
     ),
     "mineru2.5": PublicScore(
-        95.75, "leaderboard", LEADERBOARD,
+        95.75,
+        "leaderboard",
+        LEADERBOARD,
         note="leaderboard row MinerU2.5-Pro; the vendor reports 95.72 for Pro-2605",
     ),
     "glm-ocr": PublicScore(95.22, "leaderboard", LEADERBOARD),
     "unlimited-ocr-2": PublicScore(
-        94.02, "vendor", "https://arxiv.org/abs/2610.39308",
+        94.02,
+        "vendor",
+        "https://arxiv.org/abs/2610.39308",
         note="technical report, not on the leaderboard",
     ),
     "monkeyocrv2-parsing": PublicScore(
-        91.80, "leaderboard", LEADERBOARD,
+        91.80,
+        "leaderboard",
+        LEADERBOARD,
         note="leaderboard row MonkeyOCR V2, which does not name the S or B Parsing variant",
     ),
     "deepseek-ocr": PublicScore(90.25, "leaderboard", LEADERBOARD),

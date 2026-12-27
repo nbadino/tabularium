@@ -13,6 +13,7 @@ What remains are the tools that are not alternative automatic rectifications: ``
 (rotation only, the always safe fallback) and the manual ``perspective``/``mesh`` corrections,
 which apply a geometry drawn by the user.
 """
+
 from __future__ import annotations
 
 import threading
@@ -48,7 +49,9 @@ class TransformResult:
     diagnostics: dict = field(default_factory=dict)
 
 
-def align_page(image: Image.Image, level: str = "medium", strength: float = 1.0) -> tuple[Image.Image, float]:
+def align_page(
+    image: Image.Image, level: str = "medium", strength: float = 1.0
+) -> tuple[Image.Image, float]:
     """Align the page: `basic` only rotates, `medium`/`high` apply the official preprocessor.
 
     Unlike the old engines, the preprocessor does not receive a page already rotated:
@@ -60,7 +63,9 @@ def align_page(image: Image.Image, level: str = "medium", strength: float = 1.0)
         return _align_page_locked(image, level, strength)
 
 
-def _align_page_locked(image: Image.Image, level: str, strength: float) -> tuple[Image.Image, float]:
+def _align_page_locked(
+    image: Image.Image, level: str, strength: float
+) -> tuple[Image.Image, float]:
     global _last_engine, _last_diagnostics
     from .images import deskew
 
@@ -128,14 +133,18 @@ def _run_transform_locked(
             return TransformResult(out, engine, "perspective", diagnostics=last_diagnostics())
         except ValueError as exc:
             _last_diagnostics["perspective_error"] = str(exc)
-            return TransformResult(image, engine, "none", error=str(exc), diagnostics=last_diagnostics())
+            return TransformResult(
+                image, engine, "none", error=str(exc), diagnostics=last_diagnostics()
+            )
     if engine == "mesh":
         try:
             out = mesh_rectify(image, mesh_grid or [])
             return TransformResult(out, engine, "mesh", diagnostics=last_diagnostics())
         except ValueError as exc:
             _last_diagnostics["mesh_error"] = str(exc)
-            return TransformResult(image, engine, "none", error=str(exc), diagnostics=last_diagnostics())
+            return TransformResult(
+                image, engine, "none", error=str(exc), diagnostics=last_diagnostics()
+            )
     if engine == "monkeyocr":
         # Official MonkeyOCRv2 path: `core_runner.py` passes the page to the `Preprocessor` as
         # it is, with no deskew before or after, and uses its output for all the later stages.
@@ -163,4 +172,6 @@ def _run_transform_locked(
         _last_diagnostics["device"] = monkey_preprocess.DEVICE
         return TransformResult(candidate, engine, engine, diagnostics=last_diagnostics())
 
-    return TransformResult(image, engine, "none", error="transform_engine_invalid", diagnostics=last_diagnostics())
+    return TransformResult(
+        image, engine, "none", error="transform_engine_invalid", diagnostics=last_diagnostics()
+    )

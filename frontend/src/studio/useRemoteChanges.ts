@@ -7,7 +7,13 @@
  */
 import { useEffect, useRef, useState } from 'react'
 import { useConfirm } from '../app/confirm'
-import { connectPage, disconnectPage, notifyEditing, onAnnotationsChanged, useLive } from '../app/live'
+import {
+  connectPage,
+  disconnectPage,
+  notifyEditing,
+  onAnnotationsChanged,
+  useLive,
+} from '../app/live'
 import { useI18n } from '../i18n'
 import type { PageItem } from '../lib/types'
 import type { OpenPage } from './useOpenPage'
@@ -16,7 +22,14 @@ import type { PageBlocks } from './usePageBlocks'
 /** Table revisions written from here that are kept, to recognise their echo. */
 const MAX_OWN_REVISIONS = 500
 
-export function useRemoteChanges({ page, ratio, pageIdRef, blocks, onAdopted, onError }: {
+export function useRemoteChanges({
+  page,
+  ratio,
+  pageIdRef,
+  blocks,
+  onAdopted,
+  onError,
+}: {
   page: PageItem | null
   ratio: number
   pageIdRef: OpenPage['pageIdRef']
@@ -110,7 +123,10 @@ export function useRemoteChanges({ page, ratio, pageIdRef, blocks, onAdopted, on
     }
     if (ann.getDirty()) {
       const peer = live.participants.find((p) => p.userId === ev.authorId)
-      setChange({ username: peer?.username ?? ev.authorName ?? t('live.someone'), revision: ev.revision })
+      setChange({
+        username: peer?.username ?? ev.authorName ?? t('live.someone'),
+        revision: ev.revision,
+      })
       return
     }
     void adopt(page).catch(() => {
@@ -148,7 +164,11 @@ export function useRemoteChanges({ page, ratio, pageIdRef, blocks, onAdopted, on
     /** Take the server's version; what is not saved is lost, so it asks first. */
     reload: async () => {
       if (!page) return
-      if ((ann.getDirty() || draftEdits.dirty) && !await confirm({ title: t('work.reloadTitle'), message: t('work.reloadHint') })) return
+      if (
+        (ann.getDirty() || draftEdits.dirty) &&
+        !(await confirm({ title: t('work.reloadTitle'), message: t('work.reloadHint') }))
+      )
+        return
       await draftEdits.discard()
       try {
         await blocks.apply(page, ratio)

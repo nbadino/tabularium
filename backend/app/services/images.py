@@ -6,6 +6,7 @@ module: the OCR engine installs `opencv-python`, which on a Linux without `libGL
 file but fails at import. With `find_spec` the app would have said "deskew available" and then
 crashed at the first click.
 """
+
 from __future__ import annotations
 
 from pathlib import Path
@@ -97,11 +98,7 @@ def exif_datetime(path: str | Path) -> str | None:
             exif = im.getexif()
             if not exif:
                 return None
-            raw = (
-                exif.get(_EXIF_DATETIME_ORIGINAL)
-                or exif.get(_EXIF_DATETIME)
-                or None
-            )
+            raw = exif.get(_EXIF_DATETIME_ORIGINAL) or exif.get(_EXIF_DATETIME) or None
             if raw:
                 return str(raw).strip()[:10]
     except Exception:
@@ -123,11 +120,16 @@ def _projection_skew(gray, lo: float = -5.0, hi: float = 5.0, step: float = 0.2)
 
     thresh = cv2.threshold(gray, 0, 255, cv2.THRESH_BINARY_INV | cv2.THRESH_OTSU)[1]
     h, w = thresh.shape[:2]
+
     def score_at(ang: float) -> float:
         m = cv2.getRotationMatrix2D((w / 2.0, h / 2.0), ang, 1.0)
         rotated = cv2.warpAffine(
-            thresh, m, (w, h), flags=cv2.INTER_LINEAR,
-            borderMode=cv2.BORDER_CONSTANT, borderValue=0,
+            thresh,
+            m,
+            (w, h),
+            flags=cv2.INTER_LINEAR,
+            borderMode=cv2.BORDER_CONSTANT,
+            borderValue=0,
         )
         # variance of the sums per row (lines of text = "full" rows)
         proj = rotated.sum(axis=1) / 255.0
@@ -195,8 +197,12 @@ def deskew(image: Image.Image, min_line_len: int = 60) -> tuple[Image.Image, flo
     # OpenCV convention (y downwards): positive angle = visually clockwise
     matrix = cv2.getRotationMatrix2D((w / 2.0, h / 2.0), angle, 1.0)
     rotated = cv2.warpAffine(
-        arr, matrix, (w, h), flags=cv2.INTER_CUBIC,
-        borderMode=cv2.BORDER_CONSTANT, borderValue=(255, 255, 255),
+        arr,
+        matrix,
+        (w, h),
+        flags=cv2.INTER_CUBIC,
+        borderMode=cv2.BORDER_CONSTANT,
+        borderValue=(255, 255, 255),
     )
     return Image.fromarray(rotated), angle
 

@@ -1,4 +1,5 @@
 """MinerU2.5 training: the vendor path is not obtainable, and the recipe says so (R3/R5)."""
+
 from __future__ import annotations
 
 from app.services import auto_training, train_recipes

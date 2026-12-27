@@ -8,6 +8,7 @@ person verified; what is not known is written as not known (R5), never left out.
 The scans are not in it: their rights belong to whoever holds them. Neither are user names,
 server addresses or paths.
 """
+
 from __future__ import annotations
 
 import csv
@@ -21,15 +22,14 @@ from datetime import date
 from pathlib import Path, PurePosixPath, PureWindowsPath
 from typing import Any
 
-
 from .. import config
 from ..adapters import pages as pagestore
 from ..adapters import projects as projectstore
 from ..adapters import runs as runstore
 from ..domain import table_series as domain
+from ..errors import AppError
 from . import table_series
 from .table_checks import check_grid
-from ..errors import AppError
 
 LICENSES = {
     "CC-BY-4.0": "https://creativecommons.org/licenses/by/4.0/",
@@ -38,7 +38,13 @@ LICENSES = {
     "ODbL-1.0": "https://opendatacommons.org/licenses/odbl/1-0/",
 }
 DEFAULTS: dict[str, Any] = {
-    "title": "", "description": "", "version": "1.0", "license": None, "creators": [], "keywords": [], "columns": {},
+    "title": "",
+    "description": "",
+    "version": "1.0",
+    "license": None,
+    "creators": [],
+    "keywords": [],
+    "columns": {},
 }
 # Columns before those of the table: (name, type, description).
 ORIGIN = (
@@ -60,7 +66,9 @@ PAGES = (
     ("iiif_canvas", "string", "IIIF canvas of the page"),
     ("rights", "string", "Rights statement the library gives for the image"),
 )
-NO_AUDIT = "No random sample of cells was checked against the scans, so the error rate is not known."
+NO_AUDIT = (
+    "No random sample of cells was checked against the scans, so the error rate is not known."
+)
 
 
 def get_metadata(project_id: int) -> dict[str, Any]:
@@ -97,7 +105,9 @@ def _model(source: str | None, run_id: int | None, runs: dict[int, dict]) -> str
     if run_id and run_id not in runs:
         runs[run_id] = runstore.get(run_id) or {}
     run = runs.get(run_id or 0, {})
-    name = run.get("model_name") or (source.split(":", 1)[1].rsplit(":", 1)[0] if source.startswith("model:") else source)
+    name = run.get("model_name") or (
+        source.split(":", 1)[1].rsplit(":", 1)[0] if source.startswith("model:") else source
+    )
     name = re.split(r"[\\/]", name)[-1] if _file_name(name) != name.replace("\\", "/") else name
     adapter = run.get("adapter_id")
     return f"{name} ({adapter})" if adapter and adapter != name else name
@@ -125,7 +135,9 @@ class _Table:
             writer = csv.writer(out)
             for number, cells in domain.data_rows(shape, grid):
                 cells = (cells + [""] * width)[:width]
-                writer.writerow([row["page_id"], row["block_id"], number, str(verified).lower(), *cells])
+                writer.writerow(
+                    [row["page_id"], row["block_id"], number, str(verified).lower(), *cells]
+                )
                 self.rows += 1
 
     def write_parquet(self) -> Path:
@@ -134,7 +146,9 @@ class _Table:
         import pyarrow.parquet as pq
 
         kinds = {"integer": pa.int64(), "boolean": pa.bool_()}
-        types = {name: kinds[kind] for name, kind, _ in ORIGIN} | {name: pa.string() for name in self.columns}
+        types = {name: kinds[kind] for name, kind, _ in ORIGIN} | {
+            name: pa.string() for name in self.columns
+        }
         path = self.path.with_suffix(".parquet")
         reader = pacsv.open_csv(self.path, convert_options=pacsv.ConvertOptions(column_types=types))
         with reader, pq.ParquetWriter(path, reader.schema) as out:
@@ -155,17 +169,29 @@ def _write_pages(path: Path, project_id: int, page_ids: set[int]) -> list[dict[s
             except (ValueError, AttributeError):
                 origin = {}
             if manifest := origin.get("manifest"):
-                volumes.setdefault(manifest, {
-                    "manifest": manifest, "rights": origin.get("rights") or "",
-                    "attribution": origin.get("attribution") or "",
-                })
-            writer.writerow([
-                page["id"], _file_name(page["rel_path"]),
-                page["pdf_page"] + 1 if page["pdf_page"] is not None else "",
-                page["page_no"] or "", page["issue_date"] or "", page["width"] or "", page["height"] or "",
-                page["content_sha256"] or "", origin.get("manifest", ""), origin.get("canvas", ""),
-                origin.get("rights", ""),
-            ])
+                volumes.setdefault(
+                    manifest,
+                    {
+                        "manifest": manifest,
+                        "rights": origin.get("rights") or "",
+                        "attribution": origin.get("attribution") or "",
+                    },
+                )
+            writer.writerow(
+                [
+                    page["id"],
+                    _file_name(page["rel_path"]),
+                    page["pdf_page"] + 1 if page["pdf_page"] is not None else "",
+                    page["page_no"] or "",
+                    page["issue_date"] or "",
+                    page["width"] or "",
+                    page["height"] or "",
+                    page["content_sha256"] or "",
+                    origin.get("manifest", ""),
+                    origin.get("canvas", ""),
+                    origin.get("rights", ""),
+                ]
+            )
     return list(volumes.values())
 
 
@@ -174,11 +200,19 @@ def _sha256(path: Path) -> str:
         return hashlib.file_digest(file, "sha256").hexdigest()
 
 
-def _resource(path: Path, base: Path, name: str, title: str, fields: list[dict], keys: dict) -> dict[str, Any]:
+def _resource(
+    path: Path, base: Path, name: str, title: str, fields: list[dict], keys: dict
+) -> dict[str, Any]:
     return {
-        "name": name, "title": title, "path": path.relative_to(base).as_posix(),
-        "profile": "tabular-data-resource", "format": "csv", "mediatype": "text/csv", "encoding": "utf-8",
-        "bytes": path.stat().st_size, "hash": f"sha256:{_sha256(path)}",
+        "name": name,
+        "title": title,
+        "path": path.relative_to(base).as_posix(),
+        "profile": "tabular-data-resource",
+        "format": "csv",
+        "mediatype": "text/csv",
+        "encoding": "utf-8",
+        "bytes": path.stat().st_size,
+        "hash": f"sha256:{_sha256(path)}",
         # An empty cell is an empty cell of the print, not a value that went missing.
         "schema": {"fields": fields, "missingValues": [""], **keys},
     }
@@ -191,8 +225,14 @@ def _fields(columns) -> list[dict[str, str]]:
 def _citation(meta: dict[str, Any]) -> str:
     # A JSON string is a valid YAML double-quoted one, whatever it holds.
     q = lambda value: json.dumps(value, ensure_ascii=False)  # noqa: E731
-    lines = ["cff-version: 1.2.0", 'message: "If you use this dataset, please cite it as below."', "type: dataset",
-             f"title: {q(meta['title'])}", f"version: {q(meta['version'])}", f"date-released: {q(date.today().isoformat())}"]
+    lines = [
+        "cff-version: 1.2.0",
+        'message: "If you use this dataset, please cite it as below."',
+        "type: dataset",
+        f"title: {q(meta['title'])}",
+        f"version: {q(meta['version'])}",
+        f"date-released: {q(date.today().isoformat())}",
+    ]
     if meta["description"]:
         lines.append(f"abstract: {q(meta['description'])}")
     if meta["license"]:
@@ -200,8 +240,11 @@ def _citation(meta: dict[str, Any]) -> str:
     lines.append("authors:")
     for person in meta["creators"]:
         family, comma, given = person["name"].partition(",")
-        named = [f"family-names: {q(family.strip())}", f"given-names: {q(given.strip())}"] if comma and given.strip() \
+        named = (
+            [f"family-names: {q(family.strip())}", f"given-names: {q(given.strip())}"]
+            if comma and given.strip()
             else [f"name: {q(person['name'])}"]
+        )
         if person.get("affiliation") and len(named) == 2:
             named.append(f"affiliation: {q(person['affiliation'])}")
         if person.get("orcid"):
@@ -212,54 +255,97 @@ def _citation(meta: dict[str, Any]) -> str:
     return "\n".join(lines) + "\n"
 
 
-def _readme(meta: dict, tables: list[_Table], made: dict, volumes: list[dict], columns: dict) -> str:
-    people = "; ".join(p["name"] + (f" ({p['affiliation']})" if p.get("affiliation") else "") for p in meta["creators"])
+def _readme(
+    meta: dict, tables: list[_Table], made: dict, volumes: list[dict], columns: dict
+) -> str:
+    people = "; ".join(
+        p["name"] + (f" ({p['affiliation']})" if p.get("affiliation") else "")
+        for p in meta["creators"]
+    )
     share = f"{made['tables_verified']} of {made['tables']}"
     sums = made["sums"]
     out = [
-        f"# {meta['title']}", "", *([meta["description"], ""] if meta["description"] else []),
-        f"- Authors: {people}", f"- Version: {meta['version']}, {date.today().isoformat()}",
-        f"- Licence of the data: {meta['license'] or 'not declared'}", "",
-        "## Contents", "", "| File | Rows | Tables | Verified tables |", "|---|---|---|---|",
-        *(f"| `tables/{t.name}.csv`, `.parquet` | {t.rows} | {t.tables} | {t.verified} |" for t in tables), "",
+        f"# {meta['title']}",
+        "",
+        *([meta["description"], ""] if meta["description"] else []),
+        f"- Authors: {people}",
+        f"- Version: {meta['version']}, {date.today().isoformat()}",
+        f"- Licence of the data: {meta['license'] or 'not declared'}",
+        "",
+        "## Contents",
+        "",
+        "| File | Rows | Tables | Verified tables |",
+        "|---|---|---|---|",
+        *(
+            f"| `tables/{t.name}.csv`, `.parquet` | {t.rows} | {t.tables} | {t.verified} |"
+            for t in tables
+        ),
+        "",
         "`pages.csv` lists the source pages; `page_id` joins it to the tables. `datapackage.json` describes every "
-        "column (Frictionless Data Package). `SHA256SUMS` holds the checksums.", "",
+        "column (Frictionless Data Package). `SHA256SUMS` holds the checksums.",
+        "",
         "Cells are given as transcribed: numbers, fractions, ditto marks and abbreviations are not interpreted, "
-        "so every column of the source is text.", "",
-        "## Quality", "",
+        "so every column of the source is text.",
+        "",
+        "## Quality",
+        "",
         f"- {share} tables were confirmed by a person against the scan (column `verified`)"
         + ("." if made["tables_verified"] == made["tables"] else "; nobody confirmed the others."),
         f"- {sums['passed']} of {sums['checked']} printed sums add up"
         + (f"; {sums['misprints']} more are misprints of the source." if sums["misprints"] else ".")
-        if sums["checked"] else "- The tables have no printed sums to check.",
-        f"- {NO_AUDIT}", "",
-        "## How it was made", "", f"Produced with Tabularium {config.VERSION}. Tables by the model that first read them:", "",
-        *(f"- {name}: {n}" for name, n in made["models"].items()), "",
-        "## Sources", "",
-        *([f"- {v['manifest']}" + (f" — {v['attribution']}" if v["attribution"] else "")
-           + f" — rights: {v['rights'] or 'not stated'}" for v in volumes]
-          or ["The scans were supplied by the authors; `pages.csv` names each file."]), "",
+        if sums["checked"]
+        else "- The tables have no printed sums to check.",
+        f"- {NO_AUDIT}",
+        "",
+        "## How it was made",
+        "",
+        f"Produced with Tabularium {config.VERSION}. Tables by the model that first read them:",
+        "",
+        *(f"- {name}: {n}" for name, n in made["models"].items()),
+        "",
+        "## Sources",
+        "",
+        *(
+            [
+                f"- {v['manifest']}"
+                + (f" — {v['attribution']}" if v["attribution"] else "")
+                + f" — rights: {v['rights'] or 'not stated'}"
+                for v in volumes
+            ]
+            or ["The scans were supplied by the authors; `pages.csv` names each file."]
+        ),
+        "",
         "The scans are not included.",
     ]
     if missing := sorted(name for name, text in columns.items() if not text):
-        out += ["", "## Columns without a description", "", ", ".join(f"`{name}`" for name in missing)]
+        out += [
+            "",
+            "## Columns without a description",
+            "",
+            ", ".join(f"`{name}`" for name in missing),
+        ]
     return "\n".join(out) + "\n"
 
 
 def build(
-    project_id: int, work: Path, *, series_ids: list[str] | None, continuations: bool,
-    verified_only: bool, lang: str | None = None,
+    project_id: int,
+    work: Path,
+    *,
+    series_ids: list[str] | None,
+    continuations: bool,
+    verified_only: bool,
+    lang: str | None = None,
 ) -> Path:
     """Write the package under `work` and return the ZIP."""
     meta = get_metadata(project_id)
     if not meta["title"].strip() or not meta["creators"]:
-        raise AppError(409, 'deposit_incomplete')
+        raise AppError(409, "deposit_incomplete")
     found, _ = table_series.read(project_id, verified_only)
     chosen = [s for s in found if series_ids is None or s.id in series_ids]
     if series_ids is not None and len(chosen) != len(set(series_ids)):
-        raise AppError(404, 'table_series_gone')
+        raise AppError(404, "table_series_gone")
     if not chosen:
-        raise AppError(409, 'deposit_empty')
+        raise AppError(409, "deposit_empty")
 
     base = work / (_slug(meta["title"]) or f"project-{project_id}")
     (base / "tables").mkdir(parents=True)
@@ -293,42 +379,90 @@ def build(
         "tables": sum(t.tables for t in tables),
         "tables_verified": sum(t.verified for t in tables),
         "models": dict(models.most_common()),
-        "sums": {"checked": sums["passed"] + sums["failed"], "passed": sums["passed"],
-                 "failed": sums["failed"], "misprints": sums["misprints"]},
+        "sums": {
+            "checked": sums["passed"] + sums["failed"],
+            "passed": sums["passed"],
+            "failed": sums["failed"],
+            "misprints": sums["misprints"],
+        },
         "error_rate_audit": {"performed": False, "reason": NO_AUDIT},
     }
-    resources = [_resource(base / "pages.csv", base, "pages", "Source pages", _fields(PAGES), {"primaryKey": "page_id"})]
-    link = {"foreignKeys": [{"fields": "page_id", "reference": {"resource": "pages", "fields": "page_id"}}]}
+    resources = [
+        _resource(
+            base / "pages.csv",
+            base,
+            "pages",
+            "Source pages",
+            _fields(PAGES),
+            {"primaryKey": "page_id"},
+        )
+    ]
+    link = {
+        "foreignKeys": [
+            {"fields": "page_id", "reference": {"resource": "pages", "fields": "page_id"}}
+        ]
+    }
     for table in tables:
         table.write_parquet()
         fields = _fields(ORIGIN)
         for name in table.columns:
             text, unit = (described[name].get(key, "") for key in ("description", "unit"))
-            fields.append({"name": name, "type": "string", **({"description": text} if text else {}),
-                           **({"unit": unit} if unit else {})})
-        resources.append(_resource(table.path, base, table.name, ", ".join(table.columns), fields, link))
+            fields.append(
+                {
+                    "name": name,
+                    "type": "string",
+                    **({"description": text} if text else {}),
+                    **({"unit": unit} if unit else {}),
+                }
+            )
+        resources.append(
+            _resource(table.path, base, table.name, ", ".join(table.columns), fields, link)
+        )
     package = {
-        "profile": "tabular-data-package", "name": base.name, "title": meta["title"],
+        "profile": "tabular-data-package",
+        "name": base.name,
+        "title": meta["title"],
         **({"description": meta["description"]} if meta["description"] else {}),
-        "version": meta["version"], "created": f"{date.today().isoformat()}T00:00:00Z",
+        "version": meta["version"],
+        "created": f"{date.today().isoformat()}T00:00:00Z",
         **({"keywords": meta["keywords"]} if meta["keywords"] else {}),
-        "contributors": [{
-            "title": p["name"], "role": "author",
-            **({"organization": p["affiliation"]} if p.get("affiliation") else {}),
-            **({"path": f"https://orcid.org/{p['orcid']}"} if p.get("orcid") else {}),
-        } for p in meta["creators"]],
-        **({"licenses": [{"name": meta["license"], "path": LICENSES[meta["license"]]}]} if meta["license"] else {}),
-        **({"sources": [{"title": v["attribution"] or v["manifest"], "path": v["manifest"]} for v in volumes]} if volumes else {}),
+        "contributors": [
+            {
+                "title": p["name"],
+                "role": "author",
+                **({"organization": p["affiliation"]} if p.get("affiliation") else {}),
+                **({"path": f"https://orcid.org/{p['orcid']}"} if p.get("orcid") else {}),
+            }
+            for p in meta["creators"]
+        ],
+        **(
+            {"licenses": [{"name": meta["license"], "path": LICENSES[meta["license"]]}]}
+            if meta["license"]
+            else {}
+        ),
+        **(
+            {
+                "sources": [
+                    {"title": v["attribution"] or v["manifest"], "path": v["manifest"]}
+                    for v in volumes
+                ]
+            }
+            if volumes
+            else {}
+        ),
         "resources": resources,
         "provenance": made,
     }
-    (base / "datapackage.json").write_text(json.dumps(package, ensure_ascii=False, indent=2) + "\n", encoding="utf-8")
+    (base / "datapackage.json").write_text(
+        json.dumps(package, ensure_ascii=False, indent=2) + "\n", encoding="utf-8"
+    )
     (base / "CITATION.cff").write_text(_citation(meta), encoding="utf-8")
     texts = {name: entry.get("description", "") for name, entry in described.items()}
     (base / "README.md").write_text(_readme(meta, tables, made, volumes, texts), encoding="utf-8")
     files = sorted(path for path in base.rglob("*") if path.is_file())
     (base / "SHA256SUMS").write_text(
-        "".join(f"{_sha256(path)}  {path.relative_to(base).as_posix()}\n" for path in files), encoding="utf-8",
+        "".join(f"{_sha256(path)}  {path.relative_to(base).as_posix()}\n" for path in files),
+        encoding="utf-8",
     )
     archive = work / f"{base.name}.zip"
     with zipfile.ZipFile(archive, "w", zipfile.ZIP_DEFLATED) as out:

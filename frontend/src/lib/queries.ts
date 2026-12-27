@@ -6,9 +6,9 @@
  * while sharing cache entries across mounted views to eliminate duplicate polling.
  */
 import { useQuery } from '@tanstack/react-query'
+import { syncInferenceFromBackend } from '../app/inference'
 import { apiGet } from './api'
 import type { RecognitionRun } from './types'
-import { syncInferenceFromBackend } from '../app/inference'
 
 export const POLLING_QUERY_DEFAULTS = {
   refetchIntervalInBackground: false,

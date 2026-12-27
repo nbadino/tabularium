@@ -20,7 +20,7 @@ import type {
   PageRevisionRestoreOut,
   PageRevisionSnapshot,
 } from '../../lib/types'
-import { diffSnapshots, type BlockRevisionDiff } from '../revisionDiff'
+import { type BlockRevisionDiff, diffSnapshots } from '../revisionDiff'
 
 export interface PageHistoryDrawerProps {
   pageId: number
@@ -39,7 +39,10 @@ export interface PageHistoryDrawerProps {
   onClose: () => void
 }
 
-function triggerLabel(trigger: string, t: (k: string, p?: Record<string, string | number>) => string): string {
+function triggerLabel(
+  trigger: string,
+  t: (k: string, p?: Record<string, string | number>) => string,
+): string {
   const key = `history.trigger.${trigger}`
   const translated = t(key)
   return translated === key ? trigger : translated
@@ -326,13 +329,12 @@ export default function PageHistoryDrawer({
                       {t('history.revLabel', { n: item.revision })}
                       {isCurrent && (
                         <span className="font-semibold text-[color:var(--color-ink)]">
-                          {' '}· {t('history.current')}
+                          {' '}
+                          · {t('history.current')}
                         </span>
                       )}
                     </span>
-                    <Badge tone={triggerTone(item.trigger)}>
-                      {triggerLabel(item.trigger, t)}
-                    </Badge>
+                    <Badge tone={triggerTone(item.trigger)}>{triggerLabel(item.trigger, t)}</Badge>
                   </div>
                   <span className="mono truncate text-[11px] text-[color:var(--color-ink-2)]">
                     {item.actor_name} · {formatTimestamp(item.created_at, locale)}

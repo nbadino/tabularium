@@ -1,14 +1,14 @@
 """Tests for the model registry: additional adapters, installation state, API."""
+
 from __future__ import annotations
 
 import dataclasses
 from types import SimpleNamespace
 
 import pytest
-from fastapi.testclient import TestClient
-
 from app.main import app
 from app.services import model_adapters, model_registry
+from fastapi.testclient import TestClient
 
 
 def test_supported_prefill_modes_probes_prompt_for_not_declared_tasks():
@@ -19,17 +19,23 @@ def test_supported_prefill_modes_probes_prompt_for_not_declared_tasks():
     # offers today: one verified way is enough (end2end preferred to the two steps).
     monkey = model_adapters.get_adapter("monkeyocrv2-parsing")
     assert model_adapters.supported_prefill_modes(monkey) == {
-        "supports_two_stage": True, "supports_end2end": True, "supports_native": True,
+        "supports_two_stage": True,
+        "supports_end2end": True,
+        "supports_native": True,
     }
 
     dots = model_adapters.get_adapter("dots-ocr")
     assert model_adapters.supported_prefill_modes(dots) == {
-        "supports_two_stage": False, "supports_end2end": True, "supports_native": True,
+        "supports_two_stage": False,
+        "supports_end2end": True,
+        "supports_native": True,
     }
 
     mineru = model_adapters.get_adapter("mineru2.5")
     assert model_adapters.supported_prefill_modes(mineru) == {
-        "supports_two_stage": True, "supports_end2end": False, "supports_native": True,
+        "supports_two_stage": True,
+        "supports_end2end": False,
+        "supports_native": True,
     }
     assert "mlx-vlm" in mineru.capabilities.local_runtimes
     assert mineru.capabilities.local_mlx_repo == "opendatalab/MinerU2.5-Pro-2605-1.2B"
@@ -40,7 +46,9 @@ def test_supported_prefill_modes_probes_prompt_for_not_declared_tasks():
     # crops) — see also `test_paddle_vl_exposes_gpu_recognition_with_explicit_layout_fallback`
     # in test_inference_adapters.py, same assertion.
     assert model_adapters.supported_prefill_modes(paddle) == {
-        "supports_two_stage": False, "supports_end2end": False, "supports_native": True,
+        "supports_two_stage": False,
+        "supports_end2end": False,
+        "supports_native": True,
     }
 
 
@@ -175,9 +183,15 @@ def test_mineru_serves_and_layout_table_prompts_are_implemented():
     adapter = model_adapters.get_adapter("mineru2.5")
     cmd = adapter.serve_command("/tmp/whatever", 8888)
     assert cmd == [
-        "vllm", "serve", "/tmp/whatever", "--port", "8888",
-        "--logits-processors", "mineru_vl_utils:MinerULogitsProcessor",
-        "--served-model-name", "mineru2.5",
+        "vllm",
+        "serve",
+        "/tmp/whatever",
+        "--port",
+        "8888",
+        "--logits-processors",
+        "mineru_vl_utils:MinerULogitsProcessor",
+        "--served-model-name",
+        "mineru2.5",
     ]
     # Reimplemented protocol (see the adapter's docstring): layout/text/table/formula verified
     # on the official client, end2end stays not implemented (no equivalent in mineru-vl-utils).
@@ -196,36 +210,52 @@ def test_teleocr_crop_prompts_and_vllm_recipe_are_explicitly_scoped():
     adapter = model_adapters.get_adapter("teleocr")
     assert adapter.prompt_for("layout") == "\nAnalyze the image layout."
     assert adapter.prompt_for("text") == "\nPlease output the text content from the image."
-    assert adapter.prompt_for("table") == "\nThis is the image of a table. Please output the table in OTSL format."
+    assert (
+        adapter.prompt_for("table")
+        == "\nThis is the image of a table. Please output the table in OTSL format."
+    )
     assert adapter.prompt_for("formula").endswith("LaTeX format.")
     with pytest.raises(NotImplementedError):
         adapter.prompt_for("end2end")
     parsed = adapter.parse_layout(
-        "<box:10 20 300 20 300 90 10 90><label:table><table>\n"
-        "<box:invalid><label:text><text>"
+        "<box:10 20 300 20 300 90 10 90><label:table><table>\n<box:invalid><label:text><text>"
     )
     assert parsed == [{"bbox": [10, 20, 300, 90], "label": "Table", "content": ""}]
 
     cmd = adapter.serve_command("/tmp/teleocr", 8888)
     assert cmd == [
-        "vllm", "serve", "/tmp/teleocr", "--port", "8888",
-        "--trust-remote-code", "--dtype", "bfloat16",
-        "--gpu-memory-utilization", "0.95", "--max-model-len", "16384",
-        "--max-num-seqs", "4",
+        "vllm",
+        "serve",
+        "/tmp/teleocr",
+        "--port",
+        "8888",
+        "--trust-remote-code",
+        "--dtype",
+        "bfloat16",
+        "--gpu-memory-utilization",
+        "0.95",
+        "--max-model-len",
+        "16384",
+        "--max-num-seqs",
+        "4",
         "--logits-processors",
         "TeleOCR.vlm_utils.vlm_client.vllm_v1_no_repeat_ngram:VllmV1NoRepeatNGramLogitsProcessor",
-        "--served-model-name", "StarDoc-AI/TeleOCR",
+        "--served-model-name",
+        "StarDoc-AI/TeleOCR",
     ]
     assert RECIPES["teleocr"].hf_repo == "StarDoc-AI/TeleOCR"
     assert RECIPES["teleocr"].vllm_version == "0.11.0"
-    assert RECIPES["teleocr"].pip_extra == (
-        "git+https://github.com/caipeng328/TeleOCR.git@main",
-    )
+    assert RECIPES["teleocr"].pip_extra == ("git+https://github.com/caipeng328/TeleOCR.git@main",)
     assert RECIPES["teleocr"].serve_args == (
-        "--trust-remote-code", "--logits-processors",
+        "--trust-remote-code",
+        "--logits-processors",
         "TeleOCR.vlm_utils.vlm_client.vllm_v1_no_repeat_ngram:VllmV1NoRepeatNGramLogitsProcessor",
-        "--dtype", "bfloat16",
-        "--gpu-memory-utilization", "0.95", "--max-model-len", "16384",
+        "--dtype",
+        "bfloat16",
+        "--gpu-memory-utilization",
+        "0.95",
+        "--max-model-len",
+        "16384",
     )
     assert "mlx-vlm" not in adapter.capabilities.local_runtimes
     assert not adapter.capabilities.local_mlx_repo
@@ -239,11 +269,14 @@ def test_teleocr_crop_prompts_and_vllm_recipe_are_explicitly_scoped():
         "runtimes": {"vllm": {"supported": False}, "mlx-vlm": {"supported": True}},
         "usable_runtimes": ["mlx-vlm"],
     }
-    assert plan_local(
-        adapter.capabilities.local_runtimes,
-        machine=mac,
-        approx_size_gb=adapter.capabilities.approx_size_gb,
-    )["runnable"] is False
+    assert (
+        plan_local(
+            adapter.capabilities.local_runtimes,
+            machine=mac,
+            approx_size_gb=adapter.capabilities.approx_size_gb,
+        )["runnable"]
+        is False
+    )
 
 
 def test_mineru_parse_layout_reads_special_token_format():
@@ -286,9 +319,16 @@ def test_mineru_sampling_matches_official_client_defaults():
     }
     assert adapter.sampling_for("layout") == base
     assert adapter.sampling_for("table") == {
-        **base, "presence_penalty": 1.0, "frequency_penalty": 0.005, "max_tokens": 2048,
+        **base,
+        "presence_penalty": 1.0,
+        "frequency_penalty": 0.005,
+        "max_tokens": 2048,
     }
-    assert adapter.sampling_for("text") == {**base, "presence_penalty": 1.0, "frequency_penalty": 0.05}
+    assert adapter.sampling_for("text") == {
+        **base,
+        "presence_penalty": 1.0,
+        "frequency_penalty": 0.05,
+    }
 
 
 def test_alternative_adapters_are_servable_and_have_structured_prompts():
@@ -304,7 +344,12 @@ def test_the_largest_mlx_variant_that_fits_this_mac_is_picked():
     # The verdict looked only at the default bf16: on an 8 GB Mac the model came out as
     # "insufficient memory" and "This Mac" stayed off, so the choice of the variant — which
     # comes afterwards — was never reached, even though the 8-bit one fits.
-    from app.services.hardware import mlx_variant_fits, pick_mlx_repo, plan_local, mlx_variant_factor
+    from app.services.hardware import (
+        mlx_variant_factor,
+        mlx_variant_fits,
+        pick_mlx_repo,
+        plan_local,
+    )
 
     # No built-in model declares MLX variants at the moment: the selection logic is
     # generic, so it is exercised on a declaration made here.
@@ -312,9 +357,15 @@ def test_the_largest_mlx_variant_that_fits_this_mac_is_picked():
         model_adapters.get_adapter("paddleocr-vl").capabilities,
         approx_size_gb=6.0,
         local_mlx_repo="mlx-community/Example-bf16",
-        local_mlx_repo_choices=(("bf16", "mlx-community/Example-bf16"), ("8bit", "mlx-community/Example-8bit")),
+        local_mlx_repo_choices=(
+            ("bf16", "mlx-community/Example-bf16"),
+            ("8bit", "mlx-community/Example-8bit"),
+        ),
         local_mlx_weight_factor=1.05,
-        local_mlx_variant_weight_factors=(("mlx-community/Example-bf16", 1.05), ("mlx-community/Example-8bit", 0.6)),
+        local_mlx_variant_weight_factors=(
+            ("mlx-community/Example-bf16", 1.05),
+            ("mlx-community/Example-8bit", 0.6),
+        ),
     )
 
     def mac(memory_gb: float) -> dict:
@@ -335,15 +386,21 @@ def test_the_largest_mlx_variant_that_fits_this_mac_is_picked():
     picked = pick_mlx_repo(cap, small)
     assert picked == "mlx-community/Example-8bit"
     plan = plan_local(
-        cap.local_runtimes, machine=small, approx_size_gb=cap.approx_size_gb,
+        cap.local_runtimes,
+        machine=small,
+        approx_size_gb=cap.approx_size_gb,
         mlx_weight_factor=mlx_variant_factor(cap, picked),
     )
     assert plan["runnable"] is True and plan["runtime"] == "mlx-vlm"
 
     # A saved choice always wins, even when it does not fit: the verdict will say so.
-    assert pick_mlx_repo(cap, small, saved="mlx-community/Example-bf16") == "mlx-community/Example-bf16"
+    assert (
+        pick_mlx_repo(cap, small, saved="mlx-community/Example-bf16")
+        == "mlx-community/Example-bf16"
+    )
     # No variant fits: the default stays.
     assert pick_mlx_repo(cap, mac(4.0)) == cap.local_mlx_repo
+
 
 def test_list_models_api_merges_capabilities_and_install_state():
     with TestClient(app) as client:
@@ -409,8 +466,8 @@ def test_monkeyocrv2_declares_the_name_its_server_actually_exposes():
 def test_monkeyocrv2_declares_the_official_dflash_draft():
     """Official README (news 2026.07.24): DFlash accelerates vLLM serving and is published as a
     separate repo, only for the B-Parsing variant."""
-    from app.services.model_adapters import get_adapter
     from app.services import model_registry
+    from app.services.model_adapters import get_adapter
 
     caps = get_adapter("monkeyocrv2-parsing").capabilities
     assert caps.draft_hf_repo == "zenosai/MonkeyOCRv2-B-Parsing-DFlash"
@@ -470,7 +527,7 @@ def test_the_vram_warning_agrees_with_the_offload_decision(monkeypatch):
         "app.services.trainer_metrics.gpu_snapshot",
         lambda: [{"memory_total": 8188, "memory_used": 4986}],
     )
-    gib = 1024 ** 3
+    gib = 1024**3
 
     heavy = model_registry.vram_warning(get_adapter("deepseek-ocr"), int(6.32 * gib))
     assert heavy and "RAM" in heavy
@@ -492,4 +549,4 @@ def test_the_warning_ignores_memory_held_by_the_model_being_replaced(monkeypatch
         "app.services.trainer_metrics.gpu_snapshot",
         lambda: [{"memory_total": 8188, "memory_used": 7000}],
     )
-    assert model_registry.vram_warning(get_adapter("mineru2.5"), int(2.17 * 1024 ** 3)) is None
+    assert model_registry.vram_warning(get_adapter("mineru2.5"), int(2.17 * 1024**3)) is None

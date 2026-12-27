@@ -4,6 +4,7 @@ The upstream client performs its own layout resizing, region preparation,
 concurrent text/table/formula recognition, and post-processing. vLLM only
 serves the model; this bridge forwards a page into that client unchanged.
 """
+
 from __future__ import annotations
 
 import asyncio
@@ -13,8 +14,8 @@ import json
 import os
 from contextlib import asynccontextmanager
 
-from fastapi import FastAPI, HTTPException, Request
 import httpx
+from fastapi import FastAPI, HTTPException, Request
 from PIL import Image, UnidentifiedImageError
 
 _lock = asyncio.Lock()
@@ -56,8 +57,14 @@ def _apply_generation(overrides: dict) -> None:
         _client.sampling_params = dict(_default_sampling_params)
         return
     allowed = {
-        "temperature", "top_p", "top_k", "max_tokens", "repetition_penalty",
-        "presence_penalty", "frequency_penalty", "no_repeat_ngram_size",
+        "temperature",
+        "top_p",
+        "top_k",
+        "max_tokens",
+        "repetition_penalty",
+        "presence_penalty",
+        "frequency_penalty",
+        "no_repeat_ngram_size",
     }
     if set(overrides) - allowed:
         raise ValueError("unsupported generation setting")
@@ -67,8 +74,13 @@ def _apply_generation(overrides: dict) -> None:
         params = {
             key: getattr(current, key, None)
             for key in (
-                "temperature", "top_p", "top_k", "presence_penalty",
-                "frequency_penalty", "repetition_penalty", "no_repeat_ngram_size",
+                "temperature",
+                "top_p",
+                "top_k",
+                "presence_penalty",
+                "frequency_penalty",
+                "repetition_penalty",
+                "no_repeat_ngram_size",
                 "max_new_tokens",
             )
         }

@@ -1,12 +1,12 @@
 """Tests for standalone image upload in the Playground API."""
+
 from __future__ import annotations
 
 from io import BytesIO
 
+from app.main import app
 from fastapi.testclient import TestClient
 from PIL import Image
-
-from app.main import app
 
 
 class FakeOcr:

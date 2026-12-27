@@ -1,9 +1,15 @@
 // @vitest-environment jsdom
-import { afterEach, describe, expect, it } from 'vitest'
-import { cleanup, render, act } from '@testing-library/react'
+
+import { act, cleanup, render } from '@testing-library/react'
 import { MemoryRouter, Route, Routes } from 'react-router'
+import { afterEach, describe, expect, it } from 'vitest'
 import { LOCALES, setLocale, t } from '../i18n'
-import { formatDocumentTitle, resolveRouteTitle, useDocumentTitle, useRouteDocumentTitle } from './routeTitles'
+import {
+  formatDocumentTitle,
+  resolveRouteTitle,
+  useDocumentTitle,
+  useRouteDocumentTitle,
+} from './routeTitles'
 
 const ALL_APP_ROUTES = [
   '/progetti',
@@ -28,7 +34,13 @@ const ALL_APP_ROUTES = [
   '/tabella/9',
 ]
 
-function RouteTitleHarness({ override, entity }: { override?: string | null; entity?: string | null }) {
+function RouteTitleHarness({
+  override,
+  entity,
+}: {
+  override?: string | null
+  entity?: string | null
+}) {
   useRouteDocumentTitle()
   return override !== undefined ? <ChildTitle title={override} entity={entity} /> : null
 }
@@ -48,7 +60,9 @@ describe('routeTitles & useDocumentTitle', () => {
   it('resolves a distinct localized title for every application route in it, en, and fr', () => {
     for (const locale of LOCALES) {
       setLocale(locale)
-      const titles = ALL_APP_ROUTES.map((path) => formatDocumentTitle([resolveRouteTitle(path, t)], t('app.title')))
+      const titles = ALL_APP_ROUTES.map((path) =>
+        formatDocumentTitle([resolveRouteTitle(path, t)], t('app.title')),
+      )
       expect(new Set(titles).size).toBe(ALL_APP_ROUTES.length)
       for (const title of titles) {
         expect(title).toContain(t('app.title'))
@@ -76,7 +90,10 @@ describe('routeTitles & useDocumentTitle', () => {
     rerender(
       <MemoryRouter initialEntries={['/progetti/1']}>
         <Routes>
-          <Route path="*" element={<RouteTitleHarness override="Pages" entity="Historic Shipping Index" />} />
+          <Route
+            path="*"
+            element={<RouteTitleHarness override="Pages" entity="Historic Shipping Index" />}
+          />
         </Routes>
       </MemoryRouter>,
     )

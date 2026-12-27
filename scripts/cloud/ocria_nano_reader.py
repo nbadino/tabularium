@@ -11,6 +11,7 @@ one page and returns its layout blocks in the reply shape of the gateway's reade
 It needs `liteparse`, `onnxruntime` >= 1.24 (LiteParse loads its shared library) and
 Pillow. Nothing here is Tabularium code: the file runs in its own environment.
 """
+
 from __future__ import annotations
 
 import html
@@ -27,8 +28,11 @@ def _onnxruntime_library() -> str:
 
     folder = Path(onnxruntime.__file__).parent / "capi"
     # libonnxruntime.so.1.32.0, libonnxruntime.1.32.0.dylib, onnxruntime.dll
-    found = [*folder.glob("libonnxruntime.so.*"), *folder.glob("libonnxruntime.*.dylib"),
-             *folder.glob("onnxruntime.dll")]
+    found = [
+        *folder.glob("libonnxruntime.so.*"),
+        *folder.glob("libonnxruntime.*.dylib"),
+        *folder.glob("onnxruntime.dll"),
+    ]
     if not found:
         raise RuntimeError(f"no ONNX Runtime library in {folder}")
     return str(found[0])
@@ -43,18 +47,20 @@ def load(model_dir: str, providers=None, threads: int = 4):
     # Read by LiteParse's worker process, which inherits this environment.
     os.environ["LITEPARSE_MODEL_DIR"] = str(folder.parent)
     os.environ["ORT_DYLIB_PATH"] = _onnxruntime_library()
-    reader = Reader(liteparse.LiteParse(
-        ocr_backend=PACKAGE,
-        output_format="markdown",
-        extract_blocks=True,
-        keep_headers_footers=True,
-        # The characters as read, not folded to ASCII quotes and dashes.
-        normalize_punctuation=False,
-        num_workers=threads,
-        quiet=True,
-        # A worker process per converter: in one process PDFium serializes the parses.
-        pool_size=1,
-    ))
+    reader = Reader(
+        liteparse.LiteParse(
+            ocr_backend=PACKAGE,
+            output_format="markdown",
+            extract_blocks=True,
+            keep_headers_footers=True,
+            # The characters as read, not folded to ASCII quotes and dashes.
+            normalize_punctuation=False,
+            num_workers=threads,
+            quiet=True,
+            # A worker process per converter: in one process PDFium serializes the parses.
+            pool_size=1,
+        )
+    )
     # The models load at the first page: an empty one, so a bad folder fails here.
     import numpy as np
 
@@ -94,11 +100,18 @@ def page_blocks(page, width: int, height: int) -> list[dict]:
             text = "\n".join(block.lines)
         else:
             text = " ".join(part for part in (block.marker, block.text) if part)
-        blocks.append({
-            "label": "table" if block.rows is not None else block.kind,
-            "bbox": [box.x * sx, box.y * sy, (box.x + box.width) * sx, (box.y + box.height) * sy],
-            "text": text,
-        })
+        blocks.append(
+            {
+                "label": "table" if block.rows is not None else block.kind,
+                "bbox": [
+                    box.x * sx,
+                    box.y * sy,
+                    (box.x + box.width) * sx,
+                    (box.y + box.height) * sy,
+                ],
+                "text": text,
+            }
+        )
     return blocks
 
 
@@ -118,7 +131,9 @@ def table_html(block) -> str:
                 continue
             colspan, rowspan = cell.colspan or 1, cell.rowspan or 1
             covered.update((r + i, c + j) for i in range(rowspan) for j in range(colspan))
-            spans = (f' colspan="{colspan}"' if colspan > 1 else "") + (f' rowspan="{rowspan}"' if rowspan > 1 else "")
+            spans = (f' colspan="{colspan}"' if colspan > 1 else "") + (
+                f' rowspan="{rowspan}"' if rowspan > 1 else ""
+            )
             cells.append(f"<td{spans}>{html.escape(cell.text or '', quote=False)}</td>")
         out.append(f"<tr>{''.join(cells)}</tr>")
     return f"<table>{''.join(out)}</table>"

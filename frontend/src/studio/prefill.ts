@@ -88,10 +88,7 @@ export function replacementPlan(
 /** Severity of the deletion: it determines the tone of the confirmation. */
 export type PrefillSeverity = 'none' | 'drafts' | 'human'
 
-export function prefillSeverity(
-  mode: PrefillMode,
-  summary: PrefillPageSummary,
-): PrefillSeverity {
+export function prefillSeverity(mode: PrefillMode, summary: PrefillPageSummary): PrefillSeverity {
   if (mode !== 'replace_all') return 'none'
   // replace_all also touches human work when there are manual or confirmed blocks besides the
   // drafts.

@@ -5,6 +5,7 @@ character offsets ``[start_offset, end_offset)`` into ``blocks.content``. When t
 offsets are rebased against a minimal single-span diff so tags before an edit stay put, tags
 after shift by ``delta``, and tags whose covered span is deleted are pruned cleanly.
 """
+
 from __future__ import annotations
 
 from typing import Any

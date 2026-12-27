@@ -3,6 +3,7 @@
 Each test names the source it pins. A vendor change updates the audit and the test in the
 same commit (AGENTS.md R3, R15).
 """
+
 from __future__ import annotations
 
 import base64
@@ -12,13 +13,11 @@ import shutil
 import subprocess
 
 import pytest
-from PIL import Image
-
 from app import models as model_specs
 from app.domain import inference as protocol
 from app.services import inference as infmod
 from app.services import model_adapters
-
+from PIL import Image
 
 # --- PaddleOCR-VL -------------------------------------------------------------------
 
@@ -57,7 +56,9 @@ def test_dots_boxes_are_rescaled_from_the_server_side_resize():
     # space of the image the server received, not in its raw size.
     adapter = model_adapters.get_adapter("dots-ocr")
     assert adapter.end2end_resize_grid == (28, 3136, 11_289_600)
-    bbox = protocol.pixel_bbox_to_normalized([0, 0, 756, 504], 750, 500, adapter.end2end_resize_grid)
+    bbox = protocol.pixel_bbox_to_normalized(
+        [0, 0, 756, 504], 750, 500, adapter.end2end_resize_grid
+    )
     assert bbox == pytest.approx([0, 0, 1000, 1000])
 
 
@@ -69,7 +70,9 @@ def test_glm_ocr_uses_the_vendor_mtp_depth_and_html_tables():
     # `<table border="1">` for tables.
     recipe = model_specs.spec_for("glm-ocr").value("serve")
     assert '"num_speculative_tokens": 3' in " ".join(recipe.serve_args)
-    workflow = {f.key: f.default for f in model_specs.spec_for("glm-ocr").value("settings").workflow}
+    workflow = {
+        f.key: f.default for f in model_specs.spec_for("glm-ocr").value("settings").workflow
+    }
     assert workflow["speculative_tokens"] == 3
     adapter = model_adapters.get_adapter("glm-ocr")
     assert adapter.capabilities.table_format == "html"
@@ -142,8 +145,11 @@ def test_mlx_runtime_pins_the_measured_mlx_vlm():
 def test_gemini_requests_wait_as_long_as_google_recommends(monkeypatch):
     # Google's Gemini 4 guide: raise client timeouts to at least 15 minutes.
     client = infmod.VllmClient(
-        url="https://opencode.ai/inference/go/google/v1beta", model="gemini-4-argon", api_key="k",
-        adapter=model_adapters.get_adapter("gemini-argon"), provider="opencode",
+        url="https://opencode.ai/inference/go/google/v1beta",
+        model="gemini-4-argon",
+        api_key="k",
+        adapter=model_adapters.get_adapter("gemini-argon"),
+        provider="opencode",
     )
     seen = {}
 
@@ -154,7 +160,9 @@ def test_gemini_requests_wait_as_long_as_google_recommends(monkeypatch):
             return None
 
         def json(self):
-            return {"candidates": [{"content": {"parts": [{"text": "ok"}]}, "finishReason": "STOP"}]}
+            return {
+                "candidates": [{"content": {"parts": [{"text": "ok"}]}, "finishReason": "STOP"}]
+            }
 
     def post(_url, **kwargs):
         seen["timeout"] = kwargs["timeout"]
@@ -209,7 +217,9 @@ def test_modal_long_requests_follow_the_303_to_the_result(monkeypatch):
     monkeypatch.setattr(infmod.requests, "post", post)
     monkeypatch.setattr(infmod.requests, "get", get)
     client = infmod.VllmClient(
-        url="https://ws--dots.modal.run/v1", api_key="k", max_retries=0,
+        url="https://ws--dots.modal.run/v1",
+        api_key="k",
+        max_retries=0,
         adapter=model_adapters.get_adapter("dots-ocr"),
     )
     assert client._chat(Image.new("RGB", (8, 8), "white"), "p", task="end2end") == "{}"
@@ -229,7 +239,9 @@ def test_a_redirect_to_another_host_is_not_followed_with_the_credentials(monkeyp
     monkeypatch.setattr(infmod.requests, "post", post)
     monkeypatch.setattr(infmod.requests, "get", get)
     client = infmod.VllmClient(
-        url="https://ws--dots.modal.run/v1", api_key="k", max_retries=0,
+        url="https://ws--dots.modal.run/v1",
+        api_key="k",
+        max_retries=0,
         adapter=model_adapters.get_adapter("dots-ocr"),
     )
     with pytest.raises(Exception):
@@ -298,10 +310,16 @@ def test_xiaomi_retries_a_looping_region_when_asked(tmp_path, monkeypatch):
     monkeypatch.setattr(config, "DB_PATH", tmp_path / "xiaomi.db")
     init_db()
     model_settings.save_settings("xiaomi-ocr-0", {"workflow": {"retry_repetitive": True}})
-    monkeypatch.setattr(paddle_official, "detect_layout", lambda page, threshold, model_dir: [
-        {"bbox": [0, 0, 1000, 1000], "label": "text"},
-    ])
-    client = infmod.VllmClient(url="https://example.invalid/v1", adapter=model_adapters.get_adapter("xiaomi-ocr-0"))
+    monkeypatch.setattr(
+        paddle_official,
+        "detect_layout",
+        lambda page, threshold, model_dir: [
+            {"bbox": [0, 0, 1000, 1000], "label": "text"},
+        ],
+    )
+    client = infmod.VllmClient(
+        url="https://example.invalid/v1", adapter=model_adapters.get_adapter("xiaomi-ocr-0")
+    )
     calls = []
 
     def chat(_crop, _prompt, *, sampling=None, **_kwargs):
@@ -318,8 +336,11 @@ def test_a_saved_legacy_gemini_id_reaches_the_gateway_as_the_catalog_id():
     # The OpenCode Go catalog lists only `gemini-4-argon`; a configuration saved before
     # the audit may still say `gemini-4-argon-contributor`.
     client = infmod.VllmClient(
-        url="https://opencode.ai/inference/go/google/v1beta", model="gemini-4-argon-contributor",
-        api_key="k", adapter=model_adapters.get_adapter("gemini-argon"), provider="opencode",
+        url="https://opencode.ai/inference/go/google/v1beta",
+        model="gemini-4-argon-contributor",
+        api_key="k",
+        adapter=model_adapters.get_adapter("gemini-argon"),
+        provider="opencode",
     )
     assert client.model == "gemini-4-argon"
 
@@ -328,7 +349,10 @@ def test_teleocr_prompts_carry_the_vendor_leading_newline():
     # TeleOCR_client.py: every DEFAULT_PROMPTS and LAYOUT_PROMPTS entry starts with "\n".
     adapter = model_adapters.get_adapter("teleocr")
     assert adapter.prompt_for("text") == "\nPlease output the text content from the image."
-    assert adapter.prompt_for("table") == "\nThis is the image of a table. Please output the table in OTSL format."
+    assert (
+        adapter.prompt_for("table")
+        == "\nThis is the image of a table. Please output the table in OTSL format."
+    )
     assert adapter.prompt_for("layout") == "\nAnalyze the image layout."
 
 
@@ -344,7 +368,9 @@ def test_weights_of_the_previous_release_do_not_pass_for_the_current_one():
     try:
         (folder / "config.json").write_text("{}")
         (folder / "model.safetensors").write_bytes(b"x")
-        model_registry._write_state("paddleocr-vl", state="installed", hf_repo="PaddlePaddle/PaddleOCR-VL-1.6")
+        model_registry._write_state(
+            "paddleocr-vl", state="installed", hf_repo="PaddlePaddle/PaddleOCR-VL-1.6"
+        )
         assert not model_registry.is_installed("paddleocr-vl")
         model_registry._write_state("paddleocr-vl", hf_repo="PaddlePaddle/PaddleOCR-VL-1.8")
         assert model_registry.is_installed("paddleocr-vl")
@@ -377,8 +403,14 @@ def test_a_new_run_records_its_base_and_a_resume_keeps_the_old_one(monkeypatch, 
         raise Stop
 
     monkeypatch.setattr(trainer, "runs_dir", lambda _project_id: tmp_path)
-    monkeypatch.setattr(trainer, "preflight", lambda *_args, **_kwargs: {"ready": True, "errors": []})
-    monkeypatch.setattr(trainer, "prepare_training_files", lambda *_args, **_kwargs: (tmp_path / "t", tmp_path / "v"))
+    monkeypatch.setattr(
+        trainer, "preflight", lambda *_args, **_kwargs: {"ready": True, "errors": []}
+    )
+    monkeypatch.setattr(
+        trainer,
+        "prepare_training_files",
+        lambda *_args, **_kwargs: (tmp_path / "t", tmp_path / "v"),
+    )
     monkeypatch.setattr(trainer, "generate_script", capture)
     old = tmp_path / "run_1"
     (old / "checkpoints" / "checkpoint-5").mkdir(parents=True)
@@ -387,4 +419,8 @@ def test_a_new_run_records_its_base_and_a_resume_keeps_the_old_one(monkeypatch, 
     for extra in ({}, {"resume_run_id": "run_1"}, {"model": "someone/base"}):
         with pytest.raises(Stop):
             trainer.start_run(1, {"adapter_id": "paddleocr-vl", **extra})
-    assert seen == ["PaddlePaddle/PaddleOCR-VL-1.8", "PaddlePaddle/PaddleOCR-VL-1.6", "someone/base"]
+    assert seen == [
+        "PaddlePaddle/PaddleOCR-VL-1.8",
+        "PaddlePaddle/PaddleOCR-VL-1.6",
+        "someone/base",
+    ]

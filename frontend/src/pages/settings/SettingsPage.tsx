@@ -10,12 +10,12 @@
  * parameters, so the active preset can be checked and adjusted.
  */
 import { useEffect, useState } from 'react'
+import { Navigate, useSearchParams } from 'react-router'
+import { useAuth, useCanAdminister } from '../../app/auth'
+import { PageHeader } from '../../app/ui'
 import { useI18n } from '../../i18n'
 import { apiGet } from '../../lib/api'
 import type { HealthResponse } from '../../lib/types'
-import { useAuth, useCanAdminister } from '../../app/auth'
-import { PageHeader } from '../../app/ui'
-import { Navigate, useSearchParams } from 'react-router'
 import AccountSection from './AccountSection'
 import DataSection from './DataSection'
 import EnvironmentSection from './EnvironmentSection'
@@ -51,7 +51,9 @@ export default function SettingsPage() {
   // every page.
   const [version, setVersion] = useState<string | null>(null)
   useEffect(() => {
-    apiGet<HealthResponse>('/health').then((h) => setVersion(h.version)).catch(() => {})
+    apiGet<HealthResponse>('/health')
+      .then((h) => setVersion(h.version))
+      .catch(() => {})
   }, [])
 
   const { user } = useAuth()
@@ -81,9 +83,14 @@ export default function SettingsPage() {
     <div className="p-3">
       <PageHeader
         title={t('settings.title')}
-       
         className="pb-2"
-        aux={version && <span className="mono text-[12px] text-[color:var(--color-ink-3)]">Tabularium v{version}</span>}
+        aux={
+          version && (
+            <span className="mono text-[12px] text-[color:var(--color-ink-3)]">
+              Tabularium v{version}
+            </span>
+          )
+        }
       />
 
       <nav

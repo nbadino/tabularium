@@ -10,11 +10,13 @@ def test_legacy_model_cells_are_not_human_verified():
 
 
 def test_existing_human_verification_is_preserved():
-    grid = {"cells": [
-        {"text": "Achilles", "source": "manual", "verified": True},
-        {"text": "Br", "source": "model", "verified": True},
-        {"text": "98", "source": "manual", "verified": False},
-    ]}
+    grid = {
+        "cells": [
+            {"text": "Achilles", "source": "manual", "verified": True},
+            {"text": "Br", "source": "model", "verified": True},
+            {"text": "98", "source": "manual", "verified": False},
+        ]
+    }
     assert with_cell_provenance(grid, "model:mineru")["cells"] == grid["cells"]
     assert with_cell_provenance(grid, None) is grid
 

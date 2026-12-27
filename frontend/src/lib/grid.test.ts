@@ -1,24 +1,24 @@
 import { describe, expect, it } from 'vitest'
 import {
+  applyHeaderTemplate,
   deleteTrack,
   dropBoundary,
   emptyGrid,
-  applyHeaderTemplate,
   extractHeaderTemplate,
-  insertBoundary,
   fillDown,
+  insertBoundary,
   insertTrack,
   joinColumns,
   mergeKeepsEveryText,
   mergeRange,
   normalizeColumn,
+  resizeGrid,
   setVerified,
+  splitCell,
   splitColumn,
   splitHeaderAcrossRows,
   splitStartRow,
   transformColumnCase,
-  resizeGrid,
-  splitCell,
 } from './grid'
 import type { TableGrid } from './types'
 
@@ -43,7 +43,13 @@ describe('table grid operations', () => {
     )
     const merged = mergeRange(base, 0, 0, 1, 0)
     const header = merged?.cells.find((cell) => cell.r === 0 && cell.c === 0)
-    expect(header).toMatchObject({ rowspan: 2, colspan: 1, text: 'Fig', source: 'model', verified: true })
+    expect(header).toMatchObject({
+      rowspan: 2,
+      colspan: 1,
+      text: 'Fig',
+      source: 'model',
+      verified: true,
+    })
   })
 
   it('keeps adjustable ruling positions when resizing', () => {
@@ -75,7 +81,12 @@ describe('intestazioni riutilizzabili', () => {
   }
 
   it('extracts merges and texts relative to the selection', () => {
-    const header = extractHeaderTemplate(source(), { startRow: 0, startColumn: 0, endRow: 1, endColumn: 2 })!
+    const header = extractHeaderTemplate(source(), {
+      startRow: 0,
+      startColumn: 0,
+      endRow: 1,
+      endColumn: 2,
+    })!
     expect(header.rows).toBe(2)
     expect(header.cols).toBe(3)
     expect(header.cells).toEqual([
@@ -88,9 +99,19 @@ describe('intestazioni riutilizzabili', () => {
 
   it('replaces only the chosen rectangle and keeps the data rows', () => {
     const target = source()
-    target.cells = target.cells.map((cell) => cell.r >= 2 ? cell : { ...cell, text: 'old' })
-    const header = extractHeaderTemplate(source(), { startRow: 0, startColumn: 0, endRow: 1, endColumn: 2 })!
-    const out = applyHeaderTemplate(target, header, { startRow: 0, startColumn: 0, endRow: 1, endColumn: 2 })!
+    target.cells = target.cells.map((cell) => (cell.r >= 2 ? cell : { ...cell, text: 'old' }))
+    const header = extractHeaderTemplate(source(), {
+      startRow: 0,
+      startColumn: 0,
+      endRow: 1,
+      endColumn: 2,
+    })!
+    const out = applyHeaderTemplate(target, header, {
+      startRow: 0,
+      startColumn: 0,
+      endRow: 1,
+      endColumn: 2,
+    })!
     expect(out.header_rows).toBe(2)
     expect(out.cells.find((cell) => cell.r === 0 && cell.c === 0)?.text).toBe('Vessel')
     expect(out.cells.filter((cell) => cell.verified && cell.r < 2)).toHaveLength(4)
@@ -98,11 +119,18 @@ describe('intestazioni riutilizzabili', () => {
   })
 
   it('refuses a selection that cuts a merge', () => {
-    expect(extractHeaderTemplate(source(), { startRow: 0, startColumn: 1, endRow: 0, endColumn: 1 })).toBeNull()
+    expect(
+      extractHeaderTemplate(source(), { startRow: 0, startColumn: 1, endRow: 0, endColumn: 1 }),
+    ).toBeNull()
   })
 
   it('with a taller header it moves the data down instead of overwriting them', () => {
-    const header = extractHeaderTemplate(source(), { startRow: 0, startColumn: 0, endRow: 1, endColumn: 2 })!
+    const header = extractHeaderTemplate(source(), {
+      startRow: 0,
+      startColumn: 0,
+      endRow: 1,
+      endColumn: 2,
+    })!
     const target = emptyGrid(3, 3)
     target.cells = [
       { r: 0, c: 0, rowspan: 1, colspan: 1, text: 'old header' },
@@ -115,17 +143,32 @@ describe('intestazioni riutilizzabili', () => {
       { r: 2, c: 1, rowspan: 1, colspan: 1, text: '98' },
       { r: 2, c: 2, rowspan: 1, colspan: 1, text: '1196' },
     ]
-    const out = applyHeaderTemplate(target, header, { startRow: 0, startColumn: 0, endRow: 0, endColumn: 2 })!
+    const out = applyHeaderTemplate(target, header, {
+      startRow: 0,
+      startColumn: 0,
+      endRow: 0,
+      endColumn: 2,
+    })!
     expect(out.rows).toBe(4)
     expect(out.cells.find((cell) => cell.r === 2 && cell.c === 0)?.text).toBe('first ship')
     expect(out.cells.find((cell) => cell.r === 3 && cell.c === 0)?.text).toBe('second ship')
   })
 
   it('does not delete an extra column when the sheet has more than the header', () => {
-    const header = extractHeaderTemplate(source(), { startRow: 0, startColumn: 0, endRow: 1, endColumn: 2 })!
+    const header = extractHeaderTemplate(source(), {
+      startRow: 0,
+      startColumn: 0,
+      endRow: 1,
+      endColumn: 2,
+    })!
     const target = emptyGrid(3, 4)
     target.cells = target.cells.map((cell) => ({ ...cell, text: cell.c === 3 ? 'keep' : '' }))
-    const out = applyHeaderTemplate(target, header, { startRow: 0, startColumn: 0, endRow: 0, endColumn: 3 })!
+    const out = applyHeaderTemplate(target, header, {
+      startRow: 0,
+      startColumn: 0,
+      endRow: 0,
+      endColumn: 3,
+    })!
     expect(out.cols).toBe(4)
     expect(out.cells.find((cell) => cell.r === 3 && cell.c === 3)?.text).toBe('keep')
   })
@@ -219,8 +262,7 @@ describe('inserting a track', () => {
   }
 
   /** The contract the backend verifies: increasing boundaries in (0, 1). */
-  const increasing = (values: number[]) =>
-    values.every((v, i) => i === 0 || v > values[i - 1])
+  const increasing = (values: number[]) => values.every((v, i) => i === 0 || v > values[i - 1])
 
   const at = (out: TableGrid, r: number, c: number) => out.cells.find((x) => x.r === r && x.c === c)
 
@@ -321,7 +363,11 @@ describe('the bent boundaries follow every change of structure', () => {
     ...emptyGrid(3, 4),
     vlines: [0, 0.25, 0.5, 0.75, 1],
     hlines: [0, 1 / 3, 2 / 3, 1],
-    row_columns: Array.from({ length: 3 }, (_, r) => [0.24 + r * 0.01, 0.49 + r * 0.01, 0.74 + r * 0.01]),
+    row_columns: Array.from({ length: 3 }, (_, r) => [
+      0.24 + r * 0.01,
+      0.49 + r * 0.01,
+      0.74 + r * 0.01,
+    ]),
     row_columns_proven: Array.from({ length: 3 }, () => [true, true, true]),
   })
 
@@ -382,7 +428,9 @@ describe('splitting a column on the separator', () => {
 
   it('splits from the right, preserving a compound name', () => {
     const grid = register()
-    grid.cells = grid.cells.map((cell) => cell.r === 1 && cell.c === 1 ? { ...cell, text: 'Acton Manor Br' } : cell)
+    grid.cells = grid.cells.map((cell) =>
+      cell.r === 1 && cell.c === 1 ? { ...cell, text: 'Acton Manor Br' } : cell,
+    )
     const out = splitColumn(grid, 1, { separator: ' ', fromRight: true })!
     expect(at(out, 1, 1)?.text).toBe('Acton Manor')
     expect(at(out, 1, 2)?.text).toBe('Br')
@@ -391,7 +439,11 @@ describe('splitting a column on the separator', () => {
 
   it('limits the split to the chosen rows, leaving a merged header intact', () => {
     const grid = register()
-    grid.cells = grid.cells.map((cell) => cell.r === 0 && cell.c === 1 ? { ...cell, rowspan: 2, text: 'VESSEL Owner' } : cell).filter((cell) => !(cell.r === 1 && cell.c === 1))
+    grid.cells = grid.cells
+      .map((cell) =>
+        cell.r === 0 && cell.c === 1 ? { ...cell, rowspan: 2, text: 'VESSEL Owner' } : cell,
+      )
+      .filter((cell) => !(cell.r === 1 && cell.c === 1))
     // The window already proposes the first data row: a merged header must not force the user to
     // correct the range by hand.
     expect(splitStartRow(grid, 1)).toBe(2)
@@ -433,7 +485,11 @@ describe('splitting a column on the separator', () => {
       { r: 3, c: 1, rowspan: 1, colspan: 1, text: 'Br Sw', source: 'model' },
       { r: 3, c: 2, rowspan: 1, colspan: 1, text: '98', source: 'model' },
     ]
-    const out = splitColumn(grid, 1, { separator: ' ', splitHeader: true, startRow: splitStartRow(grid, 1) })!
+    const out = splitColumn(grid, 1, {
+      separator: ' ',
+      splitHeader: true,
+      startRow: splitStartRow(grid, 1),
+    })!
     expect(at(out, 0, 1)?.text).toBe('Fig')
     expect(at(out, 0, 1)?.rowspan).toBe(2)
     expect(at(out, 0, 2)?.text).toBe('Reg')
@@ -679,6 +735,10 @@ describe('setVerified', () => {
     const out = setVerified(grid, { startRow: 0, startColumn: 1, endRow: 1, endColumn: 2 }, true)
     const v = (r: number, c: number) => out.cells.find((x) => x.r === r && x.c === c)?.verified
     expect([v(0, 0), v(0, 1), v(1, 1), v(0, 2)]).toEqual([undefined, true, true, undefined])
-    expect(setVerified(out, { startRow: 0, startColumn: 0, endRow: 1, endColumn: 2 }, false).cells.some((x) => x.verified)).toBe(false)
+    expect(
+      setVerified(out, { startRow: 0, startColumn: 0, endRow: 1, endColumn: 2 }, false).cells.some(
+        (x) => x.verified,
+      ),
+    ).toBe(false)
   })
 })

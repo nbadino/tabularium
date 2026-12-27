@@ -1,8 +1,8 @@
 import { useEffect, useState } from 'react'
-import { apiGet, apiPut } from '../../lib/api'
-import type { ConventionItem, ConventionsOut } from '../../lib/types'
 import { ErrorNotice, Module, SkeletonLines } from '../../app/ui'
 import { useI18n } from '../../i18n'
+import { apiGet, apiPut } from '../../lib/api'
+import type { ConventionItem, ConventionsOut } from '../../lib/types'
 
 /**
  * The default conventions have known ids: we translate them through i18n, falling back to the
@@ -16,7 +16,13 @@ const KNOWN_IDS: Record<string, string> = {
   filetti: 'conventions.c_filetti',
 }
 
-export default function ConventionsChecklist({ projectId, embedded = false }: { projectId: number; embedded?: boolean }) {
+export default function ConventionsChecklist({
+  projectId,
+  embedded = false,
+}: {
+  projectId: number
+  embedded?: boolean
+}) {
   const { t } = useI18n()
   const [items, setItems] = useState<ConventionItem[] | null>(null)
   const [error, setError] = useState<unknown>(null)

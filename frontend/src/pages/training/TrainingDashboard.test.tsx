@@ -1,15 +1,22 @@
 // @vitest-environment jsdom
-import { afterEach, describe, expect, it, vi } from 'vitest'
+
 import { cleanup, render, screen, within } from '@testing-library/react'
+import { afterEach, describe, expect, it, vi } from 'vitest'
 import '@testing-library/jest-dom/vitest'
-import { TestQueryProvider } from '../../test/queryWrapper'
 import { setLocale } from '../../i18n'
-import TrainingDashboard from './TrainingDashboard'
 import type { AutoTrainingJob, TrainingStatus } from '../../lib/types'
+import { TestQueryProvider } from '../../test/queryWrapper'
+import TrainingDashboard from './TrainingDashboard'
 
 vi.mock('recharts', () => ({
-  ResponsiveContainer: ({ children }: { children: React.ReactNode }) => <div data-testid="recharts-responsive">{children}</div>,
-  AreaChart: ({ children }: { children: React.ReactNode }) => <svg data-testid="recharts-area-chart">{children}</svg>,
+  ResponsiveContainer: ({ children }: { children: React.ReactNode }) => (
+    <div data-testid="recharts-responsive">{children}</div>
+  ),
+  AreaChart: ({ children }: { children: React.ReactNode }) => (
+    <svg aria-hidden="true" data-testid="recharts-area-chart">
+      {children}
+    </svg>
+  ),
   Area: ({ dataKey, strokeDasharray }: { dataKey: string; strokeDasharray?: string }) => (
     <g data-testid={`area-${dataKey}`} data-dasharray={strokeDasharray ?? ''} />
   ),

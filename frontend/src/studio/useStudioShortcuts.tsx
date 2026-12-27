@@ -5,7 +5,7 @@
  * or turn single-key shortcuts off completely. The preference persists in localStorage
  * with a private-browsing fallback matching `usePanelLayout.ts`.
  */
-import { createContext, useCallback, useContext, useMemo, useState, type ReactNode } from 'react'
+import { createContext, type ReactNode, useCallback, useContext, useMemo, useState } from 'react'
 
 export const SHORTCUTS_STORAGE_KEY = 'tabularium.studio.shortcuts'
 
@@ -79,7 +79,11 @@ export function useStudioShortcuts(): StudioShortcutsContextValue {
  * - `'modifier'`: requires `Alt` (and no `Ctrl`/`Meta`), matching `event.code` in addition
  *   to `event.key` so macOS `Option` dead-key output does not break `Alt` shortcuts.
  */
-export function matchStudioShortcut(e: KeyboardEvent, mode: ShortcutMode, targetKey: string): boolean {
+export function matchStudioShortcut(
+  e: KeyboardEvent,
+  mode: ShortcutMode,
+  targetKey: string,
+): boolean {
   if (mode === 'disabled') return false
   if (e.ctrlKey || e.metaKey) return false
 
@@ -106,7 +110,11 @@ export function matchStudioShortcut(e: KeyboardEvent, mode: ShortcutMode, target
 }
 
 /** Formats one or more character keys according to the active shortcut mode. */
-export function formatStudioKeys(mode: ShortcutMode, keys: string[], disabledLabel: string): string {
+export function formatStudioKeys(
+  mode: ShortcutMode,
+  keys: string[],
+  disabledLabel: string,
+): string {
   if (mode === 'disabled') return disabledLabel
   if (mode === 'modifier') return keys.map((k) => `Alt+${k}`).join(' / ')
   return keys.join(' / ')

@@ -65,16 +65,20 @@ const makePage = (id: number, extra: Partial<PageItem> = {}): PageItem => ({
   ...extra,
 })
 
-const makeBlock = (id: number): BlockOut => ({
-  id,
-  label: 'Text',
-  kind: 'rect',
-  points: [[10, 20], [100, 80]],
-  content: `block ${id}`,
-  order_idx: 0,
-  confirmed: true,
-  prefill_source: null,
-} as BlockOut)
+const makeBlock = (id: number): BlockOut =>
+  ({
+    id,
+    label: 'Text',
+    kind: 'rect',
+    points: [
+      [10, 20],
+      [100, 80],
+    ],
+    content: `block ${id}`,
+    order_idx: 0,
+    confirmed: true,
+    prefill_source: null,
+  }) as BlockOut
 
 function makeMockBlocks() {
   return {
@@ -87,9 +91,15 @@ function makeMockBlocks() {
     drafts: [],
     setDrafts: vi.fn(),
     flush: vi.fn(async () => {}),
-    apply: vi.fn(async (_p: PageItem, _r: number, pending?: Promise<{ items: BlockOut[]; annotation_revision?: number }>) => {
-      if (pending) await pending
-    }),
+    apply: vi.fn(
+      async (
+        _p: PageItem,
+        _r: number,
+        pending?: Promise<{ items: BlockOut[]; annotation_revision?: number }>,
+      ) => {
+        if (pending) await pending
+      },
+    ),
   } as any
 }
 
@@ -177,8 +187,12 @@ describe('useStudioNavigation', () => {
       expect(blocks.apply).toHaveBeenCalledTimes(1)
     })
 
-    expect(vi.mocked(apiGet).mock.calls.filter(([p]) => p === '/pages/2/annotations')).toHaveLength(1)
-    expect(vi.mocked(loadImageSize).mock.calls.filter(([u]) => u === '/api/pages/2/preview')).toHaveLength(1)
+    expect(vi.mocked(apiGet).mock.calls.filter(([p]) => p === '/pages/2/annotations')).toHaveLength(
+      1,
+    )
+    expect(
+      vi.mocked(loadImageSize).mock.calls.filter(([u]) => u === '/api/pages/2/preview'),
+    ).toHaveLength(1)
     expect(onError).not.toHaveBeenCalled()
   })
 
@@ -190,7 +204,8 @@ describe('useStudioNavigation', () => {
     vi.mocked(apiGet).mockImplementation((path: string) => {
       if (path === '/projects/1') return Promise.resolve(makeProject(1))
       if (path === '/projects/1/pages') return pagesReq.promise
-      if (path === '/projects/1/labels') return Promise.resolve({ labels: [{ name: 'Text', color: '#111' }] })
+      if (path === '/projects/1/labels')
+        return Promise.resolve({ labels: [{ name: 'Text', color: '#111' }] })
       if (path === '/projects/1/annotation-queue?limit=1') return Promise.resolve({ items: [] })
       if (path === '/projects/1/sum-failures') return Promise.resolve({ pages: {} })
       if (path === '/pages/999/annotations') return annReq.promise
@@ -249,11 +264,13 @@ describe('useStudioNavigation', () => {
     vi.mocked(apiGet).mockImplementation((path: string) => {
       if (path === '/projects/1') return Promise.resolve(makeProject(1))
       if (path === '/projects/1/pages') return pagesReq.promise
-      if (path === '/projects/1/labels') return Promise.resolve({ labels: [{ name: 'Text', color: '#111' }] })
+      if (path === '/projects/1/labels')
+        return Promise.resolve({ labels: [{ name: 'Text', color: '#111' }] })
       if (path === '/projects/1/annotation-queue?limit=1') return Promise.resolve({ items: [] })
       if (path === '/projects/1/sum-failures') return Promise.resolve({ pages: {} })
       if (path === '/pages/2/annotations') return ann2Req.promise
-      if (path === '/pages/3/annotations') return Promise.resolve({ items: [makeBlock(31)], annotation_revision: 2 })
+      if (path === '/pages/3/annotations')
+        return Promise.resolve({ items: [makeBlock(31)], annotation_revision: 2 })
       throw new Error(`Unexpected apiGet(${path})`)
     })
     vi.mocked(loadImageSize).mockImplementation((url: string) => {
@@ -328,10 +345,12 @@ describe('useStudioNavigation', () => {
           ],
         })
       }
-      if (path === '/projects/1/labels') return Promise.resolve({ labels: [{ name: 'Text', color: '#111' }] })
+      if (path === '/projects/1/labels')
+        return Promise.resolve({ labels: [{ name: 'Text', color: '#111' }] })
       if (path === '/projects/1/annotation-queue?limit=1') return Promise.resolve({ items: [] })
       if (path === '/projects/1/sum-failures') return Promise.resolve({ pages: {} })
-      if (path === '/pages/2/annotations') return Promise.resolve({ items: [], annotation_revision: 1 })
+      if (path === '/pages/2/annotations')
+        return Promise.resolve({ items: [], annotation_revision: 1 })
       throw new Error(`Unexpected apiGet(${path})`)
     })
     vi.mocked(loadImageSize).mockResolvedValue({ w: 500, h: 1000 })

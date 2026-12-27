@@ -1,6 +1,7 @@
 // @vitest-environment jsdom
-import { afterEach, describe, expect, it, vi } from 'vitest'
+
 import { cleanup, fireEvent, render, screen, waitFor, within } from '@testing-library/react'
+import { afterEach, describe, expect, it, vi } from 'vitest'
 import '@testing-library/jest-dom/vitest'
 import { MemoryRouter } from 'react-router'
 import { apiPatch } from '../lib/api'
@@ -36,15 +37,24 @@ vi.mock('../lib/api', () => ({
   apiDelete: vi.fn(async () => ({})),
 }))
 
-afterEach(() => { cleanup(); vi.clearAllMocks() })
+afterEach(() => {
+  cleanup()
+  vi.clearAllMocks()
+})
 
 describe('UsersPage', () => {
   it('aligns users in a real table with full usernames, localized roles, and inline empty validation', async () => {
-    render(<MemoryRouter><UsersPage /></MemoryRouter>)
+    render(
+      <MemoryRouter>
+        <UsersPage />
+      </MemoryRouter>,
+    )
 
     const table = await screen.findByRole('table')
     expect(table).toBeInTheDocument()
-    expect(Array.from(table.querySelectorAll('th')).every((th) => !th.classList.contains('lbl'))).toBe(true)
+    expect(
+      Array.from(table.querySelectorAll('th')).every((th) => !th.classList.contains('lbl')),
+    ).toBe(true)
     expect(screen.getByText('audit_editor')).toBeInTheDocument()
     expect(screen.getAllByRole('option', { name: 'Amministratore' }).length).toBeGreaterThan(0)
     expect(screen.getAllByRole('option', { name: 'Lettore' }).length).toBeGreaterThan(0)
@@ -57,12 +67,18 @@ describe('UsersPage', () => {
   })
 
   it('uses shared Select for role updates: arrow/Escape/Tab traversal dispatches zero apiPatch calls, explicit pick dispatches one', async () => {
-    render(<MemoryRouter><UsersPage /></MemoryRouter>)
+    render(
+      <MemoryRouter>
+        <UsersPage />
+      </MemoryRouter>,
+    )
     const table = await screen.findByRole('table')
     const adminCombo = within(table).getByRole('combobox', { name: 'Ruolo di admin' })
     const editorCombo = within(table).getByRole('combobox', { name: 'Ruolo di audit_editor' })
     expect(within(table).getByRole('checkbox', { name: 'Account attivo per admin' })).toBeDisabled()
-    expect(within(table).getByRole('checkbox', { name: 'Account attivo per audit_editor' })).toBeEnabled()
+    expect(
+      within(table).getByRole('checkbox', { name: 'Account attivo per audit_editor' }),
+    ).toBeEnabled()
     // First row is current admin (disabled), second row is audit_editor (enabled).
     expect(adminCombo).toHaveAttribute('aria-disabled', 'true')
     expect(editorCombo.tagName).toBe('SUMMARY')
@@ -89,7 +105,11 @@ describe('UsersPage', () => {
   })
 
   it('avoids wrapping static invite notice in a label and sets new-password autocomplete in reset modal', async () => {
-    render(<MemoryRouter><UsersPage /></MemoryRouter>)
+    render(
+      <MemoryRouter>
+        <UsersPage />
+      </MemoryRouter>,
+    )
     await screen.findByRole('table')
 
     fireEvent.click(screen.getByRole('button', { name: 'Nuovo utente' }))

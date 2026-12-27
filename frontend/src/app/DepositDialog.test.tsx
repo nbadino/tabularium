@@ -5,8 +5,22 @@ import { afterEach, beforeAll, beforeEach, expect, it, vi } from 'vitest'
 import { setLocale } from '../i18n'
 import DepositDialog from './DepositDialog'
 
-const h = vi.hoisted(() => ({ calls: [] as Array<[string, string, unknown?]>, canEdit: true, saved: [] as string[] }))
-const series = (id: string, columns: string[]) => ({ id, columns, titled: true, tables: 1, pages: 1, rows: 2, verified_tables: 1, continuations: 0, continuation_rows: 0 })
+const h = vi.hoisted(() => ({
+  calls: [] as Array<[string, string, unknown?]>,
+  canEdit: true,
+  saved: [] as string[],
+}))
+const series = (id: string, columns: string[]) => ({
+  id,
+  columns,
+  titled: true,
+  tables: 1,
+  pages: 1,
+  rows: 2,
+  verified_tables: 1,
+  continuations: 0,
+  continuation_rows: 0,
+})
 vi.mock('./projectAccess', () => ({ projectAccess: () => ({ can_edit: h.canEdit }) }))
 vi.mock('./auth', () => ({ useAuth: () => ({}) }))
 vi.mock('../lib/saveBlob', () => ({ saveBlob: (_: Blob, name: string) => h.saved.push(name) }))
@@ -14,18 +28,38 @@ vi.mock('../lib/api', async (original) => ({
   ...(await original<object>()),
   apiGet: vi.fn(async (path: string) => {
     h.calls.push(['GET', path])
-    if (path.endsWith('/deposit')) return { title: 'Ships', description: '', version: '1.0', license: null, creators: [], keywords: ['a', 'b'], columns: {} }
-    if (path.includes('/table-series')) return { items: [series('s1', ['Port', 'Tons']), series('s2', ['Name'])] }
+    if (path.endsWith('/deposit'))
+      return {
+        title: 'Ships',
+        description: '',
+        version: '1.0',
+        license: null,
+        creators: [],
+        keywords: ['a', 'b'],
+        columns: {},
+      }
+    if (path.includes('/table-series'))
+      return { items: [series('s1', ['Port', 'Tons']), series('s2', ['Name'])] }
     return {}
   }),
-  apiPut: vi.fn(async (path: string, body: unknown) => { h.calls.push(['PUT', path, body]) }),
-  apiDownloadFile: vi.fn(async (path: string) => { h.calls.push(['DOWNLOAD', path]); return { blob: new Blob(), filename: 'ships.zip' } }),
+  apiPut: vi.fn(async (path: string, body: unknown) => {
+    h.calls.push(['PUT', path, body])
+  }),
+  apiDownloadFile: vi.fn(async (path: string) => {
+    h.calls.push(['DOWNLOAD', path])
+    return { blob: new Blob(), filename: 'ships.zip' }
+  }),
 }))
-beforeEach(() => { h.calls = []; h.saved = []; h.canEdit = true })
+beforeEach(() => {
+  h.calls = []
+  h.saved = []
+  h.canEdit = true
+})
 beforeAll(() => setLocale('en'))
 afterEach(cleanup)
 
-const button = () => screen.getByRole('button', { name: 'Download the package' }) as HTMLButtonElement
+const button = () =>
+  screen.getByRole('button', { name: 'Download the package' }) as HTMLButtonElement
 
 it('needs an author, saves the description, then downloads the chosen verified tables', async () => {
   render(<DepositDialog projectId={5} onClose={() => {}} />)
@@ -33,12 +67,16 @@ it('needs an author, saves the description, then downloads the chosen verified t
   expect(button().disabled).toBe(true)
   fireEvent.change(screen.getByLabelText('Author 1'), { target: { value: 'Rossi, Ada' } })
   fireEvent.click(screen.getByRole('checkbox', { name: /^Name/ }))
-  fireEvent.change(screen.getByLabelText('Description of Tons'), { target: { value: 'Net tonnage' } })
+  fireEvent.change(screen.getByLabelText('Description of Tons'), {
+    target: { value: 'Net tonnage' },
+  })
   fireEvent.click(button())
   await waitFor(() => expect(h.saved).toEqual(['ships.zip']))
   const [put, download] = h.calls.slice(-2)
   expect(put[2]).toMatchObject({
-    title: 'Ships', keywords: ['a', 'b'], creators: [{ name: 'Rossi, Ada', affiliation: '', orcid: '' }],
+    title: 'Ships',
+    keywords: ['a', 'b'],
+    creators: [{ name: 'Rossi, Ada', affiliation: '', orcid: '' }],
     columns: { Tons: { description: 'Net tonnage', unit: '' } },
   })
   expect(download).toEqual(['DOWNLOAD', '/projects/5/deposit/package?verified_only=true&series=s1'])

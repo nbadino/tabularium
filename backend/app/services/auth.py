@@ -16,6 +16,7 @@ projects they can access), `viewer` (read-only).
 Access per project: `projects.owner_id` (full) + `project_members` (`editor` writes, `viewer`
 reads).
 """
+
 from __future__ import annotations
 
 from datetime import UTC, datetime, timedelta
@@ -25,8 +26,8 @@ from fastapi import Request, Response
 from .. import config
 from ..adapters import api_tokens as tokenstore
 from ..db import connect
-from . import security
 from ..errors import AppError
+from . import security
 
 ROLE_ORDER = {"viewer": 0, "editor": 1, "admin": 2}
 
@@ -60,7 +61,7 @@ def role_ge(role: str | None, minimum: str) -> bool:
 
 def require_admin(user: dict | None) -> dict:
     if not is_admin(user):
-        raise AppError(403, 'admin_required')
+        raise AppError(403, "admin_required")
     return user
 
 
@@ -68,7 +69,7 @@ def require_role(user: dict | None, minimum: str) -> dict:
     if is_local(user):
         return user  # type: ignore[return-value]
     if not role_ge((user or {}).get("role"), minimum):
-        raise AppError(403, 'permission_denied')
+        raise AppError(403, "permission_denied")
     return user  # type: ignore[return-value]
 
 
@@ -160,9 +161,9 @@ def _check_api_token(user: dict, request: Request) -> None:
     """The limits of a token that do not depend on the role."""
     path, reading = request.url.path, request.method in {"GET", "HEAD"}
     if path.startswith("/api/auth/") and not (reading and path == "/api/auth/me"):
-        raise AppError(403, 'api_token_no_account')
+        raise AppError(403, "api_token_no_account")
     if user["token_scope"] == "read" and not reading:
-        raise AppError(403, 'api_token_read_only')
+        raise AppError(403, "api_token_read_only")
 
 
 def resolve_user(request: Request) -> dict | None:
@@ -197,9 +198,7 @@ def resolve_user(request: Request) -> dict | None:
 # --- FastAPI dependencies -------------------------------------------------------
 # While the password must be changed at first login only these routes stay reachable: the rest
 # is blocked until the user chooses their own.
-_MUST_CHANGE_ALLOWED = frozenset(
-    {"/api/auth/me", "/api/auth/change-password", "/api/auth/logout"}
-)
+_MUST_CHANGE_ALLOWED = frozenset({"/api/auth/me", "/api/auth/change-password", "/api/auth/logout"})
 
 
 def get_current_user(request: Request) -> dict:
@@ -208,11 +207,11 @@ def get_current_user(request: Request) -> dict:
         return local_user()
     user = resolve_user(request)
     if user is None:
-        raise AppError(401, 'auth_required', headers={'WWW-Authenticate': 'Bearer'})
+        raise AppError(401, "auth_required", headers={"WWW-Authenticate": "Bearer"})
     if user.get("token_id"):
         _check_api_token(user, request)
     if user.get("must_change_password") and request.url.path not in _MUST_CHANGE_ALLOWED:
-        raise AppError(403, 'must_change_password')
+        raise AppError(403, "must_change_password")
     return user
 
 
@@ -224,9 +223,7 @@ def get_project_access(project_id: int, user: dict) -> str | None:
     if is_admin(user):
         return "owner"
     with connect() as conn:
-        row = conn.execute(
-            "SELECT owner_id FROM projects WHERE id=?", (project_id,)
-        ).fetchone()
+        row = conn.execute("SELECT owner_id FROM projects WHERE id=?", (project_id,)).fetchone()
     if row is None:
         return None
     if row["owner_id"] == user["id"]:
@@ -250,7 +247,7 @@ def require_project_access(project_id: int, user: dict, write: bool = False) -> 
         return "owner"
     level = get_project_access(project_id, user)
     if level is None:
-        raise AppError(404, 'project_not_found')
+        raise AppError(404, "project_not_found")
     if write and level not in ("owner", "editor"):
-        raise AppError(403, 'project_permission_denied')
+        raise AppError(403, "project_permission_denied")
     return level

@@ -2,6 +2,7 @@
 
 Avvio:  uvicorn app.main:app --port 8787
 """
+
 from __future__ import annotations
 
 import asyncio
@@ -51,10 +52,12 @@ async def lifespan(_app: FastAPI):
     # The live channel is notified by synchronous endpoints (which run in a worker thread) from
     # a different loop: without this reference the `publish` calls would have nowhere to land.
     from .services import live as livesvc
+
     livesvc.hub.bind_loop(asyncio.get_running_loop())
     from .services import backup as backupsvc
-    from .services import cloud_manager, consensus, recognition, serve_manager, trainer
     from .services import benchmark as benchsvc
+    from .services import cloud_manager, consensus, recognition, serve_manager, trainer
+
     db_check = backupsvc.integrity()
     if not db_check["ok"]:
         detail = "; ".join(db_check.get("messages") or ["integrity check failed"])
@@ -62,6 +65,7 @@ async def lifespan(_app: FastAPI):
     # Does not block the start: whoever lost the key must be able to enter and type the
     # credentials again. But they must know it before looking for them in the UI.
     from .services import vault
+
     # When installed there is no setup script: the key is born at first start, but never over
     # credentials already saved with another key.
     if not vault.unreadable_names():
@@ -69,6 +73,7 @@ async def lifespan(_app: FastAPI):
     if problem := vault.key_problem():
         logging.getLogger("uvicorn.error").warning(problem)
     from .services import setup_token
+
     setup_token.announce()
     trainer.reconcile_jobs()
     serve_manager.reconcile_jobs()
@@ -78,12 +83,15 @@ async def lifespan(_app: FastAPI):
     cloud_manager.reconcile_tunnel()
     cloud_manager.reconcile_cloud_resources()
     from .services import auto_training
+
     auto_training.reconcile_jobs()
     from .services import trash as trashsvc
+
     trashsvc.purge_expired_trash()
     trashsvc.start_cleanup_thread()
     if config.CONTENT_HASH_BACKFILL:
         from .services import content_identity
+
         content_identity.start_backfill_thread()
     yield
 
@@ -124,7 +132,9 @@ async def http_exception_handler(request: Request, exc: StarletteHTTPException) 
     lang = parse_lang(request.headers.get("accept-language"))
     detail = exc.detail
     if isinstance(detail, str) and not request.url.path.startswith("/api"):
-        return JSONResponse(status_code=exc.status_code, content={"detail": detail}, headers=exc.headers)
+        return JSONResponse(
+            status_code=exc.status_code, content={"detail": detail}, headers=exc.headers
+        )
     if isinstance(detail, str):
         detail = localize_detail(detail, lang)
     code = "not_found_generic" if exc.status_code == 404 else f"http_{exc.status_code}"
@@ -133,6 +143,7 @@ async def http_exception_handler(request: Request, exc: StarletteHTTPException) 
         content={"code": code, "params": {}, "detail": detail},
         headers=exc.headers,
     )
+
 
 # No CORS: the SPA is same-origin in production and the Vite dev server proxies /api
 # (frontend/vite.config.ts), so no cross-origin page ever needs credentialed access.
@@ -151,6 +162,7 @@ async def security_headers(request: Request, call_next):
         "script-src 'self'; connect-src 'self'",
     )
     return response
+
 
 register_routers(app)
 

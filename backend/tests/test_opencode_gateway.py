@@ -5,15 +5,15 @@ declares only text/table, the client speaks `generateContent` (not OpenAI), the 
 normalised, the session header is there, and the key is read from opencode's store when the
 vault has none.
 """
+
 from __future__ import annotations
 
 import json
 
 import pytest
-from PIL import Image
-
 from app.services import inference as infmod
 from app.services import model_adapters, opencode_gateway
+from PIL import Image
 
 
 def test_gemini_argon_adapter_declares_remote_gateway_and_end2end():
@@ -44,13 +44,19 @@ def test_table_prompt_pins_the_canonical_otsl_tokens():
 
 
 def test_endpoint_guessing_recognizes_argon_and_opencode_provider():
-    assert infmod._adapter_for_endpoint(
-        "gemini-4-argon",
-        "https://opencode.ai/inference/go/google/v1beta",
-    ) == "gemini-argon"
-    assert infmod._provider_for_endpoint(
-        "https://opencode.ai/inference/go/google/v1beta",
-    ) == "opencode"
+    assert (
+        infmod._adapter_for_endpoint(
+            "gemini-4-argon",
+            "https://opencode.ai/inference/go/google/v1beta",
+        )
+        == "gemini-argon"
+    )
+    assert (
+        infmod._provider_for_endpoint(
+            "https://opencode.ai/inference/go/google/v1beta",
+        )
+        == "opencode"
+    )
 
 
 def test_google_base_url_accepts_base_or_full_model_endpoint():
@@ -82,13 +88,17 @@ def test_recognize_table_uses_generate_content_with_session_header(monkeypatch):
 
         def json(self):
             return {
-                "candidates": [{
-                    "finishReason": "STOP",
-                    "content": {"parts": [
-                        {"text": "<fcel>Corbank<fcel>Br<nl>"},
-                        {"text": "<fcel>Corbeach<ecel><nl>"},
-                    ]},
-                }],
+                "candidates": [
+                    {
+                        "finishReason": "STOP",
+                        "content": {
+                            "parts": [
+                                {"text": "<fcel>Corbank<fcel>Br<nl>"},
+                                {"text": "<fcel>Corbeach<ecel><nl>"},
+                            ]
+                        },
+                    }
+                ],
                 "usageMetadata": {"promptTokenCount": 1200, "candidatesTokenCount": 12},
             }
 
@@ -172,12 +182,14 @@ def test_save_normalizes_the_gateway_provider_and_clears_the_legacy_cap():
     from app.services import inference as inf
 
     init_db()
-    inf.save_inference_config({
-        "enabled": True,
-        "url": "https://opencode.ai/inference/go/google/v1beta",
-        "model": "gemini-4-argon",
-        "adapter_id": "gemini-argon",
-    })
+    inf.save_inference_config(
+        {
+            "enabled": True,
+            "url": "https://opencode.ai/inference/go/google/v1beta",
+            "model": "gemini-4-argon",
+            "adapter_id": "gemini-argon",
+        }
+    )
     cfg = inf.get_inference_config()
     assert cfg["adapter_id"] == "gemini-argon"
     assert cfg["provider"] == "custom"
@@ -186,7 +198,9 @@ def test_save_normalizes_the_gateway_provider_and_clears_the_legacy_cap():
 
 def test_opencode_key_reads_from_auth_store(tmp_path, monkeypatch):
     auth = tmp_path / "auth.json"
-    auth.write_text(json.dumps({"opencode-go": {"type": "api", "key": "secret-go"}}), encoding="utf-8")
+    auth.write_text(
+        json.dumps({"opencode-go": {"type": "api", "key": "secret-go"}}), encoding="utf-8"
+    )
     monkeypatch.setenv("TABULARIUM_OPENCODE_AUTH", str(auth))
     monkeypatch.delenv("TABULARIUM_OPENCODE_KEY", raising=False)
     assert opencode_gateway.read_api_key() == "secret-go"

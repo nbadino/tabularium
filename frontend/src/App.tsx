@@ -1,14 +1,15 @@
-import { lazy, Suspense, useEffect } from 'react'
 import type { ReactElement } from 'react'
+import { lazy, Suspense, useEffect } from 'react'
 import { Link, Navigate, Route, Routes } from 'react-router'
 import AuthGate from './app/AuthGate'
+import { useAuth } from './app/auth'
+import { ConfirmProvider } from './app/confirm'
 import { ErrorBoundary, RouteErrorBoundary } from './app/ErrorBoundary'
 import Layout from './app/Layout'
-import { ConfirmProvider } from './app/confirm'
-import { LiveAnnouncer } from './app/LiveAnnouncer'
-import { useAuth } from './app/auth'
 import { LegacyRedirect } from './app/LegacyRedirect'
+import { LiveAnnouncer } from './app/LiveAnnouncer'
 import { LEGACY_PATHS } from './app/legacyRoutes'
+
 const RecognizePage = lazy(() => import('./pages/RecognizePage'))
 const ResultsPage = lazy(() => import('./pages/ResultsPage'))
 const ModelsHubPage = lazy(() => import('./pages/ModelsHubPage'))
@@ -29,8 +30,9 @@ const SearchPage = lazy(() => import('./pages/SearchPage'))
 const TableSeriesPage = lazy(() => import('./pages/TableSeriesPage'))
 const AboutPage = lazy(() => import('./pages/about/AboutPage'))
 const UsersPage = lazy(() => import('./pages/UsersPage'))
-import { PageSkeleton } from './app/ui'
+
 import { useDocumentTitle } from './app/routeTitles'
+import { PageSkeleton } from './app/ui'
 import { useI18n } from './i18n'
 
 /** A route that does not exist is a state, not a blank screen. */
@@ -91,66 +93,66 @@ export default function App() {
   return (
     <ErrorBoundary tier="root">
       <LiveAnnouncer>
-      <Suspense
-        fallback={
-          <div className="p-3">
-            <PageSkeleton label={t('app.loadingModule')} />
-          </div>
-        }
-      >
-        <LocaleEffects />
-        <AuthGate>
-          <ConfirmProvider>
-            <Routes>
-              <Route
-                path="table/:blockId"
-                element={
-                  <RouteErrorBoundary>
-                    <TableWorkspacePage />
-                  </RouteErrorBoundary>
-                }
-              />
-              <Route path="tabella/:blockId" element={<LegacyRedirect />} />
-              <Route element={<Layout />}>
-                <Route index element={<Navigate to="/projects" replace />} />
-                <Route path="projects" element={<ProjectsPage />} />
-                <Route path="projects/:id">
-                  <Route index element={<ProjectDetailPage />} />
-                  <Route path="recognitions" element={<RecognizePage />} />
-                  <Route path="recognitions/:runId" element={<ResultsPage />} />
-                  <Route path="studio" element={<AnnotationPage />} />
-                  <Route path="review" element={<ReviewQueuePage />} />
-                  <Route path="search" element={<SearchPage />} />
-                  <Route path="tables" element={<TableSeriesPage />} />
-                  <Route path="advanced" element={<ProjectAdvancedPage />} />
-                  <Route path="fine-tuning" element={<FineTuningPage />} />
-                  <Route path="fine-tuning/data" element={<DatasetPage />} />
-                  <Route path="fine-tuning/train" element={<TrainingPage />} />
-                  <Route path="fine-tuning/evaluate" element={<EvaluationPage />} />
-                  <Route path="fine-tuning/compare" element={<BenchmarkPage />} />
-                </Route>
-                <Route path="progetti/*" element={<LegacyRedirect />} />
-                {LEGACY_PATHS.map((path) => (
-                  <Route key={path} path={path.slice(1)} element={<LegacyRedirect />} />
-                ))}
-                <Route path="models" element={<ModelsHubPage />} />
-                <Route path="playground" element={<PlaygroundPage />} />
-                <Route path="settings" element={<SettingsPage />} />
-                <Route path="about" element={<AboutPage />} />
+        <Suspense
+          fallback={
+            <div className="p-3">
+              <PageSkeleton label={t('app.loadingModule')} />
+            </div>
+          }
+        >
+          <LocaleEffects />
+          <AuthGate>
+            <ConfirmProvider>
+              <Routes>
                 <Route
-                  path="users"
+                  path="table/:blockId"
                   element={
-                    <AdminRoute>
-                      <UsersPage />
-                    </AdminRoute>
+                    <RouteErrorBoundary>
+                      <TableWorkspacePage />
+                    </RouteErrorBoundary>
                   }
                 />
-                <Route path="*" element={<NotFoundPage />} />
-              </Route>
-            </Routes>
-          </ConfirmProvider>
-        </AuthGate>
-      </Suspense>
+                <Route path="tabella/:blockId" element={<LegacyRedirect />} />
+                <Route element={<Layout />}>
+                  <Route index element={<Navigate to="/projects" replace />} />
+                  <Route path="projects" element={<ProjectsPage />} />
+                  <Route path="projects/:id">
+                    <Route index element={<ProjectDetailPage />} />
+                    <Route path="recognitions" element={<RecognizePage />} />
+                    <Route path="recognitions/:runId" element={<ResultsPage />} />
+                    <Route path="studio" element={<AnnotationPage />} />
+                    <Route path="review" element={<ReviewQueuePage />} />
+                    <Route path="search" element={<SearchPage />} />
+                    <Route path="tables" element={<TableSeriesPage />} />
+                    <Route path="advanced" element={<ProjectAdvancedPage />} />
+                    <Route path="fine-tuning" element={<FineTuningPage />} />
+                    <Route path="fine-tuning/data" element={<DatasetPage />} />
+                    <Route path="fine-tuning/train" element={<TrainingPage />} />
+                    <Route path="fine-tuning/evaluate" element={<EvaluationPage />} />
+                    <Route path="fine-tuning/compare" element={<BenchmarkPage />} />
+                  </Route>
+                  <Route path="progetti/*" element={<LegacyRedirect />} />
+                  {LEGACY_PATHS.map((path) => (
+                    <Route key={path} path={path.slice(1)} element={<LegacyRedirect />} />
+                  ))}
+                  <Route path="models" element={<ModelsHubPage />} />
+                  <Route path="playground" element={<PlaygroundPage />} />
+                  <Route path="settings" element={<SettingsPage />} />
+                  <Route path="about" element={<AboutPage />} />
+                  <Route
+                    path="users"
+                    element={
+                      <AdminRoute>
+                        <UsersPage />
+                      </AdminRoute>
+                    }
+                  />
+                  <Route path="*" element={<NotFoundPage />} />
+                </Route>
+              </Routes>
+            </ConfirmProvider>
+          </AuthGate>
+        </Suspense>
       </LiveAnnouncer>
     </ErrorBoundary>
   )

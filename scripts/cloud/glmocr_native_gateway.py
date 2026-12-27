@@ -4,6 +4,7 @@ The SDK owns page loading, PP-DocLayout detection, region OCR, reading order,
 and result formatting. This bridge only transports one scanned page through
 the SSH tunnel and forwards supported sampling/image overrides.
 """
+
 from __future__ import annotations
 
 import asyncio
@@ -99,7 +100,11 @@ async def parse_page(request: Request) -> dict:
     try:
         generation = json.loads(request.headers.get("x-glmocr-generation", "{}"))
         if not isinstance(generation, dict) or set(generation) - {
-            "max_tokens", "temperature", "top_p", "top_k", "repetition_penalty",
+            "max_tokens",
+            "temperature",
+            "top_p",
+            "top_k",
+            "repetition_penalty",
         }:
             raise ValueError("unsupported generation settings")
         raw_max_pixels = request.headers.get("x-glmocr-max-pixels")

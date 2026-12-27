@@ -3,6 +3,7 @@
 The concrete components stay separate: scanner, prelabeler, exporter, trainer, evaluator and
 inference provider can be registered by future adapters without changing the annotation core.
 """
+
 from __future__ import annotations
 
 from dataclasses import dataclass

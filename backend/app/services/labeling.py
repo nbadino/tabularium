@@ -8,6 +8,7 @@ ones are added and removed).
 
 The prompts refer to the official ALL_PROMPT (core_runner.py).
 """
+
 from __future__ import annotations
 
 import re
@@ -21,19 +22,21 @@ _PROMPT_FORMULA = CANONICAL_TRAIN_PROMPTS["formula"]
 
 # Public parsing classes: the base model already knows them, so using them is free transfer. A
 # class's `public` origin is this set.
-PUBLIC_LABELS = frozenset({
-    "Caption",
-    "Footnote",
-    "List-item",
-    "Page-footer",
-    "Page-header",
-    "Section-header",
-    "Text",
-    "Title",
-    "Formula",
-    "Table",
-    "Picture",
-})
+PUBLIC_LABELS = frozenset(
+    {
+        "Caption",
+        "Footnote",
+        "List-item",
+        "Page-footer",
+        "Page-header",
+        "Section-header",
+        "Text",
+        "Title",
+        "Formula",
+        "Table",
+        "Picture",
+    }
+)
 
 # Colours: period inks (earths, greens, browns) dark enough to stand out on the yellowed paper
 # of the scans (≥ 4.3:1, measured on #e9dcb0) and far from red, which on the canvas is left to
@@ -43,28 +46,133 @@ DEFAULT_LABELS: list[LabelDef] = [
     # `Title` and `Page-header` are PUBLIC parsing classes: the base model already knows them,
     # and using them is free transfer compared with inventing custom classes for the same
     # physical thing.
-    LabelDef(name="Title", color="#5c4033", short="TTL", prompt_kind="text", prompt=_PROMPT_TEXT, aliases=["title"]),
-    LabelDef(name="Page-header", color="#45594f", short="PGH", prompt_kind="text", prompt=_PROMPT_TEXT, aliases=["header"]),
+    LabelDef(
+        name="Title",
+        color="#5c4033",
+        short="TTL",
+        prompt_kind="text",
+        prompt=_PROMPT_TEXT,
+        aliases=["title"],
+    ),
+    LabelDef(
+        name="Page-header",
+        color="#45594f",
+        short="PGH",
+        prompt_kind="text",
+        prompt=_PROMPT_TEXT,
+        aliases=["header"],
+    ),
     # The issue's number and date are two distinct things, in two distinct positions, and the
     # date is the most important field of the whole corpus (every ship movement is relative to
     # it). Keeping them apart avoids maintaining a regex for each masthead format: the corpus
     # has at least three between 1940 and 1973. It is not called `Date` because the dates inside
     # the cells are hundreds per page and no layout class can label them.
-    LabelDef(name="Issue-number", color="#24493d", short="NUM", prompt_kind="text", prompt=_PROMPT_TEXT, aliases=["number", "issue number"]),
-    LabelDef(name="Issue-date", color="#6b4f1d", short="DAT", prompt_kind="text", prompt=_PROMPT_TEXT, aliases=["date", "issue date", "document date", "document_date"]),
-    LabelDef(name="Headline", color="#704214", short="HL", prompt_kind="text", prompt=_PROMPT_TEXT, aliases=["headline"]),
-    LabelDef(name="Byline", color="#5a5046", short="BYL", prompt_kind="text", prompt=_PROMPT_TEXT, aliases=["byline"]),
-    LabelDef(name="Column", color="#4a5560", short="COL", prompt_kind="structure", prompt="", aliases=["column"]),
-    LabelDef(name="Text", color="#4b5d16", short="TXT", prompt_kind="text", prompt=_PROMPT_TEXT, aliases=["text", "paragraph"]),
+    LabelDef(
+        name="Issue-number",
+        color="#24493d",
+        short="NUM",
+        prompt_kind="text",
+        prompt=_PROMPT_TEXT,
+        aliases=["number", "issue number"],
+    ),
+    LabelDef(
+        name="Issue-date",
+        color="#6b4f1d",
+        short="DAT",
+        prompt_kind="text",
+        prompt=_PROMPT_TEXT,
+        aliases=["date", "issue date", "document date", "document_date"],
+    ),
+    LabelDef(
+        name="Headline",
+        color="#704214",
+        short="HL",
+        prompt_kind="text",
+        prompt=_PROMPT_TEXT,
+        aliases=["headline"],
+    ),
+    LabelDef(
+        name="Byline",
+        color="#5a5046",
+        short="BYL",
+        prompt_kind="text",
+        prompt=_PROMPT_TEXT,
+        aliases=["byline"],
+    ),
+    LabelDef(
+        name="Column",
+        color="#4a5560",
+        short="COL",
+        prompt_kind="structure",
+        prompt="",
+        aliases=["column"],
+    ),
+    LabelDef(
+        name="Text",
+        color="#4b5d16",
+        short="TXT",
+        prompt_kind="text",
+        prompt=_PROMPT_TEXT,
+        aliases=["text", "paragraph"],
+    ),
     # The Voyage Supplement pages are not tables but sequences of ship entries inside parallel
     # columns: they need the list classes, not OTSL.
-    LabelDef(name="Section-header", color="#7a5a12", short="SEC", prompt_kind="text", prompt=_PROMPT_TEXT, aliases=["section header", "paragraph title"]),
-    LabelDef(name="List-item", color="#556b2f", short="LI", prompt_kind="text", prompt=_PROMPT_TEXT, aliases=["list", "list item"]),
-    LabelDef(name="Advertisement", color="#6a4a5a", short="ADV", prompt_kind="text", prompt=_PROMPT_TEXT, aliases=["advertisement", "ad"]),
-    LabelDef(name="Note", color="#2f5560", short="NTE", prompt_kind="text", prompt=_PROMPT_TEXT, aliases=["note", "aside"]),
-    LabelDef(name="Table", color="#1f6b5e", short="TBL", prompt_kind="table", prompt=_PROMPT_TABLE, aliases=["table", "grid"]),
-    LabelDef(name="Formula", color="#5b6114", short="FML", prompt_kind="formula", prompt=_PROMPT_FORMULA, aliases=["formula", "equation"]),
-    LabelDef(name="Picture", color="#5d5d52", short="IMG", prompt_kind="picture", prompt="", aliases=["image", "picture", "figure"]),
+    LabelDef(
+        name="Section-header",
+        color="#7a5a12",
+        short="SEC",
+        prompt_kind="text",
+        prompt=_PROMPT_TEXT,
+        aliases=["section header", "paragraph title"],
+    ),
+    LabelDef(
+        name="List-item",
+        color="#556b2f",
+        short="LI",
+        prompt_kind="text",
+        prompt=_PROMPT_TEXT,
+        aliases=["list", "list item"],
+    ),
+    LabelDef(
+        name="Advertisement",
+        color="#6a4a5a",
+        short="ADV",
+        prompt_kind="text",
+        prompt=_PROMPT_TEXT,
+        aliases=["advertisement", "ad"],
+    ),
+    LabelDef(
+        name="Note",
+        color="#2f5560",
+        short="NTE",
+        prompt_kind="text",
+        prompt=_PROMPT_TEXT,
+        aliases=["note", "aside"],
+    ),
+    LabelDef(
+        name="Table",
+        color="#1f6b5e",
+        short="TBL",
+        prompt_kind="table",
+        prompt=_PROMPT_TABLE,
+        aliases=["table", "grid"],
+    ),
+    LabelDef(
+        name="Formula",
+        color="#5b6114",
+        short="FML",
+        prompt_kind="formula",
+        prompt=_PROMPT_FORMULA,
+        aliases=["formula", "equation"],
+    ),
+    LabelDef(
+        name="Picture",
+        color="#5d5d52",
+        short="IMG",
+        prompt_kind="picture",
+        prompt="",
+        aliases=["image", "picture", "figure"],
+    ),
 ]
 
 PROMPT_KINDS = ("text", "table", "formula", "picture", "structure")
@@ -198,12 +306,14 @@ def validate_labels(items: list) -> list[dict]:
             if not _ALIAS_RE.match(alias):
                 raise LabelValidationError("label_alias_invalid", name=name, alias=alias)
 
-        cleaned.append({
-            "name": name,
-            "color": color,
-            "short": short,
-            "prompt_kind": kind,
-            "prompt": prompt,
-            "aliases": aliases,
-        })
+        cleaned.append(
+            {
+                "name": name,
+                "color": color,
+                "short": short,
+                "prompt_kind": kind,
+                "prompt": prompt,
+                "aliases": aliases,
+            }
+        )
     return cleaned

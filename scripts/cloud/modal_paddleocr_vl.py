@@ -63,15 +63,17 @@ image = (
     modal.Image.debian_slim(python_version="3.11")
     .apt_install("git", "gcc", "g++")
     .pip_install(f"vllm=={VLLM_VERSION}", "huggingface_hub[hf_transfer]")
-    .env({
-        "HF_HOME": "/weights/hf-cache",  # persists the weights (~1.8 GB) between deploys
-        "HF_XET_HIGH_PERFORMANCE": "1",
-        # As in modal_vllm.py: FlashInfer compiles the sampling kernels with nvcc at runtime,
-        # but the image does not have the CUDA toolkit — the warmup crashed (reproduced: "Could
-        # not find nvcc and default cuda_home=... doesn't exist"). vLLM's native sampler is
-        # enough here.
-        "VLLM_USE_FLASHINFER_SAMPLER": "0",
-    })
+    .env(
+        {
+            "HF_HOME": "/weights/hf-cache",  # persists the weights (~1.8 GB) between deploys
+            "HF_XET_HIGH_PERFORMANCE": "1",
+            # As in modal_vllm.py: FlashInfer compiles the sampling kernels with nvcc at runtime,
+            # but the image does not have the CUDA toolkit — the warmup crashed (reproduced: "Could
+            # not find nvcc and default cuda_home=... doesn't exist"). vLLM's native sampler is
+            # enough here.
+            "VLLM_USE_FLASHINFER_SAMPLER": "0",
+        }
+    )
     .add_local_file(_SCRIPT_DIR / "modal_common.py", remote_path="/root/modal_common.py")
 )
 
@@ -92,13 +94,20 @@ app = modal.App(APP_NAME)
 def serve():
     """Start `vllm serve` with the flags verified for PaddleOCR-VL-1.8."""
     argv = [
-        "vllm", "serve", MODEL_ID,
-        "--host", "0.0.0.0",
-        "--port", str(PORT),
+        "vllm",
+        "serve",
+        MODEL_ID,
+        "--host",
+        "0.0.0.0",
+        "--port",
+        str(PORT),
         "--trust-remote-code",
-        "--max-num-batched-tokens", "16384",
+        "--max-num-batched-tokens",
+        "16384",
         "--no-enable-prefix-caching",
-        "--mm-processor-cache-gb", "0",
-        "--served-model-name", "PaddleOCR-VL-1.8",
+        "--mm-processor-cache-gb",
+        "0",
+        "--served-model-name",
+        "PaddleOCR-VL-1.8",
     ]
     start_and_wait_for_health(argv, PORT)

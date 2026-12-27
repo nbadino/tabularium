@@ -1,13 +1,14 @@
 // @vitest-environment jsdom
-import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
+
 import { cleanup, fireEvent, render, screen } from '@testing-library/react'
 import React from 'react'
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import { setLocale } from '../i18n'
-import StudioToolbar from './components/StudioToolbar'
+import type { LabelDef } from '../lib/types'
 import ContentPane from './components/ContentPane'
+import StudioToolbar from './components/StudioToolbar'
 import StudioCanvas from './StudioCanvas'
 import type { DisplayBlock } from './types'
-import type { LabelDef } from '../lib/types'
 
 const TEXT_LABEL: LabelDef = {
   name: 'Text',
@@ -39,7 +40,9 @@ vi.mock('react-konva', () => ({
   Stage: React.forwardRef(({ children }: { children?: React.ReactNode }, _ref) => (
     <div data-testid="konva-stage">{children}</div>
   )),
-  Layer: React.forwardRef(({ children }: { children?: React.ReactNode }, _ref) => <div>{children}</div>),
+  Layer: React.forwardRef(({ children }: { children?: React.ReactNode }, _ref) => (
+    <div>{children}</div>
+  )),
   Image: () => null,
   Rect: () => null,
   Line: () => null,
@@ -244,13 +247,21 @@ describe('ContentPane multi-select and keyboard merge parity', () => {
       />,
     )
 
-    const row1Btn = document.querySelector('#content-row-b1 button[aria-pressed]') as HTMLButtonElement
-    const row2Btn = document.querySelector('#content-row-b2 button[aria-pressed]') as HTMLButtonElement
+    const row1Btn = document.querySelector(
+      '#content-row-b1 button[aria-pressed]',
+    ) as HTMLButtonElement
+    const row2Btn = document.querySelector(
+      '#content-row-b2 button[aria-pressed]',
+    ) as HTMLButtonElement
     expect(row1Btn.getAttribute('aria-pressed')).toBe('true')
     expect(row2Btn.getAttribute('aria-pressed')).toBe('true')
 
     fireEvent.click(row2Btn, { ctrlKey: true })
-    expect(onSelect).toHaveBeenCalledWith('b2', { toggle: true, range: false, orderedIds: ['b1', 'b2'] })
+    expect(onSelect).toHaveBeenCalledWith('b2', {
+      toggle: true,
+      range: false,
+      orderedIds: ['b1', 'b2'],
+    })
 
     fireEvent.keyDown(row1Btn, { key: 'm' })
     expect(onMergeBlocks).toHaveBeenCalledTimes(1)

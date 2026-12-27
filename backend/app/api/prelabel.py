@@ -3,6 +3,7 @@
 The router is a door: authorisation, request schema, choice and check of the engine. The real
 orchestration is in ``services/prefill.py``.
 """
+
 from __future__ import annotations
 
 from typing import Literal
@@ -11,12 +12,13 @@ from fastapi import APIRouter, Depends, HTTPException, Request
 from pydantic import BaseModel, Field
 
 from ..db import connect
-from ..services import inference, prefill as prefillsvc
-from ..services import ocr as ocrmod
-from ..services.i18n import parse_lang
-from ..services import auth as authsvc
-from .deps import ResourceWrite
 from ..errors import AppError
+from ..services import auth as authsvc
+from ..services import inference
+from ..services import ocr as ocrmod
+from ..services import prefill as prefillsvc
+from ..services.i18n import parse_lang
+from .deps import ResourceWrite
 
 
 def _model_client_with_recovery():
@@ -28,10 +30,12 @@ def _model_client_with_recovery():
         return client
     try:
         from ..services import cloud_manager
+
         cloud_manager.reconcile_tunnel()
         return inference.get_vllm_client()
     except Exception:
         return client
+
 
 router = APIRouter(
     tags=["prelabel"],
@@ -76,7 +80,7 @@ class PrelabelRequest(BaseModel):
 
 def _require_confirmation(payload: PrelabelRequest) -> None:
     if payload.mode in {"replace", "replace_all"} and not payload.confirm:
-        raise AppError(409, 'prefill_confirm')
+        raise AppError(409, "prefill_confirm")
 
 
 @router.post("/api/projects/{project_id}/prelabel")
@@ -105,22 +109,18 @@ def prelabel(
     if payload.engine == "model":
         cfg = inference.get_inference_config()
         if not cfg.get("enabled", True):
-            raise AppError(400, 'inference_off_ocr')
+            raise AppError(400, "inference_off_ocr")
         client = _model_client_with_recovery()
         if not client.ping():
-            raise AppError(400, 'model_unavailable', params={'url': client.url})
-        results = prefillsvc.model_prelabel_pages(
-            project_id, payload.page_ids, opts, client, lang
-        )
+            raise AppError(400, "model_unavailable", params={"url": client.url})
+        results = prefillsvc.model_prelabel_pages(project_id, payload.page_ids, opts, client, lang)
         return {"engine": "model", "model": client.model, "results": results}
 
     engine = ocrmod.OcrEngine()
     if not engine.available:
-        raise AppError(400, 'ocr_unavailable')
+        raise AppError(400, "ocr_unavailable")
 
-    results = prefillsvc.ocr_prelabel_pages(
-        project_id, payload.page_ids, opts, engine, lang
-    )
+    results = prefillsvc.ocr_prelabel_pages(project_id, payload.page_ids, opts, engine, lang)
     return {"engine": engine.name, "results": results}
 
 
@@ -140,11 +140,11 @@ def prelabel_stream(
     the first event.
     """
     import json as jsonlib  # noqa: PLC0415
+    import threading  # noqa: PLC0415
 
     from fastapi.responses import StreamingResponse  # noqa: PLC0415
 
     from ..api.projects import _get_project_or_404  # noqa: PLC0415
-    import threading  # noqa: PLC0415
 
     lang = parse_lang(request.headers.get("accept-language"))
     # Shared between the SSE generator and the thread that runs the model. When the browser
@@ -168,27 +168,31 @@ def prelabel_stream(
     if payload.engine == "model":
         cfg = inference.get_inference_config()
         if not cfg.get("enabled", True):
-            raise AppError(400, 'inference_off_ocr')
+            raise AppError(400, "inference_off_ocr")
         client = _model_client_with_recovery()
         if not client.ping():
-            raise AppError(400, 'model_unavailable', params={'url': client.url})
-        event_factory = lambda sink: prefillsvc.model_prelabel_events(
-            project_id,
-            payload.page_ids,
-            opts,
-            client,
-            lang,
-            on_output=sink,
-            cancel_event=cancel_event,
-        )
+            raise AppError(400, "model_unavailable", params={"url": client.url})
+
+        def event_factory(sink):
+            return prefillsvc.model_prelabel_events(
+                project_id,
+                payload.page_ids,
+                opts,
+                client,
+                lang,
+                on_output=sink,
+                cancel_event=cancel_event,
+            )
+
         engine_name = "model"
     else:
         engine = ocrmod.OcrEngine()
         if not engine.available:
-            raise AppError(400, 'ocr_unavailable')
-        event_factory = lambda _sink: prefillsvc.ocr_prelabel_events(
-            project_id, payload.page_ids, opts, engine, lang
-        )
+            raise AppError(400, "ocr_unavailable")
+
+        def event_factory(_sink):
+            return prefillsvc.ocr_prelabel_events(project_id, payload.page_ids, opts, engine, lang)
+
         engine_name = engine.name
 
     def gen():
@@ -197,6 +201,7 @@ def prelabel_stream(
         # thread can only be used in that same thread" (reproduced). All the DB work therefore
         # runs in ONE dedicated thread; here we only consume a queue and format the events.
         import queue as queuelib  # noqa: PLC0415
+
         q: queuelib.Queue = queuelib.Queue()
         _DONE = object()
         events = event_factory(q.put)

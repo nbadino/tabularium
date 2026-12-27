@@ -8,6 +8,7 @@ whole area already paid for: a URL from one provider with the adapter of another
 The service keeps the meaning — which provider, which adapter, whether the identity
 changed. This module keeps the two statements and the fallback rules.
 """
+
 from __future__ import annotations
 
 import sqlite3
@@ -31,9 +32,7 @@ def active_profile() -> dict[str, Any] | None:
     """The active compute profile, or None on a database older than schema v10."""
     try:
         with connect() as conn:
-            row = conn.execute(
-                "SELECT * FROM compute_profiles WHERE active=1 LIMIT 1"
-            ).fetchone()
+            row = conn.execute("SELECT * FROM compute_profiles WHERE active=1 LIMIT 1").fetchone()
     except sqlite3.OperationalError:
         return None
     return dict(row) if row is not None else None
@@ -73,9 +72,7 @@ def save(
                     ),
                 )
             elif deactivate_profile:
-                conn.execute(
-                    "UPDATE compute_profiles SET active=0, updated_at=datetime('now')"
-                )
+                conn.execute("UPDATE compute_profiles SET active=0, updated_at=datetime('now')")
         except sqlite3.OperationalError:
             # Databases older than v10 keep working from the legacy keys.
             pass

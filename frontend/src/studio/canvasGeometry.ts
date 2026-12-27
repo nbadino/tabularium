@@ -121,11 +121,7 @@ export function nudgeResizeBlockPoints(
 }
 
 /** Computes a default rectangle placed at the center of the current viewport, clamped to the image. */
-export function defaultCenterRectPoints(
-  viewport: ViewState,
-  container: Size,
-  image: Size,
-): Pt[] {
+export function defaultCenterRectPoints(viewport: ViewState, container: Size, image: Size): Pt[] {
   const k = Math.max(viewport.k, 0.01)
   const cx = container.w > 0 ? clamp((container.w / 2 - viewport.x) / k, 0, image.w) : image.w / 2
   const cy = container.h > 0 ? clamp((container.h / 2 - viewport.y) / k, 0, image.h) : image.h / 2
@@ -344,8 +340,7 @@ export function pointInBlock(point: Pt, block: Pick<DisplayBlock, 'kind' | 'poin
     const xj = pts[j].x
     const yj = pts[j].y
     const intersect =
-      yi > point.y !== yj > point.y &&
-      point.x < ((xj - xi) * (point.y - yi)) / (yj - yi + 0) + xi
+      yi > point.y !== yj > point.y && point.x < ((xj - xi) * (point.y - yi)) / (yj - yi + 0) + xi
     if (intersect) inside = !inside
   }
   return inside

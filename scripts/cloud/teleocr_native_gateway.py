@@ -5,6 +5,7 @@ processing/inference pipeline is ``TeleOCRClient.aio_batch_two_step_extract``;
 this module only transports one page across the SSH tunnel and returns the
 vendor's post-processed ContentBlock objects.
 """
+
 from __future__ import annotations
 
 import asyncio
@@ -43,10 +44,11 @@ def _engine_args(settings: dict, logits_processor) -> dict:
 async def _startup() -> None:
     global _client
     import json
+
     import TeleOCR.config as CONFIG
+    from TeleOCR.vlm_utils.TeleOCR_client import TeleOCRClient
     from vllm.engine.arg_utils import AsyncEngineArgs
     from vllm.v1.engine.async_llm import AsyncLLM
-    from TeleOCR.vlm_utils.TeleOCR_client import TeleOCRClient
 
     try:
         settings = json.loads(os.environ.get("TABULARIUM_TELEOCR_SETTINGS", "{}"))
@@ -127,13 +129,25 @@ async def parse_page(request: Request) -> dict:
         except ValueError as exc:
             raise HTTPException(status_code=422, detail="Invalid generation settings") from exc
         if not isinstance(overrides, dict) or set(overrides) - {
-            "temperature", "top_p", "top_k", "max_tokens", "repetition_penalty",
-            "presence_penalty", "frequency_penalty", "no_repeat_ngram_size",
+            "temperature",
+            "top_p",
+            "top_k",
+            "max_tokens",
+            "repetition_penalty",
+            "presence_penalty",
+            "frequency_penalty",
+            "no_repeat_ngram_size",
         }:
             raise HTTPException(status_code=422, detail="Unsupported generation setting")
         parameter_names = (
-            "temperature", "top_p", "top_k", "presence_penalty", "frequency_penalty",
-            "repetition_penalty", "no_repeat_ngram_size", "max_new_tokens",
+            "temperature",
+            "top_p",
+            "top_k",
+            "presence_penalty",
+            "frequency_penalty",
+            "repetition_penalty",
+            "no_repeat_ngram_size",
+            "max_new_tokens",
         )
         for task, current in list(_client.sampling_params.items()):
             params = {name: getattr(current, name, None) for name in parameter_names}

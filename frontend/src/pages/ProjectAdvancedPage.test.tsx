@@ -1,6 +1,7 @@
 // @vitest-environment jsdom
-import { afterEach, describe, expect, it, vi } from 'vitest'
+
 import { cleanup, fireEvent, render, screen, waitFor } from '@testing-library/react'
+import { afterEach, describe, expect, it, vi } from 'vitest'
 import '@testing-library/jest-dom/vitest'
 import { MemoryRouter, Route, Routes, useNavigate } from 'react-router'
 import { apiGet, apiPut } from '../lib/api'
@@ -14,10 +15,18 @@ vi.mock('../lib/api', () => ({
 }))
 vi.mock('../app/auth', () => ({ useAuth: () => ({ enabled: false, user: null }) }))
 vi.mock('../app/inference', () => ({ useInference: () => ({ adapterId: 'local-ocr' }) }))
-vi.mock('../studio/components/LabelsEditor', () => ({ default: () => <div data-testid="labels-editor" /> }))
-vi.mock('../studio/components/ConventionsChecklist', () => ({ default: () => <div data-testid="conventions" /> }))
-vi.mock('../studio/components/TableHintEditor', () => ({ default: () => <div data-testid="table-hint" /> }))
-vi.mock('../studio/components/TableGuardToggle', () => ({ default: () => <div data-testid="table-guard" /> }))
+vi.mock('../studio/components/LabelsEditor', () => ({
+  default: () => <div data-testid="labels-editor" />,
+}))
+vi.mock('../studio/components/ConventionsChecklist', () => ({
+  default: () => <div data-testid="conventions" />,
+}))
+vi.mock('../studio/components/TableHintEditor', () => ({
+  default: () => <div data-testid="table-hint" />,
+}))
+vi.mock('../studio/components/TableGuardToggle', () => ({
+  default: () => <div data-testid="table-guard" />,
+}))
 
 type Deferred<T> = {
   promise: Promise<T>
@@ -76,11 +85,14 @@ describe('ProjectAdvancedPage', () => {
         if (path === '/projects/1/labels') return Promise.resolve({ labels: [] })
         return Promise.resolve({ items: [] })
       }
-      if (path === '/projects/2') return Promise.resolve({ id: 2, name: 'Project B', pages_count: 0 })
+      if (path === '/projects/2')
+        return Promise.resolve({ id: 2, name: 'Project B', pages_count: 0 })
       if (path === '/projects/2/study-protocol') return Promise.resolve(protocolB)
       if (path === '/projects/2/labels') return Promise.resolve({ labels: [] })
-      if (path === '/system/domain-profiles') return Promise.resolve({ items: [{ id: 'generic', name: 'Generic' }] })
-      if (path === '/system/model-adapters') return Promise.resolve({ items: [{ adapter_id: 'local-ocr', display_name: 'OCR' }] })
+      if (path === '/system/domain-profiles')
+        return Promise.resolve({ items: [{ id: 'generic', name: 'Generic' }] })
+      if (path === '/system/model-adapters')
+        return Promise.resolve({ items: [{ adapter_id: 'local-ocr', display_name: 'OCR' }] })
       return Promise.resolve({ items: [] })
     })
 
