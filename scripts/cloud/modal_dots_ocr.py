@@ -81,7 +81,6 @@ def serve():
         "vllm", "serve", MODEL_ID,
         "--host", "0.0.0.0",
         "--port", str(PORT),
-        "--gpu-memory-utilization", "0.9",
         "--trust-remote-code",
         "--chat-template-content-format", "string",
         "--served-model-name", "dots-mocr",
