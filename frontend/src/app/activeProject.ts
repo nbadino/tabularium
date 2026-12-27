@@ -72,16 +72,27 @@ export function useProjects(
 
   useEffect(() => {
     let alive = true
-    apiGet<{ items: Project[] }>('/projects')
-      .then((r) => {
-        if (!alive) return
-        setProjects(r.items)
-        const id = routeId ?? pickActive(r.items)
-        if (id != null) pick.current(id)
-      })
-      .catch((e) => {
-        if (alive) fail.current?.(e)
-      })
+    if (routeId != null) {
+      pick.current(routeId)
+      apiGet<Project>(`/projects/${routeId}`)
+        .then((project) => {
+          if (alive) setProjects([project])
+        })
+        .catch((e) => {
+          if (alive) fail.current?.(e)
+        })
+    } else {
+      apiGet<{ items: Project[] }>('/projects')
+        .then((r) => {
+          if (!alive) return
+          setProjects(r.items)
+          const id = pickActive(r.items)
+          if (id != null) pick.current(id)
+        })
+        .catch((e) => {
+          if (alive) fail.current?.(e)
+        })
+    }
     return () => {
       alive = false
     }

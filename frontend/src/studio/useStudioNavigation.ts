@@ -5,16 +5,24 @@
  * page, with the error. The URL always says where one is, so a refresh or a link reopen the same
  * point.
  */
-import { useEffect, useMemo } from 'react'
+import { useEffect, useMemo, useRef } from 'react'
 import { useSearchParams } from 'react-router'
 import { useProjects, useRouteProjectId, writeActiveProject } from '../app/activeProject'
 import { apiGet } from '../lib/api'
-import { loadImageSize, scaleRatio } from '../lib/coords'
+import { loadImageSize, scaleRatio, type PixelSize } from '../lib/coords'
 import { API_BASE } from '../lib/endpoints'
 import type { LabelDef, PageItem, ReviewQueueOut } from '../lib/types'
 import { fetchNextTask, type OpenPage } from './useOpenPage'
 import { fetchBlocks, type PageBlocks } from './usePageBlocks'
 import { fetchRun, useRequestedRun } from './useReviewRun'
+
+type PagePrefetch = {
+  pageId: number
+  projectId: number
+  url: string
+  size: Promise<PixelSize>
+  blocks: ReturnType<typeof fetchBlocks>
+}
 
 /** Work the person can do on the page now, as the server says. */
 const isMine = (p: PageItem) => Boolean(p.work?.can_submit || p.work?.can_review)
@@ -37,6 +45,14 @@ export function useStudioNavigation({ open, blocks, onLeavePage, onError }: {
   const requestedRun = useRequestedRun()
   const { projectId, pages, page, reviewRun, navBusy, setNavBusy, pageIdRef, loadSums } = open
   const { ann } = blocks
+  const prefetchRef = useRef<PagePrefetch | null>(null)
+  const initialPrefetchStartedRef = useRef(false)
+  const navSeqRef = useRef(0)
+
+  useEffect(() => () => {
+    navSeqRef.current += 1
+    prefetchRef.current = null
+  }, [])
 
   // The list counts the drafts of the open page as they are verified, without reading it again.
   const draftCount = useMemo(
@@ -83,8 +99,25 @@ export function useStudioNavigation({ open, blocks, onLeavePage, onError }: {
     open.setQueued(false)
     open.setPreviewUrl(null)
     ann.reset()
+    const seq = ++navSeqRef.current
+    prefetchRef.current = null
     if (pid === '') return
     open.setPagesLoading(true)
+    // When opening a deep-linked page on mount, start fetching its preview and annotations
+    // alongside the project's page list instead of waiting for the list to resolve first.
+    if (
+      !initialPrefetchStartedRef.current &&
+      requestedPage != null &&
+      (requestedProject == null || requestedProject === pid)
+    ) {
+      initialPrefetchStartedRef.current = true
+      const url = `${API_BASE}/pages/${requestedPage}/preview`
+      const size = loadImageSize(url)
+      const pendingBlocks = fetchBlocks(requestedPage)
+      size.catch(() => undefined)
+      pendingBlocks.catch(() => undefined)
+      prefetchRef.current = { pageId: requestedPage, projectId: pid, url, size, blocks: pendingBlocks }
+    }
     try {
       const [run, list, { labels }, nextTask, queue] = await Promise.all([
         requestedRun && (requestedProject == null || requestedProject === pid)
@@ -97,27 +130,41 @@ export function useStudioNavigation({ open, blocks, onLeavePage, onError }: {
           ? apiGet<ReviewQueueOut>(`/projects/${pid}/review-queue`)
           : null,
       ])
+      if (navSeqRef.current !== seq) return
+      let resolvedPages: PageItem[]
       if (run) {
         const byId = new Map(list.items.map((item) => [item.id, item]))
-        open.setPages((run.items ?? []).map((item) => byId.get(item.page_id)).filter((item): item is PageItem => Boolean(item)))
+        resolvedPages = (run.items ?? []).map((item) => byId.get(item.page_id)).filter((item): item is PageItem => Boolean(item))
+        open.setPages(resolvedPages)
         open.setReviewRun(run)
       } else if (queue) {
         const byId = new Map(list.items.map((item) => [item.id, item]))
         const ids = queue.items.map((item) => item.page_id)
         // The page asked for may have left the queue since: it still opens, first.
         if (requestedPage != null && !ids.includes(requestedPage)) ids.unshift(requestedPage)
-        open.setPages(ids.map((id) => byId.get(id)).filter((item): item is PageItem => Boolean(item)))
+        resolvedPages = ids.map((id) => byId.get(id)).filter((item): item is PageItem => Boolean(item))
+        open.setPages(resolvedPages)
         open.setQueued(true)
       } else {
-        open.setPages(list.items)
+        resolvedPages = list.items
+        open.setPages(resolvedPages)
+      }
+      if (
+        prefetchRef.current &&
+        (prefetchRef.current.projectId !== pid || !resolvedPages.some((item) => item.id === prefetchRef.current?.pageId))
+      ) {
+        prefetchRef.current = null
       }
       open.setNextTask(nextTask)
       open.setLabels(labels)
       ann.setActiveLabel(labels.some((l) => l.name === 'Text') ? 'Text' : labels[0]?.name ?? 'Text')
     } catch (e) {
-      onError(e)
+      if (navSeqRef.current === seq) {
+        prefetchRef.current = null
+        onError(e)
+      }
     } finally {
-      open.setPagesLoading(false)
+      if (navSeqRef.current === seq) open.setPagesLoading(false)
     }
   }
 
@@ -150,23 +197,33 @@ export function useStudioNavigation({ open, blocks, onLeavePage, onError }: {
       }, { replace: true })
     }
     blocks.setDrafts([])
-    const url = `${API_BASE}/pages/${pid}/preview`
+    const seq = ++navSeqRef.current
+    const prefetched = prefetchRef.current
+    prefetchRef.current = null
+    const matched = prefetched && prefetched.pageId === pid && prefetched.projectId === projectId ? prefetched : null
+    const url = matched?.url ?? `${API_BASE}/pages/${pid}/preview`
     open.setPreviewUrl(url)
     // The blocks are requested together with the image, not after it: its size
     // is only needed to apply them, and waiting for the preview (hundreds of KB)
     // before asking for them made every page open noticeably slower.
-    const pending = fetchBlocks(pid)
-    pending.catch(() => undefined) // the await below reports the error
+    const pendingSize = matched?.size ?? loadImageSize(url)
+    const pendingBlocks = matched?.blocks ?? fetchBlocks(pid)
+    pendingSize.catch(() => undefined)
+    pendingBlocks.catch(() => undefined) // the await below reports the error
     try {
-      const size = await loadImageSize(url)
+      const size = await pendingSize
+      if (navSeqRef.current !== seq) return
       open.setPreviewSize(size)
       const ratio = size.w > 0 ? scaleRatio(size, { w: p.width, h: p.height }) : 1
-      await blocks.apply(p, ratio, pending)
+      const rep = await pendingBlocks
+      if (navSeqRef.current !== seq) return
+      await blocks.apply(p, ratio, Promise.resolve(rep))
+      if (navSeqRef.current !== seq) return
       if (requestedBlock != null && requestedPage === p.id) ann.setSelectedId(`srv-${requestedBlock}`)
     } catch (e) {
-      onError(e)
+      if (navSeqRef.current === seq) onError(e)
     } finally {
-      setNavBusy(false)
+      if (navSeqRef.current === seq) setNavBusy(false)
     }
   }
 
@@ -176,10 +233,10 @@ export function useStudioNavigation({ open, blocks, onLeavePage, onError }: {
   // The bulk results open the page to verify directly. The link is reproducible and does not
   // depend on the project remembered in the last browser.
   useEffect(() => {
-    if (requestedProject != null && projectId !== requestedProject && projects.some((p) => p.id === requestedProject)) {
+    if (routeProjectId == null && requestedProject != null && projectId !== requestedProject && projects.some((p) => p.id === requestedProject)) {
       void openProject(requestedProject)
     }
-  }, [requestedProject, projectId, projects])
+  }, [routeProjectId, requestedProject, projectId, projects])
 
   useEffect(() => {
     if (requestedPage != null && page?.id !== requestedPage && pages.some((p) => p.id === requestedPage) && !navBusy) {
