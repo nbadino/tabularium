@@ -1,10 +1,10 @@
 import { useEffect, useMemo, useRef, useState } from 'react'
 import { useQuery, useQueryClient } from '@tanstack/react-query'
-import { projectPath } from '../app/projectPaths'
+import { modelsHubPath, projectPath } from '../app/projectPaths'
 import { Link, useSearchParams } from 'react-router'
 import { apiGet, apiPost } from '../lib/api'
 import { POLLING_QUERY_DEFAULTS, queryKeys } from '../lib/queries'
-import ConsensusPanel, { type SavedModel } from './ConsensusPanel'
+import { ConsensusLauncher, ConsensusRunTray, useConsensusState, type SavedModel } from './ConsensusPanel'
 import { ApiError } from '../lib/api'
 import type { PageItem, PrefillEngines, RecognitionRun, SystemInfo } from '../lib/types'
 import { canUseSavedModel, defaultRecognitionEngine, savedModelOf, type RecognitionEngine } from '../lib/defaultEngine'
@@ -118,6 +118,7 @@ export default function RecognizePage() {
   // nothing to serve or stop. Shared with the comparison panel, which saves and
   // deletes them and where each user adds their key.
   const [savedModels, setSavedModels] = useState<SavedModel[]>([])
+  const [launchMode, setLaunchMode] = useState<'single' | 'compare'>('single')
   const savedModelId = savedModelOf(engine)
   const savedModel = savedModelId == null ? null : savedModels.find((item) => item.id === savedModelId) ?? null
   // Models that read whole documents (Unlimited-OCR 2) get the pages together;
@@ -220,6 +221,8 @@ export default function RecognizePage() {
   }
 
   const routeProjectId = useRouteProjectId()
+  const consensus = useConsensusState(projectId, setSavedModels)
+  const modelsUrl = projectId !== '' ? modelsHubPath(projectPath(projectId, 'riconoscimenti')) : '/modelli'
 
   const projects = useProjects((pid) => void onProject(Number(params.get('project')) || pid), setError)
   const currentProject = projects.find((p) => p.id === projectId) ?? null
@@ -410,7 +413,8 @@ export default function RecognizePage() {
       )}
       {current && <div className="mb-3"><RunSummary run={current} canEdit={canEdit} onChange={(next) => setCurrent((before) => (before ? { ...before, ...next, items: before.items } : next))} onError={setError} /></div>}
 
-      <div className="grid grid-cols-1 gap-3 xl:grid-cols-[minmax(0,1fr)_360px]">
+      <div className="grid grid-cols-1 gap-3 xl:grid-cols-[minmax(0,1fr)_360px] items-start">
+        <div className="min-w-0 space-y-3">
         <Module tab={t('recognition.pages')} flush aux={<span>{t('recognition.selected', { n: selected.size })} <span className="text-[color:var(--color-ink-3)]">· {t('recognition.rangeHint')}</span></span>}>
           <div className="flex flex-wrap items-end gap-3 border-b border-[color:var(--color-rule)] p-3">
             {routeProjectId == null && (
@@ -527,11 +531,51 @@ export default function RecognizePage() {
           )}
         </Module>
 
+        <ConsensusRunTray
+          consensus={consensus}
+          fallbackPageId={[...selected][0]}
+          canEdit={canEdit}
+        />
+        </div>
+
         <div className="space-y-3">
           {/* The panel stays in view while the list scrolls: whoever chooses pages at the bottom
-              has the model and "Start" within reach without going back up. The recent runs scroll
-              below it. */}
-          <div className="space-y-3 xl:sticky xl:top-0 xl:z-10 xl:max-h-[calc(100vh-7rem)] xl:overflow-y-auto xl:pr-2 xl:bg-[color:var(--color-sheet)]">
+              has the mode switch, model and "Start" within reach without going back up. */}
+          <div className="space-y-3 xl:sticky xl:top-0 xl:z-10 xl:bg-[color:var(--color-sheet)]">
+          <div
+            role="tablist"
+            aria-label={t('recognition.modeLabel')}
+            className="grid grid-cols-2 rounded-[var(--radius-sm)] border border-[color:var(--color-rule)] bg-[color:var(--color-fill)] p-1"
+          >
+            <button
+              type="button"
+              role="tab"
+              aria-selected={launchMode === 'single'}
+              onClick={() => setLaunchMode('single')}
+              className={`h-8 rounded-[3px] text-[12px] transition-colors ${
+                launchMode === 'single'
+                  ? 'border border-[color:var(--color-rule-strong)] bg-[color:var(--color-sheet)] font-semibold text-[color:var(--color-ink)]'
+                  : 'font-medium text-[color:var(--color-ink-2)] hover:text-[color:var(--color-ink)]'
+              }`}
+            >
+              {t('recognition.modeSingle')}
+            </button>
+            <button
+              type="button"
+              role="tab"
+              aria-selected={launchMode === 'compare'}
+              onClick={() => setLaunchMode('compare')}
+              className={`h-8 rounded-[3px] text-[12px] transition-colors ${
+                launchMode === 'compare'
+                  ? 'border border-[color:var(--color-rule-strong)] bg-[color:var(--color-sheet)] font-semibold text-[color:var(--color-ink)]'
+                  : 'font-medium text-[color:var(--color-ink-2)] hover:text-[color:var(--color-ink)]'
+              }`}
+            >
+              {t('recognition.modeCompare')}
+            </button>
+          </div>
+
+          {launchMode === 'single' ? (
           <Module tab={t('recognition.newRun')}>
             <Field label={t('recognition.engine')}>
               <select
@@ -566,10 +610,15 @@ export default function RecognizePage() {
             {savedModelId == null && (!inference.enabled || !modelAvailable) && (
               <p className="mt-1 text-[11px] text-[color:var(--color-ink-2)]">
                 {t('recognition.activeModelUnavailableHint')}{' '}
-                <Link to="/modelli" className="font-semibold underline underline-offset-2">{t('recognition.configureInModels')}</Link>
+                <Link to={modelsUrl} className="font-semibold underline underline-offset-2">{t('recognition.configureInModels')}</Link>
               </p>
             )}
-            {savedModelNoKey && <Notice tone="warn">{t('recognition.savedModelNoKey')}</Notice>}
+            {savedModelNoKey && (
+              <Notice tone="warn">
+                {t('recognition.savedModelNoKey')}{' '}
+                <Link to={modelsUrl} className="font-semibold underline underline-offset-2">{t('recognition.manageModelsAndKeys')}</Link>
+              </Notice>
+            )}
             {engine === 'model' && !inference.isCloud && runtimeWarning?.vram_warning && (
               <Notice tone="warn">{runtimeWarning.vram_warning}</Notice>
             )}
@@ -628,7 +677,7 @@ export default function RecognizePage() {
                 </Badge>
               </div>
               {engine === 'model' && (
-                <Link to="/modelli" className="mt-2 inline-block text-[11px] font-semibold no-underline">
+                <Link to={modelsUrl} className="mt-2 inline-block text-[11px] font-semibold no-underline">
                   {inference.enabled ? t('recognition.changeModel') : t('recognition.chooseModel')}
                 </Link>
               )}
@@ -645,19 +694,19 @@ export default function RecognizePage() {
                 <span><b className="font-semibold">{t('recognition.stopAfter')}</b><span className="mt-0.5 block text-[11px] text-[color:var(--color-ink-3)]">{t('recognition.stopAfterHint')}</span></span>
               </label>
             )}
-            <button type="button" onClick={onStartClick} disabled={!canEdit || backendRestartRequired || busy || projectId === '' || selected.size === 0 || !modelReady} className="btn btn-primary mt-4">
+            <button type="button" onClick={onStartClick} disabled={!canEdit || backendRestartRequired || busy || projectId === '' || selected.size === 0 || !modelReady} className="btn btn-primary mt-4 w-full justify-center">
               <IconPlayground size={13} />{busy ? t('recognition.starting') : t('recognition.start')}
             </button>
           </Module>
-
-          <ConsensusPanel
-            onProfilesChange={setSavedModels}
-            projectId={projectId}
-            pageIds={[...selected]}
-            canManage={canManageInference}
-            canEdit={canEdit}
-            currentModel={nameOf(inference.adapterId) ?? inference.model ?? ''}
-          />
+          ) : (
+            <ConsensusLauncher
+              consensus={consensus}
+              projectId={projectId}
+              pageIds={[...selected]}
+              canEdit={canEdit}
+              modelsUrl={modelsUrl}
+            />
+          )}
           </div>
 
           <Collapsible tab={t('recognition.recent')} quiet flush>

@@ -1156,6 +1156,7 @@ export interface BenchmarkTarget {
   url?: string
   model?: string
   provider?: string
+  profile_id?: number
 }
 
 export interface BenchmarkEntry {

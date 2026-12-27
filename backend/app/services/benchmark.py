@@ -68,6 +68,34 @@ def _cache_path(project_id: int, target: dict, page_id: int, revision: int, opti
     return _cache_dir(project_id) / key
 
 
+def resolve_profile_target(target: dict, *, user: dict | None = None, lang: str = "it") -> dict:
+    """Resolve a saved model `profile_id` into endpoint, adapter, model, provider, and user key."""
+    profile_id = target.get("profile_id")
+    if profile_id is None:
+        return target
+    from ..adapters import compute_profiles as profilestore
+    from ..errors import AppError
+    from . import model_keys
+
+    row = profilestore.get(int(profile_id))
+    if row is None:
+        raise AppError(404, "compute_profile_not_found")
+    profile = dict(row)
+    try:
+        api_key = model_keys.key_for(profile, (user or {}).get("id"))
+    except model_keys.MissingKey as exc:
+        raise AppError(409, "saved_model_key_missing", params={"name": exc.name}) from exc
+    resolved = {
+        "adapter_id": str(profile["model_adapter_id"]),
+        "url": str(profile.get("endpoint") or ""),
+        "model": str(profile.get("served_model_name") or ""),
+        "provider": str(profile.get("provider") or "custom"),
+    }
+    if api_key:
+        resolved["api_key"] = api_key
+    return resolved
+
+
 def _target_client(target: dict):
     """Client for one candidate, independent of the active profile."""
     try:

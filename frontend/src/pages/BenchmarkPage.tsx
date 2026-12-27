@@ -5,14 +5,16 @@
  * annotation: all the blocks confirmed). The reference is the human annotation; the benchmark
  * does not write to the DB, it only produces a report on disk.
  */
-import { projectPath } from '../app/projectPaths'
-import { useEffect, useState } from 'react'
+import { modelsHubPath, projectPath } from '../app/projectPaths'
+import { useEffect, useMemo, useState } from 'react'
 import { Link } from 'react-router'
 import { useQuery, useQueryClient } from '@tanstack/react-query'
 import { apiGet, apiPost } from '../lib/api'
 import { POLLING_QUERY_DEFAULTS, queryKeys } from '../lib/queries'
 import type { BenchStatus, BenchmarkReport, BenchmarkTarget } from '../lib/types'
 import type { ModelItem } from '../app/models/registry'
+import type { SavedModel } from '../app/models/SavedModelsSection'
+import { canUseSavedModel } from '../lib/defaultEngine'
 import { ErrorNotice, Field, Module, Notice, Loading, PageHeader, Badge } from '../app/ui'
 import { useProjects, useRouteProjectId, writeActiveProject } from '../app/activeProject'
 import { useInference } from '../app/inference'
@@ -38,6 +40,9 @@ export default function BenchmarkPage() {
   const nameOf = useModelNames()
   const [projectId, setProjectId] = useState<number | ''>('')
   const [adapters, setAdapters] = useState<ModelItem[]>([])
+  const [savedModels, setSavedModels] = useState<SavedModel[]>([])
+  const [selectedProfileIds, setSelectedProfileIds] = useState<Set<number>>(new Set())
+  const [useActiveModel, setUseActiveModel] = useState(false)
   const [targets, setTargets] = useState<BenchmarkTarget[]>([])
   const [pages, setPages] = useState<BenchPage[]>([])
   const [pagesLoading, setPagesLoading] = useState(false)
@@ -59,18 +64,44 @@ export default function BenchmarkPage() {
   }
   const routeProjectId = useRouteProjectId()
   const projects = useProjects(onProject, setError)
+  const modelsUrl = projectId !== '' ? modelsHubPath(projectPath(projectId, 'fine-tuning/confronta')) : '/modelli'
 
   useEffect(() => {
-    apiGet<{ items: ModelItem[] }>('/models').then((out) => setAdapters(out.items)).catch(() => {})
+    apiGet<{ items?: ModelItem[] }>('/models').then((out) => setAdapters(out.items ?? [])).catch(() => {})
+    apiGet<{ items?: SavedModel[] }>('/consensus/profiles').then((out) => setSavedModels(out.items ?? [])).catch(() => {})
   }, [])
 
+  const hasActiveModel = Boolean(inference.enabled && inference.configured && inference.adapterId)
   useEffect(() => {
-    setTargets((current) =>
-      current.length > 0
-        ? current
-        : [{ adapter_id: inference.adapterId ?? '', url: inference.url, model: inference.model }],
-    )
-  }, [inference.adapterId, inference.url, inference.model])
+    if (hasActiveModel && inference.available) setUseActiveModel(true)
+  }, [hasActiveModel, inference.available])
+
+  const effectiveTargets = useMemo<BenchmarkTarget[]>(() => {
+    const list: BenchmarkTarget[] = []
+    if (useActiveModel && hasActiveModel && inference.adapterId) {
+      list.push({
+        adapter_id: inference.adapterId,
+        url: inference.url,
+        model: inference.model,
+        provider: inference.provider ?? undefined,
+      })
+    }
+    for (const profile of savedModels) {
+      if (selectedProfileIds.has(profile.id) && canUseSavedModel(profile)) {
+        list.push({
+          adapter_id: profile.model_adapter_id,
+          url: profile.endpoint ?? '',
+          model: profile.served_model_name,
+          provider: profile.provider,
+          profile_id: profile.id,
+        })
+      }
+    }
+    for (const custom of targets) {
+      if (custom.adapter_id) list.push(custom)
+    }
+    return list
+  }, [useActiveModel, hasActiveModel, inference.adapterId, inference.url, inference.model, inference.provider, savedModels, selectedProfileIds, targets])
 
   useEffect(() => {
     setPages([])
@@ -142,7 +173,7 @@ export default function BenchmarkPage() {
 
   const run = async () => {
     if (projectId === '') return
-    const clean = targets.filter((x) => x.adapter_id)
+    const clean = effectiveTargets.filter((x) => x.adapter_id)
     if (clean.length === 0) return
     setError(null)
     setReport(null)
@@ -168,75 +199,159 @@ export default function BenchmarkPage() {
 
       {error != null && <div className="mb-3"><ErrorNotice error={error} onDismiss={() => setError(null)} /></div>}
 
-      <Module tab={t('benchmark.run')}>
-        {routeProjectId == null && (
-        <Field label={t('benchmark.project')}>
-          <select
-            value={projectId}
-            onChange={(e) => onProject(e.target.value === '' ? '' : Number(e.target.value))}
-            className="fld"
-          >
-            <option value="">{t('common.chooseProject')}</option>
-            {projects.map((p) => (
-              <option key={p.id} value={p.id}>{p.name}</option>
-            ))}
-          </select>
-        </Field>
-        )}
-      </Module>
+      {routeProjectId == null && (
+        <div className="mb-3">
+          <Module tab={t('benchmark.run')}>
+            <Field label={t('benchmark.project')}>
+              <select
+                value={projectId}
+                onChange={(e) => onProject(e.target.value === '' ? '' : Number(e.target.value))}
+                className="fld"
+              >
+                <option value="">{t('common.chooseProject')}</option>
+                {projects.map((p) => (
+                  <option key={p.id} value={p.id}>{p.name}</option>
+                ))}
+              </select>
+            </Field>
+          </Module>
+        </div>
+      )}
 
       {projectId !== '' && (
         <>
           <div className="mb-3">
-            <Module tab={t('benchmark.models')}>
-              <div className="space-y-1">
-                {adapters.map((m) => {
-                  const ticked = targets.some((x) => x.adapter_id === m.adapter_id)
-                  const local = Boolean(m.local?.runnable)
-                  return (
-                    <div key={m.adapter_id} className="border-b border-[color:var(--color-rule)] py-1.5">
-                      <label className="flex items-center gap-2 text-[12px]">
-                        <input
-                          type="checkbox"
-                          checked={ticked}
-                          onChange={(e) => {
-                            if (e.target.checked) {
-                              const defModel = m.served_model_name || m.local?.mlx_repo || m.adapter_id
-                              const defUrl = m.adapter_id === inference.adapterId
-                                ? inference.url
-                                : local ? 'http://127.0.0.1:8888/v1' : ''
-                              setTargets((list) => [...list, { adapter_id: m.adapter_id, url: defUrl, model: defModel }])
-                            } else {
-                              setTargets((list) => list.filter((x) => x.adapter_id !== m.adapter_id))
-                            }
-                          }}
-                        />
-                        <span className="font-semibold">{m.display_name}</span>
-                        <Badge tone={local ? 'ok' : 'neutral'}>{local ? t('benchmark.local') : t('benchmark.remote')}</Badge>
-                        {local && <span className="text-[10px] text-[color:var(--color-ink-3)]">{m.local?.runtime ?? ''}</span>}
-                      </label>
-                      {ticked && (
-                        <div className="mt-1 grid gap-2 pl-6 sm:grid-cols-2">
-                          <input
-                            className="fld fld-mono"
-                            value={targets.find((x) => x.adapter_id === m.adapter_id)?.url ?? ''}
-                            onChange={(e) => patch(targets.findIndex((x) => x.adapter_id === m.adapter_id), { url: e.target.value })}
-                            placeholder="http://127.0.0.1:8888/v1"
-                          />
-                          <input
-                            className="fld fld-mono"
-                            value={targets.find((x) => x.adapter_id === m.adapter_id)?.model ?? ''}
-                            onChange={(e) => patch(targets.findIndex((x) => x.adapter_id === m.adapter_id), { model: e.target.value })}
-                            placeholder="MonkeyOCRv2"
-                          />
-                        </div>
-                      )}
-                    </div>
-                  )
-                })}
-                {targets.some((x) => adapters.find((m) => m.adapter_id === x.adapter_id)?.local?.runnable) && (
-                  <p className="pt-1 text-[11px] text-[color:var(--color-ink-3)]">{t('benchmark.localHint')}</p>
+            <Module
+              tab={t('benchmark.models')}
+              aux={
+                <Link to={modelsUrl} className="text-[11px] font-semibold hover:underline">
+                  {t('benchmark.manageModels')}
+                </Link>
+              }
+            >
+              <div className="space-y-2">
+                {hasActiveModel && (
+                  <label className="flex items-center justify-between gap-2 rounded-[var(--radius-sm)] border border-[color:var(--color-rule)] px-3 py-2 text-[12px] cursor-pointer hover:border-[color:var(--color-rule-strong)]">
+                    <span className="flex min-w-0 items-center gap-2">
+                      <input
+                        type="checkbox"
+                        checked={useActiveModel}
+                        onChange={(e) => setUseActiveModel(e.target.checked)}
+                      />
+                      <span className="truncate font-semibold">
+                        {nameOf(inference.adapterId) ?? (inference.model || inference.adapterId)}
+                      </span>
+                      <Badge tone="neutral">{t('benchmark.activeModel')}</Badge>
+                    </span>
+                    <Badge tone={inference.available ? 'ok' : 'warn'}>
+                      {inference.available ? t('recognition.modelReady') : t('recognition.modelUnreachable')}
+                    </Badge>
+                  </label>
                 )}
+
+                {savedModels.length > 0 && (
+                  <div className="space-y-1.5" data-testid="benchmark-saved-models">
+                    <div className="lbl">{t('benchmark.savedModels')}</div>
+                    {savedModels.map((profile) => {
+                      const ready = canUseSavedModel(profile)
+                      return (
+                        <label
+                          key={profile.id}
+                          className={`flex items-center justify-between gap-2 rounded-[var(--radius-sm)] border border-[color:var(--color-rule)] px-3 py-2 text-[12px] ${
+                            ready ? 'cursor-pointer hover:border-[color:var(--color-rule-strong)]' : 'opacity-70'
+                          }`}
+                        >
+                          <span className="flex min-w-0 items-center gap-2">
+                            <input
+                              type="checkbox"
+                              disabled={!ready}
+                              checked={selectedProfileIds.has(profile.id) && ready}
+                              onChange={(e) =>
+                                setSelectedProfileIds((prev) => {
+                                  const next = new Set(prev)
+                                  if (e.target.checked) next.add(profile.id)
+                                  else next.delete(profile.id)
+                                  return next
+                                })
+                              }
+                            />
+                            <span className="truncate font-semibold">{profile.name}</span>
+                            <span className="mono truncate text-[11px] text-[color:var(--color-ink-3)]">
+                              {profile.served_model_name}
+                            </span>
+                          </span>
+                          <Badge tone={ready ? 'ok' : 'warn'}>
+                            {ready ? t('recognition.modelReady') : t('recognition.keyMissing')}
+                          </Badge>
+                        </label>
+                      )
+                    })}
+                  </div>
+                )}
+
+                {!hasActiveModel && savedModels.length === 0 && (
+                  <p className="text-[12px] text-[color:var(--color-ink-2)]">
+                    {t('consensus.noProfiles')}{' '}
+                    <Link to={modelsUrl} className="font-semibold underline underline-offset-2">
+                      {t('benchmark.manageModels')}
+                    </Link>
+                  </p>
+                )}
+
+                <details className="pt-2 border-t border-[color:var(--color-rule)]" data-testid="benchmark-custom-endpoints">
+                  <summary className="cursor-pointer text-[12px] font-semibold text-[color:var(--color-ink-2)]">
+                    {t('benchmark.customEndpoints')}
+                  </summary>
+                  <div className="mt-2 space-y-1">
+                    {adapters.map((m) => {
+                      const ticked = targets.some((x) => x.adapter_id === m.adapter_id)
+                      const local = Boolean(m.local?.runnable)
+                      return (
+                        <div key={m.adapter_id} className="border-b border-[color:var(--color-rule)] py-1.5">
+                          <label className="flex items-center gap-2 text-[12px]">
+                            <input
+                              type="checkbox"
+                              checked={ticked}
+                              onChange={(e) => {
+                                if (e.target.checked) {
+                                  const defModel = m.served_model_name || m.local?.mlx_repo || m.adapter_id
+                                  const defUrl = m.adapter_id === inference.adapterId
+                                    ? inference.url
+                                    : local ? 'http://127.0.0.1:8888/v1' : ''
+                                  setTargets((list) => [...list, { adapter_id: m.adapter_id, url: defUrl, model: defModel }])
+                                } else {
+                                  setTargets((list) => list.filter((x) => x.adapter_id !== m.adapter_id))
+                                }
+                              }}
+                            />
+                            <span className="font-semibold">{m.display_name}</span>
+                            <Badge tone={local ? 'ok' : 'neutral'}>{local ? t('benchmark.local') : t('benchmark.remote')}</Badge>
+                            {local && <span className="text-[10px] text-[color:var(--color-ink-3)]">{m.local?.runtime ?? ''}</span>}
+                          </label>
+                          {ticked && (
+                            <div className="mt-1 grid gap-2 pl-6 sm:grid-cols-2">
+                              <input
+                                className="fld fld-mono"
+                                value={targets.find((x) => x.adapter_id === m.adapter_id)?.url ?? ''}
+                                onChange={(e) => patch(targets.findIndex((x) => x.adapter_id === m.adapter_id), { url: e.target.value })}
+                                placeholder="http://127.0.0.1:8888/v1"
+                              />
+                              <input
+                                className="fld fld-mono"
+                                value={targets.find((x) => x.adapter_id === m.adapter_id)?.model ?? ''}
+                                onChange={(e) => patch(targets.findIndex((x) => x.adapter_id === m.adapter_id), { model: e.target.value })}
+                                placeholder="MonkeyOCRv2"
+                              />
+                            </div>
+                          )}
+                        </div>
+                      )
+                    })}
+                    {targets.some((x) => adapters.find((m) => m.adapter_id === x.adapter_id)?.local?.runnable) && (
+                      <p className="pt-1 text-[11px] text-[color:var(--color-ink-3)]">{t('benchmark.localHint')}</p>
+                    )}
+                  </div>
+                </details>
               </div>
             </Module>
           </div>
@@ -287,7 +402,7 @@ export default function BenchmarkPage() {
                     {t('benchmark.tableOnly')}
                   </label>
                 </div>
-                <button type="button" className="btn btn-primary btn-sm mb-0.5 ml-auto" onClick={() => void run()} disabled={running || pagesLoading || readyPages.length === 0 || !targets.some((target) => target.adapter_id)}>
+                <button type="button" className="btn btn-primary btn-sm mb-0.5 ml-auto" onClick={() => void run()} disabled={running || pagesLoading || readyPages.length === 0 || !effectiveTargets.some((target) => target.adapter_id)}>
                   {running ? t('benchmark.running') : t('benchmark.run')}
                 </button>
               </div>

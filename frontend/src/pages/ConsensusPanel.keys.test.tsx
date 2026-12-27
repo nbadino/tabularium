@@ -6,7 +6,7 @@ import '@testing-library/jest-dom/vitest'
 import { MemoryRouter } from 'react-router'
 import { TestQueryProvider } from '../test/queryWrapper'
 import { setLocale } from '../i18n'
-import ConsensusPanel from './ConsensusPanel'
+import { SavedModelsSection } from '../app/models/SavedModelsSection'
 
 // An editor on the Lloyd's instance: the admin saved OCRia-1 and Gemini 4 Argon with
 // their own keys. The editor has added a key for Argon only.
@@ -21,7 +21,6 @@ vi.mock('../lib/api', () => ({
         { id: 3, name: 'OCRia-1', model_adapter_id: 'llamaindex-ocria-1', served_model_name: 'ocria-1', key_required: true, has_key: state.ocriaKey },
       ] }
     }
-    if (path.endsWith('/consensus-runs')) return { items: [] }
     return {}
   }),
   apiPost: vi.fn(),
@@ -37,18 +36,30 @@ vi.mock('../lib/api', () => ({
 }))
 vi.mock('../app/confirm', () => ({ useConfirm: () => async () => true }))
 
-afterEach(() => cleanup())
+afterEach(() => {
+  cleanup()
+  state.ocriaKey = false
+  puts.length = 0
+  deletes.length = 0
+})
 
-describe('ConsensusPanel: each user adds their own key', () => {
-  it('a model without the user’s key cannot be picked until they add one, and the key is never shown', async () => {
+describe('SavedModelsSection: each user adds their own key in Models hub', () => {
+  it('shows key status per saved model, lets editors add/remove their own key, and never displays the key', async () => {
     setLocale('it')
-    render(<TestQueryProvider><MemoryRouter><ConsensusPanel projectId={4} pageIds={[1, 2]} canManage={false} currentModel="" /></MemoryRouter></TestQueryProvider>)
+    render(
+      <TestQueryProvider>
+        <MemoryRouter>
+          <SavedModelsSection canManage={false} canEditKeys={true} currentModel="" />
+        </MemoryRouter>
+      </TestQueryProvider>,
+    )
     const ocria = (await screen.findByText('OCRia-1')).closest('li')!
     const argon = screen.getByText('Gemini 4 Argon').closest('li')!
-    expect(within(argon).getByRole('checkbox')).toBeEnabled()
     expect(within(argon).getByText('La tua chiave: aggiunta')).toBeInTheDocument()
-    expect(within(ocria).getByRole('checkbox')).toBeDisabled()
     expect(within(ocria).getByText('Aggiungi la tua chiave API per usarlo')).toBeInTheDocument()
+    // Non-admin editors cannot save or delete models
+    expect(screen.queryByTestId('save-model')).toBeNull()
+    expect(screen.queryByRole('button', { name: 'Elimina' })).toBeNull()
 
     await userEvent.click(within(ocria).getByRole('button', { name: 'Aggiungi la tua chiave' }))
     const input = within(ocria).getByLabelText('La tua chiave API per OCRia-1')
@@ -59,7 +70,6 @@ describe('ConsensusPanel: each user adds their own key', () => {
     expect(puts).toEqual([{ path: '/consensus/profiles/3/key', body: { api_key: 'llx-mine' } }])
     const updated = (await screen.findAllByText('La tua chiave: aggiunta')).map((el) => el.closest('li'))
     expect(updated).toHaveLength(2)
-    expect(within(screen.getByText('OCRia-1').closest('li')!).getByRole('checkbox')).toBeEnabled()
     expect(document.body.textContent).not.toContain('llx-mine')
 
     await userEvent.click(within(screen.getByText('OCRia-1').closest('li')!).getByRole('button', { name: 'Rimuovi' }))

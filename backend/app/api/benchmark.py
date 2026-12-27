@@ -36,6 +36,7 @@ class BenchmarkTarget(BaseModel):
     model: str | None = None
     provider: str | None = None
     api_key: str | None = None
+    profile_id: int | None = None
 
 
 class BenchmarkRequest(BaseModel):
@@ -63,20 +64,24 @@ def run_benchmark(
     project_id: int,
     payload: BenchmarkRequest,
     request: Request,
-    _auth: dict = Depends(require_resource(write=True)),
+    user: dict = Depends(require_resource(write=True)),
 ) -> dict:
     """Start the benchmark in the background (nothing is written to the DB)."""
     lang = parse_lang(request.headers.get("accept-language"))
     with connect() as conn:
         _get_project_or_404(conn, project_id)
+    resolved_targets = [
+        benchmod.resolve_profile_target(t.model_dump(exclude_none=True), user=user, lang=lang)
+        for t in payload.targets
+    ]
     # Same gate as Evaluate: a refused endpoint is a 400, and no request leaves.
-    for target in payload.targets:
-        if target.url:
-            validate_endpoint(target.url)
+    for target in resolved_targets:
+        if target.get("url"):
+            validate_endpoint(target["url"])
     try:
         return benchmod.start_benchmark(
             project_id,
-            [t.model_dump(exclude_none=True) for t in payload.targets],
+            resolved_targets,
             page_ids=payload.page_ids,
             limit=payload.limit,
             with_text=payload.with_text,
