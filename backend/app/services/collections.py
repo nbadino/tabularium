@@ -5,6 +5,7 @@ to "no collection", or they are deleted with the collection.
 """
 from __future__ import annotations
 
+from datetime import datetime, timezone
 import shutil
 from pathlib import Path
 
@@ -48,10 +49,10 @@ def delete_pages_for_project(
     page_ids: list[int],
     *,
     actor: dict | None,
-    action: str = "pages.deleted",
+    action: str = "pages.trashed",
     audit_extra: dict | None = None,
 ) -> list[dict]:
-    """Delete pages belonging to `project_id` and clean up owned upload/cache files.
+    """Soft-delete pages belonging to `project_id`, keeping files until permanent purge.
 
     Never deletes external source files in a server `archive_dir`.
     """
@@ -60,23 +61,20 @@ def delete_pages_for_project(
         return []
     if pagestore.in_active_recognition(unique_ids):
         raise PagesBusy()
-    deleted: list[dict] = []
+    deleted_at = datetime.now(timezone.utc).isoformat(timespec="seconds")
+    raw_uid = actor.get("id") if actor else None
+    deleted_by = int(raw_uid) if raw_uid is not None and int(raw_uid) > 0 else None
+    trashed: list[dict] = []
     with connect() as conn:
-        deleted = pagestore.delete_rows(conn, project_id, unique_ids)
-        if deleted:
+        trashed = pagestore.soft_delete_rows(
+            conn, project_id, unique_ids, deleted_at=deleted_at, deleted_by=deleted_by
+        )
+        if trashed:
             auditsvc.record(
                 conn, actor, action, resource_type="project", resource_id=project_id,
-                payload={"page_ids": [row["id"] for row in deleted], **(audit_extra or {})},
+                payload={"page_ids": [row["id"] for row in trashed], **(audit_extra or {})},
             )
-        orphans = {
-            row["abs_path"] for row in deleted
-            if _owned_upload(project_id, row["abs_path"]) and not pagestore.path_in_use(conn, row["abs_path"])
-        }
-    for row in deleted:
-        _remove_page_files(int(row["id"]))
-    for path in orphans:
-        Path(path).unlink(missing_ok=True)
-    return deleted
+    return trashed
 
 
 def delete_collection(project_id: int, collection_id: int, *, pages: str, actor: dict | None) -> dict:

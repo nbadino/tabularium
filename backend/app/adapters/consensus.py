@@ -31,7 +31,7 @@ def create(
         found = {
             int(row["id"])
             for row in conn.execute(
-                f"SELECT id FROM pages WHERE project_id=? AND id IN ({placeholders})",
+                f"SELECT id FROM pages WHERE project_id=? AND deleted_at IS NULL AND id IN ({placeholders})",
                 (project_id, *page_ids),
             )
         }

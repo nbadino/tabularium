@@ -61,7 +61,8 @@ def rename(project_id: int, collection_id: int, name: str) -> dict[str, Any] | N
 
 def page_ids(project_id: int, collection_id: int, conn) -> list[int]:
     rows = conn.execute(
-        "SELECT id FROM pages WHERE project_id=? AND collection_id=?", (project_id, collection_id)
+        "SELECT id FROM pages WHERE project_id=? AND collection_id=? AND deleted_at IS NULL",
+        (project_id, collection_id),
     ).fetchall()
     return [int(r["id"]) for r in rows]
 
@@ -87,7 +88,8 @@ def foreign_pages(project_id: int, page_ids: list[int]) -> list[int]:
     marks = ",".join("?" * len(page_ids))
     with connect() as conn:
         rows = conn.execute(
-            f"SELECT id FROM pages WHERE project_id=? AND id IN ({marks})", (project_id, *page_ids)
+            f"SELECT id FROM pages WHERE project_id=? AND deleted_at IS NULL AND id IN ({marks})",
+            (project_id, *page_ids),
         ).fetchall()
     own = {int(r["id"]) for r in rows}
     return [pid for pid in page_ids if pid not in own]
@@ -139,7 +141,7 @@ def counts(project_id: int) -> dict[str, Any]:
             "SELECT collection_id, status, COUNT(*) AS n, "
             "SUM(CASE WHEN EXISTS (SELECT 1 FROM blocks b WHERE b.page_id=pages.id "
             "AND b.confirmed=0 AND b.prefill_source IS NOT NULL) THEN 1 ELSE 0 END) AS drafts "
-            "FROM pages WHERE project_id=? AND status != 'missing' "
+            "FROM pages WHERE project_id=? AND deleted_at IS NULL AND status != 'missing' "
             "GROUP BY collection_id, status",
             (project_id,),
         ).fetchall()
@@ -180,7 +182,7 @@ def pages_in_scope(project_id: int, collection_ids: list[int], include_unassigne
         return set()
     with connect() as conn:
         rows = conn.execute(
-            f"SELECT id FROM pages WHERE project_id=? AND ({' OR '.join(clauses)})", params
+            f"SELECT id FROM pages WHERE project_id=? AND deleted_at IS NULL AND ({' OR '.join(clauses)})", params
         ).fetchall()
     return {int(r["id"]) for r in rows}
 
@@ -188,7 +190,9 @@ def pages_in_scope(project_id: int, collection_ids: list[int], include_unassigne
 def page_collections(project_id: int) -> dict[int, int | None]:
     """`{page_id: collection_id}` for every page of the project."""
     with connect() as conn:
-        rows = conn.execute("SELECT id, collection_id FROM pages WHERE project_id=?", (project_id,)).fetchall()
+        rows = conn.execute(
+            "SELECT id, collection_id FROM pages WHERE project_id=? AND deleted_at IS NULL", (project_id,)
+        ).fetchall()
     return {int(r["id"]): r["collection_id"] for r in rows}
 
 

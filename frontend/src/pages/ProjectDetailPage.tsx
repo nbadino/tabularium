@@ -7,7 +7,7 @@ import { Link, useNavigate, useParams, useSearchParams } from 'react-router'
 import { apiDelete, apiGet, apiPatch, apiPost, apiPut } from '../lib/api'
 import { POLLING_QUERY_DEFAULTS, queryKeys } from '../lib/queries'
 import { MANUAL_PAGE_STATUSES, PAGE_TYPES } from '../lib/types'
-import type { PageItem, PrefillEngines, Project, RecognitionRun, ScanReport, UploadCheck } from '../lib/types'
+import type { PageItem, PrefillEngines, Project, RecognitionRun, ScanReport, TrashedPageItem, UploadCheck } from '../lib/types'
 import { pageTypeLabel, pages as pagesN, statusLabel, STATUS_TONE } from '../lib/vocab'
 import { Badge, ErrorNotice, Field, Loading, Menu, Modal, Module, Select, WarnNotice } from '../app/ui'
 import { PAGES_MIME, PageWall } from '../app/PageWall'
@@ -16,6 +16,7 @@ import { defaultEngine } from '../lib/defaultEngine'
 import { primaryAction } from '../lib/primaryAction'
 import ShareDialog from '../app/ShareDialog'
 import ExportDialog from '../app/ExportDialog'
+import { PageTrashDrawer } from '../app/TrashDrawer'
 import { useConfirm } from '../app/confirm'
 import { useAuth, useCanAdminister } from '../app/auth'
 import { IconCheck, IconEnv, IconScan, IconTrash, IconUsers } from '../app/icons'
@@ -101,6 +102,10 @@ export default function ProjectDetailPage() {
   const [xmlImportOpen, setXmlImportOpen] = useState(false)
   const [shareOpen, setShareOpen] = useState(false)
   const [exportOpen, setExportOpen] = useState(false)
+  const [trashOpen, setTrashOpen] = useState(false)
+  const [trashedPages, setTrashedPages] = useState<TrashedPageItem[]>([])
+  const [trashLoading, setTrashLoading] = useState(false)
+  const [trashRetentionDays, setTrashRetentionDays] = useState(14)
   const [params, setParams] = useSearchParams()
   const view = params.get('vista') === 'tabella' ? 'table' : 'thumbs'
   // The collection being looked at lives in the URL, next to the view.
@@ -425,11 +430,32 @@ export default function ProjectDetailPage() {
         return next
       })
       void refreshCollections()
+      void refreshTrash()
       apiGet<Project>(`/projects/${projectId}`).then(setProject).catch(() => undefined)
     } catch (e) {
       setError(e)
     }
   }
+
+  const refreshTrash = async () => {
+    setTrashLoading(true)
+    try {
+      const r = await apiGet<{ items: TrashedPageItem[]; retention_days?: number }>(
+        `/projects/${projectId}/trash/pages`,
+      )
+      setTrashedPages(r.items)
+      if (r.retention_days != null) setTrashRetentionDays(r.retention_days)
+    } catch {
+      // Keep the main workspace responsive if trash fails to load.
+    } finally {
+      setTrashLoading(false)
+    }
+  }
+
+  useEffect(() => {
+    void refreshTrash()
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [projectId, reloadKey])
 
   const refreshPages = async () => {
     const r = await apiGet<{ items: PageItem[] }>(`/projects/${projectId}/pages`)
@@ -580,6 +606,7 @@ export default function ProjectDetailPage() {
       if (collectionFilter === deleteDialog.id) selectCollection('all')
       await refreshPages()
       await refreshCollections()
+      if (mode === 'delete') void refreshTrash()
       setDeleteDialog(null)
     } catch (e) {
       setError(e)
@@ -719,6 +746,19 @@ export default function ProjectDetailPage() {
           {pages.length > 0 && (
             <button type="button" className="btn" onClick={() => setExportOpen(true)}>
               {t('project.export.button')}
+            </button>
+          )}
+          {(trashedPages.length > 0 || canEdit) && (
+            <button
+              type="button"
+              className={`btn ${trashOpen ? 'border-[color:var(--color-sig)] text-[color:var(--color-sig-text)] font-semibold' : ''}`}
+              onClick={() => {
+                setTrashOpen(true)
+                void refreshTrash()
+              }}
+            >
+              <IconTrash size={13} />
+              {trashedPages.length > 0 ? t('trash.buttonCount', { count: trashedPages.length }) : t('trash.title')}
             </button>
           )}
           <Menu label={t('ux.projectActions')}>
@@ -1331,6 +1371,25 @@ export default function ProjectDetailPage() {
       </>)}
       </div>
       </div>
+
+      {trashOpen && (
+        <PageTrashDrawer
+          projectId={projectId}
+          items={trashedPages}
+          loading={trashLoading}
+          retentionDays={trashRetentionDays}
+          canEdit={canEdit}
+          onClose={() => setTrashOpen(false)}
+          onChanged={async () => {
+            await Promise.all([
+              refreshTrash(),
+              refreshPages(),
+              refreshCollections(),
+              apiGet<Project>(`/projects/${projectId}`).then(setProject).catch(() => undefined),
+            ])
+          }}
+        />
+      )}
 
       {shareOpen && project && (
         <ShareDialog

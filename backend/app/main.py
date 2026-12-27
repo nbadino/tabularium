@@ -79,6 +79,9 @@ async def lifespan(_app: FastAPI):
     cloud_manager.reconcile_cloud_resources()
     from .services import auto_training
     auto_training.reconcile_jobs()
+    from .services import trash as trashsvc
+    trashsvc.purge_expired_trash()
+    trashsvc.start_cleanup_thread()
     if config.CONTENT_HASH_BACKFILL:
         from .services import content_identity
         content_identity.start_backfill_thread()

@@ -150,6 +150,13 @@ def test_delete_with_pages_needs_confirm_and_removes_files(client, tmp_path):
     assert r.status_code == 200 and r.json()["pages_deleted"] == 2
     remaining = client.get(f"/api/projects/{pid}/pages").json()["items"]
     assert [p["id"] for p in remaining] == [ids[2]]
+    # Pages move to Trash first so thumbnails remain available until permanent purge.
+    trashed = client.get(f"/api/projects/{pid}/trash/pages").json()["items"]
+    assert sorted(p["id"] for p in trashed) == sorted(ids[:2])
+    for page_id in ids[:2]:
+        assert pagesvc.thumb_path(page_id).exists()
+    purge = client.post(f"/api/projects/{pid}/trash/pages/purge", json={"page_ids": ids[:2]})
+    assert purge.status_code == 200 and purge.json()["purged"] == 2
     for page_id in ids[:2]:
         assert not pagesvc.thumb_path(page_id).exists()
     with connect() as conn:

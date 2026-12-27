@@ -167,6 +167,8 @@ ERROR_CODES: frozenset[str] = frozenset({
     "ocr_unavailable",
     "only_admin_inference_off",
     "only_owner_deletes",
+    "trash_restore_conflict",
+    "trash_project_not_found",
     "only_owner_shares",
     "owner_not_member",
     "page_not_found",

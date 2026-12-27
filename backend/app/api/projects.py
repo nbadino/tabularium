@@ -52,8 +52,10 @@ from ..services import corpus as corpusmod
 from ..services import pilot as pilotmod
 from ..services import auth as authsvc
 from ..services import audit as auditsvc
+from ..services import collections as collectionsvc
 from ..services import project_export
 from ..services import project_members as members
+from ..services import trash as trashsvc
 from ..services import domain_profiles
 from ..services import table_guard as table_guard_svc
 from ..services import table_hint as table_hint_svc
@@ -238,6 +240,20 @@ def list_projects(user: dict = Depends(authsvc.get_current_user)) -> ProjectList
         privileged=authsvc.is_local(user) or authsvc.is_admin(user),
     )
     return ProjectList(items=_project_outs(rows, user))
+
+
+@router.get("/api/projects/trash")
+def list_trashed_projects(user: dict = Depends(authsvc.get_current_user)) -> dict:
+    """List soft-deleted projects the caller owns (or all trashed projects for admins)."""
+    items = trashsvc.list_trashed_projects(
+        user.get("id"),
+        privileged=authsvc.is_local(user) or authsvc.is_admin(user),
+    )
+    return {
+        "items": items,
+        "total": len(items),
+        "retention_days": trashsvc.TRASH_RETENTION_DAYS,
+    }
 
 
 @router.get("/api/projects/{project_id}", response_model=ProjectOut)
@@ -688,25 +704,56 @@ def delete_project(
 ) -> dict:
     if not confirm:
         raise AppError(400, 'destructive')
-    # Deleting a project is irreversible: only the owner (or an admin, who has "owner" level)
-    # can do it, not an invited editor.
+    # Only the owner (or an admin, who has "owner" level) can move a project to Trash.
     if authsvc.require_project_access(project_id, _auth, write=True) != "owner":
         raise AppError(403, 'only_owner_deletes')
-    project = _get_project_or_404(None, project_id)
-    # remove the page thumbnails before the rows that name them
-    for page_id in projectstore.page_ids(project_id):
-        for path in (pagesvc.thumb_path(page_id), pagesvc.preview_path(page_id)):
-            if path.exists():
-                path.unlink()
-    projectstore.delete(project_id)
-    # project directory (when empty or created by us)
-    project_dir = config.DATA_DIR / str(project_id)
-    if project_dir.exists() and project_dir.is_dir():
-        try:
-            project_dir.rmdir()  # only when empty
-        except OSError:
-            pass
-    return {"deleted": True, "project": project["name"]}
+    try:
+        project, pages_trashed = trashsvc.soft_delete_project(project_id, actor=_auth)
+    except collectionsvc.PagesBusy as exc:
+        raise AppError(409, 'collection_pages_busy') from exc
+    if project is None:
+        raise AppError(404, 'project_not_found')
+    return {
+        "deleted": True,
+        "trashed": True,
+        "project": project["name"],
+        "pages_trashed": pages_trashed,
+    }
+
+
+@router.post("/api/projects/{project_id}/restore")
+def restore_project(
+    project_id: int,
+    user: dict = Depends(require_resource(write=True)),
+) -> dict:
+    """Restore a soft-deleted project and the pages deleted alongside it."""
+    if authsvc.require_project_access(project_id, user, write=True) != "owner":
+        raise AppError(403, 'only_owner_deletes')
+    project, pages_restored = trashsvc.restore_project(project_id, actor=user)
+    if project is None:
+        raise AppError(404, 'trash_project_not_found')
+    return {
+        "restored": True,
+        "project": project["name"],
+        "pages_restored": pages_restored,
+    }
+
+
+@router.delete("/api/projects/{project_id}/purge")
+def purge_project(
+    project_id: int,
+    confirm: bool = Query(default=False, description="explicit confirmation required"),
+    user: dict = Depends(require_resource(write=True)),
+) -> dict:
+    """Permanently delete a trashed project, its DB rows, and owned files."""
+    if not confirm:
+        raise AppError(400, 'destructive')
+    if authsvc.require_project_access(project_id, user, write=True) != "owner":
+        raise AppError(403, 'only_owner_deletes')
+    project = trashsvc.purge_project(project_id, actor=user)
+    if project is None:
+        raise AppError(404, 'trash_project_not_found')
+    return {"purged": True, "project": project["name"]}
 
 
 @router.post("/api/projects/{project_id}/scan/start")

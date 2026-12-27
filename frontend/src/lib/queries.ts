@@ -27,6 +27,7 @@ export const queryKeys = {
   recognitionRun: (projectId: number, runId: number, resultPage: number | null = null) =>
     ['recognition-run', projectId, runId, resultPage] as const,
   projects: ['projects'] as const,
+  projectsTrash: ['projects', 'trash'] as const,
   inference: ['inference'] as const,
   inferenceTest: (url: string, model: string, adapterId: string) =>
     ['inference', 'test', url, model, adapterId] as const,

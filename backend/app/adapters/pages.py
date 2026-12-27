@@ -13,9 +13,10 @@ from typing import Any
 from ..db import connect
 
 
-def get(page_id: int) -> dict[str, Any] | None:
+def get(page_id: int, *, include_deleted: bool = False) -> dict[str, Any] | None:
+    clause = "" if include_deleted else " AND deleted_at IS NULL"
     with connect() as conn:
-        row = conn.execute("SELECT * FROM pages WHERE id=?", (page_id,)).fetchone()
+        row = conn.execute(f"SELECT * FROM pages WHERE id=?{clause}", (page_id,)).fetchone()
     return dict(row) if row is not None else None
 
 
@@ -48,7 +49,7 @@ def list_for_project(
     and two absolute paths through the sort, and on a 15,000-page project that
     tripled the query time.
     """
-    where = "project_id=?"
+    where = "project_id=? AND deleted_at IS NULL"
     params: list = [project_id]
     if collection == "none":
         where += " AND collection_id IS NULL"
@@ -98,7 +99,7 @@ def sum_failures_inputs(project_id: int) -> list[tuple]:
         rows = conn.execute(
             "SELECT b.page_id, t.block_id, t.grid_json FROM tables t "
             "JOIN blocks b ON b.id = t.block_id JOIN pages p ON p.id = b.page_id "
-            "WHERE p.project_id = ?",
+            "WHERE p.project_id = ? AND p.deleted_at IS NULL",
             (project_id,),
         ).fetchall()
     return [tuple(row) for row in rows]
@@ -114,7 +115,7 @@ def project_tables(project_id: int, *, verified_only: bool = False) -> Iterator[
             "SELECT b.id AS block_id, b.confirmed, b.prefill_source, b.recognition_run_id, t.grid_json, "
             "p.id AS page_id, p.rel_path, "
             "p.pdf_page, p.page_no, p.issue_date FROM tables t JOIN blocks b ON b.id = t.block_id "
-            "JOIN pages p ON p.id = b.page_id WHERE p.project_id = ? AND p.status != 'missing' "
+            "JOIN pages p ON p.id = b.page_id WHERE p.project_id = ? AND p.deleted_at IS NULL AND p.status != 'missing' "
             "AND (b.confirmed = 1 OR (? = 0 AND p.status NOT IN ('approved', 'exported'))) "
             "ORDER BY p.rel_path, p.pdf_page, p.id, b.order_idx, b.id",
             (project_id, int(verified_only)),
@@ -176,10 +177,10 @@ def add_review(
 
 
 def all_for_project(project_id: int) -> list[dict[str, Any]]:
-    """Every page of a project, in reading order."""
+    """Every active page of a project, in reading order."""
     with connect() as conn:
         rows = conn.execute(
-            "SELECT * FROM pages WHERE project_id=? ORDER BY rel_path, pdf_page",
+            "SELECT * FROM pages WHERE project_id=? AND deleted_at IS NULL ORDER BY rel_path, pdf_page",
             (project_id,),
         ).fetchall()
     return [dict(row) for row in rows]
@@ -189,7 +190,7 @@ def existing_paths(project_id: int) -> list[dict[str, Any]]:
     """Pages that are still available, with their source path (for the missing check)."""
     with connect() as conn:
         rows = conn.execute(
-            "SELECT id, abs_path FROM pages WHERE project_id=? AND status != 'missing'",
+            "SELECT id, abs_path FROM pages WHERE project_id=? AND deleted_at IS NULL AND status != 'missing'",
             (project_id,),
         ).fetchall()
     return [dict(row) for row in rows]
@@ -239,7 +240,7 @@ def insert_image_page(
     )
     if cursor.rowcount == 0:
         conn.execute(
-            "UPDATE pages SET status='new' WHERE project_id=? AND abs_path=? AND status='missing'",
+            "UPDATE pages SET status='new' WHERE project_id=? AND abs_path=? AND status='missing' AND deleted_at IS NULL",
             (project_id, abs_path),
         )
         return None
@@ -251,7 +252,7 @@ def sources(project_id: int, page_ids: set[int]) -> list[dict[str, Any]]:
     with connect() as conn:
         rows = conn.execute(
             "SELECT id, rel_path, pdf_page, page_no, issue_date, status, width, height, content_sha256, meta_json "
-            "FROM pages WHERE project_id=? ORDER BY rel_path, pdf_page, id", (project_id,),
+            "FROM pages WHERE project_id=? AND deleted_at IS NULL ORDER BY rel_path, pdf_page, id", (project_id,),
         )
         return [dict(row) for row in rows if row["id"] in page_ids]
 
@@ -261,7 +262,7 @@ def iiif_canvases(project_id: int) -> set[str]:
     with connect() as conn:
         return {row[0] for row in conn.execute(
             "SELECT json_extract(meta_json, '$.iiif.canvas') FROM pages "
-            "WHERE project_id=? AND status != 'missing' AND meta_json LIKE '%\"iiif\"%' "
+            "WHERE project_id=? AND deleted_at IS NULL AND status != 'missing' AND meta_json LIKE '%\"iiif\"%' "
             "AND json_valid(meta_json)", (project_id,),
         ) if row[0]}
 
@@ -294,7 +295,7 @@ def insert_pdf_page(
     if cursor.rowcount == 0:
         conn.execute(
             "UPDATE pages SET status='new' WHERE project_id=? AND abs_path=? "
-            "AND pdf_page=? AND status='missing'",
+            "AND pdf_page=? AND status='missing' AND deleted_at IS NULL",
             (project_id, abs_path, pdf_page),
         )
         return None
@@ -305,7 +306,7 @@ def content_rows(conn, project_id: int) -> list[Any]:
     """Source files of a project's available pages, with their hash and size (content dedup)."""
     return conn.execute(
         "SELECT DISTINCT abs_path, rel_path, content_sha256, file_size FROM pages "
-        "WHERE project_id=? AND status != 'missing'",
+        "WHERE project_id=? AND deleted_at IS NULL AND status != 'missing'",
         (project_id,),
     ).fetchall()
 
@@ -330,15 +331,17 @@ def next_unhashed(conn, skip: set[str]) -> Any | None:
 
 
 def path_registered(conn, project_id: int, abs_path: str) -> bool:
-    """True when a page of the project already comes from this source path."""
+    """True when an active page of the project already comes from this source path."""
     return conn.execute(
-        "SELECT 1 FROM pages WHERE project_id=? AND abs_path=? LIMIT 1", (project_id, abs_path)
+        "SELECT 1 FROM pages WHERE project_id=? AND abs_path=? AND deleted_at IS NULL LIMIT 1",
+        (project_id, abs_path),
     ).fetchone() is not None
 
 
 def registered_pdf_pages(conn, project_id: int, abs_path: str) -> set[int]:
     rows = conn.execute(
-        "SELECT pdf_page FROM pages WHERE project_id=? AND abs_path=? AND pdf_page IS NOT NULL",
+        "SELECT pdf_page FROM pages WHERE project_id=? AND abs_path=? "
+        "AND pdf_page IS NOT NULL AND deleted_at IS NULL",
         (project_id, abs_path),
     ).fetchall()
     return {int(row["pdf_page"]) for row in rows}
@@ -348,7 +351,7 @@ def revive_pdf_pages(conn, project_id: int, abs_path: str) -> None:
     """A PDF found again: its pages marked missing come back, as `insert_pdf_page` does."""
     conn.execute(
         "UPDATE pages SET status='new' WHERE project_id=? AND abs_path=? "
-        "AND pdf_page IS NOT NULL AND status='missing'",
+        "AND pdf_page IS NOT NULL AND status='missing' AND deleted_at IS NULL",
         (project_id, abs_path),
     )
 
@@ -434,7 +437,7 @@ def set_status(page_id: int, status: str, conn) -> None:
 
 def ids_of_project(project_id: int, conn) -> list[int]:
     rows = conn.execute(
-        "SELECT id FROM pages WHERE project_id=? AND status != 'missing' ORDER BY id",
+        "SELECT id FROM pages WHERE project_id=? AND deleted_at IS NULL AND status != 'missing' ORDER BY id",
         (project_id,),
     ).fetchall()
     return [int(row["id"]) for row in rows]
@@ -490,9 +493,142 @@ def active_with_block_counts(project_id: int) -> list[dict[str, Any]]:
             "    SUM(CASE WHEN prefill_source IS NULL OR confirmed=1 OR edited=1 THEN 1 ELSE 0 END) AS human "
             "  FROM blocks GROUP BY page_id"
             ") b ON b.page_id = p.id "
-            "WHERE p.project_id=? AND p.status != 'missing' "
+            "WHERE p.project_id=? AND p.deleted_at IS NULL AND p.status != 'missing' "
             "ORDER BY p.rel_path, p.pdf_page, p.id",
             (project_id,),
         ).fetchall()
+    return [dict(row) for row in rows]
+
+
+def soft_delete_rows(
+    conn,
+    project_id: int,
+    page_ids: list[int],
+    *,
+    deleted_at: str,
+    deleted_by: int | None,
+) -> list[dict[str, Any]]:
+    """Soft-delete active pages by setting deleted_at/deleted_by; returns the trashed rows."""
+    if not page_ids:
+        return []
+    marks = ",".join("?" * len(page_ids))
+    rows = conn.execute(
+        f"SELECT id, abs_path, source_kind, rel_path FROM pages "
+        f"WHERE project_id=? AND deleted_at IS NULL AND id IN ({marks})",
+        (project_id, *page_ids),
+    ).fetchall()
+    if not rows:
+        return []
+    found_ids = [int(r["id"]) for r in rows]
+    found_marks = ",".join("?" * len(found_ids))
+    conn.execute(
+        f"UPDATE collections SET cover_page_id=NULL WHERE project_id=? AND cover_page_id IN ({found_marks})",
+        (project_id, *found_ids),
+    )
+    conn.execute(
+        f"UPDATE pages SET deleted_at=?, deleted_by=? WHERE project_id=? AND id IN ({found_marks})",
+        (deleted_at, deleted_by, project_id, *found_ids),
+    )
+    return [dict(row) for row in rows]
+
+
+def list_trashed_for_project(project_id: int) -> list[dict[str, Any]]:
+    """Soft-deleted pages of an active project, newest deleted first."""
+    with connect() as conn:
+        rows = conn.execute(
+            "SELECT p.id, p.project_id, p.rel_path, p.source_kind, p.pdf_page, p.width, p.height, "
+            "p.status, p.deleted_at, p.deleted_by, u.username AS deleted_by_name, "
+            "COALESCE(b.blocks, 0) AS blocks "
+            "FROM pages p "
+            "LEFT JOIN users u ON u.id = p.deleted_by "
+            "LEFT JOIN (SELECT page_id, COUNT(*) AS blocks FROM blocks GROUP BY page_id) b "
+            "  ON b.page_id = p.id "
+            "WHERE p.project_id=? AND p.deleted_at IS NOT NULL "
+            "ORDER BY p.deleted_at DESC, p.id DESC",
+            (project_id,),
+        ).fetchall()
+    return [dict(row) for row in rows]
+
+
+def count_trashed_for_project(project_id: int) -> int:
+    with connect() as conn:
+        row = conn.execute(
+            "SELECT COUNT(*) FROM pages WHERE project_id=? AND deleted_at IS NOT NULL",
+            (project_id,),
+        ).fetchone()
+    return int(row[0]) if row is not None else 0
+
+
+def get_trashed_for_project(conn, project_id: int, page_ids: list[int]) -> list[dict[str, Any]]:
+    if not page_ids:
+        return []
+    marks = ",".join("?" * len(page_ids))
+    rows = conn.execute(
+        f"SELECT id, project_id, rel_path, abs_path, source_kind, pdf_page, deleted_at "
+        f"FROM pages WHERE project_id=? AND deleted_at IS NOT NULL AND id IN ({marks})",
+        (project_id, *page_ids),
+    ).fetchall()
+    return [dict(row) for row in rows]
+
+
+def has_active_path_conflict(
+    conn, project_id: int, abs_path: str, pdf_page: int | None
+) -> bool:
+    row = conn.execute(
+        "SELECT 1 FROM pages WHERE project_id=? AND abs_path=? "
+        "AND COALESCE(pdf_page, -1)=COALESCE(?, -1) AND deleted_at IS NULL LIMIT 1",
+        (project_id, abs_path, pdf_page),
+    ).fetchone()
+    return row is not None
+
+
+def restore_rows(conn, project_id: int, page_ids: list[int]) -> list[int]:
+    if not page_ids:
+        return []
+    marks = ",".join("?" * len(page_ids))
+    rows = conn.execute(
+        f"SELECT id FROM pages WHERE project_id=? AND deleted_at IS NOT NULL AND id IN ({marks})",
+        (project_id, *page_ids),
+    ).fetchall()
+    found_ids = [int(r["id"]) for r in rows]
+    if not found_ids:
+        return []
+    found_marks = ",".join("?" * len(found_ids))
+    conn.execute(
+        f"UPDATE pages SET deleted_at=NULL, deleted_by=NULL WHERE project_id=? AND id IN ({found_marks})",
+        (project_id, *found_ids),
+    )
+    return found_ids
+
+
+def purge_rows(conn, project_id: int, page_ids: list[int]) -> list[dict[str, Any]]:
+    """Permanently delete soft-deleted pages; returns the purged rows."""
+    if not page_ids:
+        return []
+    marks = ",".join("?" * len(page_ids))
+    rows = conn.execute(
+        f"SELECT id, abs_path, source_kind, rel_path FROM pages "
+        f"WHERE project_id=? AND deleted_at IS NOT NULL AND id IN ({marks})",
+        (project_id, *page_ids),
+    ).fetchall()
+    if not rows:
+        return []
+    found_ids = [int(r["id"]) for r in rows]
+    found_marks = ",".join("?" * len(found_ids))
+    conn.execute(
+        f"DELETE FROM pages WHERE project_id=? AND id IN ({found_marks})",
+        (project_id, *found_ids),
+    )
+    return [dict(row) for row in rows]
+
+
+def expired_trashed_pages(conn, cutoff_iso: str) -> list[dict[str, Any]]:
+    """Soft-deleted pages in active projects older than `cutoff_iso`."""
+    rows = conn.execute(
+        "SELECT p.id, p.project_id, p.abs_path, p.source_kind "
+        "FROM pages p JOIN projects pr ON pr.id = p.project_id "
+        "WHERE pr.deleted_at IS NULL AND p.deleted_at IS NOT NULL AND p.deleted_at < ?",
+        (cutoff_iso,),
+    ).fetchall()
     return [dict(row) for row in rows]
 

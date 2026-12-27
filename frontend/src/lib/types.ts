@@ -174,6 +174,35 @@ export interface PageItem {
   collection_id?: number | null
 }
 
+export interface TrashedPageItem {
+  id: number
+  project_id: number
+  rel_path: string
+  source_kind: 'image' | 'pdf'
+  pdf_page: number | null
+  width: number
+  height: number
+  status: string
+  blocks: number
+  deleted_at: string
+  deleted_by: number | null
+  deleted_by_name: string | null
+  days_remaining: number
+}
+
+export interface TrashedProjectItem {
+  id: number
+  name: string
+  created_at: string
+  owner_id: number | null
+  owner_name: string | null
+  deleted_at: string
+  deleted_by: number | null
+  deleted_by_name: string | null
+  pages_count: number
+  days_remaining: number
+}
+
 export interface CollectionCounts {
   pages: number
   with_drafts: number
