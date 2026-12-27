@@ -74,4 +74,26 @@ describe('Menu', () => {
     expect(onRun).toHaveBeenCalledTimes(1)
     expect(details.open).toBe(false)
   })
+
+  it('Escape while open stops propagation to parent listeners and returns focus to summary even from non-focusable menu content', () => {
+    const onParentEscape = vi.fn()
+    render(
+      <div onKeyDown={(e) => { if (e.key === 'Escape') onParentEscape() }}>
+        <Menu label="More" ariaLabel="More actions">
+          <div>Static label</div>
+          <button type="button" className="menu-item">Item</button>
+        </Menu>
+      </div>,
+    )
+    const summary = screen.getByLabelText('More actions')
+    const details = summary.closest('details')!
+    details.open = true
+    summary.blur()
+    expect(document.activeElement).toBe(document.body)
+
+    fireEvent.keyDown(document, { key: 'Escape' })
+    expect(details.open).toBe(false)
+    expect(summary).toHaveFocus()
+    expect(onParentEscape).not.toHaveBeenCalled()
+  })
 })

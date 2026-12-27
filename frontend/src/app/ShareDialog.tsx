@@ -8,12 +8,12 @@
  * Whoever is not the owner (nor an admin) sees the list read-only: the backend is the source of
  * truth, here only what would end in a 403 is disabled.
  */
-import { useEffect, useMemo, useRef, useState } from 'react'
+import { useEffect, useId, useMemo, useRef, useState } from 'react'
 import { Link } from 'react-router'
 import { apiDelete, apiGet, apiPost, apiPut } from '../lib/api'
 import type { ProjectMember } from '../lib/types'
 import { avatarColor, initialsOf } from '../lib/avatar'
-import { Badge, ErrorNotice, Field, Loading, Modal, Notice, Select } from './ui'
+import { Badge, ErrorNotice, Field, Loading, Modal, Notice, Select, Tabs } from './ui'
 import { ActivityFeed, type ProjectActivity } from './ActivityFeed'
 import { IconPlus, IconTrash } from './icons'
 import { useConfirm } from './confirm'
@@ -62,7 +62,9 @@ export default function ShareDialog({
   const [notice, setNotice] = useState<string | null>(null)
   const [error, setError] = useState<unknown>(null)
   const [tab, setTab] = useState<'people' | 'activity'>('people')
+  const [activeCandidate, setActiveCandidate] = useState(0)
   const searchRef = useRef<HTMLInputElement>(null)
+  const candidateListId = useId()
 
   const load = async () => {
     setMembers(sortMembers(await apiGet<ProjectMember[]>(`/projects/${projectId}/members`)))
@@ -93,6 +95,21 @@ export default function ShareDialog({
       (c) => c.username.toLowerCase().includes(q) || (c.email ?? '').toLowerCase().includes(q),
     )
   }, [candidates, query])
+
+  const visibleCandidates = useMemo(() => filtered.slice(0, 12), [filtered])
+  const activeCandidateIndex =
+    visibleCandidates.length > 0 ? Math.min(activeCandidate, visibleCandidates.length - 1) : -1
+  const activeCandidateOptionId =
+    pickerOpen && activeCandidateIndex >= 0
+      ? `${candidateListId}-${visibleCandidates[activeCandidateIndex].user_id}`
+      : undefined
+
+  const selectCandidate = (candidate: ProjectMember) => {
+    setSelected(candidate)
+    setQuery(candidate.username)
+    setPickerOpen(false)
+    setNotice(null)
+  }
 
   const addMember = async () => {
     const candidate = selected
@@ -184,175 +201,221 @@ export default function ShareDialog({
     }
   }
 
+  const peoplePanel = (
+    <>
+      {canManage && (
+        <div className="relative mb-3" onBlur={(e) => { if (!e.currentTarget.contains(e.relatedTarget as Node | null)) setPickerOpen(false) }}>
+          <div className="flex items-center gap-2">
+            <span className="lbl !mb-0 shrink-0">{t('share.addPeople')}</span>
+            <input
+              ref={searchRef}
+              value={query}
+              onChange={(e) => {
+                setQuery(e.target.value)
+                setSelected(null)
+                setActiveCandidate(0)
+                setPickerOpen(true)
+              }}
+              onFocus={() => setPickerOpen(true)}
+              onKeyDown={(e) => {
+                if (e.key === 'ArrowDown') {
+                  e.preventDefault()
+                  if (!pickerOpen) {
+                    setPickerOpen(true)
+                    setActiveCandidate(0)
+                  } else if (visibleCandidates.length > 0) {
+                    setActiveCandidate((activeCandidateIndex + 1) % visibleCandidates.length)
+                  }
+                } else if (e.key === 'ArrowUp') {
+                  e.preventDefault()
+                  if (!pickerOpen) {
+                    setPickerOpen(true)
+                    setActiveCandidate(Math.max(0, visibleCandidates.length - 1))
+                  } else if (visibleCandidates.length > 0) {
+                    setActiveCandidate((activeCandidateIndex - 1 + visibleCandidates.length) % visibleCandidates.length)
+                  }
+                } else if (e.key === 'Home' && pickerOpen && visibleCandidates.length > 0) {
+                  e.preventDefault()
+                  setActiveCandidate(0)
+                } else if (e.key === 'End' && pickerOpen && visibleCandidates.length > 0) {
+                  e.preventDefault()
+                  setActiveCandidate(visibleCandidates.length - 1)
+                } else if (e.key === 'Enter' && pickerOpen && activeCandidateIndex >= 0) {
+                  e.preventDefault()
+                  selectCandidate(visibleCandidates[activeCandidateIndex])
+                } else if (e.key === 'Escape' && pickerOpen) {
+                  e.preventDefault()
+                  e.stopPropagation()
+                  setPickerOpen(false)
+                }
+              }}
+              role="combobox"
+              aria-autocomplete="list"
+              aria-expanded={pickerOpen}
+              aria-controls={candidateListId}
+              aria-activedescendant={activeCandidateOptionId}
+              placeholder={t('share.addPlaceholder')}
+              className="fld"
+              disabled={busy || loading}
+              aria-label={t('share.addPlaceholder')}
+            />
+          </div>
+          {pickerOpen && (
+            <div
+              id={candidateListId}
+              role="listbox"
+              aria-label={t('share.addPeople')}
+              className="absolute left-0 right-0 top-full z-20 mt-1 max-h-56 overflow-auto border border-[color:var(--color-rule-strong)] bg-[color:var(--color-sheet)] shadow-lg"
+            >
+              {visibleCandidates.map((candidate, index) => (
+                <button
+                  key={candidate.user_id}
+                  id={`${candidateListId}-${candidate.user_id}`}
+                  type="button"
+                  role="option"
+                  aria-selected={index === activeCandidateIndex}
+                  tabIndex={-1}
+                  disabled={busy}
+                  // `onMouseDown` fires before the blur that would close the menu.
+                  onMouseDown={(e) => e.preventDefault()}
+                  onMouseMove={() => index !== activeCandidateIndex && setActiveCandidate(index)}
+                  onClick={() => selectCandidate(candidate)}
+                  className={`flex w-full items-center gap-2 px-3 py-1.5 text-left text-[12px] disabled:opacity-50 ${
+                    index === activeCandidateIndex ? 'bg-[color:var(--color-sig-wash)]' : 'hover:bg-[color:var(--color-fill)]'
+                  }`}
+                >
+                  <Avatar name={candidate.username} id={candidate.user_id} size={22} />
+                  <span className="min-w-0 truncate font-semibold">{candidate.username}</span>
+                  {candidate.email && <span className="min-w-0 truncate text-[11px] text-[color:var(--color-ink-3)]">{candidate.email}</span>}
+                  <IconPlus size={11} className="ml-auto shrink-0" />
+                </button>
+              ))}
+              {!visibleCandidates.length && (
+                <p className="px-3 py-2 text-[12px] text-[color:var(--color-ink-3)]">
+                  {candidates.length ? t('share.noMatches') : t('share.noCandidates')}
+                </p>
+              )}
+            </div>
+          )}
+          <div className="mt-3 flex flex-wrap items-end gap-2">
+            <div className="min-w-0 flex-1">
+              <Field label={t('team.newRole')} hint={t(newRole === 'editor' ? 'team.editorHelp' : 'team.viewerHelp')}>
+                <select className="fld" aria-label={t('team.newRole')} value={newRole} disabled={busy} onChange={(e) => setNewRole(e.target.value as 'editor' | 'viewer')}>
+                  <option value="viewer">{t('share.roleViewer')}</option>
+                  <option value="editor">{t('share.roleEditor')}</option>
+                </select>
+              </Field>
+            </div>
+            <button type="button" className="btn btn-primary" disabled={!selected || busy || loading} onClick={() => void addMember()}>{t('team.addToProject')}</button>
+          </div>
+          {!loading && !candidates.length && (
+            <p className="mt-2 text-[13px] text-[color:var(--color-ink-2)]">
+              {members.length <= 1 ? t('share.noOtherUsers') : t('share.noCandidates')}{' '}
+              {isAdmin ? (
+                <Link to="/utenti" onClick={onClose} className="font-semibold underline underline-offset-2">
+                  {t('share.manageUsersLink')}
+                </Link>
+              ) : (
+                t('team.newAccountHint')
+              )}
+            </p>
+          )}
+        </div>
+      )}
+
+      <p className="lbl">{t('share.whoHasAccess')}</p>
+      {loading && <Loading label={t('common.loading')} />}
+      <div className="divide-y divide-[color:var(--color-rule)] border-y border-[color:var(--color-rule)]">
+        {members.map((member) => (
+          <div key={member.user_id} className="flex flex-wrap items-center gap-2 py-2 text-[12px]">
+            <Avatar name={member.username} id={member.user_id} size={30} />
+            <div className="min-w-0">
+              <div className="flex items-center gap-1.5">
+                <span className="truncate font-semibold" title={member.username}>{member.username}</span>
+                {!member.active && <Badge tone="warn">{t('share.inactive')}</Badge>}
+              </div>
+              {member.email && <span className="mono block truncate text-[11px] text-[color:var(--color-ink-3)]">{member.email}</span>}
+            </div>
+            <div className="ml-auto flex items-center gap-2">
+              {member.role === 'owner' || !canManage ? (
+                <span className="text-[12px] font-medium text-[color:var(--color-ink-2)]">
+                  {t(member.role === 'owner' ? 'share.roleOwner' : member.role === 'editor' ? 'share.roleEditor' : 'share.roleViewer')}
+                </span>
+              ) : (
+                <>
+                  <Select
+                    className="fld w-auto min-w-[8rem]"
+                    value={member.role}
+                    options={[
+                      { value: 'editor', label: t('share.roleEditor') },
+                      { value: 'viewer', label: t('share.roleViewer') },
+                    ]}
+                    disabled={busy}
+                    onChange={(v) => void updateRole(member, v as 'editor' | 'viewer')}
+                    ariaLabel={t('project.memberRoleFor', { name: member.username })}
+                  />
+                  {member.role === 'editor' && (
+                    <button
+                      type="button"
+                      className="btn btn-sm"
+                      disabled={busy}
+                      onClick={() => void transferOwner(member)}
+                      title={t('project.transferOwner')}
+                    >
+                      {t('share.makeOwner')}
+                    </button>
+                  )}
+                  <button
+                    type="button"
+                    className="btn btn-sm"
+                    disabled={busy}
+                    onClick={() => void removeMember(member)}
+                    aria-label={t('share.removeFor', { name: member.username })}
+                    title={t('project.removeMember')}
+                  >
+                    <IconTrash size={11} />
+                  </button>
+                </>
+              )}
+            </div>
+          </div>
+        ))}
+        {!loading && !members.length && <p className="py-2 text-[12px] text-[color:var(--color-ink-2)]">{t('project.noMembers')}</p>}
+      </div>
+      {owner && (
+        <p className="mt-2 text-[11px] text-[color:var(--color-ink-3)]">
+          {t('share.ownerHint', { name: owner.username })}
+        </p>
+      )}
+    </>
+  )
+
   return (
     <Modal title={t('share.title', { name: projectName })} wide onClose={onClose}>
-      <div className="flex min-h-0 flex-1 flex-col">
-        <div className="flex items-center gap-1 border-b border-[color:var(--color-rule)] px-3 pt-2" role="tablist">
-          {(['people', 'activity'] as const).map((key) => (
-            <button
-              key={key}
-              type="button"
-              role="tab"
-              aria-selected={tab === key}
-              onClick={() => setTab(key)}
-              className={`-mb-px border-b-2 px-3 py-1.5 text-[12px] font-semibold ${
-                tab === key
-                  ? 'border-[color:var(--color-sig)] text-[color:var(--color-ink)]'
-                  : 'border-transparent text-[color:var(--color-ink-3)] hover:text-[color:var(--color-ink)]'
-              }`}
-            >
-              {key === 'people' ? t('share.tabPeople', { n: members.length }) : t('share.tabActivity')}
-            </button>
-          ))}
-        </div>
-
-        {error != null && <div className="p-3"><ErrorNotice error={error} onDismiss={() => setError(null)} /></div>}
-        {notice && <div className="px-3 pt-3"><Notice tone="ok">{notice}</Notice></div>}
-        <p className="px-3 pt-3 text-[13px] text-[color:var(--color-ink-2)]">{t(canManage ? 'team.sharingHint' : 'team.sharingReadOnly')}</p>
-
-        {tab === 'people' ? (
-          <div className="min-h-0 flex-1 overflow-auto p-3">
-            {canManage && (
-              <div className="relative mb-3" onBlur={(e) => { if (!e.currentTarget.contains(e.relatedTarget as Node | null)) setPickerOpen(false) }}>
-                <div className="flex items-center gap-2">
-                  <span className="lbl !mb-0 shrink-0">{t('share.addPeople')}</span>
-                  <input
-                    ref={searchRef}
-                    value={query}
-                    onChange={(e) => {
-                      setQuery(e.target.value)
-                      setSelected(null)
-                      setPickerOpen(true)
-                    }}
-                    onFocus={() => setPickerOpen(true)}
-                    placeholder={t('share.addPlaceholder')}
-                    className="fld"
-                    disabled={busy || loading}
-                    aria-label={t('share.addPlaceholder')}
-                  />
-                </div>
-                {pickerOpen && (
-                  <div className="absolute left-0 right-0 top-full z-20 mt-1 max-h-56 overflow-auto border border-[color:var(--color-rule-strong)] bg-[color:var(--color-sheet)] shadow-lg">
-                    {filtered.slice(0, 12).map((candidate) => (
-                      <button
-                        key={candidate.user_id}
-                        type="button"
-                        disabled={busy}
-                        // `onMouseDown` fires before the blur that would close the menu.
-                        onMouseDown={(e) => e.preventDefault()}
-                        onClick={() => { setSelected(candidate); setQuery(candidate.username); setPickerOpen(false); setNotice(null) }}
-                        className="flex w-full items-center gap-2 px-3 py-1.5 text-left text-[12px] hover:bg-[color:var(--color-fill)] disabled:opacity-50"
-                      >
-                        <Avatar name={candidate.username} id={candidate.user_id} size={22} />
-                        <span className="min-w-0 truncate font-semibold">{candidate.username}</span>
-                        {candidate.email && <span className="min-w-0 truncate text-[11px] text-[color:var(--color-ink-3)]">{candidate.email}</span>}
-                        <IconPlus size={11} className="ml-auto shrink-0" />
-                      </button>
-                    ))}
-                    {!filtered.length && (
-                      <p className="px-3 py-2 text-[12px] text-[color:var(--color-ink-3)]">
-                        {candidates.length ? t('share.noMatches') : t('share.noCandidates')}
-                      </p>
-                    )}
-                  </div>
-                )}
-                <div className="mt-3 flex flex-wrap items-end gap-2">
-                  <div className="min-w-0 flex-1">
-                    <Field label={t('team.newRole')} hint={t(newRole === 'editor' ? 'team.editorHelp' : 'team.viewerHelp')}>
-                      <select className="fld" aria-label={t('team.newRole')} value={newRole} disabled={busy} onChange={(e) => setNewRole(e.target.value as 'editor' | 'viewer')}>
-                        <option value="viewer">{t('share.roleViewer')}</option>
-                        <option value="editor">{t('share.roleEditor')}</option>
-                      </select>
-                    </Field>
-                  </div>
-                  <button type="button" className="btn btn-primary" disabled={!selected || busy || loading} onClick={() => void addMember()}>{t('team.addToProject')}</button>
-                </div>
-                {!loading && !candidates.length && (
-                  <p className="mt-2 text-[13px] text-[color:var(--color-ink-2)]">
-                    {members.length <= 1 ? t('share.noOtherUsers') : t('share.noCandidates')}{' '}
-                    {isAdmin ? (
-                      <Link to="/utenti" onClick={onClose} className="font-semibold underline underline-offset-2">
-                        {t('share.manageUsersLink')}
-                      </Link>
-                    ) : (
-                      t('team.newAccountHint')
-                    )}
-                  </p>
-                )}
-              </div>
-            )}
-
-            <p className="lbl">{t('share.whoHasAccess')}</p>
-            {loading && <Loading label={t('common.loading')} />}
-            <div className="divide-y divide-[color:var(--color-rule)] border-y border-[color:var(--color-rule)]">
-              {members.map((member) => (
-                <div key={member.user_id} className="flex flex-wrap items-center gap-2 py-2 text-[12px]">
-                  <Avatar name={member.username} id={member.user_id} size={30} />
-                  <div className="min-w-0">
-                    <div className="flex items-center gap-1.5">
-                      <span className="truncate font-semibold" title={member.username}>{member.username}</span>
-                      {!member.active && <Badge tone="warn">{t('share.inactive')}</Badge>}
-                    </div>
-                    {member.email && <span className="mono block truncate text-[11px] text-[color:var(--color-ink-3)]">{member.email}</span>}
-                  </div>
-                  <div className="ml-auto flex items-center gap-2">
-                    {member.role === 'owner' || !canManage ? (
-                      <span className="text-[12px] font-medium text-[color:var(--color-ink-2)]">
-                        {t(member.role === 'owner' ? 'share.roleOwner' : member.role === 'editor' ? 'share.roleEditor' : 'share.roleViewer')}
-                      </span>
-                    ) : (
-                      <>
-                        <Select
-                          className="fld w-auto min-w-[8rem]"
-                          value={member.role}
-                          options={[
-                            { value: 'editor', label: t('share.roleEditor') },
-                            { value: 'viewer', label: t('share.roleViewer') },
-                          ]}
-                          disabled={busy}
-                          onChange={(v) => void updateRole(member, v as 'editor' | 'viewer')}
-                          ariaLabel={t('project.memberRoleFor', { name: member.username })}
-                        />
-                        {member.role === 'editor' && (
-                          <button
-                            type="button"
-                            className="btn btn-sm"
-                            disabled={busy}
-                            onClick={() => void transferOwner(member)}
-                            title={t('project.transferOwner')}
-                          >
-                            {t('share.makeOwner')}
-                          </button>
-                        )}
-                        <button
-                          type="button"
-                          className="btn btn-sm"
-                          disabled={busy}
-                          onClick={() => void removeMember(member)}
-                          aria-label={t('share.removeFor', { name: member.username })}
-                          title={t('project.removeMember')}
-                        >
-                          <IconTrash size={11} />
-                        </button>
-                      </>
-                    )}
-                  </div>
-                </div>
-              ))}
-              {!loading && !members.length && <p className="py-2 text-[12px] text-[color:var(--color-ink-2)]">{t('project.noMembers')}</p>}
-            </div>
-            {owner && (
-              <p className="mt-2 text-[11px] text-[color:var(--color-ink-3)]">
-                {t('share.ownerHint', { name: owner.username })}
-              </p>
-            )}
-          </div>
-        ) : (
-          <div className="min-h-0 flex-1 overflow-auto p-3">
-            <ActivityFeed items={activity} projectId={projectId} />
-          </div>
-        )}
-      </div>
+      <Tabs
+        value={tab}
+        onChange={setTab}
+        ariaLabel={t('share.title', { name: projectName })}
+        between={
+          <>
+            {error != null && <div className="p-3"><ErrorNotice error={error} onDismiss={() => setError(null)} /></div>}
+            {notice && <div className="px-3 pt-3"><Notice tone="ok">{notice}</Notice></div>}
+            <p className="px-3 pt-3 text-[13px] text-[color:var(--color-ink-2)]">{t(canManage ? 'team.sharingHint' : 'team.sharingReadOnly')}</p>
+          </>
+        }
+        items={[
+          {
+            value: 'people',
+            label: t('share.tabPeople', { n: members.length }),
+            panel: peoplePanel,
+          },
+          {
+            value: 'activity',
+            label: t('share.tabActivity'),
+            panel: <ActivityFeed items={activity} projectId={projectId} />,
+          },
+        ]}
+      />
     </Modal>
   )
 }

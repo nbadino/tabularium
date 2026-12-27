@@ -2,7 +2,7 @@
 import { useEffect, useMemo, useState } from 'react'
 import { apiGet, apiPut } from '../../lib/api'
 import { useI18n } from '../../i18n'
-import { Badge, ErrorNotice, Field, Module, Notice } from '../ui'
+import { Badge, ErrorNotice, Field, Module, Notice, RadioGroup } from '../ui'
 import {
   saveInferenceToBackend,
   syncInferenceFromBackend,
@@ -446,21 +446,21 @@ export function LlamaIndexSetup({ model, onClose }: LlamaIndexSetupProps) {
               <p className="max-w-[75ch] text-[12px] leading-relaxed text-[color:var(--color-ink-2)]">
                 {t('modelsHub.llamaIndex.routingIntro')}
               </p>
-              <div role="radiogroup" aria-label={t('modelsHub.llamaIndex.tier')} className="mt-3 grid gap-2 md:grid-cols-3">
-                {(['cost_effective', 'agentic', 'agentic_plus'] as const).map((value) => {
-                  const selected = tier === value
-                  return (
-                    <button
-                      key={value}
-                      type="button"
-                      role="radio"
-                      aria-checked={selected}
-                      onClick={() => {
-                        update('tier', value)
-                        if (!COST_OPTIMIZER_TIERS.has(value)) update('cost_optimizer', false)
-                      }}
-                      className={`border p-3 text-left ${selected ? 'border-[color:var(--color-sig)] bg-[color:var(--color-sig-wash)]' : 'border-[color:var(--color-rule)] bg-[color:var(--color-sheet)]'}`}
-                    >
+              <RadioGroup
+                ariaLabel={t('modelsHub.llamaIndex.tier')}
+                value={tier}
+                onChange={(value) => {
+                  update('tier', value)
+                  if (!COST_OPTIMIZER_TIERS.has(value)) update('cost_optimizer', false)
+                }}
+                className="mt-3 grid gap-2 md:grid-cols-3"
+                optionClassName={(_, selected) =>
+                  `border p-3 text-left ${selected ? 'border-[color:var(--color-sig)] bg-[color:var(--color-sig-wash)]' : 'border-[color:var(--color-rule)] bg-[color:var(--color-sheet)]'}`
+                }
+                options={(['cost_effective', 'agentic', 'agentic_plus'] as const).map((value) => ({
+                  value,
+                  label: (
+                    <>
                       <span className="flex flex-wrap items-center gap-2">
                         <strong className="text-[14px]">{t(`modelsHub.llamaIndex.${TIER_KEYS[value]}`)}</strong>
                         {value === 'agentic' && <Badge tone="ok">{t('modelsHub.llamaIndex.recommended')}</Badge>}
@@ -468,10 +468,10 @@ export function LlamaIndexSetup({ model, onClose }: LlamaIndexSetupProps) {
                       <span className="mt-1 block text-[12px] leading-relaxed text-[color:var(--color-ink-2)]">
                         {t(`modelsHub.llamaIndex.${TIER_KEYS[value]}Hint`)}
                       </span>
-                    </button>
-                  )
-                })}
-              </div>
+                    </>
+                  ),
+                }))}
+              />
               <div className="mt-3 grid gap-3 md:grid-cols-2">
                 <Field label={t('modelsHub.llamaIndex.version')} hint={t('modelsHub.llamaIndex.versionHint')}>
                   <input className="fld mt-1 w-full" list="ocria-versions" value={str(workflow.version, 'latest')} onChange={(event) => update('version', event.target.value)} />
@@ -481,20 +481,19 @@ export function LlamaIndexSetup({ model, onClose }: LlamaIndexSetupProps) {
                 </Field>
                 <div>
                   <span className="lbl">{t('modelsHub.llamaIndex.effort')}</span>
-                  <div role="radiogroup" aria-label={t('modelsHub.llamaIndex.effort')} className="mt-1 grid grid-cols-2">
-                    {(['standard', 'high'] as const).map((value) => (
-                      <button
-                        key={value}
-                        type="button"
-                        role="radio"
-                        aria-checked={effort === value}
-                        className={`btn ${effort === value ? '!bg-[color:var(--color-ink)] !text-white' : ''} ${value === 'high' ? '-ml-px' : ''}`}
-                        onClick={() => update('confidence_score_effort', value)}
-                      >
-                        {value === 'high' ? t('modelsHub.llamaIndex.effortHigh') : t('modelsHub.llamaIndex.effortStandard')}
-                      </button>
-                    ))}
-                  </div>
+                  <RadioGroup
+                    ariaLabel={t('modelsHub.llamaIndex.effort')}
+                    value={effort}
+                    onChange={(value) => update('confidence_score_effort', value)}
+                    className="mt-1 grid grid-cols-2"
+                    optionClassName={(option, selected) =>
+                      `btn ${selected ? '!bg-[color:var(--color-ink)] !text-white' : ''} ${option.value === 'high' ? '-ml-px' : ''}`
+                    }
+                    options={(['standard', 'high'] as const).map((value) => ({
+                      value,
+                      label: value === 'high' ? t('modelsHub.llamaIndex.effortHigh') : t('modelsHub.llamaIndex.effortStandard'),
+                    }))}
+                  />
                   <span className="mt-1 block text-[12px] text-[color:var(--color-ink-3)]">
                     {effort === 'high' ? t('modelsHub.llamaIndex.effortHighHint') : t('modelsHub.llamaIndex.effortStandardHint')}
                   </span>
