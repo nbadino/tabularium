@@ -781,7 +781,7 @@ export default function TrainingConfigForm({
             </p>
           )}
           {autoJob && (
-            <div className="mt-3 rounded-md border border-[color:var(--color-rule)] bg-[color:var(--color-paper)] p-2.5">
+            <div className="mt-3 rounded-md border border-[color:var(--color-rule)] bg-[color:var(--color-sheet)] p-2.5">
               <div className="flex flex-wrap items-center gap-2">
                 <Badge tone={autoJob.state === 'failed' ? 'warn' : autoJob.state === 'running' ? 'ok' : 'neutral'}>
                   {t(
@@ -822,7 +822,7 @@ export default function TrainingConfigForm({
                   >
                     {showAutoLogs ? t('training.hideLogs') : t('training.showLogs')}
                   </button>
-                  {showAutoLogs && <pre id="training-auto-log" className="mono mt-2 max-h-40 overflow-auto whitespace-pre-wrap break-words rounded bg-[color:var(--color-paper)] p-2 text-[10px] text-[color:var(--color-ink-2)]">
+                  {showAutoLogs && <pre id="training-auto-log" className="mono mt-2 max-h-40 overflow-auto whitespace-pre-wrap break-words rounded bg-[color:var(--color-sheet)] p-2 text-[10px] text-[color:var(--color-ink-2)]">
                     {autoJob.error || autoJob.log}
                   </pre>}
                 </div>

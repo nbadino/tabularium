@@ -703,7 +703,7 @@ export function Progress({
       aria-valuemin={0}
       aria-valuemax={100}
       {...(indeterminate ? {} : { 'aria-valuenow': Math.round(pct) })}
-      className="h-1.5 w-full overflow-hidden rounded-full border border-[color:var(--color-rule)] bg-[color:var(--color-fill)]"
+      className="h-1.5 w-full overflow-hidden rounded-full border border-[color:var(--color-rule-field)] bg-[color:var(--color-fill)]"
     >
       <div
         className={`h-full bg-[color:var(--color-sig)] ${indeterminate ? 'prog-idle' : ''}`}

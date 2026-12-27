@@ -62,7 +62,7 @@ export function DestinationPicker({ model, selected, caps, onSelect }: Destinati
               className={`group flex flex-col border p-3 text-left disabled:cursor-not-allowed disabled:bg-[color:var(--color-fill)] ${
                 isSelected
                   ? 'border-[color:var(--color-sig)] bg-[color:var(--color-sig-wash)] outline outline-1 outline-[color:var(--color-sig)]'
-                  : 'border-[color:var(--color-rule)] bg-[color:var(--color-sheet)] hover:border-[color:var(--color-ink)] disabled:hover:border-[color:var(--color-rule)]'
+                  : 'border-[color:var(--color-rule-field)] bg-[color:var(--color-sheet)] hover:border-[color:var(--color-ink)] disabled:border-[color:var(--color-rule)] disabled:hover:border-[color:var(--color-rule)]'
               }`}
             >
               <span className="flex flex-wrap items-center gap-2">

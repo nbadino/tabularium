@@ -35,7 +35,7 @@ export function ChecklistItem({
 }) {
   return (
     <li
-      className={`grid grid-cols-[2rem_1fr] gap-x-3 border-b border-[color:var(--color-rule)] py-3 last:border-b-0 ${state === 'waiting' ? 'opacity-60' : ''}`}
+      className="grid grid-cols-[2rem_1fr] gap-x-3 border-b border-[color:var(--color-rule)] py-3 last:border-b-0"
       aria-current={state === 'active' ? 'step' : undefined}
     >
       <span
@@ -54,11 +54,15 @@ export function ChecklistItem({
       </span>
       <div className="min-w-0">
         <div className="flex flex-wrap items-center gap-2">
-          <span className="text-[14px] font-bold">{title}</span>
+          <span className={`text-[14px] font-bold ${state === 'waiting' ? 'text-[color:var(--color-ink-3)]' : ''}`}>{title}</span>
           <Badge tone={TONE[state]}>{stateLabel}</Badge>
           {aux && <span className="ml-auto">{aux}</span>}
         </div>
-        {children && <div className="mt-1 text-[12px] text-[color:var(--color-ink-2)]">{children}</div>}
+        {children && (
+          <div className={`mt-1 text-[12px] ${state === 'waiting' ? 'text-[color:var(--color-ink-3)]' : 'text-[color:var(--color-ink-2)]'}`}>
+            {children}
+          </div>
+        )}
       </div>
     </li>
   )
