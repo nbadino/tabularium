@@ -418,6 +418,60 @@ class SearchOut(BaseModel):
     pages: int
 
 
+class SearchReplaceIn(BaseModel):
+    find: str = Field(max_length=200)
+    replace: str = Field(default="", max_length=200)
+    case_sensitive: bool = False
+    whole_word: bool = False
+    collection_id: int | Literal["none"] | None = None
+    status: Literal["all", "draft", "confirmed"] = "all"
+    include_tables: bool = False
+    dry_run: bool = True
+    block_ids: list[int] | None = None
+    expected_revisions: dict[int, int] | None = None
+
+
+class SearchReplaceSegment(BaseModel):
+    text: str
+    hit: bool
+    replacement: str | None = None
+
+
+class SearchReplacePassage(BaseModel):
+    row: int | None
+    segments: list[SearchReplaceSegment]
+    box: list[float] | None
+
+
+class SearchReplaceItem(BaseModel):
+    block_id: int
+    page_id: int
+    annotation_revision: int
+    label: str
+    confirmed: bool
+    draft: bool
+    is_table: bool
+    rel_path: str
+    pdf_page: int | None
+    page_no: str | None
+    status: str
+    width: int
+    height: int
+    replacement_count: int
+    passages: list[SearchReplacePassage]
+    passage_count: int
+
+
+class SearchReplaceOut(BaseModel):
+    dry_run: bool
+    blocks: int
+    pages: int
+    replacements: int
+    truncated: bool = False
+    items: list[SearchReplaceItem]
+
+
+
 # --- Scan --------------------------------------------------------------------
 class ScanReportOut(BaseModel):
     found_files: int = 0

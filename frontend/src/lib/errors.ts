@@ -70,6 +70,7 @@ function resourceOf(path: string): string {
   if (path.includes('/scan')) return t('errors.resource.scan')
   if (path.includes('/conventions')) return t('errors.resource.conventions')
   if (path.includes('/virtual-keyboard')) return t('errors.resource.virtualKeyboard')
+  if (path.includes('/search')) return t('errors.resource.search')
   if (path.includes('/pages')) return t('errors.resource.pages')
   if (path.includes('/projects')) return t('errors.resource.projects')
   return t('errors.resource.resource')
@@ -122,7 +123,13 @@ export function describeError(e: unknown): Explained {
         return {
           titolo: t('errors.conflictTitle'),
           messaggio: coded ?? t('errors.conflictMsg', { resource: risorsa }),
-          suggerimento: t(e.path.includes('/training') ? 'errors.conflictHint' : 'errors.conflictHintOther'),
+          suggerimento: t(
+            e.path.includes('/search/replace')
+              ? 'errors.conflictHintSearchReplace'
+              : e.path.includes('/training')
+                ? 'errors.conflictHint'
+                : 'errors.conflictHintOther',
+          ),
           dettaglio,
         }
       case 413:

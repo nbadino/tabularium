@@ -1,10 +1,29 @@
 """Full-text search in a project: index what changed, look up, cut the passages to show."""
 from __future__ import annotations
 
-from typing import Any
+from typing import TYPE_CHECKING, Any
 
+from ..adapters import annotations as annotationstore
 from ..adapters import search as index
 from ..domain import search_text
+from ..errors import AppError
+from . import audit as auditsvc
+from . import blocks as blockssvc
+from . import live as livesvc
+
+if TYPE_CHECKING:
+    from ..schemas import SearchReplaceIn
+
+# Maximum number of blocks modified in a single bulk replace transaction so SQLite write locks
+# stay short even on large projects.
+MAX_REPLACE_BLOCKS = 500
+
+
+def _bbox(points: list) -> list[float] | None:
+    if not points:
+        return None
+    xs, ys = [float(p[0]) for p in points], [float(p[1]) for p in points]
+    return [min(xs), min(ys), max(xs), max(ys)]
 
 
 def search(project_id: int, query: str, *, fuzzy: bool, limit: int, offset: int) -> dict[str, Any]:
@@ -19,11 +38,7 @@ def search(project_id: int, query: str, *, fuzzy: bool, limit: int, offset: int)
     for row in rows:
         grid = row.pop("grid")
         found, count = search_text.passages(row.pop("content"), grid, terms)
-        points = row.pop("points")
-        box = None
-        if points:
-            xs, ys = [float(p[0]) for p in points], [float(p[1]) for p in points]
-            box = [min(xs), min(ys), max(xs), max(ys)]
+        box = _bbox(row.pop("points"))
         items.append({
             **row,
             "draft": bool(row.pop("prefill_source")) and not row["confirmed"],
@@ -33,3 +48,263 @@ def search(project_id: int, query: str, *, fuzzy: bool, limit: int, offset: int)
             "passage_count": count,
         })
     return {"items": items, "blocks": blocks, "pages": pages}
+
+
+def _replace_item(
+    row: dict[str, Any],
+    *,
+    grid: dict | None,
+    passages: list[dict],
+    passage_count: int,
+    replacement_count: int,
+    annotation_revision: int,
+) -> dict[str, Any]:
+    box = _bbox(row["points"])
+    return {
+        "block_id": int(row["block_id"]),
+        "page_id": int(row["page_id"]),
+        "annotation_revision": int(annotation_revision),
+        "label": str(row["label"]),
+        "confirmed": bool(row["confirmed"]),
+        "draft": bool(row["prefill_source"]) and not bool(row["confirmed"]),
+        "is_table": grid is not None,
+        "rel_path": str(row["rel_path"]),
+        "pdf_page": row["pdf_page"],
+        "page_no": row["page_no"],
+        "status": str(row["status"]),
+        "width": int(row["width"]),
+        "height": int(row["height"]),
+        "replacement_count": int(replacement_count),
+        "passages": [
+            {**p, "box": search_text.row_box(box, grid, p["row"]) if box else None}
+            for p in passages
+        ],
+        "passage_count": int(passage_count),
+    }
+
+
+def _notify_live(page_id: int, revision: int, actor: dict | None) -> None:
+    try:
+        livesvc.hub.publish(
+            int(page_id),
+            {
+                "type": "annotations_changed",
+                "page_id": int(page_id),
+                "revision": int(revision),
+                "action": "bulk_replace",
+                "author": {
+                    "id": (actor or {}).get("id"),
+                    "username": (actor or {}).get("username"),
+                },
+            },
+        )
+    except Exception:  # noqa: BLE001
+        pass
+
+
+def replace(
+    project_id: int,
+    payload: "SearchReplaceIn",
+    *,
+    actor: dict | None = None,
+) -> dict[str, Any]:
+    """Preview (`dry_run=True`) or apply (`dry_run=False`) project-wide literal replacements."""
+    if not payload.find:
+        raise AppError(400, "search_replace_empty_find")
+
+    if payload.dry_run:
+        rows = index.candidates_for_replace(
+            project_id,
+            collection_id=payload.collection_id,
+            status=payload.status,
+            include_tables=payload.include_tables,
+            block_ids=payload.block_ids,
+        )
+        items: list[dict[str, Any]] = []
+        matched_pages: set[int] = set()
+        total_blocks = 0
+        total_replacements = 0
+        truncated = False
+        for row in rows:
+            grid = row["grid"]
+            found, pcount, rcount = search_text.replace_passages(
+                str(row["content"] or ""),
+                grid,
+                payload.find,
+                payload.replace,
+                case_sensitive=payload.case_sensitive,
+                whole_word=payload.whole_word,
+                include_tables=payload.include_tables,
+            )
+            if rcount == 0:
+                continue
+            total_blocks += 1
+            total_replacements += rcount
+            matched_pages.add(int(row["page_id"]))
+            if len(items) < MAX_REPLACE_BLOCKS:
+                items.append(
+                    _replace_item(
+                        row,
+                        grid=grid,
+                        passages=found,
+                        passage_count=pcount,
+                        replacement_count=rcount,
+                        annotation_revision=int(row["annotation_revision"]),
+                    )
+                )
+            else:
+                truncated = True
+        return {
+            "dry_run": True,
+            "blocks": total_blocks,
+            "pages": len(matched_pages),
+            "replacements": total_replacements,
+            "truncated": truncated,
+            "items": items,
+        }
+
+    # --- Transactional apply -------------------------------------------------
+    updated_revisions: dict[int, int] = {}
+    with annotationstore.writing() as writer:
+        rows = index.candidates_for_replace(
+            project_id,
+            collection_id=payload.collection_id,
+            status=payload.status,
+            include_tables=payload.include_tables,
+            block_ids=payload.block_ids,
+            conn=writer.conn,
+        )
+        pending: list[tuple[dict[str, Any], dict | None, str | None, dict | None, list[dict], int, int]] = []
+        for row in rows:
+            grid = row["grid"]
+            content = str(row["content"] or "")
+            if grid is not None:
+                if not payload.include_tables:
+                    continue
+                new_grid, rcount = search_text.apply_replace_grid(
+                    grid,
+                    payload.find,
+                    payload.replace,
+                    case_sensitive=payload.case_sensitive,
+                    whole_word=payload.whole_word,
+                )
+                if rcount == 0 or new_grid == grid:
+                    continue
+                found, pcount, _ = search_text.replace_passages(
+                    content,
+                    grid,
+                    payload.find,
+                    payload.replace,
+                    case_sensitive=payload.case_sensitive,
+                    whole_word=payload.whole_word,
+                    include_tables=True,
+                )
+                pending.append((row, grid, None, new_grid, found, pcount, rcount))
+            else:
+                new_content, spans = search_text.apply_replace_text(
+                    content,
+                    payload.find,
+                    payload.replace,
+                    case_sensitive=payload.case_sensitive,
+                    whole_word=payload.whole_word,
+                )
+                if not spans or new_content == content:
+                    continue
+                found, pcount, rcount = search_text.replace_passages(
+                    content,
+                    None,
+                    payload.find,
+                    payload.replace,
+                    case_sensitive=payload.case_sensitive,
+                    whole_word=payload.whole_word,
+                    include_tables=False,
+                )
+                pending.append((row, None, new_content, None, found, pcount, rcount))
+
+        if len(pending) > MAX_REPLACE_BLOCKS:
+            raise AppError(
+                400,
+                "search_replace_too_many",
+                params={"limit": MAX_REPLACE_BLOCKS},
+            )
+
+        if not pending:
+            return {
+                "dry_run": False,
+                "blocks": 0,
+                "pages": 0,
+                "replacements": 0,
+                "truncated": False,
+                "items": [],
+            }
+
+        expected_map = payload.expected_revisions or {}
+        affected_pages = sorted({int(row["page_id"]) for row, *_ in pending})
+        for page_id in affected_pages:
+            expected = expected_map.get(page_id)
+            changed = writer.bump_revision(page_id, expected)
+            if expected is not None and changed != 1:
+                raise AppError(409, "search_replace_conflict")
+
+        total_replacements = 0
+        for row, grid, new_content, new_grid, _, _, rcount in pending:
+            block_id = int(row["block_id"])
+            if new_grid is not None:
+                writer.upsert_table(block_id, new_grid)
+            elif new_content is not None:
+                blockssvc.rebase_block_tags_if_changed(
+                    writer, block_id, str(row["content"] or ""), new_content
+                )
+                writer.update_fields(block_id, {"content": new_content})
+            writer.mark_edited(block_id)
+            total_replacements += rcount
+
+        for page_id in affected_pages:
+            updated_revisions[page_id] = writer.revision(page_id)
+
+        auditsvc.record(
+            writer.conn,
+            actor,
+            "search.bulk_replace",
+            resource_type="project",
+            resource_id=project_id,
+            payload={
+                "find": payload.find,
+                "replace": payload.replace,
+                "case_sensitive": payload.case_sensitive,
+                "whole_word": payload.whole_word,
+                "include_tables": payload.include_tables,
+                "collection_id": payload.collection_id,
+                "status": payload.status,
+                "blocks": len(pending),
+                "pages": len(affected_pages),
+                "replacements": total_replacements,
+            },
+        )
+
+        items = [
+            _replace_item(
+                row,
+                grid=grid,
+                passages=found,
+                passage_count=pcount,
+                replacement_count=rcount,
+                annotation_revision=updated_revisions[int(row["page_id"])],
+            )
+            for row, grid, _, _, found, pcount, rcount in pending
+        ]
+
+    # Triggers on `blocks` and `tables` marked every changed block in `search_dirty`.
+    index.refresh()
+    for page_id, new_rev in updated_revisions.items():
+        _notify_live(page_id, new_rev, actor)
+
+    return {
+        "dry_run": False,
+        "blocks": len(items),
+        "pages": len(updated_revisions),
+        "replacements": sum(item["replacement_count"] for item in items),
+        "truncated": False,
+        "items": items,
+    }
+

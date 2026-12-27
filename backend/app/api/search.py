@@ -5,10 +5,10 @@ from typing import Annotated
 
 from fastapi import APIRouter, Depends, Query
 
-from ..schemas import SearchOut
+from ..schemas import SearchOut, SearchReplaceIn, SearchReplaceOut
 from ..services import auth as authsvc
 from ..services import search as searchsvc
-from .deps import ResourceRead
+from .deps import ResourceRead, ResourceWrite
 
 router = APIRouter(tags=["search"], dependencies=[Depends(authsvc.get_current_user)])
 
@@ -24,3 +24,13 @@ def search_project(
     offset: Annotated[int, Query(ge=0)] = 0,
 ) -> dict:
     return searchsvc.search(project_id, q, fuzzy=fuzzy, limit=limit, offset=offset)
+
+
+@router.post("/api/projects/{project_id}/search/replace", response_model=SearchReplaceOut)
+def replace_in_project(
+    project_id: int,
+    payload: SearchReplaceIn,
+    user: ResourceWrite,
+) -> dict:
+    return searchsvc.replace(project_id, payload, actor=user)
+

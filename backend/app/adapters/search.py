@@ -100,3 +100,56 @@ def find(project_id: int, expression: str, *, limit: int, offset: int) -> tuple[
         item["points"] = json.loads(item["points"] or "[]")
         items.append(item)
     return items, int(blocks), int(pages)
+
+
+def candidates_for_replace(
+    project_id: int,
+    *,
+    collection_id: int | str | None = None,
+    status: str = "all",
+    include_tables: bool = False,
+    block_ids: list[int] | None = None,
+    conn=None,
+) -> list[dict[str, Any]]:
+    """Candidate blocks for project-wide find & replace, in page and reading order."""
+    if block_ids is not None and len(block_ids) == 0:
+        return []
+    clauses = ["p.project_id = ?", "p.status != 'missing'", "p.deleted_at IS NULL"]
+    params: list[Any] = [project_id]
+    if collection_id == "none":
+        clauses.append("p.collection_id IS NULL")
+    elif isinstance(collection_id, int):
+        clauses.append("p.collection_id = ?")
+        params.append(collection_id)
+    if status == "draft":
+        clauses.append("b.confirmed = 0")
+    elif status == "confirmed":
+        clauses.append("b.confirmed = 1")
+    if not include_tables:
+        clauses.append("t.block_id IS NULL")
+    if block_ids is not None:
+        placeholders = ",".join("?" for _ in block_ids)
+        clauses.append(f"b.id IN ({placeholders})")
+        params.extend(int(bid) for bid in block_ids)
+    sql = (
+        "SELECT b.id AS block_id, b.page_id, b.label, b.points, b.content, b.confirmed, "
+        "b.prefill_source, t.grid_json, "
+        "p.rel_path, p.pdf_page, p.page_no, p.status, p.width, p.height, p.annotation_revision "
+        "FROM blocks b JOIN pages p ON p.id = b.page_id "
+        "LEFT JOIN tables t ON t.block_id = b.id "
+        f"WHERE {' AND '.join(clauses)} "
+        "ORDER BY p.rel_path, p.pdf_page, p.id, b.order_idx, b.id"
+    )
+    if conn is not None:
+        rows = conn.execute(sql, params).fetchall()
+    else:
+        with connect() as own:
+            rows = own.execute(sql, params).fetchall()
+    items = []
+    for row in rows:
+        item = dict(row)
+        item["grid"] = _grid(item.pop("grid_json"))
+        item["points"] = json.loads(item["points"] or "[]")
+        items.append(item)
+    return items
+
