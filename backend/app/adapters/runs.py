@@ -68,10 +68,27 @@ def list_runs(project_id: int | None, limit: int) -> list[dict[str, Any]]:
     return [dict(row) for row in rows]
 
 
-def items_for_run(run_id: int) -> list[dict[str, Any]]:
+_ITEM_METADATA_COLUMNS = (
+    "i.id, i.run_id, i.page_id, i.state, i.detected, i.inserted, "
+    "i.error, i.started_at, i.ended_at"
+)
+
+
+def items_for_run(run_id: int, *, results: str | int = "all") -> list[dict[str, Any]]:
+    if results == "none":
+        result_select = ""
+        params: tuple[Any, ...] = (run_id,)
+    elif results == "all":
+        result_select = ", i.result_json"
+        params = (run_id,)
+    else:
+        result_select = ", CASE WHEN i.page_id = ? THEN i.result_json ELSE NULL END AS result_json"
+        params = (int(results), run_id)
+
     with connect() as conn:
         rows = conn.execute(
-            """SELECT i.*, p.rel_path, p.pdf_page, p.status AS page_status, p.collection_id,
+            f"""SELECT {_ITEM_METADATA_COLUMNS}{result_select},
+                      p.rel_path, p.pdf_page, p.status AS page_status, p.collection_id,
                       (SELECT COUNT(*) FROM blocks b
                         WHERE b.recognition_run_id=i.run_id AND b.page_id=i.page_id) AS blocks,
                       (SELECT COUNT(*) FROM blocks b
@@ -80,7 +97,7 @@ def items_for_run(run_id: int) -> list[dict[str, Any]]:
                  FROM recognition_run_items i
                  JOIN pages p ON p.id=i.page_id
                 WHERE i.run_id=? ORDER BY i.id""",
-            (run_id,),
+            params,
         ).fetchall()
     return [dict(row) for row in rows]
 

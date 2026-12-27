@@ -888,3 +888,208 @@ def test_a_run_interrupted_by_a_restart_reads_the_pages_left(tmp_path, monkeypat
     assert body["items"][0]["ended_at"] == "before"
     assert body["state"] == "finished_with_errors"
     assert body["started_at"] == "2026-01-01T00:00:00+00:00"
+
+
+def _spy_items_for_run_sql(monkeypatch):
+    """Record every SELECT statement executed against recognition_run_items via runstore."""
+    from app.adapters import runs as runstore
+
+    real_connect = runstore.connect
+    queries: list[tuple[str, tuple]] = []
+
+    class Spy:
+        def __init__(self):
+            self.conn = real_connect()
+
+        def __enter__(self):
+            self.conn.__enter__()
+            return self
+
+        def __exit__(self, *exc):
+            try:
+                return self.conn.__exit__(*exc)
+            finally:
+                self.conn.close()
+
+        def execute(self, sql, *args):
+            if "recognition_run_items" in sql and sql.lstrip().upper().startswith("SELECT"):
+                params = args[0] if args else ()
+                queries.append((sql, tuple(params) if isinstance(params, (list, tuple)) else (params,)))
+            return self.conn.execute(sql, *args)
+
+        def __getattr__(self, name):
+            return getattr(self.conn, name)
+
+    monkeypatch.setattr(runstore, "connect", Spy)
+    return queries
+
+
+def test_items_for_run_projects_result_json_only_when_requested(tmp_path, monkeypatch):
+    """items_for_run must never use SELECT i.* and must omit result_json for results='none'."""
+    import json
+
+    from app.adapters import runs as runstore
+    from app.services import recognition
+
+    monkeypatch.setattr(recognition, "_start_worker", lambda run_id: None)
+    with TestClient(app) as client:
+        project_id, page_ids = _project(client, tmp_path, pages=3)
+        run_id = runstore.create(
+            project_id, page_ids, engine="ocr", mode="replace_drafts", model_mode="native",
+            stop_policy="none", owner_id=None, model_name="fake-ocr", adapter_id="local-ocr",
+            provider="local", endpoint=None,
+        )
+        raw_items = runstore.items_for_run(run_id)
+        for idx, item in enumerate(raw_items):
+            payload = {"blocks": [{"id": idx + 1, "content": f"page-{idx}"}]}
+            runstore.mark_item(
+                item["id"], "finished", result_json=json.dumps(payload), ended_at="2026-01-01T00:00:00Z"
+            )
+        runstore.finish(
+            run_id, None, state="finished", job_state="finished", ended="2026-01-01T00:00:01Z"
+        )
+
+        queries = _spy_items_for_run_sql(monkeypatch)
+
+        # 1. results="none" omits result_json and never uses i.*
+        none_items = runstore.items_for_run(run_id, results="none")
+        assert len(none_items) == 3
+        assert all("result_json" not in item for item in none_items)
+        none_sql = queries[-1][0]
+        assert "i.*" not in none_sql
+        assert "result_json" not in none_sql
+
+        # 2. results=<page_id> uses conditional CASE projection for that page only
+        target_page = page_ids[1]
+        one_items = runstore.items_for_run(run_id, results=target_page)
+        by_page = {item["page_id"]: item for item in one_items}
+        assert by_page[page_ids[0]]["result_json"] is None
+        assert json.loads(by_page[target_page]["result_json"])["blocks"][0]["content"] == "page-1"
+        assert by_page[page_ids[2]]["result_json"] is None
+        one_sql, one_params = queries[-1]
+        assert "i.*" not in one_sql
+        assert "CASE WHEN i.page_id = ? THEN i.result_json ELSE NULL END" in one_sql
+        assert one_params == (target_page, run_id)
+
+        # 3. results="all" selects i.result_json explicitly (without i.*) for all rows
+        all_items = runstore.items_for_run(run_id, results="all")
+        assert all(item["result_json"] for item in all_items)
+        all_sql = queries[-1][0]
+        assert "i.*" not in all_sql
+        assert "i.result_json" in all_sql
+
+        # 4. API polling without result_page never selects result_json and preserves item keys
+        queries.clear()
+        poll_none = client.get(f"/api/projects/{project_id}/recognition-runs/{run_id}").json()
+        assert len(queries) == 1
+        assert "i.*" not in queries[0][0]
+        assert "result_json" not in queries[0][0]
+        assert all(item["result"] is None for item in poll_none["items"])
+        assert all("result_json" not in item for item in poll_none["items"])
+        expected_keys = {
+            "id", "run_id", "page_id", "state", "detected", "inserted",
+            "error", "started_at", "ended_at", "rel_path", "pdf_page",
+            "page_status", "collection_id", "blocks", "drafts", "result",
+        }
+        assert all(set(item.keys()) == expected_keys for item in poll_none["items"])
+
+        # 5. API polling with result_page uses conditional CASE projection
+        queries.clear()
+        poll_one = client.get(
+            f"/api/projects/{project_id}/recognition-runs/{run_id}",
+            params={"result_page": target_page},
+        ).json()
+        assert len(queries) == 1
+        assert "CASE WHEN i.page_id = ? THEN i.result_json ELSE NULL END" in queries[0][0]
+        poll_by_page = {item["page_id"]: item for item in poll_one["items"]}
+        assert poll_by_page[page_ids[0]]["result"] is None
+        assert poll_by_page[target_page]["result"]["blocks"][0]["content"] == "page-1"
+        assert poll_by_page[page_ids[2]]["result"] is None
+
+
+def test_control_worker_and_import_paths_skip_result_json(tmp_path, monkeypatch):
+    """cancel_run, _set_paused, retry_failed_run, _worker, and _run_import must not read result_json."""
+    import json
+    import threading
+
+    from app.adapters import runs as runstore
+    from app.services import recognition
+
+    monkeypatch.setattr(recognition.ocrmod, "OcrEngine", FakeOcr)
+    monkeypatch.setattr(recognition, "_start_worker", lambda run_id: None)
+    with TestClient(app) as client:
+        project_id, page_ids = _project(client, tmp_path, pages=2)
+        run_id = runstore.create(
+            project_id, page_ids, engine="ocr", mode="replace_drafts", model_mode="native",
+            stop_policy="none", owner_id=None, model_name="fake-ocr", adapter_id="local-ocr",
+            provider="local", endpoint=None,
+        )
+        items = runstore.items_for_run(run_id, results="none")
+        runstore.mark_item(
+            items[0]["id"], "finished",
+            result_json=json.dumps({"blocks": [{"id": 1, "content": "done"}]}),
+            ended_at="2026-01-01T00:00:00Z",
+        )
+        runstore.mark_item(items[1]["id"], "failed", error="boom", ended_at="2026-01-01T00:00:00Z")
+
+        queries = _spy_items_for_run_sql(monkeypatch)
+
+        # _set_paused (pause_run / resume_run) on an active run
+        cancel_ev = threading.Event()
+        with recognition._LOCK:
+            recognition._ACTIVE[run_id] = cancel_ev
+        try:
+            queries.clear()
+            recognition.pause_run(run_id)
+            recognition.resume_run(run_id)
+            assert queries
+            assert all("result_json" not in sql and "i.*" not in sql for sql, _ in queries)
+
+            # cancel_run
+            queries.clear()
+            recognition.cancel_run(run_id)
+            assert queries
+            assert all("result_json" not in sql and "i.*" not in sql for sql, _ in queries)
+        finally:
+            with recognition._LOCK:
+                recognition._ACTIVE.pop(run_id, None)
+                recognition._PAUSED.discard(run_id)
+
+        # Finish the run so retry_failed_run can run
+        runstore.finish(run_id, None, state="finished_with_errors", job_state="finished", ended="2026-01-01T00:00:01Z")
+
+        # retry_failed_run
+        queries.clear()
+        retried = recognition.retry_failed_run(run_id)
+        assert queries
+        assert all("result_json" not in sql and "i.*" not in sql for sql, _ in queries)
+
+        # _worker on the retried run
+        queries.clear()
+        recognition._worker(int(retried["id"]), threading.Event())
+        assert queries
+        assert all("result_json" not in sql and "i.*" not in sql for sql, _ in queries)
+
+        # _run_import loop
+        import_run_id = runstore.create(
+            project_id, [page_ids[0]], engine="ocr", mode="replace_drafts", model_mode="native",
+            stop_policy="none", owner_id=None, model_name="fake-ocr", adapter_id="local-ocr",
+            provider="import", endpoint=None,
+        )
+        monkeypatch.setattr(recognition, "_imported_payload", lambda *_a, **_k: {})
+        monkeypatch.setattr(recognition, "_ImportedPage", lambda *_a, **_k: object())
+        monkeypatch.setattr(recognition, "_recognize_page", lambda *_a, **_k: ([], {"detected": 0, "inserted": 0}, None))
+        queries.clear()
+        recognition._run_import(
+            import_run_id, adapter=object(), model="m",
+            files={page_ids[0]: tmp_path / "f.json"}, pages={page_ids[0]: {}}, progress=None,
+        )
+        assert queries
+        assert all("result_json" not in sql and "i.*" not in sql for sql, _ in queries)
+
+        # export_run still reads result_json and returns full output
+        queries.clear()
+        raw_export = recognition.export_run(run_id, "raw")
+        assert any("i.result_json" in sql for sql, _ in queries)
+        assert raw_export["pages"][0]["blocks"][0]["content"] == "done"
+
