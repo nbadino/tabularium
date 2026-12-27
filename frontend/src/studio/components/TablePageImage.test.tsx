@@ -34,7 +34,7 @@ it('keeps the zoom when the parent re-renders with an equal imageSize', () => {
   expect(label()).toBe('24%')
 })
 
-it('switches between the table crop and the full page from the scan header', () => {
+it('switches between the table crop and the full page from the scan header with visible labels', () => {
   const onModeChange = vi.fn()
   render(
     <TablePageImage
@@ -45,7 +45,13 @@ it('switches between the table crop and the full page from the scan header', () 
       onModeChange={onModeChange}
     />,
   )
-  fireEvent.click(screen.getByRole('button', { name: 'Pagina intera' }))
+  const cropBtn = screen.getByRole('button', { name: 'Tabella' })
+  const pageBtn = screen.getByRole('button', { name: 'Pagina intera' })
+  expect(cropBtn.textContent).toContain('Tabella')
+  expect(pageBtn.textContent).toContain('Pagina intera')
+  expect(cropBtn.getAttribute('aria-pressed')).toBe('true')
+  expect(pageBtn.getAttribute('aria-pressed')).toBe('false')
+  fireEvent.click(pageBtn)
   expect(onModeChange).toHaveBeenCalledWith('page')
 })
 

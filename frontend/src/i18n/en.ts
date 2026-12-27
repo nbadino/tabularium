@@ -2488,6 +2488,9 @@ export const en: Dict = {
     checksBalanced: 'Sums: all {n} add up.',
     checksSummary:
       'Sums: {passed} of {total} add up · {failed} don’t — check the highlighted cells against the image.',
+    prevFailingSum: 'Previous failing sum',
+    nextFailingSum: 'Next failing sum',
+    failingSumsGroup: 'Failing sums navigation',
     checkSumErrorColumn: 'Summation Error in column ({total}) ≠ column {parts}',
     checkSumErrorRow: 'Summation Error in row ({total}) ≠ row {parts}',
     misprintsCount: '· printing errors confirmed: {n}',

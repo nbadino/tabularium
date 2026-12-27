@@ -8,7 +8,7 @@ import { ErrorBoundary } from '../../app/ErrorBoundary'
 import { univerGridSignature } from '../../lib/univerGrid'
 import { apiGet, apiPost } from '../../lib/api'
 import { LoadingGrid, Menu, WarnNotice } from '../../app/ui'
-import { IconKeyboard, IconRedo, IconSave, IconTable, IconUndo } from '../../app/icons'
+import { IconChevron, IconKeyboard, IconRedo, IconSave, IconTable, IconUndo, IconWarn } from '../../app/icons'
 import { useI18n } from '../../i18n'
 import { matchesAltShortcut, useVirtualKeyboard } from '../../lib/virtualKeyboard'
 import SplitColumnDialog from './SplitColumnDialog'
@@ -442,15 +442,61 @@ export function TableWorkspacePanel({
     window.addEventListener('keydown', onKey, true)
     return () => window.removeEventListener('keydown', onKey, true)
   }, [consensus])
-  const imageFocus = consensus && showConsensus && active && activeConsensus && activeConsensus.kind !== 'same' && grid && !showPage
-    ? { ...estimateRowBand(grid.rows, active.r), label: t('consensus.estimated', { row: active.r + 1, column: columnName(active.c) }) }
-    : null
+  const failingChecks = (checks?.checks ?? [])
+    .filter((k) => !k.ok && !k.misprint)
+    .sort((a, b) => a.total[0] - b.total[0] || a.total[1] - b.total[1])
+  const activeFailedIndex = active
+    ? (() => {
+        const onTotal = failingChecks.findIndex((k) => k.total[0] === active.r && k.total[1] === active.c)
+        if (onTotal >= 0) return onTotal
+        return failingChecks.findIndex((k) => k.cells.some(([r, c]) => r === active.r && c === active.c))
+      })()
+    : -1
+  const stepFailingSum = (delta: 1 | -1) => {
+    if (failingChecks.length === 0) return
+    const nextIndex = activeFailedIndex < 0
+      ? (delta > 0 ? 0 : failingChecks.length - 1)
+      : (activeFailedIndex + delta + failingChecks.length) % failingChecks.length
+    const target = failingChecks[nextIndex]
+    goToCell({ r: target.total[0], c: target.total[1] })
+  }
+  const sumKeysRef = useRef<{ step: (delta: 1 | -1) => void; editing: () => boolean }>({
+    step: stepFailingSum,
+    editing: () => false,
+  })
+  sumKeysRef.current = { step: stepFailingSum, editing: () => sheetController?.isEditing() ?? false }
+  const hasFailingSums = failingChecks.length > 0
+  useEffect(() => {
+    if (!hasFailingSums) return
+    const onKey = (event: KeyboardEvent) => {
+      if (!event.altKey || event.ctrlKey || event.metaKey) return
+      const isKeyS = event.code === 'KeyS' || (!event.code && (event.key === 's' || event.key === 'S'))
+      if (!isKeyS) return
+      const target = event.target
+      if (
+        target instanceof HTMLElement &&
+        (target.tagName === 'INPUT' || target.tagName === 'TEXTAREA' || target.tagName === 'SELECT' || target.isContentEditable)
+      ) return
+      if (sumKeysRef.current.editing()) return
+      event.preventDefault()
+      event.stopPropagation()
+      sumKeysRef.current.step(event.shiftKey ? -1 : 1)
+    }
+    window.addEventListener('keydown', onKey, true)
+    return () => window.removeEventListener('keydown', onKey, true)
+  }, [hasFailingSums])
 
   const activeProblems = active
     ? (checks?.checks ?? []).filter(
         (k) => !k.ok && [...k.cells, k.total].some(([r, c]) => r === active.r && c === active.c),
       )
     : []
+  const hasActiveFailingSum = activeProblems.some((k) => !k.misprint)
+  const imageFocus = consensus && showConsensus && active && activeConsensus && activeConsensus.kind !== 'same' && grid && !showPage
+    ? { ...estimateRowBand(grid.rows, active.r), label: t('consensus.estimated', { row: active.r + 1, column: columnName(active.c) }) }
+    : active && hasActiveFailingSum && grid && !showPage
+      ? { ...estimateRowBand(grid.rows, active.r), label: t('consensus.estimated', { row: active.r + 1, column: columnName(active.c) }) }
+      : null
   /**
    * Sum compared with the scan: the print is wrong, the transcription stays as it is and the sum
    * stops counting as an error.
@@ -616,15 +662,16 @@ export function TableWorkspacePanel({
     commitModelChange({ ...current, cells })
   }
 
-  const vkShortcutRef = useRef({ keyboard, insertGlyphInActiveCell, hasConsensus: Boolean(consensus), isEditing: () => sheetController?.isEditing() ?? false })
-  vkShortcutRef.current = { keyboard, insertGlyphInActiveCell, hasConsensus: Boolean(consensus), isEditing: () => sheetController?.isEditing() ?? false }
+  const vkShortcutRef = useRef({ keyboard, insertGlyphInActiveCell, hasConsensus: Boolean(consensus), hasFailingSums, isEditing: () => sheetController?.isEditing() ?? false })
+  vkShortcutRef.current = { keyboard, insertGlyphInActiveCell, hasConsensus: Boolean(consensus), hasFailingSums, isEditing: () => sheetController?.isEditing() ?? false }
   useEffect(() => {
     const onKey = (event: KeyboardEvent) => {
       if (!event.altKey || event.ctrlKey || event.metaKey) return
       const target = event.target
       if (target instanceof HTMLElement && (target.tagName === 'INPUT' || target.tagName === 'TEXTAREA' || target.tagName === 'SELECT')) return
-      // Preserve consensus Alt+N / Alt+V shortcuts when consensus bar is active and not editing
+      // Preserve consensus Alt+N / Alt+V and failing-sum Alt+S shortcuts when not editing
       if (vkShortcutRef.current.hasConsensus && !vkShortcutRef.current.isEditing() && (event.code === 'KeyN' || event.code === 'KeyV')) return
+      if (vkShortcutRef.current.hasFailingSums && !vkShortcutRef.current.isEditing() && event.code === 'KeyS') return
       for (const group of vkShortcutRef.current.keyboard.groups) {
         for (const keyItem of group.keys) {
           if (matchesAltShortcut(event, keyItem.shortcut)) {
@@ -922,16 +969,55 @@ export function TableWorkspacePanel({
             {t('table.verifyAll')}
           </button>
         )}
-        {checks && checks.failed > 0 && (
-          <span
-            className="inline-flex items-center gap-1 px-1 font-semibold text-[color:var(--color-warn)]"
+        {checks && failingChecks.length > 0 && (
+          <div
+            role="group"
+            aria-label={t('table.failingSumsGroup')}
+            data-testid="sum-stepper"
+            className="inline-flex h-6 items-center gap-0.5 rounded-[var(--radius-sm)] border border-[color:var(--color-warn-rule)]/60 bg-[color:var(--color-warn-wash)] px-1 font-semibold text-[color:var(--color-warn)]"
             title={
               t('table.checksSummary', { passed: checks.passed, total: checks.checks.length, failed: checks.failed }) +
               ((checks.misprints ?? 0) > 0 ? ` ${t('table.misprintsCount', { n: checks.misprints ?? 0 })}` : '')
             }
           >
-            Σ <span className="mono">{checks.passed}/{checks.checks.length}</span>
-          </span>
+            <button
+              type="button"
+              aria-label={t('table.prevFailingSum')}
+              aria-keyshortcuts="Alt+Shift+S"
+              title={`${t('table.prevFailingSum')} (Alt+Shift+S)`}
+              onClick={() => stepFailingSum(-1)}
+              className="flex h-5 w-5 items-center justify-center rounded-[var(--radius-sm)] text-[color:var(--color-warn)] hover:bg-[color:var(--color-warn-rule)]/20"
+            >
+              <IconChevron size={11} className="rotate-90" />
+            </button>
+            <button
+              type="button"
+              onClick={() => stepFailingSum(1)}
+              className="inline-flex h-5 items-center gap-1 rounded-[var(--radius-sm)] px-1 text-[color:var(--color-warn)] hover:bg-[color:var(--color-warn-rule)]/20"
+              title={`${t('table.nextFailingSum')} (Alt+S)`}
+            >
+              <span>Σ</span>
+              <span className="mono">{checks.passed}/{checks.checks.length}</span>
+              {activeFailedIndex >= 0 && (
+                <span className="mono text-[11px] font-normal opacity-80" data-testid="sum-stepper-index">
+                  {activeFailedIndex + 1}/{failingChecks.length}
+                </span>
+              )}
+            </button>
+            <button
+              type="button"
+              aria-label={t('table.nextFailingSum')}
+              aria-keyshortcuts="Alt+S"
+              title={`${t('table.nextFailingSum')} (Alt+S)`}
+              onClick={() => stepFailingSum(1)}
+              className="flex h-5 w-5 items-center justify-center rounded-[var(--radius-sm)] text-[color:var(--color-warn)] hover:bg-[color:var(--color-warn-rule)]/20"
+            >
+              <IconChevron size={11} className="-rotate-90" />
+            </button>
+            <kbd className="mono ml-0.5 border-l border-[color:var(--color-warn-rule)]/40 pl-1 text-[11px] font-normal">
+              Alt S
+            </kbd>
+          </div>
         )}
         {checks && checks.failed === 0 && checks.checks.length > 0 && (
           <span
@@ -995,6 +1081,39 @@ export function TableWorkspacePanel({
                 </button>
               </>
             )}
+            <hr className="menu-sep" />
+            <div className="px-2 pt-1 pb-0.5 text-[11px] font-semibold text-[color:var(--color-ink-3)]">
+              {t('table.rows')}
+            </div>
+            <button type="button" className="menu-item" onClick={() => void runTrackOp('insertRowAbove', selection)}>
+              {t('table.insertRowAbove')}
+            </button>
+            <button type="button" className="menu-item" onClick={() => void runTrackOp('insertRowBelow', selection)}>
+              {t('table.insertRowBelow')}
+            </button>
+            <button
+              type="button"
+              className="menu-item !text-[color:var(--color-sig-text)]"
+              onClick={() => void runTrackOp('deleteRow', selection)}
+            >
+              {t('table.deleteRowAt')}
+            </button>
+            <div className="px-2 pt-1.5 pb-0.5 text-[11px] font-semibold text-[color:var(--color-ink-3)]">
+              {t('table.cols')}
+            </div>
+            <button type="button" className="menu-item" onClick={() => void runTrackOp('insertColLeft', selection)}>
+              {t('table.insertColLeft')}
+            </button>
+            <button type="button" className="menu-item" onClick={() => void runTrackOp('insertColRight', selection)}>
+              {t('table.insertColRight')}
+            </button>
+            <button
+              type="button"
+              className="menu-item !text-[color:var(--color-sig-text)]"
+              onClick={() => void runTrackOp('deleteCol', selection)}
+            >
+              {t('table.deleteColAt')}
+            </button>
             <hr className="menu-sep" />
             <button type="button" className="menu-item" onClick={() => runColumnOp('merge', selection)}>
               {t('table.modeMerge')}
@@ -1073,11 +1192,17 @@ export function TableWorkspacePanel({
           they are needed to act, so they stay in one row. The rest of the state of the sums is
           the Σ above. */}
       {activeProblems.length > 0 && (
-        <p className="text-[11px] text-[color:var(--color-warn)]">
+        <div
+          data-testid="active-sum-problems"
+          className="flex flex-wrap items-center justify-between gap-2 rounded-[var(--radius-sm)] border border-[color:var(--color-warn-rule)]/50 bg-[color:var(--color-warn-wash)] px-2.5 py-1 text-[11px] text-[color:var(--color-warn)]"
+        >
           {activeProblems.map((k, i) => (
-            <span key={i} className="mr-2 inline-flex items-center gap-1">
-              <span className={`mono ${k.misprint ? 'text-[color:var(--color-ink-2)] line-through' : 'text-[color:var(--color-ink)]'}`}>
-                {sumErrorMessage(k, t)}
+            <span key={i} className="inline-flex flex-1 flex-wrap items-center justify-between gap-2">
+              <span className="inline-flex items-center gap-1.5">
+                <IconWarn size={12} className="shrink-0" />
+                <span className={`mono ${k.misprint ? 'text-[color:var(--color-ink-2)] line-through' : 'font-medium text-[color:var(--color-warn)]'}`}>
+                  {sumErrorMessage(k, t)}
+                </span>
               </span>
               {k.key && (
                 <button
@@ -1091,7 +1216,7 @@ export function TableWorkspacePanel({
               )}
             </span>
           ))}
-        </p>
+        </div>
       )}
 
       {consensus && (
