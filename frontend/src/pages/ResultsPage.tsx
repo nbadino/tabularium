@@ -1,4 +1,4 @@
-import { useEffect, useState } from 'react'
+import { useEffect, useRef, useState } from 'react'
 import { Link, useNavigate, useParams, useSearchParams } from 'react-router'
 import { useQuery, useQueryClient } from '@tanstack/react-query'
 import { projectPath } from '../app/projectPaths'
@@ -69,6 +69,17 @@ export default function ResultsPage() {
   const [previewBusy, setPreviewBusy] = useState<Record<number, boolean>>({})
   const [error, setError] = useState<unknown>(null)
 
+  const mountedRef = useRef(true)
+  const projectReqSeq = useRef(0)
+  const runReqSeq = useRef(0)
+
+  useEffect(() => {
+    mountedRef.current = true
+    return () => {
+      mountedRef.current = false
+    }
+  }, [])
+
   // Inside a project the run is part of the path; the old query form stays for
   // links that still carry it.
   const showRun = (pid: number, runId: number) => {
@@ -77,28 +88,38 @@ export default function ResultsPage() {
   }
 
   const openRun = async (pid: number, runId: number) => {
+    const seq = ++runReqSeq.current
     setRequestedRunId(runId)
     setOpeningRun(true)
     setError(null)
     try {
       const next = await apiGet<RecognitionRun>(`/projects/${pid}/recognition-runs/${runId}`)
+      if (!mountedRef.current || runReqSeq.current !== seq) return
       setRunFetchedAt(Date.now())
       setRun(next)
       setPageFilter('all')
       showRun(pid, runId)
     } catch (error) {
+      if (!mountedRef.current || runReqSeq.current !== seq) return
       setRequestedRunId(null)
       setError(error)
-    } finally { setOpeningRun(false) }
+    } finally {
+      if (mountedRef.current && runReqSeq.current === seq) setOpeningRun(false)
+    }
   }
 
   const onProject = async (pid: number | '') => {
+    const projSeq = ++projectReqSeq.current
+    ++runReqSeq.current
     setProjectId(pid)
     writeActiveProject(pid === '' ? null : pid)
     setRuns([])
     setRun(null)
+    setRequestedRunId(null)
+    setOpeningRun(false)
     setExpandedPages({})
     setPreviewBlocks({})
+    setError(null)
     if (pid === '') {
       setLoadingRuns(false)
       return
@@ -106,14 +127,16 @@ export default function ResultsPage() {
     setLoadingRuns(true)
     try {
       const out = await apiGet<{ items: RecognitionRun[] }>(`/recognition-runs?project_id=${pid}`)
+      if (!mountedRef.current || projectReqSeq.current !== projSeq) return
       setRuns(out.items)
       const requested = Number(routeRunId) || Number(params.get('run'))
       const first = out.items.find((item) => item.id === requested) ?? out.items[0]
       if (first) await openRun(pid, first.id)
     } catch (e) {
+      if (!mountedRef.current || projectReqSeq.current !== projSeq) return
       setError(e)
     } finally {
-      setLoadingRuns(false)
+      if (mountedRef.current && projectReqSeq.current === projSeq) setLoadingRuns(false)
     }
   }
 

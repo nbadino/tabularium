@@ -1,4 +1,6 @@
 /** What a person does with a prefill draft: correct it, verify it, change its class, discard it. */
+import { useConfirm } from '../app/confirm'
+import { useI18n } from '../i18n'
 import { apiDelete, apiPut } from '../lib/api'
 import type { PageItem, TableGrid, TableSaveOut } from '../lib/types'
 import type { PageBlocks } from './usePageBlocks'
@@ -10,6 +12,8 @@ export function useDraftActions({ page, ratio, blocks, onTableSaved, onError }: 
   onTableSaved: () => void
   onError: (error: unknown) => void
 }) {
+  const confirm = useConfirm()
+  const { t } = useI18n()
   const { ann, draftEdits, patchDraft, patchBlock } = blocks
 
   /** The panel shows the text at once; the server gets it with a debounce. */
@@ -72,6 +76,12 @@ export function useDraftActions({ page, ratio, blocks, onTableSaved, onError }: 
 
   /** Discarding cannot be undone, and neither can what was done to the draft before. */
   const reject = async (serverId: number) => {
+    const ok = await confirm({
+      title: t('content.rejectDraftTitle'),
+      message: t('content.rejectDraftConfirm'),
+      acceptLabel: t('content.rejectDraft'),
+    })
+    if (!ok) return
     try {
       await draftEdits.flush()
       await ann.runExternal(() => apiDelete<{ annotation_revision: number }>(`/blocks/${serverId}?expected_revision=${ann.getRevision()}`))

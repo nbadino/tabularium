@@ -13,6 +13,7 @@ import { POLLING_QUERY_DEFAULTS, queryKeys } from '../../lib/queries'
 import type { InferenceConfig } from '../../lib/types'
 import { localRuntimeLabel } from '../../lib/vocab'
 import { useCanAdminister } from '../auth'
+import { useConfirm } from '../confirm'
 import { useI18n } from '../../i18n'
 import { ErrorNotice, Loading, Module, Notice, Progress } from '../ui'
 import { ChecklistItem, type ChecklistState } from './Checklist'
@@ -90,12 +91,12 @@ const EMPTY_HF: HuggingFaceAuthState = { state: 'disconnected' }
 
 export function LocalSetup({ model, onChanged }: LocalSetupProps) {
   const { t } = useI18n()
+  const confirm = useConfirm()
   const queryClient = useQueryClient()
   const [port, setPort] = useState('8889')
   const [busy, setBusy] = useState(false)
   const [notice, setNotice] = useState<string | null>(null)
   const [actionError, setActionError] = useState<unknown>(null)
-  const [confirmDelete, setConfirmDelete] = useState(false)
   const [rate, setRate] = useState<number | null>(null)
   const firstSample = useRef<{ t: number; bytes: number } | null>(null)
   const [registryPollStart] = useState(() => Date.now())
@@ -269,14 +270,14 @@ export function LocalSetup({ model, onChanged }: LocalSetupProps) {
       await onChanged()
     })
 
-  const deleteWeights = () => {
-    if (!confirmDelete) {
-      setConfirmDelete(true)
-      setTimeout(() => setConfirmDelete(false), 5000)
-      return
-    }
-    setConfirmDelete(false)
-    void run(async () => {
+  const deleteWeights = async () => {
+    const ok = await confirm({
+      title: t('modelsHub.local.deleteWeightsTitle'),
+      message: t('modelsHub.local.deleteWeightsConfirm', { model: model.display_name }),
+      acceptLabel: t('modelsHub.local.deleteWeights'),
+    })
+    if (!ok) return
+    await run(async () => {
       await apiDelete(`/models/${model.adapter_id}`)
       await onChanged()
     })
@@ -439,11 +440,11 @@ export function LocalSetup({ model, onChanged }: LocalSetupProps) {
               <span className="mono text-[11px]">{model.path ?? model.hf_repo}</span>
               <button
                 type="button"
-                className={`btn btn-sm ${confirmDelete ? 'text-[color:var(--color-sig-text)]' : ''}`}
+                className="btn btn-sm"
                 disabled={busy || starting || ready}
-                onClick={deleteWeights}
+                onClick={() => void deleteWeights()}
               >
-                {confirmDelete ? t('cloud.models.confirmDelete') : t('modelsHub.local.deleteWeights')}
+                {t('modelsHub.local.deleteWeights')}
               </button>
             </div>
           ) : model.downloading ? (

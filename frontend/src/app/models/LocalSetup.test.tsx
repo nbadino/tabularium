@@ -1,7 +1,9 @@
 // @vitest-environment jsdom
 import { afterEach, describe, expect, it, vi } from 'vitest'
-import { cleanup, render, screen } from '@testing-library/react'
+import { cleanup, fireEvent, render, screen, waitFor } from '@testing-library/react'
 import '@testing-library/jest-dom/vitest'
+import { ConfirmProvider } from '../confirm'
+import { apiDelete } from '../../lib/api'
 import { LocalSetup } from './LocalSetup'
 import type { ModelItem } from './registry'
 import { TestQueryProvider } from '../../test/queryWrapper'
@@ -11,10 +13,14 @@ vi.mock('../../lib/api', async (importOriginal) => {
   return {
     ...actual,
     apiGet: vi.fn(async () => ({ running: false, adapter_id: null, port: null, pid: null, error: null })),
+    apiDelete: vi.fn(async () => ({})),
   }
 })
 
-afterEach(cleanup)
+afterEach(() => {
+  cleanup()
+  vi.mocked(apiDelete).mockClear()
+})
 
 // The Lloyd's line reader as `/api/models` returns it before its package is
 // installed (pinned on the backend by `tests/test_indra_lloyds.py`): no repository.
@@ -69,5 +75,41 @@ describe('LocalSetup', () => {
     render(<TestQueryProvider><LocalSetup model={{ ...reader, local: { ...reader.local, runtime: 'mlx-vlm', mlx_repo: path } }} onChanged={vi.fn(async () => {})} /></TestQueryProvider>)
     expect(await screen.findByText(new RegExp(`già su questo computer, in ${path}`))).toBeInTheDocument()
     expect(screen.queryByText(/Hugging Face/)).not.toBeInTheDocument()
+  })
+
+  it('requires useConfirm() before deleting installed model weights', async () => {
+    const onChanged = vi.fn(async () => {})
+    const installedModel: ModelItem = {
+      ...reader,
+      installed: true,
+      state: 'installed',
+      size_bytes: 2 * 1024 ** 3,
+      path: '/models/indra-lloyds',
+    }
+    render(
+      <TestQueryProvider>
+        <ConfirmProvider>
+          <LocalSetup model={installedModel} onChanged={onChanged} />
+        </ConfirmProvider>
+      </TestQueryProvider>,
+    )
+
+    const deleteBtn = await screen.findByRole('button', { name: 'Elimina i pesi' })
+    fireEvent.click(deleteBtn)
+    expect(await screen.findByText('Eliminare i pesi del modello?')).toBeInTheDocument()
+
+    // Cancel path does not delete weights.
+    fireEvent.click(screen.getByRole('button', { name: 'Annulla' }))
+    await waitFor(() => expect(screen.queryByText('Eliminare i pesi del modello?')).not.toBeInTheDocument())
+    expect(apiDelete).not.toHaveBeenCalled()
+    expect(onChanged).not.toHaveBeenCalled()
+
+    // Confirm path deletes weights and refreshes the registry.
+    fireEvent.click(deleteBtn)
+    expect(await screen.findByText('Eliminare i pesi del modello?')).toBeInTheDocument()
+    const confirmBtns = screen.getAllByRole('button', { name: 'Elimina i pesi' })
+    fireEvent.click(confirmBtns[confirmBtns.length - 1])
+    await waitFor(() => expect(apiDelete).toHaveBeenCalledWith('/models/indra-lloyds'))
+    await waitFor(() => expect(onChanged).toHaveBeenCalledTimes(1))
   })
 })

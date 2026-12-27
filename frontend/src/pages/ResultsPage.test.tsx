@@ -1,16 +1,73 @@
 // @vitest-environment jsdom
 import { afterEach, expect, it, vi } from 'vitest'
-import { cleanup, render, screen } from '@testing-library/react'
+import { cleanup, fireEvent, render, screen, waitFor } from '@testing-library/react'
 import '@testing-library/jest-dom/vitest'
-import { MemoryRouter } from 'react-router'
+import { MemoryRouter, useLocation } from 'react-router'
 import { TestQueryProvider } from '../test/queryWrapper'
+import { apiGet } from '../lib/api'
 import ResultsPage from './ResultsPage'
 
 vi.mock('../app/inference', () => ({ useInference: () => ({ enabled: false }), syncInferenceFromBackend: vi.fn(), toggleInferenceEnabled: vi.fn() }))
 vi.mock('../app/auth', () => ({ useCanAdminister: () => false }))
 vi.mock('../app/models/names', () => ({ useModelNames: () => () => 'OCR', runTitle: () => 'OCR' }))
 vi.mock('../lib/api', () => ({
-  apiGet: vi.fn(async (path: string) => {
+  apiGet: vi.fn(),
+  apiDownloadFile: vi.fn(),
+  apiPost: vi.fn(),
+}))
+
+type Deferred<T> = {
+  promise: Promise<T>
+  resolve: (value: T) => void
+  reject: (reason?: unknown) => void
+}
+
+function deferred<T>(): Deferred<T> {
+  let resolve!: (value: T) => void
+  let reject!: (reason?: unknown) => void
+  const promise = new Promise<T>((res, rej) => {
+    resolve = res
+    reject = rej
+  })
+  return { promise, resolve, reject }
+}
+
+const makeRun = (id: number, projectId: number, relPath: string, detected = 10) => ({
+  id,
+  project_id: projectId,
+  state: 'finished',
+  engine: 'ocr',
+  provider: 'local',
+  adapter_id: 'local-ocr',
+  total_pages: 1,
+  completed_pages: 1,
+  failed_pages: 0,
+  created_at: '2026-10-16T10:58:00',
+  items: [{
+    id: id * 10,
+    page_id: id * 100,
+    rel_path: relPath,
+    page_status: 'approved',
+    state: 'finished',
+    detected,
+    inserted: detected,
+    blocks: 0,
+    drafts: 0,
+  }],
+})
+
+function LocationDisplay() {
+  const { pathname, search } = useLocation()
+  return <output data-testid="loc">{pathname + search}</output>
+}
+
+afterEach(() => {
+  cleanup()
+  vi.mocked(apiGet).mockReset()
+})
+
+it('keeps original detections visible after the run’s saved blocks have been replaced during review', async () => {
+  vi.mocked(apiGet).mockImplementation(async (path: string) => {
     if (path === '/projects') return { items: [{ id: 1, name: 'Archive', pages_count: 1 }] }
     if (path === '/pages/6/annotations') {
       return { blocks: [{ id: 11, label: 'Text', content: 'SS Pamir arrived' }] }
@@ -22,12 +79,8 @@ vi.mock('../lib/api', () => ({
     }
     if (path.startsWith('/recognition-runs?')) return { items: [run] }
     return run
-  }),
-  apiDownloadFile: vi.fn(), apiPost: vi.fn(),
-}))
-afterEach(cleanup)
+  })
 
-it('keeps original detections visible after the run’s saved blocks have been replaced during review', async () => {
   render(<TestQueryProvider><MemoryRouter initialEntries={['/risultati?project=1&run=24']}><ResultsPage /></MemoryRouter></TestQueryProvider>)
   expect(await screen.findByText('317 blocchi trovati in questo riconoscimento')).toBeInTheDocument()
   expect(screen.getByText('page.png')).toBeInTheDocument()
@@ -37,4 +90,101 @@ it('keeps original detections visible after the run’s saved blocks have been r
   await screen.findByRole('button', { name: 'Anteprima' })
   screen.getByRole('button', { name: 'Anteprima' }).click()
   expect(await screen.findByText('SS Pamir arrived')).toBeInTheDocument()
+})
+
+it('drops out-of-order openRun responses and keeps URL and active run on the latest selection', async () => {
+  const run10 = makeRun(10, 1, '000001_old.png', 10)
+  const run20 = makeRun(20, 1, '000002_new.png', 20)
+  const run30 = makeRun(30, 1, '000003_latest.png', 30)
+  const slow20 = deferred<typeof run20>()
+  const fast30 = deferred<typeof run30>()
+
+  vi.mocked(apiGet).mockImplementation((path: string) => {
+    if (path === '/projects') return Promise.resolve({ items: [{ id: 1, name: 'Archive', pages_count: 3 }] })
+    if (path === '/recognition-runs?project_id=1') return Promise.resolve({ items: [run10, run20, run30] })
+    if (path === '/projects/1/recognition-runs/10') return Promise.resolve(run10)
+    if (path === '/projects/1/recognition-runs/20') return slow20.promise
+    if (path === '/projects/1/recognition-runs/30') return fast30.promise
+    return Promise.resolve(run10)
+  })
+
+  render(
+    <TestQueryProvider>
+      <MemoryRouter initialEntries={['/risultati?project=1&run=10']}>
+        <LocationDisplay />
+        <ResultsPage />
+      </MemoryRouter>
+    </TestQueryProvider>,
+  )
+
+  expect(await screen.findByText('old.png')).toBeInTheDocument()
+  const selects = screen.getAllByRole('combobox')
+  const runSelect = selects[1]
+
+  // Trigger run 20, then immediately trigger run 30 before run 20 settles.
+  fireEvent.change(runSelect, { target: { value: '20' } })
+  fireEvent.change(runSelect, { target: { value: '30' } })
+
+  // Newer run 30 resolves first.
+  fast30.resolve(run30)
+  expect(await screen.findByText('latest.png')).toBeInTheDocument()
+  await waitFor(() => expect(screen.getByTestId('loc')).toHaveTextContent('/risultati?project=1&run=30'))
+
+  // Older run 20 resolves late and must be ignored.
+  slow20.resolve(run20)
+  await Promise.resolve()
+
+  expect(screen.getByText('latest.png')).toBeInTheDocument()
+  expect(screen.queryByText('new.png')).not.toBeInTheDocument()
+  expect(screen.getByTestId('loc')).toHaveTextContent('/risultati?project=1&run=30')
+})
+
+it('drops out-of-order onProject responses so stale project runs do not overwrite the active project', async () => {
+  const runP1 = makeRun(11, 1, '000001_p1.png', 11)
+  const runP2 = makeRun(22, 2, '000002_p2.png', 22)
+  const p1Runs = deferred<{ items: Array<typeof runP1> }>()
+  const p2Runs = deferred<{ items: Array<typeof runP2> }>()
+
+  vi.mocked(apiGet).mockImplementation((path: string) => {
+    if (path === '/projects') {
+      return Promise.resolve({
+        items: [
+          { id: 1, name: 'Project One', pages_count: 1 },
+          { id: 2, name: 'Project Two', pages_count: 1 },
+        ],
+      })
+    }
+    if (path === '/recognition-runs?project_id=1') return p1Runs.promise
+    if (path === '/recognition-runs?project_id=2') return p2Runs.promise
+    if (path === '/projects/1/recognition-runs/11') return Promise.resolve(runP1)
+    if (path === '/projects/2/recognition-runs/22') return Promise.resolve(runP2)
+    return Promise.resolve({ items: [] })
+  })
+
+  render(
+    <TestQueryProvider>
+      <MemoryRouter initialEntries={['/risultati?project=1']}>
+        <LocationDisplay />
+        <ResultsPage />
+      </MemoryRouter>
+    </TestQueryProvider>,
+  )
+
+  const projectSelect = await screen.findByRole('combobox', { name: 'Progetto' })
+  await waitFor(() => expect(apiGet).toHaveBeenCalledWith('/recognition-runs?project_id=1'))
+
+  // Switch to Project 2 while Project 1 is still loading.
+  fireEvent.change(projectSelect, { target: { value: '2' } })
+  await waitFor(() => expect(apiGet).toHaveBeenCalledWith('/recognition-runs?project_id=2'))
+
+  // Stale Project 1 resolves first; it must not clear loading or show Project 1's run.
+  p1Runs.resolve({ items: [runP1] })
+  await Promise.resolve()
+  expect(screen.queryByText('p1.png')).not.toBeInTheDocument()
+  expect(screen.getByRole('status', { name: 'Caricamento…' })).toBeInTheDocument()
+
+  // Active Project 2 resolves.
+  p2Runs.resolve({ items: [runP2] })
+  expect(await screen.findByText('p2.png')).toBeInTheDocument()
+  await waitFor(() => expect(screen.getByTestId('loc')).toHaveTextContent('/risultati?project=2&run=22'))
 })

@@ -2,6 +2,7 @@ import { useEffect, useState } from 'react'
 import { useI18n } from '../../../i18n'
 import { apiDelete, apiGet, apiPost } from '../../../lib/api'
 import { describeError } from '../../../lib/errors'
+import { useConfirm } from '../../confirm'
 import type { Feedback } from './feedback'
 import type { VastAccount, VastSshKey } from './types'
 
@@ -17,6 +18,7 @@ interface Options extends Feedback {
 /** Step 1: the API key, the account behind it and the SSH key registered on it. */
 export function useVastAccount({ notify, reportError, setBusy, resolveMonkeyRef, onSetup }: Options) {
   const { t } = useI18n()
+  const confirm = useConfirm()
   const [apiKey, setApiKey] = useState('')
   const [keySaved, setKeySaved] = useState(false)
   const [info, setInfo] = useState<VastAccount | null>(null)
@@ -67,6 +69,12 @@ export function useVastAccount({ notify, reportError, setBusy, resolveMonkeyRef,
   }
 
   const forget = async () => {
+    const ok = await confirm({
+      title: t('cloud.control.forgetKeyTitle'),
+      message: t('cloud.control.forgetKeyConfirm'),
+      acceptLabel: t('cloud.control.forgetKey'),
+    })
+    if (!ok) return
     try {
       await apiDelete(`/system/secrets/${VAST_SECRET}`)
       setKeySaved(false)
