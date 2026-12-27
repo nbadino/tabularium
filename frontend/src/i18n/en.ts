@@ -1444,6 +1444,7 @@ export const en: Dict = {
     pageType: 'Page type',
     status: 'Status',
     noChange: '— do not change —',
+    applyBulk: 'Apply to selected',
     protectGold: 'Protect selected as gold test',
     registry: 'Page registry',
     colPage: 'Pg.',

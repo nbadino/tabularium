@@ -8,7 +8,7 @@
 import { FormEvent, useEffect, useState } from 'react'
 import { apiDelete, apiGet, apiPatch, apiPost } from '../lib/api'
 import type { User, UserCreated } from '../lib/types'
-import { Collapsible, ErrorNotice, Field, Modal, Module, PageHeader, PasswordInput } from '../app/ui'
+import { Collapsible, ErrorNotice, Field, Modal, Module, PageHeader, PasswordInput, Select } from '../app/ui'
 import { IconCopy } from '../app/icons'
 import { useAuth } from '../app/auth'
 import { useI18n } from '../i18n'
@@ -298,12 +298,14 @@ export default function UsersPage() {
                         </div>
                       </td>
                       <td className="px-3 py-2">
-                        <select
-                          aria-label={t('users.role')}
+                        <Select
+                          ariaLabel={t('users.role')}
                           value={u.role}
-                          onChange={(e) =>
-                            void patch(u.id, { role: e.target.value as User['role'] })
-                          }
+                          options={ROLES.map((r) => ({
+                            value: r,
+                            label: t(`users.role${r.charAt(0).toUpperCase()}${r.slice(1)}`),
+                          }))}
+                          onChange={(v) => void patch(u.id, { role: v as User['role'] })}
                           disabled={isMe || isLastAdmin}
                           title={
                             isLastAdmin && u.role === 'admin'
@@ -311,13 +313,7 @@ export default function UsersPage() {
                               : t(`users.roleHelp.${u.role}`)
                           }
                           className="fld !w-auto"
-                        >
-                          {ROLES.map((r) => (
-                            <option key={r} value={r}>
-                              {t(`users.role${r.charAt(0).toUpperCase()}${r.slice(1)}`)}
-                            </option>
-                          ))}
-                        </select>
+                        />
                       </td>
                       <td className="px-3 py-2 text-center">
                         <input

@@ -1,5 +1,5 @@
 /** Global navigation by activity, with the subsections visible in their context. */
-import { Link, NavLink, Outlet, useLocation, useNavigate } from 'react-router'
+import { Link, NavLink, Outlet, useLocation } from 'react-router'
 import { Suspense, useEffect, useState } from 'react'
 import { apiGet } from '../lib/api'
 import { useInferenceSyncQuery } from '../lib/queries'
@@ -13,7 +13,7 @@ import { ErrorBoundary } from './ErrorBoundary'
 import { LocaleSwitch } from './LocaleSwitch'
 import { ActiveRunsIndicator } from './RunControls'
 import { Menu, PageSkeleton } from './ui'
-import { IconExternal } from './icons'
+import { IconCheck, IconExternal } from './icons'
 import { LogoMark } from './Logo'
 
 // The project is the container of the work (docs/UX_SIMPLIFICATION.md): the
@@ -147,7 +147,6 @@ function pageKey(pathname: string): string {
 /** The project's own bar: which project (switchable) and its three sections. */
 function ProjectNav({ id, pathname }: { id: number; pathname: string }) {
   const { t } = useI18n()
-  const navigate = useNavigate()
   const [projects, setProjects] = useState<Project[] | null>(null)
   useEffect(() => {
     writeActiveProject(id)
@@ -161,23 +160,36 @@ function ProjectNav({ id, pathname }: { id: number; pathname: string }) {
   }, [])
   const rest = pathname.replace(/^\/progetti\/\d+\/?/, '')
   const current = rest.startsWith('riconoscimenti') ? 'riconoscimenti' : rest.startsWith('fine-tuning') ? 'fine-tuning' : rest.split('/')[0]
+  const currentProject = projects?.find((p) => p.id === id)
   return (
     <>
       <nav aria-label={t('nav.projectNav')} className="section-nav items-center">
         {projects && projects.length > 1 ? (
-          <select
-            aria-label={t('nav.switchProject')}
-            value={id}
-            onChange={(e) => navigate(switchProjectPath(pathname, Number(e.target.value)))}
-            className="fld mr-2 w-auto max-w-[28ch] py-0.5 text-[13px] font-semibold"
+          <Menu
+            align="left"
+            className="mr-2"
+            ariaLabel={t('nav.switchProject')}
+            label={
+              <span className="max-w-[28ch] truncate text-[13px] font-semibold">
+                {currentProject?.name ?? '—'}
+              </span>
+            }
           >
-            {/* Without it the browser would show the first project as the open one. */}
-            {!projects.some((p) => p.id === id) && <option value={id}>—</option>}
-            {projects.map((p) => <option key={p.id} value={p.id}>{p.name}</option>)}
-          </select>
+            {projects.map((p) => (
+              <Link
+                key={p.id}
+                to={switchProjectPath(pathname, p.id)}
+                aria-current={p.id === id ? 'page' : undefined}
+                className={`menu-item ${p.id === id ? 'active' : ''}`}
+              >
+                <span className="truncate">{p.name}</span>
+                {p.id === id && <IconCheck size={12} className="ml-auto shrink-0" />}
+              </Link>
+            ))}
+          </Menu>
         ) : (
           <span className="mr-2 max-w-[28ch] truncate text-[13px] font-semibold">
-            {projects?.find((p) => p.id === id)?.name ?? ''}
+            {currentProject?.name ?? ''}
           </span>
         )}
         {PROJECT_TABS.map(({ section, key }) => (

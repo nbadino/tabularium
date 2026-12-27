@@ -246,28 +246,59 @@ function closeMenu(d: HTMLDetailsElement | null) {
 }
 
 /** A click outside and Escape close the menu. */
-function useDismiss(ref: RefObject<HTMLDetailsElement | null>) {
+function useDismiss(
+  ref: RefObject<HTMLDetailsElement | null>,
+  extraRef?: RefObject<HTMLElement | null>,
+  onClose?: () => void,
+) {
   useEffect(() => {
+    const close = () => {
+      closeMenu(ref.current)
+      onClose?.()
+    }
     const onDown = (e: MouseEvent) => {
-      if (ref.current?.open && !ref.current.contains(e.target as Node)) closeMenu(ref.current)
+      const target = e.target as Node
+      if (
+        ref.current?.open &&
+        !ref.current.contains(target) &&
+        !extraRef?.current?.contains(target)
+      ) {
+        close()
+      }
     }
-    const onKey = (e: KeyboardEvent) => {
-      if (e.key === 'Escape') closeMenu(ref.current)
+    const onEscape = (e: KeyboardEvent) => {
+      if (e.key !== 'Escape' || !ref.current?.open) return
+      const active = document.activeElement
+      const inside =
+        (active != null && ref.current.contains(active)) ||
+        (active != null && Boolean(extraRef?.current?.contains(active)))
+      if (inside) {
+        e.preventDefault()
+        e.stopPropagation()
+        close()
+        ref.current.querySelector('summary')?.focus()
+      } else {
+        close()
+      }
     }
+    const details = ref.current
+    details?.addEventListener('keydown', onEscape)
     document.addEventListener('mousedown', onDown)
-    document.addEventListener('keydown', onKey)
+    document.addEventListener('keydown', onEscape)
     return () => {
+      details?.removeEventListener('keydown', onEscape)
       document.removeEventListener('mousedown', onDown)
-      document.removeEventListener('keydown', onKey)
+      document.removeEventListener('keydown', onEscape)
     }
-  }, [ref])
+  }, [ref, extraRef, onClose])
 }
 
 /** Consistent closing for summary, Escape and the choice of an entry. */
-function onSummaryClick(e: ReactMouseEvent, d: HTMLDetailsElement | null) {
+function onSummaryClick(e: ReactMouseEvent, d: HTMLDetailsElement | null, onClose?: () => void) {
   if (!d?.open) return
   e.preventDefault()
   closeMenu(d)
+  onClose?.()
 }
 
 export function Menu({
@@ -275,19 +306,61 @@ export function Menu({
   children,
   align = 'right',
   className = '',
+  ariaLabel,
 }: {
   label: ReactNode
   children: ReactNode
   align?: 'left' | 'right'
   className?: string
+  ariaLabel?: string
 }) {
   const ref = useRef<HTMLDetailsElement>(null)
-  useDismiss(ref)
+  const [expanded, setExpanded] = useState(false)
+  const close = () => {
+    closeMenu(ref.current)
+    setExpanded(false)
+  }
+  useDismiss(ref, undefined, () => setExpanded(false))
+  const summary = () => ref.current?.querySelector('summary')
+  const menuItems = () => [
+    ...(ref.current?.querySelectorAll<HTMLElement>(
+      'a.menu-item[href], button.menu-item:not(:disabled)',
+    ) ?? []),
+  ]
   return (
-    <details ref={ref} className={`menu-unfold relative ${className}`}>
+    <details
+      ref={ref}
+      className={`menu-unfold relative ${className}`}
+      onToggle={(e) => setExpanded(e.currentTarget.open)}
+    >
       <summary
+        aria-expanded={expanded}
+        aria-label={ariaLabel}
         className="btn btn-sm cursor-pointer list-none [&::-webkit-details-marker]:hidden"
-        onClick={(e) => onSummaryClick(e, ref.current)}
+        onClick={(e) => onSummaryClick(e, ref.current, () => setExpanded(false))}
+        onKeyDown={(e) => {
+          if (e.key === 'ArrowDown') {
+            e.preventDefault()
+            if (!ref.current?.open) {
+              ref.current!.open = true
+              setExpanded(true)
+            }
+            menuItems()[0]?.focus()
+          } else if (e.key === 'ArrowUp') {
+            e.preventDefault()
+            if (!ref.current?.open) {
+              ref.current!.open = true
+              setExpanded(true)
+            }
+            const list = menuItems()
+            list[list.length - 1]?.focus()
+          } else if (e.key === 'Escape' && ref.current?.open) {
+            e.preventDefault()
+            e.stopPropagation()
+            close()
+            summary()?.focus()
+          }
+        }}
       >
         {label}
         <IconChevron size={11} />
@@ -296,7 +369,39 @@ export function Menu({
         className={`float-layer absolute top-full z-30 mt-1 flex w-max min-w-44 max-w-[calc(100vw-1.5rem)] flex-col gap-px p-1 text-[12px] ${align === 'right' ? 'right-0' : 'left-0'}`}
         onClick={(e) => {
           // A chosen button closes the menu; fields (select, radio) do not.
-          if ((e.target as HTMLElement).closest('button, a')) closeMenu(ref.current)
+          if ((e.target as HTMLElement).closest('button, a')) close()
+        }}
+        onKeyDown={(e) => {
+          if (e.key === 'Escape') {
+            e.preventDefault()
+            e.stopPropagation()
+            close()
+            summary()?.focus()
+            return
+          }
+          const target = e.target as HTMLElement
+          if (target.matches('input, textarea, select')) return
+          if (e.key === ' ' && target.matches('a.menu-item')) {
+            e.preventDefault()
+            target.click()
+            return
+          }
+          const list = menuItems()
+          if (list.length === 0) return
+          const i = list.indexOf(document.activeElement as HTMLElement)
+          if (e.key === 'ArrowDown') {
+            e.preventDefault()
+            list[i < 0 ? 0 : Math.min(list.length - 1, i + 1)]?.focus()
+          } else if (e.key === 'ArrowUp') {
+            e.preventDefault()
+            list[i < 0 ? list.length - 1 : Math.max(0, i - 1)]?.focus()
+          } else if (e.key === 'Home') {
+            e.preventDefault()
+            list[0]?.focus()
+          } else if (e.key === 'End') {
+            e.preventDefault()
+            list[list.length - 1]?.focus()
+          }
         }}
       >
         {children}
@@ -318,6 +423,7 @@ export function Select({
   disabled = false,
   className = '',
   ariaLabel,
+  title,
   onFocus,
 }: {
   value: string
@@ -327,23 +433,135 @@ export function Select({
   /** Classes of the button (e.g. `fld`, `fld !w-auto text-xs`). */
   className?: string
   ariaLabel?: string
+  title?: string
   onFocus?: () => void
 }) {
   const ref = useRef<HTMLDetailsElement>(null)
+  const summaryRef = useRef<HTMLElement>(null)
+  const listRef = useRef<HTMLDivElement>(null)
   const listId = useId()
   // For `aria-expanded`: the combobox role requires it, and <details> does not expose it once the
   // <summary> has a role of its own.
   const [expanded, setExpanded] = useState(false)
-  useDismiss(ref)
+  const [popoverStyle, setPopoverStyle] = useState<CSSProperties>({})
+  const close = () => {
+    closeMenu(ref.current)
+    setExpanded(false)
+  }
+  useDismiss(ref, listRef, () => setExpanded(false))
   const current = options.find((o) => o.value === value)
-  const optionButtons = () => [...(ref.current?.querySelectorAll<HTMLButtonElement>('[role=option]') ?? [])]
-  const summary = () => ref.current?.querySelector('summary')
+  const optionButtons = () => [
+    ...(listRef.current?.querySelectorAll<HTMLButtonElement>('[role=option]') ?? []),
+  ]
+
+  useEffect(() => {
+    if (!expanded) return
+    const updatePosition = () => {
+      const anchor = summaryRef.current
+      if (!anchor) return
+      const rect = anchor.getBoundingClientRect()
+      const viewportW = window.innerWidth || 1024
+      const viewportH = window.innerHeight || 768
+      const gap = 4
+      const margin = 8
+      const maxListH = 320
+      const spaceBelow = viewportH - rect.bottom - margin
+      const spaceAbove = rect.top - margin
+      const openUp = spaceBelow < Math.min(maxListH, 180) && spaceAbove > spaceBelow
+      const maxHeight = Math.max(80, Math.min(maxListH, (openUp ? spaceAbove : spaceBelow) - gap))
+      const listWidth = listRef.current?.offsetWidth ?? rect.width
+      const left = Math.max(margin, Math.min(rect.left, viewportW - Math.max(rect.width, listWidth) - margin))
+      setPopoverStyle({
+        left,
+        minWidth: rect.width || undefined,
+        maxWidth: Math.max(120, viewportW - margin * 2),
+        maxHeight,
+        ...(openUp
+          ? { bottom: Math.max(margin, viewportH - rect.top + gap) }
+          : { top: Math.max(margin, rect.bottom + gap) }),
+      })
+    }
+    updatePosition()
+    const btns = optionButtons()
+    ;(btns.find((b) => b.getAttribute('aria-selected') === 'true') ?? btns[0])?.focus()
+    window.addEventListener('scroll', updatePosition, true)
+    window.addEventListener('resize', updatePosition)
+    return () => {
+      window.removeEventListener('scroll', updatePosition, true)
+      window.removeEventListener('resize', updatePosition)
+    }
+  }, [expanded])
 
   const pick = (v: string) => {
-    closeMenu(ref.current)
-    summary()?.focus()
+    close()
+    summaryRef.current?.focus()
     if (v !== value) onChange(v)
   }
+
+  const listbox = (
+    <div
+      ref={listRef}
+      id={listId}
+      role="listbox"
+      aria-label={ariaLabel}
+      style={expanded ? popoverStyle : undefined}
+      className={
+        expanded
+          ? 'float-layer fixed z-[60] flex max-h-80 w-max flex-col overflow-y-auto p-1 text-[12px]'
+          : 'float-layer absolute top-full left-0 z-30 mt-1 flex max-h-80 w-max min-w-full flex-col overflow-y-auto p-1 text-[12px]'
+      }
+      onKeyDown={(e) => {
+        const btns = optionButtons()
+        const i = btns.indexOf(document.activeElement as HTMLButtonElement)
+        const go = (n: number) => {
+          e.preventDefault()
+          btns[Math.max(0, Math.min(btns.length - 1, n))]?.focus()
+        }
+        // A letter leads to the next entry that begins with it, as in a native select; and it
+        // does not reach the Studio's shortcuts (R, V, 1–9).
+        if (e.key.length === 1 && !e.ctrlKey && !e.metaKey && !e.altKey) {
+          e.stopPropagation()
+          const ch = e.key.toLowerCase()
+          const order = [...btns.slice(i + 1), ...btns.slice(0, i + 1)]
+          const hit = order.find((b) => (b.textContent ?? '').trim().toLowerCase().startsWith(ch))
+          if (hit) {
+            e.preventDefault()
+            hit.focus()
+          }
+          return
+        }
+        if (e.key === 'ArrowDown') go(i + 1)
+        else if (e.key === 'ArrowUp') go(i - 1)
+        else if (e.key === 'Home') go(0)
+        else if (e.key === 'End') go(btns.length - 1)
+        else if (e.key === 'Escape') {
+          e.preventDefault()
+          e.stopPropagation()
+          close()
+          summaryRef.current?.focus()
+        } else if (e.key === 'Tab') {
+          close()
+          summaryRef.current?.focus()
+        }
+      }}
+    >
+      {options.map((o) => (
+        <button
+          key={o.value}
+          type="button"
+          role="option"
+          aria-selected={o.value === value}
+          data-value={o.value}
+          onClick={() => pick(o.value)}
+          className={`btn btn-sm justify-start whitespace-nowrap !border-transparent ${
+            o.value === value ? 'bg-[color:var(--color-sig-wash)] font-semibold' : ''
+          }`}
+        >
+          {o.label}
+        </button>
+      ))}
+    </div>
+  )
 
   return (
     <details
@@ -351,87 +569,49 @@ export function Select({
       className={`menu-unfold relative ${disabled ? 'pointer-events-none opacity-50' : ''}`}
       onToggle={(e) => {
         setExpanded(e.currentTarget.open)
-        // On opening the focus goes to the chosen entry, as in a select.
-        if (e.currentTarget.open) {
-          const btns = optionButtons()
-          ;(btns.find((b) => b.getAttribute('aria-selected') === 'true') ?? btns[0])?.focus()
-        }
       }}
     >
       <summary
+        ref={summaryRef}
         role="combobox"
         aria-haspopup="listbox"
         aria-expanded={expanded}
         aria-controls={listId}
         aria-label={ariaLabel}
         aria-disabled={disabled || undefined}
+        title={title}
         tabIndex={disabled ? -1 : 0}
         onFocus={onFocus}
         className={`${className} flex cursor-pointer list-none items-center justify-between gap-2 [&::-webkit-details-marker]:hidden`}
         onClick={(e) => {
-          if (disabled) e.preventDefault()
-          else onSummaryClick(e, ref.current)
+          e.preventDefault()
+          if (disabled || !ref.current) return
+          const next = !ref.current.open
+          ref.current.open = next
+          setExpanded(next)
         }}
         onKeyDown={(e) => {
-          if (disabled || ref.current?.open) return
+          if (disabled) return
+          if (ref.current?.open) {
+            if (e.key === 'Escape') {
+              e.preventDefault()
+              e.stopPropagation()
+              close()
+              summaryRef.current?.focus()
+            }
+            return
+          }
           if (e.key === 'ArrowDown' || e.key === 'ArrowUp') {
             e.preventDefault()
             ref.current!.open = true
+            setExpanded(true)
           }
         }}
       >
         <span className="truncate">{current?.label ?? ''}</span>
         <IconChevron size={11} />
       </summary>
-      <div
-        id={listId}
-        role="listbox"
-        aria-label={ariaLabel}
-        className="float-layer absolute top-full left-0 z-30 mt-1 flex max-h-80 w-max min-w-full flex-col overflow-y-auto p-1 text-[12px]"
-        onKeyDown={(e) => {
-          const btns = optionButtons()
-          const i = btns.indexOf(document.activeElement as HTMLButtonElement)
-          const go = (n: number) => {
-            e.preventDefault()
-            btns[Math.max(0, Math.min(btns.length - 1, n))]?.focus()
-          }
-          // A letter leads to the next entry that begins with it, as in a native select; and it
-          // does not reach the Studio's shortcuts (R, V, 1–9).
-          if (e.key.length === 1 && !e.ctrlKey && !e.metaKey && !e.altKey) {
-            e.stopPropagation()
-            const ch = e.key.toLowerCase()
-            const order = [...btns.slice(i + 1), ...btns.slice(0, i + 1)]
-            const hit = order.find((b) => (b.textContent ?? '').trim().toLowerCase().startsWith(ch))
-            if (hit) {
-              e.preventDefault()
-              hit.focus()
-            }
-            return
-          }
-          if (e.key === 'ArrowDown') go(i + 1)
-          else if (e.key === 'ArrowUp') go(i - 1)
-          else if (e.key === 'Home') go(0)
-          else if (e.key === 'End') go(btns.length - 1)
-          else if (e.key === 'Escape') summary()?.focus()
-          else if (e.key === 'Tab') closeMenu(ref.current)
-        }}
-      >
-        {options.map((o) => (
-          <button
-            key={o.value}
-            type="button"
-            role="option"
-            aria-selected={o.value === value}
-            data-value={o.value}
-            onClick={() => pick(o.value)}
-            className={`btn btn-sm justify-start whitespace-nowrap !border-transparent ${
-              o.value === value ? 'bg-[color:var(--color-sig-wash)] font-semibold' : ''
-            }`}
-          >
-            {o.label}
-          </button>
-        ))}
-      </div>
+      {expanded ? createPortal(listbox, document.body) : listbox}
     </details>
   )
 }

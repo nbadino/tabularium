@@ -904,23 +904,23 @@ export function TableWorkspacePanel({
             <button type="button" className="menu-item" onClick={() => runColumnOp('split', selection)}>
               {t('table.splitTitle')}
             </button>
-            <label className="flex flex-col gap-1 px-2 py-1 text-[11px] text-[color:var(--color-ink-3)]">
-              <span>{t('table.quickActions')}</span>
-              <select
-                aria-label={t('table.quickActions')}
-                title={t('table.quickActionsHint')}
-                value=""
-                className="fld !w-full"
-                onChange={(event) => {
-                  if (event.target.value) runColumnOp(event.target.value as ColumnOp, selection)
-                }}
+            <hr className="menu-sep" />
+            <div
+              className="px-2 pt-1 pb-0.5 text-[11px] font-semibold text-[color:var(--color-ink-3)]"
+              title={t('table.quickActionsHint')}
+            >
+              {t('table.quickActions')}
+            </div>
+            {(['normalize', 'fill', 'join', 'upper', 'lower', 'fractions'] as const).map((op) => (
+              <button
+                key={op}
+                type="button"
+                className="menu-item"
+                onClick={() => runColumnOp(op, selection)}
               >
-                <option value="" disabled>{t('table.quickActionsPlaceholder')}</option>
-                {(['normalize', 'fill', 'join', 'upper', 'lower', 'fractions'] as const).map((op) => (
-                  <option key={op} value={op}>{op === 'fractions' ? t('table.toFractionsShort') : t(`table.${op}Short` as const)}</option>
-                ))}
-              </select>
-            </label>
+                {op === 'fractions' ? t('table.toFractionsShort') : t(`table.${op}Short` as const)}
+              </button>
+            ))}
           </Menu>
           <span aria-hidden="true" className="mx-0.5 h-5 w-px bg-[color:var(--color-rule)]" />
           <button

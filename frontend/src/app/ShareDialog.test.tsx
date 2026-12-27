@@ -98,4 +98,30 @@ describe('ShareDialog', () => {
     expect(screen.getByRole('link', { name: /Gestisci utenti/i })).toHaveAttribute('href', '/utenti')
   })
 
+  it('uses shared Select for member roles: arrow/Escape traversal does not call apiPut or close modal, explicit pick calls apiPut once', async () => {
+    const onClose = vi.fn()
+    renderDialog({ onClose })
+    const roleCombo = await screen.findByRole('combobox', { name: 'Ruolo di bella' })
+    expect(roleCombo.tagName).toBe('SUMMARY')
+
+    // Arrow traversal and Escape dispatch zero apiPut calls and do not close the ShareDialog modal.
+    fireEvent.keyDown(roleCombo, { key: 'ArrowDown' })
+    const listbox = await screen.findByRole('listbox', { name: 'Ruolo di bella' })
+    const editorOpt = listbox.querySelector<HTMLButtonElement>('[data-value="editor"]')!
+    const viewerOpt = listbox.querySelector<HTMLButtonElement>('[data-value="viewer"]')!
+    fireEvent.keyDown(editorOpt, { key: 'ArrowDown' })
+    expect(viewerOpt).toHaveFocus()
+    fireEvent.keyDown(viewerOpt, { key: 'Escape' })
+    expect(h.calls).toHaveLength(0)
+    expect(onClose).not.toHaveBeenCalled()
+    expect(roleCombo).toHaveFocus()
+
+    // Explicitly activating viewer dispatches one apiPut.
+    fireEvent.click(roleCombo)
+    const listbox2 = await screen.findByRole('listbox', { name: 'Ruolo di bella' })
+    fireEvent.click(listbox2.querySelector<HTMLButtonElement>('[data-value="viewer"]')!)
+    await waitFor(() => expect(h.calls).toHaveLength(1))
+    expect(h.calls[0]).toMatchObject({ url: '/projects/1/members/2', body: { user_id: 2, role: 'viewer' } })
+  })
+
 })

@@ -1442,6 +1442,7 @@ export const it = {
     pageType: 'Tipo pagina',
     status: 'Stato',
     noChange: '— non modificare —',
+    applyBulk: 'Applica alle selezionate',
     protectGold: 'Proteggi selezionate come gold test',
     registry: 'Registro pagine',
     colPage: 'Pag.',

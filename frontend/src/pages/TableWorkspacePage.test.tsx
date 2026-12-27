@@ -109,12 +109,51 @@ describe('TableWorkspacePage', () => {
     fireEvent.click(screen.getByText('Struttura'))
     expect(screen.getByRole('button', { name: 'Unisci celle' })).toBeInTheDocument()
     expect(screen.getByRole('button', { name: 'Separa la cella unita' })).toBeInTheDocument()
-    const colSelect = screen.getByRole('combobox', { name: 'Colonna' })
-    expect(colSelect).toHaveDisplayValue('Scegli azione colonna…')
-    expect(screen.queryByRole('option', { name: 'Unisci celle' })).toBeNull()
+    expect(screen.queryByRole('combobox', { name: 'Colonna' })).toBeNull()
+    expect(screen.getByText('Colonna')).toBeInTheDocument()
+    for (const label of ['Pulisci spazi', 'Riempi giù', 'Unisci a destra', 'MAIUSCOLE', 'minuscole', '→ Frazioni']) {
+      expect(screen.getByRole('button', { name: label })).toBeInTheDocument()
+    }
 
     fireEvent.click(screen.getByRole('button', { name: /Torna allo Studio/ }))
     await waitFor(() => expect(screen.getByTestId('studio-dest')).toBeInTheDocument())
+  })
+
+  it('allows keyboard traversal to all six quick column actions without mutating until activated', async () => {
+    setupApis()
+    render(
+      <MemoryRouter initialEntries={['/tabella/25']}>
+        <Routes>
+          <Route path="/tabella/:blockId" element={<TableWorkspacePage block={BLOCK} page={PAGE} />} />
+        </Routes>
+      </MemoryRouter>,
+    )
+
+    const saveBtn = await screen.findByRole('button', { name: 'Salvato' })
+    expect(saveBtn).toBeDisabled()
+
+    const structureSummary = screen.getByText('Struttura').closest('summary')!
+    fireEvent.keyDown(structureSummary, { key: 'ArrowDown' })
+    expect(structureSummary.closest('details')!.open).toBe(true)
+
+    const fractionsBtn = screen.getByRole('button', { name: '→ Frazioni' })
+    const lowerBtn = screen.getByRole('button', { name: 'minuscole' })
+    const upperBtn = screen.getByRole('button', { name: 'MAIUSCOLE' })
+    // End jumps to the last menu item (→ Frazioni) without mutating the grid.
+    fireEvent.keyDown(document.activeElement as HTMLElement, { key: 'End' })
+    expect(fractionsBtn).toHaveFocus()
+    expect(saveBtn).toBeDisabled()
+
+    // ArrowUp moves to minuscole, then ArrowUp to MAIUSCOLE without mutating.
+    fireEvent.keyDown(fractionsBtn, { key: 'ArrowUp' })
+    expect(lowerBtn).toHaveFocus()
+    fireEvent.keyDown(lowerBtn, { key: 'ArrowUp' })
+    expect(upperBtn).toHaveFocus()
+    expect(saveBtn).toBeDisabled()
+
+    // Explicitly activating MAIUSCOLE runs the column op and marks the table dirty.
+    fireEvent.click(upperBtn)
+    await waitFor(() => expect(saveBtn).not.toBeDisabled())
   })
 
   it('shows "Chiudi finestra" and closes window when opened from Studio popup', () => {
