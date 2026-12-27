@@ -5,12 +5,12 @@
  * on the Advanced page instead of in the way.
  */
 import { afterEach, describe, expect, it, vi } from 'vitest'
-import { cleanup, fireEvent, render, screen, waitFor, within } from '@testing-library/react'
+import { act, cleanup, fireEvent, render, screen, waitFor, within } from '@testing-library/react'
 import '@testing-library/jest-dom/vitest'
-import { MemoryRouter, Route, Routes, useLocation } from 'react-router'
+import { MemoryRouter, Route, Routes, useLocation, useNavigate } from 'react-router'
 import { TestQueryProvider } from '../test/queryWrapper'
 import { leaveUpload } from '../app/pendingUpload'
-import { apiPatch } from '../lib/api'
+import { apiGet, apiPatch, apiPost } from '../lib/api'
 import ProjectDetailPage from './ProjectDetailPage'
 
 const state = vi.hoisted(() => ({
@@ -397,5 +397,131 @@ describe('ProjectDetailPage — Pages tab', () => {
     expect(screen.getAllByRole('button', { name: 'Deseleziona' })).toHaveLength(1)
     expect(screen.getByRole('button', { name: 'Applica alle selezionate' })).not.toHaveClass('btn-primary')
     expect(container.querySelectorAll('.btn-primary')).toHaveLength(1)
+  it('aborts in-flight project fetches and drops stale responses on project switch', async () => {
+    let resolveProject5!: (v: unknown) => void
+    let resolvePages5!: (v: unknown) => void
+    const project5Signals: AbortSignal[] = []
+    const defaultGet = vi.mocked(apiGet).getMockImplementation()!
+
+    vi.mocked(apiGet).mockImplementation((path: string, options?: { signal?: AbortSignal }) => {
+      if (path === '/projects/5') {
+        if (options?.signal) project5Signals.push(options.signal)
+        return new Promise((res) => { resolveProject5 = res })
+      }
+      if (path === '/projects/5/pages') {
+        if (options?.signal) project5Signals.push(options.signal)
+        return new Promise((res) => { resolvePages5 = res })
+      }
+      if (path === '/projects/6') {
+        return Promise.resolve({ id: 6, name: 'Nuovo Archivio', archive_dir: null, pages_count: 1 })
+      }
+      if (path === '/projects/6/pages') {
+        return Promise.resolve({ items: [{ ...page(99, 'new'), project_id: 6, rel_path: 'p99.png' }] })
+      }
+      if (path === '/projects/6/collections') {
+        return Promise.resolve({ collections: [], unassigned: { key: 'none', pages: 0, with_drafts: 0, by_status: {} }, total: { pages: 0, with_drafts: 0, by_status: {} } })
+      }
+      return defaultGet(path, options)
+    })
+
+    function Switcher() {
+      const navigate = useNavigate()
+      return <button type="button" onClick={() => navigate('/progetti/6')}>Go 6</button>
+    }
+
+    try {
+      render(
+        <TestQueryProvider>
+          <MemoryRouter initialEntries={['/progetti/5']}>
+            <Switcher />
+            <Routes>
+              <Route path="/progetti/:id" element={<ProjectDetailPage />} />
+            </Routes>
+          </MemoryRouter>
+        </TestQueryProvider>,
+      )
+
+      await waitFor(() => expect(project5Signals.length).toBe(2))
+      expect(project5Signals.every((s) => !s.aborted)).toBe(true)
+
+      // Navigate to project 6 before project 5 finishes loading.
+      fireEvent.click(screen.getByRole('button', { name: 'Go 6' }))
+      expect(project5Signals.every((s) => s.aborted)).toBe(true)
+
+      expect(await screen.findByRole('heading', { name: 'Nuovo Archivio' })).toBeInTheDocument()
+      expect(await screen.findByRole('link', { name: /p99\.png/ })).toBeInTheDocument()
+
+      // Late responses for project 5 must be ignored.
+      resolveProject5({ id: 5, name: 'Vecchio Archivio', archive_dir: null, pages_count: 1 })
+      resolvePages5({ items: [page(1, 'new')] })
+      await Promise.resolve()
+
+      expect(screen.getByRole('heading', { name: 'Nuovo Archivio' })).toBeInTheDocument()
+      expect(screen.queryByRole('heading', { name: 'Vecchio Archivio' })).not.toBeInTheDocument()
+      expect(screen.queryByRole('link', { name: /p1\.png/ })).not.toBeInTheDocument()
+      expect(screen.queryByRole('alert')).not.toBeInTheDocument()
+    } finally {
+      vi.mocked(apiGet).mockImplementation(defaultGet)
+    }
+  })
+
+  it('stops scan() polling loop, aborts in-flight poll, and skips confirm on unmount', async () => {
+    const defaultGet = vi.mocked(apiGet).getMockImplementation()!
+    const defaultPost = vi.mocked(apiPost).getMockImplementation()!
+    const confirmSpy = vi.spyOn(window, 'confirm').mockReturnValue(true)
+    let pollCount = 0
+    let resolvePoll!: (v: unknown) => void
+    let pollSignal: AbortSignal | undefined
+
+    vi.mocked(apiGet).mockImplementation((path: string, options?: { signal?: AbortSignal }) => {
+      if (path === '/projects/5') {
+        return Promise.resolve({ id: 5, name: 'Registri', archive_dir: '/archive', pages_count: 0 })
+      }
+      if (path === '/projects/5/scan/jobs/job-1') {
+        pollCount += 1
+        pollSignal = options?.signal
+        return new Promise((res) => { resolvePoll = res })
+      }
+      return defaultGet(path, options)
+    })
+    vi.mocked(apiPost).mockImplementation(async (path: string, body?: unknown, options?: { signal?: AbortSignal }) => {
+      if (path === '/projects/5/scan/start') return { job_id: 'job-1' }
+      return defaultPost(path, body, options)
+    })
+
+    try {
+      const view = renderPage()
+      const scanBtn = await screen.findByRole('button', { name: 'Registra pagine dalla cartella' })
+
+      vi.useFakeTimers()
+      fireEvent.click(scanBtn)
+      // Flush scan/start microtask and advance past the first 500ms polling delay.
+      await act(async () => {
+        await Promise.resolve()
+        await vi.advanceTimersByTimeAsync(500)
+      })
+      expect(pollCount).toBe(1)
+      expect(pollSignal?.aborted).toBe(false)
+
+      // Unmount while the scan job poll is in-flight.
+      view.unmount()
+      expect(pollSignal?.aborted).toBe(true)
+
+      // Resolving the aborted poll with missing pages must NOT trigger confirm or further polls.
+      await act(async () => {
+        resolvePoll({
+          status: 'done',
+          report: { found_files: 1, registered: 0, duplicates: 0, unsupported: 0, errors: [], missing: 2 },
+        })
+        await vi.advanceTimersByTimeAsync(2000)
+      })
+      expect(pollCount).toBe(1)
+      expect(confirmSpy).not.toHaveBeenCalled()
+    } finally {
+      vi.useRealTimers()
+      confirmSpy.mockRestore()
+      vi.mocked(apiGet).mockImplementation(defaultGet)
+      vi.mocked(apiPost).mockImplementation(defaultPost)
+    }
   })
 })

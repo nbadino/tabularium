@@ -220,6 +220,29 @@ export default function ProjectDetailPage() {
     setUploadCancelled(null)
   }, [projectId, reportUserId])
 
+  const mountedRef = useRef(true)
+  const activeProjectIdRef = useRef(projectId)
+  activeProjectIdRef.current = projectId
+  const scanAbortRef = useRef<AbortController | null>(null)
+  const scanTimerRef = useRef<number | null>(null)
+
+  const cancelScan = () => {
+    scanAbortRef.current?.abort()
+    scanAbortRef.current = null
+    if (scanTimerRef.current != null) {
+      window.clearTimeout(scanTimerRef.current)
+      scanTimerRef.current = null
+    }
+  }
+
+  useEffect(() => {
+    mountedRef.current = true
+    return () => {
+      mountedRef.current = false
+      cancelScan()
+    }
+  }, [])
+
   useEffect(() => {
     if (!uploading) return
     const onBeforeUnload = (e: BeforeUnloadEvent) => {
@@ -328,6 +351,8 @@ export default function ProjectDetailPage() {
 
   useEffect(() => {
     let alive = true
+    const controller = new AbortController()
+    const isAbort = (e: unknown) => controller.signal.aborted || (e instanceof Error && e.name === 'AbortError')
     setProject(null)
     setProjectLoading(true)
     setPages([])
@@ -340,34 +365,72 @@ export default function ProjectDetailPage() {
     setAssigneeFilter('')
     setBulkAssignNotice(null)
     setBulkAssignSkipped([])
-    apiGet<Project>(`/projects/${projectId}`)
-      .then((p) => { if (!alive) return; setProject(p); writeActiveProject(p.id) })
-      .catch((e) => { if (alive) setError(e) })
-      .finally(() => { if (alive) setProjectLoading(false) })
-    apiGet<{ items: PageItem[] }>(`/projects/${projectId}/pages`)
-      .then((r) => { if (alive) setPages(r.items) })
-      .catch((e) => { if (alive) setError(e) })
-      .finally(() => { if (alive) setPagesLoading(false) })
-    apiGet<PrefillEngines>('/system/prefill-engines')
-      .then((e) => { if (alive) setEngines(e) })
-      .catch(() => { if (alive) setEngines(null) })
-    return () => { alive = false }
+    apiGet<Project>(`/projects/${projectId}`, { signal: controller.signal })
+      .then((p) => { if (!alive || controller.signal.aborted) return; setProject(p); writeActiveProject(p.id) })
+      .catch((e) => { if (alive && !isAbort(e)) setError(e) })
+      .finally(() => { if (alive && !controller.signal.aborted) setProjectLoading(false) })
+    apiGet<{ items: PageItem[] }>(`/projects/${projectId}/pages`, { signal: controller.signal })
+      .then((r) => { if (alive && !controller.signal.aborted) setPages(r.items) })
+      .catch((e) => { if (alive && !isAbort(e)) setError(e) })
+      .finally(() => { if (alive && !controller.signal.aborted) setPagesLoading(false) })
+    apiGet<PrefillEngines>('/system/prefill-engines', { signal: controller.signal })
+      .then((e) => { if (alive && !controller.signal.aborted) setEngines(e) })
+      .catch((e) => { if (alive && !isAbort(e)) setEngines(null) })
+    return () => {
+      alive = false
+      controller.abort()
+      cancelScan()
+      if (mountedRef.current) {
+        setBusy(false)
+        setScanProgress({ current: 0, total: 0 })
+      }
+    }
   }, [projectId, reloadKey])
 
   const scan = async () => {
+    const startedProjectId = projectId
+    cancelScan()
+    const controller = new AbortController()
+    scanAbortRef.current = controller
+    const isCurrent = () =>
+      mountedRef.current && activeProjectIdRef.current === startedProjectId && !controller.signal.aborted
+    const isAbort = (e: unknown) => controller.signal.aborted || (e instanceof Error && e.name === 'AbortError')
+
     setBusy(true)
     setError(null)
-    sessionStorage.removeItem(reportKey(reportUserId, projectId))
+    sessionStorage.removeItem(reportKey(reportUserId, startedProjectId))
     setReport(null)
     try {
-      const started = await apiPost<{ job_id: string }>(`/projects/${projectId}/scan/start`)
+      const started = await apiPost<{ job_id: string }>(`/projects/${startedProjectId}/scan/start`, undefined, { signal: controller.signal })
+      if (!isCurrent()) return
       let job: { status: string; report?: ScanReport; error?: string; current?: number; total?: number; current_file?: string } = { status: 'running' }
       for (;;) {
-        await new Promise((resolve) => window.setTimeout(resolve, 500))
-        job = await apiGet<typeof job>(`/projects/${projectId}/scan/jobs/${started.job_id}`)
+        await new Promise<void>((resolve) => {
+          if (controller.signal.aborted) {
+            resolve()
+            return
+          }
+          const onAbort = () => {
+            if (scanTimerRef.current != null) {
+              window.clearTimeout(scanTimerRef.current)
+              scanTimerRef.current = null
+            }
+            resolve()
+          }
+          controller.signal.addEventListener('abort', onAbort, { once: true })
+          scanTimerRef.current = window.setTimeout(() => {
+            scanTimerRef.current = null
+            controller.signal.removeEventListener('abort', onAbort)
+            resolve()
+          }, 500)
+        })
+        if (!isCurrent()) return
+        job = await apiGet<typeof job>(`/projects/${startedProjectId}/scan/jobs/${started.job_id}`, { signal: controller.signal })
+        if (!isCurrent()) return
         setScanProgress({ current: job.current ?? 0, total: job.total ?? 0, file: job.current_file })
         if (job.status !== 'running') break
       }
+      if (!isCurrent()) return
       if (job.status === 'error') throw new Error(job.error || 'Scansione fallita')
       const rep = job.report ?? { found_files: 0, registered: 0, duplicates: 0, unsupported: 0, errors: [] }
       if ((rep.missing ?? 0) > 0) {
@@ -375,20 +438,35 @@ export default function ProjectDetailPage() {
           title: t('project.missingPagesTitle'),
           message: t('project.missingPagesConfirm', { n: rep.missing ?? 0 }),
         })
+        if (!isCurrent()) return
         if (confirmed) {
-          await apiPost<ScanReport>(`/projects/${projectId}/scan?confirm_missing=true`)
+          await apiPost<ScanReport>(`/projects/${startedProjectId}/scan?confirm_missing=true`, undefined, { signal: controller.signal })
+          if (!isCurrent()) return
         }
       }
       setReport(rep)
-      sessionStorage.setItem(reportKey(reportUserId, projectId), JSON.stringify(rep))
-      const r = await apiGet<{ items: PageItem[] }>(`/projects/${projectId}/pages`)
+      sessionStorage.setItem(reportKey(reportUserId, startedProjectId), JSON.stringify(rep))
+      const r = await apiGet<{ items: PageItem[] }>(`/projects/${startedProjectId}/pages`, { signal: controller.signal })
+      if (!isCurrent()) return
       setPages(r.items)
-      setProject(await apiGet<Project>(`/projects/${projectId}`))
+      const updatedProject = await apiGet<Project>(`/projects/${startedProjectId}`, { signal: controller.signal })
+      if (!isCurrent()) return
+      setProject(updatedProject)
     } catch (e) {
+      if (!isCurrent() || isAbort(e)) return
       setError(e)
     } finally {
-      setBusy(false)
-      setScanProgress({ current: 0, total: 0 })
+      if (scanAbortRef.current === controller) {
+        scanAbortRef.current = null
+        if (scanTimerRef.current != null) {
+          window.clearTimeout(scanTimerRef.current)
+          scanTimerRef.current = null
+        }
+        if (mountedRef.current) {
+          setBusy(false)
+          setScanProgress({ current: 0, total: 0 })
+        }
+      }
     }
   }
 

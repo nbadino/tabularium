@@ -54,19 +54,42 @@ export default function ProjectAdvancedPage() {
 
   useEffect(() => {
     let alive = true
+    const controller = new AbortController()
+    const isAbort = (e: unknown) => controller.signal.aborted || (e instanceof Error && e.name === 'AbortError')
+    setProject(null)
+    setPages([])
+    setLabels(null)
+    setProtocol(null)
+    setPilot(null)
+    setActivity([])
     setLoading(true)
     setError(null)
-    apiGet<Project>(`/projects/${projectId}`)
-      .then((p) => { if (alive) setProject(p) })
-      .catch((e) => { if (alive) setError(e) })
-      .finally(() => { if (alive) setLoading(false) })
-    apiGet<{ items: PageItem[] }>(`/projects/${projectId}/pages`).then((r) => { if (alive) setPages(r.items) }).catch(() => { if (alive) setPages([]) })
-    apiGet<{ labels: LabelDef[] }>(`/projects/${projectId}/labels`).then((r) => { if (alive) setLabels(r.labels) }).catch(() => { if (alive) setLabels([]) })
-    apiGet<StudyProtocol>(`/projects/${projectId}/study-protocol`).then((p) => { if (alive) setProtocol(p) }).catch(() => { if (alive) setProtocol(null) })
-    apiGet<{ items: ProjectActivity[] }>(`/projects/${projectId}/activity`).then((r) => { if (alive) setActivity(r.items) }).catch(() => { if (alive) setActivity([]) })
-    apiGet<{ items: Array<{ id: string; name: string }> }>('/system/domain-profiles').then((r) => { if (alive) setDomainProfiles(r.items) }).catch(() => { if (alive) setDomainProfiles([]) })
-    apiGet<{ items: Array<{ adapter_id: string; display_name: string }> }>('/system/model-adapters').then((r) => { if (alive) setModelAdapters(r.items) }).catch(() => { if (alive) setModelAdapters([]) })
-    return () => { alive = false }
+    apiGet<Project>(`/projects/${projectId}`, { signal: controller.signal })
+      .then((p) => { if (alive && !controller.signal.aborted) setProject(p) })
+      .catch((e) => { if (alive && !isAbort(e)) setError(e) })
+      .finally(() => { if (alive && !controller.signal.aborted) setLoading(false) })
+    apiGet<{ items: PageItem[] }>(`/projects/${projectId}/pages`, { signal: controller.signal })
+      .then((r) => { if (alive && !controller.signal.aborted) setPages(r.items) })
+      .catch((e) => { if (alive && !isAbort(e)) setPages([]) })
+    apiGet<{ labels: LabelDef[] }>(`/projects/${projectId}/labels`, { signal: controller.signal })
+      .then((r) => { if (alive && !controller.signal.aborted) setLabels(r.labels) })
+      .catch((e) => { if (alive && !isAbort(e)) setLabels([]) })
+    apiGet<StudyProtocol>(`/projects/${projectId}/study-protocol`, { signal: controller.signal })
+      .then((p) => { if (alive && !controller.signal.aborted) setProtocol(p) })
+      .catch((e) => { if (alive && !isAbort(e)) setProtocol(null) })
+    apiGet<{ items: ProjectActivity[] }>(`/projects/${projectId}/activity`, { signal: controller.signal })
+      .then((r) => { if (alive && !controller.signal.aborted) setActivity(r.items) })
+      .catch((e) => { if (alive && !isAbort(e)) setActivity([]) })
+    apiGet<{ items: Array<{ id: string; name: string }> }>('/system/domain-profiles', { signal: controller.signal })
+      .then((r) => { if (alive && !controller.signal.aborted) setDomainProfiles(r.items) })
+      .catch((e) => { if (alive && !isAbort(e)) setDomainProfiles([]) })
+    apiGet<{ items: Array<{ adapter_id: string; display_name: string }> }>('/system/model-adapters', { signal: controller.signal })
+      .then((r) => { if (alive && !controller.signal.aborted) setModelAdapters(r.items) })
+      .catch((e) => { if (alive && !isAbort(e)) setModelAdapters([]) })
+    return () => {
+      alive = false
+      controller.abort()
+    }
   }, [projectId, reloadKey])
 
   const saveProtocol = async () => {

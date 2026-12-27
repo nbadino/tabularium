@@ -12,7 +12,7 @@ import { TestQueryProvider } from '../../../test/queryWrapper'
 import { ConfirmProvider } from '../../confirm'
 import { CloudSetup } from '../CloudSetup'
 import { readVastJob, writeVastJob } from './job'
-import { apiPost, apiPut } from '../../../lib/api'
+import { apiDelete, apiPost, apiPut } from '../../../lib/api'
 
 type LogReply = { present: boolean; ready: boolean; failed: boolean; phase: string; error: string; lines: string[]; adapter_id?: string }
 const fake = {
@@ -82,6 +82,7 @@ describe('Vast.ai guided path', () => {
     fake.tunnel = { running: false }
     fake.probeOk = false
     vi.mocked(apiPut).mockClear()
+    vi.mocked(apiDelete).mockClear()
   })
   afterEach(cleanup)
 
@@ -201,5 +202,27 @@ describe('Vast.ai guided path', () => {
         expect.objectContaining({ adapter_id: 'monkeyocrv2-parsing', provider: 'vast' }),
       ),
     )
+  })
+
+  it('requires confirmation before forgetting the saved Vast API key', async () => {
+    renderVast()
+    const changeBtn = await screen.findByRole('button', { name: 'Cambia' })
+    fireEvent.click(changeBtn)
+
+    const forgetBtn = await screen.findByRole('button', { name: 'Dimentica chiave' })
+    fireEvent.click(forgetBtn)
+    expect(await screen.findByText('Dimenticare la chiave API Vast.ai?')).toBeInTheDocument()
+
+    // Cancelling leaves the secret untouched.
+    fireEvent.click(screen.getByRole('button', { name: 'Annulla' }))
+    await waitFor(() => expect(screen.queryByText('Dimenticare la chiave API Vast.ai?')).not.toBeInTheDocument())
+    expect(apiDelete).not.toHaveBeenCalled()
+
+    // Confirming deletes the secret from the vault.
+    fireEvent.click(forgetBtn)
+    expect(await screen.findByText('Dimenticare la chiave API Vast.ai?')).toBeInTheDocument()
+    const confirmButtons = screen.getAllByRole('button', { name: 'Dimentica chiave' })
+    fireEvent.click(confirmButtons[confirmButtons.length - 1])
+    await waitFor(() => expect(apiDelete).toHaveBeenCalledWith('/system/secrets/vast_api_key'))
   })
 })
