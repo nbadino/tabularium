@@ -29,11 +29,13 @@ const TableSeriesPage = lazy(() => import('./pages/TableSeriesPage'))
 const AboutPage = lazy(() => import('./pages/about/AboutPage'))
 const UsersPage = lazy(() => import('./pages/UsersPage'))
 import { Loading } from './app/ui'
+import { useDocumentTitle } from './app/routeTitles'
 import { useI18n } from './i18n'
 
 /** A route that does not exist is a state, not a blank screen. */
 function NotFoundPage() {
   const { t } = useI18n()
+  useDocumentTitle(t('notFound.title'))
   return (
     <div className="mx-auto max-w-lg px-4 py-12">
       <section className="mod" aria-labelledby="not-found-title">
@@ -56,9 +58,9 @@ function NotFoundPage() {
   )
 }
 
-/** Keeps language, window title and the `lang` attribute aligned. */
+/** Keeps the document `lang` attribute aligned and clears chunk-reload markers. */
 function LocaleEffects() {
-  const { locale, t } = useI18n()
+  const { locale } = useI18n()
   useEffect(() => {
     // This effect lives inside the same Suspense as the lazy routes: it runs only after the new
     // chunk has loaded correctly. Clearing the marker before that moment would allow infinite
@@ -69,8 +71,7 @@ function LocaleEffects() {
       // Storage not available: it does not prevent the app from starting.
     }
     document.documentElement.lang = locale
-    document.title = t('app.title')
-  }, [locale, t])
+  }, [locale])
   return null
 }
 

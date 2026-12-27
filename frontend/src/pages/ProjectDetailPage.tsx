@@ -10,6 +10,8 @@ import { MANUAL_PAGE_STATUSES, PAGE_TYPES } from '../lib/types'
 import type { PageItem, PrefillEngines, Project, RecognitionRun, ScanReport, UploadCheck } from '../lib/types'
 import { pageTypeLabel, pages as pagesN, statusLabel, STATUS_TONE } from '../lib/vocab'
 import { Badge, ErrorNotice, Field, Loading, Menu, Modal, Module, Select, WarnNotice } from '../app/ui'
+import { DataTable, Th } from '../app/DataTable'
+import { useDocumentTitle } from '../app/routeTitles'
 import { PAGES_MIME, PageWall } from '../app/PageWall'
 import { useInference } from '../app/inference'
 import { defaultEngine } from '../lib/defaultEngine'
@@ -68,6 +70,7 @@ export default function ProjectDetailPage() {
   const navigate = useNavigate()
 
   const [project, setProject] = useState<Project | null>(null)
+  useDocumentTitle(project ? t('nav.pages') : null, project?.name)
   const [projectLoading, setProjectLoading] = useState(true)
   const [reloadKey, setReloadKey] = useState(0)
   const [pages, setPages] = useState<PageItem[]>([])
@@ -1167,28 +1170,30 @@ export default function ProjectDetailPage() {
       >
 
         {pagesLoading ? <Loading label={t('common.loading')} /> : filteredPages.length > 0 ? (
-          <div className="overflow-x-auto">
-            <table className="w-full border-collapse text-[12px]">
-              <thead className="border-b border-[color:var(--color-rule)] bg-[color:var(--color-fill)]">
-                <tr>
-                  <th className={`${th} w-8`}>
-                    <input
-                      type="checkbox"
-                      checked={allSelected}
-                      onChange={toggleAll}
-                      aria-label={t('project.selectAll')}
-                    />
-                  </th>
-                  <th className={`${th} w-12`}>{t('project.colPage')}</th>
-                  <th className={th}>{t('project.colFile')}</th>
-                  <th className={`${th} hidden w-32 xl:table-cell`}>{t('project.colDate')}</th>
-                  <th className={`${th} hidden w-28 xl:table-cell`}>{t('project.colIssue')}</th>
-                  <th className={`${th} hidden w-16 xl:table-cell`}>{t('project.colNumber')}</th>
-                  <th className={`${th} w-36`}>{t('project.colType')}</th>
-                  <th className={`${th} w-32`}>{t('project.colStatus')}</th>
-                  <th className={`${th} w-32`}>{t('project.colAction')}</th>
-                </tr>
-              </thead>
+          <DataTable
+            caption={project ? `${t('project.registry')} — ${project.name}` : t('nav.pages')}
+            className="w-full border-collapse text-[12px]"
+          >
+            <thead className="border-b border-[color:var(--color-rule)] bg-[color:var(--color-fill)]">
+              <tr>
+                <Th className={`${th} w-8`}>
+                  <input
+                    type="checkbox"
+                    checked={allSelected}
+                    onChange={toggleAll}
+                    aria-label={t('project.selectAll')}
+                  />
+                </Th>
+                <Th className={`${th} w-12`}>{t('project.colPage')}</Th>
+                <Th className={th}>{t('project.colFile')}</Th>
+                <Th className={`${th} hidden w-32 xl:table-cell`}>{t('project.colDate')}</Th>
+                <Th className={`${th} hidden w-28 xl:table-cell`}>{t('project.colIssue')}</Th>
+                <Th className={`${th} hidden w-16 xl:table-cell`}>{t('project.colNumber')}</Th>
+                <Th className={`${th} w-36`}>{t('project.colType')}</Th>
+                <Th className={`${th} w-32`}>{t('project.colStatus')}</Th>
+                <Th className={`${th} w-32`}>{t('project.colAction')}</Th>
+              </tr>
+            </thead>
               <tbody className="ruled">
                 {filteredPages.slice(0, pageLimit).map((p) => {
                   const label = pageLabel(p)
@@ -1315,8 +1320,7 @@ export default function ProjectDetailPage() {
                   )
                 })}
               </tbody>
-            </table>
-          </div>
+          </DataTable>
         ) : (
           <div className="flex flex-col items-start gap-2 p-6">
             <IconScan size={22} />

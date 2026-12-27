@@ -33,8 +33,13 @@ describe('StudioHeader', () => {
   it('says where you are and leads back to the pages', () => {
     setup()
     expect(screen.getByRole('link', { name: /Pagine/ })).toHaveAttribute('href', '/progetti/5')
-    expect(screen.getByText('p2.png')).toBeInTheDocument()
+    expect(screen.getByRole('heading', { level: 1, name: 'p2.png' })).toBeInTheDocument()
     expect(screen.getByText('Pagina 2 di 5')).toBeInTheDocument()
+  })
+
+  it('renders a localized Studio h1 fallback when no page is open', () => {
+    setup({ pageName: null, index: -1, total: 0 })
+    expect(screen.getByRole('heading', { level: 1, name: 'Studio' })).toBeInTheDocument()
   })
 
   it('finishes the page with one action, also from the keyboard', () => {

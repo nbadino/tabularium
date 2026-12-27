@@ -9,7 +9,7 @@ import { useEffect, useState } from 'react'
 import { apiGet } from '../lib/api'
 import type { InviteStatus } from '../lib/types'
 import { Field, PasswordInput } from '../app/ui'
-import { LocaleSwitch } from '../app/LocaleSwitch'
+import { AuthShell } from '../app/AuthShell'
 import { useAuth } from '../app/auth'
 import { useI18n } from '../i18n'
 
@@ -57,55 +57,45 @@ export default function AcceptInvitePage() {
   const invalid = !token || (status != null && !status.valid)
 
   return (
-    <div className="flex min-h-screen items-center justify-center bg-[color:var(--color-fill)] p-4">
-      <div className="mod w-full max-w-sm rounded-lg p-6">
-        <div className="mod-head border-b-[color:var(--color-rule-strong)]">
-          <span className="mod-tab">{t('auth.inviteTitle')}</span>
-          <div className="mod-head-aux">
-            <LocaleSwitch />
-          </div>
-        </div>
-        <div className="mod-body">
-          {loading ? (
-            <p className="text-[13px] text-[color:var(--color-ink-2)]">{t('auth.loading')}</p>
-          ) : invalid ? (
-            <>
-              <p className="text-[13px] font-semibold">{t('auth.inviteInvalidTitle')}</p>
-              <p className="mt-1 text-[12px] text-[color:var(--color-ink-2)]">{t('auth.inviteInvalidBody')}</p>
-              <a href="/" className="btn mt-4 no-underline">{t('auth.returnToApp')}</a>
-            </>
-          ) : (
-            <form onSubmit={submit} className="space-y-3">
-              <p className="text-[12px] text-[color:var(--color-ink-2)]">
-                {t('auth.inviteFor', { name: status?.username ?? '' })}
-              </p>
-              <Field label={t('auth.newPassword')} hint={t('auth.passwordHint')}>
-                <PasswordInput
-                  value={password}
-                  onChange={(e) => setPassword(e.target.value)}
-                  autoComplete="new-password"
-                  autoFocus
-                  aria-invalid={tooShort}
-                />
-              </Field>
-              <Field label={t('auth.confirmPassword')}>
-                <PasswordInput
-                  value={confirm}
-                  onChange={(e) => setConfirm(e.target.value)}
-                  autoComplete="new-password"
-                  aria-invalid={mismatch}
-                />
-              </Field>
-              {tooShort && <p className="text-[12px] text-[color:var(--color-sig-text)]">{t('account.tooShort')}</p>}
-              {mismatch && <p className="text-[12px] text-[color:var(--color-sig-text)]">{t('auth.passwordsDiffer')}</p>}
-              {error && <p role="alert" className="text-[12px] text-[color:var(--color-sig-text)]">{error}</p>}
-              <button type="submit" disabled={!valid} className="btn btn-primary w-full justify-center">
-                {busy ? t('auth.acceptBusy') : t('auth.acceptInvite')}
-              </button>
-            </form>
-          )}
-        </div>
-      </div>
-    </div>
+    <AuthShell title={t('auth.inviteTitle')}>
+      {loading ? (
+        <p className="text-[13px] text-[color:var(--color-ink-2)]">{t('auth.loading')}</p>
+      ) : invalid ? (
+        <>
+          <p className="text-[13px] font-semibold">{t('auth.inviteInvalidTitle')}</p>
+          <p className="mt-1 text-[12px] text-[color:var(--color-ink-2)]">{t('auth.inviteInvalidBody')}</p>
+          <a href="/" className="btn mt-4 no-underline">{t('auth.returnToApp')}</a>
+        </>
+      ) : (
+        <form onSubmit={submit} className="space-y-3">
+          <p className="text-[12px] text-[color:var(--color-ink-2)]">
+            {t('auth.inviteFor', { name: status?.username ?? '' })}
+          </p>
+          <Field label={t('auth.newPassword')} hint={t('auth.passwordHint')}>
+            <PasswordInput
+              value={password}
+              onChange={(e) => setPassword(e.target.value)}
+              autoComplete="new-password"
+              autoFocus
+              aria-invalid={tooShort}
+            />
+          </Field>
+          <Field label={t('auth.confirmPassword')}>
+            <PasswordInput
+              value={confirm}
+              onChange={(e) => setConfirm(e.target.value)}
+              autoComplete="new-password"
+              aria-invalid={mismatch}
+            />
+          </Field>
+          {tooShort && <p className="text-[12px] text-[color:var(--color-sig-text)]">{t('account.tooShort')}</p>}
+          {mismatch && <p className="text-[12px] text-[color:var(--color-sig-text)]">{t('auth.passwordsDiffer')}</p>}
+          {error && <p role="alert" className="text-[12px] text-[color:var(--color-sig-text)]">{error}</p>}
+          <button type="submit" disabled={!valid} className="btn btn-primary w-full justify-center">
+            {busy ? t('auth.acceptBusy') : t('auth.acceptInvite')}
+          </button>
+        </form>
+      )}
+    </AuthShell>
   )
 }

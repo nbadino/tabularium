@@ -16,6 +16,7 @@ import { Link } from 'react-router'
 import { ErrorBoundary } from '../app/ErrorBoundary'
 import { useInference } from '../app/inference'
 import { projectPath } from '../app/projectPaths'
+import { useDocumentTitle } from '../app/routeTitles'
 import { ErrorNotice } from '../app/ui'
 import { tn, useI18n } from '../i18n'
 import { labelName } from '../i18n/labelName'
@@ -77,6 +78,7 @@ function AnnotationStudio() {
 
   const open = useOpenPage()
   const { projectId, pages, page, labels, previewUrl, previewSize, ratio, navBusy, reviewRun, nextTask } = open
+  useDocumentTitle(t('studio.title'), page ? pageLabel(page) : null)
   const busy = navBusy || prefillBusy
   const blocks = usePageBlocks({ page, ratio, labels, keyboardEnabled: !busy, onError: setError })
   const { ann } = blocks

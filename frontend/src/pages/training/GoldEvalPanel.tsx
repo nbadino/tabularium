@@ -1,4 +1,5 @@
 import type { GoldEvalPlan, GoldEvalRecord } from '../../lib/types'
+import { DataTable, Th } from '../../app/DataTable'
 import { useI18n } from '../../i18n'
 
 const pct = (value: number | null | undefined) => (value == null ? '—' : `${(value * 100).toFixed(1)}%`)
@@ -55,9 +56,9 @@ export function GoldEvalPanel({ record, plan }: { record?: GoldEvalRecord | null
       </p>}
       {record.pages && record.pages.length > 0 && <details>
         <summary className="w-fit cursor-pointer text-[12px]">{t('training.gold.perTable')}</summary>
-        <table className="mt-1 w-full text-left text-[11px]">
+        <DataTable caption={t('training.gold.perTable')} className="mt-1 w-full text-left text-[11px]">
           <thead><tr className="text-[color:var(--color-ink-3)]">
-            <th className="py-1">{t('training.gold.table')}</th><th>{t('training.gold.cellExact')}</th><th>{t('training.gold.cer')}</th><th>{t('training.gold.rows')}</th><th>{t('training.gold.failure')}</th>
+            <Th className="py-1">{t('training.gold.table')}</Th><Th>{t('training.gold.cellExact')}</Th><Th>{t('training.gold.cer')}</Th><Th>{t('training.gold.rows')}</Th><Th>{t('training.gold.failure')}</Th>
           </tr></thead>
           <tbody>{record.pages.map((item) => <tr key={item.id} className="border-t border-[color:var(--color-rule)]">
             <td className="mono py-1">{item.id}</td>
@@ -66,7 +67,7 @@ export function GoldEvalPanel({ record, plan }: { record?: GoldEvalRecord | null
             <td className="mono">{item.metrics.missing_rows} / {item.metrics.extra_rows}</td>
             <td className="mono text-[color:var(--color-warn)]">{item.failure ?? ''}</td>
           </tr>)}</tbody>
-        </table>
+        </DataTable>
       </details>}
     </>}
   </section>

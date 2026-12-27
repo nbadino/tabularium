@@ -2,6 +2,7 @@
 import { useEffect, useState } from 'react'
 import { Link, useParams } from 'react-router'
 import { projectPath } from '../app/projectPaths'
+import { DataTable, Th } from '../app/DataTable'
 import { ErrorNotice, Loading, Notice, PageHeader } from '../app/ui'
 import { tn, useI18n } from '../i18n'
 import { apiGet } from '../lib/api'
@@ -76,28 +77,26 @@ export default function ReviewQueuePage() {
           {queue.comparing > 0 && <Notice>{tn('reviewQueue.comparing', queue.comparing)}</Notice>}
           <p className="my-3 text-[12px] text-[color:var(--color-ink-2)]">{t('reviewQueue.counts', { unread: queue.unread, done: queue.done })}</p>
           {queue.items.length === 0 ? <p className="text-[13px]">{t('reviewQueue.empty')}</p> : (
-            <div className="overflow-x-auto">
-              <table className="w-full border-collapse text-left text-[13px]">
-                <thead>
-                  <tr className="border-b border-[color:var(--color-rule-strong)] text-[12px] text-[color:var(--color-ink-2)]">
-                    <th className="py-1.5 pr-4 font-semibold">{t('reviewQueue.page')}</th>
-                    <th className="py-1.5 pr-4 text-right font-semibold">{t('reviewQueue.doubts')}</th>
-                    <th className="py-1.5 pr-4 font-semibold">{t('reviewQueue.why')}</th>
-                    <th className="py-1.5 text-right font-semibold">{t('reviewQueue.drafts')}</th>
+            <DataTable caption={t('reviewQueue.title')} className="w-full border-collapse text-left text-[13px]">
+              <thead>
+                <tr className="border-b border-[color:var(--color-rule-strong)] text-[12px] text-[color:var(--color-ink-2)]">
+                  <Th className="py-1.5 pr-4 font-semibold">{t('reviewQueue.page')}</Th>
+                  <Th className="py-1.5 pr-4 text-right font-semibold">{t('reviewQueue.doubts')}</Th>
+                  <Th className="py-1.5 pr-4 font-semibold">{t('reviewQueue.why')}</Th>
+                  <Th className="py-1.5 text-right font-semibold">{t('reviewQueue.drafts')}</Th>
+                </tr>
+              </thead>
+              <tbody>
+                {queue.items.slice(0, limit).map((item) => (
+                  <tr key={item.page_id} className="border-b border-[color:var(--color-rule)] align-top">
+                    <td className="min-w-[14ch] py-1.5 pr-4 [overflow-wrap:anywhere]"><Link to={studio(item)}>{pageLabel(item)}</Link></td>
+                    <td className="mono py-1.5 pr-4 text-right font-semibold">{item.checked ? item.doubts : '–'}</td>
+                    <td className="min-w-[24ch] py-1.5 pr-4 text-[color:var(--color-ink-2)]">{why(item)}</td>
+                    <td className="mono py-1.5 text-right">{item.drafts}</td>
                   </tr>
-                </thead>
-                <tbody>
-                  {queue.items.slice(0, limit).map((item) => (
-                    <tr key={item.page_id} className="border-b border-[color:var(--color-rule)] align-top">
-                      <td className="min-w-[14ch] py-1.5 pr-4 [overflow-wrap:anywhere]"><Link to={studio(item)}>{pageLabel(item)}</Link></td>
-                      <td className="mono py-1.5 pr-4 text-right font-semibold">{item.checked ? item.doubts : '–'}</td>
-                      <td className="min-w-[24ch] py-1.5 pr-4 text-[color:var(--color-ink-2)]">{why(item)}</td>
-                      <td className="mono py-1.5 text-right">{item.drafts}</td>
-                    </tr>
-                  ))}
-                </tbody>
-              </table>
-            </div>
+                ))}
+              </tbody>
+            </DataTable>
           )}
           {queue.items.length > limit && (
             <button type="button" className="btn mt-3" onClick={() => setLimit((n) => n + BATCH)}>

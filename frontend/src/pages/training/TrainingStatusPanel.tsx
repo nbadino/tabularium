@@ -11,6 +11,7 @@ import { Link } from 'react-router'
 import { apiGet, apiPost } from '../../lib/api'
 import { describeError } from '../../lib/errors'
 import { Badge, Module, Notice, WarnNotice } from '../../app/ui'
+import { DataTable, Th } from '../../app/DataTable'
 import { useI18n } from '../../i18n'
 import { scopeLabel } from '../../app/collections'
 
@@ -352,21 +353,21 @@ export default function TrainingStatusPanel({
         </WarnNotice>
       ) : (
         <Module tab={t('training.gpuTab')} quiet flush>
-          <table className="w-full border-collapse text-[12px]">
+          <DataTable caption={t('training.gpuTab')} className="w-full border-collapse text-[12px]">
             <thead className="border-b border-[color:var(--color-rule)] bg-[color:var(--color-fill)]">
               <tr>
-                <th className="px-2 py-1 text-left text-[11px] font-semibold uppercase tracking-[0.04em] text-[color:var(--color-ink-2)]">
+                <Th className="px-2 py-1 text-left text-[11px] font-semibold uppercase tracking-[0.04em] text-[color:var(--color-ink-2)]">
                   {t('training.dev')}
-                </th>
-                <th className="px-2 py-1 text-right text-[11px] font-semibold uppercase tracking-[0.04em] text-[color:var(--color-ink-2)]">
+                </Th>
+                <Th className="px-2 py-1 text-right text-[11px] font-semibold uppercase tracking-[0.04em] text-[color:var(--color-ink-2)]">
                   {t('training.mem')}
-                </th>
-                <th className="px-2 py-1 text-right text-[11px] font-semibold uppercase tracking-[0.04em] text-[color:var(--color-ink-2)]">
+                </Th>
+                <Th className="px-2 py-1 text-right text-[11px] font-semibold uppercase tracking-[0.04em] text-[color:var(--color-ink-2)]">
                   {t('training.usage')}
-                </th>
-                <th className="px-2 py-1 text-right text-[11px] font-semibold uppercase tracking-[0.04em] text-[color:var(--color-ink-2)]">
+                </Th>
+                <Th className="px-2 py-1 text-right text-[11px] font-semibold uppercase tracking-[0.04em] text-[color:var(--color-ink-2)]">
                   {t('training.temp')}
-                </th>
+                </Th>
               </tr>
             </thead>
             <tbody className="ruled">
@@ -386,7 +387,7 @@ export default function TrainingStatusPanel({
                 </tr>
               ))}
             </tbody>
-          </table>
+          </DataTable>
         </Module>
       )}
 

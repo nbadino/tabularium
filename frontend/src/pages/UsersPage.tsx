@@ -9,6 +9,7 @@ import { FormEvent, useEffect, useState } from 'react'
 import { apiDelete, apiGet, apiPatch, apiPost } from '../lib/api'
 import type { User, UserCreated } from '../lib/types'
 import { Collapsible, ErrorNotice, Field, Modal, Module, PageHeader, PasswordInput, Select } from '../app/ui'
+import { DataTable, Th } from '../app/DataTable'
 import { IconCopy } from '../app/icons'
 import { useAuth } from '../app/auth'
 import { useI18n } from '../i18n'
@@ -261,17 +262,16 @@ export default function UsersPage() {
 
       <Module tab={t('users.list')} quiet flush aux={<span>{users.length}</span>}>
         {users.length > 0 ? (
-          <div className="overflow-x-auto">
-            <table className="w-full border-collapse text-[13px]">
-              <thead className="border-b border-[color:var(--color-rule)] bg-[color:var(--color-fill)] text-left">
-                <tr>
-                  <th className="px-3 py-2"><span className="lbl !mb-0">{t('users.username')}</span></th>
-                  <th className="px-3 py-2"><span className="lbl !mb-0">{t('users.role')}</span></th>
-                  <th className="px-3 py-2 text-center"><span className="lbl !mb-0">{t('users.active')}</span></th>
-                  <th className="px-3 py-2"><span className="lbl !mb-0">{t('users.createdAt')}</span></th>
-                  <th className="px-3 py-2"><span className="sr-only">{t('users.actionsHeader')}</span></th>
-                </tr>
-              </thead>
+          <DataTable caption={t('users.list')} className="w-full border-collapse text-[13px]">
+            <thead className="border-b border-[color:var(--color-rule)] bg-[color:var(--color-fill)] text-left">
+              <tr>
+                <Th className="px-3 py-2"><span className="lbl !mb-0">{t('users.username')}</span></Th>
+                <Th className="px-3 py-2"><span className="lbl !mb-0">{t('users.role')}</span></Th>
+                <Th className="px-3 py-2 text-center"><span className="lbl !mb-0">{t('users.active')}</span></Th>
+                <Th className="px-3 py-2"><span className="lbl !mb-0">{t('users.createdAt')}</span></Th>
+                <Th className="px-3 py-2"><span className="sr-only">{t('users.actionsHeader')}</span></Th>
+              </tr>
+            </thead>
               <tbody className="divide-y divide-[color:var(--color-rule)]">
                 {users.map((u) => {
                   const isMe = me?.id === u.id
@@ -368,8 +368,7 @@ export default function UsersPage() {
                   )
                 })}
               </tbody>
-            </table>
-          </div>
+          </DataTable>
         ) : (
           <p className="p-6 text-[13px] text-[color:var(--color-ink-2)]">
             {loading ? t('common.loading') : t('users.empty')}

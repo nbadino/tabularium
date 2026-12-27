@@ -15,6 +15,7 @@ import { ActiveRunsIndicator } from './RunControls'
 import { Menu, PageSkeleton } from './ui'
 import { IconCheck, IconExternal } from './icons'
 import { LogoMark } from './Logo'
+import { useRouteDocumentTitle } from './routeTitles'
 
 // The project is the container of the work (docs/UX_SIMPLIFICATION.md): the
 // main navigation chooses between projects and the instance's models, and
@@ -227,12 +228,31 @@ export default function Layout() {
   // The content has scrolled under the header: the header says so with a shadow.
   const [scrolled, setScrolled] = useState(false)
   const projectId = projectIdOf(location.pathname)
+  const isCanvasWorkspace =
+    /^\/progetti\/\d+\/studio/.test(location.pathname) || location.pathname.startsWith('/tabella')
+  useRouteDocumentTitle()
   // Every page reads the inference state (GPU chip, banner, prefill engines): the sync on startup
   // avoids showing stale availability/latency from localStorage, which before were updated only
   // by opening the Home.
   useInferenceSyncQuery()
+  useEffect(() => {
+    if (isCanvasWorkspace) {
+      setScrolled(false)
+      return
+    }
+    const onScroll = () => setScrolled(window.scrollY > 4)
+    onScroll()
+    window.addEventListener('scroll', onScroll, { passive: true })
+    return () => window.removeEventListener('scroll', onScroll)
+  }, [isCanvasWorkspace, location.pathname])
   return (
-    <div className="flex h-screen min-w-0 flex-col overflow-hidden bg-[color:var(--color-sheet)]">
+    <div
+      className={
+        isCanvasWorkspace
+          ? 'app-shell-canvas flex min-w-0 flex-col bg-[color:var(--color-sheet)]'
+          : 'flex min-h-screen min-w-0 flex-col bg-[color:var(--color-sheet)]'
+      }
+    >
       <a
         href="#contenuto"
         className="sr-only focus:not-sr-only focus:absolute focus:left-2 focus:top-2 focus:z-50 focus:bg-[color:var(--color-ink)] focus:px-3 focus:py-1.5 focus:text-white"
@@ -240,7 +260,12 @@ export default function Layout() {
         {t('app.skipToContent')}
       </a>
 
-      <header className="app-header relative z-40 shrink-0 border-b border-[color:var(--color-rule-strong)]" data-scrolled={scrolled || undefined}>
+      <header
+        className={`app-header relative z-40 shrink-0 border-b border-[color:var(--color-rule-strong)] bg-[color:var(--color-sheet)] ${
+          isCanvasWorkspace ? '' : 'app-header-sticky'
+        }`}
+        data-scrolled={scrolled || undefined}
+      >
         <div className="flex min-w-0 flex-wrap items-center gap-x-5 gap-y-1 px-5 py-2.5">
           <Link
             to="/progetti"
@@ -268,14 +293,15 @@ export default function Layout() {
 
       <main
         id="contenuto"
-        className="min-h-0 flex-1 overflow-y-auto"
-        onScroll={(e) => setScrolled(e.currentTarget.scrollTop > 4)}
+        tabIndex={-1}
+        className={isCanvasWorkspace ? 'app-main-canvas flex-1' : 'min-w-0 flex-1'}
+        onScroll={isCanvasWorkspace ? (e) => setScrolled(e.currentTarget.scrollTop > 4) : undefined}
       >
         {/* When the section changes the content enters (it does not appear abruptly), and while
             its code arrives its shape stays — the header and the tabs remain where they are. */}
         <ErrorBoundary tier="route" resetKeys={[location.pathname]}>
           <Suspense fallback={<PageSkeleton label={t('app.loadingModule')} />}>
-            <div key={pageKey(location.pathname)} className={`h-full ${/^\/progetti\/\d+\/studio/.test(location.pathname) || location.pathname.startsWith('/tabella') ? '' : 'workspace-page'}`}>
+            <div key={pageKey(location.pathname)} className={isCanvasWorkspace ? 'h-full' : 'workspace-page'}>
               <Outlet />
             </div>
           </Suspense>

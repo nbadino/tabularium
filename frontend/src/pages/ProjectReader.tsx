@@ -9,6 +9,7 @@ import { labelName } from '../i18n/labelName'
 import { Badge, ErrorNotice, Field, Loading, Module, PageHeader } from '../app/ui'
 import { connectPage, disconnectPage, onAnnotationsChanged } from '../app/live'
 import { writeActiveProject } from '../app/activeProject'
+import { useDocumentTitle } from '../app/routeTitles'
 import { API_BASE } from '../lib/endpoints'
 
 function TablePreview({ block }: { block: BlockOut }) {
@@ -24,11 +25,49 @@ function TablePreview({ block }: { block: BlockOut }) {
   if (!table) return <Loading label={t('common.loading')} />
   if (!table.grid) return <p className="whitespace-pre-wrap text-[13px]">{block.content}</p>
   const grid = table.grid
-  return <div className="overflow-auto"><table className="w-full border-collapse text-[12px]" aria-label={t('team.tablePreview')}><tbody>
-    {Array.from({ length: grid.rows }, (_, r) => <tr key={r}>
-      {grid.cells.filter((c) => c.r === r).sort((a, b) => a.c - b.c).map((cell) => <td key={cell.c} rowSpan={cell.rowspan} colSpan={cell.colspan} className="whitespace-pre-wrap border border-[color:var(--color-rule)] px-2 py-1">{cell.text}</td>)}
-    </tr>)}
-  </tbody></table></div>
+  const rowCells = (r: number) => grid.cells.filter((c) => c.r === r).sort((a, b) => a.c - b.c)
+  return (
+    <div className="overflow-auto">
+      <table className="w-full border-collapse text-[12px]">
+        <caption className="sr-only">{t('team.tablePreview')}</caption>
+        {grid.rows > 0 && (
+          <thead>
+            <tr>
+              {rowCells(0).map((cell) => (
+                <th
+                  key={cell.c}
+                  scope="col"
+                  rowSpan={cell.rowspan}
+                  colSpan={cell.colspan}
+                  className="whitespace-pre-wrap border border-[color:var(--color-rule)] bg-[color:var(--color-fill)] px-2 py-1 text-left font-semibold"
+                >
+                  {cell.text}
+                </th>
+              ))}
+            </tr>
+          </thead>
+        )}
+        {grid.rows > 1 && (
+          <tbody>
+            {Array.from({ length: grid.rows - 1 }, (_, i) => i + 1).map((r) => (
+              <tr key={r}>
+                {rowCells(r).map((cell) => (
+                  <td
+                    key={cell.c}
+                    rowSpan={cell.rowspan}
+                    colSpan={cell.colspan}
+                    className="whitespace-pre-wrap border border-[color:var(--color-rule)] px-2 py-1"
+                  >
+                    {cell.text}
+                  </td>
+                ))}
+              </tr>
+            ))}
+          </tbody>
+        )}
+      </table>
+    </div>
+  )
 }
 
 export default function ProjectReader({ project, projects }: { project: Project; projects: Project[] }) {
@@ -39,6 +78,7 @@ export default function ProjectReader({ project, projects }: { project: Project;
   const [error, setError] = useState<unknown>(null)
   const requested = Number(params.get('page')) || null
   const page = pages?.find((p) => p.id === requested) ?? (!requested ? pages?.[0] : null)
+  useDocumentTitle(t('team.readerTitle'), page ? pageLabel(page) : project.name)
 
   useEffect(() => {
     let alive = true

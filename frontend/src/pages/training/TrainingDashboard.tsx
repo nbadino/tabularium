@@ -13,6 +13,7 @@ import {
 } from 'recharts'
 import type { AutoTrainingJob, TrainingRunItem, TrainingStatus } from '../../lib/types'
 import { Badge, ErrorNotice, Module } from '../../app/ui'
+import { DataTable, Th } from '../../app/DataTable'
 import { familyLabel, runStateLabel, RUN_STATE_TONE } from '../../lib/vocab'
 import { useI18n } from '../../i18n'
 import { GoldEvalPanel } from './GoldEvalPanel'
@@ -476,12 +477,12 @@ export default function TrainingDashboard({
           {(comparisonJob.error || comparisonJob.log_tail) && <details><summary className="w-fit cursor-pointer text-[12px]">{t('training.showLogs')}</summary><pre className="mono mt-2 max-h-64 overflow-auto whitespace-pre-wrap text-[11px]">{[comparisonJob.error, comparisonJob.log_tail].filter(Boolean).join('\n')}</pre></details>}
         </div>}
         {comparison && <div className="space-y-3">
-          <table className="w-full text-left text-[12px]">
-            <thead><tr><th className="py-2">{t('training.comparison.metric')}</th><th>{t('training.comparison.base')}</th><th>{t('training.comparison.fine_tuned')}</th><th>{t('training.comparison.change')}</th></tr></thead>
+          <DataTable caption={t('training.comparison.title')} className="w-full text-left text-[12px]">
+            <thead><tr><Th className="py-2">{t('training.comparison.metric')}</Th><Th>{t('training.comparison.base')}</Th><Th>{t('training.comparison.fine_tuned')}</Th><Th>{t('training.comparison.change')}</Th></tr></thead>
             <tbody>{Object.entries(comparison.deltas).map(([key, metric]) => <tr key={key} className="border-t border-[color:var(--color-rule)]">
-              <th className="py-2 font-normal">{t(`training.comparison.metrics.${key}`)}</th><td className="mono">{(metric.baseline * 100).toFixed(2)}%</td><td className="mono">{(metric.fine_tuned * 100).toFixed(2)}%</td><td className={`mono ${metric.result === 'improved' ? 'text-[color:var(--color-ok)]' : metric.result === 'regressed' ? 'text-[color:var(--color-warn)]' : ''}`}>{metric.delta > 0 ? '+' : ''}{(metric.delta * 100).toFixed(2)} pp</td>
+              <Th scope="row" className="py-2 font-normal">{t(`training.comparison.metrics.${key}`)}</Th><td className="mono">{(metric.baseline * 100).toFixed(2)}%</td><td className="mono">{(metric.fine_tuned * 100).toFixed(2)}%</td><td className={`mono ${metric.result === 'improved' ? 'text-[color:var(--color-ok)]' : metric.result === 'regressed' ? 'text-[color:var(--color-warn)]' : ''}`}>{metric.delta > 0 ? '+' : ''}{(metric.delta * 100).toFixed(2)} pp</td>
             </tr>)}</tbody>
-          </table>
+          </DataTable>
           {comparison.training_context && comparison.training_context.optimizer_steps != null && <p className="text-[12px]">{t('training.comparison.trainingContext', { pages: comparison.training_context.pages, samples: comparison.training_context.samples, steps: comparison.training_context.optimizer_steps })}</p>}
           {comparison.output_changes && <p className="text-[12px]">{t('training.comparison.outputChanges', { changed: comparison.output_changes.changed, total: comparison.output_changes.total })}</p>}
           <p className="text-[11px] text-[color:var(--color-ink-3)]">{t('training.comparison.scope', { pages: comparison.counts.layout ?? 0, text: comparison.counts.text ?? 0 })}</p>
@@ -526,15 +527,15 @@ export default function TrainingDashboard({
         {runs.filter((item) => item.summary?.train_loss != null || item.summary?.eval_loss != null || item.gold_eval?.aggregate).length > 1 && (
           <details className="mt-5">
             <summary className="w-fit cursor-pointer text-[12px] font-medium text-[color:var(--color-ink-2)]">{t('training.dashboard.compareRuns')}</summary>
-            <table className="mt-1 w-full text-[11px]">
+            <DataTable caption={t('training.dashboard.compareRuns')} className="mt-1 w-full text-[11px]">
               <thead>
                 <tr className="text-left text-[color:var(--color-ink-3)]">
-                  <th className="py-1">{t('training.dashboard.run')}</th>
-                  <th className="py-1">{t('training.trainLoss')}</th>
-                  <th className="py-1">{t('training.evalLoss')}</th>
-                  <th className="py-1">{t('training.tokenAccuracy')}</th>
-                  <th className="py-1">{t('training.gold.columnExact')}</th>
-                  <th className="py-1">{t('training.gold.columnCer')}</th>
+                  <Th className="py-1">{t('training.dashboard.run')}</Th>
+                  <Th className="py-1">{t('training.trainLoss')}</Th>
+                  <Th className="py-1">{t('training.evalLoss')}</Th>
+                  <Th className="py-1">{t('training.tokenAccuracy')}</Th>
+                  <Th className="py-1">{t('training.gold.columnExact')}</Th>
+                  <Th className="py-1">{t('training.gold.columnCer')}</Th>
                 </tr>
               </thead>
               <tbody>
@@ -549,7 +550,7 @@ export default function TrainingDashboard({
                   </tr>
                 ))}
               </tbody>
-            </table>
+            </DataTable>
           </details>
         )}
       </Module>}
