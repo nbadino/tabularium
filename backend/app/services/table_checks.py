@@ -18,18 +18,25 @@ from fractions import Fraction
 from itertools import product
 
 _NIL = re.compile(r"^[\s.·…‥\-–—:]*$")
+_ZERO = Fraction(0)
+_ONE = Fraction(1)
 _FRACTIONS = {"½": Fraction(1, 2), "¼": Fraction(1, 4), "¾": Fraction(3, 4), "⅕": Fraction(1, 5),
               "⅛": Fraction(1, 8), "⅜": Fraction(3, 8), "⅝": Fraction(5, 8), "⅞": Fraction(7, 8),
               "⅓": Fraction(1, 3), "⅔": Fraction(2, 3)}
 _SUP = str.maketrans("⁰¹²³⁴⁵⁶⁷⁸⁹", "0123456789")
 _SUB = str.maketrans("₀₁₂₃₄₅₆₇₈₉", "0123456789")
 _STACKED = re.compile(r"([⁰¹²³⁴⁵⁶⁷⁸⁹]+)⁄([₀₁₂₃₄₅₆₇₈₉]+)")
+_MIXED_FRAC = re.compile(r"([\d,.\s']+?)\s+(\d+)\s*/\s*(\d+)")
+_MIXED_SEP = re.compile(r"[,.\s']")
+_SIMPLE_FRAC = re.compile(r"(\d+)\s*/\s*(\d+)")
+_NUM_SEP = re.compile(r"[,\s']")
+_ALPHA3 = re.compile(r"[A-Za-z]{3,}")
 _DITTO = {"„", ",,", "\"", "do.", "„ „"}
 
 
 def is_nil(text: str | None) -> bool:
     """Empty or dotted cell: in print it means "nothing", not "illegible"."""
-    return text is None or bool(_NIL.match(text))
+    return not text or bool(_NIL.match(text))
 
 
 def number(text: str | None) -> Fraction | None:
@@ -40,29 +47,32 @@ def number(text: str | None) -> Fraction | None:
     """
     if text is None:
         return None
-    s = text.strip().replace(" ", " ")
+    s = text.strip().replace("\xa0", " ")
     if not s or is_nil(s):
         return None
-    total = Fraction(0)
-    for ch, frac in _FRACTIONS.items():
-        if ch in s:
-            total += frac
-            s = s.replace(ch, "")
-    # Superscript/subscript fraction ("13¹²⁄₂₀", see frontend `lib/fractions.ts`): it is brought
-    # back to the mixed form "13 12/20".
-    s = _STACKED.sub(lambda m: f" {m[1].translate(_SUP)}/{m[2].translate(_SUB)}", s)
-    s = s.strip()
-    m = re.fullmatch(r"([\d,.\s']+?)\s+(\d+)\s*/\s*(\d+)", s)
-    if m:
-        whole = re.sub(r"[,.\s']", "", m.group(1))
-        if not whole.isdigit() or int(m.group(3)) == 0:
-            return None
-        return total + int(whole) + Fraction(int(m.group(2)), int(m.group(3)))
-    # A fraction with no whole part («⁹⁄₂₀», «9/20»).
-    m = re.fullmatch(r"(\d+)\s*/\s*(\d+)", s)
-    if m:
-        return None if int(m.group(2)) == 0 else total + Fraction(int(m.group(1)), int(m.group(2)))
-    digits = re.sub(r"[,\s']", "", s)
+    total = _ZERO
+    if not s.isascii():
+        for ch, frac in _FRACTIONS.items():
+            if ch in s:
+                total += frac
+                s = s.replace(ch, "")
+        # Superscript/subscript fraction ("13¹²⁄₂₀", see frontend `lib/fractions.ts`): it is brought
+        # back to the mixed form "13 12/20".
+        if "⁄" in s:
+            s = _STACKED.sub(lambda m: f" {m[1].translate(_SUP)}/{m[2].translate(_SUB)}", s)
+        s = s.strip()
+    if "/" in s:
+        m = _MIXED_FRAC.fullmatch(s)
+        if m:
+            whole = _MIXED_SEP.sub("", m.group(1))
+            if not whole.isdigit() or int(m.group(3)) == 0:
+                return None
+            return total + int(whole) + Fraction(int(m.group(2)), int(m.group(3)))
+        # A fraction with no whole part («⁹⁄₂₀», «9/20»).
+        m = _SIMPLE_FRAC.fullmatch(s)
+        if m:
+            return None if int(m.group(2)) == 0 else total + Fraction(int(m.group(1)), int(m.group(2)))
+    digits = _NUM_SEP.sub("", s)
     if not digits:
         return total if total else None
     if not digits.isdigit():
@@ -72,7 +82,29 @@ def number(text: str | None) -> Fraction | None:
 
 def value(text: str | None) -> Fraction | None:
     """Value for the arithmetic: empty ones count as zero."""
-    return Fraction(0) if is_nil(text) else number(text)
+    return _ZERO if is_nil(text) else number(text)
+
+
+def _parse_cells(
+    m: list[list[str | None]],
+) -> tuple[list[list[Fraction | None]], list[list[Fraction | None]]]:
+    """Parse every cell in ``m`` once into ``number`` and ``value`` matrices."""
+    nums: list[list[Fraction | None]] = []
+    vals: list[list[Fraction | None]] = []
+    for row in m:
+        n_row: list[Fraction | None] = []
+        v_row: list[Fraction | None] = []
+        for t in row:
+            if not t or is_nil(t):
+                n_row.append(None)
+                v_row.append(_ZERO)
+            else:
+                n = number(t)
+                n_row.append(n)
+                v_row.append(n)
+        nums.append(n_row)
+        vals.append(v_row)
+    return nums, vals
 
 
 def dense(grid: dict) -> list[list[str | None]]:
@@ -89,40 +121,61 @@ def dense(grid: dict) -> list[list[str | None]]:
 
 def label_column(m: list[list[str | None]]) -> int:
     """The names column: the one with the most alphabetic text."""
-    return max(range(len(m[0])), key=lambda k: sum(1 for row in m if row[k] and re.search(r"[A-Za-z]{3,}", row[k]))) if m else 0
+    if not m or not m[0]:
+        return 0
+    return max(range(len(m[0])), key=lambda k: sum(1 for row in m if row[k] and _ALPHA3.search(row[k])))
 
 
-def row_label(m, r: int, lab: int) -> str:
+def row_label(m, r: int, lab: int, vals_row: list[Fraction | None] | None = None) -> str:
     """Name of the row: the names column, plus any other non-numeric texts beside it (the tables
     on p. 1 have "IMPORTS" and "Treasure" in two columns)."""
-    return " ".join(t for k, t in enumerate(m[r])
-                    if t and not is_nil(t) and number(t) is None and (k == lab or re.search(r"[A-Za-z]{3,}", t)))
+    if vals_row is None:
+        return " ".join(
+            t for k, t in enumerate(m[r])
+            if t and not is_nil(t) and number(t) is None and (k == lab or _ALPHA3.search(t))
+        )
+    return " ".join(
+        t for k, t in enumerate(m[r])
+        if t and vals_row[k] is None and (k == lab or _ALPHA3.search(t))
+    )
 
 
 _TOTAL = re.compile(r"^\s*(grand\s+)?total\b", re.I)
 _GRAND = re.compile(r"\bgrand\s+total\b", re.I)
 _LETTER_HEAD = re.compile(r"^\s*[IVX]*\.?\s*[A-J]\.\s*[—-]|^\s*[IVX]+\.\s*[—-]")
+_MERCH = re.compile(r"\s*merch", re.I)
+_TREASURE = re.compile(r"\btreasure\b", re.I)
+_TOTAL_WORD = re.compile(r"^\s*total\b", re.I)
+_TOTAL_ONLY = re.compile(r"^\s*total\s*\W*$", re.I)
 
 
 # Weights in pounds: a section's quantities add up in the unit of its total, and a row in
 # another unit enters it converted (flour in "Lbs." inside "Total, Grain, Pulse and Flour" in
 # "Cwt.": 112 lbs = 1 cwt).
-_IN_LBS = {"lb": Fraction(1), "cwt": Fraction(112), "ton": Fraction(2240)}
+_IN_LBS = {"lb": _ONE, "cwt": Fraction(112), "ton": Fraction(2240)}
 _UNIT_NAMES = {"lb": "lb", "lbs": "lb", "cwt": "cwt", "cwts": "cwt", "ton": "ton", "tons": "ton"}
 
 
 def _factor(src: str, dst: str) -> Fraction | None:
     """Factor that takes a quantity from ``src`` to ``dst``; None when unknown."""
-    a = _UNIT_NAMES.get(src.lower().strip(" .")) or src.lower().strip(" .")
-    b = _UNIT_NAMES.get(dst.lower().strip(" .")) or dst.lower().strip(" .")
+    if src == dst:
+        return _ONE
+    a_raw = src.lower().strip(" .")
+    b_raw = dst.lower().strip(" .")
+    a = _UNIT_NAMES.get(a_raw, a_raw)
+    b = _UNIT_NAMES.get(b_raw, b_raw)
     if a == b:
-        return Fraction(1)
+        return _ONE
     if a in _IN_LBS and b in _IN_LBS:
         return _IN_LBS[a] / _IN_LBS[b]
     return None
 
 
-def _units(m, lab: int) -> tuple[list[str], list[str | None]]:
+def _units(
+    m,
+    lab: int,
+    nums: list[list[Fraction | None]] | None = None,
+) -> tuple[list[str], list[str | None]]:
     """Unit of measure per row (the column right after the names in the ARTICLES tables), with
     the ditto marks resolved.
 
@@ -135,12 +188,12 @@ def _units(m, lab: int) -> tuple[list[str], list[str | None]]:
     alts: list[str | None] = []
     last, run_alt = "", None
     unit_col = lab + 1 if m and lab + 1 < len(m[0]) else None
-    for row in m:
+    for r, row in enumerate(m):
         u = (row[unit_col] or "").strip() if unit_col is not None else ""
         alt = None
         if u in _DITTO or u.startswith("„"):
             u, alt = last, run_alt
-        elif u and number(u) is None:
+        elif u and (nums[r][unit_col] is None if nums is not None else number(u) is None):
             # only a change of unit makes the ditto marks that follow ambiguous; a unit repeated
             # in full brings them back to itself
             run_alt = last if last and u != last else None
@@ -167,53 +220,72 @@ def find_checks(grid: dict) -> list[dict]:
     in a model's output it is precisely the error to show.
     """
     m = dense(grid)
-    if not m:
+    if not m or not m[0]:
+        return []
+    nums, vals = _parse_cells(m)
+    return _find_checks(m, nums, vals, int(grid.get("header_rows") or 0))
+
+
+def _find_checks(
+    m: list[list[str | None]],
+    nums: list[list[Fraction | None]],
+    vals: list[list[Fraction | None]],
+    hr: int,
+) -> list[dict]:
+    if not m or not m[0]:
         return []
     rows, cols = len(m), len(m[0])
-    hr = int(grid.get("header_rows") or 0)
     lab = label_column(m)
-    num_cols = [k for k in range(cols) if k != lab and any(number(m[r][k]) is not None for r in range(hr, rows))]
+    num_cols = [k for k in range(cols) if k != lab and any(nums[r][k] is not None for r in range(hr, rows))]
+    has_num = [any(nums[r][k] is not None for k in num_cols) for r in range(rows)]
     candidates: list[dict] = []
 
     # 1) Merchandise + Treasure = Total, horizontal (tables by country)
-    head_rows = [r for r in range(min(rows, max(hr, 3))) if any(t and re.match(r"\s*merch", t, re.I) for t in m[r])]
+    head_rows = [r for r in range(min(rows, max(hr, 3))) if any(t and _MERCH.match(t) for t in m[r])]
     for h in head_rows:
         for a in range(cols - 2):
             names = [(m[h][a + i] or "").lower() for i in range(3)]
             if names[0].startswith("merch") and names[1].startswith("treas") and names[2].startswith("total"):
                 triple = []
                 for r in range(h + 1, rows):
-                    vals = [m[r][a + i] for i in range(3)]
-                    if all(v is not None for v in vals) and any(number(v) is not None for v in vals):
+                    if (
+                        m[r][a] is not None and m[r][a + 1] is not None and m[r][a + 2] is not None
+                        and (nums[r][a] is not None or nums[r][a + 1] is not None or nums[r][a + 2] is not None)
+                    ):
                         triple.append({"kind": "row", "cells": [[r, a], [r, a + 1]], "total": [r, a + 2]})
                 # the triple holds only when it adds up on at least one row: with a header still
                 # shifted by one column it would add up nowhere, and reporting all of it would
                 # be a false alarm
-                if any(_holds(m, c) for c in triple):
+                if any(_holds(m, c, vals) for c in triple):
                     candidates += triple
 
     # 2) Merchandise + Treasure = TOTAL, vertical (the two tables on p. 1)
-    labels = [row_label(m, r, lab) for r in range(rows)]
+    labels = [row_label(m, r, lab, vals[r]) for r in range(rows)]
     for r in range(1, rows - 1):
-        if re.search(r"\btreasure\b", labels[r], re.I) and re.match(r"^\s*total\b", labels[r + 1], re.I):
+        if _TREASURE.search(labels[r]) and _TOTAL_WORD.match(labels[r + 1]):
             group = [{"kind": "col", "cells": [[r - 1, k], [r, k]], "total": [r + 1, k]} for k in num_cols]
-            candidates += group if any(_holds(m, c) for c in group) else []
+            if any(_holds(m, c, vals) for c in group):
+                candidates += group
     for r in range(rows):
         if _GRAND.search(labels[r]):
-            parts = [q for q in range(r) if re.match(r"^\s*total\s*\W*$", labels[q], re.I)]
+            parts = [q for q in range(r) if _TOTAL_ONLY.match(labels[q])]
             if len(parts) >= 2:
                 group = [{"kind": "col", "cells": [[q, k] for q in parts], "total": [r, k]} for k in num_cols]
-                candidates += group if any(_holds(m, c) for c in group) else []
+                if any(_holds(m, c, vals) for c in group):
+                    candidates += group
 
     # 3) column sums and subtotals: for every "Total…" row a series of candidates is tried and
     #    the one the key satisfies on the largest number of columns is kept.
-    units, alts = _units(m, lab)
+    units, alts = _units(m, lab, nums)
     articles = any(t and "quantit" in t.lower() for row in m[: max(hr, 2)] for t in row if t)
     qty_cols = set(range(lab + 2, lab + 7)) if articles else set()
-    total_rows = [r for r in range(hr, rows) if _TOTAL.match(labels[r] or "") and _numeric_row(m, r, num_cols)]
-    heading = [r for r in range(hr, rows) if labels[r] and not _numeric_row(m, r, num_cols)]
+    num_qty_cols = [k for k in num_cols if k in qty_cols]
+    num_plain_cols = [k for k in num_cols if k not in qty_cols]
+    total_rows = [r for r in range(hr, rows) if _TOTAL.match(labels[r] or "") and has_num[r]]
+    total_row_set = set(total_rows)
+    heading = [r for r in range(hr, rows) if labels[r] and not has_num[r]]
     letter = [r for r in heading if _LETTER_HEAD.match(labels[r])]
-    items = lambda a, b: [q for q in range(a, b) if q not in total_rows and _numeric_row(m, q, num_cols)]  # noqa: E731
+    items = lambda a, b: [q for q in range(a, b) if q not in total_row_set and has_num[q]]  # noqa: E731
     seen_vertical = {tuple(c["total"]) for c in candidates if c["kind"] == "col"}
     for t in total_rows:
         if _GRAND.search(labels[t]) and any((t, k) in seen_vertical for k in num_cols):
@@ -228,11 +300,14 @@ def find_checks(grid: dict) -> list[dict]:
             "since_section": items(prev_letter + 1, t),
             "totals_above": [q for q in total_rows if prev_grand < q < t],
         }
+        active_plain_cols = [k for k in num_plain_cols if vals[t][k]]
+        active_qty_cols = [k for k in num_qty_cols if vals[t][k]]
+
         def weights(members: list[int], k: int, unit_of: dict[int, str]) -> dict[int, Fraction]:
             """The column's addends with the factor that takes them to the total's unit; those
             that cannot be converted are left out."""
             if k not in qty_cols:
-                return {q: Fraction(1) for q in members}
+                return {q: _ONE for q in members}
             out = {}
             for q in members:
                 f = _factor(unit_of.get(q, units[q]), units[t])
@@ -241,30 +316,70 @@ def find_checks(grid: dict) -> list[dict]:
             return out
 
         best = None
+        seen_members: set[tuple[int, ...]] = set()
         for name, members in options.items():
             if len(members) < (1 if name == "totals_above" else 2):
+                continue
+            members_key = tuple(members)
+            if members_key in seen_members:
+                continue
+            seen_members.add(members_key)
+            base_held = 0
+            for k in active_plain_cols:
+                tv = vals[t][k]
+                total_sum = _ZERO
+                ok = True
+                for q in members:
+                    if m[q][k] is None:
+                        continue
+                    v = vals[q][k]
+                    if v is None:
+                        ok = False
+                        break
+                    total_sum += v
+                if ok and tv == total_sum:
+                    base_held += 1
+            if not active_qty_cols:
+                if base_held and (best is None or base_held > best[1]):
+                    best = (members, base_held, {})
                 continue
             ambiguous = [q for q in members if alts[q]][:4]
             for choice in product(*[(units[q], alts[q]) for q in ambiguous]):
                 unit_of = dict(zip(ambiguous, choice))
-                held = 0
-                for k in num_cols:
-                    w = weights(members, k, unit_of)
-                    tv = value(m[t][k])
-                    pairs = [(value(m[q][k]), f) for q, f in w.items() if m[q][k] is not None]
-                    if tv and all(v is not None for v, _ in pairs) and _close(
-                        tv, sum(v * f for v, f in pairs), any(f != 1 for f in w.values()),
-                    ):
-                        held += 1
+                w = {}
+                converted = False
+                for q in members:
+                    f = _factor(unit_of.get(q, units[q]), units[t])
+                    if f is not None:
+                        w[q] = f
+                        if f is not _ONE:
+                            converted = True
+                held = base_held
+                if w:
+                    w_items = list(w.items())
+                    for k in active_qty_cols:
+                        tv = vals[t][k]
+                        total_sum = _ZERO
+                        ok = True
+                        for q, f in w_items:
+                            if m[q][k] is None:
+                                continue
+                            v = vals[q][k]
+                            if v is None:
+                                ok = False
+                                break
+                            total_sum += v if f is _ONE else v * f
+                        if ok and _close(tv, total_sum, converted):
+                            held += 1
                 if held and (best is None or held > best[1]):
                     best = (members, held, unit_of)
         if best is None:
             continue
         for k in num_cols:
             w = weights(best[0], k, best[2])
-            if w and number(m[t][k]) is not None:
+            if w and nums[t][k] is not None:
                 check = {"kind": "col", "cells": [[q, k] for q in w], "total": [t, k]}
-                if any(f != 1 for f in w.values()):
+                if any(f != _ONE for f in w.values()):
                     check["factors"] = {(q, k): f for q, f in w.items()}
                 candidates.append(check)
 
@@ -279,32 +394,43 @@ def find_checks(grid: dict) -> list[dict]:
         if key in seen:
             continue
         seen.add(key)
-        vs = _weighted(m, c)
-        tv = value(m[c["total"][0]][c["total"][1]])
+        vs = _weighted(m, c, vals)
+        tv = vals[c["total"][0]][c["total"][1]]
         if tv == 0 and all(v == 0 for v in vs):
             continue  # all empty: nothing to check
-        c["ok"] = _holds(m, c)
-        c["sum"] = None if None in vs else sum(vs)
+        if None in vs:
+            c["ok"] = False
+            c["sum"] = None
+        else:
+            s = sum(vs, _ZERO)
+            c["ok"] = tv is not None and _close(tv, s, bool(c.get("factors")))
+            c["sum"] = s
         out.append(c)
     return out
 
 
-def _weighted(m, check: dict) -> list[Fraction | None]:
+def _weighted(m, check: dict, vals: list[list[Fraction | None]] | None = None) -> list[Fraction | None]:
     """The values of the addends, converted to the total's unit when needed."""
-    factors = check.get("factors") or {}
+    factors = check.get("factors")
     out = []
     for r, k in check["cells"]:
         if m[r][k] is None:
             continue
-        v = value(m[r][k])
-        out.append(None if v is None else v * factors.get((r, k), 1))
+        v = value(m[r][k]) if vals is None else vals[r][k]
+        if v is None:
+            out.append(None)
+        elif factors:
+            f = factors.get((r, k), _ONE)
+            out.append(v if f == _ONE else v * f)
+        else:
+            out.append(v)
     return out
 
 
-def _holds(m, check: dict) -> bool:
-    vs = _weighted(m, check)
-    tv = value(m[check["total"][0]][check["total"][1]])
-    return tv is not None and None not in vs and _close(tv, sum(vs), bool(check.get("factors")))
+def _holds(m, check: dict, vals: list[list[Fraction | None]] | None = None) -> bool:
+    vs = _weighted(m, check, vals)
+    tv = value(m[check["total"][0]][check["total"][1]]) if vals is None else vals[check["total"][0]][check["total"][1]]
+    return tv is not None and None not in vs and _close(tv, sum(vs, _ZERO), bool(check.get("factors")))
 
 
 def _one_digit(a: Fraction, b: Fraction) -> bool:
@@ -315,7 +441,7 @@ def _one_digit(a: Fraction, b: Fraction) -> bool:
     return len(sa) == len(sb) and sum(x != y for x, y in zip(sa, sb)) == 1
 
 
-def _culprits(m, check: dict, vouched: set) -> set[tuple[int, int]]:
+def _culprits(vals: list[list[Fraction | None]], check: dict, vouched: set) -> set[tuple[int, int]]:
     """The cells to look at for a sum that does not add up, from the most precise:
 
     1. the cells that should hold a number and cannot be read;
@@ -327,13 +453,13 @@ def _culprits(m, check: dict, vouched: set) -> set[tuple[int, int]]:
     """
     total = tuple(check["total"])
     members = [tuple(x) for x in check["cells"]] + [total]
-    unreadable = {x for x in members if value(m[x[0]][x[1]]) is None}
+    unreadable = {x for x in members if vals[x[0]][x[1]] is None}
     if unreadable:
         return unreadable
-    tv = value(m[total[0]][total[1]])
+    tv = vals[total[0]][total[1]]
     diff = tv - check["sum"]
     one = {total} if _one_digit(tv, check["sum"]) else set()
-    one |= {x for x in members[:-1] if _one_digit(value(m[x[0]][x[1]]), value(m[x[0]][x[1]]) + diff)}
+    one |= {x for x in members[:-1] if _one_digit(vals[x[0]][x[1]], vals[x[0]][x[1]] + diff)}
     if one:
         return (one - vouched) or one
     loose = set(members) - vouched
@@ -361,8 +487,11 @@ def check_grid(grid: dict) -> dict:
     stay false but no longer count as errors: the transcription follows the print, not the
     arithmetic.
     """
-    checks = find_checks(grid)
     m = dense(grid)
+    if not m or not m[0]:
+        return {"checks": [], "passed": 0, "failed": 0, "misprints": 0, "suspects": []}
+    nums, vals = _parse_cells(m)
+    checks = _find_checks(m, nums, vals, int(grid.get("header_rows") or 0))
     acknowledged = set(grid.get("misprints") or [])
     for c in checks:
         c["key"] = check_key(m, c)
@@ -371,7 +500,7 @@ def check_grid(grid: dict) -> dict:
     suspects: set[tuple[int, int]] = set()
     for c in checks:
         if not c["ok"] and not c["misprint"]:
-            suspects |= _culprits(m, c, vouched)
+            suspects |= _culprits(vals, c, vouched)
     return {
         "checks": [
             {k: c[k] for k in ("kind", "cells", "total", "ok", "key", "misprint")} for c in checks
