@@ -19,7 +19,11 @@ BASE = os.environ.get("TABULARIUM_E2E_URL", "http://127.0.0.1:8787").rstrip("/")
 # inside a project (docs/UX_SIMPLIFICATION.md); the old addresses redirect there.
 ROUTES = {
     "/progetti": ("Progetti", "Projects", "Projets"),
-    "/progetti/{p}": ("Trascina qui immagini o PDF", "Drop images or PDFs here"),
+    "/progetti/{p}": (
+        "Trascina qui immagini, PDF o uno ZIP",
+        "Drop images, PDFs or a ZIP here",
+        "Déposez ici des images, des PDF ou un ZIP",
+    ),
     "/progetti/{p}/avanzate": ("Regole di trascrizione", "Transcription rules"),
     "/progetti/{p}/riconoscimenti": ("Riconosci immagini", "Recognize images", "Reconnaître les images"),
     "/progetti/{p}/studio": ("Elenco pagine", "Page list"),
@@ -30,7 +34,7 @@ ROUTES = {
     "/progetti/{p}/fine-tuning/confronta": ("Confronta modelli", "Compare models"),
     "/annotazione": ("Elenco pagine", "Page list"),
     "/modelli": ("Modelli", "Models", "Modèles"),
-    "/playground": ("Prova modello", "Try a model", "Essayer"),
+    "/playground": ("Prova modello", "Try model", "Essayer le modèle"),
 }
 
 
