@@ -4,13 +4,13 @@
  */
 import { useMemo, useRef, useState } from 'react'
 import type { InputHTMLAttributes, ReactNode } from 'react'
-import { Link, useSearchParams } from 'react-router'
-import { useQuery } from '@tanstack/react-query'
+import { Link, useNavigate, useSearchParams } from 'react-router'
+import { useQuery, useQueryClient } from '@tanstack/react-query'
 import { forgetLastPage, readLastPage } from '../app/lastPage'
 import { NewProjectDialog } from '../app/NewProjectDialog'
 import { projectPath } from '../app/projectPaths'
 import { runIsActive } from '../app/RunControls'
-import { apiGet } from '../lib/api'
+import { apiGet, apiPost } from '../lib/api'
 import { POLLING_QUERY_DEFAULTS, queryKeys, useRecognitionRunsQuery } from '../lib/queries'
 import { formatShortDate } from '../lib/dates'
 import { API_BASE } from '../lib/endpoints'
@@ -104,7 +104,7 @@ function Resume({ projects }: { projects: Project[] }) {
 }
 
 /** The first thing a new instance shows: where to put the pages, and what happens to them. */
-function FirstLaunch({ dragging, children }: { dragging: boolean; children: ReactNode }) {
+function FirstLaunch({ dragging, footer, children }: { dragging: boolean; footer?: ReactNode; children: ReactNode }) {
   const { t } = useI18n()
   return (
     <>
@@ -114,6 +114,7 @@ function FirstLaunch({ dragging, children }: { dragging: boolean; children: Reac
         <p className="text-[18px] font-semibold tracking-[-0.02em]">{t('project.dropTitle')}</p>
         <p className="mb-3 text-[13px] text-[color:var(--color-ink-2)]">{t('projects.dropHint')}</p>
         <div className="flex flex-wrap justify-center gap-2">{children}</div>
+        {footer}
       </div>
       <ol className="home-steps">
         {(['Read', 'Check', 'Export'] as const).map((step) => (
@@ -130,16 +131,42 @@ function FirstLaunch({ dragging, children }: { dragging: boolean; children: Reac
 export default function ProjectsPage() {
   const { t, locale } = useI18n()
   const auth = useAuth()
+  const navigate = useNavigate()
+  const queryClient = useQueryClient()
   const canCreate = !auth.enabled || auth.user?.role === 'admin' || auth.user?.role === 'editor'
   const [filter, setFilter] = useState<'all' | 'mine' | 'shared'>('all')
   const [params, setParams] = useSearchParams()
   const creating = params.get('nuovo') === '1'
   const [query, setQuery] = useState('')
   const [dismissedError, setDismissedError] = useState<unknown>(null)
+  const [creatingSample, setCreatingSample] = useState(false)
+  const [sampleError, setSampleError] = useState<unknown>(null)
+  const samplePendingRef = useRef(false)
   const [files, setFiles] = useState<File[]>([])
   const [dragging, setDragging] = useState(false)
   const filesInput = useRef<HTMLInputElement>(null)
   const folderInput = useRef<HTMLInputElement>(null)
+
+  const openSample = async () => {
+    if (!canCreate || samplePendingRef.current) return
+    samplePendingRef.current = true
+    setCreatingSample(true)
+    setSampleError(null)
+    try {
+      const project = await apiPost<Project>('/projects/sample', {})
+      await queryClient.invalidateQueries({ queryKey: queryKeys.projects })
+      navigate(
+        project.cover_page_id != null
+          ? projectPath(project.id, 'studio', { page: project.cover_page_id })
+          : projectPath(project.id),
+      )
+    } catch (err) {
+      setSampleError(err)
+    } finally {
+      samplePendingRef.current = false
+      setCreatingSample(false)
+    }
+  }
 
   const openCreate = (chosen: File[] = []) => {
     if (!canCreate) return
@@ -196,17 +223,33 @@ export default function ProjectsPage() {
           />
         </div>
       )}
+      {sampleError != null && (
+        <div className="mb-3">
+          <ErrorNotice
+            error={sampleError}
+            onRetry={() => void openSample()}
+            retrying={creatingSample}
+            onDismiss={() => setSampleError(null)}
+          />
+        </div>
+      )}
       {creating && canCreate && (
         <NewProjectDialog key={files.map((f) => f.name).join('|')} files={files} onClose={closeCreate} />
       )}
 
       {loading ? <Loading label={t('common.loading')} /> : items === null ? null : items.length === 0 ? (
         error == null && (canCreate ? (
-          <FirstLaunch dragging={dragging}>
+          <FirstLaunch
+            dragging={dragging}
+            footer={<p className="mt-3 text-[13px] text-[color:var(--color-ink-2)]">{t('projects.sampleHint')}</p>}
+          >
             <input ref={filesInput} type="file" multiple accept={ACCEPT} className="hidden" onChange={(e) => choose(e.target.files)} />
             <input ref={folderInput} type="file" multiple className="hidden" onChange={(e) => choose(e.target.files)} {...({ webkitdirectory: '', directory: '' } as InputHTMLAttributes<HTMLInputElement>)} />
             <button type="button" className="btn btn-primary btn-lg" onClick={() => filesInput.current?.click()}>{t('project.chooseFiles')}</button>
             <button type="button" className="btn btn-lg" onClick={() => folderInput.current?.click()}>{t('project.chooseFolder')}</button>
+            <button type="button" className="btn btn-lg" disabled={creatingSample} onClick={() => void openSample()}>
+              {t(creatingSample ? 'projects.creatingSample' : 'projects.trySample')}
+            </button>
             <button type="button" className="btn btn-lg" onClick={() => openCreate()}>{t('projects.emptyProject')}</button>
           </FirstLaunch>
         ) : (

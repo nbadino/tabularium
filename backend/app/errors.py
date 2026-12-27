@@ -202,6 +202,7 @@ ERROR_CODES: frozenset[str] = frozenset({
     "row_columns_rows",
     "run_not_active",
     "runpod_key_required",
+    "sample_asset_missing",
     "saved_model_key_empty",
     "saved_model_key_missing",
     "saved_model_not_found",

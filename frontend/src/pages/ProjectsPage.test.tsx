@@ -138,3 +138,45 @@ it('hides FirstLaunch on initial fetch error and recovers when clicking Retry', 
   expect(screen.queryByRole('alert')).not.toBeInTheDocument()
 })
 
+it('clicking Try sample project posts to /projects/sample, prevents duplicate clicks, and opens studio', async () => {
+  serve([])
+  let resolveSample!: (value: { id: number; cover_page_id: number }) => void
+  vi.mocked(apiPost).mockImplementation(
+    () => new Promise((resolve) => { resolveSample = resolve }),
+  )
+
+  render(<TestQueryProvider><MemoryRouter initialEntries={['/progetti']}><Routes>
+    <Route path="/progetti" element={<ProjectsPage />} />
+    <Route path="/progetti/:id/studio" element={<p>Studio aperto</p>} />
+  </Routes></MemoryRouter></TestQueryProvider>)
+
+  const btn = await screen.findByRole('button', { name: 'Prova il progetto di esempio' })
+  expect(screen.getByText(/tabella commerciale di Aden/)).toBeInTheDocument()
+
+  fireEvent.click(btn)
+  fireEvent.click(btn)
+  expect(apiPost).toHaveBeenCalledTimes(1)
+  expect(apiPost).toHaveBeenCalledWith('/projects/sample', {})
+  expect(btn).toBeDisabled()
+
+  resolveSample({ id: 42, cover_page_id: 7 })
+  expect(await screen.findByText('Studio aperto')).toBeInTheDocument()
+})
+
+it('shows ErrorNotice when creating the sample project fails while keeping FirstLaunch visible', async () => {
+  serve([])
+  vi.mocked(apiPost).mockRejectedValue(new Error('sample failed'))
+
+  render(<TestQueryProvider><MemoryRouter initialEntries={['/progetti']}><Routes>
+    <Route path="/progetti" element={<ProjectsPage />} />
+  </Routes></MemoryRouter></TestQueryProvider>)
+
+  const btn = await screen.findByRole('button', { name: 'Prova il progetto di esempio' })
+  fireEvent.click(btn)
+
+  expect(await screen.findByRole('alert')).toBeInTheDocument()
+  expect(screen.getByRole('heading', { level: 1, name: 'Dalla pagina scansionata al testo strutturato' })).toBeInTheDocument()
+  expect(btn).not.toBeDisabled()
+})
+
+

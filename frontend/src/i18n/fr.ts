@@ -1409,6 +1409,9 @@ export const fr: Dict = {
     dropHint: "JPG, PNG, TIFF, WebP, PDF ou ZIP. Les pages sont copiées sur le serveur de Tabularium.",
     dropNew: "Déposez les fichiers pour créer un nouveau projet",
     emptyProject: "Créer un projet vide",
+    trySample: "Essayer le projet d’exemple",
+    creatingSample: "Création du projet d’exemple…",
+    sampleHint: "Le projet d’exemple inclut une numérisation d’un tableau commercial d’Aden (1912–13) prête à inspecter et exporter.",
     filesChosen: { one: "{count} fichier choisi. Nommez le projet : il sera ajouté juste après.", other: "{count} fichiers choisis. Nommez le projet : ils seront ajoutés juste après." },
     stepRead: "Reconnaître",
     stepReadHint: "Avec un modèle sur votre ordinateur ou sur un GPU loué.",
@@ -2137,8 +2140,8 @@ export const fr: Dict = {
     c_soft_hyphen:
       'Recomposer les mots coupés en fin de ligne (soft hyphen), sans trait d’union',
     c_sigle:
-      'Conserver l’orthographe et les abréviations d’origine (inst., ult., barq., psgr. stmr., petites capitales)',
-    c_corsivi: 'Noms de navires en italique → *navire*',
+      'Conserver l’orthographe, les abréviations et la casse d’origine',
+    c_corsivi: 'Mots en italique → *mot*',
     c_colonne_fantasma: 'Les colonnes fantômes s’annotent dans la grille, jamais dans le texte',
     c_filetti: 'Les filets et lignes du tableau appartiennent à la grille, jamais au texte',
   },
@@ -4248,6 +4251,7 @@ export const fr: Dict = {
       row_columns_rows: "row_columns : doit contenir une entrée par ligne de la grille",
       run_not_active: "la session n'est pas en cours : impossible de la mettre en pause ou de la reprendre.",
       runpod_key_required: "La clé API RunPod est obligatoire.",
+      sample_asset_missing: "le fichier image du projet d’exemple est introuvable sur le serveur",
       saved_model_key_empty: "la clé API est vide ou trop longue",
       saved_model_key_missing: "vous n’avez pas encore ajouté votre clé API pour « {name} » : ajoutez-la dans Reconnaissance › Comparaison de modèles › Modèles enregistrés",
       saved_model_not_found: "modèle enregistré introuvable",
