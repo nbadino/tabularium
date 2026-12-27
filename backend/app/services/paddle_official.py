@@ -455,21 +455,6 @@ def detect_layout(image: Image.Image, *, threshold: float, model_dir: str | None
     return regions
 
 
-def prefetch_layout(image: Image.Image, *, threshold: float, model_dir: str | None = None) -> None:
-    """Warm the layout cache on a background thread while the GPU is busy."""
-    if subprocess.run is not _DEFAULT_SUBPROCESS_RUN:
-        return
-    rgb = (image if image.mode == "RGB" else image.convert("RGB")).copy()
-
-    def _run() -> None:
-        try:
-            detect_layout(rgb, threshold=threshold, model_dir=model_dir)
-        except Exception:  # noqa: BLE001 - best-effort prefetch only
-            pass
-
-    threading.Thread(target=_run, name="paddle-layout-prefetch", daemon=True).start()
-
-
 def _axis_aligned_bbox(value) -> list | None:
     """Convert Paddle rect/quad/poly geometry to the app's xyxy box."""
     if hasattr(value, "tolist"):

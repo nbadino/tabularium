@@ -949,57 +949,6 @@ class TrainConfig(BaseModel):
         )
 
 
-# --- Inferenza Cloud & Locale -------------------------------------------------
-class InferenceConfigIn(BaseModel):
-    enabled: bool = True
-    url: str = Field(default="http://127.0.0.1:8888/v1", max_length=1000)
-    model: str = Field(default="MonkeyOCRv2", max_length=200)
-    api_key: str = Field(default="", max_length=500)
-    extra_headers: dict[str, str] = Field(default_factory=dict)
-    timeout: int = Field(default=180, ge=5, le=3600)
-    max_pixels: int | None = Field(default=None, ge=1000, le=20000000)
-    adapter_id: str = "monkeyocrv2-parsing"
-    provider: str | None = None
-
-
-class InferenceConfigOut(BaseModel):
-    enabled: bool = True
-    url: str
-    model: str
-    adapter_id: str = "monkeyocrv2-parsing"
-    provider: str | None = None
-    has_api_key: bool = False
-    extra_headers: dict[str, str] = {}
-    timeout: int = 180
-    max_pixels: int | None = None
-    is_cloud: bool = False
-    available: bool = False
-    latency_ms: float | None = None
-    models_available: list[str] = []
-    error: str | None = None
-
-
-class InferenceTestRequest(BaseModel):
-    url: str
-    model: str = "MonkeyOCRv2"
-    api_key: str | None = None
-    extra_headers: dict[str, str] = Field(default_factory=dict)
-    timeout: int = 10
-    adapter_id: str | None = None
-    provider: str | None = None
-    use_saved_credentials: bool = False
-
-
-class InferenceTestOut(BaseModel):
-    ok: bool
-    url: str
-    model: str
-    models_available: list[str] = []
-    latency_ms: float | None = None
-    is_cloud: bool = False
-    error: str | None = None
-
-
 # --- personal API tokens --------------------------------------------------------
 class ApiTokenIn(BaseModel):
     name: Annotated[str, StringConstraints(strip_whitespace=True, min_length=1, max_length=80)]

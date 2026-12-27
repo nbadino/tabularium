@@ -481,11 +481,6 @@ def preflight(project_id: int, cfg: dict | None = None, lang: str = "it") -> dic
     }
 
 
-def _run_paths(project_id: int, run_id: str) -> tuple[Path, Path, Path]:
-    run_dir = runs_dir(project_id) / run_id
-    return run_dir, run_dir / "train.log", run_dir / "metrics.jsonl"
-
-
 def write_run_meta(run_dir: Path, meta: dict) -> None:
     """Atomic write of run.json.
 

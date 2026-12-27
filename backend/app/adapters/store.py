@@ -99,8 +99,3 @@ def items_with_prefix(prefix: str) -> list[tuple[str, Any]]:
         except (TypeError, ValueError):
             out.append((row["key"], None))
     return out
-
-
-def delete_prefix(prefix: str) -> None:
-    with connect() as conn:
-        conn.execute("DELETE FROM meta WHERE key LIKE ?", (f"{prefix}%",))

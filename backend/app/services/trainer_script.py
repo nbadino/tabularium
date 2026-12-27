@@ -52,14 +52,6 @@ DEFAULTS: dict = {
 
 FAMILIES = ("layout", "text_rec", "table", "formula")
 
-# Canonical family → key of the recipe's prompts.
-_FAMILY_PROMPT_KEY = {
-    "layout": "layout",
-    "text_rec": "text",
-    "table": "table",
-    "formula": "formula",
-}
-
 
 def _now() -> str:
     return datetime.now(timezone.utc).isoformat()
