@@ -87,7 +87,7 @@ function CellKinds({ table }: { table: ConsensusTable }) {
   )
 }
 
-const kbd = (key: string) => <kbd className="mono text-[10px] text-[color:var(--color-ink-3)]">{key}</kbd>
+const kbd = (key: string) => <kbd className="mono text-2xs text-[color:var(--color-ink-3)]">{key}</kbd>
 
 function Readings({ values, models, reference: mine }: {
   values: Record<string, string | null>
@@ -243,7 +243,7 @@ const CHIP_CLASS: Record<string, string> = {
   structure: 'border-[color:var(--color-rule-strong)] text-[color:var(--color-ink-2)] bg-[color:var(--color-fill)]',
   convention: 'border-dotted border-[color:var(--color-rule-strong)] text-[color:var(--color-ink-2)]',
   agree: 'border-[color:var(--color-ok-rule)] text-[color:var(--color-ok)]',
-  resolved: 'border-[#7c3aed] text-[#5b21b6] bg-[rgba(124,58,237,0.08)]',
+  resolved: 'border-[#1f6b5e] text-[#1f6b5e] bg-[rgba(31,107,94,0.08)]',
 }
 
 /** The verdict of the area a row reads, as a button that opens its detail. */

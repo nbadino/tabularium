@@ -439,7 +439,7 @@ function InteractiveScanFrame({
               >
                 <span className="block h-3.5 w-3.5 rounded-full border-2 border-white bg-[color:var(--color-sig)] shadow-sm" />
                 <span
-                  className={`mono pointer-events-none absolute left-1/2 -translate-x-1/2 rounded bg-[color:var(--color-sheet)]/90 px-1 text-[10px] font-semibold leading-tight text-[color:var(--color-sig-text)] shadow-xs ${
+                  className={`mono pointer-events-none absolute left-1/2 -translate-x-1/2 rounded bg-[color:var(--color-sheet)]/90 px-1 text-2xs font-semibold leading-tight text-[color:var(--color-sig-text)] shadow-xs ${
                     labelBelow ? 'top-4' : '-top-4'
                   }`}
                 >

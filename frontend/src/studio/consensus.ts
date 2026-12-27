@@ -219,8 +219,8 @@ export const BAND_COLOR: Record<ScoreBand, string> = {
   disagree: '#a3000e',
 }
 
-/** A disagreement the user has settled: the same violet as a corrected table cell. */
-export const RESOLVED_COLOR = '#7c3aed'
+/** A disagreement the user has settled: period verdigris ink, distinct from open states. */
+export const RESOLVED_COLOR = '#1f6b5e'
 /** Same text, another class or segmentation: a choice to make, not a misreading. */
 export const STRUCTURE_COLOR = '#5f6b7a'
 /** Same print written another way: settled by a convention rule, not block by block. */

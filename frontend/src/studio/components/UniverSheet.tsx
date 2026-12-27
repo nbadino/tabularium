@@ -679,8 +679,8 @@ export default function UniverSheet({ grid, onGridChange, onColumnOp, onTrackOp,
         // fill and frame for "disagree".
         const paintPartly = painter('tabularium-consensus-partly', 'rgba(232, 161, 0, 0.2)', null, () => disagreementsRef.current.partly)
         const paintDisagree = painter('tabularium-consensus-disagree', 'rgba(163, 0, 14, 0.14)', '#a3000e', () => disagreementsRef.current.disagree)
-        // Violet: a disputed cell the user has already corrected or verified.
-        const paintResolved = painter('tabularium-consensus-resolved', 'rgba(124, 58, 237, 0.16)', '#7c3aed', () => disagreementsRef.current.resolved)
+        // Verdigris: a disputed cell the user has already corrected or verified.
+        const paintResolved = painter('tabularium-consensus-resolved', 'rgba(31, 107, 94, 0.16)', '#1f6b5e', () => disagreementsRef.current.resolved)
         paintDisagreementsRef.current = (value) => { paintPartly(value.partly); paintDisagree(value.disagree); paintResolved(value.resolved) }
         paintDisagreementsRef.current(disagreementsRef.current)
         paintRef.current = (cells) => paintSuspects(cells)

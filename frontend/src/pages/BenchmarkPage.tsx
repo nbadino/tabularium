@@ -213,7 +213,7 @@ export default function BenchmarkPage() {
                         />
                         <span className="font-semibold">{m.display_name}</span>
                         <Badge tone={local ? 'ok' : 'neutral'}>{local ? t('benchmark.local') : t('benchmark.remote')}</Badge>
-                        {local && <span className="text-[10px] text-[color:var(--color-ink-3)]">{m.local?.runtime ?? ''}</span>}
+                        {local && <span className="text-2xs text-[color:var(--color-ink-3)]">{m.local?.runtime ?? ''}</span>}
                       </label>
                       {ticked && (
                         <div className="mt-1 grid gap-2 pl-6 sm:grid-cols-2">
@@ -264,7 +264,7 @@ export default function BenchmarkPage() {
                     <label key={p.page_id} className={`flex items-center gap-2 border-b border-[color:var(--color-rule)] py-1 text-[12px] ${p.ready ? '' : 'opacity-50'}`}>
                       <input type="checkbox" disabled={!p.ready} checked={picked.has(p.page_id)} onChange={() => toggle(p.page_id)} />
                       <span className="mono min-w-0 flex-1 truncate">{p.rel_path}</span>
-                      <span className="text-[10px] text-[color:var(--color-ink-3)]">
+                      <span className="text-2xs text-[color:var(--color-ink-3)]">
                         {p.ready ? `${p.blocks} ${t('benchmark.blocks')}` : `${p.unconfirmed} ${t('benchmark.unconfirmed')}`}
                       </span>
                     </label>
@@ -345,7 +345,7 @@ export default function BenchmarkPage() {
                         <td className="mono py-1 pr-3">{i + 1}</td>
                         <td className="py-1 pr-3">
                           <span className="font-semibold">{nameOf(entry.adapter_id) ?? entry.adapter_id}</span>
-                          <span className="mono block text-[10px] text-[color:var(--color-ink-3)]">{entry.model}</span>
+                          <span className="mono block text-2xs text-[color:var(--color-ink-3)]">{entry.model}</span>
                         </td>
                         <td className="mono py-1 pr-3">{num(entry.aggregates?.layout_strict?.f1)}</td>
                         <td className="mono py-1 pr-3">{num(entry.aggregates?.layout?.f1)}</td>
@@ -364,7 +364,7 @@ export default function BenchmarkPage() {
                             <span className="font-semibold">{nameOf(entry.adapter_id) ?? entry.adapter_id}</span>
                             <Badge tone="warn">{t('benchmark.unreachableBadge')}</Badge>
                           </div>
-                          <span className="mono block text-[10px] text-[color:var(--color-ink-3)]">{entry.model || entry.url}</span>
+                          <span className="mono block text-2xs text-[color:var(--color-ink-3)]">{entry.model || entry.url}</span>
                           {entry.error && <span className="block text-[11px] text-[color:var(--color-warn)]">{entry.error}</span>}
                         </td>
                         <td className="mono py-1.5 pr-3 text-[color:var(--color-ink-3)]">—</td>

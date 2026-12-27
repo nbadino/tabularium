@@ -1102,11 +1102,11 @@ export function TableWorkspacePanel({
             {openKinds.text > 0 && <span className="font-semibold text-[color:var(--color-warn)]">{tn('consensus.kindCount.text', openKinds.text)}</span>}
             {openKinds.missing > 0 && <span className="font-semibold text-[color:var(--color-sig-text)]">{tn('consensus.kindCount.missing', openKinds.missing)}</span>}
             {conventionCells > 0 && <span title={t('consensus.conventionNotPainted')}>{tn('consensus.kindCount.convention', conventionCells)}</span>}
-            {disputed.length > open.length && <span className="inline-flex items-center gap-1"><span className="inline-block h-2.5 w-2.5 border border-[#7c3aed]" style={{ background: 'rgba(124, 58, 237, 0.3)' }} />{tn('consensus.resolvedCount', disputed.length - open.length)}</span>}
+            {disputed.length > open.length && <span className="inline-flex items-center gap-1"><span className="inline-block h-2.5 w-2.5 border border-[#1f6b5e]" style={{ background: 'rgba(31, 107, 94, 0.3)' }} />{tn('consensus.resolvedCount', disputed.length - open.length)}</span>}
             {showConsensus && open.length > 0 && (
               <span className="ml-auto inline-flex items-center gap-1">
                 <button type="button" className="btn btn-primary btn-sm" aria-keyshortcuts="Alt+N" onClick={goNext}>
-                  {t('consensus.nextCell')} <kbd className="mono text-[10px]">Alt N</kbd>
+                  {t('consensus.nextCell')} <kbd className="mono text-2xs">Alt N</kbd>
                 </button>
                 <button
                   type="button"
@@ -1116,7 +1116,7 @@ export function TableWorkspacePanel({
                   title={t('consensus.confirmMineHint')}
                   onClick={confirmAndNext}
                 >
-                  {t('consensus.confirmMine')} <kbd className="mono text-[10px]">Alt V</kbd>
+                  {t('consensus.confirmMine')} <kbd className="mono text-2xs">Alt V</kbd>
                 </button>
               </span>
             )}
@@ -1195,7 +1195,7 @@ export function TableWorkspacePanel({
                             onClick={() => applyCellChoice(active.r, active.c, choice)}
                           >
                             {choice.label}
-                            {index < 9 && <kbd className="mono text-[10px]">Alt {index + 1}</kbd>}
+                            {index < 9 && <kbd className="mono text-2xs">Alt {index + 1}</kbd>}
                           </button>
                         ))
                       ) : (
@@ -1209,7 +1209,7 @@ export function TableWorkspacePanel({
                               onClick={() => applyCellChoice(active.r, active.c, choice)}
                             >
                               <span>{choice.label}</span>
-                              {index < 9 && <kbd className="mono text-[10px] text-[color:var(--color-ink-3)]">Alt {index + 1}</kbd>}
+                              {index < 9 && <kbd className="mono text-2xs text-[color:var(--color-ink-3)]">Alt {index + 1}</kbd>}
                             </button>
                           ))}
                         </Menu>

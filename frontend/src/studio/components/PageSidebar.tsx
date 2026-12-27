@@ -180,7 +180,7 @@ export default function PageSidebar({
                   type="button"
                   aria-pressed={statusFilter === key}
                   onClick={() => { setStatusFilter(key); setPageLimit(INITIAL_PAGE_LIMIT) }}
-                  className={`btn btn-sm !px-1.5 !py-0.5 text-[10.5px] ${statusFilter === key ? '!bg-[color:var(--color-ink)] !text-white' : ''}`}
+                  className={`btn btn-sm !px-1.5 !py-0.5 text-2xs ${statusFilter === key ? '!bg-[color:var(--color-ink)] !text-white' : ''}`}
                 >
                   {t(`sidebar.filter.${key}`)}
                 </button>
@@ -281,7 +281,7 @@ export default function PageSidebar({
                     {pageTitle(p)}
                   </span>
                   {pageTitle(p) !== cleanRelPath(p.rel_path) && (
-                    <span className="mono w-full truncate text-[10.5px] text-[color:var(--color-ink-3)]">{cleanRelPath(p.rel_path)}</span>
+                    <span className="mono w-full truncate text-2xs text-[color:var(--color-ink-3)]">{cleanRelPath(p.rel_path)}</span>
                   )}
                   <span className="mt-1 flex flex-wrap items-center gap-x-2 gap-y-0.5 text-[11px]">
                     {p.status === 'new' && (p.drafts ?? 0) > 0 ? (
@@ -309,7 +309,7 @@ export default function PageSidebar({
                       </span>
                     ))}
                   </span>
-                  {p.work?.assignee_id && <span className="block truncate text-[10px] text-[color:var(--color-ink-2)]">{t(p.work.state === 'pending' ? 'work.reviewFor' : 'work.assignedTo', { name: (p.work.state === 'pending' ? p.work.reviewer_name : p.work.assignee_name) ?? t('work.unassigned') })}</span>}
+                  {p.work?.assignee_id && <span className="block truncate text-2xs text-[color:var(--color-ink-2)]">{t(p.work.state === 'pending' ? 'work.reviewFor' : 'work.assignedTo', { name: (p.work.state === 'pending' ? p.work.reviewer_name : p.work.assignee_name) ?? t('work.unassigned') })}</span>}
                 </span>
               </button>
             </li>

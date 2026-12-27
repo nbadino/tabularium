@@ -430,7 +430,7 @@ export function LocalSetup({ model, onChanged }: LocalSetupProps) {
                       </option>
                     ))}
                   </select>
-                  <span className="mt-1 block text-[10px] text-[color:var(--color-ink-3)]">{t('settings.mlxRepoHint')}</span>
+                  <span className="mt-1 block text-2xs text-[color:var(--color-ink-3)]">{t('settings.mlxRepoHint')}</span>
                 </label>
               )}
             </div>

@@ -311,7 +311,7 @@ export default function TrainingStatusPanel({
                   >
                     {showPrepareLog ? t('training.hideLogs') : t('training.prepareLog')}
                   </button>
-                  {showPrepareLog && <pre id="training-prepare-log" className="mono mt-2 max-h-48 overflow-auto bg-[color:var(--color-fill)] p-2 text-[10px] leading-relaxed">
+                  {showPrepareLog && <pre id="training-prepare-log" className="mono mt-2 max-h-48 overflow-auto bg-[color:var(--color-fill)] p-2 text-2xs leading-relaxed">
                     {job?.error ? `${job.error}\n\n` : ''}{prepare.log_tail}
                   </pre>}
                 </div>

@@ -209,7 +209,7 @@ export default function DisplayControlsPopover({
                     <span className="text-[12px] text-[color:var(--color-ink)]">
                       {t('display.overlays')}
                     </span>
-                    <kbd className="mono rounded-[var(--radius-sm)] border border-[color:var(--color-rule)] bg-[color:var(--color-fill)] px-1 py-0.5 text-[10px] leading-none text-[color:var(--color-ink-2)]">
+                    <kbd className="mono rounded-[var(--radius-sm)] border border-[color:var(--color-rule)] bg-[color:var(--color-fill)] px-1 py-0.5 text-2xs leading-none text-[color:var(--color-ink-2)]">
                       M
                     </kbd>
                   </div>

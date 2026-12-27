@@ -72,7 +72,7 @@ export default function BlockComments({
         aria-expanded={open}
         className="flex w-full items-center gap-1.5 text-left text-[11px] font-medium text-[color:var(--color-ink-2)] hover:text-[color:var(--color-ink)]"
       >
-        <span aria-hidden="true" className="mono text-[10px]">
+        <span aria-hidden="true" className="mono text-2xs">
           {open ? '▾' : '▸'}
         </span>
         <span>
@@ -95,7 +95,7 @@ export default function BlockComments({
                 <span className="truncate font-medium">
                   {comment.author} · {formatDateTime(comment.created_at, locale)}
                   {comment.resolved && (
-                    <span className="ml-1.5 rounded bg-[color:var(--color-fill)] px-1 py-0.5 text-[10px] text-[color:var(--color-ok)]">
+                    <span className="ml-1.5 rounded bg-[color:var(--color-fill)] px-1 py-0.5 text-2xs text-[color:var(--color-ok)]">
                       {t('comments.resolvedBadge')}
                     </span>
                   )}
@@ -115,7 +115,7 @@ export default function BlockComments({
                       disabled={busy}
                       onClick={() => void remove(comment.id)}
                       aria-label={t('comments.delete')}
-                      className="text-[color:var(--color-ink-3)] hover:text-[color:var(--color-danger)]"
+                      className="text-[color:var(--color-ink-3)] hover:text-[color:var(--color-sig-text)]"
                     >
                       ×
                     </button>

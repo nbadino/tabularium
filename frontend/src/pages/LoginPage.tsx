@@ -95,7 +95,7 @@ export default function LoginPage() {
           {ssoError && (
             <p
               role="alert"
-              className="mt-3 rounded border border-[color:var(--color-rule-strong)] bg-[color:var(--color-sig-soft)] px-3 py-2 text-[12px] text-[color:var(--color-sig-text)]"
+              className="mt-3 rounded border border-[color:var(--color-rule-strong)] bg-[color:var(--color-sig-wash)] px-3 py-2 text-[12px] text-[color:var(--color-sig-text)]"
             >
               {t(SSO_ERROR_KEYS[ssoError] ?? 'auth.oidcErrorGeneric')}
             </p>
@@ -106,7 +106,7 @@ export default function LoginPage() {
               <a href={`${API_BASE}/auth/oidc/start`} className="btn mt-4 w-full justify-center">
                 {oidcButtonLabel || t('auth.oidcFallback')}
               </a>
-              <p className="mt-2 text-center text-[10px] uppercase tracking-wide text-[color:var(--color-ink-3)]">
+              <p className="mt-2 text-center text-2xs uppercase tracking-wide text-[color:var(--color-ink-3)]">
                 {t('auth.orLocal')}
               </p>
             </>
