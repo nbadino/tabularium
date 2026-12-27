@@ -6,7 +6,6 @@ download monitor and stays observable on file, like the download of the weights.
 """
 from __future__ import annotations
 
-import json
 import os
 import platform
 import re
@@ -14,11 +13,11 @@ import subprocess
 import sys
 import threading
 import time
-import venv
-from datetime import datetime, timezone
+import venv  # re-exported for test monkeypatching
 from pathlib import Path
 
 from .. import config
+from . import _runtime_venv
 
 
 # `status()` is read for every adapter while the registry is built. Importing PaddleOCR in a
@@ -33,7 +32,7 @@ def _dir() -> Path:
 
 
 def python_bin() -> Path:
-    return _dir() / ("Scripts/python.exe" if sys.platform == "win32" else "bin/python")
+    return _runtime_venv.python_bin(_dir())
 
 
 def _state_file() -> Path:
@@ -45,29 +44,11 @@ def log_path() -> Path:
 
 
 def _write_state(**fields) -> None:
-    path = _state_file()
-    path.parent.mkdir(parents=True, exist_ok=True)
-    state = {}
-    if path.exists():
-        try:
-            state = json.loads(path.read_text(encoding="utf-8"))
-        except (OSError, ValueError):
-            pass
-    state.update(fields, updated_at=datetime.now(timezone.utc).isoformat())
-    path.write_text(json.dumps(state, ensure_ascii=False), encoding="utf-8")
+    _runtime_venv.write_state(_state_file(), **fields)
 
 
 def log_tail(n: int = 4000) -> str:
-    path = log_path()
-    if not path.exists():
-        return ""
-    try:
-        with path.open("rb") as fh:
-            fh.seek(0, 2)
-            fh.seek(max(0, fh.tell() - n))
-            return fh.read().decode("utf-8", errors="replace")
-    except OSError:
-        return ""
+    return _runtime_venv.read_log_tail(log_path(), n)
 
 
 def cpu_unsupported_reason(
@@ -215,12 +196,7 @@ def status(*, probe: bool = True) -> dict:
     page is merely opened is startup work, not a catalog read. The installation worker and the
     inference path use the real probe instead.
     """
-    stored = {}
-    if _state_file().exists():
-        try:
-            stored = json.loads(_state_file().read_text(encoding="utf-8"))
-        except (OSError, ValueError):
-            pass
+    stored = _runtime_venv.read_state(_state_file())
     if probe:
         is_ready = ready()
     else:
@@ -228,9 +204,7 @@ def status(*, probe: bool = True) -> dict:
             _ready_cache is not None and _ready_cache[1]
         )
     return {
-        "ready": is_ready,
-        "state": "ready" if is_ready else stored.get("state", "absent"),
-        "error": None if is_ready else stored.get("error"),
+        **_runtime_venv.format_status(stored, ready=is_ready),
         "log_tail": log_tail(),
     }
 
@@ -254,57 +228,48 @@ def _ensure_ready_locked() -> None:
         return
     global _ready_cache
     _ready_cache = None
-    root = _dir()
-    root.mkdir(parents=True, exist_ok=True)
-    # The environment is created **before** writing state and log: `clear=True` deletes the
-    # folder's contents, so any file written earlier is removed together with the previous venv.
-    # Observed effect: during the installation the UI read `absent` and the log was empty,
-    # exactly in the minutes when they are needed.
-    try:
-        venv.EnvBuilder(with_pip=True, clear=True).create(str(root))
-    except Exception as exc:  # noqa: BLE001
-        _write_state(state="failed", error=str(exc))
-        raise RuntimeError(f"PaddleOCR installation failed: {exc}") from exc
-    _write_state(state="installing", error=None)
-    with log_path().open("ab") as log:
-        log.write(b"\n== Tabularium: installazione PaddleOCR document parser ==\n")
-        log.flush()
-        try:
+
+    def _install(python: str, log) -> None:
+        override = os.environ.get("TABULARIUM_PADDLE_PACKAGES")
+        if override:
             subprocess.run(
-                [str(python_bin()), "-m", "pip", "install", "--upgrade", "pip"],
+                [python, "-m", "pip", "install", *override.split()],
                 check=True, stdout=log, stderr=subprocess.STDOUT,
             )
-            override = os.environ.get("TABULARIUM_PADDLE_PACKAGES")
-            if override:
-                subprocess.run(
-                    [str(python_bin()), "-m", "pip", "install", *override.split()],
-                    check=True, stdout=log, stderr=subprocess.STDOUT,
-                )
-            else:
-                # PaddleOCR-VL requires PaddlePaddle 3.x. Two different builds depending on the
-                # machine, and it is not a matter of taste:
-                # - on Linux with CUDA the GPU build from the Paddle index, because the PyPI
-                #   resolver would choose the old 2.6, which fails inside PaddleX's document
-                #   parser;
-                # - on Apple Silicon the GPU build does not exist at all (no macOS wheel in the
-                #   CUDA index): there the arm64 CPU one is taken from PyPI. Without this branch
-                #   PaddleOCR-VL's official path on a Mac failed with an installation error, and
-                #   the user was left in a dead end.
-                paddle_pin = default_paddle_packages()
-                subprocess.run(
-                    [str(python_bin()), "-m", "pip", "install", *paddle_pin],
-                    check=True, stdout=log, stderr=subprocess.STDOUT,
-                )
-                subprocess.run(
-                    [str(python_bin()), "-m", "pip", "install", "numpy<2.4", PADDLEOCR_REQUIREMENT],
-                    check=True, stdout=log, stderr=subprocess.STDOUT,
-                )
+        else:
+            # PaddleOCR-VL requires PaddlePaddle 3.x. Two different builds depending on the
+            # machine, and it is not a matter of taste:
+            # - on Linux with CUDA the GPU build from the Paddle index, because the PyPI
+            #   resolver would choose the old 2.6, which fails inside PaddleX's document
+            #   parser;
+            # - on Apple Silicon the GPU build does not exist at all (no macOS wheel in the
+            #   CUDA index): there the arm64 CPU one is taken from PyPI. Without this branch
+            #   PaddleOCR-VL's official path on a Mac failed with an installation error, and
+            #   the user was left in a dead end.
+            paddle_pin = default_paddle_packages()
             subprocess.run(
-                [str(python_bin()), "-c", READY_CHECK],
+                [python, "-m", "pip", "install", *paddle_pin],
                 check=True, stdout=log, stderr=subprocess.STDOUT,
             )
-        except Exception as exc:  # noqa: BLE001
-            _write_state(state="failed", error=str(exc))
-            raise RuntimeError(f"PaddleOCR installation failed: {exc}") from exc
+            subprocess.run(
+                [python, "-m", "pip", "install", "numpy<2.4", PADDLEOCR_REQUIREMENT],
+                check=True, stdout=log, stderr=subprocess.STDOUT,
+            )
+        subprocess.run(
+            [python, "-c", READY_CHECK],
+            check=True, stdout=log, stderr=subprocess.STDOUT,
+        )
+
+    _runtime_venv.provision_venv(
+        _dir(),
+        _install,
+        log_file=log_path(),
+        log_header="\n== Tabularium: installazione PaddleOCR document parser ==\n",
+        write_state=_write_state,
+        venv_error_state="failed",
+        install_error_state="failed",
+        venv_error_message="PaddleOCR installation failed: {exc}",
+        install_error_message="PaddleOCR installation failed: {exc}",
+    )
     _ready_cache = (time.monotonic(), True)
     _write_state(state="ready", error=None)

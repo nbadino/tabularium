@@ -38,7 +38,7 @@ from typing import Any
 from .. import config
 from ..adapters import jobs as jobstore
 from ..db import connect
-from . import hardware, indra_runtime, local_runtime, mlx_runtime, ocria_runtime, process_probe, sglang_runtime, vendor_repos
+from . import _runtime_venv, hardware, indra_runtime, local_runtime, mlx_runtime, ocria_runtime, process_probe, sglang_runtime, vendor_repos
 from .model_adapters import get_adapter
 from .model_registry import (
     ensure_draft,
@@ -166,17 +166,7 @@ def _log_file(adapter_id: str) -> Path:
 
 
 def log_tail(adapter_id: str, n: int = 4000) -> str:
-    log_file = _log_file(adapter_id)
-    if not log_file.exists():
-        return ""
-    try:
-        with log_file.open("rb") as fh:
-            fh.seek(0, 2)
-            size = fh.tell()
-            fh.seek(max(0, size - n))
-            return fh.read().decode("utf-8", errors="replace")
-    except OSError:
-        return ""
+    return _runtime_venv.read_log_tail(_log_file(adapter_id), n)
 
 
 def _persisted_running() -> dict[str, Any] | None:

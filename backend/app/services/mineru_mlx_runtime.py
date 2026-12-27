@@ -10,12 +10,10 @@ import json
 import math
 import shutil
 import subprocess
-import sys
-import venv
-from datetime import datetime, timezone
 from pathlib import Path
 
 from .. import config
+from . import _runtime_venv
 
 MINERU_VL_UTILS_VERSION = "2.0.8"
 PACKAGES = ["fastapi", "uvicorn", f"mineru-vl-utils[mlx]=={MINERU_VL_UTILS_VERSION}"]
@@ -27,11 +25,11 @@ def _dir() -> Path:
 
 
 def bin_dir() -> Path:
-    return _dir() / ("Scripts" if sys.platform == "win32" else "bin")
+    return _runtime_venv.bin_dir(_dir())
 
 
 def python_bin() -> Path:
-    return bin_dir() / ("python.exe" if sys.platform == "win32" else "python")
+    return _runtime_venv.python_bin(_dir())
 
 
 def _state_file() -> Path:
@@ -43,28 +41,11 @@ def _log_file() -> Path:
 
 
 def log_tail(n: int = 4000) -> str:
-    path = _log_file()
-    if not path.exists():
-        return ""
-    try:
-        with path.open("rb") as fh:
-            fh.seek(0, 2)
-            size = fh.tell()
-            fh.seek(max(0, size - n))
-            return fh.read().decode("utf-8", errors="replace")
-    except OSError:
-        return ""
+    return _runtime_venv.read_log_tail(_log_file(), n)
 
 
 def _write_state(**fields) -> None:
-    path = _state_file()
-    path.parent.mkdir(parents=True, exist_ok=True)
-    try:
-        state = json.loads(path.read_text(encoding="utf-8"))
-    except (OSError, ValueError):
-        state = {}
-    state.update(fields, updated_at=datetime.now(timezone.utc).isoformat())
-    path.write_text(json.dumps(state), encoding="utf-8")
+    _runtime_venv.write_state(_state_file(), **fields)
 
 
 def is_ready() -> bool:
@@ -89,16 +70,7 @@ def is_ready() -> bool:
 
 
 def install_state() -> dict:
-    try:
-        stored = json.loads(_state_file().read_text(encoding="utf-8"))
-    except (OSError, ValueError):
-        stored = {}
-    ready = is_ready()
-    return {
-        "ready": ready,
-        "state": "ready" if ready else stored.get("state", "absent"),
-        "error": None if ready else stored.get("error"),
-    }
+    return _runtime_venv.install_state(_state_file(), ready=is_ready())
 
 
 def ensure_ready() -> None:
@@ -117,29 +89,21 @@ def ensure_ready() -> None:
             f"Disk preflight failed for MinerU MLX: {free_gb:.1f} GB free; at least {min_free_gb} "
             "GB needed. No package or weights were downloaded."
         )
-    target = _dir()
-    target.mkdir(parents=True, exist_ok=True)
-    try:
-        venv.EnvBuilder(with_pip=True, clear=True).create(str(target))
-    except Exception as exc:  # noqa: BLE001
-        _write_state(state="error", error=str(exc))
-        raise RuntimeError(f"creating the MLX MinerU environment failed: {exc}") from exc
-    _write_state(state="installing", error=None)
-    with _log_file().open("ab") as fh:
-        fh.write(f"[{datetime.now(timezone.utc).isoformat()}] venv MinerU MLX creato in {target}\n".encode())
-        fh.flush()
-        try:
-            subprocess.run(
-                [str(python_bin()), "-m", "pip", "install", "--upgrade", "pip"],
-                check=True, stdout=fh, stderr=subprocess.STDOUT,
-            )
-            subprocess.run(
-                [str(python_bin()), "-m", "pip", "install", *PACKAGES],
-                check=True, stdout=fh, stderr=subprocess.STDOUT,
-            )
-        except (OSError, subprocess.CalledProcessError) as exc:
-            _write_state(state="error", error=str(exc))
-            raise RuntimeError(f"installing the MLX MinerU environment failed: {exc}") from exc
+    _runtime_venv.provision_venv(
+        _dir(),
+        lambda python, fh: subprocess.run(
+            [python, "-m", "pip", "install", *PACKAGES],
+            check=True, stdout=fh, stderr=subprocess.STDOUT,
+        ),
+        log_file=_log_file(),
+        log_header="[{stamp}] venv MinerU MLX creato in {target}\n",
+        write_state=_write_state,
+        venv_error_state="error",
+        install_error_state="error",
+        venv_error_message="creating the MLX MinerU environment failed: {exc}",
+        install_error_message="installing the MLX MinerU environment failed: {exc}",
+        install_exceptions=(OSError, subprocess.CalledProcessError),
+    )
     if not is_ready():
         _write_state(state="error", error="mineru_vl_utils/MLX cannot be imported after the installation")
         raise RuntimeError("incomplete installation of the MLX MinerU environment")

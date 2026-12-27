@@ -9,17 +9,14 @@ and cannot live side by side); everywhere else the CPU build stays.
 """
 from __future__ import annotations
 
-import json
 import platform
 import subprocess
-import sys
-import venv
-from datetime import datetime, timezone
 from pathlib import Path
 
 from .. import config
 from ..models import indra_lloyds as lloyds_spec
 from ..models import indra_ocr as spec
+from . import _runtime_venv
 
 READY_CHECK = "import indra_ocr, fastapi, uvicorn, onnxruntime, PIL, numpy"
 
@@ -29,11 +26,11 @@ def _dir() -> Path:
 
 
 def bin_dir() -> Path:
-    return _dir() / ("Scripts" if sys.platform == "win32" else "bin")
+    return _runtime_venv.bin_dir(_dir())
 
 
 def python_bin() -> Path:
-    return bin_dir() / ("python.exe" if sys.platform == "win32" else "python")
+    return _runtime_venv.python_bin(_dir())
 
 
 def _state_file() -> Path:
@@ -45,31 +42,15 @@ def _log_file() -> Path:
 
 
 def log_tail(n: int = 4000) -> str:
-    path = _log_file()
-    if not path.exists():
-        return ""
-    try:
-        with path.open("rb") as fh:
-            fh.seek(0, 2)
-            fh.seek(max(0, fh.tell() - n))
-            return fh.read().decode("utf-8", errors="replace")
-    except OSError:
-        return ""
+    return _runtime_venv.read_log_tail(_log_file(), n)
 
 
 def _read_state() -> dict:
-    try:
-        return json.loads(_state_file().read_text(encoding="utf-8"))
-    except (OSError, ValueError):
-        return {}
+    return _runtime_venv.read_state(_state_file())
 
 
 def _write_state(**fields) -> None:
-    path = _state_file()
-    path.parent.mkdir(parents=True, exist_ok=True)
-    state = _read_state()
-    state.update(fields, updated_at=datetime.now(timezone.utc).isoformat())
-    path.write_text(json.dumps(state), encoding="utf-8")
+    _runtime_venv.write_state(_state_file(), **fields)
 
 
 def wants_gpu(*, system: str | None = None, gpus: list | None = None) -> bool:
@@ -117,13 +98,7 @@ def is_ready() -> bool:
 
 
 def install_state() -> dict:
-    ready = is_ready()
-    stored = _read_state()
-    return {
-        "ready": ready,
-        "state": "ready" if ready else stored.get("state", "absent"),
-        "error": None if ready else stored.get("error"),
-    }
+    return _runtime_venv.install_state(_state_file(), ready=is_ready())
 
 
 def ensure_ready() -> None:
@@ -135,37 +110,31 @@ def ensure_ready() -> None:
     """
     if is_ready():
         return
-    target = _dir()
-    target.mkdir(parents=True, exist_ok=True)
     gpu = wants_gpu()
-    try:
-        venv.EnvBuilder(with_pip=True, clear=True).create(str(target))
-    except Exception as exc:  # noqa: BLE001
-        _write_state(state="failed", error=str(exc), gpu=gpu)
-        raise RuntimeError(f"creating the Indra OCR environment failed: {exc}") from exc
-    _write_state(state="installing", error=None, gpu=gpu)
-    python = str(python_bin())
-    with _log_file().open("ab") as fh:
-        stamp = datetime.now(timezone.utc).isoformat()
-        fh.write(f"[{stamp}] venv creato in {target} (gpu={gpu})\n".encode())
-        fh.flush()
-        try:
-            subprocess.run(
-                [python, "-m", "pip", "install", "--upgrade", "pip"],
-                check=True, stdout=fh, stderr=subprocess.STDOUT,
-            )
-            for step in packages(gpu=gpu):
-                if step[0] == "--uninstall":
-                    command = [python, "-m", "pip", "uninstall", "-y", *step[1:]]
-                else:
-                    command = [python, "-m", "pip", "install", *step]
-                subprocess.run(command, check=True, stdout=fh, stderr=subprocess.STDOUT)
-            subprocess.run(
-                [python, "-c", READY_CHECK], check=True, stdout=fh, stderr=subprocess.STDOUT,
-            )
-        except Exception as exc:  # noqa: BLE001
-            _write_state(state="failed", error=str(exc), gpu=gpu)
-            raise RuntimeError(
-                f"installing the Indra OCR environment failed (see the log in {_log_file()}): {exc}"
-            ) from exc
+
+    def _install(python: str, fh) -> None:
+        for step in packages(gpu=gpu):
+            if step[0] == "--uninstall":
+                command = [python, "-m", "pip", "uninstall", "-y", *step[1:]]
+            else:
+                command = [python, "-m", "pip", "install", *step]
+            subprocess.run(command, check=True, stdout=fh, stderr=subprocess.STDOUT)
+        subprocess.run(
+            [python, "-c", READY_CHECK], check=True, stdout=fh, stderr=subprocess.STDOUT,
+        )
+
+    _runtime_venv.provision_venv(
+        _dir(),
+        _install,
+        log_file=_log_file(),
+        log_header=f"[{{stamp}}] venv creato in {{target}} (gpu={gpu})\n",
+        write_state=_write_state,
+        state_extra={"gpu": gpu},
+        venv_error_state="failed",
+        install_error_state="failed",
+        venv_error_message="creating the Indra OCR environment failed: {exc}",
+        install_error_message=(
+            "installing the Indra OCR environment failed (see the log in {log_file}): {exc}"
+        ),
+    )
     _write_state(state="ready", error=None, gpu=gpu, packages=packages(gpu=gpu))
