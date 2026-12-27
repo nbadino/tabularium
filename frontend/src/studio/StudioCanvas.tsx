@@ -21,6 +21,7 @@ import {
 } from './canvasGeometry'
 import { withAlpha, type OverlayRect } from './consensus'
 import { isInteractiveTarget, useKeyboardPan } from './useKeyboardPan'
+import { shouldIgnoreShortcut } from './shortcutGuard'
 import { matchStudioShortcut, useStudioShortcuts } from './useStudioShortcuts'
 
 interface StudioCanvasProps {
@@ -47,6 +48,8 @@ interface StudioCanvasProps {
   overlayOpacity?: number
   /** Toggle block overlay visibility (shortcut M). */
   onToggleOverlays?: () => void
+  /** Temporary preview outline for a selected pending prefill draft (display coordinates). */
+  draftPreview?: { points: Pt[]; label?: string } | null
 }
 
 const MIN_SIZE = 3
@@ -72,6 +75,7 @@ export default function StudioCanvas({
   showOverlays = true,
   overlayOpacity = 100,
   onToggleOverlays,
+  draftPreview = null,
 }: StudioCanvasProps) {
   const { t, tn } = useI18n()
   const { mode: shortcutMode } = useStudioShortcuts()
@@ -332,16 +336,16 @@ export default function StudioCanvas({
   useEffect(() => {
     const onKey = (e: KeyboardEvent) => {
       if (!interactive) return
-      if (isInteractiveTarget(e.target)) return
-      if (e.key === 'Delete' && selectedId) {
+      if (shouldIgnoreShortcut(e, { allowModifiers: true }) || isInteractiveTarget(e.target)) return
+      if (e.key === 'Delete' && selectedBlock && !shouldIgnoreShortcut(e)) {
         e.preventDefault()
-        onDeleteBlock(selectedId)
+        onDeleteBlock(selectedBlock.id)
       }
-      if (e.key === 'Enter' && tool === 'polygon' && polyVerts.length >= 3) {
+      if (e.key === 'Enter' && tool === 'polygon' && polyVerts.length >= 3 && !shouldIgnoreShortcut(e)) {
         e.preventDefault()
         finishPolygon()
       }
-      if (e.key === 'Escape') {
+      if (e.key === 'Escape' && !shouldIgnoreShortcut(e)) {
         setPolyVerts([])
         setTempRect(null)
         setRectAnchor(null)
@@ -397,7 +401,7 @@ export default function StudioCanvas({
       window.removeEventListener('keyup', onKeyUp)
       window.removeEventListener('blur', onBlur)
     }
-  }, [finishPolygon, handleFit, handleZoomBy, interactive, onDeleteBlock, onSelect, onToggleOverlays, polyVerts.length, selectedId, shortcutMode, tool, vp.endPan])
+  }, [finishPolygon, handleFit, handleZoomBy, interactive, onDeleteBlock, onSelect, onToggleOverlays, polyVerts.length, selectedBlock, shortcutMode, tool, vp.endPan])
 
   useEffect(() => {
     if (!interactive) setPeekingRaw(false)
@@ -609,6 +613,36 @@ export default function StudioCanvas({
             onRectTransformEnd={onRectTransformEnd}
             onLineTransformEnd={onLineTransformEnd}
           />
+
+          {/* Temporary preview outline for a selected pending prefill draft */}
+          {overlaysVisible && draftPreview && draftPreview.points.length >= 2 && (
+            draftPreview.points.length === 2 ? (() => {
+              const box = bboxPoints(draftPreview.points)
+              return (
+                <Rect
+                  name="draft-preview"
+                  x={box.x}
+                  y={box.y}
+                  width={box.w}
+                  height={box.h}
+                  stroke="#a3000e"
+                  fill="rgba(163, 0, 14, 0.08)"
+                  strokeWidth={sw}
+                  listening={false}
+                />
+              )
+            })() : (
+              <Line
+                name="draft-preview"
+                points={draftPreview.points.flatMap((p) => [p.x, p.y])}
+                closed
+                stroke="#a3000e"
+                fill="rgba(163, 0, 14, 0.08)"
+                strokeWidth={sw}
+                listening={false}
+              />
+            )
+          )}
 
           {/* rettangolo temporaneo (disegno) */}
           {tempRect && (

@@ -681,7 +681,7 @@ describe('ContentPane', () => {
     expect(onDelete).toHaveBeenCalledWith('b1')
   })
 
-  it('the transcription rules sit behind their button, not in the rail', async () => {
+  it('the transcription rules toggle inline from the header without a duplicate Options menu entry', async () => {
     vi.stubGlobal(
       'fetch',
       vi.fn().mockResolvedValue({
@@ -703,9 +703,11 @@ describe('ContentPane', () => {
     )
     expect(screen.queryByText(/Ricomporre le parole spezzate/)).toBeNull()
     await user.click(screen.getByText('Opzioni'))
-    await user.click(screen.getByRole('button', { name: 'Regole' }))
-    expect(await screen.findByRole('dialog', { name: /Regole di trascrizione/ })).toBeTruthy()
+    expect(screen.queryByRole('button', { name: 'Regole' })).toBeNull()
+
+    await user.click(screen.getByRole('button', { name: 'Mostra o nascondi le regole del progetto' }))
     expect(await screen.findByText(/Ricomporre le parole spezzate/)).toBeTruthy()
+    expect(screen.queryByRole('dialog', { name: /Regole di trascrizione/ })).toBeNull()
   })
 
   it('while the model writes: live state, live text and cursor', () => {
@@ -819,6 +821,49 @@ describe('ContentPane', () => {
     // The draft carries the class menu, like a confirmed block.
     await user.click(screen.getByRole('option', { name: 'Data dell’uscita' }))
     expect(onDraftLabel).toHaveBeenCalledWith(42, 'Issue-date')
+  })
+
+  it('shows the sticky draft review bar, selects drafts on focus/click, and confirms+advances on Alt+Enter', async () => {
+    const user = userEvent.setup()
+    const onSelect = vi.fn()
+    const onDraftConfirmed = vi.fn()
+    const onConfirmAllDrafts = vi.fn()
+    const drafts: PrefillDraft[] = [
+      { serverId: 101, label: 'Header', content: 'REGISTRO 1842', confirmed: false, points: [[10, 10], [200, 40]] },
+      { serverId: 102, label: 'Text', content: 'Partita 100', confirmed: false, points: [[10, 50], [200, 80]] },
+    ]
+    render(
+      <ContentPane
+        blocks={[]}
+        drafts={drafts}
+        labels={[]}
+        selectedId="draft-101"
+        working={null}
+        {...noop}
+        onSelect={onSelect}
+        onDraftConfirmed={onDraftConfirmed}
+        onConfirmAllDrafts={onConfirmAllDrafts}
+      />,
+    )
+
+    // Sticky draft bar shows pending count, hint, and working Confirm all drafts button
+    const bar = screen.getByTestId('draft-review-bar')
+    expect(bar).toHaveTextContent('2 bozze in attesa')
+    expect(bar).toHaveTextContent('Alt+Invio conferma e passa alla successiva')
+    await user.click(screen.getByRole('button', { name: 'Conferma tutte le bozze' }))
+    expect(onConfirmAllDrafts).toHaveBeenCalledTimes(1)
+
+    // Focusing a pending draft textarea selects that draft row
+    const firstTextarea = screen.getByDisplayValue('REGISTRO 1842')
+    const secondTextarea = screen.getByDisplayValue('Partita 100')
+    await user.click(firstTextarea)
+    expect(onSelect).toHaveBeenCalledWith('draft-101')
+
+    // Pressing Alt+Enter confirms the active draft and focuses/selects the next pending draft
+    await user.keyboard('{Alt>}{Enter}{/Alt}')
+    expect(onDraftConfirmed).toHaveBeenCalledWith(101, true)
+    expect(onSelect).toHaveBeenCalledWith('draft-102')
+    expect(document.activeElement).toBe(secondTextarea)
   })
 })
 

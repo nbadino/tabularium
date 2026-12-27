@@ -555,8 +555,16 @@ it('verifies the page and opens the next one', async () => {
   expect(search).toContain('page=2')
 })
 
-it('does not approve a page with open points unless the person accepts them', async () => {
-  server.readiness = { ready: false, errors: ['block 2 (Text)'] }
+it('approves a page with only unconfirmed text drafts directly without opening askDrafts', async () => {
+  server.readiness = { ready: false, errors: ['block 2 (Text): not confirmed'] }
+  await openStudio()
+  await press(t('studio.verifyNext'))
+  expect(calls.some((c) => c.startsWith('confirm'))).toBe(false)
+  expect(calls).toContain('POST /pages/1/approve {"confirm_drafts":true}')
+})
+
+it('does not approve a page with untouched table cells unless the person accepts them', async () => {
+  server.readiness = { ready: false, errors: ['block 2 (Text): 3/5 cells not verified'] }
   server.confirms = [false]
   await openStudio()
   await press(t('studio.verifyNext'))

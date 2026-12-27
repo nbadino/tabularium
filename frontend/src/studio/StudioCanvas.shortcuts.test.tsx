@@ -37,8 +37,10 @@ vi.mock('react-konva', () => ({
   Stage: ({ children }: { children?: ReactNode }) => <div data-testid="konva-stage">{children}</div>,
   Layer: ({ children }: { children?: ReactNode }) => <div>{children}</div>,
   Image: () => null,
-  Rect: () => null,
-  Line: () => null,
+  Rect: ({ name, x, y, width, height }: { name?: string; x?: number; y?: number; width?: number; height?: number }) =>
+    name ? <div data-testid={`konva-rect-${name}`} data-x={x} data-y={y} data-w={width} data-h={height} /> : null,
+  Line: ({ name, points }: { name?: string; points?: number[] }) =>
+    name ? <div data-testid={`konva-line-${name}`} data-points={JSON.stringify(points ?? [])} /> : null,
   Label: ({ children }: { children?: ReactNode }) => <div>{children}</div>,
   Tag: () => null,
   Text: () => null,
@@ -48,7 +50,7 @@ vi.mock('./components/BlockLayer', () => ({
   default: () => null,
 }))
 
-function renderCanvas() {
+function renderCanvas(over: Partial<Parameters<typeof StudioCanvas>[0]> = {}) {
   return render(
     <StudioCanvas
       interactive
@@ -64,6 +66,7 @@ function renderCanvas() {
       onAddBlock={vi.fn()}
       onUpdateBlock={vi.fn()}
       onDeleteBlock={vi.fn()}
+      {...over}
     />,
   )
 }
@@ -119,5 +122,76 @@ describe('StudioCanvas keyboard zoom', () => {
     window.dispatchEvent(fitZero)
     expect(fitZero.defaultPrevented).toBe(true)
     expect(fit).toHaveBeenCalledTimes(1)
+  })
+
+  it('suppresses Delete and Escape while any [role="dialog"] modal is open', () => {
+    const onDeleteBlock = vi.fn()
+    const onSelect = vi.fn()
+    renderCanvas({
+      blocks: [
+        {
+          id: 'srv-1',
+          serverId: 1,
+          label: 'Text',
+          kind: 'rect',
+          points: [{ x: 10, y: 10 }, { x: 100, y: 40 }],
+          content: 'Row 1',
+          orderIdx: 1,
+          confirmed: true,
+        },
+      ],
+      selectedId: 'srv-1',
+      onDeleteBlock,
+      onSelect,
+    })
+
+    const dialog = document.createElement('div')
+    dialog.setAttribute('role', 'dialog')
+    document.body.appendChild(dialog)
+
+    window.dispatchEvent(new KeyboardEvent('keydown', { key: 'Delete', cancelable: true }))
+    window.dispatchEvent(new KeyboardEvent('keydown', { key: 'Escape', cancelable: true }))
+    expect(onDeleteBlock).not.toHaveBeenCalled()
+    expect(onSelect).not.toHaveBeenCalled()
+
+    dialog.remove()
+
+    window.dispatchEvent(new KeyboardEvent('keydown', { key: 'Delete', cancelable: true }))
+    expect(onDeleteBlock).toHaveBeenCalledWith('srv-1')
+    window.dispatchEvent(new KeyboardEvent('keydown', { key: 'Escape', cancelable: true }))
+    expect(onSelect).toHaveBeenCalledWith(null)
+  })
+
+  it('renders a temporary draft preview outline when draftPreview is set and clears it when null', () => {
+    const { queryByTestId, rerender } = renderCanvas({
+      draftPreview: { points: [{ x: 20, y: 30 }, { x: 220, y: 80 }], label: 'Header' },
+    })
+
+    const rect = queryByTestId('konva-rect-draft-preview')
+    expect(rect).toBeTruthy()
+    expect(rect?.getAttribute('data-x')).toBe('20')
+    expect(rect?.getAttribute('data-y')).toBe('30')
+    expect(rect?.getAttribute('data-w')).toBe('200')
+    expect(rect?.getAttribute('data-h')).toBe('50')
+
+    rerender(
+      <StudioCanvas
+        interactive
+        imageUrl="/scan.png"
+        imageNatural={{ w: 1000, h: 1400 }}
+        blocks={[]}
+        selectedId={null}
+        tool="select"
+        activeLabel="Text"
+        showFlow={false}
+        colorFor={() => '#000'}
+        onSelect={vi.fn()}
+        onAddBlock={vi.fn()}
+        onUpdateBlock={vi.fn()}
+        onDeleteBlock={vi.fn()}
+        draftPreview={null}
+      />,
+    )
+    expect(queryByTestId('konva-rect-draft-preview')).toBeNull()
   })
 })

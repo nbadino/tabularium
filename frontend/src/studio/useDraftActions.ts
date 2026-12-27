@@ -82,9 +82,41 @@ export function useDraftActions({ page, ratio, blocks, onTableSaved, onError }: 
     }
   }
 
+  /**
+   * Confirm all pending drafts in one batch: flush debounced edits, patch every pending draft,
+   * and reload page blocks once.
+   */
+  const confirmAllDrafts = async () => {
+    const confirmedServerIds = new Set(ann.blocks.map((b) => b.serverId).filter((x): x is number => x != null))
+    const pending = blocks.drafts.filter((d) => !d.confirmed && !confirmedServerIds.has(d.serverId))
+    if (pending.length === 0) return
+    const ids = pending.map((d) => d.serverId)
+    const idSet = new Set(ids)
+    blocks.setDrafts((items) => items.map((x) => (idSet.has(x.serverId) ? { ...x, confirmed: true } : x)))
+    const applyConfirmed = async (confirmed: boolean) => {
+      await draftEdits.flush()
+      for (const id of ids) {
+        await patchBlock(id, { confirmed })
+      }
+      if (page) await blocks.apply(page, ratio)
+    }
+    try {
+      await applyConfirmed(true)
+      ann.pushStep({
+        blockId: ids[0],
+        undo: () => applyConfirmed(false).catch(onError),
+        redo: () => applyConfirmed(true).catch(onError),
+      })
+    } catch (e) {
+      if (page) await blocks.apply(page, ratio).catch(() => {})
+      onError(e)
+    }
+  }
+
   return {
     setContent,
     setConfirmed,
+    confirmAllDrafts,
     setLabel,
     setGrid: (serverId: number, grid: TableGrid) => patchDraft(serverId, { grid }),
     saveGrid,

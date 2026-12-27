@@ -9,6 +9,7 @@ import { Link } from 'react-router'
 import { useI18n } from '../../i18n'
 import { IconCheck, IconNext, IconPrev, IconRedo, IconUndo } from '../../app/icons'
 import { Modal } from '../../app/ui'
+import { shouldIgnoreShortcut } from '../shortcutGuard'
 import { formatStudioKeys, matchStudioShortcut, useStudioShortcuts, type ShortcutMode } from '../useStudioShortcuts'
 
 export type StudioFinish = {
@@ -25,12 +26,6 @@ export function isTeamWork(
 ): boolean {
   if ((project?.members_count ?? 1) > 1) return true
   return Boolean(page?.work?.assignee_id || page?.work?.reviewer_id)
-}
-
-function typing(target: EventTarget | null): boolean {
-  const el = target as HTMLElement | null
-  if (!el || !el.tagName) return false
-  return el.isContentEditable || ['INPUT', 'TEXTAREA', 'SELECT'].includes(el.tagName)
 }
 
 export default function StudioHeader({
@@ -80,13 +75,14 @@ export default function StudioHeader({
     const onKey = (e: KeyboardEvent) => {
       const { finish: f, onPrev: prev, onNext: next, shortcutMode: activeMode } = latest.current
       if (e.key === 'Enter' && (e.ctrlKey || e.metaKey)) {
+        if (shouldIgnoreShortcut(e, { allowModifiers: true, allowEditable: true })) return
         if (f && !f.disabled) {
           e.preventDefault()
           f.onClick()
         }
         return
       }
-      if (typing(e.target)) return
+      if (shouldIgnoreShortcut(e, { allowModifiers: activeMode === 'modifier' })) return
       if (matchStudioShortcut(e, activeMode, 'j')) {
         if (activeMode === 'modifier') e.preventDefault()
         next()
