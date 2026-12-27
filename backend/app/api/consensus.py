@@ -3,14 +3,14 @@ from __future__ import annotations
 
 from typing import Literal
 
-from fastapi import APIRouter, Depends, HTTPException, Request, Response
+from fastapi import APIRouter, Depends, Request, Response
 from pydantic import BaseModel, Field
 
 from ..services import auth as authsvc
 from ..services import consensus as consensussvc
 from ..services import consensus_decisions as decisionsvc
 from ..services import model_keys
-from ..services.i18n import msg, parse_lang
+from ..services.i18n import parse_lang
 from .deps import require_resource
 from ..errors import AppError
 

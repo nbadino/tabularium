@@ -249,7 +249,6 @@ def rent_training(payload: dict, _admin: dict = Depends(_admin)) -> dict:
     except Exception as exc:  # noqa: BLE001
         raise_mapped_error(400, 'cloud_vast_error', exc, logger=logger)
     if not offers and datacenter_only:
-        from ..services import i18n
 
         raise AppError(400, 'vast_no_datacenter_offer', params={'dph': f'{float(max_dph or 0):.2f}', 'vram': payload.get('min_gpu_ram_gb', 16)})
     if not offers:

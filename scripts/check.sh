@@ -24,6 +24,9 @@ step() { printf '\n\033[1m▸ %s\033[0m\n' "$1"; }
 step "model surfaces"
 "$PY" "$ROOT/scripts/surfaces.py" --check
 
+step "unused imports and locals (ruff)"
+"$PY" -m ruff check --select F401,F841,F811 "$ROOT/backend/app" "$ROOT/scripts"
+
 step "surface invariants"
 (cd "$ROOT/backend" && "$PY" -m pytest tests/test_model_surface.py tests/test_model_specs.py -q)
 

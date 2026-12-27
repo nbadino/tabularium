@@ -29,7 +29,6 @@ from pathlib import Path
 
 from .. import config
 from ..adapters import jobs as jobstore
-from ..db import connect
 
 REPO_ROOT = config.RESOURCE_DIR
 

@@ -18,10 +18,8 @@ from ..schemas import PageList, PageOut, PageSums, PageUpdate, ProjectSumsOut, R
 from ..services import collections as collectionsvc
 from ..services import pages as pagesvc
 from ..services import images, review_queue, table_checks
-from ..domain import otsl as otslmod
-from ..services.i18n import msg, parse_lang
+from ..services.i18n import parse_lang
 from ..services import auth as authsvc
-from ..services import audit as auditsvc
 from ..services import page_work as worksvc
 from .deps import require_resource
 import json
@@ -71,7 +69,6 @@ def list_pages(
     _auth: dict = Depends(require_resource(write=False)),
 ) -> Response:
     if collection is not None and collection != "none" and not collection.isdigit():
-        lang = parse_lang(request.headers.get("accept-language"))
         raise AppError(400, 'collection_filter_invalid')
     rows, total = pagestore.list_for_project(
         project_id, page_type=page_type, status=status, collection=collection,
@@ -570,7 +567,6 @@ def align_page_endpoint(
 
 
 def _transform_state(page_id: int) -> dict:
-    import importlib.util
 
     from ..services import monkey_preprocess
 
@@ -600,8 +596,7 @@ def transform_state(
     page_id: int,
     _auth: dict = Depends(require_resource(write=False)),
 ) -> dict:
-    with connect() as conn:
-        _get_page_or_404(page_id)
+    _get_page_or_404(page_id)
     return _transform_state(page_id)
 
 
@@ -611,9 +606,8 @@ def transform_preview(
     kind: str,
     _auth: dict = Depends(require_resource(write=False)),
 ) -> FileResponse:
-    with connect() as conn:
-        page = _get_page_or_404(page_id)
-        preview = pagesvc.ensure_transform_preview(page, kind)
+    page = _get_page_or_404(page_id)
+    preview = pagesvc.ensure_transform_preview(page, kind)
     return FileResponse(preview, media_type="image/jpeg", headers={"Cache-Control": "no-cache"})
 
 
@@ -626,8 +620,7 @@ def generate_transform_candidate(
     """Generate a lossless proposal without changing canvas, crops or annotations."""
     from ..services import dewarp
 
-    with connect() as conn:
-        page = _get_page_or_404(page_id)
+    page = _get_page_or_404(page_id)
     image = pagesvc.load_original_source_image(page)
     if image is None:
         raise pagesvc.source_missing(page)
@@ -724,8 +717,7 @@ def reject_transform_candidate(
     page_id: int,
     _auth: dict = Depends(require_resource(write=True)),
 ) -> dict:
-    with connect() as conn:
-        _get_page_or_404(page_id)
+    _get_page_or_404(page_id)
     pagesvc.clear_candidate(page_id)
     return _transform_state(page_id) | {"rejected": True}
 
@@ -742,7 +734,6 @@ def delete_page(
 ) -> dict:
     """Delete a single page from its project (never touches external source files)."""
     row = _get_page_or_404(page_id)
-    lang = parse_lang(request.headers.get("accept-language"))
     try:
         deleted = collectionsvc.delete_pages_for_project(
             int(row["project_id"]), [page_id], actor=user, action="page.deleted",
@@ -760,7 +751,6 @@ def delete_project_pages(
     user: dict = Depends(require_resource(write=True)),
 ) -> dict:
     """Delete selected pages from a project (never touches external source files)."""
-    lang = parse_lang(request.headers.get("accept-language"))
     try:
         deleted = collectionsvc.delete_pages_for_project(
             project_id, payload.page_ids, actor=user, action="pages.deleted",
@@ -778,7 +768,6 @@ def page_tile(
     y: int,
     _auth: dict = Depends(require_resource(write=False)),
 ) -> FileResponse:
-    with connect() as conn:
-        page = _get_page_or_404(page_id)
-        tile = pagesvc.ensure_tile(page, level, x, y)
+    page = _get_page_or_404(page_id)
+    tile = pagesvc.ensure_tile(page, level, x, y)
     return FileResponse(tile, media_type="image/jpeg", headers={"Cache-Control": "private, no-cache"})

@@ -18,7 +18,6 @@ from datetime import datetime, timezone
 from pathlib import Path
 from typing import Any
 
-from fastapi import HTTPException
 
 from ..adapters import runs as runstore
 from . import hardware, inference, ocr as ocrmod, prefill, run_documents

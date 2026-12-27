@@ -13,7 +13,7 @@ import threading
 from typing import Literal
 from urllib.parse import quote
 
-from fastapi import APIRouter, Depends, File, HTTPException, Query, Request, UploadFile
+from fastapi import APIRouter, Depends, File, Query, Request, UploadFile
 from fastapi.responses import JSONResponse, PlainTextResponse, Response, StreamingResponse
 
 from .. import config
@@ -51,7 +51,6 @@ from ..services import content_identity
 from ..services import corpus as corpusmod
 from ..services import pilot as pilotmod
 from ..services import auth as authsvc
-from ..services import audit as auditsvc
 from ..services import project_export
 from ..services import project_members as members
 from ..services import domain_profiles
@@ -334,43 +333,42 @@ def annotation_queue(
 ) -> dict:
     """Deterministic queue: new/incomplete pages first, then QA and review."""
     lang = parse_lang(request.headers.get("accept-language"))
-    with connect() as conn:
-        _get_project_or_404(None, project_id)
-        eval_actions: dict[int, list[str]] = {}
-        eval_root = config.DATA_DIR / str(project_id) / "eval"
-        reports = sorted(eval_root.glob("eval_*/report.json"), reverse=True) if eval_root.exists() else []
-        if reports:
+    _get_project_or_404(None, project_id)
+    eval_actions: dict[int, list[str]] = {}
+    eval_root = config.DATA_DIR / str(project_id) / "eval"
+    reports = sorted(eval_root.glob("eval_*/report.json"), reverse=True) if eval_root.exists() else []
+    if reports:
+        try:
+            latest = json.loads(reports[0].read_text(encoding="utf-8"))
+            eval_actions = {int(p["page_id"]): list(p.get("actions", [])) for p in latest.get("pages", []) if p.get("actions")}
+        except (OSError, TypeError, ValueError, KeyError):
+            eval_actions = {}
+    rows = projectstore.annotation_queue(project_id, limit)
+    items = []
+    for row in rows:
+        status = row["status"]
+        low_confidence = 0
+        for source in projectstore.prefill_sources(row["id"]):
             try:
-                latest = json.loads(reports[0].read_text(encoding="utf-8"))
-                eval_actions = {int(p["page_id"]): list(p.get("actions", [])) for p in latest.get("pages", []) if p.get("actions")}
-            except (OSError, TypeError, ValueError, KeyError):
-                eval_actions = {}
-        rows = projectstore.annotation_queue(project_id, limit)
-        items = []
-        for row in rows:
-            status = row["status"]
-            low_confidence = 0
-            for source in projectstore.prefill_sources(row["id"]):
-                try:
-                    if ":" in source and float(source.rsplit(":", 1)[1]) < 0.75:
-                        low_confidence += 1
-                except ValueError:
-                    pass
-            page_actions = eval_actions.get(int(row["id"]), [])
-            if page_actions:
-                reason = page_actions[0]
-            elif low_confidence:
-                reason = msg("review_low_conf", lang, n=low_confidence)
-            elif row["blocks"] and row["unconfirmed"]:
-                reason = msg("confirm_ocr", lang)
-            elif status == "new" or not row["blocks"]:
-                reason = msg("annotate_structure", lang)
-            elif status in {"qa", "review"}:
-                reason = msg("quality_check", lang)
-            else:
-                reason = msg("already_worked", lang)
-            items.append({**dict(row), "low_confidence": low_confidence, "evaluation_actions": page_actions, "reason": reason})
-        return {"project_id": project_id, "items": items}
+                if ":" in source and float(source.rsplit(":", 1)[1]) < 0.75:
+                    low_confidence += 1
+            except ValueError:
+                pass
+        page_actions = eval_actions.get(int(row["id"]), [])
+        if page_actions:
+            reason = page_actions[0]
+        elif low_confidence:
+            reason = msg("review_low_conf", lang, n=low_confidence)
+        elif row["blocks"] and row["unconfirmed"]:
+            reason = msg("confirm_ocr", lang)
+        elif status == "new" or not row["blocks"]:
+            reason = msg("annotate_structure", lang)
+        elif status in {"qa", "review"}:
+            reason = msg("quality_check", lang)
+        else:
+            reason = msg("already_worked", lang)
+        items.append({**dict(row), "low_confidence": low_confidence, "evaluation_actions": page_actions, "reason": reason})
+    return {"project_id": project_id, "items": items}
 
 
 @router.get("/api/projects/{project_id}/corpus-map")
@@ -466,8 +464,7 @@ def pilot_sample(
     seed: int = Query(default=42, ge=0),
     _auth: dict = Depends(require_resource()),
 ) -> dict:
-    with connect() as conn:
-        _get_project_or_404(None, project_id)
+    _get_project_or_404(None, project_id)
     return pilotmod.sample_pilot(project_id, target, seed)
 
 
@@ -712,10 +709,9 @@ def delete_project(
 @router.post("/api/projects/{project_id}/scan/start")
 def start_scan(project_id: int, request: Request, confirm_missing: bool = Query(default=False), _auth: dict = Depends(require_resource(write=True))):
     lang = parse_lang(request.headers.get("accept-language"))
-    with connect() as conn:
-        project = _get_project_or_404(None, project_id)
-        if not project["archive_dir"] or not Path(project["archive_dir"]).is_dir():
-            raise AppError(400, 'archive_dir_invalid')
+    project = _get_project_or_404(None, project_id)
+    if not project["archive_dir"] or not Path(project["archive_dir"]).is_dir():
+        raise AppError(400, 'archive_dir_invalid')
     job_id = uuid.uuid4().hex
     with _scan_jobs_lock:
         _scan_jobs[job_id] = {"id": job_id, "project_id": project_id, "status": "running", "current": 0, "total": 0, "phase": "discovering", "report": None}
@@ -788,8 +784,7 @@ def _prepare_upload_session(
     project_id: int, collection_id: int | None, lang: str, has_files: bool,
 ) -> Path:
     """Validate project/collection/files and create the upload session directory."""
-    with connect():
-        _get_project_or_404(None, project_id)
+    _get_project_or_404(None, project_id)
     if collection_id is not None and collectionstore.get(project_id, collection_id) is None:
         raise AppError(404, 'collection_not_found')
     if not has_files:

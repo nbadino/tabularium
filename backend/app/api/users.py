@@ -1,7 +1,7 @@
 """User management API (administrator only)."""
 from __future__ import annotations
 
-from fastapi import APIRouter, Depends, HTTPException
+from fastapi import APIRouter, Depends
 
 from ..adapters import users as userstore
 from ..db import connect  # noqa: F401  (the user service still takes a connection)

@@ -10,7 +10,7 @@ In local mode (`TABULARIUM_AUTH=off`) nothing is checked.
 """
 from __future__ import annotations
 
-from fastapi import Depends, HTTPException, Request
+from fastapi import Depends, Request
 
 from ..adapters import pages as pagestore
 from ..services import auth as authsvc

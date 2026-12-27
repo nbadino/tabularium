@@ -2,6 +2,8 @@
 pytest>=9.2.0,<10
 # Undefined-name guard (tests/test_static.py): refactors left NameErrors behind.
 pyflakes>=4.1.0,<5
+# Unused import, local variable, and re-import guard (scripts/check.sh, CI).
+ruff>=0.11.0,<1
 # Starlette 1.6 uses the compatible fork httpx2 for TestClient.
 httpx2>=2.16.0,<3
 # E2E smoke with a real browser (scripts/e2e_workflow.py).

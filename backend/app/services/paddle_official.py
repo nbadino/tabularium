@@ -10,7 +10,6 @@ from collections import OrderedDict
 import hashlib
 import json
 import numbers
-import os
 import subprocess
 import tempfile
 import threading

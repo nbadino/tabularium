@@ -21,7 +21,6 @@ from datetime import date
 from pathlib import Path, PurePosixPath, PureWindowsPath
 from typing import Any
 
-from fastapi import HTTPException
 
 from .. import config
 from ..adapters import pages as pagestore
@@ -29,7 +28,6 @@ from ..adapters import projects as projectstore
 from ..adapters import runs as runstore
 from ..domain import table_series as domain
 from . import table_series
-from .i18n import msg
 from .table_checks import check_grid
 from ..errors import AppError
 

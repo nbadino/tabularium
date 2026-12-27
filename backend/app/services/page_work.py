@@ -1,9 +1,7 @@
 """Assignment and annotator→reviewer hand-over, with an explicit revision of the version read."""
 from __future__ import annotations
-from fastapi import HTTPException
 from ..adapters import assignment as workstore
 from . import auth, audit, pages
-from .i18n import msg
 from ..errors import AppError
 
 

@@ -15,7 +15,7 @@ from ..services import dataset_builder as builder
 from ..services import collections as collectionsvc
 from ..services import export_formats
 from ..services import paddle_dataset
-from ..services.i18n import msg, parse_lang
+from ..services.i18n import parse_lang
 from ..services import auth as authsvc
 from .deps import require_resource
 from ..errors import AppError, raise_mapped_error

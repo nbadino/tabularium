@@ -25,7 +25,6 @@ from fastapi import HTTPException
 from ..adapters import annotations as annotationstore
 from ..adapters import consensus as runstore
 from ..adapters import pages as pagestore
-from .i18n import msg
 from ..errors import AppError
 
 # Kinds a client records; `add_table` and `adopt_page` are written by the adopt

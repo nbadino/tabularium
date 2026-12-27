@@ -6,7 +6,6 @@ environment on the first start. The admin changes them from the Settings page; t
 """
 from __future__ import annotations
 
-import json
 import re
 
 from .. import config

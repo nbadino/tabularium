@@ -37,7 +37,6 @@ from ..services import users as usersvc
 from ..services import rate_limit
 from ..services import security
 from ..services import setup_token
-from ..services.i18n import msg
 from ..errors import AppError
 
 router = APIRouter(tags=["auth"])

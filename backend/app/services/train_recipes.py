@@ -35,18 +35,7 @@ from typing import Any
 from .. import models as model_specs
 from ..models import pp_doclayoutv3 as detector
 from ..models.types import (
-    ALL_FAMILIES,
-    CANONICAL_TRAIN_PROMPTS,
     DATA_VIEWS,
-    FAMILY_FORMULA,
-    FAMILY_LAYOUT,
-    FAMILY_TABLE,
-    FAMILY_TEXT,
-    GLM_TRAIN_PROMPTS,
-    MONKEY_B_ARCH,
-    PADDLE_TRAIN_PROMPTS,
-    QWEN3_VL_8B_ARCH,
-    RECOGNITION_FAMILIES,
 )
 from .model_adapters import get_adapter, list_adapters
 

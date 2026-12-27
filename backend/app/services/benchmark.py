@@ -34,7 +34,6 @@ from . import inference as infmod
 from . import model_adapters
 from .. import config
 from .i18n import msg
-from . import table_hint as table_hint_svc
 
 # What a remote model costs, per 1M tokens (input, output). It only makes the expense readable
 # before running again: local ones have no entry.

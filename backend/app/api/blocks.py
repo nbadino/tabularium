@@ -49,7 +49,7 @@ from ..services import audit as auditsvc
 from ..services import live as livesvc
 from ..services import ocr as ocrmod
 from ..services import pages as pagesvc
-from ..services.i18n import msg, parse_lang
+from ..services.i18n import parse_lang
 from ..errors import AppError, raise_mapped_error
 
 router = APIRouter(
@@ -665,7 +665,6 @@ def block_table_detect(
     corrects or discards. `column_support` says on how many rows each boundary is attested, so
     it is clear at once which ones hold and which need checking.
     """
-    lang = parse_lang(request.headers.get("accept-language"))
     with annotationstore.writing() as writer:
         block = _get_block_or_404(writer, block_id)
         page = writer.page(block["page_id"])
@@ -807,7 +806,6 @@ def block_table_cell_recognize(
     `verified=false`) until the annotator confirms it. It serves when one cell is wrong:
     rerunning the whole table would erase the work done — and verified — on the others.
     """
-    lang = parse_lang(request.headers.get("accept-language"))
     with annotationstore.writing() as writer:
         block = _get_block_or_404(writer, block_id)
         page = writer.page(block["page_id"])

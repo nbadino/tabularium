@@ -5,14 +5,12 @@ import json
 import os
 from datetime import datetime, timezone
 
-from fastapi import HTTPException
 
 from .. import config
 from ..adapters import compute_profiles as profilestore
 from ..adapters import store
 from ..db import connect
 from . import audit
-from .i18n import msg
 from .inference import VllmClient
 from .model_adapters import get_adapter
 from .url_security import validate_endpoint

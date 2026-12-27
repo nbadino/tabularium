@@ -13,7 +13,7 @@ from pydantic import BaseModel, Field
 from ..db import connect
 from ..services import inference, prefill as prefillsvc
 from ..services import ocr as ocrmod
-from ..services.i18n import msg, parse_lang
+from ..services.i18n import parse_lang
 from ..services import auth as authsvc
 from .deps import require_resource
 from ..errors import AppError

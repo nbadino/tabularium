@@ -15,7 +15,6 @@ the tests: generate OTSL, parse it back, compare the grids).
 from __future__ import annotations
 
 from html.parser import HTMLParser
-from typing import Any
 
 # --- grid models --------------------------------------------------------------
 # grid = {"rows": R, "cols": C, "cells": [{"r","c","rowspan","colspan","text"}]}

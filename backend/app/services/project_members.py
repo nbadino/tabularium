@@ -7,7 +7,6 @@ that each opened their own connection.
 """
 from __future__ import annotations
 
-from fastapi import HTTPException
 
 from ..adapters import projects as projectstore
 from . import audit as auditsvc

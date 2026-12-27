@@ -17,15 +17,18 @@ import re
 from .. import models as model_specs
 # Re-exported: `model_adapters` reads these maps while parsing vendor output. The
 # data itself is in the specs, which is why nothing here has to be kept in step.
-from ..models.deepseek_ocr import DEEPSEEK_LABELS
-from ..models.glm_ocr import GLM_LABELS
-from ..models.llamaindex_ocria import LLAMAINDEX_LABELS
-from ..models.mineru2_5 import MINERU_LAYOUT_LABELS, MINERU_NATIVE_LABELS
-from ..models.paddleocr_vl import PADDLE_LABELS
-from ..models.qwen3_vl_8b import QWEN3_LABELS
-from ..models.teleocr import TELEOCR_LABELS
-from ..models.surya_ocr import SURYA_LABELS
-from ..models.unlimited_ocr2 import UNLIMITED2_LABELS
+from ..models.deepseek_ocr import DEEPSEEK_LABELS as DEEPSEEK_LABELS
+from ..models.glm_ocr import GLM_LABELS as GLM_LABELS
+from ..models.llamaindex_ocria import LLAMAINDEX_LABELS as LLAMAINDEX_LABELS
+from ..models.mineru2_5 import (
+    MINERU_LAYOUT_LABELS as MINERU_LAYOUT_LABELS,
+    MINERU_NATIVE_LABELS as MINERU_NATIVE_LABELS,
+)
+from ..models.paddleocr_vl import PADDLE_LABELS as PADDLE_LABELS
+from ..models.qwen3_vl_8b import QWEN3_LABELS as QWEN3_LABELS
+from ..models.teleocr import TELEOCR_LABELS as TELEOCR_LABELS
+from ..models.surya_ocr import SURYA_LABELS as SURYA_LABELS
+from ..models.unlimited_ocr2 import UNLIMITED2_LABELS as UNLIMITED2_LABELS
 from .labeling import PUBLIC_LABELS
 
 LIGHTON_LABELS: dict[str, str] = model_specs.spec_for("lightonocr-3").value("labels")

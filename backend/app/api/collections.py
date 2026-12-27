@@ -4,13 +4,13 @@ from __future__ import annotations
 import sqlite3
 from typing import Annotated, Literal
 
-from fastapi import APIRouter, Depends, HTTPException, Query, Request
+from fastapi import APIRouter, Depends, Query, Request
 from pydantic import BaseModel, Field, StringConstraints
 
 from ..adapters import collections as collectionstore
 from ..services import auth as authsvc
 from ..services import collections as collectionsvc
-from ..services.i18n import msg, parse_lang
+from ..services.i18n import parse_lang
 from .deps import require_resource
 from ..errors import AppError
 

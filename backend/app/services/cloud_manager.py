@@ -16,7 +16,6 @@ import re
 import shlex
 import signal
 import socket
-import sqlite3
 import subprocess
 import time
 from dataclasses import dataclass
@@ -28,7 +27,6 @@ import httpx
 from .. import config
 from ..models import monkeyocrv2 as reference
 from ..adapters import jobs as jobstore
-from ..db import connect
 from . import process_probe
 
 # In-memory singleton state for the active SSH tunnel

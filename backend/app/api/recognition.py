@@ -4,7 +4,7 @@ from __future__ import annotations
 from typing import Literal
 from urllib.parse import quote
 
-from fastapi import APIRouter, Depends, HTTPException, Query, Request
+from fastapi import APIRouter, Depends, Query, Request
 from fastapi.responses import JSONResponse, PlainTextResponse, Response, StreamingResponse
 from pydantic import BaseModel, Field
 
@@ -12,7 +12,7 @@ from ..services import auth as authsvc
 from ..services import recognition as recognitionsvc
 from ..adapters import collections as collectionstore
 from ..adapters import runs as runstore
-from ..services.i18n import msg, parse_lang
+from ..services.i18n import parse_lang
 from .deps import require_resource
 from ..errors import AppError
 
