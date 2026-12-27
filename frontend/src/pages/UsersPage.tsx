@@ -167,7 +167,7 @@ export default function UsersPage() {
         <Collapsible tab={t('users.newUser')}>
           <form onSubmit={create} noValidate>
             {formError && (
-              <p role="alert" className="mb-2 text-[12px] font-medium text-[color:var(--color-danger)]">
+              <p role="alert" className="mb-2 text-[12px] font-medium text-[color:var(--color-sig-text)]">
                 {formError}
               </p>
             )}

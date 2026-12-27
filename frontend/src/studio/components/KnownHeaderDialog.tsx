@@ -122,7 +122,7 @@ export default function KnownHeaderDialog({
     >
       <div className="flex w-full flex-col gap-3 p-4">
         {apiError != null && <ErrorNotice error={apiError} onDismiss={() => setApiError(null)} />}
-        {error && <p className="border border-[color:var(--color-danger)] bg-[color:var(--color-fill)] p-2 text-[12px] text-[color:var(--color-danger)]">{error}</p>}
+        {error && <p className="border border-[color:var(--color-sig)] bg-[color:var(--color-fill)] p-2 text-[12px] text-[color:var(--color-sig-text)]">{error}</p>}
         {mode === 'save' ? (
           <>
             <label className="flex flex-col gap-1 text-[12px]">

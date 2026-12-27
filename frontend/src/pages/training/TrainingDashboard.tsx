@@ -266,7 +266,7 @@ export default function TrainingDashboard({
           {sampleCounts && <p className="text-[12px] text-[color:var(--color-ink-2)]">{t('training.dashboard.activity.samples', { ...sampleCounts, tablesTrain: counts?.table?.train ?? 0, tablesVal: counts?.table?.val ?? 0 })}</p>}
           {trainingComplete && phase !== 'train' ? <p className="text-[12px]">{t('training.dashboard.trainingFinished', { steps: currentStep ?? 0 })}</p> : currentStep != null && totalSteps != null && totalSteps > 0 && <div>
             <div className="flex justify-between text-[12px] mono"><span>{t('training.dashboard.trainingProgress')}: {currentStep}/{totalSteps}</span><span>{((currentStep / totalSteps) * 100).toFixed(0)}%</span></div>
-            <progress className="mt-1 h-1.5 w-full accent-[color:var(--color-accent)]" aria-label={t('training.dashboard.trainingProgress')} value={currentStep} max={totalSteps} />
+            <progress className="mt-1 h-1.5 w-full accent-[color:var(--color-sig)]" aria-label={t('training.dashboard.trainingProgress')} value={currentStep} max={totalSteps} />
             {active && phase === 'train' && lastMetric && <p className="text-[11px] text-[color:var(--color-ink-2)]">{t('training.dashboard.remainingTraining', { time: lastMetric[1] })}</p>}
           </div>}
           {active && phase === 'sync' && run?.activity?.stage === 'sync' && <div>
@@ -301,7 +301,7 @@ export default function TrainingDashboard({
         {fetch && <div className="mt-3">
           <p className="text-[12px]">{t('training.dashboard.modelDownload', { done: Number(fetch[3]), total: Number(fetch[4]) })}</p>
           <div role="progressbar" aria-label={t('training.dashboard.modelDownload', { done: Number(fetch[3]), total: Number(fetch[4]) })} aria-valuemin={0} aria-valuemax={Number(fetch[4])} aria-valuenow={Number(fetch[3])} className="mt-2 h-1.5 bg-[color:var(--color-fill)]">
-            <div className="h-full bg-[color:var(--color-accent)]" style={{ width: `${Math.max(0, Math.min(100, Number(fetch[2])))}%` }} />
+            <div className="h-full bg-[color:var(--color-sig)]" style={{ width: `${Math.max(0, Math.min(100, Number(fetch[2])))}%` }} />
           </div>
         </div>}
         {job && !recoveringComparison && (
@@ -397,7 +397,7 @@ export default function TrainingDashboard({
 
         {showRunLog && (
           <div id="training-run-log" className="mt-3 border-t border-[color:var(--color-rule)] pt-2">
-            <pre className="mono max-h-64 overflow-auto bg-[color:var(--color-fill)] p-2 text-[10px] leading-relaxed">
+            <pre className="mono max-h-64 overflow-auto bg-[color:var(--color-fill)] p-2 text-2xs leading-relaxed">
               {(prepare ? prepareLog : status?.log_tail) || t('training.noLog')}
             </pre>
           </div>
@@ -417,7 +417,7 @@ export default function TrainingDashboard({
                       <stop offset="100%" stopColor="#a3000e" stopOpacity={0.02} />
                     </linearGradient>
                   </defs>
-                  <CartesianGrid stroke="#e6e8eb" strokeDasharray="2 2" />
+                  <CartesianGrid stroke="#e5e3e1" strokeDasharray="2 2" />
                   <XAxis dataKey="i" stroke="#736d69" fontSize={11} tickLine={false} />
                   <YAxis stroke="#736d69" fontSize={11} width={44} domain={['auto', 'auto']} tickLine={false} />
                   <Tooltip
@@ -440,7 +440,7 @@ export default function TrainingDashboard({
             <div className="h-52">
               <ResponsiveContainer width="100%" height="100%">
                 <AreaChart data={gpuHistory} margin={{ top: 8, right: 12, bottom: 18, left: 0 }}>
-                  <CartesianGrid stroke="#e6e8eb" strokeDasharray="2 2" />
+                  <CartesianGrid stroke="#e5e3e1" strokeDasharray="2 2" />
                   <XAxis dataKey="i" hide />
                   <YAxis domain={[0, 100]} unit="%" stroke="#736d69" fontSize={11} width={36} tickLine={false} />
                   <Tooltip

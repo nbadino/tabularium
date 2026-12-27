@@ -162,7 +162,7 @@ export default function ZipImportDialog({
               : t('zip.starting')}
           </p>
           <Bar value={step.job && step.job.total ? step.job.current / step.job.total : 0} label={t('zip.importingLabel')} />
-          {step.job?.phase === 'registering' && <p className="mt-2 text-[12px] text-[color:var(--color-muted)]">{t('zip.inBackground')}</p>}
+          {step.job?.phase === 'registering' && <p className="mt-2 text-[12px] text-[color:var(--color-ink-3)]">{t('zip.inBackground')}</p>}
         </div>
       )}
       {step.kind === 'choosing' && (

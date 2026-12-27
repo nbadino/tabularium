@@ -414,7 +414,7 @@ export function LlamaIndexSetup({ model, onClose }: LlamaIndexSetupProps) {
                     </button>
                   </div>
                   {apiKeyError && (
-                    <span role="alert" className="mt-1 block text-[12px] font-medium text-[color:var(--color-danger)]">
+                    <span role="alert" className="mt-1 block text-[12px] font-medium text-[color:var(--color-sig-text)]">
                       {apiKeyError}
                     </span>
                   )}
@@ -572,7 +572,7 @@ export function LlamaIndexSetup({ model, onClose }: LlamaIndexSetupProps) {
                             value={Math.round(num(cropBox[edge]) * 100)}
                             onChange={(event) => update('crop_box', { ...cropBox, [edge]: Math.max(0, Math.min(99, Number(event.target.value) || 0)) / 100 })}
                           />
-                          <span className="border border-l-0 border-[color:var(--color-control)] px-2 py-1.5 text-[12px] text-[color:var(--color-ink-2)]">%</span>
+                          <span className="border border-l-0 border-[color:var(--color-rule-field)] px-2 py-1.5 text-[12px] text-[color:var(--color-ink-2)]">%</span>
                         </div>
                       </Field>
                     ))}

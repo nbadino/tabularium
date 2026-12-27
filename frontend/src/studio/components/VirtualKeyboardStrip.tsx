@@ -154,7 +154,7 @@ export default function VirtualKeyboardStrip({
                   {display}
                 </span>
                 {keyItem.shortcut && (
-                  <span className="text-[10px] leading-none text-[color:var(--color-ink-3)]">
+                  <span className="text-2xs leading-none text-[color:var(--color-ink-3)]">
                     {keyItem.shortcut}
                   </span>
                 )}

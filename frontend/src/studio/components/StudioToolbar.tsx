@@ -94,7 +94,7 @@ export default function StudioToolbar(p: StudioToolbarProps) {
               <tool.Icon size={13} />
               <span className="tb-label">{toolLabel}</span>
               {keyLabel && (
-                <span aria-hidden="true" className={`tb-key mono text-[10.5px] ${on ? 'text-white/70' : 'text-[color:var(--color-ink-3)]'}`}>
+                <span aria-hidden="true" className={`tb-key mono text-2xs ${on ? 'text-white/70' : 'text-[color:var(--color-ink-3)]'}`}>
                   {keyLabel}
                 </span>
               )}
@@ -186,14 +186,14 @@ function Peers({ peers }: { peers: LiveParticipant[] }) {
   if (peers.length === 0) return null
   const title = tn('live.onlineTitle', peers.length, { n: peers.length })
   const editing = peers.find((peer) => peer.editing)
-  const avatar = 'inline-flex h-5 w-5 items-center justify-center rounded-full border border-[color:var(--color-sheet)]'
+  const avatar = 'inline-flex h-6 w-6 items-center justify-center rounded-full border border-[color:var(--color-sheet)] leading-none tracking-tight'
   return (
     <>
       <div className="flex items-center -space-x-1" title={title} aria-label={title}>
         {peers.slice(0, MAX_AVATARS).map((peer) => (
           <span
             key={peer.connId}
-            className={`${avatar} text-[9px] font-semibold uppercase text-white`}
+            className={`${avatar} text-2xs font-semibold uppercase text-white`}
             style={{ backgroundColor: peer.color }}
             title={peer.username}
           >
@@ -201,7 +201,7 @@ function Peers({ peers }: { peers: LiveParticipant[] }) {
           </span>
         ))}
         {peers.length > MAX_AVATARS && (
-          <span className={`${avatar} bg-[color:var(--color-ink-3)] text-[9px] font-semibold text-white`}>
+          <span className={`${avatar} bg-[color:var(--color-ink-3)] text-2xs font-semibold text-white`}>
             +{peers.length - MAX_AVATARS}
           </span>
         )}

@@ -216,7 +216,7 @@ function RedetectNotice({
   const { t } = useI18n()
   const tone =
     state === 'error'
-      ? 'border-[color:var(--color-danger)] text-[color:var(--color-danger)]'
+      ? 'border-[color:var(--color-sig)] text-[color:var(--color-sig-text)]'
       : state === 'stale'
         ? 'border-[color:var(--color-warn)] text-[color:var(--color-warn)]'
         : 'border-[color:var(--color-rule-strong)] text-[color:var(--color-ink-2)]'

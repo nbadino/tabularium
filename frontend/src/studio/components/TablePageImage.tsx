@@ -416,7 +416,7 @@ export default function TablePageImage({
               height: (focus.y1 - focus.y0) * natural.h * view.scale,
             }}
           >
-            <span className="absolute -top-5 left-0 whitespace-nowrap bg-[#a3000e] px-1 text-[10px] font-semibold text-white">{focus.label}</span>
+            <span className="absolute -top-5 left-0 whitespace-nowrap bg-[#a3000e] px-1 text-2xs font-semibold text-white">{focus.label}</span>
           </div>
         )}
       </div>

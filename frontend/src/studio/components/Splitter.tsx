@@ -126,7 +126,7 @@ export default function Splitter({ value, min, max, side, label, onChange, onRes
           aria-label={t('canvas.splitterControls', { label })}
           title={t('canvas.splitterControls', { label })}
           onClick={() => setControlsOpen((open) => !open)}
-          className={`pointer-events-auto flex h-5 w-5 items-center justify-center rounded-[var(--radius-sm)] border border-[color:var(--color-rule-strong)] bg-[color:var(--color-sheet)] text-[10px] leading-none text-[color:var(--color-ink-2)] shadow-xs transition-opacity hover:border-[color:var(--color-sig)] hover:text-[color:var(--color-ink)] ${
+          className={`pointer-events-auto flex h-5 w-5 items-center justify-center rounded-[var(--radius-sm)] border border-[color:var(--color-rule-strong)] bg-[color:var(--color-sheet)] text-2xs leading-none text-[color:var(--color-ink-2)] shadow-xs transition-opacity hover:border-[color:var(--color-sig)] hover:text-[color:var(--color-ink)] ${
             controlsOpen
               ? 'opacity-100'
               : 'opacity-0 group-hover/split:opacity-100 group-focus-within/split:opacity-100 focus-visible:opacity-100'

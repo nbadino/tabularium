@@ -121,8 +121,9 @@ Tabular figures are global (`font-variant-numeric: tabular-nums`): columns of nu
 | Label (`.lbl`), badge, small button | 11px | 600 |
 
 The floor is 11px (`--text-2xs`), for labels only; text that carries information is 12–13px.
-**Known debt:** about twenty places still use 9, 10 or 10.5px, and sixteen different sizes are
-written by hand as `text-[…px]`.
+The 11px floor and CSS `--color-*` token definitions are enforced by
+`frontend/src/designTokens.test.ts`. **Known debt:** several arbitrary `text-[…px]` sizes remain
+written by hand rather than using the named scale tokens.
 
 ## Sections
 
