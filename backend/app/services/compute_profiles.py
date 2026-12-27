@@ -83,7 +83,7 @@ def list_profiles() -> list[dict]:
 
 
 def create_profile(payload: dict, actor: dict | None = None) -> dict:
-    validate_endpoint(payload["endpoint"])
+    validate_endpoint(payload["endpoint"], allow_local=True)
     get_adapter(payload["model_adapter_id"])
     with connect() as conn:
         profile_id = profilestore.insert(payload, conn)
@@ -101,7 +101,7 @@ def activate(profile_id: int, actor: dict | None = None) -> dict:
         row = profilestore.get(profile_id, conn)
         if row is None:
             raise AppError(404, 'compute_profile_not_found')
-        endpoint = validate_endpoint(row["endpoint"])
+        endpoint = validate_endpoint(row["endpoint"], allow_local=True)
         try:
             adapter = get_adapter(row["model_adapter_id"])
         except ValueError as exc:

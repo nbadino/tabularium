@@ -90,7 +90,7 @@ def save_current_as_profile(
     if any(row["name"] == clean for row in profilestore.list_all()):
         raise AppError(409, 'consensus_profile_exists')
     cfg = inference.get_inference_config()
-    endpoint = validate_endpoint(str(cfg["url"]))
+    endpoint = validate_endpoint(str(cfg["url"]), allow_local=True)
     try:
         adapter = get_adapter(str(cfg["adapter_id"]))
     except ValueError as exc:

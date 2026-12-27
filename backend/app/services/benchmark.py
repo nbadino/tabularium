@@ -35,6 +35,7 @@ from . import model_adapters
 from .. import config
 from .i18n import msg
 from . import table_hint as table_hint_svc
+from .url_security import is_loopback_url, safe_request
 
 # What a remote model costs, per 1M tokens (input, output). It only makes the expense readable
 # before running again: local ones have no entry.
@@ -151,14 +152,12 @@ def _start_local(adapter_id: str, log_dir: Path) -> dict | None:
 
 
 def _wait_ready(port: int, timeout: float = 600.0) -> bool:
-    import urllib.request
-
     deadline = time.time() + timeout
     while time.time() < deadline:
         try:
-            with urllib.request.urlopen(f"http://127.0.0.1:{port}/v1/models", timeout=3) as r:
-                if r.status == 200:
-                    return True
+            r = safe_request("GET", f"http://127.0.0.1:{port}/v1/models", timeout=3, allow_local=True)
+            if r.status_code == 200:
+                return True
         except Exception:  # noqa: BLE001 - server still starting
             pass
         time.sleep(2)
@@ -167,11 +166,14 @@ def _wait_ready(port: int, timeout: float = 600.0) -> bool:
 
 def _endpoint_alive(url: str, timeout: float = 2.0) -> bool:
     """True when an OpenAI-compatible server already answers on `url`."""
-    import urllib.request
-
     try:
-        with urllib.request.urlopen(url.rstrip("/") + "/models", timeout=timeout) as r:
-            return r.status == 200
+        r = safe_request(
+            "GET",
+            url.rstrip("/") + "/models",
+            timeout=timeout,
+            allow_local=is_loopback_url(url),
+        )
+        return r.status_code == 200
     except Exception:  # noqa: BLE001
         return False
 
@@ -267,7 +269,7 @@ def _evaluate_target(
     # server itself, one at a time, and switches it off at the end. The active inference profile
     # (e.g. Argon) is never touched.
     url = str(target.get("url") or "")
-    endpoint_is_local = (not url) or ("127.0.0.1" in url) or ("localhost" in url)
+    endpoint_is_local = (not url) or is_loopback_url(url)
     # If the given local endpoint already answers, that one is used: a second model is not
     # loaded in memory.
     if endpoint_is_local and url and _endpoint_alive(url):

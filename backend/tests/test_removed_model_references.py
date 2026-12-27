@@ -110,7 +110,7 @@ def test_a_custom_model_built_on_the_removed_adapter_survives_as_a_generic_model
 
 def test_activating_a_saved_profile_of_a_removed_model_says_so(monkeypatch):
     profile_id = _seed_stored_references()
-    monkeypatch.setattr(compute_profiles, "validate_endpoint", lambda url: url)
+    monkeypatch.setattr(compute_profiles, "validate_endpoint", lambda url, **kwargs: url)
     try:
         with TestClient(app) as client:
             response = client.post(f"/api/system/compute-profiles/{profile_id}/activate")
