@@ -4,8 +4,12 @@ import { cleanup, fireEvent, render, screen, waitFor } from '@testing-library/re
 import '@testing-library/jest-dom/vitest'
 import { MemoryRouter, Route, Routes } from 'react-router'
 
+const sheetCrash = vi.hoisted(() => ({ active: false }))
 vi.mock('../studio/components/UniverSheet', () => ({
-  default: () => <div data-testid="univer-sheet" />,
+  default: () => {
+    if (sheetCrash.active) throw new Error('UniverSheet runtime crash')
+    return <div data-testid="univer-sheet" />
+  },
 }))
 
 vi.mock('../lib/api', () => ({
@@ -153,5 +157,34 @@ describe('TableWorkspacePage', () => {
     )
     expect(mockGet).toHaveBeenCalledWith('/projects/3/pages')
     expect(mockGet).not.toHaveBeenCalledWith('/pages/7')
+  })
+
+  it('isolates a UniverSheet crash while keeping TablePageImage and top bar visible, and remounts on Retry editor', async () => {
+    setupApis()
+    const errSpy = vi.spyOn(console, 'error').mockImplementation(() => {})
+    sheetCrash.active = true
+    try {
+      render(
+        <MemoryRouter initialEntries={['/tabella/25']}>
+          <Routes>
+            <Route path="/tabella/:blockId" element={<TableWorkspacePage block={BLOCK} page={PAGE} />} />
+          </Routes>
+        </MemoryRouter>,
+      )
+
+      // Top bar and TablePageImage crop stay visible.
+      expect(screen.getByRole('heading', { level: 1 })).toHaveTextContent('Tabella · registry.pdf · p. 2')
+      expect(await screen.findByRole('heading', { name: 'Impossibile visualizzare l’editor della tabella' })).toBeInTheDocument()
+      expect(document.querySelector('img[src*="/blocks/25/crop"]')).not.toBeNull()
+
+      // Clicking Retry editor remounts UniverSheet cleanly.
+      sheetCrash.active = false
+      fireEvent.click(screen.getByRole('button', { name: 'Riprova editor' }))
+      expect(await screen.findByTestId('univer-sheet')).toBeInTheDocument()
+      expect(screen.queryByRole('heading', { name: 'Impossibile visualizzare l’editor della tabella' })).not.toBeInTheDocument()
+    } finally {
+      sheetCrash.active = false
+      errSpy.mockRestore()
+    }
   })
 })

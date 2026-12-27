@@ -13,6 +13,7 @@
  */
 import { useState } from 'react'
 import { Link } from 'react-router'
+import { ErrorBoundary } from '../app/ErrorBoundary'
 import { useInference } from '../app/inference'
 import { projectPath } from '../app/projectPaths'
 import { ErrorNotice } from '../app/ui'
@@ -219,34 +220,36 @@ export default function AnnotationPage() {
             {!page && <NextPagePrompt hasProject={projectId !== ''} name={proposed} reason={reviewRun ? undefined : nextTask?.reason} onOpen={nav.openNext} />}
             {page && previewUrl && (
               <div className={`h-full ${prefillBusy ? 'pointer-events-none' : ''}`}>
-                <StudioCanvas
-                  interactive={!busy && mode !== 'transcription'}
-                  imageUrl={previewUrl}
-                  imageNatural={previewSize}
-                  blocks={ann.blocks}
-                  selectedId={ann.selectedId}
-                  tool={ann.tool}
-                  activeLabel={ann.activeLabel}
-                  showFlow={showFlow}
-                  colorFor={ann.colorFor}
-                  onSelect={(id) => {
-                    ann.setSelectedId(id)
-                    if (id) review.selectFromBlock(id)
-                  }}
-                  onAddBlock={ann.addBlock}
-                  onUpdateBlock={tables.moveBox}
-                  onDeleteBlock={deleteBlock}
-                  overlay={review.on && review.consensus ? {
-                    rects: overlayRects(review.consensus, review.view, ratio, {
-                      resolved: review.resolved,
-                      covered: new Set(review.clusters.filter((c) => review.mineOf(c.id).some((item) => item.kind === 'block')).map((c) => c.id)),
-                      tagOf: (cluster) => review.resolved.has(cluster.id) ? '✓'
-                        : isOpen(cluster, review.resolved) || cluster.id === review.selected ? verdictTag(cluster, review.consensus!, t) : '',
-                    }),
-                    selected: review.selected,
-                    onSelect: review.select,
-                  } : undefined}
-                />
+                <ErrorBoundary tier="canvas" resetKeys={[page.id]}>
+                  <StudioCanvas
+                    interactive={!busy && mode !== 'transcription'}
+                    imageUrl={previewUrl}
+                    imageNatural={previewSize}
+                    blocks={ann.blocks}
+                    selectedId={ann.selectedId}
+                    tool={ann.tool}
+                    activeLabel={ann.activeLabel}
+                    showFlow={showFlow}
+                    colorFor={ann.colorFor}
+                    onSelect={(id) => {
+                      ann.setSelectedId(id)
+                      if (id) review.selectFromBlock(id)
+                    }}
+                    onAddBlock={ann.addBlock}
+                    onUpdateBlock={tables.moveBox}
+                    onDeleteBlock={deleteBlock}
+                    overlay={review.on && review.consensus ? {
+                      rects: overlayRects(review.consensus, review.view, ratio, {
+                        resolved: review.resolved,
+                        covered: new Set(review.clusters.filter((c) => review.mineOf(c.id).some((item) => item.kind === 'block')).map((c) => c.id)),
+                        tagOf: (cluster) => review.resolved.has(cluster.id) ? '✓'
+                          : isOpen(cluster, review.resolved) || cluster.id === review.selected ? verdictTag(cluster, review.consensus!, t) : '',
+                      }),
+                      selected: review.selected,
+                      onSelect: review.select,
+                    } : undefined}
+                  />
+                </ErrorBoundary>
               </div>
             )}
           </div>

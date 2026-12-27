@@ -9,6 +9,7 @@ import { writeActiveProject } from './activeProject'
 import { useI18n } from '../i18n'
 import { useAuth } from './auth'
 import { CommandPalette } from './CommandPalette'
+import { ErrorBoundary } from './ErrorBoundary'
 import { LocaleSwitch } from './LocaleSwitch'
 import { ActiveRunsIndicator } from './RunControls'
 import { Menu, PageSkeleton } from './ui'
@@ -264,11 +265,13 @@ export default function Layout() {
       >
         {/* When the section changes the content enters (it does not appear abruptly), and while
             its code arrives its shape stays — the header and the tabs remain where they are. */}
-        <Suspense fallback={<PageSkeleton label={t('app.loadingModule')} />}>
-          <div key={pageKey(location.pathname)} className={`h-full ${/^\/progetti\/\d+\/studio/.test(location.pathname) || location.pathname.startsWith('/tabella') ? '' : 'workspace-page'}`}>
-            <Outlet />
-          </div>
-        </Suspense>
+        <ErrorBoundary tier="route" resetKeys={[location.pathname]}>
+          <Suspense fallback={<PageSkeleton label={t('app.loadingModule')} />}>
+            <div key={pageKey(location.pathname)} className={`h-full ${/^\/progetti\/\d+\/studio/.test(location.pathname) || location.pathname.startsWith('/tabella') ? '' : 'workspace-page'}`}>
+              <Outlet />
+            </div>
+          </Suspense>
+        </ErrorBoundary>
       </main>
     </div>
   )

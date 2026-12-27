@@ -26,9 +26,16 @@ vi.mock('../app/models/names', () => ({ useModelNames: () => () => null }))
 vi.mock('../studio/prefillStream', async () => ({ runPrelabelStream: (await import('../test/studioServer')).runPrelabelStream }))
 vi.mock('../lib/coords', async (original) => ({ ...(await original<object>()), loadImageSize: async () => ({ w: 500, h: 1000 }) }))
 // jsdom has no canvas: the tests make the gestures through the props it would receive.
+const canvasCrash = vi.hoisted(() => ({ active: false }))
 vi.mock('../studio/StudioCanvas', async () => {
   const { seen } = await import('../test/studioServer')
-  return { default: (props: object) => { seen.canvas = props; return null } }
+  return {
+    default: (props: object) => {
+      if (canvasCrash.active) throw new Error('Konva canvas crash')
+      seen.canvas = props
+      return <div data-testid="studio-canvas" />
+    },
+  }
 })
 // The sheet of a table: only its save matters here.
 vi.mock('../studio/components/TableWorkspacePanel', async () => {
@@ -576,4 +583,27 @@ it('follows the review queue, the most doubtful page first', async () => {
 it('opens the page on the block a search result points at', async () => {
   await openStudio('/annota?project=1&page=1&block=2')
   expect(seen.canvas.selectedId).toBe('srv-2')
+})
+
+it('isolates a StudioCanvas crash while keeping the toolbar and content pane interactive', async () => {
+  const errSpy = vi.spyOn(console, 'error').mockImplementation(() => {})
+  canvasCrash.active = true
+  try {
+    await openStudio('/annota?project=1&page=1')
+
+    // Studio toolbar and Page content pane remain visible.
+    expect(screen.getByRole('region', { name: t('content.paneAria') })).toBeInTheDocument()
+    expect(screen.getByRole('button', { name: t('studio.verifyNext') })).toBeInTheDocument()
+    expect(screen.getByRole('heading', { name: t('errorBoundary.canvasTitle') })).toBeInTheDocument()
+
+    // Retrying remounts StudioCanvas cleanly.
+    canvasCrash.active = false
+    fireEvent.click(screen.getByRole('button', { name: t('errorBoundary.retryCanvas') }))
+    await pass(20)
+    expect(screen.getByTestId('studio-canvas')).toBeInTheDocument()
+    expect(screen.queryByRole('heading', { name: t('errorBoundary.canvasTitle') })).not.toBeInTheDocument()
+  } finally {
+    canvasCrash.active = false
+    errSpy.mockRestore()
+  }
 })

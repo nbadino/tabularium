@@ -4,6 +4,7 @@ import type { HeaderTemplate, KnownTableHeader, KnownTableHeadersOut, TableCell,
 import { applyHeaderTemplate, setVerified, deleteTrack, emptyGrid, extractHeaderTemplate, fillDown, insertTrack, joinColumns, mergeKeepsEveryText, mergeRange, normalizeColumn, fractionsColumn, splitCell, transformColumnCase } from '../../lib/grid'
 import type { CellChoice, ColumnOp, SheetSelection, TrackOp, UniverController } from './UniverSheet'
 import { useConfirm } from '../../app/confirm'
+import { ErrorBoundary } from '../../app/ErrorBoundary'
 import { univerGridSignature } from '../../lib/univerGrid'
 import { apiGet, apiPost } from '../../lib/api'
 import { LoadingGrid, Menu, WarnNotice } from '../../app/ui'
@@ -1064,30 +1065,32 @@ export function TableWorkspacePanel({
           <Splitter value={workspaceWidth * imageWidth / 100} min={workspaceWidth * 0.25} max={workspaceWidth * 0.65} side="left" label={t('table.imageWidth')} onChange={(width) => setImageWidth(width / workspaceWidth * 100)} onReset={() => setImageWidth(45)} />
         </div>
         <div className="relative flex min-h-0 min-w-0 flex-1 flex-col">
-          <Suspense fallback={<LoadingGrid label={t('content.tableLoading')} rows={10} />}>
-              <UniverSheet
-                key={`${serverId}:${version}:${sheetFallbackRevision}`}
-                grid={grid}
-                onGridChange={commitFromSheet}
-                onColumnOp={runColumnOp}
-                onTrackOp={runTrackOp}
-                onSaveHeader={projectId != null ? openSaveHeader : undefined}
-                onApplyHeader={projectId != null ? openApplyHeader : undefined}
-                suspects={checks?.suspects}
-                disagreements={disagreements}
-                cellHint={cellHint}
-                cellChoices={cellChoices}
-                onCellChoice={onCellChoice}
-                onControllerChange={setSheetController}
-                onUndo={undo}
-                onRedo={redo}
-                onSelectionChange={(sel) => {
-                  setActive({ r: sel.startRow, c: sel.startColumn })
-                  setSelection(sel)
-                }}
-                intro
-              />
-          </Suspense>
+          <ErrorBoundary tier="editor" resetKeys={[serverId, version]}>
+            <Suspense fallback={<LoadingGrid label={t('content.tableLoading')} rows={10} />}>
+                <UniverSheet
+                  key={`${serverId}:${version}:${sheetFallbackRevision}`}
+                  grid={grid}
+                  onGridChange={commitFromSheet}
+                  onColumnOp={runColumnOp}
+                  onTrackOp={runTrackOp}
+                  onSaveHeader={projectId != null ? openSaveHeader : undefined}
+                  onApplyHeader={projectId != null ? openApplyHeader : undefined}
+                  suspects={checks?.suspects}
+                  disagreements={disagreements}
+                  cellHint={cellHint}
+                  cellChoices={cellChoices}
+                  onCellChoice={onCellChoice}
+                  onControllerChange={setSheetController}
+                  onUndo={undo}
+                  onRedo={redo}
+                  onSelectionChange={(sel) => {
+                    setActive({ r: sel.startRow, c: sel.startColumn })
+                    setSelection(sel)
+                  }}
+                  intro
+                />
+            </Suspense>
+          </ErrorBoundary>
         </div>
       </div>
 
