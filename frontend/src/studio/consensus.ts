@@ -457,11 +457,6 @@ export function nextOpen(clusters: ConsensusCluster[], resolved: Set<number>, cu
   return null
 }
 
-/** Most disputed first; ties in reading order. */
-export function byDisagreement(clusters: ConsensusCluster[]): ConsensusCluster[] {
-  return [...clusters].sort((a, b) => b.score - a.score || a.bbox[1] - b.bbox[1] || a.bbox[0] - b.bbox[0])
-}
-
 /** Share of characters that differ between two readings, whitespace collapsed (0 = same). */
 export function readingDistance(a: string, b: string): number {
   const left = a.replace(/\s+/g, ' ').trim()

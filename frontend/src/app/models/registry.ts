@@ -81,8 +81,6 @@ export type Destination = 'local' | 'llamaindex' | 'vast' | 'runpod' | 'modal' |
  */
 export const DESTINATIONS: readonly Destination[] = ['local', 'llamaindex', 'modal', 'vast', 'runpod', 'manual']
 
-export const REMOTE_DESTINATIONS: readonly Destination[] = ['vast', 'runpod', 'modal', 'llamaindex']
-
 export const CUSTOM_ID_PREFIX = 'custom-'
 
 export const isCustom = (m: Pick<ModelItem, 'adapter_id'>) => m.adapter_id.startsWith(CUSTOM_ID_PREFIX)

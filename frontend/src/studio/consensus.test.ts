@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest'
-import { activeRunToFollow, pageInRun, cellBand, confirmGroups, disputedCells, estimateRowBand, isOpen, nextDisputedCell, byDisagreement, charDiff, mineFor, nextOpen, overlayRects, readingDistance, verdictOf, verdictColor, STRUCTURE_COLOR, scoreBand, BAND_COLOR, RESOLVED_COLOR, type ConsensusCluster, type MineItem, type PageConsensus } from './consensus'
+import { activeRunToFollow, pageInRun, cellBand, confirmGroups, disputedCells, estimateRowBand, isOpen, nextDisputedCell, charDiff, mineFor, nextOpen, overlayRects, readingDistance, verdictOf, verdictColor, STRUCTURE_COLOR, scoreBand, BAND_COLOR, RESOLVED_COLOR, type ConsensusCluster, type MineItem, type PageConsensus } from './consensus'
 
 function cluster(id: number, score: number, members: Record<string, number | null>, bbox: [number, number, number, number]): ConsensusCluster {
   return {
@@ -60,10 +60,6 @@ describe('consensus helpers', () => {
       comparison: { ...page.comparison!, clusters: [{ ...page.comparison!.clusters[0], parts: { p1: [0], p2: [0, 1] }, split: true }] },
     }
     expect(overlayRects(split, 'p2', 1).map((r) => r.cluster)).toEqual([0, 0])
-  })
-
-  it('lists the most disputed block first', () => {
-    expect(byDisagreement(page.comparison!.clusters).map((c) => c.id)).toEqual([1, 0])
   })
 
   it('diffs two readings character by character', () => {

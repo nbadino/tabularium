@@ -1,7 +1,6 @@
 import { describe, expect, it } from 'vitest'
 import {
   defaultPrefillMode,
-  prefillNeedsConfirm,
   prefillSeverity,
   replacementPlan,
   summarizeForPrefill,
@@ -62,23 +61,6 @@ describe('replacementPlan', () => {
 
   it('replace_all deletes everything', () => {
     expect(replacementPlan('replace_all', summary)).toEqual(summary)
-  })
-})
-
-describe('prefillNeedsConfirm', () => {
-  it('empty page: no confirmation', () => {
-    expect(
-      prefillNeedsConfirm('replace_all', { blocks: 0, drafts: 0, tables: 0 }),
-    ).toBe(false)
-  })
-
-  it('merge on a full page: no confirmation needed', () => {
-    expect(prefillNeedsConfirm('merge', { blocks: 5, drafts: 0, tables: 1 })).toBe(false)
-  })
-
-  it('any replacing mode on a full page: confirmation', () => {
-    expect(prefillNeedsConfirm('replace_drafts', { blocks: 5, drafts: 2, tables: 1 })).toBe(true)
-    expect(prefillNeedsConfirm('replace_all', { blocks: 5, drafts: 2, tables: 1 })).toBe(true)
   })
 })
 

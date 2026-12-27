@@ -1,9 +1,13 @@
 import { describe, expect, it } from 'vitest'
-import { scaleRatio, toDisplay, toPage } from './coords'
+import { scaleRatio, toPage } from './coords'
 
 describe('coordinate workspace', () => {
-  it('round-trips source pixels through preview ratio', () => {
+  it('computes preview ratio and converts display coordinates back to page pixels', () => {
     const ratio = scaleRatio({ w: 800, h: 1200 }, { w: 2000, h: 3000 })
-    expect(toPage(toDisplay({ x: 417, y: 921 }, ratio), ratio)).toEqual({ x: 417, y: 921 })
+    expect(ratio).toBe(0.4)
+    expect(scaleRatio({ w: 800, h: 1200 }, { w: 0, h: 3000 })).toBe(1)
+    const pt = toPage({ x: 166.8, y: 368.4 }, ratio)
+    expect(pt.x).toBeCloseTo(417)
+    expect(pt.y).toBeCloseTo(921)
   })
 })

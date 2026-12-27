@@ -2,21 +2,6 @@
 import type { HeaderTemplate, TableCell, TableGrid } from './types'
 import { toFractionGlyphs } from './fractions'
 
-/**
- * Normalise grids coming from previous versions of the backend. `phantom_cols` was added after
- * the first persisted format and can therefore be missing in responses already saved.
- */
-export function normalizeTableGrid(value: TableGrid): TableGrid {
-  return {
-    ...value,
-    rows: Number(value.rows) || 0,
-    cols: Number(value.cols) || 0,
-    cells: Array.isArray(value.cells) ? value.cells : [],
-    phantom_cols: Array.isArray(value.phantom_cols) ? value.phantom_cols : [],
-    header_rows: Math.max(0, Math.min(20, Number(value.header_rows) || 0)),
-  }
-}
-
 /** Map every physical position (r,c) to the logical cell that covers it. */
 export function ownerMap(grid: TableGrid): (TableCell | undefined)[][] {
   const map: (TableCell | undefined)[][] = Array.from({ length: grid.rows }, () =>
@@ -486,11 +471,6 @@ export function deleteTrack(grid: TableGrid, axis: 'row' | 'col', at: number): T
       isRow ? removeRowColumnRow(shape, at) : removeRowColumn(shape, at),
     ),
   }
-}
-
-/** Cells sorted by (r, c), useful for rendering and comparisons. */
-export function sortedCells(grid: TableGrid): TableCell[] {
-  return [...grid.cells].sort((a, b) => a.r - b.r || a.c - b.c)
 }
 
 /** Empty grid (all 1x1 cells without text). */

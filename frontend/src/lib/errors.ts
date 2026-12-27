@@ -181,8 +181,3 @@ export function describeError(e: unknown): Explained {
     dettaglio: String(e),
   }
 }
-
-/** Simple error for the places where `String(e)` is needed as the message. */
-export function errMsg(key: string, vars?: Record<string, string | number>): string {
-  return t(key, vars)
-}

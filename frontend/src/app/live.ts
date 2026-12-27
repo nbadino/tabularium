@@ -317,16 +317,6 @@ export function notifyEditing(value: boolean): void {
   }
 }
 
-/** Send the pointer's position (page coordinates, 0–1). */
-export function notifyCursor(x: number, y: number): void {
-  if (socket?.readyState !== WS_OPEN) return
-  try {
-    socket.send(JSON.stringify({ type: 'cursor', x, y }))
-  } catch {
-    // ignorato
-  }
-}
-
 /** Subscribes the component to the live state of the current page. */
 export function useLive(): LiveState {
   return useSyncExternalStore(subscribe, getSnapshot)

@@ -50,55 +50,6 @@ const EMPTY: InferenceCfg = {
   error: null,
 }
 
-/**
- * Connection presets: the labels are i18n keys (`cloud.presets.*`), translated by the UI when
- * used.
- */
-export const INFERENCE_PRESETS = [
-  {
-    id: 'local',
-    labelKey: 'cloud.presets.local',
-    hintKey: 'cloud.presets.localHint',
-    url: 'http://127.0.0.1:8888/v1',
-    model: 'MonkeyOCRv2',
-  },
-  {
-    id: 'vast_ssh',
-    labelKey: 'cloud.presets.vastSsh',
-    hintKey: 'cloud.presets.vastSshHint',
-    url: 'http://127.0.0.1:8888/v1',
-    model: 'MonkeyOCRv2',
-  },
-  {
-    id: 'runpod_proxy',
-    labelKey: 'cloud.presets.runpodProxy',
-    hintKey: 'cloud.presets.runpodProxyHint',
-    url: 'https://<POD_ID>-8888.proxy.runpod.net/v1',
-    model: 'MonkeyOCRv2',
-  },
-  {
-    id: 'vast_direct',
-    labelKey: 'cloud.presets.vastDirect',
-    hintKey: 'cloud.presets.vastDirectHint',
-    url: 'http://<IP_PUBBLICO>:<PORTA>/v1',
-    model: 'MonkeyOCRv2',
-  },
-  {
-    id: 'modal_serverless',
-    labelKey: 'cloud.presets.modalServerless',
-    hintKey: 'cloud.presets.modalServerlessHint',
-    url: 'https://<WORKSPACE>--tabularium-vllm-serve.modal.run/v1',
-    model: 'MonkeyOCRv2',
-  },
-  {
-    id: 'runpod_serverless',
-    labelKey: 'cloud.presets.runpodServerless',
-    hintKey: 'cloud.presets.runpodServerlessHint',
-    url: 'https://api.runpod.ai/v2/<ENDPOINT_ID>/openai/v1',
-    model: 'MonkeyOCRv2',
-  },
-] as const
-
 function loadLocal(): InferenceCfg {
   try {
     const raw = localStorage.getItem(KEY)
