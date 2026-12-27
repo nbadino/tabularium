@@ -28,3 +28,15 @@ describe('field border', () => {
     expect((Math.max(a, b) + 0.05) / (Math.min(a, b) + 0.05)).toBeGreaterThanOrEqual(3)
   })
 })
+
+describe('btn-active', () => {
+  it('uses --color-ink with white text at WCAG AAA contrast and preserves the focus-visible ring', () => {
+    const block = css.match(/\.btn-active \{([^}]*)\}/)?.[1]
+    expect(block).toBeTruthy()
+    expect(block).toMatch(/background:\s*var\(--color-ink\)/)
+    expect(block).toMatch(/color:\s*#ffffff/)
+    const [ink, white] = [luminance(token('color-ink')), luminance('#ffffff')]
+    expect((Math.max(ink, white) + 0.05) / (Math.min(ink, white) + 0.05)).toBeGreaterThanOrEqual(7)
+    expect(css).toMatch(/:focus-visible \{[^}]*outline:\s*2px solid var\(--color-sig\)[^}]*box-shadow:\s*0 0 0 1px var\(--color-sheet\)/)
+  })
+})

@@ -179,7 +179,7 @@ export function ModelPicker({ models, loading, readOnly = false, selectedId, onS
           <button
             type="button"
             aria-pressed={!onlyHere}
-            className={`btn btn-sm ${!onlyHere ? '!border-[color:var(--color-ink)] !bg-[color:var(--color-ink)] !text-white' : ''}`}
+            className={`btn btn-sm ${!onlyHere ? 'btn-active' : ''}`}
             onClick={() => setOnlyHere(false)}
           >
             {t('modelsHub.filterAll', { n: String(models.length) })}
@@ -187,7 +187,7 @@ export function ModelPicker({ models, loading, readOnly = false, selectedId, onS
           <button
             type="button"
             aria-pressed={onlyHere}
-            className={`btn btn-sm -ml-px ${onlyHere ? '!border-[color:var(--color-ink)] !bg-[color:var(--color-ink)] !text-white' : ''}`}
+            className={`btn btn-sm -ml-px ${onlyHere ? 'btn-active' : ''}`}
             onClick={() => setOnlyHere(true)}
           >
             {t('modelsHub.filterHere', { n: String(runnableHere) })}
@@ -296,7 +296,7 @@ export function ModelPicker({ models, loading, readOnly = false, selectedId, onS
 
               <button
                 type="button"
-                className={`btn btn-sm w-[7.5rem] justify-center ${selected || !selectedId ? 'btn-primary' : ''}`}
+                className={`btn btn-sm w-[7.5rem] justify-center ${selected ? 'btn-primary' : ''}`}
                 disabled={!selectable || readOnly}
                 title={readOnly ? t('modelsHub.viewerReadOnly') : !selectable ? (m.host_blocker ? t(`modelsHub.why.host.${m.host_blocker}`) : t('modelsHub.notUsableYetHint')) : undefined}
                 onClick={() => onSelect(m)}

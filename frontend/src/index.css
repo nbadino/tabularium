@@ -410,6 +410,23 @@
     color: var(--color-ink-2);
   }
 
+  /* Active tool or mode toggle: dark ink fill so crimson stays reserved for the primary CTA. */
+  .btn-active {
+    border-color: var(--color-ink);
+    background: var(--color-ink);
+    color: #ffffff;
+  }
+  .btn-active:hover:not(:disabled) {
+    border-color: var(--color-ink);
+    background: var(--color-ink);
+    color: #ffffff;
+  }
+  .btn-active:disabled {
+    background: var(--color-fill-2);
+    border-color: var(--color-rule-strong);
+    color: var(--color-ink-2);
+  }
+
   .btn-danger {
     border-color: var(--color-sig-plate);
     color: var(--color-sig-text);

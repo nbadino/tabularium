@@ -188,4 +188,82 @@ describe('TrainingConfigForm manual Vast.ai rental safety', () => {
     )
     expect(await screen.findByText('Instance 7742 destroyed.')).toBeInTheDocument()
   })
+
+  it('renders neutral Vast instance buttons, one primary launch action per mode, and one autoJob log toggle', async () => {
+    mockPost.mockImplementation(async (path: string) => {
+      if (path === '/system/cloud/vast/instances') {
+        return {
+          items: [
+            { id: 101, label: 'RTX 4090', is_running: true, status: 'running', dph_total: 0.5, ssh_host: 'h1.vast.ai', ssh_port: 2201 },
+            { id: 102, label: 'RTX 3090', is_running: true, status: 'running', dph_total: 0.3, ssh_host: 'h2.vast.ai', ssh_port: 2202 },
+          ],
+        }
+      }
+      return {}
+    })
+
+    const { container } = render(
+      <MemoryRouter>
+        <ConfirmProvider>
+          <TrainingConfigForm
+            hideProject
+            projects={[{ id: 1, name: 'Demo', archive_dir: '/tmp/a', created_at: '2026-01-01T00:00:00Z' } as never]}
+            projectId={1}
+            cfg={{ ...BASE_CFG, adapter_id: 'monkeyocrv2-parsing', executor: 'vast' }}
+            busy={false}
+            isActive={false}
+            datasetReady
+            stopArmed={false}
+            localGpu={false}
+            preflight={null}
+            preflightLoading={false}
+            onProjectChange={() => {}}
+            onConfigChange={() => {}}
+            onStart={() => {}}
+            onStop={() => {}}
+            autoJob={{
+              id: 'job-1',
+              state: 'failed',
+              phase: 'env',
+              message: 'Preparing environment',
+              error: 'CUDA mismatch',
+              log: 'line 1',
+            } as never}
+            autoBusy={false}
+            autoCancelBusy={false}
+            autoError={null}
+            onAutoStart={() => {}}
+            onAutoCancel={() => {}}
+          />
+        </ConfirmProvider>
+      </MemoryRouter>,
+    )
+
+    // In default automatic rental mode: auto launch is primary, manual Start training is neutral.
+    const autoBtn = await screen.findByRole('button', { name: /Rent and train/i })
+    expect(autoBtn).toHaveClass('btn-primary')
+    expect(container.querySelectorAll('button.btn-primary')).toHaveLength(1)
+
+    // Only one autoJob log toggle exists and reveals the combined log text.
+    const logToggles = screen.getAllByText('Show logs')
+    expect(logToggles).toHaveLength(1)
+    fireEvent.click(logToggles[0])
+    expect(screen.getByText(/CUDA mismatch/)).toBeInTheDocument()
+
+    // Expand manual setup: Vast row buttons are neutral and manual Start training becomes the sole primary CTA.
+    const details = screen.getByText(/Use an existing GPU/i).closest('details') as HTMLDetailsElement
+    fireEvent.click(screen.getByText(/Use an existing GPU/i))
+    details.open = true
+    fireEvent(details, new Event('toggle'))
+
+    const useButtons = await screen.findAllByRole('button', { name: 'Use this' })
+    expect(useButtons).toHaveLength(2)
+    for (const btn of useButtons) {
+      expect(btn).not.toHaveClass('btn-primary')
+    }
+    const startBtn = screen.getByRole('button', { name: /Start training/i })
+    expect(startBtn).toHaveClass('btn-primary')
+    expect(autoBtn).not.toHaveClass('btn-primary')
+    expect(container.querySelectorAll('button.btn-primary')).toHaveLength(1)
+  })
 })
