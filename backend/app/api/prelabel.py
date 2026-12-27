@@ -16,6 +16,7 @@ from ..services import ocr as ocrmod
 from ..services.i18n import msg, parse_lang
 from ..services import auth as authsvc
 from .deps import require_resource
+from ..errors import AppError
 
 
 def _model_client_with_recovery():
@@ -75,7 +76,7 @@ class PrelabelRequest(BaseModel):
 
 def _require_confirmation(payload: PrelabelRequest) -> None:
     if payload.mode in {"replace", "replace_all"} and not payload.confirm:
-        raise HTTPException(status_code=409, detail="prefill distruttivo: conferma richiesta")
+        raise AppError(409, 'prefill_confirm')
 
 
 @router.post("/api/projects/{project_id}/prelabel")
@@ -104,15 +105,10 @@ def prelabel(
     if payload.engine == "model":
         cfg = inference.get_inference_config()
         if not cfg.get("enabled", True):
-            raise HTTPException(
-                status_code=400,
-                detail="L'inferenza del modello (GPU/Cloud) è disattivata. Attivala nelle impostazioni o usa l'OCR locale.",
-            )
+            raise AppError(400, 'inference_off_ocr')
         client = _model_client_with_recovery()
         if not client.ping():
-            raise HTTPException(
-                status_code=400, detail=msg("model_unavailable", lang, url=client.url)
-            )
+            raise AppError(400, 'model_unavailable', params={'url': client.url})
         results = prefillsvc.model_prelabel_pages(
             project_id, payload.page_ids, opts, client, lang
         )
@@ -120,10 +116,7 @@ def prelabel(
 
     engine = ocrmod.OcrEngine()
     if not engine.available:
-        raise HTTPException(
-            status_code=400,
-            detail=msg("ocr_unavailable", lang),
-        )
+        raise AppError(400, 'ocr_unavailable')
 
     results = prefillsvc.ocr_prelabel_pages(
         project_id, payload.page_ids, opts, engine, lang
@@ -175,15 +168,10 @@ def prelabel_stream(
     if payload.engine == "model":
         cfg = inference.get_inference_config()
         if not cfg.get("enabled", True):
-            raise HTTPException(
-                status_code=400,
-                detail="L'inferenza del modello (GPU/Cloud) è disattivata. Attivala nelle impostazioni o usa l'OCR locale.",
-            )
+            raise AppError(400, 'inference_off_ocr')
         client = _model_client_with_recovery()
         if not client.ping():
-            raise HTTPException(
-                status_code=400, detail=msg("model_unavailable", lang, url=client.url)
-            )
+            raise AppError(400, 'model_unavailable', params={'url': client.url})
         event_factory = lambda sink: prefillsvc.model_prelabel_events(
             project_id,
             payload.page_ids,
@@ -197,7 +185,7 @@ def prelabel_stream(
     else:
         engine = ocrmod.OcrEngine()
         if not engine.available:
-            raise HTTPException(status_code=400, detail=msg("ocr_unavailable", lang))
+            raise AppError(400, 'ocr_unavailable')
         event_factory = lambda _sink: prefillsvc.ocr_prelabel_events(
             project_id, payload.page_ids, opts, engine, lang
         )

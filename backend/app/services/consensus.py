@@ -33,6 +33,7 @@ from .compute_profiles import describe
 from .i18n import localize_detail, msg
 from .model_adapters import get_adapter
 from .url_security import validate_endpoint
+from ..errors import AppError
 
 MIN_MODELS = 2
 MAX_MODELS = 6
@@ -85,18 +86,16 @@ def save_current_as_profile(
     """
     clean = " ".join(str(name or "").split())
     if not clean or len(clean) > 80:
-        raise HTTPException(status_code=422, detail=msg("consensus_profile_name", lang))
+        raise AppError(422, 'consensus_profile_name')
     if any(row["name"] == clean for row in profilestore.list_all()):
-        raise HTTPException(status_code=409, detail=msg("consensus_profile_exists", lang))
+        raise AppError(409, 'consensus_profile_exists')
     cfg = inference.get_inference_config()
     endpoint = validate_endpoint(str(cfg["url"]))
     try:
         adapter = get_adapter(str(cfg["adapter_id"]))
     except ValueError as exc:
         # The configured model can outlive its adapter (a removed model).
-        raise HTTPException(
-            status_code=409, detail=msg("profile_adapter_unavailable", lang, name=cfg["adapter_id"]),
-        ) from exc
+        raise AppError(409, 'profile_adapter_unavailable', params={'name': cfg['adapter_id']}) from exc
     key = str(cfg.get("api_key") or "")
     provider = str(cfg.get("provider") or "custom")
     if getattr(adapter.capabilities, "serve_backend", "") == "opencode-gateway" or provider == "opencode":
@@ -141,9 +140,9 @@ def save_current_as_profile(
 def delete_profile(profile_id: int, actor: dict | None = None, lang: str | None = None) -> None:
     row = profilestore.get(profile_id)
     if row is None or row["name"] == LEGACY_PROFILE:
-        raise HTTPException(status_code=404, detail=msg("consensus_profile_not_found", lang))
+        raise AppError(404, 'consensus_profile_not_found')
     if row["active"]:
-        raise HTTPException(status_code=409, detail=msg("consensus_profile_active", lang))
+        raise AppError(409, 'consensus_profile_active')
     profilestore.delete(profile_id)
     ref = str(row.get("credential_ref") or "")
     if ref.startswith(f"vault:{_VAULT_PREFIX}"):
@@ -169,7 +168,7 @@ def _model_key(profile_id: int) -> str:
 def get_run(run_id: int, lang: str | None = None) -> dict[str, Any]:
     run = runstore.get(run_id)
     if run is None:
-        raise HTTPException(status_code=404, detail=msg("consensus_run_not_found", lang))
+        raise AppError(404, 'consensus_run_not_found')
     counts = runstore.counts(run_id)
     run["total"] = sum(counts.values())
     run["succeeded"] = counts.get("finished", 0)
@@ -340,17 +339,14 @@ def create_run(
     pages = list(dict.fromkeys(int(pid) for pid in page_ids))
     profiles = list(dict.fromkeys(int(pid) for pid in profile_ids))
     if not pages or len(pages) > MAX_PAGES:
-        raise HTTPException(status_code=422, detail=msg("consensus_pages_range", lang, max=MAX_PAGES))
+        raise AppError(422, 'consensus_pages_range', params={'max': MAX_PAGES})
     if not MIN_MODELS <= len(profiles) <= MAX_MODELS:
-        raise HTTPException(
-            status_code=422,
-            detail=msg("consensus_models_range", lang, min=MIN_MODELS, max=MAX_MODELS),
-        )
+        raise AppError(422, 'consensus_models_range', params={'min': MIN_MODELS, 'max': MAX_MODELS})
     models = []
     for profile_id in profiles:
         row = profilestore.get(profile_id)
         if row is None or row["name"] == LEGACY_PROFILE:
-            raise HTTPException(status_code=404, detail=msg("consensus_profile_not_found", lang))
+            raise AppError(404, 'consensus_profile_not_found')
         model_keys.require_usable(row, owner_id, lang)
         models.append({
             "key": _model_key(profile_id),
@@ -362,7 +358,7 @@ def create_run(
     try:
         run_id = runstore.create(project_id, pages, models, owner_id=owner_id)
     except runstore.MissingPages as exc:
-        raise HTTPException(status_code=404, detail=msg("consensus_pages_missing", lang)) from exc
+        raise AppError(404, 'consensus_pages_missing') from exc
     _start(run_id, owner_id)
     return get_run(run_id)
 
@@ -503,9 +499,9 @@ def _run_model(
             for _ in range(max(1, min(PAGES_IN_PARALLEL, len(pending))))
         ]
     except Exception as exc:  # noqa: BLE001
-        # Stored in Italian, the source language `localize_detail` reads back.
+        # Stored in English, the default language `localize_detail` reads back.
         error = (
-            msg("saved_model_key_missing", "it", name=exc.name)
+            msg("saved_model_key_missing", name=exc.name)
             if isinstance(exc, model_keys.MissingKey) else str(exc)
         )
         for output in outputs:
@@ -586,13 +582,13 @@ def retry_failed(
     with _LOCK:
         active = run_id in _ACTIVE
     if active or run["state"] in {"queued", "running"}:
-        raise HTTPException(status_code=409, detail=msg("consensus_run_active", lang))
+        raise AppError(409, 'consensus_run_active')
     for model in run["models"]:
         row = profilestore.get(int(model["profile_id"]))
         if row is not None:
             model_keys.require_usable(row, user_id, lang)
     if not runstore.requeue_failed(run_id):
-        raise HTTPException(status_code=409, detail=msg("consensus_nothing_to_retry", lang))
+        raise AppError(409, 'consensus_nothing_to_retry')
     _start(run_id, user_id)
     return get_run(run_id, lang)
 
@@ -618,7 +614,7 @@ def adopt_output(
     run = get_run(run_id, lang)
     model = next((m for m in run["models"] if m["key"] == model_key), None)
     if model is None:
-        raise HTTPException(status_code=404, detail=msg("consensus_model_not_found", lang))
+        raise AppError(404, 'consensus_model_not_found')
     outputs = runstore.finished_outputs(run_id, model_key, page_ids)
     found = {output["page_id"] for output in outputs}
     written: list[dict[str, Any]] = []
@@ -683,10 +679,10 @@ def adopt_block(
     run = get_run(run_id, lang)
     model = next((m for m in run["models"] if m["key"] == model_key), None)
     if model is None:
-        raise HTTPException(status_code=404, detail=msg("consensus_model_not_found", lang))
+        raise AppError(404, 'consensus_model_not_found')
     output = next(iter(runstore.finished_outputs(run_id, model_key, [page_id])), None)
     if output is None or not 0 <= index < len(output["blocks"]):
-        raise HTTPException(status_code=404, detail=msg("consensus_block_not_found", lang))
+        raise AppError(404, 'consensus_block_not_found')
     block = output["blocks"][index]
     with blockstore.writing() as writer:
         block_id = writer.insert_block(
@@ -977,7 +973,7 @@ def page_comparison(
         return {"run_id": None, "models": [], "outputs": {}, "comparison": None, "resolved": []}
     run = runstore.get(chosen)
     if run is None:
-        raise HTTPException(status_code=404, detail=msg("consensus_run_not_found", lang))
+        raise AppError(404, 'consensus_run_not_found')
     by_key = {row["model_key"]: row for row in runstore.page_outputs(chosen, page_id)}
     models, outputs = [], {}
     for model in run["models"]:

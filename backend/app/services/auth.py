@@ -27,6 +27,7 @@ from ..adapters import api_tokens as tokenstore
 from ..db import connect
 from . import security
 from .i18n import msg
+from ..errors import AppError
 
 ROLE_ORDER = {"viewer": 0, "editor": 1, "admin": 2}
 PROJECT_ROLES = {"owner", "editor", "viewer"}
@@ -61,7 +62,7 @@ def role_ge(role: str | None, minimum: str) -> bool:
 
 def require_admin(user: dict | None) -> dict:
     if not is_admin(user):
-        raise HTTPException(status_code=403, detail="servono privilegi di amministratore")
+        raise AppError(403, 'admin_required')
     return user
 
 
@@ -69,7 +70,7 @@ def require_role(user: dict | None, minimum: str) -> dict:
     if is_local(user):
         return user  # type: ignore[return-value]
     if not role_ge((user or {}).get("role"), minimum):
-        raise HTTPException(status_code=403, detail="permessi insufficienti")
+        raise AppError(403, 'permission_denied')
     return user  # type: ignore[return-value]
 
 
@@ -161,9 +162,9 @@ def _check_api_token(user: dict, request: Request) -> None:
     """The limits of a token that do not depend on the role."""
     path, reading = request.url.path, request.method in {"GET", "HEAD"}
     if path.startswith("/api/auth/") and not (reading and path == "/api/auth/me"):
-        raise HTTPException(status_code=403, detail=msg("api_token_no_account", "it"))
+        raise AppError(403, 'api_token_no_account')
     if user["token_scope"] == "read" and not reading:
-        raise HTTPException(status_code=403, detail=msg("api_token_read_only", "it"))
+        raise AppError(403, 'api_token_read_only')
 
 
 def resolve_user(request: Request) -> dict | None:
@@ -209,18 +210,11 @@ def get_current_user(request: Request) -> dict:
         return local_user()
     user = resolve_user(request)
     if user is None:
-        raise HTTPException(
-            status_code=401,
-            detail="autenticazione richiesta",
-            headers={"WWW-Authenticate": "Bearer"},
-        )
+        raise AppError(401, 'auth_required', headers={'WWW-Authenticate': 'Bearer'})
     if user.get("token_id"):
         _check_api_token(user, request)
     if user.get("must_change_password") and request.url.path not in _MUST_CHANGE_ALLOWED:
-        raise HTTPException(
-            status_code=403,
-            detail="devi cambiare la password prima di continuare",
-        )
+        raise AppError(403, 'must_change_password')
     return user
 
 
@@ -265,7 +259,7 @@ def require_project_access(project_id: int, user: dict, write: bool = False) -> 
         return "owner"
     level = get_project_access(project_id, user)
     if level is None:
-        raise HTTPException(status_code=404, detail="progetto non trovato")
+        raise AppError(404, 'project_not_found')
     if write and level not in ("owner", "editor"):
-        raise HTTPException(status_code=403, detail="permessi insufficienti sul progetto")
+        raise AppError(403, 'project_permission_denied')
     return level

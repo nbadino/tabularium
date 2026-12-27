@@ -1,5 +1,5 @@
 
-import { getLocale } from '../i18n'
+import { getLocale, t } from '../i18n'
 import { apiUrl } from './endpoints'
 
 function joinPath(path: string): string {
@@ -29,12 +29,45 @@ function describeBody(body: string): string {
   return raw.length > 300 ? `${raw.slice(0, 300)}…` : raw
 }
 
+function parseStructuredError(body: string): {
+  code: string | null
+  params: Record<string, string | number> | null
+} {
+  const raw = (body || '').trim()
+  if (!raw) return { code: null, params: null }
+  try {
+    const parsed: unknown = JSON.parse(raw)
+    if (parsed && typeof parsed === 'object' && 'code' in parsed) {
+      const code = (parsed as { code: unknown }).code
+      const rawParams = 'params' in parsed ? (parsed as { params: unknown }).params : null
+      if (typeof code === 'string' && code.length > 0) {
+        const params: Record<string, string | number> = {}
+        if (rawParams && typeof rawParams === 'object' && !Array.isArray(rawParams)) {
+          for (const [k, v] of Object.entries(rawParams as Record<string, unknown>)) {
+            if (typeof v === 'string' || typeof v === 'number') {
+              params[k] = v
+            } else if (v != null) {
+              params[k] = String(v)
+            }
+          }
+        }
+        return { code, params }
+      }
+    }
+  } catch {
+    /* non-JSON body */
+  }
+  return { code: null, params: null }
+}
+
 export class ApiError extends Error {
   readonly method: string
   readonly path: string
   /** null when the request never reached the server. */
   readonly status: number | null
   readonly body: string
+  readonly code: string | null
+  readonly params: Record<string, string | number> | null
 
   constructor(
     method: string,
@@ -43,12 +76,15 @@ export class ApiError extends Error {
     body: string,
   ) {
     const described = describeBody(body)
-    super(`API ${method} ${path} → ${status ?? 'nessuna risposta'}${described ? `: ${described}` : ''}`)
+    super(`API ${method} ${path} → ${status ?? t('errors.noResponse')}${described ? `: ${described}` : ''}`)
     this.name = 'ApiError'
     this.method = method
     this.path = path
     this.status = status
     this.body = body
+    const structured = parseStructuredError(body)
+    this.code = structured.code
+    this.params = structured.params
   }
 }
 

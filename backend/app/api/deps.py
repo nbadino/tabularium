@@ -14,6 +14,7 @@ from fastapi import Depends, HTTPException, Request
 
 from ..adapters import pages as pagestore
 from ..services import auth as authsvc
+from ..errors import AppError
 
 
 def _resolve_project(request: Request, params: dict) -> int | None:
@@ -23,12 +24,12 @@ def _resolve_project(request: Request, params: dict) -> int | None:
     if "page_id" in params:
         project_id = pagestore.project_of_page(int(params["page_id"]))
         if project_id is None:
-            raise HTTPException(status_code=404, detail="pagina non trovata")
+            raise AppError(404, 'page_not_found')
         return project_id
     if "block_id" in params:
         project_id = pagestore.project_of_block(int(params["block_id"]))
         if project_id is None:
-            raise HTTPException(status_code=404, detail="blocco non trovato")
+            raise AppError(404, 'block_not_found')
         return project_id
     return None
 

@@ -1,5 +1,7 @@
+import fs from 'node:fs'
+import path from 'node:path'
 import { describe, expect, it, vi } from 'vitest'
-import { DEFAULT_LOCALE, LOCALES, getLocale, load, setLocale, t, tn } from './index'
+import { DEFAULT_LOCALE, LOCALES, dicts, getLocale, load, setLocale, t, tn } from './index'
 import { it as itDict } from './it'
 
 // Vitest runs in a Node environment: we provide only the DOM fragment the language selector uses,
@@ -136,5 +138,28 @@ describe('i18n', () => {
       setLocale('it')
       expect(getLocale()).toBe('it')
     })
+  })
+
+  it('has translations and matching placeholders for every backend ERROR_CODES entry', () => {
+    const errorsPyPath = path.resolve(__dirname, '../../../backend/app/errors.py')
+    const source = fs.readFileSync(errorsPyPath, 'utf-8')
+    const blockMatch = /ERROR_CODES\s*:\s*frozenset\[str\]\s*=\s*frozenset\(\s*\{([\s\S]*?)\}\s*\)/.exec(source)
+    expect(blockMatch, 'ERROR_CODES block not found in backend/app/errors.py').not.toBeNull()
+    const codes = Array.from(blockMatch![1].matchAll(/"([a-z0-9_]+)"/g), (m) => m[1])
+    expect(codes.length).toBeGreaterThan(200)
+
+    const placeholders = (s: string) =>
+      Array.from(s.matchAll(/\{(\w+)\}/g), (m) => m[1]).sort()
+
+    for (const code of codes) {
+      const itVal = (dicts.it.errors.codes as Record<string, string>)[code]
+      const enVal = (dicts.en.errors.codes as Record<string, string>)[code]
+      const frVal = (dicts.fr.errors.codes as Record<string, string>)[code]
+      expect(itVal, `missing it translation for errors.codes.${code}`).toBeTruthy()
+      expect(enVal, `missing en translation for errors.codes.${code}`).toBeTruthy()
+      expect(frVal, `missing fr translation for errors.codes.${code}`).toBeTruthy()
+      expect(placeholders(enVal), `placeholder mismatch in en for ${code}`).toEqual(placeholders(itVal))
+      expect(placeholders(frVal), `placeholder mismatch in fr for ${code}`).toEqual(placeholders(itVal))
+    }
   })
 })

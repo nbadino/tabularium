@@ -26,6 +26,7 @@ from ..adapters import compute_profiles as profilestore
 from ..adapters import model_keys as keystore
 from . import auth as authsvc
 from .i18n import msg
+from ..errors import AppError
 
 MAX_KEY_LENGTH = 4096
 _VAULT_PREFIX = "consensus_profile_"
@@ -128,9 +129,7 @@ def require_usable(profile: dict[str, Any], user_id: int | None, lang: str | Non
     try:
         key_for(profile, user_id)
     except MissingKey as exc:
-        raise HTTPException(
-            status_code=409, detail=msg("saved_model_key_missing", lang, name=exc.name)
-        ) from exc
+        raise AppError(409, 'saved_model_key_missing', params={'name': exc.name}) from exc
 
 
 def _saved_profile(profile_id: int, lang: str | None) -> dict[str, Any]:
@@ -138,7 +137,7 @@ def _saved_profile(profile_id: int, lang: str | None) -> dict[str, Any]:
 
     row = profilestore.get(profile_id)
     if row is None or row["name"] == LEGACY_PROFILE:
-        raise HTTPException(status_code=404, detail=msg("saved_model_not_found", lang))
+        raise AppError(404, 'saved_model_not_found')
     return row
 
 
@@ -147,7 +146,7 @@ def set_key(profile_id: int, user: dict, api_key: str, lang: str | None = None) 
     profile = _saved_profile(profile_id, lang)
     key = str(api_key or "").strip()
     if not key or len(key) > MAX_KEY_LENGTH:
-        raise HTTPException(status_code=422, detail=msg("saved_model_key_empty", lang))
+        raise AppError(422, 'saved_model_key_empty')
     from . import audit, vault
     from ..db import connect  # noqa: PLC0415
 

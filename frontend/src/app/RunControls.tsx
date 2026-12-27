@@ -16,7 +16,7 @@ import type { RecognitionRun } from '../lib/types'
 import { useI18n } from '../i18n'
 import { useConfirm } from './confirm'
 import { projectPath } from './projectPaths'
-import { Menu } from './ui'
+import { ErrorNotice, Menu } from './ui'
 
 export const runIsActive = isRecognitionRunActive
 
@@ -86,7 +86,7 @@ export function RecognitionRunControls({
 export function ActiveRunsIndicator() {
   const { t } = useI18n()
   const queryClient = useQueryClient()
-  const [error, setError] = useState<string | null>(null)
+  const [error, setError] = useState<unknown>(null)
   const { data } = useRecognitionRunsQuery()
   const runs = (data ?? []).filter(runIsActive)
 
@@ -127,10 +127,14 @@ export function ActiveRunsIndicator() {
               {run.paused ? ` · ${t('recognition.statusPaused')}` : ''}
             </span>
           </div>
-          <RecognitionRunControls run={run} onChange={update} onError={(e) => setError(String((e as Error)?.message ?? e))} size="btn-sm" />
+          <RecognitionRunControls run={run} onChange={update} onError={setError} size="btn-sm" />
         </div>
       ))}
-      {error && <div className="px-2 pb-1 text-[11px] text-[color:var(--color-sig-plate)]">{error}</div>}
+      {error != null && (
+        <div className="px-2 pb-1">
+          <ErrorNotice error={error} onDismiss={() => setError(null)} />
+        </div>
+      )}
     </Menu>
   )
 }

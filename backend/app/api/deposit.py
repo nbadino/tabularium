@@ -15,13 +15,14 @@ from ..services import auth as authsvc
 from ..services import deposit
 from ..services.i18n import parse_lang
 from .deps import require_resource
+from ..errors import AppError
 
 router = APIRouter(tags=["deposit"], dependencies=[Depends(authsvc.get_current_user)])
 
 
 def _existing(project_id: int) -> None:
     if projectstore.get(project_id) is None:
-        raise HTTPException(status_code=404, detail="progetto non trovato")
+        raise AppError(404, 'project_not_found')
 
 
 @router.get("/api/projects/{project_id}/deposit", response_model=DepositMetadata)

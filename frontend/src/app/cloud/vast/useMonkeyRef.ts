@@ -1,10 +1,9 @@
 import { useState } from 'react'
-import { useI18n } from '../../../i18n'
 import { apiGet } from '../../../lib/api'
+import { describeError } from '../../../lib/errors'
 import type { Feedback } from './feedback'
 
-export function useMonkeyRef({ notify }: Feedback) {
-  const { t } = useI18n()
+export function useMonkeyRef({ notify, reportError }: Feedback) {
   const [monkeyRef, setMonkeyRef] = useState('')
 
   /** Pin of the official runner: resolved once, then it stays explicit in the recipe. */
@@ -15,7 +14,8 @@ export function useMonkeyRef({ notify }: Feedback) {
       setMonkeyRef(res.ref)
       return res.ref
     } catch (e) {
-      notify(t('cloud.control.refResolveError', { error: String(e) }))
+      if (reportError) reportError(e)
+      else notify(describeError(e).messaggio)
       return ''
     }
   }

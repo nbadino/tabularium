@@ -11,12 +11,13 @@ from fastapi import HTTPException
 
 from ..adapters import projects as projectstore
 from . import audit as auditsvc
+from ..errors import AppError
 
 
 def members(project_id: int) -> list[dict]:
     project = projectstore.get(project_id)
     if project is None:
-        raise HTTPException(status_code=404, detail="progetto non trovato")
+        raise AppError(404, 'project_not_found')
     with projectstore.writing() as writer:
         return writer.members(project_id, project["owner_id"])
 
@@ -24,7 +25,7 @@ def members(project_id: int) -> list[dict]:
 def candidates(project_id: int) -> list[dict]:
     project = projectstore.get(project_id)
     if project is None:
-        raise HTTPException(status_code=404, detail="progetto non trovato")
+        raise AppError(404, 'project_not_found')
     with projectstore.writing() as writer:
         return writer.candidates(project_id, project["owner_id"])
 
@@ -32,13 +33,13 @@ def candidates(project_id: int) -> list[dict]:
 def set_member(project_id: int, user_id: int, role: str, *, actor: dict) -> dict:
     project = projectstore.get(project_id)
     if project is None:
-        raise HTTPException(status_code=404, detail="progetto non trovato")
+        raise AppError(404, 'project_not_found')
     with projectstore.writing() as writer:
         target = writer.user(user_id)
         if target is None or not target["active"]:
-            raise HTTPException(status_code=404, detail="utente attivo non trovato")
+            raise AppError(404, 'active_user_not_found')
         if project["owner_id"] == user_id:
-            raise HTTPException(status_code=400, detail="il proprietario non può essere membro")
+            raise AppError(400, 'owner_not_member')
         writer.put_member(project_id, user_id, role)
         auditsvc.record(
             writer.conn, actor, "project.member_set",
@@ -56,10 +57,10 @@ def set_member(project_id: int, user_id: int, role: str, *, actor: dict) -> dict
 
 def remove_member(project_id: int, user_id: int, *, actor: dict) -> None:
     if projectstore.get(project_id) is None:
-        raise HTTPException(status_code=404, detail="progetto non trovato")
+        raise AppError(404, 'project_not_found')
     with projectstore.writing() as writer:
         if not writer.delete_member(project_id, user_id):
-            raise HTTPException(status_code=404, detail="membro non trovato")
+            raise AppError(404, 'member_not_found')
         auditsvc.record(
             writer.conn, actor, "project.member_removed",
             resource_type="project", resource_id=project_id, payload={"user_id": user_id},
@@ -70,11 +71,11 @@ def transfer_owner(project_id: int, user_id: int, *, actor: dict) -> dict:
     """Move ownership; the previous owner stays on the project as an editor."""
     project = projectstore.get(project_id)
     if project is None:
-        raise HTTPException(status_code=404, detail="progetto non trovato")
+        raise AppError(404, 'project_not_found')
     with projectstore.writing() as writer:
         target = writer.user(user_id)
         if target is None or not target["active"]:
-            raise HTTPException(status_code=404, detail="utente attivo non trovato")
+            raise AppError(404, 'active_user_not_found')
         old_owner = project["owner_id"]
         if old_owner != user_id:
             writer.set_owner(project_id, user_id)

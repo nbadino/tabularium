@@ -1,7 +1,7 @@
 import { useState } from 'react'
 import { useI18n } from '../../i18n'
 import { saveInferenceToBackend, requireInferenceConnection, useInference } from '../inference'
-import { Field, Notice } from '../ui'
+import { ErrorNotice, Field } from '../ui'
 import type { ProviderPanelProps } from './CloudSetup'
 import { ProviderSection } from './ProviderSection'
 
@@ -22,10 +22,10 @@ export function ManualPanel({ adapterId, modelLabel, onSaved }: ProviderPanelPro
   const [url, setUrl] = useState(argon ? OPENCODE_ARGON_URL : inf.url)
   const [model, setModel] = useState(argon ? OPENCODE_ARGON_MODEL : modelLabel || inf.model)
   const [apiKey, setApiKey] = useState(argon ? '' : inf.apiKey)
-  const [notice, setNotice] = useState<string | null>(null)
+  const [error, setError] = useState<unknown>(null)
 
   const save = async () => {
-    setNotice(null)
+    setError(null)
     try {
       const connection = {
         enabled: true,
@@ -38,7 +38,7 @@ export function ManualPanel({ adapterId, modelLabel, onSaved }: ProviderPanelPro
       await saveInferenceToBackend(connection)
       onSaved()
     } catch (e) {
-      setNotice(t('cloud.control.modalTaskError', { error: e instanceof Error ? e.message : String(e) }))
+      setError(e)
     }
   }
 
@@ -46,7 +46,7 @@ export function ManualPanel({ adapterId, modelLabel, onSaved }: ProviderPanelPro
     <ProviderSection tab={t('cloud.control.tabManual')}>
       <div className="space-y-3">
         <p className="text-[12px] text-[color:var(--color-ink-2)]">{t('cloud.control.manualBody')}</p>
-        {notice && <Notice tone="warn">{notice}</Notice>}
+        {error != null && <ErrorNotice error={error} onDismiss={() => setError(null)} />}
         <div className="grid gap-3 sm:grid-cols-2">
           <div className="sm:col-span-2">
             <Field label={t('cloud.control.urlLabel')} hint={t('cloud.control.urlHint')}>

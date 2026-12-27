@@ -4,10 +4,11 @@ from fastapi import HTTPException
 from ..adapters import assignment as workstore
 from . import auth, audit, pages
 from .i18n import msg
+from ..errors import AppError
 
 
 def fail(key: str, lang: str, status: int = 409):
-    raise HTTPException(status_code=status, detail=msg(key, lang))
+    raise AppError(status, key)
 
 
 def managed(conn, project_id: int, user: dict) -> bool:
@@ -42,7 +43,7 @@ def project_work(conn, project_id: int, user: dict, page_id: int | None = None) 
 def get_work(conn, page_id: int, user: dict) -> dict:
     page = workstore.page(page_id, conn)
     if page is None:
-        raise HTTPException(404, 'pagina non trovata')
+        raise AppError(404, 'page_not_found')
     item = project_work(conn, page['project_id'], user, page_id).get(page_id)
     return item or dict(page_id=page_id, assignee_id=None, reviewer_id=None, assignee_name=None,
                        reviewer_name=None, state='annotation', version=0, note='', submitted_revision=None,
@@ -87,7 +88,7 @@ def assign(conn, page_id: int, assignee_id: int | None, reviewer_id: int | None,
 def ready(conn, page_id: int, lang: str, *, require_verified_cells: bool = True):
     result = pages.compute_readiness(page_id, lang=lang, require_verified_cells=require_verified_cells, conn=conn)
     if not result['ready']:
-        raise HTTPException(409, {'message': msg('page_not_ready', lang), **result})
+        raise AppError(409, 'page_not_ready', extra=result)
 
 
 def submit(conn, page_id: int, expected: int, revision: int, user: dict, lang: str):

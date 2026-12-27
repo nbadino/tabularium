@@ -4,6 +4,7 @@ import { projectPath } from '../app/projectPaths'
 import { Link } from 'react-router'
 import { apiGet, apiPost } from '../lib/api'
 import { POLLING_QUERY_DEFAULTS, queryKeys } from '../lib/queries'
+import { describeError } from '../lib/errors'
 import type { EvalPage, EvalReport } from '../lib/types'
 import { pages } from '../lib/vocab'
 import { Collapsible, ErrorNotice, Field, Loading, Module, Notice, WarnNotice, PageHeader } from '../app/ui'
@@ -108,8 +109,9 @@ export default function EvaluationPage() {
         return health
       } catch (e) {
         if (signal.aborted || (e instanceof Error && e.name === 'AbortError')) throw e
-        setInference({ available: false, error: String(e) })
-        return { ok: false, url: inference.url, model: inference.model, models_available: [], latency_ms: null, error: String(e) }
+        const msg = describeError(e).messaggio
+        setInference({ available: false, error: msg })
+        return { ok: false, url: inference.url, model: inference.model, models_available: [], latency_ms: null, error: msg }
       }
     },
     // Stop periodic live probing once the endpoint is reachable and idle; Layout's shared
@@ -162,7 +164,7 @@ export default function EvaluationPage() {
       url: inference.url,
       model: inference.model,
       adapterId: inference.adapterId,
-    }).catch((e) => ({ ok: false, error: String(e) }))
+    }).catch((e) => ({ ok: false, error: describeError(e).messaggio }))
     if (!health.ok) {
       setInference({ available: false, error: health.error ?? null })
       setError(new Error(t('evaluate.modelUnreachableBody', { url: inference.url })))

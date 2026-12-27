@@ -14,6 +14,7 @@ from fastapi import HTTPException
 
 from ..adapters import annotations as annotationstore
 from . import audit as auditsvc
+from ..errors import AppError
 
 if TYPE_CHECKING:
     from ..schemas import BlockBulkWrite, BlockListOut, BlockOut
@@ -69,7 +70,7 @@ def _changed(row: dict, item) -> bool:
 def _get_page_or_404(writer, page_id: int):
     row = writer.page(page_id)
     if row is None:
-        raise HTTPException(status_code=404, detail="pagina non trovata")
+        raise AppError(404, 'page_not_found')
     return row
 
 
@@ -103,11 +104,11 @@ def sync_annotations(page_id: int, payload: "BlockBulkWrite", actor: dict | None
             changed = writer.bump_revision(page_id, expected)
             if changed != 1:
                 remote = list_page_blocks(page_id)
-                raise HTTPException(
-                    status_code=409,
-                    detail={
+                raise AppError(
+                    409,
+                    "annotation_conflict",
+                    extra={
                         "code": "annotation_conflict",
-                        "message": "the page was modified by another user",
                         "page_id": page_id,
                         "remote": remote.model_dump(),
                     },
@@ -134,9 +135,10 @@ def sync_annotations(page_id: int, payload: "BlockBulkWrite", actor: dict | None
                 # Deleted by an earlier autosave and now undone: bring the row back.
                 trashed = _TRASH.get(item.id)
                 if not trashed or trashed[0]["page_id"] != page_id:
-                    raise HTTPException(
-                        status_code=409,
-                        detail=f"blocco {item.id} non appartiene alla pagina {page_id}",
+                    raise AppError(
+                        409,
+                        "block_not_on_page",
+                        params={"id": item.id, "page": page_id},
                     )
                 # Kept in the trash: a later item can still roll this save back.
                 writer.restore_block(*trashed)

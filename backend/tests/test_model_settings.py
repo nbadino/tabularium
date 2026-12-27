@@ -34,7 +34,7 @@ def test_model_settings_persist_validate_and_reset(tmp_path, monkeypatch):
     mineru_defaults = model_settings.get_settings("mineru2.5")
     assert mineru_defaults["recommended"]["workflow"]["layout_image_size"] == [1036, 1036]
     assert mineru_defaults["recommended"]["mlx"] == {}
-    with pytest.raises(HTTPException, match="impostazioni MLX non disponibili"):
+    with pytest.raises(HTTPException, match="MLX settings are not available"):
         model_settings.save_settings("mineru2.5", {"mlx": {"kv_bits": 4}})
     mineru = model_settings.save_settings("mineru2.5", {
         "generation": {"temperature": 0.15},
@@ -44,7 +44,7 @@ def test_model_settings_persist_validate_and_reset(tmp_path, monkeypatch):
     assert mineru["effective"]["workflow"]["layout_image_size"] == [1200, 1200]
     assert mineru["effective"]["workflow"]["image_analysis"] is True
     assert mineru["restart_required"] is True
-    with pytest.raises(HTTPException, match="preparazione immagini"):
+    with pytest.raises(HTTPException, match="prepares images itself"):
         model_settings.save_settings("mineru2.5", {"image": {"max_pixels": 2_000_000}})
     with pytest.raises(HTTPException, match="layout_image_size must contain"):
         model_settings.save_settings("mineru2.5", {"workflow": {"layout_image_size": [100, 100]}})
@@ -72,9 +72,9 @@ def test_model_settings_persist_validate_and_reset(tmp_path, monkeypatch):
         model_settings.save_settings("teleocr", {"serving": {"max_model_len": 32768}})
     with pytest.raises(HTTPException, match="between 0.2 and 0.98"):
         model_settings.save_settings("teleocr", {"serving": {"gpu_memory_utilization": 1.0}})
-    with pytest.raises(HTTPException, match="serving.dtype non valido"):
+    with pytest.raises(HTTPException, match="invalid serving.dtype"):
         model_settings.save_settings("teleocr", {"serving": {"dtype": "int8"}})
-    with pytest.raises(HTTPException, match="wrapper ufficiale MonkeyOCRv2"):
+    with pytest.raises(HTTPException, match="official MonkeyOCRv2 wrapper"):
         model_settings.save_settings("monkeyocrv2-parsing", {"serving": {"dtype": "half"}})
     with pytest.raises(HTTPException, match="leave room for the image"):
         model_settings.save_settings("teleocr", {
@@ -114,17 +114,17 @@ def test_model_settings_persist_validate_and_reset(tmp_path, monkeypatch):
         model_settings.save_settings("paddleocr-vl", {"workflow": {"layout_shape_mode": "polygon"}})
     with pytest.raises(HTTPException, match="vl_rec_max_concurrency must be an integer"):
         model_settings.save_settings("paddleocr-vl", {"workflow": {"vl_rec_max_concurrency": 1.5}})
-    with pytest.raises(HTTPException, match="image.min_pixels non è esposto"):
+    with pytest.raises(HTTPException, match="image.min_pixels is not exposed"):
         model_settings.save_settings("teleocr", {"image": {"min_pixels": 1000}})
     qwen = model_settings.save_settings("qwen3-vl-8b", {
         "image": {"min_pixels": 100_000, "max_pixels": 2_000_000},
     })
     assert qwen["effective"]["image"] == {"min_pixels": 100_000, "max_pixels": 2_000_000}
-    with pytest.raises(HTTPException, match="maggiore o uguale"):
+    with pytest.raises(HTTPException, match="greater than or equal"):
         model_settings.save_settings("qwen3-vl-8b", {
             "image": {"min_pixels": 2_000_000, "max_pixels": 100_000},
         })
-    with pytest.raises(HTTPException, match="richiede un logits processor"):
+    with pytest.raises(HTTPException, match="needs a logits processor"):
         model_settings.save_settings("paddleocr-vl", {"generation": {"no_repeat_ngram_size": 100}})
     unlimited = model_settings.get_settings("unlimited-ocr-2")
     assert unlimited["recommended"]["workflow"] == {
@@ -138,7 +138,7 @@ def test_model_settings_persist_validate_and_reset(tmp_path, monkeypatch):
     }
     with pytest.raises(HTTPException, match="image_mode must be one of"):
         model_settings.save_settings("unlimited-ocr-2", {"workflow": {"image_mode": "crop"}})
-    with pytest.raises(HTTPException, match="richiede un logits processor"):
+    with pytest.raises(HTTPException, match="needs a logits processor"):
         model_settings.save_settings("unlimited-ocr-2", {"generation": {"no_repeat_ngram_size": 35}})
 
     reset = model_settings.save_settings("teleocr", {})
@@ -262,7 +262,7 @@ def test_model_settings_use_official_qwen_generation_and_deepseek_n_gram_default
     assert saved["effective"]["workflow"] == {"ngram_size": 40, "window_size": 120}
     with pytest.raises(HTTPException, match="integer between 1 and 256"):
         model_settings.save_settings("deepseek-ocr", {"workflow": {"ngram_size": 0}})
-    with pytest.raises(HTTPException, match="logits processor previsto"):
+    with pytest.raises(HTTPException, match="logits processor declared by the model recipe"):
         model_settings.save_settings("deepseek-ocr", {"generation": {"no_repeat_ngram_size": 30}})
 
 
@@ -313,7 +313,7 @@ def test_mlx_model_settings_reject_unsupported_models_and_values(tmp_path, monke
     saved = model_settings.save_settings("paddleocr-vl", {"mlx": {"kv_bits": 4, "kv_quant_scheme": "uniform"}})
     assert saved["restart_required"] is True
     assert saved["effective"]["mlx"]["kv_bits"] == 4
-    with pytest.raises(HTTPException, match="non disponibili"):
+    with pytest.raises(HTTPException, match="not available for this model"):
         model_settings.save_settings("teleocr", {"mlx": {"kv_bits": 4}})
     with pytest.raises(HTTPException, match="mlx.kv_bits"):
         model_settings.save_settings("paddleocr-vl", {"mlx": {"kv_bits": 9}})
@@ -352,10 +352,10 @@ def test_mlx_variant_and_repetition_guard(tmp_path, monkeypatch):
     assert saved["effective"]["mlx"]["repetition_penalty"] == 1.15
     assert saved["effective"]["mlx"]["repetition_context_size"] == 256
 
-    with pytest.raises(HTTPException, match="variante"):
+    with pytest.raises(HTTPException, match="available variant"):
         model_settings.save_settings("qwen3-vl-8b", {"mlx": {"repo": "mlx-community/nope"}})
     # A model that does not declare the guard does not accept its fields.
-    with pytest.raises(HTTPException, match="non riconosciuto"):
+    with pytest.raises(HTTPException, match="unknown mlx parameter"):
         model_settings.save_settings("paddleocr-vl", {"mlx": {"repetition_penalty": 1.1}})
 
 
@@ -372,7 +372,7 @@ def test_qwen_mlx_guard_windows(tmp_path, monkeypatch):
     saved = model_settings.save_settings("qwen3-vl-8b", {"mlx": {"presence_context_size": 512}})
     assert saved["effective"]["mlx"]["presence_context_size"] == 512
     # A model without the guard does not accept the presence penalty's window.
-    with pytest.raises(HTTPException, match="non riconosciuto"):
+    with pytest.raises(HTTPException, match="unknown mlx parameter"):
         model_settings.save_settings("paddleocr-vl", {"mlx": {"presence_context_size": 256}})
 
 

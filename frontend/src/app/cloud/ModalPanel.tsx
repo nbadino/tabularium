@@ -5,7 +5,7 @@ import { apiGet, apiPost } from '../../lib/api'
 import { POLLING_QUERY_DEFAULTS, queryKeys } from '../../lib/queries'
 import { useConfirm } from '../confirm'
 import { saveInferenceToBackend, requireInferenceConnection } from '../inference'
-import { Badge, Field, Module } from '../ui'
+import { Badge, ErrorNotice, Field, Module } from '../ui'
 import type { ProviderPanelProps } from './CloudSetup'
 import { MODAL_TEMPLATES, MODAL_TEMPLATE_TARGET, TEMPLATE_BY_ADAPTER } from './modalTemplates'
 import { ProviderSection } from './ProviderSection'
@@ -42,6 +42,7 @@ export function ModalPanel({ adapterId, modelLabel, onSaved }: ProviderPanelProp
   const [keepWarm, setKeepWarm] = useState(readKeepWarm)
   const [busy, setBusy] = useState(false)
   const [notice, setNotice] = useState<string | null>(null)
+  const [error, setError] = useState<unknown>(null)
 
   // Every template has its own state/endpoint. Poll every 2s only while a Modal task is active;
   // stop rapid polling when idle or when the tab is hidden.
@@ -57,12 +58,13 @@ export function ModalPanel({ adapterId, modelLabel, onSaved }: ProviderPanelProp
   const connect = async () => {
     setBusy(true)
     setNotice(null)
+    setError(null)
     try {
       await apiPost('/system/cloud/modal/setup', {})
       setNotice(t('cloud.control.modalSetupStarted'))
       void queryClient.invalidateQueries({ queryKey: queryKeys.modalStatus(template) })
     } catch (e) {
-      setNotice(t('cloud.control.modalTaskError', { error: e instanceof Error ? e.message : String(e) }))
+      setError(e)
     } finally {
       setBusy(false)
     }
@@ -71,6 +73,7 @@ export function ModalPanel({ adapterId, modelLabel, onSaved }: ProviderPanelProp
   const deploy = async () => {
     setBusy(true)
     setNotice(null)
+    setError(null)
     try {
       await apiPost('/system/cloud/modal/deploy', {
         template,
@@ -80,7 +83,7 @@ export function ModalPanel({ adapterId, modelLabel, onSaved }: ProviderPanelProp
       setNotice(t('cloud.control.modalDeployStarted'))
       void queryClient.invalidateQueries({ queryKey: queryKeys.modalStatus(template) })
     } catch (e) {
-      setNotice(t('cloud.control.modalTaskError', { error: e instanceof Error ? e.message : String(e) }))
+      setError(e)
     } finally {
       setBusy(false)
     }
@@ -89,6 +92,7 @@ export function ModalPanel({ adapterId, modelLabel, onSaved }: ProviderPanelProp
   const publish = async () => {
     setBusy(true)
     setNotice(null)
+    setError(null)
     try {
       await apiPost('/system/cloud/modal/publish-checkpoint', {
         adapter_id: adapterId,
@@ -98,7 +102,7 @@ export function ModalPanel({ adapterId, modelLabel, onSaved }: ProviderPanelProp
       setNotice(t('cloud.control.modalCheckpointStarted'))
       void queryClient.invalidateQueries({ queryKey: queryKeys.modalStatus(template) })
     } catch (e) {
-      setNotice(t('cloud.control.modalTaskError', { error: e instanceof Error ? e.message : String(e) }))
+      setError(e)
     } finally {
       setBusy(false)
     }
@@ -112,12 +116,13 @@ export function ModalPanel({ adapterId, modelLabel, onSaved }: ProviderPanelProp
     if (!ok) return
     setBusy(true)
     setNotice(null)
+    setError(null)
     try {
       await apiPost('/system/cloud/modal/stop', { template })
       setNotice(t('cloud.control.modalStopStarted'))
       void queryClient.invalidateQueries({ queryKey: queryKeys.modalStatus(template) })
     } catch (e) {
-      setNotice(t('cloud.control.modalTaskError', { error: e instanceof Error ? e.message : String(e) }))
+      setError(e)
     } finally {
       setBusy(false)
     }
@@ -128,6 +133,7 @@ export function ModalPanel({ adapterId, modelLabel, onSaved }: ProviderPanelProp
     if (!endpoint) return
     const url = endpoint.replace(/\/$/, '') + '/v1'
     const target = MODAL_TEMPLATE_TARGET[template] ?? MODAL_TEMPLATE_TARGET.monkeyocrv2
+    setError(null)
     try {
       const connection = {
         enabled: true,
@@ -145,7 +151,7 @@ export function ModalPanel({ adapterId, modelLabel, onSaved }: ProviderPanelProp
       await saveInferenceToBackend(connection)
       onSaved()
     } catch (e) {
-      setNotice(t('cloud.control.modalTaskError', { error: e instanceof Error ? e.message : String(e) }))
+      setError(e)
     }
   }
 
@@ -202,6 +208,7 @@ export function ModalPanel({ adapterId, modelLabel, onSaved }: ProviderPanelProp
           </span>
         </label>
 
+        {error != null && <ErrorNotice error={error} onDismiss={() => setError(null)} />}
         {notice && (
           <div className="border border-[color:var(--color-rule)] bg-[color:var(--color-fill)] px-3 py-2 text-[12px]">
             {notice}

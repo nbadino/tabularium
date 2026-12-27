@@ -38,6 +38,7 @@ from ..services import rate_limit
 from ..services import security
 from ..services import setup_token
 from ..services.i18n import msg
+from ..errors import AppError
 
 router = APIRouter(tags=["auth"])
 
@@ -95,23 +96,23 @@ _DUMMY_SALT, _DUMMY_HASH = security.hash_password("tabularium-timing-equaliser")
 def setup_first_admin(payload: SetupIn, response: Response) -> UserOut:
     """Create the administrator at first start (only when no user exists)."""
     if not authsvc.auth_enabled():
-        raise HTTPException(status_code=400, detail="autenticazione disattivata")
+        raise AppError(400, 'auth_disabled')
     # The rate limit must survive a later application error too (for example setup already
     # completed), so it comes before the claim and on its own connection: two writers on the
     # same database would block each other.
     if not rate_limit.allow("setup"):
-        raise HTTPException(status_code=429, detail="troppi tentativi, riprova più tardi")
+        raise AppError(429, 'too_many_attempts')
 
     with connect() as conn:
         # Atomic claim of the first start: two concurrent requests cannot both pass the "no
         # users" check.
         conn.execute("BEGIN IMMEDIATE")
         if usersvc.count_users(conn) > 0:
-            raise HTTPException(status_code=409, detail="il primo avvio è già stato completato")
+            raise AppError(409, 'setup_done')
         # Checked after the 409, so a finished setup still says so; before the claim,
         # so a missing token creates nobody.
         if not setup_token.matches(payload.setup_token):
-            raise HTTPException(status_code=403, detail="token di configurazione mancante o errato: è nel log del server e in <data>/setup-token")
+            raise AppError(403, 'setup_token_invalid')
         admin = usersvc.create_user(
             conn, payload.username, payload.password, email=payload.email, role="admin",
             email_confirmed=True,
@@ -129,7 +130,7 @@ def setup_first_admin(payload: SetupIn, response: Response) -> UserOut:
 @router.post("/api/auth/login", response_model=UserOut)
 def login(payload: LoginIn, request: Request, response: Response) -> UserOut:
     if not authsvc.auth_enabled():
-        raise HTTPException(status_code=400, detail="autenticazione disattivata")
+        raise AppError(400, 'auth_disabled')
     # Per client and username, so nobody can lock another person out from elsewhere;
     # plus a wider per-client budget of *failures* against spraying many usernames
     # (successes do not count: a class behind one NAT must still be able to log in).
@@ -137,7 +138,7 @@ def login(payload: LoginIn, request: Request, response: Response) -> UserOut:
     client_key = f"login:{ip}:{payload.username.strip().lower()}"
     spray_key = f"login-failures:{ip}"
     if rate_limit.exhausted(spray_key, limit=50) or not rate_limit.allow(client_key):
-        raise HTTPException(status_code=429, detail="troppi tentativi, riprova più tardi")
+        raise AppError(429, 'too_many_attempts')
     with connect() as conn:
         row = conn.execute(
             "SELECT * FROM users WHERE username=?", (payload.username.strip(),)
@@ -145,10 +146,10 @@ def login(payload: LoginIn, request: Request, response: Response) -> UserOut:
     if row is None or not row["active"]:
         security.verify_password(payload.password, _DUMMY_SALT, _DUMMY_HASH)
         rate_limit.allow(spray_key, limit=50)
-        raise HTTPException(status_code=401, detail="credenziali non valide")
+        raise AppError(401, 'invalid_credentials')
     if not authsvc.check_password(row, payload.password):
         rate_limit.allow(spray_key, limit=50)
-        raise HTTPException(status_code=401, detail="credenziali non valide")
+        raise AppError(401, 'invalid_credentials')
     rate_limit.reset(client_key)
     with connect() as conn:
         token, expires = authsvc.create_session(row["id"])
@@ -169,16 +170,16 @@ def login(payload: LoginIn, request: Request, response: Response) -> UserOut:
 def register(payload: RegisterIn, request: Request, response: Response) -> UserOut:
     """Public registration, only when the administrator has opened it."""
     if not authsvc.auth_enabled():
-        raise HTTPException(status_code=400, detail="autenticazione disattivata")
+        raise AppError(400, 'auth_disabled')
     settings = settingssvc.get_app_settings()
     if not settings["allow_registration"]:
-        raise HTTPException(status_code=403, detail="la registrazione è chiusa dall'amministratore")
+        raise AppError(403, 'registration_closed')
     role = settings["default_new_user_role"]
     # The attempt is persisted before create_user: a duplicate username or a refused password
     # must not reset the limit either, and its connection stays separate from the one that
     # creates the user.
     if not rate_limit.allow(f"register:{_client_ip(request)}"):
-        raise HTTPException(status_code=429, detail="troppi tentativi, riprova più tardi")
+        raise AppError(429, 'too_many_attempts')
     with connect() as conn:
         user = usersvc.create_user(
             conn, payload.username, payload.password, email=payload.email, role=role
@@ -217,10 +218,10 @@ def update_me(
 ) -> UserOut:
     """Edit one's own profile: only the email (the username is immutable)."""
     if user.get("is_local"):
-        raise HTTPException(status_code=400, detail="la modalità locale non ha un profilo")
+        raise AppError(400, 'local_no_profile')
     # SSO links a login to the account holding the same email: only an admin may set it.
     if payload.email is not None and settingssvc.get_app_settings().get("oidc_enabled"):
-        raise HTTPException(status_code=403, detail="con l'accesso SSO l'email la imposta un amministratore")
+        raise AppError(403, 'email_set_by_admin_sso')
     with connect() as conn:
         updated = usersvc.update_user(conn, user["id"], email=payload.email)
     return UserOut(**updated)
@@ -231,7 +232,7 @@ def invite_status(token: str) -> InviteStatusOut:
     """State of an invitation: the acceptance page uses it to greet the guest before they choose
     a password. Public (the guest is not authenticated yet)."""
     if not authsvc.auth_enabled():
-        raise HTTPException(status_code=400, detail="autenticazione disattivata")
+        raise AppError(400, 'auth_disabled')
     with connect() as conn:
         row = usersvc.find_by_invite(conn, token)
     if row is None:
@@ -248,9 +249,9 @@ def invite_status(token: str) -> InviteStatusOut:
 def accept_invite(payload: InviteAcceptIn, request: Request, response: Response) -> UserOut:
     """Consume the invitation: the user chooses a password and stays signed in."""
     if not authsvc.auth_enabled():
-        raise HTTPException(status_code=400, detail="autenticazione disattivata")
+        raise AppError(400, 'auth_disabled')
     if not rate_limit.allow(f"invite:{_client_ip(request)}"):
-        raise HTTPException(status_code=429, detail="troppi tentativi, riprova più tardi")
+        raise AppError(429, 'too_many_attempts')
     with connect() as conn:
         user = usersvc.accept_invite(conn, payload.token, payload.password)
     token, expires = authsvc.create_session(user["id"])
@@ -271,9 +272,9 @@ def change_password(
     the current one stays valid so the change does not sign out whoever is making it.
     """
     if not authsvc.auth_enabled():
-        raise HTTPException(status_code=400, detail="autenticazione disattivata")
+        raise AppError(400, 'auth_disabled')
     if user.get("is_local"):
-        raise HTTPException(status_code=400, detail="la modalità locale non ha password")
+        raise AppError(400, 'local_no_password')
     from ..services import security  # noqa: PLC0415
 
     with connect() as conn:
@@ -282,7 +283,7 @@ def change_password(
         ).fetchone()
         if row is None or not authsvc.check_password(row, payload.current_password):
             # Not a 401: the session is valid, and the interface reads 401 as "signed out".
-            raise HTTPException(status_code=400, detail="password corrente non valida")
+            raise AppError(400, 'current_password_invalid')
         usersvc.set_password(conn, row["id"], payload.new_password)
         token = request.cookies.get(config.SESSION_COOKIE)
         if token:
@@ -299,7 +300,7 @@ def change_password(
 def _token_owner(user: dict = Depends(authsvc.get_current_user)) -> dict:
     """The signed-in user. A token never gets here: `get_current_user` refuses it."""
     if authsvc.is_local(user):
-        raise HTTPException(status_code=400, detail=msg("api_token_local", "it"))
+        raise AppError(400, 'api_token_local')
     return user
 
 
@@ -322,7 +323,7 @@ def create_api_token(payload: ApiTokenIn, user: dict = Depends(_token_owner)) ->
 @router.delete("/api/auth/tokens/{token_id}")
 def revoke_api_token(token_id: int, user: dict = Depends(_token_owner)) -> dict:
     if not tokenstore.delete(user["id"], token_id):
-        raise HTTPException(status_code=404, detail=msg("api_token_not_found", "it"))
+        raise AppError(404, 'api_token_not_found')
     with connect() as conn:
         auditsvc.record(conn, user, "api_token.revoked", resource_type="api_token", resource_id=token_id)
     return {"ok": True}
@@ -355,7 +356,7 @@ def _login_error(code: str) -> RedirectResponse:
 @router.get("/api/auth/oidc/start")
 def oidc_start(request: Request) -> RedirectResponse:
     if not authsvc.auth_enabled():
-        raise HTTPException(status_code=404, detail="autenticazione disattivata")
+        raise AppError(404, 'auth_disabled')
     setup = oidc.setup_from_settings(settingssvc.get_app_settings())
     try:
         target = oidc.authorization_url(setup, _callback_url(request))
@@ -373,7 +374,7 @@ def oidc_start(request: Request) -> RedirectResponse:
 @router.get("/api/auth/oidc/callback")
 def oidc_callback(request: Request, code: str = "", state: str = "") -> RedirectResponse:
     if not authsvc.auth_enabled():
-        raise HTTPException(status_code=404, detail="autenticazione disattivata")
+        raise AppError(404, 'auth_disabled')
     setup = oidc.setup_from_settings(settingssvc.get_app_settings())
     if not hmac.compare_digest(request.cookies.get(_OIDC_STATE_COOKIE, ""), state) or not state:
         return _login_error("oidc_state")
@@ -394,7 +395,10 @@ def oidc_callback(request: Request, code: str = "", state: str = "") -> Redirect
             )
         except HTTPException as exc:
             # A typed, never confirmed email is not proof of identity (see migration 23).
-            unconfirmed = exc.detail == usersvc.EMAIL_UNCONFIRMED
+            unconfirmed = (
+                getattr(exc, "code", None) == "email_unconfirmed"
+                or exc.detail == usersvc.EMAIL_UNCONFIRMED
+            )
             return _login_error("oidc_unconfirmed" if unconfirmed else "oidc_user")
     token, expires_at = authsvc.create_session(user["id"], request)
     response = RedirectResponse("/", status_code=303)

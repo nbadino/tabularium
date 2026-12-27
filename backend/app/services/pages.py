@@ -16,6 +16,7 @@ from ..adapters import pages as pagestore
 from ..db import connect
 from . import images as imgmod
 from . import scan as scanmod
+from ..errors import AppError
 
 THUMB_SIDE = 512
 PREVIEW_SIDE = 1600
@@ -153,10 +154,9 @@ def source_missing(page: sqlite3.Row) -> HTTPException:
         expected = page["abs_path"]
     except (KeyError, IndexError):
         expected = None
-    detail = "file sorgente non presente"
     if expected:
-        detail = f"{detail}: {expected}"
-    return HTTPException(status_code=404, detail=detail)
+        return AppError(404, "source_not_found_at", params={"path": expected})
+    return AppError(404, "source_not_found")
 
 
 def _load_source_image(page: sqlite3.Row, use_deskew: bool = True) -> Image.Image | None:
@@ -292,11 +292,11 @@ def ensure_transform_preview(page: sqlite3.Row, kind: str) -> Path:
         source = candidate_path(page["id"])
         image = Image.open(source) if source.exists() else None
     else:
-        raise HTTPException(status_code=400, detail="transform_preview_kind_invalid")
+        raise AppError(400, 'transform_preview_kind_invalid')
     if expected.exists():
         return expected
     if image is None:
-        raise HTTPException(status_code=404, detail="transform_preview_missing")
+        raise AppError(404, 'transform_preview_missing')
     expected.parent.mkdir(parents=True, exist_ok=True)
     preview = image.convert("RGB")
     preview.thumbnail((PREVIEW_SIDE, PREVIEW_SIDE), Image.Resampling.LANCZOS)
@@ -368,7 +368,7 @@ def crop_block_image(page: sqlite3.Row, bbox: tuple[int, int, int, int]) -> Imag
         (max(0, x1), max(0, y1), min(img.width, x2), min(img.height, y2))
     )
     if crop.width <= 0 or crop.height <= 0:
-        raise HTTPException(status_code=400, detail="crop vuoto")
+        raise AppError(400, 'crop_empty')
     # Convert after cropping: the conversion is per pixel, so the result is the
     # same as converting the whole page, on a few thousand pixels instead of 11 million.
     return crop.convert("RGB")
@@ -472,7 +472,7 @@ def _level_path(page_id: int, level: int) -> Path:
 def ensure_tile(page: sqlite3.Row, level: int, x: int, y: int) -> Path:
     """Generate a JPEG tile on demand, cached per page/level."""
     if not (0 <= level <= 8 and x >= 0 and y >= 0):
-        raise HTTPException(status_code=400, detail="tile non valido")
+        raise AppError(400, 'tile_invalid')
     out = tile_path(page["id"], level, x, y)
     if out.exists():
         return out
@@ -486,7 +486,7 @@ def ensure_tile(page: sqlite3.Row, level: int, x: int, y: int) -> Path:
     max_x = (width + TILE_SIZE - 1) // TILE_SIZE
     max_y = (height + TILE_SIZE - 1) // TILE_SIZE
     if x >= max_x or y >= max_y:
-        raise HTTPException(status_code=404, detail="tile fuori immagine")
+        raise AppError(404, 'tile_out_image')
     level_file = _level_path(page["id"], level)
     if level_file.exists():
         resized = Image.open(level_file)
@@ -542,7 +542,7 @@ def _compute_readiness(
 
     page = pagestore.get(page_id)
     if page is None:
-        raise HTTPException(status_code=404, detail="pagina non trovata")
+        raise AppError(404, 'page_not_found')
     blocks = pagestore.ordered_blocks(page_id, conn)
     errors: list[str] = []
     warnings: list[str] = []
@@ -652,17 +652,14 @@ def approve_page(
         readiness = _compute_readiness(conn, page_id, lang=lang)
         page = pagestore.get(page_id)
         if page is None:
-            raise HTTPException(status_code=404, detail="pagina non trovata")
+            raise AppError(404, 'page_not_found')
         gold = _gold_pages(conn, page["project_id"])
         if page_id in gold:
             if not pagestore.has_passing_review(page_id, conn):
                 readiness["errors"].append(msg("gold_review", lang))
                 readiness["ready"] = False
         if not readiness["ready"]:
-            raise HTTPException(
-                status_code=409,
-                detail={"message": msg("page_not_ready", lang), **readiness},
-            )
+            raise AppError(409, "page_not_ready", extra=readiness)
         pagestore.set_status(page_id, "approved", conn)
         auditsvc.record(
             conn, actor, "page.approved", resource_type="page", resource_id=page_id,

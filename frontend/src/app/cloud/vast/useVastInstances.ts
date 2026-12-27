@@ -3,6 +3,7 @@ import { useQuery } from '@tanstack/react-query'
 import { useI18n } from '../../../i18n'
 import { apiPost } from '../../../lib/api'
 import { POLLING_QUERY_DEFAULTS, queryKeys } from '../../../lib/queries'
+import { describeError } from '../../../lib/errors'
 import { useConfirm } from '../../confirm'
 import type { RentedInstance } from '../types'
 import { resolveSshEndpoint } from './endpoint'
@@ -17,7 +18,7 @@ interface Options extends Feedback {
 }
 
 /** Step 2: the account's instances, the one being worked on and how to reach it. */
-export function useVastInstances({ account, tunnel, notify, setBusy }: Options) {
+export function useVastInstances({ account, tunnel, notify, reportError, setBusy }: Options) {
   const { t } = useI18n()
   const confirm = useConfirm()
   const [items, setItems] = useState<RentedInstance[]>([])
@@ -83,7 +84,10 @@ export function useVastInstances({ account, tunnel, notify, setBusy }: Options) 
         )
       }
     } catch (e) {
-      if (!quiet) notify(t('cloud.control.loadError', { error: String(e) }))
+      if (!quiet) {
+        if (reportError) reportError(e)
+        else notify(describeError(e).messaggio)
+      }
     } finally {
       if (!quiet) setBusy(false)
     }
@@ -190,7 +194,8 @@ export function useVastInstances({ account, tunnel, notify, setBusy }: Options) 
       )
       await load()
     } catch (e) {
-      notify(t('cloud.control.commandError', { error: String(e) }))
+      if (reportError) reportError(e)
+      else notify(describeError(e).messaggio)
     } finally {
       setBusy(false)
     }
@@ -219,7 +224,8 @@ export function useVastInstances({ account, tunnel, notify, setBusy }: Options) 
           : res.message || t('cloud.control.sshCheckFailed', { host, port: String(port) }),
       )
     } catch (e) {
-      notify(t('cloud.control.sshCheckFailed', { host, port: String(port) }) + ` ${String(e)}`)
+      if (reportError) reportError(e)
+      else notify(describeError(e).messaggio)
     } finally {
       setDirectChecking(false)
     }

@@ -1,6 +1,7 @@
 import { useEffect, useState } from 'react'
 import { useI18n } from '../../../i18n'
 import { apiDelete, apiGet, apiPost } from '../../../lib/api'
+import { describeError } from '../../../lib/errors'
 import type { Feedback } from './feedback'
 import type { VastAccount, VastSshKey } from './types'
 
@@ -14,7 +15,7 @@ interface Options extends Feedback {
 }
 
 /** Step 1: the API key, the account behind it and the SSH key registered on it. */
-export function useVastAccount({ notify, setBusy, resolveMonkeyRef, onSetup }: Options) {
+export function useVastAccount({ notify, reportError, setBusy, resolveMonkeyRef, onSetup }: Options) {
   const { t } = useI18n()
   const [apiKey, setApiKey] = useState('')
   const [keySaved, setKeySaved] = useState(false)
@@ -72,7 +73,8 @@ export function useVastAccount({ notify, setBusy, resolveMonkeyRef, onSetup }: O
       setApiKey('')
       notify(t('cloud.control.keyForgotten'))
     } catch (e) {
-      notify(t('cloud.control.loadError', { error: String(e) }))
+      if (reportError) reportError(e)
+      else notify(describeError(e).messaggio)
     }
   }
 
@@ -107,7 +109,8 @@ export function useVastAccount({ notify, setBusy, resolveMonkeyRef, onSetup }: O
       await resolveMonkeyRef()
       await onSetup()
     } catch (e) {
-      notify(t('cloud.control.setupError', { error: String(e) }))
+      if (reportError) reportError(e)
+      else notify(describeError(e).messaggio)
     } finally {
       setBusy(false)
     }

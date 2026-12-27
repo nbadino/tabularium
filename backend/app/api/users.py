@@ -10,6 +10,7 @@ from ..services import auth as authsvc
 from ..services import security
 from ..services import users as usersvc
 from ..services import audit as auditsvc
+from ..errors import AppError
 
 router = APIRouter(tags=["users"], dependencies=[Depends(authsvc.get_current_user)])
 
@@ -67,11 +68,11 @@ def invite_user(user_id: int, _admin: dict = Depends(_admin)) -> UserCreatedOut:
     """Generate (or renew) the invitation link of an existing user."""
     # R12: an invitation sets a password without asking for the current one.
     if user_id == _admin["id"]:
-        raise HTTPException(status_code=400, detail="usa il cambio password per il tuo account")
+        raise AppError(400, 'self_password_reset')
     with connect() as conn:
         user = usersvc.get_user(conn, user_id)
         if user is None:
-            raise HTTPException(status_code=404, detail="utente non trovato")
+            raise AppError(404, 'user_not_found')
         token, _expires = usersvc.generate_invite(conn, user_id)
         auditsvc.record(conn, _admin, "user.invited", resource_type="user", resource_id=user_id)
         out = usersvc.user_out(usersvc.get_user(conn, user_id))
@@ -87,17 +88,14 @@ def update_user(
     with connect() as conn:
         target = usersvc.get_user(conn, user_id)
         if target is None:
-            raise HTTPException(status_code=404, detail="utente non trovato")
+            raise AppError(404, 'user_not_found')
         if admin["id"] == target["id"] and payload.role not in (None, "admin"):
-            raise HTTPException(status_code=400, detail="non si può declassare l'ultimo amministratore")
+            raise AppError(400, 'self_demote')
         if payload.active is False and admin["id"] == target["id"]:
-            raise HTTPException(status_code=400, detail="non si può disattivare il proprio account")
+            raise AppError(400, 'self_deactivate')
         if payload.active is False:
             if userstore.owned_projects(user_id, conn):
-                raise HTTPException(
-                    status_code=409,
-                    detail="trasferisci prima la proprietà dei progetti dell'utente",
-                )
+                raise AppError(409, 'transfer_ownership_first')
         if target["role"] == "admin" and payload.role not in (None, "admin") and admin["id"] != target["id"]:
             _guard_demote(conn, target["id"])
         user = usersvc.update_user(
@@ -117,10 +115,10 @@ def reset_password(
     # R12: no self reset. Your own password goes through change-password, which
     # asks for the current one.
     if user_id == _admin["id"]:
-        raise HTTPException(status_code=400, detail="usa il cambio password per il tuo account")
+        raise AppError(400, 'self_password_reset')
     with connect() as conn:
         if usersvc.get_user(conn, user_id) is None:
-            raise HTTPException(status_code=404, detail="utente non trovato")
+            raise AppError(404, 'user_not_found')
         # Temporary password chosen by the admin: the user will have to change it at first
         # login, so the admin does not keep knowing the real one.
         usersvc.set_password(conn, user_id, payload.password, must_change=True)
@@ -136,16 +134,13 @@ def delete_user(user_id: int, admin: dict = Depends(_admin)) -> None:
     with connect() as conn:
         target = usersvc.get_user(conn, user_id)
         if target is None:
-            raise HTTPException(status_code=404, detail="utente non trovato")
+            raise AppError(404, 'user_not_found')
         if target["id"] == admin["id"]:
-            raise HTTPException(status_code=400, detail="non si può eliminare il proprio account")
+            raise AppError(400, 'self_delete')
         if target["role"] == "admin":
             _guard_demote(conn, target["id"])
         if userstore.owned_projects(user_id, conn):
-            raise HTTPException(
-                status_code=409,
-                detail="trasferisci prima la proprietà dei progetti dell'utente",
-            )
+            raise AppError(409, 'transfer_ownership_first')
         usersvc.delete_user(conn, user_id)
         auditsvc.record(conn, admin, "user.deleted", resource_type="user", resource_id=user_id)
 
@@ -153,4 +148,4 @@ def delete_user(user_id: int, admin: dict = Depends(_admin)) -> None:
 def _guard_demote(conn, user_id: int) -> None:
     """Refuse to take the admin role away from the instance's last administrator."""
     if usersvc.count_admins(conn) <= 1:
-        raise HTTPException(status_code=400, detail="non si può eliminare o declassare l'ultimo amministratore")
+        raise AppError(400, 'last_admin')

@@ -24,6 +24,7 @@ from ..adapters import runs as runstore
 from . import hardware, inference, ocr as ocrmod, prefill, run_documents
 from .i18n import msg
 from .model_adapters import get_adapter
+from ..errors import AppError
 
 log = logging.getLogger(__name__)
 
@@ -139,7 +140,7 @@ def _run_out(row, *, include_items: bool = True, results: str | int = "all") -> 
 def get_run(run_id: int, *, results: str | int = "all") -> dict[str, Any]:
     row = runstore.get(run_id)
     if row is None:
-        raise HTTPException(status_code=404, detail="sessione di riconoscimento non trovata")
+        raise AppError(404, 'recognition_session_not_found')
     return _run_out(row, results=results)
 
 
@@ -166,15 +167,15 @@ def create_run(
 ) -> dict[str, Any]:
     unique_ids = list(dict.fromkeys(int(value) for value in page_ids))
     if not unique_ids:
-        raise HTTPException(status_code=422, detail="seleziona almeno una pagina")
+        raise AppError(422, 'select_a_page')
     if len(unique_ids) > 10000:
-        raise HTTPException(status_code=422, detail="una sessione può contenere al massimo 10000 pagine")
+        raise AppError(422, 'session_page_cap')
     if engine not in {"model", "ocr"}:
-        raise HTTPException(status_code=422, detail="motore di riconoscimento non valido")
+        raise AppError(422, 'recognition_engine_invalid')
     if mode not in {"merge", "replace_drafts", "replace_all"}:
-        raise HTTPException(status_code=422, detail="modalità di aggiornamento non valida")
+        raise AppError(422, 'update_mode_invalid')
     if stop_policy not in {"none", "disable_inference"}:
-        raise HTTPException(status_code=422, detail="politica di arresto non valida")
+        raise AppError(422, 'stop_policy_invalid')
 
     if engine == "model" and profile_id is not None:
         return _create_profile_run(
@@ -184,7 +185,7 @@ def create_run(
 
     cfg = inference.get_inference_config()
     if engine == "model" and not cfg.get("enabled", True):
-        raise HTTPException(status_code=409, detail="attiva un modello prima di avviare il riconoscimento")
+        raise AppError(409, "activate_model_first")
     if engine == "model":
         _refuse_host_blocked(str(cfg.get("adapter_id") or ""), lang)
         _refuse_unsupported_document(model_mode, str(cfg.get("adapter_id") or ""), lang)
@@ -205,10 +206,7 @@ def create_run(
                 except Exception:
                     pass
             if not probe.get("ok"):
-                raise HTTPException(
-                    status_code=409,
-                    detail=msg("model_endpoint_unreachable", lang, url=cfg.get("url") or ""),
-                )
+                raise AppError(409, 'model_endpoint_unreachable', params={'url': cfg.get('url') or ''})
 
         # OCR is an alternative local path: it must not inherit the provider of the previously
         # configured model endpoint (for example Vast.ai), otherwise history and lifecycle
@@ -235,18 +233,11 @@ def create_run(
             } if engine == "model" else None,
         )
     except runstore.ModelBusy as exc:
-        raise HTTPException(
-            status_code=409,
-            detail=f"the model is already processing session #{exc.run_id}",
-        ) from exc
+        raise AppError(409, "recognition_model_busy", params={"run": exc.run_id}) from exc
     except runstore.PagesBusy as exc:
-        raise HTTPException(
-            status_code=409, detail=msg("pages_in_active_run", lang, run=exc.run_id)
-        ) from exc
+        raise AppError(409, 'pages_in_active_run', params={'run': exc.run_id}) from exc
     except runstore.MissingPages as exc:
-        raise HTTPException(
-            status_code=404, detail="una o più pagine non appartengono al progetto"
-        ) from exc
+        raise AppError(404, 'consensus_pages_missing') from exc
     _start_worker(run_id)
     return get_run(run_id)
 
@@ -259,7 +250,7 @@ def _refuse_host_blocked(adapter_id: str, lang: str | None) -> None:
 
     blocker = model_registry.host_blocker(adapter_id) if adapter_id else None
     if blocker:
-        raise HTTPException(status_code=409, detail=msg(f"model_host_{blocker}", lang))
+        raise AppError(409, f'model_host_{blocker}')
 
 
 def _refuse_unsupported_document(model_mode: str, adapter_id: str, lang: str | None) -> None:
@@ -274,7 +265,7 @@ def _refuse_unsupported_document(model_mode: str, adapter_id: str, lang: str | N
     except ValueError:
         supported = False
     if not supported:
-        raise HTTPException(status_code=422, detail=msg("model_no_document_mode", lang))
+        raise AppError(422, 'model_no_document_mode')
 
 
 def _create_profile_run(
@@ -298,7 +289,7 @@ def _create_profile_run(
 
     profile = profilestore.get(profile_id)
     if profile is None or profile["name"] == "legacy-active":
-        raise HTTPException(status_code=404, detail=msg("saved_model_not_found", lang))
+        raise AppError(404, 'saved_model_not_found')
     model_keys.require_usable(profile, owner_id, lang)
     _refuse_host_blocked(str(profile.get("model_adapter_id") or ""), lang)
     _refuse_unsupported_document(model_mode, str(profile.get("model_adapter_id") or ""), lang)
@@ -318,9 +309,9 @@ def _create_profile_run(
             profile_id=profile_id,
         )
     except runstore.PagesBusy as exc:
-        raise HTTPException(status_code=409, detail=msg("pages_in_active_run", lang, run=exc.run_id)) from exc
+        raise AppError(409, 'pages_in_active_run', params={'run': exc.run_id}) from exc
     except runstore.MissingPages as exc:
-        raise HTTPException(status_code=404, detail="una o più pagine non appartengono al progetto") from exc
+        raise AppError(404, 'consensus_pages_missing') from exc
     _start_worker(run_id)
     return get_run(run_id)
 
@@ -479,8 +470,8 @@ def _worker(run_id: int, cancel: threading.Event) -> None:
                 try:
                     key = model_keys.key_for(profile, run["owner_id"])
                 except model_keys.MissingKey as exc:
-                    # Stored in Italian, the source language `localize_detail` reads back.
-                    raise RuntimeError(msg("saved_model_key_missing", "it", name=exc.name)) from exc
+                    # Stored in English, the default language `localize_detail` reads back.
+                    raise RuntimeError(msg("saved_model_key_missing", name=exc.name)) from exc
                 client = inference.client_for_profile(profile, api_key=key)
         engine = ocrmod.OcrEngine() if run["engine"] == "ocr" else None
         if engine is not None and not engine.available:
@@ -963,7 +954,7 @@ def _set_paused(run_id: int, paused: bool, lang: str | None = None) -> dict[str,
             else:
                 _PAUSED.discard(run_id)
     if not live or run["state"] not in {"queued", "running"}:
-        raise HTTPException(status_code=409, detail=msg("run_not_active", lang))
+        raise AppError(409, 'run_not_active')
     runstore.set_paused(run["job_id"], paused)
     return get_run(run_id, results="none")
 
@@ -982,14 +973,14 @@ def retry_failed_run(
 ) -> dict[str, Any]:
     run = get_run(run_id)
     if run["state"] in {"queued", "running"}:
-        raise HTTPException(status_code=409, detail="attendi la fine della sessione prima di riprovare")
+        raise AppError(409, 'wait_session_end')
     page_ids = [
         int(item["page_id"])
         for item in run["items"]
         if item["state"] in {"failed", "cancelled"}
     ]
     if not page_ids:
-        raise HTTPException(status_code=409, detail="questa sessione non contiene pagine da riprovare")
+        raise AppError(409, 'session_no_retry_pages')
     # A run on a saved model is retried on the same model (with the retrier's key),
     # never on whatever model is active now.
     profile_id = (
@@ -1032,7 +1023,7 @@ def export_run(run_id: int, scope: str, collection: int | str | None = None) -> 
     (an id, or `"none"` for the pages without one)."""
     run = get_run(run_id)
     if scope not in {"raw", "reviewed"}:
-        raise HTTPException(status_code=422, detail="export non valido")
+        raise AppError(422, 'export_invalid')
     items = run["items"]
     collection_out = None
     if collection is not None:

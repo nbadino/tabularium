@@ -8,6 +8,7 @@
 import { useRef, useState } from 'react'
 import { useI18n } from '../i18n'
 import { apiGet, apiPost, apiPut } from '../lib/api'
+import { describeError } from '../lib/errors'
 import type { PageItem, PrefillEngines, TableDetectOut, TableDetectRequest, TableGrid, TableSaveOut } from '../lib/types'
 import type { PageBlocks } from './usePageBlocks'
 import type { RemoteChanges } from './useRemoteChanges'
@@ -101,7 +102,7 @@ export function useTableGrids({ page, blocks, remote, engines, onSaved }: {
       })
     } catch (e) {
       bumpTable(serverId)
-      setRedetect({ serverId, state: 'error', message: String(e) })
+      setRedetect({ serverId, state: 'error', message: describeError(e).messaggio })
     }
   }
 

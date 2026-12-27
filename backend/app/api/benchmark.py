@@ -7,12 +7,14 @@ only produces a report on disk.
 from __future__ import annotations
 
 import json
+import logging
 from pathlib import Path
 
-from fastapi import APIRouter, Depends, HTTPException, Request
+from fastapi import APIRouter, Depends, Request
 from pydantic import BaseModel, Field
 
 from ..db import connect
+from ..errors import raise_mapped_error
 from ..services import auth as authsvc
 from ..services import benchmark as benchmod
 from ..services import dataset_builder as builder
@@ -25,6 +27,7 @@ router = APIRouter(
     tags=["benchmark"],
     dependencies=[Depends(authsvc.get_current_user)],
 )
+logger = logging.getLogger(__name__)
 
 
 class BenchmarkTarget(BaseModel):
@@ -82,7 +85,7 @@ def run_benchmark(
             lang=lang,
         )
     except ValueError as exc:
-        raise HTTPException(status_code=400, detail=str(exc)) from exc
+        raise_mapped_error(400, "benchmark_failed", exc, logger=logger)
 
 
 @router.get("/api/projects/{project_id}/benchmark/status")

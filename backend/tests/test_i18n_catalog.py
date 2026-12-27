@@ -96,3 +96,94 @@ def test_a_client_without_a_language_gets_english() -> None:
     assert parse_lang(None) == "en"
     assert parse_lang("de-DE,de;q=0.9") == "en"
     assert parse_lang("it-IT,it;q=0.9") == "it"
+
+
+def test_every_error_code_is_in_all_i18n_catalogs() -> None:
+    """Every canonical AppError code must have translations in it, en, and fr."""
+    from app.errors import ERROR_CODES
+
+    for lang in i18n.SUPPORTED:
+        missing = sorted(ERROR_CODES - set(i18n.CATALOG[lang]))
+        assert not missing, f"ERROR_CODES missing in i18n.{lang}: {missing}"
+
+
+def test_no_raw_http_exception_raises_in_backend_app() -> None:
+    """Backend routes and services must raise AppError / raise_mapped_error, never raw HTTPException.
+
+    Specifically blocks regressions that pass `detail=str(exc)` or hardcoded Italian strings
+    directly to `HTTPException(...)`.
+    """
+    import ast
+    from pathlib import Path
+
+    app_dir = Path(__file__).resolve().parents[1] / "app"
+    violations: list[str] = []
+    for path in sorted(app_dir.rglob("*.py")):
+        if path.name == "errors.py":
+            continue
+        tree = ast.parse(path.read_text(encoding="utf-8"))
+        for node in ast.walk(tree):
+            if not isinstance(node, ast.Call):
+                continue
+            func_name = getattr(node.func, "id", getattr(node.func, "attr", ""))
+            if func_name == "HTTPException":
+                violations.append(f"{path.relative_to(app_dir)}:{node.lineno} raw HTTPException(...)")
+    assert not violations, "Use AppError or raise_mapped_error instead of HTTPException:\n" + "\n".join(violations)
+
+
+def test_all_app_error_codes_are_registered() -> None:
+    """Every string literal code passed to AppError(...) or raise_mapped_error(...) must be in ERROR_CODES."""
+    import ast
+    from pathlib import Path
+
+    from app.errors import ERROR_CODES
+
+    app_dir = Path(__file__).resolve().parents[1] / "app"
+    unregistered: list[str] = []
+    for path in sorted(app_dir.rglob("*.py")):
+        if path.name == "errors.py":
+            continue
+        tree = ast.parse(path.read_text(encoding="utf-8"))
+        for node in ast.walk(tree):
+            if not isinstance(node, ast.Call):
+                continue
+            func_name = getattr(node.func, "id", getattr(node.func, "attr", ""))
+            if func_name not in {"AppError", "raise_mapped_error"}:
+                continue
+            code_node = None
+            if len(node.args) >= 2:
+                code_node = node.args[1]
+            for kw in node.keywords:
+                if kw.arg == "code":
+                    code_node = kw.value
+            if isinstance(code_node, ast.Constant) and isinstance(code_node.value, str):
+                if code_node.value not in ERROR_CODES:
+                    unregistered.append(f"{path.relative_to(app_dir)}:{node.lineno} {code_node.value!r}")
+    assert not unregistered, "Unregistered error codes:\n" + "\n".join(unregistered)
+
+
+def test_no_hardcoded_italian_msg_calls_in_backend_app() -> None:
+    """Backend code must not hardcode Italian in i18n.msg(..., 'it') calls."""
+    import ast
+    from pathlib import Path
+
+    app_dir = Path(__file__).resolve().parents[1] / "app"
+    violations: list[str] = []
+    for path in sorted(app_dir.rglob("*.py")):
+        if path.name == "i18n.py":
+            continue
+        tree = ast.parse(path.read_text(encoding="utf-8"))
+        for node in ast.walk(tree):
+            if not isinstance(node, ast.Call):
+                continue
+            func_name = getattr(node.func, "id", getattr(node.func, "attr", ""))
+            if func_name != "msg":
+                continue
+            lang_node = node.args[1] if len(node.args) >= 2 else None
+            for kw in node.keywords:
+                if kw.arg == "lang":
+                    lang_node = kw.value
+            if isinstance(lang_node, ast.Constant) and lang_node.value == "it":
+                violations.append(f"{path.relative_to(app_dir)}:{node.lineno} hardcoded msg(..., 'it')")
+    assert not violations, "Do not hardcode 'it' in i18n.msg():\n" + "\n".join(violations)
+

@@ -2,9 +2,10 @@
 from __future__ import annotations
 
 import json
+import logging
 import shutil
 
-from fastapi import APIRouter, Depends, HTTPException, Request
+from fastapi import APIRouter, Depends, Request
 from typing import Literal
 
 from pydantic import BaseModel, Field
@@ -17,11 +18,13 @@ from ..services import paddle_dataset
 from ..services.i18n import msg, parse_lang
 from ..services import auth as authsvc
 from .deps import require_resource
+from ..errors import AppError, raise_mapped_error
 
 router = APIRouter(
     tags=["datasets"],
     dependencies=[Depends(authsvc.get_current_user)],
 )
+logger = logging.getLogger(__name__)
 
 
 class DatasetScope(BaseModel):
@@ -83,9 +86,9 @@ def build_dataset(
             scope=payload.scope.model_dump(),
         )
     except collectionsvc.ScopeError as exc:
-        raise HTTPException(status_code=exc.status, detail=msg(exc.code, lang)) from exc
+        raise AppError(exc.status, exc.code) from exc
     except ValueError as exc:
-        raise HTTPException(status_code=400, detail=str(exc)) from exc
+        raise_mapped_error(400, "dataset_export_failed", exc, logger=logger)
 
 
 @router.get("/api/projects/{project_id}/datasets")
@@ -137,7 +140,7 @@ def build_paddle_dataset(
             project_id, payload.split_ratio, payload.seed, payload.approved_only
         )
     except (OSError, ValueError) as exc:
-        raise HTTPException(status_code=400, detail=str(exc)) from exc
+        raise_mapped_error(400, "dataset_export_failed", exc, logger=logger)
 
 
 @router.post("/api/projects/{project_id}/datasets/export/{format_name}")
@@ -149,5 +152,5 @@ def export_dataset_format(
     """Export the same ground truth in a format not tied to ms-swift."""
     _require_project(project_id)
     if format_name not in {"internal", "coco", "html", "page", "alto"}:
-        raise HTTPException(status_code=400, detail="formato non supportato: internal|coco|html|page|alto")
+        raise AppError(400, 'format_unsupported')
     return export_formats.export_formats(project_id, (format_name,))

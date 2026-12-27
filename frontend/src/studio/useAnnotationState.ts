@@ -1,5 +1,6 @@
 import { useCallback, useEffect, useRef, useState } from 'react'
 import { ApiError, apiGet, apiPut } from '../lib/api'
+import { describeError } from '../lib/errors'
 import { bboxPoints, toPage } from '../lib/coords'
 import type { BlockBulkWrite, BlockListOut, BlockOut, LabelDef, PageItem, TableGrid, TableGridOut, TableSaveOut } from '../lib/types'
 import type { DisplayBlock, SaveStatus, Tool } from './types'
@@ -515,7 +516,7 @@ export function useAnnotationState(
         return
       }
       if (conflict) conflictRef.current = true
-      setSave({ state: conflict ? 'conflict' : 'error', message: String(e) })
+      setSave({ state: conflict ? 'conflict' : 'error', message: describeError(e).messaggio })
     }
   }, [page, ratio, hist, clearDirty])
 
