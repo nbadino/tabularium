@@ -6,6 +6,7 @@
  * current password — the temporary one just used to sign in.
  */
 import { useState } from 'react'
+import type { SubmitEvent } from 'react'
 import { apiPost } from '../lib/api'
 import { Field, PasswordInput } from '../app/ui'
 import { LocaleSwitch } from '../app/LocaleSwitch'
@@ -25,7 +26,7 @@ export default function SetPasswordPage() {
   const mismatch = confirm.length > 0 && next !== confirm
   const valid = current.length > 0 && next.length >= 8 && next === confirm && !busy
 
-  const submit = async (e: React.FormEvent) => {
+  const submit = async (e: SubmitEvent<HTMLFormElement>) => {
     e.preventDefault()
     if (!valid) return
     setBusy(true)

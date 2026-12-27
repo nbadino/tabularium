@@ -59,7 +59,7 @@ export function ConfirmProvider({ children }: { children: ReactNode }) {
   const value = useMemo(() => confirm, [confirm])
 
   return (
-    <ConfirmContext.Provider value={value}>
+    <ConfirmContext value={value}>
       {children}
       {request && (
         <Modal
@@ -81,7 +81,7 @@ export function ConfirmProvider({ children }: { children: ReactNode }) {
           </p>
         </Modal>
       )}
-    </ConfirmContext.Provider>
+    </ConfirmContext>
   )
 }
 

@@ -26,7 +26,7 @@ vi.mock('react-konva', () => ({
   Layer: React.forwardRef(
     ({ children, listening }: { children?: React.ReactNode; listening?: boolean }, ref) => {
       if (ref && typeof ref === 'object' && 'current' in ref) {
-        ;(ref as React.MutableRefObject<unknown>).current = {
+        ;(ref as React.RefObject<unknown>).current = {
           opacity: vi.fn(),
           getCanvas: () => ({ _canvas: mockImageCanvas }),
         }

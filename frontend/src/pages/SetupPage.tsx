@@ -8,6 +8,7 @@
  * (created in local mode) are assigned to this account.
  */
 import { useState } from 'react'
+import type { SubmitEvent } from 'react'
 import { Field, PasswordInput } from '../app/ui'
 import { LogoMark } from '../app/Logo'
 import { LocaleSwitch } from '../app/LocaleSwitch'
@@ -32,7 +33,7 @@ export default function SetupPage() {
   const [error, setError] = useState<string | null>(null)
   const [busy, setBusy] = useState(false)
 
-  const submit = async (e: React.FormEvent) => {
+  const submit = async (e: SubmitEvent<HTMLFormElement>) => {
     e.preventDefault()
     if (!setupToken.trim() || !username.trim() || !password) {
       setError(

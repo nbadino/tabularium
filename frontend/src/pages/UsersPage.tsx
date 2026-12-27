@@ -5,7 +5,8 @@
  * deletion. The backend protects the sensitive rules (no self-demotion, no deleting the last
  * admin); here the controls disable the commands that would end in a 400.
  */
-import { FormEvent, useEffect, useState } from 'react'
+import { useEffect, useState } from 'react'
+import type { SubmitEvent } from 'react'
 import { apiDelete, apiGet, apiPatch, apiPost } from '../lib/api'
 import type { User, UserCreated } from '../lib/types'
 import { Collapsible, ErrorNotice, Field, Modal, Module, PageHeader, PasswordInput, Select } from '../app/ui'
@@ -50,7 +51,7 @@ export default function UsersPage() {
     void load()
   }, [])
 
-  const create = async (e: FormEvent) => {
+  const create = async (e: SubmitEvent<HTMLFormElement>) => {
     e.preventDefault()
     const cleanUser = username.trim()
     if (!cleanUser) {

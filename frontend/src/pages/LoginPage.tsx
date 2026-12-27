@@ -6,6 +6,7 @@
  * link at the bottom of the card.
  */
 import { useState } from 'react'
+import type { SubmitEvent } from 'react'
 import { Field, PasswordInput } from '../app/ui'
 import { LogoMark } from '../app/Logo'
 import { LocaleSwitch } from '../app/LocaleSwitch'
@@ -40,7 +41,7 @@ export default function LoginPage() {
   const [ssoError] = useState(() => new URLSearchParams(window.location.search).get('auth_error'))
   const [busy, setBusy] = useState(false)
 
-  const submit = async (e: React.FormEvent) => {
+  const submit = async (e: SubmitEvent<HTMLFormElement>) => {
     e.preventDefault()
     if (!username.trim() || !password) {
       setError(t('auth.fillRequired'))

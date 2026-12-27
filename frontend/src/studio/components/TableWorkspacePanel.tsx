@@ -1,5 +1,5 @@
 import { lazy, Suspense, useCallback, useEffect, useRef, useState } from 'react'
-import type { MutableRefObject } from 'react'
+import type { RefObject } from 'react'
 import type { HeaderTemplate, KnownTableHeader, KnownTableHeadersOut, TableCell, TableGrid, TableGridOut, TableCheck, TableChecksOut } from '../../lib/types'
 import { applyHeaderTemplate, setVerified, deleteTrack, emptyGrid, extractHeaderTemplate, fillDown, insertTrack, joinColumns, mergeKeepsEveryText, mergeRange, normalizeColumn, fractionsColumn, splitCell, transformColumnCase } from '../../lib/grid'
 import type { CellChoice, ColumnOp, SheetSelection, TrackOp, UniverController } from './UniverSheet'
@@ -160,7 +160,7 @@ export function TableWorkspacePanel({
    * Receives a function that saves at once what the autosave has not saved yet: whoever closes
    * the view (the second window) calls it first.
    */
-  flushRef?: MutableRefObject<(() => Promise<void>) | null>
+  flushRef?: RefObject<(() => Promise<void>) | null>
   /** Whether the user can modify project-level settings like the virtual keyboard. */
   canEdit?: boolean
 }) {

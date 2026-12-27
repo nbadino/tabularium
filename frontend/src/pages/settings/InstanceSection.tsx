@@ -5,7 +5,8 @@
  * — but writing belongs to the administrator. Whoever is not one sees the fields off *and* the
  * row that explains why: a form disabled without a written reason is a dead end.
  */
-import { FormEvent, useEffect, useState } from 'react'
+import { useEffect, useState } from 'react'
+import type { SubmitEvent } from 'react'
 import { NavLink } from 'react-router'
 import { apiGet, apiPut } from '../../lib/api'
 import type { InstanceSettings } from '../../lib/types'
@@ -55,7 +56,7 @@ export default function InstanceSection({ isAdmin }: SectionProps) {
       .catch(setError)
   }, [])
 
-  const save = async (e: FormEvent) => {
+  const save = async (e: SubmitEvent<HTMLFormElement>) => {
     e.preventDefault()
     if (!settings) return
     setBusy(true)
