@@ -278,6 +278,7 @@ ERROR_CODES: frozenset[str] = frozenset({
     "zip_chunk_too_large",
     "zip_job_not_found",
     "zip_target_ambiguous",
+    "zip_too_large",
 })
 
 

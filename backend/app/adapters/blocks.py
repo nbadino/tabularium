@@ -42,6 +42,14 @@ class PageWriter:
         ).fetchone()
         return int(row[0] or 0)
 
+    def next_order_idx(self, page_id: int) -> int:
+        """Next reading-order index after any blocks currently on `page_id`."""
+        row = self._conn.execute(
+            "SELECT COALESCE(MAX(order_idx), -1) FROM blocks WHERE page_id=?",
+            (page_id,),
+        ).fetchone()
+        return int(row[0]) + 1 if row is not None else 0
+
     # --- writes --------------------------------------------------------
     def replace_blocks(
         self, page_id: int, mode: str, *, clear_consensus: bool = True
@@ -112,6 +120,7 @@ class PageWriter:
         order_idx: int,
         prefill_source: str,
         recognition_run_id: int | None = None,
+        kind: str = "rect",
     ) -> int:
         cursor = self._conn.execute(
             "INSERT INTO blocks (page_id, label, kind, points, content, order_idx, "
@@ -119,7 +128,7 @@ class PageWriter:
             (
                 page_id,
                 label,
-                "rect",
+                kind,
                 json.dumps(points),
                 content,
                 order_idx,
