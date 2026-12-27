@@ -18,13 +18,10 @@ from ..services import auth as authsvc
 from ..services import custom_models as custom_models_svc
 from ..services import hardware, inference, model_registry, model_support, serve_manager, huggingface_auth
 from ..services.model_adapters import get_adapter
+from .deps import AdminUser, CurrentUser
 
 router = APIRouter(tags=["models"], dependencies=[Depends(authsvc.get_current_user)])
 logger = logging.getLogger(__name__)
-
-
-def _admin(user: dict = Depends(authsvc.get_current_user)) -> dict:
-    return authsvc.require_admin(user)
 
 
 @router.get("/api/models")
@@ -39,7 +36,7 @@ def list_model_support() -> dict:
 
 
 @router.post("/api/models/custom")
-def add_custom_model(payload: dict, _admin: dict = Depends(_admin)) -> dict:
+def add_custom_model(payload: dict, _admin: AdminUser) -> dict:
     """Add any model (any Hugging Face repo): same principle as LM Studio, no block by size —
     only the `model_registry.vram_warning` notice once downloaded."""
     try:
@@ -49,7 +46,7 @@ def add_custom_model(payload: dict, _admin: dict = Depends(_admin)) -> dict:
 
 
 @router.delete("/api/models/custom/{adapter_id}")
-def remove_custom_model(adapter_id: str, _admin: dict = Depends(_admin)) -> dict:
+def remove_custom_model(adapter_id: str, _admin: AdminUser) -> dict:
     """Remove a custom model completely (definition + weights when downloaded).
 
     Different from `DELETE /api/models/{adapter_id}`, which on a custom model deletes only the
@@ -62,17 +59,17 @@ def remove_custom_model(adapter_id: str, _admin: dict = Depends(_admin)) -> dict
 
 
 @router.get("/api/models/huggingface/auth")
-def huggingface_auth_status(_admin: dict = Depends(_admin)) -> dict:
+def huggingface_auth_status(_admin: AdminUser) -> dict:
     return huggingface_auth.status()
 
 
 @router.post("/api/models/huggingface/auth/start")
-def huggingface_auth_start(_admin: dict = Depends(_admin)) -> dict:
+def huggingface_auth_start(_admin: AdminUser) -> dict:
     return huggingface_auth.start()
 
 
 @router.post("/api/models/huggingface/auth/token")
-def huggingface_auth_token(payload: dict, _admin: dict = Depends(_admin)) -> dict:
+def huggingface_auth_token(payload: dict, _admin: AdminUser) -> dict:
     """Connect the account with a user token: the only mechanism the Hub exposes."""
     try:
         return huggingface_auth.connect(str(payload.get("token") or ""))
@@ -81,12 +78,12 @@ def huggingface_auth_token(payload: dict, _admin: dict = Depends(_admin)) -> dic
 
 
 @router.post("/api/models/huggingface/auth/logout")
-def huggingface_auth_logout(_admin: dict = Depends(_admin)) -> dict:
+def huggingface_auth_logout(_admin: AdminUser) -> dict:
     return huggingface_auth.disconnect()
 
 
 @router.post("/api/models/{adapter_id}/download")
-def download_model(adapter_id: str, _admin: dict = Depends(_admin)) -> dict:
+def download_model(adapter_id: str, _admin: AdminUser) -> dict:
     try:
         return model_registry.start_download(adapter_id)
     except ValueError as exc:
@@ -94,7 +91,7 @@ def download_model(adapter_id: str, _admin: dict = Depends(_admin)) -> dict:
 
 
 @router.post("/api/models/{adapter_id}/download/cancel")
-def cancel_model_download(adapter_id: str, _admin: dict = Depends(_admin)) -> dict:
+def cancel_model_download(adapter_id: str, _admin: AdminUser) -> dict:
     try:
         return model_registry.cancel_download(adapter_id)
     except ValueError as exc:
@@ -102,7 +99,7 @@ def cancel_model_download(adapter_id: str, _admin: dict = Depends(_admin)) -> di
 
 
 @router.get("/api/models/{adapter_id}/download/stream")
-def stream_model_download(adapter_id: str, _user: dict = Depends(authsvc.get_current_user)) -> StreamingResponse:
+def stream_model_download(adapter_id: str, _user: CurrentUser) -> StreamingResponse:
     async def gen():
         last = None
         idle = 0
@@ -131,7 +128,7 @@ def stream_model_download(adapter_id: str, _user: dict = Depends(authsvc.get_cur
 
 
 @router.delete("/api/models/{adapter_id}")
-def delete_model(adapter_id: str, _admin: dict = Depends(_admin)) -> dict:
+def delete_model(adapter_id: str, _admin: AdminUser) -> dict:
     try:
         return model_registry.delete_model(adapter_id)
     except ValueError as exc:
@@ -167,7 +164,7 @@ def serve_status() -> dict:
 
 
 @router.post("/api/models/{adapter_id}/serve/start", status_code=202)
-def serve_start(adapter_id: str, payload: dict | None = None, _admin: dict = Depends(_admin)) -> dict:
+def serve_start(adapter_id: str, _admin: AdminUser, payload: dict | None = None) -> dict:
     """Start the local server for `adapter_id` and point the active inference endpoint at it —
     the same effect as configuring it by hand in Settings, but with one click from the model
     registry."""
@@ -208,6 +205,6 @@ def serve_start(adapter_id: str, payload: dict | None = None, _admin: dict = Dep
 
 
 @router.post("/api/models/serve/stop")
-def serve_stop(_admin: dict = Depends(_admin)) -> dict:
+def serve_stop(_admin: AdminUser) -> dict:
     st = serve_manager.stop()
     return {"running": st.running}

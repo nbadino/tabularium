@@ -7,26 +7,27 @@ from __future__ import annotations
 
 import logging
 
-from fastapi import APIRouter, Depends
+from fastapi import APIRouter
 
 from ..errors import raise_mapped_error
 from ..schemas import SettingsIn, SettingsOut
 from ..services import auth as authsvc
 from ..services import settings as settingssvc
+from .deps import CurrentUser
 
 router = APIRouter(tags=["settings"])
 logger = logging.getLogger(__name__)
 
 
 @router.get("/api/settings", response_model=SettingsOut)
-def get_settings(_user: dict = Depends(authsvc.get_current_user)) -> SettingsOut:
+def get_settings(_user: CurrentUser) -> SettingsOut:
     return SettingsOut(**settingssvc.get_app_settings())
 
 
 @router.put("/api/settings", response_model=SettingsOut)
 def update_settings(
     payload: SettingsIn,
-    _user: dict = Depends(authsvc.get_current_user),
+    _user: CurrentUser,
 ) -> SettingsOut:
     authsvc.require_admin(_user)
     updates = payload.model_dump(exclude_none=True)

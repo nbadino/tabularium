@@ -13,13 +13,10 @@ from fastapi import APIRouter, Depends
 from ..services import auth as authsvc
 from ..models import monkeyocrv2 as reference
 from ..errors import AppError, raise_mapped_error
+from .deps import AdminUser
 
 router = APIRouter(tags=["cloud"], dependencies=[Depends(authsvc.get_current_user)])
 logger = logging.getLogger(__name__)
-
-
-def _admin(user: dict = Depends(authsvc.get_current_user)) -> dict:
-    return authsvc.require_admin(user)
 
 
 def _credential(payload: dict, raw_key: str = "api_key", ref_key: str = "credential_ref") -> str:
@@ -36,7 +33,7 @@ def _credential(payload: dict, raw_key: str = "api_key", ref_key: str = "credent
 
 # --- Gestione Tunnel SSH da UI ------------------------------------------------
 @router.get("/api/system/cloud/tunnel")
-def get_cloud_tunnel(_admin: dict = Depends(_admin)) -> dict:
+def get_cloud_tunnel(_admin: AdminUser) -> dict:
     """Return the state of the SSH tunnel managed by the backend."""
     from ..services import cloud_manager
 
@@ -56,7 +53,7 @@ def get_cloud_tunnel(_admin: dict = Depends(_admin)) -> dict:
 
 
 @router.post("/api/system/cloud/tunnel/start")
-def start_cloud_tunnel(payload: dict, _admin: dict = Depends(_admin)) -> dict:
+def start_cloud_tunnel(payload: dict, _admin: AdminUser) -> dict:
     """Start an SSH tunnel in the background."""
     from ..services import cloud_manager
 
@@ -110,7 +107,7 @@ def start_cloud_tunnel(payload: dict, _admin: dict = Depends(_admin)) -> dict:
 
 
 @router.post("/api/system/cloud/tunnel/stop")
-def stop_cloud_tunnel(_admin: dict = Depends(_admin)) -> dict:
+def stop_cloud_tunnel(_admin: AdminUser) -> dict:
     """Stop the background SSH tunnel."""
     from ..services import cloud_manager
 
@@ -120,7 +117,7 @@ def stop_cloud_tunnel(_admin: dict = Depends(_admin)) -> dict:
 
 # --- Managing Vast.ai instances from the UI ------------------------------------
 @router.post("/api/system/cloud/vast/instances")
-def get_vast_instances(payload: dict, _admin: dict = Depends(_admin)) -> dict:
+def get_vast_instances(payload: dict, _admin: AdminUser) -> dict:
     """Fetch the Vast.ai account's instances."""
     from ..services import cloud_manager
 
@@ -136,7 +133,7 @@ def get_vast_instances(payload: dict, _admin: dict = Depends(_admin)) -> dict:
 
 
 @router.post("/api/system/cloud/vast/offers")
-def search_vast_offers(payload: dict, _admin: dict = Depends(_admin)) -> dict:
+def search_vast_offers(payload: dict, _admin: AdminUser) -> dict:
     """Search Vast.ai offers without renting anything."""
     from ..services import cloud_manager
 
@@ -163,7 +160,7 @@ def search_vast_offers(payload: dict, _admin: dict = Depends(_admin)) -> dict:
 
 
 @router.post("/api/system/cloud/vast/rent")
-def rent_vast(payload: dict, _admin: dict = Depends(_admin)) -> dict:
+def rent_vast(payload: dict, _admin: AdminUser) -> dict:
     """Rent the selected offer, after an explicit confirmation in the UI."""
     from ..services import cloud_manager
 
@@ -202,7 +199,7 @@ def rent_vast(payload: dict, _admin: dict = Depends(_admin)) -> dict:
 
 
 @router.post("/api/system/cloud/vast/rent-training")
-def rent_training(payload: dict, _admin: dict = Depends(_admin)) -> dict:
+def rent_training(payload: dict, _admin: AdminUser) -> dict:
     """Rent and prepare a Vast host for training on its own (M18).
 
     Finds the cheapest offer that meets the minimums, rents it with `prepare_training` (onstart
@@ -293,7 +290,7 @@ def rent_training(payload: dict, _admin: dict = Depends(_admin)) -> dict:
 
 
 @router.post("/api/system/cloud/vast/control")
-def control_vast(payload: dict, _admin: dict = Depends(_admin)) -> dict:
+def control_vast(payload: dict, _admin: AdminUser) -> dict:
     """Start or pause a Vast.ai instance from the UI."""
     from ..services import cloud_manager
 
@@ -314,7 +311,7 @@ def control_vast(payload: dict, _admin: dict = Depends(_admin)) -> dict:
 
 # --- Vast.ai: guided first configuration ---------------------------------------
 @router.post("/api/system/cloud/vast/account")
-def vast_account(payload: dict, _admin: dict = Depends(_admin)) -> dict:
+def vast_account(payload: dict, _admin: AdminUser) -> dict:
     """Preflight: validate the API key and report the account's remaining credit."""
     from ..services import cloud_manager
 
@@ -325,7 +322,7 @@ def vast_account(payload: dict, _admin: dict = Depends(_admin)) -> dict:
 
 
 @router.get("/api/system/cloud/vast/ssh-key")
-def get_vast_ssh_key(_admin: dict = Depends(_admin)) -> dict:
+def get_vast_ssh_key(_admin: AdminUser) -> dict:
     """State of the SSH key dedicated to the cloud (never the private key in the response)."""
     from ..services import cloud_manager
 
@@ -343,7 +340,7 @@ def get_vast_ssh_key(_admin: dict = Depends(_admin)) -> dict:
 
 
 @router.post("/api/system/cloud/vast/ssh-key")
-def ensure_vast_ssh_key(payload: dict, _admin: dict = Depends(_admin)) -> dict:
+def ensure_vast_ssh_key(payload: dict, _admin: AdminUser) -> dict:
     """Generate the dedicated key and register it on the Vast.ai account.
 
     Idempotent: running it again on an account already configured creates no duplicates. With
@@ -365,7 +362,7 @@ def ensure_vast_ssh_key(payload: dict, _admin: dict = Depends(_admin)) -> dict:
 
 
 @router.post("/api/system/cloud/vast/instance")
-def get_vast_instance(payload: dict, _admin: dict = Depends(_admin)) -> dict:
+def get_vast_instance(payload: dict, _admin: AdminUser) -> dict:
     """State of a single instance: the wizard polls it."""
     from ..services import cloud_manager
 
@@ -380,7 +377,7 @@ def get_vast_instance(payload: dict, _admin: dict = Depends(_admin)) -> dict:
 
 
 @router.post("/api/system/cloud/vast/hostkey")
-def pin_vast_host_key(payload: dict, _admin: dict = Depends(_admin)) -> dict:
+def pin_vast_host_key(payload: dict, _admin: AdminUser) -> dict:
     """Pin the instance's host key in the known_hosts the tunnel uses."""
     from ..services import cloud_manager
 
@@ -398,7 +395,7 @@ def pin_vast_host_key(payload: dict, _admin: dict = Depends(_admin)) -> dict:
 
 
 @router.get("/api/system/cloud/vast/monkeyocr-ref")
-def resolve_monkeyocr_ref(_admin: dict = Depends(_admin)) -> dict:
+def resolve_monkeyocr_ref(_admin: AdminUser) -> dict:
     """A pinnable ref of the official runner, so the user does not type SHAs by hand."""
     from ..services import cloud_manager
 
@@ -409,7 +406,7 @@ def resolve_monkeyocr_ref(_admin: dict = Depends(_admin)) -> dict:
 
 
 @router.get("/api/system/cloud/vast/models")
-def list_vast_models(_admin: dict = Depends(_admin)) -> dict:
+def list_vast_models(_admin: AdminUser) -> dict:
     """Models that can be served on rented GPUs, with the recipe that governs them."""
     from ..services import serve_recipes
 
@@ -417,7 +414,7 @@ def list_vast_models(_admin: dict = Depends(_admin)) -> dict:
 
 
 @router.post("/api/system/cloud/vast/provision")
-def provision_vast_server(payload: dict, _admin: dict = Depends(_admin)) -> dict:
+def provision_vast_server(payload: dict, _admin: AdminUser) -> dict:
     """Deliver the setup script to the instance over SSH and start it in the background.
 
     No published commit is needed: the script sent is the one of the local checkout, so the
@@ -451,7 +448,7 @@ def provision_vast_server(payload: dict, _admin: dict = Depends(_admin)) -> dict
 
 
 @router.post("/api/system/cloud/vast/publish-checkpoint")
-def publish_vast_checkpoint(payload: dict, _admin: dict = Depends(_admin)) -> dict:
+def publish_vast_checkpoint(payload: dict, _admin: AdminUser) -> dict:
     """Transfer a local fine-tuned checkpoint and serve it on Vast.ai."""
     from ..services import cloud_manager
 
@@ -480,7 +477,7 @@ def publish_vast_checkpoint(payload: dict, _admin: dict = Depends(_admin)) -> di
 
 
 @router.post("/api/system/cloud/vast/ssh-check")
-def check_vast_ssh(payload: dict, _admin: dict = Depends(_admin)) -> dict:
+def check_vast_ssh(payload: dict, _admin: AdminUser) -> dict:
     """SSH preflight: check the endpoint before spending a preparation on it.
 
     It holds both for the endpoint published by Vast.ai and for the one typed by hand in the
@@ -504,7 +501,7 @@ def check_vast_ssh(payload: dict, _admin: dict = Depends(_admin)) -> dict:
 
 
 @router.post("/api/system/cloud/vast/provision/log")
-def read_provision_log(payload: dict, _admin: dict = Depends(_admin)) -> dict:
+def read_provision_log(payload: dict, _admin: AdminUser) -> dict:
     """Tail of the remote setup log: it is the progress shown in the wizard."""
     from ..services import cloud_manager
 
@@ -527,7 +524,7 @@ def read_provision_log(payload: dict, _admin: dict = Depends(_admin)) -> dict:
 
 # --- Gestione Pod RunPod da UI -------------------------------------------------
 @router.post("/api/system/cloud/runpod/pods")
-def get_runpod_pods(payload: dict, _admin: dict = Depends(_admin)) -> dict:
+def get_runpod_pods(payload: dict, _admin: AdminUser) -> dict:
     """Fetch the RunPod account's Pods."""
     from ..services import cloud_manager
 
@@ -543,7 +540,7 @@ def get_runpod_pods(payload: dict, _admin: dict = Depends(_admin)) -> dict:
 
 
 @router.post("/api/system/cloud/runpod/create")
-def create_runpod(payload: dict, _admin: dict = Depends(_admin)) -> dict:
+def create_runpod(payload: dict, _admin: AdminUser) -> dict:
     """Create a persistent Pod after the administrator's explicit confirmation."""
     from ..services import cloud_manager
 
@@ -567,7 +564,7 @@ def create_runpod(payload: dict, _admin: dict = Depends(_admin)) -> dict:
 
 
 @router.post("/api/system/cloud/runpod/control")
-def control_runpod(payload: dict, _admin: dict = Depends(_admin)) -> dict:
+def control_runpod(payload: dict, _admin: AdminUser) -> dict:
     """Start or pause a RunPod Pod from the UI."""
     from ..services import cloud_manager
 
@@ -588,7 +585,7 @@ def control_runpod(payload: dict, _admin: dict = Depends(_admin)) -> dict:
 
 # --- Gestione Modal Serverless da UI -------------------------------------------
 @router.get("/api/system/cloud/modal")
-def get_modal_status(template: str | None = None, _admin: dict = Depends(_admin)) -> dict:
+def get_modal_status(_admin: AdminUser, template: str | None = None) -> dict:
     """Modal state for a template: CLI, token, task in progress, endpoint of the last deploy."""
     from ..services import modal_manager
 
@@ -599,7 +596,7 @@ def get_modal_status(template: str | None = None, _admin: dict = Depends(_admin)
 
 
 @router.post("/api/system/cloud/modal/setup")
-def start_modal_setup(_admin: dict = Depends(_admin)) -> dict:
+def start_modal_setup(_admin: AdminUser) -> dict:
     """Modal authentication: opens the browser to approve the token."""
     from ..services import modal_manager
 
@@ -611,7 +608,7 @@ def start_modal_setup(_admin: dict = Depends(_admin)) -> dict:
 
 
 @router.post("/api/system/cloud/modal/deploy")
-def start_modal_deploy(payload: dict, _admin: dict = Depends(_admin)) -> dict:
+def start_modal_deploy(payload: dict, _admin: AdminUser) -> dict:
     """Deploy the chosen serverless vLLM template (image + weights + endpoint)."""
     from ..services import modal_manager
 
@@ -630,7 +627,7 @@ def start_modal_deploy(payload: dict, _admin: dict = Depends(_admin)) -> dict:
 
 
 @router.post("/api/system/cloud/modal/publish-checkpoint")
-def publish_modal_checkpoint(payload: dict, _admin: dict = Depends(_admin)) -> dict:
+def publish_modal_checkpoint(payload: dict, _admin: AdminUser) -> dict:
     """Upload a complete fine-tuned checkpoint to the Modal volume and deploy it."""
     from ..services import modal_manager
 
@@ -651,7 +648,7 @@ def publish_modal_checkpoint(payload: dict, _admin: dict = Depends(_admin)) -> d
 
 
 @router.post("/api/system/cloud/modal/stop")
-def stop_modal_app(payload: dict, _admin: dict = Depends(_admin)) -> dict:
+def stop_modal_app(payload: dict, _admin: AdminUser) -> dict:
     """Stop the selected Modal app and end its containers."""
     from ..services import modal_manager
 

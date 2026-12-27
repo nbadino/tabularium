@@ -23,9 +23,9 @@ from ..services.i18n import msg, parse_lang
 from ..services import auth as authsvc
 from ..services import audit as auditsvc
 from ..services import page_work as worksvc
-from .deps import require_resource
+from .deps import ResourceRead, ResourceWrite
 import json
-from typing import Literal
+from typing import Annotated, Literal
 from pydantic import BaseModel, Field
 from ..errors import AppError, raise_mapped_error
 
@@ -57,6 +57,7 @@ def _get_page_or_404(page_id: int):
 def list_pages(
     project_id: int,
     request: Request,
+    _auth: ResourceRead,
     page_type: str | None = None,
     status: str | None = None,
     # A collection id, or `none` for the pages without a collection.
@@ -64,11 +65,10 @@ def list_pages(
     # No default cap: a fixed one (200, then 10,000) silently truncated large
     # corpora, and the pages beyond it could not be seen anywhere. Callers
     # that want fewer pages ask for them.
-    limit: int | None = Query(default=None, ge=1),
+    limit: Annotated[int | None, Query(ge=1)] = None,
     # Only the pages created after this id: the poll during an import fetches
     # the new ones, not the whole project again every 3 seconds.
-    after_id: int | None = Query(default=None, ge=0),
-    _auth: dict = Depends(require_resource(write=False)),
+    after_id: Annotated[int | None, Query(ge=0)] = None,
 ) -> Response:
     if collection is not None and collection != "none" and not collection.isdigit():
         lang = parse_lang(request.headers.get("accept-language"))
@@ -158,7 +158,7 @@ def _save_sums() -> None:
 @router.get("/api/projects/{project_id}/sum-failures", response_model=ProjectSumsOut)
 def project_sum_failures(
     project_id: int,
-    _auth: dict = Depends(require_resource(write=False)),
+    _auth: ResourceRead,
 ) -> ProjectSumsOut:
     """How many sums do not add up, page by page: the page list shows it next
     to the status, so one knows where to look without opening every table.
@@ -169,7 +169,7 @@ def project_sum_failures(
 @router.get("/api/projects/{project_id}/review-queue", response_model=ReviewQueueOut)
 def project_review_queue(
     project_id: int,
-    _auth: dict = Depends(require_resource(write=False)),
+    _auth: ResourceRead,
 ) -> dict:
     """The pages left to review, the most doubtful first (`services/review_queue.py`)."""
     return review_queue.build(project_id, _current_sums(project_id).pages)
@@ -222,7 +222,7 @@ def _project_sums(project_id: int) -> ProjectSumsOut:
 def update_page(
     page_id: int,
     payload: PageUpdate,
-    user: dict = Depends(require_resource(write=True)),
+    user: ResourceWrite,
 ) -> PageOut:
     updates = payload.model_dump(exclude_unset=True)
     if not updates:
@@ -255,7 +255,7 @@ def update_page(
 def page_readiness(
     page_id: int,
     request: Request,
-    _auth: dict = Depends(require_resource(write=False)),
+    _auth: ResourceRead,
 ) -> dict:
     lang = parse_lang(request.headers.get("accept-language"))
     return pagesvc.compute_readiness(page_id, lang=lang)
@@ -265,8 +265,8 @@ def page_readiness(
 def approve_page(
     page_id: int,
     request: Request,
+    user: ResourceWrite,
     payload: BulkApproveIn | None = None,
-    user: dict = Depends(require_resource(write=True)),
 ) -> dict:
     lang = parse_lang(request.headers.get("accept-language"))
     confirm_drafts = bool(payload and payload.confirm_drafts)
@@ -297,7 +297,7 @@ def approve_pages_bulk(
     project_id: int,
     payload: BulkApproveIn,
     request: Request,
-    user: dict = Depends(require_resource(write=True)),
+    user: ResourceWrite,
 ) -> dict:
     """Approve the project's pages in bulk (with `confirm_drafts`, the drafts too)."""
     lang = parse_lang(request.headers.get("accept-language"))
@@ -318,7 +318,7 @@ def approve_pages_bulk(
 @router.get("/api/pages/{page_id}/reviews")
 def page_reviews(
     page_id: int,
-    _auth: dict = Depends(require_resource(write=False)),
+    _auth: ResourceRead,
 ) -> dict:
     _get_page_or_404(page_id)
     return {
@@ -334,7 +334,7 @@ def page_reviews(
 def add_page_review(
     page_id: int,
     payload: ReviewIn,
-    _auth: dict = Depends(require_resource(write=True)),
+    _auth: ResourceWrite,
 ) -> dict:
     _get_page_or_404(page_id)
     with connect() as conn:
@@ -353,7 +353,7 @@ def add_page_review(
 @router.get("/api/pages/{page_id}/thumbnail")
 def page_thumbnail(
     page_id: int,
-    _auth: dict = Depends(require_resource(write=False)),
+    _auth: ResourceRead,
 ) -> FileResponse:
     page = _get_page_or_404(page_id)
     thumb = pagesvc.ensure_thumbnail(page)
@@ -367,7 +367,7 @@ def page_thumbnail(
 @router.get("/api/pages/{page_id}/preview")
 def page_preview(
     page_id: int,
-    _auth: dict = Depends(require_resource(write=False)),
+    _auth: ResourceRead,
 ) -> FileResponse:
     page = _get_page_or_404(page_id)
     preview = pagesvc.ensure_preview(page)
@@ -396,8 +396,8 @@ def _drop_transform(page_id: int) -> None:
 @router.post("/api/pages/{page_id}/deskew")
 def deskew_page(
     page_id: int,
-    confirm: bool = Query(default=False, description="delete the blocks already annotated"),
-    _auth: dict = Depends(require_resource(write=True)),
+    _auth: ResourceWrite,
+    confirm: Annotated[bool, Query(description="delete the blocks already annotated")] = False,
 ) -> dict:
     """Straighten the page (text deskew). Changes the coordinates: requires a page without
     blocks, or ?confirm=true to delete them and start over."""
@@ -445,8 +445,8 @@ def deskew_page(
 @router.delete("/api/pages/{page_id}/deskew")
 def deskew_remove(
     page_id: int,
-    confirm: bool = Query(default=False, description="delete the blocks already annotated"),
-    _auth: dict = Depends(require_resource(write=True)),
+    _auth: ResourceWrite,
+    confirm: Annotated[bool, Query(description="delete the blocks already annotated")] = False,
 ) -> dict:
     """Remove every saved transformation and go back to the original image."""
     page = _get_page_or_404(page_id)
@@ -472,8 +472,8 @@ class RotateRequest(BaseModel):
 def rotate_page_endpoint(
     page_id: int,
     payload: RotateRequest,
-    confirm: bool = Query(default=False, description="delete the blocks already annotated"),
-    _auth: dict = Depends(require_resource(write=True)),
+    _auth: ResourceWrite,
+    confirm: Annotated[bool, Query(description="delete the blocks already annotated")] = False,
 ) -> dict:
     """Losslessly rotate the page master by 90, 180, or 270 degrees clockwise.
 
@@ -514,8 +514,8 @@ class TransformCandidateRequest(BaseModel):
 def align_page_endpoint(
     page_id: int,
     payload: AlignRequest,
-    confirm: bool = Query(default=False, description="delete the blocks already annotated"),
-    _auth: dict = Depends(require_resource(write=True)),
+    _auth: ResourceWrite,
+    confirm: Annotated[bool, Query(description="delete the blocks already annotated")] = False,
 ) -> dict:
     """Align the page with a chosen quality level: basic = rotation only, medium/high = official
     MonkeyOCRv2 preprocessor. Changes the coordinates: requires a page without blocks or
@@ -598,7 +598,7 @@ def _transform_state(page_id: int) -> dict:
 @router.get("/api/pages/{page_id}/transform")
 def transform_state(
     page_id: int,
-    _auth: dict = Depends(require_resource(write=False)),
+    _auth: ResourceRead,
 ) -> dict:
     with connect() as conn:
         _get_page_or_404(page_id)
@@ -609,7 +609,7 @@ def transform_state(
 def transform_preview(
     page_id: int,
     kind: str,
-    _auth: dict = Depends(require_resource(write=False)),
+    _auth: ResourceRead,
 ) -> FileResponse:
     with connect() as conn:
         page = _get_page_or_404(page_id)
@@ -621,7 +621,7 @@ def transform_preview(
 def generate_transform_candidate(
     page_id: int,
     payload: TransformCandidateRequest,
-    _auth: dict = Depends(require_resource(write=True)),
+    _auth: ResourceWrite,
 ) -> dict:
     """Generate a lossless proposal without changing canvas, crops or annotations."""
     from ..services import dewarp
@@ -671,8 +671,8 @@ def generate_transform_candidate(
 @router.post("/api/pages/{page_id}/transform/accept")
 def accept_transform_candidate(
     page_id: int,
-    confirm: bool = Query(default=False, description="delete the blocks already annotated"),
-    _auth: dict = Depends(require_resource(write=True)),
+    _auth: ResourceWrite,
+    confirm: Annotated[bool, Query(description="delete the blocks already annotated")] = False,
 ) -> dict:
     """Atomically promote the proposal to master after an explicit confirmation."""
     candidate = pagesvc.candidate_path(page_id)
@@ -722,7 +722,7 @@ def accept_transform_candidate(
 @router.delete("/api/pages/{page_id}/transform/candidate")
 def reject_transform_candidate(
     page_id: int,
-    _auth: dict = Depends(require_resource(write=True)),
+    _auth: ResourceWrite,
 ) -> dict:
     with connect() as conn:
         _get_page_or_404(page_id)
@@ -738,7 +738,7 @@ class DeletePagesIn(BaseModel):
 def delete_page(
     page_id: int,
     request: Request,
-    user: dict = Depends(require_resource(write=True)),
+    user: ResourceWrite,
 ) -> dict:
     """Delete a single page from its project (never touches external source files)."""
     row = _get_page_or_404(page_id)
@@ -757,7 +757,7 @@ def delete_project_pages(
     project_id: int,
     payload: DeletePagesIn,
     request: Request,
-    user: dict = Depends(require_resource(write=True)),
+    user: ResourceWrite,
 ) -> dict:
     """Delete selected pages from a project (never touches external source files)."""
     lang = parse_lang(request.headers.get("accept-language"))
@@ -776,7 +776,7 @@ def page_tile(
     level: int,
     x: int,
     y: int,
-    _auth: dict = Depends(require_resource(write=False)),
+    _auth: ResourceRead,
 ) -> FileResponse:
     with connect() as conn:
         page = _get_page_or_404(page_id)

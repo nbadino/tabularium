@@ -15,7 +15,7 @@ from ..services import inference, prefill as prefillsvc
 from ..services import ocr as ocrmod
 from ..services.i18n import msg, parse_lang
 from ..services import auth as authsvc
-from .deps import require_resource
+from .deps import ResourceWrite
 from ..errors import AppError
 
 
@@ -84,7 +84,7 @@ def prelabel(
     project_id: int,
     payload: PrelabelRequest,
     request: Request,
-    _auth: dict = Depends(require_resource(write=True)),
+    _auth: ResourceWrite,
 ) -> dict:
     from ..api.projects import _get_project_or_404  # noqa: PLC0415
 
@@ -129,7 +129,7 @@ def prelabel_stream(
     project_id: int,
     payload: PrelabelRequest,
     request: Request,
-    _auth: dict = Depends(require_resource(write=True)),
+    _auth: ResourceWrite,
 ):
     """Same prefill, answered as events (SSE): ``output`` events for the vLLM deltas and
     ``block`` for every block written, so the UI shows the decoding and then the parsed

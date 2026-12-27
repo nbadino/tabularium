@@ -17,7 +17,7 @@ from ..services import export_formats
 from ..services import paddle_dataset
 from ..services.i18n import msg, parse_lang
 from ..services import auth as authsvc
-from .deps import require_resource
+from .deps import ResourceRead, ResourceWrite
 from ..errors import AppError, raise_mapped_error
 
 router = APIRouter(
@@ -67,7 +67,7 @@ def build_dataset(
     project_id: int,
     payload: BuildRequest,
     request: Request,
-    _auth: dict = Depends(require_resource(write=True)),
+    _auth: ResourceWrite,
 ) -> dict:
     lang = parse_lang(request.headers.get("accept-language"))
     _require_project(project_id)
@@ -96,7 +96,7 @@ def build_dataset(
 @router.get("/api/projects/{project_id}/datasets")
 def get_dataset(
     project_id: int,
-    _auth: dict = Depends(require_resource(write=False)),
+    _auth: ResourceRead,
 ) -> dict:
     _require_project(project_id)
     report_path = builder._project_dir(project_id) / "dataset" / "report.json"  # noqa: SLF001
@@ -112,7 +112,7 @@ def get_dataset(
 @router.delete("/api/projects/{project_id}/datasets")
 def delete_dataset(
     project_id: int,
-    _auth: dict = Depends(require_resource(write=True)),
+    _auth: ResourceWrite,
 ) -> dict:
     """Remove generated dataset artifacts for a project without touching source pages."""
     _require_project(project_id)
@@ -127,7 +127,7 @@ def delete_dataset(
 def build_paddle_dataset(
     project_id: int,
     payload: PaddleBuildRequest,
-    _auth: dict = Depends(require_resource(write=True)),
+    _auth: ResourceWrite,
 ) -> dict:
     """Create the PaddleX (COCO layout) and PP-OCR rec (one cell per line) views.
 
@@ -149,7 +149,7 @@ def build_paddle_dataset(
 def export_dataset_format(
     project_id: int,
     format_name: str,
-    _auth: dict = Depends(require_resource(write=True)),
+    _auth: ResourceWrite,
 ) -> dict:
     """Export the same ground truth in a format not tied to ms-swift."""
     _require_project(project_id)

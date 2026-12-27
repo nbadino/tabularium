@@ -4,6 +4,7 @@ from __future__ import annotations
 import json
 import logging
 from contextlib import contextmanager
+from typing import Annotated
 
 from fastapi import APIRouter, Depends, HTTPException, Query, Request, Response
 from PIL import Image
@@ -11,7 +12,7 @@ from PIL import Image
 from ..adapters import annotations as annotationstore
 from ..adapters import projects as projectstore
 from ..services import auth as authsvc
-from .deps import require_resource
+from .deps import ResourceRead, ResourceWrite
 from ..schemas import (
     BlockBulkWrite,
     BlockCommentIn,
@@ -107,7 +108,7 @@ def _notify_live(page_id: int | None, revision: int | None, action: str, user: d
 @router.get("/api/pages/{page_id}/annotations", response_model=BlockListOut)
 def list_annotations(
     page_id: int,
-    _auth: dict = Depends(require_resource(write=False)),
+    _auth: ResourceRead,
 ) -> BlockListOut:
     return blockssvc.list_page_blocks(page_id)
 
@@ -116,7 +117,7 @@ def list_annotations(
 def replace_annotations(
     page_id: int,
     payload: BlockBulkWrite,
-    user: dict = Depends(require_resource(write=True)),
+    user: ResourceWrite,
 ) -> BlockListOut:
     """Synchronise the page's blocks (logic in ``services/blocks.py``)."""
     result = blockssvc.sync_annotations(page_id, payload, actor=user)
@@ -127,8 +128,8 @@ def replace_annotations(
 @router.delete("/api/pages/{page_id}/annotations")
 def delete_page_annotations(
     page_id: int,
-    expected_revision: int | None = Query(default=None, ge=0),
-    user: dict = Depends(require_resource(write=True)),
+    user: ResourceWrite,
+    expected_revision: Annotated[int | None, Query(ge=0)] = None,
 ) -> dict:
     """Delete every block of the page, linked grids included."""
     with annotationstore.writing() as writer:
@@ -143,7 +144,7 @@ def delete_page_annotations(
 
 
 @router.get("/api/blocks/{block_id}", response_model=BlockOut)
-def get_block(block_id: int, _auth: dict = Depends(require_resource())) -> BlockOut:
+def get_block(block_id: int, _auth: ResourceRead) -> BlockOut:
     """The block's real context, even when the table is opened from a direct link."""
     with annotationstore.writing() as writer:
         block = _get_block_or_404(writer, block_id)
@@ -160,8 +161,8 @@ def get_block(block_id: int, _auth: dict = Depends(require_resource())) -> Block
 def update_block(
     block_id: int,
     payload: BlockUpdate,
-    expected_revision: int | None = Query(default=None, ge=0),
-    user: dict = Depends(require_resource(write=True)),
+    user: ResourceWrite,
+    expected_revision: Annotated[int | None, Query(ge=0)] = None,
 ) -> BlockOut:
     updates = payload.model_dump(exclude_unset=True)
     if not updates:
@@ -201,7 +202,7 @@ def _ensure_taggable_block(block: dict) -> None:
 @router.get("/api/blocks/{block_id}/tags", response_model=BlockTagListOut)
 def list_block_tags(
     block_id: int,
-    _auth: dict = Depends(require_resource(write=False)),
+    _auth: ResourceRead,
 ) -> BlockTagListOut:
     with annotationstore.writing() as writer:
         block = _get_block_or_404(writer, block_id)
@@ -215,8 +216,8 @@ def list_block_tags(
 def create_block_tag(
     block_id: int,
     payload: BlockTagIn,
-    expected_revision: int | None = Query(default=None, ge=0),
-    user: dict = Depends(require_resource(write=True)),
+    user: ResourceWrite,
+    expected_revision: Annotated[int | None, Query(ge=0)] = None,
 ) -> BlockTagOut:
     with annotationstore.writing() as writer:
         block = _get_block_or_404(writer, block_id)
@@ -253,8 +254,8 @@ def update_block_tag(
     block_id: int,
     tag_id: int,
     payload: BlockTagUpdate,
-    expected_revision: int | None = Query(default=None, ge=0),
-    user: dict = Depends(require_resource(write=True)),
+    user: ResourceWrite,
+    expected_revision: Annotated[int | None, Query(ge=0)] = None,
 ) -> BlockTagOut:
     updates = payload.model_dump(exclude_unset=True)
     if not updates:
@@ -298,8 +299,8 @@ def update_block_tag(
 def delete_block_tag(
     block_id: int,
     tag_id: int,
-    expected_revision: int | None = Query(default=None, ge=0),
-    user: dict = Depends(require_resource(write=True)),
+    user: ResourceWrite,
+    expected_revision: Annotated[int | None, Query(ge=0)] = None,
 ) -> dict:
     with annotationstore.writing() as writer:
         block = _get_block_or_404(writer, block_id)
@@ -323,7 +324,7 @@ def delete_block_tag(
 @router.get("/api/blocks/{block_id}/comments", response_model=BlockCommentListOut)
 def list_block_comments(
     block_id: int,
-    _auth: dict = Depends(require_resource(write=False)),
+    _auth: ResourceRead,
 ) -> BlockCommentListOut:
     with annotationstore.writing() as writer:
         block = _get_block_or_404(writer, block_id)
@@ -337,8 +338,8 @@ def list_block_comments(
 def create_block_comment(
     block_id: int,
     payload: BlockCommentIn,
-    expected_revision: int | None = Query(default=None, ge=0),
-    user: dict = Depends(require_resource(write=True)),
+    user: ResourceWrite,
+    expected_revision: Annotated[int | None, Query(ge=0)] = None,
 ) -> BlockCommentOut:
     body = payload.body.strip()
     if not body:
@@ -364,8 +365,8 @@ def update_block_comment(
     block_id: int,
     comment_id: int,
     payload: BlockCommentUpdate,
-    expected_revision: int | None = Query(default=None, ge=0),
-    user: dict = Depends(require_resource(write=True)),
+    user: ResourceWrite,
+    expected_revision: Annotated[int | None, Query(ge=0)] = None,
 ) -> BlockCommentOut:
     updates = payload.model_dump(exclude_unset=True)
     if not updates:
@@ -402,8 +403,8 @@ def update_block_comment(
 def delete_block_comment(
     block_id: int,
     comment_id: int,
-    expected_revision: int | None = Query(default=None, ge=0),
-    user: dict = Depends(require_resource(write=True)),
+    user: ResourceWrite,
+    expected_revision: Annotated[int | None, Query(ge=0)] = None,
 ) -> dict:
     with annotationstore.writing() as writer:
         block = _get_block_or_404(writer, block_id)
@@ -426,8 +427,8 @@ def delete_block_comment(
 @router.delete("/api/blocks/{block_id}")
 def delete_block(
     block_id: int,
-    expected_revision: int | None = Query(default=None, ge=0),
-    user: dict = Depends(require_resource(write=True)),
+    user: ResourceWrite,
+    expected_revision: Annotated[int | None, Query(ge=0)] = None,
 ) -> dict:
     with annotationstore.writing() as writer:
         block = _get_block_or_404(writer, block_id)
@@ -481,7 +482,7 @@ def _validate_or_400(items, lang: str) -> list[dict]:
 @router.get("/api/projects/{project_id}/labels", response_model=LabelSchemaOut)
 def project_labels(
     project_id: int,
-    _auth: dict = Depends(require_resource(write=False)),
+    _auth: ResourceRead,
 ) -> LabelSchemaOut:
     """The project's classes (default + custom) with their origin and the models that know them."""
     return _label_schema(_load_settings(project_id))
@@ -492,7 +493,7 @@ def put_project_labels(
     project_id: int,
     payload: LabelsIn,
     request: Request,
-    _auth: dict = Depends(require_resource(write=True)),
+    _auth: ResourceWrite,
 ) -> LabelSchemaOut:
     """Replace the project's **custom** classes (the defaults stay).
 
@@ -510,7 +511,7 @@ def create_project_label(
     project_id: int,
     payload: LabelIn,
     request: Request,
-    _auth: dict = Depends(require_resource(write=True)),
+    _auth: ResourceWrite,
 ) -> LabelSchemaOut:
     """Create **one** custom class, without touching the others.
 
@@ -550,7 +551,7 @@ def table_checks_post(payload: TableGrid) -> TableChecksOut:
 @router.get("/api/blocks/{block_id}/table", response_model=TableGridOut)
 def block_table_get(
     block_id: int,
-    _auth: dict = Depends(require_resource(write=False)),
+    _auth: ResourceRead,
 ) -> TableGridOut:
     with annotationstore.writing() as writer:
         block = _get_block_or_404(writer, block_id)
@@ -564,8 +565,8 @@ def block_table_get(
 def block_table_put(
     block_id: int,
     payload: TableGrid,
-    expected_revision: int | None = Query(default=None, ge=0),
-    user: dict = Depends(require_resource(write=True)),
+    user: ResourceWrite,
+    expected_revision: Annotated[int | None, Query(ge=0)] = None,
 ) -> TableSaveOut:
     for name, lines, expected in (
         ("vlines", payload.vlines, payload.cols + 1),
@@ -653,7 +654,7 @@ def block_table_detect(
     block_id: int,
     payload: TableDetectRequest,
     request: Request,
-    _auth: dict = Depends(require_resource(write=True)),
+    _auth: ResourceWrite,
 ) -> TableDetectOut:
     """Propose rows and columns of the table block from the geometry.
 
@@ -799,7 +800,7 @@ def block_table_cell_recognize(
     block_id: int,
     payload: TableCellRecognizeRequest,
     request: Request,
-    _auth: dict = Depends(require_resource(write=True)),
+    _auth: ResourceWrite,
 ) -> TableCellRecognizeOut:
     """Recognise again a single cell of the saved grid.
 
@@ -889,7 +890,7 @@ def block_table_cell_recognize(
 @router.get("/api/blocks/{block_id}/crop")
 def block_crop(
     block_id: int,
-    _auth: dict = Depends(require_resource(write=False)),
+    _auth: ResourceRead,
 ) -> Response:
     """Crop of the block's region (page pixels) as an in-memory JPEG."""
     with annotationstore.writing() as writer:

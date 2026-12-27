@@ -1,7 +1,7 @@
 """API endpoints for PAGE XML and ALTO XML annotation import."""
 from __future__ import annotations
 
-from typing import Literal
+from typing import Annotated, Literal
 
 from fastapi import APIRouter, Depends, File, Form, Request, UploadFile
 
@@ -11,7 +11,7 @@ from ..services import auth as authsvc
 from ..services import xml_import
 from ..services import zip_import
 from ..services.i18n import parse_lang
-from .deps import require_resource
+from .deps import ResourceWrite
 
 router = APIRouter(
     tags=["xml-imports"],
@@ -63,8 +63,8 @@ async def _read_uploads(
 async def preview_xml_import(
     project_id: int,
     request: Request,
-    files: list[UploadFile] = File(...),
-    _auth: dict = Depends(require_resource(write=True)),
+    files: Annotated[list[UploadFile], File()],
+    _auth: ResourceWrite,
 ) -> dict:
     """Dry-run preview of PAGE/ALTO XML or ZIP annotation import."""
     lang = _lang(request)
@@ -80,9 +80,9 @@ async def preview_xml_import(
 async def commit_xml_import(
     project_id: int,
     request: Request,
-    files: list[UploadFile] = File(...),
-    mode: Literal["merge", "replace_drafts", "replace"] = Form("replace_drafts"),
-    _auth: dict = Depends(require_resource(write=True)),
+    files: Annotated[list[UploadFile], File()],
+    _auth: ResourceWrite,
+    mode: Annotated[Literal["merge", "replace_drafts", "replace"], Form()] = "replace_drafts",
 ) -> dict:
     """Import PAGE/ALTO XML or ZIP annotations onto matching project pages."""
     lang = _lang(request)

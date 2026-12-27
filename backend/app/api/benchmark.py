@@ -20,7 +20,7 @@ from ..services import benchmark as benchmod
 from ..services import dataset_builder as builder
 from ..services.i18n import parse_lang
 from ..services.url_security import validate_endpoint
-from .deps import require_resource
+from .deps import ResourceRead, ResourceWrite
 from .projects import _get_project_or_404
 
 router = APIRouter(
@@ -50,7 +50,7 @@ class BenchmarkRequest(BaseModel):
 @router.get("/api/projects/{project_id}/benchmark/pages")
 def benchmark_pages(
     project_id: int,
-    _auth: dict = Depends(require_resource(write=False)),
+    _auth: ResourceRead,
 ) -> dict:
     """Pages that can be selected for the benchmark (verified annotation)."""
     with connect() as conn:
@@ -63,7 +63,7 @@ def run_benchmark(
     project_id: int,
     payload: BenchmarkRequest,
     request: Request,
-    _auth: dict = Depends(require_resource(write=True)),
+    _auth: ResourceWrite,
 ) -> dict:
     """Start the benchmark in the background (nothing is written to the DB)."""
     lang = parse_lang(request.headers.get("accept-language"))
@@ -91,7 +91,7 @@ def run_benchmark(
 @router.get("/api/projects/{project_id}/benchmark/status")
 def benchmark_status(
     project_id: int,
-    _auth: dict = Depends(require_resource(write=False)),
+    _auth: ResourceRead,
 ) -> dict:
     """Benchmark state (running/done/error) — survives a page refresh."""
     with connect() as conn:
@@ -102,7 +102,7 @@ def benchmark_status(
 @router.get("/api/projects/{project_id}/benchmark/latest")
 def latest_benchmark(
     project_id: int,
-    _auth: dict = Depends(require_resource(write=False)),
+    _auth: ResourceRead,
 ) -> dict:
     """The project's latest benchmark report, if any (read-only)."""
     with connect() as conn:
