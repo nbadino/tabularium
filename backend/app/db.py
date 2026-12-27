@@ -15,7 +15,7 @@ from contextlib import closing
 
 from . import config
 
-SCHEMA_VERSION = "32"
+SCHEMA_VERSION = "33"
 
 _SCHEMA = """
 CREATE TABLE IF NOT EXISTS meta (
@@ -700,6 +700,13 @@ _MIGRATIONS: list[tuple[str, str]] = [
         );
         CREATE INDEX IF NOT EXISTS idx_block_comments_block ON block_comments(block_id);
     """),
+    # Content fingerprint of `tables.grid_json` (`<byte_len>:<crc32_hex>`) so `/sum-failures`
+    # and `/review-queue` can verify `_SUMS_CACHE` hits without reading `grid_json` blobs.
+    # The covering index avoids walking `grid_json` overflow pages to read `grid_hash`.
+    ("33", """
+        ALTER TABLE tables ADD COLUMN grid_hash TEXT;
+        CREATE INDEX IF NOT EXISTS idx_tables_block_hash ON tables(block_id, grid_hash);
+    """),
 ]
 
 
@@ -759,7 +766,7 @@ def _apply_migrations(conn: sqlite3.Connection) -> None:
     for version, ddl in sorted(_MIGRATIONS, key=lambda m: int(m[0])):
         if int(version) <= current:
             continue
-        if version in {"16", "17", "18", "21", "22", "23", "24", "25", "26", "27", "28", "29"}:
+        if version in {"16", "17", "18", "21", "22", "23", "24", "25", "26", "27", "28", "29", "33"}:
             _execute_additive_migration(conn, ddl)
             conn.execute("UPDATE meta SET value=? WHERE key='schema_version'", (version,))
             conn.commit()

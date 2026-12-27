@@ -14,6 +14,7 @@ from contextlib import contextmanager
 from typing import Any, Iterator
 
 from ..db import connect
+from .pages import grid_hash
 
 
 class AnnotationWriter:
@@ -172,7 +173,8 @@ class AnnotationWriter:
         self.conn.execute(f"INSERT INTO blocks ({columns}) VALUES ({marks})", tuple(row.values()))
         if grid_json is not None:
             self.conn.execute(
-                "INSERT INTO tables (block_id, grid_json) VALUES (?, ?)", (row["id"], grid_json)
+                "INSERT INTO tables (block_id, grid_json, grid_hash) VALUES (?, ?, ?)",
+                (row["id"], grid_json, grid_hash(grid_json)),
             )
         for tag_row in tags or []:
             tcols = ", ".join(tag_row)
@@ -279,11 +281,12 @@ class AnnotationWriter:
         return count
 
     def upsert_table(self, block_id: int, grid: dict) -> None:
+        grid_json = json.dumps(grid)
         self.conn.execute(
-            "INSERT INTO tables (block_id, grid_json) VALUES (?, ?) "
+            "INSERT INTO tables (block_id, grid_json, grid_hash) VALUES (?, ?, ?) "
             "ON CONFLICT(block_id) DO UPDATE SET "
-            "grid_json=excluded.grid_json, updated_at=datetime('now')",
-            (block_id, json.dumps(grid)),
+            "grid_json=excluded.grid_json, grid_hash=excluded.grid_hash, updated_at=datetime('now')",
+            (block_id, grid_json, grid_hash(grid_json)),
         )
 
     def delete_block(self, block_id: int) -> None:

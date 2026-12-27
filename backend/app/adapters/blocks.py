@@ -16,6 +16,7 @@ from contextlib import contextmanager
 from typing import Any, Iterator
 
 from ..db import connect
+from .pages import grid_hash
 
 
 class PageWriter:
@@ -139,11 +140,12 @@ class PageWriter:
         return int(cursor.lastrowid or 0)
 
     def upsert_grid(self, block_id: int, grid: dict[str, Any]) -> None:
+        grid_json = json.dumps(grid)
         self._conn.execute(
-            "INSERT INTO tables (block_id, grid_json) VALUES (?, ?) "
+            "INSERT INTO tables (block_id, grid_json, grid_hash) VALUES (?, ?, ?) "
             "ON CONFLICT(block_id) DO UPDATE SET grid_json=excluded.grid_json, "
-            "updated_at=datetime('now')",
-            (block_id, json.dumps(grid)),
+            "grid_hash=excluded.grid_hash, updated_at=datetime('now')",
+            (block_id, grid_json, grid_hash(grid_json)),
         )
 
     def bump_revision(self, page_id: int) -> int:

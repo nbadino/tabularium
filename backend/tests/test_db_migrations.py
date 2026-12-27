@@ -354,3 +354,34 @@ def test_db_at_30_gets_the_api_tokens():
         conn.execute(insert, (user, "read"))
         conn.execute("DELETE FROM users WHERE id=?", (user,))
         assert conn.execute("SELECT COUNT(*) FROM api_tokens").fetchone()[0] == 0
+
+
+def test_db_at_32_gets_tables_grid_hash():
+    db.init_db()
+    with db.connect() as conn:
+        pid = conn.execute("INSERT INTO projects(name, root_dir) VALUES ('M33', '/m33')").lastrowid
+        page_id = conn.execute(
+            "INSERT INTO pages(project_id, rel_path, abs_path, width, height) VALUES (?, 'p.png', '/m33/p.png', 100, 100)",
+            (pid,),
+        ).lastrowid
+        block_id = conn.execute(
+            "INSERT INTO blocks(page_id, label, points, content) VALUES (?, 'Table', '[]', '')",
+            (page_id,),
+        ).lastrowid
+        conn.execute("INSERT INTO tables(block_id, grid_json) VALUES (?, '{}')", (block_id,))
+        conn.execute("DROP INDEX IF EXISTS idx_tables_block_hash")
+        conn.execute("ALTER TABLE tables DROP COLUMN grid_hash")
+        conn.execute("UPDATE meta SET value='32' WHERE key='schema_version'")
+        conn.commit()
+
+    db.init_db()
+    with db.connect() as conn:
+        assert _version(conn) == db.SCHEMA_VERSION
+        cols = {r["name"]: r for r in conn.execute("PRAGMA table_info(tables)")}
+        assert "grid_hash" in cols
+        assert cols["grid_hash"]["notnull"] == 0
+        row = conn.execute("SELECT grid_hash FROM tables WHERE block_id=?", (block_id,)).fetchone()
+        assert row["grid_hash"] is None
+        indexes = {r["name"] for r in conn.execute("PRAGMA index_list(tables)")}
+        assert "idx_tables_block_hash" in indexes
+

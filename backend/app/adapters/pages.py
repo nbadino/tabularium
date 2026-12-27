@@ -6,6 +6,7 @@ authorize the request; that is a read, and it belongs here rather than in a rout
 from __future__ import annotations
 
 import json
+import zlib
 from collections.abc import Iterator
 from contextlib import closing
 from typing import Any
@@ -92,16 +93,56 @@ def list_for_project(
     return rows, int(total)
 
 
-def sum_failures_inputs(project_id: int) -> list[tuple]:
-    """`(page_id, block_id, grid_json)` for every table of the project."""
+_SQLITE_BIND_CHUNK = 500
+
+
+def grid_hash(grid_json: str | None) -> str:
+    """Stable content fingerprint of a serialized table grid (UTF-8 length + CRC32)."""
+    raw = (grid_json or "").encode()
+    return f"{len(raw)}:{zlib.crc32(raw):08x}"
+
+
+def sum_failures_inputs(project_id: int) -> list[tuple[int, int, str | None]]:
+    """`(page_id, block_id, grid_hash)` for every table of the project."""
     with connect() as conn:
-        rows = conn.execute(
-            "SELECT b.page_id, t.block_id, t.grid_json FROM tables t "
+        cur = conn.cursor()
+        cur.row_factory = None
+        return cur.execute(
+            "SELECT b.page_id, t.block_id, t.grid_hash "
+            "FROM tables t INDEXED BY idx_tables_block_hash "
             "JOIN blocks b ON b.id = t.block_id JOIN pages p ON p.id = b.page_id "
             "WHERE p.project_id = ?",
             (project_id,),
         ).fetchall()
-    return [tuple(row) for row in rows]
+
+
+def table_grids_by_block_ids(block_ids: list[int]) -> dict[int, str]:
+    """Fetch `{block_id: grid_json}` for the requested block ids in bounded chunks."""
+    if not block_ids:
+        return {}
+    out: dict[int, str] = {}
+    with connect() as conn:
+        for i in range(0, len(block_ids), _SQLITE_BIND_CHUNK):
+            chunk = block_ids[i : i + _SQLITE_BIND_CHUNK]
+            marks = ",".join("?" for _ in chunk)
+            rows = conn.execute(
+                f"SELECT block_id, grid_json FROM tables WHERE block_id IN ({marks})",
+                tuple(chunk),
+            ).fetchall()
+            for row in rows:
+                out[int(row["block_id"])] = row["grid_json"]
+    return out
+
+
+def backfill_grid_hashes(pairs: list[tuple[str, int]]) -> None:
+    """Backfill `grid_hash` for rows whose stored hash is NULL or empty."""
+    if not pairs:
+        return
+    with connect() as conn:
+        conn.executemany(
+            "UPDATE tables SET grid_hash=? WHERE block_id=? AND (grid_hash IS NULL OR grid_hash = '')",
+            pairs,
+        )
 
 
 def project_tables(project_id: int, *, verified_only: bool = False) -> Iterator[dict[str, Any]]:
@@ -400,8 +441,8 @@ def table_grid(block_id: int, conn=None) -> str | None:
 
 def set_table_grid(block_id: int, grid_json: str, conn) -> None:
     conn.execute(
-        "UPDATE tables SET grid_json=?, updated_at=datetime('now') WHERE block_id=?",
-        (grid_json, block_id),
+        "UPDATE tables SET grid_json=?, grid_hash=?, updated_at=datetime('now') WHERE block_id=?",
+        (grid_json, grid_hash(grid_json), block_id),
     )
 
 
