@@ -15,7 +15,7 @@ from contextlib import closing
 
 from . import config
 
-SCHEMA_VERSION = "31"
+SCHEMA_VERSION = "32"
 
 _SCHEMA = """
 CREATE TABLE IF NOT EXISTS meta (
@@ -670,6 +670,35 @@ _MIGRATIONS: list[tuple[str, str]] = [
             last_used_at TEXT
         );
         CREATE INDEX IF NOT EXISTS idx_api_tokens_user ON api_tokens(user_id);
+    """),
+    # Standoff inline textual tags and per-block editorial comments.
+    # Both hang off blocks(id) with ON DELETE CASCADE so block deletion cleans them up,
+    # while sync_annotations preserves existing block IDs across autosaves.
+    ("32", """
+        CREATE TABLE IF NOT EXISTS block_tags (
+            id           INTEGER PRIMARY KEY AUTOINCREMENT,
+            block_id     INTEGER NOT NULL REFERENCES blocks(id) ON DELETE CASCADE,
+            tag_type     TEXT    NOT NULL
+                         CHECK(tag_type IN ('unclear','abbreviation','gap','strikethrough','superscript')),
+            start_offset INTEGER NOT NULL,
+            end_offset   INTEGER NOT NULL,
+            attrs_json   TEXT    NOT NULL DEFAULT '{}',
+            author       TEXT    NOT NULL DEFAULT 'local',
+            created_at   TEXT    NOT NULL DEFAULT (datetime('now')),
+            CHECK(start_offset >= 0 AND end_offset > start_offset)
+        );
+        CREATE INDEX IF NOT EXISTS idx_block_tags_block ON block_tags(block_id);
+
+        CREATE TABLE IF NOT EXISTS block_comments (
+            id          INTEGER PRIMARY KEY AUTOINCREMENT,
+            block_id    INTEGER NOT NULL REFERENCES blocks(id) ON DELETE CASCADE,
+            author      TEXT    NOT NULL DEFAULT 'local',
+            body        TEXT    NOT NULL,
+            resolved    INTEGER NOT NULL DEFAULT 0,
+            created_at  TEXT    NOT NULL DEFAULT (datetime('now')),
+            resolved_at TEXT
+        );
+        CREATE INDEX IF NOT EXISTS idx_block_comments_block ON block_comments(block_id);
     """),
 ]
 

@@ -346,6 +346,31 @@ export const PAGE_STATUSES = [
 
 // --- Annotazioni (M2) --------------------------------------------------------
 
+export type BlockTagType = 'unclear' | 'abbreviation' | 'gap' | 'strikethrough' | 'superscript'
+
+export interface BlockTag {
+  id: number
+  block_id: number
+  tag_type: BlockTagType
+  start_offset: number
+  end_offset: number
+  attrs: Record<string, string | number | boolean | null | undefined>
+  author: string
+  created_at: string
+  annotation_revision?: number
+}
+
+export interface BlockComment {
+  id: number
+  block_id: number
+  author: string
+  body: string
+  resolved: boolean
+  created_at: string
+  resolved_at?: string | null
+  annotation_revision?: number
+}
+
 export interface BlockOut {
   project_id?: number | null
   id: number
@@ -358,6 +383,8 @@ export interface BlockOut {
   confirmed: boolean
   prefill_source: string | null
   updated_at: string
+  tags?: BlockTag[]
+  comments?: BlockComment[]
   /**
    * Present only in the response to a PATCH: the page's revision after the change, to realign in
    * the annotation state.
@@ -766,6 +793,8 @@ export interface DatasetReport {
   files: Array<{ path: string; size: number; lines: number }>
   sample_lines: Record<string, string[]>
   dataset_dir: string
+  exclude_unclear_gap?: boolean
+  text_exclusions?: Array<{ page_id: number; block_id: number; reason: string; tag_types: string[] }>
 }
 
 export interface DatasetStatus {

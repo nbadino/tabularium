@@ -5,7 +5,7 @@ views (ms-swift JSONL, COCO, PAGE XML, ...).
 """
 from __future__ import annotations
 
-from dataclasses import dataclass, asdict
+from dataclasses import dataclass, asdict, field
 from typing import Any
 
 
@@ -19,6 +19,8 @@ class Region:
     kind: str = "rect"
     confirmed: bool = False
     provenance: str | None = None
+    tags: list[dict[str, Any]] = field(default_factory=list)
+    comments: list[dict[str, Any]] = field(default_factory=list)
 
 
 @dataclass(frozen=True)
@@ -87,7 +89,13 @@ def validate_page(annotation: PageAnnotation) -> list[str]:
     return errors
 
 
-def from_records(page: Any, blocks: list[Any], tables: dict[int, dict]) -> PageAnnotation:
+def from_records(
+    page: Any,
+    blocks: list[Any],
+    tables: dict[int, dict],
+    tags: dict[int, list[dict[str, Any]]] | None = None,
+    comments: dict[int, list[dict[str, Any]]] | None = None,
+) -> PageAnnotation:
     """Build the canonical contract from SQLite rows or equivalent mappings."""
     import json
 
@@ -97,6 +105,8 @@ def from_records(page: Any, blocks: list[Any], tables: dict[int, dict]) -> PageA
         except (KeyError, TypeError, IndexError):
             return default
 
+    tags_map = tags or {}
+    comments_map = comments or {}
     regions: list[Region] = []
     logical_tables: list[LogicalTable] = []
     for block in blocks:
@@ -104,11 +114,14 @@ def from_records(page: Any, blocks: list[Any], tables: dict[int, dict]) -> PageA
             geometry = json.loads(get(block, "points", "[]") or "[]")
         except (TypeError, ValueError):
             geometry = []
+        block_id = int(get(block, "id", 0))
         region = Region(
-            id=int(get(block, "id", 0)), label=str(get(block, "label", "")),
+            id=block_id, label=str(get(block, "label", "")),
             geometry=geometry, content=str(get(block, "content", "") or ""),
             reading_order=get(block, "order_idx"), kind=str(get(block, "kind", "rect")),
             confirmed=bool(get(block, "confirmed", False)), provenance=get(block, "prefill_source"),
+            tags=list(tags_map.get(block_id) or []),
+            comments=list(comments_map.get(block_id) or []),
         )
         regions.append(region)
         if region.label == "Table" and region.id in tables:

@@ -15,12 +15,60 @@ from fastapi import HTTPException
 from ..adapters import annotations as annotationstore
 from . import audit as auditsvc
 from ..errors import AppError
+from . import standoff
 
 if TYPE_CHECKING:
-    from ..schemas import BlockBulkWrite, BlockListOut, BlockOut
+    from ..schemas import (
+        BlockBulkWrite,
+        BlockCommentOut,
+        BlockListOut,
+        BlockOut,
+        BlockTagOut,
+    )
 
 
-def _block_out(row) -> "BlockOut":
+def tag_out(row: dict, annotation_revision: int | None = None) -> "BlockTagOut":
+    from ..schemas import BlockTagOut  # noqa: PLC0415
+
+    try:
+        attrs = json.loads(row.get("attrs_json") or "{}")
+        if not isinstance(attrs, dict):
+            attrs = {}
+    except (TypeError, ValueError):
+        attrs = {}
+    return BlockTagOut(
+        id=int(row["id"]),
+        block_id=int(row["block_id"]),
+        tag_type=row["tag_type"],
+        start_offset=int(row["start_offset"]),
+        end_offset=int(row["end_offset"]),
+        attrs=attrs,
+        author=str(row.get("author") or "local"),
+        created_at=str(row["created_at"]),
+        annotation_revision=annotation_revision,
+    )
+
+
+def comment_out(row: dict, annotation_revision: int | None = None) -> "BlockCommentOut":
+    from ..schemas import BlockCommentOut  # noqa: PLC0415
+
+    return BlockCommentOut(
+        id=int(row["id"]),
+        block_id=int(row["block_id"]),
+        author=str(row.get("author") or "local"),
+        body=str(row["body"]),
+        resolved=bool(row["resolved"]),
+        created_at=str(row["created_at"]),
+        resolved_at=row.get("resolved_at"),
+        annotation_revision=annotation_revision,
+    )
+
+
+def _block_out(
+    row,
+    tags: list[dict] | None = None,
+    comments: list[dict] | None = None,
+) -> "BlockOut":
     from ..schemas import BlockOut  # noqa: PLC0415
 
     try:
@@ -38,13 +86,35 @@ def _block_out(row) -> "BlockOut":
         confirmed=bool(row["confirmed"]),
         prefill_source=row["prefill_source"],
         updated_at=row["updated_at"],
+        tags=[tag_out(t) for t in (tags or [])],
+        comments=[comment_out(c) for c in (comments or [])],
     )
 
 
-# Blocks removed by an autosave, so that Undo gets the whole row and its grid back.
+def block_out_with_children(writer, row) -> "BlockOut":
+    block_id = int(row["id"])
+    return _block_out(
+        row,
+        tags=writer.tags_for_block(block_id),
+        comments=writer.comments_for_block(block_id),
+    )
+
+
+def rebase_block_tags_if_changed(writer, block_id: int, old_content: str, new_content: str) -> None:
+    if old_content == new_content:
+        return
+    tags = writer.tags_for_block(block_id)
+    if not tags:
+        return
+    updated, deleted_ids = standoff.rebase_tags(old_content, new_content, tags)
+    if updated or deleted_ids:
+        writer.apply_tag_rebase(updated, deleted_ids)
+
+
+# Blocks removed by an autosave, so that Undo gets the whole row, its grid, tags and comments back.
 # shortcut: in memory, last 500 per process; after a restart an undone delete is refused
 # as before. Persist a trash table if that ever bites.
-_TRASH: "OrderedDict[int, tuple[dict, str | None]]" = OrderedDict()
+_TRASH: "OrderedDict[int, tuple[dict, str | None, list[dict], list[dict]]]" = OrderedDict()
 _TRASH_LIMIT = 500
 
 
@@ -53,7 +123,9 @@ def _trash(writer, block_id: int) -> None:
     if row is None:
         return
     table = writer.table(block_id)
-    _TRASH[block_id] = (row, table["grid_json"] if table else None)
+    tags = writer.tags_for_block(block_id)
+    comments = writer.comments_for_block(block_id)
+    _TRASH[block_id] = (row, table["grid_json"] if table else None, tags, comments)
     while len(_TRASH) > _TRASH_LIMIT:
         _TRASH.popitem(last=False)
 
@@ -79,8 +151,17 @@ def list_page_blocks(page_id: int) -> "BlockListOut":
 
     with annotationstore.writing() as writer:
         page = _get_page_or_404(writer, page_id)
+        tags_by_block = writer.tags_for_page(page_id)
+        comments_by_block = writer.comments_for_page(page_id)
         return BlockListOut(
-            items=[_block_out(row) for row in writer.blocks(page_id)],
+            items=[
+                _block_out(
+                    row,
+                    tags=tags_by_block.get(int(row["id"])),
+                    comments=comments_by_block.get(int(row["id"])),
+                )
+                for row in writer.blocks(page_id)
+            ],
             annotation_revision=page["annotation_revision"],
         )
 
@@ -147,6 +228,8 @@ def sync_annotations(page_id: int, payload: "BlockBulkWrite", actor: dict | None
                 row = writer.block(item.id)
                 if row is not None and _changed(row, item):
                     writer.mark_edited(item.id)
+                if row is not None and row["content"] != item.content:
+                    rebase_block_tags_if_changed(writer, item.id, str(row["content"] or ""), item.content)
                 writer.update_block(
                     item.id,
                     label=item.label,
@@ -186,8 +269,17 @@ def sync_annotations(page_id: int, payload: "BlockBulkWrite", actor: dict | None
             resource_type="page", resource_id=page_id,
             payload={"revision": revision, "blocks": len(payload.items)},
         )
+        tags_by_block = writer.tags_for_page(page_id)
+        comments_by_block = writer.comments_for_page(page_id)
         return BlockListOut(
-            items=[_block_out(row) for row in writer.blocks(page_id)],
+            items=[
+                _block_out(
+                    row,
+                    tags=tags_by_block.get(int(row["id"])),
+                    comments=comments_by_block.get(int(row["id"])),
+                )
+                for row in writer.blocks(page_id)
+            ],
             annotation_revision=revision,
             assigned_ids=assigned,
         )

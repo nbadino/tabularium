@@ -2,7 +2,7 @@
 from __future__ import annotations
 
 import re
-from typing import Annotated, Literal
+from typing import Annotated, Any, Literal
 
 from pydantic import BaseModel, Field, StringConstraints, field_validator, model_validator
 from .models import monkeyocrv2 as reference
@@ -466,6 +466,65 @@ class BlockBulkWrite(BaseModel):
     deleted_ids: list[int] = Field(default_factory=list)
 
 
+TagType = Literal["unclear", "abbreviation", "gap", "strikethrough", "superscript"]
+
+
+class BlockTagIn(BaseModel):
+    tag_type: TagType
+    start_offset: int = Field(ge=0)
+    end_offset: int = Field(gt=0)
+    attrs: dict[str, Any] = Field(default_factory=dict)
+
+
+class BlockTagUpdate(BaseModel):
+    tag_type: TagType | None = None
+    start_offset: int | None = Field(default=None, ge=0)
+    end_offset: int | None = Field(default=None, gt=0)
+    attrs: dict[str, Any] | None = None
+
+
+class BlockTagOut(BaseModel):
+    id: int
+    block_id: int
+    tag_type: TagType
+    start_offset: int
+    end_offset: int
+    attrs: dict[str, Any] = Field(default_factory=dict)
+    author: str
+    created_at: str
+    annotation_revision: int | None = None
+
+
+class BlockTagListOut(BaseModel):
+    items: list[BlockTagOut]
+    annotation_revision: int | None = None
+
+
+class BlockCommentIn(BaseModel):
+    body: str = Field(min_length=1, max_length=4000)
+
+
+class BlockCommentUpdate(BaseModel):
+    body: str | None = Field(default=None, min_length=1, max_length=4000)
+    resolved: bool | None = None
+
+
+class BlockCommentOut(BaseModel):
+    id: int
+    block_id: int
+    author: str
+    body: str
+    resolved: bool
+    created_at: str
+    resolved_at: str | None = None
+    annotation_revision: int | None = None
+
+
+class BlockCommentListOut(BaseModel):
+    items: list[BlockCommentOut]
+    annotation_revision: int | None = None
+
+
 class BlockUpdate(BaseModel):
     label: str | None = None
     kind: str | None = None
@@ -487,6 +546,8 @@ class BlockOut(BaseModel):
     confirmed: bool
     prefill_source: str | None = None
     updated_at: str
+    tags: list[BlockTagOut] = Field(default_factory=list)
+    comments: list[BlockCommentOut] = Field(default_factory=list)
     # Set only by the responses that have just moved the revision forward (PATCH of the block):
     # it keeps the client from presenting an outdated expectation at the next autosave. In lists
     # it stays absent — there ``BlockListOut`` carries the revision.

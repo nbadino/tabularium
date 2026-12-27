@@ -40,20 +40,58 @@ def pages_with_blocks(project_id: int) -> dict[int, dict[str, Any]]:
             ).fetchall()
             if not blocks:
                 continue
+            block_ids = [block["id"] for block in blocks]
             placeholders = ",".join("?" for _ in blocks)
             tables: dict[int, dict[str, Any]] = {}
             for row in conn.execute(
                 "SELECT * FROM tables WHERE block_id IN (" + placeholders + ")",
-                [block["id"] for block in blocks],
+                block_ids,
             ).fetchall():
                 try:
                     tables[row["block_id"]] = json.loads(row["grid_json"] or "{}")
                 except (TypeError, ValueError):
                     tables[row["block_id"]] = {}
+            tags: dict[int, list[dict[str, Any]]] = {}
+            for row in conn.execute(
+                "SELECT * FROM block_tags WHERE block_id IN (" + placeholders + ") "
+                "ORDER BY start_offset, end_offset, id",
+                block_ids,
+            ).fetchall():
+                try:
+                    attrs = json.loads(row["attrs_json"] or "{}")
+                    if not isinstance(attrs, dict):
+                        attrs = {}
+                except (TypeError, ValueError):
+                    attrs = {}
+                tags.setdefault(int(row["block_id"]), []).append({
+                    "id": int(row["id"]),
+                    "tag_type": str(row["tag_type"]),
+                    "start_offset": int(row["start_offset"]),
+                    "end_offset": int(row["end_offset"]),
+                    "attrs": attrs,
+                    "author": str(row["author"] or "local"),
+                    "created_at": str(row["created_at"]),
+                })
+            comments: dict[int, list[dict[str, Any]]] = {}
+            for row in conn.execute(
+                "SELECT * FROM block_comments WHERE block_id IN (" + placeholders + ") "
+                "ORDER BY created_at, id",
+                block_ids,
+            ).fetchall():
+                comments.setdefault(int(row["block_id"]), []).append({
+                    "id": int(row["id"]),
+                    "author": str(row["author"] or "local"),
+                    "body": str(row["body"]),
+                    "resolved": bool(row["resolved"]),
+                    "created_at": str(row["created_at"]),
+                    "resolved_at": row["resolved_at"],
+                })
             page_data[page["id"]] = {
                 "page": dict(page),
                 "blocks": [dict(block) for block in blocks],
                 "tables": tables,
+                "tags": tags,
+                "comments": comments,
             }
     return page_data
 
@@ -96,6 +134,7 @@ def page_changes_since(project_id: int, since: str) -> dict[int, str]:
             SELECT page_id, MAX(at) AS at FROM (
                 SELECT b.page_id AS page_id, b.updated_at AS at FROM blocks b
                 UNION ALL SELECT b.page_id, t.updated_at FROM tables t JOIN blocks b ON b.id=t.block_id
+                UNION ALL SELECT b.page_id, bt.created_at FROM block_tags bt JOIN blocks b ON b.id=bt.block_id
                 UNION ALL SELECT page_id, updated_at FROM page_work
                 UNION ALL SELECT page_id, created_at FROM page_reviews
                 UNION ALL SELECT CAST(resource_id AS INTEGER), created_at FROM audit_events

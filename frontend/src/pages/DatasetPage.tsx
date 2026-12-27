@@ -36,6 +36,7 @@ export default function DatasetPage() {
   const [splitStrategy, setSplitStrategy] = useState('page')
   const [approvedOnly, setApprovedOnly] = useState(true)
   const [pilotOnly, setPilotOnly] = useState(false)
+  const [excludeUnclearGap, setExcludeUnclearGap] = useState(false)
   const [adapterId, setAdapterId] = useState(DEFAULT_MODEL_ID)
   const [scope, setScope] = useState<ScopeChoice>(WHOLE_PROJECT)
   const adapterTouched = useRef(false)
@@ -111,6 +112,7 @@ export default function DatasetPage() {
         split_strategy: splitStrategy,
         approved_only: approvedOnly,
         pilot_only: pilotOnly,
+        exclude_unclear_gap: excludeUnclearGap,
         adapter_id: adapterId,
         scope,
       })
@@ -315,6 +317,10 @@ export default function DatasetPage() {
                   <label className="flex cursor-pointer items-center gap-2 text-[12px]">
                     <input type="checkbox" checked={pilotOnly} onChange={(e) => setPilotOnly(e.target.checked)} />
                     {t('dataset.pilotOnly')}
+                  </label>
+                  <label className="flex cursor-pointer items-center gap-2 text-[12px]">
+                    <input type="checkbox" checked={excludeUnclearGap} onChange={(e) => setExcludeUnclearGap(e.target.checked)} />
+                    {t('dataset.excludeUnclearGap')}
                   </label>
                 </div>
               </div>

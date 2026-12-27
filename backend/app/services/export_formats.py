@@ -17,6 +17,7 @@ from xml.etree.ElementTree import Element, ElementTree, SubElement, tostring
 from .annotation_schema import from_records
 from .dataset_builder import _project_dir, collect_pages_with_blocks, parse_points
 from . import run_documents
+from .standoff import format_page_xml_custom
 
 PAGE_NS = "http://schema.primaresearch.org/PAGE/gts/pagecontent/2019-07-15"
 ALTO_NS = "http://www.loc.gov/standards/alto/ns-v4#"
@@ -197,6 +198,7 @@ def build_page_xml(
     blocks: Iterable[dict[str, Any]],
     tables: dict[int, dict[str, Any]] | None = None,
     *,
+    tags: dict[int, list[dict[str, Any]]] | None = None,
     image_filename: str | None = None,
     now: str | None = None,
 ) -> bytes:
@@ -272,10 +274,12 @@ def build_page_xml(
                     _append_page_text_lines(cell_el, cell_id, cell_lines, [x0, y0, max(0.0, x1 - x0), max(0.0, y1 - y0)])
                     SubElement(SubElement(cell_el, "TextEquiv"), "Unicode").text = text
         else:
+            block_tags = (tags or {}).get(bid) or [] if bid is not None else []
+            custom_attr = format_page_xml_custom(label, block_tags)
             region = SubElement(
                 page_el,
                 "TextRegion",
-                {"id": region_id, "custom": f"structure {{type:{label};}}"},
+                {"id": region_id, "custom": custom_attr},
             )
             SubElement(region, "Coords", {"points": _points_attr(poly)})
             lines = _text_lines(block.get("content"))
@@ -560,7 +564,13 @@ def export_formats(project_id: int, formats: tuple[str, ...] = ("internal", "coc
         pages = []
         for item in data.values():
             page = item["page"]
-            ann = from_records(page, item["blocks"], item["tables"])
+            ann = from_records(
+                page,
+                item["blocks"],
+                item["tables"],
+                tags=item.get("tags"),
+                comments=item.get("comments"),
+            )
             pages.append(ann.to_dict())
         path = out_dir / "annotations.json"
         path.write_text(json.dumps({"schema_version": "1.0", "pages": pages}, ensure_ascii=False, indent=2), encoding="utf-8")
@@ -630,7 +640,7 @@ def export_formats(project_id: int, formats: tuple[str, ...] = ("internal", "coc
         now = datetime.now(timezone.utc).replace(microsecond=0).isoformat()
         for item in data.values():
             page = item["page"]
-            xml_bytes = build_page_xml(page, item["blocks"], item.get("tables") or {}, now=now)
+            xml_bytes = build_page_xml(page, item["blocks"], item.get("tables") or {}, tags=item.get("tags"), now=now)
             (page_dir / f"page_{page['id']}.xml").write_bytes(xml_bytes)
         written["page"] = str(page_dir)
     return {"project_id": project_id, "formats": written}
