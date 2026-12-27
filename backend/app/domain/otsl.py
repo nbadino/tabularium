@@ -22,13 +22,6 @@ from typing import Any
 #        optional phantom_cols: columns with a faded rule ("phantom").
 
 
-def _start_text(cells: list[dict], r: int, c: int) -> str | None:
-    for cell in cells:
-        if cell["r"] == r and cell["c"] == c:
-            return cell.get("text", "") or ""
-    return None
-
-
 def grid_to_otsl(grid: dict) -> str:
     """Encode a grid (logical cells with spans) as OTSL."""
     rows = int(grid.get("rows", 0))
@@ -37,6 +30,7 @@ def grid_to_otsl(grid: dict) -> str:
         raise ValueError(f"invalid grid: {rows}x{cols}")
 
     meta: list[list[str | None]] = [[None] * cols for _ in range(rows)]
+    start_texts: dict[tuple[int, int], str] = {}
     for cell in grid.get("cells", []):
         r = int(cell.get("r", 0))
         c = int(cell.get("c", 0))
@@ -44,6 +38,8 @@ def grid_to_otsl(grid: dict) -> str:
         cs = max(1, int(cell.get("colspan", 1)))
         if r < 0 or c < 0 or r + rs > rows or c + cs > cols:
             raise ValueError(f"cell outside the grid: {cell}")
+        if (r, c) not in start_texts:
+            start_texts[(r, c)] = cell.get("text", "") or ""
         for rr in range(r, r + rs):
             for cc in range(c, c + cs):
                 if rr == r and cc == c:
@@ -63,7 +59,7 @@ def grid_to_otsl(grid: dict) -> str:
             # NB: OTSL has no closing tags: the content of <fcel> ends at the next token
             # (consistent with the official otsl_to_html).
             if kind == "start":
-                text = _start_text(grid.get("cells", []), rr, cc)
+                text = start_texts.get((rr, cc))
                 if text:
                     tokens.append(f"<fcel>{text}")
                 else:
