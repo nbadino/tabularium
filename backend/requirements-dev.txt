@@ -5,7 +5,7 @@ pyflakes>=4.1.0,<5
 # Starlette 1.6 uses the compatible fork httpx2 for TestClient.
 httpx2>=2.16.0,<3
 # E2E smoke with a real browser (scripts/e2e_workflow.py).
-selenium>=4.52.0,<5
+selenium>=4.55.0,<5
 # The OpenCV runtime is no longer optional: the OCR engine (core dependency) brings
 # `opencv-python`, and `pages.py` exposes deskew/perspective only when `cv2` really imports.
 # `opencv-python-headless` is not installed as well: the two packages write the same `cv2`
