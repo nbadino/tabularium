@@ -122,7 +122,7 @@ it('hides FirstLaunch on initial fetch error and recovers when clicking Retry', 
     return new Promise((resolve) => { resolveRetry = resolve })
   })
 
-  render(<MemoryRouter><ProjectsPage /></MemoryRouter>)
+  render(<TestQueryProvider><MemoryRouter><ProjectsPage /></MemoryRouter></TestQueryProvider>)
 
   expect(await screen.findByRole('alert')).toBeInTheDocument()
   // Must not mistake a read error for an empty workspace.

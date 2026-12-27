@@ -6,6 +6,7 @@ import { MemoryRouter, Route, Routes } from 'react-router'
 import { getLocale, setLocale, type Locale } from '../i18n'
 import { chunkReloadKey, ErrorBoundary, isChunkLoadError, RouteErrorBoundary } from './ErrorBoundary'
 import Layout from './Layout'
+import { TestQueryProvider } from '../test/queryWrapper'
 
 vi.mock('../lib/api', () => ({ apiGet: vi.fn(() => new Promise(() => {})) }))
 vi.mock('./inference', () => ({
@@ -118,18 +119,20 @@ describe('ErrorBoundary', () => {
     setLocale('en')
 
     render(
-      <MemoryRouter initialEntries={['/progetti/3/riconoscimenti']}>
-        <Routes>
-          <Route element={<Layout />}>
-            <Route
-              path="progetti/:id/riconoscimenti"
-              element={<ThrowOnRender error={new Error('Route crash in recognitions')} />}
-            />
-            <Route path="progetti/:id" element={<div data-testid="project-pages">Pages OK</div>} />
-            <Route path="modelli" element={<div data-testid="models-page">Models OK</div>} />
-          </Route>
-        </Routes>
-      </MemoryRouter>,
+      <TestQueryProvider>
+        <MemoryRouter initialEntries={['/progetti/3/riconoscimenti']}>
+          <Routes>
+            <Route element={<Layout />}>
+              <Route
+                path="progetti/:id/riconoscimenti"
+                element={<ThrowOnRender error={new Error('Route crash in recognitions')} />}
+              />
+              <Route path="progetti/:id" element={<div data-testid="project-pages">Pages OK</div>} />
+              <Route path="modelli" element={<div data-testid="models-page">Models OK</div>} />
+            </Route>
+          </Routes>
+        </MemoryRouter>
+      </TestQueryProvider>,
     )
 
     // Header and ProjectNav remain visible and interactive.
