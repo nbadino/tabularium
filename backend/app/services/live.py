@@ -69,13 +69,17 @@ class Connection:
         }
 
 
+DEFAULT_SEND_TIMEOUT_S = 2.0
+
+
 class LiveHub:
     """Rooms per page. All mutations run on the loop; `publish` is the only door meant to be
     called from a worker thread."""
 
-    def __init__(self) -> None:
+    def __init__(self, send_timeout: float = DEFAULT_SEND_TIMEOUT_S) -> None:
         self._rooms: dict[int, dict[str, Connection]] = {}
         self._loop: asyncio.AbstractEventLoop | None = None
+        self._send_timeout = send_timeout
 
     def bind_loop(self, loop: asyncio.AbstractEventLoop) -> None:
         self._loop = loop
@@ -119,18 +123,30 @@ class LiveHub:
         room = self._rooms.get(page_id)
         if not room:
             return
-        dead: list[str] = []
-        for conn_id, conn in list(room.items()):
-            if conn_id == exclude:
-                continue
+        targets = [
+            (conn_id, conn)
+            for conn_id, conn in list(room.items())
+            if conn_id != exclude
+        ]
+        if not targets:
+            return
+
+        async def _send(conn_id: str, conn: Connection) -> str | None:
             try:
-                await conn.ws.send_json(message)
-            except Exception:  # noqa: BLE001 — a dead socket does not stop the room
-                dead.append(conn_id)
-        for conn_id in dead:
-            room.pop(conn_id, None)
-        if not room:
-            self._rooms.pop(page_id, None)
+                await asyncio.wait_for(conn.ws.send_json(message), timeout=self._send_timeout)
+            except Exception:  # noqa: BLE001 — a dead or stalled socket does not stop the room
+                return conn_id
+            return None
+
+        results = await asyncio.gather(*(_send(conn_id, conn) for conn_id, conn in targets))
+        dead = [conn_id for conn_id in results if conn_id is not None]
+        if dead:
+            current_room = self._rooms.get(page_id)
+            if current_room is not None:
+                for conn_id in dead:
+                    current_room.pop(conn_id, None)
+                if not current_room:
+                    self._rooms.pop(page_id, None)
 
     async def announce_presence(self, page_id: int, exclude: str | None = None) -> None:
         await self.broadcast(page_id, self.presence_message(page_id), exclude=exclude)

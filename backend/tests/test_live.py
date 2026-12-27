@@ -94,6 +94,50 @@ def test_hub_drops_dead_sockets():
     asyncio.run(scenario())
 
 
+def test_hub_broadcast_concurrent_and_prunes_slow_peer():
+    class SlowWS:
+        def __init__(self, delay: float) -> None:
+            self.delay = delay
+            self.sent: list[dict] = []
+
+        async def send_json(self, message: dict) -> None:
+            await asyncio.sleep(self.delay)
+            self.sent.append(message)
+
+    class RecordingWS:
+        def __init__(self) -> None:
+            self.sent: list[dict] = []
+            self.delivered_at: float | None = None
+
+        async def send_json(self, message: dict) -> None:
+            self.delivered_at = asyncio.get_running_loop().time()
+            self.sent.append(message)
+
+    async def scenario() -> None:
+        hub = live.LiveHub(send_timeout=0.05)
+        slow = SlowWS(delay=5.0)
+        fast = RecordingWS()
+        # Register slow peer first: a sequential broadcast would stall `fast` behind `slow`.
+        await hub.register(_conn("slow", slow))
+        await hub.register(_conn("fast", fast))
+
+        started = asyncio.get_running_loop().time()
+        await hub.broadcast(1, {"type": "cursor", "x": 10, "y": 20})
+        elapsed = asyncio.get_running_loop().time() - started
+
+        assert fast.sent == [{"type": "cursor", "x": 10, "y": 20}]
+        assert fast.delivered_at is not None
+        # Healthy peer receives immediately without waiting for the slow peer's timeout.
+        assert (fast.delivered_at - started) < 0.04
+        # Overall broadcast is bounded by the per-peer timeout, never by the 5 s hang.
+        assert elapsed < 0.5
+        # Timed-out peer is pruned; healthy peer remains in the room.
+        assert [p["conn_id"] for p in hub.participants(1)] == ["fast"]
+        assert slow.sent == []
+
+    asyncio.run(scenario())
+
+
 def test_publish_is_threadsafe():
     async def scenario() -> None:
         hub = live.LiveHub()

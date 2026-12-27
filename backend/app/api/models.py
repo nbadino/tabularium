@@ -104,11 +104,12 @@ def stream_model_download(adapter_id: str, _user: dict = Depends(authsvc.get_cur
         idle = 0
         while True:
             try:
-                state = model_registry.install_state(adapter_id)
+                # Blocking disk walks and log reads: keep them off the event loop.
+                state = await asyncio.to_thread(model_registry.install_state, adapter_id)
             except ValueError as exc:
                 yield f"data: {json.dumps({'error': str(exc)})}\n\n"
                 break
-            tail = model_registry.download_log_tail(adapter_id)
+            tail = await asyncio.to_thread(model_registry.download_log_tail, adapter_id)
             payload = json.dumps({**state, "log_tail": tail}, ensure_ascii=False)
             if payload != last:
                 yield f"data: {payload}\n\n"
