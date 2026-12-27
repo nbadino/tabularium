@@ -123,11 +123,11 @@ def _run_out(row, *, include_items: bool = True, results: str | int = "all") -> 
         out["paused"] = int(row["id"]) in _PAUSED and out.get("state") in {"queued", "running"}
     if not include_items:
         return out
-    items = runstore.items_for_run(int(row["id"]))
+    items = runstore.items_for_run(int(row["id"]), results=results)
 
     def _result(item) -> dict[str, Any] | None:
         if results == "all" or (results != "none" and int(item["page_id"]) == int(results)):
-            return json.loads(item["result_json"] or "{}")
+            return json.loads(item.get("result_json") or "{}")
         return None
 
     out["items"] = [dict(item) | {"result": _result(item)} for item in items]
@@ -239,7 +239,7 @@ def create_run(
     except runstore.MissingPages as exc:
         raise AppError(404, 'consensus_pages_missing') from exc
     _start_worker(run_id)
-    return get_run(run_id)
+    return get_run(run_id, results="none")
 
 
 def _refuse_host_blocked(adapter_id: str, lang: str | None) -> None:
@@ -313,7 +313,7 @@ def _create_profile_run(
     except runstore.MissingPages as exc:
         raise AppError(404, 'consensus_pages_missing') from exc
     _start_worker(run_id)
-    return get_run(run_id)
+    return get_run(run_id, results="none")
 
 
 def _start_worker(run_id: int) -> None:
@@ -447,7 +447,11 @@ def _worker(run_id: int, cancel: threading.Event) -> None:
         if run is None:
             return
         # A run resumed after a restart keeps the pages it had already read.
-        items = [item for item in runstore.items_for_run(run_id) if item["state"] == "queued"]
+        items = [
+            item
+            for item in runstore.items_for_run(run_id, results="none")
+            if item["state"] == "queued"
+        ]
         opts = prefill.PrelabelOptions(
             mode=run["mode"],
             # A document run stores each page through the model's native path.
@@ -908,7 +912,7 @@ def _run_import(run_id: int, adapter, model: str, files: dict, pages: dict, prog
             # (The geometric check also costs about a second per block.)
             table_promote=False,
         )
-        for item in runstore.items_for_run(run_id):
+        for item in runstore.items_for_run(run_id, results="none"):
             page_id = int(item["page_id"])
             _mark_item(item["id"], "running", started_at=_now(), error=None)
             try:
@@ -934,14 +938,14 @@ def _run_import(run_id: int, adapter, model: str, files: dict, pages: dict, prog
 
 
 def cancel_run(run_id: int) -> dict[str, Any]:
-    run = get_run(run_id)
+    run = get_run(run_id, results="none")
     if run["state"] not in {"queued", "running"}:
         return run
     with _LOCK:
         event = _ACTIVE.get(run_id)
     if event is not None:
         event.set()
-    return get_run(run_id)
+    return get_run(run_id, results="none")
 
 
 def _set_paused(run_id: int, paused: bool, lang: str | None = None) -> dict[str, Any]:
@@ -971,7 +975,7 @@ def resume_run(run_id: int, lang: str | None = None) -> dict[str, Any]:
 def retry_failed_run(
     run_id: int, *, owner_id: int | None = None, allow_stop: bool = False, lang: str | None = None,
 ) -> dict[str, Any]:
-    run = get_run(run_id)
+    run = get_run(run_id, results="none")
     if run["state"] in {"queued", "running"}:
         raise AppError(409, 'wait_session_end')
     page_ids = [
