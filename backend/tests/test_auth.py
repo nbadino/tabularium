@@ -668,6 +668,20 @@ def test_a_login_lockout_does_not_reach_other_clients():
         assert anna.post("/api/auth/login", json={"username": "anna", "password": PASSWORD}).status_code == 200
 
 
+def test_invite_status_is_rate_limited_per_client():
+    attacker = TestClient(app, client=("10.0.0.88", 1000))
+    for i in range(10):
+        r = attacker.get(f"/api/auth/invite/unknown-token-{i}")
+        assert r.status_code == 200
+        assert r.json()["valid"] is False
+    blocked = attacker.get("/api/auth/invite/unknown-token-10")
+    assert blocked.status_code == 429
+    with TestClient(app, client=("10.0.0.89", 1000)) as other:
+        ok = other.get("/api/auth/invite/unknown-token-other")
+        assert ok.status_code == 200
+        assert ok.json()["valid"] is False
+
+
 def test_logout_ends_a_bearer_session_too():
     _mkuser("anna", role="editor")
     with _client() as client:

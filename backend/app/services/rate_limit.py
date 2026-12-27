@@ -13,15 +13,7 @@ def allow(key: str, *, limit: int = 10, window: float = 60.0) -> bool:
     request that failed, otherwise a rejected login would clear the evidence of the
     attempts that made it suspicious.
     """
-    now = time.time()
-    current = store.window(key)
-    if current is None or now - current[0] >= window:
-        store.start(key, now)
-        return True
-    if current[1] >= limit:
-        return False
-    store.bump(key)
-    return True
+    return store.consume(key, now=time.time(), limit=limit, window=window)
 
 
 def exhausted(key: str, *, limit: int, window: float = 60.0) -> bool:
