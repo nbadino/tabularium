@@ -1491,6 +1491,9 @@ export const it = {
     failedCount: { one: '{count} file non è stato caricato', other: '{count} file non sono stati caricati' },
     failedBody:
       'la connessione si è interrotta anche dopo alcuni tentativi. Importa di nuovo la stessa cartella: i file già nel progetto vengono saltati e parte solo ciò che manca.',
+    failedBodyRetry:
+      'la connessione si è interrotta anche dopo alcuni tentativi. Puoi riprovare solo i file falliti qui sotto senza selezionare di nuovo la cartella.',
+    retryFailedFiles: { one: 'Riprova 1 file fallito', other: 'Riprova {count} file falliti' },
     alreadyPresentCount: { one: '{count} file già nel progetto, saltato', other: '{count} file già nel progetto, saltati' },
     alreadyPresentBody: 'Stesso contenuto di una pagina già importata: mostra i nomi',
     delete: 'Elimina progetto',
@@ -1704,6 +1707,23 @@ export const it = {
       duplicate_entry: 'nome ripetuto nell’archivio',
       corrupt: 'file danneggiato',
     },
+  },
+  ingestion: {
+    title: 'Attività di importazione',
+    activeTasks: { one: '{count} attività in corso', other: '{count} attività in corso' },
+    completedTasks: { one: '{count} completata', other: '{count} completate' },
+    queuedNext: { one: '{count} file in coda', other: '{count} file in coda' },
+    retrying: 'Connessione interrotta. Nuovo tentativo {attempt} di {max} tra {seconds}s…',
+    uploadCancelled: 'Caricamento annullato dopo {sent} di {total} file. Le pagine già registrate sono state mantenute.',
+    zipImporting: 'Importazione di {name}: pagina {current} di {total}',
+    zipExtracting: 'Estrazione di {name}: {current} di {total}',
+    zipStarting: 'Avvio dell’importazione di {name}…',
+    zipQueued: { one: '{count} archivio in attesa in coda', other: '{count} archivi in attesa in coda' },
+    zipFailed: '{name} · Importazione fallita',
+    iiifFailed: '{label} · Importazione fallita',
+    viewSummary: 'Vedi riepilogo',
+    dismiss: 'Chiudi',
+    summaryTitle: 'Riepilogo importazione',
   },
   share: {
     button: 'Condividi',

@@ -57,23 +57,63 @@ export const RETRYABLE_STATUS = new Set([408, 425, 429, 500, 502, 503, 504, 520,
 /** Waits between attempts of one batch: about a minute in all before giving it up. */
 export const RETRY_DELAYS_MS = [2000, 5000, 15000, 30000]
 
+export interface RetryInfo {
+  attempt: number
+  maxAttempts: number
+  delayMs: number
+  status?: number
+}
+
+function abortableSleep(ms: number, signal?: AbortSignal): Promise<void> {
+  if (signal?.aborted) return Promise.reject(new DOMException('Aborted', 'AbortError'))
+  return new Promise<void>((resolve, reject) => {
+    const onAbort = () => {
+      clearTimeout(timer)
+      reject(new DOMException('Aborted', 'AbortError'))
+    }
+    const timer = setTimeout(() => {
+      signal?.removeEventListener('abort', onAbort)
+      resolve()
+    }, ms)
+    signal?.addEventListener('abort', onAbort, { once: true })
+  })
+}
+
+const isAbortError = (error: unknown, signal?: AbortSignal) =>
+  Boolean(signal?.aborted) || (error instanceof DOMException && error.name === 'AbortError')
+
 /**
  * Sends one batch, again after a network error or a retryable status. Retrying is safe:
  * the server skips files whose content it already has. Returns the last response, or
- * throws the last network error.
+ * throws the last network error (or AbortError if cancelled).
  */
 export async function sendWithRetry(
-  send: () => Promise<Response>,
-  { delays = RETRY_DELAYS_MS, sleep = (ms: number) => new Promise<void>((r) => setTimeout(r, ms)) }: { delays?: number[]; sleep?: (ms: number) => Promise<void> } = {},
+  send: (signal?: AbortSignal) => Promise<Response>,
+  {
+    delays = RETRY_DELAYS_MS,
+    signal,
+    onRetry,
+    sleep = abortableSleep,
+  }: {
+    delays?: number[]
+    signal?: AbortSignal
+    onRetry?: (info: RetryInfo) => void
+    sleep?: (ms: number, signal?: AbortSignal) => Promise<void>
+  } = {},
 ): Promise<Response> {
   for (let attempt = 0; ; attempt++) {
+    if (signal?.aborted) throw new DOMException('Aborted', 'AbortError')
+    let status: number | undefined
     try {
-      const response = await send()
+      const response = await send(signal)
       if (response.ok || !RETRYABLE_STATUS.has(response.status) || attempt >= delays.length) return response
+      status = response.status
     } catch (error) {
-      if (attempt >= delays.length) throw error
+      if (isAbortError(error, signal) || attempt >= delays.length) throw error
     }
-    await sleep(delays[attempt])
+    const delayMs = delays[attempt]
+    onRetry?.({ attempt: attempt + 1, maxAttempts: delays.length, delayMs, status })
+    await sleep(delayMs, signal)
   }
 }
 

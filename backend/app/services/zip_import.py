@@ -182,6 +182,11 @@ def status(project_id: int, upload_id: str) -> dict:
     return {"received": state["received"], "size": state["size"], "imported": state["imported"]}
 
 
+def upload_filename(project_id: int, upload_id: str) -> str:
+    """Original archive filename recorded when the chunked upload started."""
+    return str(_state(project_id, upload_id).get("filename") or "")
+
+
 def cancel(project_id: int, upload_id: str) -> None:
     state = _state(project_id, upload_id)
     if state["imported"]:

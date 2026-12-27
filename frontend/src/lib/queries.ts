@@ -38,6 +38,8 @@ export const queryKeys = {
   modalStatus: (template: string) => ['cloud', 'modal', template] as const,
   consensusRun: (projectId: number, runId: number) => ['consensus-run', projectId, runId] as const,
   projectNewPages: (projectId: number) => ['project-new-pages', projectId] as const,
+  projectZipJobs: (projectId: number) => ['project-zip-jobs', projectId] as const,
+  projectIiifJobs: (projectId: number) => ['project-iiif-jobs', projectId] as const,
   benchmarkStatus: (projectId: number) => ['benchmark-status', projectId] as const,
   trainingPrepareLog: (projectId: number, runId: string) =>
     ['training-prepare-log', projectId, runId] as const,

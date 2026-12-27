@@ -1493,6 +1493,9 @@ export const en: Dict = {
     failedCount: { one: '{count} file was not uploaded', other: '{count} files were not uploaded' },
     failedBody:
       'the connection kept failing after several tries. Import the same folder again: files already in the project are skipped and only what is missing is sent.',
+    failedBodyRetry:
+      'the connection kept failing after several tries. You can retry only the failed files below without selecting the folder again.',
+    retryFailedFiles: { one: 'Retry 1 failed file', other: 'Retry {count} failed files' },
     alreadyPresentCount: { one: '{count} file already in the project, skipped', other: '{count} files already in the project, skipped' },
     alreadyPresentBody: 'Same content as a page already imported: show the names',
     delete: 'Delete project',
@@ -1706,6 +1709,23 @@ export const en: Dict = {
       duplicate_entry: 'name repeated in the archive',
       corrupt: 'damaged file',
     },
+  },
+  ingestion: {
+    title: 'Ingestion activity',
+    activeTasks: { one: '{count} active task', other: '{count} active tasks' },
+    completedTasks: { one: '{count} completed', other: '{count} completed' },
+    queuedNext: { one: '{count} file queued next', other: '{count} files queued next' },
+    retrying: 'Connection interrupted. Retrying attempt {attempt} of {max} in {seconds}s…',
+    uploadCancelled: 'Upload cancelled after {sent} of {total} files. Already registered pages were kept.',
+    zipImporting: 'Importing {name}: page {current} of {total}',
+    zipExtracting: 'Extracting {name}: {current} of {total}',
+    zipStarting: 'Starting import of {name}…',
+    zipQueued: { one: '{count} archive waiting in queue', other: '{count} archives waiting in queue' },
+    zipFailed: '{name} · Import failed',
+    iiifFailed: '{label} · Import failed',
+    viewSummary: 'View summary',
+    dismiss: 'Dismiss',
+    summaryTitle: 'Import summary',
   },
   share: {
     button: 'Share',

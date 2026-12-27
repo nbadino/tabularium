@@ -74,4 +74,44 @@ describe('sendWithRetry', () => {
     const send = vi.fn().mockRejectedValue(new TypeError('Failed to fetch'))
     await expect(sendWithRetry(send, { delays: [1], sleep })).rejects.toThrow('Failed to fetch')
   })
+  it('calls onRetry with attempt metadata during backoff waits', async () => {
+    const send = vi.fn()
+      .mockResolvedValueOnce(res(503))
+      .mockRejectedValueOnce(new TypeError('Failed to fetch'))
+      .mockResolvedValueOnce(res(200))
+    const retries: Array<{ attempt: number; maxAttempts: number; delayMs: number; status?: number }> = []
+    const r = await sendWithRetry(send, {
+      delays: [2000, 5000],
+      sleep,
+      onRetry: (info) => retries.push(info),
+    })
+    expect(r.status).toBe(200)
+    expect(retries).toEqual([
+      { attempt: 1, maxAttempts: 2, delayMs: 2000, status: 503 },
+      { attempt: 2, maxAttempts: 2, delayMs: 5000, status: undefined },
+    ])
+  })
+  it('aborts immediately during backoff sleep without sending another attempt', async () => {
+    const controller = new AbortController()
+    const send = vi.fn().mockResolvedValue(res(503))
+    const promise = sendWithRetry(send, {
+      delays: [30_000],
+      signal: controller.signal,
+      onRetry: () => controller.abort(),
+    })
+    await expect(promise).rejects.toMatchObject({ name: 'AbortError' })
+    expect(send).toHaveBeenCalledTimes(1)
+  })
+  it('does not retry when send rejects because the signal aborted', async () => {
+    const controller = new AbortController()
+    const send = vi.fn(async (signal?: AbortSignal) => {
+      controller.abort()
+      expect(signal?.aborted).toBe(true)
+      throw new DOMException('Aborted', 'AbortError')
+    })
+    const onRetry = vi.fn()
+    await expect(sendWithRetry(send, { delays: [1000], signal: controller.signal, onRetry })).rejects.toMatchObject({ name: 'AbortError' })
+    expect(send).toHaveBeenCalledTimes(1)
+    expect(onRetry).not.toHaveBeenCalled()
+  })
 })

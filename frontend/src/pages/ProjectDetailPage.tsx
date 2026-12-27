@@ -24,12 +24,13 @@ import { writeActiveProject } from '../app/activeProject'
 import { accessLabel, projectAccess } from '../app/projectAccess'
 import { cleanRelPath, pageLabel, sortPagesByName } from '../lib/pageLabel'
 import { API_BASE } from '../lib/endpoints'
-import ZipImportDialog, { Bar as ProgressBar } from '../app/ZipImportDialog'
+import ZipImportDialog from '../app/ZipImportDialog'
 import IiifImportDialog from '../app/IiifImportDialog'
+import IngestionActivityBar from '../app/IngestionActivityBar'
 import XmlImportDialog from '../app/XmlImportDialog'
 import type { IiifJob } from '../app/IiifImportDialog'
 import type { ZipJob } from '../lib/zipImport'
-import { isZip } from '../lib/zipImport'
+import { isZip, listZipJobs } from '../lib/zipImport'
 import CollectionsPanel from '../app/CollectionsPanel'
 import { CollectionNameDialog, DeleteCollectionDialog } from '../app/CollectionDialogs'
 import { matchesCollection, parseCollectionFilter, useCollections } from '../app/collections'
@@ -37,10 +38,30 @@ import type { CollectionFilter } from '../app/collections'
 import type { CollectionItem } from '../lib/types'
 import { describeError } from '../lib/errors'
 import { CHECK_CHUNK, batchFiles, mergeReports, sendWithRetry, sortFilesByName, splitByCheck } from '../lib/uploadBatches'
+import type { RetryInfo } from '../lib/uploadBatches'
 import { lastPageId, mergeNewPages } from '../lib/pageList'
 
 /** Scoped per authenticated user and project so another account never inherits a previous scan report. */
 const reportKey = (userId: string | number, id: number) => `tabularium.scanReport.${userId}.${id}`
+const dismissedJobsKey = (userId: string | number, id: number) => `tabularium.dismissedJobs.${userId}.${id}`
+
+function loadDismissedJobs(userId: string | number, id: number): Set<string> {
+  try {
+    const raw = sessionStorage.getItem(dismissedJobsKey(userId, id))
+    const parsed = raw ? (JSON.parse(raw) as unknown) : []
+    return new Set(Array.isArray(parsed) ? parsed.filter((v): v is string => typeof v === 'string') : [])
+  } catch {
+    return new Set()
+  }
+}
+
+function saveDismissedJobs(userId: string | number, id: number, keys: Set<string>) {
+  try {
+    sessionStorage.setItem(dismissedJobsKey(userId, id), JSON.stringify([...keys]))
+  } catch {
+    // ignore storage quota errors
+  }
+}
 
 function loadReport(userId: string | number, id: number): ScanReport | null {
   try {
@@ -93,11 +114,21 @@ export default function ProjectDetailPage() {
   const checkInputRef = useRef<HTMLInputElement>(null)
   // Files sent so far in an upload, to show where a long one is.
   const [uploadProgress, setUploadProgress] = useState<{ sent: number; total: number } | null>(null)
+  const [uploadRetry, setUploadRetry] = useState<RetryInfo | null>(null)
+  const [uploadCancelled, setUploadCancelled] = useState<{ sent: number; total: number } | null>(null)
+  const [failedFiles, setFailedFiles] = useState<File[]>([])
+  const [queuedUploadFiles, setQueuedUploadFiles] = useState<File[]>([])
+  const queuedUploadRef = useRef<File[]>([])
+  const uploadAbortRef = useRef<AbortController | null>(null)
+  const uploadingRef = useRef(false)
   // A folder checked against the project without uploading: what it still lacks.
   const [folderCheck, setFolderCheck] = useState<{ folder: string; total: number; missing: File[] } | null>(null)
   const [uploading, setUploading] = useState(false)
-  // The ZIP import running in the background, shown after its dialog is closed.
-  const [zipJob, setZipJob] = useState<{ name: string; job: ZipJob } | null>(null)
+  const [dismissedJobs, setDismissedJobs] = useState<Set<string>>(() => loadDismissedJobs(reportUserId, projectId))
+  const [stoppingIiifIds, setStoppingIiifIds] = useState<Set<string>>(() => new Set())
+  const [activeZipDialogJobId, setActiveZipDialogJobId] = useState<string | null>(null)
+  const [finishedZipDialogJobId, setFinishedZipDialogJobId] = useState<string | null>(null)
+  const [finishedIiifDialogJobId, setFinishedIiifDialogJobId] = useState<string | null>(null)
   const [xmlImportOpen, setXmlImportOpen] = useState(false)
   const [shareOpen, setShareOpen] = useState(false)
   const [exportOpen, setExportOpen] = useState(false)
@@ -122,8 +153,6 @@ export default function ProjectDetailPage() {
   const [recognizing, setRecognizing] = useState(false)
   const [dragging, setDragging] = useState(false)
   const [iiifOpen, setIiifOpen] = useState(false)
-  // The library import running in the background, shown after its dialog is closed.
-  const [iiifJob, setIiifJob] = useState<IiifJob | null>(null)
   // ZIP archives go through their own dialog, one at a time.
   const [zipQueue, setZipQueue] = useState<File[]>([])
   const inference = useInference()
@@ -145,7 +174,116 @@ export default function ProjectDetailPage() {
 
   useEffect(() => {
     setReport(loadReport(reportUserId, projectId))
+    setDismissedJobs(loadDismissedJobs(reportUserId, projectId))
+    setFailedFiles([])
+    setUploadCancelled(null)
   }, [projectId, reportUserId])
+
+  useEffect(() => {
+    if (!uploading) return
+    const onBeforeUnload = (e: BeforeUnloadEvent) => {
+      e.preventDefault()
+      e.returnValue = ''
+    }
+    window.addEventListener('beforeunload', onBeforeUnload)
+    return () => window.removeEventListener('beforeunload', onBeforeUnload)
+  }, [uploading])
+
+  const dismissJob = (key: string) => {
+    setDismissedJobs((cur) => {
+      const next = new Set(cur)
+      next.add(key)
+      saveDismissedJobs(reportUserId, projectId, next)
+      return next
+    })
+  }
+
+  const zipJobsQuery = useQuery({
+    queryKey: queryKeys.projectZipJobs(projectId),
+    enabled: Number.isFinite(projectId) && projectId > 0,
+    queryFn: ({ signal }) => listZipJobs(projectId, signal),
+    refetchInterval: (query) =>
+      query.state.data?.some((j) => j.status === 'running') ? 1000 : false,
+    ...POLLING_QUERY_DEFAULTS,
+  })
+
+  const iiifJobsQuery = useQuery({
+    queryKey: queryKeys.projectIiifJobs(projectId),
+    enabled: Number.isFinite(projectId) && projectId > 0,
+    queryFn: async ({ signal }) => {
+      const res = await apiGet<{ items: IiifJob[] }>(`/projects/${projectId}/iiif/jobs`, { signal })
+      return res.items
+    },
+    refetchInterval: (query) =>
+      query.state.data?.some((j) => j.status === 'running') ? 1000 : false,
+    ...POLLING_QUERY_DEFAULTS,
+  })
+
+  const zipJobs = zipJobsQuery.data ?? []
+  const iiifJobs = iiifJobsQuery.data ?? []
+  const visibleZipJobs = useMemo(
+    () => zipJobs.filter((j) => j.status === 'running' || !dismissedJobs.has(`zip:${j.id ?? ''}`)),
+    [zipJobs, dismissedJobs],
+  )
+  const visibleIiifJobs = useMemo(
+    () => iiifJobs.filter((j) => j.status === 'running' || !dismissedJobs.has(`iiif:${j.id}`)),
+    [iiifJobs, dismissedJobs],
+  )
+  const hasRegisteringZip = zipJobs.some((j) => j.status === 'running' && j.phase === 'registering')
+  const hasRunningIiif = iiifJobs.some((j) => j.status === 'running')
+
+  const upsertZipJob = (job: ZipJob) => {
+    queryClient.setQueryData<ZipJob[]>(queryKeys.projectZipJobs(projectId), (cur = []) => {
+      const rest = job.id ? cur.filter((item) => item.id !== job.id) : cur
+      return [job, ...rest]
+    })
+    void queryClient.invalidateQueries({ queryKey: queryKeys.projectZipJobs(projectId) })
+  }
+
+  const upsertIiifJob = (job: IiifJob) => {
+    queryClient.setQueryData<IiifJob[]>(queryKeys.projectIiifJobs(projectId), (cur = []) => {
+      const rest = cur.filter((item) => item.id !== job.id)
+      return [job, ...rest]
+    })
+    void queryClient.invalidateQueries({ queryKey: queryKeys.projectIiifJobs(projectId) })
+  }
+
+  const prevRunningJobsRef = useRef<Set<string>>(new Set())
+  useEffect(() => {
+    const runningNow = new Set<string>()
+    for (const j of zipJobs) {
+      if (j.status === 'running' && j.id) runningNow.add(`zip:${j.id}`)
+    }
+    for (const j of iiifJobs) {
+      if (j.status === 'running') runningNow.add(`iiif:${j.id}`)
+    }
+    let finishedAny = false
+    for (const key of prevRunningJobsRef.current) {
+      if (!runningNow.has(key)) finishedAny = true
+    }
+    prevRunningJobsRef.current = runningNow
+    if (finishedAny) {
+      void apiGet<{ items: PageItem[] }>(`/projects/${projectId}/pages`).then((r) => setPages(r.items)).catch(() => undefined)
+      void refreshCollections()
+      apiGet<Project>(`/projects/${projectId}`).then(setProject).catch(() => undefined)
+    }
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [zipJobs, iiifJobs, projectId])
+
+  const stopIiifJob = async (jobId: string) => {
+    setStoppingIiifIds((cur) => new Set(cur).add(jobId))
+    try {
+      await apiPost(`/projects/${projectId}/iiif/jobs/${jobId}/cancel`)
+      void queryClient.invalidateQueries({ queryKey: queryKeys.projectIiifJobs(projectId) })
+    } catch (e) {
+      setError(e)
+      setStoppingIiifIds((cur) => {
+        const next = new Set(cur)
+        next.delete(jobId)
+        return next
+      })
+    }
+  }
 
   useEffect(() => {
     let alive = true
@@ -210,14 +348,17 @@ export default function ProjectDetailPage() {
   }
 
   /** Which of `files` the project already has (same name and size), asked in chunks. */
-  const checkFiles = async (files: File[]): Promise<{ present: File[]; missing: File[] }> => {
+  const checkFiles = async (files: File[], signal?: AbortSignal): Promise<{ present: File[]; missing: File[] }> => {
     const present: File[] = []
     const missing: File[] = []
     for (let i = 0; i < files.length; i += CHECK_CHUNK) {
+      if (signal?.aborted) throw new DOMException('Aborted', 'AbortError')
       const chunk = files.slice(i, i + CHECK_CHUNK)
-      const answer = await apiPost<UploadCheck>(`/projects/${projectId}/import-upload/check`, {
-        files: chunk.map((f) => ({ name: f.name, size: f.size })),
-      })
+      const answer = await apiPost<UploadCheck>(
+        `/projects/${projectId}/import-upload/check`,
+        { files: chunk.map((f) => ({ name: f.name, size: f.size })) },
+        { signal },
+      )
       const split = splitByCheck(chunk, answer.present_indexes)
       present.push(...split.present)
       missing.push(...split.missing)
@@ -233,13 +374,19 @@ export default function ProjectDetailPage() {
     if (checkInputRef.current) checkInputRef.current.value = ''
   }
 
+  const cancelUpload = () => {
+    queuedUploadRef.current = []
+    setQueuedUploadFiles([])
+    uploadAbortRef.current?.abort()
+  }
+
   /**
    * Sends a folder in name order. Files the project already has are left out before
-   * sending, a batch that fails is sent again, and one that still fails is named in the
-   * report: sending the same folder again then uploads only what is missing.
+   * sending, a batch that fails is sent again, and one that still fails is retained so
+   * the user can retry only the failed files in one click.
    */
   const uploadFolder = async (input: FileList | File[] | null, { checked = false }: { checked?: boolean } = {}) => {
-    if (!input || input.length === 0 || uploading) return
+    if (!input || input.length === 0) return
     const all = Array.from(input)
     const zips = all.filter(isZip)
     if (zips.length) setZipQueue((cur) => [...cur, ...zips])
@@ -248,21 +395,39 @@ export default function ProjectDetailPage() {
       resetInputs()
       return
     }
+    if (uploadingRef.current) {
+      queuedUploadRef.current = [...queuedUploadRef.current, ...files]
+      setQueuedUploadFiles(queuedUploadRef.current)
+      resetInputs()
+      return
+    }
+    uploadingRef.current = true
     setUploading(true)
     setError(null)
     setFolderCheck(null)
+    setUploadRetry(null)
+    setUploadCancelled(null)
+    setFailedFiles([])
     sessionStorage.removeItem(reportKey(reportUserId, projectId))
     setReport(null)
+    const controller = new AbortController()
+    uploadAbortRef.current = controller
+    let aborted = false
     try {
       let toSend = files
       let rep: ScanReport = { found_files: 0, registered: 0, duplicates: 0, unsupported: 0, errors: [], already_present: [], failed: [] }
       if (!checked) {
         setUploadProgress({ sent: 0, total: files.length })
         try {
-          const split = await checkFiles(files)
+          const split = await checkFiles(files, controller.signal)
           toSend = split.missing
           rep = { ...rep, found_files: split.present.length, duplicates: split.present.length, already_present: split.present.map((f) => f.name) }
-        } catch {
+        } catch (err) {
+          if (controller.signal.aborted || (err instanceof DOMException && err.name === 'AbortError')) {
+            aborted = true
+            setUploadCancelled({ sent: 0, total: files.length })
+            return
+          }
           // The check is an optimisation: the server skips files it already has anyway.
           toSend = files
         }
@@ -271,45 +436,83 @@ export default function ProjectDetailPage() {
       const into = typeof collectionFilter === 'number' ? `?collection_id=${collectionFilter}` : ''
       let sent = 0
       let stop: unknown = null
+      const retainedFailed: File[] = []
       setUploadProgress({ sent, total: toSend.length })
       // Batches keep each request under Cloudflare's 100 MB body limit.
       for (const batch of batchFiles(toSend)) {
+        if (controller.signal.aborted) {
+          aborted = true
+          break
+        }
         if (stop != null) {
           rep = mergeReports(rep, { found_files: batch.length, registered: 0, duplicates: 0, unsupported: 0, errors: [], failed: batch.map((f) => f.name) })
+          retainedFailed.push(...batch)
           continue
         }
         try {
-          const response = await sendWithRetry(() => {
-            const form = new FormData()
-            batch.forEach((file) => form.append('files', file, file.webkitRelativePath || file.name))
-            return fetch(`${API_BASE}/projects/${projectId}/import-upload${into}`, { method: 'POST', headers: { 'Accept-Language': getLocale() }, body: form })
-          })
+          const response = await sendWithRetry(
+            (signal) => {
+              const form = new FormData()
+              batch.forEach((file) => form.append('files', file, file.webkitRelativePath || file.name))
+              return fetch(`${API_BASE}/projects/${projectId}/import-upload${into}`, {
+                method: 'POST',
+                headers: { 'Accept-Language': getLocale() },
+                body: form,
+                signal,
+              })
+            },
+            {
+              signal: controller.signal,
+              onRetry: (info) => setUploadRetry(info),
+            },
+          )
+          setUploadRetry(null)
           if (response.ok) {
             rep = mergeReports(rep, await response.json() as ScanReport)
           } else {
             const failed: ScanReport = { found_files: batch.length, registered: 0, duplicates: 0, unsupported: 0, errors: [], failed: batch.map((f) => f.name) }
             rep = mergeReports(rep, failed)
+            retainedFailed.push(...batch)
             // A refusal (expired session, no access, too large) will refuse every batch.
             if (response.status < 500 && response.status !== 408 && response.status !== 429) {
               stop = new Error(t('project.importFailed', { status: response.status, detail: await response.text() }))
             }
           }
-        } catch {
+        } catch (err) {
+          setUploadRetry(null)
+          if (controller.signal.aborted || (err instanceof DOMException && err.name === 'AbortError')) {
+            aborted = true
+            break
+          }
           rep = mergeReports(rep, { found_files: batch.length, registered: 0, duplicates: 0, unsupported: 0, errors: [], failed: batch.map((f) => f.name) })
+          retainedFailed.push(...batch)
         }
         sent += batch.length
         setUploadProgress({ sent, total: toSend.length })
         setReport(rep)
       }
+      if (aborted) {
+        setUploadCancelled({ sent, total: toSend.length })
+      }
       if (stop != null) setError(stop)
+      setFailedFiles(retainedFailed)
       setReport(rep)
       sessionStorage.setItem(reportKey(reportUserId, projectId), JSON.stringify(rep))
       setPages((await apiGet<{ items: PageItem[] }>(`/projects/${projectId}/pages`)).items)
       void refreshCollections()
     } catch (e) { setError(e) } finally {
+      uploadAbortRef.current = null
+      uploadingRef.current = false
       setUploading(false)
       setUploadProgress(null)
+      setUploadRetry(null)
       resetInputs()
+      if (!aborted && queuedUploadRef.current.length > 0) {
+        const next = queuedUploadRef.current
+        queuedUploadRef.current = []
+        setQueuedUploadFiles([])
+        void uploadFolder(next)
+      }
     }
   }
 
@@ -438,7 +641,7 @@ export default function ProjectDetailPage() {
 
   // Pages are committed in blocks during an import: refresh the list while one runs,
   // so they appear as they are created.
-  const importing = uploading || zipJob?.job.phase === 'registering' || iiifJob != null
+  const importing = uploading || hasRegisteringZip || hasRunningIiif
   const pagesRef = useRef(pages)
   pagesRef.current = pages
   const [importPollStart] = useState(() => Date.now())
@@ -637,8 +840,22 @@ export default function ProjectDetailPage() {
           projectId={projectId}
           file={zipQueue[0]}
           collectionId={typeof collectionFilter === 'number' ? collectionFilter : null}
-          onClose={() => setZipQueue((cur) => cur.slice(1))}
-          onProgress={(job) => setZipJob(job ? { name: zipQueue[0].name, job } : null)}
+          onClose={() => {
+            if (finishedZipDialogJobId) dismissJob(`zip:${finishedZipDialogJobId}`)
+            setActiveZipDialogJobId(null)
+            setFinishedZipDialogJobId(null)
+            setZipQueue((cur) => cur.slice(1))
+          }}
+          onJobStarted={(job) => {
+            setActiveZipDialogJobId(job.id ?? null)
+            setFinishedZipDialogJobId(null)
+            upsertZipJob(job)
+          }}
+          onJobFinished={(job) => {
+            setActiveZipDialogJobId(null)
+            setFinishedZipDialogJobId(job.id ?? null)
+            upsertZipJob(job)
+          }}
           onImported={() => {
             void refreshPages()
             void refreshCollections()
@@ -649,8 +866,19 @@ export default function ProjectDetailPage() {
       {iiifOpen && (
         <IiifImportDialog
           projectId={projectId}
-          onClose={() => setIiifOpen(false)}
-          onProgress={setIiifJob}
+          onClose={() => {
+            if (finishedIiifDialogJobId) dismissJob(`iiif:${finishedIiifDialogJobId}`)
+            setFinishedIiifDialogJobId(null)
+            setIiifOpen(false)
+          }}
+          onJobStarted={(job) => {
+            setFinishedIiifDialogJobId(null)
+            upsertIiifJob(job)
+          }}
+          onJobFinished={(job) => {
+            setFinishedIiifDialogJobId(job.id)
+            upsertIiifJob(job)
+          }}
           onImported={() => {
             void refreshPages()
             void refreshCollections()
@@ -708,10 +936,10 @@ export default function ProjectDetailPage() {
         <div className="ml-auto flex flex-wrap items-center gap-2">
           {canEdit && pages.length > 0 && (
             <Menu label={uploading ? t('project.uploading') : busy ? t('project.scanBusy') : t('project.addPages')}>
-              <button type="button" className="menu-item" disabled={uploading} onClick={() => filesInputRef.current?.click()}>{t('workflow.importFiles')}</button>
-              <button type="button" className="menu-item" disabled={uploading} onClick={() => folderInputRef.current?.click()}>{t('project.chooseFolder')}</button>
+              <button type="button" className="menu-item" onClick={() => filesInputRef.current?.click()}>{t('workflow.importFiles')}</button>
+              <button type="button" className="menu-item" onClick={() => folderInputRef.current?.click()}>{t('project.chooseFolder')}</button>
               <button type="button" className="menu-item" disabled={uploading} onClick={() => checkInputRef.current?.click()}>{t('project.checkFolder')}</button>
-              <button type="button" className="menu-item" disabled={iiifJob != null} onClick={() => setIiifOpen(true)}>{t('iiif.menu')}</button>
+              <button type="button" className="menu-item" disabled={hasRunningIiif} onClick={() => setIiifOpen(true)}>{t('iiif.menu')}</button>
               <button type="button" className="menu-item" onClick={() => setXmlImportOpen(true)}>{t('xmlImport.menu')}</button>
               {project?.archive_dir && <button type="button" className="menu-item" disabled={busy} onClick={() => void scan()}><IconScan size={13} />{t('project.scan')}</button>}
             </Menu>
@@ -783,11 +1011,11 @@ export default function ProjectDetailPage() {
                   {busy ? t('project.scanBusy') : t('project.scan')}
                 </button>
               )}
-              <button type="button" className={project?.archive_dir ? 'btn' : 'btn btn-primary'} disabled={uploading} onClick={() => filesInputRef.current?.click()}>
+              <button type="button" className={project?.archive_dir ? 'btn' : 'btn btn-primary'} onClick={() => filesInputRef.current?.click()}>
                 {uploading ? t('project.uploading') : t('project.chooseFiles')}
               </button>
-              <button type="button" className="btn" disabled={uploading} onClick={() => folderInputRef.current?.click()}>{t('project.chooseFolder')}</button>
-              <button type="button" className="btn" disabled={iiifJob != null} onClick={() => setIiifOpen(true)}>{t('iiif.menu')}</button>
+              <button type="button" className="btn" onClick={() => folderInputRef.current?.click()}>{t('project.chooseFolder')}</button>
+              <button type="button" className="btn" disabled={hasRunningIiif} onClick={() => setIiifOpen(true)}>{t('iiif.menu')}</button>
             </div>
           </div>
         )
@@ -834,12 +1062,20 @@ export default function ProjectDetailPage() {
         </div>
       )}
 
-      {uploadProgress && (
-        <div role="status" className="mb-3 text-[13px]">
-          <p>{t('project.uploadProgress', { sent: uploadProgress.sent, total: uploadProgress.total })}</p>
-          <ProgressBar value={uploadProgress.total ? uploadProgress.sent / uploadProgress.total : 0} label={t('project.uploading')} />
-        </div>
-      )}
+      <IngestionActivityBar
+        uploadProgress={uploadProgress}
+        uploadRetry={uploadRetry}
+        queuedUploadCount={queuedUploadFiles.length}
+        uploadCancelled={uploadCancelled}
+        onCancelUpload={cancelUpload}
+        onDismissUploadCancelled={() => setUploadCancelled(null)}
+        zipJobs={visibleZipJobs}
+        zipWaitingCount={activeZipDialogJobId ? Math.max(0, zipQueue.length - 1) : zipQueue.length}
+        iiifJobs={visibleIiifJobs}
+        stoppingIiifIds={stoppingIiifIds}
+        onStopIiif={(jobId) => void stopIiifJob(jobId)}
+        onDismissJob={dismissJob}
+      />
 
       {folderCheck && (
         <div className="mb-3">
@@ -864,22 +1100,6 @@ export default function ProjectDetailPage() {
               </>
             )}
           </Module>
-        </div>
-      )}
-
-      {iiifJob && !iiifOpen && (
-        <div role="status" className="mb-3 text-[13px]">
-          <p>{iiifJob.label} · {t('iiif.downloading', { current: iiifJob.current, total: iiifJob.total })}</p>
-          <ProgressBar value={iiifJob.total ? iiifJob.current / iiifJob.total : 0} label={t('iiif.progress')} />
-        </div>
-      )}
-
-      {zipJob && zipJob.job.total > 0 && zipQueue.length === 0 && (
-        <div role="status" className="mb-3 text-[13px]">
-          <p>{zipJob.job.phase === 'registering'
-            ? t('zip.banner', { name: zipJob.name, current: zipJob.job.current, total: zipJob.job.total })
-            : t('zip.extracting', { current: zipJob.job.current, total: zipJob.job.total })}</p>
-          <ProgressBar value={zipJob.job.current / zipJob.job.total} label={t('zip.importingLabel')} />
         </div>
       )}
 
@@ -931,8 +1151,18 @@ export default function ProjectDetailPage() {
               </ul>
               <p className="mt-1.5 text-[12px]">
                 <b className="font-semibold">{t('errors.whatToDo')}</b>
-                {t('project.failedBody')}
+                {t(failedFiles.length > 0 ? 'project.failedBodyRetry' : 'project.failedBody')}
               </p>
+              {canEdit && failedFiles.length > 0 && (
+                <button
+                  type="button"
+                  className="btn btn-primary btn-sm mt-2"
+                  disabled={uploading}
+                  onClick={() => void uploadFolder(failedFiles, { checked: true })}
+                >
+                  {tn('project.retryFailedFiles', failedFiles.length)}
+                </button>
+              )}
             </WarnNotice>
           )}
           {(report.already_present?.length ?? 0) > 0 && (
