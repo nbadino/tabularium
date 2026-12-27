@@ -228,11 +228,13 @@ def update_me(
 
 
 @router.get("/api/auth/invite/{token}", response_model=InviteStatusOut)
-def invite_status(token: str) -> InviteStatusOut:
+def invite_status(token: str, request: Request) -> InviteStatusOut:
     """State of an invitation: the acceptance page uses it to greet the guest before they choose
     a password. Public (the guest is not authenticated yet)."""
     if not authsvc.auth_enabled():
         raise AppError(400, 'auth_disabled')
+    if not rate_limit.allow(f"invite:{_client_ip(request)}"):
+        raise AppError(429, 'too_many_attempts')
     with connect() as conn:
         row = usersvc.find_by_invite(conn, token)
     if row is None:
