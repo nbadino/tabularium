@@ -149,7 +149,7 @@ describe('ProjectDetailPage — Pages tab', () => {
     state.pages = [page(1, 'new'), page(2, 'new'), page(3, 'approved', 2)]
     renderPage()
     const setupLink = await screen.findByRole('link', { name: 'Configura un modello' })
-    expect(setupLink).toHaveAttribute('href', '/modelli?returnTo=%2Fprogetti%2F5')
+    expect(setupLink).toHaveAttribute('href', '/models?returnTo=%2Fprojects%2F5')
     fireEvent.click(await screen.findByRole('button', { name: 'Riconosci 2 pagine' }))
     await waitFor(() => expect(screen.getByTestId('where')).toHaveTextContent('/projects/5/recognitions/77'))
     expect(state.posted[0].path).toBe('/projects/5/recognition-runs')
@@ -413,6 +413,7 @@ describe('ProjectDetailPage — Pages tab', () => {
     expect(screen.getAllByRole('button', { name: 'Deseleziona' })).toHaveLength(1)
     expect(screen.getByRole('button', { name: 'Applica alle selezionate' })).not.toHaveClass('btn-primary')
     expect(container.querySelectorAll('.btn-primary')).toHaveLength(1)
+  })
   it('aborts in-flight project fetches and drops stale responses on project switch', async () => {
     let resolveProject5!: (v: unknown) => void
     let resolvePages5!: (v: unknown) => void

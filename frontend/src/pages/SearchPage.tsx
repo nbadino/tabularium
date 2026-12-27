@@ -357,7 +357,7 @@ export default function SearchPage() {
             </label>
           </form>
           {error != null && <ErrorNotice error={error} onDismiss={() => setError(null)} />}
-          {busy && !result && <Loading label={t('search.searching')} />}
+          {busy && !result && <SkeletonLines lines={4} label={t('search.searching')} />}
           {result && result.items.length === 0 && (
             <div className="flex flex-col items-start gap-2">
               <p role="status" className="text-[13px]">{t('search.none', { q })}</p>
@@ -518,8 +518,8 @@ export default function SearchPage() {
             </p>
           )}
 
-          {replaceBusy === 'preview' && <Loading label={t('search.previewing')} />}
-          {replaceBusy === 'apply' && <Loading label={t('search.applying')} />}
+          {replaceBusy === 'preview' && <SkeletonLines lines={4} label={t('search.previewing')} />}
+          {replaceBusy === 'apply' && <SkeletonLines lines={4} label={t('search.applying')} />}
 
           {preview && preview.items.length === 0 && (
             <p role="status" className="text-[13px]">

@@ -289,7 +289,7 @@ export default function ResultsPage() {
             <Select
               ariaLabel={t('recognition.recent')}
               value={String(requestedRunId ?? run?.id ?? '')}
-              disabled={runs.length === 0 || openingRun || loadingRuns}
+              disabled={runs.length === 0 || loadingRuns}
               onChange={(v) => { if (projectId !== '' && v) void openRun(projectId, Number(v)) }}
               options={[
                 ...(runs.length === 0 ? [{ value: '', label: loadingRuns ? t('common.loading') : t('recognition.noRuns') }] : []),

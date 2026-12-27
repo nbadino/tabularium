@@ -563,7 +563,7 @@ export function Select({
             {showGroup && (
               <div
                 role="presentation"
-                className="px-2 pt-1.5 pb-0.5 text-[10px] font-semibold uppercase tracking-wider text-[color:var(--color-ink-3)]"
+                className="px-2 pt-1.5 pb-0.5 text-2xs font-semibold uppercase tracking-wider text-[color:var(--color-ink-3)]"
               >
                 {o.group}
               </div>

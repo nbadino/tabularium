@@ -122,8 +122,10 @@ it('drops out-of-order openRun responses and keeps URL and active run on the lat
   const runSelect = selects[1]
 
   // Trigger run 20, then immediately trigger run 30 before run 20 settles.
-  fireEvent.change(runSelect, { target: { value: '20' } })
-  fireEvent.change(runSelect, { target: { value: '30' } })
+  fireEvent.click(runSelect)
+  fireEvent.click(screen.getByRole('option', { name: /^#20\b/ }))
+  fireEvent.click(runSelect)
+  fireEvent.click(screen.getByRole('option', { name: /^#30\b/ }))
 
   // Newer run 30 resolves first.
   fast30.resolve(run30)
@@ -174,7 +176,8 @@ it('drops out-of-order onProject responses so stale project runs do not overwrit
   await waitFor(() => expect(apiGet).toHaveBeenCalledWith('/recognition-runs?project_id=1'))
 
   // Switch to Project 2 while Project 1 is still loading.
-  fireEvent.change(projectSelect, { target: { value: '2' } })
+  fireEvent.click(projectSelect)
+  fireEvent.click(screen.getByRole('option', { name: 'Project Two' }))
   await waitFor(() => expect(apiGet).toHaveBeenCalledWith('/recognition-runs?project_id=2'))
 
   // Stale Project 1 resolves first; it must not clear loading or show Project 1's run.

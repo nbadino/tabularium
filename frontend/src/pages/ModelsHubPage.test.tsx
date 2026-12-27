@@ -158,7 +158,7 @@ describe('ModelsHubPage', () => {
     )
     await screen.findByTestId('saved-models-list')
     expect(screen.queryByTestId('return-to-project')).toBeNull()
-    expect(screen.getByRole('link', { name: 'Vai a Riconosci' })).toHaveAttribute('href', '/progetti')
+    expect(screen.getByRole('link', { name: 'Vai a Riconosci' })).toHaveAttribute('href', '/projects')
   })
 
   it('lets administrators save and delete saved models directly in the Models hub', async () => {

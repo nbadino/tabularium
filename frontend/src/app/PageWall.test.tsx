@@ -61,7 +61,7 @@ describe('PageWall', () => {
     expect(checkbox.closest('a')).toBeNull()
 
     fireEvent.click(checkbox)
-    expect(onToggle).toHaveBeenCalledWith(42)
+    expect(onToggle).toHaveBeenCalledWith(42, false, [42])
     expect(screen.getByTestId('where')).toHaveTextContent('/progetti/7')
   })
 })

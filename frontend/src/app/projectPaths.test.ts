@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest'
-import { modelsHubPath, validateReturnTo } from './projectPaths'
+import { modelsHubPath, projectPath, switchProjectPath, validateReturnTo } from './projectPaths'
 
 describe('project paths', () => {
   it('builds the project sections', () => {

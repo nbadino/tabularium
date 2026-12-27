@@ -65,7 +65,7 @@ export default function BenchmarkPage() {
   }
   const routeProjectId = useRouteProjectId()
   const projects = useProjects(onProject, setError)
-  const modelsUrl = projectId !== '' ? modelsHubPath(projectPath(projectId, 'fine-tuning/confronta')) : '/modelli'
+  const modelsUrl = projectId !== '' ? modelsHubPath(projectPath(projectId, 'fine-tuning/compare')) : '/models'
 
   useEffect(() => {
     apiGet<{ items?: ModelItem[] }>('/models').then((out) => setAdapters(out.items ?? [])).catch(() => {})
@@ -327,7 +327,7 @@ export default function BenchmarkPage() {
                             />
                             <span className="font-semibold">{m.display_name}</span>
                             <Badge tone={local ? 'ok' : 'neutral'}>{local ? t('benchmark.local') : t('benchmark.remote')}</Badge>
-                            {local && <span className="text-[10px] text-[color:var(--color-ink-3)]">{m.local?.runtime ?? ''}</span>}
+                            {local && <span className="text-2xs text-[color:var(--color-ink-3)]">{m.local?.runtime ?? ''}</span>}
                           </label>
                           {ticked && (
                             <div className="mt-1 grid gap-2 pl-6 sm:grid-cols-2">

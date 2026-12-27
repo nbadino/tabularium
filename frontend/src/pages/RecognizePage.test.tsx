@@ -233,16 +233,16 @@ describe('RecognizePage mode switcher', () => {
   it('switches between Single model and Compare models in the right rail and links to Models with returnTo', async () => {
     setLocale('it')
     const beforeCount = posted.length
-    render(<TestQueryProvider><MemoryRouter initialEntries={['/progetti/4/riconoscimenti?project=4&pages=376']}><RecognizePage /></MemoryRouter></TestQueryProvider>)
-    expect(await screen.findByTestId('engine')).toBeInTheDocument()
+    render(<TestQueryProvider><MemoryRouter initialEntries={['/projects/4/recognitions?project=4&pages=376']}><RecognizePage /></MemoryRouter></TestQueryProvider>)
+    expect(await screen.findByRole('combobox', { name: 'Motore' })).toBeInTheDocument()
     expect(screen.queryByTestId('compare-launcher')).toBeNull()
 
     await userEvent.click(screen.getByRole('tab', { name: 'Confronta modelli' }))
-    expect(screen.queryByTestId('engine')).toBeNull()
+    expect(screen.queryByRole('combobox', { name: 'Motore' })).toBeNull()
     expect(await screen.findByTestId('compare-launcher')).toBeInTheDocument()
     expect(screen.getByRole('link', { name: 'Gestisci modelli e chiavi in Modelli' })).toHaveAttribute(
       'href',
-      '/modelli?returnTo=%2Fprogetti%2F4%2Friconoscimenti',
+      '/models?returnTo=%2Fprojects%2F4%2Frecognitions',
     )
 
     const checkboxes = screen.getByTestId('compare-model-list').querySelectorAll('input[type="checkbox"]')

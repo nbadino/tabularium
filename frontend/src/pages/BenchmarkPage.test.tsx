@@ -92,9 +92,9 @@ describe('BenchmarkPage', () => {
   it('omits the empty project module on project routes and lets users benchmark saved models without raw URL entry', async () => {
     render(
       <TestQueryProvider>
-        <MemoryRouter initialEntries={['/progetti/1/fine-tuning/confronta']}>
+        <MemoryRouter initialEntries={['/projects/1/fine-tuning/compare']}>
           <Routes>
-            <Route path="/progetti/:id/fine-tuning/confronta" element={<BenchmarkPage />} />
+            <Route path="/projects/:id/fine-tuning/compare" element={<BenchmarkPage />} />
           </Routes>
         </MemoryRouter>
       </TestQueryProvider>,
@@ -104,7 +104,7 @@ describe('BenchmarkPage', () => {
     expect(screen.queryByRole('region', { name: 'Esegui benchmark' })).toBeNull()
     expect(screen.getByRole('link', { name: 'Gestisci modelli e chiavi in Modelli' })).toHaveAttribute(
       'href',
-      '/modelli?returnTo=%2Fprogetti%2F1%2Ffine-tuning%2Fconfronta',
+      '/models?returnTo=%2Fprojects%2F1%2Ffine-tuning%2Fcompare',
     )
 
     const checkbox = within(saved).getByRole('checkbox')

@@ -154,9 +154,9 @@ it('clicking Try sample project posts to /projects/sample, prevents duplicate cl
     () => new Promise((resolve) => { resolveSample = resolve }),
   )
 
-  render(<TestQueryProvider><MemoryRouter initialEntries={['/progetti']}><Routes>
-    <Route path="/progetti" element={<ProjectsPage />} />
-    <Route path="/progetti/:id/studio" element={<p>Studio aperto</p>} />
+  render(<TestQueryProvider><MemoryRouter initialEntries={['/projects']}><Routes>
+    <Route path="/projects" element={<ProjectsPage />} />
+    <Route path="/projects/:id/studio" element={<p>Studio aperto</p>} />
   </Routes></MemoryRouter></TestQueryProvider>)
 
   const btn = await screen.findByRole('button', { name: 'Prova il progetto di esempio' })
