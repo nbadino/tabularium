@@ -135,6 +135,10 @@ CANONICAL_TRAIN_PROMPTS = {
     "table": "Please extract the table from the image and represent it in OTSL format.",
     "formula": "Please write out the expression of the formula in the image using LaTeX format.",
 }
+CANONICAL_END2END_PROMPT = (
+    "List the document elements in reading order, including their categories, "
+    "coordinates, and the content of each element."
+)
 
 GLM_TRAIN_PROMPTS = {
     FAMILY_TEXT: "Text Recognition:",

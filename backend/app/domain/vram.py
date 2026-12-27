@@ -42,17 +42,13 @@ from dataclasses import dataclass
 from pathlib import Path
 from typing import Any
 
+from ..models.types import MONKEY_B_ARCH
+
 MIB = 1024 * 1024
 
 # Geometry of `zenosai/MonkeyOCRv2-B-Parsing`, read from the official checkout when present;
 # these values are the fallback when it is not configured.
-_DEFAULT_ARCH = {
-    "hidden_size": 1024,
-    "intermediate_size": 3072,
-    "num_hidden_layers": 28,
-    "vocab_size": 151936,
-    "weights_mib": 2048,
-}
+_DEFAULT_ARCH = MONKEY_B_ARCH
 
 # Margin above the estimate before declaring that a configuration fits: the estimate is a lower
 # bound, not a prediction.

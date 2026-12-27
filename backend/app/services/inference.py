@@ -36,21 +36,17 @@ from ..domain.inference import (
     tolerant_items as _tolerant_items,
 )
 from ..domain import otsl, table_headers
+from ..models.types import CANONICAL_END2END_PROMPT, CANONICAL_TRAIN_PROMPTS
 from .model_adapters import ModelAdapter, MonkeyOCRv2ParsingAdapter, get_adapter
 
 # Fallbacks used only when the active adapter does not implement the task yet (`prompt_for`
 # raises `NotImplementedError` or returns `None`): they keep MonkeyOCRv2's historical behaviour
 # even when `VllmClient` is built without an explicit adapter (backward compatibility of
 # existing callers, e.g. tests that instantiate `VllmClient(url=..., api_key=...)`).
-LAYOUT_PROMPT = (
-    "Please output the categories and coordinates of the document elements in reading order."
-)
-TEXT_PROMPT = "Please output the text content from the image."
-TABLE_PROMPT = "Please extract the table from the image and represent it in OTSL format."
-END2END_PROMPT = (
-    "List the document elements in reading order, including their categories, "
-    "coordinates, and the content of each element."
-)
+LAYOUT_PROMPT = CANONICAL_TRAIN_PROMPTS["layout"]
+TEXT_PROMPT = CANONICAL_TRAIN_PROMPTS["text_rec"]
+TABLE_PROMPT = CANONICAL_TRAIN_PROMPTS["table"]
+END2END_PROMPT = CANONICAL_END2END_PROMPT
 
 # Values allowed by `compute_profiles.provider` (CHECK in `db.py`): an external provider outside
 # the list — the OpenCode gateway of closed models — is recorded as "custom".

@@ -12,13 +12,12 @@ from __future__ import annotations
 
 import re
 
+from ..models.types import CANONICAL_TRAIN_PROMPTS
 from ..schemas import LabelDef, LabelSchemaOut
 
-_PROMPT_TEXT = "Please output the text content from the image."
-_PROMPT_TABLE = "Please extract the table from the image and represent it in OTSL format."
-_PROMPT_FORMULA = (
-    "Please write out the expression of the formula in the image using LaTeX format."
-)
+_PROMPT_TEXT = CANONICAL_TRAIN_PROMPTS["text_rec"]
+_PROMPT_TABLE = CANONICAL_TRAIN_PROMPTS["table"]
+_PROMPT_FORMULA = CANONICAL_TRAIN_PROMPTS["formula"]
 
 # Public parsing classes: the base model already knows them, so using them is free transfer. A
 # class's `public` origin is this set.
