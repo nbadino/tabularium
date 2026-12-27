@@ -91,7 +91,7 @@ function PageCell({ page, selection, orderedIds }: { page: PageItem; selection?:
             )}
           </div>
           {hasWork && work && (
-            <span className="truncate text-[10px] text-[color:var(--color-ink-2)]">
+            <span className="truncate text-2xs text-[color:var(--color-ink-2)]">
               {work.assignee_name ?? t('work.unassigned')}
               {work.reviewer_name ? ` → ${work.reviewer_name}` : ''}
             </span>

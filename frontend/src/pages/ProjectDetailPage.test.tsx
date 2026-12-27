@@ -369,6 +369,8 @@ describe('ProjectDetailPage — Pages tab', () => {
     const retryForm = fetchMock.mock.calls[1][1].body as FormData
     expect((retryForm.get('files') as File).name).toBe('retry_me.png')
     vi.unstubAllGlobals()
+  })
+
   it('shows one merged selection bar, neutral Approve all, and shared page filtering in both views', async () => {
     state.pages = [page(1, 'new'), page(2, 'new')]
     const { container } = renderPage()

@@ -253,7 +253,6 @@ export function CommandPalette() {
                   aria-controls={listId}
                   aria-activedescendant={results[current] ? `${listId}-${current}` : undefined}
                   aria-autocomplete="list"
-                  aria-label={t('commands.placeholder')}
                   placeholder={t('commands.placeholder')}
                   className="h-12 min-w-0 flex-1 rounded-[var(--radius-sm)] bg-transparent text-[15px] placeholder:text-[color:var(--color-ink-3)]"
                 />

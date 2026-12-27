@@ -202,7 +202,7 @@ export default function SearchPage() {
     return Number.isInteger(num) && num > 0 ? num : null
   }
 
-  const runPreview = async (e?: FormEvent) => {
+  const runPreview = async (e?: SubmitEvent<HTMLFormElement>) => {
     e?.preventDefault()
     setReplaceBusy('preview')
     setReplaceError(null)

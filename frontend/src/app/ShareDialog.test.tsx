@@ -161,7 +161,7 @@ describe('ShareDialog', () => {
       { user_id: 4, username: 'dario', email: null, role: 'viewer', active: true },
     ]
     renderDialog({ onClose })
-    const input = await screen.findByRole('combobox', { name: 'Nome o email…' })
+    const input = await screen.findByRole('combobox', { name: 'Aggiungi persone' })
     await waitFor(() => expect(input).toBeEnabled())
 
     expect(input).toHaveAttribute('aria-expanded', 'false')
