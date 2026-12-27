@@ -13,8 +13,11 @@ cd frontend && npm run typecheck && npm test && npm run build
 cd frontend && npm run test:e2e
 ```
 
-Continuous integration runs the backend tests (Python 3.11–3.13), the frontend
-checks, a macOS pass and the end-to-end workflow (`.github/workflows/ci.yml`).
+Continuous integration runs the Linux backend tests (Python 3.11–3.13), the
+frontend and POSIX launcher checks, the container health check and the end-to-end
+workflow (`.github/workflows/ci.yml`). Cross-platform macOS validation runs in a
+dedicated workflow (`.github/workflows/macos.yml`) nightly, on `v*` release tags
+and via manual dispatch.
 
 ## Architecture
 
