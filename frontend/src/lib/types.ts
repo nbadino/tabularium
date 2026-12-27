@@ -547,6 +547,59 @@ export interface SearchOut {
   pages: number
 }
 
+export interface SearchReplaceIn {
+  find: string
+  replace: string
+  case_sensitive?: boolean
+  whole_word?: boolean
+  collection_id?: number | 'none' | null
+  status?: 'all' | 'draft' | 'confirmed'
+  include_tables?: boolean
+  dry_run: boolean
+  block_ids?: number[]
+  expected_revisions?: Record<number, number>
+}
+
+export interface SearchReplaceSegment {
+  text: string
+  hit: boolean
+  replacement: string | null
+}
+
+export interface SearchReplacePassage {
+  row: number | null
+  segments: SearchReplaceSegment[]
+  box: [number, number, number, number] | null
+}
+
+export interface SearchReplaceItem {
+  block_id: number
+  page_id: number
+  annotation_revision: number
+  label: string
+  confirmed: boolean
+  draft: boolean
+  is_table: boolean
+  rel_path: string
+  pdf_page: number | null
+  page_no: string | null
+  status: string
+  width: number
+  height: number
+  replacement_count: number
+  passages: SearchReplacePassage[]
+  passage_count: number
+}
+
+export interface SearchReplaceOut {
+  dry_run: boolean
+  blocks: number
+  pages: number
+  replacements: number
+  truncated: boolean
+  items: SearchReplaceItem[]
+}
+
 export interface TableSeries {
   id: string
   columns: string[]

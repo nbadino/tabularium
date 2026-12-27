@@ -177,3 +177,272 @@ def test_long_text_is_cut_at_whole_words():
     [passage], count = search_text.passages(text, None, search_text.parse_query("oregon"))
     line = "".join(s["text"] for s in passage["segments"])
     assert count == 1 and line.startswith("… alpha ") and line.endswith(" omega …") and len(line) < 170
+
+
+def _replace(pid: int, body: dict, *, status: int = 200, headers: dict | None = None) -> dict:
+    with TestClient(app) as client:
+        r = client.post(f"/api/projects/{pid}/search/replace", json=body, headers=headers or {})
+    assert r.status_code == status, r.text
+    return r.json()
+
+
+def test_replace_dry_run_preview_and_filters_without_mutating(project):
+    pid, page1 = project
+    with connect() as conn:
+        col_id = conn.execute(
+            "INSERT INTO collections(project_id, name) VALUES (?, 'Cronaca')", (pid,)
+        ).lastrowid
+        conn.execute("UPDATE pages SET collection_id=? WHERE id=?", (col_id, page1))
+        page2 = conn.execute(
+            "INSERT INTO pages(project_id, rel_path, abs_path, width, height) VALUES (?, 'b.png', ?, 1000, 2000)",
+            (pid, f"/s/{pid}/b.png"),
+        ).lastrowid
+
+    b1 = _block(page1, "Camera di comrnercio e comrnercio marittimo", confirmed=0, prefill_source="model")
+    b2 = _block(page1, "Comrnercio locale", confirmed=1)
+    b3 = _block(page2, "Il comrnercioesteri non è parola intera", confirmed=1)
+
+    # Case-insensitive, whole-word dry run across whole project
+    out = _replace(pid, {
+        "find": "comrnercio",
+        "replace": "commercio",
+        "case_sensitive": False,
+        "whole_word": True,
+        "dry_run": True,
+    })
+    assert out["dry_run"] is True
+    assert (out["blocks"], out["pages"], out["replacements"]) == (2, 1, 3)
+    assert [i["block_id"] for i in out["items"]] == [b1, b2]
+    assert out["items"][0]["draft"] is True
+    assert out["items"][0]["annotation_revision"] == 0
+    assert out["items"][0]["replacement_count"] == 2
+    hits = [s for s in out["items"][0]["passages"][0]["segments"] if s["hit"]]
+    assert all(s["text"] == "comrnercio" and s["replacement"] == "commercio" for s in hits)
+
+    # Case-sensitive matches only lowercase b1
+    cs = _replace(pid, {
+        "find": "comrnercio",
+        "replace": "commercio",
+        "case_sensitive": True,
+        "whole_word": True,
+        "dry_run": True,
+    })
+    assert [i["block_id"] for i in cs["items"]] == [b1]
+
+    # Collection & status filters
+    only_unassigned = _replace(pid, {
+        "find": "comrnercio",
+        "replace": "commercio",
+        "collection_id": "none",
+        "whole_word": False,
+        "dry_run": True,
+    })
+    assert [i["block_id"] for i in only_unassigned["items"]] == [b3]
+
+    only_confirmed = _replace(pid, {
+        "find": "comrnercio",
+        "replace": "commercio",
+        "collection_id": col_id,
+        "status": "confirmed",
+        "dry_run": True,
+    })
+    assert [i["block_id"] for i in only_confirmed["items"]] == [b2]
+
+    # Dry run must not mutate blocks, revisions, or audit_events
+    with connect() as conn:
+        assert conn.execute("SELECT content, edited FROM blocks WHERE id=?", (b1,)).fetchone()[:] == (
+            "Camera di comrnercio e comrnercio marittimo", 0,
+        )
+        assert conn.execute("SELECT annotation_revision FROM pages WHERE id=?", (page1,)).fetchone()[0] == 0
+        assert conn.execute(
+            "SELECT COUNT(*) FROM audit_events WHERE action='search.bulk_replace' AND resource_id=?",
+            (pid,),
+        ).fetchone()[0] == 0
+
+
+def test_replace_apply_updates_selected_blocks_revisions_index_audit_and_live(project, monkeypatch):
+    from app.services import live as livesvc
+
+    pid, page1 = project
+    with connect() as conn:
+        page2 = conn.execute(
+            "INSERT INTO pages(project_id, rel_path, abs_path, width, height) VALUES (?, 'b.png', ?, 1000, 2000)",
+            (pid, f"/s/{pid}/b.png"),
+        ).lastrowid
+
+    b1 = _block(page1, "Camera di comrnercio", confirmed=0, prefill_source="model")
+    b2 = _block(page1, "Ufficio del comrnercio", confirmed=1)
+    b3 = _block(page2, "Trattato di comrnercio", confirmed=1)
+
+    published: list[tuple[int, dict]] = []
+    monkeypatch.setattr(livesvc.hub, "publish", lambda page_id, message: published.append((page_id, message)))
+
+    preview = _replace(pid, {"find": "comrnercio", "replace": "commercio", "dry_run": True})
+    expected_revisions = {str(item["page_id"]): item["annotation_revision"] for item in preview["items"]}
+
+    # Deselect b2, apply only b1 and b3
+    applied = _replace(pid, {
+        "find": "comrnercio",
+        "replace": "commercio",
+        "dry_run": False,
+        "block_ids": [b1, b3],
+        "expected_revisions": expected_revisions,
+    })
+    assert applied["dry_run"] is False
+    assert (applied["blocks"], applied["pages"], applied["replacements"]) == (2, 2, 2)
+
+    with connect() as conn:
+        assert conn.execute("SELECT content, edited FROM blocks WHERE id=?", (b1,)).fetchone()[:] == ("Camera di commercio", 1)
+        assert conn.execute("SELECT content, edited FROM blocks WHERE id=?", (b2,)).fetchone()[:] == ("Ufficio del comrnercio", 0)
+        assert conn.execute("SELECT content, edited FROM blocks WHERE id=?", (b3,)).fetchone()[:] == ("Trattato di commercio", 1)
+        assert conn.execute("SELECT annotation_revision FROM pages WHERE id=?", (page1,)).fetchone()[0] == 1
+        assert conn.execute("SELECT annotation_revision FROM pages WHERE id=?", (page2,)).fetchone()[0] == 1
+        audit_row = conn.execute(
+            "SELECT resource_type, resource_id, payload_json FROM audit_events WHERE action='search.bulk_replace'"
+        ).fetchone()
+        assert audit_row is not None
+        assert audit_row["resource_type"] == "project" and audit_row["resource_id"] == pid
+        payload = json.loads(audit_row["payload_json"])
+        assert payload["find"] == "comrnercio" and payload["replace"] == "commercio"
+        assert payload["blocks"] == 2 and payload["pages"] == 2 and payload["replacements"] == 2
+
+    # FTS5 index immediately reflects replaced text
+    assert _ids(_search(pid, "commercio")) == [b1, b3]
+    assert _ids(_search(pid, "comrnercio")) == [b2]
+
+    # Live updates emitted for both affected pages
+    assert sorted((pid_pub, msg["revision"], msg["action"]) for pid_pub, msg in published) == sorted([
+        (page1, 1, "bulk_replace"),
+        (page2, 1, "bulk_replace"),
+    ])
+
+
+def test_replace_table_cells_preserves_metadata_and_opt_in(project):
+    pid, page = project
+    grid = {
+        "rows": 2,
+        "cols": 2,
+        "hlines": [0.0, 0.5, 1.0],
+        "vlines": [0.0, 0.5, 1.0],
+        "cells": [
+            {"r": 0, "c": 0, "text": "Port", "verified": True, "row_span": 1, "col_span": 1},
+            {"r": 0, "c": 1, "text": "Ship", "verified": True, "row_span": 1, "col_span": 1},
+            {"r": 1, "c": 0, "text": "Dunkirh", "verified": False, "prefill_source": "model", "row_span": 1, "col_span": 2},
+        ],
+    }
+    table_block = _block(page, grid=grid)
+
+    # Default include_tables=False skips table blocks
+    skipped = _replace(pid, {"find": "Dunkirh", "replace": "Dunkirk", "dry_run": True})
+    assert skipped["blocks"] == 0
+
+    # include_tables=True previews and replaces cell text while preserving cell/grid metadata
+    preview = _replace(pid, {"find": "Dunkirh", "replace": "Dunkirk", "include_tables": True, "dry_run": True})
+    assert preview["blocks"] == 1 and preview["items"][0]["is_table"] is True
+    assert preview["items"][0]["passages"][0]["row"] == 1
+
+    applied = _replace(pid, {
+        "find": "Dunkirh",
+        "replace": "Dunkirk",
+        "include_tables": True,
+        "dry_run": False,
+        "expected_revisions": {str(page): 0},
+    })
+    assert applied["blocks"] == 1
+    with connect() as conn:
+        saved = json.loads(conn.execute("SELECT grid_json FROM tables WHERE block_id=?", (table_block,)).fetchone()[0])
+        assert saved["hlines"] == [0.0, 0.5, 1.0]
+        assert saved["vlines"] == [0.0, 0.5, 1.0]
+        cell = [c for c in saved["cells"] if c["r"] == 1 and c["c"] == 0][0]
+        assert cell["text"] == "Dunkirk"
+        assert cell["verified"] is False and cell["prefill_source"] == "model" and cell["col_span"] == 2
+        assert conn.execute("SELECT edited FROM blocks WHERE id=?", (table_block,)).fetchone()[0] == 1
+    assert _ids(_search(pid, "Dunkirk")) == [table_block]
+
+
+def test_replace_conflict_returns_409_and_rolls_back_cleanly(project):
+    pid, page1 = project
+    with connect() as conn:
+        page2 = conn.execute(
+            "INSERT INTO pages(project_id, rel_path, abs_path, width, height) VALUES (?, 'b.png', ?, 1000, 2000)",
+            (pid, f"/s/{pid}/b.png"),
+        ).lastrowid
+    b1 = _block(page1, "comrnercio 1")
+    b2 = _block(page2, "comrnercio 2")
+
+    # Simulate concurrent edit on page2 after preview
+    with connect() as conn:
+        conn.execute("UPDATE pages SET annotation_revision = 5 WHERE id=?", (page2,))
+
+    out = _replace(
+        pid,
+        {
+            "find": "comrnercio",
+            "replace": "commercio",
+            "dry_run": False,
+            "expected_revisions": {str(page1): 0, str(page2): 0},
+        },
+        status=409,
+    )
+    assert out["code"] == "search_replace_conflict"
+
+    # Neither page1 nor page2 should have been modified (atomic rollback)
+    with connect() as conn:
+        assert conn.execute("SELECT content FROM blocks WHERE id=?", (b1,)).fetchone()[0] == "comrnercio 1"
+        assert conn.execute("SELECT content FROM blocks WHERE id=?", (b2,)).fetchone()[0] == "comrnercio 2"
+        assert conn.execute("SELECT annotation_revision FROM pages WHERE id=?", (page1,)).fetchone()[0] == 0
+        assert conn.execute("SELECT annotation_revision FROM pages WHERE id=?", (page2,)).fetchone()[0] == 5
+        assert conn.execute(
+            "SELECT COUNT(*) FROM audit_events WHERE action='search.bulk_replace' AND resource_id=?",
+            (pid,),
+        ).fetchone()[0] == 0
+
+
+def test_replace_guardrails_empty_find_and_scope_limit(project, monkeypatch):
+    from app.services import search as searchsvc
+
+    pid, page = project
+    _block(page, "alpha 1")
+    _block(page, "alpha 2")
+    _block(page, "alpha 3")
+
+    empty = _replace(pid, {"find": "", "replace": "beta", "dry_run": True}, status=400)
+    assert empty["code"] == "search_replace_empty_find"
+
+    monkeypatch.setattr(searchsvc, "MAX_REPLACE_BLOCKS", 2)
+    preview = _replace(pid, {"find": "alpha", "replace": "beta", "dry_run": True})
+    assert preview["truncated"] is True and preview["blocks"] == 3 and len(preview["items"]) == 2
+
+    too_many = _replace(pid, {"find": "alpha", "replace": "beta", "dry_run": False}, status=400)
+    assert too_many["code"] == "search_replace_too_many"
+
+
+def test_replace_forbidden_for_viewer(project, monkeypatch):
+    from app import config
+    from app.services import auth as authsvc
+
+    pid, page = project
+    _block(page, "comrnercio")
+
+    monkeypatch.setattr(config, "AUTH_MODE", "on")
+    with connect() as conn:
+        owner_id = conn.execute(
+            "INSERT INTO users(username, password_hash, salt, role, active) VALUES ('owner_sr', 'h', 's', 'editor', 1)"
+        ).lastrowid
+        viewer_id = conn.execute(
+            "INSERT INTO users(username, password_hash, salt, role, active) VALUES ('viewer_sr', 'h', 's', 'viewer', 1)"
+        ).lastrowid
+        conn.execute("UPDATE projects SET owner_id=? WHERE id=?", (owner_id, pid))
+        conn.execute(
+            "INSERT INTO project_members(project_id, user_id, role) VALUES (?, ?, 'viewer')",
+            (pid, viewer_id),
+        )
+    token, _ = authsvc.create_session(viewer_id)
+    with TestClient(app) as client:
+        client.cookies[config.SESSION_COOKIE] = token
+        r = client.post(
+            f"/api/projects/{pid}/search/replace",
+            json={"find": "comrnercio", "replace": "commercio", "dry_run": True},
+        )
+    assert r.status_code == 403, r.text
+

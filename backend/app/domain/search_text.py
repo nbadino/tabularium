@@ -211,3 +211,172 @@ def row_box(box: list[float], grid: dict | None, row: int | None) -> list[float]
         return box
     x1, y1, x2, y2 = box
     return [x1, y1 + lines[row] * (y2 - y1), x2, y1 + lines[row + 1] * (y2 - y1)]
+
+
+def replace_spans(
+    text: str,
+    find: str,
+    *,
+    case_sensitive: bool = False,
+    whole_word: bool = False,
+) -> list[tuple[int, int]]:
+    """Non-overlapping literal match spans in `text` (no regex interpretation)."""
+    if not find or not text:
+        return []
+    pattern = re.escape(find)
+    if whole_word:
+        pattern = rf"(?<!\w){pattern}(?!\w)"
+    flags = 0 if case_sensitive else re.IGNORECASE
+    return [m.span() for m in re.finditer(pattern, text, flags=flags)]
+
+
+def apply_replace_text(
+    text: str,
+    find: str,
+    replace: str,
+    *,
+    case_sensitive: bool = False,
+    whole_word: bool = False,
+) -> tuple[str, list[tuple[int, int]]]:
+    """Replace literal spans in `text`, returning `(new_text, spans)`."""
+    spans = replace_spans(text, find, case_sensitive=case_sensitive, whole_word=whole_word)
+    if not spans:
+        return text, []
+    parts: list[str] = []
+    at = 0
+    for start, end in spans:
+        if start > at:
+            parts.append(text[at:start])
+        parts.append(replace)
+        at = end
+    if at < len(text):
+        parts.append(text[at:])
+    return "".join(parts), spans
+
+
+def apply_replace_grid(
+    grid: dict,
+    find: str,
+    replace: str,
+    *,
+    case_sensitive: bool = False,
+    whole_word: bool = False,
+) -> tuple[dict, int]:
+    """Replace text inside table cells while preserving all grid and cell metadata."""
+    total = 0
+    new_cells = []
+    for cell in grid.get("cells") or []:
+        if not isinstance(cell, dict):
+            new_cells.append(cell)
+            continue
+        raw = cell.get("text")
+        if isinstance(raw, str) and raw:
+            updated, spans = apply_replace_text(
+                raw, find, replace, case_sensitive=case_sensitive, whole_word=whole_word
+            )
+            if spans:
+                total += len(spans)
+                new_cells.append({**cell, "text": updated})
+                continue
+        new_cells.append(dict(cell))
+    if total == 0:
+        return grid, 0
+    return {**grid, "cells": new_cells}, total
+
+
+def _diff_windows(text: str, spans: list[tuple[int, int]], replace: str) -> list[list[dict]]:
+    """The text around matched spans, cut into inline before/after diff segments."""
+    groups: list[list[tuple[int, int]]] = []
+    for span in spans:
+        if groups and span[0] - groups[-1][-1][1] <= CONTEXT:
+            groups[-1].append(span)
+        else:
+            groups.append([span])
+    out = []
+    for group in groups:
+        start, end = max(0, group[0][0] - CONTEXT), min(len(text), group[-1][1] + CONTEXT)
+        if start > 0:
+            space = text.find(" ", start, group[0][0])
+            start = space + 1 if space >= 0 else start
+        if end < len(text):
+            space = text.rfind(" ", group[-1][1], end)
+            end = space if space >= 0 else end
+        segments: list[dict] = (
+            [{"text": "… ", "hit": False, "replacement": None}] if start > 0 else []
+        )
+        at = start
+        for a, b in group:
+            if a > at:
+                segments.append({"text": text[at:a], "hit": False, "replacement": None})
+            segments.append({"text": text[a:b], "hit": True, "replacement": replace})
+            at = b
+        tail = text[at:end] + (" …" if end < len(text) else "")
+        if tail:
+            segments.append({"text": tail, "hit": False, "replacement": None})
+        out.append(segments)
+    return out
+
+
+def replace_passages(
+    content: str,
+    grid: dict | None,
+    find: str,
+    replace: str,
+    *,
+    case_sensitive: bool = False,
+    whole_word: bool = False,
+    include_tables: bool = False,
+) -> tuple[list[dict], int, int]:
+    """Diff passages for one block: `(passages, passage_count, replacement_count)`."""
+    if grid is not None:
+        if not include_tables:
+            return [], 0, 0
+        rows_by_r: dict[int, list[tuple[int, str, list[tuple[int, int]]]]] = {}
+        total_replacements = 0
+        for cell in grid.get("cells") or []:
+            if not isinstance(cell, dict):
+                continue
+            raw = cell.get("text")
+            if not isinstance(raw, str) or not raw.strip():
+                continue
+            spans = replace_spans(
+                raw, find, case_sensitive=case_sensitive, whole_word=whole_word
+            )
+            r = int(cell.get("r") or 0)
+            c = int(cell.get("c") or 0)
+            rows_by_r.setdefault(r, []).append((c, raw, spans))
+            total_replacements += len(spans)
+        if total_replacements == 0:
+            return [], 0, 0
+        matching_rows: list[tuple[int, str, list[tuple[int, int]]]] = []
+        for r in sorted(rows_by_r):
+            ordered = sorted(rows_by_r[r], key=lambda item: item[0])
+            combined_parts: list[str] = []
+            combined_spans: list[tuple[int, int]] = []
+            offset = 0
+            for idx, (_, cell_text, cell_spans) in enumerate(ordered):
+                if idx > 0:
+                    combined_parts.append(" · ")
+                    offset += 3
+                for a, b in cell_spans:
+                    combined_spans.append((offset + a, offset + b))
+                combined_parts.append(cell_text)
+                offset += len(cell_text)
+            if combined_spans:
+                matching_rows.append((r, "".join(combined_parts), combined_spans))
+        out = [
+            {"row": r, "segments": _diff_windows(row_text, row_spans, replace)[0]}
+            for r, row_text, row_spans in matching_rows[:MAX_PASSAGES]
+        ]
+        return out, len(matching_rows), total_replacements
+
+    spans = replace_spans(content, find, case_sensitive=case_sensitive, whole_word=whole_word)
+    if not spans:
+        return [], 0, 0
+    windows = _diff_windows(content, spans, replace)
+    return (
+        [{"row": None, "segments": w} for w in windows[:MAX_PASSAGES]],
+        len(windows),
+        len(spans),
+    )
+
