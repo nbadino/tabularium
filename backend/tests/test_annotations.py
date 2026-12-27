@@ -312,3 +312,274 @@ def test_saving_reports_which_id_each_item_received(tmp_path: Path):
         assert res["items"][0]["id"] == draft_id
         table = next(b for b in res["items"] if b["id"] == assigned[0])
         assert table["label"] == "Table"
+
+
+class _TracingConn:
+    """Thin sqlite3.Connection wrapper that records SQL statements executed from Python."""
+
+    def __init__(self, conn, log: list[tuple[str, int]]) -> None:
+        self._conn = conn
+        self._log = log
+
+    def execute(self, sql: str, parameters=()):
+        self._log.append((sql, 1))
+        return self._conn.execute(sql, parameters)
+
+    def executemany(self, sql: str, seq_of_parameters):
+        params = list(seq_of_parameters)
+        self._log.append((sql, len(params)))
+        return self._conn.executemany(sql, params)
+
+    def __getattr__(self, name: str):
+        return getattr(self._conn, name)
+
+
+def _trace_annotation_sql(monkeypatch):
+    """Capture (sql, row_count) pairs for every statement run inside annotationstore.writing()."""
+    from contextlib import contextmanager
+
+    from app.adapters import annotations as annotationstore
+
+    log: list[tuple[str, int]] = []
+    orig_connect = annotationstore.connect
+
+    @contextmanager
+    def _traced_connect():
+        with orig_connect() as conn:
+            yield _TracingConn(conn, log)
+
+    monkeypatch.setattr(annotationstore, "connect", _traced_connect)
+    return log
+
+
+def test_sync_annotations_single_edit_avoids_nplus1_and_spurious_search_dirty(
+    tmp_path: Path, monkeypatch
+):
+    """Editing 1 block on a 150-block page stays O(1) in SQL and search_dirty inserts."""
+    from app.db import connect
+
+    _pid, page_id = _setup_page(tmp_path / "perf150")
+    with TestClient(app) as client:
+        seed_items = [
+            {
+                "label": "Text",
+                "kind": "rect",
+                "points": [[10, i * 10], [200, i * 10 + 8]],
+                "content": f"Block {i}",
+                "order_idx": i,
+                "confirmed": True,
+            }
+            for i in range(150)
+        ]
+        res = client.put(f"/api/pages/{page_id}/annotations", json={"items": seed_items})
+        assert res.status_code == 200, res.text
+        saved = res.json()["items"]
+        rev = res.json()["annotation_revision"]
+        assert len(saved) == 150
+
+        sentinel_ts = "2020-01-01 00:00:00"
+        with connect() as conn:
+            conn.execute("UPDATE blocks SET updated_at=? WHERE page_id=?", (sentinel_ts, page_id))
+            conn.execute("DELETE FROM search_dirty")
+
+        payload_items = [
+            {
+                "id": b["id"],
+                "label": b["label"],
+                "kind": b["kind"],
+                "points": b["points"],
+                "content": b["content"],
+                "order_idx": b["order_idx"],
+                "confirmed": b["confirmed"],
+            }
+            for b in saved
+        ]
+
+        # 1. Single-block content edit on a 150-block page.
+        edited_block_id = payload_items[0]["id"]
+        payload_items[0]["content"] = "Updated text content"
+        sql_log = _trace_annotation_sql(monkeypatch)
+        r_content = client.put(
+            f"/api/pages/{page_id}/annotations",
+            json={"expected_revision": rev, "items": payload_items},
+        )
+        assert r_content.status_code == 200, r_content.text
+        rev = r_content.json()["annotation_revision"]
+
+        block_lookups = [s for s, _ in sql_log if "FROM blocks WHERE id=?" in s]
+        block_updates = [(s, n) for s, n in sql_log if s.startswith("UPDATE blocks SET label=?")]
+        edited_updates = [s for s, _ in sql_log if s.startswith("UPDATE blocks SET edited=1")]
+        assert block_lookups == []
+        assert len(block_updates) == 1 and block_updates[0][1] == 1
+        assert len(edited_updates) == 1
+        assert len(sql_log) <= 20, f"Too many SQL statements ({len(sql_log)}): {sql_log}"
+
+        with connect() as conn:
+            dirty = [r[0] for r in conn.execute("SELECT block_id FROM search_dirty").fetchall()]
+            assert dirty == [edited_block_id]
+            refreshed = [
+                r[0]
+                for r in conn.execute(
+                    "SELECT id FROM blocks WHERE page_id=? AND updated_at != ?",
+                    (page_id, sentinel_ts),
+                ).fetchall()
+            ]
+            assert refreshed == [edited_block_id]
+            edited_rows = [
+                r[0]
+                for r in conn.execute(
+                    "SELECT id FROM blocks WHERE page_id=? AND edited=1", (page_id,)
+                ).fetchall()
+            ]
+            assert edited_rows == [edited_block_id]
+            conn.execute("DELETE FROM search_dirty")
+
+        # 2. Single-block geometry-only edit (> 1 px): 0 search_dirty inserts, edited=1 set.
+        moved_block_id = payload_items[1]["id"]
+        payload_items[1]["points"] = [[25.0, 25.0], [225.0, 45.0]]
+        sql_log.clear()
+        r_geom = client.put(
+            f"/api/pages/{page_id}/annotations",
+            json={"expected_revision": rev, "items": payload_items},
+        )
+        assert r_geom.status_code == 200, r_geom.text
+        rev = r_geom.json()["annotation_revision"]
+
+        assert [s for s, _ in sql_log if "FROM blocks WHERE id=?" in s] == []
+        geom_updates = [(s, n) for s, n in sql_log if s.startswith("UPDATE blocks SET label=?")]
+        assert len(geom_updates) == 1 and geom_updates[0][1] == 1
+        assert "content=?" not in geom_updates[0][0]
+        assert len(sql_log) <= 20, f"Too many SQL statements ({len(sql_log)}): {sql_log}"
+
+        with connect() as conn:
+            assert conn.execute("SELECT block_id FROM search_dirty").fetchall() == []
+            edited_rows = [
+                r[0]
+                for r in conn.execute(
+                    "SELECT id FROM blocks WHERE page_id=? AND edited=1 ORDER BY id", (page_id,)
+                ).fetchall()
+            ]
+            assert edited_rows == sorted([edited_block_id, moved_block_id])
+
+        # 3. Sub-pixel rounding edit (<= 1 px): persisted, 0 search_dirty, edited remains 0.
+        rounded_block_id = payload_items[2]["id"]
+        x0, y0 = payload_items[2]["points"][0]
+        x1, y1 = payload_items[2]["points"][1]
+        payload_items[2]["points"] = [[x0 + 0.25, y0], [x1, y1 - 0.25]]
+        sql_log.clear()
+        r_round = client.put(
+            f"/api/pages/{page_id}/annotations",
+            json={"expected_revision": rev, "items": payload_items},
+        )
+        assert r_round.status_code == 200, r_round.text
+        with connect() as conn:
+            assert conn.execute("SELECT block_id FROM search_dirty").fetchall() == []
+            row = conn.execute(
+                "SELECT edited FROM blocks WHERE id=?", (rounded_block_id,)
+            ).fetchone()
+            assert int(row["edited"]) == 0
+
+
+def test_sync_annotations_multi_delete_batches_trash_and_restores_on_undo(
+    tmp_path: Path, monkeypatch
+):
+    """Deleting 10 blocks runs 0 per-block block queries and 1 batch table lookup, and undo works."""
+    _pid, page_id = _setup_page(tmp_path / "delete10")
+    with TestClient(app) as client:
+        seed_items = [
+            {
+                "label": "Table" if i < 10 else "Text",
+                "kind": "rect",
+                "points": [[10, i * 20], [300, i * 20 + 15]],
+                "content": "" if i < 10 else f"Line {i}",
+                "order_idx": i,
+                "confirmed": True,
+            }
+            for i in range(50)
+        ]
+        res = client.put(f"/api/pages/{page_id}/annotations", json={"items": seed_items})
+        assert res.status_code == 200, res.text
+        saved = res.json()["items"]
+        rev = res.json()["annotation_revision"]
+
+        # Attach grids to the first 10 table blocks and a comment to the first one.
+        for idx in range(10):
+            bid = saved[idx]["id"]
+            grid = {
+                "rows": 1,
+                "cols": 2,
+                "cells": [
+                    {"r": 0, "c": 0, "text": f"Ship {idx}"},
+                    {"r": 0, "c": 1, "text": str(100 + idx)},
+                ],
+            }
+            t_res = client.put(f"/api/blocks/{bid}/table?expected_revision={rev}", json=grid)
+            assert t_res.status_code == 200, t_res.text
+            rev = t_res.json()["annotation_revision"]
+
+        c_res = client.post(
+            f"/api/blocks/{saved[0]['id']}/comments?expected_revision={rev}",
+            json={"body": "Keep on undo"},
+        )
+        assert c_res.status_code == 201, c_res.text
+        rev = c_res.json()["annotation_revision"]
+
+        deleted_ids = [b["id"] for b in saved[:10]]
+        kept_items = [
+            {
+                "id": b["id"],
+                "label": b["label"],
+                "kind": b["kind"],
+                "points": b["points"],
+                "content": b["content"],
+                "order_idx": b["order_idx"],
+                "confirmed": b["confirmed"],
+            }
+            for b in saved[10:]
+        ]
+
+        sql_log = _trace_annotation_sql(monkeypatch)
+        r_del = client.put(
+            f"/api/pages/{page_id}/annotations",
+            json={"expected_revision": rev, "items": kept_items, "deleted_ids": deleted_ids},
+        )
+        assert r_del.status_code == 200, r_del.text
+        rev = r_del.json()["annotation_revision"]
+        assert len(r_del.json()["items"]) == 40
+
+        per_block_reads = [s for s, _ in sql_log if "FROM blocks WHERE id=?" in s]
+        per_table_reads = [s for s, _ in sql_log if "FROM tables WHERE block_id=?" in s]
+        batch_table_reads = [s for s, _ in sql_log if "FROM tables WHERE block_id IN (" in s]
+        batch_tag_reads = [s for s, _ in sql_log if "FROM block_tags WHERE block_id IN (" in s]
+        batch_comment_reads = [
+            s for s, _ in sql_log if "FROM block_comments WHERE block_id IN (" in s
+        ]
+        batch_deletes = [s for s, _ in sql_log if "DELETE FROM blocks WHERE id IN (" in s]
+
+        assert per_block_reads == []
+        assert per_table_reads == []
+        assert len(batch_table_reads) == 1
+        assert len(batch_tag_reads) == 1
+        assert len(batch_comment_reads) == 1
+        assert len(batch_deletes) == 1
+
+        # Undo deletion of the first table block and confirm its original ID, grid, and comment return.
+        restored_item = {
+            "id": saved[0]["id"],
+            "label": saved[0]["label"],
+            "kind": saved[0]["kind"],
+            "points": saved[0]["points"],
+            "content": saved[0]["content"],
+            "order_idx": saved[0]["order_idx"],
+            "confirmed": saved[0]["confirmed"],
+        }
+        r_undo = client.put(
+            f"/api/pages/{page_id}/annotations",
+            json={"expected_revision": rev, "items": [restored_item, *kept_items]},
+        )
+        assert r_undo.status_code == 200, r_undo.text
+        assert r_undo.json()["assigned_ids"][0] == saved[0]["id"]
+        restored_grid = client.get(f"/api/blocks/{saved[0]['id']}/table").json()["grid"]
+        assert [c["text"] for c in restored_grid["cells"]] == ["Ship 0", "100"]
+        restored_comments = client.get(f"/api/blocks/{saved[0]['id']}/comments").json()["items"]
+        assert [c["body"] for c in restored_comments] == ["Keep on undo"]

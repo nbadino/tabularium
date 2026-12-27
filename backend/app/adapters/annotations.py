@@ -17,6 +17,13 @@ from typing import Any, Iterator
 from ..db import connect
 from .pages import grid_hash
 
+_SQL_IN_CHUNK = 500
+
+
+def _chunked(ids: list[int], size: int = _SQL_IN_CHUNK) -> Iterator[list[int]]:
+    for start in range(0, len(ids), size):
+        yield ids[start : start + size]
+
 
 class AnnotationWriter:
     def __init__(self, conn: sqlite3.Connection) -> None:
@@ -55,12 +62,42 @@ class AnnotationWriter:
         row = self.conn.execute("SELECT * FROM tables WHERE block_id=?", (block_id,)).fetchone()
         return dict(row) if row is not None else None
 
+    def tables_for_blocks(self, block_ids: list[int]) -> dict[int, dict[str, Any]]:
+        """Fetch linked table rows for a batch of block IDs in one query per chunk."""
+        if not block_ids:
+            return {}
+        tables_by_block: dict[int, dict[str, Any]] = {}
+        for chunk in _chunked(block_ids):
+            placeholders = ",".join("?" for _ in chunk)
+            rows = self.conn.execute(
+                f"SELECT * FROM tables WHERE block_id IN ({placeholders})", chunk
+            ).fetchall()
+            for row in rows:
+                tables_by_block[int(row["block_id"])] = dict(row)
+        return tables_by_block
+
     def tags_for_block(self, block_id: int) -> list[dict[str, Any]]:
         rows = self.conn.execute(
             "SELECT * FROM block_tags WHERE block_id=? ORDER BY start_offset, end_offset, id",
             (block_id,),
         ).fetchall()
         return [dict(row) for row in rows]
+
+    def tags_for_blocks(self, block_ids: list[int]) -> dict[int, list[dict[str, Any]]]:
+        """Fetch standoff tags for a batch of block IDs in one query per chunk."""
+        if not block_ids:
+            return {}
+        grouped: dict[int, list[dict[str, Any]]] = {}
+        for chunk in _chunked(block_ids):
+            placeholders = ",".join("?" for _ in chunk)
+            rows = self.conn.execute(
+                f"SELECT * FROM block_tags WHERE block_id IN ({placeholders}) "
+                "ORDER BY start_offset, end_offset, id",
+                chunk,
+            ).fetchall()
+            for row in rows:
+                grouped.setdefault(int(row["block_id"]), []).append(dict(row))
+        return grouped
 
     def tags_for_page(self, page_id: int) -> dict[int, list[dict[str, Any]]]:
         rows = self.conn.execute(
@@ -83,6 +120,22 @@ class AnnotationWriter:
             (block_id,),
         ).fetchall()
         return [dict(row) for row in rows]
+
+    def comments_for_blocks(self, block_ids: list[int]) -> dict[int, list[dict[str, Any]]]:
+        """Fetch editorial comments for a batch of block IDs in one query per chunk."""
+        if not block_ids:
+            return {}
+        grouped: dict[int, list[dict[str, Any]]] = {}
+        for chunk in _chunked(block_ids):
+            placeholders = ",".join("?" for _ in chunk)
+            rows = self.conn.execute(
+                f"SELECT * FROM block_comments WHERE block_id IN ({placeholders}) "
+                "ORDER BY created_at, id",
+                chunk,
+            ).fetchall()
+            for row in rows:
+                grouped.setdefault(int(row["block_id"]), []).append(dict(row))
+        return grouped
 
     def comments_for_page(self, page_id: int) -> dict[int, list[dict[str, Any]]]:
         rows = self.conn.execute(
@@ -139,6 +192,51 @@ class AnnotationWriter:
             (label, kind, json.dumps(points), content, order_idx, 1 if confirmed else 0, block_id),
         )
 
+    def update_blocks(self, updates: list[dict[str, Any]]) -> None:
+        """Batch-update blocks whose persisted fields (including content) changed."""
+        if not updates:
+            return
+        self.conn.executemany(
+            "UPDATE blocks SET label=?, kind=?, points=?, content=?, "
+            "order_idx=?, confirmed=?, updated_at=datetime('now') WHERE id=?",
+            [
+                (
+                    u["label"],
+                    u["kind"],
+                    json.dumps(u["points"]),
+                    u["content"],
+                    u["order_idx"],
+                    1 if u["confirmed"] else 0,
+                    u["id"],
+                )
+                for u in updates
+            ],
+        )
+
+    def update_blocks_metadata(self, updates: list[dict[str, Any]]) -> None:
+        """Batch-update blocks whose non-content fields changed without touching ``content``.
+
+        Omitting ``content`` from the ``SET`` clause avoids firing ``search_block_update``
+        (``AFTER UPDATE OF content ON blocks``) for geometry/label/order-only edits.
+        """
+        if not updates:
+            return
+        self.conn.executemany(
+            "UPDATE blocks SET label=?, kind=?, points=?, "
+            "order_idx=?, confirmed=?, updated_at=datetime('now') WHERE id=?",
+            [
+                (
+                    u["label"],
+                    u["kind"],
+                    json.dumps(u["points"]),
+                    u["order_idx"],
+                    1 if u["confirmed"] else 0,
+                    u["id"],
+                )
+                for u in updates
+            ],
+        )
+
     def insert_block(
         self,
         page_id: int,
@@ -160,6 +258,14 @@ class AnnotationWriter:
     def mark_edited(self, block_id: int) -> None:
         """A person changed this block: it is no longer a replaceable draft."""
         self.conn.execute("UPDATE blocks SET edited=1 WHERE id=?", (block_id,))
+
+    def mark_edited_blocks(self, block_ids: list[int]) -> None:
+        """Batch-mark blocks as edited by a person (no longer replaceable drafts)."""
+        if not block_ids:
+            return
+        for chunk in _chunked(block_ids):
+            placeholders = ",".join("?" for _ in chunk)
+            self.conn.execute(f"UPDATE blocks SET edited=1 WHERE id IN ({placeholders})", chunk)
 
     def restore_block(
         self,
@@ -272,8 +378,11 @@ class AnnotationWriter:
         self.conn.execute("DELETE FROM block_comments WHERE id=?", (comment_id,))
 
     def delete_blocks(self, ids: list[int]) -> None:
-        placeholders = ",".join("?" for _ in ids)
-        self.conn.execute(f"DELETE FROM blocks WHERE id IN ({placeholders})", ids)
+        if not ids:
+            return
+        for chunk in _chunked(ids):
+            placeholders = ",".join("?" for _ in chunk)
+            self.conn.execute(f"DELETE FROM blocks WHERE id IN ({placeholders})", chunk)
 
     def update_fields(self, block_id: int, updates: dict[str, Any]) -> None:
         """Patch the fields the caller already encoded (points as JSON, confirmed as 0/1)."""
