@@ -30,7 +30,6 @@ from .i18n import msg
 from ..errors import AppError
 
 ROLE_ORDER = {"viewer": 0, "editor": 1, "admin": 2}
-PROJECT_ROLES = {"owner", "editor", "viewer"}
 
 
 def auth_enabled() -> bool:
@@ -216,13 +215,6 @@ def get_current_user(request: Request) -> dict:
     if user.get("must_change_password") and request.url.path not in _MUST_CHANGE_ALLOWED:
         raise AppError(403, 'must_change_password')
     return user
-
-
-def get_optional_user(request: Request) -> dict | None:
-    """As above, but does not fail when nobody is signed in (user None)."""
-    if not auth_enabled():
-        return local_user()
-    return resolve_user(request)
 
 
 # --- accesso per progetto -----------------------------------------------------------

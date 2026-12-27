@@ -75,7 +75,7 @@ The metric is pure (`domain/consensus.py`), pinned by `tests/test_consensus.py`:
   one block by one model and as Title + Text pieces by the other showed every piece as missing.
 - **Channels** per cluster: `text` = mean pairwise normalised character edit distance (NFC,
   whitespace collapsed, markdown `#`/`*`/`_`/`` ` `` decoration removed); for a split cluster
-  the words are sorted first (`words_distance`), since pieces joined in reading order can
+  the words are sorted first, since pieces joined in reading order can
   interleave columns another model read one after the other; `layout` = mean pairwise
   1 − IoU; `label_agree`.
 - **Score** = max(text, layout, 0.5 if the labels differ); for a split cluster max(text,

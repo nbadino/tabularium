@@ -22,17 +22,6 @@ from PIL import Image
 
 LEVELS = ("basic", "medium", "high")
 
-
-def describe_levels() -> list[dict]:
-    """`medium` and `high` are the same engine: the official preprocessor has no quality
-    variants, so the two levels remain only for compatibility of the alignment API."""
-    return [
-        {"id": "basic", "label": "deskew.levelBasic", "desc": "Rotation only (the safest)"},
-        {"id": "medium", "label": "deskew.levelMedium", "desc": "Preprocessore ufficiale MonkeyOCRv2"},
-        {"id": "high", "label": "deskew.levelHigh", "desc": "Preprocessore ufficiale MonkeyOCRv2"},
-    ]
-
-
 _last_engine = "deskew"
 _last_diagnostics: dict = {}
 _transform_lock = threading.RLock()

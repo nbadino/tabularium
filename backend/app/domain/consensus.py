@@ -70,19 +70,6 @@ def text_distance(a: str | None, b: str | None) -> float:
     return Levenshtein.distance(left, right) / max(len(left), len(right))
 
 
-def words_distance(a: str | None, b: str | None) -> float:
-    """`text_distance` on the words sorted: the same words in another order are the same text.
-
-    For a block one model split: its pieces joined in reading order can interleave two
-    columns another model read one after the other, and the character distance then
-    counted the order, not the misreadings.
-    """
-    def bag(value: str | None) -> str:
-        return " ".join(sorted(normalize_text(value).split()))
-
-    return text_distance(bag(a), bag(b))
-
-
 # --- conventions --------------------------------------------------------------
 #
 # Two readings can differ only in how the same print is written down: an em dash

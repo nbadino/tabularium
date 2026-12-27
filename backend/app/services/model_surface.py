@@ -209,15 +209,6 @@ def problems() -> list[tuple[str, SurfaceState]]:
     return found
 
 
-def problems_by_model() -> dict[str, list[SurfaceState]]:
-    out: dict[str, list[SurfaceState]] = {}
-    for row in matrix():
-        missing = [row.state(s) for s in SURFACES if not row.state(s).ok]
-        if missing:
-            out[row.adapter_id] = missing
-    return out
-
-
 def stale_excuses() -> list[str]:
     """Entries of `CANONICAL_VOCABULARY` that no longer describe reality.
 

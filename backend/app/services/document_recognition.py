@@ -32,16 +32,6 @@ from PIL import Image
 PAGE_MARK_RE = re.compile(r"<\s*/?\s*PAGE\s*\d*\s*>", re.I)
 # `infer.py`: `PROMPT_MARGIN` tokens kept for the text part of the prompt.
 PROMPT_MARGIN = 700
-OUTPUT_SHARE = 0.3
-
-
-def split_pages(text: str) -> list[str]:
-    """The response cut at its `<PAGE>` markers, one segment per page in order
-    (`process_unlimitedOCR2._parse_blocks`: a leading empty segment is dropped)."""
-    segments = PAGE_MARK_RE.split(text or "")
-    if segments and not segments[0].strip():
-        segments = segments[1:]
-    return segments
 
 
 class PageStream:

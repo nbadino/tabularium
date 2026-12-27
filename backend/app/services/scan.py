@@ -126,11 +126,6 @@ def pdf_render_scale(page, *, target_width: int | None = None) -> float:
     return scale
 
 
-def render_pdf_pages(pdf_path: str | Path) -> list[tuple[object, tuple[int, int]]]:
-    """Render all the pages of a PDF into PIL images. Requires pypdfium2."""
-    return list(iter_pdf_pages(pdf_path))
-
-
 def iter_pdf_pages(pdf_path: str | Path, skip: frozenset[int] | set[int] = frozenset()):
     """Iterate over the pages with a single PdfDocument, releasing them one at a time.
 

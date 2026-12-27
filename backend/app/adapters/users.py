@@ -79,10 +79,6 @@ def count_users() -> int:
 # caller's connection because registration and invites must be atomic with their audit
 # entry, and a second writer inside that transaction would deadlock.
 
-def by_username(username: str, conn=None) -> dict[str, Any] | None:
-    return _one("SELECT * FROM users WHERE username=?", (username,), conn)
-
-
 def username_taken(username: str, conn) -> bool:
     return conn.execute(
         "SELECT 1 FROM users WHERE username=?", (username,)

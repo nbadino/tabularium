@@ -33,10 +33,6 @@ from ..db import connect
 
 REPO_ROOT = config.RESOURCE_DIR
 
-# Pattern dell'endpoint stampato da `modal deploy`.
-URL_PREFIX = "https://"
-URL_SUFFIX = ".modal.run"
-
 
 @dataclass(frozen=True)
 class ModalTemplate:
@@ -262,22 +258,6 @@ def _start(
         threading.Thread(target=_watch, args=(_task,), daemon=True).start()
 
 
-def is_deploying() -> bool:
-    task = _current()
-    if task is not None and task.kind == "deploy" and not task.done:
-        return True
-    persisted = _persisted_running()
-    return bool(persisted and persisted.get("kind") == "deploy")
-
-
-def current_kind() -> str | None:
-    task = _current()
-    if task is not None and not task.done:
-        return task.kind
-    persisted = _persisted_running()
-    return persisted.get("kind") if persisted else None
-
-
 def _current() -> ModalTask | None:
     return _task if _task is not None and not _task.done else None
 
@@ -476,17 +456,6 @@ def _cancel_deploy_if_running(template_id: str) -> None:
         jobstore.stop(persisted["id"], "deploy interrupted before stopping the app")
     except sqlite3.OperationalError:
         pass
-
-
-def extract_endpoint() -> str | None:
-    """The endpoint URL in the deploy log, when present."""
-    if _task is None:
-        return None
-    for line in reversed(_task.log):
-        if URL_PREFIX in line and URL_SUFFIX in line:
-            token = line[line.index(URL_PREFIX) :].split()[0].rstrip(",)")
-            return token
-    return None
 
 
 # --- REAL state through the CLI (source of truth for the UI) --------------------
