@@ -3,7 +3,7 @@ import { Image as KonvaImage, Layer, Line, Rect, Stage, Group, Label, Tag, Text 
 import Konva from 'konva'
 import useImage from 'use-image'
 import { bboxPoints, type Pt } from '../lib/coords'
-import type { DisplayBlock, Tool } from './types'
+import type { DisplayBlock, SplitAxis, Tool } from './types'
 import { useViewport } from './useViewport'
 import BlockLayer from './components/BlockLayer'
 import BlockGeometryControls from './components/BlockGeometryControls'
@@ -15,9 +15,12 @@ import {
   clamp,
   clampDragDelta,
   clampPoints,
+  cutGuideSegment,
   defaultCenterRectPoints,
   moveBlockPoints,
   nudgeResizeBlockPoints,
+  pointInBlock,
+  splitBlockGeometry,
 } from './canvasGeometry'
 import { withAlpha, type OverlayRect } from './consensus'
 import { isInteractiveTarget, useKeyboardPan } from './useKeyboardPan'
@@ -29,14 +32,19 @@ interface StudioCanvasProps {
   imageNatural: { w: number; h: number }
   blocks: DisplayBlock[]
   selectedId: string | null
+  selectedIds?: string[]
   tool: Tool
+  splitAxis?: SplitAxis
   activeLabel: string
   showFlow: boolean
   colorFor: (label: string) => string
-  onSelect: (id: string | null) => void
+  onSelect: (id: string | null, opts?: { toggle?: boolean; range?: boolean }) => void
   onAddBlock: (input: { kind: 'rect' | 'polygon'; points: Pt[]; label: string }) => void
   onUpdateBlock: (id: string, points: Pt[]) => void
   onDeleteBlock: (id: string) => void
+  onSplitBlock?: (id: string, axis: SplitAxis, cutCoord: number) => boolean
+  canMerge?: boolean
+  onMergeBlocks?: () => void
   /** Rectangles drawn above the blocks (consensus heatmap); the blocks under them stay editable. */
   overlay?: { rects: OverlayRect[]; selected: number | null; onSelect: (cluster: number) => void }
   /** Non-destructive CSS filter string applied only to the scan image layer. */
@@ -45,7 +53,7 @@ interface StudioCanvasProps {
   showOverlays?: boolean
   /** Opacity (0–100) for block overlays. */
   overlayOpacity?: number
-  /** Toggle block overlay visibility (shortcut M). */
+  /** Toggle block overlay visibility (shortcut M when merge is inactive). */
   onToggleOverlays?: () => void
 }
 
@@ -59,7 +67,9 @@ export default function StudioCanvas({
   imageNatural,
   blocks,
   selectedId,
+  selectedIds,
   tool,
+  splitAxis = 'horizontal',
   activeLabel,
   showFlow,
   colorFor,
@@ -67,6 +77,9 @@ export default function StudioCanvas({
   onAddBlock,
   onUpdateBlock,
   onDeleteBlock,
+  onSplitBlock,
+  canMerge = false,
+  onMergeBlocks,
   overlay,
   scanFilter = 'none',
   showOverlays = true,
@@ -106,13 +119,37 @@ export default function StudioCanvas({
   const rectDraggingRef = useRef(false)
   const [polyVerts, setPolyVerts] = useState<Pt[]>([])
   const [spacePan, setSpacePan] = useState(false)
+  const [splitPointer, setSplitPointer] = useState<Pt | null>(null)
   const [announcement, setAnnouncement] = useState('')
 
   const announce = useCallback((message: string) => {
     setAnnouncement(message)
   }, [])
 
+  const effectiveSelectedIds = selectedIds && selectedIds.length > 0 ? selectedIds : selectedId ? [selectedId] : []
   const selectedBlock = selectedId ? blocks.find((b) => b.id === selectedId) ?? null : null
+
+  const findHoveredBlock = useCallback(
+    (sp: Pt): DisplayBlock | null => {
+      for (let i = blocks.length - 1; i >= 0; i--) {
+        if (pointInBlock(sp, blocks[i])) return blocks[i]
+      }
+      return null
+    },
+    [blocks],
+  )
+
+  const splitPreview = (() => {
+    if (tool !== 'split' || spacePan || !splitPointer) return null
+    const target = findHoveredBlock(splitPointer)
+    if (!target || target.label === 'Table') return null
+    const cutCoord = splitAxis === 'horizontal' ? splitPointer.y : splitPointer.x
+    const segment = cutGuideSegment(target, splitAxis, cutCoord)
+    if (!segment) return null
+    const valid = splitBlockGeometry(target.kind, target.points, splitAxis, cutCoord, MIN_SIZE) !== null
+    if (!valid) return null
+    return { blockId: target.id, segment, cutCoord }
+  })()
 
   // scene coordinates from the pointer
   const scenePoint = useCallback((): Pt | null => {
@@ -136,8 +173,10 @@ export default function StudioCanvas({
     const to = stageRef.current?.getPointerPosition()
     return !!from && !!to && Math.hypot(to.x - from.x, to.y - from.y) > CLICK_SLOP
   }
-  const selectOnClick = (id: string | null) => {
-    if (!wasDrag()) onSelect(id)
+  const selectOnClick = (id: string | null, opts?: { toggle?: boolean; range?: boolean }) => {
+    if (wasDrag()) return
+    if (opts?.toggle || opts?.range) onSelect(id, opts)
+    else onSelect(id)
   }
 
   // --- mouse handlers (compongono pan + disegno) ----------------------------
@@ -207,6 +246,11 @@ export default function StudioCanvas({
     if (tool === 'rect' && rectAnchor) {
       const sp = scenePoint()
       if (sp) setTempRect([rectAnchor, sp])
+      return
+    }
+    if (tool === 'split' && !spacePan) {
+      const sp = scenePoint()
+      setSplitPointer(sp)
     }
   }
 
@@ -250,6 +294,7 @@ export default function StudioCanvas({
     setRectAnchor(null)
     rectDraggingRef.current = false
     setPolyVerts([])
+    setSplitPointer(null)
     vp.endPan()
     // Changing tool concludes the current gesture; endPan is stable.
   }, [tool]) // eslint-disable-line react-hooks/exhaustive-deps
@@ -273,9 +318,26 @@ export default function StudioCanvas({
   }, [activeLabel, announce, containerSize, imageNatural, onAddBlock, t, viewport])
 
   const onStageClick = () => {
-    if (tool === 'polygon' && !wasDrag()) {
+    if (wasDrag()) return
+    if (tool === 'polygon') {
       const sp = scenePoint()
       if (sp) setPolyVerts((v) => [...v, sp])
+      return
+    }
+    if (tool === 'split' && !spacePan && onSplitBlock) {
+      const sp = scenePoint()
+      if (!sp) return
+      const target = findHoveredBlock(sp)
+      if (!target) return
+      if (target.label === 'Table') {
+        announce(t('canvas.announceTableSplitBlocked'))
+        return
+      }
+      const cutCoord = splitAxis === 'horizontal' ? sp.y : sp.x
+      if (onSplitBlock(target.id, splitAxis, cutCoord)) {
+        setSplitPointer(null)
+        announce(t('canvas.announceBlockSplit'))
+      }
     }
   }
 
@@ -345,6 +407,7 @@ export default function StudioCanvas({
         setPolyVerts([])
         setTempRect(null)
         setRectAnchor(null)
+        setSplitPointer(null)
         rectDraggingRef.current = false
         vp.endPan()
         onSelect(null)
@@ -354,9 +417,15 @@ export default function StudioCanvas({
         setSpacePan(true)
       }
       if (!e.repeat) {
-        if (matchStudioShortcut(e, shortcutMode, 'm') && onToggleOverlays) {
-          e.preventDefault()
-          onToggleOverlays()
+        if (matchStudioShortcut(e, shortcutMode, 'm')) {
+          if (canMerge && onMergeBlocks) {
+            e.preventDefault()
+            onMergeBlocks()
+            announce(t('canvas.announceBlocksMerged', { n: effectiveSelectedIds.length }))
+          } else if (onToggleOverlays) {
+            e.preventDefault()
+            onToggleOverlays()
+          }
         } else if (matchStudioShortcut(e, shortcutMode, 'o')) {
           e.preventDefault()
           setPeekingRaw(true)
@@ -397,7 +466,7 @@ export default function StudioCanvas({
       window.removeEventListener('keyup', onKeyUp)
       window.removeEventListener('blur', onBlur)
     }
-  }, [finishPolygon, handleFit, handleZoomBy, interactive, onDeleteBlock, onSelect, onToggleOverlays, polyVerts.length, selectedId, shortcutMode, tool, vp.endPan])
+  }, [announce, canMerge, effectiveSelectedIds.length, finishPolygon, handleFit, handleZoomBy, interactive, onDeleteBlock, onMergeBlocks, onSelect, onToggleOverlays, polyVerts.length, selectedId, shortcutMode, t, tool, vp.endPan])
 
   useEffect(() => {
     if (!interactive) setPeekingRaw(false)
@@ -486,7 +555,11 @@ export default function StudioCanvas({
       ? t('canvas.selectHint')
       : interactionTool === 'rect'
         ? t('canvas.rectHint')
-        : t('canvas.polygonHint')
+        : interactionTool === 'split'
+          ? splitAxis === 'horizontal'
+            ? t('canvas.splitHintHorizontal')
+            : t('canvas.splitHintVertical')
+          : t('canvas.polygonHint')
 
   useEffect(() => {
     const container = stageRef.current?.container()
@@ -566,6 +639,7 @@ export default function StudioCanvas({
         onMouseMove={onMouseMove}
         onMouseUp={onMouseUp}
         onMouseLeave={() => {
+          setSplitPointer(null)
           if (vp.isPanning) vp.endPan()
         }}
         onClick={onStageClick}
@@ -596,6 +670,7 @@ export default function StudioCanvas({
           <BlockLayer
             blocks={blocks}
             selectedId={selectedId}
+            selectedIds={effectiveSelectedIds}
             tool={interactionTool}
             viewportK={viewport.k}
             showFlow={showFlow}
@@ -646,6 +721,50 @@ export default function StudioCanvas({
               listening={false}
             />
           ))}
+
+          {/* live cut guide clipped to hovered block */}
+          {splitPreview && (
+            <Group listening={false}>
+              <Line
+                points={[
+                  splitPreview.segment[0].x,
+                  splitPreview.segment[0].y,
+                  splitPreview.segment[1].x,
+                  splitPreview.segment[1].y,
+                ]}
+                stroke="#a3000e"
+                strokeWidth={sw}
+                dash={[6 / viewport.k, 4 / viewport.k]}
+                listening={false}
+              />
+              <Label
+                x={
+                  splitAxis === 'horizontal'
+                    ? splitPreview.segment[1].x - 22 / viewport.k
+                    : splitPreview.segment[0].x - 9 / viewport.k
+                }
+                y={
+                  splitAxis === 'horizontal'
+                    ? splitPreview.segment[0].y - 9 / viewport.k
+                    : splitPreview.segment[1].y - 22 / viewport.k
+                }
+                listening={false}
+              >
+                <Tag
+                  fill="#ffffff"
+                  stroke="#a3000e"
+                  strokeWidth={1.5 / viewport.k}
+                  cornerRadius={10 / viewport.k}
+                />
+                <Text
+                  text="✂"
+                  fontSize={10 / viewport.k}
+                  padding={3 / viewport.k}
+                  fill="#a3000e"
+                />
+              </Label>
+            </Group>
+          )}
         </Layer>
         {overlay && (
           <Layer>

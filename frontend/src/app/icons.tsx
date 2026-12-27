@@ -378,3 +378,22 @@ export const IconKeyboard = (p: IconProps) => (
     <path d="M4 6.5h1M7.5 6.5h1M11 6.5h1M4 9.5h8" />
   </Icon>
 )
+
+/** Split tool: a block divided along a dashed cut line. */
+export const IconSplit = (p: IconProps) => (
+  <Icon {...p}>
+    <path d="M2.5 2.5h11v3.5h-11z" />
+    <path d="M2.5 10h11v3.5h-11z" />
+    <path d="M1.5 8h2.5M6.75 8h2.5M12 8h2.5" />
+  </Icon>
+)
+
+/** Merge command: two separate regions combined into one frame. */
+export const IconMerge = (p: IconProps) => (
+  <Icon {...p}>
+    <path d="M2 2.5h5v4H2z" />
+    <path d="M9 2.5h5v4H9z" />
+    <path d="M2 9.5h12v4H2z" />
+    <path d="M8 6.5v3" />
+  </Icon>
+)

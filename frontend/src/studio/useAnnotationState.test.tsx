@@ -365,3 +365,180 @@ describe('undo and redo after the autosave', () => {
     expect(rows.count()).toBe(1)
   })
 })
+
+describe('split tool, multi-select, and merge', () => {
+  it('switches to split tool on S and toggles axis on X only while split is active', () => {
+    const { result } = renderHook(() => useAnnotationState(page(1), 1, []))
+    expect(result.current.splitAxis).toBe('horizontal')
+    act(() => window.dispatchEvent(new KeyboardEvent('keydown', { key: 'x' })))
+    expect(result.current.splitAxis).toBe('horizontal')
+
+    act(() => window.dispatchEvent(new KeyboardEvent('keydown', { key: 's' })))
+    expect(result.current.tool).toBe('split')
+
+    act(() => window.dispatchEvent(new KeyboardEvent('keydown', { key: 'x' })))
+    expect(result.current.splitAxis).toBe('vertical')
+
+    act(() => window.dispatchEvent(new KeyboardEvent('keydown', { key: 'x' })))
+    expect(result.current.splitAxis).toBe('horizontal')
+  })
+
+  it('splits a rectangle block into two consecutive blocks, splits text proportionally, and undoes/redoes atomically', () => {
+    const { result } = renderHook(() => useAnnotationState(page(1), 1, []))
+    act(() => {
+      result.current.addBlock({ kind: 'rect', label: 'Title', points: [{ x: 0, y: 0 }, { x: 100, y: 20 }] })
+      result.current.addBlock({ kind: 'rect', label: 'Text', points: [{ x: 0, y: 30 }, { x: 100, y: 130 }] })
+      result.current.addBlock({ kind: 'rect', label: 'Text', points: [{ x: 0, y: 140 }, { x: 100, y: 180 }] })
+    })
+    const middleId = result.current.blocks[1].id
+    act(() => result.current.setBlockContent(middleId, 'Line 1\nLine 2\nLine 3\nLine 4'))
+
+    let splitRes: { firstId: string; secondId: string } | null = null
+    act(() => {
+      splitRes = result.current.splitBlock(middleId, 'horizontal', 80)
+    })
+    expect(splitRes).not.toBeNull()
+    expect(result.current.blocks).toHaveLength(4)
+
+    const sorted = [...result.current.blocks].sort((a, b) => (a.orderIdx ?? 0) - (b.orderIdx ?? 0))
+    expect(sorted.map((b) => b.orderIdx)).toEqual([1, 2, 3, 4])
+    expect(sorted[1].label).toBe('Text')
+    expect(sorted[2].label).toBe('Text')
+    expect(sorted[1].points).toEqual([{ x: 0, y: 30 }, { x: 100, y: 80 }])
+    expect(sorted[2].points).toEqual([{ x: 0, y: 80 }, { x: 100, y: 130 }])
+    expect(sorted[1].content).toBe('Line 1\nLine 2')
+    expect(sorted[2].content).toBe('Line 3\nLine 4')
+
+    // Single undo restores the original 3 blocks and full text
+    act(() => result.current.undo())
+    expect(result.current.blocks).toHaveLength(3)
+    expect(result.current.blocks.find((b) => b.id === middleId)?.content).toBe('Line 1\nLine 2\nLine 3\nLine 4')
+    expect(result.current.blocks.map((b) => b.orderIdx)).toEqual([1, 2, 3])
+
+    // Redo re-applies the split atomically
+    act(() => result.current.redo())
+    expect(result.current.blocks).toHaveLength(4)
+  })
+
+  it('splits a polygon block into two closed polygons and rejects Table splits', () => {
+    const { result } = renderHook(() => useAnnotationState(page(1), 1, []))
+    act(() => {
+      result.current.addBlock({
+        kind: 'polygon',
+        label: 'Text',
+        points: [
+          { x: 50, y: 0 },
+          { x: 100, y: 50 },
+          { x: 50, y: 100 },
+          { x: 0, y: 50 },
+        ],
+      })
+      result.current.addBlock({
+        kind: 'rect',
+        label: 'Table',
+        points: [{ x: 0, y: 120 }, { x: 100, y: 220 }],
+      })
+    })
+    const [polyId, tableId] = result.current.blocks.map((b) => b.id)
+
+    act(() => {
+      expect(result.current.splitBlock(tableId, 'horizontal', 170)).toBeNull()
+    })
+    expect(result.current.blocks).toHaveLength(2)
+
+    act(() => {
+      expect(result.current.splitBlock(polyId, 'horizontal', 50)).not.toBeNull()
+    })
+    expect(result.current.blocks).toHaveLength(3)
+    const polys = result.current.blocks.filter((b) => b.label === 'Text')
+    expect(polys).toHaveLength(2)
+    expect(polys.every((p) => p.kind === 'polygon' && p.points.length >= 3)).toBe(true)
+  })
+
+  it('supports multi-select (toggle and range), merges in reading order, tracks deleted_ids, and blocks Table merges', async () => {
+    let nextServerId = 200
+    let serverRows = new Set<number>()
+    const putBodies: Array<{ deleted_ids: number[]; items: Array<{ id?: number; content: string; order_idx: number | null }> }> = []
+    apiPut.mockImplementation(async (_path: string, body: { deleted_ids: number[]; items: Array<{ id?: number; content: string; order_idx: number | null }> }) => {
+      putBodies.push(body)
+      for (const item of body.items) {
+        if (item.id != null && !serverRows.has(item.id)) throw new Error(`409: ${item.id}`)
+      }
+      const assigned = body.items.map((item) => item.id ?? ++nextServerId)
+      serverRows = new Set(assigned)
+      return { items: assigned.map(blockOut), assigned_ids: assigned, annotation_revision: putBodies.length }
+    })
+
+    const { result } = renderHook(() => useAnnotationState(page(1), 1, []))
+    act(() => {
+      result.current.addBlock({ kind: 'rect', label: 'Heading', points: [{ x: 10, y: 10 }, { x: 80, y: 30 }] })
+      result.current.addBlock({ kind: 'rect', label: 'Text', points: [{ x: 10, y: 40 }, { x: 120, y: 70 }] })
+      result.current.addBlock({ kind: 'rect', label: 'Text', points: [{ x: 10, y: 80 }, { x: 90, y: 100 }] })
+      result.current.addBlock({ kind: 'rect', label: 'Table', points: [{ x: 10, y: 110 }, { x: 120, y: 200 }] })
+    })
+    const [b1, b2, b3, bTable] = result.current.blocks.map((b) => b.id)
+    act(() => {
+      result.current.setBlockContent(b1, 'First')
+      result.current.setBlockContent(b2, '')
+      result.current.setBlockContent(b3, 'Third')
+    })
+    await act(() => result.current.flush())
+
+    // Multi-select b3 then toggle b1 (out of reading order)
+    act(() => {
+      result.current.selectBlock(b3)
+      result.current.selectBlock(b1, { toggle: true })
+    })
+    expect(result.current.selectedIds).toEqual([b3, b1])
+    expect(result.current.canMerge).toBe(true)
+
+    // Including a Table disables merge and mergeBlocks returns null
+    act(() => {
+      result.current.selectBlock(bTable, { toggle: true })
+    })
+    expect(result.current.selectionHasTable).toBe(true)
+    expect(result.current.canMerge).toBe(false)
+    act(() => {
+      expect(result.current.mergeBlocks()).toBeNull()
+    })
+
+    // Range selection across [b1, b2, b3] via orderedIds
+    act(() => {
+      result.current.selectBlock(b1)
+      result.current.selectBlock(b3, { range: true, orderedIds: [b1, b2, b3, bTable] })
+    })
+    expect(result.current.selectedIds).toEqual([b1, b2, b3])
+    expect(result.current.canMerge).toBe(true)
+
+    const absorbedServerIds = [
+      result.current.blocks.find((b) => b.id === b2)!.serverId!,
+      result.current.blocks.find((b) => b.id === b3)!.serverId!,
+    ]
+
+    act(() => {
+      expect(result.current.mergeBlocks()).toBe(b1)
+    })
+    expect(result.current.blocks).toHaveLength(2)
+    const merged = result.current.blocks.find((b) => b.id === b1)!
+    expect(merged.label).toBe('Heading')
+    expect(merged.orderIdx).toBe(1)
+    expect(merged.content).toBe('First\nThird')
+    expect(merged.points).toEqual([{ x: 10, y: 10 }, { x: 120, y: 100 }])
+    expect(result.current.selectedIds).toEqual([b1])
+
+    // Flush persists absorbed server IDs in deleted_ids
+    await act(() => result.current.flush())
+    const mergePut = putBodies[putBodies.length - 1]
+    expect(mergePut.deleted_ids).toEqual(expect.arrayContaining(absorbedServerIds))
+    expect(serverRows.size).toBe(2)
+
+    // Undo AFTER autosave restores all 4 blocks and saves cleanly without conflict
+    act(() => result.current.undo())
+    expect(result.current.blocks).toHaveLength(4)
+    expect(result.current.blocks.find((b) => b.id === b1)?.content).toBe('First')
+    expect(result.current.blocks.find((b) => b.id === b3)?.content).toBe('Third')
+    await act(() => result.current.flush())
+    expect(result.current.save.state).toBe('saved')
+    expect(serverRows.size).toBe(4)
+  })
+})

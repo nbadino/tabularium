@@ -214,6 +214,14 @@ function AnnotationStudio() {
             pageId={page?.id ?? null}
             tool={ann.tool}
             onTool={ann.setTool}
+            splitAxis={ann.splitAxis}
+            onSplitAxis={ann.setSplitAxis}
+            selectedCount={ann.selectedIds.length}
+            canMerge={ann.canMerge}
+            selectionHasTable={ann.selectionHasTable}
+            onMerge={() => {
+              ann.mergeBlocks()
+            }}
             labels={labels}
             activeLabel={ann.activeLabel}
             onActiveLabel={ann.setActiveLabel}
@@ -257,17 +265,24 @@ function AnnotationStudio() {
                     imageNatural={previewSize}
                     blocks={ann.blocks}
                     selectedId={ann.selectedId}
+                    selectedIds={ann.selectedIds}
                     tool={ann.tool}
+                    splitAxis={ann.splitAxis}
                     activeLabel={ann.activeLabel}
                     showFlow={showFlow}
                     colorFor={ann.colorFor}
-                    onSelect={(id) => {
-                      ann.setSelectedId(id)
-                      if (id) review.selectFromBlock(id)
+                    onSelect={(id, opts) => {
+                      ann.selectBlock(id, opts)
+                      if (id && !opts?.toggle && !opts?.range) review.selectFromBlock(id)
                     }}
                     onAddBlock={ann.addBlock}
                     onUpdateBlock={tables.moveBox}
                     onDeleteBlock={deleteBlock}
+                    onSplitBlock={(id, axis, cutCoord) => ann.splitBlock(id, axis, cutCoord) !== null}
+                    canMerge={ann.canMerge}
+                    onMergeBlocks={() => {
+                      ann.mergeBlocks()
+                    }}
                     scanFilter={display.filter}
                     showOverlays={display.settings.showOverlays}
                     overlayOpacity={display.settings.overlayOpacity}
@@ -325,7 +340,13 @@ function AnnotationStudio() {
               pageImageSize={page ? { w: page.width, h: page.height } : null}
               labels={labels}
               selectedId={ann.selectedId}
-              onSelect={ann.setSelectedId}
+              selectedIds={ann.selectedIds}
+              onSelect={ann.selectBlock}
+              canMerge={ann.canMerge}
+              selectionHasTable={ann.selectionHasTable}
+              onMergeBlocks={() => {
+                ann.mergeBlocks()
+              }}
               onContent={ann.setBlockContent}
               onLabel={ann.setBlockLabel}
               onConfirmed={ann.setBlockConfirmed}

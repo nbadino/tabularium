@@ -25,13 +25,14 @@ function cssColor(name: string, fallback: string): string {
 interface BlockLayerProps {
   blocks: DisplayBlock[]
   selectedId: string | null
+  selectedIds?: string[]
   tool: Tool
   viewportK: number
   showFlow: boolean
   visible?: boolean
   opacity?: number
   colorFor: (label: string) => string
-  onSelect: (id: string | null) => void
+  onSelect: (id: string | null, opts?: { toggle?: boolean; range?: boolean }) => void
   onDragStart: (id: string) => void
   onDragMove: (id: string) => void
   onDragEnd: (id: string, kind: 'rect' | 'polygon') => void
@@ -42,6 +43,7 @@ interface BlockLayerProps {
 export default function BlockLayer({
   blocks,
   selectedId,
+  selectedIds,
   tool,
   viewportK,
   showFlow,
@@ -58,20 +60,27 @@ export default function BlockLayer({
   const trRef = useRef<Konva.Transformer>(null)
   const nodeRefs = useRef<Record<string, Konva.Node>>({})
 
+  const effectiveSelectedIds = useMemo(
+    () => (selectedIds && selectedIds.length > 0 ? selectedIds : selectedId ? [selectedId] : []),
+    [selectedId, selectedIds],
+  )
+  const selectedSet = useMemo(() => new Set(effectiveSelectedIds), [effectiveSelectedIds])
+
   const sw = 2 / viewportK
   const sig = useMemo(() => cssColor('--color-sig', '#a3000e'), [])
   const sigPlate = useMemo(() => cssColor('--color-sig-plate', '#a3000e'), [])
 
-  // transformer collegato al blocco selezionato
+  // transformer collegato al blocco selezionato (solo selezione singola)
   useEffect(() => {
     const tr = trRef.current
     if (!tr) return
-    if (!visible || tool !== 'select' || !selectedId) {
+    if (!visible || tool !== 'select' || effectiveSelectedIds.length !== 1) {
       tr.nodes([])
       tr.getLayer()?.batchDraw()
       return
     }
-    const node = nodeRefs.current[selectedId]
+    const singleId = effectiveSelectedIds[0]
+    const node = nodeRefs.current[singleId]
     if (!node) {
       tr.nodes([])
       tr.getLayer()?.batchDraw()
@@ -94,7 +103,7 @@ export default function BlockLayer({
     }
     tr.nodes([node])
     tr.getLayer()?.batchDraw()
-  }, [selectedId, tool, blocks.length, visible])
+  }, [effectiveSelectedIds, tool, blocks.length, visible])
 
   if (!visible) return null
 
@@ -106,7 +115,7 @@ export default function BlockLayer({
     <>
       {blocks.map((b) => {
         const color = colorFor(b.label) || '#64748b'
-        const selected = b.id === selectedId
+        const selected = selectedSet.has(b.id)
         // A box proposed by the prefill and not verified yet must not look like an annotation: it
         // stays dashed and lighter until someone confirms it, even when it is not selected.
         const draft = Boolean(b.prefill) && !b.confirmed
@@ -142,10 +151,15 @@ export default function BlockLayer({
                 if (tool === 'select') e.target.getStage()!.container().style.cursor = ''
               }}
               onClick={(e) => {
+                if (tool === 'split') return
                 e.cancelBubble = true
-                onSelect(b.id)
+                onSelect(b.id, {
+                  toggle: Boolean(e.evt.ctrlKey || e.evt.metaKey),
+                  range: Boolean(e.evt.shiftKey),
+                })
               }}
               onTap={(e) => {
+                if (tool === 'split') return
                 e.cancelBubble = true
                 onSelect(b.id)
               }}
@@ -188,10 +202,15 @@ export default function BlockLayer({
               if (tool === 'select') e.target.getStage()!.container().style.cursor = ''
             }}
             onClick={(e) => {
+              if (tool === 'split') return
               e.cancelBubble = true
-              onSelect(b.id)
+              onSelect(b.id, {
+                toggle: Boolean(e.evt.ctrlKey || e.evt.metaKey),
+                range: Boolean(e.evt.shiftKey),
+              })
             }}
             onTap={(e) => {
+              if (tool === 'split') return
               e.cancelBubble = true
               onSelect(b.id)
             }}
@@ -215,7 +234,7 @@ export default function BlockLayer({
           enough to tell them apart (DESIGN.md: no state is entrusted to colour alone). */}
       {blocks.map((b) => {
         const bb = bboxPoints(b.points)
-        const selected = b.id === selectedId
+        const selected = selectedSet.has(b.id)
         const size = 11 / viewportK
         return (
           <Label key={`tag-${b.id}`} x={bb.x} y={bb.y - size - 4 / viewportK} opacity={opacity} listening={false}>

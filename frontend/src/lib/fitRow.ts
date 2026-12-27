@@ -14,10 +14,19 @@ export function useFitOneRow(ref: RefObject<HTMLElement | null>, steps: number, 
   useLayoutEffect(() => {
     const el = ref.current
     if (!el) return
+    const collectVisible = (parent: HTMLElement): HTMLElement[] => {
+      const out: HTMLElement[] = []
+      for (const child of Array.from(parent.children) as HTMLElement[]) {
+        if (child.offsetParent !== null) {
+          out.push(child)
+        } else if (typeof getComputedStyle === 'function' && getComputedStyle(child).display === 'contents') {
+          out.push(...collectVisible(child))
+        }
+      }
+      return out
+    }
     const oneRow = () => {
-      const tops = Array.from(el.children as HTMLCollectionOf<HTMLElement>)
-        .filter((c) => c.offsetParent !== null)
-        .map((c) => c.offsetTop)
+      const tops = collectVisible(el).map((c) => c.offsetTop)
       return tops.length === 0 || Math.max(...tops) - Math.min(...tops) < 4
     }
     const fit = () => {

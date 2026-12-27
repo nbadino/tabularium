@@ -1,5 +1,5 @@
 import { bboxPoints, type Pt } from '../lib/coords'
-import type { ViewState } from './types'
+import type { DisplayBlock, SplitAxis, ViewState } from './types'
 
 export interface Size {
   w: number
@@ -161,4 +161,262 @@ export function wheelDeltaPixels(
  */
 export function wheelZoomFactor(dy: number): number {
   return clamp(Math.exp(-dy * 0.0025), 0.85, 1.18)
+}
+
+const EPS = 1e-6
+
+function dedupePolygon(points: Pt[]): Pt[] {
+  const out: Pt[] = []
+  for (const pt of points) {
+    const prev = out[out.length - 1]
+    if (!prev || Math.hypot(pt.x - prev.x, pt.y - prev.y) > EPS) {
+      out.push(pt)
+    }
+  }
+  if (out.length > 1) {
+    const first = out[0]
+    const last = out[out.length - 1]
+    if (Math.hypot(first.x - last.x, first.y - last.y) <= EPS) {
+      out.pop()
+    }
+  }
+  return out
+}
+
+function polygonArea(points: Pt[]): number {
+  let area = 0
+  for (let i = 0; i < points.length; i++) {
+    const a = points[i]
+    const b = points[(i + 1) % points.length]
+    area += a.x * b.y - b.x * a.y
+  }
+  return Math.abs(area) / 2
+}
+
+/** Splits an axis-aligned rectangle along `cutCoord` on `axis`, returning `null` if either child is smaller than `minSize`. */
+export function splitRectPoints(
+  points: Pt[],
+  axis: SplitAxis,
+  cutCoord: number,
+  minSize = 3,
+): [Pt[], Pt[]] | null {
+  if (points.length < 2) return null
+  const box = bboxPoints(points)
+  if (axis === 'horizontal') {
+    const topH = cutCoord - box.y
+    const botH = box.y + box.h - cutCoord
+    if (topH < minSize || botH < minSize || box.w < minSize) return null
+    return [
+      [
+        { x: box.x, y: box.y },
+        { x: box.x + box.w, y: cutCoord },
+      ],
+      [
+        { x: box.x, y: cutCoord },
+        { x: box.x + box.w, y: box.y + box.h },
+      ],
+    ]
+  }
+  const leftW = cutCoord - box.x
+  const rightW = box.x + box.w - cutCoord
+  if (leftW < minSize || rightW < minSize || box.h < minSize) return null
+  return [
+    [
+      { x: box.x, y: box.y },
+      { x: cutCoord, y: box.y + box.h },
+    ],
+    [
+      { x: cutCoord, y: box.y },
+      { x: box.x + box.w, y: box.y + box.h },
+    ],
+  ]
+}
+
+/** Clips a closed polygon against an axis-aligned half-plane using Sutherland-Hodgman. */
+export function clipPolygonHalfPlane(
+  points: Pt[],
+  axis: SplitAxis,
+  cutCoord: number,
+  side: 'before' | 'after',
+): Pt[] {
+  if (points.length < 3) return []
+  const coordOf = (p: Pt) => (axis === 'horizontal' ? p.y : p.x)
+  const inside = (p: Pt) =>
+    side === 'before' ? coordOf(p) <= cutCoord + EPS : coordOf(p) >= cutCoord - EPS
+  const intersect = (a: Pt, b: Pt): Pt => {
+    const ca = coordOf(a)
+    const cb = coordOf(b)
+    const denom = cb - ca
+    const t = Math.abs(denom) <= EPS ? 0.5 : (cutCoord - ca) / denom
+    return axis === 'horizontal'
+      ? { x: a.x + t * (b.x - a.x), y: cutCoord }
+      : { x: cutCoord, y: a.y + t * (b.y - a.y) }
+  }
+
+  const out: Pt[] = []
+  for (let i = 0; i < points.length; i++) {
+    const cur = points[i]
+    const prev = points[(i + points.length - 1) % points.length]
+    const curIn = inside(cur)
+    const prevIn = inside(prev)
+    if (curIn) {
+      if (!prevIn) out.push(intersect(prev, cur))
+      out.push(cur)
+    } else if (prevIn) {
+      out.push(intersect(prev, cur))
+    }
+  }
+  return dedupePolygon(out)
+}
+
+/** Clips a polygon block into two closed polygons along `axis = cutCoord`, rejecting degenerate or undersized children. */
+export function splitPolygonPoints(
+  points: Pt[],
+  axis: SplitAxis,
+  cutCoord: number,
+  minSize = 3,
+): [Pt[], Pt[]] | null {
+  if (points.length < 3) return null
+  const first = clipPolygonHalfPlane(points, axis, cutCoord, 'before')
+  const second = clipPolygonHalfPlane(points, axis, cutCoord, 'after')
+  if (first.length < 3 || second.length < 3) return null
+  const b1 = bboxPoints(first)
+  const b2 = bboxPoints(second)
+  if (b1.w < minSize || b1.h < minSize || b2.w < minSize || b2.h < minSize) return null
+  if (polygonArea(first) < 1e-2 || polygonArea(second) < 1e-2) return null
+  return [first, second]
+}
+
+/** Splits a rectangle or polygon block along `axis = cutCoord`, returning both child point sets and the split ratio. */
+export function splitBlockGeometry(
+  kind: 'rect' | 'polygon',
+  points: Pt[],
+  axis: SplitAxis,
+  cutCoord: number,
+  minSize = 3,
+): { first: Pt[]; second: Pt[]; ratio: number } | null {
+  const box = bboxPoints(points)
+  const split =
+    kind === 'rect'
+      ? splitRectPoints(points, axis, cutCoord, minSize)
+      : splitPolygonPoints(points, axis, cutCoord, minSize)
+  if (!split) return null
+  const ratio =
+    axis === 'horizontal'
+      ? box.h > 0
+        ? clamp((cutCoord - box.y) / box.h, 0, 1)
+        : 0.5
+      : box.w > 0
+        ? clamp((cutCoord - box.x) / box.w, 0, 1)
+        : 0.5
+  return { first: split[0], second: split[1], ratio }
+}
+
+/** Splits multi-line block text proportionally by line count; single-line text stays on the first child. */
+export function splitTextByRatio(content: string, ratio: number): [string, string] {
+  if (!content) return ['', '']
+  const lines = content.split('\n')
+  if (lines.length <= 1) return [content, '']
+  const splitIndex = clamp(Math.round(lines.length * ratio), 1, lines.length - 1)
+  return [lines.slice(0, splitIndex).join('\n'), lines.slice(splitIndex).join('\n')]
+}
+
+/** True when `point` lies inside (or on the boundary of) the block's shape. */
+export function pointInBlock(point: Pt, block: Pick<DisplayBlock, 'kind' | 'points'>): boolean {
+  if (block.points.length < 2) return false
+  const box = bboxPoints(block.points)
+  if (
+    point.x < box.x - EPS ||
+    point.x > box.x + box.w + EPS ||
+    point.y < box.y - EPS ||
+    point.y > box.y + box.h + EPS
+  ) {
+    return false
+  }
+  if (block.kind === 'rect') return true
+  if (block.points.length < 3) return false
+  // Ray-casting point-in-polygon test
+  let inside = false
+  const pts = block.points
+  for (let i = 0, j = pts.length - 1; i < pts.length; j = i++) {
+    const xi = pts[i].x
+    const yi = pts[i].y
+    const xj = pts[j].x
+    const yj = pts[j].y
+    const intersect =
+      yi > point.y !== yj > point.y &&
+      point.x < ((xj - xi) * (point.y - yi)) / (yj - yi + 0) + xi
+    if (intersect) inside = !inside
+  }
+  return inside
+}
+
+/** Computes the line segment of `axis = cutCoord` clipped to the hovered block's boundary. */
+export function cutGuideSegment(
+  block: Pick<DisplayBlock, 'kind' | 'points'>,
+  axis: SplitAxis,
+  cutCoord: number,
+): [Pt, Pt] | null {
+  if (block.points.length < 2) return null
+  const box = bboxPoints(block.points)
+  if (block.kind === 'rect') {
+    if (axis === 'horizontal') {
+      if (cutCoord <= box.y || cutCoord >= box.y + box.h) return null
+      return [
+        { x: box.x, y: cutCoord },
+        { x: box.x + box.w, y: cutCoord },
+      ]
+    }
+    if (cutCoord <= box.x || cutCoord >= box.x + box.w) return null
+    return [
+      { x: cutCoord, y: box.y },
+      { x: cutCoord, y: box.y + box.h },
+    ]
+  }
+  if (block.points.length < 3) return null
+  const crossings: number[] = []
+  const pts = block.points
+  for (let i = 0; i < pts.length; i++) {
+    const a = pts[i]
+    const b = pts[(i + 1) % pts.length]
+    const ca = axis === 'horizontal' ? a.y : a.x
+    const cb = axis === 'horizontal' ? b.y : b.x
+    const pa = axis === 'horizontal' ? a.x : a.y
+    const pb = axis === 'horizontal' ? b.x : b.y
+    if (Math.abs(cb - ca) <= EPS) continue
+    if ((ca <= cutCoord && cb >= cutCoord) || (cb <= cutCoord && ca >= cutCoord)) {
+      const t = (cutCoord - ca) / (cb - ca)
+      crossings.push(pa + t * (pb - pa))
+    }
+  }
+  if (crossings.length < 2) return null
+  const minP = Math.min(...crossings)
+  const maxP = Math.max(...crossings)
+  if (maxP - minP <= EPS) return null
+  return axis === 'horizontal'
+    ? [
+        { x: minP, y: cutCoord },
+        { x: maxP, y: cutCoord },
+      ]
+    : [
+        { x: cutCoord, y: minP },
+        { x: cutCoord, y: maxP },
+      ]
+}
+
+/** Computes the union bounding rectangle across two or more blocks. */
+export function mergeBlocksGeometry(
+  blocks: Pick<DisplayBlock, 'kind' | 'points'>[],
+): { kind: 'rect'; points: Pt[] } | null {
+  if (blocks.length < 2) return null
+  const allPts = blocks.flatMap((b) => b.points)
+  if (allPts.length < 2) return null
+  const box = bboxPoints(allPts)
+  return {
+    kind: 'rect',
+    points: [
+      { x: box.x, y: box.y },
+      { x: box.x + box.w, y: box.y + box.h },
+    ],
+  }
 }
