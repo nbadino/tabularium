@@ -2,6 +2,7 @@
 import { useEffect, useState } from 'react'
 import { Link, useParams } from 'react-router'
 import { projectPath } from '../app/projectPaths'
+import { DataTable, Th } from '../app/DataTable'
 import DepositDialog from '../app/DepositDialog'
 import { ErrorNotice, Loading, PageHeader } from '../app/ui'
 import { tn, useI18n } from '../i18n'
@@ -156,26 +157,28 @@ export default function TableSeriesPage() {
               <p className="mb-4 mt-1 max-w-[75ch] text-[12px] text-[color:var(--color-ink-2)]">{t('tableSeries.exportHint')}</p>
               <h2 className="lbl">{t('tableSeries.preview')}</h2>
               {!preview ? previewLoading && <Loading label={t('tableSeries.loading')} /> : (
-                <div className="max-h-[60vh] overflow-auto border border-[color:var(--color-rule)]">
-                  <table className="border-collapse text-left text-[12px]">
-                    <thead className="sticky top-0 bg-[color:var(--color-fill)]">
-                      <tr>
-                        <th className="border border-[color:var(--color-rule)] px-2 py-1 font-semibold">{t('tableSeries.source')}</th>
-                        {preview.columns.map((column) => <th key={column} className="border border-[color:var(--color-rule)] px-2 py-1 font-semibold">{column}</th>)}
+                <DataTable
+                  caption={t('tableSeries.preview')}
+                  wrapperClassName="max-h-[60vh] overflow-auto border border-[color:var(--color-rule)]"
+                  className="border-collapse text-left text-[12px]"
+                >
+                  <thead className="sticky top-0 bg-[color:var(--color-fill)]">
+                    <tr>
+                      <Th className="border border-[color:var(--color-rule)] px-2 py-1 font-semibold">{t('tableSeries.source')}</Th>
+                      {preview.columns.map((column) => <Th key={column} className="border border-[color:var(--color-rule)] px-2 py-1 font-semibold">{column}</Th>)}
+                    </tr>
+                  </thead>
+                  <tbody>
+                    {preview.rows.map((row) => (
+                      <tr key={`${row.block_id}-${row.table_row}`}>
+                        <td className="whitespace-nowrap border border-[color:var(--color-rule)] px-2 py-1">
+                          <Link to={projectPath(projectId, 'studio', { page: row.page_id, block: row.block_id })}>{pageLabel(row)}</Link>
+                        </td>
+                        {row.cells.map((cell, i) => <td key={i} className="border border-[color:var(--color-rule)] px-2 py-1">{cell}</td>)}
                       </tr>
-                    </thead>
-                    <tbody>
-                      {preview.rows.map((row) => (
-                        <tr key={`${row.block_id}-${row.table_row}`}>
-                          <td className="whitespace-nowrap border border-[color:var(--color-rule)] px-2 py-1">
-                            <Link to={projectPath(projectId, 'studio', { page: row.page_id, block: row.block_id })}>{pageLabel(row)}</Link>
-                          </td>
-                          {row.cells.map((cell, i) => <td key={i} className="border border-[color:var(--color-rule)] px-2 py-1">{cell}</td>)}
-                        </tr>
-                      ))}
-                    </tbody>
-                  </table>
-                </div>
+                    ))}
+                  </tbody>
+                </DataTable>
               )}
             </section>
           )}

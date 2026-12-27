@@ -1091,8 +1091,39 @@
   .app-header {
     transition: box-shadow 200ms ease;
   }
+  .app-header-sticky {
+    position: sticky;
+    top: 0;
+  }
   .app-header[data-scrolled] {
     box-shadow: 0 6px 16px -10px rgb(17 17 17 / 0.28);
+  }
+
+  /* Full-canvas workspace routes (/progetti/:id/studio, /tabella/:blockId) lock to the viewport
+     on desktop, but unlock to natural document scrolling at <=640px width or <=480px height
+     (WCAG 2.2 SC 1.4.10 Reflow, W3C technique C34). */
+  .app-shell-canvas {
+    height: 100vh;
+    overflow: hidden;
+  }
+  .app-main-canvas {
+    min-height: 0;
+    overflow-y: auto;
+  }
+  @media (max-width: 640px), (max-height: 480px) {
+    .app-header-sticky {
+      position: relative;
+      top: auto;
+    }
+    .app-shell-canvas {
+      height: auto;
+      min-height: 100vh;
+      overflow: visible;
+    }
+    .app-main-canvas {
+      min-height: auto;
+      overflow-y: visible;
+    }
   }
 
   /* The modules are visible at once even while scrolling. */

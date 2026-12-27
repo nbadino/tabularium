@@ -22,7 +22,11 @@ afterEach(() => { cleanup(); h.urls = [] })
 const project = { id: 3, name: 'Registro' } as Project
 it('shows the saved text and merged cells without mounting editing controls', async () => {
   render(<MemoryRouter initialEntries={['/annotazione?project=3&page=8']}><ProjectReader project={project} projects={[project]} /></MemoryRouter>)
-  expect(await screen.findByRole('cell', { name: '<script>merged header</script>' })).toHaveAttribute('colspan', '2')
+  const header = await screen.findByRole('columnheader', { name: '<script>merged header</script>' })
+  expect(header).toHaveAttribute('colspan', '2')
+  expect(header).toHaveAttribute('scope', 'col')
+  expect(header.closest('thead')).not.toBeNull()
+  expect(screen.getByRole('table', { name: 'Tabella salvata' }).querySelector('caption')).toHaveClass('sr-only')
   expect(screen.getByRole('cell', { name: 'Aurora' })).toBeInTheDocument()
   expect(document.querySelector('script')).toBeNull()
   expect(screen.queryByRole('textbox')).not.toBeInTheDocument()

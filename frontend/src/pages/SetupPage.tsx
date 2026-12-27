@@ -11,7 +11,7 @@ import { useState } from 'react'
 import type { SubmitEvent } from 'react'
 import { Field, PasswordInput } from '../app/ui'
 import { LogoMark } from '../app/Logo'
-import { LocaleSwitch } from '../app/LocaleSwitch'
+import { AuthShell } from '../app/AuthShell'
 import { bootstrap, useAuth } from '../app/auth'
 import { ApiError } from '../lib/api'
 import { describeError } from '../lib/errors'
@@ -72,22 +72,16 @@ export default function SetupPage() {
   }
 
   return (
-    <div className="flex min-h-screen items-center justify-center bg-[color:var(--color-fill)] p-4">
-      <div className="mod w-full max-w-sm rounded-lg p-6">
-        <div className="mod-head border-b-[color:var(--color-rule-strong)]">
-          <span className="mod-tab">{t('auth.setupTitle')}</span>
-          <div className="mod-head-aux">
-            <LocaleSwitch />
-          </div>
-        </div>
-        <div className="mod-body">
-          <h1 className="flex items-center gap-2.5 text-[22px] font-bold leading-tight tracking-[-0.03em]">
-            <LogoMark size={24} />
-            Tabularium
-          </h1>
-          <p className="mt-1 text-[12px] text-[color:var(--color-ink-2)]">
-            {t('auth.setupSubtitle')}
-          </p>
+    <AuthShell
+      title={t('auth.setupTitle')}
+      heading={
+        <>
+          <LogoMark size={24} />
+          Tabularium
+        </>
+      }
+      subtitle={t('auth.setupSubtitle')}
+    >
 
           <form onSubmit={submit} className="mt-4 space-y-3">
             <Field label={t('auth.setupToken')} hint={t('auth.setupTokenHint')}>
@@ -148,8 +142,6 @@ export default function SetupPage() {
             </button>
             <p className="text-[11px] text-[color:var(--color-ink-3)]">{t('auth.setupKeepPassword')}</p>
           </form>
-        </div>
-      </div>
-    </div>
+    </AuthShell>
   )
 }

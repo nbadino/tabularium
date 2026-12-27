@@ -140,14 +140,14 @@ export default function StudioHeader({
           ))}
         </div>
       )}
-      {pageName && (
-        <span className="flex min-w-0 items-baseline gap-2">
-          <span className="mono max-w-[32ch] truncate text-[13px] font-semibold">{pageName}</span>
-          {index >= 0 && total > 0 && (
-            <span className="whitespace-nowrap text-[12px] text-[color:var(--color-ink-2)]">{t('studio.position', { n: index + 1, total })}</span>
-          )}
-        </span>
-      )}
+      <div className="flex min-w-0 items-baseline gap-2">
+        <h1 className={`${pageName ? 'mono ' : ''}max-w-[32ch] truncate text-[13px] font-semibold`}>
+          {pageName ?? t('studio.title')}
+        </h1>
+        {pageName && index >= 0 && total > 0 && (
+          <span className="whitespace-nowrap text-[12px] text-[color:var(--color-ink-2)]">{t('studio.position', { n: index + 1, total })}</span>
+        )}
+      </div>
       <div className="ml-auto flex flex-wrap items-center gap-2">
         {undo && (
           <div className="inline-flex items-center gap-1">

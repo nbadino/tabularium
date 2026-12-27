@@ -162,4 +162,21 @@ describe('Layout', () => {
     expect(alert).toHaveTextContent(/non raggiungibile|unreachable/i)
   })
 
+  it('gives main#contenuto tabIndex=-1, uses min-h-screen on standard routes, and updates document.title', () => {
+    const { container } = renderAt('/progetti')
+    const main = screen.getByRole('main')
+    expect(main).toHaveAttribute('id', 'contenuto')
+    expect(main).toHaveAttribute('tabindex', '-1')
+    expect(container.firstElementChild).toHaveClass('min-h-screen')
+    expect(container.firstElementChild).not.toHaveClass('h-screen', 'overflow-hidden')
+    expect(document.title).toBe('Progetti — Tabularium')
+  })
+
+  it('applies app-shell-canvas only on full-canvas workspace routes', () => {
+    const { container } = renderAt('/progetti/3/studio')
+    expect(container.firstElementChild).toHaveClass('app-shell-canvas')
+    expect(screen.getByRole('main')).toHaveClass('app-main-canvas')
+    expect(document.title).toBe('Studio — Tabularium')
+  })
+
 })

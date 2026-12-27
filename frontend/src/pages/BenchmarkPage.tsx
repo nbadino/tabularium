@@ -14,6 +14,7 @@ import { POLLING_QUERY_DEFAULTS, queryKeys } from '../lib/queries'
 import type { BenchStatus, BenchmarkReport, BenchmarkTarget } from '../lib/types'
 import type { ModelItem } from '../app/models/registry'
 import { ErrorNotice, Field, Module, Notice, Loading, PageHeader, Badge } from '../app/ui'
+import { DataTable, Th } from '../app/DataTable'
 import { useProjects, useRouteProjectId, writeActiveProject } from '../app/activeProject'
 import { useInference } from '../app/inference'
 import { useModelNames } from '../app/models/names'
@@ -328,21 +329,20 @@ export default function BenchmarkPage() {
             )
             return (
             <Module tab={t('benchmark.results')} aux={<span className="text-[11px]">{gold != null ? tn('benchmark.goldCount', gold) : ''}</span>}>
-              <div className="overflow-x-auto">
-                <table className="w-full text-[12px]">
-                  <thead>
-                    <tr className="border-b border-[color:var(--color-rule)] text-left">
-                      <th className="py-1 pr-3">#</th>
-                      <th className="py-1 pr-3">{t('benchmark.model')}</th>
-                      <th className="py-1 pr-3">{tip('F1@0.75', t('benchmark.tip.f1Strict'))}</th>
-                      <th className="py-1 pr-3">{tip('F1@0.5', t('benchmark.tip.f1Loose'))}</th>
-                      <th className="py-1 pr-3">{tip(t('benchmark.order'), t('benchmark.tip.order'))}</th>
-                      <th className="py-1 pr-3">{t('benchmark.tables')}</th>
-                      <th className="py-1 pr-3">{tip('TEDS', t('benchmark.tip.teds'))}</th>
-                      <th className="py-1 pr-3">{tip('CER', t('benchmark.tip.cer'))}</th>
-                      <th className="py-1">{t('benchmark.seconds')}</th>
-                    </tr>
-                  </thead>
+              <DataTable caption={t('benchmark.results')} className="w-full text-[12px]">
+                <thead>
+                  <tr className="border-b border-[color:var(--color-rule)] text-left">
+                    <Th className="py-1 pr-3">#</Th>
+                    <Th className="py-1 pr-3">{t('benchmark.model')}</Th>
+                    <Th className="py-1 pr-3">{tip('F1@0.75', t('benchmark.tip.f1Strict'))}</Th>
+                    <Th className="py-1 pr-3">{tip('F1@0.5', t('benchmark.tip.f1Loose'))}</Th>
+                    <Th className="py-1 pr-3">{tip(t('benchmark.order'), t('benchmark.tip.order'))}</Th>
+                    <Th className="py-1 pr-3">{t('benchmark.tables')}</Th>
+                    <Th className="py-1 pr-3">{tip('TEDS', t('benchmark.tip.teds'))}</Th>
+                    <Th className="py-1 pr-3">{tip('CER', t('benchmark.tip.cer'))}</Th>
+                    <Th className="py-1">{t('benchmark.seconds')}</Th>
+                  </tr>
+                </thead>
                   <tbody>
                     {ranked.map((entry, i) => (
                       <tr key={`ok-${entry.adapter_id}-${entry.model}`} className="border-b border-[color:var(--color-rule)]">
@@ -381,8 +381,7 @@ export default function BenchmarkPage() {
                       </tr>
                     ))}
                   </tbody>
-                </table>
-              </div>
+              </DataTable>
               <p className="mt-2 text-[11px] text-[color:var(--color-ink-3)]">{t('benchmark.rankHint')}</p>
             </Module>
             )

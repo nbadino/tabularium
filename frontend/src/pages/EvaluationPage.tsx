@@ -8,6 +8,7 @@ import { describeError } from '../lib/errors'
 import type { EvalPage, EvalReport } from '../lib/types'
 import { pages } from '../lib/vocab'
 import { Collapsible, ErrorNotice, Field, Loading, Module, Notice, WarnNotice, PageHeader } from '../app/ui'
+import { DataTable, Th } from '../app/DataTable'
 import { evaluationHeadline } from '../lib/evaluationHeadline'
 import { PipelineStrip } from '../app/PipelineView'
 import { buildPipeline, usePipelineState } from '../app/pipeline'
@@ -436,13 +437,13 @@ export default function EvaluationPage() {
 
           {a.layout_strict?.per_label && Object.keys(a.layout_strict.per_label).length > 0 && (
             <Module tab={t('evaluate.perLabel')} quiet flush>
-              <table className="w-full text-[12px]">
+              <DataTable caption={t('evaluate.perLabel')} className="w-full text-[12px]">
                 <thead>
                   <tr className="text-left text-[color:var(--color-ink-3)]">
-                    <th className="px-2 py-1 font-normal">{t('evaluate.perLabelLabel')}</th>
-                    <th className="px-2 py-1 text-right font-normal">F1</th>
-                    <th className="px-2 py-1 text-right font-normal">{t('evaluate.perLabelFound')}</th>
-                    <th className="px-2 py-1 text-right font-normal">{t('evaluate.perLabelInvented')}</th>
+                    <Th className="px-2 py-1 font-normal">{t('evaluate.perLabelLabel')}</Th>
+                    <Th className="px-2 py-1 text-right font-normal">F1</Th>
+                    <Th className="px-2 py-1 text-right font-normal">{t('evaluate.perLabelFound')}</Th>
+                    <Th className="px-2 py-1 text-right font-normal">{t('evaluate.perLabelInvented')}</Th>
                   </tr>
                 </thead>
                 <tbody className="mono">
@@ -457,7 +458,7 @@ export default function EvaluationPage() {
                       </tr>
                     ))}
                 </tbody>
-              </table>
+              </DataTable>
               <p className="px-2 py-1.5 text-[11px] text-[color:var(--color-ink-2)]">{t('evaluate.perLabelMeaning')}</p>
             </Module>
           )}

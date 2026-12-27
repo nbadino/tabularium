@@ -74,6 +74,7 @@ export const en: Dict = {
 },
 
   studio: {
+    title: 'Studio',
     backToPages: 'Pages',
     pagesList: 'Page list',
     position: 'Page {n} of {total}',

@@ -550,11 +550,10 @@ export default function ReviewQueuePage() {
             </p>
           ) : (
             <section className="overflow-hidden rounded-[var(--radius-lg)] border border-[color:var(--color-rule)] bg-[color:var(--color-sheet)]">
-              <div className="overflow-x-auto">
-                <table className="w-full border-collapse text-left text-[13px]">
+              <DataTable caption={t('reviewQueue.title')} className="w-full border-collapse text-left text-[13px]">
                   <thead>
                     <tr className="border-b border-[color:var(--color-rule)] bg-[color:var(--color-fill)] text-[12px] text-[color:var(--color-ink-2)]">
-                      <th className="w-10 py-2 pl-3 pr-2">
+                      <Th className="w-10 py-2 pl-3 pr-2">
                         <input
                           ref={selectAllRef}
                           type="checkbox"
@@ -562,23 +561,23 @@ export default function ReviewQueuePage() {
                           onChange={toggleAll}
                           aria-label={t('reviewQueue.selectAll')}
                         />
-                      </th>
-                      <th className="py-2 pr-4 font-semibold">
+                      </Th>
+                      <Th className="py-2 pr-4 font-semibold">
                         <span>{t('reviewQueue.page')}</span>{' '}
                         <span className="font-normal text-[11px] text-[color:var(--color-ink-3)]">
                           {t('reviewQueue.shiftHint')}
                         </span>
-                      </th>
+                      </Th>
                       {showWorkColumns && (
                         <>
-                          <th className="py-2 pr-4 font-semibold">{t('reviewQueue.annotator')}</th>
-                          <th className="py-2 pr-4 font-semibold">{t('reviewQueue.reviewer')}</th>
-                          <th className="py-2 pr-4 font-semibold">{t('reviewQueue.state')}</th>
+                          <Th className="py-2 pr-4 font-semibold">{t('reviewQueue.annotator')}</Th>
+                          <Th className="py-2 pr-4 font-semibold">{t('reviewQueue.reviewer')}</Th>
+                          <Th className="py-2 pr-4 font-semibold">{t('reviewQueue.state')}</Th>
                         </>
                       )}
-                      <th className="py-2 pr-4 text-right font-semibold">{t('reviewQueue.doubts')}</th>
-                      <th className="py-2 pr-4 font-semibold">{t('reviewQueue.why')}</th>
-                      <th className="py-2 pr-3 text-right font-semibold">{t('reviewQueue.drafts')}</th>
+                      <Th className="py-2 pr-4 text-right font-semibold">{t('reviewQueue.doubts')}</Th>
+                      <Th className="py-2 pr-4 font-semibold">{t('reviewQueue.why')}</Th>
+                      <Th className="py-2 pr-3 text-right font-semibold">{t('reviewQueue.drafts')}</Th>
                     </tr>
                   </thead>
                   <tbody>
@@ -636,8 +635,7 @@ export default function ReviewQueuePage() {
                       )
                     })}
                   </tbody>
-                </table>
-              </div>
+                </DataTable>
             </section>
           )}
           {queue.items.length > limit && (

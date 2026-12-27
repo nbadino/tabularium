@@ -48,11 +48,11 @@ curl -fsS "$BASE_URL/api/health" >/dev/null
 
 "$CHROME_BIN" --headless --no-sandbox --disable-gpu --virtual-time-budget=3000 \
   --dump-dom "$BASE_URL/" >"$TMP_HTML" 2>/dev/null
-grep -q '<title>Tabularium' "$TMP_HTML"
+grep -qE '<title>[^<]*Tabularium</title>' "$TMP_HTML"
 grep -q 'id="root"' "$TMP_HTML"
 
 "$CHROME_BIN" --headless --no-sandbox --disable-gpu --virtual-time-budget=3000 \
   --dump-dom "$BASE_URL/dataset" >"$TMP_HTML" 2>/dev/null
-grep -q '<title>Tabularium' "$TMP_HTML"
+grep -qE '<title>[^<]*Tabularium</title>' "$TMP_HTML"
 
 echo "e2e smoke OK: SPA root, dataset deep-link e health endpoint"

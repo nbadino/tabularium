@@ -72,6 +72,7 @@ export const it = {
 },
 
   studio: {
+    title: 'Studio',
     backToPages: 'Pagine',
     pagesList: 'Elenco pagine',
     position: 'Pagina {n} di {total}',

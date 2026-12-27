@@ -76,7 +76,7 @@ function Resume({ projects }: { projects: Project[] }) {
     <section aria-labelledby="resume-title" className="home-resume">
       <div className="min-w-0">
         <p className="text-[13px] text-[color:var(--color-ink-2)]">{t('projects.resume')}</p>
-        <h1 id="resume-title" className="home-title">{project.name}</h1>
+        <h2 id="resume-title" className="home-title">{project.name}</h2>
         <p className="text-[13px] text-[color:var(--color-ink-2)]">
           {when}{toCheck > 0 && <> {tn('projects.leftToCheck', toCheck, { total: project.pages_count })}</>}
         </p>
@@ -282,7 +282,7 @@ export default function ProjectsPage() {
         <>
           <Resume projects={items} />
           <div className="home-list-head">
-            <h2 className="text-[16px] font-semibold tracking-[-0.01em]">{t('projects.title')}</h2>
+            <h1 className="text-[16px] font-semibold tracking-[-0.01em]">{t('projects.title')}</h1>
             <div className="ml-auto flex items-center gap-2">
               {trashedProjects.length > 0 && (
                 <button

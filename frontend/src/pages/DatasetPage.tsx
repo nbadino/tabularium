@@ -7,6 +7,7 @@ import { formatDateTime } from '../lib/dates'
 import { Link } from 'react-router'
 import { familyLabel, lines as linesPlural, splitStrategyLabel } from '../lib/vocab'
 import { Badge, Collapsible, ErrorNotice, Field, FieldGroup, Module, Notice, WarnNotice, PageHeader } from '../app/ui'
+import { DataTable, Th } from '../app/DataTable'
 import { PipelineStrip } from '../app/PipelineView'
 import { buildPipeline, usePipelineState } from '../app/pipeline'
 import { useProjects, useRouteProjectId, writeActiveProject } from '../app/activeProject'
@@ -416,21 +417,21 @@ export default function DatasetPage() {
           </div>
 
           <Module tab={t('dataset.perFamily')} quiet flush>
-            <table className="w-full border-collapse text-[12px]">
+            <DataTable caption={t('dataset.perFamily')} className="w-full border-collapse text-[12px]">
               <thead className="border-b border-[color:var(--color-rule)] bg-[color:var(--color-fill)]">
                 <tr>
-                  <th className="px-2 py-1 text-left text-[11px] font-semibold uppercase tracking-[0.04em] text-[color:var(--color-ink-2)]">
+                  <Th className="px-2 py-1 text-left text-[11px] font-semibold uppercase tracking-[0.04em] text-[color:var(--color-ink-2)]">
                     {t('dataset.family')}
-                  </th>
-                  <th className="px-2 py-1 text-right text-[11px] font-semibold uppercase tracking-[0.04em] text-[color:var(--color-ink-2)]">
+                  </Th>
+                  <Th className="px-2 py-1 text-right text-[11px] font-semibold uppercase tracking-[0.04em] text-[color:var(--color-ink-2)]">
                     {t('dataset.train')}
-                  </th>
-                  <th className="px-2 py-1 text-right text-[11px] font-semibold uppercase tracking-[0.04em] text-[color:var(--color-ink-2)]">
+                  </Th>
+                  <Th className="px-2 py-1 text-right text-[11px] font-semibold uppercase tracking-[0.04em] text-[color:var(--color-ink-2)]">
                     {t('dataset.validation')}
-                  </th>
-                  <th className="px-2 py-1 text-right text-[11px] font-semibold uppercase tracking-[0.04em] text-[color:var(--color-ink-2)]">
+                  </Th>
+                  <Th className="px-2 py-1 text-right text-[11px] font-semibold uppercase tracking-[0.04em] text-[color:var(--color-ink-2)]">
                     {t('dataset.total')}
-                  </th>
+                  </Th>
                 </tr>
               </thead>
               <tbody className="ruled">
@@ -443,7 +444,7 @@ export default function DatasetPage() {
                   </tr>
                 ))}
               </tbody>
-            </table>
+            </DataTable>
           </Module>
 
           {status.stale && <Notice tone="warn">{t('dataset.stale')}</Notice>}

@@ -9,6 +9,7 @@ import { TableWorkspacePanel } from '../studio/components/TableWorkspacePanel'
 import { useI18n } from '../i18n'
 import { API_BASE } from '../lib/endpoints'
 import { projectPath } from '../app/projectPaths'
+import { useDocumentTitle } from '../app/routeTitles'
 import { cleanRelPath } from '../lib/pageLabel'
 
 export default function TableWorkspacePage({ block, page: initialPage }: { block?: BlockOut; page?: PageItem | null }) {
@@ -50,6 +51,7 @@ export default function TableWorkspacePage({ block, page: initialPage }: { block
   const queryTitle = params.get('title')?.trim() || null
   const pageTitle = page ? cleanRelPath(page.rel_path) : queryTitle
   const pageNum = page ? (page.pdf_page != null ? ` · p. ${page.pdf_page}` : page.page_no ? ` · p. ${page.page_no}` : '') : ''
+  useDocumentTitle(t('table.workspaceTitle'), pageTitle ? `${pageTitle}${pageNum}` : null)
   const closeAndReturn = async () => {
     try {
       await flushRef.current?.()
@@ -92,7 +94,11 @@ export default function TableWorkspacePage({ block, page: initialPage }: { block
 
 
   return (
-    <main className="flex h-[100dvh] min-h-0 flex-col overflow-hidden bg-[color:var(--color-sheet)]">
+    <main
+      id="contenuto"
+      tabIndex={-1}
+      className="app-shell-canvas flex min-h-0 flex-col bg-[color:var(--color-sheet)]"
+    >
       <header className="flex min-h-11 shrink-0 items-center gap-2 border-b border-[color:var(--color-rule-strong)] bg-[color:var(--color-fill)] px-2 py-1.5">
         <button
           type="button"

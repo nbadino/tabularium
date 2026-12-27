@@ -57,11 +57,12 @@ it('resumes the page last opened, and forgets it once the page is gone', async (
   ])
   writeLastPage(undefined, { projectId: 1, pageId: 9 })
   const { container } = render(<TestQueryProvider><MemoryRouter><ProjectsPage /></MemoryRouter></TestQueryProvider>)
-  await screen.findByRole('heading', { level: 1, name: 'Registro 1900' })
+  await screen.findByRole('heading', { level: 2, name: 'Registro 1900' })
+  expect(screen.getByRole('heading', { level: 1, name: 'Progetti' })).toBeInTheDocument()
   expect(screen.getByRole('link', { name: 'Continua' })).toHaveAttribute('href', '/progetti/1/studio?page=9')
   fireEvent.error(container.querySelector('.home-scan img')!)
   // Without a page to go back to, the project worked on most recently.
-  expect(screen.getByRole('heading', { level: 1, name: 'Porto' })).toBeInTheDocument()
+  expect(screen.getByRole('heading', { level: 2, name: 'Porto' })).toBeInTheDocument()
   expect(screen.queryByRole('link', { name: 'Continua' })).not.toBeInTheDocument()
   expect(readLastPage(undefined)).toBeNull()
 })
@@ -70,8 +71,16 @@ it('ignores a remembered page of a project this account cannot see', async () =>
   serve(registers(1))
   writeLastPage(undefined, { projectId: 99, pageId: 9 })
   render(<TestQueryProvider><MemoryRouter><ProjectsPage /></MemoryRouter></TestQueryProvider>)
-  await screen.findByRole('heading', { level: 1, name: 'Registro 1900' })
+  await screen.findByRole('heading', { level: 2, name: 'Registro 1900' })
   expect(screen.queryByRole('link', { name: 'Continua' })).not.toBeInTheDocument()
+})
+
+it('renders a single h1 even when all projects have zero pages', async () => {
+  serve([{ id: 1, name: 'Vuoto', pages_count: 0, created_at: '2026-10-17 08:00:00' }])
+  render(<TestQueryProvider><MemoryRouter><ProjectsPage /></MemoryRouter></TestQueryProvider>)
+  await screen.findByRole('link', { name: /Vuoto/ })
+  expect(screen.getAllByRole('heading', { level: 1 })).toHaveLength(1)
+  expect(screen.getByRole('heading', { level: 1, name: 'Progetti' })).toBeInTheDocument()
 })
 
 it('files dropped on the empty home become a named project that receives them', async () => {

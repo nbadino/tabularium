@@ -9,7 +9,7 @@ import { useState } from 'react'
 import type { SubmitEvent } from 'react'
 import { Field, PasswordInput } from '../app/ui'
 import { LogoMark } from '../app/Logo'
-import { LocaleSwitch } from '../app/LocaleSwitch'
+import { AuthShell } from '../app/AuthShell'
 import { useAuth } from '../app/auth'
 import { describeError } from '../lib/errors'
 import { API_BASE } from '../lib/endpoints'
@@ -73,24 +73,16 @@ export default function LoginPage() {
   }
 
   return (
-    <div className="flex min-h-screen items-center justify-center bg-[color:var(--color-fill)] p-4">
-      <div className="mod w-full max-w-sm rounded-lg p-6">
-        <div className="mod-head border-b-[color:var(--color-rule-strong)]">
-          <span className="mod-tab">
-            {mode === 'login' ? t('auth.loginTitle') : t('auth.registerTitle')}
-          </span>
-          <div className="mod-head-aux">
-            <LocaleSwitch />
-          </div>
-        </div>
-        <div className="mod-body">
-          <h1 className="flex items-center gap-2.5 text-[22px] font-bold leading-tight tracking-[-0.03em]">
-            <LogoMark size={24} />
-            {instanceName || 'Tabularium'}
-          </h1>
-          <p className="mt-1 text-[12px] text-[color:var(--color-ink-2)]">
-            {mode === 'login' ? t('auth.loginSubtitle') : t('auth.registerSubtitle')}
-          </p>
+    <AuthShell
+      title={mode === 'login' ? t('auth.loginTitle') : t('auth.registerTitle')}
+      heading={
+        <>
+          <LogoMark size={24} />
+          {instanceName || 'Tabularium'}
+        </>
+      }
+      subtitle={mode === 'login' ? t('auth.loginSubtitle') : t('auth.registerSubtitle')}
+    >
 
           {ssoError && (
             <p
@@ -179,8 +171,6 @@ export default function LoginPage() {
               </button>
             </div>
           )}
-        </div>
-      </div>
-    </div>
+    </AuthShell>
   )
 }
