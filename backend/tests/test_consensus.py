@@ -505,3 +505,136 @@ def test_a_misread_cell_is_not_hidden_by_a_merge_or_a_gap():
         }
     )
     assert merged["kinds"]["convention"] == 0
+
+
+# --- precomputed canonicalisation, edge cases, and call-count scaling -------
+
+
+def test_compare_and_annotate_handle_conventions_extra_rows_and_merged_cells():
+    user = _grid(
+        [
+            ["Steamer—Owner", "Flag", "Reg", "Year", "Port"],
+            ["Aculeo ... Iron", "Br", "*", "1912", "Piraeus"],
+            ["Avona", "No", "N", "1915", "Genova"],
+        ]
+    )
+    m1 = _grid(
+        [
+            ["Steamer—Owner", "Flag", "Reg", "Year", "Port"],
+            ["Aculeo ... Iron", "Br", "*", "1912", "Piraeus"],
+            ["Avona", "No", "N", "1915", "Genova"],
+        ]
+    )
+    m2 = _grid(
+        [
+            ["Steamer-Owner", "Flag", "Reg", "Year", "Port"],
+            ["Extra Vessel", "Fr", "v", "1910", "Marseille"],
+            ["Aculeo Iron", "Br *", "1912", "Piræus", ""],
+            ["Avona", "No", "N", "1916", "Genova"],
+        ]
+    )
+    m3 = _grid(
+        [
+            ["STEAMER-Owner", "Flag", "Reg", "Year", "Port"],
+            ["Aculeo Iron", "Br", "*", "1912", "Piraeus"],
+            ["Avona", "No N", "1915", "Genova", ""],
+        ]
+    )
+
+    compared = cs.compare_tables({"m1": m1, "m2": m2, "m3": m3})
+    by_pos = {(c["r"], c["c"]): c for c in compared["cells"]}
+    assert compared["extra_rows"] == [
+        {"model": "m2", "index": 1, "texts": ["Extra Vessel", "Fr", "v", "1910", "Marseille"]}
+    ]
+    assert by_pos[(0, 0)]["kind"] == "convention"
+    assert set(by_pos[(0, 0)]["conventions"]) == {"dash", "case"}
+    assert by_pos[(0, 0)]["score"] == 0.0
+    assert by_pos[(1, 0)]["kind"] == "convention"
+    assert by_pos[(1, 0)]["conventions"] == ["leaders"]
+    assert by_pos[(1, 1)]["values"] == {"m1": "Br", "m2": "Br", "m3": "Br"}
+    assert by_pos[(1, 2)]["values"] == {"m1": "*", "m2": "*", "m3": "*"}
+    assert by_pos[(1, 1)]["conventions"] == ["cells"]
+    assert by_pos[(1, 2)]["conventions"] == ["cells"]
+    assert by_pos[(1, 4)]["kind"] == "convention"
+    assert by_pos[(1, 4)]["conventions"] == ["ligature"]
+    assert by_pos[(2, 1)]["conventions"] == ["cells"]
+    assert by_pos[(2, 2)]["conventions"] == ["cells"]
+    assert by_pos[(2, 3)]["kind"] == "digits"
+    assert by_pos[(2, 3)]["score"] > 0.0
+
+    annotated = cs.annotate_grid(user, {"m1": m1, "m2": m2, "m3": m3})
+    ann_pos = {(c["r"], c["c"]): c for c in annotated["cells"]}
+    assert annotated["extra_rows"] == compared["extra_rows"]
+    assert ann_pos[(0, 0)]["score"] == 0.0
+    assert ann_pos[(0, 0)]["kind"] == "convention"
+    assert ann_pos[(1, 1)]["values"] == {"m1": "Br", "m2": "Br", "m3": "Br"}
+    assert ann_pos[(1, 1)]["conventions"] == ["cells"]
+    assert ann_pos[(1, 4)]["score"] == 0.0
+    assert ann_pos[(1, 4)]["conventions"] == ["ligature"]
+    assert ann_pos[(2, 3)]["kind"] == "digits"
+    assert ann_pos[(2, 3)]["score"] > 0.0
+
+
+def test_empty_zero_column_and_single_word_grids_do_not_error():
+    empty = {"rows": 0, "cols": 0, "cells": []}
+    zero_cols = {"rows": 2, "cols": 0, "cells": []}
+    single_words = _grid([["Alpha", "Beta"], ["Gamma", "Delta"]])
+
+    cmp_empty = cs.compare_tables({"A": empty, "B": empty})
+    assert cmp_empty["score"] == 0.0 and cmp_empty["cells"] == []
+
+    ann_empty = cs.annotate_grid(empty, {"A": empty, "B": empty})
+    assert ann_empty == {"cells": [], "extra_rows": []}
+
+    cmp_zero = cs.compare_tables({"A": zero_cols, "B": zero_cols})
+    assert cmp_zero["score"] == 0.0 and cmp_zero["rows"] == 2 and cmp_zero["cols"] == 0
+
+    ann_zero = cs.annotate_grid(zero_cols, {"A": zero_cols})
+    assert ann_zero == {"cells": [], "extra_rows": []}
+
+    cmp_single = cs.compare_tables({"A": single_words, "B": single_words})
+    assert cmp_single["score"] == 0.0
+
+
+def test_align_does_not_recompute_cost_during_traceback():
+    calls = 0
+
+    def cost(i: int, j: int) -> float:
+        nonlocal calls
+        calls += 1
+        return 0.0 if i == j else 1.0
+
+    path = cs._align(5, 5, cost)
+    assert path == [(i, i) for i in range(5)]
+    assert calls == 25
+
+
+def test_canonical_text_calls_scale_linearly_with_cells(monkeypatch):
+    rows, cols = 20, 10
+    base = [[f"Cell_{r}_{c}" for c in range(cols)] for r in range(rows)]
+    other = [[f"Cell_{r}_{c}" for c in range(cols)] for r in range(rows)]
+    other[5][0] = "Cell_5_0—dash"
+    base_grid = _grid(base)
+    other_grid = _grid(other)
+
+    calls = 0
+    original = cs.canonical_text
+
+    def counted(*args, **kwargs):
+        nonlocal calls
+        calls += 1
+        return original(*args, **kwargs)
+
+    monkeypatch.setattr(cs, "canonical_text", counted)
+
+    cs.compare_tables({"A": base_grid, "B": other_grid})
+    cmp_calls = calls
+
+    calls = 0
+    cs.annotate_grid(base_grid, {"A": base_grid, "B": other_grid})
+    ann_calls = calls
+
+    # Before precomputation, 20x10 triggers >10,000 canonical_text calls.
+    # With O(R * C) precomputation, calls stay well under 6 * R * C per model.
+    assert cmp_calls < 6 * rows * cols
+    assert ann_calls < 9 * rows * cols

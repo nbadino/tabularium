@@ -169,12 +169,16 @@ def canonical_text(value: str | None, kinds: tuple[str, ...] = CONVENTIONS) -> s
     return text
 
 
-def content_distance(a: str | None, b: str | None) -> float:
-    """`text_distance` once the conventions are set aside: what the readings disagree on."""
-    left, right = canonical_text(a), canonical_text(b)
-    if not left and not right:
+def _canonical_distance(left: str, right: str) -> float:
+    """Normalised edit distance between two already-canonicalised strings."""
+    if left == right:
         return 0.0
     return Levenshtein.distance(left, right) / max(len(left), len(right))
+
+
+def content_distance(a: str | None, b: str | None) -> float:
+    """`text_distance` once the conventions are set aside: what the readings disagree on."""
+    return _canonical_distance(canonical_text(a), canonical_text(b))
 
 
 _DIGITS = re.compile(r"\d+")
@@ -401,27 +405,53 @@ def _dense(grid: dict) -> list[list[str]]:
     return matrix
 
 
+def _canonical_grid(matrix: list[list[str]]) -> tuple[list[list[str]], list[str]]:
+    """Precompute canonical cell strings and canonical joined row strings for a dense grid."""
+    cells = [[canonical_text(cell) for cell in row] for row in matrix]
+    # Compute each canonical row string from the raw joined row rather than joining
+    # canonical cells, because `_LEADERS` and `_SPACING` can span cell boundaries.
+    rows = [canonical_text(" ".join(row)) for row in matrix]
+    return cells, rows
+
+
 def _align(n: int, m: int, cost) -> list[tuple[int | None, int | None]]:
     """Needleman-Wunsch alignment of two sequences by a pairwise cost in [0, 1]."""
     table = [[0.0] * (m + 1) for _ in range(n + 1)]
+    # 0 = diagonal, 1 = reference gap (up), 2 = other gap (left)
+    move = [[0] * (m + 1) for _ in range(n + 1)]
     for i in range(1, n + 1):
         table[i][0] = i * GAP_COST
+        move[i][0] = 1
     for j in range(1, m + 1):
         table[0][j] = j * GAP_COST
+        move[0][j] = 2
     for i in range(1, n + 1):
+        prev_row = table[i - 1]
+        curr_row = table[i]
+        curr_move = move[i]
         for j in range(1, m + 1):
-            table[i][j] = min(
-                table[i - 1][j - 1] + cost(i - 1, j - 1),
-                table[i - 1][j] + GAP_COST,
-                table[i][j - 1] + GAP_COST,
-            )
+            diag = prev_row[j - 1] + cost(i - 1, j - 1)
+            up = prev_row[j] + GAP_COST
+            left = curr_row[j - 1] + GAP_COST
+            # Ties go to diagonal, then reference gap, then other gap.
+            best = diag
+            step = 0
+            if up < best:
+                best = up
+                step = 1
+            if left < best:
+                best = left
+                step = 2
+            curr_row[j] = best
+            curr_move[j] = step
     path: list[tuple[int | None, int | None]] = []
     i, j = n, m
     while i or j:
-        if i and j and table[i][j] == table[i - 1][j - 1] + cost(i - 1, j - 1):
+        step = move[i][j]
+        if step == 0:
             path.append((i - 1, j - 1))
             i, j = i - 1, j - 1
-        elif i and table[i][j] == table[i - 1][j] + GAP_COST:
+        elif step == 1:
             path.append((i - 1, None))
             i -= 1
         else:
@@ -431,24 +461,39 @@ def _align(n: int, m: int, cost) -> list[tuple[int | None, int | None]]:
     return path
 
 
-def _align_grids(ref: list[list[str]], other: list[list[str]]):
+def _align_grids(
+    ref: list[list[str]],
+    other: list[list[str]],
+    ref_canon: tuple[list[list[str]], list[str]] | None = None,
+    other_canon: tuple[list[list[str]], list[str]] | None = None,
+):
     """Map reference rows/columns to the other grid's (None = no counterpart)."""
-    ref_rows = [" ".join(row) for row in ref]
-    other_rows = [" ".join(row) for row in other]
+    ref_cells, ref_rows = ref_canon if ref_canon is not None else _canonical_grid(ref)
+    other_cells, other_rows = other_canon if other_canon is not None else _canonical_grid(other)
     # Aligned on the content, conventions aside: dot leaders kept by one model and
     # dropped by the other must not push a row off its counterpart.
     row_path = _align(
-        len(ref), len(other), lambda i, j: content_distance(ref_rows[i], other_rows[j])
+        len(ref), len(other), lambda i, j: _canonical_distance(ref_rows[i], other_rows[j])
     )
     row_pairs = [(i, j) for i, j in row_path if i is not None and j is not None]
 
     ref_cols = len(ref[0]) if ref else 0
     other_cols = len(other[0]) if other else 0
 
+    # Cache per-row-pair cell distances once and share them across column alignment
+    # and per-row cell alignment.
+    row_dists: dict[int, list[list[float]]] = {}
+    for i, j in row_pairs:
+        rc = ref_cells[i]
+        oc = other_cells[j]
+        row_dists[i] = [[_canonical_distance(a_text, b_text) for b_text in oc] for a_text in rc]
+
+    n_pairs = len(row_pairs)
+
     def column_cost(a: int, b: int) -> float:
-        if not row_pairs:
+        if not n_pairs:
             return 1.0
-        return sum(content_distance(ref[i][a], other[j][b]) for i, j in row_pairs) / len(row_pairs)
+        return sum(row_dists[i][a][b] for i, _j in row_pairs) / n_pairs
 
     col_path = _align(ref_cols, other_cols, column_cost)
     row_map = {i: j for i, j in row_path if i is not None}
@@ -462,30 +507,42 @@ def _align_grids(ref: list[list[str]], other: list[list[str]]):
     # whole table then compared every later cell with its neighbour (year with
     # tonnage). The table-wide map breaks the ties (`OFF_MAP`), so a row that fits
     # it keeps it.
-    cell_maps: dict[int, dict[int, tuple[str, bool]]] = {}
+    cell_maps: dict[int, dict[int, tuple[str, bool, str]]] = {}
     stray = 0
     for i, j in row_pairs:
-        cell_maps[i], unmatched = _align_row(ref[i], other[j], col_map)
+        cell_maps[i], unmatched = _align_row(
+            ref[i],
+            other[j],
+            col_map,
+            ref_canon=ref_cells[i],
+            other_canon=other_cells[j],
+            dists=row_dists[i],
+        )
         stray += unmatched
     return row_map, cell_maps, extra_rows, extra_cols, stray
 
 
 def _split_as(text: str, left: str, right: str) -> tuple[str, str] | None:
     """`text` cut between two words so that its halves read as `left` and `right`."""
+    left_canon, right_canon = canonical_text(left), canonical_text(right)
     words = text.split()
     for cut in range(1, len(words)):
         head, tail = " ".join(words[:cut]), " ".join(words[cut:])
-        if canonical_text(head) == canonical_text(left) and canonical_text(tail) == canonical_text(
-            right
-        ):
+        if canonical_text(head) == left_canon and canonical_text(tail) == right_canon:
             return head, tail
     return None
 
 
 def _align_row(
-    ref: list[str], other: list[str], col_map: dict[int, int]
-) -> tuple[dict[int, tuple[str, bool]], int]:
-    """Each reference cell's counterpart in the other row: `(text, merged)`.
+    ref: list[str],
+    other: list[str],
+    col_map: dict[int, int],
+    *,
+    ref_canon: list[str] | None = None,
+    other_canon: list[str] | None = None,
+    dists: list[list[float]] | None = None,
+) -> tuple[dict[int, tuple[str, bool, str]], int]:
+    """Each reference cell's counterpart in the other row: `(text, merged, canonical)`.
 
     Needleman-Wunsch over the cells, with two more moves for a model that writes
     two cells as one (Gemini's "Br *" for OCRia's "Br" | "*"), both only when the
@@ -500,64 +557,118 @@ def _align_row(
     # cell both models have, not one missing on each side.
     gap = GAP_COST + 0.01
 
-    def pair(a: int, b: int) -> float:
-        return content_distance(ref[a], other[b]) + (0.0 if col_map.get(a) == b else OFF_MAP)
+    if ref_canon is None:
+        ref_canon = [canonical_text(cell) for cell in ref]
+    if other_canon is None:
+        other_canon = [canonical_text(cell) for cell in other]
+    if dists is None:
+        dists = [
+            [_canonical_distance(a_text, b_text) for b_text in other_canon] for a_text in ref_canon
+        ]
 
-    def join_other(a: int, b: int) -> float:
-        # Only when joining explains the cell: otherwise "Am" | "B" against
-        # "Am R" would hide a misread registry behind a merge.
-        if not other[b].strip() or not other[b + 1].strip():
-            return inf
-        return (
-            OFF_MAP
-            if canonical_text(ref[a]) == canonical_text(f"{other[b]} {other[b + 1]}")
-            else inf
-        )
+    ref_nonempty = [bool(cell.strip()) for cell in ref]
+    other_nonempty = [bool(cell.strip()) for cell in other]
 
-    def join_ref(a: int, b: int) -> float:
-        if not ref[a].strip() or not ref[a + 1].strip():
-            return inf
-        return OFF_MAP if _split_as(other[b], ref[a], ref[a + 1]) else inf
+    # Precompute adjacent-cell joins for `join_other` once per row.
+    other_joined_canon: list[str | None] = (
+        [
+            canonical_text(f"{other[b]} {other[b + 1]}")
+            if other_nonempty[b] and other_nonempty[b + 1]
+            else None
+            for b in range(m - 1)
+        ]
+        if n >= 1 and m >= 2
+        else []
+    )
+
+    # Precompute word-split pairs for `join_ref` once per row (keeping first cut).
+    other_splits: list[dict[tuple[str, str], tuple[str, str]]] = []
+    if n >= 2 and m >= 1:
+        for text in other:
+            words = text.split()
+            splits: dict[tuple[str, str], tuple[str, str]] = {}
+            for cut in range(1, len(words)):
+                head, tail = " ".join(words[:cut]), " ".join(words[cut:])
+                splits.setdefault((canonical_text(head), canonical_text(tail)), (head, tail))
+            other_splits.append(splits)
 
     table = [[inf] * (m + 1) for _ in range(n + 1)]
     move: list[list[str]] = [[""] * (m + 1) for _ in range(n + 1)]
+    split_choice: dict[tuple[int, int], tuple[str, str]] = {}
     table[0][0] = 0.0
     for a in range(n + 1):
         for b in range(m + 1):
             if a == b == 0:
                 continue
-            options = []
+            # Ties go to the plain pair, then gap_ref, gap_other, join_other, join_ref.
+            best = inf
+            step = ""
             if a and b:
-                options.append((table[a - 1][b - 1] + pair(a - 1, b - 1), "pair"))
+                cand = (
+                    table[a - 1][b - 1]
+                    + dists[a - 1][b - 1]
+                    + (0.0 if col_map.get(a - 1) == b - 1 else OFF_MAP)
+                )
+                if cand < best:
+                    best = cand
+                    step = "pair"
             if a:
-                options.append((table[a - 1][b] + gap, "gap_ref"))
+                cand = table[a - 1][b] + gap
+                if cand < best:
+                    best = cand
+                    step = "gap_ref"
             if b:
-                options.append((table[a][b - 1] + gap, "gap_other"))
+                cand = table[a][b - 1] + gap
+                if cand < best:
+                    best = cand
+                    step = "gap_other"
             if a and b >= 2:
-                options.append((table[a - 1][b - 2] + join_other(a - 1, b - 2), "join_other"))
-            if a >= 2 and b:
-                options.append((table[a - 2][b - 1] + join_ref(a - 2, b - 1), "join_ref"))
-            # Ties go to the plain pair (listed first): `min` keeps the first.
-            table[a][b], move[a][b] = min(options, key=lambda option: option[0])
-    out: dict[int, tuple[str, bool]] = {}
+                joined = other_joined_canon[b - 2]
+                if joined is not None and ref_canon[a - 1] == joined:
+                    cand = table[a - 1][b - 2] + OFF_MAP
+                    if cand < best:
+                        best = cand
+                        step = "join_other"
+            if a >= 2 and b and ref_nonempty[a - 2] and ref_nonempty[a - 1]:
+                split_match = other_splits[b - 1].get((ref_canon[a - 2], ref_canon[a - 1]))
+                if split_match is not None:
+                    cand = table[a - 2][b - 1] + OFF_MAP
+                    if cand < best:
+                        best = cand
+                        step = "join_ref"
+                        split_choice[(a, b)] = split_match
+            table[a][b] = best
+            move[a][b] = step
+
+    out: dict[int, tuple[str, bool, str]] = {}
     unmatched = 0
     a, b = n, m
     while a or b:
         step = move[a][b]
         if step == "pair":
-            out[a - 1] = (other[b - 1], False)
+            out[a - 1] = (other[b - 1], False, other_canon[b - 1])
             a, b = a - 1, b - 1
         elif step == "gap_ref":
             a -= 1
         elif step == "gap_other":
-            unmatched += 1 if other[b - 1].strip() else 0
+            unmatched += 1 if other_nonempty[b - 1] else 0
             b -= 1
         elif step == "join_other":
-            out[a - 1] = (f"{other[b - 2]} {other[b - 1]}", True)
+            joined_text = f"{other[b - 2]} {other[b - 1]}"
+            joined_canon = other_joined_canon[b - 2]
+            if joined_canon is None:
+                joined_canon = canonical_text(joined_text)
+            out[a - 1] = (joined_text, True, joined_canon)
             a, b = a - 1, b - 2
         else:
-            head, tail = _split_as(other[b - 1], ref[a - 2], ref[a - 1]) or (other[b - 1], "")
-            out[a - 2], out[a - 1] = (head, True), (tail, True)
+            chosen = split_choice.get((a, b))
+            if chosen is not None:
+                head, tail = chosen
+                out[a - 2] = (head, True, ref_canon[a - 2])
+                out[a - 1] = (tail, True, ref_canon[a - 1])
+            else:
+                out[a - 2] = (other[b - 1], True, other_canon[b - 1])
+                out[a - 1] = ("", True, "")
             a, b = a - 2, b - 1
     return out, unmatched
 
@@ -576,18 +687,26 @@ def compare_tables(grids: dict[str, dict]) -> dict:
     keys = list(grids)
     reference = keys[0]
     ref = _dense(grids[reference])
+    ref_canon = _canonical_grid(ref)
+    ref_cells = ref_canon[0]
     others = {key: _dense(grids[key]) for key in keys[1:]}
-    alignments = {key: _align_grids(ref, matrix) for key, matrix in others.items()}
+    others_canon = {key: _canonical_grid(matrix) for key, matrix in others.items()}
+    alignments = {
+        key: _align_grids(ref, matrix, ref_canon=ref_canon, other_canon=others_canon[key])
+        for key, matrix in others.items()
+    }
 
     cells = []
     for cell in grids[reference].get("cells") or []:
         r, c = int(cell.get("r", 0)), int(cell.get("c", 0))
         if not (0 <= r < len(ref) and ref and 0 <= c < len(ref[0])):
             continue
-        values: dict[str, str | None] = {reference: ref[r][c]}
+        ref_text = ref[r][c]
+        ref_c = ref_cells[r][c]
+        values: dict[str, str | None] = {reference: ref_text}
         distances, raw = [], []
         merged = False
-        for key, matrix in others.items():
+        for key in others:
             row_map, cell_maps, _rows, _cols, _stray = alignments[key]
             found_cell = cell_maps.get(r, {}).get(c) if row_map.get(r) is not None else None
             if found_cell is None:
@@ -595,10 +714,11 @@ def compare_tables(grids: dict[str, dict]) -> dict:
                 distances.append(1.0)
                 raw.append(1.0)
             else:
-                values[key], joined = found_cell
+                val_text, joined, val_canon = found_cell
+                values[key] = val_text
                 merged = merged or joined
-                distances.append(content_distance(ref[r][c], values[key]))
-                raw.append(text_distance(ref[r][c], values[key]))
+                distances.append(_canonical_distance(ref_c, val_canon))
+                raw.append(text_distance(ref_text, val_text))
         found = _with_cells(
             classify_readings([values[reference], *(values[key] for key in others)]), merged
         )
@@ -663,6 +783,14 @@ def _pair_distance(a: str | None, b: str | None) -> float:
     return content_distance(a, b)
 
 
+def _canonical_pair_distance(a: str | None, b: str | None) -> float:
+    if a is None and b is None:
+        return 0.0
+    if a is None or b is None:
+        return 1.0
+    return _canonical_distance(a, b)
+
+
 def annotate_grid(reference: dict, grids: dict[str, dict]) -> dict:
     """The models' readings laid on the user's own grid, for the table editor.
 
@@ -675,26 +803,37 @@ def annotate_grid(reference: dict, grids: dict[str, dict]) -> dict:
     model has scores None, kind `same`.
     """
     ref = _dense(reference)
+    ref_canon = _canonical_grid(ref)
     others = {key: _dense(grid) for key, grid in grids.items()}
-    alignments = {key: _align_grids(ref, matrix) for key, matrix in others.items()}
+    others_canon = {key: _canonical_grid(matrix) for key, matrix in others.items()}
+    alignments = {
+        key: _align_grids(ref, matrix, ref_canon=ref_canon, other_canon=others_canon[key])
+        for key, matrix in others.items()
+    }
     cells = []
     for cell in reference.get("cells") or []:
         r, c = int(cell.get("r", 0)), int(cell.get("c", 0))
         if not (0 <= r < len(ref) and ref and 0 <= c < len(ref[0])):
             continue
         values: dict[str, str | None] = {}
+        canon_readings: list[str | None] = []
         merged = False
-        for key, matrix in others.items():
+        for key in others:
             row_map, cell_maps, _rows, _cols, _stray = alignments[key]
             found_cell = cell_maps.get(r, {}).get(c) if row_map.get(r) is not None else None
-            values[key] = None if found_cell is None else found_cell[0]
-            merged = merged or bool(found_cell and found_cell[1])
+            if found_cell is None:
+                values[key] = None
+                canon_readings.append(None)
+            else:
+                values[key] = found_cell[0]
+                merged = merged or found_cell[1]
+                canon_readings.append(found_cell[2])
         readings = list(values.values())
         if all(value is None for value in readings):
             score = None
             found = {"kind": "same", "conventions": []}
         else:
-            score = _mean_pairwise(readings, _pair_distance)
+            score = _mean_pairwise(canon_readings, _canonical_pair_distance)
             found = _with_cells(classify_readings(readings), merged)
         cells.append({"r": r, "c": c, "values": values, "score": score, **found})
     extra_rows = [
