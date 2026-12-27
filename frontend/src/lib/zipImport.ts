@@ -4,12 +4,28 @@ import { apiUrl } from './endpoints'
 
 /** Why an entry of the archive was not imported (codes from `services/zip_import.py`). */
 export type ZipSkipReason =
-  | 'unsafe_path' | 'symlink' | 'not_regular' | 'encrypted' | 'nested_archive'
-  | 'not_image' | 'too_large' | 'suspicious_ratio' | 'duplicate_entry' | 'corrupt'
+  | 'unsafe_path'
+  | 'symlink'
+  | 'not_regular'
+  | 'encrypted'
+  | 'nested_archive'
+  | 'not_image'
+  | 'too_large'
+  | 'suspicious_ratio'
+  | 'duplicate_entry'
+  | 'corrupt'
 
 export const ZIP_SKIP_REASONS: ZipSkipReason[] = [
-  'not_image', 'nested_archive', 'too_large', 'suspicious_ratio', 'encrypted',
-  'symlink', 'not_regular', 'unsafe_path', 'duplicate_entry', 'corrupt',
+  'not_image',
+  'nested_archive',
+  'too_large',
+  'suspicious_ratio',
+  'encrypted',
+  'symlink',
+  'not_regular',
+  'unsafe_path',
+  'duplicate_entry',
+  'corrupt',
 ]
 
 /** What the archive holds, read before anything is extracted. */
@@ -49,9 +65,7 @@ export type ZipLayout = 'collections' | 'flat'
 
 /** Where a flat import goes: a new collection, an existing one, or none. */
 export type ZipDestination =
-  | { kind: 'new'; name: string }
-  | { kind: 'existing'; id: number }
-  | { kind: 'none' }
+  { kind: 'new'; name: string } | { kind: 'existing'; id: number } | { kind: 'none' }
 
 /** A collection name from the archive: its wrapping folder, or the file name. */
 export function defaultCollectionName(plan: ZipPlan, fileName: string): string {
@@ -68,12 +82,20 @@ export const RETRY_DELAYS_MS = [1000, 2000, 5000, 10000, 20000, 30000, 60000]
 
 /** Statuses another attempt can fix: an interrupted piece, a piece out of order
  *  (its answer was lost), a timeout, a rate limit, or the server or proxy failing. */
-const RETRYABLE = (status: number) => status === 400 || status === 408 || status === 409 || status === 429 || status >= 500
+const RETRYABLE = (status: number) =>
+  status === 400 || status === 408 || status === 409 || status === 429 || status >= 500
 
 const sleep = (ms: number, signal?: AbortSignal) =>
   new Promise<void>((resolve, reject) => {
     const timer = window.setTimeout(resolve, ms)
-    signal?.addEventListener('abort', () => { window.clearTimeout(timer); reject(new DOMException('aborted', 'AbortError')) }, { once: true })
+    signal?.addEventListener(
+      'abort',
+      () => {
+        window.clearTimeout(timer)
+        reject(new DOMException('aborted', 'AbortError'))
+      },
+      { once: true },
+    )
   })
 
 /**
@@ -151,11 +173,12 @@ export async function importZip(
   pollMs = 500,
   includeFolders?: string[],
 ): Promise<ZipReport> {
-  const target = layout === 'collections'
-    ? {}
-    : destination.kind === 'new'
-      ? { collection_name: destination.name }
-      : { collection_id: destination.kind === 'existing' ? destination.id : null }
+  const target =
+    layout === 'collections'
+      ? {}
+      : destination.kind === 'new'
+        ? { collection_name: destination.name }
+        : { collection_id: destination.kind === 'existing' ? destination.id : null }
   const folderScope = includeFolders ? { include_folders: includeFolders } : {}
   const { job_id } = await apiPost<{ job_id: string }>(
     `/projects/${projectId}/zip-uploads/${uploadId}/import`,

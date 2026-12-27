@@ -6,6 +6,7 @@ Every path is derived from env vars, never hard-coded.
   checkout, ~/Tabularium from an installation (`uv tool install tabularium`)
 - TABULARIUM_HOST / TABULARIUM_PORT: bind address of the API server
 """
+
 from __future__ import annotations
 
 import os
@@ -82,7 +83,11 @@ def bypass_proxy_for_loopback() -> None:
     for scheme, url in urllib.request.getproxies().items():
         if scheme != "no":
             os.environ.setdefault(f"{scheme}_proxy", url)
-    current = [h.strip() for h in (os.environ.get("no_proxy") or os.environ.get("NO_PROXY") or "").split(",") if h.strip()]
+    current = [
+        h.strip()
+        for h in (os.environ.get("no_proxy") or os.environ.get("NO_PROXY") or "").split(",")
+        if h.strip()
+    ]
     merged = ",".join(current + [h for h in _LOOPBACK_HOSTS if h not in current])
     os.environ["no_proxy"] = os.environ["NO_PROXY"] = merged
 
@@ -116,7 +121,11 @@ MODELS_DIR: Path = Path(
 # Hash the source files of pages registered before content dedup existed, in a
 # background thread at start-up (services/content_identity.py). Off only in tests,
 # where a thread racing the fixtures would make them flaky.
-CONTENT_HASH_BACKFILL = os.environ.get("TABULARIUM_CONTENT_HASH_BACKFILL", "1").strip() not in {"0", "false", "no"}
+CONTENT_HASH_BACKFILL = os.environ.get("TABULARIUM_CONTENT_HASH_BACKFILL", "1").strip() not in {
+    "0",
+    "false",
+    "no",
+}
 HOST = os.environ.get("TABULARIUM_HOST", "127.0.0.1")
 PORT = int(os.environ.get("TABULARIUM_PORT", "8787"))
 
@@ -157,6 +166,7 @@ VLLM_TIMEOUT = int(os.environ.get("TABULARIUM_VLLM_TIMEOUT", "180"))
 _headers_env = os.environ.get("TABULARIUM_VLLM_EXTRA_HEADERS", "").strip()
 try:
     import json
+
     VLLM_EXTRA_HEADERS = json.loads(_headers_env) if _headers_env else {}
 except Exception:
     VLLM_EXTRA_HEADERS = {}
@@ -194,7 +204,9 @@ SESSION_COOKIE = os.environ.get("TABULARIUM_SESSION_COOKIE", "tab_session")
 # another host) list it here, or every client looks like the proxy.
 FORWARDED_ALLOW_IPS = os.environ.get("TABULARIUM_FORWARDED_ALLOW_IPS", "127.0.0.1").strip()
 SESSION_COOKIE_SECURE = os.environ.get("TABULARIUM_SESSION_COOKIE_SECURE", "0").strip() != "0"
-SSH_KNOWN_HOSTS = Path(os.environ.get("TABULARIUM_SSH_KNOWN_HOSTS", "").strip() or (ROOT_DIR / "known_hosts"))
+SSH_KNOWN_HOSTS = Path(
+    os.environ.get("TABULARIUM_SSH_KNOWN_HOSTS", "").strip() or (ROOT_DIR / "known_hosts")
+)
 BACKUP_RETENTION = max(1, int(os.environ.get("TABULARIUM_BACKUP_RETENTION", "10")))
 VAULT_KEY = os.environ.get("TABULARIUM_VAULT_KEY", "").strip()
 
@@ -226,13 +238,16 @@ def ensure_vault_key() -> None:
     key = Fernet.generate_key().decode()
     ENV_FILE.parent.mkdir(parents=True, exist_ok=True)
     with ENV_FILE.open("a", encoding="utf-8") as fh:
-        fh.write(f"\n# Encrypts provider credentials saved from the UI. Keep this file.\nTABULARIUM_VAULT_KEY={key}\n")
+        fh.write(
+            f"\n# Encrypts provider credentials saved from the UI. Keep this file.\nTABULARIUM_VAULT_KEY={key}\n"
+        )
     try:
         ENV_FILE.chmod(0o600)
     except OSError:
         pass
     os.environ["TABULARIUM_VAULT_KEY"] = key
     VAULT_KEY = key
+
 
 # Registration closed by default: a self-hosted instance must not accept accounts from anyone
 # who reaches it. The admin opens it from Settings.

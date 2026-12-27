@@ -1,8 +1,8 @@
 /** A printed table over its transcription. The cells can be edited and the sums are recomputed. */
 import { useState } from 'react'
 import { useI18n } from '../../i18n'
-import { mismatches, ROWS, SCAN_X, SCAN_Y, SUM_COUNT, YEARS } from './adenTrade'
 import scan from './aden-trade.jpg'
+import { mismatches, ROWS, SCAN_X, SCAN_Y, SUM_COUNT, YEARS } from './adenTrade'
 
 const printed = () => ROWS.map((row) => [...row.values])
 
@@ -42,20 +42,40 @@ export function AboutExample() {
               <thead>
                 <tr>
                   <td colSpan={2} />
-                  {YEARS.map((year) => <th key={year} scope="col">{year}</th>)}
+                  {YEARS.map((year) => (
+                    <th key={year} scope="col">
+                      {year}
+                    </th>
+                  ))}
                 </tr>
               </thead>
               <tbody>
                 {ROWS.map(({ group, kind }, r) => (
-                  <tr key={`${group}-${kind}`} data-total={kind === 'total' || kind === 'grandTotal' || undefined}>
-                    {kind === 'merchandise' && <th rowSpan={3} scope="rowgroup">{t(`about.${group}`)}</th>}
-                    <th scope="row" colSpan={kind === 'grandTotal' ? 2 : undefined}>{t(`about.${kind}`)}</th>
+                  <tr
+                    key={`${group}-${kind}`}
+                    data-total={kind === 'total' || kind === 'grandTotal' || undefined}
+                  >
+                    {kind === 'merchandise' && (
+                      <th rowSpan={3} scope="rowgroup">
+                        {t(`about.${group}`)}
+                      </th>
+                    )}
+                    <th scope="row" colSpan={kind === 'grandTotal' ? 2 : undefined}>
+                      {t(`about.${kind}`)}
+                    </th>
                     {YEARS.map((year, c) => (
-                      <td key={year} data-wrong={wrong.some((m) => m.row === r && m.col === c) || undefined}>
+                      <td
+                        key={year}
+                        data-wrong={wrong.some((m) => m.row === r && m.col === c) || undefined}
+                      >
                         <input
                           inputMode="numeric"
                           autoComplete="off"
-                          aria-label={t('about.cellLabel', { group: t(`about.${group}`), row: t(`about.${kind}`), year })}
+                          aria-label={t('about.cellLabel', {
+                            group: t(`about.${group}`),
+                            row: t(`about.${kind}`),
+                            year,
+                          })}
                           value={format(grid[r][c])}
                           onChange={(e) => edit(r, c, e.target.value)}
                           onFocus={() => setAt({ row: r, col: c })}
@@ -74,11 +94,19 @@ export function AboutExample() {
             <b>{t('about.sums', { ok: SUM_COUNT - wrong.length, all: SUM_COUNT })}</b>
             <span>
               {first
-                ? t('about.sumsGap', { year: YEARS[first.col], group: t(`about.${ROWS[first.row].group}`), gap: format(first.gap) })
+                ? t('about.sumsGap', {
+                    year: YEARS[first.col],
+                    group: t(`about.${ROWS[first.row].group}`),
+                    gap: format(first.gap),
+                  })
                 : t('about.sumsOk')}
             </span>
           </p>
-          {edited && <button type="button" className="btn" onClick={() => setGrid(printed())}>{t('about.reset')}</button>}
+          {edited && (
+            <button type="button" className="btn" onClick={() => setGrid(printed())}>
+              {t('about.reset')}
+            </button>
+          )}
         </div>
       </div>
     </section>

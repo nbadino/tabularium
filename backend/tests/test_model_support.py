@@ -1,9 +1,9 @@
 """The model support rows: one derivation for the docs tables and the About page."""
-from fastapi.testclient import TestClient
 
 from app.db import init_db
 from app.main import app
 from app.services import custom_models, model_support
+from fastapi.testclient import TestClient
 
 PLACES = ("nvidia", "apple", "rented")
 RUNS = {"vllm", "sglang", "mlx", "onnxruntime", "hosted", "rented", "unavailable"}

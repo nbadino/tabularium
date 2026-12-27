@@ -1,19 +1,16 @@
 """Tests for remote/cloud inference, configuration persistence and system endpoints."""
+
 from __future__ import annotations
 
 import shlex
-
 from pathlib import Path
 
-from fastapi.testclient import TestClient
 import pytest
-
 from app.db import connect, init_db
 from app.main import app
+from app.services import cloud_manager, process_probe, vault
 from app.services import inference as infmod
-from app.services import cloud_manager
-from app.services import process_probe
-from app.services import vault
+from fastapi.testclient import TestClient
 
 
 def test_vllm_client_headers_and_cloud_detection():
@@ -46,9 +43,15 @@ def test_teleocr_sampling_reaches_vllm_openai_request(monkeypatch):
     captured = {}
 
     class StreamResponse:
-        def __enter__(self): return self
-        def __exit__(self, *args): return False
-        def raise_for_status(self): pass
+        def __enter__(self):
+            return self
+
+        def __exit__(self, *args):
+            return False
+
+        def raise_for_status(self):
+            pass
+
         def iter_lines(self, decode_unicode=True):
             yield 'data: {"choices":[{"delta":{"content":"<fcel>x</fcel>"}}]}'
             yield "data: [DONE]"
@@ -136,11 +139,15 @@ def test_inference_config_persistence_and_api(monkeypatch):
         assert saved_cfg["model"] == "MonkeyOCRv2-B-Parsing"
 
         # 4. Restore the local default so as not to pollute other tests
-        client.put("/api/system/inference", json={"url": "http://127.0.0.1:8888/v1", "api_key": "", "model": "MonkeyOCRv2"})
+        client.put(
+            "/api/system/inference",
+            json={"url": "http://127.0.0.1:8888/v1", "api_key": "", "model": "MonkeyOCRv2"},
+        )
 
 
 def test_inference_test_endpoint_mocked(monkeypatch):
     _stub_public_dns(monkeypatch)
+
     class MockResponse:
         def raise_for_status(self):
             pass
@@ -195,7 +202,12 @@ def test_vast_search_uses_current_endpoint_and_payload(monkeypatch):
     calls: list = []
     _fake_vast_client(
         monkeypatch,
-        {("PUT", "/search/asks/"): {"success": True, "offers": [{"id": 7, "gpu_name": "RTX 4090"}]}},
+        {
+            ("PUT", "/search/asks/"): {
+                "success": True,
+                "offers": [{"id": 7, "gpu_name": "RTX 4090"}],
+            }
+        },
         calls,
     )
     result = cloud_manager.search_vast_offers("token", instance_type="on-demand", disk_gb=40)
@@ -226,7 +238,10 @@ def test_vast_prepare_requires_pinned_ref_and_quotes_onstart(monkeypatch):
     calls: list = []
     _fake_vast_client(monkeypatch, {("PUT", "/asks/7/"): {"new_contract": 12}}, calls)
     result = cloud_manager.rent_vast_instance(
-        "token", 7, prepare_server=True, monkeyocr_ref="v1.2.3",
+        "token",
+        7,
+        prepare_server=True,
+        monkeyocr_ref="v1.2.3",
         tabularium_ref="2026-08-31",
         api_key_for_server="server-secret",
     )
@@ -260,8 +275,12 @@ def test_vast_prepare_training_provisions_the_ms_swift_env(monkeypatch):
 def test_vast_prepare_server_and_training_are_mutually_exclusive(monkeypatch):
     with pytest.raises(ValueError, match="is not supported"):
         cloud_manager.rent_vast_instance(
-            "token", 7, prepare_server=True, prepare_training=True,
-            monkeyocr_ref="v1", tabularium_ref="2026-08-31",
+            "token",
+            7,
+            prepare_server=True,
+            prepare_training=True,
+            monkeyocr_ref="v1",
+            tabularium_ref="2026-08-31",
         )
 
 
@@ -269,15 +288,26 @@ def test_provider_refresh_persists_rate_and_live_state(monkeypatch):
     init_db()
     resource_id = 987654
     with connect() as conn:
-        conn.execute("DELETE FROM jobs WHERE kind='cloud_resource' AND remote_job_id=?", (str(resource_id),))
+        conn.execute(
+            "DELETE FROM jobs WHERE kind='cloud_resource' AND remote_job_id=?", (str(resource_id),)
+        )
 
     calls: list = []
     _fake_vast_client(
         monkeypatch,
-        {("GET", "/instances/"): {"instances": [{
-            "id": resource_id, "actual_status": "running", "gpu_name": "RTX 4090",
-            "num_gpus": 1, "dph_total": 0.42,
-        }]}},
+        {
+            ("GET", "/instances/"): {
+                "instances": [
+                    {
+                        "id": resource_id,
+                        "actual_status": "running",
+                        "gpu_name": "RTX 4090",
+                        "num_gpus": 1,
+                        "dph_total": 0.42,
+                    }
+                ]
+            }
+        },
         calls,
     )
     items = cloud_manager.list_vast_instances("token", adopt=True)  # the cloud panel
@@ -288,7 +318,9 @@ def test_provider_refresh_persists_rate_and_live_state(monkeypatch):
             "SELECT provider, state FROM jobs WHERE kind='cloud_resource' AND remote_job_id=?",
             (str(resource_id),),
         ).fetchone()
-        conn.execute("DELETE FROM jobs WHERE kind='cloud_resource' AND remote_job_id=?", (str(resource_id),))
+        conn.execute(
+            "DELETE FROM jobs WHERE kind='cloud_resource' AND remote_job_id=?", (str(resource_id),)
+        )
     assert row["provider"] == "vast"
     assert row["state"] == "running"
 
@@ -305,17 +337,26 @@ def test_runpod_create_uses_persistent_pod_schema(monkeypatch):
             return {"id": "pod-1"}
 
     class Client:
-        def __init__(self, **kwargs): pass
-        def __enter__(self): return self
-        def __exit__(self, *args): pass
+        def __init__(self, **kwargs):
+            pass
+
+        def __enter__(self):
+            return self
+
+        def __exit__(self, *args):
+            pass
+
         def post(self, url, **kwargs):
             captured.update(url=url, **kwargs)
             return Response()
 
     monkeypatch.setattr(cloud_manager.httpx, "Client", Client)
     result = cloud_manager.create_runpod_pod(
-        "token", gpu_type_ids=["NVIDIA RTX A5000"], volume_gb=50,
-        env={"TABULARIUM_REF": "run-1"}, interruptible=True,
+        "token",
+        gpu_type_ids=["NVIDIA RTX A5000"],
+        volume_gb=50,
+        env={"TABULARIUM_REF": "run-1"},
+        interruptible=True,
     )
     assert result["pod"]["id"] == "pod-1"
     assert captured["url"].endswith("/pods")
@@ -331,7 +372,9 @@ def test_ssh_tunnel_status_recovers_persisted_job(monkeypatch):
         cur = conn.execute(
             "INSERT INTO jobs(kind, provider, pid, process_group, state, command_json) "
             "VALUES('ssh_tunnel', 'ssh', 4242, 4242, 'running', ?)",
-            ('{"host":"gpu.example","port":2222,"user":"root","local_port":8888,"remote_port":8888}',),
+            (
+                '{"host":"gpu.example","port":2222,"user":"root","local_port":8888,"remote_port":8888}',
+            ),
         )
         job_id = cur.lastrowid
     monkeypatch.setattr(cloud_manager, "_pid_alive", lambda pid: pid == 4242)
@@ -346,7 +389,9 @@ def test_ssh_tunnel_status_recovers_persisted_job(monkeypatch):
     assert status.port == 2222
     assert status.pid == 4242
     with connect() as conn:
-        assert conn.execute("SELECT state FROM jobs WHERE id=?", (job_id,)).fetchone()[0] == "running"
+        assert (
+            conn.execute("SELECT state FROM jobs WHERE id=?", (job_id,)).fetchone()[0] == "running"
+        )
         conn.execute("DELETE FROM jobs WHERE id=?", (job_id,))
     cloud_manager._ACTIVE_TUNNEL_JOB_ID = None
 
@@ -359,26 +404,41 @@ def test_reconcile_tunnel_reopens_tunnel_dead_after_restart(monkeypatch):
         conn.execute(
             "INSERT INTO jobs(kind, provider, pid, process_group, state, command_json) "
             "VALUES('ssh_tunnel', 'ssh', 4242, 4242, 'running', ?)",
-            ('{"host":"gpu.example","port":2222,"user":"root","local_port":8888,'
-             '"remote_port":8888,"key_path":"/tmp/chiave","owner_id":7}',),
+            (
+                '{"host":"gpu.example","port":2222,"user":"root","local_port":8888,'
+                '"remote_port":8888,"key_path":"/tmp/chiave","owner_id":7}',
+            ),
         )
     # No live SSH
     monkeypatch.setattr(cloud_manager, "_pid_alive", lambda pid: False)
 
     started = {}
 
-    def fake_start(host, port, *, user="root", key_path=None, local_port=8888,
-                   remote_port=8888, owner_id=None):
-        started.update(host=host, port=port, user=user, key_path=key_path,
-                       local_port=local_port, remote_port=remote_port, owner_id=owner_id)
+    def fake_start(
+        host, port, *, user="root", key_path=None, local_port=8888, remote_port=8888, owner_id=None
+    ):
+        started.update(
+            host=host,
+            port=port,
+            user=user,
+            key_path=key_path,
+            local_port=local_port,
+            remote_port=remote_port,
+            owner_id=owner_id,
+        )
         return cloud_manager.TunnelStatus(running=True, host=host, port=port)
 
     monkeypatch.setattr(cloud_manager, "start_ssh_tunnel", fake_start)
     cloud_manager.reconcile_tunnel()
 
     assert started == {
-        "host": "gpu.example", "port": 2222, "user": "root",
-        "key_path": "/tmp/chiave", "local_port": 8888, "remote_port": 8888, "owner_id": 7,
+        "host": "gpu.example",
+        "port": 2222,
+        "user": "root",
+        "key_path": "/tmp/chiave",
+        "local_port": 8888,
+        "remote_port": 8888,
+        "owner_id": 7,
     }
     with connect() as conn:
         conn.execute("DELETE FROM jobs WHERE kind='ssh_tunnel'")
@@ -392,8 +452,10 @@ def test_reconcile_tunnel_skips_when_ssh_survived(monkeypatch):
         conn.execute(
             "INSERT INTO jobs(kind, provider, pid, process_group, state, command_json) "
             "VALUES('ssh_tunnel', 'ssh', 4242, 4242, 'running', ?)",
-            ('{"host":"gpu.example","port":2222,"user":"root","local_port":8888,'
-             '"remote_port":8888}',),
+            (
+                '{"host":"gpu.example","port":2222,"user":"root","local_port":8888,'
+                '"remote_port":8888}',
+            ),
         )
     monkeypatch.setattr(cloud_manager, "_pid_alive", lambda pid: True)
     monkeypatch.setattr(cloud_manager, "_is_ssh_process", lambda pid: True)
@@ -427,13 +489,16 @@ def test_reconcile_tunnel_does_not_resume_explicit_stop(monkeypatch):
         conn.execute("DELETE FROM jobs WHERE kind='ssh_tunnel'")
 
 
-@pytest.mark.parametrize("error", [
-    "SSH tunnel start failed: connection refused",
-    "SSH process no longer present",
-    # Stored in Italian by earlier versions.
-    "Avvio tunnel SSH fallito: connection refused",
-    "processo SSH non più presente",
-])
+@pytest.mark.parametrize(
+    "error",
+    [
+        "SSH tunnel start failed: connection refused",
+        "SSH process no longer present",
+        # Stored in Italian by earlier versions.
+        "Avvio tunnel SSH fallito: connection refused",
+        "processo SSH non più presente",
+    ],
+)
 def test_reconcile_tunnel_retries_a_failure_nobody_asked_for(monkeypatch, error):
     init_db()
     with connect() as conn:
@@ -535,6 +600,7 @@ def test_tunnel_can_forward_the_model_native_sidecar(monkeypatch, tmp_path):
 
     class Proc:
         pid = 4244
+
         def poll(self):
             return None
 
@@ -544,9 +610,16 @@ def test_tunnel_can_forward_the_model_native_sidecar(monkeypatch, tmp_path):
 
     class FakeSocket:
         next_port = 43000
-        def __enter__(self): return self
-        def __exit__(self, *_args): return None
-        def bind(self, _address): return None
+
+        def __enter__(self):
+            return self
+
+        def __exit__(self, *_args):
+            return None
+
+        def bind(self, _address):
+            return None
+
         def getsockname(self):
             port = FakeSocket.next_port
             FakeSocket.next_port += 1
@@ -557,9 +630,14 @@ def test_tunnel_can_forward_the_model_native_sidecar(monkeypatch, tmp_path):
     monkeypatch.setattr(cloud_manager, "_persist_tunnel_job", lambda info, pid: 3)
     monkeypatch.setattr(cloud_manager.socket, "socket", lambda *_args: FakeSocket())
     status = cloud_manager.start_ssh_tunnel(
-        "gpu.example", 2222, local_port=0, native_remote_port=8889,
+        "gpu.example",
+        2222,
+        local_port=0,
+        native_remote_port=8889,
     )
-    forwards = [captured["cmd"][i + 1] for i, token in enumerate(captured["cmd"][:-1]) if token == "-L"]
+    forwards = [
+        captured["cmd"][i + 1] for i, token in enumerate(captured["cmd"][:-1]) if token == "-L"
+    ]
     assert status.native_local_port == 43001
     assert forwards == [
         "43000:127.0.0.1:8888",
@@ -593,7 +671,9 @@ def test_cloud_resource_cost_is_persisted_and_closed():
             "SELECT state, ended_at FROM jobs WHERE kind='cloud_resource' AND remote_job_id=?",
             (resource_id,),
         ).fetchone()
-        conn.execute("DELETE FROM jobs WHERE kind='cloud_resource' AND remote_job_id=?", (resource_id,))
+        conn.execute(
+            "DELETE FROM jobs WHERE kind='cloud_resource' AND remote_job_id=?", (resource_id,)
+        )
     assert row["state"] == "stopped"
     assert row["ended_at"] is not None
 
@@ -625,11 +705,18 @@ def _fake_vast_client(monkeypatch, routes: dict, calls: list):
             return False
 
         def request(self, method, url, **kwargs):
-            path = url.replace(cloud_manager.VAST_API_V1, "").replace(cloud_manager.VAST_API_BASE, "")
-            calls.append({
-                "method": method, "path": path, "url": url,
-                "json": kwargs.get("json"), "params": kwargs.get("params"),
-            })
+            path = url.replace(cloud_manager.VAST_API_V1, "").replace(
+                cloud_manager.VAST_API_BASE, ""
+            )
+            calls.append(
+                {
+                    "method": method,
+                    "path": path,
+                    "url": url,
+                    "json": kwargs.get("json"),
+                    "params": kwargs.get("params"),
+                }
+            )
             if (method, path) not in routes:
                 raise AssertionError(f"rotta non attesa: {method} {path}")
             return _VastResponse(routes[(method, path)])
@@ -651,9 +738,15 @@ def test_vast_account_preflight_reports_balance(monkeypatch):
 
 def test_vast_account_rejects_bad_key(monkeypatch):
     class Client:
-        def __init__(self, **kwargs): pass
-        def __enter__(self): return self
-        def __exit__(self, *args): return False
+        def __init__(self, **kwargs):
+            pass
+
+        def __enter__(self):
+            return self
+
+        def __exit__(self, *args):
+            return False
+
         def request(self, method, url, **kwargs):
             return _VastResponse({"success": False}, status_code=401)
 
@@ -665,15 +758,21 @@ def test_vast_account_rejects_bad_key(monkeypatch):
 def test_ensure_vast_ssh_key_registers_once(monkeypatch):
     public_key = "ssh-ed25519 AAAAC3NzaC1lZDI1 tabularium-vast"
     monkeypatch.setattr(
-        cloud_manager, "local_ssh_key",
+        cloud_manager,
+        "local_ssh_key",
         lambda create=False: {
-            "exists": True, "key_path": "/tmp/k", "public_key": public_key, "fingerprint": "SHA256:xyz",
+            "exists": True,
+            "key_path": "/tmp/k",
+            "public_key": public_key,
+            "fingerprint": "SHA256:xyz",
         },
     )
 
     # Account without keys: it is registered.
     calls: list = []
-    _fake_vast_client(monkeypatch, {("GET", "/ssh/"): [], ("POST", "/ssh/"): {"success": True}}, calls)
+    _fake_vast_client(
+        monkeypatch, {("GET", "/ssh/"): [], ("POST", "/ssh/"): {"success": True}}, calls
+    )
     result = cloud_manager.ensure_vast_ssh_key("token")
     assert result["already_registered"] is False
     assert calls[-1]["method"] == "POST" and calls[-1]["path"] == "/ssh/"
@@ -683,7 +782,11 @@ def test_ensure_vast_ssh_key_registers_once(monkeypatch):
     calls.clear()
     _fake_vast_client(
         monkeypatch,
-        {("GET", "/ssh/"): [{"id": 1, "public_key": "ssh-ed25519 AAAAC3NzaC1lZDI1 altro-commento"}]},
+        {
+            ("GET", "/ssh/"): [
+                {"id": 1, "public_key": "ssh-ed25519 AAAAC3NzaC1lZDI1 altro-commento"}
+            ]
+        },
         calls,
     )
     result = cloud_manager.ensure_vast_ssh_key("token")
@@ -696,10 +799,18 @@ def test_get_vast_instance_flags_ssh_readiness(monkeypatch):
     calls: list = []
     _fake_vast_client(
         monkeypatch,
-        {("GET", "/instances/99/"): {"instances": {
-            "id": 99, "actual_status": "running", "gpu_name": "RTX 4090",
-            "ssh_host": "ssh5.vast.ai", "ssh_port": 34567, "dph_total": 0.21,
-        }}},
+        {
+            ("GET", "/instances/99/"): {
+                "instances": {
+                    "id": 99,
+                    "actual_status": "running",
+                    "gpu_name": "RTX 4090",
+                    "ssh_host": "ssh5.vast.ai",
+                    "ssh_port": 34567,
+                    "dph_total": 0.21,
+                }
+            }
+        },
         calls,
     )
     item = cloud_manager.get_vast_instance("token", 99)
@@ -722,12 +833,16 @@ def test_vast_instance_uses_official_ports_fallback(monkeypatch):
     calls: list = []
     _fake_vast_client(
         monkeypatch,
-        {("GET", "/instances/99/"): {"instances": {
-            "id": 99,
-            "actual_status": "running",
-            "public_ipaddr": "203.0.113.42",
-            "ports": {"22/tcp": [{"HostPort": "34567"}]},
-        }}},
+        {
+            ("GET", "/instances/99/"): {
+                "instances": {
+                    "id": 99,
+                    "actual_status": "running",
+                    "public_ipaddr": "203.0.113.42",
+                    "ports": {"22/tcp": [{"HostPort": "34567"}]},
+                }
+            }
+        },
         calls,
     )
     item = cloud_manager.get_vast_instance("token", 99)
@@ -737,10 +852,12 @@ def test_vast_instance_uses_official_ports_fallback(monkeypatch):
 
 
 def test_vast_instance_rejects_invalid_ports_fallback():
-    host, port = cloud_manager._vast_ssh_endpoint({
-        "public_ipaddr": "203.0.113.42",
-        "ports": {"22/tcp": [{"HostPort": "not-a-port"}]},
-    })
+    host, port = cloud_manager._vast_ssh_endpoint(
+        {
+            "public_ipaddr": "203.0.113.42",
+            "ports": {"22/tcp": [{"HostPort": "not-a-port"}]},
+        }
+    )
     assert host == "203.0.113.42"
     assert port is None
 
@@ -752,12 +869,14 @@ def test_vast_endpoint_prefers_the_direct_address(monkeypatch):
     propagated from the account and may refuse ours on an instance already on, while the direct
     port answers.
     """
-    host, port = cloud_manager._vast_ssh_endpoint({
-        "ssh_host": "ssh7.vast.ai",
-        "ssh_port": 34880,
-        "public_ipaddr": "173.239.92.155",
-        "ports": {"22/tcp": [{"HostIp": "0.0.0.0", "HostPort": "41934"}]},
-    })
+    host, port = cloud_manager._vast_ssh_endpoint(
+        {
+            "ssh_host": "ssh7.vast.ai",
+            "ssh_port": 34880,
+            "public_ipaddr": "173.239.92.155",
+            "ports": {"22/tcp": [{"HostIp": "0.0.0.0", "HostPort": "41934"}]},
+        }
+    )
     assert (host, port) == ("173.239.92.155", 41934)
 
 
@@ -794,10 +913,12 @@ def test_vast_endpoint_falls_back_to_the_proxy_without_public_ip(monkeypatch):
 
 def test_vast_endpoint_never_mixes_the_two_routes():
     """The proxy's host + the direct port = an endpoint that does not exist."""
-    host, port = cloud_manager._vast_ssh_endpoint({
-        "ssh_host": "ssh7.vast.ai",
-        "ports": {"22/tcp": [{"HostPort": "41934"}]},
-    })
+    host, port = cloud_manager._vast_ssh_endpoint(
+        {
+            "ssh_host": "ssh7.vast.ai",
+            "ports": {"22/tcp": [{"HostPort": "41934"}]},
+        }
+    )
     assert (host, port) == ("ssh7.vast.ai", None)
 
 
@@ -955,7 +1076,10 @@ def test_provision_sends_local_script_over_ssh(monkeypatch, tmp_path):
 
     monkeypatch.setattr(cloud_manager.subprocess, "run", fake_run)
     result = cloud_manager.provision_vast_server(
-        "ssh5.vast.ai", 34567, monkeyocr_ref="e4491a26", server_api_key="server-secret",
+        "ssh5.vast.ai",
+        34567,
+        monkeyocr_ref="e4491a26",
+        server_api_key="server-secret",
     )
     assert result["monkeyocr_ref"] == "e4491a26"
     # The script travels on stdin from the local checkout: no download from GitHub.
@@ -1003,7 +1127,9 @@ def test_provision_retries_transient_ssh_authentication(monkeypatch, tmp_path):
     monkeypatch.setattr(cloud_manager.subprocess, "run", fake_run)
     monkeypatch.setattr(cloud_manager.time, "sleep", lambda _seconds: None)
     result = cloud_manager.provision_vast_server(
-        "ssh5.vast.ai", 34567, monkeyocr_ref="abc123",
+        "ssh5.vast.ai",
+        34567,
+        monkeyocr_ref="abc123",
     )
     assert result["ok"] is True
     # Two refusals absorbed by the preflight, then the connection passes: from then on it goes
@@ -1013,13 +1139,17 @@ def test_provision_retries_transient_ssh_authentication(monkeypatch, tmp_path):
 
 def test_provision_rejects_injection_in_ref_and_host(monkeypatch, tmp_path):
     monkeypatch.setattr(cloud_manager.config, "SSH_KNOWN_HOSTS", tmp_path / "known_hosts")
-    monkeypatch.setattr(cloud_manager.subprocess, "run", lambda *a, **k: pytest.fail("ssh must not start"))
+    monkeypatch.setattr(
+        cloud_manager.subprocess, "run", lambda *a, **k: pytest.fail("ssh must not start")
+    )
     with pytest.raises(ValueError, match="monkeyocr_ref"):
         cloud_manager.provision_vast_server("ssh5.vast.ai", 34567, monkeyocr_ref="abc; rm -rf /")
     with pytest.raises(ValueError, match="host"):
         cloud_manager.provision_vast_server("ssh5.vast.ai && curl evil", 34567, monkeyocr_ref="abc")
     with pytest.raises(ValueError, match="SSH user"):
-        cloud_manager.provision_vast_server("ssh5.vast.ai", 34567, user="root; id", monkeyocr_ref="abc")
+        cloud_manager.provision_vast_server(
+            "ssh5.vast.ai", 34567, user="root; id", monkeyocr_ref="abc"
+        )
 
 
 def test_provision_log_reports_readiness(monkeypatch, tmp_path):
@@ -1046,9 +1176,15 @@ def test_resolve_monkeyocr_ref_falls_back_to_head(monkeypatch):
             return self._payload
 
     class Client:
-        def __init__(self, **kwargs): pass
-        def __enter__(self): return self
-        def __exit__(self, *args): return False
+        def __init__(self, **kwargs):
+            pass
+
+        def __enter__(self):
+            return self
+
+        def __exit__(self, *args):
+            return False
+
         def get(self, url, **kwargs):
             if url.endswith("/tags"):
                 return Response([])
@@ -1079,10 +1215,20 @@ def test_list_vast_instances_uses_v1_endpoint(monkeypatch):
     calls: list = []
     _fake_vast_client(
         monkeypatch,
-        {("GET", "/instances/"): {"instances": [{
-            "id": 7, "actual_status": "running", "gpu_name": "RTX 4090", "dph_total": 0.3,
-            "ssh_host": "ssh5.vast.ai", "ssh_port": 34567,
-        }]}},
+        {
+            ("GET", "/instances/"): {
+                "instances": [
+                    {
+                        "id": 7,
+                        "actual_status": "running",
+                        "gpu_name": "RTX 4090",
+                        "dph_total": 0.3,
+                        "ssh_host": "ssh5.vast.ai",
+                        "ssh_port": 34567,
+                    }
+                ]
+            }
+        },
         calls,
     )
     items = cloud_manager.list_vast_instances("token")
@@ -1097,16 +1243,31 @@ def test_get_vast_instance_falls_back_to_v1_list(monkeypatch):
     init_db()
 
     class Client:
-        def __init__(self, **kwargs): pass
-        def __enter__(self): return self
-        def __exit__(self, *args): return False
+        def __init__(self, **kwargs):
+            pass
+
+        def __enter__(self):
+            return self
+
+        def __exit__(self, *args):
+            return False
+
         def request(self, method, url, **kwargs):
             if url.startswith(cloud_manager.VAST_API_BASE):
                 return _VastResponse({}, status_code=410)
-            return _VastResponse({"instances": [{
-                "id": 7, "actual_status": "running", "ssh_host": "ssh5.vast.ai",
-                "ssh_port": 34567, "dph_total": 0.3,
-            }]})
+            return _VastResponse(
+                {
+                    "instances": [
+                        {
+                            "id": 7,
+                            "actual_status": "running",
+                            "ssh_host": "ssh5.vast.ai",
+                            "ssh_port": 34567,
+                            "dph_total": 0.3,
+                        }
+                    ]
+                }
+            )
 
     monkeypatch.setattr(cloud_manager.httpx, "Client", Client)
     item = cloud_manager.get_vast_instance("token", 7)
@@ -1116,9 +1277,15 @@ def test_get_vast_instance_falls_back_to_v1_list(monkeypatch):
 
 def test_deprecated_endpoint_raises_dedicated_error(monkeypatch):
     class Client:
-        def __init__(self, **kwargs): pass
-        def __enter__(self): return self
-        def __exit__(self, *args): return False
+        def __init__(self, **kwargs):
+            pass
+
+        def __enter__(self):
+            return self
+
+        def __exit__(self, *args):
+            return False
+
         def request(self, method, url, **kwargs):
             return _VastResponse({}, status_code=410)
 
@@ -1132,9 +1299,16 @@ def test_vast_search_translates_hardware_filters(monkeypatch):
     calls: list = []
     _fake_vast_client(monkeypatch, {("PUT", "/search/asks/"): {"offers": []}}, calls)
     cloud_manager.search_vast_offers(
-        "token", gpu_name="RTX 4090", max_dph=0.5, disk_gb=60,
-        min_gpu_ram_gb=24, min_cpu_ram_gb=32, min_compute_capability=7.5,
-        min_inet_down=200, min_cuda=12.4, verified_only=True,
+        "token",
+        gpu_name="RTX 4090",
+        max_dph=0.5,
+        disk_gb=60,
+        min_gpu_ram_gb=24,
+        min_cpu_ram_gb=32,
+        min_compute_capability=7.5,
+        min_inet_down=200,
+        min_cuda=12.4,
+        verified_only=True,
     )
     q = calls[0]["json"]["q"]
     assert q["gpu_ram"] == {"gte": 24_000.0}  # vast-cli `offers_mult`: GB × 1000
@@ -1154,20 +1328,39 @@ def test_vast_search_omits_unset_filters(monkeypatch):
     _fake_vast_client(monkeypatch, {("PUT", "/search/asks/"): {"offers": []}}, calls)
     cloud_manager.search_vast_offers("token")
     q = calls[0]["json"]["q"]
-    for absent in ("gpu_ram", "cpu_ram", "compute_cap", "inet_down", "cuda_max_good", "verified", "gpu_name", "dph_total"):
+    for absent in (
+        "gpu_ram",
+        "cpu_ram",
+        "compute_cap",
+        "inet_down",
+        "cuda_max_good",
+        "verified",
+        "gpu_name",
+        "dph_total",
+    ):
         assert absent not in q, absent
 
 
 def test_vast_search_applies_per_architecture_cuda_floor(monkeypatch):
     calls: list = []
-    _fake_vast_client(monkeypatch, {("PUT", "/search/asks/"): {"offers": [
-        {"id": 1, "compute_cap": 1200, "cuda_max_good": 12.8},
-        {"id": 2, "compute_cap": 1200, "cuda_max_good": 12.9},
-        {"id": 3, "compute_cap": 750, "cuda_max_good": 12.8},
-        {"id": 4, "compute_cap": 700, "cuda_max_good": 13.0},
-    ]}}, calls)
+    _fake_vast_client(
+        monkeypatch,
+        {
+            ("PUT", "/search/asks/"): {
+                "offers": [
+                    {"id": 1, "compute_cap": 1200, "cuda_max_good": 12.8},
+                    {"id": 2, "compute_cap": 1200, "cuda_max_good": 12.9},
+                    {"id": 3, "compute_cap": 750, "cuda_max_good": 12.8},
+                    {"id": 4, "compute_cap": 700, "cuda_max_good": 13.0},
+                ]
+            }
+        },
+        calls,
+    )
     result = cloud_manager.search_vast_offers(
-        "token", min_compute_capability=7.5, min_cuda=12.8,
+        "token",
+        min_compute_capability=7.5,
+        min_cuda=12.8,
     )
     assert [item["id"] for item in result] == [2, 3]
 
@@ -1202,18 +1395,20 @@ def test_provision_log_phase_survives_a_flooded_tail(monkeypatch, tmp_path):
     class Result:
         returncode = 0
         stderr = ""
-        stdout = "\n".join([
-            cloud_manager._ALIVE_MARKER,
-            cloud_manager._PHASE_SECTION,
-            ">> Installing system dependencies...",
-            ">> Cloning the MonkeyOCRv2 repository into /root/MonkeyOCRv2...",
-            ">> Installing Python dependencies (vLLM, PyTorch, Transformers)...",
-            ">> Downloading model weights zenosai/MonkeyOCRv2-B-Parsing to /root/w...",
-            ">> [Tabularium Cloud Server] Starting vLLM on 0.0.0.0:8888...",
-            cloud_manager._TAIL_SECTION,
-            "(EngineCore) INFO kv_cache_utils.py:1869 GPU KV cache size: 91,632 tokens",
-            "(EngineCore) INFO autotuner.py:829 Autotuning process starts ...",
-        ])
+        stdout = "\n".join(
+            [
+                cloud_manager._ALIVE_MARKER,
+                cloud_manager._PHASE_SECTION,
+                ">> Installing system dependencies...",
+                ">> Cloning the MonkeyOCRv2 repository into /root/MonkeyOCRv2...",
+                ">> Installing Python dependencies (vLLM, PyTorch, Transformers)...",
+                ">> Downloading model weights zenosai/MonkeyOCRv2-B-Parsing to /root/w...",
+                ">> [Tabularium Cloud Server] Starting vLLM on 0.0.0.0:8888...",
+                cloud_manager._TAIL_SECTION,
+                "(EngineCore) INFO kv_cache_utils.py:1869 GPU KV cache size: 91,632 tokens",
+                "(EngineCore) INFO autotuner.py:829 Autotuning process starts ...",
+            ]
+        )
 
     monkeypatch.setattr(cloud_manager.subprocess, "run", lambda *a, **k: Result())
     out = cloud_manager.provision_log("ssh5.vast.ai", 34567)
@@ -1232,14 +1427,16 @@ def test_provision_log_names_the_model_being_prepared(monkeypatch, tmp_path):
     class Result:
         returncode = 0
         stderr = ""
-        stdout = "\n".join([
-            cloud_manager._DEAD_MARKER,
-            cloud_manager._PHASE_SECTION,
-            ">> Official recipe: qwen3-vl-8b · vLLM 0.11.0 · vllm",
-            ">> [Tabularium Cloud Server] Starting vLLM on 0.0.0.0:8888...",
-            cloud_manager._TAIL_SECTION,
-            "RuntimeError: Engine core initialization failed.",
-        ])
+        stdout = "\n".join(
+            [
+                cloud_manager._DEAD_MARKER,
+                cloud_manager._PHASE_SECTION,
+                ">> Official recipe: qwen3-vl-8b · vLLM 0.11.0 · vllm",
+                ">> [Tabularium Cloud Server] Starting vLLM on 0.0.0.0:8888...",
+                cloud_manager._TAIL_SECTION,
+                "RuntimeError: Engine core initialization failed.",
+            ]
+        )
 
     monkeypatch.setattr(cloud_manager.subprocess, "run", lambda *a, **k: Result())
     out = cloud_manager.provision_log("ssh5.vast.ai", 34567)
@@ -1256,17 +1453,19 @@ def test_provision_log_still_reads_the_italian_log_of_an_older_setup(monkeypatch
     class Result:
         returncode = 0
         stderr = ""
-        stdout = "\n".join([
-            cloud_manager._ALIVE_MARKER,
-            cloud_manager._PHASE_SECTION,
-            "(APIServer pid=5390) RuntimeError: EngineDeadError from the previous model",
-            ">> Ricetta ufficiale: qwen3-vl-8b · vLLM 0.11.0 · vllm",
-            ">> Arresto controllato del server Tabularium sulla porta 8888 prima del preflight VRAM...",
-            ">> Preflight VRAM: 15 GB liberi; budget ricetta 9 GB — OK.",
-            ">> Download pesi modello Qwen/Qwen3-VL-8B-Instruct in /root/w...",
-            cloud_manager._TAIL_SECTION,
-            "Downloading model.safetensors: 42%",
-        ])
+        stdout = "\n".join(
+            [
+                cloud_manager._ALIVE_MARKER,
+                cloud_manager._PHASE_SECTION,
+                "(APIServer pid=5390) RuntimeError: EngineDeadError from the previous model",
+                ">> Ricetta ufficiale: qwen3-vl-8b · vLLM 0.11.0 · vllm",
+                ">> Arresto controllato del server Tabularium sulla porta 8888 prima del preflight VRAM...",
+                ">> Preflight VRAM: 15 GB liberi; budget ricetta 9 GB — OK.",
+                ">> Download pesi modello Qwen/Qwen3-VL-8B-Instruct in /root/w...",
+                cloud_manager._TAIL_SECTION,
+                "Downloading model.safetensors: 42%",
+            ]
+        )
 
     def run(cmd, *args, **kwargs):
         commands.append(cmd[-1])
@@ -1282,9 +1481,16 @@ def test_provision_log_still_reads_the_italian_log_of_an_older_setup(monkeypatch
 def test_every_provision_marker_is_written_by_the_setup_script():
     """The phases are read from the script's own words: a reworded message must fail here, not
     leave the UI stuck on "starting"."""
-    script = (cloud_manager.config.RESOURCE_DIR / cloud_manager.SETUP_SCRIPT).read_text(encoding="utf-8")
+    script = (cloud_manager.config.RESOURCE_DIR / cloud_manager.SETUP_SCRIPT).read_text(
+        encoding="utf-8"
+    )
     markers = [marker for marker, _ in cloud_manager._PROVISION_PHASES if marker != "setup started"]
-    for marker in (*markers, cloud_manager._RECIPE_MARKER, cloud_manager._REPLACEMENT_STOP, cloud_manager._VRAM_PREFLIGHT):
+    for marker in (
+        *markers,
+        cloud_manager._RECIPE_MARKER,
+        cloud_manager._REPLACEMENT_STOP,
+        cloud_manager._VRAM_PREFLIGHT,
+    ):
         assert marker in script, marker
 
 
@@ -1294,14 +1500,16 @@ def test_provision_log_reports_ready_from_the_whole_file(monkeypatch, tmp_path):
     class Result:
         returncode = 0
         stderr = ""
-        stdout = "\n".join([
-            cloud_manager._ALIVE_MARKER,
-            cloud_manager._PHASE_SECTION,
-            ">> [Tabularium Cloud Server] Starting vLLM on 0.0.0.0:8888...",
-            "INFO:     Application startup complete.",
-            cloud_manager._TAIL_SECTION,
-            "INFO 09-02 routine log line",
-        ])
+        stdout = "\n".join(
+            [
+                cloud_manager._ALIVE_MARKER,
+                cloud_manager._PHASE_SECTION,
+                ">> [Tabularium Cloud Server] Starting vLLM on 0.0.0.0:8888...",
+                "INFO:     Application startup complete.",
+                cloud_manager._TAIL_SECTION,
+                "INFO 09-02 routine log line",
+            ]
+        )
 
     monkeypatch.setattr(cloud_manager.subprocess, "run", lambda *a, **k: Result())
     out = cloud_manager.provision_log("ssh5.vast.ai", 34567)
@@ -1340,13 +1548,15 @@ def test_provision_log_calls_a_dead_process_failed(monkeypatch, tmp_path):
     class Result:
         returncode = 0
         stderr = ""
-        stdout = "\n".join([
-            cloud_manager._DEAD_MARKER,
-            cloud_manager._PHASE_SECTION,
-            ">> [Tabularium Cloud Server] Starting vLLM on 0.0.0.0:8888...",
-            cloud_manager._TAIL_SECTION,
-            "(APIServer pid=4148) RuntimeError: Engine core initialization failed.",
-        ])
+        stdout = "\n".join(
+            [
+                cloud_manager._DEAD_MARKER,
+                cloud_manager._PHASE_SECTION,
+                ">> [Tabularium Cloud Server] Starting vLLM on 0.0.0.0:8888...",
+                cloud_manager._TAIL_SECTION,
+                "(APIServer pid=4148) RuntimeError: Engine core initialization failed.",
+            ]
+        )
 
     monkeypatch.setattr(cloud_manager.subprocess, "run", lambda *a, **k: Result())
     out = cloud_manager.provision_log("ssh5.vast.ai", 34567)
@@ -1362,35 +1572,41 @@ def test_provision_log_keeps_a_live_setup_in_progress(monkeypatch, tmp_path):
     class Result:
         returncode = 0
         stderr = ""
-        stdout = "\n".join([
-            cloud_manager._ALIVE_MARKER,
-            cloud_manager._PHASE_SECTION,
-            ">> Downloading model weights zenosai/MonkeyOCRv2-B-Parsing to /root/w...",
-            cloud_manager._TAIL_SECTION,
-            "Downloading model.safetensors: 42%",
-        ])
+        stdout = "\n".join(
+            [
+                cloud_manager._ALIVE_MARKER,
+                cloud_manager._PHASE_SECTION,
+                ">> Downloading model weights zenosai/MonkeyOCRv2-B-Parsing to /root/w...",
+                cloud_manager._TAIL_SECTION,
+                "Downloading model.safetensors: 42%",
+            ]
+        )
 
     monkeypatch.setattr(cloud_manager.subprocess, "run", lambda *a, **k: Result())
     out = cloud_manager.provision_log("ssh5.vast.ai", 34567)
     assert out["failed"] is False and out["phase"] == "weights"
 
 
-def test_provision_log_ignores_old_engine_failure_after_controlled_replacement(monkeypatch, tmp_path):
+def test_provision_log_ignores_old_engine_failure_after_controlled_replacement(
+    monkeypatch, tmp_path
+):
     monkeypatch.setattr(cloud_manager.config, "SSH_KNOWN_HOSTS", tmp_path / "known_hosts")
 
     class Result:
         returncode = 0
         stderr = ""
-        stdout = "\n".join([
-            cloud_manager._ALIVE_MARKER,
-            cloud_manager._PHASE_SECTION,
-            "(APIServer pid=5390) RuntimeError: EngineDeadError from the previous model",
-            ">> Controlled stop of the Tabularium server on port 8888 before the VRAM preflight...",
-            ">> VRAM preflight: 15 GB free; recipe budget 9 GB — OK.",
-            ">> [Tabularium Cloud Server] Starting vLLM on 0.0.0.0:8888...",
-            cloud_manager._TAIL_SECTION,
-            "(EngineCore pid=7090) Initializing a V1 LLM engine",
-        ])
+        stdout = "\n".join(
+            [
+                cloud_manager._ALIVE_MARKER,
+                cloud_manager._PHASE_SECTION,
+                "(APIServer pid=5390) RuntimeError: EngineDeadError from the previous model",
+                ">> Controlled stop of the Tabularium server on port 8888 before the VRAM preflight...",
+                ">> VRAM preflight: 15 GB free; recipe budget 9 GB — OK.",
+                ">> [Tabularium Cloud Server] Starting vLLM on 0.0.0.0:8888...",
+                cloud_manager._TAIL_SECTION,
+                "(EngineCore pid=7090) Initializing a V1 LLM engine",
+            ]
+        )
 
     monkeypatch.setattr(cloud_manager.subprocess, "run", lambda *a, **k: Result())
     out = cloud_manager.provision_log("ssh5.vast.ai", 34567)
@@ -1450,7 +1666,9 @@ def test_is_ssh_process_reads_a_nul_separated_cmdline(monkeypatch, tmp_path):
     no process and blocked the tunnel's stop."""
     proc_dir = tmp_path / "12345"
     proc_dir.mkdir()
-    (proc_dir / "cmdline").write_bytes(b"ssh\x00-N\x00-L\x008888:127.0.0.1:8888\x00root@ssh3.vast.ai\x00")
+    (proc_dir / "cmdline").write_bytes(
+        b"ssh\x00-N\x00-L\x008888:127.0.0.1:8888\x00root@ssh3.vast.ai\x00"
+    )
 
     real_path = process_probe.Path
 
@@ -1580,15 +1798,21 @@ def test_existing_shared_vllm_environment_uses_model_only_disk_headroom():
 def test_vast_configuration_signature_changes_when_serving_settings_change(tmp_path, monkeypatch):
     from app import config
     from app.db import init_db
-    from app.services import cloud_manager as cm, model_settings
+    from app.services import cloud_manager as cm
+    from app.services import model_settings
 
     monkeypatch.setattr(config, "DB_PATH", tmp_path / "dots-recipe.db")
     init_db()
     default = cm.build_provision_recipe("dots-ocr")
-    model_settings.save_settings("dots-ocr", {"serving": {
-        "gpu_memory_utilization": 0.8,
-        "dtype": "half",
-    }})
+    model_settings.save_settings(
+        "dots-ocr",
+        {
+            "serving": {
+                "gpu_memory_utilization": 0.8,
+                "dtype": "half",
+            }
+        },
+    )
     tuned = cm.build_provision_recipe("dots-ocr")
 
     assert default["configuration_signature"] != tuned["configuration_signature"]
@@ -1615,6 +1839,7 @@ def test_teleocr_cloud_provision_installs_official_architecture_plugin():
     assert recipe["native_remote_port"] == 8889
     assert recipe["native_gateway_b64"]
     import base64
+
     assert b"aio_batch_two_step_extract" in base64.b64decode(recipe["native_gateway_b64"])
     assert b"vllm-async-engine" in base64.b64decode(recipe["native_gateway_b64"])
 
@@ -1640,10 +1865,13 @@ def test_teleocr_cloud_provision_installs_official_architecture_plugin():
     assert b"MinerUClient" in base64.b64decode(mineru["native_gateway_b64"])
 
 
-def test_monkey_dflash_is_skipped_for_custom_or_lora_checkpoints_when_disabled(tmp_path, monkeypatch):
+def test_monkey_dflash_is_skipped_for_custom_or_lora_checkpoints_when_disabled(
+    tmp_path, monkeypatch
+):
     from app import config
     from app.db import init_db
-    from app.services import cloud_manager as cm, model_settings
+    from app.services import cloud_manager as cm
+    from app.services import model_settings
 
     monkeypatch.setattr(config, "DB_PATH", tmp_path / "dflash-cloud.db")
     init_db()
@@ -1651,16 +1879,21 @@ def test_monkey_dflash_is_skipped_for_custom_or_lora_checkpoints_when_disabled(t
         cm.build_provision_recipe("monkeyocrv2-parsing", model="org/custom-parser")
     with pytest.raises(ValueError, match="is not enabled for a LoRA checkpoint"):
         cm.build_provision_recipe(
-            "monkeyocrv2-parsing", lora_path="/models/fine-tuned-adapter",
+            "monkeyocrv2-parsing",
+            lora_path="/models/fine-tuned-adapter",
         )
     with pytest.raises(ValueError, match="turn it off in Settings if you give a weights path"):
         cm.build_provision_recipe(
-            "monkeyocrv2-parsing", model_dir="/models/fine-tuned-full-checkpoint",
+            "monkeyocrv2-parsing",
+            model_dir="/models/fine-tuned-full-checkpoint",
         )
 
-    model_settings.save_settings("monkeyocrv2-parsing", {
-        "workflow": {"dflash_enabled": False},
-    })
+    model_settings.save_settings(
+        "monkeyocrv2-parsing",
+        {
+            "workflow": {"dflash_enabled": False},
+        },
+    )
     custom = cm.build_provision_recipe("monkeyocrv2-parsing", model="org/custom-parser")
     assert custom["draft_hf_repo"] == ""
     assert "-d" not in custom["argv"]
@@ -1715,7 +1948,10 @@ def test_provision_sends_the_recipe_to_the_instance(monkeypatch, tmp_path):
 
     monkeypatch.setattr(cm.subprocess, "run", fake_run)
     result = cm.provision_vast_server(
-        "ssh5.vast.ai", 34567, monkeyocr_ref="abc123", adapter_id="paddleocr-vl",
+        "ssh5.vast.ai",
+        34567,
+        monkeyocr_ref="abc123",
+        adapter_id="paddleocr-vl",
     )
     assert result["served_model_name"] == "PaddleOCR-VL-1.8"
     remote = captured["cmd"][-1]
@@ -1732,12 +1968,19 @@ def test_recipes_share_only_compatible_framework_environments():
     envs = {
         adapter: cm.build_provision_recipe(adapter)["venv_dir"]
         for adapter in (
-            "monkeyocrv2-parsing", "deepseek-ocr", "mineru2.5", "glm-ocr",
-            "dots-ocr", "paddleocr-vl", "qwen3-vl-8b",
+            "monkeyocrv2-parsing",
+            "deepseek-ocr",
+            "mineru2.5",
+            "glm-ocr",
+            "dots-ocr",
+            "paddleocr-vl",
+            "qwen3-vl-8b",
         )
     }
     assert len({envs[a] for a in ("dots-ocr", "paddleocr-vl", "qwen3-vl-8b")}) == 1
-    assert len({envs[a] for a in ("monkeyocrv2-parsing", "deepseek-ocr", "mineru2.5", "glm-ocr")}) == 4
+    assert (
+        len({envs[a] for a in ("monkeyocrv2-parsing", "deepseek-ocr", "mineru2.5", "glm-ocr")}) == 4
+    )
     assert envs["mineru2.5"] != envs["dots-ocr"]
     assert envs["glm-ocr"] != envs["dots-ocr"]
     # The weights live in a common root: they are files, not environments.
@@ -1747,19 +1990,25 @@ def test_recipes_share_only_compatible_framework_environments():
 def test_setup_script_replaces_the_running_server():
     """Replacing a model frees the VRAM before the preflight, but touches only the verified
     server listening on the configured port."""
-    script = (Path(__file__).resolve().parents[2] / "scripts" / "cloud" / "setup_cloud_vllm.sh").read_text()
+    script = (
+        Path(__file__).resolve().parents[2] / "scripts" / "cloud" / "setup_cloud_vllm.sh"
+    ).read_text()
     assert "--replace-running-server" in script
     assert 'ss -H -ltnp "sport = :$PORT"' in script
     assert "kill -TERM" in script
     assert "pkill -f" not in script
-    assert script.index("Controlled stop of the Tabularium server") < script.index("VRAM preflight: ${GPU_FREE_VRAM_GB}")
+    assert script.index("Controlled stop of the Tabularium server") < script.index(
+        "VRAM preflight: ${GPU_FREE_VRAM_GB}"
+    )
     assert "Environment already present" in script
 
 
 def test_manifest_does_not_require_a_git_checkout():
     """`git rev-parse` outside a repo exits 128 and with `set -e` kills the setup: the
     non-MonkeyOCR models have no checkout to query."""
-    script = (Path(__file__).resolve().parents[2] / "scripts" / "cloud" / "setup_cloud_vllm.sh").read_text()
+    script = (
+        Path(__file__).resolve().parents[2] / "scripts" / "cloud" / "setup_cloud_vllm.sh"
+    ).read_text()
     assert 'subprocess.check_output(["git", "rev-parse", "HEAD"]' not in script
     assert 'RECIPE_RUNTIME", "monkeyocr") == "monkeyocr"' in script
 
@@ -1771,7 +2020,9 @@ def test_setup_checks_the_driver_cuda_before_downloading():
     it cannot run the PyTorch wheels Blackwell requires — after downloading the wheels and
     spending minutes of paid rental. The check must come *before* the installation.
     """
-    script = (Path(__file__).resolve().parents[2] / "scripts" / "cloud" / "setup_cloud_vllm.sh").read_text()
+    script = (
+        Path(__file__).resolve().parents[2] / "scripts" / "cloud" / "setup_cloud_vllm.sh"
+    ).read_text()
 
     assert "MIN_CUDA_DRIVER" in script
     # The pinned vLLM wheel uses CUDA 12.9 by default. The cu128 torch index is
@@ -1792,14 +2043,23 @@ def test_sglang_recipe_is_not_mistaken_for_an_image_with_vllm():
     """
     import subprocess
 
-    script = (Path(__file__).resolve().parents[2] / "scripts" / "cloud" / "setup_cloud_vllm.sh").read_text()
-    lines = [line for line in script.splitlines() if "command -v vllm" in line and line.startswith("if ")]
+    script = (
+        Path(__file__).resolve().parents[2] / "scripts" / "cloud" / "setup_cloud_vllm.sh"
+    ).read_text()
+    lines = [
+        line for line in script.splitlines() if "command -v vllm" in line and line.startswith("if ")
+    ]
     assert len(lines) == 1
-    condition = lines[0][len("if "):].split("; then")[0]
+    condition = lines[0][len("if ") :].split("; then")[0]
 
     def stops(runtime: str, install_vllm: str) -> bool:
-        probe = f'RECIPE_RUNTIME={runtime}; RECIPE_INSTALL_VLLM={install_vllm}; PATH=/nonexistent; if {condition}; then echo stop; fi'
-        return subprocess.run(["/bin/bash", "-c", probe], capture_output=True, text=True).stdout.strip() == "stop"
+        probe = f"RECIPE_RUNTIME={runtime}; RECIPE_INSTALL_VLLM={install_vllm}; PATH=/nonexistent; if {condition}; then echo stop; fi"
+        return (
+            subprocess.run(
+                ["/bin/bash", "-c", probe], capture_output=True, text=True
+            ).stdout.strip()
+            == "stop"
+        )
 
     assert not stops("sglang", "0")
     assert stops("docker", "0")
@@ -1807,7 +2067,9 @@ def test_sglang_recipe_is_not_mistaken_for_an_image_with_vllm():
 
 
 def test_native_gateway_setup_has_a_default_log_path():
-    script = (Path(__file__).resolve().parents[2] / "scripts" / "cloud" / "setup_cloud_vllm.sh").read_text()
+    script = (
+        Path(__file__).resolve().parents[2] / "scripts" / "cloud" / "setup_cloud_vllm.sh"
+    ).read_text()
     assert 'REMOTE_LOG_PATH="${REMOTE_LOG_PATH:-/var/log/tabularium_setup.log}"' in script
 
 
@@ -1815,7 +2077,9 @@ def test_setup_preflights_recipe_disk_budget_before_mutating_the_instance():
     """The container's Vast disk is a quota, not the SSD's physical capacity. Stopping before
     apt/pip/weights avoids partial installations and does not remove the user's cache to make
     room behind their back."""
-    script = (Path(__file__).resolve().parents[2] / "scripts" / "cloud" / "setup_cloud_vllm.sh").read_text()
+    script = (
+        Path(__file__).resolve().parents[2] / "scripts" / "cloud" / "setup_cloud_vllm.sh"
+    ).read_text()
 
     assert "min_free_disk_gb" in script
     assert "min_free_vram_gb" in script
@@ -1839,7 +2103,9 @@ def test_driver_cuda_is_read_from_the_nvidia_smi_header():
     import re
     import subprocess
 
-    script = (Path(__file__).resolve().parents[2] / "scripts" / "cloud" / "setup_cloud_vllm.sh").read_text()
+    script = (
+        Path(__file__).resolve().parents[2] / "scripts" / "cloud" / "setup_cloud_vllm.sh"
+    ).read_text()
     match = re.search(r"DRIVER_CUDA=\$\(nvidia-smi[^\n]*\)", script)
     assert match, "the driver's CUDA is never read"
 
@@ -1850,7 +2116,10 @@ def test_driver_cuda_is_read_from_the_nvidia_smi_header():
     )
     got = subprocess.run(
         ["sed", "-n", r"s/.*CUDA Version: *\([0-9][0-9.]*\).*/\1/p"],
-        input=header, capture_output=True, text=True, check=True,
+        input=header,
+        capture_output=True,
+        text=True,
+        check=True,
     ).stdout.strip()
     assert got == "12.2"
 
@@ -1861,8 +2130,11 @@ def _teleocr_vast_tunnel(monkeypatch, health_status: str):
         cloud_manager,
         "get_tunnel_status",
         lambda: cloud_manager.TunnelStatus(
-            running=True, local_port=9101, remote_port=8888,
-            native_local_port=9102, native_remote_port=8889,
+            running=True,
+            local_port=9101,
+            remote_port=8888,
+            native_local_port=9102,
+            native_remote_port=8889,
         ),
     )
     seen: list[str] = []
@@ -1957,23 +2229,31 @@ def test_provision_log_does_not_repin_a_known_instance(monkeypatch, tmp_path):
     monkeypatch.setattr(cloud_manager.config, "SSH_KNOWN_HOSTS", known)
 
     class Result:
-        returncode, stdout, stderr = 0, "# Host [111.104.43.22]:11061 found\ntabularium-log-missing\n", ""
+        returncode, stdout, stderr = (
+            0,
+            "# Host [111.104.43.22]:11061 found\ntabularium-log-missing\n",
+            "",
+        )
 
     monkeypatch.setattr(cloud_manager.subprocess, "run", lambda *a, **k: Result())
-    monkeypatch.setattr(cloud_manager, "pin_ssh_host_key", lambda *a: pytest.fail("re-pinned a known key"))
+    monkeypatch.setattr(
+        cloud_manager, "pin_ssh_host_key", lambda *a: pytest.fail("re-pinned a known key")
+    )
     cloud_manager.provision_log("111.104.43.22", 11061)
 
 
 def test_provision_log_failure_is_not_a_502(monkeypatch):
-    from fastapi.testclient import TestClient
     from app.main import app
+    from fastapi.testclient import TestClient
 
     def boom(*_a, **_k):
         raise RuntimeError("Remote log not readable: Host key verification failed.")
 
     monkeypatch.setattr(cloud_manager, "provision_log", boom)
     with TestClient(app) as client:
-        res = client.post("/api/system/cloud/vast/provision/log", json={"host": "1.2.3.4", "port": 22})
+        res = client.post(
+            "/api/system/cloud/vast/provision/log", json={"host": "1.2.3.4", "port": 22}
+        )
     assert res.status_code == 424
     body = res.json()
     assert body["code"] == "cloud_provision_error"
@@ -1984,11 +2264,17 @@ def test_rent_refuses_a_gpu_below_the_models_requirements(monkeypatch):
     """A Quadro RTX 6000 (sm_7.5) was rented for Unlimited-OCR 2 (sm_8.0, CUDA 13)
     from an offer list searched before the requirements had loaded."""
     calls = []
-    monkeypatch.setattr(cloud_manager, "_vast_call", lambda *a, **k: calls.append(a) or {"new_contract": 1})
+    monkeypatch.setattr(
+        cloud_manager, "_vast_call", lambda *a, **k: calls.append(a) or {"new_contract": 1}
+    )
     with pytest.raises(ValueError, match="compute capability 7.5.*at least 8.0"):
-        cloud_manager.rent_vast_instance("key", 123, adapter_id="unlimited-ocr-2", compute_cap=750, cuda_max_good=13.0)
+        cloud_manager.rent_vast_instance(
+            "key", 123, adapter_id="unlimited-ocr-2", compute_cap=750, cuda_max_good=13.0
+        )
     with pytest.raises(ValueError, match="CUDA 12.8.*CUDA 13"):
-        cloud_manager.rent_vast_instance("key", 123, adapter_id="unlimited-ocr-2", compute_cap=860, cuda_max_good=12.8)
+        cloud_manager.rent_vast_instance(
+            "key", 123, adapter_id="unlimited-ocr-2", compute_cap=860, cuda_max_good=12.8
+        )
     assert calls == []  # nothing was rented
 
 
@@ -2013,7 +2299,9 @@ def test_host_key_falls_back_to_a_real_handshake_when_keyscan_is_refused(monkeyp
         if cmd[0] == "ssh-keyscan":
             return Result(0, "", "46.224.213.21: Connection closed by remote host")
         if cmd[0] == "ssh":
-            scratch = next(arg.split("=", 1)[1] for arg in cmd if arg.startswith("UserKnownHostsFile="))
+            scratch = next(
+                arg.split("=", 1)[1] for arg in cmd if arg.startswith("UserKnownHostsFile=")
+            )
             Path(scratch).write_text("[46.224.213.21]:40870 ssh-ed25519 AAAAC3Nza\n")
             return Result(255, "", "Permission denied (publickey).")
         return Result(0)
@@ -2025,8 +2313,8 @@ def test_host_key_falls_back_to_a_real_handshake_when_keyscan_is_refused(monkeyp
 
 
 def test_host_key_failure_is_not_a_502(monkeypatch):
-    from fastapi.testclient import TestClient
     from app.main import app
+    from fastapi.testclient import TestClient
 
     def boom(*_a, **_k):
         raise RuntimeError("Host key not obtainable from 1.2.3.4:22")
@@ -2041,9 +2329,27 @@ def test_mainland_china_hosts_are_not_offered_nor_rented(monkeypatch):
     """An RTX 4090 in "Zhejiang, CN" could not reach huggingface.co (DNS answered
     unrelated addresses): no recipe can download its weights there."""
     offers = [
-        {"id": 1, "gpu_name": "RTX 4090", "compute_cap": 890, "cuda_max_good": 13.0, "geolocation": "Zhejiang, CN"},
-        {"id": 2, "gpu_name": "RTX 4090", "compute_cap": 890, "cuda_max_good": 13.0, "geolocation": "Taiwan, TW"},
-        {"id": 3, "gpu_name": "RTX 4090", "compute_cap": 890, "cuda_max_good": 13.0, "geolocation": "Hong Kong, HK"},
+        {
+            "id": 1,
+            "gpu_name": "RTX 4090",
+            "compute_cap": 890,
+            "cuda_max_good": 13.0,
+            "geolocation": "Zhejiang, CN",
+        },
+        {
+            "id": 2,
+            "gpu_name": "RTX 4090",
+            "compute_cap": 890,
+            "cuda_max_good": 13.0,
+            "geolocation": "Taiwan, TW",
+        },
+        {
+            "id": 3,
+            "gpu_name": "RTX 4090",
+            "compute_cap": 890,
+            "cuda_max_good": 13.0,
+            "geolocation": "Hong Kong, HK",
+        },
     ]
     monkeypatch.setattr(cloud_manager, "_vast_call", lambda *a, **k: {"offers": offers})
     found = cloud_manager.search_vast_offers("key", min_compute_capability=8.0, min_cuda=13.0)
@@ -2054,8 +2360,14 @@ def test_mainland_china_hosts_are_not_offered_nor_rented(monkeypatch):
 
 def test_sglang_recipe_does_not_require_a_preinstalled_vllm():
     """The preflight demanded `vllm` for Unlimited-OCR-2, which runs on SGLang."""
-    script = (Path(__file__).resolve().parents[2] / "scripts" / "cloud" / "setup_cloud_vllm.sh").read_text()
-    check = next(line for line in script.splitlines() if 'command -v vllm' in line and 'RECIPE_INSTALL_VLLM' in line)
+    script = (
+        Path(__file__).resolve().parents[2] / "scripts" / "cloud" / "setup_cloud_vllm.sh"
+    ).read_text()
+    check = next(
+        line
+        for line in script.splitlines()
+        if "command -v vllm" in line and "RECIPE_INSTALL_VLLM" in line
+    )
     assert '"$RECIPE_RUNTIME" = "docker"' in check
 
 
@@ -2065,7 +2377,11 @@ def test_liveness_probe_sees_an_sglang_server(monkeypatch):
     class Result:
         returncode, stdout, stderr = 0, cloud_manager._DEAD_MARKER, ""
 
-    monkeypatch.setattr(cloud_manager.subprocess, "run", lambda cmd, **k: captured.setdefault("cmd", cmd) and Result())
+    monkeypatch.setattr(
+        cloud_manager.subprocess,
+        "run",
+        lambda cmd, **k: captured.setdefault("cmd", cmd) and Result(),
+    )
     monkeypatch.setattr(cloud_manager, "_host_key_known", lambda *a: True)
     cloud_manager.provision_log("ssh5.vast.ai", 34567)
     assert "[s]glang[.]launch_server" in captured["cmd"][-1]
@@ -2074,12 +2390,22 @@ def test_liveness_probe_sees_an_sglang_server(monkeypatch):
 # The offer a one-click PaddleOCR-VL training rented on 2026-11-16 (instance
 # 60902644): an NVIDIA DGX Spark, ARM Grace CPU with unified memory, sm_12.1.
 GB10_OFFER = {
-    "id": 60902644, "gpu_name": "GB10", "cpu_arch": "arm64", "gpu_ram": 0,
-    "compute_cap": 1210, "cuda_max_good": 13.0, "geolocation": "Oregon, US",
+    "id": 60902644,
+    "gpu_name": "GB10",
+    "cpu_arch": "arm64",
+    "gpu_ram": 0,
+    "compute_cap": 1210,
+    "cuda_max_good": 13.0,
+    "geolocation": "Oregon, US",
 }
 X86_OFFER = {
-    "id": 2, "gpu_name": "A100 SXM4", "cpu_arch": "amd64", "gpu_ram": 81_920,
-    "compute_cap": 800, "cuda_max_good": 12.8, "geolocation": "Oregon, US",
+    "id": 2,
+    "gpu_name": "A100 SXM4",
+    "cpu_arch": "amd64",
+    "gpu_ram": 81_920,
+    "compute_cap": 800,
+    "cuda_max_good": 12.8,
+    "geolocation": "Oregon, US",
 }
 
 
@@ -2094,7 +2420,9 @@ def test_vast_search_drops_an_arm_host_the_provider_still_returns(monkeypatch):
     """Defence in depth: the query filter is not trusted alone."""
     no_arch = {**GB10_OFFER, "id": 3, "cpu_arch": None, "gpu_name": "GH200 SXM", "gpu_ram": 97_871}
     monkeypatch.setattr(
-        cloud_manager, "_vast_call", lambda *a, **k: {"offers": [GB10_OFFER, X86_OFFER, no_arch]},
+        cloud_manager,
+        "_vast_call",
+        lambda *a, **k: {"offers": [GB10_OFFER, X86_OFFER, no_arch]},
     )
     found = cloud_manager.search_vast_offers("key", min_compute_capability=8.0, min_cuda=12.6)
     assert [o["id"] for o in found] == [2]
@@ -2122,7 +2450,9 @@ def test_vast_search_can_exclude_blackwell(monkeypatch):
         {**X86_OFFER, "id": 3, "compute_cap": 900},
     ]
     _fake_vast_client(monkeypatch, {("PUT", "/search/asks/"): {"offers": offers}}, calls)
-    found = cloud_manager.search_vast_offers("token", min_compute_capability=8.0, blackwell_ready=False)
+    found = cloud_manager.search_vast_offers(
+        "token", min_compute_capability=8.0, blackwell_ready=False
+    )
     assert calls[0]["json"]["q"]["compute_cap"] == {"gte": 800, "lt": 1000}
     assert [o["id"] for o in found] == [3]
     assert len(cloud_manager.search_vast_offers("token", min_compute_capability=8.0)) == 3
@@ -2132,18 +2462,27 @@ def test_rent_refuses_an_arm_host_with_a_localised_reason(monkeypatch):
     from app.services import i18n
 
     calls = []
-    monkeypatch.setattr(cloud_manager, "_vast_call", lambda *a, **k: calls.append(a) or {"new_contract": 1})
+    monkeypatch.setattr(
+        cloud_manager, "_vast_call", lambda *a, **k: calls.append(a) or {"new_contract": 1}
+    )
     with pytest.raises(ValueError, match="GB10.*arm64.*x86_64") as err:
         cloud_manager.rent_vast_instance(
-            "key", GB10_OFFER["id"], image="ghcr.io/nbadino/tabularium-train-paddle:paddle-v1",
-            cpu_arch="arm64", gpu_name="GB10", cuda_max_good=13.0, disk_gb=120,
+            "key",
+            GB10_OFFER["id"],
+            image="ghcr.io/nbadino/tabularium-train-paddle:paddle-v1",
+            cpu_arch="arm64",
+            gpu_name="GB10",
+            cuda_max_good=13.0,
+            disk_gb=120,
         )
     assert calls == []  # nothing was rented
     assert "amd64 only" in i18n.localize_detail(str(err.value), "en")
     assert "uniquement amd64" in i18n.localize_detail(str(err.value), "fr")
     # Without `cpu_arch` a Grace superchip is still recognised by its name.
     assert cloud_manager.offer_unfit_reason("", None, None, gpu_name="GH200 SXM")
-    assert cloud_manager.offer_unfit_reason("", 800, 12.8, cpu_arch="amd64", gpu_name="A100") is None
+    assert (
+        cloud_manager.offer_unfit_reason("", 800, 12.8, cpu_arch="amd64", gpu_name="A100") is None
+    )
     assert cloud_manager.offer_unfit_reason("", 890, 13.0, gpu_name="RTX 4090") is None
 
 
@@ -2152,16 +2491,29 @@ def test_rent_refuses_an_arm_host_with_a_localised_reason(monkeypatch):
 # every numeric filter (sm_8.0, x86, CUDA 13.3, 64 GB reported) and was the
 # cheapest, so it was ranked first.
 CMP_OFFER = {
-    "id": 52617886, "gpu_name": "CMP 170HX", "cpu_arch": "amd64", "gpu_ram": 65_536,
-    "compute_cap": 800, "cuda_max_good": 13.3, "geolocation": "Oregon, US", "dph_total": 0.51,
+    "id": 52617886,
+    "gpu_name": "CMP 170HX",
+    "cpu_arch": "amd64",
+    "gpu_ram": 65_536,
+    "compute_cap": 800,
+    "cuda_max_good": 13.3,
+    "geolocation": "Oregon, US",
+    "dph_total": 0.51,
 }
 
 
 def test_vast_search_drops_nvidia_mining_cards(monkeypatch):
-    offers = [CMP_OFFER, {**CMP_OFFER, "id": 7, "gpu_ram": 40_960}, {**CMP_OFFER, "id": 8, "gpu_name": "CMP 90HX"},
-              X86_OFFER, {**X86_OFFER, "id": 9, "gpu_name": "RTX A6000"}]
+    offers = [
+        CMP_OFFER,
+        {**CMP_OFFER, "id": 7, "gpu_ram": 40_960},
+        {**CMP_OFFER, "id": 8, "gpu_name": "CMP 90HX"},
+        X86_OFFER,
+        {**X86_OFFER, "id": 9, "gpu_name": "RTX A6000"},
+    ]
     monkeypatch.setattr(cloud_manager, "_vast_call", lambda *a, **k: {"offers": offers})
-    found = cloud_manager.search_vast_offers("key", min_gpu_ram_gb=40, min_compute_capability=8.0, min_cuda=12.6)
+    found = cloud_manager.search_vast_offers(
+        "key", min_gpu_ram_gb=40, min_compute_capability=8.0, min_cuda=12.6
+    )
     assert [o["id"] for o in found] == [2, 9]
 
 
@@ -2169,16 +2521,28 @@ def test_rent_refuses_a_mining_card_with_a_localised_reason(monkeypatch):
     from app.services import i18n
 
     calls = []
-    monkeypatch.setattr(cloud_manager, "_vast_call", lambda *a, **k: calls.append(a) or {"new_contract": 1})
+    monkeypatch.setattr(
+        cloud_manager, "_vast_call", lambda *a, **k: calls.append(a) or {"new_contract": 1}
+    )
     with pytest.raises(ValueError, match="CMP 170HX") as err:
         cloud_manager.rent_vast_instance(
-            "key", CMP_OFFER["id"], image="vastai/pytorch:cuda-12.8.1-auto",
-            cpu_arch="amd64", gpu_name="CMP 170HX", compute_cap=800, cuda_max_good=13.3, disk_gb=100,
+            "key",
+            CMP_OFFER["id"],
+            image="vastai/pytorch:cuda-12.8.1-auto",
+            cpu_arch="amd64",
+            gpu_name="CMP 170HX",
+            compute_cap=800,
+            cuda_max_good=13.3,
+            disk_gb=100,
         )
     assert calls == []  # nothing was rented
     assert "mining" in i18n.localize_detail(str(err.value), "en")
     assert "minage" in i18n.localize_detail(str(err.value), "fr")
     for name in ("CMP 30HX", "NVIDIA CMP 50HX", "cmp 170hx"):
-        assert cloud_manager.offer_unfit_reason("", 800, 13.0, cpu_arch="amd64", gpu_name=name), name
+        assert cloud_manager.offer_unfit_reason("", 800, 13.0, cpu_arch="amd64", gpu_name=name), (
+            name
+        )
     for name in ("A100 PCIE", "RTX A6000", "L40S", "RTX 4090"):
-        assert cloud_manager.offer_unfit_reason("", 800, 13.0, cpu_arch="amd64", gpu_name=name) is None, name
+        assert (
+            cloud_manager.offer_unfit_reason("", 800, 13.0, cpu_arch="amd64", gpu_name=name) is None
+        ), name

@@ -19,7 +19,10 @@ describe('resolveSshEndpoint', () => {
     // Only the port: the proxy's host with the direct port is not a destination that exists, so
     // we stay entirely on the proxy.
     expect(resolveSshEndpoint(proxied, '', '41934')).toEqual({ host: 'ssh7.vast.ai', port: 34880 })
-    expect(resolveSshEndpoint(proxied, '173.239.92.155', '')).toEqual({ host: 'ssh7.vast.ai', port: 34880 })
+    expect(resolveSshEndpoint(proxied, '173.239.92.155', '')).toEqual({
+      host: 'ssh7.vast.ai',
+      port: 34880,
+    })
     expect(resolveSshEndpoint(proxied, '173.239.92.155', 'not-a-port')).toEqual({
       host: 'ssh7.vast.ai',
       port: 34880,

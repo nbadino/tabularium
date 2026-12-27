@@ -15,6 +15,7 @@ for the page, the user's blocks removed or swapped for the model's) are recorded
 commentable but not revertible from the history: the before value is not a value the
 server can put back.
 """
+
 from __future__ import annotations
 
 import json
@@ -25,12 +26,19 @@ from fastapi import HTTPException
 from ..adapters import annotations as annotationstore
 from ..adapters import consensus as runstore
 from ..adapters import pages as pagestore
-from .i18n import msg
 from ..errors import AppError
 
 # Kinds a client records; `add_table` and `adopt_page` are written by the adopt
 # endpoints, `revert` by the revert endpoint.
-CLIENT_KINDS = ("resolved", "reopened", "use_model", "removed", "confirm_mine", "group_confirm", "comment")
+CLIENT_KINDS = (
+    "resolved",
+    "reopened",
+    "use_model",
+    "removed",
+    "confirm_mine",
+    "group_confirm",
+    "comment",
+)
 _CELL_KEYS = ("text", "verified", "source")
 
 
@@ -56,10 +64,17 @@ def _author(actor: dict | None) -> dict[str, Any]:
 
 
 def _announce(page_id: int, run_id: int, decision: dict[str, Any], actor: dict | None) -> None:
-    _publish(page_id, {
-        "type": "consensus_decision", "page_id": page_id, "run_id": run_id,
-        "decision_id": decision["id"], "kind": decision["kind"], "author": _author(actor),
-    })
+    _publish(
+        page_id,
+        {
+            "type": "consensus_decision",
+            "page_id": page_id,
+            "run_id": run_id,
+            "decision_id": decision["id"],
+            "kind": decision["kind"],
+            "author": _author(actor),
+        },
+    )
 
 
 # --- derived state -------------------------------------------------------------
@@ -69,7 +84,11 @@ def target_kind(decision: dict[str, Any], by_id: dict[int, dict[str, Any]]) -> s
     """The kind a revert acts on (a revert of a revert of `resolved` acts on `resolved`)."""
     seen: set[int] = set()
     current = decision
-    while current["kind"] == "revert" and current.get("about_id") in by_id and current["id"] not in seen:
+    while (
+        current["kind"] == "revert"
+        and current.get("about_id") in by_id
+        and current["id"] not in seen
+    ):
         seen.add(current["id"])
         current = by_id[current["about_id"]]
     return current["kind"]
@@ -124,7 +143,9 @@ def revertible(decision: dict[str, Any], kind: str) -> bool:
     return False
 
 
-def _describe(decision: dict[str, Any], by_id: dict[int, dict], models: dict[str, str]) -> dict[str, Any]:
+def _describe(
+    decision: dict[str, Any], by_id: dict[int, dict], models: dict[str, str]
+) -> dict[str, Any]:
     kind = target_kind(decision, by_id)
     out = {key: value for key, value in decision.items() if key not in {"user_id", "username"}}
     out["created_at"] = _now_iso(decision.get("created_at"))
@@ -166,12 +187,12 @@ def resolved_for(run_id: int | None, page_id: int) -> list[int]:
 def _run_of_page(run_id: int, page_id: int, lang: str | None) -> dict[str, Any]:
     run = runstore.get(run_id)
     if run is None or int(run["project_id"]) != pagestore.project_of_page(page_id):
-        raise AppError(404, 'consensus_run_not_found')
+        raise AppError(404, "consensus_run_not_found")
     return run
 
 
 def _invalid(lang: str | None) -> HTTPException:
-    return AppError(422, 'consensus_decision_invalid')
+    return AppError(422, "consensus_decision_invalid")
 
 
 def _single(decision: dict[str, Any], run: dict[str, Any], page_id: int) -> dict[str, Any]:
@@ -180,7 +201,9 @@ def _single(decision: dict[str, Any], run: dict[str, Any], page_id: int) -> dict
     return _describe(by_id[decision["id"]], by_id, _models(run))
 
 
-def record(page_id: int, payload: dict[str, Any], actor: dict | None, lang: str | None = None) -> dict[str, Any]:
+def record(
+    page_id: int, payload: dict[str, Any], actor: dict | None, lang: str | None = None
+) -> dict[str, Any]:
     """Record one decision taken in the Studio. Returns the decision (None when it
     would change nothing, such as settling an area already settled) and the areas
     settled now."""
@@ -198,9 +221,9 @@ def record(page_id: int, payload: dict[str, Any], actor: dict | None, lang: str 
         with annotationstore.writing() as writer:
             block = writer.block(int(block_id))
         if block is None or int(block["page_id"]) != page_id:
-            raise AppError(404, 'consensus_block_not_found')
+            raise AppError(404, "consensus_block_not_found")
     if model_key is not None and model_key not in _models(run):
-        raise AppError(404, 'consensus_model_not_found')
+        raise AppError(404, "consensus_model_not_found")
 
     decisions = runstore.page_decisions(run_id, page_id)
     settled = set(resolved_clusters(decisions))
@@ -230,7 +253,10 @@ def record(page_id: int, payload: dict[str, Any], actor: dict | None, lang: str 
     elif kind == "removed":
         if cluster_id is None:
             raise _invalid(lang)
-        before = {"resolved": int(cluster_id) in settled, "blocks": (before or {}).get("blocks") or []}
+        before = {
+            "resolved": int(cluster_id) in settled,
+            "blocks": (before or {}).get("blocks") or [],
+        }
         after = {"resolved": True, "blocks": []}
         block_id = None
     elif kind in ("confirm_mine", "group_confirm"):
@@ -245,16 +271,27 @@ def record(page_id: int, payload: dict[str, Any], actor: dict | None, lang: str 
             raise _invalid(lang)
         about_id = payload.get("about_id")
         if about_id is not None and not any(item["id"] == about_id for item in decisions):
-            raise AppError(404, 'consensus_decision_not_found')
+            raise AppError(404, "consensus_decision_not_found")
         before = after = None
         model_key = None
 
     with annotationstore.writing() as writer:
-        decision_id = runstore.insert_decision(writer.conn, {
-            "run_id": run_id, "page_id": page_id, "cluster_id": cluster_id, "block_id": block_id,
-            "kind": kind, "model_key": model_key, "before": before, "after": after,
-            "comment": comment, "user_id": (actor or {}).get("id"), "about_id": about_id,
-        })
+        decision_id = runstore.insert_decision(
+            writer.conn,
+            {
+                "run_id": run_id,
+                "page_id": page_id,
+                "cluster_id": cluster_id,
+                "block_id": block_id,
+                "kind": kind,
+                "model_key": model_key,
+                "before": before,
+                "after": after,
+                "comment": comment,
+                "user_id": (actor or {}).get("id"),
+                "about_id": about_id,
+            },
+        )
         writer.commit()
     decision = _single({"id": decision_id}, run, page_id)
     _announce(page_id, run_id, decision, actor)
@@ -262,16 +299,30 @@ def record(page_id: int, payload: dict[str, Any], actor: dict | None, lang: str 
 
 
 def record_adoption(
-    run: dict[str, Any], page_id: int, kind: str, model_key: str, *,
-    block_id: int | None = None, after: dict[str, Any] | None = None, actor: dict | None = None,
+    run: dict[str, Any],
+    page_id: int,
+    kind: str,
+    model_key: str,
+    *,
+    block_id: int | None = None,
+    after: dict[str, Any] | None = None,
+    actor: dict | None = None,
 ) -> None:
     """The adopt endpoints' own decisions: a model's table added, a model's reading adopted."""
     with annotationstore.writing() as writer:
-        decision_id = runstore.insert_decision(writer.conn, {
-            "run_id": int(run["id"]), "page_id": page_id, "block_id": block_id, "kind": kind,
-            "model_key": model_key, "before": None, "after": after,
-            "user_id": (actor or {}).get("id"),
-        })
+        decision_id = runstore.insert_decision(
+            writer.conn,
+            {
+                "run_id": int(run["id"]),
+                "page_id": page_id,
+                "block_id": block_id,
+                "kind": kind,
+                "model_key": model_key,
+                "before": None,
+                "after": after,
+                "user_id": (actor or {}).get("id"),
+            },
+        )
         writer.commit()
     _announce(page_id, int(run["id"]), {"id": decision_id, "kind": kind}, actor)
 
@@ -280,7 +331,7 @@ def record_adoption(
 
 
 def _changed(lang: str | None) -> HTTPException:
-    return AppError(409, 'consensus_decision_changed')
+    return AppError(409, "consensus_decision_changed")
 
 
 def _same_cell(current: dict[str, Any] | None, expected: dict[str, Any]) -> bool:
@@ -288,10 +339,14 @@ def _same_cell(current: dict[str, Any] | None, expected: dict[str, Any]) -> bool
         return False
     if "text" in expected and (current.get("text") or "") != (expected.get("text") or ""):
         return False
-    return not ("verified" in expected and bool(current.get("verified")) != bool(expected.get("verified")))
+    return not (
+        "verified" in expected and bool(current.get("verified")) != bool(expected.get("verified"))
+    )
 
 
-def _revert_cells(writer, block_id: int | None, before: list[dict], after: list[dict], lang: str | None) -> None:
+def _revert_cells(
+    writer, block_id: int | None, before: list[dict], after: list[dict], lang: str | None
+) -> None:
     row = writer.table(block_id) if block_id is not None else None
     grid = json.loads(row["grid_json"] or "{}") if row is not None else None
     if not grid:
@@ -317,7 +372,9 @@ def _revert_add_table(writer, after: Any, lang: str | None) -> None:
         return  # already deleted by hand: nothing left to take back
     row = writer.table(int(block_id))
     grid = json.loads(row["grid_json"] or "{}") if row is not None else {}
-    touched = any(cell.get("verified") or cell.get("source") == "manual" for cell in grid.get("cells") or [])
+    touched = any(
+        cell.get("verified") or cell.get("source") == "manual" for cell in grid.get("cells") or []
+    )
     # Someone worked on the table since it was added: never delete that (R9).
     if block.get("confirmed") or touched:
         raise _changed(lang)
@@ -325,7 +382,11 @@ def _revert_add_table(writer, after: Any, lang: str | None) -> None:
 
 
 def revert(
-    page_id: int, decision_id: int, comment: str | None, actor: dict | None, lang: str | None = None,
+    page_id: int,
+    decision_id: int,
+    comment: str | None,
+    actor: dict | None,
+    lang: str | None = None,
 ) -> dict[str, Any]:
     """Put back the value a decision replaced, and record that as a decision."""
     comment = (comment or "").strip() or None
@@ -334,14 +395,14 @@ def revert(
         conn = writer.conn
         target = runstore.get_decision(decision_id, conn)
         if target is None or int(target["page_id"]) != page_id:
-            raise AppError(404, 'consensus_decision_not_found')
+            raise AppError(404, "consensus_decision_not_found")
         decisions = runstore.page_decisions(int(target["run_id"]), page_id, conn)
         by_id = {item["id"]: item for item in decisions}
         kind = target_kind(target, by_id)
         if target.get("reverted_by") is not None:
-            raise AppError(409, 'consensus_decision_reverted')
+            raise AppError(409, "consensus_decision_reverted")
         if not revertible(target, kind):
-            raise AppError(409, 'consensus_decision_not_revertible')
+            raise AppError(409, "consensus_decision_not_revertible")
         before, after = target.get("before"), target.get("after")
         touched = False
         if target.get("cluster_id") is not None and isinstance(after, dict) and "resolved" in after:
@@ -352,7 +413,9 @@ def revert(
             _revert_add_table(writer, after, lang)
             touched = True
         elif _cells(after) is not None:
-            _revert_cells(writer, target.get("block_id"), _cells(before) or [], _cells(after) or [], lang)
+            _revert_cells(
+                writer, target.get("block_id"), _cells(before) or [], _cells(after) or [], lang
+            )
             touched = True
         elif kind == "use_model":
             patch = _block_patch(target)
@@ -370,16 +433,24 @@ def revert(
                 updates["label"] = previous["label"]
             writer.update_fields(block_id, updates)
             touched = True
-        new_id = runstore.insert_decision(conn, {
-            "run_id": int(target["run_id"]), "page_id": page_id,
-            "cluster_id": target.get("cluster_id"),
-            "block_id": None if kind == "add_table" else target.get("block_id"),
-            "kind": "revert", "model_key": target.get("model_key"),
-            "before": after, "after": before, "comment": comment,
-            "user_id": (actor or {}).get("id"), "about_id": target["id"],
-        })
+        new_id = runstore.insert_decision(
+            conn,
+            {
+                "run_id": int(target["run_id"]),
+                "page_id": page_id,
+                "cluster_id": target.get("cluster_id"),
+                "block_id": None if kind == "add_table" else target.get("block_id"),
+                "kind": "revert",
+                "model_key": target.get("model_key"),
+                "before": after,
+                "after": before,
+                "comment": comment,
+                "user_id": (actor or {}).get("id"),
+                "about_id": target["id"],
+            },
+        )
         if not runstore.mark_reverted(conn, target["id"], new_id):
-            raise AppError(409, 'consensus_decision_reverted')
+            raise AppError(409, "consensus_decision_reverted")
         if touched:
             writer.bump_revision(page_id)
             revision = writer.revision(page_id)
@@ -388,10 +459,16 @@ def revert(
     decision = _single({"id": new_id}, run, page_id)
     if revision is not None:
         # The editors open on the page reload what changed under them.
-        _publish(page_id, {
-            "type": "annotations_changed", "page_id": page_id, "revision": revision,
-            "action": "consensus_revert", "author": _author(actor),
-        })
+        _publish(
+            page_id,
+            {
+                "type": "annotations_changed",
+                "page_id": page_id,
+                "revision": revision,
+                "action": "consensus_revert",
+                "author": _author(actor),
+            },
+        )
     _announce(page_id, int(target["run_id"]), decision, actor)
     return {
         "decision": decision,

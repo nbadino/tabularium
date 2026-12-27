@@ -5,6 +5,7 @@ These tests verify that blocking disk/image/SQLite operations in async handlers
 are offloaded to worker threads so concurrent `/api/health` probes and event-loop
 ticks do not stall.
 """
+
 from __future__ import annotations
 
 import asyncio
@@ -13,12 +14,11 @@ import threading
 import time
 
 import httpx
-from PIL import Image
-
 from app.api import live as liveapi
 from app.api import models as modelsapi
 from app.main import app
 from app.services import model_registry
+from PIL import Image
 
 
 def _make_png(seed: int, size: tuple[int, int] = (800, 1000)) -> bytes:
@@ -86,8 +86,12 @@ def test_import_uploaded_folder_does_not_block_event_loop():
                 assert resp.status_code == 200, resp.text
                 assert resp.json()["registered"] == len(pngs)
                 assert probe_count >= 1
-                assert max_lag_ms < 80.0, f"event loop stalled for {max_lag_ms:.1f} ms during import-upload"
-                assert max_health_ms < 120.0, f"/api/health stalled for {max_health_ms:.1f} ms during import-upload"
+                assert max_lag_ms < 80.0, (
+                    f"event loop stalled for {max_lag_ms:.1f} ms during import-upload"
+                )
+                assert max_health_ms < 120.0, (
+                    f"/api/health stalled for {max_health_ms:.1f} ms during import-upload"
+                )
 
     asyncio.run(scenario())
 
@@ -143,8 +147,12 @@ def test_zip_upload_chunk_does_not_block_event_loop(monkeypatch):
                 assert resp.json()["received"] == len(chunk)
                 assert append_thread_ids and append_thread_ids[0] != loop_thread_id
                 assert probe_count >= 3
-                assert max_lag_ms < 50.0, f"event loop stalled for {max_lag_ms:.1f} ms during zip upload_chunk"
-                assert max_health_ms < 80.0, f"/api/health stalled for {max_health_ms:.1f} ms during zip upload_chunk"
+                assert max_lag_ms < 50.0, (
+                    f"event loop stalled for {max_lag_ms:.1f} ms during zip upload_chunk"
+                )
+                assert max_health_ms < 80.0, (
+                    f"/api/health stalled for {max_health_ms:.1f} ms during zip upload_chunk"
+                )
 
     asyncio.run(scenario())
 
@@ -236,5 +244,8 @@ def test_page_live_offloads_auth_to_worker_thread(monkeypatch):
         assert ws.sent[0]["page_id"] == 42
 
     asyncio.run(scenario())
-    assert resolve_threads == [tid for tid in resolve_threads if tid != loop_thread_id] and resolve_threads
+    assert (
+        resolve_threads == [tid for tid in resolve_threads if tid != loop_thread_id]
+        and resolve_threads
+    )
     assert auth_threads == [tid for tid in auth_threads if tid != loop_thread_id] and auth_threads

@@ -1,4 +1,5 @@
 """Offline installation: a checkpoint from a directory must look like a download."""
+
 from __future__ import annotations
 
 import json
@@ -6,7 +7,6 @@ import shutil
 from pathlib import Path
 
 import pytest
-
 from app import config
 from app.services import model_registry
 

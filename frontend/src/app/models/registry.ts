@@ -79,11 +79,19 @@ export type Destination = 'local' | 'llamaindex' | 'vast' | 'runpod' | 'modal' |
  * itself off), then rented GPUs, finally the existing endpoint, which presupposes someone else's
  * server.
  */
-export const DESTINATIONS: readonly Destination[] = ['local', 'llamaindex', 'modal', 'vast', 'runpod', 'manual']
+export const DESTINATIONS: readonly Destination[] = [
+  'local',
+  'llamaindex',
+  'modal',
+  'vast',
+  'runpod',
+  'manual',
+]
 
 export const CUSTOM_ID_PREFIX = 'custom-'
 
-export const isCustom = (m: Pick<ModelItem, 'adapter_id'>) => m.adapter_id.startsWith(CUSTOM_ID_PREFIX)
+export const isCustom = (m: Pick<ModelItem, 'adapter_id'>) =>
+  m.adapter_id.startsWith(CUSTOM_ID_PREFIX)
 
 export const isDestination = (v: string | null | undefined): v is Destination =>
   v != null && (DESTINATIONS as readonly string[]).includes(v)
@@ -138,25 +146,35 @@ export interface DestinationVerdict {
 export function destinationVerdict(model: ModelItem, dest: Destination): DestinationVerdict {
   // A model the Tabularium host itself cannot run fits no destination: a remote
   // GPU would not help (e.g. a pipeline that runs PaddlePaddle on this server).
-  if (model.host_blocker) return { ok: false, reasonKey: `modelsHub.why.host.${model.host_blocker}` }
+  if (model.host_blocker)
+    return { ok: false, reasonKey: `modelsHub.why.host.${model.host_blocker}` }
   switch (dest) {
     case 'local':
       return model.local?.runnable
         ? { ok: true }
-        : { ok: false, reasonKey: `localCompute.reason.${model.local?.reason ?? 'no_local_runtime'}` }
+        : {
+            ok: false,
+            reasonKey: `localCompute.reason.${model.local?.reason ?? 'no_local_runtime'}`,
+          }
     case 'llamaindex':
       return model.serve_backend === 'llamaindex-api'
         ? { ok: true }
         : { ok: false, reasonKey: 'modelsHub.why.notLlamaIndexModel' }
     case 'vast':
       if (isCustom(model)) return { ok: true, publish: !model.cloud_serve_ready }
-      return model.vast_serve_ready ? { ok: true } : { ok: false, reasonKey: 'modelsHub.why.noCloudRecipe' }
+      return model.vast_serve_ready
+        ? { ok: true }
+        : { ok: false, reasonKey: 'modelsHub.why.noCloudRecipe' }
     case 'modal':
       if (isCustom(model)) return { ok: true, publish: true }
-      return model.cloud_template ? { ok: true } : { ok: false, reasonKey: 'modelsHub.why.noModalTemplate' }
+      return model.cloud_template
+        ? { ok: true }
+        : { ok: false, reasonKey: 'modelsHub.why.noModalTemplate' }
     case 'runpod':
       if (isCustom(model)) return { ok: false, reasonKey: 'modelsHub.why.customNoRunpod' }
-      return model.cloud_serve_ready ? { ok: true } : { ok: false, reasonKey: 'modelsHub.why.noCloudRecipe' }
+      return model.cloud_serve_ready
+        ? { ok: true }
+        : { ok: false, reasonKey: 'modelsHub.why.noCloudRecipe' }
     case 'manual':
       // An external endpoint serves any model, but without a parsing path recognition could not
       // read its output. A gateway with a protocol of its own (Google `generateContent` through
@@ -165,7 +183,9 @@ export function destinationVerdict(model: ModelItem, dest: Destination): Destina
         return { ok: false, reasonKey: 'modelsHub.why.useLlamaIndexDestination' }
       }
       if (model.serve_backend === 'opencode-gateway') return { ok: true }
-      return model.supports_native ? { ok: true } : { ok: false, reasonKey: 'modelsHub.why.noParser' }
+      return model.supports_native
+        ? { ok: true }
+        : { ok: false, reasonKey: 'modelsHub.why.noParser' }
   }
 }
 
@@ -235,14 +255,21 @@ export function readStoredModelRegistry(): ModelItem[] {
 
 function storeModelRegistry(items: ModelItem[]) {
   try {
-    localStorage.setItem(MODEL_REGISTRY_STORAGE_KEY, JSON.stringify({ items, loadedAt: Date.now() }))
+    localStorage.setItem(
+      MODEL_REGISTRY_STORAGE_KEY,
+      JSON.stringify({ items, loadedAt: Date.now() }),
+    )
   } catch {
     /* storage not available: the in-memory registry is still enough */
   }
 }
 
 export async function fetchModelRegistry(force = false): Promise<ModelItem[]> {
-  if (!force && modelRegistryCache && Date.now() - modelRegistryCache.loadedAt < MODEL_REGISTRY_CACHE_TTL_MS) {
+  if (
+    !force &&
+    modelRegistryCache &&
+    Date.now() - modelRegistryCache.loadedAt < MODEL_REGISTRY_CACHE_TTL_MS
+  ) {
     return modelRegistryCache.items
   }
   if (!modelRegistryRequest) {

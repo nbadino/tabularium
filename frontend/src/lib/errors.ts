@@ -80,7 +80,8 @@ export function describeError(e: unknown): Explained {
     const { code, params } = structuredOf(e)
     const coded = translateErrorCode(code, params)
     const risorsa = resourceOf(e.path)
-    const dettaglio = `${e.method} ${e.path} → ${e.status ?? t('errors.noResponse')}\n${e.body}`.trim()
+    const dettaglio =
+      `${e.method} ${e.path} → ${e.status ?? t('errors.noResponse')}\n${e.body}`.trim()
 
     // The server did not answer at all.
     if (e.status === null) {
@@ -122,7 +123,9 @@ export function describeError(e: unknown): Explained {
         return {
           titolo: t('errors.conflictTitle'),
           messaggio: coded ?? t('errors.conflictMsg', { resource: risorsa }),
-          suggerimento: t(e.path.includes('/training') ? 'errors.conflictHint' : 'errors.conflictHintOther'),
+          suggerimento: t(
+            e.path.includes('/training') ? 'errors.conflictHint' : 'errors.conflictHintOther',
+          ),
           dettaglio,
         }
       case 413:

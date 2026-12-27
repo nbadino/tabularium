@@ -6,14 +6,14 @@
  * product, not on a browser dialog.
  */
 import { useEffect, useState } from 'react'
-import { apiGet, apiPost } from '../../lib/api'
-import { Badge, ErrorNotice, Module, Notice, SkeletonLines, WarnNotice } from '../../app/ui'
 import { useConfirm } from '../../app/confirm'
-import { describeError } from '../../lib/errors'
+import { Badge, ErrorNotice, Module, Notice, SkeletonLines, WarnNotice } from '../../app/ui'
 import { useI18n } from '../../i18n'
-import type { SectionProps } from './SettingsPage'
+import { apiGet, apiPost } from '../../lib/api'
 import { formatDateTime } from '../../lib/dates'
 import { API_BASE } from '../../lib/endpoints'
+import { describeError } from '../../lib/errors'
+import type { SectionProps } from './SettingsPage'
 
 interface BackupItem {
   name: string
@@ -38,15 +38,13 @@ export default function DataSection({ isAdmin }: SectionProps) {
   const load = () => {
     setLoading(true)
     setLoadError(null)
-    return (
-      apiGet<BackupState>('/system/backup')
-        .then(setState)
-        .catch((error) => {
-          setState(null)
-          setLoadError(error)
-        })
-        .finally(() => setLoading(false))
-    )
+    return apiGet<BackupState>('/system/backup')
+      .then(setState)
+      .catch((error) => {
+        setState(null)
+        setLoadError(error)
+      })
+      .finally(() => setLoading(false))
   }
 
   useEffect(() => {
@@ -126,9 +124,7 @@ export default function DataSection({ isAdmin }: SectionProps) {
         )}
 
         {notice && <Notice tone={notice.tone}>{notice.text}</Notice>}
-        {loading && state == null && (
-          <SkeletonLines lines={3} label={t('common.loading')} />
-        )}
+        {loading && state == null && <SkeletonLines lines={3} label={t('common.loading')} />}
 
         {isAdmin && (
           <button
@@ -146,16 +142,29 @@ export default function DataSection({ isAdmin }: SectionProps) {
         <Module tab={t('settings.backupList')} quiet flush>
           <div className="divide-y divide-[color:var(--color-rule)]">
             {(state?.items ?? []).map((item) => (
-              <div key={item.name} className="flex flex-wrap items-center gap-2 px-3 py-2 text-[12px]">
+              <div
+                key={item.name}
+                className="flex flex-wrap items-center gap-2 px-3 py-2 text-[12px]"
+              >
                 <span className="mono truncate">{item.name}</span>
                 <span className="mono text-[11px] text-[color:var(--color-ink-3)]">
-                  {new Intl.NumberFormat(undefined, { style: 'unit', unit: item.size >= 1_048_576 ? 'megabyte' : 'kilobyte', maximumFractionDigits: 1 }).format(item.size / (item.size >= 1_048_576 ? 1_048_576 : 1024))}
+                  {new Intl.NumberFormat(undefined, {
+                    style: 'unit',
+                    unit: item.size >= 1_048_576 ? 'megabyte' : 'kilobyte',
+                    maximumFractionDigits: 1,
+                  }).format(item.size / (item.size >= 1_048_576 ? 1_048_576 : 1024))}
                 </span>
-                <time className="text-[11px] text-[color:var(--color-ink-3)]" dateTime={item.modified_at}>
+                <time
+                  className="text-[11px] text-[color:var(--color-ink-3)]"
+                  dateTime={item.modified_at}
+                >
                   {formatDateTime(item.modified_at, locale)}
                 </time>
                 <span className="ml-auto flex items-center gap-2">
-                  <a className="btn btn-sm" href={`${API_BASE}/system/backup/${encodeURIComponent(item.name)}`}>
+                  <a
+                    className="btn btn-sm"
+                    href={`${API_BASE}/system/backup/${encodeURIComponent(item.name)}`}
+                  >
                     {t('settings.backupDownload')}
                   </a>
                   <button
@@ -164,7 +173,9 @@ export default function DataSection({ isAdmin }: SectionProps) {
                     disabled={busy != null}
                     onClick={() => void restore(item)}
                   >
-                    {busy === item.name ? t('settings.backupRestoring') : t('settings.backupRestore')}
+                    {busy === item.name
+                      ? t('settings.backupRestoring')
+                      : t('settings.backupRestore')}
                   </button>
                 </span>
               </div>
@@ -182,7 +193,6 @@ export default function DataSection({ isAdmin }: SectionProps) {
           </div>
         </Module>
       )}
-
     </div>
   )
 }

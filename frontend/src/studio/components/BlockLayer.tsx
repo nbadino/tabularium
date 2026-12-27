@@ -1,8 +1,8 @@
+import type Konva from 'konva'
 import { useEffect, useMemo, useRef } from 'react'
 import { Arrow, Label, Line, Rect, Tag, Text, Transformer } from 'react-konva'
-import Konva from 'konva'
-import { bboxPoints } from '../../lib/coords'
 import { labelName } from '../../i18n/labelName'
+import { bboxPoints } from '../../lib/coords'
 import type { DisplayBlock, Tool } from '../types'
 
 /**
@@ -82,15 +82,17 @@ export default function BlockLayer({
     // StudioCanvas.onMouseDown for the same trap).
     if (node.getClassName() === 'Line') {
       const line = node as Konva.Line
-      ;(tr as unknown as { transformPointFun?: (x: number, y: number) => { x: number; y: number } })
-        .transformPointFun = (x: number, y: number) => {
+      ;(
+        tr as unknown as { transformPointFun?: (x: number, y: number) => { x: number; y: number } }
+      ).transformPointFun = (x: number, y: number) => {
         const transform = line.getAbsoluteTransform().copy()
         transform.invert()
         return transform.point({ x, y })
       }
     } else {
-      ;(tr as unknown as { transformPointFun?: (x: number, y: number) => { x: number; y: number } })
-        .transformPointFun = undefined
+      ;(
+        tr as unknown as { transformPointFun?: (x: number, y: number) => { x: number; y: number } }
+      ).transformPointFun = undefined
     }
     tr.nodes([node])
     tr.getLayer()?.batchDraw()
@@ -218,8 +220,17 @@ export default function BlockLayer({
         const selected = b.id === selectedId
         const size = 11 / viewportK
         return (
-          <Label key={`tag-${b.id}`} x={bb.x} y={bb.y - size - 4 / viewportK} opacity={opacity} listening={false}>
-            <Tag fill={selected ? sigPlate : colorFor(b.label) || '#64748b'} cornerRadius={3 / viewportK} />
+          <Label
+            key={`tag-${b.id}`}
+            x={bb.x}
+            y={bb.y - size - 4 / viewportK}
+            opacity={opacity}
+            listening={false}
+          >
+            <Tag
+              fill={selected ? sigPlate : colorFor(b.label) || '#64748b'}
+              cornerRadius={3 / viewportK}
+            />
             <Text
               text={labelName(b.label)}
               fontSize={size}
@@ -232,29 +243,25 @@ export default function BlockLayer({
       })}
 
       {/* frecce flusso lettura */}
-      {showFlow && orderedBlocks.slice(0, -1).map((b, i) => {
-        const next = orderedBlocks[i + 1]
-        const bb1 = bboxPoints(b.points)
-        const bb2 = bboxPoints(next.points)
-        return (
-          <Arrow
-            key={`flow-${b.id}`}
-            points={[
-              bb1.x + bb1.w / 2,
-              bb1.y + bb1.h / 2,
-              bb2.x + bb2.w / 2,
-              bb2.y + bb2.h / 2,
-            ]}
-            stroke={sig}
-            strokeWidth={1.6 / viewportK}
-            fill={sig}
-            pointerLength={8 / viewportK}
-            pointerWidth={6 / viewportK}
-            opacity={opacity}
-            listening={false}
-          />
-        )
-      })}
+      {showFlow &&
+        orderedBlocks.slice(0, -1).map((b, i) => {
+          const next = orderedBlocks[i + 1]
+          const bb1 = bboxPoints(b.points)
+          const bb2 = bboxPoints(next.points)
+          return (
+            <Arrow
+              key={`flow-${b.id}`}
+              points={[bb1.x + bb1.w / 2, bb1.y + bb1.h / 2, bb2.x + bb2.w / 2, bb2.y + bb2.h / 2]}
+              stroke={sig}
+              strokeWidth={1.6 / viewportK}
+              fill={sig}
+              pointerLength={8 / viewportK}
+              pointerWidth={6 / viewportK}
+              opacity={opacity}
+              listening={false}
+            />
+          )
+        })}
 
       <Transformer
         ref={trRef}

@@ -2,11 +2,11 @@ import { useState } from 'react'
 import { useI18n } from '../../i18n'
 import { apiPost } from '../../lib/api'
 import { useConfirm } from '../confirm'
-import { saveInferenceToBackend, requireInferenceConnection } from '../inference'
+import { requireInferenceConnection, saveInferenceToBackend } from '../inference'
 import { ErrorNotice, Field } from '../ui'
 import type { ProviderPanelProps } from './CloudSetup'
 import { CommandBox } from './CommandBox'
-import { PodList, type PodAction } from './PodList'
+import { type PodAction, PodList } from './PodList'
 import { ProviderSection } from './ProviderSection'
 import type { RentedInstance } from './types'
 
@@ -60,10 +60,19 @@ export function RunpodPanel({ adapterId, modelLabel }: ProviderPanelProps) {
     setBusy(true)
     setError(null)
     try {
-      await apiPost('/system/cloud/runpod/control', { api_key: apiKey.trim(), pod_id: podId, action })
+      await apiPost('/system/cloud/runpod/control', {
+        api_key: apiKey.trim(),
+        pod_id: podId,
+        action,
+      })
       setNotice(
         t('cloud.control.commandSent', {
-          action: action === 'start' ? t('cloud.control.actionStart') : action === 'stop' ? t('cloud.control.actionPause') : t('cloud.control.actionDelete'),
+          action:
+            action === 'start'
+              ? t('cloud.control.actionStart')
+              : action === 'stop'
+                ? t('cloud.control.actionPause')
+                : t('cloud.control.actionDelete'),
         }),
       )
       await load()
@@ -78,7 +87,12 @@ export function RunpodPanel({ adapterId, modelLabel }: ProviderPanelProps) {
     const url = `https://${pod.id}-8888.proxy.runpod.net/v1`
     setError(null)
     try {
-      await requireInferenceConnection({ url, model: modelLabel, apiKey: apiKey.trim() || undefined, adapterId })
+      await requireInferenceConnection({
+        url,
+        model: modelLabel,
+        apiKey: apiKey.trim() || undefined,
+        adapterId,
+      })
       await saveInferenceToBackend({
         enabled: true,
         url,
@@ -95,12 +109,16 @@ export function RunpodPanel({ adapterId, modelLabel }: ProviderPanelProps) {
   return (
     <ProviderSection tab={t('cloud.control.tabRunpod')}>
       <div className="space-y-3">
-        <p className="text-[12px] text-[color:var(--color-ink-2)]">{t('cloud.control.runpodBody')}</p>
+        <p className="text-[12px] text-[color:var(--color-ink-2)]">
+          {t('cloud.control.runpodBody')}
+        </p>
 
         <div className="border border-[color:var(--color-rule-strong)] bg-[color:var(--color-sheet-dim)] p-2 text-[12px]">
           <span className="lbl">{t('cloud.control.modelLabel')}</span>
           <div className="mt-1 font-semibold">{modelLabel}</div>
-          <p className="mt-1 text-[11px] text-[color:var(--color-ink-2)]">{t('cloud.control.guidedModelHint')}</p>
+          <p className="mt-1 text-[11px] text-[color:var(--color-ink-2)]">
+            {t('cloud.control.guidedModelHint')}
+          </p>
         </div>
 
         {error != null && <ErrorNotice error={error} onDismiss={() => setError(null)} />}
@@ -112,7 +130,10 @@ export function RunpodPanel({ adapterId, modelLabel }: ProviderPanelProps) {
 
         <div className="flex gap-2">
           <div className="flex-1">
-            <Field label={t('cloud.control.runpodKeyLabel')} hint={t('cloud.control.runpodKeyHint')}>
+            <Field
+              label={t('cloud.control.runpodKeyLabel')}
+              hint={t('cloud.control.runpodKeyHint')}
+            >
               <input
                 type="password"
                 value={apiKey}
@@ -123,13 +144,25 @@ export function RunpodPanel({ adapterId, modelLabel }: ProviderPanelProps) {
             </Field>
           </div>
           <div className="flex items-end">
-            <button type="button" onClick={() => void load()} disabled={busy} className="btn btn-primary">
+            <button
+              type="button"
+              onClick={() => void load()}
+              disabled={busy}
+              className="btn btn-primary"
+            >
               {busy ? t('cloud.control.loading') : t('cloud.control.load')}
             </button>
           </div>
         </div>
 
-        {pods.length > 0 && <PodList pods={pods} busy={busy} onUse={(pod) => void activate(pod)} onControl={(id, action) => void control(id, action)} />}
+        {pods.length > 0 && (
+          <PodList
+            pods={pods}
+            busy={busy}
+            onUse={(pod) => void activate(pod)}
+            onControl={(id, action) => void control(id, action)}
+          />
+        )}
 
         <details>
           <summary className="cursor-pointer text-[11px] font-semibold uppercase tracking-[0.04em] text-[color:var(--color-ink-3)]">

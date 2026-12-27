@@ -55,6 +55,7 @@ Examples::
   PYTHONPATH=backend backend/.venv/bin/python scripts/benchmark_tables.py score \\
       --gold data/benchmarks/calcutta_gold_v1.json --predictions <run>/predictions.json
 """
+
 from __future__ import annotations
 
 import argparse
@@ -77,20 +78,37 @@ BENCH_DIR = ROOT / "data" / "benchmarks"
 
 # ---------------------------------------------------------------- valori ----
 
-from app.services.table_checks import dense, find_checks, is_nil, label_column, number, row_label, value  # noqa: E402
 # The same CER as the Evaluation page: two benchmarks with two definitions would give numbers
 # that cannot be compared.
 from app.services.evaluate import cer  # noqa: E402
+from app.services.table_checks import (  # noqa: E402
+    dense,
+    find_checks,
+    is_nil,
+    label_column,
+    number,
+    row_label,
+    value,
+)
 
 
 def derive_checks(grid: dict) -> tuple[list[dict], list[dict]]:
     """Checks of the key: (kept, excluded). Only those the key satisfies are kept; the excluded
     ones are misprints or sums that span pages, and the model is not asked to reproduce them."""
     checks = [
-        {"kind": c["kind"], "cells": c["cells"], "total": c["total"], "ok": c["ok"],
-         # different units in the same sum (Lbs. inside a total in Cwt.): the conversion factor
-         # per cell, as a "num/den" fraction
-         **({"factors": [[r, k, str(f)] for (r, k), f in c["factors"].items()]} if c.get("factors") else {})}
+        {
+            "kind": c["kind"],
+            "cells": c["cells"],
+            "total": c["total"],
+            "ok": c["ok"],
+            # different units in the same sum (Lbs. inside a total in Cwt.): the conversion factor
+            # per cell, as a "num/den" fraction
+            **(
+                {"factors": [[r, k, str(f)] for (r, k), f in c["factors"].items()]}
+                if c.get("factors")
+                else {}
+            ),
+        }
         for c in find_checks(grid)
     ]
     strip = lambda c: {k: v for k, v in c.items() if k != "ok"}  # noqa: E731
@@ -112,6 +130,7 @@ def label_key(text: str | None) -> str:
 
 # ------------------------------------------------------------------ freeze --
 
+
 def _db(path: Path) -> sqlite3.Connection:
     conn = sqlite3.connect(f"file:{path}?mode=ro", uri=True)
     conn.row_factory = sqlite3.Row
@@ -119,14 +138,18 @@ def _db(path: Path) -> sqlite3.Connection:
 
 
 def _canonical(obj) -> bytes:
-    return json.dumps(obj, ensure_ascii=False, sort_keys=True, separators=(",", ":")).encode("utf-8")
+    return json.dumps(obj, ensure_ascii=False, sort_keys=True, separators=(",", ":")).encode(
+        "utf-8"
+    )
 
 
 def cmd_freeze(args) -> int:
     db = ROOT / "data" / "tabularium.db"
     out = BENCH_DIR / f"{args.name}_gold_v{args.version}.json"
     if out.exists():
-        print(f"!! {out} already exists: a frozen key is never overwritten. Use --version {args.version + 1}.")
+        print(
+            f"!! {out} already exists: a frozen key is never overwritten. Use --version {args.version + 1}."
+        )
         return 2
     with _db(db) as conn:
         pages = conn.execute(
@@ -147,18 +170,30 @@ def cmd_freeze(args) -> int:
                 grid = json.loads(b["grid_json"])
                 grid = {k: grid.get(k) for k in ("rows", "cols", "cells", "header_rows")}
                 grid["cells"] = [
-                    {k: c.get(k) for k in ("r", "c", "rowspan", "colspan", "text")} for c in grid["cells"]
+                    {k: c.get(k) for k in ("r", "c", "rowspan", "colspan", "text")}
+                    for c in grid["cells"]
                 ]
                 kept, dropped = derive_checks(grid)
                 kept_n += len(kept)
                 dropped_all += [{"page": p["pdf_page"] + 1, "block": b["id"], **d} for d in dropped]
-                tables.append({"block_id": b["id"], "confirmed_at_freeze": bool(b["confirmed"]), "grid": grid, "checks": kept})
+                tables.append(
+                    {
+                        "block_id": b["id"],
+                        "confirmed_at_freeze": bool(b["confirmed"]),
+                        "grid": grid,
+                        "checks": kept,
+                    }
+                )
             gold_pages.append({"page_id": p["id"], "pdf_page": p["pdf_page"] + 1, "tables": tables})
     body = {
         "benchmark": args.name,
         "version": args.version,
         "frozen_at": datetime.now(timezone.utc).isoformat(timespec="seconds"),
-        "source": {"project_id": args.project, "file": args.source, "db": str(db.relative_to(ROOT) if db.is_relative_to(ROOT) else db)},
+        "source": {
+            "project_id": args.project,
+            "file": args.source,
+            "db": str(db.relative_to(ROOT) if db.is_relative_to(ROOT) else db),
+        },
         "note": args.note or "",
         "rule": "Pages reserved for evaluation: never use them for training.",
         "pages": gold_pages,
@@ -169,9 +204,17 @@ def cmd_freeze(args) -> int:
     out.write_text(json.dumps(doc, ensure_ascii=False, indent=1), encoding="utf-8")
     os.chmod(out, stat.S_IRUSR | stat.S_IRGRP | stat.S_IROTH)
     n_tables = sum(len(p["tables"]) for p in gold_pages)
-    n_num = sum(1 for p in gold_pages for t in p["tables"] for c in t["grid"]["cells"] if number(c["text"]) is not None)
+    n_num = sum(
+        1
+        for p in gold_pages
+        for t in p["tables"]
+        for c in t["grid"]["cells"]
+        if number(c["text"]) is not None
+    )
     print(f">> congelata {out.relative_to(ROOT)}")
-    print(f"   pages {len(gold_pages)} · tables {n_tables} · numeric cells {n_num} · checks {kept_n} (+{len(dropped_all)} excluded)")
+    print(
+        f"   pages {len(gold_pages)} · tables {n_tables} · numeric cells {n_num} · checks {kept_n} (+{len(dropped_all)} excluded)"
+    )
     print(f"   sha256 {doc['sha256']}")
     return 0
 
@@ -180,11 +223,14 @@ def load_gold(path: Path) -> dict:
     doc = json.loads(path.read_text(encoding="utf-8"))
     body = {k: v for k, v in doc.items() if k != "sha256"}
     if hashlib.sha256(_canonical(body)).hexdigest() != doc.get("sha256"):
-        raise SystemExit(f"!! {path}: the sha256 does not match — the key was modified after it was frozen.")
+        raise SystemExit(
+            f"!! {path}: the sha256 does not match — the key was modified after it was frozen."
+        )
     return doc
 
 
 # ------------------------------------------------------------ allineamento --
+
 
 def _row_numbers(m, r) -> list[Fraction]:
     return [v for v in (number(t) for t in m[r]) if v is not None]
@@ -234,9 +280,17 @@ def align_cols(g, p, row_map, g_cols, p_cols) -> dict[int, int]:
     """Monotonic alignment of the columns by maximum agreement on the aligned rows."""
     # a blank in agreement weighs 1/100 of a value: it decides only the columns without numbers
     # (e.g. p. 11, 1912-13 all dots), never the others
-    score = [[sum((1 if is_nil(g[gr][gc]) else 100) for gr, pr in row_map.items()
-                  if g[gr][gc] is not None and _same(g[gr][gc], p[pr][pc]))
-              for pc in p_cols] for gc in g_cols]
+    score = [
+        [
+            sum(
+                (1 if is_nil(g[gr][gc]) else 100)
+                for gr, pr in row_map.items()
+                if g[gr][gc] is not None and _same(g[gr][gc], p[pr][pc])
+            )
+            for pc in p_cols
+        ]
+        for gc in g_cols
+    ]
     n, k = len(g_cols), len(p_cols)
     best = [[0] * (k + 1) for _ in range(n + 1)]
     for i in range(n - 1, -1, -1):
@@ -256,9 +310,23 @@ def align_cols(g, p, row_map, g_cols, p_cols) -> dict[int, int]:
 
 # --------------------------------------------------------------- punteggio --
 
+
 def _empty_counts() -> dict:
-    return {k: 0 for k in ("numbers", "numbers_ok", "blanks", "blanks_ok", "labels", "labels_ok",
-                           "rows", "rows_found", "checks", "checks_ok")} | {"label_cer_sum": 0.0}
+    return {
+        k: 0
+        for k in (
+            "numbers",
+            "numbers_ok",
+            "blanks",
+            "blanks_ok",
+            "labels",
+            "labels_ok",
+            "rows",
+            "rows_found",
+            "checks",
+            "checks_ok",
+        )
+    } | {"label_cer_sum": 0.0}
 
 
 def score_table(gold_t: dict, pred_grid: dict | None, errors: list, page_no: int) -> dict:
@@ -296,7 +364,15 @@ def score_table(gold_t: dict, pred_grid: dict | None, errors: list, page_no: int
                 # Capped at 1: a garbage name must not weigh more than a lost one.
                 cnt["label_cer_sum"] += min(1.0, cer(label_key(t), label_key(got or "")))
                 if not ok:
-                    errors.append({"page": page_no, "row": row_label(g, r, glab), "kind": "label", "gold": t, "pred": got})
+                    errors.append(
+                        {
+                            "page": page_no,
+                            "row": row_label(g, r, glab),
+                            "kind": "label",
+                            "gold": t,
+                            "pred": got,
+                        }
+                    )
             elif is_nil(t):
                 if not t.strip():
                     continue
@@ -304,13 +380,31 @@ def score_table(gold_t: dict, pred_grid: dict | None, errors: list, page_no: int
                 ok = got is not None and is_nil(got)
                 cnt["blanks_ok"] += ok
                 if not ok:
-                    errors.append({"page": page_no, "row": row_label(g, r, glab), "col": c, "kind": "invented", "gold": t, "pred": got})
+                    errors.append(
+                        {
+                            "page": page_no,
+                            "row": row_label(g, r, glab),
+                            "col": c,
+                            "kind": "invented",
+                            "gold": t,
+                            "pred": got,
+                        }
+                    )
             else:
                 cnt["numbers"] += 1
                 ok = got is not None and number(got) == number(t)
                 cnt["numbers_ok"] += ok
                 if not ok:
-                    errors.append({"page": page_no, "row": row_label(g, r, glab), "col": c, "kind": "number", "gold": t, "pred": got})
+                    errors.append(
+                        {
+                            "page": page_no,
+                            "row": row_label(g, r, glab),
+                            "col": c,
+                            "kind": "number",
+                            "gold": t,
+                            "pred": got,
+                        }
+                    )
     for chk in gold_t["checks"]:
         cnt["checks"] += 1
         # same rule as the freeze: the cells covered by a span are not addends (it also holds
@@ -358,7 +452,9 @@ def score(gold: dict, predictions: dict) -> dict:
             best, best_cnt = None, None
             for i, pg in enumerate(preds):
                 c = score_table(gt, pg, [], gp["pdf_page"])
-                if best_cnt is None or (c["numbers_ok"] + c["labels_ok"]) > (best_cnt["numbers_ok"] + best_cnt["labels_ok"]):
+                if best_cnt is None or (c["numbers_ok"] + c["labels_ok"]) > (
+                    best_cnt["numbers_ok"] + best_cnt["labels_ok"]
+                ):
                     best, best_cnt = i, c
             chosen = preds.pop(best) if best is not None else None
             c = score_table(gt, chosen, errors, gp["pdf_page"])
@@ -366,34 +462,55 @@ def score(gold: dict, predictions: dict) -> dict:
                 page_cnt[k] += c[k]
         for k in total:
             total[k] += page_cnt[k]
-        per_page.append({"page": gp["pdf_page"], "page_id": gp["page_id"], "mode": pred.get("mode"),
-                         "error": pred.get("error"), **summarize(page_cnt)})
+        per_page.append(
+            {
+                "page": gp["pdf_page"],
+                "page_id": gp["page_id"],
+                "mode": pred.get("mode"),
+                "error": pred.get("error"),
+                **summarize(page_cnt),
+            }
+        )
     return {"overall": summarize(total), "pages": per_page, "errors": errors}
 
 
 def write_report(run_dir: Path, gold_path: Path, gold: dict, meta: dict, result: dict) -> None:
-    report = {"gold": str(gold_path.relative_to(ROOT) if gold_path.is_relative_to(ROOT) else gold_path),
-              "gold_sha256": gold["sha256"], **meta, **result}
-    (run_dir / "report.json").write_text(json.dumps(report, ensure_ascii=False, indent=1, default=str), encoding="utf-8")
+    report = {
+        "gold": str(gold_path.relative_to(ROOT) if gold_path.is_relative_to(ROOT) else gold_path),
+        "gold_sha256": gold["sha256"],
+        **meta,
+        **result,
+    }
+    (run_dir / "report.json").write_text(
+        json.dumps(report, ensure_ascii=False, indent=1, default=str), encoding="utf-8"
+    )
     o = result["overall"]
     lines = [
-        f"# Table benchmark — {meta.get('model')}", "",
-        f"Key: `{report['gold']}` (sha256 `{gold['sha256'][:12]}…`) · run at {meta.get('started_at')}", "",
-        "| Metrica | Valore |", "|---|---|",
+        f"# Table benchmark — {meta.get('model')}",
+        "",
+        f"Key: `{report['gold']}` (sha256 `{gold['sha256'][:12]}…`) · run at {meta.get('started_at')}",
+        "",
+        "| Metrica | Valore |",
+        "|---|---|",
         f"| Arithmetic checks satisfied | **{o['checks_ok_pct']}%** ({o['checks_ok']}/{o['checks']}) |",
         f"| Exact numbers | **{o['numbers_exact_pct']}%** ({o['numbers_ok']}/{o['numbers']}) |",
         f"| Blanks respected | {o['blanks_kept_pct']}% ({o['blanks_ok']}/{o['blanks']}) |",
         f"| Exact row names | {o['labels_exact_pct']}% ({o['labels_ok']}/{o['labels']}), CER {o['label_cer']} |",
-        f"| Rows found | {o['rows_found_pct']}% ({o['rows_found']}/{o['rows']}) |", "",
-        "| Page | Mode | Checks | Numbers | Names | Rows | Error |", "|---|---|---|---|---|---|---|",
+        f"| Rows found | {o['rows_found_pct']}% ({o['rows_found']}/{o['rows']}) |",
+        "",
+        "| Page | Mode | Checks | Numbers | Names | Rows | Error |",
+        "|---|---|---|---|---|---|---|",
     ]
     for p in result["pages"]:
-        lines.append(f"| {p['page']} | {p.get('mode') or ''} | {p['checks_ok_pct']}% | {p['numbers_exact_pct']}% | "
-                     f"{p['labels_exact_pct']}% | {p['rows_found_pct']}% | {(p.get('error') or '')[:60]} |")
+        lines.append(
+            f"| {p['page']} | {p.get('mode') or ''} | {p['checks_ok_pct']}% | {p['numbers_exact_pct']}% | "
+            f"{p['labels_exact_pct']}% | {p['rows_found_pct']}% | {(p.get('error') or '')[:60]} |"
+        )
     (run_dir / "report.md").write_text("\n".join(lines) + "\n", encoding="utf-8")
 
 
 # ---------------------------------------------------------------------- run --
+
 
 def _page_image(page):
     """Image of the page as the recognition sees it, without writing: the accepted master if
@@ -404,6 +521,7 @@ def _page_image(page):
     active = pagesvc._active_transform_path(page["id"])  # noqa: SLF001
     if active is not None and not pagesvc._has_invalid_transform(page):  # noqa: SLF001
         from PIL import Image
+
         return Image.open(active)
     img = pagesvc._load_source_image(page, use_deskew=False)  # noqa: SLF001
     if img is None:
@@ -414,8 +532,8 @@ def _page_image(page):
 
 def _read_page(client, image, width, height, mode: str) -> list[dict]:
     """Same steps as `prefill.model_prelabel_events`, without a database."""
-    from app.services import labeling
     from app.domain import otsl, table_headers
+    from app.services import labeling
     from app.services import prefill as pf
 
     opts = pf.PrelabelOptions()
@@ -430,7 +548,9 @@ def _read_page(client, image, width, height, mode: str) -> list[dict]:
         label = item["label"] if item["label"] in known else "Text"
         if label in ("Table", "Text") and pf._looks_like_table(image, bbox):  # noqa: SLF001
             label = "Table"
-        kept.append({"bbox": bbox, "label": label, "content": str(item.get("content") or "").strip()})
+        kept.append(
+            {"bbox": bbox, "label": label, "content": str(item.get("content") or "").strip()}
+        )
     grids = []
     for k in kept:
         if k["label"] != "Table":
@@ -440,7 +560,8 @@ def _read_page(client, image, width, height, mode: str) -> list[dict]:
             try:
                 raw = k["content"]
                 cand = table_headers.repair_flat_header(
-                    otsl.otsl_to_grid(otsl.html_to_otsl(raw) if "<table" in raw.lower() else raw))
+                    otsl.otsl_to_grid(otsl.html_to_otsl(raw) if "<table" in raw.lower() else raw)
+                )
                 if cand.get("rows") and cand.get("cols"):
                     grid = cand
             except Exception:  # noqa: BLE001
@@ -464,7 +585,11 @@ def cmd_run(args) -> int:
     model = getattr(client, "model", "model")
     adapter = getattr(client.adapter, "adapter_id", "?")
     started = datetime.now(timezone.utc)
-    run_dir = BENCH_DIR / "runs" / f"{started.strftime('%Y%m%d-%H%M%S')}_{re.sub(r'[^A-Za-z0-9_.-]', '-', model)}"
+    run_dir = (
+        BENCH_DIR
+        / "runs"
+        / f"{started.strftime('%Y%m%d-%H%M%S')}_{re.sub(r'[^A-Za-z0-9_.-]', '-', model)}"
+    )
     run_dir.mkdir(parents=True, exist_ok=True)
     db = ROOT / gold["source"]["db"]
     predictions: dict[str, dict] = {}
@@ -478,7 +603,9 @@ def cmd_run(args) -> int:
                 modes = ["end2end", "two_stage"] if args.mode == "native" else [args.mode]
                 for i, mode in enumerate(modes):
                     try:
-                        entry["tables"] = _read_page(client, image, page["width"], page["height"], mode)
+                        entry["tables"] = _read_page(
+                            client, image, page["width"], page["height"], mode
+                        )
                         entry["mode"] = mode
                         break
                     except RuntimeError as exc:
@@ -489,13 +616,22 @@ def cmd_run(args) -> int:
                 entry["error"] = str(exc)[:500]
             entry["seconds"] = round(time.monotonic() - t0, 1)
             predictions[str(gp["page_id"])] = entry
-            print(f"   p.{gp['pdf_page']:>2}: {entry.get('mode') or 'error'} · {len(entry['tables'])} tables · {entry['seconds']}s"
-                  + (f"  !! {entry['error'][:100]}" if entry.get("error") else ""))
-    meta = {"model": model, "adapter": adapter, "url": client.url, "mode": args.mode,
-            "max_pixels": getattr(client, "max_pixels", None),
-            "started_at": started.isoformat(timespec="seconds"),
-            "finished_at": datetime.now(timezone.utc).isoformat(timespec="seconds")}
-    (run_dir / "predictions.json").write_text(json.dumps({"meta": meta, "pages": predictions}, ensure_ascii=False), encoding="utf-8")
+            print(
+                f"   p.{gp['pdf_page']:>2}: {entry.get('mode') or 'error'} · {len(entry['tables'])} tables · {entry['seconds']}s"
+                + (f"  !! {entry['error'][:100]}" if entry.get("error") else "")
+            )
+    meta = {
+        "model": model,
+        "adapter": adapter,
+        "url": client.url,
+        "mode": args.mode,
+        "max_pixels": getattr(client, "max_pixels", None),
+        "started_at": started.isoformat(timespec="seconds"),
+        "finished_at": datetime.now(timezone.utc).isoformat(timespec="seconds"),
+    }
+    (run_dir / "predictions.json").write_text(
+        json.dumps({"meta": meta, "pages": predictions}, ensure_ascii=False), encoding="utf-8"
+    )
     result = score(gold, predictions)
     write_report(run_dir, gold_path, gold, meta, result)
     print(f">> {run_dir.relative_to(ROOT)}")

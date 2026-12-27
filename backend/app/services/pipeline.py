@@ -3,6 +3,7 @@
 The concrete components stay separate: scanner, prelabeler, exporter, trainer, evaluator and
 inference provider can be registered by future adapters without changing the annotation core.
 """
+
 from __future__ import annotations
 
 from dataclasses import dataclass
@@ -11,31 +12,37 @@ from typing import Any, Protocol
 
 class ScannerPlugin(Protocol):
     plugin_id: str
+
     def scan(self, source: str) -> list[dict[str, Any]]: ...
 
 
 class PrelabelerPlugin(Protocol):
     plugin_id: str
+
     def predict(self, image_path: str, **kwargs: Any) -> list[dict[str, Any]]: ...
 
 
 class ExporterPlugin(Protocol):
     plugin_id: str
+
     def export(self, project_id: int, destination: str) -> dict[str, Any]: ...
 
 
 class TrainerPlugin(Protocol):
     plugin_id: str
+
     def start(self, project_id: int, config: dict[str, Any]) -> dict[str, Any]: ...
 
 
 class EvaluatorPlugin(Protocol):
     plugin_id: str
+
     def evaluate(self, project_id: int, config: dict[str, Any]) -> dict[str, Any]: ...
 
 
 class InferencePlugin(Protocol):
     plugin_id: str
+
     def infer(self, image_path: str, prompt: str, **kwargs: Any) -> dict[str, Any]: ...
 
 

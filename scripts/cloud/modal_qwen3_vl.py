@@ -55,11 +55,13 @@ image = (
     modal.Image.debian_slim(python_version="3.11")
     .apt_install("git", "gcc", "g++")
     .pip_install(f"vllm=={VLLM_VERSION}", "huggingface_hub[hf_transfer]")
-    .env({
-        "HF_HOME": "/weights/hf-cache",
-        "HF_XET_HIGH_PERFORMANCE": "1",
-        "VLLM_USE_FLASHINFER_SAMPLER": "0",
-    })
+    .env(
+        {
+            "HF_HOME": "/weights/hf-cache",
+            "HF_XET_HIGH_PERFORMANCE": "1",
+            "VLLM_USE_FLASHINFER_SAMPLER": "0",
+        }
+    )
     .add_local_file(_SCRIPT_DIR / "modal_common.py", remote_path="/root/modal_common.py")
 )
 
@@ -80,12 +82,20 @@ app = modal.App(APP_NAME)
 def serve():
     """Start `vllm serve` with the flags verified for Qwen3-VL-8B-Instruct."""
     argv = [
-        "vllm", "serve", MODEL_ID,
-        "--host", "0.0.0.0",
-        "--port", str(PORT),
-        "--dtype", "bfloat16",
-        "--max-model-len", "32768",
-        "--limit-mm-per-prompt", '{"image":4,"video":0}',
-        "--served-model-name", "qwen3-vl-8b",
+        "vllm",
+        "serve",
+        MODEL_ID,
+        "--host",
+        "0.0.0.0",
+        "--port",
+        str(PORT),
+        "--dtype",
+        "bfloat16",
+        "--max-model-len",
+        "32768",
+        "--limit-mm-per-prompt",
+        '{"image":4,"video":0}',
+        "--served-model-name",
+        "qwen3-vl-8b",
     ]
     start_and_wait_for_health(argv, PORT)

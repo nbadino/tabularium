@@ -1,7 +1,7 @@
 import { useCallback, useEffect, useState } from 'react'
+import { t } from '../i18n'
 import { apiGet } from '../lib/api'
 import type { CollectionScope, CollectionsOverview, PageItem } from '../lib/types'
-import { t } from '../i18n'
 
 /** The filter value of the pages without a collection, as in the API. */
 export const UNASSIGNED = 'none'

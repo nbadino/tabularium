@@ -1,6 +1,7 @@
 // @vitest-environment jsdom
-import { afterEach, describe, expect, it, vi } from 'vitest'
+
 import { cleanup, fireEvent, render, screen, waitFor } from '@testing-library/react'
+import { afterEach, describe, expect, it, vi } from 'vitest'
 import '@testing-library/jest-dom/vitest'
 import { Select } from './ui'
 
@@ -71,7 +72,13 @@ describe('Select', () => {
     const onChange = vi.fn()
     render(
       <div className="overflow-x-auto" data-testid="scroll-wrapper">
-        <Select value="Text" options={OPTIONS} onChange={onChange} ariaLabel="Classe" title="Scegli classe" />
+        <Select
+          value="Text"
+          options={OPTIONS}
+          onChange={onChange}
+          ariaLabel="Classe"
+          title="Scegli classe"
+        />
       </div>,
     )
     const combo = screen.getByRole('combobox', { name: 'Classe' })

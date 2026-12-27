@@ -13,6 +13,7 @@ The page type is not a decoration: it decides which annotation recipe applies. I
 single wide table (→ `Table` + OTSL), those of the Voyage Supplement are parallel columns of
 ship entries (→ `Column` + `List-item`, no OTSL).
 """
+
 from __future__ import annotations
 
 import re

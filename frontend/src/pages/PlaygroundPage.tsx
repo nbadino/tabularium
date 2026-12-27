@@ -1,21 +1,24 @@
 import { useEffect, useRef, useState } from 'react'
 import { Link } from 'react-router'
+import { useProjects, writeActiveProject } from '../app/activeProject'
+import { IconCopy, IconPlayground } from '../app/icons'
+import { useInference } from '../app/inference'
+import { useModelNames } from '../app/models/names'
+import { projectPath } from '../app/projectPaths'
+import { ErrorNotice, Field, Loading, Module, Notice, PageHeader } from '../app/ui'
+import { tn, useI18n } from '../i18n'
+import { labelName } from '../i18n/labelName'
 import { apiGet, apiPost, apiPostForm } from '../lib/api'
+import { API_BASE } from '../lib/endpoints'
+import { pageLabel } from '../lib/pageLabel'
 import type { PageItem, PlaygroundResult, PrefillEngines } from '../lib/types'
 import { blocks } from '../lib/vocab'
-import { ErrorNotice, Field, Loading, Module, Notice, PageHeader } from '../app/ui'
-import { useProjects, writeActiveProject } from '../app/activeProject'
-import { useInference } from '../app/inference'
-import { projectPath } from '../app/projectPaths'
-import { IconCopy, IconPlayground } from '../app/icons'
-import { useI18n, tn } from '../i18n'
-import { labelName } from '../i18n/labelName'
-import { pageLabel } from '../lib/pageLabel'
-import { useModelNames } from '../app/models/names'
-import { API_BASE } from '../lib/endpoints'
 
 function providerLabel(provider: string | null | undefined, t: (key: string) => string): string {
-  if (provider && ['local', 'ssh', 'vast', 'runpod', 'modal', 'custom', 'llamaindex'].includes(provider)) {
+  if (
+    provider &&
+    ['local', 'ssh', 'vast', 'runpod', 'modal', 'custom', 'llamaindex'].includes(provider)
+  ) {
     return t(`recognition.provider.${provider}`)
   }
   return provider || t('recognition.locationLocal')
@@ -142,7 +145,8 @@ export default function PlaygroundPage() {
   const inferenceReady = inference.enabled && inference.available
   // Without an endpoint that answers, start from the local OCR, when there is one: a trial
   // switched off by an unreachable model says nothing about the page.
-  const activeEngine: 'model' | 'ocr' = engine === 'model' && !inferenceReady && ocr?.available ? 'ocr' : engine
+  const activeEngine: 'model' | 'ocr' =
+    engine === 'model' && !inferenceReady && ocr?.available ? 'ocr' : engine
   const engineReady = activeEngine === 'ocr' ? Boolean(ocr?.available) : inferenceReady
   const previewSrc = uploaded ? uploaded.url : pageId ? `${API_BASE}/pages/${pageId}/preview` : ''
 
@@ -150,14 +154,29 @@ export default function PlaygroundPage() {
     <div className="p-3">
       <PageHeader title={t('playground.title')} />
       <div className="mb-3 flex flex-wrap items-center gap-3 border border-[color:var(--color-rule)] p-3">
-        <p className="max-w-[85ch] text-[13px] text-[color:var(--color-ink-2)]">{t('workflow.tryHint')}</p>
+        <p className="max-w-[85ch] text-[13px] text-[color:var(--color-ink-2)]">
+          {t('workflow.tryHint')}
+        </p>
         <Link
-          to={projectId !== '' ? projectPath(projectId, 'riconoscimenti', pageId ? { project: projectId, pages: pageId } : undefined) : '/riconosci'}
+          to={
+            projectId !== ''
+              ? projectPath(
+                  projectId,
+                  'riconoscimenti',
+                  pageId ? { project: projectId, pages: pageId } : undefined,
+                )
+              : '/riconosci'
+          }
           className="btn no-underline"
         >
           {t('workflow.saveRecognition')}
         </Link>
-        <Link to={projectId !== '' ? `/progetti/${projectId}` : '/progetti'} className="btn btn-sm no-underline">{t('workflow.addPages')}</Link>
+        <Link
+          to={projectId !== '' ? `/progetti/${projectId}` : '/progetti'}
+          className="btn btn-sm no-underline"
+        >
+          {t('workflow.addPages')}
+        </Link>
       </div>
 
       {activeEngine === 'model' && !inference.enabled && (
@@ -172,7 +191,12 @@ export default function PlaygroundPage() {
       {activeEngine === 'model' && inference.enabled && !inference.available && (
         <div className="mb-3">
           <Notice tone="warn">
-            <span>{t('recognition.unreachableModel', { model: nameOf(inference.adapterId) ?? inference.model, url: inference.url })}</span>{' '}
+            <span>
+              {t('recognition.unreachableModel', {
+                model: nameOf(inference.adapterId) ?? inference.model,
+                url: inference.url,
+              })}
+            </span>{' '}
             <Link to="/modelli" className="font-semibold underline underline-offset-2">
               {t('recognition.changeModel')}
             </Link>
@@ -193,7 +217,9 @@ export default function PlaygroundPage() {
               <select
                 value={projectId}
                 disabled={busy}
-                onChange={(e) => void onProject(e.target.value === '' ? '' : Number(e.target.value))}
+                onChange={(e) =>
+                  void onProject(e.target.value === '' ? '' : Number(e.target.value))
+                }
                 className="fld"
               >
                 <option value="">{t('common.chooseProject')}</option>
@@ -230,7 +256,6 @@ export default function PlaygroundPage() {
                 ))}
               </select>
             </Field>
-
           </div>
           <div className="mt-3 flex flex-wrap items-center gap-2 border-t border-[color:var(--color-rule)] pt-3">
             <input
@@ -249,16 +274,29 @@ export default function PlaygroundPage() {
               {t('playground.uploadImage')}
             </button>
             {uploaded ? (
-              <span className="mono text-[12px] text-[color:var(--color-ink-2)]">{uploaded.file.name}</span>
+              <span className="mono text-[12px] text-[color:var(--color-ink-2)]">
+                {uploaded.file.name}
+              </span>
             ) : (
-              <span className="text-[12px] text-[color:var(--color-ink-2)]">{t('playground.uploadHint')}</span>
+              <span className="text-[12px] text-[color:var(--color-ink-2)]">
+                {t('playground.uploadHint')}
+              </span>
             )}
           </div>
           <div className="mt-3 max-w-md">
-            <Field label={t('playground.engine')} hint={activeEngine === 'ocr' ? t('playground.ocrNote') : undefined}>
-              <select value={activeEngine} onChange={(e) => setEngine(e.target.value as 'model' | 'ocr')} className="fld">
+            <Field
+              label={t('playground.engine')}
+              hint={activeEngine === 'ocr' ? t('playground.ocrNote') : undefined}
+            >
+              <select
+                value={activeEngine}
+                onChange={(e) => setEngine(e.target.value as 'model' | 'ocr')}
+                className="fld"
+              >
                 <option value="model" disabled={!inferenceReady}>
-                  {t('playground.engineModel', { name: nameOf(inference.adapterId) ?? (inference.model || '—') })}
+                  {t('playground.engineModel', {
+                    name: nameOf(inference.adapterId) ?? (inference.model || '—'),
+                  })}
                   {!inferenceReady ? ` — ${t('recognition.modelUnavailable')}` : ''}
                 </option>
                 <option value="ocr" disabled={!ocr?.available}>
@@ -269,12 +307,15 @@ export default function PlaygroundPage() {
             {!inferenceReady && (
               <p className="mt-1 text-[11px] text-[color:var(--color-ink-2)]">
                 {t('recognition.activeModelUnavailableHint')}{' '}
-                <Link to="/modelli" className="font-semibold underline underline-offset-2">{t('recognition.configureInModels')}</Link>
+                <Link to="/modelli" className="font-semibold underline underline-offset-2">
+                  {t('recognition.configureInModels')}
+                </Link>
               </p>
             )}
           </div>
           <div className="mt-3 flex flex-wrap items-center gap-2">
             <button
+              type="button"
               onClick={() => void analyse()}
               disabled={busy || (!pageId && !uploaded) || !engineReady}
               className="btn btn-primary"
@@ -283,7 +324,7 @@ export default function PlaygroundPage() {
               {busy ? t('playground.analysing') : t('playground.analyse')}
             </button>
             {result?.ok && (
-              <button onClick={() => void copyMd()} className="btn">
+              <button type="button" onClick={() => void copyMd()} className="btn">
                 <IconCopy size={13} />
                 {copied ? t('playground.copied') : t('playground.copyMd')}
               </button>

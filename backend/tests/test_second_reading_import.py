@@ -5,16 +5,16 @@ recognizer read something else. They are stored as a finished consensus run (fir
 reading against second reading), so the Studio shows them as cells to check and
 nothing on the page is written.
 """
+
 from __future__ import annotations
 
 import json
 from pathlib import Path
 
 import pytest
-from fastapi.testclient import TestClient
-
 from app.db import connect
 from app.main import app
+from fastapi.testclient import TestClient
 from tests.test_recognition_import import ADAPTER, _blocks, _project
 
 OTSL = (
@@ -65,9 +65,13 @@ def test_doubts_become_a_finished_comparison_and_the_page_is_not_written(tmp_pat
 
     with TestClient(app) as client:
         project_id, page_ids = _project(client, tmp_path)
-        source = _results(tmp_path / "pair", {
-            page_ids[0]: _result(), page_ids[1]: _result(doubts=[]),
-        })
+        source = _results(
+            tmp_path / "pair",
+            {
+                page_ids[0]: _result(),
+                page_ids[1]: _result(doubts=[]),
+            },
+        )
         report = _import(project_id, source)
 
         assert report["imported"] == 1 and report["failed"] == 0 and report["doubts"] == 3
@@ -82,7 +86,10 @@ def test_doubts_become_a_finished_comparison_and_the_page_is_not_written(tmp_pat
 
         run = client.get(f"/api/projects/{project_id}/consensus-runs/{report['runs'][0]}").json()
         assert run["state"] == "finished" and run["succeeded"] == 2 and run["pending"] == 0
-        assert [model["key"] for model in run["models"]] == [consensus.IMPORT_FIRST, consensus.IMPORT_SECOND]
+        assert [model["key"] for model in run["models"]] == [
+            consensus.IMPORT_FIRST,
+            consensus.IMPORT_SECOND,
+        ]
         assert [model["profile_id"] for model in run["models"]] == [None, None]
         assert run["models"][1]["name"] == "Second reading"
 
@@ -121,9 +128,15 @@ def test_a_doubt_that_does_not_fit_the_table_fails_the_page_and_stores_nothing(t
     with TestClient(app) as client:
         project_id, page_ids = _project(client, tmp_path)
         wrong = [{"row": 1, "col": 2, "text": "not what the table says", "other": "x"}]
-        source = _results(tmp_path / "pair", {page_ids[0]: _result(doubts=wrong), page_ids[1]: _result()})
+        source = _results(
+            tmp_path / "pair", {page_ids[0]: _result(doubts=wrong), page_ids[1]: _result()}
+        )
         failures: list[tuple[int, str | None]] = []
-        report = _import(project_id, source, progress=lambda page_id, failure: failures.append((page_id, failure)))
+        report = _import(
+            project_id,
+            source,
+            progress=lambda page_id, failure: failures.append((page_id, failure)),
+        )
 
         assert report["imported"] == 1 and report["failed"] == 1
         assert failures[0][0] == page_ids[0] and "row 1, column 2" in failures[0][1]
@@ -141,7 +154,10 @@ def test_verified_pages_and_pages_already_compared_are_left_alone(tmp_path):
             conn.commit()
         # A comparison between two other models already exists for the second page.
         other = runstore.create_finished(
-            project_id, [{"key": "p1", "name": "A"}, {"key": "p2", "name": "B"}], owner_id=None, at="t",
+            project_id,
+            [{"key": "p1", "name": "A"}, {"key": "p2", "name": "B"}],
+            owner_id=None,
+            at="t",
         )
         runstore.add_finished_outputs(other, page_ids[1], {"p1": [], "p2": []}, at="t")
         source = _results(tmp_path / "pair", {page_id: _result() for page_id in page_ids})
@@ -161,10 +177,15 @@ def test_only_gateway_models_and_real_folders(tmp_path):
             _import(project_id, tmp_path / "missing")
         with pytest.raises(ValueError):
             consensus.import_second_reading(
-                project_id, tmp_path, adapter_id="glm-ocr", second_name="x",
+                project_id,
+                tmp_path,
+                adapter_id="glm-ocr",
+                second_name="x",
             )
         with pytest.raises(ValueError):
-            consensus.import_second_reading(project_id, tmp_path, adapter_id=ADAPTER, second_name=" ")
+            consensus.import_second_reading(
+                project_id, tmp_path, adapter_id=ADAPTER, second_name=" "
+            )
 
 
 def test_a_doubt_is_placed_in_the_delivered_table_before_the_structure_guard(tmp_path):
@@ -177,7 +198,9 @@ def test_a_doubt_is_placed_in_the_delivered_table_before_the_structure_guard(tmp
         "<fcel>Trojan Star (Blue Star)<fcel>Br<fcel>9037<nl>"
         "<fcel>Valo (Rivö) Sw<ecel><fcel>642"
     )
-    result = _result(doubts=[{"row": 3, "col": 0, "text": "Valo (Rivö) Sw", "other": "Valo (Rivo) Sw"}])
+    result = _result(
+        doubts=[{"row": 3, "col": 0, "text": "Valo (Rivö) Sw", "other": "Valo (Rivo) Sw"}]
+    )
     result["otsl"] = result["blocks"][1]["text"] = otsl
     with TestClient(app) as client:
         project_id, page_ids = _project(client, tmp_path)
@@ -214,9 +237,9 @@ def test_a_doubt_under_a_merged_cell_or_past_the_last_column_opens_the_cell(tmp_
     from app.services import consensus
 
     doubts = [
-        {"row": 0, "col": 2, "text": "", "other": "Net"},      # under "Tons", two columns wide
-        {"row": 1, "col": 0, "text": "", "other": "Owner"},    # under "VESSEL", two rows high
-        {"row": 2, "col": 3, "text": "", "other": "London"},   # a fourth column
+        {"row": 0, "col": 2, "text": "", "other": "Net"},  # under "Tons", two columns wide
+        {"row": 1, "col": 0, "text": "", "other": "Owner"},  # under "VESSEL", two rows high
+        {"row": 2, "col": 3, "text": "", "other": "London"},  # a fourth column
         {"row": 2, "col": 1, "text": "4413", "other": "4418"},
     ]
     with TestClient(app) as client:
@@ -227,13 +250,19 @@ def test_a_doubt_under_a_merged_cell_or_past_the_last_column_opens_the_cell(tmp_
         page = client.get(f"/api/pages/{page_ids[0]}/consensus").json()
         first = page["outputs"][consensus.IMPORT_FIRST][1]
         second = page["outputs"][consensus.IMPORT_SECOND][1]
-        assert first["grid"]["cols"] == 3 and (0, 2) not in _texts(first) and (1, 0) not in _texts(first)
+        assert (
+            first["grid"]["cols"] == 3
+            and (0, 2) not in _texts(first)
+            and (1, 0) not in _texts(first)
+        )
         texts = _texts(second)
         assert second["grid"]["cols"] == 4
         assert (texts[(0, 1)], texts[(0, 2)]) == ("Tons", "Net")
         assert (texts[(0, 0)], texts[(1, 0)]) == ("VESSEL", "Owner")
         assert (texts[(2, 1)], texts[(2, 3)], texts[(3, 3)]) == ("4418", "London", "")
-        assert all(cell["rowspan"] == 1 and cell["colspan"] == 1 for cell in second["grid"]["cells"])
+        assert all(
+            cell["rowspan"] == 1 and cell["colspan"] == 1 for cell in second["grid"]["cells"]
+        )
         assert page["comparison"] is not None
 
 

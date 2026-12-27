@@ -3,17 +3,17 @@
 The recognition dataset is the part that closes the loop: what an annotator corrects inside a
 table must be able to come back as a training sample for the local line engine.
 """
+
 from __future__ import annotations
 
 import json
 from pathlib import Path
 
+from app.db import connect
+from app.main import app
+from app.services import paddle_dataset
 from fastapi.testclient import TestClient
 from PIL import Image, ImageDraw
-
-from app.main import app
-from app.db import connect
-from app.services import paddle_dataset
 
 
 def _project_with_table(tmp_path: Path, *, verified: bool) -> int:
@@ -26,9 +26,9 @@ def _project_with_table(tmp_path: Path, *, verified: bool) -> int:
             draw.text((30, y), "Abava (m. tank)   Ru   71", fill=(0, 0, 0))
         image.save(archive / name)
     with TestClient(app) as client:
-        pid = client.post(
-            "/api/projects", json={"name": "R", "archive_dir": str(archive)}
-        ).json()["id"]
+        pid = client.post("/api/projects", json={"name": "R", "archive_dir": str(archive)}).json()[
+            "id"
+        ]
         client.post(f"/api/projects/{pid}/scan")
         pages = client.get(f"/api/projects/{pid}/pages").json()["items"]
         for page in pages:
@@ -64,10 +64,31 @@ def _project_with_table(tmp_path: Path, *, verified: bool) -> int:
                     "rows": 2,
                     "cols": 2,
                     "cells": [
-                        {"r": 0, "c": 0, "rowspan": 1, "colspan": 1, "text": "Abava", "verified": verified},
-                        {"r": 0, "c": 1, "rowspan": 1, "colspan": 1, "text": "Ru", "verified": verified},
+                        {
+                            "r": 0,
+                            "c": 0,
+                            "rowspan": 1,
+                            "colspan": 1,
+                            "text": "Abava",
+                            "verified": verified,
+                        },
+                        {
+                            "r": 0,
+                            "c": 1,
+                            "rowspan": 1,
+                            "colspan": 1,
+                            "text": "Ru",
+                            "verified": verified,
+                        },
                         {"r": 1, "c": 0, "rowspan": 1, "colspan": 1, "text": "", "verified": True},
-                        {"r": 1, "c": 1, "rowspan": 1, "colspan": 1, "text": "71", "verified": verified},
+                        {
+                            "r": 1,
+                            "c": 1,
+                            "rowspan": 1,
+                            "colspan": 1,
+                            "text": "71",
+                            "verified": verified,
+                        },
                     ],
                     "phantom_cols": [],
                     "vlines": [0.0, 0.5, 1.0],
@@ -86,7 +107,9 @@ def test_cell_dataset_carries_verified_cells(tmp_path: Path):
     for split in ("train", "val"):
         lines += [
             line.split("\t")
-            for line in Path(report["files"][f"rec_{split}"]).read_text(encoding="utf-8").splitlines()
+            for line in Path(report["files"][f"rec_{split}"])
+            .read_text(encoding="utf-8")
+            .splitlines()
         ]
     # Two pages × three cells with text: the empty cell is not a sample.
     assert len(lines) == 6
@@ -141,7 +164,6 @@ def test_cell_crop_follows_the_grid_geometry(tmp_path: Path):
 def test_layout_images_live_inside_the_dataset_folder(tmp_path: Path):
     """PaddleX reads file_name relative to dataset_dir: absolute source paths broke
     the folder as soon as it was copied to the training machine."""
-    import json
 
     pid = _project_with_table(tmp_path / "rel", verified=True)
     report = paddle_dataset.build(pid, approved_only=True)
@@ -149,7 +171,9 @@ def test_layout_images_live_inside_the_dataset_folder(tmp_path: Path):
     names = [
         image["file_name"]
         for split in ("train", "val")
-        for image in json.loads((out / "annotations" / f"instance_{split}.json").read_text(encoding="utf-8"))["images"]
+        for image in json.loads(
+            (out / "annotations" / f"instance_{split}.json").read_text(encoding="utf-8")
+        )["images"]
     ]
     assert names
     for name in names:
@@ -163,10 +187,21 @@ def test_layout_coco_is_paddlex_layout_analysis_format():
     """COCOInstSegDataset + read_order with PP-DocLayoutV3's 25 categories (PaddleX 3.7)."""
     from app.models import pp_doclayoutv3 as detector
 
-    coco, unmapped = paddle_dataset.layout_coco([{
-        "id": 7, "file_name": "page_7.tif", "width": 1000, "height": 2000,
-        "boxes": [("Title", [10, 20, 110, 70]), ("Mystery", [0, 0, 5, 5]), ("Table", [5, 100, 995, 1900])],
-    }])
+    coco, unmapped = paddle_dataset.layout_coco(
+        [
+            {
+                "id": 7,
+                "file_name": "page_7.tif",
+                "width": 1000,
+                "height": 2000,
+                "boxes": [
+                    ("Title", [10, 20, 110, 70]),
+                    ("Mystery", [0, 0, 5, 5]),
+                    ("Table", [5, 100, 995, 1900]),
+                ],
+            }
+        ]
+    )
     assert unmapped == ["Mystery"]
     assert [c["name"] for c in coco["categories"]] == list(detector.CATEGORIES)
     assert [c["id"] for c in coco["categories"]] == list(range(25))

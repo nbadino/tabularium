@@ -195,7 +195,10 @@ export function isValidAltShortcutInput(raw: string): boolean {
  * Matches a KeyboardEvent against a normalized `Alt+<A-Z|0-9>` shortcut.
  * Uses `event.code` first so macOS Option+<key> (which alters `event.key`) works reliably.
  */
-export function matchesAltShortcut(event: KeyboardEvent, shortcut: string | null | undefined): boolean {
+export function matchesAltShortcut(
+  event: KeyboardEvent,
+  shortcut: string | null | undefined,
+): boolean {
   if (!shortcut || !event.altKey || event.ctrlKey || event.metaKey) return false
   const norm = normalizeAltShortcut(shortcut)
   if (!norm) return false
@@ -226,7 +229,12 @@ export function cloneKeyboardLayout(layout: VirtualKeyboardLayout): VirtualKeybo
 
 export type UnicodeRangeResult =
   | { ok: true; keys: VirtualKeyboardKey[] }
-  | { ok: false; code: 'invalid_hex' | 'reversed' | 'out_of_range' | 'too_many' | 'empty'; count?: number; max?: number }
+  | {
+      ok: false
+      code: 'invalid_hex' | 'reversed' | 'out_of_range' | 'too_many' | 'empty'
+      count?: number
+      max?: number
+    }
 
 /**
  * Expand an inclusive hexadecimal Unicode codepoint range (e.g. `00C0`..`00FF`)
@@ -273,7 +281,12 @@ export function expandUnicodeRange(
 
 export type ParseKeyboardJsonResult =
   | { ok: true; layout: VirtualKeyboardLayout }
-  | { ok: false; code: 'syntax' | 'structure' | 'too_many_keys' | 'invalid_shortcut'; detail: string; count?: number }
+  | {
+      ok: false
+      code: 'syntax' | 'structure' | 'too_many_keys' | 'invalid_shortcut'
+      detail: string
+      count?: number
+    }
 
 export function parseVirtualKeyboardJson(raw: string): ParseKeyboardJsonResult {
   let parsed: unknown
@@ -287,14 +300,21 @@ export function parseVirtualKeyboardJson(raw: string): ParseKeyboardJsonResult {
     }
   }
   if (!parsed || typeof parsed !== 'object' || Array.isArray(parsed)) {
-    return { ok: false, code: 'structure', detail: 'Root JSON value must be an object with a "groups" array.' }
+    return {
+      ok: false,
+      code: 'structure',
+      detail: 'Root JSON value must be an object with a "groups" array.',
+    }
   }
   const obj = parsed as Record<string, unknown>
   if (!Array.isArray(obj.groups)) {
     return { ok: false, code: 'structure', detail: 'Missing or invalid "groups" array.' }
   }
 
-  const version = typeof obj.version === 'number' && Number.isInteger(obj.version) && obj.version >= 1 ? obj.version : 1
+  const version =
+    typeof obj.version === 'number' && Number.isInteger(obj.version) && obj.version >= 1
+      ? obj.version
+      : 1
   const groups: VirtualKeyboardGroup[] = []
   let totalKeys = 0
 
@@ -306,28 +326,45 @@ export function parseVirtualKeyboardJson(raw: string): ParseKeyboardJsonResult {
     const gObj = g as Record<string, unknown>
     const name = typeof gObj.name === 'string' ? gObj.name.trim() : ''
     if (!name) {
-      return { ok: false, code: 'structure', detail: `Group at index ${gi} is missing a non-empty "name".` }
+      return {
+        ok: false,
+        code: 'structure',
+        detail: `Group at index ${gi} is missing a non-empty "name".`,
+      }
     }
     if (!Array.isArray(gObj.keys)) {
       return { ok: false, code: 'structure', detail: `Group "${name}" is missing a "keys" array.` }
     }
-    const id = typeof gObj.id === 'string' && gObj.id.trim() ? gObj.id.trim().slice(0, 64) : createKeyId('g')
+    const id =
+      typeof gObj.id === 'string' && gObj.id.trim() ? gObj.id.trim().slice(0, 64) : createKeyId('g')
     const keys: VirtualKeyboardKey[] = []
 
     for (let ki = 0; ki < gObj.keys.length; ki += 1) {
       const item = gObj.keys[ki]
       if (!item || typeof item !== 'object' || Array.isArray(item)) {
-        return { ok: false, code: 'structure', detail: `Key ${ki} in group "${name}" must be an object.` }
+        return {
+          ok: false,
+          code: 'structure',
+          detail: `Key ${ki} in group "${name}" must be an object.`,
+        }
       }
       const kObj = item as Record<string, unknown>
       const value = typeof kObj.value === 'string' ? kObj.value : ''
       if (!value || value.length > 64) {
-        return { ok: false, code: 'structure', detail: `Key ${ki} in group "${name}" must have a non-empty "value" (max 64 chars).` }
+        return {
+          ok: false,
+          code: 'structure',
+          detail: `Key ${ki} in group "${name}" must have a non-empty "value" (max 64 chars).`,
+        }
       }
       let shortcut: string | null = null
       if (kObj.shortcut != null && kObj.shortcut !== '') {
         if (typeof kObj.shortcut !== 'string') {
-          return { ok: false, code: 'invalid_shortcut', detail: `Key "${value}" has a non-string shortcut.` }
+          return {
+            ok: false,
+            code: 'invalid_shortcut',
+            detail: `Key "${value}" has a non-string shortcut.`,
+          }
         }
         const norm = normalizeAltShortcut(kObj.shortcut)
         if (!norm) {
@@ -339,9 +376,18 @@ export function parseVirtualKeyboardJson(raw: string): ParseKeyboardJsonResult {
         }
         shortcut = norm
       }
-      const label = typeof kObj.label === 'string' && kObj.label.trim() ? kObj.label.trim().slice(0, 32) : undefined
-      const description = typeof kObj.description === 'string' && kObj.description.trim() ? kObj.description.trim().slice(0, 120) : undefined
-      const keyId = typeof kObj.id === 'string' && kObj.id.trim() ? kObj.id.trim().slice(0, 64) : createKeyId('k')
+      const label =
+        typeof kObj.label === 'string' && kObj.label.trim()
+          ? kObj.label.trim().slice(0, 32)
+          : undefined
+      const description =
+        typeof kObj.description === 'string' && kObj.description.trim()
+          ? kObj.description.trim().slice(0, 120)
+          : undefined
+      const keyId =
+        typeof kObj.id === 'string' && kObj.id.trim()
+          ? kObj.id.trim().slice(0, 64)
+          : createKeyId('k')
       keys.push({
         id: keyId,
         value,
@@ -383,13 +429,17 @@ export function serializeVirtualKeyboardJson(layout: VirtualKeyboardLayout): str
   return `${JSON.stringify(clean, null, 2)}\n`
 }
 
-export function downloadVirtualKeyboardJson(layout: VirtualKeyboardLayout, projectId?: number | null): void {
+export function downloadVirtualKeyboardJson(
+  layout: VirtualKeyboardLayout,
+  projectId?: number | null,
+): void {
   const json = serializeVirtualKeyboardJson(layout)
   const blob = new Blob([json], { type: 'application/json;charset=utf-8' })
   const url = URL.createObjectURL(blob)
   const a = document.createElement('a')
   a.href = url
-  a.download = projectId != null ? `tabularium-keyboard-project-${projectId}.json` : 'tabularium-keyboard.json'
+  a.download =
+    projectId != null ? `tabularium-keyboard-project-${projectId}.json` : 'tabularium-keyboard.json'
   document.body.appendChild(a)
   a.click()
   document.body.removeChild(a)
@@ -416,7 +466,7 @@ const listeners = new Map<number, Set<(kb: VirtualKeyboardOut) => void>>()
 
 function notifyProject(projectId: number, kb: VirtualKeyboardOut) {
   projectCache.set(projectId, kb)
-  listeners.get(projectId)?.forEach((fn) => fn(kb))
+  for (const fn of listeners.get(projectId) ?? []) fn(kb)
 }
 
 export function clearVirtualKeyboardCache() {
@@ -474,10 +524,10 @@ export function useVirtualKeyboard(projectId: number | null | undefined) {
         setKeyboard(local)
         return local
       }
-      const saved = await apiPut<VirtualKeyboardOut>(
-        `/projects/${projectId}/virtual-keyboard`,
-        { version: layout.version ?? 1, groups: layout.groups },
-      )
+      const saved = await apiPut<VirtualKeyboardOut>(`/projects/${projectId}/virtual-keyboard`, {
+        version: layout.version ?? 1,
+        groups: layout.groups,
+      })
       notifyProject(projectId, saved)
       return saved
     },

@@ -21,7 +21,16 @@ interface Options extends Feedback {
 }
 
 /** Offers that can serve the chosen model, and the rental of one of them. */
-export function useVastOffers({ account, gpus, recipe, wantedAdapter, adapter, notify, reportError, setBusy }: Options) {
+export function useVastOffers({
+  account,
+  gpus,
+  recipe,
+  wantedAdapter,
+  adapter,
+  notify,
+  reportError,
+  setBusy,
+}: Options) {
   const { t } = useI18n()
   const confirm = useConfirm()
   const needs = vastRequirements(recipe)
@@ -65,7 +74,9 @@ export function useVastOffers({ account, gpus, recipe, wantedAdapter, adapter, n
     notify(null)
     try {
       const res = await apiPost<{ items: VastOffer[] }>('/system/cloud/vast/offers', {
-        ...credential, gpu_name: gpu.trim(), max_dph: maxPrice ? Number(maxPrice) : null,
+        ...credential,
+        gpu_name: gpu.trim(),
+        max_dph: maxPrice ? Number(maxPrice) : null,
         disk_gb: Math.max(Number(diskGb) || 40, needs.diskGb),
         min_gpu_ram_gb: vram ? Math.max(Number(vram), needs.vramGb) : needs.vramGb,
         min_cpu_ram_gb: needs.hostRamGb,
@@ -74,12 +85,16 @@ export function useVastOffers({ account, gpus, recipe, wantedAdapter, adapter, n
         min_cuda: cuda ? Math.max(Number(cuda), needs.cuda) : needs.cuda,
         verified_only: verified,
         datacenter_only: datacenter,
-        num_gpus: 1, min_reliability: 0.95, instance_type: 'on-demand',
+        num_gpus: 1,
+        min_reliability: 0.95,
+        instance_type: 'on-demand',
       })
       setItems(res.items)
-      notify(res.items.length
-        ? t('cloud.control.offersFound', { count: res.items.length })
-        : t(datacenter ? 'cloud.control.noDatacenterOffers' : 'cloud.control.noOffers'))
+      notify(
+        res.items.length
+          ? t('cloud.control.offersFound', { count: res.items.length })
+          : t(datacenter ? 'cloud.control.noDatacenterOffers' : 'cloud.control.noOffers'),
+      )
     } catch (e) {
       if (reportError) reportError(e)
       else notify(describeError(e).messaggio)
@@ -94,10 +109,14 @@ export function useVastOffers({ account, gpus, recipe, wantedAdapter, adapter, n
       notify(t('cloud.control.missingKey'))
       return
     }
-    const price = offer.dph_total == null ? t('cloud.control.priceUnknown') : `$${offer.dph_total.toFixed(3)}/h`
+    const price =
+      offer.dph_total == null ? t('cloud.control.priceUnknown') : `$${offer.dph_total.toFixed(3)}/h`
     const rentOk = await confirm({
       title: t('cloud.control.rentTitle'),
-      message: t('cloud.control.rentConfirm', { gpu: `${offer.num_gpus}× ${offer.gpu_name || 'GPU'}`, price }),
+      message: t('cloud.control.rentConfirm', {
+        gpu: `${offer.num_gpus}× ${offer.gpu_name || 'GPU'}`,
+        price,
+      }),
       acceptLabel: t('cloud.control.rentTitle'),
     })
     if (!rentOk) return
@@ -105,7 +124,8 @@ export function useVastOffers({ account, gpus, recipe, wantedAdapter, adapter, n
     notify(null)
     try {
       const res = await apiPost<{ contract_id: number | null }>('/system/cloud/vast/rent', {
-        ...credential, offer_id: offer.id,
+        ...credential,
+        offer_id: offer.id,
         disk_gb: Math.max(Number(diskGb) || 40, needs.diskGb),
         // The container's image is fixed at the rental: the chosen model determines it when it
         // demands one of its own.
@@ -125,7 +145,8 @@ export function useVastOffers({ account, gpus, recipe, wantedAdapter, adapter, n
         datacenter_only: datacenter,
         // The instance is born bare: we prepare it over SSH right afterwards, with this
         // checkout's script (no onstart hook from GitHub).
-        prepare_server: false, port: 8888,
+        prepare_server: false,
+        port: 8888,
       })
       setItems([])
       notify(t('cloud.control.rentStarted'))

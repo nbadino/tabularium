@@ -1,6 +1,7 @@
 // @vitest-environment jsdom
-import { afterEach, beforeAll, describe, expect, it, vi } from 'vitest'
+
 import { cleanup, fireEvent, render, screen } from '@testing-library/react'
+import { afterEach, beforeAll, describe, expect, it, vi } from 'vitest'
 import '@testing-library/jest-dom/vitest'
 import type { DisplayBlock } from './types'
 
@@ -10,7 +11,9 @@ vi.mock('use-image', () => ({
 
 vi.mock('react-konva', () => ({
   Stage: ({ children, className }: { children?: React.ReactNode; className?: string }) => (
-    <div data-testid="konva-stage" className={className}>{children}</div>
+    <div data-testid="konva-stage" className={className}>
+      {children}
+    </div>
   ),
   Layer: ({ children }: { children?: React.ReactNode }) => <div>{children}</div>,
   Image: () => null,
@@ -29,8 +32,14 @@ import StudioCanvas from './StudioCanvas'
 afterEach(cleanup)
 
 beforeAll(() => {
-  Object.defineProperty(HTMLElement.prototype, 'clientWidth', { configurable: true, get: () => 800 })
-  Object.defineProperty(HTMLElement.prototype, 'clientHeight', { configurable: true, get: () => 600 })
+  Object.defineProperty(HTMLElement.prototype, 'clientWidth', {
+    configurable: true,
+    get: () => 800,
+  })
+  Object.defineProperty(HTMLElement.prototype, 'clientHeight', {
+    configurable: true,
+    get: () => 600,
+  })
   globalThis.ResizeObserver ??= class {
     observe() {}
     unobserve() {}
@@ -88,8 +97,12 @@ describe('StudioCanvas accessibility', () => {
     expect(imgSurface.querySelector('button, input, select, textarea, a, [tabindex]')).toBeNull()
 
     // Zoom and pan buttons live as siblings outside role="img"
-    const zoomIn = screen.getByRole('button', { name: /Zoom in|Aumenta lo zoom|Augmenter le zoom/i })
-    const panLeft = screen.getByRole('button', { name: /Pan left|Sposta vista a sinistra|Déplacer la vue à gauche/i })
+    const zoomIn = screen.getByRole('button', {
+      name: /Zoom in|Aumenta lo zoom|Augmenter le zoom/i,
+    })
+    const panLeft = screen.getByRole('button', {
+      name: /Pan left|Sposta vista a sinistra|Déplacer la vue à gauche/i,
+    })
     expect(imgSurface.contains(zoomIn)).toBe(false)
     expect(imgSurface.contains(panLeft)).toBe(false)
     expect(lighttable.contains(zoomIn)).toBe(true)

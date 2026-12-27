@@ -6,6 +6,7 @@ as a pip package, it must be run from the repo's checkout. Before, the user had 
 by hand and set `TABULARIUM_TRAIN_REPO`: now `serve_manager.start()` clones it by itself the
 first time, when the user has not already configured a checkout of their own.
 """
+
 from __future__ import annotations
 
 import shutil
@@ -35,7 +36,10 @@ def _repin(target: Path) -> None:
 
     def git(*args: str) -> subprocess.CompletedProcess:
         return subprocess.run(
-            ["git", "-C", str(target), *args], capture_output=True, text=True, timeout=300,
+            ["git", "-C", str(target), *args],
+            capture_output=True,
+            text=True,
+            timeout=300,
         )
 
     try:
@@ -63,7 +67,14 @@ def ensure_monkeyocrv2_repo() -> Path:
     target.parent.mkdir(parents=True, exist_ok=True)
     try:
         for argv in (
-            ["git", "clone", "--filter=blob:none", "--no-checkout", MONKEYOCRV2_REPO_URL, str(target)],
+            [
+                "git",
+                "clone",
+                "--filter=blob:none",
+                "--no-checkout",
+                MONKEYOCRV2_REPO_URL,
+                str(target),
+            ],
             ["git", "-C", str(target), "checkout", "--detach", MONKEYOCRV2_COMMIT],
         ):
             subprocess.run(argv, check=True, capture_output=True, text=True, timeout=300)

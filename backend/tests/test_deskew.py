@@ -1,17 +1,17 @@
 """Deskew tests: endpoint, state and interaction with existing blocks."""
+
 from __future__ import annotations
 
 from pathlib import Path
 
 import pytest
-
+from app.db import connect
+from app.main import app
+from app.services import dewarp
+from app.services import pages as pagesvc
+from app.services.images import deskew, mesh_rectify, perspective_rectify
 from fastapi.testclient import TestClient
 from PIL import Image, ImageDraw, ImageFont
-
-from app.main import app
-from app.services import dewarp, pages as pagesvc
-from app.services.images import deskew, mesh_rectify, perspective_rectify
-from app.db import connect
 
 
 def _make_skewed(archive: Path) -> None:
@@ -21,7 +21,9 @@ def _make_skewed(archive: Path) -> None:
         f = ImageFont.truetype("/usr/share/fonts/truetype/dejavu/DejaVuSans.ttf", 44)
     except Exception:
         f = ImageFont.load_default()
-    for i, t in enumerate(["HISTORIC SHIPPING INDEX", "Steam & Sailing Vessels", "Belle of the Seas"]):
+    for i, t in enumerate(
+        ["HISTORIC SHIPPING INDEX", "Steam & Sailing Vessels", "Belle of the Seas"]
+    ):
         d.text((150, 160 + i * 160), t, fill="black", font=f)
     img = img.rotate(3.5, expand=False, fillcolor="white")
     img.save(archive / "p.png")
@@ -32,9 +34,9 @@ def _setup(tmp_path: Path) -> int:
     archive.mkdir(parents=True)
     _make_skewed(archive)
     with TestClient(app) as client:
-        pid = client.post(
-            "/api/projects", json={"name": "DK", "archive_dir": str(archive)}
-        ).json()["id"]
+        pid = client.post("/api/projects", json={"name": "DK", "archive_dir": str(archive)}).json()[
+            "id"
+        ]
         client.post(f"/api/projects/{pid}/scan")
     return pid
 
@@ -58,7 +60,17 @@ def test_deskew_flow(tmp_path: Path):
         # with blocks -> 409 without confirmation, ok with ?confirm=true
         client.put(
             f"/api/pages/{pid_}/annotations",
-            json={"items": [{"label": "Text", "kind": "rect", "points": [[0, 0], [100, 50]], "content": "x", "order_idx": 1}]},
+            json={
+                "items": [
+                    {
+                        "label": "Text",
+                        "kind": "rect",
+                        "points": [[0, 0], [100, 50]],
+                        "content": "x",
+                        "order_idx": 1,
+                    }
+                ]
+            },
         )
         r = client.post(f"/api/pages/{pid_}/deskew")
         assert r.status_code == 409
@@ -84,9 +96,7 @@ def test_align_levels(tmp_path: Path, monkeypatch):
         pid_ = page["id"]
 
         # invalid level -> 422
-        assert client.post(
-            f"/api/pages/{pid_}/align", json={"level": "max"}
-        ).status_code == 422
+        assert client.post(f"/api/pages/{pid_}/align", json={"level": "max"}).status_code == 422
 
         # high on an empty page -> applied
         r = client.post(f"/api/pages/{pid_}/align", json={"level": "high", "strength": 1.0})
@@ -104,17 +114,40 @@ def test_align_levels(tmp_path: Path, monkeypatch):
         # with blocks -> 409, with confirm -> ok
         client.put(
             f"/api/pages/{pid_}/annotations",
-            json={"items": [{"label": "Text", "kind": "rect", "points": [[0, 0], [100, 50]], "content": "x", "order_idx": 1}]},
+            json={
+                "items": [
+                    {
+                        "label": "Text",
+                        "kind": "rect",
+                        "points": [[0, 0], [100, 50]],
+                        "content": "x",
+                        "order_idx": 1,
+                    }
+                ]
+            },
         )
         assert client.post(f"/api/pages/{pid_}/align", json={"level": "medium"}).status_code == 409
-        assert client.post(
-            f"/api/pages/{pid_}/align?confirm=true", json={"level": "medium"}
-        ).status_code == 200
+        assert (
+            client.post(
+                f"/api/pages/{pid_}/align?confirm=true", json={"level": "medium"}
+            ).status_code
+            == 200
+        )
 
         # the reset protects annotated work like the other transformations
         client.put(
             f"/api/pages/{pid_}/annotations",
-            json={"items": [{"label": "Text", "kind": "rect", "points": [[0, 0], [100, 50]], "content": "x", "order_idx": 1}]},
+            json={
+                "items": [
+                    {
+                        "label": "Text",
+                        "kind": "rect",
+                        "points": [[0, 0], [100, 50]],
+                        "content": "x",
+                        "order_idx": 1,
+                    }
+                ]
+            },
         )
         assert client.delete(f"/api/pages/{pid_}/deskew").status_code == 409
         assert client.delete(f"/api/pages/{pid_}/deskew?confirm=true").status_code == 200
@@ -193,7 +226,17 @@ def test_transform_candidate_accept_is_lossless_and_protected(tmp_path: Path):
         page_id = page["id"]
         client.put(
             f"/api/pages/{page_id}/annotations",
-            json={"items": [{"label": "Text", "kind": "rect", "points": [[0, 0], [100, 50]], "content": "x", "order_idx": 1}]},
+            json={
+                "items": [
+                    {
+                        "label": "Text",
+                        "kind": "rect",
+                        "points": [[0, 0], [100, 50]],
+                        "content": "x",
+                        "order_idx": 1,
+                    }
+                ]
+            },
         )
         response = client.post(
             f"/api/pages/{page_id}/transform/candidate",
@@ -260,7 +303,9 @@ def test_monkeyocr_engine_falls_back_to_deskew_when_unavailable(monkeypatch):
     from app.services import monkey_preprocess
 
     monkeypatch.setattr(monkey_preprocess, "preprocess", lambda image, timeout=600.0: None)
-    monkeypatch.setattr(monkey_preprocess, "last_error", lambda: "monkeyocr_preprocessor_unavailable")
+    monkeypatch.setattr(
+        monkey_preprocess, "last_error", lambda: "monkeyocr_preprocessor_unavailable"
+    )
 
     result = dewarp.run_transform(Image.new("RGB", (800, 1000), "white"), "monkeyocr")
 
@@ -274,9 +319,8 @@ def test_a_missing_source_says_which_file_is_missing(tmp_path: Path):
     """Page paths are absolute in the database: renaming the project's folder invalidates them
     all together. A bare "source file not present" forced people to query the database to
     understand it."""
-    from fastapi import HTTPException
-
     from app.services import pages as pagesvc
+    from fastapi import HTTPException
 
     project_id = _setup(tmp_path / "sorgente-mancante")
     with TestClient(app) as client:
@@ -314,12 +358,25 @@ def test_prefill_does_not_rotate_a_page_under_existing_blocks(tmp_path: Path, mo
         page = client.get(f"/api/projects/{pid}/pages").json()["items"][0]["id"]
         client.put(
             f"/api/pages/{page}/annotations",
-            json={"items": [{"label": "Text", "kind": "rect", "points": [[0, 0], [100, 50]], "content": "x", "order_idx": 1}]},
+            json={
+                "items": [
+                    {
+                        "label": "Text",
+                        "kind": "rect",
+                        "points": [[0, 0], [100, 50]],
+                        "content": "x",
+                        "order_idx": 1,
+                    }
+                ]
+            },
         )
         r = client.post(f"/api/projects/{pid}/prelabel", json={"page_ids": [page], "mode": "merge"})
         assert r.status_code == 200, r.text
         assert abs(r.json()["results"][0]["deskew_angle"]) < 0.05
-        r = client.post(f"/api/projects/{pid}/prelabel", json={"page_ids": [page], "mode": "replace_all", "confirm": True})
+        r = client.post(
+            f"/api/projects/{pid}/prelabel",
+            json={"page_ids": [page], "mode": "replace_all", "confirm": True},
+        )
         assert abs(r.json()["results"][0]["deskew_angle"]) >= 0.05
 
 
@@ -339,21 +396,36 @@ def test_align_holds_the_transform_lock_while_it_runs(monkeypatch):
     assert owned == [True]
 
 
-@pytest.mark.parametrize("call", [
-    lambda c, pid: c.post(f"/api/pages/{pid}/deskew?confirm=true"),
-    lambda c, pid: c.post(f"/api/pages/{pid}/align?confirm=true", json={"level": "basic"}),
-])
+@pytest.mark.parametrize(
+    "call",
+    [
+        lambda c, pid: c.post(f"/api/pages/{pid}/deskew?confirm=true"),
+        lambda c, pid: c.post(f"/api/pages/{pid}/align?confirm=true", json={"level": "basic"}),
+    ],
+)
 def test_a_transform_that_changes_nothing_keeps_the_blocks(tmp_path: Path, call):
     archive = tmp_path / "straight"
     archive.mkdir(parents=True)
     Image.new("RGB", (900, 1300), "white").save(archive / "p.png")
     with TestClient(app) as client:
-        project = client.post("/api/projects", json={"name": "ST", "archive_dir": str(archive)}).json()["id"]
+        project = client.post(
+            "/api/projects", json={"name": "ST", "archive_dir": str(archive)}
+        ).json()["id"]
         client.post(f"/api/projects/{project}/scan")
         page = client.get(f"/api/projects/{project}/pages").json()["items"][0]["id"]
         client.put(
             f"/api/pages/{page}/annotations",
-            json={"items": [{"label": "Text", "kind": "rect", "points": [[0, 0], [100, 50]], "content": "x", "order_idx": 1}]},
+            json={
+                "items": [
+                    {
+                        "label": "Text",
+                        "kind": "rect",
+                        "points": [[0, 0], [100, 50]],
+                        "content": "x",
+                        "order_idx": 1,
+                    }
+                ]
+            },
         )
         r = call(client, page)
         assert r.status_code == 200, r.text
@@ -389,7 +461,9 @@ def test_rotate_page_swaps_dimensions_guards_blocks_and_restores_on_reset(tmp_pa
     original_bytes = src_path.read_bytes()
 
     with TestClient(app) as client:
-        project_id = client.post("/api/projects", json={"name": "ROT", "archive_dir": str(archive)}).json()["id"]
+        project_id = client.post(
+            "/api/projects", json={"name": "ROT", "archive_dir": str(archive)}
+        ).json()["id"]
         client.post(f"/api/projects/{project_id}/scan")
         page = client.get(f"/api/projects/{project_id}/pages").json()["items"][0]
         page_id = page["id"]
@@ -428,7 +502,17 @@ def test_rotate_page_swaps_dimensions_guards_blocks_and_restores_on_reset(tmp_pa
         # Add a block -> rotate requires ?confirm=true (HTTP 409)
         client.put(
             f"/api/pages/{page_id}/annotations",
-            json={"items": [{"label": "Text", "kind": "rect", "points": [[0, 0], [50, 50]], "content": "x", "order_idx": 1}]},
+            json={
+                "items": [
+                    {
+                        "label": "Text",
+                        "kind": "rect",
+                        "points": [[0, 0], [50, 50]],
+                        "content": "x",
+                        "order_idx": 1,
+                    }
+                ]
+            },
         )
         assert client.post(f"/api/pages/{page_id}/rotate", json={"angle": 180}).status_code == 409
         assert len(client.get(f"/api/pages/{page_id}/annotations").json()["items"]) == 1

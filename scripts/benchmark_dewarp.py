@@ -4,6 +4,7 @@
 The OCR measures are proxies (coverage and confidence), they do not replace CER on gold
 transcriptions. Output and report stay in the given directory.
 """
+
 from __future__ import annotations
 
 import argparse

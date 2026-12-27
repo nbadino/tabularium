@@ -58,7 +58,9 @@ export function ChecklistItem({
           <Badge tone={TONE[state]}>{stateLabel}</Badge>
           {aux && <span className="ml-auto">{aux}</span>}
         </div>
-        {children && <div className="mt-1 text-[12px] text-[color:var(--color-ink-2)]">{children}</div>}
+        {children && (
+          <div className="mt-1 text-[12px] text-[color:var(--color-ink-2)]">{children}</div>
+        )}
       </div>
     </li>
   )

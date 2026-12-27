@@ -15,18 +15,16 @@ of the machine as fallback.
 The active model (Models page) is not a saved model: it is the instance's shared
 configuration, set by an administrator, and keeps its own key.
 """
+
 from __future__ import annotations
 
 import uuid
 from typing import Any
 
-from fastapi import HTTPException
-
 from ..adapters import compute_profiles as profilestore
 from ..adapters import model_keys as keystore
-from . import auth as authsvc
-from .i18n import msg
 from ..errors import AppError
+from . import auth as authsvc
 
 MAX_KEY_LENGTH = 4096
 _VAULT_PREFIX = "consensus_profile_"
@@ -129,7 +127,7 @@ def require_usable(profile: dict[str, Any], user_id: int | None, lang: str | Non
     try:
         key_for(profile, user_id)
     except MissingKey as exc:
-        raise AppError(409, 'saved_model_key_missing', params={'name': exc.name}) from exc
+        raise AppError(409, "saved_model_key_missing", params={"name": exc.name}) from exc
 
 
 def _saved_profile(profile_id: int, lang: str | None) -> dict[str, Any]:
@@ -137,7 +135,7 @@ def _saved_profile(profile_id: int, lang: str | None) -> dict[str, Any]:
 
     row = profilestore.get(profile_id)
     if row is None or row["name"] == LEGACY_PROFILE:
-        raise AppError(404, 'saved_model_not_found')
+        raise AppError(404, "saved_model_not_found")
     return row
 
 
@@ -146,9 +144,9 @@ def set_key(profile_id: int, user: dict, api_key: str, lang: str | None = None) 
     profile = _saved_profile(profile_id, lang)
     key = str(api_key or "").strip()
     if not key or len(key) > MAX_KEY_LENGTH:
-        raise AppError(422, 'saved_model_key_empty')
-    from . import audit, vault
+        raise AppError(422, "saved_model_key_empty")
     from ..db import connect  # noqa: PLC0415
+    from . import audit, vault
 
     if _local():
         ref = str(profile.get("credential_ref") or "")
@@ -160,7 +158,11 @@ def set_key(profile_id: int, user: dict, api_key: str, lang: str | None = None) 
         keystore.put(int(user["id"]), profile_id, vault.encrypt(key))
     with connect() as conn:
         audit.record(
-            conn, user, "model_key.saved", resource_type="compute_profile", resource_id=profile_id,
+            conn,
+            user,
+            "model_key.saved",
+            resource_type="compute_profile",
+            resource_id=profile_id,
         )
     return {"id": profile_id, **status(profilestore.get(profile_id) or profile, user)}
 
@@ -180,8 +182,8 @@ def save_owner_key(profile_id: int, user: dict | None, api_key: str) -> None:
 def delete_key(profile_id: int, user: dict, lang: str | None = None) -> None:
     """Remove the user's own key for a saved model."""
     profile = _saved_profile(profile_id, lang)
-    from . import audit, vault
     from ..db import connect  # noqa: PLC0415
+    from . import audit, vault
 
     if _local():
         ref = str(profile.get("credential_ref") or "")
@@ -192,5 +194,9 @@ def delete_key(profile_id: int, user: dict, lang: str | None = None) -> None:
         return
     with connect() as conn:
         audit.record(
-            conn, user, "model_key.deleted", resource_type="compute_profile", resource_id=profile_id,
+            conn,
+            user,
+            "model_key.deleted",
+            resource_type="compute_profile",
+            resource_id=profile_id,
         )

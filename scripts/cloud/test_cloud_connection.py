@@ -4,22 +4,31 @@
 Usage:
     python scripts/cloud/test_cloud_connection.py [--url http://127.0.0.1:8888/v1] [--api-key KEY] [--sample]
 """
+
 from __future__ import annotations
 
 import argparse
 import sys
 import time
-from PIL import Image, ImageDraw
 
 import requests
+from PIL import Image, ImageDraw
 
 
 def parse_args():
-    parser = argparse.ArgumentParser(description="Test vLLM Cloud Inference Endpoint for Tabularium")
-    parser.add_argument("--url", default="http://127.0.0.1:8888/v1", help="vLLM endpoint URL (default: http://127.0.0.1:8888/v1)")
+    parser = argparse.ArgumentParser(
+        description="Test vLLM Cloud Inference Endpoint for Tabularium"
+    )
+    parser.add_argument(
+        "--url",
+        default="http://127.0.0.1:8888/v1",
+        help="vLLM endpoint URL (default: http://127.0.0.1:8888/v1)",
+    )
     parser.add_argument("--api-key", default="", help="Optional API key / Bearer token")
     parser.add_argument("--model", default="MonkeyOCRv2", help="Model name (default: MonkeyOCRv2)")
-    parser.add_argument("--sample", action="store_true", help="Run a real sample image inference test")
+    parser.add_argument(
+        "--sample", action="store_true", help="Run a real sample image inference test"
+    )
     parser.add_argument("--timeout", type=int, default=30, help="HTTP timeout in seconds")
     return parser.parse_args()
 
@@ -45,7 +54,9 @@ def main():
     print(">> [Tabularium] Cloud / Remote vLLM connection check")
     print(f">> Target URL: {url}")
     if args.api_key:
-        print(f">> API Key:    {'*' * (len(args.api_key) - 4) + args.api_key[-4:] if len(args.api_key) > 4 else '***'}")
+        print(
+            f">> API Key:    {'*' * (len(args.api_key) - 4) + args.api_key[-4:] if len(args.api_key) > 4 else '***'}"
+        )
     print("=" * 60)
 
     # 1. Ping /models
@@ -98,7 +109,9 @@ def main():
 
         inf_start = time.perf_counter()
         try:
-            inf_resp = requests.post(f"{url}/chat/completions", json=payload, headers=headers, timeout=args.timeout)
+            inf_resp = requests.post(
+                f"{url}/chat/completions", json=payload, headers=headers, timeout=args.timeout
+            )
             inf_resp.raise_for_status()
             inf_dur = (time.perf_counter() - inf_start) * 1000
             inf_data = inf_resp.json()

@@ -1,12 +1,12 @@
 from __future__ import annotations
 
+import pytest
 from app import db
 from app.services import vault
 
-import pytest
-
-
-pytestmark = pytest.mark.skipif(vault.Fernet is None, reason="cryptography not installed in the virtualenv")
+pytestmark = pytest.mark.skipif(
+    vault.Fernet is None, reason="cryptography not installed in the virtualenv"
+)
 
 
 def test_vault_stores_only_authenticated_ciphertext(monkeypatch):
@@ -19,7 +19,9 @@ def test_vault_stores_only_authenticated_ciphertext(monkeypatch):
     assert vault.has(ref)
 
     with db.connect() as conn:
-        row = conn.execute("SELECT ciphertext FROM secrets WHERE name=?", ("test-inference",)).fetchone()
+        row = conn.execute(
+            "SELECT ciphertext FROM secrets WHERE name=?", ("test-inference",)
+        ).fetchone()
     assert row is not None
     assert row["ciphertext"] != "super-secret-token"
     assert "super-secret-token" not in row["ciphertext"]
@@ -49,7 +51,10 @@ def isolated_secrets():
         conn.execute("DELETE FROM secrets")
         for row in saved:
             cols = ",".join(row)
-            conn.execute(f"INSERT INTO secrets({cols}) VALUES({','.join('?' * len(row))})", tuple(row.values()))
+            conn.execute(
+                f"INSERT INTO secrets({cols}) VALUES({','.join('?' * len(row))})",
+                tuple(row.values()),
+            )
     vault._warned.clear()
 
 

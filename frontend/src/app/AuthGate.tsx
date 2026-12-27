@@ -80,7 +80,9 @@ export default function AuthGate({ children }: { children: React.ReactNode }) {
   }
   return (
     <>
-      <div className="contents" inert={expired}>{children}</div>
+      <div className="contents" inert={expired}>
+        {children}
+      </div>
       {expired && (
         <div className="fixed inset-0 z-[100] overflow-auto bg-[color:var(--color-fill)]">
           <Suspense fallback={loadingFallback}>

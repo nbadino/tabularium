@@ -5,6 +5,7 @@ vendor builds pin their own torch (Unlimited-OCR-2's wheel pins torch 2.13), so 
 SGLang models cannot share a site-packages. The packages and the interpreter come from
 the model's serving recipe (`pip_extra`, `python_version`); nothing here names a model.
 """
+
 from __future__ import annotations
 
 import shutil
@@ -72,7 +73,9 @@ def ensure_ready(adapter_id: str) -> None:
             [python, "-m", "pip", "install", "huggingface_hub", *recipe.pip_extra],
         ]
     with _log_file(adapter_id).open("ab") as log:
-        log.write(f"[{datetime.now(timezone.utc).isoformat()}] SGLang runtime in {target}\n".encode())
+        log.write(
+            f"[{datetime.now(timezone.utc).isoformat()}] SGLang runtime in {target}\n".encode()
+        )
         log.flush()
         for argv in steps:
             try:

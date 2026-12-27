@@ -1,14 +1,12 @@
 """Post-training: rental guard and commands that are not ms-swift."""
+
 from __future__ import annotations
 
-from pathlib import Path
-
 import pytest
-from fastapi import HTTPException
-
 from app import config
 from app.api import cloud
 from app.services import custom_models, train_recipes
+from fastapi import HTTPException
 
 
 def test_rent_training_refuses_a_non_monkey_recipe(monkeypatch):
@@ -36,6 +34,8 @@ def test_apple_swift_is_not_ms_swift(tmp_path, monkeypatch):
     binary = tmp_path / "swift"
     binary.write_bytes(b"\xcf\xfa\xed\xfe")  # Mach-O, not a pip script
     monkeypatch.setattr(config, "TRAIN_PYTHON", "")
-    monkeypatch.setattr(custom_models.shutil, "which", lambda command: str(binary) if command == "swift" else None)
+    monkeypatch.setattr(
+        custom_models.shutil, "which", lambda command: str(binary) if command == "swift" else None
+    )
     status = custom_models.toolchain_status(train_recipes.get_recipe("qwen3-vl-8b"))
     assert status["available"] is False

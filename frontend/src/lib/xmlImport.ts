@@ -55,7 +55,10 @@ function buildForm(files: File[], mode?: XmlImportMode): FormData {
 }
 
 export function previewXmlImport(projectId: number, files: File[]): Promise<XmlImportPreview> {
-  return apiPostForm<XmlImportPreview>(`/projects/${projectId}/import-annotations/preview`, buildForm(files))
+  return apiPostForm<XmlImportPreview>(
+    `/projects/${projectId}/import-annotations/preview`,
+    buildForm(files),
+  )
 }
 
 export function commitXmlImport(
@@ -63,5 +66,8 @@ export function commitXmlImport(
   files: File[],
   mode: XmlImportMode,
 ): Promise<XmlImportResult> {
-  return apiPostForm<XmlImportResult>(`/projects/${projectId}/import-annotations`, buildForm(files, mode))
+  return apiPostForm<XmlImportResult>(
+    `/projects/${projectId}/import-annotations`,
+    buildForm(files, mode),
+  )
 }

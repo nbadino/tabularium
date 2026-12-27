@@ -4,12 +4,12 @@ The real window cannot be opened in CI: the endpoint's contract is verified — 
 cancellation, GUI not available — by replacing `native_picker.pick_folder`. The dialog's
 starting logic (`_initial_dir`) is tested on its own, without a GUI.
 """
-from __future__ import annotations
 
-from fastapi.testclient import TestClient
+from __future__ import annotations
 
 from app.main import app
 from app.services import native_picker
+from fastapi.testclient import TestClient
 
 
 def test_pick_returns_chosen_folder(monkeypatch, tmp_path):

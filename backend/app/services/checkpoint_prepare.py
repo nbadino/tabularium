@@ -10,6 +10,7 @@ thread (not in the HTTP request) and the UI shows the log.
 The state lives in `run.json` (`prepare_job`), so a backend restart does not lose the
 information; the log in `prepare.log` is what the UI shows.
 """
+
 from __future__ import annotations
 
 import shlex
@@ -19,12 +20,12 @@ import time
 from pathlib import Path
 
 from .. import config
-from . import custom_models, gold_eval, remote_eval, train_recipes, trainer
 from ..schemas import validate_train_shell_value
-from .trainer_script import _now, remote_shell_path
-from .training_executor import SshExecutor, executor_from_config
+from . import custom_models, gold_eval, remote_eval, train_recipes, trainer
 from .trainer import REMOTE_PROVIDERS
 from .trainer_metrics import _log_tail
+from .trainer_script import _now, remote_shell_path
+from .training_executor import SshExecutor, executor_from_config
 
 _LOCK = threading.RLock()
 _THREADS: dict[tuple[int, str], threading.Thread] = {}
@@ -218,8 +219,11 @@ def _download_with_progress(
     """Download showing bytes/percentage/speed, not just one log line."""
     total = _remote_tree_bytes(executor, remote)
     job["progress"] = {
-        "phase": "download", "done": _tree_bytes(local), "total": total,
-        "percent": 0.0 if total else None, "bytes_per_s": 0,
+        "phase": "download",
+        "done": _tree_bytes(local),
+        "total": total,
+        "percent": 0.0 if total else None,
+        "bytes_per_s": 0,
     }
     _save(run_dir, meta, job)
     stop = threading.Event()
@@ -232,12 +236,15 @@ def _download_with_progress(
             now = time.monotonic()
             speed = int(max(0, done - last_done) / max(0.001, now - last_time))
             progress = dict(job.get("progress") or {})
-            progress.update({
-                "phase": "download", "done": done,
-                "total": total or progress.get("total") or 0,
-                "percent": round(100.0 * done / total, 1) if total else None,
-                "bytes_per_s": speed,
-            })
+            progress.update(
+                {
+                    "phase": "download",
+                    "done": done,
+                    "total": total or progress.get("total") or 0,
+                    "percent": round(100.0 * done / total, 1) if total else None,
+                    "bytes_per_s": speed,
+                }
+            )
             job["progress"] = progress
             _save(run_dir, meta, job)
             last_done, last_time = done, now
@@ -251,8 +258,11 @@ def _download_with_progress(
         sampler.join(timeout=3)
     done = _tree_bytes(local)
     job["progress"] = {
-        "phase": "download", "done": done, "total": total or done,
-        "percent": 100.0, "bytes_per_s": 0,
+        "phase": "download",
+        "done": done,
+        "total": total or done,
+        "percent": 100.0,
+        "bytes_per_s": 0,
     }
     _save(run_dir, meta, job)
 
@@ -272,9 +282,17 @@ def _run_job(project_id: int, run_id: str, plan: dict, run_dir: Path) -> None:
                     f"!! remote merge failed ({exc}); trying the local merge",
                 )
                 gold = meta.get("gold_eval") or {}
-                if (meta.get("config") or {}).get("gold_eval", {}).get("enabled") and gold.get("state") != "finished":
-                    meta["gold_eval"] = {**gold, "state": "failed", "ended_at": _now(),
-                                         "error": f"remote preparation failed before the gold set was read: {exc}"[-2000:]}
+                if (meta.get("config") or {}).get("gold_eval", {}).get("enabled") and gold.get(
+                    "state"
+                ) != "finished":
+                    meta["gold_eval"] = {
+                        **gold,
+                        "state": "failed",
+                        "ended_at": _now(),
+                        "error": f"remote preparation failed before the gold set was read: {exc}"[
+                            -2000:
+                        ],
+                    }
                 _set_phase(run_dir, meta, job, "merge")
                 model = custom_models.register_training_checkpoint(
                     project_id, run_id, log_file=run_dir / "prepare.log"
@@ -288,12 +306,22 @@ def _run_job(project_id: int, run_id: str, plan: dict, run_dir: Path) -> None:
                 else ">> checkpoint already merged: registering it",
             )
             model = custom_models.register_training_checkpoint(
-                project_id, run_id, log_file=run_dir / "prepare.log",
-                merged_path=plan['checkpoint'].get('merged_path') if not plan['needs_merge'] else None,
+                project_id,
+                run_id,
+                log_file=run_dir / "prepare.log",
+                merged_path=plan["checkpoint"].get("merged_path")
+                if not plan["needs_merge"]
+                else None,
             )
         job["state"] = "finished"
         job["phase"] = "done"
-        job["progress"] = {"phase": "done", "done": 0, "total": 0, "percent": 100.0, "bytes_per_s": 0}
+        job["progress"] = {
+            "phase": "done",
+            "done": 0,
+            "total": 0,
+            "percent": 100.0,
+            "bytes_per_s": 0,
+        }
         job["ended_at"] = _now()
         job["model_id"] = model.get("id")
         job["model_name"] = model.get("display_name")
@@ -345,7 +373,10 @@ def _merge_script(plan: dict, cfg: dict, remote_run: str) -> tuple[str, str, str
         lines.append('swift export --adapters "$CKPT" --merge_lora true --output_dir "$OUT"')
         actual = output_rel
     elif kind == "llama-factory":
-        template = getattr(train_recipes.get_recipe(plan["adapter_id"]), "llamafactory_template", "") or "glm_ocr"
+        template = (
+            getattr(train_recipes.get_recipe(plan["adapter_id"]), "llamafactory_template", "")
+            or "glm_ocr"
+        )
         lines.append(
             "llamafactory-cli export "
             f"--model_name_or_path {shlex.quote(base)} "
@@ -373,8 +404,17 @@ def _merge_script(plan: dict, cfg: dict, remote_run: str) -> tuple[str, str, str
     return "\n".join(lines), actual, output_rel
 
 
-def _gold_evaluate(project_id: int, plan: dict, cfg: dict, run_dir: Path, meta: dict, job: dict,
-                   executor: SshExecutor, remote_run: str, merged_remote: str) -> None:
+def _gold_evaluate(
+    project_id: int,
+    plan: dict,
+    cfg: dict,
+    run_dir: Path,
+    meta: dict,
+    job: dict,
+    executor: SshExecutor,
+    remote_run: str,
+    merged_remote: str,
+) -> None:
     """Score the merged checkpoint on the gold set before it leaves the GPU.
 
     Never raises: the training artifacts are already verified and the merged model
@@ -383,34 +423,68 @@ def _gold_evaluate(project_id: int, plan: dict, cfg: dict, run_dir: Path, meta: 
     """
     settings = cfg.get("gold_eval") or {}
     _set_phase(run_dir, meta, job, "gold_eval")
-    job["progress"] = {"phase": "gold_eval", "done": 0, "total": 0, "percent": None, "bytes_per_s": 0}
-    record = {"state": "running", "started_at": _now(), "max_minutes": settings.get("max_minutes"),
-              "completed": 0, "total": 0}
+    job["progress"] = {
+        "phase": "gold_eval",
+        "done": 0,
+        "total": 0,
+        "percent": None,
+        "bytes_per_s": 0,
+    }
+    record = {
+        "state": "running",
+        "started_at": _now(),
+        "max_minutes": settings.get("max_minutes"),
+        "completed": 0,
+        "total": 0,
+    }
     meta["gold_eval"] = record
     _save(run_dir, meta, job)
     _append(run_dir, f">> gold-set evaluation on the training GPU ({merged_remote})")
 
     def progress(*, phase: str, completed: int, total: int) -> None:
         record.update(phase=phase, completed=completed, total=total, updated_at=_now())
-        job["progress"] = {"phase": "gold_eval", "done": completed, "total": total,
-                           "percent": round(100.0 * completed / total, 1) if total else None, "bytes_per_s": 0}
+        job["progress"] = {
+            "phase": "gold_eval",
+            "done": completed,
+            "total": total,
+            "percent": round(100.0 * completed / total, 1) if total else None,
+            "bytes_per_s": 0,
+        }
         _save(run_dir, meta, job)
 
     try:
         report = gold_eval.evaluate_on_remote(
-            executor=executor, project_id=project_id, adapter_id=plan["adapter_id"], run_dir=run_dir,
-            remote_run=remote_run, model_remote=merged_remote,
+            executor=executor,
+            project_id=project_id,
+            adapter_id=plan["adapter_id"],
+            run_dir=run_dir,
+            remote_run=remote_run,
+            model_remote=merged_remote,
             max_minutes=settings.get("max_minutes") or gold_eval.DEFAULT_MAX_MINUTES,
-            log_file=run_dir / "gold_eval.log", on_progress=progress,
+            log_file=run_dir / "gold_eval.log",
+            on_progress=progress,
         )
-        meta["gold_eval"] = {**record, **report, "state": "finished", "error": None,
-                             "completed": len([p for p in report["pages"] if p.get("failure") != "not_run"]),
-                             "total": len(report["pages"])}
+        meta["gold_eval"] = {
+            **record,
+            **report,
+            "state": "finished",
+            "error": None,
+            "completed": len([p for p in report["pages"] if p.get("failure") != "not_run"]),
+            "total": len(report["pages"]),
+        }
         aggregate = report["aggregate"]
-        _append(run_dir, f">> gold set: {aggregate['tables']} tables, exact cells "
-                         f"{aggregate['cell_exact']}, CER {aggregate['cer']}, failures {aggregate['failed']}")
+        _append(
+            run_dir,
+            f">> gold set: {aggregate['tables']} tables, exact cells "
+            f"{aggregate['cell_exact']}, CER {aggregate['cer']}, failures {aggregate['failed']}",
+        )
     except Exception as exc:  # noqa: BLE001 - the trained model must survive any evaluation error
-        meta["gold_eval"] = {**record, "state": "failed", "ended_at": _now(), "error": str(exc)[-2000:]}
+        meta["gold_eval"] = {
+            **record,
+            "state": "failed",
+            "ended_at": _now(),
+            "error": str(exc)[-2000:],
+        }
         _append(run_dir, f"!! gold-set evaluation failed (the model is kept): {exc}")
     _save(run_dir, meta, job)
 
@@ -430,7 +504,9 @@ def _prepare_remote(
     remote_run = executor.remote_dir(run_id)
     probe = executor.run(f"test -d {shlex.quote(remote_run)}", timeout=30)
     if probe.returncode != 0:
-        raise ValueError("the remote run is no longer reachable: use the local merge or train again")
+        raise ValueError(
+            "the remote run is no longer reachable: use the local merge or train again"
+        )
     _set_phase(run_dir, meta, job, "merge")
     job["progress"] = {"phase": "merge", "done": 0, "total": 0, "percent": None, "bytes_per_s": 0}
     _save(run_dir, meta, job)
@@ -443,25 +519,45 @@ def _prepare_remote(
 
     if cfg.get("auto_evaluate") and plan.get("adapter_id") == "monkeyocrv2-parsing":
         _set_phase(run_dir, meta, job, "evaluate")
-        job["progress"] = {"phase": "evaluate", "done": 0, "total": 0, "percent": None, "bytes_per_s": 0}
+        job["progress"] = {
+            "phase": "evaluate",
+            "done": 0,
+            "total": 0,
+            "percent": None,
+            "bytes_per_s": 0,
+        }
         _save(run_dir, meta, job)
-        _append(run_dir, f">> Compare base and trained weights on the training GPU before download ({remote_run}/{actual_rel})")
+        _append(
+            run_dir,
+            f">> Compare base and trained weights on the training GPU before download ({remote_run}/{actual_rel})",
+        )
         try:
             from . import training_comparison
+
             sample_count = len(training_comparison.validation_samples(run_dir))
-            meta['comparison_job'] = {'state': 'running', 'phase': 'environment', 'started_at': _now(), 'completed': 0, 'total': sample_count * 2}
+            meta["comparison_job"] = {
+                "state": "running",
+                "phase": "environment",
+                "started_at": _now(),
+                "completed": 0,
+                "total": sample_count * 2,
+            }
 
             def comparison_progress(**values):
-                target = values.pop('target')
-                done = values.pop('completed')
-                per_target = values.pop('total')
-                if values.get('phase') and values['phase'] != meta['comparison_job'].get('phase'):
-                    meta['comparison_job']['phase_started_at'] = _now()
-                meta['comparison_job']['updated_at'] = _now()
-                meta['comparison_job'].update(values, target=target,
-                    phase=values.get('phase', 'scoring'),
-                    completed=(sample_count if target == 'fine_tuned' else 0) + done,
-                    target_completed=done, target_total=per_target)
+                target = values.pop("target")
+                done = values.pop("completed")
+                per_target = values.pop("total")
+                if values.get("phase") and values["phase"] != meta["comparison_job"].get("phase"):
+                    meta["comparison_job"]["phase_started_at"] = _now()
+                meta["comparison_job"]["updated_at"] = _now()
+                meta["comparison_job"].update(
+                    values,
+                    target=target,
+                    phase=values.get("phase", "scoring"),
+                    completed=(sample_count if target == "fine_tuned" else 0) + done,
+                    target_completed=done,
+                    target_total=per_target,
+                )
                 _save(run_dir, meta, job)
 
             meta["evaluation"] = remote_eval.evaluate_on_remote(
@@ -473,18 +569,38 @@ def _prepare_remote(
                 log_file=run_dir / "prepare.log",
                 on_progress=comparison_progress,
             )
-            meta['comparison_job'].update(state='finished', phase='done', ended_at=_now(), completed=sample_count * 2,
-                                           verdict=meta['evaluation']['comparison']['verdict'])
+            meta["comparison_job"].update(
+                state="finished",
+                phase="done",
+                ended_at=_now(),
+                completed=sample_count * 2,
+                verdict=meta["evaluation"]["comparison"]["verdict"],
+            )
             _append(run_dir, ">> Automatic paired comparison completed")
         except Exception as exc:  # noqa: BLE001
             meta["evaluation"] = {"error": str(exc)[-1000:]}
-            meta['comparison_job'] = {**meta.get('comparison_job', {}), 'state': 'failed', 'phase': 'failed', 'ended_at': _now(), 'error': str(exc)[-1000:]}
+            meta["comparison_job"] = {
+                **meta.get("comparison_job", {}),
+                "state": "failed",
+                "phase": "failed",
+                "ended_at": _now(),
+                "error": str(exc)[-1000:],
+            }
             _append(run_dir, f"!! Automatic paired comparison failed: {exc}")
         _save(run_dir, meta, job)
 
     if (cfg.get("gold_eval") or {}).get("enabled"):
-        _gold_evaluate(project_id, plan, cfg, run_dir, meta, job, executor, remote_run,
-                       f"{remote_run}/{actual_rel}")
+        _gold_evaluate(
+            project_id,
+            plan,
+            cfg,
+            run_dir,
+            meta,
+            job,
+            executor,
+            remote_run,
+            f"{remote_run}/{actual_rel}",
+        )
 
     local_merged = run_dir / "checkpoints" / f"{plan['checkpoint']['name']}-merged"
     if local_merged.exists() and not custom_models._has_weights(local_merged):  # noqa: SLF001
@@ -519,7 +635,13 @@ def _prepare_remote(
     if not custom_models._has_weights(local_merged):  # noqa: SLF001
         raise ValueError("the downloaded merged model is incomplete")
     _set_phase(run_dir, meta, job, "register")
-    job["progress"] = {"phase": "register", "done": 0, "total": 0, "percent": 100.0, "bytes_per_s": 0}
+    job["progress"] = {
+        "phase": "register",
+        "done": 0,
+        "total": 0,
+        "percent": 100.0,
+        "bytes_per_s": 0,
+    }
     _save(run_dir, meta, job)
     model = custom_models.register_training_checkpoint(
         project_id,

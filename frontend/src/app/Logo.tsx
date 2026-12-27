@@ -8,7 +8,14 @@ export const MARK_PATH =
 /** Always next to the name, so it is decorative. */
 export function LogoMark({ size = 20 }: { size?: number }) {
   return (
-    <svg width={size} height={size} viewBox="0 0 32 32" aria-hidden="true" focusable="false" className="shrink-0">
+    <svg
+      width={size}
+      height={size}
+      viewBox="0 0 32 32"
+      aria-hidden="true"
+      focusable="false"
+      className="shrink-0"
+    >
       <path fill="currentColor" d={MARK_PATH} />
     </svg>
   )

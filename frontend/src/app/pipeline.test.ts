@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest'
-import { datasetUsable, buildPipeline, type PipelineInput } from './pipeline'
 import type { Project } from '../lib/types'
+import { buildPipeline, datasetUsable, type PipelineInput } from './pipeline'
 
 function project(): Project {
   return {
@@ -34,15 +34,32 @@ function input(overrides: Partial<PipelineInput> = {}): PipelineInput {
 // The prerequisites depend on the activity: a corpus can still be under review.
 describe('fine-tuning prerequisites', () => {
   it('a dataset already built unlocks training even with pages still new', () => {
-    const stages = buildPipeline(input({ dataset: { built: true, report: { pages: { with_blocks: 1 }, built_at: '2026-10-17' } as import('../lib/types').DatasetReport } }))
+    const stages = buildPipeline(
+      input({
+        dataset: {
+          built: true,
+          report: {
+            pages: { with_blocks: 1 },
+            built_at: '2026-10-17',
+          } as import('../lib/types').DatasetReport,
+        },
+      }),
+    )
     expect(stages.find((s) => s.id === 'train')?.state).toBe('current')
   })
 
   it('an approved sample allows dataset and evaluation before training', () => {
-    const stages = buildPipeline(input({ workflow: {
-      counts: { new: 2, approved: 1 }, total_pages: 3, approved_pages: 1,
-      progress: 1 / 3, next_page: null,
-    } }))
+    const stages = buildPipeline(
+      input({
+        workflow: {
+          counts: { new: 2, approved: 1 },
+          total_pages: 3,
+          approved_pages: 1,
+          progress: 1 / 3,
+          next_page: null,
+        },
+      }),
+    )
     expect(stages.find((s) => s.id === 'dataset')?.state).toBe('current')
     expect(stages.find((s) => s.id === 'evaluate')?.state).toBe('current')
     expect(stages.find((s) => s.id === 'train')?.state).toBe('blocked')
@@ -50,7 +67,13 @@ describe('fine-tuning prerequisites', () => {
 })
 
 it('an empty report does not unlock training', () => {
-  const dataset = { built: true, report: { pages: { with_blocks: 0 }, built_at: '2026-10-17' } as import('../lib/types').DatasetReport }
+  const dataset = {
+    built: true,
+    report: {
+      pages: { with_blocks: 0 },
+      built_at: '2026-10-17',
+    } as import('../lib/types').DatasetReport,
+  }
   expect(datasetUsable(dataset)).toBe(false)
   expect(buildPipeline(input({ dataset })).find((s) => s.id === 'train')?.state).toBe('blocked')
 })

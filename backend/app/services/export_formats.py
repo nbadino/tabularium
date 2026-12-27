@@ -1,4 +1,5 @@
 """Model-independent exporters (COCO layout, canonical JSON, PAGE XML 2019-07-15, ALTO v4, METS ZIP)."""
+
 from __future__ import annotations
 
 import io
@@ -14,9 +15,9 @@ from pathlib import Path
 from typing import Any
 from xml.etree.ElementTree import Element, ElementTree, SubElement, tostring
 
+from . import run_documents
 from .annotation_schema import from_records
 from .dataset_builder import _project_dir, collect_pages_with_blocks, parse_points
-from . import run_documents
 from .standoff import format_page_xml_custom
 
 PAGE_NS = "http://schema.primaresearch.org/PAGE/gts/pagecontent/2019-07-15"
@@ -125,8 +126,7 @@ def _table_cells(
         raw_cells = [c for c in resolved.get("cells", []) if isinstance(c, dict)]
         if rows_n > 0 and cols_n > 0 and raw_cells:
             phantom = {
-                int(c) for c in resolved.get("phantom_cols", [])
-                if str(c).lstrip("-").isdigit()
+                int(c) for c in resolved.get("phantom_cols", []) if str(c).lstrip("-").isdigit()
             }
             hlines = _normalized_lines(resolved, "hlines", rows_n)
             vlines = _normalized_lines(resolved, "vlines", cols_n)
@@ -211,7 +211,9 @@ def build_page_xml(
     SubElement(meta, "Created").text = timestamp
     SubElement(meta, "LastChange").text = timestamp
 
-    img_name = image_filename or str(page.get("rel_path") or Path(str(page.get("abs_path") or "")).name)
+    img_name = image_filename or str(
+        page.get("rel_path") or Path(str(page.get("abs_path") or "")).name
+    )
     page_el = SubElement(
         root,
         "Page",
@@ -271,7 +273,9 @@ def build_page_xml(
                 SubElement(cell_el, "Coords", {"points": _rect_points(x0, y0, x1, y1)})
                 cell_lines = _text_lines(text)
                 if cell_lines:
-                    _append_page_text_lines(cell_el, cell_id, cell_lines, [x0, y0, max(0.0, x1 - x0), max(0.0, y1 - y0)])
+                    _append_page_text_lines(
+                        cell_el, cell_id, cell_lines, [x0, y0, max(0.0, x1 - x0), max(0.0, y1 - y0)]
+                    )
                     SubElement(SubElement(cell_el, "TextEquiv"), "Unicode").text = text
         else:
             block_tags = (tags or {}).get(bid) or [] if bid is not None else []
@@ -351,11 +355,15 @@ def _append_alto_page(
         grid = tables_map.get(int(bid)) if bid is not None and int(bid) in tables_map else None
         cells = _table_cells(block, grid, box) if label == "Table" else []
         if label == "Table" and cells:
-            composed = SubElement(space, "ComposedBlock", {"ID": block_id, "TYPE": "table", **box_attrs})
+            composed = SubElement(
+                space, "ComposedBlock", {"ID": block_id, "TYPE": "table", **box_attrs}
+            )
             for r, c, _rowspan, _colspan, x0, y0, x1, y1, text in cells:
                 cell_id = f"{block_id}_r{r}_c{c}"
                 cell_box = [x0, y0, max(0.0, x1 - x0), max(0.0, y1 - y0)]
-                cell_block = SubElement(composed, "TextBlock", {"ID": cell_id, **_alto_box_attrs(*cell_box)})
+                cell_block = SubElement(
+                    composed, "TextBlock", {"ID": cell_id, **_alto_box_attrs(*cell_box)}
+                )
                 cell_lines = _text_lines(text)
                 if cell_lines:
                     _append_alto_text_lines(cell_block, cell_id, cell_lines, cell_box)
@@ -402,7 +410,9 @@ def build_mets_xml(
     file_sec = SubElement(root, "fileSec")
     xml_grp = SubElement(file_sec, "fileGrp", {"ID": "export", "USE": xml_format.upper()})
     has_images = any(entry.get("image_href") for entry in entries)
-    img_grp = SubElement(file_sec, "fileGrp", {"ID": "image", "USE": "IMAGE"}) if has_images else None
+    img_grp = (
+        SubElement(file_sec, "fileGrp", {"ID": "image", "USE": "IMAGE"}) if has_images else None
+    )
 
     for idx, entry in enumerate(entries, start=1):
         xml_id = f"xml_{idx}"
@@ -419,11 +429,17 @@ def build_mets_xml(
             SubElement(
                 img_file,
                 "FLocat",
-                {"LOCTYPE": "OTHER", "OTHERLOCTYPE": "SYSTEM", "xlink:href": str(entry["image_href"])},
+                {
+                    "LOCTYPE": "OTHER",
+                    "OTHERLOCTYPE": "SYSTEM",
+                    "xlink:href": str(entry["image_href"]),
+                },
             )
 
     struct_map = SubElement(root, "structMap", {"TYPE": "physical"})
-    doc_div = SubElement(struct_map, "div", {"TYPE": "document", **({"LABEL": title} if title else {})})
+    doc_div = SubElement(
+        struct_map, "div", {"TYPE": "document", **({"LABEL": title} if title else {})}
+    )
     for idx, entry in enumerate(entries, start=1):
         page_div = SubElement(
             doc_div,
@@ -514,7 +530,8 @@ def stream_archival_zip(
                         page,
                         blocks,
                         tables,
-                        image_filename=image_href or str(page.get("rel_path") or Path(str(page.get("abs_path") or "")).name),
+                        image_filename=image_href
+                        or str(page.get("rel_path") or Path(str(page.get("abs_path") or "")).name),
                         now=now,
                     )
                 else:
@@ -573,7 +590,10 @@ def export_formats(project_id: int, formats: tuple[str, ...] = ("internal", "coc
             )
             pages.append(ann.to_dict())
         path = out_dir / "annotations.json"
-        path.write_text(json.dumps({"schema_version": "1.0", "pages": pages}, ensure_ascii=False, indent=2), encoding="utf-8")
+        path.write_text(
+            json.dumps({"schema_version": "1.0", "pages": pages}, ensure_ascii=False, indent=2),
+            encoding="utf-8",
+        )
         written["internal"] = str(path)
     if "coco" in formats:
         categories: dict[str, int] = {}
@@ -581,18 +601,50 @@ def export_formats(project_id: int, formats: tuple[str, ...] = ("internal", "coc
         ann_id = 1
         for item in data.values():
             page = item["page"]
-            images.append({"id": int(page["id"]), "file_name": str(page["abs_path"]), "width": int(page["width"]), "height": int(page["height"])})
+            images.append(
+                {
+                    "id": int(page["id"]),
+                    "file_name": str(page["abs_path"]),
+                    "width": int(page["width"]),
+                    "height": int(page["height"]),
+                }
+            )
             for block in item["blocks"]:
                 points = parse_points(block["points"])
                 if len(points) < 2:
                     continue
                 label = str(block["label"])
                 categories.setdefault(label, len(categories) + 1)
-                segmentation = [coord for p in points for coord in (float(p[0]), float(p[1]))] if len(points) >= 3 else []
-                annotations.append({"id": ann_id, "image_id": int(page["id"]), "category_id": categories[label], "bbox": _bbox(points), "area": _bbox(points)[2] * _bbox(points)[3], "iscrowd": 0, **({"segmentation": [segmentation]} if segmentation else {})})
+                segmentation = (
+                    [coord for p in points for coord in (float(p[0]), float(p[1]))]
+                    if len(points) >= 3
+                    else []
+                )
+                annotations.append(
+                    {
+                        "id": ann_id,
+                        "image_id": int(page["id"]),
+                        "category_id": categories[label],
+                        "bbox": _bbox(points),
+                        "area": _bbox(points)[2] * _bbox(points)[3],
+                        "iscrowd": 0,
+                        **({"segmentation": [segmentation]} if segmentation else {}),
+                    }
+                )
                 ann_id += 1
         path = out_dir / "layout.coco.json"
-        path.write_text(json.dumps({"images": images, "annotations": annotations, "categories": [{"id": i, "name": n} for n, i in categories.items()]}, ensure_ascii=False, indent=2), encoding="utf-8")
+        path.write_text(
+            json.dumps(
+                {
+                    "images": images,
+                    "annotations": annotations,
+                    "categories": [{"id": i, "name": n} for n, i in categories.items()],
+                },
+                ensure_ascii=False,
+                indent=2,
+            ),
+            encoding="utf-8",
+        )
         written["coco"] = str(path)
     if "html" in formats:
         path = out_dir / "tables.html"
@@ -602,7 +654,9 @@ def export_formats(project_id: int, formats: tuple[str, ...] = ("internal", "coc
                 if block["label"] != "Table" or block["id"] not in item["tables"]:
                     continue
                 grid = item["tables"][block["id"]]
-                chunks.append(f"<table data-page='{item['page']['id']}' data-block='{block['id']}'>")
+                chunks.append(
+                    f"<table data-page='{item['page']['id']}' data-block='{block['id']}'>"
+                )
                 cells = {(int(c.get("r", 0)), int(c.get("c", 0))): c for c in grid.get("cells", [])}
                 for r in range(int(grid.get("rows", 0))):
                     chunks.append("<tr>")
@@ -611,9 +665,13 @@ def export_formats(project_id: int, formats: tuple[str, ...] = ("internal", "coc
                         if not cell:
                             continue
                         attrs = []
-                        if int(cell.get("rowspan", 1)) > 1: attrs.append(f"rowspan='{int(cell['rowspan'])}'")
-                        if int(cell.get("colspan", 1)) > 1: attrs.append(f"colspan='{int(cell['colspan'])}'")
-                        chunks.append(f"<td {' '.join(attrs)}>{escape(str(cell.get('text', '')))}</td>")
+                        if int(cell.get("rowspan", 1)) > 1:
+                            attrs.append(f"rowspan='{int(cell['rowspan'])}'")
+                        if int(cell.get("colspan", 1)) > 1:
+                            attrs.append(f"colspan='{int(cell['colspan'])}'")
+                        chunks.append(
+                            f"<td {' '.join(attrs)}>{escape(str(cell.get('text', '')))}</td>"
+                        )
                     chunks.append("</tr>")
                 chunks.append("</table>")
         chunks.append("</body></html>")
@@ -640,7 +698,9 @@ def export_formats(project_id: int, formats: tuple[str, ...] = ("internal", "coc
         now = datetime.now(timezone.utc).replace(microsecond=0).isoformat()
         for item in data.values():
             page = item["page"]
-            xml_bytes = build_page_xml(page, item["blocks"], item.get("tables") or {}, tags=item.get("tags"), now=now)
+            xml_bytes = build_page_xml(
+                page, item["blocks"], item.get("tables") or {}, tags=item.get("tags"), now=now
+            )
             (page_dir / f"page_{page['id']}.xml").write_bytes(xml_bytes)
         written["page"] = str(page_dir)
     return {"project_id": project_id, "formats": written}

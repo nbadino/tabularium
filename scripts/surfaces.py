@@ -15,6 +15,7 @@ truth, so nothing here can drift.
 what CI runs and what `AGENTS.md` points at: the cheap proof that a model is complete
 across the whole application, not only in the file that changed.
 """
+
 from __future__ import annotations
 
 import argparse
@@ -34,7 +35,9 @@ if not os.environ.get("TABULARIUM_ROOT"):
     os.environ["TABULARIUM_ROOT"] = tempfile.mkdtemp(prefix="tabularium-surfaces-")
 
 from app.services import (  # noqa: E402
-    model_adapters, model_support, model_surface,
+    model_adapters,
+    model_support,
+    model_surface,
 )
 
 MARKS = {"declared": "✓", "not_applicable": "○", "missing": "✗"}
@@ -47,10 +50,20 @@ SUPPORT_END = "<!-- model-support:end -->"
 
 # How the docs word the codes of `services/model_support.py`.
 RUNS_ON = {
-    "vllm": "vLLM", "sglang": "SGLang", "mlx": "MLX", "onnxruntime": "ONNX Runtime",
-    "hosted": "hosted API", "rented": "yes", "unavailable": "—",
+    "vllm": "vLLM",
+    "sglang": "SGLang",
+    "mlx": "MLX",
+    "onnxruntime": "ONNX Runtime",
+    "hosted": "hosted API",
+    "rented": "yes",
+    "unavailable": "—",
 }
-TRAINING = {"verified": "yes", "experimental": "experimental", "planned": "planned", "unavailable": "—"}
+TRAINING = {
+    "verified": "yes",
+    "experimental": "experimental",
+    "planned": "planned",
+    "unavailable": "—",
+}
 
 
 def _rows() -> list[model_surface.ModelRow]:
@@ -93,7 +106,9 @@ def _support_table() -> str:
     ]
     for row in model_support.support_rows():
         cells = [RUNS_ON[row[place]] for place in ("nvidia", "apple", "rented")]
-        lines.append(f"| {row['display_name']} | " + " | ".join(cells) + f" | {TRAINING[row['training']]} |")
+        lines.append(
+            f"| {row['display_name']} | " + " | ".join(cells) + f" | {TRAINING[row['training']]} |"
+        )
     return "\n".join(lines)
 
 
@@ -115,9 +130,9 @@ def generated_docs(rows: list[model_surface.ModelRow]) -> dict[Path, str]:
 
 def stale_docs(rows: list[model_surface.ModelRow]) -> list[str]:
     return [
-        str(path) for path, expected in generated_docs(rows).items()
-        if not (ROOT / path).is_file()
-        or (ROOT / path).read_text(encoding="utf-8") != expected
+        str(path)
+        for path, expected in generated_docs(rows).items()
+        if not (ROOT / path).is_file() or (ROOT / path).read_text(encoding="utf-8") != expected
     ]
 
 
@@ -169,7 +184,8 @@ def _check(rows: list[model_surface.ModelRow]) -> int:
     stale = stale_docs(rows)
     if stale:
         print(
-            "generated tables are out of date: " + ", ".join(stale)
+            "generated tables are out of date: "
+            + ", ".join(stale)
             + "\nRun: python scripts/surfaces.py --update-docs",
             file=sys.stderr,
         )
@@ -184,11 +200,13 @@ def main(argv: list[str] | None = None) -> int:
     parser.add_argument("--json", action="store_true", help="machine-readable output")
     parser.add_argument("--check", action="store_true", help="exit 1 if a surface is missing")
     parser.add_argument(
-        "--update-docs", action="store_true",
+        "--update-docs",
+        action="store_true",
         help="rewrite the matrix and the model tables in README.md and docs/models.md",
     )
     parser.add_argument(
-        "--write", metavar="PATH",
+        "--write",
+        metavar="PATH",
         help="write the markdown matrix to a file (generated: never edit it by hand)",
     )
     args = parser.parse_args(argv)

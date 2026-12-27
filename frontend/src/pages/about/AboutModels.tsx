@@ -9,11 +9,20 @@ type Runs = 'vllm' | 'sglang' | 'mlx' | 'onnxruntime' | 'hosted' | 'rented' | 'u
 type Training = 'verified' | 'experimental' | 'planned' | 'unavailable'
 
 /** One row of `GET /api/models/support` (backend `services/model_support.py`). */
-export type ModelSupport = { adapter_id: string; display_name: string; training: Training } & Record<Place, Runs>
+export type ModelSupport = {
+  adapter_id: string
+  display_name: string
+  training: Training
+} & Record<Place, Runs>
 
 const PLACES: readonly Place[] = ['nvidia', 'apple', 'rented']
 /** Product names, the same in every language; the other values are worded by the dictionary. */
-const RUNTIMES: Partial<Record<Runs, string>> = { vllm: 'vLLM', sglang: 'SGLang', mlx: 'MLX', onnxruntime: 'ONNX Runtime' }
+const RUNTIMES: Partial<Record<Runs, string>> = {
+  vllm: 'vLLM',
+  sglang: 'SGLang',
+  mlx: 'MLX',
+  onnxruntime: 'ONNX Runtime',
+}
 
 export function AboutModels() {
   const { t } = useI18n()
@@ -26,7 +35,9 @@ export function AboutModels() {
     apiGet<{ items: ModelSupport[] }>('/models/support')
       .then((r) => alive && setModels(r.items))
       .catch((e) => alive && setError(e))
-    return () => { alive = false }
+    return () => {
+      alive = false
+    }
   }, [])
 
   return (
@@ -40,11 +51,21 @@ export function AboutModels() {
           <div className="about-bar">
             <div className="about-seg" role="group" aria-label={t('about.hardware')}>
               {PLACES.map((p) => (
-                <button key={p} type="button" aria-pressed={p === place} onClick={() => setPlace(p)}>{t(`about.${p}`)}</button>
+                <button
+                  key={p}
+                  type="button"
+                  aria-pressed={p === place}
+                  onClick={() => setPlace(p)}
+                >
+                  {t(`about.${p}`)}
+                </button>
               ))}
             </div>
             <p role="status">
-              {t('about.count', { ok: models.filter((m) => m[place] !== 'unavailable').length, all: models.length })}
+              {t('about.count', {
+                ok: models.filter((m) => m[place] !== 'unavailable').length,
+                all: models.length,
+              })}
               {place !== 'apple' && ` ${t('about.countCustom')}`}
             </p>
           </div>
@@ -53,7 +74,9 @@ export function AboutModels() {
               <li key={m.adapter_id} data-off={m[place] === 'unavailable' || undefined}>
                 <span>
                   <b>{m.display_name}</b>
-                  {m.training !== 'unavailable' && <small>{t(`about.training.${m.training}`)}</small>}
+                  {m.training !== 'unavailable' && (
+                    <small>{t(`about.training.${m.training}`)}</small>
+                  )}
                 </span>
                 <small>{RUNTIMES[m[place]] ?? t(`about.runs.${m[place]}`)}</small>
               </li>

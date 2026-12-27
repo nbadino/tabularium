@@ -22,7 +22,12 @@ function columnLetter(c: number): string {
   return out
 }
 
-export function ConsensusHistory({ items, canEdit, onRevert, onComment }: {
+export function ConsensusHistory({
+  items,
+  canEdit,
+  onRevert,
+  onComment,
+}: {
   /** Newest first. */
   items: ConsensusDecision[]
   canEdit: boolean
@@ -49,13 +54,16 @@ export function ConsensusHistory({ items, canEdit, onRevert, onComment }: {
   const where = (item: ConsensusDecision) => {
     if (item.cluster_id != null) return t('consensus.history.area', { n: item.cluster_id + 1 })
     const cells = item.after?.cells ?? item.before?.cells ?? []
-    if (cells.length === 1) return t('consensus.history.cell', { cell: `${columnLetter(cells[0].c)}${cells[0].r + 1}` })
+    if (cells.length === 1)
+      return t('consensus.history.cell', { cell: `${columnLetter(cells[0].c)}${cells[0].r + 1}` })
     if (cells.length > 1) return tn('consensus.history.cells', cells.length)
     return ''
   }
   const when = (iso: string) => {
     const date = new Date(iso)
-    return Number.isNaN(date.getTime()) ? iso : date.toLocaleString(locale, { dateStyle: 'short', timeStyle: 'short' })
+    return Number.isNaN(date.getTime())
+      ? iso
+      : date.toLocaleString(locale, { dateStyle: 'short', timeStyle: 'short' })
   }
 
   const send = async () => {
@@ -87,21 +95,30 @@ export function ConsensusHistory({ items, canEdit, onRevert, onComment }: {
   }
 
   return (
-    <details className="border-t border-[color:var(--color-rule-strong)] p-2.5 text-[12px]" data-testid="consensus-history">
+    <details
+      className="border-t border-[color:var(--color-rule-strong)] p-2.5 text-[12px]"
+      data-testid="consensus-history"
+    >
       <summary className="cursor-pointer text-[11px] font-semibold uppercase tracking-wide text-[color:var(--color-ink-3)]">
         {t('consensus.history.title', { n: items.length })}
       </summary>
-      <p className="mt-1 text-[11px] text-[color:var(--color-ink-3)]">{t('consensus.history.hint')}</p>
+      <p className="mt-1 text-[11px] text-[color:var(--color-ink-3)]">
+        {t('consensus.history.hint')}
+      </p>
 
       {canEdit && (
         <div className="mt-2 space-y-1">
           {replyTo && (
             <div className="flex items-center gap-2 text-[11px] text-[color:var(--color-ink-2)]">
               <span>{t('consensus.history.replyingTo', { name: nameOf(replyTo) })}</span>
-              <button type="button" className="underline" onClick={() => setReplyTo(null)}>{t('consensus.history.cancelReply')}</button>
+              <button type="button" className="underline" onClick={() => setReplyTo(null)}>
+                {t('consensus.history.cancelReply')}
+              </button>
             </div>
           )}
-          <label className="sr-only" htmlFor="consensus-history-comment">{t('consensus.history.commentLabel')}</label>
+          <label className="sr-only" htmlFor="consensus-history-comment">
+            {t('consensus.history.commentLabel')}
+          </label>
           <textarea
             id="consensus-history-comment"
             className="input w-full text-[12px]"
@@ -111,7 +128,12 @@ export function ConsensusHistory({ items, canEdit, onRevert, onComment }: {
             placeholder={t('consensus.history.commentPlaceholder')}
             onChange={(e) => setText(e.target.value)}
           />
-          <button type="button" className="btn" disabled={busy || !text.trim()} onClick={() => void send()}>
+          <button
+            type="button"
+            className="btn"
+            disabled={busy || !text.trim()}
+            onClick={() => void send()}
+          >
             {t('consensus.history.send')}
           </button>
         </div>
@@ -125,47 +147,96 @@ export function ConsensusHistory({ items, canEdit, onRevert, onComment }: {
             const revertedBy = item.reverted_by != null ? byId.get(item.reverted_by) : undefined
             const place = where(item)
             return (
-              <li key={item.id} className={`border-l-2 pl-2 ${item.reverted_by != null ? 'border-[color:var(--color-rule)] opacity-70' : 'border-[color:var(--color-rule-strong)]'}`} data-testid="decision">
+              <li
+                key={item.id}
+                className={`border-l-2 pl-2 ${item.reverted_by != null ? 'border-[color:var(--color-rule)] opacity-70' : 'border-[color:var(--color-rule-strong)]'}`}
+                data-testid="decision"
+              >
                 <div className="flex flex-wrap items-baseline gap-x-2">
-                  <span className={`font-semibold ${item.reverted_by != null ? 'line-through' : ''}`}>{describe(item)}</span>
+                  <span
+                    className={`font-semibold ${item.reverted_by != null ? 'line-through' : ''}`}
+                  >
+                    {describe(item)}
+                  </span>
                   {place && <span className="text-[color:var(--color-ink-2)]">{place}</span>}
                   {item.about_id != null && item.kind === 'comment' && (
-                    <span className="mono text-[11px] text-[color:var(--color-ink-3)]">{t('consensus.history.about', { id: item.about_id })}</span>
+                    <span className="mono text-[11px] text-[color:var(--color-ink-3)]">
+                      {t('consensus.history.about', { id: item.about_id })}
+                    </span>
                   )}
-                  <span className="mono text-[11px] text-[color:var(--color-ink-3)]">#{item.id}</span>
+                  <span className="mono text-[11px] text-[color:var(--color-ink-3)]">
+                    #{item.id}
+                  </span>
                 </div>
                 <div className="text-[11px] text-[color:var(--color-ink-2)]">
                   {nameOf(item)} · <time dateTime={item.created_at}>{when(item.created_at)}</time>
-                  {revertedBy && <> · {t('consensus.history.reverted', { name: nameOf(revertedBy) })}</>}
+                  {revertedBy && (
+                    <> · {t('consensus.history.reverted', { name: nameOf(revertedBy) })}</>
+                  )}
                 </div>
                 {item.comment && <p className="mt-0.5 whitespace-pre-wrap">{item.comment}</p>}
                 {canEdit && (
                   <div className="mt-0.5 flex flex-wrap items-center gap-x-3 text-[11px]">
                     {item.revertible && confirming !== item.id && (
-                      <button type="button" className="font-semibold underline" onClick={() => { setConfirming(item.id); setReason('') }}>
+                      <button
+                        type="button"
+                        className="font-semibold underline"
+                        onClick={() => {
+                          setConfirming(item.id)
+                          setReason('')
+                        }}
+                      >
                         {t('consensus.history.revert')}
                       </button>
                     )}
-                    {!item.revertible && item.reverted_by == null && (item.kind === 'adopt_page' || item.kind === 'removed' || item.kind === 'use_model') && (
-                      <span className="text-[color:var(--color-ink-3)]">{t('consensus.history.notRevertible')}</span>
-                    )}
-                    <button type="button" className="underline" onClick={() => setReplyTo(item)}>{t('consensus.history.reply')}</button>
+                    {!item.revertible &&
+                      item.reverted_by == null &&
+                      (item.kind === 'adopt_page' ||
+                        item.kind === 'removed' ||
+                        item.kind === 'use_model') && (
+                        <span className="text-[color:var(--color-ink-3)]">
+                          {t('consensus.history.notRevertible')}
+                        </span>
+                      )}
+                    <button type="button" className="underline" onClick={() => setReplyTo(item)}>
+                      {t('consensus.history.reply')}
+                    </button>
                   </div>
                 )}
                 {confirming === item.id && (
-                  <div className="mt-1 space-y-1 border border-[color:var(--color-rule-strong)] p-2" role="group" aria-label={t('consensus.history.revert')}>
+                  <div
+                    className="mt-1 space-y-1 border border-[color:var(--color-rule-strong)] p-2"
+                    role="group"
+                    aria-label={t('consensus.history.revert')}
+                  >
                     <p>
                       {item.kind === 'add_table'
-                        ? t('consensus.history.revertTableConfirm', { model: item.model_name ?? '' })
+                        ? t('consensus.history.revertTableConfirm', {
+                            model: item.model_name ?? '',
+                          })
                         : t('consensus.history.revertConfirm', { name: nameOf(item) })}
                     </p>
                     <label className="block text-[11px]">
                       {t('consensus.history.revertCommentLabel')}
-                      <input className="input mt-0.5 w-full" maxLength={2000} value={reason} onChange={(e) => setReason(e.target.value)} />
+                      <input
+                        className="input mt-0.5 w-full"
+                        maxLength={2000}
+                        value={reason}
+                        onChange={(e) => setReason(e.target.value)}
+                      />
                     </label>
                     <div className="flex gap-2">
-                      <button type="button" className="btn btn-primary" disabled={busy} onClick={() => void revert(item)}>{t('consensus.history.revertAccept')}</button>
-                      <button type="button" className="btn" onClick={() => setConfirming(null)}>{t('consensus.history.cancel')}</button>
+                      <button
+                        type="button"
+                        className="btn btn-primary"
+                        disabled={busy}
+                        onClick={() => void revert(item)}
+                      >
+                        {t('consensus.history.revertAccept')}
+                      </button>
+                      <button type="button" className="btn" onClick={() => setConfirming(null)}>
+                        {t('consensus.history.cancel')}
+                      </button>
                     </div>
                   </div>
                 )}

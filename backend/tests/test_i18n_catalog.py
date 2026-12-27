@@ -4,12 +4,12 @@ Tabularium speaks three languages in the messages the backend sends to the UI to
 in Italian and absent in French does not produce an error: it produces the *key* on the screen,
 or an Italian sentence inside a French interface. It is a silent error, so a test catches it.
 """
+
 from __future__ import annotations
 
 import re
 
 import pytest
-
 from app.services import i18n
 
 # `{name}` placeholders: they must be the same in all the languages, otherwise a translation
@@ -77,7 +77,10 @@ def test_every_constant_error_detail_is_in_the_catalog():
     untranslated = []
     for path in app.rglob("*.py"):
         for node in ast.walk(ast.parse(path.read_text(encoding="utf-8"))):
-            if not (isinstance(node, ast.Call) and getattr(node.func, "id", getattr(node.func, "attr", "")) == "HTTPException"):
+            if not (
+                isinstance(node, ast.Call)
+                and getattr(node.func, "id", getattr(node.func, "attr", "")) == "HTTPException"
+            ):
                 continue
             for kw in node.keywords:
                 value = getattr(kw.value, "value", None)
@@ -127,8 +130,12 @@ def test_no_raw_http_exception_raises_in_backend_app() -> None:
                 continue
             func_name = getattr(node.func, "id", getattr(node.func, "attr", ""))
             if func_name == "HTTPException":
-                violations.append(f"{path.relative_to(app_dir)}:{node.lineno} raw HTTPException(...)")
-    assert not violations, "Use AppError or raise_mapped_error instead of HTTPException:\n" + "\n".join(violations)
+                violations.append(
+                    f"{path.relative_to(app_dir)}:{node.lineno} raw HTTPException(...)"
+                )
+    assert not violations, (
+        "Use AppError or raise_mapped_error instead of HTTPException:\n" + "\n".join(violations)
+    )
 
 
 def test_all_app_error_codes_are_registered() -> None:
@@ -158,7 +165,9 @@ def test_all_app_error_codes_are_registered() -> None:
                     code_node = kw.value
             if isinstance(code_node, ast.Constant) and isinstance(code_node.value, str):
                 if code_node.value not in ERROR_CODES:
-                    unregistered.append(f"{path.relative_to(app_dir)}:{node.lineno} {code_node.value!r}")
+                    unregistered.append(
+                        f"{path.relative_to(app_dir)}:{node.lineno} {code_node.value!r}"
+                    )
     assert not unregistered, "Unregistered error codes:\n" + "\n".join(unregistered)
 
 
@@ -184,6 +193,7 @@ def test_no_hardcoded_italian_msg_calls_in_backend_app() -> None:
                 if kw.arg == "lang":
                     lang_node = kw.value
             if isinstance(lang_node, ast.Constant) and lang_node.value == "it":
-                violations.append(f"{path.relative_to(app_dir)}:{node.lineno} hardcoded msg(..., 'it')")
+                violations.append(
+                    f"{path.relative_to(app_dir)}:{node.lineno} hardcoded msg(..., 'it')"
+                )
     assert not violations, "Do not hardcode 'it' in i18n.msg():\n" + "\n".join(violations)
-

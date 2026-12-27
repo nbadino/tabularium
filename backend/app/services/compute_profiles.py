@@ -1,22 +1,20 @@
 """Atomic compute profiles for inference and training."""
+
 from __future__ import annotations
 
 import json
 import os
 from datetime import datetime, timezone
 
-from fastapi import HTTPException
-
 from .. import config
 from ..adapters import compute_profiles as profilestore
 from ..adapters import store
 from ..db import connect
+from ..errors import AppError
 from . import audit
-from .i18n import msg
 from .inference import VllmClient
 from .model_adapters import get_adapter
 from .url_security import validate_endpoint
-from ..errors import AppError
 
 
 def _now() -> str:
@@ -30,6 +28,7 @@ def _out(row) -> dict:
     ref = d.get("credential_ref")
     if ref and str(ref).startswith("vault:"):
         from . import vault
+
         d["has_credential"] = vault.has(ref)
     elif ref and str(ref).startswith("env:"):
         d["has_credential"] = bool(os.environ.get(str(ref)[4:]))
@@ -89,8 +88,11 @@ def create_profile(payload: dict, actor: dict | None = None) -> dict:
         profile_id = profilestore.insert(payload, conn)
         row = profilestore.get(profile_id, conn)
         audit.record(
-            conn, actor, "compute_profile.created",
-            resource_type="compute_profile", resource_id=profile_id,
+            conn,
+            actor,
+            "compute_profile.created",
+            resource_type="compute_profile",
+            resource_id=profile_id,
         )
     return _out(row)
 
@@ -100,18 +102,23 @@ def activate(profile_id: int, actor: dict | None = None) -> dict:
     with connect() as conn:
         row = profilestore.get(profile_id, conn)
         if row is None:
-            raise AppError(404, 'compute_profile_not_found')
+            raise AppError(404, "compute_profile_not_found")
         endpoint = validate_endpoint(row["endpoint"])
         try:
             adapter = get_adapter(row["model_adapter_id"])
         except ValueError as exc:
             # A stored profile can outlive its model (a removed adapter).
-            raise AppError(409, 'profile_adapter_unavailable', params={'name': row['model_adapter_id']}) from exc
+            raise AppError(
+                409, "profile_adapter_unavailable", params={"name": row["model_adapter_id"]}
+            ) from exc
         key = _credential(row["credential_ref"])
         if row["credential_ref"] == "meta:inference_api_key":
             from . import inference
+
             key = inference.get_inference_config().get("api_key", "")
-        client = VllmClient(url=endpoint, model=row["served_model_name"], api_key=key, timeout=10, adapter=adapter)
+        client = VllmClient(
+            url=endpoint, model=row["served_model_name"], api_key=key, timeout=10, adapter=adapter
+        )
         health = client.test_connection(timeout=10)
         now = _now()
         if not health.get("ok"):
@@ -131,5 +138,12 @@ def activate(profile_id: int, actor: dict | None = None) -> dict:
             ("inference_enabled", "1"),
         ):
             store.put_raw(key, value, conn)
-        audit.record(conn, actor, "compute_profile.activated", resource_type="compute_profile", resource_id=profile_id, payload={"previous": "rollback_available_in_history"})
+        audit.record(
+            conn,
+            actor,
+            "compute_profile.activated",
+            resource_type="compute_profile",
+            resource_id=profile_id,
+            payload={"previous": "rollback_available_in_history"},
+        )
         return _out(profilestore.get(profile_id, conn))

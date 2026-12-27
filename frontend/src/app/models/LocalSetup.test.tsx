@@ -1,16 +1,23 @@
 // @vitest-environment jsdom
-import { afterEach, describe, expect, it, vi } from 'vitest'
+
 import { cleanup, render, screen } from '@testing-library/react'
+import { afterEach, describe, expect, it, vi } from 'vitest'
 import '@testing-library/jest-dom/vitest'
+import { TestQueryProvider } from '../../test/queryWrapper'
 import { LocalSetup } from './LocalSetup'
 import type { ModelItem } from './registry'
-import { TestQueryProvider } from '../../test/queryWrapper'
 
 vi.mock('../../lib/api', async (importOriginal) => {
   const actual = await importOriginal<typeof import('../../lib/api')>()
   return {
     ...actual,
-    apiGet: vi.fn(async () => ({ running: false, adapter_id: null, port: null, pid: null, error: null })),
+    apiGet: vi.fn(async () => ({
+      running: false,
+      adapter_id: null,
+      port: null,
+      pid: null,
+      error: null,
+    })),
   }
 })
 
@@ -52,22 +59,43 @@ const reader: ModelItem = {
 
 describe('LocalSetup', () => {
   it('tells how to install a model that has no repository to download', async () => {
-    render(<TestQueryProvider><LocalSetup model={reader} onChanged={vi.fn(async () => {})} /></TestQueryProvider>)
-    expect(await screen.findByText(/tabularium models import .* --adapter indra-lloyds/)).toBeInTheDocument()
+    render(
+      <TestQueryProvider>
+        <LocalSetup model={reader} onChanged={vi.fn(async () => {})} />
+      </TestQueryProvider>,
+    )
+    expect(
+      await screen.findByText(/tabularium models import .* --adapter indra-lloyds/),
+    ).toBeInTheDocument()
     // No download button: there is nothing to download.
-    expect(screen.queryByRole('button', { name: /^(Download|Scarica|Télécharger)/ })).not.toBeInTheDocument()
+    expect(
+      screen.queryByRole('button', { name: /^(Download|Scarica|Télécharger)/ }),
+    ).not.toBeInTheDocument()
   })
 
   it('does not talk about vLLM for an ONNX Runtime model', async () => {
-    render(<TestQueryProvider><LocalSetup model={reader} onChanged={vi.fn(async () => {})} /></TestQueryProvider>)
+    render(
+      <TestQueryProvider>
+        <LocalSetup model={reader} onChanged={vi.fn(async () => {})} />
+      </TestQueryProvider>,
+    )
     expect(await screen.findByText(/server ONNX Runtime/)).toBeInTheDocument()
     expect(screen.queryByText(/vLLM/)).not.toBeInTheDocument()
   })
 
   it('does not announce a download for a checkpoint on this machine', async () => {
     const path = '/data/runs/run_1/checkpoints/checkpoint-3-merged'
-    render(<TestQueryProvider><LocalSetup model={{ ...reader, local: { ...reader.local, runtime: 'mlx-vlm', mlx_repo: path } }} onChanged={vi.fn(async () => {})} /></TestQueryProvider>)
-    expect(await screen.findByText(new RegExp(`già su questo computer, in ${path}`))).toBeInTheDocument()
+    render(
+      <TestQueryProvider>
+        <LocalSetup
+          model={{ ...reader, local: { ...reader.local, runtime: 'mlx-vlm', mlx_repo: path } }}
+          onChanged={vi.fn(async () => {})}
+        />
+      </TestQueryProvider>,
+    )
+    expect(
+      await screen.findByText(new RegExp(`già su questo computer, in ${path}`)),
+    ).toBeInTheDocument()
     expect(screen.queryByText(/Hugging Face/)).not.toBeInTheDocument()
   })
 })

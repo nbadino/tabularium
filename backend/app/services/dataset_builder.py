@@ -7,35 +7,34 @@ Rules (from docs/spec/50-datasets.md and docs/spec/10-official-conventions.md):
 - families: layout (whole page), text_rec (crops with transcription), table (crops with OTSL),
   formula (optional)
 """
+
 from __future__ import annotations
 
-import json
 import hashlib
+import json
 import random
 import shutil
 import sqlite3
 import tempfile
-from .table_provenance import with_cell_provenance
-
 from datetime import datetime, timezone
 from pathlib import Path
 
-from . import labeling
-from ..domain import otsl as otslmod
-from . import pages as pagesvc
-from .model_adapters import get_adapter
-from . import train_recipes
-from .i18n import msg
 from .. import config
 from ..adapters import exports as exportstore
 from ..adapters import projects as projectstore
+from ..domain import otsl as otslmod
+from . import labeling, train_recipes
+from . import pages as pagesvc
+from .i18n import msg
+from .model_adapters import get_adapter
+from .table_provenance import with_cell_provenance
 
-LAYOUT_PROMPT = "Please output the categories and coordinates of the document elements in reading order."
+LAYOUT_PROMPT = (
+    "Please output the categories and coordinates of the document elements in reading order."
+)
 TEXT_PROMPT = "Please output the text content from the image."
 TABLE_PROMPT = "Please extract the table from the image and represent it in OTSL format."
-FORMULA_PROMPT = (
-    "Please write out the expression of the formula in the image using LaTeX format."
-)
+FORMULA_PROMPT = "Please write out the expression of the formula in the image using LaTeX format."
 
 
 def _training_prompt(recipe, adapter, task: str, label: str | None = None) -> str:
@@ -56,12 +55,15 @@ def _training_prompt(recipe, adapter, task: str, label: str | None = None) -> st
         prompt = adapter.prompt_for(task, label)
     except NotImplementedError:
         prompt = None
-    return prompt or {
-        "layout": LAYOUT_PROMPT,
-        "text": TEXT_PROMPT,
-        "table": TABLE_PROMPT,
-        "formula": FORMULA_PROMPT,
-    }[task]
+    return (
+        prompt
+        or {
+            "layout": LAYOUT_PROMPT,
+            "text": TEXT_PROMPT,
+            "table": TABLE_PROMPT,
+            "formula": FORMULA_PROMPT,
+        }[task]
+    )
 
 
 def _project_label_info(project_id: int) -> dict:
@@ -279,7 +281,9 @@ def collect_pages_with_blocks(project_id: int) -> dict[int, dict]:
         tables = entry["tables"]
         for block in entry["blocks"]:
             if block["id"] in tables:
-                tables[block["id"]] = with_cell_provenance(tables[block["id"]], block["prefill_source"])
+                tables[block["id"]] = with_cell_provenance(
+                    tables[block["id"]], block["prefill_source"]
+                )
     return page_data
 
 
@@ -323,7 +327,9 @@ def snapshot_staleness(project_id: int, report: dict | None) -> dict | None:
         eligible = {pid: st for pid, st in eligible.items() if pid in in_scope}
     since = built.strftime("%Y-%m-%d %H:%M:%S")
     changed = {
-        pid: at for pid, at in exportstore.page_changes_since(project_id, since).items() if pid in eligible
+        pid: at
+        for pid, at in exportstore.page_changes_since(project_id, since).items()
+        if pid in eligible
     }
     try:
         snapshot_pages = int((report.get("pages") or {}).get("with_blocks") or 0)
@@ -352,7 +358,11 @@ def pilot_page_ids(project_id: int) -> set[int]:
 
 
 def compute_split(
-    project_id: int, split_ratio: float = 0.90, seed: int = 42, strategy: str = "page", approved_only: bool = False,
+    project_id: int,
+    split_ratio: float = 0.90,
+    seed: int = 42,
+    strategy: str = "page",
+    approved_only: bool = False,
     page_filter: set[int] | None = None,
 ) -> tuple[set[int], set[int]]:
     """Deterministic split per page or editorial group.
@@ -367,7 +377,11 @@ def compute_split(
     protected_gold = gold_page_ids(project_id)
     page_data = {pid: data for pid, data in page_data.items() if pid not in protected_gold}
     if approved_only:
-        page_data = {pid: data for pid, data in page_data.items() if data["page"]["status"] in {"approved", "exported"}}
+        page_data = {
+            pid: data
+            for pid, data in page_data.items()
+            if data["page"]["status"] in {"approved", "exported"}
+        }
     rng = random.Random(seed)
     page_ids = sorted(page_data)
     if not page_ids:
@@ -404,7 +418,11 @@ def compute_split(
         # With a single group an independent validation cannot be promised; we keep the
         # historical behaviour anyway.
         shuffled = [pid for gid in group_ids for pid in groups[gid]]
-        n_train = max(1, min(len(shuffled) - 1, int(len(shuffled) * split_ratio))) if len(shuffled) > 1 else 1
+        n_train = (
+            max(1, min(len(shuffled) - 1, int(len(shuffled) * split_ratio)))
+            if len(shuffled) > 1
+            else 1
+        )
         return set(shuffled[:n_train]), set(shuffled[n_train:])
     n_train = max(1, min(len(group_ids) - 1, int(len(group_ids) * split_ratio)))
     train_groups = set(group_ids[:n_train])
@@ -471,7 +489,6 @@ def build_datasets(
     if scope_ids is not None:
         page_data = {pid: data for pid, data in page_data.items() if pid in scope_ids}
     collection_scope["pages"] = len(page_data)
-    pages = [d["page"] for d in page_data.values()]
     total_pages = exportstore.page_count(project_id)
 
     # --- split per page --------------------------------------------------------
@@ -479,15 +496,18 @@ def build_datasets(
     if scope_ids is not None:
         page_filter = scope_ids if page_filter is None else page_filter & scope_ids
     train_ids, val_ids = compute_split(
-        project_id, split_ratio, seed, split_strategy, approved_only=approved_only,
+        project_id,
+        split_ratio,
+        seed,
+        split_strategy,
+        approved_only=approved_only,
         page_filter=page_filter,
     )
     page_ids = sorted(page_data)
 
     # --- famiglie -------------------------------------------------------------
     families: dict[str, dict[str, list[dict]]] = {
-        name: {"train": [], "val": []}
-        for name in ("layout", "text_rec", "table", "formula")
+        name: {"train": [], "val": []} for name in ("layout", "text_rec", "table", "formula")
     }
     crops_generated = 0
     table_variants = {"full": 0, "bands": 0, "without_boundaries": 0}
@@ -507,9 +527,7 @@ def build_datasets(
         for block in data["blocks"]:
             points = parse_points(block["points"])
             if not points:
-                warnings.append(
-                    msg("points_missing", lang, id=block["id"])
-                )
+                warnings.append(msg("points_missing", lang, id=block["id"]))
                 continue
             try:
                 bbox = _normalize_bbox(points, page["width"], page["height"])
@@ -520,10 +538,10 @@ def build_datasets(
         if layout_items:
             img = _page_image_path(page, crops_dir, warnings, lang=lang)
             if img:
-                content = json.dumps(
-                    layout_items, ensure_ascii=False, separators=(",", ":")
+                content = json.dumps(layout_items, ensure_ascii=False, separators=(",", ":"))
+                families["layout"][split].append(
+                    _sample(img, _training_prompt(recipe, adapter, "layout"), content)
                 )
-                families["layout"][split].append(_sample(img, _training_prompt(recipe, adapter, "layout"), content))
 
         # RITAGLI: text_rec / table / formula
         for block in data["blocks"]:
@@ -542,43 +560,49 @@ def build_datasets(
                     continue
                 if exclude_unclear_gap:
                     block_tags = (data.get("tags") or {}).get(block["id"]) or []
-                    flagged_types = sorted({
-                        str(t.get("tag_type"))
-                        for t in block_tags
-                        if t.get("tag_type") in {"unclear", "gap"}
-                    })
+                    flagged_types = sorted(
+                        {
+                            str(t.get("tag_type"))
+                            for t in block_tags
+                            if t.get("tag_type") in {"unclear", "gap"}
+                        }
+                    )
                     if flagged_types:
-                        text_exclusions.append({
-                            "page_id": pid,
-                            "block_id": block["id"],
-                            "reason": "unclear_or_gap",
-                            "tag_types": flagged_types,
-                        })
+                        text_exclusions.append(
+                            {
+                                "page_id": pid,
+                                "block_id": block["id"],
+                                "reason": "unclear_or_gap",
+                                "tag_types": flagged_types,
+                            }
+                        )
                         continue
                 img = _write_crop(page, block["id"], points, crops_dir, warnings, lang=lang)
                 if img:
-                    families["text_rec"][split].append(_sample(img, _training_prompt(recipe, adapter, "text", label), content))
+                    families["text_rec"][split].append(
+                        _sample(img, _training_prompt(recipe, adapter, "text", label), content)
+                    )
                     crops_generated += 1
 
             elif label == "Table":
                 grid = data["tables"].get(block["id"])
                 if not grid or not grid.get("cells"):
-                    table_exclusions.append({'page_id': pid, 'block_id': block['id'], 'reason': 'missing_grid'})
-                    warnings.append(
-                        msg("table_grid_missing_skip", lang, id=block["id"])
+                    table_exclusions.append(
+                        {"page_id": pid, "block_id": block["id"], "reason": "missing_grid"}
                     )
+                    warnings.append(msg("table_grid_missing_skip", lang, id=block["id"]))
                     continue
                 try:
                     otsl_str = otslmod.grid_to_otsl(grid)
                 except ValueError as exc:
-                    table_exclusions.append({'page_id': pid, 'block_id': block['id'], 'reason': 'invalid_grid'})
+                    table_exclusions.append(
+                        {"page_id": pid, "block_id": block["id"], "reason": "invalid_grid"}
+                    )
                     warnings.append(msg("table_error", lang, id=block["id"], exc=exc))
                     continue
                 # Count for the report, with a warning when the text proposed by the OCR/model
                 # has not been through the annotator yet.
-                text_cells = [
-                    c for c in grid.get("cells", []) if (c.get("text") or "").strip()
-                ]
+                text_cells = [c for c in grid.get("cells", []) if (c.get("text") or "").strip()]
                 unverified = [c for c in text_cells if c.get("verified") is False]
                 # On an "approved only" build the target must be what a person verified. A cell
                 # with unverified prefill is not ground truth: better to lose that table (and
@@ -586,7 +610,15 @@ def build_datasets(
                 # the exploratory export remains, but the warning says how many cells were not
                 # checked.
                 if approved_only and unverified:
-                    table_exclusions.append({'page_id': pid, 'block_id': block['id'], 'reason': 'unverified_cells', 'unverified_cells': len(unverified), 'text_cells': len(text_cells)})
+                    table_exclusions.append(
+                        {
+                            "page_id": pid,
+                            "block_id": block["id"],
+                            "reason": "unverified_cells",
+                            "unverified_cells": len(unverified),
+                            "text_cells": len(text_cells),
+                        }
+                    )
                     warnings.append(
                         msg(
                             "table_unverified_skip",
@@ -613,11 +645,17 @@ def build_datasets(
                 if include_full_tables:
                     img = _write_crop(page, block["id"], points, crops_dir, warnings, lang=lang)
                     if img:
-                        families["table"][split].append(_sample(img, _training_prompt(recipe, adapter, "table", label), otsl_str))
+                        families["table"][split].append(
+                            _sample(
+                                img, _training_prompt(recipe, adapter, "table", label), otsl_str
+                            )
+                        )
                         crops_generated += 1
                         table_variants["full"] += 1
                     else:
-                        table_exclusions.append({'page_id': pid, 'block_id': block['id'], 'reason': 'crop_failed'})
+                        table_exclusions.append(
+                            {"page_id": pid, "block_id": block["id"], "reason": "crop_failed"}
+                        )
 
                 windows = table_band_windows(
                     grid, rows_per_band=table_band_rows, overlap=table_band_overlap
@@ -626,7 +664,13 @@ def build_datasets(
                 if windows and len(hlines) != int(grid.get("rows", 0)) + 1:
                     table_variants["without_boundaries"] += 1
                     if not include_full_tables:
-                        table_exclusions.append({'page_id': pid, 'block_id': block['id'], 'reason': 'missing_verified_boundaries'})
+                        table_exclusions.append(
+                            {
+                                "page_id": pid,
+                                "block_id": block["id"],
+                                "reason": "missing_verified_boundaries",
+                            }
+                        )
                         warnings.append(msg("table_band_no_boundaries", lang, id=block["id"]))
                     windows = []
                 for start, end in windows:
@@ -639,8 +683,15 @@ def build_datasets(
                         warnings.append(msg("table_error", lang, id=block["id"], exc=exc))
                         continue
                     band_img = _write_table_band_crop(
-                        page, block["id"], points, hlines, start, end,
-                        crops_dir, warnings, lang,
+                        page,
+                        block["id"],
+                        points,
+                        hlines,
+                        start,
+                        end,
+                        crops_dir,
+                        warnings,
+                        lang,
                     )
                     if band_img:
                         families["table"][split].append(
@@ -662,7 +713,9 @@ def build_datasets(
                     content = f"${content}$"
                 img = _write_crop(page, block["id"], points, crops_dir, warnings, lang=lang)
                 if img:
-                    families["formula"][split].append(_sample(img, _training_prompt(recipe, adapter, "formula", label), content))
+                    families["formula"][split].append(
+                        _sample(img, _training_prompt(recipe, adapter, "formula", label), content)
+                    )
                     crops_generated += 1
 
     # --- atomic write (one file per family and per split) ------------------------
@@ -695,7 +748,10 @@ def build_datasets(
     # An empty export is not a silent success: without this warning the report looks clean and
     # the page declares "built" a dataset that contains not one sample, while training would
     # find out much later. The warning says it where the dataset is born.
-    if not any(sum(family.values()) for family in counts.values()) and (dataset_dir / "report.json").exists():
+    if (
+        not any(sum(family.values()) for family in counts.values())
+        and (dataset_dir / "report.json").exists()
+    ):
         # A choice with nothing approved in it must not wipe the dataset already built.
         shutil.rmtree(staging_dir, ignore_errors=True)
         raise ValueError(msg("dataset_would_be_empty", lang))
@@ -792,7 +848,8 @@ def _report(
         "project_id": project_id,
         # Which pages the dataset was built from: the whole project or chosen
         # collections, with their names at build time.
-        "collection_scope": collection_scope or {"kind": "project", "collections": [], "include_unassigned": True},
+        "collection_scope": collection_scope
+        or {"kind": "project", "collections": [], "include_unassigned": True},
         "built_at": datetime.now(timezone.utc).isoformat(),
         "split": {"ratio": split_ratio, "seed": seed, "strategy": split_strategy},
         "pages": {

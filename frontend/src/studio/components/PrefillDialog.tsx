@@ -5,15 +5,15 @@
  * is on the page, chooses what to replace and confirms. No destructive mode starts from a simple
  * click on the Prefill button.
  */
-import { useState, type ReactNode } from 'react'
+import { type ReactNode, useState } from 'react'
 import { Badge, Modal } from '../../app/ui'
 import { useI18n } from '../../i18n'
 import {
   defaultPrefillMode,
-  prefillSeverity,
-  replacementPlan,
   type PrefillMode,
   type PrefillPageSummary,
+  prefillSeverity,
+  replacementPlan,
 } from '../prefill'
 
 interface PrefillDialogProps {
@@ -25,7 +25,14 @@ interface PrefillDialogProps {
   onClose: () => void
 }
 
-export default function PrefillDialog({ summary, busy, onRun, onClose, engineControl, canRun = true }: PrefillDialogProps) {
+export default function PrefillDialog({
+  summary,
+  busy,
+  onRun,
+  onClose,
+  engineControl,
+  canRun = true,
+}: PrefillDialogProps) {
   const { t, tn } = useI18n()
   const [mode, setMode] = useState<PrefillMode>(() => defaultPrefillMode(summary))
   const plan = replacementPlan(mode, summary)
@@ -50,21 +57,25 @@ export default function PrefillDialog({ summary, busy, onRun, onClose, engineCon
   ]
 
   return (
-    <Modal title={t('annotate.prefillDialogTitle')} onClose={onClose} footer={
-      <>
-        <button type="button" data-autofocus className="btn btn-sm" onClick={onClose}>
-          {t('common.cancel')}
-        </button>
-        <button
-          type="button"
-          className="btn btn-sm btn-primary"
-          disabled={busy || !canRun}
-          onClick={() => onRun(mode)}
-        >
-          {busy ? t('annotate.ocrBusy') : t('annotate.prefillRun')}
-        </button>
-      </>
-    }>
+    <Modal
+      title={t('annotate.prefillDialogTitle')}
+      onClose={onClose}
+      footer={
+        <>
+          <button type="button" data-autofocus className="btn btn-sm" onClick={onClose}>
+            {t('common.cancel')}
+          </button>
+          <button
+            type="button"
+            className="btn btn-sm btn-primary"
+            disabled={busy || !canRun}
+            onClick={() => onRun(mode)}
+          >
+            {busy ? t('annotate.ocrBusy') : t('annotate.prefillRun')}
+          </button>
+        </>
+      }
+    >
       <div className="space-y-3 p-3">
         {engineControl}
         <p className="text-[13px] text-[color:var(--color-ink-2)]">
@@ -94,9 +105,7 @@ export default function PrefillDialog({ summary, busy, onRun, onClose, engineCon
                 <span className="text-[13px] font-semibold text-[color:var(--color-ink)]">
                   {m.label}
                 </span>
-                <span className="block text-[11px] text-[color:var(--color-ink-2)]">
-                  {m.hint}
-                </span>
+                <span className="block text-[11px] text-[color:var(--color-ink-2)]">{m.hint}</span>
               </span>
             </label>
           ))}

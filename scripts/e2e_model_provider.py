@@ -3,6 +3,7 @@
 The server must already be running.  The test intentionally uses the UI for
 the whole interaction; only the health check is done outside the browser.
 """
+
 from __future__ import annotations
 
 import os
@@ -17,7 +18,6 @@ from selenium.webdriver.chrome.service import Service
 from selenium.webdriver.common.by import By
 from selenium.webdriver.support import expected_conditions as EC
 from selenium.webdriver.support.ui import WebDriverWait
-
 
 BASE = os.environ.get("TABULARIUM_E2E_URL", "http://127.0.0.1:8787").rstrip("/")
 
@@ -71,12 +71,15 @@ def main() -> int:
         wait.until(EC.presence_of_element_located((By.TAG_NAME, "h1")))
 
         # The library is the page, not a modal: the catalogue is already there.
-        assert wait.until(
-            lambda d: _first_visible(
-                d,
-                "//*[contains(., 'Catalogo modelli') or contains(., 'Model catalog') or contains(., 'Catalogue des modèles')]",
+        assert (
+            wait.until(
+                lambda d: _first_visible(
+                    d,
+                    "//*[contains(., 'Catalogo modelli') or contains(., 'Model catalog') or contains(., 'Catalogue des modèles')]",
+                )
             )
-        ) is not None
+            is not None
+        )
 
         # Choosing the destination opens from the header, in a form in the page, and first
         # declares what this machine can do.
@@ -88,7 +91,10 @@ def main() -> int:
         ).click()
         wait.until(
             EC.presence_of_element_located(
-                (By.XPATH, "//*[contains(., 'Dove vuoi eseguirlo?') or contains(., 'Where do you want to run it?') or contains(., 'Où voulez-vous')]")
+                (
+                    By.XPATH,
+                    "//*[contains(., 'Dove vuoi eseguirlo?') or contains(., 'Where do you want to run it?') or contains(., 'Où voulez-vous')]",
+                )
             )
         )
         body = driver.find_element(By.TAG_NAME, "body").text
@@ -107,7 +113,11 @@ def main() -> int:
             assert not local.is_enabled(), "'Local' offered on a machine that cannot serve"
             assert any(
                 fragment.casefold() in body.casefold()
-                for fragment in ("non può servire modelli in locale", "cannot serve models locally", "ne peut pas servir")
+                for fragment in (
+                    "non può servire modelli in locale",
+                    "cannot serve models locally",
+                    "ne peut pas servir",
+                )
             ), body[:1200]
         else:
             assert local.is_enabled()
@@ -120,7 +130,10 @@ def main() -> int:
             ("Vast.ai", "//button[contains(., 'Vast.ai') or contains(., 'Vast')]"),
             ("RunPod", "//button[contains(., 'RunPod')]"),
             ("Modal", "//button[contains(., 'Modal')]"),
-            ("MANUALE", "//button[contains(., 'endpoint') or contains(., 'Manual') or contains(., 'MANUALE') or contains(., 'MANUAL')]"),
+            (
+                "MANUALE",
+                "//button[contains(., 'endpoint') or contains(., 'Manual') or contains(., 'MANUALE') or contains(., 'MANUAL')]",
+            ),
         ):
             driver.get(f"{BASE}/modelli")
             wait.until(EC.presence_of_element_located((By.TAG_NAME, "h1")))
@@ -137,8 +150,9 @@ def main() -> int:
             )
             destination.click()
             wait.until(
-                lambda d: expected_label.casefold()
-                in d.find_element(By.TAG_NAME, "body").text.casefold()
+                lambda d: (
+                    expected_label.casefold() in d.find_element(By.TAG_NAME, "body").text.casefold()
+                )
             )
             body = driver.find_element(By.TAG_NAME, "body").text
             assert any(
@@ -154,7 +168,9 @@ def main() -> int:
             ), body[:2500]
             checked.append(expected_label)
 
-        print(f"e2e model provider OK: {compute['platform']}/{compute['arch']} -> {', '.join(checked)}")
+        print(
+            f"e2e model provider OK: {compute['platform']}/{compute['arch']} -> {', '.join(checked)}"
+        )
         return 0
     finally:
         try:

@@ -1,17 +1,29 @@
 // @vitest-environment jsdom
-import { afterEach, describe, expect, it, vi } from 'vitest'
+
 import { cleanup, render, screen } from '@testing-library/react'
+import { afterEach, describe, expect, it, vi } from 'vitest'
 import '@testing-library/jest-dom/vitest'
 import { MemoryRouter } from 'react-router'
 import ModelsHubPage from './ModelsHubPage'
 
 vi.mock('../app/auth', () => ({
   useCanAdminister: () => false,
-  useAuth: () => ({ user: { id: 3, username: 'viewer', role: 'viewer', active: true }, enabled: true }),
+  useAuth: () => ({
+    user: { id: 3, username: 'viewer', role: 'viewer', active: true },
+    enabled: true,
+  }),
 }))
 
 vi.mock('../app/inference', () => ({
-  useInference: () => ({ enabled: false, configured: false, url: '', model: '', adapterId: '', provider: null, available: false }),
+  useInference: () => ({
+    enabled: false,
+    configured: false,
+    url: '',
+    model: '',
+    adapterId: '',
+    provider: null,
+    available: false,
+  }),
   syncInferenceFromBackend: vi.fn(async () => ({})),
 }))
 
@@ -66,7 +78,11 @@ afterEach(() => cleanup())
 
 describe('ModelsHubPage', () => {
   it('disables model selection and custom model creation for Viewer accounts with explicit read-only notice', async () => {
-    render(<MemoryRouter><ModelsHubPage /></MemoryRouter>)
+    render(
+      <MemoryRouter>
+        <ModelsHubPage />
+      </MemoryRouter>,
+    )
     expect(await screen.findByText(/Hai accesso in sola lettura/)).toBeInTheDocument()
     const choose = await screen.findByRole('button', { name: 'Scegli' })
     expect(choose).toBeDisabled()

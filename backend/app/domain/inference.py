@@ -6,12 +6,14 @@ and the transport (timeouts, retries, auth headers). The first half lives here s
 new protocol is a pair of functions and a test, not another branch inside a
 fifteen-hundred-line client.
 """
+
 from __future__ import annotations
 
 import ast
 import math
 import re
 from typing import Any
+
 from ..models.types import normalize_llamaindex_languages
 
 # The Google `generationConfig` field for each sampling knob we expose. Names differ
@@ -66,8 +68,7 @@ def google_response(body: dict[str, Any]) -> tuple[str, str | None]:
     candidate = candidates[0]
     finish_reason = candidate.get("finishReason")
     text = "".join(
-        str(part.get("text") or "")
-        for part in (candidate.get("content") or {}).get("parts") or []
+        str(part.get("text") or "") for part in (candidate.get("content") or {}).get("parts") or []
     )
     return text, finish_reason
 
@@ -268,8 +269,7 @@ def llamaindex_configuration(workflow: dict[str, Any]) -> tuple[dict[str, Any], 
     if workflow.get("crop_enabled"):
         crop = workflow.get("crop_box") or {}
         payload["crop_box"] = {
-            edge: float(crop.get(edge, 0.0))
-            for edge in ("top", "bottom", "left", "right")
+            edge: float(crop.get(edge, 0.0)) for edge in ("top", "bottom", "left", "right")
         }
     custom_prompt = str(workflow.get("custom_prompt") or "").strip()
     if custom_prompt:
@@ -336,17 +336,23 @@ def openai_request(
         # vLLM's OpenAI server hands custom logits processors only `vllm_xargs`
         # (ChatCompletionRequest -> SamplingParams.extra_args); a top-level
         # `extra_args` is an unknown field and is ignored.
-        values["vllm_xargs"] = {**(values.get("vllm_xargs") or {}), "no_repeat_ngram_size": no_repeat}
+        values["vllm_xargs"] = {
+            **(values.get("vllm_xargs") or {}),
+            "no_repeat_ngram_size": no_repeat,
+        }
     payload.update(values)
     return payload
-
 
 
 # --- Server-side image grid (Qwen2-VL family) ----------------------------------------
 
 
 def smart_resize(
-    height: int, width: int, factor: int = 28, min_pixels: int = 3136, max_pixels: int = 11_289_600,
+    height: int,
+    width: int,
+    factor: int = 28,
+    min_pixels: int = 3136,
+    max_pixels: int = 11_289_600,
 ) -> tuple[int, int]:
     """The size a Qwen2-VL-style server resizes an image to, as the vendors compute it.
 
@@ -372,7 +378,10 @@ def smart_resize(
 
 
 def pixel_bbox_to_normalized(
-    bbox: list[float], width: int, height: int, grid: tuple[int, int, int] | None = None,
+    bbox: list[float],
+    width: int,
+    height: int,
+    grid: tuple[int, int, int] | None = None,
 ) -> list[float]:
     """A pixel box from the model to the 0-1000 convention of the rest of the pipeline.
 
@@ -420,14 +429,20 @@ def looks_repetitive(
         run = run + 1 if char == previous else 1
         previous = char
         best = max(best, run)
-    if best >= same_character_run and (best >= min_repeated_chars or best / len(compact) >= min_ratio):
+    if best >= same_character_run and (
+        best >= min_repeated_chars or best / len(compact) >= min_ratio
+    ):
         return True
     lines = [line.strip() for line in (text or "").splitlines() if line.strip()]
     if lines:
         top = max(set(lines), key=lines.count)
         count = lines.count(top)
         repeated = len(re.sub(r"\s+", "", top)) * count
-        if count >= min_repeats and repeated >= min_repeated_chars and repeated / len(compact) >= max(min_ratio, 0.8):
+        if (
+            count >= min_repeats
+            and repeated >= min_repeated_chars
+            and repeated / len(compact) >= max(min_ratio, 0.8)
+        ):
             return True
         # A loop at the end: the last line repeated back to back.
         tail = 0
@@ -436,6 +451,10 @@ def looks_repetitive(
                 break
             tail += 1
         tail_chars = len(re.sub(r"\s+", "", lines[-1])) * tail
-        if tail >= min_repeats and tail_chars >= min_repeated_chars and tail_chars / len(compact) >= min_ratio:
+        if (
+            tail >= min_repeats
+            and tail_chars >= min_repeated_chars
+            and tail_chars / len(compact) >= min_ratio
+        ):
             return True
     return False

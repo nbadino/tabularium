@@ -3,6 +3,7 @@
 Mirrors `api/cloud.py`: reading for every signed-in user, writing (download, deletion) reserved
 to the admin — it changes the state of the instance (disk, processes), not of a single project.
 """
+
 from __future__ import annotations
 
 import asyncio
@@ -13,10 +14,16 @@ from fastapi import APIRouter, Depends
 from fastapi.responses import StreamingResponse
 
 from ..errors import raise_mapped_error
-
 from ..services import auth as authsvc
 from ..services import custom_models as custom_models_svc
-from ..services import hardware, inference, model_registry, model_support, serve_manager, huggingface_auth
+from ..services import (
+    hardware,
+    huggingface_auth,
+    inference,
+    model_registry,
+    model_support,
+    serve_manager,
+)
 from ..services.model_adapters import get_adapter
 
 router = APIRouter(tags=["models"], dependencies=[Depends(authsvc.get_current_user)])
@@ -102,7 +109,9 @@ def cancel_model_download(adapter_id: str, _admin: dict = Depends(_admin)) -> di
 
 
 @router.get("/api/models/{adapter_id}/download/stream")
-def stream_model_download(adapter_id: str, _user: dict = Depends(authsvc.get_current_user)) -> StreamingResponse:
+def stream_model_download(
+    adapter_id: str, _user: dict = Depends(authsvc.get_current_user)
+) -> StreamingResponse:
     async def gen():
         last = None
         idle = 0
@@ -123,7 +132,7 @@ def stream_model_download(adapter_id: str, _user: dict = Depends(authsvc.get_cur
                 idle += 1
             if not state["downloading"] and state["state"] in ("installed", "failed", "cancelled"):
                 if idle >= 2:
-                    yield "data: {\"state\": \"done\"}\n\n"
+                    yield 'data: {"state": "done"}\n\n'
                     break
             await asyncio.sleep(1.5)
 
@@ -141,6 +150,7 @@ def delete_model(adapter_id: str, _admin: dict = Depends(_admin)) -> dict:
 # --- Local serving (Phase 2) ----------------------------------------------------
 # One model at a time: `serve_manager.start` always stops the active one before starting another
 # (a consumer GPU cannot hold two).
+
 
 @router.get("/api/models/serve/status")
 def serve_status() -> dict:
@@ -167,7 +177,9 @@ def serve_status() -> dict:
 
 
 @router.post("/api/models/{adapter_id}/serve/start", status_code=202)
-def serve_start(adapter_id: str, payload: dict | None = None, _admin: dict = Depends(_admin)) -> dict:
+def serve_start(
+    adapter_id: str, payload: dict | None = None, _admin: dict = Depends(_admin)
+) -> dict:
     """Start the local server for `adapter_id` and point the active inference endpoint at it —
     the same effect as configuring it by hand in Settings, but with one click from the model
     registry."""
@@ -191,12 +203,14 @@ def serve_start(adapter_id: str, payload: dict | None = None, _admin: dict = Dep
         if local_runtime_id == hardware.RUNTIME_MLX
         else (adapter.capabilities.served_model_name or adapter_id)
     )
-    inference.save_inference_config({
-        "enabled": True,
-        "url": f"http://127.0.0.1:{port}/v1",
-        "model": served_model,
-        "adapter_id": adapter_id,
-    })
+    inference.save_inference_config(
+        {
+            "enabled": True,
+            "url": f"http://127.0.0.1:{port}/v1",
+            "model": served_model,
+            "adapter_id": adapter_id,
+        }
+    )
     return {
         "running": st.running,
         "starting": st.starting,

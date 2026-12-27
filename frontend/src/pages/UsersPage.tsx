@@ -5,13 +5,22 @@
  * deletion. The backend protects the sensitive rules (no self-demotion, no deleting the last
  * admin); here the controls disable the commands that would end in a 400.
  */
-import { FormEvent, useEffect, useState } from 'react'
+import { type FormEvent, useEffect, useState } from 'react'
+import { useAuth } from '../app/auth'
+import { IconCopy } from '../app/icons'
+import {
+  Collapsible,
+  ErrorNotice,
+  Field,
+  Modal,
+  Module,
+  PageHeader,
+  PasswordInput,
+  Select,
+} from '../app/ui'
+import { useI18n } from '../i18n'
 import { apiDelete, apiGet, apiPatch, apiPost } from '../lib/api'
 import type { User, UserCreated } from '../lib/types'
-import { Collapsible, ErrorNotice, Field, Modal, Module, PageHeader, PasswordInput, Select } from '../app/ui'
-import { IconCopy } from '../app/icons'
-import { useAuth } from '../app/auth'
-import { useI18n } from '../i18n'
 
 const ROLES: Array<User['role']> = ['admin', 'editor', 'viewer']
 
@@ -167,7 +176,10 @@ export default function UsersPage() {
         <Collapsible tab={t('users.newUser')}>
           <form onSubmit={create} noValidate>
             {formError && (
-              <p role="alert" className="mb-2 text-[12px] font-medium text-[color:var(--color-danger)]">
+              <p
+                role="alert"
+                className="mb-2 text-[12px] font-medium text-[color:var(--color-danger)]"
+              >
                 {formError}
               </p>
             )}
@@ -191,10 +203,7 @@ export default function UsersPage() {
                   </div>
                 </Field>
               ) : (
-                <Field
-                  label={t('auth.password')}
-                  hint={t('users.tempPasswordHint')}
-                >
+                <Field label={t('auth.password')} hint={t('users.tempPasswordHint')}>
                   <PasswordInput
                     value={password}
                     onChange={(e) => {
@@ -265,17 +274,28 @@ export default function UsersPage() {
             <table className="w-full border-collapse text-[13px]">
               <thead className="border-b border-[color:var(--color-rule)] bg-[color:var(--color-fill)] text-left">
                 <tr>
-                  <th className="px-3 py-2"><span className="lbl !mb-0">{t('users.username')}</span></th>
-                  <th className="px-3 py-2"><span className="lbl !mb-0">{t('users.role')}</span></th>
-                  <th className="px-3 py-2 text-center"><span className="lbl !mb-0">{t('users.active')}</span></th>
-                  <th className="px-3 py-2"><span className="lbl !mb-0">{t('users.createdAt')}</span></th>
-                  <th className="px-3 py-2"><span className="sr-only">{t('users.actionsHeader')}</span></th>
+                  <th className="px-3 py-2">
+                    <span className="lbl !mb-0">{t('users.username')}</span>
+                  </th>
+                  <th className="px-3 py-2">
+                    <span className="lbl !mb-0">{t('users.role')}</span>
+                  </th>
+                  <th className="px-3 py-2 text-center">
+                    <span className="lbl !mb-0">{t('users.active')}</span>
+                  </th>
+                  <th className="px-3 py-2">
+                    <span className="lbl !mb-0">{t('users.createdAt')}</span>
+                  </th>
+                  <th className="px-3 py-2">
+                    <span className="sr-only">{t('users.actionsHeader')}</span>
+                  </th>
                 </tr>
               </thead>
               <tbody className="divide-y divide-[color:var(--color-rule)]">
                 {users.map((u) => {
                   const isMe = me?.id === u.id
-                  const isLastAdmin = u.role === 'admin' && users.filter((x) => x.role === 'admin').length === 1
+                  const isLastAdmin =
+                    u.role === 'admin' && users.filter((x) => x.role === 'admin').length === 1
                   return (
                     <tr key={u.id}>
                       <td className="px-3 py-2">
@@ -384,7 +404,12 @@ export default function UsersPage() {
           onClose={() => setResetTarget(null)}
           footer={
             <>
-              <button type="button" className="btn" data-autofocus onClick={() => setResetTarget(null)}>
+              <button
+                type="button"
+                className="btn"
+                data-autofocus
+                onClick={() => setResetTarget(null)}
+              >
                 {t('common.cancel')}
               </button>
               <button
@@ -420,7 +445,12 @@ export default function UsersPage() {
           onClose={() => setDeleteTarget(null)}
           footer={
             <>
-              <button type="button" className="btn" data-autofocus onClick={() => setDeleteTarget(null)}>
+              <button
+                type="button"
+                className="btn"
+                data-autofocus
+                onClick={() => setDeleteTarget(null)}
+              >
                 {t('common.cancel')}
               </button>
               <button
@@ -435,9 +465,7 @@ export default function UsersPage() {
           }
         >
           <div className="p-3">
-            <p className="text-[13px]">
-              {t('users.deleteBody', { name: deleteTarget.username })}
-            </p>
+            <p className="text-[13px]">{t('users.deleteBody', { name: deleteTarget.username })}</p>
           </div>
         </Modal>
       )}
@@ -465,7 +493,12 @@ export default function UsersPage() {
                 className="fld mono !text-[12px]"
                 aria-label={t('users.inviteLinkLabel')}
               />
-              <button type="button" data-autofocus className="btn btn-sm shrink-0" onClick={() => void copyInvite()}>
+              <button
+                type="button"
+                data-autofocus
+                className="btn btn-sm shrink-0"
+                onClick={() => void copyInvite()}
+              >
                 <IconCopy size={12} />
                 {copied ? t('users.copied') : t('users.copy')}
               </button>

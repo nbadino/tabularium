@@ -12,11 +12,21 @@ vi.mock('../../lib/api', async (original) => ({
   apiGet: vi.fn(async () => ({ items: h.items })),
   apiPost: vi.fn(async (_: string, body: unknown) => {
     h.posted = body
-    const token = { id: 3, name: 'R', scope: 'read', created_at: '2026-12-01T00:00:00+00:00', expires_at: null, last_used_at: null }
+    const token = {
+      id: 3,
+      name: 'R',
+      scope: 'read',
+      created_at: '2026-12-01T00:00:00+00:00',
+      expires_at: null,
+      last_used_at: null,
+    }
     h.items = [token]
     return { ...token, token: 'tab_secret' }
   }),
-  apiDelete: vi.fn(async (path: string) => { h.deleted = path; h.items = [] }),
+  apiDelete: vi.fn(async (path: string) => {
+    h.deleted = path
+    h.items = []
+  }),
 }))
 beforeAll(() => setLocale('en'))
 afterEach(cleanup)

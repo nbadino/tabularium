@@ -6,7 +6,7 @@
  */
 import { useRef, useState } from 'react'
 import { apiGet } from '../lib/api'
-import { scaleRatio, type PixelSize } from '../lib/coords'
+import { type PixelSize, scaleRatio } from '../lib/coords'
 import type { LabelDef, PageItem, PageSums, PageWork, RecognitionRun } from '../lib/types'
 
 export interface NextTask {
@@ -17,7 +17,9 @@ export interface NextTask {
 
 /** The project's next page to work on, as the server orders the queue. */
 export async function fetchNextTask(projectId: number): Promise<NextTask | null> {
-  const queue = await apiGet<{ items: NextTask[] }>(`/projects/${projectId}/annotation-queue?limit=1`)
+  const queue = await apiGet<{ items: NextTask[] }>(
+    `/projects/${projectId}/annotation-queue?limit=1`,
+  )
   return queue.items[0] ?? null
 }
 
@@ -47,8 +49,12 @@ export function useOpenPage() {
     sumsFor.current = pid
     if (pid === '') return setSums({})
     apiGet<{ pages: PageSums }>(`/projects/${pid}/sum-failures`)
-      .then((out) => { if (sumsFor.current === pid) setSums(out.pages ?? {}) })
-      .catch(() => { if (sumsFor.current === pid) setSums({}) })
+      .then((out) => {
+        if (sumsFor.current === pid) setSums(out.pages ?? {})
+      })
+      .catch(() => {
+        if (sumsFor.current === pid) setSums({})
+      })
   }
 
   /** The same change on the open page and on its row in the list. */
@@ -58,22 +64,35 @@ export function useOpenPage() {
   }
 
   return {
-    projectId, setProjectId,
-    pages, setPages,
-    pagesLoading, setPagesLoading,
-    reviewRun, setReviewRun,
-    queued, setQueued,
-    page, setPage,
-    labels, setLabels,
-    previewUrl, setPreviewUrl,
-    previewSize, setPreviewSize,
-    nextTask, setNextTask,
-    navBusy, setNavBusy,
+    projectId,
+    setProjectId,
+    pages,
+    setPages,
+    pagesLoading,
+    setPagesLoading,
+    reviewRun,
+    setReviewRun,
+    queued,
+    setQueued,
+    page,
+    setPage,
+    labels,
+    setLabels,
+    previewUrl,
+    setPreviewUrl,
+    previewSize,
+    setPreviewSize,
+    nextTask,
+    setNextTask,
+    navBusy,
+    setNavBusy,
     pageIdRef,
-    sums, loadSums,
+    sums,
+    loadSums,
     patchPage,
     /** From page pixels to the pixels of the preview. */
-    ratio: page && previewSize.w > 0 ? scaleRatio(previewSize, { w: page.width, h: page.height }) : 1,
+    ratio:
+      page && previewSize.w > 0 ? scaleRatio(previewSize, { w: page.width, h: page.height }) : 1,
   }
 }
 

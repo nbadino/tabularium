@@ -4,7 +4,16 @@
  * needs a project selector of its own.
  */
 
-export type ProjectSection = 'riconoscimenti' | 'studio' | 'revisione' | 'cerca' | 'tabelle' | 'fine-tuning' | 'avanzate' | `riconoscimenti/${number}` | `fine-tuning/${string}`
+export type ProjectSection =
+  | 'riconoscimenti'
+  | 'studio'
+  | 'revisione'
+  | 'cerca'
+  | 'tabelle'
+  | 'fine-tuning'
+  | 'avanzate'
+  | `riconoscimenti/${number}`
+  | `fine-tuning/${string}`
 
 export function projectPath(
   id: number,
@@ -13,14 +22,18 @@ export function projectPath(
 ): string {
   const base = section ? `/progetti/${id}/${section}` : `/progetti/${id}`
   const query = new URLSearchParams()
-  for (const [k, v] of Object.entries(search ?? {})) if (v != null && v !== '') query.set(k, String(v))
+  for (const [k, v] of Object.entries(search ?? {}))
+    if (v != null && v !== '') query.set(k, String(v))
   const qs = query.toString()
   return qs ? `${base}?${qs}` : base
 }
 
 /** The same section of another project; an item id (a run) belongs to the old one and is dropped. */
 export function switchProjectPath(pathname: string, id: number): string {
-  const rest = pathname.replace(/^\/progetti\/\d+\/?/, '').split('/').filter(Boolean)
+  const rest = pathname
+    .replace(/^\/progetti\/\d+\/?/, '')
+    .split('/')
+    .filter(Boolean)
   if (rest[0] === 'riconoscimenti') return projectPath(id, 'riconoscimenti')
   return rest.length ? `/progetti/${id}/${rest.join('/')}` : projectPath(id)
 }

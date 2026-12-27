@@ -8,19 +8,19 @@
  * (created in local mode) are assigned to this account.
  */
 import { useState } from 'react'
-import { Field, PasswordInput } from '../app/ui'
-import { LogoMark } from '../app/Logo'
-import { LocaleSwitch } from '../app/LocaleSwitch'
 import { bootstrap, useAuth } from '../app/auth'
+import { LocaleSwitch } from '../app/LocaleSwitch'
+import { LogoMark } from '../app/Logo'
+import { Field, PasswordInput } from '../app/ui'
+import { useI18n } from '../i18n'
 import { ApiError } from '../lib/api'
 import { describeError } from '../lib/errors'
-import { useI18n } from '../i18n'
 
 export default function SetupPage() {
   const { t } = useI18n()
   const { setup } = useAuth()
-  const [hadUrlToken] = useState(
-    () => Boolean(new URLSearchParams(window.location.search).get('setup_token')),
+  const [hadUrlToken] = useState(() =>
+    Boolean(new URLSearchParams(window.location.search).get('setup_token')),
   )
   const [username, setUsername] = useState('')
   const [password, setPassword] = useState('')
@@ -138,14 +138,12 @@ export default function SetupPage() {
                 {error}
               </p>
             )}
-            <button
-              type="submit"
-              disabled={busy}
-              className="btn btn-primary w-full justify-center"
-            >
+            <button type="submit" disabled={busy} className="btn btn-primary w-full justify-center">
               {busy ? t('auth.busy') : t('auth.setupSubmit')}
             </button>
-            <p className="text-[11px] text-[color:var(--color-ink-3)]">{t('auth.setupKeepPassword')}</p>
+            <p className="text-[11px] text-[color:var(--color-ink-3)]">
+              {t('auth.setupKeepPassword')}
+            </p>
           </form>
         </div>
       </div>

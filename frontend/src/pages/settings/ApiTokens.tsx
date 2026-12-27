@@ -37,13 +37,19 @@ export default function ApiTokens() {
       setError(e)
     }
   }, [])
-  useEffect(() => { void refresh() }, [refresh])
+  useEffect(() => {
+    void refresh()
+  }, [refresh])
 
   const create = async () => {
     setBusy(true)
     setError(null)
     try {
-      const token = await apiPost<Token & { token: string }>('/auth/tokens', { name: name.trim(), scope, expires_days: days })
+      const token = await apiPost<Token & { token: string }>('/auth/tokens', {
+        name: name.trim(),
+        scope,
+        expires_days: days,
+      })
       setMade(token.token)
       setCopied(false)
       setName('')
@@ -56,7 +62,14 @@ export default function ApiTokens() {
   }
 
   const revoke = async (token: Token) => {
-    if (!await confirm({ title: t('account.tokenRevokeTitle', { name: token.name }), message: t('account.tokenRevokeBody'), acceptLabel: t('account.tokenRevoke') })) return
+    if (
+      !(await confirm({
+        title: t('account.tokenRevokeTitle', { name: token.name }),
+        message: t('account.tokenRevokeBody'),
+        acceptLabel: t('account.tokenRevoke'),
+      }))
+    )
+      return
     try {
       await apiDelete(`/auth/tokens/${token.id}`)
       setMade(null)
@@ -78,49 +91,99 @@ export default function ApiTokens() {
   return (
     <Module tab={t('account.tokens')}>
       <p className="mb-3 max-w-[72ch] text-[12px] text-[color:var(--color-ink-2)]">
-        {t('account.tokensIntro')} <a href={GUIDE} target="_blank" rel="noreferrer">{t('account.tokensDocs')}</a>
+        {t('account.tokensIntro')}{' '}
+        <a href={GUIDE} target="_blank" rel="noreferrer">
+          {t('account.tokensDocs')}
+        </a>
       </p>
       {error != null && <ErrorNotice error={error} onDismiss={() => setError(null)} />}
-      <form className="grid items-end gap-3 sm:grid-cols-[minmax(160px,2fr)_minmax(140px,1fr)_minmax(110px,1fr)_auto]" onSubmit={(e) => { e.preventDefault(); void create() }}>
-        <Field label={t('account.tokenName')}><input className="fld" maxLength={80} placeholder={t('account.tokenNamePlaceholder')} value={name} onChange={(e) => setName(e.target.value)} /></Field>
+      <form
+        className="grid items-end gap-3 sm:grid-cols-[minmax(160px,2fr)_minmax(140px,1fr)_minmax(110px,1fr)_auto]"
+        onSubmit={(e) => {
+          e.preventDefault()
+          void create()
+        }}
+      >
+        <Field label={t('account.tokenName')}>
+          <input
+            className="fld"
+            maxLength={80}
+            placeholder={t('account.tokenNamePlaceholder')}
+            value={name}
+            onChange={(e) => setName(e.target.value)}
+          />
+        </Field>
         <Field label={t('account.tokenScope')}>
-          <select className="fld" value={scope} onChange={(e) => setScope(e.target.value as 'read' | 'write')}>
+          <select
+            className="fld"
+            value={scope}
+            onChange={(e) => setScope(e.target.value as 'read' | 'write')}
+          >
             <option value="read">{t('account.tokenRead')}</option>
             <option value="write">{t('account.tokenWrite')}</option>
           </select>
         </Field>
         <Field label={t('account.tokenExpiry')}>
-          <select className="fld" value={days ?? ''} onChange={(e) => setDays(e.target.value ? Number(e.target.value) : null)}>
-            {DAYS.map((n) => <option key={n} value={n}>{tn('account.tokenDays', n)}</option>)}
+          <select
+            className="fld"
+            value={days ?? ''}
+            onChange={(e) => setDays(e.target.value ? Number(e.target.value) : null)}
+          >
+            {DAYS.map((n) => (
+              <option key={n} value={n}>
+                {tn('account.tokenDays', n)}
+              </option>
+            ))}
             <option value="">{t('account.tokenNever')}</option>
           </select>
         </Field>
-        <button type="submit" className="btn" disabled={busy || !name.trim()}>{t('account.tokenCreate')}</button>
+        <button type="submit" className="btn" disabled={busy || !name.trim()}>
+          {t('account.tokenCreate')}
+        </button>
       </form>
       {made && (
         <div role="status" className="mt-3 border-l-2 border-[color:var(--color-warn)] pl-2">
           <p className="text-[12px] font-semibold">{t('account.tokenCreated')}</p>
           <div className="mt-1 flex gap-2">
-            <input className="fld mono min-w-0 flex-1" readOnly aria-label={t('account.tokens')} value={made} onFocus={(e) => e.target.select()} />
-            <button type="button" className="btn" onClick={() => void copy()}>{t(copied ? 'account.tokenCopied' : 'account.tokenCopy')}</button>
+            <input
+              className="fld mono min-w-0 flex-1"
+              readOnly
+              aria-label={t('account.tokens')}
+              value={made}
+              onFocus={(e) => e.target.select()}
+            />
+            <button type="button" className="btn" onClick={() => void copy()}>
+              {t(copied ? 'account.tokenCopied' : 'account.tokenCopy')}
+            </button>
           </div>
         </div>
       )}
       {items.length > 0 && (
         <ul className="mt-3 border-t border-[color:var(--color-rule)]">
           {items.map((token) => (
-            <li key={token.id} className="flex flex-wrap items-center gap-x-3 gap-y-1 border-b border-[color:var(--color-rule)] py-2 text-[12px]">
+            <li
+              key={token.id}
+              className="flex flex-wrap items-center gap-x-3 gap-y-1 border-b border-[color:var(--color-rule)] py-2 text-[12px]"
+            >
               <span className="min-w-0 flex-1">
                 <span className="block truncate text-[13px] font-semibold">{token.name}</span>
                 <span className="text-[color:var(--color-ink-2)]">
                   {t(token.scope === 'read' ? 'account.tokenRead' : 'account.tokenWrite')}
                   {' · '}
-                  {!token.expires_at ? t('account.tokenNoExpiry') : new Date(token.expires_at) < new Date() ? t('account.tokenExpired') : t('account.tokenExpires', { date: day(token.expires_at) })}
+                  {!token.expires_at
+                    ? t('account.tokenNoExpiry')
+                    : new Date(token.expires_at) < new Date()
+                      ? t('account.tokenExpired')
+                      : t('account.tokenExpires', { date: day(token.expires_at) })}
                   {' · '}
-                  {token.last_used_at ? t('account.tokenUsed', { date: day(token.last_used_at) }) : t('account.tokenUnused')}
+                  {token.last_used_at
+                    ? t('account.tokenUsed', { date: day(token.last_used_at) })
+                    : t('account.tokenUnused')}
                 </span>
               </span>
-              <button type="button" className="btn btn-sm" onClick={() => void revoke(token)}>{t('account.tokenRevoke')}</button>
+              <button type="button" className="btn btn-sm" onClick={() => void revoke(token)}>
+                {t('account.tokenRevoke')}
+              </button>
             </li>
           ))}
         </ul>

@@ -6,6 +6,7 @@ device-code flow to use here — the library does not expose one, and huggingfac
 the endpoint (``POST /oauth/device/code`` → 404, verified) — so the connection goes through a
 token created by the user.
 """
+
 from __future__ import annotations
 
 import threading
@@ -45,11 +46,13 @@ def status() -> dict[str, Any]:
     with _lock:
         result = dict(_state)
     if get_token():
-        result.update({
-            "state": "connected",
-            "username": result.get("username") or _username(),
-            "error": None,
-        })
+        result.update(
+            {
+                "state": "connected",
+                "username": result.get("username") or _username(),
+                "error": None,
+            }
+        )
     elif result["state"] == "connected":
         result.update({"state": "disconnected", "username": None})
     result["token_page"] = TOKEN_PAGE
@@ -88,7 +91,13 @@ def connect(token: str) -> dict[str, Any]:
     except Exception as exc:  # noqa: BLE001 - the provider's error must be shown in the UI
         _set(state="error", error=str(exc), verification_uri_complete=None, user_code=None)
         return status()
-    _set(state="connected", username=_username(), error=None, verification_uri_complete=None, user_code=None)
+    _set(
+        state="connected",
+        username=_username(),
+        error=None,
+        verification_uri_complete=None,
+        user_code=None,
+    )
     return status()
 
 
@@ -99,5 +108,11 @@ def disconnect() -> dict[str, Any]:
     except Exception as exc:  # noqa: BLE001
         _set(state="error", error=str(exc))
         return status()
-    _set(state="disconnected", username=None, error=None, verification_uri_complete=None, user_code=None)
+    _set(
+        state="disconnected",
+        username=None,
+        error=None,
+        verification_uri_complete=None,
+        user_code=None,
+    )
     return status()

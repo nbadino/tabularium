@@ -1,20 +1,21 @@
 /** Global navigation by activity, with the subsections visible in their context. */
-import { Link, NavLink, Outlet, useLocation } from 'react-router'
+
 import { Suspense, useEffect, useState } from 'react'
+import { Link, NavLink, Outlet, useLocation } from 'react-router'
+import { useI18n } from '../i18n'
 import { apiGet } from '../lib/api'
 import { useInferenceSyncQuery } from '../lib/queries'
 import type { HealthResponse, Project, UpdateStatus } from '../lib/types'
-import { projectIdOf, projectPath, switchProjectPath } from './projectPaths'
 import { writeActiveProject } from './activeProject'
-import { useI18n } from '../i18n'
 import { useAuth } from './auth'
 import { CommandPalette } from './CommandPalette'
 import { ErrorBoundary } from './ErrorBoundary'
+import { IconCheck, IconExternal } from './icons'
 import { LocaleSwitch } from './LocaleSwitch'
+import { LogoMark } from './Logo'
+import { projectIdOf, projectPath, switchProjectPath } from './projectPaths'
 import { ActiveRunsIndicator } from './RunControls'
 import { Menu, PageSkeleton } from './ui'
-import { IconCheck, IconExternal } from './icons'
-import { LogoMark } from './Logo'
 
 // The project is the container of the work (docs/UX_SIMPLIFICATION.md): the
 // main navigation chooses between projects and the instance's models, and
@@ -48,11 +49,17 @@ function AccountMenu() {
   useEffect(() => {
     if (!isAdmin) return
     let alive = true
-    apiGet<UpdateStatus>('/system/update').then((s) => alive && setUpdate(s)).catch(() => {})
-    return () => { alive = false }
+    apiGet<UpdateStatus>('/system/update')
+      .then((s) => alive && setUpdate(s))
+      .catch(() => {})
+    return () => {
+      alive = false
+    }
   }, [isAdmin])
 
-  const roleKey = user ? `users.role${user.role.charAt(0).toUpperCase()}${user.role.slice(1)}` : null
+  const roleKey = user
+    ? `users.role${user.role.charAt(0).toUpperCase()}${user.role.slice(1)}`
+    : null
   return (
     <>
       {down && (
@@ -61,7 +68,11 @@ function AccountMenu() {
         </span>
       )}
       {update?.update_available && update.latest && (
-        <NavLink to="/impostazioni?s=ambiente" className="badge no-underline" title={t('settings.envUpdateTitle', { version: update.latest })}>
+        <NavLink
+          to="/impostazioni?s=ambiente"
+          className="badge no-underline"
+          title={t('settings.envUpdateTitle', { version: update.latest })}
+        >
           {t('app.updateAvailable', { version: update.latest })}
         </NavLink>
       )}
@@ -153,13 +164,19 @@ function ProjectNav({ id, pathname }: { id: number; pathname: string }) {
   }, [id])
   useEffect(() => {
     let alive = true
-    apiGet<{ items: Project[] }>('/projects').then((r) => alive && setProjects(r.items)).catch(() => {})
+    apiGet<{ items: Project[] }>('/projects')
+      .then((r) => alive && setProjects(r.items))
+      .catch(() => {})
     return () => {
       alive = false
     }
   }, [])
   const rest = pathname.replace(/^\/progetti\/\d+\/?/, '')
-  const current = rest.startsWith('riconoscimenti') ? 'riconoscimenti' : rest.startsWith('fine-tuning') ? 'fine-tuning' : rest.split('/')[0]
+  const current = rest.startsWith('riconoscimenti')
+    ? 'riconoscimenti'
+    : rest.startsWith('fine-tuning')
+      ? 'fine-tuning'
+      : rest.split('/')[0]
   const currentProject = projects?.find((p) => p.id === id)
   return (
     <>
@@ -209,7 +226,9 @@ function ProjectNav({ id, pathname }: { id: number; pathname: string }) {
             <Link
               key={section}
               to={projectPath(id, section)}
-              aria-current={rest === section || (also as readonly string[]).includes(rest) ? 'page' : undefined}
+              aria-current={
+                rest === section || (also as readonly string[]).includes(rest) ? 'page' : undefined
+              }
               className="section-link"
             >
               {t(key)}
@@ -240,7 +259,10 @@ export default function Layout() {
         {t('app.skipToContent')}
       </a>
 
-      <header className="app-header relative z-40 shrink-0 border-b border-[color:var(--color-rule-strong)]" data-scrolled={scrolled || undefined}>
+      <header
+        className="app-header relative z-40 shrink-0 border-b border-[color:var(--color-rule-strong)]"
+        data-scrolled={scrolled || undefined}
+      >
         <div className="flex min-w-0 flex-wrap items-center gap-x-5 gap-y-1 px-5 py-2.5">
           <Link
             to="/progetti"
@@ -251,7 +273,12 @@ export default function Layout() {
           </Link>
           <nav aria-label={t('app.navSections')} className="flex gap-4">
             {NAV.map(({ to, labelKey }) => (
-              <Link key={to} to={to} aria-current={sectionOf(location.pathname) === to ? 'page' : undefined} className="top-link">
+              <Link
+                key={to}
+                to={to}
+                aria-current={sectionOf(location.pathname) === to ? 'page' : undefined}
+                className="top-link"
+              >
                 {t(labelKey)}
               </Link>
             ))}
@@ -275,7 +302,10 @@ export default function Layout() {
             its code arrives its shape stays — the header and the tabs remain where they are. */}
         <ErrorBoundary tier="route" resetKeys={[location.pathname]}>
           <Suspense fallback={<PageSkeleton label={t('app.loadingModule')} />}>
-            <div key={pageKey(location.pathname)} className={`h-full ${/^\/progetti\/\d+\/studio/.test(location.pathname) || location.pathname.startsWith('/tabella') ? '' : 'workspace-page'}`}>
+            <div
+              key={pageKey(location.pathname)}
+              className={`h-full ${/^\/progetti\/\d+\/studio/.test(location.pathname) || location.pathname.startsWith('/tabella') ? '' : 'workspace-page'}`}
+            >
               <Outlet />
             </div>
           </Suspense>

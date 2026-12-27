@@ -1,4 +1,5 @@
 """Full-text search in the transcriptions of a project."""
+
 from __future__ import annotations
 
 from fastapi import APIRouter, Depends, Query

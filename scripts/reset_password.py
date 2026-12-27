@@ -7,6 +7,7 @@
 
 The data root follows TABULARIUM_ROOT (default: <repo>/data).
 """
+
 from __future__ import annotations
 
 import sys

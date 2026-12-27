@@ -3,17 +3,16 @@
 Shared validations (user name, role, password) so setup, registration and the admin panel use
 the same rules.
 """
+
 from __future__ import annotations
 
 import re
 import sqlite3
 from datetime import datetime, timedelta, timezone
 
-from fastapi import HTTPException
-
 from ..adapters import users as accountstore
-from . import security
 from ..errors import AppError
+from . import security
 
 USERNAME_RE = re.compile(r"^[a-zA-Z0-9._-]{3,40}$")
 ROLES = {"admin", "editor", "viewer"}
@@ -26,13 +25,13 @@ INVITE_TTL_HOURS = 72
 def normalize_username(username: str) -> str:
     username = (username or "").strip()
     if not USERNAME_RE.match(username):
-        raise AppError(422, 'username_invalid')
+        raise AppError(422, "username_invalid")
     return username
 
 
 def validate_password(password: str) -> None:
     if not password or len(password) < 8:
-        raise AppError(422, 'password_short')
+        raise AppError(422, "password_short")
 
 
 def validate_role(role: str) -> str:
@@ -50,7 +49,9 @@ def user_out(row: sqlite3.Row) -> dict:
         "email": row["email"],
         "role": row["role"],
         "active": bool(row["active"]),
-        "must_change_password": bool(row["must_change_password"]) if "must_change_password" in keys else False,
+        "must_change_password": bool(row["must_change_password"])
+        if "must_change_password" in keys
+        else False,
         "created_at": row["created_at"],
         "last_login_at": row["last_login_at"],
     }
@@ -63,7 +64,7 @@ def _claim_email(conn: sqlite3.Connection, email: str, user_id: int | None) -> s
         return None
     owner = accountstore.by_email(email, conn)
     if owner is not None and owner["id"] != user_id:
-        raise AppError(409, 'email_taken')
+        raise AppError(409, "email_taken")
     return email
 
 
@@ -84,7 +85,7 @@ def create_user(
     validate_password(password)
     role = validate_role(role)
     if accountstore.username_taken(username, conn):
-        raise AppError(409, 'username_taken')
+        raise AppError(409, "username_taken")
     salt, hash_hex = security.hash_password(password)
     user_id = accountstore.insert(
         conn,
@@ -119,7 +120,7 @@ def update_user(
 ) -> dict:
     user = get_user(conn, user_id)
     if user is None:
-        raise AppError(404, 'user_not_found')
+        raise AppError(404, "user_not_found")
     fields: dict = {}
     if role is not None:
         fields["role"] = validate_role(role)
@@ -151,7 +152,9 @@ def set_password(
     )
 
 
-def generate_invite(conn: sqlite3.Connection, user_id: int, ttl_hours: int = INVITE_TTL_HOURS) -> tuple[str, str]:
+def generate_invite(
+    conn: sqlite3.Connection, user_id: int, ttl_hours: int = INVITE_TTL_HOURS
+) -> tuple[str, str]:
     """Create (or renew) a user's invitation link. Returns the plaintext token — the only time
     it is visible — and its ISO expiry.
 
@@ -159,7 +162,7 @@ def generate_invite(conn: sqlite3.Connection, user_id: int, ttl_hours: int = INV
     chooses their own password, without the admin knowing any.
     """
     if get_user(conn, user_id) is None:
-        raise AppError(404, 'user_not_found')
+        raise AppError(404, "user_not_found")
     token = security.new_token()
     expires = (datetime.now(timezone.utc) + timedelta(hours=ttl_hours)).isoformat()
     accountstore.set_invite(
@@ -189,7 +192,7 @@ def accept_invite(conn: sqlite3.Connection, token: str, new_password: str) -> di
     sessions. The invitation token dies here (single use)."""
     row = find_by_invite(conn, token)
     if row is None:
-        raise AppError(400, 'invite_invalid')
+        raise AppError(400, "invite_invalid")
     set_password(conn, row["id"], new_password, must_change=False)
     accountstore.set_invite(conn, row["id"], token_hash=None, expires_at=None)
     accountstore.activate(conn, row["id"])
@@ -230,7 +233,7 @@ def ensure_oidc_user(
     existing = accountstore.by_email(email, conn)
     if existing is not None:
         if not existing["active"]:
-            raise AppError(403, 'account_disabled')
+            raise AppError(403, "account_disabled")
         if not existing["email_confirmed"]:
             raise AppError(403, "email_unconfirmed")
         if existing["must_change_password"]:

@@ -3,6 +3,7 @@
 A page belongs to at most one collection. `pages.collection_id IS NULL` is the
 declared state "no collection", which the API calls `none`.
 """
+
 from __future__ import annotations
 
 import sqlite3
@@ -45,7 +46,9 @@ def ensure(conn, project_id: int, name: str) -> tuple[int, str, bool]:
     ).fetchone()
     if row is not None:
         return int(row["id"]), str(row["name"]), False
-    cur = conn.execute("INSERT INTO collections (project_id, name) VALUES (?, ?)", (project_id, name))
+    cur = conn.execute(
+        "INSERT INTO collections (project_id, name) VALUES (?, ?)", (project_id, name)
+    )
     return int(cur.lastrowid), name, True
 
 
@@ -153,7 +156,9 @@ def counts(project_id: int) -> dict[str, Any]:
         for target in (groups.setdefault(row["collection_id"], empty()), total):
             target["pages"] += int(row["n"])
             target["with_drafts"] += int(row["drafts"] or 0)
-            target["by_status"][row["status"]] = target["by_status"].get(row["status"], 0) + int(row["n"])
+            target["by_status"][row["status"]] = target["by_status"].get(row["status"], 0) + int(
+                row["n"]
+            )
     return {
         "collections": [{**dict(c), **groups.get(int(c["id"]), empty())} for c in collections],
         "unassigned": {"key": UNASSIGNED, **groups.get(None, empty())},
@@ -163,11 +168,15 @@ def counts(project_id: int) -> dict[str, Any]:
 
 def names(project_id: int) -> dict[int, str]:
     with connect() as conn:
-        rows = conn.execute("SELECT id, name FROM collections WHERE project_id=?", (project_id,)).fetchall()
+        rows = conn.execute(
+            "SELECT id, name FROM collections WHERE project_id=?", (project_id,)
+        ).fetchall()
     return {int(r["id"]): str(r["name"]) for r in rows}
 
 
-def pages_in_scope(project_id: int, collection_ids: list[int], include_unassigned: bool) -> set[int]:
+def pages_in_scope(
+    project_id: int, collection_ids: list[int], include_unassigned: bool
+) -> set[int]:
     """Ids of the pages in the chosen collections, plus those without one if asked."""
     clauses: list[str] = []
     params: list = [project_id]
@@ -188,7 +197,9 @@ def pages_in_scope(project_id: int, collection_ids: list[int], include_unassigne
 def page_collections(project_id: int) -> dict[int, int | None]:
     """`{page_id: collection_id}` for every page of the project."""
     with connect() as conn:
-        rows = conn.execute("SELECT id, collection_id FROM pages WHERE project_id=?", (project_id,)).fetchall()
+        rows = conn.execute(
+            "SELECT id, collection_id FROM pages WHERE project_id=?", (project_id,)
+        ).fetchall()
     return {int(r["id"]): r["collection_id"] for r in rows}
 
 

@@ -1,7 +1,8 @@
 // @vitest-environment jsdom
-import { afterEach, describe, expect, it, vi } from 'vitest'
+
 import { act, cleanup, fireEvent, render, screen } from '@testing-library/react'
 import React from 'react'
+import { afterEach, describe, expect, it, vi } from 'vitest'
 
 const mockImageCanvas = { style: { filter: '' } }
 
@@ -31,7 +32,9 @@ vi.mock('react-konva', () => ({
           getCanvas: () => ({ _canvas: mockImageCanvas }),
         }
       }
-      return <div data-testid={listening === false ? 'image-layer' : 'overlay-layer'}>{children}</div>
+      return (
+        <div data-testid={listening === false ? 'image-layer' : 'overlay-layer'}>{children}</div>
+      )
     },
   ),
   Image: () => <div data-testid="konva-image" />,
@@ -87,12 +90,7 @@ describe('StudioCanvas display filters, overlays, and shortcuts', () => {
     expect(screen.getByTestId('block-layer').getAttribute('data-opacity')).toBe('0.6')
 
     rerender(
-      <StudioCanvas
-        {...baseProps}
-        scanFilter="none"
-        showOverlays={false}
-        overlayOpacity={60}
-      />,
+      <StudioCanvas {...baseProps} scanFilter="none" showOverlays={false} overlayOpacity={60} />,
     )
 
     expect(mockImageCanvas.style.filter).toBe('')

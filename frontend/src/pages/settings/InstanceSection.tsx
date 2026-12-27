@@ -5,13 +5,13 @@
  * — but writing belongs to the administrator. Whoever is not one sees the fields off *and* the
  * row that explains why: a form disabled without a written reason is a dead end.
  */
-import { FormEvent, useEffect, useState } from 'react'
+import { type FormEvent, useEffect, useState } from 'react'
 import { NavLink } from 'react-router'
-import { apiGet, apiPut } from '../../lib/api'
-import type { InstanceSettings } from '../../lib/types'
+import { useAuth } from '../../app/auth'
 import { ErrorNotice, Field, Module, Notice, SkeletonLines, WarnNotice } from '../../app/ui'
 import { useI18n } from '../../i18n'
-import { useAuth } from '../../app/auth'
+import { apiGet, apiPut } from '../../lib/api'
+import type { InstanceSettings } from '../../lib/types'
 import type { SectionProps } from './SettingsPage'
 
 /** An older payload (or a test double) may predate the OIDC fields. */
@@ -71,7 +71,10 @@ export default function InstanceSection({ isAdmin }: SectionProps) {
         oidc_client_id: settings.oidc_client_id.trim(),
         oidc_scopes: settings.oidc_scopes,
         oidc_button_label: settings.oidc_button_label,
-        oidc_allowed_domains: domains.split(',').map((item) => item.trim()).filter(Boolean),
+        oidc_allowed_domains: domains
+          .split(',')
+          .map((item) => item.trim())
+          .filter(Boolean),
       }
       if (secret.trim()) payload.oidc_client_secret = secret.trim()
       if (clearSecret) payload.oidc_client_secret_clear = true
@@ -89,15 +92,16 @@ export default function InstanceSection({ isAdmin }: SectionProps) {
     }
   }
 
-  const changed = settings != null && baseline != null
-    && (
-      JSON.stringify(settings) !== JSON.stringify(baseline)
-      || domains !== baseline.oidc_allowed_domains.join(', ')
-      || secret.trim() !== ''
-      || clearSecret
-    )
-  const oidcReady = !settings?.oidc_enabled
-    || Boolean(settings.oidc_issuer.trim() && settings.oidc_client_id.trim())
+  const changed =
+    settings != null &&
+    baseline != null &&
+    (JSON.stringify(settings) !== JSON.stringify(baseline) ||
+      domains !== baseline.oidc_allowed_domains.join(', ') ||
+      secret.trim() !== '' ||
+      clearSecret)
+  const oidcReady =
+    !settings?.oidc_enabled ||
+    Boolean(settings.oidc_issuer.trim() && settings.oidc_client_id.trim())
   const valid = Boolean(settings?.instance_name.trim()) && oidcReady
 
   return (
@@ -127,52 +131,66 @@ export default function InstanceSection({ isAdmin }: SectionProps) {
                     setSettings({ ...settings, instance_name: e.target.value })
                   }}
                 />
-                {!valid && <p className="mt-1 text-[11px] text-[color:var(--color-sig-text)]">{t('settings.instanceNameRequired')}</p>}
+                {!valid && (
+                  <p className="mt-1 text-[11px] text-[color:var(--color-sig-text)]">
+                    {t('settings.instanceNameRequired')}
+                  </p>
+                )}
               </Field>
-              {accounts && <Field label={t('settings.defaultRole')} hint={t('settings.defaultRoleHint')}>
-                <select
-                  className="fld"
-                  value={settings.default_new_user_role}
-                  disabled={!isAdmin}
-                  onChange={(e) => {
-                    setSaved(false)
-                    setSettings({
-                      ...settings,
-                      default_new_user_role: e.target.value as 'editor' | 'viewer',
-                    })
-                  }}
-                >
-                  <option value="editor">{t('users.roleEditor')}</option>
-                  <option value="viewer">{t('users.roleViewer')}</option>
-                </select>
-              </Field>}
+              {accounts && (
+                <Field label={t('settings.defaultRole')} hint={t('settings.defaultRoleHint')}>
+                  <select
+                    className="fld"
+                    value={settings.default_new_user_role}
+                    disabled={!isAdmin}
+                    onChange={(e) => {
+                      setSaved(false)
+                      setSettings({
+                        ...settings,
+                        default_new_user_role: e.target.value as 'editor' | 'viewer',
+                      })
+                    }}
+                  >
+                    <option value="editor">{t('users.roleEditor')}</option>
+                    <option value="viewer">{t('users.roleViewer')}</option>
+                  </select>
+                </Field>
+              )}
             </div>
 
-            {accounts ? <>
-            <label className="mt-3 flex items-center gap-2 text-[13px]">
-              <input
-                type="checkbox"
-                className="h-4 w-4 accent-[color:var(--color-sig)]"
-                checked={settings.allow_registration}
-                disabled={!isAdmin}
-                onChange={(e) => {
-                  setSaved(false)
-                  setSettings({ ...settings, allow_registration: e.target.checked })
-                }}
-              />
-              {t('settings.allowRegistration')}
-            </label>
-            <p className="mt-1 max-w-[70ch] text-[11px] text-[color:var(--color-ink-3)]">
-              {t('settings.allowRegistrationHint')}
-            </p>
-            </> : (
-              <p className="mt-3 max-w-[70ch] text-[12px] text-[color:var(--color-ink-2)]">{t('settings.localNoAccounts')}</p>
+            {accounts ? (
+              <>
+                <label className="mt-3 flex items-center gap-2 text-[13px]">
+                  <input
+                    type="checkbox"
+                    className="h-4 w-4 accent-[color:var(--color-sig)]"
+                    checked={settings.allow_registration}
+                    disabled={!isAdmin}
+                    onChange={(e) => {
+                      setSaved(false)
+                      setSettings({ ...settings, allow_registration: e.target.checked })
+                    }}
+                  />
+                  {t('settings.allowRegistration')}
+                </label>
+                <p className="mt-1 max-w-[70ch] text-[11px] text-[color:var(--color-ink-3)]">
+                  {t('settings.allowRegistrationHint')}
+                </p>
+              </>
+            ) : (
+              <p className="mt-3 max-w-[70ch] text-[12px] text-[color:var(--color-ink-2)]">
+                {t('settings.localNoAccounts')}
+              </p>
             )}
 
             {accounts && (
               <fieldset className="mt-4 border-t border-[color:var(--color-rule)] pt-3">
-                <legend className="text-[12px] font-bold uppercase tracking-wide">{t('settings.oidcTitle')}</legend>
-                <p className="mb-3 mt-1 max-w-[75ch] text-[11px] text-[color:var(--color-ink-2)]">{t('settings.oidcIntro')}</p>
+                <legend className="text-[12px] font-bold uppercase tracking-wide">
+                  {t('settings.oidcTitle')}
+                </legend>
+                <p className="mb-3 mt-1 max-w-[75ch] text-[11px] text-[color:var(--color-ink-2)]">
+                  {t('settings.oidcIntro')}
+                </p>
                 <label className="flex items-center gap-2 text-[13px]">
                   <input
                     type="checkbox"
@@ -210,7 +228,10 @@ export default function InstanceSection({ isAdmin }: SectionProps) {
                       }}
                     />
                   </Field>
-                  <Field label={t('settings.oidcClientSecret')} hint={t('settings.oidcClientSecretHint')}>
+                  <Field
+                    label={t('settings.oidcClientSecret')}
+                    hint={t('settings.oidcClientSecretHint')}
+                  >
                     <input
                       className="fld"
                       type="password"
@@ -262,7 +283,10 @@ export default function InstanceSection({ isAdmin }: SectionProps) {
                       }}
                     />
                   </Field>
-                  <Field label={t('settings.oidcButtonLabel')} hint={t('settings.oidcButtonLabelHint')}>
+                  <Field
+                    label={t('settings.oidcButtonLabel')}
+                    hint={t('settings.oidcButtonLabelHint')}
+                  >
                     <input
                       className="fld"
                       value={settings.oidc_button_label}
@@ -277,7 +301,9 @@ export default function InstanceSection({ isAdmin }: SectionProps) {
                   </Field>
                 </div>
                 {!oidcReady && (
-                  <p className="mt-2 text-[11px] text-[color:var(--color-sig-text)]">{t('settings.oidcIncomplete')}</p>
+                  <p className="mt-2 text-[11px] text-[color:var(--color-sig-text)]">
+                    {t('settings.oidcIncomplete')}
+                  </p>
                 )}
               </fieldset>
             )}
@@ -285,7 +311,11 @@ export default function InstanceSection({ isAdmin }: SectionProps) {
             {saved && <Notice tone="ok">{t('settings.saved')}</Notice>}
 
             {isAdmin && (
-              <button type="submit" disabled={busy || !changed || !valid} className="btn btn-primary mt-3">
+              <button
+                type="submit"
+                disabled={busy || !changed || !valid}
+                className="btn btn-primary mt-3"
+              >
                 {busy ? t('settings.saving') : t('settings.save')}
               </button>
             )}

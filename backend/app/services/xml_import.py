@@ -6,6 +6,7 @@ and billion-laughs attacks). Matches parsed XML pages to existing project pages 
 filename/stem/PHYSICAL_IMG_NR, maps region types to the project's active label schema,
 and writes unconfirmed draft blocks through `PageWriter`.
 """
+
 from __future__ import annotations
 
 import io
@@ -22,9 +23,7 @@ from .. import config
 from ..adapters import blocks as blockstore
 from ..adapters import pages as pagestore
 from ..adapters import projects as projectstore
-from . import labeling
-from . import model_labels
-from . import zip_import
+from . import labeling, model_labels, zip_import
 from .i18n import msg
 
 ImportMode = Literal["merge", "replace_drafts", "replace"]
@@ -269,7 +268,9 @@ def _normalize_geometry(points: list[list[float]]) -> tuple[list[list[float]], s
     return (points, "polygon")
 
 
-def _box_to_geometry(hpos: float, vpos: float, width: float, height: float) -> tuple[list[list[float]], str] | None:
+def _box_to_geometry(
+    hpos: float, vpos: float, width: float, height: float
+) -> tuple[list[list[float]], str] | None:
     if width <= 0 or height <= 0:
         return None
     return ([[hpos, vpos], [hpos + width, vpos + height]], "rect")
@@ -387,14 +388,16 @@ def _page_region_raw_label(region: ET.Element, local_tag: str) -> str:
     return "Text"
 
 
-_PAGE_REGION_TAGS = frozenset({
-    "TextRegion",
-    "TableRegion",
-    "GraphicRegion",
-    "ImageRegion",
-    "MathsRegion",
-    "ChartRegion",
-})
+_PAGE_REGION_TAGS = frozenset(
+    {
+        "TextRegion",
+        "TableRegion",
+        "GraphicRegion",
+        "ImageRegion",
+        "MathsRegion",
+        "ChartRegion",
+    }
+)
 
 
 def _parse_page_xml(root: ET.Element, source_name: str, schema_labels: list) -> list[ParsedPage]:
@@ -580,7 +583,9 @@ def _collect_alto_blocks(
             raw_label = _alto_raw_label(child, local, tags_map)
             label, used_fallback = resolve_xml_label(raw_label, schema_labels)
             nested_blocks = [
-                c for c in child if _local_tag(c.tag) in ("TextBlock", "ComposedBlock", "Illustration")
+                c
+                for c in child
+                if _local_tag(c.tag) in ("TextBlock", "ComposedBlock", "Illustration")
             ]
             # If a ComposedBlock is explicitly a Table (or has no nested block children),
             # emit it as a single region; otherwise recurse into its child blocks.
@@ -646,7 +651,13 @@ def _parse_alto_xml(root: ET.Element, source_name: str, schema_labels: list) -> 
         image_filename = doc_filename if len(page_els) == 1 else None
 
         blocks_out: list[ParsedBlock] = []
-        for section_name in ("TopMargin", "LeftMargin", "PrintSpace", "RightMargin", "BottomMargin"):
+        for section_name in (
+            "TopMargin",
+            "LeftMargin",
+            "PrintSpace",
+            "RightMargin",
+            "BottomMargin",
+        ):
             sec = _child_by_local(page_el, section_name)
             if sec is not None:
                 _collect_alto_blocks(sec, tags_map, schema_labels, blocks_out)
@@ -822,22 +833,24 @@ def _extract_inputs(
     skipped: list[dict[str, Any]] = []
 
     def add_skip(name: str, reason_code: str, **params: Any) -> None:
-        skipped.append({
-            "file_name": name,
-            "format": "",
-            "format_short": "",
-            "page_id": None,
-            "page_rel_path": None,
-            "blocks_count": 0,
-            "existing_blocks": 0,
-            "existing_drafts": 0,
-            "existing_human_blocks": 0,
-            "page_status": None,
-            "fallback_labels": 0,
-            "status": "invalid" if reason_code.startswith("xml_") else "skipped",
-            "reason_code": reason_code,
-            "reason": msg(reason_code, lang, **params),
-        })
+        skipped.append(
+            {
+                "file_name": name,
+                "format": "",
+                "format_short": "",
+                "page_id": None,
+                "page_rel_path": None,
+                "blocks_count": 0,
+                "existing_blocks": 0,
+                "existing_drafts": 0,
+                "existing_human_blocks": 0,
+                "page_status": None,
+                "fallback_labels": 0,
+                "status": "invalid" if reason_code.startswith("xml_") else "skipped",
+                "reason_code": reason_code,
+                "reason": msg(reason_code, lang, **params),
+            }
+        )
 
     for item in uploads:
         name = PurePosixPath(item.filename.replace("\\", "/")).name or item.filename
@@ -856,7 +869,9 @@ def _extract_inputs(
             with zf:
                 infos = zf.infolist()
                 if len(infos) > config.ZIP_MAX_ENTRIES:
-                    raise zip_import.UploadError("zip_too_many_entries", 413, n=config.ZIP_MAX_ENTRIES)
+                    raise zip_import.UploadError(
+                        "zip_too_many_entries", 413, n=config.ZIP_MAX_ENTRIES
+                    )
                 seen: set[tuple[str, ...]] = set()
                 total_declared = 0
                 kept: list[tuple[zipfile.ZipInfo, tuple[str, ...]]] = []
@@ -916,7 +931,13 @@ def _extract_inputs(
                     except zip_import.TooLarge:
                         add_skip(display_name, "xml_too_large")
                         continue
-                    except (zipfile.BadZipFile, OSError, EOFError, RuntimeError, NotImplementedError):
+                    except (
+                        zipfile.BadZipFile,
+                        OSError,
+                        EOFError,
+                        RuntimeError,
+                        NotImplementedError,
+                    ):
                         add_skip(display_name, "xml_malformed")
                         continue
                     xml_files.append(RawXmlInput(filename=display_name, data=payload))
@@ -946,124 +967,134 @@ def _analyze_inputs(
         try:
             parsed_pages = parse_xml_document(raw.data, raw.filename, schema.labels)
         except XmlSafetyError:
-            items.append({
-                "file_name": raw.filename,
-                "format": "",
-                "format_short": "",
-                "page_id": None,
-                "page_rel_path": None,
-                "blocks_count": 0,
-                "existing_blocks": 0,
-                "existing_drafts": 0,
-                "existing_human_blocks": 0,
-                "page_status": None,
-                "fallback_labels": 0,
-                "status": "invalid",
-                "reason_code": "xml_unsafe_dtd",
-                "reason": msg("xml_unsafe_dtd", lang),
-            })
+            items.append(
+                {
+                    "file_name": raw.filename,
+                    "format": "",
+                    "format_short": "",
+                    "page_id": None,
+                    "page_rel_path": None,
+                    "blocks_count": 0,
+                    "existing_blocks": 0,
+                    "existing_drafts": 0,
+                    "existing_human_blocks": 0,
+                    "page_status": None,
+                    "fallback_labels": 0,
+                    "status": "invalid",
+                    "reason_code": "xml_unsafe_dtd",
+                    "reason": msg("xml_unsafe_dtd", lang),
+                }
+            )
             continue
         except XmlFormatError:
-            items.append({
-                "file_name": raw.filename,
-                "format": "",
-                "format_short": "",
-                "page_id": None,
-                "page_rel_path": None,
-                "blocks_count": 0,
-                "existing_blocks": 0,
-                "existing_drafts": 0,
-                "existing_human_blocks": 0,
-                "page_status": None,
-                "fallback_labels": 0,
-                "status": "invalid",
-                "reason_code": "xml_unsupported_format",
-                "reason": msg("xml_unsupported_format", lang),
-            })
+            items.append(
+                {
+                    "file_name": raw.filename,
+                    "format": "",
+                    "format_short": "",
+                    "page_id": None,
+                    "page_rel_path": None,
+                    "blocks_count": 0,
+                    "existing_blocks": 0,
+                    "existing_drafts": 0,
+                    "existing_human_blocks": 0,
+                    "page_status": None,
+                    "fallback_labels": 0,
+                    "status": "invalid",
+                    "reason_code": "xml_unsupported_format",
+                    "reason": msg("xml_unsupported_format", lang),
+                }
+            )
             continue
         except (ET.ParseError, ValueError):
-            items.append({
-                "file_name": raw.filename,
-                "format": "",
-                "format_short": "",
-                "page_id": None,
-                "page_rel_path": None,
-                "blocks_count": 0,
-                "existing_blocks": 0,
-                "existing_drafts": 0,
-                "existing_human_blocks": 0,
-                "page_status": None,
-                "fallback_labels": 0,
-                "status": "invalid",
-                "reason_code": "xml_malformed",
-                "reason": msg("xml_malformed", lang),
-            })
+            items.append(
+                {
+                    "file_name": raw.filename,
+                    "format": "",
+                    "format_short": "",
+                    "page_id": None,
+                    "page_rel_path": None,
+                    "blocks_count": 0,
+                    "existing_blocks": 0,
+                    "existing_drafts": 0,
+                    "existing_human_blocks": 0,
+                    "page_status": None,
+                    "fallback_labels": 0,
+                    "status": "invalid",
+                    "reason_code": "xml_malformed",
+                    "reason": msg("xml_malformed", lang),
+                }
+            )
             continue
 
         if not parsed_pages:
-            items.append({
-                "file_name": raw.filename,
-                "format": "",
-                "format_short": "",
-                "page_id": None,
-                "page_rel_path": None,
-                "blocks_count": 0,
-                "existing_blocks": 0,
-                "existing_drafts": 0,
-                "existing_human_blocks": 0,
-                "page_status": None,
-                "fallback_labels": 0,
-                "status": "invalid",
-                "reason_code": "xml_no_pages",
-                "reason": msg("xml_no_pages", lang),
-            })
+            items.append(
+                {
+                    "file_name": raw.filename,
+                    "format": "",
+                    "format_short": "",
+                    "page_id": None,
+                    "page_rel_path": None,
+                    "blocks_count": 0,
+                    "existing_blocks": 0,
+                    "existing_drafts": 0,
+                    "existing_human_blocks": 0,
+                    "page_status": None,
+                    "fallback_labels": 0,
+                    "status": "invalid",
+                    "reason_code": "xml_no_pages",
+                    "reason": msg("xml_no_pages", lang),
+                }
+            )
             continue
 
         is_multipage = len(parsed_pages) > 1
         for idx, parsed in enumerate(parsed_pages, start=1):
             if parsed.format_name and parsed.format_name not in formats_seen:
                 formats_seen.append(parsed.format_name)
-            display_name = (
-                f"{raw.filename} (#{idx})" if is_multipage else raw.filename
-            )
+            display_name = f"{raw.filename} (#{idx})" if is_multipage else raw.filename
             fallbacks = sum(1 for b in parsed.blocks if b.used_fallback)
             page_match = matcher.match(parsed, is_multipage=is_multipage)
             if page_match is None:
-                items.append({
-                    "file_name": display_name,
-                    "format": parsed.format_name,
-                    "format_short": parsed.format_short,
-                    "page_id": None,
-                    "page_rel_path": None,
-                    "blocks_count": len(parsed.blocks),
-                    "existing_blocks": 0,
-                    "existing_drafts": 0,
-                    "existing_human_blocks": 0,
-                    "page_status": None,
-                    "fallback_labels": fallbacks,
-                    "status": "unmatched",
-                    "reason_code": "xml_no_matching_page",
-                    "reason": msg("xml_no_matching_page", lang),
-                })
+                items.append(
+                    {
+                        "file_name": display_name,
+                        "format": parsed.format_name,
+                        "format_short": parsed.format_short,
+                        "page_id": None,
+                        "page_rel_path": None,
+                        "blocks_count": len(parsed.blocks),
+                        "existing_blocks": 0,
+                        "existing_drafts": 0,
+                        "existing_human_blocks": 0,
+                        "page_status": None,
+                        "fallback_labels": fallbacks,
+                        "status": "unmatched",
+                        "reason_code": "xml_no_matching_page",
+                        "reason": msg("xml_no_matching_page", lang),
+                    }
+                )
                 continue
 
             matched_work.append((page_match, parsed))
-            items.append({
-                "file_name": display_name,
-                "format": parsed.format_name,
-                "format_short": parsed.format_short,
-                "page_id": page_match.id,
-                "page_rel_path": page_match.rel_path,
-                "blocks_count": len(parsed.blocks),
-                "existing_blocks": page_match.existing_blocks,
-                "existing_drafts": page_match.existing_drafts,
-                "existing_human_blocks": page_match.existing_human_blocks,
-                "page_status": page_match.status,
-                "fallback_labels": fallbacks,
-                "status": "matched",
-                "reason_code": None,
-                "reason": None,
-            })
+            items.append(
+                {
+                    "file_name": display_name,
+                    "format": parsed.format_name,
+                    "format_short": parsed.format_short,
+                    "page_id": page_match.id,
+                    "page_rel_path": page_match.rel_path,
+                    "blocks_count": len(parsed.blocks),
+                    "existing_blocks": page_match.existing_blocks,
+                    "existing_drafts": page_match.existing_drafts,
+                    "existing_human_blocks": page_match.existing_human_blocks,
+                    "page_status": page_match.status,
+                    "fallback_labels": fallbacks,
+                    "status": "matched",
+                    "reason_code": None,
+                    "reason": None,
+                }
+            )
 
     items.extend(skipped_items)
 
@@ -1079,9 +1110,12 @@ def _analyze_inputs(
     pages_with_existing = sum(1 for p in unique_matched_pages.values() if p.existing_blocks > 0)
     existing_blocks_total = sum(p.existing_blocks for p in unique_matched_pages.values())
     existing_drafts_total = sum(p.existing_drafts for p in unique_matched_pages.values())
-    existing_human_blocks_total = sum(p.existing_human_blocks for p in unique_matched_pages.values())
+    existing_human_blocks_total = sum(
+        p.existing_human_blocks for p in unique_matched_pages.values()
+    )
     verified_pages_affected = sum(
-        1 for p in unique_matched_pages.values()
+        1
+        for p in unique_matched_pages.values()
         if p.existing_human_blocks > 0 or p.status in ("approved", "exported")
     )
 
@@ -1155,12 +1189,14 @@ def commit_import(
                 writer.bump_revision(page_id)
                 pages_updated += 1
 
-    summary.update({
-        "mode": mode,
-        "pages_updated": pages_updated,
-        "blocks_imported": blocks_imported,
-        "blocks_removed": blocks_removed,
-    })
+    summary.update(
+        {
+            "mode": mode,
+            "pages_updated": pages_updated,
+            "blocks_imported": blocks_imported,
+            "blocks_removed": blocks_removed,
+        }
+    )
     return summary
 
 

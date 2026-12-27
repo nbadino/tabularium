@@ -1,4 +1,5 @@
 """Security tests for TrainConfig validation and safe shell script quoting."""
+
 from __future__ import annotations
 
 import os
@@ -9,13 +10,12 @@ from pathlib import Path
 
 import pytest
 import yaml
-from fastapi.testclient import TestClient
-from pydantic import ValidationError
-
 from app.main import app
 from app.models import pp_doclayoutv3 as detector
 from app.schemas import TrainConfig
 from app.services import checkpoint_prepare, trainer_script
+from fastapi.testclient import TestClient
+from pydantic import ValidationError
 
 
 # ---------------------------------------------------------------------------
@@ -105,7 +105,9 @@ def test_train_config_rejects_shell_metacharacters_and_control_chars(field: str,
         TrainConfig(**{field: bad_value})
 
 
-@pytest.mark.parametrize("field", ["model_path", "output_dir", "ssh_train_repo", "ssh_python", "model_cache"])
+@pytest.mark.parametrize(
+    "field", ["model_path", "output_dir", "ssh_train_repo", "ssh_python", "model_cache"]
+)
 @pytest.mark.parametrize(
     "bad_prefixed",
     [
@@ -157,7 +159,7 @@ def test_remote_shell_path_expands_only_fixed_home_prefix():
     assert trainer_script.remote_shell_path("$HOME/") == '"$HOME/"'
     assert trainer_script.remote_shell_path("$HOME") == '"$HOME"'
     assert trainer_script.remote_shell_path("$HOME/dir with space/$(id)") == (
-        '"$HOME/"\'dir with space/$(id)\''
+        "\"$HOME/\"'dir with space/$(id)'"
     )
     # Spoofed prefix does not expand.
     assert trainer_script.remote_shell_path("$HOME_EVIL/x") == "'$HOME_EVIL/x'"
@@ -175,7 +177,7 @@ def test_shell_path_expands_only_fixed_run_dir_prefix():
     assert trainer_script._shell_path("$RUN_DIR/checkpoints/a") == '"$RUN_DIR/"checkpoints/a'  # noqa: SLF001
     assert trainer_script._shell_path("$RUN_DIR") == '"$RUN_DIR"'  # noqa: SLF001
     assert trainer_script._shell_path("$RUN_DIR/") == '"$RUN_DIR/"'  # noqa: SLF001
-    assert trainer_script._shell_path("$RUN_DIR/$(id)") == '"$RUN_DIR/"\'$(id)\''  # noqa: SLF001
+    assert trainer_script._shell_path("$RUN_DIR/$(id)") == "\"$RUN_DIR/\"'$(id)'"  # noqa: SLF001
     assert trainer_script._shell_path("$RUN_DIR$(id)") == "'$RUN_DIR$(id)'"  # noqa: SLF001
 
     expr = trainer_script._shell_path("$RUN_DIR/checkpoints/$(id)")  # noqa: SLF001
@@ -291,7 +293,9 @@ def test_llama_factory_single_quoted_heredoc_prevents_expansion_and_breakout(tmp
     script_path = run_dir / "train.sh"
     script_path.write_text(script, encoding="utf-8")
     env = {**os.environ, "PATH": f"{fake_bin}:{os.environ.get('PATH', '')}"}
-    proc = subprocess.run(["bash", str(script_path)], env=env, capture_output=True, text=True, check=False)
+    proc = subprocess.run(
+        ["bash", str(script_path)], env=env, capture_output=True, text=True, check=False
+    )
     assert proc.returncode == 0, proc.stderr
     assert not canary.exists(), "Command injection executed via llama-factory heredoc!"
 
@@ -304,7 +308,7 @@ def test_llama_factory_single_quoted_heredoc_prevents_expansion_and_breakout(tmp
 
 def test_paddleformers_remote_output_dir_is_safely_quoted(tmp_path: Path):
     run_dir = tmp_path / "run_pf"
-    payload = 'checkpoints/$(touch /tmp/pwned_pf)'
+    payload = "checkpoints/$(touch /tmp/pwned_pf)"
     script = trainer_script.generate_script(
         {
             "executor": "vast",
@@ -319,7 +323,7 @@ def test_paddleformers_remote_output_dir_is_safely_quoted(tmp_path: Path):
     )
     _assert_valid_bash(script)
     assert f'"$RUN_DIR/{payload}"' not in script
-    assert 'output_dir="$RUN_DIR/"\'checkpoints/$(touch /tmp/pwned_pf)\'' in script
+    assert "output_dir=\"$RUN_DIR/\"'checkpoints/$(touch /tmp/pwned_pf)'" in script
 
 
 def test_paddlex_remote_output_dir_and_gpus_sys_argv_are_safely_quoted(tmp_path: Path):
@@ -344,7 +348,7 @@ def test_paddlex_remote_output_dir_and_gpus_sys_argv_are_safely_quoted(tmp_path:
     )
     _assert_valid_bash(script)
     assert f'"$RUN_DIR/{evil_out}"' not in script
-    assert 'OUT="$RUN_DIR/"\'checkpoints/$(touch /tmp/pwned_px_out)\'' in script
+    assert "OUT=\"$RUN_DIR/\"'checkpoints/$(touch /tmp/pwned_px_out)'" in script
     assert "sys.argv[1]" in script
     # The malicious gpus string must NOT be interpolated inside the python -c source code.
     assert "print('gpu:' + sys.argv[1]" in script
@@ -376,7 +380,7 @@ def test_merge_script_accepts_valid_home_and_space_paths():
     assert actual == "checkpoints/checkpoint-1-merged"
     assert 'export PATH="$(dirname "$HOME/"tabularium-train/venv/bin/python):$PATH"' in script
     assert 'export MODELSCOPE_CACHE="$HOME/".cache/modelscope' in script
-    assert 'cd "$HOME/"\'tabularium-train/ms swift\'' in script
+    assert "cd \"$HOME/\"'tabularium-train/ms swift'" in script
 
 
 @pytest.mark.parametrize("field", ["ssh_python", "model_cache", "ssh_train_repo"])

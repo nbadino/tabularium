@@ -10,22 +10,29 @@ Why it matters for annotators: "already known" is not a property of a class, it 
 property of the pair **class + model**. The UI computes the badge against the active
 model of the project.
 """
+
 from __future__ import annotations
 
 import re
 
 from .. import models as model_specs
+
 # Re-exported: `model_adapters` reads these maps while parsing vendor output. The
 # data itself is in the specs, which is why nothing here has to be kept in step.
-from ..models.deepseek_ocr import DEEPSEEK_LABELS
-from ..models.glm_ocr import GLM_LABELS
-from ..models.llamaindex_ocria import LLAMAINDEX_LABELS
-from ..models.mineru2_5 import MINERU_LAYOUT_LABELS, MINERU_NATIVE_LABELS
-from ..models.paddleocr_vl import PADDLE_LABELS
-from ..models.qwen3_vl_8b import QWEN3_LABELS
-from ..models.teleocr import TELEOCR_LABELS
-from ..models.surya_ocr import SURYA_LABELS
-from ..models.unlimited_ocr2 import UNLIMITED2_LABELS
+from ..models.deepseek_ocr import DEEPSEEK_LABELS as DEEPSEEK_LABELS
+from ..models.glm_ocr import GLM_LABELS as GLM_LABELS
+from ..models.llamaindex_ocria import LLAMAINDEX_LABELS as LLAMAINDEX_LABELS
+from ..models.mineru2_5 import (
+    MINERU_LAYOUT_LABELS as MINERU_LAYOUT_LABELS,
+)
+from ..models.mineru2_5 import (
+    MINERU_NATIVE_LABELS as MINERU_NATIVE_LABELS,
+)
+from ..models.paddleocr_vl import PADDLE_LABELS as PADDLE_LABELS
+from ..models.qwen3_vl_8b import QWEN3_LABELS as QWEN3_LABELS
+from ..models.surya_ocr import SURYA_LABELS as SURYA_LABELS
+from ..models.teleocr import TELEOCR_LABELS as TELEOCR_LABELS
+from ..models.unlimited_ocr2 import UNLIMITED2_LABELS as UNLIMITED2_LABELS
 from .labeling import PUBLIC_LABELS
 
 LIGHTON_LABELS: dict[str, str] = model_specs.spec_for("lightonocr-3").value("labels")
@@ -63,7 +70,9 @@ def known_canonical(adapter_id: str) -> frozenset[str]:
             offered = getattr(get_adapter(adapter_id), "prompt_labels", None)
         except ValueError:
             offered = None
-        return frozenset(PUBLIC_LABELS) & frozenset(offered) if offered else frozenset(PUBLIC_LABELS)
+        return (
+            frozenset(PUBLIC_LABELS) & frozenset(offered) if offered else frozenset(PUBLIC_LABELS)
+        )
     mapped = NATIVE_LABELS.get(adapter_id)
     values = set(mapped.values()) if mapped else set()
     values |= EXTRA_CANONICAL.get(adapter_id, frozenset())
@@ -76,9 +85,7 @@ def known_models_for(name: str) -> list[str]:
     from .model_adapters import list_adapters  # noqa: PLC0415
 
     return sorted(
-        cap["adapter_id"]
-        for cap in list_adapters()
-        if name in known_canonical(cap["adapter_id"])
+        cap["adapter_id"] for cap in list_adapters() if name in known_canonical(cap["adapter_id"])
     )
 
 

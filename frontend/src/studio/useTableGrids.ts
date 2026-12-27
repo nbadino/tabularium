@@ -9,7 +9,14 @@ import { useRef, useState } from 'react'
 import { useI18n } from '../i18n'
 import { apiGet, apiPost, apiPut } from '../lib/api'
 import { describeError } from '../lib/errors'
-import type { PageItem, PrefillEngines, TableDetectOut, TableDetectRequest, TableGrid, TableSaveOut } from '../lib/types'
+import type {
+  PageItem,
+  PrefillEngines,
+  TableDetectOut,
+  TableDetectRequest,
+  TableGrid,
+  TableSaveOut,
+} from '../lib/types'
 import type { PageBlocks } from './usePageBlocks'
 import type { RemoteChanges } from './useRemoteChanges'
 
@@ -22,7 +29,13 @@ const REDETECT_AFTER_MS = 900
 const detectTable = (serverId: number, opts: TableDetectRequest) =>
   apiPost<TableDetectOut>(`/blocks/${serverId}/table/detect`, opts)
 
-export function useTableGrids({ page, blocks, remote, engines, onSaved }: {
+export function useTableGrids({
+  page,
+  blocks,
+  remote,
+  engines,
+  onSaved,
+}: {
   page: PageItem | null
   blocks: PageBlocks
   remote: Pick<RemoteChanges, 'expectOwnRevision'>
@@ -31,9 +44,11 @@ export function useTableGrids({ page, blocks, remote, engines, onSaved }: {
 }) {
   const { t } = useI18n()
   const { ann, bumpTable } = blocks
-  const [redetect, setRedetect] = useState<
-    { serverId: number; state: 'busy' | 'done' | 'stale' | 'error'; message?: string } | null
-  >(null)
+  const [redetect, setRedetect] = useState<{
+    serverId: number
+    state: 'busy' | 'done' | 'stale' | 'error'
+    message?: string
+  } | null>(null)
   const timers = useRef<Record<number, ReturnType<typeof setTimeout>>>({})
 
   const save = async (serverId: number, grid: TableGrid): Promise<string> => {
@@ -45,7 +60,9 @@ export function useTableGrids({ page, blocks, remote, engines, onSaved }: {
     try {
       // `runExternal` also realigns the revision, or the canvas's next autosave would be rejected
       // with a made-up 409.
-      out = await ann.runExternal(() => apiPut<TableSaveOut>(`/blocks/${serverId}/table?expected_revision=${expected}`, grid))
+      out = await ann.runExternal(() =>
+        apiPut<TableSaveOut>(`/blocks/${serverId}/table?expected_revision=${expected}`, grid),
+      )
     } catch (error) {
       takeBack?.()
       throw error
@@ -64,7 +81,9 @@ export function useTableGrids({ page, blocks, remote, engines, onSaved }: {
    * OCR is used only when the model is not served, and in that case we say so.
    */
   const engineFor = (serverId: number): { fill: 'model' | 'ocr' | 'none'; downgraded: boolean } => {
-    const wantsModel = (ann.blocks.find((b) => b.serverId === serverId)?.prefill ?? '').startsWith('model:')
+    const wantsModel = (ann.blocks.find((b) => b.serverId === serverId)?.prefill ?? '').startsWith(
+      'model:',
+    )
     if (wantsModel && engines?.model.available) return { fill: 'model', downgraded: false }
     return { fill: engines?.ocr.available ? 'ocr' : 'none', downgraded: wantsModel }
   }
@@ -78,7 +97,9 @@ export function useTableGrids({ page, blocks, remote, engines, onSaved }: {
       // The detection runs on the saved bbox: without a flush it would read the old one.
       await blocks.flush()
       const current = await apiGet<{ grid: TableGrid | null }>(`/blocks/${serverId}/table`)
-      const verified = (current.grid?.cells ?? []).some((c) => (c.text ?? '').trim() !== '' && c.verified)
+      const verified = (current.grid?.cells ?? []).some(
+        (c) => (c.text ?? '').trim() !== '' && c.verified,
+      )
       if (verified && !force) {
         bumpTable(serverId)
         setRedetect({ serverId, state: 'stale' })

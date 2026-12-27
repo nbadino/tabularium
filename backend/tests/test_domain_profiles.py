@@ -1,8 +1,8 @@
 """Domain profiles: renamed profiles keep working for projects that saved the old id."""
+
 from __future__ import annotations
 
 import pytest
-
 from app.services import domain_profiles
 
 

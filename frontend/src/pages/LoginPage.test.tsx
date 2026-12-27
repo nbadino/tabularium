@@ -3,8 +3,9 @@
  * The SSO button exists only when an administrator enabled a provider, and a failed
  * round trip comes back as a code that the page translates.
  */
-import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
+
 import { cleanup, render, screen } from '@testing-library/react'
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import '@testing-library/jest-dom/vitest'
 import LoginPage from './LoginPage'
 

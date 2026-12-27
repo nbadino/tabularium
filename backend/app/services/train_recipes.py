@@ -27,6 +27,7 @@ Supported toolchains (one per model, the one in its doc):
 - ``paddlex`` — the PP-DocLayoutV3 layout detector (`models/pp_doclayoutv3.py`): PaddleX
   `main.py -c <module config> -o Global.mode=train`.
 """
+
 from __future__ import annotations
 
 from dataclasses import asdict, dataclass, field
@@ -35,20 +36,10 @@ from typing import Any
 from .. import models as model_specs
 from ..models import pp_doclayoutv3 as detector
 from ..models.types import (
-    ALL_FAMILIES,
-    CANONICAL_TRAIN_PROMPTS,
     DATA_VIEWS,
-    FAMILY_FORMULA,
-    FAMILY_LAYOUT,
-    FAMILY_TABLE,
-    FAMILY_TEXT,
-    GLM_TRAIN_PROMPTS,
-    MONKEY_B_ARCH,
-    PADDLE_TRAIN_PROMPTS,
-    QWEN3_VL_8B_ARCH,
-    RECOGNITION_FAMILIES,
 )
 from .model_adapters import get_adapter, list_adapters
+
 
 @dataclass(frozen=True)
 class TrainRecipe:
@@ -110,7 +101,9 @@ class TrainRecipe:
         if self.toolchain == "llama-factory":
             return bool(self.llamafactory_template)
         if self.toolchain == "paddleformers":
-            return bool(self.paddleformers_config.get("full") or self.paddleformers_config.get("lora"))
+            return bool(
+                self.paddleformers_config.get("full") or self.paddleformers_config.get("lora")
+            )
         if self.toolchain == "paddlex":
             return bool(self.flags.get("paddlex_config"))
         return False
@@ -228,9 +221,11 @@ _UNRECORDED_BASE = {"paddleocr-vl": "PaddlePaddle/PaddleOCR-VL-1.6"}
 def run_base_model(cfg: dict, recipe: TrainRecipe | None) -> str:
     """The base model a past run was trained on, from its saved config."""
     return str(
-        cfg.get("model_path") or cfg.get("model")
+        cfg.get("model_path")
+        or cfg.get("model")
         or _UNRECORDED_BASE.get(getattr(recipe, "adapter_id", ""))
-        or getattr(recipe, "hf_repo", "") or ""
+        or getattr(recipe, "hf_repo", "")
+        or ""
     )
 
 

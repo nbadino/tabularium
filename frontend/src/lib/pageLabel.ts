@@ -9,7 +9,11 @@ export function cleanRelPath(relPath: string): string {
 }
 
 /** Readable and unique name for an image page or a PDF page. */
-export function pageLabel(page: Pick<PageItem, 'rel_path' | 'source_kind' | 'pdf_page' | 'page_no'> | { rel_path: string; pdf_page?: number | null; page_no?: string | null }): string {
+export function pageLabel(
+  page:
+    | Pick<PageItem, 'rel_path' | 'source_kind' | 'pdf_page' | 'page_no'>
+    | { rel_path: string; pdf_page?: number | null; page_no?: string | null },
+): string {
   const clean = cleanRelPath(page.rel_path)
   if (page.pdf_page != null) {
     return `${clean} · p. ${page.pdf_page + 1}`
@@ -19,7 +23,9 @@ export function pageLabel(page: Pick<PageItem, 'rel_path' | 'source_kind' | 'pdf
 }
 
 /** Compact label for narrow cards and sidebars: it preserves the useful reference. */
-export function pageShortLabel(page: Pick<PageItem, 'rel_path' | 'source_kind' | 'pdf_page' | 'page_no'>): string {
+export function pageShortLabel(
+  page: Pick<PageItem, 'rel_path' | 'source_kind' | 'pdf_page' | 'page_no'>,
+): string {
   if (page.pdf_page != null) return `p. ${page.pdf_page + 1}`
   return page.page_no ? `n. ${page.page_no}` : cleanRelPath(page.rel_path)
 }
@@ -33,15 +39,24 @@ export function comparePagesByName(
   a: Pick<PageItem, 'rel_path' | 'pdf_page' | 'id'>,
   b: Pick<PageItem, 'rel_path' | 'pdf_page' | 'id'>,
 ): number {
-  return compareNames(cleanRelPath(a.rel_path), cleanRelPath(b.rel_path))
-    || (a.pdf_page ?? -1) - (b.pdf_page ?? -1)
-    || a.id - b.id
+  return (
+    compareNames(cleanRelPath(a.rel_path), cleanRelPath(b.rel_path)) ||
+    (a.pdf_page ?? -1) - (b.pdf_page ?? -1) ||
+    a.id - b.id
+  )
 }
 
 /** `pages` sorted with `comparePagesByName`, each clean name computed once (projects hold thousands). */
-export function sortPagesByName<T extends Pick<PageItem, 'rel_path' | 'pdf_page' | 'id'>>(pages: T[]): T[] {
+export function sortPagesByName<T extends Pick<PageItem, 'rel_path' | 'pdf_page' | 'id'>>(
+  pages: T[],
+): T[] {
   return pages
     .map((page) => ({ page, name: cleanRelPath(page.rel_path) }))
-    .sort((a, b) => compareNames(a.name, b.name) || (a.page.pdf_page ?? -1) - (b.page.pdf_page ?? -1) || a.page.id - b.page.id)
+    .sort(
+      (a, b) =>
+        compareNames(a.name, b.name) ||
+        (a.page.pdf_page ?? -1) - (b.page.pdf_page ?? -1) ||
+        a.page.id - b.page.id,
+    )
     .map(({ page }) => page)
 }

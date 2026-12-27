@@ -574,7 +574,10 @@ export interface TableSeriesPreview {
 }
 
 /** Per page: sums recognised in its tables and how many do not add up. */
-export type PageSums = Record<number, { checks: number; failed: number; rows: number; cols: number }>
+export type PageSums = Record<
+  number,
+  { checks: number; failed: number; rows: number; cols: number }
+>
 
 export interface TableChecksOut {
   checks: TableCheck[]
@@ -736,7 +739,12 @@ export interface DatasetReport {
   sample_lines: Record<string, string[]>
   dataset_dir: string
   exclude_unclear_gap?: boolean
-  text_exclusions?: Array<{ page_id: number; block_id: number; reason: string; tag_types: string[] }>
+  text_exclusions?: Array<{
+    page_id: number
+    block_id: number
+    reason: string
+    tag_types: string[]
+  }>
 }
 
 export interface DatasetStatus {
@@ -863,7 +871,15 @@ export interface GoldEvalTable {
   failure?: string
   seconds?: number | null
   generated_tokens?: number | null
-  metrics: { cell_exact: number | null; cer: number | null; missing_rows: number; extra_rows: number; header_structure_ok: boolean; reference_cells: number; exact_cells: number }
+  metrics: {
+    cell_exact: number | null
+    cer: number | null
+    missing_rows: number
+    extra_rows: number
+    header_structure_ok: boolean
+    reference_cells: number
+    exact_cells: number
+  }
 }
 
 export interface GoldEvalRecord {
@@ -878,7 +894,14 @@ export interface GoldEvalRecord {
   complete?: boolean
   aggregate?: GoldEvalAggregate
   pages?: GoldEvalTable[]
-  environment?: { image: string; image_digest: string; torch?: string; transformers?: string; gpu?: string; driver?: string | null }
+  environment?: {
+    image: string
+    image_digest: string
+    torch?: string
+    transformers?: string
+    gpu?: string
+    driver?: string | null
+  }
   protocol?: { prompt: string; max_new_tokens: number; decoding: string }
 }
 
@@ -893,8 +916,16 @@ export interface GoldEvalPlan {
 
 export interface TrainingRun {
   gold_eval?: GoldEvalRecord
-  data_view_manifest?: { counts?: Record<string, {train: number; val: number}> }
-  activity?: { stage: string; started_at: number; updated_at: number; files_done: number; files_total: number; bytes_done: number; bytes_total: number }
+  data_view_manifest?: { counts?: Record<string, { train: number; val: number }> }
+  activity?: {
+    stage: string
+    started_at: number
+    updated_at: number
+    files_done: number
+    files_total: number
+    bytes_done: number
+    bytes_total: number
+  }
 
   comparison_job?: {
     family?: string
@@ -904,7 +935,7 @@ export interface TrainingRun {
     target_total?: number
     updated_at?: string
     phase_started_at?: string
-    download?: {name: string; done: number; total: number}
+    download?: { name: string; done: number; total: number }
     instance_id?: number | null
     started_at?: string
     ended_at?: string
@@ -941,14 +972,23 @@ export interface TrainingRun {
       counts: Record<string, number>
       output_changes?: { total: number; changed: number }
       training_context?: { pages: number; samples: number; optimizer_steps?: number | null }
-      deltas: Record<string, { baseline: number; fine_tuned: number; delta: number; result: string; better: string }>
+      deltas: Record<
+        string,
+        { baseline: number; fine_tuned: number; delta: number; result: string; better: string }
+      >
       limitations: string[]
     }
     error?: string | null
     pages_evaluated?: number
     evaluated_at?: string | null
     aggregates?: {
-      layout?: { precision?: number | null; recall?: number | null; matched?: number; n_gt?: number; n_pred?: number }
+      layout?: {
+        precision?: number | null
+        recall?: number | null
+        matched?: number
+        n_gt?: number
+        n_pred?: number
+      }
       text?: { mean_cer?: number | null; mean_wer?: number | null; n?: number }
       tables?: { structure_ok_pct?: number | null; mean_cell_cer?: number | null; n?: number }
     }
@@ -1138,7 +1178,12 @@ export interface EvalReport {
     layout_strict?: LayoutMetrics
     order: OrderMetrics
     text: { n: number; mean_cer: number | null; mean_wer: number | null }
-    tables: { n: number; structure_ok_pct: number | null; mean_cell_cer: number | null; mean_teds?: number | null }
+    tables: {
+      n: number
+      structure_ok_pct: number | null
+      mean_cell_cer: number | null
+      mean_teds?: number | null
+    }
   }
   pages: EvalPage[]
   warnings: string[]
@@ -1239,19 +1284,9 @@ export interface InferenceTestResult {
 // --- Persistent recognition sessions ----------------------------------------
 
 export type RecognitionRunState =
-  | 'queued'
-  | 'running'
-  | 'finished'
-  | 'finished_with_errors'
-  | 'failed'
-  | 'cancelled'
+  'queued' | 'running' | 'finished' | 'finished_with_errors' | 'failed' | 'cancelled'
 
-export type RecognitionItemState =
-  | 'queued'
-  | 'running'
-  | 'finished'
-  | 'failed'
-  | 'cancelled'
+export type RecognitionItemState = 'queued' | 'running' | 'finished' | 'failed' | 'cancelled'
 
 export interface RecognitionRunItem {
   id: number
@@ -1337,12 +1372,27 @@ export interface AutoTrainingJob {
   project_id: number
   adapter_id: string
   profile: string
-  state: 'queued' | 'renting' | 'waiting_ssh' | 'provisioning' | 'starting' | 'running' | 'finished' | 'failed' | 'cancelled'
+  state:
+    | 'queued'
+    | 'renting'
+    | 'waiting_ssh'
+    | 'provisioning'
+    | 'starting'
+    | 'running'
+    | 'finished'
+    | 'failed'
+    | 'cancelled'
   phase: string
   message: string
   error: string | null
   log: string
-  offer: { id?: number; machine_id?: number; gpu_name?: string; dph_total?: number; cuda_max_good?: number } | null
+  offer: {
+    id?: number
+    machine_id?: number
+    gpu_name?: string
+    dph_total?: number
+    cuda_max_good?: number
+  } | null
   instance_id: number | null
   host: string | null
   port: number | null
@@ -1353,7 +1403,13 @@ export interface AutoTrainingJob {
   /** Only hosts Vast.ai marks verified were searched for this job. */
   verified_only?: boolean
   /** Hosts whose container never started: deleted, replaced, and skipped for 24 h. */
-  failed_hosts?: { machine_id: number | null; offer_id: number | null; instance_id: number; reason: string; at: string }[]
+  failed_hosts?: {
+    machine_id: number | null
+    offer_id: number | null
+    instance_id: number
+    reason: string
+    at: string
+  }[]
   gold_eval?: GoldEvalPlan
   created_at: string
   updated_at: string

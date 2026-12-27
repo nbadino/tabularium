@@ -55,11 +55,13 @@ image = (
     modal.Image.debian_slim(python_version="3.11")
     .apt_install("git", "gcc", "g++")
     .pip_install(f"vllm=={VLLM_VERSION}", "huggingface_hub[hf_transfer]")
-    .env({
-        "HF_HOME": "/weights/hf-cache",
-        "HF_XET_HIGH_PERFORMANCE": "1",
-        "VLLM_USE_FLASHINFER_SAMPLER": "0",
-    })
+    .env(
+        {
+            "HF_HOME": "/weights/hf-cache",
+            "HF_XET_HIGH_PERFORMANCE": "1",
+            "VLLM_USE_FLASHINFER_SAMPLER": "0",
+        }
+    )
     .add_local_file(_SCRIPT_DIR / "modal_common.py", remote_path="/root/modal_common.py")
 )
 
@@ -80,14 +82,20 @@ app = modal.App(APP_NAME)
 def serve():
     """Start `vllm serve` with the flags verified on the GLM-OCR README."""
     argv = [
-        "vllm", "serve", MODEL_ID,
-        "--host", "0.0.0.0",
-        "--port", str(PORT),
-        "--speculative-config", (
+        "vllm",
+        "serve",
+        MODEL_ID,
+        "--host",
+        "0.0.0.0",
+        "--port",
+        str(PORT),
+        "--speculative-config",
+        (
             '{"method": "mtp", "num_speculative_tokens": '
             + os.environ.get("TABULARIUM_GLM_SPECULATIVE_TOKENS", "3")
             + "}"
         ),
-        "--served-model-name", "glm-ocr",
+        "--served-model-name",
+        "glm-ocr",
     ]
     start_and_wait_for_health(argv, PORT)

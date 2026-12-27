@@ -2,17 +2,17 @@
 
 Like `test_auth.py`, these tests activate auth at runtime and start from a clean DB.
 """
+
 from __future__ import annotations
 
 import re
 
 import pytest
-from fastapi.testclient import TestClient
-
 from app import config
 from app.db import connect, init_db
 from app.main import app
 from app.services import users as usersvc
+from fastapi.testclient import TestClient
 
 PASSWORD = "password123"
 
@@ -84,7 +84,9 @@ def test_invite_status_and_accept_sets_password():
         assert status.json()["username"] == "newbie"
 
         # Acceptance: sets the password and leaves the session active.
-        r = public.post("/api/auth/invite/accept", json={"token": token, "password": "scelta-da-me-1"})
+        r = public.post(
+            "/api/auth/invite/accept", json={"token": token, "password": "scelta-da-me-1"}
+        )
         assert r.status_code == 200, r.text
         assert r.json()["must_change_password"] is False
         assert public.get("/api/auth/me").status_code == 200
@@ -107,7 +109,9 @@ def test_accept_invite_rejects_expired_token():
             (user["id"],),
         )
     with _client() as client:
-        r = client.post("/api/auth/invite/accept", json={"token": token, "password": "nuova-password"})
+        r = client.post(
+            "/api/auth/invite/accept", json={"token": token, "password": "nuova-password"}
+        )
         assert r.status_code == 400
     assert admin  # admin only used to keep the fixture intent explicit
 
@@ -138,7 +142,9 @@ def test_admin_reset_marks_password_to_change():
     target = _mkuser("anna", role="editor")
     with _client() as client:
         _login(client, "boss")
-        r = client.post(f"/api/users/{target['id']}/reset-password", json={"password": "tmp-pass-123"})
+        r = client.post(
+            f"/api/users/{target['id']}/reset-password", json={"password": "tmp-pass-123"}
+        )
         assert r.status_code == 200
         assert r.json()["must_change_password"] is True
     with _client() as anna:
@@ -158,11 +164,12 @@ def test_update_own_profile_email():
 
 
 def test_the_live_channel_is_closed_while_the_password_must_change(monkeypatch):
-    from starlette.requests import Request
-
     from app.api import live
     from app.services import auth as authsvc
+    from starlette.requests import Request
 
-    monkeypatch.setattr(authsvc, "resolve_user", lambda _ws: {"id": 1, "role": "editor", "must_change_password": 1})
+    monkeypatch.setattr(
+        authsvc, "resolve_user", lambda _ws: {"id": 1, "role": "editor", "must_change_password": 1}
+    )
     monkeypatch.setattr(authsvc, "auth_enabled", lambda: True)
     assert live._resolve_user(Request({"type": "http", "headers": []})) is None

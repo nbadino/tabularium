@@ -1,11 +1,11 @@
 """Library of reusable table headers, shared in the project."""
+
 from __future__ import annotations
 
 from pathlib import Path
 
-from fastapi.testclient import TestClient
-
 from app.main import app
+from fastapi.testclient import TestClient
 
 
 def _project(tmp_path: Path) -> int:

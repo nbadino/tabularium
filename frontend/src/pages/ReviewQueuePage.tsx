@@ -30,16 +30,24 @@ export default function ReviewQueuePage() {
     setLoading(true)
     setError(null)
     // Long comparisons are computed a few seconds at a time: ask again until none is left.
-    const load = () => apiGet<ReviewQueueOut>(`/projects/${projectId}/review-queue`)
-      .then((out) => {
-        if (!alive) return
-        setQueue(out)
-        if (out.comparing > 0) timer = window.setTimeout(() => void load(), 500)
-      })
-      .catch((e) => { if (alive) setError(e) })
-      .finally(() => { if (alive) setLoading(false) })
+    const load = () =>
+      apiGet<ReviewQueueOut>(`/projects/${projectId}/review-queue`)
+        .then((out) => {
+          if (!alive) return
+          setQueue(out)
+          if (out.comparing > 0) timer = window.setTimeout(() => void load(), 500)
+        })
+        .catch((e) => {
+          if (alive) setError(e)
+        })
+        .finally(() => {
+          if (alive) setLoading(false)
+        })
     void load()
-    return () => { alive = false; window.clearTimeout(timer) }
+    return () => {
+      alive = false
+      window.clearTimeout(timer)
+    }
   }, [projectId, retryKey])
 
   const why = (item: ReviewQueueItem): string => {
@@ -51,17 +59,25 @@ export default function ReviewQueuePage() {
     ].filter(Boolean)
     return parts.join(' · ') || t(item.checked ? 'reviewQueue.clean' : 'reviewQueue.unchecked')
   }
-  const studio = (item: ReviewQueueItem) => projectPath(projectId, 'studio', { page: item.page_id, order: 'doubt' })
+  const studio = (item: ReviewQueueItem) =>
+    projectPath(projectId, 'studio', { page: item.page_id, order: 'doubt' })
 
   return (
     <div>
       <PageHeader
         title={t('reviewQueue.title')}
-        aux={queue && queue.items.length > 0 && (
-          <Link to={studio(queue.items[0])} className="btn btn-primary no-underline">{t('reviewQueue.start')}</Link>
-        )}
+        aux={
+          queue &&
+          queue.items.length > 0 && (
+            <Link to={studio(queue.items[0])} className="btn btn-primary no-underline">
+              {t('reviewQueue.start')}
+            </Link>
+          )
+        }
       />
-      <p className="mb-3 max-w-[75ch] text-[13px] text-[color:var(--color-ink-2)]">{t('reviewQueue.intro')}</p>
+      <p className="mb-3 max-w-[75ch] text-[13px] text-[color:var(--color-ink-2)]">
+        {t('reviewQueue.intro')}
+      </p>
       {error != null && (
         <ErrorNotice
           error={error}
@@ -74,24 +90,39 @@ export default function ReviewQueuePage() {
       {queue && (
         <>
           {queue.comparing > 0 && <Notice>{tn('reviewQueue.comparing', queue.comparing)}</Notice>}
-          <p className="my-3 text-[12px] text-[color:var(--color-ink-2)]">{t('reviewQueue.counts', { unread: queue.unread, done: queue.done })}</p>
-          {queue.items.length === 0 ? <p className="text-[13px]">{t('reviewQueue.empty')}</p> : (
+          <p className="my-3 text-[12px] text-[color:var(--color-ink-2)]">
+            {t('reviewQueue.counts', { unread: queue.unread, done: queue.done })}
+          </p>
+          {queue.items.length === 0 ? (
+            <p className="text-[13px]">{t('reviewQueue.empty')}</p>
+          ) : (
             <div className="overflow-x-auto">
               <table className="w-full border-collapse text-left text-[13px]">
                 <thead>
                   <tr className="border-b border-[color:var(--color-rule-strong)] text-[12px] text-[color:var(--color-ink-2)]">
                     <th className="py-1.5 pr-4 font-semibold">{t('reviewQueue.page')}</th>
-                    <th className="py-1.5 pr-4 text-right font-semibold">{t('reviewQueue.doubts')}</th>
+                    <th className="py-1.5 pr-4 text-right font-semibold">
+                      {t('reviewQueue.doubts')}
+                    </th>
                     <th className="py-1.5 pr-4 font-semibold">{t('reviewQueue.why')}</th>
                     <th className="py-1.5 text-right font-semibold">{t('reviewQueue.drafts')}</th>
                   </tr>
                 </thead>
                 <tbody>
                   {queue.items.slice(0, limit).map((item) => (
-                    <tr key={item.page_id} className="border-b border-[color:var(--color-rule)] align-top">
-                      <td className="min-w-[14ch] py-1.5 pr-4 [overflow-wrap:anywhere]"><Link to={studio(item)}>{pageLabel(item)}</Link></td>
-                      <td className="mono py-1.5 pr-4 text-right font-semibold">{item.checked ? item.doubts : '–'}</td>
-                      <td className="min-w-[24ch] py-1.5 pr-4 text-[color:var(--color-ink-2)]">{why(item)}</td>
+                    <tr
+                      key={item.page_id}
+                      className="border-b border-[color:var(--color-rule)] align-top"
+                    >
+                      <td className="min-w-[14ch] py-1.5 pr-4 [overflow-wrap:anywhere]">
+                        <Link to={studio(item)}>{pageLabel(item)}</Link>
+                      </td>
+                      <td className="mono py-1.5 pr-4 text-right font-semibold">
+                        {item.checked ? item.doubts : '–'}
+                      </td>
+                      <td className="min-w-[24ch] py-1.5 pr-4 text-[color:var(--color-ink-2)]">
+                        {why(item)}
+                      </td>
                       <td className="mono py-1.5 text-right">{item.drafts}</td>
                     </tr>
                   ))}

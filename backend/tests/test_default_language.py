@@ -5,12 +5,12 @@ the browser). With no choice there is no header worth trusting, and every messag
 backend produces, now or later, must come out in English: HTTP error details, catalog
 messages, and run errors stored in the database and shown afterwards.
 """
-from __future__ import annotations
 
-from fastapi.testclient import TestClient
+from __future__ import annotations
 
 from app.main import app
 from app.services import i18n
+from fastapi.testclient import TestClient
 
 
 def test_english_is_the_default_language():
@@ -22,7 +22,9 @@ def test_english_is_the_default_language():
 
 def test_msg_without_a_language_is_english():
     assert i18n.msg("project_not_found") == "project not found"
-    assert i18n.msg("page_not_in_project", None, id=3) == i18n.CATALOG["en"]["page_not_in_project"].format(id=3)
+    assert i18n.msg("page_not_in_project", None, id=3) == i18n.CATALOG["en"][
+        "page_not_in_project"
+    ].format(id=3)
     assert i18n.msg("project_not_found", "xx") == "project not found"
 
 
@@ -33,7 +35,9 @@ def test_a_chosen_language_is_kept():
 
 def test_an_italian_detail_without_a_language_comes_out_in_english():
     assert i18n.localize_detail("progetto non trovato") == "project not found"
-    assert i18n.localize_detail("pagina 7 non nel progetto", None) == i18n.msg("page_not_in_project", "en", id=7)
+    assert i18n.localize_detail("pagina 7 non nel progetto", None) == i18n.msg(
+        "page_not_in_project", "en", id=7
+    )
     # The source text stays the source text for an Italian reader.
     assert i18n.localize_detail("progetto non trovato", "it") == "progetto non trovato"
 
@@ -44,7 +48,9 @@ def test_a_message_stored_in_english_is_translated_for_an_italian_reader():
     stored = i18n.msg("consensus_model_stopped", None, n=3, error="402 insufficient credits")
     assert stored.startswith(i18n.CATALOG["en"]["consensus_model_stopped"].split("{")[0])
     italian = i18n.localize_detail(stored, "it")
-    assert italian == i18n.msg("consensus_model_stopped", "it", n=3, error="402 insufficient credits")
+    assert italian == i18n.msg(
+        "consensus_model_stopped", "it", n=3, error="402 insufficient credits"
+    )
     assert i18n.localize_detail(stored, "en") == stored
 
 

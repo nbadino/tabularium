@@ -4,8 +4,9 @@
  * polling) passing a new `imageSize` at every round: the annotator's zoom must not go back to
  * "fit".
  */
-import { afterEach, beforeAll, expect, it, vi } from 'vitest'
+
 import { cleanup, fireEvent, render, screen } from '@testing-library/react'
+import { afterEach, beforeAll, expect, it, vi } from 'vitest'
 import TablePageImage from './TablePageImage'
 
 afterEach(() => {
@@ -14,8 +15,14 @@ afterEach(() => {
 })
 
 beforeAll(() => {
-  Object.defineProperty(HTMLElement.prototype, 'clientWidth', { configurable: true, get: () => 400 })
-  Object.defineProperty(HTMLElement.prototype, 'clientHeight', { configurable: true, get: () => 400 })
+  Object.defineProperty(HTMLElement.prototype, 'clientWidth', {
+    configurable: true,
+    get: () => 400,
+  })
+  Object.defineProperty(HTMLElement.prototype, 'clientHeight', {
+    configurable: true,
+    get: () => 400,
+  })
   globalThis.ResizeObserver ??= class {
     observe() {}
     unobserve() {}
@@ -24,7 +31,9 @@ beforeAll(() => {
 })
 
 it('keeps the zoom when the parent re-renders with an equal imageSize', () => {
-  const view = (size: { w: number; h: number }) => <TablePageImage src="/p.jpg" pageId={1} imageSize={size} />
+  const view = (size: { w: number; h: number }) => (
+    <TablePageImage src="/p.jpg" pageId={1} imageSize={size} />
+  )
   const { rerender, container } = render(view({ w: 2000, h: 2000 }))
   const label = () => container.querySelector('.mono')?.textContent
   expect(label()).toBe('19%') // 400 / 2000 × 0,96
@@ -56,7 +65,9 @@ it('pans with single-pointer directional buttons and keyboard shortcuts', () => 
   const img = container.querySelector('img') as HTMLImageElement
   const initialTransform = img.style.transform
 
-  const panRight = screen.getByRole('button', { name: /Pan right|Sposta vista a destra|Déplacer la vue à droite/i })
+  const panRight = screen.getByRole('button', {
+    name: /Pan right|Sposta vista a destra|Déplacer la vue à droite/i,
+  })
   fireEvent.click(panRight)
   expect(img.style.transform).not.toBe(initialTransform)
 

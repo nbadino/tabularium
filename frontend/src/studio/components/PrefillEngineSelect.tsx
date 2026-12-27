@@ -5,7 +5,12 @@ import { useModelNames } from '../../app/models/names'
 import { useI18n } from '../../i18n'
 import type { PrefillEngine, PrefillEngineChoice } from '../usePrefillEngines'
 
-export default function PrefillEngineSelect({ engine, setEngine, engines, disabled }: PrefillEngineChoice & { disabled: boolean }) {
+export default function PrefillEngineSelect({
+  engine,
+  setEngine,
+  engines,
+  disabled,
+}: PrefillEngineChoice & { disabled: boolean }) {
   const { t } = useI18n()
   const inf = useInference()
   const nameOf = useModelNames()
@@ -35,13 +40,17 @@ export default function PrefillEngineSelect({ engine, setEngine, engines, disabl
         >
           <option value="off">{t('annotate.prefillOff')}</option>
           <option value="ocr">{t('annotate.prefillEngineOcr')} (CPU)</option>
-          <option value="model-native" disabled={!inf.enabled || offline || unsupported}>{modelText}</option>
+          <option value="model-native" disabled={!inf.enabled || offline || unsupported}>
+            {modelText}
+          </option>
         </select>
       </label>
       {(!inf.enabled || offline) && (
         <p className="mt-1 text-[11px] text-[color:var(--color-ink-2)]">
           {t('recognition.activeModelUnavailableHint')}{' '}
-          <Link to="/modelli" className="font-semibold underline underline-offset-2">{t('recognition.configureInModels')}</Link>
+          <Link to="/modelli" className="font-semibold underline underline-offset-2">
+            {t('recognition.configureInModels')}
+          </Link>
         </p>
       )}
     </div>

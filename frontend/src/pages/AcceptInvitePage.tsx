@@ -6,12 +6,12 @@
  * The token travels in the query string and is consumed only once.
  */
 import { useEffect, useState } from 'react'
+import { useAuth } from '../app/auth'
+import { LocaleSwitch } from '../app/LocaleSwitch'
+import { Field, PasswordInput } from '../app/ui'
+import { useI18n } from '../i18n'
 import { apiGet } from '../lib/api'
 import type { InviteStatus } from '../lib/types'
-import { Field, PasswordInput } from '../app/ui'
-import { LocaleSwitch } from '../app/LocaleSwitch'
-import { useAuth } from '../app/auth'
-import { useI18n } from '../i18n'
 
 export default function AcceptInvitePage() {
   const { t } = useI18n()
@@ -71,8 +71,12 @@ export default function AcceptInvitePage() {
           ) : invalid ? (
             <>
               <p className="text-[13px] font-semibold">{t('auth.inviteInvalidTitle')}</p>
-              <p className="mt-1 text-[12px] text-[color:var(--color-ink-2)]">{t('auth.inviteInvalidBody')}</p>
-              <a href="/" className="btn mt-4 no-underline">{t('auth.returnToApp')}</a>
+              <p className="mt-1 text-[12px] text-[color:var(--color-ink-2)]">
+                {t('auth.inviteInvalidBody')}
+              </p>
+              <a href="/" className="btn mt-4 no-underline">
+                {t('auth.returnToApp')}
+              </a>
             </>
           ) : (
             <form onSubmit={submit} className="space-y-3">
@@ -96,10 +100,26 @@ export default function AcceptInvitePage() {
                   aria-invalid={mismatch}
                 />
               </Field>
-              {tooShort && <p className="text-[12px] text-[color:var(--color-sig-text)]">{t('account.tooShort')}</p>}
-              {mismatch && <p className="text-[12px] text-[color:var(--color-sig-text)]">{t('auth.passwordsDiffer')}</p>}
-              {error && <p role="alert" className="text-[12px] text-[color:var(--color-sig-text)]">{error}</p>}
-              <button type="submit" disabled={!valid} className="btn btn-primary w-full justify-center">
+              {tooShort && (
+                <p className="text-[12px] text-[color:var(--color-sig-text)]">
+                  {t('account.tooShort')}
+                </p>
+              )}
+              {mismatch && (
+                <p className="text-[12px] text-[color:var(--color-sig-text)]">
+                  {t('auth.passwordsDiffer')}
+                </p>
+              )}
+              {error && (
+                <p role="alert" className="text-[12px] text-[color:var(--color-sig-text)]">
+                  {error}
+                </p>
+              )}
+              <button
+                type="submit"
+                disabled={!valid}
+                className="btn btn-primary w-full justify-center"
+              >
                 {busy ? t('auth.acceptBusy') : t('auth.acceptInvite')}
               </button>
             </form>

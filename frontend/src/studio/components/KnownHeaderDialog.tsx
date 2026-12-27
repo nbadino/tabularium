@@ -1,9 +1,9 @@
 import { useState } from 'react'
+import { useConfirm } from '../../app/confirm'
+import { ErrorNotice, Modal } from '../../app/ui'
+import { useI18n } from '../../i18n'
 import { apiDelete, apiPost } from '../../lib/api'
 import type { HeaderTemplate, KnownTableHeader } from '../../lib/types'
-import { ErrorNotice, Modal } from '../../app/ui'
-import { useConfirm } from '../../app/confirm'
-import { useI18n } from '../../i18n'
 
 function HeaderPreview({ header }: { header: HeaderTemplate }) {
   return (
@@ -16,7 +16,10 @@ function HeaderPreview({ header }: { header: HeaderTemplate }) {
           <div
             key={`${cell.r}:${cell.c}`}
             className="flex min-h-8 items-center bg-[color:var(--color-panel)] px-1.5 py-1 text-[11px] font-semibold"
-            style={{ gridColumn: `${cell.c + 1} / span ${cell.colspan}`, gridRow: `${cell.r + 1} / span ${cell.rowspan}` }}
+            style={{
+              gridColumn: `${cell.c + 1} / span ${cell.colspan}`,
+              gridRow: `${cell.r + 1} / span ${cell.rowspan}`,
+            }}
           >
             {cell.text}
           </div>
@@ -64,7 +67,14 @@ export default function KnownHeaderDialog({
         cols: template.cols,
         cells: template.cells,
       })
-      onHeadersChange([...headers.filter((header) => header.id !== item.id && header.name.toLocaleLowerCase() !== item.name.toLocaleLowerCase()), item])
+      onHeadersChange([
+        ...headers.filter(
+          (header) =>
+            header.id !== item.id &&
+            header.name.toLocaleLowerCase() !== item.name.toLocaleLowerCase(),
+        ),
+        item,
+      ])
       onClose()
     } catch (e) {
       setApiError(e)
@@ -105,14 +115,23 @@ export default function KnownHeaderDialog({
       footer={
         mode === 'save' ? (
           <div className="flex items-center justify-end gap-2">
-            <button type="button" className="btn" onClick={onClose}>{t('common.cancel')}</button>
-            <button type="button" className="btn btn-primary" disabled={busy || !name.trim()} onClick={() => void save()}>
+            <button type="button" className="btn" onClick={onClose}>
+              {t('common.cancel')}
+            </button>
+            <button
+              type="button"
+              className="btn btn-primary"
+              disabled={busy || !name.trim()}
+              onClick={() => void save()}
+            >
               {busy ? t('common.saving') : t('common.save')}
             </button>
           </div>
         ) : (
           <div className="flex items-center justify-end gap-2">
-            <button type="button" className="btn" onClick={onClose}>{t('common.cancel')}</button>
+            <button type="button" className="btn" onClick={onClose}>
+              {t('common.cancel')}
+            </button>
             <button type="button" className="btn btn-primary" disabled={!selected} onClick={apply}>
               {t('knownHeader.replace')}
             </button>
@@ -122,7 +141,11 @@ export default function KnownHeaderDialog({
     >
       <div className="flex w-full flex-col gap-3 p-4">
         {apiError != null && <ErrorNotice error={apiError} onDismiss={() => setApiError(null)} />}
-        {error && <p className="border border-[color:var(--color-danger)] bg-[color:var(--color-fill)] p-2 text-[12px] text-[color:var(--color-danger)]">{error}</p>}
+        {error && (
+          <p className="border border-[color:var(--color-danger)] bg-[color:var(--color-fill)] p-2 text-[12px] text-[color:var(--color-danger)]">
+            {error}
+          </p>
+        )}
         {mode === 'save' ? (
           <>
             <label className="flex flex-col gap-1 text-[12px]">
@@ -131,7 +154,9 @@ export default function KnownHeaderDialog({
                 data-autofocus
                 value={name}
                 onChange={(event) => setName(event.target.value)}
-                onKeyDown={(event) => { if (event.key === 'Enter') void save() }}
+                onKeyDown={(event) => {
+                  if (event.key === 'Enter') void save()
+                }}
                 placeholder={t('knownHeader.namePlaceholder')}
                 className="fld"
               />
@@ -151,20 +176,33 @@ export default function KnownHeaderDialog({
             <div className="flex items-end gap-2">
               <label className="flex min-w-0 flex-1 flex-col gap-1 text-[12px]">
                 <span className="lbl !mb-0">{t('knownHeader.choose')}</span>
-                <select data-autofocus value={selectedId} onChange={(event) => setSelectedId(event.target.value)} className="fld">
+                <select
+                  data-autofocus
+                  value={selectedId}
+                  onChange={(event) => setSelectedId(event.target.value)}
+                  className="fld"
+                >
                   {headers.map((header) => (
-                    <option key={header.id} value={header.id}>{header.name} · {header.rows}×{header.cols}</option>
+                    <option key={header.id} value={header.id}>
+                      {header.name} · {header.rows}×{header.cols}
+                    </option>
                   ))}
                 </select>
               </label>
               {selected && (
-                <button type="button" className="btn btn-sm btn-danger" onClick={() => void remove(selected)}>
+                <button
+                  type="button"
+                  className="btn btn-sm btn-danger"
+                  onClick={() => void remove(selected)}
+                >
                   {t('common.delete')}
                 </button>
               )}
             </div>
             {selected && <HeaderPreview header={selected} />}
-            <p className="text-[11px] text-[color:var(--color-ink-3)]">{t('knownHeader.replaceHint')}</p>
+            <p className="text-[11px] text-[color:var(--color-ink-3)]">
+              {t('knownHeader.replaceHint')}
+            </p>
           </>
         )}
       </div>

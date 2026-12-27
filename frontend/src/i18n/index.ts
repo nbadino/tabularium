@@ -11,9 +11,9 @@
  * inside helpers such as `vocab.ts` or `errors.ts` — is updated.
  */
 import { useSyncExternalStore } from 'react'
-import { it, type Dict } from './it'
 import { en } from './en'
 import { fr } from './fr'
+import { type Dict, it } from './it'
 
 export type Locale = 'it' | 'en' | 'fr'
 export type { Dict }
@@ -73,7 +73,7 @@ export function setLocale(locale: Locale): void {
   }
   // The module can also be imported in Node tests or during prerendering.
   if (typeof document !== 'undefined') document.documentElement.lang = locale
-  listeners.forEach((fn) => fn())
+  for (const fn of listeners) fn()
 }
 
 /** Fallback order: the current language first, then English, then the Italian base. */
@@ -118,9 +118,7 @@ function getLeaf(dict: Dict, path: string[]): Leaf | undefined {
 
 function interp(s: string, vars?: Record<string, string | number>): string {
   if (!vars) return s
-  return s.replace(/\{(\w+)\}/g, (_, k: string) =>
-    k in vars ? String(vars[k]) : `{${k}}`,
-  )
+  return s.replace(/\{(\w+)\}/g, (_, k: string) => (k in vars ? String(vars[k]) : `{${k}}`))
 }
 
 function pluralForm(locale: Locale, n: number): 'one' | 'other' {
@@ -141,11 +139,7 @@ export function t(key: string, vars?: Record<string, string | number>): string {
 }
 
 /** Translate a plural key: `n=1` uses the "one" form, otherwise "other". */
-export function tn(
-  key: string,
-  n: number,
-  vars?: Record<string, string | number>,
-): string {
+export function tn(key: string, n: number, vars?: Record<string, string | number>): string {
   const path = key.split('.')
   const v = { ...vars, count: n }
   for (const l of fallbackOrder()) {

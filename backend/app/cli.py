@@ -4,6 +4,7 @@ It is the entry point of `uv tool install tabularium` / `pipx install tabularium
 process serves API and interface, like `scripts/run.sh` from a checkout, and when the server
 answers it opens the browser.
 """
+
 from __future__ import annotations
 
 import argparse
@@ -90,7 +91,7 @@ def _models(argv: list[str]) -> int:
         except (ValueError, OSError) as exc:
             print(f"tabularium models import: {exc}", file=sys.stderr)
             return 2
-        size_gb = (state.get("size_bytes") or 0) / (1024 ** 3)
+        size_gb = (state.get("size_bytes") or 0) / (1024**3)
         print(f"{args.adapter}: installed in {state['path']} ({size_gb:.2f} GiB)")
         print("The registry now sees it as a normal installation; no download will be attempted.")
         return 0
@@ -98,13 +99,15 @@ def _models(argv: list[str]) -> int:
     rows = []
     for cap in model_adapters.list_adapters():
         state = model_registry.install_state(cap["adapter_id"])
-        rows.append({
-            "adapter_id": cap["adapter_id"],
-            "display_name": cap.get("display_name"),
-            "installed": bool(state.get("installed")),
-            "size_bytes": state.get("size_bytes") or 0,
-            "path": state.get("path"),
-        })
+        rows.append(
+            {
+                "adapter_id": cap["adapter_id"],
+                "display_name": cap.get("display_name"),
+                "installed": bool(state.get("installed")),
+                "size_bytes": state.get("size_bytes") or 0,
+                "path": state.get("path"),
+            }
+        )
     if args.json:
         import json
 
@@ -114,14 +117,21 @@ def _models(argv: list[str]) -> int:
     print(f"Tabularium {config.VERSION} — models in {config.MODELS_DIR}")
     for row in rows:
         mark = "[ok]  " if row["installed"] else "[ -- ]"
-        size = f"{row['size_bytes'] / (1024 ** 3):.2f} GiB" if row["installed"] else ""
+        size = f"{row['size_bytes'] / (1024**3):.2f} GiB" if row["installed"] else ""
         print(f"{mark} {(row['display_name'] or row['adapter_id']).ljust(width)}  {size}")
     return 0
 
 
 # Rebuildable or regenerated content, left out of `tabularium backup`.
 _BACKUP_SKIP_SUFFIXES = ("-runtime",)
-_BACKUP_SKIP_NAMES = {"vendor", "cache", "tiles", "tabularium.db", "tabularium.db-wal", "tabularium.db-shm"}
+_BACKUP_SKIP_NAMES = {
+    "vendor",
+    "cache",
+    "tiles",
+    "tabularium.db",
+    "tabularium.db-wal",
+    "tabularium.db-shm",
+}
 
 
 def _recognition(argv: list[str]) -> int:
@@ -144,16 +154,25 @@ def _recognition(argv: list[str]) -> int:
     )
     importer.add_argument("source", help="folder with one <page id>.json per page")
     importer.add_argument("--project", type=int, required=True, help="project id")
-    importer.add_argument("--adapter", required=True, help="adapter id of the model that read the pages")
     importer.add_argument(
-        "--status", action="append", metavar="STATUS",
+        "--adapter", required=True, help="adapter id of the model that read the pages"
+    )
+    importer.add_argument(
+        "--status",
+        action="append",
+        metavar="STATUS",
         help="page status to import into; repeat for more (default: new)",
     )
-    importer.add_argument("--limit", type=int, help="import at most this many pages (lowest ids first)")
-    importer.add_argument("--chunk", type=int, default=None, help="pages per recognition run")
-    importer.add_argument("--dry-run", action="store_true", help="say what would be imported, write nothing")
     importer.add_argument(
-        "--again", action="store_true",
+        "--limit", type=int, help="import at most this many pages (lowest ids first)"
+    )
+    importer.add_argument("--chunk", type=int, default=None, help="pages per recognition run")
+    importer.add_argument(
+        "--dry-run", action="store_true", help="say what would be imported, write nothing"
+    )
+    importer.add_argument(
+        "--again",
+        action="store_true",
         help="also write the pages an earlier import of this model already wrote",
     )
     second = commands.add_parser(
@@ -169,16 +188,27 @@ def _recognition(argv: list[str]) -> int:
     )
     second.add_argument("source", help="folder with one <page id>.json per page")
     second.add_argument("--project", type=int, required=True, help="project id")
-    second.add_argument("--adapter", required=True, help="adapter id of the model that read the pages")
-    second.add_argument("--name", required=True, help="how the second reading is called in the comparison")
     second.add_argument(
-        "--status", action="append", metavar="STATUS",
+        "--adapter", required=True, help="adapter id of the model that read the pages"
+    )
+    second.add_argument(
+        "--name", required=True, help="how the second reading is called in the comparison"
+    )
+    second.add_argument(
+        "--status",
+        action="append",
+        metavar="STATUS",
         help="page status to import for; repeat for more (default: new)",
     )
-    second.add_argument("--limit", type=int, help="import at most this many pages (lowest ids first)")
-    second.add_argument("--dry-run", action="store_true", help="say what would be imported, write nothing")
     second.add_argument(
-        "--again", action="store_true",
+        "--limit", type=int, help="import at most this many pages (lowest ids first)"
+    )
+    second.add_argument(
+        "--dry-run", action="store_true", help="say what would be imported, write nothing"
+    )
+    second.add_argument(
+        "--again",
+        action="store_true",
         help="also import the pages an earlier import of a second reading already covers",
     )
 
@@ -204,9 +234,14 @@ def _recognition(argv: list[str]) -> int:
 
     try:
         report = recognition.import_results(
-            args.project, args.source, adapter_id=args.adapter,
-            statuses=tuple(args.status or ("new",)), limit=args.limit,
-            chunk=args.chunk or recognition.IMPORT_CHUNK, dry_run=args.dry_run, again=args.again,
+            args.project,
+            args.source,
+            adapter_id=args.adapter,
+            statuses=tuple(args.status or ("new",)),
+            limit=args.limit,
+            chunk=args.chunk or recognition.IMPORT_CHUNK,
+            dry_run=args.dry_run,
+            again=args.again,
             progress=progress,
         )
     except ValueError as exc:
@@ -219,14 +254,18 @@ def _recognition(argv: list[str]) -> int:
     for status, count in sorted(skipped["status"].items()):
         print(f"  {count} pages left alone: status {status}")
     if skipped["already_imported"]:
-        print(f"  {skipped['already_imported']} pages left alone: already imported (--again writes them once more)")
+        print(
+            f"  {skipped['already_imported']} pages left alone: already imported (--again writes them once more)"
+        )
     if skipped["transformed"]:
         print(f"  {skipped['transformed']} pages left alone: straightened, the boxes would not fit")
     if report["dry_run"]:
         print(f"{report['selected']} pages would be imported; nothing was written")
         return 0
     runs = ", ".join(f"#{run_id}" for run_id in report["runs"]) or "none"
-    print(f"imported {report['imported']} pages, {report['failed']} failed (recognition runs: {runs})")
+    print(
+        f"imported {report['imported']} pages, {report['failed']} failed (recognition runs: {runs})"
+    )
     return 1 if report["failed"] else 0
 
 
@@ -245,9 +284,15 @@ def _import_second_reading(args) -> int:
 
     try:
         report = consensus.import_second_reading(
-            args.project, args.source, adapter_id=args.adapter, second_name=args.name,
-            statuses=tuple(args.status or ("new",)), limit=args.limit,
-            dry_run=args.dry_run, again=args.again, progress=progress,
+            args.project,
+            args.source,
+            adapter_id=args.adapter,
+            second_name=args.name,
+            statuses=tuple(args.status or ("new",)),
+            limit=args.limit,
+            dry_run=args.dry_run,
+            again=args.again,
+            progress=progress,
         )
     except ValueError as exc:
         print(f"tabularium recognition import-second-reading: {exc}", file=sys.stderr)
@@ -288,10 +333,17 @@ def _backup(argv: list[str]) -> int:
         ),
     )
     parser.add_argument("--data", metavar="DIR", help="data folder (default: ~/Tabularium)")
-    parser.add_argument("--out", metavar="FILE", help="archive to write (default: tabularium-backup-<time>.tar.gz in the current directory)")
-    parser.add_argument("--runs", metavar="ID[,ID...]",
-                        help="keep the checkpoints of these training runs only; the other runs keep "
-                             "their logs and metrics without weights (default: every run)")
+    parser.add_argument(
+        "--out",
+        metavar="FILE",
+        help="archive to write (default: tabularium-backup-<time>.tar.gz in the current directory)",
+    )
+    parser.add_argument(
+        "--runs",
+        metavar="ID[,ID...]",
+        help="keep the checkpoints of these training runs only; the other runs keep "
+        "their logs and metrics without weights (default: every run)",
+    )
     args = parser.parse_args(argv)
     if args.data:
         os.environ["TABULARIUM_ROOT"] = os.path.abspath(os.path.expanduser(args.data))
@@ -322,9 +374,14 @@ def _backup(argv: list[str]) -> int:
     if args.runs is not None:
         keep_runs = {run.strip() for run in args.runs.split(",") if run.strip()}
         # A typo would write an archive without the model the user wanted to move.
-        unknown = keep_runs - {path.name for path in config.DATA_DIR.glob("*/runs/*") if path.is_dir()}
+        unknown = keep_runs - {
+            path.name for path in config.DATA_DIR.glob("*/runs/*") if path.is_dir()
+        }
         if unknown:
-            print(f"tabularium backup: no training run named {', '.join(sorted(unknown))}", file=sys.stderr)
+            print(
+                f"tabularium backup: no training run named {', '.join(sorted(unknown))}",
+                file=sys.stderr,
+            )
             return 2
     outside: list[str] = []
     # Installed, the .env lives in the data root: archive it once, as `.env`.
@@ -333,21 +390,30 @@ def _backup(argv: list[str]) -> int:
         if config.DB_PATH.exists():
             db_copy = Path(tmp) / "tabularium.db"
             if not backup.snapshot(db_copy)["ok"]:
-                print("tabularium backup: the database copy failed its integrity check", file=sys.stderr)
+                print(
+                    "tabularium backup: the database copy failed its integrity check",
+                    file=sys.stderr,
+                )
                 return 1
             tar.add(db_copy, arcname="data/tabularium.db")
             # Pages registered in place keep their images where they are: say so.
             prefix = str(root).rstrip("/\\") + os.sep
             with sqlite3.connect(db_copy) as conn:
-                rows = conn.execute("SELECT abs_path FROM pages UNION SELECT archive_dir FROM projects").fetchall()
+                rows = conn.execute(
+                    "SELECT abs_path FROM pages UNION SELECT archive_dir FROM projects"
+                ).fetchall()
             outside = sorted({row[0] for row in rows if row[0] and not row[0].startswith(prefix)})
         for dirpath, dirnames, filenames in os.walk(root):
             here = Path(dirpath)
             if here == root:
                 dirnames[:] = [d for d in dirnames if not skipped(d)]
                 filenames = [f for f in filenames if not skipped(f)]
-            elif (keep_runs is not None and here.parent.name == "runs"
-                  and here.parent.parent.parent == config.DATA_DIR and here.name not in keep_runs):
+            elif (
+                keep_runs is not None
+                and here.parent.name == "runs"
+                and here.parent.parent.parent == config.DATA_DIR
+                and here.name not in keep_runs
+            ):
                 dirnames[:] = [d for d in dirnames if d != "checkpoints"]
             # os.walk does not descend into symlinked folders: keep them as links.
             entries = filenames + [d for d in dirnames if (here / d).is_symlink()]
@@ -356,16 +422,21 @@ def _backup(argv: list[str]) -> int:
                 if env_file is not None and path.resolve() == env_file:
                     continue
                 try:
-                    tar.add(path, arcname=f"data/{path.relative_to(root).as_posix()}", recursive=False)
+                    tar.add(
+                        path, arcname=f"data/{path.relative_to(root).as_posix()}", recursive=False
+                    )
                 except FileNotFoundError:
                     continue  # removed while archiving: a running app's temporary file
         if env_file is not None:
             tar.add(env_file, arcname=".env")
     out.chmod(0o600)
-    print(f"{out} ({out.stat().st_size / (1024 ** 2):.1f} MiB)")
+    print(f"{out} ({out.stat().st_size / (1024**2):.1f} MiB)")
     if outside:
-        print(f"warning: {len(outside)} paths are outside {root} and not in the archive; "
-              f"copy them yourself to the same place, e.g. {outside[0]}", file=sys.stderr)
+        print(
+            f"warning: {len(outside)} paths are outside {root} and not in the archive; "
+            f"copy them yourself to the same place, e.g. {outside[0]}",
+            file=sys.stderr,
+        )
     print("It contains the vault key (.env): keep it as private as the credentials it protects.")
     return 0
 
@@ -390,8 +461,12 @@ def _restore_db(argv: list[str]) -> int:
     )
     parser.add_argument("backup", help="a file name in <data>/backups, or a path")
     parser.add_argument("--data", metavar="DIR", help="data folder (default: ~/Tabularium)")
-    parser.add_argument("--port", type=int, default=int(os.environ.get("TABULARIUM_PORT", "8787")),
-                        help="port of the running app, to refuse while it runs (default: 8787)")
+    parser.add_argument(
+        "--port",
+        type=int,
+        default=int(os.environ.get("TABULARIUM_PORT", "8787")),
+        help="port of the running app, to refuse while it runs (default: 8787)",
+    )
     parser.add_argument("--yes", action="store_true", help="confirm the replacement")
     args = parser.parse_args(argv)
     if args.data:
@@ -414,7 +489,10 @@ def _restore_db(argv: list[str]) -> int:
         print(f"tabularium restore-db: {source} fails the integrity check", file=sys.stderr)
         return 2
     if _app_running(args.port):
-        print(f"tabularium restore-db: Tabularium answers on port {args.port}; stop it first", file=sys.stderr)
+        print(
+            f"tabularium restore-db: Tabularium answers on port {args.port}; stop it first",
+            file=sys.stderr,
+        )
         return 2
     if not args.yes:
         print(f"This replaces {config.DB_PATH} with {source}.")
@@ -462,11 +540,16 @@ def _restore(argv: list[str]) -> int:
     )
     parser.add_argument("archive", help="a .tar.gz written by `tabularium backup`")
     mode = parser.add_mutually_exclusive_group(required=True)
-    mode.add_argument("--replace", action="store_true",
-                      help="replace every project here with the archive's")
+    mode.add_argument(
+        "--replace", action="store_true", help="replace every project here with the archive's"
+    )
     parser.add_argument("--data", metavar="DIR", help="data folder (default: ~/Tabularium)")
-    parser.add_argument("--port", type=int, default=int(os.environ.get("TABULARIUM_PORT", "8787")),
-                        help="port of the running app, to refuse while it runs (default: 8787)")
+    parser.add_argument(
+        "--port",
+        type=int,
+        default=int(os.environ.get("TABULARIUM_PORT", "8787")),
+        help="port of the running app, to refuse while it runs (default: 8787)",
+    )
     parser.add_argument("--yes", action="store_true", help="confirm the replacement")
     args = parser.parse_args(argv)
     if args.data:
@@ -486,7 +569,10 @@ def _restore(argv: list[str]) -> int:
         print(f"tabularium restore: {args.archive} not found", file=sys.stderr)
         return 2
     if _app_running(args.port):
-        print(f"tabularium restore: Tabularium answers on port {args.port}; stop it first", file=sys.stderr)
+        print(
+            f"tabularium restore: Tabularium answers on port {args.port}; stop it first",
+            file=sys.stderr,
+        )
         return 2
     root = config.ROOT_DIR
     stamp = datetime.now().strftime("%Y%m%d-%H%M%S")
@@ -511,14 +597,23 @@ def _restore(argv: list[str]) -> int:
         if row and str(row[0]).isdigit() and int(row[0]) > int(db.SCHEMA_VERSION):
             raise ValueError("the archive comes from a newer release: upgrade Tabularium first")
         env_file = staging / ".env"
-        vault_lines = [line for line in env_file.read_text().splitlines()
-                       if line.startswith("TABULARIUM_VAULT_KEY=")] if env_file.is_file() else []
+        vault_lines = (
+            [
+                line
+                for line in env_file.read_text().splitlines()
+                if line.startswith("TABULARIUM_VAULT_KEY=")
+            ]
+            if env_file.is_file()
+            else []
+        )
     except (ValueError, OSError, tarfile.TarError) as exc:
         shutil.rmtree(staging, ignore_errors=True)  # only the copy extracted above
         print(f"tabularium restore: {exc}", file=sys.stderr)
         return 2
 
-    env_inside = config.ENV_FILE.resolve().is_relative_to(root.resolve()) if root.exists() else False
+    env_inside = (
+        config.ENV_FILE.resolve().is_relative_to(root.resolve()) if root.exists() else False
+    )
     if root.exists():
         root.rename(aside)
     else:
@@ -534,22 +629,35 @@ def _restore(argv: list[str]) -> int:
         lines = current.read_text().splitlines() if current.is_file() else []
         if current.is_file() and not env_inside:
             shutil.copy2(current, aside / "env.pre-restore")
-        lines = [line for line in lines if not line.startswith("TABULARIUM_VAULT_KEY=")] + vault_lines[-1:]
+        lines = [
+            line for line in lines if not line.startswith("TABULARIUM_VAULT_KEY=")
+        ] + vault_lines[-1:]
         config.ENV_FILE.write_text("\n".join(lines) + "\n")
         config.ENV_FILE.chmod(0o600)
     shutil.rmtree(staging, ignore_errors=True)  # holds at most the archive's .env
 
     db.init_db()  # migrates, and rewrites the paths of the other machine's data folder
     with db.connect() as conn:
-        pages = [row[0] for row in conn.execute("SELECT abs_path FROM pages WHERE abs_path IS NOT NULL")]
+        pages = [
+            row[0] for row in conn.execute("SELECT abs_path FROM pages WHERE abs_path IS NOT NULL")
+        ]
     missing = sum(1 for path in pages if not Path(path).is_file())
     print(f"Restored {archive.name} into {root}; the previous folder is in {aside}.")
     if not vault_lines:
-        print("warning: the archive has no vault key; credentials saved in the UI must be entered again", file=sys.stderr)
+        print(
+            "warning: the archive has no vault key; credentials saved in the UI must be entered again",
+            file=sys.stderr,
+        )
     if missing:
-        print(f"warning: {missing} of {len(pages)} pages have no image at their stored path", file=sys.stderr)
+        print(
+            f"warning: {missing} of {len(pages)} pages have no image at their stored path",
+            file=sys.stderr,
+        )
     if left_out:
-        print(f"warning: {len(left_out)} links to folders outside the data folder were left out", file=sys.stderr)
+        print(
+            f"warning: {len(left_out)} links to folders outside the data folder were left out",
+            file=sys.stderr,
+        )
     return 0
 
 
@@ -576,7 +684,10 @@ def _reset_password(argv: list[str]) -> int:
     from .services import users as usersvc
 
     if not config.DB_PATH.exists():
-        print(f"tabularium reset-password: no database in {config.ROOT_DIR}; pass --data", file=sys.stderr)
+        print(
+            f"tabularium reset-password: no database in {config.ROOT_DIR}; pass --data",
+            file=sys.stderr,
+        )
         return 2
     with connect() as conn:
         rows = conn.execute("SELECT id, username, role, active FROM users ORDER BY id").fetchall()
@@ -604,7 +715,9 @@ def _reset_password(argv: list[str]) -> int:
             return 1
         conn.execute("DELETE FROM sessions WHERE user_id=?", (user["id"],))
         conn.execute("DELETE FROM api_tokens WHERE user_id=?", (user["id"],))
-    print(f"Password of {args.username} changed; their open sessions are closed and API tokens revoked.")
+    print(
+        f"Password of {args.username} changed; their open sessions are closed and API tokens revoked."
+    )
     return 0
 
 
@@ -638,22 +751,34 @@ def main(argv: list[str] | None = None) -> int:
             f"       tabularium {{{','.join(_COMMANDS)}}} [--help] ..."
         ),
         description="Start Tabularium and open it in the browser, or run one of the commands.",
-        epilog="commands:\n" + "\n".join(
+        epilog="commands:\n"
+        + "\n".join(
             f"  {name.ljust(width)}  {help_text}" for name, (_, help_text) in _COMMANDS.items()
-        ) + "\n\nRun `tabularium <command> --help` for the options of each command.",
+        )
+        + "\n\nRun `tabularium <command> --help` for the options of each command.",
         formatter_class=argparse.RawDescriptionHelpFormatter,
     )
-    parser.add_argument("--host", default=os.environ.get("TABULARIUM_HOST", "127.0.0.1"),
-                        help="address to bind (default: 127.0.0.1, this computer only)")
-    parser.add_argument("--port", type=int, default=int(os.environ.get("TABULARIUM_PORT", "8787")),
-                        help="port to listen on (default: 8787)")
-    parser.add_argument("--data", metavar="DIR",
-                        help="data folder (default: ~/Tabularium, or TABULARIUM_ROOT)")
+    parser.add_argument(
+        "--host",
+        default=os.environ.get("TABULARIUM_HOST", "127.0.0.1"),
+        help="address to bind (default: 127.0.0.1, this computer only)",
+    )
+    parser.add_argument(
+        "--port",
+        type=int,
+        default=int(os.environ.get("TABULARIUM_PORT", "8787")),
+        help="port to listen on (default: 8787)",
+    )
+    parser.add_argument(
+        "--data", metavar="DIR", help="data folder (default: ~/Tabularium, or TABULARIUM_ROOT)"
+    )
     parser.add_argument("--no-browser", action="store_true", help="don't open the browser")
     # One process is a design constraint, not a default: downloads, jobs and the live
     # channel keep state in memory (program.md D8). Refuse before it breaks silently.
     parser.add_argument(
-        "--workers", type=int, default=1,
+        "--workers",
+        type=int,
+        default=1,
         help="must be 1: the application keeps job and presence state in process",
     )
     parser.add_argument("--version", action="store_true", help="print the version and exit")
@@ -680,7 +805,10 @@ def main(argv: list[str] | None = None) -> int:
 
     problem = config.python_problem()
     if problem:
-        print(f"tabularium: warning: {problem}. Reinstall with: {config.PYTHON_REINSTALL}", file=sys.stderr)
+        print(
+            f"tabularium: warning: {problem}. Reinstall with: {config.PYTHON_REINSTALL}",
+            file=sys.stderr,
+        )
 
     import uvicorn
 
@@ -706,8 +834,12 @@ def main(argv: list[str] | None = None) -> int:
         target = f"{url}/?setup_token={token}" if token else url
         threading.Thread(target=_open_when_ready, args=(url, target), daemon=True).start()
     uvicorn.run(
-        "app.main:app", host=args.host, port=args.port, workers=1,
-        proxy_headers=True, forwarded_allow_ips=config.FORWARDED_ALLOW_IPS,
+        "app.main:app",
+        host=args.host,
+        port=args.port,
+        workers=1,
+        proxy_headers=True,
+        forwarded_allow_ips=config.FORWARDED_ALLOW_IPS,
     )
     return 0
 

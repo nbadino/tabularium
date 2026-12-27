@@ -5,17 +5,17 @@ at known coordinates and we check that the detector finds them again. The test o
 (when present in `test/`) protects the behaviour on the true corpus, where leader dots and dirty
 paper are the actual problem.
 """
+
 from __future__ import annotations
 
 from pathlib import Path
 
 import numpy as np
 import pytest
-from fastapi.testclient import TestClient
-from PIL import Image, ImageDraw
-
 from app.main import app
 from app.services import table_detect
+from fastapi.testclient import TestClient
+from PIL import Image, ImageDraw
 
 REAL_SCAN = Path(__file__).resolve().parents[2] / "test" / "LSI_17186_015.tif"
 
@@ -149,11 +149,7 @@ def test_table_save_preserves_and_validates_boundaries(tmp_path: Path):
         payload = {
             "rows": 2,
             "cols": 2,
-            "cells": [
-                {"r": r, "c": c, "text": f"{r},{c}"}
-                for r in range(2)
-                for c in range(2)
-            ],
+            "cells": [{"r": r, "c": c, "text": f"{r},{c}"} for r in range(2) for c in range(2)],
             "phantom_cols": [],
             "vlines": [0.0, 0.4, 1.0],
             "hlines": [0.0, 0.55, 1.0],
@@ -165,9 +161,7 @@ def test_table_save_preserves_and_validates_boundaries(tmp_path: Path):
         assert fetched["hlines"] == payload["hlines"]
 
         payload["vlines"] = [0.0, 0.8, 0.7]
-        assert client.put(
-            f"/api/blocks/{block['id']}/table", json=payload
-        ).status_code == 400
+        assert client.put(f"/api/blocks/{block['id']}/table", json=payload).status_code == 400
 
 
 def test_blank_image_is_rejected_not_guessed():
@@ -229,9 +223,9 @@ def test_detect_endpoint_returns_a_draft_without_saving(tmp_path: Path):
     Image.open(REAL_SCAN).crop((0, 660, 2864, 3952)).save(archive / "LSI_17186_015.png")
 
     with TestClient(app) as client:
-        pid = client.post(
-            "/api/projects", json={"name": "P", "archive_dir": str(archive)}
-        ).json()["id"]
+        pid = client.post("/api/projects", json={"name": "P", "archive_dir": str(archive)}).json()[
+            "id"
+        ]
         client.post(f"/api/projects/{pid}/scan")
         page = client.get(f"/api/projects/{pid}/pages").json()["items"][0]
         saved = client.put(
@@ -332,9 +326,7 @@ def test_rows_survive_a_projection_that_never_returns_to_zero():
     continuation rows do on a real page — so that every y between two rows has ink in at least
     one column.
     """
-    page = _ruled_page(
-        rows=30, pitch=38, col_x=(60, 300, 560, 820), glyph_h=30, stagger=8
-    )
+    page = _ruled_page(rows=30, pitch=38, col_x=(60, 300, 560, 820), glyph_h=30, stagger=8)
     # The test's premise: the horizontal projection is really saturated.
     ink = np.asarray(page) < 128
     profile = ink.sum(axis=1)
@@ -362,9 +354,7 @@ def test_skew_is_measured_declared_and_compensated():
 
 def test_a_straight_page_is_not_declared_skewed():
     """The warning must stay rare: when it always fires nobody reads it any more."""
-    detection = table_detect.detect_grid(
-        _ruled_page(rows=30, pitch=40, col_x=(60, 400, 900))
-    )
+    detection = table_detect.detect_grid(_ruled_page(rows=30, pitch=40, col_x=(60, 400, 900)))
     assert detection.warnings == []
 
 
@@ -418,6 +408,7 @@ def test_real_scans_that_the_projection_detector_could_not_read(
 # --------------------------------------------------------------------------
 # Boundaries that bend: a column that drifts is not described by a straight line
 # --------------------------------------------------------------------------
+
 
 def _drifting_register(
     *, rows: int = 40, pitch: int = 40, sigma: float = 8.0, glyph_h: int = 20
@@ -555,16 +546,12 @@ def test_fill_cells_uses_the_bent_boundaries_not_the_straight_ones():
             for x in bounds
         )
 
-    straight = [
-        [int(round(x)) for x in vlines_px[1:-1]] for _ in bands
-    ]
+    straight = [[int(round(x)) for x in vlines_px[1:-1]] for _ in bands]
     # The synthetic skew makes a straight line cut values; the bent path must reduce the cuts. A
     # few rows rightly stay marked uncertain when the gap threshold is not stable on that
     # platform.
     assert ink_cut_count(bent) < ink_cut_count(straight)
-    assert sum(not ok for flags in proven for ok in flags) < sum(
-        len(flags) for flags in proven
-    )
+    assert sum(not ok for flags in proven for ok in flags) < sum(len(flags) for flags in proven)
 
     class Spy:
         def __init__(self) -> None:
@@ -627,9 +614,8 @@ def test_bands_cover_the_whole_crop_including_the_header_strip():
     detected row, the header ended up outside every band and was never read. Measured on
     LSI_17186_015: the first 293 px of the crop were not sent to the model.
     """
-    from PIL import Image
-
     from app.services.inference import VllmClient
+    from PIL import Image
 
     crop = Image.new("RGB", (1000, 1200))
     # Detected boundaries that begin below the header and end before the bottom, as the
@@ -648,9 +634,8 @@ def test_bands_cover_the_whole_crop_including_the_header_strip():
 def test_a_table_gets_a_table_sized_output_budget():
     """A full-page register is 70-80 OTSL rows: with a text block's budget the output is
     truncated halfway through a cell."""
-    from PIL import Image
-
     from app.services.inference import TABLE_MAX_TOKENS, VllmClient
+    from PIL import Image
 
     seen: dict = {}
 
@@ -684,5 +669,7 @@ def test_turning_leader_suppression_off_reaches_the_bent_boundaries(monkeypatch)
         return real(*args, **kwargs)
 
     monkeypatch.setattr(table_detect, "snap_boundaries", spy)
-    table_detect.detect_grid(_synthetic_table(rows=20, col_x=(60, 300, 560), leaders=True), suppress_leaders=False)
+    table_detect.detect_grid(
+        _synthetic_table(rows=20, col_x=(60, 300, 560), leaders=True), suppress_leaders=False
+    )
     assert seen == [False]

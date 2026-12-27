@@ -1,18 +1,13 @@
 import { useEffect, useState } from 'react'
-import type {
-  GpuInfo,
-  PrepareStatus,
-  TrainingRunItem,
-  TrainingStatus,
-} from '../../lib/types'
-import { runStateLabel, RUN_STATE_TONE } from '../../lib/vocab'
-import { formatShortDate } from '../../lib/dates'
 import { Link } from 'react-router'
-import { apiGet, apiPost } from '../../lib/api'
-import { describeError } from '../../lib/errors'
+import { scopeLabel } from '../../app/collections'
 import { Badge, Module, Notice, WarnNotice } from '../../app/ui'
 import { useI18n } from '../../i18n'
-import { scopeLabel } from '../../app/collections'
+import { apiGet, apiPost } from '../../lib/api'
+import { formatShortDate } from '../../lib/dates'
+import { describeError } from '../../lib/errors'
+import type { GpuInfo, PrepareStatus, TrainingRunItem, TrainingStatus } from '../../lib/types'
+import { RUN_STATE_TONE, runStateLabel } from '../../lib/vocab'
 
 interface TrainingStatusPanelProps {
   hideRunSelector?: boolean
@@ -126,9 +121,12 @@ export default function TrainingStatusPanel({
     setPrepareBusy(true)
     setPrepareError(null)
     try {
-      const out = await apiPost<PrepareStatus>(`/projects/${projectId}/training/prepare-checkpoint`, {
-        run_id: runId,
-      })
+      const out = await apiPost<PrepareStatus>(
+        `/projects/${projectId}/training/prepare-checkpoint`,
+        {
+          run_id: runId,
+        },
+      )
       setPrepare(out)
       setPrepareTick((value) => value + 1)
     } catch (e) {
@@ -151,9 +149,8 @@ export default function TrainingStatusPanel({
       <Module
         tab={t(hideRunSelector ? 'training.postRun' : 'training.stateTab')}
         aux={
-          !hideRunSelector && status?.run?.run_id && (
-            <span className="mono text-[11px]">{status.run.run_id}</span>
-          )
+          !hideRunSelector &&
+          status?.run?.run_id && <span className="mono text-[11px]">{status.run.run_id}</span>
         }
       >
         {!hideRunSelector && runs.length > 0 && (
@@ -170,12 +167,18 @@ export default function TrainingStatusPanel({
                   <option key={item.run_id} value={item.run_id}>
                     {formatShortDate(item.started_at, locale) || item.run_id} ·{' '}
                     {item.adapter_id ?? item.run_id} · {runStateLabel(item.state)}
-                    {item.collection_scope?.kind === 'collections' ? ` · ${scopeLabel(item.collection_scope)}` : ''}
+                    {item.collection_scope?.kind === 'collections'
+                      ? ` · ${scopeLabel(item.collection_scope)}`
+                      : ''}
                   </option>
                 ))}
               </select>
               {selectedRunId && selectedRunId !== latestRun && checkpoint && (
-                <button type="button" className="btn btn-sm" onClick={() => onResumeRun(selectedRunId)}>
+                <button
+                  type="button"
+                  className="btn btn-sm"
+                  onClick={() => onResumeRun(selectedRunId)}
+                >
                   {t('training.resumeThisRun')}
                 </button>
               )}
@@ -192,27 +195,30 @@ export default function TrainingStatusPanel({
           </div>
         )}
 
-        {!hideRunSelector && <>
-        <div className="flex flex-wrap items-center gap-2">
-          <Badge tone={RUN_STATE_TONE[state] ?? 'neutral'}>{runStateLabel(state)}</Badge>
-          {status?.run?.exit_code != null && state === 'failed' && (
-            <span className="mono text-[11px] text-[color:var(--color-ink-2)]">
-              exit {status.run.exit_code}
-            </span>
-          )}
-        </div>
-        {note && (
-          <p className="mt-1.5 max-w-[80ch] text-[12px] text-[color:var(--color-ink-2)]">
-            {note}
-          </p>
+        {!hideRunSelector && (
+          <>
+            <div className="flex flex-wrap items-center gap-2">
+              <Badge tone={RUN_STATE_TONE[state] ?? 'neutral'}>{runStateLabel(state)}</Badge>
+              {status?.run?.exit_code != null && state === 'failed' && (
+                <span className="mono text-[11px] text-[color:var(--color-ink-2)]">
+                  exit {status.run.exit_code}
+                </span>
+              )}
+            </div>
+            {note && (
+              <p className="mt-1.5 max-w-[80ch] text-[12px] text-[color:var(--color-ink-2)]">
+                {note}
+              </p>
+            )}
+          </>
         )}
-
-        </>}
 
         {state === 'finished' && (
           <div className="space-y-4">
             <details>
-              <summary className="w-fit cursor-pointer text-[12px] text-[color:var(--color-ink-2)]">{t('training.weightsLocal')}</summary>
+              <summary className="w-fit cursor-pointer text-[12px] text-[color:var(--color-ink-2)]">
+                {t('training.weightsLocal')}
+              </summary>
               {checkpoint ? (
                 <>
                   <p className="mono mt-1 break-all text-[11px]" title={checkpoint.path}>
@@ -226,98 +232,138 @@ export default function TrainingStatusPanel({
                   </p>
                 </>
               ) : (
-                <p className="text-[12px] text-[color:var(--color-ink-2)]">{t('training.noCheckpoint')}</p>
+                <p className="text-[12px] text-[color:var(--color-ink-2)]">
+                  {t('training.noCheckpoint')}
+                </p>
               )}
             </details>
 
             {checkpoint?.layout ? (
               <div>
                 <Notice tone="ok">{t('training.layoutCheckpointReady')}</Notice>
-                {([['eval_base', 'training.layoutEvalBase'], ['eval_trained', 'training.layoutEvalTrained']] as const).map(([key, label]) => {
+                {(
+                  [
+                    ['eval_base', 'training.layoutEvalBase'],
+                    ['eval_trained', 'training.layoutEvalTrained'],
+                  ] as const
+                ).map(([key, label]) => {
                   const metrics = checkpoint[key]?.metrics
                   return (
                     <p key={key} className="mt-1 text-[12px] text-[color:var(--color-ink-2)]">
                       {t(label)}:{' '}
-                      {metrics ? Object.entries(metrics).map(([name, value]) => `${name} ${Number(value).toFixed(3)}`).join(' · ') : t('training.layoutEvalMissing')}
+                      {metrics
+                        ? Object.entries(metrics)
+                            .map(([name, value]) => `${name} ${Number(value).toFixed(3)}`)
+                            .join(' · ')
+                        : t('training.layoutEvalMissing')}
                     </p>
                   )
                 })}
               </div>
-            ) : <div>
-              {jobRunning ? (
-                <Notice tone="neutral">
-                  <span>{t('training.preparingCheckpoint')}</span>{' '}
-                  <span className="text-[color:var(--color-ink-2)]">{phaseLabel(t, job?.phase)}</span>
-                </Notice>
-              ) : jobFinished && model ? (
-                <>
-                  <Notice tone={qualityRegressed ? 'warn' : 'ok'}>
-                    {t(qualityRegressed ? 'training.modelSavedForReview' : 'training.modelRegistered', { name: model.display_name ?? model.id })}
+            ) : (
+              <div>
+                {jobRunning ? (
+                  <Notice tone="neutral">
+                    <span>{t('training.preparingCheckpoint')}</span>{' '}
+                    <span className="text-[color:var(--color-ink-2)]">
+                      {phaseLabel(t, job?.phase)}
+                    </span>
                   </Notice>
-                  <div className="mt-2 flex flex-wrap gap-2">
-                    <Link to={`/modelli?modello=${encodeURIComponent(model.id)}&passo=dove`} className={`btn ${qualityRegressed ? '' : 'btn-primary'} no-underline`}>{t(qualityRegressed ? 'training.reviewModel' : 'training.serveModel')}</Link>
-                  </div>
-                  {!status?.run?.comparison_job && !status?.run?.evaluation?.comparison && <p className="mt-1 text-[11px] text-[color:var(--color-ink-3)]">{t('training.serveThenEvaluate')}</p>}
-                </>
-              ) : plan && !plan.ready ? (
-                <WarnNotice title={t('training.prepareBlocked')}>
-                  <ul className="list-disc space-y-1 pl-4">
-                    {plan.blockers.map((blocker) => <li key={blocker}>{blocker}</li>)}
-                  </ul>
-                </WarnNotice>
-              ) : prepareError && !plan ? null : (
-                <>
-                  <p className="text-[12px] text-[color:var(--color-ink-2)]">
-                    {plan?.mode === 'remote'
-                      ? t('training.prepareRemote')
-                      : plan?.mode === 'local'
-                        ? t('training.prepareLocal')
-                        : t('training.prepareRegister')}
-                  </p>
-                  <div className="mt-2 flex flex-wrap items-center gap-2">
+                ) : jobFinished && model ? (
+                  <>
+                    <Notice tone={qualityRegressed ? 'warn' : 'ok'}>
+                      {t(
+                        qualityRegressed
+                          ? 'training.modelSavedForReview'
+                          : 'training.modelRegistered',
+                        { name: model.display_name ?? model.id },
+                      )}
+                    </Notice>
+                    <div className="mt-2 flex flex-wrap gap-2">
+                      <Link
+                        to={`/modelli?modello=${encodeURIComponent(model.id)}&passo=dove`}
+                        className={`btn ${qualityRegressed ? '' : 'btn-primary'} no-underline`}
+                      >
+                        {t(qualityRegressed ? 'training.reviewModel' : 'training.serveModel')}
+                      </Link>
+                    </div>
+                    {!status?.run?.comparison_job && !status?.run?.evaluation?.comparison && (
+                      <p className="mt-1 text-[11px] text-[color:var(--color-ink-3)]">
+                        {t('training.serveThenEvaluate')}
+                      </p>
+                    )}
+                  </>
+                ) : plan && !plan.ready ? (
+                  <WarnNotice title={t('training.prepareBlocked')}>
+                    <ul className="list-disc space-y-1 pl-4">
+                      {plan.blockers.map((blocker) => (
+                        <li key={blocker}>{blocker}</li>
+                      ))}
+                    </ul>
+                  </WarnNotice>
+                ) : prepareError && !plan ? null : (
+                  <>
+                    <p className="text-[12px] text-[color:var(--color-ink-2)]">
+                      {plan?.mode === 'remote'
+                        ? t('training.prepareRemote')
+                        : plan?.mode === 'local'
+                          ? t('training.prepareLocal')
+                          : t('training.prepareRegister')}
+                    </p>
+                    <div className="mt-2 flex flex-wrap items-center gap-2">
+                      <button
+                        type="button"
+                        className="btn btn-primary"
+                        onClick={() => void startPrepare()}
+                        disabled={prepareBusy || !plan?.ready}
+                      >
+                        {prepareBusy
+                          ? t('training.preparingCheckpoint')
+                          : plan?.needs_merge
+                            ? t('training.prepareCheckpoint')
+                            : t('training.registerCheckpoint')}
+                      </button>
+                      {prepare?.model && <Badge tone="ok">{prepare.model.display_name}</Badge>}
+                    </div>
+                    {plan?.local_toolchain &&
+                      !plan.local_toolchain.available &&
+                      plan.mode === 'local' && (
+                        <p className="mt-1 text-[11px] text-[color:var(--color-ink-3)]">
+                          {plan.local_toolchain.hint}
+                        </p>
+                      )}
+                  </>
+                )}
+                {prepareError && <Notice tone="warn">{prepareError}</Notice>}
+                {job?.state === 'failed' && (
+                  <WarnNotice title={t('training.prepareFailed')}>
+                    {job.error && <p className="mono break-words text-[12px]">{job.error}</p>}
+                  </WarnNotice>
+                )}
+                {(jobRunning || job?.state === 'failed') && prepare?.log_tail && (
+                  <div className="mt-2">
                     <button
                       type="button"
-                      className="btn btn-primary"
-                      onClick={() => void startPrepare()}
-                      disabled={prepareBusy || !plan?.ready}
+                      className="btn btn-sm"
+                      aria-expanded={showPrepareLog}
+                      aria-controls="training-prepare-log"
+                      onClick={() => setShowPrepareLog((visible) => !visible)}
                     >
-                      {prepareBusy
-                        ? t('training.preparingCheckpoint')
-                        : plan?.needs_merge
-                          ? t('training.prepareCheckpoint')
-                          : t('training.registerCheckpoint')}
+                      {showPrepareLog ? t('training.hideLogs') : t('training.prepareLog')}
                     </button>
-                    {prepare?.model && <Badge tone="ok">{prepare.model.display_name}</Badge>}
+                    {showPrepareLog && (
+                      <pre
+                        id="training-prepare-log"
+                        className="mono mt-2 max-h-48 overflow-auto bg-[color:var(--color-fill)] p-2 text-[10px] leading-relaxed"
+                      >
+                        {job?.error ? `${job.error}\n\n` : ''}
+                        {prepare.log_tail}
+                      </pre>
+                    )}
                   </div>
-                  {plan?.local_toolchain && !plan.local_toolchain.available && plan.mode === 'local' && (
-                    <p className="mt-1 text-[11px] text-[color:var(--color-ink-3)]">{plan.local_toolchain.hint}</p>
-                  )}
-                </>
-              )}
-              {prepareError && <Notice tone="warn">{prepareError}</Notice>}
-              {job?.state === 'failed' && (
-                <WarnNotice title={t('training.prepareFailed')}>
-                  {job.error && <p className="mono break-words text-[12px]">{job.error}</p>}
-                </WarnNotice>
-              )}
-              {(jobRunning || job?.state === 'failed') && prepare?.log_tail && (
-                <div className="mt-2">
-                  <button
-                    type="button"
-                    className="btn btn-sm"
-                    aria-expanded={showPrepareLog}
-                    aria-controls="training-prepare-log"
-                    onClick={() => setShowPrepareLog((visible) => !visible)}
-                  >
-                    {showPrepareLog ? t('training.hideLogs') : t('training.prepareLog')}
-                  </button>
-                  {showPrepareLog && <pre id="training-prepare-log" className="mono mt-2 max-h-48 overflow-auto bg-[color:var(--color-fill)] p-2 text-[10px] leading-relaxed">
-                    {job?.error ? `${job.error}\n\n` : ''}{prepare.log_tail}
-                  </pre>}
-                </div>
-              )}
-            </div>}
-
+                )}
+              </div>
+            )}
           </div>
         )}
 
@@ -332,7 +378,9 @@ export default function TrainingStatusPanel({
               {cleanupArmed ? t('training.confirmCleanupRemote') : t('training.cleanupRemote')}
             </button>
             <p className="mt-1 text-[11px] text-[color:var(--color-ink-3)]">
-              {t(status?.run?.checkpoint ? 'training.cleanupRemoteNote' : 'training.cleanupOnlyCopy')}
+              {t(
+                status?.run?.checkpoint ? 'training.cleanupRemoteNote' : 'training.cleanupOnlyCopy',
+              )}
             </p>
           </div>
         )}
@@ -342,9 +390,7 @@ export default function TrainingStatusPanel({
           so instead of sending the user elsewhere. */}
       {remote ? null : gpuList.length === 0 ? (
         <WarnNotice title={t('training.noGpuTitle')}>
-          <p>
-            {t('training.noGpuBody', { cmd: 'nvidia-smi' })}
-          </p>
+          <p>{t('training.noGpuBody', { cmd: 'nvidia-smi' })}</p>
           <p className="mt-1.5">
             <b className="font-semibold">{t('errors.whatToDo')}</b>
             {t('training.noGpuAction')}
@@ -389,7 +435,6 @@ export default function TrainingStatusPanel({
           </table>
         </Module>
       )}
-
     </div>
   )
 }

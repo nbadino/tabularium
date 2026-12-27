@@ -8,6 +8,7 @@ A page no model comparison covers and whose tables have no sums has no doubts be
 was checked. It is not a page without errors: it comes after the doubtful pages and before those
 that passed the checks.
 """
+
 from __future__ import annotations
 
 from typing import Any
@@ -33,20 +34,30 @@ def build(project_id: int, sums: dict[int, Any]) -> dict[str, Any]:
         found = disagreements.get(page["id"], _AGREED) if page["drafts"] else _AGREED
         checks = sums.get(page["id"])
         failed = checks.failed if checks else 0
-        items.append({
-            "page_id": page["id"],
-            **{key: page[key] for key in ("rel_path", "pdf_page", "page_no", "status", "drafts")},
-            **found,
-            "doubts": failed + sum(found.values()),
-            "sums_failed": failed,
-            "sums_checked": checks.checks if checks else 0,
-            "compared": compared,
-            "checked": compared or checks is not None,
-        })
+        items.append(
+            {
+                "page_id": page["id"],
+                **{
+                    key: page[key]
+                    for key in ("rel_path", "pdf_page", "page_no", "status", "drafts")
+                },
+                **found,
+                "doubts": failed + sum(found.values()),
+                "sums_failed": failed,
+                "sums_checked": checks.checks if checks else 0,
+                "compared": compared,
+                "checked": compared or checks is not None,
+            }
+        )
     # The sort is stable: equal pages stay in the order of the archive.
-    items.sort(key=lambda item: (
-        -item["doubts"], -(item["sums_failed"] + item["digits"]), item["checked"], -item["drafts"],
-    ))
+    items.sort(
+        key=lambda item: (
+            -item["doubts"],
+            -(item["sums_failed"] + item["digits"]),
+            item["checked"],
+            -item["drafts"],
+        )
+    )
     return {
         "items": items,
         "unread": sum(not page["blocks"] for page in open_pages),

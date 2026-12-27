@@ -1,33 +1,32 @@
 """Pages API: listing, metadata updates, thumbnails and previews."""
+
 from __future__ import annotations
 
 import hashlib
+import json
 import logging
 import threading
 import zlib
 from pathlib import Path
+from typing import Literal
 
 from fastapi import APIRouter, Depends, Query, Request
 from fastapi.responses import FileResponse, Response
+from pydantic import BaseModel, Field
 
 from .. import config
 from ..adapters import annotations as annotationstore
 from ..adapters import pages as pagestore
 from ..db import connect  # noqa: F401  (approvals, reviews, deskew: P7.1)
-from ..schemas import PageList, PageOut, PageSums, PageUpdate, ProjectSumsOut, ReviewQueueOut
-from ..services import collections as collectionsvc
-from ..services import pages as pagesvc
-from ..services import images, review_queue, table_checks
-from ..domain import otsl as otslmod
-from ..services.i18n import msg, parse_lang
-from ..services import auth as authsvc
-from ..services import audit as auditsvc
-from ..services import page_work as worksvc
-from .deps import require_resource
-import json
-from typing import Literal
-from pydantic import BaseModel, Field
 from ..errors import AppError, raise_mapped_error
+from ..schemas import PageList, PageOut, PageSums, PageUpdate, ProjectSumsOut, ReviewQueueOut
+from ..services import auth as authsvc
+from ..services import collections as collectionsvc
+from ..services import images, review_queue, table_checks
+from ..services import page_work as worksvc
+from ..services import pages as pagesvc
+from ..services.i18n import parse_lang
+from .deps import require_resource
 
 router = APIRouter(
     tags=["pages"],
@@ -42,6 +41,7 @@ class ReviewIn(BaseModel):
     errors: list[str] = Field(default_factory=list, max_length=100)
     notes: str = Field(default="", max_length=4000)
 
+
 PAGE_STATUSES = ["new", "annotated", "qa", "review", "approved", "exported"]
 MANUAL_PAGE_STATUSES = {"new", "annotated", "review"}
 
@@ -49,7 +49,7 @@ MANUAL_PAGE_STATUSES = {"new", "annotated", "review"}
 def _get_page_or_404(page_id: int):
     row = pagestore.get(page_id)
     if row is None:
-        raise AppError(404, 'page_not_found')
+        raise AppError(404, "page_not_found")
     return row
 
 
@@ -71,11 +71,15 @@ def list_pages(
     _auth: dict = Depends(require_resource(write=False)),
 ) -> Response:
     if collection is not None and collection != "none" and not collection.isdigit():
-        lang = parse_lang(request.headers.get("accept-language"))
-        raise AppError(400, 'collection_filter_invalid')
+        parse_lang(request.headers.get("accept-language"))
+        raise AppError(400, "collection_filter_invalid")
     rows, total = pagestore.list_for_project(
-        project_id, page_type=page_type, status=status, collection=collection,
-        limit=limit, after_id=after_id,
+        project_id,
+        page_type=page_type,
+        status=status,
+        collection=collection,
+        limit=limit,
+        after_id=after_id,
     )
     with connect() as conn:
         work_items = worksvc.project_work(conn, project_id, _auth)
@@ -133,8 +137,10 @@ def _load_sums() -> None:
         try:
             data = json.loads(_sums_file().read_text(encoding="utf-8"))
             for block_id, (key, checks, failed, rows, cols) in data.items():
-                _SUMS_CACHE.setdefault(int(block_id), (str(key), PageSums(
-                    checks=checks, failed=failed, rows=rows, cols=cols)))
+                _SUMS_CACHE.setdefault(
+                    int(block_id),
+                    (str(key), PageSums(checks=checks, failed=failed, rows=rows, cols=cols)),
+                )
         except (OSError, TypeError, ValueError):
             pass  # No file, or an unreadable one: recompute, as the first time.
 
@@ -199,19 +205,24 @@ def _project_sums(project_id: int) -> ProjectSumsOut:
                 out = table_checks.check_grid(json.loads(grid_json or "{}"))
             except (TypeError, ValueError):
                 continue
-            cached = _SUMS_CACHE[block_id] = (key, PageSums(
-                checks=len(out["checks"]),
-                failed=out["failed"],
-                rows=sum(c["kind"] == "row" for c in out["checks"]),
-                cols=sum(c["kind"] == "col" for c in out["checks"]),
-            ))
+            cached = _SUMS_CACHE[block_id] = (
+                key,
+                PageSums(
+                    checks=len(out["checks"]),
+                    failed=out["failed"],
+                    rows=sum(c["kind"] == "row" for c in out["checks"]),
+                    cols=sum(c["kind"] == "col" for c in out["checks"]),
+                ),
+            )
             changed = True
         table = cached[1]
         if table.checks:
             prev = pages.get(page_id) or PageSums(checks=0, failed=0)
             pages[page_id] = PageSums(
-                checks=prev.checks + table.checks, failed=prev.failed + table.failed,
-                rows=prev.rows + table.rows, cols=prev.cols + table.cols,
+                checks=prev.checks + table.checks,
+                failed=prev.failed + table.failed,
+                rows=prev.rows + table.rows,
+                cols=prev.cols + table.cols,
             )
     if changed:
         _save_sums()
@@ -226,23 +237,31 @@ def update_page(
 ) -> PageOut:
     updates = payload.model_dump(exclude_unset=True)
     if not updates:
-        raise AppError(400, 'no_fields')
+        raise AppError(400, "no_fields")
     if "status" in updates:
         if updates["status"] not in PAGE_STATUSES:
             raise AppError(400, "invalid_status", params={"status": updates["status"]})
         if updates["status"] not in MANUAL_PAGE_STATUSES:
-            raise AppError(409, 'protected_transition')
+            raise AppError(409, "protected_transition")
     _get_page_or_404(page_id)
     pagestore.update_fields(page_id, updates)
     if True:
         row = _get_page_or_404(page_id)
         return PageOut(
-            id=row["id"], project_id=row["project_id"], rel_path=row["rel_path"],
-            abs_path=row["abs_path"], source_kind=row["source_kind"],
-            pdf_page=row["pdf_page"], width=row["width"], height=row["height"],
-            issue_date=row["issue_date"], issue_no=row["issue_no"],
-            page_no=row["page_no"], page_type=row["page_type"],
-            status=row["status"], created_at=row["created_at"],
+            id=row["id"],
+            project_id=row["project_id"],
+            rel_path=row["rel_path"],
+            abs_path=row["abs_path"],
+            source_kind=row["source_kind"],
+            pdf_page=row["pdf_page"],
+            width=row["width"],
+            height=row["height"],
+            issue_date=row["issue_date"],
+            issue_no=row["issue_no"],
+            page_no=row["page_no"],
+            page_type=row["page_type"],
+            status=row["status"],
+            created_at=row["created_at"],
             annotation_revision=row["annotation_revision"],
         )
 
@@ -270,16 +289,16 @@ def approve_page(
 ) -> dict:
     lang = parse_lang(request.headers.get("accept-language"))
     confirm_drafts = bool(payload and payload.confirm_drafts)
-    readiness = pagesvc.approve_page(
-        page_id, confirm_drafts=confirm_drafts, lang=lang, actor=user
-    )
+    readiness = pagesvc.approve_page(page_id, confirm_drafts=confirm_drafts, lang=lang, actor=user)
     accepted = {
-        key: readiness[key] for key in ("confirmed_blocks", "confirmed_cells", "annotation_revision")
+        key: readiness[key]
+        for key in ("confirmed_blocks", "confirmed_cells", "annotation_revision")
         if key in readiness
     }
     if accepted:
         from .blocks import _notify_live
-        _notify_live(page_id, accepted.get('annotation_revision'), 'approval', user)
+
+        _notify_live(page_id, accepted.get("annotation_revision"), "approval", user)
     return readiness
 
 
@@ -310,8 +329,9 @@ def approve_pages_bulk(
     )
     accepted_revisions = report.pop("accepted_revisions")
     from .blocks import _notify_live
+
     for pid, revision in accepted_revisions.items():
-        _notify_live(pid, revision, 'approval', user)
+        _notify_live(pid, revision, "approval", user)
     return report
 
 
@@ -361,7 +381,9 @@ def page_thumbnail(
     # cache the browser revalidated them one by one at every change of screen. A minute is
     # enough for a round between screens, and after a new master the ETag changes anyway at the
     # first revalidation.
-    return FileResponse(thumb, media_type="image/jpeg", headers={"Cache-Control": "private, max-age=60"})
+    return FileResponse(
+        thumb, media_type="image/jpeg", headers={"Cache-Control": "private, max-age=60"}
+    )
 
 
 @router.get("/api/pages/{page_id}/preview")
@@ -453,7 +475,7 @@ def deskew_remove(
     with annotationstore.writing() as writer:
         n_blocks = writer.count_blocks(page_id)
         if n_blocks and not confirm:
-            raise AppError(409, 'reset_has_blocks')
+            raise AppError(409, "reset_has_blocks")
         if confirm:
             writer.delete_page_blocks(page_id)
     active_meta = pagesvc.read_transform_meta(page_id)
@@ -566,11 +588,16 @@ def align_page_endpoint(
             "diagnostics": diagnostics,
         },
     )
-    return {"page_id": page_id, "applied": True, "angle": angle, "level": payload.level, "engine": engine}
+    return {
+        "page_id": page_id,
+        "applied": True,
+        "angle": angle,
+        "level": payload.level,
+        "engine": engine,
+    }
 
 
 def _transform_state(page_id: int) -> dict:
-    import importlib.util
 
     from ..services import monkey_preprocess
 
@@ -600,7 +627,7 @@ def transform_state(
     page_id: int,
     _auth: dict = Depends(require_resource(write=False)),
 ) -> dict:
-    with connect() as conn:
+    with connect():
         _get_page_or_404(page_id)
     return _transform_state(page_id)
 
@@ -611,7 +638,7 @@ def transform_preview(
     kind: str,
     _auth: dict = Depends(require_resource(write=False)),
 ) -> FileResponse:
-    with connect() as conn:
+    with connect():
         page = _get_page_or_404(page_id)
         preview = pagesvc.ensure_transform_preview(page, kind)
     return FileResponse(preview, media_type="image/jpeg", headers={"Cache-Control": "no-cache"})
@@ -626,7 +653,7 @@ def generate_transform_candidate(
     """Generate a lossless proposal without changing canvas, crops or annotations."""
     from ..services import dewarp
 
-    with connect() as conn:
+    with connect():
         page = _get_page_or_404(page_id)
     image = pagesvc.load_original_source_image(page)
     if image is None:
@@ -678,7 +705,7 @@ def accept_transform_candidate(
     candidate = pagesvc.candidate_path(page_id)
     metadata = pagesvc.read_transform_meta(page_id, candidate=True)
     if not candidate.exists() or metadata is None:
-        raise AppError(404, 'transform_candidate_missing')
+        raise AppError(404, "transform_candidate_missing")
     try:
         from PIL import Image
 
@@ -690,8 +717,11 @@ def accept_transform_candidate(
     page = _get_page_or_404(page_id)
     active_meta = pagesvc.read_transform_meta(page_id)
     expected_size = pagesvc.original_size_from_meta(page, active_meta)
-    if candidate_size != expected_size and candidate_size != (int(page["width"]), int(page["height"])):
-        raise AppError(422, 'transform_candidate_size_mismatch')
+    if candidate_size != expected_size and candidate_size != (
+        int(page["width"]),
+        int(page["height"]),
+    ):
+        raise AppError(422, "transform_candidate_size_mismatch")
     with annotationstore.writing() as writer:
         n_blocks = writer.count_blocks(page_id)
         if n_blocks and not confirm:
@@ -708,7 +738,11 @@ def accept_transform_candidate(
         page_id,
         str(metadata.get("actual_engine") or metadata.get("engine") or "unknown"),
         candidate_size,
-        details={**metadata, "accepted": True, "original_size": [expected_size[0], expected_size[1]]},
+        details={
+            **metadata,
+            "accepted": True,
+            "original_size": [expected_size[0], expected_size[1]],
+        },
     )
     pagesvc.clear_candidate(page_id)
     _invalidate_page_cache(page_id)
@@ -724,7 +758,7 @@ def reject_transform_candidate(
     page_id: int,
     _auth: dict = Depends(require_resource(write=True)),
 ) -> dict:
-    with connect() as conn:
+    with connect():
         _get_page_or_404(page_id)
     pagesvc.clear_candidate(page_id)
     return _transform_state(page_id) | {"rejected": True}
@@ -742,13 +776,16 @@ def delete_page(
 ) -> dict:
     """Delete a single page from its project (never touches external source files)."""
     row = _get_page_or_404(page_id)
-    lang = parse_lang(request.headers.get("accept-language"))
+    parse_lang(request.headers.get("accept-language"))
     try:
         deleted = collectionsvc.delete_pages_for_project(
-            int(row["project_id"]), [page_id], actor=user, action="page.deleted",
+            int(row["project_id"]),
+            [page_id],
+            actor=user,
+            action="page.deleted",
         )
     except collectionsvc.PagesBusy as exc:
-        raise AppError(409, 'collection_pages_busy') from exc
+        raise AppError(409, "collection_pages_busy") from exc
     return {"deleted": len(deleted)}
 
 
@@ -760,13 +797,16 @@ def delete_project_pages(
     user: dict = Depends(require_resource(write=True)),
 ) -> dict:
     """Delete selected pages from a project (never touches external source files)."""
-    lang = parse_lang(request.headers.get("accept-language"))
+    parse_lang(request.headers.get("accept-language"))
     try:
         deleted = collectionsvc.delete_pages_for_project(
-            project_id, payload.page_ids, actor=user, action="pages.deleted",
+            project_id,
+            payload.page_ids,
+            actor=user,
+            action="pages.deleted",
         )
     except collectionsvc.PagesBusy as exc:
-        raise AppError(409, 'collection_pages_busy') from exc
+        raise AppError(409, "collection_pages_busy") from exc
     return {"deleted": len(deleted), "deleted_ids": [int(r["id"]) for r in deleted]}
 
 
@@ -778,7 +818,9 @@ def page_tile(
     y: int,
     _auth: dict = Depends(require_resource(write=False)),
 ) -> FileResponse:
-    with connect() as conn:
+    with connect():
         page = _get_page_or_404(page_id)
         tile = pagesvc.ensure_tile(page, level, x, y)
-    return FileResponse(tile, media_type="image/jpeg", headers={"Cache-Control": "private, no-cache"})
+    return FileResponse(
+        tile, media_type="image/jpeg", headers={"Cache-Control": "private, no-cache"}
+    )

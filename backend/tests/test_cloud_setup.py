@@ -9,6 +9,7 @@ already seen on a GPU host from silently coming back.
 2. Torch must not be downloaded again at every provisioning when the venv already has the CUDA
    the driver's index requires.
 """
+
 from __future__ import annotations
 
 import re
@@ -30,14 +31,16 @@ def test_missing_dataset_info_is_created_for_the_monkey_fork():
 
 
 def test_deepspeed_is_installed_because_the_official_script_uses_it():
-    assert 'deepspeed==0.17.1' in _script()
+    assert "deepspeed==0.17.1" in _script()
 
 
 def test_torch_install_is_skipped_when_cuda_already_matches():
     text = _script()
     assert 'HAVE_CUDA="$(python -c' in text
     assert 'HAVE_VISION="$(python -c' in text
-    assert 'if [ -n "$HAVE_CUDA" ] && [ "$HAVE_CUDA" = "$WANT_CUDA" ] && [ -n "$HAVE_VISION" ]' in text
+    assert (
+        'if [ -n "$HAVE_CUDA" ] && [ "$HAVE_CUDA" = "$WANT_CUDA" ] && [ -n "$HAVE_VISION" ]' in text
+    )
     # The model imports Torchvision: checking torch is not enough.
     assert 'python -m pip install torch torchvision --index-url "$TORCH_INDEX"' in text
     # The installation must be in the else branch, not unconditional.

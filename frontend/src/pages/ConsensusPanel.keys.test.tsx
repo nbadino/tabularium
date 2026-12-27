@@ -1,11 +1,12 @@
 // @vitest-environment jsdom
-import { afterEach, describe, expect, it, vi } from 'vitest'
+
 import { cleanup, render, screen, within } from '@testing-library/react'
 import userEvent from '@testing-library/user-event'
+import { afterEach, describe, expect, it, vi } from 'vitest'
 import '@testing-library/jest-dom/vitest'
 import { MemoryRouter } from 'react-router'
-import { TestQueryProvider } from '../test/queryWrapper'
 import { setLocale } from '../i18n'
+import { TestQueryProvider } from '../test/queryWrapper'
 import ConsensusPanel from './ConsensusPanel'
 
 // An editor on the Lloyd's instance: the admin saved OCRia-1 and Gemini 4 Argon with
@@ -16,10 +17,26 @@ const deletes: string[] = []
 vi.mock('../lib/api', () => ({
   apiGet: vi.fn(async (path: string) => {
     if (path === '/consensus/profiles') {
-      return { items: [
-        { id: 1, name: 'Gemini 4 Argon', model_adapter_id: 'gemini-argon', served_model_name: 'gemini-4-argon', key_required: true, has_key: true },
-        { id: 3, name: 'OCRia-1', model_adapter_id: 'llamaindex-ocria-1', served_model_name: 'ocria-1', key_required: true, has_key: state.ocriaKey },
-      ] }
+      return {
+        items: [
+          {
+            id: 1,
+            name: 'Gemini 4 Argon',
+            model_adapter_id: 'gemini-argon',
+            served_model_name: 'gemini-4-argon',
+            key_required: true,
+            has_key: true,
+          },
+          {
+            id: 3,
+            name: 'OCRia-1',
+            model_adapter_id: 'llamaindex-ocria-1',
+            served_model_name: 'ocria-1',
+            key_required: true,
+            has_key: state.ocriaKey,
+          },
+        ],
+      }
     }
     if (path.endsWith('/consensus-runs')) return { items: [] }
     return {}
@@ -42,7 +59,13 @@ afterEach(() => cleanup())
 describe('ConsensusPanel: each user adds their own key', () => {
   it('a model without the user’s key cannot be picked until they add one, and the key is never shown', async () => {
     setLocale('it')
-    render(<TestQueryProvider><MemoryRouter><ConsensusPanel projectId={4} pageIds={[1, 2]} canManage={false} currentModel="" /></MemoryRouter></TestQueryProvider>)
+    render(
+      <TestQueryProvider>
+        <MemoryRouter>
+          <ConsensusPanel projectId={4} pageIds={[1, 2]} canManage={false} currentModel="" />
+        </MemoryRouter>
+      </TestQueryProvider>,
+    )
     const ocria = (await screen.findByText('OCRia-1')).closest('li')!
     const argon = screen.getByText('Gemini 4 Argon').closest('li')!
     expect(within(argon).getByRole('checkbox')).toBeEnabled()
@@ -57,12 +80,16 @@ describe('ConsensusPanel: each user adds their own key', () => {
     await userEvent.click(within(ocria).getByRole('button', { name: 'Salva la chiave' }))
 
     expect(puts).toEqual([{ path: '/consensus/profiles/3/key', body: { api_key: 'llx-mine' } }])
-    const updated = (await screen.findAllByText('La tua chiave: aggiunta')).map((el) => el.closest('li'))
+    const updated = (await screen.findAllByText('La tua chiave: aggiunta')).map((el) =>
+      el.closest('li'),
+    )
     expect(updated).toHaveLength(2)
     expect(within(screen.getByText('OCRia-1').closest('li')!).getByRole('checkbox')).toBeEnabled()
     expect(document.body.textContent).not.toContain('llx-mine')
 
-    await userEvent.click(within(screen.getByText('OCRia-1').closest('li')!).getByRole('button', { name: 'Rimuovi' }))
+    await userEvent.click(
+      within(screen.getByText('OCRia-1').closest('li')!).getByRole('button', { name: 'Rimuovi' }),
+    )
     expect(deletes).toEqual(['/consensus/profiles/3/key'])
   })
 })

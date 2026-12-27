@@ -6,8 +6,8 @@
 import { useEffect, useState } from 'react'
 import { Field } from '../../app/ui'
 import { useI18n } from '../../i18n'
-import type { LabelInput } from '../../lib/types'
 import { LABEL_KINDS, requiresPrompt } from '../../lib/labels'
+import type { LabelInput } from '../../lib/types'
 
 export const LABEL_ERR_KEY: Record<string, string> = {
   name: 'labels.errName',
@@ -44,7 +44,8 @@ export default function LabelFields({
     // Reset touched flags whenever the parent clears the draft back to empty.
     if (!draft.name && !draft.short && !draft.prompt) setTouched(new Set())
   }, [draft.name, draft.short, draft.prompt])
-  const mark = (field: string) => setTouched((cur) => (cur.has(field) ? cur : new Set(cur).add(field)))
+  const mark = (field: string) =>
+    setTouched((cur) => (cur.has(field) ? cur : new Set(cur).add(field)))
   const showErr = (field: string, value: string) =>
     draftErr === field && (touched.has(field) || value.length > 0)
   const pickerColor = /^#[0-9a-f]{6}$/i.test(draft.color) ? draft.color : '#4a5560'
@@ -52,7 +53,10 @@ export default function LabelFields({
   return (
     <>
       <div className="grid grid-cols-2 gap-3">
-        <Field label={t('labels.name')} error={showErr('name', draft.name) ? t(LABEL_ERR_KEY.name) : null}>
+        <Field
+          label={t('labels.name')}
+          error={showErr('name', draft.name) ? t(LABEL_ERR_KEY.name) : null}
+        >
           <input
             className="fld"
             value={draft.name}
@@ -64,7 +68,10 @@ export default function LabelFields({
             }}
           />
         </Field>
-        <Field label={t('labels.short')} error={showErr('short', draft.short) ? t(LABEL_ERR_KEY.short) : null}>
+        <Field
+          label={t('labels.short')}
+          error={showErr('short', draft.short) ? t(LABEL_ERR_KEY.short) : null}
+        >
           <input
             className="fld"
             value={draft.short}
@@ -76,7 +83,10 @@ export default function LabelFields({
             }}
           />
         </Field>
-        <Field label={t('labels.color')} error={showErr('color', draft.color) ? t(LABEL_ERR_KEY.color) : null}>
+        <Field
+          label={t('labels.color')}
+          error={showErr('color', draft.color) ? t(LABEL_ERR_KEY.color) : null}
+        >
           <div className="flex items-center gap-2">
             <input
               type="color"
@@ -139,7 +149,9 @@ export default function LabelFields({
         />
       </Field>
       {draftErr === 'duplicate' && (
-        <p className="m-0 text-[11px] text-[color:var(--color-sig-text)]">{t(LABEL_ERR_KEY.duplicate)}</p>
+        <p className="m-0 text-[11px] text-[color:var(--color-sig-text)]">
+          {t(LABEL_ERR_KEY.duplicate)}
+        </p>
       )}
     </>
   )

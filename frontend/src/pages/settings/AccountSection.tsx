@@ -75,7 +75,10 @@ export default function AccountSection() {
             <input
               type="email"
               value={email}
-              onChange={(e) => { setEmail(e.target.value); setEmailState('idle') }}
+              onChange={(e) => {
+                setEmail(e.target.value)
+                setEmailState('idle')
+              }}
               autoComplete="email"
               className="fld"
             />

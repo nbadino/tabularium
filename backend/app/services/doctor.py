@@ -13,6 +13,7 @@ only `fail` makes the exit code non-zero.
 It never writes to the data directory except a probe file it deletes, and it never
 imports the web app: `tabularium doctor` must work when the app does not start.
 """
+
 from __future__ import annotations
 
 import json
@@ -63,7 +64,12 @@ def check_python() -> Check:
     version = ".".join(str(part) for part in sys.version_info[:3])
     problem = config.python_problem()
     if problem:
-        return _check("python", FAIL, problem, f"reinstall with a supported interpreter: {config.PYTHON_REINSTALL}")
+        return _check(
+            "python",
+            FAIL,
+            problem,
+            f"reinstall with a supported interpreter: {config.PYTHON_REINSTALL}",
+        )
     return _check("python", OK, f"{version} ({sys.executable})")
 
 
@@ -71,13 +77,17 @@ def check_data_dir() -> Check:
     root = config.ROOT_DIR
     if not root.exists():
         return _check(
-            "data directory", WARN, f"{root} does not exist yet",
+            "data directory",
+            WARN,
+            f"{root} does not exist yet",
             "it is created on the first start; if its parent is not writable, the start fails. "
             "Checking another installation? Pass --data <folder>",
         )
     if not _writable(root):
         return _check(
-            "data directory", FAIL, f"{root} is not writable",
+            "data directory",
+            FAIL,
+            f"{root} is not writable",
             "give the user that runs the process write access (not root)",
         )
     return _check("data directory", OK, f"{root} (writable)")
@@ -85,10 +95,12 @@ def check_data_dir() -> Check:
 
 def check_disk() -> Check:
     try:
-        usage = shutil.disk_usage(config.ROOT_DIR if config.ROOT_DIR.exists() else config.ROOT_DIR.parent)
+        usage = shutil.disk_usage(
+            config.ROOT_DIR if config.ROOT_DIR.exists() else config.ROOT_DIR.parent
+        )
     except OSError as exc:
         return _check("free space", WARN, f"cannot be measured: {exc}")
-    free_gb = usage.free / (1024 ** 3)
+    free_gb = usage.free / (1024**3)
     detail = f"{free_gb:.1f} GiB free on {config.ROOT_DIR}"
     if free_gb < 2:
         return _check("free space", FAIL, detail, "a project and its crops need at least 2 GiB")
@@ -101,7 +113,9 @@ def check_database() -> Check:
     path = config.DB_PATH
     if not path.exists():
         return _check(
-            "database", WARN, f"{path} does not exist",
+            "database",
+            WARN,
+            f"{path} does not exist",
             "it is created, with the migrations, on the first start",
         )
     try:
@@ -112,7 +126,9 @@ def check_database() -> Check:
         return _check("database", FAIL, f"not readable: {exc}", "check permissions and disk")
     if not report["ok"]:
         return _check(
-            "database", FAIL, "integrity_check failed: " + "; ".join(report["messages"])[:200],
+            "database",
+            FAIL,
+            "integrity_check failed: " + "; ".join(report["messages"])[:200],
             "restore the latest backup from <data>/backups with `tabularium restore-db`",
         )
     return _check("database", OK, f"{path} ({report['journal_mode']})")
@@ -132,13 +148,17 @@ def check_schema() -> Check:
 
     if str(current).isdigit() and int(current) > int(SCHEMA_VERSION):
         return _check(
-            "schema", FAIL, f"{current}, newer than this release ({SCHEMA_VERSION})",
+            "schema",
+            FAIL,
+            f"{current}, newer than this release ({SCHEMA_VERSION})",
             "a later release upgraded this database: start it again, or restore the "
             "pre-upgrade backup with `tabularium restore-db`",
         )
     if str(current) != str(SCHEMA_VERSION):
         return _check(
-            "schema", FAIL, f"{current} instead of {SCHEMA_VERSION}",
+            "schema",
+            FAIL,
+            f"{current} instead of {SCHEMA_VERSION}",
             "start the app once to apply the migrations; if it stays behind, the migration chain is incomplete",
         )
     return _check("schema", OK, f"version {current}")
@@ -151,7 +171,9 @@ def check_port(host: str, port: int) -> Check:
         probe.bind((host if host not in {"0.0.0.0", "::"} else "", port))
     except OSError as exc:
         return _check(
-            "port", FAIL, f"{host}:{port} not available ({exc.strerror or exc})",
+            "port",
+            FAIL,
+            f"{host}:{port} not available ({exc.strerror or exc})",
             "stop the other process or use --port (if it is Tabularium itself, this is expected)",
         )
     finally:
@@ -162,12 +184,18 @@ def check_port(host: str, port: int) -> Check:
 def check_auth() -> Check:
     if not config.auth_enabled():
         return _check(
-            "authentication", WARN, "off (TABULARIUM_AUTH=off)",
+            "authentication",
+            WARN,
+            "off (TABULARIUM_AUTH=off)",
             "only fine on a personal machine: anyone who reaches the port sees the projects",
         )
     path = config.DB_PATH
     if not path.exists():
-        return _check("authentication", OK, f"on; no users yet: the first visit needs the setup token in {config.ROOT_DIR / 'setup-token'}")
+        return _check(
+            "authentication",
+            OK,
+            f"on; no users yet: the first visit needs the setup token in {config.ROOT_DIR / 'setup-token'}",
+        )
     try:
         from ..adapters import users as userstore
 
@@ -177,7 +205,9 @@ def check_auth() -> Check:
         return _check("authentication", FAIL, f"users not readable: {exc}")
     if admins == 0:
         return _check(
-            "authentication", FAIL, "no active administrator",
+            "authentication",
+            FAIL,
+            "no active administrator",
             "create the administrator on the first visit; if the instance is already set up, use `tabularium reset-password`",
         )
     return _check("authentication", OK, f"{users} users, {admins} administrators")
@@ -191,7 +221,9 @@ def check_forwarded() -> Check:
     # the "client" that keys the login rate limit.
     if config.SESSION_COOKIE_SECURE and loopback_only:
         return _check(
-            "trusted proxies", WARN, detail,
+            "trusted proxies",
+            WARN,
+            detail,
             "behind a CDN such as Cloudflare, add its ranges to TABULARIUM_FORWARDED_ALLOW_IPS "
             "(CIDR ranges are accepted), or the login rate limit keys on the CDN's address; "
             "ignore this if the local proxy is the only hop",
@@ -203,7 +235,9 @@ def check_vault() -> Check:
     if not config.DB_PATH.exists():
         # No database means no credentials to decrypt yet: the key is generated on the
         # first start, so this is not a failure of the installation.
-        return _check("credential vault", WARN, "no database yet: the key is created on the first start")
+        return _check(
+            "credential vault", WARN, "no database yet: the key is created on the first start"
+        )
     try:
         from . import vault
 
@@ -212,7 +246,9 @@ def check_vault() -> Check:
         return _check("credential vault", FAIL, f"key cannot be checked: {exc}")
     if problem:
         return _check(
-            "credential vault", FAIL, problem,
+            "credential vault",
+            FAIL,
+            problem,
             "enter the provider keys again in Settings: values saved with the old key cannot be read",
         )
     return _check("credential vault", OK, "key available")
@@ -223,7 +259,9 @@ def check_frontend() -> Check:
     index = dist / "index.html"
     if not index.exists():
         return _check(
-            "interface", FAIL, f"{index} is missing",
+            "interface",
+            FAIL,
+            f"{index} is missing",
             "the wheel includes the interface: if it is missing, the installation is incomplete",
         )
     return _check("interface", OK, str(dist))
@@ -233,7 +271,9 @@ def check_web_concurrency() -> Check:
     raw = os.environ.get("WEB_CONCURRENCY", "").strip()
     if raw and raw.isdigit() and int(raw) > 1:
         return _check(
-            "process model", FAIL, f"WEB_CONCURRENCY={raw}",
+            "process model",
+            FAIL,
+            f"WEB_CONCURRENCY={raw}",
             "Tabularium runs as one process: downloads, jobs and presence live in memory",
         )
     return _check("process model", OK, "single process")
@@ -243,13 +283,18 @@ def check_gpu() -> Check:
     executable = shutil.which("nvidia-smi")
     if not executable:
         return _check(
-            "GPU", WARN, "nvidia-smi not found",
+            "GPU",
+            WARN,
+            "nvidia-smi not found",
             "recognition and training run on CPU or on a remote provider; local models need CUDA",
         )
     try:
         out = subprocess.run(
             [executable, "--query-gpu=name,memory.total", "--format=csv,noheader"],
-            capture_output=True, text=True, timeout=5, check=False,
+            capture_output=True,
+            text=True,
+            timeout=5,
+            check=False,
         )
     except (OSError, subprocess.SubprocessError) as exc:
         return _check("GPU", WARN, f"nvidia-smi cannot run: {exc}")
@@ -263,7 +308,9 @@ def check_runtimes() -> Check:
     found = sorted(path.name for path in config.ROOT_DIR.glob("*-runtime") if path.is_dir())
     if not found:
         return _check(
-            "model runtimes", WARN, "no local runtime prepared",
+            "model runtimes",
+            WARN,
+            "no local runtime prepared",
             "they are created from the Models page on first use; a remote provider does not need them",
         )
     return _check("model runtimes", OK, ", ".join(found))
@@ -276,7 +323,9 @@ def check_huggingface() -> Check:
             return _check("model downloads", OK, f"{base} reachable")
     except (urllib.error.URLError, OSError) as exc:
         return _check(
-            "model downloads", WARN, f"{base} not reachable ({exc})",
+            "model downloads",
+            WARN,
+            f"{base} not reachable ({exc})",
             "fine if the models are already installed or imported offline",
         )
 
@@ -311,7 +360,11 @@ def to_json(checks: list[Check]) -> str:
 def format_report(checks: list[Check], version: str) -> str:
     marks = {OK: "[ok]  ", WARN: "[warn]", FAIL: "[fail]"}
     width = max(len(check.name) for check in checks) if checks else 10
-    source = "TABULARIUM_ROOT" if os.environ.get("TABULARIUM_ROOT", "").strip() else "default; --data to change"
+    source = (
+        "TABULARIUM_ROOT"
+        if os.environ.get("TABULARIUM_ROOT", "").strip()
+        else "default; --data to change"
+    )
     env_state = "found" if config.ENV_FILE.is_file() else "not found"
     lines = [
         f"Tabularium {version} — doctor",
@@ -323,7 +376,9 @@ def format_report(checks: list[Check], version: str) -> str:
         lines.append(f"{marks[check.status]} {check.name.ljust(width)}  {check.detail}")
         if check.hint and check.status != OK:
             lines.append(f"       {' ' * width}  → {check.hint}")
-    counts = {status: sum(1 for check in checks if check.status == status) for status in (OK, WARN, FAIL)}
+    counts = {
+        status: sum(1 for check in checks if check.status == status) for status in (OK, WARN, FAIL)
+    }
     lines += [
         "",
         f"{len(checks)} checks: {counts[OK]} ok, {counts[WARN]} warnings, {counts[FAIL]} errors",

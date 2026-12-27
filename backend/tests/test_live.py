@@ -3,13 +3,13 @@
 The suite uses ``conftest``'s ASGI client, which does not expose ``websocket_connect``; the hub
 and the authorisation are therefore verified directly, with fake sockets for the transport.
 """
+
 from __future__ import annotations
 
 import asyncio
 import threading
 
 import pytest
-
 from app import config
 from app.api import live as liveapi
 from app.db import connect, init_db
@@ -204,7 +204,9 @@ def test_authorize_page_hides_foreign_project(monkeypatch):
     _, page = _seed_page(int(owner))
 
     # The owner enters and can write.
-    project_id, _, can_write = liveapi.authorize_page(page, {"id": int(owner), "username": "owner", "role": "editor"})
+    project_id, _, can_write = liveapi.authorize_page(
+        page, {"id": int(owner), "username": "owner", "role": "editor"}
+    )
     assert can_write is True
 
     # A stranger sees 404: the project's existence stays hidden.
@@ -229,5 +231,7 @@ def test_authorize_page_viewer_cannot_write(monkeypatch):
             "INSERT INTO project_members (project_id, user_id, role) VALUES (?, ?, 'viewer')",
             (project, int(viewer)),
         )
-    _, _, can_write = liveapi.authorize_page(page, {"id": int(viewer), "username": "viewer2", "role": "viewer"})
+    _, _, can_write = liveapi.authorize_page(
+        page, {"id": int(viewer), "username": "viewer2", "role": "viewer"}
+    )
     assert can_write is False

@@ -25,6 +25,7 @@ and writes `images/<file>`. Remote training materialises the pixels too, with th
 host will see (`images_prefix`), so the run is self-sufficient and the executor synchronises it
 together with the script.
 """
+
 from __future__ import annotations
 
 import hashlib
@@ -201,7 +202,11 @@ def _messages_view(
     prompts: dict[str, str],
     images_prefix: str | None,
 ) -> DataView:
-    result = DataView(view=recipe.data_view, train=destination_dir / "train.jsonl", val=destination_dir / "val.jsonl")
+    result = DataView(
+        view=recipe.data_view,
+        train=destination_dir / "train.jsonl",
+        val=destination_dir / "val.jsonl",
+    )
     counts: dict[str, dict[str, int]] = {}
     replaced: dict[str, str] = {}
     for split in ("train", "val"):
@@ -226,9 +231,7 @@ def _messages_view(
     result.prompts_replaced = replaced
     missing = [family for family in families if not counts.get(family, {}).get("train")]
     if missing:
-        result.warnings.append(
-            "empty families in the dataset: " + ", ".join(missing)
-        )
+        result.warnings.append("empty families in the dataset: " + ", ".join(missing))
     return result
 
 
@@ -240,7 +243,11 @@ def _sharegpt_view(
     prompts: dict[str, str],
     images_prefix: str | None,
 ) -> DataView:
-    result = DataView(view=recipe.data_view, train=destination_dir / "train.json", val=destination_dir / "val.json")
+    result = DataView(
+        view=recipe.data_view,
+        train=destination_dir / "train.json",
+        val=destination_dir / "val.json",
+    )
     counts: dict[str, dict[str, int]] = {}
     replaced: dict[str, str] = {}
     for split in ("train", "val"):
@@ -331,19 +338,26 @@ def _paddlex_layout_view(recipe: TrainRecipe, source_dir: Path, destination_dir:
                 names[str(source)] = paddle_dataset.link_layout_image(
                     destination_dir, source, f"{digest}_{source.name}"
                 )
-            pages.append({
-                "id": index,
-                "file_name": names[str(source)],
-                "width": width,
-                "height": height,
-                "boxes": [
-                    (str(item["label"]), [
-                        round(item["bbox"][0] / 1000 * width, 1), round(item["bbox"][1] / 1000 * height, 1),
-                        round(item["bbox"][2] / 1000 * width, 1), round(item["bbox"][3] / 1000 * height, 1),
-                    ])
-                    for item in items
-                ],
-            })
+            pages.append(
+                {
+                    "id": index,
+                    "file_name": names[str(source)],
+                    "width": width,
+                    "height": height,
+                    "boxes": [
+                        (
+                            str(item["label"]),
+                            [
+                                round(item["bbox"][0] / 1000 * width, 1),
+                                round(item["bbox"][1] / 1000 * height, 1),
+                                round(item["bbox"][2] / 1000 * width, 1),
+                                round(item["bbox"][3] / 1000 * height, 1),
+                            ],
+                        )
+                        for item in items
+                    ],
+                }
+            )
         coco, missing = paddle_dataset.layout_coco(pages)
         unmapped.update(missing)
         paddle_dataset.write_layout_split(destination_dir, split, coco)

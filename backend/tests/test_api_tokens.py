@@ -1,15 +1,14 @@
 """Personal API tokens: what a script may do in a user's name, and what it never may."""
+
 from __future__ import annotations
 
 from datetime import datetime, timedelta, timezone
 
 import pytest
-
 from app import config
 from app.adapters import users as userstore
 from app.db import connect
 from app.services import security
-
 from test_auth import _auth_on_and_clean_db, _client, _login, _mkproject, _mkuser  # noqa: F401
 
 
@@ -35,14 +34,19 @@ def test_a_read_token_reads_what_its_owner_can_read_and_writes_nothing():
     refused = client.post("/api/projects", json={"name": "x"}, headers=_bearer(token))
     assert refused.status_code == 403
     assert "read-only" in refused.json()["detail"]
-    assert client.delete(f"/api/projects/{mine}?confirm=true", headers=_bearer(token)).status_code == 403
+    assert (
+        client.delete(f"/api/projects/{mine}?confirm=true", headers=_bearer(token)).status_code
+        == 403
+    )
 
 
 def test_a_write_token_writes():
     alice = _mkuser("alice")
     pid = _mkproject(alice["id"])
     token = _token("alice", scope="write")["token"]
-    r = _client().post(f"/api/projects/{pid}/collections", json={"name": "1912"}, headers=_bearer(token))
+    r = _client().post(
+        f"/api/projects/{pid}/collections", json={"name": "1912"}, headers=_bearer(token)
+    )
     assert r.status_code in (200, 201), r.text
 
 
@@ -67,9 +71,15 @@ def test_a_token_cannot_touch_the_account_or_create_tokens():
         ("POST", "/api/auth/tokens", {"name": "child"}),
         ("GET", "/api/auth/tokens", None),
         ("PATCH", "/api/auth/me", {"email": "x@example.org"}),
-        ("POST", "/api/auth/change-password", {"current_password": "password123", "new_password": "password456"}),
+        (
+            "POST",
+            "/api/auth/change-password",
+            {"current_password": "password123", "new_password": "password456"},
+        ),
     ):
-        assert client.request(method, path, json=body, headers=_bearer(token)).status_code == 403, path
+        assert client.request(method, path, json=body, headers=_bearer(token)).status_code == 403, (
+            path
+        )
 
 
 def test_the_token_is_shown_once_and_stored_as_a_hash():
@@ -143,10 +153,11 @@ def test_local_mode_has_no_tokens(monkeypatch):
     assert r.status_code == 400
 
 
-@pytest.mark.parametrize("body", [{"name": ""}, {"name": "x", "scope": "admin"}, {"name": "x", "expires_days": 0}])
+@pytest.mark.parametrize(
+    "body", [{"name": ""}, {"name": "x", "scope": "admin"}, {"name": "x", "expires_days": 0}]
+)
 def test_invalid_requests(body):
     _mkuser("alice")
     client = _client()
     _login(client, "alice")
     assert client.post("/api/auth/tokens", json=body).status_code == 422
-

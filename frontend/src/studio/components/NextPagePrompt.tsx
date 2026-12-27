@@ -4,7 +4,12 @@
  */
 import { useI18n } from '../../i18n'
 
-export default function NextPagePrompt({ hasProject, name, reason, onOpen }: {
+export default function NextPagePrompt({
+  hasProject,
+  name,
+  reason,
+  onOpen,
+}: {
   hasProject: boolean
   /** The page proposed; undefined when there is none. */
   name?: string
@@ -20,11 +25,17 @@ export default function NextPagePrompt({ hasProject, name, reason, onOpen }: {
           <span className="lbl">{t('annotate.nextTask')}</span>
           <div className="mono truncate text-[13px] font-semibold">{name}</div>
           {reason && <p className="mt-1 text-[12px] text-[color:var(--color-ink-2)]">{reason}</p>}
-          <button type="button" className="btn btn-primary mt-3" onClick={onOpen}>{t('annotate.openNextTask')}</button>
-          <p className="mt-2 text-[11px] text-[color:var(--color-ink-3)]">{t('annotate.pickPageHint')}</p>
+          <button type="button" className="btn btn-primary mt-3" onClick={onOpen}>
+            {t('annotate.openNextTask')}
+          </button>
+          <p className="mt-2 text-[11px] text-[color:var(--color-ink-3)]">
+            {t('annotate.pickPageHint')}
+          </p>
         </div>
       ) : (
-        <p className="text-sm text-[color:var(--color-ink-3)]">{hasProject ? t('annotate.pickPageHint') : t('annotate.selectHint')}</p>
+        <p className="text-sm text-[color:var(--color-ink-3)]">
+          {hasProject ? t('annotate.pickPageHint') : t('annotate.selectHint')}
+        </p>
       )}
     </div>
   )

@@ -16,6 +16,7 @@ export function primaryAction(pages: PageItem[]): PrimaryAction {
   const unread = pages.filter((p) => p.status === 'new' && (p.blocks ?? 0) === 0)
   if (unread.length > 0) return { kind: 'recognize', pageIds: unread.map((p) => p.id) }
   const withDrafts = pages.filter((p) => (p.drafts ?? 0) > 0)
-  if (withDrafts.length > 0) return { kind: 'review', count: withDrafts.length, firstPageId: withDrafts[0].id }
+  if (withDrafts.length > 0)
+    return { kind: 'review', count: withDrafts.length, firstPageId: withDrafts[0].id }
   return { kind: 'export' }
 }

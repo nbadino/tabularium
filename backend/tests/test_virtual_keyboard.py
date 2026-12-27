@@ -1,13 +1,12 @@
 """Tests for project-shared virtual keyboard endpoints and validation."""
-from __future__ import annotations
 
-import pytest
-from fastapi.testclient import TestClient
+from __future__ import annotations
 
 from app import config
 from app.db import connect, init_db
 from app.main import app
 from app.services import users as usersvc
+from fastapi.testclient import TestClient
 
 PASSWORD = "password123"
 
@@ -78,14 +77,25 @@ def test_virtual_keyboard_default_and_roundtrip():
 def test_virtual_keyboard_preserves_other_project_settings():
     pid = _mkproject(name="kb-coexist")
     with TestClient(app) as client:
-        assert client.put(
-            f"/api/projects/{pid}/conventions",
-            json={"conventions": [{"id": "soft_hyphen", "label": "Keep", "checked": True}]},
-        ).status_code == 200
-        assert client.put(
-            f"/api/projects/{pid}/virtual-keyboard",
-            json={"version": 1, "groups": [{"id": "g1", "name": "Custom", "keys": [{"id": "k1", "value": "£"}]}]},
-        ).status_code == 200
+        assert (
+            client.put(
+                f"/api/projects/{pid}/conventions",
+                json={"conventions": [{"id": "soft_hyphen", "label": "Keep", "checked": True}]},
+            ).status_code
+            == 200
+        )
+        assert (
+            client.put(
+                f"/api/projects/{pid}/virtual-keyboard",
+                json={
+                    "version": 1,
+                    "groups": [
+                        {"id": "g1", "name": "Custom", "keys": [{"id": "k1", "value": "£"}]}
+                    ],
+                },
+            ).status_code
+            == 200
+        )
 
         conv = client.get(f"/api/projects/{pid}/conventions").json()["conventions"]
         assert len(conv) == 1 and conv[0]["id"] == "soft_hyphen"
@@ -156,11 +166,17 @@ def test_virtual_keyboard_rbac(monkeypatch):
     owner = _mkuser("kb_owner", role="editor")
     viewer = _mkuser("kb_viewer", role="viewer")
     editor = _mkuser("kb_editor", role="viewer")
-    stranger = _mkuser("kb_stranger", role="editor")
+    _mkuser("kb_stranger", role="editor")
     pid = _mkproject(owner_id=owner["id"], name="kb-rbac")
     with connect() as conn:
-        conn.execute("INSERT INTO project_members(project_id, user_id, role) VALUES(?, ?, 'viewer')", (pid, viewer["id"]))
-        conn.execute("INSERT INTO project_members(project_id, user_id, role) VALUES(?, ?, 'editor')", (pid, editor["id"]))
+        conn.execute(
+            "INSERT INTO project_members(project_id, user_id, role) VALUES(?, ?, 'viewer')",
+            (pid, viewer["id"]),
+        )
+        conn.execute(
+            "INSERT INTO project_members(project_id, user_id, role) VALUES(?, ?, 'editor')",
+            (pid, editor["id"]),
+        )
 
     payload = {
         "version": 1,

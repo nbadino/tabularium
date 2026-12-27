@@ -1,18 +1,20 @@
 """Checkpoint preparation: plan, remote command, history of the runs."""
+
 from __future__ import annotations
 
 import json
 from pathlib import Path
 
 import pytest
-
 from app import config
 from app.services import checkpoint_prepare, custom_models, trainer, training_executor
 
 
 def _run(project_id: int, run_id: str = "run_1700000000000", **cfg) -> Path:
     run_dir = config.DATA_DIR / str(project_id) / "runs" / run_id
-    (run_dir / "checkpoints" / "qwen3-vl-8b_lora" / "checkpoint-3").mkdir(parents=True, exist_ok=True)
+    (run_dir / "checkpoints" / "qwen3-vl-8b_lora" / "checkpoint-3").mkdir(
+        parents=True, exist_ok=True
+    )
     checkpoint = run_dir / "checkpoints" / "qwen3-vl-8b_lora" / "checkpoint-3"
     (checkpoint / "config.json").write_text("{}", encoding="utf-8")
     (checkpoint / "model.safetensors").write_bytes(b"weights")
@@ -67,7 +69,12 @@ def test_prepare_plan_prefers_remote_and_blocks_when_no_toolchain(monkeypatch):
     monkeypatch.setattr(
         custom_models,
         "toolchain_status",
-        lambda recipe: {"toolchain": recipe.toolchain, "available": False, "command": "swift", "hint": "manca swift"},
+        lambda recipe: {
+            "toolchain": recipe.toolchain,
+            "available": False,
+            "command": "swift",
+            "hint": "manca swift",
+        },
     )
     plan = checkpoint_prepare.prepare_plan(8802, "run_1700000000000")
     assert plan["mode"] == "remote"
@@ -78,7 +85,12 @@ def test_prepare_plan_prefers_remote_and_blocks_when_no_toolchain(monkeypatch):
     monkeypatch.setattr(
         custom_models,
         "toolchain_status",
-        lambda recipe: {"toolchain": recipe.toolchain, "available": False, "command": "swift", "hint": "manca swift"},
+        lambda recipe: {
+            "toolchain": recipe.toolchain,
+            "available": False,
+            "command": "swift",
+            "hint": "manca swift",
+        },
     )
     plan = checkpoint_prepare.prepare_plan(8803, "run_1700000000000")
     assert plan["ready"] is False
@@ -94,7 +106,11 @@ def test_remote_merge_command_per_toolchain():
             "checkpoint": {"relative_path": "checkpoints/a/checkpoint-1", "name": "checkpoint-1"},
             "base_model": "Qwen/Qwen3-VL-8B-Instruct",
         },
-        {"ssh_train_repo": "/root/ms-swift", "ssh_python": "/root/envs/swift/bin/python", "use_hf": True},
+        {
+            "ssh_train_repo": "/root/ms-swift",
+            "ssh_python": "/root/envs/swift/bin/python",
+            "use_hf": True,
+        },
         "/tmp/tabularium-runs/r1",
     )
     assert "swift export" in ms[0]
@@ -140,7 +156,12 @@ def test_local_prepare_job_registers_in_background(monkeypatch):
     monkeypatch.setattr(
         custom_models,
         "toolchain_status",
-        lambda recipe: {"toolchain": recipe.toolchain, "available": True, "command": "swift", "hint": ""},
+        lambda recipe: {
+            "toolchain": recipe.toolchain,
+            "available": True,
+            "command": "swift",
+            "hint": "",
+        },
     )
     monkeypatch.setattr(
         custom_models,
@@ -149,6 +170,7 @@ def test_local_prepare_job_registers_in_background(monkeypatch):
     )
     checkpoint_prepare.start_prepare(8804, "run_1700000000000")
     import time
+
     for _ in range(40):
         status = checkpoint_prepare._job_status(8804, "run_1700000000000")  # noqa: SLF001
         if status["job"].get("state") != "running":
@@ -178,6 +200,7 @@ class _FakeExecutor(training_executor.SshExecutor):
 
     def run(self, command: str, *, timeout: float | None = None):
         import subprocess
+
         return subprocess.CompletedProcess(args=command, returncode=0, stdout="", stderr="")
 
     def stream(self, command: str, log_file: Path):
@@ -195,7 +218,9 @@ def test_remote_prepare_downloads_and_registers(monkeypatch, tmp_path):
     known_hosts = tmp_path / "known_hosts"
     known_hosts.write_text("", encoding="utf-8")
     fake = _FakeExecutor(known_hosts)
-    monkeypatch.setattr(checkpoint_prepare, "executor_from_config", lambda cfg, known_hosts=None: fake)
+    monkeypatch.setattr(
+        checkpoint_prepare, "executor_from_config", lambda cfg, known_hosts=None: fake
+    )
     monkeypatch.setattr(
         custom_models,
         "register_training_checkpoint",
@@ -266,5 +291,8 @@ def test_a_job_ending_while_its_status_is_read_is_not_reported_as_interrupted(mo
 
     monkeypatch.setattr(checkpoint_prepare, "_load", load_then_finish)
     checkpoint_prepare._job_status(8805, run_id)
-    assert json.loads((run_dir / "run.json").read_text(encoding="utf-8"))["prepare_job"]["state"] == "finished"
+    assert (
+        json.loads((run_dir / "run.json").read_text(encoding="utf-8"))["prepare_job"]["state"]
+        == "finished"
+    )
     assert checkpoint_prepare._job_status(8805, run_id)["job"]["state"] == "finished"

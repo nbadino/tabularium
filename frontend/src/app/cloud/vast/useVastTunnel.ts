@@ -1,9 +1,9 @@
-import { useEffect, useState } from 'react'
 import { useQuery, useQueryClient } from '@tanstack/react-query'
+import { useEffect, useState } from 'react'
 import { useI18n } from '../../../i18n'
 import { apiGet, apiPost } from '../../../lib/api'
-import { POLLING_QUERY_DEFAULTS, queryKeys } from '../../../lib/queries'
 import { describeError } from '../../../lib/errors'
+import { POLLING_QUERY_DEFAULTS, queryKeys } from '../../../lib/queries'
 import { saveInferenceToBackend, testInferenceConnection, useInference } from '../../inference'
 import { readVastJob } from './job'
 import type { TunnelState } from './types'
@@ -31,7 +31,9 @@ export function useVastTunnel({
   // that of the active Vast profile. The old fixed default (`MonkeyOCRv2`) made the check of any
   // other model fail.
   const [servedName, setServedName] = useState(
-    () => readVastJob()?.servedName || (inf.provider === 'vast' && inf.model ? inf.model : 'MonkeyOCRv2'),
+    () =>
+      readVastJob()?.servedName ||
+      (inf.provider === 'vast' && inf.model ? inf.model : 'MonkeyOCRv2'),
   )
 
   const refresh = async () => {

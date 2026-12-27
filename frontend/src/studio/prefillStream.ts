@@ -39,8 +39,8 @@ export type PrefillEvent =
 export function parseSse(buffer: string): { events: PrefillEvent[]; rest: string } {
   const events: PrefillEvent[] = []
   let rest = buffer
-  let sep: number
-  while ((sep = rest.indexOf('\n\n')) !== -1) {
+  let sep = rest.indexOf('\n\n')
+  while (sep !== -1) {
     const chunk = rest.slice(0, sep)
     rest = rest.slice(sep + 2)
     for (const line of chunk.split('\n')) {
@@ -52,6 +52,7 @@ export function parseSse(buffer: string): { events: PrefillEvent[]; rest: string
         }
       }
     }
+    sep = rest.indexOf('\n\n')
   }
   return { events, rest }
 }

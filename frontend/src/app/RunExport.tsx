@@ -1,8 +1,8 @@
 import { useState } from 'react'
+import { useI18n } from '../i18n'
 import { apiDownloadFile } from '../lib/api'
 import { saveBlob } from '../lib/saveBlob'
 import type { RecognitionRun } from '../lib/types'
-import { useI18n } from '../i18n'
 import { UNASSIGNED, useCollections } from './collections'
 import { Module } from './ui'
 
@@ -80,8 +80,7 @@ export function RunExport({
       : allCollections
   const showUnassigned =
     !runItems || runItems.length === 0 || runItems.some((item) => item.collection_id == null)
-  const hasCollectionPicker =
-    collections.length > 0 && (collections.length > 1 || showUnassigned)
+  const hasCollectionPicker = collections.length > 0 && (collections.length > 1 || showUnassigned)
 
   const pick = (next: ExportFormat) => {
     setFormat(next)
@@ -114,11 +113,21 @@ export function RunExport({
           <div className="space-y-2">
             {EXPORT_FORMATS.map((item) => (
               <label key={item.key} className="flex items-start gap-2 text-[13px]">
-                <input type="radio" name={`export-format-${run.id}`} className="mt-[3px]" checked={format === item.key} onChange={() => pick(item.key)} />
+                <input
+                  type="radio"
+                  name={`export-format-${run.id}`}
+                  className="mt-[3px]"
+                  checked={format === item.key}
+                  onChange={() => pick(item.key)}
+                />
                 <span className="min-w-0">
                   <b className="font-semibold">{t(`recognition.export.${item.key}`)}</b>
-                  <span className="mono ml-1.5 text-[11px] text-[color:var(--color-ink-3)]">.{item.ext}</span>
-                  <span className="block text-[12px] text-[color:var(--color-ink-2)]">{t(`recognition.export.${item.key}Hint`)}</span>
+                  <span className="mono ml-1.5 text-[11px] text-[color:var(--color-ink-3)]">
+                    .{item.ext}
+                  </span>
+                  <span className="block text-[12px] text-[color:var(--color-ink-2)]">
+                    {t(`recognition.export.${item.key}Hint`)}
+                  </span>
                 </span>
               </label>
             ))}
@@ -131,10 +140,18 @@ export function RunExport({
             <div className="space-y-2">
               {(['reviewed', 'raw'] as const).map((value) => (
                 <label key={value} className="flex items-start gap-2 text-[13px]">
-                  <input type="radio" name={`export-scope-${run.id}`} className="mt-[3px]" checked={scope === value} onChange={() => setScope(value)} />
+                  <input
+                    type="radio"
+                    name={`export-scope-${run.id}`}
+                    className="mt-[3px]"
+                    checked={scope === value}
+                    onChange={() => setScope(value)}
+                  />
                   <span className="min-w-0">
                     <b className="font-semibold">{t(`recognition.export.${value}`)}</b>
-                    <span className="block text-[12px] text-[color:var(--color-ink-2)]">{t(`recognition.export.${value}Hint`)}</span>
+                    <span className="block text-[12px] text-[color:var(--color-ink-2)]">
+                      {t(`recognition.export.${value}Hint`)}
+                    </span>
                   </span>
                 </label>
               ))}
@@ -144,18 +161,35 @@ export function RunExport({
           {hasCollectionPicker && (
             <label className="block">
               <span className="lbl">{t('recognition.export.pages')}</span>
-              <select className="fld" value={collection} disabled={busy} onChange={(e) => setCollection(e.target.value)}>
+              <select
+                className="fld"
+                value={collection}
+                disabled={busy}
+                onChange={(e) => setCollection(e.target.value)}
+              >
                 <option value="all">{t('scope.allCollections')}</option>
-                {collections.map((c) => <option key={c.id} value={String(c.id)}>{c.name}</option>)}
+                {collections.map((c) => (
+                  <option key={c.id} value={String(c.id)}>
+                    {c.name}
+                  </option>
+                ))}
                 {showUnassigned && <option value={UNASSIGNED}>{t('collections.none')}</option>}
               </select>
             </label>
           )}
 
           <div>
-            <button type="button" className={`btn ${primary ? 'btn-primary' : ''}`} disabled={busyRun || busy} aria-busy={busy} onClick={() => void download()}>
+            <button
+              type="button"
+              className={`btn ${primary ? 'btn-primary' : ''}`}
+              disabled={busyRun || busy}
+              aria-busy={busy}
+              onClick={() => void download()}
+            >
               {busy
-                ? (received ? t('recognition.export.preparingSize', { size: formatSize(received, locale) }) : t('recognition.export.preparing'))
+                ? received
+                  ? t('recognition.export.preparingSize', { size: formatSize(received, locale) })
+                  : t('recognition.export.preparing')
                 : t('recognition.export.download', { ext })}
             </button>
             <p className="mt-1.5 text-[12px] text-[color:var(--color-ink-2)]" aria-live="polite">

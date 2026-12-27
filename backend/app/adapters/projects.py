@@ -1,11 +1,11 @@
 """Project-level reads that more than one service needs."""
+
 from __future__ import annotations
 
 import json
 import sqlite3
 from contextlib import contextmanager
-from typing import Iterator
-from typing import Any
+from typing import Any, Iterator
 
 from ..db import connect
 
@@ -71,7 +71,9 @@ def editing_settings(project_id: int) -> Iterator[dict[str, Any] | None]:
     """
     with connect() as conn:
         conn.execute("BEGIN IMMEDIATE")
-        row = conn.execute("SELECT settings_json FROM projects WHERE id=?", (project_id,)).fetchone()
+        row = conn.execute(
+            "SELECT settings_json FROM projects WHERE id=?", (project_id,)
+        ).fetchone()
         if row is None:
             yield None
             return
@@ -136,9 +138,7 @@ class MemberWriter:
         ).rowcount
 
     def set_owner(self, project_id: int, user_id: int) -> None:
-        self.conn.execute(
-            "UPDATE projects SET owner_id=? WHERE id=?", (user_id, project_id)
-        )
+        self.conn.execute("UPDATE projects SET owner_id=? WHERE id=?", (user_id, project_id))
 
 
 @contextmanager
@@ -155,9 +155,7 @@ def list_for_user(user_id: int | None, *, privileged: bool) -> list[dict[str, An
     """
     with connect() as conn:
         if privileged:
-            rows = conn.execute(
-                "SELECT * FROM projects ORDER BY created_at DESC"
-            ).fetchall()
+            rows = conn.execute("SELECT * FROM projects ORDER BY created_at DESC").fetchall()
         else:
             rows = conn.execute(
                 "SELECT DISTINCT p.* FROM projects p "
@@ -169,9 +167,7 @@ def list_for_user(user_id: int | None, *, privileged: bool) -> list[dict[str, An
     return [dict(row) for row in rows]
 
 
-def create(
-    name: str, *, root_dir: str, archive_dir: str | None, owner_id: int | None
-) -> int:
+def create(name: str, *, root_dir: str, archive_dir: str | None, owner_id: int | None) -> int:
     with connect() as conn:
         cursor = conn.execute(
             "INSERT INTO projects (name, root_dir, archive_dir, settings_json, owner_id) "
@@ -308,9 +304,7 @@ def valid_page_ids(project_id: int, page_ids: list[int]) -> list[int]:
 
 def page_ids(project_id: int) -> list[int]:
     with connect() as conn:
-        rows = conn.execute(
-            "SELECT id FROM pages WHERE project_id=?", (project_id,)
-        ).fetchall()
+        rows = conn.execute("SELECT id FROM pages WHERE project_id=?", (project_id,)).fetchall()
     return [int(row["id"]) for row in rows]
 
 
@@ -329,4 +323,3 @@ def review_inputs(project_id: int) -> list[dict[str, Any]]:
             (project_id,),
         ).fetchall()
     return [dict(row) for row in rows]
-

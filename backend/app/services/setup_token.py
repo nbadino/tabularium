@@ -7,6 +7,7 @@ log at startup, like Jupyter's; the browser opened by `tabularium` carries it in
 the URL. Whoever can read the server's log or data folder can claim the
 instance, nobody else. It is deleted once the administrator exists.
 """
+
 from __future__ import annotations
 
 import hmac
@@ -74,8 +75,12 @@ def announce() -> None:
     if token is None:
         return
     public = os.environ.get("TABULARIUM_PUBLIC_URL", "").strip().rstrip("/")
-    where = f"{public}/?setup_token={token}" if public else f"/?setup_token={token} on this instance"
+    where = (
+        f"{public}/?setup_token={token}" if public else f"/?setup_token={token} on this instance"
+    )
     log.warning(
         "No administrator yet. Create it with the setup token %s (also in %s): open %s",
-        token, path(), where,
+        token,
+        path(),
+        where,
     )

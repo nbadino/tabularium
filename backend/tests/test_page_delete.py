@@ -1,14 +1,14 @@
 """Single and bulk page deletion endpoints (R9, R12)."""
+
 from __future__ import annotations
 
 import pytest
-from fastapi.testclient import TestClient
-from PIL import Image
-
 from app import config
 from app.db import connect, init_db
 from app.main import app
 from app.services import users as usersvc
+from fastapi.testclient import TestClient
+from PIL import Image
 
 PASSWORD = "password123"
 
@@ -57,15 +57,25 @@ def test_delete_page_single_and_bulk_permissions_and_external_files(client, tmp_
 
     # Share read-only with viewer, edit with editor.
     client.put(f"/api/projects/{pid1}/members/{viewer['id']}", json={"role": "viewer"})
-    client.put(f"/api/projects/{pid1}/members/{editor['id']}", json={"user_id": editor["id"], "role": "editor"})
+    client.put(
+        f"/api/projects/{pid1}/members/{editor['id']}",
+        json={"user_id": editor["id"], "role": "editor"},
+    )
     # The path names the user; a body that names another is refused.
-    clash = client.put(f"/api/projects/{pid1}/members/{editor['id']}", json={"user_id": viewer["id"]})
+    clash = client.put(
+        f"/api/projects/{pid1}/members/{editor['id']}", json={"user_id": viewer["id"]}
+    )
     assert clash.status_code == 400
 
     # Viewer gets 403; outsider gets 404.
     _login(client, "viewer_u")
     assert client.delete(f"/api/pages/{pages1[0]['id']}").status_code == 403
-    assert client.post(f"/api/projects/{pid1}/pages/delete", json={"page_ids": [pages1[0]["id"]]}).status_code == 403
+    assert (
+        client.post(
+            f"/api/projects/{pid1}/pages/delete", json={"page_ids": [pages1[0]["id"]]}
+        ).status_code
+        == 403
+    )
 
     _login(client, "outsider_u")
     assert client.delete(f"/api/pages/{pages1[0]['id']}").status_code == 404
@@ -74,7 +84,9 @@ def test_delete_page_single_and_bulk_permissions_and_external_files(client, tmp_
     _login(client, "editor_u")
     # The project list leaves the server path out: read it where it is stored.
     with connect() as conn:
-        owned_path = conn.execute("SELECT abs_path FROM pages WHERE id=?", (pages1[0]["id"],)).fetchone()[0]
+        owned_path = conn.execute(
+            "SELECT abs_path FROM pages WHERE id=?", (pages1[0]["id"],)
+        ).fetchone()[0]
     r = client.delete(f"/api/pages/{pages1[0]['id']}")
     assert r.status_code == 200
     assert r.json()["deleted"] == 1
@@ -88,7 +100,9 @@ def test_delete_page_single_and_bulk_permissions_and_external_files(client, tmp_
     ext_b = ext_dir / "b.png"
     Image.new("RGB", (40, 40), "red").save(ext_a)
     Image.new("RGB", (40, 40), "blue").save(ext_b)
-    pid2 = client.post("/api/projects", json={"name": "ServerProj", "archive_dir": str(ext_dir)}).json()["id"]
+    pid2 = client.post(
+        "/api/projects", json={"name": "ServerProj", "archive_dir": str(ext_dir)}
+    ).json()["id"]
     assert client.post(f"/api/projects/{pid2}/scan").status_code == 200
     pages2 = client.get(f"/api/projects/{pid2}/pages").json()["items"]
     assert len(pages2) == 2

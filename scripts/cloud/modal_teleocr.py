@@ -31,9 +31,7 @@ GPU = os.environ.get("TABULARIUM_MODAL_GPU", "L4")
 PORT = 8888
 VLLM_VERSION = os.environ.get("TABULARIUM_VLLM_VERSION", "0.11.0")
 
-TELEOCR_PACKAGE = (
-    "git+https://github.com/caipeng328/TeleOCR.git@main"
-)
+TELEOCR_PACKAGE = "git+https://github.com/caipeng328/TeleOCR.git@main"
 
 weights = modal.Volume.from_name("teleocr-weights", create_if_missing=True)
 
@@ -45,11 +43,13 @@ image = (
         "huggingface_hub[hf_transfer]",
         TELEOCR_PACKAGE,
     )
-    .env({
-        "HF_HOME": "/weights/hf-cache",
-        "HF_XET_HIGH_PERFORMANCE": "1",
-        "VLLM_USE_FLASHINFER_SAMPLER": "0",
-    })
+    .env(
+        {
+            "HF_HOME": "/weights/hf-cache",
+            "HF_XET_HIGH_PERFORMANCE": "1",
+            "VLLM_USE_FLASHINFER_SAMPLER": "0",
+        }
+    )
     .add_local_file(_SCRIPT_DIR / "modal_common.py", remote_path="/root/modal_common.py")
 )
 
@@ -70,15 +70,23 @@ app = modal.App(APP_NAME)
 def serve():
     """Start vLLM after loading TeleOCR's architecture plugin."""
     argv = [
-        "vllm", "serve", MODEL_ID,
-        "--host", "0.0.0.0",
-        "--port", str(PORT),
+        "vllm",
+        "serve",
+        MODEL_ID,
+        "--host",
+        "0.0.0.0",
+        "--port",
+        str(PORT),
         "--trust-remote-code",
         "--logits-processors",
         "TeleOCR.vlm_utils.vlm_client.vllm_v1_no_repeat_ngram:VllmV1NoRepeatNGramLogitsProcessor",
-        "--dtype", "bfloat16",
-        "--gpu-memory-utilization", "0.95",
-        "--max-model-len", "16384",
-        "--served-model-name", "StarDoc-AI/TeleOCR",
+        "--dtype",
+        "bfloat16",
+        "--gpu-memory-utilization",
+        "0.95",
+        "--max-model-len",
+        "16384",
+        "--served-model-name",
+        "StarDoc-AI/TeleOCR",
     ]
     start_and_wait_for_health(argv, PORT, check_exit_after_deadline=True)

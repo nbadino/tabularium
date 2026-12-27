@@ -100,14 +100,32 @@ export default function ViewportControls({
         aria-label={t('canvas.viewportControls')}
         className={`flex items-center gap-1 ${className}`}
       >
-        <button type="button" className="btn btn-sm" title={outLabel} aria-label={outLabel} onClick={onZoomOut}>
+        <button
+          type="button"
+          className="btn btn-sm"
+          title={outLabel}
+          aria-label={outLabel}
+          onClick={onZoomOut}
+        >
           <IconMinus size={12} />
         </button>
         <span className="mono w-12 text-center text-[11px]">{pct}%</span>
-        <button type="button" className="btn btn-sm" title={inLabel} aria-label={inLabel} onClick={onZoomIn}>
+        <button
+          type="button"
+          className="btn btn-sm"
+          title={inLabel}
+          aria-label={inLabel}
+          onClick={onZoomIn}
+        >
           <IconPlus size={12} />
         </button>
-        <button type="button" className="btn btn-sm" title={fitLabel} aria-label={fitLabel} onClick={onFit}>
+        <button
+          type="button"
+          className="btn btn-sm"
+          title={fitLabel}
+          aria-label={fitLabel}
+          onClick={onFit}
+        >
           <IconFit size={12} />
         </button>
         {onZoomTo100 && (

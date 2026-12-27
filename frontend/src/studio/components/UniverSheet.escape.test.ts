@@ -100,7 +100,11 @@ describe('attachSheetEscapeHandlers', () => {
     })
 
     host.focus()
-    const firstEscape = new KeyboardEvent('keydown', { key: 'Escape', bubbles: true, cancelable: true })
+    const firstEscape = new KeyboardEvent('keydown', {
+      key: 'Escape',
+      bubbles: true,
+      cancelable: true,
+    })
     host.dispatchEvent(firstEscape)
 
     expect(firstEscape.defaultPrevented).toBe(true)
@@ -109,7 +113,11 @@ describe('attachSheetEscapeHandlers', () => {
     expect(document.activeElement).toBe(toolbarButton)
 
     // Pressing Escape again from outside the sheet bubbles to the enclosing dialog.
-    const secondEscape = new KeyboardEvent('keydown', { key: 'Escape', bubbles: true, cancelable: true })
+    const secondEscape = new KeyboardEvent('keydown', {
+      key: 'Escape',
+      bubbles: true,
+      cancelable: true,
+    })
     toolbarButton.dispatchEvent(secondEscape)
     expect(parentKeyDown).toHaveBeenCalledTimes(1)
 
@@ -136,7 +144,9 @@ describe('attachSheetEscapeHandlers', () => {
     })
 
     host.focus()
-    host.dispatchEvent(new KeyboardEvent('keydown', { key: 'Escape', bubbles: true, cancelable: true }))
+    host.dispatchEvent(
+      new KeyboardEvent('keydown', { key: 'Escape', bubbles: true, cancelable: true }),
+    )
     expect(document.activeElement).toBe(closeBtn)
 
     dispose()

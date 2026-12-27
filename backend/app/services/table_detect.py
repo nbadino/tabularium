@@ -80,6 +80,7 @@ Dependencies: only `numpy` and `Pillow`, like the rest of the backend. Connected
 implemented here (`_components`) with runs + union-find; the outcome is verified bit by bit
 against `cv2.connectedComponentsWithStats` in the tests.
 """
+
 from __future__ import annotations
 
 from dataclasses import dataclass, field
@@ -90,21 +91,21 @@ from PIL import Image
 
 # Geometric thresholds. Expressed as fractions of the row height where possible, so they stay
 # valid at different scan resolutions.
-_MIN_XHEIGHT = 3           # minimum credible height for a glyph (px)
-_MAX_SHEAR = 0.045         # ricerca inclinazione: ±0.045 ≈ ±2.6°
-_SHEAR_REPORT = 0.0035     # oltre ~0.2° l'inclinazione va dichiarata
-_ASCENDER = 0.72           # from the baseline to the top of the row, in pitches
-_DESCENDER = 0.26          # from the baseline to the bottom of the row, in pitches
-_PEAK_SEPARATION = 0.62    # minimum distance between two baselines, in pitches
-_FUNDAMENTAL_FRAC = 0.60   # minimum strength of a peak to count as the fundamental
-_WORD_GAP_FRAC = 0.35      # gap between words of the same cell, fraction of the pitch
-_DOT_W_FRAC = 0.20         # maximum width of a dot, fraction of the pitch
-_DOT_H_FRAC = 0.20         # maximum height of a dot, fraction of the pitch
-_PEAK_TOL_FRAC = 0.15      # clustering tolerance of the edges, fraction of the pitch
-_SNAP_SEARCH = 1.5         # how far to look for a row's gap, in pitches
+_MIN_XHEIGHT = 3  # minimum credible height for a glyph (px)
+_MAX_SHEAR = 0.045  # ricerca inclinazione: ±0.045 ≈ ±2.6°
+_SHEAR_REPORT = 0.0035  # oltre ~0.2° l'inclinazione va dichiarata
+_ASCENDER = 0.72  # from the baseline to the top of the row, in pitches
+_DESCENDER = 0.26  # from the baseline to the bottom of the row, in pitches
+_PEAK_SEPARATION = 0.62  # minimum distance between two baselines, in pitches
+_FUNDAMENTAL_FRAC = 0.60  # minimum strength of a peak to count as the fundamental
+_WORD_GAP_FRAC = 0.35  # gap between words of the same cell, fraction of the pitch
+_DOT_W_FRAC = 0.20  # maximum width of a dot, fraction of the pitch
+_DOT_H_FRAC = 0.20  # maximum height of a dot, fraction of the pitch
+_PEAK_TOL_FRAC = 0.15  # clustering tolerance of the edges, fraction of the pitch
+_SNAP_SEARCH = 1.5  # how far to look for a row's gap, in pitches
 _SNAP_DISTANCE_COST = 0.5  # how much moving away from the prior costs, in px of gap
-_MIN_GAP_PX = 3            # minimum width of a credible stretch of white
-_GLYPH_CAP_FLOOR_PX = 64   # a glyph is never ruled out as a rule below this (corpus: 27–30 px)
+_MIN_GAP_PX = 3  # minimum width of a credible stretch of white
+_GLYPH_CAP_FLOOR_PX = 64  # a glyph is never ruled out as a rule below this (corpus: 27–30 px)
 
 
 @dataclass
@@ -135,6 +136,7 @@ class GridDetection:
 # Binarizzazione
 # --------------------------------------------------------------------------
 
+
 def _otsu(gray: np.ndarray) -> int:
     """Otsu's threshold. A fixed threshold at 128 is wrong on faded scans.
 
@@ -164,6 +166,7 @@ def _otsu(gray: np.ndarray) -> int:
 # --------------------------------------------------------------------------
 # Connected components (8-connected) with runs + union-find, numpy only
 # --------------------------------------------------------------------------
+
 
 def _components(ink: np.ndarray) -> np.ndarray:
     """Boxes of the connected components: columns `[x0, x1, y0, y1, area]`.
@@ -252,12 +255,12 @@ def _glyphs(comps: np.ndarray, height: int, width: int) -> np.ndarray:
     w = comps[:, 1] - comps[:, 0]
     h = comps[:, 3] - comps[:, 2]
     keep = (
-        (comps[:, 4] >= 6)              # area: below this it is scan grain
+        (comps[:, 4] >= 6)  # area: below this it is scan grain
         & (h >= _MIN_XHEIGHT)
         # Above this it is a rule or a stain. A tenth of the crop alone threw away the real
         # glyphs of a crop a few rows tall.
         & (h <= max(_GLYPH_CAP_FLOOR_PX, height // 10))
-        & (w <= max(4, width // 4))     # a whole word is not a glyph
+        & (w <= max(4, width // 4))  # a whole word is not a glyph
     )
     return comps[keep]
 
@@ -284,6 +287,7 @@ def _glyph_height(glyphs: np.ndarray) -> float:
 # Skew and baselines
 # --------------------------------------------------------------------------
 
+
 def _baseline_histogram(
     bottoms: np.ndarray, centres: np.ndarray, shear: float, height: int, x_mid: float
 ) -> np.ndarray:
@@ -293,9 +297,7 @@ def _baseline_histogram(
     return np.bincount(idx, minlength=height).astype(float)
 
 
-def _estimate_shear(
-    glyphs: np.ndarray, height: int, width: int, smooth: int
-) -> float:
+def _estimate_shear(glyphs: np.ndarray, height: int, width: int, smooth: int) -> float:
     """Shear `tan θ` that makes the histogram of the baselines *sharpest*.
 
     A straight page concentrates the bottoms on few rows; a skewed one smears them. The
@@ -426,6 +428,7 @@ def _row_boundaries(peaks: list[int], pitch: int, height: int) -> list[int]:
 # --------------------------------------------------------------------------
 # Columns
 # --------------------------------------------------------------------------
+
 
 def _runs(mask: np.ndarray, min_len: int = 1) -> list[tuple[int, int]]:
     """Bounds [start, end) of the consecutive True runs at least min_len long."""
@@ -587,17 +590,13 @@ def _column_bounds(
         if x_min < (start + end) // 2 < x_max
     ]
 
-    left, right, dots = _word_edges(
-        ink, bands, pitch, suppress_leaders, shear, ink.shape[0] / 2.0
-    )
+    left, right, dots = _word_edges(ink, bands, pitch, suppress_leaders, shear, ink.shape[0] / 2.0)
     tol = max(3, int(_PEAK_TOL_FRAC * pitch))
     need = min_support * n_rows
     left_peaks = _peaks(left, x_min, x_max, tol, need)
     right_peaks = _peaks(right, x_min, x_max, tol, need)
 
-    events = sorted(
-        [(x, "L", v) for x, v in left_peaks] + [(x, "R", v) for x, v in right_peaks]
-    )
+    events = sorted([(x, "L", v) for x, v in left_peaks] + [(x, "R", v) for x, v in right_peaks])
     bounds: list[tuple[int, int]] = []
     for (x1, kind1, v1), (x2, kind2, v2) in zip(events, events[1:]):
         # One column ends (aligned right edges) and the next begins (aligned left edges): the
@@ -657,10 +656,7 @@ def _row_gaps(
     profile = _shear_row_profile(ink, band[0], band[1], shear, y_mid)
     if suppress_leaders:
         profile, _ = _suppress_leaders(profile, pitch)
-    return [
-        ((start + end) // 2, end - start)
-        for start, end in _runs(profile <= 0, _MIN_GAP_PX)
-    ]
+    return [((start + end) // 2, end - start) for start, end in _runs(profile <= 0, _MIN_GAP_PX)]
 
 
 def snap_boundaries(
@@ -731,6 +727,7 @@ def snap_boundaries(
 # Ingresso pubblico
 # --------------------------------------------------------------------------
 
+
 def detect_grid(
     image: Image.Image,
     *,
@@ -773,11 +770,7 @@ def detect_grid(
         raise ValueError("no text row detected in the crop")
 
     hlines_px = _row_boundaries(peaks, pitch, height)
-    bands = [
-        (max(0, lo), min(height, hi))
-        for lo, hi in zip(hlines_px, hlines_px[1:])
-        if hi > lo
-    ]
+    bands = [(max(0, lo), min(height, hi)) for lo, hi in zip(hlines_px, hlines_px[1:]) if hi > lo]
 
     vbounds, support, diagnostics = _column_bounds(
         ink, bands, pitch, min_support, suppress_leaders, shear
@@ -817,9 +810,7 @@ def detect_grid(
             "glyphs": int(len(glyphs)),
             "otsu": int(threshold),
             "shear": round(float(shear), 5),
-            "row_columns": [
-                [round(x / width, 6) for x in bounds] for bounds in row_bounds
-            ],
+            "row_columns": [[round(x / width, 6) for x in bounds] for bounds in row_bounds],
             "row_columns_proven": [list(flags) for flags in row_proven],
             "row_columns_unproven": int(unproven),
             "skew_deg": round(float(np.degrees(np.arctan(shear))), 3),
@@ -850,8 +841,8 @@ def empty_cells(rows: int, cols: int) -> list[dict[str, Any]]:
 # A cell's crop must be widened and enlarged before giving it to the OCR engine: recognisers are
 # trained on lines of text with a little air around and at a typical height, and on narrow cells
 # ("Da", "57") without this treatment they almost always come back empty.
-_CELL_PAD_FRAC = 0.25      # padding around the cell, fraction of the pitch
-_CELL_TARGET_H = 2.5       # height to bring the crop to, in pitches
+_CELL_PAD_FRAC = 0.25  # padding around the cell, fraction of the pitch
+_CELL_TARGET_H = 2.5  # height to bring the crop to, in pitches
 
 
 def fill_cells(
@@ -894,9 +885,7 @@ def fill_cells(
     bands = [(a, b) for a, b in zip(hlines_px, hlines_px[1:])]
     vlines_px = [v * width for v in vlines]
     if snap and cols > 1 and bands:
-        row_bounds, row_proven = snap_boundaries(
-            ink, bands, vlines_px, pitch, shear
-        )
+        row_bounds, row_proven = snap_boundaries(ink, bands, vlines_px, pitch, shear)
     else:
         straight = [int(round(v)) for v in vlines_px[1:-1]]
         row_bounds = [straight for _ in bands]
@@ -908,9 +897,11 @@ def fill_cells(
 
     for r in range(rows):
         y0, y1 = hlines_px[r], hlines_px[r + 1]
-        edges = [0, *row_bounds[r], width] if r < len(row_bounds) else [
-            int(round(v)) for v in vlines_px
-        ]
+        edges = (
+            [0, *row_bounds[r], width]
+            if r < len(row_bounds)
+            else [int(round(v)) for v in vlines_px]
+        )
         # The outer edges stay the global ones: they delimit the content, they do not separate
         # two columns, so there is no gap to look for.
         edges[0] = int(round(vlines_px[0]))

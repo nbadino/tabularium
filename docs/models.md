@@ -35,4 +35,3 @@ prompts, sampling and serving flags each model runs with are audited in
 [MODELS_AUDIT.md](MODELS_AUDIT.md). The catalog is ordered by the public OmniDocBench v1.6
 score declared in `backend/app/models/benchmarks.py`, with its source.
 Missing a model? [Open an issue](https://github.com/nbadino/tabularium/issues/new?template=feature_request.yml).
-

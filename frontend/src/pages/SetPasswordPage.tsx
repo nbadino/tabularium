@@ -6,11 +6,11 @@
  * current password — the temporary one just used to sign in.
  */
 import { useState } from 'react'
-import { apiPost } from '../lib/api'
-import { Field, PasswordInput } from '../app/ui'
-import { LocaleSwitch } from '../app/LocaleSwitch'
 import { useAuth } from '../app/auth'
+import { LocaleSwitch } from '../app/LocaleSwitch'
+import { Field, PasswordInput } from '../app/ui'
 import { useI18n } from '../i18n'
+import { apiPost } from '../lib/api'
 
 export default function SetPasswordPage() {
   const { t } = useI18n()
@@ -83,10 +83,26 @@ export default function SetPasswordPage() {
                 aria-invalid={mismatch}
               />
             </Field>
-            {tooShort && <p className="text-[12px] text-[color:var(--color-sig-text)]">{t('account.tooShort')}</p>}
-            {mismatch && <p className="text-[12px] text-[color:var(--color-sig-text)]">{t('account.mismatch')}</p>}
-            {error && <p role="alert" className="text-[12px] text-[color:var(--color-sig-text)]">{error}</p>}
-            <button type="submit" disabled={!valid} className="btn btn-primary w-full justify-center">
+            {tooShort && (
+              <p className="text-[12px] text-[color:var(--color-sig-text)]">
+                {t('account.tooShort')}
+              </p>
+            )}
+            {mismatch && (
+              <p className="text-[12px] text-[color:var(--color-sig-text)]">
+                {t('account.mismatch')}
+              </p>
+            )}
+            {error && (
+              <p role="alert" className="text-[12px] text-[color:var(--color-sig-text)]">
+                {error}
+              </p>
+            )}
+            <button
+              type="submit"
+              disabled={!valid}
+              className="btn btn-primary w-full justify-center"
+            >
               {busy ? t('account.changing') : t('account.setSubmit')}
             </button>
           </form>

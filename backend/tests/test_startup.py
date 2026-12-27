@@ -1,10 +1,10 @@
 """Regressions for the checks run during the backend's lifecycle."""
+
 from __future__ import annotations
 
 import asyncio
 
 import pytest
-
 from app import main
 from app.services import backup as backup_service
 

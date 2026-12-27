@@ -4,6 +4,7 @@ Recommended values come from the model adapter and its official serving
 recipe. Only explicit user overrides are saved; clearing overrides restores
 the adapter defaults without guessing at a new workflow.
 """
+
 from __future__ import annotations
 
 import json
@@ -11,31 +12,16 @@ import re
 from dataclasses import asdict
 from typing import Any
 
-from fastapi import HTTPException
-
 from .. import models as model_specs
 from ..adapters import store
+from ..errors import AppError
 from ..models.types import (
-    LLAMAINDEX_OCR_LANGUAGES,
-    WorkflowField,
-    LLAMAINDEX_WORKFLOW_BOOLEANS,
-    LLAMAINDEX_WORKFLOW_ENUMS,
-    LLAMAINDEX_WORKFLOW_FIELDS,
-    LLAMAINDEX_WORKFLOW_LIMITS,
-    PADDLE_BOOLEAN_WORKFLOW,
-    PADDLE_WORKFLOW_ENUMS,
-    PADDLE_WORKFLOW_FIELDS,
-    PADDLE_WORKFLOW_LIMITS,
-    UNLIMITED_WORKFLOW_ENUMS,
-    UNLIMITED_WORKFLOW_LIMITS,
     SettingsSpec,
-    llamaindex_workflow_defaults,
+    WorkflowField,
     normalize_llamaindex_languages,
 )
-from .model_adapters import get_adapter
 from . import serve_recipes
-from ..errors import AppError
-
+from .model_adapters import get_adapter
 
 _KEY_PREFIX = "model_settings:"
 _SERVING_LIMITS = {
@@ -77,6 +63,8 @@ _MLX_REPEAT_INT_LIMITS = {
     # a register row. Same gate as the repetition penalty (see `local_mlx_repetition_penalty`).
     "presence_context_size": (1, 2048),
 }
+
+
 def _settings_spec(adapter_id: str) -> SettingsSpec:
     """The settings this model declares, or an empty declaration for a runtime model."""
     declared = model_specs.spec_for(adapter_id)
@@ -121,7 +109,11 @@ def _defaults(adapter_id: str) -> dict[str, Any]:
             **{key: None for key in (*_MLX_LIMITS, "kv_quant_scheme", "log_level")},
             # Variant choice (e.g. quantization) when the adapter declares more than
             # one. None = the declared default.
-            **({"repo": None} if getattr(adapter.capabilities, "local_mlx_repo_choices", ()) else {}),
+            **(
+                {"repo": None}
+                if getattr(adapter.capabilities, "local_mlx_repo_choices", ())
+                else {}
+            ),
             **(
                 {
                     "repetition_penalty": adapter.capabilities.local_mlx_repetition_penalty,
@@ -212,7 +204,9 @@ def get_settings(adapter_id: str) -> dict[str, Any]:
                 values = {key: value for key, value in values.items() if key in declared}
                 if "languages" in values:
                     # LlamaParse codes saved before the vendor enum was adopted.
-                    values["languages"] = normalize_llamaindex_languages(values["languages"]) or None
+                    values["languages"] = (
+                        normalize_llamaindex_languages(values["languages"]) or None
+                    )
                     if values["languages"] is None:
                         del values["languages"]
             effective[section].update(values)
@@ -254,7 +248,7 @@ def _validated_section(section: str, values: Any, adapter_id: str | None = None)
     if not isinstance(values, dict):
         raise AppError(422, "model_settings_section_not_object", params={"section": section})
     if section == "workflow":
-        raise AppError(422, 'workflow_must_validate')
+        raise AppError(422, "workflow_must_validate")
     limits: dict[str, tuple[float, float]]
     if section == "serving":
         limits = _SERVING_LIMITS
@@ -267,10 +261,13 @@ def _validated_section(section: str, values: Any, adapter_id: str | None = None)
     else:
         raise AppError(422, "model_settings_section_unknown", params={"section": section})
 
-    mlx_enums = {"kv_quant_scheme": {"uniform", "turboquant"}, "log_level": {"DEBUG", "INFO", "WARNING", "ERROR", "CRITICAL"}}
+    mlx_enums = {
+        "kv_quant_scheme": {"uniform", "turboquant"},
+        "log_level": {"DEBUG", "INFO", "WARNING", "ERROR", "CRITICAL"},
+    }
     serving_enums = _SERVING_ENUMS if section == "serving" else {}
     if section == "serving" and set(values) - (set(limits) | set(serving_enums)):
-        raise AppError(422, 'serving_param_unknown')
+        raise AppError(422, "serving_param_unknown")
     if section == "serving":
         result = {}
         for key, value in values.items():
@@ -278,34 +275,53 @@ def _validated_section(section: str, values: Any, adapter_id: str | None = None)
                 continue
             if key in serving_enums:
                 if not isinstance(value, str) or value not in serving_enums[key]:
-                    raise AppError(422, 'dtype_invalid')
+                    raise AppError(422, "dtype_invalid")
                 result[key] = value
                 continue
             lo, hi = limits[key]
-            if isinstance(value, bool) or not isinstance(value, (int, float)) or not lo <= value <= hi:
-                raise AppError(422, "model_settings_serving_range", params={"key": key, "lo": f"{lo:g}", "hi": f"{hi:g}"})
+            if (
+                isinstance(value, bool)
+                or not isinstance(value, (int, float))
+                or not lo <= value <= hi
+            ):
+                raise AppError(
+                    422,
+                    "model_settings_serving_range",
+                    params={"key": key, "lo": f"{lo:g}", "hi": f"{hi:g}"},
+                )
             result[key] = float(value) if key == "gpu_memory_utilization" else int(value)
         return result
     if section == "mlx":
         capabilities = get_adapter(adapter_id).capabilities if adapter_id else None
         repo_choices = (
-            {repo for _label, repo in capabilities.local_mlx_repo_choices} if capabilities else set()
+            {repo for _label, repo in capabilities.local_mlx_repo_choices}
+            if capabilities
+            else set()
         )
         # The anti-loop guard's fields exist only for the adapters that declare it: on a model
         # without a guard they are an unknown parameter.
-        guard = bool(capabilities) and getattr(capabilities, "local_mlx_repetition_penalty", None) is not None
+        guard = (
+            bool(capabilities)
+            and getattr(capabilities, "local_mlx_repetition_penalty", None) is not None
+        )
         repeat_float = _MLX_REPEAT_FLOAT_LIMITS if guard else {}
         repeat_int = _MLX_REPEAT_INT_LIMITS if guard else {}
-        allowed = set(limits) | set(mlx_enums) | set(repeat_float) | set(repeat_int) | ({"repo"} if repo_choices else set())
+        allowed = (
+            set(limits)
+            | set(mlx_enums)
+            | set(repeat_float)
+            | set(repeat_int)
+            | ({"repo"} if repo_choices else set())
+        )
         if set(values) - allowed:
-            raise AppError(422, 'mlx_param_unknown')
+            raise AppError(422, "mlx_param_unknown")
         result = {}
         for key, value in values.items():
             if value is None:
                 continue
             if key == "repo":
                 if value not in repo_choices:
-                    raise AppError(422, 'mlx_repo_invalid')
+                    raise AppError(422, "mlx_repo_invalid")
                 result[key] = value
                 continue
             if key in mlx_enums:
@@ -315,13 +331,29 @@ def _validated_section(section: str, values: Any, adapter_id: str | None = None)
                 continue
             if key in repeat_float or key in repeat_int:
                 lo, hi = (repeat_float | repeat_int)[key]
-                if isinstance(value, bool) or not isinstance(value, (int, float)) or not lo <= value <= hi:
-                    raise AppError(422, "model_settings_mlx_range", params={"key": key, "lo": f"{lo:g}", "hi": f"{hi:g}"})
+                if (
+                    isinstance(value, bool)
+                    or not isinstance(value, (int, float))
+                    or not lo <= value <= hi
+                ):
+                    raise AppError(
+                        422,
+                        "model_settings_mlx_range",
+                        params={"key": key, "lo": f"{lo:g}", "hi": f"{hi:g}"},
+                    )
                 result[key] = float(value) if key in repeat_float else int(value)
                 continue
             lo, hi = limits[key]
-            if isinstance(value, bool) or not isinstance(value, (int, float)) or not lo <= value <= hi:
-                raise AppError(422, "model_settings_mlx_range", params={"key": key, "lo": f"{lo:g}", "hi": f"{hi:g}"})
+            if (
+                isinstance(value, bool)
+                or not isinstance(value, (int, float))
+                or not lo <= value <= hi
+            ):
+                raise AppError(
+                    422,
+                    "model_settings_mlx_range",
+                    params={"key": key, "lo": f"{lo:g}", "hi": f"{hi:g}"},
+                )
             result[key] = float(value) if key == "kv_bits" else int(value)
         return result
     if set(values) - set(limits):
@@ -332,16 +364,31 @@ def _validated_section(section: str, values: Any, adapter_id: str | None = None)
             continue
         lo, hi = limits[key]
         if isinstance(value, bool) or not isinstance(value, (int, float)) or not lo <= value <= hi:
-            raise AppError(422, "model_settings_param_range", params={"section": section, "key": key, "lo": f"{lo:g}", "hi": f"{hi:g}"})
-        result[key] = float(value) if key in {
-            "gpu_memory_utilization", "temperature", "top_p", "repetition_penalty",
-            "presence_penalty", "frequency_penalty",
-        } else int(value)
+            raise AppError(
+                422,
+                "model_settings_param_range",
+                params={"section": section, "key": key, "lo": f"{lo:g}", "hi": f"{hi:g}"},
+            )
+        result[key] = (
+            float(value)
+            if key
+            in {
+                "gpu_memory_utilization",
+                "temperature",
+                "top_p",
+                "repetition_penalty",
+                "presence_penalty",
+                "frequency_penalty",
+            }
+            else int(value)
+        )
     return result
 
 
 def _workflow_error(field_key: str, message: str) -> AppError:
-    return AppError(422, "model_settings_workflow_invalid", params={"field": field_key, "message": message})
+    return AppError(
+        422, "model_settings_workflow_invalid", params={"field": field_key, "message": message}
+    )
 
 
 def _validated_workflow_field(field: "WorkflowField", value: Any) -> Any:
@@ -361,7 +408,8 @@ def _validated_workflow_field(field: "WorkflowField", value: Any) -> Any:
         if (low is not None and value < low) or (high is not None and value > high):
             raise _workflow_error(
                 field.key,
-                f"must be {noun} between {low:g} and {high:g}" if low is not None and high is not None
+                f"must be {noun} between {low:g} and {high:g}"
+                if low is not None and high is not None
                 else f"must be {noun} within the declared limits",
             )
         return float(value) if kind == "float" else int(value)
@@ -370,7 +418,9 @@ def _validated_workflow_field(field: "WorkflowField", value: Any) -> Any:
             raise _workflow_error(field.key, f"must be one of {', '.join(field.values)}")
         return value
     if kind == "version":
-        if not isinstance(value, str) or not (value == "latest" or re.fullmatch(r"\d{4}-\d{2}-\d{2}", value)):
+        if not isinstance(value, str) or not (
+            value == "latest" or re.fullmatch(r"\d{4}-\d{2}-\d{2}", value)
+        ):
             raise _workflow_error(field.key, "must be 'latest' or a YYYY-MM-DD date")
         return value
     if kind == "str":
@@ -402,7 +452,8 @@ def _validated_workflow_field(field: "WorkflowField", value: Any) -> Any:
             not isinstance(value, (list, tuple))
             or len(value) != 2
             or any(
-                isinstance(item, bool) or not isinstance(item, int)
+                isinstance(item, bool)
+                or not isinstance(item, int)
                 or (field.minimum is not None and item < field.minimum)
                 or (field.maximum is not None and item > field.maximum)
                 for item in value
@@ -419,13 +470,18 @@ def _validated_workflow_field(field: "WorkflowField", value: Any) -> Any:
             if isinstance(raw, bool) or not isinstance(raw, (int, float)) or not 0 <= raw < 1:
                 raise _workflow_error(field.key, f".{edge} must be between 0 and 1")
             normalized[edge] = float(raw)
-        if normalized["top"] + normalized["bottom"] >= 1 or normalized["left"] + normalized["right"] >= 1:
+        if (
+            normalized["top"] + normalized["bottom"] >= 1
+            or normalized["left"] + normalized["right"] >= 1
+        ):
             raise _workflow_error(field.key, "leaves an empty area")
         return normalized
     raise AppError(500, "model_settings_workflow_kind_unhandled", params={"kind": kind})
 
 
-def _validate_workflow(adapter_id: str, values: dict[str, Any], spec: "SettingsSpec") -> dict[str, Any]:
+def _validate_workflow(
+    adapter_id: str, values: dict[str, Any], spec: "SettingsSpec"
+) -> dict[str, Any]:
     """Validate a workflow payload against the model's declared field schema."""
     fields = {field.key: field for field in spec.workflow}
     unknown = set(values) - set(fields)
@@ -466,7 +522,7 @@ def save_settings(adapter_id: str, payload: Any, actor: dict | None = None) -> d
     adapter = get_adapter(adapter_id)
     spec = _settings_spec(adapter_id)
     if not isinstance(payload, dict):
-        raise AppError(422, 'model_settings_invalid')
+        raise AppError(422, "model_settings_invalid")
     unsupported_sections = set(payload) - set(spec.sections)
     if unsupported_sections:
         raise AppError(
@@ -478,28 +534,29 @@ def save_settings(adapter_id: str, payload: Any, actor: dict | None = None) -> d
     for section, values in payload.items():
         if section == "workflow":
             if not isinstance(values, dict):
-                raise AppError(422, 'workflow_not_object')
+                raise AppError(422, "workflow_not_object")
             if not spec.workflow and values:
-                raise AppError(422, 'workflow_custom_unavailable')
+                raise AppError(422, "workflow_custom_unavailable")
             overrides[section] = _validate_workflow(adapter_id, values, spec)
             continue
 
         if section == "serving":
             if (
-                isinstance(values, dict) and "dtype" in values
+                isinstance(values, dict)
+                and "dtype" in values
                 and not spec.serving_dtype
                 and serve_recipes.RECIPES.get(adapter_id) is not None
                 and serve_recipes.RECIPES[adapter_id].runtime == "monkeyocr"
             ):
                 raise AppError(422, "dtype_not_exposed")
         if section == "mlx" and not getattr(adapter.capabilities, "local_mlx_settings", False):
-            raise AppError(422, 'mlx_unavailable')
+            raise AppError(422, "mlx_unavailable")
         if section == "image" and isinstance(values, dict):
             extra = set(values) - set(spec.image_fields)
             if extra and "min_pixels" in extra:
-                raise AppError(422, 'min_pixels_not_exposed')
+                raise AppError(422, "min_pixels_not_exposed")
             if extra:
-                raise AppError(422, 'model_own_image_prep')
+                raise AppError(422, "model_own_image_prep")
         overrides[section] = _validated_section(section, values, adapter_id)
         if section == "generation":
             unsupported = set(overrides[section]) & set(spec.generation_unsupported)
@@ -522,13 +579,13 @@ def save_settings(adapter_id: str, payload: Any, actor: dict | None = None) -> d
                 and image.get("max_pixels") not in (None, 0)
                 and image["max_pixels"] < image["min_pixels"]
             ):
-                raise AppError(422, 'max_lt_min_pixels')
+                raise AppError(422, "max_lt_min_pixels")
 
     if (
         overrides.get("generation", {}).get("no_repeat_ngram_size") is not None
         and not spec.no_repeat_ngram
     ):
-        raise AppError(422, 'ngram_needs_processor')
+        raise AppError(422, "ngram_needs_processor")
     model_context = _defaults(adapter_id)["serving"]["max_model_len"]
     if model_context is None:
         # Validation still needs a ceiling when the cloud recipe delegates context

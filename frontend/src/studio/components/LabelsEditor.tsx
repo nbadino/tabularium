@@ -6,14 +6,13 @@
  * add/remove the project's custom classes. The defaults are not touched (additive model): here
  * only the custom ones are edited, and that is what the PUT replaces.
  */
-import { labelName } from '../../i18n/labelName'
-import { useEffect, useMemo, useState } from 'react'
 
-import { apiPut } from '../../lib/api'
-import { useI18n } from '../../i18n'
+import { useEffect, useMemo, useState } from 'react'
 import { useModelNames } from '../../app/models/names'
 import { Badge, ErrorNotice, Notice } from '../../app/ui'
-import type { LabelDef, LabelInput, LabelSchema } from '../../lib/types'
+import { useI18n } from '../../i18n'
+import { labelName } from '../../i18n/labelName'
+import { apiPut } from '../../lib/api'
 import {
   aliasesToText,
   customsOf,
@@ -23,6 +22,7 @@ import {
   parseAliases,
   toInput,
 } from '../../lib/labels'
+import type { LabelDef, LabelInput, LabelSchema } from '../../lib/types'
 import LabelFields, { LABEL_KIND_KEY } from './LabelFields'
 
 const KIND_KEY = LABEL_KIND_KEY
@@ -58,7 +58,8 @@ export default function LabelsEditor({
 
   const builtin = useMemo(() => labels.filter((l) => l.builtin), [labels])
   const takenNames = useMemo(
-    () => [...labels.map((l) => l.name), ...customs.map((c) => c.name)].filter((n) => n !== editing),
+    () =>
+      [...labels.map((l) => l.name), ...customs.map((c) => c.name)].filter((n) => n !== editing),
     [labels, customs, editing],
   )
 
@@ -127,7 +128,9 @@ export default function LabelsEditor({
       <section>
         <h3 className="lbl">{t('labels.customTitle')}</h3>
         {customs.length === 0 ? (
-          <p className="m-0 text-[12px] text-[color:var(--color-ink-3)]">{t('labels.customEmpty')}</p>
+          <p className="m-0 text-[12px] text-[color:var(--color-ink-3)]">
+            {t('labels.customEmpty')}
+          </p>
         ) : (
           <ul className="ruled">
             {customs.map((c) => {
@@ -181,7 +184,12 @@ export default function LabelsEditor({
             draftErr={draftErr}
           />
           <div className="flex gap-2">
-            <button type="button" className="btn btn-sm" onClick={commitDraft} disabled={!!draftErr}>
+            <button
+              type="button"
+              className="btn btn-sm"
+              onClick={commitDraft}
+              disabled={!!draftErr}
+            >
               {editing ? t('labels.edit') : t('labels.add')}
             </button>
             <button type="button" className="btn btn-sm" onClick={resetForm}>
@@ -205,7 +213,9 @@ export default function LabelsEditor({
                 className="h-3 w-3 shrink-0 rounded-sm border border-[color:var(--color-rule)]"
                 style={{ background: label.color }}
               />
-              <span className="font-semibold" title={label.name}>{labelName(label.name)}</span>
+              <span className="font-semibold" title={label.name}>
+                {labelName(label.name)}
+              </span>
               <Badge tone={label.origin === 'public' ? 'ok' : 'warn'}>
                 {label.origin === 'public' ? t('labels.originPublic') : t('labels.originCustom')}
               </Badge>

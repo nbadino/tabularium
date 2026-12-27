@@ -21,7 +21,13 @@ const SECTIONS: Record<string, string> = {
   '/tabelle': 'tabelle',
 }
 
-export const LEGACY_PATHS = ['/archivio', '/riconosci', '/annotazione', '/risultati', ...Object.keys(SECTIONS)]
+export const LEGACY_PATHS = [
+  '/archivio',
+  '/riconosci',
+  '/annotazione',
+  '/risultati',
+  ...Object.keys(SECTIONS),
+]
 
 export function legacyTarget(pathname: string, search: string, activeId: number | null): string {
   const params = new URLSearchParams(search)

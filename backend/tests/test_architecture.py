@@ -5,6 +5,7 @@ so "change a setting" meant touching SQL, HTTP and the UI in one edit. The rule 
 sentence — domain code takes values and returns values — and this file is what makes it
 a rule instead of a convention.
 """
+
 from __future__ import annotations
 
 import ast
@@ -15,8 +16,15 @@ DOMAIN = APP / "domain"
 
 # Third-party or stdlib modules that mean "this module does I/O".
 IO_MODULES = {
-    "fastapi", "starlette", "uvicorn", "sqlite3", "httpx", "requests",
-    "subprocess", "socket", "aiohttp",
+    "fastapi",
+    "starlette",
+    "uvicorn",
+    "sqlite3",
+    "httpx",
+    "requests",
+    "subprocess",
+    "socket",
+    "aiohttp",
 }
 # Application packages a pure module must not reach into.
 LAYER_PREFIXES = ("app.services", "app.adapters", "app.api", "app.db", "app.main")
@@ -54,9 +62,8 @@ def test_domain_has_no_io() -> None:
                 offenders.append(f"{path.name}: importa {module}")
             elif module.startswith(LAYER_PREFIXES):
                 offenders.append(f"{path.name}: importa {module} (strato applicativo)")
-    assert not offenders, (
-        "domain/ must stay pure: values in, values out.\n  "
-        + "\n  ".join(offenders)
+    assert not offenders, "domain/ must stay pure: values in, values out.\n  " + "\n  ".join(
+        offenders
     )
 
 
@@ -64,15 +71,18 @@ def test_services_reach_the_database_only_through_adapters() -> None:
     # The two services that were migrated first, and the ones a regression would
     # reintroduce SQL into.
     for name in (
-        "model_settings.py", "oidc.py", "prefill.py", "recognition.py",
-        "dataset_builder.py", "evaluate.py", "blocks.py",
+        "model_settings.py",
+        "oidc.py",
+        "prefill.py",
+        "recognition.py",
+        "dataset_builder.py",
+        "evaluate.py",
+        "blocks.py",
     ):
         path = APP / "services" / name
         source = path.read_text(encoding="utf-8")
         # Comments may quote SQL while explaining it; the code may not.
-        code = "\n".join(
-            line for line in source.splitlines() if not line.lstrip().startswith("#")
-        )
+        code = "\n".join(line for line in source.splitlines() if not line.lstrip().startswith("#"))
         assert "from ..db import" not in code, f"{name}: imports the database directly"
         assert "SELECT " not in code and "INSERT INTO" not in code and "DELETE FROM" not in code, (
             f"{name}: contains SQL; go through app/adapters/"
@@ -82,8 +92,17 @@ def test_services_reach_the_database_only_through_adapters() -> None:
 def test_domain_modules_are_actually_used() -> None:
     # A pure module nobody imports is dead weight pretending to be an architecture.
     assert sorted(path.stem for path in DOMAIN.glob("*.py") if path.name != "__init__.py") == [
-        "consensus", "iiif", "inference", "otsl", "prefill", "search_text", "table_guard", "table_headers",
-        "table_series", "table_similarity", "vram",
+        "consensus",
+        "iiif",
+        "inference",
+        "otsl",
+        "prefill",
+        "search_text",
+        "table_guard",
+        "table_headers",
+        "table_series",
+        "table_similarity",
+        "vram",
     ]
 
 
@@ -100,7 +119,8 @@ def test_no_name_is_defined_twice_in_the_same_scope() -> None:
         scopes = [tree] + [node for node in ast.walk(tree) if isinstance(node, ast.ClassDef)]
         for scope in scopes:
             names = [
-                node.name for node in getattr(scope, "body", [])
+                node.name
+                for node in getattr(scope, "body", [])
                 if isinstance(node, (ast.FunctionDef, ast.ClassDef))
             ]
             duplicates = sorted({name for name in names if names.count(name) > 1})
@@ -113,9 +133,7 @@ def test_no_name_is_defined_twice_in_the_same_scope() -> None:
 def test_prefill_dispatches_by_declaration_not_by_model_identity() -> None:
     """The official pipeline is chosen by `native_runner`, never by `adapter_id`."""
     source = (APP / "services" / "prefill.py").read_text(encoding="utf-8")
-    code = "\n".join(
-        line for line in source.splitlines() if not line.lstrip().startswith("#")
-    )
+    code = "\n".join(line for line in source.splitlines() if not line.lstrip().startswith("#"))
     assert "adapter_id ==" not in code, (
         "prefill.py compares adapter ids: declare the capability on the adapter "
         "(native_runner) and dispatch on it"
@@ -143,8 +161,7 @@ def _sql_statements(path: Path) -> int:
         if number not in docstrings and not line.lstrip().startswith("#")
     )
     return sum(
-        code.count(marker)
-        for marker in ("SELECT ", "INSERT INTO", "UPDATE ", "DELETE FROM")
+        code.count(marker) for marker in ("SELECT ", "INSERT INTO", "UPDATE ", "DELETE FROM")
     )
 
 
@@ -178,9 +195,7 @@ def test_the_pending_api_modules_are_still_pending() -> None:
     Without this, finishing `api/pages.py` would leave a stale exemption that
     silently allows the next query in.
     """
-    still_dirty = {
-        path.name for path in (APP / "api").glob("*.py") if _sql_statements(path)
-    }
+    still_dirty = {path.name for path in (APP / "api").glob("*.py") if _sql_statements(path)}
     assert API_SQL_PENDING <= still_dirty, (
         "these modules have no SQL left: remove them from API_SQL_PENDING: "
         f"{sorted(API_SQL_PENDING - still_dirty)}"
@@ -210,15 +225,12 @@ def test_the_service_layer_does_not_speak_sql() -> None:
         and path.name not in SERVICES_SQL_EXCEPTIONS
     ]
     assert not offenders, (
-        "SQL queries in app/services/: move them to app/adapters/. "
-        f"Offenders: {offenders}"
+        f"SQL queries in app/services/: move them to app/adapters/. Offenders: {offenders}"
     )
 
 
 def test_the_pending_services_are_still_pending() -> None:
-    still_dirty = {
-        path.name for path in (APP / "services").glob("*.py") if _sql_statements(path)
-    }
+    still_dirty = {path.name for path in (APP / "services").glob("*.py") if _sql_statements(path)}
     assert set(SERVICES_SQL_PENDING) <= still_dirty, (
         "these services have no SQL left: remove them from SERVICES_SQL_PENDING: "
         f"{sorted(set(SERVICES_SQL_PENDING) - still_dirty)}"
@@ -242,12 +254,9 @@ def test_the_serving_dispatch_names_no_model() -> None:
     the shared env-variable plumbing around it.
     """
     source = (APP / "services" / "serve_manager.py").read_text(encoding="utf-8")
-    code = "\n".join(
-        line for line in source.splitlines() if not line.lstrip().startswith("#")
-    )
+    code = "\n".join(line for line in source.splitlines() if not line.lstrip().startswith("#"))
     for adapter_id in ("mineru2.5", "xiaomi-ocr-0"):
         assert f'"{adapter_id}"' not in code, (
             f"serve_manager names {adapter_id}: declare `local_serve` on its recipe "
             "and dispatch on it"
         )
-

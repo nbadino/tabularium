@@ -9,6 +9,7 @@ The key does not have to be typed again: opencode already keeps it in plaintext 
 a key in Settings, we read it from there; the override for tests and non-standard stores goes
 through `TABULARIUM_OPENCODE_KEY` (key) and `TABULARIUM_OPENCODE_AUTH` (path of the store).
 """
+
 from __future__ import annotations
 
 import json

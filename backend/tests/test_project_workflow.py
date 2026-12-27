@@ -1,13 +1,13 @@
 """`GET /api/projects/{id}/workflow`: the counts the fine-tuning pages are built on."""
+
 from __future__ import annotations
 
 import json
 
-from fastapi.testclient import TestClient
-
 from app import config
 from app.db import connect, init_db
 from app.main import app
+from fastapi.testclient import TestClient
 
 
 def test_a_page_sent_back_for_review_is_not_approved(monkeypatch, tmp_path):

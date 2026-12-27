@@ -6,6 +6,7 @@ annotated". The difference matters because the second is what changes when the s
 does, and because a dataset built from a wrong read is wrong in a way nobody notices
 until a model has learned it.
 """
+
 from __future__ import annotations
 
 import json
@@ -63,29 +64,33 @@ def pages_with_blocks(project_id: int) -> dict[int, dict[str, Any]]:
                         attrs = {}
                 except (TypeError, ValueError):
                     attrs = {}
-                tags.setdefault(int(row["block_id"]), []).append({
-                    "id": int(row["id"]),
-                    "tag_type": str(row["tag_type"]),
-                    "start_offset": int(row["start_offset"]),
-                    "end_offset": int(row["end_offset"]),
-                    "attrs": attrs,
-                    "author": str(row["author"] or "local"),
-                    "created_at": str(row["created_at"]),
-                })
+                tags.setdefault(int(row["block_id"]), []).append(
+                    {
+                        "id": int(row["id"]),
+                        "tag_type": str(row["tag_type"]),
+                        "start_offset": int(row["start_offset"]),
+                        "end_offset": int(row["end_offset"]),
+                        "attrs": attrs,
+                        "author": str(row["author"] or "local"),
+                        "created_at": str(row["created_at"]),
+                    }
+                )
             comments: dict[int, list[dict[str, Any]]] = {}
             for row in conn.execute(
                 "SELECT * FROM block_comments WHERE block_id IN (" + placeholders + ") "
                 "ORDER BY created_at, id",
                 block_ids,
             ).fetchall():
-                comments.setdefault(int(row["block_id"]), []).append({
-                    "id": int(row["id"]),
-                    "author": str(row["author"] or "local"),
-                    "body": str(row["body"]),
-                    "resolved": bool(row["resolved"]),
-                    "created_at": str(row["created_at"]),
-                    "resolved_at": row["resolved_at"],
-                })
+                comments.setdefault(int(row["block_id"]), []).append(
+                    {
+                        "id": int(row["id"]),
+                        "author": str(row["author"] or "local"),
+                        "body": str(row["body"]),
+                        "resolved": bool(row["resolved"]),
+                        "created_at": str(row["created_at"]),
+                        "resolved_at": row["resolved_at"],
+                    }
+                )
             page_data[page["id"]] = {
                 "page": dict(page),
                 "blocks": [dict(block) for block in blocks],

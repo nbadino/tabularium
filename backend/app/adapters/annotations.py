@@ -6,6 +6,7 @@ updated in place keeps its grid, a block deleted takes it. The adapter owns the
 statements and the transaction; `services/blocks.py` owns the decisions (which drafts
 survive an autosave, when a conflict is a 409).
 """
+
 from __future__ import annotations
 
 import json
@@ -184,7 +185,8 @@ class AnnotationWriter:
             ccols = ", ".join(comment_row)
             cmarks = ", ".join("?" for _ in comment_row)
             self.conn.execute(
-                f"INSERT INTO block_comments ({ccols}) VALUES ({cmarks})", tuple(comment_row.values())
+                f"INSERT INTO block_comments ({ccols}) VALUES ({cmarks})",
+                tuple(comment_row.values()),
             )
 
     def insert_tag(
@@ -200,7 +202,14 @@ class AnnotationWriter:
         cursor = self.conn.execute(
             "INSERT INTO block_tags (block_id, tag_type, start_offset, end_offset, attrs_json, author) "
             "VALUES (?, ?, ?, ?, ?, ?)",
-            (block_id, tag_type, start_offset, end_offset, json.dumps(attrs, ensure_ascii=False), author),
+            (
+                block_id,
+                tag_type,
+                start_offset,
+                end_offset,
+                json.dumps(attrs, ensure_ascii=False),
+                author,
+            ),
         )
         return int(cursor.lastrowid or 0)
 

@@ -1,4 +1,5 @@
 """API ZIP import: chunked upload, inspection, import job (docs/COLLECTIONS.md)."""
+
 from __future__ import annotations
 
 import asyncio
@@ -7,15 +8,15 @@ import uuid
 from typing import Annotated, Literal
 
 from fastapi import APIRouter, Depends, HTTPException, Query, Request
-from starlette.requests import ClientDisconnect
 from pydantic import BaseModel, Field, StringConstraints
+from starlette.requests import ClientDisconnect
 
 from ..adapters import collections as collectionstore
+from ..errors import AppError
 from ..services import auth as authsvc
 from ..services import zip_import
 from ..services.i18n import msg, parse_lang
 from .deps import require_resource
-from ..errors import AppError
 
 router = APIRouter(
     tags=["zip-imports"],
@@ -38,7 +39,10 @@ class ZipImportIn(BaseModel):
     collection_id: int | None = None
     # A flat import into a new collection with this name (an existing one with
     # the same name, in any case, is reused). Exclusive with `collection_id`.
-    collection_name: Annotated[str, StringConstraints(strip_whitespace=True, min_length=1, max_length=120)] | None = None
+    collection_name: (
+        Annotated[str, StringConstraints(strip_whitespace=True, min_length=1, max_length=120)]
+        | None
+    ) = None
     # Optional folder filter when `layout == 'collections'` (or flat partial import).
     include_folders: list[str] | None = None
 
@@ -59,7 +63,9 @@ def _project_or_404(project_id: int) -> None:
 
 @router.post("/api/projects/{project_id}/zip-uploads", status_code=201)
 def start_upload(
-    project_id: int, payload: ZipUploadIn, request: Request,
+    project_id: int,
+    payload: ZipUploadIn,
+    request: Request,
     _auth: dict = Depends(require_resource(write=True)),
 ) -> dict:
     _project_or_404(project_id)
@@ -71,20 +77,22 @@ def start_upload(
 
 @router.put("/api/projects/{project_id}/zip-uploads/{upload_id}")
 async def upload_chunk(
-    project_id: int, upload_id: str, request: Request,
+    project_id: int,
+    upload_id: str,
+    request: Request,
     offset: int = Query(ge=0),
     _auth: dict = Depends(require_resource(write=True)),
 ) -> dict:
     lang = _lang(request)
     declared = int(request.headers.get("content-length") or 0)
     if declared > zip_import.config.ZIP_CHUNK_BYTES:
-        raise AppError(413, 'zip_chunk_too_large')
+        raise AppError(413, "zip_chunk_too_large")
     try:
         data = await request.body()
     except ClientDisconnect as exc:
         # The connection dropped mid-piece: nothing was written, the browser asks
         # where the upload stands and sends the piece again.
-        raise AppError(400, 'zip_chunk_interrupted') from exc
+        raise AppError(400, "zip_chunk_interrupted") from exc
     try:
         return await asyncio.to_thread(zip_import.append_chunk, project_id, upload_id, offset, data)
     except zip_import.UploadError as exc:
@@ -93,7 +101,9 @@ async def upload_chunk(
 
 @router.get("/api/projects/{project_id}/zip-uploads/{upload_id}")
 def upload_status(
-    project_id: int, upload_id: str, request: Request,
+    project_id: int,
+    upload_id: str,
+    request: Request,
     _auth: dict = Depends(require_resource(write=True)),
 ) -> dict:
     """How many bytes arrived: where an interrupted upload resumes."""
@@ -105,7 +115,9 @@ def upload_status(
 
 @router.delete("/api/projects/{project_id}/zip-uploads/{upload_id}")
 def cancel_upload(
-    project_id: int, upload_id: str, request: Request,
+    project_id: int,
+    upload_id: str,
+    request: Request,
     _auth: dict = Depends(require_resource(write=True)),
 ) -> dict:
     try:
@@ -117,7 +129,9 @@ def cancel_upload(
 
 @router.post("/api/projects/{project_id}/zip-uploads/{upload_id}/inspect")
 def inspect_upload(
-    project_id: int, upload_id: str, request: Request,
+    project_id: int,
+    upload_id: str,
+    request: Request,
     _auth: dict = Depends(require_resource(write=True)),
 ) -> dict:
     try:
@@ -133,9 +147,14 @@ def _run_job(job_id: str, project_id: int, upload_id: str, payload: ZipImportIn,
 
     try:
         report = zip_import.run_import(
-            project_id, upload_id, layout=payload.layout, collection_id=payload.collection_id,
-            collection_name=payload.collection_name, include_folders=payload.include_folders,
-            lang=lang, on_progress=progress,
+            project_id,
+            upload_id,
+            layout=payload.layout,
+            collection_id=payload.collection_id,
+            collection_name=payload.collection_name,
+            include_folders=payload.include_folders,
+            lang=lang,
+            on_progress=progress,
         )
     except zip_import.UploadError as exc:
         with _jobs_lock:
@@ -151,14 +170,20 @@ def _run_job(job_id: str, project_id: int, upload_id: str, payload: ZipImportIn,
 
 @router.post("/api/projects/{project_id}/zip-uploads/{upload_id}/import")
 def import_upload(
-    project_id: int, upload_id: str, payload: ZipImportIn, request: Request,
+    project_id: int,
+    upload_id: str,
+    payload: ZipImportIn,
+    request: Request,
     _auth: dict = Depends(require_resource(write=True)),
 ) -> dict:
     lang = _lang(request)
     if payload.collection_id is not None and payload.collection_name:
-        raise AppError(422, 'zip_target_ambiguous')
-    if payload.collection_id is not None and collectionstore.get(project_id, payload.collection_id) is None:
-        raise AppError(404, 'collection_not_found')
+        raise AppError(422, "zip_target_ambiguous")
+    if (
+        payload.collection_id is not None
+        and collectionstore.get(project_id, payload.collection_id) is None
+    ):
+        raise AppError(404, "collection_not_found")
     try:
         # Refuse at once what the job would refuse: an unknown, incomplete or
         # already imported archive, or one over a global limit.
@@ -168,21 +193,31 @@ def import_upload(
     job_id = uuid.uuid4().hex
     with _jobs_lock:
         _jobs[job_id] = {
-            "id": job_id, "project_id": project_id, "status": "running",
-            "phase": "extracting", "current": 0, "total": 0, "report": None, "error": None,
+            "id": job_id,
+            "project_id": project_id,
+            "status": "running",
+            "phase": "extracting",
+            "current": 0,
+            "total": 0,
+            "report": None,
+            "error": None,
         }
-    threading.Thread(target=_run_job, args=(job_id, project_id, upload_id, payload, lang), daemon=True).start()
+    threading.Thread(
+        target=_run_job, args=(job_id, project_id, upload_id, payload, lang), daemon=True
+    ).start()
     return {"job_id": job_id}
 
 
 @router.get("/api/projects/{project_id}/zip-jobs/{job_id}")
 def import_job(
-    project_id: int, job_id: str, request: Request,
+    project_id: int,
+    job_id: str,
+    request: Request,
     _auth: dict = Depends(require_resource(write=False)),
 ) -> dict:
     with _jobs_lock:
         job = _jobs.get(job_id)
         job = dict(job) if job else None
     if not job or job.get("project_id") != project_id:
-        raise AppError(404, 'zip_job_not_found')
+        raise AppError(404, "zip_job_not_found")
     return job

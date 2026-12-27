@@ -20,6 +20,7 @@ starting where the previous one stopped:
 Context is lost only across the boundary between two requests. The server's own
 page-window scheduling (`SGLANG_UOCR_DOC_*_PAGE_WINDOW`) works inside one request.
 """
+
 from __future__ import annotations
 
 import re
@@ -69,8 +70,8 @@ class PageStream:
     def _segment(self, index: int) -> str:
         lead = self._lead()
         starts = ([0] if lead else []) + [end for _start, end in self._marks]
-        ends = [start for start, _end in self._marks][0 if lead else 1:] + [len(self._text)]
-        return self._text[starts[index]:ends[index]]
+        ends = [start for start, _end in self._marks][0 if lead else 1 :] + [len(self._text)]
+        return self._text[starts[index] : ends[index]]
 
     def _closed(self) -> int:
         return len(self._marks) if self._lead() else max(0, len(self._marks) - 1)
@@ -104,8 +105,9 @@ INITIAL_PAGE_OUTPUT = 2000
 MIN_PAGE_OUTPUT = 200
 
 
-def plan(context: int, page_in: float, page_out: float, remaining: int,
-         cap: int = MAX_PAGES_PER_REQUEST) -> tuple[int, int]:
+def plan(
+    context: int, page_in: float, page_out: float, remaining: int, cap: int = MAX_PAGES_PER_REQUEST
+) -> tuple[int, int]:
     """`(pages, max_tokens)` for the next request: as many pages as the context
     holds both to read (`page_in`) and to write (`page_out`), and the whole rest of
     the context as output budget (`infer.py`: `max_model_len - prompt - 700`)."""
@@ -137,7 +139,9 @@ def recognize(
 
     context = client.served_context_length()
     cost = getattr(client.adapter, "document_page_cost", None)
-    page_in = float(cost() if callable(cost) else getattr(client.adapter, "document_page_tokens", 1000))
+    page_in = float(
+        cost() if callable(cost) else getattr(client.adapter, "document_page_tokens", 1000)
+    )
     page_out = float(INITIAL_PAGE_OUTPUT)
     cap = MAX_PAGES_PER_REQUEST
     pending = list(items)
@@ -164,7 +168,9 @@ def recognize(
         except PromptTooLong as exc:
             # The server says what the input really costs: refit and retry.
             page_in = max(page_in * 1.05, exc.prompt_tokens / len(batch) * 1.05)
-            log(f"document request too long ({exc.prompt_tokens} tokens for {len(batch)} pages): refit")
+            log(
+                f"document request too long ({exc.prompt_tokens} tokens for {len(batch)} pages): refit"
+            )
             continue
         except Exception as exc:  # noqa: BLE001
             if stream.done == 0 and len(batch) > 1:
@@ -176,7 +182,7 @@ def recognize(
                 fallback_page(batch[0])
                 pending = pending[1:]
                 continue
-            finish, text = "interrupted", ""
+            finish, _text = "interrupted", ""
         stream.finish(complete=finish not in {"length", "interrupted"})
         done = stream.done
         log(f"document request: {done} of {len(batch)} pages (finish={finish}, usage={usage})")

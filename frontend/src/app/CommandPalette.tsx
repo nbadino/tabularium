@@ -9,14 +9,14 @@
 import { useEffect, useId, useMemo, useRef, useState } from 'react'
 import { createPortal } from 'react-dom'
 import { useNavigate } from 'react-router'
+import { useI18n } from '../i18n'
 import { apiGet } from '../lib/api'
 import { pageLabel } from '../lib/pageLabel'
 import type { PageItem, Project } from '../lib/types'
-import { useI18n } from '../i18n'
 import { readActiveProject, writeActiveProject } from './activeProject'
-import { projectPath } from './projectPaths'
 import { useAuth } from './auth'
 import { IconSearch } from './icons'
+import { projectPath } from './projectPaths'
 
 // `kind` is what the command is (section, project, page, action): it sits on the right of the
 // row.
@@ -141,14 +141,21 @@ export function CommandPalette() {
   const commands = useMemo<Command[]>(() => {
     const go = (to: string) => () => navigate(to)
     const hasProjects = projects.length > 0
-    const out: Command[] = SECTIONS.filter((s) => hasProjects || !PROJECT_SCOPED_PATHS.has(s.to)).map((s) => ({
+    const out: Command[] = SECTIONS.filter(
+      (s) => hasProjects || !PROJECT_SCOPED_PATHS.has(s.to),
+    ).map((s) => ({
       id: `go:${s.to}`,
       kind: t('commands.groupGo'),
       label: t(s.key),
       run: go(s.to),
     }))
     if (user?.role === 'admin')
-      out.push({ id: 'go:/utenti', kind: t('commands.groupGo'), label: t('nav.users'), run: go('/utenti') })
+      out.push({
+        id: 'go:/utenti',
+        kind: t('commands.groupGo'),
+        label: t('nav.users'),
+        run: go('/utenti'),
+      })
     for (const p of projects)
       out.push({
         id: `project:${p.id}`,
@@ -178,7 +185,9 @@ export function CommandPalette() {
   const current = Math.min(active, Math.max(0, results.length - 1))
 
   useEffect(() => {
-    listRef.current?.querySelector(`[data-index="${current}"]`)?.scrollIntoView({ block: 'nearest' })
+    listRef.current
+      ?.querySelector(`[data-index="${current}"]`)
+      ?.scrollIntoView({ block: 'nearest' })
   }, [current])
 
   const runAt = (i: number) => {
@@ -263,7 +272,9 @@ export function CommandPalette() {
                 className="max-h-[min(14.5rem,45vh)] overflow-y-auto border-t border-[color:var(--color-rule)] p-1.5"
               >
                 {results.length === 0 && (
-                  <li className="px-3 py-5 text-center text-[12px] text-[color:var(--color-ink-3)]">{t('commands.empty')}</li>
+                  <li className="px-3 py-5 text-center text-[12px] text-[color:var(--color-ink-3)]">
+                    {t('commands.empty')}
+                  </li>
                 )}
                 {results.map((c, i) => (
                   <li
@@ -279,7 +290,9 @@ export function CommandPalette() {
                     }`}
                   >
                     <span className="truncate">{c.label}</span>
-                    <span className="shrink-0 truncate text-[11px] text-[color:var(--color-ink-3)]">{c.kind}</span>
+                    <span className="shrink-0 truncate text-[11px] text-[color:var(--color-ink-3)]">
+                      {c.kind}
+                    </span>
                   </li>
                 ))}
               </ul>

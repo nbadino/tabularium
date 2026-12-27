@@ -10,6 +10,7 @@ ignore it, and those that accept it may still not follow it. That is why it stay
 deterministic repair of the header (`services/table_headers.py`), which does not depend on the
 model's obedience.
 """
+
 from __future__ import annotations
 
 MAX_LENGTH = 2000

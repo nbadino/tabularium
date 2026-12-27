@@ -1,14 +1,14 @@
 """Tests for the VllmClient <-> model adapter link (multi-model phase 2)."""
+
 from __future__ import annotations
 
 import json
 
-from PIL import Image
 import pytest
-
+from app.domain import otsl
 from app.services import inference as infmod
 from app.services import model_adapters
-from app.domain import otsl
+from PIL import Image
 
 
 def test_default_client_keeps_monkeyocrv2_prompts():
@@ -71,11 +71,15 @@ def test_dots_ocr_end2end_uses_category_pixel_boxes_without_monkey_retry():
     adapter = model_adapters.get_adapter("dots-ocr")
     client = infmod.VllmClient(url="http://127.0.0.1:8888/v1", adapter=adapter)
     calls = []
-    raw = json.dumps([{
-        "bbox": [10, 20, 150, 90],
-        "category": "Title",
-        "text": "Historic Shipping Index",
-    }])
+    raw = json.dumps(
+        [
+            {
+                "bbox": [10, 20, 150, 90],
+                "category": "Title",
+                "text": "Historic Shipping Index",
+            }
+        ]
+    )
     client._chat = lambda image, prompt, **kwargs: calls.append(kwargs) or raw
 
     items = client.end2end(Image.new("RGB", (200, 100), "white"), total_timeout=5)
@@ -83,11 +87,15 @@ def test_dots_ocr_end2end_uses_category_pixel_boxes_without_monkey_retry():
     assert len(calls) == 1
     # The server resized 200x100 to 196x112 (smart_resize, factor 28): the model's
     # pixels are in that space (dots.mocr `post_process_cells`).
-    assert items == [{
-        "bbox": pytest.approx([10 / 196 * 1000, 20 / 112 * 1000, 150 / 196 * 1000, 90 / 112 * 1000]),
-        "label": "Title",
-        "content": "Historic Shipping Index",
-    }]
+    assert items == [
+        {
+            "bbox": pytest.approx(
+                [10 / 196 * 1000, 20 / 112 * 1000, 150 / 196 * 1000, 90 / 112 * 1000]
+            ),
+            "label": "Title",
+            "content": "Historic Shipping Index",
+        }
+    ]
 
 
 def test_dots_ocr_settings_override_vendor_sampling_and_image_limit(tmp_path, monkeypatch):
@@ -97,12 +105,16 @@ def test_dots_ocr_settings_override_vendor_sampling_and_image_limit(tmp_path, mo
 
     monkeypatch.setattr(config, "DB_PATH", tmp_path / "dots-settings.db")
     init_db()
-    model_settings.save_settings("dots-ocr", {
-        "generation": {"temperature": 0.4, "max_tokens": 4096},
-        "image": {"max_pixels": 2_000_000},
-    })
+    model_settings.save_settings(
+        "dots-ocr",
+        {
+            "generation": {"temperature": 0.4, "max_tokens": 4096},
+            "image": {"max_pixels": 2_000_000},
+        },
+    )
     client = infmod.VllmClient(
-        url="http://127.0.0.1:8888/v1", adapter=model_adapters.get_adapter("dots-ocr"),
+        url="http://127.0.0.1:8888/v1",
+        adapter=model_adapters.get_adapter("dots-ocr"),
     )
 
     assert client.max_pixels == 2_000_000
@@ -116,13 +128,17 @@ def test_dots_ocr_settings_override_vendor_sampling_and_image_limit(tmp_path, mo
 def test_teleocr_native_gateway_posts_binary_image_with_requests_data(monkeypatch):
     adapter = model_adapters.get_adapter("teleocr")
     client = infmod.VllmClient(
-        url="http://127.0.0.1:18888/v1", adapter=adapter,
-        native_url="http://127.0.0.1:18889", provider="vast",
+        url="http://127.0.0.1:18888/v1",
+        adapter=adapter,
+        native_url="http://127.0.0.1:18889",
+        provider="vast",
     )
     captured = {}
 
     class Response:
-        def raise_for_status(self): pass
+        def raise_for_status(self):
+            pass
+
         def json(self):
             return {"blocks": [{"type": "text", "bbox": [0.1, 0.2, 0.9, 0.8], "content": "native"}]}
 
@@ -149,12 +165,18 @@ def test_mineru_ngram_override_reaches_vllm_xargs(tmp_path, monkeypatch):
     captured = {}
 
     class Response:
-        def __enter__(self): return self
-        def __exit__(self, *_args): return False
-        def raise_for_status(self): return None
+        def __enter__(self):
+            return self
+
+        def __exit__(self, *_args):
+            return False
+
+        def raise_for_status(self):
+            return None
+
         def iter_lines(self, decode_unicode=True):
             del decode_unicode
-            yield 'data: ' + json.dumps({"choices": [{"delta": {"content": "ok"}}]})
+            yield "data: " + json.dumps({"choices": [{"delta": {"content": "ok"}}]})
             yield "data: [DONE]"
 
     def post(_url, **kwargs):
@@ -163,11 +185,14 @@ def test_mineru_ngram_override_reaches_vllm_xargs(tmp_path, monkeypatch):
 
     monkeypatch.setattr(infmod.requests, "post", post)
     client = infmod.VllmClient(
-        url="http://127.0.0.1:8888/v1", adapter=model_adapters.get_adapter("mineru2.5"),
+        url="http://127.0.0.1:8888/v1",
+        adapter=model_adapters.get_adapter("mineru2.5"),
     )
     result = client._chat(
-        Image.new("RGB", (12, 12), "white"), "\nText Recognition:",
-        sampling=client._sampling_for("text"), task="text",
+        Image.new("RGB", (12, 12), "white"),
+        "\nText Recognition:",
+        sampling=client._sampling_for("text"),
+        task="text",
     )
     assert result == "ok"
     assert captured["vllm_xargs"]["no_repeat_ngram_size"] == 72
@@ -183,12 +208,18 @@ def test_paddle_direct_path_sends_the_official_greedy_temperature(monkeypatch, t
     captured = {}
 
     class Response:
-        def __enter__(self): return self
-        def __exit__(self, *_args): return False
-        def raise_for_status(self): return None
+        def __enter__(self):
+            return self
+
+        def __exit__(self, *_args):
+            return False
+
+        def raise_for_status(self):
+            return None
+
         def iter_lines(self, decode_unicode=True):
             del decode_unicode
-            yield 'data: ' + json.dumps({"choices": [{"delta": {"content": "ok"}}]})
+            yield "data: " + json.dumps({"choices": [{"delta": {"content": "ok"}}]})
             yield "data: [DONE]"
 
     def post(_url, **kwargs):
@@ -198,10 +229,15 @@ def test_paddle_direct_path_sends_the_official_greedy_temperature(monkeypatch, t
     monkeypatch.setattr(infmod.requests, "post", post)
     adapter = model_adapters.get_adapter("paddleocr-vl")
     client = infmod.VllmClient(url="http://127.0.0.1:8888/v1", adapter=adapter)
-    assert client._chat(
-        Image.new("RGB", (12, 12), "white"), adapter.prompt_for("text"),
-        sampling=client._sampling_for("text"), task="text",
-    ) == "ok"
+    assert (
+        client._chat(
+            Image.new("RGB", (12, 12), "white"),
+            adapter.prompt_for("text"),
+            sampling=client._sampling_for("text"),
+            task="text",
+        )
+        == "ok"
+    )
     # PaddleX vllm-server client: temperature 0. Without it vLLM samples at 1.0.
     assert captured["temperature"] == 0.0
 
@@ -210,14 +246,21 @@ def test_trace_reports_effective_adapter_max_tokens(monkeypatch):
     captured = {}
 
     class Response:
-        def __enter__(self): return self
-        def __exit__(self, *_args): return False
-        def raise_for_status(self): return None
+        def __enter__(self):
+            return self
+
+        def __exit__(self, *_args):
+            return False
+
+        def raise_for_status(self):
+            return None
+
         def json(self):
             return {"choices": [{"finish_reason": "stop", "message": {"content": "ok"}}]}
+
         def iter_lines(self, decode_unicode=True):
             del decode_unicode
-            yield 'data: ' + json.dumps({"choices": [{"delta": {"content": "ok"}}]})
+            yield "data: " + json.dumps({"choices": [{"delta": {"content": "ok"}}]})
             yield "data: [DONE]"
 
     def post(_url, **kwargs):
@@ -228,16 +271,20 @@ def test_trace_reports_effective_adapter_max_tokens(monkeypatch):
     adapter = model_adapters.get_adapter("dots-ocr")
     client = infmod.VllmClient(url="http://127.0.0.1:8888/v1", adapter=adapter)
 
-    assert client._chat(
-        Image.new("RGB", (12, 12), "white"), adapter.prompt_for("end2end"),
-        max_tokens=20480, sampling=client._sampling_for("end2end"), task="end2end",
-    ) == "ok"
+    assert (
+        client._chat(
+            Image.new("RGB", (12, 12), "white"),
+            adapter.prompt_for("end2end"),
+            max_tokens=20480,
+            sampling=client._sampling_for("end2end"),
+            task="end2end",
+        )
+        == "ok"
+    )
     assert captured["max_tokens"] == 32768
     assert client.last_trace["max_tokens"] == 32768
     assert captured["stream"] is False
-    assert captured["messages"][0]["content"][1]["text"].startswith(
-        "<|img|><|imgpad|><|endofimg|>"
-    )
+    assert captured["messages"][0]["content"][1]["text"].startswith("<|img|><|imgpad|><|endofimg|>")
     assert client.last_trace["ttft_s"] is None
     assert client.last_trace["tokens_per_s"] is None
 
@@ -270,8 +317,9 @@ def test_qwen_native_page_uses_official_qwenvl_html_prompt_and_parser():
     adapter = model_adapters.get_adapter("qwen3-vl-8b")
     client = infmod.VllmClient(url="http://127.0.0.1:8888/v1", adapter=adapter)
     calls = []
-    client._chat = lambda image, prompt, **kwargs: calls.append((prompt, kwargs)) or (
-        '<p data-bbox="10 20 300 80">Historic Shipping Index</p>'
+    client._chat = lambda image, prompt, **kwargs: (
+        calls.append((prompt, kwargs))
+        or ('<p data-bbox="10 20 300 80">Historic Shipping Index</p>')
     )
 
     items = client.qwen_native_page(Image.new("RGB", (400, 200), "white"))
@@ -279,10 +327,13 @@ def test_qwen_native_page_uses_official_qwenvl_html_prompt_and_parser():
     assert calls[0][0] == "qwenvl html"
     assert calls[0][1]["task"] == "layout"
     assert calls[0][1]["max_tokens"] == 16384
-    assert items == [{
-        "bbox": [10, 20, 300, 80], "label": "Text",
-        "content": "Historic Shipping Index",
-    }]
+    assert items == [
+        {
+            "bbox": [10, 20, 300, 80],
+            "label": "Text",
+            "content": "Historic Shipping Index",
+        }
+    ]
 
 
 def test_qwen_native_page_reports_html_without_layout_coordinates():
@@ -297,22 +348,32 @@ def test_qwen_native_page_reports_html_without_layout_coordinates():
 
 
 def test_glm_native_gateway_forwards_official_page_and_sampling(monkeypatch):
-    from types import SimpleNamespace
 
     adapter = model_adapters.get_adapter("glm-ocr")
     client = infmod.VllmClient(
-        url="http://127.0.0.1:8888/v1", adapter=adapter,
-        native_url="http://127.0.0.1:18890", provider="vast",
+        url="http://127.0.0.1:8888/v1",
+        adapter=adapter,
+        native_url="http://127.0.0.1:18890",
+        provider="vast",
     )
     captured = {}
 
     class Response:
         def raise_for_status(self):
             pass
+
         def json(self):
-            return {"json_result": [[{
-                "label": "table", "content": "record", "bbox_2d": [0, 0, 1000, 1000],
-            }]]}
+            return {
+                "json_result": [
+                    [
+                        {
+                            "label": "table",
+                            "content": "record",
+                            "bbox_2d": [0, 0, 1000, 1000],
+                        }
+                    ]
+                ]
+            }
 
     def post(url, **kwargs):
         captured.update({"url": url, **kwargs})
@@ -333,8 +394,10 @@ def test_mineru_native_gateway_forwards_official_page_and_sampling(monkeypatch):
 
     adapter = model_adapters.get_adapter("mineru2.5")
     client = infmod.VllmClient(
-        url="http://127.0.0.1:8888/v1", adapter=adapter,
-        native_url="http://127.0.0.1:18891", provider="vast",
+        url="http://127.0.0.1:8888/v1",
+        adapter=adapter,
+        native_url="http://127.0.0.1:18891",
+        provider="vast",
     )
     captured = {}
 
@@ -343,10 +406,15 @@ def test_mineru_native_gateway_forwards_official_page_and_sampling(monkeypatch):
             pass
 
         def json(self):
-            return {"blocks": [{
-                "type": "table", "content": "<table><tr><td>record</td></tr></table>",
-                "bbox": [0.0, 0.0, 1.0, 1.0],
-            }]}
+            return {
+                "blocks": [
+                    {
+                        "type": "table",
+                        "content": "<table><tr><td>record</td></tr></table>",
+                        "bbox": [0.0, 0.0, 1.0, 1.0],
+                    }
+                ]
+            }
 
     def post(url, **kwargs):
         captured.update({"url": url, **kwargs})
@@ -363,11 +431,13 @@ def test_mineru_native_gateway_forwards_official_page_and_sampling(monkeypatch):
         assert captured["headers"]["x-mineru-generation"] == json.dumps(
             expected_gen, separators=(",", ":")
         )
-    assert blocks == [{
-        "bbox": [0, 0, 1000, 1000],
-        "label": "Table",
-        "content": "<table><tr><td>record</td></tr></table>",
-    }]
+    assert blocks == [
+        {
+            "bbox": [0, 0, 1000, 1000],
+            "label": "Table",
+            "content": "<table><tr><td>record</td></tr></table>",
+        }
+    ]
 
 
 @pytest.mark.parametrize(
@@ -382,8 +452,10 @@ def test_native_gateway_wraps_request_and_non_json_errors(
 ):
     adapter = model_adapters.get_adapter(adapter_id)
     client = infmod.VllmClient(
-        url="http://127.0.0.1:8888/v1", adapter=adapter,
-        native_url="http://127.0.0.1:18890", provider="vast",
+        url="http://127.0.0.1:8888/v1",
+        adapter=adapter,
+        native_url="http://127.0.0.1:18890",
+        provider="vast",
     )
     page = Image.new("RGB", (32, 24), "white")
 
@@ -421,23 +493,42 @@ def test_glm_native_gateway_applies_and_restores_vendor_sdk_settings():
     gateway = importlib.util.module_from_spec(spec)
     spec.loader.exec_module(gateway)
     page_loader = SimpleNamespace(
-        max_tokens=8192, temperature=0.0, top_p=0.00001, top_k=1,
-        repetition_penalty=1.1, max_pixels=1_003_520,
+        max_tokens=8192,
+        temperature=0.0,
+        top_p=0.00001,
+        top_k=1,
+        repetition_penalty=1.1,
+        max_pixels=1_003_520,
     )
     seen = {}
 
     class Parser:
         config_model = SimpleNamespace(pipeline=SimpleNamespace(page_loader=page_loader))
+
         def parse(self, body, *, save_layout_visualization):
-            seen.update({
-                "body": body,
-                "settings": {key: getattr(page_loader, key) for key in (
-                    "max_tokens", "temperature", "top_p", "top_k",
-                    "repetition_penalty", "max_pixels",
-                )},
-                "save_layout_visualization": save_layout_visualization,
-            })
-            return SimpleNamespace(json_result=[[{"label": "text"}],], markdown_result="text")
+            seen.update(
+                {
+                    "body": body,
+                    "settings": {
+                        key: getattr(page_loader, key)
+                        for key in (
+                            "max_tokens",
+                            "temperature",
+                            "top_p",
+                            "top_k",
+                            "repetition_penalty",
+                            "max_pixels",
+                        )
+                    },
+                    "save_layout_visualization": save_layout_visualization,
+                }
+            )
+            return SimpleNamespace(
+                json_result=[
+                    [{"label": "text"}],
+                ],
+                markdown_result="text",
+            )
 
     gateway._parser = Parser()
     result = gateway._parse(b"page", {"max_tokens": 4096, "temperature": 0.2}, 2_000_000)
@@ -445,8 +536,12 @@ def test_glm_native_gateway_applies_and_restores_vendor_sdk_settings():
     assert seen == {
         "body": b"page",
         "settings": {
-            "max_tokens": 4096, "temperature": 0.2, "top_p": 0.00001,
-            "top_k": 1, "repetition_penalty": 1.1, "max_pixels": 2_000_000,
+            "max_tokens": 4096,
+            "temperature": 0.2,
+            "top_p": 0.00001,
+            "top_k": 1,
+            "repetition_penalty": 1.1,
+            "max_pixels": 2_000_000,
         },
         "save_layout_visualization": False,
     }
@@ -469,15 +564,21 @@ def test_glm_native_gateway_configures_the_official_selfhosted_sdk(monkeypatch):
     spec.loader.exec_module(gateway)
     captured = {}
     parser = object()
-    monkeypatch.setitem(sys.modules, "glmocr", SimpleNamespace(GlmOcr=lambda **kwargs: captured.update(kwargs) or parser))
+    monkeypatch.setitem(
+        sys.modules,
+        "glmocr",
+        SimpleNamespace(GlmOcr=lambda **kwargs: captured.update(kwargs) or parser),
+    )
     monkeypatch.setenv("TABULARIUM_SERVER_API_KEY", "test-key")
     monkeypatch.setenv("TABULARIUM_GLMOCR_VLLM_PORT", "8123")
 
     asyncio.run(gateway._startup())
 
     assert captured == {
-        "mode": "selfhosted", "api_key": "test-key",
-        "ocr_api_host": "127.0.0.1", "ocr_api_port": 8123,
+        "mode": "selfhosted",
+        "api_key": "test-key",
+        "ocr_api_host": "127.0.0.1",
+        "ocr_api_port": 8123,
         "layout_device": None,
     }
     assert gateway._parser is parser
@@ -498,7 +599,9 @@ def test_tolerant_items_accepts_category_and_label():
 
     # Block recovery path (used when the whole response is not a valid list): it requires "bbox"
     # plus "label" OR "category".
-    truncated = "testo introduttivo {'bbox': [1, 2, 3, 4], 'category': 'Table', 'text': 'ciao'} coda"
+    truncated = (
+        "testo introduttivo {'bbox': [1, 2, 3, 4], 'category': 'Table', 'text': 'ciao'} coda"
+    )
     items = infmod._tolerant_items(truncated)
     assert len(items) == 1
     assert items[0]["category"] == "Table"
@@ -521,9 +624,7 @@ def test_client_table_text_to_grid_dispatches_on_table_format(monkeypatch):
         return original(source)
 
     monkeypatch.setattr(otsl, "html_to_otsl", spy)
-    grid = html_client._table_text_to_grid(
-        "<table><tr><td>a</td><td>b</td></tr></table>"
-    )
+    html_client._table_text_to_grid("<table><tr><td>a</td><td>b</td></tr></table>")
     assert calls, "html_to_otsl had to be called for a table_format='html' adapter"
 
 
@@ -539,6 +640,7 @@ def test_html_adapter_keeps_native_otsl_from_paddle():
 
 def test_modal_streaming_drains_after_complete_list(monkeypatch):
     consumed: list[str] = []
+
     class Response:
         def __enter__(self):
             return self
@@ -593,7 +695,10 @@ def test_chat_forwards_each_accepted_delta_to_live_output(monkeypatch):
     monkeypatch.setattr(infmod.requests, "post", lambda *args, **kwargs: Response())
     output: list[str] = []
     client = infmod.VllmClient(url="http://127.0.0.1:8888/v1")
-    assert client._chat(Image.new("RGB", (16, 16), "white"), "prompt", on_delta=output.append) == "hello world"
+    assert (
+        client._chat(Image.new("RGB", (16, 16), "white"), "prompt", on_delta=output.append)
+        == "hello world"
+    )
     assert output == ["hello", " world"]
 
 
@@ -610,9 +715,13 @@ def test_unlimited2_end2end_accepts_the_block_protocol_until_server_finish(monke
 
         def iter_lines(self, decode_unicode=True):
             del decode_unicode
-            yield "data: " + json.dumps({
-                "choices": [{"delta": {"content": "<PAGE><BLOCK>text[1,2,300,400]<FORK>Hello"}}],
-            })
+            yield "data: " + json.dumps(
+                {
+                    "choices": [
+                        {"delta": {"content": "<PAGE><BLOCK>text[1,2,300,400]<FORK>Hello"}}
+                    ],
+                }
+            )
             yield "data: [DONE]"
 
     requests_seen: list[dict] = []
@@ -644,21 +753,27 @@ def test_deepseek_end2end_uses_official_grounded_prompt_and_vllm_sampling(monkey
     init_db()
 
     class Response:
-        def __enter__(self): return self
-        def __exit__(self, *_args): return False
-        def raise_for_status(self): return None
+        def __enter__(self):
+            return self
+
+        def __exit__(self, *_args):
+            return False
+
+        def raise_for_status(self):
+            return None
+
         def iter_lines(self, decode_unicode=True):
             del decode_unicode
-            text = (
-                "<|ref|>title<|/ref|><|det|>[[330, 198, 558, 230]]<|/det|>\n# Register"
-            )
+            text = "<|ref|>title<|/ref|><|det|>[[330, 198, 558, 230]]<|/det|>\n# Register"
             yield "data: " + json.dumps({"choices": [{"delta": {"content": text}}]})
             yield "data: [DONE]"
 
     requests_seen = []
+
     def post(*_args, **kwargs):
         requests_seen.append(kwargs["json"])
         return Response()
+
     monkeypatch.setattr(infmod.requests, "post", post)
 
     client = infmod.VllmClient(
@@ -667,18 +782,26 @@ def test_deepseek_end2end_uses_official_grounded_prompt_and_vllm_sampling(monkey
     items = client.end2end(Image.new("RGB", (16, 16), "white"), total_timeout=5)
     payload = requests_seen[0]
     # Vendor grid is 0-999 (`x / 999 * W`), rescaled to the pipeline's 0-1000.
-    assert items == [{
-        "bbox": pytest.approx([v * 1000 / 999 for v in (330, 198, 558, 230)]),
-        "label": "Title", "content": "# Register",
-    }]
+    assert items == [
+        {
+            "bbox": pytest.approx([v * 1000 / 999 for v in (330, 198, 558, 230)]),
+            "label": "Title",
+            "content": "# Register",
+        }
+    ]
     assert payload["temperature"] == 0.0
     assert payload["skip_special_tokens"] is False
     assert payload["vllm_xargs"] == {
-        "ngram_size": 30, "window_size": 90, "whitelist_token_ids": [128821, 128822]
+        "ngram_size": 30,
+        "window_size": 90,
+        "whitelist_token_ids": [128821, 128822],
     }
     # Official 8192, clamped to the 8192-token context minus room for the image.
     assert payload["max_tokens"] == 6144
-    assert payload["messages"][0]["content"][1]["text"] == "<|grounding|>Convert the document to markdown."
+    assert (
+        payload["messages"][0]["content"][1]["text"]
+        == "<|grounding|>Convert the document to markdown."
+    )
 
 
 def test_streaming_complete_list_drains_until_done_for_non_modal(monkeypatch):
@@ -719,10 +842,9 @@ def test_streaming_complete_list_drains_until_done_for_non_modal(monkeypatch):
 
 
 def test_chat_errors_name_the_real_cause(monkeypatch):
-    """"Unreachable" only for network faults: a 400 comes from a server that answered."""
+    """ "Unreachable" only for network faults: a 400 comes from a server that answered."""
     import pytest
     import requests
-
     from app.services.inference import VllmClient
 
     client = VllmClient(url="http://127.0.0.1:9/v1", max_retries=0)

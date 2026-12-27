@@ -20,6 +20,7 @@ runs `parsing/serve.py`. It is the only one already aligned with the official
 `parsing/requirements.txt` (it needs `timm`, which the backend's environment does not have) and
 it avoids installing torch/timm next to the application.
 """
+
 from __future__ import annotations
 
 import os

@@ -10,6 +10,7 @@ a background thread at start-up. Until it has reached a page, `ProjectIndex` fin
 by its file name and size and hashes it on the spot, so the check is exact even while
 the backfill is running.
 """
+
 from __future__ import annotations
 
 import hashlib
@@ -59,7 +60,9 @@ class ProjectIndex:
             if row["content_sha256"]:
                 self.hashes.add(row["content_sha256"])
             else:
-                self._unhashed[source_name(row["rel_path"])].append((row["abs_path"], row["file_size"]))
+                self._unhashed[source_name(row["rel_path"])].append(
+                    (row["abs_path"], row["file_size"])
+                )
 
     def contains(self, sha: str, name: str, size: int) -> bool:
         """True when this content is already a page; hashes same-name, same-size pages first."""

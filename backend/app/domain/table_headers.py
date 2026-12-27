@@ -17,6 +17,7 @@ of a different shape is never touched.
 
 It applies only to the model's output, never to grids written by a person.
 """
+
 from __future__ import annotations
 
 import difflib
@@ -37,8 +38,16 @@ def repair_flat_header(grid: dict) -> dict:
     head = [c for c in cells if c["r"] < 2]
     if any(c.get("rowspan", 1) > 1 or c.get("colspan", 1) > 1 for c in head):
         return grid  # the model already gave the merges: the grid is not flat
-    row0 = [c["text"] for c in sorted((c for c in head if c["r"] == 0), key=lambda c: c["c"]) if c["text"].strip()]
-    leaves = [c["text"] for c in sorted((c for c in head if c["r"] == 1), key=lambda c: c["c"]) if c["text"].strip()]
+    row0 = [
+        c["text"]
+        for c in sorted((c for c in head if c["r"] == 0), key=lambda c: c["c"])
+        if c["text"].strip()
+    ]
+    leaves = [
+        c["text"]
+        for c in sorted((c for c in head if c["r"] == 1), key=lambda c: c["c"])
+        if c["text"].strip()
+    ]
     if len(row0) < 2 or len(leaves) < 3 or any(_NUMBER.match(t.strip()) for t in leaves):
         return grid
 
@@ -71,11 +80,17 @@ def repair_flat_header(grid: dict) -> dict:
     while strays < len(rest) and any(_same(rest[-1 - strays], t) for t in leaves):
         strays += 1
     groups = rest[: len(rest) - strays]
-    leaves = leaves + rest[len(rest) - strays:]
+    leaves = leaves + rest[len(rest) - strays :]
     n = len(num_cols)
     # The shortest period with which the entries repeat, if they repeat.
-    k = next((k for k in range(2, n) if all(_same(leaves[i], leaves[i + k]) for i in range(n - k))), None) \
-        if len(leaves) == n else None
+    k = (
+        next(
+            (k for k in range(2, n) if all(_same(leaves[i], leaves[i + k]) for i in range(n - k))),
+            None,
+        )
+        if len(leaves) == n
+        else None
+    )
     if not groups or k is None:
         return grid
     # The full groups are on the label side; at the edge of the page (where the table continues
@@ -89,12 +104,24 @@ def repair_flat_header(grid: dict) -> dict:
         return grid
     ordered = num_cols if label_left else num_cols[::-1]
 
-    new_head = [{"r": 0, "c": label_cols[0], "rowspan": 2, "colspan": len(label_cols), "text": title}]
+    new_head = [
+        {"r": 0, "c": label_cols[0], "rowspan": 2, "colspan": len(label_cols), "text": title}
+    ]
     at = 0
     for text, span in zip(groups, spans):
-        new_head.append({"r": 0, "c": min(ordered[at:at + span]), "rowspan": 1, "colspan": span, "text": text})
+        new_head.append(
+            {"r": 0, "c": min(ordered[at : at + span]), "rowspan": 1, "colspan": span, "text": text}
+        )
         at += span
     new_head += [{"r": 0, "c": c, "rowspan": 1, "colspan": 1, "text": ""} for c in ordered[at:]]
-    new_head += [{"r": 1, "c": c, "rowspan": 1, "colspan": 1, "text": t} for c, t in zip(ordered, leaves)]
-    new_head += [{"r": r, "c": c, "rowspan": 1, "colspan": 1, "text": ""} for r in (0, 1) for c in spare]
-    return {**grid, "cells": sorted(new_head, key=lambda c: (c["r"], c["c"])) + [c for c in cells if c["r"] >= 2]}
+    new_head += [
+        {"r": 1, "c": c, "rowspan": 1, "colspan": 1, "text": t} for c, t in zip(ordered, leaves)
+    ]
+    new_head += [
+        {"r": r, "c": c, "rowspan": 1, "colspan": 1, "text": ""} for r in (0, 1) for c in spare
+    ]
+    return {
+        **grid,
+        "cells": sorted(new_head, key=lambda c: (c["r"], c["c"]))
+        + [c for c in cells if c["r"] >= 2],
+    }

@@ -11,8 +11,8 @@
  * imports it (today: only its test).
  */
 import { useRef, useState } from 'react'
-import type { Axis } from '../../lib/grid'
 import { useI18n } from '../../i18n'
+import type { Axis } from '../../lib/grid'
 
 /**
  * The table's crop with the proposed grid **on top**, draggable.
@@ -78,7 +78,8 @@ export default function TableGridOverlay({
   const normalised = (e: { clientX: number; clientY: number }, axis: Axis) => {
     const box = boxRef.current?.getBoundingClientRect()
     if (!box) return 0
-    const value = axis === 'v' ? (e.clientX - box.left) / box.width : (e.clientY - box.top) / box.height
+    const value =
+      axis === 'v' ? (e.clientX - box.left) / box.width : (e.clientY - box.top) / box.height
     return Math.min(1, Math.max(0, value))
   }
 
@@ -158,8 +159,7 @@ export default function TableGridOverlay({
     const support = supportOf(index)
     return support !== undefined && rows > 0 && support < WEAK * rows
   }
-  const isEdge = (axis: Axis, index: number) =>
-    index === 0 || index === lines(axis).length - 1
+  const isEdge = (axis: Axis, index: number) => index === 0 || index === lines(axis).length - 1
 
   const statusText = () => {
     if (arming) return t(arming === 'v' ? 'table.overlayArmV' : 'table.overlayArmH')
@@ -216,10 +216,26 @@ export default function TableGridOverlay({
           {t('table.overlayReject')}
         </button>
         <span className="mx-1 h-4 w-px bg-[color:var(--color-rule)]" />
-        <button type="button" className="btn btn-sm" onClick={() => setZoom((z) => Math.max(0.5, z - 0.25))} aria-label={t('table.zoomOut')}>−</button>
+        <button
+          type="button"
+          className="btn btn-sm"
+          onClick={() => setZoom((z) => Math.max(0.5, z - 0.25))}
+          aria-label={t('table.zoomOut')}
+        >
+          −
+        </button>
         <span className="mono w-10 text-center text-[11px]">{Math.round(zoom * 100)}%</span>
-        <button type="button" className="btn btn-sm" onClick={() => setZoom((z) => Math.min(6, z + 0.25))} aria-label={t('table.zoomIn')}>+</button>
-        <button type="button" className="btn btn-sm" onClick={() => setZoom(1)}>{t('table.resetZoom')}</button>
+        <button
+          type="button"
+          className="btn btn-sm"
+          onClick={() => setZoom((z) => Math.min(6, z + 0.25))}
+          aria-label={t('table.zoomIn')}
+        >
+          +
+        </button>
+        <button type="button" className="btn btn-sm" onClick={() => setZoom(1)}>
+          {t('table.resetZoom')}
+        </button>
       </div>
 
       {/* Limited height: the overlay lives together with the sheet below it in the content rail,
@@ -276,18 +292,18 @@ export default function TableGridOverlay({
               const live = selected?.axis === axis && selected.index === index
               const weak = isWeak(axis, index)
               const colour = live ? 'var(--color-sig)' : 'var(--color-ink)'
-              const along = axis === 'v'
-                ? { left: `${value * 100}%`, top: 0, bottom: 0, width: 0 }
-                : { top: `${value * 100}%`, left: 0, right: 0, height: 0 }
+              const along =
+                axis === 'v'
+                  ? { left: `${value * 100}%`, top: 0, bottom: 0, width: 0 }
+                  : { top: `${value * 100}%`, left: 0, right: 0, height: 0 }
               return (
                 <div
                   key={`${axis}${index}`}
                   role="button"
                   tabIndex={0}
-                  aria-label={t(
-                    axis === 'v' ? 'table.vlineAria' : 'table.hlineAria',
-                    { n: index + 1 },
-                  )}
+                  aria-label={t(axis === 'v' ? 'table.vlineAria' : 'table.hlineAria', {
+                    n: index + 1,
+                  })}
                   onPointerDown={onLinePointerDown(axis, index)}
                   // The click must not bubble up to the surface: there it means "I clicked the
                   // void", and it would deselect at once the boundary just grabbed — leaving
@@ -300,7 +316,11 @@ export default function TableGridOverlay({
                     if (e.key !== back && e.key !== fwd) return
                     e.preventDefault()
                     setSelected({ axis, index })
-                    onMove(axis, index, Math.min(1, Math.max(0, value + (e.key === fwd ? step : -step))))
+                    onMove(
+                      axis,
+                      index,
+                      Math.min(1, Math.max(0, value + (e.key === fwd ? step : -step))),
+                    )
                   }}
                   className="absolute"
                   style={{
@@ -308,8 +328,20 @@ export default function TableGridOverlay({
                     // The grab area is wider than the line: the boundary is grabbed where it is
                     // seen, not a pixel away.
                     ...(axis === 'v'
-                      ? { borderLeft: `1px ${weak ? 'dashed' : 'solid'} ${colour}`, paddingLeft: 4, marginLeft: -4, boxSizing: 'content-box' as const, cursor: 'col-resize' }
-                      : { borderTop: `1px ${weak ? 'dashed' : 'solid'} ${colour}`, paddingTop: 4, marginTop: -4, boxSizing: 'content-box' as const, cursor: 'row-resize' }),
+                      ? {
+                          borderLeft: `1px ${weak ? 'dashed' : 'solid'} ${colour}`,
+                          paddingLeft: 4,
+                          marginLeft: -4,
+                          boxSizing: 'content-box' as const,
+                          cursor: 'col-resize',
+                        }
+                      : {
+                          borderTop: `1px ${weak ? 'dashed' : 'solid'} ${colour}`,
+                          paddingTop: 4,
+                          marginTop: -4,
+                          boxSizing: 'content-box' as const,
+                          cursor: 'row-resize',
+                        }),
                     zIndex: live ? 2 : 1,
                   }}
                 />

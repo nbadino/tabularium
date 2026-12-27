@@ -6,12 +6,19 @@
  * same one the next step's panels will apply (`destinationVerdict`): no clickable option leads to
  * a refusal.
  */
-import { localRuntimeLabel } from '../../lib/vocab'
-import type { SystemInfo } from '../../lib/types'
+
 import { useI18n } from '../../i18n'
-import { Badge, Module } from '../ui'
+import type { SystemInfo } from '../../lib/types'
+import { localRuntimeLabel } from '../../lib/vocab'
 import { IconWarn } from '../icons'
-import { destinationVerdict, orderedDestinations, recommendedDestination, type Destination, type ModelItem } from './registry'
+import { Badge, Module } from '../ui'
+import {
+  type Destination,
+  destinationVerdict,
+  type ModelItem,
+  orderedDestinations,
+  recommendedDestination,
+} from './registry'
 
 interface DestinationPickerProps {
   model: ModelItem
@@ -26,8 +33,13 @@ export function DestinationPicker({ model, selected, caps, onSelect }: Destinati
   const machine = caps?.local_compute
 
   return (
-    <Module tab={`2 · ${t('modelsHub.step.destination')}`} aux={<span className="text-[11px] font-semibold">{model.display_name}</span>}>
-      <p className="max-w-[72ch] text-[12px] text-[color:var(--color-ink-2)]">{t('modelsHub.chooseDestinationHint')}</p>
+    <Module
+      tab={`2 · ${t('modelsHub.step.destination')}`}
+      aux={<span className="text-[11px] font-semibold">{model.display_name}</span>}
+    >
+      <p className="max-w-[72ch] text-[12px] text-[color:var(--color-ink-2)]">
+        {t('modelsHub.chooseDestinationHint')}
+      </p>
 
       {/* What this machine can do, before the user chooses: without this, "Local" always looks
           possible and the refusal arrives after the click. */}
@@ -66,7 +78,9 @@ export function DestinationPicker({ model, selected, caps, onSelect }: Destinati
               }`}
             >
               <span className="flex flex-wrap items-center gap-2">
-                <span className={`text-[14px] font-bold ${verdict.ok ? '' : 'text-[color:var(--color-ink-3)]'}`}>
+                <span
+                  className={`text-[14px] font-bold ${verdict.ok ? '' : 'text-[color:var(--color-ink-3)]'}`}
+                >
                   {t(`recognition.provider.${dest}`)}
                 </span>
                 {isRecommended && <Badge tone="ok">{t('modelsHub.recommended')}</Badge>}
@@ -77,22 +91,28 @@ export function DestinationPicker({ model, selected, caps, onSelect }: Destinati
                 <>
                   <span className="mt-1 block text-[12px] text-[color:var(--color-ink)]">
                     {dest === 'local'
-                      ? t('modelsHub.dest.localBody', { runtime: localRuntimeLabel(model.local.runtime) })
+                      ? t('modelsHub.dest.localBody', {
+                          runtime: localRuntimeLabel(model.local.runtime),
+                        })
                       : t(`modelsHub.dest.${dest}Body`)}
                   </span>
                   <span className="mt-2 block border-t border-[color:var(--color-rule)] pt-1.5 text-[11px] text-[color:var(--color-ink-2)]">
                     <span className="lbl !mb-0 inline">{t('modelsHub.youWillNeed')}</span>{' '}
                     {dest === 'local' && model.local.runtime === 'mlx-vlm'
-                      ? t('modelsHub.dest.localNeedsMlx', { repo: model.local.mlx_repo ?? model.hf_repo })
+                      ? t('modelsHub.dest.localNeedsMlx', {
+                          repo: model.local.mlx_repo ?? model.hf_repo,
+                        })
                       : dest === 'local' && model.local.runtime === 'onnxruntime'
                         ? t('modelsHub.dest.localNeedsOnnx', {
-                            size: model.approx_size_gb != null ? `~${model.approx_size_gb} GB` : '—',
+                            size:
+                              model.approx_size_gb != null ? `~${model.approx_size_gb} GB` : '—',
                           })
-                      : dest === 'local'
-                        ? t('modelsHub.dest.localNeedsVllm', {
-                            size: model.approx_size_gb != null ? `~${model.approx_size_gb} GB` : '—',
-                          })
-                        : t(`modelsHub.dest.${dest}Needs`)}
+                        : dest === 'local'
+                          ? t('modelsHub.dest.localNeedsVllm', {
+                              size:
+                                model.approx_size_gb != null ? `~${model.approx_size_gb} GB` : '—',
+                            })
+                          : t(`modelsHub.dest.${dest}Needs`)}
                   </span>
                   {dest === 'local' && model.vram_warning && (
                     <span className="mt-1.5 flex items-start gap-1 text-[11px] text-[color:var(--color-warn)]">

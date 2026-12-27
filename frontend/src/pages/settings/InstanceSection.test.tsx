@@ -3,13 +3,14 @@
  * OIDC is configured by the administrator from this panel, and the client secret is
  * write-only: it is sent when typed, never rendered back.
  */
-import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
+
 import { cleanup, render, screen, waitFor } from '@testing-library/react'
 import userEvent from '@testing-library/user-event'
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import '@testing-library/jest-dom/vitest'
 import { MemoryRouter } from 'react-router'
-import InstanceSection from './InstanceSection'
 import { apiGet, apiPut } from '../../lib/api'
+import InstanceSection from './InstanceSection'
 
 vi.mock('../../app/auth', () => ({
   useAuth: () => ({ enabled: true }),

@@ -1,43 +1,67 @@
-import { useEffect, useMemo, useRef, useState } from 'react'
 import { useQuery, useQueryClient } from '@tanstack/react-query'
-import { takeUpload } from '../app/pendingUpload'
-import { projectPath } from '../app/projectPaths'
 import type { FormEvent, InputHTMLAttributes, ReactNode } from 'react'
+import { useEffect, useMemo, useRef, useState } from 'react'
 import { Link, useNavigate, useParams, useSearchParams } from 'react-router'
-import { apiDelete, apiGet, apiPatch, apiPost, apiPut } from '../lib/api'
-import { POLLING_QUERY_DEFAULTS, queryKeys } from '../lib/queries'
-import { MANUAL_PAGE_STATUSES, PAGE_TYPES } from '../lib/types'
-import type { PageItem, PrefillEngines, Project, RecognitionRun, ScanReport, UploadCheck } from '../lib/types'
-import { pageTypeLabel, pages as pagesN, statusLabel, STATUS_TONE } from '../lib/vocab'
-import { Badge, ErrorNotice, Field, Loading, Menu, Modal, Module, Select, WarnNotice } from '../app/ui'
-import { PAGES_MIME, PageWall } from '../app/PageWall'
-import { useInference } from '../app/inference'
-import { defaultEngine } from '../lib/defaultEngine'
-import { primaryAction } from '../lib/primaryAction'
-import ShareDialog from '../app/ShareDialog'
-import ExportDialog from '../app/ExportDialog'
-import { useConfirm } from '../app/confirm'
-import { useAuth, useCanAdminister } from '../app/auth'
-import { IconCheck, IconEnv, IconScan, IconTrash, IconUsers } from '../app/icons'
-import { getLocale, useI18n, tn } from '../i18n'
 import { writeActiveProject } from '../app/activeProject'
-import { accessLabel, projectAccess } from '../app/projectAccess'
-import { cleanRelPath, pageLabel, sortPagesByName } from '../lib/pageLabel'
-import { API_BASE } from '../lib/endpoints'
-import ZipImportDialog, { Bar as ProgressBar } from '../app/ZipImportDialog'
-import IiifImportDialog from '../app/IiifImportDialog'
-import XmlImportDialog from '../app/XmlImportDialog'
+import { useAuth, useCanAdminister } from '../app/auth'
+import { CollectionNameDialog, DeleteCollectionDialog } from '../app/CollectionDialogs'
+import CollectionsPanel from '../app/CollectionsPanel'
+import type { CollectionFilter } from '../app/collections'
+import { matchesCollection, parseCollectionFilter, useCollections } from '../app/collections'
+import { useConfirm } from '../app/confirm'
+import ExportDialog from '../app/ExportDialog'
 import type { IiifJob } from '../app/IiifImportDialog'
+import IiifImportDialog from '../app/IiifImportDialog'
+import { IconCheck, IconEnv, IconScan, IconTrash, IconUsers } from '../app/icons'
+import { useInference } from '../app/inference'
+import { PAGES_MIME, PageWall } from '../app/PageWall'
+import { takeUpload } from '../app/pendingUpload'
+import { accessLabel, projectAccess } from '../app/projectAccess'
+import { projectPath } from '../app/projectPaths'
+import ShareDialog from '../app/ShareDialog'
+import {
+  Badge,
+  ErrorNotice,
+  Field,
+  Loading,
+  Menu,
+  Modal,
+  Module,
+  Select,
+  WarnNotice,
+} from '../app/ui'
+import XmlImportDialog from '../app/XmlImportDialog'
+import ZipImportDialog, { Bar as ProgressBar } from '../app/ZipImportDialog'
+import { getLocale, tn, useI18n } from '../i18n'
+import { apiDelete, apiGet, apiPatch, apiPost, apiPut } from '../lib/api'
+import { defaultEngine } from '../lib/defaultEngine'
+import { API_BASE } from '../lib/endpoints'
+import { describeError } from '../lib/errors'
+import { cleanRelPath, pageLabel, sortPagesByName } from '../lib/pageLabel'
+import { lastPageId, mergeNewPages } from '../lib/pageList'
+import { primaryAction } from '../lib/primaryAction'
+import { POLLING_QUERY_DEFAULTS, queryKeys } from '../lib/queries'
+import type {
+  CollectionItem,
+  PageItem,
+  PrefillEngines,
+  Project,
+  RecognitionRun,
+  ScanReport,
+  UploadCheck,
+} from '../lib/types'
+import { MANUAL_PAGE_STATUSES, PAGE_TYPES } from '../lib/types'
+import {
+  batchFiles,
+  CHECK_CHUNK,
+  mergeReports,
+  sendWithRetry,
+  sortFilesByName,
+  splitByCheck,
+} from '../lib/uploadBatches'
+import { pages as pagesN, pageTypeLabel, STATUS_TONE, statusLabel } from '../lib/vocab'
 import type { ZipJob } from '../lib/zipImport'
 import { isZip } from '../lib/zipImport'
-import CollectionsPanel from '../app/CollectionsPanel'
-import { CollectionNameDialog, DeleteCollectionDialog } from '../app/CollectionDialogs'
-import { matchesCollection, parseCollectionFilter, useCollections } from '../app/collections'
-import type { CollectionFilter } from '../app/collections'
-import type { CollectionItem } from '../lib/types'
-import { describeError } from '../lib/errors'
-import { CHECK_CHUNK, batchFiles, mergeReports, sendWithRetry, sortFilesByName, splitByCheck } from '../lib/uploadBatches'
-import { lastPageId, mergeNewPages } from '../lib/pageList'
 
 /** Scoped per authenticated user and project so another account never inherits a previous scan report. */
 const reportKey = (userId: string | number, id: number) => `tabularium.scanReport.${userId}.${id}`
@@ -58,7 +82,8 @@ function cleanErrorPath(entry: string): string {
 }
 
 /** Files from outside: a page thumbnail dragged onto a collection also carries its image as a file. */
-const carriesFiles = (data: DataTransfer) => data.types.includes('Files') && !data.types.includes(PAGES_MIME)
+const carriesFiles = (data: DataTransfer) =>
+  data.types.includes('Files') && !data.types.includes(PAGES_MIME)
 
 export default function ProjectDetailPage() {
   const { t } = useI18n()
@@ -77,7 +102,11 @@ export default function ProjectDetailPage() {
   const [pageLimit, setPageLimit] = useState(50)
   const auth = useAuth()
   const reportUserId = auth.user?.id ?? 'local'
-  const [scanProgress, setScanProgress] = useState<{ current: number; total: number; file?: string }>({ current: 0, total: 0 })
+  const [scanProgress, setScanProgress] = useState<{
+    current: number
+    total: number
+    file?: string
+  }>({ current: 0, total: 0 })
   const queryClient = useQueryClient()
   const [report, setReport] = useState<ScanReport | null>(() => loadReport(reportUserId, projectId))
   const [error, setError] = useState<unknown>(null)
@@ -94,7 +123,11 @@ export default function ProjectDetailPage() {
   // Files sent so far in an upload, to show where a long one is.
   const [uploadProgress, setUploadProgress] = useState<{ sent: number; total: number } | null>(null)
   // A folder checked against the project without uploading: what it still lacks.
-  const [folderCheck, setFolderCheck] = useState<{ folder: string; total: number; missing: File[] } | null>(null)
+  const [folderCheck, setFolderCheck] = useState<{
+    folder: string
+    total: number
+    missing: File[]
+  } | null>(null)
   const [uploading, setUploading] = useState(false)
   // The ZIP import running in the background, shown after its dialog is closed.
   const [zipJob, setZipJob] = useState<{ name: string; job: ZipJob } | null>(null)
@@ -134,7 +167,9 @@ export default function ProjectDetailPage() {
 
   // A file dropped beside the drop area must not replace the app with the file.
   useEffect(() => {
-    const cancel = (e: DragEvent) => { if (e.dataTransfer && carriesFiles(e.dataTransfer)) e.preventDefault() }
+    const cancel = (e: DragEvent) => {
+      if (e.dataTransfer && carriesFiles(e.dataTransfer)) e.preventDefault()
+    }
     window.addEventListener('dragover', cancel)
     window.addEventListener('drop', cancel)
     return () => {
@@ -158,17 +193,37 @@ export default function ProjectDetailPage() {
     setPageLimit(50)
     setSelected(new Set())
     apiGet<Project>(`/projects/${projectId}`)
-      .then((p) => { if (!alive) return; setProject(p); writeActiveProject(p.id) })
-      .catch((e) => { if (alive) setError(e) })
-      .finally(() => { if (alive) setProjectLoading(false) })
+      .then((p) => {
+        if (!alive) return
+        setProject(p)
+        writeActiveProject(p.id)
+      })
+      .catch((e) => {
+        if (alive) setError(e)
+      })
+      .finally(() => {
+        if (alive) setProjectLoading(false)
+      })
     apiGet<{ items: PageItem[] }>(`/projects/${projectId}/pages`)
-      .then((r) => { if (alive) setPages(r.items) })
-      .catch((e) => { if (alive) setError(e) })
-      .finally(() => { if (alive) setPagesLoading(false) })
+      .then((r) => {
+        if (alive) setPages(r.items)
+      })
+      .catch((e) => {
+        if (alive) setError(e)
+      })
+      .finally(() => {
+        if (alive) setPagesLoading(false)
+      })
     apiGet<PrefillEngines>('/system/prefill-engines')
-      .then((e) => { if (alive) setEngines(e) })
-      .catch(() => { if (alive) setEngines(null) })
-    return () => { alive = false }
+      .then((e) => {
+        if (alive) setEngines(e)
+      })
+      .catch(() => {
+        if (alive) setEngines(null)
+      })
+    return () => {
+      alive = false
+    }
   }, [projectId, reloadKey])
 
   const scan = async () => {
@@ -178,15 +233,32 @@ export default function ProjectDetailPage() {
     setReport(null)
     try {
       const started = await apiPost<{ job_id: string }>(`/projects/${projectId}/scan/start`)
-      let job: { status: string; report?: ScanReport; error?: string; current?: number; total?: number; current_file?: string } = { status: 'running' }
+      let job: {
+        status: string
+        report?: ScanReport
+        error?: string
+        current?: number
+        total?: number
+        current_file?: string
+      } = { status: 'running' }
       for (;;) {
         await new Promise((resolve) => window.setTimeout(resolve, 500))
         job = await apiGet<typeof job>(`/projects/${projectId}/scan/jobs/${started.job_id}`)
-        setScanProgress({ current: job.current ?? 0, total: job.total ?? 0, file: job.current_file })
+        setScanProgress({
+          current: job.current ?? 0,
+          total: job.total ?? 0,
+          file: job.current_file,
+        })
         if (job.status !== 'running') break
       }
       if (job.status === 'error') throw new Error(job.error || 'Scansione fallita')
-      const rep = job.report ?? { found_files: 0, registered: 0, duplicates: 0, unsupported: 0, errors: [] }
+      const rep = job.report ?? {
+        found_files: 0,
+        registered: 0,
+        duplicates: 0,
+        unsupported: 0,
+        errors: [],
+      }
       if ((rep.missing ?? 0) > 0) {
         const confirmed = await confirm({
           title: t('project.missingPagesTitle'),
@@ -225,7 +297,8 @@ export default function ProjectDetailPage() {
     return { present, missing }
   }
 
-  const folderName = (files: File[]) => files[0]?.webkitRelativePath?.split('/')[0] || files[0]?.name || ''
+  const folderName = (files: File[]) =>
+    files[0]?.webkitRelativePath?.split('/')[0] || files[0]?.name || ''
 
   const resetInputs = () => {
     if (folderInputRef.current) folderInputRef.current.value = ''
@@ -238,7 +311,10 @@ export default function ProjectDetailPage() {
    * sending, a batch that fails is sent again, and one that still fails is named in the
    * report: sending the same folder again then uploads only what is missing.
    */
-  const uploadFolder = async (input: FileList | File[] | null, { checked = false }: { checked?: boolean } = {}) => {
+  const uploadFolder = async (
+    input: FileList | File[] | null,
+    { checked = false }: { checked?: boolean } = {},
+  ) => {
     if (!input || input.length === 0 || uploading) return
     const all = Array.from(input)
     const zips = all.filter(isZip)
@@ -255,13 +331,26 @@ export default function ProjectDetailPage() {
     setReport(null)
     try {
       let toSend = files
-      let rep: ScanReport = { found_files: 0, registered: 0, duplicates: 0, unsupported: 0, errors: [], already_present: [], failed: [] }
+      let rep: ScanReport = {
+        found_files: 0,
+        registered: 0,
+        duplicates: 0,
+        unsupported: 0,
+        errors: [],
+        already_present: [],
+        failed: [],
+      }
       if (!checked) {
         setUploadProgress({ sent: 0, total: files.length })
         try {
           const split = await checkFiles(files)
           toSend = split.missing
-          rep = { ...rep, found_files: split.present.length, duplicates: split.present.length, already_present: split.present.map((f) => f.name) }
+          rep = {
+            ...rep,
+            found_files: split.present.length,
+            duplicates: split.present.length,
+            already_present: split.present.map((f) => f.name),
+          }
         } catch {
           // The check is an optimisation: the server skips files it already has anyway.
           toSend = files
@@ -275,27 +364,59 @@ export default function ProjectDetailPage() {
       // Batches keep each request under Cloudflare's 100 MB body limit.
       for (const batch of batchFiles(toSend)) {
         if (stop != null) {
-          rep = mergeReports(rep, { found_files: batch.length, registered: 0, duplicates: 0, unsupported: 0, errors: [], failed: batch.map((f) => f.name) })
+          rep = mergeReports(rep, {
+            found_files: batch.length,
+            registered: 0,
+            duplicates: 0,
+            unsupported: 0,
+            errors: [],
+            failed: batch.map((f) => f.name),
+          })
           continue
         }
         try {
           const response = await sendWithRetry(() => {
             const form = new FormData()
-            batch.forEach((file) => form.append('files', file, file.webkitRelativePath || file.name))
-            return fetch(`${API_BASE}/projects/${projectId}/import-upload${into}`, { method: 'POST', headers: { 'Accept-Language': getLocale() }, body: form })
+            for (const file of batch) {
+              form.append('files', file, file.webkitRelativePath || file.name)
+            }
+            return fetch(`${API_BASE}/projects/${projectId}/import-upload${into}`, {
+              method: 'POST',
+              headers: { 'Accept-Language': getLocale() },
+              body: form,
+            })
           })
           if (response.ok) {
-            rep = mergeReports(rep, await response.json() as ScanReport)
+            rep = mergeReports(rep, (await response.json()) as ScanReport)
           } else {
-            const failed: ScanReport = { found_files: batch.length, registered: 0, duplicates: 0, unsupported: 0, errors: [], failed: batch.map((f) => f.name) }
+            const failed: ScanReport = {
+              found_files: batch.length,
+              registered: 0,
+              duplicates: 0,
+              unsupported: 0,
+              errors: [],
+              failed: batch.map((f) => f.name),
+            }
             rep = mergeReports(rep, failed)
             // A refusal (expired session, no access, too large) will refuse every batch.
             if (response.status < 500 && response.status !== 408 && response.status !== 429) {
-              stop = new Error(t('project.importFailed', { status: response.status, detail: await response.text() }))
+              stop = new Error(
+                t('project.importFailed', {
+                  status: response.status,
+                  detail: await response.text(),
+                }),
+              )
             }
           }
         } catch {
-          rep = mergeReports(rep, { found_files: batch.length, registered: 0, duplicates: 0, unsupported: 0, errors: [], failed: batch.map((f) => f.name) })
+          rep = mergeReports(rep, {
+            found_files: batch.length,
+            registered: 0,
+            duplicates: 0,
+            unsupported: 0,
+            errors: [],
+            failed: batch.map((f) => f.name),
+          })
         }
         sent += batch.length
         setUploadProgress({ sent, total: toSend.length })
@@ -306,7 +427,9 @@ export default function ProjectDetailPage() {
       sessionStorage.setItem(reportKey(reportUserId, projectId), JSON.stringify(rep))
       setPages((await apiGet<{ items: PageItem[] }>(`/projects/${projectId}/pages`)).items)
       void refreshCollections()
-    } catch (e) { setError(e) } finally {
+    } catch (e) {
+      setError(e)
+    } finally {
       setUploading(false)
       setUploadProgress(null)
       resetInputs()
@@ -328,7 +451,9 @@ export default function ProjectDetailPage() {
     try {
       const { missing } = await checkFiles(files)
       setFolderCheck({ folder: folderName(files), total: files.length, missing })
-    } catch (e) { setError(e) } finally {
+    } catch (e) {
+      setError(e)
+    } finally {
       setUploading(false)
       resetInputs()
     }
@@ -425,7 +550,9 @@ export default function ProjectDetailPage() {
         return next
       })
       void refreshCollections()
-      apiGet<Project>(`/projects/${projectId}`).then(setProject).catch(() => undefined)
+      apiGet<Project>(`/projects/${projectId}`)
+        .then(setProject)
+        .catch(() => undefined)
     } catch (e) {
       setError(e)
     }
@@ -469,11 +596,17 @@ export default function ProjectDetailPage() {
     setError(null)
     setApproveNotice(null)
     try {
-      const res = await apiPost<{ approved: number; confirmed_blocks: number; skipped_count: number }>(
-        `/projects/${projectId}/pages/approve`,
-        { page_ids: pageIds, confirm_drafts: approveDrafts },
+      const res = await apiPost<{
+        approved: number
+        confirmed_blocks: number
+        skipped_count: number
+      }>(`/projects/${projectId}/pages/approve`, {
+        page_ids: pageIds,
+        confirm_drafts: approveDrafts,
+      })
+      setApproveNotice(
+        t('project.approveResult', { approved: res.approved, skipped: res.skipped_count }),
       )
-      setApproveNotice(t('project.approveResult', { approved: res.approved, skipped: res.skipped_count }))
       setSelected(new Set())
       await refreshPages()
     } catch (e) {
@@ -483,7 +616,10 @@ export default function ProjectDetailPage() {
     }
   }
 
-  const engine = defaultEngine(engines ? { recommended: engines.recommended, ocrAvailable: !!engines.ocr?.available } : null, inference)
+  const engine = defaultEngine(
+    engines ? { recommended: engines.recommended, ocrAvailable: !!engines.ocr?.available } : null,
+    inference,
+  )
 
   // One click from "pages added" to "pages read": the same request as the
   // Recognitions tab, on the pages no engine has read yet (so no drafts to replace).
@@ -522,10 +658,15 @@ export default function ProjectDetailPage() {
 
   // The pages of the collection being looked at (all of them without a filter).
   // In file-name order, so a gap in an uploaded folder shows where it is.
-  const scopedPages = useMemo(() => sortPagesByName(pages.filter((page) => matchesCollection(page, collectionFilter))), [pages, collectionFilter])
+  const scopedPages = useMemo(
+    () => sortPagesByName(pages.filter((page) => matchesCollection(page, collectionFilter))),
+    [pages, collectionFilter],
+  )
   const filteredPages = useMemo(() => {
     const query = pageQuery.trim().toLocaleLowerCase()
-    return query ? scopedPages.filter((page) => pageLabel(page).toLocaleLowerCase().includes(query)) : scopedPages
+    return query
+      ? scopedPages.filter((page) => pageLabel(page).toLocaleLowerCase().includes(query))
+      : scopedPages
   }, [scopedPages, pageQuery])
 
   const selectCollection = (filter: CollectionFilter) => {
@@ -538,12 +679,18 @@ export default function ProjectDetailPage() {
     if (!pageIds.length) return
     setError(null)
     try {
-      await apiPost(`/projects/${projectId}/pages/collection`, { page_ids: pageIds, collection_id: target })
+      await apiPost(`/projects/${projectId}/pages/collection`, {
+        page_ids: pageIds,
+        collection_id: target,
+      })
       const ids = new Set(pageIds)
       setPages((cur) => cur.map((p) => (ids.has(p.id) ? { ...p, collection_id: target } : p)))
       setSelected(new Set())
       // A collection created a moment ago is not in `collections` yet: its name comes with the call.
-      const name = target == null ? t('collections.none') : targetName ?? collections?.collections.find((c) => c.id === target)?.name ?? ''
+      const name =
+        target == null
+          ? t('collections.none')
+          : (targetName ?? collections?.collections.find((c) => c.id === target)?.name ?? '')
       setMoveNotice(tn('collections.moved', pageIds.length, { name }))
       await refreshCollections()
     } catch (e) {
@@ -559,7 +706,9 @@ export default function ProjectDetailPage() {
       if (nameDialog.collection) {
         await apiPatch(`/projects/${projectId}/collections/${nameDialog.collection.id}`, { name })
       } else {
-        const created = await apiPost<CollectionItem>(`/projects/${projectId}/collections`, { name })
+        const created = await apiPost<CollectionItem>(`/projects/${projectId}/collections`, {
+          name,
+        })
         // Pages picked before creating the collection go into it.
         if (selected.size) await movePages([...selected], created.id, created.name)
       }
@@ -576,7 +725,9 @@ export default function ProjectDetailPage() {
     if (!deleteDialog) return
     setDialogBusy(true)
     try {
-      await apiDelete(`/projects/${projectId}/collections/${deleteDialog.id}?pages=${mode}${mode === 'delete' ? '&confirm=true' : ''}`)
+      await apiDelete(
+        `/projects/${projectId}/collections/${deleteDialog.id}?pages=${mode}${mode === 'delete' ? '&confirm=true' : ''}`,
+      )
       if (collectionFilter === deleteDialog.id) selectCollection('all')
       await refreshPages()
       await refreshCollections()
@@ -595,18 +746,26 @@ export default function ProjectDetailPage() {
       await apiPut(`/projects/${projectId}/collections/${collectionId}/cover`, { page_id: pageId })
       setSelected(new Set())
       const name = collections?.collections.find((c) => c.id === collectionId)?.name ?? ''
-      setMoveNotice(t(pageId == null ? 'collections.coverCleared' : 'collections.coverSet', { name }))
+      setMoveNotice(
+        t(pageId == null ? 'collections.coverCleared' : 'collections.coverSet', { name }),
+      )
       await refreshCollections()
     } catch (e) {
       setError(e)
     }
   }
   // "Use as cover" needs one page that already sits in a collection.
-  const coverCandidate = selected.size === 1 ? pages.find((p) => selected.has(p.id) && p.collection_id != null) ?? null : null
-  const coverCollection = coverCandidate ? collections?.collections.find((c) => c.id === coverCandidate.collection_id) ?? null : null
+  const coverCandidate =
+    selected.size === 1
+      ? (pages.find((p) => selected.has(p.id) && p.collection_id != null) ?? null)
+      : null
+  const coverCollection = coverCandidate
+    ? (collections?.collections.find((c) => c.id === coverCandidate.collection_id) ?? null)
+    : null
 
   const allSelected = scopedPages.length > 0 && scopedPages.every((p) => selected.has(p.id))
-  const toggleAll = () => setSelected(allSelected ? new Set() : new Set(scopedPages.map((p) => p.id)))
+  const toggleAll = () =>
+    setSelected(allSelected ? new Set() : new Set(scopedPages.map((p) => p.id)))
   const toggleOne = (pid: number) =>
     setSelected((cur) => {
       const next = new Set(cur)
@@ -620,16 +779,44 @@ export default function ProjectDetailPage() {
   const td = 'px-2 py-1 align-middle'
   const errorCount = useMemo(() => report?.errors.length ?? 0, [report])
 
-  if (!project && projectLoading) return <div className="p-3"><Loading label={t('common.loading')} /></div>
+  if (!project && projectLoading)
+    return (
+      <div className="p-3">
+        <Loading label={t('common.loading')} />
+      </div>
+    )
 
   const dropAnywhere = canEdit && pages.length > 0
   return (
     <div
       className="p-3 data-[dragging]:outline-2 data-[dragging]:outline-dashed data-[dragging]:outline-[color:var(--color-sig)]"
       data-dragging={(dropAnywhere && dragging) || undefined}
-      onDragOver={dropAnywhere ? (e) => { if (carriesFiles(e.dataTransfer)) { e.preventDefault(); setDragging(true) } } : undefined}
-      onDragLeave={dropAnywhere ? (e) => { if (!e.currentTarget.contains(e.relatedTarget as Node | null)) setDragging(false) } : undefined}
-      onDrop={dropAnywhere ? (e) => { e.preventDefault(); setDragging(false); if (carriesFiles(e.dataTransfer)) void uploadFolder(e.dataTransfer.files) } : undefined}
+      onDragOver={
+        dropAnywhere
+          ? (e) => {
+              if (carriesFiles(e.dataTransfer)) {
+                e.preventDefault()
+                setDragging(true)
+              }
+            }
+          : undefined
+      }
+      onDragLeave={
+        dropAnywhere
+          ? (e) => {
+              if (!e.currentTarget.contains(e.relatedTarget as Node | null)) setDragging(false)
+            }
+          : undefined
+      }
+      onDrop={
+        dropAnywhere
+          ? (e) => {
+              e.preventDefault()
+              setDragging(false)
+              if (carriesFiles(e.dataTransfer)) void uploadFolder(e.dataTransfer.files)
+            }
+          : undefined
+      }
     >
       {zipQueue.length > 0 && (
         <ZipImportDialog
@@ -642,7 +829,9 @@ export default function ProjectDetailPage() {
           onImported={() => {
             void refreshPages()
             void refreshCollections()
-            apiGet<Project>(`/projects/${projectId}`).then(setProject).catch(() => undefined)
+            apiGet<Project>(`/projects/${projectId}`)
+              .then(setProject)
+              .catch(() => undefined)
           }}
         />
       )}
@@ -654,7 +843,9 @@ export default function ProjectDetailPage() {
           onImported={() => {
             void refreshPages()
             void refreshCollections()
-            apiGet<Project>(`/projects/${projectId}`).then(setProject).catch(() => undefined)
+            apiGet<Project>(`/projects/${projectId}`)
+              .then(setProject)
+              .catch(() => undefined)
           }}
         />
       )}
@@ -665,7 +856,9 @@ export default function ProjectDetailPage() {
           onImported={() => {
             void refreshPages()
             void refreshCollections()
-            apiGet<Project>(`/projects/${projectId}`).then(setProject).catch(() => undefined)
+            apiGet<Project>(`/projects/${projectId}`)
+              .then(setProject)
+              .catch(() => undefined)
           }}
         />
       )}
@@ -678,7 +871,14 @@ export default function ProjectDetailPage() {
           onClose={() => setExportOpen(false)}
         />
       )}
-      <input ref={filesInputRef} type="file" multiple accept=".jpg,.jpeg,.png,.bmp,.webp,.tif,.tiff,.pdf,.zip" className="hidden" onChange={(e) => void uploadFolder(e.target.files)} />
+      <input
+        ref={filesInputRef}
+        type="file"
+        multiple
+        accept=".jpg,.jpeg,.png,.bmp,.webp,.tif,.tiff,.pdf,.zip"
+        className="hidden"
+        onChange={(e) => void uploadFolder(e.target.files)}
+      />
       <input
         ref={folderInputRef}
         type="file"
@@ -702,18 +902,74 @@ export default function ProjectDetailPage() {
           </h1>
           <p className="mt-0.5 text-[12px] text-[color:var(--color-ink-2)]">
             {pagesLoading ? t('common.loading') : pagesN(pages.length)}
-            {auth.enabled && project && (project.access?.source === 'member' || (project.members_count ?? 1) > 1) && <> · {accessLabel(access)} · {t('team.ownerLine', { name: project.owner_name ?? t('team.noOwner') })}</>}
+            {auth.enabled &&
+              project &&
+              (project.access?.source === 'member' || (project.members_count ?? 1) > 1) && (
+                <>
+                  {' '}
+                  · {accessLabel(access)} ·{' '}
+                  {t('team.ownerLine', { name: project.owner_name ?? t('team.noOwner') })}
+                </>
+              )}
           </p>
         </div>
         <div className="ml-auto flex flex-wrap items-center gap-2">
           {canEdit && pages.length > 0 && (
-            <Menu label={uploading ? t('project.uploading') : busy ? t('project.scanBusy') : t('project.addPages')}>
-              <button type="button" className="menu-item" disabled={uploading} onClick={() => filesInputRef.current?.click()}>{t('workflow.importFiles')}</button>
-              <button type="button" className="menu-item" disabled={uploading} onClick={() => folderInputRef.current?.click()}>{t('project.chooseFolder')}</button>
-              <button type="button" className="menu-item" disabled={uploading} onClick={() => checkInputRef.current?.click()}>{t('project.checkFolder')}</button>
-              <button type="button" className="menu-item" disabled={iiifJob != null} onClick={() => setIiifOpen(true)}>{t('iiif.menu')}</button>
-              <button type="button" className="menu-item" onClick={() => setXmlImportOpen(true)}>{t('xmlImport.menu')}</button>
-              {project?.archive_dir && <button type="button" className="menu-item" disabled={busy} onClick={() => void scan()}><IconScan size={13} />{t('project.scan')}</button>}
+            <Menu
+              label={
+                uploading
+                  ? t('project.uploading')
+                  : busy
+                    ? t('project.scanBusy')
+                    : t('project.addPages')
+              }
+            >
+              <button
+                type="button"
+                className="menu-item"
+                disabled={uploading}
+                onClick={() => filesInputRef.current?.click()}
+              >
+                {t('workflow.importFiles')}
+              </button>
+              <button
+                type="button"
+                className="menu-item"
+                disabled={uploading}
+                onClick={() => folderInputRef.current?.click()}
+              >
+                {t('project.chooseFolder')}
+              </button>
+              <button
+                type="button"
+                className="menu-item"
+                disabled={uploading}
+                onClick={() => checkInputRef.current?.click()}
+              >
+                {t('project.checkFolder')}
+              </button>
+              <button
+                type="button"
+                className="menu-item"
+                disabled={iiifJob != null}
+                onClick={() => setIiifOpen(true)}
+              >
+                {t('iiif.menu')}
+              </button>
+              <button type="button" className="menu-item" onClick={() => setXmlImportOpen(true)}>
+                {t('xmlImport.menu')}
+              </button>
+              {project?.archive_dir && (
+                <button
+                  type="button"
+                  className="menu-item"
+                  disabled={busy}
+                  onClick={() => void scan()}
+                >
+                  <IconScan size={13} />
+                  {t('project.scan')}
+                </button>
+              )}
             </Menu>
           )}
           {pages.length > 0 && (
@@ -734,6 +990,7 @@ export default function ProjectDetailPage() {
               <>
                 <hr className="menu-sep" />
                 <button
+                  type="button"
                   onClick={() => {
                     setTypedName('')
                     setConfirmingDelete(true)
@@ -760,59 +1017,124 @@ export default function ProjectDetailPage() {
         </div>
       )}
 
-      {canEdit && !pagesLoading && (() => {
-        const action = pages.length === 0 || scopedPages.length === 0 ? primaryAction(pages) : primaryAction(scopedPages)
-        if (action.kind === 'import') return (
-          <div
-            onDragOver={(e) => { e.preventDefault(); setDragging(true) }}
-            onDragLeave={(e) => { if (!e.currentTarget.contains(e.relatedTarget as Node | null)) setDragging(false) }}
-            onDrop={(e) => { e.preventDefault(); setDragging(false); void uploadFolder(e.dataTransfer.files) }}
-            data-dragging={dragging || undefined}
-            className="mb-4 flex flex-col items-center gap-2 border-2 border-dashed border-[color:var(--color-rule-strong)] px-6 py-12 text-center data-[dragging]:border-[color:var(--color-sig)] data-[dragging]:bg-[color:var(--color-fill)]"
-          >
-            <p className="text-[16px] font-semibold">{t('project.dropTitle')}</p>
-            <p className="max-w-[60ch] text-[12px] text-[color:var(--color-ink-2)]">{t('project.dropHint')}</p>
-            {project?.archive_dir && (
-              <p className="mono max-w-[70ch] break-all text-[12px] text-[color:var(--color-ink-2)]">
-                {t('project.sourceDirLabel', { path: project.archive_dir })}
-              </p>
-            )}
-            <div className="mt-2 flex flex-wrap justify-center gap-2">
-              {project?.archive_dir && (
-                <button type="button" className="btn btn-primary" disabled={busy} onClick={() => void scan()}>
-                  {busy ? t('project.scanBusy') : t('project.scan')}
-                </button>
-              )}
-              <button type="button" className={project?.archive_dir ? 'btn' : 'btn btn-primary'} disabled={uploading} onClick={() => filesInputRef.current?.click()}>
-                {uploading ? t('project.uploading') : t('project.chooseFiles')}
-              </button>
-              <button type="button" className="btn" disabled={uploading} onClick={() => folderInputRef.current?.click()}>{t('project.chooseFolder')}</button>
-              <button type="button" className="btn" disabled={iiifJob != null} onClick={() => setIiifOpen(true)}>{t('iiif.menu')}</button>
+      {canEdit &&
+        !pagesLoading &&
+        (() => {
+          const action =
+            pages.length === 0 || scopedPages.length === 0
+              ? primaryAction(pages)
+              : primaryAction(scopedPages)
+          if (action.kind === 'import')
+            return (
+              <div
+                onDragOver={(e) => {
+                  e.preventDefault()
+                  setDragging(true)
+                }}
+                onDragLeave={(e) => {
+                  if (!e.currentTarget.contains(e.relatedTarget as Node | null)) setDragging(false)
+                }}
+                onDrop={(e) => {
+                  e.preventDefault()
+                  setDragging(false)
+                  void uploadFolder(e.dataTransfer.files)
+                }}
+                data-dragging={dragging || undefined}
+                className="mb-4 flex flex-col items-center gap-2 border-2 border-dashed border-[color:var(--color-rule-strong)] px-6 py-12 text-center data-[dragging]:border-[color:var(--color-sig)] data-[dragging]:bg-[color:var(--color-fill)]"
+              >
+                <p className="text-[16px] font-semibold">{t('project.dropTitle')}</p>
+                <p className="max-w-[60ch] text-[12px] text-[color:var(--color-ink-2)]">
+                  {t('project.dropHint')}
+                </p>
+                {project?.archive_dir && (
+                  <p className="mono max-w-[70ch] break-all text-[12px] text-[color:var(--color-ink-2)]">
+                    {t('project.sourceDirLabel', { path: project.archive_dir })}
+                  </p>
+                )}
+                <div className="mt-2 flex flex-wrap justify-center gap-2">
+                  {project?.archive_dir && (
+                    <button
+                      type="button"
+                      className="btn btn-primary"
+                      disabled={busy}
+                      onClick={() => void scan()}
+                    >
+                      {busy ? t('project.scanBusy') : t('project.scan')}
+                    </button>
+                  )}
+                  <button
+                    type="button"
+                    className={project?.archive_dir ? 'btn' : 'btn btn-primary'}
+                    disabled={uploading}
+                    onClick={() => filesInputRef.current?.click()}
+                  >
+                    {uploading ? t('project.uploading') : t('project.chooseFiles')}
+                  </button>
+                  <button
+                    type="button"
+                    className="btn"
+                    disabled={uploading}
+                    onClick={() => folderInputRef.current?.click()}
+                  >
+                    {t('project.chooseFolder')}
+                  </button>
+                  <button
+                    type="button"
+                    className="btn"
+                    disabled={iiifJob != null}
+                    onClick={() => setIiifOpen(true)}
+                  >
+                    {t('iiif.menu')}
+                  </button>
+                </div>
+              </div>
+            )
+          const bar = (button: ReactNode, hint: string) => (
+            <div className="mb-4 flex flex-wrap items-center gap-x-4 gap-y-2 border-y border-[color:var(--color-rule)] py-3">
+              {button}
+              <span className="text-[12px] text-[color:var(--color-ink-2)]">{hint}</span>
             </div>
-          </div>
-        )
-        const bar = (button: ReactNode, hint: string) => (
-          <div className="mb-4 flex flex-wrap items-center gap-x-4 gap-y-2 border-y border-[color:var(--color-rule)] py-3">
-            {button}
-            <span className="text-[12px] text-[color:var(--color-ink-2)]">{hint}</span>
-          </div>
-        )
-        if (action.kind === 'recognize') return bar(
-          <button type="button" className="btn btn-primary" disabled={recognizing} onClick={() => void recognizeUnread(action.pageIds)}>
-            {tn('project.recognizeN', action.pageIds.length)}
-          </button>,
-          t('project.recognizeHint', { engine: engine === 'model' ? (inference.model || t('recognition.activeModel')) : t('recognition.localOcr') }),
-        )
-        if (action.kind === 'review') return bar(
-          <Link to={projectPath(projectId, 'studio', { page: action.firstPageId })} className="btn btn-primary no-underline">{tn('project.reviewN', action.count)}</Link>,
-          t('project.reviewHint'),
-        )
-        const allApproved = pages.length > 0 && pages.every((p) => p.status === 'approved' || p.status === 'exported')
-        return bar(
-          <Link to={projectPath(projectId, 'riconoscimenti')} className="btn btn-primary no-underline">{t('project.exportResults')}</Link>,
-          t(allApproved ? 'project.exportHint' : 'project.inProgressHint'),
-        )
-      })()}
+          )
+          if (action.kind === 'recognize')
+            return bar(
+              <button
+                type="button"
+                className="btn btn-primary"
+                disabled={recognizing}
+                onClick={() => void recognizeUnread(action.pageIds)}
+              >
+                {tn('project.recognizeN', action.pageIds.length)}
+              </button>,
+              t('project.recognizeHint', {
+                engine:
+                  engine === 'model'
+                    ? inference.model || t('recognition.activeModel')
+                    : t('recognition.localOcr'),
+              }),
+            )
+          if (action.kind === 'review')
+            return bar(
+              <Link
+                to={projectPath(projectId, 'studio', { page: action.firstPageId })}
+                className="btn btn-primary no-underline"
+              >
+                {tn('project.reviewN', action.count)}
+              </Link>,
+              t('project.reviewHint'),
+            )
+          const allApproved =
+            pages.length > 0 &&
+            pages.every((p) => p.status === 'approved' || p.status === 'exported')
+          return bar(
+            <Link
+              to={projectPath(projectId, 'riconoscimenti')}
+              className="btn btn-primary no-underline"
+            >
+              {t('project.exportResults')}
+            </Link>,
+            t(allApproved ? 'project.exportHint' : 'project.inProgressHint'),
+          )
+        })()}
 
       {busy && (
         <div className="mb-3">
@@ -828,7 +1150,14 @@ export default function ProjectDetailPage() {
               role="progressbar"
               aria-label={t('project.scanningLabel')}
             >
-              <div className="h-full animate-pulse bg-[color:var(--color-sig)] transition-[width] duration-300" style={{ width: scanProgress.total ? `${Math.max(3, (scanProgress.current / scanProgress.total) * 100)}%` : '25%' }} />
+              <div
+                className="h-full animate-pulse bg-[color:var(--color-sig)] transition-[width] duration-300"
+                style={{
+                  width: scanProgress.total
+                    ? `${Math.max(3, (scanProgress.current / scanProgress.total) * 100)}%`
+                    : '25%',
+                }}
+              />
             </div>
           </Module>
         </div>
@@ -836,8 +1165,16 @@ export default function ProjectDetailPage() {
 
       {uploadProgress && (
         <div role="status" className="mb-3 text-[13px]">
-          <p>{t('project.uploadProgress', { sent: uploadProgress.sent, total: uploadProgress.total })}</p>
-          <ProgressBar value={uploadProgress.total ? uploadProgress.sent / uploadProgress.total : 0} label={t('project.uploading')} />
+          <p>
+            {t('project.uploadProgress', {
+              sent: uploadProgress.sent,
+              total: uploadProgress.total,
+            })}
+          </p>
+          <ProgressBar
+            value={uploadProgress.total ? uploadProgress.sent / uploadProgress.total : 0}
+            label={t('project.uploading')}
+          />
         </div>
       )}
 
@@ -846,18 +1183,41 @@ export default function ProjectDetailPage() {
           <Module
             tab={t('project.checkFolder')}
             quiet
-            aux={<button type="button" className="btn btn-sm" onClick={() => setFolderCheck(null)}>{t('common.close')}</button>}
+            aux={
+              <button type="button" className="btn btn-sm" onClick={() => setFolderCheck(null)}>
+                {t('common.close')}
+              </button>
+            }
           >
             {folderCheck.missing.length === 0 ? (
-              <p className="text-[13px]">{t('project.checkAllPresent', { total: folderCheck.total, folder: folderCheck.folder })}</p>
+              <p className="text-[13px]">
+                {t('project.checkAllPresent', {
+                  total: folderCheck.total,
+                  folder: folderCheck.folder,
+                })}
+              </p>
             ) : (
               <>
-                <p className="text-[13px]">{tn('project.checkMissing', folderCheck.missing.length, { total: folderCheck.total, folder: folderCheck.folder })}</p>
+                <p className="text-[13px]">
+                  {tn('project.checkMissing', folderCheck.missing.length, {
+                    total: folderCheck.total,
+                    folder: folderCheck.folder,
+                  })}
+                </p>
                 <ul className="mono mt-2 max-h-48 overflow-auto text-[11px]">
-                  {folderCheck.missing.map((f, i) => <li key={i} className="break-all">{f.webkitRelativePath || f.name}</li>)}
+                  {folderCheck.missing.map((f, i) => (
+                    <li key={i} className="break-all">
+                      {f.webkitRelativePath || f.name}
+                    </li>
+                  ))}
                 </ul>
                 {canEdit && (
-                  <button type="button" className="btn btn-primary mt-2" disabled={uploading} onClick={() => void uploadFolder(folderCheck.missing, { checked: true })}>
+                  <button
+                    type="button"
+                    className="btn btn-primary mt-2"
+                    disabled={uploading}
+                    onClick={() => void uploadFolder(folderCheck.missing, { checked: true })}
+                  >
                     {tn('project.uploadMissing', folderCheck.missing.length)}
                   </button>
                 )}
@@ -869,17 +1229,32 @@ export default function ProjectDetailPage() {
 
       {iiifJob && !iiifOpen && (
         <div role="status" className="mb-3 text-[13px]">
-          <p>{iiifJob.label} · {t('iiif.downloading', { current: iiifJob.current, total: iiifJob.total })}</p>
-          <ProgressBar value={iiifJob.total ? iiifJob.current / iiifJob.total : 0} label={t('iiif.progress')} />
+          <p>
+            {iiifJob.label} ·{' '}
+            {t('iiif.downloading', { current: iiifJob.current, total: iiifJob.total })}
+          </p>
+          <ProgressBar
+            value={iiifJob.total ? iiifJob.current / iiifJob.total : 0}
+            label={t('iiif.progress')}
+          />
         </div>
       )}
 
       {zipJob && zipJob.job.total > 0 && zipQueue.length === 0 && (
         <div role="status" className="mb-3 text-[13px]">
-          <p>{zipJob.job.phase === 'registering'
-            ? t('zip.banner', { name: zipJob.name, current: zipJob.job.current, total: zipJob.job.total })
-            : t('zip.extracting', { current: zipJob.job.current, total: zipJob.job.total })}</p>
-          <ProgressBar value={zipJob.job.current / zipJob.job.total} label={t('zip.importingLabel')} />
+          <p>
+            {zipJob.job.phase === 'registering'
+              ? t('zip.banner', {
+                  name: zipJob.name,
+                  current: zipJob.job.current,
+                  total: zipJob.job.total,
+                })
+              : t('zip.extracting', { current: zipJob.job.current, total: zipJob.job.total })}
+          </p>
+          <ProgressBar
+            value={zipJob.job.current / zipJob.job.total}
+            label={t('zip.importingLabel')}
+          />
         </div>
       )}
 
@@ -927,7 +1302,11 @@ export default function ProjectDetailPage() {
           {(report.failed?.length ?? 0) > 0 && (
             <WarnNotice title={tn('project.failedCount', report.failed?.length ?? 0)}>
               <ul className="mono max-h-32 list-inside list-disc space-y-0.5 overflow-auto text-[11px]">
-                {report.failed?.map((name, i) => <li key={i} className="break-all">{name}</li>)}
+                {report.failed?.map((name, i) => (
+                  <li key={i} className="break-all">
+                    {name}
+                  </li>
+                ))}
               </ul>
               <p className="mt-1.5 text-[12px]">
                 <b className="font-semibold">{t('errors.whatToDo')}</b>
@@ -936,11 +1315,20 @@ export default function ProjectDetailPage() {
             </WarnNotice>
           )}
           {(report.already_present?.length ?? 0) > 0 && (
-            <Module tab={tn('project.alreadyPresentCount', report.already_present?.length ?? 0)} quiet>
+            <Module
+              tab={tn('project.alreadyPresentCount', report.already_present?.length ?? 0)}
+              quiet
+            >
               <details className="text-[12px]">
-                <summary className="cursor-pointer text-[color:var(--color-ink-2)]">{t('project.alreadyPresentBody')}</summary>
+                <summary className="cursor-pointer text-[color:var(--color-ink-2)]">
+                  {t('project.alreadyPresentBody')}
+                </summary>
                 <ul className="mono mt-1 max-h-32 overflow-auto text-[11px]">
-                  {report.already_present?.map((name, i) => <li key={i} className="break-all">{name}</li>)}
+                  {report.already_present?.map((name, i) => (
+                    <li key={i} className="break-all">
+                      {name}
+                    </li>
+                  ))}
                 </ul>
               </details>
             </Module>
@@ -975,7 +1363,10 @@ export default function ProjectDetailPage() {
           busy={dialogBusy}
           error={dialogError}
           onSubmit={(name) => void saveName(name)}
-          onClose={() => { setNameDialog(null); setDialogError(null) }}
+          onClose={() => {
+            setNameDialog(null)
+            setDialogError(null)
+          }}
         />
       )}
       {deleteDialog && (
@@ -988,348 +1379,498 @@ export default function ProjectDetailPage() {
         />
       )}
 
-      <div className={hasCollections && collections ? 'grid gap-4 md:grid-cols-[236px_minmax(0,1fr)]' : ''}>
-      {hasCollections && collections && (
-        <CollectionsPanel
-          overview={collections}
-          active={collectionFilter}
-          canEdit={canEdit}
-          onSelect={selectCollection}
-          onCreate={() => setNameDialog({ collection: null })}
-          onRename={(collection) => setNameDialog({ collection })}
-          onDelete={setDeleteDialog}
-          onClearCover={(collection) => void setCover(collection.id, null)}
-          onDropPages={(ids, target) => void movePages(ids, target)}
-        />
-      )}
-      <div className="min-w-0">
-      {pages.length > 0 && (
-        <div className="mb-3 flex flex-wrap items-center gap-1" role="group" aria-label={t('project.viewLabel')}>
-          {(['thumbs', 'table'] as const).map((v) => (
-            <button
-              key={v}
-              type="button"
-              aria-pressed={view === v}
-              onClick={() => setParam('vista', v === 'table' ? 'tabella' : null)}
-              className={`btn btn-sm ${view === v ? '!border-[color:var(--color-ink)] !bg-[color:var(--color-ink)] !text-white' : ''}`}
-            >
-              {t(v === 'thumbs' ? 'project.viewThumbs' : 'project.viewTable')}
-            </button>
-          ))}
-          {/* A project that does not use collections looks as before: one quiet link. */}
-          {canEdit && collections && !hasCollections && (
-            <button type="button" className="ml-auto text-[12px] text-[color:var(--color-sig-text)] underline-offset-2 hover:underline" onClick={() => setNameDialog({ collection: null })}>
-              + {t('collections.createFirst')}
-            </button>
-          )}
-        </div>
-      )}
-
-      {canEdit && pages.length > 0 && selected.size > 0 && (
-        <div className="mb-3 flex flex-wrap items-center gap-2 rounded-[var(--radius-lg)] border border-[color:var(--color-ink)] px-3 py-2 text-[13px]">
-          <b className="font-semibold">{tn('collections.selected', selected.size)}</b>
-          <Menu label={t('collections.moveTo')} align="left">
-            {collections?.collections.map((c) => (
-              <button key={c.id} type="button" className="menu-item" onClick={() => void movePages([...selected], c.id)}>{c.name}</button>
-            ))}
-            <button type="button" className="menu-item italic" onClick={() => void movePages([...selected], null)}>{t('collections.none')}</button>
-            <button type="button" className="menu-item text-[color:var(--color-sig-text)]" onClick={() => setNameDialog({ collection: null })}>+ {tn('collections.createWithSelection', selected.size)}</button>
-          </Menu>
-          {coverCandidate && coverCollection && coverCollection.cover_page_id !== coverCandidate.id && (
-            <button type="button" className="btn btn-sm" onClick={() => void setCover(coverCollection.id, coverCandidate.id)}>
-              {t('collections.useAsCover', { name: coverCollection.name })}
-            </button>
-          )}
-          {hasCollections && view === 'thumbs' && <span className="text-[12px] text-[color:var(--color-ink-2)]">{tn('collections.dragHint', selected.size)}</span>}
-          <div className="ml-auto flex flex-wrap items-center gap-2">
-            <button type="button" className="btn btn-sm text-[color:var(--color-sig-text)]" onClick={() => void removePages([...selected])}>
-              <IconTrash size={12} />
-              {tn('project.deletePages', selected.size)}
-            </button>
-            <button type="button" className="btn btn-sm" onClick={() => setSelected(new Set())}>{t('project.deselect')}</button>
-          </div>
-        </div>
-      )}
-      {moveNotice && selected.size === 0 && <p role="status" className="mb-3 text-[12px] text-[color:var(--color-ok)]">{moveNotice}</p>}
-
-      {view === 'thumbs' && pages.length > 0 && (
-        scopedPages.length > 0
-          ? <PageWall pages={scopedPages} loading={false} selection={canEdit ? { selected, onToggle: toggleOne, onSelect: (ids) => setSelected(new Set(ids)) } : undefined} />
-          : <p className="py-6 text-[13px] text-[color:var(--color-ink-2)]">{t('collections.emptyCollection')}</p>
-      )}
-
-      {view === 'table' && pages.length > 0 && (<>
-      {selected.size > 0 && (
-        <div className="mb-3">
-          <Module
-            tab={tn('project.bulkTab', selected.size)}
-            aux={
-              <button type="button" className="btn btn-sm" onClick={() => setSelected(new Set())}>
-                {t('project.deselect')}
-              </button>
-            }
-          >
-            <p className="mb-2 max-w-[80ch] text-[12px] text-[color:var(--color-ink-2)]">
-              {t('project.bulkBody')}
-            </p>
-            <form onSubmit={(e) => void applyBulk(e)}>
-              <div className="grid gap-3 sm:grid-cols-4">
-                <Field label={t('project.issueDate')}>
-                  <input
-                    type="date"
-                    value={bulkDraft.issue_date}
-                    onChange={(e) => setBulkDraft((d) => ({ ...d, issue_date: e.target.value }))}
-                    className="fld"
-                  />
-                </Field>
-                <Field label={t('project.issueYear')}>
-                  <input
-                    value={bulkDraft.issue_no}
-                    placeholder={t('project.issueNoPlaceholder')}
-                    onChange={(e) => setBulkDraft((d) => ({ ...d, issue_no: e.target.value }))}
-                    className="fld"
-                  />
-                </Field>
-                <Field label={t('project.pageType')}>
-                  <select
-                    value={bulkDraft.page_type}
-                    onChange={(e) => setBulkDraft((d) => ({ ...d, page_type: e.target.value }))}
-                    className="fld"
-                  >
-                    <option value="">{t('project.noChange')}</option>
-                    {PAGE_TYPES.map((type) => (
-                      <option key={type} value={type}>
-                        {pageTypeLabel(type)}
-                      </option>
-                    ))}
-                  </select>
-                </Field>
-                <Field label={t('project.status')}>
-                  <select
-                    value={bulkDraft.status}
-                    onChange={(e) => setBulkDraft((d) => ({ ...d, status: e.target.value }))}
-                    className="fld"
-                  >
-                    <option value="">{t('project.noChange')}</option>
-                    {MANUAL_PAGE_STATUSES.map((s) => (
-                      <option key={s} value={s}>
-                        {statusLabel(s)}
-                      </option>
-                    ))}
-                  </select>
-                </Field>
-              </div>
-              <div className="mt-3 flex flex-wrap items-center gap-2">
-                <button
-                  type="submit"
-                  disabled={bulkBusy || !hasBulkDraft}
-                  className="btn btn-sm btn-primary"
-                >
-                  {t('project.applyBulk')}
-                </button>
-                <button type="button" onClick={() => void setGoldSet()} className="btn btn-sm">
-                  {t('project.protectGold')}
-                </button>
-              </div>
-            </form>
-          </Module>
-        </div>
-      )}
-
-        <div className="mb-3 max-w-md">
-          <Field label={t('recognition.filterPages')}>
-            <input type="search" className="fld" value={pageQuery} onChange={(e) => { setPageQuery(e.target.value); setPageLimit(50) }} placeholder={t('recognition.filterPagesHint')} />
-          </Field>
-        </div>
-      <fieldset disabled={!canEdit} className="min-w-0">
-      <Module
-        tab={t('project.registry')}
-        quiet
-        flush
-        aux={
-          <span className="flex flex-wrap items-center gap-2">
-            {approveNotice && <span className="text-[11px] text-[color:var(--color-ink-2)]">{approveNotice}</span>}
-            <label className="flex items-center gap-1 text-[11px]" title={t('project.approveConfirmDraftsHint')}>
-              <input type="checkbox" checked={approveDrafts} onChange={(e) => setApproveDrafts(e.target.checked)} />
-              {t('project.approveConfirmDrafts')}
-            </label>
-            {selected.size > 0 && (
-              <button type="button" className="btn btn-sm" disabled={approveBusy} onClick={() => void bulkApprove([...selected])}>
-                {tn('project.approveSelected', selected.size)}
-              </button>
-            )}
-            <button type="button" className="btn btn-sm btn-primary" disabled={approveBusy || pages.length === 0} onClick={() => void bulkApprove(null)}>
-              {t('project.approveAll')}
-            </button>
-            <span>{pagesLoading ? t('common.loading') : pagesN(pages.length)}</span>
-          </span>
+      <div
+        className={
+          hasCollections && collections ? 'grid gap-4 md:grid-cols-[236px_minmax(0,1fr)]' : ''
         }
       >
+        {hasCollections && collections && (
+          <CollectionsPanel
+            overview={collections}
+            active={collectionFilter}
+            canEdit={canEdit}
+            onSelect={selectCollection}
+            onCreate={() => setNameDialog({ collection: null })}
+            onRename={(collection) => setNameDialog({ collection })}
+            onDelete={setDeleteDialog}
+            onClearCover={(collection) => void setCover(collection.id, null)}
+            onDropPages={(ids, target) => void movePages(ids, target)}
+          />
+        )}
+        <div className="min-w-0">
+          {pages.length > 0 && (
+            <div
+              className="mb-3 flex flex-wrap items-center gap-1"
+              role="group"
+              aria-label={t('project.viewLabel')}
+            >
+              {(['thumbs', 'table'] as const).map((v) => (
+                <button
+                  key={v}
+                  type="button"
+                  aria-pressed={view === v}
+                  onClick={() => setParam('vista', v === 'table' ? 'tabella' : null)}
+                  className={`btn btn-sm ${view === v ? '!border-[color:var(--color-ink)] !bg-[color:var(--color-ink)] !text-white' : ''}`}
+                >
+                  {t(v === 'thumbs' ? 'project.viewThumbs' : 'project.viewTable')}
+                </button>
+              ))}
+              {/* A project that does not use collections looks as before: one quiet link. */}
+              {canEdit && collections && !hasCollections && (
+                <button
+                  type="button"
+                  className="ml-auto text-[12px] text-[color:var(--color-sig-text)] underline-offset-2 hover:underline"
+                  onClick={() => setNameDialog({ collection: null })}
+                >
+                  + {t('collections.createFirst')}
+                </button>
+              )}
+            </div>
+          )}
 
-        {pagesLoading ? <Loading label={t('common.loading')} /> : filteredPages.length > 0 ? (
-          <div className="overflow-x-auto">
-            <table className="w-full border-collapse text-[12px]">
-              <thead className="border-b border-[color:var(--color-rule)] bg-[color:var(--color-fill)]">
-                <tr>
-                  <th className={`${th} w-8`}>
-                    <input
-                      type="checkbox"
-                      checked={allSelected}
-                      onChange={toggleAll}
-                      aria-label={t('project.selectAll')}
-                    />
-                  </th>
-                  <th className={`${th} w-12`}>{t('project.colPage')}</th>
-                  <th className={th}>{t('project.colFile')}</th>
-                  <th className={`${th} hidden w-32 xl:table-cell`}>{t('project.colDate')}</th>
-                  <th className={`${th} hidden w-28 xl:table-cell`}>{t('project.colIssue')}</th>
-                  <th className={`${th} hidden w-16 xl:table-cell`}>{t('project.colNumber')}</th>
-                  <th className={`${th} w-36`}>{t('project.colType')}</th>
-                  <th className={`${th} w-32`}>{t('project.colStatus')}</th>
-                  <th className={`${th} w-32`}>{t('project.colAction')}</th>
-                </tr>
-              </thead>
-              <tbody className="ruled">
-                {filteredPages.slice(0, pageLimit).map((p) => {
-                  const label = pageLabel(p)
-                  return (
-                  <tr
-                    key={p.id}
-                    className={
-                      selected.has(p.id)
-                        ? 'bg-[color:var(--color-sig-wash)]'
-                        : 'hover:bg-[color:var(--color-fill)]'
+          {canEdit && pages.length > 0 && selected.size > 0 && (
+            <div className="mb-3 flex flex-wrap items-center gap-2 rounded-[var(--radius-lg)] border border-[color:var(--color-ink)] px-3 py-2 text-[13px]">
+              <b className="font-semibold">{tn('collections.selected', selected.size)}</b>
+              <Menu label={t('collections.moveTo')} align="left">
+                {collections?.collections.map((c) => (
+                  <button
+                    key={c.id}
+                    type="button"
+                    className="menu-item"
+                    onClick={() => void movePages([...selected], c.id)}
+                  >
+                    {c.name}
+                  </button>
+                ))}
+                <button
+                  type="button"
+                  className="menu-item italic"
+                  onClick={() => void movePages([...selected], null)}
+                >
+                  {t('collections.none')}
+                </button>
+                <button
+                  type="button"
+                  className="menu-item text-[color:var(--color-sig-text)]"
+                  onClick={() => setNameDialog({ collection: null })}
+                >
+                  + {tn('collections.createWithSelection', selected.size)}
+                </button>
+              </Menu>
+              {coverCandidate &&
+                coverCollection &&
+                coverCollection.cover_page_id !== coverCandidate.id && (
+                  <button
+                    type="button"
+                    className="btn btn-sm"
+                    onClick={() => void setCover(coverCollection.id, coverCandidate.id)}
+                  >
+                    {t('collections.useAsCover', { name: coverCollection.name })}
+                  </button>
+                )}
+              {hasCollections && view === 'thumbs' && (
+                <span className="text-[12px] text-[color:var(--color-ink-2)]">
+                  {tn('collections.dragHint', selected.size)}
+                </span>
+              )}
+              <div className="ml-auto flex flex-wrap items-center gap-2">
+                <button
+                  type="button"
+                  className="btn btn-sm text-[color:var(--color-sig-text)]"
+                  onClick={() => void removePages([...selected])}
+                >
+                  <IconTrash size={12} />
+                  {tn('project.deletePages', selected.size)}
+                </button>
+                <button type="button" className="btn btn-sm" onClick={() => setSelected(new Set())}>
+                  {t('project.deselect')}
+                </button>
+              </div>
+            </div>
+          )}
+          {moveNotice && selected.size === 0 && (
+            <p role="status" className="mb-3 text-[12px] text-[color:var(--color-ok)]">
+              {moveNotice}
+            </p>
+          )}
+
+          {view === 'thumbs' &&
+            pages.length > 0 &&
+            (scopedPages.length > 0 ? (
+              <PageWall
+                pages={scopedPages}
+                loading={false}
+                selection={
+                  canEdit
+                    ? {
+                        selected,
+                        onToggle: toggleOne,
+                        onSelect: (ids) => setSelected(new Set(ids)),
+                      }
+                    : undefined
+                }
+              />
+            ) : (
+              <p className="py-6 text-[13px] text-[color:var(--color-ink-2)]">
+                {t('collections.emptyCollection')}
+              </p>
+            ))}
+
+          {view === 'table' && pages.length > 0 && (
+            <>
+              {selected.size > 0 && (
+                <div className="mb-3">
+                  <Module
+                    tab={tn('project.bulkTab', selected.size)}
+                    aux={
+                      <button
+                        type="button"
+                        className="btn btn-sm"
+                        onClick={() => setSelected(new Set())}
+                      >
+                        {t('project.deselect')}
+                      </button>
                     }
                   >
-                    <td className={td}>
-                      <input
-                        type="checkbox"
-                        checked={selected.has(p.id)}
-                        onChange={() => toggleOne(p.id)}
-                        aria-label={t('project.selectPage', { path: label })}
-                      />
-                    </td>
-                    <td className={td}>
-                      <Link to={projectPath(projectId, 'studio', { page: p.id })} tabIndex={-1} aria-hidden="true" className="block w-8">
-                        <img data-fade
-                          src={`${API_BASE}/pages/${p.id}/thumbnail`}
-                          alt={t('project.thumbnailAlt', { path: label })}
-                          loading="lazy"
-                          className="h-10 w-8 border border-[color:var(--color-rule)] bg-white object-cover object-top"
-                        />
-                      </Link>
-                    </td>
-                    <td className={`${td} min-w-0`}>
-                      <Link
-                        to={projectPath(projectId, 'studio', { page: p.id })}
-                        className="mono block max-w-[24rem] truncate underline-offset-2 hover:underline"
-                        title={label}
-                      >
-                        {label}
-                      </Link>
-                      <span className="mono text-[11px] text-[color:var(--color-ink-3)]">
-                        {p.width}×{p.height}
-                      </span>
-                    </td>
-                    <td className={`${td} hidden xl:table-cell`}>
-                      <input
-                        type="date"
-                        value={p.issue_date ?? ''}
-                        onChange={(e) => void updateField(p.id, 'issue_date', e.target.value)}
-                        aria-label={t('project.dateOf', { path: label })}
-                        className="fld !py-0.5 !text-[12px]"
-                      />
-                    </td>
-                    <td className={`${td} hidden xl:table-cell`}>
-                      <input
-                        value={p.issue_no ?? ''}
-                        onChange={(e) => void updateField(p.id, 'issue_no', e.target.value)}
-                        placeholder={t('project.issueNoPlaceholder')}
-                        aria-label={t('project.issueOf', { path: label })}
-                        className="fld !py-0.5 !text-[12px]"
-                      />
-                    </td>
-                    <td className={`${td} hidden xl:table-cell`}>
-                      <input
-                        value={p.page_no ?? ''}
-                        onChange={(e) => void updateField(p.id, 'page_no', e.target.value)}
-                        placeholder="1"
-                        aria-label={t('project.pageNumOf', { path: label })}
-                        className="fld !py-0.5 !text-[12px]"
-                      />
-                    </td>
-                    <td className={td}>
-                      <Select
-                        value={p.page_type ?? ''}
-                        options={[
-                          { value: '', label: '—' },
-                          ...PAGE_TYPES.map((type) => ({ value: type, label: pageTypeLabel(type) })),
-                        ]}
-                        onChange={(v) => void updateField(p.id, 'page_type', v)}
-                        disabled={!canEdit}
-                        ariaLabel={t('project.typeOf', { path: label })}
-                        className="fld !py-0.5 !text-[12px]"
-                      />
-                    </td>
-                    <td className={td}>
-                      <Select
-                        value={p.status}
-                        options={[...new Set([p.status, ...MANUAL_PAGE_STATUSES])].map((s) => ({
-                          value: s,
-                          label: statusLabel(s),
-                        }))}
-                        onChange={(v) => void updateField(p.id, 'status', v)}
-                        disabled={!canEdit}
-                        ariaLabel={t('project.statusOf', { path: label })}
-                        className="fld !py-0.5 !text-[12px]"
-                      />
-                    </td>
-                    <td className={td}>
-                      <div className="flex items-center gap-1.5">
-                        {p.status !== 'approved' && p.status !== 'exported' ? (
-                          <button
-                            onClick={() => void approvePage(p.id)}
-                            className="btn btn-sm"
-                            title={t('project.approveTitle')}
+                    <p className="mb-2 max-w-[80ch] text-[12px] text-[color:var(--color-ink-2)]">
+                      {t('project.bulkBody')}
+                    </p>
+                    <form onSubmit={(e) => void applyBulk(e)}>
+                      <div className="grid gap-3 sm:grid-cols-4">
+                        <Field label={t('project.issueDate')}>
+                          <input
+                            type="date"
+                            value={bulkDraft.issue_date}
+                            onChange={(e) =>
+                              setBulkDraft((d) => ({ ...d, issue_date: e.target.value }))
+                            }
+                            className="fld"
+                          />
+                        </Field>
+                        <Field label={t('project.issueYear')}>
+                          <input
+                            value={bulkDraft.issue_no}
+                            placeholder={t('project.issueNoPlaceholder')}
+                            onChange={(e) =>
+                              setBulkDraft((d) => ({ ...d, issue_no: e.target.value }))
+                            }
+                            className="fld"
+                          />
+                        </Field>
+                        <Field label={t('project.pageType')}>
+                          <select
+                            value={bulkDraft.page_type}
+                            onChange={(e) =>
+                              setBulkDraft((d) => ({ ...d, page_type: e.target.value }))
+                            }
+                            className="fld"
                           >
-                            <IconCheck size={11} />
-                            {t('project.approve')}
-                          </button>
-                        ) : (
-                          <Badge tone={STATUS_TONE[p.status] ?? 'ok'}>{statusLabel(p.status)}</Badge>
-                        )}
-                        {canEdit && (
-                          <button
-                            type="button"
-                            onClick={() => void removePages([p.id])}
-                            className="btn btn-sm text-[color:var(--color-sig-text)]"
-                            aria-label={t('project.deletePageLabel', { path: label })}
-                            title={t('common.delete')}
+                            <option value="">{t('project.noChange')}</option>
+                            {PAGE_TYPES.map((type) => (
+                              <option key={type} value={type}>
+                                {pageTypeLabel(type)}
+                              </option>
+                            ))}
+                          </select>
+                        </Field>
+                        <Field label={t('project.status')}>
+                          <select
+                            value={bulkDraft.status}
+                            onChange={(e) =>
+                              setBulkDraft((d) => ({ ...d, status: e.target.value }))
+                            }
+                            className="fld"
                           >
-                            <IconTrash size={11} />
-                          </button>
-                        )}
+                            <option value="">{t('project.noChange')}</option>
+                            {MANUAL_PAGE_STATUSES.map((s) => (
+                              <option key={s} value={s}>
+                                {statusLabel(s)}
+                              </option>
+                            ))}
+                          </select>
+                        </Field>
                       </div>
-                    </td>
-                  </tr>
-                  )
-                })}
-              </tbody>
-            </table>
-          </div>
-        ) : (
-          <div className="flex flex-col items-start gap-2 p-6">
-            <IconScan size={22} />
-            <p className="text-[13px] font-semibold">{t(pageQuery ? 'recognition.noFilteredPages' : 'project.emptyTitle')}</p>
+                      <div className="mt-3 flex flex-wrap items-center gap-2">
+                        <button
+                          type="submit"
+                          disabled={bulkBusy || !hasBulkDraft}
+                          className="btn btn-sm btn-primary"
+                        >
+                          {t('project.applyBulk')}
+                        </button>
+                        <button
+                          type="button"
+                          onClick={() => void setGoldSet()}
+                          className="btn btn-sm"
+                        >
+                          {t('project.protectGold')}
+                        </button>
+                      </div>
+                    </form>
+                  </Module>
+                </div>
+              )}
 
-          </div>
-        )}
-        {filteredPages.length > pageLimit && <button type="button" className="btn m-3" onClick={() => setPageLimit((count) => count + 50)}>{t('recognition.showMorePages', { n: filteredPages.length - pageLimit })}</button>}
-      </Module>
-
-      </fieldset>
-      </>)}
-      </div>
+              <div className="mb-3 max-w-md">
+                <Field label={t('recognition.filterPages')}>
+                  <input
+                    type="search"
+                    className="fld"
+                    value={pageQuery}
+                    onChange={(e) => {
+                      setPageQuery(e.target.value)
+                      setPageLimit(50)
+                    }}
+                    placeholder={t('recognition.filterPagesHint')}
+                  />
+                </Field>
+              </div>
+              <fieldset disabled={!canEdit} className="min-w-0">
+                <Module
+                  tab={t('project.registry')}
+                  quiet
+                  flush
+                  aux={
+                    <span className="flex flex-wrap items-center gap-2">
+                      {approveNotice && (
+                        <span className="text-[11px] text-[color:var(--color-ink-2)]">
+                          {approveNotice}
+                        </span>
+                      )}
+                      <label
+                        className="flex items-center gap-1 text-[11px]"
+                        title={t('project.approveConfirmDraftsHint')}
+                      >
+                        <input
+                          type="checkbox"
+                          checked={approveDrafts}
+                          onChange={(e) => setApproveDrafts(e.target.checked)}
+                        />
+                        {t('project.approveConfirmDrafts')}
+                      </label>
+                      {selected.size > 0 && (
+                        <button
+                          type="button"
+                          className="btn btn-sm"
+                          disabled={approveBusy}
+                          onClick={() => void bulkApprove([...selected])}
+                        >
+                          {tn('project.approveSelected', selected.size)}
+                        </button>
+                      )}
+                      <button
+                        type="button"
+                        className="btn btn-sm btn-primary"
+                        disabled={approveBusy || pages.length === 0}
+                        onClick={() => void bulkApprove(null)}
+                      >
+                        {t('project.approveAll')}
+                      </button>
+                      <span>{pagesLoading ? t('common.loading') : pagesN(pages.length)}</span>
+                    </span>
+                  }
+                >
+                  {pagesLoading ? (
+                    <Loading label={t('common.loading')} />
+                  ) : filteredPages.length > 0 ? (
+                    <div className="overflow-x-auto">
+                      <table className="w-full border-collapse text-[12px]">
+                        <thead className="border-b border-[color:var(--color-rule)] bg-[color:var(--color-fill)]">
+                          <tr>
+                            <th className={`${th} w-8`}>
+                              <input
+                                type="checkbox"
+                                checked={allSelected}
+                                onChange={toggleAll}
+                                aria-label={t('project.selectAll')}
+                              />
+                            </th>
+                            <th className={`${th} w-12`}>{t('project.colPage')}</th>
+                            <th className={th}>{t('project.colFile')}</th>
+                            <th className={`${th} hidden w-32 xl:table-cell`}>
+                              {t('project.colDate')}
+                            </th>
+                            <th className={`${th} hidden w-28 xl:table-cell`}>
+                              {t('project.colIssue')}
+                            </th>
+                            <th className={`${th} hidden w-16 xl:table-cell`}>
+                              {t('project.colNumber')}
+                            </th>
+                            <th className={`${th} w-36`}>{t('project.colType')}</th>
+                            <th className={`${th} w-32`}>{t('project.colStatus')}</th>
+                            <th className={`${th} w-32`}>{t('project.colAction')}</th>
+                          </tr>
+                        </thead>
+                        <tbody className="ruled">
+                          {filteredPages.slice(0, pageLimit).map((p) => {
+                            const label = pageLabel(p)
+                            return (
+                              <tr
+                                key={p.id}
+                                className={
+                                  selected.has(p.id)
+                                    ? 'bg-[color:var(--color-sig-wash)]'
+                                    : 'hover:bg-[color:var(--color-fill)]'
+                                }
+                              >
+                                <td className={td}>
+                                  <input
+                                    type="checkbox"
+                                    checked={selected.has(p.id)}
+                                    onChange={() => toggleOne(p.id)}
+                                    aria-label={t('project.selectPage', { path: label })}
+                                  />
+                                </td>
+                                <td className={td}>
+                                  <Link
+                                    to={projectPath(projectId, 'studio', { page: p.id })}
+                                    tabIndex={-1}
+                                    aria-hidden="true"
+                                    className="block w-8"
+                                  >
+                                    <img
+                                      data-fade
+                                      src={`${API_BASE}/pages/${p.id}/thumbnail`}
+                                      alt={t('project.thumbnailAlt', { path: label })}
+                                      loading="lazy"
+                                      className="h-10 w-8 border border-[color:var(--color-rule)] bg-white object-cover object-top"
+                                    />
+                                  </Link>
+                                </td>
+                                <td className={`${td} min-w-0`}>
+                                  <Link
+                                    to={projectPath(projectId, 'studio', { page: p.id })}
+                                    className="mono block max-w-[24rem] truncate underline-offset-2 hover:underline"
+                                    title={label}
+                                  >
+                                    {label}
+                                  </Link>
+                                  <span className="mono text-[11px] text-[color:var(--color-ink-3)]">
+                                    {p.width}×{p.height}
+                                  </span>
+                                </td>
+                                <td className={`${td} hidden xl:table-cell`}>
+                                  <input
+                                    type="date"
+                                    value={p.issue_date ?? ''}
+                                    onChange={(e) =>
+                                      void updateField(p.id, 'issue_date', e.target.value)
+                                    }
+                                    aria-label={t('project.dateOf', { path: label })}
+                                    className="fld !py-0.5 !text-[12px]"
+                                  />
+                                </td>
+                                <td className={`${td} hidden xl:table-cell`}>
+                                  <input
+                                    value={p.issue_no ?? ''}
+                                    onChange={(e) =>
+                                      void updateField(p.id, 'issue_no', e.target.value)
+                                    }
+                                    placeholder={t('project.issueNoPlaceholder')}
+                                    aria-label={t('project.issueOf', { path: label })}
+                                    className="fld !py-0.5 !text-[12px]"
+                                  />
+                                </td>
+                                <td className={`${td} hidden xl:table-cell`}>
+                                  <input
+                                    value={p.page_no ?? ''}
+                                    onChange={(e) =>
+                                      void updateField(p.id, 'page_no', e.target.value)
+                                    }
+                                    placeholder="1"
+                                    aria-label={t('project.pageNumOf', { path: label })}
+                                    className="fld !py-0.5 !text-[12px]"
+                                  />
+                                </td>
+                                <td className={td}>
+                                  <Select
+                                    value={p.page_type ?? ''}
+                                    options={[
+                                      { value: '', label: '—' },
+                                      ...PAGE_TYPES.map((type) => ({
+                                        value: type,
+                                        label: pageTypeLabel(type),
+                                      })),
+                                    ]}
+                                    onChange={(v) => void updateField(p.id, 'page_type', v)}
+                                    disabled={!canEdit}
+                                    ariaLabel={t('project.typeOf', { path: label })}
+                                    className="fld !py-0.5 !text-[12px]"
+                                  />
+                                </td>
+                                <td className={td}>
+                                  <Select
+                                    value={p.status}
+                                    options={[...new Set([p.status, ...MANUAL_PAGE_STATUSES])].map(
+                                      (s) => ({
+                                        value: s,
+                                        label: statusLabel(s),
+                                      }),
+                                    )}
+                                    onChange={(v) => void updateField(p.id, 'status', v)}
+                                    disabled={!canEdit}
+                                    ariaLabel={t('project.statusOf', { path: label })}
+                                    className="fld !py-0.5 !text-[12px]"
+                                  />
+                                </td>
+                                <td className={td}>
+                                  <div className="flex items-center gap-1.5">
+                                    {p.status !== 'approved' && p.status !== 'exported' ? (
+                                      <button
+                                        type="button"
+                                        onClick={() => void approvePage(p.id)}
+                                        className="btn btn-sm"
+                                        title={t('project.approveTitle')}
+                                      >
+                                        <IconCheck size={11} />
+                                        {t('project.approve')}
+                                      </button>
+                                    ) : (
+                                      <Badge tone={STATUS_TONE[p.status] ?? 'ok'}>
+                                        {statusLabel(p.status)}
+                                      </Badge>
+                                    )}
+                                    {canEdit && (
+                                      <button
+                                        type="button"
+                                        onClick={() => void removePages([p.id])}
+                                        className="btn btn-sm text-[color:var(--color-sig-text)]"
+                                        aria-label={t('project.deletePageLabel', { path: label })}
+                                        title={t('common.delete')}
+                                      >
+                                        <IconTrash size={11} />
+                                      </button>
+                                    )}
+                                  </div>
+                                </td>
+                              </tr>
+                            )
+                          })}
+                        </tbody>
+                      </table>
+                    </div>
+                  ) : (
+                    <div className="flex flex-col items-start gap-2 p-6">
+                      <IconScan size={22} />
+                      <p className="text-[13px] font-semibold">
+                        {t(pageQuery ? 'recognition.noFilteredPages' : 'project.emptyTitle')}
+                      </p>
+                    </div>
+                  )}
+                  {filteredPages.length > pageLimit && (
+                    <button
+                      type="button"
+                      className="btn m-3"
+                      onClick={() => setPageLimit((count) => count + 50)}
+                    >
+                      {t('recognition.showMorePages', { n: filteredPages.length - pageLimit })}
+                    </button>
+                  )}
+                </Module>
+              </fieldset>
+            </>
+          )}
+        </div>
       </div>
 
       {shareOpen && project && (
@@ -1337,7 +1878,9 @@ export default function ProjectDetailPage() {
           projectId={projectId}
           projectName={project.name}
           canManage={canManage}
-          onAccessChanged={() => { void apiGet<Project>(`/projects/${projectId}`).then(setProject).catch(setError) }}
+          onAccessChanged={() => {
+            void apiGet<Project>(`/projects/${projectId}`).then(setProject).catch(setError)
+          }}
           onClose={() => setShareOpen(false)}
         />
       )}
@@ -1348,10 +1891,16 @@ export default function ProjectDetailPage() {
           onClose={() => !deleting && setConfirmingDelete(false)}
           footer={
             <>
-              <button onClick={() => setConfirmingDelete(false)} disabled={deleting} className="btn">
+              <button
+                type="button"
+                onClick={() => setConfirmingDelete(false)}
+                disabled={deleting}
+                className="btn"
+              >
                 {t('common.cancel')}
               </button>
               <button
+                type="button"
                 onClick={() => void removeProject()}
                 disabled={typedName !== project.name || deleting}
                 className="btn btn-primary"
@@ -1364,9 +1913,11 @@ export default function ProjectDetailPage() {
         >
           <div className="p-3">
             <p className="text-[13px]">{tn('project.deleteBody', pages.length)}</p>
-            {project.archive_dir && <p className="mt-2 text-[12px] text-[color:var(--color-ink-2)]">
-              {t('project.deleteBody2', { dir: project.archive_dir })}
-            </p>}
+            {project.archive_dir && (
+              <p className="mt-2 text-[12px] text-[color:var(--color-ink-2)]">
+                {t('project.deleteBody2', { dir: project.archive_dir })}
+              </p>
+            )}
             <div className="mt-3">
               <Field
                 label={t('project.typeName')}

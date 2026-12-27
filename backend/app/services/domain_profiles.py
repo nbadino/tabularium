@@ -1,4 +1,5 @@
 """Domain profiles: per-corpus defaults (labels, page genres, conventions) kept out of the core."""
+
 from __future__ import annotations
 
 import json

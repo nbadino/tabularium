@@ -1,7 +1,7 @@
 import { describe, expect, it } from 'vitest'
 import { emptyGrid } from './grid'
-import { gridToUniver, univerToGrid, UNIVER_SHEET_ID } from './univerGrid'
 import type { TableGrid } from './types'
+import { gridToUniver, UNIVER_SHEET_ID, univerToGrid } from './univerGrid'
 
 /** 3x4 with geometry and metadata, as it comes out of the prefill. */
 const g4 = (): TableGrid => {
@@ -23,7 +23,8 @@ const g4 = (): TableGrid => {
   }
 }
 
-const cellAt = (grid: TableGrid, r: number, c: number) => grid.cells.find((x) => x.r === r && x.c === c)
+const cellAt = (grid: TableGrid, r: number, c: number) =>
+  grid.cells.find((x) => x.r === r && x.c === c)
 const sheetOf = (data: ReturnType<typeof gridToUniver>) => data.sheets![UNIVER_SHEET_ID]!
 
 describe('gridToUniver', () => {
@@ -36,7 +37,10 @@ describe('gridToUniver', () => {
     expect(sheet.columnCount).toBe(4)
     expect(sheet.cellData![0]![1]!.v).toBe('01')
     // The full cells are all there; the empty ones are not.
-    const presenti = Object.values(sheet.cellData!).reduce((n, row) => n + Object.keys(row).length, 0)
+    const presenti = Object.values(sheet.cellData!).reduce(
+      (n, row) => n + Object.keys(row).length,
+      0,
+    )
     expect(presenti).toBe(12)
   })
 
@@ -45,7 +49,9 @@ describe('gridToUniver', () => {
     const cells = grid.cells.map((c) =>
       c.r === 0 && c.c === 0 ? { ...c, rowspan: 2, colspan: 2 } : c,
     )
-    const sheet = sheetOf(gridToUniver({ ...grid, cells: cells.filter((c) => !(c.r === 0 && c.c === 1)) }))
+    const sheet = sheetOf(
+      gridToUniver({ ...grid, cells: cells.filter((c) => !(c.r === 0 && c.c === 1)) }),
+    )
     expect(sheet.mergeData).toHaveLength(1)
     expect(sheet.mergeData![0]).toEqual({ startRow: 0, startColumn: 0, endRow: 1, endColumn: 1 })
   })
@@ -96,7 +102,10 @@ describe('univerToGrid', () => {
   })
 
   it('text added to a cell in place is kept, though Univer moves it into a document', () => {
-    const grid: TableGrid = { ...emptyGrid(1, 2), cells: [{ r: 0, c: 0, rowspan: 1, colspan: 1, text: 'b' }] }
+    const grid: TableGrid = {
+      ...emptyGrid(1, 2),
+      cells: [{ r: 0, c: 0, rowspan: 1, colspan: 1, text: 'b' }],
+    }
     const data = gridToUniver(grid)
     data.sheets[UNIVER_SHEET_ID].cellData = {
       0: {

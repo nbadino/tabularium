@@ -43,7 +43,13 @@ export interface IiifJob {
 
 const isWeb = (url: string) => /^https?:\/\//i.test(url)
 
-export default function IiifImportDialog({ projectId, onClose, onImported, onProgress, pollMs = 1000 }: {
+export default function IiifImportDialog({
+  projectId,
+  onClose,
+  onImported,
+  onProgress,
+  pollMs = 1000,
+}: {
   projectId: number
   onClose: () => void
   onImported: () => void
@@ -63,16 +69,29 @@ export default function IiifImportDialog({ projectId, onClose, onImported, onPro
   const [stopping, setStopping] = useState(false)
   const [error, setError] = useState<string | null>(null)
   const mounted = useRef(true)
-  useEffect(() => { mounted.current = true; return () => { mounted.current = false } }, [])
+  useEffect(() => {
+    mounted.current = true
+    return () => {
+      mounted.current = false
+    }
+  }, [])
 
   const running = starting || job?.status === 'running'
-  const valid = plan != null && Number.isInteger(first) && Number.isInteger(last) && first >= 1 && first <= last && last <= plan.pages
+  const valid =
+    plan != null &&
+    Number.isInteger(first) &&
+    Number.isInteger(last) &&
+    first >= 1 &&
+    first <= last &&
+    last <= plan.pages
 
   const read = async () => {
     setReading(true)
     setError(null)
     try {
-      const found = await apiPost<IiifPlan>(`/projects/${projectId}/iiif/inspect`, { url: url.trim() })
+      const found = await apiPost<IiifPlan>(`/projects/${projectId}/iiif/inspect`, {
+        url: url.trim(),
+      })
       setPlan(found)
       setFirst(1)
       setLast(found.pages)
@@ -90,7 +109,10 @@ export default function IiifImportDialog({ projectId, onClose, onImported, onPro
     setError(null)
     try {
       const { job_id } = await apiPost<{ job_id: string }>(`/projects/${projectId}/iiif/import`, {
-        url: plan.url, first, last, collection_name: collection.trim() || null,
+        url: plan.url,
+        first,
+        last,
+        collection_name: collection.trim() || null,
       })
       let misses = 0
       for (;;) {
@@ -104,7 +126,10 @@ export default function IiifImportDialog({ projectId, onClose, onImported, onPro
           await new Promise((resolve) => window.setTimeout(resolve, pollMs))
           continue
         }
-        if (mounted.current) { setJob(now); setStarting(false) }
+        if (mounted.current) {
+          setJob(now)
+          setStarting(false)
+        }
         if (now.status !== 'running') {
           if (now.error && mounted.current) setError(now.error)
           break
@@ -134,17 +159,41 @@ export default function IiifImportDialog({ projectId, onClose, onImported, onPro
 
   const footer = running ? (
     <>
-      <button type="button" className="btn" disabled={stopping || !job} onClick={() => void stop()}>{t(stopping ? 'iiif.stopping' : 'iiif.stop')}</button>
-      <button type="button" className="btn btn-primary" onClick={onClose}>{t('common.close')}</button>
+      <button type="button" className="btn" disabled={stopping || !job} onClick={() => void stop()}>
+        {t(stopping ? 'iiif.stopping' : 'iiif.stop')}
+      </button>
+      <button type="button" className="btn btn-primary" onClick={onClose}>
+        {t('common.close')}
+      </button>
     </>
   ) : job ? (
-    <button type="button" className="btn btn-primary" onClick={onClose}>{t('common.close')}</button>
+    <button type="button" className="btn btn-primary" onClick={onClose}>
+      {t('common.close')}
+    </button>
   ) : (
     <>
-      <button type="button" className="btn" onClick={onClose}>{t('common.cancel')}</button>
-      {plan
-        ? <button type="button" className="btn btn-primary" disabled={!valid} onClick={() => void start()}>{tn('iiif.import', valid ? last - first + 1 : 0)}</button>
-        : <button type="submit" form="iiif-url" className="btn btn-primary" disabled={reading || !isWeb(url.trim())}>{t(reading ? 'iiif.reading' : 'iiif.read')}</button>}
+      <button type="button" className="btn" onClick={onClose}>
+        {t('common.cancel')}
+      </button>
+      {plan ? (
+        <button
+          type="button"
+          className="btn btn-primary"
+          disabled={!valid}
+          onClick={() => void start()}
+        >
+          {tn('iiif.import', valid ? last - first + 1 : 0)}
+        </button>
+      ) : (
+        <button
+          type="submit"
+          form="iiif-url"
+          className="btn btn-primary"
+          disabled={reading || !isWeb(url.trim())}
+        >
+          {t(reading ? 'iiif.reading' : 'iiif.read')}
+        </button>
+      )}
     </>
   )
 
@@ -152,11 +201,26 @@ export default function IiifImportDialog({ projectId, onClose, onImported, onPro
     <Modal title={t('iiif.title')} onClose={onClose} closeOnBackdrop={!plan} footer={footer}>
       <div className="space-y-4 p-3 text-[13px]">
         {!running && !job && (
-          <form id="iiif-url" onSubmit={(e) => { e.preventDefault(); if (!plan) void read() }}>
+          <form
+            id="iiif-url"
+            onSubmit={(e) => {
+              e.preventDefault()
+              if (!plan) void read()
+            }}
+          >
             <Field label={t('iiif.url')} hint={t('iiif.urlHint')}>
               <input
-                type="url" className="fld" data-autofocus value={url} disabled={reading} placeholder="https://…/manifest.json"
-                onChange={(e) => { setUrl(e.target.value); setPlan(null); setError(null) }}
+                type="url"
+                className="fld"
+                data-autofocus
+                value={url}
+                disabled={reading}
+                placeholder="https://…/manifest.json"
+                onChange={(e) => {
+                  setUrl(e.target.value)
+                  setPlan(null)
+                  setError(null)
+                }}
               />
             </Field>
           </form>
@@ -166,36 +230,89 @@ export default function IiifImportDialog({ projectId, onClose, onImported, onPro
             <div>
               <p className="text-[15px] font-semibold [overflow-wrap:anywhere]">{plan.label}</p>
               <p>{tn('iiif.pages', plan.pages)}</p>
-              {plan.already_present > 0 && <p className="text-[12px] text-[color:var(--color-ink-2)]">{tn('iiif.present', plan.already_present)}</p>}
-              {plan.without_image > 0 && <p className="text-[12px] text-[color:var(--color-ink-2)]">{tn('iiif.withoutImage', plan.without_image)}</p>}
+              {plan.already_present > 0 && (
+                <p className="text-[12px] text-[color:var(--color-ink-2)]">
+                  {tn('iiif.present', plan.already_present)}
+                </p>
+              )}
+              {plan.without_image > 0 && (
+                <p className="text-[12px] text-[color:var(--color-ink-2)]">
+                  {tn('iiif.withoutImage', plan.without_image)}
+                </p>
+              )}
             </div>
             <dl className="space-y-2 border-y border-[color:var(--color-rule)] py-2 text-[12px]">
-              {plan.attribution && <div><dt className="lbl">{t('iiif.attribution')}</dt><dd className="[overflow-wrap:anywhere]">{plan.attribution}</dd></div>}
+              {plan.attribution && (
+                <div>
+                  <dt className="lbl">{t('iiif.attribution')}</dt>
+                  <dd className="[overflow-wrap:anywhere]">{plan.attribution}</dd>
+                </div>
+              )}
               <div>
                 <dt className="lbl">{t('iiif.rights')}</dt>
                 <dd className="[overflow-wrap:anywhere]">
-                  {isWeb(plan.rights) ? <a href={plan.rights} target="_blank" rel="noreferrer">{plan.rights}</a> : t('iiif.rightsUnknown')}
+                  {isWeb(plan.rights) ? (
+                    <a href={plan.rights} target="_blank" rel="noreferrer">
+                      {plan.rights}
+                    </a>
+                  ) : (
+                    t('iiif.rightsUnknown')
+                  )}
                 </dd>
               </div>
             </dl>
             <div className="grid grid-cols-2 gap-3">
-              <Field label={t('iiif.first')}><input type="number" className="fld" min={1} max={plan.pages} value={first || ''} onChange={(e) => setFirst(Number(e.target.value))} /></Field>
-              <Field label={t('iiif.last')}><input type="number" className="fld" min={1} max={plan.pages} value={last || ''} onChange={(e) => setLast(Number(e.target.value))} /></Field>
+              <Field label={t('iiif.first')}>
+                <input
+                  type="number"
+                  className="fld"
+                  min={1}
+                  max={plan.pages}
+                  value={first || ''}
+                  onChange={(e) => setFirst(Number(e.target.value))}
+                />
+              </Field>
+              <Field label={t('iiif.last')}>
+                <input
+                  type="number"
+                  className="fld"
+                  min={1}
+                  max={plan.pages}
+                  value={last || ''}
+                  onChange={(e) => setLast(Number(e.target.value))}
+                />
+              </Field>
             </div>
             <Field label={t('iiif.collection')} hint={t('iiif.collectionHint')}>
-              <input className="fld" maxLength={120} value={collection} onChange={(e) => setCollection(e.target.value)} />
+              <input
+                className="fld"
+                maxLength={120}
+                value={collection}
+                onChange={(e) => setCollection(e.target.value)}
+              />
             </Field>
           </>
         )}
         {running && (
           <div role="status">
-            <p>{t('iiif.downloading', { current: job?.current ?? 0, total: job?.total ?? (plan ? last - first + 1 : 0) })}</p>
+            <p>
+              {t('iiif.downloading', {
+                current: job?.current ?? 0,
+                total: job?.total ?? (plan ? last - first + 1 : 0),
+              })}
+            </p>
             <Bar value={job?.total ? job.current / job.total : 0} label={t('iiif.progress')} />
-            <p className="mt-2 text-[12px] text-[color:var(--color-ink-2)]">{t('iiif.background')}</p>
+            <p className="mt-2 text-[12px] text-[color:var(--color-ink-2)]">
+              {t('iiif.background')}
+            </p>
           </div>
         )}
         {job?.report && <Summary report={job.report} />}
-        {error && <p role="alert" className="text-[color:var(--color-sig-text)]">{error}</p>}
+        {error && (
+          <p role="alert" className="text-[color:var(--color-sig-text)]">
+            {error}
+          </p>
+        )}
       </div>
     </Modal>
   )
@@ -209,12 +326,26 @@ function Summary({ report }: { report: IiifReport }) {
       <p className="text-[15px] font-semibold">{tn('iiif.imported', report.registered)}</p>
       {present > 0 && <p>{tn('iiif.already', present)}</p>}
       {report.cancelled && <p>{t('iiif.cancelled')}</p>}
-      {report.stopped && <p role="alert" className="text-[color:var(--color-sig-text)]">{report.stopped}</p>}
-      {report.reduced > 0 && <p className="text-[color:var(--color-warn)]">{tn('iiif.reduced', report.reduced)}</p>}
+      {report.stopped && (
+        <p role="alert" className="text-[color:var(--color-sig-text)]">
+          {report.stopped}
+        </p>
+      )}
+      {report.reduced > 0 && (
+        <p className="text-[color:var(--color-warn)]">{tn('iiif.reduced', report.reduced)}</p>
+      )}
       {report.failed > 0 && (
         <details open={report.failed <= 5}>
-          <summary className="cursor-pointer font-semibold">{tn('iiif.failed', report.failed)}</summary>
-          <ul className="mono mt-1 max-h-32 overflow-auto text-[11px]">{report.errors.map((e, i) => <li key={i} className="break-all">{e}</li>)}</ul>
+          <summary className="cursor-pointer font-semibold">
+            {tn('iiif.failed', report.failed)}
+          </summary>
+          <ul className="mono mt-1 max-h-32 overflow-auto text-[11px]">
+            {report.errors.map((e, i) => (
+              <li key={i} className="break-all">
+                {e}
+              </li>
+            ))}
+          </ul>
         </details>
       )}
     </div>

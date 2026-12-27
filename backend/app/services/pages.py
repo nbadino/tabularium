@@ -1,4 +1,5 @@
 """Page helpers: preview paths, on-demand generation."""
+
 from __future__ import annotations
 
 import json
@@ -14,9 +15,9 @@ from PIL import Image
 from .. import config
 from ..adapters import pages as pagestore
 from ..db import connect
+from ..errors import AppError
 from . import images as imgmod
 from . import scan as scanmod
-from ..errors import AppError
 
 THUMB_SIDE = 512
 PREVIEW_SIDE = 1600
@@ -218,8 +219,6 @@ def maybe_auto_deskew(
     """
     import shutil
 
-    from . import images as imgmod
-
     active = _active_transform_path(page["id"])
     if active is not None and not _has_invalid_transform(page):
         img = Image.open(active)
@@ -251,14 +250,16 @@ def maybe_auto_deskew(
 
 
 def peek_page_image_for_prefetch(
-    page, threshold: float = 0.10, *, may_transform: bool = True,
+    page,
+    threshold: float = 0.10,
+    *,
+    may_transform: bool = True,
 ) -> Image.Image | None:
     """Load the master image for background CPU layout prefetch without touching disk.
 
     Never persists deskew files, thumbnails, or PDF extractions so cancelling a batch
     before `page` starts leaves zero side effects (R9).
     """
-    from . import images as imgmod
 
     try:
         active = _active_transform_path(page["id"])
@@ -292,11 +293,11 @@ def ensure_transform_preview(page: sqlite3.Row, kind: str) -> Path:
         source = candidate_path(page["id"])
         image = Image.open(source) if source.exists() else None
     else:
-        raise AppError(400, 'transform_preview_kind_invalid')
+        raise AppError(400, "transform_preview_kind_invalid")
     if expected.exists():
         return expected
     if image is None:
-        raise AppError(404, 'transform_preview_missing')
+        raise AppError(404, "transform_preview_missing")
     expected.parent.mkdir(parents=True, exist_ok=True)
     preview = image.convert("RGB")
     preview.thumbnail((PREVIEW_SIDE, PREVIEW_SIDE), Image.Resampling.LANCZOS)
@@ -311,9 +312,9 @@ def clear_candidate(page_id: int) -> None:
 
 
 _ROTATE_TRANSPOSE = {
-    90: Image.Transpose.ROTATE_270,   # 90° clockwise
+    90: Image.Transpose.ROTATE_270,  # 90° clockwise
     180: Image.Transpose.ROTATE_180,  # 180°
-    270: Image.Transpose.ROTATE_90,   # 90° counter-clockwise
+    270: Image.Transpose.ROTATE_90,  # 90° counter-clockwise
 }
 
 
@@ -440,11 +441,9 @@ def crop_block_image(page: sqlite3.Row, bbox: tuple[int, int, int, int]) -> Imag
     if img is None:
         raise source_missing(page)
     x1, y1, x2, y2 = bbox
-    crop = img.crop(
-        (max(0, x1), max(0, y1), min(img.width, x2), min(img.height, y2))
-    )
+    crop = img.crop((max(0, x1), max(0, y1), min(img.width, x2), min(img.height, y2)))
     if crop.width <= 0 or crop.height <= 0:
-        raise AppError(400, 'crop_empty')
+        raise AppError(400, "crop_empty")
     # Convert after cropping: the conversion is per pixel, so the result is the
     # same as converting the whole page, on a few thousand pixels instead of 11 million.
     return crop.convert("RGB")
@@ -548,7 +547,7 @@ def _level_path(page_id: int, level: int) -> Path:
 def ensure_tile(page: sqlite3.Row, level: int, x: int, y: int) -> Path:
     """Generate a JPEG tile on demand, cached per page/level."""
     if not (0 <= level <= 8 and x >= 0 and y >= 0):
-        raise AppError(400, 'tile_invalid')
+        raise AppError(400, "tile_invalid")
     out = tile_path(page["id"], level, x, y)
     if out.exists():
         return out
@@ -562,7 +561,7 @@ def ensure_tile(page: sqlite3.Row, level: int, x: int, y: int) -> Path:
     max_x = (width + TILE_SIZE - 1) // TILE_SIZE
     max_y = (height + TILE_SIZE - 1) // TILE_SIZE
     if x >= max_x or y >= max_y:
-        raise AppError(404, 'tile_out_image')
+        raise AppError(404, "tile_out_image")
     level_file = _level_path(page["id"], level)
     if level_file.exists():
         resized = Image.open(level_file)
@@ -586,22 +585,27 @@ def _confirm_page_content(conn, page_id: int, *, confirmed_only: bool = False) -
     tables = 0
     rows = pagestore.confirmed_tables(page_id, conn)
     for row in rows:
-        grid = with_cell_provenance(json.loads(row['grid_json'] or '{}'), row['prefill_source'])
+        grid = with_cell_provenance(json.loads(row["grid_json"] or "{}"), row["prefill_source"])
         changed = 0
-        for cell in grid.get('cells', []):
-            if cell.get('verified') is False:
-                cell.update(verified=True, verification_source='page_approval')
+        for cell in grid.get("cells", []):
+            if cell.get("verified") is False:
+                cell.update(verified=True, verification_source="page_approval")
                 changed += 1
         if changed:
             pagestore.set_table_grid(row["id"], json.dumps(grid, ensure_ascii=False), conn)
             cells += changed
             tables += 1
     revision = (
-        pagestore.bump_revision(page_id, conn) if (blocks or cells)
+        pagestore.bump_revision(page_id, conn)
+        if (blocks or cells)
         else pagestore.revision(page_id, conn)
     )
-    return {'confirmed_blocks': blocks, 'confirmed_cells': cells, 'confirmed_tables': tables,
-            'annotation_revision': revision}
+    return {
+        "confirmed_blocks": blocks,
+        "confirmed_cells": cells,
+        "confirmed_tables": tables,
+        "annotation_revision": revision,
+    }
 
 
 def _compute_readiness(
@@ -618,7 +622,7 @@ def _compute_readiness(
 
     page = pagestore.get(page_id)
     if page is None:
-        raise AppError(404, 'page_not_found')
+        raise AppError(404, "page_not_found")
     blocks = pagestore.ordered_blocks(page_id, conn)
     errors: list[str] = []
     warnings: list[str] = []
@@ -640,7 +644,10 @@ def _compute_readiness(
             # allowed raw model/OCR predictions to be approved and then exported directly.
             errors.append(msg("not_confirmed", lang, id=block["id"]))
         label = block["label"]
-        if label in {"Text", "Headline", "Byline", "Issue-header", "Advertisement", "Note/Adder"} and not (block["content"] or "").strip():
+        if (
+            label in {"Text", "Headline", "Byline", "Issue-header", "Advertisement", "Note/Adder"}
+            and not (block["content"] or "").strip()
+        ):
             content_ok = False
             errors.append(msg("empty_transcription", lang, id=block["id"]))
         if label == "Table":
@@ -652,22 +659,36 @@ def _compute_readiness(
                 try:
                     grid = json.loads(grid_json or "{}")
                     from .table_provenance import with_cell_provenance
-                    grid = with_cell_provenance(grid, block['prefill_source'])
+
+                    grid = with_cell_provenance(grid, block["prefill_source"])
                     otslmod.grid_to_otsl(grid)
-                    text_cells = [cell for cell in grid.get('cells', []) if (cell.get('text') or '').strip()]
-                    unverified = sum(cell.get('verified') is False for cell in text_cells)
+                    text_cells = [
+                        cell for cell in grid.get("cells", []) if (cell.get("text") or "").strip()
+                    ]
+                    unverified = sum(cell.get("verified") is False for cell in text_cells)
                     if unverified:
                         if require_verified_cells:
                             tables_ok = False
                         target = errors if require_verified_cells else warnings
-                        target.append(msg('table_unverified_cells', lang, id=block['id'], n=unverified, total=len(text_cells)))
+                        target.append(
+                            msg(
+                                "table_unverified_cells",
+                                lang,
+                                id=block["id"],
+                                n=unverified,
+                                total=len(text_cells),
+                            )
+                        )
                 except (TypeError, ValueError) as exc:
                     tables_ok = False
                     errors.append(msg("table_grid_invalid", lang, id=block["id"], exc=exc))
     structure_ok = bool(blocks) and geometry_ok
     return {
-        "page_id": page_id, "status": page["status"], "ready": not errors,
-        "errors": errors, "warnings": warnings,
+        "page_id": page_id,
+        "status": page["status"],
+        "ready": not errors,
+        "errors": errors,
+        "warnings": warnings,
         "stages": {
             "structure": structure_ok,
             "content": structure_ok and content_ok,
@@ -677,9 +698,7 @@ def _compute_readiness(
     }
 
 
-def confirm_page_content(
-    page_id: int, *, confirmed_only: bool = False, conn=None
-) -> dict:
+def confirm_page_content(page_id: int, *, confirmed_only: bool = False, conn=None) -> dict:
     """Accept page content (and table cells) after explicit human approval.
 
     Pass a connection when the caller is inside a transaction that must stay
@@ -728,7 +747,7 @@ def approve_page(
         readiness = _compute_readiness(conn, page_id, lang=lang)
         page = pagestore.get(page_id)
         if page is None:
-            raise AppError(404, 'page_not_found')
+            raise AppError(404, "page_not_found")
         gold = _gold_pages(conn, page["project_id"])
         if page_id in gold:
             if not pagestore.has_passing_review(page_id, conn):
@@ -738,7 +757,11 @@ def approve_page(
             raise AppError(409, "page_not_ready", extra=readiness)
         pagestore.set_status(page_id, "approved", conn)
         auditsvc.record(
-            conn, actor, "page.approved", resource_type="page", resource_id=page_id,
+            conn,
+            actor,
+            "page.approved",
+            resource_type="page",
+            resource_id=page_id,
             payload=accepted,
         )
     readiness["status"] = "approved"
@@ -787,7 +810,11 @@ def approve_pages(
             else:
                 skipped.append({"page_id": pid, "reasons": readiness.get("errors") or []})
         auditsvc.record(
-            conn, actor, "pages.approved_bulk", resource_type="project", resource_id=project_id,
+            conn,
+            actor,
+            "pages.approved_bulk",
+            resource_type="project",
+            resource_id=project_id,
             payload={
                 "approved": approved,
                 "confirmed_blocks": confirmed_blocks,
@@ -814,4 +841,3 @@ def _gold_pages(conn, project_id: int) -> set[int]:
         return {int(value) for value in settings.get("study_protocol", {}).get("gold_pages", [])}
     except (TypeError, ValueError, KeyError):
         return set()
-

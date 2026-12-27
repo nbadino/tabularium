@@ -5,14 +5,14 @@ The hint is free text appended to the table prompt of only the models that accep
 the hint to an engine with a protocol prompt or a native pipeline, which would read it as
 out-of-distribution text.
 """
-from __future__ import annotations
 
-from fastapi.testclient import TestClient
-from PIL import Image
+from __future__ import annotations
 
 from app.main import app
 from app.services import inference as infmod
 from app.services import model_adapters
+from fastapi.testclient import TestClient
+from PIL import Image
 
 
 def _adapter(adapter_id: str):
@@ -55,17 +55,13 @@ def _client_with_capture(adapter_id: str, raw: str):
 
 
 def test_table_grid_forwards_hint_to_capable_adapter():
-    client, seen = _client_with_capture(
-        "qwen3-vl-8b", "<fcel>A<fcel>B<nl><fcel>1<fcel>2"
-    )
+    client, seen = _client_with_capture("qwen3-vl-8b", "<fcel>A<fcel>B<nl><fcel>1<fcel>2")
     client.table_grid(Image.new("RGB", (200, 120), "white"), hint="SCHEMA-HINT")
     assert "SCHEMA-HINT" in seen["prompt"]
 
 
 def test_table_grid_ignores_hint_for_protocol_adapter():
-    client, seen = _client_with_capture(
-        "monkeyocrv2-parsing", "<fcel>A<fcel>B<nl><fcel>1<fcel>2"
-    )
+    client, seen = _client_with_capture("monkeyocrv2-parsing", "<fcel>A<fcel>B<nl><fcel>1<fcel>2")
     client.table_grid(Image.new("RGB", (200, 120), "white"), hint="SCHEMA-HINT")
     assert "SCHEMA-HINT" not in seen["prompt"]
 
@@ -92,10 +88,7 @@ def test_table_hint_api_round_trip():
             json={"hint": "  Year e Tons unite  "},
         ).json()
         assert saved["hint"] == "Year e Tons unite"
-        assert (
-            client.get(f"/api/projects/{pid}/table-hint").json()["hint"]
-            == "Year e Tons unite"
-        )
+        assert client.get(f"/api/projects/{pid}/table-hint").json()["hint"] == "Year e Tons unite"
 
         cleared = client.put(f"/api/projects/{pid}/table-hint", json={"hint": ""}).json()
         assert cleared["hint"] == ""
@@ -105,7 +98,5 @@ def test_table_hint_api_round_trip():
 def test_table_hint_api_rejects_overlong_hint():
     with TestClient(app) as client:
         pid = client.post("/api/projects", json={"name": "Hint2"}).json()["id"]
-        r = client.put(
-            f"/api/projects/{pid}/table-hint", json={"hint": "x" * 2001}
-        )
+        r = client.put(f"/api/projects/{pid}/table-hint", json={"hint": "x" * 2001})
         assert r.status_code == 422

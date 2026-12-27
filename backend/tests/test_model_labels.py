@@ -1,4 +1,5 @@
 """Test of the native → canonical bridge (Tabularium's internal vocabulary)."""
+
 from __future__ import annotations
 
 from app.services import labeling, model_labels
@@ -34,14 +35,18 @@ def test_resolve_via_default_alias():
 
 
 def test_resolve_via_project_alias_bridges_a_new_model_token():
-    labels = _labels(custom=[{
-        "name": "Vessel-name",
-        "color": "#3a5f7d",
-        "short": "VSL",
-        "prompt_kind": "text",
-        "prompt": "text",
-        "aliases": ["ship_name", "Table_document"],
-    }])
+    labels = _labels(
+        custom=[
+            {
+                "name": "Vessel-name",
+                "color": "#3a5f7d",
+                "short": "VSL",
+                "prompt_kind": "text",
+                "prompt": "text",
+                "aliases": ["ship_name", "Table_document"],
+            }
+        ]
+    )
     assert model_labels.resolve_native_label("ship_name", labels) == "Vessel-name"
     assert model_labels.resolve_native_label("Table_document", labels) == "Vessel-name"
 
@@ -52,10 +57,17 @@ def test_resolve_is_none_when_unmapped_or_out_of_schema():
     # `footer` maps to Page-footer, which is NOT in the project: it stays out.
     assert model_labels.resolve_native_label("footer", _labels(), "mineru2.5") is None
     # If the project adds the public class, then it resolves.
-    labels = _labels(custom=[{
-        "name": "Page-footer", "color": "#45594f", "short": "PGF",
-        "prompt_kind": "text", "prompt": "text",
-    }])
+    labels = _labels(
+        custom=[
+            {
+                "name": "Page-footer",
+                "color": "#45594f",
+                "short": "PGF",
+                "prompt_kind": "text",
+                "prompt": "text",
+            }
+        ]
+    )
     assert model_labels.resolve_native_label("footer", labels, "mineru2.5") == "Page-footer"
 
 
@@ -63,10 +75,17 @@ def test_adapter_map_wins_over_generic_alias():
     # For MinerU `page_number` is Page-footer, not Issue-number (the default alias of
     # Issue-number is `number`, not `page_number`): the model's semantics beats the generic
     # synonym.
-    labels = _labels(custom=[{
-        "name": "Page-footer", "color": "#45594f", "short": "PGF",
-        "prompt_kind": "text", "prompt": "text",
-    }])
+    labels = _labels(
+        custom=[
+            {
+                "name": "Page-footer",
+                "color": "#45594f",
+                "short": "PGF",
+                "prompt_kind": "text",
+                "prompt": "text",
+            }
+        ]
+    )
     assert model_labels.resolve_native_label("page_number", labels, "mineru2.5") == "Page-footer"
 
 

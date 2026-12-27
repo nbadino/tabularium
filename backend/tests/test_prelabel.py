@@ -1,12 +1,12 @@
 """M7 tests: pseudo-labeling with a fake OCR engine (rapidocr not required)."""
+
 from __future__ import annotations
 
 from pathlib import Path
 
+from app.main import app
 from fastapi.testclient import TestClient
 from PIL import Image, ImageDraw
-
-from app.main import app
 
 
 class FakeEngine:
@@ -18,7 +18,11 @@ class FakeEngine:
             {"bbox": [10.0, 20.0, 100.0, 60.0], "text": "HISTORIC SHIPPING INDEX", "score": 0.91},
             {"bbox": [10.0, 70.0, 400.0, 110.0], "text": "Maritime intelligence.", "score": 0.85},
             {"bbox": [200.0, 120.0, 500.0, 160.0], "text": "low quality", "score": 0.40},
-            {"bbox": [10.0, 130.0, 60.0, 135.0], "text": "tiny", "score": 0.80},  # h=5 px < min_size
+            {
+                "bbox": [10.0, 130.0, 60.0, 135.0],
+                "text": "tiny",
+                "score": 0.80,
+            },  # h=5 px < min_size
         ]
 
 
@@ -48,7 +52,6 @@ def test_prelabel_requires_engine(tmp_path: Path, monkeypatch):
 
 
 def test_prelabel_inserts_filtered_blocks(tmp_path: Path, monkeypatch):
-    from app.api import prelabel as prelabelmod
     from app.services import ocr as ocrmod
 
     monkeypatch.setattr(ocrmod, "OcrEngine", FakeEngine)
@@ -57,7 +60,13 @@ def test_prelabel_inserts_filtered_blocks(tmp_path: Path, monkeypatch):
         pid, page_id = _get_page(client, tmp_path)
         r = client.post(
             f"/api/projects/{pid}/prelabel",
-            json={"page_ids": [page_id], "mode": "replace", "confirm": True, "confidence": 0.5, "min_size": 10},
+            json={
+                "page_ids": [page_id],
+                "mode": "replace",
+                "confirm": True,
+                "confidence": 0.5,
+                "min_size": 10,
+            },
         )
         assert r.status_code == 200, r.text
         body = r.json()
@@ -178,9 +187,9 @@ def test_prelabel_replace_modes_protect_human_work(tmp_path: Path, monkeypatch):
         drafts = [b for b in blocks if b["prefill_source"]]
         assert len(drafts) == 2
         for d in drafts:
-            assert client.patch(
-                f"/api/blocks/{d['id']}", json={"confirmed": True}
-            ).status_code == 200
+            assert (
+                client.patch(f"/api/blocks/{d['id']}", json={"confirmed": True}).status_code == 200
+            )
         r = client.post(
             f"/api/projects/{pid}/prelabel",
             json={"page_ids": [page_id], "mode": "replace_drafts", "confidence": 0.5},
@@ -219,14 +228,16 @@ def test_ocr_prelabel_promotes_register_to_table(tmp_path: Path, monkeypatch):
 
         def detect(self, image):
             lines = [
-                {"bbox": [60.0, 20.0, 500.0, 60.0], "text": "HISTORIC SHIPPING INDEX", "score": 0.9},
+                {
+                    "bbox": [60.0, 20.0, 500.0, 60.0],
+                    "text": "HISTORIC SHIPPING INDEX",
+                    "score": 0.9,
+                },
                 {"bbox": [60.0, 70.0, 400.0, 110.0], "text": "May 20, 1940.", "score": 0.9},
             ]
             for r in range(15):
                 y = 400.0 + r * 40.0
-                lines.append(
-                    {"bbox": [60.0, y + 4, 870.0, y + 30], "text": "row", "score": 0.9}
-                )
+                lines.append({"bbox": [60.0, y + 4, 870.0, y + 30], "text": "row", "score": 0.9})
             return lines
 
         def recognize_line(self, image):
@@ -250,9 +261,9 @@ def test_ocr_prelabel_promotes_register_to_table(tmp_path: Path, monkeypatch):
     monkeypatch.setattr(ocrmod, "OcrEngine", FakeRowEngine)
 
     with TestClient(app) as client:
-        pid = client.post(
-            "/api/projects", json={"name": "T", "archive_dir": str(archive)}
-        ).json()["id"]
+        pid = client.post("/api/projects", json={"name": "T", "archive_dir": str(archive)}).json()[
+            "id"
+        ]
         client.post(f"/api/projects/{pid}/scan")
         page = client.get(f"/api/projects/{pid}/pages").json()["items"][0]
 
@@ -287,7 +298,8 @@ def test_ocr_prelabel_promotes_register_to_table(tmp_path: Path, monkeypatch):
             f"/api/projects/{pid}/prelabel",
             json={
                 "page_ids": [page["id"]],
-                "mode": "replace", "confirm": True,
+                "mode": "replace",
+                "confirm": True,
                 "confidence": 0.5,
                 "table_promote": False,
             },
@@ -329,7 +341,8 @@ def test_model_end2end_persists_table_without_second_call(tmp_path: Path, monkey
             f"/api/projects/{pid}/prelabel",
             json={
                 "page_ids": [page_id],
-                "mode": "replace", "confirm": True,
+                "mode": "replace",
+                "confirm": True,
                 "engine": "model",
                 "model_mode": "end2end",
             },
@@ -364,10 +377,17 @@ def test_model_end2end_argon_keeps_header_elements_and_table(tmp_path: Path, mon
         def end2end(self, image, **kwargs):
             return [
                 {"bbox": [65, 48, 86, 61], "label": "Page-header", "content": "44"},
-                {"bbox": [332, 47, 626, 61], "label": "Title", "content": "HISTORIC SHIPPING INDEX"},
+                {
+                    "bbox": [332, 47, 626, 61],
+                    "label": "Title",
+                    "content": "HISTORIC SHIPPING INDEX",
+                },
                 {"bbox": [773, 47, 902, 62], "label": "Issue-date", "content": "Nov. 2, 1925"},
-                {"bbox": [36, 75, 932, 978], "label": "Table",
-                 "content": "<fcel>Corbank<fcel>Br<nl><fcel>Corbeach<ecel><nl>"},
+                {
+                    "bbox": [36, 75, 932, 978],
+                    "label": "Table",
+                    "content": "<fcel>Corbank<fcel>Br<nl><fcel>Corbeach<ecel><nl>",
+                },
             ]
 
     monkeypatch.setattr(prelabelmod.inference, "VllmClient", FakeModel)
@@ -421,7 +441,13 @@ def test_model_end2end_truncated_page_falls_back_to_two_stage(tmp_path: Path, mo
         pid, page_id = _get_page(client, tmp_path / "truncated")
         response = client.post(
             f"/api/projects/{pid}/prelabel",
-            json={"page_ids": [page_id], "mode": "replace", "confirm": True, "engine": "model", "model_mode": "end2end"},
+            json={
+                "page_ids": [page_id],
+                "mode": "replace",
+                "confirm": True,
+                "engine": "model",
+                "model_mode": "end2end",
+            },
         )
         assert response.status_code == 200, response.text
         result = response.json()["results"][0]
@@ -436,7 +462,6 @@ def test_prelabel_stream_emits_block_events(tmp_path: Path, monkeypatch):
     already exist in the DB: what the UI shows progressively is what really exists."""
     import json as jsonlib
 
-    from app.api import prelabel as prelabelmod
     from app.services import ocr as ocrmod
 
     monkeypatch.setattr(ocrmod, "OcrEngine", FakeEngine)
@@ -446,14 +471,20 @@ def test_prelabel_stream_emits_block_events(tmp_path: Path, monkeypatch):
         with client.stream(
             "POST",
             f"/api/projects/{pid}/prelabel/stream",
-            json={"page_ids": [page_id], "mode": "replace", "confirm": True, "confidence": 0.5, "min_size": 10},
+            json={
+                "page_ids": [page_id],
+                "mode": "replace",
+                "confirm": True,
+                "confidence": 0.5,
+                "min_size": 10,
+            },
         ) as response:
             assert response.status_code == 200
             assert response.headers["content-type"].startswith("text/event-stream")
             events = []
             for line in response.iter_lines():
                 if line.startswith("data: "):
-                    events.append(jsonlib.loads(line[len("data: "):]))
+                    events.append(jsonlib.loads(line[len("data: ") :]))
 
         types = [ev["type"] for ev in events]
         assert types[0] == "start"
@@ -478,7 +509,6 @@ def test_prelabel_stream_summary_matches_batch(tmp_path: Path, monkeypatch):
     summary must coincide."""
     import json as jsonlib
 
-    from app.api import prelabel as prelabelmod
     from app.services import ocr as ocrmod
 
     monkeypatch.setattr(ocrmod, "OcrEngine", FakeEngine)
@@ -492,7 +522,7 @@ def test_prelabel_stream_summary_matches_batch(tmp_path: Path, monkeypatch):
 
         with client.stream("POST", f"/api/projects/{pid}/prelabel/stream", json=body) as response:
             events = [
-                jsonlib.loads(line[len("data: "):])
+                jsonlib.loads(line[len("data: ") :])
                 for line in response.iter_lines()
                 if line.startswith("data: ")
             ]
@@ -528,16 +558,30 @@ def test_model_prefill_bridges_native_labels_and_reports_unmapped(tmp_path: Path
         # A custom class with a native synonym: it is the project's bridge.
         put = client.put(
             f"/api/projects/{pid}/labels",
-            json={"labels": [{
-                "name": "Vessel-name", "color": "#3a5f7d", "short": "VSL",
-                "prompt_kind": "text", "prompt": "text", "aliases": ["ship_name"],
-            }]},
+            json={
+                "labels": [
+                    {
+                        "name": "Vessel-name",
+                        "color": "#3a5f7d",
+                        "short": "VSL",
+                        "prompt_kind": "text",
+                        "prompt": "text",
+                        "aliases": ["ship_name"],
+                    }
+                ]
+            },
         )
         assert put.status_code == 200, put.text
 
         r = client.post(
             f"/api/projects/{pid}/prelabel",
-            json={"page_ids": [page_id], "mode": "replace", "confirm": True, "engine": "model", "model_mode": "end2end"},
+            json={
+                "page_ids": [page_id],
+                "mode": "replace",
+                "confirm": True,
+                "engine": "model",
+                "model_mode": "end2end",
+            },
         )
         assert r.status_code == 200, r.text
         result = r.json()["results"][0]

@@ -3,6 +3,7 @@
 One row per key. The service owns the window arithmetic (when a window ends, whether an
 attempt is allowed); this module owns the two statements and the row shape.
 """
+
 from __future__ import annotations
 
 from ..db import connect

@@ -59,7 +59,14 @@ export function VastPanel({ adapterId, modelLabel }: ProviderPanelProps) {
   const account = useVastAccount({ ...feedback, resolveMonkeyRef, onSetup: () => gpus.load() })
   const tunnel = useVastTunnel({ adapter, notify, reportError })
   const gpus = useVastInstances({ ...feedback, account, tunnel })
-  const offers = useVastOffers({ ...feedback, account, gpus, recipe: recipeOf(wantedAdapter), wantedAdapter, adapter })
+  const offers = useVastOffers({
+    ...feedback,
+    account,
+    gpus,
+    recipe: recipeOf(wantedAdapter),
+    wantedAdapter,
+    adapter,
+  })
   const server = useVastServer({
     ...feedback,
     account,
@@ -74,7 +81,9 @@ export function VastPanel({ adapterId, modelLabel }: ProviderPanelProps) {
     resolveMonkeyRef,
   })
 
-  const accountDone = Boolean(account.info && account.sshKey?.exists && account.credentialReady && !account.editing)
+  const accountDone = Boolean(
+    account.info && account.sshKey?.exists && account.credentialReady && !account.editing,
+  )
   const gpuDone = accountDone && Boolean(gpus.selectedEndpoint)
   const serverDone = gpuDone && (server.phase === 'ready' || tunnel.ready)
 
@@ -91,10 +100,21 @@ export function VastPanel({ adapterId, modelLabel }: ProviderPanelProps) {
     >
       <div className="space-y-2">
         {error != null && <ErrorNotice error={error} onDismiss={() => setError(null)} />}
-        {notice && <Notice tone={tunnel.ready ? 'ok' : server.phase === 'failed' ? 'warn' : 'neutral'}>{notice}</Notice>}
+        {notice && (
+          <Notice tone={tunnel.ready ? 'ok' : server.phase === 'failed' ? 'warn' : 'neutral'}>
+            {notice}
+          </Notice>
+        )}
         <ol>
           <AccountStep account={account} done={accountDone} busy={busy} />
-          <GpuStep gpus={gpus} offers={offers} server={server} accountDone={accountDone} done={gpuDone} busy={busy} />
+          <GpuStep
+            gpus={gpus}
+            offers={offers}
+            server={server}
+            accountDone={accountDone}
+            done={gpuDone}
+            busy={busy}
+          />
           <ServerStep
             gpus={gpus}
             server={server}

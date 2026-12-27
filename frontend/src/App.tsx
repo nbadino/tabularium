@@ -1,13 +1,14 @@
-import { lazy, Suspense, useEffect } from 'react'
 import type { ReactElement } from 'react'
+import { lazy, Suspense, useEffect } from 'react'
 import { Link, Navigate, Route, Routes } from 'react-router'
 import AuthGate from './app/AuthGate'
+import { useAuth } from './app/auth'
+import { ConfirmProvider } from './app/confirm'
 import { ErrorBoundary, RouteErrorBoundary } from './app/ErrorBoundary'
 import Layout from './app/Layout'
-import { ConfirmProvider } from './app/confirm'
-import { useAuth } from './app/auth'
 import { LegacyRedirect } from './app/LegacyRedirect'
 import { LEGACY_PATHS } from './app/legacyRoutes'
+
 const RecognizePage = lazy(() => import('./pages/RecognizePage'))
 const ResultsPage = lazy(() => import('./pages/ResultsPage'))
 const ModelsHubPage = lazy(() => import('./pages/ModelsHubPage'))
@@ -28,6 +29,7 @@ const SearchPage = lazy(() => import('./pages/SearchPage'))
 const TableSeriesPage = lazy(() => import('./pages/TableSeriesPage'))
 const AboutPage = lazy(() => import('./pages/about/AboutPage'))
 const UsersPage = lazy(() => import('./pages/UsersPage'))
+
 import { Loading } from './app/ui'
 import { useI18n } from './i18n'
 

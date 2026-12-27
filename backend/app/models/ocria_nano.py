@@ -16,6 +16,7 @@ Measured on 11 approved Lloyd's pages (2026-12-20, Apple M5 Pro): 82% of the wor
 tables read, against 66% for Indra OCR 1.1.2, in 1.7 s a page; few whole cells are right
 (12%), because columns of these borderless registers are often merged.
 """
+
 from __future__ import annotations
 
 from ..models.base import Declared, ModelSpec, NotApplicable, SettingsSpec
@@ -30,8 +31,15 @@ SERVED_MODEL_NAME = "ocria-nano-1.5"
 READER = "ocria_nano_reader.py"
 RUNTIME_PACKAGES = ("liteparse==2.26.0", "onnxruntime==1.32.0", "numpy", *GATEWAY_PACKAGES)
 INSTALL_FILES = (
-    "config.json", "det.onnx", "router.onnx", "tablenet.onnx", "tablenet_axial.bin",
-    "rec_latin.onnx", "rec_cjk.onnx", "rec_rtl.onnx", "rec_world.onnx",
+    "config.json",
+    "det.onnx",
+    "router.onnx",
+    "tablenet.onnx",
+    "tablenet_axial.bin",
+    "rec_latin.onnx",
+    "rec_cjk.onnx",
+    "rec_rtl.onnx",
+    "rec_world.onnx",
 )
 LICENSE_NOTE = (
     "LiteParse Apache-2.0; models under the OCRia-nano licence, not open source: free for "
@@ -57,36 +65,48 @@ LABELS: dict[str, str] = {
 }
 
 WORKFLOW = (
-    WorkflowField("threads", "int", default=4, minimum=1, maximum=64,
-                  label="settings.indraThreads", essential=True),
-    WorkflowField("workers", "int", default=1, minimum=1, maximum=32,
-                  label="settings.indraWorkers"),
+    WorkflowField(
+        "threads",
+        "int",
+        default=4,
+        minimum=1,
+        maximum=64,
+        label="settings.indraThreads",
+        essential=True,
+    ),
+    WorkflowField(
+        "workers", "int", default=1, minimum=1, maximum=32, label="settings.indraWorkers"
+    ),
 )
 
 SPEC = ModelSpec(
     adapter_id=ADAPTER_ID,
-    serve=Declared(ServeRecipe(
-        adapter_id=ADAPTER_ID,
-        hf_repo=HF_REPO,
-        served_model_name=SERVED_MODEL_NAME,
-        # The Indra gateway, reading pages with `scripts/cloud/ocria_nano_reader.py`.
-        runtime="indra-native",
-        serve_args=("--line-reader", READER, "--device", "cpu"),
-        pip_extra=RUNTIME_PACKAGES,
-        # CPU only: nothing to gain from a rented GPU.
-        local_only=True,
-        source="huggingface.co/llamaindex/OCRia-nano README; liteparse 2.26.0 parser.py",
-    )),
+    serve=Declared(
+        ServeRecipe(
+            adapter_id=ADAPTER_ID,
+            hf_repo=HF_REPO,
+            served_model_name=SERVED_MODEL_NAME,
+            # The Indra gateway, reading pages with `scripts/cloud/ocria_nano_reader.py`.
+            runtime="indra-native",
+            serve_args=("--line-reader", READER, "--device", "cpu"),
+            pip_extra=RUNTIME_PACKAGES,
+            # CPU only: nothing to gain from a rented GPU.
+            local_only=True,
+            source="huggingface.co/llamaindex/OCRia-nano README; liteparse 2.26.0 parser.py",
+        )
+    ),
     train=NotApplicable("the vendor publishes no training code for OCRia-nano"),
     labels=Declared(LABELS),
     cloud=NotApplicable("a CPU pipeline: no Modal template"),
-    settings=Declared(SettingsSpec(
-        image={"min_pixels": None, "max_pixels": None},
-        image_fields=(),
-        workflow=WORKFLOW,
-        workflow_intro="settings.ocriaNanoWorkflowIntro",
-        sections=("workflow",),
-        serving_dtype=False,
-        workflow_needs_restart=True,
-    )),
+    settings=Declared(
+        SettingsSpec(
+            image={"min_pixels": None, "max_pixels": None},
+            image_fields=(),
+            workflow=WORKFLOW,
+            workflow_intro="settings.ocriaNanoWorkflowIntro",
+            sections=("workflow",),
+            serving_dtype=False,
+            workflow_needs_restart=True,
+        )
+    ),
 )

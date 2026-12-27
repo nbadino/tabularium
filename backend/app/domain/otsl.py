@@ -12,10 +12,10 @@ content of `<fcel>` ends at the next token.
 `otsl_to_grid` is a faithful port of the official `otsl_to_html` algorithm (used as an oracle in
 the tests: generate OTSL, parse it back, compare the grids).
 """
+
 from __future__ import annotations
 
 from html.parser import HTMLParser
-from typing import Any
 
 # --- grid models --------------------------------------------------------------
 # grid = {"rows": R, "cols": C, "cells": [{"r","c","rowspan","colspan","text"}]}
@@ -114,9 +114,11 @@ def otsl_to_grid(otsl: str) -> dict:
                         c["colspan"] += 1
                         found = True
                         break
-                grid[r_idx][col_idx] = {"valid": False, "kind": "lcel"} if found else {
-                    "valid": True, "text": "", "rowspan": 1, "colspan": 1
-                }
+                grid[r_idx][col_idx] = (
+                    {"valid": False, "kind": "lcel"}
+                    if found
+                    else {"valid": True, "text": "", "rowspan": 1, "colspan": 1}
+                )
             elif tag == "ucel":
                 found = False
                 for sr in range(r_idx - 1, -1, -1):
@@ -126,9 +128,11 @@ def otsl_to_grid(otsl: str) -> dict:
                             c["rowspan"] += 1
                             found = True
                             break
-                grid[r_idx][col_idx] = {"valid": False, "kind": "ucel"} if found else {
-                    "valid": True, "text": "", "rowspan": 1, "colspan": 1
-                }
+                grid[r_idx][col_idx] = (
+                    {"valid": False, "kind": "ucel"}
+                    if found
+                    else {"valid": True, "text": "", "rowspan": 1, "colspan": 1}
+                )
             elif tag == "xcel":
                 grid[r_idx][col_idx] = {"valid": False, "kind": "xcel"}
             col_idx += 1

@@ -1,4 +1,5 @@
 """M5 tests: training script generation, metrics parsing, split files, state."""
+
 from __future__ import annotations
 
 import json
@@ -34,7 +35,12 @@ def test_generate_script_lora(tmp_path: Path):
 
 def test_generate_script_full_omits_lora(tmp_path: Path):
     script = trainer.generate_script(
-        {"model": "zenosai/MonkeyOCRv2-S-Parsing", "train_type": "full", "freeze_vit": False, "learning_rate": 2e-5},
+        {
+            "model": "zenosai/MonkeyOCRv2-S-Parsing",
+            "train_type": "full",
+            "freeze_vit": False,
+            "learning_rate": 2e-5,
+        },
         tmp_path / "run",
         tmp_path / "train.jsonl",
         tmp_path / "val.jsonl",
@@ -82,8 +88,8 @@ def test_generate_script_remote_uses_recipe_paths_and_remote_runtime(tmp_path: P
     assert '--dataset "$RUN_DIR/dataset/train.jsonl"' in script
     assert '--val_dataset "$RUN_DIR/dataset/val.jsonl"' in script
     assert 'output_dir="$RUN_DIR/"checkpoints/monkeyocrv2-parsing_lora' in script
-    assert 'cd /opt/MonkeyOCRv2/parsing/train' in script
-    assert 'dirname /opt/venv/bin/python' in script
+    assert "cd /opt/MonkeyOCRv2/parsing/train" in script
+    assert "dirname /opt/venv/bin/python" in script
     assert f'MODELSCOPE_CACHE="{run_dir}' not in script
     assert 'MODELSCOPE_CACHE="${MODELSCOPE_CACHE:-$HOME/.cache/modelscope}"' in script
     assert str(run_dir) not in script
@@ -221,8 +227,20 @@ def test_batch_one_at_half_length_fits_an_eight_gigabyte_card():
 
 def test_the_estimate_uses_the_selected_model_geometry():
     """Before, every model was estimated with MonkeyOCRv2's geometry."""
-    monkey = {"hidden_size": 1024, "intermediate_size": 3072, "num_hidden_layers": 28, "vocab_size": 151936, "weights_mib": 2048}
-    qwen = {"hidden_size": 4096, "intermediate_size": 12288, "num_hidden_layers": 36, "vocab_size": 151936, "weights_mib": 16300}
+    monkey = {
+        "hidden_size": 1024,
+        "intermediate_size": 3072,
+        "num_hidden_layers": 28,
+        "vocab_size": 151936,
+        "weights_mib": 2048,
+    }
+    qwen = {
+        "hidden_size": 4096,
+        "intermediate_size": 12288,
+        "num_hidden_layers": 36,
+        "vocab_size": 151936,
+        "weights_mib": 16300,
+    }
     cfg = {"batch_size": 1, "max_length": 4096}
     small = vram.estimate(cfg, architecture=monkey)
     large = vram.estimate(cfg, architecture=qwen)
@@ -233,18 +251,14 @@ def test_the_estimate_uses_the_selected_model_geometry():
 
 def test_full_sft_does_not_fit_an_eight_gigabyte_card_even_short():
     """Full-SFT is not a way on 8 GB, and shortening does not make it one."""
-    estimate = vram.estimate(
-        {"batch_size": 1, "max_length": 2048, "train_type": "full"}
-    )
+    estimate = vram.estimate({"batch_size": 1, "max_length": 2048, "train_type": "full"})
     assert not vram.fits(estimate.total_mib, 8188)
 
 
 def test_the_suggested_length_is_the_largest_that_actually_fits():
     """The advice cannot contradict the estimate that produced it."""
     free = 8188
-    suggested = vram.largest_fitting_length(
-        {"batch_size": 4, "max_length": 16384}, free
-    )
+    suggested = vram.largest_fitting_length({"batch_size": 4, "max_length": 16384}, free)
     assert suggested > 0
     fitting = vram.estimate({"batch_size": 1, "max_length": suggested})
     assert vram.fits(fitting.total_mib, free)
@@ -325,14 +339,21 @@ def test_preflight_for_a_remote_gpu_does_not_ask_for_a_local_one(monkeypatch):
     assert any("CUDA" in e for e in local["errors"])
 
     remote = trainer.preflight(1, {"executor": "vast"}, "it")
-    assert not any("CUDA" in e or "TABULARIUM_TRAIN_REPO" in e or "conda" in e for e in remote["errors"])
+    assert not any(
+        "CUDA" in e or "TABULARIUM_TRAIN_REPO" in e or "conda" in e for e in remote["errors"]
+    )
     assert any("host SSH" in e for e in remote["errors"])
     assert any("repo di training" in e for e in remote["errors"])
     assert remote["remote"] is True
 
     ready = trainer.preflight(
         1,
-        {"executor": "vast", "ssh_host": "1.2.3.4", "ssh_train_repo": "/opt/MonkeyOCRv2/parsing/train", "ssh_python": "/opt/venv/bin/python"},
+        {
+            "executor": "vast",
+            "ssh_host": "1.2.3.4",
+            "ssh_train_repo": "/opt/MonkeyOCRv2/parsing/train",
+            "ssh_python": "/opt/venv/bin/python",
+        },
         "it",
     )
     assert not any("host SSH" in e or "repo di training" in e for e in ready["errors"])

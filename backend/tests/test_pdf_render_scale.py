@@ -1,4 +1,5 @@
 """PDF pages render at the resolution of their embedded scan."""
+
 from __future__ import annotations
 
 import pytest
@@ -26,7 +27,7 @@ def test_scan_renders_at_native_resolution(tmp_path):
 def test_low_resolution_scan_uses_the_minimum_dpi(tmp_path):
     pdf = tmp_path / "low.pdf"
     _scan_pdf(pdf, (500, 700), 72)  # 500 x 700 pt
-    (_img, (width, _height)), = list(scan.iter_pdf_pages(pdf))
+    ((_img, (width, _height)),) = list(scan.iter_pdf_pages(pdf))
     assert abs(width - 500 * scan.PDF_MIN_DPI / 72) <= 2
 
 

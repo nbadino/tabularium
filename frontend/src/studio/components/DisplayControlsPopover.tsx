@@ -7,10 +7,10 @@ import {
   BRIGHTNESS_MIN,
   CONTRAST_MAX,
   CONTRAST_MIN,
+  type DisplaySettings,
   isDisplayModified,
   OVERLAY_OPACITY_MAX,
   OVERLAY_OPACITY_MIN,
-  type DisplaySettings,
 } from '../useDisplaySettings'
 
 export interface DisplayControlsPopoverProps {
@@ -222,7 +222,10 @@ export default function DisplayControlsPopover({
 
                 <div className={settings.showOverlays ? '' : 'opacity-50'}>
                   <div className="mb-1 flex items-center justify-between">
-                    <label htmlFor={opacityId} className="text-[12px] text-[color:var(--color-ink)]">
+                    <label
+                      htmlFor={opacityId}
+                      className="text-[12px] text-[color:var(--color-ink)]"
+                    >
                       {t('display.overlayOpacity')}
                     </label>
                     <span className="mono text-[11px] text-[color:var(--color-ink-2)]">

@@ -8,13 +8,14 @@ or block) and guarantees the current user's access:
 
 In local mode (`TABULARIUM_AUTH=off`) nothing is checked.
 """
+
 from __future__ import annotations
 
-from fastapi import Depends, HTTPException, Request
+from fastapi import Depends, Request
 
 from ..adapters import pages as pagestore
-from ..services import auth as authsvc
 from ..errors import AppError
+from ..services import auth as authsvc
 
 
 def _resolve_project(request: Request, params: dict) -> int | None:
@@ -24,12 +25,12 @@ def _resolve_project(request: Request, params: dict) -> int | None:
     if "page_id" in params:
         project_id = pagestore.project_of_page(int(params["page_id"]))
         if project_id is None:
-            raise AppError(404, 'page_not_found')
+            raise AppError(404, "page_not_found")
         return project_id
     if "block_id" in params:
         project_id = pagestore.project_of_block(int(params["block_id"]))
         if project_id is None:
-            raise AppError(404, 'block_not_found')
+            raise AppError(404, "block_not_found")
         return project_id
     return None
 

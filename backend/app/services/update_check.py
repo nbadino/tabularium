@@ -6,6 +6,7 @@ server (never from the browser: the page must not call third parties). Any failu
 error in the interface. ``TABULARIUM_UPDATE_CHECK=0`` turns the check off, for an
 air-gapped or privacy-strict install.
 """
+
 from __future__ import annotations
 
 import json
@@ -29,7 +30,12 @@ _cache: tuple[float, dict] | None = None
 
 
 def enabled() -> bool:
-    return os.environ.get("TABULARIUM_UPDATE_CHECK", "1").strip().lower() not in {"0", "false", "no", "off"}
+    return os.environ.get("TABULARIUM_UPDATE_CHECK", "1").strip().lower() not in {
+        "0",
+        "false",
+        "no",
+        "off",
+    }
 
 
 def parse_version(text: str | None) -> tuple[int, int, int] | None:

@@ -1,14 +1,15 @@
 // @vitest-environment jsdom
-import { afterEach, describe, expect, it, vi } from 'vitest'
+
 import { cleanup, fireEvent, render, screen, waitFor } from '@testing-library/react'
+import { afterEach, describe, expect, it, vi } from 'vitest'
 import '@testing-library/jest-dom/vitest'
 import { MemoryRouter, Route, Routes } from 'react-router'
-import ReviewQueuePage from './ReviewQueuePage'
-import { apiGet } from '../lib/api'
 import { setLocale } from '../i18n'
+import { apiGet } from '../lib/api'
+import ReviewQueuePage from './ReviewQueuePage'
 
 vi.mock('../lib/api', async (importOriginal) => ({
-  ...await importOriginal<typeof import('../lib/api')>(),
+  ...(await importOriginal<typeof import('../lib/api')>()),
   apiGet: vi.fn(),
 }))
 
@@ -54,7 +55,12 @@ describe('ReviewQueuePage', () => {
     let resolveRetry!: (value: typeof sampleQueue) => void
     vi.mocked(apiGet)
       .mockRejectedValueOnce(new Error('Failed to fetch'))
-      .mockImplementationOnce(() => new Promise((resolve) => { resolveRetry = resolve }))
+      .mockImplementationOnce(
+        () =>
+          new Promise((resolve) => {
+            resolveRetry = resolve
+          }),
+      )
 
     renderQueue()
 

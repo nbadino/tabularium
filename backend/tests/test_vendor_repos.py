@@ -1,9 +1,9 @@
 """Tests for the automatic clone of the official MonkeyOCRv2 repo (no manual step required of
 the user)."""
+
 from __future__ import annotations
 
 import pytest
-
 from app.services import vendor_repos
 
 
@@ -79,7 +79,10 @@ def _git(*args, cwd):
 
     out = subprocess.run(
         ["git", "-c", "user.email=t@t", "-c", "user.name=t", *args],
-        cwd=cwd, check=True, capture_output=True, text=True,
+        cwd=cwd,
+        check=True,
+        capture_output=True,
+        text=True,
     )
     return out.stdout.strip()
 
@@ -123,7 +126,9 @@ def test_a_clone_with_local_changes_is_left_alone(monkeypatch, tmp_path):
     vendor_repos.ensure_monkeyocrv2_repo()
 
     assert _git("rev-parse", "HEAD", cwd=repo_dir) != pinned
-    assert (repo_dir / "parsing" / "serve.py").read_text(encoding="utf-8") == "patched by the user\n"
+    assert (repo_dir / "parsing" / "serve.py").read_text(
+        encoding="utf-8"
+    ) == "patched by the user\n"
 
 
 def test_a_shallow_clone_fetches_the_pin_it_lacks(monkeypatch, tmp_path):

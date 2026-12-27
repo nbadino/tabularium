@@ -4,17 +4,16 @@ A model taking part in a comparison is a saved compute profile (endpoint, model,
 and its own credential). A run sends every page to every profile, keeps each model's
 blocks in `consensus_outputs`, and the Studio reads one page's comparison back.
 """
+
 from __future__ import annotations
 
 import time
 from pathlib import Path
 
 import pytest
+from app.main import app
 from fastapi.testclient import TestClient
 from PIL import Image
-
-from app.main import app
-
 
 
 @pytest.fixture(autouse=True)
@@ -128,7 +127,9 @@ def _wait(client: TestClient, project_id: int, run_id: int) -> dict:
     raise AssertionError(f"consensus run still {body.get('state')}")
 
 
-def test_saving_a_profile_keeps_its_own_key_and_leaves_the_active_model_alone(tmp_path, monkeypatch):
+def test_saving_a_profile_keeps_its_own_key_and_leaves_the_active_model_alone(
+    tmp_path, monkeypatch
+):
     from app.services import inference, opencode_gateway
 
     monkeypatch.setattr(opencode_gateway, "read_api_key", lambda: "opencode-machine-key")
@@ -138,7 +139,9 @@ def test_saving_a_profile_keeps_its_own_key_and_leaves_the_active_model_alone(tm
 
         assert ocria["model_adapter_id"] == "llamaindex-ocria-1"
         # Local mode has one anonymous user: the key stays on the profile.
-        assert ocria["has_key"] is True and ocria["key_required"] is True and ocria["active"] is False
+        assert (
+            ocria["has_key"] is True and ocria["key_required"] is True and ocria["active"] is False
+        )
         assert "has_credential" not in ocria
         assert argon["model_adapter_id"] == "gemini-argon" and argon["active"] is False
 
@@ -155,7 +158,9 @@ def test_saving_a_profile_keeps_its_own_key_and_leaves_the_active_model_alone(tm
         from app.services import model_keys
 
         ocria_row = profilestore.get(ocria["id"])
-        ocria_client = inference.client_for_profile(ocria_row, api_key=model_keys.key_for(ocria_row, None))
+        ocria_client = inference.client_for_profile(
+            ocria_row, api_key=model_keys.key_for(ocria_row, None)
+        )
         assert ocria_client.adapter.adapter_id == "llamaindex-ocria-1"
         assert ocria_client.api_key == "llx-ocria-secret"
         assert ocria_client.url.startswith("https://api.cloud.eu.llamaindex.ai")
@@ -163,7 +168,9 @@ def test_saving_a_profile_keeps_its_own_key_and_leaves_the_active_model_alone(tm
         # Argon was saved without a key: the gateway's key on this machine is used.
         argon_row = profilestore.get(argon["id"])
         assert argon["has_key"] is True and argon["key_required"] is True
-        argon_client = inference.client_for_profile(argon_row, api_key=model_keys.key_for(argon_row, None))
+        argon_client = inference.client_for_profile(
+            argon_row, api_key=model_keys.key_for(argon_row, None)
+        )
         assert argon_client.model == "gemini-4-argon"
         assert argon_client.api_key == "opencode-machine-key"
 
@@ -190,8 +197,12 @@ def test_consensus_run_stores_each_model_and_never_writes_annotations(tmp_path, 
         project_id, page_ids = _project(client, tmp_path)
         with blockstore.writing() as writer:
             mine = writer.insert_block(
-                page_ids[0], label="Text", points=[[1, 1], [50, 50]],
-                content="my transcription", order_idx=1, prefill_source=None,
+                page_ids[0],
+                label="Text",
+                points=[[1, 1], [50, 50]],
+                content="my transcription",
+                order_idx=1,
+                prefill_source=None,
             )
             writer.commit()
         with connect() as conn:
@@ -259,7 +270,13 @@ def test_a_page_without_consensus_says_so(tmp_path):
     with TestClient(app) as client:
         _project_id, page_ids = _project(client, tmp_path)
         body = client.get(f"/api/pages/{page_ids[0]}/consensus").json()
-        assert body == {"run_id": None, "models": [], "outputs": {}, "comparison": None, "resolved": []}
+        assert body == {
+            "run_id": None,
+            "models": [],
+            "outputs": {},
+            "comparison": None,
+            "resolved": [],
+        }
 
 
 def test_one_model_failing_does_not_stop_the_others(tmp_path, monkeypatch):
@@ -274,7 +291,9 @@ def test_one_model_failing_does_not_stop_the_others(tmp_path, monkeypatch):
     monkeypatch.setattr(
         consensus.inference,
         "client_for_profile",
-        lambda profile, **_k: FakeOcria() if profile["model_adapter_id"] == "llamaindex-ocria-1" else BrokenArgon(),
+        lambda profile, **_k: (
+            FakeOcria() if profile["model_adapter_id"] == "llamaindex-ocria-1" else BrokenArgon()
+        ),
     )
     with TestClient(app) as client:
         project_id, page_ids = _project(client, tmp_path)
@@ -315,7 +334,9 @@ def test_a_model_failing_the_same_way_again_and_again_is_stopped(tmp_path, monke
     monkeypatch.setattr(
         consensus.inference,
         "client_for_profile",
-        lambda profile, **_k: FakeOcria() if profile["model_adapter_id"] == "llamaindex-ocria-1" else BrokeArgon(),
+        lambda profile, **_k: (
+            FakeOcria() if profile["model_adapter_id"] == "llamaindex-ocria-1" else BrokeArgon()
+        ),
     )
     with TestClient(app) as client:
         project_id, page_ids = _project(client, tmp_path, pages=5)
@@ -356,7 +377,9 @@ def test_different_errors_do_not_stop_a_model(tmp_path, monkeypatch):
     monkeypatch.setattr(
         consensus.inference,
         "client_for_profile",
-        lambda profile, **_k: FakeOcria() if profile["model_adapter_id"] == "llamaindex-ocria-1" else UnluckyArgon(),
+        lambda profile, **_k: (
+            FakeOcria() if profile["model_adapter_id"] == "llamaindex-ocria-1" else UnluckyArgon()
+        ),
     )
     with TestClient(app) as client:
         project_id, page_ids = _project(client, tmp_path, pages=5)
@@ -395,7 +418,9 @@ def test_retrying_a_run_reruns_only_the_failed_outputs(tmp_path, monkeypatch):
     monkeypatch.setattr(
         consensus.inference,
         "client_for_profile",
-        lambda profile, **_k: CountingOcria() if profile["model_adapter_id"] == "llamaindex-ocria-1" else flaky,
+        lambda profile, **_k: (
+            CountingOcria() if profile["model_adapter_id"] == "llamaindex-ocria-1" else flaky
+        ),
     )
     with TestClient(app) as client:
         project_id, page_ids = _project(client, tmp_path)
@@ -428,20 +453,32 @@ def test_the_table_editor_gets_the_models_readings_for_my_grid(tmp_path, monkeyp
         project_id, page_ids = _project(client, tmp_path)
         with blockstore.writing() as writer:
             table = writer.insert_block(
-                page_ids[0], label="Table", points=[[10, 30], [190, 270]],
-                content="", order_idx=1, prefill_source=None,
+                page_ids[0],
+                label="Table",
+                points=[[10, 30], [190, 270]],
+                content="",
+                order_idx=1,
+                prefill_source=None,
             )
             other = writer.insert_block(
-                page_ids[1], label="Table", points=[[10, 30], [190, 270]],
-                content="", order_idx=1, prefill_source=None,
+                page_ids[1],
+                label="Table",
+                points=[[10, 30], [190, 270]],
+                content="",
+                order_idx=1,
+                prefill_source=None,
             )
             writer.commit()
-        mine = {"rows": 2, "cols": 2, "cells": [
-            {"r": 0, "c": 0, "rowspan": 1, "colspan": 1, "text": "Nave"},
-            {"r": 0, "c": 1, "rowspan": 1, "colspan": 1, "text": "Da"},
-            {"r": 1, "c": 0, "rowspan": 1, "colspan": 1, "text": "Aurora"},
-            {"r": 1, "c": 1, "rowspan": 1, "colspan": 1, "text": "Genoa"},
-        ]}
+        mine = {
+            "rows": 2,
+            "cols": 2,
+            "cells": [
+                {"r": 0, "c": 0, "rowspan": 1, "colspan": 1, "text": "Nave"},
+                {"r": 0, "c": 1, "rowspan": 1, "colspan": 1, "text": "Da"},
+                {"r": 1, "c": 0, "rowspan": 1, "colspan": 1, "text": "Aurora"},
+                {"r": 1, "c": 1, "rowspan": 1, "colspan": 1, "text": "Genoa"},
+            ],
+        }
         empty = client.post(f"/api/blocks/{table}/consensus", json=mine).json()
         assert empty["run_id"] is None and empty["cells"] == []
 
@@ -475,12 +512,20 @@ def test_adopting_a_model_writes_its_reading_as_drafts_and_spares_human_work(tmp
         project_id, page_ids = _project(client, tmp_path)
         with blockstore.writing() as writer:
             mine = writer.insert_block(
-                page_ids[0], label="Text", points=[[1, 1], [50, 50]],
-                content="my transcription", order_idx=1, prefill_source=None,
+                page_ids[0],
+                label="Text",
+                points=[[1, 1], [50, 50]],
+                content="my transcription",
+                order_idx=1,
+                prefill_source=None,
             )
             writer.insert_block(
-                page_ids[1], label="Text", points=[[1, 1], [50, 50]],
-                content="old draft", order_idx=1, prefill_source="ocr:rapidocr",
+                page_ids[1],
+                label="Text",
+                points=[[1, 1], [50, 50]],
+                content="old draft",
+                order_idx=1,
+                prefill_source="ocr:rapidocr",
             )
             writer.commit()
         ocria = _save_profile(client, OCRIA, "OCRia-1 (adopt)")
@@ -496,7 +541,9 @@ def test_adopting_a_model_writes_its_reading_as_drafts_and_spares_human_work(tmp
         assert client.post(url, json={"model_key": "nobody"}).status_code == 404
 
         with connect() as conn:
-            before = conn.execute("SELECT annotation_revision FROM pages WHERE id=?", (page_ids[1],)).fetchone()[0]
+            before = conn.execute(
+                "SELECT annotation_revision FROM pages WHERE id=?", (page_ids[1],)
+            ).fetchone()[0]
         out = client.post(url, json={"model_key": argon_key})
         assert out.status_code == 200, out.text
         body = out.json()
@@ -505,19 +552,32 @@ def test_adopting_a_model_writes_its_reading_as_drafts_and_spares_human_work(tmp
 
         # The old draft is gone; Argon's three blocks are drafts, the table with its grid.
         blocks = client.get(f"/api/pages/{page_ids[1]}/annotations").json()["items"]
-        assert [(b["label"], b["confirmed"]) for b in blocks] == [("Title", False), ("Table", False), ("Note", False)]
+        assert [(b["label"], b["confirmed"]) for b in blocks] == [
+            ("Title", False),
+            ("Table", False),
+            ("Note", False),
+        ]
         assert all(b["prefill_source"].startswith("model:gemini-4-argon") for b in blocks)
         table = client.get(f"/api/blocks/{blocks[1]['id']}/table").json()
         assert any(cell["text"] == "Genovo" for cell in table["grid"]["cells"])
         with connect() as conn:
-            after = conn.execute("SELECT annotation_revision FROM pages WHERE id=?", (page_ids[1],)).fetchone()[0]
+            after = conn.execute(
+                "SELECT annotation_revision FROM pages WHERE id=?", (page_ids[1],)
+            ).fetchone()[0]
         assert after > before
 
         # The page with human work is untouched until the user says to replace it.
-        assert [b["id"] for b in client.get(f"/api/pages/{page_ids[0]}/annotations").json()["items"]] == [mine]
-        forced = client.post(url, json={"model_key": argon_key, "page_ids": [page_ids[0]], "replace_human": True}).json()
+        assert [
+            b["id"] for b in client.get(f"/api/pages/{page_ids[0]}/annotations").json()["items"]
+        ] == [mine]
+        forced = client.post(
+            url, json={"model_key": argon_key, "page_ids": [page_ids[0]], "replace_human": True}
+        ).json()
         assert [w["page_id"] for w in forced["written"]] == [page_ids[0]]
-        contents = [b["content"] for b in client.get(f"/api/pages/{page_ids[0]}/annotations").json()["items"]]
+        contents = [
+            b["content"]
+            for b in client.get(f"/api/pages/{page_ids[0]}/annotations").json()["items"]
+        ]
         assert "my transcription" not in contents and len(contents) == 3
 
         missing = client.post(url, json={"model_key": argon_key, "page_ids": [999999]}).json()
@@ -537,8 +597,12 @@ def test_adding_one_table_of_a_model_keeps_the_users_blocks(tmp_path, monkeypatc
         project_id, page_ids = _project(client, tmp_path)
         with blockstore.writing() as writer:
             mine = writer.insert_block(
-                page_ids[0], label="Page-header", points=[[1, 1], [50, 10]],
-                content="LLOYD'S DAILY INDEX", order_idx=1, prefill_source=None,
+                page_ids[0],
+                label="Page-header",
+                points=[[1, 1], [50, 10]],
+                content="LLOYD'S DAILY INDEX",
+                order_idx=1,
+                prefill_source=None,
             )
             writer.commit()
         ocria = _save_profile(client, OCRIA, "OCRia-1 (block)")
@@ -553,8 +617,15 @@ def test_adding_one_table_of_a_model_keeps_the_users_blocks(tmp_path, monkeypatc
         index = next(i for i, b in enumerate(outputs) if b["label"] == "Table")
         url = f"/api/projects/{project_id}/consensus-runs/{run['id']}/adopt-block"
 
-        assert client.post(url, json={"model_key": argon_key, "page_id": page_ids[0], "index": 99}).status_code == 404
-        out = client.post(url, json={"model_key": argon_key, "page_id": page_ids[0], "index": index})
+        assert (
+            client.post(
+                url, json={"model_key": argon_key, "page_id": page_ids[0], "index": 99}
+            ).status_code
+            == 404
+        )
+        out = client.post(
+            url, json={"model_key": argon_key, "page_id": page_ids[0], "index": index}
+        )
         assert out.status_code == 200, out.text
 
         blocks = client.get(f"/api/pages/{page_ids[0]}/annotations").json()["items"]
@@ -589,10 +660,14 @@ def test_a_run_lists_its_pages_with_states_agreement_and_what_is_left(tmp_path, 
             assert item["name"]
         # The fake models read "Genova" and "Genovo": something is left to look at.
         assert any(sum(item["open"].values()) > 0 for item in items)
-        assert client.get(f"/api/projects/{project_id}/consensus-runs/999999/pages").status_code == 404
+        assert (
+            client.get(f"/api/projects/{project_id}/consensus-runs/999999/pages").status_code == 404
+        )
 
 
-def test_a_recognition_can_read_with_a_saved_model_without_activating_it(tmp_path, monkeypatch, request):
+def test_a_recognition_can_read_with_a_saved_model_without_activating_it(
+    tmp_path, monkeypatch, request
+):
     """The Recognition page offered only the active model (off) or the local OCR:
     the saved API models (Gemini, OCRia), each with its own key, were not there.
     A run on one of them writes drafts and leaves the active model as it was."""
@@ -608,14 +683,26 @@ def test_a_recognition_can_read_with_a_saved_model_without_activating_it(tmp_pat
         inference.save_inference_config({"enabled": False})
         before = inference.get_inference_config()
 
-        missing = client.post(f"/api/projects/{project_id}/recognition-runs", json={
-            "page_ids": page_ids[:1], "engine": "model", "profile_id": 999999, "stop_policy": "none",
-        })
+        missing = client.post(
+            f"/api/projects/{project_id}/recognition-runs",
+            json={
+                "page_ids": page_ids[:1],
+                "engine": "model",
+                "profile_id": 999999,
+                "stop_policy": "none",
+            },
+        )
         assert missing.status_code == 404
 
-        created = client.post(f"/api/projects/{project_id}/recognition-runs", json={
-            "page_ids": page_ids[:1], "engine": "model", "profile_id": argon["id"], "stop_policy": "none",
-        })
+        created = client.post(
+            f"/api/projects/{project_id}/recognition-runs",
+            json={
+                "page_ids": page_ids[:1],
+                "engine": "model",
+                "profile_id": argon["id"],
+                "stop_policy": "none",
+            },
+        )
         assert created.status_code == 202, created.text
         run_id = created.json()["id"]
         body: dict = {}
@@ -654,7 +741,9 @@ def test_a_busy_gateway_is_waited_out_instead_of_stopping_the_model(tmp_path, mo
     monkeypatch.setattr(
         consensus.inference,
         "client_for_profile",
-        lambda profile, **_k: FakeOcria() if profile["model_adapter_id"] == "llamaindex-ocria-1" else BusyArgon(),
+        lambda profile, **_k: (
+            FakeOcria() if profile["model_adapter_id"] == "llamaindex-ocria-1" else BusyArgon()
+        ),
     )
     with TestClient(app) as client:
         project_id, page_ids = _project(client, tmp_path, pages=4)
@@ -685,7 +774,11 @@ def test_a_gateway_busy_for_too_long_fails_the_page_after_the_waits(tmp_path, mo
     monkeypatch.setattr(
         consensus.inference,
         "client_for_profile",
-        lambda profile, **_k: FakeOcria() if profile["model_adapter_id"] == "llamaindex-ocria-1" else OverloadedArgon(),
+        lambda profile, **_k: (
+            FakeOcria()
+            if profile["model_adapter_id"] == "llamaindex-ocria-1"
+            else OverloadedArgon()
+        ),
     )
     with TestClient(app) as client:
         project_id, page_ids = _project(client, tmp_path, pages=1)
@@ -727,7 +820,9 @@ def test_a_restart_resumes_the_interrupted_run(tmp_path, monkeypatch):
     monkeypatch.setattr(
         consensus.inference,
         "client_for_profile",
-        lambda profile, **_k: CountingOcria() if profile["model_adapter_id"] == "llamaindex-ocria-1" else FakeArgon(),
+        lambda profile, **_k: (
+            CountingOcria() if profile["model_adapter_id"] == "llamaindex-ocria-1" else FakeArgon()
+        ),
     )
     with TestClient(app) as client:
         project_id, page_ids = _project(client, tmp_path, pages=3)
@@ -783,7 +878,9 @@ def test_a_model_reads_several_pages_at_once(tmp_path, monkeypatch):
     monkeypatch.setattr(
         consensus.inference,
         "client_for_profile",
-        lambda profile, **_k: FakeOcria() if profile["model_adapter_id"] == "llamaindex-ocria-1" else SlowArgon(),
+        lambda profile, **_k: (
+            FakeOcria() if profile["model_adapter_id"] == "llamaindex-ocria-1" else SlowArgon()
+        ),
     )
     with TestClient(app) as client:
         project_id, page_ids = _project(client, tmp_path, pages=8)
@@ -890,8 +987,12 @@ def test_adopting_consensus_with_replace_human_keeps_comparison_active(tmp_path,
         project_id, page_ids = _project(client, tmp_path, pages=1)
         with blockstore.writing() as writer:
             writer.insert_block(
-                page_ids[0], label="Text", points=[[1, 1], [50, 50]],
-                content="human block", order_idx=1, prefill_source=None,
+                page_ids[0],
+                label="Text",
+                points=[[1, 1], [50, 50]],
+                content="human block",
+                order_idx=1,
+                prefill_source=None,
             )
             writer.commit()
         ocria = _save_profile(client, OCRIA, "OCRia-1 (keep)")

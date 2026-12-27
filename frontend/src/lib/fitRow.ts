@@ -1,5 +1,5 @@
-import { useLayoutEffect } from 'react'
 import type { RefObject } from 'react'
+import { useLayoutEffect } from 'react'
 
 /**
  * Keeps the children of `ref` on a single row, shrinking by degrees.
@@ -10,7 +10,11 @@ import type { RefObject } from 'react'
  * instead of fixing pixel thresholds holds for the three languages, whose labels have different
  * lengths. When not even the last level is enough, the row wraps as before.
  */
-export function useFitOneRow(ref: RefObject<HTMLElement | null>, steps: number, deps: unknown[]): void {
+export function useFitOneRow(
+  ref: RefObject<HTMLElement | null>,
+  steps: number,
+  deps: unknown[],
+): void {
   useLayoutEffect(() => {
     const el = ref.current
     if (!el) return

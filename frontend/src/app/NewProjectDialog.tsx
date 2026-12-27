@@ -1,9 +1,9 @@
 /** Names a project and creates it; files already chosen on the home travel to its page. */
-import { FormEvent, useState } from 'react'
+import { type FormEvent, useState } from 'react'
 import { useNavigate } from 'react-router'
+import { tn, useI18n } from '../i18n'
 import { ApiError, apiPost } from '../lib/api'
 import type { Project } from '../lib/types'
-import { tn, useI18n } from '../i18n'
 import { writeActiveProject } from './activeProject'
 import { useCanAdminister } from './auth'
 import { FolderPicker } from './FolderPicker'
@@ -53,7 +53,8 @@ export function NewProjectDialog({ files, onClose }: { files: File[]; onClose: (
     setError(null)
     try {
       const project = await apiPost<Project>('/projects', {
-        name: name.trim(), archive_dir: source === 'server' ? archiveDir.trim() : null,
+        name: name.trim(),
+        archive_dir: source === 'server' ? archiveDir.trim() : null,
       })
       writeActiveProject(project.id)
       leaveUpload(project.id, files)
@@ -89,7 +90,11 @@ export function NewProjectDialog({ files, onClose }: { files: File[]; onClose: (
   return (
     <Modal title={t('projects.new')} onClose={close}>
       <div className="p-4">
-        {error != null && <div className="mb-3"><ErrorNotice error={error} onDismiss={() => setError(null)} /></div>}
+        {error != null && (
+          <div className="mb-3">
+            <ErrorNotice error={error} onDismiss={() => setError(null)} />
+          </div>
+        )}
         <p className="mb-3 text-[13px] text-[color:var(--color-ink-2)]">
           {files.length > 0 ? tn('projects.filesChosen', files.length) : t('workflow.createHint')}
         </p>
@@ -105,52 +110,62 @@ export function NewProjectDialog({ files, onClose }: { files: File[]; onClose: (
                 className="fld"
               />
             </Field>
-          {files.length === 0 && <Field label={t('workflow.importSource')}>
-            <select className="fld mb-3" value={source} onChange={(e) => setSource(e.target.value as 'upload' | 'server')}>
-              <option value="upload">{t('workflow.fromComputer')}</option>
-              {/* A server path reads any folder the process can open: admin only, as on the backend. */}
-              {canBrowse && <option value="server">{t('workflow.fromServer')}</option>}
-            </select>
-          </Field>}
-            {source === 'server' && <Field
-              label={t('projects.archiveDir')}
-              error={dirTouched && dirError ? dirError : null}
-            >
-              <div>
-                <div className="flex gap-2">
-                  <input
-                    value={archiveDir}
-                    onChange={(e) => setArchiveDir(e.target.value)}
-                    onBlur={() => setDirTouched(true)}
-                    required
-                    placeholder={t('projects.archiveDirPlaceholder')}
-                    aria-invalid={dirTouched && dirError ? true : undefined}
-                    className="fld fld-mono"
-                  />
-                  {canBrowse && (
-                    <button
-                      type="button"
-                      className="btn shrink-0"
-                      disabled={nativePicking}
-                      onClick={() => void pickNative()}
-                    >
-                      {t('projects.picker.open')}
-                    </button>
+            {files.length === 0 && (
+              <Field label={t('workflow.importSource')}>
+                <select
+                  className="fld mb-3"
+                  value={source}
+                  onChange={(e) => setSource(e.target.value as 'upload' | 'server')}
+                >
+                  <option value="upload">{t('workflow.fromComputer')}</option>
+                  {/* A server path reads any folder the process can open: admin only, as on the backend. */}
+                  {canBrowse && <option value="server">{t('workflow.fromServer')}</option>}
+                </select>
+              </Field>
+            )}
+            {source === 'server' && (
+              <Field
+                label={t('projects.archiveDir')}
+                error={dirTouched && dirError ? dirError : null}
+              >
+                <div>
+                  <div className="flex gap-2">
+                    <input
+                      value={archiveDir}
+                      onChange={(e) => setArchiveDir(e.target.value)}
+                      onBlur={() => setDirTouched(true)}
+                      required
+                      placeholder={t('projects.archiveDirPlaceholder')}
+                      aria-invalid={dirTouched && dirError ? true : undefined}
+                      className="fld fld-mono"
+                    />
+                    {canBrowse && (
+                      <button
+                        type="button"
+                        className="btn shrink-0"
+                        disabled={nativePicking}
+                        onClick={() => void pickNative()}
+                      >
+                        {t('projects.picker.open')}
+                      </button>
+                    )}
+                  </div>
+                  {nativePicking && (
+                    <span className="mt-1 block text-[11px] text-[color:var(--color-ink-2)]">
+                      {t('projects.picker.nativeWaiting')}
+                    </span>
                   )}
                 </div>
-                {nativePicking && (
-                  <span className="mt-1 block text-[11px] text-[color:var(--color-ink-2)]">
-                    {t('projects.picker.nativeWaiting')}
-                  </span>
-                )}
-              </div>
-            </Field>}
+              </Field>
+            )}
           </div>
           <button type="submit" disabled={busy || !name.trim()} className="btn btn-primary mt-3">
             <IconPlus size={13} />
             {busy ? t('projects.creating') : t('projects.create')}
           </button>
-          <button type="button" className="btn ml-2" disabled={busy} onClick={close}>{t('common.cancel')}</button>
+          <button type="button" className="btn ml-2" disabled={busy} onClick={close}>
+            {t('common.cancel')}
+          </button>
         </form>
         {picking && (
           <FolderPicker

@@ -15,6 +15,7 @@ are four:
 When a recipe is not executable the generator **fails**, pointing to the official doc: it never
 produces a script that looks right and is not.
 """
+
 from __future__ import annotations
 
 import json
@@ -24,8 +25,8 @@ from pathlib import Path
 
 from .. import config
 from ..models import monkeyocrv2 as reference
-from .dataset_builder import _project_dir
 from . import train_recipes as recipes
+from .dataset_builder import _project_dir
 from .training_views import build_view
 
 # Historical defaults of the MonkeyOCRv2 reference: they stay the fallback when a call specifies
@@ -76,7 +77,7 @@ def remote_shell_path(value: str) -> str:
     text = str(value or "")
     for prefix in ("$HOME/", "${HOME}/", "~/"):
         if text.startswith(prefix):
-            suffix = text[len(prefix):]
+            suffix = text[len(prefix) :]
             return f'"$HOME/"{shlex.quote(suffix)}' if suffix else '"$HOME/"'
     if text in ("$HOME", "${HOME}", "~"):
         return '"$HOME"'
@@ -93,9 +94,7 @@ def _dataset_source(project_id: int) -> tuple[Path, str | None]:
         try:
             report = json.loads(report_path.read_text(encoding="utf-8"))
             snapshot_id = report.get("snapshot_id")
-            snapshot_dir = Path(
-                report.get("snapshot_dir") or base / "snapshots" / str(snapshot_id)
-            )
+            snapshot_dir = Path(report.get("snapshot_dir") or base / "snapshots" / str(snapshot_id))
             if snapshot_id and snapshot_dir.is_dir():
                 return snapshot_dir, str(snapshot_id)
         except (OSError, TypeError, ValueError):
@@ -125,7 +124,9 @@ def resolve_config(cfg: dict) -> tuple[recipes.TrainRecipe, dict, str]:
             f"recipe '{recipe.toolchain}' of '{adapter_id}' cannot be run by Tabularium yet; "
             f"official doc: {recipe.official_doc}"
         )
-    train_type = str(cfg.get("train_type") or (recipe.train_types[0] if recipe.train_types else "lora"))
+    train_type = str(
+        cfg.get("train_type") or (recipe.train_types[0] if recipe.train_types else "lora")
+    )
     if train_type not in recipe.train_types:
         raise ValueError(
             f"'{adapter_id}' does not support '{train_type}' training (allowed: "
@@ -187,10 +188,10 @@ def _python_bootstrap(cfg: dict, *, remote: bool, toolchain: str) -> str:
             return f'export PATH={shlex.quote(str(venv))}:"$PATH"\n'
     if toolchain == "ms-swift" and str(cfg.get("adapter_id") or "") == "monkeyocrv2-parsing":
         return (
-            'if command -v conda >/dev/null 2>&1; then\n'
+            "if command -v conda >/dev/null 2>&1; then\n"
             '  source "$(conda info --base)/etc/profile.d/conda.sh"\n'
-            f'  conda activate {config.TRAIN_ENV}\n'
-            'fi\n'
+            f"  conda activate {config.TRAIN_ENV}\n"
+            "fi\n"
         )
     return ""
 
@@ -219,10 +220,10 @@ def _preamble(
         "set -euo pipefail",
         "",
         'export PYTORCH_CUDA_ALLOC_CONF="expandable_segments:True"',
-        f'export CUDA_VISIBLE_DEVICES={shlex.quote(str(cfg.get("gpus") or "0"))}',
+        f"export CUDA_VISIBLE_DEVICES={shlex.quote(str(cfg.get('gpus') or '0'))}",
     ]
     if nproc_env:
-        lines.append(f'export NPROC_PER_NODE={int(cfg.get("nproc") or 1)}')
+        lines.append(f"export NPROC_PER_NODE={int(cfg.get('nproc') or 1)}")
     lines += [
         "",
         _python_bootstrap(cfg, remote=remote, toolchain=toolchain).rstrip(),
@@ -240,14 +241,14 @@ def _shell_path(value: str) -> str:
     if value == "$RUN_DIR":
         return '"$RUN_DIR"'
     if value.startswith("$RUN_DIR/"):
-        suffix = value[len("$RUN_DIR/"):]
+        suffix = value[len("$RUN_DIR/") :]
         return f'"$RUN_DIR/"{shlex.quote(suffix)}' if suffix else '"$RUN_DIR/"'
     return shlex.quote(value)
 
 
 def _resume_block(output_dir: str) -> str:
     """Official resume: the highest `checkpoint-N` in the output_dir."""
-    return f'''output_dir={_shell_path(output_dir)}
+    return f"""output_dir={_shell_path(output_dir)}
 resume_options=""
 if [ -d "$output_dir" ]; then
   latest=$(find "$output_dir" -maxdepth 1 -type d -name 'checkpoint-[0-9]*' -print 2>/dev/null \\
@@ -257,7 +258,7 @@ if [ -d "$output_dir" ]; then
     echo ">> resuming from $latest"
   fi
 fi
-'''
+"""
 
 
 def _attention(flag: str, *, packing: bool | None, padding_free: bool | None) -> str:
@@ -275,13 +276,17 @@ def _attention(flag: str, *, packing: bool | None, padding_free: bool | None) ->
     if flag == "flash_attention_2":
         lines.append('ATTN="flash_attention_2"')
         lines.append('if ! python -c "import flash_attn" >/dev/null 2>&1; then')
-        lines.append('  echo ">> flash-attn not available: using attn_impl=eager, packing/padding_free off"')
+        lines.append(
+            '  echo ">> flash-attn not available: using attn_impl=eager, packing/padding_free off"'
+        )
         lines.append('  ATTN="eager"; PACKING="False"; PADDING_FREE="False"')
         lines.append("fi")
     elif flag == "flash_attn":
         lines.append('ATTN="flash_attn"')
         lines.append('if ! python -c "import flash_attn" >/dev/null 2>&1; then')
-        lines.append('  echo ">> flash-attn not available: using attn_impl=sdpa, packing/padding_free off"')
+        lines.append(
+            '  echo ">> flash-attn not available: using attn_impl=sdpa, packing/padding_free off"'
+        )
         lines.append('  ATTN="sdpa"; PACKING="False"; PADDING_FREE="False"')
         lines.append("fi")
     elif flag:
@@ -297,7 +302,9 @@ def _dataset_args(cfg: dict, *, remote: bool, train_file: Path, val_file: Path) 
     return str(train_file), str(val_file)
 
 
-def _output_dir(cfg: dict, recipe: recipes.TrainRecipe, run_dir: Path, train_type: str, *, remote: bool) -> str:
+def _output_dir(
+    cfg: dict, recipe: recipes.TrainRecipe, run_dir: Path, train_type: str, *, remote: bool
+) -> str:
     explicit = str(cfg.get("output_dir") or "").strip()
     if explicit:
         return explicit
@@ -310,7 +317,9 @@ def _output_dir(cfg: dict, recipe: recipes.TrainRecipe, run_dir: Path, train_typ
 # ---------------------------------------------------------------------------
 # ms-swift
 # ---------------------------------------------------------------------------
-def _ms_swift_script(cfg: dict, recipe: recipes.TrainRecipe, run_dir: Path, train_file: Path, val_file: Path) -> str:
+def _ms_swift_script(
+    cfg: dict, recipe: recipes.TrainRecipe, run_dir: Path, train_file: Path, val_file: Path
+) -> str:
     remote = str(cfg.get("executor", "local")).strip().lower() in {"ssh", "vast", "runpod"}
     train_type = str(cfg.get("train_type") or "lora")
     flags = recipe.flags
@@ -329,11 +338,11 @@ def _ms_swift_script(cfg: dict, recipe: recipes.TrainRecipe, run_dir: Path, trai
     env_lines = []
     # Qwen-VL token bounds (ms-swift `qwen3_vl`/`qwen3_5` env vars): declared per recipe.
     if flags.get("image_min_token_num"):
-        env_lines.append(f'export IMAGE_MIN_TOKEN_NUM={int(flags["image_min_token_num"])}')
+        env_lines.append(f"export IMAGE_MIN_TOKEN_NUM={int(flags['image_min_token_num'])}")
     if flags.get("image_max_token_num"):
-        env_lines.append(f'export IMAGE_MAX_TOKEN_NUM={int(flags["image_max_token_num"])}')
+        env_lines.append(f"export IMAGE_MAX_TOKEN_NUM={int(flags['image_max_token_num'])}")
     if cfg.get("max_pixels") and "max_pixels" in recipe.defaults:
-        env_lines.append(f'export MAX_PIXELS={int(cfg["max_pixels"])}')
+        env_lines.append(f"export MAX_PIXELS={int(cfg['max_pixels'])}")
     # The weights cache is shared and persistent, not a folder of the run: a checkpoint is
     # immutable and downloading it again at every run costs tens of GB (and on a remote host the
     # run lives in /tmp, so it is lost on reboot). `model_cache` lets it be pointed explicitly
@@ -400,7 +409,9 @@ def _ms_swift_script(cfg: dict, recipe: recipes.TrainRecipe, run_dir: Path, trai
             value = cfg.get(key, flags[key]) if key == "freeze_vit" else flags[key]
             args.append(f"  --{cli} {'True' if value else 'False'} \\")
     if "gradient_checkpointing" in flags:
-        args.append(f"  --gradient_checkpointing {'True' if flags['gradient_checkpointing'] else 'False'} \\")
+        args.append(
+            f"  --gradient_checkpointing {'True' if flags['gradient_checkpointing'] else 'False'} \\"
+        )
     if "vit_gradient_checkpointing" in flags:
         args.append(
             f"  --vit_gradient_checkpointing {'True' if flags['vit_gradient_checkpointing'] else 'False'} \\"
@@ -500,7 +511,9 @@ def _llamafactory_yaml(cfg: dict, recipe: recipes.TrainRecipe, train_type: str) 
     return "\n".join(lines) + "\n"
 
 
-def _llama_factory_script(cfg: dict, recipe: recipes.TrainRecipe, run_dir: Path, train_file: Path, val_file: Path) -> str:
+def _llama_factory_script(
+    cfg: dict, recipe: recipes.TrainRecipe, run_dir: Path, train_file: Path, val_file: Path
+) -> str:
     remote = str(cfg.get("executor", "local")).strip().lower() in {"ssh", "vast", "runpod"}
     train_type = str(cfg.get("train_type") or "lora")
     workdir = _workdir(cfg, remote=remote, toolchain="llama-factory", adapter_id=recipe.adapter_id)
@@ -536,7 +549,9 @@ def _llama_factory_script(cfg: dict, recipe: recipes.TrainRecipe, run_dir: Path,
 # ---------------------------------------------------------------------------
 # PaddleFormers (PaddleOCR-VL)
 # ---------------------------------------------------------------------------
-def _paddleformers_script(cfg: dict, recipe: recipes.TrainRecipe, run_dir: Path, train_file: Path, val_file: Path) -> str:
+def _paddleformers_script(
+    cfg: dict, recipe: recipes.TrainRecipe, run_dir: Path, train_file: Path, val_file: Path
+) -> str:
     remote = str(cfg.get("executor", "local")).strip().lower() in {"ssh", "vast", "runpod"}
     train_type = str(cfg.get("train_type") or "full")
     config_file = recipe.paddleformers_config.get(train_type)
@@ -581,8 +596,7 @@ def _paddleformers_script(cfg: dict, recipe: recipes.TrainRecipe, run_dir: Path,
         overrides.append(f"pre_alloc_memory={int(pre_alloc_value)}")
     command = (
         "paddleformers-cli train \\\n"
-        f"  {config_file} \\\n"
-        + "".join(f"  {arg} \\\n" for arg in overrides)
+        f"  {config_file} \\\n" + "".join(f"  {arg} \\\n" for arg in overrides)
     ).rstrip(" \\\n")
     return (
         # PaddleFormers uses all the visible GPUs and discards NPROC_PER_NODE: it must not be
@@ -619,7 +633,9 @@ Engine().run()
 """
 
 
-def _paddlex_script(cfg: dict, recipe: recipes.TrainRecipe, run_dir: Path, train_file: Path, val_file: Path) -> str:
+def _paddlex_script(
+    cfg: dict, recipe: recipes.TrainRecipe, run_dir: Path, train_file: Path, val_file: Path
+) -> str:
     """check_dataset -> evaluate the official weights -> train -> evaluate best_model.
 
     Both evaluations use the vendor's metric on the same val split, so the run says what
@@ -629,7 +645,9 @@ def _paddlex_script(cfg: dict, recipe: recipes.TrainRecipe, run_dir: Path, train
     from ..models import pp_doclayoutv3 as detector
 
     if str(cfg.get("resume_run_id") or "").strip():
-        raise NotImplementedError("PP-DocLayoutV3: resuming a run is not supported yet; start a new run")
+        raise NotImplementedError(
+            "PP-DocLayoutV3: resuming a run is not supported yet; start a new run"
+        )
     remote = str(cfg.get("executor", "local")).strip().lower() in {"ssh", "vast", "runpod"}
     workdir = _workdir(cfg, remote=remote, toolchain="paddlex", adapter_id=recipe.adapter_id)
     dataset = '"$RUN_DIR/dataset"' if remote else shlex.quote(str(train_file.parent.parent))
@@ -674,13 +692,13 @@ def _paddlex_script(cfg: dict, recipe: recipes.TrainRecipe, run_dir: Path, train
         f"DATA={dataset}",
         f"OUT={output}",
         # A registered training device of the module: GPU when this paddle has CUDA, else CPU.
-        f'DEVICE=$(python -c "import sys, paddle; print(\'gpu:\' + sys.argv[1] if paddle.device.is_compiled_with_cuda() else \'cpu\')" {shlex.quote(gpus)})',
+        f"DEVICE=$(python -c \"import sys, paddle; print('gpu:' + sys.argv[1] if paddle.device.is_compiled_with_cuda() else 'cpu')\" {shlex.quote(gpus)})",
         'echo ">> PaddleX device: $DEVICE"',
         *fetch,
         # Run from the PaddleX checkout (its `paddlex/` package), as `python main.py` would.
         "pdx() {",
         '  python - -c "$CONFIG" -o Global.dataset_dir="$DATA" -o Global.device="$DEVICE" \\',
-        f'    -o Train.num_classes={int(flags["num_classes"])} "$@" <<\'PY\'',
+        f"    -o Train.num_classes={int(flags['num_classes'])} \"$@\" <<'PY'",
         _PADDLEX_MAIN.rstrip(),
         "PY",
         "}",

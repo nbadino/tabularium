@@ -1,4 +1,5 @@
 """The protocol halves that need no socket: request shape, answer meaning."""
+
 from __future__ import annotations
 
 import json
@@ -35,12 +36,16 @@ def test_google_request_ignores_unset_and_zero_values() -> None:
 
 
 def test_google_response_joins_every_part_and_reports_the_finish_reason() -> None:
-    text, reason = protocol.google_response({
-        "candidates": [{
-            "finishReason": "STOP",
-            "content": {"parts": [{"text": "abc"}, {"text": "def"}, {"inlineData": {}}]},
-        }],
-    })
+    text, reason = protocol.google_response(
+        {
+            "candidates": [
+                {
+                    "finishReason": "STOP",
+                    "content": {"parts": [{"text": "abc"}, {"text": "def"}, {"inlineData": {}}]},
+                }
+            ],
+        }
+    )
     assert text == "abcdef"
     assert reason == "STOP"
 
@@ -52,18 +57,23 @@ def test_google_response_tolerates_an_empty_answer() -> None:
 
 
 def test_google_usage_reads_both_token_counts() -> None:
-    assert protocol.google_usage({
-        "usageMetadata": {"promptTokenCount": 11, "candidatesTokenCount": 7},
-    }) == {"prompt_tokens": 11, "completion_tokens": 7}
+    assert protocol.google_usage(
+        {
+            "usageMetadata": {"promptTokenCount": 11, "candidatesTokenCount": 7},
+        }
+    ) == {"prompt_tokens": 11, "completion_tokens": 7}
     assert protocol.google_usage({}) == {"prompt_tokens": None, "completion_tokens": None}
 
 
 def test_llamaindex_base_url_accepts_any_endpoint_the_user_pastes() -> None:
-    assert protocol.llamaindex_base_url("https://api.cloud.llamaindex.ai/") == \
-        "https://api.cloud.llamaindex.ai"
-    assert protocol.llamaindex_base_url(
-        "https://api.cloud.llamaindex.ai/api/v2/parse"
-    ) == "https://api.cloud.llamaindex.ai"
+    assert (
+        protocol.llamaindex_base_url("https://api.cloud.llamaindex.ai/")
+        == "https://api.cloud.llamaindex.ai"
+    )
+    assert (
+        protocol.llamaindex_base_url("https://api.cloud.llamaindex.ai/api/v2/parse")
+        == "https://api.cloud.llamaindex.ai"
+    )
     assert protocol.llamaindex_base_url("https://x/api/v1/beta/files") == "https://x"
     assert protocol.llamaindex_base_url(None) == protocol.LLAMAINDEX_BASE_URL
 
@@ -100,10 +110,12 @@ def test_llamaindex_configuration_keeps_tables_html() -> None:
 
 
 def test_llamaindex_configuration_derives_the_job_timeout() -> None:
-    payload, total = protocol.llamaindex_configuration({
-        "job_timeout_in_seconds": 120,
-        "job_timeout_extra_time_per_page_in_seconds": 10,
-    })
+    payload, total = protocol.llamaindex_configuration(
+        {
+            "job_timeout_in_seconds": 120,
+            "job_timeout_extra_time_per_page_in_seconds": 10,
+        }
+    )
     assert payload["processing_control"]["timeouts"]["base_in_seconds"] == 120
     assert total == 120 + 10 + 60
 
@@ -114,12 +126,14 @@ def test_llamaindex_configuration_only_sends_optional_blocks_when_enabled() -> N
     assert "agentic_options" not in plain
     assert "input_options" not in plain
 
-    enabled, _ = protocol.llamaindex_configuration({
-        "crop_enabled": True,
-        "crop_box": {"top": 0.1, "bottom": 0.2, "left": 0.0, "right": 0.0},
-        "custom_prompt": "  conserva le colonne  ",
-        "camera_photo_correction": True,
-    })
+    enabled, _ = protocol.llamaindex_configuration(
+        {
+            "crop_enabled": True,
+            "crop_box": {"top": 0.1, "bottom": 0.2, "left": 0.0, "right": 0.0},
+            "custom_prompt": "  conserva le colonne  ",
+            "camera_photo_correction": True,
+        }
+    )
     assert enabled["crop_box"] == {"top": 0.1, "bottom": 0.2, "left": 0.0, "right": 0.0}
     assert enabled["agentic_options"] == {"custom_prompt": "conserva le colonne"}
     assert enabled["input_options"] == {"image": {"camera_photo_correction": True}}
@@ -146,14 +160,20 @@ def test_openai_content_honours_the_declared_order() -> None:
 
 def test_openai_request_puts_the_system_prompt_first() -> None:
     body = protocol.openai_request(
-        "m", [{"type": "text", "text": "x"}], max_tokens=10, stream=False,
+        "m",
+        [{"type": "text", "text": "x"}],
+        max_tokens=10,
+        stream=False,
         system_prompt="sei un OCR",
     )
     assert [message["role"] for message in body["messages"]] == ["system", "user"]
     assert "stream_options" not in body
 
     no_system = protocol.openai_request(
-        "m", [], max_tokens=10, stream=True,
+        "m",
+        [],
+        max_tokens=10,
+        stream=True,
     )
     assert [message["role"] for message in no_system["messages"]] == ["user"]
     assert no_system["stream_options"] == {"include_usage": True}
@@ -162,15 +182,23 @@ def test_openai_request_puts_the_system_prompt_first() -> None:
 def test_openai_request_routes_the_ngram_knob_where_the_vendor_expects_it() -> None:
     # vLLM passes only `vllm_xargs` to logits processors (SamplingParams.extra_args).
     generic = protocol.openai_request(
-        "m", [], max_tokens=1, stream=False, sampling={"no_repeat_ngram_size": 30},
+        "m",
+        [],
+        max_tokens=1,
+        stream=False,
+        sampling={"no_repeat_ngram_size": 30},
     )
     assert generic["vllm_xargs"] == {"no_repeat_ngram_size": 30}
     assert "extra_args" not in generic
     assert "no_repeat_ngram_size" not in generic
 
     mineru = protocol.openai_request(
-        "m", [], max_tokens=1, stream=False,
-        sampling={"no_repeat_ngram_size": 30}, adapter_id="mineru2.5",
+        "m",
+        [],
+        max_tokens=1,
+        stream=False,
+        sampling={"no_repeat_ngram_size": 30},
+        adapter_id="mineru2.5",
     )
     assert mineru["vllm_xargs"] == {"no_repeat_ngram_size": 30}
     assert "extra_args" not in mineru
@@ -233,7 +261,11 @@ def _llama_workflows():
     fields = llamaindex_workflow_fields()
     base = {field.key: field.default for field in fields}
     yield base
-    yield {**base, **{field.key: True for field in fields if field.kind == "bool"}, "tier": "agentic"}
+    yield {
+        **base,
+        **{field.key: True for field in fields if field.kind == "bool"},
+        "tier": "agentic",
+    }
     for field in fields:
         for value in field.values if field.kind == "enum" else ():
             yield {**base, field.key: value}
@@ -261,7 +293,13 @@ def test_llamaindex_exposes_every_vendor_tier_that_runs_a_model() -> None:
 def test_llamaindex_failure_ratio_zero_is_left_to_the_vendor() -> None:
     from app.models.types import llamaindex_workflow_defaults
 
-    payload, _ = protocol.llamaindex_configuration({**llamaindex_workflow_defaults(), "allowed_page_failure_ratio": 0.0})
+    payload, _ = protocol.llamaindex_configuration(
+        {**llamaindex_workflow_defaults(), "allowed_page_failure_ratio": 0.0}
+    )
     assert "job_failure_conditions" not in payload["processing_control"]
-    payload, _ = protocol.llamaindex_configuration({**llamaindex_workflow_defaults(), "allowed_page_failure_ratio": 0.25})
-    assert payload["processing_control"]["job_failure_conditions"] == {"allowed_page_failure_ratio": 0.25}
+    payload, _ = protocol.llamaindex_configuration(
+        {**llamaindex_workflow_defaults(), "allowed_page_failure_ratio": 0.25}
+    )
+    assert payload["processing_control"]["job_failure_conditions"] == {
+        "allowed_page_failure_ratio": 0.25
+    }

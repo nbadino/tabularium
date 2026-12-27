@@ -15,7 +15,13 @@ interface Options extends Feedback {
 }
 
 /** Step 1: the API key, the account behind it and the SSH key registered on it. */
-export function useVastAccount({ notify, reportError, setBusy, resolveMonkeyRef, onSetup }: Options) {
+export function useVastAccount({
+  notify,
+  reportError,
+  setBusy,
+  resolveMonkeyRef,
+  onSetup,
+}: Options) {
   const { t } = useI18n()
   const [apiKey, setApiKey] = useState('')
   const [keySaved, setKeySaved] = useState(false)
@@ -90,7 +96,10 @@ export function useVastAccount({ notify, reportError, setBusy, resolveMonkeyRef,
     try {
       const account = await apiPost<VastAccount>('/system/cloud/vast/account', credential)
       setInfo(account)
-      const key = await apiPost<{ already_registered: boolean }>('/system/cloud/vast/ssh-key', credential)
+      const key = await apiPost<{ already_registered: boolean }>(
+        '/system/cloud/vast/ssh-key',
+        credential,
+      )
       // Validated key: it is kept encrypted on the server side, so it does not have to be pasted
       // again at every session. The field is emptied right afterwards.
       if (apiKey.trim()) {
@@ -104,7 +113,9 @@ export function useVastAccount({ notify, reportError, setBusy, resolveMonkeyRef,
       }
       await refreshSshKey()
       notify(
-        key.already_registered ? t('cloud.control.setupKeyAlready') : t('cloud.control.setupKeyRegistered'),
+        key.already_registered
+          ? t('cloud.control.setupKeyAlready')
+          : t('cloud.control.setupKeyRegistered'),
       )
       await resolveMonkeyRef()
       await onSetup()

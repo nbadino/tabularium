@@ -1,9 +1,9 @@
-import { useEffect, useRef, useState } from 'react'
 import { useQuery } from '@tanstack/react-query'
+import { useEffect, useRef, useState } from 'react'
 import { useI18n } from '../../../i18n'
 import { apiPost } from '../../../lib/api'
-import { POLLING_QUERY_DEFAULTS, queryKeys } from '../../../lib/queries'
 import { describeError } from '../../../lib/errors'
+import { POLLING_QUERY_DEFAULTS, queryKeys } from '../../../lib/queries'
 import type { RentedInstance } from '../types'
 import type { Feedback } from './feedback'
 import { readVastJob, writeVastJob } from './job'
@@ -29,7 +29,21 @@ interface Options extends Feedback {
 }
 
 /** Step 3: prepare the chosen instance and follow what happens on it, also after a refresh. */
-export function useVastServer({ account, gpus, tunnel, wantedAdapter, customCheckpoint, adapter, adapterId, recipe, monkeyRef, resolveMonkeyRef, notify, reportError, setBusy }: Options) {
+export function useVastServer({
+  account,
+  gpus,
+  tunnel,
+  wantedAdapter,
+  customCheckpoint,
+  adapter,
+  adapterId,
+  recipe,
+  monkeyRef,
+  resolveMonkeyRef,
+  notify,
+  reportError,
+  setBusy,
+}: Options) {
   const { t } = useI18n()
   const [target, setTarget] = useState<{ host: string; port: number } | null>(null)
   const [log, setLog] = useState<string[]>([])
@@ -38,7 +52,10 @@ export function useVastServer({ account, gpus, tunnel, wantedAdapter, customChec
   const [probedId, setProbedId] = useState<string | null>(null)
   const [probing, setProbing] = useState(false)
   /** Another model found on the GPU (the remote log is one per instance). */
-  const [otherModel, setOtherModel] = useState<{ adapterId: string; state: 'ready' | 'failed' | 'preparing' } | null>(null)
+  const [otherModel, setOtherModel] = useState<{
+    adapterId: string
+    state: 'ready' | 'failed' | 'preparing'
+  } | null>(null)
 
   /** Pin of the host key: idempotent, required before every use of SSH. */
   const pinHostKey = async (endpoint: { host: string; port: number }) => {
@@ -194,12 +211,17 @@ export function useVastServer({ account, gpus, tunnel, wantedAdapter, customChec
     void (async () => {
       try {
         await apiPost('/system/cloud/vast/hostkey', gpus.selectedEndpoint)
-        const res = await apiPost<VastSetupLog>(
-          '/system/cloud/vast/provision/log',
-          { ...gpus.selectedEndpoint, lines: 60 },
-        )
+        const res = await apiPost<VastSetupLog>('/system/cloud/vast/provision/log', {
+          ...gpus.selectedEndpoint,
+          lines: 60,
+        })
         setLog(res.lines)
-        if (res.present && res.adapter_id && res.adapter_id !== wantedAdapter && !customCheckpoint) {
+        if (
+          res.present &&
+          res.adapter_id &&
+          res.adapter_id !== wantedAdapter &&
+          !customCheckpoint
+        ) {
           // The state belongs to another model: for the chosen one the GPU is still to be
           // prepared, and preparing it replaces the other.
           setOtherModel({
@@ -250,15 +272,18 @@ export function useVastServer({ account, gpus, tunnel, wantedAdapter, customChec
       await apiPost('/system/cloud/vast/ssh-key', { ...credential, instance_id: inst.id })
       await account.refreshSshKey()
       await pinHostKey(endpoint)
-      const res = await apiPost<{ served_model_name: string; already_ready?: boolean }>('/system/cloud/vast/provision', {
-        host: endpoint.host,
-        port: endpoint.port,
-        monkeyocr_ref: ref,
-        adapter_id: adapter,
-        // Empty = the recipe's official checkpoint.
-        model: '',
-        remote_port: 8888,
-      })
+      const res = await apiPost<{ served_model_name: string; already_ready?: boolean }>(
+        '/system/cloud/vast/provision',
+        {
+          host: endpoint.host,
+          port: endpoint.port,
+          monkeyocr_ref: ref,
+          adapter_id: adapter,
+          // Empty = the recipe's official checkpoint.
+          model: '',
+          remote_port: 8888,
+        },
+      )
       tunnel.setServedName(res.served_model_name)
       tunnel.setSshHost(endpoint.host)
       tunnel.setSshPort(String(endpoint.port))
@@ -304,16 +329,19 @@ export function useVastServer({ account, gpus, tunnel, wantedAdapter, customChec
     setBusy(true)
     try {
       notify(t('cloud.control.checkpointUploading'))
-      const res = await apiPost<{ served_model_name: string }>('/system/cloud/vast/publish-checkpoint', {
-        ...credential,
-        host: endpoint.host,
-        port: endpoint.port,
-        adapter_id: adapterId,
-        // The backend requires the ref only when the base model uses the MonkeyOCRv2 recipe. For
-        // the other runtimes the checkpoint must not depend on an extra GitHub call.
-        monkeyocr_ref: monkeyRef.trim(),
-        remote_port: 8888,
-      })
+      const res = await apiPost<{ served_model_name: string }>(
+        '/system/cloud/vast/publish-checkpoint',
+        {
+          ...credential,
+          host: endpoint.host,
+          port: endpoint.port,
+          adapter_id: adapterId,
+          // The backend requires the ref only when the base model uses the MonkeyOCRv2 recipe. For
+          // the other runtimes the checkpoint must not depend on an extra GitHub call.
+          monkeyocr_ref: monkeyRef.trim(),
+          remote_port: 8888,
+        },
+      )
       tunnel.setServedName(res.served_model_name)
       notify(t('cloud.control.checkpointUploaded'))
       await tunnel.start(endpoint.host, endpoint.port)
@@ -357,7 +385,18 @@ export function useVastServer({ account, gpus, tunnel, wantedAdapter, customChec
     setOtherModel(null)
   }
 
-  return { target, log, phase, probing, otherModel, customCheckpoint, select, provision, publish, connect }
+  return {
+    target,
+    log,
+    phase,
+    probing,
+    otherModel,
+    customCheckpoint,
+    select,
+    provision,
+    publish,
+    connect,
+  }
 }
 
 export type VastServerState = ReturnType<typeof useVastServer>

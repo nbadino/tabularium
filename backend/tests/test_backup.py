@@ -16,10 +16,9 @@ def test_online_backup_is_openable_and_verified(tmp_path):
 
 
 def test_restoring_the_oldest_backup_does_not_prune_it(monkeypatch):
-    from fastapi.testclient import TestClient
-
     from app import config
     from app.main import app
+    from fastapi.testclient import TestClient
 
     db.init_db()
     monkeypatch.setattr(config, "BACKUP_RETENTION", 2)
@@ -40,7 +39,11 @@ def test_a_restored_older_schema_is_migrated_immediately():
     made = backup.create_backup(reason="old")
     path = backup.backup_dir() / made["name"]
     with sqlite3.connect(path) as old:
-        old.execute("UPDATE meta SET value=? WHERE key='schema_version'", (str(int(db.SCHEMA_VERSION) - 1),))
+        old.execute(
+            "UPDATE meta SET value=? WHERE key='schema_version'", (str(int(db.SCHEMA_VERSION) - 1),)
+        )
     backup.restore(made["name"])
     with db.connect() as conn:
-        assert conn.execute("SELECT value FROM meta WHERE key='schema_version'").fetchone()[0] == str(db.SCHEMA_VERSION)
+        assert conn.execute("SELECT value FROM meta WHERE key='schema_version'").fetchone()[
+            0
+        ] == str(db.SCHEMA_VERSION)

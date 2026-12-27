@@ -1,9 +1,9 @@
 import { useEffect, useState } from 'react'
+import { useInference } from '../../app/inference'
+import { ErrorNotice, SkeletonLines } from '../../app/ui'
+import { useI18n } from '../../i18n'
 import { apiGet, apiPut } from '../../lib/api'
 import type { TableHintOut } from '../../lib/types'
-import { ErrorNotice, SkeletonLines } from '../../app/ui'
-import { useInference } from '../../app/inference'
-import { useI18n } from '../../i18n'
 
 /**
  * The project's table schema hint (see backend `services/table_hint.py`).
@@ -77,7 +77,9 @@ export default function TableHintEditor({ projectId }: { projectId: number }) {
             )}
           </div>
           <p className="mt-3 text-[11px] text-[color:var(--color-ink-3)]">
-            {state.active_model == null || !inference.enabled || (inference.configured && !inference.available)
+            {state.active_model == null ||
+            !inference.enabled ||
+            (inference.configured && !inference.available)
               ? t('tableHint.noModel')
               : state.accepts_hint
                 ? t('tableHint.accepts', { model: state.active_model })

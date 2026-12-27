@@ -4,6 +4,7 @@
 run's state is derived; this module owns `consensus_runs` and `consensus_outputs`.
 Nothing here touches `blocks` or `tables`: a comparison never edits the annotations.
 """
+
 from __future__ import annotations
 
 import json
@@ -54,7 +55,11 @@ def create(
 
 
 def create_finished(
-    project_id: int, models: list[dict[str, Any]], *, owner_id: int | None, at: str,
+    project_id: int,
+    models: list[dict[str, Any]],
+    *,
+    owner_id: int | None,
+    at: str,
 ) -> int:
     """A run whose readings were made elsewhere: finished from the start, no queue.
 
@@ -72,7 +77,11 @@ def create_finished(
 
 
 def add_finished_outputs(
-    run_id: int, page_id: int, blocks_by_model: dict[str, list[dict[str, Any]]], *, at: str,
+    run_id: int,
+    page_id: int,
+    blocks_by_model: dict[str, list[dict[str, Any]]],
+    *,
+    at: str,
 ) -> None:
     """Every model's reading of one page, in one transaction: a page is compared or absent."""
     with connect() as conn:
@@ -144,8 +153,14 @@ def outputs_for_model(run_id: int, model_key: str) -> list[dict[str, Any]]:
     return [dict(row) for row in rows]
 
 
-def set_state(run_id: int, state: str, *, started: str | None = None, ended: str | None = None,
-              error: str | None = None) -> None:
+def set_state(
+    run_id: int,
+    state: str,
+    *,
+    started: str | None = None,
+    ended: str | None = None,
+    error: str | None = None,
+) -> None:
     with connect() as conn:
         conn.execute(
             "UPDATE consensus_runs SET state=?, started_at=COALESCE(?, started_at), "
@@ -246,7 +261,9 @@ def run_page_states(run_id: int) -> list[dict[str, Any]]:
     return [dict(row) for row in rows]
 
 
-def finished_outputs(run_id: int, model_key: str, page_ids: list[int] | None = None) -> list[dict[str, Any]]:
+def finished_outputs(
+    run_id: int, model_key: str, page_ids: list[int] | None = None
+) -> list[dict[str, Any]]:
     """One model's finished pages of a run (all, or those in `page_ids`), with their blocks."""
     query = (
         "SELECT page_id, blocks_json FROM consensus_outputs "
@@ -258,7 +275,10 @@ def finished_outputs(run_id: int, model_key: str, page_ids: list[int] | None = N
         params.extend(page_ids)
     with connect() as conn:
         rows = conn.execute(query + " ORDER BY page_id", params).fetchall()
-    return [{"page_id": int(row["page_id"]), "blocks": json.loads(row["blocks_json"] or "[]")} for row in rows]
+    return [
+        {"page_id": int(row["page_id"]), "blocks": json.loads(row["blocks_json"] or "[]")}
+        for row in rows
+    ]
 
 
 def block_geometry(block_id: int) -> dict[str, Any] | None:
@@ -320,11 +340,17 @@ def insert_decision(conn, values: dict[str, Any]) -> int:
         "INSERT INTO consensus_decisions (run_id, page_id, cluster_id, block_id, kind, model_key, "
         "before_json, after_json, comment, user_id, about_id) VALUES (?,?,?,?,?,?,?,?,?,?,?)",
         (
-            values["run_id"], values["page_id"], values.get("cluster_id"), values.get("block_id"),
-            values["kind"], values.get("model_key"),
+            values["run_id"],
+            values["page_id"],
+            values.get("cluster_id"),
+            values.get("block_id"),
+            values["kind"],
+            values.get("model_key"),
             json.dumps(values.get("before"), ensure_ascii=False),
             json.dumps(values.get("after"), ensure_ascii=False),
-            values.get("comment"), values.get("user_id"), values.get("about_id"),
+            values.get("comment"),
+            values.get("user_id"),
+            values.get("about_id"),
         ),
     )
     return int(cursor.lastrowid or 0)

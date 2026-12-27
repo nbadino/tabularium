@@ -3,7 +3,13 @@ import { apiDelete, apiPut } from '../lib/api'
 import type { PageItem, TableGrid, TableSaveOut } from '../lib/types'
 import type { PageBlocks } from './usePageBlocks'
 
-export function useDraftActions({ page, ratio, blocks, onTableSaved, onError }: {
+export function useDraftActions({
+  page,
+  ratio,
+  blocks,
+  onTableSaved,
+  onError,
+}: {
   page: PageItem | null
   ratio: number
   blocks: PageBlocks
@@ -65,7 +71,12 @@ export function useDraftActions({ page, ratio, blocks, onTableSaved, onError }: 
   }
 
   const saveGrid = async (serverId: number, grid: TableGrid): Promise<string> => {
-    const out = await ann.runExternal(() => apiPut<TableSaveOut>(`/blocks/${serverId}/table?expected_revision=${ann.getRevision()}`, grid))
+    const out = await ann.runExternal(() =>
+      apiPut<TableSaveOut>(
+        `/blocks/${serverId}/table?expected_revision=${ann.getRevision()}`,
+        grid,
+      ),
+    )
     onTableSaved()
     return out.otsl
   }
@@ -74,7 +85,11 @@ export function useDraftActions({ page, ratio, blocks, onTableSaved, onError }: 
   const reject = async (serverId: number) => {
     try {
       await draftEdits.flush()
-      await ann.runExternal(() => apiDelete<{ annotation_revision: number }>(`/blocks/${serverId}?expected_revision=${ann.getRevision()}`))
+      await ann.runExternal(() =>
+        apiDelete<{ annotation_revision: number }>(
+          `/blocks/${serverId}?expected_revision=${ann.getRevision()}`,
+        ),
+      )
       ann.forgetBlock(serverId)
       blocks.setDrafts((items) => items.filter((x) => x.serverId !== serverId))
     } catch (e) {

@@ -9,15 +9,15 @@ Verifies:
   without leaking raw `str(exc)` text.
 - Real endpoints across projects, model settings, and cloud emit structured error payloads.
 """
+
 from __future__ import annotations
 
 import logging
 
 import pytest
-from fastapi.testclient import TestClient
-
 from app.errors import AppError, raise_mapped_error
 from app.main import app
+from fastapi.testclient import TestClient
 
 
 @pytest.fixture()
@@ -103,7 +103,9 @@ def test_model_settings_endpoint_structured_error(client: TestClient) -> None:
     assert body_fr["detail"] != body_en["detail"]
 
 
-def test_raise_mapped_error_logs_traceback_and_hides_raw_exception(caplog: pytest.LogCaptureFixture) -> None:
+def test_raise_mapped_error_logs_traceback_and_hides_raw_exception(
+    caplog: pytest.LogCaptureFixture,
+) -> None:
     """raise_mapped_error logs the underlying exception server-side and never leaks str(exc)."""
     logger = logging.getLogger("test.structured_errors")
     secret = "Traceback /etc/shadow secret_token=abc123"
@@ -119,7 +121,10 @@ def test_raise_mapped_error_logs_traceback_and_hides_raw_exception(caplog: pytes
     assert err.code == "cloud_error"
     assert secret not in str(err.detail)
     assert any("cloud_error" in rec.message for rec in caplog.records)
-    assert any(rec.exc_info and rec.exc_info[1] and secret in str(rec.exc_info[1]) for rec in caplog.records)
+    assert any(
+        rec.exc_info and rec.exc_info[1] and secret in str(rec.exc_info[1])
+        for rec in caplog.records
+    )
 
 
 def test_cloud_endpoint_does_not_leak_raw_exception(

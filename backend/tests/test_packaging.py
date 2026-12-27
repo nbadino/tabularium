@@ -1,4 +1,5 @@
 """The installable package (`pyproject.toml`) stays aligned with the checkout."""
+
 from __future__ import annotations
 
 import tomllib
@@ -21,9 +22,18 @@ def test_pyproject_dependencies_match_requirements():
 
 def test_wheel_bundles_every_resource_the_backend_reads():
     """Every resource read from RESOURCE_DIR must end up in `app/_bundle/`."""
-    build = tomllib.loads((REPO / "pyproject.toml").read_text(encoding="utf-8"))["tool"]["hatch"]["build"]
+    build = tomllib.loads((REPO / "pyproject.toml").read_text(encoding="utf-8"))["tool"]["hatch"][
+        "build"
+    ]
     bundled = build["targets"]["wheel"]["force-include"]
-    for source in ("VERSION", "frontend/dist", "conf", "scripts/cloud", "scripts/local", "scripts/serve_model.sh"):
+    for source in (
+        "VERSION",
+        "frontend/dist",
+        "conf",
+        "scripts/cloud",
+        "scripts/local",
+        "scripts/serve_model.sh",
+    ):
         assert bundled.get(source) == f"app/_bundle/{source}"
 
 

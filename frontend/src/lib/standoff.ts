@@ -93,7 +93,10 @@ export function rebaseTags<T extends Pick<BlockTag, 'start_offset' | 'end_offset
 /**
  * Partition `text` into contiguous non-overlapping segments with their covering tags.
  */
-export function buildHighlightedSegments(text: string, tags: readonly BlockTag[]): HighlightSegment[] {
+export function buildHighlightedSegments(
+  text: string,
+  tags: readonly BlockTag[],
+): HighlightSegment[] {
   if (!text) return []
   const valid = tags.filter(
     (t) => t.start_offset >= 0 && t.end_offset > t.start_offset && t.end_offset <= text.length,

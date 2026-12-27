@@ -6,9 +6,9 @@
  * stays valid, the others lapse.
  */
 import { useState } from 'react'
-import { ErrorNotice, Modal, PasswordInput } from './ui'
-import { apiPost } from '../lib/api'
 import { useI18n } from '../i18n'
+import { apiPost } from '../lib/api'
+import { ErrorNotice, Modal, PasswordInput } from './ui'
 
 export default function ChangePasswordModal({ onClose }: { onClose: () => void }) {
   const { t } = useI18n()
@@ -21,8 +21,7 @@ export default function ChangePasswordModal({ onClose }: { onClose: () => void }
 
   const mismatch = confirm.length > 0 && next !== confirm
   const tooShort = next.length > 0 && next.length < 8
-  const valid =
-    current.length > 0 && next.length >= 8 && next === confirm && !busy
+  const valid = current.length > 0 && next.length >= 8 && next === confirm && !busy
 
   const submit = async () => {
     if (!valid) return
@@ -64,14 +63,10 @@ export default function ChangePasswordModal({ onClose }: { onClose: () => void }
       }
     >
       {done ? (
-        <p className="text-[13px] text-[color:var(--color-ok)]">
-          {t('account.changeOk')}
-        </p>
+        <p className="text-[13px] text-[color:var(--color-ok)]">{t('account.changeOk')}</p>
       ) : (
         <div className="space-y-3">
-          <p className="text-[12px] text-[color:var(--color-ink-2)]">
-            {t('account.changeIntro')}
-          </p>
+          <p className="text-[12px] text-[color:var(--color-ink-2)]">{t('account.changeIntro')}</p>
           <label className="block">
             <span className="lbl">{t('account.currentPassword')}</span>
             <PasswordInput
@@ -111,9 +106,7 @@ export default function ChangePasswordModal({ onClose }: { onClose: () => void }
               </span>
             )}
           </label>
-          {error != null && (
-            <ErrorNotice error={error} onDismiss={() => setError(null)} />
-          )}
+          {error != null && <ErrorNotice error={error} onDismiss={() => setError(null)} />}
         </div>
       )}
     </Modal>

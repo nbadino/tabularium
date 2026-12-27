@@ -1,4 +1,5 @@
 """The doctor must answer without the web app, and must not lie about a failure."""
+
 from __future__ import annotations
 
 import json
@@ -19,8 +20,13 @@ def test_every_check_carries_a_status_and_a_reason() -> None:
     checks = doctor.run("127.0.0.1", _free_port())
     names = {check.name for check in checks}
     assert {
-        "data directory", "database", "port", "authentication",
-        "credential vault", "GPU", "interface",
+        "data directory",
+        "database",
+        "port",
+        "authentication",
+        "credential vault",
+        "GPU",
+        "interface",
     } <= names
     assert all(check.status in {doctor.OK, doctor.WARN, doctor.FAIL} for check in checks)
     assert all(check.detail for check in checks)

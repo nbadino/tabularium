@@ -1,4 +1,5 @@
 """Persistent rate limiting for the authentication endpoints."""
+
 from __future__ import annotations
 
 import time

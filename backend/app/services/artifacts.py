@@ -1,4 +1,5 @@
 """Manifest and verification of the artifacts a run produced."""
+
 from __future__ import annotations
 
 import hashlib

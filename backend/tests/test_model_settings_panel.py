@@ -1,8 +1,8 @@
 """What the parameter panel needs from the backend, declared once (docs/MODELS_UX.md)."""
+
 from __future__ import annotations
 
 import pytest
-
 from app import config
 from app.db import init_db
 from app.services import model_settings
@@ -16,7 +16,10 @@ def _db(tmp_path, monkeypatch):
 
 def test_the_panel_learns_which_image_fields_a_model_honours():
     # The view used to name models (`mineru2.5`, `qwen3-vl-8b`) to decide this.
-    assert model_settings.get_settings("qwen3-vl-8b")["image_fields"] == ["min_pixels", "max_pixels"]
+    assert model_settings.get_settings("qwen3-vl-8b")["image_fields"] == [
+        "min_pixels",
+        "max_pixels",
+    ]
     assert model_settings.get_settings("monkeyocrv2-parsing")["image_fields"] == ["max_pixels"]
 
 
@@ -43,7 +46,10 @@ def test_essential_workflow_fields_are_declared_by_the_spec():
         for field in model_settings.get_settings("monkeyocrv2-parsing")["workflow_fields"]
     }
     assert fields == {"dflash_enabled": True, "dflash_num_speculative_tokens": False}
-    unlimited = {f["key"]: f["essential"] for f in model_settings.get_settings("unlimited-ocr-2")["workflow_fields"]}
+    unlimited = {
+        f["key"]: f["essential"]
+        for f in model_settings.get_settings("unlimited-ocr-2")["workflow_fields"]
+    }
     assert unlimited["image_mode"] is True and unlimited["ngram_size"] is False
 
 

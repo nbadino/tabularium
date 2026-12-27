@@ -3,14 +3,14 @@
 A hosted parser, not a chat model: there is nothing to serve and nothing to train, and
 both absences are declared here instead of being inferred from the capabilities.
 """
+
 from __future__ import annotations
 
+from ..models.base import Declared, ModelSpec, NotApplicable, SettingsSpec
 from ..models.types import (
-    WorkflowField,
-    llamaindex_workflow_defaults,
     llamaindex_workflow_fields,
 )
-from ..models.base import Declared, ModelSpec, NotApplicable, SettingsSpec
+
 LLAMAINDEX_LABELS: dict[str, str] = {
     "text": "Text",
     "code": "Text",
@@ -38,8 +38,10 @@ SPEC = ModelSpec(
     train=NotApplicable("hosted parser: the vendor publishes no training code"),
     labels=Declared(LLAMAINDEX_LABELS),
     cloud=NotApplicable("hosted API: no Modal template"),
-    settings=Declared(SettingsSpec(
-        sections=("workflow",),
-        workflow=llamaindex_workflow_fields(),
-    )),
+    settings=Declared(
+        SettingsSpec(
+            sections=("workflow",),
+            workflow=llamaindex_workflow_fields(),
+        )
+    ),
 )

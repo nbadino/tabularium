@@ -5,9 +5,10 @@
  * reserved for the admin *with* the row that explains why, instead of fields switched off without
  * a reason.
  */
-import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
+
 import { cleanup, render, screen, waitFor } from '@testing-library/react'
 import userEvent from '@testing-library/user-event'
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import '@testing-library/jest-dom/vitest'
 import { MemoryRouter, useLocation } from 'react-router'
 import SettingsPage from './SettingsPage'
@@ -15,7 +16,12 @@ import SettingsPage from './SettingsPage'
 /** Probe: MemoryRouter does not touch `window.location`, the route is read from here. */
 function LocationProbe() {
   const location = useLocation()
-  return <span data-testid="location">{location.pathname}{location.search}</span>
+  return (
+    <span data-testid="location">
+      {location.pathname}
+      {location.search}
+    </span>
+  )
 }
 
 const role = { current: 'admin' as 'admin' | 'editor' }
@@ -32,7 +38,11 @@ vi.mock('../../app/auth', () => ({
 vi.mock('../../lib/api', () => ({
   apiGet: vi.fn(async (path: string) => {
     if (path === '/settings') {
-      return { instance_name: 'Archivio', allow_registration: false, default_new_user_role: 'editor' }
+      return {
+        instance_name: 'Archivio',
+        allow_registration: false,
+        default_new_user_role: 'editor',
+      }
     }
     if (path === '/system/compute-profiles') return []
     if (path === '/auth/tokens') return { items: [] }
@@ -40,7 +50,15 @@ vi.mock('../../lib/api', () => ({
       return { integrity: { ok: true, journal_mode: 'wal', messages: [] }, items: [] }
     }
     if (path === '/system/info') {
-      return { app: 'tabularium', version: '0.1.0', data_dir: '/dati', db_path: '/dati/db', schema_version: '14', python: '3.12', platform: 'linux' }
+      return {
+        app: 'tabularium',
+        version: '0.1.0',
+        data_dir: '/dati',
+        db_path: '/dati/db',
+        schema_version: '14',
+        python: '3.12',
+        platform: 'linux',
+      }
     }
     if (path === '/health') return { status: 'ok', app: 'tabularium', version: '0.1.0' }
     return {}

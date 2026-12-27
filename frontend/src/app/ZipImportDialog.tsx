@@ -1,10 +1,16 @@
 import { useEffect, useRef, useState } from 'react'
-import { Modal } from './ui'
-import { useI18n, tn } from '../i18n'
-import { defaultCollectionName, importZip, inspectZip, uploadZip, ZIP_SKIP_REASONS } from '../lib/zipImport'
-import type { ZipDestination, ZipJob, ZipLayout, ZipPlan, ZipReport } from '../lib/zipImport'
+import { tn, useI18n } from '../i18n'
 import { describeError } from '../lib/errors'
+import type { ZipDestination, ZipJob, ZipLayout, ZipPlan, ZipReport } from '../lib/zipImport'
+import {
+  defaultCollectionName,
+  importZip,
+  inspectZip,
+  uploadZip,
+  ZIP_SKIP_REASONS,
+} from '../lib/zipImport'
 import { useCollections } from './collections'
+import { Modal } from './ui'
 
 type Step =
   | { kind: 'uploading'; sent: number; size: number; retrying?: boolean }
@@ -18,8 +24,18 @@ const mb = (bytes: number) => (bytes / (1024 * 1024)).toFixed(bytes < 10 * 1024 
 
 export function Bar({ value, label }: { value: number; label: string }) {
   return (
-    <div className="mt-2 h-1.5 overflow-hidden border border-[color:var(--color-rule-strong)]" role="progressbar" aria-label={label} aria-valuenow={Math.round(value * 100)} aria-valuemin={0} aria-valuemax={100}>
-      <div className="h-full bg-[color:var(--color-sig)] transition-[width] duration-300" style={{ width: `${Math.max(3, value * 100)}%` }} />
+    <div
+      className="mt-2 h-1.5 overflow-hidden border border-[color:var(--color-rule-strong)]"
+      role="progressbar"
+      aria-label={label}
+      aria-valuenow={Math.round(value * 100)}
+      aria-valuemin={0}
+      aria-valuemax={100}
+    >
+      <div
+        className="h-full bg-[color:var(--color-sig)] transition-[width] duration-300"
+        style={{ width: `${Math.max(3, value * 100)}%` }}
+      />
     </div>
   )
 }
@@ -92,13 +108,22 @@ export default function ZipImportDialog({
     abort.current = controller
     void (async () => {
       try {
-        const id = await uploadZip(projectId, file, (sent, size, retrying) => setStep({ kind: 'uploading', sent, size, retrying }), controller.signal)
+        const id = await uploadZip(
+          projectId,
+          file,
+          (sent, size, retrying) => setStep({ kind: 'uploading', sent, size, retrying }),
+          controller.signal,
+        )
         uploadId.current = id
         setStep({ kind: 'inspecting' })
         const plan = await inspectZip(projectId, id)
         setLayout(plan.needs_choice ? 'collections' : 'flat')
         setSelectedFolders(plan.needs_choice ? new Set(plan.folders.map((f) => f.name)) : null)
-        setDestination((cur) => (cur.kind === 'new' && !cur.name ? { kind: 'new', name: defaultCollectionName(plan, file.name) } : cur))
+        setDestination((cur) =>
+          cur.kind === 'new' && !cur.name
+            ? { kind: 'new', name: defaultCollectionName(plan, file.name) }
+            : cur,
+        )
         setStep({ kind: 'choosing', plan })
       } catch (e) {
         if (!controller.signal.aborted) fail(e)
@@ -122,146 +147,229 @@ export default function ZipImportDialog({
     selectedFolders.size === 0 &&
     step.plan.loose_files === 0
 
-  const footer = step.kind === 'choosing' ? (
-    <>
-      <button type="button" className="btn" onClick={close}>{t('common.cancel')}</button>
-      <button
-        type="button"
-        className="btn btn-primary"
-        disabled={
-          noFolderSelected ||
-          (layout === 'flat' && destination.kind === 'new' && !destination.name.trim())
-        }
-        onClick={() => uploadId.current && void runImport(uploadId.current, layout, step.plan)}
-      >
-        {t('zip.import')}
+  const footer =
+    step.kind === 'choosing' ? (
+      <>
+        <button type="button" className="btn" onClick={close}>
+          {t('common.cancel')}
+        </button>
+        <button
+          type="button"
+          className="btn btn-primary"
+          disabled={
+            noFolderSelected ||
+            (layout === 'flat' && destination.kind === 'new' && !destination.name.trim())
+          }
+          onClick={() => uploadId.current && void runImport(uploadId.current, layout, step.plan)}
+        >
+          {t('zip.import')}
+        </button>
+      </>
+    ) : (
+      <button type="button" className={busy ? 'btn' : 'btn btn-primary'} onClick={close}>
+        {busy && step.kind === 'uploading' ? t('common.cancel') : t('common.close')}
       </button>
-    </>
-  ) : (
-    <button type="button" className={busy ? 'btn' : 'btn btn-primary'} onClick={close}>
-      {busy && step.kind === 'uploading' ? t('common.cancel') : t('common.close')}
-    </button>
-  )
+    )
 
   return (
-    <Modal title={t('zip.title', { name: file.name })} onClose={close} closeOnBackdrop={!busy} footer={footer}>
+    <Modal
+      title={t('zip.title', { name: file.name })}
+      onClose={close}
+      closeOnBackdrop={!busy}
+      footer={footer}
+    >
       <div className="p-3">
-      {step.kind === 'uploading' && (
-        <div>
-          <p className="text-[13px]">{t('zip.uploading', { sent: mb(step.sent), size: mb(step.size) })}</p>
-          <Bar value={step.size ? step.sent / step.size : 0} label={t('zip.uploadingLabel')} />
-          {step.retrying && <p role="status" className="mt-2 text-[12px] text-[color:var(--color-warn)]">{t('zip.retrying')}</p>}
-        </div>
-      )}
-      {step.kind === 'inspecting' && <p className="text-[13px]">{t('zip.inspecting')}</p>}
-      {step.kind === 'importing' && (
-        <div>
-          <p className="text-[13px]">
-            {step.job && step.job.total > 0
-              ? t(step.job.phase === 'extracting' ? 'zip.extracting' : 'zip.registering', { current: step.job.current, total: step.job.total })
-              : t('zip.starting')}
-          </p>
-          <Bar value={step.job && step.job.total ? step.job.current / step.job.total : 0} label={t('zip.importingLabel')} />
-          {step.job?.phase === 'registering' && <p className="mt-2 text-[12px] text-[color:var(--color-muted)]">{t('zip.inBackground')}</p>}
-        </div>
-      )}
-      {step.kind === 'choosing' && (
-        <div className="space-y-4">
-          <p className="text-[13px]">{tn('zip.filesFound', step.plan.files)}</p>
-          {step.plan.needs_choice && (
-            <fieldset className="space-y-3">
-              <legend className="mb-2 text-[13px]">{tn('zip.foldersFound', step.plan.folders.length)}</legend>
-              <ul className="max-h-40 overflow-auto border border-[color:var(--color-rule)] text-[12px]">
-                {step.plan.folders.map((folder) => {
-                  const checked = selectedFolders ? selectedFolders.has(folder.name) : true
-                  return (
-                    <li key={folder.name} className="border-b border-[color:var(--color-rule)] last:border-b-0">
-                      <label className="flex cursor-pointer items-center justify-between gap-3 px-2 py-1 hover:bg-[color:var(--color-fill)]">
-                        <span className="flex min-w-0 items-center gap-2">
-                          <input
-                            type="checkbox"
-                            checked={checked}
-                            onChange={(e) => {
-                              setSelectedFolders((cur) => {
-                                const next = new Set(cur ?? step.plan.folders.map((f) => f.name))
-                                if (e.target.checked) next.add(folder.name)
-                                else next.delete(folder.name)
-                                return next
-                              })
-                            }}
-                          />
-                          <span className="truncate">{folder.name}</span>
-                        </span>
-                        <span className="mono shrink-0 text-[color:var(--color-ink-2)]">{tn('zip.files', folder.files)}</span>
-                      </label>
-                    </li>
-                  )
-                })}
-              </ul>
-              <label className="flex items-start gap-2 text-[13px]">
-                <input type="radio" name="zip-layout" checked={layout === 'collections'} onChange={() => setLayout('collections')} />
-                <span>
-                  <b className="font-semibold">{t('zip.layoutCollections')}</b>
-                  <span className="block text-[12px] text-[color:var(--color-ink-2)]">
-                    {t('zip.layoutCollectionsHint')}
-                    {step.plan.loose_files > 0 && <> {tn('zip.looseFiles', step.plan.loose_files)}</>}
+        {step.kind === 'uploading' && (
+          <div>
+            <p className="text-[13px]">
+              {t('zip.uploading', { sent: mb(step.sent), size: mb(step.size) })}
+            </p>
+            <Bar value={step.size ? step.sent / step.size : 0} label={t('zip.uploadingLabel')} />
+            {step.retrying && (
+              <p role="status" className="mt-2 text-[12px] text-[color:var(--color-warn)]">
+                {t('zip.retrying')}
+              </p>
+            )}
+          </div>
+        )}
+        {step.kind === 'inspecting' && <p className="text-[13px]">{t('zip.inspecting')}</p>}
+        {step.kind === 'importing' && (
+          <div>
+            <p className="text-[13px]">
+              {step.job && step.job.total > 0
+                ? t(step.job.phase === 'extracting' ? 'zip.extracting' : 'zip.registering', {
+                    current: step.job.current,
+                    total: step.job.total,
+                  })
+                : t('zip.starting')}
+            </p>
+            <Bar
+              value={step.job && step.job.total ? step.job.current / step.job.total : 0}
+              label={t('zip.importingLabel')}
+            />
+            {step.job?.phase === 'registering' && (
+              <p className="mt-2 text-[12px] text-[color:var(--color-muted)]">
+                {t('zip.inBackground')}
+              </p>
+            )}
+          </div>
+        )}
+        {step.kind === 'choosing' && (
+          <div className="space-y-4">
+            <p className="text-[13px]">{tn('zip.filesFound', step.plan.files)}</p>
+            {step.plan.needs_choice && (
+              <fieldset className="space-y-3">
+                <legend className="mb-2 text-[13px]">
+                  {tn('zip.foldersFound', step.plan.folders.length)}
+                </legend>
+                <ul className="max-h-40 overflow-auto border border-[color:var(--color-rule)] text-[12px]">
+                  {step.plan.folders.map((folder) => {
+                    const checked = selectedFolders ? selectedFolders.has(folder.name) : true
+                    return (
+                      <li
+                        key={folder.name}
+                        className="border-b border-[color:var(--color-rule)] last:border-b-0"
+                      >
+                        <label className="flex cursor-pointer items-center justify-between gap-3 px-2 py-1 hover:bg-[color:var(--color-fill)]">
+                          <span className="flex min-w-0 items-center gap-2">
+                            <input
+                              type="checkbox"
+                              checked={checked}
+                              onChange={(e) => {
+                                setSelectedFolders((cur) => {
+                                  const next = new Set(cur ?? step.plan.folders.map((f) => f.name))
+                                  if (e.target.checked) next.add(folder.name)
+                                  else next.delete(folder.name)
+                                  return next
+                                })
+                              }}
+                            />
+                            <span className="truncate">{folder.name}</span>
+                          </span>
+                          <span className="mono shrink-0 text-[color:var(--color-ink-2)]">
+                            {tn('zip.files', folder.files)}
+                          </span>
+                        </label>
+                      </li>
+                    )
+                  })}
+                </ul>
+                <label className="flex items-start gap-2 text-[13px]">
+                  <input
+                    type="radio"
+                    name="zip-layout"
+                    checked={layout === 'collections'}
+                    onChange={() => setLayout('collections')}
+                  />
+                  <span>
+                    <b className="font-semibold">{t('zip.layoutCollections')}</b>
+                    <span className="block text-[12px] text-[color:var(--color-ink-2)]">
+                      {t('zip.layoutCollectionsHint')}
+                      {step.plan.loose_files > 0 && (
+                        <> {tn('zip.looseFiles', step.plan.loose_files)}</>
+                      )}
+                    </span>
                   </span>
-                </span>
-              </label>
-              <label className="flex items-start gap-2 text-[13px]">
-                <input type="radio" name="zip-layout" checked={layout === 'flat'} onChange={() => setLayout('flat')} />
-                <span>
-                  <b className="font-semibold">{t('zip.layoutFlat')}</b>
-                  <span className="block text-[12px] text-[color:var(--color-ink-2)]">{t('zip.layoutFlatHint')}</span>
-                </span>
-              </label>
-            </fieldset>
-          )}
-          {layout === 'flat' && (
-            <fieldset className="space-y-2.5">
-              <legend className="mb-2 text-[13px] font-semibold">{t('zip.whereTitle')}</legend>
-              <label className="flex items-center gap-2 text-[13px]">
-                <input type="radio" name="zip-destination" checked={destination.kind === 'new'} onChange={() => setDestination({ kind: 'new', name: defaultCollectionName(step.plan, file.name) })} />
-                <span className="shrink-0">{t('zip.whereNew')}</span>
-                <input
-                  className="fld min-w-0 flex-1"
-                  aria-label={t('collections.name')}
-                  maxLength={120}
-                  value={destination.kind === 'new' ? destination.name : ''}
-                  placeholder={defaultCollectionName(step.plan, file.name)}
-                  onFocus={() => destination.kind !== 'new' && setDestination({ kind: 'new', name: defaultCollectionName(step.plan, file.name) })}
-                  onChange={(e) => setDestination({ kind: 'new', name: e.target.value })}
-                />
-              </label>
-              {collections.length > 0 && (
-                <label className="flex items-center gap-2 text-[13px]">
-                  <input type="radio" name="zip-destination" checked={destination.kind === 'existing'} onChange={() => setDestination({ kind: 'existing', id: collections[0].id })} />
-                  <span className="shrink-0">{t('zip.whereExisting')}</span>
-                  <select
-                    className="fld min-w-0 flex-1"
-                    aria-label={t('zip.whereExisting')}
-                    value={destination.kind === 'existing' ? destination.id : ''}
-                    onChange={(e) => setDestination({ kind: 'existing', id: Number(e.target.value) })}
-                  >
-                    {destination.kind !== 'existing' && <option value="">—</option>}
-                    {collections.map((c) => <option key={c.id} value={c.id}>{c.name} ({c.pages})</option>)}
-                  </select>
                 </label>
-              )}
-              <label className="flex items-center gap-2 text-[13px]">
-                <input type="radio" name="zip-destination" checked={destination.kind === 'none'} onChange={() => setDestination({ kind: 'none' })} />
-                <span>{t('collections.none')}</span>
-              </label>
-              <p className="text-[12px] text-[color:var(--color-ink-2)]">{t('zip.whereHint')}</p>
-            </fieldset>
-          )}
-          {step.plan.skipped_total > 0 && (
-            <p className="text-[12px] text-[color:var(--color-ink-2)]">{tn('zip.willSkip', step.plan.skipped_total)}</p>
-          )}
-        </div>
-      )}
-      {step.kind === 'done' && <ZipSummary report={step.report} />}
-      {step.kind === 'failed' && <p role="alert" className="text-[13px] text-[color:var(--color-sig-text)]">{step.message}</p>}
+                <label className="flex items-start gap-2 text-[13px]">
+                  <input
+                    type="radio"
+                    name="zip-layout"
+                    checked={layout === 'flat'}
+                    onChange={() => setLayout('flat')}
+                  />
+                  <span>
+                    <b className="font-semibold">{t('zip.layoutFlat')}</b>
+                    <span className="block text-[12px] text-[color:var(--color-ink-2)]">
+                      {t('zip.layoutFlatHint')}
+                    </span>
+                  </span>
+                </label>
+              </fieldset>
+            )}
+            {layout === 'flat' && (
+              <fieldset className="space-y-2.5">
+                <legend className="mb-2 text-[13px] font-semibold">{t('zip.whereTitle')}</legend>
+                <label className="flex items-center gap-2 text-[13px]">
+                  <input
+                    type="radio"
+                    name="zip-destination"
+                    checked={destination.kind === 'new'}
+                    onChange={() =>
+                      setDestination({
+                        kind: 'new',
+                        name: defaultCollectionName(step.plan, file.name),
+                      })
+                    }
+                  />
+                  <span className="shrink-0">{t('zip.whereNew')}</span>
+                  <input
+                    className="fld min-w-0 flex-1"
+                    aria-label={t('collections.name')}
+                    maxLength={120}
+                    value={destination.kind === 'new' ? destination.name : ''}
+                    placeholder={defaultCollectionName(step.plan, file.name)}
+                    onFocus={() =>
+                      destination.kind !== 'new' &&
+                      setDestination({
+                        kind: 'new',
+                        name: defaultCollectionName(step.plan, file.name),
+                      })
+                    }
+                    onChange={(e) => setDestination({ kind: 'new', name: e.target.value })}
+                  />
+                </label>
+                {collections.length > 0 && (
+                  <label className="flex items-center gap-2 text-[13px]">
+                    <input
+                      type="radio"
+                      name="zip-destination"
+                      checked={destination.kind === 'existing'}
+                      onChange={() => setDestination({ kind: 'existing', id: collections[0].id })}
+                    />
+                    <span className="shrink-0">{t('zip.whereExisting')}</span>
+                    <select
+                      className="fld min-w-0 flex-1"
+                      aria-label={t('zip.whereExisting')}
+                      value={destination.kind === 'existing' ? destination.id : ''}
+                      onChange={(e) =>
+                        setDestination({ kind: 'existing', id: Number(e.target.value) })
+                      }
+                    >
+                      {destination.kind !== 'existing' && <option value="">—</option>}
+                      {collections.map((c) => (
+                        <option key={c.id} value={c.id}>
+                          {c.name} ({c.pages})
+                        </option>
+                      ))}
+                    </select>
+                  </label>
+                )}
+                <label className="flex items-center gap-2 text-[13px]">
+                  <input
+                    type="radio"
+                    name="zip-destination"
+                    checked={destination.kind === 'none'}
+                    onChange={() => setDestination({ kind: 'none' })}
+                  />
+                  <span>{t('collections.none')}</span>
+                </label>
+                <p className="text-[12px] text-[color:var(--color-ink-2)]">{t('zip.whereHint')}</p>
+              </fieldset>
+            )}
+            {step.plan.skipped_total > 0 && (
+              <p className="text-[12px] text-[color:var(--color-ink-2)]">
+                {tn('zip.willSkip', step.plan.skipped_total)}
+              </p>
+            )}
+          </div>
+        )}
+        {step.kind === 'done' && <ZipSummary report={step.report} />}
+        {step.kind === 'failed' && (
+          <p role="alert" className="text-[13px] text-[color:var(--color-sig-text)]">
+            {step.message}
+          </p>
+        )}
       </div>
     </Modal>
   )
@@ -275,8 +383,16 @@ export function ZipSummary({ report }: { report: ZipReport }) {
       {(report.collections.length > 0 || report.unassigned_pages > 0) && (
         <ul className="border border-[color:var(--color-rule)] text-[12px]">
           {report.collections.map((c) => (
-            <li key={c.id} className="flex justify-between gap-3 border-b border-[color:var(--color-rule)] px-2 py-1 last:border-b-0">
-              <span className="truncate">{c.name} <span className="text-[color:var(--color-ink-2)]">· {t(c.created ? 'zip.created' : 'zip.existing')}</span></span>
+            <li
+              key={c.id}
+              className="flex justify-between gap-3 border-b border-[color:var(--color-rule)] px-2 py-1 last:border-b-0"
+            >
+              <span className="truncate">
+                {c.name}{' '}
+                <span className="text-[color:var(--color-ink-2)]">
+                  · {t(c.created ? 'zip.created' : 'zip.existing')}
+                </span>
+              </span>
               <span className="mono">{tn('zip.pages', c.pages)}</span>
             </li>
           ))}
@@ -294,13 +410,19 @@ export function ZipSummary({ report }: { report: ZipReport }) {
           <p className="font-semibold">{tn('zip.skipped', report.skipped_total)}</p>
           <ul className="mt-1 list-inside list-disc text-[12px]">
             {ZIP_SKIP_REASONS.filter((r) => report.skipped_counts[r]).map((r) => (
-              <li key={r}>{t(`zip.reason.${r}`)}: <span className="mono">{report.skipped_counts[r]}</span></li>
+              <li key={r}>
+                {t(`zip.reason.${r}`)}: <span className="mono">{report.skipped_counts[r]}</span>
+              </li>
             ))}
           </ul>
           <details className="mt-1 text-[12px]">
             <summary className="cursor-pointer">{t('zip.skippedNames')}</summary>
             <ul className="mono mt-1 max-h-32 overflow-auto text-[11px]">
-              {report.skipped.map((s, i) => <li key={i} className="break-all">{s.name} — {t(`zip.reason.${s.reason}`)}</li>)}
+              {report.skipped.map((s, i) => (
+                <li key={i} className="break-all">
+                  {s.name} — {t(`zip.reason.${s.reason}`)}
+                </li>
+              ))}
             </ul>
           </details>
         </div>
@@ -309,11 +431,19 @@ export function ZipSummary({ report }: { report: ZipReport }) {
         <div>
           <p className="font-semibold">{tn('zip.errors', report.errors.length)}</p>
           <ul className="mono mt-1 max-h-32 overflow-auto text-[11px]">
-            {report.errors.map((e, i) => <li key={i} className="break-all">{e}</li>)}
+            {report.errors.map((e, i) => (
+              <li key={i} className="break-all">
+                {e}
+              </li>
+            ))}
           </ul>
         </div>
       )}
-      {report.ignored > 0 && <p className="text-[12px] text-[color:var(--color-ink-2)]">{tn('zip.ignored', report.ignored)}</p>}
+      {report.ignored > 0 && (
+        <p className="text-[12px] text-[color:var(--color-ink-2)]">
+          {tn('zip.ignored', report.ignored)}
+        </p>
+      )}
     </div>
   )
 }

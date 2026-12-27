@@ -1,4 +1,5 @@
 """Tests for the shared Modal serving helper (`scripts/cloud/modal_common.py`) and templates."""
+
 from __future__ import annotations
 
 import importlib
@@ -154,7 +155,9 @@ def test_start_and_wait_for_health_wires_api_key_and_polls_until_ready(monkeypat
 
     mod.start_and_wait_for_health(["vllm", "serve", "m", "--port", "8888"], 8888)
 
-    assert launched == [["vllm", "serve", "m", "--port", "8888", "--api-key", "tok-123", "--max-num-seqs", "3"]]
+    assert launched == [
+        ["vllm", "serve", "m", "--port", "8888", "--api-key", "tok-123", "--max-num-seqs", "3"]
+    ]
     assert urls == ["http://127.0.0.1:8888/health", "http://127.0.0.1:8888/health"]
     assert sleeps == [2]
     out = capsys.readouterr().out
@@ -179,7 +182,9 @@ def test_start_and_wait_for_health_supports_double_dash_api_key_separator(monkey
         def poll(self):
             return None
 
-    monkeypatch.setattr(mod.subprocess, "Popen", lambda argv: (launched.append(list(argv)), FakeProc())[1])
+    monkeypatch.setattr(
+        mod.subprocess, "Popen", lambda argv: (launched.append(list(argv)), FakeProc())[1]
+    )
     monkeypatch.setattr(mod.urllib.request, "urlopen", lambda url, timeout=None: object())
 
     mod.start_and_wait_for_health(
@@ -190,17 +195,19 @@ def test_start_and_wait_for_health_supports_double_dash_api_key_separator(monkey
         startup_timeout_s=5 * 60,
     )
 
-    assert launched == [[
-        "python",
-        "/opt/MonkeyOCRv2/parsing/serve.py",
-        "--port",
-        "8888",
-        "--dtype",
-        "bfloat16",
-        "--",
-        "--api-key",
-        "tok-456",
-    ]]
+    assert launched == [
+        [
+            "python",
+            "/opt/MonkeyOCRv2/parsing/serve.py",
+            "--port",
+            "8888",
+            "--dtype",
+            "bfloat16",
+            "--",
+            "--api-key",
+            "tok-456",
+        ]
+    ]
 
 
 def test_start_and_wait_for_health_raises_on_early_crash(monkeypatch):
@@ -215,7 +222,9 @@ def test_start_and_wait_for_health_raises_on_early_crash(monkeypatch):
 
     monkeypatch.setattr(mod.subprocess, "Popen", lambda argv: CrashedProc())
 
-    with pytest.raises(RuntimeError, match=r"parsing/serve\.py exited with code 137 during startup"):
+    with pytest.raises(
+        RuntimeError, match=r"parsing/serve\.py exited with code 137 during startup"
+    ):
         mod.start_and_wait_for_health(
             ["python", "/opt/MonkeyOCRv2/parsing/serve.py"],
             8888,
@@ -296,8 +305,8 @@ def test_all_modal_scripts_import_cleanly_and_package_modal_common(monkeypatch):
     fake_modal.Image = FakeImage
     fake_modal.App = FakeApp
     fake_modal.Volume = FakeVolume
-    fake_modal.concurrent = lambda **kwargs: (lambda fn: fn)
-    fake_modal.web_server = lambda *args, **kwargs: (lambda fn: fn)
+    fake_modal.concurrent = lambda **kwargs: lambda fn: fn
+    fake_modal.web_server = lambda *args, **kwargs: lambda fn: fn
 
     monkeypatch.setitem(sys.modules, "modal", fake_modal)
     monkeypatch.delitem(sys.modules, "modal_common", raising=False)
@@ -308,10 +317,14 @@ def test_all_modal_scripts_import_cleanly_and_package_modal_common(monkeypatch):
         source = script_path.read_text(encoding="utf-8")
 
         assert "SERVING_OVERRIDES" not in source, f"{filename} still defines SERVING_OVERRIDES"
-        assert "def apply_serving_overrides" not in source, f"{filename} still defines apply_serving_overrides"
+        assert "def apply_serving_overrides" not in source, (
+            f"{filename} still defines apply_serving_overrides"
+        )
         assert "/health" not in source, f"{filename} still contains inline /health polling"
 
-        spec = importlib.util.spec_from_file_location(f"test_import_{script_path.stem}", script_path)
+        spec = importlib.util.spec_from_file_location(
+            f"test_import_{script_path.stem}", script_path
+        )
         assert spec is not None and spec.loader is not None
         mod = importlib.util.module_from_spec(spec)
         spec.loader.exec_module(mod)
@@ -328,30 +341,47 @@ def test_modal_scripts_pass_expected_startup_parameters(monkeypatch, tmp_path):
     modal_teleocr keeps its post-loop exit check; other templates use defaults."""
 
     class FakeImage:
-        def apt_install(self, *a, **k): return self
-        def pip_install(self, *a, **k): return self
-        def run_commands(self, *a, **k): return self
-        def env(self, *a, **k): return self
-        def add_local_file(self, *a, **k): return self
+        def apt_install(self, *a, **k):
+            return self
+
+        def pip_install(self, *a, **k):
+            return self
+
+        def run_commands(self, *a, **k):
+            return self
+
+        def env(self, *a, **k):
+            return self
+
+        def add_local_file(self, *a, **k):
+            return self
+
         @classmethod
-        def debian_slim(cls, **k): return cls()
+        def debian_slim(cls, **k):
+            return cls()
+
         @classmethod
-        def from_registry(cls, *a, **k): return cls()
+        def from_registry(cls, *a, **k):
+            return cls()
 
     class FakeApp:
-        def __init__(self, name): self.name = name
-        def function(self, **k): return lambda fn: fn
+        def __init__(self, name):
+            self.name = name
+
+        def function(self, **k):
+            return lambda fn: fn
 
     class FakeVolume:
         @staticmethod
-        def from_name(*a, **k): return object()
+        def from_name(*a, **k):
+            return object()
 
     fake_modal = types.ModuleType("modal")
     fake_modal.Image = FakeImage
     fake_modal.App = FakeApp
     fake_modal.Volume = FakeVolume
-    fake_modal.concurrent = lambda **k: (lambda fn: fn)
-    fake_modal.web_server = lambda *a, **k: (lambda fn: fn)
+    fake_modal.concurrent = lambda **k: lambda fn: fn
+    fake_modal.web_server = lambda *a, **k: lambda fn: fn
 
     monkeypatch.setitem(sys.modules, "modal", fake_modal)
     monkeypatch.delitem(sys.modules, "modal_common", raising=False)
@@ -368,7 +398,8 @@ def test_modal_scripts_pass_expected_startup_parameters(monkeypatch, tmp_path):
     captured: dict = {}
     deepseek = _import("modal_deepseek_ocr.py")
     monkeypatch.setattr(
-        deepseek, "start_and_wait_for_health",
+        deepseek,
+        "start_and_wait_for_health",
         lambda argv, port, **kw: captured.update(argv=argv, port=port, kw=kw),
     )
     deepseek.serve()
@@ -379,7 +410,8 @@ def test_modal_scripts_pass_expected_startup_parameters(monkeypatch, tmp_path):
     captured.clear()
     teleocr = _import("modal_teleocr.py")
     monkeypatch.setattr(
-        teleocr, "start_and_wait_for_health",
+        teleocr,
+        "start_and_wait_for_health",
         lambda argv, port, **kw: captured.update(argv=argv, port=port, kw=kw),
     )
     teleocr.serve()
@@ -396,7 +428,8 @@ def test_modal_scripts_pass_expected_startup_parameters(monkeypatch, tmp_path):
     monkeypatch.setattr(vllm_mod.os.path, "isdir", lambda _p: True)
     monkeypatch.setattr(vllm_mod.os, "listdir", lambda _p: ["config.json"])
     monkeypatch.setattr(
-        vllm_mod, "start_and_wait_for_health",
+        vllm_mod,
+        "start_and_wait_for_health",
         lambda argv, port, **kw: captured.update(argv=argv, port=port, kw=kw),
     )
     vllm_mod.serve()

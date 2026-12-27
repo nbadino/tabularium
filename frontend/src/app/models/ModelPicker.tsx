@@ -6,14 +6,14 @@
  * and deploy are not here: they depend on where it is run, which has not been decided yet.
  */
 import { useState } from 'react'
-import { apiDelete, apiPost } from '../../lib/api'
-import { localRuntimeLabel } from '../../lib/vocab'
 import { useI18n } from '../../i18n'
-import { Badge, ErrorNotice, Module } from '../ui'
+import { apiDelete, apiPost } from '../../lib/api'
+import { DEFAULT_MODEL_ID } from '../../lib/constants'
+import { localRuntimeLabel } from '../../lib/vocab'
 import { useConfirm } from '../confirm'
 import { useInference } from '../inference'
+import { Badge, ErrorNotice, Module } from '../ui'
 import { byPublicScore, isCustom, isSelectable, type ModelItem } from './registry'
-import { DEFAULT_MODEL_ID } from '../../lib/constants'
 
 const MATURITY_KEY: Record<string, string> = {
   supported: 'cloud.models.maturitySupported',
@@ -63,7 +63,14 @@ interface ModelPickerProps {
   onChanged: () => Promise<void>
 }
 
-export function ModelPicker({ models, loading, readOnly = false, selectedId, onSelect, onChanged }: ModelPickerProps) {
+export function ModelPicker({
+  models,
+  loading,
+  readOnly = false,
+  selectedId,
+  onSelect,
+  onChanged,
+}: ModelPickerProps) {
   const { t, locale } = useI18n()
   const inf = useInference()
   const confirm = useConfirm()
@@ -87,8 +94,12 @@ export function ModelPicker({ models, loading, readOnly = false, selectedId, onS
     })
     .sort(byPublicScore)
   const benchmarkName = models.find((m) => m.benchmark)?.benchmark?.benchmark ?? null
-  const leaderboard = models.find((m) => m.benchmark?.reported_by === 'leaderboard')?.benchmark?.source ?? null
-  const score = new Intl.NumberFormat(locale, { minimumFractionDigits: 2, maximumFractionDigits: 2 })
+  const leaderboard =
+    models.find((m) => m.benchmark?.reported_by === 'leaderboard')?.benchmark?.source ?? null
+  const score = new Intl.NumberFormat(locale, {
+    minimumFractionDigits: 2,
+    maximumFractionDigits: 2,
+  })
 
   const taskSummary = (m: ModelItem) =>
     TASK_ORDER.filter((task) => m.tasks.includes(task))
@@ -109,7 +120,9 @@ export function ModelPicker({ models, loading, readOnly = false, selectedId, onS
         hf_revision: customForm.hf_revision.trim() || undefined,
         served_model_name: customForm.served_model_name.trim() || undefined,
         trust_remote_code: customForm.trust_remote_code,
-        max_model_len: customForm.max_model_len.trim() ? Number(customForm.max_model_len) : undefined,
+        max_model_len: customForm.max_model_len.trim()
+          ? Number(customForm.max_model_len)
+          : undefined,
         gpu_memory_utilization: customForm.gpu_memory_utilization.trim()
           ? Number(customForm.gpu_memory_utilization)
           : undefined,
@@ -144,7 +157,11 @@ export function ModelPicker({ models, loading, readOnly = false, selectedId, onS
     }
   }
 
-  const field = (key: keyof CustomModelForm, label: string, opts: { placeholder?: string; type?: string; wide?: boolean } = {}) => (
+  const field = (
+    key: keyof CustomModelForm,
+    label: string,
+    opts: { placeholder?: string; type?: string; wide?: boolean } = {},
+  ) => (
     <label className={`flex flex-col gap-1 text-[11px] ${opts.wide ? 'sm:col-span-2' : ''}`}>
       {label}
       <input
@@ -161,7 +178,11 @@ export function ModelPicker({ models, loading, readOnly = false, selectedId, onS
     <Module
       tab={`1 · ${t('modelsHub.step.model')}`}
       flush
-      aux={<span className="text-[11px] text-[color:var(--color-ink-2)]">{t('modelsHub.pickModelAux', { n: String(models.length) })}</span>}
+      aux={
+        <span className="text-[11px] text-[color:var(--color-ink-2)]">
+          {t('modelsHub.pickModelAux', { n: String(models.length) })}
+        </span>
+      }
     >
       <div className="flex flex-wrap items-end gap-3 border-b border-[color:var(--color-rule)] p-3">
         <label className="block min-w-[16rem] flex-1">
@@ -202,18 +223,25 @@ export function ModelPicker({ models, loading, readOnly = false, selectedId, onS
           {leaderboard && (
             <>
               {' '}
-              <a href={leaderboard} target="_blank" rel="noreferrer">{t('modelsHub.benchmarkLeaderboard')}</a>
+              <a href={leaderboard} target="_blank" rel="noreferrer">
+                {t('modelsHub.benchmarkLeaderboard')}
+              </a>
             </>
           )}
         </p>
       )}
 
-      {error != null && <div className="px-3"><ErrorNotice error={error} onDismiss={() => setError(null)} /></div>}
+      {error != null && (
+        <div className="px-3">
+          <ErrorNotice error={error} onDismiss={() => setError(null)} />
+        </div>
+      )}
 
       <ul className="divide-y divide-[color:var(--color-rule)]">
         {visible.map((m) => {
           const selected = selectedId === m.adapter_id
-          const inUse = inf.enabled && inf.configured && inf.adapterId === m.adapter_id && !!inf.provider
+          const inUse =
+            inf.enabled && inf.configured && inf.adapterId === m.adapter_id && !!inf.provider
           const selectable = isSelectable(m)
           return (
             <li
@@ -224,16 +252,23 @@ export function ModelPicker({ models, loading, readOnly = false, selectedId, onS
                 <div className="flex flex-wrap items-center gap-2">
                   <span className="text-[14px] font-bold">{m.display_name}</span>
                   {MATURITY_KEY[m.maturity] && (
-                    <Badge tone={MATURITY_TONE[m.maturity] ?? 'neutral'}>{t(MATURITY_KEY[m.maturity])}</Badge>
+                    <Badge tone={MATURITY_TONE[m.maturity] ?? 'neutral'}>
+                      {t(MATURITY_KEY[m.maturity])}
+                    </Badge>
                   )}
-                  {m.adapter_id === DEFAULT_MODEL_ID && <Badge tone="ok">{t('cloud.models.defaultBadge')}</Badge>}
+                  {m.adapter_id === DEFAULT_MODEL_ID && (
+                    <Badge tone="ok">{t('cloud.models.defaultBadge')}</Badge>
+                  )}
                   {isCustom(m) && <Badge tone="neutral">{t('cloud.models.customBadge')}</Badge>}
                   {inUse && <Badge tone="sig">{t('cloud.models.inUseNow')}</Badge>}
                 </div>
                 <div className="mt-0.5 text-[12px] text-[color:var(--color-ink-2)]">
                   {taskSummary(m) || '—'}
                   {m.approx_size_gb != null && (
-                    <span className="mono text-[color:var(--color-ink-3)]"> · ~{m.approx_size_gb} GB</span>
+                    <span className="mono text-[color:var(--color-ink-3)]">
+                      {' '}
+                      · ~{m.approx_size_gb} GB
+                    </span>
                   )}
                 </div>
                 <details className="mt-0.5 text-[11px] text-[color:var(--color-ink-3)]">
@@ -259,17 +294,32 @@ export function ModelPicker({ models, loading, readOnly = false, selectedId, onS
               <div className="w-[7.5rem] text-right leading-tight">
                 {m.benchmark?.value != null ? (
                   <>
-                    <span className="block text-[15px] font-bold" title={`${m.benchmark.benchmark} · ${m.benchmark.metric}${m.benchmark.note ? ` — ${m.benchmark.note}` : ''}`}>
+                    <span
+                      className="block text-[15px] font-bold"
+                      title={`${m.benchmark.benchmark} · ${m.benchmark.metric}${m.benchmark.note ? ` — ${m.benchmark.note}` : ''}`}
+                    >
                       {score.format(m.benchmark.value)}
                     </span>
                     {m.benchmark.source ? (
-                      <a className="text-[11px]" href={m.benchmark.source} target="_blank" rel="noreferrer">
-                        {t(m.benchmark.reported_by === 'vendor' ? 'modelsHub.benchmarkVendor' : 'modelsHub.benchmarkBoard')}
+                      <a
+                        className="text-[11px]"
+                        href={m.benchmark.source}
+                        target="_blank"
+                        rel="noreferrer"
+                      >
+                        {t(
+                          m.benchmark.reported_by === 'vendor'
+                            ? 'modelsHub.benchmarkVendor'
+                            : 'modelsHub.benchmarkBoard',
+                        )}
                       </a>
                     ) : null}
                   </>
                 ) : (
-                  <span className="block text-[11px] text-[color:var(--color-ink-3)]" title={m.benchmark?.note || undefined}>
+                  <span
+                    className="block text-[11px] text-[color:var(--color-ink-3)]"
+                    title={m.benchmark?.note || undefined}
+                  >
                     {t('modelsHub.benchmarkNone')}
                   </span>
                 )}
@@ -283,14 +333,21 @@ export function ModelPicker({ models, loading, readOnly = false, selectedId, onS
                   </span>
                 ) : selectable ? (
                   <span className="text-[color:var(--color-ink-2)]">
-                    {m.serve_backend === 'llamaindex-api' ? t('modelsHub.remoteApi') : t('modelsHub.remoteOnly')}
+                    {m.serve_backend === 'llamaindex-api'
+                      ? t('modelsHub.remoteApi')
+                      : t('modelsHub.remoteOnly')}
                   </span>
                 ) : m.host_blocker ? (
-                  <span className="text-[color:var(--color-warn)]" title={t(`modelsHub.why.host.${m.host_blocker}`)}>
+                  <span
+                    className="text-[color:var(--color-warn)]"
+                    title={t(`modelsHub.why.host.${m.host_blocker}`)}
+                  >
                     {t(`modelsHub.hostBlocker.${m.host_blocker}`)}
                   </span>
                 ) : (
-                  <span className="text-[color:var(--color-warn)]">{t('modelsHub.notUsableYet')}</span>
+                  <span className="text-[color:var(--color-warn)]">
+                    {t('modelsHub.notUsableYet')}
+                  </span>
                 )}
               </div>
 
@@ -298,7 +355,15 @@ export function ModelPicker({ models, loading, readOnly = false, selectedId, onS
                 type="button"
                 className={`btn btn-sm w-[7.5rem] justify-center ${selected || !selectedId ? 'btn-primary' : ''}`}
                 disabled={!selectable || readOnly}
-                title={readOnly ? t('modelsHub.viewerReadOnly') : !selectable ? (m.host_blocker ? t(`modelsHub.why.host.${m.host_blocker}`) : t('modelsHub.notUsableYetHint')) : undefined}
+                title={
+                  readOnly
+                    ? t('modelsHub.viewerReadOnly')
+                    : !selectable
+                      ? m.host_blocker
+                        ? t(`modelsHub.why.host.${m.host_blocker}`)
+                        : t('modelsHub.notUsableYetHint')
+                      : undefined
+                }
                 onClick={() => onSelect(m)}
               >
                 {selected ? t('modelsHub.continue') : t('modelsHub.choose')}
@@ -314,46 +379,61 @@ export function ModelPicker({ models, loading, readOnly = false, selectedId, onS
       </ul>
 
       {!readOnly && (
-      <div className="border-t border-[color:var(--color-rule)] bg-[color:var(--color-fill)] p-3">
-        <div className="flex flex-wrap items-center justify-between gap-2">
-          <p className="text-[12px] text-[color:var(--color-ink-2)]">{t('cloud.models.addCustomHint')}</p>
-          <button type="button" className="btn btn-sm" aria-expanded={showAddCustom} onClick={() => setShowAddCustom((v) => !v)}>
-            {showAddCustom ? t('cloud.models.addCustomCollapse') : t('cloud.models.addCustomOpen')}
-          </button>
-        </div>
-        {showAddCustom && (
-          <div className="mt-3 grid grid-cols-1 gap-2 sm:grid-cols-2">
-            {field('hf_repo', t('cloud.models.fieldHfRepo'), { placeholder: 'org/model-name' })}
-            {field('display_name', t('cloud.models.fieldDisplayName'))}
-            {field('hf_revision', t('cloud.models.fieldHfRevision'))}
-            {field('served_model_name', t('cloud.models.fieldServedName'))}
-            {field('max_model_len', t('cloud.models.fieldMaxModelLen'), { type: 'number' })}
-            {field('gpu_memory_utilization', t('cloud.models.fieldGpuMemUtil'), { type: 'number' })}
-            {field('extra_args', t('cloud.models.fieldExtraArgs'), {
-              placeholder: '--dtype bfloat16 --tensor-parallel-size 1',
-              wide: true,
-            })}
-            <label className="flex items-center gap-2 text-[11px] sm:col-span-2">
-              <input
-                type="checkbox"
-                checked={customForm.trust_remote_code}
-                onChange={(e) => setCustomForm((f) => ({ ...f, trust_remote_code: e.target.checked }))}
-              />
-              {t('cloud.models.fieldTrustRemoteCode')}
-            </label>
-            <div className="sm:col-span-2">
-              <button
-                type="button"
-                className="btn btn-sm btn-primary"
-                disabled={customBusy || !customForm.hf_repo.trim()}
-                onClick={() => void handleAddCustom()}
-              >
-                {customBusy ? t('cloud.models.downloadStarting') : t('cloud.models.addCustomSubmit')}
-              </button>
-            </div>
+        <div className="border-t border-[color:var(--color-rule)] bg-[color:var(--color-fill)] p-3">
+          <div className="flex flex-wrap items-center justify-between gap-2">
+            <p className="text-[12px] text-[color:var(--color-ink-2)]">
+              {t('cloud.models.addCustomHint')}
+            </p>
+            <button
+              type="button"
+              className="btn btn-sm"
+              aria-expanded={showAddCustom}
+              onClick={() => setShowAddCustom((v) => !v)}
+            >
+              {showAddCustom
+                ? t('cloud.models.addCustomCollapse')
+                : t('cloud.models.addCustomOpen')}
+            </button>
           </div>
-        )}
-      </div>
+          {showAddCustom && (
+            <div className="mt-3 grid grid-cols-1 gap-2 sm:grid-cols-2">
+              {field('hf_repo', t('cloud.models.fieldHfRepo'), { placeholder: 'org/model-name' })}
+              {field('display_name', t('cloud.models.fieldDisplayName'))}
+              {field('hf_revision', t('cloud.models.fieldHfRevision'))}
+              {field('served_model_name', t('cloud.models.fieldServedName'))}
+              {field('max_model_len', t('cloud.models.fieldMaxModelLen'), { type: 'number' })}
+              {field('gpu_memory_utilization', t('cloud.models.fieldGpuMemUtil'), {
+                type: 'number',
+              })}
+              {field('extra_args', t('cloud.models.fieldExtraArgs'), {
+                placeholder: '--dtype bfloat16 --tensor-parallel-size 1',
+                wide: true,
+              })}
+              <label className="flex items-center gap-2 text-[11px] sm:col-span-2">
+                <input
+                  type="checkbox"
+                  checked={customForm.trust_remote_code}
+                  onChange={(e) =>
+                    setCustomForm((f) => ({ ...f, trust_remote_code: e.target.checked }))
+                  }
+                />
+                {t('cloud.models.fieldTrustRemoteCode')}
+              </label>
+              <div className="sm:col-span-2">
+                <button
+                  type="button"
+                  className="btn btn-sm btn-primary"
+                  disabled={customBusy || !customForm.hf_repo.trim()}
+                  onClick={() => void handleAddCustom()}
+                >
+                  {customBusy
+                    ? t('cloud.models.downloadStarting')
+                    : t('cloud.models.addCustomSubmit')}
+                </button>
+              </div>
+            </div>
+          )}
+        </div>
       )}
     </Module>
   )

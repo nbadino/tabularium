@@ -4,13 +4,14 @@
  * as thumbnails, and keeps the methodological tools (protocol, pilot, activity)
  * on the Advanced page instead of in the way.
  */
-import { afterEach, describe, expect, it, vi } from 'vitest'
+
 import { cleanup, fireEvent, render, screen, waitFor, within } from '@testing-library/react'
+import { afterEach, describe, expect, it, vi } from 'vitest'
 import '@testing-library/jest-dom/vitest'
 import { MemoryRouter, Route, Routes, useLocation } from 'react-router'
-import { TestQueryProvider } from '../test/queryWrapper'
 import { leaveUpload } from '../app/pendingUpload'
 import { apiPatch } from '../lib/api'
+import { TestQueryProvider } from '../test/queryWrapper'
 import ProjectDetailPage from './ProjectDetailPage'
 
 const state = vi.hoisted(() => ({
@@ -26,8 +27,14 @@ vi.mock('../lib/api', () => ({
       return { id: 5, name: 'Registri', archive_dir: null, pages_count: state.pages.length }
     }
     if (path === '/projects/5/pages') return { items: state.pages }
-    if (path === '/system/prefill-engines') return { recommended: 'ocr', ocr: { available: true }, model: { available: false } }
-    if (path === '/projects/5/collections') return { collections: [], unassigned: { key: 'none', pages: 0, with_drafts: 0, by_status: {} }, total: { pages: 0, with_drafts: 0, by_status: {} } }
+    if (path === '/system/prefill-engines')
+      return { recommended: 'ocr', ocr: { available: true }, model: { available: false } }
+    if (path === '/projects/5/collections')
+      return {
+        collections: [],
+        unassigned: { key: 'none', pages: 0, with_drafts: 0, by_status: {} },
+        total: { pages: 0, with_drafts: 0, by_status: {} },
+      }
     return { items: [] }
   }),
   apiPost: vi.fn(async (path: string, body: unknown) => {
@@ -39,11 +46,21 @@ vi.mock('../lib/api', () => ({
   apiDelete: vi.fn(),
   ApiError: class ApiError extends Error {},
 }))
-vi.mock('../app/auth', () => ({ useAuth: () => ({ enabled: false, user: null }), useCanAdminister: () => true }))
+vi.mock('../app/auth', () => ({
+  useAuth: () => ({ enabled: false, user: null }),
+  useCanAdminister: () => true,
+}))
 vi.mock('../app/inference', () => ({ useInference: () => ({ enabled: true, available: false }) }))
 
 const page = (id: number, status: string, blocks = 0, drafts = 0) => ({
-  id, project_id: 5, rel_path: `p${id}.png`, status, blocks, drafts, width: 100, height: 100,
+  id,
+  project_id: 5,
+  rel_path: `p${id}.png`,
+  status,
+  blocks,
+  drafts,
+  width: 100,
+  height: 100,
 })
 
 function Where() {
@@ -80,8 +97,15 @@ describe('ProjectDetailPage — Pages tab', () => {
 
   it('sends the files chosen on the home before the project existed', async () => {
     const fetchMock = vi.fn(async (_url: string, _init: { body: FormData }) => ({
-      ok: true, status: 200,
-      json: async () => ({ found_files: 1, registered: 1, duplicates: 0, unsupported: 0, errors: [] }),
+      ok: true,
+      status: 200,
+      json: async () => ({
+        found_files: 1,
+        registered: 1,
+        duplicates: 0,
+        unsupported: 0,
+        errors: [],
+      }),
     }))
     vi.stubGlobal('fetch', fetchMock)
     leaveUpload(5, [new File(['x'], 'registro.png')])
@@ -93,17 +117,28 @@ describe('ProjectDetailPage — Pages tab', () => {
   })
 
   it('sends each file with its folder and ignores a thumbnail dragged inside the page', async () => {
-    const fetchMock = vi.fn(async (_url: string, _init: { body: FormData; headers: Record<string, string> }) => ({
-      ok: true, status: 200,
-      json: async () => ({ found_files: 1, registered: 1, duplicates: 0, unsupported: 0, errors: [] }),
-    }))
+    const fetchMock = vi.fn(
+      async (_url: string, _init: { body: FormData; headers: Record<string, string> }) => ({
+        ok: true,
+        status: 200,
+        json: async () => ({
+          found_files: 1,
+          registered: 1,
+          duplicates: 0,
+          unsupported: 0,
+          errors: [],
+        }),
+      }),
+    )
     vi.stubGlobal('fetch', fetchMock)
     const file = new File(['x'], 'p1.png')
     Object.defineProperty(file, 'webkitRelativePath', { value: '1890/p1.png' })
     renderPage()
     const area = (await screen.findByText('Trascina qui immagini, PDF o uno ZIP')).parentElement!
     // Outside the area the browser must not open the file in place of the app.
-    expect(fireEvent.drop(document.body, { dataTransfer: { types: ['Files'], files: [file] } })).toBe(false)
+    expect(
+      fireEvent.drop(document.body, { dataTransfer: { types: ['Files'], files: [file] } }),
+    ).toBe(false)
     expect(fetchMock).not.toHaveBeenCalled()
     fireEvent.drop(area, { dataTransfer: { types: ['Files'], files: [file] } })
     await waitFor(() => expect(fetchMock).toHaveBeenCalledTimes(1))
@@ -118,18 +153,22 @@ describe('ProjectDetailPage — Pages tab', () => {
     state.pages = [page(1, 'approved', 2)]
     const { container } = renderPage()
     await screen.findByRole('link', { name: /p1\.png/ })
-    fireEvent.drop(container.firstElementChild!, { dataTransfer: { types: ['application/x-tabularium-pages', 'Files'], files: [new File(['x'], 'image.jpg')] } })
+    fireEvent.drop(container.firstElementChild!, {
+      dataTransfer: {
+        types: ['application/x-tabularium-pages', 'Files'],
+        files: [new File(['x'], 'image.jpg')],
+      },
+    })
     expect(fetchMock).not.toHaveBeenCalled()
     fireEvent.click(screen.getByRole('button', { name: 'Tabella' }))
     const status = await screen.findByRole('combobox', { name: /Stato di p1\.png/ })
     fireEvent.click(status)
     const listbox = await screen.findByRole('listbox', { name: /Stato di p1\.png/ })
-    expect(within(listbox).getAllByRole('option').map((o) => o.getAttribute('data-value'))).toEqual([
-      'approved',
-      'new',
-      'annotated',
-      'review',
-    ])
+    expect(
+      within(listbox)
+        .getAllByRole('option')
+        .map((o) => o.getAttribute('data-value')),
+    ).toEqual(['approved', 'new', 'annotated', 'review'])
     vi.mocked(apiPatch).mockRejectedValueOnce(new Error('refused'))
     fireEvent.click(within(listbox).getByRole('option', { name: 'Da correggere' }))
     await screen.findByRole('alert')
@@ -141,7 +180,9 @@ describe('ProjectDetailPage — Pages tab', () => {
     state.pages = [page(1, 'new'), page(2, 'new'), page(3, 'approved', 2)]
     renderPage()
     fireEvent.click(await screen.findByRole('button', { name: 'Riconosci 2 pagine' }))
-    await waitFor(() => expect(screen.getByTestId('where')).toHaveTextContent('/progetti/5/riconoscimenti/77'))
+    await waitFor(() =>
+      expect(screen.getByTestId('where')).toHaveTextContent('/progetti/5/riconoscimenti/77'),
+    )
     expect(state.posted[0].path).toBe('/projects/5/recognition-runs')
     expect(state.posted[0].body).toMatchObject({ page_ids: [1, 2], engine: 'ocr' })
   })
@@ -150,20 +191,36 @@ describe('ProjectDetailPage — Pages tab', () => {
     const confirmSpy = vi.spyOn(window, 'confirm').mockReturnValue(true)
     state.pages = [page(1, 'new', 3, 3), page(2, 'new')]
     renderPage()
-    expect(await screen.findByRole('link', { name: /p1\.png/ })).toHaveAttribute('href', '/progetti/5/studio?page=1')
+    expect(await screen.findByRole('link', { name: /p1\.png/ })).toHaveAttribute(
+      'href',
+      '/progetti/5/studio?page=1',
+    )
     expect(screen.queryByText('Registro pagine')).not.toBeInTheDocument()
     fireEvent.click(screen.getByRole('button', { name: 'Tabella' }))
     expect(await screen.findByText('Registro pagine')).toBeInTheDocument()
-    expect(screen.getByRole('link', { name: 'p1.png' })).toHaveAttribute('href', '/progetti/5/studio?page=1')
+    expect(screen.getByRole('link', { name: 'p1.png' })).toHaveAttribute(
+      'href',
+      '/progetti/5/studio?page=1',
+    )
 
     fireEvent.click(screen.getByRole('button', { name: 'Elimina p1.png' }))
-    await waitFor(() => expect(state.posted).toContainEqual({ path: '/projects/5/pages/delete', body: { page_ids: [1] } }))
-    await waitFor(() => expect(screen.queryByRole('link', { name: 'p1.png' })).not.toBeInTheDocument())
+    await waitFor(() =>
+      expect(state.posted).toContainEqual({
+        path: '/projects/5/pages/delete',
+        body: { page_ids: [1] },
+      }),
+    )
+    await waitFor(() =>
+      expect(screen.queryByRole('link', { name: 'p1.png' })).not.toBeInTheDocument(),
+    )
     confirmSpy.mockRestore()
   })
 
   it('keeps scan report hidden when project loading fails', async () => {
-    sessionStorage.setItem('tabularium.scanReport.local.5', JSON.stringify({ found_files: 3, registered: 3, duplicates: 0, unsupported: 0, errors: [] }))
+    sessionStorage.setItem(
+      'tabularium.scanReport.local.5',
+      JSON.stringify({ found_files: 3, registered: 3, duplicates: 0, unsupported: 0, errors: [] }),
+    )
     state.failProject = true
     renderPage()
     await waitFor(() => expect(screen.getByRole('alert')).toBeInTheDocument())
@@ -179,7 +236,10 @@ describe('ProjectDetailPage — Pages tab', () => {
     expect(screen.queryByText('Pilot iniziale')).not.toBeInTheDocument()
     expect(screen.queryByText('Attività recente')).not.toBeInTheDocument()
     const menu = screen.getByText('Altre azioni').closest('details') as HTMLElement
-    expect(within(menu).getByRole('link', { name: 'Avanzate' })).toHaveAttribute('href', '/progetti/5/avanzate')
+    expect(within(menu).getByRole('link', { name: 'Avanzate' })).toHaveAttribute(
+      'href',
+      '/progetti/5/avanzate',
+    )
   })
 
   it('stages bulk-edit fields until Apply is submitted and avoids apiPatch on per-row Select arrow traversal', async () => {
@@ -206,8 +266,14 @@ describe('ProjectDetailPage — Pages tab', () => {
     // Submitting dispatches one batched apiPatch per selected page.
     fireEvent.click(applyBtn)
     await waitFor(() => expect(apiPatch).toHaveBeenCalledTimes(2))
-    expect(apiPatch).toHaveBeenCalledWith('/pages/1', { page_type: firstPageType, status: 'review' })
-    expect(apiPatch).toHaveBeenCalledWith('/pages/2', { page_type: firstPageType, status: 'review' })
+    expect(apiPatch).toHaveBeenCalledWith('/pages/1', {
+      page_type: firstPageType,
+      status: 'review',
+    })
+    expect(apiPatch).toHaveBeenCalledWith('/pages/2', {
+      page_type: firstPageType,
+      status: 'review',
+    })
 
     // Per-row Select: opening and arrow/Escape traversal dispatches zero apiPatch calls.
     vi.mocked(apiPatch).mockClear()

@@ -7,6 +7,7 @@ vLLM one (`local_runtime`). On a Linux machine with an NVIDIA GPU the CPU build 
 Runtime is replaced by onnxruntime-gpu (the two install the same `onnxruntime` module
 and cannot live side by side); everywhere else the CPU build stays.
 """
+
 from __future__ import annotations
 
 import platform
@@ -120,7 +121,10 @@ def ensure_ready() -> None:
                 command = [python, "-m", "pip", "install", *step]
             subprocess.run(command, check=True, stdout=fh, stderr=subprocess.STDOUT)
         subprocess.run(
-            [python, "-c", READY_CHECK], check=True, stdout=fh, stderr=subprocess.STDOUT,
+            [python, "-c", READY_CHECK],
+            check=True,
+            stdout=fh,
+            stderr=subprocess.STDOUT,
         )
 
     _runtime_venv.provision_venv(

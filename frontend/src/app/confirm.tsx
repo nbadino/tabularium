@@ -14,10 +14,11 @@
  * blocked, but the price — making the handlers `async` — is what is paid for not freezing the
  * interface while asking for confirmation.
  */
-import { createContext, useCallback, useContext, useMemo, useRef, useState } from 'react'
+
 import type { ReactNode } from 'react'
-import { Modal } from './ui'
+import { createContext, useCallback, useContext, useMemo, useRef, useState } from 'react'
 import { useI18n } from '../i18n'
+import { Modal } from './ui'
 
 export interface ConfirmRequest {
   /** Title of the modal: the name of the action, not "Confirm". */

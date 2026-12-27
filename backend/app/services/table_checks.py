@@ -11,6 +11,7 @@ Merchandise/Treasure/Total triples only when they add up on at least one row: a 
 adds up nowhere is a wrong hypothesis, not an error to report. A sum that does not add up may
 also be a misprint in the original: the image says so, not the arithmetic.
 """
+
 from __future__ import annotations
 
 import re
@@ -20,9 +21,18 @@ from itertools import product
 _NIL = re.compile(r"^[\s.·…‥\-–—:]*$")
 _ZERO = Fraction(0)
 _ONE = Fraction(1)
-_FRACTIONS = {"½": Fraction(1, 2), "¼": Fraction(1, 4), "¾": Fraction(3, 4), "⅕": Fraction(1, 5),
-              "⅛": Fraction(1, 8), "⅜": Fraction(3, 8), "⅝": Fraction(5, 8), "⅞": Fraction(7, 8),
-              "⅓": Fraction(1, 3), "⅔": Fraction(2, 3)}
+_FRACTIONS = {
+    "½": Fraction(1, 2),
+    "¼": Fraction(1, 4),
+    "¾": Fraction(3, 4),
+    "⅕": Fraction(1, 5),
+    "⅛": Fraction(1, 8),
+    "⅜": Fraction(3, 8),
+    "⅝": Fraction(5, 8),
+    "⅞": Fraction(7, 8),
+    "⅓": Fraction(1, 3),
+    "⅔": Fraction(2, 3),
+}
 _SUP = str.maketrans("⁰¹²³⁴⁵⁶⁷⁸⁹", "0123456789")
 _SUB = str.maketrans("₀₁₂₃₄₅₆₇₈₉", "0123456789")
 _STACKED = re.compile(r"([⁰¹²³⁴⁵⁶⁷⁸⁹]+)⁄([₀₁₂₃₄₅₆₇₈₉]+)")
@@ -31,7 +41,7 @@ _MIXED_SEP = re.compile(r"[,.\s']")
 _SIMPLE_FRAC = re.compile(r"(\d+)\s*/\s*(\d+)")
 _NUM_SEP = re.compile(r"[,\s']")
 _ALPHA3 = re.compile(r"[A-Za-z]{3,}")
-_DITTO = {"„", ",,", "\"", "do.", "„ „"}
+_DITTO = {"„", ",,", '"', "do.", "„ „"}
 
 
 def is_nil(text: str | None) -> bool:
@@ -71,7 +81,9 @@ def number(text: str | None) -> Fraction | None:
         # A fraction with no whole part («⁹⁄₂₀», «9/20»).
         m = _SIMPLE_FRAC.fullmatch(s)
         if m:
-            return None if int(m.group(2)) == 0 else total + Fraction(int(m.group(1)), int(m.group(2)))
+            return (
+                None if int(m.group(2)) == 0 else total + Fraction(int(m.group(1)), int(m.group(2)))
+            )
     digits = _NUM_SEP.sub("", s)
     if not digits:
         return total if total else None
@@ -123,7 +135,9 @@ def label_column(m: list[list[str | None]]) -> int:
     """The names column: the one with the most alphabetic text."""
     if not m or not m[0]:
         return 0
-    return max(range(len(m[0])), key=lambda k: sum(1 for row in m if row[k] and _ALPHA3.search(row[k])))
+    return max(
+        range(len(m[0])), key=lambda k: sum(1 for row in m if row[k] and _ALPHA3.search(row[k]))
+    )
 
 
 def row_label(m, r: int, lab: int, vals_row: list[Fraction | None] | None = None) -> str:
@@ -131,11 +145,13 @@ def row_label(m, r: int, lab: int, vals_row: list[Fraction | None] | None = None
     on p. 1 have "IMPORTS" and "Treasure" in two columns)."""
     if vals_row is None:
         return " ".join(
-            t for k, t in enumerate(m[r])
+            t
+            for k, t in enumerate(m[r])
             if t and not is_nil(t) and number(t) is None and (k == lab or _ALPHA3.search(t))
         )
     return " ".join(
-        t for k, t in enumerate(m[r])
+        t
+        for k, t in enumerate(m[r])
         if t and vals_row[k] is None and (k == lab or _ALPHA3.search(t))
     )
 
@@ -236,23 +252,39 @@ def _find_checks(
         return []
     rows, cols = len(m), len(m[0])
     lab = label_column(m)
-    num_cols = [k for k in range(cols) if k != lab and any(nums[r][k] is not None for r in range(hr, rows))]
+    num_cols = [
+        k for k in range(cols) if k != lab and any(nums[r][k] is not None for r in range(hr, rows))
+    ]
     has_num = [any(nums[r][k] is not None for k in num_cols) for r in range(rows)]
     candidates: list[dict] = []
 
     # 1) Merchandise + Treasure = Total, horizontal (tables by country)
-    head_rows = [r for r in range(min(rows, max(hr, 3))) if any(t and _MERCH.match(t) for t in m[r])]
+    head_rows = [
+        r for r in range(min(rows, max(hr, 3))) if any(t and _MERCH.match(t) for t in m[r])
+    ]
     for h in head_rows:
         for a in range(cols - 2):
             names = [(m[h][a + i] or "").lower() for i in range(3)]
-            if names[0].startswith("merch") and names[1].startswith("treas") and names[2].startswith("total"):
+            if (
+                names[0].startswith("merch")
+                and names[1].startswith("treas")
+                and names[2].startswith("total")
+            ):
                 triple = []
                 for r in range(h + 1, rows):
                     if (
-                        m[r][a] is not None and m[r][a + 1] is not None and m[r][a + 2] is not None
-                        and (nums[r][a] is not None or nums[r][a + 1] is not None or nums[r][a + 2] is not None)
+                        m[r][a] is not None
+                        and m[r][a + 1] is not None
+                        and m[r][a + 2] is not None
+                        and (
+                            nums[r][a] is not None
+                            or nums[r][a + 1] is not None
+                            or nums[r][a + 2] is not None
+                        )
                     ):
-                        triple.append({"kind": "row", "cells": [[r, a], [r, a + 1]], "total": [r, a + 2]})
+                        triple.append(
+                            {"kind": "row", "cells": [[r, a], [r, a + 1]], "total": [r, a + 2]}
+                        )
                 # the triple holds only when it adds up on at least one row: with a header still
                 # shifted by one column it would add up nowhere, and reporting all of it would
                 # be a false alarm
@@ -263,14 +295,20 @@ def _find_checks(
     labels = [row_label(m, r, lab, vals[r]) for r in range(rows)]
     for r in range(1, rows - 1):
         if _TREASURE.search(labels[r]) and _TOTAL_WORD.match(labels[r + 1]):
-            group = [{"kind": "col", "cells": [[r - 1, k], [r, k]], "total": [r + 1, k]} for k in num_cols]
+            group = [
+                {"kind": "col", "cells": [[r - 1, k], [r, k]], "total": [r + 1, k]}
+                for k in num_cols
+            ]
             if any(_holds(m, c, vals) for c in group):
                 candidates += group
     for r in range(rows):
         if _GRAND.search(labels[r]):
             parts = [q for q in range(r) if _TOTAL_ONLY.match(labels[q])]
             if len(parts) >= 2:
-                group = [{"kind": "col", "cells": [[q, k] for q in parts], "total": [r, k]} for k in num_cols]
+                group = [
+                    {"kind": "col", "cells": [[q, k] for q in parts], "total": [r, k]}
+                    for k in num_cols
+                ]
                 if any(_holds(m, c, vals) for c in group):
                     candidates += group
 
@@ -293,7 +331,9 @@ def _find_checks(
         prev_total = max([q for q in total_rows if q < t], default=hr - 1)
         prev_head = max([q for q in heading if q < t], default=hr - 1)
         prev_letter = max([q for q in letter if q < t], default=hr - 1)
-        prev_grand = max([q for q in total_rows if q < t and _GRAND.search(labels[q])], default=hr - 1)
+        prev_grand = max(
+            [q for q in total_rows if q < t and _GRAND.search(labels[q])], default=hr - 1
+        )
         options = {
             "since_total": items(prev_total + 1, t),
             "since_heading": items(prev_head + 1, t),
@@ -409,7 +449,9 @@ def _find_checks(
     return out
 
 
-def _weighted(m, check: dict, vals: list[list[Fraction | None]] | None = None) -> list[Fraction | None]:
+def _weighted(
+    m, check: dict, vals: list[list[Fraction | None]] | None = None
+) -> list[Fraction | None]:
     """The values of the addends, converted to the total's unit when needed."""
     factors = check.get("factors")
     out = []
@@ -429,8 +471,14 @@ def _weighted(m, check: dict, vals: list[list[Fraction | None]] | None = None) -
 
 def _holds(m, check: dict, vals: list[list[Fraction | None]] | None = None) -> bool:
     vs = _weighted(m, check, vals)
-    tv = value(m[check["total"][0]][check["total"][1]]) if vals is None else vals[check["total"][0]][check["total"][1]]
-    return tv is not None and None not in vs and _close(tv, sum(vs, _ZERO), bool(check.get("factors")))
+    tv = (
+        value(m[check["total"][0]][check["total"][1]])
+        if vals is None
+        else vals[check["total"][0]][check["total"][1]]
+    )
+    return (
+        tv is not None and None not in vs and _close(tv, sum(vs, _ZERO), bool(check.get("factors")))
+    )
 
 
 def _one_digit(a: Fraction, b: Fraction) -> bool:
@@ -510,4 +558,3 @@ def check_grid(grid: dict) -> dict:
         "misprints": sum(c["misprint"] for c in checks),
         "suspects": sorted([r, k] for r, k in suspects),
     }
-

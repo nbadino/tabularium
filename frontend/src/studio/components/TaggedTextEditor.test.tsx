@@ -1,11 +1,12 @@
 // @vitest-environment jsdom
-import { afterEach, describe, expect, it, vi } from 'vitest'
+
 import { cleanup, fireEvent, render, screen, waitFor } from '@testing-library/react'
 import userEvent from '@testing-library/user-event'
+import { afterEach, describe, expect, it, vi } from 'vitest'
 import '@testing-library/jest-dom/vitest'
-import TaggedTextEditor from './TaggedTextEditor'
-import BlockComments from './BlockComments'
 import type { BlockComment, BlockTag } from '../../lib/types'
+import BlockComments from './BlockComments'
+import TaggedTextEditor from './TaggedTextEditor'
 
 afterEach(() => cleanup())
 

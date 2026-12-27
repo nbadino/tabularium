@@ -1,11 +1,26 @@
 /** Shared workspace sections, controls and feedback. */
+
+import type {
+  CSSProperties,
+  InputHTMLAttributes,
+  MouseEvent as ReactMouseEvent,
+  ReactNode,
+  RefObject,
+} from 'react'
 import { useEffect, useId, useRef, useState } from 'react'
 import { createPortal } from 'react-dom'
-import type { CSSProperties, InputHTMLAttributes, MouseEvent as ReactMouseEvent, ReactNode, RefObject } from 'react'
-import { IconAlert, IconChevron, IconClose, IconEye, IconEyeOff, IconRetry, IconWarn } from './icons'
+import { useI18n } from '../i18n'
 import { describeError } from '../lib/errors'
 import type { StatusTone } from '../lib/vocab'
-import { useI18n } from '../i18n'
+import {
+  IconAlert,
+  IconChevron,
+  IconClose,
+  IconEye,
+  IconEyeOff,
+  IconRetry,
+  IconWarn,
+} from './icons'
 
 /* ---------------------------------------------------------------- Module -- */
 
@@ -22,14 +37,7 @@ interface ModuleProps {
   children: ReactNode
 }
 
-export function Module({
-  tab,
-  quiet,
-  aux,
-  flush,
-  className = '',
-  children,
-}: ModuleProps) {
+export function Module({ tab, quiet, aux, flush, className = '', children }: ModuleProps) {
   return (
     <section className={`mod ${className}`} aria-label={tab}>
       <header className="mod-head">
@@ -167,12 +175,7 @@ export function ErrorNotice({
         {(onRetry || onDismiss) && (
           <div className="mod-head-aux">
             {onRetry && (
-              <button
-                type="button"
-                onClick={onRetry}
-                disabled={retrying}
-                className="btn btn-sm"
-              >
+              <button type="button" onClick={onRetry} disabled={retrying} className="btn btn-sm">
                 <IconRetry size={11} />
                 {retrying ? t('common.retrying') : (retryLabel ?? t('common.retry'))}
               </button>
@@ -194,9 +197,7 @@ export function ErrorNotice({
       <div className="mod-body">
         <p className="text-[13px] text-[color:var(--color-ink)]">{e.messaggio}</p>
         <p className="mt-1.5 text-[12px] text-[color:var(--color-ink-2)]">
-          <b className="font-semibold text-[color:var(--color-ink)]">
-            {t('errors.whatToDo')}
-          </b>
+          <b className="font-semibold text-[color:var(--color-ink)]">{t('errors.whatToDo')}</b>
           {e.suggerimento}
         </p>
         <details className="mt-2">
@@ -213,13 +214,7 @@ export function ErrorNotice({
 }
 
 /** Non-blocking warning: the work goes on, but there is something to know. */
-export function WarnNotice({
-  title,
-  children,
-}: {
-  title: string
-  children: ReactNode
-}) {
+export function WarnNotice({ title, children }: { title: string; children: ReactNode }) {
   return (
     <div className="mod notice-section">
       <div className="mod-head">
@@ -470,7 +465,10 @@ export function Select({
       const openUp = spaceBelow < Math.min(maxListH, 180) && spaceAbove > spaceBelow
       const maxHeight = Math.max(80, Math.min(maxListH, (openUp ? spaceAbove : spaceBelow) - gap))
       const listWidth = listRef.current?.offsetWidth ?? rect.width
-      const left = Math.max(margin, Math.min(rect.left, viewportW - Math.max(rect.width, listWidth) - margin))
+      const left = Math.max(
+        margin,
+        Math.min(rect.left, viewportW - Math.max(rect.width, listWidth) - margin),
+      )
       setPopoverStyle({
         left,
         minWidth: rect.width || undefined,
@@ -630,13 +628,7 @@ const TONE_STYLE: Record<StatusTone, string> = {
  * A state reads as a word, not as a dot: the colour reinforces, it does not inform. Those who
  * cannot tell it apart still receive the full information.
  */
-export function Badge({
-  tone = 'neutral',
-  children,
-}: {
-  tone?: StatusTone
-  children: ReactNode
-}) {
+export function Badge({ tone = 'neutral', children }: { tone?: StatusTone; children: ReactNode }) {
   return <span className={`badge ${TONE_STYLE[tone]}`}>{children}</span>
 }
 
@@ -658,13 +650,7 @@ const NOTICE_TONE: Record<StatusTone, string> = {
  * is still `ErrorNotice`, which also explains what to do now: this is for "done", not for
  * "broken".
  */
-export function Notice({
-  tone = 'neutral',
-  children,
-}: {
-  tone?: StatusTone
-  children: ReactNode
-}) {
+export function Notice({ tone = 'neutral', children }: { tone?: StatusTone; children: ReactNode }) {
   return (
     <p
       role="status"
@@ -770,7 +756,10 @@ export function SkeletonLines({ lines = 3, label }: { lines?: number; label: str
           key={i}
           aria-hidden
           className="load-cell block h-3 rounded-sm"
-          style={{ width: `${[92, 78, 64, 85, 70][i % 5]}%`, ['--load-delay' as string]: `${i * 90}ms` }}
+          style={{
+            width: `${[92, 78, 64, 85, 70][i % 5]}%`,
+            ['--load-delay' as string]: `${i * 90}ms`,
+          }}
         />
       ))}
     </div>
@@ -786,7 +775,10 @@ export function PageSkeleton({ label }: { label: string }) {
       <span aria-hidden className="load-cell block h-3 w-[min(36rem,80%)] rounded-sm" />
       <div aria-hidden className="mt-2 grid gap-3 md:grid-cols-2">
         <span className="load-cell block h-40 rounded-[var(--radius-lg)]" />
-        <span className="load-cell block h-40 rounded-[var(--radius-lg)]" style={{ ['--load-delay' as string]: '150ms' }} />
+        <span
+          className="load-cell block h-40 rounded-[var(--radius-lg)]"
+          style={{ ['--load-delay' as string]: '150ms' }}
+        />
       </div>
     </div>
   )
@@ -945,7 +937,13 @@ export function Modal({
             </button>
           </div>
         </div>
-        <div className={extraWide ? 'flex min-h-0 flex-1 overflow-hidden' : 'min-h-0 flex-1 overflow-auto'}>{children}</div>
+        <div
+          className={
+            extraWide ? 'flex min-h-0 flex-1 overflow-hidden' : 'min-h-0 flex-1 overflow-auto'
+          }
+        >
+          {children}
+        </div>
         {footer && (
           <div className="flex items-center justify-end gap-2 border-t border-[color:var(--color-rule)] bg-[color:var(--color-fill)] px-3 py-2">
             {footer}
@@ -997,11 +995,7 @@ export function PasswordInput({
   const toggleLabel = visible ? t('auth.hidePassword') : t('auth.showPassword')
   return (
     <div className="relative flex items-center">
-      <input
-        {...rest}
-        type={visible ? 'text' : 'password'}
-        className={`fld pr-9 ${className}`}
-      />
+      <input {...rest} type={visible ? 'text' : 'password'} className={`fld pr-9 ${className}`} />
       <button
         type="button"
         onClick={(e) => {

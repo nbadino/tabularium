@@ -4,18 +4,19 @@ The provider is faked at the HTTP boundary (`httpx.post`/`httpx.get`), so the te
 exercises everything Tabularium owns: state, PKCE, claim mapping, provisioning, the
 session and the redirects.
 """
+
 from __future__ import annotations
 
 import json
 from urllib.parse import parse_qs, urlparse
 
 import pytest
-from fastapi.testclient import TestClient
-
 from app import config
 from app.db import connect, init_db
 from app.main import app
-from app.services import oidc, settings as settingssvc
+from app.services import oidc
+from app.services import settings as settingssvc
+from fastapi.testclient import TestClient
 
 ISSUER = "https://idp.example.org"
 
@@ -76,7 +77,9 @@ def _discovery(setup: oidc.OidcSetup) -> dict:
 
 def _fake_provider(monkeypatch, claims: dict) -> None:
     monkeypatch.setattr(oidc, "_discovery", _discovery)
-    monkeypatch.setattr(oidc.httpx, "post", lambda url, data, timeout: _Response({"access_token": "token-123"}))
+    monkeypatch.setattr(
+        oidc.httpx, "post", lambda url, data, timeout: _Response({"access_token": "token-123"})
+    )
     monkeypatch.setattr(oidc.httpx, "get", lambda url, headers, timeout: _Response(claims))
 
 
@@ -95,7 +98,9 @@ def test_the_admin_configures_oidc_and_the_secret_never_comes_back(monkeypatch) 
     assert saved["oidc_client_secret_set"] is True
     assert "oidc_client_secret" not in saved
     with connect() as conn:
-        stored = json.loads(conn.execute("SELECT value FROM meta WHERE key='app_settings'").fetchone()[0])
+        stored = json.loads(
+            conn.execute("SELECT value FROM meta WHERE key='app_settings'").fetchone()[0]
+        )
     assert "client-secret" not in json.dumps(stored)
 
     cleared = settingssvc.save_app_settings({"oidc_client_secret_clear": True})
@@ -104,7 +109,9 @@ def test_the_admin_configures_oidc_and_the_secret_never_comes_back(monkeypatch) 
 
 def test_enabling_without_an_issuer_is_refused() -> None:
     with pytest.raises(ValueError, match="issuer"):
-        settingssvc.save_app_settings({"oidc_enabled": True, "oidc_issuer": "", "oidc_client_id": "x"})
+        settingssvc.save_app_settings(
+            {"oidc_enabled": True, "oidc_issuer": "", "oidc_client_id": "x"}
+        )
 
 
 def test_only_https_issuers_are_accepted() -> None:
@@ -125,7 +132,9 @@ def test_the_status_advertises_the_button_only_when_ready(monkeypatch) -> None:
 def test_the_login_creates_the_account_and_the_session(monkeypatch) -> None:
     monkeypatch.setattr(config, "AUTH_MODE", "on")
     _configure()
-    _fake_provider(monkeypatch, {"sub": "42", "email": "Ada@Uni.it", "email_verified": True, "name": "Ada"})
+    _fake_provider(
+        monkeypatch, {"sub": "42", "email": "Ada@Uni.it", "email_verified": True, "name": "Ada"}
+    )
     client = TestClient(app)
 
     location, state = _start(client)
@@ -236,16 +245,21 @@ def test_two_people_can_sign_in_at_the_same_time(monkeypatch) -> None:
     first, second = TestClient(app), TestClient(app)
     _, state_one = _start(first)
     _, state_two = _start(second)
-    response = first.get(f"/api/auth/oidc/callback?code=abc&state={state_one}", follow_redirects=False)
+    response = first.get(
+        f"/api/auth/oidc/callback?code=abc&state={state_one}", follow_redirects=False
+    )
     assert response.headers["location"] == "/"
 
 
-@pytest.mark.parametrize("raw, expected", [
-    ("Nicolò Rossi", "nicolo.rossi"),
-    ("Li", "li-sso"),
-    ("李明", "user"),
-    ("ana_maría-o'neil", "ana_maria-o.neil"),
-])
+@pytest.mark.parametrize(
+    "raw, expected",
+    [
+        ("Nicolò Rossi", "nicolo.rossi"),
+        ("Li", "li-sso"),
+        ("李明", "user"),
+        ("ana_maría-o'neil", "ana_maria-o.neil"),
+    ],
+)
 def test_sso_usernames_are_valid_local_usernames(raw, expected):
     """A first SSO login must be able to create its account: an accented or short
     name used to fail the local 3-40 ASCII rule and the login never succeeded."""
@@ -261,7 +275,9 @@ def _sso_login_for(monkeypatch, email: str) -> str:
     _fake_provider(monkeypatch, {"sub": "7", "email": email, "email_verified": True})
     client = TestClient(app)
     _, state = _start(client)
-    return client.get(f"/api/auth/oidc/callback?code=abc&state={state}", follow_redirects=False).headers["location"]
+    return client.get(
+        f"/api/auth/oidc/callback?code=abc&state={state}", follow_redirects=False
+    ).headers["location"]
 
 
 def test_sso_does_not_sign_in_to_an_account_whose_email_its_owner_typed(monkeypatch) -> None:
@@ -271,7 +287,9 @@ def test_sso_does_not_sign_in_to_an_account_whose_email_its_owner_typed(monkeypa
 
     monkeypatch.setattr(config, "AUTH_MODE", "on")
     with connect() as conn:
-        usersvc.create_user(conn, "mallory", "a-long-password-1", email="ada@uni.it", email_confirmed=False)
+        usersvc.create_user(
+            conn, "mallory", "a-long-password-1", email="ada@uni.it", email_confirmed=False
+        )
     assert "auth_error=oidc_unconfirmed" in _sso_login_for(monkeypatch, "ada@uni.it")
 
     # Once an administrator saves the address, it is a confirmed link.
@@ -285,7 +303,13 @@ def test_self_service_email_paths_are_unconfirmed(monkeypatch) -> None:
     monkeypatch.setattr(config, "AUTH_MODE", "on")
     settingssvc.save_app_settings({"allow_registration": True})
     client = TestClient(app)
-    res = client.post("/api/auth/register", json={"username": "eve", "password": "a-long-password-1", "email": "eve@uni.it"})
+    res = client.post(
+        "/api/auth/register",
+        json={"username": "eve", "password": "a-long-password-1", "email": "eve@uni.it"},
+    )
     assert res.status_code == 201, res.text
     with connect() as conn:
-        assert conn.execute("SELECT email_confirmed FROM users WHERE username='eve'").fetchone()[0] == 0
+        assert (
+            conn.execute("SELECT email_confirmed FROM users WHERE username='eve'").fetchone()[0]
+            == 0
+        )

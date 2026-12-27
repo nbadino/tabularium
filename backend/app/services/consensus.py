@@ -8,6 +8,7 @@ with a read-only writer (`blockstore.reading_only`) and keeps the emitted blocks
 `consensus_outputs`. The annotations are never written. The Studio reads one page back
 with `page_comparison`, which applies the pure metric in `domain/consensus.py`.
 """
+
 from __future__ import annotations
 
 import copy
@@ -28,12 +29,12 @@ from ..adapters import consensus as runstore
 from ..adapters import projects as projectstore
 from ..domain import consensus as metric
 from ..domain import otsl
+from ..errors import AppError
 from . import audit, consensus_decisions, inference, model_keys, prefill, table_guard
 from .compute_profiles import describe
 from .i18n import localize_detail, msg
 from .model_adapters import get_adapter
 from .url_security import validate_endpoint
-from ..errors import AppError
 
 MIN_MODELS = 2
 MAX_MODELS = 6
@@ -61,7 +62,8 @@ def list_profiles(user: dict | None = None) -> list[dict[str, Any]]:
     the user looking, and never its value.
     """
     rows = [
-        row for row in profilestore.list_all()
+        row
+        for row in profilestore.list_all()
         if row["name"] != LEGACY_PROFILE and row["purpose"] in {"inference", "both"}
     ]
     keys = model_keys.statuses(rows, user)
@@ -74,7 +76,9 @@ def list_profiles(user: dict | None = None) -> list[dict[str, Any]]:
 
 
 def save_current_as_profile(
-    name: str, actor: dict | None = None, lang: str | None = None,
+    name: str,
+    actor: dict | None = None,
+    lang: str | None = None,
 ) -> dict[str, Any]:
     """Copy the configured model into a new inactive profile; its key becomes the
     saving administrator's own key for it.
@@ -86,19 +90,24 @@ def save_current_as_profile(
     """
     clean = " ".join(str(name or "").split())
     if not clean or len(clean) > 80:
-        raise AppError(422, 'consensus_profile_name')
+        raise AppError(422, "consensus_profile_name")
     if any(row["name"] == clean for row in profilestore.list_all()):
-        raise AppError(409, 'consensus_profile_exists')
+        raise AppError(409, "consensus_profile_exists")
     cfg = inference.get_inference_config()
     endpoint = validate_endpoint(str(cfg["url"]))
     try:
         adapter = get_adapter(str(cfg["adapter_id"]))
     except ValueError as exc:
         # The configured model can outlive its adapter (a removed model).
-        raise AppError(409, 'profile_adapter_unavailable', params={'name': cfg['adapter_id']}) from exc
+        raise AppError(
+            409, "profile_adapter_unavailable", params={"name": cfg["adapter_id"]}
+        ) from exc
     key = str(cfg.get("api_key") or "")
     provider = str(cfg.get("provider") or "custom")
-    if getattr(adapter.capabilities, "serve_backend", "") == "opencode-gateway" or provider == "opencode":
+    if (
+        getattr(adapter.capabilities, "serve_backend", "") == "opencode-gateway"
+        or provider == "opencode"
+    ):
         from . import opencode_gateway
 
         machine_key = opencode_gateway.read_api_key()
@@ -106,21 +115,23 @@ def save_current_as_profile(
             key = "" if key == machine_key else key
         else:
             key = key or machine_key
-    profile_id = profilestore.insert({
-        "name": clean,
-        # The profile table's CHECK lists physical providers; a remote gateway
-        # such as OpenCode is stored as `custom`, as `save_inference_config` does.
-        "provider": provider if provider in inference._PROFILE_PROVIDERS else "custom",
-        "purpose": "inference",
-        "model_adapter_id": adapter.adapter_id,
-        "served_model_name": str(cfg["model"]),
-        "endpoint": endpoint,
-        "credential_ref": None,
-        "runtime_recipe_id": "consensus",
-        "generation_profile_id": "default",
-        "image_profile_id": "default",
-        "key_required": model_keys.requires_key(adapter.adapter_id, provider, bool(key)),
-    })
+    profile_id = profilestore.insert(
+        {
+            "name": clean,
+            # The profile table's CHECK lists physical providers; a remote gateway
+            # such as OpenCode is stored as `custom`, as `save_inference_config` does.
+            "provider": provider if provider in inference._PROFILE_PROVIDERS else "custom",
+            "purpose": "inference",
+            "model_adapter_id": adapter.adapter_id,
+            "served_model_name": str(cfg["model"]),
+            "endpoint": endpoint,
+            "credential_ref": None,
+            "runtime_recipe_id": "consensus",
+            "generation_profile_id": "default",
+            "image_profile_id": "default",
+            "key_required": model_keys.requires_key(adapter.adapter_id, provider, bool(key)),
+        }
+    )
     if key:
         try:
             model_keys.save_owner_key(profile_id, actor, key)
@@ -131,8 +142,11 @@ def save_current_as_profile(
 
     with connect() as conn:
         audit.record(
-            conn, actor, "compute_profile.created",
-            resource_type="compute_profile", resource_id=profile_id,
+            conn,
+            actor,
+            "compute_profile.created",
+            resource_type="compute_profile",
+            resource_id=profile_id,
         )
     return next(item for item in list_profiles(actor) if item["id"] == profile_id)
 
@@ -140,9 +154,9 @@ def save_current_as_profile(
 def delete_profile(profile_id: int, actor: dict | None = None, lang: str | None = None) -> None:
     row = profilestore.get(profile_id)
     if row is None or row["name"] == LEGACY_PROFILE:
-        raise AppError(404, 'consensus_profile_not_found')
+        raise AppError(404, "consensus_profile_not_found")
     if row["active"]:
-        raise AppError(409, 'consensus_profile_active')
+        raise AppError(409, "consensus_profile_active")
     profilestore.delete(profile_id)
     ref = str(row.get("credential_ref") or "")
     if ref.startswith(f"vault:{_VAULT_PREFIX}"):
@@ -153,8 +167,11 @@ def delete_profile(profile_id: int, actor: dict | None = None, lang: str | None 
 
     with connect() as conn:
         audit.record(
-            conn, actor, "compute_profile.deleted",
-            resource_type="compute_profile", resource_id=profile_id,
+            conn,
+            actor,
+            "compute_profile.deleted",
+            resource_type="compute_profile",
+            resource_id=profile_id,
         )
 
 
@@ -168,7 +185,7 @@ def _model_key(profile_id: int) -> str:
 def get_run(run_id: int, lang: str | None = None) -> dict[str, Any]:
     run = runstore.get(run_id)
     if run is None:
-        raise AppError(404, 'consensus_run_not_found')
+        raise AppError(404, "consensus_run_not_found")
     counts = runstore.counts(run_id)
     run["total"] = sum(counts.values())
     run["succeeded"] = counts.get("finished", 0)
@@ -213,17 +230,22 @@ def _page_summary(
     key = (run_id, page_id, ended)
     cached = _SUMMARIES.get(key)
     if cached is None:
-        comparison = metric.compare_page({
-            output["model_key"]: output["blocks"]
-            for output in runstore.page_outputs(run_id, page_id)
-            if output["state"] == "finished"
-        })
+        comparison = metric.compare_page(
+            {
+                output["model_key"]: output["blocks"]
+                for output in runstore.page_outputs(run_id, page_id)
+                if output["state"] == "finished"
+            }
+        )
         areas = _open_areas(comparison)
-        cached = ({
-            "agreement": comparison["agreement"],
-            "open": _open_total(areas),
-            "conventions": comparison["conventions"],
-        }, areas)
+        cached = (
+            {
+                "agreement": comparison["agreement"],
+                "open": _open_total(areas),
+                "conventions": comparison["conventions"],
+            },
+            areas,
+        )
         if len(_SUMMARIES) >= _SUMMARIES_MAX:
             _SUMMARIES.clear()
         _SUMMARIES[key] = cached
@@ -306,10 +328,19 @@ def run_pages(run_id: int, lang: str | None = None) -> list[dict[str, Any]]:
     get_run(run_id, lang)
     pages: dict[int, dict[str, Any]] = {}
     for row in runstore.run_page_states(run_id):
-        page = pages.setdefault(row["page_id"], {
-            "page_id": row["page_id"], "name": row["rel_path"], "states": {}, "errors": {},
-            "agreement": None, "open": None, "conventions": None, "_ended": [],
-        })
+        page = pages.setdefault(
+            row["page_id"],
+            {
+                "page_id": row["page_id"],
+                "name": row["rel_path"],
+                "states": {},
+                "errors": {},
+                "agreement": None,
+                "open": None,
+                "conventions": None,
+                "_ended": [],
+            },
+        )
         page["states"][row["model_key"]] = row["state"]
         if row["error"]:
             page["errors"][row["model_key"]] = localize_detail(row["error"], lang)
@@ -339,26 +370,28 @@ def create_run(
     pages = list(dict.fromkeys(int(pid) for pid in page_ids))
     profiles = list(dict.fromkeys(int(pid) for pid in profile_ids))
     if not pages or len(pages) > MAX_PAGES:
-        raise AppError(422, 'consensus_pages_range', params={'max': MAX_PAGES})
+        raise AppError(422, "consensus_pages_range", params={"max": MAX_PAGES})
     if not MIN_MODELS <= len(profiles) <= MAX_MODELS:
-        raise AppError(422, 'consensus_models_range', params={'min': MIN_MODELS, 'max': MAX_MODELS})
+        raise AppError(422, "consensus_models_range", params={"min": MIN_MODELS, "max": MAX_MODELS})
     models = []
     for profile_id in profiles:
         row = profilestore.get(profile_id)
         if row is None or row["name"] == LEGACY_PROFILE:
-            raise AppError(404, 'consensus_profile_not_found')
+            raise AppError(404, "consensus_profile_not_found")
         model_keys.require_usable(row, owner_id, lang)
-        models.append({
-            "key": _model_key(profile_id),
-            "profile_id": profile_id,
-            "name": row["name"],
-            "adapter_id": row["model_adapter_id"],
-            "model_name": row["served_model_name"],
-        })
+        models.append(
+            {
+                "key": _model_key(profile_id),
+                "profile_id": profile_id,
+                "name": row["name"],
+                "adapter_id": row["model_adapter_id"],
+                "model_name": row["served_model_name"],
+            }
+        )
     try:
         run_id = runstore.create(project_id, pages, models, owner_id=owner_id)
     except runstore.MissingPages as exc:
-        raise AppError(404, 'consensus_pages_missing') from exc
+        raise AppError(404, "consensus_pages_missing") from exc
     _start(run_id, owner_id)
     return get_run(run_id)
 
@@ -369,8 +402,10 @@ def _start(run_id: int, key_user_id: int | None) -> None:
     with _LOCK:
         _ACTIVE[run_id] = cancel
     threading.Thread(
-        target=_coordinate, args=(run_id, cancel, key_user_id),
-        name=f"consensus-{run_id}", daemon=True,
+        target=_coordinate,
+        args=(run_id, cancel, key_user_id),
+        name=f"consensus-{run_id}",
+        daemon=True,
     ).start()
 
 
@@ -383,8 +418,10 @@ def _coordinate(run_id: int, cancel: threading.Event, key_user_id: int | None = 
         runstore.set_state(run_id, "running", started=_now())
         workers = [
             threading.Thread(
-                target=_run_model, args=(run, model, cancel, key_user_id),
-                name=f"consensus-{run_id}-{model['key']}", daemon=True,
+                target=_run_model,
+                args=(run, model, cancel, key_user_id),
+                name=f"consensus-{run_id}-{model['key']}",
+                daemon=True,
             )
             for model in run["models"]
         ]
@@ -408,7 +445,10 @@ def _coordinate(run_id: int, cancel: threading.Event, key_user_id: int | None = 
 
 
 def _recognize(
-    project_id: int, page_id: int, client, cancel: threading.Event,
+    project_id: int,
+    page_id: int,
+    client,
+    cancel: threading.Event,
     opts: prefill.PrelabelOptions | None = None,
 ):
     """One model on one page: the blocks it returned, or why it failed."""
@@ -418,8 +458,13 @@ def _recognize(
     opts = opts or prefill.PrelabelOptions(mode="merge", model_mode="native")
     try:
         for event in prefill.model_prelabel_events(
-            project_id, [page_id], opts, client, "it",
-            cancel_event=cancel, writer=blockstore.reading_only,
+            project_id,
+            [page_id],
+            opts,
+            client,
+            "it",
+            cancel_event=cancel,
+            writer=blockstore.reading_only,
         ):
             if event["type"] == "block":
                 block = dict(event["block"])
@@ -481,7 +526,10 @@ def error_signature(error: str) -> str:
 
 
 def _run_model(
-    run: dict[str, Any], model: dict[str, Any], cancel: threading.Event, key_user_id: int | None = None,
+    run: dict[str, Any],
+    model: dict[str, Any],
+    cancel: threading.Event,
+    key_user_id: int | None = None,
 ) -> None:
     run_id, project_id = int(run["id"]), int(run["project_id"])
     outputs = runstore.outputs_for_model(run_id, model["key"])
@@ -502,7 +550,8 @@ def _run_model(
         # Stored in English, the default language `localize_detail` reads back.
         error = (
             msg("saved_model_key_missing", name=exc.name)
-            if isinstance(exc, model_keys.MissingKey) else str(exc)
+            if isinstance(exc, model_keys.MissingKey)
+            else str(exc)
         )
         for output in outputs:
             if output["state"] == "queued":
@@ -529,11 +578,15 @@ def _run_model(
                 runstore.mark_output(output["id"], "failed", error=stopped, ended_at=_now())
                 continue
             runstore.mark_output(output["id"], "running", started_at=_now())
-            blocks, failure = _recognize_patiently(project_id, int(output["page_id"]), client, cancel)
+            blocks, failure = _recognize_patiently(
+                project_id, int(output["page_id"]), client, cancel
+            )
             if failure is None:
                 runstore.mark_output(
-                    output["id"], "finished",
-                    blocks_json=json.dumps(blocks, ensure_ascii=False), ended_at=_now(),
+                    output["id"],
+                    "finished",
+                    blocks_json=json.dumps(blocks, ensure_ascii=False),
+                    ended_at=_now(),
                 )
                 with lock:
                     state["last_error"], state["streak"] = None, 0
@@ -550,11 +603,16 @@ def _run_model(
                         # fail the same way, one request at a time. Stop and say why; a retry
                         # sends them again once the cause is fixed.
                         state["stopped"] = msg(
-                            "consensus_model_stopped", None, n=state["streak"], error=failure,
+                            "consensus_model_stopped",
+                            None,
+                            n=state["streak"],
+                            error=failure,
                         )
 
     workers = [
-        threading.Thread(target=work, args=(client,), name=f"consensus-{run_id}-{model['key']}-{i}", daemon=True)
+        threading.Thread(
+            target=work, args=(client,), name=f"consensus-{run_id}-{model['key']}-{i}", daemon=True
+        )
         for i, client in enumerate(clients)
     ]
     for worker in workers:
@@ -572,7 +630,10 @@ def cancel_run(run_id: int) -> dict[str, Any]:
 
 
 def retry_failed(
-    run_id: int, lang: str | None = None, *, user_id: int | None = None,
+    run_id: int,
+    lang: str | None = None,
+    *,
+    user_id: int | None = None,
 ) -> dict[str, Any]:
     """Send again only what failed or was cancelled; finished outputs are kept.
 
@@ -582,13 +643,13 @@ def retry_failed(
     with _LOCK:
         active = run_id in _ACTIVE
     if active or run["state"] in {"queued", "running"}:
-        raise AppError(409, 'consensus_run_active')
+        raise AppError(409, "consensus_run_active")
     for model in run["models"]:
         row = profilestore.get(int(model["profile_id"]))
         if row is not None:
             model_keys.require_usable(row, user_id, lang)
     if not runstore.requeue_failed(run_id):
-        raise AppError(409, 'consensus_nothing_to_retry')
+        raise AppError(409, "consensus_nothing_to_retry")
     _start(run_id, user_id)
     return get_run(run_id, lang)
 
@@ -614,12 +675,14 @@ def adopt_output(
     run = get_run(run_id, lang)
     model = next((m for m in run["models"] if m["key"] == model_key), None)
     if model is None:
-        raise AppError(404, 'consensus_model_not_found')
+        raise AppError(404, "consensus_model_not_found")
     outputs = runstore.finished_outputs(run_id, model_key, page_ids)
     found = {output["page_id"] for output in outputs}
     written: list[dict[str, Any]] = []
     skipped: list[dict[str, Any]] = [
-        {"page_id": pid, "reason": "no_result", "blocks": 0} for pid in (page_ids or []) if pid not in found
+        {"page_id": pid, "reason": "no_result", "blocks": 0}
+        for pid in (page_ids or [])
+        if pid not in found
     ]
     with blockstore.writing() as writer:
         for output in outputs:
@@ -646,16 +709,33 @@ def adopt_output(
                 if grid and grid.get("rows"):
                     writer.upsert_grid(block_id, grid)
             revision = writer.bump_revision(page_id)
-            written.append({"page_id": page_id, "blocks": len(output["blocks"]), "annotation_revision": revision})
+            written.append(
+                {
+                    "page_id": page_id,
+                    "blocks": len(output["blocks"]),
+                    "annotation_revision": revision,
+                }
+            )
     for page in written:
         consensus_decisions.record_adoption(
-            run, page["page_id"], "adopt_page", model_key, actor=actor,
+            run,
+            page["page_id"],
+            "adopt_page",
+            model_key,
+            actor=actor,
             after={"blocks": page["blocks"], "replace_human": replace_human},
         )
     if written:
         audit.record_event(
-            "consensus.adopted", actor, resource_type="consensus_run", resource_id=run_id,
-            payload={"model": model["name"], "pages": [w["page_id"] for w in written], "replace_human": replace_human},
+            "consensus.adopted",
+            actor,
+            resource_type="consensus_run",
+            resource_id=run_id,
+            payload={
+                "model": model["name"],
+                "pages": [w["page_id"] for w in written],
+                "replace_human": replace_human,
+            },
         )
     return {"run_id": run_id, "model": model, "written": written, "skipped": skipped}
 
@@ -679,10 +759,10 @@ def adopt_block(
     run = get_run(run_id, lang)
     model = next((m for m in run["models"] if m["key"] == model_key), None)
     if model is None:
-        raise AppError(404, 'consensus_model_not_found')
+        raise AppError(404, "consensus_model_not_found")
     output = next(iter(runstore.finished_outputs(run_id, model_key, [page_id])), None)
     if output is None or not 0 <= index < len(output["blocks"]):
-        raise AppError(404, 'consensus_block_not_found')
+        raise AppError(404, "consensus_block_not_found")
     block = output["blocks"][index]
     with blockstore.writing() as writer:
         block_id = writer.insert_block(
@@ -698,14 +778,28 @@ def adopt_block(
             writer.upsert_grid(block_id, grid)
         revision = writer.bump_revision(page_id)
     consensus_decisions.record_adoption(
-        run, page_id, "add_table", model_key, block_id=block_id, actor=actor,
+        run,
+        page_id,
+        "add_table",
+        model_key,
+        block_id=block_id,
+        actor=actor,
         after={"block_id": block_id, "index": index},
     )
     audit.record_event(
-        "consensus.block_adopted", actor, resource_type="consensus_run", resource_id=run_id,
+        "consensus.block_adopted",
+        actor,
+        resource_type="consensus_run",
+        resource_id=run_id,
         payload={"model": model["name"], "page_id": page_id, "index": index, "block_id": block_id},
     )
-    return {"run_id": run_id, "model": model, "page_id": page_id, "block_id": block_id, "annotation_revision": revision}
+    return {
+        "run_id": run_id,
+        "model": model,
+        "page_id": page_id,
+        "block_id": block_id,
+        "annotation_revision": revision,
+    }
 
 
 def reconcile_runs() -> None:
@@ -734,7 +828,10 @@ def _cell_text(value: Any) -> str:
 
 
 def _open_cell(
-    grid: dict[str, Any], cells: dict[tuple[int, int], dict[str, Any]], row: int, column: int,
+    grid: dict[str, Any],
+    cells: dict[tuple[int, int], dict[str, Any]],
+    row: int,
+    column: int,
 ) -> dict[str, Any] | None:
     """An empty cell of its own at a place of the table that has none; None if there is no such place.
 
@@ -771,7 +868,10 @@ def _open_cell(
 
 
 def _second_reading(
-    blocks: list[dict[str, Any]], doubts: list[dict[str, Any]], structure_guard, model: str,
+    blocks: list[dict[str, Any]],
+    doubts: list[dict[str, Any]],
+    structure_guard,
+    model: str,
 ) -> list[dict[str, Any]]:
     """The first reading's blocks with every doubted cell as the second recognizer read it.
 
@@ -864,11 +964,13 @@ def import_second_reading(
             f"'{adapter_id}': a second reading can be imported for the models of the Indra gateway only"
         )
     files = {
-        int(path.stem): path for path in folder.iterdir()
+        int(path.stem): path
+        for path in folder.iterdir()
         if path.suffix == ".json" and path.stem.isdigit()
     }
     pages = {
-        int(page["id"]): page for page in pagestore.all_for_project(project_id)
+        int(page["id"]): page
+        for page in pagestore.all_for_project(project_id)
         if int(page["id"]) in files
     }
     compared = runstore.compared_pages(project_id)
@@ -900,13 +1002,26 @@ def import_second_reading(
     }
     model = str(adapter.capabilities.served_model_name or adapter_id)
     models = [
-        {"key": IMPORT_FIRST, "profile_id": None, "name": adapter.capabilities.display_name,
-         "adapter_id": adapter_id, "model_name": model},
-        {"key": IMPORT_SECOND, "profile_id": None, "name": second_name,
-         "adapter_id": adapter_id, "model_name": model},
+        {
+            "key": IMPORT_FIRST,
+            "profile_id": None,
+            "name": adapter.capabilities.display_name,
+            "adapter_id": adapter_id,
+            "model_name": model,
+        },
+        {
+            "key": IMPORT_SECOND,
+            "profile_id": None,
+            "name": second_name,
+            "adapter_id": adapter_id,
+            "model_name": model,
+        },
     ]
     opts = prefill.PrelabelOptions(
-        mode="merge", model_mode="native", keep_source_pixels=True, table_promote=False,
+        mode="merge",
+        model_mode="native",
+        keep_source_pixels=True,
+        table_promote=False,
     )
     structure_guard = table_guard.resolve(projectstore.settings_json(project_id))
     cancel = threading.Event()
@@ -943,7 +1058,10 @@ def import_second_reading(
                     failure = str(exc) or type(exc).__name__
         if failure is None:
             if run_id is None or in_run >= MAX_PAGES:
-                run_id, in_run = runstore.create_finished(project_id, models, owner_id=owner_id, at=_now()), 0
+                run_id, in_run = (
+                    runstore.create_finished(project_id, models, owner_id=owner_id, at=_now()),
+                    0,
+                )
                 report["runs"].append(run_id)
             runstore.add_finished_outputs(run_id, page_id, readings, at=_now())
             in_run += 1
@@ -960,7 +1078,9 @@ def import_second_reading(
 
 
 def page_comparison(
-    page_id: int, run_id: int | None = None, lang: str | None = None,
+    page_id: int,
+    run_id: int | None = None,
+    lang: str | None = None,
 ) -> dict[str, Any]:
     """Every model's blocks for the page and where they disagree.
 
@@ -973,7 +1093,7 @@ def page_comparison(
         return {"run_id": None, "models": [], "outputs": {}, "comparison": None, "resolved": []}
     run = runstore.get(chosen)
     if run is None:
-        raise AppError(404, 'consensus_run_not_found')
+        raise AppError(404, "consensus_run_not_found")
     by_key = {row["model_key"]: row for row in runstore.page_outputs(chosen, page_id)}
     models, outputs = [], {}
     for model in run["models"]:
@@ -986,7 +1106,13 @@ def page_comparison(
     comparison = metric.compare_page(outputs) if len(outputs) >= MIN_MODELS else None
     # The areas settled so far, by anyone: shared, never kept in one browser.
     resolved = consensus_decisions.resolved_for(chosen, page_id)
-    return {"run_id": chosen, "models": models, "outputs": outputs, "comparison": comparison, "resolved": resolved}
+    return {
+        "run_id": chosen,
+        "models": models,
+        "outputs": outputs,
+        "comparison": comparison,
+        "resolved": resolved,
+    }
 
 
 # Overlap a model's table needs with the user's table block to be "the same table".
@@ -1035,4 +1161,3 @@ def block_comparison(block_id: int, grid: dict, lang: str | None = None) -> dict
     if len(grids) < MIN_MODELS:
         return {**empty, "run_id": run_id, "models": models}
     return {"run_id": run_id, "models": models, **metric.annotate_grid(grid, grids)}
-

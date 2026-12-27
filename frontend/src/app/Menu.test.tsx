@@ -1,8 +1,9 @@
 // @vitest-environment jsdom
-import { afterEach, describe, expect, it, vi } from 'vitest'
+
 import { cleanup, fireEvent, render, screen } from '@testing-library/react'
+import { afterEach, describe, expect, it, vi } from 'vitest'
 import '@testing-library/jest-dom/vitest'
-import { MemoryRouter, Link } from 'react-router'
+import { Link, MemoryRouter } from 'react-router'
 import { Menu } from './ui'
 
 afterEach(() => {

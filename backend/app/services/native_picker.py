@@ -10,6 +10,7 @@ inside a uvicorn worker it is not reliable. So a child interpreter is launched t
 window and returns the path on stdout, without touching the server process. `tkinter` is in the
 standard library, so no dependency is added.
 """
+
 from __future__ import annotations
 
 import os

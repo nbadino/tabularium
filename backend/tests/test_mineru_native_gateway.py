@@ -40,7 +40,8 @@ def test_gateway_delegates_page_to_official_client_and_returns_blocks(monkeypatc
     Image.new("RGB", (12, 8), "white").save(payload, format="PNG")
     with TestClient(gateway.app) as client:
         response = client.post(
-            "/parse", content=payload.getvalue(),
+            "/parse",
+            content=payload.getvalue(),
             headers={"Authorization": "Bearer test-key"},
         )
     assert response.status_code == 200
@@ -56,12 +57,22 @@ def test_gateway_applies_upstream_workflow_and_generation_settings(monkeypatch):
     class FakeMinerUClient:
         def __init__(self, **kwargs):
             calls["options"] = kwargs
-            self.sampling_params = {"table": type("Sampling", (), {
-                "temperature": 0.0, "top_p": 0.01, "top_k": 1,
-                "presence_penalty": 1.0, "frequency_penalty": 0.005,
-                "repetition_penalty": 1.0, "no_repeat_ngram_size": 100,
-                "max_new_tokens": None,
-            })()}
+            self.sampling_params = {
+                "table": type(
+                    "Sampling",
+                    (),
+                    {
+                        "temperature": 0.0,
+                        "top_p": 0.01,
+                        "top_k": 1,
+                        "presence_penalty": 1.0,
+                        "frequency_penalty": 0.005,
+                        "repetition_penalty": 1.0,
+                        "no_repeat_ngram_size": 100,
+                        "max_new_tokens": None,
+                    },
+                )()
+            }
 
     fake_module = type(sys)("mineru_vl_utils")
     fake_module.MinerUClient = FakeMinerUClient
@@ -74,7 +85,10 @@ def test_gateway_applies_upstream_workflow_and_generation_settings(monkeypatch):
     sampling_module.MinerUSamplingParams = FakeSamplingParams
     monkeypatch.setitem(sys.modules, "mineru_vl_utils", fake_module)
     monkeypatch.setitem(sys.modules, "mineru_vl_utils.mineru_client", sampling_module)
-    monkeypatch.setenv("TABULARIUM_MINERU_SETTINGS", '{"serving":{"max_num_seqs":3},"workflow":{"layout_image_size":[1200,1200],"image_analysis":true},"generation":{"temperature":0.2,"max_tokens":1000}}')
+    monkeypatch.setenv(
+        "TABULARIUM_MINERU_SETTINGS",
+        '{"serving":{"max_num_seqs":3},"workflow":{"layout_image_size":[1200,1200],"image_analysis":true},"generation":{"temperature":0.2,"max_tokens":1000}}',
+    )
     gateway._client = None
 
     asyncio.run(gateway._startup())

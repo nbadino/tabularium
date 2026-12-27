@@ -4,15 +4,13 @@ The first user to register a PDF finds `thumbs/` missing: `scan.py` saves the pa
 there before confirming it, so the import died with `FileNotFoundError` halfway through the
 transaction and the scan registered zero pages without explaining why.
 """
+
 from __future__ import annotations
 
 import conftest  # noqa: F401  (sets TABULARIUM_ROOT before the app's modules)
-
-import pytest
-from PIL import Image
-
 from app import config
 from app.services import pages as pagesvc
+from PIL import Image
 
 
 def test_ensure_dirs_creates_the_thumbs_directory(tmp_path, monkeypatch):

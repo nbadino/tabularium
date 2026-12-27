@@ -1,4 +1,4 @@
-from app.services.pipeline import list_plugins, register_plugin, PluginDescriptor
+from app.services.pipeline import PluginDescriptor, list_plugins, register_plugin
 
 
 def test_builtin_pipeline_plugins_are_discoverable():

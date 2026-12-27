@@ -3,6 +3,7 @@
 `GET` is available to anyone signed in (the UI shows it only to admins); `PUT` changes the
 settings and is reserved to the administrator.
 """
+
 from __future__ import annotations
 
 import logging

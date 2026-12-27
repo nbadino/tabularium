@@ -10,24 +10,37 @@
  */
 import { useEffect, useMemo, useRef, useState } from 'react'
 import { Link } from 'react-router'
-import { apiDelete, apiGet, apiPost, apiPut } from '../lib/api'
-import type { ProjectMember } from '../lib/types'
-import { avatarColor, initialsOf } from '../lib/avatar'
-import { Badge, ErrorNotice, Field, Loading, Modal, Notice, Select } from './ui'
-import { ActivityFeed, type ProjectActivity } from './ActivityFeed'
-import { IconPlus, IconTrash } from './icons'
-import { useConfirm } from './confirm'
-import { useCanAdminister } from './auth'
 import { useI18n } from '../i18n'
+import { apiDelete, apiGet, apiPost, apiPut } from '../lib/api'
+import { avatarColor, initialsOf } from '../lib/avatar'
+import type { ProjectMember } from '../lib/types'
+import { ActivityFeed, type ProjectActivity } from './ActivityFeed'
+import { useCanAdminister } from './auth'
+import { useConfirm } from './confirm'
+import { IconPlus, IconTrash } from './icons'
+import { Badge, ErrorNotice, Field, Loading, Modal, Notice, Select } from './ui'
 
 type Role = 'owner' | 'editor' | 'viewer'
 
-export function Avatar({ name, id, size = 28 }: { name: string; id?: number | null; size?: number }) {
+export function Avatar({
+  name,
+  id,
+  size = 28,
+}: {
+  name: string
+  id?: number | null
+  size?: number
+}) {
   return (
     <span
       aria-hidden="true"
       className="inline-flex shrink-0 items-center justify-center rounded-full font-semibold uppercase text-white"
-      style={{ backgroundColor: avatarColor(id ?? name), width: size, height: size, fontSize: Math.round(size * 0.4) }}
+      style={{
+        backgroundColor: avatarColor(id ?? name),
+        width: size,
+        height: size,
+        fontSize: Math.round(size * 0.4),
+      }}
     >
       {initialsOf(name)}
     </span>
@@ -80,7 +93,9 @@ export default function ShareDialog({
     // It reloads only when the project changes: `load` changes at every render and putting it in
     // the dependencies would reopen the request in a loop.
     setLoading(true)
-    void load().catch(setError).finally(() => setLoading(false))
+    void load()
+      .catch(setError)
+      .finally(() => setLoading(false))
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [projectId, canManage])
 
@@ -147,7 +162,10 @@ export default function ShareDialog({
     try {
       await apiDelete(`/projects/${projectId}/members/${member.user_id}`)
       setMembers((cur) => cur.filter((m) => m.user_id !== member.user_id))
-      if (canManage) setCandidates((cur) => [...cur, member].sort((a, b) => a.username.localeCompare(b.username)))
+      if (canManage)
+        setCandidates((cur) =>
+          [...cur, member].sort((a, b) => a.username.localeCompare(b.username)),
+        )
       void refreshActivity()
       onAccessChanged?.()
     } catch (e) {
@@ -178,7 +196,10 @@ export default function ShareDialog({
 
   const refreshActivity = async () => {
     try {
-      setActivity((await apiGet<{ items: ProjectActivity[] }>(`/projects/${projectId}/activity?limit=15`)).items)
+      setActivity(
+        (await apiGet<{ items: ProjectActivity[] }>(`/projects/${projectId}/activity?limit=15`))
+          .items,
+      )
     } catch {
       // The activity is informative: it must not block a change that has already succeeded.
     }
@@ -187,7 +208,10 @@ export default function ShareDialog({
   return (
     <Modal title={t('share.title', { name: projectName })} wide onClose={onClose}>
       <div className="flex min-h-0 flex-1 flex-col">
-        <div className="flex items-center gap-1 border-b border-[color:var(--color-rule)] px-3 pt-2" role="tablist">
+        <div
+          className="flex items-center gap-1 border-b border-[color:var(--color-rule)] px-3 pt-2"
+          role="tablist"
+        >
           {(['people', 'activity'] as const).map((key) => (
             <button
               key={key}
@@ -201,19 +225,37 @@ export default function ShareDialog({
                   : 'border-transparent text-[color:var(--color-ink-3)] hover:text-[color:var(--color-ink)]'
               }`}
             >
-              {key === 'people' ? t('share.tabPeople', { n: members.length }) : t('share.tabActivity')}
+              {key === 'people'
+                ? t('share.tabPeople', { n: members.length })
+                : t('share.tabActivity')}
             </button>
           ))}
         </div>
 
-        {error != null && <div className="p-3"><ErrorNotice error={error} onDismiss={() => setError(null)} /></div>}
-        {notice && <div className="px-3 pt-3"><Notice tone="ok">{notice}</Notice></div>}
-        <p className="px-3 pt-3 text-[13px] text-[color:var(--color-ink-2)]">{t(canManage ? 'team.sharingHint' : 'team.sharingReadOnly')}</p>
+        {error != null && (
+          <div className="p-3">
+            <ErrorNotice error={error} onDismiss={() => setError(null)} />
+          </div>
+        )}
+        {notice && (
+          <div className="px-3 pt-3">
+            <Notice tone="ok">{notice}</Notice>
+          </div>
+        )}
+        <p className="px-3 pt-3 text-[13px] text-[color:var(--color-ink-2)]">
+          {t(canManage ? 'team.sharingHint' : 'team.sharingReadOnly')}
+        </p>
 
         {tab === 'people' ? (
           <div className="min-h-0 flex-1 overflow-auto p-3">
             {canManage && (
-              <div className="relative mb-3" onBlur={(e) => { if (!e.currentTarget.contains(e.relatedTarget as Node | null)) setPickerOpen(false) }}>
+              <div
+                className="relative mb-3"
+                onBlur={(e) => {
+                  if (!e.currentTarget.contains(e.relatedTarget as Node | null))
+                    setPickerOpen(false)
+                }}
+              >
                 <div className="flex items-center gap-2">
                   <span className="lbl !mb-0 shrink-0">{t('share.addPeople')}</span>
                   <input
@@ -240,12 +282,21 @@ export default function ShareDialog({
                         disabled={busy}
                         // `onMouseDown` fires before the blur that would close the menu.
                         onMouseDown={(e) => e.preventDefault()}
-                        onClick={() => { setSelected(candidate); setQuery(candidate.username); setPickerOpen(false); setNotice(null) }}
+                        onClick={() => {
+                          setSelected(candidate)
+                          setQuery(candidate.username)
+                          setPickerOpen(false)
+                          setNotice(null)
+                        }}
                         className="flex w-full items-center gap-2 px-3 py-1.5 text-left text-[12px] hover:bg-[color:var(--color-fill)] disabled:opacity-50"
                       >
                         <Avatar name={candidate.username} id={candidate.user_id} size={22} />
                         <span className="min-w-0 truncate font-semibold">{candidate.username}</span>
-                        {candidate.email && <span className="min-w-0 truncate text-[11px] text-[color:var(--color-ink-3)]">{candidate.email}</span>}
+                        {candidate.email && (
+                          <span className="min-w-0 truncate text-[11px] text-[color:var(--color-ink-3)]">
+                            {candidate.email}
+                          </span>
+                        )}
                         <IconPlus size={11} className="ml-auto shrink-0" />
                       </button>
                     ))}
@@ -258,20 +309,40 @@ export default function ShareDialog({
                 )}
                 <div className="mt-3 flex flex-wrap items-end gap-2">
                   <div className="min-w-0 flex-1">
-                    <Field label={t('team.newRole')} hint={t(newRole === 'editor' ? 'team.editorHelp' : 'team.viewerHelp')}>
-                      <select className="fld" aria-label={t('team.newRole')} value={newRole} disabled={busy} onChange={(e) => setNewRole(e.target.value as 'editor' | 'viewer')}>
+                    <Field
+                      label={t('team.newRole')}
+                      hint={t(newRole === 'editor' ? 'team.editorHelp' : 'team.viewerHelp')}
+                    >
+                      <select
+                        className="fld"
+                        aria-label={t('team.newRole')}
+                        value={newRole}
+                        disabled={busy}
+                        onChange={(e) => setNewRole(e.target.value as 'editor' | 'viewer')}
+                      >
                         <option value="viewer">{t('share.roleViewer')}</option>
                         <option value="editor">{t('share.roleEditor')}</option>
                       </select>
                     </Field>
                   </div>
-                  <button type="button" className="btn btn-primary" disabled={!selected || busy || loading} onClick={() => void addMember()}>{t('team.addToProject')}</button>
+                  <button
+                    type="button"
+                    className="btn btn-primary"
+                    disabled={!selected || busy || loading}
+                    onClick={() => void addMember()}
+                  >
+                    {t('team.addToProject')}
+                  </button>
                 </div>
                 {!loading && !candidates.length && (
                   <p className="mt-2 text-[13px] text-[color:var(--color-ink-2)]">
                     {members.length <= 1 ? t('share.noOtherUsers') : t('share.noCandidates')}{' '}
                     {isAdmin ? (
-                      <Link to="/utenti" onClick={onClose} className="font-semibold underline underline-offset-2">
+                      <Link
+                        to="/utenti"
+                        onClick={onClose}
+                        className="font-semibold underline underline-offset-2"
+                      >
                         {t('share.manageUsersLink')}
                       </Link>
                     ) : (
@@ -286,19 +357,34 @@ export default function ShareDialog({
             {loading && <Loading label={t('common.loading')} />}
             <div className="divide-y divide-[color:var(--color-rule)] border-y border-[color:var(--color-rule)]">
               {members.map((member) => (
-                <div key={member.user_id} className="flex flex-wrap items-center gap-2 py-2 text-[12px]">
+                <div
+                  key={member.user_id}
+                  className="flex flex-wrap items-center gap-2 py-2 text-[12px]"
+                >
                   <Avatar name={member.username} id={member.user_id} size={30} />
                   <div className="min-w-0">
                     <div className="flex items-center gap-1.5">
-                      <span className="truncate font-semibold" title={member.username}>{member.username}</span>
+                      <span className="truncate font-semibold" title={member.username}>
+                        {member.username}
+                      </span>
                       {!member.active && <Badge tone="warn">{t('share.inactive')}</Badge>}
                     </div>
-                    {member.email && <span className="mono block truncate text-[11px] text-[color:var(--color-ink-3)]">{member.email}</span>}
+                    {member.email && (
+                      <span className="mono block truncate text-[11px] text-[color:var(--color-ink-3)]">
+                        {member.email}
+                      </span>
+                    )}
                   </div>
                   <div className="ml-auto flex items-center gap-2">
                     {member.role === 'owner' || !canManage ? (
                       <span className="text-[12px] font-medium text-[color:var(--color-ink-2)]">
-                        {t(member.role === 'owner' ? 'share.roleOwner' : member.role === 'editor' ? 'share.roleEditor' : 'share.roleViewer')}
+                        {t(
+                          member.role === 'owner'
+                            ? 'share.roleOwner'
+                            : member.role === 'editor'
+                              ? 'share.roleEditor'
+                              : 'share.roleViewer',
+                        )}
                       </span>
                     ) : (
                       <>
@@ -339,7 +425,11 @@ export default function ShareDialog({
                   </div>
                 </div>
               ))}
-              {!loading && !members.length && <p className="py-2 text-[12px] text-[color:var(--color-ink-2)]">{t('project.noMembers')}</p>}
+              {!loading && !members.length && (
+                <p className="py-2 text-[12px] text-[color:var(--color-ink-2)]">
+                  {t('project.noMembers')}
+                </p>
+              )}
             </div>
             {owner && (
               <p className="mt-2 text-[11px] text-[color:var(--color-ink-3)]">

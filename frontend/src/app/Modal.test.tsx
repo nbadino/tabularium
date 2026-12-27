@@ -1,9 +1,10 @@
 // @vitest-environment jsdom
+
+import { cleanup, fireEvent, render, screen } from '@testing-library/react'
 import { useState } from 'react'
 import { afterEach, expect, it, vi } from 'vitest'
-import { cleanup, fireEvent, render, screen } from '@testing-library/react'
 import '@testing-library/jest-dom/vitest'
-import { Modal, Menu } from './ui'
+import { Menu, Modal } from './ui'
 
 afterEach(cleanup)
 
@@ -12,13 +13,28 @@ it('filling in keeps the focus and Escape uses the current state', () => {
     const [open, setOpen] = useState(false)
     const [name, setName] = useState('')
     const [closedValue, setClosedValue] = useState('')
-    return <>
-      <button onClick={() => setOpen(true)}>Apri</button>
-      <output>{closedValue}</output>
-      {open && <Modal title="Progetto" onClose={() => { setClosedValue(name); setOpen(false) }}>
-        <label>Nome<input data-autofocus value={name} onChange={(e) => setName(e.target.value)} /></label>
-      </Modal>}
-    </>
+    return (
+      <>
+        <button type="button" onClick={() => setOpen(true)}>
+          Apri
+        </button>
+        <output>{closedValue}</output>
+        {open && (
+          <Modal
+            title="Progetto"
+            onClose={() => {
+              setClosedValue(name)
+              setOpen(false)
+            }}
+          >
+            <label>
+              Nome
+              <input data-autofocus value={name} onChange={(e) => setName(e.target.value)} />
+            </label>
+          </Modal>
+        )}
+      </>
+    )
   }
   render(<Form />)
   const opener = screen.getByRole('button', { name: 'Apri' })
@@ -59,7 +75,15 @@ it('an explicit editor ignores Esc and the click on the backdrop', () => {
 
 it('keeps compact status controls in the dialog title row', () => {
   render(
-    <Modal title="Tabella" onClose={() => {}} headerAux={<label><input type="checkbox" /> Blocco</label>}>
+    <Modal
+      title="Tabella"
+      onClose={() => {}}
+      headerAux={
+        <label>
+          <input type="checkbox" /> Blocco
+        </label>
+      }
+    >
       <p>Foglio</p>
     </Modal>,
   )

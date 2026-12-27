@@ -11,12 +11,12 @@ import { apiGet, apiPost } from '../lib/api'
 import type { PageItem } from '../lib/types'
 import {
   activeRunToFollow,
-  pageInRun,
   type ConsensusDecision,
   type ConsensusRunRef,
   type DecisionResult,
   type DecisionsOut,
   type PageConsensus,
+  pageInRun,
 } from './consensus'
 
 const FOLLOW_MS = 3000
@@ -28,14 +28,22 @@ const FOLLOW_MS = 3000
 async function fetchConsensus(pageId: number, projectId: number | ''): Promise<PageConsensus> {
   const out = await apiGet<PageConsensus>(`/pages/${pageId}/consensus`)
   if (out.comparison || projectId === '') return out
-  const runs = await apiGet<{ items: ConsensusRunRef[] }>(`/projects/${projectId}/consensus-runs`).catch(() => ({ items: [] }))
+  const runs = await apiGet<{ items: ConsensusRunRef[] }>(
+    `/projects/${projectId}/consensus-runs`,
+  ).catch(() => ({ items: [] }))
   const follow = activeRunToFollow(out, runs.items ?? [])
   if (follow == null) return out
-  const current = await apiGet<PageConsensus>(`/pages/${pageId}/consensus?run_id=${follow}`).catch(() => null)
+  const current = await apiGet<PageConsensus>(`/pages/${pageId}/consensus?run_id=${follow}`).catch(
+    () => null,
+  )
   return current && pageInRun(current) ? current : out
 }
 
-export function usePageConsensus({ page, projectId, onError }: {
+export function usePageConsensus({
+  page,
+  projectId,
+  onError,
+}: {
   page: PageItem | null
   projectId: number | ''
   onError: (error: unknown) => void
@@ -58,7 +66,8 @@ export function usePageConsensus({ page, projectId, onError }: {
         if (!alive) return
         setConsensus(out)
         // Keep following while a model is still working on this page.
-        if (out.models.some((m) => m.state === 'queued' || m.state === 'running')) timer = window.setTimeout(() => void load(), FOLLOW_MS)
+        if (out.models.some((m) => m.state === 'queued' || m.state === 'running'))
+          timer = window.setTimeout(() => void load(), FOLLOW_MS)
       } catch (e) {
         if (alive) onError(e)
       } finally {
@@ -66,7 +75,10 @@ export function usePageConsensus({ page, projectId, onError }: {
       }
     }
     void load()
-    return () => { alive = false; window.clearTimeout(timer) }
+    return () => {
+      alive = false
+      window.clearTimeout(timer)
+    }
   }, [page?.id, projectId])
 
   useEffect(() => {
@@ -118,7 +130,10 @@ export function usePageConsensus({ page, projectId, onError }: {
       if (!page || runId == null) return false
       const pageId = page.id
       try {
-        const out = await apiPost<DecisionResult>(`/pages/${pageId}/consensus/decisions`, { run_id: runId, ...body })
+        const out = await apiPost<DecisionResult>(`/pages/${pageId}/consensus/decisions`, {
+          run_id: runId,
+          ...body,
+        })
         if (shown.current === `${pageId}:${runId}`) setResolved(new Set(out.resolved))
         refreshDecisions()
         return true

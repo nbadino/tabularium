@@ -3,6 +3,7 @@
 LiteParse is never imported here: its blocks are stand-ins with the fields of
 `liteparse/types.py` (2.26.0).
 """
+
 from __future__ import annotations
 
 import importlib.util
@@ -12,7 +13,6 @@ from pathlib import Path
 from types import SimpleNamespace as NS
 
 import pytest
-
 from app.services import model_adapters, ocria_runtime, serve_manager
 
 REPO = Path(__file__).resolve().parents[2]
@@ -32,25 +32,37 @@ def _cell(text, colspan=None, rowspan=None):
 
 def _block(kind, box=(10, 20, 30, 40), **fields):
     base = dict(text=None, marker=None, lines=None, header=None, rows=None)
-    return NS(kind=kind, bbox=NS(x=box[0], y=box[1], width=box[2], height=box[3]), **{**base, **fields})
+    return NS(
+        kind=kind, bbox=NS(x=box[0], y=box[1], width=box[2], height=box[3]), **{**base, **fields}
+    )
 
 
 def test_reader_blocks_become_tabularium_blocks():
     reader = _module("ocria_nano_reader")
-    page = NS(width=100.0, height=200.0, blocks=[
-        _block("page_header", text="LLOYD'S DAILY INDEX"),
-        _block("merged_table", rows=[[_cell("Tons", colspan=2)], [_cell("193"), _cell("<155")]]),
-        _block("list_item", marker="1.", text="one"),
-        _block("rule"),
-        _block("figure"),
-    ])
+    page = NS(
+        width=100.0,
+        height=200.0,
+        blocks=[
+            _block("page_header", text="LLOYD'S DAILY INDEX"),
+            _block(
+                "merged_table", rows=[[_cell("Tons", colspan=2)], [_cell("193"), _cell("<155")]]
+            ),
+            _block("list_item", marker="1.", text="one"),
+            _block("rule"),
+            _block("figure"),
+        ],
+    )
     payload = _module("indra_native_gateway").lines_payload(
         {"blocks": reader.page_blocks(page, 200, 400)}, 200, 400
     )
     items = model_adapters.get_adapter("ocria-nano").parse_native_result(payload)
     assert [item["label"] for item in items] == ["Page-header", "Table", "List-item", "Picture"]
     # 72-DPI points -> pixels -> 0-1000.
-    assert items[0] == {"bbox": [100, 100, 400, 300], "label": "Page-header", "content": "LLOYD'S DAILY INDEX"}
+    assert items[0] == {
+        "bbox": [100, 100, 400, 300],
+        "label": "Page-header",
+        "content": "LLOYD'S DAILY INDEX",
+    }
     assert items[1]["content"] == (
         '<table><tr><td colspan="2">Tons</td></tr><tr><td>193</td><td>&lt;155</td></tr></table>'
     )
@@ -61,7 +73,8 @@ def test_a_plain_table_drops_the_cells_a_span_covers():
     # `table` keeps covered cells as empty ones, `merged_table` leaves them out.
     reader = _module("ocria_nano_reader")
     plain = _block(
-        "table", header=[_cell("a", colspan=2), _cell(""), _cell("b", rowspan=2)],
+        "table",
+        header=[_cell("a", colspan=2), _cell(""), _cell("b", rowspan=2)],
         rows=[[_cell("1"), _cell("2"), _cell("")]],
     )
     assert reader.table_html(plain) == (

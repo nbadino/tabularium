@@ -1,17 +1,22 @@
 """Arithmetic checks: the table's sums point to the cells to look at."""
+
 from __future__ import annotations
 
-from fastapi.testclient import TestClient
-
-from app.main import app
 from fractions import Fraction
 
+from app.main import app
 from app.services.table_checks import check_grid, number
+from fastapi.testclient import TestClient
 
 
 def _grid(rows: list[list[str]]) -> dict:
-    return {"rows": len(rows), "cols": len(rows[0]),
-            "cells": [{"r": r, "c": c, "text": t} for r, row in enumerate(rows) for c, t in enumerate(row)]}
+    return {
+        "rows": len(rows),
+        "cols": len(rows[0]),
+        "cells": [
+            {"r": r, "c": c, "text": t} for r, row in enumerate(rows) for c, t in enumerate(row)
+        ],
+    }
 
 
 COUNTRIES = [
@@ -82,7 +87,9 @@ def test_a_confirmed_misprint_stops_counting_until_its_numbers_change():
 
     acknowledged = check_grid({**grid, "misprints": [row_check["key"]]})
     assert (acknowledged["failed"], acknowledged["misprints"]) == (1, 1)
-    assert next(c for c in acknowledged["checks"] if c["key"] == row_check["key"])["misprint"] is True
+    assert (
+        next(c for c in acknowledged["checks"] if c["key"] == row_check["key"])["misprint"] is True
+    )
 
     rows[2][1] = "250,124"
     edited = check_grid({**_grid(rows), "misprints": [row_check["key"]]})
@@ -99,7 +106,16 @@ def test_quantities_in_another_unit_are_converted_into_the_total():
         ["C.—GRAIN—", "", "", "", "", "", "", ""],
         ["1. Barley", "Cwt.", "1,348", "2,026½", "4,050¼", "3,651", "17,468", "421"],
         ["2. Wheat", "„", "13,801", "11,510½", "11,237", "14,934½", "13,376", "7,929"],
-        ["3. „ flour", "Lbs.", "13,045,690", "12,405,344", "11,252,067", "14,783,524", "25,588,640", "72,939"],
+        [
+            "3. „ flour",
+            "Lbs.",
+            "13,045,690",
+            "12,405,344",
+            "11,252,067",
+            "14,783,524",
+            "25,588,640",
+            "72,939",
+        ],
         ["4. Other sorts", "„", "5,422½", "4,576", "5,296½", "15,981", "10,083", "2,219"],
         ["Total, Grain", "Cwt.", "137,051", "128,875", "121,049", "166,562", "269,397", "83,508"],
     ]
@@ -133,14 +149,33 @@ def test_page_list_counts_failing_sums_and_follows_the_fix(tmp_path):
     rows = [r[:] for r in COUNTRIES]
     rows[2][3] = "258,493"
     with TestClient(app) as client:
-        pid = client.post("/api/projects", json={"name": "S", "archive_dir": str(archive)}).json()["id"]
+        pid = client.post("/api/projects", json={"name": "S", "archive_dir": str(archive)}).json()[
+            "id"
+        ]
         client.post(f"/api/projects/{pid}/scan")
         page = client.get(f"/api/projects/{pid}/pages").json()["items"][0]["id"]
-        client.put(f"/api/pages/{page}/annotations", json={"items": [
-            {"label": "Table", "kind": "rect", "points": [[10, 10], [700, 900]], "content": "", "order_idx": 1}]})
+        client.put(
+            f"/api/pages/{page}/annotations",
+            json={
+                "items": [
+                    {
+                        "label": "Table",
+                        "kind": "rect",
+                        "points": [[10, 10], [700, 900]],
+                        "content": "",
+                        "order_idx": 1,
+                    }
+                ]
+            },
+        )
         block = client.get(f"/api/pages/{page}/annotations").json()["items"][0]["id"]
 
-        assert client.put(f"/api/blocks/{block}/table", json={**_grid(rows), "phantom_cols": []}).status_code == 200
+        assert (
+            client.put(
+                f"/api/blocks/{block}/table", json={**_grid(rows), "phantom_cols": []}
+            ).status_code
+            == 200
+        )
         sums = client.get(f"/api/projects/{pid}/sum-failures").json()["pages"]
         # three sums along the rows (Merchandise + Treasure = Total) and three along the columns
         # (the entries that add up to the "Total" row)
@@ -148,9 +183,13 @@ def test_page_list_counts_failing_sums_and_follows_the_fix(tmp_path):
 
         # Confirmed misprints: saved with the grid, they leave the count.
         keys = [c["key"] for c in check_grid(_grid(rows))["checks"] if not c["ok"]]
-        assert client.put(
-            f"/api/blocks/{block}/table", json={**_grid(rows), "phantom_cols": [], "misprints": keys},
-        ).status_code == 200
+        assert (
+            client.put(
+                f"/api/blocks/{block}/table",
+                json={**_grid(rows), "phantom_cols": [], "misprints": keys},
+            ).status_code
+            == 200
+        )
         assert client.get(f"/api/blocks/{block}/table").json()["grid"]["misprints"] == keys
         sums = client.get(f"/api/projects/{pid}/sum-failures").json()["pages"]
         assert sums[str(page)]["failed"] == 0
@@ -176,9 +215,8 @@ def test_a_cell_holding_only_a_fraction_is_a_number():
 def test_sum_results_survive_a_restart_without_recomputing(tmp_path, monkeypatch):
     """After a restart the results are read back from disk: recomputing them
     all kept the server busy for seconds on the first Studio opening."""
-    from PIL import Image
-
     from app.api import pages as pages_api
+    from PIL import Image
 
     archive = tmp_path / "archive"
     archive.mkdir()
@@ -186,11 +224,25 @@ def test_sum_results_survive_a_restart_without_recomputing(tmp_path, monkeypatch
     rows = [r[:] for r in COUNTRIES]
     rows[2][3] = "258,493"
     with TestClient(app) as client:
-        pid = client.post("/api/projects", json={"name": "R", "archive_dir": str(archive)}).json()["id"]
+        pid = client.post("/api/projects", json={"name": "R", "archive_dir": str(archive)}).json()[
+            "id"
+        ]
         client.post(f"/api/projects/{pid}/scan")
         page = client.get(f"/api/projects/{pid}/pages").json()["items"][0]["id"]
-        client.put(f"/api/pages/{page}/annotations", json={"items": [
-            {"label": "Table", "kind": "rect", "points": [[10, 10], [700, 900]], "content": "", "order_idx": 1}]})
+        client.put(
+            f"/api/pages/{page}/annotations",
+            json={
+                "items": [
+                    {
+                        "label": "Table",
+                        "kind": "rect",
+                        "points": [[10, 10], [700, 900]],
+                        "content": "",
+                        "order_idx": 1,
+                    }
+                ]
+            },
+        )
         block = client.get(f"/api/pages/{page}/annotations").json()["items"][0]["id"]
         client.put(f"/api/blocks/{block}/table", json={**_grid(rows), "phantom_cols": []})
         first = client.get(f"/api/projects/{pid}/sum-failures").json()["pages"]
@@ -211,9 +263,40 @@ def test_sum_results_survive_a_restart_without_recomputing(tmp_path, monkeypatch
 def _articles_60x15_grid(with_ditto: bool = True) -> dict:
     """Build a 60x15 ARTICLES table with 4 sections, 5 quantity columns, and 8 plain columns."""
     rows = [
-        ["ARTICLES.", "", "5—QUANTITIES.", "", "", "", "", "5a—VALUE.", "", "", "", "", "5b—OTHER.", "", ""],
-        ["", "", "1908-09", "1909-10", "1910-11", "1911-12", "1912-13",
-         "1908-09", "1909-10", "1910-11", "1911-12", "1912-13", "A", "B", "C"],
+        [
+            "ARTICLES.",
+            "",
+            "5—QUANTITIES.",
+            "",
+            "",
+            "",
+            "",
+            "5a—VALUE.",
+            "",
+            "",
+            "",
+            "",
+            "5b—OTHER.",
+            "",
+            "",
+        ],
+        [
+            "",
+            "",
+            "1908-09",
+            "1909-10",
+            "1910-11",
+            "1911-12",
+            "1912-13",
+            "1908-09",
+            "1909-10",
+            "1910-11",
+            "1911-12",
+            "1912-13",
+            "A",
+            "B",
+            "C",
+        ],
     ]
     for sec in range(4):
         rows.append([f"{chr(65 + sec)}.—SECTION {sec}—"] + [""] * 14)
@@ -234,14 +317,23 @@ def _articles_60x15_grid(with_ditto: bool = True) -> dict:
             for c in range(8):
                 v_sums[c] += v_vals[c]
             rows.append([f"{i + 1}. Item {sec}-{i}", unit, *q_row, *[f"{v:,}" for v in v_vals]])
-        rows.append([f"Total, Section {sec}", "Cwt.", *[f"{v:,}" for v in q_sums], *[f"{v:,}" for v in v_sums]])
+        rows.append(
+            [
+                f"Total, Section {sec}",
+                "Cwt.",
+                *[f"{v:,}" for v in q_sums],
+                *[f"{v:,}" for v in v_sums],
+            ]
+        )
     while len(rows) < 60:
         rows.append(["Note"] + [""] * 14)
     return {
         "rows": len(rows),
         "cols": len(rows[0]),
         "header_rows": 2,
-        "cells": [{"r": r, "c": c, "text": t} for r, row in enumerate(rows) for c, t in enumerate(row)],
+        "cells": [
+            {"r": r, "c": c, "text": t} for r, row in enumerate(rows) for c, t in enumerate(row)
+        ],
     }
 
 
@@ -324,4 +416,3 @@ def test_empty_and_spanned_grids_handle_edge_cases():
     col2 = next(c for c in out["checks"] if c["total"] == [4, 2])
     assert col1["cells"] == [[1, 1], [3, 1]]
     assert col2["cells"] == [[1, 2], [2, 2], [3, 2]]
-

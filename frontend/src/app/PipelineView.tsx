@@ -1,8 +1,8 @@
 import { Link } from 'react-router'
 import { useI18n } from '../i18n'
-import { Badge } from './ui'
 import { IconNext } from './icons'
 import type { Stage } from './pipeline'
+import { Badge } from './ui'
 
 /**
  * The missing prerequisite, not the map of the path.

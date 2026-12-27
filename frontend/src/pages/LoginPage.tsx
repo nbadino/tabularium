@@ -6,13 +6,13 @@
  * link at the bottom of the card.
  */
 import { useState } from 'react'
-import { Field, PasswordInput } from '../app/ui'
-import { LogoMark } from '../app/Logo'
-import { LocaleSwitch } from '../app/LocaleSwitch'
 import { useAuth } from '../app/auth'
-import { describeError } from '../lib/errors'
-import { API_BASE } from '../lib/endpoints'
+import { LocaleSwitch } from '../app/LocaleSwitch'
+import { LogoMark } from '../app/Logo'
+import { Field, PasswordInput } from '../app/ui'
 import { useI18n } from '../i18n'
+import { API_BASE } from '../lib/endpoints'
+import { describeError } from '../lib/errors'
 
 /** The backend sends a code; the page owns the sentence. */
 const SSO_ERROR_KEYS: Record<string, string> = {
@@ -29,7 +29,8 @@ const SSO_ERROR_KEYS: Record<string, string> = {
 
 export default function LoginPage() {
   const { t } = useI18n()
-  const { instanceName, allowRegistration, oidcEnabled, oidcButtonLabel, login, register } = useAuth()
+  const { instanceName, allowRegistration, oidcEnabled, oidcButtonLabel, login, register } =
+    useAuth()
   const [mode, setMode] = useState<'login' | 'register'>('login')
   const [username, setUsername] = useState('')
   const [password, setPassword] = useState('')
@@ -122,7 +123,10 @@ export default function LoginPage() {
                 className="fld"
               />
             </Field>
-            <Field label={t('auth.password')} hint={mode === 'register' ? t('auth.passwordHint') : undefined}>
+            <Field
+              label={t('auth.password')}
+              hint={mode === 'register' ? t('auth.passwordHint') : undefined}
+            >
               <PasswordInput
                 value={password}
                 onChange={(e) => setPassword(e.target.value)}
@@ -146,16 +150,8 @@ export default function LoginPage() {
                 {error}
               </p>
             )}
-            <button
-              type="submit"
-              disabled={busy}
-              className="btn btn-primary w-full justify-center"
-            >
-              {busy
-                ? t('auth.busy')
-                : mode === 'login'
-                  ? t('auth.login')
-                  : t('auth.register')}
+            <button type="submit" disabled={busy} className="btn btn-primary w-full justify-center">
+              {busy ? t('auth.busy') : mode === 'login' ? t('auth.login') : t('auth.register')}
             </button>
           </form>
 
@@ -172,9 +168,7 @@ export default function LoginPage() {
                 onClick={switchMode}
                 className="text-[12px] font-medium text-[color:var(--color-sig-text)] hover:underline"
               >
-                {mode === 'login'
-                  ? t('auth.switchToRegister')
-                  : t('auth.switchToLogin')}
+                {mode === 'login' ? t('auth.switchToRegister') : t('auth.switchToLogin')}
               </button>
             </div>
           )}

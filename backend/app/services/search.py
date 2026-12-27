@@ -1,4 +1,5 @@
 """Full-text search in a project: index what changed, look up, cut the passages to show."""
+
 from __future__ import annotations
 
 from typing import Any
@@ -24,12 +25,15 @@ def search(project_id: int, query: str, *, fuzzy: bool, limit: int, offset: int)
         if points:
             xs, ys = [float(p[0]) for p in points], [float(p[1]) for p in points]
             box = [min(xs), min(ys), max(xs), max(ys)]
-        items.append({
-            **row,
-            "draft": bool(row.pop("prefill_source")) and not row["confirmed"],
-            "passages": [
-                {**p, "box": search_text.row_box(box, grid, p["row"]) if box else None} for p in found
-            ],
-            "passage_count": count,
-        })
+        items.append(
+            {
+                **row,
+                "draft": bool(row.pop("prefill_source")) and not row["confirmed"],
+                "passages": [
+                    {**p, "box": search_text.row_box(box, grid, p["row"]) if box else None}
+                    for p in found
+                ],
+                "passage_count": count,
+            }
+        )
     return {"items": items, "blocks": blocks, "pages": pages}

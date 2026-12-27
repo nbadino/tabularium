@@ -4,18 +4,18 @@ The Studio asks at once for the crop of every block of the open page (hundreds
 at times). Each crop used to read and decode the whole TIFF again, and one page
 saturated the server's CPUs for tens of seconds.
 """
+
 from __future__ import annotations
 
 import os
 import threading
 from pathlib import Path
 
-from fastapi.testclient import TestClient
-from PIL import Image, ImageDraw
-
 from app.db import connect
 from app.main import app
 from app.services import pages as pagesvc
+from fastapi.testclient import TestClient
+from PIL import Image, ImageDraw
 
 
 def _page(tmp_path: Path, mode: str = "L") -> tuple[dict, Path]:
@@ -28,7 +28,9 @@ def _page(tmp_path: Path, mode: str = "L") -> tuple[dict, Path]:
     src = archive / "page.tif"
     img.save(src, compression="tiff_lzw")
     with TestClient(app) as client:
-        pid = client.post("/api/projects", json={"name": "CC", "archive_dir": str(archive)}).json()["id"]
+        pid = client.post("/api/projects", json={"name": "CC", "archive_dir": str(archive)}).json()[
+            "id"
+        ]
         client.post(f"/api/projects/{pid}/scan")
         page_id = client.get(f"/api/projects/{pid}/pages").json()["items"][0]["id"]
     with connect() as conn:

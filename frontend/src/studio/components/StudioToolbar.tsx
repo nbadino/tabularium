@@ -10,7 +10,19 @@
  * row too.
  */
 import { useRef } from 'react'
-import { IconCheck, IconCompare, IconFlow, IconHand, IconPlus, IconPolygon, IconPrefill, IconRectangle, IconSave, IconSelect, IconTrash } from '../../app/icons'
+import {
+  IconCheck,
+  IconCompare,
+  IconFlow,
+  IconHand,
+  IconPlus,
+  IconPolygon,
+  IconPrefill,
+  IconRectangle,
+  IconSave,
+  IconSelect,
+  IconTrash,
+} from '../../app/icons'
 import type { LiveParticipant } from '../../app/live'
 import { Menu } from '../../app/ui'
 import { tn, useI18n } from '../../i18n'
@@ -19,8 +31,8 @@ import { initialsOf } from '../../lib/avatar'
 import { useFitOneRow } from '../../lib/fitRow'
 import type { LabelDef } from '../../lib/types'
 import type { Tool } from '../types'
-import { useStudioShortcuts } from '../useStudioShortcuts'
 import type { DisplaySettings } from '../useDisplaySettings'
+import { useStudioShortcuts } from '../useStudioShortcuts'
 import DisplayControlsPopover from './DisplayControlsPopover'
 
 const TOOLS = [
@@ -73,11 +85,23 @@ export default function StudioToolbar(p: StudioToolbarProps) {
   const off = p.pageId == null || p.prefillBusy
 
   return (
-    <div ref={barRef} className="studio-bar flex flex-wrap items-start justify-end gap-2 border-b border-[color:var(--color-rule-strong)] bg-[color:var(--color-fill)] px-2 py-1.5">
-      <div className="flex overflow-hidden rounded-md border border-[color:var(--color-rule)] bg-[color:var(--color-sheet)]" role="toolbar" aria-label={t('annotate.toolsAria')}>
+    <div
+      ref={barRef}
+      className="studio-bar flex flex-wrap items-start justify-end gap-2 border-b border-[color:var(--color-rule-strong)] bg-[color:var(--color-fill)] px-2 py-1.5"
+    >
+      <div
+        className="flex overflow-hidden rounded-md border border-[color:var(--color-rule)] bg-[color:var(--color-sheet)]"
+        role="toolbar"
+        aria-label={t('annotate.toolsAria')}
+      >
         {TOOLS.map((tool) => {
           const on = p.tool === tool.id
-          const keyLabel = shortcutMode === 'disabled' ? null : shortcutMode === 'modifier' ? `Alt+${tool.key}` : tool.key
+          const keyLabel =
+            shortcutMode === 'disabled'
+              ? null
+              : shortcutMode === 'modifier'
+                ? `Alt+${tool.key}`
+                : tool.key
           const toolLabel = t(tool.labelKey)
           return (
             <button
@@ -86,7 +110,9 @@ export default function StudioToolbar(p: StudioToolbarProps) {
               onClick={() => p.onTool(tool.id)}
               aria-pressed={on}
               aria-keyshortcuts={keyLabel ?? undefined}
-              title={keyLabel ? t('annotate.toolTitle', { tool: toolLabel, key: keyLabel }) : toolLabel}
+              title={
+                keyLabel ? t('annotate.toolTitle', { tool: toolLabel, key: keyLabel }) : toolLabel
+              }
               className={`btn whitespace-nowrap rounded-none border-0 border-r border-[color:var(--color-rule)] last:border-r-0 ${
                 on ? 'bg-[color:var(--color-sig-plate)] text-white' : ''
               }`}
@@ -94,7 +120,10 @@ export default function StudioToolbar(p: StudioToolbarProps) {
               <tool.Icon size={13} />
               <span className="tb-label">{toolLabel}</span>
               {keyLabel && (
-                <span aria-hidden="true" className={`tb-key mono text-[10.5px] ${on ? 'text-white/70' : 'text-[color:var(--color-ink-3)]'}`}>
+                <span
+                  aria-hidden="true"
+                  className={`tb-key mono text-[10.5px] ${on ? 'text-white/70' : 'text-[color:var(--color-ink-3)]'}`}
+                >
                   {keyLabel}
                 </span>
               )}
@@ -120,7 +149,12 @@ export default function StudioToolbar(p: StudioToolbarProps) {
       <div className="contents">
         <Peers peers={p.peers} />
         {p.prefillBusy && (
-          <button type="button" onClick={p.onStopPrefill} className="btn btn-danger" aria-label={t('annotate.stopInference')}>
+          <button
+            type="button"
+            onClick={p.onStopPrefill}
+            className="btn btn-danger"
+            aria-label={t('annotate.stopInference')}
+          >
             {t('annotate.stopInference')}
           </button>
         )}
@@ -143,20 +177,40 @@ export default function StudioToolbar(p: StudioToolbarProps) {
           <span>{t('annotate.transformOpen')}</span>
         </button>
         <button type="button" className="btn" disabled={off || p.navBusy} onClick={p.onPrefill}>
-          <IconPrefill size={12} />{t('work.recognize')}
+          <IconPrefill size={12} />
+          {t('work.recognize')}
         </button>
-        <button type="button" className={`btn ${p.consensusOn ? 'btn-primary' : ''}`} aria-pressed={p.consensusOn} disabled={off} onClick={p.onConsensus}>
+        <button
+          type="button"
+          className={`btn ${p.consensusOn ? 'btn-primary' : ''}`}
+          aria-pressed={p.consensusOn}
+          disabled={off}
+          onClick={p.onConsensus}
+        >
           {t('consensus.toggle')}
         </button>
         <Menu label={t('annotate.more')}>
-          <button type="button" onClick={p.onNewLabel} title={t('labels.newTitle')} aria-label={t('labels.newTitle')} className="menu-item">
+          <button
+            type="button"
+            onClick={p.onNewLabel}
+            title={t('labels.newTitle')}
+            aria-label={t('labels.newTitle')}
+            className="menu-item"
+          >
             <IconPlus size={12} />
             <span className="tb-label">{t('labels.new')}</span>
           </button>
-          <button type="button" onClick={p.onShowFlow} aria-pressed={p.showFlow} className="menu-item">
+          <button
+            type="button"
+            onClick={p.onShowFlow}
+            aria-pressed={p.showFlow}
+            className="menu-item"
+          >
             <IconFlow size={12} />
             {p.showFlow ? t('annotate.showFlow') : t('annotate.viewFlow')}
-            {p.showFlow && <IconCheck size={12} className="ml-auto text-[color:var(--color-sig-text)]" />}
+            {p.showFlow && (
+              <IconCheck size={12} className="ml-auto text-[color:var(--color-sig-text)]" />
+            )}
           </button>
           <hr className="menu-sep" />
           <button type="button" onClick={p.onSave} disabled={off} className="menu-item">
@@ -186,7 +240,8 @@ function Peers({ peers }: { peers: LiveParticipant[] }) {
   if (peers.length === 0) return null
   const title = tn('live.onlineTitle', peers.length, { n: peers.length })
   const editing = peers.find((peer) => peer.editing)
-  const avatar = 'inline-flex h-5 w-5 items-center justify-center rounded-full border border-[color:var(--color-sheet)]'
+  const avatar =
+    'inline-flex h-5 w-5 items-center justify-center rounded-full border border-[color:var(--color-sheet)]'
   return (
     <>
       <div className="flex items-center -space-x-1" title={title} aria-label={title}>
@@ -201,7 +256,9 @@ function Peers({ peers }: { peers: LiveParticipant[] }) {
           </span>
         ))}
         {peers.length > MAX_AVATARS && (
-          <span className={`${avatar} bg-[color:var(--color-ink-3)] text-[9px] font-semibold text-white`}>
+          <span
+            className={`${avatar} bg-[color:var(--color-ink-3)] text-[9px] font-semibold text-white`}
+          >
             +{peers.length - MAX_AVATARS}
           </span>
         )}

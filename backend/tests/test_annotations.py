@@ -1,12 +1,12 @@
 """M2 tests: annotation blocks (CRUD, bulk, order) and label taxonomy."""
+
 from __future__ import annotations
 
 from pathlib import Path
 
+from app.main import app
 from fastapi.testclient import TestClient
 from PIL import Image
-
-from app.main import app
 
 
 def _setup_page(tmp_path: Path) -> tuple[int, int]:
@@ -15,9 +15,9 @@ def _setup_page(tmp_path: Path) -> tuple[int, int]:
     archive.mkdir(parents=True)
     Image.new("RGB", (1200, 1600), (200, 200, 200)).save(archive / "p01.png")
     with TestClient(app) as client:
-        pid = client.post(
-            "/api/projects", json={"name": "A", "archive_dir": str(archive)}
-        ).json()["id"]
+        pid = client.post("/api/projects", json={"name": "A", "archive_dir": str(archive)}).json()[
+            "id"
+        ]
         client.post(f"/api/projects/{pid}/scan")
         page = client.get(f"/api/projects/{pid}/pages").json()["items"][0]
         return pid, page["id"]
@@ -27,7 +27,7 @@ def test_labels_schema(tmp_path: Path):
     with TestClient(app) as client:
         pid, _ = _setup_page(tmp_path / "labels")
         body = client.get(f"/api/projects/{pid}/labels").json()
-        names = [l["name"] for l in body["labels"]]
+        names = [label["name"] for label in body["labels"]]
         # The issue's number and date are distinct classes: the corpus has several masthead
         # formats, and separating them avoids one regex per format.
         assert "Issue-number" in names
@@ -36,7 +36,7 @@ def test_labels_schema(tmp_path: Path):
         assert "Title" in names
         assert "Page-header" in names
         assert "Table" in names
-        table = next(l for l in body["labels"] if l["name"] == "Table")
+        table = next(label for label in body["labels"] if label["name"] == "Table")
         assert table["prompt_kind"] == "table"
         assert "OTSL" in table["prompt"]
 

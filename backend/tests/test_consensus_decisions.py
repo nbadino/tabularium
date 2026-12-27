@@ -7,17 +7,17 @@ who, when, the value before and after, and an optional comment. The "settled" st
 an area is derived from those rows, so it is the same in every browser. Reverting puts
 the value before back and is a decision itself.
 """
+
 from __future__ import annotations
 
 import json
 
 import pytest
-from fastapi.testclient import TestClient
-
 from app import config
 from app.db import connect, init_db
 from app.main import app
 from app.services.users import create_user
+from fastapi.testclient import TestClient
 
 PASSWORD = "Decisions2026!"
 
@@ -51,34 +51,43 @@ def team(monkeypatch):
         ids = {
             name: create_user(conn, name, PASSWORD, role=role)["id"]
             for name, role in [
-                ("anna", "editor"), ("bruno", "editor"), ("carla", "viewer"), ("outsider", "editor"),
+                ("anna", "editor"),
+                ("bruno", "editor"),
+                ("carla", "viewer"),
+                ("outsider", "editor"),
             ]
         }
         pid = conn.execute(
             "INSERT INTO projects(name,root_dir,owner_id) VALUES('Lloyd','/tmp',?)", (ids["anna"],)
         ).lastrowid
         other = conn.execute(
-            "INSERT INTO projects(name,root_dir,owner_id) VALUES('Other','/tmp',?)", (ids["outsider"],)
+            "INSERT INTO projects(name,root_dir,owner_id) VALUES('Other','/tmp',?)",
+            (ids["outsider"],),
         ).lastrowid
         for name, role in [("bruno", "editor"), ("carla", "viewer")]:
             conn.execute(
-                "INSERT INTO project_members(project_id,user_id,role) VALUES(?,?,?)", (pid, ids[name], role)
+                "INSERT INTO project_members(project_id,user_id,role) VALUES(?,?,?)",
+                (pid, ids[name], role),
             )
         page = conn.execute(
             "INSERT INTO pages(project_id,rel_path,abs_path,width,height) "
-            "VALUES(?,'p1.png','/tmp/p1.png',100,100)", (pid,)
+            "VALUES(?,'p1.png','/tmp/p1.png',100,100)",
+            (pid,),
         ).lastrowid
         other_page = conn.execute(
             "INSERT INTO pages(project_id,rel_path,abs_path,width,height) "
-            "VALUES(?,'o.png','/tmp/o.png',100,100)", (other,)
+            "VALUES(?,'o.png','/tmp/o.png',100,100)",
+            (other,),
         ).lastrowid
         text_block = conn.execute(
             "INSERT INTO blocks(page_id,label,points,content,confirmed) "
-            "VALUES(?,'Text','[[0,0],[9,9]]','Arrivi nel porto',0)", (page,)
+            "VALUES(?,'Text','[[0,0],[9,9]]','Arrivi nel porto',0)",
+            (page,),
         ).lastrowid
         table_block = conn.execute(
             "INSERT INTO blocks(page_id,label,points,content,confirmed) "
-            "VALUES(?,'Table','[[10,10],[90,90]]','',0)", (page,)
+            "VALUES(?,'Table','[[10,10],[90,90]]','',0)",
+            (page,),
         ).lastrowid
         conn.execute(
             "INSERT INTO tables(block_id, grid_json) VALUES(?,?)", (table_block, json.dumps(GRID))
@@ -102,16 +111,26 @@ def team(monkeypatch):
             ]
             conn.execute(
                 "INSERT INTO consensus_outputs(run_id,page_id,model_key,state,blocks_json) "
-                "VALUES(?,?,?,'finished',?)", (run, page, key, json.dumps(blocks)),
+                "VALUES(?,?,?,'finished',?)",
+                (run, page, key, json.dumps(blocks)),
             )
     return dict(
-        ids=ids, pid=pid, page=page, other_page=other_page, text_block=text_block,
-        table_block=table_block, run=run, other_run=other_run,
+        ids=ids,
+        pid=pid,
+        page=page,
+        other_page=other_page,
+        text_block=text_block,
+        table_block=table_block,
+        run=run,
+        other_run=other_run,
     )
 
 
 def login(client: TestClient, who: str) -> None:
-    assert client.post("/api/auth/login", json={"username": who, "password": PASSWORD}).status_code == 200
+    assert (
+        client.post("/api/auth/login", json={"username": who, "password": PASSWORD}).status_code
+        == 200
+    )
 
 
 def decide(client: TestClient, team: dict, **body):
@@ -138,7 +157,11 @@ def cell(grid: dict, r: int, c: int) -> dict:
 
 def revision(page_id: int) -> int:
     with connect() as conn:
-        return int(conn.execute("SELECT annotation_revision FROM pages WHERE id=?", (page_id,)).fetchone()[0])
+        return int(
+            conn.execute("SELECT annotation_revision FROM pages WHERE id=?", (page_id,)).fetchone()[
+                0
+            ]
+        )
 
 
 def test_two_users_share_settled_areas_revert_and_comment(team):
@@ -148,7 +171,9 @@ def test_two_users_share_settled_areas_revert_and_comment(team):
         login(anna, "anna")
         login(bruno, "bruno")
 
-        response = decide(anna, team, kind="resolved", cluster_id=0, comment="la grafia è dell'originale")
+        response = decide(
+            anna, team, kind="resolved", cluster_id=0, comment="la grafia è dell'originale"
+        )
         assert response.status_code == 201, response.text
         settled = response.json()["decision"]
         assert response.json()["resolved"] == [0]
@@ -180,14 +205,20 @@ def test_two_users_share_settled_areas_revert_and_comment(team):
         assert items[0]["user"]["username"] == "bruno"
 
         # A decision is reverted once; the revert itself can be reverted (a redo).
-        again = bruno.post(f"/api/pages/{team['page']}/consensus/decisions/{settled['id']}/revert", json={})
+        again = bruno.post(
+            f"/api/pages/{team['page']}/consensus/decisions/{settled['id']}/revert", json={}
+        )
         assert again.status_code == 409
-        redo = anna.post(f"/api/pages/{team['page']}/consensus/decisions/{revert['id']}/revert", json={})
+        redo = anna.post(
+            f"/api/pages/{team['page']}/consensus/decisions/{revert['id']}/revert", json={}
+        )
         assert redo.status_code == 201, redo.text
         assert bruno.get(f"/api/pages/{team['page']}/consensus").json()["resolved"] == [0]
 
         # Anna answers on Bruno's revert.
-        response = decide(anna, team, kind="comment", about_id=revert["id"], comment="ok, era «porto»")
+        response = decide(
+            anna, team, kind="comment", about_id=revert["id"], comment="ok, era «porto»"
+        )
         assert response.status_code == 201, response.text
         items = history(bruno, team)["items"]
         assert items[0]["kind"] == "comment" and items[0]["about_id"] == revert["id"]
@@ -214,9 +245,17 @@ def test_a_cell_confirmed_by_one_user_is_reverted_by_another(team):
         cell(grid, 1, 1).update(text="Genova", source="manual", verified=False)
         assert anna.put(f"/api/blocks/{block}/table", json=grid).status_code == 200
         response = decide(
-            anna, team, kind="use_model", block_id=block, model_key="p1",
-            before={"cells": [{"r": 1, "c": 1, "text": "Genovo", "source": "model", "verified": False}]},
-            after={"cells": [{"r": 1, "c": 1, "text": "Genova", "source": "manual", "verified": False}]},
+            anna,
+            team,
+            kind="use_model",
+            block_id=block,
+            model_key="p1",
+            before={
+                "cells": [{"r": 1, "c": 1, "text": "Genovo", "source": "model", "verified": False}]
+            },
+            after={
+                "cells": [{"r": 1, "c": 1, "text": "Genova", "source": "manual", "verified": False}]
+            },
         )
         assert response.status_code == 201, response.text
         used = response.json()["decision"]
@@ -226,15 +265,22 @@ def test_a_cell_confirmed_by_one_user_is_reverted_by_another(team):
         cell(grid, 0, 0)["verified"] = True
         assert anna.put(f"/api/blocks/{block}/table", json=grid).status_code == 200
         response = decide(
-            anna, team, kind="group_confirm", block_id=block,
-            before={"cells": [
-                {"r": 1, "c": 0, "text": "Aurora", "verified": False},
-                {"r": 0, "c": 0, "text": "Nave", "verified": False},
-            ]},
-            after={"cells": [
-                {"r": 1, "c": 0, "text": "Aurora", "verified": True},
-                {"r": 0, "c": 0, "text": "Nave", "verified": True},
-            ]},
+            anna,
+            team,
+            kind="group_confirm",
+            block_id=block,
+            before={
+                "cells": [
+                    {"r": 1, "c": 0, "text": "Aurora", "verified": False},
+                    {"r": 0, "c": 0, "text": "Nave", "verified": False},
+                ]
+            },
+            after={
+                "cells": [
+                    {"r": 1, "c": 0, "text": "Aurora", "verified": True},
+                    {"r": 0, "c": 0, "text": "Nave", "verified": True},
+                ]
+            },
         )
         group = response.json()["decision"]
 
@@ -251,7 +297,9 @@ def test_a_cell_confirmed_by_one_user_is_reverted_by_another(team):
         # The cell changed again after the decision: reverting would overwrite that.
         cell(grid, 1, 1).update(text="Genova.", source="manual")
         assert anna.put(f"/api/blocks/{block}/table", json=grid).status_code == 200
-        response = bruno.post(f"/api/pages/{team['page']}/consensus/decisions/{used['id']}/revert", json={})
+        response = bruno.post(
+            f"/api/pages/{team['page']}/consensus/decisions/{used['id']}/revert", json={}
+        )
         assert response.status_code == 409
         assert cell(grid_of(block), 1, 1)["text"] == "Genova."
         assert history(bruno, team)["items"][-1]["reverted_by"] is None
@@ -265,7 +313,11 @@ def test_a_model_reading_used_for_a_block_is_reverted_on_the_block(team):
         with connect() as conn:
             conn.execute("UPDATE blocks SET content='Arrivi nel porta' WHERE id=?", (block,))
         response = decide(
-            anna, team, kind="use_model", cluster_id=0, model_key="p2",
+            anna,
+            team,
+            kind="use_model",
+            cluster_id=0,
+            model_key="p2",
             before={"blocks": [{"id": str(block), "label": "Text", "content": "Arrivi nel porto"}]},
             after={"blocks": [{"id": str(block), "label": "Text", "content": "Arrivi nel porta"}]},
         )
@@ -273,7 +325,9 @@ def test_a_model_reading_used_for_a_block_is_reverted_on_the_block(team):
         # Taking a model's reading settles the area.
         assert response.json()["resolved"] == [0]
         used = response.json()["decision"]
-        response = bruno.post(f"/api/pages/{team['page']}/consensus/decisions/{used['id']}/revert", json={})
+        response = bruno.post(
+            f"/api/pages/{team['page']}/consensus/decisions/{used['id']}/revert", json={}
+        )
         assert response.status_code == 201, response.text
         with connect() as conn:
             content = conn.execute("SELECT content FROM blocks WHERE id=?", (block,)).fetchone()[0]
@@ -296,7 +350,9 @@ def test_adopting_records_decisions_and_an_added_table_can_be_reverted(team):
         assert items[0]["kind"] == "add_table" and items[0]["block_id"] == added
         assert items[0]["model_name"] == "Argon" and items[0]["revertible"] is True
 
-        response = bruno.post(f"/api/pages/{page}/consensus/decisions/{items[0]['id']}/revert", json={})
+        response = bruno.post(
+            f"/api/pages/{page}/consensus/decisions/{items[0]['id']}/revert", json={}
+        )
         assert response.status_code == 201, response.text
         with connect() as conn:
             assert conn.execute("SELECT 1 FROM blocks WHERE id=?", (added,)).fetchone() is None
@@ -309,7 +365,9 @@ def test_adopting_records_decisions_and_an_added_table_can_be_reverted(team):
         adopted = history(bruno, team)["items"][0]
         assert adopted["kind"] == "adopt_page" and adopted["model_name"] == "OCRia"
         assert adopted["revertible"] is False
-        response = bruno.post(f"/api/pages/{page}/consensus/decisions/{adopted['id']}/revert", json={})
+        response = bruno.post(
+            f"/api/pages/{page}/consensus/decisions/{adopted['id']}/revert", json={}
+        )
         assert response.status_code == 409
 
 
@@ -325,7 +383,9 @@ def test_a_changed_added_table_is_not_deleted_by_a_revert(team):
         cell(grid, 0, 0)["verified"] = True
         assert anna.put(f"/api/blocks/{added}/table", json=grid).status_code == 200
         decision = history(anna, team)["items"][0]
-        response = anna.post(f"/api/pages/{team['page']}/consensus/decisions/{decision['id']}/revert", json={})
+        response = anna.post(
+            f"/api/pages/{team['page']}/consensus/decisions/{decision['id']}/revert", json={}
+        )
         assert response.status_code == 409
         with connect() as conn:
             assert conn.execute("SELECT 1 FROM blocks WHERE id=?", (added,)).fetchone() is not None
@@ -353,10 +413,29 @@ def test_decisions_are_guarded_like_the_page(team):
                 "INSERT INTO blocks(page_id,label,points,content) VALUES(?,'Text','[[0,0],[1,1]]','x')",
                 (team["other_page"],),
             ).lastrowid
-        assert decide(client, team, kind="confirm_mine", block_id=foreign,
-                      before={"cells": []}, after={"cells": []}).status_code == 404
-        assert decide(client, team, kind="use_model", cluster_id=0, model_key="p9",
-                      before={"blocks": []}, after={"blocks": []}).status_code == 404
+        assert (
+            decide(
+                client,
+                team,
+                kind="confirm_mine",
+                block_id=foreign,
+                before={"cells": []},
+                after={"cells": []},
+            ).status_code
+            == 404
+        )
+        assert (
+            decide(
+                client,
+                team,
+                kind="use_model",
+                cluster_id=0,
+                model_key="p9",
+                before={"blocks": []},
+                after={"blocks": []},
+            ).status_code
+            == 404
+        )
         # Kinds the server writes itself are not accepted from a client.
         assert decide(client, team, kind="adopt_page").status_code == 422
         assert decide(client, team, kind="resolved").status_code == 422
@@ -364,16 +443,22 @@ def test_decisions_are_guarded_like_the_page(team):
         # A decision of another page cannot be reverted through this one.
         settled = decide(client, team, kind="resolved", cluster_id=0).json()["decision"]
         login(client, "outsider")
-        assert client.post(
-            f"/api/pages/{team['other_page']}/consensus/decisions/{settled['id']}/revert", json={}
-        ).status_code == 404
+        assert (
+            client.post(
+                f"/api/pages/{team['other_page']}/consensus/decisions/{settled['id']}/revert",
+                json={},
+            ).status_code
+            == 404
+        )
 
 
 def test_every_decision_reaches_the_pages_live_channel(team, monkeypatch):
     from app.services import live
 
     sent: list[tuple[int, dict]] = []
-    monkeypatch.setattr(live.hub, "publish", lambda page_id, message: sent.append((page_id, message)))
+    monkeypatch.setattr(
+        live.hub, "publish", lambda page_id, message: sent.append((page_id, message))
+    )
     with TestClient(app) as anna:
         login(anna, "anna")
         decision = decide(anna, team, kind="resolved", cluster_id=1).json()["decision"]
@@ -388,12 +473,17 @@ def test_every_decision_reaches_the_pages_live_channel(team, monkeypatch):
         anna.put(f"/api/blocks/{team['table_block']}/table", json=grid)
         sent.clear()
         confirmed = decide(
-            anna, team, kind="confirm_mine", block_id=team["table_block"],
+            anna,
+            team,
+            kind="confirm_mine",
+            block_id=team["table_block"],
             before={"cells": [{"r": 0, "c": 1, "text": "Da", "verified": False}]},
             after={"cells": [{"r": 0, "c": 1, "text": "Da", "verified": True}]},
         ).json()["decision"]
         sent.clear()
-        anna.post(f"/api/pages/{team['page']}/consensus/decisions/{confirmed['id']}/revert", json={})
+        anna.post(
+            f"/api/pages/{team['page']}/consensus/decisions/{confirmed['id']}/revert", json={}
+        )
         types = [message["type"] for _, message in sent]
         # The grid changed: the editors reload it, and the histories refresh.
         assert types == ["annotations_changed", "consensus_decision"]

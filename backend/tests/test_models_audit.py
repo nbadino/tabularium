@@ -3,6 +3,7 @@
 Each test names the vendor source it was read from. When a vendor changes a value,
 update the audit table and the test in the same commit (AGENTS.md R3, R15).
 """
+
 from __future__ import annotations
 
 from app import models as model_specs
@@ -27,7 +28,10 @@ def test_deepseek_ocr2_asks_for_the_official_output_budget():
     adapter = model_adapters.get_adapter("deepseek-ocr")
     assert adapter.end2end_max_tokens == 8192
     client = infmod.VllmClient(url="https://example.invalid/v1", adapter=adapter)
-    assert client._output_budget(adapter.end2end_max_tokens) == adapter.capabilities.max_model_len - 2048
+    assert (
+        client._output_budget(adapter.end2end_max_tokens)
+        == adapter.capabilities.max_model_len - 2048
+    )
 
 
 def test_unlimited_ocr2_decodes_greedily():
@@ -53,7 +57,8 @@ def test_qwen3_vl_applies_the_official_min_pixels_without_an_override(tmp_path, 
     monkeypatch.setattr(config, "DB_PATH", tmp_path / "qwen-min.db")
     init_db()
     client = infmod.VllmClient(
-        url="https://example.invalid/v1", adapter=model_adapters.get_adapter("qwen3-vl-8b"),
+        url="https://example.invalid/v1",
+        adapter=model_adapters.get_adapter("qwen3-vl-8b"),
     )
     assert client.min_pixels == 512 * 32 * 32
 
@@ -100,12 +105,36 @@ def test_glm_ocr_native_result_keeps_the_layout_class():
     # text/table/formula/image and keeps the PP-DocLayoutV3 class in `native_label`,
     # prefixing titles with "# " / "## ".
     adapter = model_adapters.get_adapter("glm-ocr")
-    blocks = adapter.parse_native_result([[
-        {"bbox_2d": [10, 10, 900, 60], "label": "text", "native_label": "doc_title", "content": "# Lloyd's List"},
-        {"bbox_2d": [10, 80, 900, 120], "label": "text", "native_label": "paragraph_title", "content": "## Arrivals"},
-        {"bbox_2d": [10, 130, 900, 500], "label": "table", "native_label": "table", "content": "<table></table>"},
-        {"bbox_2d": [10, 900, 200, 950], "label": "text", "native_label": "number", "content": "12"},
-    ]])
+    blocks = adapter.parse_native_result(
+        [
+            [
+                {
+                    "bbox_2d": [10, 10, 900, 60],
+                    "label": "text",
+                    "native_label": "doc_title",
+                    "content": "# Lloyd's List",
+                },
+                {
+                    "bbox_2d": [10, 80, 900, 120],
+                    "label": "text",
+                    "native_label": "paragraph_title",
+                    "content": "## Arrivals",
+                },
+                {
+                    "bbox_2d": [10, 130, 900, 500],
+                    "label": "table",
+                    "native_label": "table",
+                    "content": "<table></table>",
+                },
+                {
+                    "bbox_2d": [10, 900, 200, 950],
+                    "label": "text",
+                    "native_label": "number",
+                    "content": "12",
+                },
+            ]
+        ]
+    )
     assert [(b["label"], b["content"]) for b in blocks] == [
         ("Title", "Lloyd's List"),
         ("Section-header", "Arrivals"),
@@ -146,7 +175,9 @@ def test_llamaparse_languages_use_the_vendor_enum(tmp_path, monkeypatch):
     monkeypatch.setattr(config, "DB_PATH", tmp_path / "llama-lang.db")
     init_db()
     # A setting saved with the old codes is read in the vendor's vocabulary.
-    store.put("model_settings:llamaindex-ocria-1", {"workflow": {"languages": ["ita", "lat", "eng"]}})
+    store.put(
+        "model_settings:llamaindex-ocria-1", {"workflow": {"languages": ["ita", "lat", "eng"]}}
+    )
     effective = model_settings.get_settings("llamaindex-ocria-1")["effective"]["workflow"]
     assert effective["languages"] == ["it", "la", "en"]
     payload, _ = protocol.llamaindex_configuration({"languages": ["ita", "zzz"]})
@@ -160,7 +191,10 @@ def test_gemini_argon_uses_the_catalog_id_and_a_thinking_sized_budget():
     from app.services import opencode_gateway
 
     assert opencode_gateway.DEFAULT_MODEL == "gemini-4-argon"
-    assert model_adapters.get_adapter("gemini-argon").capabilities.served_model_name == "gemini-4-argon"
+    assert (
+        model_adapters.get_adapter("gemini-argon").capabilities.served_model_name
+        == "gemini-4-argon"
+    )
     assert infmod.GEMINI_MIN_OUTPUT_TOKENS >= 32_768
 
 
@@ -185,8 +219,12 @@ def test_public_scores_match_the_omnidocbench_v16_leaderboard():
     from app.models.benchmarks import public_benchmark
 
     leaderboard = {
-        "teleocr": 96.91, "paddleocr-vl": 97.43, "mineru2.5": 95.75, "glm-ocr": 95.22,
-        "monkeyocrv2-parsing": 91.80, "deepseek-ocr": 90.25,
+        "teleocr": 96.91,
+        "paddleocr-vl": 97.43,
+        "mineru2.5": 95.75,
+        "glm-ocr": 95.22,
+        "monkeyocrv2-parsing": 91.80,
+        "deepseek-ocr": 90.25,
     }
     for adapter_id, value in leaderboard.items():
         score = public_benchmark(adapter_id)

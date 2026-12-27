@@ -4,15 +4,16 @@ Split from `system.py` during the self-hosted modularisation: they control infra
 (tunnel, cloud billing) and require authentication + the admin role, unlike health/info, which
 stay public.
 """
+
 from __future__ import annotations
 
 import logging
 
 from fastapi import APIRouter, Depends
 
-from ..services import auth as authsvc
-from ..models import monkeyocrv2 as reference
 from ..errors import AppError, raise_mapped_error
+from ..models import monkeyocrv2 as reference
+from ..services import auth as authsvc
 
 router = APIRouter(tags=["cloud"], dependencies=[Depends(authsvc.get_current_user)])
 logger = logging.getLogger(__name__)
@@ -27,9 +28,10 @@ def _credential(payload: dict, raw_key: str = "api_key", ref_key: str = "credent
     ref = str(payload.get(ref_key) or "").strip()
     if ref:
         from ..services import vault
+
         value = vault.get(ref)
         if not value:
-            raise AppError(400, 'vault_invalid')
+            raise AppError(400, "vault_invalid")
         return value
     return str(payload.get(raw_key) or "").strip()
 
@@ -70,12 +72,15 @@ def start_cloud_tunnel(payload: dict, _admin: dict = Depends(_admin)) -> dict:
     if native_remote_port is None and payload.get("adapter_id"):
         try:
             from ..services import serve_recipes
-            native_remote_port = serve_recipes.recipe_for(str(payload["adapter_id"])).native_remote_port
+
+            native_remote_port = serve_recipes.recipe_for(
+                str(payload["adapter_id"])
+            ).native_remote_port
         except ValueError:
             native_remote_port = None
 
     if not host or not port:
-        raise AppError(400, 'ssh_host_port_required')
+        raise AppError(400, "ssh_host_port_required")
 
     try:
         st = cloud_manager.start_ssh_tunnel(
@@ -92,10 +97,13 @@ def start_cloud_tunnel(payload: dict, _admin: dict = Depends(_admin)) -> dict:
         # We persist the real endpoint at once: the Recognize page must not stay anchored to the
         # old 8888 when the tunnel is active on another port.
         from ..services import inference
-        inference.save_inference_config({
-            "url": f"http://127.0.0.1:{st.local_port}/v1",
-            "provider": "vast",
-        })
+
+        inference.save_inference_config(
+            {
+                "url": f"http://127.0.0.1:{st.local_port}/v1",
+                "provider": "vast",
+            }
+        )
         return {
             "ok": True,
             "running": st.running,
@@ -106,7 +114,7 @@ def start_cloud_tunnel(payload: dict, _admin: dict = Depends(_admin)) -> dict:
             "pid": st.pid,
         }
     except Exception as exc:
-        raise_mapped_error(400, 'cloud_tunnel_error', exc, logger=logger)
+        raise_mapped_error(400, "cloud_tunnel_error", exc, logger=logger)
 
 
 @router.post("/api/system/cloud/tunnel/stop")
@@ -126,13 +134,13 @@ def get_vast_instances(payload: dict, _admin: dict = Depends(_admin)) -> dict:
 
     api_key = _credential(payload)
     if not api_key:
-        raise AppError(400, 'vast_key_required')
+        raise AppError(400, "vast_key_required")
 
     try:
         items = cloud_manager.list_vast_instances(api_key, owner_id=_admin.get("id"), adopt=True)
         return {"items": items}
     except Exception as exc:
-        raise_mapped_error(400, 'cloud_vast_error', exc, logger=logger)
+        raise_mapped_error(400, "cloud_vast_error", exc, logger=logger)
 
 
 @router.post("/api/system/cloud/vast/offers")
@@ -159,7 +167,7 @@ def search_vast_offers(payload: dict, _admin: dict = Depends(_admin)) -> dict:
         )
         return {"items": items}
     except Exception as exc:
-        raise_mapped_error(400, 'cloud_vast_error', exc, logger=logger)
+        raise_mapped_error(400, "cloud_vast_error", exc, logger=logger)
 
 
 @router.post("/api/system/cloud/vast/rent")
@@ -192,13 +200,15 @@ def rent_vast(payload: dict, _admin: dict = Depends(_admin)) -> dict:
         )
         if result.get("contract_id") is not None:
             cloud_manager.track_cloud_resource(
-                "vast", result["contract_id"], owner_id=_admin.get("id"),
+                "vast",
+                result["contract_id"],
+                owner_id=_admin.get("id"),
                 hourly_rate=payload.get("dph_total"),
                 metadata={"offer_id": offer_id},
             )
         return result
     except Exception as exc:
-        raise_mapped_error(400, 'cloud_vast_error', exc, logger=logger)
+        raise_mapped_error(400, "cloud_vast_error", exc, logger=logger)
 
 
 @router.post("/api/system/cloud/vast/rent-training")
@@ -219,7 +229,7 @@ def rent_training(payload: dict, _admin: dict = Depends(_admin)) -> dict:
     if not api_key:
         api_key = vault.get(credential_ref)
     if not api_key:
-        raise AppError(400, 'vast_key_missing')
+        raise AppError(400, "vast_key_missing")
     ref = str(payload.get("tabularium_ref") or "main").strip() or "main"
     disk_gb = int(payload.get("disk_gb") or 80)
     datacenter_only = payload.get("datacenter_only") is True
@@ -230,7 +240,11 @@ def rent_training(payload: dict, _admin: dict = Depends(_admin)) -> dict:
 
         recipe = train_recipes.get_recipe(adapter_id)
         if recipe is not None and recipe.adapter_id != "monkeyocrv2-parsing":
-            raise AppError(400, "cloud_auto_rental_toolchain", params={"model": recipe.display_name, "toolchain": recipe.toolchain})
+            raise AppError(
+                400,
+                "cloud_auto_rental_toolchain",
+                params={"model": recipe.display_name, "toolchain": recipe.toolchain},
+            )
     try:
         offers = cloud_manager.search_vast_offers(
             api_key,
@@ -247,14 +261,16 @@ def rent_training(payload: dict, _admin: dict = Depends(_admin)) -> dict:
             min_compute_capability=payload.get("min_compute_capability", 8.0),
         )
     except Exception as exc:  # noqa: BLE001
-        raise_mapped_error(400, 'cloud_vast_error', exc, logger=logger)
+        raise_mapped_error(400, "cloud_vast_error", exc, logger=logger)
     if not offers and datacenter_only:
-        from ..services import i18n
-
-        raise AppError(400, 'vast_no_datacenter_offer', params={'dph': f'{float(max_dph or 0):.2f}', 'vram': payload.get('min_gpu_ram_gb', 16)})
+        raise AppError(
+            400,
+            "vast_no_datacenter_offer",
+            params={"dph": f"{float(max_dph or 0):.2f}", "vram": payload.get("min_gpu_ram_gb", 16)},
+        )
     if not offers:
-        raise AppError(400, 'vast_no_offer')
-    best = min(offers, key=lambda o: (o.get("dph_total") or 1e9))
+        raise AppError(400, "vast_no_offer")
+    best = min(offers, key=lambda o: o.get("dph_total") or 1e9)
     try:
         result = cloud_manager.rent_vast_instance(
             api_key,
@@ -270,12 +286,15 @@ def rent_training(payload: dict, _admin: dict = Depends(_admin)) -> dict:
             prepare_training=True,
         )
     except Exception as exc:  # noqa: BLE001
-        raise_mapped_error(400, 'cloud_vast_error', exc, logger=logger)
+        raise_mapped_error(400, "cloud_vast_error", exc, logger=logger)
     contract = result.get("contract_id")
     if contract is not None:
         cloud_manager.track_cloud_resource(
-            "vast", contract, owner_id=_admin.get("id"),
-            hourly_rate=best.get("dph_total"), metadata={"offer_id": best.get("id"), "purpose": "training"},
+            "vast",
+            contract,
+            owner_id=_admin.get("id"),
+            hourly_rate=best.get("dph_total"),
+            metadata={"offer_id": best.get("id"), "purpose": "training"},
         )
     return {
         "ok": True,
@@ -302,14 +321,17 @@ def control_vast(payload: dict, _admin: dict = Depends(_admin)) -> dict:
     action = payload.get("action", "stop").strip()
 
     if not api_key or not instance_id:
-        raise AppError(400, 'key_and_instance_required')
+        raise AppError(400, "key_and_instance_required")
 
     try:
         return cloud_manager.control_vast_instance(
-            api_key, int(instance_id), action, owner_id=_admin.get("id"),
+            api_key,
+            int(instance_id),
+            action,
+            owner_id=_admin.get("id"),
         )
     except Exception as exc:
-        raise_mapped_error(400, 'cloud_vast_error', exc, logger=logger)
+        raise_mapped_error(400, "cloud_vast_error", exc, logger=logger)
 
 
 # --- Vast.ai: guided first configuration ---------------------------------------
@@ -321,7 +343,7 @@ def vast_account(payload: dict, _admin: dict = Depends(_admin)) -> dict:
     try:
         return cloud_manager.vast_account(_credential(payload))
     except Exception as exc:
-        raise_mapped_error(400, 'cloud_vast_error', exc, logger=logger)
+        raise_mapped_error(400, "cloud_vast_error", exc, logger=logger)
 
 
 @router.get("/api/system/cloud/vast/ssh-key")
@@ -332,7 +354,7 @@ def get_vast_ssh_key(_admin: dict = Depends(_admin)) -> dict:
     try:
         key = cloud_manager.local_ssh_key()
     except Exception as exc:
-        raise_mapped_error(400, 'cloud_ssh_error', exc, logger=logger)
+        raise_mapped_error(400, "cloud_ssh_error", exc, logger=logger)
     return {
         "exists": key["exists"],
         "fingerprint": key["fingerprint"],
@@ -353,14 +375,14 @@ def ensure_vast_ssh_key(payload: dict, _admin: dict = Depends(_admin)) -> dict:
 
     api_key = _credential(payload)
     if not api_key:
-        raise AppError(400, 'vast_key_required')
+        raise AppError(400, "vast_key_required")
     try:
         result = cloud_manager.ensure_vast_ssh_key(api_key)
         instance_id = payload.get("instance_id")
         if instance_id:
             result["attached"] = cloud_manager.attach_vast_ssh_key(api_key, int(instance_id))
     except Exception as exc:
-        raise_mapped_error(400, 'cloud_ssh_error', exc, logger=logger)
+        raise_mapped_error(400, "cloud_ssh_error", exc, logger=logger)
     return result
 
 
@@ -372,11 +394,11 @@ def get_vast_instance(payload: dict, _admin: dict = Depends(_admin)) -> dict:
     api_key = _credential(payload)
     instance_id = payload.get("instance_id")
     if not api_key or not instance_id:
-        raise AppError(400, 'key_and_instance_required')
+        raise AppError(400, "key_and_instance_required")
     try:
         return cloud_manager.get_vast_instance(api_key, int(instance_id), owner_id=_admin.get("id"))
     except Exception as exc:
-        raise_mapped_error(400, 'cloud_vast_error', exc, logger=logger)
+        raise_mapped_error(400, "cloud_vast_error", exc, logger=logger)
 
 
 @router.post("/api/system/cloud/vast/hostkey")
@@ -387,14 +409,14 @@ def pin_vast_host_key(payload: dict, _admin: dict = Depends(_admin)) -> dict:
     host = str(payload.get("host") or "").strip()
     port = payload.get("port")
     if not host or not port:
-        raise AppError(400, 'ssh_host_port_required')
+        raise AppError(400, "ssh_host_port_required")
     try:
         return cloud_manager.pin_ssh_host_key(host, int(port))
     except ValueError as exc:
-        raise_mapped_error(400, 'cloud_ssh_error', exc, logger=logger)
+        raise_mapped_error(400, "cloud_ssh_error", exc, logger=logger)
     except Exception as exc:
         # 424, not 502: Cloudflare replaces an origin 502 with its own HTML page.
-        raise_mapped_error(424, 'cloud_ssh_error', exc, logger=logger)
+        raise_mapped_error(424, "cloud_ssh_error", exc, logger=logger)
 
 
 @router.get("/api/system/cloud/vast/monkeyocr-ref")
@@ -405,7 +427,7 @@ def resolve_monkeyocr_ref(_admin: dict = Depends(_admin)) -> dict:
     try:
         return cloud_manager.resolve_monkeyocr_ref()
     except Exception as exc:
-        raise_mapped_error(502, 'cloud_vast_error', exc, logger=logger)
+        raise_mapped_error(502, "cloud_vast_error", exc, logger=logger)
 
 
 @router.get("/api/system/cloud/vast/models")
@@ -428,7 +450,7 @@ def provision_vast_server(payload: dict, _admin: dict = Depends(_admin)) -> dict
     host = str(payload.get("host") or "").strip()
     port = payload.get("port")
     if not host or not port:
-        raise AppError(400, 'ssh_host_port_required')
+        raise AppError(400, "ssh_host_port_required")
     try:
         return cloud_manager.provision_vast_server(
             host,
@@ -441,13 +463,13 @@ def provision_vast_server(payload: dict, _admin: dict = Depends(_admin)) -> dict
             server_api_key=_credential(payload, "server_api_key", "server_credential_ref"),
         )
     except ValueError as exc:
-        raise_mapped_error(400, 'cloud_provision_error', exc, logger=logger)
+        raise_mapped_error(400, "cloud_provision_error", exc, logger=logger)
     # 409: the instance exists and answers, but does not let us in. An undifferentiated 502 cost
     # a whole rental to understand that the problem was the key.
     except cloud_manager.VastSshError as exc:
         raise_mapped_error(409, "cloud_ssh_error", exc, logger=logger)
     except Exception as exc:
-        raise_mapped_error(502, 'cloud_provision_error', exc, logger=logger)
+        raise_mapped_error(502, "cloud_provision_error", exc, logger=logger)
 
 
 @router.post("/api/system/cloud/vast/publish-checkpoint")
@@ -459,7 +481,7 @@ def publish_vast_checkpoint(payload: dict, _admin: dict = Depends(_admin)) -> di
     port = payload.get("port")
     adapter_id = str(payload.get("adapter_id") or "").strip()
     if not host or not port or not adapter_id:
-        raise AppError(400, 'ssh_host_port_model_required')
+        raise AppError(400, "ssh_host_port_model_required")
     try:
         return cloud_manager.publish_vast_checkpoint(
             host,
@@ -472,11 +494,11 @@ def publish_vast_checkpoint(payload: dict, _admin: dict = Depends(_admin)) -> di
             gpu_mem=str(payload.get("gpu_mem") or "0.90"),
         )
     except ValueError as exc:
-        raise_mapped_error(400, 'cloud_provision_error', exc, logger=logger)
+        raise_mapped_error(400, "cloud_provision_error", exc, logger=logger)
     except cloud_manager.VastSshError as exc:
         raise_mapped_error(409, "cloud_ssh_error", exc, logger=logger)
     except Exception as exc:
-        raise_mapped_error(502, 'cloud_provision_error', exc, logger=logger)
+        raise_mapped_error(502, "cloud_provision_error", exc, logger=logger)
 
 
 @router.post("/api/system/cloud/vast/ssh-check")
@@ -491,16 +513,18 @@ def check_vast_ssh(payload: dict, _admin: dict = Depends(_admin)) -> dict:
     host = str(payload.get("host") or "").strip()
     port = payload.get("port")
     if not host or not port:
-        raise AppError(400, 'ssh_host_port_required')
+        raise AppError(400, "ssh_host_port_required")
     try:
         return cloud_manager.check_ssh_access(
-            host, int(port), user=str(payload.get("user") or "root"),
+            host,
+            int(port),
+            user=str(payload.get("user") or "root"),
             attempts=int(payload.get("attempts") or 1),
         )
     except ValueError as exc:
-        raise_mapped_error(400, 'cloud_ssh_error', exc, logger=logger)
+        raise_mapped_error(400, "cloud_ssh_error", exc, logger=logger)
     except Exception as exc:
-        raise_mapped_error(502, 'cloud_ssh_error', exc, logger=logger)
+        raise_mapped_error(502, "cloud_ssh_error", exc, logger=logger)
 
 
 @router.post("/api/system/cloud/vast/provision/log")
@@ -511,18 +535,20 @@ def read_provision_log(payload: dict, _admin: dict = Depends(_admin)) -> dict:
     host = str(payload.get("host") or "").strip()
     port = payload.get("port")
     if not host or not port:
-        raise AppError(400, 'ssh_host_port_required')
+        raise AppError(400, "ssh_host_port_required")
     try:
         return cloud_manager.provision_log(
-            host, int(port), user=str(payload.get("user") or "root"),
+            host,
+            int(port),
+            user=str(payload.get("user") or "root"),
             lines=int(payload.get("lines") or 80),
         )
     except ValueError as exc:
-        raise_mapped_error(400, 'cloud_provision_error', exc, logger=logger)
+        raise_mapped_error(400, "cloud_provision_error", exc, logger=logger)
     except Exception as exc:
         # 424, not 502: Cloudflare replaces an origin 502 with its own HTML
         # page, and the wizard showed that page instead of the reason.
-        raise_mapped_error(424, 'cloud_provision_error', exc, logger=logger)
+        raise_mapped_error(424, "cloud_provision_error", exc, logger=logger)
 
 
 # --- Gestione Pod RunPod da UI -------------------------------------------------
@@ -533,13 +559,13 @@ def get_runpod_pods(payload: dict, _admin: dict = Depends(_admin)) -> dict:
 
     api_key = _credential(payload, "api_key", "credential_ref")
     if not api_key:
-        raise AppError(400, 'runpod_key_required')
+        raise AppError(400, "runpod_key_required")
 
     try:
         items = cloud_manager.list_runpod_pods(api_key, owner_id=_admin.get("id"))
         return {"items": items}
     except Exception as exc:
-        raise_mapped_error(400, 'cloud_runpod_error', exc, logger=logger)
+        raise_mapped_error(400, "cloud_runpod_error", exc, logger=logger)
 
 
 @router.post("/api/system/cloud/runpod/create")
@@ -560,10 +586,12 @@ def create_runpod(payload: dict, _admin: dict = Depends(_admin)) -> dict:
         )
         pod = result.get("pod") or {}
         if pod.get("id") is not None:
-            cloud_manager.track_cloud_resource("runpod", pod["id"], owner_id=_admin.get("id"), state="running")
+            cloud_manager.track_cloud_resource(
+                "runpod", pod["id"], owner_id=_admin.get("id"), state="running"
+            )
         return result
     except Exception as exc:
-        raise_mapped_error(400, 'cloud_runpod_error', exc, logger=logger)
+        raise_mapped_error(400, "cloud_runpod_error", exc, logger=logger)
 
 
 @router.post("/api/system/cloud/runpod/control")
@@ -576,14 +604,17 @@ def control_runpod(payload: dict, _admin: dict = Depends(_admin)) -> dict:
     action = payload.get("action", "stop").strip()
 
     if not api_key or not pod_id:
-        raise AppError(400, 'key_and_pod_required')
+        raise AppError(400, "key_and_pod_required")
 
     try:
         return cloud_manager.control_runpod_pod(
-            api_key, str(pod_id), action, owner_id=_admin.get("id"),
+            api_key,
+            str(pod_id),
+            action,
+            owner_id=_admin.get("id"),
         )
     except Exception as exc:
-        raise_mapped_error(400, 'cloud_runpod_error', exc, logger=logger)
+        raise_mapped_error(400, "cloud_runpod_error", exc, logger=logger)
 
 
 # --- Gestione Modal Serverless da UI -------------------------------------------
@@ -595,7 +626,7 @@ def get_modal_status(template: str | None = None, _admin: dict = Depends(_admin)
     try:
         return modal_manager.status(template)
     except ValueError as exc:
-        raise_mapped_error(400, 'cloud_modal_error', exc, logger=logger)
+        raise_mapped_error(400, "cloud_modal_error", exc, logger=logger)
 
 
 @router.post("/api/system/cloud/modal/setup")
@@ -604,9 +635,9 @@ def start_modal_setup(_admin: dict = Depends(_admin)) -> dict:
     from ..services import modal_manager
 
     try:
-      modal_manager.start_setup(owner_id=_admin.get("id"))
+        modal_manager.start_setup(owner_id=_admin.get("id"))
     except RuntimeError as exc:
-        raise_mapped_error(409, 'cloud_conflict', exc, logger=logger)
+        raise_mapped_error(409, "cloud_conflict", exc, logger=logger)
     return {"ok": True, "status": modal_manager.status()}
 
 
@@ -625,7 +656,9 @@ def start_modal_deploy(payload: dict, _admin: dict = Depends(_admin)) -> dict:
         )
     except (RuntimeError, ValueError) as exc:
         code = 409 if isinstance(exc, RuntimeError) else 400
-        raise_mapped_error(code, "cloud_conflict" if code == 409 else "cloud_modal_error", exc, logger=logger)
+        raise_mapped_error(
+            code, "cloud_conflict" if code == 409 else "cloud_modal_error", exc, logger=logger
+        )
     return {"ok": True, "status": modal_manager.status(template_id)}
 
 
@@ -636,7 +669,7 @@ def publish_modal_checkpoint(payload: dict, _admin: dict = Depends(_admin)) -> d
 
     adapter_id = str(payload.get("adapter_id") or "").strip()
     if not adapter_id:
-        raise AppError(400, 'finetuned_model_required')
+        raise AppError(400, "finetuned_model_required")
     try:
         modal_manager.start_checkpoint_deploy(
             adapter_id,
@@ -646,7 +679,9 @@ def publish_modal_checkpoint(payload: dict, _admin: dict = Depends(_admin)) -> d
         )
     except (RuntimeError, ValueError) as exc:
         code = 409 if isinstance(exc, RuntimeError) else 400
-        raise_mapped_error(code, "cloud_conflict" if code == 409 else "cloud_modal_error", exc, logger=logger)
+        raise_mapped_error(
+            code, "cloud_conflict" if code == 409 else "cloud_modal_error", exc, logger=logger
+        )
     return {"ok": True, "status": modal_manager.status("monkeyocrv2")}
 
 
@@ -660,5 +695,7 @@ def stop_modal_app(payload: dict, _admin: dict = Depends(_admin)) -> dict:
         modal_manager.stop_app(template_id=template_id, owner_id=_admin.get("id"))
     except (RuntimeError, ValueError) as exc:
         code = 409 if isinstance(exc, RuntimeError) else 400
-        raise_mapped_error(code, "cloud_conflict" if code == 409 else "cloud_modal_error", exc, logger=logger)
+        raise_mapped_error(
+            code, "cloud_conflict" if code == 409 else "cloud_modal_error", exc, logger=logger
+        )
     return {"ok": True, "status": modal_manager.status(template_id)}

@@ -1,17 +1,23 @@
 import { useEffect, useMemo, useRef, useState } from 'react'
 import { useNavigate, useParams, useSearchParams } from 'react-router'
-import { apiGet, apiPatch, apiPut } from '../lib/api'
-import type { BlockOut, PageItem, TableGrid, TableSaveOut } from '../lib/types'
-import { ErrorNotice } from '../app/ui'
 import { IconPrev, IconTable } from '../app/icons'
+import { projectPath } from '../app/projectPaths'
+import { ErrorNotice } from '../app/ui'
+import { useI18n } from '../i18n'
+import { apiGet, apiPatch, apiPut } from '../lib/api'
+import { API_BASE } from '../lib/endpoints'
+import { cleanRelPath } from '../lib/pageLabel'
+import type { BlockOut, PageItem, TableGrid, TableSaveOut } from '../lib/types'
 import { VerifiedToggle } from '../studio/components/ContentPane'
 import { TableWorkspacePanel } from '../studio/components/TableWorkspacePanel'
-import { useI18n } from '../i18n'
-import { API_BASE } from '../lib/endpoints'
-import { projectPath } from '../app/projectPaths'
-import { cleanRelPath } from '../lib/pageLabel'
 
-export default function TableWorkspacePage({ block, page: initialPage }: { block?: BlockOut; page?: PageItem | null }) {
+export default function TableWorkspacePage({
+  block,
+  page: initialPage,
+}: {
+  block?: BlockOut
+  page?: PageItem | null
+}) {
   const { blockId = '' } = useParams()
   const [params] = useSearchParams()
   const { t } = useI18n()
@@ -22,7 +28,10 @@ export default function TableWorkspacePage({ block, page: initialPage }: { block
   const projectForPage = block?.project_id ?? (Number(params.get('project')) || null)
   const [loadedPage, setLoadedPage] = useState<PageItem | null>(initialPage ?? null)
   useEffect(() => {
-    if (initialPage) { setLoadedPage(initialPage); return }
+    if (initialPage) {
+      setLoadedPage(initialPage)
+      return
+    }
     if (!pageId || !projectForPage) return
     let alive = true
     void apiGet<{ items: PageItem[] }>(`/projects/${projectForPage}/pages`)
@@ -32,16 +41,20 @@ export default function TableWorkspacePage({ block, page: initialPage }: { block
         setLoadedPage(found)
       })
       .catch(() => {})
-    return () => { alive = false }
+    return () => {
+      alive = false
+    }
   }, [initialPage, pageId, projectForPage])
   const page = initialPage ?? loadedPage
   const width = Number(params.get('width')) || 0
   const height = Number(params.get('height')) || 0
   const imageSize = width > 0 && height > 0 ? { w: width, h: height } : null
-  const imageUrl = useMemo(() => pageId ? `${API_BASE}/pages/${pageId}/preview` : null, [pageId])
+  const imageUrl = useMemo(() => (pageId ? `${API_BASE}/pages/${pageId}/preview` : null), [pageId])
   const navigate = useNavigate()
   const flushRef = useRef<(() => Promise<void>) | null>(null)
-  const [confirmed, setConfirmed] = useState(block ? Boolean(block.confirmed) : params.get('confirmed') === '1')
+  const [confirmed, setConfirmed] = useState(
+    block ? Boolean(block.confirmed) : params.get('confirmed') === '1',
+  )
   // Opened from Studio as a secondary window: returning closes/focuses the Studio tab instead of duplicating it.
   const fromStudio = Boolean(window.opener && !window.opener.closed)
   const studioUrl = projectForPage
@@ -49,15 +62,28 @@ export default function TableWorkspacePage({ block, page: initialPage }: { block
     : '/progetti'
   const queryTitle = params.get('title')?.trim() || null
   const pageTitle = page ? cleanRelPath(page.rel_path) : queryTitle
-  const pageNum = page ? (page.pdf_page != null ? ` · p. ${page.pdf_page}` : page.page_no ? ` · p. ${page.page_no}` : '') : ''
+  const pageNum = page
+    ? page.pdf_page != null
+      ? ` · p. ${page.pdf_page}`
+      : page.page_no
+        ? ` · p. ${page.page_no}`
+        : ''
+    : ''
   const closeAndReturn = async () => {
     try {
       await flushRef.current?.()
-      if (!fromStudio) { navigate(studioUrl); return }
+      if (!fromStudio) {
+        navigate(studioUrl)
+        return
+      }
       window.opener?.focus()
       window.close()
-      window.setTimeout(() => { if (!window.closed) navigate(studioUrl) }, 200)
-    } catch (e) { setError(e) }
+      window.setTimeout(() => {
+        if (!window.closed) navigate(studioUrl)
+      }, 200)
+    } catch (e) {
+      setError(e)
+    }
   }
 
   if (!Number.isInteger(serverId) || serverId < 1) {
@@ -72,7 +98,10 @@ export default function TableWorkspacePage({ block, page: initialPage }: { block
     channel.close()
   }
   const saveTable = async (_id: number, grid: TableGrid) => {
-    const out = await apiPut<TableSaveOut>(`/blocks/${serverId}/table?expected_revision=${revision.current}`, grid)
+    const out = await apiPut<TableSaveOut>(
+      `/blocks/${serverId}/table?expected_revision=${revision.current}`,
+      grid,
+    )
     if (out.annotation_revision != null) revision.current = out.annotation_revision
     notifyStudio({ revision: out.annotation_revision })
     return out.otsl
@@ -81,7 +110,10 @@ export default function TableWorkspacePage({ block, page: initialPage }: { block
     setConfirmed(next)
     try {
       await flushRef.current?.()
-      const out = await apiPatch<BlockOut>(`/blocks/${serverId}?expected_revision=${revision.current}`, { confirmed: next })
+      const out = await apiPatch<BlockOut>(
+        `/blocks/${serverId}?expected_revision=${revision.current}`,
+        { confirmed: next },
+      )
       if (out.annotation_revision != null) revision.current = out.annotation_revision
       notifyStudio({ revision: out.annotation_revision, blockId: serverId, confirmed: next })
     } catch (e) {
@@ -89,7 +121,6 @@ export default function TableWorkspacePage({ block, page: initialPage }: { block
       setConfirmed(!next)
     }
   }
-
 
   return (
     <main className="flex h-[100dvh] min-h-0 flex-col overflow-hidden bg-[color:var(--color-sheet)]">
@@ -107,7 +138,13 @@ export default function TableWorkspacePage({ block, page: initialPage }: { block
         <IconTable size={14} />
         <h1 className="min-w-0 truncate text-[13px] font-semibold">
           {t('table.workspaceTitle')}
-          {pageTitle && <span className="font-normal text-[color:var(--color-ink-2)]"> · {pageTitle}{pageNum}</span>}
+          {pageTitle && (
+            <span className="font-normal text-[color:var(--color-ink-2)]">
+              {' '}
+              · {pageTitle}
+              {pageNum}
+            </span>
+          )}
         </h1>
         <div className="ml-auto shrink-0">
           <VerifiedToggle checked={confirmed} onChange={(v) => void setVerified(v)} compact />

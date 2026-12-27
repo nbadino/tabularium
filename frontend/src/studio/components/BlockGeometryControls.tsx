@@ -1,7 +1,12 @@
 import { IconDown, IconMinus, IconNext, IconPlus, IconPrev, IconUp } from '../../app/icons'
 import { useI18n } from '../../i18n'
 import { bboxPoints, type Pt } from '../../lib/coords'
-import { moveBlockPoints, nudgeResizeBlockPoints, resizeBlockPoints, type Size } from '../canvasGeometry'
+import {
+  moveBlockPoints,
+  nudgeResizeBlockPoints,
+  resizeBlockPoints,
+  type Size,
+} from '../canvasGeometry'
 import type { DisplayBlock } from '../types'
 
 export interface BlockGeometryControlsProps {
@@ -44,14 +49,18 @@ export default function BlockGeometryControls({
     if (next === block.points) return
     onUpdateBlock(block.id, next)
     const nextBox = bboxPoints(next)
-    onAnnounce?.(t('canvas.announceBlockMoved', { x: Math.round(nextBox.x), y: Math.round(nextBox.y) }))
+    onAnnounce?.(
+      t('canvas.announceBlockMoved', { x: Math.round(nextBox.x), y: Math.round(nextBox.y) }),
+    )
   }
 
   const commitResizeDelta = (dw: number, dh: number) => {
     const next = nudgeResizeBlockPoints(block.points, block.kind, dw, dh, imageNatural)
     onUpdateBlock(block.id, next)
     const nextBox = bboxPoints(next)
-    onAnnounce?.(t('canvas.announceBlockResized', { w: Math.round(nextBox.w), h: Math.round(nextBox.h) }))
+    onAnnounce?.(
+      t('canvas.announceBlockResized', { w: Math.round(nextBox.w), h: Math.round(nextBox.h) }),
+    )
   }
 
   const commitField = (field: 'x' | 'y' | 'w' | 'h', raw: string) => {
@@ -67,9 +76,13 @@ export default function BlockGeometryControls({
     onUpdateBlock(block.id, next)
     const clamped = bboxPoints(next)
     if (field === 'x' || field === 'y') {
-      onAnnounce?.(t('canvas.announceBlockMoved', { x: Math.round(clamped.x), y: Math.round(clamped.y) }))
+      onAnnounce?.(
+        t('canvas.announceBlockMoved', { x: Math.round(clamped.x), y: Math.round(clamped.y) }),
+      )
     } else {
-      onAnnounce?.(t('canvas.announceBlockResized', { w: Math.round(clamped.w), h: Math.round(clamped.h) }))
+      onAnnounce?.(
+        t('canvas.announceBlockResized', { w: Math.round(clamped.w), h: Math.round(clamped.h) }),
+      )
     }
   }
 

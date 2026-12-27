@@ -1,4 +1,5 @@
 """`configured` tells a model the user chose apart from the built-in default endpoint."""
+
 from __future__ import annotations
 
 from app.services import inference as infmod
@@ -12,7 +13,9 @@ def test_fresh_install_is_not_configured():
 
 def test_saved_endpoint_or_provider_counts_as_configured():
     assert infmod.is_configured({"inference_url": "https://x.modal.run/v1"}, None, {}) is True
-    assert infmod.is_configured({"inference_provider": "vast"}, {"name": "legacy-active"}, {}) is True
+    assert (
+        infmod.is_configured({"inference_provider": "vast"}, {"name": "legacy-active"}, {}) is True
+    )
 
 
 def test_activated_profile_counts_as_configured():
@@ -24,8 +27,8 @@ def test_environment_endpoint_counts_as_configured():
 
 
 def test_config_and_api_expose_configured(monkeypatch):
-    from fastapi.testclient import TestClient
     from app.main import app
+    from fastapi.testclient import TestClient
 
     monkeypatch.setattr(infmod, "is_configured", lambda *_a, **_k: False)
     assert infmod.get_inference_config()["configured"] is False
@@ -39,16 +42,26 @@ def test_unlimited_ocr_2_is_not_taken_for_version_1(monkeypatch):
     would have used version 1's protocol and parser."""
     from app.services import inference
 
-    assert inference._adapter_for_endpoint("Unlimited-OCR-2", "http://127.0.0.1:58237/v1") == "unlimited-ocr-2"
-    assert inference._adapter_for_endpoint("Unlimited-OCR", "http://127.0.0.1:9/v1") is None  # removed model
+    assert (
+        inference._adapter_for_endpoint("Unlimited-OCR-2", "http://127.0.0.1:58237/v1")
+        == "unlimited-ocr-2"
+    )
+    assert (
+        inference._adapter_for_endpoint("Unlimited-OCR", "http://127.0.0.1:9/v1") is None
+    )  # removed model
 
 
 def test_the_saved_adapter_wins_over_a_guess_from_the_name(tmp_path, monkeypatch):
     from app.services import inference
 
-    inference.save_inference_config({
-        "url": "http://127.0.0.1:58237/v1", "model": "unlimited-ocr-something",
-        "adapter_id": "unlimited-ocr-2", "provider": "vast", "enabled": True,
-    })
+    inference.save_inference_config(
+        {
+            "url": "http://127.0.0.1:58237/v1",
+            "model": "unlimited-ocr-something",
+            "adapter_id": "unlimited-ocr-2",
+            "provider": "vast",
+            "enabled": True,
+        }
+    )
     assert inference.get_inference_config()["adapter_id"] == "unlimited-ocr-2"
     assert inference.get_vllm_client().adapter.adapter_id == "unlimited-ocr-2"

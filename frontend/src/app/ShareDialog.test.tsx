@@ -1,6 +1,6 @@
-import { afterEach, describe, expect, it, vi } from 'vitest'
 import { cleanup, fireEvent, render, screen, waitFor } from '@testing-library/react'
 import { MemoryRouter } from 'react-router'
+import { afterEach, describe, expect, it, vi } from 'vitest'
 
 const h = vi.hoisted(() => ({
   isAdmin: true,
@@ -91,11 +91,18 @@ describe('ShareDialog', () => {
   })
 
   it('shows an explicit message and an admin link when there are no other users', async () => {
-    h.members = [{ user_id: 1, username: 'owner', email: 'owner@x.it', role: 'owner', active: true }]
+    h.members = [
+      { user_id: 1, username: 'owner', email: 'owner@x.it', role: 'owner', active: true },
+    ]
     h.candidates = []
     renderDialog()
-    await waitFor(() => expect(screen.getByText(/Nessun altro utente disponibile/i)).toBeInTheDocument())
-    expect(screen.getByRole('link', { name: /Gestisci utenti/i })).toHaveAttribute('href', '/utenti')
+    await waitFor(() =>
+      expect(screen.getByText(/Nessun altro utente disponibile/i)).toBeInTheDocument(),
+    )
+    expect(screen.getByRole('link', { name: /Gestisci utenti/i })).toHaveAttribute(
+      'href',
+      '/utenti',
+    )
   })
 
   it('uses shared Select for member roles: arrow/Escape traversal does not call apiPut or close modal, explicit pick calls apiPut once', async () => {
@@ -121,7 +128,9 @@ describe('ShareDialog', () => {
     const listbox2 = await screen.findByRole('listbox', { name: 'Ruolo di bella' })
     fireEvent.click(listbox2.querySelector<HTMLButtonElement>('[data-value="viewer"]')!)
     await waitFor(() => expect(h.calls).toHaveLength(1))
-    expect(h.calls[0]).toMatchObject({ url: '/projects/1/members/2', body: { user_id: 2, role: 'viewer' } })
+    expect(h.calls[0]).toMatchObject({
+      url: '/projects/1/members/2',
+      body: { user_id: 2, role: 'viewer' },
+    })
   })
-
 })

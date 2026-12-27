@@ -6,12 +6,14 @@ the model's spec. What remains is *validation*, which is still per-model and is 
 replaced by a declared field schema (P2b); this test keeps it from growing in the
 meantime.
 """
+
 from __future__ import annotations
 
 import inspect
 import re
 
 from app.services import model_settings
+
 
 def _branch_count(source: str) -> int:
     # A branch compares the id with literal values; iterating over a dict keyed by

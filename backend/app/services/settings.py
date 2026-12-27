@@ -4,9 +4,9 @@ Saved as JSON in the `meta` table (key `app_settings`), with defaults derived fr
 environment on the first start. The admin changes them from the Settings page; the UI uses `GET
 /api/settings` (public, for the gating) and `PUT /api/settings` (admin only).
 """
+
 from __future__ import annotations
 
-import json
 import re
 
 from .. import config
@@ -15,6 +15,7 @@ from . import vault
 
 _SETTINGS_KEY = "app_settings"
 _DOMAIN = re.compile(r"^[a-z0-9]([a-z0-9.-]*[a-z0-9])?$")
+
 
 # Defaults derived from the environment: the instance is born consistent with the env vars.
 def _defaults() -> dict:

@@ -4,13 +4,13 @@
  */
 import { useEffect, useState } from 'react'
 import { Link } from 'react-router'
-import type { PageItem } from '../lib/types'
-import { statusLabel, STATUS_RANK, STATUS_TONE } from '../lib/vocab'
-import { pageLabel, pageShortLabel } from '../lib/pageLabel'
-import { API_BASE } from '../lib/endpoints'
 import { useI18n } from '../i18n'
-import { Badge, Field, Loading } from './ui'
+import { API_BASE } from '../lib/endpoints'
+import { pageLabel, pageShortLabel } from '../lib/pageLabel'
+import type { PageItem } from '../lib/types'
+import { STATUS_RANK, STATUS_TONE, statusLabel } from '../lib/vocab'
 import { projectPath } from './projectPaths'
+import { Badge, Field, Loading } from './ui'
 
 /** Not a state: the pages carrying model drafts nobody has checked yet. */
 const DRAFTS_FILTER = '__drafts'
@@ -35,21 +35,34 @@ function PageCell({ page, selection }: { page: PageItem; selection?: WallSelecti
       className="relative overflow-hidden rounded-[var(--radius-md)] border border-[color:var(--color-rule)] bg-[color:var(--color-sheet)] data-[checked]:border-[color:var(--color-sig)] data-[checked]:ring-1 data-[checked]:ring-[color:var(--color-sig)]"
       data-checked={checked || undefined}
       draggable={selection ? true : undefined}
-      onDragStart={selection ? (e) => {
-        // Dragging a selected page moves the whole selection; any other page moves alone.
-        const ids = checked ? [...selection.selected] : [page.id]
-        e.dataTransfer.setData(PAGES_MIME, JSON.stringify(ids))
-        e.dataTransfer.effectAllowed = 'move'
-      } : undefined}
+      onDragStart={
+        selection
+          ? (e) => {
+              // Dragging a selected page moves the whole selection; any other page moves alone.
+              const ids = checked ? [...selection.selected] : [page.id]
+              e.dataTransfer.setData(PAGES_MIME, JSON.stringify(ids))
+              e.dataTransfer.effectAllowed = 'move'
+            }
+          : undefined
+      }
     >
       {selection && (
         <label className="absolute left-1.5 top-1.5 z-10 flex items-center rounded-[var(--radius-sm)] border border-[color:var(--color-rule)] bg-[color:var(--color-sheet)]/95 p-0.5 shadow-xs">
-          <input type="checkbox" checked={checked} onChange={() => selection.onToggle(page.id)} aria-label={t('collections.selectPage', { page: pageLabel(page) })} />
+          <input
+            type="checkbox"
+            checked={checked}
+            onChange={() => selection.onToggle(page.id)}
+            aria-label={t('collections.selectPage', { page: pageLabel(page) })}
+          />
         </label>
       )}
-      <Link to={projectPath(page.project_id, 'studio', { page: page.id })} className="block text-[color:var(--color-ink)] no-underline hover:bg-[color:var(--color-fill)]">
+      <Link
+        to={projectPath(page.project_id, 'studio', { page: page.id })}
+        className="block text-[color:var(--color-ink)] no-underline hover:bg-[color:var(--color-fill)]"
+      >
         <div className="lighttable aspect-[3/4] overflow-hidden">
-          <img data-fade
+          <img
+            data-fade
             src={`${API_BASE}/pages/${page.id}/thumbnail`}
             alt={t('home.thumbnailAlt', { path: page.rel_path })}
             loading="lazy"
@@ -57,7 +70,10 @@ function PageCell({ page, selection }: { page: PageItem; selection?: WallSelecti
           />
         </div>
         <div className="flex flex-col gap-1 border-t border-[color:var(--color-rule)] px-2 py-1.5">
-          <span className="mono min-w-0 truncate text-[11px] text-[color:var(--color-ink-2)]" title={pageLabel(page)}>
+          <span
+            className="mono min-w-0 truncate text-[11px] text-[color:var(--color-ink-2)]"
+            title={pageLabel(page)}
+          >
             {pageShortLabel(page)}
           </span>
           <div className="flex items-center">
@@ -74,7 +90,15 @@ function PageCell({ page, selection }: { page: PageItem; selection?: WallSelecti
   )
 }
 
-export function PageWall({ pages, loading, selection }: { pages: PageItem[]; loading: boolean; selection?: WallSelection }) {
+export function PageWall({
+  pages,
+  loading,
+  selection,
+}: {
+  pages: PageItem[]
+  loading: boolean
+  selection?: WallSelection
+}) {
   const { t } = useI18n()
   const [filter, setFilter] = useState('')
   const [query, setQuery] = useState('')
@@ -92,21 +116,23 @@ export function PageWall({ pages, loading, selection }: { pages: PageItem[]; loa
   const statuses = Object.keys(counts).sort((a, b) => (STATUS_RANK[a] ?? 9) - (STATUS_RANK[b] ?? 9))
   const q = query.trim().toLocaleLowerCase()
   const shown = sorted
-    .filter((p) => (
+    .filter((p) =>
       filter === DRAFTS_FILTER
         ? (p.drafts ?? 0) > 0
         : filter === 'new'
           ? p.status === 'new' && (p.drafts ?? 0) === 0
           : filter
             ? p.status === filter
-            : true
-    ))
+            : true,
+    )
     .filter((p) => !q || pageLabel(p).toLocaleLowerCase().includes(q))
 
   const shownIds = shown.map((p) => p.id)
-  const allShownSelected = selection != null && shownIds.length > 0 && shownIds.every((id) => selection.selected.has(id))
+  const allShownSelected =
+    selection != null && shownIds.length > 0 && shownIds.every((id) => selection.selected.has(id))
 
-  const chip = (active: boolean) => `btn btn-sm ${active ? '!border-[color:var(--color-ink)] !bg-[color:var(--color-ink)] !text-white' : ''}`
+  const chip = (active: boolean) =>
+    `btn btn-sm ${active ? '!border-[color:var(--color-ink)] !bg-[color:var(--color-ink)] !text-white' : ''}`
 
   if (loading) return <Loading label={t('common.loading')} />
   return (
@@ -115,16 +141,32 @@ export function PageWall({ pages, loading, selection }: { pages: PageItem[]; loa
         {/* With one state there is nothing to filter. */}
         {statuses.length + (withDrafts > 0 ? 1 : 0) > 1 && (
           <div className="flex flex-wrap items-center gap-1">
-            <button type="button" onClick={() => setFilter('')} aria-pressed={filter === ''} className={chip(filter === '')}>
+            <button
+              type="button"
+              onClick={() => setFilter('')}
+              aria-pressed={filter === ''}
+              className={chip(filter === '')}
+            >
               {t('home.all', { n: pages.length })}
             </button>
             {withDrafts > 0 && (
-              <button type="button" onClick={() => setFilter(filter === DRAFTS_FILTER ? '' : DRAFTS_FILTER)} aria-pressed={filter === DRAFTS_FILTER} className={chip(filter === DRAFTS_FILTER)}>
+              <button
+                type="button"
+                onClick={() => setFilter(filter === DRAFTS_FILTER ? '' : DRAFTS_FILTER)}
+                aria-pressed={filter === DRAFTS_FILTER}
+                className={chip(filter === DRAFTS_FILTER)}
+              >
                 {t('home.withDrafts', { n: withDrafts })}
               </button>
             )}
             {statuses.map((s) => (
-              <button key={s} type="button" onClick={() => setFilter(filter === s ? '' : s)} aria-pressed={filter === s} className={chip(filter === s)}>
+              <button
+                key={s}
+                type="button"
+                onClick={() => setFilter(filter === s ? '' : s)}
+                aria-pressed={filter === s}
+                className={chip(filter === s)}
+              >
                 {statusLabel(s)} {counts[s]}
               </button>
             ))}
@@ -136,28 +178,58 @@ export function PageWall({ pages, loading, selection }: { pages: PageItem[]; loa
             className="btn btn-sm"
             onClick={() => selection.onSelect(allShownSelected ? [] : shownIds)}
           >
-            {allShownSelected ? t('collections.selectNone') : t('collections.selectAll', { n: shown.length })}
+            {allShownSelected
+              ? t('collections.selectNone')
+              : t('collections.selectAll', { n: shown.length })}
           </button>
         )}
         {pages.length > 0 && (
           <div className="ml-auto w-full max-w-xs">
             <Field label={t('recognition.filterPages')}>
-              <input type="search" className="fld" value={query} onChange={(e) => setQuery(e.target.value)} placeholder={t('recognition.filterPagesHint')} />
+              <input
+                type="search"
+                className="fld"
+                value={query}
+                onChange={(e) => setQuery(e.target.value)}
+                placeholder={t('recognition.filterPagesHint')}
+              />
             </Field>
           </div>
         )}
       </div>
       {shown.length > 0 ? (
         <ul className="cascade grid grid-cols-2 gap-3 sm:grid-cols-3 lg:grid-cols-4 xl:grid-cols-5">
-          {shown.slice(0, limit).map((p) => <PageCell key={p.id} page={p} selection={selection} />)}
+          {shown.slice(0, limit).map((p) => (
+            <PageCell key={p.id} page={p} selection={selection} />
+          ))}
         </ul>
       ) : (
         <div className="flex flex-col items-start gap-2 py-6">
-          <p className="text-[13px] font-semibold">{q ? t('recognition.noFilteredPages') : t('home.emptyNoPageInState', { state: filter === DRAFTS_FILTER ? t('home.withDrafts', { n: 0 }) : statusLabel(filter) })}</p>
-          <button type="button" onClick={() => { setFilter(''); setQuery('') }} className="btn">{t('home.showAll')}</button>
+          <p className="text-[13px] font-semibold">
+            {q
+              ? t('recognition.noFilteredPages')
+              : t('home.emptyNoPageInState', {
+                  state:
+                    filter === DRAFTS_FILTER ? t('home.withDrafts', { n: 0 }) : statusLabel(filter),
+                })}
+          </p>
+          <button
+            type="button"
+            onClick={() => {
+              setFilter('')
+              setQuery('')
+            }}
+            className="btn"
+          >
+            {t('home.showAll')}
+          </button>
         </div>
       )}
-      {shown.length > limit && <button type="button" className="btn mt-3" onClick={() => setLimit((n) => n + BATCH)}>{t('recognition.showMorePages', { n: shown.length - limit })}</button>}
+      {shown.length > limit && (
+        <button type="button" className="btn mt-3" onClick={() => setLimit((n) => n + BATCH)}>
+          {t('recognition.showMorePages', { n: shown.length - limit })}
+        </button>
+      )}
     </div>
   )
 }

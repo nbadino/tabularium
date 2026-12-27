@@ -1,24 +1,33 @@
-import { useEffect, useState } from 'react'
 import { useQuery, useQueryClient } from '@tanstack/react-query'
-import { projectPath } from '../app/projectPaths'
+import { useEffect, useState } from 'react'
 import { Link } from 'react-router'
-import { apiGet, apiPost } from '../lib/api'
-import { POLLING_QUERY_DEFAULTS, queryKeys } from '../lib/queries'
-import { describeError } from '../lib/errors'
-import type { EvalPage, EvalReport } from '../lib/types'
-import { pages } from '../lib/vocab'
-import { Collapsible, ErrorNotice, Field, Loading, Module, Notice, WarnNotice, PageHeader } from '../app/ui'
-import { evaluationHeadline } from '../lib/evaluationHeadline'
+import { useProjects, useRouteProjectId, writeActiveProject } from '../app/activeProject'
+import { scopeLabel } from '../app/collections'
+import { IconEvaluate, IconPlayground } from '../app/icons'
+import { setInference, testInferenceConnection, useInference } from '../app/inference'
+import { useModelNames } from '../app/models/names'
 import { PipelineStrip } from '../app/PipelineView'
 import { buildPipeline, usePipelineState } from '../app/pipeline'
-import { useProjects, useRouteProjectId, writeActiveProject } from '../app/activeProject'
-import { setInference, testInferenceConnection, useInference } from '../app/inference'
-import { IconEvaluate, IconPlayground } from '../app/icons'
-import { useI18n, tn } from '../i18n'
-import { scopeLabel } from '../app/collections'
-import { pageLabel } from '../lib/pageLabel'
-import { useModelNames } from '../app/models/names'
+import { projectPath } from '../app/projectPaths'
+import {
+  Collapsible,
+  ErrorNotice,
+  Field,
+  Loading,
+  Module,
+  Notice,
+  PageHeader,
+  WarnNotice,
+} from '../app/ui'
+import { tn, useI18n } from '../i18n'
+import { apiGet, apiPost } from '../lib/api'
 import { API_BASE } from '../lib/endpoints'
+import { describeError } from '../lib/errors'
+import { evaluationHeadline } from '../lib/evaluationHeadline'
+import { pageLabel } from '../lib/pageLabel'
+import { POLLING_QUERY_DEFAULTS, queryKeys } from '../lib/queries'
+import type { EvalPage, EvalReport } from '../lib/types'
+import { pages } from '../lib/vocab'
 
 type EvalStatus = {
   state: 'idle' | 'running' | 'done' | 'error'
@@ -71,10 +80,17 @@ export default function EvaluationPage() {
     setLocalStartAllowed(false)
     apiGet<{ items: { adapter_id: string; local?: { runnable: boolean } }[] }>('/models')
       .then(({ items }) => {
-        if (active) setLocalStartAllowed(items.find((item) => item.adapter_id === inference.adapterId)?.local?.runnable === true)
+        if (active)
+          setLocalStartAllowed(
+            items.find((item) => item.adapter_id === inference.adapterId)?.local?.runnable === true,
+          )
       })
-      .catch(() => { /* Keep model setup available when runtime capabilities cannot be loaded. */ })
-    return () => { active = false }
+      .catch(() => {
+        /* Keep model setup available when runtime capabilities cannot be loaded. */
+      })
+    return () => {
+      active = false
+    }
   }, [inference.adapterId])
 
   const onProject = (pid: number | '') => {
@@ -111,7 +127,14 @@ export default function EvaluationPage() {
         if (signal.aborted || (e instanceof Error && e.name === 'AbortError')) throw e
         const msg = describeError(e).messaggio
         setInference({ available: false, error: msg })
-        return { ok: false, url: inference.url, model: inference.model, models_available: [], latency_ms: null, error: msg }
+        return {
+          ok: false,
+          url: inference.url,
+          model: inference.model,
+          models_available: [],
+          latency_ms: null,
+          error: msg,
+        }
       }
     },
     // Stop periodic live probing once the endpoint is reachable and idle; Layout's shared
@@ -223,7 +246,9 @@ export default function EvaluationPage() {
   }, [projectId, running])
 
   const project = projects.find((p) => p.id === projectId) ?? null
-  const { workflow, dataset, training } = usePipelineState(projectId === '' ? null : projectId, { runs: false })
+  const { workflow, dataset, training } = usePipelineState(projectId === '' ? null : projectId, {
+    runs: false,
+  })
   const stages = buildPipeline({ project, workflow, dataset, training })
   const trainingReady = workflow?.has_finished_training === true
   const inferenceReady = inference.enabled && inference.available
@@ -240,11 +265,16 @@ export default function EvaluationPage() {
     <div className="p-3">
       <PageHeader
         title={t('evaluate.title')}
-        aux={projectId !== '' ? (
-          <Link to={projectPath(Number(projectId), 'fine-tuning/confronta')} className="btn btn-sm no-underline">
-            {t('benchmark.title')}
-          </Link>
-        ) : undefined}
+        aux={
+          projectId !== '' ? (
+            <Link
+              to={projectPath(Number(projectId), 'fine-tuning/confronta')}
+              className="btn btn-sm no-underline"
+            >
+              {t('benchmark.title')}
+            </Link>
+          ) : undefined
+        }
       />
 
       {error != null && (
@@ -269,20 +299,20 @@ export default function EvaluationPage() {
         <Module tab={t('evaluate.run')}>
           <div className="grid gap-3 sm:grid-cols-2">
             {routeProjectId == null && (
-            <Field label={t('evaluate.project')}>
-              <select
-                value={projectId}
-                onChange={(e) => onProject(e.target.value === '' ? '' : Number(e.target.value))}
-                className="fld"
-              >
-                <option value="">{t('common.chooseProject')}</option>
-                {projects.map((p) => (
-                  <option key={p.id} value={p.id}>
-                    {p.name}
-                  </option>
-                ))}
-              </select>
-            </Field>
+              <Field label={t('evaluate.project')}>
+                <select
+                  value={projectId}
+                  onChange={(e) => onProject(e.target.value === '' ? '' : Number(e.target.value))}
+                  className="fld"
+                >
+                  <option value="">{t('common.chooseProject')}</option>
+                  {projects.map((p) => (
+                    <option key={p.id} value={p.id}>
+                      {p.name}
+                    </option>
+                  ))}
+                </select>
+              </Field>
             )}
             <div className="flex items-end pb-1.5">
               <label className="flex cursor-pointer items-center gap-2 text-[12px]">
@@ -297,9 +327,14 @@ export default function EvaluationPage() {
           </div>
           <div className="mt-3 flex flex-wrap items-center gap-x-3 gap-y-1 border-t border-[color:var(--color-rule)] pt-2 text-[12px]">
             <span className="lbl !mb-0">{t('recognition.computeProfile')}</span>
-            <strong title={inference.model || undefined}>{nameOf(inference.adapterId) ?? (inference.model || '—')}</strong>
+            <strong title={inference.model || undefined}>
+              {nameOf(inference.adapterId) ?? (inference.model || '—')}
+            </strong>
             <span className="text-[color:var(--color-ink-2)]">
-              · {inference.provider ? t(`recognition.provider.${inference.provider}`) : t('recognition.locationLocal')}
+              ·{' '}
+              {inference.provider
+                ? t(`recognition.provider.${inference.provider}`)
+                : t('recognition.locationLocal')}
             </span>
             <Link to="/modelli" className="font-semibold no-underline">
               {inference.model ? t('recognition.changeModel') : t('recognition.chooseModel')}
@@ -308,7 +343,14 @@ export default function EvaluationPage() {
           {projectId !== '' && workflow && !goldReady && (
             <Notice tone="warn">
               <span>{t('evaluate.needsGold')}</span>{' '}
-              <Link to={workflow.next_page ? projectPath(Number(projectId), 'studio', { page: workflow.next_page.id }) : projectPath(Number(projectId), 'studio')} className="font-semibold underline underline-offset-2">
+              <Link
+                to={
+                  workflow.next_page
+                    ? projectPath(Number(projectId), 'studio', { page: workflow.next_page.id })
+                    : projectPath(Number(projectId), 'studio')
+                }
+                className="font-semibold underline underline-offset-2"
+              >
                 {t('dataset.material.openStudio')}
               </Link>
             </Notice>
@@ -316,27 +358,57 @@ export default function EvaluationPage() {
           {projectId !== '' && goldReady && !trainingReady && (
             <Notice>{t('evaluate.baselineNote', { n: goldPages })}</Notice>
           )}
-          {projectId !== '' && trainingReady && !heldOutReady && <Notice tone="warn">
-            {t('evaluate.needsHeldOut')}{' '}<Link to={projectPath(Number(projectId), 'fine-tuning/dati')} className="font-semibold underline underline-offset-2">{t('pipeline.steps.datasetAction')}</Link>
-          </Notice>}
+          {projectId !== '' && trainingReady && !heldOutReady && (
+            <Notice tone="warn">
+              {t('evaluate.needsHeldOut')}{' '}
+              <Link
+                to={projectPath(Number(projectId), 'fine-tuning/dati')}
+                className="font-semibold underline underline-offset-2"
+              >
+                {t('pipeline.steps.datasetAction')}
+              </Link>
+            </Notice>
+          )}
           {inference.enabled && !inferenceReady && (
-            <WarnNotice title={t('evaluate.modelUnreachableTitle', { model: nameOf(inference.adapterId) ?? inference.model })}>
+            <WarnNotice
+              title={t('evaluate.modelUnreachableTitle', {
+                model: nameOf(inference.adapterId) ?? inference.model,
+              })}
+            >
               <p>{t('evaluate.modelUnreachableBody', { url: inference.url })}</p>
               <div className="mt-2 flex flex-wrap items-center gap-2">
                 {inference.provider === 'local' && localStartAllowed && (
-                  <button type="button" className="btn btn-sm" onClick={() => void startLocalModel()} disabled={startingModel || checkingModel}>
+                  <button
+                    type="button"
+                    className="btn btn-sm"
+                    onClick={() => void startLocalModel()}
+                    disabled={startingModel || checkingModel}
+                  >
                     {startingModel ? t('evaluate.startingModel') : t('evaluate.startModel')}
                   </button>
                 )}
-                <button type="button" className="btn btn-sm" onClick={() => void refreshModel()} disabled={checkingModel}>
+                <button
+                  type="button"
+                  className="btn btn-sm"
+                  onClick={() => void refreshModel()}
+                  disabled={checkingModel}
+                >
                   {t('evaluate.recheckModel')}
                 </button>
               </div>
             </WarnNotice>
           )}
           <button
+            type="button"
             onClick={() => void run()}
-            disabled={running || checkingModel || projectId === '' || !goldReady || !heldOutReady || !inferenceReady}
+            disabled={
+              running ||
+              checkingModel ||
+              projectId === '' ||
+              !goldReady ||
+              !heldOutReady ||
+              !inferenceReady
+            }
             className="btn btn-primary mt-3"
           >
             <IconPlayground size={13} />
@@ -353,115 +425,147 @@ export default function EvaluationPage() {
       {report && a && (
         <div className="space-y-3">
           {/* Three plain answers first; the full metrics are one click away. */}
-          <section aria-label={t('evaluate.headlineTitle')} className="grid gap-4 border-y border-[color:var(--color-rule)] py-4 sm:grid-cols-3">
+          <section
+            aria-label={t('evaluate.headlineTitle')}
+            className="grid gap-4 border-y border-[color:var(--color-rule)] py-4 sm:grid-cols-3"
+          >
             {evaluationHeadline(a).map((item) => (
               <div key={item.key}>
-                <div className="text-[28px] font-bold leading-none tracking-[-0.02em]">{item.value.toLocaleString(locale, { maximumFractionDigits: 1 })}%</div>
-                <div className="mt-1 text-[13px] font-semibold">{t(`evaluate.headline.${item.key}`)}</div>
-                <div className="text-[12px] text-[color:var(--color-ink-2)]">{t(`evaluate.headline.${item.key}Hint`)}</div>
+                <div className="text-[28px] font-bold leading-none tracking-[-0.02em]">
+                  {item.value.toLocaleString(locale, { maximumFractionDigits: 1 })}%
+                </div>
+                <div className="mt-1 text-[13px] font-semibold">
+                  {t(`evaluate.headline.${item.key}`)}
+                </div>
+                <div className="text-[12px] text-[color:var(--color-ink-2)]">
+                  {t(`evaluate.headline.${item.key}Hint`)}
+                </div>
               </div>
             ))}
           </section>
           {report.collection_scope?.kind === 'collections' && (
-            <p className="text-[12px] text-[color:var(--color-ink-2)]">{t('scope.measuredOn', { scope: scopeLabel(report.collection_scope) })}</p>
+            <p className="text-[12px] text-[color:var(--color-ink-2)]">
+              {t('scope.measuredOn', { scope: scopeLabel(report.collection_scope) })}
+            </p>
           )}
           <p className="text-[12px] text-[color:var(--color-ink-2)]">
             {t('evaluate.compareHint')}{' '}
-            <Link to={projectPath(Number(projectId), 'fine-tuning/confronta')} className="font-semibold underline underline-offset-2">{t('evaluate.compareLink')}</Link>
+            <Link
+              to={projectPath(Number(projectId), 'fine-tuning/confronta')}
+              className="font-semibold underline underline-offset-2"
+            >
+              {t('evaluate.compareLink')}
+            </Link>
           </p>
           <Collapsible tab={t('evaluate.details')} quiet>
-          <div className="space-y-3">
-          <div className="grid gap-3 sm:grid-cols-2 lg:grid-cols-5">
-            <Metric
-              tab={t('evaluate.pagesEvaluated')}
-              value={String(report.pages_evaluated)}
-              sub={t(report.scope === 'all_approved' ? 'evaluate.ofApproved' : 'evaluate.ofVal', { n: report.val_pages })}
-            />
-            <Metric
-              tab={t('evaluate.precision')}
-              value={pct(a.layout.precision)}
-              sub={t('evaluate.precisionSub', { matched: a.layout.matched, total: a.layout.n_pred })}
-              meaning={t('evaluate.precisionMeaning')}
-            />
-            <Metric
-              tab={t('evaluate.recall')}
-              value={pct(a.layout.recall)}
-              sub={t('evaluate.recallSub', { n: a.layout.n_gt })}
-              meaning={t('evaluate.recallMeaning')}
-            />
-            <Metric
-              tab={t('evaluate.order')}
-              value={num(a.order.mean_levenshtein_norm)}
-              sub={t('evaluate.orderSub', { pct: pct((a.order.exact_pct ?? 0) / 100) })}
-              meaning={t('evaluate.orderMeaning')}
-            />
-            <Metric
-              tab={t('evaluate.textCer')}
-              value={num(a.text.mean_cer)}
-              sub={t('evaluate.textCerSub', { n: a.text.n, wer: num(a.text.mean_wer) })}
-              meaning={t('evaluate.textCerMeaning')}
-            />
-          </div>
+            <div className="space-y-3">
+              <div className="grid gap-3 sm:grid-cols-2 lg:grid-cols-5">
+                <Metric
+                  tab={t('evaluate.pagesEvaluated')}
+                  value={String(report.pages_evaluated)}
+                  sub={t(
+                    report.scope === 'all_approved' ? 'evaluate.ofApproved' : 'evaluate.ofVal',
+                    { n: report.val_pages },
+                  )}
+                />
+                <Metric
+                  tab={t('evaluate.precision')}
+                  value={pct(a.layout.precision)}
+                  sub={t('evaluate.precisionSub', {
+                    matched: a.layout.matched,
+                    total: a.layout.n_pred,
+                  })}
+                  meaning={t('evaluate.precisionMeaning')}
+                />
+                <Metric
+                  tab={t('evaluate.recall')}
+                  value={pct(a.layout.recall)}
+                  sub={t('evaluate.recallSub', { n: a.layout.n_gt })}
+                  meaning={t('evaluate.recallMeaning')}
+                />
+                <Metric
+                  tab={t('evaluate.order')}
+                  value={num(a.order.mean_levenshtein_norm)}
+                  sub={t('evaluate.orderSub', { pct: pct((a.order.exact_pct ?? 0) / 100) })}
+                  meaning={t('evaluate.orderMeaning')}
+                />
+                <Metric
+                  tab={t('evaluate.textCer')}
+                  value={num(a.text.mean_cer)}
+                  sub={t('evaluate.textCerSub', { n: a.text.n, wer: num(a.text.mean_wer) })}
+                  meaning={t('evaluate.textCerMeaning')}
+                />
+              </div>
 
-          <div className="grid gap-3 sm:grid-cols-2 lg:grid-cols-4">
-            {a.layout_strict?.f1 != null && (
-              <Metric
-                tab={t('evaluate.strictF1')}
-                value={pct(a.layout_strict.f1)}
-                sub={t('evaluate.strictF1Sub', {
-                  matched: a.layout_strict.matched,
-                  gt: a.layout_strict.n_gt,
-                  pred: a.layout_strict.n_pred,
-                })}
-                meaning={t('evaluate.strictF1Meaning')}
-              />
-            )}
-            <Metric
-              tab={t('evaluate.iou')}
-              value={num(a.layout.mean_iou_of_matched)}
-              meaning={t('evaluate.iouMeaning')}
-            />
-            <Metric
-              tab={t('evaluate.tablesStruct')}
-              value={a.tables?.structure_ok_pct == null ? '—' : pct(a.tables.structure_ok_pct / 100)}
-              sub={`n=${a.tables?.n ?? 0}`}
-              meaning={t('evaluate.tablesStructMeaning')}
-            />
-            <Metric
-              tab={t('evaluate.tablesText')}
-              value={num(a.tables?.mean_cell_cer)}
-              meaning={t('evaluate.tablesTextMeaning')}
-            />
-          </div>
+              <div className="grid gap-3 sm:grid-cols-2 lg:grid-cols-4">
+                {a.layout_strict?.f1 != null && (
+                  <Metric
+                    tab={t('evaluate.strictF1')}
+                    value={pct(a.layout_strict.f1)}
+                    sub={t('evaluate.strictF1Sub', {
+                      matched: a.layout_strict.matched,
+                      gt: a.layout_strict.n_gt,
+                      pred: a.layout_strict.n_pred,
+                    })}
+                    meaning={t('evaluate.strictF1Meaning')}
+                  />
+                )}
+                <Metric
+                  tab={t('evaluate.iou')}
+                  value={num(a.layout.mean_iou_of_matched)}
+                  meaning={t('evaluate.iouMeaning')}
+                />
+                <Metric
+                  tab={t('evaluate.tablesStruct')}
+                  value={
+                    a.tables?.structure_ok_pct == null ? '—' : pct(a.tables.structure_ok_pct / 100)
+                  }
+                  sub={`n=${a.tables?.n ?? 0}`}
+                  meaning={t('evaluate.tablesStructMeaning')}
+                />
+                <Metric
+                  tab={t('evaluate.tablesText')}
+                  value={num(a.tables?.mean_cell_cer)}
+                  meaning={t('evaluate.tablesTextMeaning')}
+                />
+              </div>
 
-          {a.layout_strict?.per_label && Object.keys(a.layout_strict.per_label).length > 0 && (
-            <Module tab={t('evaluate.perLabel')} quiet flush>
-              <table className="w-full text-[12px]">
-                <thead>
-                  <tr className="text-left text-[color:var(--color-ink-3)]">
-                    <th className="px-2 py-1 font-normal">{t('evaluate.perLabelLabel')}</th>
-                    <th className="px-2 py-1 text-right font-normal">F1</th>
-                    <th className="px-2 py-1 text-right font-normal">{t('evaluate.perLabelFound')}</th>
-                    <th className="px-2 py-1 text-right font-normal">{t('evaluate.perLabelInvented')}</th>
-                  </tr>
-                </thead>
-                <tbody className="mono">
-                  {Object.entries(a.layout_strict.per_label)
-                    .sort(([, x], [, y]) => y.n_gt - x.n_gt)
-                    .map(([label, m]) => (
-                      <tr key={label} className="border-t border-[color:var(--color-rule)]">
-                        <td className="px-2 py-1">{label}</td>
-                        <td className="px-2 py-1 text-right">{pct(m.f1)}</td>
-                        <td className="px-2 py-1 text-right">{m.matched}/{m.n_gt}</td>
-                        <td className="px-2 py-1 text-right">{m.n_pred - m.matched}</td>
+              {a.layout_strict?.per_label && Object.keys(a.layout_strict.per_label).length > 0 && (
+                <Module tab={t('evaluate.perLabel')} quiet flush>
+                  <table className="w-full text-[12px]">
+                    <thead>
+                      <tr className="text-left text-[color:var(--color-ink-3)]">
+                        <th className="px-2 py-1 font-normal">{t('evaluate.perLabelLabel')}</th>
+                        <th className="px-2 py-1 text-right font-normal">F1</th>
+                        <th className="px-2 py-1 text-right font-normal">
+                          {t('evaluate.perLabelFound')}
+                        </th>
+                        <th className="px-2 py-1 text-right font-normal">
+                          {t('evaluate.perLabelInvented')}
+                        </th>
                       </tr>
-                    ))}
-                </tbody>
-              </table>
-              <p className="px-2 py-1.5 text-[11px] text-[color:var(--color-ink-2)]">{t('evaluate.perLabelMeaning')}</p>
-            </Module>
-          )}
-          </div>
+                    </thead>
+                    <tbody className="mono">
+                      {Object.entries(a.layout_strict.per_label)
+                        .sort(([, x], [, y]) => y.n_gt - x.n_gt)
+                        .map(([label, m]) => (
+                          <tr key={label} className="border-t border-[color:var(--color-rule)]">
+                            <td className="px-2 py-1">{label}</td>
+                            <td className="px-2 py-1 text-right">{pct(m.f1)}</td>
+                            <td className="px-2 py-1 text-right">
+                              {m.matched}/{m.n_gt}
+                            </td>
+                            <td className="px-2 py-1 text-right">{m.n_pred - m.matched}</td>
+                          </tr>
+                        ))}
+                    </tbody>
+                  </table>
+                  <p className="px-2 py-1.5 text-[11px] text-[color:var(--color-ink-2)]">
+                    {t('evaluate.perLabelMeaning')}
+                  </p>
+                </Module>
+              )}
+            </div>
           </Collapsible>
 
           {report.warnings.length > 0 && (
@@ -485,6 +589,7 @@ export default function EvaluationPage() {
                 {report.pages.map((p) => (
                   <li key={p.page_id}>
                     <button
+                      type="button"
                       onClick={() => setSelPage(p)}
                       aria-pressed={selPage?.page_id === p.page_id}
                       className={`flex w-full items-center gap-2 px-2 py-1 text-left text-[12px] ${
@@ -495,10 +600,13 @@ export default function EvaluationPage() {
                     >
                       <span className="mono min-w-0 flex-1 truncate">{pageLabel(p)}</span>
                       {p.error ? (
-                        <span className="shrink-0 text-[color:var(--color-sig-text)]">{t('evaluate.error')}</span>
+                        <span className="shrink-0 text-[color:var(--color-sig-text)]">
+                          {t('evaluate.error')}
+                        </span>
                       ) : (
                         <span className="mono shrink-0 text-[color:var(--color-ink-2)]">
-                          {p.layout.matched}/{p.layout.n_gt} {t('evaluate.ordShort', { n: p.order.levenshtein_norm.toFixed(2) })}
+                          {p.layout.matched}/{p.layout.n_gt}{' '}
+                          {t('evaluate.ordShort', { n: p.order.levenshtein_norm.toFixed(2) })}
                         </span>
                       )}
                     </button>
@@ -540,14 +648,19 @@ export default function EvaluationPage() {
             >
               <ul className="ruled">
                 {selPage.text.slice(0, 10).map((tItem, i) => (
-                  <li key={i} className="grid gap-1 px-2 py-1.5 text-[12px] sm:grid-cols-[8rem_1fr_1fr]">
+                  <li
+                    key={i}
+                    className="grid gap-1 px-2 py-1.5 text-[12px] sm:grid-cols-[8rem_1fr_1fr]"
+                  >
                     <span className="lbl !mb-0">{tItem.label}</span>
                     <span className="mono">
                       <span className="text-[color:var(--color-ink-3)]">{t('evaluate.yours')}</span>
                       {tItem.gt.slice(0, 90)}
                     </span>
                     <span className="mono">
-                      <span className="text-[color:var(--color-ink-3)]">{t('evaluate.predicted')}</span>
+                      <span className="text-[color:var(--color-ink-3)]">
+                        {t('evaluate.predicted')}
+                      </span>
                       {tItem.hyp.slice(0, 90)}
                     </span>
                   </li>
@@ -559,7 +672,9 @@ export default function EvaluationPage() {
           {selPage && selPage.actions && selPage.actions.length > 0 && (
             <WarnNotice title={t('evaluate.suggestedActions')}>
               <ul className="list-inside list-disc space-y-0.5">
-                {selPage.actions.map((action) => <li key={action}>{action}</li>)}
+                {selPage.actions.map((action) => (
+                  <li key={action}>{action}</li>
+                ))}
               </ul>
             </WarnNotice>
           )}

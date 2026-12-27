@@ -1,12 +1,12 @@
 from __future__ import annotations
 
+import asyncio
 import importlib.util
 import io
 import sys
 import types
 from pathlib import Path
 from types import SimpleNamespace
-import asyncio
 
 from fastapi.testclient import TestClient
 from PIL import Image
@@ -24,6 +24,7 @@ def _load_gateway():
 
 def test_gateway_delegates_to_official_batch_runner_and_forwards_settings(monkeypatch):
     gateway = _load_gateway()
+
     async def noop_startup():
         return None
 
@@ -35,9 +36,14 @@ def test_gateway_delegates_to_official_batch_runner_and_forwards_settings(monkey
         def __init__(self):
             self.sampling_params = {
                 "text": SimpleNamespace(
-                    temperature=0.0, top_p=0.01, top_k=1, presence_penalty=1.0,
-                    frequency_penalty=0.05, repetition_penalty=1.0,
-                    no_repeat_ngram_size=100, max_new_tokens=None,
+                    temperature=0.0,
+                    top_p=0.01,
+                    top_k=1,
+                    presence_penalty=1.0,
+                    frequency_penalty=0.05,
+                    repetition_penalty=1.0,
+                    no_repeat_ngram_size=100,
+                    max_new_tokens=None,
                 )
             }
 

@@ -1,6 +1,7 @@
 // @vitest-environment jsdom
-import { afterEach, describe, expect, it, vi } from 'vitest'
+
 import { act, renderHook } from '@testing-library/react'
+import { afterEach, describe, expect, it, vi } from 'vitest'
 import {
   BRIGHTNESS_MAX,
   BRIGHTNESS_MIN,
@@ -10,11 +11,11 @@ import {
   DISPLAY_STORAGE_KEY,
   FONT_SIZE_MAX,
   FONT_SIZE_MIN,
-  OVERLAY_OPACITY_MAX,
-  OVERLAY_OPACITY_MIN,
   formatScanFilter,
   isDisplayModified,
   loadDisplaySettings,
+  OVERLAY_OPACITY_MAX,
+  OVERLAY_OPACITY_MIN,
   useDisplaySettings,
 } from './useDisplaySettings'
 
@@ -99,7 +100,13 @@ describe('useDisplaySettings', () => {
 
     const { result } = renderHook(() => useDisplaySettings())
     act(() => {
-      result.current.update({ brightness: 125, contrast: 140, invert: true, overlayOpacity: 60, fontSize: 16 })
+      result.current.update({
+        brightness: 125,
+        contrast: 140,
+        invert: true,
+        overlayOpacity: 60,
+        fontSize: 16,
+      })
     })
     expect(result.current.filter).toBe('brightness(125%) contrast(140%) invert(100%)')
     expect(isDisplayModified(result.current.settings)).toBe(true)

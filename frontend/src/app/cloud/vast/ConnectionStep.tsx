@@ -30,19 +30,28 @@ export function ConnectionStep({ gpus, server, tunnel, serverDone }: ConnectionS
             : t('cloud.control.tunnelClosed')
       }
     >
-      {serverDone && (
-        tunnel.ready ? (
+      {serverDone &&
+        (tunnel.ready ? (
           <div className="flex flex-wrap items-center gap-2">
             <span className="mono text-[11px]">{localUrl}</span>
-            <Link to="/riconosci" className="btn btn-primary no-underline">{t('modelsHub.goRecognize')}</Link>
-            <button type="button" className="btn btn-sm" disabled={tunnel.busy} onClick={() => void tunnel.stop()}>
+            <Link to="/riconosci" className="btn btn-primary no-underline">
+              {t('modelsHub.goRecognize')}
+            </Link>
+            <button
+              type="button"
+              className="btn btn-sm"
+              disabled={tunnel.busy}
+              onClick={() => void tunnel.stop()}
+            >
               {t('cloud.control.vastGuide.disconnect')}
             </button>
           </div>
         ) : tunnel.state.running ? (
           <div>
             <Progress indeterminate label={t('cloud.control.connectionChecking')} />
-            <p className="mt-1 text-[11px]">{t('cloud.control.endpointVerifying', { url: localUrl })}</p>
+            <p className="mt-1 text-[11px]">
+              {t('cloud.control.endpointVerifying', { url: localUrl })}
+            </p>
           </div>
         ) : (
           <div>
@@ -56,8 +65,7 @@ export function ConnectionStep({ gpus, server, tunnel, serverDone }: ConnectionS
               {tunnel.busy ? t('cloud.control.starting') : t('cloud.control.connect')}
             </button>
           </div>
-        )
-      )}
+        ))}
     </ChecklistItem>
   )
 }

@@ -1,6 +1,6 @@
 import { useState } from 'react'
 import { useI18n } from '../../i18n'
-import { saveInferenceToBackend, requireInferenceConnection, useInference } from '../inference'
+import { requireInferenceConnection, saveInferenceToBackend, useInference } from '../inference'
 import { ErrorNotice, Field } from '../ui'
 import type { ProviderPanelProps } from './CloudSetup'
 import { ProviderSection } from './ProviderSection'
@@ -45,7 +45,9 @@ export function ManualPanel({ adapterId, modelLabel, onSaved }: ProviderPanelPro
   return (
     <ProviderSection tab={t('cloud.control.tabManual')}>
       <div className="space-y-3">
-        <p className="text-[12px] text-[color:var(--color-ink-2)]">{t('cloud.control.manualBody')}</p>
+        <p className="text-[12px] text-[color:var(--color-ink-2)]">
+          {t('cloud.control.manualBody')}
+        </p>
         {error != null && <ErrorNotice error={error} onDismiss={() => setError(null)} />}
         <div className="grid gap-3 sm:grid-cols-2">
           <div className="sm:col-span-2">

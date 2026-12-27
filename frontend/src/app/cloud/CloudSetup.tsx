@@ -18,7 +18,10 @@ export interface ProviderPanelProps {
  * The "Configure" step of the Models hub for a remote destination. Only the chosen provider's
  * panel is mounted, so only that provider is queried.
  */
-export function CloudSetup({ provider, ...panel }: ProviderPanelProps & { provider: CloudProvider }) {
+export function CloudSetup({
+  provider,
+  ...panel
+}: ProviderPanelProps & { provider: CloudProvider }) {
   return (
     <div className="space-y-3">
       {provider === 'vast' && <VastPanel {...panel} />}

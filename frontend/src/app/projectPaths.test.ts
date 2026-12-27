@@ -9,7 +9,9 @@ describe('project paths', () => {
   })
 
   it('switching project keeps the section but not the item inside it', () => {
-    expect(switchProjectPath('/progetti/2/fine-tuning/addestra', 9)).toBe('/progetti/9/fine-tuning/addestra')
+    expect(switchProjectPath('/progetti/2/fine-tuning/addestra', 9)).toBe(
+      '/progetti/9/fine-tuning/addestra',
+    )
     expect(switchProjectPath('/progetti/2/riconoscimenti/24', 9)).toBe('/progetti/9/riconoscimenti')
     expect(switchProjectPath('/progetti/2/studio', 9)).toBe('/progetti/9/studio')
     expect(switchProjectPath('/progetti/2', 9)).toBe('/progetti/9')

@@ -3,8 +3,9 @@
  * UniverSheet keeps the document viewport meta tag zoomable (WCAG 2.2 SC 1.4.4)
  * and confines touch gestures to the `.sheet-host` element via `touch-action: none`.
  */
-import { afterEach, describe, expect, it, vi } from 'vitest'
+
 import { cleanup, render, screen } from '@testing-library/react'
+import { afterEach, describe, expect, it, vi } from 'vitest'
 import '@testing-library/jest-dom/vitest'
 import UniverSheet from './UniverSheet'
 
@@ -50,7 +51,12 @@ describe('UniverSheet viewport and touch-action', () => {
 
     const { unmount } = render(
       <UniverSheet
-        grid={{ rows: 1, cols: 1, phantom_cols: [], cells: [{ r: 0, c: 0, rowspan: 1, colspan: 1, text: 'A', verified: true }] }}
+        grid={{
+          rows: 1,
+          cols: 1,
+          phantom_cols: [],
+          cells: [{ r: 0, c: 0, rowspan: 1, colspan: 1, text: 'A', verified: true }],
+        }}
         onGridChange={vi.fn()}
         onColumnOp={vi.fn()}
         onTrackOp={vi.fn()}

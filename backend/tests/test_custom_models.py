@@ -1,13 +1,13 @@
 """Tests for the 'any' models (free Hugging Face repo, like LM Studio): no block on size, only a
 warning (see model_registry.vram_warning)."""
+
 from __future__ import annotations
 
 import pytest
-from fastapi.testclient import TestClient
-
 from app import db
 from app.main import app
 from app.services import custom_models, model_adapters, model_registry
+from fastapi.testclient import TestClient
 
 
 def setup_module(_module) -> None:
@@ -20,14 +20,16 @@ def test_create_validates_hf_repo_format():
 
 
 def test_create_then_resolves_as_a_generic_adapter():
-    row = custom_models.create({
-        "display_name": "Il mio modello",
-        "hf_repo": "someorg/some-vlm",
-        "trust_remote_code": True,
-        "max_model_len": 8192,
-        "gpu_memory_utilization": 0.8,
-        "extra_args": "--dtype bfloat16",
-    })
+    row = custom_models.create(
+        {
+            "display_name": "Il mio modello",
+            "hf_repo": "someorg/some-vlm",
+            "trust_remote_code": True,
+            "max_model_len": 8192,
+            "gpu_memory_utilization": 0.8,
+            "extra_args": "--dtype bfloat16",
+        }
+    )
     assert row["id"].startswith("custom-")
 
     adapter = model_adapters.get_adapter(row["id"])
@@ -76,7 +78,9 @@ def test_list_models_api_includes_custom_models():
 
 def test_add_and_remove_custom_model_via_api():
     with TestClient(app) as client:
-        res = client.post("/api/models/custom", json={"display_name": "API Model", "hf_repo": "org/api-model"})
+        res = client.post(
+            "/api/models/custom", json={"display_name": "API Model", "hf_repo": "org/api-model"}
+        )
         assert res.status_code == 200
         adapter_id = res.json()["id"]
 

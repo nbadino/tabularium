@@ -27,7 +27,8 @@ export function GpuStep({ gpus, offers, server, accountDone, done: gpuDone, busy
       stateLabel={
         gpuDone && gpus.selected
           ? gpus.selected.label
-          : gpus.waitingId !== null || gpus.items.some((inst) => !inst.is_running && /load|creat|unknown/i.test(inst.status))
+          : gpus.waitingId !== null ||
+              gpus.items.some((inst) => !inst.is_running && /load|creat|unknown/i.test(inst.status))
             ? t('cloud.control.vastGuide.gpuStarting')
             : !gpus.loaded && accountDone
               ? t('cloud.control.loading')
@@ -40,7 +41,9 @@ export function GpuStep({ gpus, offers, server, accountDone, done: gpuDone, busy
           {gpus.waitingId !== null && (
             <div>
               <Progress indeterminate label={t('cloud.control.vastGuide.gpuStarting')} />
-              <p className="mt-1 text-[11px]">{t('cloud.control.vastGuide.gpuStartingBody', { id: String(gpus.waitingId) })}</p>
+              <p className="mt-1 text-[11px]">
+                {t('cloud.control.vastGuide.gpuStartingBody', { id: String(gpus.waitingId) })}
+              </p>
             </div>
           )}
           {gpus.items.length > 0 ? (
@@ -58,39 +61,64 @@ export function GpuStep({ gpus, offers, server, accountDone, done: gpuDone, busy
                         name="vast-instance"
                         checked={chosen}
                         onChange={() => server.select(inst)}
-                        aria-label={t('cloud.control.vastGuide.useInstance', { id: String(inst.id) })}
+                        aria-label={t('cloud.control.vastGuide.useInstance', {
+                          id: String(inst.id),
+                        })}
                       />
                     )}
                     <div className="min-w-0 flex-1">
                       <div className="flex flex-wrap items-center gap-2">
-                        <span className="font-bold text-[color:var(--color-ink)]">{inst.label}</span>
+                        <span className="font-bold text-[color:var(--color-ink)]">
+                          {inst.label}
+                        </span>
                         <InstanceStatus instance={inst} />
                         {inst.dph_total != null && (
-                          <span className="mono text-[11px] font-semibold text-[color:var(--color-ink)]">${inst.dph_total.toFixed(3)}/h</span>
+                          <span className="mono text-[11px] font-semibold text-[color:var(--color-ink)]">
+                            ${inst.dph_total.toFixed(3)}/h
+                          </span>
                         )}
                         {inst.cost_estimate && (
                           <span className="mono text-[11px]">
-                            {t('cloud.control.costSoFar', { cost: inst.cost_estimate.estimated_usd.toFixed(2) })}
+                            {t('cloud.control.costSoFar', {
+                              cost: inst.cost_estimate.estimated_usd.toFixed(2),
+                            })}
                           </span>
                         )}
                       </div>
                       <div className="mono mt-0.5 text-[11px] text-[color:var(--color-ink-3)]">
                         ID {inst.id}
-                        {gpus.endpointOf(inst) && ` · SSH ${gpus.endpointOf(inst)!.host}:${gpus.endpointOf(inst)!.port}`}
+                        {gpus.endpointOf(inst) &&
+                          ` · SSH ${gpus.endpointOf(inst)!.host}:${gpus.endpointOf(inst)!.port}`}
                         {inst.ssh_via === 'proxy' && ` · ${t('cloud.control.sshViaProxy')}`}
                       </div>
                     </div>
                     <div className="flex flex-wrap gap-2">
                       {inst.is_running ? (
-                        <button type="button" onClick={() => void gpus.control(inst.id, 'stop')} disabled={busy} className="btn btn-sm" title={t('cloud.control.pauseTitle')}>
+                        <button
+                          type="button"
+                          onClick={() => void gpus.control(inst.id, 'stop')}
+                          disabled={busy}
+                          className="btn btn-sm"
+                          title={t('cloud.control.pauseTitle')}
+                        >
                           {t('cloud.control.pause')}
                         </button>
                       ) : (
-                        <button type="button" onClick={() => void gpus.control(inst.id, 'start')} disabled={busy} className="btn btn-sm btn-primary">
+                        <button
+                          type="button"
+                          onClick={() => void gpus.control(inst.id, 'start')}
+                          disabled={busy}
+                          className="btn btn-sm btn-primary"
+                        >
                           {t('cloud.control.resume')}
                         </button>
                       )}
-                      <button type="button" onClick={() => void gpus.control(inst.id, 'delete')} disabled={busy} className="btn btn-sm btn-danger">
+                      <button
+                        type="button"
+                        onClick={() => void gpus.control(inst.id, 'delete')}
+                        disabled={busy}
+                        className="btn btn-sm btn-danger"
+                      >
                         {t('cloud.control.deleteResource')}
                       </button>
                     </div>
@@ -111,7 +139,11 @@ export function GpuStep({ gpus, offers, server, accountDone, done: gpuDone, busy
           ) : (
             gpus.loaded && <OfferSearch offers={offers} busy={busy} />
           )}
-          {gpus.needsDirect && <p className="text-[11px] text-[color:var(--color-warn)]">{t('cloud.control.vastGuide.proxyHint')}</p>}
+          {gpus.needsDirect && (
+            <p className="text-[11px] text-[color:var(--color-warn)]">
+              {t('cloud.control.vastGuide.proxyHint')}
+            </p>
+          )}
         </div>
       )}
     </ChecklistItem>

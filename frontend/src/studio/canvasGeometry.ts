@@ -121,11 +121,7 @@ export function nudgeResizeBlockPoints(
 }
 
 /** Computes a default rectangle placed at the center of the current viewport, clamped to the image. */
-export function defaultCenterRectPoints(
-  viewport: ViewState,
-  container: Size,
-  image: Size,
-): Pt[] {
+export function defaultCenterRectPoints(viewport: ViewState, container: Size, image: Size): Pt[] {
   const k = Math.max(viewport.k, 0.01)
   const cx = container.w > 0 ? clamp((container.w / 2 - viewport.x) / k, 0, image.w) : image.w / 2
   const cy = container.h > 0 ? clamp((container.h / 2 - viewport.y) / k, 0, image.h) : image.h / 2

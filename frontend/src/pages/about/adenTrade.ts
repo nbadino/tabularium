@@ -16,11 +16,19 @@ export const ROWS: readonly { group: Group; kind: RowKind; values: readonly numb
   { group: 'exports', kind: 'merchandise', values: [2580774, 2621781, 2671480, 2938327, 3560542] },
   { group: 'exports', kind: 'treasure', values: [496342, 537031, 518304, 809227, 790288] },
   { group: 'exports', kind: 'total', values: [3077116, 3158812, 3189784, 3747554, 4350830] },
-  { group: 'grandTotal', kind: 'grandTotal', values: [6357502, 6632978, 6734339, 7858813, 8731950] },
+  {
+    group: 'grandTotal',
+    kind: 'grandTotal',
+    values: [6357502, 6632978, 6734339, 7858813, 8731950],
+  },
 ]
 
 /** [total, addend, addend], as rows. */
-const SUMS = [[2, 0, 1], [5, 3, 4], [6, 2, 5]] as const
+const SUMS = [
+  [2, 0, 1],
+  [5, 3, 4],
+  [6, 2, 5],
+] as const
 
 export const SUM_COUNT = SUMS.length * YEARS.length
 

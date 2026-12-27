@@ -14,11 +14,7 @@ interface IconProps extends Omit<SVGProps<SVGSVGElement>, 'children'> {
   size?: number
 }
 
-function Icon({
-  size = 14,
-  children,
-  ...rest
-}: IconProps & { children: React.ReactNode }) {
+function Icon({ size = 14, children, ...rest }: IconProps & { children: React.ReactNode }) {
   return (
     <svg
       width={size}

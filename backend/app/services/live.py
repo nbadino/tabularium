@@ -11,6 +11,7 @@ It runs in memory, so it holds for the backend's **single process** — which is
 scenario (one dashboard process). With several workers an external broker would be needed: the
 boundary is here, in `publish`.
 """
+
 from __future__ import annotations
 
 import asyncio
@@ -123,11 +124,7 @@ class LiveHub:
         room = self._rooms.get(page_id)
         if not room:
             return
-        targets = [
-            (conn_id, conn)
-            for conn_id, conn in list(room.items())
-            if conn_id != exclude
-        ]
+        targets = [(conn_id, conn) for conn_id, conn in list(room.items()) if conn_id != exclude]
         if not targets:
             return
 

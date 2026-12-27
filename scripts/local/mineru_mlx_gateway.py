@@ -1,4 +1,5 @@
 """HTTP entry point for MinerU's official in-process Apple MLX pipeline."""
+
 from __future__ import annotations
 
 import argparse
@@ -60,8 +61,14 @@ def _apply_generation(overrides: dict) -> None:
         _client.sampling_params = dict(_defaults)
         return
     allowed = {
-        "temperature", "top_p", "top_k", "max_tokens", "repetition_penalty",
-        "presence_penalty", "frequency_penalty", "no_repeat_ngram_size",
+        "temperature",
+        "top_p",
+        "top_k",
+        "max_tokens",
+        "repetition_penalty",
+        "presence_penalty",
+        "frequency_penalty",
+        "no_repeat_ngram_size",
     }
     if set(overrides) - allowed:
         raise ValueError("unsupported generation setting")
@@ -71,8 +78,14 @@ def _apply_generation(overrides: dict) -> None:
         params = {
             key: getattr(current, key, None)
             for key in (
-                "temperature", "top_p", "top_k", "presence_penalty", "frequency_penalty",
-                "repetition_penalty", "no_repeat_ngram_size", "max_new_tokens",
+                "temperature",
+                "top_p",
+                "top_k",
+                "presence_penalty",
+                "frequency_penalty",
+                "repetition_penalty",
+                "no_repeat_ngram_size",
+                "max_new_tokens",
             )
         }
         for key, value in overrides.items():

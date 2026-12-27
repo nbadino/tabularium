@@ -3,11 +3,17 @@ from __future__ import annotations
 from pathlib import Path
 
 import pytest
-
-from app.services.training_executor import RunPodExecutor, SshExecutor, TrainingRecipe, VastExecutor, RemoteProcess, executor_from_config
-from app.services import trainer
 from app import db
 from app.schemas import TrainConfig
+from app.services import trainer
+from app.services.training_executor import (
+    RemoteProcess,
+    RunPodExecutor,
+    SshExecutor,
+    TrainingRecipe,
+    VastExecutor,
+    executor_from_config,
+)
 
 
 def _recipe(tmp_path: Path) -> TrainingRecipe:
@@ -15,7 +21,9 @@ def _recipe(tmp_path: Path) -> TrainingRecipe:
     run.mkdir()
     for name in ("train.sh", "train.jsonl", "val.jsonl"):
         (run / name).write_text(name, encoding="utf-8")
-    return TrainingRecipe("run_7", run, run / "train.sh", run / "train.jsonl", run / "val.jsonl", "v7")
+    return TrainingRecipe(
+        "run_7", run, run / "train.sh", run / "train.jsonl", run / "val.jsonl", "v7"
+    )
 
 
 def test_ssh_executor_requires_known_hosts(tmp_path: Path):
@@ -51,7 +59,9 @@ def test_cloud_executors_reuse_ssh_transport(tmp_path: Path):
     known = tmp_path / "known_hosts"
     known.write_text("gpu.example ssh-ed25519 AAAA\n", encoding="utf-8")
     vast = executor_from_config({"executor": "vast", "ssh_host": "gpu.example"}, known_hosts=known)
-    runpod = executor_from_config({"executor": "runpod", "ssh_host": "gpu.example"}, known_hosts=known)
+    runpod = executor_from_config(
+        {"executor": "runpod", "ssh_host": "gpu.example"}, known_hosts=known
+    )
     assert isinstance(vast, VastExecutor)
     assert isinstance(runpod, RunPodExecutor)
     assert vast.provider == "vast"
@@ -146,7 +156,8 @@ def test_the_sync_stream_reports_each_file_to_the_activity_file(tmp_path: Path, 
 
     monkeypatch.setattr(SshExecutor, "_stream", fake_stream)
     monkeypatch.setattr(
-        subprocess, "run",
+        subprocess,
+        "run",
         lambda argv, **kwargs: subprocess.CompletedProcess(argv, 0, "4242\n", ""),
     )
     executor.launch(recipe, tmp_path / "train.log")
@@ -211,9 +222,11 @@ def test_train_config_rejects_unsafe_ssh_user(bad_user: str):
         TrainConfig(executor="ssh", ssh_host="gpu.example", ssh_user=bad_user)
 
 
-def test_train_config_and_executor_factory_restrict_ssh_key_path_to_managed_dir(tmp_path: Path, monkeypatch):
-    from pydantic import ValidationError
+def test_train_config_and_executor_factory_restrict_ssh_key_path_to_managed_dir(
+    tmp_path: Path, monkeypatch
+):
     from app import config
+    from pydantic import ValidationError
 
     monkeypatch.setattr(config, "ROOT_DIR", tmp_path)
     managed_dir = tmp_path / "ssh"
@@ -232,11 +245,18 @@ def test_train_config_and_executor_factory_restrict_ssh_key_path_to_managed_dir(
     # Valid managed key and empty/None key are accepted.
     cfg = TrainConfig(executor="ssh", ssh_host="gpu.example", ssh_key_path=str(managed_key))
     assert cfg.ssh_key_path == str(managed_key.resolve())
-    assert TrainConfig(executor="vast", ssh_host="gpu.example", ssh_key_path="").ssh_key_path is None
+    assert (
+        TrainConfig(executor="vast", ssh_host="gpu.example", ssh_key_path="").ssh_key_path is None
+    )
 
     # Out-of-directory, symlink escape, directory, and missing file are rejected by TrainConfig
     # and by executor_from_config directly.
-    for bad_path in (str(outside_key), str(escape_link), str(managed_dir), str(managed_dir / "missing")):
+    for bad_path in (
+        str(outside_key),
+        str(escape_link),
+        str(managed_dir),
+        str(managed_dir / "missing"),
+    ):
         with pytest.raises(ValidationError):
             TrainConfig(executor="ssh", ssh_host="gpu.example", ssh_key_path=bad_path)
         with pytest.raises(ValueError, match="SSH key path"):
@@ -247,14 +267,18 @@ def test_train_config_and_executor_factory_restrict_ssh_key_path_to_managed_dir(
 
     # Default empty ssh_key_path fallback for vast and runpod continues to work.
     vast = executor_from_config({"executor": "vast", "ssh_host": "gpu.example"}, known_hosts=known)
-    runpod = executor_from_config({"executor": "runpod", "ssh_host": "gpu.example", "ssh_key_path": ""}, known_hosts=known)
+    runpod = executor_from_config(
+        {"executor": "runpod", "ssh_host": "gpu.example", "ssh_key_path": ""}, known_hosts=known
+    )
     assert isinstance(vast, VastExecutor)
     assert isinstance(runpod, RunPodExecutor)
     assert vast.key_path == str(managed_key)
     assert runpod.key_path == str(managed_key)
 
 
-def test_ssh_executor_commands_include_hardened_options_and_double_dash(tmp_path: Path, monkeypatch):
+def test_ssh_executor_commands_include_hardened_options_and_double_dash(
+    tmp_path: Path, monkeypatch
+):
     import subprocess
 
     known = tmp_path / "known_hosts"
@@ -296,6 +320,7 @@ def test_ssh_executor_commands_include_hardened_options_and_double_dash(tmp_path
 
 def test_remote_train_ready_rejects_unsafe_inputs_and_unpinned_hosts(tmp_path: Path, monkeypatch):
     import subprocess
+
     from app import config
 
     monkeypatch.setattr(config, "ROOT_DIR", tmp_path)
@@ -323,13 +348,24 @@ def test_remote_train_ready_rejects_unsafe_inputs_and_unpinned_hosts(tmp_path: P
     monkeypatch.setattr(config, "SSH_KNOWN_HOSTS", known)
 
     assert trainer._remote_train_ready({"executor": "ssh", "ssh_host": "-oProxyCommand=id"}) is None
-    assert trainer._remote_train_ready({"executor": "ssh", "ssh_host": "gpu.example", "ssh_user": "-oProxyCommand=id"}) is None
-    assert trainer._remote_train_ready({"executor": "ssh", "ssh_host": "gpu.example", "ssh_key_path": str(outside_key)}) is None
+    assert (
+        trainer._remote_train_ready(
+            {"executor": "ssh", "ssh_host": "gpu.example", "ssh_user": "-oProxyCommand=id"}
+        )
+        is None
+    )
+    assert (
+        trainer._remote_train_ready(
+            {"executor": "ssh", "ssh_host": "gpu.example", "ssh_key_path": str(outside_key)}
+        )
+        is None
+    )
     assert invoked == []
 
 
 def test_remote_train_ready_reuses_hardened_ssh_executor(tmp_path: Path, monkeypatch):
     import subprocess
+
     from app import config
 
     monkeypatch.setattr(config, "ROOT_DIR", tmp_path)
@@ -359,7 +395,10 @@ def test_remote_train_ready_reuses_hardened_ssh_executor(tmp_path: Path, monkeyp
 
     # SSH transport/unpinned host key failure (exit 255) returns None so preflight does not block.
     monkeypatch.setattr(
-        subprocess, "run", lambda argv, **kwargs: subprocess.CompletedProcess(argv, 255, "", "Host key verification failed")
+        subprocess,
+        "run",
+        lambda argv, **kwargs: subprocess.CompletedProcess(
+            argv, 255, "", "Host key verification failed"
+        ),
     )
     assert trainer._remote_train_ready({"executor": "ssh", "ssh_host": "new-host.example"}) is None
-

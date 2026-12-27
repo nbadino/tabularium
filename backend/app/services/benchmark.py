@@ -14,6 +14,7 @@ Contract properties:
   - **measures the path in use** (the adapter's prompt/parser), not the vendor's native
     pipeline: it is the output the user would really get.
 """
+
 from __future__ import annotations
 
 import hashlib
@@ -28,13 +29,12 @@ import time
 from datetime import datetime, timezone
 from pathlib import Path
 
+from .. import config
 from . import dataset_builder as builder
 from . import evaluate as evmod
 from . import inference as infmod
 from . import model_adapters
-from .. import config
 from .i18n import msg
-from . import table_hint as table_hint_svc
 
 # What a remote model costs, per 1M tokens (input, output). It only makes the expense readable
 # before running again: local ones have no entry.
@@ -63,7 +63,9 @@ def _cache_path(project_id: int, target: dict, page_id: int, revision: int, opti
     # bridge): without it, an old result would stay forever. `options` are what was measured
     # (text on/off, table hint...): a result measured without text cannot answer for a run with
     # text.
-    measured = hashlib.sha256(json.dumps(options, sort_keys=True, default=str).encode()).hexdigest()[:12]
+    measured = hashlib.sha256(
+        json.dumps(options, sort_keys=True, default=str).encode()
+    ).hexdigest()[:12]
     key = f"v{_CACHE_VERSION}__{_slug(target['adapter_id'])}__{_slug(target['model'])}__{page_id}__{revision}__{measured}.json"
     return _cache_dir(project_id) / key
 
@@ -118,7 +120,7 @@ def _start_local(adapter_id: str, log_dir: Path) -> dict | None:
     port, no config write — and the caller switches it off as soon as the measurement ends. One
     model at a time.
     """
-    from . import mlx_runtime, mineru_mlx_runtime, hardware
+    from . import hardware, mineru_mlx_runtime, mlx_runtime
 
     try:
         adapter = model_adapters.get_adapter(adapter_id)
@@ -214,18 +216,22 @@ def selectable_pages(project_id: int) -> list[dict]:
         unconfirmed = sum(1 for b in blocks if not b["confirmed"])
         status = data["page"]["status"]
         ready = unconfirmed == 0 or status in {"approved", "exported"}
-        items.append({
-            "page_id": pid,
-            "rel_path": data["page"]["rel_path"],
-            "status": status,
-            "blocks": len(blocks),
-            "unconfirmed": unconfirmed,
-            "ready": ready,
-        })
+        items.append(
+            {
+                "page_id": pid,
+                "rel_path": data["page"]["rel_path"],
+                "status": status,
+                "blocks": len(blocks),
+                "unconfirmed": unconfirmed,
+                "ready": ready,
+            }
+        )
     return items
 
 
-def _selected_pages(project_id: int, page_ids: list[int] | None, limit: int, lang: str) -> tuple[dict, dict[str, int]]:
+def _selected_pages(
+    project_id: int, page_ids: list[int] | None, limit: int, lang: str
+) -> tuple[dict, dict[str, int]]:
     """Pages chosen for the benchmark, and the current revision for the cache."""
     page_data = builder.collect_pages_with_blocks(project_id)
     if not page_data:
@@ -316,10 +322,18 @@ def _evaluate_target(
             if on_page is not None:
                 on_page(page_index, total_pages)
             revision = revisions[pid]
-            cache_path = _cache_path(project_id, target, pid, revision, {
-                "with_text": with_text, "table_only": table_only,
-                "table_hint": table_hint, "schema_labels": schema_labels,
-            })
+            cache_path = _cache_path(
+                project_id,
+                target,
+                pid,
+                revision,
+                {
+                    "with_text": with_text,
+                    "table_only": table_only,
+                    "table_hint": table_hint,
+                    "schema_labels": schema_labels,
+                },
+            )
             cached = None
             if use_cache and cache_path.exists():
                 try:
@@ -332,8 +346,14 @@ def _evaluate_target(
                 continue
             started = time.time()
             res = evmod._evaluate_page(  # noqa: SLF001 - metrics reused, not reimplemented
-                client, data, with_text, warnings, lang=lang, table_hint=table_hint,
-                schema_labels=schema_labels, table_only=table_only,
+                client,
+                data,
+                with_text,
+                warnings,
+                lang=lang,
+                table_hint=table_hint,
+                schema_labels=schema_labels,
+                table_only=table_only,
             )
             res["_seconds"] = round(time.time() - started, 2)
             seconds += res["_seconds"]
@@ -349,7 +369,9 @@ def _evaluate_target(
         error_msg = None
         if failed:
             page_err = next((str(p.get("error") or "") for p in pages_result if p.get("error")), "")
-            error_msg = warnings[0] if warnings else (page_err or msg("vllm_ping", lang, url=client.url))
+            error_msg = (
+                warnings[0] if warnings else (page_err or msg("vllm_ping", lang, url=client.url))
+            )
         texts = [t for p in ok for t in p["text"]]
         tables = [t for p in ok for t in p["tables"]]
         layout = evmod._agg_layout(ok)  # noqa: SLF001
@@ -377,10 +399,13 @@ def _evaluate_target(
                     "n": len(tables),
                     "structure_ok_pct": (
                         evmod._mean([1.0 if t["structure_ok"] else 0.0 for t in tables]) * 100  # noqa: SLF001
-                        if tables else None
+                        if tables
+                        else None
                     ),
                     "mean_cell_cer": evmod._mean([t["cell_cer"] for t in tables]),  # noqa: SLF001
-                    "mean_teds": evmod._mean([t["teds"] for t in tables if t.get("teds") is not None]),  # noqa: SLF001
+                    "mean_teds": evmod._mean(
+                        [t["teds"] for t in tables if t.get("teds") is not None]
+                    ),  # noqa: SLF001
                 },
             },
             "pages": pages_result,
@@ -437,7 +462,9 @@ def _render_html(report: dict) -> str:
         f"{report['project_id']}</h1><p>Gold: {report['gold_pages']} approved pages · scope "
         f"{report['scope']} · text "
         f"{'included' if report['config']['with_text'] else 'excluded'}</p><table><tr><th>#</th><th>Adapter</th><th>Model</th><th>F1@0.75</th><th>F1@0.5</th><th>Order "
-        "(↓)</th><th>Tables ok</th><th>TEDS</th><th>Text CER</th><th>Seconds</th></tr>" + "".join(rows) + "</table>"
+        "(↓)</th><th>Tables ok</th><th>TEDS</th><th>Text CER</th><th>Seconds</th></tr>"
+        + "".join(rows)
+        + "</table>"
     )
 
 
@@ -471,9 +498,17 @@ def run_benchmark(
         if on_progress is not None:
             on_progress(index, len(targets), target.get("adapter_id", ""))
         entry = _evaluate_target(
-            project_id, target, page_data, revisions,
-            with_text=with_text, use_cache=use_cache, lang=lang, table_hint=table_hint,
-            schema_labels=schema_labels, on_page=on_page, table_only=table_only,
+            project_id,
+            target,
+            page_data,
+            revisions,
+            with_text=with_text,
+            use_cache=use_cache,
+            lang=lang,
+            table_hint=table_hint,
+            schema_labels=schema_labels,
+            on_page=on_page,
+            table_only=table_only,
         )
         # The key reached the client; report.json is readable by every project member.
         (entry.get("target") or {}).pop("api_key", None)
@@ -487,7 +522,9 @@ def run_benchmark(
     )
     for entry in entries:
         if entry.get("adapter_id") in _PRICES:
-            entry["cost_note"] = "price per 1M tokens: input {:.2f} / output {:.2f}".format(*_PRICES[entry["adapter_id"]])
+            entry["cost_note"] = "price per 1M tokens: input {:.2f} / output {:.2f}".format(
+                *_PRICES[entry["adapter_id"]]
+            )
 
     report = {
         "project_id": project_id,
@@ -501,7 +538,9 @@ def run_benchmark(
     }
     out_dir = builder._project_dir(project_id) / "eval" / f"bench_{int(time.time())}"  # noqa: SLF001
     out_dir.mkdir(parents=True, exist_ok=True)
-    (out_dir / "report.json").write_text(json.dumps(report, ensure_ascii=False, indent=2), encoding="utf-8")
+    (out_dir / "report.json").write_text(
+        json.dumps(report, ensure_ascii=False, indent=2), encoding="utf-8"
+    )
     (out_dir / "report.html").write_text(_render_html(report), encoding="utf-8")
     report["bench_dir"] = str(out_dir)
     return report
@@ -592,7 +631,9 @@ def reconcile_benchmarks() -> None:
         if state.get("state") != "running":
             continue
         _kill_orphan_server(state.get("serve_pid"))
-        state.update(state="error", error="benchmark interrupted (backend restarted)", serve_pid=None)
+        state.update(
+            state="error", error="benchmark interrupted (backend restarted)", serve_pid=None
+        )
         try:
             state_path.write_text(json.dumps(state, ensure_ascii=False), encoding="utf-8")
         except OSError:
@@ -617,30 +658,51 @@ def start_benchmark(
         if project_id in _ACTIVE:
             return {"started": False, "already_running": True, **benchmark_status(project_id)}
         _write_state(
-            project_id, state="running", started_at=datetime.now(timezone.utc).isoformat(),
-            total=len(targets), index=0, current_adapter=targets[0].get("adapter_id", ""),
-            error=None, report_dir=None, gold_pages=None, results=[], page_total=None, page_index=0,
+            project_id,
+            state="running",
+            started_at=datetime.now(timezone.utc).isoformat(),
+            total=len(targets),
+            index=0,
+            current_adapter=targets[0].get("adapter_id", ""),
+            error=None,
+            report_dir=None,
+            gold_pages=None,
+            results=[],
+            page_total=None,
+            page_index=0,
         )
 
         def worker() -> None:
             results: list[dict] = []
 
             def record(entry: dict) -> None:
-                results.append({
-                    key: entry.get(key)
-                    for key in (
-                        "adapter_id", "model", "url", "reachable",
-                        "pages_evaluated", "seconds", "aggregates",
-                        "failed", "error",
-                    )
-                })
+                results.append(
+                    {
+                        key: entry.get(key)
+                        for key in (
+                            "adapter_id",
+                            "model",
+                            "url",
+                            "reachable",
+                            "pages_evaluated",
+                            "seconds",
+                            "aggregates",
+                            "failed",
+                            "error",
+                        )
+                    }
+                )
                 _write_state(project_id, results=results)
 
             try:
                 report = run_benchmark(
-                    project_id, targets,
-                    page_ids=page_ids, limit=limit, with_text=with_text,
-                    use_cache=use_cache, lang=lang,
+                    project_id,
+                    targets,
+                    page_ids=page_ids,
+                    limit=limit,
+                    with_text=with_text,
+                    use_cache=use_cache,
+                    lang=lang,
                     on_progress=lambda i, _t, adapter: _write_state(
                         project_id, index=i, current_adapter=adapter, page_index=0, page_total=None
                     ),
@@ -649,8 +711,11 @@ def start_benchmark(
                     table_only=table_only,
                 )
                 _write_state(
-                    project_id, state="done", index=len(targets),
-                    report_dir=report.get("bench_dir"), gold_pages=report.get("gold_pages"),
+                    project_id,
+                    state="done",
+                    index=len(targets),
+                    report_dir=report.get("bench_dir"),
+                    gold_pages=report.get("gold_pages"),
                     error=None,
                 )
             except Exception as exc:  # noqa: BLE001 - the error goes into the state, it is not lost

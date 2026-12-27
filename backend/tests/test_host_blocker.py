@@ -1,11 +1,11 @@
 """A model the Tabularium host cannot run is marked so, automatically, and its
 runs are refused before any page is queued."""
+
 from __future__ import annotations
 
 import pytest
-from fastapi import HTTPException
-
 from app.services import model_registry, paddle_runtime, recognition
+from fastapi import HTTPException
 
 NO_AVX2 = "this server's CPU does not support AVX2"
 
@@ -49,7 +49,8 @@ def test_no_runtime_install_is_started_where_it_cannot_work(old_cpu, monkeypatch
 
 def test_a_blocked_model_run_is_refused_before_queuing(old_cpu, monkeypatch):
     monkeypatch.setattr(
-        recognition.inference, "get_inference_config",
+        recognition.inference,
+        "get_inference_config",
         lambda: {"enabled": True, "adapter_id": "paddleocr-vl", "url": "http://127.0.0.1:1/v1"},
     )
     with pytest.raises(HTTPException) as refused:

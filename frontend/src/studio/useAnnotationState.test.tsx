@@ -4,11 +4,16 @@
  * page change. The protection is explicit: `dirty`/`getDirty` to decide, `flush()` to wait for
  * the save before navigating, and an emergency save on unmount.
  */
-import { afterEach, describe, expect, it, vi, beforeEach } from 'vitest'
-import { cleanup, renderHook, act } from '@testing-library/react'
+
+import { act, cleanup, renderHook } from '@testing-library/react'
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import type { BlockOut, PageItem } from '../lib/types'
 import { useAnnotationState } from './useAnnotationState'
-import { SHORTCUTS_STORAGE_KEY, StudioShortcutsProvider, useStudioShortcuts } from './useStudioShortcuts'
+import {
+  SHORTCUTS_STORAGE_KEY,
+  StudioShortcutsProvider,
+  useStudioShortcuts,
+} from './useStudioShortcuts'
 
 const apiPut = vi.fn()
 const apiGet = vi.fn()
@@ -48,7 +53,10 @@ function blockOut(id: number): BlockOut {
     page_id: 1,
     label: 'Text',
     kind: 'rect',
-    points: [[0, 0], [10, 10]],
+    points: [
+      [0, 0],
+      [10, 10],
+    ],
     content: '',
     order_idx: 1,
     confirmed: false,
@@ -78,7 +86,10 @@ describe('useAnnotationState — flush and page change', () => {
     act(() => {
       result.current.addBlock({
         kind: 'rect',
-        points: [{ x: 0, y: 0 }, { x: 100, y: 100 }],
+        points: [
+          { x: 0, y: 0 },
+          { x: 100, y: 100 },
+        ],
         label: 'Text',
       })
     })
@@ -112,7 +123,10 @@ describe('useAnnotationState — flush and page change', () => {
     act(() => {
       result.current.addBlock({
         kind: 'rect',
-        points: [{ x: 0, y: 0 }, { x: 100, y: 100 }],
+        points: [
+          { x: 0, y: 0 },
+          { x: 100, y: 100 },
+        ],
         label: 'Text',
       })
     })
@@ -133,7 +147,10 @@ describe('useAnnotationState — flush and page change', () => {
     act(() => {
       result.current.addBlock({
         kind: 'rect',
-        points: [{ x: 0, y: 0 }, { x: 100, y: 100 }],
+        points: [
+          { x: 0, y: 0 },
+          { x: 100, y: 100 },
+        ],
         label: 'Text',
       })
     })
@@ -150,24 +167,56 @@ describe('useAnnotationState — flush and page change', () => {
 it('a failed flush keeps the local work and signals that navigation is not possible', async () => {
   apiPut.mockRejectedValue(new Error('offline'))
   const { result } = renderHook(() => useAnnotationState(page(1), 1, []))
-  act(() => result.current.addBlock({ kind: 'rect', label: 'Text', points: [{ x: 0, y: 0 }, { x: 20, y: 20 }] }))
-  await act(async () => { await expect(result.current.flush()).rejects.toThrow() })
+  act(() =>
+    result.current.addBlock({
+      kind: 'rect',
+      label: 'Text',
+      points: [
+        { x: 0, y: 0 },
+        { x: 20, y: 20 },
+      ],
+    }),
+  )
+  await act(async () => {
+    await expect(result.current.flush()).rejects.toThrow()
+  })
   expect(result.current.getDirty()).toBe(true)
   expect(result.current.blocks).toHaveLength(1)
 })
 
 it('an edit during a slow response stays dirty and is saved by the next flush', async () => {
   let finish!: (value: unknown) => void
-  apiPut.mockImplementationOnce(() => new Promise((resolve) => { finish = resolve }))
+  apiPut.mockImplementationOnce(
+    () =>
+      new Promise((resolve) => {
+        finish = resolve
+      }),
+  )
   const { result } = renderHook(() => useAnnotationState(page(1), 1, []))
-  act(() => result.current.addBlock({ kind: 'rect', label: 'Text', points: [{ x: 0, y: 0 }, { x: 20, y: 20 }] }))
+  act(() =>
+    result.current.addBlock({
+      kind: 'rect',
+      label: 'Text',
+      points: [
+        { x: 0, y: 0 },
+        { x: 20, y: 20 },
+      ],
+    }),
+  )
   const id = result.current.blocks[0].id
   let first!: Promise<void>
-  act(() => { first = result.current.saveNow() })
+  act(() => {
+    first = result.current.saveNow()
+  })
   act(() => result.current.setBlockContent(id, 'Aurora corrected'))
-  await act(async () => { finish({ items: [blockOut(101)], annotation_revision: 1, assigned_ids: [101] }); await first })
+  await act(async () => {
+    finish({ items: [blockOut(101)], annotation_revision: 1, assigned_ids: [101] })
+    await first
+  })
   expect(result.current.getDirty()).toBe(true)
-  await act(async () => { await result.current.flush() })
+  await act(async () => {
+    await result.current.flush()
+  })
   expect(apiPut.mock.calls[1][1].items[0]).toMatchObject({ id: 101, content: 'Aurora corrected' })
   expect(result.current.getDirty()).toBe(false)
 })
@@ -212,7 +261,16 @@ describe('useAnnotationState — shortcut preferences and modifier guards', () =
     })
     expect(result.current.ann.tool).toBe(initial)
 
-    act(() => result.current.ann.addBlock({ kind: 'rect', label: 'Text', points: [{ x: 0, y: 0 }, { x: 10, y: 10 }] }))
+    act(() =>
+      result.current.ann.addBlock({
+        kind: 'rect',
+        label: 'Text',
+        points: [
+          { x: 0, y: 0 },
+          { x: 10, y: 10 },
+        ],
+      }),
+    )
     expect(result.current.ann.blocks).toHaveLength(1)
     act(() => window.dispatchEvent(new KeyboardEvent('keydown', { key: 'z', ctrlKey: true })))
     expect(result.current.ann.blocks).toHaveLength(0)
@@ -233,28 +291,68 @@ describe('useAnnotationState — shortcut preferences and modifier guards', () =
     })
     expect(result.current.ann.tool).toBe(initial)
 
-    act(() => window.dispatchEvent(new KeyboardEvent('keydown', { key: '®', code: 'KeyR', altKey: true })))
+    act(() =>
+      window.dispatchEvent(new KeyboardEvent('keydown', { key: '®', code: 'KeyR', altKey: true })),
+    )
     expect(result.current.ann.tool).toBe('rect')
-    act(() => window.dispatchEvent(new KeyboardEvent('keydown', { key: 'π', code: 'KeyP', altKey: true })))
+    act(() =>
+      window.dispatchEvent(new KeyboardEvent('keydown', { key: 'π', code: 'KeyP', altKey: true })),
+    )
     expect(result.current.ann.tool).toBe('polygon')
-    act(() => window.dispatchEvent(new KeyboardEvent('keydown', { key: '˙', code: 'KeyH', altKey: true })))
+    act(() =>
+      window.dispatchEvent(new KeyboardEvent('keydown', { key: '˙', code: 'KeyH', altKey: true })),
+    )
     expect(result.current.ann.tool).toBe('pan')
-    act(() => window.dispatchEvent(new KeyboardEvent('keydown', { key: '√', code: 'KeyV', altKey: true })))
+    act(() =>
+      window.dispatchEvent(new KeyboardEvent('keydown', { key: '√', code: 'KeyV', altKey: true })),
+    )
     expect(result.current.ann.tool).toBe('select')
   })
 })
 
 it("a model's reading enters in a single undo step: it rewrites, removes and adds", () => {
   const { result } = renderHook(() => useAnnotationState(page(1), 1, []))
-  act(() => result.current.addBlock({ kind: 'rect', label: 'Text', points: [{ x: 0, y: 0 }, { x: 20, y: 20 }] }))
-  act(() => result.current.addBlock({ kind: 'rect', label: 'Text', points: [{ x: 0, y: 30 }, { x: 20, y: 50 }] }))
+  act(() =>
+    result.current.addBlock({
+      kind: 'rect',
+      label: 'Text',
+      points: [
+        { x: 0, y: 0 },
+        { x: 20, y: 20 },
+      ],
+    }),
+  )
+  act(() =>
+    result.current.addBlock({
+      kind: 'rect',
+      label: 'Text',
+      points: [
+        { x: 0, y: 30 },
+        { x: 20, y: 50 },
+      ],
+    }),
+  )
   const [first, second] = result.current.blocks.map((b) => b.id)
-  act(() => result.current.applyReading({
-    patch: [{ id: first, label: 'Title', content: 'Arrivi' }],
-    remove: [second],
-    add: [{ label: 'Note', content: 'Fonte', points: [{ x: 0, y: 60 }, { x: 20, y: 70 }] }],
-  }))
-  expect(result.current.blocks.map((b) => [b.label, b.content])).toEqual([['Title', 'Arrivi'], ['Note', 'Fonte']])
+  act(() =>
+    result.current.applyReading({
+      patch: [{ id: first, label: 'Title', content: 'Arrivi' }],
+      remove: [second],
+      add: [
+        {
+          label: 'Note',
+          content: 'Fonte',
+          points: [
+            { x: 0, y: 60 },
+            { x: 20, y: 70 },
+          ],
+        },
+      ],
+    }),
+  )
+  expect(result.current.blocks.map((b) => [b.label, b.content])).toEqual([
+    ['Title', 'Arrivi'],
+    ['Note', 'Fonte'],
+  ])
   expect(result.current.selectedId).toBe(result.current.blocks[1].id)
   act(() => result.current.undo())
   expect(result.current.blocks.map((b) => b.id)).toEqual([first, second])
@@ -263,15 +361,43 @@ it("a model's reading enters in a single undo step: it rewrites, removes and add
 it('addBlock, moveBlock and reorderReset keep orderIdx contiguous from 1', () => {
   const { result } = renderHook(() => useAnnotationState(page(1), 1, []))
   act(() => {
-    result.current.addBlock({ kind: 'rect', label: 'Text', points: [{ x: 0, y: 10 }, { x: 20, y: 20 }] })
-    result.current.addBlock({ kind: 'rect', label: 'Title', points: [{ x: 0, y: 0 }, { x: 20, y: 8 }] })
+    result.current.addBlock({
+      kind: 'rect',
+      label: 'Text',
+      points: [
+        { x: 0, y: 10 },
+        { x: 20, y: 20 },
+      ],
+    })
+    result.current.addBlock({
+      kind: 'rect',
+      label: 'Title',
+      points: [
+        { x: 0, y: 0 },
+        { x: 20, y: 8 },
+      ],
+    })
   })
   expect(result.current.blocks.map((b) => b.orderIdx)).toEqual([1, 2])
   const firstId = result.current.blocks[0].id
   act(() => result.current.moveBlock(firstId, 1))
-  expect([...result.current.blocks].sort((a, b) => (a.orderIdx ?? 0) - (b.orderIdx ?? 0)).map((b) => [b.label, b.orderIdx])).toEqual([['Title', 1], ['Text', 2]])
+  expect(
+    [...result.current.blocks]
+      .sort((a, b) => (a.orderIdx ?? 0) - (b.orderIdx ?? 0))
+      .map((b) => [b.label, b.orderIdx]),
+  ).toEqual([
+    ['Title', 1],
+    ['Text', 2],
+  ])
   act(() => result.current.reorderReset())
-  expect([...result.current.blocks].sort((a, b) => (a.orderIdx ?? 0) - (b.orderIdx ?? 0)).map((b) => [b.label, b.orderIdx])).toEqual([['Title', 1], ['Text', 2]])
+  expect(
+    [...result.current.blocks]
+      .sort((a, b) => (a.orderIdx ?? 0) - (b.orderIdx ?? 0))
+      .map((b) => [b.label, b.orderIdx]),
+  ).toEqual([
+    ['Title', 1],
+    ['Text', 2],
+  ])
 })
 
 describe('undo and redo after the autosave', () => {
@@ -288,7 +414,8 @@ describe('undo and redo after the autosave', () => {
         grids.set(blockOf(path), body)
         return { grid: body, annotation_revision: 2 }
       }
-      for (const item of body.items) if (item.id != null && !rows.has(item.id)) throw new Error(`409: ${item.id}`)
+      for (const item of body.items)
+        if (item.id != null && !rows.has(item.id)) throw new Error(`409: ${item.id}`)
       const assigned = body.items.map((item) => item.id ?? ++next)
       rows = new Set(assigned)
       for (const id of grids.keys()) if (!rows.has(id)) grids.delete(id)
@@ -296,7 +423,14 @@ describe('undo and redo after the autosave', () => {
     })
     return { count: () => rows.size, grids }
   }
-  const rect = { kind: 'rect' as const, label: 'Text', points: [{ x: 0, y: 0 }, { x: 20, y: 20 }] }
+  const rect = {
+    kind: 'rect' as const,
+    label: 'Text',
+    points: [
+      { x: 0, y: 0 },
+      { x: 20, y: 20 },
+    ],
+  }
 
   it('a deleted block comes back as a new one, not as a conflict', async () => {
     const rows = server()
@@ -341,7 +475,10 @@ describe('undo and redo after the autosave', () => {
     const write = apiPut.getMockImplementation()!
     let down = true
     apiPut.mockImplementation((path: string, body: unknown) =>
-      down && path.startsWith('/blocks/') ? Promise.reject(new Error('offline')) : write(path, body))
+      down && path.startsWith('/blocks/')
+        ? Promise.reject(new Error('offline'))
+        : write(path, body),
+    )
     await act(() => result.current.flush().catch(() => {}))
     expect(result.current.getDirty()).toBe(true)
     down = false

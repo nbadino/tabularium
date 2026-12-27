@@ -1,4 +1,5 @@
 """The server trusts X-Forwarded-For only from the configured proxies."""
+
 from __future__ import annotations
 
 import sys
@@ -9,7 +10,9 @@ from app import cli, config
 
 def test_the_server_honours_the_trusted_proxies(monkeypatch) -> None:
     seen = {}
-    monkeypatch.setitem(sys.modules, "uvicorn", types.SimpleNamespace(run=lambda *a, **kw: seen.update(kw)))
+    monkeypatch.setitem(
+        sys.modules, "uvicorn", types.SimpleNamespace(run=lambda *a, **kw: seen.update(kw))
+    )
     monkeypatch.setattr(config, "FORWARDED_ALLOW_IPS", "172.17.0.1")
     assert cli.main(["--no-browser"]) == 0
     assert seen["proxy_headers"] is True
@@ -70,7 +73,12 @@ def test_reset_password_sets_a_new_password_and_closes_sessions(capsys) -> None:
     assert cli.main(["reset-password", "cli-reset", "--password", "new-password-1"]) == 0
     with connect() as conn:
         row = conn.execute("SELECT * FROM users WHERE username='cli-reset'").fetchone()
-        assert conn.execute("SELECT COUNT(*) FROM sessions WHERE user_id=?", (user["id"],)).fetchone()[0] == 0
+        assert (
+            conn.execute("SELECT COUNT(*) FROM sessions WHERE user_id=?", (user["id"],)).fetchone()[
+                0
+            ]
+            == 0
+        )
     from app.services import security
 
     assert security.verify_password("new-password-1", row["salt"], row["password_hash"])
@@ -84,7 +92,10 @@ def test_the_browser_opens_on_the_setup_link_until_an_admin_exists(monkeypatch) 
     monkeypatch.setitem(sys.modules, "uvicorn", types.SimpleNamespace(run=lambda *a, **kw: None))
     monkeypatch.setattr(config, "AUTH_MODE", "on")
     monkeypatch.setattr(setup_token, "pending", lambda: "tok123")
-    monkeypatch.setattr(cli.threading, "Thread", lambda target, args, daemon: types.SimpleNamespace(
-        start=lambda: opened.update(args=args)))
+    monkeypatch.setattr(
+        cli.threading,
+        "Thread",
+        lambda target, args, daemon: types.SimpleNamespace(start=lambda: opened.update(args=args)),
+    )
     assert cli.main(["--port", "8798"]) == 0
     assert opened["args"] == ("http://localhost:8798", "http://localhost:8798/?setup_token=tok123")

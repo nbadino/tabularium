@@ -12,29 +12,34 @@
  * the keyboard and readable by a screen reader, which is the reason the list of layers existed.
  * The rules live behind their own button.
  */
-import { labelName } from '../../i18n/labelName'
+
 import { useCallback, useEffect, useId, useRef, useState } from 'react'
-import { Menu, Modal, Module, Select } from '../../app/ui'
 import { IconDown, IconKeyboard, IconTrash, IconUp } from '../../app/icons'
+import { Menu, Modal, Module, Select } from '../../app/ui'
 import { useI18n } from '../../i18n'
-import type { BlockTagType, LabelDef, TableGrid } from '../../lib/types'
+import { labelName } from '../../i18n/labelName'
 import type { Pt } from '../../lib/coords'
-import { insertAtTextareaCaret, matchesAltShortcut, useVirtualKeyboard } from '../../lib/virtualKeyboard'
-import type { DisplayBlock, LivePrefillOutput, PrefillDraft } from '../types'
-import type { BlockTagCreateInput } from '../usePageBlocks'
-import BlockGeometryControls from './BlockGeometryControls'
-import { TableWorkspacePanel } from './TableWorkspacePanel'
+import { API_BASE } from '../../lib/endpoints'
 import { useFlipList, useHeightTransition } from '../../lib/motion'
-import LiveStream from './LiveStream'
+import type { BlockTagType, LabelDef, TableGrid } from '../../lib/types'
+import {
+  insertAtTextareaCaret,
+  matchesAltShortcut,
+  useVirtualKeyboard,
+} from '../../lib/virtualKeyboard'
+import type { DisplayBlock, LivePrefillOutput, PrefillDraft } from '../types'
+import { FONT_SIZE_MAX, FONT_SIZE_MIN, useDisplaySettings } from '../useDisplaySettings'
+import type { BlockTagCreateInput } from '../usePageBlocks'
+import BlockComments from './BlockComments'
+import BlockGeometryControls from './BlockGeometryControls'
 import ConventionsChecklist from './ConventionsChecklist'
 import LabelsEditor from './LabelsEditor'
+import LiveStream from './LiveStream'
 import TableHintEditor from './TableHintEditor'
-import VirtualKeyboardStrip from './VirtualKeyboardStrip'
-import VirtualKeyboardDialog from './VirtualKeyboardDialog'
+import { TableWorkspacePanel } from './TableWorkspacePanel'
 import TaggedTextEditor from './TaggedTextEditor'
-import BlockComments from './BlockComments'
-import { API_BASE } from '../../lib/endpoints'
-import { FONT_SIZE_MAX, FONT_SIZE_MIN, useDisplaySettings } from '../useDisplaySettings'
+import VirtualKeyboardDialog from './VirtualKeyboardDialog'
+import VirtualKeyboardStrip from './VirtualKeyboardStrip'
 
 /**
  * The classes that carry text to transcribe. The others (Picture, Column) enter only the layout:
@@ -47,7 +52,9 @@ const NO_CONTENT_LABELS = new Set(['Picture', 'Column'])
  * and the browser would show the old image.
  */
 const cropUrlFor = (serverId: number, version = 0) =>
-  version ? `${API_BASE}/blocks/${serverId}/crop?v=${version}` : `${API_BASE}/blocks/${serverId}/crop`
+  version
+    ? `${API_BASE}/blocks/${serverId}/crop?v=${version}`
+    : `${API_BASE}/blocks/${serverId}/crop`
 
 /**
  * The table does not live in the rail: in the rail there is its card, with the crop and the
@@ -95,7 +102,9 @@ function TableBlockEditor({
       try {
         await flushRef.current?.()
         setOpen(false)
-      } catch { /* The panel shows the error and stays open to retry. */ }
+      } catch {
+        /* The panel shows the error and stays open to retry. */
+      }
     })()
   }, [])
 
@@ -121,7 +130,9 @@ function TableBlockEditor({
               const url = `/tabella/${serverId}?page=${pageId}${projectParam}${titleParam}&width=${pageImageSize?.w ?? ''}&height=${pageImageSize?.h ?? ''}&confirmed=${confirmed ? 1 : 0}`
               const w = Math.round(window.screen.availWidth * 0.85)
               const h = Math.round(window.screen.availHeight * 0.85)
-              window.open(url, `tabularium-table-${serverId}`, `popup,width=${w},height=${h}`)?.focus()
+              window
+                .open(url, `tabularium-table-${serverId}`, `popup,width=${w},height=${h}`)
+                ?.focus()
             }}
             className="btn btn-sm"
             title={t('table.openSecondScreen')}
@@ -180,17 +191,28 @@ export function VerifiedToggle({
   const hintId = useId()
   return (
     <div className={className}>
-    <label
-      className="flex w-fit cursor-pointer items-center gap-1.5 text-[12px] text-[color:var(--color-ink-2)]"
-      title={t('table.blockVerifiedHint')}
-      aria-describedby={compact ? hintId : undefined}
-    >
-      <input type="checkbox" checked={checked} onChange={(e) => onChange(e.target.checked)} className="accent-[color:var(--color-sig)]" />
-      {t('content.confirmDraft')}
-    </label>
-    {compact
-      ? <span id={hintId} className="sr-only">{t('table.blockVerifiedHint')}</span>
-      : <p className="mt-1 max-w-[95ch] text-[11px] text-[color:var(--color-ink-3)]">{t('table.blockVerifiedHint')}</p>}
+      <label
+        className="flex w-fit cursor-pointer items-center gap-1.5 text-[12px] text-[color:var(--color-ink-2)]"
+        title={t('table.blockVerifiedHint')}
+        aria-describedby={compact ? hintId : undefined}
+      >
+        <input
+          type="checkbox"
+          checked={checked}
+          onChange={(e) => onChange(e.target.checked)}
+          className="accent-[color:var(--color-sig)]"
+        />
+        {t('content.confirmDraft')}
+      </label>
+      {compact ? (
+        <span id={hintId} className="sr-only">
+          {t('table.blockVerifiedHint')}
+        </span>
+      ) : (
+        <p className="mt-1 max-w-[95ch] text-[11px] text-[color:var(--color-ink-3)]">
+          {t('table.blockVerifiedHint')}
+        </p>
+      )}
     </div>
   )
 }
@@ -221,7 +243,9 @@ function RedetectNotice({
         ? 'border-[color:var(--color-warn)] text-[color:var(--color-warn)]'
         : 'border-[color:var(--color-rule-strong)] text-[color:var(--color-ink-2)]'
   return (
-    <div className={`mb-2 flex items-center gap-2 border ${tone} bg-[color:var(--color-fill)] px-2 py-1 text-[11px]`}>
+    <div
+      className={`mb-2 flex items-center gap-2 border ${tone} bg-[color:var(--color-fill)] px-2 py-1 text-[11px]`}
+    >
       <span className="min-w-0 flex-1">
         {state === 'busy' && t('table.redetectBusy')}
         {state === 'stale' && t('table.redetectStale')}
@@ -376,7 +400,10 @@ function RowShell({
         </button>
         {chip}
         {headerAux}
-        <span className="shrink-0 text-[11px] text-[color:var(--color-ok)]" title={t('content.confirmDraft')}>
+        <span
+          className="shrink-0 text-[11px] text-[color:var(--color-ok)]"
+          title={t('content.confirmDraft')}
+        >
           ✓ {t('content.confirmDraft')}
         </span>
       </li>
@@ -412,7 +439,10 @@ function RowShell({
         )}
 
         {badge && (
-          <span className="badge max-w-full truncate text-[color:var(--color-ink-3)]" title={badge.title}>
+          <span
+            className="badge max-w-full truncate text-[color:var(--color-ink-3)]"
+            title={badge.title}
+          >
             {badge.text}
           </span>
         )}
@@ -458,7 +488,13 @@ function RowShell({
             </>
           )}
           {onDelete && (
-            <button type="button" onClick={onDelete} title={deleteTitle} aria-label={deleteTitle} className="btn btn-sm">
+            <button
+              type="button"
+              onClick={onDelete}
+              title={deleteTitle}
+              aria-label={deleteTitle}
+              className="btn btn-sm"
+            >
               <IconTrash size={12} />
             </button>
           )}
@@ -474,7 +510,8 @@ function RowShell({
           className={`m-0 shrink-0 ${wide ? 'max-h-32 w-full overflow-hidden' : 'w-1/4'} ${onSelect ? 'cursor-pointer' : ''}`}
         >
           {cropUrl ? (
-            <img data-fade
+            <img
+              data-fade
               src={cropUrl}
               alt={cropAlt}
               loading="lazy"
@@ -528,7 +565,11 @@ interface ContentPaneProps {
    */
   tableVersions?: Record<number, number>
   /** Outcome of the re-detection that followed the last resize. */
-  tableRedetect?: { serverId: number; state: 'busy' | 'done' | 'stale' | 'error'; message?: string } | null
+  tableRedetect?: {
+    serverId: number
+    state: 'busy' | 'done' | 'stale' | 'error'
+    message?: string
+  } | null
   onDismissRedetect?: () => void
   onRedetectNow?: (serverId: number) => void
   onDraftContent: (serverId: number, content: string) => void
@@ -562,7 +603,13 @@ interface ContentPaneProps {
    * Present while the model writes: the live output is above the list and the blocks arrive
    * BELOW, live, without covering anything.
    */
-  working: { engine: string; startedAt: number; blocks: number; last: string | null; output?: LivePrefillOutput | null } | null
+  working: {
+    engine: string
+    startedAt: number
+    blocks: number
+    last: string | null
+    output?: LivePrefillOutput | null
+  } | null
   /**
    * Readable name of a draft's origin: the model that wrote it (default: the served name, or
    * "OCR").
@@ -580,10 +627,18 @@ interface ContentPaneProps {
   onFontSizeChange?: (size: number) => void
   /** Standoff inline tags & per-block editorial comments. */
   onCreateTag?: (blockId: string, input: BlockTagCreateInput) => Promise<unknown>
-  onUpdateTag?: (blockId: string, tagId: number, patch: { tag_type?: BlockTagType; attrs?: Record<string, string> }) => Promise<unknown>
+  onUpdateTag?: (
+    blockId: string,
+    tagId: number,
+    patch: { tag_type?: BlockTagType; attrs?: Record<string, string> },
+  ) => Promise<unknown>
   onDeleteTag?: (blockId: string, tagId: number) => Promise<unknown>
   onCreateComment?: (blockId: string, body: string) => Promise<unknown>
-  onToggleCommentResolved?: (blockId: string, commentId: number, resolved: boolean) => Promise<unknown>
+  onToggleCommentResolved?: (
+    blockId: string,
+    commentId: number,
+    resolved: boolean,
+  ) => Promise<unknown>
   onDeleteComment?: (blockId: string, commentId: number) => Promise<unknown>
 }
 
@@ -731,7 +786,9 @@ export default function ContentPane({
   // The drafts already confirmed have already reappeared among the blocks after the reload from
   // the server: only those still to review stay here, otherwise the same transcription would
   // appear twice.
-  const confirmedServerIds = new Set(blocks.map((b) => b.serverId).filter((x): x is number => x != null))
+  const confirmedServerIds = new Set(
+    blocks.map((b) => b.serverId).filter((x): x is number => x != null),
+  )
   const pendingDrafts = drafts.filter((d) => !confirmedServerIds.has(d.serverId))
 
   const sortedBlocks = [...blocks].sort(
@@ -754,7 +811,10 @@ export default function ContentPane({
       flush
       aux={
         <>
-          <span className="mono text-[11px] text-[color:var(--color-ink-3)]" title={onMove ? t('layers.keys') : undefined}>
+          <span
+            className="mono text-[11px] text-[color:var(--color-ink-3)]"
+            title={onMove ? t('layers.keys') : undefined}
+          >
             {tn('content.blocksCount', total)}
           </span>
           <div
@@ -772,7 +832,10 @@ export default function ContentPane({
             >
               A-
             </button>
-            <span className="mono px-1.5 text-[11px] text-[color:var(--color-ink)]" data-testid="font-size-value">
+            <span
+              className="mono px-1.5 text-[11px] text-[color:var(--color-ink)]"
+              data-testid="font-size-value"
+            >
               {activeFontSize}px
             </span>
             <button
@@ -810,40 +873,55 @@ export default function ContentPane({
             {t('virtualKeyboard.toggle')}
           </button>
           <Menu label={t('work.contentOptions')}>
-          {onReorderReset && !empty && (
+            {onReorderReset && !empty && (
+              <button
+                type="button"
+                aria-label={t('layers.renumber')}
+                onClick={onReorderReset}
+                className="menu-item"
+                title={t('layers.renumberTitle')}
+              >
+                {t('layers.renumber')}
+              </button>
+            )}
             <button
               type="button"
-              aria-label={t('layers.renumber')}
-              onClick={onReorderReset}
+              aria-label={t('virtualKeyboard.menuItem')}
+              onClick={() => setKeyboardDialogOpen(true)}
               className="menu-item"
-              title={t('layers.renumberTitle')}
             >
-              {t('layers.renumber')}
+              {t('virtualKeyboard.menuItem')}
             </button>
-          )}
-          <button
-            type="button"
-            aria-label={t('virtualKeyboard.menuItem')}
-            onClick={() => setKeyboardDialogOpen(true)}
-            className="menu-item"
-          >
-            {t('virtualKeyboard.menuItem')}
-          </button>
-          {projectId != null && (
-            <button type="button" aria-label={t('content.rules')} onClick={() => setRulesOpen(true)} className="menu-item">
-              {t('content.rules')}
-            </button>
-          )}
-          {projectId != null && (
-            <button type="button" aria-label={t('labels.tab')} onClick={() => setLabelsOpen(true)} className="menu-item">
-              {t('labels.tab')}
-            </button>
-          )}
-          {projectId != null && (
-            <button type="button" aria-label={t('tableHint.tab')} onClick={() => setHintOpen(true)} className="menu-item">
-              {t('tableHint.tab')}
-            </button>
-          )}
+            {projectId != null && (
+              <button
+                type="button"
+                aria-label={t('content.rules')}
+                onClick={() => setRulesOpen(true)}
+                className="menu-item"
+              >
+                {t('content.rules')}
+              </button>
+            )}
+            {projectId != null && (
+              <button
+                type="button"
+                aria-label={t('labels.tab')}
+                onClick={() => setLabelsOpen(true)}
+                className="menu-item"
+              >
+                {t('labels.tab')}
+              </button>
+            )}
+            {projectId != null && (
+              <button
+                type="button"
+                aria-label={t('tableHint.tab')}
+                onClick={() => setHintOpen(true)}
+                className="menu-item"
+              >
+                {t('tableHint.tab')}
+              </button>
+            )}
           </Menu>
         </>
       }
@@ -867,15 +945,13 @@ export default function ContentPane({
       )}
 
       {(working || stream?.text) && (
-        <LiveStream
-          working={working}
-          text={stream?.text ?? ''}
-          phase={stream?.phase}
-        />
+        <LiveStream working={working} text={stream?.text ?? ''} phase={stream?.phase} />
       )}
 
       {empty ? (
-        <p className="p-3 text-[12px] text-[color:var(--color-ink-2)]">{t('content.emptyPageBody')}</p>
+        <p className="p-3 text-[12px] text-[color:var(--color-ink-2)]">
+          {t('content.emptyPageBody')}
+        </p>
       ) : (
         <>
           <ul ref={listRef} className="cascade relative flex flex-col">
@@ -905,7 +981,11 @@ export default function ContentPane({
                   }
                 >
                   <span aria-hidden="true">💬</span>
-                  {openCommentCount > 0 ? tn('comments.badge', openCommentCount) : blockComments.length > 0 ? blockComments.length : ''}
+                  {openCommentCount > 0
+                    ? tn('comments.badge', openCommentCount)
+                    : blockComments.length > 0
+                      ? blockComments.length
+                      : ''}
                 </button>
               ) : undefined
               return (
@@ -919,7 +999,10 @@ export default function ContentPane({
                   onLabel={(label) => onLabel(block.id, label)}
                   badge={
                     block.prefill && !block.confirmed
-                      ? { text: sourceName(block.prefill), title: t('layers.prefillTitle', { source: block.prefill }) }
+                      ? {
+                          text: sourceName(block.prefill),
+                          title: t('layers.prefillTitle', { source: block.prefill }),
+                        }
                       : undefined
                   }
                   collapsed={block.confirmed && !selected && !isTable && !verdict?.detail}
@@ -927,14 +1010,22 @@ export default function ContentPane({
                   detail={verdict?.detail}
                   headerAux={commentToggleBtn}
                   footer={
-                    onCreateComment && onToggleCommentResolved && (blockComments.length > 0 || commentsExpanded) ? (
+                    onCreateComment &&
+                    onToggleCommentResolved &&
+                    (blockComments.length > 0 || commentsExpanded) ? (
                       <BlockComments
                         comments={blockComments}
                         open={commentsExpanded}
                         onToggleOpen={() => toggleComments(block.id, commentsExpanded)}
                         onCreateComment={(body) => onCreateComment(block.id, body)}
-                        onToggleResolved={(commentId, resolved) => onToggleCommentResolved(block.id, commentId, resolved)}
-                        onDeleteComment={onDeleteComment ? (commentId) => onDeleteComment(block.id, commentId) : undefined}
+                        onToggleResolved={(commentId, resolved) =>
+                          onToggleCommentResolved(block.id, commentId, resolved)
+                        }
+                        onDeleteComment={
+                          onDeleteComment
+                            ? (commentId) => onDeleteComment(block.id, commentId)
+                            : undefined
+                        }
                       />
                     ) : undefined
                   }
@@ -949,7 +1040,11 @@ export default function ContentPane({
                   canMoveUp={i > 0}
                   canMoveDown={i < sortedBlocks.length - 1}
                   rowAria={t('layers.blockAria', { n: i + 1, label: labelName(block.label) })}
-                  cropUrl={block.serverId ? cropUrlFor(block.serverId, tableVersions?.[block.serverId] ?? 0) : null}
+                  cropUrl={
+                    block.serverId
+                      ? cropUrlFor(block.serverId, tableVersions?.[block.serverId] ?? 0)
+                      : null
+                  }
                   cropAlt={t('content.cropAlt', { label: labelName(block.label) })}
                   cropUnsavedHint={t('content.cropUnsaved')}
                   wide={isTable}
@@ -967,7 +1062,7 @@ export default function ContentPane({
                       <TableBlockEditor
                         serverId={block.serverId}
                         projectId={projectId}
-                        tableVersion={block.serverId ? tableVersions?.[block.serverId] ?? 0 : 0}
+                        tableVersion={block.serverId ? (tableVersions?.[block.serverId] ?? 0) : 0}
                         pageId={pageId ?? null}
                         pageTitle={pageTitle}
                         pageImageUrl={pageImageUrl ?? null}
@@ -979,7 +1074,9 @@ export default function ContentPane({
                       />
                     </>
                   ) : noContent ? (
-                    <p className="text-[12px] text-[color:var(--color-ink-2)]">{t('content.noContentBody')}</p>
+                    <p className="text-[12px] text-[color:var(--color-ink-2)]">
+                      {t('content.noContentBody')}
+                    </p>
                   ) : (
                     <TaggedTextEditor
                       value={block.content}
@@ -989,23 +1086,39 @@ export default function ContentPane({
                       fontSize={activeFontSize}
                       onChange={(next) => onContent(block.id, next)}
                       onFocus={(e) => {
-                        activeTextareaRef.current = { el: e.currentTarget, kind: 'block', id: block.id }
+                        activeTextareaRef.current = {
+                          el: e.currentTarget,
+                          kind: 'block',
+                          id: block.id,
+                        }
                         onSelect(block.id)
                       }}
                       placeholder={t('inspector.transcriptionPlaceholder')}
                       ariaLabel={t('content.blockAria', { label: labelName(block.label) })}
-                      onCreateTag={onCreateTag ? (input) => onCreateTag(block.id, input) : undefined}
-                      onUpdateTag={onUpdateTag ? (tagId, patch) => onUpdateTag(block.id, tagId, patch) : undefined}
-                      onDeleteTag={onDeleteTag ? (tagId) => onDeleteTag(block.id, tagId) : undefined}
+                      onCreateTag={
+                        onCreateTag ? (input) => onCreateTag(block.id, input) : undefined
+                      }
+                      onUpdateTag={
+                        onUpdateTag
+                          ? (tagId, patch) => onUpdateTag(block.id, tagId, patch)
+                          : undefined
+                      }
+                      onDeleteTag={
+                        onDeleteTag ? (tagId) => onDeleteTag(block.id, tagId) : undefined
+                      }
                     />
                   )}
-                  {selectedId === block.id && onUpdateBlock && canvasImageSize && canvasImageSize.w > 0 && canvasImageSize.h > 0 && (
-                    <BlockGeometryControls
-                      block={block}
-                      imageNatural={canvasImageSize}
-                      onUpdateBlock={onUpdateBlock}
-                    />
-                  )}
+                  {selectedId === block.id &&
+                    onUpdateBlock &&
+                    canvasImageSize &&
+                    canvasImageSize.w > 0 &&
+                    canvasImageSize.h > 0 && (
+                      <BlockGeometryControls
+                        block={block}
+                        imageNatural={canvasImageSize}
+                        onUpdateBlock={onUpdateBlock}
+                      />
+                    )}
                 </RowShell>
               )
             })}
@@ -1021,8 +1134,15 @@ export default function ContentPane({
                   order={null}
                   label={draft.label}
                   labels={labels}
-                  onLabel={onDraftLabel ? (label) => onDraftLabel(draft.serverId, label) : undefined}
-                  badge={{ text: draft.source ? sourceName(draft.source) : 'OCR', title: draft.source ? t('layers.prefillTitle', { source: draft.source }) : t('content.prefillDraftBody') }}
+                  onLabel={
+                    onDraftLabel ? (label) => onDraftLabel(draft.serverId, label) : undefined
+                  }
+                  badge={{
+                    text: draft.source ? sourceName(draft.source) : 'OCR',
+                    title: draft.source
+                      ? t('layers.prefillTitle', { source: draft.source })
+                      : t('content.prefillDraftBody'),
+                  }}
                   confirmed={draft.confirmed}
                   onConfirmed={(v) => onDraftConfirmed(draft.serverId, v)}
                   onDelete={() => onDraftReject(draft.serverId)}
@@ -1053,7 +1173,9 @@ export default function ContentPane({
                       canEdit={canEdit}
                     />
                   ) : noContent ? (
-                    <p className="text-[12px] text-[color:var(--color-ink-2)]">{t('content.noContentBody')}</p>
+                    <p className="text-[12px] text-[color:var(--color-ink-2)]">
+                      {t('content.noContentBody')}
+                    </p>
                   ) : (
                     <textarea
                       value={draft.content}
@@ -1061,7 +1183,11 @@ export default function ContentPane({
                       data-vk-id={String(draft.serverId)}
                       onChange={(e) => onDraftContent(draft.serverId, e.target.value)}
                       onFocus={(e) => {
-                        activeTextareaRef.current = { el: e.currentTarget, kind: 'draft', serverId: draft.serverId }
+                        activeTextareaRef.current = {
+                          el: e.currentTarget,
+                          kind: 'draft',
+                          serverId: draft.serverId,
+                        }
                       }}
                       rows={Math.min(10, Math.max(3, draft.content.split('\n').length + 1))}
                       aria-label={t('content.draftAria', { label: labelName(draft.label) })}

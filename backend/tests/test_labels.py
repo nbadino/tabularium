@@ -1,14 +1,14 @@
 """Tests of the project classes: origin, classes known per model, validation."""
+
 from __future__ import annotations
 
 from pathlib import Path
 
 import pytest
-from fastapi.testclient import TestClient
-from PIL import Image
-
 from app.main import app
 from app.services import dataset_builder, labeling
+from fastapi.testclient import TestClient
+from PIL import Image
 
 
 def _project(tmp_path: Path) -> int:
@@ -16,9 +16,9 @@ def _project(tmp_path: Path) -> int:
     archive.mkdir(parents=True)
     Image.new("RGB", (1200, 1600), (200, 200, 200)).save(archive / "p01.png")
     with TestClient(app) as client:
-        pid = client.post(
-            "/api/projects", json={"name": "L", "archive_dir": str(archive)}
-        ).json()["id"]
+        pid = client.post("/api/projects", json={"name": "L", "archive_dir": str(archive)}).json()[
+            "id"
+        ]
         client.post(f"/api/projects/{pid}/scan")
     return pid
 
@@ -27,7 +27,7 @@ def test_labels_have_origin_and_known_models(tmp_path: Path):
     with TestClient(app) as client:
         pid = _project(tmp_path / "labels")
         body = client.get(f"/api/projects/{pid}/labels").json()
-        by_name = {l["name"]: l for l in body["labels"]}
+        by_name = {item["name"]: item for item in body["labels"]}
 
         # `Title` is public: the base model knows it, so it has known models.
         assert by_name["Title"]["origin"] == "public"
@@ -53,17 +53,17 @@ def test_project_labels_add_and_remove(tmp_path: Path):
             "prompt": "Please output the text content from the image.",
         }
         out = client.put(f"/api/projects/{pid}/labels", json={"labels": [custom]}).json()
-        names = {l["name"]: l for l in out["labels"]}
+        names = {item["name"]: item for item in out["labels"]}
         assert "Vessel-name" in names
         assert names["Vessel-name"]["origin"] == "custom"
 
         # The class stays in the project: a later GET finds it again.
         again = client.get(f"/api/projects/{pid}/labels").json()
-        assert "Vessel-name" in {l["name"] for l in again["labels"]}
+        assert "Vessel-name" in {item["name"] for item in again["labels"]}
 
         # Removing the custom ones does not touch the defaults.
         cleared = client.put(f"/api/projects/{pid}/labels", json={"labels": []}).json()
-        cleared_names = {l["name"] for l in cleared["labels"]}
+        cleared_names = {item["name"] for item in cleared["labels"]}
         assert "Vessel-name" not in cleared_names
         assert "Title" in cleared_names
 
@@ -74,7 +74,9 @@ def test_project_labels_validation(tmp_path: Path):
 
         def put(label: dict, lang: str | None = None):
             headers = {"Accept-Language": lang} if lang else {}
-            return client.put(f"/api/projects/{pid}/labels", json={"labels": [label]}, headers=headers)
+            return client.put(
+                f"/api/projects/{pid}/labels", json={"labels": [label]}, headers=headers
+            )
 
         base = {
             "name": "Ok",
@@ -111,13 +113,15 @@ def test_create_single_custom_label(tmp_path: Path):
         }
         out = client.post(f"/api/projects/{pid}/labels", json=label)
         assert out.status_code == 200, out.text
-        names = {l["name"]: l for l in out.json()["labels"]}
+        names = {item["name"]: item for item in out.json()["labels"]}
         assert names["Vessel-name"]["aliases"] == ["ship_name"]
 
         # A second class does not rewrite the first (POST ≠ replace).
         other = {**label, "name": "Port-of-call", "short": "PRT", "aliases": []}
         assert client.post(f"/api/projects/{pid}/labels", json=other).status_code == 200
-        after = {l["name"] for l in client.get(f"/api/projects/{pid}/labels").json()["labels"]}
+        after = {
+            item["name"] for item in client.get(f"/api/projects/{pid}/labels").json()["labels"]
+        }
         assert {"Vessel-name", "Port-of-call"} <= after
 
         # Duplicate → 409, not silent.
@@ -130,9 +134,10 @@ def test_create_single_custom_label(tmp_path: Path):
         assert "duplicate" in dup.json()["detail"].lower()
 
         # Default name → 400 (the defaults are not redefined).
-        assert client.post(
-            f"/api/projects/{pid}/labels", json={**label, "name": "Title"}
-        ).status_code == 400
+        assert (
+            client.post(f"/api/projects/{pid}/labels", json={**label, "name": "Title"}).status_code
+            == 400
+        )
 
 
 def test_project_labels_aliases_roundtrip_and_validation(tmp_path: Path):
@@ -147,7 +152,7 @@ def test_project_labels_aliases_roundtrip_and_validation(tmp_path: Path):
             "aliases": ["ship_name", "vessel"],
         }
         out = client.put(f"/api/projects/{pid}/labels", json={"labels": [payload]}).json()
-        entry = next(l for l in out["labels"] if l["name"] == "Vessel-name")
+        entry = next(item for item in out["labels"] if item["name"] == "Vessel-name")
         assert entry["aliases"] == ["ship_name", "vessel"]
 
         # A synonym with characters that are not allowed is refused, with a translated message.
@@ -165,7 +170,7 @@ def test_default_labels_expose_native_aliases(tmp_path: Path):
     with TestClient(app) as client:
         pid = _project(tmp_path / "default-aliases")
         body = client.get(f"/api/projects/{pid}/labels").json()
-        by_name = {l["name"]: l for l in body["labels"]}
+        by_name = {item["name"]: item for item in body["labels"]}
         # The issue's date accepts the native synonym `document_date`.
         assert "document_date" in by_name["Issue-date"]["aliases"]
         assert "grid" in by_name["Table"]["aliases"]
@@ -211,13 +216,25 @@ def test_a_label_saved_during_another_settings_save_is_not_lost(tmp_path):
     archive = tmp_path / "a"
     archive.mkdir()
     with TestClient(app) as client:
-        pid = client.post("/api/projects", json={"name": "L", "archive_dir": str(archive)}).json()["id"]
+        pid = client.post("/api/projects", json={"name": "L", "archive_dir": str(archive)}).json()[
+            "id"
+        ]
         result: dict = {}
         with projectstore.editing_settings(pid) as settings:
-            worker = threading.Thread(target=lambda: result.update(r=client.post(
-                f"/api/projects/{pid}/labels",
-                json={"name": "Ship", "color": "#336699", "short": "SH", "prompt_kind": "text", "prompt": "Read it."},
-            )))
+            worker = threading.Thread(
+                target=lambda: result.update(
+                    r=client.post(
+                        f"/api/projects/{pid}/labels",
+                        json={
+                            "name": "Ship",
+                            "color": "#336699",
+                            "short": "SH",
+                            "prompt_kind": "text",
+                            "prompt": "Read it.",
+                        },
+                    )
+                )
+            )
             worker.start()
             worker.join(0.5)
             assert worker.is_alive(), "the label POST must wait for the save in progress"
@@ -229,18 +246,24 @@ def test_a_label_saved_during_another_settings_save_is_not_lost(tmp_path):
     assert [label["name"] for label in saved["labels"]] == ["Ship"]
 
 
-@pytest.mark.parametrize("names, code", [
-    (["text"], "label_name_conflict"),
-    (["Text_"], "label_name_conflict"),
-    (["Ship Name", "ship_name"], "label_name_duplicate"),
-])
+@pytest.mark.parametrize(
+    "names, code",
+    [
+        (["text"], "label_name_conflict"),
+        (["Text_"], "label_name_conflict"),
+        (["Ship Name", "ship_name"], "label_name_duplicate"),
+    ],
+)
 def test_custom_labels_are_compared_as_the_bridge_compares_them(names, code):
     """The bridge looks labels up by normalised name: "text" would take over the
     model's "Text" output, and "Ship Name"/"ship_name" would be one class."""
     from app.schemas import LabelDef
     from app.services import labeling
 
-    items = [LabelDef(name=n, color="#336699", short="X", prompt_kind="text", prompt="Read it.") for n in names]
+    items = [
+        LabelDef(name=n, color="#336699", short="X", prompt_kind="text", prompt="Read it.")
+        for n in names
+    ]
     with pytest.raises(labeling.LabelValidationError) as caught:
         labeling.validate_labels(items)
     assert caught.value.code == code

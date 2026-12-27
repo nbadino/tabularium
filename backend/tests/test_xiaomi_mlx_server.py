@@ -3,6 +3,7 @@
 Tests pure protocol, concurrency, image security, greedy-vs-sampling routing, and
 local MTP drafter source resolution without requiring `mlx` in the dashboard venv.
 """
+
 from __future__ import annotations
 
 import base64
@@ -14,9 +15,8 @@ import time
 from pathlib import Path
 
 import pytest
-from PIL import Image
-
 from app.services import xiaomi_mlx_server as server
+from PIL import Image
 
 
 def _write_minimal_safetensors(path: Path, tensor_names: list[str]) -> None:
@@ -30,7 +30,9 @@ def _write_minimal_safetensors(path: Path, tensor_names: list[str]) -> None:
         }
         offset += 2
     header_bytes = json.dumps(header).encode("utf-8")
-    path.write_bytes(struct.pack("<Q", len(header_bytes)) + header_bytes + (b"\x00\x00" * len(tensor_names)))
+    path.write_bytes(
+        struct.pack("<Q", len(header_bytes)) + header_bytes + (b"\x00\x00" * len(tensor_names))
+    )
 
 
 def _png_data_uri(size: tuple[int, int] = (24, 16), color: str = "white") -> str:
@@ -119,7 +121,12 @@ def test_decode_image_accepts_inline_data_uri_and_rejects_paths_or_remote_urls()
     assert img.mode == "RGB"
     assert len(digest) == 64
 
-    for forbidden in ("http://example.com/a.png", "https://example.com/a.png", "file:///etc/passwd", "/tmp/local.png"):
+    for forbidden in (
+        "http://example.com/a.png",
+        "https://example.com/a.png",
+        "file:///etc/passwd",
+        "/tmp/local.png",
+    ):
         with pytest.raises(ValueError, match="data:"):
             server._decode_image(forbidden)
 
@@ -145,7 +152,9 @@ def test_extract_handles_multimodal_messages_and_ignores_malformed_parts():
 
 def test_greedy_neutral_detection_routes_turbo_vs_sampling():
     assert server._is_greedy_neutral({"temperature": 0.0})
-    assert server._is_greedy_neutral({"temperature": 0.0, "top_p": 0.8, "presence_penalty": 0.0, "repetition_penalty": 1.0})
+    assert server._is_greedy_neutral(
+        {"temperature": 0.0, "top_p": 0.8, "presence_penalty": 0.0, "repetition_penalty": 1.0}
+    )
     assert not server._is_greedy_neutral({"temperature": 0.2})
     assert not server._is_greedy_neutral({"temperature": 0.0, "presence_penalty": 1.5})
     assert not server._is_greedy_neutral({"temperature": 0.0, "repetition_penalty": 1.1})
@@ -156,25 +165,37 @@ def test_resolve_mtp_source_finds_self_or_base_cache_without_network(tmp_path):
     # 1. Base checkpoint directory already contains mtp.* tensors -> returns itself.
     base_dir = tmp_path / "base_xiaomi"
     base_dir.mkdir()
-    _write_minimal_safetensors(base_dir / "model.safetensors", ["model.embed_tokens.weight", "mtp.fc.weight"])
+    _write_minimal_safetensors(
+        base_dir / "model.safetensors", ["model.embed_tokens.weight", "mtp.fc.weight"]
+    )
     assert server._has_mtp_weights(base_dir) is True
     assert server._resolve_mtp_source_dir(str(base_dir)) == str(base_dir)
 
     # 2. Fine-tuned checkpoint directory had mtp.* stripped by ms-swift -> grafts from cached base!
     ft_dir = tmp_path / "ft_xiaomi"
     ft_dir.mkdir()
-    _write_minimal_safetensors(ft_dir / "model.safetensors", ["model.embed_tokens.weight", "model.layers.0.mlp.down_proj.weight"])
+    _write_minimal_safetensors(
+        ft_dir / "model.safetensors",
+        ["model.embed_tokens.weight", "model.layers.0.mlp.down_proj.weight"],
+    )
     assert server._has_mtp_weights(ft_dir) is False
     assert server._resolve_mtp_source_dir(
         str(ft_dir),
-        local_snapshot_lookup=lambda repo_id: str(base_dir) if repo_id == "xiaomi-research/Xiaomi-OCR-0" else None,
+        local_snapshot_lookup=lambda repo_id: (
+            str(base_dir) if repo_id == "xiaomi-research/Xiaomi-OCR-0" else None
+        ),
     ) == str(base_dir)
 
     # 3. Offline machine without cached base -> returns None cleanly (falls back to S=1 decode).
-    assert server._resolve_mtp_source_dir(
-        str(ft_dir),
-        local_snapshot_lookup=lambda _repo_id: (_ for _ in ()).throw(FileNotFoundError("not cached")),
-    ) is None
+    assert (
+        server._resolve_mtp_source_dir(
+            str(ft_dir),
+            local_snapshot_lookup=lambda _repo_id: (_ for _ in ()).throw(
+                FileNotFoundError("not cached")
+            ),
+        )
+        is None
+    )
 
 
 def test_standalone_cli_entrypoint_does_not_shadow_stdlib_collections():
@@ -213,7 +234,9 @@ def test_default_local_snapshot_lookup_handles_partial_mlx_vlm_cache(monkeypatch
     monkeypatch.setattr(
         huggingface_hub,
         "snapshot_download",
-        lambda *a, **kw: (_ for _ in ()).throw(RuntimeError("bare snapshot_download should not be needed")),
+        lambda *a, **kw: (_ for _ in ()).throw(
+            RuntimeError("bare snapshot_download should not be needed")
+        ),
     )
     resolved = server._default_local_snapshot_lookup("xiaomi-research/Xiaomi-OCR-0")
     assert resolved == str(snap)
@@ -269,8 +292,8 @@ def test_adaptive_dispatcher_routes_solo_to_mtp_and_burst_to_continuous_batch():
 
 
 def test_compute_mlx_memory_budget_bounds_wired_cache_and_batch_by_ram():
-    gib = 1024 ** 3
-    mib = 1024 ** 2
+    gib = 1024**3
+    mib = 1024**2
 
     b24 = server._compute_mlx_memory_budget(24 * gib)
     assert b24["cache_limit_bytes"] <= 256 * mib
@@ -316,4 +339,3 @@ def test_has_token_loop_catches_runaway_repetition_without_false_positives():
     # 32-token cycle repeated 10 times at 4200 tokens.
     pattern = list(range(5000, 5032))
     assert server._has_token_loop(list(range(3900)) + pattern * 10) is True
-

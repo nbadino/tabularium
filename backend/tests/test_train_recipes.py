@@ -1,10 +1,10 @@
 """M18 tests: registry of the training recipes per adapter."""
-from __future__ import annotations
 
-from fastapi.testclient import TestClient
+from __future__ import annotations
 
 from app.main import app
 from app.services import train_recipes
+from fastapi.testclient import TestClient
 
 
 def test_every_trainable_adapter_has_a_recipe_with_doc_and_data_view():
@@ -25,8 +25,14 @@ def test_closed_model_is_not_trainable():
 def test_known_trainable_set():
     trainable = set(train_recipes.trainable_adapters())
     assert {
-        "monkeyocrv2-parsing", "unlimited-ocr-2", "qwen3-vl-8b", "paddleocr-vl",
-        "deepseek-ocr", "glm-ocr", "mineru2.5", "dots-ocr",
+        "monkeyocrv2-parsing",
+        "unlimited-ocr-2",
+        "qwen3-vl-8b",
+        "paddleocr-vl",
+        "deepseek-ocr",
+        "glm-ocr",
+        "mineru2.5",
+        "dots-ocr",
     } <= trainable
     # Chiusi: niente ricetta.
     assert "gemini-argon" not in trainable
@@ -101,20 +107,25 @@ def test_monkeyocrv2_is_the_verified_reference():
 
 def test_generate_script_dispatches_by_recipe(tmp_path):
     import pytest
-
     from app.services import trainer_script
 
     def cfg(adapter_id):
         return {"adapter_id": adapter_id, "train_type": "lora", "model": "m", "model_path": ""}
 
-    script = trainer_script.generate_script(cfg("monkeyocrv2-parsing"), tmp_path, tmp_path / "t.jsonl", tmp_path / "v.jsonl")
+    script = trainer_script.generate_script(
+        cfg("monkeyocrv2-parsing"), tmp_path, tmp_path / "t.jsonl", tmp_path / "v.jsonl"
+    )
     assert "--model_type monkeyocrv2" in script and "--template monkeyocrv2" in script
 
-    script = trainer_script.generate_script(cfg("qwen3-vl-8b"), tmp_path, tmp_path / "t.jsonl", tmp_path / "v.jsonl")
+    script = trainer_script.generate_script(
+        cfg("qwen3-vl-8b"), tmp_path, tmp_path / "t.jsonl", tmp_path / "v.jsonl"
+    )
     assert "--model_type qwen3_vl" in script
 
     # Unlimited-OCR-2: ms-swift main, `unlimited-ocr` with a hyphen ("not a typo").
-    script = trainer_script.generate_script(cfg("unlimited-ocr-2"), tmp_path, tmp_path / "t.jsonl", tmp_path / "v.jsonl")
+    script = trainer_script.generate_script(
+        cfg("unlimited-ocr-2"), tmp_path, tmp_path / "t.jsonl", tmp_path / "v.jsonl"
+    )
     assert "--model_type unlimited-ocr" in script and "--template unlimited_ocr" in script
 
     # PaddleOCR-VL: PaddleFormers, no longer an external toolchain that is not run.
@@ -138,7 +149,9 @@ def test_generate_script_dispatches_by_recipe(tmp_path):
         )
     # Closed model: no recipe.
     with pytest.raises(ValueError):
-        trainer_script.generate_script(cfg("gemini-argon"), tmp_path, tmp_path / "t.jsonl", tmp_path / "v.jsonl")
+        trainer_script.generate_script(
+            cfg("gemini-argon"), tmp_path, tmp_path / "t.jsonl", tmp_path / "v.jsonl"
+        )
 
 
 def test_train_recipes_endpoint():

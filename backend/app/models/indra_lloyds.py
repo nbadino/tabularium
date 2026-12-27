@@ -29,6 +29,7 @@ Facts from the package's README (release `t7b`, 2026-11-24): measured on table c
 of project collections dated 1920-1949, about 12 s a page on one CPU thread; the
 package needs numpy, OpenCV, SciPy, ONNX Runtime and `indra_ocr.rec_preproc`.
 """
+
 from __future__ import annotations
 
 from ..models.base import Declared, ModelSpec, NotApplicable, SettingsSpec
@@ -61,39 +62,57 @@ LABELS: dict[str, str] = {
 
 # The gateway flags that apply to a line reader: no `math`, the package has no formulas.
 WORKFLOW = (
-    WorkflowField("device", "enum", default="auto", values=("auto", "cpu", "cuda"),
-                  label="settings.indraDevice", essential=True,
-                  hints=(("auto", "settings.indraDeviceAutoHint"),)),
-    WorkflowField("threads", "int", default=4, minimum=1, maximum=64,
-                  label="settings.indraThreads", essential=True),
-    WorkflowField("workers", "int", default=1, minimum=1, maximum=32,
-                  label="settings.indraWorkers"),
+    WorkflowField(
+        "device",
+        "enum",
+        default="auto",
+        values=("auto", "cpu", "cuda"),
+        label="settings.indraDevice",
+        essential=True,
+        hints=(("auto", "settings.indraDeviceAutoHint"),),
+    ),
+    WorkflowField(
+        "threads",
+        "int",
+        default=4,
+        minimum=1,
+        maximum=64,
+        label="settings.indraThreads",
+        essential=True,
+    ),
+    WorkflowField(
+        "workers", "int", default=1, minimum=1, maximum=32, label="settings.indraWorkers"
+    ),
 )
 
 SPEC = ModelSpec(
     adapter_id=ADAPTER_ID,
-    serve=Declared(ServeRecipe(
-        adapter_id=ADAPTER_ID,
-        # Not on Hugging Face: the package is installed with `tabularium models import`.
-        hf_repo="",
-        served_model_name=SERVED_MODEL_NAME,
-        # The Indra gateway, reading pages with the package's module.
-        runtime="indra-native",
-        serve_args=("--line-reader", LINE_READER),
-        pip_extra=RUNTIME_PACKAGES,
-        local_only=True,
-        source="the package's README.md and lloyds_lines.py docstring (release t7b, 2026-11-24)",
-    )),
+    serve=Declared(
+        ServeRecipe(
+            adapter_id=ADAPTER_ID,
+            # Not on Hugging Face: the package is installed with `tabularium models import`.
+            hf_repo="",
+            served_model_name=SERVED_MODEL_NAME,
+            # The Indra gateway, reading pages with the package's module.
+            runtime="indra-native",
+            serve_args=("--line-reader", LINE_READER),
+            pip_extra=RUNTIME_PACKAGES,
+            local_only=True,
+            source="the package's README.md and lloyds_lines.py docstring (release t7b, 2026-11-24)",
+        )
+    ),
     train=NotApplicable("the package is trained outside Tabularium; no training recipe"),
     labels=Declared(LABELS),
     cloud=NotApplicable("no Modal template: the package is installed from a local folder"),
-    settings=Declared(SettingsSpec(
-        image={"min_pixels": None, "max_pixels": None},
-        image_fields=(),
-        workflow=WORKFLOW,
-        workflow_intro="settings.indraLloydsWorkflowIntro",
-        sections=("workflow",),
-        serving_dtype=False,
-        workflow_needs_restart=True,
-    )),
+    settings=Declared(
+        SettingsSpec(
+            image={"min_pixels": None, "max_pixels": None},
+            image_fields=(),
+            workflow=WORKFLOW,
+            workflow_intro="settings.indraLloydsWorkflowIntro",
+            sections=("workflow",),
+            serving_dtype=False,
+            workflow_needs_restart=True,
+        )
+    ),
 )

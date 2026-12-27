@@ -1,11 +1,12 @@
 // @vitest-environment jsdom
-import { afterEach, beforeEach, expect, it, vi } from 'vitest'
+
 import { cleanup, render, screen, waitFor } from '@testing-library/react'
 import userEvent from '@testing-library/user-event'
+import { afterEach, beforeEach, expect, it, vi } from 'vitest'
 import '@testing-library/jest-dom/vitest'
-import ExportDialog from './ExportDialog'
 import { ApiError } from '../lib/api'
 import type { CollectionsOverview, PageItem } from '../lib/types'
+import ExportDialog from './ExportDialog'
 
 const download = vi.fn()
 
@@ -15,14 +16,53 @@ vi.mock('../lib/api', async (importOriginal) => ({
 }))
 
 const pages: PageItem[] = [
-  { id: 1, project_id: 5, rel_path: 'p1.png', status: 'approved', blocks: 3, drafts: 0, width: 800, height: 1200, collection_id: 10 } as PageItem,
-  { id: 2, project_id: 5, rel_path: 'p2.png', status: 'approved', blocks: 2, drafts: 0, width: 800, height: 1200, collection_id: 10 } as PageItem,
-  { id: 3, project_id: 5, rel_path: 'p3.png', status: 'draft', blocks: 1, drafts: 1, width: 800, height: 1200, collection_id: null } as PageItem,
+  {
+    id: 1,
+    project_id: 5,
+    rel_path: 'p1.png',
+    status: 'approved',
+    blocks: 3,
+    drafts: 0,
+    width: 800,
+    height: 1200,
+    collection_id: 10,
+  } as PageItem,
+  {
+    id: 2,
+    project_id: 5,
+    rel_path: 'p2.png',
+    status: 'approved',
+    blocks: 2,
+    drafts: 0,
+    width: 800,
+    height: 1200,
+    collection_id: 10,
+  } as PageItem,
+  {
+    id: 3,
+    project_id: 5,
+    rel_path: 'p3.png',
+    status: 'draft',
+    blocks: 1,
+    drafts: 1,
+    width: 800,
+    height: 1200,
+    collection_id: null,
+  } as PageItem,
 ]
 
 const overview: CollectionsOverview = {
   collections: [
-    { id: 10, name: 'Demografia', pages: 2, with_drafts: 0, by_status: { approved: 2 }, cover_page_id: 1, created_at: '2026-01-01', updated_at: '2026-01-01' },
+    {
+      id: 10,
+      name: 'Demografia',
+      pages: 2,
+      with_drafts: 0,
+      by_status: { approved: 2 },
+      cover_page_id: 1,
+      created_at: '2026-01-01',
+      updated_at: '2026-01-01',
+    },
   ],
   unassigned: { key: 'none', pages: 1, with_drafts: 1, by_status: { draft: 1 } },
   total: { pages: 3, with_drafts: 1, by_status: { approved: 2, draft: 1 } },
@@ -41,12 +81,7 @@ it('groups archival XML and standard formats and downloads PAGE XML ZIP with MET
   const click = vi.spyOn(HTMLAnchorElement.prototype, 'click').mockImplementation(() => {})
 
   render(
-    <ExportDialog
-      projectId={5}
-      pages={pages}
-      collectionsOverview={overview}
-      onClose={vi.fn()}
-    />,
+    <ExportDialog projectId={5} pages={pages} collectionsOverview={overview} onClose={vi.fn()} />,
   )
 
   expect(screen.getByRole('radio', { name: /PAGE XML/ })).toBeChecked()
@@ -74,12 +109,7 @@ it('hides archival package toggles for standard formats and omits XML params', a
   const click = vi.spyOn(HTMLAnchorElement.prototype, 'click').mockImplementation(() => {})
 
   render(
-    <ExportDialog
-      projectId={5}
-      pages={pages}
-      collectionsOverview={overview}
-      onClose={vi.fn()}
-    />,
+    <ExportDialog projectId={5} pages={pages} collectionsOverview={overview} onClose={vi.fn()} />,
   )
 
   await user.click(screen.getByRole('radio', { name: /Markdown/ }))
@@ -94,16 +124,16 @@ it('hides archival package toggles for standard formats and omits XML params', a
 it('shows ErrorNotice inside the dialog when the backend reports zero annotated pages', async () => {
   const user = userEvent.setup()
   download.mockRejectedValue(
-    new ApiError('GET', '/projects/5/export?format=page_zip', 400, JSON.stringify({ detail: 'nessuna pagina annotata corrisponde a questa selezione' })),
+    new ApiError(
+      'GET',
+      '/projects/5/export?format=page_zip',
+      400,
+      JSON.stringify({ detail: 'nessuna pagina annotata corrisponde a questa selezione' }),
+    ),
   )
 
   render(
-    <ExportDialog
-      projectId={5}
-      pages={pages}
-      collectionsOverview={overview}
-      onClose={vi.fn()}
-    />,
+    <ExportDialog projectId={5} pages={pages} collectionsOverview={overview} onClose={vi.fn()} />,
   )
 
   await user.click(screen.getByRole('button', { name: 'Scarica .zip' }))

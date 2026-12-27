@@ -4,6 +4,7 @@ Schema with projects, pages, annotations and the self-hosted layer. Versions up 
 are absorbed by the initial schema plus the historical migrations by column presence; from there
 on every change is an explicit, ordered migration (see ``_apply_migrations``).
 """
+
 from __future__ import annotations
 
 import json
@@ -160,7 +161,9 @@ _MIGRATIONS: list[tuple[str, str]] = [
     # Optimistic concurrency for the page-wide annotation autosave. Keeping
     # the counter on pages makes the whole annotation snapshot one revision.
     ("7", "ALTER TABLE pages ADD COLUMN annotation_revision INTEGER NOT NULL DEFAULT 0"),
-    ("8", """
+    (
+        "8",
+        """
         CREATE TABLE IF NOT EXISTS audit_events (
             id INTEGER PRIMARY KEY AUTOINCREMENT,
             actor_id INTEGER REFERENCES users(id) ON DELETE SET NULL,
@@ -174,8 +177,11 @@ _MIGRATIONS: list[tuple[str, str]] = [
             ON audit_events(resource_type, resource_id, created_at);
         CREATE INDEX IF NOT EXISTS idx_audit_actor
             ON audit_events(actor_id, created_at);
-    """),
-    ("9", """
+    """,
+    ),
+    (
+        "9",
+        """
         CREATE TABLE IF NOT EXISTS jobs (
             id INTEGER PRIMARY KEY AUTOINCREMENT,
             kind TEXT NOT NULL,
@@ -198,8 +204,11 @@ _MIGRATIONS: list[tuple[str, str]] = [
         );
         CREATE INDEX IF NOT EXISTS idx_jobs_project ON jobs(project_id, started_at);
         CREATE INDEX IF NOT EXISTS idx_jobs_state ON jobs(state, heartbeat_at);
-    """),
-    ("10", """
+    """,
+    ),
+    (
+        "10",
+        """
         CREATE TABLE IF NOT EXISTS compute_profiles (
             id INTEGER PRIMARY KEY AUTOINCREMENT,
             name TEXT NOT NULL UNIQUE,
@@ -222,15 +231,21 @@ _MIGRATIONS: list[tuple[str, str]] = [
             updated_at TEXT NOT NULL DEFAULT (datetime('now'))
         );
         CREATE UNIQUE INDEX IF NOT EXISTS idx_compute_active ON compute_profiles(active) WHERE active=1;
-    """),
-    ("11", """
+    """,
+    ),
+    (
+        "11",
+        """
         CREATE TABLE IF NOT EXISTS rate_limits (
             key TEXT PRIMARY KEY,
             window_started REAL NOT NULL,
             attempts INTEGER NOT NULL DEFAULT 0
         );
-    """),
-    ("12", """
+    """,
+    ),
+    (
+        "12",
+        """
         -- `owner_id` was introduced additively in the v6 baseline, before
         -- projects had a real FK. Rebuild the table so old and new databases
         -- share the same ownership invariant. NULL remains valid for legacy
@@ -253,16 +268,22 @@ _MIGRATIONS: list[tuple[str, str]] = [
         ALTER TABLE projects_owner_fk_new RENAME TO projects;
         CREATE INDEX IF NOT EXISTS idx_projects_owner ON projects(owner_id);
         PRAGMA foreign_keys = ON;
-    """),
-    ("13", """
+    """,
+    ),
+    (
+        "13",
+        """
         CREATE TABLE IF NOT EXISTS secrets (
             name TEXT PRIMARY KEY,
             ciphertext TEXT NOT NULL,
             created_at TEXT NOT NULL DEFAULT (datetime('now')),
             updated_at TEXT NOT NULL DEFAULT (datetime('now'))
         );
-    """),
-    ("14", """
+    """,
+    ),
+    (
+        "14",
+        """
         -- Models the user adds freely (any Hugging Face repo, not one of the
         -- adapters with a verified OCR protocol): download plus generic serving
         -- through `vllm serve` only, as in LM Studio.
@@ -280,8 +301,11 @@ _MIGRATIONS: list[tuple[str, str]] = [
             extra_args TEXT NOT NULL DEFAULT '',
             created_at TEXT NOT NULL DEFAULT (datetime('now'))
         );
-    """),
-    ("15", """
+    """,
+    ),
+    (
+        "15",
+        """
         -- A recognition run is independent of the browser's connection: it keeps
         -- configuration, progress and per-page result, so the compute can be
         -- switched off before the review.
@@ -337,8 +361,11 @@ _MIGRATIONS: list[tuple[str, str]] = [
 
         CREATE INDEX IF NOT EXISTS idx_blocks_recognition_run
             ON blocks(recognition_run_id);
-    """),
-    ("16", """
+    """,
+    ),
+    (
+        "16",
+        """
         -- A checkpoint produced by fine-tuning can become a reusable local
         -- model. We keep the reference to the run and to the base adapter:
         -- prompt, OTSL and serialisation stay the adapter's verified ones,
@@ -346,20 +373,29 @@ _MIGRATIONS: list[tuple[str, str]] = [
         ALTER TABLE custom_models ADD COLUMN source_path TEXT;
         ALTER TABLE custom_models ADD COLUMN base_adapter_id TEXT;
         ALTER TABLE custom_models ADD COLUMN source_run_id TEXT;
-    """),
-    ("17", """
+    """,
+    ),
+    (
+        "17",
+        """
         -- A LoRA run produces an adapter, not a complete model: the serving
         -- must load the base model and apply this adapter.
         ALTER TABLE custom_models ADD COLUMN source_train_type TEXT;
-    """),
-    ("18", """
+    """,
+    ),
+    (
+        "18",
+        """
         -- Onboarding and account security: password to change at the first
         -- access (or after an admin reset) and expiring invitation link.
         ALTER TABLE users ADD COLUMN must_change_password INTEGER NOT NULL DEFAULT 0;
         ALTER TABLE users ADD COLUMN invite_token_hash TEXT;
         ALTER TABLE users ADD COLUMN invite_expires_at TEXT;
-    """),
-    ("19", """
+    """,
+    ),
+    (
+        "19",
+        """
         CREATE TABLE IF NOT EXISTS page_work (
             page_id INTEGER PRIMARY KEY REFERENCES pages(id) ON DELETE CASCADE,
             assignee_id INTEGER REFERENCES users(id) ON DELETE SET NULL,
@@ -383,8 +419,11 @@ _MIGRATIONS: list[tuple[str, str]] = [
                 updated_at=datetime('now') WHERE page_id=NEW.id;
             UPDATE pages SET status='review' WHERE id=NEW.id AND status IN ('approved','exported');
         END;
-    """),
-    ("20", """
+    """,
+    ),
+    (
+        "20",
+        """
         -- LlamaIndex/LlamaCloud is a first-class remote OCR provider, not a
         -- generic OpenAI-compatible endpoint. Rebuild the CHECK constraint so
         -- active profiles keep their provider identity across restarts.
@@ -427,8 +466,11 @@ _MIGRATIONS: list[tuple[str, str]] = [
         ALTER TABLE compute_profiles_v20 RENAME TO compute_profiles;
         CREATE UNIQUE INDEX IF NOT EXISTS idx_compute_active ON compute_profiles(active) WHERE active=1;
         PRAGMA foreign_keys = ON;
-    """),
-    ("21", """
+    """,
+    ),
+    (
+        "21",
+        """
         -- Collections group the pages of one project, typically by document type
         -- (docs/COLLECTIONS.md). A NULL collection_id is the declared state
         -- "no collection". SET NULL is only a safety net, the API always asks.
@@ -445,21 +487,30 @@ _MIGRATIONS: list[tuple[str, str]] = [
         ALTER TABLE pages ADD COLUMN collection_id INTEGER
             REFERENCES collections(id) ON DELETE SET NULL;
         CREATE INDEX IF NOT EXISTS idx_pages_collection ON pages(project_id, collection_id);
-    """),
-    ("22", """
+    """,
+    ),
+    (
+        "22",
+        """
         -- The page shown as a collection's cover in the page list. NULL is the
         -- declared state "no cover". Additive like 21.
         ALTER TABLE collections ADD COLUMN cover_page_id INTEGER
             REFERENCES pages(id) ON DELETE SET NULL;
-    """),
-    ("23", """
+    """,
+    ),
+    (
+        "23",
+        """
         -- SSO links a sign-in to the account holding the same email, so it must know
         -- who wrote that email: 1 = an administrator (or the provider itself), 0 = the
         -- account's owner (registration, own profile). Existing rows stay linkable
         -- (1): marking them 0 would lock every current user out of SSO at upgrade.
         ALTER TABLE users ADD COLUMN email_confirmed INTEGER NOT NULL DEFAULT 1;
-    """),
-    ("24", """
+    """,
+    ),
+    (
+        "24",
+        """
         -- A database that ran the pre-release consensus build recorded that
         -- table set as version 23 and so never received the users column of
         -- the real migration 23 above. Adding it here (skipped when present)
@@ -503,8 +554,11 @@ _MIGRATIONS: list[tuple[str, str]] = [
         );
         CREATE INDEX IF NOT EXISTS idx_consensus_outputs_page
             ON consensus_outputs(page_id, run_id);
-    """),
-    ("25", """
+    """,
+    ),
+    (
+        "25",
+        """
         -- Consensus decisions, shared by everyone on the project: what a person
         -- settled in a comparison (an area fine as it is, a model's reading taken,
         -- their own reading confirmed, a column confirmed at once, a model's table
@@ -533,8 +587,11 @@ _MIGRATIONS: list[tuple[str, str]] = [
         );
         CREATE INDEX IF NOT EXISTS idx_consensus_decisions_page
             ON consensus_decisions(page_id, run_id, id);
-    """),
-    ("26", """
+    """,
+    ),
+    (
+        "26",
+        """
         -- A saved model's API key belongs to a user, not to the model: each user
         -- adds their own (Recognition, Saved models) and a run uses the key of the
         -- user who starts it. The ciphertext is the vault's (Fernet,
@@ -581,8 +638,11 @@ _MIGRATIONS: list[tuple[str, str]] = [
         UPDATE compute_profiles SET credential_ref = NULL
          WHERE credential_ref LIKE 'vault:consensus_profile_%'
            AND id IN (SELECT profile_id FROM user_model_keys);
-    """),
-    ("27", """
+    """,
+    ),
+    (
+        "27",
+        """
         -- The content of a page's source file: its SHA-256 and byte size. An upload,
         -- a zip import or a scan skips a file whose content is already a page of the
         -- project, so sending a folder again is safe. Pages registered before this
@@ -591,8 +651,11 @@ _MIGRATIONS: list[tuple[str, str]] = [
         ALTER TABLE pages ADD COLUMN content_sha256 TEXT;
         ALTER TABLE pages ADD COLUMN file_size INTEGER;
         CREATE INDEX IF NOT EXISTS idx_pages_content_sha256 ON pages(project_id, content_sha256);
-    """),
-    ("28", """
+    """,
+    ),
+    (
+        "28",
+        """
         -- Full-page overwrite (`replace_all`) supersedes older consensus comparisons
         -- on that page without deleting historical `consensus_runs` / `consensus_outputs`
         -- (R9/R13). Default Studio & Table Editor queries only consider consensus runs
@@ -614,13 +677,16 @@ _MIGRATIONS: list[tuple[str, str]] = [
                       AND COALESCE(co.ended_at, '') < COALESCE(ri.ended_at, '')
                ), 0)
            );
-    """),
+    """,
+    ),
     # A draft a person corrected without ticking "Verified": "replace drafts" keeps it.
     ("29", "ALTER TABLE blocks ADD COLUMN edited INTEGER NOT NULL DEFAULT 0"),
     # Full-text search. The triggers only note which blocks changed; `adapters/search.py` indexes
     # them before a search. A migration that rebuilds `blocks` or `tables` must create them again.
     # `INSERT OR IGNORE` is not used: the conflict policy of the outer statement would replace it.
-    ("30", """
+    (
+        "30",
+        """
         CREATE VIRTUAL TABLE IF NOT EXISTS search_index USING fts5(words, tokenize='unicode61');
         CREATE VIRTUAL TABLE IF NOT EXISTS search_words USING fts5vocab('search_index', 'row');
         CREATE TABLE IF NOT EXISTS search_dirty (block_id INTEGER PRIMARY KEY);
@@ -655,10 +721,13 @@ _MIGRATIONS: list[tuple[str, str]] = [
             INSERT INTO search_dirty(block_id) SELECT OLD.block_id
             WHERE NOT EXISTS (SELECT 1 FROM search_dirty WHERE block_id = OLD.block_id);
         END;
-    """),
+    """,
+    ),
     # Personal API tokens: a script acts as its owner, never as an administrator. Only the hash
     # is stored, as for sessions (`services/auth.py`).
-    ("31", """
+    (
+        "31",
+        """
         CREATE TABLE IF NOT EXISTS api_tokens (
             id           INTEGER PRIMARY KEY AUTOINCREMENT,
             user_id      INTEGER NOT NULL REFERENCES users(id) ON DELETE CASCADE,
@@ -670,11 +739,14 @@ _MIGRATIONS: list[tuple[str, str]] = [
             last_used_at TEXT
         );
         CREATE INDEX IF NOT EXISTS idx_api_tokens_user ON api_tokens(user_id);
-    """),
+    """,
+    ),
     # Standoff inline textual tags and per-block editorial comments.
     # Both hang off blocks(id) with ON DELETE CASCADE so block deletion cleans them up,
     # while sync_annotations preserves existing block IDs across autosaves.
-    ("32", """
+    (
+        "32",
+        """
         CREATE TABLE IF NOT EXISTS block_tags (
             id           INTEGER PRIMARY KEY AUTOINCREMENT,
             block_id     INTEGER NOT NULL REFERENCES blocks(id) ON DELETE CASCADE,
@@ -699,7 +771,8 @@ _MIGRATIONS: list[tuple[str, str]] = [
             resolved_at TEXT
         );
         CREATE INDEX IF NOT EXISTS idx_block_comments_block ON block_comments(block_id);
-    """),
+    """,
+    ),
 ]
 
 
@@ -727,9 +800,7 @@ def _ensure_columns(conn: sqlite3.Connection) -> None:
 
 
 def _stored_version(conn: sqlite3.Connection) -> int | None:
-    row = conn.execute(
-        "SELECT value FROM meta WHERE key='schema_version'"
-    ).fetchone()
+    row = conn.execute("SELECT value FROM meta WHERE key='schema_version'").fetchone()
     if row is None:
         return None
     try:
@@ -829,7 +900,10 @@ def _execute_additive_migration(conn: sqlite3.Connection, ddl: str) -> None:
 
 def _has_tables() -> bool:
     with closing(sqlite3.connect(config.DB_PATH)) as conn:
-        return conn.execute("SELECT 1 FROM sqlite_master WHERE type='table' LIMIT 1").fetchone() is not None
+        return (
+            conn.execute("SELECT 1 FROM sqlite_master WHERE type='table' LIMIT 1").fetchone()
+            is not None
+        )
 
 
 def _stored_version_before_changes() -> int | None:
@@ -911,8 +985,12 @@ def _follow_data_root(conn: sqlite3.Connection) -> None:
             path = meta.get("extracted_path")
             if isinstance(path, str) and path.startswith(sep_old):
                 meta["extracted_path"] = root + path[cut:]
-                conn.execute("UPDATE pages SET meta_json=? WHERE id=?", (json.dumps(meta), page["id"]))
-        logging.getLogger("tabularium").warning("data root moved from %s to %s: stored paths updated", old, root)
+                conn.execute(
+                    "UPDATE pages SET meta_json=? WHERE id=?", (json.dumps(meta), page["id"])
+                )
+        logging.getLogger("tabularium").warning(
+            "data root moved from %s to %s: stored paths updated", old, root
+        )
     if old != root:
         conn.execute(
             "INSERT INTO meta(key, value) VALUES('data_root', ?) "

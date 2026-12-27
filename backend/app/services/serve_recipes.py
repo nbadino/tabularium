@@ -10,13 +10,13 @@ Here appear the flags prescribed or documented by the model's upstream source. A
 limits on batch/VRAM the producer does not document stay empty and can be set per model in
 Settings. The Modal templates share the recipe's flags; a test verifies that they support them.
 """
+
 from __future__ import annotations
 
 import math
 
 from .. import models as model_specs
 from ..models.types import ServeRecipe  # noqa: F401  (re-exported for call sites)
-
 
 # One recipe per model, declared in the model's own spec (`app/models/<id>.py`).
 # This is the derived view the rest of the application imports.
@@ -88,15 +88,23 @@ def serve_argv(
         return []
     if recipe.runtime == "indra-native":
         return indra_gateway_argv(
-            recipe, model_path=model_path, port=port, host=host, api_key=api_key,
-            lora_path=lora_path, draft_model_path=draft_model_path,
-            served_model_name=served_model_name, settings=settings,
+            recipe,
+            model_path=model_path,
+            port=port,
+            host=host,
+            api_key=api_key,
+            lora_path=lora_path,
+            draft_model_path=draft_model_path,
+            served_model_name=served_model_name,
+            settings=settings,
         )
     if recipe.runtime == "monkeyocr":
         argv = ["serve.py", "--model-path", model_path]
     elif recipe.runtime == "sglang":
         if lora_path.strip() or draft_model_path.strip():
-            raise ValueError(f"'{recipe.adapter_id}' is served by SGLang: the recipe provides neither LoRA nor draft")
+            raise ValueError(
+                f"'{recipe.adapter_id}' is served by SGLang: the recipe provides neither LoRA nor draft"
+            )
         argv = ["-m", "sglang.launch_server", "--model-path", model_path]
     else:
         # The "docker" runtime uses the vLLM CLI too: the difference is that the server is
@@ -113,13 +121,20 @@ def serve_argv(
         if lora_path.strip():
             raise ValueError("DFlash is not enabled for LoRA checkpoints")
         argv += ["-d", draft_model_path.strip()]
-    workflow_overrides = workflow if use_dflash else {
-        key: value for key, value in workflow.items()
-        if key != "dflash_num_speculative_tokens"
-    }
+    workflow_overrides = (
+        workflow
+        if use_dflash
+        else {
+            key: value for key, value in workflow.items() if key != "dflash_num_speculative_tokens"
+        }
+    )
     argv = apply_workflow_overrides(recipe.adapter_id, argv, workflow_overrides)
     if lora_path.strip():
-        argv += ["--enable-lora", "--lora-modules", f"{lora_name.strip() or recipe.served_model_name}={lora_path.strip()}"]
+        argv += [
+            "--enable-lora",
+            "--lora-modules",
+            f"{lora_name.strip() or recipe.served_model_name}={lora_path.strip()}",
+        ]
     argv += ["--served-model-name", served_model_name or recipe.served_model_name]
     if api_key.strip():
         argv += ["--api-key", api_key.strip()]
@@ -147,7 +162,9 @@ def indra_gateway_argv(
     from ..models.indra_ocr import GATEWAY_SCRIPT
 
     if lora_path.strip() or draft_model_path.strip():
-        raise ValueError(f"'{recipe.adapter_id}' has neither LoRA checkpoints nor a draft: it is an ONNX pipeline")
+        raise ValueError(
+            f"'{recipe.adapter_id}' has neither LoRA checkpoints nor a draft: it is an ONNX pipeline"
+        )
     argv = [GATEWAY_SCRIPT, "--model-dir", model_path, "--host", host, "--port", str(int(port))]
     argv += list(recipe.serve_args)
     argv = apply_workflow_overrides(recipe.adapter_id, argv, (settings or {}).get("workflow") or {})
@@ -180,14 +197,19 @@ def apply_serving_overrides(argv: list[str], serving: dict) -> list[str]:
 
 # The models served by `indra_native_gateway.py`: their workflow fields are its flags.
 INDRA_GATEWAY_MODELS = (
-    model_specs.indra_ocr.ADAPTER_ID, model_specs.indra_lloyds.ADAPTER_ID, model_specs.ocria_nano.ADAPTER_ID,
+    model_specs.indra_ocr.ADAPTER_ID,
+    model_specs.indra_lloyds.ADAPTER_ID,
+    model_specs.ocria_nano.ADAPTER_ID,
 )
 
 
 def apply_workflow_overrides(adapter_id: str, argv: list[str], workflow: dict) -> list[str]:
     """Apply only model-specific performance controls to the vendor command."""
     argv = list(argv)
-    if adapter_id == "monkeyocrv2-parsing" and workflow.get("dflash_num_speculative_tokens") is not None:
+    if (
+        adapter_id == "monkeyocrv2-parsing"
+        and workflow.get("dflash_num_speculative_tokens") is not None
+    ):
         flag = "--dflash-num-speculative-tokens"
         value = str(int(workflow["dflash_num_speculative_tokens"]))
         if flag in argv:

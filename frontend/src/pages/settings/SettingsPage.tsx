@@ -10,12 +10,12 @@
  * parameters, so the active preset can be checked and adjusted.
  */
 import { useEffect, useState } from 'react'
+import { Navigate, useSearchParams } from 'react-router'
+import { useCanAdminister } from '../../app/auth'
+import { PageHeader } from '../../app/ui'
 import { useI18n } from '../../i18n'
 import { apiGet } from '../../lib/api'
 import type { HealthResponse } from '../../lib/types'
-import { useCanAdminister } from '../../app/auth'
-import { PageHeader } from '../../app/ui'
-import { Navigate, useSearchParams } from 'react-router'
 import AccountSection from './AccountSection'
 import DataSection from './DataSection'
 import EnvironmentSection from './EnvironmentSection'
@@ -44,7 +44,9 @@ export default function SettingsPage() {
   // every page.
   const [version, setVersion] = useState<string | null>(null)
   useEffect(() => {
-    apiGet<HealthResponse>('/health').then((h) => setVersion(h.version)).catch(() => {})
+    apiGet<HealthResponse>('/health')
+      .then((h) => setVersion(h.version))
+      .catch(() => {})
   }, [])
 
   const isAdmin = useCanAdminister()
@@ -52,7 +54,8 @@ export default function SettingsPage() {
 
   // Compatibility with old links: model and provider now have a single home, the Models hub,
   // instead of being duplicated in the settings.
-  if (params.get('s') === 'calcolo' || params.get('s') === 'modelli') return <Navigate to="/modelli" replace />
+  if (params.get('s') === 'calcolo' || params.get('s') === 'modelli')
+    return <Navigate to="/modelli" replace />
 
   const current = visibleSections.find((s) => s.id === params.get('s')) ?? visibleSections[0]
   const Section = current.Section
@@ -61,9 +64,14 @@ export default function SettingsPage() {
     <div className="p-3">
       <PageHeader
         title={t('settings.title')}
-       
         className="pb-2"
-        aux={version && <span className="mono text-[12px] text-[color:var(--color-ink-3)]">Tabularium v{version}</span>}
+        aux={
+          version && (
+            <span className="mono text-[12px] text-[color:var(--color-ink-3)]">
+              Tabularium v{version}
+            </span>
+          )
+        }
       />
 
       <nav

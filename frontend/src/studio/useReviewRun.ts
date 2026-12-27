@@ -5,9 +5,10 @@
  * observes the same resource, so "See in the studio" is a live surface even with a page still
  * being processed.
  */
+
+import { useQuery } from '@tanstack/react-query'
 import { useEffect } from 'react'
 import { useSearchParams } from 'react-router'
-import { useQuery } from '@tanstack/react-query'
 import { apiGet } from '../lib/api'
 import { POLLING_QUERY_DEFAULTS, queryKeys } from '../lib/queries'
 import type { RecognitionRun } from '../lib/types'
@@ -61,7 +62,11 @@ export function useReviewRun(
   }, [reviewRun?.id, page?.id, requestedRun])
 
   const query = useQuery({
-    queryKey: queryKeys.recognitionRun(reviewRun?.project_id ?? 0, reviewRun?.id ?? 0, page?.id ?? null),
+    queryKey: queryKeys.recognitionRun(
+      reviewRun?.project_id ?? 0,
+      reviewRun?.id ?? 0,
+      page?.id ?? null,
+    ),
     enabled,
     queryFn: ({ signal }) => fetchRun(reviewRun!.project_id, reviewRun!.id, page!.id, signal),
     refetchInterval: (q) => {

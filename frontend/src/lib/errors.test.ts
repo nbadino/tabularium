@@ -1,7 +1,7 @@
 import fs from 'node:fs'
 import path from 'node:path'
 import { describe, expect, it, vi } from 'vitest'
-import { LOCALES, getLocale, setLocale, t } from '../i18n'
+import { getLocale, LOCALES, setLocale, t } from '../i18n'
 import { ApiError } from './api'
 import { describeError } from './errors'
 
@@ -58,7 +58,9 @@ describe('describeError & ApiError', () => {
       withLocale(lang, () => {
         const explained = describeError(err)
         expect(explained.messaggio).toContain('demo-ocr')
-        expect(explained.messaggio).toBe(t('errors.codes.profile_adapter_unavailable', { name: 'demo-ocr' }))
+        expect(explained.messaggio).toBe(
+          t('errors.codes.profile_adapter_unavailable', { name: 'demo-ocr' }),
+        )
       })
     }
   })
@@ -76,7 +78,9 @@ describe('describeError & ApiError', () => {
       const explained = describeError(err)
       expect(explained.messaggio).not.toContain('Traceback')
       expect(explained.messaggio).not.toContain('/var/secret')
-      expect(explained.messaggio).toBe(t('errors.serverMsg', { resource: t('errors.resource.scan') }))
+      expect(explained.messaggio).toBe(
+        t('errors.serverMsg', { resource: t('errors.resource.scan') }),
+      )
       expect(explained.dettaglio).toContain(rawDetail)
     })
   })
@@ -155,11 +159,7 @@ describe('static frontend error-handling guardrails', () => {
   })
 
   it('never passes raw String(e) or e.message directly into UI notice/error state', () => {
-    const exempt = new Set([
-      'lib/api.ts',
-      'lib/errors.ts',
-      'lib/zipImport.ts',
-    ])
+    const exempt = new Set(['lib/api.ts', 'lib/errors.ts', 'lib/zipImport.ts'])
     const forbidden = [
       /\b(?:setNotice|setError|setRentNotice|notify)\s*\([^)]*(?:String\(\s*(?:e|err|error)\s*\)|(?:e|err|error)\s+instanceof\s+Error\s*\?\s*(?:e|err|error)\.message|\(\s*(?:e|err|error)\s+as\s+Error\s*\)\?\.message)/,
       /\bset(?:Save|Redetect)\s*\(\s*\{[^}]*message\s*:\s*String\(\s*(?:e|err|error)\s*\)/,

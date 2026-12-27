@@ -23,6 +23,7 @@ Usage:
     python3 scripts/migrate_page_meta.py --apply
     python3 scripts/migrate_page_meta.py --apply --reset-pages 16,17
 """
+
 from __future__ import annotations
 
 import argparse
@@ -73,9 +74,7 @@ def migrate_metadata(conn: sqlite3.Connection, apply: bool) -> list[str]:
         if not updates and extra == json.loads(row["meta_json"] or "{}"):
             continue
 
-        described = ", ".join(
-            f"{k}={v!r}" for k, v in updates.items() if k != "issue_date"
-        )
+        described = ", ".join(f"{k}={v!r}" for k, v in updates.items() if k != "issue_date")
         note = f"  page {row['id']:>3} {Path(row['rel_path']).name:<24} {described}"
         if moved:
             note += f"  (issue_date {moved!r} → meta.scan_date)"

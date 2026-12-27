@@ -3,6 +3,7 @@
 These tests are the reason `AGENTS.md` can be short. They do not describe how to add a
 model; they make an incomplete model fail, whoever added it and wherever they stopped.
 """
+
 from __future__ import annotations
 
 from app.services import model_adapters, model_labels, model_surface
@@ -94,11 +95,12 @@ def test_a_model_added_without_recipes_is_reported(monkeypatch) -> None:
 
 def test_an_official_prefill_declares_a_runner_the_client_can_execute() -> None:
     """`official` without a runner is a mode nothing can run — the silent absence."""
-    from app.services.inference import VllmClient
     from app.services import model_adapters
+    from app.services.inference import VllmClient
 
     official = [
-        adapter for adapter in model_adapters._ADAPTERS.values()
+        adapter
+        for adapter in model_adapters._ADAPTERS.values()
         if getattr(adapter, "native_prefill_mode", None) == "official"
     ]
     assert official, "no model declares an official prefill: the rule is untested"
@@ -131,7 +133,8 @@ def test_generated_model_tables_match_the_code(tmp_path, monkeypatch) -> None:
         target.parent.mkdir(parents=True, exist_ok=True)
         target.write_text(text, encoding="utf-8")
     readme = tmp_path / "README.md"
-    readme.write_text(readme.read_text(encoding="utf-8").replace("| TeleOCR |", "| Tele |"),
-                      encoding="utf-8")
+    readme.write_text(
+        readme.read_text(encoding="utf-8").replace("| TeleOCR |", "| Tele |"), encoding="utf-8"
+    )
     monkeypatch.setattr(surfaces, "ROOT", tmp_path)
     assert surfaces.stale_docs(rows) == ["README.md"]

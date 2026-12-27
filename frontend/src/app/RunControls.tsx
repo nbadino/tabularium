@@ -7,13 +7,14 @@
  * against the user's will. The controls live here once and every view that
  * shows a running session uses them.
  */
+
+import { useQueryClient } from '@tanstack/react-query'
 import { useState } from 'react'
 import { Link } from 'react-router'
-import { useQueryClient } from '@tanstack/react-query'
+import { useI18n } from '../i18n'
 import { apiPost } from '../lib/api'
 import { isRecognitionRunActive, queryKeys, useRecognitionRunsQuery } from '../lib/queries'
 import type { RecognitionRun } from '../lib/types'
-import { useI18n } from '../i18n'
 import { useConfirm } from './confirm'
 import { projectPath } from './projectPaths'
 import { ErrorNotice, Menu } from './ui'
@@ -51,7 +52,9 @@ export function RecognitionRunControls({
     }
     setBusy(action)
     try {
-      const updated = await apiPost<RecognitionRun>(`/projects/${run.project_id}/recognition-runs/${run.id}/${action}`)
+      const updated = await apiPost<RecognitionRun>(
+        `/projects/${run.project_id}/recognition-runs/${run.id}/${action}`,
+      )
       queryClient.setQueryData<RecognitionRun[]>(queryKeys.recognitionRuns, (before) =>
         before ? before.map((r) => (r.id === updated.id ? updated : r)) : undefined,
       )
@@ -67,15 +70,31 @@ export function RecognitionRunControls({
   return (
     <span className="inline-flex flex-wrap gap-2">
       {run.paused ? (
-        <button type="button" className={`btn btn-primary ${size}`} disabled={busy != null} onClick={() => void act('resume')}>
+        <button
+          type="button"
+          className={`btn btn-primary ${size}`}
+          disabled={busy != null}
+          onClick={() => void act('resume')}
+        >
           {t('recognition.resume')}
         </button>
       ) : (
-        <button type="button" className={`btn ${size}`} disabled={busy != null} onClick={() => void act('pause')} title={t('recognition.pauseHint')}>
+        <button
+          type="button"
+          className={`btn ${size}`}
+          disabled={busy != null}
+          onClick={() => void act('pause')}
+          title={t('recognition.pauseHint')}
+        >
           {t('recognition.pause')}
         </button>
       )}
-      <button type="button" className={`btn btn-danger ${size}`} disabled={busy != null} onClick={() => void act('cancel')}>
+      <button
+        type="button"
+        className={`btn btn-danger ${size}`}
+        disabled={busy != null}
+        onClick={() => void act('cancel')}
+      >
         {busy === 'cancel' ? t('recognition.stopping') : t('recognition.stop')}
       </button>
     </span>
@@ -97,12 +116,13 @@ export function ActiveRunsIndicator() {
     )
   }
   const anyRunning = runs.some((r) => !r.paused)
-  const label = runs.length === 1
-    ? t(runs[0].paused ? 'recognition.indicatorPaused' : 'recognition.indicatorOne', {
-        done: runs[0].completed_pages,
-        total: runs[0].total_pages,
-      })
-    : t('recognition.indicatorMany', { n: runs.length })
+  const label =
+    runs.length === 1
+      ? t(runs[0].paused ? 'recognition.indicatorPaused' : 'recognition.indicatorOne', {
+          done: runs[0].completed_pages,
+          total: runs[0].total_pages,
+        })
+      : t('recognition.indicatorMany', { n: runs.length })
 
   return (
     <Menu
@@ -119,7 +139,10 @@ export function ActiveRunsIndicator() {
       {runs.map((run) => (
         <div key={run.id} className="flex flex-col gap-1.5 px-2 py-1.5">
           <div className="flex items-baseline gap-2">
-            <Link to={projectPath(run.project_id, `riconoscimenti/${run.id}`)} className="font-semibold">
+            <Link
+              to={projectPath(run.project_id, `riconoscimenti/${run.id}`)}
+              className="font-semibold"
+            >
               {t('recognition.indicatorRun', { id: run.id })}
             </Link>
             <span className="mono text-[11px] text-[color:var(--color-ink-3)]">

@@ -1,6 +1,7 @@
 // @vitest-environment jsdom
-import { afterEach, describe, expect, it, vi } from 'vitest'
+
 import { cleanup, fireEvent, render, screen } from '@testing-library/react'
+import { afterEach, describe, expect, it, vi } from 'vitest'
 import '@testing-library/jest-dom/vitest'
 import ViewportControls from './ViewportControls'
 
@@ -27,10 +28,14 @@ describe('ViewportControls', () => {
       />,
     )
 
-    fireEvent.click(screen.getByRole('button', { name: /Zoom out|Riduci lo zoom|Réduire le zoom/i }))
+    fireEvent.click(
+      screen.getByRole('button', { name: /Zoom out|Riduci lo zoom|Réduire le zoom/i }),
+    )
     expect(onZoomOut).toHaveBeenCalledTimes(1)
 
-    fireEvent.click(screen.getByRole('button', { name: /Zoom in|Aumenta lo zoom|Augmenter le zoom/i }))
+    fireEvent.click(
+      screen.getByRole('button', { name: /Zoom in|Aumenta lo zoom|Augmenter le zoom/i }),
+    )
     expect(onZoomIn).toHaveBeenCalledTimes(1)
 
     fireEvent.click(screen.getByRole('button', { name: /75%/i }))
@@ -39,16 +44,32 @@ describe('ViewportControls', () => {
     fireEvent.click(screen.getByRole('button', { name: '100%' }))
     expect(onZoomTo100).toHaveBeenCalledTimes(1)
 
-    fireEvent.click(screen.getByRole('button', { name: /Pan left|Sposta vista a sinistra|Déplacer la vue à gauche/i }))
+    fireEvent.click(
+      screen.getByRole('button', {
+        name: /Pan left|Sposta vista a sinistra|Déplacer la vue à gauche/i,
+      }),
+    )
     expect(onPan).toHaveBeenLastCalledWith(50, 0)
 
-    fireEvent.click(screen.getByRole('button', { name: /Pan right|Sposta vista a destra|Déplacer la vue à droite/i }))
+    fireEvent.click(
+      screen.getByRole('button', {
+        name: /Pan right|Sposta vista a destra|Déplacer la vue à droite/i,
+      }),
+    )
     expect(onPan).toHaveBeenLastCalledWith(-50, 0)
 
-    fireEvent.click(screen.getByRole('button', { name: /Pan up|Sposta vista in alto|Déplacer la vue vers le haut/i }))
+    fireEvent.click(
+      screen.getByRole('button', {
+        name: /Pan up|Sposta vista in alto|Déplacer la vue vers le haut/i,
+      }),
+    )
     expect(onPan).toHaveBeenLastCalledWith(0, 50)
 
-    fireEvent.click(screen.getByRole('button', { name: /Pan down|Sposta vista in basso|Déplacer la vue vers le bas/i }))
+    fireEvent.click(
+      screen.getByRole('button', {
+        name: /Pan down|Sposta vista in basso|Déplacer la vue vers le bas/i,
+      }),
+    )
     expect(onPan).toHaveBeenLastCalledWith(0, -50)
   })
 })

@@ -1,4 +1,5 @@
 """Project-level document and archival XML export (works with or without recognition runs)."""
+
 from __future__ import annotations
 
 import csv
@@ -8,18 +9,14 @@ import logging
 import re
 from typing import Any
 
-from ..errors import AppError
-
 from ..adapters import collections as collectionstore
 from ..adapters import exports as exportstore
 from ..adapters import pages as pagestore
 from ..adapters import projects as projectstore
-from . import export_formats
+from ..errors import AppError
+from . import export_formats, run_documents, searchable_pdf
 from . import pages as pagesvc
 from . import recognition as recognitionsvc
-from . import run_documents
-from . import searchable_pdf
-from .i18n import msg
 
 log = logging.getLogger(__name__)
 
@@ -157,27 +154,41 @@ def _project_csv(
 ) -> str:
     output = io.StringIO(newline="")
     writer = csv.writer(output)
-    writer.writerow((
-        "project_id", "page_id", "rel_path", "page_status", "block_id", "label",
-        "kind", "content", "order", "confirmed", "source", "points",
-    ))
+    writer.writerow(
+        (
+            "project_id",
+            "page_id",
+            "rel_path",
+            "page_status",
+            "block_id",
+            "label",
+            "kind",
+            "content",
+            "order",
+            "confirmed",
+            "source",
+            "points",
+        )
+    )
     for page in pages:
         blocks = page["blocks"] or [{}]
         for block in blocks:
-            writer.writerow((
-                project_id,
-                page["page_id"],
-                page["rel_path"],
-                page["status"],
-                block.get("id", ""),
-                block.get("label", ""),
-                block.get("kind", ""),
-                recognitionsvc._block_text(block, grids) if block else "",  # noqa: SLF001
-                block.get("order_idx", ""),
-                block.get("confirmed", ""),
-                block.get("prefill_source", ""),
-                json.dumps(block.get("points", []), ensure_ascii=False),
-            ))
+            writer.writerow(
+                (
+                    project_id,
+                    page["page_id"],
+                    page["rel_path"],
+                    page["status"],
+                    block.get("id", ""),
+                    block.get("label", ""),
+                    block.get("kind", ""),
+                    recognitionsvc._block_text(block, grids) if block else "",  # noqa: SLF001
+                    block.get("order_idx", ""),
+                    block.get("confirmed", ""),
+                    block.get("prefill_source", ""),
+                    json.dumps(block.get("points", []), ensure_ascii=False),
+                )
+            )
     return output.getvalue()
 
 
@@ -195,7 +206,11 @@ def _project_pdf(
                 try:
                     image = pagesvc.load_source_image(row)
                 except Exception:  # noqa: BLE001
-                    log.warning("searchable PDF: page %s has no readable image", page["page_id"], exc_info=True)
+                    log.warning(
+                        "searchable PDF: page %s has no readable image",
+                        page["page_id"],
+                        exc_info=True,
+                    )
             yield searchable_pdf.PdfPageInput(
                 image=image,
                 dpi=searchable_pdf.page_dpi(row, image),

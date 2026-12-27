@@ -1,4 +1,5 @@
 """Gold-set evaluation on the training GPU: metric, protocol, remote run, failure isolation."""
+
 from __future__ import annotations
 
 import hashlib
@@ -8,19 +9,28 @@ import threading
 from pathlib import Path
 
 import pytest
-from fastapi.testclient import TestClient
-from PIL import Image
-
 from app import config
 from app.db import connect
 from app.domain.otsl import grid_to_otsl
 from app.main import app
-from app.services import (auto_training, checkpoint_prepare, cloud_manager, custom_models, dataset_builder,
-                          evaluate, gold_eval, trainer, training_executor)
+from app.services import (
+    auto_training,
+    checkpoint_prepare,
+    cloud_manager,
+    custom_models,
+    dataset_builder,
+    evaluate,
+    gold_eval,
+    trainer,
+    training_executor,
+)
 from app.services import pages as pagesvc
+from fastapi.testclient import TestClient
+from PIL import Image
 
 GRID = {
-    "rows": 4, "cols": 3,
+    "rows": 4,
+    "cols": 3,
     "cells": [
         {"r": 0, "c": 0, "rowspan": 1, "colspan": 1, "text": "Name"},
         {"r": 0, "c": 1, "rowspan": 1, "colspan": 1, "text": "Built"},
@@ -82,22 +92,42 @@ def test_header_structure_compares_the_header_cells():
 
 
 def _sample(grid: dict = GRID) -> dict:
-    return {"id": "p1_b2", "page_id": 1, "block_id": 2, "image_sha256": "abc",
-            "reference_otsl": grid_to_otsl(grid)}
+    return {
+        "id": "p1_b2",
+        "page_id": 1,
+        "block_id": 2,
+        "image_sha256": "abc",
+        "reference_otsl": grid_to_otsl(grid),
+    }
 
 
 def _output(prediction: str, **extra) -> dict:
-    return {"id": "p1_b2", "image_sha256": "abc", "state": "finished", "prediction": prediction,
-            "eos_reached": True, "truncated": False, "generated_tokens": 40, "seconds": 2.0, **extra}
+    return {
+        "id": "p1_b2",
+        "image_sha256": "abc",
+        "state": "finished",
+        "prediction": prediction,
+        "eos_reached": True,
+        "truncated": False,
+        "generated_tokens": 40,
+        "seconds": 2.0,
+        **extra,
+    }
 
 
-@pytest.mark.parametrize(("output", "failure"), [
-    (None, "not_run"),
-    (_output(grid_to_otsl(GRID), eos_reached=False, truncated=True), "truncated"),
-    (_output("I cannot read this table."), "unparsable"),
-    ({"id": "p1_b2", "image_sha256": "abc", "state": "failed", "error": "CUDA OOM"}, "execution_failure"),
-    (_output(grid_to_otsl(GRID), image_sha256="other"), "image_mismatch"),
-])
+@pytest.mark.parametrize(
+    ("output", "failure"),
+    [
+        (None, "not_run"),
+        (_output(grid_to_otsl(GRID), eos_reached=False, truncated=True), "truncated"),
+        (_output("I cannot read this table."), "unparsable"),
+        (
+            {"id": "p1_b2", "image_sha256": "abc", "state": "failed", "error": "CUDA OOM"},
+            "execution_failure",
+        ),
+        (_output(grid_to_otsl(GRID), image_sha256="other"), "image_mismatch"),
+    ],
+)
 def test_a_failed_output_scores_zero_on_every_reference_cell(output, failure):
     item = gold_eval.score_sample(_sample(), output)
     assert item["failure"].split(":")[0] == failure
@@ -115,7 +145,12 @@ def test_only_the_wrapping_of_the_answer_is_removed():
 
 def test_aggregate_is_micro_over_cells_and_counts_failures():
     good = gold_eval.score_sample(_sample(), _output(grid_to_otsl(GRID)))
-    bad = gold_eval.score_sample(_sample(), _output("no table", ))
+    bad = gold_eval.score_sample(
+        _sample(),
+        _output(
+            "no table",
+        ),
+    )
     total = gold_eval.aggregate([good, bad])
     assert total["exact_cells"] == 12 and total["reference_cells"] == 24
     assert total["cell_exact"] == 0.5
@@ -154,12 +189,25 @@ def _gold_project(tmp_path: Path, *, approve: bool = True, gold: bool = True) ->
     archive.mkdir(parents=True)
     Image.new("RGB", (1000, 1400), (200, 200, 200)).save(archive / "000.png")
     with TestClient(app) as client:
-        pid = client.post("/api/projects", json={"name": "G", "archive_dir": str(archive)}).json()["id"]
+        pid = client.post("/api/projects", json={"name": "G", "archive_dir": str(archive)}).json()[
+            "id"
+        ]
         client.post(f"/api/projects/{pid}/scan")
         page_id = client.get(f"/api/projects/{pid}/pages").json()["items"][0]["id"]
-        client.put(f"/api/pages/{page_id}/annotations", json={"items": [
-            {"label": "Table", "kind": "rect", "points": [[10, 300], [900, 1200]], "content": "", "order_idx": 1},
-        ]})
+        client.put(
+            f"/api/pages/{page_id}/annotations",
+            json={
+                "items": [
+                    {
+                        "label": "Table",
+                        "kind": "rect",
+                        "points": [[10, 300], [900, 1200]],
+                        "content": "",
+                        "order_idx": 1,
+                    },
+                ]
+            },
+        )
         block = client.get(f"/api/pages/{page_id}/annotations").json()["items"][0]
         client.put(f"/api/blocks/{block['id']}/table", json={**GRID, "phantom_cols": []})
         if gold:
@@ -179,7 +227,10 @@ def test_plan_says_why_a_run_is_not_evaluated(tmp_path):
     assert gold_eval.plan(unapproved, "xiaomi-ocr-0")["reason"] == gold_eval.NO_GOLD_TABLES
     no_gold, _ = _gold_project(tmp_path / "c", gold=False)
     assert gold_eval.plan(no_gold, "xiaomi-ocr-0")["reason"] == gold_eval.NO_GOLD_TABLES
-    assert gold_eval.plan(pid, "xiaomi-ocr-0", max_minutes=100000)["max_minutes"] == gold_eval.MAX_MINUTES[1]
+    assert (
+        gold_eval.plan(pid, "xiaomi-ocr-0", max_minutes=100000)["max_minutes"]
+        == gold_eval.MAX_MINUTES[1]
+    )
 
 
 def test_gold_crop_is_the_training_crop(tmp_path):
@@ -191,8 +242,12 @@ def test_gold_crop_is_the_training_crop(tmp_path):
     page = dataset_builder.collect_pages_with_blocks(pid)[page_id]["page"]
     (tmp_path / "crops").mkdir()
     training_crop = dataset_builder._write_crop(  # noqa: SLF001
-        page, sample["block_id"], [[10, 300], [900, 1200]], tmp_path / "crops", [])
-    assert Path(training_crop).read_bytes() == (run_dir / "gold" / "remote" / sample["image"]).read_bytes()
+        page, sample["block_id"], [[10, 300], [900, 1200]], tmp_path / "crops", []
+    )
+    assert (
+        Path(training_crop).read_bytes()
+        == (run_dir / "gold" / "remote" / sample["image"]).read_bytes()
+    )
     assert sample["image_sha256"] == hashlib.sha256(Path(training_crop).read_bytes()).hexdigest()
     assert Path(run_dir / "gold" / "remote" / gold_eval.SCRIPT).is_file()
     requests = json.loads((run_dir / "gold" / "remote" / "requests.json").read_text())
@@ -226,6 +281,7 @@ class _GpuHost(training_executor.SshExecutor):
 
             def wait(self):
                 return 0
+
         return Done()
 
     def download(self, remote_path, local_dir, *, log_file=None):
@@ -236,8 +292,14 @@ class _GpuHost(training_executor.SshExecutor):
             (local_dir / "environment.json").write_text(json.dumps({**self.stack, "gpu": "A100"}))
             with (local_dir / "outputs.jsonl").open("w") as out:
                 for sample in requests["samples"]:
-                    out.write(json.dumps(_output(self.answer, id=sample["id"],
-                                                 image_sha256=sample["image_sha256"])) + "\n")
+                    out.write(
+                        json.dumps(
+                            _output(
+                                self.answer, id=sample["id"], image_sha256=sample["image_sha256"]
+                            )
+                        )
+                        + "\n"
+                    )
             return
         (local_dir / "config.json").write_text("{}", encoding="utf-8")
         (local_dir / "model.safetensors").write_bytes(b"merged")
@@ -251,11 +313,19 @@ def test_evaluate_on_remote_runs_the_declared_interpreter_and_records_everything
     host = _GpuHost(known, stack=declared["stack"], answer=grid_to_otsl(GRID))
     run_dir = tmp_path / "run"
     report = gold_eval.evaluate_on_remote(
-        executor=host, project_id=pid, adapter_id="xiaomi-ocr-0", run_dir=run_dir,
-        remote_run="/tmp/tabularium-runs/run_1", model_remote="/tmp/tabularium-runs/run_1/merged",
-        max_minutes=30, log_file=run_dir / "gold_eval.log")
+        executor=host,
+        project_id=pid,
+        adapter_id="xiaomi-ocr-0",
+        run_dir=run_dir,
+        remote_run="/tmp/tabularium-runs/run_1",
+        model_remote="/tmp/tabularium-runs/run_1/merged",
+        max_minutes=30,
+        log_file=run_dir / "gold_eval.log",
+    )
     launch = next(c for c in host.commands if "gold_infer.py" in c)
-    assert declared["python"] in launch and "--budget-s 1800" in launch and "timeout -k 30" in launch
+    assert (
+        declared["python"] in launch and "--budget-s 1800" in launch and "timeout -k 30" in launch
+    )
     assert report["aggregate"]["cell_exact"] == 1.0 and report["complete"] is True
     assert report["environment"]["image_digest"] == declared["image_digest"]
     assert report["environment"]["torch"] == declared["stack"]["torch"]
@@ -267,12 +337,20 @@ def test_evaluate_on_remote_refuses_another_stack(tmp_path):
     pid, _page = _gold_project(tmp_path / "stack")
     known = tmp_path / "known_hosts"
     known.write_text("")
-    host = _GpuHost(known, stack={"torch": "2.6.0+cu124", "transformers": "5.20.2"}, answer=grid_to_otsl(GRID))
+    host = _GpuHost(
+        known, stack={"torch": "2.6.0+cu124", "transformers": "5.20.2"}, answer=grid_to_otsl(GRID)
+    )
     with pytest.raises(RuntimeError, match="differs from the declared"):
         gold_eval.evaluate_on_remote(
-            executor=host, project_id=pid, adapter_id="xiaomi-ocr-0", run_dir=tmp_path / "run",
-            remote_run="/r/run_1", model_remote="/r/run_1/merged", max_minutes=30,
-            log_file=tmp_path / "gold.log")
+            executor=host,
+            project_id=pid,
+            adapter_id="xiaomi-ocr-0",
+            run_dir=tmp_path / "run",
+            remote_run="/r/run_1",
+            model_remote="/r/run_1/merged",
+            max_minutes=30,
+            log_file=tmp_path / "gold.log",
+        )
 
 
 # --- prepare: evaluation before download, never at the model's expense ---------
@@ -284,21 +362,37 @@ def _xiaomi_run(project_id: int, **cfg) -> Path:
     checkpoint.mkdir(parents=True, exist_ok=True)
     (checkpoint / "adapter_config.json").write_text("{}", encoding="utf-8")
     (checkpoint / "adapter_model.safetensors").write_bytes(b"lora")
-    meta = {"run_id": run_dir.name, "state": "finished", "adapter_id": "xiaomi-ocr-0", "toolchain": "ms-swift",
-            "config": {"adapter_id": "xiaomi-ocr-0", "train_type": "lora", "executor": "vast",
-                       "ssh_host": "gpu.example", **cfg}}
+    meta = {
+        "run_id": run_dir.name,
+        "state": "finished",
+        "adapter_id": "xiaomi-ocr-0",
+        "toolchain": "ms-swift",
+        "config": {
+            "adapter_id": "xiaomi-ocr-0",
+            "train_type": "lora",
+            "executor": "vast",
+            "ssh_host": "gpu.example",
+            **cfg,
+        },
+    }
     (run_dir / "run.json").write_text(json.dumps(meta), encoding="utf-8")
     return run_dir
 
 
 @pytest.mark.parametrize("outcome", ["finished", "failed"])
-def test_prepare_evaluates_before_download_and_keeps_the_model_when_eval_fails(monkeypatch, tmp_path, outcome):
+def test_prepare_evaluates_before_download_and_keeps_the_model_when_eval_fails(
+    monkeypatch, tmp_path, outcome
+):
     pid, _page = _gold_project(tmp_path / outcome)
     run_dir = _xiaomi_run(pid, gold_eval={"enabled": True, "max_minutes": 20})
     known = tmp_path / "known_hosts"
     known.write_text("")
-    host = _GpuHost(known, stack=gold_eval.environment("xiaomi-ocr-0")["stack"], answer=grid_to_otsl(GRID))
-    monkeypatch.setattr(checkpoint_prepare, "executor_from_config", lambda cfg, known_hosts=None: host)
+    host = _GpuHost(
+        known, stack=gold_eval.environment("xiaomi-ocr-0")["stack"], answer=grid_to_otsl(GRID)
+    )
+    monkeypatch.setattr(
+        checkpoint_prepare, "executor_from_config", lambda cfg, known_hosts=None: host
+    )
     monkeypatch.setattr(config, "SSH_KNOWN_HOSTS", known)
     order: list[str] = []
     real = gold_eval.evaluate_on_remote
@@ -310,11 +404,16 @@ def test_prepare_evaluates_before_download_and_keeps_the_model_when_eval_fails(m
         return real(**kwargs)
 
     monkeypatch.setattr(gold_eval, "evaluate_on_remote", evaluate)
-    monkeypatch.setattr(custom_models, "register_training_checkpoint",
-                        lambda *a, **k: order.append("register") or {"id": "m1", "display_name": "M1"})
+    monkeypatch.setattr(
+        custom_models,
+        "register_training_checkpoint",
+        lambda *a, **k: order.append("register") or {"id": "m1", "display_name": "M1"},
+    )
     plan = checkpoint_prepare.prepare_plan(pid, run_dir.name)
     meta = json.loads((run_dir / "run.json").read_text())
-    model = checkpoint_prepare._prepare_remote(pid, run_dir.name, plan, run_dir, meta, {"state": "running"})  # noqa: SLF001
+    model = checkpoint_prepare._prepare_remote(
+        pid, run_dir.name, plan, run_dir, meta, {"state": "running"}
+    )  # noqa: SLF001
     assert model["id"] == "m1" and order == ["gold", "register"]
     saved = json.loads((run_dir / "run.json").read_text())["gold_eval"]
     assert saved["state"] == outcome
@@ -332,7 +431,9 @@ def test_prepare_without_the_option_does_not_evaluate(monkeypatch, tmp_path):
     known = tmp_path / "known_hosts"
     known.write_text("")
     host = _GpuHost(known, stack={}, answer="")
-    monkeypatch.setattr(checkpoint_prepare, "executor_from_config", lambda cfg, known_hosts=None: host)
+    monkeypatch.setattr(
+        checkpoint_prepare, "executor_from_config", lambda cfg, known_hosts=None: host
+    )
     monkeypatch.setattr(config, "SSH_KNOWN_HOSTS", known)
     monkeypatch.setattr(gold_eval, "evaluate_on_remote", lambda **k: pytest.fail("evaluated"))
     monkeypatch.setattr(custom_models, "register_training_checkpoint", lambda *a, **k: {"id": "m1"})
@@ -351,17 +452,47 @@ def _rent(monkeypatch, gold: dict) -> tuple[dict, dict]:
 
     def search(*_a, **kwargs):
         seen.update(kwargs)
-        return [{"id": 5, "gpu_name": "A100", "dph_total": 0.5, "cuda_max_good": 13.0, "compute_cap": 800}]
+        return [
+            {
+                "id": 5,
+                "gpu_name": "A100",
+                "dph_total": 0.5,
+                "cuda_max_good": 13.0,
+                "compute_cap": 800,
+            }
+        ]
 
     monkeypatch.setattr(cloud_manager, "search_vast_offers", search)
-    monkeypatch.setattr(cloud_manager, "rent_vast_instance",
-                        lambda *a, **k: rented.update(k) or (_ for _ in ()).throw(RuntimeError("stop")))
+    monkeypatch.setattr(
+        cloud_manager,
+        "rent_vast_instance",
+        lambda *a, **k: rented.update(k) or (_ for _ in ()).throw(RuntimeError("stop")),
+    )
     monkeypatch.setattr(auto_training, "_save", lambda _job: None)
-    job = {"id": "auto_9", "project_id": 4, "adapter_id": "xiaomi-ocr-0", "state": "queued", "phase": "rent",
-           "message": "", "offer": None, "instance_id": None, "gold_eval": gold}
+    job = {
+        "id": "auto_9",
+        "project_id": 4,
+        "adapter_id": "xiaomi-ocr-0",
+        "state": "queued",
+        "phase": "rent",
+        "message": "",
+        "offer": None,
+        "instance_id": None,
+        "gold_eval": gold,
+    }
     auto_training._run(  # noqa: SLF001
-        job, {"adapter_id": "xiaomi-ocr-0", "train_type": "lora"}, "key", "qwen", 1, "it", 1.5, 40, 120,
-        threading.Event(), gold=gold)
+        job,
+        {"adapter_id": "xiaomi-ocr-0", "train_type": "lora"},
+        "key",
+        "qwen",
+        1,
+        "it",
+        1.5,
+        40,
+        120,
+        threading.Event(),
+        gold=gold,
+    )
     return seen, rented
 
 
@@ -384,11 +515,23 @@ def test_auto_api_passes_the_option_and_the_cap(monkeypatch, tmp_path):
 
     captured: dict = {}
     monkeypatch.setattr(vault, "get", lambda ref: "key")
-    monkeypatch.setattr(auto_training, "start_auto", lambda *a, **k: captured.update(k) or {"id": "auto_1", "adapter_id": "xiaomi-ocr-0", "profile": "qwen"})
+    monkeypatch.setattr(
+        auto_training,
+        "start_auto",
+        lambda *a, **k: (
+            captured.update(k) or {"id": "auto_1", "adapter_id": "xiaomi-ocr-0", "profile": "qwen"}
+        ),
+    )
     pid, _page = _gold_project(tmp_path / "api")
     with TestClient(app) as client:
-        body = {"config": {"adapter_id": "xiaomi-ocr-0"}, "gold_eval": False, "gold_eval_max_minutes": 15}
+        body = {
+            "config": {"adapter_id": "xiaomi-ocr-0"},
+            "gold_eval": False,
+            "gold_eval_max_minutes": 15,
+        }
         assert client.post(f"/api/projects/{pid}/training/auto", json=body).status_code == 200
         assert captured["gold_eval_enabled"] is False and captured["gold_eval_max_minutes"] == 15
-        client.post(f"/api/projects/{pid}/training/auto", json={"config": {"adapter_id": "xiaomi-ocr-0"}})
+        client.post(
+            f"/api/projects/{pid}/training/auto", json={"config": {"adapter_id": "xiaomi-ocr-0"}}
+        )
         assert captured["gold_eval_enabled"] is True

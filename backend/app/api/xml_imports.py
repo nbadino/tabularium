@@ -1,4 +1,5 @@
 """API endpoints for PAGE XML and ALTO XML annotation import."""
+
 from __future__ import annotations
 
 from typing import Literal
@@ -8,8 +9,7 @@ from fastapi import APIRouter, Depends, File, Form, Request, UploadFile
 from .. import config
 from ..errors import AppError
 from ..services import auth as authsvc
-from ..services import xml_import
-from ..services import zip_import
+from ..services import xml_import, zip_import
 from ..services.i18n import parse_lang
 from .deps import require_resource
 
@@ -29,9 +29,7 @@ def _project_or_404(project_id: int) -> None:
     _get_project_or_404(None, project_id)
 
 
-async def _read_uploads(
-    files: list[UploadFile], lang: str
-) -> list[xml_import.RawXmlInput]:
+async def _read_uploads(files: list[UploadFile], lang: str) -> list[xml_import.RawXmlInput]:
     if not files:
         raise AppError(400, "no_file_selected")
     uploads: list[xml_import.RawXmlInput] = []

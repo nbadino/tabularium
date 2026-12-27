@@ -9,12 +9,12 @@ closes the cost rows and the auto-training jobs of GPUs that are still billing.
 Shapes from vast-cli `vastai/api/instances.py` (show_instances, show_instances_v1,
 show_instance) at 6eb4ed8.
 """
+
 from __future__ import annotations
 
 import json
 
 import pytest
-
 from app.db import connect, init_db
 from app.services import auto_training, cloud_manager, vault
 
@@ -93,7 +93,9 @@ def test_a_failing_v1_listing_never_falls_back_to_the_gone_v0_collection(monkeyp
     _key(monkeypatch)
     calls = _provider(
         monkeypatch,
-        lambda m, url, p: (503, {"error": "busy"}) if url.startswith(V1) else (200, {"success": True}),
+        lambda m, url, p: (
+            (503, {"error": "busy"}) if url.startswith(V1) else (200, {"success": True})
+        ),
     )
     cloud_manager.track_cloud_resource("vast", 60940198, hourly_rate=1.1)
 
@@ -104,14 +106,19 @@ def test_a_failing_v1_listing_never_falls_back_to_the_gone_v0_collection(monkeyp
     assert all(url.startswith(V1) for _, url, _ in calls)
 
 
-@pytest.mark.parametrize("status, body", [
-    (410, GONE_BODY),
-    (200, GONE_BODY),
-    (200, {"success": True, "msg": "ok"}),  # no `instances` key at all
-    (200, {"instances": None}),
-    (200, []),
-])
-def test_a_listing_without_instances_is_an_error_not_an_empty_account(monkeypatch, rows, status, body):
+@pytest.mark.parametrize(
+    "status, body",
+    [
+        (410, GONE_BODY),
+        (200, GONE_BODY),
+        (200, {"success": True, "msg": "ok"}),  # no `instances` key at all
+        (200, {"instances": None}),
+        (200, []),
+    ],
+)
+def test_a_listing_without_instances_is_an_error_not_an_empty_account(
+    monkeypatch, rows, status, body
+):
     _key(monkeypatch)
     _provider(monkeypatch, lambda m, url, p: (status, body))
     cloud_manager.track_cloud_resource("vast", 60940198, hourly_rate=1.1)
@@ -124,10 +131,18 @@ def test_a_listing_without_instances_is_an_error_not_an_empty_account(monkeypatc
 
 def test_the_v1_listing_shape_is_parsed_across_pages(monkeypatch, rows):
     pages = {
-        None: {"instances": [{"id": 1, "actual_status": "running"}], "next_token": "t2",
-               "total_instances": 2, "label_counts": {}},
-        "t2": {"instances": [{"id": 2, "actual_status": "exited"}], "next_token": None,
-               "total_instances": 2, "label_counts": {}},
+        None: {
+            "instances": [{"id": 1, "actual_status": "running"}],
+            "next_token": "t2",
+            "total_instances": 2,
+            "label_counts": {},
+        },
+        "t2": {
+            "instances": [{"id": 2, "actual_status": "exited"}],
+            "next_token": None,
+            "total_instances": 2,
+            "label_counts": {},
+        },
     }
     calls = _provider(monkeypatch, lambda m, url, p: (200, pages[p.get("after_token")]))
 
@@ -140,9 +155,17 @@ def test_the_v1_listing_shape_is_parsed_across_pages(monkeypatch, rows):
 
 def test_fewer_rows_than_total_instances_is_not_a_complete_inventory(monkeypatch, rows):
     _key(monkeypatch)
-    _provider(monkeypatch, lambda m, url, p: (200, {
-        "instances": [{"id": 1, "actual_status": "running"}], "next_token": None, "total_instances": 2,
-    }))
+    _provider(
+        monkeypatch,
+        lambda m, url, p: (
+            200,
+            {
+                "instances": [{"id": 1, "actual_status": "running"}],
+                "next_token": None,
+                "total_instances": 2,
+            },
+        ),
+    )
     cloud_manager.track_cloud_resource("vast", 60940198, hourly_rate=1.1)
 
     assert cloud_manager._fetch_vast_inventory("key")[1] is False  # noqa: SLF001
@@ -154,9 +177,19 @@ def test_fewer_rows_than_total_instances_is_not_a_complete_inventory(monkeypatch
 
 
 def test_the_single_instance_lookup_reads_vast_cli_show_instance(monkeypatch, rows):
-    calls = _provider(monkeypatch, lambda m, url, p: (200, {"instances": {
-        "id": 60940198, "actual_status": "running", "dph_total": 1.1,
-    }}))
+    calls = _provider(
+        monkeypatch,
+        lambda m, url, p: (
+            200,
+            {
+                "instances": {
+                    "id": 60940198,
+                    "actual_status": "running",
+                    "dph_total": 1.1,
+                }
+            },
+        ),
+    )
     item = cloud_manager.observe_vast_instance("key", 60940198)
     assert item["id"] == 60940198 and item["is_running"] is True
     assert calls == [("GET", f"{V0}/instances/60940198/", {"owner": "me"})]
@@ -171,7 +204,9 @@ def test_an_instance_vast_does_not_have_is_none_and_opens_no_row(monkeypatch, ro
     assert not _open("60999999")
 
 
-@pytest.mark.parametrize("status, body", [(500, {"error": "x"}), (200, GONE_BODY), (200, {"msg": "?"})])
+@pytest.mark.parametrize(
+    "status, body", [(500, {"error": "x"}), (200, GONE_BODY), (200, {"msg": "?"})]
+)
 def test_a_failed_single_lookup_raises(monkeypatch, rows, status, body):
     _provider(monkeypatch, lambda m, url, p: (status, body))
     with pytest.raises(RuntimeError):
@@ -183,8 +218,14 @@ def test_a_failed_single_lookup_raises(monkeypatch, rows, status, body):
 
 def _active_job(tmp_path, monkeypatch) -> dict:
     monkeypatch.setattr(auto_training, "_job_dir", lambda: tmp_path)
-    job = {"id": "auto_1794830000000", "project_id": 4, "state": "running", "phase": "train",
-           "instance_id": 60940198, "run_id": "run_1"}
+    job = {
+        "id": "auto_1794830000000",
+        "project_id": 4,
+        "state": "running",
+        "phase": "train",
+        "instance_id": 60940198,
+        "run_id": "run_1",
+    }
     auto_training._save(job)  # noqa: SLF001
     return job
 
@@ -194,14 +235,22 @@ def test_reconcile_with_an_erroring_provider_keeps_the_job_open(monkeypatch, row
     on main the "empty" listing failed the job of a GPU that was still training."""
     _key(monkeypatch)
     job = _active_job(tmp_path, monkeypatch)
-    _provider(monkeypatch, lambda m, url, p: (200, {"success": True, "msg": "moved"})
-              if url.endswith("/instances/") else (502, {"error": "bad gateway"}))
+    _provider(
+        monkeypatch,
+        lambda m, url, p: (
+            (200, {"success": True, "msg": "moved"})
+            if url.endswith("/instances/")
+            else (502, {"error": "bad gateway"})
+        ),
+    )
 
     auto_training.reconcile_jobs()
     assert auto_training.get_job(job["id"])["state"] == "running"
 
 
-def test_reconcile_fails_the_job_only_when_vast_says_the_instance_is_gone(monkeypatch, rows, tmp_path):
+def test_reconcile_fails_the_job_only_when_vast_says_the_instance_is_gone(
+    monkeypatch, rows, tmp_path
+):
     _key(monkeypatch)
     job = _active_job(tmp_path, monkeypatch)
     _provider(monkeypatch, lambda m, url, p: (200, {"instances": None}))

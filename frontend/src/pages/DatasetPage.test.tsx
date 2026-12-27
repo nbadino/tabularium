@@ -1,6 +1,7 @@
 // @vitest-environment jsdom
-import { afterEach, describe, expect, it, vi } from 'vitest'
+
 import { cleanup, fireEvent, render, screen, waitFor, within } from '@testing-library/react'
+import { afterEach, describe, expect, it, vi } from 'vitest'
 import '@testing-library/jest-dom/vitest'
 import { MemoryRouter } from 'react-router'
 import { ConfirmProvider } from '../app/confirm'
@@ -39,7 +40,8 @@ vi.mock('../lib/api', () => ({
         },
       }
     }
-    if (path.endsWith('/workflow')) return { total_pages: 1, approved_pages: 1, counts: { approved: 1 }, next_page: { id: 2 } }
+    if (path.endsWith('/workflow'))
+      return { total_pages: 1, approved_pages: 1, counts: { approved: 1 }, next_page: { id: 2 } }
     if (path.endsWith('/pages')) return { items: [] }
     if (path.endsWith('/collections')) return { collections: [], unassigned: { pages: 0 } }
     return {}
@@ -48,7 +50,10 @@ vi.mock('../lib/api', () => ({
   apiDelete: (url: string) => mockDelete(url),
 }))
 
-afterEach(() => { cleanup(); vi.clearAllMocks() })
+afterEach(() => {
+  cleanup()
+  vi.clearAllMocks()
+})
 
 describe('DatasetPage', () => {
   it('uses singular Italian "1 pagina approvata", Confirm modal for overwrite, and guarded delete', async () => {
@@ -61,10 +66,15 @@ describe('DatasetPage', () => {
     )
 
     expect(await screen.findByText('pagina approvata')).toBeInTheDocument()
-    expect(screen.getByRole('link', { name: 'Apri lo Studio' })).toHaveAttribute('href', '/progetti/1/studio?page=2')
+    expect(screen.getByRole('link', { name: 'Apri lo Studio' })).toHaveAttribute(
+      'href',
+      '/progetti/1/studio?page=2',
+    )
 
     fireEvent.click(screen.getByRole('button', { name: 'Costruisci dataset' }))
-    expect(await screen.findByRole('dialog', { name: 'Sovrascrivere il dataset esistente?' })).toBeInTheDocument()
+    expect(
+      await screen.findByRole('dialog', { name: 'Sovrascrivere il dataset esistente?' }),
+    ).toBeInTheDocument()
     fireEvent.click(screen.getByRole('button', { name: 'Annulla' }))
     expect(mockPost).not.toHaveBeenCalled()
 

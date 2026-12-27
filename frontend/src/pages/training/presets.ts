@@ -1,6 +1,7 @@
 /** Initial form values and model-specific training configurations. */
-import type { TrainConfigBody, TrainRecipeInfo } from '../../lib/types'
+
 import { DEFAULT_MODEL_ID } from '../../lib/constants'
+import type { TrainConfigBody, TrainRecipeInfo } from '../../lib/types'
 
 export const BASE_CFG: TrainConfigBody = {
   executor: 'local',

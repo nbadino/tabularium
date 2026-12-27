@@ -1,4 +1,5 @@
 """Playground API: analysis of a page with the model served through vLLM."""
+
 from __future__ import annotations
 
 import json
@@ -7,20 +8,19 @@ from io import BytesIO
 from typing import Callable, Literal
 
 from fastapi import APIRouter, Depends, File, Form, Request, UploadFile
-from PIL import Image as PILImage, ImageOps, UnidentifiedImageError
-
+from PIL import Image as PILImage
+from PIL import ImageOps, UnidentifiedImageError
 from pydantic import BaseModel
 
 from ..adapters import pages as pagestore
 from ..adapters import projects as projectstore
-from ..services import inference as infmod
-from ..services import labeling
-from ..services import paddle_official
-from ..services import pages as pagesvc
-from ..services import auth as authsvc
-from ..services import table_hint as table_hint_svc
-from ..services.i18n import msg, parse_lang
 from ..errors import AppError, raise_mapped_error
+from ..services import auth as authsvc
+from ..services import inference as infmod
+from ..services import labeling, paddle_official
+from ..services import pages as pagesvc
+from ..services import table_hint as table_hint_svc
+from ..services.i18n import parse_lang
 
 router = APIRouter(
     tags=["playground"],
@@ -28,7 +28,7 @@ router = APIRouter(
 )
 logger = logging.getLogger(__name__)
 
-_TEXT_LABELS = {l.name for l in labeling.DEFAULT_LABELS if l.prompt_kind == "text"}
+_TEXT_LABELS = {label.name for label in labeling.DEFAULT_LABELS if label.prompt_kind == "text"}
 _MAX_UPLOAD_BYTES = 40 * 1024 * 1024
 
 
@@ -51,15 +51,15 @@ def playground_parse(
     page = pagestore.get(payload.page_id)
     project = projectstore.get(payload.project_id)
     if page is None or project is None or page["project_id"] != payload.project_id:
-        raise AppError(404, 'page_not_found_in_project')
+        raise AppError(404, "page_not_found_in_project")
     # project_id is in the body, not in the path: access is checked by hand.
     authsvc.require_project_access(payload.project_id, user, write=False)
 
     image = pagesvc.load_source_image(page)
     if image is None:
-        raise AppError(404, 'image_unavailable')
+        raise AppError(404, "image_unavailable")
     if payload.server_url is not None or payload.model is not None:
-        raise AppError(400, 'use_approved_profile')
+        raise AppError(400, "use_approved_profile")
     w, h = page["width"], page["height"]
     if payload.engine == "ocr":
         return _parse_with_ocr_image(image, w, h, request)
@@ -88,14 +88,14 @@ def playground_parse_upload(
     """Analyze a standalone uploaded image without registering it in a project."""
     raw = file.file.read(_MAX_UPLOAD_BYTES + 1)
     if not raw:
-        raise AppError(422, 'playground_empty_image')
+        raise AppError(422, "playground_empty_image")
     if len(raw) > _MAX_UPLOAD_BYTES:
-        raise AppError(413, 'playground_image_too_large')
+        raise AppError(413, "playground_image_too_large")
     try:
         with PILImage.open(BytesIO(raw)) as opened:
             image = ImageOps.exif_transpose(opened).convert("RGB")
     except (UnidentifiedImageError, OSError, ValueError) as exc:
-        raise AppError(422, 'playground_invalid_image') from exc
+        raise AppError(422, "playground_invalid_image") from exc
 
     w, h = image.size
     if engine == "ocr":
@@ -146,10 +146,16 @@ def _parse_with_model_image(
     except ValueError:
         native = None
     use_official = native == "official"
-    use_end2end = not use_official and not modes.get("supports_two_stage") and modes.get("supports_end2end")
+    use_end2end = (
+        not use_official and not modes.get("supports_two_stage") and modes.get("supports_end2end")
+    )
     if not use_official and not use_end2end and not modes.get("supports_two_stage"):
-        lang = parse_lang(request.headers.get("accept-language"))
-        raise AppError(409, 'playground_needs_layout', params={'model': client.model or client.adapter.adapter_id})
+        parse_lang(request.headers.get("accept-language"))
+        raise AppError(
+            409,
+            "playground_needs_layout",
+            params={"model": client.model or client.adapter.adapter_id},
+        )
 
     try:
         if use_official:
@@ -198,7 +204,12 @@ def _parse_with_model_image(
             except Exception:  # noqa: BLE001
                 content = ""
         items.append(
-            {"bbox_norm": [float(v) for v in bbox], "bbox_px": bbox_px, "label": label, "content": content}
+            {
+                "bbox_norm": [float(v) for v in bbox],
+                "bbox_px": bbox_px,
+                "label": label,
+                "content": content,
+            }
         )
     items = [i for i in items if i["bbox_norm"] != [0.0, 0.0, 0.0, 0.0]]
     return {
@@ -223,22 +234,34 @@ def _parse_with_ocr_image(image, w: int, h: int, request: Request) -> dict:
 
     engine = ocrmod.OcrEngine()
     if not engine.available:
-        lang = parse_lang(request.headers.get("accept-language"))
-        raise AppError(409, 'playground_ocr_unavailable')
+        parse_lang(request.headers.get("accept-language"))
+        raise AppError(409, "playground_ocr_unavailable")
     sx = w / image.width if image.width else 1.0
     sy = h / image.height if image.height else 1.0
     items = []
     for row in engine.detect(image):
         x1, y1, x2, y2 = row["bbox"]
-        bbox_px = [int(round(x1 * sx)), int(round(y1 * sy)), int(round(x2 * sx)), int(round(y2 * sy))]
+        bbox_px = [
+            int(round(x1 * sx)),
+            int(round(y1 * sy)),
+            int(round(x2 * sx)),
+            int(round(y2 * sy)),
+        ]
         if bbox_px[2] <= bbox_px[0] or bbox_px[3] <= bbox_px[1]:
             continue
-        items.append({
-            "bbox_norm": [bbox_px[0] / w * 1000, bbox_px[1] / h * 1000, bbox_px[2] / w * 1000, bbox_px[3] / h * 1000],
-            "bbox_px": bbox_px,
-            "label": "Text",
-            "content": row.get("text") or "",
-        })
+        items.append(
+            {
+                "bbox_norm": [
+                    bbox_px[0] / w * 1000,
+                    bbox_px[1] / h * 1000,
+                    bbox_px[2] / w * 1000,
+                    bbox_px[3] / h * 1000,
+                ],
+                "bbox_px": bbox_px,
+                "label": "Text",
+                "content": row.get("text") or "",
+            }
+        )
     return {
         "ok": bool(items),
         "server": None,

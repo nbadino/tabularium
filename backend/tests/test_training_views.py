@@ -5,6 +5,7 @@ changes when the vendor imposes its own, the containers change (`messages` vs `c
 JSONL vs JSON), but the transcribed content and the image must be the same. A view that rewrites
 the target is a different dataset in disguise.
 """
+
 from __future__ import annotations
 
 import json
@@ -23,30 +24,42 @@ def _canonical_dataset(root: Path) -> Path:
         (source_images / name).write_bytes(b"\x89PNG\r\n\x1a\nnot-really")
     rows = {
         "layout": {
-            f"images": [str(source_images / 'p1.png')],
+            "images": [str(source_images / "p1.png")],
             "messages": [
-                {"role": "user", "content": "<image>Please output the categories and coordinates of the document elements in reading order."},
-                {"role": "assistant", "content": "[{\"bbox\":[1,2,3,4],\"label\":\"Text\"}]"},
+                {
+                    "role": "user",
+                    "content": "<image>Please output the categories and coordinates of the document elements in reading order.",
+                },
+                {"role": "assistant", "content": '[{"bbox":[1,2,3,4],"label":"Text"}]'},
             ],
         },
         "text_rec": {
-            f"images": [str(source_images / 'crop-text.png')],
+            "images": [str(source_images / "crop-text.png")],
             "messages": [
-                {"role": "user", "content": "<image>Please output the text content from the image."},
+                {
+                    "role": "user",
+                    "content": "<image>Please output the text content from the image.",
+                },
                 {"role": "assistant", "content": "Abava (m. tank) Ru 71"},
             ],
         },
         "table": {
-            f"images": [str(source_images / 'crop-table.png')],
+            "images": [str(source_images / "crop-table.png")],
             "messages": [
-                {"role": "user", "content": "<image>Please extract the table from the image and represent it in OTSL format."},
+                {
+                    "role": "user",
+                    "content": "<image>Please extract the table from the image and represent it in OTSL format.",
+                },
                 {"role": "assistant", "content": "<fcel>Abava<fcel>Ru<nl><fcel>71<ecel><nl>"},
             ],
         },
         "formula": {
-            f"images": [str(source_images / 'crop-formula.png')],
+            "images": [str(source_images / "crop-formula.png")],
             "messages": [
-                {"role": "user", "content": "<image>Please write out the expression of the formula in the image using LaTeX format."},
+                {
+                    "role": "user",
+                    "content": "<image>Please write out the expression of the formula in the image using LaTeX format.",
+                },
                 {"role": "assistant", "content": "$C_{0}$"},
             ],
         },
@@ -112,7 +125,9 @@ def test_msswift_view_keeps_the_adapter_prompt(tmp_path: Path):
     view = build_view(recipe, source, tmp_path / "view")
     rows = [json.loads(line) for line in view.train.read_text(encoding="utf-8").splitlines()]
     # Four families × train: layout stays, the prompt is not rewritten.
-    assert view.counts == {family: {"train": 1, "val": 1} for family in ("layout", "text_rec", "table", "formula")}
+    assert view.counts == {
+        family: {"train": 1, "val": 1} for family in ("layout", "text_rec", "table", "formula")
+    }
     assert any("represent it in OTSL format" in row["messages"][0]["content"] for row in rows)
     # The view rewrites the prompt even when it coincides: so a dataset built for another model
     # does not carry its prompts into this run.
@@ -130,7 +145,9 @@ def test_view_realigns_prompts_to_the_trained_model(tmp_path: Path):
     view = build_view(train_recipes.get_recipe("monkeyocrv2-parsing"), source, tmp_path / "view")
     rows = [json.loads(line) for line in view.train.read_text(encoding="utf-8").splitlines()]
     assert all("Text Recognition:" not in row["messages"][0]["content"] for row in rows)
-    assert any(row["messages"][0]["content"].startswith("<image>Please output the text") for row in rows)
+    assert any(
+        row["messages"][0]["content"].startswith("<image>Please output the text") for row in rows
+    )
 
 
 def test_missing_family_is_declared_not_invented(tmp_path: Path):

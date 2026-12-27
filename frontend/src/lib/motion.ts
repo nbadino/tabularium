@@ -3,15 +3,19 @@
  * jumping. Web Animations API, only `height` and `transform`, and nothing under
  * `prefers-reduced-motion`.
  */
-import { useLayoutEffect, useRef } from 'react'
+
 import type { RefObject } from 'react'
+import { useLayoutEffect, useRef } from 'react'
 
 /** The curve of the whole system (see DESIGN.md § Motion). */
 export const EASE_OUT = 'cubic-bezier(0.16, 1, 0.3, 1)'
 const DURATION = 260
 
 export function prefersReducedMotion(): boolean {
-  return typeof window !== 'undefined' && Boolean(window.matchMedia?.('(prefers-reduced-motion: reduce)').matches)
+  return (
+    typeof window !== 'undefined' &&
+    Boolean(window.matchMedia?.('(prefers-reduced-motion: reduce)').matches)
+  )
 }
 
 /**
@@ -32,7 +36,10 @@ export function useHeightTransition(ref: RefObject<HTMLElement | null>, shape: u
     lastShape.current = shape
     if (prev == null || Math.abs(prev - next) < 2 || prefersReducedMotion() || !el.animate) return
     el.style.overflow = 'hidden'
-    const anim = el.animate([{ height: `${prev}px` }, { height: `${next}px` }], { duration: DURATION, easing: EASE_OUT })
+    const anim = el.animate([{ height: `${prev}px` }, { height: `${next}px` }], {
+      duration: DURATION,
+      easing: EASE_OUT,
+    })
     const done = () => {
       el.style.overflow = ''
     }

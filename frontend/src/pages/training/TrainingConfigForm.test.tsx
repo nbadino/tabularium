@@ -1,14 +1,15 @@
 // @vitest-environment jsdom
-import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
+
 import { act, cleanup, fireEvent, render, screen, waitFor, within } from '@testing-library/react'
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import '@testing-library/jest-dom/vitest'
+import { useState } from 'react'
 import { MemoryRouter } from 'react-router'
 import { ConfirmProvider } from '../../app/confirm'
 import { setLocale } from '../../i18n'
-import TrainingConfigForm from './TrainingConfigForm'
-import { BASE_CFG } from './presets'
 import type { TrainConfigBody } from '../../lib/types'
-import { useState } from 'react'
+import { BASE_CFG } from './presets'
+import TrainingConfigForm from './TrainingConfigForm'
 
 const mockGet = vi.fn()
 const mockPost = vi.fn()
@@ -45,7 +46,14 @@ function Harness({ initialCfg }: { initialCfg?: Partial<TrainConfigBody> }) {
       <ConfirmProvider>
         <TrainingConfigForm
           hideProject
-          projects={[{ id: 1, name: 'Demo', archive_dir: '/tmp/a', created_at: '2026-01-01T00:00:00Z' } as never]}
+          projects={[
+            {
+              id: 1,
+              name: 'Demo',
+              archive_dir: '/tmp/a',
+              created_at: '2026-01-01T00:00:00Z',
+            } as never,
+          ]}
           projectId={1}
           cfg={cfg}
           busy={false}

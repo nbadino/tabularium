@@ -4,6 +4,7 @@ Keep the producer's runtime isolated so preparing MinerU cannot downgrade or
 otherwise change the shared Paddle/Qwen MLX environment. The official 2.0
 extra carries its compatible mlx-vlm and Transformers requirements.
 """
+
 from __future__ import annotations
 
 import json
@@ -17,7 +18,7 @@ from . import _runtime_venv
 
 MINERU_VL_UTILS_VERSION = "2.0.8"
 PACKAGES = ["fastapi", "uvicorn", f"mineru-vl-utils[mlx]=={MINERU_VL_UTILS_VERSION}"]
-_GIB = 1024 ** 3
+_GIB = 1024**3
 
 
 def _dir() -> Path:
@@ -54,7 +55,8 @@ def is_ready() -> bool:
     try:
         probe = subprocess.run(
             [
-                str(python_bin()), "-c",
+                str(python_bin()),
+                "-c",
                 "import importlib.metadata as m,importlib.util,sys; "
                 "names=('mlx_vlm','mineru_vl_utils','fastapi','uvicorn'); "
                 "ok=all(importlib.util.find_spec(n) for n in names); "
@@ -62,7 +64,10 @@ def is_ready() -> bool:
                 "ok=ok and m.version('mlx-vlm').split('.')[0]=='0' and "
                 "m.version('mlx-vlm').split('.')[1]=='7'; sys.exit(0 if ok else 1)",
             ],
-            capture_output=True, text=True, check=False, timeout=15,
+            capture_output=True,
+            text=True,
+            check=False,
+            timeout=15,
         )
     except (OSError, subprocess.SubprocessError):
         return False
@@ -93,7 +98,9 @@ def ensure_ready() -> None:
         _dir(),
         lambda python, fh: subprocess.run(
             [python, "-m", "pip", "install", *PACKAGES],
-            check=True, stdout=fh, stderr=subprocess.STDOUT,
+            check=True,
+            stdout=fh,
+            stderr=subprocess.STDOUT,
         ),
         log_file=_log_file(),
         log_header="[{stamp}] venv MinerU MLX creato in {target}\n",
@@ -105,7 +112,9 @@ def ensure_ready() -> None:
         install_exceptions=(OSError, subprocess.CalledProcessError),
     )
     if not is_ready():
-        _write_state(state="error", error="mineru_vl_utils/MLX cannot be imported after the installation")
+        _write_state(
+            state="error", error="mineru_vl_utils/MLX cannot be imported after the installation"
+        )
         raise RuntimeError("incomplete installation of the MLX MinerU environment")
     _write_state(state="ready", error=None)
 
@@ -113,6 +122,12 @@ def ensure_ready() -> None:
 def serve_argv(model_path: str, *, port: int, settings: dict | None = None) -> list[str]:
     settings = settings or {}
     return [
-        str(python_bin()), str(config.RESOURCE_DIR / "scripts" / "local" / "mineru_mlx_gateway.py"),
-        "--model", model_path, "--port", str(int(port)), "--settings", json.dumps(settings, separators=(",", ":")),
+        str(python_bin()),
+        str(config.RESOURCE_DIR / "scripts" / "local" / "mineru_mlx_gateway.py"),
+        "--model",
+        model_path,
+        "--port",
+        str(int(port)),
+        "--settings",
+        json.dumps(settings, separators=(",", ":")),
     ]

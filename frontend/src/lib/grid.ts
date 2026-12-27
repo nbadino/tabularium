@@ -1,6 +1,7 @@
 /** Helpers on table grids: physical matrix, merge, split, resize. */
-import type { HeaderTemplate, TableCell, TableGrid } from './types'
+
 import { toFractionGlyphs } from './fractions'
+import type { HeaderTemplate, TableCell, TableGrid } from './types'
 
 /** Map every physical position (r,c) to the logical cell that covers it. */
 export function ownerMap(grid: TableGrid): (TableCell | undefined)[][] {
@@ -42,9 +43,11 @@ export function extractHeaderTemplate(
     for (let c = minC; c <= maxC; c++) {
       const owner = map[r]?.[c]
       if (!owner) continue
-      const inside = owner.r >= minR && owner.c >= minC
-        && owner.r + owner.rowspan - 1 <= maxR
-        && owner.c + owner.colspan - 1 <= maxC
+      const inside =
+        owner.r >= minR &&
+        owner.c >= minC &&
+        owner.r + owner.rowspan - 1 <= maxR &&
+        owner.c + owner.colspan - 1 <= maxC
       if (!inside) return null
       logical.set(`${owner.r}:${owner.c}`, owner)
     }
@@ -53,7 +56,8 @@ export function extractHeaderTemplate(
   // leave holes with previous cells.
   for (let r = minR; r <= maxR; r++) {
     for (let c = minC; c <= maxC; c++) {
-      if (!logical.has(`${r}:${c}`) && !map[r]?.[c]) logical.set(`${r}:${c}`, { r, c, rowspan: 1, colspan: 1, text: '' })
+      if (!logical.has(`${r}:${c}`) && !map[r]?.[c])
+        logical.set(`${r}:${c}`, { r, c, rowspan: 1, colspan: 1, text: '' })
     }
   }
   return {
@@ -91,7 +95,8 @@ export function applyHeaderTemplate(
   let adjusted: TableGrid = grid
   const rowDelta = header.rows - (selectedEndRow - startRow + 1)
   if (rowDelta > 0) {
-    for (let i = 0; i < rowDelta; i++) adjusted = insertTrack(adjusted, 'row', selectedEndRow + 1 + i)
+    for (let i = 0; i < rowDelta; i++)
+      adjusted = insertTrack(adjusted, 'row', selectedEndRow + 1 + i)
   } else if (rowDelta < 0) {
     for (let i = 0; i < -rowDelta; i++) {
       const next = deleteTrack(adjusted, 'row', startRow + header.rows)
@@ -101,23 +106,35 @@ export function applyHeaderTemplate(
   }
   const endRow = startRow + header.rows - 1
   const endColumn = startColumn + header.cols - 1
-  const grown = growGrid(adjusted, Math.max(adjusted.rows, endRow + 1), Math.max(adjusted.cols, endColumn + 1))
+  const grown = growGrid(
+    adjusted,
+    Math.max(adjusted.rows, endRow + 1),
+    Math.max(adjusted.cols, endColumn + 1),
+  )
   const map = ownerMap(grown)
   const toRemove = new Set<TableCell>()
   for (let r = startRow; r <= endRow; r++) {
     for (let c = startColumn; c <= endColumn; c++) {
       const owner = map[r]?.[c]
       if (!owner) continue
-      const fullyInside = owner.r >= startRow && owner.c >= startColumn
-        && owner.r + owner.rowspan - 1 <= endRow
-        && owner.c + owner.colspan - 1 <= endColumn
+      const fullyInside =
+        owner.r >= startRow &&
+        owner.c >= startColumn &&
+        owner.r + owner.rowspan - 1 <= endRow &&
+        owner.c + owner.colspan - 1 <= endColumn
       if (!fullyInside) return null
       toRemove.add(owner)
     }
   }
   const cells: TableCell[] = grown.cells.filter((cell) => !toRemove.has(cell))
   for (const cell of header.cells) {
-    if (cell.r < 0 || cell.c < 0 || cell.r + cell.rowspan > header.rows || cell.c + cell.colspan > header.cols) return null
+    if (
+      cell.r < 0 ||
+      cell.c < 0 ||
+      cell.r + cell.rowspan > header.rows ||
+      cell.c + cell.colspan > header.cols
+    )
+      return null
     cells.push({
       r: startRow + cell.r,
       c: startColumn + cell.c,
@@ -342,7 +359,11 @@ function insertRowColumnRow(shape: RowColumnsShape, at: number, row: number[]): 
   const columns = [...shape.columns]
   const proven = [...shape.proven]
   columns.splice(at, 0, [...row])
-  proven.splice(at, 0, row.map(() => false))
+  proven.splice(
+    at,
+    0,
+    row.map(() => false),
+  )
   return { row_columns: columns, row_columns_proven: proven }
 }
 
@@ -393,9 +414,7 @@ export function insertTrack(grid: TableGrid, axis: 'row' | 'col', at: number): T
     rows,
     cols,
     cells,
-    phantom_cols: isRow
-      ? grid.phantom_cols
-      : grid.phantom_cols.map((i) => (i >= pos ? i + 1 : i)),
+    phantom_cols: isRow ? grid.phantom_cols : grid.phantom_cols.map((i) => (i >= pos ? i + 1 : i)),
     vlines: isRow ? grid.vlines : lines,
     hlines: isRow ? lines : grid.hlines,
     ...withRowColumns(grid, (shape) =>
@@ -537,7 +556,10 @@ export function dropBoundary(grid: TableGrid, axis: Axis, index: number): TableG
       pending.set(key, cell)
       continue
     }
-    const text = [twin.text, cell.text].map((s) => s.trim()).filter(Boolean).join(' ')
+    const text = [twin.text, cell.text]
+      .map((s) => s.trim())
+      .filter(Boolean)
+      .join(' ')
     pending.set(key, {
       ...twin,
       text,
@@ -685,12 +707,21 @@ export function splitStartRow(grid: TableGrid, at: number): number {
  * never recomposed: the rest is kept **as it was**, spaces included — reassembling it with `join`
  * would eat the space after the comma of "Aagtekerk, 1924, Ne".
  */
-function splitParts(text: string, separator: string, maxParts: number, fromRight = false): string[] {
+function splitParts(
+  text: string,
+  separator: string,
+  maxParts: number,
+  fromRight = false,
+): string[] {
   const trimmed = text.trim()
   if (!trimmed) return ['']
   if (separator === ' ') {
     const parts = trimmed.split(/\s+/).filter((part) => part !== '')
-    if (fromRight && parts.length > maxParts) return [parts.slice(0, parts.length - maxParts + 1).join(' '), ...parts.slice(parts.length - maxParts + 1)]
+    if (fromRight && parts.length > maxParts)
+      return [
+        parts.slice(0, parts.length - maxParts + 1).join(' '),
+        ...parts.slice(parts.length - maxParts + 1),
+      ]
     return parts.length > maxParts
       ? [...parts.slice(0, maxParts - 1), parts.slice(maxParts - 1).join(' ')]
       : parts
@@ -750,10 +781,19 @@ function applyHeaderSplit(
   const { anchor, parts } = header
   const headerEnd = anchor.r + anchor.rowspan
   const cells = grid.cells
-    .filter((cell) => !(cell.c > at && cell.c < at + parts.length && cell.r >= anchor.r && cell.r < headerEnd))
+    .filter(
+      (cell) =>
+        !(cell.c > at && cell.c < at + parts.length && cell.r >= anchor.r && cell.r < headerEnd),
+    )
     .map((cell) =>
       cell.r === anchor.r && cell.c === at
-        ? { ...cell, text: parts[0], source: 'manual' as const, verified: false, verification_source: null }
+        ? {
+            ...cell,
+            text: parts[0],
+            source: 'manual' as const,
+            verified: false,
+            verification_source: null,
+          }
         : cell,
     )
   for (let k = 1; k < parts.length; k++) {
@@ -791,7 +831,12 @@ export function splitHeaderAcrossRows(
     }
   }
   if (!anchor) return null
-  const parts = splitParts(anchor.text ?? '', options.separator, Math.min(MAX_SPLIT_PARTS, anchor.rowspan), options.fromRight)
+  const parts = splitParts(
+    anchor.text ?? '',
+    options.separator,
+    Math.min(MAX_SPLIT_PARTS, anchor.rowspan),
+    options.fromRight,
+  )
   if (parts.length < 2) return null
 
   const cells = grid.cells.filter((cell) => !(cell.r === anchor!.r && cell.c === anchor!.c))
@@ -845,7 +890,14 @@ export function splitColumn(
   let dataWillSplit = false
   const start = options.startRow ?? 0
   const end = options.endRow ?? grid.rows - 1
-  if (!Number.isInteger(start) || !Number.isInteger(end) || start < 0 || end >= grid.rows || start > end) return null
+  if (
+    !Number.isInteger(start) ||
+    !Number.isInteger(end) ||
+    start < 0 ||
+    end >= grid.rows ||
+    start > end
+  )
+    return null
   for (let r = start; r <= end; r++) {
     const owner = map[r]?.[at]
     if (owner && (owner.rowspan > 1 || owner.colspan > 1)) return null
@@ -867,7 +919,13 @@ export function splitColumn(
     if (parts.length < 2) return cell
     const index = cell.c - at
     if (index === 0) {
-      return { ...cell, text: parts[0], source: 'manual' as const, verified: false, verification_source: null }
+      return {
+        ...cell,
+        text: parts[0],
+        source: 'manual' as const,
+        verified: false,
+        verification_source: null,
+      }
     }
     const text = parts[index] ?? ''
     // Empty stays empty: what has no text is not marked as a correction.
@@ -1007,7 +1065,9 @@ export function normalizeColumn(grid: TableGrid, at: number): TableGrid | null {
 export function fractionsColumn(grid: TableGrid, at: number): TableGrid | null {
   if (at < 0 || at >= grid.cols) return null
   const cells = grid.cells.map((cell) =>
-    cell.c !== at || cell.rowspan > 1 || cell.colspan > 1 ? cell : withText(cell, toFractionGlyphs(cell.text ?? '')),
+    cell.c !== at || cell.rowspan > 1 || cell.colspan > 1
+      ? cell
+      : withText(cell, toFractionGlyphs(cell.text ?? '')),
   )
   return { ...grid, cells }
 }
@@ -1025,7 +1085,10 @@ export function transformColumnCase(grid: TableGrid, at: number, mode: CaseMode)
         ? text.toUpperCase()
         : mode === 'lower'
           ? text.toLowerCase()
-          : text.replace(/\p{L}[\p{L}\p{N}’'-]*/gu, (word) => word[0].toUpperCase() + word.slice(1).toLowerCase())
+          : text.replace(
+              /\p{L}[\p{L}\p{N}’'-]*/gu,
+              (word) => word[0].toUpperCase() + word.slice(1).toLowerCase(),
+            )
     return withText(cell, next)
   })
   return { ...grid, cells }
@@ -1037,12 +1100,7 @@ export function transformColumnCase(grid: TableGrid, at: number, mode: CaseMode)
  * It serves for empty headers and for the values that on the page hold for the whole block below
  * them. It does not touch the positions covered by a merged cell: there is no cell to fill there.
  */
-export function fillDown(
-  grid: TableGrid,
-  at: number,
-  from: number,
-  to: number,
-): TableGrid | null {
+export function fillDown(grid: TableGrid, at: number, from: number, to: number): TableGrid | null {
   if (at < 0 || at >= grid.cols) return null
   // A reversed range is a wrong call, not "nothing to do": it is refused, like the other
   // operations, instead of returning an identical grid that hides the caller's mistake.
@@ -1052,7 +1110,11 @@ export function fillDown(
   const source = grid.cells.find((c) => c.r === first && c.c === at)
   if (!source || source.rowspan > 1 || source.colspan > 1) return null
   const text = source.text ?? ''
-  const targets = new Set(columnCells(grid, at).filter((c) => c.row > first && c.row <= last).map((c) => c.row))
+  const targets = new Set(
+    columnCells(grid, at)
+      .filter((c) => c.row > first && c.row <= last)
+      .map((c) => c.row),
+  )
   const cells = grid.cells.map((cell) =>
     targets.has(cell.r) && cell.c === at ? withText(cell, text) : cell,
   )
@@ -1071,8 +1133,10 @@ export function setVerified(
   verified: boolean,
 ): TableGrid {
   const cells = grid.cells.map((cell) =>
-    cell.r >= range.startRow && cell.r <= range.endRow &&
-    cell.c >= range.startColumn && cell.c <= range.endColumn &&
+    cell.r >= range.startRow &&
+    cell.r <= range.endRow &&
+    cell.c >= range.startColumn &&
+    cell.c <= range.endColumn &&
     (cell.text ?? '').trim() !== ''
       ? { ...cell, verified }
       : cell,

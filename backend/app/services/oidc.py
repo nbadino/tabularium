@@ -18,6 +18,7 @@ Decisions worth knowing:
   people; without a list, anyone the provider knows can enter. The admin is told this
   in the panel, and an empty list means "any account the provider authenticates".
 """
+
 from __future__ import annotations
 
 import base64

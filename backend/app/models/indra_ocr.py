@@ -19,6 +19,7 @@ Every fact here comes from github.com/datalab-to/indra (README, CHANGELOG,
     and `lm*.npz`; the math models (`--math`) are a further 20 MB;
   - licence: code Apache-2.0, weights under a modified OpenRAIL-M.
 """
+
 from __future__ import annotations
 
 from ..models.base import Declared, ModelSpec, NotApplicable, SettingsSpec
@@ -58,45 +59,63 @@ INDRA_LABELS: dict[str, str] = {
 # The gateway's flags. The defaults are Indra's own (`indra_ocr.load`: threads=4,
 # math=False) except `workers`, which is Tabularium's: pages read at once.
 INDRA_WORKFLOW = (
-    WorkflowField("device", "enum", default="auto", values=("auto", "cpu", "cuda"),
-                  label="settings.indraDevice", essential=True,
-                  hints=(("auto", "settings.indraDeviceAutoHint"),)),
-    WorkflowField("threads", "int", default=4, minimum=1, maximum=64,
-                  label="settings.indraThreads", essential=True),
-    WorkflowField("workers", "int", default=1, minimum=1, maximum=32,
-                  label="settings.indraWorkers"),
+    WorkflowField(
+        "device",
+        "enum",
+        default="auto",
+        values=("auto", "cpu", "cuda"),
+        label="settings.indraDevice",
+        essential=True,
+        hints=(("auto", "settings.indraDeviceAutoHint"),),
+    ),
+    WorkflowField(
+        "threads",
+        "int",
+        default=4,
+        minimum=1,
+        maximum=64,
+        label="settings.indraThreads",
+        essential=True,
+    ),
+    WorkflowField(
+        "workers", "int", default=1, minimum=1, maximum=32, label="settings.indraWorkers"
+    ),
     WorkflowField("math", "bool", default=False, label="settings.indraMath"),
 )
 
 SPEC = ModelSpec(
     adapter_id=ADAPTER_ID,
-    serve=Declared(ServeRecipe(
-        adapter_id=ADAPTER_ID,
-        hf_repo=HF_REPO,
-        served_model_name=SERVED_MODEL_NAME,
-        # Tabularium's gateway (`scripts/cloud/indra_native_gateway.py`) around
-        # `indra_ocr.load(...).ocr(gray)`: no vLLM, no PyTorch.
-        runtime="indra-native",
-        # ONNX Runtime's CUDA 12 build runs on Maxwell and newer; 7.5 keeps the Vast
-        # search on the cards the rest of the catalogue uses. A CPU-only host serves
-        # it as well: the floor only applies when a GPU is rented for it.
-        min_compute_capability=7.5,
-        # CUDA 12 minor-version compatibility: any 12.x driver runs a 12.x build.
-        min_cuda_driver=12.0,
-        pip_extra=(INDRA_PACKAGE, *GATEWAY_PACKAGES, ONNXRUNTIME_GPU_PACKAGE),
-        source="github.com/datalab-to/indra README, indra_ocr/pipeline.py OrtOCR (1.1.2, 2026-11-04)",
-    )),
+    serve=Declared(
+        ServeRecipe(
+            adapter_id=ADAPTER_ID,
+            hf_repo=HF_REPO,
+            served_model_name=SERVED_MODEL_NAME,
+            # Tabularium's gateway (`scripts/cloud/indra_native_gateway.py`) around
+            # `indra_ocr.load(...).ocr(gray)`: no vLLM, no PyTorch.
+            runtime="indra-native",
+            # ONNX Runtime's CUDA 12 build runs on Maxwell and newer; 7.5 keeps the Vast
+            # search on the cards the rest of the catalogue uses. A CPU-only host serves
+            # it as well: the floor only applies when a GPU is rented for it.
+            min_compute_capability=7.5,
+            # CUDA 12 minor-version compatibility: any 12.x driver runs a 12.x build.
+            min_cuda_driver=12.0,
+            pip_extra=(INDRA_PACKAGE, *GATEWAY_PACKAGES, ONNXRUNTIME_GPU_PACKAGE),
+            source="github.com/datalab-to/indra README, indra_ocr/pipeline.py OrtOCR (1.1.2, 2026-11-04)",
+        )
+    ),
     train=NotApplicable("the vendor publishes no training code for the Indra models"),
     labels=Declared(INDRA_LABELS),
     cloud=NotApplicable("no Modal template: on Vast.ai the gateway runs on the rented GPU"),
-    settings=Declared(SettingsSpec(
-        image={"min_pixels": None, "max_pixels": None},
-        image_fields=(),
-        workflow=INDRA_WORKFLOW,
-        workflow_intro="settings.indraWorkflowIntro",
-        # Only the pipeline's own knobs: no vLLM flags, no sampling, no image cap.
-        sections=("workflow",),
-        serving_dtype=False,
-        workflow_needs_restart=True,
-    )),
+    settings=Declared(
+        SettingsSpec(
+            image={"min_pixels": None, "max_pixels": None},
+            image_fields=(),
+            workflow=INDRA_WORKFLOW,
+            workflow_intro="settings.indraWorkflowIntro",
+            # Only the pipeline's own knobs: no vLLM flags, no sampling, no image cap.
+            sections=("workflow",),
+            serving_dtype=False,
+            workflow_needs_restart=True,
+        )
+    ),
 )

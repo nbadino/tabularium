@@ -3,33 +3,31 @@
 The module is imported only in the Paddle runtime's worker: the main backend must not have
 PaddlePaddle/PaddleX among its core dependencies.
 """
+
 from __future__ import annotations
 
 import atexit
-from collections import OrderedDict
 import hashlib
 import json
 import numbers
-import os
 import subprocess
 import tempfile
 import threading
+from collections import OrderedDict
 from pathlib import Path
 
 import requests
-
 from PIL import Image
 
 from .. import config
 from . import paddle_runtime
 from .model_labels import PADDLE_LABELS
 
-
 _DEFAULT_SUBPROCESS_RUN = subprocess.run
 _LAYOUT_PREFIX = "__TABULARIUM_LAYOUT__ "
 
 
-_RUNNER = r'''
+_RUNNER = r"""
 import json, sys, warnings
 warnings.filterwarnings("ignore")
 from paddleocr import PaddleOCRVL
@@ -51,7 +49,7 @@ pipeline = PaddleOCRVL(
 result = next(iter(pipeline.predict(image, **predict_options)))
 path = result.save_to_json(save_path=out_dir)
 print(json.dumps({"path": str(path) if path else ""}))
-'''
+"""
 
 
 # PP-DocLayoutV3 alone, as Xiaomi-OCR-0's region mode runs it
@@ -206,26 +204,39 @@ def _serialize_layout_boxes(boxes: list[dict], width: int, height: int) -> list[
         y1, y2 = (max(0.0, min(v, float(height))) for v in (y1, y2))
         if x2 <= x1 or y2 <= y1:
             continue
-        regions.append({
-            "label": box["label"],
-            "bbox": [
-                int(x1 / width * 1000),
-                int(y1 / height * 1000),
-                int(x2 / width * 1000),
-                int(y2 / height * 1000),
-            ],
-        })
+        regions.append(
+            {
+                "label": box["label"],
+                "bbox": [
+                    int(x1 / width * 1000),
+                    int(y1 / height * 1000),
+                    int(x2 / width * 1000),
+                    int(y2 / height * 1000),
+                ],
+            }
+        )
     return regions
 
 
-def _detect_layout_oneshot(image: Image.Image, *, threshold: float, model_dir: str | None = None) -> list[dict]:
+def _detect_layout_oneshot(
+    image: Image.Image, *, threshold: float, model_dir: str | None = None
+) -> list[dict]:
     width, height = image.size
     with tempfile.TemporaryDirectory(prefix="tabularium-layout-", dir=config.ROOT_DIR) as tmp:
         path = Path(tmp) / "page.png"
         image.convert("RGB").save(path, format="PNG")
         result = subprocess.run(
-            [str(paddle_runtime.python_bin()), "-c", _LAYOUT_RUNNER, str(path), str(threshold), model_dir or ""],
-            capture_output=True, text=True, timeout=int(config.VLLM_TIMEOUT) + 300,
+            [
+                str(paddle_runtime.python_bin()),
+                "-c",
+                _LAYOUT_RUNNER,
+                str(path),
+                str(threshold),
+                model_dir or "",
+            ],
+            capture_output=True,
+            text=True,
+            timeout=int(config.VLLM_TIMEOUT) + 300,
         )
     if result.returncode:
         raise _runner_failure(result, "PP-DocLayoutV3 did not complete the page")
@@ -351,13 +362,24 @@ def _release_layout_worker(
 
 
 def _query_layout_worker_locked(
-    proc: subprocess.Popen, width: int, height: int, threshold: float, raw_rgb: bytes, model_dir: str | None = None,
+    proc: subprocess.Popen,
+    width: int,
+    height: int,
+    threshold: float,
+    raw_rgb: bytes,
+    model_dir: str | None = None,
 ) -> list[dict]:
     header = (
-        json.dumps({
-            "width": width, "height": height, "threshold": float(threshold),
-            "model_dir": model_dir or "", "nbytes": len(raw_rgb),
-        }) + "\n"
+        json.dumps(
+            {
+                "width": width,
+                "height": height,
+                "threshold": float(threshold),
+                "model_dir": model_dir or "",
+                "nbytes": len(raw_rgb),
+            }
+        )
+        + "\n"
     ).encode("utf-8")
     assert proc.stdin is not None and proc.stdout is not None
     proc.stdin.write(header)
@@ -397,7 +419,9 @@ def _query_layout_worker_locked(
     return payload.get("boxes") or []
 
 
-def detect_layout(image: Image.Image, *, threshold: float, model_dir: str | None = None) -> list[dict]:
+def detect_layout(
+    image: Image.Image, *, threshold: float, model_dir: str | None = None
+) -> list[dict]:
     """PP-DocLayoutV3 regions as `{label, bbox}` with the bbox in 0-1000 integers.
 
     `model_dir` loads a fine-tuned export instead of the official weights.
@@ -445,7 +469,11 @@ def detect_layout(image: Image.Image, *, threshold: float, model_dir: str | None
             _release_layout_worker(proc, healthy=healthy, request_ran=request_ran)
 
     if boxes is None:
-        return _detect_layout_oneshot(rgb, threshold=threshold, model_dir=model_dir) if last_exc is not None else []
+        return (
+            _detect_layout_oneshot(rgb, threshold=threshold, model_dir=model_dir)
+            if last_exc is not None
+            else []
+        )
 
     regions = _serialize_layout_boxes(boxes, width, height)
     with _LAYOUT_CACHE_LOCK:
@@ -476,7 +504,9 @@ def _axis_aligned_bbox(value) -> list | None:
         value = value.tolist()
     if not isinstance(value, (list, tuple)):
         return None
-    if len(value) == 4 and all(isinstance(v, numbers.Real) and not isinstance(v, bool) for v in value):
+    if len(value) == 4 and all(
+        isinstance(v, numbers.Real) and not isinstance(v, bool) for v in value
+    ):
         return list(value)
     points = value
     if points and all(isinstance(v, numbers.Real) and not isinstance(v, bool) for v in points):
@@ -489,7 +519,10 @@ def _axis_aligned_bbox(value) -> list | None:
         return None
     coordinates = [point[:2] for point in points]
     if any(
-        any(not isinstance(coordinate, numbers.Real) or isinstance(coordinate, bool) for coordinate in point)
+        any(
+            not isinstance(coordinate, numbers.Real) or isinstance(coordinate, bool)
+            for coordinate in point
+        )
         for point in coordinates
     ):
         return None
@@ -559,7 +592,9 @@ def _items(value) -> list[dict]:
     """Extract the blocks from the JSON variants of the PaddleX releases."""
     found: list[dict] = []
     if isinstance(value, dict):
-        bbox = _axis_aligned_bbox(value.get("bbox") or value.get("block_bbox") or value.get("coordinate"))
+        bbox = _axis_aligned_bbox(
+            value.get("bbox") or value.get("block_bbox") or value.get("coordinate")
+        )
         label = value.get("label") or value.get("block_label") or value.get("type")
         content = value.get("content") or value.get("block_content") or value.get("text") or ""
         if isinstance(bbox, (list, tuple)) and len(bbox) == 4 and label:
@@ -613,9 +648,7 @@ def _predict_options(vl_rec_backend: str = "vllm-server") -> dict:
 
     effective = model_settings.get_settings("paddleocr-vl")["effective"]
     options = {
-        key: value
-        for key, value in effective.get("workflow", {}).items()
-        if value is not None
+        key: value for key, value in effective.get("workflow", {}).items() if value is not None
     }
     image = effective.get("image", {})
     # Paddle's mlx-vlm-server backend explicitly does not forward min/max
@@ -644,8 +677,13 @@ def _predict_options(vl_rec_backend: str = "vllm-server") -> dict:
 
 
 def parse_page(
-    image_source, endpoint: str, model: str, width: int, height: int,
-    *, vl_rec_backend: str = "vllm-server",
+    image_source,
+    endpoint: str,
+    model: str,
+    width: int,
+    height: int,
+    *,
+    vl_rec_backend: str = "vllm-server",
 ) -> list[dict]:
     # The model server is checked first: installing the runtime for a server
     # that does not answer would only delay the error.
@@ -667,8 +705,13 @@ def parse_page(
             input_path = Path(image_source)
         result = subprocess.run(
             [
-                str(paddle_runtime.python_bin()), "-c", _RUNNER,
-                str(input_path), endpoint, model, tmp,
+                str(paddle_runtime.python_bin()),
+                "-c",
+                _RUNNER,
+                str(input_path),
+                endpoint,
+                model,
+                tmp,
                 json.dumps(_predict_options(vl_rec_backend), separators=(",", ":")),
                 vl_rec_backend,
             ],

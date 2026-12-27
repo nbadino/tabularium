@@ -3,6 +3,7 @@
 The API needs to know which project a page or a block belongs to before it can
 authorize the request; that is a read, and it belongs here rather than in a router.
 """
+
 from __future__ import annotations
 
 import json
@@ -20,10 +21,23 @@ def get(page_id: int) -> dict[str, Any] | None:
 
 
 _LIST_COLUMNS = ", ".join(
-    f"pages.{c}" for c in (
-        "id", "project_id", "rel_path", "source_kind", "pdf_page", "width", "height",
-        "issue_date", "issue_no", "page_no", "page_type", "status",
-        "annotation_revision", "created_at", "collection_id",
+    f"pages.{c}"
+    for c in (
+        "id",
+        "project_id",
+        "rel_path",
+        "source_kind",
+        "pdf_page",
+        "width",
+        "height",
+        "issue_date",
+        "issue_no",
+        "page_no",
+        "page_type",
+        "status",
+        "annotation_revision",
+        "created_at",
+        "collection_id",
     )
 )
 
@@ -66,9 +80,7 @@ def list_for_project(
         # and results but do not appear in the active work.
         where += " AND status != 'missing'"
     with connect() as conn:
-        total = conn.execute(
-            f"SELECT COUNT(*) FROM pages WHERE {where}", params
-        ).fetchone()[0]
+        total = conn.execute(f"SELECT COUNT(*) FROM pages WHERE {where}", params).fetchone()[0]
         newer = ""
         newer_params: list = []
         if after_id is not None:
@@ -125,9 +137,7 @@ def project_tables(project_id: int, *, verified_only: bool = False) -> Iterator[
 def update_fields(page_id: int, updates: dict[str, Any]) -> None:
     assignments = ", ".join(f"{key}=?" for key in updates)
     with connect() as conn:
-        conn.execute(
-            f"UPDATE pages SET {assignments} WHERE id=?", (*updates.values(), page_id)
-        )
+        conn.execute(f"UPDATE pages SET {assignments} WHERE id=?", (*updates.values(), page_id))
 
 
 def project_of_page(page_id: int) -> int | None:
@@ -153,9 +163,7 @@ def reviews(page_id: int) -> list[dict[str, Any]]:
     return [dict(row) for row in rows]
 
 
-def add_review(
-    page_id: int, *, reviewer: str, status: str, errors: list, notes: str | None
-) -> int:
+def add_review(page_id: int, *, reviewer: str, status: str, errors: list, notes: str | None) -> int:
     with connect() as conn:
         cursor = conn.execute(
             "INSERT INTO page_reviews (page_id, reviewer, status, errors_json, notes) "
@@ -234,8 +242,21 @@ def insert_image_page(
         "(project_id, rel_path, abs_path, source_kind, width, height, "
         "issue_no, page_no, page_type, meta_json, collection_id, content_sha256, file_size) "
         "VALUES (?,?,?,?,?,?,?,?,?,?,?,?,?)",
-        (project_id, rel_path, abs_path, "image", width, height, issue_no, page_no, page_type, meta_json,
-         collection_id, content_sha256, file_size),
+        (
+            project_id,
+            rel_path,
+            abs_path,
+            "image",
+            width,
+            height,
+            issue_no,
+            page_no,
+            page_type,
+            meta_json,
+            collection_id,
+            content_sha256,
+            file_size,
+        ),
     )
     if cursor.rowcount == 0:
         conn.execute(
@@ -251,7 +272,8 @@ def sources(project_id: int, page_ids: set[int]) -> list[dict[str, Any]]:
     with connect() as conn:
         rows = conn.execute(
             "SELECT id, rel_path, pdf_page, page_no, issue_date, status, width, height, content_sha256, meta_json "
-            "FROM pages WHERE project_id=? ORDER BY rel_path, pdf_page, id", (project_id,),
+            "FROM pages WHERE project_id=? ORDER BY rel_path, pdf_page, id",
+            (project_id,),
         )
         return [dict(row) for row in rows if row["id"] in page_ids]
 
@@ -259,11 +281,16 @@ def sources(project_id: int, page_ids: set[int]) -> list[dict[str, Any]]:
 def iiif_canvases(project_id: int) -> set[str]:
     """The library pages (IIIF canvas ids) the project already has."""
     with connect() as conn:
-        return {row[0] for row in conn.execute(
-            "SELECT json_extract(meta_json, '$.iiif.canvas') FROM pages "
-            "WHERE project_id=? AND status != 'missing' AND meta_json LIKE '%\"iiif\"%' "
-            "AND json_valid(meta_json)", (project_id,),
-        ) if row[0]}
+        return {
+            row[0]
+            for row in conn.execute(
+                "SELECT json_extract(meta_json, '$.iiif.canvas') FROM pages "
+                "WHERE project_id=? AND status != 'missing' AND meta_json LIKE '%\"iiif\"%' "
+                "AND json_valid(meta_json)",
+                (project_id,),
+            )
+            if row[0]
+        }
 
 
 def insert_pdf_page(
@@ -288,8 +315,22 @@ def insert_pdf_page(
         "(project_id, rel_path, abs_path, source_kind, pdf_page, width, height, "
         "issue_no, page_no, page_type, meta_json, collection_id, content_sha256, file_size) "
         "VALUES (?,?,?,?,?,?,?,?,?,?,?,?,?,?)",
-        (project_id, rel_path, abs_path, "pdf", pdf_page, width, height, issue_no, page_no, page_type, meta_json,
-         collection_id, content_sha256, file_size),
+        (
+            project_id,
+            rel_path,
+            abs_path,
+            "pdf",
+            pdf_page,
+            width,
+            height,
+            issue_no,
+            page_no,
+            page_type,
+            meta_json,
+            collection_id,
+            content_sha256,
+            file_size,
+        ),
     )
     if cursor.rowcount == 0:
         conn.execute(
@@ -331,9 +372,12 @@ def next_unhashed(conn, skip: set[str]) -> Any | None:
 
 def path_registered(conn, project_id: int, abs_path: str) -> bool:
     """True when a page of the project already comes from this source path."""
-    return conn.execute(
-        "SELECT 1 FROM pages WHERE project_id=? AND abs_path=? LIMIT 1", (project_id, abs_path)
-    ).fetchone() is not None
+    return (
+        conn.execute(
+            "SELECT 1 FROM pages WHERE project_id=? AND abs_path=? LIMIT 1", (project_id, abs_path)
+        ).fetchone()
+        is not None
+    )
 
 
 def registered_pdf_pages(conn, project_id: int, abs_path: str) -> set[int]:
@@ -423,9 +467,12 @@ def revision(page_id: int, conn=None) -> int:
 
 
 def has_passing_review(page_id: int, conn) -> bool:
-    return conn.execute(
-        "SELECT 1 FROM page_reviews WHERE page_id=? AND status='pass' LIMIT 1", (page_id,)
-    ).fetchone() is not None
+    return (
+        conn.execute(
+            "SELECT 1 FROM page_reviews WHERE page_id=? AND status='pass' LIMIT 1", (page_id,)
+        ).fetchone()
+        is not None
+    )
 
 
 def set_status(page_id: int, status: str, conn) -> None:
@@ -438,7 +485,6 @@ def ids_of_project(project_id: int, conn) -> list[int]:
         (project_id,),
     ).fetchall()
     return [int(row["id"]) for row in rows]
-
 
 
 def in_active_recognition(page_ids: list[int]) -> bool:
@@ -471,7 +517,10 @@ def delete_rows(conn, project_id: int, page_ids: list[int]) -> list[dict[str, An
 
 
 def path_in_use(conn, abs_path: str) -> bool:
-    return conn.execute("SELECT 1 FROM pages WHERE abs_path=? LIMIT 1", (abs_path,)).fetchone() is not None
+    return (
+        conn.execute("SELECT 1 FROM pages WHERE abs_path=? LIMIT 1", (abs_path,)).fetchone()
+        is not None
+    )
 
 
 def active_with_block_counts(project_id: int) -> list[dict[str, Any]]:
@@ -495,4 +544,3 @@ def active_with_block_counts(project_id: int) -> list[dict[str, Any]]:
             (project_id,),
         ).fetchall()
     return [dict(row) for row in rows]
-

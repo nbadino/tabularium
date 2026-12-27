@@ -1,28 +1,27 @@
 """Projects and pages API: CRUD, archive scan, metadata, previews."""
+
 from __future__ import annotations
 
 import asyncio
 import json
 import shutil
+import threading
+import uuid
 from contextlib import contextmanager
 from datetime import datetime, timezone
 from pathlib import Path
-import uuid
-import threading
-
 from typing import Literal
 from urllib.parse import quote
 
-from fastapi import APIRouter, Depends, File, HTTPException, Query, Request, UploadFile
+from fastapi import APIRouter, Depends, File, Query, Request, UploadFile
 from fastapi.responses import JSONResponse, PlainTextResponse, Response, StreamingResponse
 
 from .. import config
 from ..adapters import collections as collectionstore
 from ..adapters import projects as projectstore
 from ..db import connect  # noqa: F401  (scan, membership, delete: P7.1)
+from ..errors import AppError
 from ..schemas import (
-    UploadCheckIn,
-    UploadCheckOut,
     ConventionItem,
     ConventionsIn,
     ConventionsOut,
@@ -30,11 +29,11 @@ from ..schemas import (
     KnownTableHeaderOut,
     KnownTableHeadersOut,
     ProjectCreate,
+    ProjectList,
     ProjectMemberIn,
     ProjectMemberOut,
-    ProjectOwnerIn,
-    ProjectList,
     ProjectOut,
+    ProjectOwnerIn,
     ScanReportOut,
     StudyProtocolIn,
     StudyProtocolOut,
@@ -42,26 +41,24 @@ from ..schemas import (
     TableGuardOut,
     TableHintIn,
     TableHintOut,
+    UploadCheckIn,
+    UploadCheckOut,
     VirtualKeyboardIn,
     VirtualKeyboardOut,
 )
-from ..services import pages as pagesvc
-from ..services import scan as scanmod
-from ..services import content_identity
-from ..services import corpus as corpusmod
-from ..services import pilot as pilotmod
 from ..services import auth as authsvc
-from ..services import audit as auditsvc
-from ..services import project_export
+from ..services import content_identity, domain_profiles, project_export
+from ..services import corpus as corpusmod
+from ..services import pages as pagesvc
+from ..services import pilot as pilotmod
 from ..services import project_members as members
-from ..services import domain_profiles
+from ..services import scan as scanmod
 from ..services import table_guard as table_guard_svc
 from ..services import table_hint as table_hint_svc
 from ..services import virtual_keyboard as virtual_keyboard_svc
 from ..services.evaluate import has_finished_training
 from ..services.i18n import msg, parse_lang
 from .deps import require_resource
-from ..errors import AppError
 
 router = APIRouter(
     tags=["projects"],
@@ -76,7 +73,7 @@ def _run_scan_job(job_id: str, project_id: int, lang: str, confirm_missing: bool
     try:
         project = projectstore.get(project_id)
         if project is None:
-            raise AppError(404, 'project_not_found')
+            raise AppError(404, "project_not_found")
         archive_dir = project["archive_dir"]
 
         def progress(index: int, candidate, report) -> None:
@@ -95,7 +92,9 @@ def _run_scan_job(job_id: str, project_id: int, lang: str, confirm_missing: bool
             on_progress=progress,
         )
         with _scan_jobs_lock:
-            _scan_jobs[job_id].update(status="done", total=report.found_files, report=report.to_dict())
+            _scan_jobs[job_id].update(
+                status="done", total=report.found_files, report=report.to_dict()
+            )
     except Exception as exc:  # noqa: BLE001
         with _scan_jobs_lock:
             _scan_jobs[job_id].update(status="failed", error=str(exc))
@@ -133,7 +132,7 @@ CONVENTIONS_DEFAULT = [
 def _settings_or_404(project_id: int) -> dict:
     settings = projectstore.settings_json_or_none(project_id)
     if settings is None:
-        raise AppError(404, 'project_not_found')
+        raise AppError(404, "project_not_found")
     return settings
 
 
@@ -143,14 +142,14 @@ def _editing_settings(project_id: int):
     two saves at once no longer erase each other. An exception discards the change."""
     with projectstore.editing_settings(project_id) as settings:
         if settings is None:
-            raise AppError(404, 'project_not_found')
+            raise AppError(404, "project_not_found")
         yield settings
 
 
 def _get_project_or_404(_conn, project_id: int):
     row = projectstore.get(project_id)
     if row is None:
-        raise AppError(404, 'project_not_found')
+        raise AppError(404, "project_not_found")
     return row
 
 
@@ -164,9 +163,12 @@ def _project_out(row, summary: dict, user: dict) -> ProjectOut:
     else:
         level = summary.get("role")
     source = (
-        "local" if authsvc.is_local(user)
-        else "admin" if authsvc.is_admin(user)
-        else "owner" if row["owner_id"] == user.get("id")
+        "local"
+        if authsvc.is_local(user)
+        else "admin"
+        if authsvc.is_admin(user)
+        else "owner"
+        if row["owner_id"] == user.get("id")
         else "member"
     )
     return ProjectOut(
@@ -216,9 +218,11 @@ def create_project(
     # decision, like browsing the server's folders (`/api/system/fs/browse`).
     if payload.archive_dir:
         authsvc.require_role(user, "admin")
-    archive_dir = str(Path(payload.archive_dir).expanduser().resolve()) if payload.archive_dir else None
+    archive_dir = (
+        str(Path(payload.archive_dir).expanduser().resolve()) if payload.archive_dir else None
+    )
     if archive_dir and not Path(archive_dir).is_dir():
-        raise AppError(400, 'archive_dir_missing')
+        raise AppError(400, "archive_dir_missing")
     project_id = projectstore.create(
         payload.name,
         root_dir=str(config.DATA_DIR),
@@ -251,19 +255,23 @@ def get_project(
 def _require_project_manager(project_id: int, user: dict) -> str:
     level = authsvc.require_project_access(project_id, user, write=True)
     if level != "owner" and not authsvc.is_admin(user):
-        raise AppError(403, 'only_owner_shares')
+        raise AppError(403, "only_owner_shares")
     return level
 
 
 @router.get("/api/projects/{project_id}/members", response_model=list[ProjectMemberOut])
-def list_project_members(project_id: int, user: dict = Depends(authsvc.get_current_user)) -> list[ProjectMemberOut]:
+def list_project_members(
+    project_id: int, user: dict = Depends(authsvc.get_current_user)
+) -> list[ProjectMemberOut]:
     authsvc.require_project_access(project_id, user, write=False)
     rows = members.members(project_id)
     return [ProjectMemberOut(**dict(row)) for row in rows]
 
 
 @router.get("/api/projects/{project_id}/member-candidates", response_model=list[ProjectMemberOut])
-def project_member_candidates(project_id: int, user: dict = Depends(authsvc.get_current_user)) -> list[ProjectMemberOut]:
+def project_member_candidates(
+    project_id: int, user: dict = Depends(authsvc.get_current_user)
+) -> list[ProjectMemberOut]:
     _require_project_manager(project_id, user)
     rows = members.candidates(project_id)
     return [ProjectMemberOut(**dict(row)) for row in rows]
@@ -278,20 +286,23 @@ def set_project_member(
 ) -> ProjectMemberOut:
     _require_project_manager(project_id, user)
     if payload.user_id not in (None, user_id):
-        raise AppError(400, 'user_id_mismatch')
+        raise AppError(400, "user_id_mismatch")
     member = members.set_member(project_id, user_id, payload.role, actor=user)
     return ProjectMemberOut(**member)
 
 
 @router.delete("/api/projects/{project_id}/members/{user_id}", status_code=204)
-def remove_project_member(project_id: int, user_id: int, user: dict = Depends(authsvc.get_current_user)) -> None:
+def remove_project_member(
+    project_id: int, user_id: int, user: dict = Depends(authsvc.get_current_user)
+) -> None:
     _require_project_manager(project_id, user)
     members.remove_member(project_id, user_id, actor=user)
 
 
-
 @router.post("/api/projects/{project_id}/owner", response_model=ProjectMemberOut)
-def transfer_project_owner(project_id: int, payload: ProjectOwnerIn, user: dict = Depends(authsvc.get_current_user)) -> ProjectMemberOut:
+def transfer_project_owner(
+    project_id: int, payload: ProjectOwnerIn, user: dict = Depends(authsvc.get_current_user)
+) -> ProjectMemberOut:
     _require_project_manager(project_id, user)
     member = members.transfer_owner(project_id, payload.user_id, actor=user)
     return ProjectMemberOut(**member)
@@ -320,7 +331,11 @@ def project_workflow(
 
 
 @router.get("/api/projects/{project_id}/activity")
-def project_activity(project_id: int, limit: int = Query(default=30, ge=1, le=200), _auth: dict = Depends(require_resource())) -> dict:
+def project_activity(
+    project_id: int,
+    limit: int = Query(default=30, ge=1, le=200),
+    _auth: dict = Depends(require_resource()),
+) -> dict:
     _get_project_or_404(None, project_id)
     return {"project_id": project_id, "items": projectstore.activity(project_id, limit)}
 
@@ -334,15 +349,21 @@ def annotation_queue(
 ) -> dict:
     """Deterministic queue: new/incomplete pages first, then QA and review."""
     lang = parse_lang(request.headers.get("accept-language"))
-    with connect() as conn:
+    with connect():
         _get_project_or_404(None, project_id)
         eval_actions: dict[int, list[str]] = {}
         eval_root = config.DATA_DIR / str(project_id) / "eval"
-        reports = sorted(eval_root.glob("eval_*/report.json"), reverse=True) if eval_root.exists() else []
+        reports = (
+            sorted(eval_root.glob("eval_*/report.json"), reverse=True) if eval_root.exists() else []
+        )
         if reports:
             try:
                 latest = json.loads(reports[0].read_text(encoding="utf-8"))
-                eval_actions = {int(p["page_id"]): list(p.get("actions", [])) for p in latest.get("pages", []) if p.get("actions")}
+                eval_actions = {
+                    int(p["page_id"]): list(p.get("actions", []))
+                    for p in latest.get("pages", [])
+                    if p.get("actions")
+                }
             except (OSError, TypeError, ValueError, KeyError):
                 eval_actions = {}
         rows = projectstore.annotation_queue(project_id, limit)
@@ -369,7 +390,14 @@ def annotation_queue(
                 reason = msg("quality_check", lang)
             else:
                 reason = msg("already_worked", lang)
-            items.append({**dict(row), "low_confidence": low_confidence, "evaluation_actions": page_actions, "reason": reason})
+            items.append(
+                {
+                    **dict(row),
+                    "low_confidence": low_confidence,
+                    "evaluation_actions": page_actions,
+                    "reason": reason,
+                }
+            )
         return {"project_id": project_id, "items": items}
 
 
@@ -390,8 +418,15 @@ def get_study_protocol(
     settings = _settings_or_404(project_id)
     protocol = settings.get("study_protocol") or {}
     if protocol.get("domain_profile"):
-        protocol = {**protocol, "domain_profile": domain_profiles.canonical_id(protocol["domain_profile"])}
-    return StudyProtocolOut(**protocol) if protocol else StudyProtocolOut(updated_at=datetime.now(timezone.utc).isoformat())
+        protocol = {
+            **protocol,
+            "domain_profile": domain_profiles.canonical_id(protocol["domain_profile"]),
+        }
+    return (
+        StudyProtocolOut(**protocol)
+        if protocol
+        else StudyProtocolOut(updated_at=datetime.now(timezone.utc).isoformat())
+    )
 
 
 @router.put("/api/projects/{project_id}/study-protocol", response_model=StudyProtocolOut)
@@ -425,7 +460,8 @@ def set_gold_set(
         # A saved sample cannot become both tuning and gold: protecting a page removes it from
         # the persisted pilot.
         pilot_pages = {
-            int(value) for value in protocol.get("pilot_pages", [])
+            int(value)
+            for value in protocol.get("pilot_pages", [])
             if str(value).lstrip("-").isdigit()
         }
         protocol["pilot_pages"] = sorted(pilot_pages - set(valid))
@@ -456,7 +492,17 @@ def qa_report(
             values = []
         for value in values:
             errors[str(value)] = errors.get(str(value), 0) + 1
-    return {"project_id": project_id, "reviews": {status: sum(1 for row in rows if row["status"] == status) for status in ("pending", "pass", "fail")}, "recurring_errors": sorted(({"error": key, "count": value} for key, value in errors.items()), key=lambda item: (-item["count"], item["error"]))}
+    return {
+        "project_id": project_id,
+        "reviews": {
+            status: sum(1 for row in rows if row["status"] == status)
+            for status in ("pending", "pass", "fail")
+        },
+        "recurring_errors": sorted(
+            ({"error": key, "count": value} for key, value in errors.items()),
+            key=lambda item: (-item["count"], item["error"]),
+        ),
+    }
 
 
 @router.get("/api/projects/{project_id}/pilot-sample")
@@ -466,7 +512,7 @@ def pilot_sample(
     seed: int = Query(default=42, ge=0),
     _auth: dict = Depends(require_resource()),
 ) -> dict:
-    with connect() as conn:
+    with connect():
         _get_project_or_404(None, project_id)
     return pilotmod.sample_pilot(project_id, target, seed)
 
@@ -481,7 +527,8 @@ def save_pilot_sample(
     with _editing_settings(project_id) as settings:
         protocol = settings.setdefault("study_protocol", {})
         gold_pages = {
-            int(value) for value in protocol.get("gold_pages", [])
+            int(value)
+            for value in protocol.get("gold_pages", [])
             if str(value).lstrip("-").isdigit()
         }
         gold_excluded = len(set(valid) & gold_pages)
@@ -645,7 +692,7 @@ def save_table_header(
 ) -> KnownTableHeaderOut:
     name = payload.name.strip()
     if not name:
-        raise AppError(422, 'header_name_empty')
+        raise AppError(422, "header_name_empty")
     now = datetime.now(timezone.utc).isoformat()
     item = KnownTableHeaderOut(
         id=uuid.uuid4().hex,
@@ -657,7 +704,9 @@ def save_table_header(
         updated_at=now,
     )
     with _editing_settings(project_id) as settings:
-        items = [entry for entry in settings.get("known_table_headers", []) if isinstance(entry, dict)]
+        items = [
+            entry for entry in settings.get("known_table_headers", []) if isinstance(entry, dict)
+        ]
         # A project library must stay light and easy to consult.
         items = [entry for entry in items if entry.get("name", "").casefold() != name.casefold()]
         items.append(item.model_dump())
@@ -672,10 +721,12 @@ def delete_table_header(
     _auth: dict = Depends(require_resource(write=True)),
 ) -> dict:
     with _editing_settings(project_id) as settings:
-        items = [entry for entry in settings.get("known_table_headers", []) if isinstance(entry, dict)]
+        items = [
+            entry for entry in settings.get("known_table_headers", []) if isinstance(entry, dict)
+        ]
         kept = [entry for entry in items if entry.get("id") != header_id]
         if len(kept) == len(items):
-            raise AppError(404, 'header_not_found')
+            raise AppError(404, "header_not_found")
         settings["known_table_headers"] = kept
     return {"deleted": True, "id": header_id}
 
@@ -687,11 +738,11 @@ def delete_project(
     _auth: dict = Depends(require_resource(write=True)),
 ) -> dict:
     if not confirm:
-        raise AppError(400, 'destructive')
+        raise AppError(400, "destructive")
     # Deleting a project is irreversible: only the owner (or an admin, who has "owner" level)
     # can do it, not an invited editor.
     if authsvc.require_project_access(project_id, _auth, write=True) != "owner":
-        raise AppError(403, 'only_owner_deletes')
+        raise AppError(403, "only_owner_deletes")
     project = _get_project_or_404(None, project_id)
     # remove the page thumbnails before the rows that name them
     for page_id in projectstore.page_ids(project_id):
@@ -710,16 +761,31 @@ def delete_project(
 
 
 @router.post("/api/projects/{project_id}/scan/start")
-def start_scan(project_id: int, request: Request, confirm_missing: bool = Query(default=False), _auth: dict = Depends(require_resource(write=True))):
+def start_scan(
+    project_id: int,
+    request: Request,
+    confirm_missing: bool = Query(default=False),
+    _auth: dict = Depends(require_resource(write=True)),
+):
     lang = parse_lang(request.headers.get("accept-language"))
-    with connect() as conn:
+    with connect():
         project = _get_project_or_404(None, project_id)
         if not project["archive_dir"] or not Path(project["archive_dir"]).is_dir():
-            raise AppError(400, 'archive_dir_invalid')
+            raise AppError(400, "archive_dir_invalid")
     job_id = uuid.uuid4().hex
     with _scan_jobs_lock:
-        _scan_jobs[job_id] = {"id": job_id, "project_id": project_id, "status": "running", "current": 0, "total": 0, "phase": "discovering", "report": None}
-    threading.Thread(target=_run_scan_job, args=(job_id, project_id, lang, confirm_missing), daemon=True).start()
+        _scan_jobs[job_id] = {
+            "id": job_id,
+            "project_id": project_id,
+            "status": "running",
+            "current": 0,
+            "total": 0,
+            "phase": "discovering",
+            "report": None,
+        }
+    threading.Thread(
+        target=_run_scan_job, args=(job_id, project_id, lang, confirm_missing), daemon=True
+    ).start()
     return {"job_id": job_id}
 
 
@@ -729,7 +795,7 @@ def scan_job(project_id: int, job_id: str, _auth: dict = Depends(require_resourc
         job = _scan_jobs.get(job_id)
     # The job must belong to the project the caller was authorised on.
     if not job or job.get("project_id") != project_id:
-        raise AppError(404, 'scan_job_not_found')
+        raise AppError(404, "scan_job_not_found")
     return job
 
 
@@ -744,10 +810,8 @@ def scan_project(
     project = _get_project_or_404(None, project_id)
     archive_dir = project["archive_dir"]
     if not archive_dir or not Path(archive_dir).is_dir():
-        raise AppError(400, 'archive_dir_invalid')
-    report = scanmod.run_scan(
-        project_id, archive_dir, confirm_missing=confirm_missing, lang=lang
-    )
+        raise AppError(400, "archive_dir_invalid")
+    report = scanmod.run_scan(project_id, archive_dir, confirm_missing=confirm_missing, lang=lang)
     return ScanReportOut(**report.to_dict())
 
 
@@ -762,10 +826,14 @@ def check_upload(
     names = [Path(f.name.replace("\\", "/")).name for f in body.files]
     with connect() as conn:
         present, missing = content_identity.check_names(
-            conn, project_id, [(name, f.size) for name, f in zip(names, body.files)],
+            conn,
+            project_id,
+            [(name, f.size) for name, f in zip(names, body.files)],
         )
     return UploadCheckOut(
-        present=[names[i] for i in present], missing=[names[i] for i in missing], present_indexes=present,
+        present=[names[i] for i in present],
+        missing=[names[i] for i in missing],
+        present_indexes=present,
     )
 
 
@@ -773,7 +841,8 @@ def _upload_destination(session_dir: Path, filename: str, saved: int) -> Path:
     """The file keeps its own name and the folders it was in; a clash gets a counter."""
     # Only plain folder names: no `..`, no drive or root, nothing that leaves the session.
     *folders, name = [
-        part for part in filename.replace("\\", "/").split("/")
+        part
+        for part in filename.replace("\\", "/").split("/")
         if part.strip(". ") and ":" not in part and "\0" not in part
     ]
     folder = session_dir.joinpath(*folders)
@@ -785,15 +854,18 @@ def _upload_destination(session_dir: Path, filename: str, saved: int) -> Path:
 
 
 def _prepare_upload_session(
-    project_id: int, collection_id: int | None, lang: str, has_files: bool,
+    project_id: int,
+    collection_id: int | None,
+    lang: str,
+    has_files: bool,
 ) -> Path:
     """Validate project/collection/files and create the upload session directory."""
     with connect():
         _get_project_or_404(None, project_id)
     if collection_id is not None and collectionstore.get(project_id, collection_id) is None:
-        raise AppError(404, 'collection_not_found')
+        raise AppError(404, "collection_not_found")
     if not has_files:
-        raise AppError(400, 'no_file_selected')
+        raise AppError(400, "no_file_selected")
     session_dir = config.DATA_DIR / str(project_id) / "uploads" / uuid.uuid4().hex
     session_dir.mkdir(parents=True, exist_ok=False)
     return session_dir
@@ -807,7 +879,9 @@ def _finalize_upload_session(
     collection_id: int | None,
 ) -> None:
     """Register uploaded files and clean up the session directory if empty."""
-    scanmod.register_uploads(project_id, session_dir, report, lang=lang, collection_id=collection_id)
+    scanmod.register_uploads(
+        project_id, session_dir, report, lang=lang, collection_id=collection_id
+    )
     # Every file was already there: no empty folder left behind.
     if not any(path.is_file() for path in session_dir.rglob("*")):
         shutil.rmtree(session_dir)
@@ -830,7 +904,11 @@ async def import_uploaded_folder(
     """
     lang = parse_lang(request.headers.get("accept-language"))
     session_dir = await asyncio.to_thread(
-        _prepare_upload_session, project_id, collection_id, lang, bool(files),
+        _prepare_upload_session,
+        project_id,
+        collection_id,
+        lang,
+        bool(files),
     )
     saved = unsupported = 0
     errors: list[str] = []
@@ -843,7 +921,10 @@ async def import_uploaded_folder(
             continue
         try:
             destination = await asyncio.to_thread(
-                _upload_destination, session_dir, upload.filename or name, saved,
+                _upload_destination,
+                session_dir,
+                upload.filename or name,
+                saved,
             )
             # Copied in chunks: a whole scan is never held in memory.
             out = await asyncio.to_thread(destination.open, "wb")
@@ -858,7 +939,12 @@ async def import_uploaded_folder(
     report = scanmod.ScanReport(found_files=saved + unsupported, unsupported=unsupported)
     report.errors.extend(errors)
     await asyncio.to_thread(
-        _finalize_upload_session, project_id, session_dir, report, lang, collection_id,
+        _finalize_upload_session,
+        project_id,
+        session_dir,
+        report,
+        lang,
+        collection_id,
     )
     return ScanReportOut(**report.to_dict())
 
@@ -866,7 +952,9 @@ async def import_uploaded_folder(
 def _export_attachment(filename: str, *, inline: bool = False) -> dict[str, str]:
     fallback = filename.encode("ascii", "replace").decode().replace("?", "_").replace('"', "_")
     kind = "inline" if inline else "attachment"
-    return {"Content-Disposition": f"{kind}; filename=\"{fallback}\"; filename*=UTF-8''{quote(filename)}"}
+    return {
+        "Content-Disposition": f"{kind}; filename=\"{fallback}\"; filename*=UTF-8''{quote(filename)}"
+    }
 
 
 @router.get("/api/projects/{project_id}/export")
@@ -892,13 +980,23 @@ def export_project_route(
         lang=lang,
     )
     if format in {"page_zip", "alto_zip"}:
-        return StreamingResponse(body, media_type="application/zip", headers=_export_attachment(filename))
+        return StreamingResponse(
+            body, media_type="application/zip", headers=_export_attachment(filename)
+        )
     if format == "pdf":
-        return StreamingResponse(body, media_type="application/pdf", headers=_export_attachment(filename))
+        return StreamingResponse(
+            body, media_type="application/pdf", headers=_export_attachment(filename)
+        )
     if format == "markdown":
-        return Response(body, media_type="text/markdown; charset=utf-8", headers=_export_attachment(filename))
+        return Response(
+            body, media_type="text/markdown; charset=utf-8", headers=_export_attachment(filename)
+        )
     if format == "text":
         return PlainTextResponse(body, headers=_export_attachment(filename))
     if format == "csv":
-        return Response("\ufeff" + body, media_type="text/csv; charset=utf-8", headers=_export_attachment(filename))
+        return Response(
+            "\ufeff" + body,
+            media_type="text/csv; charset=utf-8",
+            headers=_export_attachment(filename),
+        )
     return JSONResponse(body, headers=_export_attachment(filename, inline=True))

@@ -5,19 +5,20 @@
  * annotation: all the blocks confirmed). The reference is the human annotation; the benchmark
  * does not write to the DB, it only produces a report on disk.
  */
-import { projectPath } from '../app/projectPaths'
+
+import { useQuery, useQueryClient } from '@tanstack/react-query'
 import { useEffect, useState } from 'react'
 import { Link } from 'react-router'
-import { useQuery, useQueryClient } from '@tanstack/react-query'
-import { apiGet, apiPost } from '../lib/api'
-import { POLLING_QUERY_DEFAULTS, queryKeys } from '../lib/queries'
-import type { BenchStatus, BenchmarkReport, BenchmarkTarget } from '../lib/types'
-import type { ModelItem } from '../app/models/registry'
-import { ErrorNotice, Field, Module, Notice, Loading, PageHeader, Badge } from '../app/ui'
 import { useProjects, useRouteProjectId, writeActiveProject } from '../app/activeProject'
 import { useInference } from '../app/inference'
 import { useModelNames } from '../app/models/names'
-import { useI18n, tn } from '../i18n'
+import type { ModelItem } from '../app/models/registry'
+import { projectPath } from '../app/projectPaths'
+import { Badge, ErrorNotice, Field, Loading, Module, Notice, PageHeader } from '../app/ui'
+import { tn, useI18n } from '../i18n'
+import { apiGet, apiPost } from '../lib/api'
+import { POLLING_QUERY_DEFAULTS, queryKeys } from '../lib/queries'
+import type { BenchmarkReport, BenchmarkTarget, BenchStatus } from '../lib/types'
 
 const num = (v: number | null | undefined, d = 3) => (v == null ? '—' : v.toFixed(d))
 const pct = (v: number | null | undefined) => (v == null ? '—' : `${v.toFixed(1)}%`)
@@ -61,7 +62,9 @@ export default function BenchmarkPage() {
   const projects = useProjects(onProject, setError)
 
   useEffect(() => {
-    apiGet<{ items: ModelItem[] }>('/models').then((out) => setAdapters(out.items)).catch(() => {})
+    apiGet<{ items: ModelItem[] }>('/models')
+      .then((out) => setAdapters(out.items))
+      .catch(() => {})
   }, [])
 
   useEffect(() => {
@@ -75,14 +78,25 @@ export default function BenchmarkPage() {
   useEffect(() => {
     setPages([])
     setShowUnready(false)
-    if (projectId === '') { setPagesLoading(false); return }
+    if (projectId === '') {
+      setPagesLoading(false)
+      return
+    }
     let active = true
     setPagesLoading(true)
     apiGet<{ items: BenchPage[] }>(`/projects/${projectId}/benchmark/pages`)
-      .then((out) => { if (active) setPages(out.items) })
-      .catch((error) => { if (active) setError(error) })
-      .finally(() => { if (active) setPagesLoading(false) })
-    return () => { active = false }
+      .then((out) => {
+        if (active) setPages(out.items)
+      })
+      .catch((error) => {
+        if (active) setError(error)
+      })
+      .finally(() => {
+        if (active) setPagesLoading(false)
+      })
+    return () => {
+      active = false
+    }
   }, [projectId])
 
   const readyPages = pages.filter((p) => p.ready)
@@ -108,7 +122,8 @@ export default function BenchmarkPage() {
   const statusQuery = useQuery({
     queryKey: queryKeys.benchmarkStatus(Number(projectId) || 0),
     enabled: projectId !== '',
-    queryFn: ({ signal }) => apiGet<BenchStatus>(`/projects/${projectId}/benchmark/status`, { signal }),
+    queryFn: ({ signal }) =>
+      apiGet<BenchStatus>(`/projects/${projectId}/benchmark/status`, { signal }),
     refetchInterval: (q) => (running || q.state.data?.state === 'running' ? 2000 : false),
     ...POLLING_QUERY_DEFAULTS,
   })
@@ -125,9 +140,15 @@ export default function BenchmarkPage() {
     if (s.state === 'done') {
       let active = true
       apiGet<BenchmarkReport>(`/projects/${projectId}/benchmark/latest`)
-        .then((rep) => { if (active && rep.available) setReport(rep) })
-        .catch((e) => { if (active) setError(e) })
-      return () => { active = false }
+        .then((rep) => {
+          if (active && rep.available) setReport(rep)
+        })
+        .catch((e) => {
+          if (active) setError(e)
+        })
+      return () => {
+        active = false
+      }
     }
     if (s.state === 'error') {
       setError(s.error ?? 'benchmark')
@@ -166,22 +187,28 @@ export default function BenchmarkPage() {
     <div className="p-3">
       <PageHeader title={t('benchmark.title')} />
 
-      {error != null && <div className="mb-3"><ErrorNotice error={error} onDismiss={() => setError(null)} /></div>}
+      {error != null && (
+        <div className="mb-3">
+          <ErrorNotice error={error} onDismiss={() => setError(null)} />
+        </div>
+      )}
 
       <Module tab={t('benchmark.run')}>
         {routeProjectId == null && (
-        <Field label={t('benchmark.project')}>
-          <select
-            value={projectId}
-            onChange={(e) => onProject(e.target.value === '' ? '' : Number(e.target.value))}
-            className="fld"
-          >
-            <option value="">{t('common.chooseProject')}</option>
-            {projects.map((p) => (
-              <option key={p.id} value={p.id}>{p.name}</option>
-            ))}
-          </select>
-        </Field>
+          <Field label={t('benchmark.project')}>
+            <select
+              value={projectId}
+              onChange={(e) => onProject(e.target.value === '' ? '' : Number(e.target.value))}
+              className="fld"
+            >
+              <option value="">{t('common.chooseProject')}</option>
+              {projects.map((p) => (
+                <option key={p.id} value={p.id}>
+                  {p.name}
+                </option>
+              ))}
+            </select>
+          </Field>
         )}
       </Module>
 
@@ -194,39 +221,67 @@ export default function BenchmarkPage() {
                   const ticked = targets.some((x) => x.adapter_id === m.adapter_id)
                   const local = Boolean(m.local?.runnable)
                   return (
-                    <div key={m.adapter_id} className="border-b border-[color:var(--color-rule)] py-1.5">
+                    <div
+                      key={m.adapter_id}
+                      className="border-b border-[color:var(--color-rule)] py-1.5"
+                    >
                       <label className="flex items-center gap-2 text-[12px]">
                         <input
                           type="checkbox"
                           checked={ticked}
                           onChange={(e) => {
                             if (e.target.checked) {
-                              const defModel = m.served_model_name || m.local?.mlx_repo || m.adapter_id
-                              const defUrl = m.adapter_id === inference.adapterId
-                                ? inference.url
-                                : local ? 'http://127.0.0.1:8888/v1' : ''
-                              setTargets((list) => [...list, { adapter_id: m.adapter_id, url: defUrl, model: defModel }])
+                              const defModel =
+                                m.served_model_name || m.local?.mlx_repo || m.adapter_id
+                              const defUrl =
+                                m.adapter_id === inference.adapterId
+                                  ? inference.url
+                                  : local
+                                    ? 'http://127.0.0.1:8888/v1'
+                                    : ''
+                              setTargets((list) => [
+                                ...list,
+                                { adapter_id: m.adapter_id, url: defUrl, model: defModel },
+                              ])
                             } else {
-                              setTargets((list) => list.filter((x) => x.adapter_id !== m.adapter_id))
+                              setTargets((list) =>
+                                list.filter((x) => x.adapter_id !== m.adapter_id),
+                              )
                             }
                           }}
                         />
                         <span className="font-semibold">{m.display_name}</span>
-                        <Badge tone={local ? 'ok' : 'neutral'}>{local ? t('benchmark.local') : t('benchmark.remote')}</Badge>
-                        {local && <span className="text-[10px] text-[color:var(--color-ink-3)]">{m.local?.runtime ?? ''}</span>}
+                        <Badge tone={local ? 'ok' : 'neutral'}>
+                          {local ? t('benchmark.local') : t('benchmark.remote')}
+                        </Badge>
+                        {local && (
+                          <span className="text-[10px] text-[color:var(--color-ink-3)]">
+                            {m.local?.runtime ?? ''}
+                          </span>
+                        )}
                       </label>
                       {ticked && (
                         <div className="mt-1 grid gap-2 pl-6 sm:grid-cols-2">
                           <input
                             className="fld fld-mono"
                             value={targets.find((x) => x.adapter_id === m.adapter_id)?.url ?? ''}
-                            onChange={(e) => patch(targets.findIndex((x) => x.adapter_id === m.adapter_id), { url: e.target.value })}
+                            onChange={(e) =>
+                              patch(
+                                targets.findIndex((x) => x.adapter_id === m.adapter_id),
+                                { url: e.target.value },
+                              )
+                            }
                             placeholder="http://127.0.0.1:8888/v1"
                           />
                           <input
                             className="fld fld-mono"
                             value={targets.find((x) => x.adapter_id === m.adapter_id)?.model ?? ''}
-                            onChange={(e) => patch(targets.findIndex((x) => x.adapter_id === m.adapter_id), { model: e.target.value })}
+                            onChange={(e) =>
+                              patch(
+                                targets.findIndex((x) => x.adapter_id === m.adapter_id),
+                                { model: e.target.value },
+                              )
+                            }
                             placeholder="MonkeyOCRv2"
                           />
                         </div>
@@ -234,8 +289,12 @@ export default function BenchmarkPage() {
                     </div>
                   )
                 })}
-                {targets.some((x) => adapters.find((m) => m.adapter_id === x.adapter_id)?.local?.runnable) && (
-                  <p className="pt-1 text-[11px] text-[color:var(--color-ink-3)]">{t('benchmark.localHint')}</p>
+                {targets.some(
+                  (x) => adapters.find((m) => m.adapter_id === x.adapter_id)?.local?.runnable,
+                ) && (
+                  <p className="pt-1 text-[11px] text-[color:var(--color-ink-3)]">
+                    {t('benchmark.localHint')}
+                  </p>
                 )}
               </div>
             </Module>
@@ -247,7 +306,11 @@ export default function BenchmarkPage() {
               aux={
                 <span className="flex items-center gap-2 text-[11px]">
                   <span>{tn('benchmark.readyCount', readyPages.length)}</span>
-                  <button type="button" className="btn btn-sm" onClick={() => setPicked(new Set(readyPages.map((p) => p.page_id)))}>
+                  <button
+                    type="button"
+                    className="btn btn-sm"
+                    onClick={() => setPicked(new Set(readyPages.map((p) => p.page_id)))}
+                  >
                     {t('benchmark.selectAll')}
                   </button>
                   <button type="button" className="btn btn-sm" onClick={() => setPicked(new Set())}>
@@ -256,38 +319,96 @@ export default function BenchmarkPage() {
                 </span>
               }
             >
-              {pagesLoading ? <Loading label={t('common.loading')} /> : pages.length === 0 ? (
+              {pagesLoading ? (
+                <Loading label={t('common.loading')} />
+              ) : pages.length === 0 ? (
                 <Notice>{t('benchmark.noPages')}</Notice>
               ) : (
                 <div className="max-h-72 overflow-y-auto">
                   {(showUnready ? pages : readyPages).map((p) => (
-                    <label key={p.page_id} className={`flex items-center gap-2 border-b border-[color:var(--color-rule)] py-1 text-[12px] ${p.ready ? '' : 'opacity-50'}`}>
-                      <input type="checkbox" disabled={!p.ready} checked={picked.has(p.page_id)} onChange={() => toggle(p.page_id)} />
+                    <label
+                      key={p.page_id}
+                      className={`flex items-center gap-2 border-b border-[color:var(--color-rule)] py-1 text-[12px] ${p.ready ? '' : 'opacity-50'}`}
+                    >
+                      <input
+                        type="checkbox"
+                        disabled={!p.ready}
+                        checked={picked.has(p.page_id)}
+                        onChange={() => toggle(p.page_id)}
+                      />
                       <span className="mono min-w-0 flex-1 truncate">{p.rel_path}</span>
                       <span className="text-[10px] text-[color:var(--color-ink-3)]">
-                        {p.ready ? `${p.blocks} ${t('benchmark.blocks')}` : `${p.unconfirmed} ${t('benchmark.unconfirmed')}`}
+                        {p.ready
+                          ? `${p.blocks} ${t('benchmark.blocks')}`
+                          : `${p.unconfirmed} ${t('benchmark.unconfirmed')}`}
                       </span>
                     </label>
                   ))}
                 </div>
               )}
-              {!pagesLoading && pages.some((page) => !page.ready) && <label className="mt-2 flex items-center gap-2 text-[12px] text-[color:var(--color-ink-2)]"><input type="checkbox" checked={showUnready} onChange={(e) => setShowUnready(e.target.checked)} />{t('benchmark.showUnready', { n: pages.length - readyPages.length })}</label>}
-              {!pagesLoading && pages.length > 0 && readyPages.length === 0 && <Notice>{t('benchmark.noPages')}{' '}<Link to={projectPath(Number(projectId), 'studio')}>{t('dataset.material.openStudio')}</Link></Notice>}
+              {!pagesLoading && pages.some((page) => !page.ready) && (
+                <label className="mt-2 flex items-center gap-2 text-[12px] text-[color:var(--color-ink-2)]">
+                  <input
+                    type="checkbox"
+                    checked={showUnready}
+                    onChange={(e) => setShowUnready(e.target.checked)}
+                  />
+                  {t('benchmark.showUnready', { n: pages.length - readyPages.length })}
+                </label>
+              )}
+              {!pagesLoading && pages.length > 0 && readyPages.length === 0 && (
+                <Notice>
+                  {t('benchmark.noPages')}{' '}
+                  <Link to={projectPath(Number(projectId), 'studio')}>
+                    {t('dataset.material.openStudio')}
+                  </Link>
+                </Notice>
+              )}
               <div className="mt-3 flex flex-wrap items-end gap-x-4 gap-y-2 border-t border-[color:var(--color-rule)] pt-3">
                 <Field label={t('benchmark.limitLabel')} hint={t('benchmark.limitHint')}>
-                  <input type="number" min={1} max={200} className="fld !w-24" value={limit} onChange={(e) => setLimit(Math.max(1, Math.min(200, Number(e.target.value) || 1)))} />
+                  <input
+                    type="number"
+                    min={1}
+                    max={200}
+                    className="fld !w-24"
+                    value={limit}
+                    onChange={(e) =>
+                      setLimit(Math.max(1, Math.min(200, Number(e.target.value) || 1)))
+                    }
+                  />
                 </Field>
                 <div className="flex flex-wrap items-center gap-4 pb-1.5">
                   <label className="flex cursor-pointer items-center gap-2 text-[12px]">
-                    <input type="checkbox" checked={withText} onChange={(e) => setWithText(e.target.checked)} />
+                    <input
+                      type="checkbox"
+                      checked={withText}
+                      onChange={(e) => setWithText(e.target.checked)}
+                    />
                     {t('benchmark.withText')}
                   </label>
-                  <label className="flex cursor-pointer items-center gap-2 text-[12px]" title={t('benchmark.tableOnlyHint')}>
-                    <input type="checkbox" checked={tableOnly} onChange={(e) => setTableOnly(e.target.checked)} />
+                  <label
+                    className="flex cursor-pointer items-center gap-2 text-[12px]"
+                    title={t('benchmark.tableOnlyHint')}
+                  >
+                    <input
+                      type="checkbox"
+                      checked={tableOnly}
+                      onChange={(e) => setTableOnly(e.target.checked)}
+                    />
                     {t('benchmark.tableOnly')}
                   </label>
                 </div>
-                <button type="button" className="btn btn-primary btn-sm mb-0.5 ml-auto" onClick={() => void run()} disabled={running || pagesLoading || readyPages.length === 0 || !targets.some((target) => target.adapter_id)}>
+                <button
+                  type="button"
+                  className="btn btn-primary btn-sm mb-0.5 ml-auto"
+                  onClick={() => void run()}
+                  disabled={
+                    running ||
+                    pagesLoading ||
+                    readyPages.length === 0 ||
+                    !targets.some((target) => target.adapter_id)
+                  }
+                >
                   {running ? t('benchmark.running') : t('benchmark.run')}
                 </button>
               </div>
@@ -304,83 +425,137 @@ export default function BenchmarkPage() {
                       i: (status?.index ?? 0) + 1,
                       n: status?.total ?? '?',
                     })}
-                    {status?.page_total ? ` · ${t('benchmark.pageProgress', { i: status.page_index ?? 0, n: status.page_total })}` : ''}
+                    {status?.page_total
+                      ? ` · ${t('benchmark.pageProgress', { i: status.page_index ?? 0, n: status.page_total })}`
+                      : ''}
                   </Notice>
                 </div>
               )}
               {status?.state === 'error' && status.error && (
-                <div className="mt-2"><Notice tone="warn">{t('benchmark.failed', { error: status.error })}</Notice></div>
+                <div className="mt-2">
+                  <Notice tone="warn">{t('benchmark.failed', { error: status.error })}</Notice>
+                </div>
               )}
             </Module>
           </div>
 
           {(() => {
-            const ranked = report?.leaderboard ?? (status?.results ?? []).filter((entry) => !entry.failed && !entry.error)
-            const failedRows = (report?.targets ?? status?.results ?? []).filter((entry) => entry.failed || Boolean(entry.error))
+            const ranked =
+              report?.leaderboard ??
+              (status?.results ?? []).filter((entry) => !entry.failed && !entry.error)
+            const failedRows = (report?.targets ?? status?.results ?? []).filter(
+              (entry) => entry.failed || Boolean(entry.error),
+            )
             if (ranked.length === 0 && failedRows.length === 0) return null
             const gold = report?.gold_pages ?? status?.gold_pages
             const tip = (label: string, title: string) => (
-              <span className="cursor-help underline decoration-dotted underline-offset-2" title={title}>{label}</span>
+              <span
+                className="cursor-help underline decoration-dotted underline-offset-2"
+                title={title}
+              >
+                {label}
+              </span>
             )
             return (
-            <Module tab={t('benchmark.results')} aux={<span className="text-[11px]">{gold != null ? tn('benchmark.goldCount', gold) : ''}</span>}>
-              <div className="overflow-x-auto">
-                <table className="w-full text-[12px]">
-                  <thead>
-                    <tr className="border-b border-[color:var(--color-rule)] text-left">
-                      <th className="py-1 pr-3">#</th>
-                      <th className="py-1 pr-3">{t('benchmark.model')}</th>
-                      <th className="py-1 pr-3">{tip('F1@0.75', t('benchmark.tip.f1Strict'))}</th>
-                      <th className="py-1 pr-3">{tip('F1@0.5', t('benchmark.tip.f1Loose'))}</th>
-                      <th className="py-1 pr-3">{tip(t('benchmark.order'), t('benchmark.tip.order'))}</th>
-                      <th className="py-1 pr-3">{t('benchmark.tables')}</th>
-                      <th className="py-1 pr-3">{tip('TEDS', t('benchmark.tip.teds'))}</th>
-                      <th className="py-1 pr-3">{tip('CER', t('benchmark.tip.cer'))}</th>
-                      <th className="py-1">{t('benchmark.seconds')}</th>
-                    </tr>
-                  </thead>
-                  <tbody>
-                    {ranked.map((entry, i) => (
-                      <tr key={`ok-${entry.adapter_id}-${entry.model}`} className="border-b border-[color:var(--color-rule)]">
-                        <td className="mono py-1 pr-3">{i + 1}</td>
-                        <td className="py-1 pr-3">
-                          <span className="font-semibold">{nameOf(entry.adapter_id) ?? entry.adapter_id}</span>
-                          <span className="mono block text-[10px] text-[color:var(--color-ink-3)]">{entry.model}</span>
-                        </td>
-                        <td className="mono py-1 pr-3">{num(entry.aggregates?.layout_strict?.f1)}</td>
-                        <td className="mono py-1 pr-3">{num(entry.aggregates?.layout?.f1)}</td>
-                        <td className="mono py-1 pr-3">{num(entry.aggregates?.order?.mean_levenshtein_norm)}</td>
-                        <td className="mono py-1 pr-3">{pct(entry.aggregates?.tables?.structure_ok_pct)}</td>
-                        <td className="mono py-1 pr-3">{num(entry.aggregates?.tables?.mean_teds)}</td>
-                        <td className="mono py-1 pr-3">{num(entry.aggregates?.text?.mean_cer)}</td>
-                        <td className="mono py-1">{entry.seconds}</td>
+              <Module
+                tab={t('benchmark.results')}
+                aux={
+                  <span className="text-[11px]">
+                    {gold != null ? tn('benchmark.goldCount', gold) : ''}
+                  </span>
+                }
+              >
+                <div className="overflow-x-auto">
+                  <table className="w-full text-[12px]">
+                    <thead>
+                      <tr className="border-b border-[color:var(--color-rule)] text-left">
+                        <th className="py-1 pr-3">#</th>
+                        <th className="py-1 pr-3">{t('benchmark.model')}</th>
+                        <th className="py-1 pr-3">{tip('F1@0.75', t('benchmark.tip.f1Strict'))}</th>
+                        <th className="py-1 pr-3">{tip('F1@0.5', t('benchmark.tip.f1Loose'))}</th>
+                        <th className="py-1 pr-3">
+                          {tip(t('benchmark.order'), t('benchmark.tip.order'))}
+                        </th>
+                        <th className="py-1 pr-3">{t('benchmark.tables')}</th>
+                        <th className="py-1 pr-3">{tip('TEDS', t('benchmark.tip.teds'))}</th>
+                        <th className="py-1 pr-3">{tip('CER', t('benchmark.tip.cer'))}</th>
+                        <th className="py-1">{t('benchmark.seconds')}</th>
                       </tr>
-                    ))}
-                    {failedRows.map((entry) => (
-                      <tr key={`err-${entry.adapter_id}-${entry.model}-${entry.url}`} className="border-b border-[color:var(--color-rule)] bg-[color:var(--color-fill)]/50">
-                        <td className="mono py-1.5 pr-3 text-[color:var(--color-ink-3)]">—</td>
-                        <td className="py-1.5 pr-3">
-                          <div className="flex flex-wrap items-center gap-1.5">
-                            <span className="font-semibold">{nameOf(entry.adapter_id) ?? entry.adapter_id}</span>
-                            <Badge tone="warn">{t('benchmark.unreachableBadge')}</Badge>
-                          </div>
-                          <span className="mono block text-[10px] text-[color:var(--color-ink-3)]">{entry.model || entry.url}</span>
-                          {entry.error && <span className="block text-[11px] text-[color:var(--color-warn)]">{entry.error}</span>}
-                        </td>
-                        <td className="mono py-1.5 pr-3 text-[color:var(--color-ink-3)]">—</td>
-                        <td className="mono py-1.5 pr-3 text-[color:var(--color-ink-3)]">—</td>
-                        <td className="mono py-1.5 pr-3 text-[color:var(--color-ink-3)]">—</td>
-                        <td className="mono py-1.5 pr-3 text-[color:var(--color-ink-3)]">—</td>
-                        <td className="mono py-1.5 pr-3 text-[color:var(--color-ink-3)]">—</td>
-                        <td className="mono py-1.5 pr-3 text-[color:var(--color-ink-3)]">—</td>
-                        <td className="mono py-1.5 text-[color:var(--color-ink-3)]">{entry.seconds}</td>
-                      </tr>
-                    ))}
-                  </tbody>
-                </table>
-              </div>
-              <p className="mt-2 text-[11px] text-[color:var(--color-ink-3)]">{t('benchmark.rankHint')}</p>
-            </Module>
+                    </thead>
+                    <tbody>
+                      {ranked.map((entry, i) => (
+                        <tr
+                          key={`ok-${entry.adapter_id}-${entry.model}`}
+                          className="border-b border-[color:var(--color-rule)]"
+                        >
+                          <td className="mono py-1 pr-3">{i + 1}</td>
+                          <td className="py-1 pr-3">
+                            <span className="font-semibold">
+                              {nameOf(entry.adapter_id) ?? entry.adapter_id}
+                            </span>
+                            <span className="mono block text-[10px] text-[color:var(--color-ink-3)]">
+                              {entry.model}
+                            </span>
+                          </td>
+                          <td className="mono py-1 pr-3">
+                            {num(entry.aggregates?.layout_strict?.f1)}
+                          </td>
+                          <td className="mono py-1 pr-3">{num(entry.aggregates?.layout?.f1)}</td>
+                          <td className="mono py-1 pr-3">
+                            {num(entry.aggregates?.order?.mean_levenshtein_norm)}
+                          </td>
+                          <td className="mono py-1 pr-3">
+                            {pct(entry.aggregates?.tables?.structure_ok_pct)}
+                          </td>
+                          <td className="mono py-1 pr-3">
+                            {num(entry.aggregates?.tables?.mean_teds)}
+                          </td>
+                          <td className="mono py-1 pr-3">
+                            {num(entry.aggregates?.text?.mean_cer)}
+                          </td>
+                          <td className="mono py-1">{entry.seconds}</td>
+                        </tr>
+                      ))}
+                      {failedRows.map((entry) => (
+                        <tr
+                          key={`err-${entry.adapter_id}-${entry.model}-${entry.url}`}
+                          className="border-b border-[color:var(--color-rule)] bg-[color:var(--color-fill)]/50"
+                        >
+                          <td className="mono py-1.5 pr-3 text-[color:var(--color-ink-3)]">—</td>
+                          <td className="py-1.5 pr-3">
+                            <div className="flex flex-wrap items-center gap-1.5">
+                              <span className="font-semibold">
+                                {nameOf(entry.adapter_id) ?? entry.adapter_id}
+                              </span>
+                              <Badge tone="warn">{t('benchmark.unreachableBadge')}</Badge>
+                            </div>
+                            <span className="mono block text-[10px] text-[color:var(--color-ink-3)]">
+                              {entry.model || entry.url}
+                            </span>
+                            {entry.error && (
+                              <span className="block text-[11px] text-[color:var(--color-warn)]">
+                                {entry.error}
+                              </span>
+                            )}
+                          </td>
+                          <td className="mono py-1.5 pr-3 text-[color:var(--color-ink-3)]">—</td>
+                          <td className="mono py-1.5 pr-3 text-[color:var(--color-ink-3)]">—</td>
+                          <td className="mono py-1.5 pr-3 text-[color:var(--color-ink-3)]">—</td>
+                          <td className="mono py-1.5 pr-3 text-[color:var(--color-ink-3)]">—</td>
+                          <td className="mono py-1.5 pr-3 text-[color:var(--color-ink-3)]">—</td>
+                          <td className="mono py-1.5 pr-3 text-[color:var(--color-ink-3)]">—</td>
+                          <td className="mono py-1.5 text-[color:var(--color-ink-3)]">
+                            {entry.seconds}
+                          </td>
+                        </tr>
+                      ))}
+                    </tbody>
+                  </table>
+                </div>
+                <p className="mt-2 text-[11px] text-[color:var(--color-ink-3)]">
+                  {t('benchmark.rankHint')}
+                </p>
+              </Module>
             )
           })()}
         </>
@@ -388,7 +563,10 @@ export default function BenchmarkPage() {
 
       {projectId === '' && (
         <p className="text-[12px] text-[color:var(--color-ink-2)]">
-          {t('benchmark.pickProject')} <Link to="/progetti" className="font-semibold underline underline-offset-2">{t('nav.projects')}</Link>
+          {t('benchmark.pickProject')}{' '}
+          <Link to="/progetti" className="font-semibold underline underline-offset-2">
+            {t('nav.projects')}
+          </Link>
         </p>
       )}
     </div>

@@ -5,6 +5,7 @@ required): the model/profile/plugin catalog and the inference configuration — 
 the instance and only the admin writes it. The cloud endpoints (tunnel, Vast.ai) live in
 `api/cloud.py`.
 """
+
 from __future__ import annotations
 
 import logging
@@ -15,20 +16,19 @@ import time
 from fastapi import APIRouter, Depends
 from fastapi.responses import FileResponse
 
-from ..services.model_adapters import get_adapter, list_adapters
-from ..services.domain_profiles import list_profiles
-from ..services.pipeline import list_plugins
-from ..services.url_security import validate_endpoint
-from ..services import backup as backupsvc
-from ..services import compute_profiles as profilesvc
-from ..services import hardware
-from ..schemas import ComputeProfileIn, ComputeProfileOut, SecretIn, SecretOut
-
 from .. import config
 from ..adapters import system as systemstore
 from ..db import connect
-from ..services import auth as authsvc
 from ..errors import AppError, raise_mapped_error
+from ..schemas import ComputeProfileIn, ComputeProfileOut, SecretIn, SecretOut
+from ..services import auth as authsvc
+from ..services import backup as backupsvc
+from ..services import compute_profiles as profilesvc
+from ..services import hardware
+from ..services.domain_profiles import list_profiles
+from ..services.model_adapters import get_adapter, list_adapters
+from ..services.pipeline import list_plugins
+from ..services.url_security import validate_endpoint
 
 router = APIRouter(tags=["system"])
 logger = logging.getLogger(__name__)
@@ -66,14 +66,14 @@ def create_backup(user: dict = Depends(_admin)) -> dict:
 def download_backup(name: str, user: dict = Depends(_admin)) -> FileResponse:
     path = (backupsvc.backup_dir() / name).resolve()
     if path.parent != backupsvc.backup_dir().resolve() or not path.is_file():
-        raise AppError(404, 'backup_not_found')
+        raise AppError(404, "backup_not_found")
     return FileResponse(path, media_type="application/octet-stream", filename=path.name)
 
 
 @router.post("/api/system/backup/{name}/restore")
 def restore_backup(name: str, confirm: bool = False, user: dict = Depends(_admin)) -> dict:
     if not confirm:
-        raise AppError(409, 'restore_confirm')
+        raise AppError(409, "restore_confirm")
     try:
         before = backupsvc.create_backup(reason="pre-restore", keep=name)
         restored = backupsvc.restore(name)
@@ -86,13 +86,17 @@ def restore_backup(name: str, confirm: bool = False, user: dict = Depends(_admin
 def put_secret(payload: SecretIn, user: dict = Depends(_admin)) -> SecretOut:
     """Save or replace a credential in the vault, with no plaintext in the response."""
     from ..services import vault
+
     try:
         ref = vault.put(payload.name, payload.value)
     except (RuntimeError, ValueError) as exc:
         raise_mapped_error(400, "system_vault_failed", exc, logger=logger)
     with connect() as conn:
         from ..services import audit as auditsvc
-        auditsvc.record(conn, user, "secret.updated", resource_type="secret", payload={"name": payload.name})
+
+        auditsvc.record(
+            conn, user, "secret.updated", resource_type="secret", payload={"name": payload.name}
+        )
     return SecretOut(name=payload.name, ref=ref)
 
 
@@ -114,14 +118,22 @@ def get_secret_status(name: str, _user: dict = Depends(_admin)) -> SecretOut:
 def delete_secret(name: str, user: dict = Depends(_admin)) -> SecretOut:
     """Revoke a credential; the value is never returned."""
     from ..services import vault
+
     try:
         vault.delete(name)
     except ValueError as exc:
         raise_mapped_error(400, "system_vault_failed", exc, logger=logger)
     with connect() as conn:
         from ..services import audit as auditsvc
-        auditsvc.record(conn, user, "secret.deleted", resource_type="secret", payload={"name": name})
-    return SecretOut(name=name.removeprefix("vault:"), ref=f"vault:{name.removeprefix('vault:')}", configured=False)
+
+        auditsvc.record(
+            conn, user, "secret.deleted", resource_type="secret", payload={"name": name}
+        )
+    return SecretOut(
+        name=name.removeprefix("vault:"),
+        ref=f"vault:{name.removeprefix('vault:')}",
+        configured=False,
+    )
 
 
 @router.get("/api/system/jobs")
@@ -136,7 +148,9 @@ def compute_profiles(user: dict = Depends(authsvc.get_current_user)) -> list[Com
 
 
 @router.post("/api/system/compute-profiles", response_model=ComputeProfileOut, status_code=201)
-def create_compute_profile(payload: ComputeProfileIn, user: dict = Depends(_admin)) -> ComputeProfileOut:
+def create_compute_profile(
+    payload: ComputeProfileIn, user: dict = Depends(_admin)
+) -> ComputeProfileOut:
     return ComputeProfileOut(**profilesvc.create_profile(payload.model_dump(), actor=user))
 
 
@@ -149,13 +163,17 @@ def activate_compute_profile(profile_id: int, user: dict = Depends(_admin)) -> C
 def list_model_settings(user: dict = Depends(authsvc.get_current_user)) -> dict:
     authsvc.require_role(user, "editor")
     from ..services import model_settings
+
     return {"items": model_settings.all_settings()}
 
 
-@router.get("/api/system/model-settings/{adapter_id}", dependencies=[Depends(authsvc.get_current_user)])
+@router.get(
+    "/api/system/model-settings/{adapter_id}", dependencies=[Depends(authsvc.get_current_user)]
+)
 def model_settings_for(adapter_id: str, user: dict = Depends(authsvc.get_current_user)) -> dict:
     authsvc.require_role(user, "editor")
     from ..services import model_settings
+
     try:
         return model_settings.get_settings(adapter_id)
     except ValueError as exc:
@@ -165,6 +183,7 @@ def model_settings_for(adapter_id: str, user: dict = Depends(authsvc.get_current
 @router.put("/api/system/model-settings/{adapter_id}")
 def save_model_settings(adapter_id: str, payload: dict, user: dict = Depends(_admin)) -> dict:
     from ..services import model_settings
+
     try:
         return model_settings.save_settings(adapter_id, payload, actor=user)
     except ValueError as exc:
@@ -175,6 +194,7 @@ def save_model_settings(adapter_id: str, payload: dict, user: dict = Depends(_ad
 def layout_checkpoints(user: dict = Depends(_admin)) -> dict:
     """Fine-tuned PP-DocLayoutV3 runs a model setting can select (admin, like saving it)."""
     from ..services import trainer
+
     return {"items": trainer.layout_checkpoints()}
 
 
@@ -266,7 +286,6 @@ def prefill_engines() -> dict:
     """Available prefill engines, and which one is best by default."""
     from ..services import inference
     from ..services import ocr as ocrmod
-
     from ..services.model_adapters import get_adapter, supported_prefill_modes
 
     ocr_engine = ocrmod.available_engine()
@@ -337,9 +356,12 @@ def get_inference_settings() -> dict:
     # Auto-heal of the most common case after a restart: the tunnel job stays recorded, but the
     # SSH process is dead and the URL keeps an unusable port. The check is local and reinstalls
     # nothing on the instance.
-    if cfg.get("provider") == "vast" and str(cfg.get("url", "")).startswith(("http://127.0.0.1:", "http://localhost:")):
+    if cfg.get("provider") == "vast" and str(cfg.get("url", "")).startswith(
+        ("http://127.0.0.1:", "http://localhost:")
+    ):
         try:
             from ..services import cloud_manager
+
             if not cloud_manager.get_tunnel_status().running:
                 cloud_manager.reconcile_tunnel()
                 cfg = inference.get_inference_config()
@@ -381,7 +403,11 @@ def get_inference_settings() -> dict:
         (client.url, client.model, str(cfg.get("provider") or ""), str(bool(cfg.get("api_key"))))
     )
     cached = _inference_health_cache
-    if cached is not None and cached[0] == cache_key and time.monotonic() - cached[1] < _INFERENCE_HEALTH_TTL:
+    if (
+        cached is not None
+        and cached[0] == cache_key
+        and time.monotonic() - cached[1] < _INFERENCE_HEALTH_TTL
+    ):
         test_res = dict(cached[2])
     else:
         test_res = client.test_connection(timeout=3.0)
@@ -435,11 +461,14 @@ def update_inference_settings(
             serve_manager.stop()
     if "api_key" in payload:
         from ..services import audit as auditsvc
+
         with connect() as conn:
             auditsvc.record(
                 conn,
                 user,
-                "inference.credential.deleted" if not str(payload.get("api_key") or "").strip() else "inference.credential.updated",
+                "inference.credential.deleted"
+                if not str(payload.get("api_key") or "").strip()
+                else "inference.credential.updated",
                 resource_type="inference",
                 payload={"configured": bool(str(payload.get("api_key") or "").strip())},
             )
@@ -455,9 +484,10 @@ def test_inference_endpoint(payload: dict, user: dict = Depends(authsvc.get_curr
     use_saved = bool(payload.get("use_saved_credentials"))
     saved = inference.get_inference_config() if use_saved else {}
     adapter = _adapter_or_none(payload.get("adapter_id") or saved.get("adapter_id"))
-    llama_backend = adapter is not None and getattr(
-        adapter.capabilities, "serve_backend", ""
-    ) == "llamaindex-api"
+    llama_backend = (
+        adapter is not None
+        and getattr(adapter.capabilities, "serve_backend", "") == "llamaindex-api"
+    )
     url = validate_endpoint(
         payload.get("url")
         or saved.get("url")
@@ -469,16 +499,20 @@ def test_inference_endpoint(payload: dict, user: dict = Depends(authsvc.get_curr
     timeout = float(payload.get("timeout", 10.0))
     # The test starts from an endpoint not saved yet: the OpenCode gateway key must be looked up
     # here, not in the vault (which is empty the first time).
-    if not api_key and adapter is not None and getattr(
-        adapter.capabilities, "serve_backend", ""
-    ) == "opencode-gateway":
+    if (
+        not api_key
+        and adapter is not None
+        and getattr(adapter.capabilities, "serve_backend", "") == "opencode-gateway"
+    ):
         from ..services import opencode_gateway
 
         api_key = opencode_gateway.read_api_key()
 
     provider = (
-        "llamaindex" if llama_backend
-        else "opencode" if "opencode.ai" in url.lower()
+        "llamaindex"
+        if llama_backend
+        else "opencode"
+        if "opencode.ai" in url.lower()
         else payload.get("provider") or inference._provider_for_endpoint(url)
     )
     client = inference.VllmClient(
@@ -493,7 +527,8 @@ def test_inference_endpoint(payload: dict, user: dict = Depends(authsvc.get_curr
         # needs its URL to probe readiness where the model actually runs.
         native_url=(
             inference._native_url(adapter.adapter_id, provider, url)
-            if adapter is not None else None
+            if adapter is not None
+            else None
         ),
     )
     return client.test_connection(timeout=timeout)
@@ -519,14 +554,14 @@ def browse_folders(path: str | None = None, _user: dict = Depends(_admin)) -> di
     except OSError as exc:
         raise_mapped_error(400, "system_path_invalid", exc, logger=logger)
     if not base.is_dir():
-        raise AppError(404, 'folder_not_found')
+        raise AppError(404, "folder_not_found")
     dirs: list[dict] = []
     files = 0
     seen = 0
     try:
         entries = sorted(base.iterdir(), key=lambda p: p.name.lower())
     except PermissionError as exc:
-        raise AppError(403, 'folder_unreadable') from exc
+        raise AppError(403, "folder_unreadable") from exc
     for entry in entries:
         seen += 1
         if seen > _BROWSE_LIMIT:

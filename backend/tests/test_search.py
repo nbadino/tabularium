@@ -1,20 +1,26 @@
 """Full-text search: what matches, where it is, and an index that follows every write."""
+
 from __future__ import annotations
 
 import json
 
 import pytest
-from fastapi.testclient import TestClient
-
 from app import db
 from app.db import connect
 from app.domain import search_text
 from app.main import app
+from fastapi.testclient import TestClient
 
 
 def _grid(rows: list[list[str]], **extra) -> dict:
-    return {"rows": len(rows), "cols": len(rows[0]), **extra,
-            "cells": [{"r": r, "c": c, "text": t} for r, row in enumerate(rows) for c, t in enumerate(row)]}
+    return {
+        "rows": len(rows),
+        "cols": len(rows[0]),
+        **extra,
+        "cells": [
+            {"r": r, "c": c, "text": t} for r, row in enumerate(rows) for c, t in enumerate(row)
+        ],
+    }
 
 
 TABLE = [["Port", "Ship", "Date"], ["Dunkirk", "Oregon", "Mar 15"], ["Havre", "Orleans", "Mar 16"]]
@@ -33,14 +39,21 @@ def project():
 
 
 def _block(page: int, content: str = "", grid: dict | None = None, **extra) -> int:
-    values = {"label": "Table" if grid else "Text", "points": "[[100,200],[500,600]]", "confirmed": 1, **extra}
+    values = {
+        "label": "Table" if grid else "Text",
+        "points": "[[100,200],[500,600]]",
+        "confirmed": 1,
+        **extra,
+    }
     with connect() as conn:
         block = conn.execute(
             f"INSERT INTO blocks(page_id, content, {', '.join(values)}) VALUES (?, ?{', ?' * len(values)})",
             (page, content, *values.values()),
         ).lastrowid
         if grid:
-            conn.execute("INSERT INTO tables(block_id, grid_json) VALUES (?, ?)", (block, json.dumps(grid)))
+            conn.execute(
+                "INSERT INTO tables(block_id, grid_json) VALUES (?, ?)", (block, json.dumps(grid))
+            )
     return block
 
 
@@ -64,7 +77,10 @@ def test_accents_case_and_word_beginnings(project):
     block = _block(page, "Arrivées à Marseille, mer-\nchandise générale")
     for query in ("arrivees", "MARSEILLE", "génér", "merchandise"):
         assert _ids(_search(pid, query)) == [block], query
-    assert _marked(_search(pid, "arrivees merchandise")["items"][0]) == ["Arrivées", "mer-\nchandise"]
+    assert _marked(_search(pid, "arrivees merchandise")["items"][0]) == [
+        "Arrivées",
+        "mer-\nchandise",
+    ]
     # The end of a word is not its beginning, and every term must be there.
     assert _ids(_search(pid, "seille")) == []
     assert _ids(_search(pid, "marseille bordeaux")) == []
@@ -126,7 +142,10 @@ def test_the_index_follows_every_write(project):
         conn.execute("DELETE FROM pages WHERE id=?", (page,))
     assert _search(pid, "hamburg") == {"items": [], "blocks": 0, "pages": 0}
     with connect() as conn:
-        assert conn.execute("SELECT COUNT(*) FROM search_index WHERE rowid=?", (block,)).fetchone()[0] == 0
+        assert (
+            conn.execute("SELECT COUNT(*) FROM search_index WHERE rowid=?", (block,)).fetchone()[0]
+            == 0
+        )
 
 
 def test_only_the_project_and_its_present_pages(project):
@@ -147,7 +166,9 @@ def test_totals_go_beyond_the_page_of_results(project):
     assert _ids(out) == blocks[2:4] and (out["blocks"], out["pages"]) == (5, 1)
 
 
-@pytest.mark.parametrize("query", ["", "   ", '"', "--", "*", "AND", 'a" OR "b', "NEAR(a b)", "words:x", "(", "^"])
+@pytest.mark.parametrize(
+    "query", ["", "   ", '"', "--", "*", "AND", 'a" OR "b', "NEAR(a b)", "words:x", "(", "^"]
+)
 def test_no_query_is_a_syntax_error(project, query):
     _search(project[0], query)
     _search(project[0], query, fuzzy=True)
@@ -163,7 +184,14 @@ def test_an_existing_database_is_indexed_on_upgrade(project):
     pid, page = project
     block = _block(page, "Trieste")
     with connect() as conn:
-        for name in ("block_insert", "block_update", "block_delete", "table_insert", "table_update", "table_delete"):
+        for name in (
+            "block_insert",
+            "block_update",
+            "block_delete",
+            "table_insert",
+            "table_update",
+            "table_delete",
+        ):
             conn.execute(f"DROP TRIGGER search_{name}")
         for name in ("search_words", "search_index", "search_dirty"):
             conn.execute(f"DROP TABLE {name}")
@@ -176,4 +204,6 @@ def test_long_text_is_cut_at_whole_words():
     text = "alpha " * 60 + "Oregon " + "omega " * 60
     [passage], count = search_text.passages(text, None, search_text.parse_query("oregon"))
     line = "".join(s["text"] for s in passage["segments"])
-    assert count == 1 and line.startswith("… alpha ") and line.endswith(" omega …") and len(line) < 170
+    assert (
+        count == 1 and line.startswith("… alpha ") and line.endswith(" omega …") and len(line) < 170
+    )

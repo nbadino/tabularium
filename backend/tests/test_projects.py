@@ -1,14 +1,13 @@
 """M1 tests: projects, archive scan, pages, metadata, previews."""
+
 from __future__ import annotations
 
-import shutil
 from pathlib import Path
-
-from fastapi.testclient import TestClient
-from PIL import Image
 
 from app.db import connect
 from app.main import app
+from fastapi.testclient import TestClient
+from PIL import Image
 
 
 def _make_archive(tmp_path: Path, n: int = 3) -> Path:
@@ -81,17 +80,19 @@ def test_project_crud_and_scan(tmp_path: Path):
 
         # The states that certify quality cannot be changed with a generic PATCH: they must go
         # through readiness/review/approve.
-        assert client.patch(
-            f"/api/pages/{first['id']}", json={"status": "approved"}
-        ).status_code == 409
-        assert client.patch(
-            f"/api/pages/{first['id']}", json={"status": "exported"}
-        ).status_code == 409
+        assert (
+            client.patch(f"/api/pages/{first['id']}", json={"status": "approved"}).status_code
+            == 409
+        )
+        assert (
+            client.patch(f"/api/pages/{first['id']}", json={"status": "exported"}).status_code
+            == 409
+        )
 
         # filter by type
-        pages = client.get(
-            f"/api/projects/{pid}/pages", params={"page_type": "shipping"}
-        ).json()["items"]
+        pages = client.get(f"/api/projects/{pid}/pages", params={"page_type": "shipping"}).json()[
+            "items"
+        ]
         assert len(pages) == 1
 
         # thumbnail e preview serviti
@@ -100,6 +101,7 @@ def test_project_crud_and_scan(tmp_path: Path):
         assert r.headers["content-type"] == "image/jpeg"
         # A missing thumbnail is regenerated on the first request, not on the second.
         from app.services import pages as pagesvc
+
         pagesvc.thumb_path(first["id"]).unlink()
         assert client.get(f"/api/pages/{first['id']}/thumbnail").status_code == 200
         r = client.get(f"/api/pages/{first['id']}/preview")
@@ -122,12 +124,15 @@ def test_project_crud_and_scan(tmp_path: Path):
 def test_page_list_is_not_silently_truncated(tmp_path):
     """The default truncated at 200: a larger corpus lost pages everywhere."""
     from PIL import Image
+
     archive = tmp_path / "big"
     archive.mkdir()
     for index in range(205):
         Image.new("RGB", (8, 8), (255, index, 0)).save(archive / f"p{index:03d}.png")
     with TestClient(app) as client:
-        pid = client.post("/api/projects", json={"name": "Big", "archive_dir": str(archive)}).json()["id"]
+        pid = client.post(
+            "/api/projects", json={"name": "Big", "archive_dir": str(archive)}
+        ).json()["id"]
         client.post(f"/api/projects/{pid}/scan")
         listed = client.get(f"/api/projects/{pid}/pages").json()
         assert listed["total"] == 205
@@ -139,6 +144,7 @@ def test_page_list_is_not_silently_truncated(tmp_path):
 def test_folder_browser_lists_subfolders_and_supported_files(tmp_path):
     """Choosing the archive folder: subfolders and supported files, nothing hidden."""
     from PIL import Image
+
     (tmp_path / "scans").mkdir()
     (tmp_path / ".hidden").mkdir()
     Image.new("L", (8, 8), 255).save(tmp_path / "a.png")
@@ -162,9 +168,12 @@ def test_create_project_then_upload_without_server_folder(tmp_path: Path):
         assert project["pages_count"] == 0
         pid = project["id"]
         with image.open("rb") as source:
-            uploaded = client.post(f"/api/projects/{pid}/import-upload", files={
-                "files": (image.name, source, "image/png"),
-            })
+            uploaded = client.post(
+                f"/api/projects/{pid}/import-upload",
+                files={
+                    "files": (image.name, source, "image/png"),
+                },
+            )
         assert uploaded.status_code == 200, uploaded.text
         assert uploaded.json()["registered"] == 1
         pages = client.get(f"/api/projects/{pid}/pages").json()["items"]

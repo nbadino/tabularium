@@ -3,8 +3,8 @@
 import { cleanup, fireEvent, render, screen, waitFor } from '@testing-library/react'
 import { afterEach, beforeAll, beforeEach, expect, it, vi } from 'vitest'
 import { setLocale } from '../i18n'
-import XmlImportDialog from './XmlImportDialog'
 import type { XmlImportPreview, XmlImportResult } from '../lib/xmlImport'
+import XmlImportDialog from './XmlImportDialog'
 
 const h = vi.hoisted(() => ({
   calls: [] as Array<{ path: string; mode: string | null; fileCount: number }>,

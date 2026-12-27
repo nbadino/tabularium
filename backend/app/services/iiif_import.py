@@ -5,6 +5,7 @@ time (a library's server is shared) and each registered as soon as it arrives. E
 where it comes from in `meta_json.iiif`: manifest, canvas, image, rights, attribution. That is
 what makes a second import of the same manifest fetch only the pages still missing.
 """
+
 from __future__ import annotations
 
 import json
@@ -24,12 +25,12 @@ from ..adapters import collections as collectionstore
 from ..adapters import pages as pagestore
 from ..db import connect
 from ..domain import iiif
+from ..errors import AppError
 from . import content_identity
 from . import images as imgmod
 from . import scan as scanmod
 from .i18n import msg
 from .url_security import validate_endpoint
-from ..errors import AppError
 
 MANIFEST_MAX_BYTES = 64 << 20
 IMAGE_MAX_BYTES = 256 << 20
@@ -41,8 +42,14 @@ BUSY = {429, 502, 503, 504}
 # Failures in a row after which the library is taken to refuse the rest too.
 GIVE_UP_AFTER = 8
 REPORTED_ERRORS = 200
-_EXTENSIONS = {"image/jpeg": ".jpg", "image/jpg": ".jpg", "image/png": ".png", "image/webp": ".webp",
-               "image/tiff": ".tif", "image/bmp": ".bmp"}
+_EXTENSIONS = {
+    "image/jpeg": ".jpg",
+    "image/jpg": ".jpg",
+    "image/png": ".png",
+    "image/webp": ".webp",
+    "image/tiff": ".tif",
+    "image/bmp": ".bmp",
+}
 
 
 class FetchError(Exception):
@@ -56,7 +63,8 @@ class FetchError(Exception):
 
 def _client() -> httpx.Client:
     return httpx.Client(
-        timeout=httpx.Timeout(60.0, connect=20.0), follow_redirects=False,
+        timeout=httpx.Timeout(60.0, connect=20.0),
+        follow_redirects=False,
         headers={"User-Agent": f"Tabularium/{config.VERSION}"},
     )
 
@@ -80,7 +88,10 @@ def _fetch(client: httpx.Client, url: str, target: Path, limit: int, accept: str
                     continue
                 if response.status_code != 200:
                     raise FetchError(
-                        "iiif_http", host=host, status=response.status_code, retry=response.status_code,
+                        "iiif_http",
+                        host=host,
+                        status=response.status_code,
+                        retry=response.status_code,
                         retry_after=response.headers.get("retry-after"),
                     )
                 size = 0
@@ -115,14 +126,20 @@ def read_manifest(url: str, lang: str | None = None) -> iiif.Manifest:
     target = config.DATA_DIR / f".iiif-{uuid.uuid4().hex}.json"
     try:
         with _client() as client:
-            _fetch(client, url, target, MANIFEST_MAX_BYTES, "application/ld+json, application/json;q=0.9, */*;q=0.1")
+            _fetch(
+                client,
+                url,
+                target,
+                MANIFEST_MAX_BYTES,
+                "application/ld+json, application/json;q=0.9, */*;q=0.1",
+            )
         return iiif.parse(json.loads(target.read_bytes()), url)
     except FetchError as exc:
         raise AppError(400, exc.code, params=exc.params) from exc
     except iiif.NotAManifest as exc:
         raise AppError(400, exc.code) from exc
     except (ValueError, RecursionError) as exc:
-        raise AppError(400, 'iiif_not_manifest') from exc
+        raise AppError(400, "iiif_not_manifest") from exc
     finally:
         target.unlink(missing_ok=True)
 
@@ -153,7 +170,9 @@ def _download(client, canvas: iiif.Canvas, folder: Path, stem: str, cancel) -> t
     try:
         for url in canvas.images:
             try:
-                kind = _fetch_patiently(client, url, partial, IMAGE_MAX_BYTES, "image/jpeg, image/*;q=0.9", cancel)
+                kind = _fetch_patiently(
+                    client, url, partial, IMAGE_MAX_BYTES, "image/jpeg, image/*;q=0.9", cancel
+                )
             except FetchError as exc:
                 # The first refusal is the telling one: it is about the full-size image.
                 failure = failure or exc
@@ -172,13 +191,20 @@ def _download(client, canvas: iiif.Canvas, folder: Path, stem: str, cancel) -> t
 
 
 def run_import(
-    project_id: int, manifest: iiif.Manifest, *, first: int = 1, last: int | None = None,
-    collection_id: int | None = None, collection_name: str | None = None,
-    lang: str | None = None, cancel: threading.Event | None = None, on_progress=None,
+    project_id: int,
+    manifest: iiif.Manifest,
+    *,
+    first: int = 1,
+    last: int | None = None,
+    collection_id: int | None = None,
+    collection_name: str | None = None,
+    lang: str | None = None,
+    cancel: threading.Event | None = None,
+    on_progress=None,
 ) -> dict[str, Any]:
     """Download and register pages `first`…`last` (from 1) of the manifest."""
     cancel = cancel or threading.Event()
-    chosen = list(enumerate(manifest.canvases, 1))[first - 1:last]
+    chosen = list(enumerate(manifest.canvases, 1))[first - 1 : last]
     present = pagestore.iiif_canvases(project_id)
     wanted = [(n, canvas) for n, canvas in chosen if canvas.id not in present]
     session = config.DATA_DIR / str(project_id) / "uploads" / uuid.uuid4().hex
@@ -214,14 +240,26 @@ def run_import(
                 in_a_row = 0
                 before, errors = report.registered, len(report.errors)
                 scanmod.register_candidate(
-                    conn, project_id, scanmod.Candidate(path, "image"), session, report,
-                    lang=lang or "en", collection_id=collection_id, index=contents,
+                    conn,
+                    project_id,
+                    scanmod.Candidate(path, "image"),
+                    session,
+                    report,
+                    lang=lang or "en",
+                    collection_id=collection_id,
+                    index=contents,
                     on_duplicate=lambda p: p.unlink(missing_ok=True),
                     page_no=canvas.page_no,
-                    extra_meta={"iiif": {
-                        "manifest": manifest.id, "canvas": canvas.id, "image": url, "label": canvas.label,
-                        "rights": manifest.rights, "attribution": manifest.attribution,
-                    }},
+                    extra_meta={
+                        "iiif": {
+                            "manifest": manifest.id,
+                            "canvas": canvas.id,
+                            "image": url,
+                            "label": canvas.label,
+                            "rights": manifest.rights,
+                            "attribution": manifest.attribution,
+                        }
+                    },
                 )
                 conn.commit()
                 if report.registered > before:

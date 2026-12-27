@@ -1,17 +1,31 @@
 // @vitest-environment jsdom
-import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
+
 import { cleanup, fireEvent, render, screen, within } from '@testing-library/react'
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import '@testing-library/jest-dom/vitest'
 import { MemoryRouter, Route, Routes } from 'react-router'
-import { getLocale, setLocale, type Locale } from '../i18n'
-import { chunkReloadKey, ErrorBoundary, isChunkLoadError, RouteErrorBoundary } from './ErrorBoundary'
-import Layout from './Layout'
+import { getLocale, type Locale, setLocale } from '../i18n'
 import { TestQueryProvider } from '../test/queryWrapper'
+import {
+  chunkReloadKey,
+  ErrorBoundary,
+  isChunkLoadError,
+  RouteErrorBoundary,
+} from './ErrorBoundary'
+import Layout from './Layout'
 
 vi.mock('../lib/api', () => ({ apiGet: vi.fn(() => new Promise(() => {})) }))
 vi.mock('./inference', () => ({
   syncInferenceFromBackend: vi.fn(async () => {}),
-  useInference: () => ({ enabled: false, available: false, configured: false, url: '', model: '', adapterId: '', provider: null }),
+  useInference: () => ({
+    enabled: false,
+    available: false,
+    configured: false,
+    url: '',
+    model: '',
+    adapterId: '',
+    provider: null,
+  }),
 }))
 vi.mock('./models/names', () => ({ useModelNames: () => () => null }))
 vi.mock('./auth', () => ({ useAuth: () => ({ user: null }), logout: vi.fn() }))
@@ -20,7 +34,13 @@ function ThrowOnRender({ error }: { error: Error }): never {
   throw error
 }
 
-function MaybeCrash({ shouldCrash, label = 'Healthy content' }: { shouldCrash: boolean; label?: string }) {
+function MaybeCrash({
+  shouldCrash,
+  label = 'Healthy content',
+}: {
+  shouldCrash: boolean
+  label?: string
+}) {
   if (shouldCrash) throw new Error('Simulated render crash')
   return <div data-testid="healthy">{label}</div>
 }
@@ -45,15 +65,38 @@ describe('ErrorBoundary', () => {
 
   it('detects stale chunk load errors accurately', () => {
     expect(isChunkLoadError(new Error('ChunkLoadError: Loading chunk 12 failed'))).toBe(true)
-    expect(isChunkLoadError(new Error('Failed to fetch dynamically imported module: /assets/Foo.js'))).toBe(true)
+    expect(
+      isChunkLoadError(new Error('Failed to fetch dynamically imported module: /assets/Foo.js')),
+    ).toBe(true)
     expect(isChunkLoadError(new Error('Importing a module script failed.'))).toBe(true)
     expect(isChunkLoadError(new Error('Cannot read properties of undefined'))).toBe(false)
   })
 
   it.each([
-    ['en', 'Application recovery', 'Something went wrong', 'Reload page', 'Return to projects', 'Show technical details'],
-    ['it', 'Ripristino applicazione', 'Si è verificato un errore imprevisto', 'Ricarica pagina', 'Torna ai progetti', 'Mostra dettagli tecnici'],
-    ['fr', 'Récupération de l’application', 'Une erreur inattendue s’est produite', 'Recharger la page', 'Retour aux projets', 'Afficher les détails techniques'],
+    [
+      'en',
+      'Application recovery',
+      'Something went wrong',
+      'Reload page',
+      'Return to projects',
+      'Show technical details',
+    ],
+    [
+      'it',
+      'Ripristino applicazione',
+      'Si è verificato un errore imprevisto',
+      'Ricarica pagina',
+      'Torna ai progetti',
+      'Mostra dettagli tecnici',
+    ],
+    [
+      'fr',
+      'Récupération de l’application',
+      'Une erreur inattendue s’est produite',
+      'Recharger la page',
+      'Retour aux projets',
+      'Afficher les détails techniques',
+    ],
   ] as const)(
     'renders localized root fallback in %s with Reload page, Return to projects, and collapsed details',
     (locale, tab, title, reloadLabel, homeLabel, detailsLabel) => {
@@ -92,7 +135,9 @@ describe('ErrorBoundary', () => {
 
     const { unmount } = render(
       <ErrorBoundary tier="root" onReload={firstReload}>
-        <ThrowOnRender error={new Error('Failed to fetch dynamically imported module: /assets/Page.js')} />
+        <ThrowOnRender
+          error={new Error('Failed to fetch dynamically imported module: /assets/Page.js')}
+        />
       </ErrorBoundary>,
     )
 
@@ -105,7 +150,9 @@ describe('ErrorBoundary', () => {
     const secondReload = vi.fn()
     render(
       <ErrorBoundary tier="root" onReload={secondReload}>
-        <ThrowOnRender error={new Error('Failed to fetch dynamically imported module: /assets/Page.js')} />
+        <ThrowOnRender
+          error={new Error('Failed to fetch dynamically imported module: /assets/Page.js')}
+        />
       </ErrorBoundary>,
     )
 
@@ -127,7 +174,10 @@ describe('ErrorBoundary', () => {
                 path="progetti/:id/riconoscimenti"
                 element={<ThrowOnRender error={new Error('Route crash in recognitions')} />}
               />
-              <Route path="progetti/:id" element={<div data-testid="project-pages">Pages OK</div>} />
+              <Route
+                path="progetti/:id"
+                element={<div data-testid="project-pages">Pages OK</div>}
+              />
               <Route path="modelli" element={<div data-testid="models-page">Models OK</div>} />
             </Route>
           </Routes>
@@ -141,21 +191,29 @@ describe('ErrorBoundary', () => {
     expect(within(projectNav).getByRole('link', { name: 'Pages' })).toBeInTheDocument()
 
     // Route fallback renders in English.
-    expect(screen.getByRole('heading', { name: 'This page could not be displayed' })).toBeInTheDocument()
+    expect(
+      screen.getByRole('heading', { name: 'This page could not be displayed' }),
+    ).toBeInTheDocument()
     expect(screen.getByRole('button', { name: 'Try again' })).toBeInTheDocument()
 
     // Switching language in the header updates the fallback live (fr, then it).
     const langGroup = screen.getByRole('group', { name: 'Language' })
     fireEvent.click(within(langGroup).getByRole('button', { name: 'Français' }))
-    expect(screen.getByRole('heading', { name: 'Impossible d’afficher cette page' })).toBeInTheDocument()
+    expect(
+      screen.getByRole('heading', { name: 'Impossible d’afficher cette page' }),
+    ).toBeInTheDocument()
 
     fireEvent.click(within(langGroup).getByRole('button', { name: 'Italiano' }))
-    expect(screen.getByRole('heading', { name: 'Impossibile visualizzare questa pagina' })).toBeInTheDocument()
+    expect(
+      screen.getByRole('heading', { name: 'Impossibile visualizzare questa pagina' }),
+    ).toBeInTheDocument()
 
     // Navigating via the header clears the route error automatically without a full reload.
     fireEvent.click(screen.getByRole('link', { name: 'Modelli' }))
     expect(screen.getByTestId('models-page')).toBeInTheDocument()
-    expect(screen.queryByRole('heading', { name: 'Impossibile visualizzare questa pagina' })).not.toBeInTheDocument()
+    expect(
+      screen.queryByRole('heading', { name: 'Impossibile visualizzare questa pagina' }),
+    ).not.toBeInTheDocument()
   })
 
   it('catches errors on the standalone tabella/:blockId route via RouteErrorBoundary', () => {
@@ -177,7 +235,9 @@ describe('ErrorBoundary', () => {
       </MemoryRouter>,
     )
 
-    expect(screen.getByRole('heading', { name: 'This page could not be displayed' })).toBeInTheDocument()
+    expect(
+      screen.getByRole('heading', { name: 'This page could not be displayed' }),
+    ).toBeInTheDocument()
     fireEvent.click(screen.getByRole('link', { name: 'Return to projects' }))
     expect(screen.getByTestId('projects-home')).toBeInTheDocument()
   })
@@ -197,7 +257,9 @@ describe('ErrorBoundary', () => {
     )
 
     expect(screen.getByText('Canvas recovery')).toBeInTheDocument()
-    expect(screen.getByRole('heading', { name: 'Canvas could not be displayed' })).toBeInTheDocument()
+    expect(
+      screen.getByRole('heading', { name: 'Canvas could not be displayed' }),
+    ).toBeInTheDocument()
 
     // Retry remounts cleanly when the underlying error is gone.
     shouldCrash = false
@@ -211,7 +273,9 @@ describe('ErrorBoundary', () => {
         <DynamicCanvas />
       </ErrorBoundary>,
     )
-    expect(screen.getByRole('heading', { name: 'Canvas could not be displayed' })).toBeInTheDocument()
+    expect(
+      screen.getByRole('heading', { name: 'Canvas could not be displayed' }),
+    ).toBeInTheDocument()
 
     shouldCrash = false
     rerender(

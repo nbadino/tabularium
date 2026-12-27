@@ -1,9 +1,9 @@
 import { useMemo, useState } from 'react'
+import { useI18n } from '../i18n'
 import { apiDownloadFile } from '../lib/api'
 import { saveBlob } from '../lib/saveBlob'
 import type { CollectionsOverview, PageItem } from '../lib/types'
-import { useI18n } from '../i18n'
-import { UNASSIGNED, type CollectionFilter } from './collections'
+import { type CollectionFilter, UNASSIGNED } from './collections'
 import { ErrorNotice, Modal } from './ui'
 
 export const ARCHIVAL_FORMATS = [
@@ -20,8 +20,7 @@ export const STANDARD_FORMATS = [
 ] as const
 
 export type ProjectExportFormat =
-  | (typeof ARCHIVAL_FORMATS)[number]['key']
-  | (typeof STANDARD_FORMATS)[number]['key']
+  (typeof ARCHIVAL_FORMATS)[number]['key'] | (typeof STANDARD_FORMATS)[number]['key']
 
 const ALL_FORMATS = [...ARCHIVAL_FORMATS, ...STANDARD_FORMATS] as const
 
@@ -56,7 +55,9 @@ export default function ExportDialog({
 }) {
   const { t, locale } = useI18n()
   const [format, setFormat] = useState<ProjectExportFormat>('page_zip')
-  const [collection, setCollection] = useState<string>(() => initialCollectionValue(initialCollection))
+  const [collection, setCollection] = useState<string>(() =>
+    initialCollectionValue(initialCollection),
+  )
   const [approvedOnly, setApprovedOnly] = useState(false)
   const [includeMets, setIncludeMets] = useState(true)
   const [includeImages, setIncludeImages] = useState(false)
@@ -188,7 +189,9 @@ export default function ExportDialog({
                     <label
                       key={item.key}
                       className={`flex cursor-pointer items-center justify-between px-3 py-2 transition-colors duration-150 ${
-                        selected ? 'bg-[color:var(--color-fill)]' : 'hover:bg-[color:var(--color-fill)]'
+                        selected
+                          ? 'bg-[color:var(--color-fill)]'
+                          : 'hover:bg-[color:var(--color-fill)]'
                       }`}
                     >
                       <span className="flex items-center gap-2.5 text-[13px] text-[color:var(--color-ink)]">
@@ -273,7 +276,9 @@ export default function ExportDialog({
                     />
                     <span>
                       {t('project.export.includeMets')}{' '}
-                      <span className="mono text-[12px] text-[color:var(--color-ink-2)]">(METS.xml)</span>
+                      <span className="mono text-[12px] text-[color:var(--color-ink-2)]">
+                        (METS.xml)
+                      </span>
                     </span>
                   </label>
                   <label className="flex cursor-pointer items-center gap-2 text-[13px] text-[color:var(--color-ink)]">
@@ -304,7 +309,10 @@ export default function ExportDialog({
                     : t('recognition.export.preparing')
                   : t('recognition.export.download', { ext })}
               </button>
-              <p className="text-center text-[12px] text-[color:var(--color-ink-2)]" aria-live="polite">
+              <p
+                className="text-center text-[12px] text-[color:var(--color-ink-2)]"
+                aria-live="polite"
+              >
                 {isXml
                   ? t(includeMets ? 'project.export.summaryZipMets' : 'project.export.summaryZip', {
                       n: activeCount,

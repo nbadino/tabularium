@@ -5,6 +5,7 @@ the same column titles, tolerating reading errors in the titles. A table without
 follows one of the series in the archive is its continuation on the next page: the reader
 decides whether to take it in.
 """
+
 from __future__ import annotations
 
 import hashlib
@@ -64,7 +65,9 @@ def matrix(grid: dict) -> list[list[str]]:
     return [[row[c] for c in keep] for row in out]
 
 
-def _header_rows(grid: dict, rows: list[list[str]], is_number: Callable[[str], bool]) -> tuple[int, bool]:
+def _header_rows(
+    grid: dict, rows: list[list[str]], is_number: Callable[[str], bool]
+) -> tuple[int, bool]:
     """Where the data begin, and whether that is only a guess. The count the annotator declared
     wins; otherwise the data begin at the first row that holds a number."""
     declared = int(grid.get("header_rows") or 0)
@@ -184,4 +187,6 @@ def column_names(titles: tuple[str, ...], cols: int, reserved: tuple[str, ...] =
 
 def data_rows(item: Shape, grid: dict) -> list[tuple[int, list[str]]]:
     """The rows below the header that hold text: (row number in the table, from 1; cells)."""
-    return [(r + 1, row) for r, row in enumerate(matrix(grid)) if r >= item.header_rows and any(row)]
+    return [
+        (r + 1, row) for r, row in enumerate(matrix(grid)) if r >= item.header_rows and any(row)
+    ]

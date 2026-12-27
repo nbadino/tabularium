@@ -15,7 +15,12 @@ import {
 import { ErrorNotice, WarnNotice } from '../../app/ui'
 import { useI18n } from '../../i18n'
 import { apiUrl } from '../../lib/endpoints'
-import type { RotateAngle, TransformEngine, TransformMetadata, TransformState } from '../../lib/types'
+import type {
+  RotateAngle,
+  TransformEngine,
+  TransformMetadata,
+  TransformState,
+} from '../../lib/types'
 import type { MeshGrid, NormPt } from '../usePageTransform'
 
 const ENGINES: TransformEngine[] = ['deskew', 'monkeyocr', 'perspective', 'mesh']
@@ -44,7 +49,10 @@ export interface TransformDrawerProps {
   onClose: () => void
 }
 
-function activeLabel(active: TransformMetadata | null, t: (k: string, p?: Record<string, string | number>) => string): string {
+function activeLabel(
+  active: TransformMetadata | null,
+  t: (k: string, p?: Record<string, string | number>) => string,
+): string {
   if (!active) return t('annotate.transformActiveOriginal')
   const eng = active.actual_engine || active.engine || active.level
   if (eng === 'rotate') {
@@ -57,7 +65,10 @@ function activeLabel(active: TransformMetadata | null, t: (k: string, p?: Record
   return eng
 }
 
-function candidateBadge(candidate: TransformMetadata, t: (k: string, p?: Record<string, string | number>) => string): string {
+function candidateBadge(
+  candidate: TransformMetadata,
+  t: (k: string, p?: Record<string, string | number>) => string,
+): string {
   const eng = candidate.actual_engine || candidate.engine || candidate.level
   if (eng === 'deskew' && typeof candidate.angle === 'number') {
     const sign = candidate.angle > 0 ? '+' : ''
@@ -84,7 +95,9 @@ export default function TransformDrawer(p: TransformDrawerProps) {
   const showPoints = p.engine === 'perspective' || p.engine === 'mesh'
   const canReset = Boolean(p.state?.active || p.state?.candidate)
   const hasCandidate = Boolean(p.state?.candidate && candidateUrl)
-  const hasFallbackWarning = Boolean(p.state?.candidate?.warnings?.includes('neural_fallback_deskew'))
+  const hasFallbackWarning = Boolean(
+    p.state?.candidate?.warnings?.includes('neural_fallback_deskew'),
+  )
 
   useEffect(() => {
     const onKey = (e: KeyboardEvent) => {
@@ -185,10 +198,16 @@ export default function TransformDrawer(p: TransformDrawerProps) {
                     type="button"
                     disabled={isBusy || unavailable}
                     aria-pressed={selected}
-                    title={unavailable ? (info?.reason || t('annotate.transformUnavailable')) : t(`annotate.transformEngine_${eng}Hint`)}
+                    title={
+                      unavailable
+                        ? info?.reason || t('annotate.transformUnavailable')
+                        : t(`annotate.transformEngine_${eng}Hint`)
+                    }
                     onClick={() => p.onEngine(eng)}
                     className={`btn btn-sm rounded-none border-0 border-r border-[color:var(--color-rule)] last:border-r-0 ${
-                      selected ? 'bg-[color:var(--color-sig-plate)] text-white hover:bg-[color:var(--color-sig-hover)]' : ''
+                      selected
+                        ? 'bg-[color:var(--color-sig-plate)] text-white hover:bg-[color:var(--color-sig-hover)]'
+                        : ''
                     }`}
                   >
                     {t(`annotate.transformEngine_${eng}`)}
@@ -203,7 +222,11 @@ export default function TransformDrawer(p: TransformDrawerProps) {
               className="btn btn-sm"
             >
               <IconPrefill size={12} />
-              <span>{p.busy === 'generating' ? t('annotate.transformGenerating') : t('annotate.transformGenerate')}</span>
+              <span>
+                {p.busy === 'generating'
+                  ? t('annotate.transformGenerating')
+                  : t('annotate.transformGenerate')}
+              </span>
             </button>
           </div>
         </div>
@@ -212,7 +235,12 @@ export default function TransformDrawer(p: TransformDrawerProps) {
         <div className="flex flex-wrap items-center justify-between gap-2 text-[11.5px] text-[color:var(--color-ink-2)]">
           <span>{t(`annotate.transformEngine_${p.engine}Hint`)}</span>
           {showPoints && (
-            <button type="button" disabled={isBusy} onClick={p.onResetPoints} className="btn btn-sm">
+            <button
+              type="button"
+              disabled={isBusy}
+              onClick={p.onResetPoints}
+              className="btn btn-sm"
+            >
               {t('annotate.transformResetPoints')}
             </button>
           )}
@@ -245,12 +273,16 @@ export default function TransformDrawer(p: TransformDrawerProps) {
           </div>
           <div className="relative flex min-h-[240px] flex-1 items-center justify-center overflow-hidden border border-[color:var(--color-rule-strong)] bg-[color:var(--color-fill)] p-3">
             {p.busy === 'loading' && !originalUrl ? (
-              <span className="text-[12px] text-[color:var(--color-ink-2)]">{t('common.loading')}</span>
+              <span className="text-[12px] text-[color:var(--color-ink-2)]">
+                {t('common.loading')}
+              </span>
             ) : originalUrl ? (
               <InteractiveScanFrame
                 imageUrl={originalUrl}
                 alt={t('annotate.transformOriginalAlt')}
-                mode={p.engine === 'perspective' ? 'perspective' : p.engine === 'mesh' ? 'mesh' : 'none'}
+                mode={
+                  p.engine === 'perspective' ? 'perspective' : p.engine === 'mesh' ? 'mesh' : 'none'
+                }
                 corners={p.corners}
                 onCorners={p.onCorners}
                 meshGrid={p.meshGrid}
@@ -275,7 +307,9 @@ export default function TransformDrawer(p: TransformDrawerProps) {
           <div className="relative flex min-h-[240px] flex-1 items-center justify-center overflow-hidden border border-[color:var(--color-rule-strong)] bg-[color:var(--color-fill)] p-3">
             {p.busy === 'generating' || p.busy === 'rotating' ? (
               <span className="text-[12px] text-[color:var(--color-ink-2)]" role="status">
-                {p.busy === 'rotating' ? t('annotate.rotateBusy') : t('annotate.transformGenerating')}
+                {p.busy === 'rotating'
+                  ? t('annotate.rotateBusy')
+                  : t('annotate.transformGenerating')}
               </span>
             ) : hasCandidate && candidateUrl ? (
               <div className="relative inline-flex max-h-full max-w-full border border-[color:var(--color-rule-strong)] bg-white shadow-sm">
@@ -350,9 +384,7 @@ function InteractiveScanFrame({
 }) {
   const frameRef = useRef<HTMLDivElement>(null)
   const [dragging, setDragging] = useState<
-    | { kind: 'corner'; index: number }
-    | { kind: 'mesh'; row: number; col: number }
-    | null
+    { kind: 'corner'; index: number } | { kind: 'mesh'; row: number; col: number } | null
   >(null)
 
   const pointFromEvent = (e: React.PointerEvent): NormPt | null => {
@@ -407,11 +439,9 @@ function InteractiveScanFrame({
         draggable={false}
       />
       {mode === 'perspective' && corners.length === 4 && (
-        <div
-          className="absolute inset-0 touch-none"
-          aria-label="Four-corner perspective handles"
-        >
+        <div className="absolute inset-0 touch-none" aria-label="Four-corner perspective handles">
           <svg
+            aria-hidden="true"
             viewBox="0 0 100 100"
             preserveAspectRatio="none"
             className="pointer-events-none absolute inset-0 h-full w-full"
@@ -451,11 +481,9 @@ function InteractiveScanFrame({
         </div>
       )}
       {mode === 'mesh' && meshGrid.length >= 2 && (
-        <div
-          className="absolute inset-0 touch-none"
-          aria-label="Manual mesh grid handles"
-        >
+        <div className="absolute inset-0 touch-none" aria-label="Manual mesh grid handles">
           <svg
+            aria-hidden="true"
             viewBox="0 0 100 100"
             preserveAspectRatio="none"
             className="pointer-events-none absolute inset-0 h-full w-full"

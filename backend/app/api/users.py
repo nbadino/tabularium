@@ -1,16 +1,17 @@
 """User management API (administrator only)."""
+
 from __future__ import annotations
 
-from fastapi import APIRouter, Depends, HTTPException
+from fastapi import APIRouter, Depends
 
 from ..adapters import users as userstore
 from ..db import connect  # noqa: F401  (the user service still takes a connection)
+from ..errors import AppError
 from ..schemas import ResetPasswordIn, UserCreate, UserCreatedOut, UserOut, UserUpdate
+from ..services import audit as auditsvc
 from ..services import auth as authsvc
 from ..services import security
 from ..services import users as usersvc
-from ..services import audit as auditsvc
-from ..errors import AppError
 
 router = APIRouter(tags=["users"], dependencies=[Depends(authsvc.get_current_user)])
 
@@ -47,7 +48,14 @@ def create_user(payload: UserCreate, _admin: dict = Depends(_admin)) -> UserCrea
                 email_confirmed=True,
             )
             token, _expires = usersvc.generate_invite(conn, user["id"])
-            auditsvc.record(conn, _admin, "user.invited", resource_type="user", resource_id=user["id"], payload={"role": user["role"]})
+            auditsvc.record(
+                conn,
+                _admin,
+                "user.invited",
+                resource_type="user",
+                resource_id=user["id"],
+                payload={"role": user["role"]},
+            )
             return UserCreatedOut(**user, invite_url=f"/invito?token={token}")
         user = usersvc.create_user(
             conn,
@@ -59,7 +67,14 @@ def create_user(payload: UserCreate, _admin: dict = Depends(_admin)) -> UserCrea
             must_change_password=True,
             email_confirmed=True,
         )
-        auditsvc.record(conn, _admin, "user.created", resource_type="user", resource_id=user["id"], payload={"role": user["role"]})
+        auditsvc.record(
+            conn,
+            _admin,
+            "user.created",
+            resource_type="user",
+            resource_id=user["id"],
+            payload={"role": user["role"]},
+        )
     return UserCreatedOut(**user)
 
 
@@ -68,11 +83,11 @@ def invite_user(user_id: int, _admin: dict = Depends(_admin)) -> UserCreatedOut:
     """Generate (or renew) the invitation link of an existing user."""
     # R12: an invitation sets a password without asking for the current one.
     if user_id == _admin["id"]:
-        raise AppError(400, 'self_password_reset')
+        raise AppError(400, "self_password_reset")
     with connect() as conn:
         user = usersvc.get_user(conn, user_id)
         if user is None:
-            raise AppError(404, 'user_not_found')
+            raise AppError(404, "user_not_found")
         token, _expires = usersvc.generate_invite(conn, user_id)
         auditsvc.record(conn, _admin, "user.invited", resource_type="user", resource_id=user_id)
         out = usersvc.user_out(usersvc.get_user(conn, user_id))
@@ -88,21 +103,36 @@ def update_user(
     with connect() as conn:
         target = usersvc.get_user(conn, user_id)
         if target is None:
-            raise AppError(404, 'user_not_found')
+            raise AppError(404, "user_not_found")
         if admin["id"] == target["id"] and payload.role not in (None, "admin"):
-            raise AppError(400, 'self_demote')
+            raise AppError(400, "self_demote")
         if payload.active is False and admin["id"] == target["id"]:
-            raise AppError(400, 'self_deactivate')
+            raise AppError(400, "self_deactivate")
         if payload.active is False:
             if userstore.owned_projects(user_id, conn):
-                raise AppError(409, 'transfer_ownership_first')
-        if target["role"] == "admin" and payload.role not in (None, "admin") and admin["id"] != target["id"]:
+                raise AppError(409, "transfer_ownership_first")
+        if (
+            target["role"] == "admin"
+            and payload.role not in (None, "admin")
+            and admin["id"] != target["id"]
+        ):
             _guard_demote(conn, target["id"])
         user = usersvc.update_user(
-            conn, user_id, email=payload.email, role=payload.role, active=payload.active,
+            conn,
+            user_id,
+            email=payload.email,
+            role=payload.role,
+            active=payload.active,
             email_confirmed=True,
         )
-        auditsvc.record(conn, admin, "user.updated", resource_type="user", resource_id=user_id, payload=payload.model_dump(exclude_unset=True))
+        auditsvc.record(
+            conn,
+            admin,
+            "user.updated",
+            resource_type="user",
+            resource_id=user_id,
+            payload=payload.model_dump(exclude_unset=True),
+        )
     return UserOut(**user)
 
 
@@ -115,16 +145,18 @@ def reset_password(
     # R12: no self reset. Your own password goes through change-password, which
     # asks for the current one.
     if user_id == _admin["id"]:
-        raise AppError(400, 'self_password_reset')
+        raise AppError(400, "self_password_reset")
     with connect() as conn:
         if usersvc.get_user(conn, user_id) is None:
-            raise AppError(404, 'user_not_found')
+            raise AppError(404, "user_not_found")
         # Temporary password chosen by the admin: the user will have to change it at first
         # login, so the admin does not keep knowing the real one.
         usersvc.set_password(conn, user_id, payload.password, must_change=True)
         # The user's existing sessions expire: the password changed.
         userstore.delete_sessions(user_id, conn)
-        auditsvc.record(conn, _admin, "user.password_reset", resource_type="user", resource_id=user_id)
+        auditsvc.record(
+            conn, _admin, "user.password_reset", resource_type="user", resource_id=user_id
+        )
         user = usersvc.get_user(conn, user_id)
     return UserOut(**usersvc.user_out(user))
 
@@ -134,13 +166,13 @@ def delete_user(user_id: int, admin: dict = Depends(_admin)) -> None:
     with connect() as conn:
         target = usersvc.get_user(conn, user_id)
         if target is None:
-            raise AppError(404, 'user_not_found')
+            raise AppError(404, "user_not_found")
         if target["id"] == admin["id"]:
-            raise AppError(400, 'self_delete')
+            raise AppError(400, "self_delete")
         if target["role"] == "admin":
             _guard_demote(conn, target["id"])
         if userstore.owned_projects(user_id, conn):
-            raise AppError(409, 'transfer_ownership_first')
+            raise AppError(409, "transfer_ownership_first")
         usersvc.delete_user(conn, user_id)
         auditsvc.record(conn, admin, "user.deleted", resource_type="user", resource_id=user_id)
 
@@ -148,4 +180,4 @@ def delete_user(user_id: int, admin: dict = Depends(_admin)) -> None:
 def _guard_demote(conn, user_id: int) -> None:
     """Refuse to take the admin role away from the instance's last administrator."""
     if usersvc.count_admins(conn) <= 1:
-        raise AppError(400, 'last_admin')
+        raise AppError(400, "last_admin")

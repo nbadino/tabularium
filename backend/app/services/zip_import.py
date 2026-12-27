@@ -11,6 +11,7 @@ the root (zipping the folder *Lloyds* gives `Lloyds/…`). Two or more folders a
 the root are a choice for the user: one collection per first-level folder, or all
 pages together. Deeper folders belong to their first-level folder.
 """
+
 from __future__ import annotations
 
 import json
@@ -91,7 +92,10 @@ class Plan:
         return {
             "root": self.root,
             "files": len(self.entries),
-            "folders": [{"name": name, "files": n} for name, n in sorted(folders.items(), key=lambda kv: kv[0].lower())],
+            "folders": [
+                {"name": name, "files": n}
+                for name, n in sorted(folders.items(), key=lambda kv: kv[0].lower())
+            ],
             "loose_files": sum(1 for e in self.entries if e.folder is None),
             "needs_choice": len(folders) >= 2,
             "skipped": self.skipped[:REPORTED_NAMES],
@@ -154,10 +158,17 @@ def start_upload(project_id: int, filename: str, size: int) -> dict:
     folder = upload_dir(project_id, upload_id)
     folder.mkdir(parents=True)
     (folder / "archive.zip").touch()
-    _save_state(project_id, upload_id, {
-        "filename": Path(filename).name, "size": size, "received": 0,
-        "created": time.time(), "imported": False,
-    })
+    _save_state(
+        project_id,
+        upload_id,
+        {
+            "filename": Path(filename).name,
+            "size": size,
+            "received": 0,
+            "created": time.time(),
+            "imported": False,
+        },
+    )
     return {"upload_id": upload_id, "chunk_size": config.ZIP_CHUNK_BYTES}
 
 
@@ -202,7 +213,9 @@ def _safe_parts(name: str) -> tuple[str, ...] | None:
 
 
 def _is_junk(parts: tuple[str, ...]) -> bool:
-    return any(p == "__MACOSX" or p.startswith(".") for p in parts) or parts[-1].lower() in _JUNK_NAMES
+    return (
+        any(p == "__MACOSX" or p.startswith(".") for p in parts) or parts[-1].lower() in _JUNK_NAMES
+    )
 
 
 def _unix_type(info: zipfile.ZipInfo) -> int:
@@ -263,7 +276,9 @@ def plan_archive(zf: zipfile.ZipFile) -> Plan:
         if info.file_size > config.ZIP_MAX_FILE_BYTES:
             skip(info, "too_large")
             continue
-        if info.file_size > _RATIO_FLOOR and info.file_size > config.ZIP_MAX_RATIO * max(info.compress_size, 1):
+        if info.file_size > _RATIO_FLOOR and info.file_size > config.ZIP_MAX_RATIO * max(
+            info.compress_size, 1
+        ):
             skip(info, "suspicious_ratio")
             continue
         key = tuple(p.lower() for p in parts)
@@ -274,10 +289,16 @@ def plan_archive(zf: zipfile.ZipFile) -> Plan:
         total += info.file_size
         kept.append((info, parts))
     if total > config.ZIP_MAX_TOTAL_BYTES:
-        raise UploadError("zip_too_large_unpacked", 413, mb=config.ZIP_MAX_TOTAL_BYTES // (1024 * 1024))
+        raise UploadError(
+            "zip_too_large_unpacked", 413, mb=config.ZIP_MAX_TOTAL_BYTES // (1024 * 1024)
+        )
 
     root: list[str] = []
-    while kept and all(len(parts) > 1 for _, parts in kept) and len({parts[0] for _, parts in kept}) == 1:
+    while (
+        kept
+        and all(len(parts) > 1 for _, parts in kept)
+        and len({parts[0] for _, parts in kept}) == 1
+    ):
         root.append(kept[0][1][0])
         kept = [(info, parts[1:]) for info, parts in kept]
     plan.root = "/".join(root)
@@ -359,7 +380,8 @@ def run_import(
         plan = plan_archive(zf)
         allowed_folders = set(include_folders) if include_folders is not None else None
         selected_entries = [
-            entry for entry in plan.entries
+            entry
+            for entry in plan.entries
             if allowed_folders is None or entry.folder is None or entry.folder in allowed_folders
         ]
         budget = [config.ZIP_MAX_TOTAL_BYTES]
@@ -394,7 +416,9 @@ def run_import(
     with connect() as conn:
         if layout == "flat" and collection_name:
             collection_id, _name, flat_created = collectionstore.ensure(
-                conn, project_id, _collection_name(collection_name),
+                conn,
+                project_id,
+                _collection_name(collection_name),
             )
         # A zip sent again adds only what is new; a skipped file's extracted copy goes.
         contents = content_identity.ProjectIndex(conn, project_id)
@@ -409,7 +433,9 @@ def run_import(
                 if entry.folder is not None:
                     key = _collection_name(entry.folder).lower()
                     if key not in collections:
-                        cid, name, created = collectionstore.ensure(conn, project_id, _collection_name(entry.folder))
+                        cid, name, created = collectionstore.ensure(
+                            conn, project_id, _collection_name(entry.folder)
+                        )
                         collections[key] = {"id": cid, "name": name, "created": created, "pages": 0}
                     target_collection = collections[key]["id"]
             before = report.registered
@@ -421,10 +447,16 @@ def run_import(
                     on_progress("registering", base_done + done, total_units)
 
             scanmod.register_candidate(
-                conn, project_id, scanmod.Candidate(target, kind), files_dir, report,
-                lang=lang, collection_id=target_collection,
+                conn,
+                project_id,
+                scanmod.Candidate(target, kind),
+                files_dir,
+                report,
+                lang=lang,
+                collection_id=target_collection,
                 on_page=on_page if kind == "pdf" else None,
-                index=contents, on_duplicate=lambda path: path.unlink(missing_ok=True),
+                index=contents,
+                on_duplicate=lambda path: path.unlink(missing_ok=True),
             )
             units_done = base_done + units[index - 1]
             added = report.registered - before
@@ -437,17 +469,21 @@ def run_import(
     if layout == "flat" and collection_id is not None:
         names = collectionstore.names(project_id)
         collections[names.get(collection_id, "")] = {
-            "id": collection_id, "name": names.get(collection_id, ""), "created": flat_created,
+            "id": collection_id,
+            "name": names.get(collection_id, ""),
+            "created": flat_created,
             "pages": report.registered,
         }
     summary = plan.to_dict()
-    summary.update({
-        "registered": report.registered,
-        "duplicates": report.duplicates,
-        "already_present": report.already_present[:REPORTED_NAMES],
-        "unsupported": report.unsupported,
-        "errors": report.errors[:REPORTED_NAMES],
-        "collections": sorted(collections.values(), key=lambda c: c["name"].lower()),
-        "unassigned_pages": unassigned,
-    })
+    summary.update(
+        {
+            "registered": report.registered,
+            "duplicates": report.duplicates,
+            "already_present": report.already_present[:REPORTED_NAMES],
+            "unsupported": report.unsupported,
+            "errors": report.errors[:REPORTED_NAMES],
+            "collections": sorted(collections.values(), key=lambda c: c["name"].lower()),
+            "unassigned_pages": unassigned,
+        }
+    )
     return summary

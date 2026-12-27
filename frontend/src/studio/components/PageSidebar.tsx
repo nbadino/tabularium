@@ -1,13 +1,13 @@
 import { useEffect, useRef, useState } from 'react'
 import { Link } from 'react-router'
-import type { PageItem, PageSums, Project } from '../../lib/types'
-import { statusLabel, STATUS_TONE } from '../../lib/vocab'
 import { useAuth } from '../../app/auth'
-import { Field, Select } from '../../app/ui'
 import { IconCheck, IconNext, IconPrev, IconWarn } from '../../app/icons'
-import { t as translate, useI18n, tn } from '../../i18n'
-import { cleanRelPath, pageLabel } from '../../lib/pageLabel'
+import { Field, Select } from '../../app/ui'
+import { tn, t as translate, useI18n } from '../../i18n'
 import { API_BASE } from '../../lib/endpoints'
+import { cleanRelPath, pageLabel } from '../../lib/pageLabel'
+import type { PageItem, PageSums, Project } from '../../lib/types'
+import { STATUS_TONE, statusLabel } from '../../lib/vocab'
 
 interface PageSidebarProps {
   projects: Project[]
@@ -79,24 +79,35 @@ export default function PageSidebar({
   const hasAssignments = pages.some((p) => p.work?.assignee_id || p.work?.reviewer_id)
   const activeScope = hasAssignments ? scope : 'all'
   const needle = pageQuery.trim().toLocaleLowerCase()
-  const visiblePages = pages.filter((page) =>
-    (!needle || pageLabel(page).toLocaleLowerCase().includes(needle)) &&
-    (statusFilter === 'all' ||
-      (statusFilter === 'drafts'
-        ? (page.drafts ?? 0) > 0 && page.status === 'new'
-        : page.status === 'approved' || page.status === 'exported')) &&
-    (activeScope === 'all' || (activeScope === 'mine'
-      ? page.work?.assignee_id === user?.id && ['annotation', 'changes_requested'].includes(page.work?.state ?? '')
-      : page.work?.reviewer_id === user?.id && page.work?.state === 'pending')))
+  const visiblePages = pages.filter(
+    (page) =>
+      (!needle || pageLabel(page).toLocaleLowerCase().includes(needle)) &&
+      (statusFilter === 'all' ||
+        (statusFilter === 'drafts'
+          ? (page.drafts ?? 0) > 0 && page.status === 'new'
+          : page.status === 'approved' || page.status === 'exported')) &&
+      (activeScope === 'all' ||
+        (activeScope === 'mine'
+          ? page.work?.assignee_id === user?.id &&
+            ['annotation', 'changes_requested'].includes(page.work?.state ?? '')
+          : page.work?.reviewer_id === user?.id && page.work?.state === 'pending')),
+  )
 
   const index = currentPage ? visiblePages.findIndex((p) => p.id === currentPage.id) : -1
   const prev = index > 0 ? visiblePages[index - 1] : null
-  const next = index >= 0
-    ? index < visiblePages.length - 1 ? visiblePages[index + 1] : null
-    : visiblePages[0] ?? null
+  const next =
+    index >= 0
+      ? index < visiblePages.length - 1
+        ? visiblePages[index + 1]
+        : null
+      : (visiblePages[0] ?? null)
   const renderedPages = (() => {
     const initial = visiblePages.slice(0, pageLimit)
-    if (!currentPage || initial.some((page) => page.id === currentPage.id) || !visiblePages.some((page) => page.id === currentPage.id)) {
+    if (
+      !currentPage ||
+      initial.some((page) => page.id === currentPage.id) ||
+      !visiblePages.some((page) => page.id === currentPage.id)
+    ) {
       return initial
     }
     return [...initial.slice(0, Math.max(0, pageLimit - 1)), currentPage]
@@ -118,7 +129,9 @@ export default function PageSidebar({
       setPageLimit(Math.ceil((index + 1) / INITIAL_PAGE_LIMIT) * INITIAL_PAGE_LIMIT)
       return
     }
-    listRef.current?.querySelector<HTMLElement>('[aria-current="true"]')?.scrollIntoView?.({ block: 'nearest' })
+    listRef.current
+      ?.querySelector<HTMLElement>('[aria-current="true"]')
+      ?.scrollIntoView?.({ block: 'nearest' })
   }, [currentPage?.id, index, pageLimit])
 
   return (
@@ -134,32 +147,37 @@ export default function PageSidebar({
         {reviewScope && (
           <div className="mb-2 rounded-md border border-[color:var(--color-rule)] bg-[color:var(--color-fill)] p-2">
             <div className="text-[12px] font-semibold">{reviewScope.label}</div>
-            <Link to={reviewScope.backTo} className="mt-1 inline-block text-[11px] font-semibold no-underline">
+            <Link
+              to={reviewScope.backTo}
+              className="mt-1 inline-block text-[11px] font-semibold no-underline"
+            >
               {reviewScope.backLabel}
             </Link>
           </div>
         )}
-        {!projectFixed && <>
-        <div className="flex items-baseline justify-between">
-          <span className="lbl">{t('sidebar.project')}</span>
-          {!reviewScope && (
-            <Link to="/progetti" className="text-[11px] text-[color:var(--color-ink-2)]">
-              {t('sidebar.manageProjects')}
-            </Link>
-          )}
-        </div>
-        <Select
-          value={String(projectId)}
-          onChange={(v) => onProjectChange(v === '' ? '' : Number(v))}
-          disabled={Boolean(reviewScope)}
-          ariaLabel={t('sidebar.project')}
-          className="fld"
-          options={[
-            { value: '', label: t('common.chooseProject') },
-            ...projects.map((p) => ({ value: String(p.id), label: p.name })),
-          ]}
-        />
-        </>}
+        {!projectFixed && (
+          <>
+            <div className="flex items-baseline justify-between">
+              <span className="lbl">{t('sidebar.project')}</span>
+              {!reviewScope && (
+                <Link to="/progetti" className="text-[11px] text-[color:var(--color-ink-2)]">
+                  {t('sidebar.manageProjects')}
+                </Link>
+              )}
+            </div>
+            <Select
+              value={String(projectId)}
+              onChange={(v) => onProjectChange(v === '' ? '' : Number(v))}
+              disabled={Boolean(reviewScope)}
+              ariaLabel={t('sidebar.project')}
+              className="fld"
+              options={[
+                { value: '', label: t('common.chooseProject') },
+                ...projects.map((p) => ({ value: String(p.id), label: p.name })),
+              ]}
+            />
+          </>
+        )}
         {pages.length > 1 && (
           <div className="space-y-1.5">
             <Field label={t('sidebar.pageSearch')}>
@@ -173,13 +191,20 @@ export default function PageSidebar({
                 className="fld"
               />
             </Field>
-            <div className="flex flex-wrap gap-1" role="group" aria-label={t('recognition.filterLabel')}>
+            <div
+              className="flex flex-wrap gap-1"
+              role="group"
+              aria-label={t('recognition.filterLabel')}
+            >
               {(['all', 'drafts', 'approved'] as const).map((key) => (
                 <button
                   key={key}
                   type="button"
                   aria-pressed={statusFilter === key}
-                  onClick={() => { setStatusFilter(key); setPageLimit(INITIAL_PAGE_LIMIT) }}
+                  onClick={() => {
+                    setStatusFilter(key)
+                    setPageLimit(INITIAL_PAGE_LIMIT)
+                  }}
                   className={`btn btn-sm !px-1.5 !py-0.5 text-[10.5px] ${statusFilter === key ? '!bg-[color:var(--color-ink)] !text-white' : ''}`}
                 >
                   {t(`sidebar.filter.${key}`)}
@@ -190,11 +215,22 @@ export default function PageSidebar({
         )}
       </div>
 
-      {user && hasAssignments && <div className="border-b border-[color:var(--color-rule)] p-2">
-        <select className="fld" aria-label={t('work.queue')} value={activeScope} onChange={(e) => setScope(e.target.value as 'all' | 'mine' | 'review')}>
-          {(['all', 'mine', 'review'] as const).map((key) => <option key={key} value={key}>{t(`work.filter.${key}`)}</option>)}
-        </select>
-      </div>}
+      {user && hasAssignments && (
+        <div className="border-b border-[color:var(--color-rule)] p-2">
+          <select
+            className="fld"
+            aria-label={t('work.queue')}
+            value={activeScope}
+            onChange={(e) => setScope(e.target.value as 'all' | 'mine' | 'review')}
+          >
+            {(['all', 'mine', 'review'] as const).map((key) => (
+              <option key={key} value={key}>
+                {t(`work.filter.${key}`)}
+              </option>
+            ))}
+          </select>
+        </div>
+      )}
       {/* Walking through the archive without going back to the list: Alex's task. */}
       {pages.length > 0 && (
         <div className="flex items-center gap-1 border-b border-[color:var(--color-rule)] bg-[color:var(--color-fill)] px-2 py-1">
@@ -234,10 +270,19 @@ export default function PageSidebar({
             {t('sidebar.noProject')}
           </li>
         )}
-        {projectId !== '' && pages.length === 0 && loading &&
+        {projectId !== '' &&
+          pages.length === 0 &&
+          loading &&
           Array.from({ length: 6 }, (_, i) => (
-            <li key={`skeleton-${i}`} aria-hidden className="flex gap-2 border-b border-[color:var(--color-rule)] p-1.5">
-              <span className="load-cell block h-14 w-11 shrink-0 rounded-sm" style={{ ['--load-delay' as string]: `${i * 80}ms` }} />
+            <li
+              key={`skeleton-${i}`}
+              aria-hidden
+              className="flex gap-2 border-b border-[color:var(--color-rule)] p-1.5"
+            >
+              <span
+                className="load-cell block h-14 w-11 shrink-0 rounded-sm"
+                style={{ ['--load-delay' as string]: `${i * 80}ms` }}
+              />
               <span className="flex flex-1 flex-col gap-1.5 pt-1">
                 <span className="load-cell block h-2.5 w-10 rounded-sm" />
                 <span className="load-cell block h-3.5 w-20 rounded-full" />
@@ -268,7 +313,8 @@ export default function PageSidebar({
                     : 'hover:bg-[color:var(--color-fill)]'
                 }`}
               >
-                <img data-fade
+                <img
+                  data-fade
                   src={`${API_BASE}/pages/${p.id}/thumbnail${thumbVersions?.[p.id] ? `?v=${thumbVersions[p.id]}` : ''}`}
                   alt=""
                   loading="lazy"
@@ -277,39 +323,63 @@ export default function PageSidebar({
                 {/* As in Results: the page number is the title, the file sits below in small
                     type, the state is a coloured line. */}
                 <span className="flex min-w-0 flex-1 flex-col items-start">
-                  <span className="w-full text-[14px] font-semibold leading-tight tracking-[-0.01em] [overflow-wrap:anywhere]" title={pageLabel(p)}>
+                  <span
+                    className="w-full text-[14px] font-semibold leading-tight tracking-[-0.01em] [overflow-wrap:anywhere]"
+                    title={pageLabel(p)}
+                  >
                     {pageTitle(p)}
                   </span>
                   {pageTitle(p) !== cleanRelPath(p.rel_path) && (
-                    <span className="mono w-full truncate text-[10.5px] text-[color:var(--color-ink-3)]">{cleanRelPath(p.rel_path)}</span>
+                    <span className="mono w-full truncate text-[10.5px] text-[color:var(--color-ink-3)]">
+                      {cleanRelPath(p.rel_path)}
+                    </span>
                   )}
                   <span className="mt-1 flex flex-wrap items-center gap-x-2 gap-y-0.5 text-[11px]">
                     {p.status === 'new' && (p.drafts ?? 0) > 0 ? (
-                      <span className="font-semibold text-[color:var(--color-warn)]">{t('home.draftsBadge', { n: p.drafts ?? 0 })}</span>
+                      <span className="font-semibold text-[color:var(--color-warn)]">
+                        {t('home.draftsBadge', { n: p.drafts ?? 0 })}
+                      </span>
                     ) : (
-                      <span className={`inline-flex items-center gap-1 font-semibold ${STATUS_TEXT[STATUS_TONE[p.status] ?? 'neutral']}`}>
-                        {(p.status === 'approved' || p.status === 'exported') && <IconCheck size={11} />}
+                      <span
+                        className={`inline-flex items-center gap-1 font-semibold ${STATUS_TEXT[STATUS_TONE[p.status] ?? 'neutral']}`}
+                      >
+                        {(p.status === 'approved' || p.status === 'exported') && (
+                          <IconCheck size={11} />
+                        )}
                         {statusLabel(p.status)}
                       </span>
                     )}
                     {/* Sums are flagged when they do not add up; when they do a quiet sign is
                         enough, with the count in the title. */}
-                    {sums?.[p.id] && (sums[p.id].failed > 0 ? (
-                      <span className="inline-flex items-center gap-1 text-[color:var(--color-warn)]" title={t('sidebar.sumsFailedTitle', sums[p.id])}>
-                        <IconWarn size={11} />
-                        {sumsLabel(sums[p.id])}
-                      </span>
-                    ) : (
-                      <span
-                        className="text-[color:var(--color-ok)]"
-                        title={t('sidebar.sumsOkTitle', sums[p.id])}
-                        aria-label={sumsLabel(sums[p.id])}
-                      >
-                        Σ ✓
-                      </span>
-                    ))}
+                    {sums?.[p.id] &&
+                      (sums[p.id].failed > 0 ? (
+                        <span
+                          className="inline-flex items-center gap-1 text-[color:var(--color-warn)]"
+                          title={t('sidebar.sumsFailedTitle', sums[p.id])}
+                        >
+                          <IconWarn size={11} />
+                          {sumsLabel(sums[p.id])}
+                        </span>
+                      ) : (
+                        <span
+                          className="text-[color:var(--color-ok)]"
+                          title={t('sidebar.sumsOkTitle', sums[p.id])}
+                          aria-label={sumsLabel(sums[p.id])}
+                        >
+                          Σ ✓
+                        </span>
+                      ))}
                   </span>
-                  {p.work?.assignee_id && <span className="block truncate text-[10px] text-[color:var(--color-ink-2)]">{t(p.work.state === 'pending' ? 'work.reviewFor' : 'work.assignedTo', { name: (p.work.state === 'pending' ? p.work.reviewer_name : p.work.assignee_name) ?? t('work.unassigned') })}</span>}
+                  {p.work?.assignee_id && (
+                    <span className="block truncate text-[10px] text-[color:var(--color-ink-2)]">
+                      {t(p.work.state === 'pending' ? 'work.reviewFor' : 'work.assignedTo', {
+                        name:
+                          (p.work.state === 'pending'
+                            ? p.work.reviewer_name
+                            : p.work.assignee_name) ?? t('work.unassigned'),
+                      })}
+                    </span>
+                  )}
                 </span>
               </button>
             </li>

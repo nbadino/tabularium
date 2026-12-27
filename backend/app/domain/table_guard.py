@@ -31,6 +31,7 @@ Column types are not invented here: they come from the domain profile
 Every repair is returned in `structure_repairs`, never applied silently. The
 guard runs on model output only, never on a grid a person saved.
 """
+
 from __future__ import annotations
 
 import difflib
@@ -105,7 +106,9 @@ def _ratio(a: str, b: str) -> float:
 
 def _covering(cells: list[dict], r: int, c: int) -> dict | None:
     for cell in cells:
-        if cell["r"] <= r < cell["r"] + cell.get("rowspan", 1) and cell["c"] <= c < cell["c"] + cell.get("colspan", 1):
+        if cell["r"] <= r < cell["r"] + cell.get("rowspan", 1) and cell["c"] <= c < cell[
+            "c"
+        ] + cell.get("colspan", 1):
             return cell
     return None
 
@@ -137,7 +140,9 @@ def _header_rows(grid: dict, columns: tuple[ColumnType, ...]) -> int:
     if columns:
         h = 0
         for r in range(min(MAX_HEADER_ROWS, rows - 1)):
-            hits = sum(1 for cell in cells if cell["r"] == r and _field_of(cell.get("text") or "", columns))
+            hits = sum(
+                1 for cell in cells if cell["r"] == r and _field_of(cell.get("text") or "", columns)
+            )
             if hits < 2:
                 break
             h = r + 1
@@ -187,7 +192,11 @@ def _merge_reason(grid: dict, h: int, columns, mapping, c: int, p: int) -> str |
     joined = _norm(left.get("text")) + _norm(right.get("text"))
     for col in missing:
         best = max(_ratio(joined, alias) for alias in col.headers)
-        alone = max(_ratio(_norm(cell.get("text")), alias) for alias in col.headers for cell in (leaf_c, leaf_p))
+        alone = max(
+            _ratio(_norm(cell.get("text")), alias)
+            for alias in col.headers
+            for cell in (leaf_c, leaf_p)
+        )
         if best >= SPLIT_HEADER_MIN_RATIO and best > alone:
             return "split_header"
     return None
@@ -209,7 +218,13 @@ def _try_merge(grid: dict, h: int, columns, mapping) -> tuple[dict, dict] | None
             lossless = True
             for r in range(h, rows):
                 a, b = _covering(cells, r, c), _covering(cells, r, p)
-                if a is None or b is None or a is b or a.get("colspan", 1) > 1 or a.get("rowspan", 1) > 1:
+                if (
+                    a is None
+                    or b is None
+                    or a is b
+                    or a.get("colspan", 1) > 1
+                    or a.get("rowspan", 1) > 1
+                ):
                     lossless = False
                     break
                 if not is_nil(a.get("text")):
@@ -240,7 +255,9 @@ def _drop_column(grid: dict, h: int, c: int, p: int, *, keep_header: bool = Fals
                 continue  # a duplicated header says the same thing once
             if partner is not None and text and not (cell["r"] >= h and is_nil(text)):
                 old = merged.get(id(partner), (partner.get("text") or "").strip())
-                merged[id(partner)] = " ".join(x for x in ((old, text) if p < c else (text, old)) if x)
+                merged[id(partner)] = " ".join(
+                    x for x in ((old, text) if p < c else (text, old)) if x
+                )
     out: list[dict] = []
     for cell in cells:
         start, span = cell["c"], cell.get("colspan", 1)
@@ -252,7 +269,11 @@ def _drop_column(grid: dict, h: int, c: int, p: int, *, keep_header: bool = Fals
         if id(cell) in merged:
             new_cell["text"] = merged[id(cell)]
         out.append(new_cell)
-    new = {**grid, "cols": int(grid["cols"]) - 1, "cells": sorted(out, key=lambda x: (x["r"], x["c"]))}
+    new = {
+        **grid,
+        "cols": int(grid["cols"]) - 1,
+        "cells": sorted(out, key=lambda x: (x["r"], x["c"])),
+    }
     new["phantom_cols"] = [k - (k > c) for k in grid.get("phantom_cols") or [] if k != c]
     vlines = list(grid.get("vlines") or [])
     if len(vlines) == int(grid["cols"]) + 1:
@@ -286,7 +307,7 @@ def _candidates(texts: list[str], mapping: list[ColumnType | None]):
     for j in range(n):
         if not is_nil(texts[j]):
             continue
-        rest = texts[:j] + texts[j + 1:]
+        rest = texts[:j] + texts[j + 1 :]
         for t in range(n):
             if t != j:
                 yield "empty_cell_moved", rest[:t] + [""] + rest[t:], t == n - 1
@@ -299,7 +320,11 @@ def _candidates(texts: list[str], mapping: list[ColumnType | None]):
             continue
         for j in range(k + 1, n):
             if not (texts[j] or "").strip():
-                yield "glued_value_split", texts[:k] + parts + texts[k + 1:j] + texts[j + 1:], False
+                yield (
+                    "glued_value_split",
+                    texts[:k] + parts + texts[k + 1 : j] + texts[j + 1 :],
+                    False,
+                )
 
 
 def _repair_row(texts: list[str], mapping: list[ColumnType | None]) -> tuple[str, list[str]] | None:
@@ -321,7 +346,7 @@ def _repair_row(texts: list[str], mapping: list[ColumnType | None]) -> tuple[str
     results = best[min(best)]
     if len(results) != 1:
         return None  # two equally good repairs: the row stays as the model read it
-    (new, rule), = results.items()
+    ((new, rule),) = results.items()
     return rule, list(new)
 
 
@@ -330,12 +355,18 @@ def _repair_rows(grid: dict, h: int, mapping) -> tuple[dict, list[dict]]:
     by_row: dict[int, list[dict]] = {}
     for cell in cells:
         by_row.setdefault(cell["r"], []).append(cell)
-    spanned = {r for cell in cells for r in range(cell["r"] + 1, cell["r"] + cell.get("rowspan", 1))}
+    spanned = {
+        r for cell in cells for r in range(cell["r"] + 1, cell["r"] + cell.get("rowspan", 1))
+    }
     repairs: list[dict] = []
     replace: dict[tuple[int, int], str] = {}
     for r in range(h, rows):
         row = sorted(by_row.get(r, []), key=lambda x: x["c"])
-        if r in spanned or len(row) != cols or any(x.get("colspan", 1) > 1 or x.get("rowspan", 1) > 1 for x in row):
+        if (
+            r in spanned
+            or len(row) != cols
+            or any(x.get("colspan", 1) > 1 or x.get("rowspan", 1) > 1 for x in row)
+        ):
             continue
         texts = [x.get("text") or "" for x in row]
         fixed = _repair_row(texts, mapping)
@@ -344,13 +375,25 @@ def _repair_rows(grid: dict, h: int, mapping) -> tuple[dict, list[dict]]:
         rule, new = fixed
         changed = [k for k in range(cols) if new[k] != texts[k]]
         lo, hi = changed[0], changed[-1]
-        repairs.append({"rule": rule, "row": r, "col": lo, "before": texts[lo:hi + 1], "after": new[lo:hi + 1]})
+        repairs.append(
+            {
+                "rule": rule,
+                "row": r,
+                "col": lo,
+                "before": texts[lo : hi + 1],
+                "after": new[lo : hi + 1],
+            }
+        )
         for k in changed:
             replace[(r, k)] = new[k]
     if not replace:
         return grid, []
-    out = [{**cell, "text": replace[(cell["r"], cell["c"])]} if (cell["r"], cell["c"]) in replace else cell
-           for cell in cells]
+    out = [
+        {**cell, "text": replace[(cell["r"], cell["c"])]}
+        if (cell["r"], cell["c"]) in replace
+        else cell
+        for cell in cells
+    ]
     return {**grid, "cells": out}, repairs
 
 

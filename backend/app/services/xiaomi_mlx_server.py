@@ -24,6 +24,7 @@ engines behind one continuous GPU dispatcher (`_AdaptiveDispatcher`):
   exact `bf16` input embeddings, SIMD-tiled Q8 `lm_head`, and `KV=q8` cache,
   sustaining `~504+ tok/s` (`7.2–8.3 pages/min` at full `4096`-token sharpness).
 """
+
 from __future__ import annotations
 
 import sys as _sys
@@ -36,22 +37,21 @@ if __name__ == "__main__" and _sys.path:
 
 import argparse
 import base64
-from collections import OrderedDict, deque
-from dataclasses import dataclass
 import gc
 import hashlib
 import io
 import json
 import os
-from pathlib import Path
 import queue
 import struct
 import tempfile
 import threading
 import time
-from typing import Any, Callable
 import uuid
-
+from collections import OrderedDict, deque
+from dataclasses import dataclass
+from pathlib import Path
+from typing import Any, Callable
 
 BASE_XIAOMI_REPO = "xiaomi-research/Xiaomi-OCR-0"
 # Matches `XIAOMI_IMAGE_MAX_TOKENS = 4096` of 32x32 px in `models/xiaomi_ocr.py`.
@@ -73,8 +73,8 @@ def _compute_mlx_memory_budget(
     macOS panics with a watchdog timeout if MLX wires ~80% of unified memory
     plus keeps gigabytes of buffer cache alongside concurrent host workers.
     """
-    gib = 1024 ** 3
-    mib = 1024 ** 2
+    gib = 1024**3
+    mib = 1024**2
     ram_bytes = int(total_ram_bytes) if total_ram_bytes > 0 else 24 * gib
     ram_gb = ram_bytes / gib
     low_memory = (ram_gb <= 16.0) or (
@@ -189,7 +189,9 @@ class _AdaptiveDispatcher:
         self._coalesce_window_s = max(0.0, float(coalesce_window_s))
         self._inbox: queue.Queue = queue.Queue()
         self._worker = threading.Thread(
-            target=self._loop, name="xiaomi-mlx-dispatcher", daemon=True,
+            target=self._loop,
+            name="xiaomi-mlx-dispatcher",
+            daemon=True,
         )
         self._worker.start()
 
@@ -350,7 +352,9 @@ def _has_mtp_weights(model_dir: Path) -> bool:
             return any(isinstance(k, str) and k.startswith("mtp.") for k in weight_map)
         except (OSError, ValueError):
             return False
-    return any(_safetensors_file_has_mtp(shard) for shard in sorted(model_dir.glob("*.safetensors")))
+    return any(
+        _safetensors_file_has_mtp(shard) for shard in sorted(model_dir.glob("*.safetensors"))
+    )
 
 
 def _default_local_snapshot_lookup(repo_id: str) -> str | None:
@@ -409,11 +413,9 @@ def _build_dispatcher(
     active_recycle_bytes: int | None = None,
 ) -> _AdaptiveDispatcher:
     """Load `Xiaomi-OCR-0` and return an `_AdaptiveDispatcher` driving both engines."""
-    import numpy as np
-    from PIL import Image
-
     import mlx.core as mx
     import mlx.nn as nn
+    import numpy as np
     from mlx_vlm import load
     from mlx_vlm.generate import stream_generate
     from mlx_vlm.generate.ar import BatchGenerator
@@ -430,6 +432,7 @@ def _build_dispatcher(
     from mlx_vlm.speculative.drafters import load_drafter
     from mlx_vlm.speculative.drafters.qwen3_5_mtp.split import split_qwen3_5_mtp
     from mlx_vlm.utils import load_config
+    from PIL import Image
 
     model, processor = load(model_id)
     config = load_config(model_id)
@@ -460,18 +463,27 @@ def _build_dispatcher(
             for lyr in lm.model.layers:
                 if lyr.is_linear:
                     la = lyr.linear_attn
-                    if la.in_proj_qkv.weight.shape != (6144, 1024) or la.conv1d.weight.shape[1] != 4:
+                    if (
+                        la.in_proj_qkv.weight.shape != (6144, 1024)
+                        or la.conv1d.weight.shape[1] != 4
+                    ):
                         return False
                 else:
                     sa = lyr.self_attn
-                    if sa.q_proj.weight.shape != (4096, 1024) or sa.k_proj.weight.shape != (512, 1024):
+                    if sa.q_proj.weight.shape != (4096, 1024) or sa.k_proj.weight.shape != (
+                        512,
+                        1024,
+                    ):
                         return False
             return True
         except AttributeError:
             return False
 
     if not _is_compatible_qwen3_5_08b(model):
-        print(f"xiaomi_mlx_server: non-standard architecture for {model_id}; using generic stream_generate", flush=True)
+        print(
+            f"xiaomi_mlx_server: non-standard architecture for {model_id}; using generic stream_generate",
+            flush=True,
+        )
 
         def fallback_solo(item: _WorkItem) -> None:
             try:
@@ -481,16 +493,23 @@ def _build_dispatcher(
                 skip_special = bool(kw.pop("skip_special_tokens", True))
                 pil_images = [img for img, _ in images]
                 prompt = apply_chat_template(
-                    processor, config, _normalize_text(prompt_text),
-                    num_images=len(pil_images), enable_thinking=enable_thinking,
+                    processor,
+                    config,
+                    _normalize_text(prompt_text),
+                    num_images=len(pil_images),
+                    enable_thinking=enable_thinking,
                 )
-                for res in stream_generate(model, processor, prompt, pil_images, skip_special_tokens=skip_special, **kw):
-                    item.out_queue.put(GenerationChunk(
-                        text=res.text,
-                        prompt_tokens=res.prompt_tokens,
-                        generation_tokens=res.generation_tokens,
-                        finish_reason=getattr(res, "finish_reason", None),
-                    ))
+                for res in stream_generate(
+                    model, processor, prompt, pil_images, skip_special_tokens=skip_special, **kw
+                ):
+                    item.out_queue.put(
+                        GenerationChunk(
+                            text=res.text,
+                            prompt_tokens=res.prompt_tokens,
+                            generation_tokens=res.generation_tokens,
+                            finish_reason=getattr(res, "finish_reason", None),
+                        )
+                    )
                     if item.stop_event.is_set():
                         break
             except BaseException as exc:  # noqa: BLE001
@@ -529,12 +548,22 @@ def _build_dispatcher(
 
     @mx.compile
     def _compiled_gdn_verify_prologue_q8(
-        h: mx.array, norm_w: mx.array, q_w: mx.array, q_s: mx.array, q_b: mx.array,
-        conv_state: mx.array, w0: mx.array, w1: mx.array, w2: mx.array, w3: mx.array,
+        h: mx.array,
+        norm_w: mx.array,
+        q_w: mx.array,
+        q_s: mx.array,
+        q_b: mx.array,
+        conv_state: mx.array,
+        w0: mx.array,
+        w1: mx.array,
+        w2: mx.array,
+        w3: mx.array,
     ):
         B, S, _ = h.shape
         normed = mx.fast.rms_norm(h, norm_w, 1e-6)
-        proj = mx.quantized_matmul(normed, q_w, scales=q_s, biases=q_b, transpose=True, group_size=64, bits=8)
+        proj = mx.quantized_matmul(
+            normed, q_w, scales=q_s, biases=q_b, transpose=True, group_size=64, bits=8
+        )
         mixed_qkv, z_flat, b, a = mx.split(proj, [6144, 8192, 8208], axis=-1)
         z = z_flat.reshape(B, S, 16, 128)
         conv_input = mx.concatenate([conv_state, mixed_qkv], axis=1)
@@ -547,21 +576,32 @@ def _build_dispatcher(
         )
         conv_out = nn.silu(conv_sum.astype(h.dtype))
         q_raw, k_raw, v_raw = mx.split(conv_out, [2048, 4096], axis=-1)
-        inv_scale = 128 ** -0.5
-        q = (inv_scale ** 2) * mx.fast.rms_norm(q_raw.reshape(B, S, 16, 128), None, 1e-6)
+        inv_scale = 128**-0.5
+        q = (inv_scale**2) * mx.fast.rms_norm(q_raw.reshape(B, S, 16, 128), None, 1e-6)
         k = inv_scale * mx.fast.rms_norm(k_raw.reshape(B, S, 16, 128), None, 1e-6)
         v = v_raw.reshape(B, S, 16, 128)
         return q, k, v, z, a, b, conv_input
 
     @mx.compile
     def _compiled_gdn_step_prologue_q8(
-        h: mx.array, norm_w: mx.array, q_w: mx.array, q_s: mx.array, q_b: mx.array,
-        conv_state: mx.array, w0: mx.array, w1: mx.array, w2: mx.array, w3: mx.array,
-        neg_exp_A: mx.array, dt_bias_f32: mx.array,
+        h: mx.array,
+        norm_w: mx.array,
+        q_w: mx.array,
+        q_s: mx.array,
+        q_b: mx.array,
+        conv_state: mx.array,
+        w0: mx.array,
+        w1: mx.array,
+        w2: mx.array,
+        w3: mx.array,
+        neg_exp_A: mx.array,
+        dt_bias_f32: mx.array,
     ):
         B, S, _ = h.shape
         normed = mx.fast.rms_norm(h, norm_w, 1e-6)
-        proj = mx.quantized_matmul(normed, q_w, scales=q_s, biases=q_b, transpose=True, group_size=64, bits=8)
+        proj = mx.quantized_matmul(
+            normed, q_w, scales=q_s, biases=q_b, transpose=True, group_size=64, bits=8
+        )
         mixed_qkv, z_flat, b, a = mx.split(proj, [6144, 8192, 8208], axis=-1)
         z = z_flat.reshape(B, S, 16, 128)
         conv_input = mx.concatenate([conv_state, mixed_qkv], axis=1)
@@ -574,8 +614,8 @@ def _build_dispatcher(
         )
         conv_out = nn.silu(conv_sum.astype(h.dtype))
         q_raw, k_raw, v_raw = mx.split(conv_out, [2048, 4096], axis=-1)
-        inv_scale = 128 ** -0.5
-        q = (inv_scale ** 2) * mx.fast.rms_norm(q_raw.reshape(B, S, 16, 128), None, 1e-6)
+        inv_scale = 128**-0.5
+        q = (inv_scale**2) * mx.fast.rms_norm(q_raw.reshape(B, S, 16, 128), None, 1e-6)
         k = inv_scale * mx.fast.rms_norm(k_raw.reshape(B, S, 16, 128), None, 1e-6)
         v = v_raw.reshape(B, S, 16, 128)
         g = mx.exp(neg_exp_A * nn.softplus(a.astype(mx.float32) + dt_bias_f32))
@@ -584,13 +624,19 @@ def _build_dispatcher(
 
     @mx.compile
     def _compiled_attn_prologue_q8(
-        h: mx.array, norm_w: mx.array,
-        qkv_qw: mx.array, qkv_qs: mx.array, qkv_qb: mx.array,
-        qn_w: mx.array, kn_w: mx.array,
+        h: mx.array,
+        norm_w: mx.array,
+        qkv_qw: mx.array,
+        qkv_qs: mx.array,
+        qkv_qb: mx.array,
+        qn_w: mx.array,
+        kn_w: mx.array,
     ):
         B, S, _ = h.shape
         normed = mx.fast.rms_norm(h, norm_w, 1e-6)
-        qkv = mx.quantized_matmul(normed, qkv_qw, scales=qkv_qs, biases=qkv_qb, transpose=True, group_size=64, bits=8)
+        qkv = mx.quantized_matmul(
+            normed, qkv_qw, scales=qkv_qs, biases=qkv_qb, transpose=True, group_size=64, bits=8
+        )
         q_proj_out, keys, values = mx.split(qkv, [4096, 4608], axis=-1)
         queries, gate = mx.split(q_proj_out.reshape(B, S, 8, 512), 2, axis=-1)
         gate = gate.reshape(B, S, 2048)
@@ -601,67 +647,127 @@ def _build_dispatcher(
 
     @mx.compile
     def _compiled_gdn_epilogue_mlp_q8(
-        x: mx.array, gdn_out: mx.array, z: mx.array,
+        x: mx.array,
+        gdn_out: mx.array,
+        z: mx.array,
         gdn_norm_w: mx.array,
-        out_qw: mx.array, out_qs: mx.array, out_qb: mx.array,
+        out_qw: mx.array,
+        out_qs: mx.array,
+        out_qb: mx.array,
         post_norm_w: mx.array,
-        gu_qw: mx.array, gu_qs: mx.array, gu_qb: mx.array,
-        dn_qw: mx.array, dn_qs: mx.array, dn_qb: mx.array,
+        gu_qw: mx.array,
+        gu_qs: mx.array,
+        gu_qb: mx.array,
+        dn_qw: mx.array,
+        dn_qs: mx.array,
+        dn_qb: mx.array,
     ):
         normed_out = mx.fast.rms_norm(gdn_out, gdn_norm_w, 1e-6)
         gated = (nn.silu(z.astype(mx.float32)) * normed_out.astype(mx.float32)).astype(x.dtype)
         h = x + mx.quantized_matmul(
             gated.reshape(x.shape[0], x.shape[1], 2048),
-            out_qw, scales=out_qs, biases=out_qb, transpose=True, group_size=64, bits=8,
+            out_qw,
+            scales=out_qs,
+            biases=out_qb,
+            transpose=True,
+            group_size=64,
+            bits=8,
         )
         mlp_in = mx.fast.rms_norm(h, post_norm_w, 1e-6)
-        gu = mx.quantized_matmul(mlp_in, gu_qw, scales=gu_qs, biases=gu_qb, transpose=True, group_size=64, bits=8)
+        gu = mx.quantized_matmul(
+            mlp_in, gu_qw, scales=gu_qs, biases=gu_qb, transpose=True, group_size=64, bits=8
+        )
         gate, up = mx.split(gu, 2, axis=-1)
         return h + mx.quantized_matmul(
-            swiglu(gate, up), dn_qw, scales=dn_qs, biases=dn_qb, transpose=True, group_size=64, bits=8,
+            swiglu(gate, up),
+            dn_qw,
+            scales=dn_qs,
+            biases=dn_qb,
+            transpose=True,
+            group_size=64,
+            bits=8,
         )
 
     @mx.compile
     def _compiled_attn_epilogue_mlp_q8(
-        x: mx.array, attn_out: mx.array, gate: mx.array,
-        o_qw: mx.array, o_qs: mx.array, o_qb: mx.array,
+        x: mx.array,
+        attn_out: mx.array,
+        gate: mx.array,
+        o_qw: mx.array,
+        o_qs: mx.array,
+        o_qb: mx.array,
         post_norm_w: mx.array,
-        gu_qw: mx.array, gu_qs: mx.array, gu_qb: mx.array,
-        dn_qw: mx.array, dn_qs: mx.array, dn_qb: mx.array,
+        gu_qw: mx.array,
+        gu_qs: mx.array,
+        gu_qb: mx.array,
+        dn_qw: mx.array,
+        dn_qs: mx.array,
+        dn_qb: mx.array,
     ):
         h = x + mx.quantized_matmul(
             attn_out * mx.sigmoid(gate),
-            o_qw, scales=o_qs, biases=o_qb, transpose=True, group_size=64, bits=8,
+            o_qw,
+            scales=o_qs,
+            biases=o_qb,
+            transpose=True,
+            group_size=64,
+            bits=8,
         )
         mlp_in = mx.fast.rms_norm(h, post_norm_w, 1e-6)
-        gu = mx.quantized_matmul(mlp_in, gu_qw, scales=gu_qs, biases=gu_qb, transpose=True, group_size=64, bits=8)
+        gu = mx.quantized_matmul(
+            mlp_in, gu_qw, scales=gu_qs, biases=gu_qb, transpose=True, group_size=64, bits=8
+        )
         g, u = mx.split(gu, 2, axis=-1)
         return h + mx.quantized_matmul(
-            swiglu(g, u), dn_qw, scales=dn_qs, biases=dn_qb, transpose=True, group_size=64, bits=8,
+            swiglu(g, u),
+            dn_qw,
+            scales=dn_qs,
+            biases=dn_qb,
+            transpose=True,
+            group_size=64,
+            bits=8,
         )
 
     @mx.compile
-    def _compiled_target_head_argmax_q8(normed_h: mx.array, h_qw: mx.array, h_qs: mx.array, h_qb: mx.array):
-        logits = mx.quantized_matmul(normed_h, h_qw, scales=h_qs, biases=h_qb, transpose=True, group_size=64, bits=8)
+    def _compiled_target_head_argmax_q8(
+        normed_h: mx.array, h_qw: mx.array, h_qs: mx.array, h_qb: mx.array
+    ):
+        logits = mx.quantized_matmul(
+            normed_h, h_qw, scales=h_qs, biases=h_qb, transpose=True, group_size=64, bits=8
+        )
         return mx.argmax(logits, axis=-1).astype(mx.int32)
 
     @mx.compile
     def _compiled_mtp_prologue_q8(
-        tok_emb: mx.array, target_hidden: mx.array,
-        pfn_e_w: mx.array, pfn_h_w: mx.array,
-        fc_qw: mx.array, fc_qs: mx.array, fc_qb: mx.array,
+        tok_emb: mx.array,
+        target_hidden: mx.array,
+        pfn_e_w: mx.array,
+        pfn_h_w: mx.array,
+        fc_qw: mx.array,
+        fc_qs: mx.array,
+        fc_qb: mx.array,
         in_norm_w: mx.array,
-        qkv_qw: mx.array, qkv_qs: mx.array, qkv_qb: mx.array,
-        qn_w: mx.array, kn_w: mx.array,
+        qkv_qw: mx.array,
+        qkv_qs: mx.array,
+        qkv_qb: mx.array,
+        qn_w: mx.array,
+        kn_w: mx.array,
     ):
         B, S, _ = tok_emb.shape
-        cat = mx.concatenate([
-            mx.fast.rms_norm(tok_emb, pfn_e_w, 1e-6),
-            mx.fast.rms_norm(target_hidden, pfn_h_w, 1e-6),
-        ], axis=-1)
-        h = mx.quantized_matmul(cat, fc_qw, scales=fc_qs, biases=fc_qb, transpose=True, group_size=64, bits=8)
+        cat = mx.concatenate(
+            [
+                mx.fast.rms_norm(tok_emb, pfn_e_w, 1e-6),
+                mx.fast.rms_norm(target_hidden, pfn_h_w, 1e-6),
+            ],
+            axis=-1,
+        )
+        h = mx.quantized_matmul(
+            cat, fc_qw, scales=fc_qs, biases=fc_qb, transpose=True, group_size=64, bits=8
+        )
         normed = mx.fast.rms_norm(h, in_norm_w, 1e-6)
-        qkv = mx.quantized_matmul(normed, qkv_qw, scales=qkv_qs, biases=qkv_qb, transpose=True, group_size=64, bits=8)
+        qkv = mx.quantized_matmul(
+            normed, qkv_qw, scales=qkv_qs, biases=qkv_qb, transpose=True, group_size=64, bits=8
+        )
         q_proj_out, keys, values = mx.split(qkv, [4096, 4608], axis=-1)
         queries, gate = mx.split(q_proj_out.reshape(B, S, 8, 512), 2, axis=-1)
         gate = gate.reshape(B, S, 2048)
@@ -672,9 +778,15 @@ def _build_dispatcher(
 
     @mx.compile
     def _compiled_shortlist_q4_argmax(
-        h_last: mx.array, qw: mx.array, qs: mx.array, qb: mx.array, shortlist_ids: mx.array,
+        h_last: mx.array,
+        qw: mx.array,
+        qs: mx.array,
+        qb: mx.array,
+        shortlist_ids: mx.array,
     ):
-        logits = mx.quantized_matmul(h_last, qw, scales=qs, biases=qb, transpose=True, group_size=64, bits=4)
+        logits = mx.quantized_matmul(
+            h_last, qw, scales=qs, biases=qb, transpose=True, group_size=64, bits=4
+        )
         idx = mx.argmax(logits, axis=-1)
         return shortlist_ids[idx]
 
@@ -687,13 +799,17 @@ def _build_dispatcher(
             self.max_pixels = min(int(image_processor.max_pixels), XIAOMI_TRAINED_MAX_PIXELS)
             self.max_entries = max(0, int(max_entries))
             w5d = vt.patch_embed.proj.weight
-            w_folded_f32 = (w5d[:, 0].astype(mx.float32) + w5d[:, 1].astype(mx.float32)).reshape(w5d.shape[0], -1)
+            w_folded_f32 = (w5d[:, 0].astype(mx.float32) + w5d[:, 1].astype(mx.float32)).reshape(
+                w5d.shape[0], -1
+            )
             self.patch_w_T = mx.contiguous(w_folded_f32.astype(w5d.dtype).T)
             self.patch_b = vt.patch_embed.proj.bias
             self.dtype = w5d.dtype
             mx.eval(self.patch_w_T, self.patch_b)
             self._geom_cache: dict[tuple[int, int], tuple[mx.array, mx.array, mx.array]] = {}
-            self._feat_cache: OrderedDict[tuple[str, int, int], tuple[mx.array, int, int]] = OrderedDict()
+            self._feat_cache: OrderedDict[tuple[str, int, int], tuple[mx.array, int, int]] = (
+                OrderedDict()
+            )
 
         def _get_geom(self, h_patches: int, w_patches: int):
             key = (h_patches, w_patches)
@@ -715,24 +831,32 @@ def _build_dispatcher(
             base_h = h_fl * num_side
             base_hc = h_cl * num_side
 
-            idx_tensor = mx.stack([
-                (base_h[:, None] + w_fl[None, :]).reshape(-1),
-                (base_h[:, None] + w_cl[None, :]).reshape(-1),
-                (base_hc[:, None] + w_fl[None, :]).reshape(-1),
-                (base_hc[:, None] + w_cl[None, :]).reshape(-1),
-            ], axis=0)
-            weight_tensor = mx.stack([
-                ((1 - dh)[:, None] * (1 - dw)[None, :]).reshape(-1),
-                ((1 - dh)[:, None] * dw[None, :]).reshape(-1),
-                (dh[:, None] * (1 - dw)[None, :]).reshape(-1),
-                (dh[:, None] * dw[None, :]).reshape(-1),
-            ], axis=0).astype(vt.pos_embed.weight.dtype)
+            idx_tensor = mx.stack(
+                [
+                    (base_h[:, None] + w_fl[None, :]).reshape(-1),
+                    (base_h[:, None] + w_cl[None, :]).reshape(-1),
+                    (base_hc[:, None] + w_fl[None, :]).reshape(-1),
+                    (base_hc[:, None] + w_cl[None, :]).reshape(-1),
+                ],
+                axis=0,
+            )
+            weight_tensor = mx.stack(
+                [
+                    ((1 - dh)[:, None] * (1 - dw)[None, :]).reshape(-1),
+                    ((1 - dh)[:, None] * dw[None, :]).reshape(-1),
+                    (dh[:, None] * (1 - dw)[None, :]).reshape(-1),
+                    (dh[:, None] * dw[None, :]).reshape(-1),
+                ],
+                axis=0,
+            ).astype(vt.pos_embed.weight.dtype)
 
             pos_embeds = vt.pos_embed(idx_tensor) * weight_tensor[:, :, None]
             pos_embeds = pos_embeds[0] + pos_embeds[1] + pos_embeds[2] + pos_embeds[3]
             feature_dim = pos_embeds.shape[-1]
             pos_embeds = (
-                pos_embeds.reshape(h_patches // merge, merge, w_patches // merge, merge, feature_dim)
+                pos_embeds.reshape(
+                    h_patches // merge, merge, w_patches // merge, merge, feature_dim
+                )
                 .transpose(0, 2, 1, 3, 4)
                 .reshape(-1, feature_dim)
             )
@@ -745,14 +869,22 @@ def _build_dispatcher(
             self._geom_cache[key] = (pos_embeds, cos, sin)
             return pos_embeds, cos, sin
 
-        def encode_pil(self, img: Image.Image, *, digest: str | None = None) -> tuple[mx.array, int, int]:
-            cache_key = (digest, self.min_pixels, self.max_pixels) if (digest and self.max_entries > 0) else None
+        def encode_pil(
+            self, img: Image.Image, *, digest: str | None = None
+        ) -> tuple[mx.array, int, int]:
+            cache_key = (
+                (digest, self.min_pixels, self.max_pixels)
+                if (digest and self.max_entries > 0)
+                else None
+            )
             if cache_key is not None and cache_key in self._feat_cache:
                 self._feat_cache.move_to_end(cache_key)
                 return self._feat_cache[cache_key]
 
             w, h = img.size
-            rh, rw = smart_resize(h, w, factor=32, min_pixels=self.min_pixels, max_pixels=self.max_pixels)
+            rh, rw = smart_resize(
+                h, w, factor=32, min_pixels=self.min_pixels, max_pixels=self.max_pixels
+            )
             if (rw, rh) != (w, h):
                 img = img.resize((rw, rh), Image.Resampling.BICUBIC)
             u8 = mx.array(np.asarray(img, dtype=np.uint8))
@@ -770,7 +902,11 @@ def _build_dispatcher(
             seq_len = hidden.shape[0]
             for blk in self.vt.blocks:
                 norm1 = blk.norm1(hidden)
-                qkv = blk.attn.qkv(norm1).reshape(seq_len, 3, blk.attn.num_heads, blk.attn.head_dim).transpose(1, 0, 2, 3)
+                qkv = (
+                    blk.attn.qkv(norm1)
+                    .reshape(seq_len, 3, blk.attn.num_heads, blk.attn.head_dim)
+                    .transpose(1, 0, 2, 3)
+                )
                 q, k, v = mx.split(qkv, 3, axis=0)
                 q, k = _vision_apply_rope(q, k, cos, sin)
                 q = q.transpose(0, 2, 1, 3)
@@ -817,16 +953,26 @@ def _build_dispatcher(
         if build_fused_solo:
             for layer in lm.model.layers:
                 mlp = layer.mlp
-                w_gu = mx.contiguous(mx.concatenate([mlp.gate_proj.weight, mlp.up_proj.weight], axis=0))
+                w_gu = mx.contiguous(
+                    mx.concatenate([mlp.gate_proj.weight, mlp.up_proj.weight], axis=0)
+                )
                 mlp._gu_q = mx.quantize(w_gu, group_size=64, bits=8)
                 mlp._dn_q = mx.quantize(mlp.down_proj.weight, group_size=64, bits=8)
                 to_eval.extend([*mlp._gu_q, *mlp._dn_q])
 
                 if layer.is_linear:
                     la = layer.linear_attn
-                    w_all = mx.contiguous(mx.concatenate([
-                        la.in_proj_qkv.weight, la.in_proj_z.weight, la.in_proj_b.weight, la.in_proj_a.weight,
-                    ], axis=0))
+                    w_all = mx.contiguous(
+                        mx.concatenate(
+                            [
+                                la.in_proj_qkv.weight,
+                                la.in_proj_z.weight,
+                                la.in_proj_b.weight,
+                                la.in_proj_a.weight,
+                            ],
+                            axis=0,
+                        )
+                    )
                     cw = la.conv1d.weight[:, :, 0].T.astype(mx.float32)
                     la._w0 = mx.contiguous(cw[0:1, :][None, ...])
                     la._w1 = mx.contiguous(cw[1:2, :][None, ...])
@@ -836,14 +982,25 @@ def _build_dispatcher(
                     la._dt_bias_f32 = la.dt_bias.astype(mx.float32)
                     la._in_q = mx.quantize(w_all, group_size=64, bits=8)
                     la._out_q = mx.quantize(la.out_proj.weight, group_size=64, bits=8)
-                    to_eval.extend([
-                        la._w0, la._w1, la._w2, la._w3,
-                        la._neg_exp_A, la._dt_bias_f32,
-                        *la._in_q, *la._out_q,
-                    ])
+                    to_eval.extend(
+                        [
+                            la._w0,
+                            la._w1,
+                            la._w2,
+                            la._w3,
+                            la._neg_exp_A,
+                            la._dt_bias_f32,
+                            *la._in_q,
+                            *la._out_q,
+                        ]
+                    )
                 else:
                     sa = layer.self_attn
-                    w_qkv = mx.contiguous(mx.concatenate([sa.q_proj.weight, sa.k_proj.weight, sa.v_proj.weight], axis=0))
+                    w_qkv = mx.contiguous(
+                        mx.concatenate(
+                            [sa.q_proj.weight, sa.k_proj.weight, sa.v_proj.weight], axis=0
+                        )
+                    )
                     sa._qkv_q = mx.quantize(w_qkv, group_size=64, bits=8)
                     sa._o_q = mx.quantize(sa.o_proj.weight, group_size=64, bits=8)
                     to_eval.extend([*sa._qkv_q, *sa._o_q])
@@ -879,8 +1036,13 @@ def _build_dispatcher(
 
         def target_logits(self, normed_h: mx.array) -> mx.array:
             return mx.quantized_matmul(
-                normed_h, self.head_q[0], scales=self.head_q[1], biases=self.head_q[2],
-                transpose=True, group_size=64, bits=8,
+                normed_h,
+                self.head_q[0],
+                scales=self.head_q[1],
+                biases=self.head_q[2],
+                transpose=True,
+                group_size=64,
+                bits=8,
             )
 
         def forward(
@@ -898,7 +1060,9 @@ def _build_dispatcher(
             fa_cache = cache[self.model.fa_idx]
             cache_offset = fa_cache.offset
             if position_ids is None:
-                pos = mx.arange(cache_offset + rope_delta, cache_offset + rope_delta + S, dtype=mx.int32)
+                pos = mx.arange(
+                    cache_offset + rope_delta, cache_offset + rope_delta + S, dtype=mx.int32
+                )
                 position_ids = mx.broadcast_to(pos[None, None, :], (3, B, S))
 
             fa_mask = "causal" if S > 1 else None
@@ -916,64 +1080,116 @@ def _build_dispatcher(
 
                     if record_gdn_states:
                         q, k, v, z, a, b, conv_input = _compiled_gdn_verify_prologue_q8(
-                            h, layer.input_layernorm.weight, *la._in_q,
-                            conv_state, la._w0, la._w1, la._w2, la._w3,
+                            h,
+                            layer.input_layernorm.weight,
+                            *la._in_q,
+                            conv_state,
+                            la._w0,
+                            la._w1,
+                            la._w2,
+                            la._w3,
                         )
                         gdn_out, final_ssm, step_ssms = gated_delta_update_with_states(
-                            q, k, v, a, b, la.A_log, la.dt_bias,
-                            state=ssm_state, mask=None, use_kernel=True, state_steps=max(1, S - 1),
+                            q,
+                            k,
+                            v,
+                            a,
+                            b,
+                            la.A_log,
+                            la.dt_bias,
+                            state=ssm_state,
+                            mask=None,
+                            use_kernel=True,
+                            state_steps=max(1, S - 1),
                         )
                         gdn_snapshots.append((conv_input, step_ssms))
                         c[0], c[1] = conv_input[:, -3:, :], final_ssm
                     elif S <= 4:
                         q, k, v, z, g, beta, conv_input = _compiled_gdn_step_prologue_q8(
-                            h, layer.input_layernorm.weight, *la._in_q,
-                            conv_state, la._w0, la._w1, la._w2, la._w3,
-                            la._neg_exp_A, la._dt_bias_f32,
+                            h,
+                            layer.input_layernorm.weight,
+                            *la._in_q,
+                            conv_state,
+                            la._w0,
+                            la._w1,
+                            la._w2,
+                            la._w3,
+                            la._neg_exp_A,
+                            la._dt_bias_f32,
                         )
                         gdn_out, new_ssm = gated_delta_kernel(q, k, v, g, beta, ssm_state, None)
                         c[0], c[1] = conv_input[:, -3:, :], new_ssm
                     else:
                         normed = mx.fast.rms_norm(h, layer.input_layernorm.weight, 1e-6)
                         proj = mx.quantized_matmul(
-                            normed, la._in_q[0], scales=la._in_q[1], biases=la._in_q[2],
-                            transpose=True, group_size=64, bits=8,
+                            normed,
+                            la._in_q[0],
+                            scales=la._in_q[1],
+                            biases=la._in_q[2],
+                            transpose=True,
+                            group_size=64,
+                            bits=8,
                         )
                         mixed_qkv, z_flat, b, a = mx.split(proj, [6144, 8192, 8208], axis=-1)
                         z = z_flat.reshape(B, S, 16, 128)
                         conv_input = mx.concatenate([conv_state, mixed_qkv], axis=1)
                         conv_out = nn.silu(la.conv1d(conv_input))
                         q_raw, k_raw, v_raw = mx.split(conv_out, [2048, 4096], axis=-1)
-                        inv_scale = 128 ** -0.5
-                        q = (inv_scale ** 2) * mx.fast.rms_norm(q_raw.reshape(B, S, 16, 128), None, 1e-6)
+                        inv_scale = 128**-0.5
+                        q = (inv_scale**2) * mx.fast.rms_norm(
+                            q_raw.reshape(B, S, 16, 128), None, 1e-6
+                        )
                         k = inv_scale * mx.fast.rms_norm(k_raw.reshape(B, S, 16, 128), None, 1e-6)
                         v = v_raw.reshape(B, S, 16, 128)
-                        g = mx.exp(la._neg_exp_A * nn.softplus(a.astype(mx.float32) + la._dt_bias_f32))
+                        g = mx.exp(
+                            la._neg_exp_A * nn.softplus(a.astype(mx.float32) + la._dt_bias_f32)
+                        )
                         beta = mx.sigmoid(b)
                         gdn_out, new_ssm = gated_delta_kernel(q, k, v, g, beta, ssm_state, None)
                         c[0], c[1] = conv_input[:, -3:, :], new_ssm
 
                     h = _compiled_gdn_epilogue_mlp_q8(
-                        h, gdn_out, z, la.norm.weight, *la._out_q,
-                        layer.post_attention_layernorm.weight, *mlp._gu_q, *mlp._dn_q,
+                        h,
+                        gdn_out,
+                        z,
+                        la.norm.weight,
+                        *la._out_q,
+                        layer.post_attention_layernorm.weight,
+                        *mlp._gu_q,
+                        *mlp._dn_q,
                     )
                 else:
                     sa = layer.self_attn
                     queries, keys, values, gate = _compiled_attn_prologue_q8(
-                        h, layer.input_layernorm.weight, *sa._qkv_q, sa.q_norm.weight, sa.k_norm.weight,
+                        h,
+                        layer.input_layernorm.weight,
+                        *sa._qkv_q,
+                        sa.q_norm.weight,
+                        sa.k_norm.weight,
                     )
-                    queries, keys = sa.rotary_emb.apply_rotary(queries, keys, position_ids, unsqueeze_dim=1)
+                    queries, keys = sa.rotary_emb.apply_rotary(
+                        queries, keys, position_ids, unsqueeze_dim=1
+                    )
                     keys, values = c.update_and_fetch(keys, values)
-                    attn_out = scaled_dot_product_attention(queries, keys, values, cache=c, scale=sa.scale, mask=fa_mask)
+                    attn_out = scaled_dot_product_attention(
+                        queries, keys, values, cache=c, scale=sa.scale, mask=fa_mask
+                    )
                     attn_out = attn_out.transpose(0, 2, 1, 3).reshape(B, S, 2048)
                     h = _compiled_attn_epilogue_mlp_q8(
-                        h, attn_out, gate, *sa._o_q,
-                        layer.post_attention_layernorm.weight, *mlp._gu_q, *mlp._dn_q,
+                        h,
+                        attn_out,
+                        gate,
+                        *sa._o_q,
+                        layer.post_attention_layernorm.weight,
+                        *mlp._gu_q,
+                        *mlp._dn_q,
                     )
 
             return self.model.norm(h), gdn_snapshots
 
-        def rollback_to(self, cache: list, gdn_snapshots: list, accepted_count: int, total_verified: int) -> None:
+        def rollback_to(
+            self, cache: list, gdn_snapshots: list, accepted_count: int, total_verified: int
+        ) -> None:
             keep = accepted_count + 1
             trim = total_verified - keep
             if trim <= 0:
@@ -1002,7 +1218,9 @@ def _build_dispatcher(
             layer = drafter.layers[0]
             sa = layer.self_attn
             mlp = layer.mlp
-            w_qkv = mx.contiguous(mx.concatenate([sa.q_proj.weight, sa.k_proj.weight, sa.v_proj.weight], axis=0))
+            w_qkv = mx.contiguous(
+                mx.concatenate([sa.q_proj.weight, sa.k_proj.weight, sa.v_proj.weight], axis=0)
+            )
             w_gu = mx.contiguous(mx.concatenate([mlp.gate_proj.weight, mlp.up_proj.weight], axis=0))
             self.qkv_q8 = mx.quantize(w_qkv, group_size=64, bits=8)
             self.o_q8 = mx.quantize(sa.o_proj.weight, group_size=64, bits=8)
@@ -1021,24 +1239,33 @@ def _build_dispatcher(
             layer = self.drafter.layers[0]
             sa = layer.self_attn
             h, queries, keys, values, gate = _compiled_mtp_prologue_q8(
-                tok_emb, target_hidden,
+                tok_emb,
+                target_hidden,
                 self.drafter.pre_fc_norm_embedding.weight,
                 self.drafter.pre_fc_norm_hidden.weight,
                 *self.fc_q8,
                 layer.input_layernorm.weight,
                 *self.qkv_q8,
-                sa.q_norm.weight, sa.k_norm.weight,
+                sa.q_norm.weight,
+                sa.k_norm.weight,
             )
             pos = mx.arange(self.next_pos, self.next_pos + S, dtype=mx.int32)
             pos_ids = mx.broadcast_to(pos[None, None, :], (3, B, S))
             queries, keys = sa.rotary_emb.apply_rotary(queries, keys, pos_ids, unsqueeze_dim=1)
             keys, values = self.kv_cache.update_and_fetch(keys, values)
             mask = "causal" if S > 1 else None
-            attn_out = scaled_dot_product_attention(queries, keys, values, cache=self.kv_cache, scale=sa.scale, mask=mask)
+            attn_out = scaled_dot_product_attention(
+                queries, keys, values, cache=self.kv_cache, scale=sa.scale, mask=mask
+            )
             attn_out = attn_out.transpose(0, 2, 1, 3).reshape(B, S, 2048)
             h = _compiled_attn_epilogue_mlp_q8(
-                h, attn_out, gate, *self.o_q8,
-                layer.post_attention_layernorm.weight, *self.gu_q8, *self.dn_q8,
+                h,
+                attn_out,
+                gate,
+                *self.o_q8,
+                layer.post_attention_layernorm.weight,
+                *self.gu_q8,
+                *self.dn_q8,
             )
             self.next_pos += S
             return mx.fast.rms_norm(h, self.drafter.norm.weight, 1e-6)
@@ -1046,10 +1273,14 @@ def _build_dispatcher(
         def _draft_argmax(self, h_last: mx.array) -> mx.array:
             return _compiled_shortlist_q4_argmax(h_last, *self.short_q4, self.shortlist_ids)
 
-        def prefill(self, input_ids: mx.array, target_hidden: mx.array, bonus_tok_arr: mx.array) -> None:
+        def prefill(
+            self, input_ids: mx.array, target_hidden: mx.array, bonus_tok_arr: mx.array
+        ) -> None:
             self.kv_cache = KVCache()
             self.next_pos = 0
-            shifted = mx.concatenate([input_ids[:, 1:].astype(mx.int32), bonus_tok_arr.astype(mx.int32)], axis=1)
+            shifted = mx.concatenate(
+                [input_ids[:, 1:].astype(mx.int32), bonus_tok_arr.astype(mx.int32)], axis=1
+            )
             h = self._forward_layers(shifted, target_hidden[:, : shifted.shape[1], :])
             h_last = h[:, -1:, :]
             self.seed_tok_arr = self._draft_argmax(h_last)
@@ -1095,7 +1326,9 @@ def _build_dispatcher(
             self.seed_hidden = h_last
 
     build_solo = not low_memory
-    fast_vis = FastVisionWrapper(model.vision_tower, processor.image_processor, max_entries=vision_cache_size)
+    fast_vis = FastVisionWrapper(
+        model.vision_tower, processor.image_processor, max_entries=vision_cache_size
+    )
     _prepare_dual_engine_weights(model.language_model, build_fused_solo=build_solo)
     runner = SurgicalQwenRunner(model.language_model) if build_solo else None
 
@@ -1109,14 +1342,25 @@ def _build_dispatcher(
                     split_qwen3_5_mtp(mtp_src, mtp_dir)
                     drafter_raw, _ = load_drafter(mtp_dir)
                     shortlist_ids = _build_slc_shortlist_ids(processor.tokenizer, max_vocab=65536)
-                    mtp = SLCResidentMTPDrafter(drafter_raw, model.language_model.model.embed_tokens, shortlist_ids)
+                    mtp = SLCResidentMTPDrafter(
+                        drafter_raw, model.language_model.model.embed_tokens, shortlist_ids
+                    )
                     del drafter_raw
-                print(f"xiaomi_mlx_server: dual-engine ready (SLC MTP from {mtp_src} + Ragged BatchGenerator B={max_batch_size})", flush=True)
+                print(
+                    f"xiaomi_mlx_server: dual-engine ready (SLC MTP from {mtp_src} + Ragged BatchGenerator B={max_batch_size})",
+                    flush=True,
+                )
             except Exception as exc:  # noqa: BLE001
-                print(f"xiaomi_mlx_server: MTP drafter skipped ({exc}); using BatchGenerator + S=1", flush=True)
+                print(
+                    f"xiaomi_mlx_server: MTP drafter skipped ({exc}); using BatchGenerator + S=1",
+                    flush=True,
+                )
                 mtp = None
         else:
-            print(f"xiaomi_mlx_server: no local MTP weights; using Ragged BatchGenerator B={max_batch_size}", flush=True)
+            print(
+                f"xiaomi_mlx_server: no local MTP weights; using Ragged BatchGenerator B={max_batch_size}",
+                flush=True,
+            )
 
     eos_ids: set[int] = set()
     for e in (model.config.eos_token_id, model.config.text_config.eos_token_id):
@@ -1128,7 +1372,9 @@ def _build_dispatcher(
     tokenizer = processor.tokenizer
     img_tok_id = int(model.config.image_token_id)
 
-    def _prepare_multimodal_inputs(prompt_text: str, images: list[tuple[Any, str]], enable_thinking: bool):
+    def _prepare_multimodal_inputs(
+        prompt_text: str, images: list[tuple[Any, str]], enable_thinking: bool
+    ):
         vis_feats_list = []
         thw_list = []
         for img, digest in images:
@@ -1137,8 +1383,11 @@ def _build_dispatcher(
             thw_list.append([1, hp, wp])
 
         chat_str = apply_chat_template(
-            processor, config, _normalize_text(prompt_text),
-            num_images=len(images), enable_thinking=enable_thinking,
+            processor,
+            config,
+            _normalize_text(prompt_text),
+            num_images=len(images),
+            enable_thinking=enable_thinking,
         )
         raw_ids = tokenizer.encode(chat_str, add_special_tokens=False)
 
@@ -1170,7 +1419,9 @@ def _build_dispatcher(
         inputs_embeds = mx.concatenate(segments, axis=1) if len(segments) > 1 else segments[0]
 
         grid_thw = mx.array(thw_list, dtype=mx.int32)
-        pos_ids, rope_deltas = model.language_model.get_rope_index(input_ids, image_grid_thw=grid_thw)
+        pos_ids, rope_deltas = model.language_model.get_rope_index(
+            input_ids, image_grid_thw=grid_thw
+        )
         mx.eval(inputs_embeds, pos_ids, rope_deltas)
         return expanded_ids, input_ids, inputs_embeds, pos_ids, rope_deltas
 
@@ -1204,7 +1455,9 @@ def _build_dispatcher(
         use_turbo = _is_greedy_neutral(kwargs) and mtp is not None
 
         _expanded, input_ids, inputs_embeds, pos_ids, rope_deltas = _prepare_multimodal_inputs(
-            prompt_text, images, enable_thinking,
+            prompt_text,
+            images,
+            enable_thinking,
         )
         for im, _ in images:
             try:
@@ -1215,7 +1468,9 @@ def _build_dispatcher(
         rope_delta = int(rope_deltas.item())
         prompt_tokens = int(input_ids.shape[1])
         cache = runner.make_cache()
-        normed_pf, _ = runner.forward(input_ids, cache, inputs_embeds=inputs_embeds, position_ids=pos_ids)
+        normed_pf, _ = runner.forward(
+            input_ids, cache, inputs_embeds=inputs_embeds, position_ids=pos_ids
+        )
 
         if use_turbo:
             k_draft = 2
@@ -1225,11 +1480,18 @@ def _build_dispatcher(
             bonus_tok = int(first_tok_arr.item())
 
             if bonus_tok in eos_ids:
-                yield GenerationChunk(text="", prompt_tokens=prompt_tokens, generation_tokens=1, finish_reason="stop")
+                yield GenerationChunk(
+                    text="", prompt_tokens=prompt_tokens, generation_tokens=1, finish_reason="stop"
+                )
                 return
             if max_tokens <= 1:
                 text = tokenizer.decode([bonus_tok], skip_special_tokens=skip_special)
-                yield GenerationChunk(text=text, prompt_tokens=prompt_tokens, generation_tokens=1, finish_reason="length")
+                yield GenerationChunk(
+                    text=text,
+                    prompt_tokens=prompt_tokens,
+                    generation_tokens=1,
+                    finish_reason="length",
+                )
                 return
 
             generated: list[int] = [bonus_tok]
@@ -1245,7 +1507,10 @@ def _build_dispatcher(
 
                 verify_in = mx.concatenate([bonus_arr, draft_arr], axis=1)
                 v_hidden, gdn_snaps = runner.forward(
-                    verify_in, cache, rope_delta=rope_delta, record_gdn_states=True,
+                    verify_in,
+                    cache,
+                    rope_delta=rope_delta,
+                    record_gdn_states=True,
                 )
                 target_toks_arr = runner.target_argmax(v_hidden)
                 mx.eval(draft_arr, target_toks_arr, v_hidden)
@@ -1318,10 +1583,14 @@ def _build_dispatcher(
         # S=1 path (temperature > 0 or token penalties on a solo request).
         greedy_s1 = _is_greedy_neutral(kwargs)
         logits_processors = _make_req_logits_processors(kwargs)
-        sampler = None if greedy_s1 else make_sampler(
-            temp=float(kwargs.get("temperature") or 0.0),
-            top_p=float(kwargs.get("top_p") if kwargs.get("top_p") is not None else 1.0),
-            top_k=int(kwargs.get("top_k") or 0),
+        sampler = (
+            None
+            if greedy_s1
+            else make_sampler(
+                temp=float(kwargs.get("temperature") or 0.0),
+                top_p=float(kwargs.get("top_p") if kwargs.get("top_p") is not None else 1.0),
+                top_k=int(kwargs.get("top_k") or 0),
+            )
         )
         history_arr = input_ids[0]
 
@@ -1337,7 +1606,9 @@ def _build_dispatcher(
         mx.eval(tok_arr)
         cur_tok = int(tok_arr.item())
         if cur_tok in eos_ids:
-            yield GenerationChunk(text="", prompt_tokens=prompt_tokens, generation_tokens=1, finish_reason="stop")
+            yield GenerationChunk(
+                text="", prompt_tokens=prompt_tokens, generation_tokens=1, finish_reason="stop"
+            )
             return
 
         generated = [cur_tok]
@@ -1348,7 +1619,9 @@ def _build_dispatcher(
 
         while len(generated) < max_tokens and not stop_event.is_set():
             step_in = mx.array([[cur_tok]], dtype=mx.int32)
-            normed_h, _ = runner.forward(step_in, cache, rope_delta=rope_delta, record_gdn_states=False)
+            normed_h, _ = runner.forward(
+                step_in, cache, rope_delta=rope_delta, record_gdn_states=False
+            )
             tok_arr = _sample_from_hidden(normed_h)
             mx.eval(tok_arr)
             cur_tok = int(tok_arr.item())
@@ -1457,7 +1730,10 @@ def _build_dispatcher(
                 while pending and not draining and len(uid_map) < max_batch_size:
                     if uid_map and (
                         completed_in_wave >= _BATCH_RECYCLE_COMPLETIONS
-                        or (active_recycle_bytes is not None and mx.get_active_memory() >= active_recycle_bytes)
+                        or (
+                            active_recycle_bytes is not None
+                            and mx.get_active_memory() >= active_recycle_bytes
+                        )
                     ):
                         draining = True
                         break
@@ -1477,8 +1753,12 @@ def _build_dispatcher(
                         max_tok = max(1, int(kwargs.get("max_tokens") or 8192))
                         enable_thinking = bool(kwargs.get("enable_thinking", False))
                         skip_special = bool(kwargs.get("skip_special_tokens", True))
-                        expanded_ids, _inp, inputs_embeds, pos_ids, rope_deltas = _prepare_multimodal_inputs(
-                            prompt_text, images, enable_thinking,
+                        expanded_ids, _inp, inputs_embeds, pos_ids, rope_deltas = (
+                            _prepare_multimodal_inputs(
+                                prompt_text,
+                                images,
+                                enable_thinking,
+                            )
                         )
                         cand.payload = None
                         for im, _ in images:
@@ -1491,11 +1771,13 @@ def _build_dispatcher(
                         uids = bgen.insert(
                             [expanded_ids],
                             max_tokens=[max_tok],
-                            prompt_kwargs=[{
-                                "inputs_embeds": inputs_embeds,
-                                "position_ids": pos_ids,
-                                "rope_deltas": rope_deltas,
-                            }],
+                            prompt_kwargs=[
+                                {
+                                    "inputs_embeds": inputs_embeds,
+                                    "position_ids": pos_ids,
+                                    "rope_deltas": rope_deltas,
+                                }
+                            ],
                             logits_processors=[req_lps],
                         )
                         uid_map[uids[0]] = _BatchSlotState(
@@ -1548,29 +1830,42 @@ def _build_dispatcher(
                             bgen.remove(r.uid)
                         finish_reason = "length" if loop_broken else r.finish_reason
                         if finish_reason is not None:
-                            full_text = tokenizer.decode(st.generated, skip_special_tokens=st.skip_special)
-                            delta = full_text[st.emitted_chars:]
+                            full_text = tokenizer.decode(
+                                st.generated, skip_special_tokens=st.skip_special
+                            )
+                            delta = full_text[st.emitted_chars :]
                             gen_count = len(st.generated) + (1 if finish_reason == "stop" else 0)
-                            st.item.out_queue.put(GenerationChunk(
-                                text=delta,
-                                prompt_tokens=st.prompt_tokens,
-                                generation_tokens=gen_count,
-                                finish_reason=finish_reason,
-                            ))
+                            st.item.out_queue.put(
+                                GenerationChunk(
+                                    text=delta,
+                                    prompt_tokens=st.prompt_tokens,
+                                    generation_tokens=gen_count,
+                                    finish_reason=finish_reason,
+                                )
+                            )
                             st.item.out_queue.put(_DONE)
                             del uid_map[r.uid]
                             completed_in_wave += 1
                             mx.clear_cache()
-                        elif st.want_stream and len(st.generated) > 0 and len(st.generated) % 48 == 0:
-                            full_text = tokenizer.decode(st.generated, skip_special_tokens=st.skip_special)
-                            if not full_text.endswith("\ufffd") and len(full_text) > st.emitted_chars:
-                                delta = full_text[st.emitted_chars:]
+                        elif (
+                            st.want_stream and len(st.generated) > 0 and len(st.generated) % 48 == 0
+                        ):
+                            full_text = tokenizer.decode(
+                                st.generated, skip_special_tokens=st.skip_special
+                            )
+                            if (
+                                not full_text.endswith("\ufffd")
+                                and len(full_text) > st.emitted_chars
+                            ):
+                                delta = full_text[st.emitted_chars :]
                                 st.emitted_chars = len(full_text)
-                                st.item.out_queue.put(GenerationChunk(
-                                    text=delta,
-                                    prompt_tokens=st.prompt_tokens,
-                                    generation_tokens=len(st.generated),
-                                ))
+                                st.item.out_queue.put(
+                                    GenerationChunk(
+                                        text=delta,
+                                        prompt_tokens=st.prompt_tokens,
+                                        generation_tokens=len(st.generated),
+                                    )
+                                )
             except BaseException as exc:  # noqa: BLE001
                 _handle_metal_fault(exc)
                 for st in list(uid_map.values()):
@@ -1604,10 +1899,23 @@ def _build_dispatcher(
     dummy_img = Image.new("RGB", (64, 64), "white")
     noop_stop = threading.Event()
     if runner is not None and mtp is not None:
-        for _ in _run_solo_stream("Extract the text in the image.", [(dummy_img.copy(), "")], {"max_tokens": 6, "temperature": 0.0}, noop_stop):
+        for _ in _run_solo_stream(
+            "Extract the text in the image.",
+            [(dummy_img.copy(), "")],
+            {"max_tokens": 6, "temperature": 0.0},
+            noop_stop,
+        ):
             pass
     w_items = [
-        _WorkItem(("Extract the text in the image.", [(dummy_img.copy(), "")], {"max_tokens": 3, "temperature": 0.0}), queue.Queue(), noop_stop)
+        _WorkItem(
+            (
+                "Extract the text in the image.",
+                [(dummy_img.copy(), "")],
+                {"max_tokens": 3, "temperature": 0.0},
+            ),
+            queue.Queue(),
+            noop_stop,
+        )
         for _ in range(2)
     ]
     dummy_img.close()
@@ -1625,7 +1933,9 @@ def _build_dispatcher(
 
 def main() -> None:
     parser = argparse.ArgumentParser(description="Xiaomi-OCR-0 Dedicated MLX OpenAI Server")
-    parser.add_argument("--model", required=True, help="HF repo or local checkpoint directory to serve")
+    parser.add_argument(
+        "--model", required=True, help="HF repo or local checkpoint directory to serve"
+    )
     parser.add_argument("--host", default="127.0.0.1")
     parser.add_argument("--port", type=int, default=8080)
     parser.add_argument("--max-tokens", type=int, default=16384)
@@ -1682,14 +1992,22 @@ def main() -> None:
         )
         kwargs: dict[str, Any] = {
             "max_tokens": int(body.get("max_tokens") or args.max_tokens),
-            "temperature": float(body.get("temperature") if body.get("temperature") is not None else 0.0),
+            "temperature": float(
+                body.get("temperature") if body.get("temperature") is not None else 0.0
+            ),
             "enable_thinking": enable_thinking,
             "skip_special_tokens": True,
         }
         for key in (
-            "top_p", "top_k", "repetition_penalty", "presence_penalty",
-            "frequency_penalty", "repetition_context_size", "presence_context_size",
-            "frequency_context_size", "logit_bias",
+            "top_p",
+            "top_k",
+            "repetition_penalty",
+            "presence_penalty",
+            "frequency_penalty",
+            "repetition_context_size",
+            "presence_context_size",
+            "frequency_context_size",
+            "logit_bias",
         ):
             if body.get(key) is not None:
                 kwargs[key] = body[key]
@@ -1721,7 +2039,12 @@ def main() -> None:
         if not images:
             return JSONResponse(
                 status_code=400,
-                content={"error": {"message": "no image provided in messages", "type": "invalid_request_error"}},
+                content={
+                    "error": {
+                        "message": "no image provided in messages",
+                        "type": "invalid_request_error",
+                    }
+                },
             )
         kwargs = gen_kwargs(body)
         kwargs["stream"] = bool(body.get("stream"))
@@ -1730,7 +2053,9 @@ def main() -> None:
         created = int(time.time())
         cid = completion_id()
         stream_opts = body.get("stream_options")
-        include_usage = bool(stream_opts.get("include_usage")) if isinstance(stream_opts, dict) else False
+        include_usage = (
+            bool(stream_opts.get("include_usage")) if isinstance(stream_opts, dict) else False
+        )
 
         if not body.get("stream"):
             text_out = ""
@@ -1746,11 +2071,13 @@ def main() -> None:
                 "object": "chat.completion",
                 "created": created,
                 "model": model_id,
-                "choices": [{
-                    "index": 0,
-                    "message": {"role": "assistant", "content": text_out},
-                    "finish_reason": finish,
-                }],
+                "choices": [
+                    {
+                        "index": 0,
+                        "message": {"role": "assistant", "content": text_out},
+                        "finish_reason": finish,
+                    }
+                ],
                 "usage": {
                     "prompt_tokens": prompt_tokens,
                     "completion_tokens": completion_tokens,
@@ -1779,18 +2106,20 @@ def main() -> None:
                     yield _sse(chunk({"content": result.text}))
             yield _sse(chunk({}, finish or "stop"))
             if include_usage:
-                yield _sse({
-                    "id": cid,
-                    "object": "chat.completion.chunk",
-                    "created": created,
-                    "model": model_id,
-                    "choices": [],
-                    "usage": {
-                        "prompt_tokens": prompt_tokens,
-                        "completion_tokens": completion_tokens,
-                        "total_tokens": prompt_tokens + completion_tokens,
-                    },
-                })
+                yield _sse(
+                    {
+                        "id": cid,
+                        "object": "chat.completion.chunk",
+                        "created": created,
+                        "model": model_id,
+                        "choices": [],
+                        "usage": {
+                            "prompt_tokens": prompt_tokens,
+                            "completion_tokens": completion_tokens,
+                            "total_tokens": prompt_tokens + completion_tokens,
+                        },
+                    }
+                )
             yield "data: [DONE]\n\n"
 
         return StreamingResponse(event_stream(), media_type="text/event-stream")
