@@ -4,6 +4,7 @@ import { afterEach, expect, it, vi } from 'vitest'
 import { cleanup, render, screen, waitFor } from '@testing-library/react'
 import '@testing-library/jest-dom/vitest'
 import { MemoryRouter } from 'react-router'
+import { TestQueryProvider } from '../test/queryWrapper'
 import ResultsPage from './ResultsPage'
 
 const calls = vi.hoisted(() => ({ detail: 0 }))
@@ -28,7 +29,7 @@ vi.mock('../lib/api', () => ({
 afterEach(cleanup)
 
 it('updates the run picker when the run finishes', async () => {
-  render(<MemoryRouter initialEntries={['/risultati?project=1&run=24']}><ResultsPage /></MemoryRouter>)
+  render(<TestQueryProvider><MemoryRouter initialEntries={['/risultati?project=1&run=24']}><ResultsPage /></MemoryRouter></TestQueryProvider>)
   const option = await screen.findByRole('option', { name: /#24/ })
   expect(option).toHaveTextContent('0/1')
   await waitFor(() => expect(screen.getByRole('option', { name: /#24/ })).toHaveTextContent('1/1'), { timeout: 6000 })

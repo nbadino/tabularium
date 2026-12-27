@@ -1,9 +1,11 @@
 import { useEffect, useMemo, useRef, useState } from 'react'
+import { useQuery, useQueryClient } from '@tanstack/react-query'
 import { takeUpload } from '../app/pendingUpload'
 import { projectPath } from '../app/projectPaths'
 import type { InputHTMLAttributes, ReactNode } from 'react'
 import { Link, useNavigate, useParams, useSearchParams } from 'react-router'
 import { apiDelete, apiGet, apiPatch, apiPost, apiPut } from '../lib/api'
+import { POLLING_QUERY_DEFAULTS, queryKeys } from '../lib/queries'
 import { MANUAL_PAGE_STATUSES, PAGE_TYPES } from '../lib/types'
 import type { PageItem, PrefillEngines, Project, RecognitionRun, ScanReport, UploadCheck } from '../lib/types'
 import { pageTypeLabel, pages as pagesN, statusLabel, STATUS_TONE } from '../lib/vocab'
@@ -72,6 +74,7 @@ export default function ProjectDetailPage() {
   const auth = useAuth()
   const reportUserId = auth.user?.id ?? 'local'
   const [scanProgress, setScanProgress] = useState<{ current: number; total: number; file?: string }>({ current: 0, total: 0 })
+  const queryClient = useQueryClient()
   const [report, setReport] = useState<ScanReport | null>(() => loadReport(reportUserId, projectId))
   const [error, setError] = useState<unknown>(null)
   const [confirmingDelete, setConfirmingDelete] = useState(false)
@@ -394,20 +397,27 @@ export default function ProjectDetailPage() {
   // Pages are committed in blocks during an import: refresh the list while one runs,
   // so they appear as they are created.
   const importing = uploading || zipJob?.job.phase === 'registering' || iiifJob != null
-  // Only the pages created since the last poll travel, not the whole list again.
-  const pollNewPages = async () => {
-    const r = await apiGet<{ items: PageItem[] }>(`/projects/${projectId}/pages?after_id=${lastPageId(pagesRef.current)}`)
-    setPages((cur) => mergeNewPages(cur, r.items))
-  }
   const pagesRef = useRef(pages)
   pagesRef.current = pages
-  const pollNewPagesRef = useRef(pollNewPages)
-  pollNewPagesRef.current = pollNewPages
-  useEffect(() => {
-    if (!importing) return
-    const timer = window.setInterval(() => { void pollNewPagesRef.current().catch(() => undefined) }, 3000)
-    return () => window.clearInterval(timer)
-  }, [importing])
+  const [importPollStart] = useState(() => Date.now())
+  // Only the pages created since the last poll travel, not the whole list again.
+  useQuery({
+    queryKey: queryKeys.projectNewPages(projectId),
+    enabled: importing,
+    queryFn: async ({ signal }) => {
+      const r = await apiGet<{ items: PageItem[] }>(
+        `/projects/${projectId}/pages?after_id=${lastPageId(pagesRef.current)}`,
+        { signal },
+      )
+      setPages((cur) => mergeNewPages(cur, r.items))
+      return r.items
+    },
+    initialData: [],
+    initialDataUpdatedAt: importPollStart,
+    refetchInterval: importing ? 3000 : false,
+    ...POLLING_QUERY_DEFAULTS,
+    staleTime: 3000,
+  })
 
   // Bulk approval: `pageIds` null = all the project's pages. Without `approveDrafts` the pages
   // with unverified drafts are left out; with the flag the drafts are confirmed (they become
@@ -446,6 +456,7 @@ export default function ProjectDetailPage() {
         model_mode: 'native',
         stop_policy: canAdminister && engine === 'model' ? 'disable_inference' : 'none',
       })
+      void queryClient.invalidateQueries({ queryKey: queryKeys.recognitionRuns })
       navigate(projectPath(projectId, `riconoscimenti/${run.id}`))
     } catch (e) {
       setError(e)

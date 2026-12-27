@@ -149,9 +149,9 @@ export function setInference(patch: Partial<InferenceCfg>): void {
 }
 
 /** Load the effective configuration from the backend */
-export async function syncInferenceFromBackend(): Promise<InferenceCfg> {
+export async function syncInferenceFromBackend(signal?: AbortSignal): Promise<InferenceCfg> {
   try {
-    const res = await apiGet<InferenceConfig>('/system/inference')
+    const res = await apiGet<InferenceConfig>('/system/inference', signal ? { signal } : undefined)
     current = {
       ...current,
       enabled: res.enabled ?? true,
@@ -172,7 +172,8 @@ export async function syncInferenceFromBackend(): Promise<InferenceCfg> {
     }
     notify()
     return current
-  } catch {
+  } catch (e) {
+    if (signal?.aborted || (e instanceof Error && e.name === 'AbortError')) throw e
     return current
   }
 }
@@ -244,31 +245,38 @@ export async function toggleInferenceEnabled(enabled: boolean): Promise<Inferenc
 }
 
 /** Run a real-time connection test against the given endpoint */
-export async function testInferenceConnection(opts: {
-  url: string
-  model?: string
-  apiKey?: string
-  extraHeaders?: Record<string, string>
-  timeout?: number
-  /**
-   * The endpoint's adapter: it decides the protocol of the test (OpenAI vs Google
-   * `generateContent`). Omitted = the historical OpenAI test.
-   */
-  adapterId?: string
-  provider?: string
-  /** Use the key in the vault without asking the browser for a new one. */
-  useSavedCredentials?: boolean
-}): Promise<InferenceTestResult> {
-  return apiPost<InferenceTestResult>('/system/inference/test', {
-    url: opts.url.trim(),
-    model: opts.model?.trim() || 'MonkeyOCRv2',
-    api_key: opts.apiKey?.trim() || '',
-    extra_headers: opts.extraHeaders ?? {},
-    timeout: opts.timeout ?? 10,
-    adapter_id: opts.adapterId,
-    provider: opts.provider,
-    use_saved_credentials: opts.useSavedCredentials ?? false,
-  })
+export async function testInferenceConnection(
+  opts: {
+    url: string
+    model?: string
+    apiKey?: string
+    extraHeaders?: Record<string, string>
+    timeout?: number
+    /**
+     * The endpoint's adapter: it decides the protocol of the test (OpenAI vs Google
+     * `generateContent`). Omitted = the historical OpenAI test.
+     */
+    adapterId?: string
+    provider?: string
+    /** Use the key in the vault without asking the browser for a new one. */
+    useSavedCredentials?: boolean
+  },
+  signal?: AbortSignal,
+): Promise<InferenceTestResult> {
+  return apiPost<InferenceTestResult>(
+    '/system/inference/test',
+    {
+      url: opts.url.trim(),
+      model: opts.model?.trim() || 'MonkeyOCRv2',
+      api_key: opts.apiKey?.trim() || '',
+      extra_headers: opts.extraHeaders ?? {},
+      timeout: opts.timeout ?? 10,
+      adapter_id: opts.adapterId,
+      provider: opts.provider,
+      use_saved_credentials: opts.useSavedCredentials ?? false,
+    },
+    signal ? { signal } : undefined,
+  )
 }
 
 /** The test answers 200 even when the endpoint does not: this one throws, before anything is saved. */

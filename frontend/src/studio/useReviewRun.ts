@@ -7,7 +7,9 @@
  */
 import { useEffect } from 'react'
 import { useSearchParams } from 'react-router'
+import { useQuery } from '@tanstack/react-query'
 import { apiGet } from '../lib/api'
+import { POLLING_QUERY_DEFAULTS, queryKeys } from '../lib/queries'
 import type { RecognitionRun } from '../lib/types'
 import type { LivePrefillOutput } from './types'
 import type { OpenPage } from './useOpenPage'
@@ -20,8 +22,16 @@ export function useRequestedRun(): number | null {
 }
 
 /** The run arrives without raw output (it weighed megabytes) except for the page asked for. */
-export function fetchRun(projectId: number, runId: number, pageId: number | null): Promise<RecognitionRun> {
-  return apiGet<RecognitionRun>(`/projects/${projectId}/recognition-runs/${runId}${pageId ? `?result_page=${pageId}` : ''}`)
+export function fetchRun(
+  projectId: number,
+  runId: number,
+  pageId: number | null,
+  signal?: AbortSignal,
+): Promise<RecognitionRun> {
+  return apiGet<RecognitionRun>(
+    `/projects/${projectId}/recognition-runs/${runId}${pageId ? `?result_page=${pageId}` : ''}`,
+    signal ? { signal } : undefined,
+  )
 }
 
 function outputOf(run: RecognitionRun, pageId: number): LivePrefillOutput | null {
@@ -42,27 +52,28 @@ export function useReviewRun(
   setLiveOutput: (output: LivePrefillOutput | null) => void,
 ): void {
   const requestedRun = useRequestedRun()
+  const enabled = Boolean(reviewRun && requestedRun && page)
+
   useEffect(() => {
     if (!reviewRun || !requestedRun || !page) return
-    let stopped = false
     setLiveOutput(outputOf(reviewRun, page.id))
-    const tick = async () => {
-      try {
-        const next = await fetchRun(reviewRun.project_id, reviewRun.id, page.id)
-        if (stopped) return
-        setReviewRun(next)
-        setLiveOutput(outputOf(next, page.id))
-      } catch {
-        // The canvas stays usable even during a short interruption of the polling; the saved
-        // result will reappear at the next tick.
-      }
-    }
-    void tick()
-    const alive = reviewRun.state === 'queued' || reviewRun.state === 'running'
-    const timer = alive ? window.setInterval(() => void tick(), POLL_MS) : undefined
-    return () => {
-      stopped = true
-      window.clearInterval(timer)
-    }
-  }, [reviewRun?.id, reviewRun?.state, page?.id, requestedRun])
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [reviewRun?.id, page?.id, requestedRun])
+
+  const query = useQuery({
+    queryKey: queryKeys.recognitionRun(reviewRun?.project_id ?? 0, reviewRun?.id ?? 0, page?.id ?? null),
+    enabled,
+    queryFn: ({ signal }) => fetchRun(reviewRun!.project_id, reviewRun!.id, page!.id, signal),
+    refetchInterval: (q) => {
+      const latest = q.state.data ?? reviewRun
+      return latest && (latest.state === 'queued' || latest.state === 'running') ? POLL_MS : false
+    },
+    ...POLLING_QUERY_DEFAULTS,
+  })
+
+  useEffect(() => {
+    if (!query.data || !page) return
+    setReviewRun(query.data)
+    setLiveOutput(outputOf(query.data, page.id))
+  }, [query.data, page, setReviewRun, setLiveOutput])
 }

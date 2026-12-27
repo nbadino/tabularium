@@ -1,6 +1,8 @@
-import { useEffect, useState } from 'react'
+import { useState } from 'react'
+import { useQuery, useQueryClient } from '@tanstack/react-query'
 import { useI18n } from '../../i18n'
 import { apiGet, apiPost } from '../../lib/api'
+import { POLLING_QUERY_DEFAULTS, queryKeys } from '../../lib/queries'
 import { useConfirm } from '../confirm'
 import { saveInferenceToBackend, requireInferenceConnection } from '../inference'
 import { Badge, Field, Module } from '../ui'
@@ -32,36 +34,25 @@ function readKeepWarm(): boolean {
 export function ModalPanel({ adapterId, modelLabel, onSaved }: ProviderPanelProps) {
   const { t } = useI18n()
   const confirm = useConfirm()
+  const queryClient = useQueryClient()
   const customCheckpoint = adapterId.startsWith('custom-')
   // A custom checkpoint can be served only with the complete Monkey runner.
   const template = TEMPLATE_BY_ADAPTER[adapterId] ?? 'monkeyocrv2'
-  const [status, setStatus] = useState<ModalStatus | null>(null)
   const [apiKey, setApiKey] = useState('')
   const [keepWarm, setKeepWarm] = useState(readKeepWarm)
   const [busy, setBusy] = useState(false)
   const [notice, setNotice] = useState<string | null>(null)
 
+  // Every template has its own state/endpoint. Poll every 2s only while a Modal task is active;
+  // stop rapid polling when idle or when the tab is hidden.
+  const statusQuery = useQuery({
+    queryKey: queryKeys.modalStatus(template),
+    queryFn: ({ signal }) => apiGet<ModalStatus>(`/system/cloud/modal?template=${template}`, { signal }),
+    refetchInterval: (q) => (q.state.data?.task && !q.state.data.task.done ? 2000 : false),
+    ...POLLING_QUERY_DEFAULTS,
+  })
+  const status = statusQuery.data ?? null
   const runningTask = status?.task && !status.task.done ? status.task : null
-
-  // The Modal task is long-running (deploy: minutes): the state is polled as long as the panel
-  // is mounted. Every template has its own state/endpoint.
-  useEffect(() => {
-    let stop = false
-    const tick = async () => {
-      try {
-        const res = await apiGet<ModalStatus>(`/system/cloud/modal?template=${template}`)
-        if (!stop) setStatus(res)
-      } catch {
-        /* ignore */
-      }
-    }
-    void tick()
-    const id = setInterval(() => void tick(), 2000)
-    return () => {
-      stop = true
-      clearInterval(id)
-    }
-  }, [template])
 
   const connect = async () => {
     setBusy(true)
@@ -69,6 +60,7 @@ export function ModalPanel({ adapterId, modelLabel, onSaved }: ProviderPanelProp
     try {
       await apiPost('/system/cloud/modal/setup', {})
       setNotice(t('cloud.control.modalSetupStarted'))
+      void queryClient.invalidateQueries({ queryKey: queryKeys.modalStatus(template) })
     } catch (e) {
       setNotice(t('cloud.control.modalTaskError', { error: e instanceof Error ? e.message : String(e) }))
     } finally {
@@ -86,6 +78,7 @@ export function ModalPanel({ adapterId, modelLabel, onSaved }: ProviderPanelProp
         keep_warm: keepWarm,
       })
       setNotice(t('cloud.control.modalDeployStarted'))
+      void queryClient.invalidateQueries({ queryKey: queryKeys.modalStatus(template) })
     } catch (e) {
       setNotice(t('cloud.control.modalTaskError', { error: e instanceof Error ? e.message : String(e) }))
     } finally {
@@ -103,6 +96,7 @@ export function ModalPanel({ adapterId, modelLabel, onSaved }: ProviderPanelProp
         keep_warm: keepWarm,
       })
       setNotice(t('cloud.control.modalCheckpointStarted'))
+      void queryClient.invalidateQueries({ queryKey: queryKeys.modalStatus(template) })
     } catch (e) {
       setNotice(t('cloud.control.modalTaskError', { error: e instanceof Error ? e.message : String(e) }))
     } finally {
@@ -121,6 +115,7 @@ export function ModalPanel({ adapterId, modelLabel, onSaved }: ProviderPanelProp
     try {
       await apiPost('/system/cloud/modal/stop', { template })
       setNotice(t('cloud.control.modalStopStarted'))
+      void queryClient.invalidateQueries({ queryKey: queryKeys.modalStatus(template) })
     } catch (e) {
       setNotice(t('cloud.control.modalTaskError', { error: e instanceof Error ? e.message : String(e) }))
     } finally {

@@ -7,17 +7,18 @@
  * against the user's will. The controls live here once and every view that
  * shows a running session uses them.
  */
-import { useCallback, useEffect, useState } from 'react'
+import { useState } from 'react'
 import { Link } from 'react-router'
-import { apiGet, apiPost } from '../lib/api'
+import { useQueryClient } from '@tanstack/react-query'
+import { apiPost } from '../lib/api'
+import { isRecognitionRunActive, queryKeys, useRecognitionRunsQuery } from '../lib/queries'
 import type { RecognitionRun } from '../lib/types'
 import { useI18n } from '../i18n'
 import { useConfirm } from './confirm'
 import { projectPath } from './projectPaths'
 import { Menu } from './ui'
 
-export const runIsActive = (run: RecognitionRun | null | undefined) =>
-  run?.state === 'queued' || run?.state === 'running'
+export const runIsActive = isRecognitionRunActive
 
 type Action = 'pause' | 'resume' | 'cancel'
 
@@ -34,6 +35,7 @@ export function RecognitionRunControls({
 }) {
   const { t } = useI18n()
   const confirm = useConfirm()
+  const queryClient = useQueryClient()
   const [busy, setBusy] = useState<Action | null>(null)
   if (!runIsActive(run)) return null
 
@@ -49,7 +51,12 @@ export function RecognitionRunControls({
     }
     setBusy(action)
     try {
-      onChange(await apiPost<RecognitionRun>(`/projects/${run.project_id}/recognition-runs/${run.id}/${action}`))
+      const updated = await apiPost<RecognitionRun>(`/projects/${run.project_id}/recognition-runs/${run.id}/${action}`)
+      queryClient.setQueryData<RecognitionRun[]>(queryKeys.recognitionRuns, (before) =>
+        before ? before.map((r) => (r.id === updated.id ? updated : r)) : undefined,
+      )
+      void queryClient.invalidateQueries({ queryKey: queryKeys.recognitionRuns })
+      onChange(updated)
     } catch (e) {
       onError?.(e)
     } finally {
@@ -75,32 +82,20 @@ export function RecognitionRunControls({
   )
 }
 
-const POLL_MS = 4000
-
 /** The runs in progress across the projects this user can see, polled from the header. */
 export function ActiveRunsIndicator() {
   const { t } = useI18n()
-  const [runs, setRuns] = useState<RecognitionRun[]>([])
+  const queryClient = useQueryClient()
   const [error, setError] = useState<string | null>(null)
-
-  const refresh = useCallback(async () => {
-    try {
-      const out = await apiGet<{ items: RecognitionRun[] }>('/recognition-runs')
-      setRuns(out.items.filter(runIsActive))
-    } catch {
-      // The header must not fail because one poll did: keep the last state.
-    }
-  }, [])
-
-  useEffect(() => {
-    void refresh()
-    const id = setInterval(() => void refresh(), POLL_MS)
-    return () => clearInterval(id)
-  }, [refresh])
+  const { data } = useRecognitionRunsQuery()
+  const runs = (data ?? []).filter(runIsActive)
 
   if (runs.length === 0) return null
-  const update = (next: RecognitionRun) =>
-    setRuns((before) => before.map((r) => (r.id === next.id ? next : r)).filter(runIsActive))
+  const update = (next: RecognitionRun) => {
+    queryClient.setQueryData<RecognitionRun[]>(queryKeys.recognitionRuns, (before) =>
+      before ? before.map((r) => (r.id === next.id ? next : r)) : [next],
+    )
+  }
   const anyRunning = runs.some((r) => !r.paused)
   const label = runs.length === 1
     ? t(runs[0].paused ? 'recognition.indicatorPaused' : 'recognition.indicatorOne', {

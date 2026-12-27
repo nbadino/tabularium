@@ -1,6 +1,8 @@
 import { useEffect, useState } from 'react'
+import { useQuery, useQueryClient } from '@tanstack/react-query'
 import { useI18n } from '../../../i18n'
 import { apiGet, apiPost } from '../../../lib/api'
+import { POLLING_QUERY_DEFAULTS, queryKeys } from '../../../lib/queries'
 import { saveInferenceToBackend, testInferenceConnection, useInference } from '../../inference'
 import { readVastJob } from './job'
 import type { TunnelState } from './types'
@@ -8,6 +10,7 @@ import type { TunnelState } from './types'
 /** Step 4: the SSH tunnel to the rented server, active only once the endpoint has answered. */
 export function useVastTunnel({ adapter, notify }: { adapter: string; notify: (message: string | null) => void }) {
   const { t } = useI18n()
+  const queryClient = useQueryClient()
   const inf = useInference()
   const [state, setState] = useState<TunnelState>({ running: false })
   const [busy, setTunnelBusy] = useState(false)
@@ -41,23 +44,34 @@ export function useVastTunnel({ adapter, notify }: { adapter: string; notify: (m
   // The tunnel can open a few seconds before /v1/models answers. We do not activate an unverified
   // configuration and do not force the user to click again: the probe goes on until the endpoint
   // is really usable, then saves the valid destination in one go.
-  useEffect(() => {
-    if (!state.running || ready) return
-    let stopped = false
-    const localUrl = `http://127.0.0.1:${state.local_port || 8888}/v1`
-    const tick = async () => {
-      try {
-        // Adapter and provider let the backend probe where the recipe really
-        // serves: TeleOCR runs only its native sidecar, with nothing on /v1.
-        // Saving the provider keeps the profile on the tunnel's sidecar too,
-        // instead of re-deriving "local" from the 127.0.0.1 URL.
-        const probe = await testInferenceConnection({
+  const localUrl = `http://127.0.0.1:${state.local_port || 8888}/v1`
+  const probingTunnel = Boolean(state.running && !ready)
+  const probeQuery = useQuery({
+    queryKey: queryKeys.vastTunnelProbe(localUrl, servedName, adapter),
+    enabled: probingTunnel,
+    queryFn: ({ signal }) =>
+      // Adapter and provider let the backend probe where the recipe really
+      // serves: TeleOCR runs only its native sidecar, with nothing on /v1.
+      // Saving the provider keeps the profile on the tunnel's sidecar too,
+      // instead of re-deriving "local" from the 127.0.0.1 URL.
+      testInferenceConnection(
+        {
           url: localUrl,
           model: servedName,
           adapterId: adapter,
           provider: 'vast',
-        })
-        if (stopped || !probe.ok) return
+        },
+        signal,
+      ),
+    refetchInterval: (q) => (probingTunnel && !q.state.data?.ok ? 5000 : false),
+    ...POLLING_QUERY_DEFAULTS,
+  })
+
+  useEffect(() => {
+    if (!probingTunnel || !probeQuery.data?.ok) return
+    let stopped = false
+    void (async () => {
+      try {
         await saveInferenceToBackend({
           enabled: true,
           url: localUrl,
@@ -68,18 +82,17 @@ export function useVastTunnel({ adapter, notify }: { adapter: string; notify: (m
         if (!stopped) {
           setReady(true)
           notify(t('cloud.control.endpointReady', { url: localUrl }))
+          void queryClient.invalidateQueries({ queryKey: queryKeys.inference })
         }
       } catch {
         /* the tunnel stays open and the next round retries */
       }
-    }
-    void tick()
-    const id = setInterval(() => void tick(), 5000)
+    })()
     return () => {
       stopped = true
-      clearInterval(id)
     }
-  }, [state.running, state.local_port, ready, servedName, adapter])
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [probingTunnel, probeQuery.data?.ok, localUrl, servedName, adapter, queryClient])
 
   // The overrides serve "Connect": the React state is not updated yet when the connection starts
   // right after choosing the instance.

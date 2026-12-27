@@ -4,6 +4,7 @@ import { cleanup, render, screen, within } from '@testing-library/react'
 import userEvent from '@testing-library/user-event'
 import '@testing-library/jest-dom/vitest'
 import { MemoryRouter } from 'react-router'
+import { TestQueryProvider } from '../test/queryWrapper'
 import { setLocale } from '../i18n'
 import ConsensusPanel from './ConsensusPanel'
 
@@ -41,7 +42,7 @@ afterEach(() => cleanup())
 describe('ConsensusPanel: each user adds their own key', () => {
   it('a model without the user’s key cannot be picked until they add one, and the key is never shown', async () => {
     setLocale('it')
-    render(<MemoryRouter><ConsensusPanel projectId={4} pageIds={[1, 2]} canManage={false} currentModel="" /></MemoryRouter>)
+    render(<TestQueryProvider><MemoryRouter><ConsensusPanel projectId={4} pageIds={[1, 2]} canManage={false} currentModel="" /></MemoryRouter></TestQueryProvider>)
     const ocria = (await screen.findByText('OCRia-1')).closest('li')!
     const argon = screen.getByText('Gemini 4 Argon').closest('li')!
     expect(within(argon).getByRole('checkbox')).toBeEnabled()

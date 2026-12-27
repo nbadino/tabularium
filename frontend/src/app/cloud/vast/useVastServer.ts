@@ -1,6 +1,8 @@
-import { useEffect, useState } from 'react'
+import { useEffect, useRef, useState } from 'react'
+import { useQuery } from '@tanstack/react-query'
 import { useI18n } from '../../../i18n'
 import { apiPost } from '../../../lib/api'
+import { POLLING_QUERY_DEFAULTS, queryKeys } from '../../../lib/queries'
 import type { RentedInstance } from '../types'
 import type { Feedback } from './feedback'
 import { readVastJob, writeVastJob } from './job'
@@ -54,62 +56,69 @@ export function useVastServer({ account, gpus, tunnel, wantedAdapter, customChec
 
   // The remote setup lasts minutes: the log is followed until vLLM is listening, then the tunnel
   // starts by itself. No command to copy by hand.
+  const consecutiveFailuresRef = useRef(0)
   useEffect(() => {
-    if (!target) return
-    let stop = false
-    let consecutiveFailures = 0
-    const tick = async () => {
-      try {
-        const res = await apiPost<VastSetupLog>('/system/cloud/vast/provision/log', {
-          host: target.host,
-          port: target.port,
-          lines: 60,
-        })
-        if (stop) return
-        consecutiveFailures = 0
-        setLog(res.lines)
-        setPhase(res.phase)
-        if (!res.present) {
-          // A running instance does not imply that Tabularium has already started the
-          // provisioning. Without this reset the target hung on "not prepared" and the button
-          // stayed grey forever.
-          setTarget(null)
-          setPhase('absent')
-          writeVastJob(null)
-          return
-        }
-        if (res.failed) {
-          setPhase('failed')
-          // The script is dead: continuing to query it changes nothing and would hide the error
-          // behind a bar that spins forever.
-          setTarget(null)
-          writeVastJob(null)
-          notify(t('cloud.control.provisionFailed', { error: res.error }))
-          return
-        }
-        if (res.ready) {
-          setTarget(null)
-          setPhase('ready')
-          notify(t('cloud.control.provisionReady'))
-          await tunnel.start(target.host, target.port)
-        }
-      } catch (e) {
-        // A single SSH gap during the start is normal. Three in a row, instead, deserve to be
-        // visible: the polling continues, so "Retry" is implicit and the machine's return
-        // recovers without another click.
-        consecutiveFailures += 1
-        if (!stop && consecutiveFailures >= 3) {
-          notify(t('cloud.control.provisionStatusError', { error: String(e) }))
-        }
-      }
-    }
-    void tick()
-    const id = setInterval(() => void tick(), 10000)
-    return () => {
-      stop = true
-      clearInterval(id)
-    }
+    consecutiveFailuresRef.current = 0
   }, [target])
+
+  const logQuery = useQuery({
+    queryKey: queryKeys.vastProvisionLog(target?.host ?? '', target?.port ?? 0),
+    enabled: Boolean(target),
+    queryFn: ({ signal }) =>
+      apiPost<VastSetupLog>(
+        '/system/cloud/vast/provision/log',
+        { host: target!.host, port: target!.port, lines: 60 },
+        { signal },
+      ),
+    refetchInterval: target ? 10000 : false,
+    ...POLLING_QUERY_DEFAULTS,
+  })
+
+  useEffect(() => {
+    const res = logQuery.data
+    if (!res || !target) return
+    consecutiveFailuresRef.current = 0
+    setLog(res.lines)
+    setPhase(res.phase)
+    if (!res.present) {
+      // A running instance does not imply that Tabularium has already started the
+      // provisioning. Without this reset the target hung on "not prepared" and the button
+      // stayed grey forever.
+      setTarget(null)
+      setPhase('absent')
+      writeVastJob(null)
+      return
+    }
+    if (res.failed) {
+      setPhase('failed')
+      // The script is dead: continuing to query it changes nothing and would hide the error
+      // behind a bar that spins forever.
+      setTarget(null)
+      writeVastJob(null)
+      notify(t('cloud.control.provisionFailed', { error: res.error }))
+      return
+    }
+    if (res.ready) {
+      const finishedTarget = target
+      setTarget(null)
+      setPhase('ready')
+      notify(t('cloud.control.provisionReady'))
+      void tunnel.start(finishedTarget.host, finishedTarget.port)
+    }
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [logQuery.data, logQuery.dataUpdatedAt])
+
+  useEffect(() => {
+    if (!logQuery.error || !target) return
+    // A single SSH gap during the start is normal. Three in a row, instead, deserve to be
+    // visible: the polling continues, so "Retry" is implicit and the machine's return
+    // recovers without another click.
+    consecutiveFailuresRef.current += 1
+    if (consecutiveFailuresRef.current >= 3) {
+      notify(t('cloud.control.provisionStatusError', { error: String(logQuery.error) }))
+    }
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [logQuery.error, logQuery.errorUpdatedAt])
 
   // Resume after a refresh: when a preparation was in progress it is followed again, and when the
   // server is ready the tunnel starts by itself as if the page had never been closed.

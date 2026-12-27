@@ -5,6 +5,7 @@ import userEvent from '@testing-library/user-event'
 import '@testing-library/jest-dom/vitest'
 import { useEffect } from 'react'
 import { MemoryRouter } from 'react-router'
+import { TestQueryProvider } from '../test/queryWrapper'
 import { setLocale } from '../i18n'
 
 // Lloyd's: the active model is off; Gemini 4 Argon and OCRia-1 are saved with their
@@ -69,7 +70,7 @@ afterEach(() => cleanup())
 describe('RecognizePage engines', () => {
   it('offers the saved models, opens on one when the active model is off, and runs with it', async () => {
     setLocale('it')
-    render(<MemoryRouter initialEntries={['/progetti/4/riconoscimenti?project=4&pages=376']}><RecognizePage /></MemoryRouter>)
+    render(<TestQueryProvider><MemoryRouter initialEntries={['/progetti/4/riconoscimenti?project=4&pages=376']}><RecognizePage /></MemoryRouter></TestQueryProvider>)
     const engine = await screen.findByTestId('engine')
     await waitFor(() => expect(engine).toHaveValue('profile:1'))
     expect(screen.getByRole('option', { name: 'OCRia-1 (LlamaIndex)' })).toBeInTheDocument()
@@ -88,7 +89,7 @@ describe('RecognizePage engines', () => {
       { ...withKeys[1], has_key: true },
     ]
     try {
-      render(<MemoryRouter initialEntries={['/progetti/4/riconoscimenti?project=4&pages=376']}><RecognizePage /></MemoryRouter>)
+      render(<TestQueryProvider><MemoryRouter initialEntries={['/progetti/4/riconoscimenti?project=4&pages=376']}><RecognizePage /></MemoryRouter></TestQueryProvider>)
       const engine = await screen.findByTestId('engine')
       // Opens on the saved model the user can run, not on the one without a key.
       await waitFor(() => expect(engine).toHaveValue('profile:3'))
@@ -105,7 +106,7 @@ describe('RecognizePage engines', () => {
     setLocale('it')
     savedModels = [...withKeys, { id: 5, name: 'Unlimited-OCR-2', model_adapter_id: 'unlimited-ocr-2', served_model_name: 'Unlimited-OCR-2', key_required: false, has_key: true }]
     try {
-      render(<MemoryRouter initialEntries={['/progetti/4/riconoscimenti?project=4&pages=376']}><RecognizePage /></MemoryRouter>)
+      render(<TestQueryProvider><MemoryRouter initialEntries={['/progetti/4/riconoscimenti?project=4&pages=376']}><RecognizePage /></MemoryRouter></TestQueryProvider>)
       const engine = await screen.findByTestId('engine')
       await waitFor(() => expect(engine).toHaveValue('profile:1'))
       // A page-by-page model: no such choice on screen.
@@ -134,7 +135,7 @@ describe('RecognizePage engines', () => {
     setLocale('it')
     mockProjects = [{ id: 4, name: 'Lloyds', access: { role: 'viewer', source: 'member', can_edit: false, can_manage: false } }]
     try {
-      render(<MemoryRouter initialEntries={['/progetti/4/riconoscimenti?project=4&pages=376']}><RecognizePage /></MemoryRouter>)
+      render(<TestQueryProvider><MemoryRouter initialEntries={['/progetti/4/riconoscimenti?project=4&pages=376']}><RecognizePage /></MemoryRouter></TestQueryProvider>)
       expect(await screen.findByText(/Accesso in sola lettura/)).toBeInTheDocument()
       expect(screen.queryByRole('link', { name: 'Aggiungi pagine' })).toBeNull()
       expect(screen.getByRole('button', { name: /Avvia riconoscimento/ })).toBeDisabled()
@@ -152,7 +153,7 @@ describe('RecognizePage replace modes', () => {
     mockPages = [{ id: 376, rel_path: 'p1.tif', status: 'approved', blocks: 4, drafts: 0 }]
     const beforeCount = posted.length
     try {
-      render(<MemoryRouter initialEntries={['/progetti/4/riconoscimenti?project=4&pages=376']}><RecognizePage /></MemoryRouter>)
+      render(<TestQueryProvider><MemoryRouter initialEntries={['/progetti/4/riconoscimenti?project=4&pages=376']}><RecognizePage /></MemoryRouter></TestQueryProvider>)
       const engine = await screen.findByTestId('engine')
       await waitFor(() => expect(engine).toHaveValue('profile:1'))
       await userEvent.click(await screen.findByRole('button', { name: /Avvia/ }))
@@ -180,7 +181,7 @@ describe('RecognizePage replace modes', () => {
     ]
     const beforeCount = posted.length
     try {
-      render(<MemoryRouter initialEntries={['/progetti/4/riconoscimenti?project=4&pages=376,377']}><RecognizePage /></MemoryRouter>)
+      render(<TestQueryProvider><MemoryRouter initialEntries={['/progetti/4/riconoscimenti?project=4&pages=376,377']}><RecognizePage /></MemoryRouter></TestQueryProvider>)
       const engine = await screen.findByTestId('engine')
       await waitFor(() => expect(engine).toHaveValue('profile:1'))
       await userEvent.click(await screen.findByRole('button', { name: /Avvia/ }))

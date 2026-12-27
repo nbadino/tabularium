@@ -7,7 +7,9 @@
  */
 import { useEffect, useRef, useState } from 'react'
 import { Link } from 'react-router'
+import { useQuery, useQueryClient } from '@tanstack/react-query'
 import { apiDelete, apiGet, apiPost, apiPut } from '../../lib/api'
+import { POLLING_QUERY_DEFAULTS, queryKeys } from '../../lib/queries'
 import type { InferenceConfig } from '../../lib/types'
 import { localRuntimeLabel } from '../../lib/vocab'
 import { useCanAdminister } from '../auth'
@@ -83,18 +85,19 @@ interface LocalSetupProps {
   onChanged: () => Promise<void>
 }
 
+const EMPTY_SERVE: ServeStatus = { running: false, adapter_id: null, port: null, pid: null, error: null }
+const EMPTY_HF: HuggingFaceAuthState = { state: 'disconnected' }
+
 export function LocalSetup({ model, onChanged }: LocalSetupProps) {
   const { t } = useI18n()
-  const [serve, setServe] = useState<ServeStatus>({ running: false, adapter_id: null, port: null, pid: null, error: null })
-  const [serveLoaded, setServeLoaded] = useState(false)
-  const [serveLoadError, setServeLoadError] = useState<unknown>(null)
-  const [hf, setHf] = useState<HuggingFaceAuthState>({ state: 'disconnected' })
+  const queryClient = useQueryClient()
   const [port, setPort] = useState('8889')
   const [busy, setBusy] = useState(false)
   const [notice, setNotice] = useState<string | null>(null)
   const [confirmDelete, setConfirmDelete] = useState(false)
   const [rate, setRate] = useState<number | null>(null)
   const firstSample = useRef<{ t: number; bytes: number } | null>(null)
+  const [registryPollStart] = useState(() => Date.now())
 
   const isAdmin = useCanAdminister()
   const mlx = model.local.runtime === 'mlx-vlm'
@@ -115,67 +118,83 @@ export function LocalSetup({ model, onChanged }: LocalSetupProps) {
     setVariant(model.local.mlx_repo ?? '')
   }, [model.local.mlx_repo])
 
-  const loadServe = async () => {
-    try {
-      const status = await apiGet<ServeStatus>('/models/serve/status')
+  const serveQuery = useQuery({
+    queryKey: queryKeys.serveStatus(model.adapter_id),
+    queryFn: async ({ signal }) => {
+      const status = await apiGet<ServeStatus>('/models/serve/status', { signal })
       // The endpoint check also validates the served model. A stale startup
       // phase must not override a verified endpoint on the same local port.
       if (status.adapter_id === model.adapter_id && status.running && !status.ready && status.port) {
         try {
-          const endpoint = await apiGet<InferenceConfig>('/system/inference')
+          const endpoint = await apiGet<InferenceConfig>('/system/inference', { signal })
           const url = new URL(endpoint.url)
           const sameEndpoint = ['127.0.0.1', 'localhost', '[::1]'].includes(url.hostname)
             && Number(url.port) === status.port && url.pathname.replace(/\/$/, '') === '/v1'
           if (sameEndpoint && endpoint.adapter_id === status.adapter_id && !endpoint.is_cloud && endpoint.enabled && endpoint.available) {
-            status.ready = true
-            status.starting = false
-            status.phase = 'ready'
+            return { ...status, ready: true, starting: false, phase: 'ready' }
           }
-        } catch { /* Keep the process status if endpoint verification fails. */ }
+        } catch (e) {
+          if (signal.aborted || (e instanceof Error && e.name === 'AbortError')) throw e
+          /* Keep the process status if endpoint verification fails. */
+        }
       }
-      setServe(status)
-      setServeLoaded(true)
-      setServeLoadError(null)
-    } catch (error) {
-      setServeLoadError(error)
-    }
-  }
-  const loadHf = async () => {
-    try {
-      setHf(await apiGet<HuggingFaceAuthState>('/models/huggingface/auth'))
-    } catch {
-      /* Hub authentication is an accessory */
-    }
+      return status
+    },
+    // Only poll every 3s while a local server is actively starting/loading; stop rapid polling when idle or ready.
+    refetchInterval: (q) => {
+      const s = q.state.data
+      if (!s) return false
+      return (s.starting || (s.running && !s.ready)) && s.phase !== 'failed' ? 3000 : false
+    },
+    ...POLLING_QUERY_DEFAULTS,
+  })
+  const serve = serveQuery.data ?? EMPTY_SERVE
+  const serveLoaded = serveQuery.data !== undefined
+  const serveLoadError = serveQuery.error ?? null
+  const loadServe = async () => {
+    await serveQuery.refetch()
   }
 
-  useEffect(() => {
-    setServeLoaded(false)
-    setServeLoadError(null)
-    void loadServe()
-    void loadHf()
-    const id = setInterval(() => void loadServe(), 3000)
-    return () => clearInterval(id)
-  }, [model.adapter_id])
-
-  useEffect(() => {
-    if (hf.state !== 'awaiting_authorization') return
-    const id = setInterval(() => void loadHf(), 3000)
-    return () => clearInterval(id)
-  }, [hf.state])
+  const hfQuery = useQuery({
+    queryKey: queryKeys.hfAuth,
+    queryFn: async ({ signal }) => {
+      try {
+        return await apiGet<HuggingFaceAuthState>('/models/huggingface/auth', { signal })
+      } catch (e) {
+        if (signal.aborted || (e instanceof Error && e.name === 'AbortError')) throw e
+        /* Hub authentication is an accessory */
+        return EMPTY_HF
+      }
+    },
+    refetchInterval: (q) => (q.state.data?.state === 'awaiting_authorization' ? 3000 : false),
+    ...POLLING_QUERY_DEFAULTS,
+  })
+  const hf = hfQuery.data ?? EMPTY_HF
 
   // During the download the registry is read again every 2 s; the speed is the average since the
   // first sample, not the last jump.
   const runtimeInstalling = model.runtime_state === 'installing'
+  const registryActive = Boolean(model.downloading || runtimeInstalling)
   useEffect(() => {
-    if (!model.downloading && !runtimeInstalling) {
+    if (!registryActive) {
       firstSample.current = null
       setRate(null)
-      return
     }
-    const id = setInterval(() => void onChanged(), 2000)
-    return () => clearInterval(id)
-    // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [model.downloading, runtimeInstalling])
+  }, [registryActive])
+
+  useQuery({
+    queryKey: queryKeys.modelRegistryPoll(model.adapter_id),
+    enabled: registryActive,
+    queryFn: async () => {
+      await onChanged()
+      return Date.now()
+    },
+    initialData: 0,
+    initialDataUpdatedAt: registryPollStart,
+    refetchInterval: registryActive ? 2000 : false,
+    ...POLLING_QUERY_DEFAULTS,
+    staleTime: 2000,
+  })
 
   useEffect(() => {
     if (!model.downloading) return
@@ -200,9 +219,12 @@ export function LocalSetup({ model, onChanged }: LocalSetupProps) {
   // (`serve/start`): the global indicator is realigned.
   const wasReady = useRef(false)
   useEffect(() => {
-    if (ready && !wasReady.current) void syncInferenceFromBackend().catch(() => {})
+    if (ready && !wasReady.current) {
+      void queryClient.invalidateQueries({ queryKey: queryKeys.inference })
+      void syncInferenceFromBackend().catch(() => {})
+    }
     wasReady.current = ready
-  }, [ready])
+  }, [ready, queryClient])
 
   const weightsReady = mlx || model.installed
   const weightsState: ChecklistState = weightsReady
@@ -260,14 +282,17 @@ export function LocalSetup({ model, onChanged }: LocalSetupProps) {
     run(async () => {
       const parsed = Number(port)
       if (!Number.isInteger(parsed) || parsed < 1024 || parsed > 65535) throw new Error(t('cloud.models.invalidPort'))
-      setServe(await apiPost<ServeStatus>(`/models/${model.adapter_id}/serve/start`, { port: parsed }))
-      await loadServe()
+      const next = await apiPost<ServeStatus>(`/models/${model.adapter_id}/serve/start`, { port: parsed })
+      queryClient.setQueryData(queryKeys.serveStatus(model.adapter_id), next)
+      await queryClient.invalidateQueries({ queryKey: queryKeys.serveStatus(model.adapter_id) })
+      void queryClient.invalidateQueries({ queryKey: queryKeys.inference })
     }, 'cloud.models.serveError')
 
   const stop = () =>
     run(async () => {
       await apiPost('/models/serve/stop', {})
-      await loadServe()
+      await queryClient.invalidateQueries({ queryKey: queryKeys.serveStatus(model.adapter_id) })
+      void queryClient.invalidateQueries({ queryKey: queryKeys.inference })
     }, 'cloud.models.serveError')
 
   const changeVariant = (repo: string) =>
@@ -291,7 +316,7 @@ export function LocalSetup({ model, onChanged }: LocalSetupProps) {
     const popup = window.open('', '_blank', 'noopener,noreferrer')
     try {
       const next = await apiPost<HuggingFaceAuthState>('/models/huggingface/auth/start', {})
-      setHf(next)
+      queryClient.setQueryData(queryKeys.hfAuth, next)
       if (next.verification_uri_complete) {
         if (popup) popup.location.href = next.verification_uri_complete
         else window.open(next.verification_uri_complete, '_blank', 'noopener,noreferrer')

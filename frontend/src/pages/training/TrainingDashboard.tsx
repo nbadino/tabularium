@@ -1,5 +1,7 @@
 import { useEffect, useState } from 'react'
+import { useQuery } from '@tanstack/react-query'
 import { apiGet } from '../../lib/api'
+import { POLLING_QUERY_DEFAULTS, queryKeys } from '../../lib/queries'
 import {
   Area,
   AreaChart,
@@ -124,17 +126,29 @@ export default function TrainingDashboard({ projectId, status, autoJob, metricsD
   const failed = job?.state === 'failed' || run?.state === 'failed' || prepareFailed
   const reason = run?.error ?? (run?.state === 'failed' && run.exit_code ? `exit ${run.exit_code}` : null)
   const prepare = run?.prepare_job
+  const prepareLogEnabled = Boolean(showRunLog && prepare && projectId && run?.run_id)
+  const prepareLogQuery = useQuery({
+    queryKey: queryKeys.trainingPrepareLog(projectId ?? 0, run?.run_id ?? ''),
+    enabled: prepareLogEnabled,
+    queryFn: ({ signal }) =>
+      apiGet<{ log_tail?: string }>(
+        `/projects/${projectId}/training/prepare-checkpoint?run_id=${encodeURIComponent(run!.run_id)}`,
+        { signal },
+      ),
+    refetchInterval: prepare?.state === 'finished' || prepare?.state === 'failed' ? false : 5000,
+    ...POLLING_QUERY_DEFAULTS,
+  })
   useEffect(() => {
-    if (!showRunLog || !prepare || !projectId || !run?.run_id) return
-    let cancelled = false
-    const update = () => apiGet<{log_tail?: string}>(`/projects/${projectId}/training/prepare-checkpoint?run_id=${encodeURIComponent(run.run_id)}`)
-      .then((result) => { if (!cancelled) setPrepareLog(result.log_tail ?? '') })
-      .catch(() => { if (!cancelled) setPrepareLog(t('training.noLog')) })
-    setPrepareLog('')
-    void update()
-    const timer = window.setInterval(() => void update(), 5000)
-    return () => { cancelled = true; window.clearInterval(timer) }
-  }, [showRunLog, projectId, run?.run_id, Boolean(prepare), t])
+    if (!prepareLogEnabled) {
+      setPrepareLog('')
+      return
+    }
+    if (prepareLogQuery.data) {
+      setPrepareLog(prepareLogQuery.data.log_tail ?? '')
+    } else if (prepareLogQuery.error) {
+      setPrepareLog(t('training.noLog'))
+    }
+  }, [prepareLogEnabled, prepareLogQuery.data, prepareLogQuery.error, t])
   const prepareProgress = prepare?.progress
   const preparePhase = prepare?.phase
   const preparePercent =

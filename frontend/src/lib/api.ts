@@ -52,24 +52,28 @@ export class ApiError extends Error {
   }
 }
 
-export async function apiGet<T>(path: string): Promise<T> {
-  return api<T>('GET', path)
+export interface ApiRequestOptions {
+  signal?: AbortSignal
 }
 
-export async function apiPost<T>(path: string, body?: unknown): Promise<T> {
-  return api<T>('POST', path, body)
+export async function apiGet<T>(path: string, options?: ApiRequestOptions): Promise<T> {
+  return api<T>('GET', path, undefined, options)
 }
 
-export async function apiPatch<T>(path: string, body?: unknown): Promise<T> {
-  return api<T>('PATCH', path, body)
+export async function apiPost<T>(path: string, body?: unknown, options?: ApiRequestOptions): Promise<T> {
+  return api<T>('POST', path, body, options)
 }
 
-export async function apiPut<T>(path: string, body?: unknown): Promise<T> {
-  return api<T>('PUT', path, body)
+export async function apiPatch<T>(path: string, body?: unknown, options?: ApiRequestOptions): Promise<T> {
+  return api<T>('PATCH', path, body, options)
 }
 
-export async function apiDelete<T>(path: string): Promise<T> {
-  return api<T>('DELETE', path)
+export async function apiPut<T>(path: string, body?: unknown, options?: ApiRequestOptions): Promise<T> {
+  return api<T>('PUT', path, body, options)
+}
+
+export async function apiDelete<T>(path: string, options?: ApiRequestOptions): Promise<T> {
+  return api<T>('DELETE', path, undefined, options)
 }
 
 export async function apiPostForm<T>(path: string, form: FormData): Promise<T> {
@@ -147,7 +151,7 @@ export async function apiDownloadFile(
   return { blob: new Blob(parts as BlobPart[], { type }), filename }
 }
 
-async function api<T>(method: string, path: string, body?: unknown): Promise<T> {
+async function api<T>(method: string, path: string, body?: unknown, options?: ApiRequestOptions): Promise<T> {
   let res: Response
   const url = joinPath(path)
   try {
@@ -158,8 +162,12 @@ async function api<T>(method: string, path: string, body?: unknown): Promise<T> 
           ? { 'Accept-Language': getLocale() }
           : { 'Content-Type': 'application/json', 'Accept-Language': getLocale() },
       body: body === undefined ? undefined : JSON.stringify(body),
+      signal: options?.signal,
     })
   } catch (e) {
+    if (options?.signal?.aborted || (e instanceof Error && e.name === 'AbortError')) {
+      throw e
+    }
     // fetch fails only when the server did not answer at all.
     throw new ApiError(method, path, null, e instanceof Error ? e.message : String(e))
   }

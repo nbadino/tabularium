@@ -3,6 +3,7 @@ import { afterEach, describe, expect, it, vi } from 'vitest'
 import { cleanup, render, screen } from '@testing-library/react'
 import '@testing-library/jest-dom/vitest'
 import { MemoryRouter } from 'react-router'
+import { TestQueryProvider } from '../test/queryWrapper'
 import BenchmarkPage from './BenchmarkPage'
 
 vi.mock('../lib/api', () => ({
@@ -41,7 +42,7 @@ afterEach(() => cleanup())
 
 describe('BenchmarkPage', () => {
   it('renders unreachable targets with "—" rank and explicit error badge instead of ranking #1', async () => {
-    render(<MemoryRouter><BenchmarkPage /></MemoryRouter>)
+    render(<TestQueryProvider><MemoryRouter><BenchmarkPage /></MemoryRouter></TestQueryProvider>)
     expect(await screen.findByText('Non raggiungibile')).toBeInTheDocument()
     expect(screen.getByText('Endpoint non raggiungibile')).toBeInTheDocument()
     const row = screen.getByText('Non raggiungibile').closest('tr')!
