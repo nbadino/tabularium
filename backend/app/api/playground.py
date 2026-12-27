@@ -4,7 +4,7 @@ from __future__ import annotations
 import json
 import logging
 from io import BytesIO
-from typing import Callable, Literal
+from typing import Annotated, Callable, Literal
 
 from fastapi import APIRouter, Depends, File, Form, Request, UploadFile
 from PIL import Image as PILImage, ImageOps, UnidentifiedImageError
@@ -21,6 +21,7 @@ from ..services import auth as authsvc
 from ..services import table_hint as table_hint_svc
 from ..services.i18n import msg, parse_lang
 from ..errors import AppError, raise_mapped_error
+from .deps import CurrentUser
 
 router = APIRouter(
     tags=["playground"],
@@ -46,7 +47,7 @@ class ParseRequest(BaseModel):
 def playground_parse(
     payload: ParseRequest,
     request: Request,
-    user: dict = Depends(authsvc.get_current_user),
+    user: CurrentUser,
 ) -> dict:
     page = pagestore.get(payload.page_id)
     project = projectstore.get(payload.project_id)
@@ -81,9 +82,9 @@ def playground_parse(
 @router.post("/api/playground/parse-upload")
 def playground_parse_upload(
     request: Request,
-    file: UploadFile = File(...),
-    engine: Literal["model", "ocr"] = Form("model"),
-    _user: dict = Depends(authsvc.get_current_user),
+    file: Annotated[UploadFile, File()],
+    _user: CurrentUser,
+    engine: Annotated[Literal["model", "ocr"], Form()] = "model",
 ) -> dict:
     """Analyze a standalone uploaded image without registering it in a project."""
     raw = file.file.read(_MAX_UPLOAD_BYTES + 1)

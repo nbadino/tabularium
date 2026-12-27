@@ -14,7 +14,7 @@ from ..adapters import collections as collectionstore
 from ..services import auth as authsvc
 from ..services import zip_import
 from ..services.i18n import msg, parse_lang
-from .deps import require_resource
+from .deps import ResourceRead, ResourceWrite
 from ..errors import AppError
 
 router = APIRouter(
@@ -60,7 +60,7 @@ def _project_or_404(project_id: int) -> None:
 @router.post("/api/projects/{project_id}/zip-uploads", status_code=201)
 def start_upload(
     project_id: int, payload: ZipUploadIn, request: Request,
-    _auth: dict = Depends(require_resource(write=True)),
+    _auth: ResourceWrite,
 ) -> dict:
     _project_or_404(project_id)
     try:
@@ -72,8 +72,8 @@ def start_upload(
 @router.put("/api/projects/{project_id}/zip-uploads/{upload_id}")
 async def upload_chunk(
     project_id: int, upload_id: str, request: Request,
-    offset: int = Query(ge=0),
-    _auth: dict = Depends(require_resource(write=True)),
+    offset: Annotated[int, Query(ge=0)],
+    _auth: ResourceWrite,
 ) -> dict:
     lang = _lang(request)
     declared = int(request.headers.get("content-length") or 0)
@@ -94,7 +94,7 @@ async def upload_chunk(
 @router.get("/api/projects/{project_id}/zip-uploads/{upload_id}")
 def upload_status(
     project_id: int, upload_id: str, request: Request,
-    _auth: dict = Depends(require_resource(write=True)),
+    _auth: ResourceWrite,
 ) -> dict:
     """How many bytes arrived: where an interrupted upload resumes."""
     try:
@@ -106,7 +106,7 @@ def upload_status(
 @router.delete("/api/projects/{project_id}/zip-uploads/{upload_id}")
 def cancel_upload(
     project_id: int, upload_id: str, request: Request,
-    _auth: dict = Depends(require_resource(write=True)),
+    _auth: ResourceWrite,
 ) -> dict:
     try:
         zip_import.cancel(project_id, upload_id)
@@ -118,7 +118,7 @@ def cancel_upload(
 @router.post("/api/projects/{project_id}/zip-uploads/{upload_id}/inspect")
 def inspect_upload(
     project_id: int, upload_id: str, request: Request,
-    _auth: dict = Depends(require_resource(write=True)),
+    _auth: ResourceWrite,
 ) -> dict:
     try:
         return zip_import.inspect(project_id, upload_id)
@@ -152,7 +152,7 @@ def _run_job(job_id: str, project_id: int, upload_id: str, payload: ZipImportIn,
 @router.post("/api/projects/{project_id}/zip-uploads/{upload_id}/import")
 def import_upload(
     project_id: int, upload_id: str, payload: ZipImportIn, request: Request,
-    _auth: dict = Depends(require_resource(write=True)),
+    _auth: ResourceWrite,
 ) -> dict:
     lang = _lang(request)
     if payload.collection_id is not None and payload.collection_name:
@@ -178,7 +178,7 @@ def import_upload(
 @router.get("/api/projects/{project_id}/zip-jobs/{job_id}")
 def import_job(
     project_id: int, job_id: str, request: Request,
-    _auth: dict = Depends(require_resource(write=False)),
+    _auth: ResourceRead,
 ) -> dict:
     with _jobs_lock:
         job = _jobs.get(job_id)

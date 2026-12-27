@@ -10,11 +10,22 @@ In local mode (`TABULARIUM_AUTH=off`) nothing is checked.
 """
 from __future__ import annotations
 
+from typing import Annotated
+
 from fastapi import Depends, HTTPException, Request
 
 from ..adapters import pages as pagestore
 from ..services import auth as authsvc
 from ..errors import AppError
+
+CurrentUser = Annotated[dict, Depends(authsvc.get_current_user)]
+
+
+def require_admin(user: CurrentUser) -> dict:
+    return authsvc.require_admin(user)
+
+
+AdminUser = Annotated[dict, Depends(require_admin)]
 
 
 def _resolve_project(request: Request, params: dict) -> int | None:
@@ -39,7 +50,7 @@ def require_resource(write: bool = False):
 
     def dep(
         request: Request,
-        user: dict = Depends(authsvc.get_current_user),
+        user: CurrentUser,
     ) -> dict:
         project_id = _resolve_project(request, request.path_params)
         if project_id is not None:
@@ -47,3 +58,7 @@ def require_resource(write: bool = False):
         return user
 
     return dep
+
+
+ResourceRead = Annotated[dict, Depends(require_resource(write=False))]
+ResourceWrite = Annotated[dict, Depends(require_resource(write=True))]

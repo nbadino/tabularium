@@ -1,7 +1,7 @@
 """API of the persistent bulk recognition sessions."""
 from __future__ import annotations
 
-from typing import Literal
+from typing import Annotated, Literal
 from urllib.parse import quote
 
 from fastapi import APIRouter, Depends, HTTPException, Query, Request
@@ -13,7 +13,7 @@ from ..services import recognition as recognitionsvc
 from ..adapters import collections as collectionstore
 from ..adapters import runs as runstore
 from ..services.i18n import msg, parse_lang
-from .deps import require_resource
+from .deps import CurrentUser, ResourceRead, ResourceWrite
 from ..errors import AppError
 
 router = APIRouter(
@@ -39,8 +39,8 @@ class RecognitionRunCreate(BaseModel):
 
 @router.get("/api/recognition-runs")
 def list_recognition_runs(
-    project_id: int | None = Query(default=None),
-    user: dict = Depends(authsvc.get_current_user),
+    user: CurrentUser,
+    project_id: Annotated[int | None, Query()] = None,
 ) -> dict:
     if project_id is not None:
         authsvc.require_project_access(project_id, user, write=False)
@@ -58,7 +58,7 @@ def create_recognition_run(
     project_id: int,
     payload: RecognitionRunCreate,
     request: Request,
-    user: dict = Depends(require_resource(write=True)),
+    user: ResourceWrite,
 ) -> dict:
     lang = parse_lang(request.headers.get("accept-language"))
     if payload.mode == "replace_all" and not payload.confirm:
@@ -82,8 +82,8 @@ def create_recognition_run(
 def get_recognition_run(
     project_id: int,
     run_id: int,
+    _user: ResourceRead,
     result_page: int | None = None,
-    _user: dict = Depends(require_resource(write=False)),
 ) -> dict:
     # The raw output travels only for the requested page: the page list does not show it, and it
     # weighed megabytes on a long session.
@@ -105,7 +105,7 @@ def _run_in_project_or_404(run_id: int, project_id: int) -> None:
 def cancel_recognition_run(
     project_id: int,
     run_id: int,
-    _user: dict = Depends(require_resource(write=True)),
+    _user: ResourceWrite,
 ) -> dict:
     _run_in_project_or_404(run_id, project_id)
     return recognitionsvc.cancel_run(run_id)
@@ -116,7 +116,7 @@ def pause_recognition_run(
     project_id: int,
     run_id: int,
     request: Request,
-    _user: dict = Depends(require_resource(write=True)),
+    _user: ResourceWrite,
 ) -> dict:
     _run_in_project_or_404(run_id, project_id)
     return recognitionsvc.pause_run(run_id, parse_lang(request.headers.get("accept-language")))
@@ -127,7 +127,7 @@ def resume_recognition_run(
     project_id: int,
     run_id: int,
     request: Request,
-    _user: dict = Depends(require_resource(write=True)),
+    _user: ResourceWrite,
 ) -> dict:
     _run_in_project_or_404(run_id, project_id)
     return recognitionsvc.resume_run(run_id, parse_lang(request.headers.get("accept-language")))
@@ -138,7 +138,7 @@ def retry_recognition_run(
     project_id: int,
     run_id: int,
     request: Request,
-    user: dict = Depends(require_resource(write=True)),
+    user: ResourceWrite,
 ) -> dict:
     _run_in_project_or_404(run_id, project_id)
     return recognitionsvc.retry_failed_run(
@@ -154,13 +154,13 @@ def export_recognition_run(
     project_id: int,
     run_id: int,
     request: Request,
+    _user: ResourceRead,
     scope: Literal["raw", "reviewed"] = "reviewed",
     format: Literal["json", "text", "csv", "markdown", "pdf", "page_zip", "alto_zip"] = "json",
     # Only the pages of one collection: its id, or `none` for the pages without one.
     collection: str | None = None,
     include_mets: bool = True,
     include_images: bool = False,
-    _user: dict = Depends(require_resource(write=False)),
 ):
     _run_in_project_or_404(run_id, project_id)
     lang = parse_lang(request.headers.get("accept-language"))

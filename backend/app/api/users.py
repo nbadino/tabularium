@@ -11,22 +11,19 @@ from ..services import security
 from ..services import users as usersvc
 from ..services import audit as auditsvc
 from ..errors import AppError
+from .deps import AdminUser
 
 router = APIRouter(tags=["users"], dependencies=[Depends(authsvc.get_current_user)])
 
 
-def _admin(user: dict = Depends(authsvc.get_current_user)) -> dict:
-    return authsvc.require_admin(user)
-
-
 @router.get("/api/users", response_model=list[UserOut])
-def list_users(_admin: dict = Depends(_admin)) -> list[UserOut]:
+def list_users(_admin: AdminUser) -> list[UserOut]:
     with connect() as conn:
         return [UserOut(**u) for u in usersvc.list_users(conn)]
 
 
 @router.post("/api/users", response_model=UserCreatedOut, status_code=201)
-def create_user(payload: UserCreate, _admin: dict = Depends(_admin)) -> UserCreatedOut:
+def create_user(payload: UserCreate, _admin: AdminUser) -> UserCreatedOut:
     """Create an account. Without a password (or with `invite=true`) it generates an invitation
     link: the user chooses their own password, the admin does not know it.
 
@@ -64,7 +61,7 @@ def create_user(payload: UserCreate, _admin: dict = Depends(_admin)) -> UserCrea
 
 
 @router.post("/api/users/{user_id}/invite", response_model=UserCreatedOut)
-def invite_user(user_id: int, _admin: dict = Depends(_admin)) -> UserCreatedOut:
+def invite_user(user_id: int, _admin: AdminUser) -> UserCreatedOut:
     """Generate (or renew) the invitation link of an existing user."""
     # R12: an invitation sets a password without asking for the current one.
     if user_id == _admin["id"]:
@@ -83,7 +80,7 @@ def invite_user(user_id: int, _admin: dict = Depends(_admin)) -> UserCreatedOut:
 def update_user(
     user_id: int,
     payload: UserUpdate,
-    admin: dict = Depends(_admin),
+    admin: AdminUser,
 ) -> UserOut:
     with connect() as conn:
         target = usersvc.get_user(conn, user_id)
@@ -110,7 +107,7 @@ def update_user(
 def reset_password(
     user_id: int,
     payload: ResetPasswordIn,
-    _admin: dict = Depends(_admin),
+    _admin: AdminUser,
 ) -> UserOut:
     # R12: no self reset. Your own password goes through change-password, which
     # asks for the current one.
@@ -130,7 +127,7 @@ def reset_password(
 
 
 @router.delete("/api/users/{user_id}", status_code=204)
-def delete_user(user_id: int, admin: dict = Depends(_admin)) -> None:
+def delete_user(user_id: int, admin: AdminUser) -> None:
     with connect() as conn:
         target = usersvc.get_user(conn, user_id)
         if target is None:

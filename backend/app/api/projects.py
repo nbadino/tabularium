@@ -10,7 +10,7 @@ from pathlib import Path
 import uuid
 import threading
 
-from typing import Literal
+from typing import Annotated, Literal
 from urllib.parse import quote
 
 from fastapi import APIRouter, Depends, File, HTTPException, Query, Request, UploadFile
@@ -60,7 +60,7 @@ from ..services import table_hint as table_hint_svc
 from ..services import virtual_keyboard as virtual_keyboard_svc
 from ..services.evaluate import has_finished_training
 from ..services.i18n import msg, parse_lang
-from .deps import require_resource
+from .deps import CurrentUser, ResourceRead, ResourceWrite
 from ..errors import AppError
 
 router = APIRouter(
@@ -207,7 +207,7 @@ def _project_outs(rows: list, user: dict) -> list[ProjectOut]:
 @router.post("/api/projects", response_model=ProjectOut, status_code=201)
 def create_project(
     payload: ProjectCreate,
-    user: dict = Depends(authsvc.get_current_user),
+    user: CurrentUser,
 ) -> ProjectOut:
     # Whoever creates the project becomes its owner. In off mode `owner_id` stays NULL (there
     # are no users).
@@ -232,7 +232,7 @@ def create_project(
 
 
 @router.get("/api/projects", response_model=ProjectList)
-def list_projects(user: dict = Depends(authsvc.get_current_user)) -> ProjectList:
+def list_projects(user: CurrentUser) -> ProjectList:
     rows = projectstore.list_for_user(
         user.get("id"),
         privileged=authsvc.is_local(user) or authsvc.is_admin(user),
@@ -243,7 +243,7 @@ def list_projects(user: dict = Depends(authsvc.get_current_user)) -> ProjectList
 @router.get("/api/projects/{project_id}", response_model=ProjectOut)
 def get_project(
     project_id: int,
-    _auth: dict = Depends(require_resource()),
+    _auth: ResourceRead,
 ) -> ProjectOut:
     return _project_outs([_get_project_or_404(None, project_id)], _auth)[0]
 
@@ -256,14 +256,14 @@ def _require_project_manager(project_id: int, user: dict) -> str:
 
 
 @router.get("/api/projects/{project_id}/members", response_model=list[ProjectMemberOut])
-def list_project_members(project_id: int, user: dict = Depends(authsvc.get_current_user)) -> list[ProjectMemberOut]:
+def list_project_members(project_id: int, user: CurrentUser) -> list[ProjectMemberOut]:
     authsvc.require_project_access(project_id, user, write=False)
     rows = members.members(project_id)
     return [ProjectMemberOut(**dict(row)) for row in rows]
 
 
 @router.get("/api/projects/{project_id}/member-candidates", response_model=list[ProjectMemberOut])
-def project_member_candidates(project_id: int, user: dict = Depends(authsvc.get_current_user)) -> list[ProjectMemberOut]:
+def project_member_candidates(project_id: int, user: CurrentUser) -> list[ProjectMemberOut]:
     _require_project_manager(project_id, user)
     rows = members.candidates(project_id)
     return [ProjectMemberOut(**dict(row)) for row in rows]
@@ -274,7 +274,7 @@ def set_project_member(
     project_id: int,
     user_id: int,
     payload: ProjectMemberIn,
-    user: dict = Depends(authsvc.get_current_user),
+    user: CurrentUser,
 ) -> ProjectMemberOut:
     _require_project_manager(project_id, user)
     if payload.user_id not in (None, user_id):
@@ -284,14 +284,14 @@ def set_project_member(
 
 
 @router.delete("/api/projects/{project_id}/members/{user_id}", status_code=204)
-def remove_project_member(project_id: int, user_id: int, user: dict = Depends(authsvc.get_current_user)) -> None:
+def remove_project_member(project_id: int, user_id: int, user: CurrentUser) -> None:
     _require_project_manager(project_id, user)
     members.remove_member(project_id, user_id, actor=user)
 
 
 
 @router.post("/api/projects/{project_id}/owner", response_model=ProjectMemberOut)
-def transfer_project_owner(project_id: int, payload: ProjectOwnerIn, user: dict = Depends(authsvc.get_current_user)) -> ProjectMemberOut:
+def transfer_project_owner(project_id: int, payload: ProjectOwnerIn, user: CurrentUser) -> ProjectMemberOut:
     _require_project_manager(project_id, user)
     member = members.transfer_owner(project_id, payload.user_id, actor=user)
     return ProjectMemberOut(**member)
@@ -300,7 +300,7 @@ def transfer_project_owner(project_id: int, payload: ProjectOwnerIn, user: dict 
 @router.get("/api/projects/{project_id}/workflow")
 def project_workflow(
     project_id: int,
-    _auth: dict = Depends(require_resource()),
+    _auth: ResourceRead,
 ) -> dict:
     """Operational state and suggested next task for the researcher."""
     _get_project_or_404(None, project_id)
@@ -320,7 +320,7 @@ def project_workflow(
 
 
 @router.get("/api/projects/{project_id}/activity")
-def project_activity(project_id: int, limit: int = Query(default=30, ge=1, le=200), _auth: dict = Depends(require_resource())) -> dict:
+def project_activity(project_id: int, _auth: ResourceRead, limit: Annotated[int, Query(ge=1, le=200)] = 30) -> dict:
     _get_project_or_404(None, project_id)
     return {"project_id": project_id, "items": projectstore.activity(project_id, limit)}
 
@@ -329,8 +329,8 @@ def project_activity(project_id: int, limit: int = Query(default=30, ge=1, le=20
 def annotation_queue(
     project_id: int,
     request: Request,
-    limit: int = Query(default=50, ge=1, le=500),
-    _auth: dict = Depends(require_resource()),
+    _auth: ResourceRead,
+    limit: Annotated[int, Query(ge=1, le=500)] = 50,
 ) -> dict:
     """Deterministic queue: new/incomplete pages first, then QA and review."""
     lang = parse_lang(request.headers.get("accept-language"))
@@ -376,7 +376,7 @@ def annotation_queue(
 @router.get("/api/projects/{project_id}/corpus-map")
 def corpus_map(
     project_id: int,
-    _auth: dict = Depends(require_resource()),
+    _auth: ResourceRead,
 ) -> dict:
     _settings_or_404(project_id)
     return corpusmod.corpus_map(project_id)
@@ -385,7 +385,7 @@ def corpus_map(
 @router.get("/api/projects/{project_id}/study-protocol", response_model=StudyProtocolOut)
 def get_study_protocol(
     project_id: int,
-    _auth: dict = Depends(require_resource()),
+    _auth: ResourceRead,
 ) -> StudyProtocolOut:
     settings = _settings_or_404(project_id)
     protocol = settings.get("study_protocol") or {}
@@ -398,7 +398,7 @@ def get_study_protocol(
 def put_study_protocol(
     project_id: int,
     payload: StudyProtocolIn,
-    _auth: dict = Depends(require_resource(write=True)),
+    _auth: ResourceWrite,
 ) -> StudyProtocolOut:
     now = datetime.now(UTC).isoformat()
     with _editing_settings(project_id) as settings:
@@ -415,7 +415,7 @@ def put_study_protocol(
 def set_gold_set(
     project_id: int,
     page_ids: list[int],
-    _auth: dict = Depends(require_resource(write=True)),
+    _auth: ResourceWrite,
 ) -> dict:
     """Protect a sample of pages that stays invisible to tuning."""
     valid = projectstore.valid_page_ids(project_id, page_ids)
@@ -443,7 +443,7 @@ def set_gold_set(
 @router.get("/api/projects/{project_id}/qa-report")
 def qa_report(
     project_id: int,
-    _auth: dict = Depends(require_resource()),
+    _auth: ResourceRead,
 ) -> dict:
     """Summary of the reviews and count of the recurring errors."""
     _settings_or_404(project_id)
@@ -462,9 +462,9 @@ def qa_report(
 @router.get("/api/projects/{project_id}/pilot-sample")
 def pilot_sample(
     project_id: int,
-    target: int = Query(default=40, ge=30, le=50),
-    seed: int = Query(default=42, ge=0),
-    _auth: dict = Depends(require_resource()),
+    _auth: ResourceRead,
+    target: Annotated[int, Query(ge=30, le=50)] = 40,
+    seed: Annotated[int, Query(ge=0)] = 42,
 ) -> dict:
     with connect() as conn:
         _get_project_or_404(None, project_id)
@@ -475,7 +475,7 @@ def pilot_sample(
 def save_pilot_sample(
     project_id: int,
     page_ids: list[int],
-    _auth: dict = Depends(require_resource(write=True)),
+    _auth: ResourceWrite,
 ) -> dict:
     valid = projectstore.valid_page_ids(project_id, page_ids)
     with _editing_settings(project_id) as settings:
@@ -499,7 +499,7 @@ def save_pilot_sample(
 @router.get("/api/projects/{project_id}/conventions", response_model=ConventionsOut)
 def get_conventions(
     project_id: int,
-    _auth: dict = Depends(require_resource()),
+    _auth: ResourceRead,
 ) -> ConventionsOut:
     settings = _settings_or_404(project_id)
     conv = settings.get("conventions")
@@ -514,7 +514,7 @@ def get_conventions(
 def put_conventions(
     project_id: int,
     payload: ConventionsIn,
-    _auth: dict = Depends(require_resource(write=True)),
+    _auth: ResourceWrite,
 ) -> ConventionsOut:
     dumped = [c.model_dump() for c in payload.conventions]
     with _editing_settings(project_id) as settings:
@@ -525,7 +525,7 @@ def put_conventions(
 @router.get("/api/projects/{project_id}/virtual-keyboard", response_model=VirtualKeyboardOut)
 def get_virtual_keyboard(
     project_id: int,
-    _auth: dict = Depends(require_resource()),
+    _auth: ResourceRead,
 ) -> VirtualKeyboardOut:
     """Return the project's shared virtual keyboard layout (or default if unset)."""
     return virtual_keyboard_svc.load_virtual_keyboard(_settings_or_404(project_id))
@@ -535,7 +535,7 @@ def get_virtual_keyboard(
 def put_virtual_keyboard(
     project_id: int,
     payload: VirtualKeyboardIn,
-    _auth: dict = Depends(require_resource(write=True)),
+    _auth: ResourceWrite,
 ) -> VirtualKeyboardOut:
     """Save the project's shared virtual keyboard layout in settings_json."""
     with _editing_settings(project_id) as settings:
@@ -545,7 +545,7 @@ def put_virtual_keyboard(
 @router.get("/api/projects/{project_id}/table-hint", response_model=TableHintOut)
 def get_table_hint(
     project_id: int,
-    _auth: dict = Depends(require_resource()),
+    _auth: ResourceRead,
 ) -> TableHintOut:
     """The project's table schema hint, and whether the active model accepts it."""
     return _table_hint_out(_settings_or_404(project_id))
@@ -555,7 +555,7 @@ def get_table_hint(
 def put_table_hint(
     project_id: int,
     payload: TableHintIn,
-    _auth: dict = Depends(require_resource(write=True)),
+    _auth: ResourceWrite,
 ) -> TableHintOut:
     hint = table_hint_svc.clean_table_hint(payload.hint)
     with _editing_settings(project_id) as settings:
@@ -594,7 +594,7 @@ def _table_hint_out(settings: dict) -> TableHintOut:
 @router.get("/api/projects/{project_id}/table-guard", response_model=TableGuardOut)
 def get_table_guard(
     project_id: int,
-    _auth: dict = Depends(require_resource()),
+    _auth: ResourceRead,
 ) -> TableGuardOut:
     """Whether model tables pass through the structure guard, and why."""
     return _table_guard_out(_settings_or_404(project_id))
@@ -604,7 +604,7 @@ def get_table_guard(
 def put_table_guard(
     project_id: int,
     payload: TableGuardIn,
-    _auth: dict = Depends(require_resource(write=True)),
+    _auth: ResourceWrite,
 ) -> TableGuardOut:
     with _editing_settings(project_id) as settings:
         table_guard_svc.set_enabled(settings, payload.enabled)
@@ -625,7 +625,7 @@ def _table_guard_out(settings: dict) -> TableGuardOut:
 @router.get("/api/projects/{project_id}/table-headers", response_model=KnownTableHeadersOut)
 def get_table_headers(
     project_id: int,
-    _auth: dict = Depends(require_resource()),
+    _auth: ResourceRead,
 ) -> KnownTableHeadersOut:
     settings = _settings_or_404(project_id)
     items = settings.get("known_table_headers") or []
@@ -641,7 +641,7 @@ def get_table_headers(
 def save_table_header(
     project_id: int,
     payload: KnownTableHeaderIn,
-    _auth: dict = Depends(require_resource(write=True)),
+    _auth: ResourceWrite,
 ) -> KnownTableHeaderOut:
     name = payload.name.strip()
     if not name:
@@ -669,7 +669,7 @@ def save_table_header(
 def delete_table_header(
     project_id: int,
     header_id: str,
-    _auth: dict = Depends(require_resource(write=True)),
+    _auth: ResourceWrite,
 ) -> dict:
     with _editing_settings(project_id) as settings:
         items = [entry for entry in settings.get("known_table_headers", []) if isinstance(entry, dict)]
@@ -683,8 +683,8 @@ def delete_table_header(
 @router.delete("/api/projects/{project_id}")
 def delete_project(
     project_id: int,
-    confirm: bool = Query(default=False, description="explicit confirmation required"),
-    _auth: dict = Depends(require_resource(write=True)),
+    _auth: ResourceWrite,
+    confirm: Annotated[bool, Query(description="explicit confirmation required")] = False,
 ) -> dict:
     if not confirm:
         raise AppError(400, 'destructive')
@@ -710,7 +710,12 @@ def delete_project(
 
 
 @router.post("/api/projects/{project_id}/scan/start")
-def start_scan(project_id: int, request: Request, confirm_missing: bool = Query(default=False), _auth: dict = Depends(require_resource(write=True))):
+def start_scan(
+    project_id: int,
+    request: Request,
+    _auth: ResourceWrite,
+    confirm_missing: Annotated[bool, Query()] = False,
+):
     lang = parse_lang(request.headers.get("accept-language"))
     with connect() as conn:
         project = _get_project_or_404(None, project_id)
@@ -724,7 +729,7 @@ def start_scan(project_id: int, request: Request, confirm_missing: bool = Query(
 
 
 @router.get("/api/projects/{project_id}/scan/jobs/{job_id}")
-def scan_job(project_id: int, job_id: str, _auth: dict = Depends(require_resource(write=False))):
+def scan_job(project_id: int, job_id: str, _auth: ResourceRead):
     with _scan_jobs_lock:
         job = _scan_jobs.get(job_id)
     # The job must belong to the project the caller was authorised on.
@@ -737,8 +742,8 @@ def scan_job(project_id: int, job_id: str, _auth: dict = Depends(require_resourc
 def scan_project(
     project_id: int,
     request: Request,
-    confirm_missing: bool = Query(default=False),
-    _auth: dict = Depends(require_resource(write=True)),
+    _auth: ResourceWrite,
+    confirm_missing: Annotated[bool, Query()] = False,
 ) -> ScanReportOut:
     lang = parse_lang(request.headers.get("accept-language"))
     project = _get_project_or_404(None, project_id)
@@ -755,7 +760,7 @@ def scan_project(
 def check_upload(
     project_id: int,
     body: UploadCheckIn,
-    _auth: dict = Depends(require_resource(write=True)),
+    _auth: ResourceWrite,
 ) -> UploadCheckOut:
     """Which files of a folder are not in the project yet (by name and size)."""
     _get_project_or_404(None, project_id)
@@ -817,10 +822,10 @@ def _finalize_upload_session(
 async def import_uploaded_folder(
     project_id: int,
     request: Request,
-    files: list[UploadFile] = File(...),
+    files: Annotated[list[UploadFile], File()],
+    _auth: ResourceWrite,
     # The collection the pages go into; omitted: no collection.
-    collection_id: int | None = Query(default=None),
-    _auth: dict = Depends(require_resource(write=True)),
+    collection_id: Annotated[int | None, Query()] = None,
 ) -> ScanReportOut:
     """Import files chosen in the browser, without exposing local paths.
 
@@ -873,12 +878,12 @@ def _export_attachment(filename: str, *, inline: bool = False) -> dict[str, str]
 def export_project_route(
     project_id: int,
     request: Request,
+    _auth: ResourceRead,
     format: Literal["page_zip", "alto_zip", "pdf", "markdown", "text", "csv", "json"] = "page_zip",
     collection: str | None = None,
     approved_only: bool = False,
     include_mets: bool = True,
     include_images: bool = False,
-    _auth: dict = Depends(require_resource(write=False)),
 ):
     """Stream archival XML ZIP packages or document exports for a project's annotated pages."""
     lang = parse_lang(request.headers.get("accept-language"))

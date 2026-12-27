@@ -4,6 +4,7 @@ from __future__ import annotations
 import shutil
 import tempfile
 from pathlib import Path
+from typing import Annotated
 
 from fastapi import APIRouter, Depends, HTTPException, Query, Request
 from fastapi.responses import FileResponse
@@ -14,7 +15,7 @@ from ..schemas import DepositMetadata
 from ..services import auth as authsvc
 from ..services import deposit
 from ..services.i18n import parse_lang
-from .deps import require_resource
+from .deps import ResourceRead, ResourceWrite
 from ..errors import AppError
 
 router = APIRouter(tags=["deposit"], dependencies=[Depends(authsvc.get_current_user)])
@@ -26,14 +27,14 @@ def _existing(project_id: int) -> None:
 
 
 @router.get("/api/projects/{project_id}/deposit", response_model=DepositMetadata)
-def read_deposit(project_id: int, _auth: dict = Depends(require_resource(write=False))) -> dict:
+def read_deposit(project_id: int, _auth: ResourceRead) -> dict:
     _existing(project_id)
     return deposit.get_metadata(project_id)
 
 
 @router.put("/api/projects/{project_id}/deposit", response_model=DepositMetadata)
 def save_deposit(
-    project_id: int, payload: DepositMetadata, _auth: dict = Depends(require_resource(write=True)),
+    project_id: int, payload: DepositMetadata, _auth: ResourceWrite,
 ) -> dict:
     _existing(project_id)
     return deposit.save_metadata(project_id, payload.model_dump())
@@ -43,10 +44,10 @@ def save_deposit(
 def download_deposit(
     project_id: int,
     request: Request,
-    series: list[str] | None = Query(default=None),
+    _auth: ResourceRead,
+    series: Annotated[list[str] | None, Query()] = None,
     continuations: bool = True,
     verified_only: bool = True,
-    _auth: dict = Depends(require_resource(write=False)),
 ) -> FileResponse:
     """The package of the chosen series, all of them when none is named."""
     _existing(project_id)

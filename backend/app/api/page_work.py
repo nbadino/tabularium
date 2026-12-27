@@ -1,12 +1,12 @@
 """Assigned work API; identity, permissions and concurrency are checked on the server."""
 from typing import Literal
-from fastapi import APIRouter, Depends, Request
+from fastapi import APIRouter, Request
 from pydantic import BaseModel, Field
 from ..db import connect
 from ..services import page_work as work
 from ..services.i18n import parse_lang
 from ..services import live
-from .deps import require_resource
+from .deps import ResourceRead, ResourceWrite
 
 router = APIRouter(tags=['page-work'])
 
@@ -39,38 +39,38 @@ class ReopenIn(BaseModel):
     note: str = Field(default='', max_length=4000)
 
 @router.get('/api/projects/{project_id}/work-members')
-def work_members(project_id: int, user: dict = Depends(require_resource())):
+def work_members(project_id: int, user: ResourceRead):
     with connect() as conn:
         return {'items': work.candidates(conn, project_id)}
 
 @router.get('/api/pages/{page_id}/work')
-def get_work(page_id: int, user: dict = Depends(require_resource())):
+def get_work(page_id: int, user: ResourceRead):
     with connect() as conn:
         return work.get_work(conn, page_id, user)
 
 @router.put('/api/pages/{page_id}/work')
-def assign(page_id: int, payload: AssignmentIn, request: Request, user: dict = Depends(require_resource(write=True))):
+def assign(page_id: int, payload: AssignmentIn, request: Request, user: ResourceWrite):
     with connect() as conn:
         out = work.assign(conn, page_id, payload.assignee_id, payload.reviewer_id, payload.expected_version, user,
                            parse_lang(request.headers.get('accept-language')))
     return notify(out, user)
 
 @router.post('/api/pages/{page_id}/work/submit')
-def submit(page_id: int, payload: SubmissionIn, request: Request, user: dict = Depends(require_resource(write=True))):
+def submit(page_id: int, payload: SubmissionIn, request: Request, user: ResourceWrite):
     with connect() as conn:
         out = work.submit(conn, page_id, payload.expected_version, payload.annotation_revision, user,
                            parse_lang(request.headers.get('accept-language')))
     return notify(out, user)
 
 @router.post('/api/pages/{page_id}/work/review')
-def review(page_id: int, payload: ReviewIn, request: Request, user: dict = Depends(require_resource(write=True))):
+def review(page_id: int, payload: ReviewIn, request: Request, user: ResourceWrite):
     with connect() as conn:
         out = work.review(conn, page_id, payload.expected_version, payload.annotation_revision, payload.decision,
                            payload.note, user, parse_lang(request.headers.get('accept-language')))
     return notify(out, user)
 
 @router.post('/api/pages/{page_id}/work/reopen')
-def reopen(page_id: int, payload: ReopenIn, request: Request, user: dict = Depends(require_resource(write=True))):
+def reopen(page_id: int, payload: ReopenIn, request: Request, user: ResourceWrite):
     with connect() as conn:
         out = work.reopen(conn, page_id, payload.expected_version, payload.note, user,
                           parse_lang(request.headers.get('accept-language')))

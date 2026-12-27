@@ -12,7 +12,7 @@ from ..adapters import collections as collectionstore
 from ..services import auth as authsvc
 from ..services import iiif_import
 from ..services.i18n import msg, parse_lang
-from .deps import require_resource
+from .deps import ResourceRead, ResourceWrite
 from ..errors import AppError
 
 router = APIRouter(tags=["iiif"], dependencies=[Depends(authsvc.get_current_user)])
@@ -46,7 +46,7 @@ def _lang(request: Request) -> str:
 @router.post("/api/projects/{project_id}/iiif/inspect")
 def inspect_manifest(
     project_id: int, payload: IiifUrlIn, request: Request,
-    _auth: dict = Depends(require_resource(write=True)),
+    _auth: ResourceWrite,
 ) -> dict:
     return iiif_import.inspect(project_id, payload.url, _lang(request))
 
@@ -73,7 +73,7 @@ def _run(job_id: str, project_id: int, manifest, payload: IiifImportIn, lang: st
 @router.post("/api/projects/{project_id}/iiif/import")
 def start_import(
     project_id: int, payload: IiifImportIn, request: Request,
-    _auth: dict = Depends(require_resource(write=True)),
+    _auth: ResourceWrite,
 ) -> dict:
     from .projects import _get_project_or_404  # noqa: PLC0415
 
@@ -111,7 +111,7 @@ def _job(project_id: int, job_id: str, request: Request) -> dict:
 @router.get("/api/projects/{project_id}/iiif/jobs/{job_id}")
 def import_job(
     project_id: int, job_id: str, request: Request,
-    _auth: dict = Depends(require_resource(write=False)),
+    _auth: ResourceRead,
 ) -> dict:
     return _job(project_id, job_id, request)
 
@@ -119,7 +119,7 @@ def import_job(
 @router.post("/api/projects/{project_id}/iiif/jobs/{job_id}/cancel")
 def cancel_import(
     project_id: int, job_id: str, request: Request,
-    _auth: dict = Depends(require_resource(write=True)),
+    _auth: ResourceWrite,
 ) -> dict:
     """Stop after the page being downloaded. The pages already imported stay."""
     _job(project_id, job_id, request)

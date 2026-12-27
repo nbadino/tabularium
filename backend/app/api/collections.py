@@ -11,7 +11,7 @@ from ..adapters import collections as collectionstore
 from ..services import auth as authsvc
 from ..services import collections as collectionsvc
 from ..services.i18n import msg, parse_lang
-from .deps import require_resource
+from .deps import ResourceRead, ResourceWrite
 from ..errors import AppError
 
 router = APIRouter(
@@ -55,7 +55,7 @@ def _project_or_404(project_id: int) -> None:
 
 
 @router.get("/api/projects/{project_id}/collections")
-def list_collections(project_id: int, _auth: dict = Depends(require_resource(write=False))) -> dict:
+def list_collections(project_id: int, _auth: ResourceRead) -> dict:
     _project_or_404(project_id)
     return collectionstore.counts(project_id)
 
@@ -65,7 +65,7 @@ def create_collection(
     project_id: int,
     payload: CollectionIn,
     request: Request,
-    _auth: dict = Depends(require_resource(write=True)),
+    _auth: ResourceWrite,
 ) -> dict:
     _project_or_404(project_id)
     created = collectionstore.create(project_id, payload.name)
@@ -80,7 +80,7 @@ def rename_collection(
     collection_id: int,
     payload: CollectionIn,
     request: Request,
-    _auth: dict = Depends(require_resource(write=True)),
+    _auth: ResourceWrite,
 ) -> dict:
     lang = _lang(request)
     _collection_or_404(project_id, collection_id, lang)
@@ -96,7 +96,7 @@ def set_collection_cover(
     collection_id: int,
     payload: CoverIn,
     request: Request,
-    _auth: dict = Depends(require_resource(write=True)),
+    _auth: ResourceWrite,
 ) -> dict:
     """The page shown for the collection in the list, chosen among its own pages."""
     lang = _lang(request)
@@ -112,9 +112,9 @@ def delete_collection(
     collection_id: int,
     request: Request,
     # Required, with no default: the user always says what happens to the pages.
-    pages: Literal["unassign", "delete"] = Query(...),
-    confirm: bool = Query(default=False),
-    _auth: dict = Depends(require_resource(write=True)),
+    pages: Annotated[Literal["unassign", "delete"], Query()],
+    _auth: ResourceWrite,
+    confirm: Annotated[bool, Query()] = False,
 ) -> dict:
     lang = _lang(request)
     _collection_or_404(project_id, collection_id, lang)
@@ -134,7 +134,7 @@ def move_pages(
     project_id: int,
     payload: MovePagesIn,
     request: Request,
-    _auth: dict = Depends(require_resource(write=True)),
+    _auth: ResourceWrite,
 ) -> dict:
     lang = _lang(request)
     if payload.collection_id is not None:

@@ -7,6 +7,7 @@ from __future__ import annotations
 
 import hmac
 import os
+from typing import Annotated
 from urllib.parse import parse_qs, urlparse
 
 from fastapi import APIRouter, Depends, HTTPException, Request, Response
@@ -39,6 +40,7 @@ from ..services import security
 from ..services import setup_token
 from ..services.i18n import msg
 from ..errors import AppError
+from .deps import CurrentUser
 
 router = APIRouter(tags=["auth"])
 
@@ -207,14 +209,14 @@ def logout(request: Request, response: Response) -> dict:
 
 
 @router.get("/api/auth/me", response_model=UserOut)
-def me(user: dict = Depends(authsvc.get_current_user)) -> UserOut:
+def me(user: CurrentUser) -> UserOut:
     return _user_out(user)  # type: ignore[return-value]
 
 
 @router.patch("/api/auth/me", response_model=UserOut)
 def update_me(
     payload: UserSelfUpdate,
-    user: dict = Depends(authsvc.get_current_user),
+    user: CurrentUser,
 ) -> UserOut:
     """Edit one's own profile: only the email (the username is immutable)."""
     if user.get("is_local"):
@@ -265,7 +267,7 @@ def accept_invite(payload: InviteAcceptIn, request: Request, response: Response)
 def change_password(
     payload: ChangePasswordIn,
     request: Request,
-    user: dict = Depends(authsvc.get_current_user),
+    user: CurrentUser,
 ) -> dict:
     """Password change by the signed-in user.
 
@@ -299,20 +301,23 @@ def change_password(
 
 
 # --- personal API tokens -------------------------------------------------------------
-def _token_owner(user: dict = Depends(authsvc.get_current_user)) -> dict:
+def _token_owner(user: CurrentUser) -> dict:
     """The signed-in user. A token never gets here: `get_current_user` refuses it."""
     if authsvc.is_local(user):
         raise AppError(400, 'api_token_local')
     return user
 
 
+TokenOwner = Annotated[dict, Depends(_token_owner)]
+
+
 @router.get("/api/auth/tokens", response_model=ApiTokensOut)
-def list_api_tokens(user: dict = Depends(_token_owner)) -> dict:
+def list_api_tokens(user: TokenOwner) -> dict:
     return {"items": tokenstore.for_user(user["id"])}
 
 
 @router.post("/api/auth/tokens", response_model=ApiTokenCreated, status_code=201)
-def create_api_token(payload: ApiTokenIn, user: dict = Depends(_token_owner)) -> dict:
+def create_api_token(payload: ApiTokenIn, user: TokenOwner) -> dict:
     made = authsvc.create_api_token(user["id"], payload.name, payload.scope, payload.expires_days)
     with connect() as conn:
         auditsvc.record(
@@ -323,7 +328,7 @@ def create_api_token(payload: ApiTokenIn, user: dict = Depends(_token_owner)) ->
 
 
 @router.delete("/api/auth/tokens/{token_id}")
-def revoke_api_token(token_id: int, user: dict = Depends(_token_owner)) -> dict:
+def revoke_api_token(token_id: int, user: TokenOwner) -> dict:
     if not tokenstore.delete(user["id"], token_id):
         raise AppError(404, 'api_token_not_found')
     with connect() as conn:

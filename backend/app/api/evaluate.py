@@ -9,7 +9,7 @@ from ..services import evaluate as evmod
 from ..services.i18n import parse_lang
 from ..services.url_security import is_allowlisted_local_endpoint, validate_endpoint
 from ..services import auth as authsvc
-from .deps import require_resource
+from .deps import ResourceRead, ResourceWrite
 
 router = APIRouter(
     tags=["evaluate"],
@@ -31,7 +31,7 @@ def run_evaluation(
     project_id: int,
     payload: EvalRequest,
     request: Request,
-    _auth: dict = Depends(require_resource(write=True)),
+    _auth: ResourceWrite,
 ) -> dict:
     """Start the evaluation in the background; poll `/evaluate/status` for the report."""
     from ..api.projects import _get_project_or_404  # noqa: PLC0415
@@ -58,7 +58,7 @@ def run_evaluation(
 @router.get("/api/projects/{project_id}/evaluate/status")
 def evaluation_status(
     project_id: int,
-    _auth: dict = Depends(require_resource(write=False)),
+    _auth: ResourceRead,
 ) -> dict:
     """Evaluation state (idle/running/done/error); `report` is set when done."""
     from ..api.projects import _get_project_or_404  # noqa: PLC0415

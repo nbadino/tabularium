@@ -29,16 +29,13 @@ from ..adapters import system as systemstore
 from ..db import connect
 from ..services import auth as authsvc
 from ..errors import AppError, raise_mapped_error
+from .deps import AdminUser, CurrentUser
 
 router = APIRouter(tags=["system"])
 logger = logging.getLogger(__name__)
 
 _INFERENCE_HEALTH_TTL = 10.0
 _inference_health_cache: tuple[str, float, dict] | None = None
-
-
-def _admin(user: dict = Depends(authsvc.get_current_user)) -> dict:
-    return authsvc.require_admin(user)
 
 
 def _adapter_or_none(adapter_id: str | None):
@@ -58,12 +55,12 @@ def backup_status() -> dict:
 
 
 @router.post("/api/system/backup")
-def create_backup(user: dict = Depends(_admin)) -> dict:
+def create_backup(user: AdminUser) -> dict:
     return backupsvc.create_backup(reason="manual")
 
 
 @router.get("/api/system/backup/{name}")
-def download_backup(name: str, user: dict = Depends(_admin)) -> FileResponse:
+def download_backup(name: str, user: AdminUser) -> FileResponse:
     path = (backupsvc.backup_dir() / name).resolve()
     if path.parent != backupsvc.backup_dir().resolve() or not path.is_file():
         raise AppError(404, 'backup_not_found')
@@ -71,7 +68,7 @@ def download_backup(name: str, user: dict = Depends(_admin)) -> FileResponse:
 
 
 @router.post("/api/system/backup/{name}/restore")
-def restore_backup(name: str, confirm: bool = False, user: dict = Depends(_admin)) -> dict:
+def restore_backup(name: str, user: AdminUser, confirm: bool = False) -> dict:
     if not confirm:
         raise AppError(409, 'restore_confirm')
     try:
@@ -83,7 +80,7 @@ def restore_backup(name: str, confirm: bool = False, user: dict = Depends(_admin
 
 
 @router.post("/api/system/secrets", response_model=SecretOut)
-def put_secret(payload: SecretIn, user: dict = Depends(_admin)) -> SecretOut:
+def put_secret(payload: SecretIn, user: AdminUser) -> SecretOut:
     """Save or replace a credential in the vault, with no plaintext in the response."""
     from ..services import vault
     try:
@@ -97,7 +94,7 @@ def put_secret(payload: SecretIn, user: dict = Depends(_admin)) -> SecretOut:
 
 
 @router.get("/api/system/secrets/{name}", response_model=SecretOut)
-def get_secret_status(name: str, _user: dict = Depends(_admin)) -> SecretOut:
+def get_secret_status(name: str, _user: AdminUser) -> SecretOut:
     """Only says whether the credential exists: the value never leaves the vault."""
     from ..services import vault
 
@@ -111,7 +108,7 @@ def get_secret_status(name: str, _user: dict = Depends(_admin)) -> SecretOut:
 
 
 @router.delete("/api/system/secrets/{name}", response_model=SecretOut)
-def delete_secret(name: str, user: dict = Depends(_admin)) -> SecretOut:
+def delete_secret(name: str, user: AdminUser) -> SecretOut:
     """Revoke a credential; the value is never returned."""
     from ..services import vault
     try:
@@ -125,35 +122,35 @@ def delete_secret(name: str, user: dict = Depends(_admin)) -> SecretOut:
 
 
 @router.get("/api/system/jobs")
-def list_jobs(user: dict = Depends(_admin)) -> list[dict]:
+def list_jobs(user: AdminUser) -> list[dict]:
     return systemstore.jobs()
 
 
 @router.get("/api/system/compute-profiles", response_model=list[ComputeProfileOut])
-def compute_profiles(user: dict = Depends(authsvc.get_current_user)) -> list[ComputeProfileOut]:
+def compute_profiles(user: CurrentUser) -> list[ComputeProfileOut]:
     authsvc.require_role(user, "editor")
     return [ComputeProfileOut(**item) for item in profilesvc.list_profiles()]
 
 
 @router.post("/api/system/compute-profiles", response_model=ComputeProfileOut, status_code=201)
-def create_compute_profile(payload: ComputeProfileIn, user: dict = Depends(_admin)) -> ComputeProfileOut:
+def create_compute_profile(payload: ComputeProfileIn, user: AdminUser) -> ComputeProfileOut:
     return ComputeProfileOut(**profilesvc.create_profile(payload.model_dump(), actor=user))
 
 
 @router.post("/api/system/compute-profiles/{profile_id}/activate", response_model=ComputeProfileOut)
-def activate_compute_profile(profile_id: int, user: dict = Depends(_admin)) -> ComputeProfileOut:
+def activate_compute_profile(profile_id: int, user: AdminUser) -> ComputeProfileOut:
     return ComputeProfileOut(**profilesvc.activate(profile_id, actor=user))
 
 
 @router.get("/api/system/model-settings", dependencies=[Depends(authsvc.get_current_user)])
-def list_model_settings(user: dict = Depends(authsvc.get_current_user)) -> dict:
+def list_model_settings(user: CurrentUser) -> dict:
     authsvc.require_role(user, "editor")
     from ..services import model_settings
     return {"items": model_settings.all_settings()}
 
 
 @router.get("/api/system/model-settings/{adapter_id}", dependencies=[Depends(authsvc.get_current_user)])
-def model_settings_for(adapter_id: str, user: dict = Depends(authsvc.get_current_user)) -> dict:
+def model_settings_for(adapter_id: str, user: CurrentUser) -> dict:
     authsvc.require_role(user, "editor")
     from ..services import model_settings
     try:
@@ -163,7 +160,7 @@ def model_settings_for(adapter_id: str, user: dict = Depends(authsvc.get_current
 
 
 @router.put("/api/system/model-settings/{adapter_id}")
-def save_model_settings(adapter_id: str, payload: dict, user: dict = Depends(_admin)) -> dict:
+def save_model_settings(adapter_id: str, payload: dict, user: AdminUser) -> dict:
     from ..services import model_settings
     try:
         return model_settings.save_settings(adapter_id, payload, actor=user)
@@ -172,7 +169,7 @@ def save_model_settings(adapter_id: str, payload: dict, user: dict = Depends(_ad
 
 
 @router.get("/api/system/layout-checkpoints")
-def layout_checkpoints(user: dict = Depends(_admin)) -> dict:
+def layout_checkpoints(user: AdminUser) -> dict:
     """Fine-tuned PP-DocLayoutV3 runs a model setting can select (admin, like saving it)."""
     from ..services import trainer
     return {"items": trainer.layout_checkpoints()}
@@ -223,7 +220,7 @@ def health() -> dict:
 
 
 @router.get("/api/system/update")
-def update_status(refresh: bool = False, user: dict = Depends(_admin)) -> dict:
+def update_status(user: AdminUser, refresh: bool = False) -> dict:
     """Whether a newer release is published (administrators only: they upgrade)."""
     from ..services import update_check
 
@@ -231,7 +228,7 @@ def update_status(refresh: bool = False, user: dict = Depends(_admin)) -> dict:
 
 
 @router.get("/api/system/info")
-def system_info(user: dict = Depends(authsvc.get_current_user)) -> dict:
+def system_info(user: CurrentUser) -> dict:
     version = systemstore.schema_version()
     # Server paths are for administrators: to anyone else they are a map of what
     # to ask for. Public liveness stays on /api/health.
@@ -409,7 +406,7 @@ def get_inference_settings() -> dict:
 @router.put("/api/system/inference")
 def update_inference_settings(
     payload: dict,
-    user: dict = Depends(authsvc.get_current_user),
+    user: CurrentUser,
 ) -> dict:
     """Update and save the inference configuration (global: admin only)."""
     authsvc.require_admin(user)
@@ -447,7 +444,7 @@ def update_inference_settings(
 
 
 @router.post("/api/system/inference/test")
-def test_inference_endpoint(payload: dict, user: dict = Depends(authsvc.get_current_user)) -> dict:
+def test_inference_endpoint(payload: dict, user: CurrentUser) -> dict:
     """Test a generic inference endpoint (local or cloud) without saving."""
     from ..services import inference
 
@@ -509,7 +506,7 @@ _BROWSE_LIMIT = 5000
 
 
 @router.get("/api/system/fs/browse")
-def browse_folders(path: str | None = None, _user: dict = Depends(_admin)) -> dict:
+def browse_folders(_user: AdminUser, path: str | None = None) -> dict:
     from pathlib import Path
 
     from ..services.scan import SUPPORTED_IMAGE_EXTS
@@ -553,7 +550,7 @@ def browse_folders(path: str | None = None, _user: dict = Depends(_admin)) -> di
 
 
 @router.post("/api/system/fs/pick")
-def pick_folder(start: str | None = None, _user: dict = Depends(_admin)) -> dict:
+def pick_folder(_user: AdminUser, start: str | None = None) -> dict:
     """Open the system window to choose a folder on the backend machine and return its absolute
     path (`path: null` when cancelled).
 

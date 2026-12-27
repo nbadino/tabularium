@@ -4,6 +4,7 @@ from __future__ import annotations
 import asyncio
 import json
 import logging
+from typing import Annotated
 
 from fastapi import APIRouter, Depends, Request
 from fastapi.responses import StreamingResponse
@@ -16,7 +17,7 @@ from ..services import checkpoint_prepare, auto_training
 from ..services.i18n import parse_lang
 from ..services import auth as authsvc
 from ..services import audit as auditsvc
-from .deps import require_resource
+from .deps import ResourceRead, ResourceWrite
 from ..errors import AppError, raise_mapped_error
 
 router = APIRouter(
@@ -26,8 +27,11 @@ router = APIRouter(
 logger = logging.getLogger(__name__)
 
 
-def _require_admin_write(user: dict = Depends(require_resource(write=True))) -> dict:
+def _require_admin_write(user: ResourceWrite) -> dict:
     return authsvc.require_admin(user)
+
+
+AdminWrite = Annotated[dict, Depends(_require_admin_write)]
 
 
 def _require_project(project_id: int) -> None:
@@ -48,7 +52,7 @@ def training_start(
     project_id: int,
     payload: TrainConfig,
     request: Request,
-    user: dict = Depends(_require_admin_write),
+    user: AdminWrite,
 ) -> dict:
     _require_project(project_id)
     lang = parse_lang(request.headers.get("accept-language"))
@@ -71,7 +75,7 @@ def training_preflight(
     project_id: int,
     payload: TrainConfig,
     request: Request,
-    _auth: dict = Depends(_require_admin_write),
+    _auth: AdminWrite,
 ) -> dict:
     """Check dataset, repo/env and GPU before the start."""
     _require_project(project_id)
@@ -82,8 +86,8 @@ def training_preflight(
 @router.get("/api/projects/{project_id}/training/runs")
 def training_runs(
     project_id: int,
+    _auth: ResourceRead,
     limit: int = 50,
-    _auth: dict = Depends(require_resource(write=False)),
 ) -> dict:
     """History of the project's runs, most recent first.
 
@@ -97,8 +101,8 @@ def training_runs(
 @router.get("/api/projects/{project_id}/training/status")
 def training_status(
     project_id: int,
+    _auth: ResourceRead,
     run_id: str | None = None,
-    _auth: dict = Depends(require_resource(write=False)),
 ) -> dict:
     _require_project(project_id)
     status = trainer._status(project_id, run_id=run_id)  # noqa: SLF001
@@ -109,7 +113,7 @@ def training_status(
 @router.post("/api/projects/{project_id}/training/stop")
 def training_stop(
     project_id: int,
-    user: dict = Depends(_require_admin_write),
+    user: AdminWrite,
 ) -> dict:
     _require_project(project_id)
     result = trainer.stop_run(project_id)
@@ -122,7 +126,7 @@ def training_stop(
 def training_cleanup(
     project_id: int,
     payload: dict,
-    user: dict = Depends(_require_admin_write),
+    user: AdminWrite,
 ) -> dict:
     """Remove a remote run's directory after an explicit confirmation."""
     _require_project(project_id)
@@ -151,7 +155,7 @@ def training_cleanup(
 def training_recover(
     project_id: int,
     payload: dict,
-    user: dict = Depends(_require_admin_write),
+    user: AdminWrite,
 ) -> dict:
     """Mark a failed run finished when the training exited 0 and its checkpoints
     are downloaded and verified, and only a later bookkeeping step failed.
@@ -183,7 +187,7 @@ def training_recover(
 def training_prepare_checkpoint_status(
     project_id: int,
     run_id: str,
-    _auth: dict = Depends(require_resource(write=False)),
+    _auth: ResourceRead,
 ) -> dict:
     """State of the checkpoint's merge/registration, with the job's log."""
     _require_project(project_id)
@@ -199,7 +203,7 @@ def training_prepare_checkpoint_status(
 def training_prepare_checkpoint(
     project_id: int,
     payload: dict,
-    user: dict = Depends(_require_admin_write),
+    user: AdminWrite,
 ) -> dict:
     """Start the merge (remote when the run was remote) and the registration in the background."""
     _require_project(project_id)
@@ -226,7 +230,7 @@ def training_prepare_checkpoint(
 def training_auto(
     project_id: int,
     payload: dict,
-    user: dict = Depends(require_resource(write=True)),
+    user: ResourceWrite,
 ) -> dict:
     """One click: rent the GPU, prepare the environment and start the run.
 
@@ -281,7 +285,7 @@ def training_auto(
 def training_auto_status(
     project_id: int,
     job_id: str,
-    _auth: dict = Depends(require_resource(write=False)),
+    _auth: ResourceRead,
 ) -> dict:
     _require_project(project_id)
     try:
@@ -294,8 +298,8 @@ def training_auto_status(
 def training_auto_cancel(
     project_id: int,
     job_id: str,
+    user: ResourceWrite,
     payload: dict | None = None,
-    user: dict = Depends(require_resource(write=True)),
 ) -> dict:
     from ..services import vault
 
@@ -318,7 +322,7 @@ def training_auto_cancel(
 def training_register_model(
     project_id: int,
     payload: dict,
-    user: dict = Depends(_require_admin_write),
+    user: AdminWrite,
 ) -> dict:
     """Make the checkpoint of the last finished run selectable in the Registry."""
     _require_project(project_id)
@@ -343,7 +347,7 @@ def training_register_model(
 @router.get("/api/projects/{project_id}/training/stream")
 def training_stream(
     project_id: int,
-    _auth: dict = Depends(require_resource(write=False)),
+    _auth: ResourceRead,
 ) -> StreamingResponse:
     _require_project(project_id)
 
