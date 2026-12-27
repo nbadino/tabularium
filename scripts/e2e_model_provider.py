@@ -154,14 +154,6 @@ def main() -> int:
                 "//button[contains(., 'Compatible endpoint') or contains(., 'Endpoint compatibile') or contains(., 'Endpoint compatible')]",
             ),
         ):
-            driver.get(f"{BASE}/models")
-            wait.until(EC.presence_of_element_located((By.TAG_NAME, "h1")))
-            wait.until(
-                lambda d: _first_visible(
-                    d,
-                    "//button[contains(., 'Cambia destinazione') or contains(., 'Change destination') or contains(., 'Changer la destination')]",
-                )
-            ).click()
             destination = wait.until(lambda d: _first_visible(d, destination_xpath))
             assert destination is not None, (
                 expected_label,
