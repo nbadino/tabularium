@@ -43,8 +43,17 @@ function PageCell({ page, selection }: { page: PageItem; selection?: WallSelecti
       } : undefined}
     >
       {selection && (
-        <label className="absolute left-1.5 top-1.5 z-10 flex items-center rounded-[var(--radius-sm)] border border-[color:var(--color-rule)] bg-[color:var(--color-sheet)]/95 p-0.5 shadow-xs">
-          <input type="checkbox" checked={checked} onChange={() => selection.onToggle(page.id)} aria-label={t('collections.selectPage', { page: pageLabel(page) })} />
+        <label
+          className="absolute left-1.5 top-1.5 z-10 inline-flex items-center justify-center rounded-[var(--radius-sm)] border border-[color:var(--color-rule)] bg-[color:var(--color-sheet)]/95 shadow-xs"
+          onClick={(e) => e.stopPropagation()}
+        >
+          <input
+            type="checkbox"
+            className="check-target"
+            checked={checked}
+            onChange={() => selection.onToggle(page.id)}
+            aria-label={t('collections.selectPage', { page: pageLabel(page) })}
+          />
         </label>
       )}
       <Link to={projectPath(page.project_id, 'studio', { page: page.id })} className="block text-[color:var(--color-ink)] no-underline hover:bg-[color:var(--color-fill)]">

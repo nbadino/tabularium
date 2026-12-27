@@ -137,4 +137,11 @@ describe('Splitter', () => {
     fireEvent.click(reset)
     expect(onReset).toHaveBeenCalledTimes(1)
   })
+
+  it('exposes a 24px wide separator grab box and 24x24px controls toggle', () => {
+    const handle = renderSplitter()
+    expect(handle).toHaveClass('w-6', 'min-w-[24px]')
+    const toggle = screen.getByRole('button', { name: /Colonna pagine/i })
+    expect(toggle).toHaveClass('h-6', 'w-6', 'min-h-[24px]', 'min-w-[24px]')
+  })
 })

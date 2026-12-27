@@ -244,7 +244,7 @@ export default function Layout() {
         <div className="flex min-w-0 flex-wrap items-center gap-x-5 gap-y-1 px-5 py-2.5">
           <Link
             to="/progetti"
-            className="flex items-center gap-2 text-[16px] font-semibold tracking-[-0.025em] text-[color:var(--color-ink)] no-underline hover:opacity-80"
+            className="flex min-h-[24px] items-center gap-2 text-[16px] font-semibold tracking-[-0.025em] text-[color:var(--color-ink)] no-underline hover:opacity-80"
           >
             <LogoMark size={20} />
             <span>Tabularium</span>

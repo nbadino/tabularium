@@ -104,11 +104,10 @@ export default function Splitter({ value, min, max, side, label, onChange, onRes
         onPointerCancel={endDrag}
         onKeyDown={onKeyDown}
         onDoubleClick={onReset}
-        className="group absolute inset-0 cursor-col-resize touch-none"
+        className="group absolute inset-y-0 left-1/2 w-6 min-w-[24px] -translate-x-1/2 cursor-col-resize touch-none"
         data-dragging={live}
       >
-        {/* Generous, invisible grab area: the drawn rule stays 1px. */}
-        <div className="absolute inset-y-0 -left-1 -right-1" />
+        {/* Crisp 1px visual rule centered inside the 24px interactive grab box. */}
         <div
           className={
             dragging
@@ -126,7 +125,7 @@ export default function Splitter({ value, min, max, side, label, onChange, onRes
           aria-label={t('canvas.splitterControls', { label })}
           title={t('canvas.splitterControls', { label })}
           onClick={() => setControlsOpen((open) => !open)}
-          className={`pointer-events-auto flex h-5 w-5 items-center justify-center rounded-[var(--radius-sm)] border border-[color:var(--color-rule-strong)] bg-[color:var(--color-sheet)] text-[10px] leading-none text-[color:var(--color-ink-2)] shadow-xs transition-opacity hover:border-[color:var(--color-sig)] hover:text-[color:var(--color-ink)] ${
+          className={`pointer-events-auto flex h-6 w-6 min-h-[24px] min-w-[24px] items-center justify-center rounded-[var(--radius-sm)] border border-[color:var(--color-rule-strong)] bg-[color:var(--color-sheet)] text-[10px] leading-none text-[color:var(--color-ink-2)] shadow-xs transition-opacity hover:border-[color:var(--color-sig)] hover:text-[color:var(--color-ink)] ${
             controlsOpen
               ? 'opacity-100'
               : 'opacity-0 group-hover/split:opacity-100 group-focus-within/split:opacity-100 focus-visible:opacity-100'

@@ -1,0 +1,67 @@
+// @vitest-environment jsdom
+import { afterEach, describe, expect, it, vi } from 'vitest'
+import { cleanup, fireEvent, render, screen } from '@testing-library/react'
+import '@testing-library/jest-dom/vitest'
+import { MemoryRouter, Route, Routes, useLocation } from 'react-router'
+import type { PageItem } from '../lib/types'
+import { PageWall } from './PageWall'
+
+afterEach(cleanup)
+
+const SAMPLE_PAGE: PageItem = {
+  id: 42,
+  project_id: 7,
+  rel_path: 'folder/page-001.jpg',
+  source_kind: 'image',
+  pdf_page: null,
+  width: 1200,
+  height: 1600,
+  issue_date: null,
+  issue_no: null,
+  page_no: null,
+  page_type: null,
+  status: 'new',
+  created_at: '2026-01-01T00:00:00Z',
+  drafts: 0,
+}
+
+function Where() {
+  const { pathname, search } = useLocation()
+  return <output data-testid="where">{pathname + search}</output>
+}
+
+describe('PageWall', () => {
+  it('renders a 24px check-target checkbox that toggles selection without triggering the card link', () => {
+    const onToggle = vi.fn()
+    const onSelect = vi.fn()
+
+    render(
+      <MemoryRouter initialEntries={['/progetti/7']}>
+        <Routes>
+          <Route
+            path="/progetti/7"
+            element={
+              <>
+                <Where />
+                <PageWall
+                  pages={[SAMPLE_PAGE]}
+                  loading={false}
+                  selection={{ selected: new Set(), onToggle, onSelect }}
+                />
+              </>
+            }
+          />
+          <Route path="*" element={<Where />} />
+        </Routes>
+      </MemoryRouter>,
+    )
+
+    const checkbox = screen.getByRole('checkbox')
+    expect(checkbox).toHaveClass('check-target')
+    expect(checkbox.closest('a')).toBeNull()
+
+    fireEvent.click(checkbox)
+    expect(onToggle).toHaveBeenCalledWith(42)
+    expect(screen.getByTestId('where')).toHaveTextContent('/progetti/7')
+  })
+})

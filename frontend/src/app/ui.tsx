@@ -507,8 +507,8 @@ export function Select({
       style={expanded ? popoverStyle : undefined}
       className={
         expanded
-          ? 'float-layer fixed z-[60] flex max-h-80 w-max flex-col overflow-y-auto p-1 text-[12px]'
-          : 'float-layer absolute top-full left-0 z-30 mt-1 flex max-h-80 w-max min-w-full flex-col overflow-y-auto p-1 text-[12px]'
+          ? 'float-layer fixed z-[60] flex max-h-80 w-max flex-col gap-0.5 overflow-y-auto p-1 text-[12px]'
+          : 'float-layer absolute top-full left-0 z-30 mt-1 flex max-h-80 w-max min-w-full flex-col gap-0.5 overflow-y-auto p-1 text-[12px]'
       }
       onKeyDown={(e) => {
         const btns = optionButtons()

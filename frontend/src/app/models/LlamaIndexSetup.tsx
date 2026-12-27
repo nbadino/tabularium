@@ -539,9 +539,9 @@ export function LlamaIndexSetup({ model, onClose }: LlamaIndexSetupProps) {
                   {languages.map((code, index) => (
                     <span key={code} className="inline-flex items-center border border-[color:var(--color-rule)] bg-[color:var(--color-fill)] text-[12px]">
                       <span className="px-2 py-1 font-semibold" title={LANGUAGE_LABELS[code] || code}>{code}</span>
-                      <button type="button" className="border-l border-[color:var(--color-rule)] px-1.5 py-1 disabled:opacity-40" aria-label={t('modelsHub.llamaIndex.moveUp', { code })} disabled={index === 0} onClick={() => moveLanguage(index, -1)}>↑</button>
-                      <button type="button" className="border-l border-[color:var(--color-rule)] px-1.5 py-1 disabled:opacity-40" aria-label={t('modelsHub.llamaIndex.moveDown', { code })} disabled={index === languages.length - 1} onClick={() => moveLanguage(index, 1)}>↓</button>
-                      <button type="button" className="border-l border-[color:var(--color-rule)] px-1.5 py-1 text-[color:var(--color-sig-text)] disabled:opacity-40" aria-label={t('modelsHub.llamaIndex.removeLanguage', { code })} disabled={languages.length === 1} onClick={() => update('languages', languages.filter((item) => item !== code))}>×</button>
+                      <button type="button" className="btn-icon-sm border-l border-[color:var(--color-rule)] disabled:opacity-40" aria-label={t('modelsHub.llamaIndex.moveUp', { code })} disabled={index === 0} onClick={() => moveLanguage(index, -1)}>↑</button>
+                      <button type="button" className="btn-icon-sm border-l border-[color:var(--color-rule)] disabled:opacity-40" aria-label={t('modelsHub.llamaIndex.moveDown', { code })} disabled={index === languages.length - 1} onClick={() => moveLanguage(index, 1)}>↓</button>
+                      <button type="button" className="btn-icon-sm border-l border-[color:var(--color-rule)] text-[color:var(--color-sig-text)] disabled:opacity-40" aria-label={t('modelsHub.llamaIndex.removeLanguage', { code })} disabled={languages.length === 1} onClick={() => update('languages', languages.filter((item) => item !== code))}>×</button>
                     </span>
                   ))}
                 </div>

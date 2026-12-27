@@ -85,9 +85,12 @@ describe('Select', () => {
     const listbox = screen.getByRole('listbox', { name: 'Classe' })
     expect(listbox.parentElement).toBe(document.body)
     expect(listbox.className).toContain('fixed')
+    expect(listbox).toHaveClass('gap-0.5')
 
     const optText = screen.getByRole('option', { name: 'Text' })
     const optTable = screen.getByRole('option', { name: 'Table' })
+    expect(optText).toHaveClass('btn', 'btn-sm')
+    expect(optTable).toHaveClass('btn', 'btn-sm')
     expect(optText).toHaveFocus()
 
     fireEvent.keyDown(optText, { key: 'ArrowDown' })
