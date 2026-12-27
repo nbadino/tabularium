@@ -371,3 +371,109 @@ def test_tiles_are_revalidated_after_a_transform(tmp_path: Path):
         cache = r.headers["cache-control"]
         assert "public" not in cache and "immutable" not in cache
         assert "private" in cache and "no-cache" in cache
+
+
+def test_rotate_page_swaps_dimensions_guards_blocks_and_restores_on_reset(tmp_path: Path):
+    """POST /api/pages/{id}/rotate saves a lossless PNG master, swaps width/height on 90/270,
+    enforces the HTTP 409 block guard, keeps _has_invalid_transform False, and DELETE /deskew
+    restores original dimensions without mutating the original scan file."""
+    archive = tmp_path / "rot"
+    archive.mkdir(parents=True)
+    # Asymmetric 200x400 image with a red top-left corner so we can verify orientation.
+    src_path = archive / "p.png"
+    img = Image.new("RGB", (200, 400), "white")
+    for x in range(20):
+        for y in range(20):
+            img.putpixel((x, y), (255, 0, 0))
+    img.save(src_path)
+    original_bytes = src_path.read_bytes()
+
+    with TestClient(app) as client:
+        project_id = client.post("/api/projects", json={"name": "ROT", "archive_dir": str(archive)}).json()["id"]
+        client.post(f"/api/projects/{project_id}/scan")
+        page = client.get(f"/api/projects/{project_id}/pages").json()["items"][0]
+        page_id = page["id"]
+        assert (page["width"], page["height"]) == (200, 400)
+
+        # Invalid angle -> 422
+        assert client.post(f"/api/pages/{page_id}/rotate", json={"angle": 45}).status_code == 422
+
+        # Rotate 90° CW -> dimensions swap to (400, 200), top-left red moves to top-right
+        r = client.post(f"/api/pages/{page_id}/rotate", json={"angle": 90})
+        assert r.status_code == 200, r.text
+        body = r.json()
+        assert body["rotated"] is True
+        assert body["angle"] == 90
+        assert (body["width"], body["height"]) == (400, 200)
+        assert body["active"]["actual_engine"] == "rotate"
+        assert body["active"]["original_size"] == [200, 400]
+
+        with Image.open(pagesvc.deskew_path(page_id)) as master:
+            assert master.format == "PNG"
+            assert master.size == (400, 200)
+            assert master.getpixel((395, 5)) == (255, 0, 0)
+
+        # Original scan file on disk is untouched
+        assert src_path.read_bytes() == original_bytes
+
+        # DB row updated and _has_invalid_transform stays False
+        updated_page = client.get(f"/api/projects/{project_id}/pages").json()["items"][0]
+        assert (updated_page["width"], updated_page["height"]) == (400, 200)
+        with connect() as conn:
+            row = conn.execute("SELECT * FROM pages WHERE id=?", (page_id,)).fetchone()
+        assert pagesvc._has_invalid_transform(row) is False  # noqa: SLF001
+        assert client.get(f"/api/pages/{page_id}/preview").status_code == 200
+        assert client.get(f"/api/pages/{page_id}/thumbnail").status_code == 200
+
+        # Add a block -> rotate requires ?confirm=true (HTTP 409)
+        client.put(
+            f"/api/pages/{page_id}/annotations",
+            json={"items": [{"label": "Text", "kind": "rect", "points": [[0, 0], [50, 50]], "content": "x", "order_idx": 1}]},
+        )
+        assert client.post(f"/api/pages/{page_id}/rotate", json={"angle": 180}).status_code == 409
+        assert len(client.get(f"/api/pages/{page_id}/annotations").json()["items"]) == 1
+
+        # Confirming 180° rotation deletes blocks and keeps (400, 200)
+        r180 = client.post(f"/api/pages/{page_id}/rotate?confirm=true", json={"angle": 180})
+        assert r180.status_code == 200, r180.text
+        assert (r180.json()["width"], r180.json()["height"]) == (400, 200)
+        assert r180.json()["active"]["original_size"] == [200, 400]
+        assert client.get(f"/api/pages/{page_id}/annotations").json()["items"] == []
+
+        # Rotate 270° (90° CCW) swaps back to (200, 400)
+        r270 = client.post(f"/api/pages/{page_id}/rotate", json={"angle": 270})
+        assert r270.status_code == 200, r270.text
+        assert (r270.json()["width"], r270.json()["height"]) == (200, 400)
+
+        # Rotate 90° CW again so width/height are swapped, then reset restores (200, 400)
+        assert client.post(f"/api/pages/{page_id}/rotate", json={"angle": 90}).status_code == 200
+        assert client.get(f"/api/projects/{project_id}/pages").json()["items"][0]["width"] == 400
+
+        reset = client.delete(f"/api/pages/{page_id}/deskew")
+        assert reset.status_code == 200, reset.text
+        assert reset.json()["reset"] is True
+        assert (reset.json()["width"], reset.json()["height"]) == (200, 400)
+        restored = client.get(f"/api/projects/{project_id}/pages").json()["items"][0]
+        assert (restored["width"], restored["height"]) == (200, 400)
+        assert pagesvc.deskew_path(page_id).exists() is False
+
+
+def test_accept_candidate_after_90_degree_rotation_restores_original_dimensions(tmp_path: Path):
+    """Generating and accepting a candidate after a 90° rotation must succeed and sync DB dimensions."""
+    pid = _setup(tmp_path / "rot-cand")
+    with TestClient(app) as client:
+        page = client.get(f"/api/projects/{pid}/pages").json()["items"][0]
+        page_id = page["id"]
+        orig_w, orig_h = page["width"], page["height"]
+
+        assert client.post(f"/api/pages/{page_id}/rotate", json={"angle": 90}).status_code == 200
+        swapped = client.get(f"/api/projects/{pid}/pages").json()["items"][0]
+        assert (swapped["width"], swapped["height"]) == (orig_h, orig_w)
+
+        cand = client.post(f"/api/pages/{page_id}/transform/candidate", json={"engine": "deskew"})
+        assert cand.status_code == 200, cand.text
+        acc = client.post(f"/api/pages/{page_id}/transform/accept")
+        assert acc.status_code == 200, acc.text
+        assert (acc.json()["width"], acc.json()["height"]) == (orig_w, orig_h)
+        after = client.get(f"/api/projects/{pid}/pages").json()["items"][0]
+        assert (after["width"], after["height"]) == (orig_w, orig_h)

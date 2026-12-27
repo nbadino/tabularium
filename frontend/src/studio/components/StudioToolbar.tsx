@@ -10,7 +10,7 @@
  * row too.
  */
 import { useRef } from 'react'
-import { IconCheck, IconFlow, IconHand, IconPlus, IconPolygon, IconPrefill, IconRectangle, IconSave, IconSelect, IconTrash } from '../../app/icons'
+import { IconCheck, IconCompare, IconFlow, IconHand, IconPlus, IconPolygon, IconPrefill, IconRectangle, IconSave, IconSelect, IconTrash } from '../../app/icons'
 import type { LiveParticipant } from '../../app/live'
 import { Menu } from '../../app/ui'
 import { tn, useI18n } from '../../i18n'
@@ -44,6 +44,8 @@ export interface StudioToolbarProps {
   /** A page is being opened. */
   navBusy: boolean
   prefillBusy: boolean
+  transformOpen: boolean
+  onTransform: () => void
   onPrefill: () => void
   onStopPrefill: () => void
   consensusOn: boolean
@@ -130,6 +132,16 @@ export default function StudioToolbar(p: StudioToolbarProps) {
             disabled={p.pageId == null}
           />
         )}
+        <button
+          type="button"
+          className={`btn ${p.transformOpen ? 'border-[color:var(--color-sig)]/40 bg-[color:var(--color-sig-wash)] text-[color:var(--color-sig-text)]' : ''}`}
+          aria-pressed={p.transformOpen}
+          disabled={off || p.navBusy}
+          onClick={p.onTransform}
+        >
+          <IconCompare size={12} />
+          <span>{t('annotate.transformOpen')}</span>
+        </button>
         <button type="button" className="btn" disabled={off || p.navBusy} onClick={p.onPrefill}>
           <IconPrefill size={12} />{t('work.recognize')}
         </button>

@@ -6,7 +6,7 @@
  * back. `calls` keeps every request in order; `seen` keeps the last props of the components the
  * page drives, so a test can make the gesture the canvas would make.
  */
-import type { BlockOut, PageItem } from '../lib/types'
+import type { BlockOut, PageItem, RotateAngle, TransformCandidatePayload, TransformState } from '../lib/types'
 import type { PrefillStreamOptions } from '../studio/prefillStream'
 
 /** Same shape as `ApiError` in `lib/api`, which the tests replace with this module. */
@@ -57,6 +57,8 @@ const initial = () => ({
   live: { participants: [] as Array<Record<string, unknown>>, selfId: 'me' as string | null },
   /** Answers to the confirmations, in order; true when they run out. */
   confirms: [] as boolean[],
+  /** Transform state per page for Studio preprocessing tests. */
+  transforms: {} as Record<number, TransformState>,
 })
 
 export const server = initial()
@@ -111,6 +113,25 @@ function answer(method: string, url: string, body: any): unknown {
     if (at(/\/consensus-runs$/)) return { items: server.runs }
     if (path === '/system/prefill-engines') return server.engines
     if ((m = at(/^\/pages\/(\d+)\/annotations$/))) return { items: server.blocks[Number(m[1])] ?? [], annotation_revision: revisionOf(Number(m[1])) }
+    if ((m = at(/^\/pages\/(\d+)\/transform$/))) {
+      const pid = Number(m[1])
+      return (
+        server.transforms[pid] ?? {
+          page_id: pid,
+          active: null,
+          candidate: null,
+          original_preview_url: `/api/pages/${pid}/transform-preview/original`,
+          active_preview_url: null,
+          candidate_preview_url: null,
+          engines: {
+            deskew: { available: true },
+            monkeyocr: { available: false, reason: 'unavailable' },
+            perspective: { available: true },
+            mesh: { available: true },
+          },
+        }
+      )
+    }
     if (at(/\/readiness$/)) return server.readiness
     if (at(/\/consensus\/decisions$/)) return server.decisions
     if (at(/^\/pages\/\d+\/consensus$/)) return server.consensus
@@ -147,6 +168,122 @@ function answer(method: string, url: string, body: any): unknown {
       : server.blocks[page].map((b) => (b.id === id ? { ...b, ...body } : b))
     return { annotation_revision: revision }
   }
+  if ((m = at(/^\/pages\/(\d+)\/transform\/candidate$/))) {
+    const pid = Number(m[1])
+    const base = (answer('GET', `/pages/${pid}/transform`, undefined) as TransformState)
+    if (method === 'DELETE') {
+      const next: TransformState = { ...base, candidate: null, candidate_preview_url: null, rejected: true }
+      server.transforms[pid] = next
+      return next
+    }
+    const page = server.pages.find((p) => p.id === pid)
+    const size: [number, number] = [page?.width ?? 1000, page?.height ?? 2000]
+    const cand = {
+      version: 4,
+      level: body.engine,
+      engine: body.engine,
+      requested_engine: body.engine,
+      actual_engine: body.engine,
+      size,
+      angle: body.engine === 'deskew' ? 2.4 : 0,
+    }
+    const next: TransformState = {
+      ...base,
+      candidate: cand,
+      candidate_preview_url: `/api/pages/${pid}/transform-preview/candidate`,
+      generated: cand,
+    }
+    server.transforms[pid] = next
+    return next
+  }
+  if ((m = at(/^\/pages\/(\d+)\/transform\/accept$/))) {
+    const pid = Number(m[1])
+    const confirmed = new URLSearchParams(query).get('confirm') === 'true'
+    if ((server.blocks[pid]?.length ?? 0) > 0 && !confirmed) {
+      throw new FakeApiError('POST', path, 409, JSON.stringify({ detail: 'blocks exist' }))
+    }
+    if (confirmed) server.blocks[pid] = []
+    const base = (answer('GET', `/pages/${pid}/transform`, undefined) as TransformState)
+    const page = server.pages.find((p) => p.id === pid)
+    const next: TransformState = {
+      ...base,
+      active: base.candidate ? { ...base.candidate, accepted: true } : null,
+      candidate: null,
+      active_preview_url: `/api/pages/${pid}/preview`,
+      candidate_preview_url: null,
+      accepted: true,
+      width: page?.width ?? 1000,
+      height: page?.height ?? 2000,
+    }
+    server.transforms[pid] = next
+    return next
+  }
+  if ((m = at(/^\/pages\/(\d+)\/rotate$/))) {
+    const pid = Number(m[1])
+    const confirmed = new URLSearchParams(query).get('confirm') === 'true'
+    if ((server.blocks[pid]?.length ?? 0) > 0 && !confirmed) {
+      throw new FakeApiError('POST', path, 409, JSON.stringify({ detail: 'blocks exist' }))
+    }
+    if (confirmed) server.blocks[pid] = []
+    const page = server.pages.find((p) => p.id === pid)
+    const origW = page?.width ?? 1000
+    const origH = page?.height ?? 2000
+    const base = (answer('GET', `/pages/${pid}/transform`, undefined) as TransformState)
+    const origSize = base.active?.original_size ?? [origW, origH]
+    const swap = body.angle === 90 || body.angle === 270
+    const width = swap ? origH : origW
+    const height = swap ? origW : origH
+    if (page) {
+      page.width = width
+      page.height = height
+    }
+    const next = {
+      ...base,
+      active: {
+        version: 4,
+        level: 'rotate',
+        engine: 'rotate',
+        requested_engine: 'rotate',
+        actual_engine: 'rotate',
+        size: [width, height] as [number, number],
+        original_size: origSize as [number, number],
+        angle: body.angle,
+        cumulative_angle: body.angle,
+      },
+      candidate: null,
+      active_preview_url: `/api/pages/${pid}/preview`,
+      candidate_preview_url: null,
+      rotated: true,
+      angle: body.angle,
+      width,
+      height,
+    }
+    server.transforms[pid] = next
+    return next
+  }
+  if ((m = at(/^\/pages\/(\d+)\/deskew$/)) && method === 'DELETE') {
+    const pid = Number(m[1])
+    const confirmed = new URLSearchParams(query).get('confirm') === 'true'
+    if ((server.blocks[pid]?.length ?? 0) > 0 && !confirmed) {
+      throw new FakeApiError('DELETE', path, 409, JSON.stringify({ detail: 'blocks exist' }))
+    }
+    if (confirmed) server.blocks[pid] = []
+    const base = (answer('GET', `/pages/${pid}/transform`, undefined) as TransformState)
+    const page = server.pages.find((p) => p.id === pid)
+    const [origW, origH] = base.active?.original_size ?? [page?.width ?? 1000, page?.height ?? 2000]
+    if (page) {
+      page.width = origW
+      page.height = origH
+    }
+    server.transforms[pid] = {
+      ...base,
+      active: null,
+      candidate: null,
+      active_preview_url: null,
+      candidate_preview_url: null,
+    }
+    return { page_id: pid, deskewed: false, reset: true, width: origW, height: origH }
+  }
   if ((m = at(/^\/pages\/(\d+)\/approve$/))) return { annotation_revision: write(Number(m[1]), null) }
   if (at(/\/consensus\/decisions$/)) {
     server.decisions.resolved.push(body.cluster_id)
@@ -173,6 +310,17 @@ export const api = {
   apiPut: (url: string, body?: unknown) => request('PUT', url, body),
   apiPatch: (url: string, body?: unknown) => request('PATCH', url, body),
   apiDelete: (url: string) => request('DELETE', url),
+  getPageTransform: (pageId: number) => request('GET', `/pages/${pageId}/transform`),
+  generateTransformCandidate: (pageId: number, payload: TransformCandidatePayload) =>
+    request('POST', `/pages/${pageId}/transform/candidate`, payload),
+  acceptTransformCandidate: (pageId: number, confirmed = false) =>
+    request('POST', `/pages/${pageId}/transform/accept${confirmed ? '?confirm=true' : ''}`),
+  rejectTransformCandidate: (pageId: number) =>
+    request('DELETE', `/pages/${pageId}/transform/candidate`),
+  resetPageTransform: (pageId: number, confirmed = false) =>
+    request('DELETE', `/pages/${pageId}/deskew${confirmed ? '?confirm=true' : ''}`),
+  rotatePage: (pageId: number, angle: RotateAngle, confirmed = false) =>
+    request('POST', `/pages/${pageId}/rotate${confirmed ? '?confirm=true' : ''}`, { angle }),
 }
 
 export const live = {

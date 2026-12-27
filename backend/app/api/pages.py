@@ -25,6 +25,7 @@ from ..services import audit as auditsvc
 from ..services import page_work as worksvc
 from .deps import require_resource
 import json
+from typing import Literal
 from pydantic import BaseModel, Field
 from ..errors import AppError, raise_mapped_error
 
@@ -423,11 +424,15 @@ def deskew_page(
 
     desk = pagesvc.deskew_path(page_id)
     if noop:
+        active_meta = pagesvc.read_transform_meta(page_id)
         _drop_transform(page_id)
+        pagesvc.restore_original_dimensions(page, active_meta)
         return {"page_id": page_id, "deskewed": False, "angle": 0.0}
     desk.parent.mkdir(parents=True, exist_ok=True)
     out.convert("RGB").save(desk, "PNG", compress_level=4)
     pagesvc.legacy_deskew_path(page_id).unlink(missing_ok=True)
+    if out.size != (int(page["width"]), int(page["height"])):
+        pagestore.update_fields(page_id, {"width": out.size[0], "height": out.size[1]})
     pagesvc.mark_transform(
         page_id,
         "deskew",
@@ -444,17 +449,54 @@ def deskew_remove(
     _auth: dict = Depends(require_resource(write=True)),
 ) -> dict:
     """Remove every saved transformation and go back to the original image."""
-    _get_page_or_404(page_id)
+    page = _get_page_or_404(page_id)
     with annotationstore.writing() as writer:
         n_blocks = writer.count_blocks(page_id)
         if n_blocks and not confirm:
             raise AppError(409, 'reset_has_blocks')
         if confirm:
             writer.delete_page_blocks(page_id)
+    active_meta = pagesvc.read_transform_meta(page_id)
     _drop_transform(page_id)
+    orig_w, orig_h = pagesvc.restore_original_dimensions(page, active_meta)
     pagesvc.clear_candidate(page_id)
     _invalidate_page_cache(page_id)
-    return {"page_id": page_id, "deskewed": False, "reset": True}
+    return {"page_id": page_id, "deskewed": False, "reset": True, "width": orig_w, "height": orig_h}
+
+
+class RotateRequest(BaseModel):
+    angle: Literal[90, 180, 270]
+
+
+@router.post("/api/pages/{page_id}/rotate")
+def rotate_page_endpoint(
+    page_id: int,
+    payload: RotateRequest,
+    confirm: bool = Query(default=False, description="delete the blocks already annotated"),
+    _auth: dict = Depends(require_resource(write=True)),
+) -> dict:
+    """Losslessly rotate the page master by 90, 180, or 270 degrees clockwise.
+
+    Changes page coordinates (and swaps width/height on 90/270): requires a page without
+    blocks or ?confirm=true to delete them.
+    """
+    page = _get_page_or_404(page_id)
+    with annotationstore.writing() as writer:
+        n_blocks = writer.count_blocks(page_id)
+    if n_blocks and not confirm:
+        raise AppError(409, "align_has_blocks", params={"n": n_blocks})
+    (new_w, new_h), _meta = pagesvc.rotate_page_master(page, payload.angle)
+    if confirm:
+        with annotationstore.writing() as writer:
+            writer.delete_page_blocks(page_id)
+    pagesvc.clear_candidate(page_id)
+    _invalidate_page_cache(page_id)
+    return _transform_state(page_id) | {
+        "rotated": True,
+        "angle": payload.angle,
+        "width": new_w,
+        "height": new_h,
+    }
 
 
 class AlignRequest(BaseModel):
@@ -503,12 +545,16 @@ def align_page_endpoint(
     _invalidate_page_cache(page_id)
 
     desk = pagesvc.deskew_path(page_id)
+    active_meta = pagesvc.read_transform_meta(page_id)
     if noop:
         _drop_transform(page_id)
+        pagesvc.restore_original_dimensions(page, active_meta)
         return {"page_id": page_id, "applied": False, "angle": 0.0, "level": "basic"}
     desk.parent.mkdir(parents=True, exist_ok=True)
     aligned.convert("RGB").save(desk, "PNG", compress_level=4)
     pagesvc.legacy_deskew_path(page_id).unlink(missing_ok=True)
+    if aligned.size != (int(page["width"]), int(page["height"])):
+        pagestore.update_fields(page_id, {"width": aligned.size[0], "height": aligned.size[1]})
     pagesvc.mark_transform(
         page_id,
         payload.level,
@@ -642,7 +688,9 @@ def accept_transform_candidate(
     except (OSError, ValueError) as exc:
         raise_mapped_error(422, "transform_candidate_corrupt", exc, logger=logger)
     page = _get_page_or_404(page_id)
-    if candidate_size != (int(page["width"]), int(page["height"])):
+    active_meta = pagesvc.read_transform_meta(page_id)
+    expected_size = pagesvc.original_size_from_meta(page, active_meta)
+    if candidate_size != expected_size and candidate_size != (int(page["width"]), int(page["height"])):
         raise AppError(422, 'transform_candidate_size_mismatch')
     with annotationstore.writing() as writer:
         n_blocks = writer.count_blocks(page_id)
@@ -654,15 +702,21 @@ def accept_transform_candidate(
     active.parent.mkdir(parents=True, exist_ok=True)
     candidate.replace(active)
     pagesvc.legacy_deskew_path(page_id).unlink(missing_ok=True)
+    if candidate_size != (int(page["width"]), int(page["height"])):
+        pagestore.update_fields(page_id, {"width": candidate_size[0], "height": candidate_size[1]})
     pagesvc.mark_transform(
         page_id,
         str(metadata.get("actual_engine") or metadata.get("engine") or "unknown"),
         candidate_size,
-        details={**metadata, "accepted": True},
+        details={**metadata, "accepted": True, "original_size": [expected_size[0], expected_size[1]]},
     )
     pagesvc.clear_candidate(page_id)
     _invalidate_page_cache(page_id)
-    return _transform_state(page_id) | {"accepted": True}
+    return _transform_state(page_id) | {
+        "accepted": True,
+        "width": candidate_size[0],
+        "height": candidate_size[1],
+    }
 
 
 @router.delete("/api/pages/{page_id}/transform/candidate")

@@ -608,3 +608,92 @@ it('isolates a StudioCanvas crash while keeping the toolbar and content pane int
     errSpy.mockRestore()
   }
 })
+
+// --- image preprocessing & 90-degree rotation ------------------------------------------
+it('opens the preprocessing drawer, gates unavailable engines, and previews/rejects a candidate without mutating blocks', async () => {
+  await openStudio()
+  await press(t('annotate.transformOpen'))
+  const drawer = screen.getByRole('dialog', { name: t('annotate.transformTitle') })
+  expect(calls).toContain('GET /pages/1/transform')
+  expect(within(drawer).getByRole('button', { name: t('annotate.transformEngine_monkeyocr') })).toBeDisabled()
+  expect(within(drawer).getByRole('button', { name: t('annotate.transformEngine_deskew') })).toBeEnabled()
+
+  await press(t('annotate.transformGenerate'), drawer)
+  expect(calls).toContain('POST /pages/1/transform/candidate {"engine":"deskew"}')
+  const origImg = within(drawer).getByAltText(t('annotate.transformOriginalAlt')) as HTMLImageElement
+  const candImg = within(drawer).getByAltText(t('annotate.transformCandidateAlt')) as HTMLImageElement
+  expect(origImg.src).toContain('/api/pages/1/transform-preview/original')
+  expect(candImg.src).toContain('/api/pages/1/transform-preview/candidate')
+  // Generating a proposal never mutates the page's blocks.
+  expect(server.blocks[1]).toHaveLength(2)
+
+  await press(t('annotate.transformReject'), drawer)
+  expect(calls).toContain('DELETE /pages/1/transform/candidate')
+  expect(within(drawer).queryByAltText(t('annotate.transformCandidateAlt'))).toBeNull()
+})
+
+it('shows interactive corner and mesh overlays and submits geometry payloads', async () => {
+  await openStudio()
+  await press(t('annotate.transformOpen'))
+  const drawer = screen.getByRole('dialog', { name: t('annotate.transformTitle') })
+
+  await press(t('annotate.transformEngine_perspective'), drawer)
+  expect(within(drawer).getByTestId('corner-handle-TL')).toBeInTheDocument()
+  await press(t('annotate.transformGenerate'), drawer)
+  expect(calls.some((c) => c.startsWith('POST /pages/1/transform/candidate') && c.includes('"perspective_points"'))).toBe(true)
+
+  await press(t('annotate.transformEngine_mesh'), drawer)
+  expect(within(drawer).getByTestId('mesh-handle-0-0')).toBeInTheDocument()
+  await press(t('annotate.transformGenerate'), drawer)
+  expect(calls.some((c) => c.startsWith('POST /pages/1/transform/candidate') && c.includes('"mesh_grid"'))).toBe(true)
+})
+
+it('confirms before accepting a candidate, rotating 90° CW, or resetting on a page with blocks', async () => {
+  await openStudio()
+  const initialUrl = seen.canvas.imageUrl
+  await press(t('annotate.transformOpen'))
+  const drawer = screen.getByRole('dialog', { name: t('annotate.transformTitle') })
+
+  // Generate and try to accept -> user cancels confirmation -> blocks preserved
+  await press(t('annotate.transformGenerate'), drawer)
+  server.confirms = [false]
+  await press(t('annotate.transformAccept'), drawer)
+  expect(calls.some((c) => c.startsWith(`confirm ${t('annotate.transformAccept')}`))).toBe(true)
+  expect(calls.some((c) => c.includes('/transform/accept'))).toBe(false)
+  expect(server.blocks[1]).toHaveLength(2)
+
+  // Accept with confirmation -> deletes blocks, updates canvas preview URL, shows notice
+  await press(t('annotate.transformAccept'), drawer)
+  expect(calls).toContain('POST /pages/1/transform/accept?confirm=true')
+  expect(server.blocks[1]).toEqual([])
+  expect(seen.canvas.imageUrl).not.toBe(initialUrl)
+  expect(screen.getByText(t('annotate.transformAcceptedNotice'))).toBeInTheDocument()
+
+  // Add a block back, then test Rotate 90° CW confirmation + dimension swap + Reset
+  server.blocks[1] = [block(9)]
+  await openStudio('/annota?project=1&page=1')
+  const drawers = screen.getAllByRole('button', { name: t('annotate.transformOpen') })
+  fireEvent.click(drawers[drawers.length - 1])
+  await pass(100)
+  const dialogs = screen.getAllByRole('dialog', { name: t('annotate.transformTitle') })
+  const latestDrawer = dialogs[dialogs.length - 1]!
+
+  server.confirms = [false]
+  await press(t('annotate.rotate90Cw'), latestDrawer)
+  expect(calls.some((c) => c.startsWith(`confirm ${t('annotate.rotateTitle')}`))).toBe(true)
+  expect(calls.some((c) => c.includes('/rotate'))).toBe(false)
+  expect(server.blocks[1]).toHaveLength(1)
+
+  await press(t('annotate.rotate90Cw'), latestDrawer)
+  expect(calls).toContain('POST /pages/1/rotate?confirm=true {"angle":90}')
+  expect(server.blocks[1]).toEqual([])
+  expect(server.pages[0].width).toBe(2000)
+  expect(server.pages[0].height).toBe(1000)
+  expect(screen.getByText(t('annotate.rotateApplied', { angle: 90 }))).toBeInTheDocument()
+
+  await press(t('annotate.reset'), latestDrawer)
+  expect(calls).toContain('DELETE /pages/1/deskew')
+  expect(server.pages[0].width).toBe(1000)
+  expect(server.pages[0].height).toBe(2000)
+  expect(screen.getByText(t('annotate.resetApplied'))).toBeInTheDocument()
+})

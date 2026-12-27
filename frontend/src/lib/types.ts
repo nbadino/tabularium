@@ -248,6 +248,14 @@ export interface CollectionsOverview {
 
 export type TransformEngine = 'deskew' | 'monkeyocr' | 'perspective' | 'mesh'
 
+export type RotateAngle = 90 | 180 | 270
+
+export interface TransformCandidatePayload {
+  engine: TransformEngine
+  perspective_points?: [number, number][]
+  mesh_grid?: [number, number][][]
+}
+
 export interface TransformMetadata {
   version: number
   level: string
@@ -255,7 +263,9 @@ export interface TransformMetadata {
   requested_engine?: string
   actual_engine?: string
   size: [number, number]
+  original_size?: [number, number]
   angle?: number
+  cumulative_angle?: number
   warnings?: string[]
   error?: string | null
   diagnostics?: Record<string, unknown>
@@ -274,6 +284,23 @@ export interface TransformState {
   generated?: TransformMetadata
   accepted?: boolean
   rejected?: boolean
+  width?: number
+  height?: number
+}
+
+export interface RotatePageResponse extends TransformState {
+  rotated: boolean
+  angle: RotateAngle
+  width: number
+  height: number
+}
+
+export interface ResetTransformResponse {
+  page_id: number
+  deskewed: boolean
+  reset: boolean
+  width?: number
+  height?: number
 }
 
 export interface ScanReport {
