@@ -85,4 +85,40 @@ describe('CommandPalette', () => {
     expect(screen.queryByRole('option', { name: /Riconosci/ })).not.toBeInTheDocument()
     expect(screen.getByRole('option', { name: /Progetti/ })).toBeInTheDocument()
   })
+
+  it('keeps global focus-visible outline, labels combobox and listbox, marks background inert, and traps Tab/Escape at document level', () => {
+    const { container } = render(
+      <MemoryRouter initialEntries={['/']}>
+        <CommandPalette />
+        <Routes>
+          <Route path="*" element={<Where />} />
+        </Routes>
+      </MemoryRouter>,
+    )
+    const trigger = screen.getByRole('button', { name: /Cerca/ })
+    trigger.focus()
+    fireEvent.click(trigger)
+
+    const input = screen.getByRole('combobox')
+    const listbox = screen.getByRole('listbox')
+    expect(input.className).not.toContain('outline-none')
+    expect(input).toHaveAccessibleName()
+    expect(listbox).toHaveAccessibleName()
+    expect(container).toHaveAttribute('inert')
+
+    // Even if focus leaves the input (e.g. clicking non-focusable panel area), Tab traps back to the input.
+    input.blur()
+    expect(document.activeElement).toBe(document.body)
+    fireEvent.keyDown(document, { key: 'Tab' })
+    expect(input).toHaveFocus()
+    fireEvent.keyDown(document, { key: 'Tab', shiftKey: true })
+    expect(input).toHaveFocus()
+
+    // Document-level Escape closes the palette, restores inert, and returns focus to trigger.
+    input.blur()
+    fireEvent.keyDown(document, { key: 'Escape' })
+    expect(screen.queryByRole('dialog')).not.toBeInTheDocument()
+    expect(container).not.toHaveAttribute('inert')
+    expect(trigger).toHaveFocus()
+  })
 })

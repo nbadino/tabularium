@@ -112,3 +112,102 @@ it('Escape inside an open Menu closes only the menu and keeps the modal open unt
   fireEvent.keyDown(summary, { key: 'Escape' })
   expect(onClose).toHaveBeenCalledTimes(1)
 })
+
+it('marks sibling nodes of document.body inert, traps Tab after backdrop blur, and restores inert and focus on close', () => {
+  function Demo() {
+    const [open, setOpen] = useState(false)
+    return (
+      <>
+        <main data-testid="background">
+          <button type="button" onClick={() => setOpen(true)}>Apri</button>
+        </main>
+        {open && (
+          <Modal title="Dialogo" closeOnBackdrop={false} onClose={() => setOpen(false)}>
+            <button type="button">Primo</button>
+            <button type="button">Secondo</button>
+          </Modal>
+        )}
+      </>
+    )
+  }
+  const { container } = render(<Demo />)
+  const opener = screen.getByRole('button', { name: 'Apri' })
+  opener.focus()
+  fireEvent.click(opener)
+
+  expect(container).toHaveAttribute('inert')
+  const first = screen.getByRole('button', { name: 'Primo' })
+  const second = screen.getByRole('button', { name: 'Secondo' })
+  const closeBtn = screen.getByRole('button', { name: 'Chiudi la finestra' })
+  expect(first).toHaveFocus()
+
+  // Simulate clicking the backdrop (focus falls back to document.body).
+  const backdrop = screen.getByRole('dialog', { name: 'Dialogo' }).parentElement!
+  fireEvent.mouseDown(backdrop)
+  first.blur()
+  expect(document.activeElement).toBe(document.body)
+
+  // Tab and Shift+Tab on document still pull focus back into the modal.
+  fireEvent.keyDown(document, { key: 'Tab' })
+  expect(closeBtn).toHaveFocus()
+
+  second.focus()
+  fireEvent.keyDown(document, { key: 'Tab' })
+  expect(closeBtn).toHaveFocus()
+
+  fireEvent.keyDown(document, { key: 'Tab', shiftKey: true })
+  expect(second).toHaveFocus()
+
+  // Document-level Escape closes the modal and restores inert + trigger focus.
+  fireEvent.keyDown(document, { key: 'Escape' })
+  expect(screen.queryByRole('dialog')).not.toBeInTheDocument()
+  expect(container).not.toHaveAttribute('inert')
+  expect(opener).toHaveFocus()
+})
+
+it('handles stacked modals with top-of-stack Escape and ref-counted inert', () => {
+  function Stacked() {
+    const [firstOpen, setFirstOpen] = useState(true)
+    const [secondOpen, setSecondOpen] = useState(false)
+    return (
+      <>
+        <button type="button">Sfondo</button>
+        {firstOpen && (
+          <Modal title="Primo" onClose={() => setFirstOpen(false)}>
+            <button type="button" onClick={() => setSecondOpen(true)}>Conferma</button>
+          </Modal>
+        )}
+        {secondOpen && (
+          <Modal title="Secondo" onClose={() => setSecondOpen(false)}>
+            <button type="button">OK</button>
+          </Modal>
+        )}
+      </>
+    )
+  }
+  const { container } = render(<Stacked />)
+  const firstPortal = screen.getByRole('dialog', { name: 'Primo' }).parentElement!
+  expect(container).toHaveAttribute('inert')
+  expect(firstPortal).not.toHaveAttribute('inert')
+
+  const confirmTrigger = screen.getByRole('button', { name: 'Conferma' })
+  confirmTrigger.focus()
+  fireEvent.click(confirmTrigger)
+
+  expect(screen.getByRole('dialog', { name: 'Secondo' })).toBeInTheDocument()
+  expect(firstPortal).toHaveAttribute('inert')
+  expect(container).toHaveAttribute('inert')
+
+  // First Escape closes only the top modal and keeps background inert.
+  fireEvent.keyDown(document, { key: 'Escape' })
+  expect(screen.queryByRole('dialog', { name: 'Secondo' })).not.toBeInTheDocument()
+  expect(screen.getByRole('dialog', { name: 'Primo' })).toBeInTheDocument()
+  expect(firstPortal).not.toHaveAttribute('inert')
+  expect(container).toHaveAttribute('inert')
+  expect(confirmTrigger).toHaveFocus()
+
+  // Second Escape closes the bottom modal and clears background inert.
+  fireEvent.keyDown(document, { key: 'Escape' })
+  expect(screen.queryByRole('dialog')).not.toBeInTheDocument()
+  expect(container).not.toHaveAttribute('inert')
+})

@@ -1,5 +1,5 @@
 import { afterEach, describe, expect, it, vi } from 'vitest'
-import { cleanup, fireEvent, render, screen, waitFor } from '@testing-library/react'
+import { cleanup, fireEvent, render, screen, waitFor, within } from '@testing-library/react'
 import { MemoryRouter } from 'react-router'
 
 const h = vi.hoisted(() => ({
@@ -124,6 +124,75 @@ describe('ShareDialog', () => {
     fireEvent.click(listbox2.querySelector<HTMLButtonElement>('[data-value="viewer"]')!)
     await waitFor(() => expect(h.calls).toHaveLength(1))
     expect(h.calls[0]).toMatchObject({ url: '/projects/1/members/2', body: { user_id: 2, role: 'viewer' } })
+  })
+
+  it('exposes labeled Tabs with aria-controls, roving tabIndex, arrow-key switching, and tabpanels', async () => {
+    renderDialog()
+    await waitFor(() => expect(screen.getByText('owner')).toBeInTheDocument())
+
+    const tablist = screen.getByRole('tablist', { name: /Condividi/ })
+    expect(tablist).toBeInTheDocument()
+    const peopleTab = screen.getByRole('tab', { name: /Persone/ })
+    const activityTab = screen.getByRole('tab', { name: 'Attività' })
+
+    expect(peopleTab).toHaveAttribute('aria-selected', 'true')
+    expect(peopleTab).toHaveAttribute('tabindex', '0')
+    expect(activityTab).toHaveAttribute('aria-selected', 'false')
+    expect(activityTab).toHaveAttribute('tabindex', '-1')
+
+    const peoplePanel = screen.getByRole('tabpanel', { name: /Persone/ })
+    expect(peopleTab.getAttribute('aria-controls')).toBe(peoplePanel.id)
+
+    peopleTab.focus()
+    fireEvent.keyDown(peopleTab, { key: 'ArrowRight' })
+    expect(activityTab).toHaveFocus()
+    expect(activityTab).toHaveAttribute('aria-selected', 'true')
+    expect(activityTab).toHaveAttribute('tabindex', '0')
+    expect(peopleTab).toHaveAttribute('tabindex', '-1')
+
+    const activityPanel = screen.getByRole('tabpanel', { name: 'Attività' })
+    expect(activityTab.getAttribute('aria-controls')).toBe(activityPanel.id)
+  })
+
+  it('operates the candidate picker as an ARIA combobox where Escape closes only the picker', async () => {
+    const onClose = vi.fn()
+    h.candidates = [
+      { user_id: 3, username: 'carlo', email: null, role: 'viewer', active: true },
+      { user_id: 4, username: 'dario', email: null, role: 'viewer', active: true },
+    ]
+    renderDialog({ onClose })
+    const input = await screen.findByRole('combobox', { name: 'Nome o email…' })
+    await waitFor(() => expect(input).toBeEnabled())
+
+    expect(input).toHaveAttribute('aria-expanded', 'false')
+    fireEvent.focus(input)
+    expect(input).toHaveAttribute('aria-expanded', 'true')
+
+    const listbox = screen.getByRole('listbox', { name: 'Aggiungi persone' })
+    expect(input.getAttribute('aria-controls')).toBe(listbox.id)
+    const options = within(listbox).getAllByRole('option')
+    expect(options).toHaveLength(2)
+    expect(options[0]).toHaveAttribute('aria-selected', 'true')
+    expect(input.getAttribute('aria-activedescendant')).toBe(options[0].id)
+
+    // ArrowDown moves active descendant to the second candidate.
+    fireEvent.keyDown(input, { key: 'ArrowDown' })
+    expect(options[1]).toHaveAttribute('aria-selected', 'true')
+    expect(input.getAttribute('aria-activedescendant')).toBe(options[1].id)
+
+    // Escape closes only the candidate picker, keeping ShareDialog open.
+    fireEvent.keyDown(input, { key: 'Escape' })
+    expect(input).toHaveAttribute('aria-expanded', 'false')
+    expect(screen.queryByRole('listbox', { name: 'Aggiungi persone' })).not.toBeInTheDocument()
+    expect(onClose).not.toHaveBeenCalled()
+
+    // Reopen with ArrowDown and select the second candidate with Enter.
+    fireEvent.keyDown(input, { key: 'ArrowDown' })
+    fireEvent.keyDown(input, { key: 'ArrowDown' })
+    fireEvent.keyDown(input, { key: 'Enter' })
+    expect(input).toHaveValue('dario')
+    expect(input).toHaveAttribute('aria-expanded', 'false')
+    expect(screen.getByRole('button', { name: 'Aggiungi al progetto' })).toBeEnabled()
   })
 
 })

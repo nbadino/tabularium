@@ -1,5 +1,5 @@
 import { beforeEach, describe, expect, it, vi } from 'vitest'
-import { cleanup, render, screen, waitFor } from '@testing-library/react'
+import { cleanup, render, screen, waitFor, within } from '@testing-library/react'
 import userEvent from '@testing-library/user-event'
 import { apiGet, apiPut } from '../../lib/api'
 import {
@@ -191,6 +191,45 @@ describe('LlamaIndexSetup', () => {
     expect(moveUp).toHaveClass('btn-icon-sm')
     expect(moveDown).toHaveClass('btn-icon-sm')
     expect(remove).toHaveClass('btn-icon-sm')
+  })
+
+  it('exposes roving tabIndex and arrow-key selection on both tier and effort radiogroups', async () => {
+    const user = userEvent.setup()
+    render(<LlamaIndexSetup model={model} onClose={vi.fn()} />)
+    await screen.findByRole('heading', { name: 'Configurazione OCRia-1' })
+
+    const groups = screen.getAllByRole('radiogroup')
+    expect(groups).toHaveLength(2)
+
+    // Tier group: starts on Agentic (index 1).
+    const [costEffective, agentic, agenticPlus] = within(groups[0]).getAllByRole('radio')
+    expect(costEffective).toHaveAttribute('tabindex', '-1')
+    expect(agentic).toHaveAttribute('tabindex', '0')
+    expect(agenticPlus).toHaveAttribute('tabindex', '-1')
+
+    agentic.focus()
+    await user.keyboard('{ArrowRight}')
+    expect(agenticPlus).toHaveFocus()
+    expect(agenticPlus).toHaveAttribute('aria-checked', 'true')
+    expect(agenticPlus).toHaveAttribute('tabindex', '0')
+    expect(agentic).toHaveAttribute('tabindex', '-1')
+
+    await user.keyboard('{Home}')
+    expect(costEffective).toHaveFocus()
+    expect(costEffective).toHaveAttribute('aria-checked', 'true')
+    expect(costEffective).toHaveAttribute('tabindex', '0')
+
+    // Effort group: starts on Standard (index 0).
+    const [standard, high] = within(groups[1]).getAllByRole('radio')
+    expect(standard).toHaveAttribute('tabindex', '0')
+    expect(high).toHaveAttribute('tabindex', '-1')
+
+    standard.focus()
+    await user.keyboard('{ArrowRight}')
+    expect(high).toHaveFocus()
+    expect(high).toHaveAttribute('aria-checked', 'true')
+    expect(high).toHaveAttribute('tabindex', '0')
+    expect(standard).toHaveAttribute('tabindex', '-1')
   })
 })
 

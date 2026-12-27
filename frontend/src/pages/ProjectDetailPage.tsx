@@ -1389,47 +1389,6 @@ export default function ProjectDetailPage() {
       )}
       <div className="min-w-0">
       {pages.length > 0 && (
-<<<<<<< HEAD
-        <div className="mb-3 flex flex-wrap items-center gap-1" role="group" aria-label={t('project.viewLabel')}>
-          {(['thumbs', 'table'] as const).map((v) => (
-            <button
-              key={v}
-              type="button"
-              aria-pressed={view === v}
-              onClick={() => setParam('vista', v === 'table' ? 'tabella' : null)}
-              className={`btn btn-sm ${view === v ? '!border-[color:var(--color-ink)] !bg-[color:var(--color-ink)] !text-white' : ''}`}
-            >
-              {t(v === 'thumbs' ? 'project.viewThumbs' : 'project.viewTable')}
-            </button>
-          ))}
-          {showWorkUi && (
-            <label className="ml-2 inline-flex items-center gap-1.5 text-[12px] text-[color:var(--color-ink-2)]">
-              <span>{t('work.filterAssignee')}</span>
-              <select
-                aria-label={t('work.filterAssignee')}
-                className="fld !w-auto !py-1 !text-[12px]"
-                value={assigneeFilter}
-                onChange={(e) => {
-                  setAssigneeFilter(e.target.value)
-                  setSelected(new Set())
-                  selectionAnchorRef.current = null
-                }}
-              >
-                <option value="">{t('work.filterAll')}</option>
-                <option value="__unassigned">{t('work.unassigned')}</option>
-                {assigneeOptions.map(([uid, uname]) => (
-                  <option key={uid} value={String(uid)}>{uname}</option>
-                ))}
-              </select>
-            </label>
-          )}
-          {/* A project that does not use collections looks as before: one quiet link. */}
-          {canEdit && collections && !hasCollections && (
-            <button type="button" className="ml-auto text-[12px] text-[color:var(--color-sig-text)] underline-offset-2 hover:underline" onClick={() => setNameDialog({ collection: null })}>
-              + {t('collections.createFirst')}
-            </button>
-          )}
-=======
         <div className="mb-3 flex flex-wrap items-center gap-2">
           <div className="flex items-center gap-1" role="group" aria-label={t('project.viewLabel')}>
             {(['thumbs', 'table'] as const).map((v) => (
@@ -1454,6 +1413,27 @@ export default function ProjectDetailPage() {
               placeholder={t('recognition.filterPagesHint')}
             />
           </div>
+          {showWorkUi && (
+            <label className="inline-flex items-center gap-1.5 text-[12px] text-[color:var(--color-ink-2)]">
+              <span>{t('work.filterAssignee')}</span>
+              <select
+                aria-label={t('work.filterAssignee')}
+                className="fld !w-auto !py-1 !text-[12px]"
+                value={assigneeFilter}
+                onChange={(e) => {
+                  setAssigneeFilter(e.target.value)
+                  setSelected(new Set())
+                  selectionAnchorRef.current = null
+                }}
+              >
+                <option value="">{t('work.filterAll')}</option>
+                <option value="__unassigned">{t('work.unassigned')}</option>
+                {assigneeOptions.map(([uid, uname]) => (
+                  <option key={uid} value={String(uid)}>{uname}</option>
+                ))}
+              </select>
+            </label>
+          )}
           <div className="ml-auto flex flex-wrap items-center gap-2">
             {canEdit && (
               <>
@@ -1474,112 +1454,10 @@ export default function ProjectDetailPage() {
               </button>
             )}
           </div>
->>>>>>> origin/stitch/single-primary-cta-and-workflow-bars-jm0-5080c11b-c4b0-40fd-b5ea-b41b213d30bd
         </div>
       )}
 
       {canEdit && pages.length > 0 && selected.size > 0 && (
-<<<<<<< HEAD
-        <div className="mb-3 flex flex-wrap items-center gap-2 rounded-[var(--radius-lg)] border border-[color:var(--color-ink)] px-3 py-2 text-[13px]">
-          <b className="font-semibold">{tn('collections.selected', selected.size)}</b>
-          <Menu label={t('collections.moveTo')} align="left">
-            {collections?.collections.map((c) => (
-              <button key={c.id} type="button" className="menu-item" onClick={() => void movePages([...selected], c.id)}>{c.name}</button>
-            ))}
-            <button type="button" className="menu-item italic" onClick={() => void movePages([...selected], null)}>{t('collections.none')}</button>
-            <button type="button" className="menu-item text-[color:var(--color-sig-text)]" onClick={() => setNameDialog({ collection: null })}>+ {tn('collections.createWithSelection', selected.size)}</button>
-          </Menu>
-          {coverCandidate && coverCollection && coverCollection.cover_page_id !== coverCandidate.id && (
-            <button type="button" className="btn btn-sm" onClick={() => void setCover(coverCollection.id, coverCandidate.id)}>
-              {t('collections.useAsCover', { name: coverCollection.name })}
-            </button>
-          )}
-          {hasCollections && view === 'thumbs' && <span className="text-[12px] text-[color:var(--color-ink-2)]">{tn('collections.dragHint', selected.size)}</span>}
-          {auth.enabled && canManage && (
-            <div className="flex flex-wrap items-center gap-1.5 border-l border-[color:var(--color-rule)] pl-2">
-              <label className="inline-flex items-center gap-1 text-[12px] text-[color:var(--color-ink-2)]">
-                <span>{t('work.annotator')}</span>
-                <select
-                  aria-label={t('work.annotator')}
-                  className="fld !w-auto !py-0.5 !text-[12px]"
-                  value={bulkAssignee}
-                  disabled={bulkAssignBusy}
-                  onChange={(e) => setBulkAssignee(e.target.value)}
-                >
-                  <option value="">{t('work.unassigned')}</option>
-                  {workMembers.map((m) => (
-                    <option key={m.id} value={String(m.id)}>{m.username}</option>
-                  ))}
-                </select>
-              </label>
-              <label className="inline-flex items-center gap-1 text-[12px] text-[color:var(--color-ink-2)]">
-                <span>{t('work.reviewer')}</span>
-                <select
-                  aria-label={t('work.reviewer')}
-                  className="fld !w-auto !py-0.5 !text-[12px]"
-                  value={bulkReviewer}
-                  disabled={bulkAssignBusy}
-                  onChange={(e) => setBulkReviewer(e.target.value)}
-                >
-                  <option value="">{t('work.unassigned')}</option>
-                  {workMembers.map((m) => (
-                    <option key={m.id} value={String(m.id)} disabled={String(m.id) === bulkAssignee}>{m.username}</option>
-                  ))}
-                </select>
-              </label>
-              <button
-                type="button"
-                className="btn btn-sm"
-                disabled={bulkAssignBusy || Boolean(bulkAssignee && bulkAssignee === bulkReviewer)}
-                onClick={() => void applyBulkAssign()}
-              >
-                {t('work.bulkAssign')}
-              </button>
-            </div>
-          )}
-          <div className="ml-auto flex flex-wrap items-center gap-2">
-            <button type="button" className="btn btn-sm text-[color:var(--color-sig-text)]" onClick={() => void removePages([...selected])}>
-              <IconTrash size={12} />
-              {tn('project.deletePages', selected.size)}
-            </button>
-            <button type="button" className="btn btn-sm" onClick={() => { setSelected(new Set()); selectionAnchorRef.current = null }}>{t('project.deselect')}</button>
-          </div>
-        </div>
-      )}
-      {moveNotice && selected.size === 0 && <p role="status" className="mb-3 text-[12px] text-[color:var(--color-ok)]">{moveNotice}</p>}
-      {bulkAssignNotice && (
-        <div role="status" className="mb-3 rounded-[var(--radius-md)] border border-[color:var(--color-rule)] bg-[color:var(--color-fill)] px-3 py-2 text-[12px]">
-          <p className="font-semibold text-[color:var(--color-ink)]">{bulkAssignNotice}</p>
-          {bulkAssignSkipped.length > 0 && (
-            <ul className="mt-1 list-inside list-disc space-y-0.5 text-[color:var(--color-ink-2)]">
-              {bulkAssignSkipped.map((item) => {
-                const match = pages.find((p) => p.id === item.page_id)
-                return (
-                  <li key={item.page_id}>
-                    <span className="mono">{match ? pageLabel(match) : `#${item.page_id}`}</span>: {item.reason}
-                  </li>
-                )
-              })}
-            </ul>
-          )}
-        </div>
-      )}
-
-      {view === 'thumbs' && pages.length > 0 && (
-        scopedPages.length > 0
-          ? <PageWall pages={scopedPages} loading={false} selection={canEdit ? { selected, onToggle: toggleOne, onSelect: (ids) => setSelected(new Set(ids)) } : undefined} />
-          : <p className="py-6 text-[13px] text-[color:var(--color-ink-2)]">{t('collections.emptyCollection')}</p>
-      )}
-
-      {view === 'table' && pages.length > 0 && (<>
-      {selected.size > 0 && (
-        <div className="mb-3">
-          <Module
-            tab={tn('project.bulkTab', selected.size)}
-            aux={
-              <button type="button" className="btn btn-sm" onClick={() => setSelected(new Set())}>
-                {t('project.deselect')}
-=======
         <div data-testid="selection-bar" className="mb-3 rounded-[var(--radius-lg)] border border-[color:var(--color-ink)] bg-[color:var(--color-sheet)] px-3 py-2 text-[13px]">
           <div className="flex flex-wrap items-center gap-2">
             <b className="font-semibold">{tn('collections.selected', selected.size)}</b>
@@ -1593,8 +1471,49 @@ export default function ProjectDetailPage() {
             {coverCandidate && coverCollection && coverCollection.cover_page_id !== coverCandidate.id && (
               <button type="button" className="btn btn-sm" onClick={() => void setCover(coverCollection.id, coverCandidate.id)}>
                 {t('collections.useAsCover', { name: coverCollection.name })}
->>>>>>> origin/stitch/single-primary-cta-and-workflow-bars-jm0-5080c11b-c4b0-40fd-b5ea-b41b213d30bd
               </button>
+            )}
+            {auth.enabled && canManage && (
+              <div className="flex flex-wrap items-center gap-1.5 border-l border-[color:var(--color-rule)] pl-2">
+                <label className="inline-flex items-center gap-1 text-[12px] text-[color:var(--color-ink-2)]">
+                  <span>{t('work.annotator')}</span>
+                  <select
+                    aria-label={t('work.annotator')}
+                    className="fld !w-auto !py-0.5 !text-[12px]"
+                    value={bulkAssignee}
+                    disabled={bulkAssignBusy}
+                    onChange={(e) => setBulkAssignee(e.target.value)}
+                  >
+                    <option value="">{t('work.unassigned')}</option>
+                    {workMembers.map((m) => (
+                      <option key={m.id} value={String(m.id)}>{m.username}</option>
+                    ))}
+                  </select>
+                </label>
+                <label className="inline-flex items-center gap-1 text-[12px] text-[color:var(--color-ink-2)]">
+                  <span>{t('work.reviewer')}</span>
+                  <select
+                    aria-label={t('work.reviewer')}
+                    className="fld !w-auto !py-0.5 !text-[12px]"
+                    value={bulkReviewer}
+                    disabled={bulkAssignBusy}
+                    onChange={(e) => setBulkReviewer(e.target.value)}
+                  >
+                    <option value="">{t('work.unassigned')}</option>
+                    {workMembers.map((m) => (
+                      <option key={m.id} value={String(m.id)} disabled={String(m.id) === bulkAssignee}>{m.username}</option>
+                    ))}
+                  </select>
+                </label>
+                <button
+                  type="button"
+                  className="btn btn-sm"
+                  disabled={bulkAssignBusy || Boolean(bulkAssignee && bulkAssignee === bulkReviewer)}
+                  onClick={() => void applyBulkAssign()}
+                >
+                  {t('work.bulkAssign')}
+                </button>
+              </div>
             )}
             <button type="button" className="btn btn-sm" disabled={approveBusy} onClick={() => void bulkApprove([...selected])}>
               {tn('project.approveSelected', selected.size)}
@@ -1673,6 +1592,23 @@ export default function ProjectDetailPage() {
         </div>
       )}
       {moveNotice && selected.size === 0 && <p role="status" className="mb-3 text-[12px] text-[color:var(--color-ok)]">{moveNotice}</p>}
+      {bulkAssignNotice && (
+        <div role="status" className="mb-3 rounded-[var(--radius-md)] border border-[color:var(--color-rule)] bg-[color:var(--color-fill)] px-3 py-2 text-[12px]">
+          <p className="font-semibold text-[color:var(--color-ink)]">{bulkAssignNotice}</p>
+          {bulkAssignSkipped.length > 0 && (
+            <ul className="mt-1 list-inside list-disc space-y-0.5 text-[color:var(--color-ink-2)]">
+              {bulkAssignSkipped.map((item) => {
+                const match = pages.find((p) => p.id === item.page_id)
+                return (
+                  <li key={item.page_id}>
+                    <span className="mono">{match ? pageLabel(match) : `#${item.page_id}`}</span>: {item.reason}
+                  </li>
+                )
+              })}
+            </ul>
+          )}
+        </div>
+      )}
 
       {view === 'thumbs' && pages.length > 0 && (
         filteredPages.length > 0

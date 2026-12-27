@@ -17,6 +17,7 @@ import { readActiveProject, writeActiveProject } from './activeProject'
 import { projectPath } from './projectPaths'
 import { useAuth } from './auth'
 import { IconSearch } from './icons'
+import { useModalLayer } from './ui'
 
 // `kind` is what the command is (section, project, page, action): it sits on the right of the
 // row.
@@ -91,10 +92,19 @@ export function CommandPalette() {
   const [active, setActive] = useState(0)
   const [projects, setProjects] = useState<Project[]>([])
   const [pages, setPages] = useState<{ project: Project; items: PageItem[] } | null>(null)
+  const portalRef = useRef<HTMLDivElement>(null)
+  const dialogRef = useRef<HTMLDivElement>(null)
   const inputRef = useRef<HTMLInputElement>(null)
   const listRef = useRef<HTMLUListElement>(null)
-  const returnTo = useRef<HTMLElement | null>(null)
   const listId = useId()
+
+  useModalLayer({
+    active: open,
+    portalRef,
+    dialogRef,
+    initialFocusRef: inputRef,
+    onClose: () => setOpen(false),
+  })
 
   useEffect(() => {
     const onKey = (e: KeyboardEvent) => {
@@ -111,14 +121,11 @@ export function CommandPalette() {
     return () => document.removeEventListener('keydown', onKey)
   }, [])
 
-  // On opening: empty search, focus in the field, fresh data. On closing the focus goes back
-  // where it was.
+  // On opening: empty search and fetch fresh data. Focus and inert are managed by `useModalLayer`.
   useEffect(() => {
     if (!open) return
-    returnTo.current = document.activeElement as HTMLElement | null
     setQuery('')
     setActive(0)
-    inputRef.current?.focus()
     let alive = true
     apiGet<{ items: Project[] }>('/projects')
       .then((r) => {
@@ -134,7 +141,6 @@ export function CommandPalette() {
       .catch(() => {})
     return () => {
       alive = false
-      returnTo.current?.focus?.()
     }
   }, [open])
 
@@ -205,6 +211,7 @@ export function CommandPalette() {
       {open &&
         createPortal(
           <div
+            ref={portalRef}
             className="modal-backdrop fixed inset-0 z-50 flex items-start justify-center bg-[rgb(17_17_17/0.3)] px-4 pt-[10vh]"
             onMouseDown={(e) => {
               if (e.target === e.currentTarget) setOpen(false)
@@ -213,12 +220,13 @@ export function CommandPalette() {
             {/* A wide, low bar, like Spotlight: the field on top, the results in a short list
                 below, what each entry is on the right. */}
             <div
+              ref={dialogRef}
               role="dialog"
               aria-modal="true"
               aria-label={t('commands.title')}
               className="modal-panel float-layer flex w-full max-w-3xl flex-col overflow-hidden"
             >
-              <div className="flex items-center gap-3 px-4">
+              <div className="flex items-center gap-3 px-4 py-1">
                 <IconSearch size={16} className="shrink-0 text-[color:var(--color-ink-3)]" />
                 <input
                   ref={inputRef}
@@ -237,11 +245,6 @@ export function CommandPalette() {
                     } else if (e.key === 'Enter') {
                       e.preventDefault()
                       runAt(current)
-                    } else if (e.key === 'Escape') {
-                      e.preventDefault()
-                      setOpen(false)
-                    } else if (e.key === 'Tab') {
-                      e.preventDefault() // the focus stays in the field: the list is walked with the arrows
                     }
                   }}
                   role="combobox"
@@ -249,8 +252,9 @@ export function CommandPalette() {
                   aria-controls={listId}
                   aria-activedescendant={results[current] ? `${listId}-${current}` : undefined}
                   aria-autocomplete="list"
+                  aria-label={t('commands.placeholder')}
                   placeholder={t('commands.placeholder')}
-                  className="h-14 min-w-0 flex-1 bg-transparent text-[15px] outline-none placeholder:text-[color:var(--color-ink-3)]"
+                  className="h-12 min-w-0 flex-1 rounded-[var(--radius-sm)] bg-transparent text-[15px] placeholder:text-[color:var(--color-ink-3)]"
                 />
                 <kbd className="mono shrink-0 rounded-[var(--radius-sm)] border border-[color:var(--color-rule)] px-1.5 text-[11px] text-[color:var(--color-ink-3)]">
                   Esc
@@ -260,6 +264,7 @@ export function CommandPalette() {
                 ref={listRef}
                 id={listId}
                 role="listbox"
+                aria-label={t('commands.title')}
                 className="max-h-[min(14.5rem,45vh)] overflow-y-auto border-t border-[color:var(--color-rule)] p-1.5"
               >
                 {results.length === 0 && (

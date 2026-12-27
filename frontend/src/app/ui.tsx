@@ -268,18 +268,11 @@ function useDismiss(
     }
     const onEscape = (e: KeyboardEvent) => {
       if (e.key !== 'Escape' || !ref.current?.open) return
-      const active = document.activeElement
-      const inside =
-        (active != null && ref.current.contains(active)) ||
-        (active != null && Boolean(extraRef?.current?.contains(active)))
-      if (inside) {
-        e.preventDefault()
-        e.stopPropagation()
-        close()
-        ref.current.querySelector('summary')?.focus()
-      } else {
-        close()
-      }
+      e.preventDefault()
+      e.stopPropagation()
+      e.stopImmediatePropagation()
+      close()
+      ref.current.querySelector('summary')?.focus()
     }
     const details = ref.current
     details?.addEventListener('keydown', onEscape)
@@ -794,6 +787,165 @@ export function PageSkeleton({ label }: { label: string }) {
 
 /* ------------------------------------------------------------------ Modal -- */
 
+interface ModalStackEntry {
+  dialog: HTMLElement
+}
+
+const modalStack: ModalStackEntry[] = []
+const inertCounts = new Map<HTMLElement, { count: number; hadInert: boolean }>()
+
+function setElementInert(el: HTMLElement, value: boolean) {
+  if (value) {
+    el.inert = true
+    el.setAttribute('inert', '')
+  } else {
+    el.inert = false
+    el.removeAttribute('inert')
+  }
+}
+
+function retainInert(el: HTMLElement) {
+  const existing = inertCounts.get(el)
+  if (existing) {
+    existing.count += 1
+    return
+  }
+  const hadInert = el.hasAttribute('inert') || Boolean(el.inert)
+  inertCounts.set(el, { count: 1, hadInert })
+  if (!hadInert) setElementInert(el, true)
+}
+
+function releaseInert(el: HTMLElement) {
+  const existing = inertCounts.get(el)
+  if (!existing) return
+  existing.count -= 1
+  if (existing.count <= 0) {
+    inertCounts.delete(el)
+    if (!existing.hadInert) setElementInert(el, false)
+  }
+}
+
+function isFocusableVisible(el: HTMLElement): boolean {
+  if (el === document.activeElement || el.offsetParent !== null) return true
+  if (typeof navigator !== 'undefined' && /jsdom/i.test(navigator.userAgent)) {
+    return window.getComputedStyle(el).display !== 'none'
+  }
+  return false
+}
+
+function getDialogFocusables(root: HTMLElement): HTMLElement[] {
+  return Array.from(
+    root.querySelectorAll<HTMLElement>(
+      'a[href], button:not(:disabled), input:not(:disabled), select:not(:disabled), textarea:not(:disabled), [tabindex]:not([tabindex="-1"])',
+    ),
+  ).filter(isFocusableVisible)
+}
+
+/**
+ * Shared dialog focus/Escape/inert controller used by `Modal` and `CommandPalette`.
+ *
+ * Keeps a top-of-stack registry so only the active dialog handles document-level Escape and Tab
+ * trapping (even after a click on the backdrop), marks all sibling nodes of `document.body`
+ * outside the active portal as `inert` with ref-counting for stacked dialogs, and restores
+ * `inert` before returning focus to the trigger element on close.
+ */
+export function useModalLayer({
+  active = true,
+  portalRef,
+  dialogRef,
+  onClose,
+  closeOnEscape = true,
+  initialFocusRef,
+}: {
+  active?: boolean
+  portalRef: RefObject<HTMLElement | null>
+  dialogRef: RefObject<HTMLElement | null>
+  onClose: () => void
+  closeOnEscape?: boolean
+  initialFocusRef?: RefObject<HTMLElement | null>
+}) {
+  const closeRef = useRef(onClose)
+  closeRef.current = onClose
+  const closeOnEscapeRef = useRef(closeOnEscape)
+  closeOnEscapeRef.current = closeOnEscape
+
+  useEffect(() => {
+    if (!active) return
+    const root = dialogRef.current
+    const portal = portalRef.current
+    if (!root) return
+
+    const returnTo = document.activeElement as HTMLElement | null
+    const entry: ModalStackEntry = { dialog: root }
+    modalStack.push(entry)
+
+    const inerted: HTMLElement[] = []
+    if (portal && portal.parentElement === document.body) {
+      for (const child of Array.from(document.body.children)) {
+        if (child instanceof HTMLElement && child !== portal) {
+          retainInert(child)
+          inerted.push(child)
+        }
+      }
+    }
+
+    // Focus the explicit initial ref, `[data-autofocus]`, or the first interactive body control
+    // (skipping the header close button when content controls exist).
+    const items = getDialogFocusables(root)
+    const initial =
+      initialFocusRef?.current ??
+      root.querySelector<HTMLElement>('[data-autofocus]') ??
+      items.find((el) => !el.hasAttribute('data-modal-close')) ??
+      items[0]
+    initial?.focus()
+
+    const onKey = (e: KeyboardEvent) => {
+      if (modalStack[modalStack.length - 1] !== entry) return
+      if (e.key === 'Escape') {
+        if (!closeOnEscapeRef.current) return
+        // A nested editor (for example Univer's cell) or inner popup can consume Escape. In that
+        // case we do not also close the modal that contains it.
+        if (e.defaultPrevented || e.isComposing) return
+        e.preventDefault()
+        e.stopPropagation()
+        closeRef.current()
+        return
+      }
+      if (e.key !== 'Tab') return
+      const focusables = getDialogFocusables(root)
+      if (focusables.length === 0) {
+        e.preventDefault()
+        return
+      }
+      const first = focusables[0]
+      const last = focusables[focusables.length - 1]
+      const activeEl = document.activeElement
+      if (!activeEl || !root.contains(activeEl)) {
+        e.preventDefault()
+        ;(e.shiftKey ? last : first).focus()
+        return
+      }
+      if (e.shiftKey && activeEl === first) {
+        e.preventDefault()
+        last.focus()
+      } else if (!e.shiftKey && activeEl === last) {
+        e.preventDefault()
+        first.focus()
+      }
+    }
+
+    document.addEventListener('keydown', onKey)
+    return () => {
+      document.removeEventListener('keydown', onKey)
+      const idx = modalStack.lastIndexOf(entry)
+      if (idx !== -1) modalStack.splice(idx, 1)
+      // Restore `inert` before focusing the trigger so browsers allow focus inside the subtree.
+      for (const el of inerted) releaseInert(el)
+      if (returnTo && returnTo.isConnected) returnTo.focus?.()
+    }
+  }, [active, dialogRef, portalRef, initialFocusRef])
+}
+
 /**
  * Keyboard-operable modal window: Escape closes, the focus goes inside, Tab stays trapped, and on
  * closing the focus returns exactly where it was. No modal of the product is written without
@@ -833,78 +985,25 @@ export function Modal({
   footer?: ReactNode
   children: ReactNode
 }) {
+  const portalRef = useRef<HTMLDivElement>(null)
   const ref = useRef<HTMLDivElement>(null)
-  const closeRef = useRef(onClose)
-  closeRef.current = onClose
-  const closeOnEscapeRef = useRef(closeOnEscape)
-  closeOnEscapeRef.current = closeOnEscape
   const titleId = useId()
   const exitHintId = useId()
-  const returnTo = useRef<HTMLElement | null>(null)
   const { t } = useI18n()
 
-  useEffect(() => {
-    returnTo.current = document.activeElement as HTMLElement | null
-    const root = ref.current
-    if (!root) return
-
-    const isVisible = (el: HTMLElement) => {
-      if (el === document.activeElement || el.offsetParent !== null) return true
-      if (typeof navigator !== 'undefined' && /jsdom/i.test(navigator.userAgent)) {
-        return window.getComputedStyle(el).display !== 'none'
-      }
-      return false
-    }
-    const focusables = () =>
-      Array.from(
-        root.querySelectorAll<HTMLElement>(
-          'a[href], button:not(:disabled), input:not(:disabled), select:not(:disabled), textarea:not(:disabled), [tabindex]:not([tabindex="-1"])',
-        ),
-      ).filter(isVisible)
-
-    // Focus the first explicit autofocus control, or the first interactive body control (never the [X] close button).
-    const initial =
-      root.querySelector<HTMLElement>('[data-autofocus]') ??
-      focusables().find((el) => !el.hasAttribute('data-modal-close')) ??
-      focusables()[0]
-    initial?.focus()
-
-    const onKey = (e: KeyboardEvent) => {
-      if (e.key === 'Escape') {
-        if (!closeOnEscapeRef.current) return
-        // A nested editor (for example Univer's cell) can consume Escape to cancel the edit. In
-        // that case we do not also close the modal that contains it.
-        if (e.defaultPrevented || e.isComposing) return
-        e.stopPropagation()
-        closeRef.current()
-        return
-      }
-      if (e.key !== 'Tab') return
-      const items = focusables()
-      if (items.length === 0) return
-      const first = items[0]
-      const last = items[items.length - 1]
-      if (e.shiftKey && document.activeElement === first) {
-        e.preventDefault()
-        last.focus()
-      } else if (!e.shiftKey && document.activeElement === last) {
-        e.preventDefault()
-        first.focus()
-      }
-    }
-
-    root.addEventListener('keydown', onKey)
-    return () => {
-      root.removeEventListener('keydown', onKey)
-      returnTo.current?.focus?.()
-    }
-  }, [])
+  useModalLayer({
+    portalRef,
+    dialogRef: ref,
+    onClose,
+    closeOnEscape,
+  })
 
   // The portal on `body` is not a detail: the modal is born inside sections that animate
   // `clip-path` (`.swap`), and a clipped ancestor redefines the containing block of `fixed` — the
   // window would end up cut off at the bottom.
   return createPortal(
     <div
+      ref={portalRef}
       className="modal-backdrop fixed inset-0 z-50 flex items-center justify-center bg-[rgb(17_17_17/0.55)] p-4"
       onMouseDown={(e) => {
         if (closeOnBackdrop && e.target === e.currentTarget) onClose()
@@ -954,6 +1053,222 @@ export function Modal({
       </div>
     </div>,
     document.body,
+  )
+}
+
+/* ------------------------------------------------------------------- Tabs -- */
+
+export interface TabItem<T extends string> {
+  value: T
+  label: ReactNode
+  disabled?: boolean
+  panel: ReactNode
+}
+
+/**
+ * Accessible tab strip with roving `tabIndex`, Left/Right/Home/End keyboard navigation, and
+ * `aria-controls` / `aria-labelledby` wiring to `role="tabpanel"` containers.
+ */
+export function Tabs<T extends string>({
+  value,
+  onChange,
+  items,
+  ariaLabel,
+  className = 'flex min-h-0 flex-1 flex-col',
+  listClassName = 'flex items-center gap-1 border-b border-[color:var(--color-rule)] px-3 pt-2',
+  panelClassName = 'min-h-0 flex-1 overflow-auto p-3',
+  between,
+}: {
+  value: T
+  onChange: (value: T) => void
+  items: readonly TabItem<T>[]
+  ariaLabel: string
+  className?: string
+  listClassName?: string
+  panelClassName?: string
+  /** Optional content rendered between the tablist and the tabpanels (e.g. shared notices). */
+  between?: ReactNode
+}) {
+  const baseId = useId()
+  const tabRefs = useRef<Array<HTMLButtonElement | null>>([])
+  const enabledIndices = items
+    .map((item, index) => (item.disabled ? -1 : index))
+    .filter((index) => index >= 0)
+  const selectedIndex = items.findIndex((item) => item.value === value && !item.disabled)
+  const activeTabStop = selectedIndex >= 0 ? selectedIndex : (enabledIndices[0] ?? -1)
+
+  const moveTo = (targetEnabledPos: number) => {
+    if (enabledIndices.length === 0) return
+    const nextIdx = enabledIndices[targetEnabledPos]
+    const nextItem = items[nextIdx]
+    if (!nextItem) return
+    onChange(nextItem.value)
+    tabRefs.current[nextIdx]?.focus()
+  }
+
+  return (
+    <div className={className}>
+      <div className={listClassName} role="tablist" aria-label={ariaLabel}>
+        {items.map((item, index) => {
+          const selected = item.value === value
+          const tabId = `${baseId}-tab-${item.value}`
+          const panelId = `${baseId}-panel-${item.value}`
+          return (
+            <button
+              key={item.value}
+              ref={(el) => {
+                tabRefs.current[index] = el
+              }}
+              id={tabId}
+              type="button"
+              role="tab"
+              aria-selected={selected}
+              aria-controls={panelId}
+              disabled={item.disabled}
+              tabIndex={index === activeTabStop ? 0 : -1}
+              onClick={() => !item.disabled && onChange(item.value)}
+              onKeyDown={(e) => {
+                const pos = enabledIndices.indexOf(index)
+                if (pos < 0) return
+                if (e.key === 'ArrowRight') {
+                  e.preventDefault()
+                  moveTo((pos + 1) % enabledIndices.length)
+                } else if (e.key === 'ArrowLeft') {
+                  e.preventDefault()
+                  moveTo((pos - 1 + enabledIndices.length) % enabledIndices.length)
+                } else if (e.key === 'Home') {
+                  e.preventDefault()
+                  moveTo(0)
+                } else if (e.key === 'End') {
+                  e.preventDefault()
+                  moveTo(enabledIndices.length - 1)
+                }
+              }}
+              className={`-mb-px border-b-2 px-3 py-1.5 text-[12px] font-semibold ${
+                selected
+                  ? 'border-[color:var(--color-sig)] text-[color:var(--color-ink)]'
+                  : 'border-transparent text-[color:var(--color-ink-3)] hover:text-[color:var(--color-ink)]'
+              } disabled:opacity-40`}
+            >
+              {item.label}
+            </button>
+          )
+        })}
+      </div>
+      {between}
+      {items.map((item) => {
+        const selected = item.value === value
+        const tabId = `${baseId}-tab-${item.value}`
+        const panelId = `${baseId}-panel-${item.value}`
+        return (
+          <div
+            key={item.value}
+            id={panelId}
+            role="tabpanel"
+            aria-labelledby={tabId}
+            hidden={!selected}
+            className={panelClassName}
+          >
+            {selected ? item.panel : null}
+          </div>
+        )
+      })}
+    </div>
+  )
+}
+
+/* ------------------------------------------------------------- RadioGroup -- */
+
+export interface RadioOption<T extends string> {
+  value: T
+  label: ReactNode
+  disabled?: boolean
+  className?: string
+}
+
+/**
+ * Accessible custom radio group with a single Tab stop (roving `tabIndex`) and Arrow/Home/End
+ * keyboard selection.
+ */
+export function RadioGroup<T extends string>({
+  value,
+  onChange,
+  options,
+  ariaLabel,
+  className = '',
+  optionClassName,
+}: {
+  value: T
+  onChange: (value: T) => void
+  options: readonly RadioOption<T>[]
+  ariaLabel: string
+  className?: string
+  optionClassName?: string | ((option: RadioOption<T>, selected: boolean, index: number) => string)
+}) {
+  const radioRefs = useRef<Array<HTMLButtonElement | null>>([])
+  const enabledIndices = options
+    .map((option, index) => (option.disabled ? -1 : index))
+    .filter((index) => index >= 0)
+  const selectedIndex = options.findIndex((option) => option.value === value && !option.disabled)
+  const activeTabStop = selectedIndex >= 0 ? selectedIndex : (enabledIndices[0] ?? -1)
+
+  const moveTo = (targetEnabledPos: number) => {
+    if (enabledIndices.length === 0) return
+    const nextIdx = enabledIndices[targetEnabledPos]
+    const nextOption = options[nextIdx]
+    if (!nextOption) return
+    onChange(nextOption.value)
+    radioRefs.current[nextIdx]?.focus()
+  }
+
+  return (
+    <div role="radiogroup" aria-label={ariaLabel} className={className}>
+      {options.map((option, index) => {
+        const selected = option.value === value
+        const resolvedClass =
+          typeof optionClassName === 'function'
+            ? optionClassName(option, selected, index)
+            : (optionClassName ?? '')
+        const classes = [resolvedClass, option.className].filter(Boolean).join(' ')
+        return (
+          <button
+            key={option.value}
+            ref={(el) => {
+              radioRefs.current[index] = el
+            }}
+            type="button"
+            role="radio"
+            aria-checked={selected}
+            disabled={option.disabled}
+            tabIndex={index === activeTabStop ? 0 : -1}
+            onClick={() => !option.disabled && onChange(option.value)}
+            onKeyDown={(e) => {
+              const pos = enabledIndices.indexOf(index)
+              if (pos < 0) return
+              if (e.key === 'ArrowRight' || e.key === 'ArrowDown') {
+                e.preventDefault()
+                moveTo((pos + 1) % enabledIndices.length)
+              } else if (e.key === 'ArrowLeft' || e.key === 'ArrowUp') {
+                e.preventDefault()
+                moveTo((pos - 1 + enabledIndices.length) % enabledIndices.length)
+              } else if (e.key === 'Home') {
+                e.preventDefault()
+                moveTo(0)
+              } else if (e.key === 'End') {
+                e.preventDefault()
+                moveTo(enabledIndices.length - 1)
+              } else if (e.key === ' ') {
+                e.preventDefault()
+                if (!option.disabled) onChange(option.value)
+              }
+            }}
+            className={classes}
+          >
+            {option.label}
+          </button>
+        )
+      })}
+    </div>
   )
 }
 
