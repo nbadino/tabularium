@@ -34,7 +34,9 @@
 - `blocks(id, page_id, label, bbox_px_json [x1,y1,x2,y2 pixels], content, order_idx, kind
   ['text','table','formula','picture','custom'], prefill_source, confirmed, edited, updated_at)`.
   `edited` (v29) is set when a person changes a block or the text of its grid: an edited draft
-  counts as human work, so "replace drafts" keeps it.
+  counts as human work, so "replace drafts" keeps it. `idx_blocks_page_drafts` (v36) covers
+  `(page_id, confirmed, prefill_source)` so page-list block/draft aggregation stays scoped to
+  matched page IDs without table-row lookups.
 - `block_tags(id, block_id, tag_type, start_offset, end_offset, attrs_json, created_at)` (v32,
   `ON DELETE CASCADE` to `blocks(id)`): standoff character-offset annotations (`unclear`,
   `abbreviation`, `gap`, `strikethrough`, `superscript`) on `blocks.content`, keeping plain text
@@ -135,7 +137,7 @@
   database last ran from; when it differs from `config.ROOT_DIR`, paths under the old root are
   rewritten after a `pre-relocation` backup. Paths outside the root (server folders) are left
   alone, and so are paths inside `jobs.command_json`.
-  Current `SCHEMA_VERSION`: **33**. Upgrade tests in `tests/test_db_migrations.py`. The historical
+  Current `SCHEMA_VERSION`: **36**. Upgrade tests in `tests/test_db_migrations.py`. The historical
   test suite runs with `TABULARIUM_AUTH=off`; `test_auth.py` turns it `on` with a fixture.
 
 ---

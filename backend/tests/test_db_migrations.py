@@ -446,3 +446,28 @@ def test_db_at_32_gets_soft_delete_columns_and_partial_indexes():
             conn.execute(
                 "INSERT INTO pages (project_id, rel_path, abs_path) VALUES (1, 'a.png', '/tmp/p/a.png')"
             )
+
+
+def test_db_at_35_gets_blocks_covering_index():
+    """Migration 36 adds idx_blocks_page_drafts(page_id, confirmed, prefill_source)."""
+    with _fresh_conn() as conn:
+        db.init_db()
+        conn.execute("DROP INDEX IF EXISTS idx_blocks_page_drafts")
+        conn.execute("UPDATE meta SET value='35' WHERE key='schema_version'")
+        conn.commit()
+
+    db.init_db()
+
+    with db.connect() as conn:
+        assert _version(conn) == db.SCHEMA_VERSION
+        indexes = {r["name"] for r in conn.execute("PRAGMA index_list(blocks)")}
+        assert "idx_blocks_page_drafts" in indexes
+        assert "idx_blocks_page" in indexes
+        cols = [
+            r["name"]
+            for r in sorted(
+                conn.execute("PRAGMA index_info(idx_blocks_page_drafts)").fetchall(),
+                key=lambda r: r["seqno"],
+            )
+        ]
+        assert cols == ["page_id", "confirmed", "prefill_source"]

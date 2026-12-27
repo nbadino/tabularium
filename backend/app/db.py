@@ -16,7 +16,7 @@ from contextlib import closing
 
 from . import config
 
-SCHEMA_VERSION = "35"
+SCHEMA_VERSION = "36"
 
 _SCHEMA = """
 CREATE TABLE IF NOT EXISTS meta (
@@ -826,6 +826,15 @@ _MIGRATIONS: list[tuple[str, str]] = [
             ON page_revisions(page_id, id DESC);
         CREATE INDEX IF NOT EXISTS idx_page_revisions_page_rev
             ON page_revisions(page_id, revision);
+    """,
+    ),
+    # Covering index for per-page block and draft counts in `adapters/pages.py::list_for_project`:
+    # avoids table-row lookups when aggregating `blocks` for matched pages.
+    (
+        "36",
+        """
+        CREATE INDEX IF NOT EXISTS idx_blocks_page_drafts
+            ON blocks(page_id, confirmed, prefill_source);
     """,
     ),
 ]

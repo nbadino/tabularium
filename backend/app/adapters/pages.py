@@ -44,6 +44,24 @@ _LIST_COLUMNS = ", ".join(
 )
 
 
+def _list_for_project_sql(where: str, newer: str) -> str:
+    """SQL for `list_for_project`, scoped to matched page IDs before aggregating `blocks`."""
+    return (
+        "WITH matched_pages AS MATERIALIZED ("
+        f"SELECT {_LIST_COLUMNS} FROM pages WHERE {where}{newer} "
+        "ORDER BY rel_path, pdf_page LIMIT ?"
+        ") "
+        "SELECT mp.*, COALESCE(b.blocks, 0) AS blocks, COALESCE(b.drafts, 0) AS drafts "
+        "FROM matched_pages mp "
+        "LEFT JOIN ("
+        "SELECT page_id, COUNT(*) AS blocks, "
+        "SUM(CASE WHEN confirmed=0 AND prefill_source IS NOT NULL THEN 1 ELSE 0 END) AS drafts "
+        "FROM blocks WHERE page_id IN (SELECT id FROM matched_pages) GROUP BY page_id"
+        ") b ON b.page_id = mp.id "
+        "ORDER BY mp.rel_path, mp.pdf_page"
+    )
+
+
 def list_for_project(
     project_id: int,
     *,
@@ -93,12 +111,7 @@ def list_for_project(
         cur = conn.cursor()
         cur.row_factory = None
         cur.execute(
-            f"SELECT {_LIST_COLUMNS}, COALESCE(b.blocks, 0) AS blocks, "
-            "COALESCE(b.drafts, 0) AS drafts FROM pages "
-            "LEFT JOIN (SELECT page_id, COUNT(*) AS blocks, "
-            "SUM(CASE WHEN confirmed=0 AND prefill_source IS NOT NULL THEN 1 ELSE 0 END) "
-            "AS drafts FROM blocks GROUP BY page_id) b ON b.page_id = pages.id "
-            f"WHERE pages.{where}{newer} ORDER BY rel_path, pdf_page LIMIT ?",
+            _list_for_project_sql(where, newer),
             (*params, *newer_params, -1 if limit is None else limit),
         )
         names = [d[0] for d in cur.description]
