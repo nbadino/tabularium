@@ -146,10 +146,10 @@ describe('ErrorBoundary', () => {
 
     // Switching language in the header updates the fallback live (fr, then it).
     const langGroup = screen.getByRole('group', { name: 'Language' })
-    fireEvent.click(within(langGroup).getByRole('button', { name: 'Français' }))
+    fireEvent.click(within(langGroup).getByRole('button', { name: 'FR (Français)' }))
     expect(screen.getByRole('heading', { name: 'Impossible d’afficher cette page' })).toBeInTheDocument()
 
-    fireEvent.click(within(langGroup).getByRole('button', { name: 'Italiano' }))
+    fireEvent.click(within(langGroup).getByRole('button', { name: 'IT (Italiano)' }))
     expect(screen.getByRole('heading', { name: 'Impossibile visualizzare questa pagina' })).toBeInTheDocument()
 
     // Navigating via the header clears the route error automatically without a full reload.

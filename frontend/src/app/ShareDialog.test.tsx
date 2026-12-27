@@ -56,8 +56,9 @@ describe('ShareDialog', () => {
     renderDialog()
     await waitFor(() => expect(screen.getByText('owner')).toBeInTheDocument())
     expect(screen.getByText('bella')).toBeInTheDocument()
-    const input = screen.getByLabelText('Nome o email…')
+    const input = screen.getByLabelText('Aggiungi persone')
     expect(input).toBeInTheDocument()
+    expect(input).toHaveAttribute('placeholder', 'Nome o email…')
 
     fireEvent.focus(input)
     fireEvent.change(input, { target: { value: 'car' } })
@@ -73,13 +74,14 @@ describe('ShareDialog', () => {
   it('read-only offers neither adding nor changing roles', async () => {
     renderDialog({ canManage: false })
     await waitFor(() => expect(screen.getByText('bella')).toBeInTheDocument())
-    expect(screen.queryByLabelText('Nome o email…')).not.toBeInTheDocument()
+    expect(screen.queryByLabelText('Aggiungi persone')).not.toBeInTheDocument()
     // The roles are text, not drop-down menus.
     expect(screen.queryByRole('combobox')).not.toBeInTheDocument()
   })
   it('assigns read-only by default and does not write when a person is chosen', async () => {
     renderDialog()
-    const input = await screen.findByLabelText('Nome o email…')
+    const input = await screen.findByLabelText('Aggiungi persone')
+    expect(input).toHaveAttribute('placeholder', 'Nome o email…')
     await waitFor(() => expect(input).toBeEnabled())
     fireEvent.focus(input)
     fireEvent.change(input, { target: { value: 'car' } })

@@ -20,7 +20,7 @@ export function LocaleSwitch({ className = '' }: { className?: string }) {
           type="button"
           onClick={() => setLocale(l)}
           aria-pressed={l === locale}
-          aria-label={LOCALE_LABELS[l]}
+          aria-label={`${l.toUpperCase()} (${LOCALE_LABELS[l]})`}
           title={LOCALE_LABELS[l]}
           className="menu-choice"
         >
