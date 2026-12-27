@@ -12,7 +12,7 @@ import {
   YAxis,
 } from 'recharts'
 import type { AutoTrainingJob, TrainingRunItem, TrainingStatus } from '../../lib/types'
-import { Badge, Module } from '../../app/ui'
+import { Badge, ErrorNotice, Module } from '../../app/ui'
 import { familyLabel, runStateLabel, RUN_STATE_TONE } from '../../lib/vocab'
 import { useI18n } from '../../i18n'
 import { GoldEvalPanel } from './GoldEvalPanel'
@@ -37,6 +37,10 @@ interface Props {
   prepareHistory: PreparePoint[]
   runs: TrainingRunItem[]
   remote: boolean
+  onRecover?: () => void
+  recoverBusy?: boolean
+  recoverError?: unknown
+  onDismissRecoverError?: () => void
 }
 
 function seconds(value: string | null | undefined, end?: string | null): number | null {
@@ -86,7 +90,20 @@ function phaseKey(phase: string): string {
   return map[phase] ?? 'training.dashboard.phaseTrain'
 }
 
-export default function TrainingDashboard({ projectId, status, autoJob, metricsData, gpuHistory, prepareHistory, runs, remote }: Props) {
+export default function TrainingDashboard({
+  projectId,
+  status,
+  autoJob,
+  metricsData,
+  gpuHistory,
+  prepareHistory,
+  runs,
+  remote,
+  onRecover,
+  recoverBusy = false,
+  recoverError,
+  onDismissRecoverError,
+}: Props) {
   const { t } = useI18n()
   const [, setTick] = useState(0)
   const [showRunLog, setShowRunLog] = useState(false)
@@ -206,13 +223,36 @@ export default function TrainingDashboard({ projectId, status, autoJob, metricsD
         }
       >
         <div role="status" aria-live="polite" className="mb-4 space-y-2">
-          <p className="text-sm font-semibold">{stage}</p>
-          <p className="text-[12px] text-[color:var(--color-ink-2)]">
-            {failed && trainingComplete ? t('training.dashboard.completedButInterrupted')
-              : modelLoading ? t('training.dashboard.activity.modelLoadingDetail') : active && !hasMetrics && !comparing && !prepare && AUTO_PHASES.includes(phase as typeof AUTO_PHASES[number]) && phase !== 'done' ? t(`training.dashboard.activity.${phase}`)
-              : comparing ? t('training.dashboard.sameGpuComparison')
-              : active && nextPhase ? t('training.dashboard.nextStage', { stage: t(phaseKey(nextPhase)) }) : null}
-          </p>
+          {failed && (trainingComplete || run?.recoverable) ? (
+            <div className="flex flex-wrap items-center justify-between gap-4 rounded-md border-l-4 border-[color:var(--color-warn-rule)] bg-[color:var(--color-warn-wash)] px-4 py-3">
+              <div className="min-w-0 flex-1 space-y-0.5">
+                <p className="text-sm font-semibold text-[color:var(--color-ink)]">{stage}</p>
+                <p className="text-[12px] text-[color:var(--color-ink-2)]">
+                  {t('training.dashboard.completedButInterrupted')}
+                </p>
+              </div>
+              {run?.recoverable && onRecover && (
+                <button
+                  type="button"
+                  className="btn btn-primary shrink-0"
+                  disabled={recoverBusy}
+                  onClick={onRecover}
+                >
+                  {recoverBusy ? t('training.dashboard.recoveringCheckpoint') : t('training.dashboard.recoverCheckpoint')}
+                </button>
+              )}
+            </div>
+          ) : (
+            <>
+              <p className="text-sm font-semibold">{stage}</p>
+              <p className="text-[12px] text-[color:var(--color-ink-2)]">
+                {modelLoading ? t('training.dashboard.activity.modelLoadingDetail') : active && !hasMetrics && !comparing && !prepare && AUTO_PHASES.includes(phase as typeof AUTO_PHASES[number]) && phase !== 'done' ? t(`training.dashboard.activity.${phase}`)
+                  : comparing ? t('training.dashboard.sameGpuComparison')
+                  : active && nextPhase ? t('training.dashboard.nextStage', { stage: t(phaseKey(nextPhase)) }) : null}
+              </p>
+            </>
+          )}
+          {recoverError != null && <ErrorNotice error={recoverError} onDismiss={onDismissRecoverError} />}
           {reason && <p className="mono break-words text-[12px] text-[color:var(--color-sig-text)]">{reason}</p>}
           {comparison && !comparing && <p className={`text-[13px] font-semibold ${comparison.verdict === 'regressed' || comparison.verdict === 'mixed' ? 'text-[color:var(--color-warn)]' : comparison.verdict === 'improved' ? 'text-[color:var(--color-ok)]' : ''}`}>
             {t(`training.comparison.verdicts.${comparison.verdict}`)}

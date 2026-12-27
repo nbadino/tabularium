@@ -343,6 +343,11 @@ def _active_for_project(project_id: int) -> dict | None:
     return None
 
 
+def active_for_project(project_id: int) -> dict | None:
+    """Return the active automatic training job for a project, or None."""
+    return _active_for_project(project_id)
+
+
 def start_auto(
     project_id: int,
     cfg: dict,
