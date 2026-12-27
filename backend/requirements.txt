@@ -1,4 +1,4 @@
-fastapi>=0.168.3,<1
+fastapi>=0.168.4,<1
 uvicorn[standard]>=0.58.0,<1
 pydantic>=2.14.4,<3
 pillow>=13,<14
@@ -25,7 +25,7 @@ python-dotenv>=1.0,<2
 python-multipart>=0.0.37,<1
 cryptography>=44,<51
 # Download of the weights from the model registry (model_registry.py)
-huggingface-hub>=2.4.0,<3
+huggingface-hub>=2.8.0,<3
 # PDF ingestion (split + previews)
 pypdfium2>=5,<6
 # Assembled tables (services/table_series.py): Excel and Parquet files
