@@ -146,7 +146,6 @@ export default function ProjectsPage() {
   const [files, setFiles] = useState<File[]>([])
   const [dragging, setDragging] = useState(false)
   const [trashOpen, setTrashOpen] = useState(false)
-  const queryClient = useQueryClient()
   const filesInput = useRef<HTMLInputElement>(null)
   const folderInput = useRef<HTMLInputElement>(null)
 
