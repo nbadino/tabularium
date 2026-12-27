@@ -367,7 +367,7 @@ export default function DatasetPage() {
                 </button>
               </div>
               {paddleManifest && (
-                <p className="mt-2 mono text-[11px] text-[color:var(--color-ok)]">
+                <p role="status" className="mt-2 mono text-[11px] text-[color:var(--color-ok)]">
                   {t('dataset.paddleReady', {
                     rec: (paddleManifest.counts?.rec?.train ?? 0) + (paddleManifest.counts?.rec?.val ?? 0),
                     layout: paddleManifest.counts?.layout?.train ?? 0,

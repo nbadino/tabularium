@@ -254,7 +254,7 @@ export function IiifSummary({ report }: { report: IiifReport }) {
   const { t } = useI18n()
   const present = report.already_present + report.duplicates
   return (
-    <div className="space-y-2">
+    <div role="status" className="space-y-2">
       <p className="text-[15px] font-semibold">{tn('iiif.imported', report.registered)}</p>
       {present > 0 && <p>{tn('iiif.already', present)}</p>}
       {report.cancelled && <p>{t('iiif.cancelled')}</p>}

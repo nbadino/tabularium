@@ -2,6 +2,7 @@ import { useEffect, useState } from 'react'
 import { apiGet, apiPut } from '../../lib/api'
 import type { TableHintOut } from '../../lib/types'
 import { ErrorNotice, Field, SkeletonLines } from '../../app/ui'
+import { useLiveAnnounce } from '../../app/LiveAnnouncer'
 import { useInference } from '../../app/inference'
 import { useI18n } from '../../i18n'
 
@@ -15,6 +16,7 @@ import { useI18n } from '../../i18n'
  */
 export default function TableHintEditor({ projectId }: { projectId: number }) {
   const { t } = useI18n()
+  const announce = useLiveAnnounce()
   const inference = useInference()
   const [state, setState] = useState<TableHintOut | null>(null)
   const [draft, setDraft] = useState('')
@@ -39,6 +41,7 @@ export default function TableHintEditor({ projectId }: { projectId: number }) {
       setState(r)
       setDraft(r.hint)
       setSaved(true)
+      announce(t('tableHint.saved'))
     } catch (e) {
       setError(e)
     }
@@ -73,7 +76,7 @@ export default function TableHintEditor({ projectId }: { projectId: number }) {
               {t('tableHint.save')}
             </button>
             {saved && (
-              <span className="text-[11px] text-[color:var(--color-ink-3)]">
+              <span role="status" className="text-[11px] text-[color:var(--color-ink-3)]">
                 {t('tableHint.saved')}
               </span>
             )}

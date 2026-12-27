@@ -20,6 +20,7 @@ import { pageLabel, pageShortLabel } from '../lib/pageLabel'
 import { runTitle, useModelNames, useReadsDocuments } from '../app/models/names'
 import { API_BASE } from '../lib/endpoints'
 import { RecognitionRunControls } from '../app/RunControls'
+import { useLiveAnnounce } from '../app/LiveAnnouncer'
 
 function runLabel(run: RecognitionRun, t: (key: string) => string): string {
   const key = {
@@ -57,6 +58,7 @@ interface ModelRuntimeInfo {
 
 function RunSummary({ run, canEdit, onChange, onError }: { run: RecognitionRun; canEdit: boolean; onChange: (run: RecognitionRun) => void; onError: (e: unknown) => void }) {
   const { t } = useI18n()
+  const announce = useLiveAnnounce()
   const nameOf = useModelNames()
   const active = run.state === 'queued' || run.state === 'running'
   const pct = run.total_pages ? (run.completed_pages / run.total_pages) * 100 : 0
@@ -64,6 +66,14 @@ function RunSummary({ run, canEdit, onChange, onError }: { run: RecognitionRun; 
   const providerKey = ['local', 'ssh', 'vast', 'runpod', 'modal', 'custom', 'llamaindex'].includes(provider)
     ? `recognition.provider.${provider}`
     : null
+  const label = runLabel(run, t)
+  useEffect(() => {
+    const key = `recognize-run:${run.id}`
+    announce(label, {
+      dedupeKey: key,
+      politeness: run.state === 'failed' ? 'assertive' : 'polite',
+    })
+  }, [run.id, run.state, label, announce])
   return (
     <Module tab={active ? t('recognition.current') : t('recognition.latestRun')} aux={<Badge tone={runTone(run)}>{runLabel(run, t)}</Badge>}>
       <div className="flex flex-wrap items-baseline gap-x-4 gap-y-1">

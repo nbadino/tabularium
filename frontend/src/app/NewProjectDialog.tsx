@@ -141,7 +141,7 @@ export function NewProjectDialog({ files, onClose }: { files: File[]; onClose: (
                     )}
                   </div>
                   {nativePicking && (
-                    <span className="mt-1 block text-[11px] text-[color:var(--color-ink-2)]">
+                    <span role="status" className="mt-1 block text-[11px] text-[color:var(--color-ink-2)]">
                       {t('projects.picker.nativeWaiting')}
                     </span>
                   )}

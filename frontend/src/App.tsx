@@ -5,6 +5,7 @@ import AuthGate from './app/AuthGate'
 import { ErrorBoundary, RouteErrorBoundary } from './app/ErrorBoundary'
 import Layout from './app/Layout'
 import { ConfirmProvider } from './app/confirm'
+import { LiveAnnouncer } from './app/LiveAnnouncer'
 import { useAuth } from './app/auth'
 import { LegacyRedirect } from './app/LegacyRedirect'
 import { LEGACY_PATHS } from './app/legacyRoutes'
@@ -88,6 +89,7 @@ export default function App() {
   const { t } = useI18n()
   return (
     <ErrorBoundary tier="root">
+      <LiveAnnouncer>
       <Suspense
         fallback={
           <div className="p-6">
@@ -146,6 +148,7 @@ export default function App() {
           </ConfirmProvider>
         </AuthGate>
       </Suspense>
+      </LiveAnnouncer>
     </ErrorBoundary>
   )
 }

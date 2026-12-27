@@ -150,4 +150,16 @@ describe('Layout', () => {
     expect(screen.getByTestId('where')).toHaveTextContent('/progetti/7/riconoscimenti')
   })
 
+  it('announces backend unreachable badge with role="alert" when /health fails', async () => {
+    const { apiGet } = await import('../lib/api')
+    vi.mocked(apiGet).mockImplementation(async (path: string) => {
+      if (path === '/health') throw new Error('network error')
+      return {}
+    })
+
+    renderAt('/progetti')
+    const alert = await screen.findByRole('alert')
+    expect(alert).toHaveTextContent(/non raggiungibile|unreachable/i)
+  })
+
 })

@@ -343,7 +343,7 @@ export default function EvaluationPage() {
             {running ? t('evaluate.running') : t('evaluate.runBtn')}
           </button>
           {running && (
-            <p className="mt-2 max-w-[80ch] text-[12px] text-[color:var(--color-ink-2)]">
+            <p role="status" className="mt-2 max-w-[80ch] text-[12px] text-[color:var(--color-ink-2)]">
               {t('evaluate.runningNote')}
             </p>
           )}

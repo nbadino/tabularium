@@ -2009,6 +2009,7 @@ export const fr: Dict = {
     openTableEditor: 'Ouvrir l’éditeur de tableau',
     deleteToast:
       'Bloc {label} supprimé — annulable tant que vous le voyez (⌘/Ctrl+Z).',
+    dismiss: 'Fermer',
     prefillReplaced: {
       one: '1 bloc existant supprimé.',
       other: '{count} blocs existants supprimés.',

@@ -11,6 +11,7 @@ import { IconPlayground } from '../../app/icons'
 import { BASE_CFG, MONKEYOCR_8GB, recipeDefaults } from './presets'
 import { useI18n } from '../../i18n'
 import { useConfirm } from '../../app/confirm'
+import { useLiveAnnounce } from '../../app/LiveAnnouncer'
 import { DEFAULT_MODEL_ID } from '../../lib/constants'
 
 type Executor = NonNullable<TrainConfigBody['executor']>
@@ -273,6 +274,52 @@ export default function TrainingConfigForm({
   useEffect(() => {
     if (cfg.resume_run_id) setManualOpen(true)
   }, [cfg.resume_run_id])
+
+  const announce = useLiveAnnounce()
+
+  const autoJobPhaseText = autoJob
+    ? t(
+        autoJob.phase === 'rent' ? 'training.auto.phaseRent'
+          : autoJob.phase === 'ssh' ? 'training.auto.phaseSsh'
+            : autoJob.phase === 'env' ? 'training.auto.phaseEnv'
+              : autoJob.phase === 'train' ? 'training.auto.phaseTrain'
+                : autoJob.phase === 'training' ? 'training.auto.phaseTraining'
+                  : 'training.auto.phaseDone',
+      )
+    : ''
+  useEffect(() => {
+    const key = 'training-config-auto-job'
+    if (!autoJob) {
+      announce('', { dedupeKey: key })
+      return
+    }
+    announce(autoJobPhaseText, {
+      dedupeKey: key,
+      politeness: autoJob.state === 'failed' ? 'assertive' : 'polite',
+    })
+  }, [autoJob, autoJobPhaseText, announce])
+
+  const manualRentalStatusText = manualRental
+    ? manualRental.sshReady && manualRental.sshHost
+      ? t('training.where.rentSshReady', {
+          host: manualRental.sshHost,
+          port: String(manualRental.sshPort ?? 22),
+        })
+      : manualRental.timedOut
+        ? t('training.where.rentTimeout')
+        : t('training.where.rentSshWaiting', { status: manualRental.status })
+    : ''
+  useEffect(() => {
+    const key = 'training-config-manual-rental'
+    if (!manualRental) {
+      announce('', { dedupeKey: key })
+      return
+    }
+    announce(manualRentalStatusText, {
+      dedupeKey: key,
+      politeness: manualRental.timedOut ? 'assertive' : 'polite',
+    })
+  }, [manualRental, manualRentalStatusText, announce])
 
   // Poll the manually rented Vast.ai instance over POST until SSH is ready or timeout expires.
   // Transient polling errors are retried without ever auto-deleting the instance.
@@ -947,7 +994,7 @@ export default function TrainingConfigForm({
                       <ErrorNotice error={rentError} onDismiss={() => setRentError(null)} />
                     </div>
                   )}
-                  {rentNotice && <p className="mt-1 text-[11px] text-[color:var(--color-ink-2)]">{rentNotice}</p>}
+                  {rentNotice && <p role="status" className="mt-1 text-[11px] text-[color:var(--color-ink-2)]">{rentNotice}</p>}
                 </div>
               ) : (
                 <div className="border border-[color:var(--color-rule)] p-2">
@@ -1014,9 +1061,9 @@ export default function TrainingConfigForm({
             <span className="lbl">{t('training.checks.title')}</span>
             {preflightError != null && !preflight && <Notice tone="warn">{describeError(preflightError).messaggio}</Notice>}
             {preflightLoading && !preflight ? (
-              <p className="text-[12px] text-[color:var(--color-ink-3)]">{t('training.checks.running')}</p>
+              <p role="status" className="text-[12px] text-[color:var(--color-ink-3)]">{t('training.checks.running')}</p>
             ) : preflight ? (
-              <ul className="space-y-1 text-[12px]">
+              <ul role="status" className="space-y-1 text-[12px]">
                 {preflight.errors.map((error) => (
                   <li key={error} className="flex gap-2">
                     <Badge tone="warn">{t('training.checks.blocking')}</Badge>
@@ -1058,7 +1105,7 @@ export default function TrainingConfigForm({
               {t('training.resumeConfigured')}: {cfg.resume_run_id}
             </span>
           )}
-          {stopArmed && <span className="text-[11px] text-[color:var(--color-sig-text)]">{t('training.stopNote')}</span>}
+          {stopArmed && <span role="status" className="text-[11px] text-[color:var(--color-sig-text)]">{t('training.stopNote')}</span>}
         </div>
         {executor === 'local' && recipe && (
           <p className="mt-2 max-w-[80ch] text-[11px] text-[color:var(--color-ink-3)]">

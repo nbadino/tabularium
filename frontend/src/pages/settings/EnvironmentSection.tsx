@@ -9,11 +9,13 @@ import { apiGet } from '../../lib/api'
 import type { HealthResponse, SystemInfo, UpdateStatus } from '../../lib/types'
 import { Badge, ErrorNotice, Module, Notice } from '../../app/ui'
 import { IconCopy } from '../../app/icons'
+import { useLiveAnnounce } from '../../app/LiveAnnouncer'
 import { useAuth } from '../../app/auth'
 import { useI18n } from '../../i18n'
 
 export default function EnvironmentSection() {
   const { t } = useI18n()
+  const announce = useLiveAnnounce()
   const [info, setInfo] = useState<SystemInfo | null>(null)
   const [health, setHealth] = useState<HealthResponse | null>(null)
   const [error, setError] = useState<unknown>(null)
@@ -111,6 +113,7 @@ export default function EnvironmentSection() {
                       onClick={() => {
                         void navigator.clipboard?.writeText(value).then(() => {
                           setCopiedData(true)
+                          announce(t('users.copied'))
                           window.setTimeout(() => setCopiedData(false), 2000)
                         }).catch(() => {})
                       }}

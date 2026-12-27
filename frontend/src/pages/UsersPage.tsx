@@ -11,6 +11,7 @@ import { apiDelete, apiGet, apiPatch, apiPost } from '../lib/api'
 import type { User, UserCreated } from '../lib/types'
 import { Collapsible, ErrorNotice, Field, Modal, Module, PageHeader, PasswordInput, Select } from '../app/ui'
 import { IconCopy } from '../app/icons'
+import { useLiveAnnounce } from '../app/LiveAnnouncer'
 import { useAuth } from '../app/auth'
 import { useI18n } from '../i18n'
 
@@ -18,6 +19,7 @@ const ROLES: Array<User['role']> = ['admin', 'editor', 'viewer']
 
 export default function UsersPage() {
   const { t } = useI18n()
+  const announce = useLiveAnnounce()
   const { user: me } = useAuth()
   const [users, setUsers] = useState<User[]>([])
   const [loading, setLoading] = useState(true)
@@ -111,6 +113,7 @@ export default function UsersPage() {
     try {
       await navigator.clipboard.writeText(`${window.location.origin}${inviteLink.url}`)
       setCopied(true)
+      announce(t('users.copied'))
       window.setTimeout(() => setCopied(false), 2000)
     } catch {
       // Clipboard not available: the link can still be selected by hand.

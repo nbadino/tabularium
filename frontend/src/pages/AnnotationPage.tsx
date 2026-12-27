@@ -72,7 +72,7 @@ function AnnotationStudio() {
   const [showFlow, setShowFlow] = useState(false)
   const [newLabelOpen, setNewLabelOpen] = useState(false)
   const [historyOpen, setHistoryOpen] = useState(false)
-  const deleteToast = useToast<{ label: string; step: number }>()
+  const deleteToast = useToast<{ label: string; step: number }>({ timeoutMs: null })
   const labelToast = useToast<string>()
   const layout = usePanelLayout()
   const display = useDisplaySettings()
@@ -254,7 +254,13 @@ function AnnotationStudio() {
             {prefill.notice && <PrefillNotice onClose={prefill.dismissNotice}>{prefill.notice}</PrefillNotice>}
             {transform.notice && <PrefillNotice onClose={transform.dismissNotice}>{transform.notice}</PrefillNotice>}
             {/* Only while the deletion is the last thing done: later its button would undo something else. */}
-            {deleteToast.toast?.step === ann.lastStep && <DeleteToast label={deleteToast.toast.label} onUndo={() => { ann.undo(); deleteToast.hide() }} />}
+            {deleteToast.toast?.step === ann.lastStep && (
+              <DeleteToast
+                label={deleteToast.toast.label}
+                onUndo={() => { ann.undo(); deleteToast.hide() }}
+                onDismiss={deleteToast.hide}
+              />
+            )}
             {labelToast.toast != null && <DoneToast>{labelToast.toast}</DoneToast>}
             {!page && <NextPagePrompt hasProject={projectId !== ''} name={proposed} reason={reviewRun ? undefined : nextTask?.reason} onOpen={nav.openNext} />}
             {page && previewUrl && (

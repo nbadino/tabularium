@@ -1,16 +1,19 @@
 import { useState } from 'react'
 import { useI18n } from '../../i18n'
 import { IconCopy } from '../icons'
+import { useLiveAnnounce } from '../LiveAnnouncer'
 
 /** A command to run elsewhere, with its copy button. */
 export function CommandBox({ command }: { command: string }) {
   const { t } = useI18n()
+  const announce = useLiveAnnounce()
   const [copied, setCopied] = useState(false)
   const copy = () => {
     navigator.clipboard
       ?.writeText(command)
       .then(() => {
         setCopied(true)
+        announce(t('cloud.control.copied'))
         setTimeout(() => setCopied(false), 2000)
       })
       .catch(() => {})

@@ -215,13 +215,17 @@ export function ErrorNotice({
 /** Non-blocking warning: the work goes on, but there is something to know. */
 export function WarnNotice({
   title,
+  live = 'polite',
   children,
 }: {
   title: string
+  /** Live region politeness: `'polite'` (`role="status"`), `'assertive'` (`role="alert"`), or `'off'` for static initial-render warnings. */
+  live?: 'polite' | 'assertive' | 'off'
   children: ReactNode
 }) {
+  const role = live === 'assertive' ? 'alert' : live === 'polite' ? 'status' : undefined
   return (
-    <div className="mod notice-section">
+    <div role={role} className="mod notice-section">
       <div className="mod-head">
         <span className="mod-tab">
           <IconWarn size={12} />

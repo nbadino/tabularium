@@ -2007,6 +2007,7 @@ export const it = {
     openTableEditor: 'Apri editor tabella',
     deleteToast:
       'Eliminato {label} — annullabile finché lo vedi (⌘/Ctrl+Z).',
+    dismiss: 'Chiudi',
     prefillReplaced: {
       one: '1 blocco esistente rimosso.',
       other: '{count} blocchi esistenti rimossi.',

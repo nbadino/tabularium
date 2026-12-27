@@ -111,7 +111,7 @@ export default function DataSection({ isAdmin }: SectionProps) {
         />
       )}
       {!isAdmin && (
-        <WarnNotice title={t('settings.tabData')}>{t('settings.backupAdminOnly')}</WarnNotice>
+        <WarnNotice title={t('settings.tabData')} live="off">{t('settings.backupAdminOnly')}</WarnNotice>
       )}
 
       <Module tab={t('settings.backup')} aux={integrityBadge}>

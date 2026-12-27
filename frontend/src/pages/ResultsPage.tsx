@@ -19,6 +19,7 @@ import { labelName } from '../i18n/labelName'
 import { API_BASE } from '../lib/endpoints'
 import { RecognitionRunControls } from '../app/RunControls'
 import { RunExport } from '../app/RunExport'
+import { useLiveAnnounce } from '../app/LiveAnnouncer'
 
 const isActive = (run: RecognitionRun | null) => run?.state === 'queued' || run?.state === 'running'
 
@@ -48,6 +49,7 @@ type PageFilter = 'all' | 'drafts' | 'empty' | 'failed'
 
 export default function ResultsPage() {
   const { t, locale } = useI18n()
+  const announce = useLiveAnnounce()
   const queryClient = useQueryClient()
   const nameOf = useModelNames()
   const [pageFilter, setPageFilter] = useState<PageFilter>('all')
@@ -223,6 +225,22 @@ export default function ResultsPage() {
           ? item.state === 'failed'
           : true,
   )
+
+  const runIdForAnnounce = run?.id ?? null
+  const runStateForAnnounce = run?.state ?? null
+  const runPausedForAnnounce = run?.paused ?? false
+  useEffect(() => {
+    const key = runIdForAnnounce != null ? `results-run:${runIdForAnnounce}` : 'results-run'
+    if (runIdForAnnounce == null || !runStateForAnnounce) {
+      announce('', { dedupeKey: key })
+      return
+    }
+    const statusText = runPausedForAnnounce ? t('recognition.statusPaused') : t(stateKey(runStateForAnnounce))
+    announce(statusText, {
+      dedupeKey: key,
+      politeness: runStateForAnnounce === 'failed' ? 'assertive' : 'polite',
+    })
+  }, [runIdForAnnounce, runStateForAnnounce, runPausedForAnnounce, announce, t])
 
   return (
     <div className="p-3">

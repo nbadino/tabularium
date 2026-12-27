@@ -56,7 +56,7 @@ function AccountMenu() {
   return (
     <>
       {down && (
-        <span className="badge border-[color:var(--color-sig-plate)] bg-[color:var(--color-sig-plate)] text-white">
+        <span role="alert" className="badge border-[color:var(--color-sig-plate)] bg-[color:var(--color-sig-plate)] text-white">
           {t('app.backendDown')}
         </span>
       )}

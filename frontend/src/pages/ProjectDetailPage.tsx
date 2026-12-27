@@ -18,6 +18,7 @@ import ShareDialog from '../app/ShareDialog'
 import ExportDialog from '../app/ExportDialog'
 import { PageTrashDrawer } from '../app/TrashDrawer'
 import { useConfirm } from '../app/confirm'
+import { useLiveAnnounce } from '../app/LiveAnnouncer'
 import { useAuth, useCanAdminister } from '../app/auth'
 import { IconCheck, IconEnv, IconScan, IconTrash, IconUsers } from '../app/icons'
 import { getLocale, useI18n, tn } from '../i18n'
@@ -172,6 +173,16 @@ export default function ProjectDetailPage() {
   const [zipQueue, setZipQueue] = useState<File[]>([])
   const inference = useInference()
   const canAdminister = useCanAdminister()
+  const announce = useLiveAnnounce()
+
+  useEffect(() => {
+    const key = `project-scan:${projectId}`
+    if (busy) {
+      announce(t('project.scanningTitle'), { dedupeKey: key })
+    } else {
+      announce('', { dedupeKey: key })
+    }
+  }, [busy, projectId, announce, t])
   const access = project ? projectAccess(project, auth) : null
   const canManage = access?.can_manage === true
   const canEdit = access?.can_edit === true
@@ -1240,10 +1251,10 @@ export default function ProjectDetailPage() {
             aux={<button type="button" className="btn btn-sm" onClick={() => setFolderCheck(null)}>{t('common.close')}</button>}
           >
             {folderCheck.missing.length === 0 ? (
-              <p className="text-[13px]">{t('project.checkAllPresent', { total: folderCheck.total, folder: folderCheck.folder })}</p>
+              <p role="status" className="text-[13px]">{t('project.checkAllPresent', { total: folderCheck.total, folder: folderCheck.folder })}</p>
             ) : (
               <>
-                <p className="text-[13px]">{tn('project.checkMissing', folderCheck.missing.length, { total: folderCheck.total, folder: folderCheck.folder })}</p>
+                <p role="status" className="text-[13px]">{tn('project.checkMissing', folderCheck.missing.length, { total: folderCheck.total, folder: folderCheck.folder })}</p>
                 <ul className="mono mt-2 max-h-48 overflow-auto text-[11px]">
                   {folderCheck.missing.map((f, i) => <li key={i} className="break-all">{f.webkitRelativePath || f.name}</li>)}
                 </ul>
