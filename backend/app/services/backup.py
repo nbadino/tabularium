@@ -2,7 +2,7 @@
 from __future__ import annotations
 
 import sqlite3
-from datetime import datetime, timezone
+from datetime import UTC, datetime
 from pathlib import Path
 
 from .. import config
@@ -39,7 +39,7 @@ def snapshot(target: Path) -> dict:
 
 
 def create_backup(*, reason: str = "manual", keep: str | None = None) -> dict:
-    stamp = datetime.now(timezone.utc).strftime("%Y%m%dT%H%M%S%fZ")
+    stamp = datetime.now(UTC).strftime("%Y%m%dT%H%M%S%fZ")
     target = backup_dir() / f"tabularium-{stamp}-{reason}.db"
     check = snapshot(target)
     if not check["ok"]:
@@ -57,7 +57,7 @@ def list_backups() -> list[dict]:
     out = []
     for path in sorted(backup_dir().glob("tabularium-*.db"), reverse=True):
         try:
-            out.append({"name": path.name, "size": path.stat().st_size, "modified_at": datetime.fromtimestamp(path.stat().st_mtime, timezone.utc).isoformat()})
+            out.append({"name": path.name, "size": path.stat().st_size, "modified_at": datetime.fromtimestamp(path.stat().st_mtime, UTC).isoformat()})
         except OSError:
             continue
     return out

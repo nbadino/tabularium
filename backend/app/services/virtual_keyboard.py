@@ -1,7 +1,7 @@
 """Project-shared virtual keyboard layout helpers and default presets."""
 from __future__ import annotations
 
-from datetime import datetime, timezone
+from datetime import UTC, datetime
 import re
 from typing import Any
 
@@ -102,7 +102,7 @@ def save_virtual_keyboard(
         raise ValueError(
             f"Virtual keyboard cannot exceed {VIRTUAL_KEYBOARD_MAX_KEYS} keys."
         )
-    now = datetime.now(timezone.utc).isoformat()
+    now = datetime.now(UTC).isoformat()
     dumped = payload.model_dump()
     dumped["updated_at"] = now
     settings[SETTINGS_KEY] = dumped

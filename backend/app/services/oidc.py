@@ -27,7 +27,7 @@ import secrets
 import time
 import unicodedata
 from dataclasses import dataclass
-from datetime import datetime, timedelta, timezone
+from datetime import UTC, datetime, timedelta
 from urllib.parse import urlencode
 
 import httpx
@@ -112,12 +112,12 @@ def _discovery(setup: OidcSetup) -> dict:
 
 
 def _now() -> str:
-    return datetime.now(timezone.utc).isoformat()
+    return datetime.now(UTC).isoformat()
 
 
 def _remember_state(verifier: str, redirect_uri: str) -> str:
     state = secrets.token_urlsafe(32)
-    expires = (datetime.now(timezone.utc) + timedelta(seconds=_STATE_TTL_SECONDS)).isoformat()
+    expires = (datetime.now(UTC) + timedelta(seconds=_STATE_TTL_SECONDS)).isoformat()
     # Prune only the expired states: deleting every pending one made two people
     # signing in at the same time cancel each other's login.
     now = _now()

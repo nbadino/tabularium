@@ -12,7 +12,7 @@ from __future__ import annotations
 import json
 import re
 import threading
-from datetime import datetime, timezone
+from datetime import UTC, datetime
 from pathlib import Path
 
 from . import dataset_builder as builder
@@ -593,7 +593,7 @@ def evaluate_project(
     tables = [t for p in ok_pages for t in p["tables"]]
     report = {
         "project_id": project_id,
-        "evaluated_at": datetime.now(timezone.utc).isoformat(),
+        "evaluated_at": datetime.now(UTC).isoformat(),
         "config": {"server_url": client.url, "model": client.model, "provider": getattr(client, "provider", None), "with_text": with_text, "split": {"ratio": ratio, "seed": seed, "strategy": split_strategy}, "approved_only": approved_only},
         "pages_evaluated": len(ok_pages),
         "val_pages": len(val_ids),

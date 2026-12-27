@@ -7,7 +7,7 @@ from __future__ import annotations
 
 import re
 import sqlite3
-from datetime import datetime, timedelta, timezone
+from datetime import UTC, datetime, timedelta
 
 from fastapi import HTTPException
 
@@ -161,7 +161,7 @@ def generate_invite(conn: sqlite3.Connection, user_id: int, ttl_hours: int = INV
     if get_user(conn, user_id) is None:
         raise AppError(404, 'user_not_found')
     token = security.new_token()
-    expires = (datetime.now(timezone.utc) + timedelta(hours=ttl_hours)).isoformat()
+    expires = (datetime.now(UTC) + timedelta(hours=ttl_hours)).isoformat()
     accountstore.set_invite(
         conn, user_id, token_hash=security.hash_token(token), expires_at=expires, must_change=True
     )
@@ -179,7 +179,7 @@ def find_by_invite(conn: sqlite3.Connection, token: str) -> sqlite3.Row | None:
         expires = datetime.fromisoformat(row["invite_expires_at"])
     except ValueError:
         return None
-    if expires < datetime.now(timezone.utc):
+    if expires < datetime.now(UTC):
         return None
     return row
 

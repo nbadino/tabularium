@@ -12,7 +12,7 @@ import argparse
 import json
 import statistics
 import time
-from datetime import datetime, timezone
+from datetime import UTC, datetime
 from pathlib import Path
 
 from PIL import Image
@@ -64,7 +64,7 @@ def main() -> int:
         parser.error(f"gold images not found: {missing[0]}")
 
     report_path = args.output or Path("data/benchmarks") / (
-        f"labeled_{datetime.now(timezone.utc).strftime('%Y%m%dT%H%M%SZ')}"
+        f"labeled_{datetime.now(UTC).strftime('%Y%m%dT%H%M%SZ')}"
     ) / "report.json"
     report_path.parent.mkdir(parents=True, exist_ok=True)
     report = {

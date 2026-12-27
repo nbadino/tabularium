@@ -5,7 +5,7 @@ import asyncio
 import json
 import shutil
 from contextlib import contextmanager
-from datetime import datetime, timezone
+from datetime import UTC, datetime
 from pathlib import Path
 import uuid
 import threading
@@ -391,7 +391,7 @@ def get_study_protocol(
     protocol = settings.get("study_protocol") or {}
     if protocol.get("domain_profile"):
         protocol = {**protocol, "domain_profile": domain_profiles.canonical_id(protocol["domain_profile"])}
-    return StudyProtocolOut(**protocol) if protocol else StudyProtocolOut(updated_at=datetime.now(timezone.utc).isoformat())
+    return StudyProtocolOut(**protocol) if protocol else StudyProtocolOut(updated_at=datetime.now(UTC).isoformat())
 
 
 @router.put("/api/projects/{project_id}/study-protocol", response_model=StudyProtocolOut)
@@ -400,7 +400,7 @@ def put_study_protocol(
     payload: StudyProtocolIn,
     _auth: dict = Depends(require_resource(write=True)),
 ) -> StudyProtocolOut:
-    now = datetime.now(timezone.utc).isoformat()
+    now = datetime.now(UTC).isoformat()
     with _editing_settings(project_id) as settings:
         previous = settings.get("study_protocol") or {}
         version = int(previous.get("version", 0)) + 1
@@ -430,7 +430,7 @@ def set_gold_set(
         }
         protocol["pilot_pages"] = sorted(pilot_pages - set(valid))
         protocol["version"] = int(protocol.get("version", 0)) + 1
-        protocol["updated_at"] = datetime.now(timezone.utc).isoformat()
+        protocol["updated_at"] = datetime.now(UTC).isoformat()
     return {
         "project_id": project_id,
         "gold_pages": valid,
@@ -487,7 +487,7 @@ def save_pilot_sample(
         gold_excluded = len(set(valid) & gold_pages)
         valid = [page_id for page_id in valid if page_id not in gold_pages]
         protocol["pilot_pages"] = valid
-        protocol["updated_at"] = datetime.now(timezone.utc).isoformat()
+        protocol["updated_at"] = datetime.now(UTC).isoformat()
     return {
         "project_id": project_id,
         "pilot_pages": valid,
@@ -646,7 +646,7 @@ def save_table_header(
     name = payload.name.strip()
     if not name:
         raise AppError(422, 'header_name_empty')
-    now = datetime.now(timezone.utc).isoformat()
+    now = datetime.now(UTC).isoformat()
     item = KnownTableHeaderOut(
         id=uuid.uuid4().hex,
         name=name,

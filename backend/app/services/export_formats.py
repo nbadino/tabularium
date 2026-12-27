@@ -8,7 +8,7 @@ import os
 import tempfile
 import zipfile
 from collections.abc import Iterable, Iterator
-from datetime import datetime, timezone
+from datetime import UTC, datetime
 from html import escape
 from pathlib import Path
 from typing import Any
@@ -203,7 +203,7 @@ def build_page_xml(
     now: str | None = None,
 ) -> bytes:
     """Serialize one page into PAGE XML 2019-07-15 with ReadingOrder, TableRegion cells, and TextLines."""
-    timestamp = now or datetime.now(timezone.utc).replace(microsecond=0).isoformat()
+    timestamp = now or datetime.now(UTC).replace(microsecond=0).isoformat()
     tables_map = tables or {}
     root = Element("PcGts", {"xmlns": PAGE_NS})
     meta = SubElement(root, "Metadata")
@@ -389,7 +389,7 @@ def build_mets_xml(
     now: str | None = None,
 ) -> bytes:
     """Generate a METS XML manifest (`METS.xml`) listing exported per-page XML files and optional images."""
-    timestamp = now or datetime.now(timezone.utc).replace(microsecond=0).isoformat()
+    timestamp = now or datetime.now(UTC).replace(microsecond=0).isoformat()
     attrs = {"xmlns": METS_NS, "xmlns:xlink": XLINK_NS}
     if title:
         attrs["LABEL"] = title
@@ -484,7 +484,7 @@ def stream_archival_zip(
     if fmt not in {"page", "alto"}:
         raise ValueError(f"unsupported archival xml format: {xml_format}")
 
-    now = datetime.now(timezone.utc).replace(microsecond=0).isoformat()
+    now = datetime.now(UTC).replace(microsecond=0).isoformat()
     fd, tmp_name = tempfile.mkstemp(prefix="tabularium-export-", suffix=".zip")
     os.close(fd)
     tmp_path = Path(tmp_name)
@@ -637,7 +637,7 @@ def export_formats(project_id: int, formats: tuple[str, ...] = ("internal", "coc
         # PAGE describes one image per document: one file per page.
         page_dir = out_dir / "page"
         page_dir.mkdir(exist_ok=True)
-        now = datetime.now(timezone.utc).replace(microsecond=0).isoformat()
+        now = datetime.now(UTC).replace(microsecond=0).isoformat()
         for item in data.values():
             page = item["page"]
             xml_bytes = build_page_xml(page, item["blocks"], item.get("tables") or {}, tags=item.get("tags"), now=now)

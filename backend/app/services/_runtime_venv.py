@@ -12,7 +12,7 @@ import subprocess
 import sys
 import venv
 from collections.abc import Callable
-from datetime import datetime, timezone
+from datetime import UTC, datetime
 from pathlib import Path
 from typing import Any, BinaryIO
 
@@ -58,7 +58,7 @@ def write_state(path: Path, **fields: Any) -> None:
     """Merge `fields` and a UTC `updated_at` timestamp into `path`."""
     path.parent.mkdir(parents=True, exist_ok=True)
     state = read_state(path)
-    state.update(fields, updated_at=datetime.now(timezone.utc).isoformat())
+    state.update(fields, updated_at=datetime.now(UTC).isoformat())
     path.write_text(json.dumps(state, ensure_ascii=False), encoding="utf-8")
 
 
@@ -115,7 +115,7 @@ def provision_venv(
     python = str(python_bin(target))
     with log_path.open("ab") as fh:
         if log_header is not None:
-            stamp = datetime.now(timezone.utc).isoformat()
+            stamp = datetime.now(UTC).isoformat()
             fh.write(log_header.format(stamp=stamp, target=target).encode("utf-8"))
             fh.flush()
         try:

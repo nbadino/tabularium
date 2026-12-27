@@ -24,7 +24,7 @@ import json
 import re
 import statistics
 import time
-from datetime import datetime, timezone
+from datetime import UTC, datetime
 from pathlib import Path
 from html.parser import HTMLParser
 from urllib.parse import urlsplit, urlunsplit
@@ -274,7 +274,7 @@ def main() -> int:
         parser.error(f"image not found: {args.image}")
     image = Image.open(args.image).convert("RGB")
     report_path = args.output or Path("data/benchmarks") / (
-        f"bench_{datetime.now(timezone.utc).strftime('%Y%m%dT%H%M%SZ')}"
+        f"bench_{datetime.now(UTC).strftime('%Y%m%dT%H%M%SZ')}"
     ) / "report.json"
     report_path.parent.mkdir(parents=True, exist_ok=True)
     report = {

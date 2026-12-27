@@ -439,6 +439,6 @@ def table_grids(block_ids: list[int]) -> dict[int, dict[str, Any]]:
 
 
 def _now() -> str:
-    from datetime import datetime, timezone
+    from datetime import UTC, datetime
 
-    return datetime.now(timezone.utc).isoformat()
+    return datetime.now(UTC).isoformat()

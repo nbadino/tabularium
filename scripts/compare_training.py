@@ -11,7 +11,7 @@ import subprocess
 import sys
 import threading
 import time
-from datetime import datetime, timezone
+from datetime import UTC, datetime
 from pathlib import Path
 
 sys.path.insert(0, str(Path(__file__).resolve().parents[1] / 'backend'))
@@ -38,7 +38,7 @@ def main() -> None:
     key = vault.get('vault:vast_api_key')
     if not key:
         raise ValueError('Vast.ai credential is unavailable.')
-    job = {'state': 'running', 'phase': 'rent', 'started_at': datetime.now(timezone.utc).isoformat(),
+    job = {'state': 'running', 'phase': 'rent', 'started_at': datetime.now(UTC).isoformat(),
            'completed': 0, 'total': len(samples) * 2, 'source_run_id': args.source_run,
            'instance_id': None, 'cleanup_confirmed': False, 'max_dph': args.max_dph}
     lock = threading.Lock()
@@ -48,7 +48,7 @@ def main() -> None:
     def update(**patch):
         with lock:
             job.update(patch)
-            job['updated_at'] = datetime.now(timezone.utc).isoformat()
+            job['updated_at'] = datetime.now(UTC).isoformat()
             _, latest = trainer._load_run(args.project, args.run)
             latest['comparison_job'] = dict(job)
             trainer.write_run_meta(run_dir, latest)
@@ -83,7 +83,7 @@ def main() -> None:
                     cloud_manager.control_vast_instance(key, int(instance), 'delete')
                     present = any(int(i.get('id') or 0) == int(instance) for i in cloud_manager.list_vast_instances(key))
                 if not present:
-                    update(cleanup_confirmed=True, provider_status='deleted', released_at=datetime.now(timezone.utc).isoformat())
+                    update(cleanup_confirmed=True, provider_status='deleted', released_at=datetime.now(UTC).isoformat())
                     return
             except Exception as exc:
                 update(cleanup_error=str(exc)[-500:])
@@ -208,7 +208,7 @@ def main() -> None:
             update(cleanup_error=str(exc))
         watchdog.cancel()
         update(state='finished' if succeeded and job.get('cleanup_confirmed') else 'failed',
-               phase='done' if succeeded else 'failed', ended_at=datetime.now(timezone.utc).isoformat())
+               phase='done' if succeeded else 'failed', ended_at=datetime.now(UTC).isoformat())
     print(json.dumps(job, ensure_ascii=False), flush=True)
 
 

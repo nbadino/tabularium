@@ -4,7 +4,7 @@ from __future__ import annotations
 import hashlib
 import json
 import time
-from datetime import datetime, timezone
+from datetime import UTC, datetime
 from collections import Counter
 from pathlib import Path
 
@@ -80,7 +80,7 @@ def score_validation(run_dir: Path, url: str, model: str, *, target: str,
         if on_progress:
             on_progress(target=target, completed=index, total=len(samples), image=sample['image'].name,
                         family=sample['family'], sample_number=index + 1, sample_state='running',
-                        sample_started_at=datetime.now(timezone.utc).isoformat())
+                        sample_started_at=datetime.now(UTC).isoformat())
         started = time.monotonic()
         with Image.open(sample['image']) as source:
             image = source.convert('RGB')
