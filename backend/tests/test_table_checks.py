@@ -325,3 +325,286 @@ def test_empty_and_spanned_grids_handle_edge_cases():
     assert col1["cells"] == [[1, 1], [3, 1]]
     assert col2["cells"] == [[1, 2], [2, 2], [3, 2]]
 
+
+def test_all_table_write_sites_populate_grid_hash():
+    """All four SQL write sites write matching `grid_hash` alongside `grid_json`."""
+    import json
+
+    from app import db
+    from app.adapters import annotations as annotationstore
+    from app.adapters import blocks as blockstore
+    from app.adapters import pages as pagestore
+
+    db.init_db()
+    with db.connect() as conn:
+        pid = conn.execute("INSERT INTO projects(name, root_dir) VALUES ('H', '/h')").lastrowid
+        page_id = conn.execute(
+            "INSERT INTO pages(project_id, rel_path, abs_path, width, height) VALUES (?, 'p.png', '/h/p.png', 100, 100)",
+            (pid,),
+        ).lastrowid
+        b1 = conn.execute(
+            "INSERT INTO blocks(page_id, label, points, content) VALUES (?, 'Table', '[]', '')", (page_id,)
+        ).lastrowid
+        b2 = conn.execute(
+            "INSERT INTO blocks(page_id, label, points, content) VALUES (?, 'Table', '[]', '')", (page_id,)
+        ).lastrowid
+        b3 = conn.execute(
+            "INSERT INTO blocks(page_id, label, points, content) VALUES (?, 'Table', '[]', '')", (page_id,)
+        ).lastrowid
+        b3_row = dict(conn.execute("SELECT * FROM blocks WHERE id=?", (b3,)).fetchone())
+        conn.execute("DELETE FROM blocks WHERE id=?", (b3,))
+
+    g1 = _grid(COUNTRIES)
+    rows_bad = [r[:] for r in COUNTRIES]
+    rows_bad[2][3] = "258,493"
+    g2 = _grid(rows_bad)
+
+    # 1. blockstore.PageWriter.upsert_grid (insert + conflict update)
+    with blockstore.writing() as writer:
+        writer.upsert_grid(b1, g1)
+    with db.connect() as conn:
+        row = conn.execute("SELECT grid_json, grid_hash FROM tables WHERE block_id=?", (b1,)).fetchone()
+        assert row["grid_hash"] == pagestore.grid_hash(row["grid_json"])
+
+    with blockstore.writing() as writer:
+        writer.upsert_grid(b1, g2)
+    with db.connect() as conn:
+        row = conn.execute("SELECT grid_json, grid_hash FROM tables WHERE block_id=?", (b1,)).fetchone()
+        assert row["grid_hash"] == pagestore.grid_hash(row["grid_json"])
+
+    # 2. pagestore.set_table_grid
+    raw_g1 = json.dumps(g1)
+    with db.connect() as conn:
+        pagestore.set_table_grid(b1, raw_g1, conn)
+        row = conn.execute("SELECT grid_json, grid_hash FROM tables WHERE block_id=?", (b1,)).fetchone()
+        assert row["grid_hash"] == pagestore.grid_hash(raw_g1)
+
+    # 3. annotationstore.AnnotationWriter.upsert_table (insert + conflict update)
+    with annotationstore.writing() as writer:
+        writer.upsert_table(b2, g1)
+    with db.connect() as conn:
+        row = conn.execute("SELECT grid_json, grid_hash FROM tables WHERE block_id=?", (b2,)).fetchone()
+        assert row["grid_hash"] == pagestore.grid_hash(row["grid_json"])
+
+    with annotationstore.writing() as writer:
+        writer.upsert_table(b2, g2)
+    with db.connect() as conn:
+        row = conn.execute("SELECT grid_json, grid_hash FROM tables WHERE block_id=?", (b2,)).fetchone()
+        assert row["grid_hash"] == pagestore.grid_hash(row["grid_json"])
+
+    # 4. annotationstore.AnnotationWriter.restore_block
+    raw_g2 = json.dumps(g2)
+    with annotationstore.writing() as writer:
+        writer.restore_block(b3_row, raw_g2)
+    with db.connect() as conn:
+        row = conn.execute("SELECT grid_json, grid_hash FROM tables WHERE block_id=?", (b3,)).fetchone()
+        assert row["grid_hash"] == pagestore.grid_hash(raw_g2)
+
+
+def test_cache_hit_reads_zero_grid_json_and_calls_zero_crc32(tmp_path, monkeypatch):
+    """Cache-hit /sum-failures and /review-queue read zero `grid_json` blobs and run zero CRC32."""
+    import zlib
+    from PIL import Image
+
+    from app import db
+    from app.adapters import pages as pagestore
+    from app.api import pages as pages_api
+
+    archive = tmp_path / "archive"
+    archive.mkdir()
+    Image.new("RGB", (800, 1000), (200, 200, 200)).save(archive / "p01.png")
+    rows = [r[:] for r in COUNTRIES]
+    rows[2][3] = "258,493"
+
+    with TestClient(app) as client:
+        pid = client.post("/api/projects", json={"name": "Hit", "archive_dir": str(archive)}).json()["id"]
+        client.post(f"/api/projects/{pid}/scan")
+        page = client.get(f"/api/projects/{pid}/pages").json()["items"][0]["id"]
+        client.put(f"/api/pages/{page}/annotations", json={"items": [
+            {"label": "Table", "kind": "rect", "points": [[10, 10], [700, 900]], "content": "", "order_idx": 1},
+        ]})
+        block = client.get(f"/api/pages/{page}/annotations").json()["items"][0]["id"]
+        assert client.put(f"/api/blocks/{block}/table", json={**_grid(rows), "phantom_cols": []}).status_code == 200
+
+        expected_sums = client.get(f"/api/projects/{pid}/sum-failures").json()
+        expected_queue = client.get(f"/api/projects/{pid}/review-queue").json()
+
+        traced_sql: list[str] = []
+        real_connect = db.connect
+
+        def tracing_connect():
+            conn = real_connect()
+            conn.set_trace_callback(traced_sql.append)
+            return conn
+
+        def forbid_crc32(*_args, **_kwargs):
+            raise AssertionError("zlib.crc32 must not run on cache hit")
+
+        def forbid_check_grid(*_args, **_kwargs):
+            raise AssertionError("table_checks.check_grid must not run on cache hit")
+
+        monkeypatch.setattr(pagestore, "connect", tracing_connect)
+        monkeypatch.setattr(zlib, "crc32", forbid_crc32)
+        monkeypatch.setattr(pages_api.table_checks, "check_grid", forbid_check_grid)
+
+        assert client.get(f"/api/projects/{pid}/sum-failures").json() == expected_sums
+        assert client.get(f"/api/projects/{pid}/review-queue").json() == expected_queue
+        assert not any("grid_json" in sql.lower() for sql in traced_sql), traced_sql
+
+
+def test_editing_one_table_in_300_table_project_checks_only_that_block(monkeypatch):
+    """Editing one table in a 300-table project fetches `grid_json` and runs `check_grid` for only that block."""
+    import json
+
+    from app import db
+    from app.adapters import pages as pagestore
+    from app.api import pages as pages_api
+
+    db.init_db()
+    good_grid = _grid(COUNTRIES)
+    good_json = json.dumps(good_grid)
+    good_hash = pagestore.grid_hash(good_json)
+    block_ids: list[int] = []
+    page_ids: list[int] = []
+
+    with db.connect() as conn:
+        pid = conn.execute("INSERT INTO projects(name, root_dir) VALUES ('300', '/300')").lastrowid
+        for i in range(300):
+            page_id = conn.execute(
+                "INSERT INTO pages(project_id, rel_path, abs_path, width, height, status) "
+                "VALUES (?, ?, ?, 800, 1000, 'annotated')",
+                (pid, f"p{i:03d}.png", f"/300/p{i:03d}.png"),
+            ).lastrowid
+            block_id = conn.execute(
+                "INSERT INTO blocks(page_id, label, points, content, order_idx, confirmed) "
+                "VALUES (?, 'Table', '[[0,0],[700,900]]', '', 1, 0)",
+                (page_id,),
+            ).lastrowid
+            conn.execute(
+                "INSERT INTO tables(block_id, grid_json, grid_hash) VALUES (?, ?, ?)",
+                (block_id, good_json, good_hash),
+            )
+            page_ids.append(page_id)
+            block_ids.append(block_id)
+
+    with TestClient(app) as client:
+        initial = client.get(f"/api/projects/{pid}/sum-failures").json()["pages"]
+        assert len(initial) == 300
+        assert all(v["failed"] == 0 for v in initial.values())
+
+        target_idx = 142
+        target_block = block_ids[target_idx]
+        target_page = page_ids[target_idx]
+        bad_rows = [r[:] for r in COUNTRIES]
+        bad_rows[2][3] = "258,493"
+        assert client.put(
+            f"/api/blocks/{target_block}/table", json={**_grid(bad_rows), "phantom_cols": []}
+        ).status_code == 200
+
+        fetched_batches: list[list[int]] = []
+        checked_count = 0
+        orig_fetch = pagestore.table_grids_by_block_ids
+        orig_check = pages_api.table_checks.check_grid
+
+        def spy_fetch(ids: list[int]) -> dict[int, str]:
+            fetched_batches.append(list(ids))
+            return orig_fetch(ids)
+
+        def spy_check(g: dict) -> dict:
+            nonlocal checked_count
+            checked_count += 1
+            return orig_check(g)
+
+        monkeypatch.setattr(pagestore, "table_grids_by_block_ids", spy_fetch)
+        monkeypatch.setattr(pages_api.table_checks, "check_grid", spy_check)
+
+        updated = client.get(f"/api/projects/{pid}/sum-failures").json()["pages"]
+        assert fetched_batches == [[target_block]]
+        assert checked_count == 1
+        assert updated[str(target_page)]["failed"] == 2
+        assert sum(v["failed"] for v in updated.values()) == 2
+
+
+def test_null_or_empty_grid_hash_rows_backfill_on_first_read(monkeypatch):
+    """Rows inserted directly without `grid_hash` return accurate sums and backfill `grid_hash`."""
+    import json
+    import zlib
+
+    from app import db
+    from app.adapters import pages as pagestore
+    from app.api import pages as pages_api
+
+    db.init_db()
+    bad_rows = [r[:] for r in COUNTRIES]
+    bad_rows[2][3] = "258,493"
+    bad_json = json.dumps(_grid(bad_rows))
+    good_json = json.dumps(_grid(COUNTRIES))
+
+    with db.connect() as conn:
+        pid = conn.execute("INSERT INTO projects(name, root_dir) VALUES ('Legacy', '/leg')").lastrowid
+        p1 = conn.execute(
+            "INSERT INTO pages(project_id, rel_path, abs_path, width, height) VALUES (?, 'a.png', '/leg/a.png', 100, 100)",
+            (pid,),
+        ).lastrowid
+        p2 = conn.execute(
+            "INSERT INTO pages(project_id, rel_path, abs_path, width, height) VALUES (?, 'b.png', '/leg/b.png', 100, 100)",
+            (pid,),
+        ).lastrowid
+        b1 = conn.execute(
+            "INSERT INTO blocks(page_id, label, points, content) VALUES (?, 'Table', '[]', '')", (p1,)
+        ).lastrowid
+        b2 = conn.execute(
+            "INSERT INTO blocks(page_id, label, points, content) VALUES (?, 'Table', '[]', '')", (p2,)
+        ).lastrowid
+        # NULL grid_hash and empty-string grid_hash
+        conn.execute("INSERT INTO tables(block_id, grid_json) VALUES (?, ?)", (b1, bad_json))
+        conn.execute("INSERT INTO tables(block_id, grid_json, grid_hash) VALUES (?, ?, '')", (b2, good_json))
+
+    with TestClient(app) as client:
+        first = client.get(f"/api/projects/{pid}/sum-failures").json()["pages"]
+        assert first == {
+            str(p1): {"checks": 6, "failed": 2, "rows": 3, "cols": 3},
+            str(p2): {"checks": 6, "failed": 0, "rows": 3, "cols": 3},
+        }
+
+        with db.connect() as conn:
+            h1 = conn.execute("SELECT grid_hash FROM tables WHERE block_id=?", (b1,)).fetchone()["grid_hash"]
+            h2 = conn.execute("SELECT grid_hash FROM tables WHERE block_id=?", (b2,)).fetchone()["grid_hash"]
+        assert h1 == pagestore.grid_hash(bad_json)
+        assert h2 == pagestore.grid_hash(good_json)
+
+        # Second read is a pure cache hit: no CRC32, no check_grid.
+        monkeypatch.setattr(zlib, "crc32", lambda *_a, **_k: (_ for _ in ()).throw(AssertionError("crc32 called")))
+        monkeypatch.setattr(
+            pages_api.table_checks,
+            "check_grid",
+            lambda *_a, **_k: (_ for _ in ()).throw(AssertionError("check_grid called")),
+        )
+        assert client.get(f"/api/projects/{pid}/sum-failures").json()["pages"] == first
+
+
+def test_table_grids_by_block_ids_chunks_queries(monkeypatch):
+    """Batched grid fetches chunk block IDs to stay within SQLite bind parameter limits."""
+    from app import db
+    from app.adapters import pages as pagestore
+
+    db.init_db()
+    block_ids: list[int] = []
+    with db.connect() as conn:
+        pid = conn.execute("INSERT INTO projects(name, root_dir) VALUES ('Chunk', '/c')").lastrowid
+        page_id = conn.execute(
+            "INSERT INTO pages(project_id, rel_path, abs_path, width, height) VALUES (?, 'c.png', '/c/c.png', 100, 100)",
+            (pid,),
+        ).lastrowid
+        for i in range(5):
+            bid = conn.execute(
+                "INSERT INTO blocks(page_id, label, points, content) VALUES (?, 'Table', '[]', '')", (page_id,)
+            ).lastrowid
+            conn.execute("INSERT INTO tables(block_id, grid_json) VALUES (?, ?)", (bid, f'{{"rows": {i}}}'))
+            block_ids.append(bid)
+
+    monkeypatch.setattr(pagestore, "_SQLITE_BIND_CHUNK", 2)
+    grids = pagestore.table_grids_by_block_ids(block_ids)
+    assert grids == {bid: f'{{"rows": {i}}}' for i, bid in enumerate(block_ids)}
+
+

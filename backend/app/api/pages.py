@@ -4,7 +4,6 @@ from __future__ import annotations
 import hashlib
 import logging
 import threading
-import zlib
 from pathlib import Path
 
 from fastapi import APIRouter, Depends, Query, Request
@@ -187,34 +186,54 @@ def _current_sums(project_id: int) -> ProjectSumsOut:
 def _project_sums(project_id: int) -> ProjectSumsOut:
     rows = pagestore.sum_failures_inputs(project_id)
     pages: dict[int, PageSums] = {}
-    changed = False
-    for page_id, block_id, grid_json in rows:
-        # Stable across restarts and cheap: it is computed over every table of
-        # the project on each call (tens of MB).
-        raw = (grid_json or "").encode()
-        key = f"{len(raw)}:{zlib.crc32(raw):08x}"
+    misses: list[tuple[int, int, str | None]] = []
+    for page_id, block_id, stored_hash in rows:
         cached = _SUMS_CACHE.get(block_id)
-        if cached is None or cached[0] != key:
-            try:
-                out = table_checks.check_grid(json.loads(grid_json or "{}"))
-            except (TypeError, ValueError):
+        if stored_hash and cached is not None and cached[0] == stored_hash:
+            table = cached[1]
+            if table.checks:
+                prev = pages.get(page_id) or PageSums(checks=0, failed=0)
+                pages[page_id] = PageSums(
+                    checks=prev.checks + table.checks, failed=prev.failed + table.failed,
+                    rows=prev.rows + table.rows, cols=prev.cols + table.cols,
+                )
+        else:
+            misses.append((page_id, block_id, stored_hash))
+    if misses:
+        grids = pagestore.table_grids_by_block_ids([block_id for _, block_id, _ in misses])
+        changed = False
+        to_backfill: list[tuple[str, int]] = []
+        for page_id, block_id, stored_hash in misses:
+            if block_id not in grids:
                 continue
-            cached = _SUMS_CACHE[block_id] = (key, PageSums(
-                checks=len(out["checks"]),
-                failed=out["failed"],
-                rows=sum(c["kind"] == "row" for c in out["checks"]),
-                cols=sum(c["kind"] == "col" for c in out["checks"]),
-            ))
-            changed = True
-        table = cached[1]
-        if table.checks:
-            prev = pages.get(page_id) or PageSums(checks=0, failed=0)
-            pages[page_id] = PageSums(
-                checks=prev.checks + table.checks, failed=prev.failed + table.failed,
-                rows=prev.rows + table.rows, cols=prev.cols + table.cols,
-            )
-    if changed:
-        _save_sums()
+            grid_json = grids[block_id]
+            key = pagestore.grid_hash(grid_json)
+            if not stored_hash:
+                to_backfill.append((key, block_id))
+            cached = _SUMS_CACHE.get(block_id)
+            if cached is None or cached[0] != key:
+                try:
+                    out = table_checks.check_grid(json.loads(grid_json or "{}"))
+                except (TypeError, ValueError):
+                    continue
+                cached = _SUMS_CACHE[block_id] = (key, PageSums(
+                    checks=len(out["checks"]),
+                    failed=out["failed"],
+                    rows=sum(c["kind"] == "row" for c in out["checks"]),
+                    cols=sum(c["kind"] == "col" for c in out["checks"]),
+                ))
+                changed = True
+            table = cached[1]
+            if table.checks:
+                prev = pages.get(page_id) or PageSums(checks=0, failed=0)
+                pages[page_id] = PageSums(
+                    checks=prev.checks + table.checks, failed=prev.failed + table.failed,
+                    rows=prev.rows + table.rows, cols=prev.cols + table.cols,
+                )
+        if to_backfill:
+            pagestore.backfill_grid_hashes(to_backfill)
+        if changed:
+            _save_sums()
     return ProjectSumsOut(pages=pages)
 
 

@@ -37,11 +37,13 @@
 - `block_comments(id, block_id, author, body, resolved, created_at, updated_at)` (v32,
   `ON DELETE CASCADE` to `blocks(id)`): per-block editorial comment threads (`author='local'` when
   auth is off).
-- `tables(id, block_id, grid_json)` — `grid_json`: `{rows: n, cols: m, cells:[{r,c,rowspan,colspan,
+- `tables(id, block_id, grid_json, grid_hash)` — `grid_json`: `{rows: n, cols: m, cells:[{r,c,rowspan,colspan,
   text, source, verified}], vlines:[...], hlines:[...]}` (physical grid; spans are the merges;
   `source` = who wrote the cell text, `verified` = human confirmation — only cells with text;
   `structure_repairs` = what the structure guard changed in the model's draft, kept on save,
-  see `20-requirements.md` "table structure guard").
+  see `20-requirements.md` "table structure guard"). `grid_hash` (v33, nullable, `<len>:<crc32>`):
+  content fingerprint written alongside `grid_json` so `/sum-failures` and `/review-queue` verify
+  `_SUMS_CACHE` hits without reading `grid_json` blobs, backfilled on first read for legacy rows.
 - `collections(id, project_id, name, created_at, updated_at)` (migration 21): named groups of
   pages inside a project, name unique per project (case-insensitive). `pages.collection_id`
   (nullable, `ON DELETE SET NULL` as a safety net) puts a page in at most one collection;
@@ -119,7 +121,7 @@
   database last ran from; when it differs from `config.ROOT_DIR`, paths under the old root are
   rewritten after a `pre-relocation` backup. Paths outside the root (server folders) are left
   alone, and so are paths inside `jobs.command_json`.
-  Current `SCHEMA_VERSION`: **32**. Upgrade tests in `tests/test_db_migrations.py`. The historical
+  Current `SCHEMA_VERSION`: **33**. Upgrade tests in `tests/test_db_migrations.py`. The historical
   test suite runs with `TABULARIUM_AUTH=off`; `test_auth.py` turns it `on` with a fixture.
 
 ---
