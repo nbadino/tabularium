@@ -70,10 +70,12 @@ export default function EnvironmentSection() {
   return (
     <div className="space-y-3">
       {error != null && (
-        <div>
-          <ErrorNotice error={error} onDismiss={() => setError(null)} />
-          <button type="button" className="btn mt-2" onClick={load}>{t('common.retry')}</button>
-        </div>
+        <ErrorNotice
+          error={error}
+          onRetry={load}
+          retrying={loading}
+          onDismiss={info != null || health != null ? () => setError(null) : undefined}
+        />
       )}
       <Module
         tab={t('settings.env')}

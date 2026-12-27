@@ -30,10 +30,14 @@ export default function DepositDialog({ projectId, onClose }: { projectId: numbe
   const { t } = useI18n()
   const auth = useAuth()
   const [meta, setMeta] = useState<Metadata | null>(null)
+  const [metaLoading, setMetaLoading] = useState(true)
+  const [metaRetry, setMetaRetry] = useState(0)
   const [keywords, setKeywords] = useState('')
   const [canEdit, setCanEdit] = useState(false)
   const [drafts, setDrafts] = useState(false)
   const [items, setItems] = useState<TableSeries[] | null>(null)
+  const [itemsLoading, setItemsLoading] = useState(true)
+  const [itemsRetry, setItemsRetry] = useState(0)
   // Left out rather than chosen: a series that appears with the drafts starts included.
   const [excluded, setExcluded] = useState<Set<string>>(new Set())
   const [busy, setBusy] = useState(false)
@@ -41,6 +45,7 @@ export default function DepositDialog({ projectId, onClose }: { projectId: numbe
 
   useEffect(() => {
     let alive = true
+    setMetaLoading(true)
     Promise.all([apiGet<Metadata>(`/projects/${projectId}/deposit`), apiGet<Project>(`/projects/${projectId}`)])
       .then(([saved, project]) => {
         if (!alive) return
@@ -49,18 +54,29 @@ export default function DepositDialog({ projectId, onClose }: { projectId: numbe
         setCanEdit(projectAccess(project, auth)?.can_edit === true)
       })
       .catch((e) => { if (alive) setError(e) })
+      .finally(() => { if (alive) setMetaLoading(false) })
     return () => { alive = false }
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [projectId])
+  }, [projectId, metaRetry])
 
   useEffect(() => {
     let alive = true
     setItems(null)
+    setItemsLoading(true)
     apiGet<{ items: TableSeries[] }>(`/projects/${projectId}/table-series?verified_only=${!drafts}`)
       .then((out) => { if (alive) setItems(out.items) })
       .catch((e) => { if (alive) setError(e) })
+      .finally(() => { if (alive) setItemsLoading(false) })
     return () => { alive = false }
-  }, [projectId, drafts])
+  }, [projectId, drafts, itemsRetry])
+
+  const retry = !meta || !items
+    ? () => {
+        setError(null)
+        if (!meta) setMetaRetry((n) => n + 1)
+        if (!items) setItemsRetry((n) => n + 1)
+      }
+    : undefined
 
   const chosen = useMemo(() => (items ?? []).filter((item) => !excluded.has(item.id)), [items, excluded])
   const columns = useMemo(() => [...new Set(chosen.flatMap((item) => item.columns))], [chosen])
@@ -110,8 +126,15 @@ export default function DepositDialog({ projectId, onClose }: { projectId: numbe
     >
       <div className="space-y-4 p-3 text-[13px]">
         <p className="max-w-[75ch] text-[color:var(--color-ink-2)]">{t('deposit.intro')}</p>
-        {error != null && <ErrorNotice error={error} onDismiss={() => setError(null)} />}
-        {!meta ? error == null && <Loading label={t('common.loading')} /> : (
+        {error != null && (
+          <ErrorNotice
+            error={error}
+            onRetry={retry}
+            retrying={metaLoading || itemsLoading}
+            onDismiss={meta != null ? () => setError(null) : undefined}
+          />
+        )}
+        {!meta ? metaLoading && <Loading label={t('common.loading')} /> : (
           <>
             {!canEdit && <p>{t('deposit.readOnly')}</p>}
             <fieldset disabled={!canEdit || busy} className="space-y-3">
@@ -147,7 +170,7 @@ export default function DepositDialog({ projectId, onClose }: { projectId: numbe
                 <input type="checkbox" className="mt-[3px]" checked={drafts} onChange={(e) => setDrafts(e.target.checked)} />
                 <span>{t('deposit.drafts')}<span className="block text-[12px] text-[color:var(--color-ink-2)]">{t('deposit.draftsHint')}</span></span>
               </label>
-              {!items ? error == null && <Loading label={t('tableSeries.loading')} /> : items.length === 0
+              {!items ? itemsLoading && <Loading label={t('tableSeries.loading')} /> : items.length === 0
                 ? <p>{t(drafts ? 'tableSeries.empty' : 'tableSeries.emptyVerified')}</p>
                 : (
                   <div className="max-h-48 overflow-y-auto border-y border-[color:var(--color-rule)]">

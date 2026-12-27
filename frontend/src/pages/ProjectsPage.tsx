@@ -170,12 +170,12 @@ export default function ProjectsPage() {
     refetchInterval: reading ? POLL_MS : false,
     ...POLLING_QUERY_DEFAULTS,
   })
-  const items = projectsQuery.data ?? []
+  const items = projectsQuery.data ?? null
   const loading = projectsQuery.isPending
   const error = projectsQuery.error && projectsQuery.error !== dismissedError ? projectsQuery.error : null
 
   const shared = (p: Project) => auth.enabled && (p.access?.source === 'member' || (p.members_count ?? 1) > 1)
-  const filtered = items.filter((p) => p.name.toLocaleLowerCase().includes(query.trim().toLocaleLowerCase()) && (
+  const filtered = (items ?? []).filter((p) => p.name.toLocaleLowerCase().includes(query.trim().toLocaleLowerCase()) && (
     filter === 'all' || (filter === 'mine' ? p.owner_id === auth.user?.id : p.access?.source === 'member')
   ))
 
@@ -186,13 +186,22 @@ export default function ProjectsPage() {
       onDragLeave={canCreate ? (e) => { if (!e.currentTarget.contains(e.relatedTarget as Node | null)) setDragging(false) } : undefined}
       onDrop={canCreate ? (e) => { e.preventDefault(); setDragging(false); choose(e.dataTransfer.files) } : undefined}
     >
-      {error != null && <div className="mb-3"><ErrorNotice error={error} onDismiss={() => setDismissedError(projectsQuery.error)} /></div>}
+      {error != null && (
+        <div className="mb-3">
+          <ErrorNotice
+            error={error}
+            onRetry={() => { setDismissedError(null); void projectsQuery.refetch(); void runsQuery.refetch() }}
+            retrying={projectsQuery.isFetching}
+            onDismiss={items !== null ? () => setDismissedError(projectsQuery.error) : undefined}
+          />
+        </div>
+      )}
       {creating && canCreate && (
         <NewProjectDialog key={files.map((f) => f.name).join('|')} files={files} onClose={closeCreate} />
       )}
 
-      {loading ? <Loading label={t('common.loading')} /> : items.length === 0 ? (
-        canCreate ? (
+      {loading ? <Loading label={t('common.loading')} /> : items === null ? null : items.length === 0 ? (
+        error == null && (canCreate ? (
           <FirstLaunch dragging={dragging}>
             <input ref={filesInput} type="file" multiple accept={ACCEPT} className="hidden" onChange={(e) => choose(e.target.files)} />
             <input ref={folderInput} type="file" multiple className="hidden" onChange={(e) => choose(e.target.files)} {...({ webkitdirectory: '', directory: '' } as InputHTMLAttributes<HTMLInputElement>)} />
@@ -205,7 +214,7 @@ export default function ProjectsPage() {
             <h1 className="home-title">{t('projects.title')}</h1>
             <p className="text-[14px] text-[color:var(--color-ink-2)]">{t('team.noAssignedProjects')}</p>
           </>
-        )
+        ))
       ) : (
         <>
           <Resume projects={items} />

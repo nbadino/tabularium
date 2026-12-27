@@ -899,6 +899,7 @@ export const fr: Dict = {
     cancel: 'Annuler',
     confirm: 'Confirmer',
     retry: 'Réessayer',
+    retrying: 'Nouvel essai…',
     save: 'Enregistrer',
     saving: 'Enregistrement…',
     delete: 'Supprimer',

@@ -39,6 +39,8 @@ export default function ProjectAdvancedPage() {
   const auth = useAuth()
   const inference = useInference()
   const [project, setProject] = useState<Project | null>(null)
+  const [loading, setLoading] = useState(true)
+  const [reloadKey, setReloadKey] = useState(0)
   const [pages, setPages] = useState<PageItem[]>([])
   const [labels, setLabels] = useState<LabelDef[] | null>(null)
   const [protocol, setProtocol] = useState<StudyProtocol | null>(null)
@@ -51,14 +53,21 @@ export default function ProjectAdvancedPage() {
   const canEdit = project ? projectAccess(project, auth)?.can_edit === true : false
 
   useEffect(() => {
-    apiGet<Project>(`/projects/${projectId}`).then(setProject).catch(setError)
-    apiGet<{ items: PageItem[] }>(`/projects/${projectId}/pages`).then((r) => setPages(r.items)).catch(() => setPages([]))
-    apiGet<{ labels: LabelDef[] }>(`/projects/${projectId}/labels`).then((r) => setLabels(r.labels)).catch(() => setLabels([]))
-    apiGet<StudyProtocol>(`/projects/${projectId}/study-protocol`).then(setProtocol).catch(() => setProtocol(null))
-    apiGet<{ items: ProjectActivity[] }>(`/projects/${projectId}/activity`).then((r) => setActivity(r.items)).catch(() => setActivity([]))
-    apiGet<{ items: Array<{ id: string; name: string }> }>('/system/domain-profiles').then((r) => setDomainProfiles(r.items)).catch(() => setDomainProfiles([]))
-    apiGet<{ items: Array<{ adapter_id: string; display_name: string }> }>('/system/model-adapters').then((r) => setModelAdapters(r.items)).catch(() => setModelAdapters([]))
-  }, [projectId])
+    let alive = true
+    setLoading(true)
+    setError(null)
+    apiGet<Project>(`/projects/${projectId}`)
+      .then((p) => { if (alive) setProject(p) })
+      .catch((e) => { if (alive) setError(e) })
+      .finally(() => { if (alive) setLoading(false) })
+    apiGet<{ items: PageItem[] }>(`/projects/${projectId}/pages`).then((r) => { if (alive) setPages(r.items) }).catch(() => { if (alive) setPages([]) })
+    apiGet<{ labels: LabelDef[] }>(`/projects/${projectId}/labels`).then((r) => { if (alive) setLabels(r.labels) }).catch(() => { if (alive) setLabels([]) })
+    apiGet<StudyProtocol>(`/projects/${projectId}/study-protocol`).then((p) => { if (alive) setProtocol(p) }).catch(() => { if (alive) setProtocol(null) })
+    apiGet<{ items: ProjectActivity[] }>(`/projects/${projectId}/activity`).then((r) => { if (alive) setActivity(r.items) }).catch(() => { if (alive) setActivity([]) })
+    apiGet<{ items: Array<{ id: string; name: string }> }>('/system/domain-profiles').then((r) => { if (alive) setDomainProfiles(r.items) }).catch(() => { if (alive) setDomainProfiles([]) })
+    apiGet<{ items: Array<{ adapter_id: string; display_name: string }> }>('/system/model-adapters').then((r) => { if (alive) setModelAdapters(r.items) }).catch(() => { if (alive) setModelAdapters([]) })
+    return () => { alive = false }
+  }, [projectId, reloadKey])
 
   const saveProtocol = async () => {
     if (!protocol) return
@@ -85,7 +94,7 @@ export default function ProjectAdvancedPage() {
     } catch (e) { setError(e) }
   }
 
-  if (!project && error == null) return <div className="p-3"><Loading label={t('common.loading')} /></div>
+  if (!project && loading) return <div className="p-3"><Loading label={t('common.loading')} /></div>
 
   return (
     <div className="p-3">
@@ -97,7 +106,16 @@ export default function ProjectAdvancedPage() {
           </Link>
         }
       />
-      {error != null && <div className="mb-3"><ErrorNotice error={error} onDismiss={() => setError(null)} /></div>}
+      {error != null && (
+        <div className="mb-3">
+          <ErrorNotice
+            error={error}
+            onRetry={!project ? () => setReloadKey((n) => n + 1) : undefined}
+            retrying={loading}
+            onDismiss={project ? () => setError(null) : undefined}
+          />
+        </div>
+      )}
 
       <div className="space-y-6">
         {labels && (

@@ -18,38 +18,61 @@ export default function TableSeriesPage() {
   const [verifiedOnly, setVerifiedOnly] = useState(false)
   const [continuations, setContinuations] = useState(true)
   const [items, setItems] = useState<TableSeries[] | null>(null)
+  const [itemsLoading, setItemsLoading] = useState(true)
+  const [listRetry, setListRetry] = useState(0)
   const [selectedId, setSelectedId] = useState<string | null>(null)
   const [preview, setPreview] = useState<TableSeriesPreview | null>(null)
+  const [previewLoading, setPreviewLoading] = useState(false)
+  const [previewRetry, setPreviewRetry] = useState(0)
   const [exporting, setExporting] = useState<Format | null>(null)
   const [error, setError] = useState<unknown>(null)
+  const [errorSource, setErrorSource] = useState<'list' | 'preview' | 'export' | null>(null)
   const [depositOpen, setDepositOpen] = useState(false)
   const selected = items?.find((item) => item.id === selectedId) ?? null
 
   useEffect(() => {
     let alive = true
     setItems(null)
+    setItemsLoading(true)
     setError(null)
+    setErrorSource(null)
     apiGet<{ items: TableSeries[] }>(`/projects/${projectId}/table-series?verified_only=${verifiedOnly}`)
       .then((out) => {
         if (!alive) return
         setItems(out.items)
         setSelectedId((cur) => (out.items.some((item) => item.id === cur) ? cur : out.items[0]?.id ?? null))
       })
-      .catch((e) => { if (alive) setError(e) })
+      .catch((e) => {
+        if (!alive) return
+        setError(e)
+        setErrorSource('list')
+      })
+      .finally(() => { if (alive) setItemsLoading(false) })
     return () => { alive = false }
-  }, [projectId, verifiedOnly])
+  }, [projectId, verifiedOnly, listRetry])
 
   const query = `verified_only=${verifiedOnly}&continuations=${continuations}`
   const loadedId = selected?.id
   useEffect(() => {
     let alive = true
     setPreview(null)
-    if (!loadedId) return
+    if (!loadedId) {
+      setPreviewLoading(false)
+      return
+    }
+    setPreviewLoading(true)
+    setError(null)
+    setErrorSource(null)
     apiGet<TableSeriesPreview>(`/projects/${projectId}/table-series/${loadedId}?${query}`)
       .then((out) => { if (alive) setPreview(out) })
-      .catch((e) => { if (alive) setError(e) })
+      .catch((e) => {
+        if (!alive) return
+        setError(e)
+        setErrorSource('preview')
+      })
+      .finally(() => { if (alive) setPreviewLoading(false) })
     return () => { alive = false }
-  }, [projectId, loadedId, query])
+  }, [projectId, loadedId, query, previewRetry])
 
   const name = (item: TableSeries) => (item.titled ? item.columns.join(', ') : tn('tableSeries.untitled', item.columns.length))
 
@@ -57,11 +80,13 @@ export default function TableSeriesPage() {
     if (!selected) return
     setExporting(format)
     setError(null)
+    setErrorSource(null)
     try {
       const { blob, filename } = await apiDownloadFile(`/projects/${projectId}/table-series/${selected.id}/export?format=${format}&${query}`)
       saveBlob(blob, filename ?? `tables.${format}`)
     } catch (e) {
       setError(e)
+      setErrorSource('export')
     } finally {
       setExporting(null)
     }
@@ -79,8 +104,21 @@ export default function TableSeriesPage() {
         <button type="button" className="btn mb-4" disabled={exporting != null} onClick={() => setDepositOpen(true)}>{t('deposit.open')}</button>
       )}
       {depositOpen && <DepositDialog projectId={projectId} onClose={() => setDepositOpen(false)} />}
-      {error != null && <ErrorNotice error={error} onDismiss={() => setError(null)} />}
-      {!items && error == null && <Loading label={t('tableSeries.loading')} />}
+      {error != null && (
+        <ErrorNotice
+          error={error}
+          onRetry={
+            errorSource === 'list'
+              ? () => setListRetry((n) => n + 1)
+              : errorSource === 'preview'
+                ? () => setPreviewRetry((n) => n + 1)
+                : undefined
+          }
+          retrying={errorSource === 'list' ? itemsLoading : errorSource === 'preview' ? previewLoading : false}
+          onDismiss={items != null ? () => { setError(null); setErrorSource(null) } : undefined}
+        />
+      )}
+      {!items && itemsLoading && <Loading label={t('tableSeries.loading')} />}
       {items?.length === 0 && <p className="text-[13px]">{t(verifiedOnly ? 'tableSeries.emptyVerified' : 'tableSeries.empty')}</p>}
       {items && items.length > 0 && (
         <div className="grid items-start gap-6 lg:grid-cols-[minmax(16rem,1fr)_minmax(0,3fr)]">
@@ -117,7 +155,7 @@ export default function TableSeriesPage() {
               </div>
               <p className="mb-4 mt-1 max-w-[75ch] text-[12px] text-[color:var(--color-ink-2)]">{t('tableSeries.exportHint')}</p>
               <h2 className="lbl">{t('tableSeries.preview')}</h2>
-              {!preview ? error == null && <Loading label={t('tableSeries.loading')} /> : (
+              {!preview ? previewLoading && <Loading label={t('tableSeries.loading')} /> : (
                 <div className="max-h-[60vh] overflow-auto border border-[color:var(--color-rule)]">
                   <table className="border-collapse text-left text-[12px]">
                     <thead className="sticky top-0 bg-[color:var(--color-fill)]">

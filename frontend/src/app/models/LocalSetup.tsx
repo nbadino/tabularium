@@ -150,8 +150,10 @@ export function LocalSetup({ model, onChanged }: LocalSetupProps) {
   })
   const serve = serveQuery.data ?? EMPTY_SERVE
   const serveLoaded = serveQuery.data !== undefined
+  const serveLoading = serveQuery.isPending
+  const serveRetrying = serveQuery.isFetching
   const serveLoadError = serveQuery.error ?? null
-  const loadServe = async () => {
+  const loadServe = async (_manual?: boolean) => {
     await serveQuery.refetch()
   }
 
@@ -356,7 +358,7 @@ export function LocalSetup({ model, onChanged }: LocalSetupProps) {
   )
 
   if (!serveLoaded) return <Module tab={t('modelsHub.local.serverTitle')} quiet>
-    {serveLoadError ? <><ErrorNotice error={serveLoadError} /><button type="button" className="btn mt-3" onClick={() => void loadServe()}>{t('common.retry')}</button></> : <Loading label={t('common.loading')} />}
+    {serveLoadError ? <ErrorNotice error={serveLoadError} onRetry={() => void loadServe(true)} retrying={serveRetrying} /> : serveLoading ? <Loading label={t('common.loading')} /> : null}
   </Module>
 
   return (
