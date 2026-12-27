@@ -98,6 +98,7 @@ ERROR_CODES: frozenset[str] = frozenset({
     "endpoint_private",
     "endpoint_unresolvable",
     "export_invalid",
+    "export_no_pages",
     "finetuned_model_required",
     "folder_not_found",
     "folder_unreadable",
