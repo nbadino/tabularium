@@ -1407,6 +1407,9 @@ export const it = {
     dropHint: "JPG, PNG, TIFF, WebP, PDF o ZIP. Le pagine vengono copiate sul server di Tabularium.",
     dropNew: "Rilascia i file per creare un nuovo progetto",
     emptyProject: "Crea un progetto vuoto",
+    trySample: "Prova il progetto di esempio",
+    creatingSample: "Creazione progetto di esempio…",
+    sampleHint: "Il progetto di esempio include una scansione di tabella commerciale di Aden (1912–13) pronta da ispezionare ed esportare.",
     filesChosen: { one: "{count} file scelto. Dai un nome al progetto: verrà aggiunto subito dopo.", other: "{count} file scelti. Dai un nome al progetto: verranno aggiunti subito dopo." },
     stepRead: "Riconosci",
     stepReadHint: "Con un modello sul tuo computer o su una GPU a noleggio.",
@@ -2136,8 +2139,8 @@ export const it = {
     c_soft_hyphen:
       'Ricomporre le parole spezzate a fine riga (soft hyphen), senza trattino',
     c_sigle:
-      'Conservare grafia e sigle originali (inst., ult., barq., psgr. stmr., maiuscoletto)',
-    c_corsivi: 'Nomi di navi in corsivo → *nave*',
+      'Conservare grafia, abbreviazioni e maiuscole originali',
+    c_corsivi: 'Parole in corsivo → *parola*',
     c_colonne_fantasma: 'Le colonne fantasma si annotano nella griglia, mai nel testo',
     c_filetti: 'Filetti e linee di riga appartengono alla griglia, mai al testo',
   },
@@ -4225,6 +4228,7 @@ export const it = {
       row_columns_rows: "row_columns: deve contenere una riga per ogni riga della griglia",
       run_not_active: "la sessione non è in corso: non si può mettere in pausa né riprendere.",
       runpod_key_required: "API Key di RunPod obbligatoria.",
+      sample_asset_missing: "il file immagine del progetto di esempio non è disponibile sul server",
       saved_model_key_empty: "la chiave API è vuota o troppo lunga",
       saved_model_key_missing: "non hai ancora aggiunto la tua chiave API per «{name}»: aggiungila in Riconoscimento › Confronto tra modelli › Modelli salvati",
       saved_model_not_found: "modello salvato non trovato",

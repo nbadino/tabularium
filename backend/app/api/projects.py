@@ -54,6 +54,7 @@ from ..services import auth as authsvc
 from ..services import audit as auditsvc
 from ..services import project_export
 from ..services import project_members as members
+from ..services import sample_project as sample_project_svc
 from ..services import domain_profiles
 from ..services import table_guard as table_guard_svc
 from ..services import table_hint as table_hint_svc
@@ -109,12 +110,12 @@ CONVENTIONS_DEFAULT = [
     ),
     ConventionItem(
         id="sigle",
-        label="Keep the original spelling and abbreviations (inst., ult., barq., psgr. stmr., small caps)",
+        label="Keep the original spelling, abbreviations, and capitalization",
         checked=True,
     ),
     ConventionItem(
         id="corsivi",
-        label="Ship names in italics → *ship*",
+        label="Italicized words → *word*",
         checked=True,
     ),
     ConventionItem(
@@ -227,6 +228,16 @@ def create_project(
     )
     # the project's data directory (crops/runs come with later milestones)
     (config.DATA_DIR / str(project_id)).mkdir(parents=True, exist_ok=True)
+    row = _get_project_or_404(None, project_id)
+    return _project_outs([row], user)[0]
+
+
+@router.post("/api/projects/sample", response_model=ProjectOut, status_code=201)
+def create_sample_project(
+    user: dict = Depends(authsvc.get_current_user),
+) -> ProjectOut:
+    authsvc.require_role(user, "editor")
+    project_id = sample_project_svc.create_sample_project(user)
     row = _get_project_or_404(None, project_id)
     return _project_outs([row], user)[0]
 

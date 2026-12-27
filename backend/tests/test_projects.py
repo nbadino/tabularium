@@ -354,4 +354,111 @@ def test_project_summaries_grouped_ctes_cover_all_states_and_plan(tmp_path: Path
         assert any("idx_blocks_" in d for d in details), details
         assert any("idx_audit_resource" in d for d in details), details
         assert not any(d.startswith("SCAN b") or d.startswith("SCAN a") for d in details), details
+def test_create_sample_project_seeds_annotated_table_and_neutral_conventions():
+    """POST /api/projects/sample seeds one annotated Aden trade table page and neutral defaults."""
+    from app.domain import otsl
+
+    with TestClient(app) as client:
+        r = client.post("/api/projects/sample")
+        assert r.status_code == 201, r.text
+        project = r.json()
+        pid = project["id"]
+        assert project["pages_count"] == 1
+        assert project["cover_page_id"] is not None
+
+        pages = client.get(f"/api/projects/{pid}/pages").json()["items"]
+        assert len(pages) == 1
+        page = pages[0]
+        assert page["id"] == project["cover_page_id"]
+        assert page["status"] == "annotated"
+        assert page["width"] > 0 and page["height"] > 0
+
+        # Thumbnail and preview are served cleanly.
+        thumb = client.get(f"/api/pages/{page['id']}/thumbnail")
+        assert thumb.status_code == 200
+        assert thumb.headers["content-type"] == "image/jpeg"
+        assert client.get(f"/api/pages/{page['id']}/preview").status_code == 200
+
+        # Heading + Table blocks are populated and confirmed.
+        blocks = client.get(f"/api/pages/{page['id']}/annotations").json()["items"]
+        assert [b["label"] for b in blocks] == ["Title", "Table"]
+        assert blocks[0]["confirmed"] is True
+        assert blocks[1]["confirmed"] is True
+
+        # Table grid matches the Aden trade table and round-trips through OTSL.
+        table = client.get(f"/api/blocks/{blocks[1]['id']}/table").json()
+        grid = table["grid"]
+        assert grid["rows"] == 8
+        assert grid["cols"] == 7
+        texts = {cell["text"] for cell in grid["cells"]}
+        assert "1908-09" in texts
+        assert "1912-13" in texts
+        assert "2,805,262" in texts
+        assert "8,731,950" in texts
+        roundtripped = otsl.otsl_to_grid(otsl.grid_to_otsl(grid))
+        assert roundtripped["rows"] == 8 and roundtripped["cols"] == 7
+
+        # Default conventions are neutral (no maritime / Lloyd's Register rules).
+        conv = client.get(f"/api/projects/{pid}/conventions").json()["conventions"]
+        assert len(conv) == 5
+        joined = " ".join(item["label"].lower() for item in conv)
+        for forbidden in ("barq.", "psgr. stmr.", "ship", "vessel"):
+            assert forbidden not in joined
+
+
+def test_sample_project_copies_are_isolated():
+    """Deleting one sample project never breaks another sample project's files."""
+    with TestClient(app) as client:
+        first = client.post("/api/projects/sample")
+        second = client.post("/api/projects/sample")
+        assert first.status_code == 201 and second.status_code == 201
+        p1, p2 = first.json(), second.json()
+        assert p1["id"] != p2["id"]
+
+        assert client.delete(f"/api/projects/{p1['id']}?confirm=true").status_code == 200
+        assert client.get(f"/api/pages/{p2['cover_page_id']}/thumbnail").status_code == 200
+        assert client.get(f"/api/pages/{p2['cover_page_id']}/preview").status_code == 200
+
+
+def test_sample_project_missing_asset_returns_500_and_cleans_up(monkeypatch, tmp_path: Path):
+    """If the bundled sample scan is missing, return 500 and remove the partial project row."""
+    from app.services import sample_project as sample_mod
+
+    monkeypatch.setattr(sample_mod, "SAMPLE_IMAGE_PATH", tmp_path / "missing-aden-trade.jpg")
+    with TestClient(app) as client:
+        before = client.get("/api/projects").json()["items"]
+        r = client.post("/api/projects/sample")
+        assert r.status_code == 500
+        assert r.json()["code"] == "sample_asset_missing"
+        after = client.get("/api/projects").json()["items"]
+        assert len(after) == len(before)
+
+
+def test_sample_project_requires_editor_role(monkeypatch):
+    """POST /api/projects/sample enforces the editor role when auth is enabled."""
+    from app import config
+    from app.db import init_db
+    from app.services import users as usersvc
+
+    monkeypatch.setattr(config, "AUTH_MODE", "on")
+    init_db()
+    with connect() as conn:
+        conn.execute("DELETE FROM sessions")
+        conn.execute("DELETE FROM project_members")
+        conn.execute("DELETE FROM projects")
+        conn.execute("DELETE FROM users")
+        usersvc.create_user(conn, "sample_viewer", "password123", role="viewer")
+        editor = usersvc.create_user(conn, "sample_editor", "password123", role="editor")
+
+    with TestClient(app) as client:
+        r = client.post("/api/auth/login", json={"username": "sample_viewer", "password": "password123"})
+        assert r.status_code == 200
+        assert client.post("/api/projects/sample").status_code == 403
+
+    with TestClient(app) as client:
+        r = client.post("/api/auth/login", json={"username": "sample_editor", "password": "password123"})
+        assert r.status_code == 200
+        created = client.post("/api/projects/sample")
+        assert created.status_code == 201, created.text
+        assert created.json()["owner_id"] == editor["id"]
 

@@ -1409,6 +1409,9 @@ export const en: Dict = {
     dropHint: "JPG, PNG, TIFF, WebP, PDF or ZIP. Pages are copied to the Tabularium server.",
     dropNew: "Drop the files to create a new project",
     emptyProject: "Create an empty project",
+    trySample: "Try sample project",
+    creatingSample: "Creating sample project…",
+    sampleHint: "Sample project includes a 1912–13 Aden trade table scan ready to inspect and export.",
     filesChosen: { one: "{count} file chosen. Name the project: it is added right after.", other: "{count} files chosen. Name the project: they are added right after." },
     stepRead: "Recognize",
     stepReadHint: "With a model on your computer or a rented GPU.",
@@ -2137,8 +2140,8 @@ export const en: Dict = {
     c_soft_hyphen:
       'Reassemble words broken at the end of a line (soft hyphen), without the dash',
     c_sigle:
-      'Keep the original spelling and abbreviations (inst., ult., barq., psgr. stmr., small caps)',
-    c_corsivi: 'Ship names in italics → *vessel*',
+      'Keep the original spelling, abbreviations, and capitalization',
+    c_corsivi: 'Italicized words → *word*',
     c_colonne_fantasma: 'Phantom columns are annotated in the grid, never in the text',
     c_filetti: 'Rulers and row lines belong to the grid, never to the text',
   },
@@ -4225,6 +4228,7 @@ export const en: Dict = {
       row_columns_rows: "row_columns: must contain one entry per grid row",
       run_not_active: "the session is not running: it cannot be paused or resumed.",
       runpod_key_required: "RunPod API key is required.",
+      sample_asset_missing: "the sample project scan asset is missing on the server",
       saved_model_key_empty: "the API key is empty or too long",
       saved_model_key_missing: "you have not added your API key for “{name}” yet: add it under Recognition › Model comparison › Saved models",
       saved_model_not_found: "saved model not found",
