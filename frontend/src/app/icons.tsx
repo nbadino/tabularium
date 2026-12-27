@@ -340,3 +340,13 @@ export const IconEyeOff = (p: IconProps) => (
     <path d="M2.5 13.5l11-11" />
   </Icon>
 )
+
+/** Display adjustments: three horizontal sliders. */
+export const IconSliders = (p: IconProps) => (
+  <Icon {...p}>
+    <path d="M2 4h12M2 8h12M2 12h12" />
+    <circle cx="5.5" cy="4" r="1.5" fill="currentColor" stroke="none" />
+    <circle cx="10.5" cy="8" r="1.5" fill="currentColor" stroke="none" />
+    <circle cx="6.5" cy="12" r="1.5" fill="currentColor" stroke="none" />
+  </Icon>
+)

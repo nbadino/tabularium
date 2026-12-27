@@ -86,8 +86,25 @@ export const en: Dict = {
     shortcutConsensus: 'Model comparison (next · 1–6 · remove · ok)',
     shortcutCanvasZoom: 'Canvas zoom (zoom in · zoom out · fit)',
     shortcutPan: 'Drag to pan the scan',
+    shortcutOverlays: 'Toggle block overlays',
+    shortcutPeekRaw: 'Hold to peek at raw scan',
     shortcutUndoRedo: 'Undo / Redo',
     shortcutVerify: 'Verify page and go to next',
+  },
+
+  display: {
+    button: 'Display',
+    title: 'Display',
+    reset: 'Reset',
+    brightness: 'Brightness',
+    contrast: 'Contrast',
+    invert: 'Invert colors',
+    overlays: 'Block overlays',
+    overlayOpacity: 'Overlay opacity',
+    peekHint: 'Hold O to peek at raw scan',
+    fontSizeAria: 'Transcription font size',
+    fontSizeDecrease: 'Decrease text size',
+    fontSizeIncrease: 'Increase text size',
   },
 
   team: {

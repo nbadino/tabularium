@@ -84,8 +84,25 @@ export const it = {
     shortcutConsensus: 'Confronto modelli (successivo · 1–6 · rimuovi · ok)',
     shortcutCanvasZoom: 'Zoom del canvas (ingrandisci · riduci · adatta)',
     shortcutPan: 'Sposta la scansione trascinando',
+    shortcutOverlays: 'Mostra o nascondi i riquadri dei blocchi',
+    shortcutPeekRaw: 'Tieni premuto per vedere la scansione originale',
     shortcutUndoRedo: 'Annulla / Ripeti',
     shortcutVerify: 'Verifica la pagina e vai alla successiva',
+  },
+
+  display: {
+    button: 'Visualizza',
+    title: 'Visualizzazione',
+    reset: 'Ripristina',
+    brightness: 'Luminosità',
+    contrast: 'Contrasto',
+    invert: 'Inverti colori',
+    overlays: 'Riquadri blocchi',
+    overlayOpacity: 'Opacità riquadri',
+    peekHint: 'Tieni premuto O per vedere la scansione originale',
+    fontSizeAria: 'Dimensione testo trascrizione',
+    fontSizeDecrease: 'Riduci dimensione testo',
+    fontSizeIncrease: 'Aumenta dimensione testo',
   },
 
   team: {

@@ -224,6 +224,8 @@ export default function StudioHeader({
               {[
                 { id: 'tools', keys: formatStudioKeys(shortcutMode, ['V', 'R', 'P', 'H'], t('studio.shortcutDisabled')), desc: t('studio.shortcutTools'), muted: shortcutMode === 'disabled' },
                 { id: 'pages', keys: formatStudioKeys(shortcutMode, ['J', 'K'], t('studio.shortcutDisabled')), desc: t('studio.shortcutPages'), muted: shortcutMode === 'disabled' },
+                { id: 'overlays', keys: formatStudioKeys(shortcutMode, ['M'], t('studio.shortcutDisabled')), desc: t('studio.shortcutOverlays'), muted: shortcutMode === 'disabled' },
+                { id: 'peekRaw', keys: formatStudioKeys(shortcutMode, ['O'], t('studio.shortcutDisabled')), desc: t('studio.shortcutPeekRaw'), muted: shortcutMode === 'disabled' },
                 { id: 'help', keys: formatStudioKeys(shortcutMode, ['?'], t('studio.shortcutDisabled')), desc: t('studio.shortcutHelp'), muted: shortcutMode === 'disabled' },
                 { id: 'consensus', keys: formatStudioKeys(shortcutMode, ['N', '1–6', 'X', 'A'], t('studio.shortcutDisabled')), desc: t('studio.shortcutConsensus'), muted: shortcutMode === 'disabled' },
                 { id: 'zoom', keys: 'Alt+Shift++ / - / 0', desc: t('studio.shortcutCanvasZoom'), muted: false },

@@ -894,6 +894,52 @@ describe('ContentPane source badge', () => {
     expect(await screen.findByText(/Ricomporre le parole spezzate/)).toBeTruthy()
     expect(screen.getAllByRole('region')).toHaveLength(1)
   })
+
+  it('adjusts transcription textarea font size for confirmed and draft blocks with A-/A+ and clamps bounds', async () => {
+    localStorage.clear()
+    const user = userEvent.setup()
+    const draft: PrefillDraft = {
+      serverId: 99,
+      label: 'Text',
+      content: 'Bozza',
+      confirmed: false,
+      source: 'rapidocr',
+    }
+    render(
+      <ContentPane
+        blocks={[makeBlock({ id: 'b1', content: 'Testo confermato' })]}
+        drafts={[draft]}
+        labels={[]}
+        selectedId="b1"
+        working={null}
+        {...noop}
+      />,
+    )
+
+    const confirmedTextarea = screen.getByRole('textbox', { name: /Trascrizione del blocco/ }) as HTMLTextAreaElement
+    const draftTextarea = screen.getByRole('textbox', { name: /Bozza .* da verificare/ }) as HTMLTextAreaElement
+    const inc = screen.getByRole('button', { name: 'Aumenta dimensione testo' })
+    const dec = screen.getByRole('button', { name: 'Riduci dimensione testo' })
+
+    expect(screen.getByTestId('font-size-value')).toHaveTextContent('12px')
+    expect(confirmedTextarea.style.fontSize).toBe('12px')
+    expect(draftTextarea.style.fontSize).toBe('12px')
+
+    await user.click(inc)
+    await user.click(inc)
+    expect(screen.getByTestId('font-size-value')).toHaveTextContent('14px')
+    expect(confirmedTextarea.style.fontSize).toBe('14px')
+    expect(draftTextarea.style.fontSize).toBe('14px')
+
+    // Decrease down to minimum (11px) and verify clamping
+    await user.click(dec)
+    await user.click(dec)
+    await user.click(dec)
+    expect(screen.getByTestId('font-size-value')).toHaveTextContent('11px')
+    expect(dec).toBeDisabled()
+    expect(confirmedTextarea.style.fontSize).toBe('11px')
+    localStorage.clear()
+  })
 })
 
 it('names a fine-tuned checkpoint by its run, not by its path on the server', () => {

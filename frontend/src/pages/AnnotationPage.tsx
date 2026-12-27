@@ -38,6 +38,7 @@ import { isOpen, overlayRects } from '../studio/consensus'
 import { summarizePage } from '../studio/prefill'
 import StudioCanvas from '../studio/StudioCanvas'
 import { useConsensusReview } from '../studio/useConsensusReview'
+import { useDisplaySettings } from '../studio/useDisplaySettings'
 import { useDraftActions } from '../studio/useDraftActions'
 import { statusAfterWork, useOpenPage } from '../studio/useOpenPage'
 import { usePageApproval } from '../studio/usePageApproval'
@@ -70,6 +71,7 @@ function AnnotationStudio() {
   const deleteToast = useToast<{ label: string; step: number }>()
   const labelToast = useToast<string>()
   const layout = usePanelLayout()
+  const display = useDisplaySettings()
 
   const open = useOpenPage()
   const { projectId, pages, page, labels, previewUrl, previewSize, ratio, navBusy, reviewRun, nextTask } = open
@@ -217,6 +219,11 @@ function AnnotationStudio() {
             onSave={() => void ann.saveNow()}
             canClear={blocks.drafts.length + ann.blocks.length > 0}
             onClear={() => void prefill.clearPage()}
+            display={{
+              settings: display.settings,
+              onChange: display.update,
+              onReset: () => display.resetViewing(true),
+            }}
           />
           <div className="relative min-h-0 flex-1">
             {navBusy && <div className="absolute inset-0 z-30 flex items-center justify-center bg-[color:var(--color-sheet)]/80" role="status">{t('common.loading')}</div>}
@@ -247,6 +254,10 @@ function AnnotationStudio() {
                     onAddBlock={ann.addBlock}
                     onUpdateBlock={tables.moveBox}
                     onDeleteBlock={deleteBlock}
+                    scanFilter={display.filter}
+                    showOverlays={display.settings.showOverlays}
+                    overlayOpacity={display.settings.overlayOpacity}
+                    onToggleOverlays={() => display.update({ showOverlays: !display.settings.showOverlays })}
                     overlay={review.on && review.consensus ? {
                       rects: overlayRects(review.consensus, review.view, ratio, {
                         resolved: review.resolved,
@@ -327,6 +338,8 @@ function AnnotationStudio() {
               onLabelsSaved={open.setLabels}
               working={prefill.working}
               consensus={consensusContent(review)}
+              fontSize={display.settings.fontSize}
+              onFontSizeChange={(fontSize) => display.update({ fontSize })}
               sourceLabel={(source) => {
                 // The saved model's name when the comparison knows it, else what the source says.
                 const model = source.split(':')[1]

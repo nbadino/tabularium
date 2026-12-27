@@ -21,6 +21,7 @@ import {
 } from './canvasGeometry'
 import { withAlpha, type OverlayRect } from './consensus'
 import { isInteractiveTarget, useKeyboardPan } from './useKeyboardPan'
+import { matchStudioShortcut, useStudioShortcuts } from './useStudioShortcuts'
 
 interface StudioCanvasProps {
   interactive?: boolean
@@ -38,6 +39,14 @@ interface StudioCanvasProps {
   onDeleteBlock: (id: string) => void
   /** Rectangles drawn above the blocks (consensus heatmap); the blocks under them stay editable. */
   overlay?: { rects: OverlayRect[]; selected: number | null; onSelect: (cluster: number) => void }
+  /** Non-destructive CSS filter string applied only to the scan image layer. */
+  scanFilter?: string
+  /** Whether block overlays are currently shown. */
+  showOverlays?: boolean
+  /** Opacity (0–100) for block overlays. */
+  overlayOpacity?: number
+  /** Toggle block overlay visibility (shortcut M). */
+  onToggleOverlays?: () => void
 }
 
 const MIN_SIZE = 3
@@ -59,9 +68,19 @@ export default function StudioCanvas({
   onUpdateBlock,
   onDeleteBlock,
   overlay,
+  scanFilter = 'none',
+  showOverlays = true,
+  overlayOpacity = 100,
+  onToggleOverlays,
 }: StudioCanvasProps) {
   const { t, tn } = useI18n()
+  const { mode: shortcutMode } = useStudioShortcuts()
   const [image] = useImage(imageUrl)
+  const [peekingRaw, setPeekingRaw] = useState(false)
+  const effectiveFilter = peekingRaw ? 'none' : scanFilter
+  const overlaysVisible = showOverlays && !peekingRaw
+  const effectiveOverlayOpacity = overlaysVisible ? clamp(overlayOpacity, 0, 100) / 100 : 0
+
   // The scan surfaces when it has arrived, instead of appearing abruptly.
   const imageLayerRef = useRef<Konva.Layer>(null)
   useEffect(() => {
@@ -73,6 +92,12 @@ export default function StudioCanvas({
     tween.play()
     return () => tween.destroy()
   }, [image])
+  useEffect(() => {
+    const canvas = imageLayerRef.current?.getCanvas()?._canvas
+    if (canvas) {
+      canvas.style.filter = effectiveFilter === 'none' ? '' : effectiveFilter
+    }
+  }, [effectiveFilter, image])
   const vp = useViewport(imageNatural, imageUrl)
   const { viewport, containerSize, containerRef, stageRef } = vp
 
@@ -328,6 +353,15 @@ export default function StudioCanvas({
         e.preventDefault()
         setSpacePan(true)
       }
+      if (!e.repeat) {
+        if (matchStudioShortcut(e, shortcutMode, 'm') && onToggleOverlays) {
+          e.preventDefault()
+          onToggleOverlays()
+        } else if (matchStudioShortcut(e, shortcutMode, 'o')) {
+          e.preventDefault()
+          setPeekingRaw(true)
+        }
+      }
       // Canvas keyboard zoom uses Alt+Shift with +, =, -, or 0 so native Ctrl/Cmd browser page
       // zoom remains unobstructed (WCAG 2.2 SC 1.4.4 / Technique G142).
       if (e.altKey && e.shiftKey && !e.ctrlKey && !e.metaKey) {
@@ -342,12 +376,17 @@ export default function StudioCanvas({
       }
     }
     const onKeyUp = (e: KeyboardEvent) => {
-      if (e.code !== 'Space') return
-      setSpacePan(false)
-      vp.endPan()
+      if (e.code === 'Space') {
+        setSpacePan(false)
+        vp.endPan()
+      }
+      if (e.key.toLowerCase() === 'o') {
+        setPeekingRaw(false)
+      }
     }
     const onBlur = () => {
       setSpacePan(false)
+      setPeekingRaw(false)
       vp.endPan()
     }
     window.addEventListener('keydown', onKey)
@@ -358,7 +397,11 @@ export default function StudioCanvas({
       window.removeEventListener('keyup', onKeyUp)
       window.removeEventListener('blur', onBlur)
     }
-  }, [finishPolygon, handleFit, handleZoomBy, interactive, onDeleteBlock, onSelect, polyVerts.length, selectedId, tool, vp.endPan])
+  }, [finishPolygon, handleFit, handleZoomBy, interactive, onDeleteBlock, onSelect, onToggleOverlays, polyVerts.length, selectedId, shortcutMode, tool, vp.endPan])
+
+  useEffect(() => {
+    if (!interactive) setPeekingRaw(false)
+  }, [interactive])
 
   // --- transform / drag handlers ---------------------------------------------
   const onRectTransformEnd = (id: string) => {
@@ -556,6 +599,8 @@ export default function StudioCanvas({
             tool={interactionTool}
             viewportK={viewport.k}
             showFlow={showFlow}
+            visible={overlaysVisible}
+            opacity={effectiveOverlayOpacity}
             colorFor={colorFor}
             onSelect={selectOnClick}
             onDragStart={onDragStart}

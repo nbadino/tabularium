@@ -86,8 +86,25 @@ export const fr: Dict = {
     shortcutConsensus: 'Comparaison de modèles (suivant · 1–6 · retirer · ok)',
     shortcutCanvasZoom: 'Zoom du canevas (agrandir · réduire · adapter)',
     shortcutPan: 'Faire glisser la page',
+    shortcutOverlays: 'Afficher ou masquer les cadres des blocs',
+    shortcutPeekRaw: 'Maintenir pour voir la numérisation brute',
     shortcutUndoRedo: 'Annuler / Rétablir',
     shortcutVerify: 'Vérifier la page et passer à la suivante',
+  },
+
+  display: {
+    button: 'Affichage',
+    title: 'Affichage',
+    reset: 'Réinitialiser',
+    brightness: 'Luminosité',
+    contrast: 'Contraste',
+    invert: 'Inverser les couleurs',
+    overlays: 'Cadres des blocs',
+    overlayOpacity: 'Opacité des cadres',
+    peekHint: 'Maintenir O pour voir la numérisation brute',
+    fontSizeAria: 'Taille du texte de transcription',
+    fontSizeDecrease: 'Réduire la taille du texte',
+    fontSizeIncrease: 'Augmenter la taille du texte',
   },
 
   team: {
