@@ -15,7 +15,7 @@ from contextlib import closing
 
 from . import config
 
-SCHEMA_VERSION = "34"
+SCHEMA_VERSION = "35"
 
 _SCHEMA = """
 CREATE TABLE IF NOT EXISTS meta (
@@ -727,6 +727,24 @@ _MIGRATIONS: list[tuple[str, str]] = [
         CREATE INDEX IF NOT EXISTS idx_projects_trash
             ON projects(deleted_at)
             WHERE deleted_at IS NOT NULL;
+    """),
+    ("35", """
+        -- Persistent per-page revision snapshots (blocks + linked table grids + tags/comments).
+        CREATE TABLE IF NOT EXISTS page_revisions (
+            id            INTEGER PRIMARY KEY AUTOINCREMENT,
+            page_id       INTEGER NOT NULL REFERENCES pages(id) ON DELETE CASCADE,
+            revision      INTEGER NOT NULL,
+            actor_id      INTEGER REFERENCES users(id) ON DELETE SET NULL,
+            actor_name    TEXT    NOT NULL DEFAULT 'local',
+            trigger       TEXT    NOT NULL,
+            summary_json  TEXT    NOT NULL DEFAULT '{}',
+            snapshot_json TEXT    NOT NULL,
+            created_at    TEXT    NOT NULL DEFAULT (datetime('now'))
+        );
+        CREATE INDEX IF NOT EXISTS idx_page_revisions_page
+            ON page_revisions(page_id, id DESC);
+        CREATE INDEX IF NOT EXISTS idx_page_revisions_page_rev
+            ON page_revisions(page_id, revision);
     """),
 ]
 

@@ -27,6 +27,7 @@ import { verdictTag } from '../studio/components/ConsensusPane'
 import ContentPane, { defaultSourceName } from '../studio/components/ContentPane'
 import NewLabelDialog from '../studio/components/NewLabelDialog'
 import NextPagePrompt from '../studio/components/NextPagePrompt'
+import PageHistoryDrawer from '../studio/components/PageHistoryDrawer'
 import PageSidebar from '../studio/components/PageSidebar'
 import PageWorkControl from '../studio/components/PageWorkControl'
 import PrefillDialog from '../studio/components/PrefillDialog'
@@ -70,6 +71,7 @@ function AnnotationStudio() {
   const [prefillBusy, setPrefillBusy] = useState(false)
   const [showFlow, setShowFlow] = useState(false)
   const [newLabelOpen, setNewLabelOpen] = useState(false)
+  const [historyOpen, setHistoryOpen] = useState(false)
   const deleteToast = useToast<{ label: string; step: number }>()
   const labelToast = useToast<string>()
   const layout = usePanelLayout()
@@ -122,6 +124,8 @@ function AnnotationStudio() {
 
   // One way to finish a page (docs/UX_SIMPLIFICATION.md, Studio): verify it and
   // move on. An assigned page follows the review workflow, so it only moves on.
+  const currentProject = nav.projects.find((p) => p.id === projectId)
+  const canEdit = currentProject?.access ? currentProject.access.can_edit : true
   const assigned = Boolean(page?.work?.assignee_id || page?.work?.reviewer_id)
   const finish: StudioFinish | null = !page
     ? null
@@ -164,6 +168,11 @@ function AnnotationStudio() {
         mode={mode}
         onMode={layout.setMode}
         undo={{ canUndo: ann.canUndo, canRedo: ann.canRedo, onUndo: ann.undo, onRedo: ann.redo, disabled: busy }}
+        history={{
+          open: historyOpen,
+          onToggle: () => setHistoryOpen((v) => !v),
+          disabled: !page || busy,
+        }}
         onToggleSidebar={layout.toggleSidebar}
       >
         {page && isTeamWork(nav.projects.find((p) => p.id === projectId), page) && <PageWorkControl
@@ -386,6 +395,27 @@ function AnnotationStudio() {
             />
           </fieldset>
         </section>
+
+        {historyOpen && page && (
+          <PageHistoryDrawer
+            pageId={page.id}
+            currentRevision={ann.getRevision()}
+            canEdit={canEdit}
+            beforeRestore={async () => {
+              await blocks.flush()
+              return ann.getRevision()
+            }}
+            expectOwnRevision={remote.expectOwnRevision}
+            onRestored={async () => {
+              await blocks.refresh(page, ratio)
+              void reloadSums()
+            }}
+            onReloadRemote={async () => {
+              await remote.reload()
+            }}
+            onClose={() => setHistoryOpen(false)}
+          />
+        )}
 
         {transform.open && page && (
           <TransformDrawer

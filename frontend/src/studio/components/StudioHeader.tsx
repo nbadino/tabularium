@@ -7,7 +7,7 @@ import { useEffect, useRef, useState } from 'react'
 import type { ReactNode } from 'react'
 import { Link } from 'react-router'
 import { useI18n } from '../../i18n'
-import { IconCheck, IconNext, IconPrev, IconRedo, IconUndo } from '../../app/icons'
+import { IconCheck, IconHistory, IconNext, IconPrev, IconRedo, IconUndo } from '../../app/icons'
 import { Modal } from '../../app/ui'
 import { formatStudioKeys, matchStudioShortcut, useStudioShortcuts, type ShortcutMode } from '../useStudioShortcuts'
 
@@ -46,6 +46,7 @@ export default function StudioHeader({
   mode,
   onMode,
   undo,
+  history,
   children,
 }: {
   backTo: string
@@ -65,6 +66,11 @@ export default function StudioHeader({
     canRedo: boolean
     onUndo: () => void
     onRedo: () => void
+    disabled?: boolean
+  }
+  history?: {
+    open: boolean
+    onToggle: () => void
     disabled?: boolean
   }
   /** Team controls (assignment, review), rendered only for team work. */
@@ -166,6 +172,23 @@ export default function StudioHeader({
               <span className="hidden sm:inline">{t('annotate.redo')}</span>
             </button>
           </div>
+        )}
+        {history && (
+          <button
+            type="button"
+            aria-pressed={history.open}
+            disabled={history.disabled}
+            onClick={history.onToggle}
+            title={t('history.title')}
+            className={`btn btn-sm ${
+              history.open
+                ? 'border-[color:var(--color-ink)] bg-[color:var(--color-fill-2)] text-[color:var(--color-ink)]'
+                : ''
+            }`}
+          >
+            <IconHistory size={12} />
+            <span className="hidden sm:inline">{t('history.button')}</span>
+          </button>
         )}
         <button
           type="button"

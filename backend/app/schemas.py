@@ -625,6 +625,82 @@ class BlockListOut(BaseModel):
     annotation_revision: int = 0
 
 
+# --- Page revisions (persistent history) --------------------------------------
+PageRevisionTrigger = Literal[
+    "autosave",
+    "delete_block",
+    "clear",
+    "submit",
+    "review",
+    "approve",
+    "restore",
+]
+
+
+class PageRevisionSummary(BaseModel):
+    block_count: int = 0
+    changed_blocks: int = 0
+    added_blocks: int = 0
+    removed_blocks: int = 0
+    table_count: int = 0
+    restored_from_id: int | None = None
+    restored_from_revision: int | None = None
+    decision: str | None = None
+
+
+class PageRevisionOut(BaseModel):
+    id: int
+    page_id: int
+    revision: int
+    actor_id: int | None = None
+    actor_name: str
+    trigger: str
+    summary: PageRevisionSummary = Field(default_factory=PageRevisionSummary)
+    created_at: str
+
+
+class PageRevisionListOut(BaseModel):
+    page_id: int
+    current_revision: int
+    items: list[PageRevisionOut]
+
+
+class PageRevisionSnapshotBlock(BaseModel):
+    id: int | None = None
+    label: str
+    kind: str = "rect"
+    points: list[list[float]] = Field(default_factory=list)
+    content: str = ""
+    order_idx: int | None = None
+    prefill_source: str | None = None
+    confirmed: bool = False
+    edited: bool = False
+    grid: dict | None = None
+    tags: list[dict] = Field(default_factory=list)
+    comments: list[dict] = Field(default_factory=list)
+
+
+class PageRevisionSnapshot(BaseModel):
+    blocks: list[PageRevisionSnapshotBlock] = Field(default_factory=list)
+
+
+class PageRevisionDetailOut(PageRevisionOut):
+    snapshot: PageRevisionSnapshot
+
+
+class PageRevisionRestoreIn(BaseModel):
+    expected_revision: int | None = Field(default=None, ge=0)
+
+
+class PageRevisionRestoreOut(BaseModel):
+    page_id: int
+    annotation_revision: int
+    restored_from_id: int
+    restored_from_revision: int
+    revision: PageRevisionOut
+    items: list[BlockOut]
+
+
 # --- Tassonomia label ---------------------------------------------------------
 class LabelDef(BaseModel):
     name: str
