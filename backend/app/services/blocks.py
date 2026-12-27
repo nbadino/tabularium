@@ -118,25 +118,55 @@ _TRASH: "OrderedDict[int, tuple[dict, str | None, list[dict], list[dict]]]" = Or
 _TRASH_LIMIT = 500
 
 
-def _trash(writer, block_id: int) -> None:
-    row = writer.block(block_id)
-    if row is None:
+def _parse_points(raw: str | None) -> list:
+    try:
+        return json.loads(raw or "[]")
+    except (TypeError, ValueError):
+        return []
+
+
+def _trash(writer, block_ids: list[int], rows_by_id: dict[int, dict]) -> None:
+    present_ids = [block_id for block_id in block_ids if block_id in rows_by_id]
+    if not present_ids:
         return
-    table = writer.table(block_id)
-    tags = writer.tags_for_block(block_id)
-    comments = writer.comments_for_block(block_id)
-    _TRASH[block_id] = (row, table["grid_json"] if table else None, tags, comments)
-    while len(_TRASH) > _TRASH_LIMIT:
-        _TRASH.popitem(last=False)
+    tables_by_block = writer.tables_for_blocks(present_ids)
+    tags_by_block = writer.tags_for_blocks(present_ids)
+    comments_by_block = writer.comments_for_blocks(present_ids)
+    for block_id in present_ids:
+        row = rows_by_id[block_id]
+        table = tables_by_block.get(block_id)
+        tags = tags_by_block.get(block_id, [])
+        comments = comments_by_block.get(block_id, [])
+        _TRASH[block_id] = (row, table["grid_json"] if table else None, tags, comments)
+        while len(_TRASH) > _TRASH_LIMIT:
+            _TRASH.popitem(last=False)
 
 
-def _changed(row: dict, item) -> bool:
+def _changed(row: dict, item, before_points: list | None = None) -> bool:
     """Whether the person changed the block; canvas rounding does not count."""
-    before = json.loads(row["points"] or "[]")
+    before = _parse_points(row["points"]) if before_points is None else before_points
     moved = len(before) != len(item.points) or any(
         abs(a - b) > 1 for old, new in zip(before, item.points) for a, b in zip(old, new)
     )
     return moved or row["label"] != item.label or row["content"] != item.content
+
+
+def _persisted_diff(row: dict, item, before_points: list) -> tuple[bool, bool]:
+    """Compare persisted block fields against an incoming item.
+
+    Returns ``(any_changed, content_changed)``.
+    """
+    content_changed = row["content"] != item.content
+    if content_changed:
+        return True, True
+    non_content_changed = (
+        row["label"] != item.label
+        or row["kind"] != item.kind
+        or before_points != item.points
+        or row["order_idx"] != item.order_idx
+        or bool(row["confirmed"]) != bool(item.confirmed)
+    )
+    return non_content_changed, False
 
 
 def _get_page_or_404(writer, page_id: int):
@@ -200,8 +230,9 @@ def sync_annotations(
             # Backward-compatible clients still work, but every new client is
             # expected to send expected_revision.
             writer.bump_revision(page_id)
-        rows_existing = writer.identities(page_id)
-        existing = {int(row["id"]) for row in rows_existing}
+        rows_existing = writer.blocks(page_id)
+        existing_by_id = {int(row["id"]): row for row in rows_existing}
+        existing = set(existing_by_id)
         # Unverified prefill drafts are NOT on the canvas (`applyBlocks` filters them on the
         # client): they never arrive in the payload, so inferring their deletion from absence
         # destroyed them — with their grid — at the first autosave after a pseudo-labeling run.
@@ -213,6 +244,9 @@ def sync_annotations(
         }
         kept: set[int] = set()
         assigned: list[int] = []
+        edited_ids: list[int] = []
+        content_updates: list[dict] = []
+        metadata_updates: list[dict] = []
         for item in payload.items:
             if item.id is not None and item.id not in existing:
                 # Deleted by an earlier autosave and now undone: bring the row back.
@@ -226,23 +260,32 @@ def sync_annotations(
                 # Kept in the trash: a later item can still roll this save back.
                 writer.restore_block(*trashed)
                 existing.add(item.id)
+                existing_by_id[item.id] = trashed[0]
             if item.id is not None:
-                row = writer.block(item.id)
-                if row is not None and _changed(row, item):
-                    writer.mark_edited(item.id)
-                if row is not None and row["content"] != item.content:
-                    rebase_block_tags_if_changed(
-                        writer, item.id, str(row["content"] or ""), item.content
-                    )
-                writer.update_block(
-                    item.id,
-                    label=item.label,
-                    kind=item.kind,
-                    points=item.points,
-                    content=item.content,
-                    order_idx=item.order_idx,
-                    confirmed=item.confirmed,
-                )
+                row = existing_by_id.get(item.id)
+                if row is not None:
+                    before_points = _parse_points(row["points"])
+                    any_changed, content_changed = _persisted_diff(row, item, before_points)
+                    if any_changed:
+                        if not bool(row.get("edited")) and _changed(row, item, before_points):
+                            edited_ids.append(item.id)
+                        if content_changed:
+                            rebase_block_tags_if_changed(
+                                writer, item.id, str(row["content"] or ""), item.content
+                            )
+                        update_payload = {
+                            "id": item.id,
+                            "label": item.label,
+                            "kind": item.kind,
+                            "points": item.points,
+                            "content": item.content,
+                            "order_idx": item.order_idx,
+                            "confirmed": item.confirmed,
+                        }
+                        if content_changed:
+                            content_updates.append(update_payload)
+                        else:
+                            metadata_updates.append(update_payload)
                 kept.add(item.id)
                 assigned.append(item.id)
             else:
@@ -257,15 +300,21 @@ def sync_annotations(
                 )
                 kept.add(new_id)
                 assigned.append(new_id)
+        if edited_ids:
+            writer.mark_edited_blocks(edited_ids)
+        if content_updates:
+            writer.update_blocks(content_updates)
+        if metadata_updates:
+            writer.update_blocks_metadata(metadata_updates)
         # A draft is deleted only when the client asks for it by name: it is why `deleted_ids`
         # exists. An id back in `items` (deletion undone before saving) is not deleted, whatever
         # the list says.
         explicit = {int(i) for i in payload.deleted_ids} & existing
         removed = ((existing - kept - drafts) | explicit) - kept
         if removed:
-            for block_id in sorted(removed):
-                _trash(writer, block_id)
-            writer.delete_blocks(sorted(removed))
+            sorted_removed = sorted(removed)
+            _trash(writer, sorted_removed, existing_by_id)
+            writer.delete_blocks(sorted_removed)
         writer.mark_annotated(page_id)
         revision = writer.revision(page_id)
         revisionsvc.record_snapshot(
