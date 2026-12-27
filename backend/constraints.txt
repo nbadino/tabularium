@@ -63,7 +63,7 @@ filelock==4.7.0
     # via
     #   -c /dev/fd/11
     #   huggingface-hub
-flatbuffers==25.12.19
+flatbuffers==26.12.11
     # via
     #   -c /dev/fd/11
     #   onnxruntime
