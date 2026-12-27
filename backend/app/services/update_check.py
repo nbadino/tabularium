@@ -84,16 +84,18 @@ def status(*, force: bool = False) -> dict:
             ttl = _TTL_FAIL if cached.get("error") else _TTL_OK
             if now - stamp < ttl:
                 return {**base, **cached}
-        try:
-            found = _fetch_latest()
-            found["error"] = None
-        except Exception as exc:  # noqa: BLE001 - any failure means "unknown"
-            found = {"error": type(exc).__name__}
-        found["checked_at"] = time.strftime("%Y-%m-%dT%H:%M:%SZ", time.gmtime(now))
-        latest, mine = parse_version(found.get("latest")), parse_version(current)
-        found["update_available"] = (latest > mine) if latest and mine else None
-        _cache = (now, found)
-        return {**base, **found}
+    try:
+        found = _fetch_latest()
+        found["error"] = None
+    except Exception as exc:  # noqa: BLE001 - any failure means "unknown"
+        found = {"error": type(exc).__name__}
+    checked_at = time.time()
+    found["checked_at"] = time.strftime("%Y-%m-%dT%H:%M:%SZ", time.gmtime(checked_at))
+    latest, mine = parse_version(found.get("latest")), parse_version(current)
+    found["update_available"] = (latest > mine) if latest and mine else None
+    with _lock:
+        _cache = (checked_at, found)
+    return {**base, **found}
 
 
 def reset_cache() -> None:

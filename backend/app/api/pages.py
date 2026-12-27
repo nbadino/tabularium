@@ -6,6 +6,7 @@ import hashlib
 import json
 import logging
 import threading
+import uuid
 from pathlib import Path
 from typing import Annotated, Literal
 
@@ -121,7 +122,17 @@ def _etag_values(header: str | None) -> set[str]:
 _SUMS_CACHE: dict[int, tuple[str, PageSums]] = {}
 _SUMS_STATE = {"loaded": False}
 _SUMS_LOCK = threading.Lock()
-_SUMS_COMPUTE = threading.Lock()
+_SUMS_PROJECT_LOCKS: dict[int, threading.Lock] = {}
+_SUMS_PROJECT_LOCKS_LOCK = threading.Lock()
+
+
+def _sums_project_lock(project_id: int) -> threading.Lock:
+    with _SUMS_PROJECT_LOCKS_LOCK:
+        lock = _SUMS_PROJECT_LOCKS.get(project_id)
+        if lock is None:
+            lock = threading.Lock()
+            _SUMS_PROJECT_LOCKS[project_id] = lock
+        return lock
 
 
 def _sums_file() -> Path:
@@ -132,16 +143,23 @@ def _load_sums() -> None:
     with _SUMS_LOCK:
         if _SUMS_STATE["loaded"]:
             return
+        path = _sums_file()
+    loaded: dict[int, tuple[str, PageSums]] = {}
+    try:
+        data = json.loads(path.read_text(encoding="utf-8"))
+        for block_id, (key, checks, failed, rows, cols) in data.items():
+            loaded[int(block_id)] = (
+                str(key),
+                PageSums(checks=checks, failed=failed, rows=rows, cols=cols),
+            )
+    except (OSError, TypeError, ValueError):
+        pass  # No file, or an unreadable one: recompute, as the first time.
+    with _SUMS_LOCK:
+        if _SUMS_STATE["loaded"]:
+            return
         _SUMS_STATE["loaded"] = True
-        try:
-            data = json.loads(_sums_file().read_text(encoding="utf-8"))
-            for block_id, (key, checks, failed, rows, cols) in data.items():
-                _SUMS_CACHE.setdefault(
-                    int(block_id),
-                    (str(key), PageSums(checks=checks, failed=failed, rows=rows, cols=cols)),
-                )
-        except (OSError, TypeError, ValueError):
-            pass  # No file, or an unreadable one: recompute, as the first time.
+        for block_id, value in loaded.items():
+            _SUMS_CACHE.setdefault(block_id, value)
 
 
 def _save_sums() -> None:
@@ -150,14 +168,21 @@ def _save_sums() -> None:
             str(block_id): [key, v.checks, v.failed, v.rows, v.cols]
             for block_id, (key, v) in _SUMS_CACHE.items()
         }
-        path = _sums_file()
-        try:
-            path.parent.mkdir(parents=True, exist_ok=True)
-            tmp = path.with_suffix(f".{threading.get_ident()}.tmp")
-            tmp.write_text(json.dumps(data, separators=(",", ":")), encoding="utf-8")
-            tmp.replace(path)
-        except OSError:
-            pass  # Only a cache: without it, the next start recomputes.
+    path = _sums_file()
+    tmp: Path | None = None
+    try:
+        payload = json.dumps(data, separators=(",", ":"))
+        path.parent.mkdir(parents=True, exist_ok=True)
+        tmp = path.with_suffix(f".{threading.get_ident()}.{uuid.uuid4().hex}.tmp")
+        tmp.write_text(payload, encoding="utf-8")
+        tmp.replace(path)
+    except OSError:
+        if tmp is not None:
+            try:
+                tmp.unlink(missing_ok=True)
+            except OSError:
+                pass
+        # Only a cache: without it, the next start recomputes.
 
 
 @router.get("/api/projects/{project_id}/sum-failures", response_model=ProjectSumsOut)
@@ -203,10 +228,10 @@ def project_review_queue(
 
 def _current_sums(project_id: int) -> ProjectSumsOut:
     _load_sums()
-    # One computation at a time: the Studio asks for the sums twice in a row
-    # when it opens, and two full recomputations in parallel doubled the CPU
-    # exactly when the server is busiest. The second waits and finds the cache.
-    with _SUMS_COMPUTE:
+    # One computation per project at a time: the Studio asks for the sums twice in a row
+    # when it opens, and two full recomputations in parallel doubled the CPU on that
+    # project. The second waits and finds the cache, while other projects run concurrently.
+    with _sums_project_lock(project_id):
         return _project_sums(project_id)
 
 
@@ -214,8 +239,10 @@ def _project_sums(project_id: int) -> ProjectSumsOut:
     rows = pagestore.sum_failures_inputs(project_id)
     pages: dict[int, PageSums] = {}
     misses: list[tuple[int, int, str | None]] = []
+    with _SUMS_LOCK:
+        cached_by_block = {block_id: _SUMS_CACHE.get(block_id) for _, block_id, _ in rows}
     for page_id, block_id, stored_hash in rows:
-        cached = _SUMS_CACHE.get(block_id)
+        cached = cached_by_block[block_id]
         if stored_hash and cached is not None and cached[0] == stored_hash:
             table = cached[1]
             if table.checks:
@@ -239,13 +266,14 @@ def _project_sums(project_id: int) -> ProjectSumsOut:
             key = pagestore.grid_hash(grid_json)
             if not stored_hash:
                 to_backfill.append((key, block_id))
-            cached = _SUMS_CACHE.get(block_id)
+            with _SUMS_LOCK:
+                cached = _SUMS_CACHE.get(block_id)
             if cached is None or cached[0] != key:
                 try:
                     out = table_checks.check_grid(json.loads(grid_json or "{}"))
                 except (TypeError, ValueError):
                     continue
-                cached = _SUMS_CACHE[block_id] = (
+                cached = (
                     key,
                     PageSums(
                         checks=len(out["checks"]),
@@ -254,6 +282,8 @@ def _project_sums(project_id: int) -> ProjectSumsOut:
                         cols=sum(c["kind"] == "col" for c in out["checks"]),
                     ),
                 )
+                with _SUMS_LOCK:
+                    _SUMS_CACHE[block_id] = cached
                 changed = True
             table = cached[1]
             if table.checks:
