@@ -4,6 +4,7 @@
  * per block) with crop + editor side by side, reading order governed by the rows themselves, the
  * model's live output above the list. Tables load the sheet from the server.
  */
+import { useEffect, useRef } from 'react'
 import { afterEach, describe, expect, it, vi } from 'vitest'
 import { cleanup, render, screen, waitFor } from '@testing-library/react'
 import userEvent from '@testing-library/user-event'
@@ -13,39 +14,63 @@ import '@testing-library/jest-dom/vitest'
 // work view → boundaries → save); that the sheet is really visible is proven by the browser, not
 // by this test.
 vi.mock('./UniverSheet', () => ({
-  default: ({
+  default: function MockUniverSheet({
     suspects,
     onSelectionChange,
     disagreements,
-    cellHint,
     cellChoices,
     onCellChoice,
+    onEscapeExit,
     grid,
   }: {
-    grid?: { cells: { r: number; c: number; verified?: boolean }[] }
+    grid?: { cells: { r: number; c: number; text?: string; verified?: boolean; source?: string }[] }
     suspects?: [number, number][]
     onSelectionChange?: (s: { startRow: number; startColumn: number; endRow: number; endColumn: number }) => void
     disagreements?: { partly: [number, number][]; disagree: [number, number][] }
-    cellHint?: (row: number, column: number) => React.ReactNode
     cellChoices?: (row: number, column: number) => { label: string; value: string; model?: string }[]
     onCellChoice?: (row: number, column: number, choice: { label: string; value: string; model?: string }) => void
-  }) => (
-    <div
-      data-testid="univer-sheet"
-      data-suspects={JSON.stringify(suspects ?? [])}
-      data-disagreements={JSON.stringify(disagreements ?? null)}
-      data-verified={JSON.stringify((grid?.cells ?? []).filter((cell) => cell.verified).map((cell) => [cell.r, cell.c]))}
-    >
-      <div data-testid="hint-1-1">{cellHint?.(1, 1)}</div>
-      <ul data-testid="choices-1-1">{(cellChoices?.(1, 1) ?? []).map((choice) => <li key={choice.label}>{choice.label}</li>)}</ul>
-      <button type="button" onClick={() => { const choice = cellChoices?.(1, 1)[0]; if (choice) onCellChoice?.(1, 1, choice) }}>
-        scegli B2
-      </button>
-      <button type="button" onClick={() => onSelectionChange?.({ startRow: 2, startColumn: 3, endRow: 2, endColumn: 3 })}>
-        seleziona D3
-      </button>
-    </div>
-  ),
+    onEscapeExit?: () => void
+  }) {
+    const hostRef = useRef<HTMLDivElement>(null)
+    const exitRef = useRef(onEscapeExit)
+    exitRef.current = onEscapeExit
+    useEffect(() => {
+      const node = hostRef.current
+      if (!node) return
+      const onKey = (event: KeyboardEvent) => {
+        if (event.key !== 'Escape') return
+        event.preventDefault()
+        event.stopPropagation()
+        if (document.activeElement instanceof HTMLElement && node.contains(document.activeElement)) {
+          document.activeElement.blur()
+        }
+        exitRef.current?.()
+      }
+      node.addEventListener('keydown', onKey)
+      return () => node.removeEventListener('keydown', onKey)
+    }, [])
+    return (
+      <div
+        ref={hostRef}
+        data-testid="univer-sheet"
+        data-suspects={JSON.stringify(suspects ?? [])}
+        data-disagreements={JSON.stringify(disagreements ?? null)}
+        data-verified={JSON.stringify((grid?.cells ?? []).filter((cell) => cell.verified).map((cell) => [cell.r, cell.c]))}
+        data-cell-1-1={grid?.cells.find((cell) => cell.r === 1 && cell.c === 1)?.text ?? ''}
+      >
+        <ul data-testid="choices-1-1">{(cellChoices?.(1, 1) ?? []).map((choice) => <li key={choice.label}>{choice.label}</li>)}</ul>
+        <button type="button" data-testid="sheet-focus-target" onClick={() => onSelectionChange?.({ startRow: 1, startColumn: 1, endRow: 1, endColumn: 1 })}>
+          seleziona B2
+        </button>
+        <button type="button" onClick={() => { const choice = cellChoices?.(1, 1)[0]; if (choice) onCellChoice?.(1, 1, choice) }}>
+          scegli B2
+        </button>
+        <button type="button" onClick={() => onSelectionChange?.({ startRow: 2, startColumn: 3, endRow: 2, endColumn: 3 })}>
+          seleziona D3
+        </button>
+      </div>
+    )
+  },
 }))
 
 import ContentPane, { defaultSourceName } from './ContentPane'
@@ -236,10 +261,14 @@ describe('ContentPane', () => {
     expect(screen.getByTestId('univer-sheet')).toHaveAttribute('data-disagreements', JSON.stringify({ partly: [], disagree: [[2, 3], [3, 3], [1, 1]], resolved: [] }))
     // The same slip twice in one column: offered as a group.
     expect(screen.getByTestId('confirm-groups')).toHaveTextContent('Colonna D (Year): 2 numeri che leggi come OCRia-1 e che Gemini lascia vuoti.')
-    // Hover says what kind of difference; emptying the cell is said as such, and offered last.
-    expect(screen.getByTestId('hint-1-1')).toHaveTextContent('lettura mancante')
-    expect(screen.getByTestId('hint-1-1')).toHaveTextContent('Gemini: (vuota)')
+    // Selecting a disputed cell displays its disagreement kind, readings, and apply buttons in the docked inspector.
+    await userEvent.click(screen.getByRole('button', { name: 'seleziona B2' }))
+    const inspector = screen.getByTestId('consensus-inspector')
+    expect(inspector).toHaveTextContent('lettura mancante')
+    expect(inspector).toHaveTextContent('Gemini:(vuota)')
     expect(screen.getByTestId('choices-1-1').textContent).toBe('Usa OCRia-1: «Genova»Svuota la cella (Gemini non legge niente)')
+    expect(screen.getByTestId('consensus-inspector-choices')).toHaveTextContent('Usa OCRia-1: «Genova»')
+    expect(screen.getByTestId('consensus-inspector-choices')).toHaveTextContent('Svuota la cella (Gemini non legge niente)')
     // Next goes to the numbers first; confirming marks the cell verified and moves on.
     await userEvent.click(screen.getByRole('button', { name: /Cella successiva/ }))
     await userEvent.click(screen.getByRole('button', { name: /La mia lettura è giusta/ }))
@@ -345,16 +374,133 @@ describe('ContentPane', () => {
     await waitFor(() => expect(screen.getByTestId('consensus-bar')).toHaveTextContent('1 cella in disaccordo'))
     expect(screen.getByTestId('consensus-bar')).toHaveTextContent('1 corretta')
     expect(screen.getByTestId('univer-sheet')).toHaveAttribute('data-disagreements', JSON.stringify({ partly: [[1, 1]], disagree: [], resolved: [[2, 2]] }))
-    // Right click on a disputed cell offers each model's reading.
+    // Selecting a disputed cell shows its readings and focusable choices in the docked inspector.
+    await userEvent.click(screen.getByRole('button', { name: 'seleziona B2' }))
+    const inspector = screen.getByTestId('consensus-inspector')
+    expect(inspector).toHaveTextContent('La tua trascrizione: Genva')
+    expect(inspector).toHaveTextContent('OCRia-1:Genova')
+    expect(inspector).toHaveTextContent('Argon:Genovo')
     expect(screen.getByTestId('choices-1-1')).toHaveTextContent('Usa OCRia-1: «Genova»')
     expect(screen.getByTestId('choices-1-1')).toHaveTextContent('Usa Argon: «Genovo»')
-    const hint = screen.getByTestId('hint-1-1')
-    expect(hint).toHaveTextContent('La tua trascrizione: Genva')
-    expect(hint).toHaveTextContent('OCRia-1: Genova')
-    expect(hint).toHaveTextContent('Argon: Genovo')
-    // Turned off, the sheet is plain again.
+    // Turned off, the sheet is plain again and the docked inspector hides.
     await userEvent.click(screen.getByLabelText('Mostra disaccordi'))
     expect(screen.getByTestId('univer-sheet')).toHaveAttribute('data-disagreements', 'null')
+    expect(screen.queryByTestId('consensus-inspector')).toBeNull()
+  })
+
+  it('table modal: Escape exits sheet to toolbar, second Escape flushes and closes returning focus, and shows exit hint', async () => {
+    const grid = emptyGrid(2, 2)
+    grid.cells[0].text = 'Nave'
+    const onSaveTable = vi.fn().mockResolvedValue('')
+    vi.stubGlobal(
+      'fetch',
+      vi.fn().mockResolvedValue({
+        ok: true,
+        json: () => Promise.resolve({ grid, otsl: '' }),
+      }),
+    )
+    render(
+      <ContentPane
+        blocks={[makeBlock({ label: 'Table' })]}
+        drafts={[]}
+        labels={[]}
+        selectedId={null}
+        working={null}
+        {...noop}
+        onSaveTable={onSaveTable}
+      />,
+    )
+    const trigger = screen.getByRole('button', { name: 'Apri la tabella' })
+    trigger.focus()
+    await userEvent.click(trigger)
+    await waitFor(() => expect(screen.getByTestId('univer-sheet')).toBeTruthy())
+
+    const dialog = screen.getByRole('dialog')
+    expect(dialog).toHaveAccessibleDescription(/Esc: esci dalla griglia/)
+
+    const sheetTarget = screen.getByTestId('sheet-focus-target')
+    sheetTarget.focus()
+    expect(sheetTarget).toHaveFocus()
+
+    // First Escape moves focus from the sheet to the workspace toolbar without closing the modal.
+    await userEvent.keyboard('{Escape}')
+    expect(screen.getByRole('dialog')).toBeInTheDocument()
+    const toolbar = screen.getByRole('toolbar')
+    expect(toolbar.contains(document.activeElement)).toBe(true)
+
+    // Second Escape from the toolbar closes the modal and returns focus to the trigger button.
+    await userEvent.keyboard('{Escape}')
+    await waitFor(() => expect(screen.queryByRole('dialog')).toBeNull())
+    expect(trigger).toHaveFocus()
+  })
+
+  it('docked consensus inspector: keyboard activation and Alt+1 apply model readings, record decisions, and render Menu for >3 choices', async () => {
+    const grid = emptyGrid(3, 3)
+    grid.cells = grid.cells.map((cell) =>
+      cell.r === 1 && cell.c === 1 ? { ...cell, text: 'Genva', source: 'ocr' as const, verified: false }
+        : cell.r === 2 && cell.c === 2 ? { ...cell, text: '100', source: 'ocr' as const, verified: false }
+          : { ...cell, source: 'ocr' as const },
+    )
+    const consensus = {
+      run_id: 7,
+      models: [
+        { key: 'm1', name: 'ModelA' },
+        { key: 'm2', name: 'ModelB' },
+        { key: 'm3', name: 'ModelC' },
+        { key: 'm4', name: 'ModelD' },
+      ],
+      cells: [
+        { r: 1, c: 1, values: { m1: 'Genova', m2: 'Genovo', m3: 'Genva', m4: 'Genva' }, score: 0.4, kind: 'text', conventions: [] },
+        { r: 2, c: 2, values: { m1: '101', m2: '102', m3: '103', m4: '104' }, score: 1, kind: 'digits', conventions: [] },
+      ],
+      extra_rows: [],
+    }
+    const fetchMock = vi.fn().mockImplementation((url: string) =>
+      Promise.resolve({
+        ok: true,
+        status: 200,
+        json: () => Promise.resolve(
+          String(url).includes('/consensus/decisions') ? { decision: null, resolved: [] }
+            : String(url).includes('/consensus') ? consensus
+              : String(url).includes('/tables/checks') ? { checks: [], passed: 0, failed: 0, suspects: [] }
+                : { grid },
+        ),
+      }),
+    )
+    vi.stubGlobal('fetch', fetchMock)
+    render(<ContentPane blocks={[makeBlock({ label: 'Table' })]} drafts={[]} labels={[]} selectedId={null} working={null} pageId={5} {...noop} />)
+    await userEvent.click(screen.getByRole('button', { name: 'Apri la tabella' }))
+    await screen.findByTestId('consensus-bar')
+
+    // Select B2 (2 choices -> direct focusable buttons).
+    await userEvent.click(screen.getByRole('button', { name: 'seleziona B2' }))
+    const applyBtn = screen.getByRole('button', { name: /Usa ModelA: «Genova»/ })
+    applyBtn.focus()
+    await userEvent.keyboard('{Enter}')
+
+    await waitFor(() => expect(screen.getByTestId('univer-sheet')).toHaveAttribute('data-cell-1-1', 'Genova'))
+    expect(screen.getByTestId('univer-sheet')).toHaveAttribute('data-verified', '[[1,1]]')
+    const decisions = fetchMock.mock.calls
+      .filter(([url]) => String(url).includes('/pages/5/consensus/decisions'))
+      .map(([, init]) => JSON.parse(String((init as RequestInit).body)))
+    expect(decisions).toHaveLength(1)
+    expect(decisions[0]).toMatchObject({ kind: 'use_model', model_key: 'm1', after: { cells: [{ r: 1, c: 1, text: 'Genova' }] } })
+
+    // Move to C3 via Alt+N (4 choices -> shared Menu component) and apply choice 2 via Alt+2.
+    await userEvent.keyboard('{Alt>}n{/Alt}')
+    await waitFor(() => expect(screen.getByTestId('consensus-inspector')).toHaveTextContent('C3'))
+    const choicesWrap = screen.getByTestId('consensus-inspector-choices')
+    expect(choicesWrap.querySelector('details')).not.toBeNull()
+    expect(choicesWrap).toHaveTextContent('Applica lettura (4)')
+
+    window.dispatchEvent(new KeyboardEvent('keydown', { key: '2', code: 'Digit2', altKey: true, bubbles: true, cancelable: true }))
+    await waitFor(() => {
+      const updated = fetchMock.mock.calls
+        .filter(([url]) => String(url).includes('/pages/5/consensus/decisions'))
+        .map(([, init]) => JSON.parse(String((init as RequestInit).body)))
+      expect(updated).toHaveLength(2)
+      expect(updated[1]).toMatchObject({ kind: 'use_model', model_key: 'm2', after: { cells: [{ r: 2, c: 2, text: '102' }] } })
+    })
   })
 
   it('a sum the print got wrong is confirmed as a misprint and stops counting', async () => {

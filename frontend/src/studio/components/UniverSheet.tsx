@@ -14,7 +14,6 @@
  * do not serialise the sheet.
  */
 import { useEffect, useRef, useState, useSyncExternalStore } from 'react'
-import type { ReactNode } from 'react'
 import { LoadingGrid } from '../../app/ui'
 import { createUniver, LocaleType, mergeLocales } from '@univerjs/presets'
 import {
@@ -299,6 +298,77 @@ function sheetCanvas(host: HTMLElement): HTMLCanvasElement | null {
   return Array.from(host.querySelectorAll('canvas')).find((c) => c.clientHeight > 60) ?? null
 }
 
+/**
+ * Two-stage Escape handler for the embedded Univer surface (WCAG F10):
+ * 1. Cancel an active cell edit or hide an open Univer context menu, keeping focus in the grid.
+ * 2. When neither is active, blur the Univer host and move focus to the registered exit target
+ *    (workspace toolbar or enclosing modal close button), stopping propagation so the enclosing
+ *    modal does not close on the same keypress.
+ */
+export function attachSheetEscapeHandlers(
+  container: HTMLElement,
+  options: {
+    isEditing: () => boolean
+    isContextMenuOpen: () => boolean
+    hideContextMenu: () => void
+    onEscapeExit?: () => void
+  },
+): () => void {
+  let escapeWasEditing = false
+  let escapeWasInSheet = false
+  let escapeWasContextMenu = false
+
+  const onEscapeCapture = (event: KeyboardEvent) => {
+    if (event.key !== 'Escape') return
+    escapeWasEditing = options.isEditing()
+    escapeWasInSheet = container.contains(document.activeElement)
+      || (event.target instanceof Node && container.contains(event.target))
+    escapeWasContextMenu = options.isContextMenuOpen()
+  }
+
+  const onEscape = (event: KeyboardEvent) => {
+    if (event.key !== 'Escape' || (!escapeWasEditing && !escapeWasInSheet && !escapeWasContextMenu)) return
+    const wasEditing = escapeWasEditing
+    const wasContextMenu = escapeWasContextMenu
+    const wasInSheet = escapeWasInSheet
+    escapeWasEditing = false
+    escapeWasInSheet = false
+    escapeWasContextMenu = false
+
+    if (wasContextMenu) {
+      options.hideContextMenu()
+      event.preventDefault()
+      event.stopPropagation()
+      return
+    }
+    if (wasEditing) {
+      event.preventDefault()
+      event.stopPropagation()
+      return
+    }
+    if (wasInSheet) {
+      event.preventDefault()
+      event.stopPropagation()
+      if (document.activeElement instanceof HTMLElement && container.contains(document.activeElement)) {
+        document.activeElement.blur()
+      }
+      if (options.onEscapeExit) {
+        options.onEscapeExit()
+      } else {
+        const modalClose = container.closest('[role="dialog"]')?.querySelector<HTMLElement>('[data-modal-close="true"]')
+        modalClose?.focus()
+      }
+    }
+  }
+
+  container.addEventListener('keydown', onEscapeCapture, true)
+  container.addEventListener('keydown', onEscape)
+  return () => {
+    container.removeEventListener('keydown', onEscapeCapture, true)
+    container.removeEventListener('keydown', onEscape)
+  }
+}
+
 export interface Disagreements {
   partly: [number, number][]
   disagree: [number, number][]
@@ -339,14 +409,14 @@ interface UniverSheetProps {
   cellChoices?: (row: number, column: number) => CellChoice[]
   /** Called with the chosen quick value just before it is written into the cell. */
   onCellChoice?: (row: number, column: number, choice: CellChoice) => void
-  /** What to show when the pointer rests on a cell; null shows nothing. */
-  cellHint?: (row: number, column: number) => ReactNode | null
+  /** Called when Escape exits the grid with no active edit or context menu. */
+  onEscapeExit?: () => void
 }
 
 /** A quick value for a cell; `model` names the compared model it comes from. */
 export interface CellChoice { label: string; value: string; model?: string }
 
-export default function UniverSheet({ grid, onGridChange, onColumnOp, onTrackOp, onSaveHeader, onApplyHeader, suspects, onSelectionChange, onControllerChange, onUndo, onRedo, intro = false, disagreements, cellHint, cellChoices, onCellChoice }: UniverSheetProps) {
+export default function UniverSheet({ grid, onGridChange, onColumnOp, onTrackOp, onSaveHeader, onApplyHeader, suspects, onSelectionChange, onControllerChange, onUndo, onRedo, intro = false, disagreements, cellChoices, onCellChoice, onEscapeExit }: UniverSheetProps) {
   const { t, locale } = useI18n()
   const host = useRef<HTMLDivElement | null>(null)
   const [failed, setFailed] = useState(false)
@@ -384,9 +454,8 @@ export default function UniverSheet({ grid, onGridChange, onColumnOp, onTrackOp,
   choicesRef.current = cellChoices
   const onChoiceRef = useRef(onCellChoice)
   onChoiceRef.current = onCellChoice
-  // Hovered cell and pointer position (relative to the sheet) for the hint.
-  const [hover, setHover] = useState<{ row: number; column: number } | null>(null)
-  const [pointer, setPointer] = useState<{ x: number; y: number } | null>(null)
+  const escapeExitRef = useRef(onEscapeExit)
+  escapeExitRef.current = onEscapeExit
 
   // While working on the sheet the pinch must be a gesture of the editor, not the page zoom. The
   // meta viewport holds only while the sheet is mounted and is restored as soon as one returns to
@@ -406,7 +475,6 @@ export default function UniverSheet({ grid, onGridChange, onColumnOp, onTrackOp,
     let univer: Univer | null = null
     let unsubscribe: { dispose?: () => void } | null = null
     let selectionListener: { dispose: () => void } | null = null
-    let hoverListener: { dispose: () => void } | null = null
     let editStartedListener: { dispose: () => void } | null = null
     let editListener: { dispose: () => void } | null = null
     let disposeSheetGestures: (() => void) | null = null
@@ -557,29 +625,15 @@ export default function UniverSheet({ grid, onGridChange, onColumnOp, onTrackOp,
         window.addEventListener('touchcancel', onSheetTouchEnd, { capture: true, passive: false })
 
         /**
-         * Escape first cancels the cell's edit or closes a Univer menu/popup; only an Escape
-         * outside these levels must be able to close the modal that contains the sheet.
+         * Two-stage Escape: first cancel an active cell edit or hide an open Univer context menu;
+         * second blur the Univer host and move focus to the registered toolbar or modal exit target.
          */
-        let escapeWasEditing = false
-        let escapeWasInSheet = false
-        let escapeWasContextMenu = false
-        const onEscapeCapture = (event: KeyboardEvent) => {
-          if (event.key !== 'Escape') return
-          escapeWasEditing = Boolean(api.getActiveWorkbook()?.isCellEditing())
-          escapeWasInSheet = container.contains(document.activeElement)
-            || (event.target instanceof Node && container.contains(event.target))
-          escapeWasContextMenu = contextMenus.visible
-        }
-        const onEscape = (event: KeyboardEvent) => {
-          if (event.key !== 'Escape' || (!escapeWasEditing && !escapeWasInSheet && !escapeWasContextMenu)) return
-          if (escapeWasContextMenu) contextMenus.hideContextMenu()
-          escapeWasEditing = false
-          escapeWasInSheet = false
-          escapeWasContextMenu = false
-          event.stopPropagation()
-        }
-        container.addEventListener('keydown', onEscapeCapture, true)
-        container.addEventListener('keydown', onEscape)
+        const disposeEscape = attachSheetEscapeHandlers(container, {
+          isEditing: () => Boolean(api.getActiveWorkbook()?.isCellEditing()),
+          isContextMenuOpen: () => contextMenus.visible,
+          hideContextMenu: () => contextMenus.hideContextMenu(),
+          onEscapeExit: () => escapeExitRef.current?.(),
+        })
         disposeSheetGestures = () => {
           window.removeEventListener('wheel', onSheetWheel, true)
           window.removeEventListener('gesturestart', onGestureStart, true)
@@ -588,8 +642,7 @@ export default function UniverSheet({ grid, onGridChange, onColumnOp, onTrackOp,
           window.removeEventListener('touchmove', onSheetTouchMove, true)
           window.removeEventListener('touchend', onSheetTouchEnd, true)
           window.removeEventListener('touchcancel', onSheetTouchEnd, true)
-          container.removeEventListener('keydown', onEscapeCapture, true)
-          container.removeEventListener('keydown', onEscape)
+          disposeEscape()
         }
 
         // Ready when the sheet's canvas (not the formula bar's, which arrives first) has taken
@@ -640,13 +693,6 @@ export default function UniverSheet({ grid, onGridChange, onColumnOp, onTrackOp,
         const paintResolved = painter('tabularium-consensus-resolved', 'rgba(124, 58, 237, 0.16)', '#7c3aed', () => disagreementsRef.current.resolved)
         paintDisagreementsRef.current = (value) => { paintPartly(value.partly); paintDisagree(value.disagree); paintResolved(value.resolved) }
         paintDisagreementsRef.current(disagreementsRef.current)
-        try {
-          hoverListener = api.addEvent(api.Event.CellHover, (params: { row: number; column: number }) => {
-            setHover({ row: params.row, column: params.column })
-          })
-        } catch {
-          hoverListener = null
-        }
         paintRef.current = (cells) => paintSuspects(cells)
         paintSuspects(suspectsRef.current)
         paintVerified(verifiedCells(gridRef.current))
@@ -955,7 +1001,6 @@ export default function UniverSheet({ grid, onGridChange, onColumnOp, onTrackOp,
       window.removeEventListener('keydown', onUndoRedo, true)
       paintRef.current = null
       paintDisagreementsRef.current = null
-      hoverListener?.dispose()
       selectionListener?.dispose()
       editStartedListener?.dispose()
       editListener?.dispose()
@@ -981,8 +1026,6 @@ export default function UniverSheet({ grid, onGridChange, onColumnOp, onTrackOp,
     paintDisagreementsRef.current?.(disagreements ?? NO_DISAGREEMENTS)
   }, [disagreements])
 
-  const hint = hover && pointer && cellHint ? cellHint(hover.row, hover.column) : null
-
   if (failed) {
     return (
       <p className="border border-[color:var(--color-rule)] bg-[color:var(--color-fill)] p-3 text-[12px] text-[color:var(--color-ink-2)]">
@@ -991,24 +1034,8 @@ export default function UniverSheet({ grid, onGridChange, onColumnOp, onTrackOp,
     )
   }
   return (
-    <div
-      className="relative h-full min-h-[320px] w-full"
-      onMouseMove={cellHint ? (event) => {
-        const box = event.currentTarget.getBoundingClientRect()
-        setPointer({ x: event.clientX - box.left, y: event.clientY - box.top })
-      } : undefined}
-      onMouseLeave={() => { setPointer(null); setHover(null) }}
-    >
+    <div className="relative h-full min-h-[320px] w-full">
       <div ref={host} data-testid="univer-host" className="sheet-host h-full w-full" data-ready={ready || undefined} />
-      {hint && (
-        <div
-          role="tooltip"
-          className="pointer-events-none absolute z-50 max-w-[320px] rounded-md border border-[color:var(--color-rule-strong)] bg-[color:var(--color-sheet)] p-2 text-[12px] shadow-lg"
-          style={{ left: Math.min(pointer!.x + 14, Math.max(0, (host.current?.clientWidth ?? 400) - 330)), top: pointer!.y + 18 }}
-        >
-          {hint}
-        </div>
-      )}
       {!skeletonGone && (
         <div className="sheet-skeleton pointer-events-none absolute inset-0">
           <LoadingGrid label={t('content.tableLoading')} rows={10} />
