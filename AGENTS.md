@@ -117,6 +117,12 @@ strict MkDocs builds in `.github/workflows/docs.yml` without deploying; macOS
 validation runs in its dedicated workflow (`.github/workflows/macos.yml`) nightly,
 on `v*` release tags, and via manual `workflow_dispatch`.
 
+For local browser E2E parity (against a running server with `TABULARIUM_AUTH=off`), run
+`npm --prefix frontend run test:e2e`, `npm --prefix frontend run test:e2e:workflow`,
+`npm --prefix frontend run test:e2e:model-provider`,
+`npm --prefix frontend run test:e2e:navigation`, and
+`npm --prefix frontend run test:e2e:responsive`.
+
 ## 4. Where the knowledge lives
 
 | Need | Read |
