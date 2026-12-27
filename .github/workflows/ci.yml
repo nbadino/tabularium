@@ -17,6 +17,7 @@ concurrency:
 jobs:
   backend:
     runs-on: ubuntu-latest
+    timeout-minutes: 15
     strategy:
       fail-fast: false
       matrix:
@@ -49,6 +50,7 @@ jobs:
 
   frontend:
     runs-on: ubuntu-latest
+    timeout-minutes: 15
     defaults:
       run:
         working-directory: frontend
@@ -84,15 +86,32 @@ jobs:
             git status --porcelain
             exit 1
           fi
+      - name: Upload frontend build
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: frontend-dist
+          path: frontend/dist
+          retention-days: 1
+          if-no-files-found: error
 
   container:
     # The image is the deployment artifact for a server installation, and this job is
     # where it is actually verified: build it, start it, wait for /api/health.
     runs-on: ubuntu-latest
+    timeout-minutes: 20
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+      - uses: docker/setup-buildx-action@f87e5991a6d7451dcb8d9637bfbc97413f497069 # v4.4.1
       - name: Build the application image
-        run: docker build -f docker/app/Dockerfile -t tabularium:ci .
+        uses: docker/build-push-action@c3c9e263c25d99ce0380d002d59b67737d91b0dc # v7.4.0
+        with:
+          context: .
+          file: docker/app/Dockerfile
+          tags: tabularium:ci
+          load: true
+          push: false
+          cache-from: type=gha,scope=app-ci
+          cache-to: type=gha,mode=max,scope=app-ci
       - name: Start it and wait for health
         run: |
           docker run -d --name tabularium-ci -p 8788:8787 -e TABULARIUM_AUTH=off tabularium:ci
@@ -111,6 +130,7 @@ jobs:
 
   e2e:
     runs-on: ubuntu-latest
+    timeout-minutes: 20
     needs: [backend, frontend]
     env:
       TABULARIUM_E2E_URL: http://127.0.0.1:8787
@@ -121,11 +141,6 @@ jobs:
           python-version: '3.12'
           cache: pip
           cache-dependency-path: backend/*.txt
-      - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
-        with:
-          node-version: '22'
-          cache: npm
-          cache-dependency-path: frontend/package-lock.json
       # Chrome and chromedriver from the same action, so their versions match by
       # construction. Installing Chrome alone is not enough: `ubuntu-latest` already
       # has a chromedriver on PATH, Selenium Manager prefers it, and it lags behind
@@ -144,7 +159,11 @@ jobs:
           sudo apt-get update -qq
           sudo apt-get install -y -qq libgl1 libglib2.0-0
           pip install -c backend/constraints.txt -r backend/requirements.txt -r backend/requirements-dev.txt
-          cd frontend && npm ci && npm run build
+      - name: Download frontend build
+        uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
+        with:
+          name: frontend-dist
+          path: frontend/dist
       - name: Start the backend (auth off)
         working-directory: backend
         run: |
