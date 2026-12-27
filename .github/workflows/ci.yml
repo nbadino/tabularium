@@ -40,6 +40,11 @@ jobs:
           sudo apt-get update -qq
           sudo apt-get install -y -qq libgl1 libglib2.0-0
           pip install -c constraints.txt -r requirements.txt -r requirements-dev.txt
+      - name: Lint & format (Ruff)
+        working-directory: .
+        run: |
+          python -m ruff check backend scripts
+          python -m ruff format --check backend scripts
       - name: Test
         run: python -m pytest tests -q
       # The generated manifest is the cheap proof that a model is complete across
@@ -61,6 +66,10 @@ jobs:
           cache-dependency-path: frontend/package-lock.json
       - name: Install dependencies
         run: npm ci
+      - name: Lint & format (Biome)
+        run: |
+          npm run lint
+          npm run format:check
       - name: Typecheck
         run: npm run typecheck
       - name: Test

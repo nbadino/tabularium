@@ -1,0 +1,26 @@
+repos:
+  - repo: https://github.com/pre-commit/pre-commit-hooks
+    rev: v6.0.0
+    hooks:
+      - id: check-yaml
+        args: [--unsafe]
+      - id: end-of-file-fixer
+      - id: trailing-whitespace
+      - id: check-merge-conflict
+
+  - repo: https://github.com/astral-sh/ruff-pre-commit
+    rev: v0.17.8
+    hooks:
+      - id: ruff-check
+        files: ^(backend|scripts)/
+      - id: ruff-format
+        args: [--check]
+        files: ^(backend|scripts)/
+
+  - repo: https://github.com/biomejs/pre-commit
+    rev: v2.6.12
+    hooks:
+      - id: biome-ci
+        name: biome lint & format check
+        entry: bash -c 'cd frontend && biome ci --diagnostic-level=error --files-ignore-unknown=true --no-errors-on-unmatched "${@#frontend/}"' --
+        files: ^frontend/src/
