@@ -2325,9 +2325,6 @@ export const en: Dict = {
     cellAria: 'Row {r}, column {c} cell',
     phantomNote:
       'Phantom columns: present in the structure but with no header in the original.',
-    // DEPRECATED: used only by TableGridOverlay (boundaries on the crop), not mounted.
-    vlineAria: 'Vertical ruling line {n}',
-    hlineAria: 'Horizontal ruling line {n}',
     otslNote: 'OTSL generated — the format used for fine-tuning',
     sheetHint:
       'Click a cell and type. Enter and Tab move down a row, arrows move between cells; saving is automatic.',
@@ -2363,24 +2360,6 @@ export const en: Dict = {
     detectOcrSummary: 'OCR {engine}: {filled} cells filled, {blank} blank, mean confidence {score}%',
     detectWeak:
       '{n} weakly attested boundaries: check them against the crop before transcribing.',
-    // DEPRECATED: keys of TableGridOverlay alone, the geometry-dependent boundary editing surface
-    // that is not mounted anywhere.
-    overlayTitle: 'Crop and proposed grid',
-    overlayIdle: 'Drag a boundary to move it. Select one to read its support or reject it.',
-    overlayArmV: 'Click the crop where the new column boundary runs.',
-    overlayArmH: 'Click the crop where the new row boundary runs.',
-    overlayAddColumn: 'Add column',
-    overlayAddRow: 'Add row',
-    overlayReject: 'Reject boundary',
-    overlayColumnLine: 'Column boundary {n} of {total}',
-    overlayRowLine: 'Row boundary {n} of {total}',
-    overlayEdge: 'content edge: it moves, it is not rejected',
-    overlaySupport: 'attested on {n} of {rows} rows',
-    overlayWeak: 'weakly attested, check it against the ink',
-    boundaryInsertRefused:
-      'A boundary here separates nothing: it falls outside the content or onto an existing one.',
-    boundaryDropRefused:
-      'Ambiguous merge: this boundary has merged cells with different extents. Split them before rejecting it.',
     detectDrift:
       '{n} cuts with no gap to prove them: the column drifts there and the boundary stayed on the straight line. The grey polyline shows where it actually runs.',
     detectWarnTitle: 'The scan limits detection',

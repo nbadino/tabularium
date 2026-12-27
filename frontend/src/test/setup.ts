@@ -27,8 +27,8 @@ import '@testing-library/jest-dom/vitest'
   window.IntersectionObserver = IntersectionObserverStub as unknown as typeof IntersectionObserver
 }
 
-// jsdom does not implement pointer capture, which `TableGridOverlay` uses to keep receiving the
-// movements while a boundary is being dragged.
+// jsdom does not implement pointer capture, which `TablePageImage` and `Splitter` use to keep
+// receiving pointer movements during a drag.
 {
   const proto = window.Element.prototype as unknown as Record<string, unknown>
   proto.setPointerCapture ??= () => {}
