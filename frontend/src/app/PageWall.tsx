@@ -46,9 +46,13 @@ function PageCell({ page, selection, orderedIds }: { page: PageItem; selection?:
       } : undefined}
     >
       {selection && (
-        <label className="absolute left-1.5 top-1.5 z-10 flex items-center rounded-[var(--radius-sm)] border border-[color:var(--color-rule)] bg-[color:var(--color-sheet)]/95 p-0.5 shadow-xs">
+        <label
+          className="absolute left-1.5 top-1.5 z-10 inline-flex items-center justify-center rounded-[var(--radius-sm)] border border-[color:var(--color-rule)] bg-[color:var(--color-sheet)]/95 shadow-xs"
+          onClick={(e) => e.stopPropagation()}
+        >
           <input
             type="checkbox"
+            className="check-target"
             checked={checked}
             onClick={(e) => { shiftRef.current = e.shiftKey }}
             onChange={() => {

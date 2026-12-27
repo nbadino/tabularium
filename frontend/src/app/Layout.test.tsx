@@ -67,7 +67,9 @@ describe('Layout', () => {
 
   it('names the app Tabularium', () => {
     renderAt('/')
-    expect(screen.getByText('Tabularium')).toBeInTheDocument()
+    const brand = screen.getByRole('link', { name: 'Tabularium' })
+    expect(brand).toBeInTheDocument()
+    expect(brand).toHaveClass('min-h-[24px]')
     expect(screen.queryByText('Lab')).not.toBeInTheDocument()
   })
 

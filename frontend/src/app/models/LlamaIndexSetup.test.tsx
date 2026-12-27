@@ -179,6 +179,19 @@ describe('LlamaIndexSetup', () => {
     expect(screen.queryByText(/Errore imprevisto/i)).toBeNull()
     expect(saveInferenceToBackend).not.toHaveBeenCalled()
   })
+
+  it('uses the shared 24px .btn-icon-sm primitive for language reorder and remove buttons', async () => {
+    render(<LlamaIndexSetup model={model} onClose={vi.fn()} />)
+    await screen.findByRole('heading', { name: 'Configurazione OCRia-1' })
+
+    const moveUp = screen.getByRole('button', { name: /Sposta en in alto|Move en up/i })
+    const moveDown = screen.getByRole('button', { name: /Sposta en in basso|Move en down/i })
+    const remove = screen.getByRole('button', { name: /Rimuovi en|Remove en/i })
+
+    expect(moveUp).toHaveClass('btn-icon-sm')
+    expect(moveDown).toHaveClass('btn-icon-sm')
+    expect(remove).toHaveClass('btn-icon-sm')
+  })
 })
 
 describe('ocriaBlockers', () => {
