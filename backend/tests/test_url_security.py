@@ -134,18 +134,17 @@ def test_safe_request_pins_resolved_ip_preventing_dns_rebinding(monkeypatch):
 # --- Requirement 3: Non-admin benchmark & evaluate routes reject loopback/private ------
 
 
-def _setup_auth_editor(monkeypatch) -> tuple[TestClient, int]:
+def _setup_auth_editor(monkeypatch, tmp_path) -> tuple[TestClient, int]:
     monkeypatch.setattr(config, "AUTH_MODE", "on")
+    monkeypatch.setattr(config, "DB_PATH", tmp_path / "url_security.db")
+    monkeypatch.setattr(config, "DATA_DIR", tmp_path / "data")
     init_db()
     with connect() as conn:
-        for table in ("sessions", "project_members", "projects", "users", "auth_rate_limits", "compute_profiles"):
-            if conn.execute("SELECT 1 FROM sqlite_master WHERE name=?", (table,)).fetchone():
-                conn.execute(f"DELETE FROM {table}")
         admin = usersvc.create_user(conn, "admin_ssrf", "password123", role="admin")
         editor = usersvc.create_user(conn, "editor_ssrf", "password123", role="editor")
         pid = conn.execute(
-            "INSERT INTO projects(name, root_dir, owner_id) VALUES ('SSRF Proj', '/tmp/ssrf', ?)",
-            (admin["id"],),
+            "INSERT INTO projects(name, root_dir, owner_id) VALUES ('SSRF Proj', ?, ?)",
+            (str(tmp_path / "ssrf"), admin["id"]),
         ).lastrowid
         conn.execute(
             "INSERT INTO project_members(project_id, user_id, role) VALUES (?, ?, 'editor')",
@@ -166,8 +165,8 @@ def _setup_auth_editor(monkeypatch) -> tuple[TestClient, int]:
         ("https://cgnat.example.com/v1", "100.64.0.1"),
     ],
 )
-def test_non_admin_benchmark_rejects_loopback_and_private_urls(monkeypatch, url, ip):
-    client, pid = _setup_auth_editor(monkeypatch)
+def test_non_admin_benchmark_rejects_loopback_and_private_urls(monkeypatch, tmp_path, url, ip):
+    client, pid = _setup_auth_editor(monkeypatch, tmp_path)
     monkeypatch.setattr(socket, "getaddrinfo", lambda host, port, **kw: _addrinfo(ip, port))
     started: list = []
     monkeypatch.setattr(benchmod, "start_benchmark", lambda *a, **k: started.append(a) or {"started": True})
@@ -189,8 +188,8 @@ def test_non_admin_benchmark_rejects_loopback_and_private_urls(monkeypatch, url,
         ("https://cgnat.example.com/v1", "100.64.0.1"),
     ],
 )
-def test_non_admin_evaluate_rejects_loopback_and_private_urls(monkeypatch, url, ip):
-    client, pid = _setup_auth_editor(monkeypatch)
+def test_non_admin_evaluate_rejects_loopback_and_private_urls(monkeypatch, tmp_path, url, ip):
+    client, pid = _setup_auth_editor(monkeypatch, tmp_path)
     monkeypatch.setattr(socket, "getaddrinfo", lambda host, port, **kw: _addrinfo(ip, port))
     started: list = []
     monkeypatch.setattr(evmod, "start_evaluation", lambda *a, **k: started.append(a) or {"started": True})
@@ -201,8 +200,8 @@ def test_non_admin_evaluate_rejects_loopback_and_private_urls(monkeypatch, url, 
     assert started == []
 
 
-def test_non_admin_routes_allow_admin_configured_local_profile(monkeypatch):
-    client, pid = _setup_auth_editor(monkeypatch)
+def test_non_admin_routes_allow_admin_configured_local_profile(monkeypatch, tmp_path):
+    client, pid = _setup_auth_editor(monkeypatch, tmp_path)
     monkeypatch.setattr(socket, "getaddrinfo", lambda host, port, **kw: _addrinfo("127.0.0.1", port))
     profilestore.insert({
         "name": "admin-local-vllm",
