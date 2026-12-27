@@ -317,6 +317,8 @@ function AnnotationStudio() {
               onDraftConfirmed={drafts.setConfirmed}
               onDraftReject={(id) => void drafts.reject(id)}
               onMove={ann.moveBlock}
+              onUpdateBlock={tables.moveBox}
+              canvasImageSize={previewSize}
               onReorderReset={ann.reorderReset}
               colorFor={ann.colorFor}
               projectId={projectId !== '' ? projectId : undefined}

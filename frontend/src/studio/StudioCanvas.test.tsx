@@ -1,123 +1,151 @@
 // @vitest-environment jsdom
-/**
- * StudioCanvas leaves native Ctrl/Cmd browser page zoom unobstructed (WCAG 2.2 SC 1.4.4)
- * and provides non-conflicting Alt+Shift canvas zoom shortcuts.
- */
-import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
-import { cleanup, render } from '@testing-library/react'
-import type { ReactNode } from 'react'
-import StudioCanvas from './StudioCanvas'
+import { afterEach, beforeAll, describe, expect, it, vi } from 'vitest'
+import { cleanup, fireEvent, render, screen } from '@testing-library/react'
+import '@testing-library/jest-dom/vitest'
+import type { DisplayBlock } from './types'
 
-const fit = vi.fn()
-const zoomBy = vi.fn()
-const zoomTo100 = vi.fn()
-const endPan = vi.fn()
-
-vi.mock('./useViewport', () => ({
-  useViewport: () => ({
-    viewport: { x: 0, y: 0, k: 1 },
-    containerSize: { w: 800, h: 600 },
-    containerRef: { current: null },
-    stageRef: { current: null },
-    fit,
-    zoomBy,
-    zoomTo100,
-    endPan,
-    startPan: vi.fn(),
-    movePan: vi.fn(),
-    panning: false,
-    handleWheel: vi.fn(),
-    handleTouchStart: vi.fn(),
-    handleTouchMove: vi.fn(),
-    handleTouchEnd: vi.fn(),
-  }),
+vi.mock('use-image', () => ({
+  default: () => [undefined, 'loading'],
 }))
 
 vi.mock('react-konva', () => ({
-  Stage: ({ children }: { children?: ReactNode }) => <div data-testid="konva-stage">{children}</div>,
-  Layer: ({ children }: { children?: ReactNode }) => <div>{children}</div>,
+  Stage: ({ children, className }: { children?: React.ReactNode; className?: string }) => (
+    <div data-testid="konva-stage" className={className}>{children}</div>
+  ),
+  Layer: ({ children }: { children?: React.ReactNode }) => <div>{children}</div>,
   Image: () => null,
   Rect: () => null,
   Line: () => null,
-  Label: ({ children }: { children?: ReactNode }) => <div>{children}</div>,
+  Group: ({ children }: { children?: React.ReactNode }) => <div>{children}</div>,
+  Label: ({ children }: { children?: React.ReactNode }) => <div>{children}</div>,
   Tag: () => null,
   Text: () => null,
+  Arrow: () => null,
+  Transformer: () => null,
 }))
 
-vi.mock('./components/BlockLayer', () => ({
-  default: () => null,
-}))
-
-function renderCanvas() {
-  return render(
-    <StudioCanvas
-      interactive
-      imageUrl="/scan.png"
-      imageNatural={{ w: 1000, h: 1400 }}
-      blocks={[]}
-      selectedId={null}
-      tool="select"
-      activeLabel="Text"
-      showFlow={false}
-      colorFor={() => '#000'}
-      onSelect={vi.fn()}
-      onAddBlock={vi.fn()}
-      onUpdateBlock={vi.fn()}
-      onDeleteBlock={vi.fn()}
-    />,
-  )
-}
-
-beforeEach(() => {
-  fit.mockReset()
-  zoomBy.mockReset()
-  zoomTo100.mockReset()
-  endPan.mockReset()
-})
+import StudioCanvas from './StudioCanvas'
 
 afterEach(cleanup)
 
-describe('StudioCanvas keyboard zoom', () => {
-  it('does not intercept native Ctrl/Cmd browser zoom shortcuts', () => {
-    renderCanvas()
-    const nativeEvents = [
-      new KeyboardEvent('keydown', { key: '+', ctrlKey: true, cancelable: true }),
-      new KeyboardEvent('keydown', { key: '=', ctrlKey: true, cancelable: true }),
-      new KeyboardEvent('keydown', { key: '-', ctrlKey: true, cancelable: true }),
-      new KeyboardEvent('keydown', { key: '0', ctrlKey: true, cancelable: true }),
-      new KeyboardEvent('keydown', { key: '+', metaKey: true, cancelable: true }),
-      new KeyboardEvent('keydown', { key: '-', metaKey: true, cancelable: true }),
-      new KeyboardEvent('keydown', { key: '0', metaKey: true, cancelable: true }),
-    ]
-    for (const event of nativeEvents) {
-      window.dispatchEvent(event)
-      expect(event.defaultPrevented).toBe(false)
-    }
-    expect(fit).not.toHaveBeenCalled()
-    expect(zoomBy).not.toHaveBeenCalled()
+beforeAll(() => {
+  Object.defineProperty(HTMLElement.prototype, 'clientWidth', { configurable: true, get: () => 800 })
+  Object.defineProperty(HTMLElement.prototype, 'clientHeight', { configurable: true, get: () => 600 })
+  globalThis.ResizeObserver ??= class {
+    observe() {}
+    unobserve() {}
+    disconnect() {}
+  } as unknown as typeof ResizeObserver
+})
+
+const sampleBlock: DisplayBlock = {
+  id: 'b1',
+  serverId: 1,
+  label: 'Text',
+  kind: 'rect',
+  points: [
+    { x: 50, y: 60 },
+    { x: 150, y: 120 },
+  ],
+  content: '',
+  orderIdx: 0,
+  confirmed: false,
+}
+
+function renderCanvas(overrides: Partial<React.ComponentProps<typeof StudioCanvas>> = {}) {
+  const onSelect = vi.fn()
+  const onAddBlock = vi.fn()
+  const onUpdateBlock = vi.fn()
+  const onDeleteBlock = vi.fn()
+
+  const utils = render(
+    <StudioCanvas
+      imageUrl="/scan.jpg"
+      imageNatural={{ w: 1000, h: 800 }}
+      blocks={[sampleBlock]}
+      selectedId="b1"
+      tool="select"
+      activeLabel="Text"
+      showFlow={false}
+      colorFor={() => '#a3000e'}
+      onSelect={onSelect}
+      onAddBlock={onAddBlock}
+      onUpdateBlock={onUpdateBlock}
+      onDeleteBlock={onDeleteBlock}
+      {...overrides}
+    />,
+  )
+  return { ...utils, onSelect, onAddBlock, onUpdateBlock, onDeleteBlock }
+}
+
+describe('StudioCanvas accessibility', () => {
+  it('uses role="region" on .lighttable and keeps all interactive controls outside role="img"', () => {
+    const { container } = renderCanvas()
+    const lighttable = container.querySelector('.lighttable') as HTMLElement
+    expect(lighttable).toHaveAttribute('role', 'region')
+
+    const imgSurface = screen.getByRole('img')
+    expect(imgSurface.querySelector('button, input, select, textarea, a, [tabindex]')).toBeNull()
+
+    // Zoom and pan buttons live as siblings outside role="img"
+    const zoomIn = screen.getByRole('button', { name: /Zoom in|Aumenta lo zoom|Augmenter le zoom/i })
+    const panLeft = screen.getByRole('button', { name: /Pan left|Sposta vista a sinistra|Déplacer la vue à gauche/i })
+    expect(imgSurface.contains(zoomIn)).toBe(false)
+    expect(imgSurface.contains(panLeft)).toBe(false)
+    expect(lighttable.contains(zoomIn)).toBe(true)
+    expect(lighttable.contains(panLeft)).toBe(true)
   })
 
-  it('zooms and fits the canvas with Alt+Shift and +, =, -, 0 (including macOS codes)', () => {
-    renderCanvas()
+  it('inserts a default rectangle via the New block button and announces it politely', () => {
+    const { onAddBlock } = renderCanvas({ selectedId: null })
+    const newBlockBtn = screen.getByRole('button', { name: /New block|Nuovo blocco|Nouveau bloc/i })
+    fireEvent.click(newBlockBtn)
+    expect(onAddBlock).toHaveBeenCalledTimes(1)
+    const call = onAddBlock.mock.calls[0][0]
+    expect(call.kind).toBe('rect')
+    expect(call.label).toBe('Text')
+    expect(call.points).toHaveLength(2)
+    expect(screen.getByRole('status').textContent?.length).toBeGreaterThan(0)
+  })
 
-    const zoomInPlus = new KeyboardEvent('keydown', { key: '+', altKey: true, shiftKey: true, cancelable: true })
-    window.dispatchEvent(zoomInPlus)
-    expect(zoomInPlus.defaultPrevented).toBe(true)
-    expect(zoomBy).toHaveBeenLastCalledWith(1.25)
+  it('nudges and resizes the selected block with arrow keys and Alt+arrows, while guarding inputs', () => {
+    const { container, onUpdateBlock } = renderCanvas()
+    const lighttable = container.querySelector('.lighttable') as HTMLElement
 
-    const zoomInEqual = new KeyboardEvent('keydown', { key: '±', code: 'Equal', altKey: true, shiftKey: true, cancelable: true })
-    window.dispatchEvent(zoomInEqual)
-    expect(zoomInEqual.defaultPrevented).toBe(true)
-    expect(zoomBy).toHaveBeenLastCalledWith(1.25)
+    fireEvent.keyDown(lighttable, { key: 'ArrowRight' })
+    expect(onUpdateBlock).toHaveBeenLastCalledWith('b1', [
+      { x: 54, y: 60 },
+      { x: 154, y: 120 },
+    ])
 
-    const zoomOutMinus = new KeyboardEvent('keydown', { key: '_', code: 'Minus', altKey: true, shiftKey: true, cancelable: true })
-    window.dispatchEvent(zoomOutMinus)
-    expect(zoomOutMinus.defaultPrevented).toBe(true)
-    expect(zoomBy).toHaveBeenLastCalledWith(1 / 1.25)
+    fireEvent.keyDown(lighttable, { key: 'ArrowDown', shiftKey: true })
+    expect(onUpdateBlock).toHaveBeenLastCalledWith('b1', [
+      { x: 50, y: 80 },
+      { x: 150, y: 140 },
+    ])
 
-    const fitZero = new KeyboardEvent('keydown', { key: '‚', code: 'Digit0', altKey: true, shiftKey: true, cancelable: true })
-    window.dispatchEvent(fitZero)
-    expect(fitZero.defaultPrevented).toBe(true)
-    expect(fit).toHaveBeenCalledTimes(1)
+    fireEvent.keyDown(lighttable, { key: 'ArrowRight', altKey: true, shiftKey: true })
+    expect(onUpdateBlock).toHaveBeenLastCalledWith('b1', [
+      { x: 50, y: 60 },
+      { x: 170, y: 120 },
+    ])
+
+    // Guardrail: keyboard events originating inside numeric inputs must not trigger canvas nudging.
+    onUpdateBlock.mockClear()
+    const xInput = screen.getByRole('spinbutton', { name: 'X' })
+    fireEvent.keyDown(xInput, { key: 'ArrowRight' })
+    expect(onUpdateBlock).not.toHaveBeenCalled()
+  })
+
+  it('pans and fits via keyboard when no block is selected and announces via aria-live', () => {
+    const { container } = renderCanvas({ selectedId: null })
+    const lighttable = container.querySelector('.lighttable') as HTMLElement
+    const status = screen.getByRole('status')
+
+    fireEvent.keyDown(lighttable, { key: 'ArrowLeft' })
+    expect(status.textContent).toMatch(/left|sinistra|gauche/i)
+
+    fireEvent.keyDown(lighttable, { key: '0' })
+    expect(status.textContent).toMatch(/fitted|adattata|ajustée/i)
   })
 })

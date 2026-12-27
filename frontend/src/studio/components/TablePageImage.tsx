@@ -1,7 +1,10 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
-import { IconFit, IconMinus, IconPlus, IconScan, IconTable } from '../../app/icons'
+import { IconScan, IconTable } from '../../app/icons'
 import { useI18n } from '../../i18n'
 import { API_BASE } from '../../lib/endpoints'
+import { clampViewport } from '../canvasGeometry'
+import { useKeyboardPan } from '../useKeyboardPan'
+import ViewportControls from './ViewportControls'
 
 interface ImageView {
   x: number
@@ -44,6 +47,7 @@ export default function TablePageImage({
   const [view, setView] = useState<ImageView>({ x: 0, y: 0, scale: 1 })
   const [tileView, setTileView] = useState(view)
   const [dragging, setDragging] = useState(false)
+  const [announcement, setAnnouncement] = useState('')
 
   // The caller often passes a new object at every render: the value is what counts.
   useEffect(() => {
@@ -131,7 +135,7 @@ export default function TablePageImage({
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [focusKey, natural.w, natural.h, size.w, size.h])
 
-  const zoomAt = (factor: number, point?: { x: number; y: number }) => {
+  const zoomAt = useCallback((factor: number, point?: { x: number; y: number }) => {
     const rect = viewport.current?.getBoundingClientRect()
     if (!rect) return
     const focus = point ?? { x: size.w / 2, y: size.h / 2 }
@@ -145,9 +149,50 @@ export default function TablePageImage({
         y: focus.y - localY * (scale / current.scale),
       }
     })
-  }
+  }, [size.h, size.w])
   const zoomAtRef = useRef(zoomAt)
   zoomAtRef.current = zoomAt
+
+  const panBy = useCallback((dx: number, dy: number) => {
+    if (!dx && !dy) return
+    setView((current) => {
+      const next = { x: current.x + dx, y: current.y + dy, scale: current.scale }
+      if (natural.w > 0 && natural.h > 0 && size.w > 0 && size.h > 0) {
+        const clamped = clampViewport({ x: next.x, y: next.y, k: next.scale }, size, natural)
+        return { x: clamped.x, y: clamped.y, scale: clamped.k }
+      }
+      return next
+    })
+    if (dx > 0) setAnnouncement(t('canvas.announcePanLeft'))
+    else if (dx < 0) setAnnouncement(t('canvas.announcePanRight'))
+    else if (dy > 0) setAnnouncement(t('canvas.announcePanUp'))
+    else if (dy < 0) setAnnouncement(t('canvas.announcePanDown'))
+  }, [natural, size, t])
+
+  const handleZoomOut = useCallback(() => {
+    zoomAt(0.8)
+    setAnnouncement(t('canvas.announceZoom', { pct: Math.round(Math.max(0.06, Math.min(12, view.scale * 0.8)) * 100) }))
+  }, [t, view.scale, zoomAt])
+
+  const handleZoomIn = useCallback(() => {
+    zoomAt(1.25)
+    setAnnouncement(t('canvas.announceZoom', { pct: Math.round(Math.max(0.06, Math.min(12, view.scale * 1.25)) * 100) }))
+  }, [t, view.scale, zoomAt])
+
+  const handleFit = useCallback(() => {
+    fit()
+    if (natural.w > 0 && natural.h > 0 && size.w > 0 && size.h > 0) {
+      const pct = Math.round(Math.min(size.w / natural.w, size.h / natural.h) * 0.96 * 100)
+      setAnnouncement(t('canvas.announceFit', { pct }))
+    }
+  }, [fit, natural.h, natural.w, size.h, size.w, t])
+
+  const onViewportKeyDown = useKeyboardPan({
+    onPan: panBy,
+    onFit: handleFit,
+    onZoomIn: handleZoomIn,
+    onZoomOut: handleZoomOut,
+  })
 
   // React listens to wheel passively: the React handler's preventDefault is not enough to stop
   // Chrome's page zoom. These native listeners are non-passive and turn the pinch into a zoom of
@@ -291,19 +336,29 @@ export default function TablePageImage({
           </div>
         )}
         {!onModeChange && <span className="mr-auto" />}
-        <button type="button" className="btn btn-sm" title={t('table.zoomOut')} aria-label={t('table.zoomOut')} onClick={() => zoomAt(0.8)}><IconMinus size={12} /></button>
-        <span className="mono w-12 text-center text-[11px]">{Math.round(view.scale * 100)}%</span>
-        <button type="button" className="btn btn-sm" title={t('table.zoomIn')} aria-label={t('table.zoomIn')} onClick={() => zoomAt(1.25)}><IconPlus size={12} /></button>
-        <button type="button" className="btn btn-sm" title={t('table.fitTitle')} aria-label={t('table.fitTitle')} onClick={fit}><IconFit size={12} /></button>
+        <ViewportControls
+          variant="inline"
+          scale={view.scale}
+          onZoomOut={handleZoomOut}
+          onZoomIn={handleZoomIn}
+          onFit={handleFit}
+          onPan={panBy}
+          zoomOutLabel={t('table.zoomOut')}
+          zoomInLabel={t('table.zoomIn')}
+          fitTitle={t('table.fitTitle')}
+        />
       </div>
       <div
         ref={viewport}
+        aria-label={t('table.pageImage')}
+        tabIndex={0}
         className={`relative min-h-0 flex-1 overflow-hidden bg-[color:var(--color-fill-2)] ${dragging ? 'cursor-grabbing' : 'cursor-grab'}`}
         style={{ touchAction: 'none' }}
         onPointerDown={onPointerDown}
         onPointerMove={onPointerMove}
         onPointerUp={endDrag}
         onPointerCancel={endDrag}
+        onKeyDown={onViewportKeyDown}
       >
         <img
             data-fade
@@ -351,6 +406,9 @@ export default function TablePageImage({
             <span className="absolute -top-5 left-0 whitespace-nowrap bg-[#a3000e] px-1 text-[10px] font-semibold text-white">{focus.label}</span>
           </div>
         )}
+      </div>
+      <div role="status" aria-live="polite" aria-atomic="true" className="sr-only">
+        {announcement}
       </div>
     </section>
   )

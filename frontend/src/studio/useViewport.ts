@@ -14,6 +14,7 @@ interface UseViewportReturn {
   fit: () => void
   zoomTo100: () => void
   zoomBy: (factor: number) => void
+  panBy: (dx: number, dy: number) => void
   onWheel: (e: Konva.KonvaEventObject<WheelEvent>) => void
   startPan: (e: PanEvent) => void
   updatePan: () => void
@@ -100,6 +101,14 @@ export function useViewport(imageNatural: { w: number; h: number }, resetKey = '
   }, [containerSize, imageNatural, setViewport])
 
   const zoomBy = useCallback((factor: number) => zoomAt(factor), [zoomAt])
+  const panBy = useCallback((dx: number, dy: number) => {
+    if (!dx && !dy) return
+    setViewport((current) => clampViewport(
+      { k: current.k, x: current.x + dx, y: current.y + dy },
+      containerSize,
+      imageNatural,
+    ))
+  }, [containerSize, imageNatural, setViewport])
   const zoomTo100 = useCallback(() => {
     if (imageNatural.w <= 0 || imageNatural.h <= 0) return
     setViewport(
@@ -215,6 +224,7 @@ export function useViewport(imageNatural: { w: number; h: number }, resetKey = '
     fit,
     zoomTo100,
     zoomBy,
+    panBy,
     onWheel,
     startPan,
     updatePan,
