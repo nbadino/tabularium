@@ -13,7 +13,7 @@ import { apiGet, apiPost } from '../lib/api'
 import { POLLING_QUERY_DEFAULTS, queryKeys } from '../lib/queries'
 import type { BenchStatus, BenchmarkReport, BenchmarkTarget } from '../lib/types'
 import type { ModelItem } from '../app/models/registry'
-import { ErrorNotice, Field, Module, Notice, Loading, PageHeader, Badge } from '../app/ui'
+import { ErrorNotice, Field, InfoTip, Module, Notice, Loading, PageHeader, Badge } from '../app/ui'
 import { useProjects, useRouteProjectId, writeActiveProject } from '../app/activeProject'
 import { useInference } from '../app/inference'
 import { useModelNames } from '../app/models/names'
@@ -320,7 +320,7 @@ export default function BenchmarkPage() {
             if (ranked.length === 0 && failedRows.length === 0) return null
             const gold = report?.gold_pages ?? status?.gold_pages
             const tip = (label: string, title: string) => (
-              <span className="cursor-help underline decoration-dotted underline-offset-2" title={title}>{label}</span>
+              <InfoTip label={label} tip={title} />
             )
             return (
             <Module tab={t('benchmark.results')} aux={<span className="text-[11px]">{gold != null ? tn('benchmark.goldCount', gold) : ''}</span>}>
