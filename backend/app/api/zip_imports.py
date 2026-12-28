@@ -4,19 +4,17 @@ from __future__ import annotations
 
 import asyncio
 import threading
-import time
-import uuid
 from typing import Annotated, Literal
 
 from fastapi import APIRouter, Depends, HTTPException, Query, Request
 from pydantic import BaseModel, Field, StringConstraints
 from starlette.requests import ClientDisconnect
 
-from ..adapters import collections as collectionstore
 from ..errors import AppError
 from ..services import auth as authsvc
 from ..services import zip_import
 from ..services.i18n import msg, parse_lang
+from ._import_jobs import ImportJobRegistry, validate_collection_target
 from .deps import ResourceRead, ResourceWrite
 
 router = APIRouter(
@@ -24,28 +22,7 @@ router = APIRouter(
     dependencies=[Depends(authsvc.get_current_user)],
 )
 
-_jobs: dict[str, dict] = {}
-_jobs_lock = threading.Lock()
-_JOB_TTL_SECONDS = 3600.0
-_MAX_RECENT_JOBS_PER_PROJECT = 20
-
-
-def _prune_jobs_locked(project_id: int, now: float | None = None) -> None:
-    """Keep all running jobs and at most _MAX_RECENT_JOBS_PER_PROJECT recent finished jobs per project."""
-    cutoff = (time.time() if now is None else now) - _JOB_TTL_SECONDS
-    finished = [
-        (jid, job)
-        for jid, job in _jobs.items()
-        if job.get("project_id") == project_id and job.get("status") != "running"
-    ]
-    finished.sort(
-        key=lambda pair: float(pair[1].get("updated_at") or pair[1].get("created_at") or 0.0),
-        reverse=True,
-    )
-    for idx, (jid, job) in enumerate(finished):
-        ts = float(job.get("updated_at") or job.get("created_at") or 0.0)
-        if idx >= _MAX_RECENT_JOBS_PER_PROJECT or ts < cutoff:
-            _jobs.pop(jid, None)
+_registry = ImportJobRegistry(not_found_code="zip_job_not_found")
 
 
 class ZipUploadIn(BaseModel):
@@ -167,11 +144,7 @@ def inspect_upload(
 
 def _run_job(job_id: str, project_id: int, upload_id: str, payload: ZipImportIn, lang: str) -> None:
     def progress(phase: str, current: int, total: int) -> None:
-        with _jobs_lock:
-            if job_id in _jobs:
-                _jobs[job_id].update(
-                    phase=phase, current=current, total=total, updated_at=time.time()
-                )
+        _registry.update(job_id, phase=phase, current=current, total=total)
 
     try:
         report = zip_import.run_import(
@@ -186,24 +159,12 @@ def _run_job(job_id: str, project_id: int, upload_id: str, payload: ZipImportIn,
             lang=lang,
             on_progress=progress,
         )
+        outcome: dict = {"status": "done", "report": report}
     except zip_import.UploadError as exc:
-        with _jobs_lock:
-            if job_id in _jobs:
-                _jobs[job_id].update(
-                    status="failed", error=msg(exc.code, lang, **exc.params), updated_at=time.time()
-                )
-            _prune_jobs_locked(project_id)
-        return
+        outcome = {"status": "failed", "error": msg(exc.code, lang, **exc.params)}
     except Exception as exc:  # noqa: BLE001  (the job must end with a state the UI can show)
-        with _jobs_lock:
-            if job_id in _jobs:
-                _jobs[job_id].update(status="failed", error=str(exc), updated_at=time.time())
-            _prune_jobs_locked(project_id)
-        return
-    with _jobs_lock:
-        if job_id in _jobs:
-            _jobs[job_id].update(status="done", report=report, updated_at=time.time())
-        _prune_jobs_locked(project_id)
+        outcome = {"status": "failed", "error": str(exc)}
+    _registry.complete(project_id, job_id, **outcome)
 
 
 @router.post("/api/projects/{project_id}/zip-uploads/{upload_id}/import")
@@ -215,13 +176,7 @@ def import_upload(
     _auth: ResourceWrite,
 ) -> dict:
     lang = _lang(request)
-    if payload.collection_id is not None and payload.collection_name:
-        raise AppError(422, "zip_target_ambiguous")
-    if (
-        payload.collection_id is not None
-        and collectionstore.get(project_id, payload.collection_id) is None
-    ):
-        raise AppError(404, "collection_not_found")
+    validate_collection_target(project_id, payload.collection_id, payload.collection_name)
     try:
         # Refuse at once what the job would refuse: an unknown, incomplete or
         # already imported archive, or one over a global limit.
@@ -229,23 +184,7 @@ def import_upload(
         filename = zip_import.upload_filename(project_id, upload_id)
     except zip_import.UploadError as exc:
         raise _refusal(exc, lang) from exc
-    job_id = uuid.uuid4().hex
-    now = time.time()
-    with _jobs_lock:
-        _prune_jobs_locked(project_id, now=now)
-        _jobs[job_id] = {
-            "id": job_id,
-            "project_id": project_id,
-            "filename": filename,
-            "status": "running",
-            "phase": "extracting",
-            "current": 0,
-            "total": 0,
-            "report": None,
-            "error": None,
-            "created_at": now,
-            "updated_at": now,
-        }
+    job_id = _registry.create(project_id, filename=filename, phase="extracting")
     threading.Thread(
         target=_run_job, args=(job_id, project_id, upload_id, payload, lang), daemon=True
     ).start()
@@ -259,16 +198,7 @@ def list_import_jobs(
     _auth: ResourceRead,
 ) -> dict:
     _project_or_404(project_id)
-    with _jobs_lock:
-        _prune_jobs_locked(project_id)
-        items = [dict(job) for job in _jobs.values() if job.get("project_id") == project_id]
-    items.sort(
-        key=lambda j: (
-            0 if j.get("status") == "running" else 1,
-            -float(j.get("updated_at") or j.get("created_at") or 0.0),
-        )
-    )
-    return {"items": items}
+    return {"items": _registry.list_for_project(project_id)}
 
 
 @router.get("/api/projects/{project_id}/zip-jobs/{job_id}")
@@ -278,9 +208,4 @@ def import_job(
     request: Request,
     _auth: ResourceRead,
 ) -> dict:
-    with _jobs_lock:
-        job = _jobs.get(job_id)
-        job = dict(job) if job else None
-    if not job or job.get("project_id") != project_id:
-        raise AppError(404, "zip_job_not_found")
-    return job
+    return _registry.get(project_id, job_id)

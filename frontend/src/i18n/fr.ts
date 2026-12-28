@@ -2803,6 +2803,8 @@ export const fr: Dict = {
     aria: 'Page avec {n} blocs annotés. La liste des calques, dans la colonne de droite, est l’équivalent navigable au clavier de ce canvas.',
     polygonHint:
       'Clic pour ajouter des sommets · Double-clic ou Entrée pour fermer · Échap pour annuler',
+    polygonEditHint:
+      'Faites glisser un sommet pour remodeler · Cliquez un milieu pour ajouter · Suppr retire le point',
     selectHint:
       'Faites glisser ou utilisez les flèches sur un bloc · Alt+flèches redimensionne · Espace déplace la page',
     rectHint:
@@ -2857,6 +2859,25 @@ export const fr: Dict = {
     announceBlockAdded: 'Bloc ajouté : {label}',
     announceBlockMoved: 'Bloc déplacé en X {x}, Y {y}',
     announceBlockResized: 'Bloc redimensionné à {w} × {h}',
+    vertexCounter: 'Sommet {n} / {total}',
+    vertexGroup: 'Coordonnées du sommet actif',
+    vertexX: 'X du sommet',
+    vertexY: 'Y du sommet',
+    moveVertexLeft: 'Déplacer le sommet à gauche',
+    moveVertexRight: 'Déplacer le sommet à droite',
+    moveVertexUp: 'Déplacer le sommet vers le haut',
+    moveVertexDown: 'Déplacer le sommet vers le bas',
+    addVertex: 'Ajouter un point',
+    addVertexTitle: 'Insérer un nouveau sommet après le point actif',
+    deleteVertex: 'Supprimer le point',
+    deleteVertexTitle: 'Supprimer le sommet actif (Suppr)',
+    minVerticesHint: 'Un polygone doit conserver au moins 3 sommets',
+    announceVertexSelected: 'Sommet {n} sur {total} sélectionné en X {x}, Y {y}',
+    announceVertexMoved: 'Sommet {n} déplacé en X {x}, Y {y}',
+    announceVertexAdded: 'Sommet {n} ajouté ({total} sommets)',
+    announceVertexDeleted: 'Sommet supprimé ({total} sommets restants)',
+    announceMinVertices:
+      'Impossible de supprimer le sommet : un polygone nécessite au moins 3 sommets',
     splitterControls: 'Contrôles de redimensionnement : {label}',
     splitterNarrower: 'Réduire la largeur du panneau',
     splitterWider: 'Augmenter la largeur du panneau',

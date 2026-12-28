@@ -8,7 +8,6 @@
 #               --gpu-memory-utilization: with the draft active vLLM also allocates
 #               the draft's weights inside it, so the KV cache shrinks.
 set -euo pipefail
-ROOT="$(cd "$(dirname "$0")/.." && pwd)"
 REPO="${TABULARIUM_TRAIN_REPO:-/home/cappannonno/MonkeyOCRv2}"
 ENV_DIR="${TABULARIUM_TRAIN_PYTHON:+$(dirname "$(dirname "$TABULARIUM_TRAIN_PYTHON")")}"
 ENV_DIR="${ENV_DIR:-/home/cappannonno/anaconda3/envs/MonkeyOCRv2Parsing}"
