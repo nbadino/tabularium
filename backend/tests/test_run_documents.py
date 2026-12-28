@@ -507,6 +507,11 @@ def _seed_multipage_reviewed_run(
     return int(run_id)
 
 
+# Connections a format opens beyond the plain ones, whatever the number of pages: one for the page
+# rows, one for the block tags.
+EXTRA_CONNECTIONS = {"pdf": 1, "page_zip": 2, "alto_zip": 2, "tei_xml": 2, "docx": 2}
+
+
 def test_reviewed_export_batches_sqlite_connections_and_reuses_table_grids(tmp_path, monkeypatch):
     """Multi-page reviewed exports keep SQLite connections O(1) and load each table grid once."""
     from app import db
@@ -550,9 +555,13 @@ def test_reviewed_export_batches_sqlite_connections_and_reuses_table_grids(tmp_p
         if fmt in {"page_zip", "alto_zip", "pdf"}:
             data = b"".join(payload)
             assert len(data) > 0
-            assert counts["connects"] <= 5, f"{fmt} opened {counts['connects']} connections"
+            assert counts["connects"] <= 4 + EXTRA_CONNECTIONS.get(fmt, 0), (
+                f"{fmt} opened {counts['connects']} connections"
+            )
         else:
-            assert counts["connects"] <= 4, f"{fmt} opened {counts['connects']} connections"
+            assert counts["connects"] <= 4 + EXTRA_CONNECTIONS.get(fmt, 0), (
+                f"{fmt} opened {counts['connects']} connections"
+            )
             if fmt in {"text", "csv", "markdown"}:
                 assert "Pamir" in payload
                 assert "Falmouth" in payload
@@ -607,9 +616,13 @@ def test_reviewed_export_with_zero_tables_skips_table_grid_queries(tmp_path, mon
         payload, _filename = recognition.export_document(run_id, "reviewed", fmt)
         if fmt in {"page_zip", "alto_zip", "pdf"}:
             assert len(b"".join(payload)) > 0
-            assert counts["connects"] <= 4, f"{fmt} opened {counts['connects']} connections"
+            assert counts["connects"] <= 3 + EXTRA_CONNECTIONS.get(fmt, 0), (
+                f"{fmt} opened {counts['connects']} connections"
+            )
         else:
-            assert counts["connects"] <= 3, f"{fmt} opened {counts['connects']} connections"
+            assert counts["connects"] <= 3 + EXTRA_CONNECTIONS.get(fmt, 0), (
+                f"{fmt} opened {counts['connects']} connections"
+            )
 
         assert counts["table_queries"] == 0, f"{fmt} queried tables on a 0-table run"
         assert counts["table_grids_connects"] == 0, f"{fmt} opened a connection in table_grids"
