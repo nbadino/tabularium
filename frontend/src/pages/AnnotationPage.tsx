@@ -168,6 +168,10 @@ function AnnotationStudio() {
       labelToast.show(tn('annotate.draftsAutoConfirmedToast', count)),
     onError: setError,
   })
+  const confirmedBlockServerIds = new Set(
+    ann.blocks.map((b) => b.serverId).filter((x): x is number => x != null),
+  )
+  const hasPendingDrafts = blocks.drafts.some((d) => !confirmedBlockServerIds.has(d.serverId))
   const selectedDraft = ann.selectedId?.startsWith('draft-')
     ? (blocks.drafts.find((d) => `draft-${d.serverId}` === ann.selectedId) ?? null)
     : null
@@ -513,7 +517,7 @@ function AnnotationStudio() {
               ? 'hidden'
               : isCompact && allPanes
                 ? 'flex w-full min-w-0 flex-col bg-[color:var(--color-sheet)] p-3'
-                : `flex min-w-0 flex-col overflow-y-auto bg-[color:var(--color-sheet)] p-3 ${allPanes ? 'shrink-0' : 'flex-1'}`
+                : `flex min-w-0 flex-col overflow-y-auto bg-[color:var(--color-sheet)] p-3 ${allPanes ? 'shrink-0' : 'flex-1'}${hasPendingDrafts ? ' scroll-pad-sticky-bar' : ''}`
           }
           style={!isCompact && allPanes ? { width: layout.contentWidth } : undefined}
         >

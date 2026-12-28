@@ -226,4 +226,63 @@ describe('Layout', () => {
     expect(screen.getByRole('main')).toHaveClass('app-main-canvas')
     expect(document.title).toBe('Studio — Tabularium')
   })
+
+  it('syncs --sticky-header-h via ResizeObserver, gates duplicate writes, and cleans up', () => {
+    let observerCallback: ResizeObserverCallback | null = null
+    const observe = vi.fn()
+    const disconnect = vi.fn()
+    class MockResizeObserver {
+      constructor(cb: ResizeObserverCallback) {
+        observerCallback = cb
+      }
+      observe = observe
+      unobserve = vi.fn()
+      disconnect = disconnect
+    }
+    const origResizeObserver = globalThis.ResizeObserver
+    globalThis.ResizeObserver = MockResizeObserver as unknown as typeof ResizeObserver
+    const setPropertySpy = vi.spyOn(document.documentElement.style, 'setProperty')
+
+    try {
+      const { unmount } = renderAt('/projects/3')
+      expect(observe).toHaveBeenCalledTimes(1)
+      const header = screen.getByRole('banner')
+      expect(observe).toHaveBeenCalledWith(header)
+
+      const triggerResize = (height: number) => {
+        observerCallback?.(
+          [
+            {
+              target: header,
+              contentRect: { height } as DOMRectReadOnly,
+              borderBoxSize: [{ blockSize: height, inlineSize: 1200 }] as ResizeObserverSize[],
+              contentBoxSize: [{ blockSize: height, inlineSize: 1200 }] as ResizeObserverSize[],
+              devicePixelContentBoxSize: [],
+            },
+          ],
+          {} as ResizeObserver,
+        )
+      }
+
+      triggerResize(92.4)
+      expect(document.documentElement.style.getPropertyValue('--sticky-header-h')).toBe('92px')
+      expect(setPropertySpy).toHaveBeenCalledTimes(1)
+
+      // Same rounded height must not trigger another style write.
+      triggerResize(92.2)
+      expect(setPropertySpy).toHaveBeenCalledTimes(1)
+
+      // Header growing to 3 rows updates the custom property.
+      triggerResize(128.6)
+      expect(document.documentElement.style.getPropertyValue('--sticky-header-h')).toBe('129px')
+      expect(setPropertySpy).toHaveBeenCalledTimes(2)
+
+      unmount()
+      expect(disconnect).toHaveBeenCalledTimes(1)
+      expect(document.documentElement.style.getPropertyValue('--sticky-header-h')).toBe('')
+    } finally {
+      setPropertySpy.mockRestore()
+      globalThis.ResizeObserver = origResizeObserver
+    }
+  })
 })

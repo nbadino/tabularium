@@ -442,7 +442,7 @@ export default function SearchPage() {
                 {selected && (
                   <aside
                     aria-label={t('search.preview')}
-                    className="sticky top-14 z-10 min-w-0 bg-[color:var(--color-sheet)] pb-2 lg:order-last"
+                    className="min-w-0 bg-[color:var(--color-sheet)] pb-2 lg:sticky lg:top-[calc(var(--sticky-header-h,52px)+var(--focus-clearance,12px))] lg:z-10 lg:order-last"
                   >
                     <div className="mb-2 flex flex-wrap items-center justify-between gap-2">
                       <span className="mono min-w-0 truncate text-[12px]">
@@ -780,7 +780,7 @@ export default function SearchPage() {
                     aria-label={t('search.preview')}
                     className="flex min-w-0 flex-col bg-[color:var(--color-fill)]/50 lg:col-span-5"
                   >
-                    <div className="sticky top-14 flex flex-col">
+                    <div className="flex flex-col lg:sticky lg:top-[calc(var(--sticky-header-h,52px)+var(--focus-clearance,12px))]">
                       <div className="flex flex-wrap items-center justify-between gap-2 border-b border-[color:var(--color-rule)] bg-[color:var(--color-fill)] px-3 py-2">
                         <span className="mono min-w-0 truncate text-[12px] font-medium">
                           {pageLabel(activeReplace.item)}

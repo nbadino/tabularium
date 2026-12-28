@@ -253,6 +253,7 @@ export default function TableSeriesPage() {
               ) : (
                 <DataTable
                   caption={t('tableSeries.preview')}
+                  stickyHeader
                   wrapperClassName="max-h-[60vh] overflow-auto border border-[color:var(--color-rule)]"
                   className="border-collapse text-left text-[12px]"
                 >

@@ -119,10 +119,17 @@
     color-scheme: light;
     /* The digits of the data line up in columns: it is a measuring surface. */
     font-variant-numeric: tabular-nums;
+    /* Shared sticky region offsets for WCAG 2.2 SC 2.4.11 Focus Not Obscured (Technique C43).
+       Static fallbacks apply before Layout's ResizeObserver measures the live header height. */
+    --sticky-header-h: 52px;
+    --sticky-thead-h: 36px;
+    --sticky-bar-h: 60px;
+    --focus-clearance: 12px;
   }
 
   html {
     -webkit-text-size-adjust: 100%;
+    scroll-padding-top: calc(var(--sticky-header-h, 52px) + var(--focus-clearance, 12px));
   }
 
   body {
@@ -950,6 +957,9 @@
     text-transform: uppercase;
     white-space: nowrap;
   }
+  :is(.overflow-auto, .overflow-y-auto, .overflow-x-auto):has(> .dtable) {
+    scroll-padding-top: calc(var(--sticky-thead-h, 36px) + var(--focus-clearance, 12px));
+  }
   /* The first column almost always carries the row's identity (the ship, the port): it bears the
      weight, the others stay for reading. */
   .dtable tbody td:first-child {
@@ -1280,6 +1290,12 @@
     position: sticky;
     top: 0;
   }
+  .scroll-pad-sticky-thead {
+    scroll-padding-top: calc(var(--sticky-thead-h, 36px) + var(--focus-clearance, 12px));
+  }
+  .scroll-pad-sticky-bar {
+    scroll-padding-top: calc(var(--sticky-bar-h, 60px) + var(--focus-clearance, 12px));
+  }
   .app-header[data-scrolled] {
     box-shadow: 0 6px 16px -10px rgb(17 17 17 / 0.28);
   }
@@ -1296,6 +1312,9 @@
     overflow-y: auto;
   }
   @media (max-width: 640px), (max-height: 480px) {
+    html {
+      scroll-padding-top: 0;
+    }
     .app-header-sticky {
       position: relative;
       top: auto;
