@@ -1,150 +1,307 @@
-# Tabularium
+---
+title: Tabularium
+hide:
+  - navigation
+  - toc
+---
 
-**State-of-the-art OCR for historical documents, made simple for researchers.**
-Recognize your archive with the best open-weight models, correct the results,
-and fine-tune a model on your own pages, all from one app and without writing
-a line of code.
+<div class="tb-home">
+  <div class="tb-hero">
+    <div class="tb-lamp" aria-hidden="true"></div>
 
+    <nav aria-label="Page sections">
+      <a href="#plan">The plan</a>
+      <a href="#example">Example</a>
+      <a href="#capabilities">Capabilities</a>
+      <a href="#structure">Structure</a>
+      <a href="#get-started">Get started</a>
+    </nav>
 
-![Table workspace: a borderless sea-borne trade table, scan on the left, its corrected grid on the right](screenshots/table-workspace.jpg)
+    <button type="button" class="tb-mark" aria-label="Replay the logo animation">
+      <svg class="tb-hero-svg is-playing" viewBox="2 2 28 28" aria-hidden="true">
+        <path class="tb-whole" d="M2 2h28v8.6H2zM2 12.4h8.4v7.7H2zM21.6 12.4H30v7.7h-8.4zM2 21.9h8.4V30H2zM21.6 21.9H30V30h-8.4zM12.2 12.4h7.6V30h-7.6z" />
+        <g class="tb-parts">
+          <rect class="tb-cell" style="--i:0" x="2" y="2" width="8.4" height="8.6" />
+          <rect class="tb-cell" style="--i:1" x="12.2" y="2" width="7.6" height="8.6" />
+          <rect class="tb-cell" style="--i:2" x="21.6" y="2" width="8.4" height="8.6" />
+          <rect class="tb-cell" style="--i:3" x="2" y="12.4" width="8.4" height="7.7" />
+          <rect class="tb-cell" style="--i:4" x="12.2" y="12.4" width="7.6" height="7.7" />
+          <rect class="tb-cell" style="--i:5" x="21.6" y="12.4" width="8.4" height="7.7" />
+          <rect class="tb-cell" style="--i:6" x="2" y="21.9" width="8.4" height="8.1" />
+          <rect class="tb-cell" style="--i:7" x="12.2" y="21.9" width="7.6" height="8.1" />
+          <rect class="tb-cell" style="--i:8" x="21.6" y="21.9" width="8.4" height="8.1" />
+          <rect class="tb-join-left" x="9.6" y="2" width="3.4" height="8.6" />
+          <rect class="tb-join-right" x="19" y="2" width="3.4" height="8.6" />
+          <rect class="tb-join-down" x="12.2" y="19.3" width="7.6" height="3.4" />
+        </g>
+      </svg>
+    </button>
 
-*A page of the 1912–13 Annual Statement of Sea-borne Trade, recognized and then
-corrected in Tabularium: 68 × 12 cells, 672 of 677 verified, 24 of 25 column
-sums adding up.*
+    <div class="tb-title">
+      <h1>Tabularium</h1>
+      <p>State-of-the-art OCR and fine-tuning for historical documents, made simple for researchers.</p>
+      <div class="tb-cta">
+        <a class="tb-btn tb-btn--primary" href="guide/installation/">Install Tabularium</a>
+        <a class="tb-btn" href="models/">Supported models</a>
+        <a class="tb-btn" href="https://github.com/nbadino/tabularium" target="_blank" rel="noreferrer">GitHub</a>
+      </div>
+    </div>
+  </div>
 
-## Why
+  <section class="tb-w tb-project" aria-labelledby="tb-project-heading">
+    <h2 id="tb-project-heading">The project</h2>
+    <div>
+      <p>Tabularium is an open-source application you install on your own server. It recognizes the text and tables of scanned pages with open-weight models. You correct the results in the same interface and can fine-tune a model on the corrected pages without writing a line of code.</p>
+      <p>The name comes from the <em>Tabularium</em> of ancient Rome, the public archive that housed the state’s <em>tabulae</em>: its records and its tables.</p>
+    </div>
+  </section>
 
-Document AI moves fast. Every few months a new open-weight OCR model beats the
-last one, and each comes with its own serving stack, prompt format, output
-conventions and training recipe. For a historian, an archivist or a
-computational social scientist, the gap between "this model is state of the
-art" and "this model is reading my archive" is weeks of engineering.
+  <section class="tb-plan" id="plan" aria-labelledby="tb-plan-heading">
+    <div class="tb-w">
+      <h2 id="tb-plan-heading">The plan</h2>
+      <p class="tb-lead">Each cell of the logo is a step. Both paths share the reviewed pages and can be followed independently.</p>
+      <div class="tb-plan-body">
+        <div class="tb-map" aria-hidden="true">
+          <div data-cell="pages" style="grid-area: pages">Pages</div>
+          <div data-cell="read" style="grid-area: read">Recognize</div>
+          <div data-cell="review" style="grid-area: review" data-lit="">Review</div>
+          <div data-cell="train" style="grid-area: train" data-off="">Train</div>
+          <div data-cell="export" style="grid-area: export">Export</div>
+          <div data-cell="evaluate" style="grid-area: evaluate" data-off="">Evaluate</div>
+        </div>
+        <div>
+          <div class="tb-seg" role="group" aria-label="Workflow path">
+            <button type="button" data-path="read" aria-pressed="true">Read an archive</button>
+            <button type="button" data-path="train" aria-pressed="false">Fine-tune a model</button>
+          </div>
+          <ol class="tb-steps">
+            <li><button type="button" data-cell="pages"><b>Import the pages</b><span>Images, PDFs, ZIP archives, IIIF manifests, or PAGE/ALTO/METS XML. Folders become collections.</span></button></li>
+            <li><button type="button" data-cell="read"><b>Recognize</b><span>The chosen model reads the selected pages. Sessions run in the background and survive closing the browser.</span></button></li>
+            <li><button type="button" data-cell="review" class="is-active"><b>Review</b><span>Polygons, reading order, text, merged cells, and RTL scripts. Results stay drafts until verified.</span></button></li>
+            <li><button type="button" data-cell="export"><b>Export or deposit</b><span>Searchable PDF, Markdown, text, CSV, JSON, assembled tables, or Zenodo Frictionless packages.</span></button></li>
+          </ol>
+        </div>
+      </div>
+    </div>
+  </section>
 
-Historical sources make it harder still. Old typefaces, faded ink, curved
-pages, dense multi-column layouts and tables with no ruling lines are exactly
-where off-the-shelf models stumble, and where a small amount of fine-tuning on
-your own pages pays off the most.
+  <section class="tb-example" id="example" aria-labelledby="tb-example-heading">
+    <div class="tb-w">
+      <h2 id="tb-example-heading">Example</h2>
+      <p class="tb-lead">This table records the value of the sea-borne trade of Aden in pounds (1912–13 <em>Annual Statement of Sea-borne Trade</em>). The second digit of the first total is smudged in print and can read as 2 or 3; the sums confirm the 2. Edit any cell to recompute all 15 column sums live.</p>
+      <div class="tb-sheet" role="region" aria-label="Scan and editable transcription" tabindex="0">
+        <div>
+          <div class="tb-scan">
+            <img src="assets/aden-trade.jpg" width="1740" height="735" alt="Printed table on yellowed paper: imports and exports of Aden from 1908-09 to 1912-13, merchandise, treasure and totals">
+            <i hidden aria-hidden="true"></i>
+          </div>
+          <table>
+            <colgroup>
+              <col style="width: 17%">
+              <col style="width: 21.4%">
+              <col span="5">
+            </colgroup>
+            <thead>
+              <tr>
+                <td colspan="2"></td>
+                <th scope="col">1908-09</th>
+                <th scope="col">1909-10</th>
+                <th scope="col">1910-11</th>
+                <th scope="col">1911-12</th>
+                <th scope="col">1912-13</th>
+              </tr>
+            </thead>
+            <tbody data-aden-body></tbody>
+          </table>
+        </div>
+      </div>
+      <div class="tb-sums">
+        <p role="status" data-sums-status>
+          <b data-sums-head>15 of 15 sums match</b>
+          <span data-sums-detail>Totals are recalculated for every column as you edit.</span>
+        </p>
+        <button type="button" class="tb-btn tb-btn--sm" data-aden-reset hidden>Reset</button>
+      </div>
+    </div>
+  </section>
 
-Tabularium closes that gap:
+  <section class="tb-capabilities" id="capabilities" aria-labelledby="tb-capabilities-heading">
+    <div class="tb-w">
+      <h2 id="tb-capabilities-heading">Capabilities</h2>
+      <p class="tb-lead">One quiet workspace from raw scans to verified corpora, reproducible deposits, and custom checkpoints.</p>
+      <ul class="tb-cap-grid">
+        <li>
+          <b>Local, cloud, and hosted inference</b>
+          <p>Run models on NVIDIA or Apple Silicon hardware, rent GPUs on Vast.ai, RunPod, or Modal, connect over SSH, or use hosted OCR APIs with your own encrypted key. Persistent sessions keep running if you close the browser.</p>
+        </li>
+        <li>
+          <b>Annotation Studio</b>
+          <p>Edit layout boxes and polygons, reading order, right-to-left scripts, and multi-select regions alongside the scan. Keyboard-first navigation, undo/redo, live team presence, and transcription rules stay in view.</p>
+        </li>
+        <li>
+          <b>Tables and arithmetic checks</b>
+          <p>A spreadsheet workspace built for dense, borderless historical tables: drifting columns, merged cells, phantom-column handling, provenance tracking, and live column-sum verification.</p>
+        </li>
+        <li>
+          <b>Search and review-by-doubt queue</b>
+          <p>Full-text search across every page and table in your archive, paired with a structured queue that surfaces low-confidence readings and multi-model disagreements for targeted human verification.</p>
+        </li>
+        <li>
+          <b>Assembled tables and Zenodo deposits</b>
+          <p>Stitch multi-page tables into continuous series and export searchable PDFs, Markdown, CSV, JSON, or Frictionless Data packages ready for Zenodo archival deposit.</p>
+        </li>
+        <li>
+          <b>IIIF and standard XML import</b>
+          <p>Pull folios directly from library IIIF manifests or ingest existing PAGE, ALTO, and METS XML archives alongside images, multi-page PDFs, and structured ZIP folders.</p>
+        </li>
+        <li>
+          <b>Python and R API tokens</b>
+          <p>Automate uploads, recognition runs, verification status, and dataset exports from research notebooks using scoped, hashed personal API tokens.</p>
+        </li>
+        <li>
+          <b>Fine-tuning and benchmarks</b>
+          <p>Export datasets in each model’s exact format, run LoRA or full training with official recipes and VRAM checks, and evaluate checkpoints on held-out pages with IoU, reading order, TEDS, CER, and WER.</p>
+        </li>
+        <li>
+          <b>Multi-user research teams</b>
+          <p>Role-based access (admin, editor, viewer), invite links, per-project sharing, annotator-to-reviewer workflows, and a multilingual interface in English, Italian, and French.</p>
+        </li>
+      </ul>
+    </div>
+  </section>
 
-- **Simple**: pick a model and where it runs (your laptop or a rented GPU),
-  then recognize, review and export. Runtimes install themselves.
-- **State of the art**: it drives each model with its official prompts,
-  pipeline and training recipe, so you get the result the authors measured
-  rather than an approximation.
-- **Model-agnostic**: your annotations are stored independently of any model.
-  When a better model comes out, add it and keep everything you have done.
-- **No GPU? No problem**: rent one on Vast.ai, RunPod or Modal, or use any
-  server you can reach over SSH. Tabularium sets it up, serves the model and
-  stops it when you switch inference off, all from the interface.
-- **Built for research teams**: multi-user from day one. Share projects, assign
-  pages to annotators and reviewers, and see who is working where, live.
-- **Yours**: self-hosted. Your scans and annotations stay on your server, and
-  go to a GPU only when you decide to send them.
+  <section class="tb-w" id="structure" aria-labelledby="tb-structure-heading">
+    <h2 id="tb-structure-heading">Structure</h2>
+    <p class="tb-lead">Annotations are stored in a format that does not depend on any model. You can switch models without losing your corrections.</p>
+    <div class="tb-arch">
+      <div>
+        <h3>Your server</h3>
+        <ul>
+          <li>
+            <b>Web interface</b>
+            Shared projects and team review in English, French, or Italian
+          </li>
+          <li>
+            <b>Tabularium service</b>
+            Page preparation, model control, and training monitoring
+          </li>
+          <li>
+            <b>SQLite database and files</b>
+            Scans, blocks, tables, and verified corrections
+          </li>
+        </ul>
+      </div>
+      <div class="tb-link" aria-hidden="true">
+        <div>
+          Pages to read
+          <svg viewBox="0 0 100 9" preserveAspectRatio="none">
+            <path d="M0 4.5H100M93 .8 100 4.5 93 8.2" fill="none" stroke="currentColor" vector-effect="non-scaling-stroke" />
+          </svg>
+        </div>
+        <div>
+          Draft to check
+          <svg viewBox="0 0 100 9" preserveAspectRatio="none">
+            <path d="M100 4.5H0M7 .8 0 4.5 7 8.2" fill="none" stroke="currentColor" vector-effect="non-scaling-stroke" />
+          </svg>
+        </div>
+      </div>
+      <div class="tb-out">
+        <h3>Model execution</h3>
+        <ul>
+          <li>
+            <b>This machine</b>
+            NVIDIA card or Apple Silicon
+          </li>
+          <li>
+            <b>A rented GPU</b>
+            Vast.ai, RunPod, Modal
+          </li>
+          <li>
+            <b>Your compute server</b>
+            Any host reachable over SSH
+          </li>
+          <li>
+            <b>A hosted API</b>
+            With your own key
+          </li>
+        </ul>
+      </div>
+    </div>
+  </section>
 
-> *Tabularium*: the public archive where ancient Rome kept its *tabulae*,
-> the records **and** the tables.
+  <section class="tb-start" id="get-started" aria-labelledby="tb-start-heading">
+    <div class="tb-w">
+      <h2 id="tb-start-heading">Get started</h2>
+      <p class="tb-lead">Start locally in minutes, or connect a remote GPU when your corpus grows.</p>
+      <div class="tb-start-grid">
+        <a class="tb-start-card" href="guide/installation/">
+          <b>Install Tabularium</b>
+          <span>Set up locally with no GPU required.</span>
+        </a>
+        <a class="tb-start-card" href="models/">
+          <b>Supported models</b>
+          <span>What runs where, and official recipe status.</span>
+        </a>
+        <a class="tb-start-card" href="guide/cloud-gpus/">
+          <b>Cloud GPUs</b>
+          <span>Vast.ai, RunPod, Modal, and SSH hosts.</span>
+        </a>
+        <a class="tb-start-card" href="guide/training/">
+          <b>Fine-tune a model</b>
+          <span>LoRA and full training recipes per model.</span>
+        </a>
+        <a class="tb-start-card" href="guide/iiif/">
+          <b>Import via IIIF</b>
+          <span>Bring in folios directly from library manifests.</span>
+        </a>
+        <a class="tb-start-card" href="guide/deposit/">
+          <b>Prepare a deposit</b>
+          <span>Package verified tables for Zenodo.</span>
+        </a>
+        <a class="tb-start-card" href="guide/api/">
+          <b>Python and R API</b>
+          <span>Script archives and exports with API tokens.</span>
+        </a>
+        <a class="tb-start-card" href="guide/collaboration/">
+          <b>Teams and review</b>
+          <span>Roles, sharing, and live studio collaboration.</span>
+        </a>
+      </div>
+    </div>
+  </section>
 
-## Two paths, use one or both
-
-```
-Inference     import scans → choose a model → recognize → review → export
-Fine-tuning   correct pages → build dataset → train → evaluate → recognize with your model
-```
-
-Many projects only ever need inference. When the base model isn't good enough
-on your sources, the pages you corrected along the way are already your
-training set.
-
-## Features
-
-**Inference**
-- Bulk recognition of scans and multi-page PDFs in persistent sessions that
-  keep running if you close the browser.
-- Runs on this machine (NVIDIA, or Apple Silicon for MLX-ported models) or on
-  external GPU providers: **Vast.ai, RunPod, Modal** or any SSH host. Pick a
-  GPU, and Tabularium sets up the server and tunnel; stopping inference stops
-  the instance you rented, so you aren't billed for idle time. Each option says
-  *before* you click whether it can host the chosen model.
-- **LlamaIndex OCRia-1** is also available as a hosted OCR provider with the
-  user's own LlamaCloud key stored in the backend vault, including native tier,
-  effort, table-quality, language, image, output and job-control settings.
-- A CPU OCR engine for when you have no GPU at all.
-- Export as a searchable PDF (the scans with the text underneath, to search
-  and copy in any PDF reader), Markdown, plain text, CSV or JSON, either the
-  raw model output or your corrected version.
-
-**Review and annotation**
-- A studio for layout blocks, reading order and transcription, with
-  project-specific labels and transcription rules.
-- A spreadsheet-style workspace for tables, including the hard ones: no ruling
-  lines, drifting columns, merged cells, arithmetic checks on column sums.
-- Model output is a **draft** until someone confirms it; reports always say how
-  much is still unverified.
-
-**Fine-tuning and evaluation**
-- One-click datasets in the exact format each model's official trainer
-  expects, split by page.
-- Training with each model's official defaults (LoRA or full), a separate view for new
-  runs and run history, loss charts and logs on demand. A VRAM check blocks configurations
-  that cannot fit the selected GPU.
-- Benchmarks of several models, or several checkpoints, on your own approved
-  pages: layout IoU, reading order, TEDS for tables, CER/WER for text.
-
-**Fine-tuning on rented GPUs**
-- Training can run on this machine or on a remote GPU (SSH, Vast.ai, RunPod),
-  with the same live logs and charts.
-
-**Multi-user, for research teams**
-- One instance for the whole lab: admin / editor / viewer roles, invitations
-  by link, and per-project sharing with edit or read-only access.
-- Annotator → reviewer workflow per page: submit, request changes, approve,
-  with a personal "to annotate / to review" queue.
-- Live presence in the studio: see who is on the same page, and get their
-  changes without reloading.
-- Interface in English, Italian and French.
-
-| Recognize | Review | Annotate |
-|---|---|---|
-| ![Recognize](screenshots/recognize.jpg) | ![Results](screenshots/results.jpg) | ![Annotation studio](screenshots/annotation-studio.jpg) |
-
-## Get started
-
-<div class="grid cards" markdown>
-
-- **[Install Tabularium](guide/installation.md)**: four commands, no GPU needed.
-- **[Supported models](models.md)**: what runs where, and how verified it is.
-- **[Rent a GPU](guide/cloud-gpus.md)**: Vast.ai, RunPod, Modal, SSH.
-- **[Fine-tune a model](guide/training.md)**: official recipes per model.
-
+  <section class="tb-end" aria-labelledby="tb-principles-heading">
+    <div class="tb-w">
+      <h2 id="tb-principles-heading">Principles</h2>
+      <dl>
+        <div>
+          <dt>Model-independent data</dt>
+          <dd>Coordinates are stored in pixels of the scan. They are converted to the model’s format at export.</dd>
+        </div>
+        <div>
+          <dt>Human verification</dt>
+          <dd>A model’s proposal is used for training only after a person confirms it.</dd>
+        </div>
+        <div>
+          <dt>Confirmed deletion</dt>
+          <dd>Every operation that can remove work asks for confirmation.</dd>
+        </div>
+        <div>
+          <dt>Official recipes</dt>
+          <dd>Prompts, coordinates, and training scripts follow each model’s original repository.</dd>
+        </div>
+      </dl>
+      <footer>
+        <span>
+          <svg width="18" height="18" viewBox="0 0 32 32" aria-hidden="true">
+            <path d="M2 2h28v8.6H2zM2 12.4h8.4v7.7H2zM21.6 12.4H30v7.7h-8.4zM2 21.9h8.4V30H2zM21.6 21.9H30V30h-8.4zM12.2 12.4h7.6V30h-7.6z" />
+          </svg>
+          Tabularium, MIT License © Nicolò Badino
+        </span>
+        <a href="guide/installation/">Documentation</a>
+        <a href="https://github.com/nbadino/tabularium" target="_blank" rel="noreferrer">Source code</a>
+        <a href="https://github.com/nbadino/tabularium/blob/main/CITATION.cff" target="_blank" rel="noreferrer">Cite</a>
+      </footer>
+    </div>
+  </section>
 </div>
-
-### Workspace presentation
-
-Work pages use plain section headings and a readable content width. Recognition history,
-run comparisons, generated files and checkpoint paths open on request. Training leads with
-metrics and charts; logs remain available through an explicit control. Studio and table
-editors retain the full workspace width.
-
-Archive and registry searches cover every page, with additional rows loaded on request.
-Results keep all recognition runs in one selector. Benchmark page selection starts with ready
-pages and can also show pages needing review. These presentation choices preserve bulk actions,
-verification requirements and model-specific configuration.
-
-Local model setup reconciles startup progress with the verified active endpoint on the same
-model and port. Server logs stay available on request after startup. Model-specific settings
-keep official parameter names in tooltips alongside localized labels. Invalid invitation links
-include a return to the application.
-
-Real GPU workflow evidence: [Vast.ai trial, 22 October 2026](VAST_WORKFLOW_TRIAL_20261022.md).
-
-### Automatic comparison on the training GPU
-
-Automatic MonkeyOCRv2 training compares the base and fine-tuned checkpoints sequentially
-on the same rented GPU, using the run’s frozen held-out samples, before downloading the model
-and releasing the instance. The monitor shows progress and metric deltas, with logs on demand.
-Training success and comparison success are reported separately. See
-[the comparison workflow](TRAINING_COMPARISON_20261023.md).
-
-Approval verifies table content as well as layout. Dataset coverage is checked before GPU rental;
-see [the approved-table workflow repair](APPROVAL_EXPORT_REPAIR_20261023.md).

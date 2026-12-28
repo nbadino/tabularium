@@ -14,6 +14,9 @@ exclude_docs: |
 
 theme:
   name: material
+  logo: assets/favicon.svg
+  favicon: assets/favicon.svg
+  font: false
   features:
     - navigation.instant
     - navigation.tabs
@@ -23,18 +26,17 @@ theme:
     - content.code.copy
     - content.action.edit
   palette:
-    - media: "(prefers-color-scheme: light)"
-      scheme: default
-      primary: brown
-      accent: amber
-      toggle: { icon: material/brightness-7, name: Dark mode }
-    - media: "(prefers-color-scheme: dark)"
-      scheme: slate
-      primary: brown
-      accent: amber
-      toggle: { icon: material/brightness-4, name: Light mode }
+    - scheme: default
+      primary: custom
+      accent: custom
   icon:
     repo: fontawesome/brands/github
+
+extra_css:
+  - stylesheets/tabularium.css
+
+extra_javascript:
+  - javascripts/tabularium.js
 
 markdown_extensions:
   - admonition
