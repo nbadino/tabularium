@@ -111,4 +111,95 @@ describe('BlockGeometryControls', () => {
       { x: 60, y: 60 },
     ])
   })
+
+  it('displays active-vertex controls, nudges/clamps only the active vertex, and enforces min 3 vertices', () => {
+    const onUpdateBlock = vi.fn()
+    const onSelectVertex = vi.fn()
+    const onAnnounce = vi.fn()
+    const quadPoly: DisplayBlock = {
+      ...polyBlock,
+      points: [
+        { x: 10, y: 10 },
+        { x: 110, y: 10 },
+        { x: 110, y: 110 },
+        { x: 10, y: 110 },
+      ],
+    }
+
+    render(
+      <BlockGeometryControls
+        block={quadPoly}
+        imageNatural={{ w: 200, h: 200 }}
+        activeVertexIndex={1}
+        step={5}
+        onSelectVertex={onSelectVertex}
+        onUpdateBlock={onUpdateBlock}
+        onAnnounce={onAnnounce}
+      />,
+    )
+
+    expect(screen.getByText(/2 \/ 4/)).toBeInTheDocument()
+
+    // Nudge active vertex right by 5px.
+    fireEvent.click(
+      screen.getByRole('button', {
+        name: /Nudge vertex right|Sposta vertice a destra|Déplacer le sommet à droite/i,
+      }),
+    )
+    expect(onUpdateBlock).toHaveBeenLastCalledWith('b2', [
+      { x: 10, y: 10 },
+      { x: 115, y: 10 },
+      { x: 110, y: 110 },
+      { x: 10, y: 110 },
+    ])
+
+    // Numeric X input clamps to image bounds.
+    const vxInput = screen.getByRole('spinbutton', { name: /Vertex X|X vertice|X du sommet/i })
+    fireEvent.change(vxInput, { target: { value: '999' } })
+    expect(onUpdateBlock).toHaveBeenLastCalledWith('b2', [
+      { x: 10, y: 10 },
+      { x: 200, y: 10 },
+      { x: 110, y: 110 },
+      { x: 10, y: 110 },
+    ])
+
+    // Add point inserts midpoint after vertex 1 and selects vertex 2.
+    fireEvent.click(
+      screen.getByRole('button', { name: /Add point|Aggiungi punto|Ajouter un point/i }),
+    )
+    expect(onUpdateBlock).toHaveBeenLastCalledWith('b2', [
+      { x: 10, y: 10 },
+      { x: 110, y: 10 },
+      { x: 110, y: 60 },
+      { x: 110, y: 110 },
+      { x: 10, y: 110 },
+    ])
+    expect(onSelectVertex).toHaveBeenCalledWith(2)
+
+    // Delete point removes vertex 1 when 4 vertices exist.
+    const deleteBtn = screen.getByRole('button', {
+      name: /Delete point|Elimina punto|Supprimer le point/i,
+    })
+    expect(deleteBtn).not.toBeDisabled()
+    fireEvent.click(deleteBtn)
+    expect(onUpdateBlock).toHaveBeenLastCalledWith('b2', [
+      { x: 10, y: 10 },
+      { x: 110, y: 110 },
+      { x: 10, y: 110 },
+    ])
+
+    // With only 3 vertices, Delete point is disabled.
+    cleanup()
+    render(
+      <BlockGeometryControls
+        block={polyBlock}
+        imageNatural={{ w: 200, h: 200 }}
+        activeVertexIndex={0}
+        onUpdateBlock={onUpdateBlock}
+      />,
+    )
+    expect(
+      screen.getByRole('button', { name: /Delete point|Elimina punto|Supprimer le point/i }),
+    ).toBeDisabled()
+  })
 })

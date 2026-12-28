@@ -207,3 +207,80 @@ it('assembled tables: the choices made on screen are those of the exported file'
     '/projects/3/table-series/abc/export?format=xlsx&verified_only=false&continuations=false',
   )
 })
+
+it('assembled tables: initial load uses bundled preview in one request, switching fetches targeted preview', async () => {
+  const firstPreview = {
+    columns: ['Port', 'Ship'],
+    rows: [
+      {
+        page_id: 7,
+        block_id: 12,
+        rel_path: 'p7.png',
+        pdf_page: null,
+        page_no: null,
+        table_row: 2,
+        verified: true,
+        cells: ['Havre', 'Oregon'],
+      },
+    ],
+  }
+  const secondPreview = {
+    columns: ['Name', 'Rank'],
+    rows: [
+      {
+        page_id: 9,
+        block_id: 21,
+        rel_path: 'p9.png',
+        pdf_page: null,
+        page_no: null,
+        table_row: 2,
+        verified: true,
+        cells: ['Smith', 'Mate'],
+      },
+    ],
+  }
+  h.answer = (url) => {
+    if (url.includes('/table-series?')) {
+      return {
+        items: [
+          {
+            id: 'abc',
+            columns: ['Port', 'Ship'],
+            titled: true,
+            tables: 2,
+            pages: 2,
+            rows: 9,
+            verified_tables: 1,
+            continuations: 1,
+            continuation_rows: 4,
+          },
+          {
+            id: 'def',
+            columns: ['Name', 'Rank'],
+            titled: true,
+            tables: 1,
+            pages: 1,
+            rows: 3,
+            verified_tables: 1,
+            continuations: 0,
+            continuation_rows: 0,
+          },
+        ],
+        preview: firstPreview,
+      }
+    }
+    return secondPreview
+  }
+  open('/projects/3/tables')
+  expect(await screen.findByRole('cell', { name: 'Oregon' })).toBeInTheDocument()
+  expect(h.urls).toEqual([
+    '/projects/3/table-series?verified_only=false&include_preview=true&continuations=true',
+  ])
+
+  fireEvent.click(screen.getByRole('radio', { name: /Name, Rank/ }))
+  expect(await screen.findByRole('cell', { name: 'Smith' })).toBeInTheDocument()
+  expect(h.urls).toEqual([
+    '/projects/3/table-series?verified_only=false&include_preview=true&continuations=true',
+    '/projects/3/table-series/def?verified_only=false&continuations=true',
+  ])
+})

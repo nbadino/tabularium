@@ -338,3 +338,123 @@ def test_prefill_applies_the_guard_and_records_the_repair(tmp_path, monkeypatch)
             "profile_default": True,
             "declares_columns": True,
         }
+
+
+def test_cover_index_handles_multi_row_spans_and_merges():
+    # Two-row header where "Name" spans both header rows and "Tonnage" spans
+    # two subcolumns with duplicated leaf header "Tons". A body cell in the
+    # partner column spans 2 rows; the duplicate column is empty and must merge.
+    cells = [
+        {"r": 0, "c": 0, "rowspan": 2, "colspan": 1, "text": "Name"},
+        {"r": 0, "c": 1, "rowspan": 1, "colspan": 2, "text": "Tonnage"},
+        {"r": 1, "c": 1, "rowspan": 1, "colspan": 1, "text": "Tons"},
+        {"r": 1, "c": 2, "rowspan": 1, "colspan": 1, "text": "Tons"},
+        {"r": 2, "c": 0, "rowspan": 2, "colspan": 1, "text": "Ship A"},
+        {"r": 2, "c": 1, "rowspan": 2, "colspan": 1, "text": "1200"},
+        {"r": 2, "c": 2, "rowspan": 1, "colspan": 1, "text": ""},
+        {"r": 3, "c": 2, "rowspan": 1, "colspan": 1, "text": ""},
+        {"r": 4, "c": 0, "rowspan": 1, "colspan": 1, "text": "Ship B"},
+        {"r": 4, "c": 1, "rowspan": 1, "colspan": 1, "text": "1500"},
+        {"r": 4, "c": 2, "rowspan": 1, "colspan": 1, "text": ""},
+    ]
+    grid = {"rows": 5, "cols": 3, "header_rows": 2, "cells": cells}
+    out = tg.guard_grid(grid)
+    assert out["cols"] == 2
+    assert out["structure_repairs"] == [
+        {
+            "rule": "column_merged",
+            "reason": "duplicate_header",
+            "col": 1,
+            "header": ["Tonnage Tons", "Tonnage Tons"],
+            "rows": [],
+        }
+    ]
+    top_span = next(c for c in out["cells"] if c["r"] == 0 and c["c"] == 1)
+    assert top_span["colspan"] == 1
+
+
+def test_cover_index_overlapping_spans_keep_first_match_order():
+    first = {"r": 0, "c": 0, "rowspan": 2, "colspan": 2, "text": "First"}
+    second = {"r": 1, "c": 1, "rowspan": 1, "colspan": 1, "text": "Second"}
+    cover = tg._build_cover_index([first, second], rows=3, cols=3)
+    assert tg._cover_at(cover, 0, 0) is first
+    assert tg._cover_at(cover, 1, 1) is first
+    assert tg._cover_at(cover, 2, 2) is None
+
+
+def test_cover_index_clamps_out_of_bounds_and_oversized_spans():
+    neg_partial = {"r": -2, "c": -1, "rowspan": 4, "colspan": 3, "text": "NegPartial"}
+    oversized = {"r": 2, "c": 1, "rowspan": 10_000_000, "colspan": 10_000_000, "text": "Huge"}
+    outside = {"r": 10, "c": 10, "rowspan": 2, "colspan": 2, "text": "Outside"}
+    zero_span = {"r": 0, "c": 2, "rowspan": 0, "colspan": 1, "text": "Zero"}
+    cover = tg._build_cover_index([neg_partial, oversized, outside, zero_span], rows=4, cols=3)
+    assert len(cover) == 4 and all(len(row) == 3 for row in cover)
+    assert tg._cover_at(cover, 0, 0) is neg_partial
+    assert tg._cover_at(cover, 1, 1) is neg_partial
+    assert tg._cover_at(cover, 2, 1) is oversized
+    assert tg._cover_at(cover, 3, 2) is oversized
+    assert tg._cover_at(cover, 0, 2) is None
+    assert tg._cover_at(cover, -1, 0) is None
+    assert tg._cover_at(cover, 0, -1) is None
+    assert tg._cover_at(cover, 4, 0) is None
+    assert tg._cover_at(cover, 0, 3) is None
+
+
+def _make_large_mergeable_grid(rows: int, cols: int) -> dict:
+    base = list(HEADER)
+    headers: list[str] = []
+    # Duplicate three headers so guard_grid performs multiple merge passes.
+    dup_at = {1, 4, 7}
+    idx = 0
+    while len(headers) < cols:
+        h = base[idx] if idx < len(base) else f"Col{idx}"
+        headers.append(h)
+        if idx in dup_at and len(headers) < cols:
+            headers.append(h)
+        idx += 1
+    empty_cols = {c for c in range(1, cols) if headers[c] == headers[c - 1]}
+    cells = [{"r": 0, "c": c, "rowspan": 1, "colspan": 1, "text": h} for c, h in enumerate(headers)]
+    for r in range(1, rows):
+        for c in range(cols):
+            cells.append(
+                {
+                    "r": r,
+                    "c": c,
+                    "rowspan": 1,
+                    "colspan": 1,
+                    "text": "" if c in empty_cols else f"v{r}_{c}",
+                }
+            )
+    return {"rows": rows, "cols": cols, "cells": cells}
+
+
+def test_multi_column_merge_on_large_grid_uses_linear_coverage_lookups(columns, monkeypatch):
+    rows, cols = 100, 20
+    grid = _make_large_mergeable_grid(rows, cols)
+
+    build_calls = 0
+    lookup_calls = 0
+    real_build = tg._build_cover_index
+    real_cover_at = tg._cover_at
+
+    def counting_build(cells, r, c):
+        nonlocal build_calls
+        build_calls += 1
+        return real_build(cells, r, c)
+
+    def counting_cover_at(cover, r, c):
+        nonlocal lookup_calls
+        lookup_calls += 1
+        return real_cover_at(cover, r, c)
+
+    monkeypatch.setattr(tg, "_build_cover_index", counting_build)
+    monkeypatch.setattr(tg, "_cover_at", counting_cover_at)
+
+    out = tg.guard_grid(grid, columns)
+    merges = [r for r in out["structure_repairs"] if r["rule"] == "column_merged"]
+    assert len(merges) == 3
+    assert out["cols"] == cols - 3
+    # Built once initially + once per dropped column.
+    assert build_calls == 1 + len(merges)
+    # Each _cover_at is O(1); total calls stay linear in rows * merges (far below R^2 * C).
+    assert lookup_calls < (len(merges) + 1) * rows * cols
