@@ -1,7 +1,9 @@
 from __future__ import annotations
 
+import csv
 import io
 import json
+import logging
 import zipfile
 from pathlib import Path
 from xml.etree import ElementTree as ET
@@ -852,3 +854,52 @@ def test_project_and_run_export_api_tei_docx_and_filters(tmp_path):
         assert rr_docx.status_code == 200, rr_docx.text
         with zipfile.ZipFile(io.BytesIO(rr_docx.content)) as zf:
             assert "word/document.xml" in zf.namelist()
+
+
+def test_project_export_csv_headers_and_missing_image_pdf_fallback(tmp_path, monkeypatch, caplog):
+    from app.services import pages as pagesvc
+    from app.services import project_export
+
+    with TestClient(app) as client:
+        pid, p1_id, _p2_id, col_a_id = _seed_project(client, tmp_path)
+
+        csv_payload, csv_name = project_export.export_project(
+            pid, fmt="csv", collection=str(col_a_id)
+        )
+        assert csv_name.endswith(".csv")
+        rows = list(csv.reader(io.StringIO(csv_payload)))
+        assert rows[0] == [
+            "project_id",
+            "page_id",
+            "rel_path",
+            "page_status",
+            "block_id",
+            "label",
+            "kind",
+            "content",
+            "order",
+            "confirmed",
+            "source",
+            "points",
+        ]
+        assert rows[1][0] == str(pid)
+        assert rows[1][1] == str(p1_id)
+        assert rows[1][3] == "approved"
+
+        monkeypatch.setattr(
+            pagesvc,
+            "load_source_image",
+            lambda _row: (_ for _ in ()).throw(FileNotFoundError("missing")),
+        )
+        with caplog.at_level(logging.WARNING, logger="app.services.searchable_pdf"):
+            pdf_stream, pdf_name = project_export.export_project(
+                pid, fmt="pdf", collection=str(col_a_id)
+            )
+            pdf_bytes = b"".join(pdf_stream)
+
+        assert pdf_name.endswith(".pdf")
+        assert pdf_bytes.startswith(b"%PDF-1.5")
+        assert any(
+            f"searchable PDF: page {p1_id} has no readable image" in r.getMessage()
+            for r in caplog.records
+        )

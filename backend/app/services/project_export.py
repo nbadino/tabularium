@@ -2,23 +2,14 @@
 
 from __future__ import annotations
 
-import csv
-import io
-import json
-import logging
 import re
 from typing import Any
 
 from ..adapters import collections as collectionstore
 from ..adapters import exports as exportstore
-from ..adapters import pages as pagestore
 from ..adapters import projects as projectstore
 from ..errors import AppError
 from . import docx_export, export_formats, run_documents, searchable_pdf
-from . import pages as pagesvc
-from . import recognition as recognitionsvc
-
-log = logging.getLogger(__name__)
 
 PROJECT_EXPORT_FORMATS = (
     "page_zip",
@@ -205,84 +196,19 @@ def export_project(
     if fmt == "json":
         return exported, f"{stem}.json"
     if fmt == "text":
-        return recognitionsvc._run_text(exported, grids), f"{stem}.txt"  # noqa: SLF001
+        return run_documents.run_text(exported, grids), f"{stem}.txt"
     if fmt == "markdown":
         return run_documents.run_markdown(exported, grids), f"{stem}.md"
     if fmt == "csv":
-        return _project_csv(project_id, exported_pages, grids), f"{stem}.csv"
-    return _project_pdf(exported_pages, grids, title=stem), f"{stem}.pdf"
-
-
-def _project_csv(
-    project_id: int,
-    pages: list[dict[str, Any]],
-    grids: dict[int, dict[str, Any]],
-) -> str:
-    output = io.StringIO(newline="")
-    writer = csv.writer(output)
-    writer.writerow(
-        (
-            "project_id",
-            "page_id",
-            "rel_path",
-            "page_status",
-            "block_id",
-            "label",
-            "kind",
-            "content",
-            "order",
-            "confirmed",
-            "source",
-            "points",
+        return (
+            run_documents.pages_csv(
+                exported_pages,
+                grids,
+                id_column="project_id",
+                id_value=project_id,
+                status_column="page_status",
+                status_key="status",
+            ),
+            f"{stem}.csv",
         )
-    )
-    for page in pages:
-        blocks = page["blocks"] or [{}]
-        for block in blocks:
-            writer.writerow(
-                (
-                    project_id,
-                    page["page_id"],
-                    page["rel_path"],
-                    page["status"],
-                    block.get("id", ""),
-                    block.get("label", ""),
-                    block.get("kind", ""),
-                    recognitionsvc._block_text(block, grids) if block else "",  # noqa: SLF001
-                    block.get("order_idx", ""),
-                    block.get("confirmed", ""),
-                    block.get("prefill_source", ""),
-                    json.dumps(block.get("points", []), ensure_ascii=False),
-                )
-            )
-    return output.getvalue()
-
-
-def _project_pdf(
-    pages: list[dict[str, Any]],
-    grids: dict[int, dict[str, Any]],
-    *,
-    title: str,
-):
-    def page_inputs():
-        for page in pages:
-            row = pagestore.get(int(page["page_id"]))
-            image = None
-            if row is not None:
-                try:
-                    image = pagesvc.load_source_image(row)
-                except Exception:  # noqa: BLE001
-                    log.warning(
-                        "searchable PDF: page %s has no readable image",
-                        page["page_id"],
-                        exc_info=True,
-                    )
-            yield searchable_pdf.PdfPageInput(
-                image=image,
-                dpi=searchable_pdf.page_dpi(row, image),
-                blocks=page["blocks"],
-                grids=grids,
-                size_px=(int(row["width"] or 0), int(row["height"] or 0)) if row else None,
-            )
-
-    return searchable_pdf.write_pdf(page_inputs(), title=title)
+    return searchable_pdf.write_pages_pdf(exported_pages, grids, title=stem), f"{stem}.pdf"

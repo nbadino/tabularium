@@ -9,8 +9,12 @@ reviewer wrote it, because several models already emit Markdown.
 
 from __future__ import annotations
 
+import csv
 import html
+import io
+import json
 import re
+from collections.abc import Iterable
 from dataclasses import dataclass, field
 from html.parser import HTMLParser
 from pathlib import Path
@@ -213,6 +217,90 @@ def plain_text(content: str) -> str:
         if line:
             lines.append(line)
     return "\n".join(lines)
+
+
+def block_table_text(block: dict[str, Any], grids: dict[int, dict] | None = None) -> str:
+    """Plain tab-separated table text from a saved grid or HTML table, or ''."""
+    if block.get("label") != TABLE:
+        return ""
+    bid = block.get("id")
+    grid = grids.get(int(bid)) if (grids and bid is not None) else None
+    table = block_table(block, grid)
+    if table is None:
+        return ""
+    return "\n".join("\t".join(str(cell) for cell in row) for row in table.rows).strip()
+
+
+def block_text(block: dict[str, Any], grids: dict[int, dict] | None = None) -> str:
+    """Text for a single block, falling back to saved table grid cells."""
+    raw = str(block.get("content") or "").strip()
+    if block.get("label") == TABLE:
+        bid = block.get("id")
+        grid = grids.get(int(bid)) if (grids and bid is not None) else None
+        if grid is not None or not raw:
+            table_txt = block_table_text(block, grids)
+            if table_txt:
+                return table_txt
+    return raw
+
+
+def run_text(exported: dict[str, Any], grids: dict[int, dict] | None = None) -> str:
+    """The readable export, by page and block."""
+    sections: list[str] = []
+    for page in exported["pages"]:
+        content = [txt for block in page["blocks"] if (txt := block_text(block, grids))]
+        sections.append(f"=== {page['rel_path']} ===\n" + "\n\n".join(content))
+    return "\n\n".join(sections).rstrip() + "\n"
+
+
+def pages_csv(
+    pages: Iterable[dict[str, Any]],
+    grids: dict[int, dict[str, Any]] | None = None,
+    *,
+    id_column: str,
+    id_value: Any,
+    status_column: str,
+    status_key: str,
+) -> str:
+    """UTF-8 CSV, one row per block, ready for a spreadsheet."""
+    output = io.StringIO(newline="")
+    writer = csv.writer(output)
+    writer.writerow(
+        (
+            id_column,
+            "page_id",
+            "rel_path",
+            status_column,
+            "block_id",
+            "label",
+            "kind",
+            "content",
+            "order",
+            "confirmed",
+            "source",
+            "points",
+        )
+    )
+    for page in pages:
+        blocks = page["blocks"] or [{}]
+        for block in blocks:
+            writer.writerow(
+                (
+                    id_value,
+                    page["page_id"],
+                    page["rel_path"],
+                    page[status_key],
+                    block.get("id", ""),
+                    block.get("label", ""),
+                    block.get("kind", ""),
+                    block_text(block, grids) if block else "",
+                    block.get("order_idx", ""),
+                    block.get("confirmed", ""),
+                    block.get("prefill_source", ""),
+                    json.dumps(block.get("points", []), ensure_ascii=False),
+                )
+            )
+    return output.getvalue()
 
 
 # ── Markdown ────────────────────────────────────────────────────────────────
