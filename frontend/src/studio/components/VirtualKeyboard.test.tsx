@@ -346,4 +346,36 @@ describe('VirtualKeyboardDialog', () => {
       'Â',
     ])
   })
+
+  it('exposes a labeled new-group input and toggles aria-pressed across group selection buttons', async () => {
+    const user = userEvent.setup()
+
+    render(
+      <VirtualKeyboardDialog
+        projectId={3}
+        layout={DEFAULT_PROJECT_KEYBOARD}
+        onSave={vi.fn().mockResolvedValue(undefined)}
+        onClose={vi.fn()}
+      />,
+    )
+
+    const initialGroupBtn = screen.getByRole('button', {
+      name: /project set|set del progetto|jeu du projet/i,
+    })
+    expect(initialGroupBtn).toHaveAttribute('aria-pressed', 'true')
+
+    const newGroupInput = screen.getByLabelText(/new group|nuovo gruppo|nouveau groupe/i)
+    await user.type(newGroupInput, 'Shipping marks')
+    await user.click(
+      screen.getByRole('button', { name: /add group|aggiungi gruppo|ajouter un groupe/i }),
+    )
+
+    const newGroupBtn = screen.getByRole('button', { name: 'Shipping marks' })
+    expect(newGroupBtn).toHaveAttribute('aria-pressed', 'true')
+    expect(initialGroupBtn).toHaveAttribute('aria-pressed', 'false')
+
+    await user.click(initialGroupBtn)
+    expect(initialGroupBtn).toHaveAttribute('aria-pressed', 'true')
+    expect(newGroupBtn).toHaveAttribute('aria-pressed', 'false')
+  })
 })

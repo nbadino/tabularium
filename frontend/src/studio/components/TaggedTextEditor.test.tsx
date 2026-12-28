@@ -74,6 +74,54 @@ describe('TaggedTextEditor', () => {
       })
     })
   })
+
+  it('exposes a labeled tag group and accessible popover delete button', async () => {
+    const user = userEvent.setup()
+    const onDeleteTag = vi.fn().mockResolvedValue(undefined)
+    const tags: BlockTag[] = [
+      {
+        id: 1,
+        block_id: 42,
+        tag_type: 'abbreviation',
+        start_offset: 5,
+        end_offset: 8,
+        attrs: { expansion: 'Domini' },
+        author: 'local',
+        created_at: '2026-01-01T00:00:00Z',
+      },
+    ]
+
+    render(
+      <TaggedTextEditor
+        value="Anno Dni 1642"
+        tags={tags}
+        onChange={() => {}}
+        ariaLabel="Transcription"
+        onUpdateTag={vi.fn().mockResolvedValue({})}
+        onDeleteTag={onDeleteTag}
+      />,
+    )
+
+    const tagGroup = screen.getByRole('group', {
+      name: /block tags|tag applicati al blocco|tags appliqués au bloc/i,
+    })
+    expect(tagGroup).toBeInTheDocument()
+
+    await user.click(screen.getByRole('button', { name: /Dni/i }))
+    const dialog = await screen.findByRole('dialog')
+    expect(dialog).toBeInTheDocument()
+
+    const deleteButton = screen.getByRole('button', {
+      name: /^(remove tag|rimuovi tag|supprimer le tag)$/i,
+    })
+    expect(deleteButton).toHaveAttribute('title')
+    expect(deleteButton.querySelector('[aria-hidden="true"]')).toHaveTextContent('×')
+
+    await user.click(deleteButton)
+    await waitFor(() => {
+      expect(onDeleteTag).toHaveBeenCalledWith(1)
+    })
+  })
 })
 
 describe('BlockComments', () => {

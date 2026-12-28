@@ -265,10 +265,11 @@ export default function TaggedTextEditor({
                 type="button"
                 disabled={busy}
                 onClick={() => void handleDelete(editingTagId)}
+                aria-label={t('tags.remove')}
                 className="btn btn-sm shrink-0"
                 title={t('tags.remove')}
               >
-                ×
+                <span aria-hidden="true">×</span>
               </button>
             )}
           </div>
@@ -324,7 +325,7 @@ export default function TaggedTextEditor({
       </div>
 
       {tags.length > 0 && (
-        <div className="mt-1.5 flex flex-wrap gap-1" aria-label={t('tags.listAria')}>
+        <div role="group" className="mt-1.5 flex flex-wrap gap-1" aria-label={t('tags.listAria')}>
           {tags.map((tag) => {
             const snippet = value.slice(tag.start_offset, tag.end_offset)
             const key = attrKeyFor(tag.tag_type)
