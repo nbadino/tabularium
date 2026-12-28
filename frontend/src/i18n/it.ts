@@ -2472,8 +2472,8 @@ export const it = {
     keys: 'Frecce per scorrere · Alt+frecce per riordinare · Canc per eliminare',
     blockAria: 'Blocco {n}: {label}',
     prefillTitle: 'Bozza generata da {source}',
-    moveUp: 'Sposta {label} prima nell’ordine di lettura',
-    moveDown: 'Sposta {label} dopo nell’ordine di lettura',
+    moveUp: 'Sposta {label} su nell’ordine di lettura',
+    moveDown: 'Sposta {label} giù nell’ordine di lettura',
   },
 
   palette: {
