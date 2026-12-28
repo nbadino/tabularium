@@ -522,17 +522,6 @@ def _align_grids(
     return row_map, cell_maps, extra_rows, extra_cols, stray
 
 
-def _split_as(text: str, left: str, right: str) -> tuple[str, str] | None:
-    """`text` cut between two words so that its halves read as `left` and `right`."""
-    left_canon, right_canon = canonical_text(left), canonical_text(right)
-    words = text.split()
-    for cut in range(1, len(words)):
-        head, tail = " ".join(words[:cut]), " ".join(words[cut:])
-        if canonical_text(head) == left_canon and canonical_text(tail) == right_canon:
-            return head, tail
-    return None
-
-
 def _align_row(
     ref: list[str],
     other: list[str],
@@ -773,14 +762,6 @@ def _tally(cells: list[dict]) -> dict:
         for rule in cell["conventions"]:
             conventions[rule] += 1
     return {"kinds": kinds, "conventions": {rule: n for rule, n in conventions.items() if n}}
-
-
-def _pair_distance(a: str | None, b: str | None) -> float:
-    if a is None and b is None:
-        return 0.0
-    if a is None or b is None:
-        return 1.0
-    return content_distance(a, b)
 
 
 def _canonical_pair_distance(a: str | None, b: str | None) -> float:

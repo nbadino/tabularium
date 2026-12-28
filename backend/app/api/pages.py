@@ -933,9 +933,8 @@ def page_tile(
     y: int,
     _auth: ResourceRead,
 ) -> FileResponse:
-    with connect():
-        page = _get_page_or_404(page_id)
-        tile = pagesvc.ensure_tile(page, level, x, y)
+    page = _get_page_or_404(page_id)
+    tile = pagesvc.ensure_tile(page, level, x, y)
     return FileResponse(
         tile, media_type="image/jpeg", headers={"Cache-Control": "private, no-cache"}
     )

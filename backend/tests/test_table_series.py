@@ -202,3 +202,96 @@ def test_a_series_that_is_gone_and_a_sheet_too_long(project, monkeypatch):
         _get(f"/api/projects/{project}/table-series/{sid}/export", format="parquet").status_code
         == 200
     )
+
+
+def test_single_scan_targeted_block_reads_no_grid_json_and_bundled_preview(
+    project, monkeypatch, tmp_path
+):
+    from app.adapters import pages as pagestore
+
+    # Seed two series: first has 4 tables (20 data rows each = 80 rows),
+    # second has 4 tables (20 data rows each = 80 rows), plus an interleaved continuation.
+    first_blocks: list[int] = []
+    for i in range(4):
+        rows = [HEAD] + [[f"P{i}-{r}", f"S{i}-{r}", str(100 + r)] for r in range(20)]
+        _, bid = _table(project, f"a_{i:02d}.png", _grid(rows))
+        first_blocks.append(bid)
+        if i == 0:
+            # Interleaved untitled continuation between a_00 and a_01.
+            cont_rows = [[f"C0-{r}", f"CS0-{r}", str(500 + r)] for r in range(5)]
+            _, cbid = _table(project, "a_00b.png", _grid(cont_rows))
+            first_blocks.append(cbid)
+
+    second_blocks: list[int] = []
+    other_head = ["Name", "Rank", "Age"]
+    for i in range(4):
+        rows = [other_head] + [[f"N{i}-{r}", f"R{i}-{r}", str(20 + r)] for r in range(20)]
+        _, bid = _table(project, f"z_{i:02d}.png", _grid(rows))
+        second_blocks.append(bid)
+
+    pt_calls = 0
+    fetched_id_batches: list[list[int]] = []
+    orig_pt = pagestore.project_tables
+    orig_bg = pagestore.table_grids_by_block_ids
+
+    def spy_pt(*args, **kwargs):
+        nonlocal pt_calls
+        pt_calls += 1
+        return orig_pt(*args, **kwargs)
+
+    def spy_bg(block_ids):
+        fetched_id_batches.append(list(block_ids))
+        return orig_bg(block_ids)
+
+    monkeypatch.setattr(pagestore, "project_tables", spy_pt)
+    monkeypatch.setattr(pagestore, "table_grids_by_block_ids", spy_bg)
+
+    # 1. Default list endpoint omits preview (backward-compatible shape for DepositDialog).
+    default_resp = _get(f"/api/projects/{project}/table-series")
+    assert default_resp.status_code == 200
+    assert "preview" not in default_resp.json()
+    assert pt_calls == 1
+    assert fetched_id_batches == []
+
+    # 2. Opt-in include_preview=True returns items + preview in 1 full scan + minimal prefix read.
+    pt_calls = 0
+    fetched_id_batches.clear()
+    bundled_resp = _get(f"/api/projects/{project}/table-series", include_preview=True)
+    assert bundled_resp.status_code == 200
+    bundled = bundled_resp.json()
+    assert pt_calls == 1
+    # a_00 (20) + a_00b continuation (5) + a_01 (20) + a_02 (20) = 65 >= 50 -> 4 blocks, not 5.
+    assert fetched_id_batches == [first_blocks[:4]]
+    assert len(bundled["preview"]["rows"]) == table_series.PREVIEW_ROWS
+    # Verify interleaved continuation appears right after a_00 in archive order.
+    assert bundled["preview"]["rows"][19]["cells"][0] == "P0-19"
+    assert bundled["preview"]["rows"][20]["cells"][0] == "C0-0"
+    assert bundled["preview"]["rows"][25]["cells"][0] == "P1-0"
+
+    # 3. Direct service preview & _rows never retain grid_json on yielded row dicts.
+    second_id = bundled["items"][1]["id"]
+    pt_calls = 0
+    fetched_id_batches.clear()
+    late_prev = table_series.preview(project, second_id, continuations=True, verified_only=False)
+    assert pt_calls == 1
+    # 20 + 20 + 20 = 60 >= 50 -> only first 3 blocks of second series.
+    assert fetched_id_batches == [second_blocks[:3]]
+    assert len(late_prev["rows"]) == table_series.PREVIEW_ROWS
+    assert all("grid_json" not in row for row in late_prev["rows"])
+
+    # 4. Export performs 1 full scan + targeted block-ID reads for only the selected series.
+    pt_calls = 0
+    fetched_id_batches.clear()
+    csv_path = tmp_path / "export.csv"
+    table_series.export(
+        project,
+        second_id,
+        "csv",
+        csv_path,
+        continuations=True,
+        verified_only=False,
+        base_url="http://testserver",
+    )
+    assert pt_calls == 1
+    assert fetched_id_batches == [second_blocks]
+    assert len(csv_path.read_text(encoding="utf-8").splitlines()) == 81
