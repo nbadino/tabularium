@@ -67,6 +67,9 @@ _LIST_COLUMNS = ", ".join(
 _ORDER_BY_PAGE = "COALESCE(sort_order, 2147483647), rel_path, pdf_page, id"
 _ORDER_BY_MP = "COALESCE(mp.sort_order, 2147483647), mp.rel_path, mp.pdf_page, mp.id"
 _ORDER_BY_P = "COALESCE(p.sort_order, 2147483647), p.rel_path, p.pdf_page, p.id"
+_NEXT_SORT_ORDER_SQL = (
+    "(SELECT MAX(sort_order) + 1 FROM pages WHERE project_id=? AND deleted_at IS NULL)"
+)
 
 
 def _list_for_project_sql(where: str, newer: str) -> str:
@@ -317,12 +320,11 @@ def insert_image_page(
     after a mistaken deletion gets its annotations back, which is the whole reason the
     missing status exists.
     """
-    next_order = _next_sort_order(conn, project_id)
     cursor = conn.execute(
         "INSERT OR IGNORE INTO pages "
         "(project_id, rel_path, abs_path, source_kind, width, height, "
         "issue_no, page_no, page_type, meta_json, collection_id, content_sha256, file_size, sort_order) "
-        "VALUES (?,?,?,?,?,?,?,?,?,?,?,?,?,?)",
+        f"VALUES (?,?,?,?,?,?,?,?,?,?,?,?,?,{_NEXT_SORT_ORDER_SQL})",
         (
             project_id,
             rel_path,
@@ -337,7 +339,7 @@ def insert_image_page(
             collection_id,
             content_sha256,
             file_size,
-            next_order,
+            project_id,
         ),
     )
     if cursor.rowcount == 0:
@@ -392,12 +394,11 @@ def insert_pdf_page(
     content_sha256: str | None = None,
     file_size: int | None = None,
 ) -> int | None:
-    next_order = _next_sort_order(conn, project_id)
     cursor = conn.execute(
         "INSERT OR IGNORE INTO pages "
         "(project_id, rel_path, abs_path, source_kind, pdf_page, width, height, "
         "issue_no, page_no, page_type, meta_json, collection_id, content_sha256, file_size, sort_order) "
-        "VALUES (?,?,?,?,?,?,?,?,?,?,?,?,?,?,?)",
+        f"VALUES (?,?,?,?,?,?,?,?,?,?,?,?,?,?,{_NEXT_SORT_ORDER_SQL})",
         (
             project_id,
             rel_path,
@@ -413,7 +414,7 @@ def insert_pdf_page(
             collection_id,
             content_sha256,
             file_size,
-            next_order,
+            project_id,
         ),
     )
     if cursor.rowcount == 0:
