@@ -18,14 +18,126 @@ from xml.etree.ElementTree import Element, ElementTree, SubElement, tostring
 from . import run_documents
 from .annotation_schema import from_records
 from .dataset_builder import _project_dir, collect_pages_with_blocks, parse_points
-from .standoff import format_page_xml_custom
+from .standoff import TAG_TYPES, format_page_xml_custom
+from .table_series import _NOT_XML
 
 PAGE_NS = "http://schema.primaresearch.org/PAGE/gts/pagecontent/2019-07-15"
 ALTO_NS = "http://www.loc.gov/standards/alto/ns-v4#"
 METS_NS = "http://www.loc.gov/METS/"
 XLINK_NS = "http://www.w3.org/1999/xlink"
+TEI_NS = "http://www.tei-c.org/ns/1.0"
 
 _ZIP_CHUNK_BYTES = 64 * 1024
+_TAG_TYPE_ORDER = {name: idx for idx, name in enumerate(TAG_TYPES)}
+
+
+def parse_export_page_ids(raw: str | None) -> set[int] | None:
+    """Parse comma-separated positive page IDs, or return None when omitted/empty."""
+    if raw is None:
+        return None
+    tokens = [part.strip() for part in raw.split(",") if part.strip()]
+    if not tokens:
+        return None
+    ids: set[int] = set()
+    for token in tokens:
+        if not token.isdigit() or int(token) <= 0:
+            raise ValueError(f"invalid page id: {token}")
+        ids.add(int(token))
+    return ids
+
+
+def parse_export_labels(raw: str | None) -> set[str]:
+    """Parse the comma-separated region labels to leave out of an export.
+
+    A list of exclusions, never of inclusions: a class the caller does not know about (a
+    custom one, a caption) stays in the export.
+    """
+    return {part.strip() for part in (raw or "").split(",") if part.strip()}
+
+
+def parse_export_tag_filter(
+    tag_mode: str = "all",
+    tag_types: str | None = None,
+) -> set[str]:
+    """Resolve `tag_mode` ('none'|'all'|'selected') and `tag_types` into an allowed set."""
+    mode = (tag_mode or "all").strip().lower()
+    if mode == "none":
+        return set()
+    if mode == "all":
+        return set(TAG_TYPES)
+    if mode == "selected":
+        if not tag_types:
+            return set()
+        tokens = [part.strip() for part in tag_types.split(",") if part.strip()]
+        unknown = [t for t in tokens if t not in _TAG_TYPE_ORDER]
+        if unknown:
+            raise ValueError(f"unknown tag type: {unknown[0]}")
+        return set(tokens)
+    raise ValueError(f"invalid tag_mode: {tag_mode}")
+
+
+def filter_block_tags(
+    tags: list[dict[str, Any]] | None,
+    allowed_tag_types: set[str] | None = None,
+) -> list[dict[str, Any]]:
+    """Filter standoff tags by allowed tag types (None means all known types)."""
+    if not tags:
+        return []
+    if allowed_tag_types is None:
+        return [t for t in tags if str(t.get("tag_type") or "") in _TAG_TYPE_ORDER]
+    if not allowed_tag_types:
+        return []
+    return [t for t in tags if str(t.get("tag_type") or "") in allowed_tag_types]
+
+
+def segment_tagged_text(
+    text: str,
+    tags: list[dict[str, Any]],
+) -> list[tuple[int, int, str, list[dict[str, Any]]]]:
+    """Partition `text` into contiguous non-overlapping spans with their covering tags.
+
+    Covering tags on each segment are ordered outer-to-inner (longest span first,
+    then earliest start, canonical tag type order, and tag id) so nested and
+    partially overlapping tags serialize deterministically.
+    """
+    if not text:
+        return []
+    length = len(text)
+    valid = [
+        t
+        for t in tags
+        if 0 <= int(t.get("start_offset", -1)) < int(t.get("end_offset", -1)) <= length
+    ]
+    if not valid:
+        return [(0, length, text, [])]
+
+    boundaries = {0, length}
+    for tag in valid:
+        boundaries.add(int(tag["start_offset"]))
+        boundaries.add(int(tag["end_offset"]))
+    ordered = sorted(boundaries)
+
+    def _sort_key(tag: dict[str, Any]) -> tuple[int, int, int, int]:
+        s = int(tag["start_offset"])
+        e = int(tag["end_offset"])
+        return (
+            -(e - s),
+            s,
+            _TAG_TYPE_ORDER.get(str(tag.get("tag_type") or ""), 99),
+            int(tag.get("id") or 0),
+        )
+
+    segments: list[tuple[int, int, str, list[dict[str, Any]]]] = []
+    for i in range(len(ordered) - 1):
+        start, end = ordered[i], ordered[i + 1]
+        if end <= start:
+            continue
+        covering = sorted(
+            [t for t in valid if int(t["start_offset"]) <= start and int(t["end_offset"]) >= end],
+            key=_sort_key,
+        )
+        segments.append((start, end, text[start:end], covering))
+    return segments
 
 
 def _bbox(points: list[list[float]]) -> list[float]:
@@ -487,6 +599,269 @@ def _page_image_bytes(page: dict[str, Any]) -> tuple[bytes, str, str] | None:
     return buf.getvalue(), ".png", "image/png"
 
 
+def xml_document(root: Element) -> bytes:
+    """Serialize a document without the characters XML 1.0 cannot hold: one is enough to make
+    the whole file unreadable."""
+    xml = tostring(root, encoding="utf-8", xml_declaration=True).decode("utf-8")
+    return _NOT_XML.sub("", xml).encode("utf-8")
+
+
+def _append_xml_text(parent: Element, text: str) -> None:
+    if not text:
+        return
+    if len(parent) == 0:
+        parent.text = (parent.text or "") + text
+    else:
+        last = parent[-1]
+        last.tail = (last.tail or "") + text
+
+
+def _append_tei_text_with_lb(parent: Element, text: str) -> None:
+    if "\n" not in text:
+        _append_xml_text(parent, text)
+        return
+    parts = text.split("\n")
+    for idx, part in enumerate(parts):
+        if idx > 0:
+            SubElement(parent, "lb")
+        if part:
+            _append_xml_text(parent, part)
+
+
+def _create_tei_tag_element(parent: Element, tag: dict[str, Any]) -> Element:
+    """Add the markup of one tag and return the element that takes the tagged text."""
+    tag_type = str(tag.get("tag_type") or "")
+    attrs = tag.get("attrs") if isinstance(tag.get("attrs"), dict) else {}
+    if tag_type == "unclear":
+        el_attrs: dict[str, str] = {}
+        if attrs.get("reason"):
+            el_attrs["reason"] = str(attrs["reason"])
+        alternative = str(attrs.get("alternative") or "").strip()
+        if alternative:
+            choice = SubElement(parent, "choice")
+            unclear = SubElement(choice, "unclear", el_attrs)
+            SubElement(choice, "unclear").text = alternative
+            return unclear
+        return SubElement(parent, "unclear", el_attrs)
+    if tag_type == "abbreviation":
+        expansion = str(attrs.get("expansion") or "").strip()
+        if expansion:
+            choice = SubElement(parent, "choice")
+            abbr = SubElement(choice, "abbr")
+            SubElement(choice, "expan").text = expansion
+            return abbr
+        return SubElement(parent, "abbr")
+    if tag_type == "gap":
+        el_attrs = {}
+        if attrs.get("reason"):
+            el_attrs["reason"] = str(attrs["reason"])
+        # `gap` is empty in TEI: the text transcribed there follows it, inside the same `seg`.
+        seg = SubElement(parent, "seg", {"type": "gap"})
+        SubElement(seg, "gap", el_attrs)
+        return seg
+    if tag_type == "strikethrough":
+        return SubElement(parent, "del", {"rend": "strikethrough"})
+    if tag_type == "superscript":
+        return SubElement(parent, "hi", {"rend": "superscript"})
+    return SubElement(parent, "seg", {"type": tag_type or "tag"})
+
+
+def _append_tei_inline(
+    container: Element,
+    text: str,
+    tags: list[dict[str, Any]],
+) -> None:
+    if not text:
+        return
+    if not tags:
+        _append_tei_text_with_lb(container, text)
+        return
+
+    segments = segment_tagged_text(text, tags)
+    # Stack of (tag_identity, element) currently open inside `container`.
+    stack: list[tuple[tuple[Any, ...], Element]] = []
+
+    def _tag_key(t: dict[str, Any]) -> tuple[Any, ...]:
+        return (
+            t.get("id"),
+            t.get("tag_type"),
+            int(t.get("start_offset", 0)),
+            int(t.get("end_offset", 0)),
+        )
+
+    for _start, _end, seg_text, covering in segments:
+        target_keys = [_tag_key(t) for t in covering]
+        common = 0
+        while (
+            common < len(stack)
+            and common < len(target_keys)
+            and stack[common][0] == target_keys[common]
+        ):
+            common += 1
+        del stack[common:]
+
+        parent = stack[-1][1] if stack else container
+        for idx in range(common, len(covering)):
+            el = _create_tei_tag_element(parent, covering[idx])
+            stack.append((target_keys[idx], el))
+            parent = el
+
+        _append_tei_text_with_lb(parent, seg_text)
+
+
+def _append_tei_table(
+    parent: Element, table: run_documents.TableRows, attrs: dict[str, str]
+) -> None:
+    tbl_el = SubElement(parent, "table", attrs)
+    for r_idx, row in enumerate(table.rows):
+        row_attrs = {"role": "label"} if r_idx < table.header_rows else {}
+        row_el = SubElement(tbl_el, "row", row_attrs)
+        for cell_text in row:
+            cell_el = SubElement(row_el, "cell")
+            if cell_text:
+                _append_tei_text_with_lb(cell_el, str(cell_text))
+
+
+def build_tei_xml(
+    items: list[dict[str, Any]],
+    *,
+    title: str,
+    source_description: str | None = None,
+    allowed_tag_types: set[str] | None = None,
+    now: str | None = None,
+) -> bytes:
+    """Serialize exported pages, blocks, tables, and standoff tags into TEI-XML.
+
+    The elements follow TEI P5, but the output is not validated against its schema.
+    """
+    timestamp = now or datetime.now(UTC).replace(microsecond=0).isoformat()
+    root = Element("TEI", {"xmlns": TEI_NS})
+
+    header = SubElement(root, "teiHeader")
+    file_desc = SubElement(header, "fileDesc")
+    title_stmt = SubElement(file_desc, "titleStmt")
+    SubElement(title_stmt, "title").text = title
+    pub_stmt = SubElement(file_desc, "publicationStmt")
+    SubElement(pub_stmt, "p").text = "Exported from Tabularium"
+    source_desc = SubElement(file_desc, "sourceDesc")
+    SubElement(source_desc, "p").text = source_description or title
+
+    enc_desc = SubElement(header, "encodingDesc")
+    app_info = SubElement(enc_desc, "appInfo")
+    app_el = SubElement(
+        app_info, "application", {"ident": "tabularium", "version": "1.0", "when": timestamp}
+    )
+    SubElement(app_el, "label").text = "Tabularium"
+
+    facsimile = SubElement(root, "facsimile")
+    text_el = SubElement(root, "text")
+    body = SubElement(text_el, "body")
+    # TEI allows `head` only at the start of a division: every heading opens one.
+    container = body
+
+    for page_order, item in enumerate(items, start=1):
+        page = item["page"]
+        page_id = page.get("id", page.get("page_id", page_order))
+        width = int(page.get("width") or 0)
+        height = int(page.get("height") or 0)
+        rel_path = str(page.get("rel_path") or f"page_{page_id}")
+        surface_id = f"facs_p{page_id}"
+
+        surface = SubElement(
+            facsimile,
+            "surface",
+            {
+                "xml:id": surface_id,
+                "ulx": "0",
+                "uly": "0",
+                "lrx": str(width),
+                "lry": str(height),
+            },
+        )
+        SubElement(
+            surface,
+            "graphic",
+            {"url": rel_path, "width": f"{width}px", "height": f"{height}px"},
+        )
+
+        SubElement(container, "pb", {"n": str(page_order), "facs": f"#{surface_id}"})
+
+        tables_map = item.get("tables") or {}
+        tags_map = item.get("tags") or {}
+        open_list: Element | None = None
+
+        for idx, block in enumerate(_sorted_blocks(item.get("blocks") or []), start=1):
+            bid = block.get("id")
+            zone_id: str | None = None
+            pts = _points(block.get("points"))
+            if len(pts) >= 2:
+                poly = _polygon(pts)
+                bx, by, bw, bh = _bbox(poly)
+                zone_id = (
+                    f"facs_p{page_id}_b{bid}" if bid is not None else f"facs_p{page_id}_b_{idx}"
+                )
+                SubElement(
+                    surface,
+                    "zone",
+                    {
+                        "xml:id": zone_id,
+                        "ulx": str(int(round(bx))),
+                        "uly": str(int(round(by))),
+                        "lrx": str(int(round(bx + bw))),
+                        "lry": str(int(round(by + bh))),
+                        "points": _points_attr(poly),
+                        "rendition": str(block.get("label") or "Text"),
+                    },
+                )
+
+            label = str(block.get("label") or "Text")
+            facs_attrs = {"facs": f"#{zone_id}"} if zone_id else {}
+            grid = (
+                tables_map.get(int(bid))
+                if bid is not None and int(bid) in tables_map
+                else block.get("grid")
+            )
+
+            if label != "List-item":
+                open_list = None
+
+            if label == run_documents.TABLE:
+                table = run_documents.block_table(block, grid)
+                if table is not None:
+                    _append_tei_table(container, table, facs_attrs)
+                    continue
+
+            content = str(block.get("content") or "")
+            if not content.strip():
+                continue
+
+            raw_tags = tags_map.get(int(bid), []) if bid is not None else []
+            active_tags = filter_block_tags(raw_tags, allowed_tag_types)
+
+            if label in run_documents.HEADING_1 or label in run_documents.HEADING_2:
+                container = SubElement(body, "div")
+                el = SubElement(container, "head", {"type": label, **facs_attrs})
+            elif label in run_documents.LIST_ITEM:
+                if open_list is None:
+                    open_list = SubElement(container, "list")
+                el = SubElement(open_list, "item", facs_attrs)
+            elif label in {"Note", "Marginalia"}:
+                el = SubElement(container, "note", {"type": label, **facs_attrs})
+            elif label == "Page-header":
+                el = SubElement(container, "fw", {"type": "header", **facs_attrs})
+            elif label in run_documents.FORMULA:
+                el = SubElement(SubElement(container, "p"), "formula", facs_attrs)
+            else:
+                p_attrs = dict(facs_attrs)
+                if label and label != "Text":
+                    p_attrs["rend"] = label
+                el = SubElement(container, "p", p_attrs)
+
+            _append_tei_inline(el, content, active_tags)
+
+    return xml_document(root)
+
+
 def stream_archival_zip(
     items: list[dict[str, Any]],
     *,
@@ -494,6 +869,7 @@ def stream_archival_zip(
     include_mets: bool = True,
     include_images: bool = False,
     title: str | None = None,
+    allowed_tag_types: set[str] | None = None,
 ) -> Iterator[bytes]:
     """Build an archival PAGE or ALTO ZIP in a temporary file and stream it in chunks."""
     fmt = xml_format.lower()
@@ -526,10 +902,20 @@ def stream_archival_zip(
                         zf.writestr(image_href, img_bytes)
 
                 if fmt == "page":
+                    raw_tags = item.get("tags") or {}
+                    filtered_tags = (
+                        {
+                            bid: filter_block_tags(btags, allowed_tag_types)
+                            for bid, btags in raw_tags.items()
+                        }
+                        if raw_tags
+                        else None
+                    )
                     xml_bytes = build_page_xml(
                         page,
                         blocks,
                         tables,
+                        tags=filtered_tags,
                         image_filename=image_href
                         or str(page.get("rel_path") or Path(str(page.get("abs_path") or "")).name),
                         now=now,

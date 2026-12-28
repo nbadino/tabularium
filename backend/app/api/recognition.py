@@ -149,11 +149,20 @@ def export_recognition_run(
     run_id: int,
     _user: ResourceRead,
     scope: Literal["raw", "reviewed"] = "reviewed",
-    format: Literal["json", "text", "csv", "markdown", "pdf", "page_zip", "alto_zip"] = "json",
+    format: Literal[
+        "json", "text", "csv", "markdown", "pdf", "page_zip", "alto_zip", "tei_xml", "docx"
+    ] = "json",
     # Only the pages of one collection: its id, or `none` for the pages without one.
     collection: str | None = None,
     include_mets: bool = True,
     include_images: bool = False,
+    page_ids: str | None = None,
+    exclude_labels: str | None = None,
+    tag_mode: Literal["none", "all", "selected"] = "all",
+    tag_types: str | None = None,
+    page_breaks: bool = True,
+    line_breaks: bool = False,
+    include_page_headers: bool = True,
 ):
     _run_in_project_or_404(run_id, project_id)
     if collection is not None and collection != "none":
@@ -168,9 +177,26 @@ def export_recognition_run(
         collection,
         include_mets=include_mets,
         include_images=include_images,
+        page_ids=page_ids,
+        exclude_labels=exclude_labels,
+        tag_mode=tag_mode,
+        tag_types=tag_types,
+        page_breaks=page_breaks,
+        line_breaks=line_breaks,
+        include_page_headers=include_page_headers,
     )
     if format in {"page_zip", "alto_zip"}:
         return StreamingResponse(body, media_type="application/zip", headers=_attachment(filename))
+    if format == "tei_xml":
+        return Response(
+            body, media_type="application/xml; charset=utf-8", headers=_attachment(filename)
+        )
+    if format == "docx":
+        return StreamingResponse(
+            body,
+            media_type="application/vnd.openxmlformats-officedocument.wordprocessingml.document",
+            headers=_attachment(filename),
+        )
     if format == "pdf":
         return StreamingResponse(body, media_type="application/pdf", headers=_attachment(filename))
     if format == "markdown":

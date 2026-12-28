@@ -7,7 +7,9 @@ const css = readFileSync('src/index.css', 'utf8')
 
 function ruleBody(selector: string): string {
   const escaped = selector.replace(/[.*+?^${}()|[\]\\]/g, '\\$&')
-  const match = css.match(new RegExp(`(?:^|\\n)\\s*${escaped}\\s*\\{([^}]*)\\}`))
+  const match = css.match(
+    new RegExp(`(?:^|\\n)\\s*(?:[^{}]*,\\s*)?${escaped}(?:\\s*,[^{}]*)?\\s*\\{([^}]*)\\}`),
+  )
   if (!match) throw new Error(`CSS rule ${selector} not found in src/index.css`)
   return match[1]
 }
@@ -26,6 +28,8 @@ describe('target size minimum (WCAG 2.2 SC 2.5.8 / C42)', () => {
     '.top-link',
     '.btn-icon-sm',
     '.check-target',
+    'input[type="checkbox"]',
+    'input[type="radio"]',
   ]) {
     it(`${selector} enforces at least 24x24px with centered flex alignment`, () => {
       const body = ruleBody(selector)
@@ -36,4 +40,11 @@ describe('target size minimum (WCAG 2.2 SC 2.5.8 / C42)', () => {
       expect(body).toMatch(/justify-content:\s*center/)
     })
   }
+
+  it('details > summary enforces at least 24px min-height with vertical flex centering', () => {
+    const body = ruleBody('details > summary')
+    expect(pxValue(body, 'min-height')).toBeGreaterThanOrEqual(24)
+    expect(body).toMatch(/display:\s*(?:inline-)?flex/)
+    expect(body).toMatch(/align-items:\s*center/)
+  })
 })

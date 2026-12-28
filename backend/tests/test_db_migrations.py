@@ -471,3 +471,60 @@ def test_db_at_35_gets_blocks_covering_index():
             )
         ]
         assert cols == ["page_id", "confirmed", "prefill_source"]
+
+
+def test_db_at_36_gets_search_trigram_and_backfills_existing_blocks():
+    """Migration 37 creates search_trigram and queues existing text and table blocks for refresh."""
+    import json
+
+    from app.adapters import search as searchstore
+
+    with _fresh_conn() as conn:
+        db.init_db()
+        pid = conn.execute("INSERT INTO projects(name, root_dir) VALUES ('P', '/p')").lastrowid
+        page = conn.execute(
+            "INSERT INTO pages(project_id, rel_path, abs_path, width, height) "
+            "VALUES (?, 'a.png', '/p/a.png', 1000, 2000)",
+            (pid,),
+        ).lastrowid
+        text_block = conn.execute(
+            "INSERT INTO blocks(page_id, label, content) VALUES (?, 'Text', 'Arrivées Marseille')",
+            (page,),
+        ).lastrowid
+        table_block = conn.execute(
+            "INSERT INTO blocks(page_id, label, content) VALUES (?, 'Table', '')",
+            (page,),
+        ).lastrowid
+        conn.execute(
+            "INSERT INTO tables(block_id, grid_json) VALUES (?, ?)",
+            (
+                table_block,
+                json.dumps({"rows": 1, "cols": 2, "cells": [{"r": 0, "c": 0, "text": "Dunkirh"}]}),
+            ),
+        )
+        searchstore.refresh()
+        # Simulate a v36 database without search_trigram and with an empty search_dirty queue.
+        conn.execute("DROP TABLE search_trigram")
+        conn.execute("DELETE FROM search_dirty")
+        conn.execute("UPDATE meta SET value='36' WHERE key='schema_version'")
+        conn.commit()
+
+    db.init_db()
+
+    with db.connect() as conn:
+        assert _version(conn) == db.SCHEMA_VERSION
+        tables = {
+            r["name"] for r in conn.execute("SELECT name FROM sqlite_master WHERE type='table'")
+        }
+        assert "search_trigram" in tables
+        dirty = {r[0] for r in conn.execute("SELECT block_id FROM search_dirty").fetchall()}
+        assert {text_block, table_block} <= dirty
+
+    assert searchstore.refresh() >= 2
+    assert [
+        row["block_id"] for row in searchstore.candidates_for_replace(pid, find="Marseille")
+    ] == [text_block]
+    assert [
+        row["block_id"]
+        for row in searchstore.candidates_for_replace(pid, include_tables=True, find="Dunkirh")
+    ] == [table_block]

@@ -110,15 +110,54 @@ export default function TrainingDashboard({
   const [, setTick] = useState(0)
   const [showRunLog, setShowRunLog] = useState(false)
   const [prepareLog, setPrepareLog] = useState('')
-  useEffect(() => {
-    const timer = window.setInterval(() => setTick((n) => n + 1), 5000)
-    return () => window.clearInterval(timer)
-  }, [])
 
   const run = status?.run
   useEffect(() => setShowRunLog(false), [run?.run_id])
   const job =
     autoJob && (!run?.run_id || !autoJob.run_id || autoJob.run_id === run.run_id) ? autoJob : null
+  const terminalJob = job && ['finished', 'failed', 'cancelled'].includes(job.state)
+  const comparisonJob = run?.comparison_job
+  const comparing = comparisonJob?.state === 'running'
+  const hasActiveClock = Boolean(
+    status?.active ||
+      (run && !run.ended_at && !['finished', 'failed', 'stopped'].includes(run.state)) ||
+      ['running', 'queued', 'starting'].includes(run?.prepare_job?.state ?? '') ||
+      comparing ||
+      (job && !terminalJob),
+  )
+
+  useEffect(() => {
+    if (!hasActiveClock) return
+    let timer: number | null = null
+    const stop = () => {
+      if (timer != null) {
+        window.clearInterval(timer)
+        timer = null
+      }
+    }
+    const start = () => {
+      if (timer == null && document.visibilityState !== 'hidden') {
+        timer = window.setInterval(() => setTick((n) => n + 1), 5000)
+      }
+    }
+    const onVisibilityChange = () => {
+      if (document.visibilityState === 'hidden') {
+        stop()
+      } else {
+        setTick((n) => n + 1)
+        start()
+      }
+    }
+    start()
+    document.addEventListener('visibilitychange', onVisibilityChange)
+    window.addEventListener('visibilitychange', onVisibilityChange)
+    return () => {
+      stop()
+      document.removeEventListener('visibilitychange', onVisibilityChange)
+      window.removeEventListener('visibilitychange', onVisibilityChange)
+    }
+  }, [hasActiveClock])
+
   const summary = run?.summary ?? null
   const sourceSteps = runs.find((item) => item.run_id === run?.resumed_from)?.summary?.steps
   const checkpointOnly = Boolean(
@@ -129,9 +168,7 @@ export default function TrainingDashboard({
     .reverse()
     .find((item) => item.eval_loss != null)?.eval_loss
   const evaluation = run?.evaluation
-  const comparisonJob = run?.comparison_job
   const comparison = evaluation?.comparison
-  const comparing = comparisonJob?.state === 'running'
   const gold = run?.gold_eval
   const goldPlan = job?.gold_eval
   const goldExact =
@@ -144,7 +181,6 @@ export default function TrainingDashboard({
     ? (comparisonJob.gpu ?? job?.offer?.gpu_name ?? status?.gpu?.[0]?.name)
     : (job?.offer?.gpu_name ?? status?.gpu?.[0]?.name)
   const dph = comparisonJob?.hourly_rate ?? job?.offer?.dph_total ?? null
-  const terminalJob = job && ['finished', 'failed', 'cancelled'].includes(job.state)
   const elapsed = comparisonJob?.started_at
     ? seconds(comparisonJob.started_at, comparisonJob.ended_at)
     : seconds(

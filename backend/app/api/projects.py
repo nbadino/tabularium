@@ -1008,13 +1008,22 @@ def _export_attachment(filename: str, *, inline: bool = False) -> dict[str, str]
 def export_project_route(
     project_id: int,
     _auth: ResourceRead,
-    format: Literal["page_zip", "alto_zip", "pdf", "markdown", "text", "csv", "json"] = "page_zip",
+    format: Literal[
+        "page_zip", "alto_zip", "tei_xml", "docx", "pdf", "markdown", "text", "csv", "json"
+    ] = "page_zip",
     collection: str | None = None,
     approved_only: bool = False,
     include_mets: bool = True,
     include_images: bool = False,
+    page_ids: str | None = None,
+    exclude_labels: str | None = None,
+    tag_mode: Literal["none", "all", "selected"] = "all",
+    tag_types: str | None = None,
+    page_breaks: bool = True,
+    line_breaks: bool = False,
+    include_page_headers: bool = True,
 ):
-    """Stream archival XML ZIP packages or document exports for a project's annotated pages."""
+    """Stream archival XML packages, TEI-XML, DOCX, or document exports for a project's pages."""
     body, filename = project_export.export_project(
         project_id,
         fmt=format,
@@ -1022,10 +1031,27 @@ def export_project_route(
         approved_only=approved_only,
         include_mets=include_mets,
         include_images=include_images,
+        page_ids=page_ids,
+        exclude_labels=exclude_labels,
+        tag_mode=tag_mode,
+        tag_types=tag_types,
+        page_breaks=page_breaks,
+        line_breaks=line_breaks,
+        include_page_headers=include_page_headers,
     )
     if format in {"page_zip", "alto_zip"}:
         return StreamingResponse(
             body, media_type="application/zip", headers=_export_attachment(filename)
+        )
+    if format == "tei_xml":
+        return Response(
+            body, media_type="application/xml; charset=utf-8", headers=_export_attachment(filename)
+        )
+    if format == "docx":
+        return StreamingResponse(
+            body,
+            media_type="application/vnd.openxmlformats-officedocument.wordprocessingml.document",
+            headers=_export_attachment(filename),
         )
     if format == "pdf":
         return StreamingResponse(
