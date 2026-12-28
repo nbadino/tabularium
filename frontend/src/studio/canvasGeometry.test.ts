@@ -19,6 +19,8 @@ import {
   splitPolygonPoints,
   splitRectPoints,
   splitTextByRatio,
+  translateBlocksPoints,
+  unionBbox,
   wheelDeltaPixels,
   wheelZoomFactor,
 } from './canvasGeometry'
@@ -267,6 +269,39 @@ describe('split and merge geometry helpers', () => {
         { x: 120, y: 90 },
       ],
     })
+  })
+
+  it('computes unionBbox and translates multiple blocks with a single union-clamped delta', () => {
+    const b1 = {
+      id: 'b1',
+      points: [
+        { x: 10, y: 20 },
+        { x: 50, y: 40 },
+      ],
+    }
+    const b2 = {
+      id: 'b2',
+      points: [
+        { x: 80, y: 50 },
+        { x: 110, y: 80 },
+      ],
+    }
+    expect(unionBbox([b1, b2])).toEqual({ x: 10, y: 20, w: 100, h: 60 })
+
+    // Image is 120x100: union right edge is 110 (max +dx = 10), bottom edge is 80 (max +dy = 20)
+    const moved = translateBlocksPoints([b1, b2], 40, 35, { w: 120, h: 100 })
+    expect(moved).not.toBeNull()
+    expect(moved!.dx).toBe(10)
+    expect(moved!.dy).toBe(20)
+    // Both blocks shift by exact same (+10, +20), preserving relative spacing (30px gap on X)
+    expect(moved!.pointsById.get('b1')).toEqual([
+      { x: 20, y: 40 },
+      { x: 60, y: 60 },
+    ])
+    expect(moved!.pointsById.get('b2')).toEqual([
+      { x: 90, y: 70 },
+      { x: 120, y: 100 },
+    ])
   })
 })
 

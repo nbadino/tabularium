@@ -16,7 +16,12 @@ import type {
   TableGridOut,
   TableSaveOut,
 } from '../lib/types'
-import { mergeBlocksGeometry, splitBlockGeometry, splitTextByRatio } from './canvasGeometry'
+import {
+  mergeBlocksGeometry,
+  splitBlockGeometry,
+  splitTextByRatio,
+  translateBlocksPoints,
+} from './canvasGeometry'
 import { shouldIgnoreShortcut } from './shortcutGuard'
 import type { DisplayBlock, SaveStatus, SplitAxis, Tool } from './types'
 import { type OutsideStep, useHistory } from './useHistory'
@@ -152,8 +157,19 @@ export interface UseAnnotationStateReturn {
    */
   insertServerBlock: (block: DisplayBlock) => void
   setBlockLabel: (id: string, label: string) => void
+  /** Bulk-update class on multiple blocks in a single undo step. Returns updated block count. */
+  setBlocksLabel: (ids: string[], label: string) => number
   setBlockContent: (id: string, content: string) => void
   setBlockConfirmed: (id: string, confirmed: boolean) => void
+  /** Bulk-update confirmed flag on multiple blocks in a single undo step. Returns updated block count. */
+  setBlocksConfirmed: (ids: string[], confirmed: boolean) => number
+  /** Translate multiple blocks by a union-clamped delta in a single undo step. */
+  translateBlocks: (
+    ids: string[],
+    dx: number,
+    dy: number,
+    bounds?: { w: number; h: number },
+  ) => { dx: number; dy: number; movedIds: string[] } | null
   /** Update tags or comments on a block in place without creating a canvas undo step. */
   patchBlockMeta: (
     serverId: number,
@@ -163,6 +179,8 @@ export interface UseAnnotationStateReturn {
   getServerId: (clientId: string) => number | null
   /** Returns the id of its undo step. */
   deleteBlock: (id: string) => number
+  /** Delete multiple blocks in a single undo step. Returns step id, or null if none matched. */
+  deleteBlocks: (ids?: string[]) => number | null
   /**
    * Model comparison: a model's reading goes into a single undo step — `patch` rewrites class and
    * text, `remove` removes, `add` adds (display coordinates). Returns the step's id.
@@ -455,6 +473,19 @@ export function useAnnotationState(
     [histSet, markDirty],
   )
 
+  const setBlocksLabel = useCallback(
+    (ids: string[], label: string): number => {
+      const targetIds = new Set(ids)
+      const matching = blocksRef.current.filter((b) => targetIds.has(b.id))
+      if (matching.length === 0) return 0
+      if (matching.every((b) => b.label === label)) return 0
+      markDirty()
+      histSet((prev) => prev.map((b) => (targetIds.has(b.id) ? { ...b, label } : b)))
+      return matching.length
+    },
+    [histSet, markDirty],
+  )
+
   const setBlockContent = useCallback(
     (id: string, content: string) => {
       markDirty()
@@ -487,6 +518,46 @@ export function useAnnotationState(
     [histSet, markDirty],
   )
 
+  const setBlocksConfirmed = useCallback(
+    (ids: string[], confirmed: boolean): number => {
+      const targetIds = new Set(ids)
+      const matching = blocksRef.current.filter((b) => targetIds.has(b.id))
+      if (matching.length === 0) return 0
+      if (matching.every((b) => b.confirmed === confirmed)) return 0
+      markDirty()
+      histSet((prev) => prev.map((b) => (targetIds.has(b.id) ? { ...b, confirmed } : b)))
+      return matching.length
+    },
+    [histSet, markDirty],
+  )
+
+  const translateBlocks = useCallback(
+    (
+      ids: string[],
+      dx: number,
+      dy: number,
+      bounds?: { w: number; h: number },
+    ): { dx: number; dy: number; movedIds: string[] } | null => {
+      const targetIds = new Set(ids)
+      const matching = blocksRef.current.filter((b) => targetIds.has(b.id))
+      const translated = translateBlocksPoints(matching, dx, dy, bounds)
+      if (!translated) return null
+      markDirty()
+      histSet((prev) =>
+        prev.map((b) => {
+          const nextPoints = translated.pointsById.get(b.id)
+          return nextPoints ? { ...b, points: nextPoints } : b
+        }),
+      )
+      return {
+        dx: translated.dx,
+        dy: translated.dy,
+        movedIds: matching.map((b) => b.id),
+      }
+    },
+    [histSet, markDirty],
+  )
+
   const patchBlockMeta = useCallback(
     (serverId: number, patch: { tags?: BlockTag[]; comments?: BlockComment[] }) => {
       histMapAll((snapshot) =>
@@ -515,6 +586,28 @@ export function useAnnotationState(
       })
     },
     [histSet, markDirty],
+  )
+
+  const deleteBlocks = useCallback(
+    (ids?: string[]): number | null => {
+      const candidateIds = ids ?? selectedIds
+      const targetIds = new Set(candidateIds)
+      if (targetIds.size === 0) return null
+      const matching = blocksRef.current.filter((b) => targetIds.has(b.id))
+      if (matching.length === 0) return null
+      markDirty()
+      return histSet((prev) => {
+        for (const b of prev) {
+          if (targetIds.has(b.id) && b.serverId != null) {
+            deletedRef.current.add(b.serverId)
+          }
+        }
+        const next = prev.filter((b) => !targetIds.has(b.id))
+        setSelectedIds((cur) => cur.filter((x) => !targetIds.has(x)))
+        return next
+      })
+    },
+    [histSet, markDirty, selectedIds],
   )
 
   const splitBlock = useCallback(
@@ -698,7 +791,10 @@ export function useAnnotationState(
     const clientIds = present.map((b) => b.id)
     setSave({ state: 'saving' })
     const r = ratio
-    const deleted = [...deletedRef.current]
+    const presentServerIds = new Set(
+      present.map((b) => b.serverId).filter((x): x is number => x != null),
+    )
+    const deleted = [...deletedRef.current].filter((id) => !presentServerIds.has(id))
     const items = present.map((b) => ({
       id: b.serverId ?? undefined,
       label: b.label,
@@ -1016,11 +1112,15 @@ export function useAnnotationState(
     selectionHasTable,
     insertServerBlock,
     setBlockLabel,
+    setBlocksLabel,
     setBlockContent,
     setBlockConfirmed,
+    setBlocksConfirmed,
+    translateBlocks,
     patchBlockMeta,
     getServerId,
     deleteBlock,
+    deleteBlocks,
     applyReading,
     moveBlock,
     reorderReset,

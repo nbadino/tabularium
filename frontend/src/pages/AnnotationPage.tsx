@@ -115,7 +115,7 @@ function AnnotationStudio() {
   const [showFlow, setShowFlow] = useState(false)
   const [newLabelOpen, setNewLabelOpen] = useState(false)
   const [historyOpen, setHistoryOpen] = useState(false)
-  const deleteToast = useToast<{ label: string; step: number }>({ timeoutMs: null })
+  const deleteToast = useToast<{ label: string; count?: number; step: number }>({ timeoutMs: null })
   const labelToast = useToast<string>()
   const layout = usePanelLayout()
   const display = useDisplaySettings()
@@ -245,6 +245,20 @@ function AnnotationStudio() {
       deleteToast.show({ label: block ? labelName(block.label) : t('layers.tab'), step })
     },
     [ann.deleteBlock, deleteToast.show, t],
+  )
+  const deleteBlocks = useCallback(
+    (ids: string[]) => {
+      if (ids.length === 0) return
+      if (ids.length === 1) {
+        deleteBlock(ids[0])
+        return
+      }
+      const step = ann.deleteBlocks(ids)
+      if (step != null) {
+        deleteToast.show({ label: t('layers.tab'), count: ids.length, step })
+      }
+    },
+    [ann.deleteBlocks, deleteBlock, deleteToast.show, t],
   )
   const onLabelCreated = (next: LabelDef[], name: string) => {
     open.setLabels(next)
@@ -399,6 +413,12 @@ function AnnotationStudio() {
       if (id && !opts?.toggle && !opts?.range) reviewRef.current.selectFromBlock(id)
     },
     [ann.selectBlock],
+  )
+  const onMoveBlocks = useCallback(
+    (ids: string[], dx: number, dy: number) => {
+      tables.moveBoxes(ids, dx, dy, previewSize)
+    },
+    [tables.moveBoxes, previewSize],
   )
   const onSplitBlock = useCallback(
     (id: string, axis: 'horizontal' | 'vertical', cutCoord: number) =>
@@ -671,6 +691,7 @@ function AnnotationStudio() {
             {deleteToast.toast?.step === ann.lastStep && (
               <DeleteToast
                 label={deleteToast.toast.label}
+                count={deleteToast.toast.count}
                 onUndo={() => {
                   ann.undo()
                   deleteToast.hide()
@@ -699,14 +720,19 @@ function AnnotationStudio() {
                     selectedIds={ann.selectedIds}
                     tool={ann.tool}
                     splitAxis={ann.splitAxis}
+                    labels={labels}
                     activeLabel={ann.activeLabel}
                     showFlow={showFlow}
                     colorFor={ann.colorFor}
                     onSelect={onCanvasSelect}
                     onAddBlock={ann.addBlock}
                     onUpdateBlock={tables.moveBox}
+                    onMoveBlocks={onMoveBlocks}
                     onDeleteBlock={deleteBlock}
                     onSplitBlock={onSplitBlock}
+                    onDeleteBlocks={deleteBlocks}
+                    onBulkLabel={ann.setBlocksLabel}
+                    onBulkConfirmed={ann.setBlocksConfirmed}
                     canMerge={ann.canMerge}
                     onMergeBlocks={onMergeBlocks}
                     scanFilter={display.filter}
@@ -771,8 +797,11 @@ function AnnotationStudio() {
               onMergeBlocks={onMergeBlocks}
               onContent={ann.setBlockContent}
               onLabel={ann.setBlockLabel}
+              onBulkLabel={ann.setBlocksLabel}
               onConfirmed={ann.setBlockConfirmed}
+              onBulkConfirmed={ann.setBlocksConfirmed}
               onDelete={deleteBlock}
+              onDeleteBlocks={deleteBlocks}
               onSaveTable={tables.save}
               tableVersions={blocks.tableVersions}
               tableRedetect={tables.redetect}

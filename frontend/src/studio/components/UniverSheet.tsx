@@ -191,6 +191,8 @@ const LABELS_IT = {
   fillDown: 'Propaga il valore verso il basso',
   merge: 'Unisci le celle',
   unmerge: 'Separa la cella unita',
+  definedNameInput: 'Riferimento cella o intervallo',
+  definedNameTrigger: 'Nomi definiti',
 }
 const LABELS_EN = {
   saveKnownHeader: 'Save selected header…',
@@ -212,6 +214,8 @@ const LABELS_EN = {
   fillDown: 'Fill the value down',
   merge: 'Merge cells',
   unmerge: 'Unmerge the cell',
+  definedNameInput: 'Cell or range reference',
+  definedNameTrigger: 'Defined names',
 }
 const LABELS_FR = {
   saveKnownHeader: 'Enregistrer l’en-tête sélectionné…',
@@ -233,6 +237,8 @@ const LABELS_FR = {
   fillDown: 'Propager la valeur vers le bas',
   merge: 'Fusionner les cellules',
   unmerge: 'Séparer la cellule fusionnée',
+  definedNameInput: 'Référence de cellule ou de plage',
+  definedNameTrigger: 'Noms définis',
 }
 
 /**
@@ -599,6 +605,100 @@ export function attachSheetEscapeHandlers(
   }
 }
 
+export interface FormulaBarA11yLabels {
+  definedNameInput: string
+  definedNameTrigger: string
+}
+
+function setAttrIfChanged(element: Element, name: string, value: string): void {
+  if (element.getAttribute(name) !== value) {
+    element.setAttribute(name, value)
+  }
+}
+
+function isDefinedNameTriggerDisabled(
+  trigger: HTMLAnchorElement,
+  input: HTMLInputElement | null,
+): boolean {
+  return Boolean(
+    input?.disabled ||
+      trigger.hasAttribute('disabled') ||
+      trigger.hasAttribute('data-disabled') ||
+      trigger.getAttribute('aria-disabled') === 'true' ||
+      trigger.classList.contains('univer-cursor-not-allowed'),
+  )
+}
+
+/**
+ * Patches the UniverJS formula-bar defined-name box (`[data-u-comp="defined-name"]`) so its
+ * `<input type="text">` and icon-only `<a>` popover trigger expose valid ARIA roles, localized
+ * accessible names, disabled-aware tab order, and keyboard activation (WCAG 2.2 SC 4.1.2, 1.3.1,
+ * and 3.3.2).
+ */
+export function attachFormulaBarA11yPatch(
+  container: HTMLElement,
+  labels: FormulaBarA11yLabels,
+): () => void {
+  const triggerListeners = new Map<HTMLAnchorElement, (event: KeyboardEvent) => void>()
+
+  const patch = () => {
+    for (const [trigger, listener] of triggerListeners) {
+      if (!container.contains(trigger)) {
+        trigger.removeEventListener('keydown', listener)
+        triggerListeners.delete(trigger)
+      }
+    }
+
+    const boxes = container.querySelectorAll<HTMLElement>('[data-u-comp="defined-name"]')
+    for (const box of boxes) {
+      const input = box.querySelector<HTMLInputElement>('input[type="text"]')
+      if (input) {
+        setAttrIfChanged(input, 'aria-label', labels.definedNameInput)
+      }
+
+      const trigger = box.querySelector<HTMLAnchorElement>('a[data-slot="popover-trigger"]')
+      if (trigger) {
+        const disabled = isDefinedNameTriggerDisabled(trigger, input)
+        setAttrIfChanged(trigger, 'role', 'button')
+        setAttrIfChanged(trigger, 'aria-label', labels.definedNameTrigger)
+        setAttrIfChanged(trigger, 'tabindex', disabled ? '-1' : '0')
+
+        if (!triggerListeners.has(trigger)) {
+          const onKeyDown = (event: KeyboardEvent) => {
+            if (event.key !== 'Enter' && event.key !== ' ' && event.key !== 'Spacebar') return
+            const currentInput = box.querySelector<HTMLInputElement>('input[type="text"]')
+            if (isDefinedNameTriggerDisabled(trigger, currentInput)) return
+            event.preventDefault()
+            trigger.click()
+          }
+          trigger.addEventListener('keydown', onKeyDown)
+          triggerListeners.set(trigger, onKeyDown)
+        }
+      }
+    }
+  }
+
+  patch()
+
+  const observer = new MutationObserver(() => {
+    patch()
+  })
+  observer.observe(container, {
+    childList: true,
+    subtree: true,
+    attributes: true,
+    attributeFilter: ['disabled', 'aria-disabled', 'data-disabled', 'class'],
+  })
+
+  return () => {
+    observer.disconnect()
+    for (const [trigger, listener] of triggerListeners) {
+      trigger.removeEventListener('keydown', listener)
+    }
+    triggerListeners.clear()
+  }
+}
+
 export interface Disagreements {
   partly: [number, number][]
   disagree: [number, number][]
@@ -719,6 +819,7 @@ export default function UniverSheet({
     let editStartedListener: { dispose: () => void } | null = null
     let editListener: { dispose: () => void } | null = null
     let disposeSheetGestures: (() => void) | null = null
+    let disposeFormulaBarA11y: (() => void) | null = null
     let cancelled = false
     let readyTimeout: number | undefined
     let apiRef: FUniver | null = null
@@ -789,6 +890,7 @@ export default function UniverSheet({
           ],
         })
         univer = created.univer
+        disposeFormulaBarA11y = attachFormulaBarA11yPatch(container, language.labels)
         const api: FUniver = created.univerAPI
         apiRef = api
         api.createWorkbook(gridToUniver(gridRef.current))
@@ -1378,6 +1480,7 @@ export default function UniverSheet({
       editListener?.dispose()
       controllerChangeRef.current?.(null)
       disposeSheetGestures?.()
+      disposeFormulaBarA11y?.()
       cancelAnimationFrame(frame)
       unsubscribe?.dispose?.()
       // Univer mounts a React root **of its own** inside the container: closing it while React is
