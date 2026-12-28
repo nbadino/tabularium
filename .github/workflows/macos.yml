@@ -49,12 +49,9 @@ jobs:
           npm run typecheck
           npm test
           npm run build
-      - name: Check the macOS launchers
+      - name: Check shell scripts (bash -n)
         run: |
-          bash -n scripts/setup_backend.sh scripts/setup_frontend.sh \
-            scripts/build_frontend.sh scripts/run.sh \
-            scripts/run_backend.sh scripts/run_frontend.sh \
-            scripts/test_backend.sh
+          git ls-files -z '*.sh' | xargs -0 -n 1 bash -n
       - name: No tracked build artefacts
         run: |
           if [ -n "$(git status --porcelain)" ]; then

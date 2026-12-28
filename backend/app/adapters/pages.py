@@ -22,6 +22,26 @@ def get(page_id: int, *, include_deleted: bool = False) -> dict[str, Any] | None
     return dict(row) if row is not None else None
 
 
+def get_many(page_ids: list[int], *, include_deleted: bool = False) -> dict[int, dict[str, Any]]:
+    """Fetch `{page_id: row_dict}` for the requested page ids in bounded chunks."""
+    unique_ids = list(dict.fromkeys(int(pid) for pid in page_ids))
+    if not unique_ids:
+        return {}
+    clause = "" if include_deleted else " AND deleted_at IS NULL"
+    out: dict[int, dict[str, Any]] = {}
+    with connect() as conn:
+        for i in range(0, len(unique_ids), _SQLITE_BIND_CHUNK):
+            chunk = unique_ids[i : i + _SQLITE_BIND_CHUNK]
+            marks = ",".join("?" for _ in chunk)
+            rows = conn.execute(
+                f"SELECT * FROM pages WHERE id IN ({marks}){clause}",
+                tuple(chunk),
+            ).fetchall()
+            for row in rows:
+                out[int(row["id"])] = dict(row)
+    return out
+
+
 _LIST_COLUMNS = ", ".join(
     f"pages.{c}"
     for c in (
@@ -558,21 +578,6 @@ def in_active_recognition(page_ids: list[int]) -> bool:
     return row is not None
 
 
-def delete_rows(conn, project_id: int, page_ids: list[int]) -> list[dict[str, Any]]:
-    """Delete the pages (blocks, tables and work state cascade); returns the deleted rows."""
-    if not page_ids:
-        return []
-    marks = ",".join("?" * len(page_ids))
-    rows = conn.execute(
-        f"SELECT id, abs_path, source_kind FROM pages WHERE project_id=? AND id IN ({marks})",
-        (project_id, *page_ids),
-    ).fetchall()
-    conn.execute(
-        f"DELETE FROM pages WHERE project_id=? AND id IN ({marks})", (project_id, *page_ids)
-    )
-    return [dict(row) for row in rows]
-
-
 def path_in_use(conn, abs_path: str) -> bool:
     return (
         conn.execute("SELECT 1 FROM pages WHERE abs_path=? LIMIT 1", (abs_path,)).fetchone()
@@ -651,15 +656,6 @@ def list_trashed_for_project(project_id: int) -> list[dict[str, Any]]:
             (project_id,),
         ).fetchall()
     return [dict(row) for row in rows]
-
-
-def count_trashed_for_project(project_id: int) -> int:
-    with connect() as conn:
-        row = conn.execute(
-            "SELECT COUNT(*) FROM pages WHERE project_id=? AND deleted_at IS NOT NULL",
-            (project_id,),
-        ).fetchone()
-    return int(row[0]) if row is not None else 0
 
 
 def get_trashed_for_project(conn, project_id: int, page_ids: list[int]) -> list[dict[str, Any]]:

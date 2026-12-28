@@ -12,9 +12,13 @@ import {
   clampPoints,
   cutGuideSegment,
   defaultCenterRectPoints,
+  insertPolygonVertex,
   moveBlockPoints,
+  movePolygonVertex,
+  nudgePolygonVertex,
   nudgeResizeBlockPoints,
   pointInBlock,
+  removePolygonVertex,
   splitBlockGeometry,
 } from './canvasGeometry'
 import BlockGeometryControls from './components/BlockGeometryControls'
@@ -127,6 +131,7 @@ export default function StudioCanvas({
   const [rectAnchor, setRectAnchor] = useState<Pt | null>(null)
   const rectDraggingRef = useRef(false)
   const [polyVerts, setPolyVerts] = useState<Pt[]>([])
+  const [activeVertexIndex, setActiveVertexIndex] = useState<number | null>(null)
   const [spacePan, setSpacePan] = useState(false)
   const [splitPointer, setSplitPointer] = useState<Pt | null>(null)
   const [announcement, setAnnouncement] = useState('')
@@ -138,6 +143,68 @@ export default function StudioCanvas({
   const effectiveSelectedIds =
     selectedIds && selectedIds.length > 0 ? selectedIds : selectedId ? [selectedId] : []
   const selectedBlock = selectedId ? (blocks.find((b) => b.id === selectedId) ?? null) : null
+  const isEditingPolygon =
+    tool === 'select' &&
+    effectiveSelectedIds.length === 1 &&
+    selectedBlock?.kind === 'polygon' &&
+    selectedBlock.points.length >= 3
+  const effectiveActiveVertexIndex =
+    isEditingPolygon && activeVertexIndex !== null && selectedBlock
+      ? Math.min(activeVertexIndex, selectedBlock.points.length - 1)
+      : null
+
+  useEffect(() => {
+    setActiveVertexIndex(null)
+  }, [selectedId, tool, effectiveSelectedIds.length])
+
+  const handleMoveVertex = useCallback(
+    (id: string, index: number, pt: Pt) => {
+      const block = blocks.find((b) => b.id === id)
+      if (!block || block.kind !== 'polygon') return
+      const next = movePolygonVertex(block.points, index, pt, imageNatural)
+      if (next === block.points) return
+      onUpdateBlock(id, next)
+      const moved = next[index]
+      announce(
+        t('canvas.announceVertexMoved', {
+          n: index + 1,
+          x: Math.round(moved.x),
+          y: Math.round(moved.y),
+        }),
+      )
+    },
+    [announce, blocks, imageNatural, onUpdateBlock, t],
+  )
+
+  const handleInsertVertex = useCallback(
+    (id: string, edgeIndex: number) => {
+      const block = blocks.find((b) => b.id === id)
+      if (!block || block.kind !== 'polygon') return
+      const next = insertPolygonVertex(block.points, edgeIndex, imageNatural)
+      if (next.length <= block.points.length) return
+      onUpdateBlock(id, next)
+      const insertedIndex = edgeIndex + 1
+      setActiveVertexIndex(insertedIndex)
+      announce(t('canvas.announceVertexAdded', { n: insertedIndex + 1, total: next.length }))
+    },
+    [announce, blocks, imageNatural, onUpdateBlock, t],
+  )
+
+  const handleDeleteVertex = useCallback(
+    (id: string, index: number) => {
+      const block = blocks.find((b) => b.id === id)
+      if (!block || block.kind !== 'polygon') return
+      const next = removePolygonVertex(block.points, index)
+      if (!next) {
+        announce(t('canvas.announceMinVertices'))
+        return
+      }
+      onUpdateBlock(id, next)
+      setActiveVertexIndex(Math.min(index, next.length - 1))
+      announce(t('canvas.announceVertexDeleted', { total: next.length }))
+    },
+    [announce, blocks, onUpdateBlock, t],
+  )
 
   const findHoveredBlock = useCallback(
     (sp: Pt): DisplayBlock | null => {
@@ -424,7 +491,11 @@ export default function StudioCanvas({
       if (shouldIgnoreShortcut(e, { allowModifiers: true }) || isInteractiveTarget(e.target)) return
       if (e.key === 'Delete' && selectedBlock && !shouldIgnoreShortcut(e)) {
         e.preventDefault()
-        onDeleteBlock(selectedBlock.id)
+        if (effectiveActiveVertexIndex !== null) {
+          handleDeleteVertex(selectedBlock.id, effectiveActiveVertexIndex)
+        } else {
+          onDeleteBlock(selectedBlock.id)
+        }
       }
       if (
         e.key === 'Enter' &&
@@ -436,6 +507,11 @@ export default function StudioCanvas({
         finishPolygon()
       }
       if (e.key === 'Escape' && !shouldIgnoreShortcut(e)) {
+        if (effectiveActiveVertexIndex !== null) {
+          e.preventDefault()
+          setActiveVertexIndex(null)
+          return
+        }
         setPolyVerts([])
         setTempRect(null)
         setRectAnchor(null)
@@ -503,8 +579,10 @@ export default function StudioCanvas({
   }, [
     announce,
     canMerge,
+    effectiveActiveVertexIndex,
     effectiveSelectedIds.length,
     finishPolygon,
+    handleDeleteVertex,
     handleFit,
     handleZoomBy,
     interactive,
@@ -609,7 +687,9 @@ export default function StudioCanvas({
     interactionTool === 'pan'
       ? t('canvas.panHint')
       : interactionTool === 'select'
-        ? t('canvas.selectHint')
+        ? isEditingPolygon
+          ? t('canvas.polygonEditHint')
+          : t('canvas.selectHint')
         : interactionTool === 'rect'
           ? t('canvas.rectHint')
           : interactionTool === 'split'
@@ -627,6 +707,35 @@ export default function StudioCanvas({
     (e: React.KeyboardEvent<HTMLDivElement>) => {
       if (!interactive || isInteractiveTarget(e.target)) return
       if (
+        e.key === 'Tab' &&
+        isEditingPolygon &&
+        selectedBlock &&
+        interactionTool === 'select' &&
+        !e.ctrlKey &&
+        !e.metaKey &&
+        !e.altKey
+      ) {
+        e.preventDefault()
+        const count = selectedBlock.points.length
+        const nextIdx =
+          effectiveActiveVertexIndex === null
+            ? e.shiftKey
+              ? count - 1
+              : 0
+            : (effectiveActiveVertexIndex + (e.shiftKey ? -1 : 1) + count) % count
+        setActiveVertexIndex(nextIdx)
+        const pt = selectedBlock.points[nextIdx]
+        announce(
+          t('canvas.announceVertexSelected', {
+            n: nextIdx + 1,
+            total: count,
+            x: Math.round(pt.x),
+            y: Math.round(pt.y),
+          }),
+        )
+        return
+      }
+      if (
         selectedBlock &&
         interactionTool === 'select' &&
         !e.ctrlKey &&
@@ -640,6 +749,27 @@ export default function StudioCanvas({
         const step = e.shiftKey ? 20 : 4
         const dx = e.key === 'ArrowLeft' ? -step : e.key === 'ArrowRight' ? step : 0
         const dy = e.key === 'ArrowUp' ? -step : e.key === 'ArrowDown' ? step : 0
+        if (effectiveActiveVertexIndex !== null && !e.altKey) {
+          const next = nudgePolygonVertex(
+            selectedBlock.points,
+            effectiveActiveVertexIndex,
+            dx,
+            dy,
+            imageNatural,
+          )
+          if (next !== selectedBlock.points) {
+            onUpdateBlock(selectedBlock.id, next)
+            const moved = next[effectiveActiveVertexIndex]
+            announce(
+              t('canvas.announceVertexMoved', {
+                n: effectiveActiveVertexIndex + 1,
+                x: Math.round(moved.x),
+                y: Math.round(moved.y),
+              }),
+            )
+          }
+          return
+        }
         if (e.altKey) {
           const next = nudgeResizeBlockPoints(
             selectedBlock.points,
@@ -665,9 +795,11 @@ export default function StudioCanvas({
     },
     [
       announce,
+      effectiveActiveVertexIndex,
       imageNatural,
       interactionTool,
       interactive,
+      isEditingPolygon,
       onUpdateBlock,
       onViewportKeyDown,
       selectedBlock,
@@ -746,6 +878,8 @@ export default function StudioCanvas({
               showFlow={showFlow}
               visible={overlaysVisible}
               opacity={effectiveOverlayOpacity}
+              imageNatural={imageNatural}
+              activeVertexIndex={effectiveActiveVertexIndex}
               colorFor={colorFor}
               onSelect={selectOnClick}
               onDragStart={onDragStart}
@@ -753,6 +887,10 @@ export default function StudioCanvas({
               onDragEnd={onDragEnd}
               onRectTransformEnd={onRectTransformEnd}
               onLineTransformEnd={onLineTransformEnd}
+              onSelectVertex={setActiveVertexIndex}
+              onMoveVertex={handleMoveVertex}
+              onInsertVertex={handleInsertVertex}
+              onDeleteVertex={handleDeleteVertex}
             />
 
             {/* Temporary preview outline for a selected pending prefill draft */}
@@ -952,6 +1090,10 @@ export default function StudioCanvas({
               compact
               block={selectedBlock}
               imageNatural={imageNatural}
+              activeVertexIndex={effectiveActiveVertexIndex}
+              onSelectVertex={setActiveVertexIndex}
+              onInsertVertex={handleInsertVertex}
+              onDeleteVertex={handleDeleteVertex}
               onUpdateBlock={onUpdateBlock}
               onAnnounce={announce}
             />

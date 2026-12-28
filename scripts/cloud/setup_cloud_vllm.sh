@@ -341,7 +341,7 @@ if command -v nvidia-smi &>/dev/null; then
       has_dtype=0
       for ((i=0; i<${#SERVE_ARGV[@]}; i++)); do
         if [ "${SERVE_ARGV[$i]}" = "--dtype" ] && [ $((i+1)) -lt ${#SERVE_ARGV[@]} ]; then
-          SERVE_ARGV[$((i+1))]="half"
+          SERVE_ARGV[i+1]="half"
           has_dtype=1
           break
         fi
@@ -672,7 +672,7 @@ PY
 
 if [ -n "${RECIPE_SERVE_ENV:-}" ]; then
   while IFS= read -r assignment; do
-    [ -n "$assignment" ] && export "$assignment"
+    [ -n "$assignment" ] && export "${assignment?}"
   done <<< "$RECIPE_SERVE_ENV"
   echo ">> Recipe environment: $(printf '%s' "$RECIPE_SERVE_ENV" | cut -d= -f1 | tr '\n' ' ')"
 fi
