@@ -150,7 +150,9 @@ describe('DisplayControlsPopover', () => {
     expect(screen.getByRole('button', { name: 'Ripristina' })).toHaveFocus()
 
     const outside = screen.getByRole('button', { name: 'Altro controllo' })
-    fireEvent.mouseDown(outside)
+    fireEvent.pointerDown(outside, { button: 0 })
+    fireEvent.pointerUp(outside, { button: 0 })
+    fireEvent.click(outside)
     expect(screen.queryByRole('dialog')).toBeNull()
     expect(trigger).not.toHaveFocus()
   })

@@ -7,6 +7,7 @@ import type {
   ReactElement,
   MouseEvent as ReactMouseEvent,
   ReactNode,
+  PointerEvent as ReactPointerEvent,
   RefObject,
 } from 'react'
 import { cloneElement, forwardRef, isValidElement, useEffect, useId, useRef, useState } from 'react'
@@ -252,26 +253,109 @@ function closeMenu(d: HTMLDetailsElement | null) {
   if (d) d.open = false
 }
 
+/**
+ * Pointer-up backdrop dismissal (WCAG 2.2 SC 2.5.2 Pointer Cancellation): closes a modal only when
+ * both pointer press (primary button) and release target the backdrop itself, so dragging in from
+ * the backdrop or dragging out from the dialog panel never dismisses unintentionally.
+ */
+export function useBackdropDismiss(onClose: () => void, enabled = true) {
+  const downOnBackdrop = useRef(false)
+  return {
+    onPointerDown: (e: ReactPointerEvent<HTMLElement>) => {
+      downOnBackdrop.current = enabled && e.button === 0 && e.target === e.currentTarget
+    },
+    onPointerUp: (e: ReactPointerEvent<HTMLElement>) => {
+      if (e.target !== e.currentTarget) downOnBackdrop.current = false
+    },
+    onPointerCancel: () => {
+      downOnBackdrop.current = false
+    },
+    onClick: (e: ReactMouseEvent<HTMLElement>) => {
+      const shouldClose = enabled && downOnBackdrop.current && e.target === e.currentTarget
+      downOnBackdrop.current = false
+      if (shouldClose) onClose()
+    },
+  }
+}
+
+/**
+ * Pointer-up outside dismissal for anchored popovers and menus (WCAG 2.2 SC 2.5.2): invokes
+ * `onDismiss` only when both pointer press (primary button) and release fall outside every allowed
+ * container ref. Refs and callback are stored in mutable refs so inline arrays stay stable.
+ */
+export function useOutsidePointerDismiss(
+  refs: ReadonlyArray<RefObject<Node | null> | undefined>,
+  onDismiss: () => void,
+  active = true,
+  /** Checked at pointer-down: a layer covered by another one at that moment does not dismiss. */
+  canDismiss?: () => boolean,
+) {
+  const refsRef = useRef(refs)
+  refsRef.current = refs
+  const onDismissRef = useRef(onDismiss)
+  onDismissRef.current = onDismiss
+  const canDismissRef = useRef(canDismiss)
+  canDismissRef.current = canDismiss
+
+  useEffect(() => {
+    if (!active) return
+    let downOutside = false
+    const isInside = (target: EventTarget | null) =>
+      target instanceof Node &&
+      refsRef.current.some((ref) => ref?.current?.contains(target) ?? false)
+
+    const onPointerDown = (e: PointerEvent) => {
+      if (e.button !== 0) {
+        downOutside = false
+        return
+      }
+      downOutside = !isInside(e.target) && (canDismissRef.current?.() ?? true)
+    }
+    const onPointerUp = (e: PointerEvent) => {
+      if (isInside(e.target)) downOutside = false
+    }
+    const onPointerCancel = () => {
+      downOutside = false
+    }
+    const onClick = (e: MouseEvent) => {
+      const shouldDismiss = downOutside && !isInside(e.target)
+      downOutside = false
+      if (shouldDismiss) onDismissRef.current()
+    }
+
+    document.addEventListener('pointerdown', onPointerDown)
+    document.addEventListener('pointerup', onPointerUp)
+    document.addEventListener('pointercancel', onPointerCancel)
+    document.addEventListener('click', onClick)
+    return () => {
+      document.removeEventListener('pointerdown', onPointerDown)
+      document.removeEventListener('pointerup', onPointerUp)
+      document.removeEventListener('pointercancel', onPointerCancel)
+      document.removeEventListener('click', onClick)
+    }
+  }, [active])
+}
+
 /** A click outside and Escape close the menu. */
 function useDismiss(
   ref: RefObject<HTMLDetailsElement | null>,
   extraRef?: RefObject<HTMLElement | null>,
   onClose?: () => void,
 ) {
+  useOutsidePointerDismiss(
+    [ref, extraRef],
+    () => {
+      if (!ref.current?.open) return
+      closeMenu(ref.current)
+      onClose?.()
+    },
+    true,
+  )
+
   useEffect(() => {
     const close = () => {
       closeMenu(ref.current)
       onClose?.()
-    }
-    const onDown = (e: MouseEvent) => {
-      const target = e.target as Node
-      if (
-        ref.current?.open &&
-        !ref.current.contains(target) &&
-        !extraRef?.current?.contains(target)
-      ) {
-        close()
-      }
     }
     const onEscape = (e: KeyboardEvent) => {
       if (e.key !== 'Escape' || !ref.current?.open) return
@@ -283,14 +367,12 @@ function useDismiss(
     }
     const details = ref.current
     details?.addEventListener('keydown', onEscape)
-    document.addEventListener('mousedown', onDown)
     document.addEventListener('keydown', onEscape)
     return () => {
       details?.removeEventListener('keydown', onEscape)
-      document.removeEventListener('mousedown', onDown)
       document.removeEventListener('keydown', onEscape)
     }
-  }, [ref, extraRef, onClose])
+  }, [ref, onClose])
 }
 
 /** Consistent closing for summary, Escape and the choice of an entry. */
@@ -1082,6 +1164,8 @@ export function InfoTip({
   const popoverRef = useRef<HTMLSpanElement>(null)
   const tipId = useId()
 
+  useOutsidePointerDismiss([buttonRef, popoverRef], () => setOpen(false), open)
+
   useEffect(() => {
     if (!open) return
     const updatePosition = () => {
@@ -1100,12 +1184,6 @@ export function InfoTip({
     }
     updatePosition()
 
-    const onDown = (e: MouseEvent) => {
-      const target = e.target as Node
-      if (!buttonRef.current?.contains(target) && !popoverRef.current?.contains(target)) {
-        setOpen(false)
-      }
-    }
     const onKey = (e: KeyboardEvent) => {
       if (e.key !== 'Escape') return
       e.preventDefault()
@@ -1115,12 +1193,10 @@ export function InfoTip({
     }
     window.addEventListener('scroll', updatePosition, true)
     window.addEventListener('resize', updatePosition)
-    document.addEventListener('mousedown', onDown)
     document.addEventListener('keydown', onKey)
     return () => {
       window.removeEventListener('scroll', updatePosition, true)
       window.removeEventListener('resize', updatePosition)
-      document.removeEventListener('mousedown', onDown)
       document.removeEventListener('keydown', onKey)
     }
   }, [open])
@@ -1368,6 +1444,18 @@ export function useModalLayer({
   const moveFocusOnOpenRef = useRef(moveFocusOnOpen)
   moveFocusOnOpenRef.current = moveFocusOnOpen
   const prevMoveFocusRef = useRef(moveFocusOnOpen)
+  const entryRef = useRef<ModalStackEntry | null>(null)
+  const closedByOutsideClickRef = useRef(false)
+
+  useOutsidePointerDismiss(
+    [dialogRef, outsideClickRef],
+    () => {
+      closedByOutsideClickRef.current = true
+      closeRef.current()
+    },
+    active && shouldCloseOnOutsideClick,
+    () => entryRef.current !== null && modalStack[modalStack.length - 1] === entryRef.current,
+  )
 
   useEffect(() => {
     if (!active) return
@@ -1376,9 +1464,10 @@ export function useModalLayer({
     if (!root) return
 
     const returnTo = document.activeElement as HTMLElement | null
-    let closedByOutsideClick = false
+    closedByOutsideClickRef.current = false
     const entry: ModalStackEntry = { dialog: root }
     modalStack.push(entry)
+    entryRef.current = entry
 
     const inerted: HTMLElement[] = []
     if (shouldInertBackground && portal && portal.parentElement === document.body) {
@@ -1429,30 +1518,14 @@ export function useModalLayer({
       }
     }
 
-    const onPointerDown = (e: MouseEvent) => {
-      if (modalStack[modalStack.length - 1] !== entry) return
-      const target = e.target as Node | null
-      if (!target) return
-      if (root.contains(target)) return
-      if (outsideClickRef?.current?.contains(target)) return
-      closedByOutsideClick = true
-      closeRef.current()
-    }
-
     document.addEventListener('keydown', onKey)
-    if (shouldCloseOnOutsideClick) {
-      document.addEventListener('mousedown', onPointerDown)
-    }
     return () => {
       document.removeEventListener('keydown', onKey)
-      if (shouldCloseOnOutsideClick) {
-        document.removeEventListener('mousedown', onPointerDown)
-      }
       const idx = modalStack.lastIndexOf(entry)
       if (idx !== -1) modalStack.splice(idx, 1)
       // Restore `inert` before focusing the trigger so browsers allow focus inside the subtree.
       for (const el of inerted) releaseInert(el)
-      if (!closedByOutsideClick) {
+      if (!closedByOutsideClickRef.current) {
         if (returnTo && returnTo !== document.body && returnTo.isConnected) {
           returnTo.focus?.()
         } else if (fallbackFocusRef?.current && fallbackFocusRef.current.isConnected) {
@@ -1534,6 +1607,7 @@ export function Modal({
     onClose,
     closeOnEscape,
   })
+  const backdropDismiss = useBackdropDismiss(onClose, closeOnBackdrop)
 
   // The portal on `body` is not a detail: the modal is born inside sections that animate
   // `clip-path` (`.swap`), and a clipped ancestor redefines the containing block of `fixed` — the
@@ -1542,9 +1616,7 @@ export function Modal({
     <div
       ref={portalRef}
       className="modal-backdrop fixed inset-0 z-50 flex items-center justify-center bg-[rgb(17_17_17/0.55)] p-4"
-      onMouseDown={(e) => {
-        if (closeOnBackdrop && e.target === e.currentTarget) onClose()
-      }}
+      {...backdropDismiss}
     >
       <div
         ref={ref}
