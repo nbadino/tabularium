@@ -175,23 +175,52 @@ body {
   letter-spacing: -0.02em;
 }
 
+/* Prevent Material's sliding topic swap from overlapping duplicate titles on the homepage
+   or ghosting between site name and page title on inner pages. */
+.md-header__topic,
+.md-header__topic + .md-header__topic,
+.md-header__title--active .md-header__topic,
+.md-header__title--active .md-header__topic + .md-header__topic {
+  transition: none;
+}
+
+body:has(.tb-home) .md-header__topic:nth-child(2) {
+  display: none;
+}
+
+body:has(.tb-home) .md-header__topic:first-child {
+  opacity: 1 !important;
+  transform: none !important;
+  transition: none !important;
+  pointer-events: auto;
+  z-index: 0;
+}
+
 .md-header__button:not(.md-logo),
 .md-source {
   color: var(--tb-ink-2);
 }
 
+.md-header__source {
+  width: auto;
+  max-width: none;
+  flex-shrink: 0;
+}
+
 .md-header .md-source {
   display: inline-flex;
   align-items: center;
-  gap: 6px;
-  min-height: 32px;
-  padding: 0 10px;
+  gap: 7px;
+  width: auto;
+  height: 32px;
+  padding: 0 12px;
   border: 1px solid var(--tb-rule-strong);
   border-radius: var(--tb-radius-md);
   background: var(--tb-sheet);
-  color: var(--tb-ink-2);
-  font-size: 0.65rem;
+  color: var(--tb-ink);
+  font-size: 13px;
   font-weight: 500;
+  white-space: nowrap;
   transition:
     border-color 140ms cubic-bezier(0.16, 1, 0.3, 1),
     color 140ms cubic-bezier(0.16, 1, 0.3, 1),
@@ -209,23 +238,64 @@ body {
 .md-source__icon {
   display: inline-flex;
   align-items: center;
-  width: 1.05rem;
-  height: auto;
+  width: 16px;
+  height: 16px;
+  flex: 0 0 16px;
+  padding: 0;
+}
+
+[dir] .md-source__icon svg {
+  width: 16px;
+  height: 16px;
+  margin: 0;
+  display: block;
+  fill: currentColor;
+}
+
+[dir] .md-source__icon + .md-source__repository,
+[dir] .md-source__repository {
+  margin: 0;
   padding: 0;
 }
 
 .md-source__repository {
-  padding-inline: 0;
-  font-size: 0.65rem;
+  display: inline-block;
+  width: auto;
+  max-width: none;
+  padding: 0;
+  font-size: 13px;
+  font-weight: 500;
   line-height: 1;
+  opacity: 1;
+  color: var(--tb-ink);
+  overflow: visible;
+  transform: none;
 }
 
 .md-source__facts {
   display: none;
 }
 
-.md-header__button:hover,
-.md-source:hover {
+/* Keep the mobile drawer repository link legible and spaced against its dark background. */
+.md-nav__source .md-source {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  padding: 0.6rem;
+  color: #fff;
+}
+
+.md-nav__source .md-source:hover,
+.md-nav__source .md-source:focus-visible {
+  color: #fff;
+  opacity: 0.85;
+}
+
+.md-nav__source .md-source__repository {
+  color: inherit;
+}
+
+.md-header__button:hover {
   color: var(--tb-ink);
   opacity: 1;
 }
@@ -698,16 +768,19 @@ body:has(.tb-home) .md-footer {
 [dir] .md-typeset .tb-home :is(ul, ol, li, dd) {
   margin-inline: 0;
 }
+[dir] .md-typeset .tb-home :is(ul, ol) {
+  margin-block: 0;
+}
 [dir] .md-typeset .tb-home li {
   margin-bottom: 0;
 }
 .md-typeset .tb-home :is(.tb-cap-grid, .tb-arch ul) {
   display: grid;
 }
-.md-typeset .tb-home .tb-cap-grid {
+[dir] .md-typeset .tb-home .tb-cap-grid {
   margin-top: 52px;
 }
-.md-typeset .tb-home .tb-steps {
+[dir] .md-typeset .tb-home .tb-steps {
   margin-top: 20px;
 }
 
@@ -1514,6 +1587,10 @@ body:has(.tb-home) .md-footer {
   .tb-start-card b::after,
   .tb-home ul.tb-cap-grid > li,
   .md-header .md-source,
+  .md-tabs__link,
+  .md-nav__link,
+  .md-sidebar .md-nav__link,
+  .tb-hero nav a,
   .tb-doc-footer__link,
   .tb-end footer a {
     transition: none;
