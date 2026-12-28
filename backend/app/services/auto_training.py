@@ -131,10 +131,6 @@ def expected_paths(profile: str) -> dict:
     return {"python": f"{root}/venv/bin/python", "repo": repo, "root": root}
 
 
-# Vast's create-instance API caps `onstart` at 4048 characters and suggests gzip+base64.
-VAST_ONSTART_LIMIT = 4048
-
-
 def _without_comments(script: str) -> str:
     """The script without comment-only and blank lines, heredoc bodies left untouched.
 

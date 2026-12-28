@@ -725,6 +725,11 @@ export interface TableSeriesPreview {
   }[]
 }
 
+export interface TableSeriesListResponse {
+  items: TableSeries[]
+  preview?: TableSeriesPreview | null
+}
+
 /** Per page: sums recognised in its tables and how many do not add up. */
 export type PageSums = Record<
   number,

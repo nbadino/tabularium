@@ -138,6 +138,7 @@ say "Backup of data and vault key -> $ARCHIVE (a few minutes for a large archive
 tar -tzf "$ARCHIVE" >/dev/null || die "backup archive unreadable: nothing was changed"
 echo "$HEAD_SHA" > "$BACKUP_DIR/last-upgrade-from.sha"
 # Keep the newest archives only (they are full copies of the data).
+# shellcheck disable=SC2012 # backup filenames are controlled timestamps without spaces or newlines
 ls -1t "$BACKUP_DIR"/tabularium-*-before-*.tar.gz 2>/dev/null | tail -n +"$((KEEP_BACKUPS + 1))" | xargs -r rm -f --
 MARK=$(mktemp)  # anything newer than this in backups/ was written by the new release
 

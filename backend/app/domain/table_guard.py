@@ -104,21 +104,37 @@ def _ratio(a: str, b: str) -> float:
 # --- grid access ----------------------------------------------------------------
 
 
-def _covering(cells: list[dict], r: int, c: int) -> dict | None:
+def _build_cover_index(cells: list[dict], rows: int, cols: int) -> list[list[dict | None]]:
+    """Map each (r, c) coordinate in [0, rows) x [0, cols) to its first covering cell."""
+    nrows, ncols = max(0, rows), max(0, cols)
+    cover: list[list[dict | None]] = [[None] * ncols for _ in range(nrows)]
     for cell in cells:
-        if cell["r"] <= r < cell["r"] + cell.get("rowspan", 1) and cell["c"] <= c < cell[
-            "c"
-        ] + cell.get("colspan", 1):
-            return cell
+        r0 = cell["r"]
+        c0 = cell["c"]
+        r1 = min(nrows, r0 + cell.get("rowspan", 1))
+        c1 = min(ncols, c0 + cell.get("colspan", 1))
+        if r1 <= 0 or c1 <= 0 or r0 >= nrows or c0 >= ncols:
+            continue
+        for r in range(max(0, r0), r1):
+            row_cover = cover[r]
+            for c in range(max(0, c0), c1):
+                if row_cover[c] is None:
+                    row_cover[c] = cell
+    return cover
+
+
+def _cover_at(cover: list[list[dict | None]], r: int, c: int) -> dict | None:
+    if 0 <= r < len(cover) and 0 <= c < len(cover[r]):
+        return cover[r][c]
     return None
 
 
-def _column_header(cells: list[dict], h: int, c: int) -> list[str]:
+def _column_header(cover: list[list[dict | None]], h: int, c: int) -> list[str]:
     """Header texts above column c, top to bottom, each logical cell once."""
     seen: list[int] = []
     texts: list[str] = []
     for r in range(h):
-        cell = _covering(cells, r, c)
+        cell = _cover_at(cover, r, c)
         if cell is not None and id(cell) not in seen:
             seen.append(id(cell))
             if (cell.get("text") or "").strip():
@@ -154,13 +170,18 @@ def _header_rows(grid: dict, columns: tuple[ColumnType, ...]) -> int:
     return 1 if rows > 1 and len(filled) >= 2 and not any(_NUMERIC.match(t) for t in filled) else 0
 
 
-def _map_columns(grid: dict, h: int, columns: tuple[ColumnType, ...]) -> list[ColumnType | None]:
+def _map_columns(
+    grid: dict,
+    h: int,
+    columns: tuple[ColumnType, ...],
+    cover: list[list[dict | None]],
+) -> list[ColumnType | None]:
     """Declared type of each column, read from its header (leaf row first)."""
-    cols, cells = int(grid["cols"]), grid["cells"]
+    cols = int(grid["cols"])
     found: list[ColumnType | None] = []
     for c in range(cols):
         hit = None
-        for text in reversed(_column_header(cells, h, c)):
+        for text in reversed(_column_header(cover, h, c)):
             hit = _field_of(text, columns)
             if hit is not None:
                 break
@@ -176,11 +197,17 @@ def _map_columns(grid: dict, h: int, columns: tuple[ColumnType, ...]) -> list[Co
 # --- (a) split or duplicated column --------------------------------------------
 
 
-def _merge_reason(grid: dict, h: int, columns, mapping, c: int, p: int) -> str | None:
-    cells = grid["cells"]
-    hc, hp = " ".join(_column_header(cells, h, c)), " ".join(_column_header(cells, h, p))
-    leaf_c = _covering(cells, h - 1, c)
-    leaf_p = _covering(cells, h - 1, p)
+def _merge_reason(
+    h: int,
+    columns: tuple[ColumnType, ...],
+    mapping: list[ColumnType | None],
+    c: int,
+    p: int,
+    cover: list[list[dict | None]],
+) -> str | None:
+    hc, hp = " ".join(_column_header(cover, h, c)), " ".join(_column_header(cover, h, p))
+    leaf_c = _cover_at(cover, h - 1, c)
+    leaf_p = _cover_at(cover, h - 1, p)
     if leaf_c is None or leaf_p is None or leaf_c is leaf_p or not hc or not hp:
         return None
     if _same(leaf_c.get("text", ""), leaf_p.get("text", "")):
@@ -202,8 +229,14 @@ def _merge_reason(grid: dict, h: int, columns, mapping, c: int, p: int) -> str |
     return None
 
 
-def _try_merge(grid: dict, h: int, columns, mapping) -> tuple[dict, dict] | None:
-    rows, cols, cells = int(grid["rows"]), int(grid["cols"]), grid["cells"]
+def _try_merge(
+    grid: dict,
+    h: int,
+    columns: tuple[ColumnType, ...],
+    mapping: list[ColumnType | None],
+    cover: list[list[dict | None]],
+) -> tuple[dict, dict] | None:
+    rows, cols = int(grid["rows"]), int(grid["cols"])
     body = rows - h
     if h < 1 or body < 1 or cols < 2 or grid.get("row_columns"):
         return None
@@ -211,13 +244,13 @@ def _try_merge(grid: dict, h: int, columns, mapping) -> tuple[dict, dict] | None
         for p in (c - 1, c + 1):
             if not 0 <= p < cols:
                 continue
-            reason = _merge_reason(grid, h, columns, mapping, c, p)
+            reason = _merge_reason(h, columns, mapping, c, p, cover)
             if reason is None:
                 continue
             moved: list[int] = []
             lossless = True
             for r in range(h, rows):
-                a, b = _covering(cells, r, c), _covering(cells, r, p)
+                a, b = _cover_at(cover, r, c), _cover_at(cover, r, p)
                 if (
                     a is None
                     or b is None
@@ -234,22 +267,30 @@ def _try_merge(grid: dict, h: int, columns, mapping) -> tuple[dict, dict] | None
                     moved.append(r)
             if not lossless or len(moved) > MERGE_MAX_FILLED_SHARE * body:
                 continue
-            return _drop_column(grid, h, c, p, keep_header=reason == "duplicate_header"), {
+            return _drop_column(grid, h, c, p, cover, keep_header=reason == "duplicate_header"), {
                 "rule": "column_merged",
                 "reason": reason,
                 "col": min(c, p),
-                "header": [" ".join(_column_header(cells, h, k)) for k in sorted((c, p))],
+                "header": [" ".join(_column_header(cover, h, k)) for k in sorted((c, p))],
                 "rows": moved,
             }
     return None
 
 
-def _drop_column(grid: dict, h: int, c: int, p: int, *, keep_header: bool = False) -> dict:
+def _drop_column(
+    grid: dict,
+    h: int,
+    c: int,
+    p: int,
+    cover: list[list[dict | None]],
+    *,
+    keep_header: bool = False,
+) -> dict:
     cells = grid["cells"]
     merged: dict[int, str] = {}  # id(partner cell) -> its text after the merge
     for cell in cells:
         if cell["c"] == c and cell.get("colspan", 1) == 1:
-            partner = _covering(cells, cell["r"], p)
+            partner = _cover_at(cover, cell["r"], p)
             text = (cell.get("text") or "").strip()
             if cell["r"] < h and keep_header:
                 continue  # a duplicated header says the same thing once
@@ -412,14 +453,16 @@ def guard_grid(grid: dict, columns: tuple[ColumnType, ...] = ()) -> dict:
     work = {**grid, "cells": [dict(cell) for cell in grid["cells"]]}
     h = _header_rows(work, columns)
     repairs: list[dict] = []
+    cover = _build_cover_index(work["cells"], int(work["rows"]), int(work["cols"]))
     for _ in range(int(work["cols"])):
-        mapping = _map_columns(work, h, columns)
-        merged = _try_merge(work, h, columns, mapping)
+        mapping = _map_columns(work, h, columns, cover)
+        merged = _try_merge(work, h, columns, mapping, cover)
         if merged is None:
             break
         work, repair = merged
         repairs.append(repair)
-    mapping = _map_columns(work, h, columns)
+        cover = _build_cover_index(work["cells"], int(work["rows"]), int(work["cols"]))
+    mapping = _map_columns(work, h, columns, cover)
     if sum(1 for col in mapping if col is not None) >= 3:
         work, row_repairs = _repair_rows(work, h, mapping)
         repairs += row_repairs
