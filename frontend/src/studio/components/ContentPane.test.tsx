@@ -1344,6 +1344,57 @@ describe('ContentPane source badge', () => {
     localStorage.clear()
   })
 
+  it('switches text direction via header Auto/LTR/RTL toggle and propagates dir to blocks, drafts, and collapsed previews', async () => {
+    localStorage.clear()
+    const user = userEvent.setup()
+    const draft: PrefillDraft = {
+      serverId: 101,
+      label: 'Text',
+      content: 'في بيان حسابات',
+      confirmed: false,
+      source: 'rapidocr',
+    }
+    const { container } = render(
+      <ContentPane
+        blocks={[
+          makeBlock({ id: 'b1', content: 'سعادة أفندم', confirmed: false }),
+          makeBlock({ id: 'b2', content: 'وبعد المراجعة', confirmed: true }),
+        ]}
+        drafts={[draft]}
+        labels={[]}
+        selectedId="b1"
+        working={null}
+        {...noop}
+      />,
+    )
+
+    const confirmedTextarea = screen.getByRole('textbox', {
+      name: /Trascrizione del blocco/,
+    }) as HTMLTextAreaElement
+    const draftTextarea = screen.getByRole('textbox', {
+      name: /Bozza .* da verificare/,
+    }) as HTMLTextAreaElement
+    const collapsedPreview = screen.getByText('وبعد المراجعة')
+
+    expect(confirmedTextarea).toHaveAttribute('dir', 'auto')
+    expect(draftTextarea).toHaveAttribute('dir', 'auto')
+    expect(collapsedPreview).toHaveAttribute('dir', 'auto')
+
+    await user.click(screen.getByRole('button', { name: 'RTL' }))
+
+    expect(confirmedTextarea).toHaveAttribute('dir', 'rtl')
+    expect(draftTextarea).toHaveAttribute('dir', 'rtl')
+    expect(collapsedPreview).toHaveAttribute('dir', 'rtl')
+    const backdrop = container.querySelector('div[aria-hidden="true"]')
+    expect(backdrop).toHaveAttribute('dir', 'rtl')
+
+    await user.click(screen.getByRole('button', { name: 'LTR' }))
+    expect(confirmedTextarea).toHaveAttribute('dir', 'ltr')
+    expect(draftTextarea).toHaveAttribute('dir', 'ltr')
+    expect(collapsedPreview).toHaveAttribute('dir', 'ltr')
+    localStorage.clear()
+  })
+
   it('hides decorative A- and A+ glyphs with aria-hidden while preserving localized accessible names', () => {
     render(
       <ContentPane

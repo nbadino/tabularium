@@ -13,7 +13,6 @@ model's obedience.
 
 from __future__ import annotations
 
-MAX_LENGTH = 2000
 _KEY = "table_hint"
 
 

@@ -183,17 +183,20 @@ def _model_key(profile_id: int) -> str:
     return f"p{profile_id}"
 
 
-def get_run(run_id: int, lang: str | None = None) -> dict[str, Any]:
-    run = runstore.get(run_id)
-    if run is None:
-        raise AppError(404, "consensus_run_not_found")
-    counts = runstore.counts(run_id)
+def _attach_counts(run: dict[str, Any], counts: dict[str, int]) -> dict[str, Any]:
     run["total"] = sum(counts.values())
     run["succeeded"] = counts.get("finished", 0)
     run["failed"] = counts.get("failed", 0)
     run["cancelled"] = counts.get("cancelled", 0)
     run["pending"] = counts.get("queued", 0) + counts.get("running", 0)
     return run
+
+
+def get_run(run_id: int, lang: str | None = None) -> dict[str, Any]:
+    run = runstore.get(run_id)
+    if run is None:
+        raise AppError(404, "consensus_run_not_found")
+    return _attach_counts(run, runstore.counts(run_id))
 
 
 # Page summaries of a run, by the outputs they were computed from (a retry that
@@ -327,6 +330,7 @@ def open_disagreements(project_id: int) -> tuple[dict[int, dict[str, int]], set[
     time of one request was not enough for all."""
     out: dict[int, dict[str, int]] = {}
     pending: set[int] = set()
+    page_areas: list[tuple[int, int, dict[str, dict[str, int]]]] = []
     deadline = time.monotonic() + OPEN_BUDGET_S
     with _open_project_lock(project_id):
         _load_open()
@@ -348,13 +352,16 @@ def open_disagreements(project_id: int) -> tuple[dict[int, dict[str, int]], set[
                 with _OPEN_LOCK:
                     _OPEN[page_key] = cached
                 changed = True
-            areas = cached[2]
-            if areas:
-                settled = {str(area) for area in consensus_decisions.resolved_for(run_id, page_id)}
-                areas = {area: counts for area, counts in areas.items() if area not in settled}
-            out[page_id] = _open_total(areas)
+            page_areas.append((page_id, run_id, dict(cached[2])))
         if changed:
             _save_open()
+    pairs = [(run_id, page_id) for page_id, run_id, areas in page_areas if areas]
+    resolved_by_page = consensus_decisions.resolved_for_pages(pairs) if pairs else {}
+    for page_id, run_id, areas in page_areas:
+        if areas:
+            settled = {str(area) for area in resolved_by_page.get((run_id, page_id), ())}
+            areas = {area: counts for area, counts in areas.items() if area not in settled}
+        out[page_id] = _open_total(areas)
     return out, pending
 
 
@@ -392,7 +399,11 @@ def run_pages(run_id: int, lang: str | None = None) -> list[dict[str, Any]]:
 
 
 def list_runs(project_id: int) -> list[dict[str, Any]]:
-    return [get_run(int(run["id"])) for run in runstore.list_runs(project_id)]
+    runs = runstore.list_runs(project_id)
+    if not runs:
+        return []
+    counts_by_run = runstore.counts_for_runs([int(run["id"]) for run in runs])
+    return [_attach_counts(run, counts_by_run.get(int(run["id"]), {})) for run in runs]
 
 
 def create_run(

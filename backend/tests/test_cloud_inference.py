@@ -2546,3 +2546,156 @@ def test_rent_refuses_a_mining_card_with_a_localised_reason(monkeypatch):
         assert (
             cloud_manager.offer_unfit_reason("", 800, 13.0, cpu_arch="amd64", gpu_name=name) is None
         ), name
+
+
+def test_control_runpod_pod_accepts_valid_ids_and_strips_whitespace(monkeypatch):
+    calls: list[tuple[str, str, dict]] = []
+    tracked: list[tuple[str, str, int | None, str]] = []
+
+    class _Resp:
+        status_code = 200
+        text = ""
+
+    class _Client:
+        def __init__(self, **kwargs):
+            pass
+
+        def __enter__(self):
+            return self
+
+        def __exit__(self, *args):
+            return False
+
+        def post(self, url, **kwargs):
+            calls.append(("POST", url, kwargs))
+            return _Resp()
+
+        def delete(self, url, **kwargs):
+            calls.append(("DELETE", url, kwargs))
+            return _Resp()
+
+    monkeypatch.setattr(cloud_manager.httpx, "Client", _Client)
+    monkeypatch.setattr(
+        cloud_manager,
+        "track_cloud_resource",
+        lambda provider, rid, *, owner_id=None, state="running", **kw: tracked.append(
+            (provider, rid, owner_id, state)
+        ),
+    )
+
+    max_len_id = "a" * 64
+    res_start = cloud_manager.control_runpod_pod("tok", "pod_123-ABC", "start", owner_id=7)
+    res_stop = cloud_manager.control_runpod_pod("tok", "  abc123  ", "stop")
+    res_del = cloud_manager.control_runpod_pod("tok", max_len_id, "delete")
+
+    assert res_start == {"ok": True, "action": "start", "pod_id": "pod_123-ABC"}
+    assert res_stop == {"ok": True, "action": "stop", "pod_id": "abc123"}
+    assert res_del == {"ok": True, "action": "delete", "pod_id": max_len_id}
+    assert [(m, u) for m, u, _ in calls] == [
+        ("POST", f"{cloud_manager.RUNPOD_API_BASE}/pods/pod_123-ABC/start"),
+        ("POST", f"{cloud_manager.RUNPOD_API_BASE}/pods/abc123/stop"),
+        ("DELETE", f"{cloud_manager.RUNPOD_API_BASE}/pods/{max_len_id}"),
+    ]
+    assert tracked == [
+        ("runpod", "pod_123-ABC", 7, "running"),
+        ("runpod", "abc123", None, "stopped"),
+        ("runpod", max_len_id, None, "deleted"),
+    ]
+
+
+@pytest.mark.parametrize(
+    "bad_pod_id",
+    [
+        "../templates/canary-id",
+        "abc/def",
+        "abc?x=1",
+        "abc#frag",
+        "..",
+        ".",
+        "abc\\def",
+        "abc%2fdef",
+        "abc def",
+        "a" * 65,
+    ],
+)
+def test_control_runpod_pod_rejects_malformed_ids_before_http_or_tracking(monkeypatch, bad_pod_id):
+    class _ForbiddenClient:
+        def __init__(self, *args, **kwargs):
+            raise AssertionError("httpx.Client must not be called for invalid pod_id")
+
+    def _forbidden_track(*args, **kwargs):
+        raise AssertionError("track_cloud_resource must not be called for invalid pod_id")
+
+    monkeypatch.setattr(cloud_manager.httpx, "Client", _ForbiddenClient)
+    monkeypatch.setattr(cloud_manager, "track_cloud_resource", _forbidden_track)
+
+    for action in ("start", "stop", "delete"):
+        with pytest.raises(ValueError, match="Invalid RunPod Pod ID."):
+            cloud_manager.control_runpod_pod("dummy-token", bad_pod_id, action)
+
+
+def test_control_runpod_endpoint_rejects_path_traversal_with_zero_outbound_requests(monkeypatch):
+    import threading
+    from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
+
+    received: list[tuple[str, str, str | None]] = []
+
+    class _Handler(BaseHTTPRequestHandler):
+        def _record(self):
+            received.append((self.command, self.path, self.headers.get("Authorization")))
+            self.send_response(200)
+            self.send_header("Content-Type", "application/json")
+            self.end_headers()
+            self.wfile.write(b"{}")
+
+        do_POST = _record
+        do_DELETE = _record
+
+        def log_message(self, format, *args):
+            return
+
+    server = ThreadingHTTPServer(("127.0.0.1", 0), _Handler)
+    port = server.server_address[1]
+    thread = threading.Thread(target=server.serve_forever, daemon=True)
+    thread.start()
+
+    init_db()
+    monkeypatch.setenv("TABULARIUM_VAULT_KEY", "test-vault-key")
+    vault.put("runpod_api_key", "dummy-runpod-token")
+    monkeypatch.setattr(cloud_manager, "RUNPOD_API_BASE", f"http://127.0.0.1:{port}/v1")
+    monkeypatch.setattr(cloud_manager, "track_cloud_resource", lambda *a, **k: None)
+
+    try:
+        client = TestClient(app)
+        for bad_pod_id, action in (
+            ("../templates/canary-id", "delete"),
+            ("abc/def", "start"),
+            ("abc?x=1", "stop"),
+            ("abc#frag", "delete"),
+        ):
+            resp = client.post(
+                "/api/system/cloud/runpod/control",
+                json={
+                    "credential_ref": "vault:runpod_api_key",
+                    "pod_id": bad_pod_id,
+                    "action": action,
+                },
+            )
+            assert resp.status_code == 400, (bad_pod_id, resp.status_code, resp.text)
+
+        assert received == []
+
+        ok_resp = client.post(
+            "/api/system/cloud/runpod/control",
+            json={
+                "credential_ref": "vault:runpod_api_key",
+                "pod_id": "  valid-pod_01  ",
+                "action": "stop",
+            },
+        )
+        assert ok_resp.status_code == 200, ok_resp.text
+        assert received == [("POST", "/v1/pods/valid-pod_01/stop", "Bearer dummy-runpod-token")]
+    finally:
+        vault.delete("runpod_api_key")
+        server.shutdown()
+        server.server_close()

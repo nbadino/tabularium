@@ -22,6 +22,7 @@ export interface VirtualKeyboardStripProps {
 interface StripTab {
   id: string
   label: string
+  dir?: 'rtl'
   keys: VirtualKeyboardKey[]
 }
 
@@ -46,6 +47,7 @@ export default function VirtualKeyboardStrip({
     const presetTabs: StripTab[] = BUILTIN_KEYBOARD_PRESETS.map((preset) => ({
       id: `preset:${preset.id}`,
       label: t(preset.i18nKey),
+      dir: preset.dir,
       keys: preset.keys,
     }))
     return [...projectTabs, ...presetTabs]
@@ -126,7 +128,10 @@ export default function VirtualKeyboardStrip({
           {t('virtualKeyboard.emptyGroup')}
         </p>
       ) : (
-        <div className="grid grid-cols-[repeat(auto-fill,minmax(42px,1fr))] gap-1">
+        <div
+          dir={activeTab.dir}
+          className="grid grid-cols-[repeat(auto-fill,minmax(42px,1fr))] gap-1"
+        >
           {activeTab.keys.map((keyItem) => {
             const display = keyItem.label || keyItem.value
             const titleParts = [keyItem.description || keyItem.value]
