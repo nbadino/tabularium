@@ -1,6 +1,6 @@
 // @vitest-environment jsdom
 
-import { cleanup, render, screen, waitFor } from '@testing-library/react'
+import { cleanup, fireEvent, render, screen, waitFor } from '@testing-library/react'
 import userEvent from '@testing-library/user-event'
 import { afterEach, describe, expect, it, vi } from 'vitest'
 import '@testing-library/jest-dom/vitest'
@@ -393,5 +393,50 @@ describe('RecognizePage mode switcher', () => {
       path: '/projects/4/consensus-runs',
       body: { page_ids: [376], profile_ids: [1, 3] },
     })
+  })
+
+  it('wires roving tabIndex, aria-controls/aria-labelledby, and Arrow/Home/End keyboard switching', async () => {
+    setLocale('it')
+    render(
+      <TestQueryProvider>
+        <MemoryRouter initialEntries={['/projects/4/recognitions?project=4&pages=376']}>
+          <RecognizePage />
+        </MemoryRouter>
+      </TestQueryProvider>,
+    )
+
+    const singleTab = await screen.findByRole('tab', { name: 'Singolo modello' })
+    const compareTab = screen.getByRole('tab', { name: 'Confronta modelli' })
+    expect(singleTab).toHaveAttribute('aria-selected', 'true')
+    expect(singleTab).toHaveAttribute('tabindex', '0')
+    expect(compareTab).toHaveAttribute('aria-selected', 'false')
+    expect(compareTab).toHaveAttribute('tabindex', '-1')
+
+    const singlePanel = screen.getByRole('tabpanel', { name: 'Singolo modello' })
+    expect(singleTab.getAttribute('aria-controls')).toBe(singlePanel.id)
+    expect(singlePanel.getAttribute('aria-labelledby')).toBe(singleTab.id)
+
+    singleTab.focus()
+    fireEvent.keyDown(singleTab, { key: 'ArrowRight' })
+    expect(compareTab).toHaveFocus()
+    expect(compareTab).toHaveAttribute('aria-selected', 'true')
+    expect(compareTab).toHaveAttribute('tabindex', '0')
+    expect(singleTab).toHaveAttribute('tabindex', '-1')
+
+    const comparePanel = screen.getByRole('tabpanel', { name: 'Confronta modelli' })
+    expect(compareTab.getAttribute('aria-controls')).toBe(comparePanel.id)
+    expect(comparePanel.getAttribute('aria-labelledby')).toBe(compareTab.id)
+
+    fireEvent.keyDown(compareTab, { key: 'Home' })
+    expect(singleTab).toHaveFocus()
+    expect(singleTab).toHaveAttribute('aria-selected', 'true')
+
+    fireEvent.keyDown(singleTab, { key: 'End' })
+    expect(compareTab).toHaveFocus()
+    expect(compareTab).toHaveAttribute('aria-selected', 'true')
+
+    fireEvent.keyDown(compareTab, { key: 'ArrowLeft' })
+    expect(singleTab).toHaveFocus()
+    expect(singleTab).toHaveAttribute('aria-selected', 'true')
   })
 })

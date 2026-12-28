@@ -288,7 +288,8 @@ def _append_tagged_runs(
 
         for tag in ends_at.get(seg_end, []):
             ttype = str(tag.get("tag_type") or "")
-            attrs = tag.get("attrs") if isinstance(tag.get("attrs"), dict) else {}
+            raw_attrs = tag.get("attrs")
+            attrs: dict[str, Any] = raw_attrs if isinstance(raw_attrs, dict) else {}
             if ttype == "unclear":
                 _append_run_text(p_el, "?]", line_breaks=False, italic=True, color="6B655E")
             elif ttype == "gap":

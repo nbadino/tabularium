@@ -200,16 +200,18 @@ def project_sum_failures(
 def project_review_queue(
     project_id: int,
     _auth: ResourceRead,
-    assignee_id: int | None = Query(default=None, ge=1),
-    reviewer_id: int | None = Query(default=None, ge=1),
-    work_state: Literal["annotation", "pending", "changes_requested", "approved"] | None = Query(
-        default=None
-    ),
-    collection: str | None = Query(default=None),
-    doubt_kind: Literal["sums_failed", "digits", "text", "missing", "any", "none"] | None = Query(
-        default=None
-    ),
-    unassigned_only: bool = Query(default=False),
+    assignee_id: Annotated[int | None, Query(ge=1)] = None,
+    reviewer_id: Annotated[int | None, Query(ge=1)] = None,
+    work_state: Annotated[
+        Literal["annotation", "pending", "changes_requested", "approved"] | None,
+        Query(),
+    ] = None,
+    collection: Annotated[str | None, Query()] = None,
+    doubt_kind: Annotated[
+        Literal["sums_failed", "digits", "text", "missing", "any", "none"] | None,
+        Query(),
+    ] = None,
+    unassigned_only: Annotated[bool, Query()] = False,
 ) -> dict:
     """The pages left to review, the most doubtful first (`services/review_queue.py`)."""
     if collection is not None and collection != "none" and not collection.isdigit():

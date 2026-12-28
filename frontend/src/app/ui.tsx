@@ -1875,6 +1875,7 @@ export interface TabItem<T extends string> {
   value: T
   label: ReactNode
   disabled?: boolean
+  className?: string
   panel: ReactNode
 }
 
@@ -1888,8 +1889,12 @@ export function Tabs<T extends string>({
   items,
   ariaLabel,
   className = 'flex min-h-0 flex-1 flex-col',
+  headerClassName,
   listClassName = 'flex items-center gap-1 border-b border-[color:var(--color-rule)] px-3 pt-2',
+  tabClassName,
   panelClassName = 'min-h-0 flex-1 overflow-auto p-3',
+  listEnd,
+  onTabMouseDown,
   between,
 }: {
   value: T
@@ -1897,8 +1902,16 @@ export function Tabs<T extends string>({
   items: readonly TabItem<T>[]
   ariaLabel: string
   className?: string
+  /** Optional wrapper class around the tablist and `listEnd` actions. */
+  headerClassName?: string
   listClassName?: string
+  /** Optional custom class or callback for tab buttons (replaces default tab button styling). */
+  tabClassName?: string | ((item: TabItem<T>, selected: boolean, index: number) => string)
   panelClassName?: string
+  /** Optional adjacent actions rendered as a sibling of `role="tablist"` inside the header wrapper. */
+  listEnd?: ReactNode
+  /** Optional `mousedown` handler for tab buttons (e.g. `preventDefault()` to preserve editor focus). */
+  onTabMouseDown?: (event: ReactMouseEvent<HTMLButtonElement>, item: TabItem<T>) => void
   /** Optional content rendered between the tablist and the tabpanels (e.g. shared notices). */
   between?: ReactNode
 }) {
@@ -1919,60 +1932,79 @@ export function Tabs<T extends string>({
     tabRefs.current[nextIdx]?.focus()
   }
 
-  return (
-    <div className={className}>
-      <div className={listClassName} role="tablist" aria-label={ariaLabel}>
-        {items.map((item, index) => {
-          const selected = item.value === value
-          const tabId = `${baseId}-tab-${item.value}`
-          const panelId = `${baseId}-panel-${item.value}`
-          return (
-            <button
-              key={item.value}
-              ref={(el) => {
-                tabRefs.current[index] = el
-              }}
-              id={tabId}
-              type="button"
-              role="tab"
-              aria-selected={selected}
-              aria-controls={panelId}
-              disabled={item.disabled}
-              tabIndex={index === activeTabStop ? 0 : -1}
-              onClick={() => !item.disabled && onChange(item.value)}
-              onKeyDown={(e) => {
-                const pos = enabledIndices.indexOf(index)
-                if (pos < 0) return
-                if (e.key === 'ArrowRight') {
-                  e.preventDefault()
-                  moveTo((pos + 1) % enabledIndices.length)
-                } else if (e.key === 'ArrowLeft') {
-                  e.preventDefault()
-                  moveTo((pos - 1 + enabledIndices.length) % enabledIndices.length)
-                } else if (e.key === 'Home') {
-                  e.preventDefault()
-                  moveTo(0)
-                } else if (e.key === 'End') {
-                  e.preventDefault()
-                  moveTo(enabledIndices.length - 1)
-                }
-              }}
-              className={`-mb-px border-b-2 px-3 py-1.5 text-[12px] font-semibold ${
+  const tabList = (
+    <div className={listClassName} role="tablist" aria-label={ariaLabel}>
+      {items.map((item, index) => {
+        const selected = item.value === value
+        const tabId = `${baseId}-tab-${index}`
+        const panelId = `${baseId}-panel-${index}`
+        const resolvedTabClass =
+          tabClassName === undefined
+            ? `-mb-px border-b-2 px-3 py-1.5 text-[12px] font-semibold ${
                 selected
                   ? 'border-[color:var(--color-sig)] text-[color:var(--color-ink)]'
                   : 'border-transparent text-[color:var(--color-ink-3)] hover:text-[color:var(--color-ink)]'
-              } disabled:opacity-40`}
-            >
-              {item.label}
-            </button>
-          )
-        })}
-      </div>
+              } disabled:opacity-40`
+            : typeof tabClassName === 'function'
+              ? tabClassName(item, selected, index)
+              : tabClassName
+        const classes = [resolvedTabClass, item.className].filter(Boolean).join(' ')
+        return (
+          <button
+            key={item.value}
+            ref={(el) => {
+              tabRefs.current[index] = el
+            }}
+            id={tabId}
+            type="button"
+            role="tab"
+            aria-selected={selected}
+            aria-controls={panelId}
+            disabled={item.disabled}
+            tabIndex={index === activeTabStop ? 0 : -1}
+            onMouseDown={onTabMouseDown ? (e) => onTabMouseDown(e, item) : undefined}
+            onClick={() => !item.disabled && onChange(item.value)}
+            onKeyDown={(e) => {
+              const pos = enabledIndices.indexOf(index)
+              if (pos < 0) return
+              if (e.key === 'ArrowRight') {
+                e.preventDefault()
+                moveTo((pos + 1) % enabledIndices.length)
+              } else if (e.key === 'ArrowLeft') {
+                e.preventDefault()
+                moveTo((pos - 1 + enabledIndices.length) % enabledIndices.length)
+              } else if (e.key === 'Home') {
+                e.preventDefault()
+                moveTo(0)
+              } else if (e.key === 'End') {
+                e.preventDefault()
+                moveTo(enabledIndices.length - 1)
+              }
+            }}
+            className={classes}
+          >
+            {item.label}
+          </button>
+        )
+      })}
+    </div>
+  )
+
+  return (
+    <div className={className}>
+      {listEnd !== undefined || headerClassName !== undefined ? (
+        <div className={headerClassName ?? 'flex flex-wrap items-center justify-between gap-2'}>
+          {tabList}
+          {listEnd}
+        </div>
+      ) : (
+        tabList
+      )}
       {between}
-      {items.map((item) => {
+      {items.map((item, index) => {
         const selected = item.value === value
-        const tabId = `${baseId}-tab-${item.value}`
-        const panelId = `${baseId}-panel-${item.value}`
+        const tabId = `${baseId}-tab-${index}`
+        const panelId = `${baseId}-panel-${index}`
         return (
           <div
             key={item.value}
@@ -1984,6 +2016,134 @@ export function Tabs<T extends string>({
           >
             {selected ? item.panel : null}
           </div>
+        )
+      })}
+    </div>
+  )
+}
+
+/* ---------------------------------------------------------------- Listbox -- */
+
+export interface ListboxOption<T extends string | number> {
+  value: T
+  label: ReactNode
+  disabled?: boolean
+  className?: string
+  testId?: string
+}
+
+/**
+ * Accessible single-select listbox with roving `tabIndex` and Up/Down/Home/End keyboard
+ * selection. Renders `role="listbox"` only when options are present; loading, error, and
+ * empty states are rendered outside any `role="listbox"` container to satisfy ARIA
+ * `aria-required-children`.
+ */
+export function Listbox<T extends string | number>({
+  value,
+  onChange,
+  options,
+  ariaLabel,
+  loading = false,
+  error = null,
+  loadingState,
+  errorState,
+  emptyState,
+  className = '',
+  listClassName = '',
+  optionClassName,
+}: {
+  value: T | null | undefined
+  onChange: (value: T) => void
+  options: readonly ListboxOption<T>[]
+  ariaLabel: string
+  /** When true and `options` is empty, renders `loadingState` outside `role="listbox"`. */
+  loading?: boolean
+  /** When truthy, renders `errorState` outside `role="listbox"`. */
+  error?: unknown
+  loadingState?: ReactNode
+  errorState?: ReactNode
+  emptyState?: ReactNode
+  /** Container classes applied in all states (loading, error, empty, and populated). */
+  className?: string
+  /** Additional classes applied only to the `role="listbox"` container when populated. */
+  listClassName?: string
+  optionClassName?:
+    | string
+    | ((option: ListboxOption<T>, selected: boolean, index: number) => string)
+}) {
+  const optionRefs = useRef<Array<HTMLButtonElement | null>>([])
+  const enabledIndices = options
+    .map((option, index) => (option.disabled ? -1 : index))
+    .filter((index) => index >= 0)
+  const selectedIndex = options.findIndex((option) => option.value === value && !option.disabled)
+  const activeTabStop = selectedIndex >= 0 ? selectedIndex : (enabledIndices[0] ?? -1)
+
+  const moveTo = (targetEnabledPos: number) => {
+    if (enabledIndices.length === 0) return
+    const nextIdx = enabledIndices[targetEnabledPos]
+    const nextOption = options[nextIdx]
+    if (!nextOption) return
+    onChange(nextOption.value)
+    optionRefs.current[nextIdx]?.focus()
+  }
+
+  if (loading && options.length === 0) {
+    return <div className={className || undefined}>{loadingState}</div>
+  }
+
+  if (error) {
+    return <div className={className || undefined}>{errorState}</div>
+  }
+
+  if (options.length === 0) {
+    return <div className={className || undefined}>{emptyState}</div>
+  }
+
+  const listboxClasses = [className, listClassName].filter(Boolean).join(' ')
+
+  return (
+    <div role="listbox" aria-label={ariaLabel} className={listboxClasses || undefined}>
+      {options.map((option, index) => {
+        const selected = option.value === value
+        const resolvedClass =
+          typeof optionClassName === 'function'
+            ? optionClassName(option, selected, index)
+            : (optionClassName ?? '')
+        const classes = [resolvedClass, option.className].filter(Boolean).join(' ')
+        return (
+          <button
+            key={String(option.value)}
+            ref={(el) => {
+              optionRefs.current[index] = el
+            }}
+            type="button"
+            role="option"
+            aria-selected={selected}
+            disabled={option.disabled}
+            tabIndex={index === activeTabStop ? 0 : -1}
+            data-testid={option.testId}
+            onClick={() => !option.disabled && onChange(option.value)}
+            onKeyDown={(e) => {
+              const pos = enabledIndices.indexOf(index)
+              if (pos < 0) return
+              if (e.key === 'ArrowDown') {
+                e.preventDefault()
+                moveTo((pos + 1) % enabledIndices.length)
+              } else if (e.key === 'ArrowUp') {
+                e.preventDefault()
+                moveTo((pos - 1 + enabledIndices.length) % enabledIndices.length)
+              } else if (e.key === 'Home') {
+                e.preventDefault()
+                moveTo(0)
+              } else if (e.key === 'End') {
+                e.preventDefault()
+                moveTo(enabledIndices.length - 1)
+              }
+            }}
+            className={classes}
+          >
+            {option.label}
+          </button>
         )
       })}
     </div>

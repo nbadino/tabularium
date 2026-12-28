@@ -46,6 +46,9 @@ jobs:
         run: |
           python -m ruff check backend scripts clients
           python -m ruff format --check backend scripts clients
+      - name: Typecheck (mypy)
+        working-directory: .
+        run: python -m mypy backend/app
       - name: Test
         run: python -m pytest tests -q
       # The generated manifest is the cheap proof that a model is complete across

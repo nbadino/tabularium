@@ -631,7 +631,8 @@ def _append_tei_text_with_lb(parent: Element, text: str) -> None:
 def _create_tei_tag_element(parent: Element, tag: dict[str, Any]) -> Element:
     """Add the markup of one tag and return the element that takes the tagged text."""
     tag_type = str(tag.get("tag_type") or "")
-    attrs = tag.get("attrs") if isinstance(tag.get("attrs"), dict) else {}
+    raw_attrs = tag.get("attrs")
+    attrs: dict[str, Any] = raw_attrs if isinstance(raw_attrs, dict) else {}
     if tag_type == "unclear":
         el_attrs: dict[str, str] = {}
         if attrs.get("reason"):

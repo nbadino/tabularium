@@ -23,6 +23,7 @@ import {
   PageHeader,
   Progress,
   Select,
+  Tabs,
 } from '../app/ui'
 import { useI18n } from '../i18n'
 import { ApiError, apiGet, apiPost } from '../lib/api'
@@ -767,239 +768,241 @@ export default function RecognizePage() {
         <div className="space-y-3">
           {/* The panel stays in view while the list scrolls: whoever chooses pages at the bottom
               has the mode switch, model and "Start" within reach without going back up. */}
-          <div className="space-y-3 xl:sticky xl:top-[calc(var(--sticky-header-h,52px)+var(--focus-clearance,12px))] xl:z-10 xl:bg-[color:var(--color-sheet)]">
-            <div
-              role="tablist"
-              aria-label={t('recognition.modeLabel')}
-              className="grid grid-cols-2 rounded-[var(--radius-sm)] border border-[color:var(--color-rule)] bg-[color:var(--color-fill)] p-1"
-            >
-              <button
-                type="button"
-                role="tab"
-                aria-selected={launchMode === 'single'}
-                onClick={() => setLaunchMode('single')}
-                className={`h-8 rounded-[3px] text-[12px] transition-colors ${
-                  launchMode === 'single'
+          <div className="xl:sticky xl:top-[calc(var(--sticky-header-h,52px)+var(--focus-clearance,12px))] xl:z-10 xl:bg-[color:var(--color-sheet)]">
+            <Tabs
+              ariaLabel={t('recognition.modeLabel')}
+              value={launchMode}
+              onChange={setLaunchMode}
+              className="flex flex-col gap-3"
+              listClassName="grid grid-cols-2 rounded-[var(--radius-sm)] border border-[color:var(--color-rule)] bg-[color:var(--color-fill)] p-1"
+              tabClassName={(_item, selected) =>
+                `h-8 rounded-[3px] text-[12px] transition-colors ${
+                  selected
                     ? 'border border-[color:var(--color-rule-strong)] bg-[color:var(--color-sheet)] font-semibold text-[color:var(--color-ink)]'
                     : 'font-medium text-[color:var(--color-ink-2)] hover:text-[color:var(--color-ink)]'
-                }`}
-              >
-                {t('recognition.modeSingle')}
-              </button>
-              <button
-                type="button"
-                role="tab"
-                aria-selected={launchMode === 'compare'}
-                onClick={() => setLaunchMode('compare')}
-                className={`h-8 rounded-[3px] text-[12px] transition-colors ${
-                  launchMode === 'compare'
-                    ? 'border border-[color:var(--color-rule-strong)] bg-[color:var(--color-sheet)] font-semibold text-[color:var(--color-ink)]'
-                    : 'font-medium text-[color:var(--color-ink-2)] hover:text-[color:var(--color-ink)]'
-                }`}
-              >
-                {t('recognition.modeCompare')}
-              </button>
-            </div>
-
-            {launchMode === 'single' ? (
-              <Module tab={t('recognition.newRun')}>
-                <Field label={t('recognition.engine')}>
-                  <Select
-                    ariaLabel={t('recognition.engine')}
-                    value={engine}
-                    onChange={(v) => {
-                      setEngineTouched(true)
-                      setEngine(v as RecognitionEngine)
-                    }}
-                    options={[
-                      ...savedModels.map((item) => ({
-                        value: `profile:${item.id}`,
-                        label: item.name,
-                        group: t('recognition.savedModels'),
-                      })),
-                      {
-                        value: 'model',
-                        disabled: !inference.enabled || !modelAvailable,
-                        label: inference.enabled
-                          ? t('recognition.activeModelNamed', {
-                              name: nameOf(inference.adapterId) ?? (inference.model || '—'),
-                            })
-                          : t('recognition.activeModelOff'),
-                        group: t('recognition.otherEngines'),
-                      },
-                      {
-                        value: 'ocr',
-                        label: t('recognition.localOcr'),
-                        group: t('recognition.otherEngines'),
-                      },
-                    ]}
-                  />
-                </Field>
-                <p className="mt-1 text-[11px] text-[color:var(--color-ink-2)]">
-                  {t(
-                    savedModelId != null
-                      ? 'recognition.savedModelHint'
-                      : engine === 'model'
-                        ? 'recognition.servedModelHint'
-                        : 'recognition.localOcrHint',
-                  )}
-                </p>
-                {savedModelId == null && (!inference.enabled || !modelAvailable) && (
-                  <p className="mt-1 text-[11px] text-[color:var(--color-ink-2)]">
-                    {t('recognition.activeModelUnavailableHint')}{' '}
-                    <Link to={modelsUrl} className="font-semibold underline underline-offset-2">
-                      {t('recognition.configureInModels')}
-                    </Link>
-                  </p>
-                )}
-                {savedModelNoKey && (
-                  <Notice tone="warn">
-                    {t('recognition.savedModelNoKey')}{' '}
-                    <Link to={modelsUrl} className="font-semibold underline underline-offset-2">
-                      {t('recognition.manageModelsAndKeys')}
-                    </Link>
-                  </Notice>
-                )}
-                {engine === 'model' && !inference.isCloud && runtimeWarning?.vram_warning && (
-                  <Notice tone="warn">{runtimeWarning.vram_warning}</Notice>
-                )}
-                {engine === 'model' &&
-                  !inference.isCloud &&
-                  runtimeWarning?.local_serve_blocker && (
-                    <Notice tone="sig">{runtimeWarning.local_serve_blocker}</Notice>
-                  )}
-                {engine === 'model' && inference.enabled && !modelAvailable && !noLocalGpu && (
-                  <Notice tone="warn">
-                    {t('recognition.unreachableNotice', { url: inference.url })}
-                  </Notice>
-                )}
-                {engine === 'ocr' && engines && !engines.ocr.available && (
-                  <Notice tone="sig">{t('recognition.ocrMissingNotice')}</Notice>
-                )}
-                {noLocalGpu && (
-                  <Notice tone="warn">
-                    {localRuntimeAvailable ? (
-                      <>
-                        <b className="font-semibold">{t('recognition.modelNotLocalHere')}</b>{' '}
-                        {t('recognition.modelNotLocalHereBody')}
-                      </>
-                    ) : (
-                      <>
-                        <b className="font-semibold">{t('recognition.noLocalGpu')}</b>{' '}
-                        {caps?.cuda_note === 'WSL2'
-                          ? t('recognition.noLocalGpuWslBody')
-                          : t('recognition.noLocalGpuBody')}
-                      </>
-                    )}
-                  </Notice>
-                )}
-                <div className="mt-3 border-y border-[color:var(--color-rule)] py-2">
-                  <div className="flex items-center justify-between gap-3">
-                    <div className="min-w-0">
-                      <div className="text-[13px] font-semibold">
-                        {savedModel
-                          ? savedModel.name
-                          : engine === 'model'
-                            ? (nameOf(inference.adapterId) ?? (inference.model || '—'))
-                            : t('recognition.localOcr')}
+                }`
+              }
+              panelClassName=""
+              items={[
+                {
+                  value: 'single',
+                  label: t('recognition.modeSingle'),
+                  panel: (
+                    <Module tab={t('recognition.newRun')}>
+                      <Field label={t('recognition.engine')}>
+                        <Select
+                          ariaLabel={t('recognition.engine')}
+                          value={engine}
+                          onChange={(v) => {
+                            setEngineTouched(true)
+                            setEngine(v as RecognitionEngine)
+                          }}
+                          options={[
+                            ...savedModels.map((item) => ({
+                              value: `profile:${item.id}`,
+                              label: item.name,
+                              group: t('recognition.savedModels'),
+                            })),
+                            {
+                              value: 'model',
+                              disabled: !inference.enabled || !modelAvailable,
+                              label: inference.enabled
+                                ? t('recognition.activeModelNamed', {
+                                    name: nameOf(inference.adapterId) ?? (inference.model || '—'),
+                                  })
+                                : t('recognition.activeModelOff'),
+                              group: t('recognition.otherEngines'),
+                            },
+                            {
+                              value: 'ocr',
+                              label: t('recognition.localOcr'),
+                              group: t('recognition.otherEngines'),
+                            },
+                          ]}
+                        />
+                      </Field>
+                      <p className="mt-1 text-[11px] text-[color:var(--color-ink-2)]">
+                        {t(
+                          savedModelId != null
+                            ? 'recognition.savedModelHint'
+                            : engine === 'model'
+                              ? 'recognition.servedModelHint'
+                              : 'recognition.localOcrHint',
+                        )}
+                      </p>
+                      {savedModelId == null && (!inference.enabled || !modelAvailable) && (
+                        <p className="mt-1 text-[11px] text-[color:var(--color-ink-2)]">
+                          {t('recognition.activeModelUnavailableHint')}{' '}
+                          <Link
+                            to={modelsUrl}
+                            className="font-semibold underline underline-offset-2"
+                          >
+                            {t('recognition.configureInModels')}
+                          </Link>
+                        </p>
+                      )}
+                      {savedModelNoKey && (
+                        <Notice tone="warn">
+                          {t('recognition.savedModelNoKey')}{' '}
+                          <Link
+                            to={modelsUrl}
+                            className="font-semibold underline underline-offset-2"
+                          >
+                            {t('recognition.manageModelsAndKeys')}
+                          </Link>
+                        </Notice>
+                      )}
+                      {engine === 'model' && !inference.isCloud && runtimeWarning?.vram_warning && (
+                        <Notice tone="warn">{runtimeWarning.vram_warning}</Notice>
+                      )}
+                      {engine === 'model' &&
+                        !inference.isCloud &&
+                        runtimeWarning?.local_serve_blocker && (
+                          <Notice tone="sig">{runtimeWarning.local_serve_blocker}</Notice>
+                        )}
+                      {engine === 'model' &&
+                        inference.enabled &&
+                        !modelAvailable &&
+                        !noLocalGpu && (
+                          <Notice tone="warn">
+                            {t('recognition.unreachableNotice', { url: inference.url })}
+                          </Notice>
+                        )}
+                      {engine === 'ocr' && engines && !engines.ocr.available && (
+                        <Notice tone="sig">{t('recognition.ocrMissingNotice')}</Notice>
+                      )}
+                      {noLocalGpu && (
+                        <Notice tone="warn">
+                          {localRuntimeAvailable ? (
+                            <>
+                              <b className="font-semibold">{t('recognition.modelNotLocalHere')}</b>{' '}
+                              {t('recognition.modelNotLocalHereBody')}
+                            </>
+                          ) : (
+                            <>
+                              <b className="font-semibold">{t('recognition.noLocalGpu')}</b>{' '}
+                              {caps?.cuda_note === 'WSL2'
+                                ? t('recognition.noLocalGpuWslBody')
+                                : t('recognition.noLocalGpuBody')}
+                            </>
+                          )}
+                        </Notice>
+                      )}
+                      <div className="mt-3 border-y border-[color:var(--color-rule)] py-2">
+                        <div className="flex items-center justify-between gap-3">
+                          <div className="min-w-0">
+                            <div className="text-[13px] font-semibold">
+                              {savedModel
+                                ? savedModel.name
+                                : engine === 'model'
+                                  ? (nameOf(inference.adapterId) ?? (inference.model || '—'))
+                                  : t('recognition.localOcr')}
+                            </div>
+                            <div className="mono truncate text-[11px] text-[color:var(--color-ink-3)]">
+                              {savedModel
+                                ? `${savedModel.served_model_name} · ${t('recognition.savedModelWhere')}`
+                                : engine === 'model'
+                                  ? inference.provider
+                                    ? t(`recognition.provider.${inference.provider}`)
+                                    : t(
+                                        inference.isCloud
+                                          ? 'recognition.locationCloud'
+                                          : 'recognition.locationLocal',
+                                      )
+                                  : t('recognition.locationCpu')}
+                            </div>
+                          </div>
+                          <Badge tone={modelReady ? 'ok' : 'warn'}>
+                            {engine === 'ocr'
+                              ? ocrReady
+                                ? t('recognition.modelReady')
+                                : t('recognition.ocrMissing')
+                              : savedModel
+                                ? savedModelNoKey
+                                  ? t('recognition.keyMissing')
+                                  : t('recognition.modelReady')
+                                : !inference.enabled
+                                  ? t('recognition.modelOff')
+                                  : modelReady
+                                    ? t('recognition.modelReady')
+                                    : t('recognition.modelUnreachable')}
+                          </Badge>
+                        </div>
+                        {engine === 'model' && (
+                          <Link
+                            to={modelsUrl}
+                            className="mt-2 inline-block text-[11px] font-semibold no-underline"
+                          >
+                            {inference.enabled
+                              ? t('recognition.changeModel')
+                              : t('recognition.chooseModel')}
+                          </Link>
+                        )}
                       </div>
-                      <div className="mono truncate text-[11px] text-[color:var(--color-ink-3)]">
-                        {savedModel
-                          ? `${savedModel.served_model_name} · ${t('recognition.savedModelWhere')}`
-                          : engine === 'model'
-                            ? inference.provider
-                              ? t(`recognition.provider.${inference.provider}`)
-                              : t(
-                                  inference.isCloud
-                                    ? 'recognition.locationCloud'
-                                    : 'recognition.locationLocal',
-                                )
-                            : t('recognition.locationCpu')}
-                      </div>
-                    </div>
-                    <Badge tone={modelReady ? 'ok' : 'warn'}>
-                      {engine === 'ocr'
-                        ? ocrReady
-                          ? t('recognition.modelReady')
-                          : t('recognition.ocrMissing')
-                        : savedModel
-                          ? savedModelNoKey
-                            ? t('recognition.keyMissing')
-                            : t('recognition.modelReady')
-                          : !inference.enabled
-                            ? t('recognition.modelOff')
-                            : modelReady
-                              ? t('recognition.modelReady')
-                              : t('recognition.modelUnreachable')}
-                    </Badge>
-                  </div>
-                  {engine === 'model' && (
-                    <Link
-                      to={modelsUrl}
-                      className="mt-2 inline-block text-[11px] font-semibold no-underline"
-                    >
-                      {inference.enabled
-                        ? t('recognition.changeModel')
-                        : t('recognition.chooseModel')}
-                    </Link>
-                  )}
-                </div>
-                {documentCapable && (
-                  <label className="mt-3 flex items-start gap-2 text-[12px]">
-                    <input
-                      type="checkbox"
-                      checked={asDocument}
-                      onChange={(e) => setAsDocument(e.target.checked)}
+                      {documentCapable && (
+                        <label className="mt-3 flex items-start gap-2 text-[12px]">
+                          <input
+                            type="checkbox"
+                            checked={asDocument}
+                            onChange={(e) => setAsDocument(e.target.checked)}
+                          />
+                          <span>
+                            <b className="font-semibold">{t('recognition.asDocument')}</b>
+                            <span className="mt-0.5 block text-[11px] text-[color:var(--color-ink-3)]">
+                              {t('recognition.asDocumentHint')}
+                            </span>
+                          </span>
+                        </label>
+                      )}
+                      {engine === 'model' && canManageInference && (
+                        <label className="mt-3 flex items-start gap-2 text-[12px]">
+                          <input
+                            type="checkbox"
+                            checked={disableAfter}
+                            onChange={(e) => setDisableAfter(e.target.checked)}
+                          />
+                          <span>
+                            <b className="font-semibold">{t('recognition.stopAfter')}</b>
+                            <span className="mt-0.5 block text-[11px] text-[color:var(--color-ink-3)]">
+                              {t('recognition.stopAfterHint')}
+                            </span>
+                          </span>
+                        </label>
+                      )}
+                      <button
+                        type="button"
+                        onClick={onStartClick}
+                        disabled={
+                          !canEdit ||
+                          backendRestartRequired ||
+                          busy ||
+                          projectId === '' ||
+                          selected.size === 0 ||
+                          !modelReady
+                        }
+                        className="btn btn-primary mt-4 w-full justify-center"
+                      >
+                        <IconPlayground size={13} />
+                        {busy ? t('recognition.starting') : t('recognition.start')}
+                      </button>
+                    </Module>
+                  ),
+                },
+                {
+                  value: 'compare',
+                  label: t('recognition.modeCompare'),
+                  panel: (
+                    <ConsensusLauncher
+                      consensus={consensus}
+                      projectId={projectId}
+                      pageIds={[...selected]}
+                      canEdit={canEdit}
+                      modelsUrl={modelsUrl}
                     />
-                    <span>
-                      <b className="font-semibold">{t('recognition.asDocument')}</b>
-                      <span className="mt-0.5 block text-[11px] text-[color:var(--color-ink-3)]">
-                        {t('recognition.asDocumentHint')}
-                      </span>
-                    </span>
-                  </label>
-                )}
-                {engine === 'model' && canManageInference && (
-                  <label className="mt-3 flex items-start gap-2 text-[12px]">
-                    <input
-                      type="checkbox"
-                      checked={disableAfter}
-                      onChange={(e) => setDisableAfter(e.target.checked)}
-                    />
-                    <span>
-                      <b className="font-semibold">{t('recognition.stopAfter')}</b>
-                      <span className="mt-0.5 block text-[11px] text-[color:var(--color-ink-3)]">
-                        {t('recognition.stopAfterHint')}
-                      </span>
-                    </span>
-                  </label>
-                )}
-                <button
-                  type="button"
-                  onClick={onStartClick}
-                  disabled={
-                    !canEdit ||
-                    backendRestartRequired ||
-                    busy ||
-                    projectId === '' ||
-                    selected.size === 0 ||
-                    !modelReady
-                  }
-                  className="btn btn-primary mt-4 w-full justify-center"
-                >
-                  <IconPlayground size={13} />
-                  {busy ? t('recognition.starting') : t('recognition.start')}
-                </button>
-              </Module>
-            ) : (
-              <ConsensusLauncher
-                consensus={consensus}
-                projectId={projectId}
-                pageIds={[...selected]}
-                canEdit={canEdit}
-                modelsUrl={modelsUrl}
-              />
-            )}
+                  ),
+                },
+              ]}
+            />
           </div>
 
           <Collapsible tab={t('recognition.recent')} quiet flush>
