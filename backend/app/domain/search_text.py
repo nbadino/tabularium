@@ -84,6 +84,27 @@ def indexed_text(content: str, grid: dict | None) -> str:
     return " ".join(tokens(plain(content)))
 
 
+def trigram_text(content: str, grid: dict | None) -> str:
+    """Raw text stored in `search_trigram` for literal find & replace prefiltering.
+
+    Table blocks join raw cell texts with `ROW_BREAK` so substrings never match across cell
+    boundaries; text blocks store raw `blocks.content`.
+    """
+    if grid is not None:
+        cells = [
+            raw
+            for cell in (grid.get("cells") or [])
+            if isinstance(cell, dict) and isinstance(raw := cell.get("text"), str) and raw
+        ]
+        return ROW_BREAK.join(cells)
+    return content
+
+
+def trigram_query(find: str) -> str:
+    """Escape a literal substring as an FTS5 phrase query for `search_trigram`."""
+    return '"' + find.replace('"', '""') + '"'
+
+
 @dataclass
 class Term:
     """Alternatives for one term of the query, each a sequence of words."""
@@ -221,35 +242,44 @@ def row_box(box: list[float], grid: dict | None, row: int | None) -> list[float]
     return [x1, y1 + lines[row] * (y2 - y1), x2, y1 + lines[row + 1] * (y2 - y1)]
 
 
+def compile_replace_pattern(
+    find: str,
+    *,
+    case_sensitive: bool = False,
+    whole_word: bool = False,
+) -> re.Pattern[str] | None:
+    """Compile the literal match regex once for reuse across blocks and table cells."""
+    if not find:
+        return None
+    pattern = re.escape(find)
+    if whole_word:
+        pattern = rf"(?<!\w){pattern}(?!\w)"
+    flags = 0 if case_sensitive else re.IGNORECASE
+    return re.compile(pattern, flags=flags)
+
+
 def replace_spans(
     text: str,
     find: str,
     *,
     case_sensitive: bool = False,
     whole_word: bool = False,
+    pattern: re.Pattern[str] | None = None,
 ) -> list[tuple[int, int]]:
     """Non-overlapping literal match spans in `text` (no regex interpretation)."""
-    if not find or not text:
+    if not text:
         return []
-    pattern = re.escape(find)
-    if whole_word:
-        pattern = rf"(?<!\w){pattern}(?!\w)"
-    flags = 0 if case_sensitive else re.IGNORECASE
-    return [m.span() for m in re.finditer(pattern, text, flags=flags)]
+    compiled = (
+        pattern
+        if pattern is not None
+        else compile_replace_pattern(find, case_sensitive=case_sensitive, whole_word=whole_word)
+    )
+    if compiled is None:
+        return []
+    return [m.span() for m in compiled.finditer(text)]
 
 
-def apply_replace_text(
-    text: str,
-    find: str,
-    replace: str,
-    *,
-    case_sensitive: bool = False,
-    whole_word: bool = False,
-) -> tuple[str, list[tuple[int, int]]]:
-    """Replace literal spans in `text`, returning `(new_text, spans)`."""
-    spans = replace_spans(text, find, case_sensitive=case_sensitive, whole_word=whole_word)
-    if not spans:
-        return text, []
+def _splice(text: str, spans: list[tuple[int, int]], replace: str) -> str:
     parts: list[str] = []
     at = 0
     for start, end in spans:
@@ -259,7 +289,25 @@ def apply_replace_text(
         at = end
     if at < len(text):
         parts.append(text[at:])
-    return "".join(parts), spans
+    return "".join(parts)
+
+
+def apply_replace_text(
+    text: str,
+    find: str,
+    replace: str,
+    *,
+    case_sensitive: bool = False,
+    whole_word: bool = False,
+    pattern: re.Pattern[str] | None = None,
+) -> tuple[str, list[tuple[int, int]]]:
+    """Replace literal spans in `text`, returning `(new_text, spans)`."""
+    spans = replace_spans(
+        text, find, case_sensitive=case_sensitive, whole_word=whole_word, pattern=pattern
+    )
+    if not spans:
+        return text, []
+    return _splice(text, spans, replace), spans
 
 
 def apply_replace_grid(
@@ -269,8 +317,16 @@ def apply_replace_grid(
     *,
     case_sensitive: bool = False,
     whole_word: bool = False,
+    pattern: re.Pattern[str] | None = None,
 ) -> tuple[dict, int]:
     """Replace text inside table cells while preserving all grid and cell metadata."""
+    compiled = (
+        pattern
+        if pattern is not None
+        else compile_replace_pattern(find, case_sensitive=case_sensitive, whole_word=whole_word)
+    )
+    if compiled is None:
+        return grid, 0
     total = 0
     new_cells = []
     for cell in grid.get("cells") or []:
@@ -279,9 +335,7 @@ def apply_replace_grid(
             continue
         raw = cell.get("text")
         if isinstance(raw, str) and raw:
-            updated, spans = apply_replace_text(
-                raw, find, replace, case_sensitive=case_sensitive, whole_word=whole_word
-            )
+            updated, spans = apply_replace_text(raw, find, replace, pattern=compiled)
             if spans:
                 total += len(spans)
                 new_cells.append({**cell, "text": updated})
@@ -290,6 +344,41 @@ def apply_replace_grid(
     if total == 0:
         return grid, 0
     return {**grid, "cells": new_cells}, total
+
+
+def has_replace_change(
+    content: str,
+    grid: dict | None,
+    find: str,
+    replace: str,
+    *,
+    case_sensitive: bool = False,
+    whole_word: bool = False,
+    include_tables: bool = False,
+    pattern: re.Pattern[str] | None = None,
+) -> bool:
+    """True when applying the literal replacement would actually modify this block."""
+    compiled = (
+        pattern
+        if pattern is not None
+        else compile_replace_pattern(find, case_sensitive=case_sensitive, whole_word=whole_word)
+    )
+    if compiled is None:
+        return False
+    if grid is not None:
+        if not include_tables:
+            return False
+        for cell in grid.get("cells") or []:
+            if not isinstance(cell, dict):
+                continue
+            raw = cell.get("text")
+            if isinstance(raw, str) and raw:
+                if any(m.group(0) != replace for m in compiled.finditer(raw)):
+                    return True
+        return False
+    if not content:
+        return False
+    return any(m.group(0) != replace for m in compiled.finditer(content))
 
 
 def _diff_windows(text: str, spans: list[tuple[int, int]], replace: str) -> list[list[dict]]:
@@ -325,6 +414,84 @@ def _diff_windows(text: str, spans: list[tuple[int, int]], replace: str) -> list
     return out
 
 
+def text_replace_passages(
+    content: str, spans: list[tuple[int, int]], replace: str
+) -> tuple[list[dict], int]:
+    """Build diff passages from precomputed match spans in a text block."""
+    if not spans:
+        return [], 0
+    windows = _diff_windows(content, spans, replace)
+    return [{"row": None, "segments": w} for w in windows[:MAX_PASSAGES]], len(windows)
+
+
+def _grid_replace_passages(
+    rows_by_r: dict[int, list[tuple[int, str, list[tuple[int, int]]]]], replace: str
+) -> tuple[list[dict], int]:
+    matching_rows: list[tuple[int, str, list[tuple[int, int]]]] = []
+    for r in sorted(rows_by_r):
+        ordered = sorted(rows_by_r[r], key=lambda item: item[0])
+        combined_parts: list[str] = []
+        combined_spans: list[tuple[int, int]] = []
+        offset = 0
+        for idx, (_, cell_text, cell_spans) in enumerate(ordered):
+            if idx > 0:
+                combined_parts.append(" · ")
+                offset += 3
+            for a, b in cell_spans:
+                combined_spans.append((offset + a, offset + b))
+            combined_parts.append(cell_text)
+            offset += len(cell_text)
+        if combined_spans:
+            matching_rows.append((r, "".join(combined_parts), combined_spans))
+    out = [
+        {"row": r, "segments": _diff_windows(row_text, row_spans, replace)[0]}
+        for r, row_text, row_spans in matching_rows[:MAX_PASSAGES]
+    ]
+    return out, len(matching_rows)
+
+
+def apply_replace_grid_with_passages(
+    grid: dict,
+    find: str,
+    replace: str,
+    *,
+    case_sensitive: bool = False,
+    whole_word: bool = False,
+    pattern: re.Pattern[str] | None = None,
+) -> tuple[dict, list[dict], int, int]:
+    """Replace table cell text and build diff passages in a single pass."""
+    compiled = (
+        pattern
+        if pattern is not None
+        else compile_replace_pattern(find, case_sensitive=case_sensitive, whole_word=whole_word)
+    )
+    if compiled is None:
+        return grid, [], 0, 0
+    rows_by_r: dict[int, list[tuple[int, str, list[tuple[int, int]]]]] = {}
+    total = 0
+    new_cells = []
+    for cell in grid.get("cells") or []:
+        if not isinstance(cell, dict):
+            new_cells.append(cell)
+            continue
+        raw = cell.get("text")
+        if isinstance(raw, str) and raw:
+            spans = [m.span() for m in compiled.finditer(raw)]
+            if raw.strip():
+                r = int(cell.get("r") or 0)
+                c = int(cell.get("c") or 0)
+                rows_by_r.setdefault(r, []).append((c, raw, spans))
+            if spans:
+                total += len(spans)
+                new_cells.append({**cell, "text": _splice(raw, spans, replace)})
+                continue
+        new_cells.append(dict(cell))
+    if total == 0:
+        return grid, [], 0, 0
+    out, pcount = _grid_replace_passages(rows_by_r, replace)
+    return {**grid, "cells": new_cells}, out, pcount, total
+
+
 def replace_passages(
     content: str,
     grid: dict | None,
@@ -334,8 +501,16 @@ def replace_passages(
     case_sensitive: bool = False,
     whole_word: bool = False,
     include_tables: bool = False,
+    pattern: re.Pattern[str] | None = None,
 ) -> tuple[list[dict], int, int]:
     """Diff passages for one block: `(passages, passage_count, replacement_count)`."""
+    compiled = (
+        pattern
+        if pattern is not None
+        else compile_replace_pattern(find, case_sensitive=case_sensitive, whole_word=whole_word)
+    )
+    if compiled is None:
+        return [], 0, 0
     if grid is not None:
         if not include_tables:
             return [], 0, 0
@@ -347,41 +522,18 @@ def replace_passages(
             raw = cell.get("text")
             if not isinstance(raw, str) or not raw.strip():
                 continue
-            spans = replace_spans(raw, find, case_sensitive=case_sensitive, whole_word=whole_word)
+            spans = [m.span() for m in compiled.finditer(raw)]
             r = int(cell.get("r") or 0)
             c = int(cell.get("c") or 0)
             rows_by_r.setdefault(r, []).append((c, raw, spans))
             total_replacements += len(spans)
         if total_replacements == 0:
             return [], 0, 0
-        matching_rows: list[tuple[int, str, list[tuple[int, int]]]] = []
-        for r in sorted(rows_by_r):
-            ordered = sorted(rows_by_r[r], key=lambda item: item[0])
-            combined_parts: list[str] = []
-            combined_spans: list[tuple[int, int]] = []
-            offset = 0
-            for idx, (_, cell_text, cell_spans) in enumerate(ordered):
-                if idx > 0:
-                    combined_parts.append(" · ")
-                    offset += 3
-                for a, b in cell_spans:
-                    combined_spans.append((offset + a, offset + b))
-                combined_parts.append(cell_text)
-                offset += len(cell_text)
-            if combined_spans:
-                matching_rows.append((r, "".join(combined_parts), combined_spans))
-        out = [
-            {"row": r, "segments": _diff_windows(row_text, row_spans, replace)[0]}
-            for r, row_text, row_spans in matching_rows[:MAX_PASSAGES]
-        ]
-        return out, len(matching_rows), total_replacements
+        out, pcount = _grid_replace_passages(rows_by_r, replace)
+        return out, pcount, total_replacements
 
-    spans = replace_spans(content, find, case_sensitive=case_sensitive, whole_word=whole_word)
+    spans = replace_spans(content, find, pattern=compiled)
     if not spans:
         return [], 0, 0
-    windows = _diff_windows(content, spans, replace)
-    return (
-        [{"row": None, "segments": w} for w in windows[:MAX_PASSAGES]],
-        len(windows),
-        len(spans),
-    )
+    out, pcount = text_replace_passages(content, spans, replace)
+    return out, pcount, len(spans)

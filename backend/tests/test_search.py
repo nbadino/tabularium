@@ -559,3 +559,186 @@ def test_replace_forbidden_for_viewer(project, monkeypatch):
             json={"find": "comrnercio", "replace": "commercio", "dry_run": True},
         )
     assert r.status_code == 403, r.text
+
+
+def test_replace_trigram_query_plan_and_candidate_count(project):
+    from app.adapters import search as searchstore
+
+    pid, page = project
+    matched_text = _block(page, "Rare token xyzzy_needle in paragraph")
+    matched_table = _block(page, grid=_grid([["Port", "xyzzy_needle"], ["Havre", "Orleans"]]))
+    for idx in range(60):
+        _block(page, f"Filler paragraph number {idx} without target term")
+    searchstore.refresh()
+
+    sql, params = searchstore._candidates_for_replace_query(
+        pid, include_tables=True, find="xyzzy_needle"
+    )
+    with connect() as conn:
+        plan_details = [
+            row["detail"] for row in conn.execute(f"EXPLAIN QUERY PLAN {sql}", params).fetchall()
+        ]
+    assert any("search_trigram" in detail for detail in plan_details), plan_details
+
+    candidates = searchstore.candidates_for_replace(pid, include_tables=True, find="xyzzy_needle")
+    assert [row["block_id"] for row in candidates] == [matched_text, matched_table]
+    # Points remain unparsed strings until a block actually matches in services/search.py.
+    assert all(isinstance(row["points"], str) for row in candidates)
+
+
+def test_replace_trigram_parity_with_direct_scan_edge_cases(project):
+    from app.adapters import search as searchstore
+    from app.schemas import SearchReplaceIn
+    from app.services import search as searchsvc
+
+    pid, page = project
+    b_midword = _block(page, "precomrnercio_post and another ComRnerCio")
+    b_accent = _block(page, "Arrivées d'Été à L'ÉTÉ, café et CAFÉ")
+    b_html = _block(page, "Price <b>12.50</b> and <i>note</i>")
+    b_quotes = _block(page, 'Captain said "Bon voyage!" (a*b^c) AND OR')
+    b_short = _block(page, "a; b; -- ok")
+    b_table = _block(
+        page,
+        grid=_grid(
+            [
+                ["Port", "Ship"],
+                ["alpha", "beta"],
+                ['"Quoted"', "Été <b>tag</b>"],
+            ]
+        ),
+    )
+    b_filler = _block(page, "Completely unrelated archival entry")
+    all_block_ids = [b_midword, b_accent, b_html, b_quotes, b_short, b_table, b_filler]
+
+    cases = [
+        # Mid-word substring
+        {"find": "rnerc", "replace": "merc", "case_sensitive": False, "include_tables": True},
+        # Accented characters with case_sensitive=False
+        {"find": "été", "replace": "hiver", "case_sensitive": False, "include_tables": True},
+        {"find": "CAFÉ", "replace": "thé", "case_sensitive": False, "include_tables": True},
+        # HTML tags
+        {"find": "<b>", "replace": "<strong>", "case_sensitive": True, "include_tables": True},
+        {"find": "</b>", "replace": "</strong>", "case_sensitive": True, "include_tables": True},
+        # Double quotes and FTS5 metacharacters / punctuation
+        {"find": '"Bon', "replace": '"Good', "case_sensitive": True, "include_tables": True},
+        {"find": '"Quoted"', "replace": '"Cited"', "case_sensitive": True, "include_tables": True},
+        {"find": "(a*b^c)", "replace": "[ok]", "case_sensitive": True, "include_tables": True},
+        {"find": "AND OR", "replace": "AND", "case_sensitive": True, "include_tables": True},
+        # Cross-cell boundary must NOT match ("alpha" + "beta" in separate cells)
+        {"find": "phabe", "replace": "X", "case_sensitive": False, "include_tables": True},
+        # 1-char and 2-char fallback queries
+        {"find": ";", "replace": ",", "case_sensitive": True, "include_tables": True},
+        {"find": "--", "replace": "—", "case_sensitive": True, "include_tables": True},
+    ]
+
+    for kwargs in cases:
+        prefiltered = searchsvc.replace(pid, SearchReplaceIn(dry_run=True, **kwargs))
+        # Passing all_block_ids bypasses search_trigram and executes direct verification.
+        direct = searchsvc.replace(
+            pid, SearchReplaceIn(dry_run=True, block_ids=all_block_ids, **kwargs)
+        )
+        assert prefiltered == direct, f"parity mismatch for {kwargs}"
+
+    # Also verify cross-cell boundary explicitly returns 0 matches.
+    cross_cell = searchsvc.replace(
+        pid,
+        SearchReplaceIn(find="phabe", replace="X", include_tables=True, dry_run=True),
+    )
+    assert cross_cell["blocks"] == 0
+    # Verify search_trigram follows block deletion.
+    with connect() as conn:
+        conn.execute("DELETE FROM blocks WHERE id=?", (b_filler,))
+    searchstore.refresh()
+    with connect() as conn:
+        assert (
+            conn.execute(
+                "SELECT COUNT(*) FROM search_trigram WHERE rowid=?", (b_filler,)
+            ).fetchone()[0]
+            == 0
+        )
+
+
+def test_replace_unfiltered_apply_prefilters_outside_writing_and_rolls_back_409(
+    project, monkeypatch
+):
+    from contextlib import contextmanager
+
+    from app.adapters import annotations as annotationstore
+
+    pid, page1 = project
+    with connect() as conn:
+        page2 = conn.execute(
+            "INSERT INTO pages(project_id, rel_path, abs_path, width, height) "
+            "VALUES (?, 'b.png', ?, 1000, 2000)",
+            (pid, f"/s/{pid}/b.png"),
+        ).lastrowid
+
+    b1 = _block(page1, "Target comrnercio on page 1")
+    b2 = _block(page2, "Target comrnercio on page 2")
+    for idx in range(25):
+        _block(page1, f"Unrelated block {idx}")
+
+    traced_sql: list[str] = []
+    real_writing = annotationstore.writing
+
+    @contextmanager
+    def traced_writing():
+        with real_writing() as writer:
+            writer.conn.set_trace_callback(traced_sql.append)
+            try:
+                yield writer
+            finally:
+                writer.conn.set_trace_callback(None)
+
+    monkeypatch.setattr(annotationstore, "writing", traced_writing)
+
+    # 1. Stale expected_revisions on unfiltered dry_run=False must return 409 and roll back cleanly.
+    with connect() as conn:
+        conn.execute("UPDATE pages SET annotation_revision = 3 WHERE id=?", (page2,))
+
+    conflict = _replace(
+        pid,
+        {
+            "find": "comrnercio",
+            "replace": "commercio",
+            "dry_run": False,
+            "expected_revisions": {str(page1): 0, str(page2): 0},
+        },
+        status=409,
+    )
+    assert conflict["code"] == "search_replace_conflict"
+
+    # Inside writing(), candidate selection must be scoped by b.id IN (...) — never a full scan.
+    block_selects = [s for s in traced_sql if "FROM blocks b" in s or "FROM search_trigram" in s]
+    assert block_selects
+    assert all("b.id IN (" in s and "search_trigram" not in s for s in block_selects), block_selects
+
+    with connect() as conn:
+        assert (
+            conn.execute("SELECT content FROM blocks WHERE id=?", (b1,)).fetchone()[0]
+            == "Target comrnercio on page 1"
+        )
+        assert (
+            conn.execute("SELECT content FROM blocks WHERE id=?", (b2,)).fetchone()[0]
+            == "Target comrnercio on page 2"
+        )
+        assert (
+            conn.execute("SELECT annotation_revision FROM pages WHERE id=?", (page1,)).fetchone()[0]
+            == 0
+        )
+
+    # 2. With fresh expected_revisions, unfiltered apply updates only b1 and b2.
+    traced_sql.clear()
+    applied = _replace(
+        pid,
+        {
+            "find": "comrnercio",
+            "replace": "commercio",
+            "dry_run": False,
+            "expected_revisions": {str(page1): 0, str(page2): 3},
+        },
+    )
+    assert (applied["blocks"], applied["pages"], applied["replacements"]) == (2, 2, 2)
+    block_selects = [s for s in traced_sql if "FROM blocks b" in s or "FROM search_trigram" in s]
+    assert block_selects
+    assert all("b.id IN (" in s and "search_trigram" not in s for s in block_selects), block_selects
