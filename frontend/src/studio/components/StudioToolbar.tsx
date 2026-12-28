@@ -89,7 +89,7 @@ export default function StudioToolbar(p: StudioToolbarProps) {
   const { t } = useI18n()
   const { mode: shortcutMode } = useStudioShortcuts()
   const barRef = useRef<HTMLDivElement>(null)
-  useFitOneRow(barRef, 7, [
+  useFitOneRow(barRef, 5, [
     t,
     p.tool,
     p.splitAxis,

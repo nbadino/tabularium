@@ -6,11 +6,12 @@
  * and accessibility remain untouched, while a scroll-synced backdrop renders the
  * colored category underlines underneath.
  */
-import { type FocusEvent, useMemo, useRef, useState } from 'react'
+import { type FocusEvent, useCallback, useEffect, useMemo, useRef, useState } from 'react'
 import { Popover } from '../../app/ui'
 import { useI18n } from '../../i18n'
 import { buildHighlightedSegments, TAG_TYPES } from '../../lib/standoff'
 import type { BlockTag, BlockTagType } from '../../lib/types'
+import type { TextDirection } from '../useDisplaySettings'
 import type { BlockTagCreateInput } from '../usePageBlocks'
 
 const TAG_HIGHLIGHT_CLASS: Record<BlockTagType, string> = {
@@ -48,6 +49,7 @@ export interface TaggedTextEditorProps {
   ariaLabel: string
   rows?: number
   fontSize?: number
+  dir?: TextDirection
   vkKind?: string
   vkId?: string
   onCreateTag?: (input: BlockTagCreateInput) => Promise<unknown>
@@ -67,6 +69,7 @@ export default function TaggedTextEditor({
   ariaLabel,
   rows,
   fontSize,
+  dir = 'auto',
   vkKind,
   vkId,
   onCreateTag,
@@ -102,12 +105,28 @@ export default function TaggedTextEditor({
     setAttrValue('')
   }
 
-  const syncScroll = () => {
-    if (textareaRef.current && backdropRef.current) {
-      backdropRef.current.scrollTop = textareaRef.current.scrollTop
-      backdropRef.current.scrollLeft = textareaRef.current.scrollLeft
+  const syncScroll = useCallback(() => {
+    const textarea = textareaRef.current
+    const backdrop = backdropRef.current
+    if (!textarea || !backdrop) return
+    backdrop.scrollTop = textarea.scrollTop
+    const maxTextareaScroll = Math.max(0, textarea.scrollWidth - textarea.clientWidth)
+    const maxBackdropScroll = Math.max(0, backdrop.scrollWidth - backdrop.clientWidth)
+    if (maxTextareaScroll === 0 || maxBackdropScroll === 0) {
+      backdrop.scrollLeft = 0
+      return
     }
-  }
+    const raw = textarea.scrollLeft
+    if (raw < 0) {
+      backdrop.scrollLeft = Math.max(-maxBackdropScroll, raw)
+    } else {
+      backdrop.scrollLeft = Math.min(maxBackdropScroll, raw)
+    }
+  }, [])
+
+  useEffect(() => {
+    syncScroll()
+  }, [dir, fontSize, value, syncScroll])
 
   const handleSelect = () => {
     if (!onCreateTag || !textareaRef.current) return
@@ -239,7 +258,10 @@ export default function TaggedTextEditor({
                 />
               </label>
             ) : (
-              <span className="min-w-0 flex-1 truncate font-mono text-[11px] text-[color:var(--color-ink-2)]">
+              <span
+                dir={dir}
+                className="min-w-0 flex-1 truncate font-mono text-[11px] text-[color:var(--color-ink-2)]"
+              >
                 “{value.slice(selection!.start, selection!.end)}”
               </span>
             )}
@@ -272,11 +294,13 @@ export default function TaggedTextEditor({
         <div
           ref={backdropRef}
           aria-hidden="true"
+          dir={dir}
           style={{
             scrollbarColor: 'transparent transparent',
+            ...(dir === 'auto' ? { unicodeBidi: 'plaintext' } : {}),
             ...(fontSize ? { fontSize: `${fontSize}px` } : {}),
           }}
-          className="pointer-events-none absolute inset-0 overflow-y-scroll whitespace-pre-wrap break-words px-2 py-1.5 font-mono text-[12px] leading-relaxed text-transparent [&::-webkit-scrollbar]:bg-transparent"
+          className="pointer-events-none absolute inset-0 overflow-y-scroll whitespace-pre-wrap break-words px-2 py-1.5 text-start font-mono text-[12px] leading-relaxed text-transparent [&::-webkit-scrollbar]:bg-transparent"
         >
           {segments.map((seg) => {
             const topTag = seg.tags[0]
@@ -298,6 +322,7 @@ export default function TaggedTextEditor({
 
         <textarea
           ref={textareaRef}
+          dir={dir}
           data-vk-kind={vkKind}
           data-vk-id={vkId}
           value={value}
@@ -314,7 +339,7 @@ export default function TaggedTextEditor({
           placeholder={placeholder}
           aria-label={ariaLabel}
           style={fontSize ? { fontSize: `${fontSize}px` } : undefined}
-          className="relative z-10 block w-full resize-y overflow-y-scroll bg-transparent px-2 py-1.5 font-mono text-[12px] leading-relaxed text-[color:var(--color-ink)] caret-[color:var(--color-ink)] outline-none placeholder:text-[color:var(--color-ink-3)]"
+          className="relative z-10 block w-full resize-y overflow-y-scroll bg-transparent px-2 py-1.5 text-start font-mono text-[12px] leading-relaxed text-[color:var(--color-ink)] caret-[color:var(--color-ink)] outline-none placeholder:text-[color:var(--color-ink-3)]"
         />
       </div>
 
@@ -336,7 +361,11 @@ export default function TaggedTextEditor({
                   title={extra ? `${tagLabel(tag.tag_type)}: ${extra}` : tagLabel(tag.tag_type)}
                 >
                   <span className="font-semibold">{tagLabel(tag.tag_type)}</span>
-                  {snippet && <span className="ml-1 font-mono">“{snippet}”</span>}
+                  {snippet && (
+                    <span dir={dir} className="ml-1 font-mono">
+                      “{snippet}”
+                    </span>
+                  )}
                   {extra && <span className="ml-1 opacity-80">→ {extra}</span>}
                 </button>
                 {onDeleteTag && (

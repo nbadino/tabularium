@@ -1,8 +1,9 @@
 import type Konva from 'konva'
-import { useEffect, useMemo, useRef } from 'react'
-import { Arrow, Label, Line, Rect, Tag, Text, Transformer } from 'react-konva'
+import { useEffect, useMemo, useRef, useState } from 'react'
+import { Arrow, Circle, Group, Label, Line, Rect, Tag, Text, Transformer } from 'react-konva'
 import { labelName } from '../../i18n/labelName'
-import { bboxPoints } from '../../lib/coords'
+import { bboxPoints, type Pt } from '../../lib/coords'
+import { clamp, polygonEdgeMidpoints, type Size } from '../canvasGeometry'
 import type { DisplayBlock, Tool } from '../types'
 
 /**
@@ -31,6 +32,8 @@ interface BlockLayerProps {
   showFlow: boolean
   visible?: boolean
   opacity?: number
+  imageNatural?: Size
+  activeVertexIndex?: number | null
   colorFor: (label: string) => string
   onSelect: (id: string | null, opts?: { toggle?: boolean; range?: boolean }) => void
   onDragStart: (id: string) => void
@@ -38,6 +41,10 @@ interface BlockLayerProps {
   onDragEnd: (id: string, kind: 'rect' | 'polygon') => void
   onRectTransformEnd: (id: string) => void
   onLineTransformEnd: (id: string) => void
+  onSelectVertex?: (index: number | null) => void
+  onMoveVertex?: (id: string, index: number, pt: Pt) => void
+  onInsertVertex?: (id: string, edgeIndex: number) => void
+  onDeleteVertex?: (id: string, index: number) => void
 }
 
 export default function BlockLayer({
@@ -49,6 +56,8 @@ export default function BlockLayer({
   showFlow,
   visible = true,
   opacity = 1,
+  imageNatural,
+  activeVertexIndex = null,
   colorFor,
   onSelect,
   onDragStart,
@@ -56,9 +65,19 @@ export default function BlockLayer({
   onDragEnd,
   onRectTransformEnd,
   onLineTransformEnd,
+  onSelectVertex,
+  onMoveVertex,
+  onInsertVertex,
+  onDeleteVertex,
 }: BlockLayerProps) {
   const trRef = useRef<Konva.Transformer>(null)
   const nodeRefs = useRef<Record<string, Konva.Node>>({})
+  const handlesGroupRef = useRef<Konva.Group>(null)
+  const [draggingVertex, setDraggingVertex] = useState<{
+    blockId: string
+    index: number
+    pt: Pt
+  } | null>(null)
 
   const effectiveSelectedIds = useMemo(
     () => (selectedIds && selectedIds.length > 0 ? selectedIds : selectedId ? [selectedId] : []),
@@ -66,52 +85,67 @@ export default function BlockLayer({
   )
   const selectedSet = useMemo(() => new Set(effectiveSelectedIds), [effectiveSelectedIds])
 
+  const singleSelectedBlock = useMemo(() => {
+    if (!visible || tool !== 'select' || effectiveSelectedIds.length !== 1) return null
+    return blocks.find((b) => b.id === effectiveSelectedIds[0]) ?? null
+  }, [blocks, effectiveSelectedIds, tool, visible])
+
+  const editingPolygon =
+    singleSelectedBlock &&
+    singleSelectedBlock.kind === 'polygon' &&
+    singleSelectedBlock.points.length >= 3
+      ? singleSelectedBlock
+      : null
+
   const sw = 2 / viewportK
   const sig = useMemo(() => cssColor('--color-sig', '#a3000e'), [])
   const sigPlate = useMemo(() => cssColor('--color-sig-plate', '#a3000e'), [])
 
-  // transformer collegato al blocco selezionato (solo selezione singola)
+  // Attach bounding-box Transformer only to a single selected rectangle; polygons use direct vertex handles.
   useEffect(() => {
     const tr = trRef.current
     if (!tr) return
-    if (!visible || tool !== 'select' || effectiveSelectedIds.length !== 1) {
+    if (!singleSelectedBlock || singleSelectedBlock.kind === 'polygon') {
       tr.nodes([])
       tr.getLayer()?.batchDraw()
       return
     }
-    const singleId = effectiveSelectedIds[0]
-    const node = nodeRefs.current[singleId]
+    const node = nodeRefs.current[singleSelectedBlock.id]
     if (!node) {
       tr.nodes([])
       tr.getLayer()?.batchDraw()
       return
     }
-    // `getClassName()`, not `getType()`: the second says 'Shape' for every shape, and the
-    // transformation of polygons was left without its coordinate conversion (see
-    // StudioCanvas.onMouseDown for the same trap).
-    if (node.getClassName() === 'Line') {
-      const line = node as Konva.Line
-      ;(
-        tr as unknown as { transformPointFun?: (x: number, y: number) => { x: number; y: number } }
-      ).transformPointFun = (x: number, y: number) => {
-        const transform = line.getAbsoluteTransform().copy()
-        transform.invert()
-        return transform.point({ x, y })
-      }
-    } else {
-      ;(
-        tr as unknown as { transformPointFun?: (x: number, y: number) => { x: number; y: number } }
-      ).transformPointFun = undefined
-    }
+    ;(
+      tr as unknown as { transformPointFun?: (x: number, y: number) => { x: number; y: number } }
+    ).transformPointFun = undefined
     tr.nodes([node])
     tr.getLayer()?.batchDraw()
-  }, [effectiveSelectedIds, tool, blocks.length, visible])
+  }, [singleSelectedBlock])
 
   if (!visible) return null
 
   const orderedBlocks = blocks
     .filter((b) => b.orderIdx != null)
     .sort((a, b) => (a.orderIdx ?? 0) - (b.orderIdx ?? 0))
+
+  const editingPoints = editingPolygon
+    ? draggingVertex && draggingVertex.blockId === editingPolygon.id
+      ? editingPolygon.points.map((p, idx) =>
+          idx === draggingVertex.index ? draggingVertex.pt : p,
+        )
+      : editingPolygon.points
+    : null
+  const editingMidpoints = editingPoints ? polygonEdgeMidpoints(editingPoints) : []
+
+  const vertexSize = 12 / viewportK
+  const activeVertexSize = 14 / viewportK
+  const vertexStrokeWidth = 1.5 / viewportK
+  const vertexHitStroke = Math.max(12 / viewportK, sw)
+  const midRadius = 7 / viewportK
+  const midPlusHalf = 3 / viewportK
+  const midStrokeWidth = 1.2 / viewportK
+  const midHitStroke = Math.max(10 / viewportK, sw)
 
   return (
     <>
@@ -181,6 +215,7 @@ export default function BlockLayer({
             />
           )
         }
+        const livePoints = editingPolygon?.id === b.id && editingPoints ? editingPoints : b.points
         return (
           <Line
             key={b.id}
@@ -188,7 +223,7 @@ export default function BlockLayer({
             ref={(el) => {
               nodeRefs.current[b.id] = el as Konva.Node
             }}
-            points={b.points.flatMap((p) => [p.x, p.y])}
+            points={livePoints.flatMap((p) => [p.x, p.y])}
             closed
             fill={tint(color, draft ? DRAFT_FILL_ALPHA : FILL_ALPHA)}
             stroke={selected ? sig : color}
@@ -221,10 +256,18 @@ export default function BlockLayer({
               e.target.getStage()!.container().style.cursor = 'grabbing'
               onDragStart(b.id)
             }}
-            onDragMove={() => onDragMove(b.id)}
+            onDragMove={(e) => {
+              onDragMove(b.id)
+              if (editingPolygon?.id === b.id && handlesGroupRef.current) {
+                handlesGroupRef.current.position({ x: e.target.x(), y: e.target.y() })
+              }
+            }}
             onDragEnd={(e) => {
               e.target.opacity(opacity)
               e.target.getStage()!.container().style.cursor = ''
+              if (editingPolygon?.id === b.id && handlesGroupRef.current) {
+                handlesGroupRef.current.position({ x: 0, y: 0 })
+              }
               onDragEnd(b.id, 'polygon')
             }}
             onTransformEnd={() => onLineTransformEnd(b.id)}
@@ -235,7 +278,8 @@ export default function BlockLayer({
       {/* The class's name on every box: the colours are inks of the same family and alone are not
           enough to tell them apart (DESIGN.md: no state is entrusted to colour alone). */}
       {blocks.map((b) => {
-        const bb = bboxPoints(b.points)
+        const livePoints = editingPolygon?.id === b.id && editingPoints ? editingPoints : b.points
+        const bb = bboxPoints(livePoints)
         const selected = selectedSet.has(b.id)
         const size = 11 / viewportK
         return (
@@ -260,6 +304,140 @@ export default function BlockLayer({
           </Label>
         )
       })}
+
+      {/* Direct vertex and edge midpoint handles for a single selected polygon */}
+      {editingPolygon && editingPoints && (
+        <Group ref={handlesGroupRef} name="polygon-vertex-handles">
+          {editingMidpoints.map((mid, edgeIdx) => (
+            <Group
+              key={`mid-${editingPolygon.id}-${edgeIdx}`}
+              name={`polygon-midpoint-${edgeIdx}`}
+              x={mid.x}
+              y={mid.y}
+              onMouseEnter={(e) => {
+                const stage = e.target.getStage()
+                if (stage) stage.container().style.cursor = 'copy'
+              }}
+              onMouseLeave={(e) => {
+                const stage = e.target.getStage()
+                if (stage) stage.container().style.cursor = ''
+              }}
+              onMouseDown={(e) => {
+                e.cancelBubble = true
+              }}
+              onClick={(e) => {
+                e.cancelBubble = true
+                onInsertVertex?.(editingPolygon.id, edgeIdx)
+              }}
+              onTap={(e) => {
+                e.cancelBubble = true
+                onInsertVertex?.(editingPolygon.id, edgeIdx)
+              }}
+            >
+              <Circle
+                radius={midRadius}
+                fill="#ffffff"
+                stroke={sig}
+                strokeWidth={midStrokeWidth}
+                hitStrokeWidth={midHitStroke}
+                opacity={opacity}
+              />
+              <Line
+                points={[-midPlusHalf, 0, midPlusHalf, 0]}
+                stroke={sig}
+                strokeWidth={midStrokeWidth}
+                listening={false}
+              />
+              <Line
+                points={[0, -midPlusHalf, 0, midPlusHalf]}
+                stroke={sig}
+                strokeWidth={midStrokeWidth}
+                listening={false}
+              />
+            </Group>
+          ))}
+          {editingPoints.map((pt, idx) => {
+            const isActive = activeVertexIndex === idx
+            const size = isActive ? activeVertexSize : vertexSize
+            const half = size / 2
+            const clampVertex = (node: Konva.Node): Pt => {
+              const rawX = node.x()
+              const rawY = node.y()
+              const next =
+                imageNatural && imageNatural.w > 0 && imageNatural.h > 0
+                  ? { x: clamp(rawX, 0, imageNatural.w), y: clamp(rawY, 0, imageNatural.h) }
+                  : { x: rawX, y: rawY }
+              node.position(next)
+              return next
+            }
+            return (
+              <Rect
+                key={`vertex-${editingPolygon.id}-${idx}`}
+                name={`polygon-vertex-${idx}`}
+                x={pt.x}
+                y={pt.y}
+                width={size}
+                height={size}
+                offsetX={half}
+                offsetY={half}
+                fill={isActive ? sig : '#ffffff'}
+                stroke={isActive ? '#ffffff' : '#1c1c18'}
+                strokeWidth={vertexStrokeWidth}
+                hitStrokeWidth={vertexHitStroke}
+                opacity={opacity}
+                draggable
+                onMouseEnter={(e) => {
+                  const stage = e.target.getStage()
+                  if (stage) stage.container().style.cursor = 'grab'
+                }}
+                onMouseLeave={(e) => {
+                  const stage = e.target.getStage()
+                  if (stage) stage.container().style.cursor = ''
+                }}
+                onMouseDown={(e) => {
+                  e.cancelBubble = true
+                }}
+                onClick={(e) => {
+                  e.cancelBubble = true
+                  onSelectVertex?.(idx)
+                }}
+                onTap={(e) => {
+                  e.cancelBubble = true
+                  onSelectVertex?.(idx)
+                }}
+                onDblClick={(e) => {
+                  e.cancelBubble = true
+                  onDeleteVertex?.(editingPolygon.id, idx)
+                }}
+                onContextMenu={(e) => {
+                  e.evt.preventDefault()
+                  e.cancelBubble = true
+                  onDeleteVertex?.(editingPolygon.id, idx)
+                }}
+                onDragStart={(e) => {
+                  e.cancelBubble = true
+                  const stage = e.target.getStage()
+                  if (stage) stage.container().style.cursor = 'grabbing'
+                  onSelectVertex?.(idx)
+                }}
+                onDragMove={(e) => {
+                  e.cancelBubble = true
+                  const clamped = clampVertex(e.target)
+                  setDraggingVertex({ blockId: editingPolygon.id, index: idx, pt: clamped })
+                }}
+                onDragEnd={(e) => {
+                  e.cancelBubble = true
+                  const stage = e.target.getStage()
+                  if (stage) stage.container().style.cursor = ''
+                  const clamped = clampVertex(e.target)
+                  setDraggingVertex(null)
+                  onMoveVertex?.(editingPolygon.id, idx, clamped)
+                }}
+              />
+            )
+          })}
+        </Group>
+      )}
 
       {/* frecce flusso lettura */}
       {showFlow &&
