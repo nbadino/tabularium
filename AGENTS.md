@@ -49,10 +49,10 @@ reason, never a missing key, a `None`, or a silent fallback. If you add a model
 without a serving recipe, you must say why. *Enforced by:*
 `backend/tests/test_model_surface.py`.
 
-**R6 — Tests come before the change.** Backend: pytest. Frontend: `tsc --noEmit`,
-Vitest, `vite build`. Risky flows (autosave and page change, prefill confirmation,
-table structure) get a component test. A behaviour change adds a test that fails on
-the previous commit. *Enforced by:* `scripts/check.sh`, CI.
+**R6 — Tests come before the change.** Backend: pytest, `mypy backend/app`. Frontend:
+`tsc --noEmit`, Vitest, `vite build`. Risky flows (autosave and page change, prefill
+confirmation, table structure) get a component test. A behaviour change adds a test that
+fails on the previous commit. *Enforced by:* `scripts/check.sh`, CI.
 
 **R7 — The definition of done is a command.** `scripts/check.sh` green, and the new
 test red on the commit before. Nothing else counts as done.
@@ -113,7 +113,8 @@ What `check.sh` runs: model surface invariants, Ruff (`ruff check backend script
 `ruff format --check backend scripts clients`), Biome (`npm run check` in `frontend/`,
 requiring `frontend/node_modules`), shell syntax and lint (per-file `bash -n` and
 `shellcheck` on all tracked `.sh` scripts), and (unless `--fast`) full backend pytest,
-frontend typecheck + Vitest, and the production build. Use `--docs` to run `mkdocs build --strict` locally when changing
+Python typecheck (`python -m mypy backend/app`), frontend typecheck + Vitest, and the
+production build. Use `--docs` to run `mkdocs build --strict` locally when changing
 documentation or `mkdocs.yml`. Pull requests and `main` pushes run the Linux CI suite in
 `.github/workflows/ci.yml` (including per-file `bash -n` and `shellcheck` on all tracked
 `.sh` scripts); documentation

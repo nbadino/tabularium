@@ -939,6 +939,8 @@ def _run_import(
     run = None
     try:
         run = runstore.start(run_id, _now())
+        if run is None:
+            raise RuntimeError(f"recognition run #{run_id} not found")
         opts = prefill.PrelabelOptions(
             mode=run["mode"],
             model_mode="native",
@@ -1077,7 +1079,7 @@ def export_run(run_id: int, scope: str, collection: int | str | None = None) -> 
     if scope not in {"raw", "reviewed"}:
         raise AppError(422, "export_invalid")
     items = run["items"]
-    collection_out = None
+    collection_out: dict[str, int | str | None] | None = None
     if collection is not None:
         from ..adapters import collections as collectionstore  # noqa: PLC0415
 

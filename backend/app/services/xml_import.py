@@ -1417,7 +1417,10 @@ class ArchiveImageMatcher:
     ) -> tuple[str, ...] | None:
         paired = self.xml_to_image.get(xml_key)
         stem = _clean_stem(xml_key[-1])
-        own = [{paired} & self.image_keys, self.in_folder.get((*xml_key[:-1], stem), set())]
+        own: list[set[tuple[str, ...]]] = [
+            {paired} & self.image_keys if paired else set(),
+            self.in_folder.get((*xml_key[:-1], stem), set()),
+        ]
         named: list[set[tuple[str, ...]]] = []
         if image_filename:
             path = _resolve_mets_href(image_filename, xml_key[:-1])
