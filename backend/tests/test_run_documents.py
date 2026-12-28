@@ -432,6 +432,281 @@ def test_run_exports_text_and_csv_include_saved_table_grids(tmp_path, monkeypatc
         assert "Pamir\tFalmouth" in csv_resp.text
 
 
+def _seed_multipage_reviewed_run(
+    tmp_path: Path, monkeypatch, *, n_pages: int, with_tables: bool, soft_delete_last: bool = False
+) -> int:
+    import json
+
+    from app import config, db
+
+    monkeypatch.setattr(config, "DB_PATH", tmp_path / "export_batch.db")
+    monkeypatch.setattr(config, "DATA_DIR", tmp_path / "data")
+    db.init_db()
+
+    grid_json = json.dumps(
+        {
+            "rows": 2,
+            "cols": 2,
+            "header_rows": 1,
+            "cells": [
+                {"r": 0, "c": 0, "text": "Vessel"},
+                {"r": 0, "c": 1, "text": "Port"},
+                {"r": 1, "c": 0, "text": "Pamir"},
+                {"r": 1, "c": 1, "text": "Falmouth"},
+            ],
+        }
+    )
+
+    with db.connect() as conn:
+        project_id = conn.execute(
+            "INSERT INTO projects(name, root_dir) VALUES (?, ?)",
+            ("BatchExport", str(tmp_path)),
+        ).lastrowid
+        run_id = conn.execute(
+            "INSERT INTO recognition_runs(project_id, engine, mode, model_mode, state, "
+            "total_pages, completed_pages, succeeded_pages, failed_pages, model_name, "
+            "adapter_id, provider, created_at, ended_at) "
+            "VALUES (?, 'ocr', 'replace_drafts', 'native', 'finished', ?, ?, ?, 0, "
+            "'fake-ocr', 'local-ocr', 'local', '2026-01-01T00:00:00Z', '2026-01-01T00:01:00Z')",
+            (project_id, n_pages, n_pages, n_pages),
+        ).lastrowid
+        for idx in range(n_pages):
+            deleted_at = (
+                "2026-01-02T00:00:00Z" if (soft_delete_last and idx == n_pages - 1) else None
+            )
+            page_id = conn.execute(
+                "INSERT INTO pages(project_id, rel_path, abs_path, width, height, status, deleted_at) "
+                "VALUES (?, ?, ?, 200, 300, 'reviewed', ?)",
+                (
+                    project_id,
+                    f"page_{idx:03d}.png",
+                    str(tmp_path / f"missing_{idx:03d}.png"),
+                    deleted_at,
+                ),
+            ).lastrowid
+            conn.execute(
+                "INSERT INTO recognition_run_items(run_id, page_id, state, detected, inserted, result_json) "
+                "VALUES (?, ?, 'finished', 2, 2, '{\"blocks\": []}')",
+                (run_id, page_id),
+            )
+            conn.execute(
+                "INSERT INTO blocks(page_id, recognition_run_id, label, kind, points, content, order_idx, confirmed) "
+                "VALUES (?, ?, 'Text', 'rect', '[[10,10],[180,50]]', ?, 0, 1)",
+                (page_id, run_id, f"Page {idx} text"),
+            )
+            if with_tables:
+                bid = conn.execute(
+                    "INSERT INTO blocks(page_id, recognition_run_id, label, kind, points, content, order_idx, confirmed) "
+                    "VALUES (?, ?, 'Table', 'rect', '[[10,60],[180,260]]', '', 1, 1)",
+                    (page_id, run_id),
+                ).lastrowid
+                conn.execute(
+                    "INSERT INTO tables(block_id, grid_json) VALUES (?, ?)",
+                    (bid, grid_json),
+                )
+    return int(run_id)
+
+
+def test_reviewed_export_batches_sqlite_connections_and_reuses_table_grids(tmp_path, monkeypatch):
+    """Multi-page reviewed exports keep SQLite connections O(1) and load each table grid once."""
+    from app import db
+    from app.adapters import pages as pagestore
+    from app.adapters import runs as runstore
+    from app.services import recognition
+
+    n_pages = 12
+    run_id = _seed_multipage_reviewed_run(
+        tmp_path, monkeypatch, n_pages=n_pages, with_tables=True, soft_delete_last=True
+    )
+
+    orig_connect = db.connect
+    orig_table_grids = runstore.table_grids
+
+    for fmt in recognition.EXPORT_FORMATS:
+        counts = {"connects": 0, "table_queries": 0, "table_rows": 0}
+
+        def counted_connect():
+            counts["connects"] += 1
+            conn = orig_connect()
+
+            def _trace(sql: str) -> None:
+                if "FROM tables" in sql:
+                    counts["table_queries"] += 1
+
+            conn.set_trace_callback(_trace)
+            return conn
+
+        def counted_table_grids(block_ids):
+            res = orig_table_grids(block_ids)
+            counts["table_rows"] += len(res)
+            return res
+
+        monkeypatch.setattr(db, "connect", counted_connect)
+        monkeypatch.setattr(runstore, "connect", counted_connect)
+        monkeypatch.setattr(pagestore, "connect", counted_connect)
+        monkeypatch.setattr(runstore, "table_grids", counted_table_grids)
+
+        payload, _filename = recognition.export_document(run_id, "reviewed", fmt)
+        if fmt in {"page_zip", "alto_zip", "pdf"}:
+            data = b"".join(payload)
+            assert len(data) > 0
+            assert counts["connects"] <= 5, f"{fmt} opened {counts['connects']} connections"
+        else:
+            assert counts["connects"] <= 4, f"{fmt} opened {counts['connects']} connections"
+            if fmt in {"text", "csv", "markdown"}:
+                assert "Pamir" in payload
+                assert "Falmouth" in payload
+
+        assert counts["table_rows"] == n_pages, (
+            f"{fmt} loaded {counts['table_rows']} table grids for {n_pages} tables"
+        )
+        assert counts["table_queries"] == 1, f"{fmt} ran {counts['table_queries']} table queries"
+
+
+def test_reviewed_export_with_zero_tables_skips_table_grid_queries(tmp_path, monkeypatch):
+    """A reviewed run with zero tables skips all `tables` queries and opens no table_grids connection."""
+    from app import db
+    from app.adapters import pages as pagestore
+    from app.adapters import runs as runstore
+    from app.services import recognition
+
+    run_id = _seed_multipage_reviewed_run(tmp_path, monkeypatch, n_pages=10, with_tables=False)
+    orig_connect = db.connect
+    orig_tg = runstore.table_grids
+
+    for fmt in recognition.EXPORT_FORMATS:
+        counts = {"connects": 0, "table_queries": 0, "table_grids_connects": 0}
+        in_table_grids = False
+
+        def counted_connect():
+            counts["connects"] += 1
+            if in_table_grids:
+                counts["table_grids_connects"] += 1
+            conn = orig_connect()
+
+            def _trace(sql: str) -> None:
+                if "FROM tables" in sql:
+                    counts["table_queries"] += 1
+
+            conn.set_trace_callback(_trace)
+            return conn
+
+        def wrapped_table_grids(block_ids):
+            nonlocal in_table_grids
+            in_table_grids = True
+            try:
+                return orig_tg(block_ids)
+            finally:
+                in_table_grids = False
+
+        monkeypatch.setattr(db, "connect", counted_connect)
+        monkeypatch.setattr(runstore, "connect", counted_connect)
+        monkeypatch.setattr(pagestore, "connect", counted_connect)
+        monkeypatch.setattr(runstore, "table_grids", wrapped_table_grids)
+
+        payload, _filename = recognition.export_document(run_id, "reviewed", fmt)
+        if fmt in {"page_zip", "alto_zip", "pdf"}:
+            assert len(b"".join(payload)) > 0
+            assert counts["connects"] <= 4, f"{fmt} opened {counts['connects']} connections"
+        else:
+            assert counts["connects"] <= 3, f"{fmt} opened {counts['connects']} connections"
+
+        assert counts["table_queries"] == 0, f"{fmt} queried tables on a 0-table run"
+        assert counts["table_grids_connects"] == 0, f"{fmt} opened a connection in table_grids"
+
+
+def test_batched_adapter_helpers_chunk_and_preserve_semantics(tmp_path, monkeypatch):
+    """Chunked adapter helpers skip empty lists, use one connection across chunks, and match single-row helpers."""
+    from app import config, db
+    from app.adapters import pages as pagestore
+    from app.adapters import runs as runstore
+
+    monkeypatch.setattr(config, "DB_PATH", tmp_path / "adapter_chunks.db")
+    monkeypatch.setattr(config, "DATA_DIR", tmp_path / "data")
+    db.init_db()
+
+    page_ids: list[int] = []
+    block_ids: list[int] = []
+    with db.connect() as conn:
+        pid = conn.execute("INSERT INTO projects(name, root_dir) VALUES ('Chunk', '/c')").lastrowid
+        for idx in range(5):
+            deleted_at = "2026-01-02T00:00:00Z" if idx == 4 else None
+            page_id = conn.execute(
+                "INSERT INTO pages(project_id, rel_path, abs_path, width, height, deleted_at) "
+                "VALUES (?, ?, ?, 100, 100, ?)",
+                (pid, f"p{idx}.png", f"/c/p{idx}.png", deleted_at),
+            ).lastrowid
+            page_ids.append(int(page_id))
+            # Insert out-of-order order_idx (including NULL) to verify COALESCE(order_idx,999999), id ordering
+            b_null = conn.execute(
+                "INSERT INTO blocks(page_id, label, points, content, order_idx) "
+                "VALUES (?, 'Text', '[]', 'null-order', NULL)",
+                (page_id,),
+            ).lastrowid
+            b_second = conn.execute(
+                "INSERT INTO blocks(page_id, label, points, content, order_idx) "
+                "VALUES (?, 'Table', '[]', '', 2)",
+                (page_id,),
+            ).lastrowid
+            b_first = conn.execute(
+                "INSERT INTO blocks(page_id, label, points, content, order_idx) "
+                "VALUES (?, 'Title', '[]', 'first', 1)",
+                (page_id,),
+            ).lastrowid
+            conn.execute(
+                "INSERT INTO tables(block_id, grid_json) VALUES (?, ?)",
+                (b_second, f'{{"rows": {idx + 1}}}'),
+            )
+            block_ids.append(int(b_second))
+            assert b_null and b_first
+
+    orig_connect = db.connect
+    connect_calls = 0
+
+    def counted_connect():
+        nonlocal connect_calls
+        connect_calls += 1
+        return orig_connect()
+
+    monkeypatch.setattr(runstore, "connect", counted_connect)
+    monkeypatch.setattr(pagestore, "connect", counted_connect)
+    monkeypatch.setattr(runstore, "_SQLITE_BIND_CHUNK", 2)
+    monkeypatch.setattr(pagestore, "_SQLITE_BIND_CHUNK", 2)
+
+    # Empty lists return {} without opening a connection
+    assert runstore.reviewed_blocks_by_pages([]) == {}
+    assert runstore.table_grids([]) == {}
+    assert pagestore.get_many([]) == {}
+    assert connect_calls == 0
+
+    # reviewed_blocks_by_pages uses one connection across 3 chunks and matches reviewed_blocks exactly
+    by_page = runstore.reviewed_blocks_by_pages(page_ids + [page_ids[0]])
+    assert connect_calls == 1
+    assert set(by_page.keys()) == set(page_ids)
+    for page_id in page_ids:
+        assert by_page[page_id] == runstore.reviewed_blocks(page_id)
+        assert [b["content"] for b in by_page[page_id]] == ["first", "", "null-order"]
+
+    # table_grids uses one connection across 3 chunks
+    connect_calls = 0
+    grids = runstore.table_grids(block_ids + [block_ids[0]])
+    assert connect_calls == 1
+    assert grids == {bid: {"rows": idx + 1} for idx, bid in enumerate(block_ids)}
+
+    # pagestore.get_many filters deleted_at IS NULL by default and includes deleted when requested
+    connect_calls = 0
+    active_pages = pagestore.get_many(page_ids)
+    assert connect_calls == 1
+    assert set(active_pages.keys()) == set(page_ids[:4])
+    assert active_pages[page_ids[0]] == pagestore.get(page_ids[0])
+
+    connect_calls = 0
+    all_pages = pagestore.get_many(page_ids, include_deleted=True)
+    assert connect_calls == 1
+    assert set(all_pages.keys()) == set(page_ids)
+    assert all_pages[page_ids[4]] == pagestore.get(page_ids[4], include_deleted=True)
+
+
 def test_run_documents_text_and_pages_csv_for_project_and_run():
     grid = {
         "rows": 2,
@@ -543,8 +818,11 @@ def test_write_pages_pdf_logs_warning_and_falls_back_on_unreadable_image(monkeyp
 
     monkeypatch.setattr(
         pagestore,
-        "get",
-        lambda pid: {"id": pid, "width": 200, "height": 300, "source_kind": "image"},
+        "get_many",
+        lambda pids: {
+            int(pid): {"id": int(pid), "width": 200, "height": 300, "source_kind": "image"}
+            for pid in pids
+        },
     )
 
     def _boom(_row):

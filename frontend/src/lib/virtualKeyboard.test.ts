@@ -12,9 +12,17 @@ import {
 } from './virtualKeyboard'
 
 describe('virtualKeyboard utilities', () => {
-  it('provides four built-in historical presets covering diacritics, paleography, currencies, and fractions', () => {
+  it('provides built-in historical and RTL script presets', () => {
     const ids = BUILTIN_KEYBOARD_PRESETS.map((p) => p.id)
-    expect(ids).toEqual(['diacritics', 'paleography', 'currencies', 'fractions'])
+    expect(ids).toEqual([
+      'diacritics',
+      'paleography',
+      'currencies',
+      'fractions',
+      'arabic',
+      'hebrew',
+      'syriac',
+    ])
     for (const preset of BUILTIN_KEYBOARD_PRESETS) {
       expect(preset.keys.length).toBeGreaterThanOrEqual(15)
     }

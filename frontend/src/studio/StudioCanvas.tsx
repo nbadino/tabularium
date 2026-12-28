@@ -6,19 +6,27 @@ import { IconCheck, IconPlus } from '../app/icons'
 import { useI18n } from '../i18n'
 import { labelName } from '../i18n/labelName'
 import { bboxPoints, type Pt } from '../lib/coords'
+import type { LabelDef } from '../lib/types'
 import {
   clamp,
   clampDragDelta,
   clampPoints,
   cutGuideSegment,
   defaultCenterRectPoints,
+  insertPolygonVertex,
   moveBlockPoints,
+  movePolygonVertex,
+  nudgePolygonVertex,
   nudgeResizeBlockPoints,
   pointInBlock,
+  removePolygonVertex,
   splitBlockGeometry,
+  translateBlocksPoints,
+  unionBbox,
 } from './canvasGeometry'
 import BlockGeometryControls from './components/BlockGeometryControls'
 import BlockLayer from './components/BlockLayer'
+import SelectionActionBar from './components/SelectionActionBar'
 import ViewportControls from './components/ViewportControls'
 import { type OverlayRect, withAlpha } from './consensus'
 import { shouldIgnoreShortcut } from './shortcutGuard'
@@ -36,13 +44,18 @@ interface StudioCanvasProps {
   selectedIds?: string[]
   tool: Tool
   splitAxis?: SplitAxis
+  labels?: LabelDef[]
   activeLabel: string
   showFlow: boolean
   colorFor: (label: string) => string
   onSelect: (id: string | null, opts?: { toggle?: boolean; range?: boolean }) => void
   onAddBlock: (input: { kind: 'rect' | 'polygon'; points: Pt[]; label: string }) => void
   onUpdateBlock: (id: string, points: Pt[]) => void
+  onMoveBlocks?: (ids: string[], dx: number, dy: number) => void
   onDeleteBlock: (id: string) => void
+  onDeleteBlocks?: (ids: string[]) => void
+  onBulkLabel?: (ids: string[], label: string) => void
+  onBulkConfirmed?: (ids: string[], confirmed: boolean) => void
   onSplitBlock?: (id: string, axis: SplitAxis, cutCoord: number) => boolean
   canMerge?: boolean
   onMergeBlocks?: () => void
@@ -73,13 +86,18 @@ export default function StudioCanvas({
   selectedIds,
   tool,
   splitAxis = 'horizontal',
+  labels = [],
   activeLabel,
   showFlow,
   colorFor,
   onSelect,
   onAddBlock,
   onUpdateBlock,
+  onMoveBlocks,
   onDeleteBlock,
+  onDeleteBlocks,
+  onBulkLabel,
+  onBulkConfirmed,
   onSplitBlock,
   canMerge = false,
   onMergeBlocks,
@@ -127,6 +145,7 @@ export default function StudioCanvas({
   const [rectAnchor, setRectAnchor] = useState<Pt | null>(null)
   const rectDraggingRef = useRef(false)
   const [polyVerts, setPolyVerts] = useState<Pt[]>([])
+  const [activeVertexIndex, setActiveVertexIndex] = useState<number | null>(null)
   const [spacePan, setSpacePan] = useState(false)
   const [splitPointer, setSplitPointer] = useState<Pt | null>(null)
   const [announcement, setAnnouncement] = useState('')
@@ -137,7 +156,73 @@ export default function StudioCanvas({
 
   const effectiveSelectedIds =
     selectedIds && selectedIds.length > 0 ? selectedIds : selectedId ? [selectedId] : []
+  const selectedBlocks = effectiveSelectedIds
+    .map((id) => blocks.find((b) => b.id === id))
+    .filter((b): b is DisplayBlock => Boolean(b))
+  const isMultiSelect = selectedBlocks.length >= 2
   const selectedBlock = selectedId ? (blocks.find((b) => b.id === selectedId) ?? null) : null
+  const isEditingPolygon =
+    tool === 'select' &&
+    effectiveSelectedIds.length === 1 &&
+    selectedBlock?.kind === 'polygon' &&
+    selectedBlock.points.length >= 3
+  const effectiveActiveVertexIndex =
+    isEditingPolygon && activeVertexIndex !== null && selectedBlock
+      ? Math.min(activeVertexIndex, selectedBlock.points.length - 1)
+      : null
+
+  useEffect(() => {
+    setActiveVertexIndex(null)
+  }, [selectedId, tool, effectiveSelectedIds.length])
+
+  const handleMoveVertex = useCallback(
+    (id: string, index: number, pt: Pt) => {
+      const block = blocks.find((b) => b.id === id)
+      if (!block || block.kind !== 'polygon') return
+      const next = movePolygonVertex(block.points, index, pt, imageNatural)
+      if (next === block.points) return
+      onUpdateBlock(id, next)
+      const moved = next[index]
+      announce(
+        t('canvas.announceVertexMoved', {
+          n: index + 1,
+          x: Math.round(moved.x),
+          y: Math.round(moved.y),
+        }),
+      )
+    },
+    [announce, blocks, imageNatural, onUpdateBlock, t],
+  )
+
+  const handleInsertVertex = useCallback(
+    (id: string, edgeIndex: number) => {
+      const block = blocks.find((b) => b.id === id)
+      if (!block || block.kind !== 'polygon') return
+      const next = insertPolygonVertex(block.points, edgeIndex, imageNatural)
+      if (next.length <= block.points.length) return
+      onUpdateBlock(id, next)
+      const insertedIndex = edgeIndex + 1
+      setActiveVertexIndex(insertedIndex)
+      announce(t('canvas.announceVertexAdded', { n: insertedIndex + 1, total: next.length }))
+    },
+    [announce, blocks, imageNatural, onUpdateBlock, t],
+  )
+
+  const handleDeleteVertex = useCallback(
+    (id: string, index: number) => {
+      const block = blocks.find((b) => b.id === id)
+      if (!block || block.kind !== 'polygon') return
+      const next = removePolygonVertex(block.points, index)
+      if (!next) {
+        announce(t('canvas.announceMinVertices'))
+        return
+      }
+      onUpdateBlock(id, next)
+      setActiveVertexIndex(Math.min(index, next.length - 1))
+      announce(t('canvas.announceVertexDeleted', { total: next.length }))
+    },
+    [announce, blocks, onUpdateBlock, t],
+  )
 
   const findHoveredBlock = useCallback(
     (sp: Pt): DisplayBlock | null => {
@@ -422,9 +507,20 @@ export default function StudioCanvas({
     const onKey = (e: KeyboardEvent) => {
       if (!interactive) return
       if (shouldIgnoreShortcut(e, { allowModifiers: true }) || isInteractiveTarget(e.target)) return
-      if (e.key === 'Delete' && selectedBlock && !shouldIgnoreShortcut(e)) {
-        e.preventDefault()
-        onDeleteBlock(selectedBlock.id)
+      if (e.key === 'Delete' && !shouldIgnoreShortcut(e)) {
+        if (isMultiSelect) {
+          e.preventDefault()
+          const idsToDelete = selectedBlocks.map((b) => b.id)
+          if (onDeleteBlocks) onDeleteBlocks(idsToDelete)
+          else for (const id of idsToDelete) onDeleteBlock(id)
+        } else if (selectedBlock) {
+          e.preventDefault()
+          if (effectiveActiveVertexIndex !== null) {
+            handleDeleteVertex(selectedBlock.id, effectiveActiveVertexIndex)
+          } else {
+            onDeleteBlock(selectedBlock.id)
+          }
+        }
       }
       if (
         e.key === 'Enter' &&
@@ -436,6 +532,11 @@ export default function StudioCanvas({
         finishPolygon()
       }
       if (e.key === 'Escape' && !shouldIgnoreShortcut(e)) {
+        if (effectiveActiveVertexIndex !== null) {
+          e.preventDefault()
+          setActiveVertexIndex(null)
+          return
+        }
         setPolyVerts([])
         setTempRect(null)
         setRectAnchor(null)
@@ -503,17 +604,22 @@ export default function StudioCanvas({
   }, [
     announce,
     canMerge,
+    effectiveActiveVertexIndex,
     effectiveSelectedIds.length,
     finishPolygon,
+    handleDeleteVertex,
     handleFit,
     handleZoomBy,
     interactive,
+    isMultiSelect,
     onDeleteBlock,
+    onDeleteBlocks,
     onMergeBlocks,
     onSelect,
     onToggleOverlays,
     polyVerts.length,
     selectedBlock,
+    selectedBlocks,
     selectedId,
     shortcutMode,
     t,
@@ -562,37 +668,147 @@ export default function StudioCanvas({
   // (autosave, selection…) re-applies x/y from the props and the position on release would also
   // contain the origin, not only the gesture. Reading node.x() as if it were the movement alone
   // made the block "collapse" downwards by its own position, accumulating at every drag.
-  const dragStartRef = useRef<{ x: number; y: number } | null>(null)
+  const dragSessionRef = useRef<{
+    leadId: string
+    groupIds: string[]
+    unionBox: { x: number; y: number; w: number; h: number }
+    starts: Map<string, { x: number; y: number }>
+    tagStarts: Map<string, { x: number; y: number }>
+  } | null>(null)
+
   const onDragStart = (id: string) => {
-    const node = (stageRef.current?.findOne(`#${id}`) ?? null) as Konva.Node | null
-    dragStartRef.current = node ? { x: node.x(), y: node.y() } : null
+    const stage = stageRef.current
+    if (!stage) {
+      dragSessionRef.current = null
+      return
+    }
+    const isGroupDrag = isMultiSelect && effectiveSelectedIds.includes(id)
+    const groupBlocks = isGroupDrag ? selectedBlocks : blocks.filter((item) => item.id === id)
+    const box = unionBbox(groupBlocks)
+    if (!box || groupBlocks.length === 0) {
+      dragSessionRef.current = null
+      return
+    }
+    const groupIds = groupBlocks.map((b) => b.id)
+    const starts = new Map<string, { x: number; y: number }>()
+    const tagStarts = new Map<string, { x: number; y: number }>()
+    for (const bid of groupIds) {
+      const node = stage.findOne(`#${bid}`) as Konva.Node | null
+      if (node) {
+        starts.set(bid, { x: node.x(), y: node.y() })
+        if (isGroupDrag && bid !== id) {
+          node.opacity(effectiveOverlayOpacity * 0.5)
+        }
+      }
+      const tag = stage.findOne(`#tag-${bid}`) as Konva.Node | null
+      if (tag) {
+        tagStarts.set(bid, { x: tag.x(), y: tag.y() })
+      }
+    }
+    if (isGroupDrag) {
+      ;(stage.findOne(`#${id}`) as Konva.Node | null)?.getLayer()?.batchDraw()
+    }
+    dragSessionRef.current = {
+      leadId: id,
+      groupIds,
+      unionBox: box,
+      starts,
+      tagStarts,
+    }
   }
 
   const onDragMove = (id: string) => {
-    const node = (stageRef.current?.findOne(`#${id}`) ?? null) as Konva.Node | null
-    const block = blocks.find((item) => item.id === id)
-    const start = dragStartRef.current
-    if (!node || !block || !start) return
-    const box = bboxPoints(block.points)
-    const delta = clampDragDelta(box, node.x() - start.x, node.y() - start.y, imageNatural)
-    node.position({ x: start.x + delta.x, y: start.y + delta.y })
+    const stage = stageRef.current
+    const session = dragSessionRef.current
+    if (!stage || !session || session.leadId !== id) return
+    const leadNode = stage.findOne(`#${id}`) as Konva.Node | null
+    const leadStart = session.starts.get(id)
+    if (!leadNode || !leadStart) return
+    const delta = clampDragDelta(
+      session.unionBox,
+      leadNode.x() - leadStart.x,
+      leadNode.y() - leadStart.y,
+      imageNatural,
+    )
+    leadNode.position({ x: leadStart.x + delta.x, y: leadStart.y + delta.y })
+    for (const bid of session.groupIds) {
+      if (bid !== id) {
+        const sibling = stage.findOne(`#${bid}`) as Konva.Node | null
+        const start = session.starts.get(bid)
+        if (sibling && start) {
+          sibling.position({ x: start.x + delta.x, y: start.y + delta.y })
+        }
+      }
+      const tag = stage.findOne(`#tag-${bid}`) as Konva.Node | null
+      const tagStart = session.tagStarts.get(bid)
+      if (tag && tagStart) {
+        tag.position({ x: tagStart.x + delta.x, y: tagStart.y + delta.y })
+      }
+    }
+    if (session.groupIds.length > 1) {
+      leadNode.getLayer()?.batchDraw()
+    }
   }
 
   const onDragEnd = (id: string, _kind: 'rect' | 'polygon') => {
-    const node = (stageRef.current?.findOne(`#${id}`) ?? null) as Konva.Node | null
-    if (!node) return
+    const stage = stageRef.current
+    const session = dragSessionRef.current
+    dragSessionRef.current = null
+    if (!stage) return
+    const leadNode = stage.findOne(`#${id}`) as Konva.Node | null
+    if (!leadNode) return
+    const leadStart = session?.starts.get(id) ?? { x: 0, y: 0 }
+    const rawDx = leadNode.x() - leadStart.x
+    const rawDy = leadNode.y() - leadStart.y
+    const delta = session
+      ? clampDragDelta(session.unionBox, rawDx, rawDy, imageNatural)
+      : { x: rawDx, y: rawDy }
+    const groupIds = session?.groupIds ?? [id]
+
+    for (const bid of groupIds) {
+      const node = stage.findOne(`#${bid}`) as Konva.Node | null
+      const start = session?.starts.get(bid)
+      if (node && start) {
+        node.position({ x: start.x, y: start.y })
+        node.opacity(effectiveOverlayOpacity)
+      }
+      const tag = stage.findOne(`#tag-${bid}`) as Konva.Node | null
+      const tagStart = session?.tagStarts.get(bid)
+      if (tag && tagStart) {
+        tag.position({ x: tagStart.x, y: tagStart.y })
+      }
+    }
+    leadNode.getLayer()?.batchDraw()
+
+    if (!delta.x && !delta.y) return
+    if (groupIds.length >= 2) {
+      if (onMoveBlocks) {
+        onMoveBlocks(groupIds, delta.x, delta.y)
+      } else {
+        for (const bid of groupIds) {
+          const blk = blocks.find((item) => item.id === bid)
+          if (blk) {
+            onUpdateBlock(
+              bid,
+              blk.points.map((p) => ({ x: p.x + delta.x, y: p.y + delta.y })),
+            )
+          }
+        }
+      }
+      announce(
+        t('canvas.announceBlocksMoved', {
+          n: groupIds.length,
+          dx: Math.round(delta.x),
+          dy: Math.round(delta.y),
+        }),
+      )
+      return
+    }
     const block = blocks.find((b) => b.id === id)
     if (!block) return
-    const start = dragStartRef.current ?? { x: 0, y: 0 }
-    dragStartRef.current = null
-    const dx = node.x() - start.x
-    const dy = node.y() - start.y
-    if (!dx && !dy) return
-    node.x(start.x)
-    node.y(start.y)
     onUpdateBlock(
       id,
-      block.points.map((p) => ({ x: p.x + dx, y: p.y + dy })),
+      block.points.map((p) => ({ x: p.x + delta.x, y: p.y + delta.y })),
     )
   }
 
@@ -609,7 +825,9 @@ export default function StudioCanvas({
     interactionTool === 'pan'
       ? t('canvas.panHint')
       : interactionTool === 'select'
-        ? t('canvas.selectHint')
+        ? isEditingPolygon
+          ? t('canvas.polygonEditHint')
+          : t('canvas.selectHint')
         : interactionTool === 'rect'
           ? t('canvas.rectHint')
           : interactionTool === 'split'
@@ -627,7 +845,36 @@ export default function StudioCanvas({
     (e: React.KeyboardEvent<HTMLDivElement>) => {
       if (!interactive || isInteractiveTarget(e.target)) return
       if (
+        e.key === 'Tab' &&
+        isEditingPolygon &&
         selectedBlock &&
+        interactionTool === 'select' &&
+        !e.ctrlKey &&
+        !e.metaKey &&
+        !e.altKey
+      ) {
+        e.preventDefault()
+        const count = selectedBlock.points.length
+        const nextIdx =
+          effectiveActiveVertexIndex === null
+            ? e.shiftKey
+              ? count - 1
+              : 0
+            : (effectiveActiveVertexIndex + (e.shiftKey ? -1 : 1) + count) % count
+        setActiveVertexIndex(nextIdx)
+        const pt = selectedBlock.points[nextIdx]
+        announce(
+          t('canvas.announceVertexSelected', {
+            n: nextIdx + 1,
+            total: count,
+            x: Math.round(pt.x),
+            y: Math.round(pt.y),
+          }),
+        )
+        return
+      }
+      if (
+        (isMultiSelect || selectedBlock) &&
         interactionTool === 'select' &&
         !e.ctrlKey &&
         !e.metaKey &&
@@ -640,23 +887,72 @@ export default function StudioCanvas({
         const step = e.shiftKey ? 20 : 4
         const dx = e.key === 'ArrowLeft' ? -step : e.key === 'ArrowRight' ? step : 0
         const dy = e.key === 'ArrowUp' ? -step : e.key === 'ArrowDown' ? step : 0
-        if (e.altKey) {
-          const next = nudgeResizeBlockPoints(
-            selectedBlock.points,
-            selectedBlock.kind,
-            dx,
-            dy,
-            imageNatural,
-          )
-          onUpdateBlock(selectedBlock.id, next)
-          const box = bboxPoints(next)
-          announce(t('canvas.announceBlockResized', { w: Math.round(box.w), h: Math.round(box.h) }))
-        } else {
-          const next = moveBlockPoints(selectedBlock.points, dx, dy, imageNatural)
-          if (next !== selectedBlock.points) {
+        if (isMultiSelect) {
+          if (e.altKey) return
+          const translated = translateBlocksPoints(selectedBlocks, dx, dy, imageNatural)
+          if (translated) {
+            const ids = selectedBlocks.map((b) => b.id)
+            if (onMoveBlocks) {
+              onMoveBlocks(ids, translated.dx, translated.dy)
+            } else {
+              for (const [bid, nextPoints] of translated.pointsById) {
+                onUpdateBlock(bid, nextPoints)
+              }
+            }
+            announce(
+              t('canvas.announceBlocksMoved', {
+                n: ids.length,
+                dx: Math.round(translated.dx),
+                dy: Math.round(translated.dy),
+              }),
+            )
+          }
+          return
+        }
+        if (selectedBlock) {
+          if (effectiveActiveVertexIndex !== null && !e.altKey) {
+            const next = nudgePolygonVertex(
+              selectedBlock.points,
+              effectiveActiveVertexIndex,
+              dx,
+              dy,
+              imageNatural,
+            )
+            if (next !== selectedBlock.points) {
+              onUpdateBlock(selectedBlock.id, next)
+              const moved = next[effectiveActiveVertexIndex]
+              announce(
+                t('canvas.announceVertexMoved', {
+                  n: effectiveActiveVertexIndex + 1,
+                  x: Math.round(moved.x),
+                  y: Math.round(moved.y),
+                }),
+              )
+            }
+            return
+          }
+          if (e.altKey) {
+            const next = nudgeResizeBlockPoints(
+              selectedBlock.points,
+              selectedBlock.kind,
+              dx,
+              dy,
+              imageNatural,
+            )
             onUpdateBlock(selectedBlock.id, next)
             const box = bboxPoints(next)
-            announce(t('canvas.announceBlockMoved', { x: Math.round(box.x), y: Math.round(box.y) }))
+            announce(
+              t('canvas.announceBlockResized', { w: Math.round(box.w), h: Math.round(box.h) }),
+            )
+          } else {
+            const next = moveBlockPoints(selectedBlock.points, dx, dy, imageNatural)
+            if (next !== selectedBlock.points) {
+              onUpdateBlock(selectedBlock.id, next)
+              const box = bboxPoints(next)
+              announce(
+                t('canvas.announceBlockMoved', { x: Math.round(box.x), y: Math.round(box.y) }),
+              )
+            }
           }
         }
         return
@@ -665,12 +961,17 @@ export default function StudioCanvas({
     },
     [
       announce,
+      effectiveActiveVertexIndex,
       imageNatural,
       interactionTool,
       interactive,
+      isEditingPolygon,
+      isMultiSelect,
+      onMoveBlocks,
       onUpdateBlock,
       onViewportKeyDown,
       selectedBlock,
+      selectedBlocks,
       t,
     ],
   )
@@ -746,6 +1047,8 @@ export default function StudioCanvas({
               showFlow={showFlow}
               visible={overlaysVisible}
               opacity={effectiveOverlayOpacity}
+              imageNatural={imageNatural}
+              activeVertexIndex={effectiveActiveVertexIndex}
               colorFor={colorFor}
               onSelect={selectOnClick}
               onDragStart={onDragStart}
@@ -753,6 +1056,10 @@ export default function StudioCanvas({
               onDragEnd={onDragEnd}
               onRectTransformEnd={onRectTransformEnd}
               onLineTransformEnd={onLineTransformEnd}
+              onSelectVertex={setActiveVertexIndex}
+              onMoveVertex={handleMoveVertex}
+              onInsertVertex={handleInsertVertex}
+              onDeleteVertex={handleDeleteVertex}
             />
 
             {/* Temporary preview outline for a selected pending prefill draft */}
@@ -947,11 +1254,15 @@ export default function StudioCanvas({
               </button>
             )}
           </div>
-          {selectedBlock && (
+          {selectedBlock && !isMultiSelect && (
             <BlockGeometryControls
               compact
               block={selectedBlock}
               imageNatural={imageNatural}
+              activeVertexIndex={effectiveActiveVertexIndex}
+              onSelectVertex={setActiveVertexIndex}
+              onInsertVertex={handleInsertVertex}
+              onDeleteVertex={handleDeleteVertex}
               onUpdateBlock={onUpdateBlock}
               onAnnounce={announce}
             />
@@ -959,7 +1270,27 @@ export default function StudioCanvas({
         </div>
       )}
 
-      {containerSize.w >= 540 && (
+      {interactive && !overlay && isMultiSelect && (
+        <SelectionActionBar
+          selectedBlocks={selectedBlocks}
+          labels={labels}
+          canMerge={canMerge}
+          onBulkLabel={onBulkLabel}
+          onBulkConfirmed={onBulkConfirmed}
+          onMerge={onMergeBlocks}
+          onDelete={
+            onDeleteBlocks ??
+            ((ids) => {
+              for (const id of ids) onDeleteBlock(id)
+            })
+          }
+          onDeselect={() => onSelect(null)}
+          onAnnounce={announce}
+          lifted={containerSize.w < 980}
+        />
+      )}
+
+      {containerSize.w >= 540 && !isMultiSelect && (
         <p className="pointer-events-none absolute bottom-2 left-2 hidden max-w-[calc(100%-360px)] rounded-md border border-[color:var(--color-rule)] bg-[color:var(--color-sheet)] px-2 py-1 text-[11px] text-[color:var(--color-ink-2)] sm:block">
           {overlay ? t('consensus.canvasHint') : interactionHint}
           {tool === 'polygon' &&
