@@ -4,16 +4,18 @@ from __future__ import annotations
 
 import io
 import json
+import socket
 import threading
 import time
 
 import httpx
 import pytest
-from app import db
+import requests
+from app import config, db
 from app.db import connect
 from app.domain import iiif
 from app.main import app
-from app.services import iiif_import
+from app.services import iiif_import, url_security
 from fastapi import HTTPException
 from fastapi.testclient import TestClient
 from PIL import Image
@@ -386,3 +388,216 @@ def test_the_routes(library, project):
         assert items[0]["report"]["registered"] == 2
         assert items[0]["error"] is None
         assert client.get(f"/api/projects/{project + 999}/iiif/jobs").status_code == 404
+
+
+def _addrinfo(ip: str, port: int = 443):
+    family = socket.AF_INET6 if ":" in ip else socket.AF_INET
+    sockaddr = (ip, port, 0, 0) if family == socket.AF_INET6 else (ip, port)
+    return [(family, socket.SOCK_STREAM, 6, "", sockaddr)]
+
+
+def test_dns_rebinding_is_blocked_for_fetch_and_read_manifest(monkeypatch, tmp_path):
+    """If DNS flips from a public IP to 127.0.0.1 after validation, neither read_manifest nor _fetch connects to 127.0.0.1."""
+    orig_getaddrinfo = socket.getaddrinfo
+
+    def _run_case(call):
+        lookups: list[tuple[str, int]] = []
+        connected: list[tuple[str, int]] = []
+
+        def fake_getaddrinfo(host, port, *args, **kwargs):
+            if host == "rebind.example.test":
+                lookups.append((host, int(port)))
+                ip = "93.184.216.34" if len(lookups) == 1 else "127.0.0.1"
+                return _addrinfo(ip, int(port))
+            return orig_getaddrinfo(host, port, *args, **kwargs)
+
+        def fake_create_connection(address, *args, **kwargs):
+            connected.append(address)
+            raise OSError("stop-after-connect-capture")
+
+        monkeypatch.setattr(socket, "getaddrinfo", fake_getaddrinfo)
+        monkeypatch.setattr(
+            url_security.urllib3_connection, "create_connection", fake_create_connection
+        )
+        call()
+        assert lookups == [("rebind.example.test", 443)]
+        assert connected == [("93.184.216.34", 443)]
+
+    def _call_read_manifest():
+        with pytest.raises(HTTPException) as exc:
+            iiif_import.read_manifest("https://rebind.example.test/manifest.json")
+        assert exc.value.status_code == 400
+
+    def _call_fetch():
+        with pytest.raises(iiif_import.FetchError):
+            with iiif_import._client() as client:
+                iiif_import._fetch(
+                    client,
+                    "https://rebind.example.test/manifest.json",
+                    tmp_path / "manifest.json",
+                    iiif_import.MANIFEST_MAX_BYTES,
+                    "application/json",
+                )
+
+    _run_case(_call_read_manifest)
+    _run_case(_call_fetch)
+
+
+def test_inspect_route_pins_resolved_ip_against_local_sink(project, monkeypatch):
+    """POST /iiif/inspect performs one DNS lookup per hop and never connects to a rebound 127.0.0.1 sink."""
+    sink = socket.socket(socket.AF_INET, socket.SOCK_STREAM)
+    sink.bind(("127.0.0.1", 0))
+    sink.listen(5)
+    sink_port = sink.getsockname()[1]
+    sink_hits: list[tuple[str, int]] = []
+    stop = threading.Event()
+
+    def _accept_loop():
+        sink.settimeout(0.05)
+        while not stop.is_set():
+            try:
+                conn, addr = sink.accept()
+            except TimeoutError:
+                continue
+            except OSError:
+                break
+            sink_hits.append(addr)
+            conn.close()
+
+    thread = threading.Thread(target=_accept_loop, daemon=True)
+    thread.start()
+
+    orig_getaddrinfo = socket.getaddrinfo
+    lookups: list[tuple[str, int]] = []
+    connected: list[tuple[str, int]] = []
+
+    def fake_getaddrinfo(host, port, *args, **kwargs):
+        if host == "rebind.example.test":
+            lookups.append((host, int(port)))
+            ip = "93.184.216.34" if len(lookups) == 1 else "127.0.0.1"
+            return _addrinfo(ip, int(port))
+        return orig_getaddrinfo(host, port, *args, **kwargs)
+
+    def fake_create_connection(address, *args, **kwargs):
+        connected.append(address)
+        raise OSError("blocked-outbound-connect")
+
+    monkeypatch.setattr(socket, "getaddrinfo", fake_getaddrinfo)
+    monkeypatch.setattr(
+        url_security.urllib3_connection, "create_connection", fake_create_connection
+    )
+
+    try:
+        with TestClient(app) as client:
+            res = client.post(
+                f"/api/projects/{project}/iiif/inspect",
+                json={"url": f"https://rebind.example.test:{sink_port}/manifest.json"},
+            )
+        assert res.status_code == 400
+        assert lookups == [("rebind.example.test", sink_port)]
+        assert connected == [("93.184.216.34", sink_port)]
+        assert sink_hits == []
+    finally:
+        stop.set()
+        sink.close()
+        thread.join(timeout=2.0)
+
+
+def test_pinned_fetch_preserves_headers_timeout_redirects_limits_and_session_cleanup(
+    monkeypatch, tmp_path
+):
+    """Pinned streaming preserves User-Agent, Accept, timeout, redirect validation, byte caps, and closes sessions."""
+    manifest_bytes = json.dumps(_v2(1)).encode("utf-8")
+    seen_requests: list[dict] = []
+    closed_sessions: list[bool] = []
+
+    class _FakeResponse:
+        def __init__(self, status_code: int, body: bytes = b"", headers: dict | None = None):
+            self.status_code = status_code
+            self._body = body
+            self.headers = requests.structures.CaseInsensitiveDict(headers or {})
+            self.closed = False
+
+        @property
+        def is_redirect(self) -> bool:
+            return "location" in self.headers and self.status_code in (301, 302, 303, 307, 308)
+
+        def iter_content(self, chunk_size: int = 1):
+            for i in range(0, len(self._body), chunk_size):
+                yield self._body[i : i + chunk_size]
+
+        def close(self) -> None:
+            self.closed = True
+
+        def __enter__(self):
+            return self
+
+        def __exit__(self, *args):
+            self.close()
+
+    responses = iter(
+        [
+            _FakeResponse(302, headers={"Location": "https://cdn.example.test/m.json"}),
+            _FakeResponse(
+                200, body=manifest_bytes, headers={"Content-Type": "application/ld+json"}
+            ),
+            _FakeResponse(200, body=b"x" * 200, headers={"Content-Type": "application/json"}),
+        ]
+    )
+
+    class _FakeSession:
+        def mount(self, prefix, adapter):
+            pass
+
+        def request(self, method, url, **kwargs):
+            seen_requests.append({"method": method, "url": url, **kwargs})
+            return next(responses)
+
+        def close(self):
+            closed_sessions.append(True)
+
+    monkeypatch.setattr(
+        socket,
+        "getaddrinfo",
+        lambda host, port, *a, **kw: _addrinfo(
+            "2606:2800:220:1:248:1893:25c8:1946" if host == "cdn.example.test" else "93.184.216.34",
+            int(port),
+        ),
+    )
+    monkeypatch.setattr(url_security.requests, "Session", _FakeSession)
+
+    target = tmp_path / "manifest.json"
+    with iiif_import._client() as client:
+        media = iiif_import._fetch(
+            client,
+            "https://rebind.example.test/start.json",
+            target,
+            iiif_import.MANIFEST_MAX_BYTES,
+            "application/ld+json",
+        )
+
+    assert media == "application/ld+json"
+    assert target.read_bytes() == manifest_bytes
+    assert len(seen_requests) == 2
+    assert seen_requests[0]["url"] == "https://rebind.example.test/start.json"
+    assert seen_requests[1]["url"] == "https://cdn.example.test/m.json"
+    for req in seen_requests:
+        assert req["allow_redirects"] is False
+        assert req["stream"] is True
+        assert req["timeout"] == (20.0, 60.0)
+        assert req["headers"]["User-Agent"] == f"Tabularium/{config.VERSION}"
+        assert req["headers"]["Accept"] == "application/ld+json"
+    assert len(closed_sessions) == 2
+
+    # Oversized streaming response must raise FetchError and still close its session.
+    with pytest.raises(iiif_import.FetchError) as exc:
+        with iiif_import._client() as client:
+            iiif_import._fetch(
+                client,
+                "https://cdn.example.test/huge.json",
+                tmp_path / "huge.json",
+                100,
+                "application/json",
+            )
+    assert exc.value.code == "iiif_too_large"
+    assert len(closed_sessions) == 3

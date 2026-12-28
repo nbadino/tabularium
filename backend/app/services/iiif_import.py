@@ -13,11 +13,13 @@ import re
 import shutil
 import threading
 import uuid
+from contextlib import nullcontext
 from pathlib import Path
 from typing import Any
 from urllib.parse import urljoin, urlsplit
 
 import httpx
+import requests
 from fastapi import HTTPException
 
 from .. import config
@@ -30,7 +32,7 @@ from . import content_identity
 from . import images as imgmod
 from . import scan as scanmod
 from .i18n import msg
-from .url_security import validate_endpoint
+from .url_security import safe_request, validate_endpoint
 
 MANIFEST_MAX_BYTES = 64 << 20
 IMAGE_MAX_BYTES = 256 << 20
@@ -61,28 +63,48 @@ class FetchError(Exception):
         self.retry, self.retry_after = retry, retry_after
 
 
-def _client() -> httpx.Client:
-    return httpx.Client(
-        timeout=httpx.Timeout(60.0, connect=20.0),
-        follow_redirects=False,
-        headers={"User-Agent": f"Tabularium/{config.VERSION}"},
-    )
+_TIMEOUT = (20.0, 60.0)
 
 
-def _fetch(client: httpx.Client, url: str, target: Path, limit: int, accept: str) -> str:
-    """Download `url` into `target`; returns its media type.
+def _client() -> Any:
+    """Context manager for an HTTP client; tests may override this with a MockTransport client."""
+    return nullcontext(None)
 
-    The address comes from a user or from a remote file, so every hop is checked: https only,
-    and never a private network.
-    """
-    for _ in range(MAX_REDIRECTS + 1):
-        host = urlsplit(url).hostname or url
+
+def _open_hop(client: httpx.Client | None, url: str, host: str, accept: str):
+    if client is not None:
         try:
             validate_endpoint(url, allow_local=False)
         except HTTPException as exc:
             raise FetchError("iiif_unreachable", host=host) from exc
+        return client.stream("GET", url, headers={"Accept": accept})
+    try:
+        return safe_request(
+            "GET",
+            url,
+            allow_local=False,
+            reject_redirects=False,
+            stream=True,
+            timeout=_TIMEOUT,
+            headers={
+                "User-Agent": f"Tabularium/{config.VERSION}",
+                "Accept": accept,
+            },
+        )
+    except HTTPException as exc:
+        raise FetchError("iiif_unreachable", host=host) from exc
+
+
+def _fetch(client: httpx.Client | None, url: str, target: Path, limit: int, accept: str) -> str:
+    """Download `url` into `target`; returns its media type.
+
+    The address comes from a user or from a remote file, so every hop is checked: https only,
+    and never a private network, with the connection pinned to the validated IP address.
+    """
+    for _ in range(MAX_REDIRECTS + 1):
+        host = urlsplit(url).hostname or url
         try:
-            with client.stream("GET", url, headers={"Accept": accept}) as response:
+            with _open_hop(client, url, host, accept) as response:
                 if response.is_redirect:
                     location = response.headers.get("location")
                     if not location:
@@ -97,15 +119,20 @@ def _fetch(client: httpx.Client, url: str, target: Path, limit: int, accept: str
                         retry=response.status_code,
                         retry_after=response.headers.get("retry-after"),
                     )
+                chunks = (
+                    response.iter_bytes(1 << 16)
+                    if client is not None
+                    else response.iter_content(1 << 16)
+                )
                 size = 0
                 with target.open("wb") as out:
-                    for chunk in response.iter_bytes(1 << 16):
+                    for chunk in chunks:
                         size += len(chunk)
                         if size > limit:
                             raise FetchError("iiif_too_large", host=host, mb=limit >> 20)
                         out.write(chunk)
                 return response.headers.get("content-type", "").split(";")[0].strip().lower()
-        except (httpx.HTTPError, httpx.InvalidURL) as exc:
+        except (httpx.HTTPError, httpx.InvalidURL, requests.RequestException) as exc:
             raise FetchError("iiif_unreachable", host=host, retry=503) from exc
     raise FetchError("iiif_unreachable", host=host)
 

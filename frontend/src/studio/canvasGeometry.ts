@@ -415,3 +415,68 @@ export function mergeBlocksGeometry(
     ],
   }
 }
+
+/** Moves a single polygon vertex to `target`, clamped within `[0, image.w]` × `[0, image.h]`. */
+export function movePolygonVertex(points: Pt[], index: number, target: Pt, image: Size): Pt[] {
+  if (index < 0 || index >= points.length || image.w <= 0 || image.h <= 0) return points
+  const nextPt: Pt = {
+    x: clamp(target.x, 0, image.w),
+    y: clamp(target.y, 0, image.h),
+  }
+  const cur = points[index]
+  if (cur.x === nextPt.x && cur.y === nextPt.y) return points
+  return points.map((p, i) => (i === index ? nextPt : p))
+}
+
+/** Nudges a single polygon vertex by `(dx, dy)`, clamped within image bounds. */
+export function nudgePolygonVertex(
+  points: Pt[],
+  index: number,
+  dx: number,
+  dy: number,
+  image: Size,
+): Pt[] {
+  if (index < 0 || index >= points.length) return points
+  const cur = points[index]
+  return movePolygonVertex(points, index, { x: cur.x + dx, y: cur.y + dy }, image)
+}
+
+/**
+ * Inserts a new vertex along the edge starting at `edgeIndex` (between `points[edgeIndex]` and
+ * `points[(edgeIndex + 1) % points.length]`). Defaults to the edge midpoint when `point` is omitted,
+ * clamped within image bounds.
+ */
+export function insertPolygonVertex(
+  points: Pt[],
+  edgeIndex: number,
+  image: Size,
+  point?: Pt,
+): Pt[] {
+  if (points.length < 2 || edgeIndex < 0 || edgeIndex >= points.length) return points
+  if (image.w <= 0 || image.h <= 0) return points
+  const a = points[edgeIndex]
+  const b = points[(edgeIndex + 1) % points.length]
+  const raw = point ?? { x: (a.x + b.x) / 2, y: (a.y + b.y) / 2 }
+  const clamped: Pt = {
+    x: clamp(raw.x, 0, image.w),
+    y: clamp(raw.y, 0, image.h),
+  }
+  const next = points.slice()
+  next.splice(edgeIndex + 1, 0, clamped)
+  return next
+}
+
+/** Removes the vertex at `index`, returning `null` if the polygon would fall below 3 vertices. */
+export function removePolygonVertex(points: Pt[], index: number): Pt[] | null {
+  if (points.length <= 3 || index < 0 || index >= points.length) return null
+  return points.filter((_, i) => i !== index)
+}
+
+/** Computes the midpoint of each edge `(i, (i + 1) % points.length)` of a closed polygon. */
+export function polygonEdgeMidpoints(points: Pt[]): Pt[] {
+  if (points.length < 3) return []
+  return points.map((a, i) => {
+    const b = points[(i + 1) % points.length]
+    return { x: (a.x + b.x) / 2, y: (a.y + b.y) / 2 }
+  })
+}

@@ -29,6 +29,7 @@ FORMATS = {
 ORIGIN = ("source_file", "source_page", "issue_date", "table_id", "table_row", "verified", "link")
 EXCEL_MAX_ROWS = 1_048_576
 PREVIEW_ROWS = 50
+_GRID_CHUNK = 500
 _PARQUET_BATCH = 20_000
 # Characters XML 1.0 cannot hold, which would make the workbook unreadable.
 _NOT_XML = re.compile(r"[\x00-\x08\x0b\x0c\x0e-\x1f\ufffe\uffff]")
@@ -42,10 +43,21 @@ def read_grid(raw: str | None) -> dict:
     return grid if isinstance(grid, dict) else {}
 
 
+def iter_table_grids(tables: list[dict[str, Any]]) -> Iterator[tuple[dict[str, Any], str]]:
+    """Yield `(table, grid_json)` in the given order, fetching grids in bounded chunks."""
+    for start in range(0, len(tables), _GRID_CHUNK):
+        chunk = tables[start : start + _GRID_CHUNK]
+        grids = pagestore.table_grids_by_block_ids([int(table["block_id"]) for table in chunk])
+        for table in chunk:
+            raw = grids.get(int(table["block_id"]))
+            if raw is not None:
+                yield table, raw
+
+
 def read(
     project_id: int, verified_only: bool
 ) -> tuple[list[domain.Series], dict[int, dict[str, Any]]]:
-    """The series of the project, and per table its page and whether it is verified."""
+    """The series of the project, and per table its archive-ordered metadata without `grid_json`."""
     shapes, tables = [], {}
     for row in pagestore.project_tables(project_id, verified_only=verified_only):
         shape = domain.shape(
@@ -61,9 +73,27 @@ def _columns(series: domain.Series) -> list[str]:
     return domain.column_names(series.titles, series.tables[0].cols, ORIGIN)
 
 
-def list_series(project_id: int, *, verified_only: bool) -> dict[str, Any]:
+def _selected_tables(
+    series: domain.Series,
+    tables: dict[int, dict[str, Any]],
+    continuations: bool,
+) -> list[tuple[dict[str, Any], domain.Shape]]:
+    taken = {
+        shape.block_id: shape
+        for shape in series.tables + (series.continuations if continuations else [])
+    }
+    return [(table, taken[block_id]) for block_id, table in tables.items() if block_id in taken]
+
+
+def list_series(
+    project_id: int,
+    *,
+    verified_only: bool,
+    include_preview: bool = False,
+    continuations: bool = True,
+) -> dict[str, Any]:
     found, tables = read(project_id, verified_only)
-    return {
+    out: dict[str, Any] = {
         "items": [
             {
                 "id": series.id,
@@ -81,36 +111,69 @@ def list_series(project_id: int, *, verified_only: bool) -> dict[str, Any]:
             for series in found
         ]
     }
+    if include_preview and found:
+        first = found[0]
+        selected = _selected_tables(first, tables, continuations)
+        out["preview"] = {"columns": _columns(first), "rows": _preview_rows(selected)}
+    return out
 
 
 def _select(
     project_id: int, series_id: str, continuations: bool, verified_only: bool
-) -> tuple[list[str], dict[int, domain.Shape]]:
-    found, _ = read(project_id, verified_only)
+) -> tuple[list[str], list[tuple[dict[str, Any], domain.Shape]]]:
+    found, tables = read(project_id, verified_only)
     series = next((s for s in found if s.id == series_id), None)
     if series is None:
         raise AppError(404, "table_series_gone")
-    taken = series.tables + (series.continuations if continuations else [])
-    return _columns(series), {t.block_id: t for t in taken}
+    return _columns(series), _selected_tables(series, tables, continuations)
 
 
 def _rows(
-    project_id: int, taken: dict[int, domain.Shape], verified_only: bool
+    selected: list[tuple[dict[str, Any], domain.Shape]],
 ) -> Iterator[dict[str, Any]]:
-    """The rows of the chosen tables in archive order, read one table at a time."""
-    for table in pagestore.project_tables(project_id, verified_only=verified_only):
-        shape = taken.get(table["block_id"])
-        if shape is None:
-            continue
-        for number_, cells in domain.data_rows(shape, read_grid(table["grid_json"])):
+    """The rows of the chosen tables in archive order, reading grids in bounded chunks."""
+    shapes = {int(table["block_id"]): shape for table, shape in selected}
+    for table, raw in iter_table_grids([table for table, _ in selected]):
+        shape = shapes[int(table["block_id"])]
+        meta = (
+            {k: v for k, v in table.items() if k != "grid_json"} if "grid_json" in table else table
+        )
+        for number_, cells in domain.data_rows(shape, read_grid(raw)):
             # A table edited since the selection may have another width.
             cells = (cells + [""] * shape.cols)[: shape.cols]
             yield {
-                **table,
+                **meta,
                 "table_row": number_,
-                "verified": bool(table["confirmed"]),
+                "verified": bool(meta["confirmed"]),
                 "cells": cells,
             }
+
+
+def _preview_rows(
+    selected: list[tuple[dict[str, Any], domain.Shape]],
+    limit: int = PREVIEW_ROWS,
+) -> list[dict[str, Any]]:
+    """Fetch grids only for the minimal archive-ordered prefix needed to yield `limit` rows."""
+    rows: list[dict[str, Any]] = []
+    index = 0
+    while index < len(selected) and len(rows) < limit:
+        remaining = limit - len(rows)
+        batch: list[tuple[dict[str, Any], domain.Shape]] = []
+        expected = 0
+        while index < len(selected) and expected < remaining and len(batch) < _GRID_CHUNK:
+            table, shape = selected[index]
+            index += 1
+            if shape.data_rows == 0:
+                continue
+            batch.append((table, shape))
+            expected += shape.data_rows
+        if not batch:
+            break
+        for row in _rows(batch):
+            rows.append(row)
+            if len(rows) == limit:
+                break
+    return rows
 
 
 def preview(
@@ -120,13 +183,8 @@ def preview(
     continuations: bool,
     verified_only: bool,
 ) -> dict[str, Any]:
-    columns, taken = _select(project_id, series_id, continuations, verified_only)
-    rows = []
-    for row in _rows(project_id, taken, verified_only):
-        rows.append(row)
-        if len(rows) == PREVIEW_ROWS:
-            break
-    return {"columns": columns, "rows": rows}
+    columns, selected = _select(project_id, series_id, continuations, verified_only)
+    return {"columns": columns, "rows": _preview_rows(selected)}
 
 
 def export(
@@ -140,15 +198,15 @@ def export(
     base_url: str,
 ) -> None:
     """Write the assembled table to `path`."""
-    columns, taken = _select(project_id, series_id, continuations, verified_only)
-    total = sum(shape.data_rows for shape in taken.values())
+    columns, selected = _select(project_id, series_id, continuations, verified_only)
+    total = sum(shape.data_rows for _, shape in selected)
     if fmt == "xlsx" and total + 1 > EXCEL_MAX_ROWS:
         raise AppError(
             409, "table_series_too_long", params={"rows": total, "max": EXCEL_MAX_ROWS - 1}
         )
 
     def records() -> Iterator[list[Any]]:
-        for row in _rows(project_id, taken, verified_only):
+        for row in _rows(selected):
             page = row["pdf_page"] + 1 if row["pdf_page"] is not None else None
             link = (
                 f"{base_url.rstrip('/')}/progetti/{project_id}/studio"
