@@ -1176,6 +1176,12 @@ export default function ProjectDetailPage() {
 
   const resetPageOrder = async () => {
     if (reorderBusy) return
+    const ok = await confirm({
+      title: t('reorder.resetToFilename'),
+      message: t('reorder.resetConfirm'),
+      acceptLabel: t('reorder.resetAccept'),
+    })
+    if (!ok) return
     setReorderBusy(true)
     setError(null)
     try {

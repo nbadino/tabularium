@@ -1941,6 +1941,8 @@ export const en: Dict = {
     dragDisabledFiltered:
       'Clear status and search filters to drag thumbnails into a new order. You can still use Move to position by global position.',
     resetToFilename: 'Reset to filename order',
+    resetConfirm: 'The manual page order will be lost. Continue?',
+    resetAccept: 'Reset order',
     resetDone: 'Page order reset to filename order.',
     colPosition: '#',
     positionLabel: 'Position #{position}',

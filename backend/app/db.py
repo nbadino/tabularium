@@ -837,24 +837,12 @@ _MIGRATIONS: list[tuple[str, str]] = [
             ON blocks(page_id, confirmed, prefill_source);
     """,
     ),
-    # Manual page ordering per project: deterministic backfill from (rel_path, pdf_page, id)
-    # and composite index for ordered page listing.
+    # Manual page ordering per project. NULL means "never reordered": those pages keep the
+    # file-name order, so upgrading changes no project's order.
     (
         "37",
         """
         ALTER TABLE pages ADD COLUMN sort_order INTEGER;
-        WITH ranked AS (
-            SELECT id,
-                   ROW_NUMBER() OVER (
-                       PARTITION BY project_id
-                       ORDER BY rel_path, COALESCE(pdf_page, -1), id
-                   ) AS rn
-            FROM pages
-            WHERE deleted_at IS NULL
-        )
-        UPDATE pages
-        SET sort_order = (SELECT rn FROM ranked WHERE ranked.id = pages.id)
-        WHERE deleted_at IS NULL AND sort_order IS NULL;
         CREATE INDEX IF NOT EXISTS idx_pages_project_sort
             ON pages(project_id, sort_order, rel_path, pdf_page, id);
     """,

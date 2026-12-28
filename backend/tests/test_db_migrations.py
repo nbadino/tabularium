@@ -473,8 +473,8 @@ def test_db_at_35_gets_blocks_covering_index():
         assert cols == ["page_id", "confirmed", "prefill_source"]
 
 
-def test_db_at_36_gets_sort_order_and_backfills_per_project():
-    """Migration 37 adds pages.sort_order, backfills active pages per project, and adds index."""
+def test_db_at_36_gets_sort_order_without_changing_any_order():
+    """Migration 37 adds pages.sort_order as NULL: no project was reordered yet."""
     with _fresh_conn() as conn:
         db.init_db()
         conn.execute("DROP INDEX IF EXISTS idx_pages_project_sort")
@@ -513,15 +513,5 @@ def test_db_at_36_gets_sort_order_and_backfills_per_project():
         indexes = {r["name"] for r in conn.execute("PRAGMA index_list(pages)")}
         assert "idx_pages_project_sort" in indexes
 
-        p1 = conn.execute(
-            "SELECT rel_path, sort_order, deleted_at FROM pages WHERE project_id=1 ORDER BY id"
-        ).fetchall()
-        by_path = {r["rel_path"]: r["sort_order"] for r in p1}
-        assert by_path["a.png"] == 1
-        assert by_path["b.png"] == 2
-        assert by_path["c.png"] is None
-
-        p2 = conn.execute(
-            "SELECT pdf_page, sort_order FROM pages WHERE project_id=2 ORDER BY pdf_page"
-        ).fetchall()
-        assert [(r["pdf_page"], r["sort_order"]) for r in p2] == [(0, 1), (1, 2)]
+        orders = conn.execute("SELECT sort_order FROM pages").fetchall()
+        assert [r["sort_order"] for r in orders] == [None] * 5

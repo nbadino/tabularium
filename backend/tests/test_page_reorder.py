@@ -53,36 +53,13 @@ def _seed_project(tmp_path: Path, filenames: list[str]) -> tuple[int, list[int]]
     return project_id, page_ids
 
 
-def test_ingest_assigns_sequential_sort_order(isolated_env: Path):
-    project_id, page_ids = _seed_project(
-        isolated_env, ["folio_010.tif", "folio_002.tif", "folio_001.tif"]
-    )
-    rows, total = pagestore.list_for_project(project_id)
-    assert total == 3
-    assert [r["id"] for r in rows] == page_ids
-    assert [r["sort_order"] for r in rows] == [1, 2, 3]
-
-    # PDF pages also append with MAX(sort_order) + 1
+def _insert(tmp_path: Path, project_id: int, name: str) -> int:
     with db.connect() as conn:
-        pdf_p0 = pagestore.insert_pdf_page(
+        pid = pagestore.insert_image_page(
             conn,
             project_id=project_id,
-            rel_path="bundle.pdf",
-            abs_path=str(isolated_env / "proj" / "bundle.pdf"),
-            pdf_page=0,
-            width=800,
-            height=1000,
-            issue_no=None,
-            page_no=None,
-            page_type=None,
-            meta_json="{}",
-        )
-        pdf_p1 = pagestore.insert_pdf_page(
-            conn,
-            project_id=project_id,
-            rel_path="bundle.pdf",
-            abs_path=str(isolated_env / "proj" / "bundle.pdf"),
-            pdf_page=1,
+            rel_path=name,
+            abs_path=str(tmp_path / "proj" / name),
             width=800,
             height=1000,
             issue_no=None,
@@ -91,10 +68,38 @@ def test_ingest_assigns_sequential_sort_order(isolated_env: Path):
             meta_json="{}",
         )
         conn.commit()
-    rows, total = pagestore.list_for_project(project_id)
-    assert total == 5
-    assert [r["id"] for r in rows] == [*page_ids, pdf_p0, pdf_p1]
-    assert [r["sort_order"] for r in rows] == [1, 2, 3, 4, 5]
+    assert pid is not None
+    return pid
+
+
+def _orders(project_id: int) -> dict[int, int | None]:
+    return {p["id"]: p["sort_order"] for p in pagestore.all_for_project(project_id)}
+
+
+def test_pages_keep_filename_order_until_the_first_reorder(isolated_env: Path):
+    project_id, [p10, p2] = _seed_project(isolated_env, ["folio_10.tif", "folio_2.tif"])
+    p1 = _insert(isolated_env, project_id, "folio_1.tif")
+    assert _orders(project_id) == {p1: None, p2: None, p10: None}
+
+    # The first move starts from the natural order the list shows, not from the `rel_path` one.
+    res = TestClient(app).post(
+        f"/api/projects/{project_id}/pages/reorder",
+        json={"page_ids": [p1], "after_page_id": p2},
+    )
+    assert [item["id"] for item in res.json()["items"]] == [p2, p1, p10]
+
+    # From then on a new page goes last.
+    p3 = _insert(isolated_env, project_id, "folio_3.tif")
+    assert _orders(project_id) == {p2: 1, p1: 2, p10: 3, p3: 4}
+
+
+def test_reset_accepts_digits_that_are_not_decimal(isolated_env: Path):
+    project_id, [p1, p2] = _seed_project(isolated_env, ["f1².tif", "f1.tif"])
+    res = TestClient(app).post(
+        f"/api/projects/{project_id}/pages/reorder", json={"reset_to_filename": True}
+    )
+    assert res.status_code == 200
+    assert {item["id"] for item in res.json()["items"]} == {p1, p2}
 
 
 def test_reorder_target_position_before_after_multi_and_reset(isolated_env: Path):
@@ -112,12 +117,12 @@ def test_reorder_target_position_before_after_multi_and_reset(isolated_env: Path
     assert res.status_code == 200
     body = res.json()
     assert body["updated"] == 5
-    assert [item["id"] for item in body["items"]] == [p1, p5, p2, p3, p4]
+    assert [item["id"] for item in body["items"]] == [p1, p5, p2, p4, p3]
     assert [item["sort_order"] for item in body["items"]] == [1, 2, 3, 4, 5]
 
     # Verify persistence via GET /api/projects/{id}/pages
     listed = client.get(f"/api/projects/{project_id}/pages").json()["items"]
-    assert [p["id"] for p in listed] == [p1, p5, p2, p3, p4]
+    assert [p["id"] for p in listed] == [p1, p5, p2, p4, p3]
     assert [p["sort_order"] for p in listed] == [1, 2, 3, 4, 5]
 
     # 2. Multi-page move: move [p3, p4] before p1
@@ -126,7 +131,7 @@ def test_reorder_target_position_before_after_multi_and_reset(isolated_env: Path
         json={"page_ids": [p4, p3], "before_page_id": p1},
     )
     assert res.status_code == 200
-    assert [item["id"] for item in res.json()["items"]] == [p3, p4, p1, p5, p2]
+    assert [item["id"] for item in res.json()["items"]] == [p4, p3, p1, p5, p2]
 
     # 3. Move [p3] after p5
     res = client.post(

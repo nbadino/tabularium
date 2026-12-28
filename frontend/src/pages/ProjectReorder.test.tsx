@@ -17,6 +17,7 @@ import {
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import '@testing-library/jest-dom/vitest'
 import { MemoryRouter, Route, Routes } from 'react-router'
+import { ConfirmProvider } from '../app/confirm'
 import { PAGES_MIME } from '../app/PageWall'
 import { setLocale } from '../i18n'
 import { TestQueryProvider } from '../test/queryWrapper'
@@ -120,11 +121,13 @@ vi.mock('../app/inference', () => ({
 function renderPage(entry = '/projects/5') {
   return render(
     <TestQueryProvider>
-      <MemoryRouter initialEntries={[entry]}>
-        <Routes>
-          <Route path="/projects/:id" element={<ProjectDetailPage />} />
-        </Routes>
-      </MemoryRouter>
+      <ConfirmProvider>
+        <MemoryRouter initialEntries={[entry]}>
+          <Routes>
+            <Route path="/projects/:id" element={<ProjectDetailPage />} />
+          </Routes>
+        </MemoryRouter>
+      </ConfirmProvider>
     </TestQueryProvider>,
   )
 }
@@ -275,6 +278,9 @@ describe('ProjectDetailPage page reordering', () => {
     // Reset to filename order from project toolbar menu
     fireEvent.click(screen.getByText('More actions'))
     fireEvent.click(screen.getByRole('button', { name: 'Reset to filename order' }))
+    const confirmReset = await screen.findByRole('button', { name: 'Reset order' })
+    expect(mocks.posted.some((p) => p.path === '/projects/5/pages/reorder')).toBe(false)
+    fireEvent.click(confirmReset)
     await waitFor(() =>
       expect(mocks.posted).toContainEqual({
         path: '/projects/5/pages/reorder',

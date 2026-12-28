@@ -877,12 +877,18 @@ def _clean_rel_path(rel_path: str) -> str:
 def _natural_filename_key(row: dict) -> tuple:
     clean = _clean_rel_path(str(row.get("rel_path") or ""))
     chunks = [
-        (0, int(part)) if part.isdigit() else (1, part.casefold())
+        (0, int(part)) if part.isdecimal() else (1, part.casefold())
         for part in _NATURAL_CHUNK_RE.split(clean)
         if part
     ]
     pdf_page = row.get("pdf_page")
     return (chunks, -1 if pdf_page is None else int(pdf_page), int(row["id"]))
+
+
+def _display_order_key(row: dict) -> tuple:
+    """The order the page list shows: manual positions first, then natural file names."""
+    order = row["sort_order"]
+    return (order is None, order or 0, _natural_filename_key(row))
 
 
 def reorder_pages(
@@ -910,7 +916,7 @@ def reorder_pages(
     moving_set = set(requested_ids)
 
     def _compute(rows: list[dict]) -> list[int]:
-        ordered_ids = [int(r["id"]) for r in rows]
+        ordered_ids = [int(r["id"]) for r in sorted(rows, key=_display_order_key)]
         active_set = set(ordered_ids)
         if any(pid not in active_set for pid in requested_ids):
             raise AppError(404, "pages_not_in_project")

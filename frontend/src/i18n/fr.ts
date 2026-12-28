@@ -2001,6 +2001,8 @@ export const fr: Dict = {
     dragDisabledFiltered:
       'Effacez les filtres de statut et de recherche pour glisser-déposer les vignettes. Vous pouvez toujours utiliser Déplacer à la position par position globale.',
     resetToFilename: 'Réinitialiser par nom de fichier',
+    resetConfirm: 'L’ordre manuel des pages sera perdu. Continuer ?',
+    resetAccept: 'Réinitialiser',
     resetDone: 'Ordre des pages réinitialisé par nom de fichier.',
     colPosition: '#',
     positionLabel: 'Position #{position}',

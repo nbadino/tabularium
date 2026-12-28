@@ -713,8 +713,8 @@ def restore_rows(conn, project_id: int, page_ids: list[int]) -> list[int]:
         f"ORDER BY {_ORDER_BY_PAGE}",
         (project_id, *found_ids),
     ).fetchall()
-    if missing_order:
-        next_order = _next_sort_order(conn, project_id)
+    next_order = _next_sort_order(conn, project_id)
+    if missing_order and next_order is not None:
         conn.executemany(
             "UPDATE pages SET sort_order=? WHERE id=? AND project_id=?",
             [(next_order + idx, int(r["id"]), project_id) for idx, r in enumerate(missing_order)],
@@ -754,12 +754,13 @@ def expired_trashed_pages(conn, cutoff_iso: str) -> list[dict[str, Any]]:
     return [dict(row) for row in rows]
 
 
-def _next_sort_order(conn, project_id: int) -> int:
+def _next_sort_order(conn, project_id: int) -> int | None:
+    """The place after the last page, or `None` while the project has no manual order."""
     row = conn.execute(
-        "SELECT COALESCE(MAX(sort_order), 0) + 1 FROM pages WHERE project_id=? AND deleted_at IS NULL",
+        "SELECT MAX(sort_order) + 1 FROM pages WHERE project_id=? AND deleted_at IS NULL",
         (project_id,),
     ).fetchone()
-    return int(row[0]) if row is not None else 1
+    return row[0]
 
 
 def reorder_in_transaction(

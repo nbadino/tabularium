@@ -16,8 +16,8 @@
 - `pages(id, project_id, rel_path, abs_path, width, height, issue_date, issue_no, page_no,
   page_type, status, meta_json, content_sha256, file_size, consensus_cleared_through, deleted_at, deleted_by, sort_order)`.
   `sort_order` (v37, nullable integer, indexed by `idx_pages_project_sort`) stores manual 1-based
-  page order per project, backfilled from `(rel_path, COALESCE(pdf_page, -1), id)` and assigned
-  `MAX(sort_order) + 1` on ingest. All page listings, search, consensus, and export queries sort by
+  page order per project. It is `NULL` until the project is first reordered (file-name order
+  applies); after that, new pages get `MAX(sort_order) + 1` on ingest. All page listings, search, consensus, and export queries sort by
   `COALESCE(sort_order, 2147483647), rel_path, pdf_page, id`.
   `deleted_at`/`deleted_by` (v33, on both `projects` and `pages`) implement a 14-day soft-delete
   recycle bin (`services/trash.py`): `idx_pages_unique` is a partial unique index

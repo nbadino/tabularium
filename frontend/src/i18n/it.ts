@@ -1982,6 +1982,8 @@ export const it = {
     dragDisabledFiltered:
       'Rimuovi i filtri di stato e ricerca per trascinare le miniature in un nuovo ordine. Puoi comunque usare Sposta alla posizione per posizione globale.',
     resetToFilename: 'Ripristina ordine per nome file',
+    resetConfirm: 'L’ordine manuale delle pagine andrà perso. Vuoi continuare?',
+    resetAccept: 'Ripristina',
     resetDone: 'Ordine delle pagine ripristinato per nome file.',
     colPosition: '#',
     positionLabel: 'Posizione #{position}',
