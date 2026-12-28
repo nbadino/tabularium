@@ -308,10 +308,6 @@ def test_xml_import_preview_and_commit_do_not_block_event_loop(monkeypatch):
         time.sleep(0.5)
         return orig_commit(project_id, uploads, mode=mode, lang=lang)
 
-    monkeypatch.setattr(xmlapi, "_project_or_404", traced_project_or_404)
-    monkeypatch.setattr(xml_import, "preview_import", slowed_preview)
-    monkeypatch.setattr(xml_import, "commit_import", slowed_commit)
-
     async def scenario() -> None:
         nonlocal loop_thread_id
         loop_thread_id = threading.get_ident()
@@ -331,6 +327,20 @@ def test_xml_import_preview_and_commit_do_not_block_event_loop(monkeypatch):
                             for i in range(num_pages)
                         ],
                     )
+
+                # Warm up FastAPI's one-time lazy route-dependant compilation so it does
+                # not skew the event-loop lag measurement on the first request to this route.
+                warmup_health = await client.get("/api/health")
+                assert warmup_health.status_code == 200
+                warmup_preview = await client.post(
+                    f"/api/projects/{project_id}/import-annotations/preview",
+                    files=[("files", ("warmup.zip", _make_page_xml_zip(1), "application/zip"))],
+                )
+                assert warmup_preview.status_code == 200, warmup_preview.text
+
+                monkeypatch.setattr(xmlapi, "_project_or_404", traced_project_or_404)
+                monkeypatch.setattr(xml_import, "preview_import", slowed_preview)
+                monkeypatch.setattr(xml_import, "commit_import", slowed_commit)
 
                 # 1. Preview endpoint must keep event loop and /api/health responsive.
                 stop_preview = asyncio.Event()
