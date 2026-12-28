@@ -319,7 +319,7 @@ export default function Layout() {
 
       <header
         ref={headerRef}
-        className={`app-header relative z-40 shrink-0 border-b border-[color:var(--color-rule-strong)] bg-[color:var(--color-sheet)] ${
+        className={`app-header relative z-40 shrink-0 border-b border-[color:var(--color-rule-strong)] ${
           isCanvasWorkspace ? '' : 'app-header-sticky'
         }`}
         data-scrolled={scrolled || undefined}

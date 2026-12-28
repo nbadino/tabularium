@@ -7,3 +7,19 @@
     {{ super() }}
   {% endif %}
 {% endblock %}
+
+{% block footer %}
+  {% if not (page and page.is_homepage) %}
+    <footer class="md-footer tb-doc-footer">
+      <div class="tb-doc-footer__inner md-grid">
+        <span class="tb-doc-footer__license">MIT License</span>
+        <a
+          class="tb-doc-footer__link"
+          href="{{ config.repo_url }}"
+          target="_blank"
+          rel="noreferrer"
+        >GitHub</a>
+      </div>
+    </footer>
+  {% endif %}
+{% endblock %}

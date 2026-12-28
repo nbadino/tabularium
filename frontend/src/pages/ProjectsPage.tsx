@@ -8,7 +8,7 @@ import type { InputHTMLAttributes, ReactNode } from 'react'
 import { useMemo, useRef, useState } from 'react'
 import { Link, useNavigate, useSearchParams } from 'react-router'
 import { useAuth } from '../app/auth'
-import { IconPlus, IconTrash } from '../app/icons'
+import { IconNext, IconPlus, IconTrash } from '../app/icons'
 import { forgetLastPage, readLastPage } from '../app/lastPage'
 import { NewProjectDialog } from '../app/NewProjectDialog'
 import { accessLabel, projectAccess } from '../app/projectAccess'
@@ -87,7 +87,9 @@ function Resume({ projects }: { projects: Project[] }) {
   return (
     <section aria-labelledby="resume-title" className="home-resume">
       <div className="min-w-0">
-        <p className="text-sm text-[color:var(--color-ink-2)]">{t('projects.resume')}</p>
+        <p className="mb-1 text-sm font-medium text-[color:var(--color-ink-2)]">
+          {t('projects.resume')}
+        </p>
         <h2 id="resume-title" className="home-title">
           {project.name}
         </h2>
@@ -97,9 +99,10 @@ function Resume({ projects }: { projects: Project[] }) {
             <> {tn('projects.leftToCheck', toCheck, { total: project.pages_count })}</>
           )}
         </p>
-        <div className="mt-5 flex flex-wrap items-center gap-2">
+        <div className="mt-6 flex flex-wrap items-center gap-2">
           <Link to={target} className="btn btn-primary btn-lg no-underline">
-            {t(remembered ? 'projects.continue' : 'projects.open')}
+            <span>{t(remembered ? 'projects.continue' : 'projects.open')}</span>
+            <IconNext size={13} className="btn-arrow-icon" />
           </Link>
           {remembered && (
             <Link to={projectPath(project.id)} className="btn btn-lg no-underline">
