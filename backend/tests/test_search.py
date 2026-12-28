@@ -658,6 +658,25 @@ def test_replace_trigram_parity_with_direct_scan_edge_cases(project):
         )
 
 
+@pytest.mark.parametrize("find", ["istanbul", "ISTANBUL", "\u0130stanbul", "\u0131stanbul"])
+def test_replace_trigram_finds_turkish_dotted_and_dotless_i(project, find):
+    from app.schemas import SearchReplaceIn
+    from app.services import search as searchsvc
+
+    pid, page = project
+    ids = [_block(page, f"{word} 1914") for word in ("\u0130stanbul", "\u0131stanbul", "Istanbul")]
+    ids.append(_block(page, grid=_grid([["Port", "\u0130stanbul"]])))
+
+    def found(block_ids):
+        payload = SearchReplaceIn(
+            find=find, replace="X", include_tables=True, dry_run=True, block_ids=block_ids
+        )
+        return [item["block_id"] for item in searchsvc.replace(pid, payload)["items"]]
+
+    # `block_ids` bypasses the index: the prefilter must not lose anything the scan finds.
+    assert found(None) == found(ids) == ids
+
+
 def test_replace_unfiltered_apply_prefilters_outside_writing_and_rolls_back_409(
     project, monkeypatch
 ):

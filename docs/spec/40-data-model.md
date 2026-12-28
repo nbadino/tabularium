@@ -114,7 +114,7 @@
   block, rowid = block id, `words` = the folded words of its table or text, table rows separated by
   U+E000), `search_words` (its vocabulary, for the tolerance to reading errors), `search_trigram`
   (v37, FTS5 `tokenize='trigram'`, rowid = block id, `raw_text` = raw `blocks.content` for text blocks
-  or raw cell texts joined with U+E000 for table blocks, used to prefilter project-wide find & replace
+  or raw cell texts joined with U+E000 for table blocks, with the Turkish `İ` and `ı` stored as `i`, used to prefilter project-wide find & replace
   for queries of 3+ characters), and `search_dirty`
   (the blocks to index). Triggers on `blocks` and `tables` fill `search_dirty` whoever writes;
   `refresh` indexes them before a search or replace. A migration that rebuilds `blocks` or `tables` must create

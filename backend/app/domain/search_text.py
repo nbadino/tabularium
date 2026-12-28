@@ -84,11 +84,15 @@ def indexed_text(content: str, grid: dict | None) -> str:
     return " ".join(tokens(plain(content)))
 
 
-def trigram_text(content: str, grid: dict | None) -> str:
-    """Raw text stored in `search_trigram` for literal find & replace prefiltering.
+# FTS5 keeps these two apart from "i", while `re.IGNORECASE` matches all three.
+_TRIGRAM_I = str.maketrans({"\u0130": "i", "\u0131": "i"})
 
-    Table blocks join raw cell texts with `ROW_BREAK` so substrings never match across cell
-    boundaries; text blocks store raw `blocks.content`.
+
+def trigram_text(content: str, grid: dict | None) -> str:
+    """Text stored in `search_trigram` for literal find & replace prefiltering.
+
+    Table blocks join cell texts with `ROW_BREAK` so substrings never match across cell
+    boundaries; text blocks store `blocks.content`. Only the Turkish i letters are folded.
     """
     if grid is not None:
         cells = [
@@ -96,13 +100,13 @@ def trigram_text(content: str, grid: dict | None) -> str:
             for cell in (grid.get("cells") or [])
             if isinstance(cell, dict) and isinstance(raw := cell.get("text"), str) and raw
         ]
-        return ROW_BREAK.join(cells)
-    return content
+        content = ROW_BREAK.join(cells)
+    return content.translate(_TRIGRAM_I)
 
 
 def trigram_query(find: str) -> str:
     """Escape a literal substring as an FTS5 phrase query for `search_trigram`."""
-    return '"' + find.replace('"', '""') + '"'
+    return '"' + find.translate(_TRIGRAM_I).replace('"', '""') + '"'
 
 
 @dataclass
