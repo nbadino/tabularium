@@ -4997,6 +4997,7 @@ export const fr: Dict = {
     keyCount: '{count} / {max} touches',
     emptyGroup: 'Aucune touche dans ce groupe.',
     groupsHeading: 'Groupes',
+    newGroupLabel: 'Nouveau groupe',
     newGroupPlaceholder: 'Nom du nouveau groupe…',
     addGroup: 'Ajouter un groupe',
     renameGroupAria: 'Nom du groupe',

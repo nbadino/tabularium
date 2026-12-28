@@ -4830,6 +4830,7 @@ export const en: Dict = {
     keyCount: '{count} / {max} keys',
     emptyGroup: 'No keys in this group.',
     groupsHeading: 'Groups',
+    newGroupLabel: 'New group',
     newGroupPlaceholder: 'New group name…',
     addGroup: 'Add group',
     renameGroupAria: 'Group name',

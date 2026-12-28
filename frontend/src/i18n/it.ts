@@ -4939,6 +4939,7 @@ export const it = {
     keyCount: '{count} / {max} tasti',
     emptyGroup: 'Nessun tasto in questo gruppo.',
     groupsHeading: 'Gruppi',
+    newGroupLabel: 'Nuovo gruppo',
     newGroupPlaceholder: 'Nome del nuovo gruppo…',
     addGroup: 'Aggiungi gruppo',
     renameGroupAria: 'Nome del gruppo',
