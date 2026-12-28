@@ -2,6 +2,9 @@
 
 from __future__ import annotations
 
+import csv
+import io
+import logging
 import re
 import time
 import zlib
@@ -702,3 +705,219 @@ def test_batched_adapter_helpers_chunk_and_preserve_semantics(tmp_path, monkeypa
     assert connect_calls == 1
     assert set(all_pages.keys()) == set(page_ids)
     assert all_pages[page_ids[4]] == pagestore.get(page_ids[4], include_deleted=True)
+
+
+def test_run_documents_text_and_pages_csv_for_project_and_run():
+    grid = {
+        "rows": 2,
+        "cols": 2,
+        "header_rows": 1,
+        "cells": [
+            {"r": 0, "c": 0, "text": "Vessel"},
+            {"r": 0, "c": 1, "text": "Port"},
+            {"r": 1, "c": 0, "text": "Pamir"},
+            {"r": 1, "c": 1, "text": "Falmouth"},
+        ],
+    }
+    table_block = {"id": 10, "label": "Table", "kind": "box", "content": "", "points": [[0, 0]]}
+    text_block = {
+        "id": 11,
+        "label": "Text",
+        "kind": "rect",
+        "content": "  Arrivals — Genova  ",
+        "order_idx": 1,
+        "confirmed": 1,
+        "prefill_source": "ocr",
+        "points": [[1, 2], [3, 4]],
+    }
+    grids = {10: grid}
+
+    assert run_documents.block_table_text(table_block, grids) == "Vessel\tPort\nPamir\tFalmouth"
+    assert run_documents.block_table_text(text_block, grids) == ""
+    assert run_documents.block_text(table_block, grids) == "Vessel\tPort\nPamir\tFalmouth"
+    assert run_documents.block_text(text_block, grids) == "Arrivals — Genova"
+
+    pages = [
+        {
+            "page_id": 1,
+            "rel_path": "p1.png",
+            "status": "approved",
+            "state": "finished",
+            "blocks": [text_block, table_block],
+        },
+        {
+            "page_id": 2,
+            "rel_path": "p2.png",
+            "status": "new",
+            "state": "finished",
+            "blocks": [],
+        },
+    ]
+    assert run_documents.run_text({"pages": pages}, grids) == (
+        "=== p1.png ===\nArrivals — Genova\n\nVessel\tPort\nPamir\tFalmouth\n\n=== p2.png ===\n"
+    )
+
+    project_csv = run_documents.pages_csv(
+        pages,
+        grids,
+        id_column="project_id",
+        id_value=7,
+        status_column="page_status",
+        status_key="status",
+    )
+    project_rows = list(csv.reader(io.StringIO(project_csv)))
+    assert project_rows[0] == [
+        "project_id",
+        "page_id",
+        "rel_path",
+        "page_status",
+        "block_id",
+        "label",
+        "kind",
+        "content",
+        "order",
+        "confirmed",
+        "source",
+        "points",
+    ]
+    assert project_rows[1] == [
+        "7",
+        "1",
+        "p1.png",
+        "approved",
+        "11",
+        "Text",
+        "rect",
+        "Arrivals — Genova",
+        "1",
+        "1",
+        "ocr",
+        "[[1, 2], [3, 4]]",
+    ]
+    assert project_rows[2][7] == "Vessel\tPort\nPamir\tFalmouth"
+    assert project_rows[3] == ["7", "2", "p2.png", "new", "", "", "", "", "", "", "", "[]"]
+
+    run_csv = run_documents.pages_csv(
+        pages,
+        grids,
+        id_column="run_id",
+        id_value=42,
+        status_column="page_state",
+        status_key="state",
+    )
+    run_rows = list(csv.reader(io.StringIO(run_csv)))
+    assert run_rows[0][:4] == ["run_id", "page_id", "rel_path", "page_state"]
+    assert run_rows[0][4:] == project_rows[0][4:]
+    assert run_rows[1][:4] == ["42", "1", "p1.png", "finished"]
+    assert run_rows[3][:4] == ["42", "2", "p2.png", "finished"]
+
+
+def test_write_pages_pdf_logs_warning_and_falls_back_on_unreadable_image(monkeypatch, caplog):
+    from app.adapters import pages as pagestore
+    from app.services import pages as pagesvc
+
+    monkeypatch.setattr(
+        pagestore,
+        "get_many",
+        lambda pids: {
+            int(pid): {"id": int(pid), "width": 200, "height": 300, "source_kind": "image"}
+            for pid in pids
+        },
+    )
+
+    def _boom(_row):
+        raise FileNotFoundError("missing scan")
+
+    monkeypatch.setattr(pagesvc, "load_source_image", _boom)
+
+    pages = [
+        {
+            "page_id": 5,
+            "blocks": [
+                {
+                    "id": 1,
+                    "label": "Text",
+                    "content": "Fallback text",
+                    "points": [[10, 20], [180, 50]],
+                }
+            ],
+        }
+    ]
+    with caplog.at_level(logging.WARNING, logger="app.services.searchable_pdf"):
+        pdf_bytes = b"".join(searchable_pdf.write_pages_pdf(pages, {}, title="fallback"))
+
+    assert pdf_bytes.startswith(b"%PDF-1.5")
+    assert _shown_text(pdf_bytes) == ["Fallback text"]
+    assert any(
+        "searchable PDF: page 5 has no readable image" in r.getMessage() for r in caplog.records
+    )
+
+
+def test_run_export_csv_headers_and_missing_image_pdf_fallback(tmp_path, monkeypatch, caplog):
+    from app.services import pages as pagesvc
+    from app.services import recognition
+
+    monkeypatch.setattr(recognition.ocrmod, "OcrEngine", FakeOcr)
+    archive = tmp_path / "archive"
+    archive.mkdir()
+    img_path = archive / "missing.png"
+    Image.new("RGB", (200, 300), "white").save(img_path)
+    with TestClient(app) as client:
+        project_id = client.post(
+            "/api/projects", json={"name": "FallbackRun", "archive_dir": str(archive)}
+        ).json()["id"]
+        client.post(f"/api/projects/{project_id}/scan")
+        page_id = client.get(f"/api/projects/{project_id}/pages").json()["items"][0]["id"]
+        run_id = client.post(
+            f"/api/projects/{project_id}/recognition-runs",
+            json={
+                "page_ids": [page_id],
+                "engine": "ocr",
+                "mode": "replace_drafts",
+                "stop_policy": "none",
+            },
+        ).json()["id"]
+        for _ in range(200):
+            state = client.get(f"/api/projects/{project_id}/recognition-runs/{run_id}").json()[
+                "state"
+            ]
+            if state not in {"queued", "running"}:
+                break
+            time.sleep(0.02)
+
+        csv_payload, csv_name = recognition.export_document(run_id, "reviewed", "csv")
+        assert csv_name == "missing.csv"
+        rows = list(csv.reader(io.StringIO(csv_payload)))
+        assert rows[0] == [
+            "run_id",
+            "page_id",
+            "rel_path",
+            "page_state",
+            "block_id",
+            "label",
+            "kind",
+            "content",
+            "order",
+            "confirmed",
+            "source",
+            "points",
+        ]
+        assert rows[1][0] == str(run_id)
+        assert rows[1][3] == "finished"
+
+        monkeypatch.setattr(
+            pagesvc,
+            "load_source_image",
+            lambda _row: (_ for _ in ()).throw(FileNotFoundError("gone")),
+        )
+        with caplog.at_level(logging.WARNING, logger="app.services.searchable_pdf"):
+            pdf_stream, pdf_name = recognition.export_document(run_id, "reviewed", "pdf")
+            pdf_bytes = b"".join(pdf_stream)
+
+        assert pdf_name == "missing.pdf"
+        assert pdf_bytes.startswith(b"%PDF-1.5")
+        assert _shown_text(pdf_bytes) == ["Recognized text"]
+        assert any(
+            f"searchable PDF: page {page_id} has no readable image" in r.getMessage()
+            for r in caplog.records
+        )
