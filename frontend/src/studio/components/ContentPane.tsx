@@ -943,7 +943,7 @@ export default function ContentPane({
               disabled={activeFontSize <= FONT_SIZE_MIN}
               onClick={() => setFontSize(activeFontSize - 1)}
             >
-              A-
+              <span aria-hidden="true">A-</span>
             </button>
             <span
               className="mono px-1.5 text-[11px] text-[color:var(--color-ink)]"
@@ -959,7 +959,7 @@ export default function ContentPane({
               disabled={activeFontSize >= FONT_SIZE_MAX}
               onClick={() => setFontSize(activeFontSize + 1)}
             >
-              A+
+              <span aria-hidden="true">A+</span>
             </button>
           </div>
           <div

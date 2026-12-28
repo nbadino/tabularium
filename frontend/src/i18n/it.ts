@@ -2054,6 +2054,7 @@ export const it = {
     starting: 'Avvio dell’importazione…',
     extracting: 'Estraggo i file: {current} di {total}',
     registering: 'Creo le pagine: {current} di {total}',
+    annotating: 'Importo le annotazioni: {current} di {total}',
     inBackground:
       'Le pagine compaiono nel progetto man mano: puoi chiudere questa finestra, l’importazione continua.',
     importingLabel: 'Importazione dell’archivio',
@@ -2078,6 +2079,23 @@ export const it = {
     filesFound: {
       one: 'L’archivio contiene {count} file da importare.',
       other: 'L’archivio contiene {count} file da importare.',
+    },
+    filesAndXmlFound: 'L’archivio contiene {pages} e {xml}.',
+    xmlFiles: {
+      one: '{count} file {format}',
+      other: '{count} file {format}',
+    },
+    metsDetected: '{name} rilevato: le pagine verranno ordinate secondo il manifest.',
+    importAnnotations: 'Importa le annotazioni XML incluse come bozze',
+    replaceConfirm:
+      'Le pagine dell’archivio già presenti nel progetto perderanno tutti i loro blocchi, incluso il lavoro verificato, e quelle approvate torneranno in revisione.',
+    annotationsImported: {
+      one: '{count} blocco bozza importato su {pages}',
+      other: '{count} blocchi bozza importati su {pages}',
+    },
+    annotationsUnmatched: {
+      one: '{count} file XML non abbinato a nessuna pagina.',
+      other: '{count} file XML non abbinati a nessuna pagina.',
     },
     whereTitle: 'In quale collezione?',
     whereNew: 'Nuova collezione',
@@ -2122,6 +2140,7 @@ export const it = {
       'Caricamento annullato dopo {sent} di {total} file. Le pagine già registrate sono state mantenute.',
     zipImporting: 'Importazione di {name}: pagina {current} di {total}',
     zipExtracting: 'Estrazione di {name}: {current} di {total}',
+    zipAnnotating: 'Importazione annotazioni di {name}: {current} di {total}',
     zipStarting: 'Avvio dell’importazione di {name}…',
     zipQueued: {
       one: '{count} archivio in attesa in coda',
@@ -2453,8 +2472,8 @@ export const it = {
     keys: 'Frecce per scorrere · Alt+frecce per riordinare · Canc per eliminare',
     blockAria: 'Blocco {n}: {label}',
     prefillTitle: 'Bozza generata da {source}',
-    moveUp: 'Sposta {label} prima nell’ordine di lettura',
-    moveDown: 'Sposta {label} dopo nell’ordine di lettura',
+    moveUp: 'Sposta {label} su nell’ordine di lettura',
+    moveDown: 'Sposta {label} giù nell’ordine di lettura',
   },
 
   palette: {
