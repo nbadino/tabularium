@@ -7,7 +7,7 @@ import logging
 from contextlib import contextmanager
 from typing import Annotated
 
-from fastapi import APIRouter, Depends, HTTPException, Query, Request, Response
+from fastapi import APIRouter, Depends, HTTPException, Query, Response
 from PIL import Image
 
 from ..adapters import annotations as annotationstore
@@ -759,7 +759,6 @@ def _block_bbox(block) -> tuple[int, int, int, int]:
 def block_table_detect(
     block_id: int,
     payload: TableDetectRequest,
-    request: Request,
     _auth: ResourceWrite,
 ) -> TableDetectOut:
     """Propose rows and columns of the table block from the geometry.
@@ -904,7 +903,6 @@ def block_table_detect(
 def block_table_cell_recognize(
     block_id: int,
     payload: TableCellRecognizeRequest,
-    request: Request,
     _auth: ResourceWrite,
 ) -> TableCellRecognizeOut:
     """Recognise again a single cell of the saved grid.

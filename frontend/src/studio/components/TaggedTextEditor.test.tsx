@@ -1,7 +1,8 @@
 // @vitest-environment jsdom
 
-import { cleanup, fireEvent, render, screen, waitFor } from '@testing-library/react'
+import { cleanup, fireEvent, render, screen, waitFor, within } from '@testing-library/react'
 import userEvent from '@testing-library/user-event'
+import { useState } from 'react'
 import { afterEach, describe, expect, it, vi } from 'vitest'
 import '@testing-library/jest-dom/vitest'
 import type { BlockComment, BlockTag } from '../../lib/types'
@@ -73,6 +74,99 @@ describe('TaggedTextEditor', () => {
         attrs: { expansion: 'Domini' },
       })
     })
+  })
+
+  it('moves focus into the popover when opened from a tag chip and restores focus to chip on Escape or Apply, or textarea on Delete', async () => {
+    const initialTag: BlockTag = {
+      id: 1,
+      block_id: 42,
+      tag_type: 'abbreviation',
+      start_offset: 5,
+      end_offset: 8,
+      attrs: { expansion: 'Domini' },
+      author: 'local',
+      created_at: '2026-01-01T00:00:00Z',
+    }
+
+    function Host() {
+      const [tags, setTags] = useState<BlockTag[]>([initialTag])
+      return (
+        <TaggedTextEditor
+          value="Anno Dni 1642"
+          tags={tags}
+          onChange={() => {}}
+          ariaLabel="Transcription"
+          onUpdateTag={async (id, patch) => {
+            setTags((prev) =>
+              prev.map((tg) => (tg.id === id ? { ...tg, ...patch, attrs: patch.attrs ?? {} } : tg)),
+            )
+          }}
+          onDeleteTag={async (id) => {
+            setTags((prev) => prev.filter((tg) => tg.id !== id))
+          }}
+        />
+      )
+    }
+
+    render(<Host />)
+    const chip = screen.getByRole('button', { name: /Dni/ })
+    const textarea = screen.getByRole('textbox', { name: 'Transcription' })
+
+    // Open via tag chip -> focus moves inside the popover.
+    chip.focus()
+    fireEvent.click(chip)
+    const dialog = screen.getByRole('dialog')
+    expect(dialog.contains(document.activeElement)).toBe(true)
+
+    // Escape closes popover and restores focus to the triggering chip.
+    fireEvent.keyDown(document, { key: 'Escape' })
+    expect(screen.queryByRole('dialog')).not.toBeInTheDocument()
+    expect(chip).toHaveFocus()
+
+    // Reopen via chip and Apply -> restores focus to the chip.
+    chip.focus()
+    fireEvent.click(chip)
+    fireEvent.click(screen.getByRole('button', { name: /Applica|Apply/i }))
+    await waitFor(() => {
+      expect(screen.queryByRole('dialog')).not.toBeInTheDocument()
+    })
+    expect(chip).toHaveFocus()
+
+    // Reopen via chip and Delete -> chip is removed, focus falls back to the textarea.
+    chip.focus()
+    fireEvent.click(chip)
+    const popoverDialog = screen.getByRole('dialog')
+    fireEvent.click(within(popoverDialog).getByRole('button', { name: /Rimuovi tag|Remove tag/i }))
+    await waitFor(() => {
+      expect(screen.queryByRole('dialog')).not.toBeInTheDocument()
+    })
+    expect(textarea).toHaveFocus()
+  })
+
+  it('does not steal focus during keyboard textarea selection and keeps focus in textarea on Escape', () => {
+    render(
+      <TaggedTextEditor
+        value="Anno Dni 1642"
+        tags={[]}
+        onChange={() => {}}
+        ariaLabel="Transcription"
+        onCreateTag={vi.fn().mockResolvedValue({})}
+      />,
+    )
+
+    const textarea = screen.getByRole('textbox', { name: 'Transcription' }) as HTMLTextAreaElement
+    textarea.focus()
+    textarea.setSelectionRange(5, 8)
+    fireEvent.select(textarea)
+
+    expect(screen.getByRole('dialog')).toBeInTheDocument()
+    expect(textarea).toHaveFocus()
+
+    // Pressing Escape (keydown + keyup) closes the popover and keeps focus in the textarea.
+    fireEvent.keyDown(textarea, { key: 'Escape' })
+    fireEvent.keyUp(textarea, { key: 'Escape' })
+    expect(screen.queryByRole('dialog')).not.toBeInTheDocument()
+    expect(textarea).toHaveFocus()
   })
 
   it('propagates dir to backdrop, textarea, and tag snippet spans and syncs RTL scrollLeft', () => {

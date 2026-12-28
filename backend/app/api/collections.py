@@ -5,7 +5,7 @@ from __future__ import annotations
 import sqlite3
 from typing import Annotated, Literal
 
-from fastapi import APIRouter, Depends, Query, Request
+from fastapi import APIRouter, Depends, Query
 from pydantic import BaseModel, Field, StringConstraints
 
 from ..adapters import collections as collectionstore
@@ -62,7 +62,6 @@ def list_collections(project_id: int, _auth: ResourceRead) -> dict:
 def create_collection(
     project_id: int,
     payload: CollectionIn,
-    request: Request,
     _auth: ResourceWrite,
 ) -> dict:
     _project_or_404(project_id)

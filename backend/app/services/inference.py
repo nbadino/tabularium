@@ -368,7 +368,7 @@ def _repair_xiaomi_layout_regions(layout_page: Image.Image, regions: list[dict])
                         merged[prev_t_idx]["bbox"] = cand
                         continue
         merged.append(r)
-    return _join_side_by_side_tables(layout_page, merged)
+    return _join_side_by_side_tables(merged)
 
 
 def _covered(inner: list, outer: list) -> float:
@@ -378,7 +378,7 @@ def _covered(inner: list, outer: list) -> float:
     return w * h / max(1, (inner[2] - inner[0]) * (inner[3] - inner[1]))
 
 
-def _join_side_by_side_tables(layout_page: Image.Image, regions: list[dict]) -> list[dict]:
+def _join_side_by_side_tables(regions: list[dict]) -> list[dict]:
     """Rejoin a register `PP-DocLayoutV3` cut into side-by-side halves.
 
     On bound volumes the detector reads one borderless register as a left half (name to
@@ -1289,7 +1289,6 @@ class VllmClient:
             stream=stream_response,
             system_prompt=getattr(self.adapter, "system_prompt", None),
             sampling=sampling,
-            adapter_id=self.adapter.adapter_id,
         )
         request_overrides = getattr(self.adapter, "request_overrides", None)
         if callable(request_overrides):
@@ -1652,7 +1651,6 @@ class VllmClient:
             stream=True,
             system_prompt=getattr(self.adapter, "system_prompt", None),
             sampling=self._sampling_for("end2end"),
-            adapter_id=self.adapter.adapter_id,
         )
         overrides = getattr(self.adapter, "document_request_overrides", None)
         payload.update(overrides(pages) if callable(overrides) else {})

@@ -105,7 +105,6 @@ def start_import(
 @router.get("/api/projects/{project_id}/iiif/jobs")
 def list_import_jobs(
     project_id: int,
-    request: Request,
     _auth: ResourceRead,
 ) -> dict:
     from .projects import _get_project_or_404  # noqa: PLC0415
@@ -118,7 +117,6 @@ def list_import_jobs(
 def import_job(
     project_id: int,
     job_id: str,
-    request: Request,
     _auth: ResourceRead,
 ) -> dict:
     return _registry.get(project_id, job_id)
@@ -128,7 +126,6 @@ def import_job(
 def cancel_import(
     project_id: int,
     job_id: str,
-    request: Request,
     _auth: ResourceWrite,
 ) -> dict:
     """Stop after the page being downloaded. The pages already imported stay."""
