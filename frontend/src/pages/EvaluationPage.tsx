@@ -232,6 +232,14 @@ export default function EvaluationPage() {
     try {
       await apiPost(`/models/${encodeURIComponent(inference.adapterId)}/serve/start`, {})
       if (!mountedRef.current) return
+      // The outcome of an earlier start must not end this one.
+      queryClient.removeQueries({
+        queryKey: queryKeys.evaluationLocalStart(
+          inference.adapterId,
+          inference.url,
+          inference.model,
+        ),
+      })
       setLocalStartPolling(true)
     } catch (e) {
       if (!mountedRef.current) return
@@ -262,8 +270,13 @@ export default function EvaluationPage() {
         with_text: withText,
         limit: 50,
       })
+      // The cached status is still the one before this run: replace it, or it would end the run
+      // on screen and bring the old report back until the next poll.
+      const queryKey = queryKeys.evaluationStatus(projectId)
+      await queryClient.cancelQueries({ queryKey })
+      queryClient.setQueryData<EvalStatus>(queryKey, { state: 'running' })
       setRunning(true)
-      void queryClient.invalidateQueries({ queryKey: queryKeys.evaluationStatus(projectId) })
+      void queryClient.invalidateQueries({ queryKey })
     } catch (e) {
       setError(e)
     }
@@ -300,8 +313,12 @@ export default function EvaluationPage() {
       return
     }
     if (status.state === 'done' && status.report) {
-      setReport(status.report)
-      setSelPage(status.report.pages[0] ?? null)
+      const next = status.report
+      setReport(next)
+      // The status is read again on focus: the page being looked at stays open.
+      setSelPage(
+        (cur) => next.pages.find((p) => p.page_id === cur?.page_id) ?? next.pages[0] ?? null,
+      )
     } else if (status.state === 'error' && running) {
       setError(new Error(status.error ?? ''))
     }

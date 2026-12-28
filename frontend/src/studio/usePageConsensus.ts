@@ -5,7 +5,7 @@
  *
  * What the person does with it is in `useConsensusReview`.
  */
-import { useQuery } from '@tanstack/react-query'
+import { useQuery, useQueryClient } from '@tanstack/react-query'
 import { useEffect, useRef, useState } from 'react'
 import { onConsensusDecision } from '../app/live'
 import { apiGet, apiPost } from '../lib/api'
@@ -63,19 +63,16 @@ export function usePageConsensus({
   projectId: number | ''
   onError: (error: unknown) => void
 }) {
-  const [consensus, setConsensus] = useState<PageConsensus | null>(null)
+  const queryClient = useQueryClient()
   const [resolved, setResolved] = useState<Set<number>>(() => new Set())
   const [decisions, setDecisions] = useState<ConsensusDecision[]>([])
   const onErrorRef = useRef(onError)
   onErrorRef.current = onError
 
-  useEffect(() => {
-    setConsensus(null)
-  }, [page?.id, projectId])
-
   // The comparison is read even with the mode off: the content says the page has one.
-  const consensusQuery = useQuery({
-    queryKey: queryKeys.pageConsensus(page?.id ?? -1, projectId),
+  const queryKey = queryKeys.pageConsensus(page?.id ?? -1, projectId)
+  const consensusQuery = useQuery<PageConsensus | null>({
+    queryKey,
     enabled: Boolean(page),
     retry: false,
     queryFn: ({ signal }) => fetchConsensus(page!.id, projectId, signal),
@@ -88,22 +85,18 @@ export function usePageConsensus({
     ...POLLING_QUERY_DEFAULTS,
   })
 
+  const consensus = consensusQuery.data ?? null
+  /** Replaces what is known of the open page; a read already on its way must not undo it. */
+  const setConsensus = async (next: PageConsensus | null) => {
+    await queryClient.cancelQueries({ queryKey })
+    queryClient.setQueryData(queryKey, next)
+  }
+
   useEffect(() => {
-    if (!page) return
-    if (consensusQuery.errorUpdatedAt > consensusQuery.dataUpdatedAt && consensusQuery.error) {
+    if (page && consensusQuery.errorUpdatedAt > consensusQuery.dataUpdatedAt) {
       onErrorRef.current(consensusQuery.error)
-      return
     }
-    if (consensusQuery.data && consensusQuery.dataUpdatedAt > 0) {
-      setConsensus(consensusQuery.data)
-    }
-  }, [
-    page,
-    consensusQuery.data,
-    consensusQuery.dataUpdatedAt,
-    consensusQuery.error,
-    consensusQuery.errorUpdatedAt,
-  ])
+  }, [page?.id, consensusQuery.dataUpdatedAt, consensusQuery.error, consensusQuery.errorUpdatedAt])
 
   const loading = Boolean(page) && consensusQuery.isFetching
 

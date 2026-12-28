@@ -59,7 +59,14 @@ export default function ReviewQueuePage() {
       unassignedOnly,
   )
 
-  const [error, setError] = useState<unknown>(null)
+  const [loadError, setLoadError] = useState<unknown>(null)
+  // Apart from the queue's own error: a queue read again must not erase why an action failed.
+  const [actionError, setActionError] = useState<unknown>(null)
+  const error = actionError ?? loadError
+  const dismissError = () => {
+    setLoadError(null)
+    setActionError(null)
+  }
   const [limit, setLimit] = useState(BATCH)
 
   const [project, setProject] = useState<Project | null>(null)
@@ -109,11 +116,13 @@ export default function ReviewQueuePage() {
     selectionAnchorRef.current = null
     setBatchNotice(null)
     setBatchSkipped([])
+    setActionError(null)
   }, [projectId])
 
   useEffect(() => {
     setSelected(new Set())
     selectionAnchorRef.current = null
+    setActionError(null)
     setLimit(BATCH)
   }, [queryString])
 
@@ -172,9 +181,9 @@ export default function ReviewQueuePage() {
       reviewQueueQuery.errorUpdatedAt > reviewQueueQuery.dataUpdatedAt &&
       reviewQueueQuery.error
     ) {
-      setError(reviewQueueQuery.error)
+      setLoadError(reviewQueueQuery.error)
     } else if (reviewQueueQuery.dataUpdatedAt > 0 && !reviewQueueQuery.isError) {
-      setError(null)
+      setLoadError(null)
     }
   }, [
     reviewQueueQuery.dataUpdatedAt,
@@ -251,7 +260,7 @@ export default function ReviewQueuePage() {
     setBatchBusy(true)
     setBatchNotice(null)
     setBatchSkipped([])
-    setError(null)
+    setActionError(null)
     try {
       const res = await apiPost<BulkWorkReport>(`/projects/${projectId}/pages/bulk-work`, {
         page_ids: selectedItems.map((i) => i.page_id),
@@ -275,7 +284,7 @@ export default function ReviewQueuePage() {
       }
       void reviewQueueQuery.refetch()
     } catch (e) {
-      setError(e)
+      setActionError(e)
     } finally {
       setBatchBusy(false)
     }
@@ -287,7 +296,7 @@ export default function ReviewQueuePage() {
     setBatchBusy(true)
     setBatchNotice(null)
     setBatchSkipped([])
-    setError(null)
+    setActionError(null)
     try {
       const res = await apiPost<BatchApproveReport>(`/projects/${projectId}/pages/approve`, {
         page_ids: pageIds,
@@ -309,7 +318,7 @@ export default function ReviewQueuePage() {
       }
       void reviewQueueQuery.refetch()
     } catch (e) {
-      setError(e)
+      setActionError(e)
     } finally {
       setBatchBusy(false)
     }
@@ -490,11 +499,11 @@ export default function ReviewQueuePage() {
         <ErrorNotice
           error={error}
           onRetry={() => {
-            setError(null)
+            dismissError()
             void reviewQueueQuery.refetch()
           }}
           retrying={loading}
-          onDismiss={queue ? () => setError(null) : undefined}
+          onDismiss={queue ? dismissError : undefined}
         />
       )}
 
