@@ -166,8 +166,8 @@ def delete_page_annotations(
 def list_page_revisions(
     page_id: int,
     _auth: ResourceRead,
-    limit: int = Query(default=200, ge=1, le=500),
-    offset: int = Query(default=0, ge=0),
+    limit: Annotated[int, Query(ge=1, le=500)] = 200,
+    offset: Annotated[int, Query(ge=0)] = 0,
 ) -> PageRevisionListOut:
     """List persisted page revision snapshots newest first."""
     return revisionsvc.list_page_revisions(page_id, limit=limit, offset=offset)
