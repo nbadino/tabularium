@@ -796,3 +796,227 @@ describe('split tool, multi-select, and merge', () => {
     expect(serverRows.size).toBe(4)
   })
 })
+
+describe('useAnnotationState — atomic batch mutations', () => {
+  it('deleteBlocks removes multiple blocks in one undo step, persists all deleted_ids, and restores blocks + table grids on undo', async () => {
+    let nextServerId = 200
+    const serverRows = new Map<number, BlockOut>()
+    const savedGrids = new Map<number, { rows: number; cols: number; cells: unknown[] }>()
+    const putBodies: Array<{ deleted_ids?: number[]; items?: unknown[] }> = []
+
+    apiGet.mockImplementation(async (path: string) => {
+      const m = /^\/blocks\/(\d+)\/table$/.exec(path)
+      if (m) {
+        return { grid: savedGrids.get(Number(m[1])) ?? null }
+      }
+      return {}
+    })
+
+    apiPut.mockImplementation(async (path: string, body: unknown) => {
+      const tableMatch = /^\/blocks\/(\d+)\/table/.exec(path)
+      if (tableMatch) {
+        savedGrids.set(
+          Number(tableMatch[1]),
+          body as { rows: number; cols: number; cells: unknown[] },
+        )
+        return { annotation_revision: 99 }
+      }
+      const payload = body as {
+        deleted_ids?: number[]
+        items: Array<{
+          id?: number
+          label: string
+          kind: 'rect' | 'polygon'
+          points: number[][]
+          content: string
+          order_idx?: number | null
+          confirmed?: boolean
+        }>
+      }
+      putBodies.push({ deleted_ids: payload.deleted_ids, items: payload.items })
+      for (const delId of payload.deleted_ids ?? []) {
+        serverRows.delete(delId)
+        savedGrids.delete(delId)
+      }
+      const assigned: number[] = []
+      for (const item of payload.items) {
+        const sid = item.id ?? nextServerId++
+        assigned.push(sid)
+        serverRows.set(sid, { ...blockOut(sid), ...item, id: sid } as unknown as BlockOut)
+      }
+      return {
+        items: [...serverRows.values()],
+        assigned_ids: assigned,
+        annotation_revision: putBodies.length,
+      }
+    })
+
+    const { result } = renderHook(() => useAnnotationState(page(1), 1, []))
+    act(() => {
+      result.current.addBlock({
+        kind: 'rect',
+        points: [
+          { x: 10, y: 10 },
+          { x: 100, y: 40 },
+        ],
+        label: 'Text',
+      })
+      result.current.addBlock({
+        kind: 'rect',
+        points: [
+          { x: 10, y: 50 },
+          { x: 100, y: 90 },
+        ],
+        label: 'Table',
+      })
+      result.current.addBlock({
+        kind: 'rect',
+        points: [
+          { x: 10, y: 100 },
+          { x: 100, y: 140 },
+        ],
+        label: 'Text',
+      })
+      result.current.addBlock({
+        kind: 'rect',
+        points: [
+          { x: 10, y: 150 },
+          { x: 100, y: 190 },
+        ],
+        label: 'Header',
+      })
+    })
+    await act(() => result.current.flush())
+
+    const [b1, bTable, b3, bKeep] = result.current.blocks
+    expect(b1.serverId).not.toBeNull()
+    expect(bTable.serverId).not.toBeNull()
+    expect(b3.serverId).not.toBeNull()
+    savedGrids.set(bTable.serverId!, { rows: 2, cols: 2, cells: [{ r: 0, c: 0, text: 'val' }] })
+
+    act(() => {
+      result.current.selectBlock(b1.id)
+      result.current.selectBlock(bTable.id, { toggle: true })
+      result.current.selectBlock(b3.id, { toggle: true })
+    })
+
+    let step: number | null = null
+    act(() => {
+      step = result.current.deleteBlocks([b1.id, bTable.id, b3.id])
+    })
+    expect(step).not.toBeNull()
+    expect(result.current.lastStep).toBe(step)
+    expect(result.current.blocks.map((b) => b.id)).toEqual([bKeep.id])
+    expect(result.current.selectedIds).toEqual([])
+    expect(result.current.dirty).toBe(true)
+
+    await act(() => result.current.flush())
+    const delPut = putBodies[putBodies.length - 1]
+    expect(delPut.deleted_ids).toEqual(
+      expect.arrayContaining([b1.serverId!, bTable.serverId!, b3.serverId!]),
+    )
+    expect(serverRows.size).toBe(1)
+
+    // Single undo restores all three deleted blocks and autosave restores the stashed table grid
+    act(() => result.current.undo())
+    expect(result.current.blocks).toHaveLength(4)
+    await act(() => result.current.flush())
+    expect(serverRows.size).toBe(4)
+    const restoredTable = result.current.blocks.find((b) => b.id === bTable.id)!
+    expect(restoredTable.serverId).not.toBeNull()
+    expect(savedGrids.get(restoredTable.serverId!)).toEqual({
+      rows: 2,
+      cols: 2,
+      cells: [{ r: 0, c: 0, text: 'val' }],
+    })
+  })
+
+  it('setBlocksLabel, setBlocksConfirmed, and translateBlocks each record one atomic undo step and keep selection', () => {
+    const { result } = renderHook(() => useAnnotationState(page(1), 1, []))
+    act(() => {
+      result.current.addBlock({
+        kind: 'rect',
+        points: [
+          { x: 10, y: 10 },
+          { x: 60, y: 40 },
+        ],
+        label: 'Text',
+      })
+      result.current.addBlock({
+        kind: 'rect',
+        points: [
+          { x: 70, y: 10 },
+          { x: 120, y: 40 },
+        ],
+        label: 'Marginalia',
+      })
+      result.current.addBlock({
+        kind: 'rect',
+        points: [
+          { x: 10, y: 60 },
+          { x: 60, y: 90 },
+        ],
+        label: 'Text',
+      })
+    })
+    const [b1, b2, b3] = result.current.blocks.map((b) => b.id)
+    act(() => {
+      result.current.selectBlock(b1)
+      result.current.selectBlock(b2, { toggle: true })
+    })
+
+    // Bulk class change
+    act(() => {
+      expect(result.current.setBlocksLabel([b1, b2], 'Header')).toBe(2)
+    })
+    expect(result.current.blocks.find((b) => b.id === b1)?.label).toBe('Header')
+    expect(result.current.blocks.find((b) => b.id === b2)?.label).toBe('Header')
+    expect(result.current.blocks.find((b) => b.id === b3)?.label).toBe('Text')
+    expect(result.current.selectedIds).toEqual([b1, b2])
+
+    // Bulk confirm
+    act(() => {
+      expect(result.current.setBlocksConfirmed([b1, b2], true)).toBe(2)
+    })
+    expect(result.current.blocks.find((b) => b.id === b1)?.confirmed).toBe(true)
+    expect(result.current.blocks.find((b) => b.id === b2)?.confirmed).toBe(true)
+    expect(result.current.blocks.find((b) => b.id === b3)?.confirmed).toBe(false)
+    expect(result.current.selectedIds).toEqual([b1, b2])
+
+    // Bulk translate with union clamping against page bounds { w: 130, h: 100 }
+    // Union box is x: 10..120 (max dx = +10), y: 10..40 (max dy = +60)
+    act(() => {
+      const moved = result.current.translateBlocks([b1, b2], 50, -30, { w: 130, h: 100 })
+      expect(moved).toEqual({ dx: 10, dy: -10, movedIds: [b1, b2] })
+    })
+    expect(result.current.blocks.find((b) => b.id === b1)?.points).toEqual([
+      { x: 20, y: 0 },
+      { x: 70, y: 30 },
+    ])
+    expect(result.current.blocks.find((b) => b.id === b2)?.points).toEqual([
+      { x: 80, y: 0 },
+      { x: 130, y: 30 },
+    ])
+
+    // Undo step 1: reverts bulk translate for both blocks at once
+    act(() => result.current.undo())
+    expect(result.current.blocks.find((b) => b.id === b1)?.points).toEqual([
+      { x: 10, y: 10 },
+      { x: 60, y: 40 },
+    ])
+    expect(result.current.blocks.find((b) => b.id === b2)?.points).toEqual([
+      { x: 70, y: 10 },
+      { x: 120, y: 40 },
+    ])
+
+    // Undo step 2: reverts bulk confirm for both blocks at once
+    act(() => result.current.undo())
+    expect(result.current.blocks.find((b) => b.id === b1)?.confirmed).toBe(false)
+    expect(result.current.blocks.find((b) => b.id === b2)?.confirmed).toBe(false)
+
+    // Undo step 3: reverts bulk class change for both blocks at once
+    act(() => result.current.undo())
+    expect(result.current.blocks.find((b) => b.id === b1)?.label).toBe('Text')
+    expect(result.current.blocks.find((b) => b.id === b2)?.label).toBe('Marginalia')
+  })
+})
