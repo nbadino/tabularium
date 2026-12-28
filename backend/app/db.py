@@ -16,7 +16,7 @@ from contextlib import closing
 
 from . import config
 
-SCHEMA_VERSION = "40"
+SCHEMA_VERSION = "41"
 
 _SCHEMA = """
 CREATE TABLE IF NOT EXISTS meta (
@@ -131,6 +131,35 @@ CREATE TABLE IF NOT EXISTS quality_audit_cells (
 
 CREATE INDEX IF NOT EXISTS idx_quality_audit_cells_audit ON quality_audit_cells(audit_id);
 CREATE INDEX IF NOT EXISTS idx_quality_audit_cells_page ON quality_audit_cells(page_id);
+
+CREATE TABLE IF NOT EXISTS project_entities (
+    id             INTEGER PRIMARY KEY AUTOINCREMENT,
+    project_id     INTEGER NOT NULL REFERENCES projects(id) ON DELETE CASCADE,
+    kind           TEXT    NOT NULL,
+    canonical_name TEXT    NOT NULL,
+    external_id    TEXT,
+    authority      TEXT,
+    notes          TEXT,
+    created_by     INTEGER,
+    created_at     TEXT    NOT NULL
+);
+
+CREATE INDEX IF NOT EXISTS idx_project_entities_project ON project_entities(project_id);
+
+CREATE TABLE IF NOT EXISTS entity_mentions (
+    id           INTEGER PRIMARY KEY AUTOINCREMENT,
+    project_id   INTEGER NOT NULL REFERENCES projects(id) ON DELETE CASCADE,
+    column_name  TEXT    NOT NULL,
+    mention_norm TEXT    NOT NULL,
+    mention_raw  TEXT    NOT NULL,
+    entity_id    INTEGER REFERENCES project_entities(id) ON DELETE SET NULL,
+    status       TEXT    NOT NULL,
+    decided_by   INTEGER,
+    decided_at   TEXT    NOT NULL,
+    UNIQUE(project_id, column_name, mention_norm)
+);
+
+CREATE INDEX IF NOT EXISTS idx_entity_mentions_project ON entity_mentions(project_id);
 
 CREATE TABLE IF NOT EXISTS page_reviews (
     id         INTEGER PRIMARY KEY AUTOINCREMENT,
@@ -962,6 +991,37 @@ _MIGRATIONS: list[tuple[str, str]] = [
         );
         CREATE INDEX IF NOT EXISTS idx_quality_audit_cells_audit ON quality_audit_cells(audit_id);
         CREATE INDEX IF NOT EXISTS idx_quality_audit_cells_page ON quality_audit_cells(page_id);
+    """,
+    ),
+    # Entity layer: project-scoped canonical entities and explicit mention links (no auto-confirmation).
+    (
+        "41",
+        """
+        CREATE TABLE IF NOT EXISTS project_entities (
+            id             INTEGER PRIMARY KEY AUTOINCREMENT,
+            project_id     INTEGER NOT NULL REFERENCES projects(id) ON DELETE CASCADE,
+            kind           TEXT    NOT NULL,
+            canonical_name TEXT    NOT NULL,
+            external_id    TEXT,
+            authority      TEXT,
+            notes          TEXT,
+            created_by     INTEGER,
+            created_at     TEXT    NOT NULL
+        );
+        CREATE INDEX IF NOT EXISTS idx_project_entities_project ON project_entities(project_id);
+        CREATE TABLE IF NOT EXISTS entity_mentions (
+            id           INTEGER PRIMARY KEY AUTOINCREMENT,
+            project_id   INTEGER NOT NULL REFERENCES projects(id) ON DELETE CASCADE,
+            column_name  TEXT    NOT NULL,
+            mention_norm TEXT    NOT NULL,
+            mention_raw  TEXT    NOT NULL,
+            entity_id    INTEGER REFERENCES project_entities(id) ON DELETE SET NULL,
+            status       TEXT    NOT NULL,
+            decided_by   INTEGER,
+            decided_at   TEXT    NOT NULL,
+            UNIQUE(project_id, column_name, mention_norm)
+        );
+        CREATE INDEX IF NOT EXISTS idx_entity_mentions_project ON entity_mentions(project_id);
     """,
     ),
 ]

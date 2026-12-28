@@ -775,6 +775,55 @@ export interface ManualCellValue {
   decided_at: string
 }
 
+export type EntityKind = 'place' | 'person' | 'vessel' | 'organization' | 'commodity' | 'other'
+export type EntityAuthority = 'wikidata' | 'geonames' | 'viaf' | 'custom'
+export type EntityMentionStatus = 'confirmed' | 'rejected' | 'suggested' | 'unresolved'
+
+export interface ProjectEntity {
+  id: number
+  project_id: number
+  kind: EntityKind
+  canonical_name: string
+  external_id: string | null
+  authority: EntityAuthority | null
+  notes: string | null
+  entity_ref: string
+  created_by: number | null
+  created_at: string
+}
+
+export interface EntityCandidate {
+  entity_id: number
+  canonical_name: string
+  kind: EntityKind
+  entity_ref: string
+  score: number
+  exact: boolean
+}
+
+export interface EntityMentionSummary {
+  column_name: string
+  kind: EntityKind
+  mention_norm: string
+  mention_raw: string
+  count: number
+  status: EntityMentionStatus
+  entity_id: number | null
+  canonical_name: string | null
+  entity_ref: string | null
+  candidates: EntityCandidate[]
+}
+
+export interface SeriesEntities {
+  series_id: string
+  columns: string[]
+  entity_columns: Record<string, EntityKind>
+  entities: ProjectEntity[]
+  mentions: EntityMentionSummary[]
+  confirmed_count: number
+  pending_count: number
+}
+
 export interface TableSeriesPreview {
   columns: string[]
   rows: {
@@ -788,9 +837,12 @@ export interface TableSeriesPreview {
     cells: string[]
     values?: string[]
     rules?: string[]
+    entities?: string[]
+    entity_ids?: string[]
   }[]
   value_columns?: string[]
   value_rules?: Record<string, ColumnValueRule>
+  entity_columns?: Record<string, EntityKind>
 }
 
 export interface TableSeriesListResponse {

@@ -504,6 +504,13 @@ _IT: dict[str, str] = {
     "audit_invalid_stratify": "modalità di stratificazione non valida",
     "audit_invalid_verdict": "esito di risoluzione non valido",
     "audit_cell_not_disagreement": "questa cella non presenta una discrepanza da risolvere",
+    "entity_confirm_requires_entity": "scegli o crea un’entità prima di confermare la menzione",
+    "entity_invalid_authority": "autorità non valida per l’entità: {authority}",
+    "entity_invalid_kind": "tipo di entità non valido: {kind}",
+    "entity_invalid_status": "azione non valida per la menzione: {status}",
+    "entity_mention_empty": "la menzione non può essere vuota",
+    "entity_name_empty": "il nome canonico dell’entità non può essere vuoto",
+    "entity_not_found": "entità non trovata nel progetto",
 }
 
 _EN: dict[str, str] = {
@@ -972,6 +979,13 @@ _EN: dict[str, str] = {
     "audit_invalid_stratify": "unsupported stratification mode",
     "audit_invalid_verdict": "invalid settlement verdict",
     "audit_cell_not_disagreement": "this cell is not a disagreement to settle",
+    "entity_confirm_requires_entity": "choose or create an entity before confirming a mention",
+    "entity_invalid_authority": "invalid entity authority: {authority}",
+    "entity_invalid_kind": "invalid entity kind: {kind}",
+    "entity_invalid_status": "invalid mention action: {status}",
+    "entity_mention_empty": "mention cannot be empty",
+    "entity_name_empty": "entity canonical name cannot be empty",
+    "entity_not_found": "entity not found in project",
 }
 
 _FR: dict[str, str] = {
@@ -1440,6 +1454,13 @@ _FR: dict[str, str] = {
     "audit_invalid_stratify": "mode de stratification non pris en charge",
     "audit_invalid_verdict": "verdict de résolution invalide",
     "audit_cell_not_disagreement": "cette cellule ne présente pas de désaccord à trancher",
+    "entity_confirm_requires_entity": "choisissez ou créez une entité avant de confirmer la mention",
+    "entity_invalid_authority": "autorité non valide pour l’entité : {authority}",
+    "entity_invalid_kind": "type d’entité non valide : {kind}",
+    "entity_invalid_status": "action non valide pour la mention : {status}",
+    "entity_mention_empty": "la mention ne peut pas être vide",
+    "entity_name_empty": "le nom canonique de l’entité ne peut pas être vide",
+    "entity_not_found": "entité introuvable dans le projet",
 }
 
 CATALOG: dict[str, dict[str, str]] = {"it": _IT, "en": _EN, "fr": _FR}

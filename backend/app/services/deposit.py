@@ -28,9 +28,11 @@ from ..adapters import cell_values as cellvaluestore
 from ..adapters import pages as pagestore
 from ..adapters import projects as projectstore
 from ..adapters import runs as runstore
+from ..domain import entities as entity_domain
 from ..domain import table_series as domain
 from ..domain import values as value_domain
 from ..errors import AppError
+from . import entities as entity_service
 from . import quality_audit, table_series, value_layer
 from .table_checks import check_grid
 
@@ -85,6 +87,18 @@ AUDIT_COLUMNS = (
     ("illegible", "boolean", "Whether the auditor marked the print illegible"),
     ("verdict", "string", "Settlement outcome (match, dataset_wrong, auditor_misread, ambiguous)"),
     ("read_at", "string", "UTC timestamp when the blind reading was recorded"),
+)
+ENTITIES_COLUMNS = (
+    (
+        "entity_id",
+        "string",
+        "Stable entity identifier matching *_entity_id columns (authority:id or entity:id)",
+    ),
+    ("kind", "string", "Entity kind (place, person, vessel, organization, commodity, other)"),
+    ("canonical_name", "string", "Canonical name assigned in the project"),
+    ("authority", "string", "External authority vocabulary (wikidata, geonames, viaf, custom)"),
+    ("external_id", "string", "Identifier in the external authority"),
+    ("notes", "string", "Editorial notes recorded for this entity"),
 )
 NO_AUDIT = (
     "No random sample of cells was checked against the scans, so the error rate is not known."
@@ -142,6 +156,7 @@ class _Table:
         number: int,
         series: domain.Series,
         rules: dict[str, value_domain.ColumnRule] | None = None,
+        entity_columns: dict[str, str] | None = None,
     ):
         titles = _slug("-".join(series.titles))
         self.name = f"table-{number:02d}" + (f"-{titles}" if titles else "")
@@ -151,6 +166,12 @@ class _Table:
         self.active_rules = (
             {col: rules[col] for col in self.columns if col in rules} if rules else {}
         )
+        self.active_entity_columns = (
+            {col: entity_columns[col] for col in self.columns if col in entity_columns}
+            if entity_columns
+            else {}
+        )
+        self.needs_buffer = bool(self.active_rules or self.active_entity_columns)
         self.continuation_ids = {s.block_id for s in series.continuations}
         self.export_columns: list[str] = []
         for col in self.columns:
@@ -158,9 +179,14 @@ class _Table:
             if col in self.active_rules:
                 self.export_columns.append(f"{col}_value")
                 self.export_columns.append(f"{col}_rule")
+            if col in self.active_entity_columns:
+                self.export_columns.append(f"{col}_entity")
+                self.export_columns.append(f"{col}_entity_id")
         self.rows = self.tables = self.verified = 0
         self._buffered: list[tuple[dict[str, Any], value_domain.RowInput]] = []
         self._evaluated: list[dict[str, value_domain.EvaluatedCell]] = []
+        self._resolved_entities: list[dict[str, tuple[str | None, str | None]]] = []
+        self.used_entity_ids: set[int] = set()
         self._finalized = False
         with self.path.open("w", encoding="utf-8", newline="") as out:
             csv.writer(out).writerow([*self.reserved, *self.export_columns])
@@ -170,7 +196,7 @@ class _Table:
         self.tables += 1
         self.verified += verified
         width = len(self.columns)
-        if not self.active_rules:
+        if not self.needs_buffer:
             with self.path.open("a", encoding="utf-8", newline="") as out:
                 writer = csv.writer(out)
                 for number, cells in domain.data_rows(shape, grid):
@@ -211,18 +237,45 @@ class _Table:
             )
             self.rows += 1
 
-    def finalize(self, manual_values: dict[tuple[int, int, int], dict[str, Any]]) -> None:
-        if self._finalized or not self.active_rules:
+    def finalize(
+        self,
+        manual_values: dict[tuple[int, int, int], dict[str, Any]],
+        confirmed_links: dict[tuple[str, str], dict[str, Any]] | None = None,
+        entities_by_id: dict[int, dict[str, Any]] | None = None,
+    ) -> None:
+        if self._finalized or not self.needs_buffer:
             return
-        self._evaluated = value_domain.evaluate_rows(
-            self.columns,
-            self.active_rules,
-            [item[1] for item in self._buffered],
-            manual_values,
-        )
+        if self.active_rules:
+            self._evaluated = value_domain.evaluate_rows(
+                self.columns,
+                self.active_rules,
+                [item[1] for item in self._buffered],
+                manual_values,
+            )
+        else:
+            self._evaluated = [{} for _ in self._buffered]
+        links = confirmed_links or {}
+        ents = entities_by_id or {}
+        self._resolved_entities = []
+        for meta, _ in self._buffered:
+            resolved_row: dict[str, tuple[str | None, str | None]] = {}
+            if self.active_entity_columns:
+                for idx, col in enumerate(self.columns):
+                    if col not in self.active_entity_columns:
+                        continue
+                    raw_text = meta["cells"][idx]
+                    canon, ref = entity_domain.resolve_cell_entity(raw_text, col, links, ents)
+                    resolved_row[col] = (canon, ref)
+                    if canon is not None:
+                        link = links.get((col, entity_domain.normalize_mention(raw_text)))
+                        if link is not None and link.get("entity_id") is not None:
+                            self.used_entity_ids.add(int(link["entity_id"]))
+            self._resolved_entities.append(resolved_row)
         with self.path.open("a", encoding="utf-8", newline="") as out:
             writer = csv.writer(out)
-            for (meta, _), eval_row in zip(self._buffered, self._evaluated):
+            for (meta, _), eval_row, ent_row in zip(
+                self._buffered, self._evaluated, self._resolved_entities
+            ):
                 record: list[Any] = [
                     meta["page_id"],
                     meta["block_id"],
@@ -235,6 +288,10 @@ class _Table:
                         cell = eval_row[col]
                         record.append(value_domain.format_value(cell.value))
                         record.append(cell.rule)
+                    if col in self.active_entity_columns:
+                        canon, ref = ent_row[col]
+                        record.append(canon or "")
+                        record.append(ref or "")
                 writer.writerow(record)
         self._finalized = True
 
@@ -245,7 +302,7 @@ class _Table:
 
         kinds = {"integer": pa.int64(), "boolean": pa.bool_()}
         path = self.path.with_suffix(".parquet")
-        if not self.active_rules:
+        if not self.needs_buffer:
             types = {name: kinds[kind] for name, kind, _ in ORIGIN} | {
                 name: pa.string() for name in self.columns
             }
@@ -267,9 +324,14 @@ class _Table:
                 val_type = pa.float64() if rule.type in _NUMERIC_RULE_TYPES else pa.string()
                 schema_fields.append((f"{col}_value", val_type))
                 schema_fields.append((f"{col}_rule", pa.string()))
+            if col in self.active_entity_columns:
+                schema_fields.append((f"{col}_entity", pa.string()))
+                schema_fields.append((f"{col}_entity_id", pa.string()))
         schema = pa.schema(schema_fields)
         data: dict[str, list[Any]] = {name: [] for name, _ in schema_fields}
-        for (meta, _), eval_row in zip(self._buffered, self._evaluated):
+        for (meta, _), eval_row, ent_row in zip(
+            self._buffered, self._evaluated, self._resolved_entities
+        ):
             data["page_id"].append(meta["page_id"])
             data["table_id"].append(meta["block_id"])
             data["table_row"].append(meta["table_row"])
@@ -293,6 +355,10 @@ class _Table:
                     else:
                         data[f"{col}_value"].append(str(cell.value))
                     data[f"{col}_rule"].append(cell.rule)
+                if col in self.active_entity_columns:
+                    canon, ref = ent_row[col]
+                    data[f"{col}_entity"].append(canon)
+                    data[f"{col}_entity_id"].append(ref)
         arrays = [pa.array(data[name], type=dtype) for name, dtype in schema_fields]
         pq.write_table(pa.Table.from_arrays(arrays, schema=schema), path)
         return path
@@ -360,6 +426,24 @@ def _write_audit_csv(path: Path, audit_entries: list[tuple[int, list[dict[str, A
                         cell.get("read_at") or "",
                     ]
                 )
+
+
+def _write_entities_csv(path: Path, entities: list[dict[str, Any]]) -> None:
+    """Write confirmed entities referenced in the deposited tables."""
+    with path.open("w", encoding="utf-8", newline="") as out:
+        writer = csv.writer(out)
+        writer.writerow([name for name, _, _ in ENTITIES_COLUMNS])
+        for entity in entities:
+            writer.writerow(
+                [
+                    entity_domain.entity_ref(entity),
+                    str(entity["kind"]),
+                    str(entity["canonical_name"]),
+                    str(entity.get("authority") or ""),
+                    str(entity.get("external_id") or ""),
+                    str(entity.get("notes") or ""),
+                ]
+            )
 
 
 def _sha256(path: Path) -> str:
@@ -522,6 +606,21 @@ def _readme(
                 "so every column of the source is text.",
             ]
         ),
+        *(
+            [
+                "",
+                "When entity resolution is configured for a column, `<column>_entity` and `<column>_entity_id` "
+                "columns follow it and are populated only for explicitly confirmed links (empty otherwise), "
+                "with `entityKind` declared in `datapackage.json`."
+                + (
+                    " Confirmed entities referenced in the tables are listed in `entities.csv`."
+                    if made.get("entities_count")
+                    else " No entity mentions have been confirmed yet, so `entities.csv` is omitted."
+                ),
+            ]
+            if any(t.active_entity_columns for t in tables)
+            else []
+        ),
         "",
         "## Quality",
         "",
@@ -585,8 +684,15 @@ def build(
     base = work / (_slug(meta["title"]) or f"project-{project_id}")
     (base / "tables").mkdir(parents=True)
     project_rules = value_layer.load_project_rules(project_id)
+    project_entity_columns = entity_service.load_project_entity_columns(project_id)
     tables = [
-        _Table(base / "tables", n, series, rules=project_rules)
+        _Table(
+            base / "tables",
+            n,
+            series,
+            rules=project_rules,
+            entity_columns=project_entity_columns,
+        )
         for n, series in enumerate(chosen, 1)
     ]
     target = {
@@ -609,14 +715,20 @@ def build(
         outcome = check_grid(grid)
         for key in ("passed", "failed", "misprints"):
             sums[key] += outcome[key]
-    if any(t.active_rules for t in tables):
+    confirmed_links: dict[tuple[str, str], dict[str, Any]] = {}
+    entities_by_id: dict[int, dict[str, Any]] = {}
+    if any(t.needs_buffer for t in tables):
         ruled_block_ids = [
             block_id for block_id, (table, _) in target.items() if table.active_rules
         ]
-        manual_values = cellvaluestore.get_for_blocks(ruled_block_ids)
+        manual_values = cellvaluestore.get_for_blocks(ruled_block_ids) if ruled_block_ids else {}
+        if any(t.active_entity_columns for t in tables):
+            confirmed_links, entities_by_id = entity_service.load_resolution_context(project_id)
         for table in tables:
-            if table.active_rules:
-                table.finalize(manual_values)
+            if table.needs_buffer:
+                table.finalize(manual_values, confirmed_links, entities_by_id)
+    used_entity_ids = sorted(set().union(*(t.used_entity_ids for t in tables)))
+    used_entities = [entities_by_id[eid] for eid in used_entity_ids if eid in entities_by_id]
     volumes = _write_pages(base / "pages.csv", project_id, pages)
 
     described = {name: meta["columns"].get(name) or {} for t in tables for name in t.columns}
@@ -705,6 +817,11 @@ def build(
             "misprints": sums["misprints"],
         },
         "error_rate_audit": error_rate_audit,
+        **(
+            {"entities_count": len(used_entities)}
+            if any(t.active_entity_columns for t in tables)
+            else {}
+        ),
     }
     resources = [
         _resource(
@@ -716,6 +833,21 @@ def build(
             {"primaryKey": "page_id"},
         )
     ]
+    if used_entities:
+        entities_csv = base / "entities.csv"
+        _write_entities_csv(entities_csv, used_entities)
+        refs = [entity_domain.entity_ref(e) for e in used_entities]
+        ent_keys = {"primaryKey": "entity_id"} if len(refs) == len(set(refs)) else {}
+        resources.append(
+            _resource(
+                entities_csv,
+                base,
+                "entities",
+                "Resolved entities",
+                _fields(ENTITIES_COLUMNS),
+                ent_keys,
+            )
+        )
     if audit_infos:
         audit_csv = base / "audit.csv"
         _write_audit_csv(
@@ -742,6 +874,7 @@ def build(
         for name in table.columns:
             text, unit = (described[name].get(key, "") for key in ("description", "unit"))
             rule = table.active_rules.get(name)
+            entity_kind = table.active_entity_columns.get(name)
             field_entry: dict[str, Any] = {
                 "name": name,
                 "type": "string",
@@ -750,6 +883,8 @@ def build(
             }
             if rule is not None:
                 field_entry["valueRule"] = value_domain.rule_to_dict(rule)
+            if entity_kind is not None:
+                field_entry["entityKind"] = entity_kind
             fields.append(field_entry)
             if rule is not None:
                 val_kind = (
@@ -772,6 +907,23 @@ def build(
                         "name": f"{name}_rule",
                         "type": "string",
                         "description": f"Rule that produced {name}_value (unread means no rule understood the cell)",
+                    }
+                )
+            if entity_kind is not None:
+                fields.append(
+                    {
+                        "name": f"{name}_entity",
+                        "type": "string",
+                        "description": f"Confirmed canonical entity name for {name} (empty when unconfirmed)",
+                        "entityKind": entity_kind,
+                    }
+                )
+                fields.append(
+                    {
+                        "name": f"{name}_entity_id",
+                        "type": "string",
+                        "description": f"Stable identifier of the confirmed entity for {name} (matches entities.csv)",
+                        "entityKind": entity_kind,
                     }
                 )
         resources.append(

@@ -17,6 +17,7 @@ from . import (
     consensus,
     datasets,
     deposit,
+    entities,
     evaluate,
     iiif,
     live,
@@ -71,5 +72,6 @@ def register_routers(app: FastAPI) -> None:
     app.include_router(table_series.router)
     app.include_router(value_layer.router)
     app.include_router(quality_audit.router)
+    app.include_router(entities.router)
     app.include_router(deposit.router)
     app.include_router(cloud.router)
