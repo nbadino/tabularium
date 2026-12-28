@@ -311,7 +311,6 @@ def openai_request(
     stream: bool,
     system_prompt: str | None = None,
     sampling: dict[str, Any] | None = None,
-    adapter_id: str | None = None,
 ) -> dict[str, Any]:
     """Body of an OpenAI-compatible chat completion.
 

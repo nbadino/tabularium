@@ -12,12 +12,15 @@ import asyncio
 import io
 import threading
 import time
+import zipfile
 
 import httpx
 from app.api import live as liveapi
 from app.api import models as modelsapi
+from app.api import xml_imports as xmlapi
+from app.db import connect
 from app.main import app
-from app.services import model_registry
+from app.services import model_registry, xml_import
 from PIL import Image
 
 
@@ -249,3 +252,145 @@ def test_page_live_offloads_auth_to_worker_thread(monkeypatch):
         and resolve_threads
     )
     assert auth_threads == [tid for tid in auth_threads if tid != loop_thread_id] and auth_threads
+
+
+def _make_page_xml_zip(num_pages: int, *, regions_per_page: int = 8) -> bytes:
+    buf = io.BytesIO()
+    with zipfile.ZipFile(buf, "w", zipfile.ZIP_DEFLATED) as zf:
+        for i in range(num_pages):
+            filename = f"folio_{i:04d}.png"
+            regions = "\n".join(
+                f'    <TextRegion id="r{j}" type="paragraph">'
+                f'<Coords points="10,{10 + j * 25} 380,{10 + j * 25} 380,{30 + j * 25} 10,{30 + j * 25}"/>'
+                f'<TextLine id="l{j}"><TextEquiv><Unicode>Line {j} on {filename}</Unicode></TextEquiv></TextLine>'
+                f"</TextRegion>"
+                for j in range(regions_per_page)
+            )
+            xml_bytes = (
+                '<?xml version="1.0" encoding="UTF-8"?>\n'
+                '<PcGts xmlns="http://schema.primaresearch.org/PAGE/gts/pagecontent/2019-07-15">\n'
+                f'  <Page imageFilename="{filename}" imageWidth="400" imageHeight="600">\n'
+                f"{regions}\n"
+                "  </Page>\n"
+                "</PcGts>\n"
+            ).encode("utf-8")
+            zf.writestr(f"folio_{i:04d}.xml", xml_bytes)
+    return buf.getvalue()
+
+
+def test_xml_import_preview_and_commit_do_not_block_event_loop(monkeypatch):
+    """Multi-page XML preview and commit offload blocking work so /api/health never stalls."""
+    num_pages = 12
+    archive = _make_page_xml_zip(num_pages)
+
+    orig_project_or_404 = xmlapi._project_or_404
+    orig_preview = xml_import.preview_import
+    orig_commit = xml_import.commit_import
+
+    loop_thread_id: int | None = None
+    project_check_threads: list[int] = []
+    preview_threads: list[int] = []
+    commit_threads: list[int] = []
+
+    def traced_project_or_404(project_id: int) -> None:
+        project_check_threads.append(threading.get_ident())
+        return orig_project_or_404(project_id)
+
+    def slowed_preview(project_id: int, uploads, *, lang: str = "en") -> dict:
+        preview_threads.append(threading.get_ident())
+        # Simulate heavy XML archive analysis (500 ms) that would stall the loop if run inline.
+        time.sleep(0.5)
+        return orig_preview(project_id, uploads, lang=lang)
+
+    def slowed_commit(project_id: int, uploads, *, mode="replace_drafts", lang: str = "en") -> dict:
+        commit_threads.append(threading.get_ident())
+        # Simulate heavy XML parsing + SQLite writes (500 ms) that would stall the loop if run inline.
+        time.sleep(0.5)
+        return orig_commit(project_id, uploads, mode=mode, lang=lang)
+
+    async def scenario() -> None:
+        nonlocal loop_thread_id
+        loop_thread_id = threading.get_ident()
+        async with app.router.lifespan_context(app):
+            transport = httpx.ASGITransport(app=app)
+            async with httpx.AsyncClient(transport=transport, base_url="http://test") as client:
+                created = await client.post("/api/projects", json={"name": "NonBlockingXmlImport"})
+                assert created.status_code == 201
+                project_id = created.json()["id"]
+
+                with connect() as conn:
+                    conn.executemany(
+                        "INSERT INTO pages (project_id, rel_path, abs_path, width, height, status) "
+                        "VALUES (?, ?, ?, 400, 600, 'new')",
+                        [
+                            (project_id, f"folio_{i:04d}.png", f"/tmp/fake/folio_{i:04d}.png")
+                            for i in range(num_pages)
+                        ],
+                    )
+
+                # Warm up FastAPI's one-time lazy route-dependant compilation so it does
+                # not skew the event-loop lag measurement on the first request to this route.
+                warmup_health = await client.get("/api/health")
+                assert warmup_health.status_code == 200
+                warmup_preview = await client.post(
+                    f"/api/projects/{project_id}/import-annotations/preview",
+                    files=[("files", ("warmup.zip", _make_page_xml_zip(1), "application/zip"))],
+                )
+                assert warmup_preview.status_code == 200, warmup_preview.text
+
+                monkeypatch.setattr(xmlapi, "_project_or_404", traced_project_or_404)
+                monkeypatch.setattr(xml_import, "preview_import", slowed_preview)
+                monkeypatch.setattr(xml_import, "commit_import", slowed_commit)
+
+                # 1. Preview endpoint must keep event loop and /api/health responsive.
+                stop_preview = asyncio.Event()
+                lag_task = asyncio.create_task(_measure_loop_lag(stop_preview))
+                health_task = asyncio.create_task(_probe_health(client, stop_preview))
+
+                prev_resp = await client.post(
+                    f"/api/projects/{project_id}/import-annotations/preview",
+                    files=[("files", ("batch.zip", archive, "application/zip"))],
+                )
+                stop_preview.set()
+                preview_lag_ms = await lag_task
+                preview_health_ms, preview_probes = await health_task
+
+                assert prev_resp.status_code == 200, prev_resp.text
+                assert prev_resp.json()["matched_count"] == num_pages
+                assert preview_probes >= 3
+                assert preview_lag_ms < 250.0, (
+                    f"event loop stalled for {preview_lag_ms:.1f} ms during XML import preview"
+                )
+                assert preview_health_ms < 250.0, (
+                    f"/api/health stalled for {preview_health_ms:.1f} ms during XML import preview"
+                )
+
+                # 2. Commit endpoint must keep event loop and /api/health responsive.
+                stop_commit = asyncio.Event()
+                lag_task = asyncio.create_task(_measure_loop_lag(stop_commit))
+                health_task = asyncio.create_task(_probe_health(client, stop_commit))
+
+                commit_resp = await client.post(
+                    f"/api/projects/{project_id}/import-annotations",
+                    files=[("files", ("batch.zip", archive, "application/zip"))],
+                    data={"mode": "replace"},
+                )
+                stop_commit.set()
+                commit_lag_ms = await lag_task
+                commit_health_ms, commit_probes = await health_task
+
+                assert commit_resp.status_code == 200, commit_resp.text
+                assert commit_resp.json()["pages_updated"] == num_pages
+                assert commit_probes >= 3
+                assert commit_lag_ms < 250.0, (
+                    f"event loop stalled for {commit_lag_ms:.1f} ms during XML import commit"
+                )
+                assert commit_health_ms < 250.0, (
+                    f"/api/health stalled for {commit_health_ms:.1f} ms during XML import commit"
+                )
+
+    asyncio.run(scenario())
+    assert len(project_check_threads) == 2
+    assert all(tid != loop_thread_id for tid in project_check_threads)
+    assert preview_threads and all(tid != loop_thread_id for tid in preview_threads)
+    assert commit_threads and all(tid != loop_thread_id for tid in commit_threads)

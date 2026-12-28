@@ -16,6 +16,7 @@ import zipfile
 from dataclasses import dataclass, field
 from pathlib import Path, PurePosixPath
 from typing import Any, Literal
+from urllib.parse import unquote
 from xml.etree import ElementTree as ET
 from xml.parsers import expat as pyexpat
 
@@ -23,6 +24,7 @@ from .. import config
 from ..adapters import blocks as blockstore
 from ..adapters import pages as pagestore
 from ..adapters import projects as projectstore
+from . import images as imgmod
 from . import labeling, model_labels, zip_import
 from .i18n import msg
 
@@ -1146,6 +1148,47 @@ def preview_import(
     return summary
 
 
+def apply_parsed_blocks(
+    grouped: dict[int, list[ParsedBlock]],
+    mode: ImportMode = "replace_drafts",
+) -> tuple[int, int, int]:
+    """Persist grouped `ParsedBlock` lists onto project pages through `PageWriter`.
+
+    Returns `(pages_updated, blocks_imported, blocks_removed)`.
+    """
+    pages_updated = 0
+    blocks_imported = 0
+    blocks_removed = 0
+
+    if not grouped:
+        return pages_updated, blocks_imported, blocks_removed
+
+    with blockstore.writing() as writer:
+        for page_id, blocks_to_add in grouped.items():
+            removed = writer.replace_blocks(page_id, mode)
+            blocks_removed += removed["blocks"]
+
+            # Determine starting order_idx after any kept blocks
+            next_idx = writer.next_order_idx(page_id)
+
+            for offset, blk in enumerate(blocks_to_add):
+                writer.insert_block(
+                    page_id,
+                    label=blk.label,
+                    points=blk.points,
+                    content=blk.content,
+                    order_idx=next_idx + offset,
+                    prefill_source=_PREFILL_SOURCE,
+                    kind=blk.kind,
+                )
+                blocks_imported += 1
+
+            writer.bump_revision(page_id)
+            pages_updated += 1
+
+    return pages_updated, blocks_imported, blocks_removed
+
+
 def commit_import(
     project_id: int,
     uploads: list[RawXmlInput],
@@ -1161,33 +1204,7 @@ def commit_import(
     for page_info, parsed in matched_work:
         grouped.setdefault(page_info.id, []).extend(parsed.blocks)
 
-    pages_updated = 0
-    blocks_imported = 0
-    blocks_removed = 0
-
-    if grouped:
-        with blockstore.writing() as writer:
-            for page_id, blocks_to_add in grouped.items():
-                removed = writer.replace_blocks(page_id, mode)
-                blocks_removed += removed["blocks"]
-
-                # Determine starting order_idx after any kept blocks
-                next_idx = writer.next_order_idx(page_id)
-
-                for offset, blk in enumerate(blocks_to_add):
-                    writer.insert_block(
-                        page_id,
-                        label=blk.label,
-                        points=blk.points,
-                        content=blk.content,
-                        order_idx=next_idx + offset,
-                        prefill_source=_PREFILL_SOURCE,
-                        kind=blk.kind,
-                    )
-                    blocks_imported += 1
-
-                writer.bump_revision(page_id)
-                pages_updated += 1
+    pages_updated, blocks_imported, blocks_removed = apply_parsed_blocks(grouped, mode)
 
     summary.update(
         {
@@ -1198,6 +1215,225 @@ def commit_import(
         }
     )
     return summary
+
+
+# --- METS manifest parsing & format sniffing (for combined ZIP archives) -------
+
+_URI_SCHEME_RE = re.compile(r"^[A-Za-z][A-Za-z0-9+.-]*:")
+_SNIFF_TAG_RE = re.compile(rb"<\s*(?:[A-Za-z_][\w.-]*:)?(PcGts|alto|mets)\b")
+
+
+def sniff_xml_format(prefix: bytes) -> str | None:
+    """Quickly identify the XML family from a bounded file prefix without full parsing."""
+    m = _SNIFF_TAG_RE.search(prefix)
+    if not m:
+        return None
+    tag = m.group(1)
+    if tag == b"PcGts":
+        return "PAGE XML"
+    if tag == b"alto":
+        return "ALTO XML"
+    if tag == b"mets":
+        return "METS"
+    return None
+
+
+@dataclass
+class MetsManifest:
+    """Safe, normalized representation of a METS `fileSec` + `structMap` manifest."""
+
+    ordered_image_keys: list[tuple[str, ...]] = field(default_factory=list)
+    xml_to_image: dict[tuple[str, ...], tuple[str, ...]] = field(default_factory=dict)
+    image_order_labels: dict[tuple[str, ...], str] = field(default_factory=dict)
+    warnings: list[str] = field(default_factory=list)
+
+    def merge(self, other: MetsManifest) -> None:
+        """Add another manifest of the same archive; what is already known wins."""
+        known = set(self.ordered_image_keys)
+        self.ordered_image_keys += [k for k in other.ordered_image_keys if k not in known]
+        self.xml_to_image = {**other.xml_to_image, **self.xml_to_image}
+        self.image_order_labels = {**other.image_order_labels, **self.image_order_labels}
+        self.warnings += other.warnings
+
+
+def _attr_by_local(el: ET.Element, name: str) -> str | None:
+    for key, val in el.attrib.items():
+        if _local_tag(key) == name:
+            return val
+    return None
+
+
+def _resolve_mets_href(href: str, mets_dir: tuple[str, ...]) -> tuple[str, ...] | None:
+    """Resolve an `FLocat` href relative to `mets_dir`, rejecting traversal or external URIs."""
+    raw = unquote((href or "").strip()).replace("\\", "/")
+    if not raw or "\0" in raw or raw.startswith("/") or _URI_SCHEME_RE.match(raw):
+        return None
+    # Strip query/fragment if any
+    raw = raw.split("#", 1)[0].split("?", 1)[0]
+    if not raw:
+        return None
+    segments: list[str] = list(mets_dir)
+    for part in PurePosixPath(raw).parts:
+        if part in ("", "."):
+            continue
+        if part == "..":
+            if not segments:
+                return None
+            segments.pop()
+            continue
+        segments.append(part)
+    if not segments:
+        return None
+    joined = "/".join(segments)
+    return zip_import._safe_parts(joined)
+
+
+def _is_mets_image(parts: tuple[str, ...], mimetype: str) -> bool:
+    ext = PurePosixPath(parts[-1]).suffix.lower()
+    if ext in imgmod.SUPPORTED_IMAGE_EXTS or ext == ".pdf":
+        return True
+    mime = mimetype.lower()
+    return mime.startswith("image/") or mime == "application/pdf"
+
+
+def _is_mets_xml(parts: tuple[str, ...], mimetype: str) -> bool:
+    ext = PurePosixPath(parts[-1]).suffix.lower()
+    if ext == ".xml":
+        return True
+    return "xml" in mimetype.lower()
+
+
+def parse_mets_manifest(
+    data: bytes, *, mets_dir: tuple[str, ...] = (), lang: str = "en"
+) -> MetsManifest:
+    """Parse a METS manifest safely, extracting page order and explicit image-to-XML pairings."""
+    root = parse_xml_safe(data)
+    if _local_tag(root.tag).lower() != "mets":
+        raise XmlFormatError(f"Unsupported METS root element: {_local_tag(root.tag)}")
+
+    manifest = MetsManifest()
+    files_by_id: dict[str, tuple[tuple[str, ...], str]] = {}
+
+    file_sec = _child_by_local(root, "fileSec")
+    if file_sec is not None:
+        for file_grp in _children_by_local(file_sec, "fileGrp"):
+            for file_el in _children_by_local(file_grp, "file"):
+                file_id = _attr_by_local(file_el, "ID")
+                if not file_id:
+                    continue
+                mimetype = (_attr_by_local(file_el, "MIMETYPE") or "").strip()
+                flocat = _child_by_local(file_el, "FLocat")
+                if flocat is None:
+                    continue
+                href = _attr_by_local(flocat, "href")
+                if not href:
+                    continue
+                resolved = _resolve_mets_href(href, mets_dir)
+                if resolved is None:
+                    manifest.warnings.append(msg("xml_mets_unsafe_path", lang, name=href))
+                    continue
+                files_by_id[file_id] = (resolved, mimetype)
+
+    struct_maps = _children_by_local(root, "structMap")
+    if not struct_maps:
+        return manifest
+    chosen_map = next(
+        (sm for sm in struct_maps if (_attr_by_local(sm, "TYPE") or "").lower() == "physical"),
+        struct_maps[0],
+    )
+
+    page_divs: list[tuple[int, int | None, ET.Element]] = []
+
+    def _collect_divs(el: ET.Element) -> None:
+        for child in _children_by_local(el, "div"):
+            fptrs = _children_by_local(child, "fptr")
+            if fptrs:
+                order_attr = _int_attr(child, "ORDER")
+                page_divs.append((len(page_divs), order_attr, child))
+            _collect_divs(child)
+
+    _collect_divs(chosen_map)
+
+    if page_divs and all(order is not None for _, order, _ in page_divs):
+        page_divs.sort(key=lambda item: (item[1] if item[1] is not None else 0, item[0]))
+
+    seen_images: set[tuple[str, ...]] = set()
+    for _doc_idx, _order, div in page_divs:
+        fptrs = _children_by_local(div, "fptr")
+        image_keys: list[tuple[str, ...]] = []
+        xml_keys: list[tuple[str, ...]] = []
+        for fptr in fptrs:
+            fid = _attr_by_local(fptr, "FILEID")
+            if not fid or fid not in files_by_id:
+                continue
+            parts, mimetype = files_by_id[fid]
+            key = tuple(p.lower() for p in parts)
+            if _is_mets_image(parts, mimetype):
+                image_keys.append(key)
+            elif _is_mets_xml(parts, mimetype):
+                xml_keys.append(key)
+
+        if not image_keys:
+            continue
+        primary_img = image_keys[0]
+        if primary_img not in seen_images:
+            seen_images.add(primary_img)
+            manifest.ordered_image_keys.append(primary_img)
+        order_label = (
+            _attr_by_local(div, "ORDERLABEL") or _attr_by_local(div, "ORDER") or ""
+        ).strip()
+        if order_label and primary_img not in manifest.image_order_labels:
+            manifest.image_order_labels[primary_img] = order_label
+        for xml_key in xml_keys:
+            manifest.xml_to_image.setdefault(xml_key, primary_img)
+
+    return manifest
+
+
+class ArchiveImageMatcher:
+    """Pairs an XML bundled in a ZIP with an image of the same ZIP.
+
+    Keys are lower-case path segments. A name found more than once is no match, and pages
+    already in the project are never considered: a ZIP import has no preview to catch a wrong
+    pairing (`ProjectPageMatcher` serves the import that has one).
+    """
+
+    def __init__(
+        self,
+        image_keys: set[tuple[str, ...]],
+        xml_to_image: dict[tuple[str, ...], tuple[str, ...]],
+    ) -> None:
+        self.image_keys = image_keys
+        self.xml_to_image = xml_to_image
+        self.by_name: dict[str, set[tuple[str, ...]]] = {}
+        self.in_folder: dict[tuple[str, ...], set[tuple[str, ...]]] = {}
+        for key in image_keys:
+            for name in (key[-1], PurePosixPath(key[-1]).stem):
+                self.by_name.setdefault(name, set()).add(key)
+                self.in_folder.setdefault((*key[:-1], name), set()).add(key)
+
+    def match(
+        self, xml_key: tuple[str, ...], image_filename: str | None, *, multipage: bool = False
+    ) -> tuple[str, ...] | None:
+        paired = self.xml_to_image.get(xml_key)
+        stem = _clean_stem(xml_key[-1])
+        own: list[set[tuple[str, ...]]] = [
+            {paired} & self.image_keys if paired else set(),
+            self.in_folder.get((*xml_key[:-1], stem), set()),
+        ]
+        named: list[set[tuple[str, ...]]] = []
+        if image_filename:
+            path = _resolve_mets_href(image_filename, xml_key[:-1])
+            if path is not None:
+                named.append({tuple(p.lower() for p in path)} & self.image_keys)
+            base = PurePosixPath(image_filename.replace("\\", "/")).name.lower()
+            named += [self.by_name.get(n, set()) for n in (base, PurePosixPath(base).stem)]
+        # Each page of a multi-page XML may name its own image.
+        clues = [*named, *own] if multipage else [*own, *named]
+        for found in (*clues, self.by_name.get(stem, set())):
+            if len(found) == 1:
+                return next(iter(found))
+        return None
 
 
 # --- Sidecar XML support for local archive scans -------------------------------

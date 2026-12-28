@@ -74,6 +74,7 @@ import type { DisplayBlock, PrefillDraft } from '../types'
 import ContentPane from './ContentPane'
 import { TableWorkspacePanel } from './TableWorkspacePanel'
 import VirtualKeyboardDialog from './VirtualKeyboardDialog'
+import VirtualKeyboardStrip from './VirtualKeyboardStrip'
 
 function makeBlock(patch: Partial<DisplayBlock>): DisplayBlock {
   return {
@@ -280,6 +281,50 @@ describe('VirtualKeyboard in ContentPane', () => {
     expect(textarea.value).toBe('كتابپאܐ')
     expect(document.activeElement).toBe(textarea)
   })
+
+  it('hides shortcut badges with aria-hidden and exposes matching aria-keyshortcuts on glyph buttons', () => {
+    render(
+      <VirtualKeyboardStrip
+        layout={{
+          version: 1,
+          groups: [
+            {
+              id: 'project_set',
+              name: 'Project set',
+              keys: [
+                ...DEFAULT_PROJECT_KEYBOARD.groups[0].keys,
+                { id: 'k-empty-shortcut', value: '¤', shortcut: '' },
+              ],
+            },
+          ],
+        }}
+        onInsert={vi.fn()}
+      />,
+    )
+
+    const expectedShortcuts: Array<[string, string]> = [
+      ['ſ', 'Alt+S'],
+      ['æ', 'Alt+A'],
+      ['£', 'Alt+L'],
+      ['½', 'Alt+1'],
+    ]
+
+    for (const [glyph, shortcut] of expectedShortcuts) {
+      const btn = screen.getByRole('button', { name: new RegExp(glyph) })
+      expect(btn).toHaveAttribute('aria-keyshortcuts', shortcut)
+      const badge = btn.querySelector('span[aria-hidden="true"]')
+      expect(badge).not.toBeNull()
+      expect(badge).toHaveTextContent(shortcut)
+    }
+
+    const noShortcutBtn = screen.getByRole('button', { name: /œ/ })
+    expect(noShortcutBtn).not.toHaveAttribute('aria-keyshortcuts')
+    expect(noShortcutBtn.querySelector('span[aria-hidden="true"]')).toBeNull()
+
+    const emptyShortcutBtn = screen.getByRole('button', { name: /¤/ })
+    expect(emptyShortcutBtn).not.toHaveAttribute('aria-keyshortcuts')
+    expect(emptyShortcutBtn.querySelector('span[aria-hidden="true"]')).toBeNull()
+  })
 })
 
 function contentLength(s: string): number {
@@ -454,5 +499,37 @@ describe('VirtualKeyboardDialog', () => {
     expect(values).toContain('\u05b8')
     expect(values).toContain('ܐ')
     expect(values).toContain('܀')
+  })
+
+  it('exposes a labeled new-group input and toggles aria-pressed across group selection buttons', async () => {
+    const user = userEvent.setup()
+
+    render(
+      <VirtualKeyboardDialog
+        projectId={3}
+        layout={DEFAULT_PROJECT_KEYBOARD}
+        onSave={vi.fn().mockResolvedValue(undefined)}
+        onClose={vi.fn()}
+      />,
+    )
+
+    const initialGroupBtn = screen.getByRole('button', {
+      name: /project set|set del progetto|jeu du projet/i,
+    })
+    expect(initialGroupBtn).toHaveAttribute('aria-pressed', 'true')
+
+    const newGroupInput = screen.getByLabelText(/new group|nuovo gruppo|nouveau groupe/i)
+    await user.type(newGroupInput, 'Shipping marks')
+    await user.click(
+      screen.getByRole('button', { name: /add group|aggiungi gruppo|ajouter un groupe/i }),
+    )
+
+    const newGroupBtn = screen.getByRole('button', { name: 'Shipping marks' })
+    expect(newGroupBtn).toHaveAttribute('aria-pressed', 'true')
+    expect(initialGroupBtn).toHaveAttribute('aria-pressed', 'false')
+
+    await user.click(initialGroupBtn)
+    expect(initialGroupBtn).toHaveAttribute('aria-pressed', 'true')
+    expect(newGroupBtn).toHaveAttribute('aria-pressed', 'false')
   })
 })

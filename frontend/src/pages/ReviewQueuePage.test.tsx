@@ -5,12 +5,14 @@ import { afterEach, describe, expect, it, vi } from 'vitest'
 import '@testing-library/jest-dom/vitest'
 import { MemoryRouter, Route, Routes } from 'react-router'
 import { setLocale } from '../i18n'
-import { apiGet } from '../lib/api'
+import { apiGet, apiPost } from '../lib/api'
+import { TestQueryProvider } from '../test/queryWrapper'
 import ReviewQueuePage from './ReviewQueuePage'
 
 vi.mock('../lib/api', async (importOriginal) => ({
   ...(await importOriginal<typeof import('../lib/api')>()),
   apiGet: vi.fn(),
+  apiPost: vi.fn(),
 }))
 
 afterEach(() => {
@@ -22,11 +24,13 @@ afterEach(() => {
 
 function renderQueue() {
   return render(
-    <MemoryRouter initialEntries={['/progetti/5/revisione']}>
-      <Routes>
-        <Route path="/progetti/:id/revisione" element={<ReviewQueuePage />} />
-      </Routes>
-    </MemoryRouter>,
+    <TestQueryProvider>
+      <MemoryRouter initialEntries={['/progetti/5/revisione']}>
+        <Routes>
+          <Route path="/progetti/:id/revisione" element={<ReviewQueuePage />} />
+        </Routes>
+      </MemoryRouter>
+    </TestQueryProvider>,
   )
 }
 
@@ -92,5 +96,25 @@ describe('ReviewQueuePage', () => {
     await waitFor(() => expect(screen.queryByRole('alert')).not.toBeInTheDocument())
     expect(screen.getByRole('link', { name: 'page-11.png' })).toBeInTheDocument()
     expect(screen.queryByRole('status', { name: /Loading/i })).not.toBeInTheDocument()
+  })
+
+  it('keeps the error of a failed action while the queue is read again', async () => {
+    setLocale('en')
+    vi.mocked(apiGet).mockResolvedValue({ ...sampleQueue, comparing: 1 })
+    vi.mocked(apiPost).mockRejectedValue(new Error('Approve failed'))
+    renderQueue()
+
+    await screen.findByRole('link', { name: 'page-11.png' })
+    fireEvent.click(screen.getAllByRole('checkbox')[1])
+    fireEvent.click(await screen.findByRole('button', { name: /approve/i }))
+    await screen.findByRole('alert')
+    const reads = vi.mocked(apiGet).mock.calls.length
+    await waitFor(() => expect(vi.mocked(apiGet).mock.calls.length).toBeGreaterThan(reads + 1), {
+      timeout: 4000,
+    })
+    expect(screen.getByRole('alert')).toBeInTheDocument()
+
+    fireEvent.click(screen.getByRole('button', { name: /Close/i }))
+    expect(screen.queryByRole('alert')).not.toBeInTheDocument()
   })
 })

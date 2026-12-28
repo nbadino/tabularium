@@ -241,7 +241,7 @@ export default function XmlImportDialog({
               <h3 className="mb-2 text-[13px] font-semibold text-[color:var(--color-ink)]">
                 {t('xmlImport.previewHeading')}
               </h3>
-              <div className="max-h-[240px] overflow-auto border border-[color:var(--color-rule)] bg-[color:var(--color-sheet)]">
+              <div className="scroll-pad-sticky-thead max-h-[240px] overflow-auto border border-[color:var(--color-rule)] bg-[color:var(--color-sheet)]">
                 <table className="w-full border-collapse text-left">
                   <thead className="sticky top-0 z-10 border-b border-[color:var(--color-rule)] bg-[color:var(--color-fill)]">
                     <tr className="font-mono text-[11px] uppercase tracking-[0.04em] text-[color:var(--color-ink-2)]">

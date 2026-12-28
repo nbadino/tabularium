@@ -10,5 +10,6 @@ The root [`AGENTS.md`](../AGENTS.md) is the contract; this file adds only what i
   match exactly — `src/i18n/i18n.test.ts` fails otherwise).
 - **API paths** go through `src/lib/api.ts` or `src/lib/endpoints.ts`; `/api/...` written by
   hand breaks a sub-path deployment.
-- **Run** `npm run typecheck && npm test` (or `../scripts/check.sh --fast` for the backend
-  invariants only; the full `check.sh` includes the build).
+- **Run** `npm run check && npm run typecheck && npm test` (or `../scripts/check.sh --fast`
+  for invariants + Ruff + Biome, requiring `frontend/node_modules` and skipping full backend
+  `pytest` and frontend typecheck/tests/build; full `check.sh` runs everything).

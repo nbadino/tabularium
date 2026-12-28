@@ -29,7 +29,7 @@ def require_admin(user: CurrentUser) -> dict:
 AdminUser = Annotated[dict, Depends(require_admin)]
 
 
-def _resolve_project(request: Request, params: dict) -> int | None:
+def _resolve_project(params: dict) -> int | None:
     """The project the resource in the path belongs to, if there is one."""
     if "project_id" in params:
         return int(params["project_id"])
@@ -53,7 +53,7 @@ def require_resource(write: bool = False):
         request: Request,
         user: CurrentUser,
     ) -> dict:
-        project_id = _resolve_project(request, request.path_params)
+        project_id = _resolve_project(request.path_params)
         if project_id is not None:
             authsvc.require_project_access(project_id, user, write=write)
         return user

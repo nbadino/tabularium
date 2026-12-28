@@ -232,14 +232,19 @@ def _stop_local(local: dict) -> None:
         pass
 
 
-def selectable_pages(project_id: int) -> list[dict]:
+def selectable_pages(
+    project_id: int,
+    *,
+    page_data: dict[int, dict] | None = None,
+) -> list[dict]:
     """Pages usable as a reference in the benchmark.
 
     A page is bench-ready when its blocks are **all confirmed** (no unverified draft): it is the
     same condition as approval, and it prevents a model's output from counting as truth.
     Approved or exported pages are ready by construction.
     """
-    page_data = builder.collect_pages_with_blocks(project_id)
+    if page_data is None:
+        page_data = builder.collect_pages_with_blocks(project_id)
     items: list[dict] = []
     for pid, data in sorted(page_data.items()):
         blocks = data["blocks"]
@@ -268,7 +273,9 @@ def _selected_pages(
     page_data = builder.collect_pages_with_blocks(project_id)
     if not page_data:
         raise ValueError(msg("no_pages_annotated", lang))
-    selectable = {p["page_id"]: p for p in selectable_pages(project_id) if p["ready"]}
+    selectable = {
+        p["page_id"]: p for p in selectable_pages(project_id, page_data=page_data) if p["ready"]
+    }
     if not selectable:
         raise ValueError(msg("no_gold_pages", lang))
     if page_ids:

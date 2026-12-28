@@ -265,7 +265,7 @@ def _use_root(monkeypatch, root):
     monkeypatch.setattr(config, "DB_PATH", root / "tabularium.db")
 
 
-def _server_archive(tmp_path, monkeypatch) -> "Path":
+def _server_archive(tmp_path, monkeypatch) -> Path:
     """An archive written on a 'server' with its own data root and vault key."""
     server = tmp_path / "server"
     _use_root(monkeypatch, server)

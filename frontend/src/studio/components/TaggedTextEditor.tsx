@@ -7,6 +7,7 @@
  * colored category underlines underneath.
  */
 import { type FocusEvent, useCallback, useEffect, useMemo, useRef, useState } from 'react'
+import { Popover } from '../../app/ui'
 import { useI18n } from '../../i18n'
 import { buildHighlightedSegments, TAG_TYPES } from '../../lib/standoff'
 import type { BlockTag, BlockTagType } from '../../lib/types'
@@ -82,6 +83,7 @@ export default function TaggedTextEditor({
 
   const [selection, setSelection] = useState<{ start: number; end: number } | null>(null)
   const [editingTagId, setEditingTagId] = useState<number | null>(null)
+  const [openSource, setOpenSource] = useState<'selection' | 'chip' | null>(null)
   const [tagType, setTagType] = useState<BlockTagType>('abbreviation')
   const [attrValue, setAttrValue] = useState('')
   const [busy, setBusy] = useState(false)
@@ -99,26 +101,9 @@ export default function TaggedTextEditor({
   const closePopover = () => {
     setSelection(null)
     setEditingTagId(null)
+    setOpenSource(null)
     setAttrValue('')
   }
-
-  useEffect(() => {
-    if (!selection && editingTagId == null) return
-    const onPointerDown = (e: MouseEvent) => {
-      if (rootRef.current && !rootRef.current.contains(e.target as Node)) {
-        closePopover()
-      }
-    }
-    const onKeyDown = (e: KeyboardEvent) => {
-      if (e.key === 'Escape') closePopover()
-    }
-    document.addEventListener('mousedown', onPointerDown)
-    document.addEventListener('keydown', onKeyDown)
-    return () => {
-      document.removeEventListener('mousedown', onPointerDown)
-      document.removeEventListener('keydown', onKeyDown)
-    }
-  }, [selection, editingTagId])
 
   const syncScroll = useCallback(() => {
     const textarea = textareaRef.current
@@ -149,6 +134,7 @@ export default function TaggedTextEditor({
     const end = textareaRef.current.selectionEnd ?? 0
     if (end > start && value.slice(start, end).trim().length > 0) {
       setEditingTagId(null)
+      setOpenSource('selection')
       setSelection({ start, end })
       const matching = tags.find((tg) => tg.start_offset === start && tg.end_offset === end)
       if (matching) {
@@ -161,10 +147,12 @@ export default function TaggedTextEditor({
       }
     } else if (editingTagId == null) {
       setSelection(null)
+      setOpenSource(null)
     }
   }
 
   const openEditTag = (tag: BlockTag) => {
+    setOpenSource('chip')
     setSelection({ start: tag.start_offset, end: tag.end_offset })
     setEditingTagId(tag.id)
     setTagType(tag.tag_type)
@@ -212,9 +200,12 @@ export default function TaggedTextEditor({
   return (
     <div ref={rootRef} className="relative min-w-0">
       {popoverOpen && (
-        <div
-          role="dialog"
-          aria-label={t('tags.popoverAria')}
+        <Popover
+          ariaLabel={t('tags.popoverAria')}
+          onClose={closePopover}
+          outsideClickRef={rootRef}
+          fallbackFocusRef={textareaRef}
+          moveFocusOnOpen={openSource === 'chip'}
           className="absolute bottom-full left-0 z-30 mb-1.5 w-[min(330px,100%)] rounded-lg border border-[color:var(--color-rule-strong)] bg-[color:var(--color-sheet)] p-2.5 shadow-md"
         >
           <div className="mb-2 flex flex-wrap gap-1">
@@ -287,14 +278,15 @@ export default function TaggedTextEditor({
                 type="button"
                 disabled={busy}
                 onClick={() => void handleDelete(editingTagId)}
+                aria-label={t('tags.remove')}
                 className="btn btn-sm shrink-0"
                 title={t('tags.remove')}
               >
-                ×
+                <span aria-hidden="true">×</span>
               </button>
             )}
           </div>
-        </div>
+        </Popover>
       )}
 
       <div className="relative rounded-sm border border-[color:var(--color-rule-strong)] bg-[color:var(--color-sheet)] focus-within:border-[color:var(--color-sig)]">
@@ -337,7 +329,10 @@ export default function TaggedTextEditor({
           onChange={(e) => onChange(e.target.value)}
           onFocus={onFocus}
           onSelect={handleSelect}
-          onKeyUp={handleSelect}
+          onKeyUp={(e) => {
+            if (e.key === 'Escape') return
+            handleSelect()
+          }}
           onMouseUp={handleSelect}
           onScroll={syncScroll}
           rows={computedRows}
@@ -349,7 +344,7 @@ export default function TaggedTextEditor({
       </div>
 
       {tags.length > 0 && (
-        <div className="mt-1.5 flex flex-wrap gap-1" aria-label={t('tags.listAria')}>
+        <div role="group" className="mt-1.5 flex flex-wrap gap-1" aria-label={t('tags.listAria')}>
           {tags.map((tag) => {
             const snippet = value.slice(tag.start_offset, tag.end_offset)
             const key = attrKeyFor(tag.tag_type)
@@ -357,21 +352,23 @@ export default function TaggedTextEditor({
             return (
               <span
                 key={tag.id}
-                className={`inline-flex max-w-full items-center gap-1 rounded border px-1.5 py-0.5 text-[11px] ${TAG_CHIP_CLASS[tag.tag_type]}`}
+                className={`inline-flex max-w-full items-center gap-0.5 rounded border pl-1.5 pr-0.5 text-[11px] ${TAG_CHIP_CLASS[tag.tag_type]}`}
               >
                 <button
                   type="button"
                   onClick={() => openEditTag(tag)}
-                  className="truncate text-left hover:underline"
+                  className="inline-flex min-h-6 min-w-6 max-w-full items-center overflow-hidden text-left hover:underline"
                   title={extra ? `${tagLabel(tag.tag_type)}: ${extra}` : tagLabel(tag.tag_type)}
                 >
-                  <span className="font-semibold">{tagLabel(tag.tag_type)}</span>
-                  {snippet && (
-                    <span dir={dir} className="ml-1 font-mono">
-                      “{snippet}”
-                    </span>
-                  )}
-                  {extra && <span className="ml-1 opacity-80">→ {extra}</span>}
+                  <span className="truncate">
+                    <span className="font-semibold">{tagLabel(tag.tag_type)}</span>
+                    {snippet && (
+                      <span dir={dir} className="ml-1 font-mono">
+                        “{snippet}”
+                      </span>
+                    )}
+                    {extra && <span className="ml-1 opacity-80">→ {extra}</span>}
+                  </span>
                 </button>
                 {onDeleteTag && (
                   <button
@@ -379,7 +376,7 @@ export default function TaggedTextEditor({
                     disabled={busy}
                     onClick={() => void handleDelete(tag.id)}
                     aria-label={t('tags.removeNamed', { type: tagLabel(tag.tag_type) })}
-                    className="ml-0.5 leading-none opacity-70 hover:opacity-100"
+                    className="inline-flex min-h-6 min-w-6 shrink-0 items-center justify-center rounded-[var(--radius-sm)] leading-none opacity-70 hover:opacity-100"
                   >
                     ×
                   </button>
