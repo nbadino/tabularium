@@ -1,4 +1,5 @@
 /** The pages left to review, the most doubtful first; the Studio follows the same order. */
+import { useQuery } from '@tanstack/react-query'
 import { useEffect, useMemo, useRef, useState } from 'react'
 import { Link, useParams, useSearchParams } from 'react-router'
 import { useAuth } from '../app/auth'
@@ -10,6 +11,7 @@ import { Badge, ErrorNotice, Notice, PageHeader, SkeletonLines } from '../app/ui
 import { tn, useI18n } from '../i18n'
 import { apiGet, apiPost } from '../lib/api'
 import { pageLabel } from '../lib/pageLabel'
+import { POLLING_QUERY_DEFAULTS, queryKeys } from '../lib/queries'
 import { applyRangeSelection } from '../lib/rangeSelect'
 import type {
   BulkWorkReport,
@@ -57,10 +59,7 @@ export default function ReviewQueuePage() {
       unassignedOnly,
   )
 
-  const [queue, setQueue] = useState<ReviewQueueOut | null>(null)
-  const [loading, setLoading] = useState(true)
   const [error, setError] = useState<unknown>(null)
-  const [retryKey, setRetryKey] = useState(0)
   const [limit, setLimit] = useState(BATCH)
 
   const [project, setProject] = useState<Project | null>(null)
@@ -105,7 +104,6 @@ export default function ReviewQueuePage() {
   ])
 
   useEffect(() => {
-    setQueue(null)
     setLimit(BATCH)
     setSelected(new Set())
     selectionAnchorRef.current = null
@@ -153,31 +151,37 @@ export default function ReviewQueuePage() {
     }
   }, [projectId, auth.phase, auth.enabled])
 
+  // Long comparisons are computed a few seconds at a time: ask again until none is left.
+  const reviewQueueQuery = useQuery({
+    queryKey: queryKeys.reviewQueue(projectId, queryString),
+    queryFn: ({ signal }) =>
+      apiGet<ReviewQueueOut>(`/projects/${projectId}/review-queue${queryString}`, { signal }),
+    retry: false,
+    refetchInterval: (query) => {
+      if (query.state.status === 'error') return false
+      return (query.state.data?.comparing ?? 0) > 0 ? 500 : false
+    },
+    ...POLLING_QUERY_DEFAULTS,
+  })
+
+  const queue = reviewQueueQuery.data ?? null
+  const loading = reviewQueueQuery.isFetching
+
   useEffect(() => {
-    let alive = true
-    let timer = 0
-    setLoading(true)
-    setError(null)
-    // Long comparisons are computed a few seconds at a time: ask again until none is left.
-    const load = () =>
-      apiGet<ReviewQueueOut>(`/projects/${projectId}/review-queue${queryString}`)
-        .then((out) => {
-          if (!alive) return
-          setQueue(out)
-          if (out.comparing > 0) timer = window.setTimeout(() => void load(), 500)
-        })
-        .catch((e) => {
-          if (alive) setError(e)
-        })
-        .finally(() => {
-          if (alive) setLoading(false)
-        })
-    void load()
-    return () => {
-      alive = false
-      window.clearTimeout(timer)
+    if (
+      reviewQueueQuery.errorUpdatedAt > reviewQueueQuery.dataUpdatedAt &&
+      reviewQueueQuery.error
+    ) {
+      setError(reviewQueueQuery.error)
+    } else if (reviewQueueQuery.dataUpdatedAt > 0 && !reviewQueueQuery.isError) {
+      setError(null)
     }
-  }, [projectId, queryString, retryKey])
+  }, [
+    reviewQueueQuery.dataUpdatedAt,
+    reviewQueueQuery.error,
+    reviewQueueQuery.errorUpdatedAt,
+    reviewQueueQuery.isError,
+  ])
 
   const updateFilter = (updates: Record<string, string | null>) => {
     const next = new URLSearchParams(searchParams)
@@ -269,7 +273,7 @@ export default function ReviewQueuePage() {
       } else {
         setSelected(new Set(res.skipped.map((s) => s.page_id)))
       }
-      setRetryKey((n) => n + 1)
+      void reviewQueueQuery.refetch()
     } catch (e) {
       setError(e)
     } finally {
@@ -303,7 +307,7 @@ export default function ReviewQueuePage() {
       } else {
         setSelected(new Set((res.skipped ?? []).map((s) => s.page_id)))
       }
-      setRetryKey((n) => n + 1)
+      void reviewQueueQuery.refetch()
     } catch (e) {
       setError(e)
     } finally {
@@ -485,7 +489,10 @@ export default function ReviewQueuePage() {
       {error != null && (
         <ErrorNotice
           error={error}
-          onRetry={() => setRetryKey((n) => n + 1)}
+          onRetry={() => {
+            setError(null)
+            void reviewQueueQuery.refetch()
+          }}
           retrying={loading}
           onDismiss={queue ? () => setError(null) : undefined}
         />

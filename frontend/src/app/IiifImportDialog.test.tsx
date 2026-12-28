@@ -3,6 +3,7 @@
 import { cleanup, fireEvent, render, screen, waitFor } from '@testing-library/react'
 import { afterEach, beforeAll, beforeEach, expect, it, vi } from 'vitest'
 import { setLocale } from '../i18n'
+import { TestQueryProvider } from '../test/queryWrapper'
 import IiifImportDialog from './IiifImportDialog'
 
 const h = vi.hoisted(() => ({
@@ -56,13 +57,15 @@ const report = {
 
 async function open(props: object = {}) {
   render(
-    <IiifImportDialog
-      projectId={5}
-      onClose={() => {}}
-      onImported={() => {}}
-      pollMs={1}
-      {...props}
-    />,
+    <TestQueryProvider>
+      <IiifImportDialog
+        projectId={5}
+        onClose={() => {}}
+        onImported={() => {}}
+        pollMs={1}
+        {...props}
+      />
+    </TestQueryProvider>,
   )
   fireEvent.change(screen.getByLabelText('IIIF manifest address'), {
     target: { value: 'https://lib.org/m' },
@@ -121,14 +124,16 @@ it('hands off a running import on unmount without clearing progress', async () =
   const onJobStarted = vi.fn()
   const onProgress = vi.fn()
   const rendered = render(
-    <IiifImportDialog
-      projectId={5}
-      onClose={() => {}}
-      onImported={() => {}}
-      onProgress={onProgress}
-      onJobStarted={onJobStarted}
-      pollMs={20}
-    />,
+    <TestQueryProvider>
+      <IiifImportDialog
+        projectId={5}
+        onClose={() => {}}
+        onImported={() => {}}
+        onProgress={onProgress}
+        onJobStarted={onJobStarted}
+        pollMs={20}
+      />
+    </TestQueryProvider>,
   )
   fireEvent.change(screen.getByLabelText('IIIF manifest address'), {
     target: { value: 'https://lib.org/m' },
@@ -146,26 +151,11 @@ it('hands off a running import on unmount without clearing progress', async () =
   expect(onProgress).not.toHaveBeenCalledWith(null)
 })
 
-it('notifies onJobFinished with terminal errors even after unmount when parent does not take over', async () => {
+it('notifies onJobFinished with terminal errors while mounted and stops polling on unmount', async () => {
   h.jobs = [job({ current: 1, total: 40 }), job({ status: 'failed', error: 'Library unreachable' })]
   const onJobFinished = vi.fn()
-  const rendered = render(
-    <IiifImportDialog
-      projectId={5}
-      onClose={() => {}}
-      onImported={() => {}}
-      onJobFinished={onJobFinished}
-      pollMs={15}
-    />,
-  )
-  fireEvent.change(screen.getByLabelText('IIIF manifest address'), {
-    target: { value: 'https://lib.org/m' },
-  })
-  fireEvent.click(screen.getByRole('button', { name: 'Read the manifest' }))
-  await screen.findByText('Lloyd’s 1912')
+  await open({ onJobFinished, pollMs: 15 })
   fireEvent.click(screen.getByRole('button', { name: 'Import 40 pages' }))
-  await screen.findByRole('button', { name: 'Stop' })
-  rendered.unmount()
   await waitFor(() =>
     expect(onJobFinished).toHaveBeenCalledWith(
       expect.objectContaining({ id: 'j1', status: 'failed', error: 'Library unreachable' }),

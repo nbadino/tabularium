@@ -3,6 +3,7 @@
 import { cleanup, fireEvent, render, screen, waitFor, within } from '@testing-library/react'
 import { MemoryRouter, Route, Routes, useLocation } from 'react-router'
 import { afterEach, expect, it, vi } from 'vitest'
+import { TestQueryProvider } from '../test/queryWrapper'
 import ReviewQueuePage from './ReviewQueuePage'
 import SearchPage from './SearchPage'
 import TableSeriesPage from './TableSeriesPage'
@@ -37,14 +38,16 @@ function Address() {
 }
 function open(path: string) {
   render(
-    <MemoryRouter initialEntries={[path]}>
-      <Address />
-      <Routes>
-        <Route path="/projects/:id/review" element={<ReviewQueuePage />} />
-        <Route path="/projects/:id/search" element={<SearchPage />} />
-        <Route path="/projects/:id/tables" element={<TableSeriesPage />} />
-      </Routes>
-    </MemoryRouter>,
+    <TestQueryProvider>
+      <MemoryRouter initialEntries={[path]}>
+        <Address />
+        <Routes>
+          <Route path="/projects/:id/review" element={<ReviewQueuePage />} />
+          <Route path="/projects/:id/search" element={<SearchPage />} />
+          <Route path="/projects/:id/tables" element={<TableSeriesPage />} />
+        </Routes>
+      </MemoryRouter>
+    </TestQueryProvider>,
   )
 }
 

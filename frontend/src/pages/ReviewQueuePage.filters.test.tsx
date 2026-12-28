@@ -5,6 +5,7 @@ import { afterEach, describe, expect, it, vi } from 'vitest'
 import '@testing-library/jest-dom/vitest'
 import { MemoryRouter, Route, Routes, useLocation } from 'react-router'
 import { setLocale } from '../i18n'
+import { TestQueryProvider } from '../test/queryWrapper'
 import ReviewQueuePage from './ReviewQueuePage'
 
 const mocks = vi.hoisted(() => ({
@@ -203,19 +204,21 @@ function LocationProbe() {
 
 function renderQueue(initial = '/progetti/5/revisione') {
   return render(
-    <MemoryRouter initialEntries={[initial]}>
-      <Routes>
-        <Route
-          path="/progetti/:id/revisione"
-          element={
-            <>
-              <ReviewQueuePage />
-              <LocationProbe />
-            </>
-          }
-        />
-      </Routes>
-    </MemoryRouter>,
+    <TestQueryProvider>
+      <MemoryRouter initialEntries={[initial]}>
+        <Routes>
+          <Route
+            path="/progetti/:id/revisione"
+            element={
+              <>
+                <ReviewQueuePage />
+                <LocationProbe />
+              </>
+            }
+          />
+        </Routes>
+      </MemoryRouter>
+    </TestQueryProvider>,
   )
 }
 

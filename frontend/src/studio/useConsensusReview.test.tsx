@@ -8,6 +8,7 @@ import { act, cleanup, renderHook } from '@testing-library/react'
 import type { ReactNode } from 'react'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import type { PageItem } from '../lib/types'
+import { TestQueryProvider } from '../test/queryWrapper'
 import type { PageConsensus } from './consensus'
 import { useConsensusReview } from './useConsensusReview'
 import {
@@ -230,7 +231,9 @@ afterEach(() => {
 })
 
 const wrapper = ({ children }: { children: ReactNode }) => (
-  <StudioShortcutsProvider>{children}</StudioShortcutsProvider>
+  <TestQueryProvider>
+    <StudioShortcutsProvider>{children}</StudioShortcutsProvider>
+  </TestQueryProvider>
 )
 
 async function mountReview() {

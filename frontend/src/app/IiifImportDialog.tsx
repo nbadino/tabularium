@@ -3,10 +3,12 @@
  * the pages, import. The job runs on the server: closing the dialog does not stop it, and
  * importing the same manifest again fetches only what is missing.
  */
+import { useQuery } from '@tanstack/react-query'
 import { useEffect, useRef, useState } from 'react'
 import { tn, useI18n } from '../i18n'
 import { apiGet, apiPost } from '../lib/api'
 import { describeError } from '../lib/errors'
+import { POLLING_QUERY_DEFAULTS, queryKeys } from '../lib/queries'
 import { Field, Modal } from './ui'
 import { Bar } from './ZipImportDialog'
 
@@ -70,17 +72,91 @@ export default function IiifImportDialog({
   const [last, setLast] = useState(1)
   const [collection, setCollection] = useState('')
   const [job, setJob] = useState<IiifJob | null>(null)
+  const [activeJobId, setActiveJobId] = useState<string | null>(null)
   const [reading, setReading] = useState(false)
   const [starting, setStarting] = useState(false)
   const [stopping, setStopping] = useState(false)
   const [error, setError] = useState<string | null>(null)
   const mounted = useRef(true)
+  const missesRef = useRef(0)
+  const finishedJobIdRef = useRef<string | null>(null)
+  const activeMetaRef = useRef<{ label: string; total: number } | null>(null)
+  const callbacksRef = useRef({ onImported, onProgress, onJobFinished })
+  callbacksRef.current = { onImported, onProgress, onJobFinished }
+
   useEffect(() => {
     mounted.current = true
     return () => {
       mounted.current = false
     }
   }, [])
+
+  const jobQuery = useQuery({
+    queryKey: queryKeys.iiifImportJob(projectId, activeJobId ?? ''),
+    enabled: Boolean(activeJobId),
+    retry: false,
+    queryFn: async ({ signal }) => {
+      try {
+        const now = await apiGet<IiifJob>(`/projects/${projectId}/iiif/jobs/${activeJobId}`, {
+          signal,
+        })
+        missesRef.current = 0
+        return now
+      } catch (e) {
+        if (signal.aborted || (e instanceof Error && e.name === 'AbortError')) throw e
+        // A hiccup of the connection is not the end of the import, which runs on the server.
+        missesRef.current += 1
+        throw e
+      }
+    },
+    refetchInterval: (query) => {
+      if (!activeJobId) return false
+      if (query.state.status === 'error') {
+        return missesRef.current > 5 ? false : pollMs
+      }
+      if (query.state.data && query.state.data.status !== 'running') return false
+      return pollMs
+    },
+    ...POLLING_QUERY_DEFAULTS,
+  })
+
+  useEffect(() => {
+    if (!activeJobId || finishedJobIdRef.current === activeJobId) return
+    if (jobQuery.errorUpdatedAt > jobQuery.dataUpdatedAt && jobQuery.error) {
+      if (missesRef.current <= 5) return
+      finishedJobIdRef.current = activeJobId
+      setActiveJobId(null)
+      setStarting(false)
+      const message = describeError(jobQuery.error).messaggio
+      setError(message)
+      callbacksRef.current.onJobFinished?.({
+        id: activeJobId,
+        status: 'failed',
+        label: activeMetaRef.current?.label ?? '',
+        current: 0,
+        total: activeMetaRef.current?.total ?? 0,
+        report: null,
+        error: message,
+      })
+      callbacksRef.current.onProgress?.(null)
+      callbacksRef.current.onImported()
+      return
+    }
+    const now = jobQuery.data
+    if (!now || jobQuery.dataUpdatedAt === 0) return
+    setJob(now)
+    setStarting(false)
+    if (now.status !== 'running') {
+      finishedJobIdRef.current = activeJobId
+      setActiveJobId(null)
+      if (now.error) setError(now.error)
+      callbacksRef.current.onJobFinished?.(now)
+      callbacksRef.current.onProgress?.(null)
+      callbacksRef.current.onImported()
+      return
+    }
+    callbacksRef.current.onProgress?.(now)
+  }, [activeJobId, jobQuery.data, jobQuery.dataUpdatedAt, jobQuery.error, jobQuery.errorUpdatedAt])
 
   const running = starting || job?.status === 'running'
   const valid =
@@ -113,8 +189,8 @@ export default function IiifImportDialog({
     if (!plan) return
     setStarting(true)
     setError(null)
-    let handedOff = false
-    let startedJobId: string | null = null
+    missesRef.current = 0
+    finishedJobIdRef.current = null
     const expectedTotal = last - first + 1
     try {
       const { job_id } = await apiPost<{ job_id: string }>(`/projects/${projectId}/iiif/import`, {
@@ -123,7 +199,6 @@ export default function IiifImportDialog({
         last,
         collection_name: collection.trim() || null,
       })
-      startedJobId = job_id
       const initial: IiifJob = {
         id: job_id,
         status: 'running',
@@ -134,58 +209,17 @@ export default function IiifImportDialog({
         error: null,
       }
       onJobStarted?.(initial)
-      let misses = 0
-      for (;;) {
-        if (!mounted.current && onJobStarted) {
-          handedOff = true
-          return
-        }
-        let now: IiifJob
-        try {
-          now = await apiGet<IiifJob>(`/projects/${projectId}/iiif/jobs/${job_id}`)
-          misses = 0
-        } catch (e) {
-          if (!mounted.current && onJobStarted) {
-            handedOff = true
-            return
-          }
-          // A hiccup of the connection is not the end of the import, which runs on the server.
-          if (++misses > 5) throw e
-          await new Promise((resolve) => window.setTimeout(resolve, pollMs))
-          continue
-        }
-        if (mounted.current) {
-          setJob(now)
-          setStarting(false)
-        }
-        if (now.status !== 'running') {
-          if (now.error && mounted.current) setError(now.error)
-          onJobFinished?.(now)
-          break
-        }
-        onProgress?.(now)
-        await new Promise((resolve) => window.setTimeout(resolve, pollMs))
-      }
+      if (!mounted.current) return
+      activeMetaRef.current = { label: plan.label, total: expectedTotal }
+      setActiveJobId(job_id)
     } catch (e) {
       const message = describeError(e).messaggio
-      if (mounted.current) setError(message)
-      if (startedJobId) {
-        onJobFinished?.({
-          id: startedJobId,
-          status: 'failed',
-          label: plan.label,
-          current: 0,
-          total: expectedTotal,
-          report: null,
-          error: message,
-        })
+      if (mounted.current) {
+        setError(message)
+        setStarting(false)
       }
-    } finally {
-      if (mounted.current) setStarting(false)
-      if (!handedOff) {
-        onProgress?.(null)
-        onImported()
-      }
+      onProgress?.(null)
+      onImported()
     }
   }
 

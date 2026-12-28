@@ -6,6 +6,7 @@ import '@testing-library/jest-dom/vitest'
 import { MemoryRouter, Route, Routes } from 'react-router'
 import { setLocale } from '../i18n'
 import { apiGet } from '../lib/api'
+import { TestQueryProvider } from '../test/queryWrapper'
 import ReviewQueuePage from './ReviewQueuePage'
 
 vi.mock('../lib/api', async (importOriginal) => ({
@@ -22,11 +23,13 @@ afterEach(() => {
 
 function renderQueue() {
   return render(
-    <MemoryRouter initialEntries={['/progetti/5/revisione']}>
-      <Routes>
-        <Route path="/progetti/:id/revisione" element={<ReviewQueuePage />} />
-      </Routes>
-    </MemoryRouter>,
+    <TestQueryProvider>
+      <MemoryRouter initialEntries={['/progetti/5/revisione']}>
+        <Routes>
+          <Route path="/progetti/:id/revisione" element={<ReviewQueuePage />} />
+        </Routes>
+      </MemoryRouter>
+    </TestQueryProvider>,
   )
 }
 

@@ -5,9 +5,11 @@
  *
  * What the person does with it is in `useConsensusReview`.
  */
+import { useQuery } from '@tanstack/react-query'
 import { useEffect, useRef, useState } from 'react'
 import { onConsensusDecision } from '../app/live'
 import { apiGet, apiPost } from '../lib/api'
+import { POLLING_QUERY_DEFAULTS, queryKeys } from '../lib/queries'
 import type { PageItem } from '../lib/types'
 import {
   activeRunToFollow,
@@ -25,17 +27,30 @@ const FOLLOW_MS = 3000
  * A newer run still reading this page wins over an older one without a comparison: the content
  * then says which model is reading it instead of an old failure.
  */
-async function fetchConsensus(pageId: number, projectId: number | ''): Promise<PageConsensus> {
-  const out = await apiGet<PageConsensus>(`/pages/${pageId}/consensus`)
+async function fetchConsensus(
+  pageId: number,
+  projectId: number | '',
+  signal?: AbortSignal,
+): Promise<PageConsensus> {
+  const opts = signal ? { signal } : undefined
+  const out = await apiGet<PageConsensus>(`/pages/${pageId}/consensus`, opts)
   if (out.comparison || projectId === '') return out
   const runs = await apiGet<{ items: ConsensusRunRef[] }>(
     `/projects/${projectId}/consensus-runs`,
-  ).catch(() => ({ items: [] }))
+    opts,
+  ).catch((e) => {
+    if (signal?.aborted || (e instanceof Error && e.name === 'AbortError')) throw e
+    return { items: [] }
+  })
   const follow = activeRunToFollow(out, runs.items ?? [])
   if (follow == null) return out
-  const current = await apiGet<PageConsensus>(`/pages/${pageId}/consensus?run_id=${follow}`).catch(
-    () => null,
-  )
+  const current = await apiGet<PageConsensus>(
+    `/pages/${pageId}/consensus?run_id=${follow}`,
+    opts,
+  ).catch((e) => {
+    if (signal?.aborted || (e instanceof Error && e.name === 'AbortError')) throw e
+    return null
+  })
   return current && pageInRun(current) ? current : out
 }
 
@@ -49,37 +64,48 @@ export function usePageConsensus({
   onError: (error: unknown) => void
 }) {
   const [consensus, setConsensus] = useState<PageConsensus | null>(null)
-  const [loading, setLoading] = useState(false)
   const [resolved, setResolved] = useState<Set<number>>(() => new Set())
   const [decisions, setDecisions] = useState<ConsensusDecision[]>([])
+  const onErrorRef = useRef(onError)
+  onErrorRef.current = onError
 
-  // The comparison is read even with the mode off: the content says the page has one.
   useEffect(() => {
     setConsensus(null)
-    if (!page) return
-    let alive = true
-    let timer: number | undefined
-    const load = async () => {
-      setLoading(true)
-      try {
-        const out = await fetchConsensus(page.id, projectId)
-        if (!alive) return
-        setConsensus(out)
-        // Keep following while a model is still working on this page.
-        if (out.models.some((m) => m.state === 'queued' || m.state === 'running'))
-          timer = window.setTimeout(() => void load(), FOLLOW_MS)
-      } catch (e) {
-        if (alive) onError(e)
-      } finally {
-        if (alive) setLoading(false)
-      }
-    }
-    void load()
-    return () => {
-      alive = false
-      window.clearTimeout(timer)
-    }
   }, [page?.id, projectId])
+
+  // The comparison is read even with the mode off: the content says the page has one.
+  const consensusQuery = useQuery({
+    queryKey: queryKeys.pageConsensus(page?.id ?? -1, projectId),
+    enabled: Boolean(page),
+    retry: false,
+    queryFn: ({ signal }) => fetchConsensus(page!.id, projectId, signal),
+    refetchInterval: (query) => {
+      if (query.state.status === 'error') return false
+      return query.state.data?.models.some((m) => m.state === 'queued' || m.state === 'running')
+        ? FOLLOW_MS
+        : false
+    },
+    ...POLLING_QUERY_DEFAULTS,
+  })
+
+  useEffect(() => {
+    if (!page) return
+    if (consensusQuery.errorUpdatedAt > consensusQuery.dataUpdatedAt && consensusQuery.error) {
+      onErrorRef.current(consensusQuery.error)
+      return
+    }
+    if (consensusQuery.data && consensusQuery.dataUpdatedAt > 0) {
+      setConsensus(consensusQuery.data)
+    }
+  }, [
+    page,
+    consensusQuery.data,
+    consensusQuery.dataUpdatedAt,
+    consensusQuery.error,
+    consensusQuery.errorUpdatedAt,
+  ])
+
+  const loading = Boolean(page) && consensusQuery.isFetching
 
   useEffect(() => {
     setResolved(new Set(consensus?.resolved ?? []))
