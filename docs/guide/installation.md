@@ -1,33 +1,59 @@
+<div class="tb-doc-hero" markdown="1">
+
 # Installation
 
-Tabularium runs as a local web app: one backend process serves the API and the
-dashboard at `http://localhost:8787`. You do not need a GPU to organize scans,
-annotate pages or build datasets; model inference and fine-tuning can use a
-remote GPU.
+<p class="tb-doc-lead">Tabularium runs as a local web app: one backend process serves the API and the dashboard at <code>http://localhost:8787</code>. No GPU is required to organize scans, annotate pages, or build datasets; model inference and fine-tuning can run on a remote GPU.</p>
+</div>
+
+<div class="tb-quickstart" data-os-group>
+  <div class="tb-quickstart__bar">
+    <span class="tb-quickstart__title">Quickstart with uv (recommended)</span>
+    <div class="tb-quickstart__controls">
+      <div class="tb-os-switch" role="tablist" aria-label="Operating system">
+        <button type="button" class="tb-os-tab" role="tab" data-os-tab="unix" aria-selected="true">macOS / Linux</button>
+        <button type="button" class="tb-os-tab" role="tab" data-os-tab="windows" aria-selected="false">Windows PowerShell</button>
+      </div>
+      <button type="button" class="tb-copy-btn" data-copy-code aria-label="Copy quickstart commands">Copy</button>
+    </div>
+  </div>
+  <pre class="tb-quickstart__pre" data-os-pane="unix" role="tabpanel"><code><span class="tb-tok-cmd">curl</span> <span class="tb-tok-flag">-LsSf</span> https://astral.sh/uv/install.sh | sh
+<span class="tb-tok-cmd">uv tool install</span> <span class="tb-tok-flag">--python 3.13</span> tabularium
+<span class="tb-tok-cmd">tabularium</span></code></pre>
+  <pre class="tb-quickstart__pre" data-os-pane="windows" role="tabpanel" hidden><code><span class="tb-tok-cmd">powershell</span> <span class="tb-tok-flag">-ExecutionPolicy ByPass -c</span> <span class="tb-tok-str">"irm https://astral.sh/uv/install.ps1 | iex"</span>
+<span class="tb-tok-cmd">uv tool install</span> <span class="tb-tok-flag">--python 3.13</span> tabularium
+<span class="tb-tok-cmd">tabularium</span></code></pre>
+  <div class="tb-quickstart__meta">Auto-manages Python 3.11–3.13, data stays in <code>~/Tabularium</code>, <code>Ctrl+C</code> to stop.</div>
+</div>
 
 ## Requirements
 
+<div class="tb-req-table" markdown="1">
+
 | Component | Requirement |
 |---|---|
-| OS | Linux, macOS or Windows |
-| Python | 3.11–3.13 (backend; CI-verified) |
+| Operating system | Linux, macOS, or Windows |
+| Python | 3.11–3.13 (backend, CI-verified matrix) |
 | Node.js | Only when installing from source: 22 (CI-verified) |
 | Storage | SQLite (bundled), plus disk space for your scans |
-| GPU | Only for model recognition, evaluation and fine-tuning: NVIDIA with ≥ 8 GB, Apple Silicon for MLX-ported models, or a remote GPU |
+| GPU (optional) | Only for model recognition, evaluation, and fine-tuning: NVIDIA with &ge; 8 GB, Apple Silicon for MLX-ported models, or a remote GPU |
 
-Annotation, review, export and local-OCR prefill run entirely on CPU. The
-dashboard process never imports PyTorch: model serving and training run in
-separate environments it orchestrates.
+</div>
+
+Annotation, review, export, and local-OCR prefill run entirely on CPU. The dashboard process never imports PyTorch: model serving and training run in separate environments it orchestrates.
 
 ## Platform boundaries
 
+<div class="tb-matrix-compact" markdown="1">
+
 | Activity | Linux | macOS | Windows |
-|---|:-:|:-:|:-:|
+|---|:---:|:---:|:---:|
 | Archive, annotation, review, export | Yes | Yes | Yes |
 | Local OCR prefill on CPU | Yes | Yes | Yes |
 | Local model serving on NVIDIA/CUDA, fine-tuning | Yes | No | Via WSL2 |
 | Local model serving with MLX (selected models) | No | Apple Silicon | No |
 | Remote GPU through SSH, Vast.ai, RunPod or Modal | Yes | Yes | Yes |
+
+</div>
 
 Which models run locally depends on the pair *machine + model*, and the Models
 screen says so per model. The measured matrix is in
@@ -39,25 +65,28 @@ screen says so per model. The measured matrix is in
 downloads a compatible Python if your system doesn't have one, so the version
 of Python on your computer doesn't matter.
 
-1. Install uv, once:
+### 1. Install uv, once
 
-    ```bash
-    # macOS / Linux
-    curl -LsSf https://astral.sh/uv/install.sh | sh
-    ```
+<div class="tb-os-tabs" data-os-group>
+  <div class="tb-os-tabs__bar">
+    <div class="tb-os-switch" role="tablist" aria-label="Operating system">
+      <button type="button" class="tb-os-tab" role="tab" data-os-tab="unix" aria-selected="true">macOS / Linux</button>
+      <button type="button" class="tb-os-tab" role="tab" data-os-tab="windows" aria-selected="false">Windows (PowerShell)</button>
+    </div>
+    <button type="button" class="tb-copy-btn" data-copy-code aria-label="Copy uv install command">Copy</button>
+  </div>
+  <pre class="tb-os-tabs__pre" data-os-pane="unix" role="tabpanel"><code><span class="tb-tok-cmd">curl</span> <span class="tb-tok-flag">-LsSf</span> https://astral.sh/uv/install.sh | sh</code></pre>
+  <pre class="tb-os-tabs__pre" data-os-pane="windows" role="tabpanel" hidden><code><span class="tb-tok-cmd">powershell</span> <span class="tb-tok-flag">-ExecutionPolicy ByPass -c</span> <span class="tb-tok-str">"irm https://astral.sh/uv/install.ps1 | iex"</span></code></pre>
+</div>
 
-    ```powershell
-    # Windows (PowerShell)
-    powershell -ExecutionPolicy ByPass -c "irm https://astral.sh/uv/install.ps1 | iex"
-    ```
+### 2. Install and start Tabularium
 
-2. Install and start Tabularium:
+```bash
+uv tool install --python 3.13 tabularium
+tabularium
+```
 
-    ```bash
-    uv tool install --python 3.13 tabularium
-    tabularium
-    ```
-
+!!! note "Why `--python 3.13` matters"
     Tabularium supports Python 3.11–3.13. `--python 3.13` matters: without it, uv
     builds the environment with the system Python, which is 3.14 on recent
     distributions (Ubuntu 26.04, Fedora), and does not warn. uv downloads 3.13 if the
@@ -66,6 +95,8 @@ of Python on your computer doesn't matter.
 The browser opens on **<http://localhost:8787>**; the first visit asks you to
 create an administrator account. Keep the terminal open while using the app and
 press `Ctrl+C` to stop it.
+
+<div class="tb-cli-table" markdown="1">
 
 | Command | What it does |
 |---|---|
@@ -81,6 +112,8 @@ press `Ctrl+C` to stop it.
 | `tabularium doctor` | check the installation without starting it; `--data DIR` for another data folder |
 | `tabularium reset-password <user>` | set a new password for a user locked out of the app |
 | `tabularium --help` | list every command |
+
+</div>
 
 **Your data** (projects, database, models, settings) lives in `~/Tabularium`,
 outside the installed package, so upgrades never touch it. The folder also
@@ -98,17 +131,19 @@ Releases ship with the web interface already built, so you only need Python.
 2. Extract it and open a terminal in the `tabularium-<version>` folder.
 3. Set up the backend once, then start the app:
 
-```bash
-# macOS / Linux
-./scripts/setup_backend.sh
-./scripts/run.sh
-```
-
-```powershell
-# Windows (PowerShell)
-scripts\setup_backend.ps1
-scripts\run.ps1
-```
+<div class="tb-os-tabs" data-os-group>
+  <div class="tb-os-tabs__bar">
+    <div class="tb-os-switch" role="tablist" aria-label="Operating system">
+      <button type="button" class="tb-os-tab" role="tab" data-os-tab="unix" aria-selected="true">macOS / Linux</button>
+      <button type="button" class="tb-os-tab" role="tab" data-os-tab="windows" aria-selected="false">Windows (PowerShell)</button>
+    </div>
+    <button type="button" class="tb-copy-btn" data-copy-code aria-label="Copy release archive setup commands">Copy</button>
+  </div>
+  <pre class="tb-os-tabs__pre" data-os-pane="unix" role="tabpanel"><code><span class="tb-tok-cmd">./scripts/setup_backend.sh</span>
+<span class="tb-tok-cmd">./scripts/run.sh</span></code></pre>
+  <pre class="tb-os-tabs__pre" data-os-pane="windows" role="tabpanel" hidden><code><span class="tb-tok-cmd">scripts\setup_backend.ps1</span>
+<span class="tb-tok-cmd">scripts\run.ps1</span></code></pre>
+</div>
 
 Then visit **<http://localhost:8787>**. The first visit asks you to create an
 administrator account, with the setup token the backend prints in the terminal
@@ -192,15 +227,14 @@ network, no database yet); `fail` means the installation is not ready and the
 hint says what to change. `tabularium doctor --json` is the same report for a
 monitoring script.
 
-Two failures worth knowing in advance:
-
-- **`process model` / `port`**: Tabularium is a single process. Downloads,
-  training jobs, the live channel and the sessions live in memory, so a second
-  worker duplicates jobs and splits sessions. `tabularium --workers 2` is
-  refused, and `WEB_CONCURRENCY>1` stops the application at startup.
-- **`credential vault`**: the vault key belongs to the data directory. A key
-  generated with another key does not decrypt saved provider credentials; the
-  app starts and says so, but re-entering them is the fix.
+!!! warning "Two failures worth knowing in advance"
+    - **`process model` / `port`**: Tabularium is a single process. Downloads,
+      training jobs, the live channel and the sessions live in memory, so a second
+      worker duplicates jobs and splits sessions. `tabularium --workers 2` is
+      refused, and `WEB_CONCURRENCY>1` stops the application at startup.
+    - **`credential vault`**: the vault key belongs to the data directory. A key
+      generated with another key does not decrypt saved provider credentials; the
+      app starts and says so, but re-entering them is the fix.
 
 ## Container
 
@@ -265,8 +299,9 @@ location /tabularium/ {
 }
 ```
 
-Without stripping, the app would receive `/tabularium/api/...` and answer 404:
-the prefix belongs to the proxy, not to the application.
+!!! warning "Prefix stripping required"
+    Without stripping, the app would receive `/tabularium/api/...` and answer 404:
+    the prefix belongs to the proxy, not to the application.
 
 ## Offline installation
 
@@ -304,15 +339,25 @@ use or later. Its log line `File exists and is valid` on first use means it foun
 
 ## Next steps
 
-1. **Projects** → create a project and drop scans into its **Pages** tab (from the
-   browser, or from a folder on the server).
-2. **Recognize N pages** reads them with local OCR, or with a model once one answers
-   (**Models**: pick a model and where it runs).
-3. **Review N pages with drafts** opens the Studio; **Verify and go to the next**
-   finishes each page. Then **Export**.
+<ol class="tb-next-links">
+  <li>
+    <span class="tb-next-title">Projects</span>
+    <p>Create a project and drop scans into its <strong>Pages</strong> tab (from the browser, or from a folder on the server).</p>
+  </li>
+  <li>
+    <span class="tb-next-title">Recognize</span>
+    <p><strong>Recognize N pages</strong> reads them with local OCR, or with a model once one answers (<strong>Models</strong>: pick a model and where it runs).</p>
+  </li>
+  <li>
+    <span class="tb-next-title">Review &amp; Export</span>
+    <p><strong>Review N pages with drafts</strong> opens the Studio; <strong>Verify and go to the next</strong> finishes each page. Then <strong>Export</strong>.</p>
+  </li>
+</ol>
 
 Model serving details are in [Local inference](local-inference.md);
 rented GPUs (Vast.ai, RunPod, Modal, SSH tunnels) in
 [Cloud GPUs](cloud-gpus.md); tested GPU profiles in
 [benchmarks.md](https://github.com/nbadino/tabularium/blob/main/benchmarks.md). A catalog entry is not by itself a promise
 that every checkpoint fits an 8 GB GPU.
+
+

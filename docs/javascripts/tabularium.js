@@ -344,13 +344,233 @@
     updateStatusAndStyles()
   }
 
+  function copyText(text) {
+    if (navigator.clipboard && typeof navigator.clipboard.writeText === 'function') {
+      return navigator.clipboard.writeText(text).catch(() => fallbackCopy(text))
+    }
+    return fallbackCopy(text)
+  }
+
+  function fallbackCopy(text) {
+    return new Promise((resolve, reject) => {
+      try {
+        const ta = document.createElement('textarea')
+        ta.value = text
+        ta.setAttribute('readonly', '')
+        ta.style.position = 'fixed'
+        ta.style.opacity = '0'
+        ta.style.pointerEvents = 'none'
+        document.body.appendChild(ta)
+        ta.select()
+        const ok = document.execCommand('copy')
+        ta.remove()
+        if (ok) resolve()
+        else reject(new Error('copy failed'))
+      } catch (err) {
+        reject(err)
+      }
+    })
+  }
+
+  function decorateCell(td, isPlatformTable) {
+    const raw = (td.textContent || '').trim()
+    const low = raw.toLowerCase()
+
+    if (!raw || raw === '—' || raw === '-') {
+      const dash = document.createElement('span')
+      dash.setAttribute('aria-hidden', 'true')
+      dash.textContent = '—'
+      const sr = document.createElement('span')
+      sr.className = 'sr-only'
+      sr.textContent = 'Not supported'
+      td.classList.add('tb-cell-absent')
+      td.textContent = ''
+      td.append(dash, sr)
+      return raw
+    }
+    if (low === 'no') {
+      td.classList.add('tb-cell-absent')
+      td.textContent = isPlatformTable ? 'No' : raw
+      return raw
+    }
+    if (low === 'experimental' || low === 'planned' || low.includes('hosted api')) {
+      td.classList.add('tb-cell-caveat')
+      return raw
+    }
+    td.classList.add('tb-cell-supported')
+    return raw
+  }
+
+  function initModelsMatrix(root) {
+    const containers = root.querySelectorAll('.tb-matrix-shell, .tb-matrix-compact')
+    for (const container of containers) {
+      if (container.dataset.tbMatrixInit === '1') continue
+      const table = container.querySelector('table')
+      if (!table) continue
+      const rows = Array.from(table.querySelectorAll('tbody tr'))
+      if (rows.length === 0) continue
+      container.dataset.tbMatrixInit = '1'
+
+      const isCatalog = container.classList.contains('tb-matrix-shell')
+      if (!table.closest('.md-typeset__scrollwrap, .sp-table-wrap, .tb-table-scroll')) {
+        const scroller = document.createElement('div')
+        scroller.className = 'tb-table-scroll'
+        table.parentNode.insertBefore(scroller, table)
+        scroller.appendChild(table)
+      }
+      for (const tr of rows) {
+        const tds = Array.from(tr.querySelectorAll('td'))
+        if (tds.length < 2) continue
+        const texts = tds.map((td, idx) =>
+          idx === 0 ? (td.textContent || '').trim() : decorateCell(td, !isCatalog),
+        )
+        if (isCatalog && texts.length >= 5) {
+          const nvidia = texts[1] || ''
+          const apple = texts[2] || ''
+          const rented = texts[3] || ''
+          const finetune = texts[4] || ''
+          tr.dataset.apple =
+            apple && !/^(—|-|no|hosted api)$/i.test(apple) ? '1' : '0'
+          tr.dataset.finetune = /^(yes|experimental)$/i.test(finetune) ? '1' : '0'
+          tr.dataset.onnx = /onnx/i.test(nvidia) || /onnx/i.test(apple) ? '1' : '0'
+          tr.dataset.hosted = /hosted api/i.test(nvidia) || /hosted api/i.test(rented) ? '1' : '0'
+        }
+      }
+
+      if (!isCatalog) continue
+
+      const countEl = container.querySelector('[data-matrix-count]')
+      const filterBtns = Array.from(container.querySelectorAll('[data-matrix-filter]'))
+      const total = rows.length
+
+      function applyFilter(filterKey) {
+        let shown = 0
+        for (const tr of rows) {
+          const match = filterKey === 'all' || tr.dataset[filterKey] === '1'
+          tr.hidden = !match
+          if (match) shown += 1
+        }
+        if (countEl) {
+          countEl.textContent =
+            filterKey === 'all'
+              ? `${total} models`
+              : `${shown} of ${total} models`
+        }
+        for (const btn of filterBtns) {
+          btn.setAttribute('aria-pressed', String(btn.dataset.matrixFilter === filterKey))
+        }
+      }
+
+      for (const btn of filterBtns) {
+        btn.addEventListener('click', () => {
+          applyFilter(btn.dataset.matrixFilter || 'all')
+        })
+      }
+
+      applyFilter('all')
+    }
+  }
+
+  let osGroupSeq = 0
+
+  function initOsTabs(root) {
+    const groups = root.querySelectorAll('.tb-quickstart, .tb-os-tabs')
+    for (const group of groups) {
+      if (group.dataset.tbTabsInit === '1') continue
+      group.dataset.tbTabsInit = '1'
+      osGroupSeq += 1
+      const prefix = `tb-os-g${osGroupSeq}`
+
+      const tabs = Array.from(group.querySelectorAll('[data-os-tab]'))
+      const panes = Array.from(group.querySelectorAll('[data-os-pane]'))
+      const copyBtn = group.querySelector('[data-copy-code]')
+
+      tabs.forEach((tab) => {
+        const key = tab.dataset.osTab || ''
+        if (!tab.id) tab.id = `${prefix}-tab-${key}`
+        tab.setAttribute('role', 'tab')
+      })
+
+      panes.forEach((pane) => {
+        const key = pane.dataset.osPane || ''
+        if (!pane.id) pane.id = `${prefix}-pane-${key}`
+        pane.setAttribute('role', 'tabpanel')
+        const matchingTab = tabs.find((t) => t.dataset.osTab === key)
+        if (matchingTab) {
+          matchingTab.setAttribute('aria-controls', pane.id)
+          pane.setAttribute('aria-labelledby', matchingTab.id)
+        }
+      })
+
+      function selectTab(key, moveFocus) {
+        for (const tab of tabs) {
+          const active = tab.dataset.osTab === key
+          tab.setAttribute('aria-selected', String(active))
+          tab.setAttribute('tabindex', active ? '0' : '-1')
+          tab.classList.toggle('is-active', active)
+          if (active && moveFocus) tab.focus()
+        }
+        for (const pane of panes) {
+          pane.hidden = pane.dataset.osPane !== key
+        }
+      }
+
+      tabs.forEach((tab, idx) => {
+        tab.addEventListener('click', () => {
+          selectTab(tab.dataset.osTab || '', false)
+        })
+        tab.addEventListener('keydown', (e) => {
+          if (e.key !== 'ArrowRight' && e.key !== 'ArrowLeft' && e.key !== 'Home' && e.key !== 'End') {
+            return
+          }
+          e.preventDefault()
+          let nextIdx = idx
+          if (e.key === 'ArrowRight') nextIdx = (idx + 1) % tabs.length
+          else if (e.key === 'ArrowLeft') nextIdx = (idx - 1 + tabs.length) % tabs.length
+          else if (e.key === 'Home') nextIdx = 0
+          else if (e.key === 'End') nextIdx = tabs.length - 1
+          selectTab(tabs[nextIdx].dataset.osTab || '', true)
+        })
+      })
+
+      const initialTab = tabs.find((t) => t.getAttribute('aria-selected') === 'true') || tabs[0]
+      if (initialTab) selectTab(initialTab.dataset.osTab || '', false)
+
+      if (copyBtn) {
+        const defaultLabel = copyBtn.textContent || 'Copy'
+        let timer = null
+        copyBtn.addEventListener('click', () => {
+          const activePane = panes.find((p) => !p.hidden) || panes[0]
+          const codeEl = activePane ? activePane.querySelector('code') || activePane : null
+          const text = codeEl ? (codeEl.textContent || '').trim() : ''
+          if (!text) return
+          copyText(text)
+            .then(() => {
+              copyBtn.textContent = 'Copied'
+              copyBtn.setAttribute('data-copied', 'true')
+              if (timer !== null) window.clearTimeout(timer)
+              timer = window.setTimeout(() => {
+                copyBtn.textContent = defaultLabel
+                copyBtn.removeAttribute('data-copied')
+                timer = null
+              }, 1800)
+            })
+            .catch(() => {})
+        })
+      }
+    }
+  }
+
   function boot() {
     const home = document.querySelector('.tb-home')
-    if (!home || home.dataset.tbInit === '1') return
-    home.dataset.tbInit = '1'
-    initHero(home)
-    initPlan(home)
-    initExample(home)
+    if (home && home.dataset.tbHomeInit !== '1') {
+      home.dataset.tbHomeInit = '1'
+      initHero(home)
+      initPlan(home)
+      initExample(home)
+    }
+    initModelsMatrix(document)
+    initOsTabs(document)
   }
 
   if (window.document$ && typeof window.document$.subscribe === 'function') {

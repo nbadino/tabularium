@@ -41,7 +41,7 @@ hide:
       <h1>Tabularium</h1>
       <p>State-of-the-art OCR and fine-tuning for historical documents, made simple for researchers.</p>
       <div class="tb-cta">
-        <a class="tb-btn tb-btn--primary" href="guide/installation/">Install Tabularium</a>
+        <a class="tb-btn tb-btn--primary" href="guide/installation/">Install Tabularium <span class="tb-btn-arrow" aria-hidden="true">&rarr;</span></a>
         <a class="tb-btn" href="models/">Supported models</a>
         <a class="tb-btn" href="https://github.com/nbadino/tabularium" target="_blank" rel="noreferrer">GitHub</a>
       </div>
@@ -53,12 +53,25 @@ hide:
     <div>
       <p>Tabularium is an open-source application you install on your own server. It recognizes the text and tables of scanned pages with open-weight models. You correct the results in the same interface and can fine-tune a model on the corrected pages without writing a line of code.</p>
       <p>The name comes from the <em>Tabularium</em> of ancient Rome, the public archive that housed the state’s <em>tabulae</em>: its records and its tables.</p>
+      <dl class="tb-project-facts">
+        <div>
+          <dt>17+ open-weight models</dt>
+          <dd>Local CUDA, MLX, ONNX, and hosted APIs</dd>
+        </div>
+        <div>
+          <dt>Local-first SQLite</dt>
+          <dd>Your scans stay on your server</dd>
+        </div>
+        <div>
+          <dt>Zero-code fine-tuning</dt>
+          <dd>LoRA and full official recipes</dd>
+        </div>
+      </dl>
     </div>
   </section>
 
   <section class="tb-plan" id="plan" aria-labelledby="tb-plan-heading">
     <div class="tb-w">
-      <p class="tb-eyebrow" aria-hidden="true">01 · The plan</p>
       <h2 id="tb-plan-heading">The plan</h2>
       <p class="tb-lead">Each cell of the logo is a step. Both paths share the reviewed pages and can be followed independently.</p>
       <div class="tb-plan-body">
@@ -88,33 +101,38 @@ hide:
 
   <section class="tb-example" id="example" aria-labelledby="tb-example-heading">
     <div class="tb-w">
-      <p class="tb-eyebrow" aria-hidden="true">02 · Example</p>
       <h2 id="tb-example-heading">Example</h2>
       <p class="tb-lead">This table records the value of the sea-borne trade of Aden in pounds (1912–13 <em>Annual Statement of Sea-borne Trade</em>). The second digit of the first total is smudged in print and can read as 2 or 3; the sums confirm the 2. Edit any cell to recompute all 15 column sums live.</p>
-      <div class="tb-sheet" role="region" aria-label="Scan and editable transcription" tabindex="0">
-        <div>
-          <div class="tb-scan">
-            <img src="assets/aden-trade.jpg" width="1740" height="735" alt="Printed table on yellowed paper: imports and exports of Aden from 1908-09 to 1912-13, merchandise, treasure and totals">
-            <i hidden aria-hidden="true"></i>
+      <div class="tb-sheet-frame">
+        <div class="tb-sheet-bar">
+          <span>Aden sea-borne trade, 1912–13</span>
+          <span>15 column sums verified live</span>
+        </div>
+        <div class="tb-sheet" role="region" aria-label="Scan and editable transcription" tabindex="0">
+          <div>
+            <div class="tb-scan">
+              <img src="assets/aden-trade.jpg" width="1740" height="735" alt="Printed table on yellowed paper: imports and exports of Aden from 1908-09 to 1912-13, merchandise, treasure and totals">
+              <i hidden aria-hidden="true"></i>
+            </div>
+            <table>
+              <colgroup>
+                <col style="width: 17%">
+                <col style="width: 21.4%">
+                <col span="5">
+              </colgroup>
+              <thead>
+                <tr>
+                  <td colspan="2"></td>
+                  <th scope="col">1908-09</th>
+                  <th scope="col">1909-10</th>
+                  <th scope="col">1910-11</th>
+                  <th scope="col">1911-12</th>
+                  <th scope="col">1912-13</th>
+                </tr>
+              </thead>
+              <tbody data-aden-body></tbody>
+            </table>
           </div>
-          <table>
-            <colgroup>
-              <col style="width: 17%">
-              <col style="width: 21.4%">
-              <col span="5">
-            </colgroup>
-            <thead>
-              <tr>
-                <td colspan="2"></td>
-                <th scope="col">1908-09</th>
-                <th scope="col">1909-10</th>
-                <th scope="col">1910-11</th>
-                <th scope="col">1911-12</th>
-                <th scope="col">1912-13</th>
-              </tr>
-            </thead>
-            <tbody data-aden-body></tbody>
-          </table>
         </div>
       </div>
       <div class="tb-sums">
@@ -129,7 +147,6 @@ hide:
 
   <section class="tb-capabilities" id="capabilities" aria-labelledby="tb-capabilities-heading">
     <div class="tb-w">
-      <p class="tb-eyebrow" aria-hidden="true">03 · Capabilities</p>
       <h2 id="tb-capabilities-heading">Capabilities</h2>
       <p class="tb-lead">One quiet workspace from raw scans to verified corpora, reproducible deposits, and custom checkpoints.</p>
       <ul class="tb-cap-grid">
@@ -174,7 +191,6 @@ hide:
   </section>
 
   <section class="tb-w" id="structure" aria-labelledby="tb-structure-heading">
-    <p class="tb-eyebrow" aria-hidden="true">04 · Structure</p>
     <h2 id="tb-structure-heading">Structure</h2>
     <p class="tb-lead">Annotations are stored in a format that does not depend on any model. You can switch models without losing your corrections.</p>
     <div class="tb-arch">
@@ -235,7 +251,6 @@ hide:
 
   <section class="tb-start" id="get-started" aria-labelledby="tb-start-heading">
     <div class="tb-w">
-      <p class="tb-eyebrow" aria-hidden="true">05 · Get started</p>
       <h2 id="tb-start-heading">Get started</h2>
       <p class="tb-lead">Start locally in minutes, or connect a remote GPU when your corpus grows.</p>
       <div class="tb-start-grid">
@@ -277,7 +292,6 @@ hide:
 
   <section class="tb-end" aria-labelledby="tb-principles-heading">
     <div class="tb-w">
-      <p class="tb-eyebrow" aria-hidden="true">06 · Principles</p>
       <h2 id="tb-principles-heading">Principles</h2>
       <dl>
         <div>
@@ -298,11 +312,10 @@ hide:
         </div>
       </dl>
       <footer>
-        <span>
+        <span class="tb-end-mark" aria-hidden="true">
           <svg width="18" height="18" viewBox="0 0 32 32" aria-hidden="true">
             <path d="M2 2h28v8.6H2zM2 12.4h8.4v7.7H2zM21.6 12.4H30v7.7h-8.4zM2 21.9h8.4V30H2zM21.6 21.9H30V30h-8.4zM12.2 12.4h7.6V30h-7.6z" />
           </svg>
-          MIT License
         </span>
         <a href="guide/installation/">Documentation</a>
         <a href="https://github.com/nbadino/tabularium" target="_blank" rel="noreferrer">GitHub</a>
