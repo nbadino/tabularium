@@ -7,7 +7,7 @@ to "no collection", or they are deleted with the collection.
 from __future__ import annotations
 
 import shutil
-from datetime import datetime, timezone
+from datetime import UTC, datetime
 from pathlib import Path
 
 from .. import config
@@ -62,7 +62,7 @@ def delete_pages_for_project(
         return []
     if pagestore.in_active_recognition(unique_ids):
         raise PagesBusy()
-    deleted_at = datetime.now(timezone.utc).isoformat(timespec="seconds")
+    deleted_at = datetime.now(UTC).isoformat(timespec="seconds")
     raw_uid = actor.get("id") if actor else None
     deleted_by = int(raw_uid) if raw_uid is not None and int(raw_uid) > 0 else None
     trashed: list[dict] = []
