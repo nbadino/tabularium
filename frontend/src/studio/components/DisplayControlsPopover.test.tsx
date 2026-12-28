@@ -67,5 +67,44 @@ describe('DisplayControlsPopover', () => {
     expect(screen.getByLabelText('Luminosità')).toBeInTheDocument()
     expect(screen.getByLabelText('Contrasto')).toBeInTheDocument()
     expect(screen.queryByRole('switch', { name: 'Riquadri blocchi' })).toBeNull()
+    expect(screen.queryByRole('group', { name: 'Direzione del testo di trascrizione' })).toBeNull()
+  })
+
+  it('switches text direction via Auto / LTR / RTL controls and enables Reset when modified', () => {
+    const onChange = vi.fn()
+    const onReset = vi.fn()
+    const { rerender } = render(
+      <DisplayControlsPopover settings={DISPLAY_DEFAULTS} onChange={onChange} onReset={onReset} />,
+    )
+
+    fireEvent.click(screen.getByRole('button', { name: 'Visualizza' }))
+    const autoBtn = screen.getByRole('button', { name: 'Auto' })
+    const ltrBtn = screen.getByRole('button', { name: 'LTR' })
+    const rtlBtn = screen.getByRole('button', { name: 'RTL' })
+
+    expect(autoBtn).toHaveAttribute('aria-pressed', 'true')
+    expect(ltrBtn).toHaveAttribute('aria-pressed', 'false')
+    expect(rtlBtn).toHaveAttribute('aria-pressed', 'false')
+
+    fireEvent.click(rtlBtn)
+    expect(onChange).toHaveBeenCalledWith({ textDirection: 'rtl' })
+
+    fireEvent.click(ltrBtn)
+    expect(onChange).toHaveBeenCalledWith({ textDirection: 'ltr' })
+
+    rerender(
+      <DisplayControlsPopover
+        settings={{ ...DISPLAY_DEFAULTS, textDirection: 'rtl' }}
+        onChange={onChange}
+        onReset={onReset}
+      />,
+    )
+
+    expect(screen.getByTestId('display-active-dot')).toBeInTheDocument()
+    expect(screen.getByRole('button', { name: 'RTL' })).toHaveAttribute('aria-pressed', 'true')
+    const resetBtn = screen.getByRole('button', { name: 'Ripristina' })
+    expect(resetBtn).not.toBeDisabled()
+    fireEvent.click(resetBtn)
+    expect(onReset).toHaveBeenCalledTimes(1)
   })
 })

@@ -609,10 +609,12 @@ def write_pages_pdf(
     from . import pages as pagesvc  # noqa: PLC0415
 
     resolved_grids = grids or {}
+    page_list = list(pages)
+    pages_by_id = pagestore.get_many([int(page["page_id"]) for page in page_list])
 
     def page_inputs() -> Iterator[PdfPageInput]:
-        for page in pages:
-            row = pagestore.get(int(page["page_id"]))
+        for page in page_list:
+            row = pages_by_id.get(int(page["page_id"]))
             image = None
             if row is not None:
                 try:

@@ -761,3 +761,119 @@ def test_replace_unfiltered_apply_prefilters_outside_writing_and_rolls_back_409(
     block_selects = [s for s in traced_sql if "FROM blocks b" in s or "FROM search_trigram" in s]
     assert block_selects
     assert all("b.id IN (" in s and "search_trigram" not in s for s in block_selects), block_selects
+
+
+def test_search_faceted_filters_and_pagination_totals(project):
+    pid, page1 = project
+    with connect() as conn:
+        col_a = conn.execute(
+            "INSERT INTO collections(project_id, name) VALUES (?, 'Cronaca')", (pid,)
+        ).lastrowid
+        col_b = conn.execute(
+            "INSERT INTO collections(project_id, name) VALUES (?, 'Atti')", (pid,)
+        ).lastrowid
+        conn.execute("UPDATE pages SET collection_id=? WHERE id=?", (col_a, page1))
+        page2 = conn.execute(
+            "INSERT INTO pages(project_id, rel_path, abs_path, width, height, collection_id) "
+            "VALUES (?, 'b.png', ?, 1000, 2000, ?)",
+            (pid, f"/s/{pid}/b.png", col_b),
+        ).lastrowid
+        page3 = conn.execute(
+            "INSERT INTO pages(project_id, rel_path, abs_path, width, height, collection_id) "
+            "VALUES (?, 'c.png', ?, 1000, 2000, NULL)",
+            (pid, f"/s/{pid}/c.png"),
+        ).lastrowid
+
+    b1 = _block(
+        page1,
+        "Camera di commercio Milano",
+        label="Text",
+        confirmed=0,
+        prefill_source="model",
+        order_idx=1,
+    )
+    b2 = _block(
+        page1,
+        grid=_grid([["Ramo", "commercio"]]),
+        label="Table",
+        confirmed=0,
+        prefill_source="model",
+        order_idx=2,
+    )
+    b3 = _block(
+        page1,
+        "Codice di commercio",
+        label="Title",
+        confirmed=1,
+        order_idx=3,
+    )
+    b4 = _block(
+        page2,
+        "Registro commercio Genova",
+        label="Text",
+        confirmed=1,
+        order_idx=1,
+    )
+    b5 = _block(
+        page3,
+        "Commercio senza collezione",
+        label="Text",
+        confirmed=0,
+        prefill_source="model",
+        order_idx=1,
+    )
+
+    # Unfiltered returns all 5 blocks across 3 pages
+    all_out = _search(pid, "commercio")
+    assert _ids(all_out) == [b1, b2, b3, b4, b5]
+    assert (all_out["blocks"], all_out["pages"]) == (5, 3)
+
+    # Collection filter: specific collection ID and unassigned ("none")
+    col_out = _search(pid, "commercio", collection_id=col_a)
+    assert _ids(col_out) == [b1, b2, b3] and (col_out["blocks"], col_out["pages"]) == (3, 1)
+
+    none_out = _search(pid, "commercio", collection_id="none")
+    assert _ids(none_out) == [b5] and (none_out["blocks"], none_out["pages"]) == (1, 1)
+
+    # Status filter: draft vs confirmed
+    draft_out = _search(pid, "commercio", status="draft")
+    assert _ids(draft_out) == [b1, b2, b5] and (draft_out["blocks"], draft_out["pages"]) == (3, 2)
+
+    conf_out = _search(pid, "commercio", status="confirmed")
+    assert _ids(conf_out) == [b3, b4] and (conf_out["blocks"], conf_out["pages"]) == (2, 2)
+
+    # Label filter
+    title_out = _search(pid, "commercio", label="Title")
+    assert _ids(title_out) == [b3] and (title_out["blocks"], title_out["pages"]) == (1, 1)
+
+    # Content type filter: text vs table
+    table_out = _search(pid, "commercio", content_type="table")
+    assert _ids(table_out) == [b2] and (table_out["blocks"], table_out["pages"]) == (1, 1)
+
+    text_out = _search(pid, "commercio", content_type="text")
+    assert _ids(text_out) == [b1, b3, b4, b5] and (text_out["blocks"], text_out["pages"]) == (4, 3)
+
+    # Combined filters + pagination: totals reflect active filters, not just current page slice
+    paged = _search(pid, "commercio", status="draft", content_type="text", limit=1, offset=1)
+    assert _ids(paged) == [b5] and (paged["blocks"], paged["pages"]) == (2, 2)
+
+    # Stale / unknown collection ID or label returns empty cleanly
+    assert _search(pid, "commercio", collection_id=99999) == {"items": [], "blocks": 0, "pages": 0}
+    assert _search(pid, "commercio", label="NonExistent") == {"items": [], "blocks": 0, "pages": 0}
+
+
+@pytest.mark.parametrize(
+    "params",
+    [
+        {"status": "invalid"},
+        {"content_type": "image"},
+        {"collection_id": "abc"},
+        {"collection_id": "0"},
+        {"collection_id": "-5"},
+    ],
+)
+def test_search_rejects_invalid_filter_params(project, params):
+    pid, _ = project
+    with TestClient(app) as client:
+        r = client.get(f"/api/projects/{pid}/search", params={"q": "commercio", **params})
+    assert r.status_code == 422, r.text

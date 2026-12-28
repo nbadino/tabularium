@@ -184,11 +184,6 @@ PADDLE_WORKFLOW_ENUMS = {
     "layout_merge_bboxes_mode": {"large", "small", "union"},
     "layout_shape_mode": {"auto", "rect", "quad", "poly"},
 }
-UNLIMITED_WORKFLOW_LIMITS = {"ngram_size": (1, 512), "window_size": (1, 2048)}
-UNLIMITED_WORKFLOW_ENUMS = {"image_mode": {"gundam", "base"}}
-PADDLE_WORKFLOW_FIELDS = (
-    PADDLE_BOOLEAN_WORKFLOW | set(PADDLE_WORKFLOW_LIMITS) | set(PADDLE_WORKFLOW_ENUMS)
-)
 
 # LlamaParse's `ParsingLanguages` enum (`processing_options.ocr_parameters.languages`,
 # API reference "parsing/methods/create", November 2026): short codes such as `en`,
@@ -389,12 +384,6 @@ LLAMAINDEX_WORKFLOW_ENUMS = {
     "specialized_chart_parsing": {"off", "efficient", "agentic", "agentic_plus"},
     "watermark_handling": {"move_to_end", "move_to_start", "remove"},
 }
-LLAMAINDEX_WORKFLOW_FIELDS = (
-    set(LLAMAINDEX_WORKFLOW_BOOLEANS)
-    | set(LLAMAINDEX_WORKFLOW_LIMITS)
-    | set(LLAMAINDEX_WORKFLOW_ENUMS)
-    | {"version", "languages", "custom_prompt", "crop_box"}
-)
 
 
 def llamaindex_workflow_defaults() -> dict[str, Any]:
