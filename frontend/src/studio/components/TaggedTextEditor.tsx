@@ -332,17 +332,19 @@ export default function TaggedTextEditor({
             return (
               <span
                 key={tag.id}
-                className={`inline-flex max-w-full items-center gap-1 rounded border px-1.5 py-0.5 text-[11px] ${TAG_CHIP_CLASS[tag.tag_type]}`}
+                className={`inline-flex max-w-full items-center gap-0.5 rounded border pl-1.5 pr-0.5 text-[11px] ${TAG_CHIP_CLASS[tag.tag_type]}`}
               >
                 <button
                   type="button"
                   onClick={() => openEditTag(tag)}
-                  className="truncate text-left hover:underline"
+                  className="inline-flex min-h-6 min-w-6 max-w-full items-center overflow-hidden text-left hover:underline"
                   title={extra ? `${tagLabel(tag.tag_type)}: ${extra}` : tagLabel(tag.tag_type)}
                 >
-                  <span className="font-semibold">{tagLabel(tag.tag_type)}</span>
-                  {snippet && <span className="ml-1 font-mono">“{snippet}”</span>}
-                  {extra && <span className="ml-1 opacity-80">→ {extra}</span>}
+                  <span className="truncate">
+                    <span className="font-semibold">{tagLabel(tag.tag_type)}</span>
+                    {snippet && <span className="ml-1 font-mono">“{snippet}”</span>}
+                    {extra && <span className="ml-1 opacity-80">→ {extra}</span>}
+                  </span>
                 </button>
                 {onDeleteTag && (
                   <button
@@ -350,7 +352,7 @@ export default function TaggedTextEditor({
                     disabled={busy}
                     onClick={() => void handleDelete(tag.id)}
                     aria-label={t('tags.removeNamed', { type: tagLabel(tag.tag_type) })}
-                    className="ml-0.5 leading-none opacity-70 hover:opacity-100"
+                    className="inline-flex min-h-6 min-w-6 shrink-0 items-center justify-center rounded-[var(--radius-sm)] leading-none opacity-70 hover:opacity-100"
                   >
                     ×
                   </button>

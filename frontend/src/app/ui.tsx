@@ -615,7 +615,7 @@ export function Select({
         title={title}
         tabIndex={disabled ? -1 : 0}
         onFocus={onFocus}
-        className={`${className} flex cursor-pointer list-none items-center justify-between gap-2 [&::-webkit-details-marker]:hidden`}
+        className={`${className} flex min-h-6 cursor-pointer list-none items-center justify-between gap-2 [&::-webkit-details-marker]:hidden`}
         onClick={(e) => {
           e.preventDefault()
           if (disabled || !ref.current) return

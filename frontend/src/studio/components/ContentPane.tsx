@@ -386,7 +386,7 @@ function RowShell({
           onMergeSelected()
         }
       }}
-      className="mono flex shrink-0 items-center gap-1.5 text-[11px] text-[color:var(--color-ink-3)]"
+      className="mono flex min-h-6 min-w-6 shrink-0 items-center justify-center gap-1.5 text-[11px] text-[color:var(--color-ink-3)]"
     >
       <span className="w-5 text-right">{order ?? '—'}</span>
       {color && (
@@ -417,7 +417,7 @@ function RowShell({
         <button
           type="button"
           onClick={(e) => onSelect?.({ toggle: e.ctrlKey || e.metaKey, range: e.shiftKey })}
-          className="flex min-w-0 flex-1 items-center gap-2 text-left"
+          className="flex min-h-6 min-w-6 flex-1 items-center gap-2 text-left"
         >
           <span className="shrink-0 text-[12px] font-semibold">{labelName(label)}</span>{' '}
           <span className="min-w-0 flex-1 truncate font-mono text-[12px] text-[color:var(--color-ink-2)]">
@@ -1070,8 +1070,8 @@ export default function ContentPane({
                   aria-label={t('comments.toggleAria')}
                   className={
                     openCommentCount > 0
-                      ? 'inline-flex items-center gap-1 rounded border border-amber-500/40 bg-amber-50 px-1.5 py-0.5 text-[11px] font-medium text-amber-800 hover:bg-amber-100'
-                      : 'inline-flex items-center gap-1 rounded border border-[color:var(--color-rule)] bg-[color:var(--color-fill)] px-1.5 py-0.5 text-[11px] text-[color:var(--color-ink-3)] hover:text-[color:var(--color-ink)]'
+                      ? 'inline-flex min-h-6 min-w-6 items-center justify-center gap-1 rounded border border-amber-500/40 bg-amber-50 px-1.5 py-0.5 text-[11px] font-medium text-amber-800 hover:bg-amber-100'
+                      : 'inline-flex min-h-6 min-w-6 items-center justify-center gap-1 rounded border border-[color:var(--color-rule)] bg-[color:var(--color-fill)] px-1.5 py-0.5 text-[11px] text-[color:var(--color-ink-3)] hover:text-[color:var(--color-ink)]'
                   }
                 >
                   <span aria-hidden="true">💬</span>
