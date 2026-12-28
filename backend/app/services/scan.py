@@ -47,7 +47,7 @@ class ScanReport:
         }
 
 
-def find_missing_page_ids(conn, project_id: int, candidates: list[Candidate]) -> list[int]:
+def find_missing_page_ids(project_id: int, candidates: list[Candidate]) -> list[int]:
     """Hide the pages whose source file is no longer in the archive.
 
     It deletes no rows, blocks or results: a page can therefore become available again if the
@@ -473,7 +473,7 @@ def run_scan(
     root = Path(archive_dir)
     with connect() as conn:
         candidates = scan_archive(root)
-        missing_ids = find_missing_page_ids(conn, project_id, candidates)
+        missing_ids = find_missing_page_ids(project_id, candidates)
         report = ScanReport(found_files=len(candidates), missing=len(missing_ids))
         if confirm_missing:
             mark_missing_pages(conn, missing_ids)

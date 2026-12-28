@@ -3,7 +3,7 @@
  * selector (deskew, MonkeyOCRv2, four-corner perspective, manual mesh), interactive point
  * overlays, and side-by-side Original vs Proposal comparison.
  */
-import { useEffect, useRef, useState } from 'react'
+import { useRef, useState } from 'react'
 import {
   IconClose,
   IconPrefill,
@@ -12,7 +12,7 @@ import {
   IconRotateCcw,
   IconRotateCw,
 } from '../../app/icons'
-import { ErrorNotice, WarnNotice } from '../../app/ui'
+import { Drawer, ErrorNotice, WarnNotice } from '../../app/ui'
 import { useI18n } from '../../i18n'
 import { apiUrl } from '../../lib/endpoints'
 import type {
@@ -249,43 +249,26 @@ export default function TransformDrawer(p: TransformDrawerProps) {
     }
   }
 
-  useEffect(() => {
-    const onKey = (e: KeyboardEvent) => {
-      if (e.key === 'Escape' && !isBusy) p.onClose()
-    }
-    window.addEventListener('keydown', onKey)
-    return () => window.removeEventListener('keydown', onKey)
-  }, [isBusy, p.onClose])
-
   return (
-    <aside
-      role="dialog"
-      aria-label={t('annotate.transformTitle')}
-      className="absolute inset-y-0 right-0 z-30 flex w-full max-w-[960px] flex-col border-l border-[color:var(--color-rule-strong)] bg-[color:var(--color-sheet)] shadow-[-6px_0_24px_rgba(17,17,17,0.12)] lg:w-[62%] lg:min-w-[680px]"
-    >
-      {/* Header */}
-      <header className="flex shrink-0 items-center justify-between gap-3 border-b border-[color:var(--color-rule)] px-4 py-2.5">
-        <div className="flex min-w-0 flex-wrap items-center gap-2.5">
-          <h2 className="text-[14px] font-semibold tracking-[-0.01em] text-[color:var(--color-ink)]">
-            {t('annotate.transformTitle')}
-          </h2>
-          <span className="rounded border border-[color:var(--color-rule)] bg-[color:var(--color-fill)] px-2 py-0.5 text-[11px] font-medium text-[color:var(--color-ink-2)]">
-            {t('annotate.transformActive', { engine: activeLabel(p.state?.active ?? null, t) })}
-          </span>
-        </div>
-        <button
-          type="button"
-          onClick={p.onClose}
-          disabled={isBusy}
-          aria-label={t('common.close')}
-          title={t('common.close')}
-          className="btn btn-sm"
-        >
+    <Drawer
+      title={t('annotate.transformTitle')}
+      onClose={p.onClose}
+      closeOnEscape={!isBusy}
+      closeDisabled={isBusy}
+      closeLabel={t('common.close')}
+      closeButtonContent={
+        <>
           <IconClose size={13} />
           <span>{t('common.close')}</span>
-        </button>
-      </header>
-
+        </>
+      }
+      headerAux={
+        <span className="rounded border border-[color:var(--color-rule)] bg-[color:var(--color-fill)] px-2 py-0.5 text-[11px] font-medium text-[color:var(--color-ink-2)]">
+          {t('annotate.transformActive', { engine: activeLabel(p.state?.active ?? null, t) })}
+        </span>
+      }
+      panelClassName="w-full max-w-[960px] border-l border-[color:var(--color-rule-strong)] shadow-[-6px_0_24px_rgba(17,17,17,0.12)] lg:w-[62%] lg:min-w-[680px]"
+    >
       {/* Controls Bar */}
       <div className="flex shrink-0 flex-col gap-2 border-b border-[color:var(--color-rule)] bg-[color:var(--color-fill)] px-4 py-2.5">
         <div className="flex flex-wrap items-center justify-between gap-2.5">
@@ -535,7 +518,7 @@ export default function TransformDrawer(p: TransformDrawerProps) {
       <div role="status" aria-live="polite" aria-atomic="true" className="sr-only">
         {announcement}
       </div>
-    </aside>
+    </Drawer>
   )
 }
 
