@@ -13,10 +13,12 @@ import io
 import threading
 import time
 import zipfile
+from types import SimpleNamespace
 
 import httpx
 from app.api import live as liveapi
 from app.api import models as modelsapi
+from app.api import projects as projectsapi
 from app.api import xml_imports as xmlapi
 from app.db import connect
 from app.main import app
@@ -61,42 +63,66 @@ async def _probe_health(client: httpx.AsyncClient, stop: asyncio.Event) -> tuple
     return max_ms, count
 
 
-def test_import_uploaded_folder_does_not_block_event_loop():
-    """Concurrent /api/health probes and event-loop ticks stay responsive during PNG uploads."""
-    pngs = [(f"scan_{i:02d}.png", _make_png(i)) for i in range(8)]
+def test_import_uploaded_folder_does_not_block_event_loop(monkeypatch):
+    """Every disk and SQLite step of an image upload runs on a worker thread.
+
+    The threads are checked rather than the elapsed time, which depends on how busy the machine is.
+    """
+    pngs = [(f"scan_{i:02d}.png", _make_png(i)) for i in range(2)]
+    loop_thread_id: int | None = None
+    threads: dict[str, set[int]] = {}
+
+    def traced(step: str, func):
+        def run(*args, **kwargs):
+            threads.setdefault(step, set()).add(threading.get_ident())
+            return func(*args, **kwargs)
+
+        return run
+
+    def traced_destination(*args):
+        path = upload_destination(*args)
+
+        def open_file(mode: str):
+            out = path.open(mode)
+            return SimpleNamespace(
+                write=traced("write", out.write), close=traced("close", out.close)
+            )
+
+        return SimpleNamespace(open=traced("open", open_file))
+
+    upload_destination = projectsapi._upload_destination
+    monkeypatch.setattr(
+        projectsapi, "_upload_destination", traced("destination", traced_destination)
+    )
+    for step in ("_prepare_upload_session", "_finalize_upload_session"):
+        monkeypatch.setattr(projectsapi, step, traced(step, getattr(projectsapi, step)))
 
     async def scenario() -> None:
+        nonlocal loop_thread_id
+        loop_thread_id = threading.get_ident()
         async with app.router.lifespan_context(app):
             transport = httpx.ASGITransport(app=app)
             async with httpx.AsyncClient(transport=transport, base_url="http://test") as client:
                 created = await client.post("/api/projects", json={"name": "NonBlockingUpload"})
                 assert created.status_code == 201
-                project_id = created.json()["id"]
-
-                files = [("files", (name, data, "image/png")) for name, data in pngs]
-                stop = asyncio.Event()
-                lag_task = asyncio.create_task(_measure_loop_lag(stop))
-                health_task = asyncio.create_task(_probe_health(client, stop))
-
                 resp = await client.post(
-                    f"/api/projects/{project_id}/import-upload",
-                    files=files,
+                    f"/api/projects/{created.json()['id']}/import-upload",
+                    files=[("files", (name, data, "image/png")) for name, data in pngs],
                 )
-                stop.set()
-                max_lag_ms = await lag_task
-                max_health_ms, probe_count = await health_task
-
                 assert resp.status_code == 200, resp.text
                 assert resp.json()["registered"] == len(pngs)
-                assert probe_count >= 1
-                assert max_lag_ms < 80.0, (
-                    f"event loop stalled for {max_lag_ms:.1f} ms during import-upload"
-                )
-                assert max_health_ms < 120.0, (
-                    f"/api/health stalled for {max_health_ms:.1f} ms during import-upload"
-                )
 
     asyncio.run(scenario())
+    assert set(threads) == {
+        "_prepare_upload_session",
+        "destination",
+        "open",
+        "write",
+        "close",
+        "_finalize_upload_session",
+    }
+    on_loop = sorted(step for step, ids in threads.items() if loop_thread_id in ids)
+    assert not on_loop, f"run on the event loop: {on_loop}"
 
 
 def test_zip_upload_chunk_does_not_block_event_loop(monkeypatch):
