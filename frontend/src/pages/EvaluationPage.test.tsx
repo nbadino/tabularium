@@ -149,4 +149,63 @@ describe('EvaluationPage', () => {
     const compare = await screen.findByRole('link', { name: 'Confronta modelli' })
     expect(compare).toHaveAttribute('href', '/projects/1/fine-tuning/compare')
   })
+
+  it('renders all evaluated text blocks without 10-block or 90-char truncation and exports CSV', async () => {
+    const longSuffix = 'TAIL_PAST_90_CHARS_VERIFIED'
+    const baseText = 'A'.repeat(95)
+    const blocks = Array.from({ length: 12 }, (_, i) => ({
+      label: 'Text',
+      cer: i === 11 ? 0.05 : 0.0,
+      wer: i === 11 ? 0.1 : 0.0,
+      gt: `${baseText} block_${i + 1} ${longSuffix}`,
+      hyp:
+        i === 11
+          ? `${baseText} block_${i + 1} TAIL_PAST_90_CHARS_ERR`
+          : `${baseText} block_${i + 1} ${longSuffix}`,
+    }))
+    report.pages = [
+      {
+        page_id: 42,
+        rel_path: '000014_folio_014.tif',
+        layout: { n_gt: 12, n_pred: 12, matched: 12, precision: 1, recall: 1, mean_iou: 0.9 },
+        order: { levenshtein_norm: 0.02, exact: false, n: 12 },
+        gt_items: [],
+        pred_items: [],
+        text: blocks,
+      },
+    ]
+    job = ['done']
+    const createUrlSpy = vi.spyOn(URL, 'createObjectURL').mockReturnValue('blob:mock-csv')
+    const revokeUrlSpy = vi.spyOn(URL, 'revokeObjectURL').mockImplementation(() => {})
+    const clickSpy = vi.spyOn(HTMLAnchorElement.prototype, 'click').mockImplementation(() => {})
+
+    try {
+      render(
+        <TestQueryProvider>
+          <MemoryRouter>
+            <EvaluationPage />
+          </MemoryRouter>
+        </TestQueryProvider>,
+      )
+
+      // 12th block (> 10) and text beyond 90 characters must both be rendered.
+      expect(await screen.findByText(/block_12/)).toBeInTheDocument()
+      expect(screen.getAllByText(/TAIL_PAST_90_CHARS_VERIFIED/).length).toBeGreaterThan(0)
+      expect(screen.getByText('CER 0.050')).toBeInTheDocument()
+
+      // Switch to side-by-side view
+      fireEvent.click(screen.getByRole('button', { name: 'Affiancato' }))
+      expect(screen.getAllByText('Riferimento').length).toBeGreaterThan(0)
+
+      // Export CSV triggers client-side Blob download
+      fireEvent.click(screen.getByRole('button', { name: 'Esporta CSV' }))
+      expect(createUrlSpy).toHaveBeenCalledTimes(1)
+      expect(clickSpy).toHaveBeenCalledTimes(1)
+    } finally {
+      report.pages = []
+      createUrlSpy.mockRestore()
+      revokeUrlSpy.mockRestore()
+      clickSpy.mockRestore()
+    }
+  })
 })
