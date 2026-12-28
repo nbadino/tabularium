@@ -269,6 +269,10 @@ describe('ReviewQueuePage — filters, Shift-click selection, and batch actions'
 
     expect(await screen.findByRole('link', { name: 'vol_04_p012.tif' })).toBeInTheDocument()
 
+    // The queue is read again after each action.
+    const queueReads = () => mocks.getCalls.filter((c) => c.includes('/review-queue')).length
+    expect(queueReads()).toBe(1)
+
     const cb1 = screen.getByLabelText('Select vol_04_p012.tif')
     const cb3 = screen.getByLabelText('Select vol_04_p018.tif')
 
@@ -295,6 +299,7 @@ describe('ReviewQueuePage — filters, Shift-click selection, and batch actions'
       confirm_reassign: true,
     })
     expect(await screen.findByText('Assigned 3 · Unchanged 0 · Skipped 0')).toBeInTheDocument()
+    await waitFor(() => expect(queueReads()).toBe(2))
 
     // Select all and run batch approve with confirm_drafts checked.
     fireEvent.click(screen.getByLabelText('Select all pages'))
@@ -310,6 +315,7 @@ describe('ReviewQueuePage — filters, Shift-click selection, and batch actions'
       confirm_drafts: true,
     })
     expect(await screen.findByText(/Has unverified drafts/)).toBeInTheDocument()
+    await waitFor(() => expect(queueReads()).toBe(3))
   })
 
   it('hides bulk assignment controls for non-managers while keeping batch approve', async () => {
