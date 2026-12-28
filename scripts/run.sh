@@ -29,8 +29,8 @@ if [ -f "$ROOT/frontend/dist/.prebuilt" ]; then
   needs_build=0
 elif [ ! -f "$DIST_INDEX" ]; then
   needs_build=1
-elif find "$ROOT/frontend/src" "$ROOT/frontend/index.html" "$ROOT/frontend/package.json" "$ROOT/frontend/package-lock.json" \
-    -type f -newer "$DIST_INDEX" -print -quit 2>/dev/null | grep -q .; then
+elif [ -n "$(find "$ROOT/frontend/src" "$ROOT/frontend/index.html" "$ROOT/frontend/package.json" "$ROOT/frontend/package-lock.json" \
+    -type f -newer "$DIST_INDEX" -print -quit 2>/dev/null)" ]; then
   needs_build=1
 fi
 if [ "${TABULARIUM_BUILD_FRONTEND:-0}" = "1" ]; then
@@ -42,12 +42,12 @@ if [ "$needs_build" -eq 1 ]; then
 fi
 
 cd "$ROOT/backend" || exit 1
-# shellcheck disable=SC1091
 BACKEND_ENV="${TABULARIUM_BACKEND_ENV:-$ROOT/backend/.venv}"
 # When the dedicated UVDoc runtime has been installed, use it automatically. The base Python
 # 3.14 environment has no compatible PaddlePaddle wheel.
 if [ -z "${TABULARIUM_BACKEND_ENV:-}" ] && [ -x "$ROOT/.venv-uvdoc/bin/uvicorn" ]; then
   BACKEND_ENV="$ROOT/.venv-uvdoc"
 fi
+# shellcheck disable=SC1091 # virtualenv activate script is created at setup time
 source "$BACKEND_ENV/bin/activate"
 exec uvicorn app.main:app --host "${TABULARIUM_HOST:-127.0.0.1}" --port "${TABULARIUM_PORT:-8787}"

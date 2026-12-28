@@ -9,8 +9,6 @@ with inference off.
 from __future__ import annotations
 
 import copy
-import csv
-import io
 import json
 import logging
 import threading
@@ -21,7 +19,7 @@ from typing import Any
 
 from ..adapters import runs as runstore
 from ..errors import AppError
-from . import hardware, inference, prefill, run_documents
+from . import hardware, inference, prefill, run_documents, searchable_pdf
 from . import ocr as ocrmod
 from .i18n import msg
 from .model_adapters import get_adapter
@@ -1092,6 +1090,20 @@ def export_run(run_id: int, scope: str, collection: int | str | None = None) -> 
             wanted = int(collection)
             collection_out = {"id": wanted, "name": collectionstore.names(project_id).get(wanted)}
         items = [item for item in items if of_page.get(item["page_id"]) == wanted]
+    reviewed_by_page: dict[int, list[dict[str, Any]]] = {}
+    grids: dict[int, dict[str, Any]] = {}
+    if scope == "reviewed":
+        reviewed_by_page = runstore.reviewed_blocks_by_pages(
+            [int(item["page_id"]) for item in items]
+        )
+        table_block_ids = [
+            int(block["id"])
+            for item in items
+            for block in reviewed_by_page.get(int(item["page_id"]), ())
+            if block.get("label") == run_documents.TABLE
+        ]
+        grids = runstore.table_grids(table_block_ids)
+
     pages: list[dict[str, Any]] = []
     for item in items:
         if scope == "raw":
@@ -1105,19 +1117,14 @@ def export_run(run_id: int, scope: str, collection: int | str | None = None) -> 
                 if raw.get("continuation")
             }
             blocks = []
-            for block in runstore.reviewed_blocks(item["page_id"]):
+            for block in reviewed_by_page.get(int(item["page_id"]), ()):
                 value = dict(block)
                 value["points"] = json.loads(value["points"] or "[]")
                 if value.get("id") in continuation:
                     value["continuation"] = continuation[value["id"]]
+                if value.get("id") in grids:
+                    value["grid"] = grids[value["id"]]
                 blocks.append(value)
-        if scope == "reviewed":
-            grids = runstore.table_grids(
-                [int(b["id"]) for b in blocks if b.get("label") == run_documents.TABLE]
-            )
-            for block in blocks:
-                if block.get("id") in grids:
-                    block["grid"] = grids[block["id"]]
         pages.append(
             {
                 "page_id": item["page_id"],
@@ -1195,13 +1202,26 @@ def export_document(
             f"{stem}-{suffix}.zip",
         )
     if fmt == "text":
-        return _run_text(exported, _table_grids(exported)), filename
+        return run_documents.run_text(exported, _table_grids(exported)), filename
     if fmt == "csv":
-        return _run_csv(exported, _table_grids(exported)), filename
+        return (
+            run_documents.pages_csv(
+                exported["pages"],
+                _table_grids(exported),
+                id_column="run_id",
+                id_value=exported["run"]["id"],
+                status_column="page_state",
+                status_key="state",
+            ),
+            filename,
+        )
     if fmt == "markdown":
         return run_documents.run_markdown(exported, _table_grids(exported)), filename
     if fmt == "pdf":
-        return _run_pdf(exported), filename
+        return (
+            searchable_pdf.write_pages_pdf(exported["pages"], _table_grids(exported), title=stem),
+            filename,
+        )
     return exported, filename
 
 
@@ -1218,14 +1238,16 @@ def _run_archival_zip(
     from . import export_formats  # noqa: PLC0415
 
     grids = _table_grids(exported)
+    pages_by_id = pagestore.get_many([int(page["page_id"]) for page in exported["pages"]])
     items: list[dict[str, Any]] = []
     for page in exported["pages"]:
-        row = pagestore.get(int(page["page_id"]))
+        page_id = int(page["page_id"])
+        row = pages_by_id.get(page_id)
         page_dict: dict[str, Any] = (
             dict(row)
             if row is not None
             else {
-                "id": int(page["page_id"]),
+                "id": page_id,
                 "rel_path": page.get("rel_path") or "",
                 "abs_path": "",
                 "width": 0,
@@ -1249,121 +1271,15 @@ def _run_archival_zip(
     )
 
 
-def _block_table_text(block: dict[str, Any], grids: dict[int, dict] | None) -> str:
-    """Plain tab-separated table text from a saved grid or HTML table, or ''."""
-    if block.get("label") != run_documents.TABLE:
-        return ""
-    bid = block.get("id")
-    grid = grids.get(int(bid)) if (grids and bid is not None) else None
-    table = run_documents.block_table(block, grid)
-    if table is None:
-        return ""
-    return "\n".join("\t".join(str(cell) for cell in row) for row in table.rows).strip()
-
-
-def _block_text(block: dict[str, Any], grids: dict[int, dict] | None) -> str:
-    """Text for a single block, falling back to saved table grid cells."""
-    raw = str(block.get("content") or "").strip()
-    if block.get("label") == run_documents.TABLE:
-        bid = block.get("id")
-        grid = grids.get(int(bid)) if (grids and bid is not None) else None
-        if grid is not None or not raw:
-            table_txt = _block_table_text(block, grids)
-            if table_txt:
-                return table_txt
-    return raw
-
-
-def _run_text(exported: dict[str, Any], grids: dict[int, dict] | None = None) -> str:
-    """The readable export, by page and block."""
-    sections: list[str] = []
-    for page in exported["pages"]:
-        content = [txt for block in page["blocks"] if (txt := _block_text(block, grids))]
-        sections.append(f"=== {page['rel_path']} ===\n" + "\n\n".join(content))
-    return "\n\n".join(sections).rstrip() + "\n"
-
-
 def _table_grids(exported: dict[str, Any]) -> dict[int, dict]:
     """The saved grids of the reviewed tables; the raw output has none."""
     if exported["scope"] != "reviewed":
         return {}
-    ids = [
-        int(block["id"])
+    return {
+        int(block["id"]): block["grid"]
         for page in exported["pages"]
         for block in page["blocks"]
-        if block.get("label") == "Table" and block.get("id") is not None
-    ]
-    return runstore.table_grids(ids)
-
-
-def _run_pdf(exported: dict[str, Any]):
-    from ..adapters import pages as pagestore  # noqa: PLC0415
-    from . import pages as pagesvc  # noqa: PLC0415
-    from . import searchable_pdf  # noqa: PLC0415
-
-    grids = _table_grids(exported)
-
-    def page_inputs():
-        for page in exported["pages"]:
-            row = pagestore.get(int(page["page_id"]))
-            image = None
-            if row is not None:
-                try:
-                    image = pagesvc.load_source_image(row)
-                except Exception:  # noqa: BLE001 - one unreadable scan must not truncate the file
-                    log.warning(
-                        "searchable PDF: page %s has no readable image",
-                        page["page_id"],
-                        exc_info=True,
-                    )
-            yield searchable_pdf.PdfPageInput(
-                image=image,
-                dpi=searchable_pdf.page_dpi(row, image),
-                blocks=page["blocks"],
-                grids=grids,
-                size_px=(int(row["width"] or 0), int(row["height"] or 0)) if row else None,
-            )
-
-    return searchable_pdf.write_pdf(page_inputs(), title=run_documents.download_stem(exported))
-
-
-def _run_csv(exported: dict[str, Any], grids: dict[int, dict] | None = None) -> str:
-    """UTF-8 CSV, one row per block, ready for a spreadsheet."""
-    output = io.StringIO(newline="")
-    writer = csv.writer(output)
-    writer.writerow(
-        (
-            "run_id",
-            "page_id",
-            "rel_path",
-            "page_state",
-            "block_id",
-            "label",
-            "kind",
-            "content",
-            "order",
-            "confirmed",
-            "source",
-            "points",
-        )
-    )
-    for page in exported["pages"]:
-        blocks = page["blocks"] or [{}]
-        for block in blocks:
-            writer.writerow(
-                (
-                    exported["run"]["id"],
-                    page["page_id"],
-                    page["rel_path"],
-                    page["state"],
-                    block.get("id", ""),
-                    block.get("label", ""),
-                    block.get("kind", ""),
-                    _block_text(block, grids) if block else "",
-                    block.get("order_idx", ""),
-                    block.get("confirmed", ""),
-                    block.get("prefill_source", ""),
-                    json.dumps(block.get("points", []), ensure_ascii=False),
-                )
-            )
-    return output.getvalue()
+        if block.get("label") == run_documents.TABLE
+        and block.get("id") is not None
+        and isinstance(block.get("grid"), dict)
+    }

@@ -27,13 +27,31 @@ def _bbox(points: list) -> list[float] | None:
     return [min(xs), min(ys), max(xs), max(ys)]
 
 
-def search(project_id: int, query: str, *, fuzzy: bool, limit: int, offset: int) -> dict[str, Any]:
+def search(
+    project_id: int,
+    query: str,
+    *,
+    fuzzy: bool,
+    limit: int,
+    offset: int,
+    collection_id: int | str | None = None,
+    status: str = "all",
+    label: str | None = None,
+    content_type: str = "all",
+) -> dict[str, Any]:
     index.refresh()
     terms = search_text.parse_query(query, index.similar_words if fuzzy else None)
     if not terms:
         return {"items": [], "blocks": 0, "pages": 0}
     rows, blocks, pages = index.find(
-        project_id, search_text.expression(terms), limit=limit, offset=offset
+        project_id,
+        search_text.expression(terms),
+        limit=limit,
+        offset=offset,
+        collection_id=collection_id,
+        status=status,
+        label=label,
+        content_type=content_type,
     )
     items = []
     for row in rows:
