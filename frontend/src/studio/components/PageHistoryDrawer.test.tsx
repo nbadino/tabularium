@@ -177,7 +177,7 @@ describe('PageHistoryDrawer', () => {
     await waitFor(() => {
       expect(screen.getByText('Changes from Rev 13 to Current')).toBeInTheDocument()
     })
-    const diffList = screen.getByTestId('revision-diff-list')
+    const diffList = await screen.findByTestId('revision-diff-list')
     expect(within(diffList).getByText('Inline diff')).toBeInTheDocument()
     expect(within(diffList).getByText('Cell update')).toBeInTheDocument()
     expect(within(diffList).getByText('1,420').tagName).toBe('DEL')

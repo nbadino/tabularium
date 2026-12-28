@@ -181,6 +181,14 @@ def resolved_for(run_id: int | None, page_id: int) -> list[int]:
     return resolved_clusters(runstore.page_decisions(run_id, page_id))
 
 
+def resolved_for_pages(pairs: list[tuple[int, int]]) -> dict[tuple[int, int], list[int]]:
+    """Settled cluster ids per `(run_id, page_id)` using one batched query."""
+    if not pairs:
+        return {}
+    by_pair = runstore.standing_cluster_decisions(pairs)
+    return {pair: resolved_clusters(decisions) for pair, decisions in by_pair.items()}
+
+
 # --- recording ------------------------------------------------------------------
 
 

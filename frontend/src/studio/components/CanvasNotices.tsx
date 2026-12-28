@@ -115,16 +115,21 @@ export function PrefillNotice({ children, onClose }: { children: ReactNode; onCl
 /** A deletion can be taken back at the user's own pace until undone, dismissed, or superseded. */
 export function DeleteToast({
   label,
+  count,
   onUndo,
   onDismiss,
 }: {
   label: string
+  count?: number
   onUndo: () => void
   onDismiss: () => void
 }) {
-  const { t } = useI18n()
+  const { t, tn } = useI18n()
   const announce = useLiveAnnounce()
-  const message = t('annotate.deleteToast', { label })
+  const message =
+    count != null && count > 1
+      ? tn('annotate.deleteBulkToast', count)
+      : t('annotate.deleteToast', { label })
 
   useEffect(() => {
     announce(message)
