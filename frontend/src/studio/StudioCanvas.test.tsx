@@ -17,6 +17,7 @@ vi.mock('react-konva', () => ({
   ),
   Layer: ({ children }: { children?: React.ReactNode }) => <div>{children}</div>,
   Image: () => null,
+  Circle: () => null,
   Rect: () => null,
   Line: () => null,
   Group: ({ children }: { children?: React.ReactNode }) => <div>{children}</div>,
@@ -160,5 +161,97 @@ describe('StudioCanvas accessibility', () => {
 
     fireEvent.keyDown(lighttable, { key: '0' })
     expect(status.textContent).toMatch(/fitted|adattata|ajustée/i)
+  })
+
+  it('cycles polygon vertices with Tab, nudges active vertex with arrows, deletes with Del, and clears focus on first Escape', () => {
+    const polyBlock: DisplayBlock = {
+      id: 'p1',
+      serverId: 2,
+      label: 'Text',
+      kind: 'polygon',
+      points: [
+        { x: 100, y: 100 },
+        { x: 200, y: 100 },
+        { x: 200, y: 200 },
+        { x: 100, y: 200 },
+      ],
+      content: '',
+      orderIdx: 0,
+      confirmed: true,
+    }
+    const { container, onSelect, onUpdateBlock, onDeleteBlock, rerender } = renderCanvas({
+      blocks: [polyBlock],
+      selectedId: 'p1',
+    })
+    const lighttable = container.querySelector('.lighttable') as HTMLElement
+
+    // Tab focuses vertex 1 of 4 and switches BlockGeometryControls into active-vertex mode.
+    fireEvent.keyDown(lighttable, { key: 'Tab' })
+    expect(screen.getByText(/1 \/ 4/)).toBeInTheDocument()
+
+    // ArrowRight nudges only vertex 0 by 4px; Shift+ArrowDown nudges by 20px.
+    fireEvent.keyDown(lighttable, { key: 'ArrowRight' })
+    expect(onUpdateBlock).toHaveBeenLastCalledWith('p1', [
+      { x: 104, y: 100 },
+      { x: 200, y: 100 },
+      { x: 200, y: 200 },
+      { x: 100, y: 200 },
+    ])
+
+    fireEvent.keyDown(lighttable, { key: 'ArrowDown', shiftKey: true })
+    expect(onUpdateBlock).toHaveBeenLastCalledWith('p1', [
+      { x: 100, y: 120 },
+      { x: 200, y: 100 },
+      { x: 200, y: 200 },
+      { x: 100, y: 200 },
+    ])
+
+    // Delete removes the active vertex instead of deleting the whole polygon.
+    fireEvent.keyDown(window, { key: 'Delete' })
+    expect(onDeleteBlock).not.toHaveBeenCalled()
+    expect(onUpdateBlock).toHaveBeenLastCalledWith('p1', [
+      { x: 200, y: 100 },
+      { x: 200, y: 200 },
+      { x: 100, y: 200 },
+    ])
+
+    // Re-render with the 3-vertex polygon: Delete is blocked and announces the minimum limit.
+    const triangle: DisplayBlock = {
+      ...polyBlock,
+      points: [
+        { x: 200, y: 100 },
+        { x: 200, y: 200 },
+        { x: 100, y: 200 },
+      ],
+    }
+    onUpdateBlock.mockClear()
+    rerender(
+      <StudioCanvas
+        imageUrl="/scan.jpg"
+        imageNatural={{ w: 1000, h: 800 }}
+        blocks={[triangle]}
+        selectedId="p1"
+        tool="select"
+        activeLabel="Text"
+        showFlow={false}
+        colorFor={() => '#a3000e'}
+        onSelect={onSelect}
+        onAddBlock={vi.fn()}
+        onUpdateBlock={onUpdateBlock}
+        onDeleteBlock={onDeleteBlock}
+      />,
+    )
+    fireEvent.keyDown(window, { key: 'Delete' })
+    expect(onUpdateBlock).not.toHaveBeenCalled()
+    expect(onDeleteBlock).not.toHaveBeenCalled()
+    expect(screen.getByRole('status').textContent).toMatch(/3/)
+
+    // First Escape clears vertex focus without deselecting the block; second Escape deselects.
+    fireEvent.keyDown(window, { key: 'Escape' })
+    expect(onSelect).not.toHaveBeenCalled()
+    expect(screen.queryByText(/1 \/ 3/)).not.toBeInTheDocument()
+
+    fireEvent.keyDown(window, { key: 'Escape' })
+    expect(onSelect).toHaveBeenCalledWith(null)
   })
 })
